@@ -36,7 +36,7 @@ use crate::low::macros::*;
 /// This is intended for use when that array represents polynomial
 /// coefficients for ML-KEM, but that is not relevant to its operation.
 #[inline(never)]
-pub(crate) fn mlkem_reduce(a: &mut crate::low::generic::mlkem::MlkemPoly) {
+pub fn mlkem_reduce(a: &mut crate::low::generic::mlkem::MlkemPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

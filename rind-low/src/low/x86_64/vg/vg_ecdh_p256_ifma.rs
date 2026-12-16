@@ -20,7 +20,7 @@
 /// * None of `out`, `d`, `peer` and `scratch` may overlap the return address on the stack or the 16 bytes of stack below it, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `avx512f`, `avx512vl`, `avx512ifma`, `avx`, `avx2`, `bmi2` and `adx` target features.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_ecdh_p256_ifma(out: *mut [u8; 32], d: *const [u8; 32], peer: *const [u8; 65], scratch: *mut [u64; 1024]) -> u32 {
+pub unsafe extern "sysv64" fn vg_ecdh_p256_ifma(out: *mut [u8; 32], d: *const [u8; 32], peer: *const [u8; 65], scratch: *mut [u64; 1024]) -> u32 {
     core::arch::naked_asm!(
         r#".byte 0x49,0x89,0xc8,0x49,0x89,0xd1,0x48,0x89,0xf1,0x48,0x83,0xc2,0x01,0x49,0x89,0x18
 .byte 0x49,0x89,0x68,0x08,0x4d,0x89,0x60,0x10,0x4d,0x89,0x68,0x18,0x4d,0x89,0x70,0x20

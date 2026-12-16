@@ -18,7 +18,7 @@ use crate::low::{pad, sha256_digest, split_tail};
 /// The SHA extensions run each in turn, faster than AVX2 runs all eight at
 /// once; without them, AVX2 runs eight at once, four times faster than one
 /// at a time.
-pub(crate) fn sha256_finish_x8(
+pub fn sha256_finish_x8(
     state: &[u32; 8],
     messages: &[&[u8]],
     length: [u8; 8],

@@ -21,7 +21,7 @@
 /// * `pre` and `scratch` must not overlap each other or `n` (distinct Rust objects never do).
 /// * None of `pre`, `n` and `scratch` may wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_rsa_public_precompute(pre: *mut u64, pre_len: usize, n: *const u8, n_len: usize, scratch: *mut u64, scratch_len: usize) -> u32 {
+pub unsafe extern "C" fn vg_rsa_public_precompute(pre: *mut u64, pre_len: usize, n: *const u8, n_len: usize, scratch: *mut u64, scratch_len: usize) -> u32 {
     core::arch::naked_asm!(
         r".inst 0xf9004080,0xf9004482,0xf9004883,0x91000080,0x39400045,0xd1000466,0x8b060046,0x394000c6
 .inst 0xd2800007,0xd2800028,0xeb0800aa,0x9a87210a,0x8a0800c6,0xd101006b,0xd378dd6b,0x8b05016b

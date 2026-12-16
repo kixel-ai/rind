@@ -297,7 +297,7 @@ impl Drop for AesKek {
     }
 }
 
-rind_low::zeroable!(AesKek);
+crate::zeroable!(AesKek);
 
 /// RFC 3394's wrapping of `r` in place under the initial value `a`,
 /// returning the integrity value.

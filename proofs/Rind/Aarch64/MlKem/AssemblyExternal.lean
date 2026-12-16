@@ -31,7 +31,7 @@ literal for Lean to elaborate: `admin/prove` checks the table's text is
 s2n-bignum's, and that the wrapper is this one, which passes it:
 
 ```rust
-pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
+pub fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
     super::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(r, input, &MLKEM_REJ_UNIFORM_TABLE)
 }
 
@@ -105,7 +105,7 @@ modelled by hand, since the translation leaves `crate::low` opaque.
 `admin/prove` fails unless this quote is still that Rust:
 
 ```rust
-pub(crate) fn mlkem_keygen_interleaves() -> bool {
+pub fn mlkem_keygen_interleaves() -> bool {
     use aarch64::cpu::HaveSha3;
 
     HaveSha3::check().is_some() && HaveSha3::check_fast().is_none()

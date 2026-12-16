@@ -27,7 +27,7 @@ use crate::low::macros::*;
 /// Reads 20-bit packed coefficients from the byte buffer b and produces
 /// r[256] = GAMMA1 - coeff (signed 32-bit words), using the shuffle table t.
 #[inline(never)]
-pub(crate) fn mldsa_polyz_unpack_19(r: &mut [i32; 256], b: &[u8; 640], t: &[u8; 64]) {
+pub fn mldsa_polyz_unpack_19(r: &mut [i32; 256], b: &[u8; 640], t: &[u8; 64]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

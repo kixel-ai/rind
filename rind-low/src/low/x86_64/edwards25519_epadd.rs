@@ -415,7 +415,7 @@ macro_rules! load_k25519 {
 /// edwards25519 represented in extended projective quadruples (X,Y,Z,T)
 /// where x = X / Z, y = Y / Z and x * y = T / Z.
 #[inline(never)]
-pub(crate) fn edwards25519_epadd(p3: &mut [u64; 16], p1: &[u64; 16], p2: &[u64; 16]) {
+pub fn edwards25519_epadd(p3: &mut [u64; 16], p1: &[u64; 16], p2: &[u64; 16]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

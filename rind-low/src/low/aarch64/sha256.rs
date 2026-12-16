@@ -13,7 +13,7 @@
 
 use super::cpu::HaveCryptoExt;
 
-pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
+pub fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(64));
     // Both routines run their loop at least once, so zero blocks would read
     // past `blocks`.
@@ -68,7 +68,7 @@ fn sha256_compress_padded(state: &mut [u32; 8], message: &[u8], length: [u8; 8])
 
 /// The digest of `state` followed by `message`, padded and closed by `length`.
 #[inline]
-pub(crate) fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
+pub fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
     let mut h = *state;
     sha256_compress_padded(&mut h, message, length);
     crate::low::sha256_digest(&h)

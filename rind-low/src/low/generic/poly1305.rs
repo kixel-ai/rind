@@ -6,12 +6,12 @@
 /// Poly1305 over any length, for a message sealed in pieces: this one has no
 /// cap.
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) use Poly1305 as Unbounded;
+pub use Poly1305 as Unbounded;
 
 use super::blockwise::Blockwise;
 use crate::low::ct;
 
-pub(crate) struct Poly1305 {
+pub struct Poly1305 {
     /// Current accumulator, 131 bits split into limbs of 64, 64, and 3 bits
     h: [u64; 3],
 
@@ -29,7 +29,7 @@ pub(crate) struct Poly1305 {
 crate::zeroable!(Poly1305);
 
 impl Poly1305 {
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
+    pub fn new(key: &[u8; 32]) -> Self {
         let h = [0; 3];
         // Clamp r by ANDing it with 0x0ffffffc0ffffffc0ffffffc0fffffff (RFC 8439 section 2.5.1)
         let r = [
@@ -45,7 +45,7 @@ impl Poly1305 {
         }
     }
 
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
         let bytes = self.bw.add_leading(bytes);
 
         if let Some(block) = self.bw.take() {
@@ -60,7 +60,7 @@ impl Poly1305 {
         self.bw.add_trailing(remainder);
     }
 
-    pub(crate) fn finish(mut self) -> [u8; 16] {
+    pub fn finish(mut self) -> [u8; 16] {
         if let Some(block) = self.bw.clone().peek_remaining() {
             self.process_last_block(block);
         }

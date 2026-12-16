@@ -77,7 +77,7 @@ macro_rules! vmask {
 /// This function is constant-time with respect to the value of `idx`. This is
 /// achieved by reading the whole table and using the bit-masking to get the
 /// `idx`-th row.
-pub(crate) fn bignum_copy_row_from_table_8n(
+pub fn bignum_copy_row_from_table_8n(
     z: &mut [u64],
     table: &[u64],
     height: u64,

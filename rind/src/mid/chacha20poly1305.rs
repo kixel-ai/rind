@@ -115,7 +115,7 @@ pub(crate) struct ChaCha20Poly1305Sealer<'a> {
 
 // All zeroes is a valid value: `ZeroableBorrow` is `None`, `Poly1305` is
 // `Zeroable`, and every other field is bytes or an integer.
-rind_low::zeroable!(impl['a] ChaCha20Poly1305Sealer<'a>);
+crate::zeroable!(impl['a] ChaCha20Poly1305Sealer<'a>);
 
 impl<'a> ChaCha20Poly1305Sealer<'a> {
     /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.

@@ -84,7 +84,7 @@ fn schedule(x: &mut [u32; 16], j: usize) -> u32 {
     clippy::arithmetic_side_effects,
     reason = "blocks.len() is a multiple of 64, asserted, so off + 64 <= blocks.len() while off < blocks.len(); j < 16 gives 4 * j + 3 < 64; i is 16, 32 or 48, so i + 15 < 64"
 )]
-pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
+pub fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(64));
     let mut off = 0;
     while off < blocks.len() {

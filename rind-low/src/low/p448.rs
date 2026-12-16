@@ -22,8 +22,8 @@ mod fiat;
 #[cfg(rind_limb = "64")]
 mod openssl;
 
-pub(crate) use fiat::fiat_p448_loose_field_element as Loose;
-pub(crate) use fiat::fiat_p448_tight_field_element as Field;
+pub use fiat::fiat_p448_loose_field_element as Loose;
+pub use fiat::fiat_p448_tight_field_element as Field;
 use fiat::*;
 
 crate::zeroable!(Field);
@@ -34,10 +34,10 @@ const LIMBS: usize = 8;
 const LIMBS: usize = 16;
 
 impl Field {
-    pub(crate) const ZERO: Self = Self([0; LIMBS]);
-    pub(crate) const ONE: Self = Self::small(1);
+    pub const ZERO: Self = Self([0; LIMBS]);
+    pub const ONE: Self = Self::small(1);
 
-    pub(crate) const fn small(n: u16) -> Self {
+    pub const fn small(n: u16) -> Self {
         let mut x = Self::ZERO;
         x.0[0] = n as _;
         x
@@ -45,7 +45,7 @@ impl Field {
 
     /// Build a tight field element from canonical 8×56-bit limbs (each `< 2^56`).
     #[cfg(rind_limb = "64")]
-    pub(crate) const fn from_u56_limbs(limbs: [u64; 8]) -> Self {
+    pub const fn from_u56_limbs(limbs: [u64; 8]) -> Self {
         Self(limbs)
     }
 
@@ -56,7 +56,7 @@ impl Field {
         clippy::cast_possible_truncation,
         reason = "each half of a 56-bit limb is 28 bits, fitting in u32"
     )]
-    pub(crate) const fn from_u56_limbs(limbs: [u64; 8]) -> Self {
+    pub const fn from_u56_limbs(limbs: [u64; 8]) -> Self {
         const M28: u64 = (1 << 28) - 1;
         Self([
             (limbs[0] & M28) as u32,
@@ -80,31 +80,31 @@ impl Field {
 
     /// RFC 7748 section 5 accepts every 448-bit u. Even p through 2^448-1
     /// fit the tight bounds and reduce on serialization.
-    pub(crate) fn decode(bytes: &[u8; 56]) -> Self {
+    pub fn decode(bytes: &[u8; 56]) -> Self {
         let mut x = Self::ZERO;
         fiat_p448_from_bytes(&mut x, bytes);
         x
     }
 
-    pub(crate) fn encode(self) -> [u8; 56] {
+    pub fn encode(self) -> [u8; 56] {
         let mut bytes = [0; 56];
         fiat_p448_to_bytes(&mut bytes, &self);
         bytes
     }
 
-    pub(crate) fn select(a: Self, b: Self, bit: u8) -> Self {
+    pub fn select(a: Self, b: Self, bit: u8) -> Self {
         let mut x = Self::ZERO;
         fiat_p448_selectznz(&mut x.0, bit, &a.0, &b.0);
         x
     }
 
-    pub(crate) fn add(self, rhs: Self) -> Loose {
+    pub fn add(self, rhs: Self) -> Loose {
         let mut sum = Loose([0; LIMBS]);
         fiat_p448_add(&mut sum, &self, &rhs);
         sum
     }
 
-    pub(crate) fn sub(self, rhs: Self) -> Loose {
+    pub fn sub(self, rhs: Self) -> Loose {
         let mut diff = Loose([0; LIMBS]);
         fiat_p448_sub(&mut diff, &self, &rhs);
         diff
@@ -119,7 +119,7 @@ impl Field {
         clippy::indexing_slicing,
         reason = "both arrays have LIMBS elements and the loop visits 0..LIMBS"
     )]
-    pub(crate) fn add_a24(self, e: Loose) -> Loose {
+    pub fn add_a24(self, e: Loose) -> Loose {
         #[cfg(rind_limb = "64")]
         type Wide = u128;
         #[cfg(rind_limb = "32")]
@@ -139,13 +139,13 @@ impl Field {
         sum
     }
 
-    pub(crate) fn loose(self) -> Loose {
+    pub fn loose(self) -> Loose {
         let mut x = Loose([0; LIMBS]);
         fiat_p448_relax(&mut x, &self);
         x
     }
 
-    pub(crate) fn mul(self, rhs: Self) -> Self {
+    pub fn mul(self, rhs: Self) -> Self {
         self.loose().mul(rhs.loose())
     }
 
@@ -158,7 +158,7 @@ impl Field {
 
     /// x^((p-3)/4). Each xN is x^(2^N-1), so the last product's
     /// exponent is (2^223-1) * 2^223 + 2^222-1.
-    pub(crate) fn inverse_sqrt(self) -> Self {
+    pub fn inverse_sqrt(self) -> Self {
         let x2 = self.squares(1).mul(self);
         let x3 = x2.squares(1).mul(self);
         let x6 = x3.squares(3).mul(x3);
@@ -175,31 +175,31 @@ impl Field {
     }
 
     /// Fermat's x^(p-2), mapping zero to zero.
-    pub(crate) fn invert(self) -> Self {
+    pub fn invert(self) -> Self {
         self.inverse_sqrt().squares(2).mul(self)
     }
 }
 
 #[cfg(rind_limb = "64")]
 impl Loose {
-    pub(crate) fn mul(self, rhs: Self) -> Field {
+    pub fn mul(self, rhs: Self) -> Field {
         openssl::mul(self, rhs)
     }
 
-    pub(crate) fn square(self) -> Field {
+    pub fn square(self) -> Field {
         openssl::square(self)
     }
 }
 
 #[cfg(rind_limb = "32")]
 impl Loose {
-    pub(crate) fn mul(self, rhs: Self) -> Field {
+    pub fn mul(self, rhs: Self) -> Field {
         let mut x = Field::ZERO;
         fiat_p448_carry_mul(&mut x, &self, &rhs);
         x
     }
 
-    pub(crate) fn square(self) -> Field {
+    pub fn square(self) -> Field {
         let mut x = Field::ZERO;
         fiat_p448_carry_square(&mut x, &self);
         x
@@ -207,7 +207,7 @@ impl Loose {
 }
 
 impl Loose {
-    pub(crate) fn carry(self) -> Field {
+    pub fn carry(self) -> Field {
         let mut x = Field::ZERO;
         fiat_p448_carry(&mut x, &self);
         x
@@ -215,31 +215,31 @@ impl Loose {
 }
 
 impl Field {
-    pub(crate) fn canonical(bytes: &[u8; 56]) -> Option<Self> {
+    pub fn canonical(bytes: &[u8; 56]) -> Option<Self> {
         let x = Self::decode(bytes);
         (x.encode() == *bytes).then_some(x)
     }
 
-    pub(crate) fn neg(self) -> Self {
+    pub fn neg(self) -> Self {
         let mut neg = Loose([0; LIMBS]);
         fiat_p448_opp(&mut neg, &self);
         neg.carry()
     }
 
-    pub(crate) fn ct_eq(self, other: Self) -> u64 {
+    pub fn ct_eq(self, other: Self) -> u64 {
         super::ct_equal_word(&self.encode(), &other.encode())
     }
 
-    pub(crate) fn is_zero(self) -> u64 {
+    pub fn is_zero(self) -> u64 {
         self.ct_eq(Self::ZERO)
     }
 
-    pub(crate) fn is_odd(self) -> bool {
+    pub fn is_odd(self) -> bool {
         (self.encode()[0] & 1) == 1
     }
 
     /// Compute `sqrt(u / v)` and whether `u / v` is a square (handles `u == 0` -> `(0, true)`).
-    pub(crate) fn sqrt_ratio(u: Self, v: Self) -> (Self, bool) {
+    pub fn sqrt_ratio(u: Self, v: Self) -> (Self, bool) {
         let x = u.mul(v);
         let inv_sqrt = x.inverse_sqrt();
         let is_res = inv_sqrt.loose().square().mul(x).ct_eq(Self::ONE) == 1;
@@ -248,7 +248,7 @@ impl Field {
     }
 
     #[cfg(test)]
-    pub(crate) fn sqrt(self) -> (Self, u64) {
+    pub fn sqrt(self) -> (Self, u64) {
         let root = self.inverse_sqrt().mul(self);
         (root, root.mul(root).ct_eq(self))
     }

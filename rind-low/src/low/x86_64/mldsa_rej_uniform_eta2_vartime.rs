@@ -55,7 +55,7 @@ use crate::low::macros::*;
 /// Like mlkem_rej_uniform, this is *not* a constant-time function: the time
 /// taken depends on how many buffer elements pass the < 15 filter.
 #[inline(never)]
-pub(crate) fn mldsa_rej_uniform_eta2_vartime(
+pub fn mldsa_rej_uniform_eta2_vartime(
     r: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     buf: &[u8; 136],
     table: &[u8; 2048],

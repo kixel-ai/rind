@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_poly1305_blocks_avx2() {
+pub unsafe extern "sysv64" fn vg_poly1305_blocks_avx2() {
     core::arch::naked_asm!(
         r#".byte 0x48,0x83,0xfa,0x20
 jb 20f

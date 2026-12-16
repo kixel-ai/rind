@@ -16,7 +16,7 @@
 /// * `state` and `data` must not overlap each other (distinct Rust objects never do).
 /// * Neither `state` nor `data` may wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_chacha20_apply_neon(state: *mut [u64; 96], data: *mut u8, len: usize) -> u32 {
+pub unsafe extern "C" fn vg_chacha20_apply_neon(state: *mut [u64; 96], data: *mut u8, len: usize) -> u32 {
     core::arch::naked_asm!(
         r".inst 0xf9404009,0xeb02012d,0xd280000b,0xba0b016b,0xd346152a,0xd37afd4a,0xeb02014d,0xd280000c
 .inst 0xba0c018c

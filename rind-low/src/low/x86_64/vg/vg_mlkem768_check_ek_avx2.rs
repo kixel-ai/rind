@@ -15,7 +15,7 @@
 /// * `ek` must not overlap the return address on the stack, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `avx` and `avx2` target features.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_mlkem768_check_ek_avx2(ek: *const [u8; 1184]) -> u32 {
+pub unsafe extern "sysv64" fn vg_mlkem768_check_ek_avx2(ek: *const [u8; 1184]) -> u32 {
     core::arch::naked_asm!(
         r#"lea rax, [rip + {VG_MLKEM_YCONSTS}]
 .byte 0xc5,0x7e,0x6f,0x80,0xa0,0x04,0x00,0x00

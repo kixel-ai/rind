@@ -16,7 +16,7 @@
 /// * `state` must not overlap `key` (distinct Rust objects never do).
 /// * Neither `state` nor `key` may wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_poly1305_init(state: *mut [u64; 16], key: *const [u8; 32]) {
+pub unsafe extern "C" fn vg_poly1305_init(state: *mut [u64; 16], key: *const [u8; 32]) {
     core::arch::naked_asm!(
         r".inst 0xf9400022,0xf9400423,0xf9400824,0xf9400c25,0xf9000c02,0xf9001003,0xf9001404,0xf9001805
 .inst 0xd2800002,0xf9000002,0xf9000402,0xf9000802,0xd2800003,0xd2800004,0xd2800005,0xd65f03c0

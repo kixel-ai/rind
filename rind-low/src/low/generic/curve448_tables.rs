@@ -5,7 +5,7 @@
 use super::curve448::AffineNielsPoint;
 use crate::low::p448::Field;
 
-pub(crate) static BASEPOINT_COMB_TABLE: [[AffineNielsPoint; 16]; 9] = [
+pub static BASEPOINT_COMB_TABLE: [[AffineNielsPoint; 16]; 9] = [
     [
         AffineNielsPoint {
             y_plus_x: Field::from_u56_limbs([
@@ -4634,7 +4634,7 @@ pub(crate) static BASEPOINT_COMB_TABLE: [[AffineNielsPoint; 16]; 9] = [
     ],
 ];
 
-pub(crate) static BASEPOINT_ODD_MULTIPLES: [AffineNielsPoint; 64] = [
+pub static BASEPOINT_ODD_MULTIPLES: [AffineNielsPoint; 64] = [
     AffineNielsPoint {
         y_plus_x: Field::from_u56_limbs([
             13577707760559410,
@@ -6685,7 +6685,7 @@ pub(crate) static BASEPOINT_ODD_MULTIPLES: [AffineNielsPoint; 64] = [
     },
 ];
 
-pub(crate) static BASEPOINT_223_ODD_MULTIPLES: [AffineNielsPoint; 64] = [
+pub static BASEPOINT_223_ODD_MULTIPLES: [AffineNielsPoint; 64] = [
     AffineNielsPoint {
         y_plus_x: Field::from_u56_limbs([
             62969717378915166,

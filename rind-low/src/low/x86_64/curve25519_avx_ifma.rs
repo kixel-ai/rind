@@ -13,10 +13,10 @@ use crate::low;
 
 /// Proof that the CPU runs the AVX-IFMA X25519 and Ed25519 verification.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Curve25519AvxIfma(HaveAvxIfmaForCurve25519);
+pub struct Curve25519AvxIfma(HaveAvxIfmaForCurve25519);
 
 impl Curve25519AvxIfma {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         HaveAvxIfmaForCurve25519::check().map(Self)
     }
 
@@ -25,7 +25,7 @@ impl Curve25519AvxIfma {
     // Never inlined, holding its `Mcdt` throughout, as `low::mcdt` requires:
     // `vpmadd52luq` and `vpmadd52huq` multiply the secret scalar's ladder.
     #[inline(never)]
-    pub(crate) fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
+    pub fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<512>::new();
         // SAFETY: `res`, `scalar`, and `point` are 32 bytes and `scratch`
@@ -49,7 +49,7 @@ impl Curve25519AvxIfma {
     // Never inlined, holding its `Mcdt`, as `Self::x25519`, though every
     // input is public: `admin/ct-vartime` finds every IFMA multiply.
     #[inline(never)]
-    pub(crate) fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
+    pub fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<1024>::new();
         // SAFETY: `public` is 32 bytes, `msg` `msg.len()`, `sig` 64, and

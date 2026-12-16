@@ -104,7 +104,7 @@ macro_rules! ishort {
 /// x * z + 1 == 0 (mod 2^{64 * k})
 ///
 /// but is not necessarily reduced mod x.
-pub(crate) fn bignum_negmodinv(z: &mut [u64], x: &[u64]) {
+pub fn bignum_negmodinv(z: &mut [u64], x: &[u64]) {
     assert!(z.len() == x.len());
     // SAFETY: the arguments passed the assertions `bignum_negmodinv_unchecked` needs.
     unsafe { bignum_negmodinv_unchecked(z, x) }

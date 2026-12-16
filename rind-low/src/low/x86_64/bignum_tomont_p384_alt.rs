@@ -153,7 +153,7 @@ macro_rules! montredc {
 ///
 /// Input x[6]; output z[6]
 #[inline(never)]
-pub(crate) fn bignum_tomont_p384_alt(z: &mut [u64; 6], x: &[u64; 6]) {
+pub fn bignum_tomont_p384_alt(z: &mut [u64; 6], x: &[u64; 6]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

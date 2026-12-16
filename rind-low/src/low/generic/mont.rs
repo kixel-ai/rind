@@ -88,7 +88,7 @@ const SCRATCH: usize = 4 * MAX_LIMBS + 64;
     clippy::indexing_slicing,
     reason = "m is odd, above one, and at most MAX_WORDS words, so 1 <= n <= MAX_LIMBS, top < n, 2 * n fits square, and Limb::BITS * n <= 8192"
 )]
-pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
+pub fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     let mut m_limbs = [0; MAX_LIMBS];
     let m = limbs(m, &mut m_limbs);
     let n = m.len();
@@ -136,7 +136,7 @@ pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     clippy::indexing_slicing,
     reason = "PosInt passes p as m's length, at most MAX_WORDS words, so p + m.len() <= 2 * MAX_LIMBS; PER_WORD is 1 or 2; m is odd, so not empty"
 )]
-pub(crate) fn bignum_montredc(z: &mut [u64], x: &[u64], m: &[u64], p: u64) {
+pub fn bignum_montredc(z: &mut [u64], x: &[u64], m: &[u64], p: u64) {
     let mut m_limbs = [0; MAX_LIMBS];
     let m = limbs(m, &mut m_limbs);
     let p = p as usize * PER_WORD;
@@ -159,7 +159,7 @@ pub(crate) fn bignum_montredc(z: &mut [u64], x: &[u64], m: &[u64], p: u64) {
     clippy::indexing_slicing,
     reason = "x and y are at most MAX_WORDS words each, so i + n < x.len() + y.len() <= 2 * MAX_LIMBS = product.len()"
 )]
-pub(crate) fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
+pub fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
     let (mut x_limbs, mut y_limbs) = ([0; MAX_LIMBS], [0; MAX_LIMBS]);
     let (x, y) = (limbs(x, &mut x_limbs), limbs(y, &mut y_limbs));
     let n = y.len();
@@ -186,7 +186,7 @@ pub(crate) fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
     clippy::indexing_slicing,
     reason = "m is at most MAX_WORDS words, so n <= MAX_LIMBS and n + 2 and 2 * n fit t"
 )]
-pub(crate) fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
+pub fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     let k = m.len();
     assert!(k >= 1 && z.len() == k && x.len() == k && y.len() == k);
     let (mut x_limbs, mut y_limbs, mut m_limbs) = ([0; MAX_LIMBS], [0; MAX_LIMBS], [0; MAX_LIMBS]);
@@ -228,7 +228,7 @@ pub(crate) fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) 
     clippy::indexing_slicing,
     reason = "m is at most MAX_WORDS words, so n <= MAX_LIMBS and 2 * n fits t"
 )]
-pub(crate) fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
+pub fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
     let k = m.len();
     assert!(k >= 1 && z.len() == k && x.len() == k);
     let (mut x_limbs, mut m_limbs) = ([0; MAX_LIMBS], [0; MAX_LIMBS]);

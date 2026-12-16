@@ -859,7 +859,7 @@ impl<P: Params> Drop for DecapKey<P> {
     }
 }
 
-rind_low::zeroable!(impl[P: Params] DecapKey<P>);
+crate::zeroable!(impl[P: Params] DecapKey<P>);
 
 /// An ML-KEM encapsulation key.
 #[doc(hidden)]

@@ -23,7 +23,7 @@ def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8
 /-- A fresh cell has the caller's feature token and no context.
 
 ```rust
-    pub(crate) fn new(token: HaveCryptoExt) -> Self {
+    pub fn new(token: HaveCryptoExt) -> Self {
         Self {
             ctx: AtomicPtr::new(ptr::null_mut()),
             token,

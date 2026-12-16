@@ -941,7 +941,7 @@ fn ed448_verify_vartime_ifma(
 }
 
 /// Dispatched Ed448 constant-time basepoint multiplication and compression.
-pub(crate) fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
+pub fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
     if let Some(token) = HaveIfmaForCurve448::check() {
         ed448_base_mul_compress_ifma(token, out, scalar);
     } else {
@@ -950,7 +950,7 @@ pub(crate) fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
 }
 
 /// Dispatched Ed448 constant-time keypair derivation (compressed bytes + twisted point).
-pub(crate) fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoint) {
+pub fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoint) {
     if let Some(token) = HaveIfmaForCurve448::check() {
         ed448_base_mul_keypair_ifma(token, scalar)
     } else {
@@ -959,7 +959,7 @@ pub(crate) fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoi
 }
 
 /// Dispatched Ed448 variable-time verification (Half-GCD 4-base Straus).
-pub(crate) fn ed448_verify_vartime(
+pub fn ed448_verify_vartime(
     a_tw: &TwistedPoint,
     r_bytes: &[u8; 57],
     s: &[u8; 56],

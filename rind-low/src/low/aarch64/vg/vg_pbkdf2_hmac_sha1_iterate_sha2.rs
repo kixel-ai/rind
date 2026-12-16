@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_pbkdf2_hmac_sha1_iterate_sha2() {
+pub unsafe extern "C" fn vg_pbkdf2_hmac_sha1_iterate_sha2() {
     core::arch::naked_asm!(
         r".inst 0x11000042,0xf9003893,0xf9003c94,0xf9004095,0xf9004496,0xf9004897,0xf9004c98,0xf900509e
 .inst 0x9102a093,0x91000094,0x9102f095,0x91000077,0x91000058,0xb9400029,0xb90002a9,0xb9400429

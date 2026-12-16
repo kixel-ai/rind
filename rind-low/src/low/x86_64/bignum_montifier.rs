@@ -149,7 +149,7 @@ macro_rules! qshort {
 /// This is called "montifier" because given any other k-digit number x,
 /// whether or not it's reduced modulo m, it can be mapped to its Montgomery
 /// representation (2^{64k} * x) mod m just by Montgomery multiplication by z.
-pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], t: &mut [u64]) {
+pub fn bignum_montifier(z: &mut [u64], m: &[u64], t: &mut [u64]) {
     assert!(z.len() == m.len());
     assert!(z.len() <= t.len());
     // SAFETY: the arguments passed the assertions `bignum_montifier_unchecked` needs.

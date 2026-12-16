@@ -221,7 +221,7 @@ def wrapper_fails(body, ret, want):
     """Whether a wrapper of `body`, returning `ret`, fails to parse with
     `want`, from a stand-in module under a temporary root."""
     text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
-            f"pub(crate) fn fake(x: &[u64]) -> {ret} {{\n{body}\n}}\n")
+            f"pub fn fake(x: &[u64]) -> {ret} {{\n{body}\n}}\n")
     root = ha.ROOT
     with tempfile.TemporaryDirectory() as tmp:
         os.makedirs(os.path.join(tmp, "rind-low", "src", "low", "x86_64"))
@@ -1203,7 +1203,7 @@ def main():
     for check in ARMV7_WRAPPERS:
         failed |= check(stmts, base)
     failed |= armv7_commented_symbols(stmts, base)
-    for decl in ("fn", "pub(crate) unsafe fn"):
+    for decl in ("fn", "pub unsafe fn"):
         failed |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.
     w = object.__new__(ha.Wrapper)

@@ -36,27 +36,27 @@ const FE_LIMBS: usize = if Limb::BITS == 32 { 19 } else { 9 };
 const LIMBS: usize = (576 / Limb::BITS) as usize;
 
 /// z := (x * y) mod p_521, assuming x and y reduced
-pub(crate) fn bignum_mul_p521(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
+pub fn bignum_mul_p521(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
     *z = words(&fe_mul(&fe(x), &fe(y)));
 }
 
 /// z := (x^2) mod p_521, assuming x reduced
-pub(crate) fn bignum_sqr_p521(z: &mut [u64; 9], x: &[u64; 9]) {
+pub fn bignum_sqr_p521(z: &mut [u64; 9], x: &[u64; 9]) {
     *z = words(&fe_sqr(&fe(x)));
 }
 
 /// z := (x + y) mod p_521, assuming x and y reduced
-pub(crate) fn bignum_add_p521(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
+pub fn bignum_add_p521(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
     *z = words(&fe_add(&fe(x), &fe(y)));
 }
 
 /// z := (-x) mod p_521, assuming x reduced
-pub(crate) fn bignum_neg_p521(z: &mut [u64; 9], x: &[u64; 9]) {
+pub fn bignum_neg_p521(z: &mut [u64; 9], x: &[u64; 9]) {
     *z = words(&fe_opp(&fe(x)));
 }
 
 /// z := x^-1 mod p_521, for any x coprime to p_521, reduced or not
-pub(crate) fn bignum_inv_p521(z: &mut [u64; 9], x: &[u64; 9]) {
+pub fn bignum_inv_p521(z: &mut [u64; 9], x: &[u64; 9]) {
     // 2^521 is 1 mod p, so x is its low 521 bits plus the rest.
     let mut low = *x;
     low[8] &= 0x1ff;
@@ -65,7 +65,7 @@ pub(crate) fn bignum_inv_p521(z: &mut [u64; 9], x: &[u64; 9]) {
 }
 
 /// z := x mod n_521
-pub(crate) fn bignum_mod_n521(z: &mut [u64; 9], x: &[u64; 9]) {
+pub fn bignum_mod_n521(z: &mut [u64; 9], x: &[u64; 9]) {
     // x is high * 2^521 + low, and 2^521 is n + C, so x is low + high * C
     // mod n, which is below 2^521 + 2^55 * 2^259, so below 2n.
     let high = x[8] >> 9;
@@ -96,7 +96,7 @@ pub(crate) fn bignum_mod_n521(z: &mut [u64; 9], x: &[u64; 9]) {
 /// Viewing table as rows of 18 words width, copy the 18 words at
 /// table[index - 1] into z.  If `index` is zero or past the last row,
 /// `z` is set to zero (ie, the affine point at infinity).
-pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
     super::p384::row_select(z, table, index);
 }
 
@@ -104,7 +104,7 @@ pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], ind
 ///
 /// Both z must be nonzero, and p1 and p2 neither the same point nor
 /// opposites.
-pub(crate) fn p521_jadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 27]) {
+pub fn p521_jadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 27]) {
     *p3 = point(&jadd(&coords(p1), &coords(p2)));
 }
 
@@ -113,13 +113,13 @@ pub(crate) fn p521_jadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 27]) {
 ///
 /// p1's z must be nonzero, and p1 and p2 neither the same point nor
 /// opposites.
-pub(crate) fn p521_jmixadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 18]) {
+pub fn p521_jmixadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 18]) {
     let [x, y] = fes(p2);
     *p3 = point(&jmixadd(&coords(p1), &x, &y));
 }
 
 /// p3 := 2 * p1, as a Jacobian point over p_521, whose z must be nonzero.
-pub(crate) fn p521_jdouble(p3: &mut [u64; 27], p1: &[u64; 27]) {
+pub fn p521_jdouble(p3: &mut [u64; 27], p1: &[u64; 27]) {
     *p3 = point(&jdouble(&coords(p1)));
 }
 
@@ -128,7 +128,7 @@ pub(crate) fn p521_jdouble(p3: &mut [u64; 27], p1: &[u64; 27]) {
 /// `scalar` is a multiple of n.
 ///
 /// This matches s2n-bignum's in the point it represents, not its words.
-pub(crate) fn p521_jscalarmul(res: &mut [u64; 27], scalar: &[u64; 9], point_in: &[u64; 27]) {
+pub fn p521_jscalarmul(res: &mut [u64; 27], scalar: &[u64; 9], point_in: &[u64; 27]) {
     let mut k = [0; 9];
     bignum_mod_n521(&mut k, scalar);
     let mut p = coords(point_in);
@@ -287,18 +287,18 @@ fn jmixadd_finish([x1, y1, z1]: &[Fe; 3], MixAddStart { x2a, xd, yd }: &MixAddSt
 /// A public sum in fiat-crypto's limbs, with `None` for infinity.
 /// Keep it in this form across the entire chain of doublings and additions.
 #[derive(Clone, Copy)]
-pub(crate) struct PublicSum(Option<[Fe; 3]>);
+pub struct PublicSum(Option<[Fe; 3]>);
 
 impl PublicSum {
-    pub(crate) fn infinity() -> Self {
+    pub fn infinity() -> Self {
         Self(None)
     }
 
-    pub(crate) fn public_is_infinity(&self) -> bool {
+    pub fn public_is_infinity(&self) -> bool {
         self.0.is_none()
     }
 
-    pub(crate) fn double(&self) -> Self {
+    pub fn double(&self) -> Self {
         match self.0 {
             Some(acc) => Self(Some(jdouble(&acc))),
             None => Self::infinity(),
@@ -306,7 +306,7 @@ impl PublicSum {
     }
 
     /// A pair of public width-5 NAFs with their eight odd multiples.
-    pub(crate) fn from_nafs(
+    pub fn from_nafs(
         g_digits: &[i8; 522],
         g: &[[u64; 18]; 8],
         p_digits: &[i8; 522],
@@ -344,7 +344,7 @@ impl PublicSum {
         self.add_limbs(x, y)
     }
 
-    pub(crate) fn add(&self, p: &[u64; 18]) -> Self {
+    pub fn add(&self, p: &[u64; 18]) -> Self {
         let [x, y] = fes(p);
         self.add_limbs(x, y)
     }
@@ -365,7 +365,7 @@ impl PublicSum {
         }
     }
 
-    pub(crate) fn into_words(self) -> [u64; 27] {
+    pub fn into_words(self) -> [u64; 27] {
         match self.0 {
             Some(acc) => point(&acc),
             None => [0; 27],
@@ -407,19 +407,19 @@ fn jdouble([x, y, z]: &[Fe; 3]) -> [Fe; 3] {
 // here, so any other is refused.
 
 /// z := x * y / 2^576 mod m, for m = n_521, assuming x and y reduced
-pub(crate) fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     z.copy_from_slice(&join(&mont_mul(&split(&scalar(x)), &split(&scalar(y)))));
 }
 
 /// z := x / 2^576 mod m, for m = n_521, assuming x reduced
-pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
+pub fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     z.copy_from_slice(&join(&mont_mul(&split(&scalar(x)), &split(&ONE))));
 }
 
 /// z := (x + y) mod m, for m = n_521, assuming x and y reduced
-pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     // Below 2n < 2^576, so the sum never carries out.
     let (sum, _) = add(&split(&scalar(x)), &split(&scalar(y)));
@@ -429,7 +429,7 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 /// z := a^-1 mod b, for b = n_521, or zero if a is zero mod n_521
 ///
 /// `_t` is s2n-bignum's scratch space, which this does not need.
-pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
+pub fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
     assert_eq!(b, N);
     let mut a_reduced = [0; 9];
     bignum_mod_n521(&mut a_reduced, &scalar(a));
@@ -442,7 +442,7 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
 // Checks the constant against s2n-bignum, which armv7 lacks.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
+pub fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     assert_eq!(m, N);
     z.copy_from_slice(&MM);
 }
@@ -849,7 +849,7 @@ fn point(p: &[Fe; 3]) -> [u64; 27] {
 }
 
 /// n_521, the group order, as little-endian words.
-pub(crate) const N: [u64; 9] = [
+pub const N: [u64; 9] = [
     0xbb6f_b71e_9138_6409,
     0x3bb5_c9b8_899c_47ae,
     0x7fcc_0148_f709_a5d0,

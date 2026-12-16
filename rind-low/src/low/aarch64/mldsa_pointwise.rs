@@ -49,7 +49,7 @@ use crate::low::macros::*;
 ///   QINV = 58728449 (negative inverse of Q mod 2^32)
 ///   R = 2^32 (Montgomery parameter)
 #[inline(never)]
-pub(crate) fn mldsa_pointwise(c: &mut [i32; 256], a: &[i32; 256], b: &[i32; 256]) {
+pub fn mldsa_pointwise(c: &mut [i32; 256], a: &[i32; 256], b: &[i32; 256]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

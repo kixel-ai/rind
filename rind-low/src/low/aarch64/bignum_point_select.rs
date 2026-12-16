@@ -10,12 +10,12 @@ use core::mem;
 ///
 /// This is useful to select an affine p384 point from a table of
 /// precomputed points.
-pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
     select::<12, 6>(z, table, index)
 }
 
 /// As [`bignum_aff_point_select_p384`], for an affine p521 point of 18 words.
-pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
     select::<18, 9>(z, table, index)
 }
 

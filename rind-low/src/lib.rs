@@ -16,6 +16,15 @@
     clippy::too_many_arguments,
     reason = "assembly ports take their operands flat, as the C sources do"
 )]
+// Lints on the shape and docs of an API other crates build on. This crate's
+// items are `pub` only so rind, which pins it exactly, can call them.
+#![allow(
+    clippy::len_without_is_empty,
+    clippy::missing_safety_doc,
+    clippy::new_without_default,
+    clippy::should_implement_trait,
+    reason = "rind-low's items are rind's internal interface, hidden from docs"
+)]
 #![forbid(unused_must_use)]
 #![warn(
     clippy::alloc_instead_of_core,
@@ -66,3 +75,8 @@ extern crate std;
 /// Examples: elliptic curve field operations, bignum arithmetic.
 #[doc(hidden)]
 pub mod low;
+
+/// Test infrastructure.
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod test;

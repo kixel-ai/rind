@@ -97,7 +97,7 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_ZETAS {
 /// modulo Q = 8380417, maintaining constant-time execution for side-channel
 /// resistance. The transform operates in the ring R_Q = Z_Q[x]/(x^256 + 1).
 #[inline(never)]
-pub(crate) fn mldsa_ntt(
+pub fn mldsa_ntt(
     a: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     qdata: &super::mldsa::Coeffs<624>,
 ) {

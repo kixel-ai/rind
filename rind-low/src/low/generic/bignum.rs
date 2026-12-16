@@ -20,7 +20,7 @@ pub(super) const MAX_WORDS: usize = 128;
 /// Inputs x[m], y[n]; outputs function return (carry-out) and z[p]
 ///
 /// Truncates modulo p words, returning the carry out of the p'th place.
-pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
+pub fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     let mut carry = 0;
     for (i, z) in z.iter_mut().enumerate() {
         (*z, carry) = add_carry(word(x, i), word(y, i), carry);
@@ -43,7 +43,7 @@ pub(crate) fn bignum_add(z: &mut [u64], x: &[u64], y: &[u64]) -> u64 {
     clippy::arithmetic_side_effects,
     reason = "i < x.len(), and a slice of words is shorter than 2^61, so 64 * i + 64 fits in u64"
 )]
-pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
+pub fn bignum_bitsize(x: &[u64]) -> usize {
     let mut bits = 0;
     for i in 0..x.len() {
         let here = (i as u64 * 64).wrapping_add(word_bits(x[i]));
@@ -55,7 +55,7 @@ pub(crate) fn bignum_bitsize(x: &[u64]) -> usize {
 /// Compare bignums, x < y
 ///
 /// Inputs x[m], y[n]; output function return
-pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
+pub fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
     let mut borrow = 0;
     for i in 0..x.len().max(y.len()) {
         (_, borrow) = sub_borrow(word(x, i), word(y, i), borrow);
@@ -71,7 +71,7 @@ pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
     clippy::arithmetic_side_effects,
     reason = "callers pass z at least width words long and a table of height rows of width words, so row * width + width <= table.len()"
 )]
-pub(crate) fn bignum_copy_row_from_table(
+pub fn bignum_copy_row_from_table(
     z: &mut [u64],
     table: &[u64],
     height: u64,
@@ -101,7 +101,7 @@ pub(crate) fn bignum_copy_row_from_table(
     clippy::arithmetic_side_effects,
     reason = "a slice of words is shorter than 2^61, so 64 times its length fits in u64"
 )]
-pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
+pub fn bignum_ctz(x: &[u64]) -> usize {
     let mut zeros = 64 * x.len() as u64;
     for (i, w) in x.iter().enumerate().rev() {
         let here = (i as u64 * 64).wrapping_add(word_ctz(*w));
@@ -119,7 +119,7 @@ pub(crate) fn bignum_ctz(x: &[u64]) -> usize {
     clippy::arithmetic_side_effects,
     reason = "i < x.len(), shorter than 2^61, so i + 1 fits in u64"
 )]
-pub(crate) fn bignum_digitsize(x: &[u64]) -> usize {
+pub fn bignum_digitsize(x: &[u64]) -> usize {
     let mut digits = 0;
     for (i, w) in x.iter().enumerate() {
         digits = select(nonzero(*w), i as u64 + 1, digits);
@@ -130,7 +130,7 @@ pub(crate) fn bignum_digitsize(x: &[u64]) -> usize {
 /// Add modulo m, z := (x + y) mod m, assuming x and y reduced
 ///
 /// Inputs x[k], y[k], m[k]; output z[k]
-pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     let carry = bignum_add(z, x, y);
     let below = bignum_cmp_lt(z, m);
     sub_masked(z, m, mask(carry | (below ^ 1)));
@@ -139,7 +139,7 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 /// Subtract modulo m, z := (x - y) mod m, assuming x and y reduced
 ///
 /// Inputs x[k], y[k], m[k]; output z[k]
-pub(crate) fn bignum_modsub(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_modsub(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     z.copy_from_slice(x);
     mod_sub_masked(z, y, m, u64::MAX);
 }
@@ -153,7 +153,7 @@ pub(crate) fn bignum_modsub(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     clippy::indexing_slicing,
     reason = "z and x are one word each, asserted above"
 )]
-pub(crate) fn bignum_negmodinv(z: &mut [u64], x: &[u64]) {
+pub fn bignum_negmodinv(z: &mut [u64], x: &[u64]) {
     assert!(z.len() == 1 && x.len() == 1);
     // Correct to 5 bits, then Newton's iteration doubles that each time.
     let x = x[0];
@@ -167,7 +167,7 @@ pub(crate) fn bignum_negmodinv(z: &mut [u64], x: &[u64]) {
 /// Optionally subtract, z := x - y (if p nonzero) or z := x (if p zero)
 ///
 /// Inputs x[k], p, y[k]; output z[k]
-pub(crate) fn bignum_optsub(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
+pub fn bignum_optsub(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
     z.copy_from_slice(x);
     sub_masked(z, y, mask(nonzero(p)));
 }
@@ -234,7 +234,7 @@ fn word_ctz(w: u64) -> u64 {
 /// approximation refined by three Newton steps, then one exact correction.
 /// It multiplies 64 bits by 64 into 128 twice, which the 32-bit targets
 /// this runs on take as a few multiplies each, once per divisor.
-pub(crate) fn word_recip(a: u64) -> u64 {
+pub fn word_recip(a: u64) -> u64 {
     // b overestimates a / 2^16 and x underestimates 2^64 / b, to ~2 bits.
     let b = (a >> 16).wrapping_add(1);
     let mut x = (0x1_FFFF_FFFF_FFFF ^ (a >> 16)) >> 32;

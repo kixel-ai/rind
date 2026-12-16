@@ -17,7 +17,7 @@ use crate::low;
 // Keep all-zero valid when drop wipes the whole enum.
 #[repr(u8)]
 #[derive(Clone)]
-pub(crate) enum AesKey {
+pub enum AesKey {
     /// The AES instructions', which the key picks when the CPU has the crypto
     /// extension.
     Hw(HwKey),
@@ -31,7 +31,7 @@ impl AesKey {
         clippy::unwrap_used,
         reason = "each arm's match fixes key.len() to its array's length"
     )]
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         match (key.len(), HaveCryptoExt::check()) {
             (16, Some(token)) => Self::Hw(HwKey::Aes128(AesKey128::new(
                 key.try_into().unwrap(),
@@ -51,7 +51,7 @@ impl AesKey {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         match self {
             Self::Hw(HwKey::Aes128(a128)) => a128.encrypt_block(block),
             Self::Hw(HwKey::Aes192(a192)) => a192.encrypt_block(block),
@@ -62,7 +62,7 @@ impl AesKey {
 
     /// The key's length in bytes, 16, 24, or 32, which no API reads but
     /// `Debug`.
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         match self {
             Self::Hw(HwKey::Aes128(_)) => 16,
             Self::Hw(HwKey::Aes192(_)) => 24,
@@ -74,7 +74,7 @@ impl AesKey {
 
 /// A key for the AES instructions.
 #[derive(Clone)]
-pub(crate) enum HwKey {
+pub enum HwKey {
     Aes128(AesKey128),
     Aes192(AesKey192),
     Aes256(AesKey256),
@@ -90,7 +90,7 @@ crate::zeroable!(AesKey => Hw(HwKey));
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 #[repr(u8)]
-pub(crate) enum AesDecKey {
+pub enum AesDecKey {
     Hw(HwDecKey),
     Vpaes(VpaesDecKey),
 }
@@ -101,7 +101,7 @@ impl AesDecKey {
         clippy::unwrap_used,
         reason = "each arm's match fixes key.len() to its array's length"
     )]
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         match (key.len(), HaveCryptoExt::check()) {
             (16, Some(token)) => Self::Hw(HwDecKey::Aes128(
                 AesKey128::new(key.try_into().unwrap(), token).decryption_round_keys(),
@@ -117,7 +117,7 @@ impl AesDecKey {
         }
     }
 
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         match self {
             // SAFETY: only a `HaveCryptoExt` token builds the round keys.
             Self::Hw(HwDecKey::Aes128(round_keys)) => unsafe {
@@ -147,7 +147,7 @@ crate::zeroable!(AesDecKey => Hw(HwDecKey));
 /// Round keys for `aesd` in the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveCryptoExt` token builds: the encryption round
 /// keys reversed, all but the outer two through InvMixColumns.
-pub(crate) enum HwDecKey {
+pub enum HwDecKey {
     Aes128([uint8x16_t; 10 + 1]),
     Aes192([uint8x16_t; 12 + 1]),
     Aes256([uint8x16_t; 14 + 1]),
@@ -156,12 +156,12 @@ pub(crate) enum HwDecKey {
 /// An AES-128 key for the AES instructions, which only a `HaveCryptoExt`
 /// token builds.
 #[derive(Clone)]
-pub(crate) struct AesKey128 {
+pub struct AesKey128 {
     round_keys: [uint8x16_t; 10 + 1],
 }
 
 impl AesKey128 {
-    pub(crate) fn new(key: &[u8; 16], _: HaveCryptoExt) -> Self {
+    pub fn new(key: &[u8; 16], _: HaveCryptoExt) -> Self {
         let mut round_keys = [zero(); 10 + 1];
         // SAFETY: the token proves the CPU has the AES instructions.
         unsafe { aes128_expand(key, &mut round_keys) };
@@ -169,12 +169,12 @@ impl AesKey128 {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
         unsafe { aes128_block(&self.round_keys, block) }
     }
 
-    pub(crate) fn round_keys(&self) -> &[uint8x16_t; 11] {
+    pub fn round_keys(&self) -> &[uint8x16_t; 11] {
         &self.round_keys
     }
 
@@ -187,24 +187,24 @@ impl AesKey128 {
 /// An AES-192 key for the AES instructions, which only a `HaveCryptoExt`
 /// token builds.
 #[derive(Clone)]
-pub(crate) struct AesKey192 {
+pub struct AesKey192 {
     round_keys: [uint8x16_t; 12 + 1],
 }
 
 impl AesKey192 {
-    pub(crate) fn new(key: &[u8; 24], _: HaveCryptoExt) -> Self {
+    pub fn new(key: &[u8; 24], _: HaveCryptoExt) -> Self {
         // SAFETY: the token proves the CPU has the AES instructions.
         let round_keys = unsafe { aes192_expand(key) };
         Self { round_keys }
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
         unsafe { aes_block(&self.round_keys, block) }
     }
 
-    pub(crate) fn round_keys(&self) -> &[uint8x16_t; 13] {
+    pub fn round_keys(&self) -> &[uint8x16_t; 13] {
         &self.round_keys
     }
 
@@ -217,12 +217,12 @@ impl AesKey192 {
 /// An AES-256 key for the AES instructions, which only a `HaveCryptoExt`
 /// token builds.
 #[derive(Clone)]
-pub(crate) struct AesKey256 {
+pub struct AesKey256 {
     round_keys: [uint8x16_t; 14 + 1],
 }
 
 impl AesKey256 {
-    pub(crate) fn new(key: &[u8; 32], _: HaveCryptoExt) -> Self {
+    pub fn new(key: &[u8; 32], _: HaveCryptoExt) -> Self {
         let mut round_keys = [zero(); 14 + 1];
         // SAFETY: the token proves the CPU has the AES instructions.
         unsafe { aes256_expand(key, &mut round_keys) };
@@ -230,12 +230,12 @@ impl AesKey256 {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
         unsafe { aes256_block(&self.round_keys, block) }
     }
 
-    pub(crate) fn round_keys(&self) -> &[uint8x16_t; 15] {
+    pub fn round_keys(&self) -> &[uint8x16_t; 15] {
         &self.round_keys
     }
 
@@ -438,7 +438,7 @@ fn aes128_block(round_keys: &[uint8x16_t; 11], block: &[u8; 16]) -> [u8; 16] {
 
 #[target_feature(enable = "aes")]
 #[inline]
-pub(crate) fn _aes128_block(round_keys: &[uint8x16_t; 11], block: uint8x16_t) -> uint8x16_t {
+pub fn _aes128_block(round_keys: &[uint8x16_t; 11], block: uint8x16_t) -> uint8x16_t {
     let block = vaeseq_u8(block, round_keys[0]);
     let block = vaesmcq_u8(block);
     let block = vaeseq_u8(block, round_keys[1]);
@@ -485,7 +485,7 @@ macro_rules! round_8 {
 
 #[target_feature(enable = "aes")]
 #[inline]
-pub(crate) fn _aes128_8_blocks(
+pub fn _aes128_8_blocks(
     round_keys: &[uint8x16_t; 11],
     mut b0: uint8x16_t,
     mut b1: uint8x16_t,
@@ -558,7 +558,7 @@ fn aes256_block(round_keys: &[uint8x16_t; 15], block: &[u8; 16]) -> [u8; 16] {
 
 #[target_feature(enable = "aes")]
 #[inline]
-pub(crate) fn _aes256_block(round_keys: &[uint8x16_t; 15], block: uint8x16_t) -> uint8x16_t {
+pub fn _aes256_block(round_keys: &[uint8x16_t; 15], block: uint8x16_t) -> uint8x16_t {
     let block = vaeseq_u8(block, round_keys[0]);
     let block = vaesmcq_u8(block);
     let block = vaeseq_u8(block, round_keys[1]);
@@ -591,7 +591,7 @@ pub(crate) fn _aes256_block(round_keys: &[uint8x16_t; 15], block: uint8x16_t) ->
 
 #[target_feature(enable = "aes")]
 #[inline]
-pub(crate) fn _aes256_8_blocks(
+pub fn _aes256_8_blocks(
     round_keys: &[uint8x16_t; 15],
     mut b0: uint8x16_t,
     mut b1: uint8x16_t,
@@ -648,7 +648,7 @@ pub(crate) fn _aes256_8_blocks(
 /// Eight blocks under an AES-192 key, as [`_aes128_8_blocks`] takes them.
 #[target_feature(enable = "aes")]
 #[inline]
-pub(crate) fn _aes192_8_blocks(
+pub fn _aes192_8_blocks(
     round_keys: &[uint8x16_t; 13],
     b0: uint8x16_t,
     b1: uint8x16_t,
@@ -686,7 +686,7 @@ pub(crate) fn _aes192_8_blocks(
 )]
 #[target_feature(enable = "aes")]
 #[inline]
-pub(crate) fn _aes_8_blocks<const N: usize>(
+pub fn _aes_8_blocks<const N: usize>(
     round_keys: &[uint8x16_t; N],
     mut b: [uint8x16_t; 8],
 ) -> [uint8x16_t; 8] {

@@ -13,13 +13,13 @@ features. The options are opaque. Each proof handles both results.
 
 ```rust
 impl HaveVaesForVgAesCtr {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | SSSE3 | AES | AVX2 | VAES).then_some(Self(()))
     }
 }
 
 impl HaveVaesForAesCbc {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | AES | AVX2 | VAES).then_some(Self(()))
     }
 }

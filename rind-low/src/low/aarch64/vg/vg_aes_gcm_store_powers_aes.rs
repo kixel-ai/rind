@@ -17,7 +17,7 @@
 /// * Neither `ctx` nor `pw` may wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `aes` target feature.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_aes_gcm_store_powers_aes(ctx: *const [u64; 32], pw: *mut [u64; 16]) {
+pub unsafe extern "C" fn vg_aes_gcm_store_powers_aes(ctx: *const [u64; 32], pw: *mut [u64; 16]) {
     core::arch::naked_asm!(
         r".inst 0x3dc03c06,0x4e2008c6,0xd2f84005,0x4e080ca1,0x6f4104c7,0x4f4154c3,0x6e0740e4,0x6e241c63
 .inst 0x0ee1e0e5,0x6e251c78,0x6e184310,0x0ef8e305,0x4ef8e303,0x0ee1e067,0x6e034063,0x6e271c64

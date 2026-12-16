@@ -5,6 +5,6 @@
 /// where `HaveSha3::check_fast` allows them, as a scalar and NEON hybrid
 /// otherwise.
 #[inline]
-pub(crate) fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
+pub fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     super::sha3_keccak_nof4_f1600::sha3_keccak_nof4_f1600::<4>(a, rc)
 }

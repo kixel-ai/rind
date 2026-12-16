@@ -45,7 +45,7 @@ use super::vg::vg_chacha20_poly1305_seal_sve2::vg_chacha20_poly1305_seal_sve2;
 use crate::low::ct_equal;
 
 /// Encrypts `inout` in place, returning the tag over `aad` and the ciphertext.
-pub(crate) fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+pub fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
     match HaveSve2::check() {
         Some(sve2) => seal_sve2(sve2, key, nonce, aad, inout),
         None => {
@@ -60,7 +60,7 @@ pub(crate) fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8
 
 /// Decrypts `inout` in place, and returns whether `tag` is its tag over
 /// `aad` and the ciphertext, a secret.
-pub(crate) fn open(
+pub fn open(
     key: &[u8; 32],
     nonce: &[u8; 12],
     aad: &[u8],

@@ -114,7 +114,7 @@ macro_rules! yy {
     clippy::arithmetic_side_effects,
     reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize"
 )]
-pub(crate) fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
+pub fn bignum_mul(z: &mut [u64], x: &[u64], y: &[u64]) {
     assert!(z.len() >= x.len() + y.len());
     // SAFETY: the arguments passed the assertions `bignum_mul_unchecked` needs.
     unsafe { bignum_mul_unchecked(z, x, y) }

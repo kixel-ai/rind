@@ -43,9 +43,10 @@ LAYERS = {"low": "rind-low/src/low", "mid": "rind/src/mid", "high": "rind/src/hi
 SHARED = "shared"
 CORE = ["rind", "rind-low", "rind-tests"]
 CORE_FILTER = "(package(=rind) | package(=rind-low) | package(=rind-tests))"
-# The libraries whose unit tests [units] names. rind-low's all sit under
-# `low::`, which rind no longer has, so the two never share a name and
-# `listed_tests` lists both as the one binary "rind".
+# The libraries whose unit tests [units] names. rind-low's sit under `low::`,
+# which rind no longer has, or under `test::` beside rind's own `test::binsec`
+# and `test::qemu`, so the two never share a name and `listed_tests` lists
+# both as the one binary "rind".
 LIBS = ("rind", "rind-low")
 TEST_PROFILE = "test-fast"
 NEXTEST = ["cargo", "nextest", "list", "--locked", "--cargo-profile", TEST_PROFILE, "--message-format", "json", "--run-ignored", "all"]

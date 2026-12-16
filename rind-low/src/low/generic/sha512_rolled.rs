@@ -131,7 +131,7 @@ fn sha512_compress_block(state: &mut [u64; 8], block: &[u8; 128]) {
     state[7] = state[7].wrapping_add(h);
 }
 
-pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
+pub fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(128));
 
     // Not a `for` over `as_chunks`, whose loop Aeneas cannot translate.

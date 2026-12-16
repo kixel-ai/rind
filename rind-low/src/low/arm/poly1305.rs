@@ -9,27 +9,27 @@ use super::poly1305_arm::Poly1305Neon;
 use crate::low::generic::poly1305_32;
 use crate::low::portable::poly1305::Hacl;
 
-pub(crate) enum Poly1305 {
+pub enum Poly1305 {
     Neon(Poly1305Neon),
     Portable(Hacl),
 }
 
 impl Poly1305 {
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
+    pub fn new(key: &[u8; 32]) -> Self {
         match HaveNeon::check() {
             Some(token) => Self::Neon(Poly1305Neon::new(key, token)),
             None => Self::Portable(Hacl::new(key)),
         }
     }
 
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
         match self {
             Self::Neon(p) => p.add_bytes(bytes),
             Self::Portable(p) => p.add_bytes(bytes),
         }
     }
 
-    pub(crate) fn finish(self) -> [u8; 16] {
+    pub fn finish(self) -> [u8; 16] {
         match self {
             Self::Neon(p) => p.finish(),
             Self::Portable(p) => p.finish(),
@@ -47,7 +47,7 @@ impl Poly1305 {
     clippy::large_enum_variant,
     reason = "a sealer holds one, inline, so boxing would only add an allocation"
 )]
-pub(crate) enum Unbounded {
+pub enum Unbounded {
     Neon(Poly1305Neon),
     Portable(poly1305_32::Poly1305),
 }
@@ -55,21 +55,21 @@ pub(crate) enum Unbounded {
 crate::zeroable!(Unbounded => Neon(Poly1305Neon));
 
 impl Unbounded {
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
+    pub fn new(key: &[u8; 32]) -> Self {
         match HaveNeon::check() {
             Some(token) => Self::Neon(Poly1305Neon::new(key, token)),
             None => Self::Portable(poly1305_32::Poly1305::new(key)),
         }
     }
 
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
         match self {
             Self::Neon(p) => p.add_bytes(bytes),
             Self::Portable(p) => p.add_bytes(bytes),
         }
     }
 
-    pub(crate) fn finish(self) -> [u8; 16] {
+    pub fn finish(self) -> [u8; 16] {
         match self {
             Self::Neon(p) => p.finish(),
             Self::Portable(p) => p.finish(),

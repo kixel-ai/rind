@@ -11,7 +11,7 @@ allocation. The unsigned guards admit a store only when its full width
 fits. This models the stores, not Drop.
 
 ```rust
-pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
+pub fn zeroise<T: Zeroable>(v: &mut [T]) {
     // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
     // makes all-zero bytes a valid `T`.
     unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };

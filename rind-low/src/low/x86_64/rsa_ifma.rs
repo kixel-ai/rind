@@ -29,7 +29,7 @@ use crate::low;
 
 /// Proof that the CPU runs VG's AVX-512 IFMA public operation for a key.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RsaIfma(HaveAvx512ForRsa);
+pub struct RsaIfma(HaveAvx512ForRsa);
 
 /// A private key's values for VG's CRT, which its contract requires be
 /// exactly what `vg_rsa_private_precompute` writes for `n`, `p`, and `q`,
@@ -38,7 +38,7 @@ pub(crate) struct RsaIfma(HaveAvx512ForRsa);
 /// It holds no `Option` or CPU token, so that all-zero bytes, which its drop
 /// leaves, are a valid value: one for no key, which [`IfmaCrt::runs`]
 /// refuses.
-pub(crate) struct IfmaCrt {
+pub struct IfmaCrt {
     /// The words of each prime, 16, 24, or 32: half of `n`'s. Zero where
     /// VG's CRT does not run.
     w: usize,
@@ -153,7 +153,7 @@ impl RsaIfma {
     /// For a key of a `k`-byte modulus and exponent `e`, where VG's routine
     /// takes its IFMA path: a 2048-, 3072-, or 4096-bit modulus and
     /// `e = 65537`.
-    pub(crate) fn check(k: usize, e: u64) -> Option<Self> {
+    pub fn check(k: usize, e: u64) -> Option<Self> {
         if e != 65537 || !matches!(k, 256 | 384 | 512) {
             return None;
         }
@@ -177,7 +177,7 @@ impl RsaIfma {
         reason = "k <= MAX_WORDS * 8 is asserted first, so w <= MAX_WORDS and 8 * w + 48 words fit in scratch"
     )]
     #[inline(never)]
-    pub(crate) fn public(self, out: &mut [u8], pre: &[u64], e: &[u8], x: &[u8]) -> bool {
+    pub fn public(self, out: &mut [u8], pre: &[u64], e: &[u8], x: &[u8]) -> bool {
         // `vpmadd52luq` and `vpmadd52huq` multiply `x`, which may be secret.
         let _mcdt = low::Mcdt::enter();
         let k = out.len();
@@ -218,7 +218,7 @@ impl IfmaCrt {
     /// wide as each other, as aws-lc's dual RSAZ requires, where it is the
     /// fastest. Otherwise, or if `n` is even or not `p q`, a value that
     /// [`IfmaCrt::runs`] refuses.
-    pub(crate) fn new(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Self {
+    pub fn new(n: &[u64], n_montifier: &[u64], p: &[u64], q: &[u64]) -> Self {
         Self::try_new(n, n_montifier, p, q).unwrap_or(Self {
             w: 0,
             pre: [0; 6 * MAX_PRIME_WORDS],
@@ -294,7 +294,7 @@ impl IfmaCrt {
     }
 
     /// Whether VG's CRT runs for this key on this CPU.
-    pub(crate) fn runs(&self) -> bool {
+    pub fn runs(&self) -> bool {
         self.w != 0
     }
 
@@ -313,7 +313,7 @@ impl IfmaCrt {
                   and 16 * k + 32 words fit in lines"
     )]
     #[inline(never)]
-    pub(crate) fn crt(&self, out: &mut [u8], x: &[u8], dp: &[u8], dq: &[u8], qinv: &[u8]) -> bool {
+    pub fn crt(&self, out: &mut [u8], x: &[u8], dp: &[u8], dq: &[u8], qinv: &[u8]) -> bool {
         // `vpmadd52luq` and `vpmadd52huq` multiply the secrets.
         let _mcdt = low::Mcdt::enter();
         let w = self.w;

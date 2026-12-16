@@ -206,7 +206,7 @@ impl Drop for AesCbcEncryptingKey {
     }
 }
 
-rind_low::zeroable!(AesCbcEncryptingKey);
+crate::zeroable!(AesCbcEncryptingKey);
 
 impl Drop for AesCbcDecryptingKey {
     fn drop(&mut self) {
@@ -214,7 +214,7 @@ impl Drop for AesCbcDecryptingKey {
     }
 }
 
-rind_low::zeroable!(AesCbcDecryptingKey);
+crate::zeroable!(AesCbcDecryptingKey);
 
 impl fmt::Debug for AesCbcEncryptingKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

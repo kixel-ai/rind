@@ -387,18 +387,18 @@ class Wrapper:
         self.gcm = arch == "aarch64" and module[-1] == name and re.fullmatch(r"aes(128|256)_gcm_(enc|dec)(_alt)?", name)
         self.module = rust.parse(Path(self.file).read_text(), arch)
         fn = self.function(name)
-        public = fn["vis"] in ("pub(crate)", "pub(in crate::low)")
+        public = fn["vis"] in ("pub", "pub(in crate::low)")
         private = not fn["vis"]
         if mont:
             valid = private and not fn["unsafe"]
         elif self.gcm or (arch == "aarch64" and module[-1] == "sha3_keccak_f1600_alt"):
-            valid = fn["vis"] == "pub(crate)" and fn["unsafe"]
+            valid = fn["vis"] == "pub" and fn["unsafe"]
         elif naked or inline:
             valid = private or (public and not fn["unsafe"])
         else:
             valid = private and fn["unsafe"] if unchecked else public and not fn["unsafe"]
         if not valid:
-            raise Untranslatable(f"no `{'unsafe' if unchecked else 'pub(crate)'} fn {name}(...)` in {self.file}")
+            raise Untranslatable(f"no `{'unsafe' if unchecked else 'pub'} fn {name}(...)` in {self.file}")
         ret = fn["ret"]
         self.naked = None
         compression = (arch == "x86_64" and module[-1] == "mlkem_compress") or (
@@ -1369,12 +1369,12 @@ class Axiom:
             m = re.match(r"^// Transliterated from s2n-bignum's ((x86|arm)/[\w/]+)\.S\.$", line)
             if m:
                 prev = m.group(1)
-            elif re.match(r"^(?:pub\(crate\) )?(?:unsafe )?fn %s\b" % re.escape(self.wrapper.name), line):
+            elif re.match(r"^(?:pub )?(?:unsafe )?fn %s\b" % re.escape(self.wrapper.name), line):
                 if prev:
                     self.asm = prev + ".S"
                     return os.path.basename(prev)
                 break
-            elif re.match(r"^(?:pub\(crate\) )?(?:unsafe )?fn ", line):
+            elif re.match(r"^(?:pub )?(?:unsafe )?fn ", line):
                 prev = None
         raise Untranslatable(f"{self.wrapper.path} names no s2n-bignum source")
 

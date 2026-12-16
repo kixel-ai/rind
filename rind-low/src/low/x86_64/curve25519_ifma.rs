@@ -41,10 +41,10 @@ impl<const N: usize> Scratch<N> {
 
 /// Proof that the CPU runs VG's X25519 and Ed25519 for AVX-512 IFMA.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Curve25519Ifma(HaveIfmaForCurve25519);
+pub struct Curve25519Ifma(HaveIfmaForCurve25519);
 
 impl Curve25519Ifma {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         HaveIfmaForCurve25519::check().map(Self)
     }
 
@@ -55,7 +55,7 @@ impl Curve25519Ifma {
     // Never inlined, holding its `Mcdt` throughout, as `low::mcdt` requires:
     // `vpmadd52luq` and `vpmadd52huq` multiply the secret scalar's ladder.
     #[inline(never)]
-    pub(crate) fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
+    pub fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<512>::new();
         // SAFETY: `res`, `scalar`, and `point` are 32 bytes and `scratch`
@@ -79,7 +79,7 @@ impl Curve25519Ifma {
     /// `curve25519_x25519base` takes them.
     // Never inlined, holding its `Mcdt`, as `Self::x25519`.
     #[inline(never)]
-    pub(crate) fn x25519_base(self, res: &mut [u64; 4], scalar: &[u64; 4]) {
+    pub fn x25519_base(self, res: &mut [u64; 4], scalar: &[u64; 4]) {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<1024>::new();
         // SAFETY: `res` and `scalar` are 32 bytes and `scratch` 8192,
@@ -100,7 +100,7 @@ impl Curve25519Ifma {
     /// key.
     // Never inlined, holding its `Mcdt`, as `Self::x25519`.
     #[inline(never)]
-    pub(crate) fn ed25519_key_pair(self, seed: &[u8; 32]) -> ([u8; 64], [u8; 32]) {
+    pub fn ed25519_key_pair(self, seed: &[u8; 32]) -> ([u8; 64], [u8; 32]) {
         let _mcdt = low::Mcdt::enter();
         let (mut expanded, mut public) = ([0u8; 64], [0u8; 32]);
         let mut scratch = Scratch::<1024>::new();
@@ -127,7 +127,7 @@ impl Curve25519Ifma {
     /// returned for one seed.
     // Never inlined, holding its `Mcdt`, as `Self::x25519`.
     #[inline(never)]
-    pub(crate) fn ed25519_sign(
+    pub fn ed25519_sign(
         self,
         expanded: &[u8; 64],
         public: &[u8; 32],
@@ -162,7 +162,7 @@ impl Curve25519Ifma {
     // Never inlined, holding its `Mcdt`, as `Self::x25519`, though every
     // input is public: `admin/ct-vartime` finds every IFMA multiply.
     #[inline(never)]
-    pub(crate) fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
+    pub fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<1024>::new();
         // SAFETY: `public` is 32 bytes, `msg` `msg.len()`, `sig` 64, and

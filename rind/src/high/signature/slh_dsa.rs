@@ -155,7 +155,7 @@ impl<P: ParameterSet> fmt::Debug for PublicKey<P> {
 }
 
 // A byte array.
-rind_low::zeroable!(impl[P: ParameterSet] PublicKey<P>);
+crate::zeroable!(impl[P: ParameterSet] PublicKey<P>);
 
 /// An SLH-DSA private key and its public key, of parameter set `P`.
 ///

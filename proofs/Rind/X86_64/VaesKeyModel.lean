@@ -36,16 +36,16 @@ struct Htable([[u64; 2]; 16]);
 
 /// A BoringSSL AES-GCM kernel, with the GHASH key it was made for.
 #[derive(Clone)]
-pub(crate) struct VaesKernel {
+pub struct VaesKernel {
     htable: Htable,
     width: Width,
 }
 
-    pub(crate) fn avx2(h: u128, token: HaveVaesAvx2ForAesGcm) -> Self {
+    pub fn avx2(h: u128, token: HaveVaesAvx2ForAesGcm) -> Self {
         Self::new(h, Width::Avx2(token))
     }
 
-    pub(crate) fn avx512(h: u128, token: HaveAvx512ForAesGcm) -> Self {
+    pub fn avx512(h: u128, token: HaveAvx512ForAesGcm) -> Self {
         Self::new(h, Width::Avx512(token))
     }
 
@@ -67,12 +67,12 @@ pub(crate) struct VaesKernel {
         Self { htable, width }
     }
 
-    pub(crate) fn powers(&self) -> &[__m128i; 16] {
+    pub fn powers(&self) -> &[__m128i; 16] {
         // SAFETY: as `halves`'.
         unsafe { &*(&raw const self.htable).cast() }
     }
 
-    pub(crate) fn low_powers(&self) -> Clmul<'_> {
+    pub fn low_powers(&self) -> Clmul<'_> {
         let [first, last] = self.halves();
         match self.width {
             Width::Avx2(token) => Clmul::new(first, token.aes_hardware()),

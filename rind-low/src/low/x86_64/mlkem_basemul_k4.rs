@@ -60,7 +60,7 @@ use crate::low::macros::*;
 /// All input elements are assumed <= 2^12 and the bts are
 /// assumed to be as computed by mlkem_mulcache_compute.
 #[inline(never)]
-pub(crate) fn mlkem_basemul_k4(
+pub fn mlkem_basemul_k4(
     r: &mut crate::low::generic::mlkem::MlkemPoly,
     a: &[crate::low::generic::mlkem::MlkemPoly; 4],
     b: &[crate::low::generic::mlkem::MlkemPoly; 4],

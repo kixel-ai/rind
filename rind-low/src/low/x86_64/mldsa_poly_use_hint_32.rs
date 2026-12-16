@@ -39,7 +39,7 @@ use crate::low::macros::*;
 /// the high part of the decomposition of a, adjusted up or down by one modulo
 /// 16 when h = 1. The corrected high part (in [0,16)) is written back in place.
 #[inline(never)]
-pub(crate) fn mldsa_poly_use_hint_32(
+pub fn mldsa_poly_use_hint_32(
     a: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     h: &crate::low::generic::mldsa_poly::MldsaPoly,
 ) {

@@ -183,7 +183,7 @@ fi
 # Tests whose oracle or checks Miri would spend nearly all their time on.
 # Each runs natively first, drawing its cases, checking them, and recording
 # them with the answers in `RIND_REPLAY`; under Miri it checks rind's answers
-# against those (rind/src/test/replay.rs). Their values are the same on every
+# against those (rind-low/src/test/replay.rs). Their values are the same on every
 # target, so the host records for each. A test missing here fails under Miri
 # for want of a recording.
 replayed=(

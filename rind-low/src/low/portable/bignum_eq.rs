@@ -6,7 +6,7 @@
 /// verdict must stay, does so before PowerPC keeps it in a condition
 /// register bit, which without `isel` it makes a value with a branch.
 #[inline(always)]
-pub(crate) fn bignum_eq(x: &[u64], y: &[u64]) -> bool {
+pub fn bignum_eq(x: &[u64], y: &[u64]) -> bool {
     let mut diff = 0u64;
     for i in 0..x.len().max(y.len()) {
         diff |= x.get(i).copied().unwrap_or(0) ^ y.get(i).copied().unwrap_or(0);

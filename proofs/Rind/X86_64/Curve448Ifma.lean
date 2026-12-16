@@ -417,7 +417,7 @@ fn tw4_to_projective_niels(p: &Fe4) -> Fe4 {
     Fe4(out)
 }
 
-pub(crate) fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
+pub fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
     if let Some(token) = HaveIfmaForCurve448::check() {
         ed448_base_mul_compress_ifma(token, out, scalar);
     } else {
@@ -425,7 +425,7 @@ pub(crate) fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
     }
 }
 
-pub(crate) fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoint) {
+pub fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoint) {
     if let Some(token) = HaveIfmaForCurve448::check() {
         ed448_base_mul_keypair_ifma(token, scalar)
     } else {
@@ -433,7 +433,7 @@ pub(crate) fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoi
     }
 }
 
-pub(crate) fn ed448_verify_vartime(
+pub fn ed448_verify_vartime(
     a_tw: &TwistedPoint,
     r_bytes: &[u8; 57],
     s: &[u8; 56],

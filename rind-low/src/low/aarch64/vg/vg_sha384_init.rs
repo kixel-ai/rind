@@ -14,7 +14,7 @@
 /// * `state` must be valid for reads and writes of 192 bytes.
 /// * `state` must not wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_sha384_init(state: *mut [u8; 192]) {
+pub unsafe extern "C" fn vg_sha384_init(state: *mut [u8; 192]) {
     core::arch::naked_asm!(
         r".inst 0xd293db09,0xf2b820a9,0xf2d3aba9,0xf2f97769,0xf9000009,0xd29aa0e9,0xf2a6cf89,0xf2c52549
 .inst 0xf2ec5349,0xf9000409,0xd29ba2e9,0xf2a60e09,0xf2c02b49,0xf2f22b29,0xf9000809,0xd28b2729

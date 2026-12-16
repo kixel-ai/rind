@@ -31,37 +31,37 @@ use crate::low::ct::opaque;
 const LIMBS: usize = (256 / Limb::BITS) as usize;
 
 /// z := x * y / 2^256 mod p_256
-pub(crate) fn bignum_montmul_p256(z: &mut [u64; 4], x: &[u64; 4], y: &[u64; 4]) {
+pub fn bignum_montmul_p256(z: &mut [u64; 4], x: &[u64; 4], y: &[u64; 4]) {
     *z = join(&fe_mul(&fe(x), &fe(y)).0);
 }
 
 /// z := x^2 / 2^256 mod p_256
-pub(crate) fn bignum_montsqr_p256(z: &mut [u64; 4], x: &[u64; 4]) {
+pub fn bignum_montsqr_p256(z: &mut [u64; 4], x: &[u64; 4]) {
     *z = join(&fe_sqr(&fe(x)).0);
 }
 
 /// z := (x + y) mod p_256, assuming x and y reduced
-pub(crate) fn bignum_add_p256(z: &mut [u64; 4], x: &[u64; 4], y: &[u64; 4]) {
+pub fn bignum_add_p256(z: &mut [u64; 4], x: &[u64; 4], y: &[u64; 4]) {
     *z = join(&fe_add(&fe(x), &fe(y)).0);
 }
 
 /// z := (-x) mod p_256, assuming x reduced
-pub(crate) fn bignum_neg_p256(z: &mut [u64; 4], x: &[u64; 4]) {
+pub fn bignum_neg_p256(z: &mut [u64; 4], x: &[u64; 4]) {
     *z = join(&fe_opp(&fe(x)).0);
 }
 
 /// z := (2^256 * x) mod p_256
-pub(crate) fn bignum_tomont_p256(z: &mut [u64; 4], x: &[u64; 4]) {
+pub fn bignum_tomont_p256(z: &mut [u64; 4], x: &[u64; 4]) {
     *z = join(&fe_to_mont(&reduce(split(x), &split(&P))).0);
 }
 
 /// z := (x / 2^256) mod p_256, assuming x reduced
-pub(crate) fn bignum_demont_p256(z: &mut [u64; 4], x: &[u64; 4]) {
+pub fn bignum_demont_p256(z: &mut [u64; 4], x: &[u64; 4]) {
     *z = join(&fe_from_mont(&fe(x)));
 }
 
 /// z := x^-1 mod p_256, or zero if x is zero mod p_256
-pub(crate) fn bignum_inv_p256(z: &mut [u64; 4], x: &[u64; 4]) {
+pub fn bignum_inv_p256(z: &mut [u64; 4], x: &[u64; 4]) {
     let x = fe_to_mont(&reduce(split(x), &split(&P)));
     *z = join(&fe_from_mont(&fe_invert(&x)));
 }
@@ -70,7 +70,7 @@ pub(crate) fn bignum_inv_p256(z: &mut [u64; 4], x: &[u64; 4]) {
 ///
 /// A point with a zero z is the point at infinity.  The result is
 /// unspecified when p1 and p2 are the same point.
-pub(crate) fn p256_montjadd(p3: &mut [u64; 12], p1: &[u64; 12], p2: &[u64; 12]) {
+pub fn p256_montjadd(p3: &mut [u64; 12], p1: &[u64; 12], p2: &[u64; 12]) {
     *p3 = point(&jadd(&coords(p1), &coords(p2)));
 }
 
@@ -80,12 +80,12 @@ pub(crate) fn p256_montjadd(p3: &mut [u64; 12], p1: &[u64; 12], p2: &[u64; 12]) 
 /// A p1 with a zero z is the point at infinity; p2 cannot be.  When p1 and
 /// p2 are equal or opposite finite points, the result's z is zero, as
 /// `public_add_affine` relies on, and its x and y unspecified.
-pub(crate) fn p256_montjmixadd(p3: &mut [u64; 12], p1: &[u64; 12], p2: &[u64; 8]) {
+pub fn p256_montjmixadd(p3: &mut [u64; 12], p1: &[u64; 12], p2: &[u64; 8]) {
     *p3 = point(&jmixadd(&coords(p1), &fes(p2)));
 }
 
 /// p3 := 2 * p1, as a Jacobian point over p_256 with Montgomery coordinates.
-pub(crate) fn p256_montjdouble(p3: &mut [u64; 12], p1: &[u64; 12]) {
+pub fn p256_montjdouble(p3: &mut [u64; 12], p1: &[u64; 12]) {
     *p3 = point(&jdouble(&coords(p1)));
 }
 
@@ -96,7 +96,7 @@ pub(crate) fn p256_montjdouble(p3: &mut [u64; 12], p1: &[u64; 12]) {
     clippy::arithmetic_side_effects,
     reason = "1 <= i < 16 = table.len(), so i / 2 and i - 1 index the table. Each of the 4 words ends at byte 8 * i + 8 <= 32"
 )]
-pub(crate) fn p256_montjscalarmul(res: &mut [u64; 12], scalar: &[u64; 4], point_in: &[u64; 12]) {
+pub fn p256_montjscalarmul(res: &mut [u64; 12], scalar: &[u64; 4], point_in: &[u64; 12]) {
     let mut k = [0; 4];
     bignum_mod_n256(&mut k, scalar);
     let mut p = coords(point_in);
@@ -154,7 +154,7 @@ pub(crate) fn p256_montjscalarmul(res: &mut [u64; 12], scalar: &[u64; 4], point_
     clippy::arithmetic_side_effects,
     reason = "i < 43 rows, so bit = 6 * i <= 252 and word <= 3, and word + 1 is read only below 3, with 0 < 64 - shift"
 )]
-pub(crate) fn p256_scalarmulbase(res: &mut [u64; 8], scalar: &[u64; 4], table: &[[u64; 256]; 43]) {
+pub fn p256_scalarmulbase(res: &mut [u64; 8], scalar: &[u64; 4], table: &[[u64; 256]; 43]) {
     let mut k = [0; 4];
     bignum_mod_n256(&mut k, scalar);
 
@@ -195,7 +195,7 @@ pub(crate) fn p256_scalarmulbase(res: &mut [u64; 8], scalar: &[u64; 4], table: &
 }
 
 /// z := x mod n_256
-pub(crate) fn bignum_mod_n256(z: &mut [u64; 4], x: &[u64; 4]) {
+pub fn bignum_mod_n256(z: &mut [u64; 4], x: &[u64; 4]) {
     *z = join(&reduce(split(x), &split(&N)));
 }
 
@@ -204,14 +204,14 @@ pub(crate) fn bignum_mod_n256(z: &mut [u64; 4], x: &[u64; 4]) {
 // this backend has verified arithmetic for, so any other is refused.
 
 /// z := x * y / 2^256 mod m, for m = n_256
-pub(crate) fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     let r = fs_mul(&fs(x), &fs(y));
     z.copy_from_slice(&join(&r.0));
 }
 
 /// z := x / 2^256 mod m, for m = n_256, assuming x reduced
-pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
+pub fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     let mut r = fs::fiat_p256_scalar_non_montgomery_domain_field_element([0; LIMBS]);
     fs::fiat_p256_scalar_from_montgomery(&mut r, &fs(x));
@@ -219,7 +219,7 @@ pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
 }
 
 /// z := (x + y) mod m, for m = n_256, assuming x and y reduced
-pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     let mut r = Fs([0; LIMBS]);
     fs::fiat_p256_scalar_add(&mut r, &fs(x), &fs(y));
@@ -229,7 +229,7 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 /// z := a^-1 mod b, for b = n_256, or zero if a is zero mod n_256
 ///
 /// `_t` is s2n-bignum's scratch space, which this does not need.
-pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
+pub fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
     assert_eq!(b, N);
     let a = reduce(
         split(a.try_into().expect("`mid::p256` passes 4-word scalars")),
@@ -248,7 +248,7 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
 // Checks the constant against s2n-bignum, which armv7 lacks.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
+pub fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     assert_eq!(m, N);
     // to_montgomery multiplies by 2^256, so this is 2^256 * (2^256 mod n).
     let mut one = Fs([0; LIMBS]);
@@ -654,7 +654,7 @@ pub(super) const P: [u64; 4] = [
 ];
 
 /// n_256, the group order, as little-endian words.
-pub(crate) const N: [u64; 4] = [
+pub const N: [u64; 4] = [
     0xf3b9_cac2_fc63_2551,
     0xbce6_faad_a717_9e84,
     0xffff_ffff_ffff_ffff,

@@ -42,7 +42,7 @@ use crate::low::macros::*;
 ///
 /// Input a[256], z_78[384], z_123456[160] (signed 32-bit words); output a[256] (signed 32-bit words)
 #[inline(never)]
-pub(crate) fn mldsa_intt(a: &mut [i32; 256], z_78: &[i32; 384], z_123456: &[i32; 160]) {
+pub fn mldsa_intt(a: &mut [i32; 256], z_78: &[i32; 384], z_123456: &[i32; 160]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

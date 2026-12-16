@@ -30,14 +30,14 @@ use crate::low;
 /// context unwiped: see `GhashTable::release`. The context lives on the heap,
 /// not in the key, so a key that never sees such a message, which is nearly
 /// every key, stays small to move and wipe.
-pub(crate) struct LazyVgKey {
+pub struct LazyVgKey {
     ctx: AtomicPtr<VgKey>,
     token: HaveCryptoExt,
 }
 
 impl LazyVgKey {
     /// An empty cell.
-    pub(crate) fn new(token: HaveCryptoExt) -> Self {
+    pub fn new(token: HaveCryptoExt) -> Self {
         Self {
             ctx: AtomicPtr::new(ptr::null_mut()),
             token,
@@ -46,7 +46,7 @@ impl LazyVgKey {
 
     /// The context for `key`, the key this cell was made for, making it if
     /// no call has.
-    pub(crate) fn get(&self, key: &AesKey192) -> &VgKey {
+    pub fn get(&self, key: &AesKey192) -> &VgKey {
         let ctx = self.ctx.load(Ordering::Acquire);
         if !ctx.is_null() {
             // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
@@ -80,7 +80,7 @@ impl LazyVgKey {
     }
 
     /// Wipes and frees the context, if any, leaving the cell empty.
-    pub(crate) fn wipe(&mut self) {
+    pub fn wipe(&mut self) {
         let ctx = core::mem::replace(self.ctx.get_mut(), ptr::null_mut());
         if !ctx.is_null() {
             // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
@@ -133,7 +133,7 @@ unsafe fn free(ctx: *mut VgKey) {
 /// powers splits one.
 #[derive(Clone)]
 #[repr(C, align(64))]
-pub(crate) struct VgKey {
+pub struct VgKey {
     ctx: [u64; 32],
     powers: [u64; 16],
     token: HaveCryptoExt,
@@ -171,7 +171,7 @@ impl VgKey {
     /// Encrypts `inout` in place under `nonce`, and returns its tag over
     /// `aad` and the ciphertext.
     #[inline(never)]
-    pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+    pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: `self.ctx` is a key context for `ROUNDS` rounds and
@@ -206,7 +206,7 @@ impl VgKey {
     /// whether the open authenticated, as its ChaCha20-Poly1305's does, and
     /// `mid::aes_gcm` declassifies and branches on that result anyway.
     #[inline(never)]
-    pub(crate) fn open(
+    pub fn open(
         &self,
         nonce: &[u8; 12],
         aad: &[u8],

@@ -24,7 +24,7 @@ use super::cpu::{HaveAvx2, HaveAvx512Vl};
 /// SHAKE256 of four one-block inputs, each `inputs[j]`'s parts in turn, its
 /// first 32 bytes to `out[j]`. Each part is a whole number of 64-bit words,
 /// the four inputs' parts agree in length, and they total under the rate.
-pub(crate) fn sha3_keccak4x_shake256<const P: usize>(
+pub fn sha3_keccak4x_shake256<const P: usize>(
     _: HaveAvx2,
     inputs: &[[&[u8]; P]; 4],
     rc: &[u64; 24],
@@ -447,7 +447,7 @@ mod tests {
         for (word, bytes) in state.iter_mut().zip(block.as_chunks::<8>().0) {
             *word = u64::from_le_bytes(*bytes);
         }
-        super::super::sha3_keccak_f1600::sha3_keccak_f1600(&mut state, &crate::mid::sha3::RC);
+        super::super::sha3_keccak_f1600::sha3_keccak_f1600(&mut state, &crate::test::KECCAK_RC);
         core::array::from_fn(|i| state[i / 8].to_le_bytes()[i % 8])
     }
 
@@ -476,14 +476,14 @@ mod tests {
                 let want = inputs.each_ref().map(want);
                 let mut got = [[0u8; 32]; 4];
                 // SAFETY: AVX2 was checked above.
-                unsafe { shake256(&inputs, &crate::mid::sha3::RC, &mut got) };
+                unsafe { shake256(&inputs, &crate::test::KECCAK_RC, &mut got) };
                 assert_eq!(got, want, "{parts:?}");
                 if vl {
                     // Starts as the complement of each digest, so a lane the
                     // VL copy leaves unwritten fails.
                     let mut got = want.map(|d| d.map(|b| !b));
                     // SAFETY: AVX-512 F and VL were checked above.
-                    unsafe { shake256_vl(&inputs, &crate::mid::sha3::RC, &mut got) };
+                    unsafe { shake256_vl(&inputs, &crate::test::KECCAK_RC, &mut got) };
                     assert_eq!(got, want, "{parts:?} VL");
                 }
             }
@@ -514,7 +514,7 @@ mod tests {
             inputs.each_ref().map(|inputs| {
                 let mut out = [[0u8; 32]; 4];
                 // SAFETY: AVX-512 F and VL were checked above.
-                unsafe { shake256_vl(inputs, &crate::mid::sha3::RC, &mut out) };
+                unsafe { shake256_vl(inputs, &crate::test::KECCAK_RC, &mut out) };
                 out
             })
         });

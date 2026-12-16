@@ -133,7 +133,7 @@ use crate::low::macros::*;
     reason = "callers cap the message at 2^36 - 32 bytes, so blocks * 128 bits fits in usize"
 )]
 #[target_feature(enable = "aes")]
-pub(crate) unsafe fn aes128_gcm_enc(
+pub unsafe fn aes128_gcm_enc(
     inout: *mut [u8; 16],
     blocks: usize,
     tag: &mut [u8; 16],

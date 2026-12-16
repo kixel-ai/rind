@@ -14,7 +14,7 @@ use core::mem::MaybeUninit;
 
 use super::cpu::HaveSha3;
 use super::vg;
-pub(crate) use crate::low::generic::mlkem768_vg::KeyPair;
+pub use crate::low::generic::mlkem768_vg::KeyPair;
 
 /// The 32 KiB of working space each routine takes, aligned to a cache line
 /// as VG's own API aligns it. The routines accept any initial contents, and
@@ -28,10 +28,10 @@ struct Scratch(MaybeUninit<[u64; 4096]>);
 /// Proof that VG's encapsulation runs here: the CPU has the SHA-3
 /// instructions.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Encaps(HaveSha3);
+pub struct Encaps(HaveSha3);
 
 impl Encaps {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         // Not `.map(Self)`: see UPSTREAM.md, "Aeneas names a function item's
         // impl after a type parameter".
         Some(Self(HaveSha3::check()?))
@@ -39,7 +39,7 @@ impl Encaps {
 
     /// FIPS 203's encapsulation key check (section 7.2): whether every
     /// coefficient `ek` encodes is below q.
-    pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
+    pub fn check_ek(self, ek: &[u8; 1184]) -> bool {
         // SAFETY: `ek` is valid for reads of its size, and a Rust object, so
         // it neither overlaps the stack nor wraps around the address space.
         unsafe { vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek(ek) == 1 }
@@ -49,7 +49,7 @@ impl Encaps {
     /// secret and ciphertext, given `H(ek)` as `h` where the caller has it.
     ///
     /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
-    pub(crate) fn encaps(
+    pub fn encaps(
         self,
         ek: &[u8; 1184],
         h: Option<&[u8; 32]>,
@@ -96,8 +96,15 @@ impl Encaps {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::mid::sha3::Sha3_256Context;
     use crate::test::{Acvp, acvp};
+
+    /// H(ek), FIPS 203's SHA3-256 of the encapsulation key, from aws-lc.
+    fn h(ek: &[u8; 1184]) -> [u8; 32] {
+        aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, ek)
+            .as_ref()
+            .try_into()
+            .unwrap()
+    }
 
     // The CPU runs one variant, so each, with the key's hash and without,
     // is checked against ACVP's ML-KEM-768 encapsulations here.
@@ -115,9 +122,7 @@ mod tests {
             for test in group.tests() {
                 let ek: [u8; 1184] = test.hex("ek").try_into().unwrap();
                 let m: [u8; 32] = test.hex("m").try_into().unwrap();
-                let mut h = Sha3_256Context::new();
-                h.update(&ek);
-                let h = h.finish();
+                let h = h(&ek);
                 for keccak_sha3 in [false, true] {
                     for h in [None, Some(&h)] {
                         let (k, c) = vg.encaps_with(keccak_sha3, &ek, h, &m).unwrap();
@@ -137,14 +142,11 @@ mod tests {
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
     fn ct_binsec_mlkem768_vg_aarch64() {
         use crate::low::{ct, ct_binsec};
-        use crate::mid::mlkem::{DecapKey, MlKem768};
 
-        let ek = *DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64])
-            .encapsulation_key()
-            .as_bytes();
-        let mut h = Sha3_256Context::new();
-        h.update(&ek);
-        let h = h.finish();
+        // Both 12-bit coefficients each 0x5a5a5a encodes, 2650 and 1445, are
+        // below q, so the key passes FIPS 203's check.
+        let ek = [0x5a; 1184];
+        let h = h(&ek);
         let vg = Encaps(HaveSha3::for_binsec_mlkem());
         ct_binsec::checked(|| {
             let m = ct::into_secret([0; 32]);

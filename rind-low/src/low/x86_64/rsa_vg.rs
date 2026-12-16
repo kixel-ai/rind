@@ -25,12 +25,12 @@ const MAX_WORDS: usize = 128;
 
 /// Proof that VG's routine takes its word steps for a modulus on this CPU.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Precompute(HaveBmi2Adx);
+pub struct Precompute(HaveBmi2Adx);
 
 impl Precompute {
     /// For a modulus of `bits` bits, where it fills a multiple of four
     /// words: its top bit is set, and it has a multiple of four words.
-    pub(crate) fn check(bits: usize) -> Option<Self> {
+    pub fn check(bits: usize) -> Option<Self> {
         if bits == 0 || !bits.is_multiple_of(256) {
             return None;
         }
@@ -50,7 +50,7 @@ impl Precompute {
         clippy::arithmetic_side_effects,
         reason = "MAX_WORDS * 8 is a constant, and w <= MAX_WORDS once k is checked, so 2 * w and 8 * w + 48 fit in usize"
     )]
-    pub(crate) fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
+    pub fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
         let k = n.len();
         let w = k.div_ceil(8);
         if !(64..=MAX_WORDS * 8).contains(&k) || pre.len() != 2 * w {

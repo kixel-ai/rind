@@ -24,7 +24,7 @@ pub(crate) struct SigningKey {
 }
 
 // Every field is bytes or a `Path`, valid at zero.
-rind_low::zeroable!(SigningKey);
+crate::zeroable!(SigningKey);
 
 impl SigningKey {
     pub(crate) fn from_seed(seed: &[u8; 32]) -> Self {

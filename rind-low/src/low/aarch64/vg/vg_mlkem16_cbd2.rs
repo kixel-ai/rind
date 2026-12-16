@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_mlkem16_cbd2() {
+pub unsafe extern "C" fn vg_mlkem16_cbd2() {
     core::arch::naked_asm!(
         r".inst 0xd2801fe9,0xf2a02009,0xf2c00049,0x4e080d30,0xd281a189,0x4e080d31,0xd2800aa9,0x4e010d32
 .inst 0xd2800669,0x4e010d33,0xd2800449,0x4e010d34,0xd28001e9,0x4e010d35,0xd280010a

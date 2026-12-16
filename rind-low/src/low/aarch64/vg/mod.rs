@@ -44,213 +44,213 @@ macro_rules! vg_sym_pageoff {
     };
 }
 
-pub(crate) use crate::low::generic::vg::Table;
+pub use crate::low::generic::vg::Table;
 
 #[rustfmt::skip]
-pub(crate) mod vg_aes_ctr32_aes;
+pub mod vg_aes_ctr32_aes;
 #[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_open_with_powers_aes;
+pub mod vg_aes_gcm_open_with_powers_aes;
 #[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_seal_with_powers_aes;
+pub mod vg_aes_gcm_seal_with_powers_aes;
 #[rustfmt::skip]
-pub(crate) mod vg_aes_gcm_store_powers_aes;
+pub mod vg_aes_gcm_store_powers_aes;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_apply_neon;
+pub mod vg_chacha20_apply_neon;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_apply_sve2;
+pub mod vg_chacha20_apply_sve2;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_block;
+pub mod vg_chacha20_block;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_init;
+pub mod vg_chacha20_init;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_poly1305_open_core_neon;
+pub mod vg_chacha20_poly1305_open_core_neon;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_poly1305_open_core_sve2;
+pub mod vg_chacha20_poly1305_open_core_sve2;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_poly1305_open_neon;
+pub mod vg_chacha20_poly1305_open_neon;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_poly1305_open_sve2;
+pub mod vg_chacha20_poly1305_open_sve2;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_poly1305_seal_neon;
+pub mod vg_chacha20_poly1305_seal_neon;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_poly1305_seal_sve2;
+pub mod vg_chacha20_poly1305_seal_sve2;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_xor_neon;
+pub mod vg_chacha20_xor_neon;
 #[rustfmt::skip]
-pub(crate) mod vg_chacha20_xor_sve2;
+pub mod vg_chacha20_xor_sve2;
 #[rustfmt::skip]
-pub(crate) mod vg_chachapoly_short5;
+pub mod vg_chachapoly_short5;
 #[rustfmt::skip]
-pub(crate) mod vg_chachapoly_short5_sve2;
+pub mod vg_chachapoly_short5_sve2;
 #[rustfmt::skip]
-pub(crate) mod vg_ec_p256_public_key;
+pub mod vg_ec_p256_public_key;
 #[rustfmt::skip]
-pub(crate) mod vg_ec_p384_public_key;
+pub mod vg_ec_p384_public_key;
 #[rustfmt::skip]
-pub(crate) mod vg_ecdh_p256;
+pub mod vg_ecdh_p256;
 #[rustfmt::skip]
-pub(crate) mod vg_ecdsa_p256_verify;
+pub mod vg_ecdsa_p256_verify;
 #[rustfmt::skip]
-pub(crate) mod vg_ecdsa_p384_verify;
+pub mod vg_ecdsa_p384_verify;
 #[rustfmt::skip]
-pub(crate) mod vg_ecdsa_p384_verify_digits;
+pub mod vg_ecdsa_p384_verify_digits;
 #[rustfmt::skip]
-pub(crate) mod vg_gcm_tail_idx_table;
+pub mod vg_gcm_tail_idx_table;
 #[rustfmt::skip]
-pub(crate) mod vg_ghash_aes;
+pub mod vg_ghash_aes;
 #[rustfmt::skip]
-pub(crate) mod vg_ghash_with_powers_aes;
+pub mod vg_ghash_with_powers_aes;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha1_finalize_scratch_sha2;
+pub mod vg_hmac_sha1_finalize_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha1_init_scratch_sha2;
+pub mod vg_hmac_sha1_init_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha256_finalize_scratch_sha2;
+pub mod vg_hmac_sha256_finalize_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha256_init_scratch_sha2;
+pub mod vg_hmac_sha256_init_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha384_finalize_scratch_sha512;
+pub mod vg_hmac_sha384_finalize_scratch_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha384_init_scratch_sha512;
+pub mod vg_hmac_sha384_init_scratch_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha512_finalize_scratch_sha512;
+pub mod vg_hmac_sha512_finalize_scratch_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_hmac_sha512_init_scratch_sha512;
+pub mod vg_hmac_sha512_init_scratch_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_keccak_f1600;
+pub mod vg_keccak_f1600;
 #[rustfmt::skip]
-pub(crate) mod vg_keccak_f1600_lanes;
+pub mod vg_keccak_f1600_lanes;
 #[rustfmt::skip]
-pub(crate) mod vg_keccak_f1600_sha3;
+pub mod vg_keccak_f1600_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_keccak_f1600_x2_sha3;
+pub mod vg_keccak_f1600_x2_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_keccak_f1600_x3_sha3;
+pub mod vg_keccak_f1600_x3_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_keccak_rc_pairs_table;
+pub mod vg_keccak_rc_pairs_table;
 #[rustfmt::skip]
-pub(crate) mod vg_keccak_rc_table;
+pub mod vg_keccak_rc_table;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem16_cbd2;
+pub mod vg_mlkem16_cbd2;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem16_intt_zetas_table;
+pub mod vg_mlkem16_intt_zetas_table;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem16_inv_ntt;
+pub mod vg_mlkem16_inv_ntt;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem16_ntt;
+pub mod vg_mlkem16_ntt;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem16_ntt_zetas_table;
+pub mod vg_mlkem16_ntt_zetas_table;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_check_ek;
+pub mod vg_mlkem768_check_ek;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_body_x2_sha3;
+pub mod vg_mlkem768_encaps_body_x2_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_body_x2_sha3_keccak_sha3;
+pub mod vg_mlkem768_encaps_body_x2_sha3_keccak_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_core_x2_sha3;
+pub mod vg_mlkem768_encaps_core_x2_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_body_x2_sha3;
+pub mod vg_mlkem768_encaps_h_body_x2_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_body_x2_sha3_keccak_sha3;
+pub mod vg_mlkem768_encaps_h_body_x2_sha3_keccak_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_x2_sha3;
+pub mod vg_mlkem768_encaps_h_x2_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_h_x2_sha3_keccak_sha3;
+pub mod vg_mlkem768_encaps_h_x2_sha3_keccak_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_x2_sha3;
+pub mod vg_mlkem768_encaps_x2_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_encaps_x2_sha3_keccak_sha3;
+pub mod vg_mlkem768_encaps_x2_sha3_keccak_sha3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem768_pair_prf_840_1176_4248_944_17560_6_0_3;
+pub mod vg_mlkem768_pair_prf_840_1176_4248_944_17560_6_0_3;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem_add;
+pub mod vg_mlkem_add;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem_compress_encode;
+pub mod vg_mlkem_compress_encode;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem_decode_decompress;
+pub mod vg_mlkem_decode_decompress;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem_gamma_table;
+pub mod vg_mlkem_gamma_table;
 #[rustfmt::skip]
-pub(crate) mod vg_mlkem_rej_shuffle_table;
+pub mod vg_mlkem_rej_shuffle_table;
 #[rustfmt::skip]
-pub(crate) mod vg_p256_check_point;
+pub mod vg_p256_check_point;
 #[rustfmt::skip]
-pub(crate) mod vg_p256_comb;
+pub mod vg_p256_comb;
 #[rustfmt::skip]
-pub(crate) mod vg_p256_verify_cached_digit;
+pub mod vg_p256_verify_cached_digit;
 #[rustfmt::skip]
-pub(crate) mod vg_p256_verify_mixed_add;
+pub mod vg_p256_verify_mixed_add;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_check_point;
+pub mod vg_p384_check_point;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_comb;
+pub mod vg_p384_comb;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_inv_mod_n;
+pub mod vg_p384_inv_mod_n;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_inv_mod_p;
+pub mod vg_p384_inv_mod_p;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_mul_mod_n;
+pub mod vg_p384_mul_mod_n;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_mul_mod_p;
+pub mod vg_p384_mul_mod_p;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_sqr_mod_p;
+pub mod vg_p384_sqr_mod_p;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_window_double_rd;
+pub mod vg_p384_window_double_rd;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha1_iterate_sha2;
+pub mod vg_pbkdf2_hmac_sha1_iterate_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha1_sha2;
+pub mod vg_pbkdf2_hmac_sha1_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha256_iterate_sha2;
+pub mod vg_pbkdf2_hmac_sha256_iterate_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha256_sha2;
+pub mod vg_pbkdf2_hmac_sha256_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha384_iterate_sha512;
+pub mod vg_pbkdf2_hmac_sha384_iterate_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha384_sha512;
+pub mod vg_pbkdf2_hmac_sha384_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha512_iterate_sha512;
+pub mod vg_pbkdf2_hmac_sha512_iterate_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_pbkdf2_hmac_sha512_sha512;
+pub mod vg_pbkdf2_hmac_sha512_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_poly1305_blocks;
+pub mod vg_poly1305_blocks;
 #[rustfmt::skip]
-pub(crate) mod vg_poly1305_finalize_scratch;
+pub mod vg_poly1305_finalize_scratch;
 #[rustfmt::skip]
-pub(crate) mod vg_poly1305_init;
+pub mod vg_poly1305_init;
 #[rustfmt::skip]
-pub(crate) mod vg_rsa_public_precompute;
+pub mod vg_rsa_public_precompute;
 #[rustfmt::skip]
-pub(crate) mod vg_rsa_square_4_4;
+pub mod vg_rsa_square_4_4;
 #[rustfmt::skip]
-pub(crate) mod vg_sha1_compress_sha2;
+pub mod vg_sha1_compress_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_sha1_finalize_scratch_sha2;
+pub mod vg_sha1_finalize_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_sha1_init;
+pub mod vg_sha1_init;
 #[rustfmt::skip]
-pub(crate) mod vg_sha1_update_scratch_sha2;
+pub mod vg_sha1_update_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_sha256_compress_sha2;
+pub mod vg_sha256_compress_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_sha256_finalize_scratch_sha2;
+pub mod vg_sha256_finalize_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_sha256_h0_table;
+pub mod vg_sha256_h0_table;
 #[rustfmt::skip]
-pub(crate) mod vg_sha256_init;
+pub mod vg_sha256_init;
 #[rustfmt::skip]
-pub(crate) mod vg_sha256_k_table;
+pub mod vg_sha256_k_table;
 #[rustfmt::skip]
-pub(crate) mod vg_sha256_update_scratch_sha2;
+pub mod vg_sha256_update_scratch_sha2;
 #[rustfmt::skip]
-pub(crate) mod vg_sha384_init;
+pub mod vg_sha384_init;
 #[rustfmt::skip]
-pub(crate) mod vg_sha512_compress_sha512;
+pub mod vg_sha512_compress_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_sha512_finalize_scratch_sha512;
+pub mod vg_sha512_finalize_scratch_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_sha512_init;
+pub mod vg_sha512_init;
 #[rustfmt::skip]
-pub(crate) mod vg_sha512_update_scratch_sha512;
+pub mod vg_sha512_update_scratch_sha512;
 #[rustfmt::skip]
-pub(crate) mod vg_zeroize;
+pub mod vg_zeroize;

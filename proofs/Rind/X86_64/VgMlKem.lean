@@ -9,11 +9,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlKem
 ```rust
 struct Scratch(MaybeUninit<[u64; 4096]>);
 
-    pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
+    pub fn check_ek(self, ek: &[u8; 1184]) -> bool {
         check_ek(HaveAvx2::check(), ek)
     }
 
-    pub(crate) fn encaps(
+    pub fn encaps(
         self,
         ek: &[u8; 1184],
         h: Option<&[u8; 32]>,
@@ -98,7 +98,7 @@ fn encaps(
     (ok == 1).then_some((key, ct))
 }
 
-    pub(crate) fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
+    pub fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
         let mut ek = [0u8; 1184];
         let mut dk = [0u8; 2400];
         let mut scratch = Scratch::new();
@@ -116,7 +116,7 @@ fn encaps(
         (ok == 1).then_some(dk)
     }
 
-    pub(crate) fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
+    pub fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
         let mut key = [0u8; 32];
         let mut scratch = Scratch::new();
         // SAFETY: as for `keygen`, and `keygen` wrote `dk`.

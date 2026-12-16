@@ -18,10 +18,10 @@ use crate::low::zero_bytes;
 /// One 1 KiB block of Argon2's memory, as 128 little-endian words.
 #[derive(Clone)]
 #[repr(C, align(64))]
-pub(crate) struct Argon2Block(pub(crate) [u64; 128]);
+pub struct Argon2Block(pub [u64; 128]);
 
 impl Argon2Block {
-    pub(crate) const ZERO: Self = Self([0; 128]);
+    pub const ZERO: Self = Self([0; 128]);
 }
 
 crate::zeroable!(Argon2Block);
@@ -35,7 +35,7 @@ pub(in crate::low) enum Argon2Out<'a> {
 
 impl Argon2Kernel {
     /// G(`x`, `y`).
-    pub(crate) fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
+    pub fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
         let mut out = MaybeUninit::uninit();
         self.compress(x, y, Argon2Out::Set(&mut out));
         // SAFETY: `Set` writes the whole block.
@@ -48,7 +48,7 @@ impl Argon2Kernel {
 ///
 /// Wipes itself on drop: it is as good as the password to an attacker, who
 /// could otherwise finish the hash from it without paying for the memory.
-pub(crate) struct Argon2Memory {
+pub struct Argon2Memory {
     // One reservation per lane, never given a length: `set` says what is
     // initialized. Separate, since one allocation of RFC 9106's first
     // recommendation, 2 GiB, passes `isize::MAX` on 32-bit targets.
@@ -60,7 +60,7 @@ pub(crate) struct Argon2Memory {
 
 impl Argon2Memory {
     /// Reserves `lanes` lanes of `lane_len` blocks, none of them set.
-    pub(crate) fn new(lanes: usize, lane_len: usize) -> Result<Self, Error> {
+    pub fn new(lanes: usize, lane_len: usize) -> Result<Self, Error> {
         // Built apart from `Self`, so a failed reservation frees the earlier
         // ones without `drop` writing to their untouched pages.
         let mut reserved = Vec::new();
@@ -89,7 +89,7 @@ impl Argon2Memory {
         clippy::indexing_slicing,
         reason = "Argon2 passes lane < lanes, the length of lanes and set; column < lane_len, asserted, is within the reservation, and column + 1 <= lane_len"
     )]
-    pub(crate) fn push(&mut self, lane: usize, block: Argon2Block) {
+    pub fn push(&mut self, lane: usize, block: Argon2Block) {
         let column = self.set[lane];
         assert!(column < self.lane_len);
         self.lanes[lane].spare_capacity_mut()[column].write(block);
@@ -101,7 +101,7 @@ impl Argon2Memory {
         clippy::indexing_slicing,
         reason = "Argon2 passes lane < lanes, the length of lanes and set"
     )]
-    pub(crate) fn block(&self, lane: usize, column: usize) -> &Argon2Block {
+    pub fn block(&self, lane: usize, column: usize) -> &Argon2Block {
         assert!(column < self.set[lane]);
         // SAFETY: the block lies in the lane's reservation, since `set`
         // counts no further than `lane_len`, and is set.
@@ -110,7 +110,7 @@ impl Argon2Memory {
 
     /// Hints that block `column` of `lane` will be read soon. Changes
     /// nothing, so it may name a block not yet set.
-    pub(crate) fn prefetch(&self, g: Argon2Kernel, (lane, column): (u32, usize)) {
+    pub fn prefetch(&self, g: Argon2Kernel, (lane, column): (u32, usize)) {
         if let Some(lane) = self.lanes.get(lane as usize) {
             g.prefetch(lane.as_ptr().wrapping_add(column));
         }
@@ -126,7 +126,7 @@ impl Argon2Memory {
         clippy::indexing_slicing,
         reason = "lane_len >= 8, as RFC 9106 asks 8 blocks a lane; set and lanes are indexed by lane and reference_lane, which Argon2 keeps below lanes, so lane + 1 fits; head is column blocks and tail follows it, and pick reads i < set <= lane_len, never column; set[lane] < lane_len where it grows"
     )]
-    pub(crate) fn compress(
+    pub fn compress(
         &mut self,
         g: Argon2Kernel,
         (lane, column): (usize, usize),
@@ -216,12 +216,12 @@ impl Drop for Argon2Memory {
 /// The portable G, where no faster one runs.
 #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
 #[derive(Clone, Copy)]
-pub(crate) struct Argon2Kernel;
+pub struct Argon2Kernel;
 
 #[cfg(not(any(rind_backend = "x86_64", rind_backend = "aarch64")))]
 impl Argon2Kernel {
     /// The fastest G this CPU runs, picked once so no block checks again.
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self
     }
 
@@ -246,7 +246,7 @@ impl Argon2Kernel {
     )
 )]
 #[expect(clippy::indexing_slicing, reason = "each block holds 128 words")]
-pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+pub fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     let r = xor_blocks(x, y);
     let mut q = r.clone();
     permute_block(&mut q);

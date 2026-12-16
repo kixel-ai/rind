@@ -41,7 +41,7 @@ use crate::low::macros::*;
 /// tables of constants whose definitions can be found in the mlkem-native
 /// repo (mlkem/native/aarch64/src/aarch64_zetas.c) or our "tests/test.c".
 #[inline(never)]
-pub(crate) fn mlkem_intt(
+pub fn mlkem_intt(
     a: &mut crate::low::generic::mlkem::MlkemPoly,
     z_01234: &[i16; 80],
     z_56: &[i16; 384],

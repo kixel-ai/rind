@@ -14,7 +14,7 @@ use core::hint::black_box;
     reason = "indexes, for Aeneas, as the comment above says"
 )]
 #[expect(clippy::indexing_slicing, reason = "i < N, the length of both arrays")]
-pub(crate) fn ct_copy<const N: usize>(cond: u64, output: &mut [u8; N], if_false: &[u8; N]) {
+pub fn ct_copy<const N: usize>(cond: u64, output: &mut [u8; N], if_false: &[u8; N]) {
     let mask = black_box(cond).wrapping_neg() as u8;
     for i in 0..N {
         output[i] = if_false[i] ^ (mask & (output[i] ^ if_false[i]));
@@ -22,7 +22,7 @@ pub(crate) fn ct_copy<const N: usize>(cond: u64, output: &mut [u8; N], if_false:
 }
 
 /// Return `bit ? if_set : if_unset`.
-pub(crate) fn ct_select_i16(bit: u8, if_set: i16, if_unset: i16) -> i16 {
+pub fn ct_select_i16(bit: u8, if_set: i16, if_unset: i16) -> i16 {
     let mask = (black_box(bit as i32).wrapping_neg() >> 16) as u16;
     let if_set = if_set as u16;
     let if_unset = if_unset as u16;

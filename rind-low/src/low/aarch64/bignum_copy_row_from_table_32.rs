@@ -244,7 +244,7 @@ macro_rules! vmask {
 /// This function is constant-time with respect to the value of `idx`. This is
 /// achieved by reading the whole table and using the bit-masking to get the
 /// `idx`-th row.
-pub(crate) fn bignum_copy_row_from_table_32(z: &mut [u64], table: &[u64], height: u64, index: u64) {
+pub fn bignum_copy_row_from_table_32(z: &mut [u64], table: &[u64], height: u64, index: u64) {
     assert!(z.len() == 32);
     assert!(height.checked_mul(32) == Some(table.len() as u64));
     // SAFETY: the arguments passed the assertions `bignum_copy_row_from_table_32_unchecked` needs.

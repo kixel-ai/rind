@@ -44,7 +44,7 @@ use crate::low::generic::chacha20poly1305 as separate;
 use crate::low::{Mcdt, ct_equal};
 
 /// Encrypts `inout` in place, returning the tag over `aad` and the ciphertext.
-pub(crate) fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+pub fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
     match (
         HaveIfmaForVgChaCha20Poly1305::check_seal(inout.len()),
         HaveSse41::check(),
@@ -57,7 +57,7 @@ pub(crate) fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8
 
 /// Decrypts `inout` in place, and returns whether `tag` is its tag over
 /// `aad` and the ciphertext, a secret.
-pub(crate) fn open(
+pub fn open(
     key: &[u8; 32],
     nonce: &[u8; 12],
     aad: &[u8],

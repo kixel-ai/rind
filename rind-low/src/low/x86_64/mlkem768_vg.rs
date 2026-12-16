@@ -36,16 +36,16 @@ impl Scratch {
 
 /// Proof that VG's encapsulation runs here, as it does on every x86_64 CPU.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Encaps(());
+pub struct Encaps(());
 
 impl Encaps {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         Some(Self(()))
     }
 
     /// FIPS 203's encapsulation key check (section 7.2): whether every
     /// coefficient `ek` encodes is below q.
-    pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
+    pub fn check_ek(self, ek: &[u8; 1184]) -> bool {
         check_ek(HaveAvx2::check(), ek)
     }
 
@@ -53,7 +53,7 @@ impl Encaps {
     /// secret and ciphertext, given `H(ek)` as `h` where the caller has it.
     ///
     /// `ek` must have passed [`Self::check_ek`], and `h` be its hash.
-    pub(crate) fn encaps(
+    pub fn encaps(
         self,
         ek: &[u8; 1184],
         h: Option<&[u8; 32]>,
@@ -93,9 +93,9 @@ impl Width {
 }
 
 /// Identifies the ML-KEM-768 arithmetic and Keccak paths exercised by CCTV.
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) fn cctv_tier() -> &'static str {
+pub fn cctv_tier() -> &'static str {
     use super::cpu::HaveAvx512Vl;
 
     match Width::best() {
@@ -170,17 +170,17 @@ fn encaps(
 /// Proof that VG's key generation and decapsulation run here: with
 /// AVX-512, where they measured faster than rind's.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct KeyPair(HaveAvx512ForVgMlKem);
+pub struct KeyPair(HaveAvx512ForVgMlKem);
 
 impl KeyPair {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         HaveAvx512ForVgMlKem::check().map(Self)
     }
 
     /// `ML-KEM.KeyGen_internal(d, z)` (FIPS 203 Algorithm 16), from the
     /// seed `d || z`: the decapsulation key, which holds the encapsulation
     /// key.
-    pub(crate) fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
+    pub fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
         let mut ek = [0u8; 1184];
         let mut dk = [0u8; 2400];
         let mut scratch = Scratch::new();
@@ -203,7 +203,7 @@ impl KeyPair {
     /// re-encrypt to itself.
     ///
     /// `dk` must be [`Self::keygen`]'s output, which VG's contract asks for.
-    pub(crate) fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
+    pub fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
         let mut key = [0u8; 32];
         let mut scratch = Scratch::new();
         // SAFETY: as for `keygen`, and `keygen` wrote `dk`.
@@ -224,7 +224,6 @@ impl KeyPair {
 mod tests {
     use super::*;
     use crate::low::ct;
-    use crate::mid::sha3::Sha3_256Context;
     use crate::test::{Acvp, acvp};
 
     // The CPU's widest variant hides the others from every other test, so
@@ -245,9 +244,8 @@ mod tests {
                     "encapsulation" => {
                         let mut m: [u8; 32] = test.hex("m").try_into().unwrap();
                         ct::secret_slice(&mut m);
-                        let mut h = Sha3_256Context::new();
-                        h.update(&ek);
-                        let h = h.finish();
+                        let h = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, &ek);
+                        let h: [u8; 32] = h.as_ref().try_into().unwrap();
                         for width in Width::all().into_iter().flatten() {
                             for h in [None, Some(&h)] {
                                 let (k, c) = ct::into_public(encaps(width, &ek, h, &m).unwrap());

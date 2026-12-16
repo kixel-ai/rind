@@ -36,7 +36,7 @@ const READY: u32 = 2;
 /// A value built by the first use that needs it, which later uses borrow.
 ///
 /// A use that finds another thread building it waits until it is built.
-pub(crate) struct WaitOnce<T> {
+pub struct WaitOnce<T> {
     state: AtomicU32,
     value: UnsafeCell<T>,
 }
@@ -65,7 +65,7 @@ impl Drop for Unbuild<'_> {
 
 impl<T> WaitOnce<T> {
     /// An empty cell, holding `placeholder` until a use builds the value.
-    pub(crate) const fn new(placeholder: T) -> Self {
+    pub const fn new(placeholder: T) -> Self {
         Self {
             state: AtomicU32::new(EMPTY),
             value: UnsafeCell::new(placeholder),
@@ -74,7 +74,7 @@ impl<T> WaitOnce<T> {
 
     /// The value, built with `build` if no use has built it yet; a use that
     /// finds another thread building it spins until that thread is done.
-    pub(crate) fn get_or_build(&self, build: impl FnOnce() -> T) -> &T {
+    pub fn get_or_build(&self, build: impl FnOnce() -> T) -> &T {
         // Once built, a use only loads: no exchange takes the cache line.
         if let Some(value) = self.get() {
             return value;

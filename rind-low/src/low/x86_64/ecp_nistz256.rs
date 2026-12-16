@@ -20,7 +20,7 @@ use super::cpu::HaveBmi2Adx;
 ///
 /// Either may be infinity: `p1` with a zero `z`, `p2` as all zeros. They must
 /// not be the same point, which this does not double.
-pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
+pub fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
     match HaveBmi2Adx::check() {
         Some(token) => affinex_call(p1, p2, token),
         None => affine_call(p1, p2),

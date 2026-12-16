@@ -22,7 +22,7 @@
 /// * None of `pre`, `n` and `scratch` may overlap the return address on the stack or the 8 bytes of stack below it, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `bmi2` and `adx` target features.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_rsa_public_precompute_adx(pre: *mut u64, pre_len: usize, n: *const u8, n_len: usize, scratch: *mut u64, scratch_len: usize) -> u32 {
+pub unsafe extern "sysv64" fn vg_rsa_public_precompute_adx(pre: *mut u64, pre_len: usize, n: *const u8, n_len: usize, scratch: *mut u64, scratch_len: usize) -> u32 {
     core::arch::naked_asm!(
         r#".byte 0x49,0x89,0x18,0x49,0x89,0x68,0x08,0x4d,0x89,0x60,0x10,0x4d,0x89,0x68,0x18,0x4d
 .byte 0x89,0x70,0x20,0x4d,0x89,0x78,0x28,0x49,0x89,0xb8,0x80,0x00,0x00,0x00,0x49,0x89

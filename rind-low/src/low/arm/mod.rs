@@ -23,19 +23,19 @@ macro_rules! aws_lc_symbol {
     };
 }
 
-pub(crate) mod aes;
-pub(crate) mod aes_cbc;
-pub(crate) mod aes_ctr;
-pub(crate) mod aesv8_armx;
-pub(crate) mod chacha20;
+pub mod aes;
+pub mod aes_cbc;
+pub mod aes_ctr;
+pub mod aesv8_armx;
+pub mod chacha20;
 mod chacha_armv4;
-pub(crate) mod cpu;
-pub(crate) mod curve25519;
-pub(crate) mod ghash_armv4;
-pub(crate) mod ghashv8_armx;
-pub(crate) mod keccak1600_armv4;
-pub(crate) mod mont;
-pub(crate) mod poly1305;
+pub mod cpu;
+pub mod curve25519;
+pub mod ghash_armv4;
+pub mod ghashv8_armx;
+pub mod keccak1600_armv4;
+pub mod mont;
+pub mod poly1305;
 mod poly1305_arm;
-pub(crate) mod sha_armv4;
-pub(crate) mod vpaes_armv7;
+pub mod sha_armv4;
+pub mod vpaes_armv7;

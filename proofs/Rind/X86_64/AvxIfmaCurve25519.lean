@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Result rind.spec
 /- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
 ```rust
-    pub(crate) fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
+    pub fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<512>::new();
         // SAFETY: `res`, `scalar`, and `point` are 32 bytes and `scratch`
@@ -25,7 +25,7 @@ open Aeneas Aeneas.Std Result rind.spec
         // checks itself, as on every other CPU.
     }
 
-    pub(crate) fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
+    pub fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<1024>::new();
         // SAFETY: `public` is 32 bytes, `msg` `msg.len()`, `sig` 64, and

@@ -60,7 +60,7 @@ use crate::low::macros::*;
 /// Coefficients of a0 and a1 are assumed <= 2^12 and the bts are
 /// assumed to be as computed by mlkem_mulcache_compute.
 #[inline(never)]
-pub(crate) fn mlkem_basemul_k2(
+pub fn mlkem_basemul_k2(
     r: &mut crate::low::generic::mlkem::MlkemPoly,
     a: &[crate::low::generic::mlkem::MlkemPoly; 2],
     b: &[crate::low::generic::mlkem::MlkemPoly; 2],

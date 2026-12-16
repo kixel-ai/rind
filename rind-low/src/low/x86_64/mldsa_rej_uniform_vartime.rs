@@ -54,7 +54,7 @@ use crate::low::macros::*;
 /// Bai, Ducas, Kiltz, Lepoint, Lyubashevsky, Schwabe, Seiler, Stehlé
 /// (https://github.com/pq-crystals/dilithium/tree/master/avx2)
 #[inline(never)]
-pub(crate) fn mldsa_rej_uniform_vartime(
+pub fn mldsa_rej_uniform_vartime(
     r: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     buf: &[u8; 840],
     table: &[u8; 2048],

@@ -75,7 +75,7 @@ const fn batches(k: usize) -> usize {
     clippy::indexing_slicing,
     reason = "b is at most MAX_WORDS words, so n = signed_len(k) <= MAX_SIGNED, and n >= 1 for every k"
 )]
-pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
+pub fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
     let k = b.len();
     assert!(a.len() <= k && z.len() == k);
     let n = signed_len(k);
@@ -119,7 +119,7 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
     clippy::indexing_slicing,
     reason = "x and y are at most MAX_WORDS words, so k <= MAX_WORDS and n = signed_len(k) <= MAX_SIGNED, and n >= 1 for every k"
 )]
-pub(crate) fn bignum_coprime(x: &[u64], y: &[u64], _t: &mut [u64]) -> u64 {
+pub fn bignum_coprime(x: &[u64], y: &[u64], _t: &mut [u64]) -> u64 {
     let k = x.len().max(y.len());
     let n = signed_len(k);
 

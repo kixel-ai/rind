@@ -13,16 +13,16 @@ use super::vg;
 /// Proof that VG's `d·G` runs here, as it does on every x86_64 CPU, and
 /// whether the CPU has its BMI2 and ADX variant's features.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct MulBase(Option<HaveAdxForVg>);
+pub struct MulBase(Option<HaveAdxForVg>);
 
 impl MulBase {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         Some(Self(HaveAdxForVg::check()))
     }
 
     /// `d·G` in X9.62's uncompressed encoding, in constant time, for `d`
     /// (big endian) in [1, n); `None` for any other `d`.
-    pub(crate) fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
+    pub fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
         use vg::{vg_ec_p384_public_key::*, vg_ec_p384_public_key_adx::*};
         let mut out = [0u8; 97];
         let mut scratch = Scratch::<1024>::new();
@@ -47,10 +47,10 @@ impl MulBase {
 /// Without them, VG's baseline routine measured slower than rind's on AMD's
 /// cores, so rind's runs instead.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Verify(HaveBmi2Adx);
+pub struct Verify(HaveBmi2Adx);
 
 impl Verify {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         HaveBmi2Adx::check().map(Self)
     }
 
@@ -59,7 +59,7 @@ impl Verify {
     /// endian, under the X9.62 uncompressed key `public`. False for a key off
     /// the curve or a coordinate not below p, and for `r` or `s` outside
     /// [1, n).
-    pub(crate) fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
+    pub fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
         let mut scratch = Scratch::<1024>::new();
         let (e, len, s) = (e.as_ptr(), e.len(), scratch.as_mut_ptr());
         // SAFETY: every pointer is to a distinct Rust object valid for its

@@ -14,7 +14,7 @@
 /// * `state` must be valid for reads and writes of 96 bytes.
 /// * `state` must not wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_sha256_init(state: *mut [u8; 96]) {
+pub unsafe extern "C" fn vg_sha256_init(state: *mut [u8; 96]) {
     core::arch::naked_asm!(
         concat!("adrp x9, ", vg_sym_page!("{VG_SHA256_H0}")),
         concat!("add x9, x9, ", vg_sym_pageoff!("{VG_SHA256_H0}")),

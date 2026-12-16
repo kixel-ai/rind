@@ -19,7 +19,7 @@
 /// * None of `out`, `scalar` and `scratch` may overlap the return address on the stack or the 8 bytes of stack below it, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `avx`, `avx2`, `avx512f`, `avx512ifma`, `avx512vl`, `bmi2` and `adx` target features.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_x25519_base_ifma(out: *mut [u8; 32], scalar: *const [u8; 32], scratch: *mut [u64; 1024]) {
+pub unsafe extern "sysv64" fn vg_x25519_base_ifma(out: *mut [u8; 32], scalar: *const [u8; 32], scratch: *mut [u64; 1024]) {
     core::arch::naked_asm!(
         r#".byte 0x48,0x89,0x1a,0x48,0x89,0x6a,0x08,0x4c,0x89,0x62,0x10,0x4c,0x89,0x6a,0x18,0x4c
 .byte 0x89,0x72,0x20,0x4c,0x89,0x7a,0x28,0x48,0x89,0x7a,0x30,0x48,0x89,0xd7,0xbb,0x00

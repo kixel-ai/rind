@@ -240,7 +240,7 @@ macro_rules! e8 {
     clippy::arithmetic_side_effects,
     reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize"
 )]
-pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], t: &mut [u64]) {
+pub fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], t: &mut [u64]) {
     assert!(z.len() == a.len());
     assert!(z.len() == b.len());
     assert!(z.len() * 3 <= t.len());

@@ -63,7 +63,7 @@ crate::zeroable!(Row);
 ///
 /// The instruction trace and memory addresses depend only on the lengths of
 /// `e` and `m`.
-pub(crate) fn mont_exp(z: &mut [u64], x: &[u64], one: &[u64], e: &[u64], m: &[u64], n0: u64) {
+pub fn mont_exp(z: &mut [u64], x: &[u64], one: &[u64], e: &[u64], m: &[u64], n0: u64) {
     mont_exp_by(z, x, one, e, m, n0, HaveBmi2Adx::check());
 }
 

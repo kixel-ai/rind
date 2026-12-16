@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_mlkem768_encaps_core_x2_sha3() {
+pub unsafe extern "C" fn vg_mlkem768_encaps_core_x2_sha3() {
     core::arch::naked_asm!(
         r".inst 0xf92a6c98,0xf92a709e,0xf92a7499,0xf92a789a,0xf92a7c9b,0xf92a809c,0x91000019,0x9100005a
 .inst 0x9100007b,0x9100009c,0xd2800038,0xf9400029,0xf901cb89,0xf9400429,0xf901cf89,0xf9400829

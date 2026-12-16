@@ -43,7 +43,7 @@ use crate::low::{ct, zeroise_value};
 /// The low 26 bits.
 const MASK: u32 = 0x3ff_ffff;
 
-pub(crate) struct Poly1305 {
+pub struct Poly1305 {
     /// The accumulator, 130 bits and a few more in five 26-bit limbs, least
     /// significant first.
     h: [u32; 5],
@@ -59,7 +59,7 @@ pub(crate) struct Poly1305 {
 }
 
 impl Poly1305 {
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
+    pub fn new(key: &[u8; 32]) -> Self {
         let mut r = [0u8; 16];
         r.copy_from_slice(&key[..16]);
         let mut s = [0u8; 16];
@@ -83,7 +83,7 @@ impl Poly1305 {
         }
     }
 
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
         let bytes = self.bw.add_leading(bytes);
 
         if let Some(block) = self.bw.take() {
@@ -102,7 +102,7 @@ impl Poly1305 {
         clippy::indexing_slicing,
         reason = "Blockwise<16> leaves fewer than 16 bytes, so tail.len() < 16"
     )]
-    pub(crate) fn finish(mut self) -> [u8; 16] {
+    pub fn finish(mut self) -> [u8; 16] {
         // The short last block's 1 goes after its bytes, not at bit 128.
         if let Some(tail) = self.bw.peek_remaining() {
             let mut block = [0u8; 16];

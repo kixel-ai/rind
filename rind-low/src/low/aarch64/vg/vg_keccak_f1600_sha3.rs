@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_keccak_f1600_sha3() {
+pub unsafe extern "C" fn vg_keccak_f1600_sha3() {
     core::arch::naked_asm!(
         r".inst 0x3d806028,0x3d806429,0x3d80682a,0x3d806c2b,0x3d80702c,0x3d80742d,0x3d80782e,0x3d807c2f",
         concat!("adrp x16, ", vg_sym_page!("{VG_KECCAK_RC_PAIRS}")),

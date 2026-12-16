@@ -8,7 +8,7 @@
 
 /// A key that XORs counter-mode keystream into eight blocks at a time.
 #[cfg(rind_backend = "aarch64")]
-pub(crate) trait Ctr8 {
+pub trait Ctr8 {
     /// XORs keystream into `chunk`'s eight blocks from the counter blocks
     /// `nonce` followed by the big-endian `counter`, `counter + 1`, and so
     /// on, wrapping within 32 bits.
@@ -32,7 +32,7 @@ pub(crate) trait Ctr8 {
     clippy::indexing_slicing,
     reason = "i < chunks.len(), and the tail of 128-byte chunks is shorter than buf's 128 bytes"
 )]
-pub(crate) fn by8(key: &impl Ctr8, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+pub fn by8(key: &impl Ctr8, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
     let (chunks, tail) = inout.as_chunks_mut::<128>();
     let mut counter = counter;
     // By index: Aeneas translates no loop that writes through an iterator's
@@ -52,7 +52,7 @@ pub(crate) fn by8(key: &impl Ctr8, nonce: &[u8; 12], counter: u32, inout: &mut [
 
 /// A key that XORs counter-mode keystream into whole blocks.
 #[cfg(not(rind_backend = "portable"))]
-pub(crate) trait Ctr32 {
+pub trait Ctr32 {
     /// XORs keystream into `blocks` from the counter block `ivec`, whose last
     /// four bytes count big-endian, wrapping within 32 bits.
     fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]);
@@ -68,7 +68,7 @@ pub(crate) trait Ctr32 {
     clippy::indexing_slicing,
     reason = "the tail of 16-byte chunks is shorter than buf's 16 bytes"
 )]
-pub(crate) fn blocks(key: &impl Ctr32, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+pub fn blocks(key: &impl Ctr32, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
     let (blocks, tail) = inout.as_chunks_mut::<16>();
     let mut ivec = [0u8; 16];
     ivec[..12].copy_from_slice(nonce);

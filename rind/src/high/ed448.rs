@@ -12,7 +12,7 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 #[derive(Clone, Debug)]
 pub(crate) struct Ed448VerifyingKey(ed448::VerifyingKey);
 
-rind_low::zeroable!(Ed448VerifyingKey);
+crate::zeroable!(Ed448VerifyingKey);
 
 impl Ed448VerifyingKey {
     /// Encode in `SubjectPublicKeyInfo` DER format (RFC 8410, `id-Ed448`).

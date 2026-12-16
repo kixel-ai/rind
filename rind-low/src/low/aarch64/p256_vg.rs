@@ -38,22 +38,22 @@ impl Scratch {
 
 /// Proof that VG's P-256 runs here, as it does on every aarch64 CPU.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct P256(());
+pub struct P256(());
 
 impl P256 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         Some(Self(()))
     }
 
     /// [`Self::check`], for the public key's derivation, which measured
     /// faster than rind's too.
-    pub(crate) fn check_public_key() -> Option<Self> {
+    pub fn check_public_key() -> Option<Self> {
         Self::check()
     }
 
     /// The public key `dG` of the private key `d`, big-endian, as an X9.62
     /// uncompressed point, or `None` if `d` is not in [1, n).
-    pub(crate) fn public_key(self, d: &[u8; 32]) -> Option<[u8; 65]> {
+    pub fn public_key(self, d: &[u8; 32]) -> Option<[u8; 65]> {
         let mut out = [0u8; 65];
         let mut scratch = Scratch::new();
         // SAFETY: every pointer is to a distinct Rust object valid for its
@@ -68,7 +68,7 @@ impl P256 {
     /// The x-coordinate of `dQ`, big-endian, for the private key `d` and the
     /// peer's public key `peer`, an X9.62 uncompressed point, or `None` if
     /// `peer` is not a point on the curve or `d` is not in [1, n).
-    pub(crate) fn ecdh(self, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
+    pub fn ecdh(self, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
         let mut out = [0u8; 32];
         let mut scratch = Scratch::new();
         // SAFETY: as for `public_key`.
@@ -79,7 +79,7 @@ impl P256 {
     /// Whether `sig`, `r` then `s`, is a valid ECDSA signature of the
     /// message representative `e` by `public`, an X9.62 uncompressed
     /// point, all big-endian. A `public` not on the curve verifies nothing.
-    pub(crate) fn verify(self, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {
+    pub fn verify(self, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {
         let mut scratch = Scratch::new();
         // SAFETY: as for `public_key`, and `e` is valid for reads of its 32
         // bytes.

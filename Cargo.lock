@@ -3271,6 +3271,8 @@ dependencies = [
  "getrandom 0.4.3",
  "hex",
  "libc",
+ "libcrux-hacl-rs 0.0.7",
+ "libcrux-macros",
  "num-bigint 0.5.1",
  "proptest",
  "rind-low",
@@ -3486,6 +3488,9 @@ dependencies = [
  "libcrux-macros",
  "num-bigint 0.5.1",
  "proptest",
+ "ruzstd",
+ "serde",
+ "serde_json",
  "sha2 0.11.3",
 ]
 
@@ -3601,6 +3606,7 @@ dependencies = [
  "libcrux-curve25519 0.0.10",
  "libcrux-ed25519 0.0.11",
  "libcrux-kem 0.0.10",
+ "libc",
  "libcrux-p256 0.0.10",
  "md-5",
  "ml-dsa",

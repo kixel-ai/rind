@@ -5,7 +5,7 @@ use super::cpu::HaveVaesForAesCbc;
 use super::curve25519_ifma::Scratch;
 
 /// Encrypts whole blocks in place in CBC mode, the first chained from `iv`.
-pub(crate) fn encrypt(key: &AesKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+pub fn encrypt(key: &AesKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     match key {
         AesKey::Hw(key) => hw_encrypt(key, iv, blocks),
         AesKey::Vpaes(key) => key.cbc_encrypt(iv, blocks),
@@ -16,7 +16,7 @@ pub(crate) fn encrypt(key: &AesKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
 /// Decrypts whole blocks in place in CBC mode, the first chained from `iv`:
 /// with an AES-NI key, from [`VAES_MIN_BLOCKS`] on VAES where the CPU has it,
 /// otherwise with aws-lc's AES-NI routine.
-pub(crate) fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+pub fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     match key {
         AesDecKey::Hw(key) => {
             if blocks.len() >= VAES_MIN_BLOCKS

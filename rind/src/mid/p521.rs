@@ -1051,7 +1051,7 @@ impl FieldElement {
 pub(crate) struct Scalar([u64; 9]);
 
 // Plain words, so all zeroes is a value it can hold.
-rind_low::zeroable!(Scalar);
+crate::zeroable!(Scalar);
 
 impl Scalar {
     pub(crate) const BYTES: usize = 66;

@@ -59,7 +59,7 @@ pub(crate) struct SigningKey {
     verifying_key: VerifyingKey,
 }
 
-rind_low::zeroable!(SigningKey);
+crate::zeroable!(SigningKey);
 
 impl SigningKey {
     /// Derive an Ed448 signing key pair from a 57-byte seed (RFC 8032 §5.2.5).
@@ -132,7 +132,7 @@ pub(crate) struct VerifyingKey {
     point: TwistedPoint,
 }
 
-rind_low::zeroable!(VerifyingKey);
+crate::zeroable!(VerifyingKey);
 
 impl VerifyingKey {
     /// Parse a 57-byte Ed448 public key, rejecting non-canonical, off-curve, and

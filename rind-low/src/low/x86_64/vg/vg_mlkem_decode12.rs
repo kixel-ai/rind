@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_mlkem_decode12() {
+pub unsafe extern "sysv64" fn vg_mlkem_decode12() {
     core::arch::naked_asm!(
         r#".byte 0xb9,0x80,0x00,0x00,0x00
 20:

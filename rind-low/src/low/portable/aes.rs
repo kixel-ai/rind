@@ -9,16 +9,16 @@ use crate::low;
 
 /// An AES key that encrypts.
 #[derive(Clone)]
-pub(crate) struct AesKey(Schedule);
+pub struct AesKey(Schedule);
 
 impl AesKey {
     /// Expands `key`, which must be 16, 24, or 32 bytes.
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         Self(NohwKey::new(key).schedule())
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         self.0.encrypt_block(block)
     }
 
@@ -27,19 +27,19 @@ impl AesKey {
     ///
     /// The counter blocks are `ivec`, then `ivec` with its last four bytes,
     /// a big-endian counter, incremented with 32-bit wrapping.
-    pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [u8]) {
+    pub fn ctr32(&self, ivec: &[u8; 16], inout: &mut [u8]) {
         self.0.ctr32(ivec, inout);
     }
 
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         self.0.cbc_encrypt_blocks(iv, blocks);
     }
 
     /// The key's length in bytes, 16, 24, or 32, which no API reads but
     /// `Debug`.
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         self.0.key_len()
     }
 }
@@ -54,21 +54,21 @@ crate::zeroable!(AesKey);
 
 /// An AES key that decrypts. The inverse cipher runs the encryption round
 /// keys backwards.
-pub(crate) struct AesDecKey(Schedule);
+pub struct AesDecKey(Schedule);
 
 impl AesDecKey {
     /// Expands `key`, which must be 16, 24, or 32 bytes.
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         Self(NohwKey::new(key).schedule())
     }
 
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         self.0.decrypt_block(inout);
     }
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         self.0.cbc_decrypt_blocks(iv, blocks);
     }
 }

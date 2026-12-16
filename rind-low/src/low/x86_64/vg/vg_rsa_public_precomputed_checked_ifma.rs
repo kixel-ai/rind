@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_rsa_public_precomputed_checked_ifma() {
+pub unsafe extern "sysv64" fn vg_rsa_public_precomputed_checked_ifma() {
     core::arch::naked_asm!(
         r#".byte 0x41,0xbb,0x00,0x00,0x00,0x00,0x41,0xba,0x00,0x00,0x00,0x00
 20:

@@ -76,7 +76,7 @@ macro_rules! mulpade {
 ///
 /// Input x[4]; output z[4]
 #[inline(never)]
-pub(crate) fn bignum_tomont_p256_alt(z: &mut [u64; 4], x: &[u64; 4]) {
+pub fn bignum_tomont_p256_alt(z: &mut [u64; 4], x: &[u64; 4]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

@@ -59,8 +59,8 @@ class InlineBindingTests(unittest.TestCase):
                     (low / src.name).symlink_to(src)
             edited = low / "p256_montjmixadd.rs"
             with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
-                edited.write_text(source.replace("pub(crate) fn p256_montjmixadd(",
-                                                 "/// wrapper\npub(crate) fn p256_montjmixadd(\n")
+                edited.write_text(source.replace("pub fn p256_montjmixadd(",
+                                                 "/// wrapper\npub fn p256_montjmixadd(\n")
                                   .replace('inout("rsi")', 'inout( /* input */ "rsi" )\n'))
                 self.assertNotEqual(edited.read_text(), source)
                 self.assertEqual(bindings["x86_mix_adds"](hol), expected)
@@ -162,7 +162,7 @@ class BlockTests(unittest.TestCase):
         self.rust.parent.mkdir(parents=True)
         self.rust.write_text("""// Transliterated from s2n-bignum's arm/load.S.
 #[inline(never)]
-pub(crate) fn load() {
+pub fn load() {
     asm!("adrp x0, {table}", table = sym TABLE, out("x0") _);
 }
 """)

@@ -151,7 +151,7 @@ modelled by hand, since the translation leaves `crate::low` opaque.
 `admin/prove` fails unless this quote is still that Rust:
 
 ```rust
-pub(crate) fn mlkem_keygen_interleaves() -> bool {
+pub fn mlkem_keygen_interleaves() -> bool {
     use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
 
     HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
@@ -172,7 +172,7 @@ leaves `crate::low` opaque. `admin/prove` fails unless this quote is still
 that Rust:
 
 ```rust
-pub(crate) fn mlkem_sample_8x_keccak() -> bool {
+pub fn mlkem_sample_8x_keccak() -> bool {
     use x86_64::cpu::HaveAvx512Vl;
 
     HaveAvx512Vl::check().is_some()

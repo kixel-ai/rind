@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_mlkem_compress_encode() {
+pub unsafe extern "C" fn vg_mlkem_compress_encode() {
     core::arch::naked_asm!(
         r".inst 0xd1008069
 cbz x9, 20f

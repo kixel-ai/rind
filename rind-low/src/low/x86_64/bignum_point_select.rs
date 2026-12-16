@@ -11,7 +11,7 @@ use super::cpu::HaveAvx2;
 ///
 /// This is useful to select an affine p384 point from a table of
 /// precomputed points.
-pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
     match HaveAvx2::check() {
         Some(token) => select_avx2::<12, 3>(z, table, index, token),
         // SAFETY: every x86_64 CPU has SSE2
@@ -20,7 +20,7 @@ pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], ind
 }
 
 /// As [`bignum_aff_point_select_p384`], for an affine p256 point of 8 words.
-pub(crate) fn bignum_aff_point_select_p256(z: &mut [u64; 8], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p256(z: &mut [u64; 8], table: &[u64], index: u8) {
     match HaveAvx2::check() {
         Some(token) => select_avx2::<8, 2>(z, table, index, token),
         // SAFETY: every x86_64 CPU has SSE2
@@ -29,7 +29,7 @@ pub(crate) fn bignum_aff_point_select_p256(z: &mut [u64; 8], table: &[u64], inde
 }
 
 /// As [`bignum_aff_point_select_p384`], for an affine p521 point of 18 words.
-pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
     match HaveAvx2::check() {
         Some(token) => select_avx2::<18, 4>(z, table, index, token),
         // SAFETY: every x86_64 CPU has SSE2

@@ -43,7 +43,7 @@ core::arch::global_asm!(
 );
 
 /// res := X25519(scalar, point), in little-endian words.
-pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
+pub fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
     match HaveNeon::check() {
         Some(neon) => *res = from_bytes(&ladder_neon(neon, &to_bytes(scalar), &to_bytes(point))),
         None => portable::curve25519_x25519(res, scalar, point),

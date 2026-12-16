@@ -25,7 +25,7 @@ use crate::low::{
     clippy::arithmetic_side_effects,
     reason = "i starts at top(&nafs) <= 257 and is decremented only while positive, so it indexes each 257-digit form"
 )]
-pub(crate) fn edwards25519_msm(
+pub fn edwards25519_msm(
     res: &mut [u64; 12],
     base: &[u64; 4],
     scalars: &[[u64; 4]; 2],
@@ -64,7 +64,7 @@ pub(crate) fn edwards25519_msm(
 /// scalars have about 128 bits, and stepping through all 257 digits of every
 /// form cost 4% of a verification.
 #[inline(always)]
-pub(crate) fn non_adjacent_forms(base: &[u64; 4], scalars: &[[u64; 4]; 2]) -> [[i8; 257]; 4] {
+pub fn non_adjacent_forms(base: &[u64; 4], scalars: &[[u64; 4]; 2]) -> [[i8; 257]; 4] {
     let mut nafs = [[0; 257]; 4];
     public_naf::<8>(&base[..2], &mut nafs[0][..129]);
     public_naf::<8>(&base[2..], &mut nafs[1][..129]);
@@ -101,7 +101,7 @@ fn scalar_naf(k: &[u64; 4], digits: &mut [i8; 257]) {
     clippy::arithmetic_side_effects,
     reason = "i < 257, the length of each form"
 )]
-pub(crate) fn top(nafs: &[[i8; 257]; 4]) -> usize {
+pub fn top(nafs: &[[i8; 257]; 4]) -> usize {
     for i in (0..257).rev() {
         if nafs[0][i] != 0 || nafs[1][i] != 0 || nafs[2][i] != 0 || nafs[3][i] != 0 {
             return i + 1;

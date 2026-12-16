@@ -29,7 +29,7 @@ use libcrux_macros as krml;
 use super::chacha_armv4::chacha20_ctr32;
 use super::cpu::HaveNeon;
 
-pub(crate) const chacha20_constants: [u32; 4] =
+pub const chacha20_constants: [u32; 4] =
     [0x61707865u32, 0x3320646eu32, 0x79622d32u32, 0x6b206574u32];
 
 #[expect(
@@ -64,14 +64,14 @@ fn chacha20_init(ctx: &mut [u32], k: &[u8], n: &[u8], ctr: u32) {
     })
 }
 
-pub(crate) struct ChaCha20 {
+pub struct ChaCha20 {
     ctx: [u32; 16],
     neon: Option<HaveNeon>,
 }
 
 impl ChaCha20 {
     /// `nonce` is the little-endian block counter followed by the 96-bit nonce.
-    pub(crate) fn new(key: &[u8; 32], nonce: &[u8; 16]) -> Self {
+    pub fn new(key: &[u8; 32], nonce: &[u8; 16]) -> Self {
         let mut ctx = [0u32; 16];
         // The initializer takes a slice. Binding the array tail here hits
         // "Aeneas cannot translate an array tail bound by a pattern" in UPSTREAM.md.
@@ -90,7 +90,7 @@ impl ChaCha20 {
 
     /// XORs the keystream into `buffer`, starting at the current block, then
     /// moves the counter past every block it touched.
-    pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
+    pub fn cipher(&mut self, buffer: &mut [u8]) {
         chacha20_ctr32(&self.ctx, buffer, self.neon);
         self.ctx[12] = self.ctx[12].wrapping_add(buffer.len().div_ceil(64) as u32);
     }

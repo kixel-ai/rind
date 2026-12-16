@@ -4,12 +4,12 @@
 
 /// Holds nothing.
 #[must_use]
-pub(crate) struct Mcdt;
+pub struct Mcdt;
 
 impl Mcdt {
     /// Does nothing.
     #[inline]
-    pub(crate) fn enter() -> Self {
+    pub fn enter() -> Self {
         Self
     }
 }

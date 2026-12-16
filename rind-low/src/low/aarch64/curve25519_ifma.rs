@@ -5,18 +5,18 @@
 
 /// Never constructed: no aarch64 CPU runs these.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Curve25519Ifma {}
+pub enum Curve25519Ifma {}
 
 impl Curve25519Ifma {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         None
     }
 
-    pub(crate) fn ed25519_key_pair(self, _seed: &[u8; 32]) -> ([u8; 64], [u8; 32]) {
+    pub fn ed25519_key_pair(self, _seed: &[u8; 32]) -> ([u8; 64], [u8; 32]) {
         match self {}
     }
 
-    pub(crate) fn ed25519_sign(
+    pub fn ed25519_sign(
         self,
         _expanded: &[u8; 64],
         _public: &[u8; 32],
@@ -25,7 +25,7 @@ impl Curve25519Ifma {
         match self {}
     }
 
-    pub(crate) fn ed25519_verify(self, _public: &[u8; 32], _msg: &[u8], _sig: &[u8; 64]) -> bool {
+    pub fn ed25519_verify(self, _public: &[u8; 32], _msg: &[u8], _sig: &[u8; 64]) -> bool {
         match self {}
     }
 }

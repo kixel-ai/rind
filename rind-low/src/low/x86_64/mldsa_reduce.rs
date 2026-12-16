@@ -51,7 +51,7 @@ macro_rules! a {
 /// an incorrect (non-congruent) result. Every input in the standard ML-DSA
 /// coefficient range comfortably satisfies this.
 #[inline(never)]
-pub(crate) fn mldsa_reduce(a: &mut crate::low::generic::mldsa_poly::MldsaPoly) {
+pub fn mldsa_reduce(a: &mut crate::low::generic::mldsa_poly::MldsaPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

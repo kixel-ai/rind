@@ -41,7 +41,7 @@ def contracts(lines):
             directory = "avx_ifma" if short.startswith("vex") else "vg"
             file = LOW / arch / directory / f"{symbol}.rs"
             abi = "sysv64" if arch == "x86_64" else "C"
-            decl = re.search(rf'pub\(crate\) unsafe extern "{abi}" fn {symbol}([^{{]+){{', file.read_text())
+            decl = re.search(rf'pub unsafe extern "{abi}" fn {symbol}([^{{]+){{', file.read_text())
             require(decl and signature(decl[1]) == signature(row["rust"]), f"ABI mismatch for {name}")
         result[arch, short] = row
     require(not expected, f"missing sources: {sorted(expected)}")
@@ -50,7 +50,7 @@ def contracts(lines):
 
 def pbkdf2(rows):
     source = (LOW / "aarch64/pbkdf2_vg.rs").read_text()
-    body = source.split("pub(crate) fn derive(", 1)[1]
+    body = source.split("pub fn derive(", 1)[1]
     body = re.sub(r"//[^\n]*", "", body)
     arms = re.findall(r"Hash::(Sha\d+)\s*=>\s*\(\s*vg::(vg_\w+)::\2,\s*(\d+),?\s*\),", body)
     require(len(arms) == 4 and len({h for h, _, _ in arms}) == 4, "PBKDF2 dispatch changed")

@@ -8,25 +8,25 @@
 
 use crate::low;
 use crate::low::generic::mldsa_poly::{MldsaPoly, rows};
-pub(crate) use crate::low::generic::mldsa_poly::{mldsa_nttunpack, mldsa_reduce};
+pub use crate::low::generic::mldsa_poly::{mldsa_nttunpack, mldsa_reduce};
 
 /// Forward number-theoretic transform from ML-DSA
-pub(crate) fn mldsa_ntt(a: &mut MldsaPoly) {
+pub fn mldsa_ntt(a: &mut MldsaPoly) {
     super::mldsa_ntt::mldsa_ntt(&mut a.0, &NTT_ZETAS_LAYER123456.0, &NTT_ZETAS_LAYER78.0);
 }
 
 /// Inverse number-theoretic transform from ML-DSA, multiplying by `2^32`
-pub(crate) fn mldsa_intt(a: &mut MldsaPoly) {
+pub fn mldsa_intt(a: &mut MldsaPoly) {
     super::mldsa_intt::mldsa_intt(&mut a.0, &INTT_ZETAS_LAYER78.0, &INTT_ZETAS_LAYER123456.0);
 }
 
 /// Pointwise Montgomery multiplication in the NTT domain
-pub(crate) fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
+pub fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
     super::mldsa_pointwise::mldsa_pointwise(&mut c.0, &a.0, &b.0);
 }
 
 /// Pointwise Montgomery multiply-accumulate of two vectors in the NTT domain
-pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[MldsaPoly]) {
+pub fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[MldsaPoly]) {
     assert_eq!(a.len(), b.len());
     match a.len() {
         4 => super::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4(&mut c.0, rows(a), rows(b)),
@@ -37,51 +37,51 @@ pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[Mldsa
 }
 
 /// Adds `q` to negative coefficients
-pub(crate) fn mldsa_caddq(a: &mut MldsaPoly) {
+pub fn mldsa_caddq(a: &mut MldsaPoly) {
     super::mldsa_caddq::mldsa_caddq(&mut a.0);
 }
 
 /// 1 if any coefficient's magnitude is at least `bound`, else 0
-pub(crate) fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
+pub fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
     super::mldsa_chknorm::mldsa_chknorm(&a.0, bound)
 }
 
 /// Splits coefficients into high and low parts for `gamma2 = (q - 1) / 32`
-pub(crate) fn mldsa_decompose_32(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
+pub fn mldsa_decompose_32(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
     super::mldsa_decompose_32::mldsa_decompose_32(&mut a1.0, &mut a0.0);
 }
 
 /// Splits coefficients into high and low parts for `gamma2 = (q - 1) / 88`
-pub(crate) fn mldsa_decompose_88(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
+pub fn mldsa_decompose_88(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
     super::mldsa_decompose_88::mldsa_decompose_88(&mut a1.0, &mut a0.0);
 }
 
 /// Corrects high parts by hints for `gamma2 = (q - 1) / 32`
-pub(crate) fn mldsa_poly_use_hint_32(a: &mut MldsaPoly, h: &MldsaPoly) {
+pub fn mldsa_poly_use_hint_32(a: &mut MldsaPoly, h: &MldsaPoly) {
     let input = a.0;
     super::mldsa_poly_use_hint_32::mldsa_poly_use_hint_32(&mut a.0, &input, &h.0);
 }
 
 /// Corrects high parts by hints for `gamma2 = (q - 1) / 88`
-pub(crate) fn mldsa_poly_use_hint_88(a: &mut MldsaPoly, h: &MldsaPoly) {
+pub fn mldsa_poly_use_hint_88(a: &mut MldsaPoly, h: &MldsaPoly) {
     let input = a.0;
     super::mldsa_poly_use_hint_88::mldsa_poly_use_hint_88(&mut a.0, &input, &h.0);
 }
 
 /// Unpacks a signature's `z` for `gamma1 = 2^17`
-pub(crate) fn mldsa_polyz_unpack_17(r: &mut MldsaPoly, b: &[u8; 576]) {
+pub fn mldsa_polyz_unpack_17(r: &mut MldsaPoly, b: &[u8; 576]) {
     super::mldsa_polyz_unpack_17::mldsa_polyz_unpack_17(&mut r.0, b, &POLYZ_UNPACK_17_INDICES);
 }
 
 /// Unpacks a signature's `z` for `gamma1 = 2^19`
-pub(crate) fn mldsa_polyz_unpack_19(r: &mut MldsaPoly, b: &[u8; 640]) {
+pub fn mldsa_polyz_unpack_19(r: &mut MldsaPoly, b: &[u8; 640]) {
     super::mldsa_polyz_unpack_19::mldsa_polyz_unpack_19(&mut r.0, b, &POLYZ_UNPACK_19_INDICES);
 }
 
 /// Rejection-samples coefficients below `q` from `buf` into `r[offset..]`,
 /// returning how many of `r` are now written. Its time depends on public
 /// values alone: `buf` expands the public seed `rho`.
-pub(crate) fn mldsa_rej_uniform_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
+pub fn mldsa_rej_uniform_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
     if offset == 0 && buf.len().is_multiple_of(24) {
         return super::mldsa_rej_uniform_vartime::mldsa_rej_uniform_vartime(
             &mut r.0,
@@ -98,7 +98,7 @@ macro_rules! rej_eta {
         ///
         /// Which nibbles are rejected is public, as FIPS 204 allows: the
         /// accepted values are independent of it.
-        pub(crate) fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
+        pub fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
             if let (0, Ok(buf)) = (offset, <&[u8; $len]>::try_from(buf)) {
                 #[cfg(any(test, feature = "__ctgrind"))]
                 let buf = &low::ct::into_public(*buf);

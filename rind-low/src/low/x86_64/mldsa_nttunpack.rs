@@ -51,7 +51,7 @@ macro_rules! a {
 /// Bai, Ducas, Kiltz, Lepoint, Lyubashevsky, Schwabe, Seiler, Stehlé
 /// (https://github.com/pq-crystals/dilithium/tree/master/avx2)
 #[inline(never)]
-pub(crate) fn mldsa_nttunpack(a: &mut crate::low::generic::mldsa_poly::MldsaPoly) {
+pub fn mldsa_nttunpack(a: &mut crate::low::generic::mldsa_poly::MldsaPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

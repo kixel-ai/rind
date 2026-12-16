@@ -38,7 +38,7 @@ type Word = usize;
 const MAX_WORDS: usize = 20;
 
 /// The words of a call's arguments, in order.
-pub(crate) struct Words {
+pub struct Words {
     words: [Word; MAX_WORDS],
     len: usize,
 }
@@ -52,7 +52,7 @@ impl Words {
 }
 
 /// An argument the trampoline can pass.
-pub(crate) trait Arg {
+pub trait Arg {
     /// Appends the words this argument is passed in.
     fn pass(self, words: &mut Words);
 }
@@ -130,7 +130,7 @@ impl Arg for crate::low::x86_64::cpu::HaveSha256 {
 narrow_args!(u64);
 
 /// A return value the trampoline can hand back.
-pub(crate) trait Ret {
+pub trait Ret {
     /// Calls the routine through `call` with `words`, its arguments, and
     /// returns what it returned.
     fn returned(words: Words, call: impl FnOnce(&Words) -> arch::Returned) -> Self;
@@ -208,7 +208,7 @@ narrow_rets!(u8 u32 i32);
 narrow_rets!(u64);
 
 /// A function pointer the trampoline can call.
-pub(crate) trait Routine: Copy {
+pub trait Routine: Copy {
     /// Its parameters.
     type Args;
     /// `fn(Self's parameters) -> Self::Args`, through which `call!` passes
@@ -329,11 +329,11 @@ pub(crate) use {call, hole};
 /// from it may need.
 #[cfg(all(test, any(target_arch = "x86_64", target_arch = "aarch64")))]
 #[repr(C, align(64))]
-pub(crate) struct Aligned<T>(pub(crate) T);
+pub struct Aligned<T>(pub T);
 
 /// A value of all zero bits, for a harness call's vector arguments.
 #[cfg(all(test, target_arch = "aarch64"))]
-pub(crate) fn zeroed<T: Plain>() -> T {
+pub fn zeroed<T: Plain>() -> T {
     // SAFETY: all zero bits is a valid `T`, as `Plain` promises.
     unsafe { core::mem::zeroed() }
 }
@@ -342,7 +342,7 @@ pub(crate) fn zeroed<T: Plain>() -> T {
 ///
 /// All zero bits must be a valid value of the type.
 #[cfg(all(test, target_arch = "aarch64"))]
-pub(crate) unsafe trait Plain {}
+pub unsafe trait Plain {}
 
 // SAFETY: vector registers hold any bits.
 #[cfg(all(test, target_arch = "aarch64"))]

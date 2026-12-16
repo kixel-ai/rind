@@ -18,14 +18,14 @@ representations. CBC discards the updated local IV.
 ```rust
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct VpaesKey {
+pub struct VpaesKey {
     rd_key: [u32; 60],
     rounds: u32,
 }
 
 impl VpaesKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         let mut r = Self {
             rd_key: [0; 60],
             rounds: 0,
@@ -47,13 +47,13 @@ impl VpaesKey {
         clippy::arithmetic_side_effects,
         reason = "the stored rounds are 9, 11 or 13, so the result is 16 to 32"
     )]
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         (self.rounds as usize - 5) * 4
     }
 
     /// Encrypts one block.
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         let mut out = [0u8; 16];
         // SAFETY: `block` is one readable block and `out` one writable one,
         // and `self` an expanded key.
@@ -67,7 +67,7 @@ impl VpaesKey {
     ///
     /// The counter blocks are `ivec`, then `ivec` with its last four bytes,
     /// a big-endian counter, incremented with 32-bit wrapping.
-    pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    pub fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
         let io = inout.as_mut_ptr().cast::<u8>();
         // SAFETY: `inout` is `inout.len()` readable and writable blocks, which
         // aws-lc allows to alias, and `self` an expanded key. The routine
@@ -85,21 +85,21 @@ impl VpaesKey {
 
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // SAFETY: `self` is an expanded encryption key.
         unsafe { cbc(blocks, (self as *const Self).cast(), iv, 1) }
     }
 }
 
 #[repr(C, align(16))]
-pub(crate) struct VpaesDecKey {
+pub struct VpaesDecKey {
     rd_key: [u32; 60],
     rounds: u32,
 }
 
 impl VpaesDecKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         let mut r = Self {
             rd_key: [0; 60],
             rounds: 0,
@@ -116,7 +116,7 @@ impl VpaesDecKey {
     }
 
     /// Decrypts one block in place.
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         let io = inout.as_mut_ptr();
         // SAFETY: `inout` is one readable and writable block, which aws-lc
         // allows to alias, and `self` an expanded decryption key.
@@ -125,7 +125,7 @@ impl VpaesDecKey {
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // SAFETY: `self` is an expanded decryption key.
         unsafe { cbc(blocks, (self as *const Self).cast(), iv, 0) }
     }
@@ -161,11 +161,11 @@ fn key_bits(key: &[u8]) -> u32 {
 
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct NeonTable([u64; 2]);
+pub struct NeonTable([u64; 2]);
 
 impl NeonTable {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
-    pub(crate) fn new(h: &[u8; 16]) -> Self {
+    pub fn new(h: &[u8; 16]) -> Self {
         let h = u128::from_be_bytes(*h);
         let h = [(h >> 64) as u64, h as u64];
         let mut r = Self([0; 2]);
@@ -177,7 +177,7 @@ impl NeonTable {
 
     /// Folds whole blocks of `input` into the GHASH state `xi`, held in the
     /// byte order of a block.
-    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+    pub fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
         // aws-lc loads the first block before checking the length.
         if input.is_empty() {
             return;

@@ -56,7 +56,7 @@ macro_rules! reduce {
     }};
 }
 
-    pub(crate) fn add(&mut self, bytes: &[u8]) {
+    pub fn add(&mut self, bytes: &[u8]) {
         let table = match self.table {
             GhashTable::Pmull(table) => table,
             GhashTable::Neon(table) => {
@@ -187,7 +187,7 @@ fn _mul8(
     reduce!(lo, mi, hi)
 }
 
-pub(crate) struct Aggregate<'a> {
+pub struct Aggregate<'a> {
     table: &'a PmullTable,
     /// The power of H the next block is multiplied by, or zero when it
     /// starts a group.
@@ -203,7 +203,7 @@ impl<'a> Aggregate<'a> {
         clippy::arithmetic_side_effects,
         reason = "n > 0 is asserted, so (n - 1) % 8 + 1 is 1 to 8"
     )]
-    pub(crate) fn new(table: &'a PmullTable, n: usize) -> Self {
+    pub fn new(table: &'a PmullTable, n: usize) -> Self {
         assert!(n > 0);
         Self {
             table,
@@ -223,7 +223,7 @@ impl<'a> Aggregate<'a> {
     )]
     #[target_feature(enable = "neon,aes")]
     #[inline]
-    pub(crate) fn add(&mut self, block: uint8x16_t) {
+    pub fn add(&mut self, block: uint8x16_t) {
         // For H^p, `htable`'s index of its swapped halves, and of the 64-bit
         // word holding its Karatsuba middle term.
         const POWERS: [(usize, usize); 8] = [
@@ -262,7 +262,7 @@ impl<'a> Aggregate<'a> {
     /// The hash, in memory order.
     #[target_feature(enable = "neon,aes")]
     #[inline]
-    pub(crate) fn finish(self) -> uint8x16_t {
+    pub fn finish(self) -> uint8x16_t {
         let (lo, mi, hi) = (self.lo, self.mi, self.hi);
         vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
     }

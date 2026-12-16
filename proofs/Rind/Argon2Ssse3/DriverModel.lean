@@ -11,7 +11,7 @@ Each aligned load or store moves one pair. Only Xor loads the old
 destination. Both loops call the extracted round on the whole array.
 
 ```rust
-pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+pub unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 64, so the 16 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
     let load = |block: *const Argon2Block, i: usize| unsafe {

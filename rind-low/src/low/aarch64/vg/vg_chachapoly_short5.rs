@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_chachapoly_short5() {
+pub unsafe extern "C" fn vg_chachapoly_short5() {
     core::arch::naked_asm!(
         r".inst 0x91000053,0x9100003a,0xb9400004,0x4e040c80,0xb9400404,0x4e040c81,0xb9400804,0x4e040c82
 .inst 0xb9400c04,0x4e040c83,0xb9401004,0x4e040c84,0xb9401404,0x4e040c85,0xb9401804,0x4e040c86

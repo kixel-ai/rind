@@ -38,11 +38,11 @@ core::arch::global_asm!(
 /// Powers of a GHASH key: aws-lc's `u128 Htable[16]`.
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct GhashTable([[u64; 2]; 16]);
+pub struct GhashTable([[u64; 2]; 16]);
 
 impl GhashTable {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
-    pub(crate) fn new(h: &[u8; 16], _: HaveCryptoExt) -> Self {
+    pub fn new(h: &[u8; 16], _: HaveCryptoExt) -> Self {
         let h = u128::from_be_bytes(*h);
         let h = [(h >> 64) as u64, h as u64];
         let mut r = Self([[0; 2]; 16]);
@@ -53,7 +53,7 @@ impl GhashTable {
     }
 
     /// Folds whole blocks of `input` into the GHASH state `xi`.
-    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+    pub fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
         // aws-lc loads the first block before checking the length.
         if input.is_empty() {
             return;

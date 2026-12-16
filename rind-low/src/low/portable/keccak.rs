@@ -13,7 +13,7 @@
     reason = "indexes, for Aeneas, as the comment above says"
 )]
 #[expect(clippy::indexing_slicing, reason = "i < 24, the length of rc")]
-pub(crate) fn sha3_keccak_f1600(s: &mut [u64; 25], rc: &[u64; 24]) {
+pub fn sha3_keccak_f1600(s: &mut [u64; 25], rc: &[u64; 24]) {
     for i in 0..24 {
         *s = round(s, rc[i]);
     }
@@ -119,7 +119,7 @@ fn round(a: &[u64; 25], rc: u64) -> [u64; 25] {
 }
 
 /// Keccak-f[1600] on all four states in `a`, one at a time.
-pub(crate) fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
+pub fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     sha3_keccak_nof4_f1600::<4>(a, rc)
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     clippy::indexing_slicing,
     reason = "callers pass N of at most 4, the number of states"
 )]
-pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
+pub fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     for i in 0..N {
         sha3_keccak_f1600(&mut a[i], rc);
     }
@@ -142,7 +142,7 @@ pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc:
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::mid::sha3::RC;
+    use crate::test::KECCAK_RC as RC;
 
     // Keccak-f[1600] of the zero state, twice, from the Keccak team's
     // `KeccakF-1600-IntermediateValues.txt`.

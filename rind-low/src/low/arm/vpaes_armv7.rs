@@ -168,14 +168,14 @@ impl Schedule {
 /// `HaveNeon` token builds.
 #[repr(C)]
 #[derive(Clone)]
-pub(crate) struct NeonKey {
+pub struct NeonKey {
     vpaes: Schedule,
     bsaes: Schedule,
 }
 
 impl NeonKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], token: HaveNeon) -> Self {
+    pub fn new(key: &[u8], token: HaveNeon) -> Self {
         let vpaes = Schedule::vpaes(key, token);
         let bsaes = vpaes.to_bsaes(token);
         Self { vpaes, bsaes }
@@ -187,13 +187,13 @@ impl NeonKey {
         clippy::arithmetic_side_effects,
         reason = "the stored rounds are 9, 11 or 13, so the result is 16 to 32"
     )]
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         (self.vpaes.rounds as usize - 5) * 4
     }
 
     /// Encrypts one block.
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         let mut out = [0u8; 16];
         // SAFETY: `block` is one readable block and `out` one writable one.
         // Only a `HaveNeon` token builds `self`.
@@ -209,7 +209,7 @@ impl NeonKey {
     /// a big-endian counter, incremented with 32-bit wrapping. bsaes takes
     /// the runs [`bsaes_blocks`] picks, as aws-lc's
     /// `vpaes_ctr32_encrypt_blocks_with_bsaes` does, and vpaes the rest.
-    pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    pub fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
         let (bulk, rest) = inout.split_at_mut(bsaes_blocks(inout.len()));
         if !bulk.is_empty() {
             // SAFETY: `bsaes_blocks` picks no blocks or at least eight.
@@ -261,7 +261,7 @@ impl NeonKey {
 
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`, one block at a time, since each depends on the last.
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut chain = *iv;
         for block in blocks.iter_mut() {
             chain = self.encrypt_block(&xor16(block, &chain));
@@ -281,21 +281,21 @@ crate::zeroable!(NeonKey);
 /// An AES-128, AES-192, or AES-256 decryption key for NEON, which only a
 /// `HaveNeon` token builds.
 #[repr(C)]
-pub(crate) struct NeonDecKey {
+pub struct NeonDecKey {
     vpaes: Schedule,
     bsaes: Schedule,
 }
 
 impl NeonDecKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], token: HaveNeon) -> Self {
+    pub fn new(key: &[u8], token: HaveNeon) -> Self {
         let vpaes = Schedule::vpaes_dec(key, token);
         let bsaes = vpaes.to_bsaes_dec(token);
         Self { vpaes, bsaes }
     }
 
     /// Decrypts one block in place.
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         let io = inout.as_mut_ptr();
         // SAFETY: `io` is one readable and writable block, which aws-lc
         // allows to alias. Only a `HaveNeon` token builds `self`.
@@ -304,7 +304,7 @@ impl NeonDecKey {
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`: bsaes the runs [`bsaes_blocks`] picks, and vpaes the rest.
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let (bulk, rest) = blocks.split_at_mut(bsaes_blocks(blocks.len()));
         // The routine leaves the next IV here: the last ciphertext block.
         let mut chain = *iv;

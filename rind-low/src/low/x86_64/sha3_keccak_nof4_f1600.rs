@@ -13,7 +13,7 @@ use super::cpu::HaveAvx2;
 )]
 #[expect(clippy::indexing_slicing, reason = "callers pass N <= 4 = a.len()")]
 #[inline]
-pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
+pub fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     match HaveAvx2::check() {
         Some(_) if N > 1 => super::sha3_keccak4_f1600_shim::sha3_keccak4_f1600(a, rc),
         _ => {

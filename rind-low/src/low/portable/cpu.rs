@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 /// No data-independent timing mode to enable.
-pub(crate) fn enter_cpu_state() -> u32 {
+pub fn enter_cpu_state() -> u32 {
     0
 }
 
 /// Nothing to restore, since `enter_cpu_state` changed nothing.
-pub(crate) fn leave_cpu_state(_old: u32) {}
+pub fn leave_cpu_state(_old: u32) {}
 
 /// Effectively memset(ptr, 0, len), but not visible to optimiser
 ///

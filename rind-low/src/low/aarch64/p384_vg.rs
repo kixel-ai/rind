@@ -18,16 +18,16 @@ struct Scratch(MaybeUninit<[u64; 1024]>);
 
 /// Proof that VG's `d·G` runs here, as it does on every aarch64 CPU.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct MulBase(());
+pub struct MulBase(());
 
 impl MulBase {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         Some(Self(()))
     }
 
     /// `d·G` in X9.62's uncompressed encoding, in constant time, for `d`
     /// (big endian) in [1, n); `None` for any other `d`.
-    pub(crate) fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
+    pub fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
         let mut out = [0u8; 97];
         let mut scratch = Scratch(MaybeUninit::uninit());
         // SAFETY: every pointer is to a distinct Rust object valid for its
@@ -45,10 +45,10 @@ impl MulBase {
 /// Proof that VG's ECDSA verification runs here, as it does on every aarch64
 /// CPU.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Verify(());
+pub struct Verify(());
 
 impl Verify {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         Some(Self(()))
     }
 
@@ -57,7 +57,7 @@ impl Verify {
     /// endian, under the X9.62 uncompressed key `public`. False for a key off
     /// the curve or a coordinate not below p, and for `r` or `s` outside
     /// [1, n).
-    pub(crate) fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
+    pub fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
         let mut scratch = Scratch(MaybeUninit::uninit());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, `e` for its length, so none overlaps another, the stack, or

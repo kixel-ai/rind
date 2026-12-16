@@ -17,6 +17,8 @@ item, with these mechanical edits:
 - on x86_64, each `.base64 "..."` line, which the assembler of rind's MSRV
   rejects, becomes `.byte` lines of the same bytes; see UPSTREAM.md,
   "Rust 1.90's assembler cannot read verified-garbage's `.base64`";
+- an item's `pub(crate)` becomes `pub`, since rind calls it from another
+  crate;
 - on Apple silicon, the SHA-256 block function gets its own Mach-O section
   so its loop's 64-byte alignment also aligns its entry, as on ELF;
 - `vg/mod.rs` declares the items, with VG's `Table` type and the
@@ -253,6 +255,7 @@ def rewrite(arch, text, common):
         return f"sym super::{module_of(name)}::{name}"
 
     text = SYM.sub(sym, text)
+    text = re.sub(r"^pub\(crate\) ", "pub ", text, flags=re.M)
     out = []
     for line in text.split("\n"):
         # A line may open the item's raw string: `r#".base64 "..."`.
@@ -338,7 +341,7 @@ def import_common(common, table_def):
             ]
             cfg = terms[0] if len(terms) == 1 else f"any({', '.join(terms)})"
             mod += [f"#[cfg({cfg})]"]
-        mod += ["#[rustfmt::skip]", f"pub(crate) mod {module_of(name)};"]
+        mod += ["#[rustfmt::skip]", f"pub mod {module_of(name)};"]
     write(os.path.join(out_dir, "mod.rs"), "\n".join(mod) + "\n")
 
 
@@ -384,11 +387,11 @@ def import_arch(vg, arch, items, names, common):
     if uses_macros:
         mod += [macros(crate)]
     if uses_table:
-        mod += ["pub(crate) use crate::low::generic::vg::Table;", ""] if common else [table(crate)]
+        mod += ["pub use crate::low::generic::vg::Table;", ""] if common else [table(crate)]
     for name in sorted(local, key=module_of):
         if name in SHARED[arch]:
             mod += ["#[cfg(test)]"]
-        mod += ["#[rustfmt::skip]", f"pub(crate) mod {module_of(name)};"]
+        mod += ["#[rustfmt::skip]", f"pub mod {module_of(name)};"]
     write(os.path.join(out_dir, "mod.rs"), "\n".join(mod) + "\n")
 
 

@@ -1022,7 +1022,7 @@ fn setup_key_256(rd_key: &mut [Compact; 15], input: &[u8; 32]) {
 /// compact round keys and the round count, which encryption and decryption
 /// share. [`Self::schedule`] bitslices it for use.
 #[derive(Clone)]
-pub(crate) struct NohwKey {
+pub struct NohwKey {
     rd_key: [Compact; 15],
     rounds: usize,
 }
@@ -1033,7 +1033,7 @@ impl NohwKey {
         clippy::unwrap_used,
         reason = "each arm matched key.len() to its array's length"
     )]
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         let mut rd_key = [[ZERO; BLOCK_WORDS]; 15];
         let rounds = match key.len() {
             16 => {
@@ -1059,7 +1059,7 @@ impl NohwKey {
         clippy::arithmetic_side_effects,
         reason = "rounds is 10, 12, or 14, so rounds * 4 - 24 is 16, 24, or 32"
     )]
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         self.rounds * 4 - 24
     }
 
@@ -1074,7 +1074,7 @@ impl NohwKey {
         clippy::indexing_slicing,
         reason = "rounds <= 14, so r < 15 = keys.len() = rd_key.len()"
     )]
-    pub(crate) fn schedule(&self) -> Schedule {
+    pub fn schedule(&self) -> Schedule {
         let mut keys = [EMPTY; 15];
         for r in 0..self.rounds + 1 {
             for i in 0..BATCH_SIZE {
@@ -1100,17 +1100,17 @@ impl NohwKey {
     /// would otherwise land on every caller of `AesKey`'s.
     #[must_use]
     #[inline(never)]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         self.schedule().encrypt_block(block)
     }
 
     /// Decrypts one block in place.
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         self.schedule().decrypt_block(inout)
     }
 
     /// XORs counter-mode keystream into whole blocks, as [`Schedule::ctr32`].
-    pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    pub fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
         if !inout.is_empty() {
             self.schedule().ctr32(ivec, inout.as_flattened_mut());
         }
@@ -1118,7 +1118,7 @@ impl NohwKey {
 
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
             self.schedule().cbc_encrypt_blocks(iv, blocks);
         }
@@ -1126,7 +1126,7 @@ impl NohwKey {
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
             self.schedule().cbc_decrypt_blocks(iv, blocks);
         }
@@ -1144,7 +1144,7 @@ crate::zeroable!(NohwKey);
 /// Bitsliced round keys, which encrypt and decrypt `BATCH_SIZE` blocks a
 /// pass. It does not wipe itself: the key types that hold one do.
 #[derive(Clone)]
-pub(crate) struct Schedule {
+pub struct Schedule {
     keys: [Batch; 15],
     rounds: usize,
 }
@@ -1158,7 +1158,7 @@ impl Schedule {
         clippy::arithmetic_side_effects,
         reason = "rounds is 10, 12, or 14, so rounds * 4 - 24 is 16, 24, or 32"
     )]
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         self.rounds * 4 - 24
     }
 
@@ -1206,7 +1206,7 @@ impl Schedule {
 
     /// Encrypts one block.
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         let mut out = [*block];
         let mut batch = to_batch(&out);
         self.encrypt_batch(&mut batch);
@@ -1215,7 +1215,7 @@ impl Schedule {
     }
 
     /// Decrypts one block in place.
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         let inout = core::slice::from_mut(inout);
         let mut batch = to_batch(inout);
         self.decrypt_batch(&mut batch);
@@ -1235,7 +1235,7 @@ impl Schedule {
         clippy::indexing_slicing,
         reason = "n < chunks.len(), and i < 16 * BATCH_SIZE in a whole chunk and i < tail.len() < 16 * BATCH_SIZE in the tail, so i / 16 < BATCH_SIZE = stream.len()"
     )]
-    pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [u8]) {
+    pub fn ctr32(&self, ivec: &[u8; 16], inout: &mut [u8]) {
         let [.., c0, c1, c2, c3] = *ivec;
         let mut ctr = u32::from_be_bytes([c0, c1, c2, c3]);
         // By index, a whole batch at a time and then the rest: Aeneas
@@ -1292,7 +1292,7 @@ impl Schedule {
         clippy::indexing_slicing,
         reason = "each block is one block, from slice::from_mut"
     )]
-    pub(crate) fn cbc_encrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_encrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for block in blocks {
             for (b, p) in block.iter_mut().zip(prev) {
@@ -1312,7 +1312,7 @@ impl Schedule {
         clippy::indexing_slicing,
         reason = "chunks_mut(BATCH_SIZE) gives chunk.len() <= BATCH_SIZE = copy.len()"
     )]
-    pub(crate) fn cbc_decrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_decrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for chunk in blocks.chunks_mut(BATCH_SIZE) {
             // Copy the ciphertext, which the next block chains from, before

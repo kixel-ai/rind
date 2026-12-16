@@ -10,7 +10,7 @@ use super::cpuid::{
     PCLMULQDQ, POPCNT, Registers, SHA, SSE41, SSSE3, VAES, VPCLMULQDQ, registers,
 };
 
-pub(crate) fn enter_cpu_state() -> u32 {
+pub fn enter_cpu_state() -> u32 {
     // DOIT: "Data Operand Independent Timing" -- turning this on
     // is under kernel control, because MSRs are privileged.
     // <https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html>
@@ -19,7 +19,7 @@ pub(crate) fn enter_cpu_state() -> u32 {
 
 /// Nothing to restore, since `enter_cpu_state` changed nothing. Vector
 /// registers hold scratch, not owned secrets, so like aws-lc we leave them.
-pub(crate) fn leave_cpu_state(_old: u32) {}
+pub fn leave_cpu_state(_old: u32) {}
 
 /// Effectively memset(ptr, 0, len), but not visible to optimiser
 ///
@@ -187,14 +187,14 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 ///
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForAesGcm(());
+pub struct HaveAvx512ForAesGcm(());
 
 /// What the AVX-512 AES-GCM kernels run: the base, AVX-512 F, BW, and VL,
 /// VPCLMULQDQ, VAES, and BMI2 for the structured update kernels' `bzhiq`.
 const AVX512_AES_GCM: u32 = AES_GCM_BASE | AVX512F | AVX512BW | AVX512VL | VPCLMULQDQ | VAES | BMI2;
 
 impl HaveAvx512ForAesGcm {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         match has(AVX512_AES_GCM) {
             true => Some(Self(())),
             false => None,
@@ -202,20 +202,20 @@ impl HaveAvx512ForAesGcm {
     }
 
     /// AMD's family 1Ah (Zen 5), where the AVX-512 kernels cross over sooner.
-    pub(crate) fn is_zen5(self) -> bool {
+    pub fn is_zen5(self) -> bool {
         has(FAMILY_1AH)
     }
 
     /// pyca/verified-garbage's AVX-512 AES-GCM, which runs on every CPU this
     /// token is for, whether or not it is faster there.
-    pub(crate) fn vg_anywhere(self) -> HaveAvx512ForVgAesGcm {
+    pub fn vg_anywhere(self) -> HaveAvx512ForVgAesGcm {
         const { assert!(AVX512_AES_GCM & VG_AES_GCM == VG_AES_GCM) };
         HaveAvx512ForVgAesGcm(())
     }
 
     /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
     /// PCLMULQDQ path run.
-    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+    pub fn aes_hardware(self) -> HaveAesHardware {
         const { assert!(AVX512_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
         HaveAesHardware(())
     }
@@ -226,7 +226,7 @@ impl HaveAvx512ForAesGcm {
 /// AES-NI, its `_FEATURES` for seal and open, of which its key preparation
 /// needs a subset.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForVgAesGcm(());
+pub struct HaveAvx512ForVgAesGcm(());
 
 const VG_AES_GCM: u32 =
     SSSE3 | PCLMULQDQ | AVX | AVX2 | AVX512F | AVX512BW | VAES | VPCLMULQDQ | AES;
@@ -236,13 +236,13 @@ const VG_AES_GCM: u32 =
 ///
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveVaesAvx2ForAesGcm(());
+pub struct HaveVaesAvx2ForAesGcm(());
 
 /// What the 256-bit VAES AES-GCM kernel runs: the base, VPCLMULQDQ, and VAES.
 const VAES_AVX2_AES_GCM: u32 = AES_GCM_BASE | VPCLMULQDQ | VAES;
 
 impl HaveVaesAvx2ForAesGcm {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         match has(VAES_AVX2_AES_GCM) {
             true => Some(Self(())),
             false => None,
@@ -251,13 +251,13 @@ impl HaveVaesAvx2ForAesGcm {
 
     /// AES-NI, PCLMULQDQ, SSSE3, and SSE4.1, which the key schedule and the
     /// PCLMULQDQ path run.
-    pub(crate) fn aes_hardware(self) -> HaveAesHardware {
+    pub fn aes_hardware(self) -> HaveAesHardware {
         const { assert!(VAES_AVX2_AES_GCM & AES_HARDWARE == AES_HARDWARE) };
         HaveAesHardware(())
     }
 
     /// Vale's AES-GCM, for short messages, runs here too.
-    pub(crate) fn avx_movbe(self) -> HaveAvxMovbeForAesGcm {
+    pub fn avx_movbe(self) -> HaveAvxMovbeForAesGcm {
         HaveAvxMovbeForAesGcm(())
     }
 }
@@ -265,10 +265,10 @@ impl HaveVaesAvx2ForAesGcm {
 /// Proof that the CPU has AVX, SSSE3, AES-NI, AVX2, and VAES, which
 /// pyca/verified-garbage's AES-CTR on 256-bit vectors needs.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveVaesForVgAesCtr(());
+pub struct HaveVaesForVgAesCtr(());
 
 impl HaveVaesForVgAesCtr {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | SSSE3 | AES | AVX2 | VAES).then_some(Self(()))
     }
 }
@@ -276,10 +276,10 @@ impl HaveVaesForVgAesCtr {
 /// Proof that the CPU has AVX, AES-NI, AVX2, and VAES, which rind's AES-CBC
 /// decryption on 256-bit vectors needs.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveVaesForAesCbc(());
+pub struct HaveVaesForAesCbc(());
 
 impl HaveVaesForAesCbc {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | AES | AVX2 | VAES).then_some(Self(()))
     }
 }
@@ -287,10 +287,10 @@ impl HaveVaesForAesCbc {
 /// Proof that the CPU has AVX and MOVBE, with AES-NI and PCLMULQDQ, which
 /// Vale's AES-GCM uses.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvxMovbeForAesGcm(());
+pub struct HaveAvxMovbeForAesGcm(());
 
 impl HaveAvxMovbeForAesGcm {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AES | PCLMULQDQ | SSSE3 | SSE41 | AVX | MOVBE).then_some(Self(()))
     }
 }
@@ -299,10 +299,10 @@ impl HaveAvxMovbeForAesGcm {
 ///
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForMlKem(());
+pub struct HaveAvx512ForMlKem(());
 
 impl HaveAvx512ForMlKem {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         // It runs inside rind's AVX2 ML-KEM. It needs no VL, which every CPU
         // with VBMI2 has, but asking for it keeps ML-KEM-768 off this sampler
         // wherever VG's AVX-512 key generation does not run.
@@ -316,10 +316,10 @@ impl HaveAvx512ForMlKem {
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 ML-KEM-768
 /// runs: AVX-512 F, BW, and VL, with AVX and AVX2.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForVgMlKem(());
+pub struct HaveAvx512ForVgMlKem(());
 
 impl HaveAvx512ForVgMlKem {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         #[cfg(any(test, feature = "__test"))]
         if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
@@ -346,7 +346,7 @@ std::thread_local! {
 /// stubbed, so a forcing test verifies nothing.
 #[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) fn force_vg_contracts() {
+pub fn force_vg_contracts() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"
@@ -359,10 +359,10 @@ pub(crate) fn force_vg_contracts() {
 /// DQ and BW that aws-lc's `CRYPTO_is_AVX512IFMA_capable` also asks for, as
 /// its dual RSAZ runs `kmovb`. Every CPU with IFMA has them all.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForRsa(());
+pub struct HaveAvx512ForRsa(());
 
 impl HaveAvx512ForRsa {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | AVX512F | AVX512DQ | AVX512BW | AVX512VL | AVX512IFMA | BMI2 | ADX)
             .then_some(Self(()))
     }
@@ -372,7 +372,7 @@ impl HaveAvx512ForRsa {
     /// picks its CRT's form for two 512-bit multipliers by it; rind's
     /// `IfmaCrt::takes_512` does too, at every width, and also by
     /// [`HaveAvx512ForRsa::is_desktop_zen5`] at 2048 bits.
-    pub(crate) fn fp16(self) -> bool {
+    pub fn fp16(self) -> bool {
         has(AVX512FP16)
     }
 
@@ -383,7 +383,7 @@ impl HaveAvx512ForRsa {
     /// Strix Point and Gorgon Point mobile die (a Ryzen AI 9 HX 470, model
     /// 24h) ran it about 21% slower, on both its core types, so it and the
     /// models nobody has timed get `false`, as does a VM that hides the model.
-    pub(crate) fn is_desktop_zen5(self) -> bool {
+    pub fn is_desktop_zen5(self) -> bool {
         #[cfg(test)]
         if FORCE_RSA_DESKTOP_ZEN5.get() {
             return true;
@@ -406,7 +406,7 @@ std::thread_local! {
 /// as each runs on every CPU [`HaveAvx512ForRsa`] is for.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) fn force_rsa_desktop_zen5() {
+pub fn force_rsa_desktop_zen5() {
     FORCE_RSA_DESKTOP_ZEN5.set(true);
 }
 
@@ -414,10 +414,10 @@ pub(crate) fn force_rsa_desktop_zen5() {
 /// for AVX-512 IFMA run: AVX-512 F, VL, and IFMA, with AVX, AVX2, BMI1,
 /// BMI2, and ADX, the union of their `_FEATURES`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveIfmaForCurve25519(());
+pub struct HaveIfmaForCurve25519(());
 
 impl HaveIfmaForCurve25519 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | AVX2 | BMI1 | BMI2 | ADX | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
 }
@@ -425,10 +425,10 @@ impl HaveIfmaForCurve25519 {
 /// Proof that the CPU has what rind's 4-lane AVX-512 IFMA Ed448 kernels run:
 /// AVX, AVX2, AVX-512 F, DQ, VL, and IFMA.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveIfmaForCurve448(());
+pub struct HaveIfmaForCurve448(());
 
 impl HaveIfmaForCurve448 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | AVX2 | AVX512F | AVX512DQ | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
 }
@@ -438,10 +438,10 @@ impl HaveIfmaForCurve448 {
 ///
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSha1(());
+pub struct HaveSha1(());
 
 impl HaveSha1 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         match has(SHA | SSSE3 | SSE41) {
             true => Some(Self(())),
             false => None,
@@ -454,10 +454,10 @@ impl HaveSha1 {
 ///
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSha256(());
+pub struct HaveSha256(());
 
 impl HaveSha256 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         match has(SHA | SSSE3 | SSE41) {
             true => Some(Self(())),
             false => None,
@@ -469,10 +469,10 @@ impl HaveSha256 {
 /// `HaveAvx2` proves, which every such CPU has, so that denying AVX2 or SSSE3
 /// denies it too, as it does rind's other AVX-512 paths.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512ForArgon2(());
+pub struct HaveAvx512ForArgon2(());
 
 impl HaveAvx512ForArgon2 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX2_KERNELS | AVX512F).then_some(Self(()))
     }
 }
@@ -485,16 +485,16 @@ impl HaveAvx512ForArgon2 {
 /// mlkem-native's ML-KEM arithmetic, scalar Keccak-f, and SSE2 selects run
 /// instead.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx2(());
+pub struct HaveAvx2(());
 
 impl HaveAvx2 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX2_KERNELS).then_some(Self(()))
     }
 
     /// Select AVX2 for Ed25519 verification's four-point multiplication
     /// where it is faster, including Coffee Lake U0.
-    pub(crate) fn check_ed25519_verify() -> Option<Self> {
+    pub fn check_ed25519_verify() -> Option<Self> {
         if has(INTEL | COFFEE_LAKE_U0) {
             Self::check()
         } else {
@@ -505,7 +505,7 @@ impl HaveAvx2 {
     /// Select AVX2 for edwards25519 point arithmetic without ADX and on
     /// AMD's family 19h without AVX-512. The latter covers Zen 3 and Zen 4
     /// with AVX-512 hidden by a hypervisor.
-    pub(crate) fn check_edwards25519() -> Option<Self> {
+    pub fn check_edwards25519() -> Option<Self> {
         let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));
         fastest.then(Self::check).flatten()
     }
@@ -514,10 +514,10 @@ impl HaveAvx2 {
 /// Proof that the CPU has AVX-512 F and VL, with what `HaveAvx2` proves:
 /// what pyca/verified-garbage's "AVX-512 VL" ChaCha20 needs, on zmm vectors.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx512Vl(());
+pub struct HaveAvx512Vl(());
 
 impl HaveAvx512Vl {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX2_KERNELS | AVX512F | AVX512VL).then_some(Self(()))
     }
 }
@@ -527,23 +527,23 @@ impl HaveAvx512Vl {
 /// AVX2 and AVX-512 VL too for its open, whose AVX-512 VL body takes 449 to
 /// 639 bytes.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveIfmaForVgChaCha20Poly1305(());
+pub struct HaveIfmaForVgChaCha20Poly1305(());
 
 impl HaveIfmaForVgChaCha20Poly1305 {
     const IFMA: u32 = AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA;
 
     #[cfg(test)]
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(Self::IFMA).then_some(Self(()))
     }
 
     /// Select the IFMA seal where it is faster than the AVX2 seal.
-    pub(crate) fn check_seal(len: usize) -> Option<Self> {
+    pub fn check_seal(len: usize) -> Option<Self> {
         runs_vg(features(), len, true).then_some(Self(()))
     }
 
     /// Select the IFMA open where it is faster than the AVX2 open.
-    pub(crate) fn check_open(len: usize) -> Option<Self> {
+    pub fn check_open(len: usize) -> Option<Self> {
         runs_vg(features(), len, false).then_some(Self(()))
     }
 }
@@ -577,10 +577,10 @@ fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
 /// integer GHASH where the CPU also lacks SSSE3, run instead, and
 /// `has_aes_hardware()` is false, as aws-lc's `EVP_has_aes_hardware` is.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAesHardware(());
+pub struct HaveAesHardware(());
 
 impl HaveAesHardware {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AES_HARDWARE).then_some(Self(()))
     }
 }
@@ -591,10 +591,10 @@ const AES_HARDWARE: u32 = AES | PCLMULQDQ | SSSE3 | SSE41;
 /// Proof that the CPU has AVX, which aws-lc's AVX SHA routines use, and the
 /// SSSE3 they also use.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvx(());
+pub struct HaveAvx(());
 
 impl HaveAvx {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | SSSE3).then_some(Self(()))
     }
 }
@@ -606,10 +606,10 @@ impl HaveAvx {
 /// constant-time AES and GHASH in SSE2 and integer code, and HACL*'s ChaCha20
 /// rounds run instead.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSsse3(());
+pub struct HaveSsse3(());
 
 impl HaveSsse3 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(SSSE3).then_some(Self(()))
     }
 }
@@ -619,10 +619,10 @@ impl HaveSsse3 {
 ///
 /// Without it, ChaCha20 and Poly1305 run in separate passes.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSse41(());
+pub struct HaveSse41(());
 
 impl HaveSse41 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(SSSE3 | SSE41).then_some(Self(()))
     }
 }
@@ -632,10 +632,10 @@ impl HaveSse41 {
 ///
 /// Without them, each routine's `_alt` twin runs instead.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveBmi2Adx(());
+pub struct HaveBmi2Adx(());
 
 impl HaveBmi2Adx {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(BMI2 | ADX).then_some(Self(()))
     }
 }
@@ -643,10 +643,10 @@ impl HaveBmi2Adx {
 /// Proof that the CPU has what pyca/verified-garbage's BMI2 and ADX P-256
 /// routines and P-384 `d·G` run: BMI2, ADX, AVX, and AVX2.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAdxForVg(());
+pub struct HaveAdxForVg(());
 
 impl HaveAdxForVg {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(BMI2 | ADX | AVX | AVX2).then_some(Self(()))
     }
 }
@@ -656,10 +656,10 @@ impl HaveAdxForVg {
 /// have without AVX-512: AVX-IFMA, AVX, AVX2, BMI1, BMI2, and ADX. A CPU with
 /// AVX-512 IFMA runs [`HaveIfmaForCurve25519`]'s routines instead.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveAvxIfmaForCurve25519(());
+pub struct HaveAvxIfmaForCurve25519(());
 
 impl HaveAvxIfmaForCurve25519 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | AVX2 | BMI1 | BMI2 | ADX | AVX_IFMA).then_some(Self(()))
     }
 }
@@ -668,10 +668,10 @@ impl HaveAvxIfmaForCurve25519 {
 /// ECDH and ECDSA verification run: AVX-512 F, VL, and IFMA, with what
 /// [`HaveAdxForVg`] proves.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveIfmaForVgP256(());
+pub struct HaveIfmaForVgP256(());
 
 impl HaveIfmaForVgP256 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         #[cfg(any(test, feature = "__test"))]
         if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
@@ -686,16 +686,16 @@ impl HaveIfmaForVgP256 {
 /// too, so that Intel's cores from Sapphire Rapids on run it and AMD's Zen 4
 /// and 5, which lack FP16, keep rind's one-block calls.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveFp16ForVgHmac(());
+pub struct HaveFp16ForVgHmac(());
 
 impl HaveFp16ForVgHmac {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
     }
 }
 
 /// Whether the CPU is Intel's, for code that is fastest on one vendor's cores.
-pub(crate) fn is_intel() -> bool {
+pub fn is_intel() -> bool {
     has(INTEL)
 }
 
@@ -814,7 +814,7 @@ fn decode(r: Registers) -> u32 {
 /// wrapping arithmetic, and prefetching doesn't need a valid pointer.
 #[target_feature(enable = "sse")]
 #[inline]
-pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
+pub fn prefetch<T>(table: &[T], stride: usize) {
     #[allow(
         unused_unsafe,
         reason = "`_mm_prefetch` is safe on newer Rust but `unsafe` on the 1.90 MSRV"

@@ -22,7 +22,7 @@ use crate::low::{pad, split_tail};
 ///
 /// A group of up to `SERIAL` messages runs the serial routine; more run
 /// `WIDTH` lanes at a time.
-pub(crate) fn sha256_finish_x8(
+pub fn sha256_finish_x8(
     state: &[u32; 8],
     messages: &[&[u8]],
     length: [u8; 8],

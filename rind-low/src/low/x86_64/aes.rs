@@ -16,7 +16,7 @@ use crate::low;
 // Keep all-zero valid when drop wipes the whole enum.
 #[repr(u8)]
 #[derive(Clone)]
-pub(crate) enum AesKey {
+pub enum AesKey {
     /// AES-NI's, which the key picks when the CPU has AES-NI and PCLMULQDQ.
     Hw(HwKey),
     /// SSSE3's, without AES-NI.
@@ -31,7 +31,7 @@ impl AesKey {
         clippy::unwrap_used,
         reason = "each arm's match on key.len() fixes the array length"
     )]
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         match (key.len(), HaveAesHardware::check(), HaveSsse3::check()) {
             (16, Some(token), _) => Self::Hw(HwKey::Aes128(AesKey128::new(
                 key.try_into().unwrap(),
@@ -53,7 +53,7 @@ impl AesKey {
 
     /// Encrypts one block.
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         match self {
             Self::Hw(key) => key.encrypt_block(block),
             Self::Vpaes(key) => key.encrypt_block(block),
@@ -63,7 +63,7 @@ impl AesKey {
 
     /// The key's length in bytes, 16, 24, or 32, which no API reads but
     /// `Debug`.
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         match self {
             Self::Hw(key) => key.key_len(),
             Self::Vpaes(key) => key.key_len(),
@@ -82,7 +82,7 @@ crate::zeroable!(AesKey => Hw(HwKey));
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 #[repr(u8)]
-pub(crate) enum AesDecKey {
+pub enum AesDecKey {
     Hw(HwDecKey),
     Vpaes(VpaesDecKey),
     Nohw(NohwKey),
@@ -94,7 +94,7 @@ impl AesDecKey {
         clippy::unwrap_used,
         reason = "each arm's match on key.len() fixes the array length"
     )]
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         match (key.len(), HaveAesHardware::check(), HaveSsse3::check()) {
             (16, Some(token), _) => Self::Hw(HwDecKey::Aes128(
                 AesKey128::new(key.try_into().unwrap(), token).inverse(),
@@ -111,7 +111,7 @@ impl AesDecKey {
         }
     }
 
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         match self {
             // SAFETY: only a `HaveAesHardware` token builds the round keys.
             Self::Hw(HwDecKey::Aes128(key)) => unsafe { hw_decrypt_block(&key.round_keys, inout) },
@@ -137,7 +137,7 @@ crate::zeroable!(AesDecKey => Hw(HwDecKey));
 /// 5.3.5, which only a `HaveAesHardware` token builds: the encryption round
 /// keys reversed, all but the outer two through InvMixColumns, laid out as
 /// aws-lc's `aes_hw_set_decrypt_key` writes them.
-pub(crate) enum HwDecKey {
+pub enum HwDecKey {
     Aes128(AesKey128),
     Aes192(AesKey192),
     Aes256(AesKey256),
@@ -147,7 +147,7 @@ impl HwDecKey {
     /// The equivalent inverse cipher's key schedule in the first
     /// `16 * (rounds + 1)` of these 240 bytes, and the number of rounds, 10,
     /// 12, or 14.
-    pub(crate) fn schedule(&self) -> (*const [u8; 240], usize) {
+    pub fn schedule(&self) -> (*const [u8; 240], usize) {
         let rounds = match self {
             Self::Aes128(_) => 10,
             Self::Aes192(_) => 12,
@@ -157,7 +157,7 @@ impl HwDecKey {
     }
 
     /// This key as BoringSSL's `AES_KEY`, for its CBC decryption.
-    pub(crate) fn as_aes_key(&self) -> *const u8 {
+    pub fn as_aes_key(&self) -> *const u8 {
         match self {
             Self::Aes128(a128) => (a128 as *const AesKey128).cast(),
             Self::Aes192(a192) => (a192 as *const AesKey192).cast(),
@@ -168,7 +168,7 @@ impl HwDecKey {
 
 /// A key for AES-NI.
 #[derive(Clone)]
-pub(crate) enum HwKey {
+pub enum HwKey {
     Aes128(AesKey128),
     Aes192(AesKey192),
     Aes256(AesKey256),
@@ -176,7 +176,7 @@ pub(crate) enum HwKey {
 
 impl HwKey {
     /// The key's length in bytes, 16, 24, or 32.
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         match self {
             Self::Aes128(_) => 16,
             Self::Aes192(_) => 24,
@@ -185,7 +185,7 @@ impl HwKey {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         match self {
             Self::Aes128(a128) => a128.encrypt_block(block),
             Self::Aes192(a192) => a192.encrypt_block(block),
@@ -193,7 +193,7 @@ impl HwKey {
         }
     }
 
-    pub(crate) fn round_keys(&self) -> (__m128i, &[__m128i], __m128i) {
+    pub fn round_keys(&self) -> (__m128i, &[__m128i], __m128i) {
         match self {
             Self::Aes128(a128) => (
                 a128.round_keys[0],
@@ -216,7 +216,7 @@ impl HwKey {
     /// This key as pyca/verified-garbage's AES routines take it: the 240
     /// bytes whose first `16 * (rounds + 1)` are the FIPS 197 key schedule,
     /// and the number of rounds, 10, 12, or 14.
-    pub(crate) fn vg_schedule(&self) -> (*const [u8; 240], usize) {
+    pub fn vg_schedule(&self) -> (*const [u8; 240], usize) {
         let rounds = match self {
             Self::Aes128(_) => 10,
             Self::Aes192(_) => 12,
@@ -226,7 +226,7 @@ impl HwKey {
     }
 
     /// This key as BoringSSL's `AES_KEY`, for its AES-GCM kernels.
-    pub(crate) fn as_aes_key(&self) -> *const u8 {
+    pub fn as_aes_key(&self) -> *const u8 {
         match self {
             Self::Aes128(a128) => (a128 as *const AesKey128).cast(),
             Self::Aes192(a192) => (a192 as *const AesKey192).cast(),
@@ -235,7 +235,7 @@ impl HwKey {
     }
 
     #[target_feature(enable = "avx512f")]
-    pub(crate) fn round_keys_512(&self) -> RoundKeys512 {
+    pub fn round_keys_512(&self) -> RoundKeys512 {
         match self {
             Self::Aes128(AesKey128 {
                 round_keys: [a, b, c, d, e, f, g, h, i, j, k],
@@ -284,14 +284,14 @@ impl HwKey {
     }
 }
 
-pub(crate) enum RoundKeys512 {
+pub enum RoundKeys512 {
     Aes128([__m512i; 11]),
     Aes192([__m512i; 13]),
     Aes256([__m512i; 15]),
 }
 
 impl RoundKeys512 {
-    pub(crate) fn split(&self) -> (__m512i, &[__m512i], __m512i) {
+    pub fn split(&self) -> (__m512i, &[__m512i], __m512i) {
         match self {
             Self::Aes128(rks) => (rks[0], &rks[1..10], rks[10]),
             Self::Aes192(rks) => (rks[0], &rks[1..12], rks[12]),
@@ -306,14 +306,14 @@ impl RoundKeys512 {
 /// byte 240 the number of rounds less one, as AES-NI code counts them.
 #[repr(C)]
 #[derive(Clone)]
-pub(crate) struct AesKey128 {
+pub struct AesKey128 {
     round_keys: [__m128i; 10 + 1],
     unused: [__m128i; 4],
     rounds: u32,
 }
 
 impl AesKey128 {
-    pub(crate) fn new(key: &[u8; 16], _: HaveAesHardware) -> Self {
+    pub fn new(key: &[u8; 16], _: HaveAesHardware) -> Self {
         let mut round_keys = [zero(); (10 + 1)];
 
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
@@ -329,7 +329,7 @@ impl AesKey128 {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveAesHardware` token builds `self`.
         unsafe { aes128_block(&self.round_keys, block) }
     }
@@ -350,14 +350,14 @@ impl AesKey128 {
 /// Laid out as BoringSSL's `AES_KEY`, as [`AesKey128`] is.
 #[repr(C)]
 #[derive(Clone)]
-pub(crate) struct AesKey192 {
+pub struct AesKey192 {
     round_keys: [__m128i; 12 + 1],
     unused: [__m128i; 2],
     rounds: u32,
 }
 
 impl AesKey192 {
-    pub(crate) fn new(key: &[u8; 24], _: HaveAesHardware) -> Self {
+    pub fn new(key: &[u8; 24], _: HaveAesHardware) -> Self {
         // SAFETY: the token proves the CPU has AES-NI.
         let round_keys = unsafe { aes192_expand(key) };
         Self {
@@ -368,7 +368,7 @@ impl AesKey192 {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveAesHardware` token builds `self`.
         unsafe { aes_block(&self.round_keys, block) }
     }
@@ -394,7 +394,7 @@ fn zero() -> __m128i {
 /// Laid out as BoringSSL's `AES_KEY`, as [`AesKey128`] is.
 #[repr(C)]
 #[derive(Clone)]
-pub(crate) struct AesKey256 {
+pub struct AesKey256 {
     round_keys: [__m128i; 14 + 1],
     rounds: u32,
 }
@@ -404,7 +404,7 @@ const _: () = assert!(core::mem::offset_of!(AesKey192, rounds) == 240);
 const _: () = assert!(core::mem::offset_of!(AesKey256, rounds) == 240);
 
 impl AesKey256 {
-    pub(crate) fn new(key: &[u8; 32], _: HaveAesHardware) -> Self {
+    pub fn new(key: &[u8; 32], _: HaveAesHardware) -> Self {
         let mut round_keys = [zero(); 14 + 1];
 
         // SAFETY: the token proves the CPU has AES-NI and SSSE3.
@@ -419,7 +419,7 @@ impl AesKey256 {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveAesHardware` token builds `self`.
         unsafe { aes256_block(&self.round_keys, block) }
     }

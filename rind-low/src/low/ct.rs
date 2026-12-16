@@ -7,7 +7,7 @@ cfg_if::cfg_if! {
         use core::mem::size_of_val;
 
         #[inline]
-        pub(crate) fn secret_slice<T>(v: &mut [T]) {
+        pub fn secret_slice<T>(v: &mut [T]) {
             if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
                 memcheck::mark_memory(
                     v.as_mut_ptr().cast(),
@@ -19,7 +19,7 @@ cfg_if::cfg_if! {
         }
 
         #[inline]
-        pub(crate) fn public_slice<T>(v: &mut [T]) {
+        pub fn public_slice<T>(v: &mut [T]) {
             if let valgrind::RunningMode::Valgrind = valgrind::running_mode() {
                 memcheck::mark_memory(
                     v.as_mut_ptr().cast(),
@@ -32,14 +32,14 @@ cfg_if::cfg_if! {
 
         #[inline]
         #[must_use]
-        pub(crate) fn into_secret<T>(mut v: T) -> T {
+        pub fn into_secret<T>(mut v: T) -> T {
             secret_slice(core::slice::from_mut(&mut v));
             v
         }
 
         #[inline]
         #[must_use]
-        pub(crate) fn into_public<T>(mut v: T) -> T {
+        pub fn into_public<T>(mut v: T) -> T {
             public_slice(core::slice::from_mut(&mut v));
             v
         }
@@ -52,20 +52,20 @@ cfg_if::cfg_if! {
 
         #[inline]
         #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn secret_slice<T>(v: &mut [T]) {
+        pub fn secret_slice<T>(v: &mut [T]) {
             classify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
         #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn public_slice<T>(v: &mut [T]) {
+        pub fn public_slice<T>(v: &mut [T]) {
             declassify(v.as_mut_ptr().cast(), size_of_val(v));
         }
 
         #[inline]
         #[must_use]
         #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn into_secret<T>(mut v: T) -> T {
+        pub fn into_secret<T>(mut v: T) -> T {
             classify((&raw mut v).cast(), size_of_val(&v));
             v
         }
@@ -73,7 +73,7 @@ cfg_if::cfg_if! {
         #[inline]
         #[must_use]
         #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn into_public<T>(mut v: T) -> T {
+        pub fn into_public<T>(mut v: T) -> T {
             declassify((&raw mut v).cast(), size_of_val(&v));
             v
         }
@@ -84,21 +84,21 @@ cfg_if::cfg_if! {
         // every caller.
         #[inline]
         #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
+        pub fn secret_slice<T>(_v: &mut [T]) {}
 
         #[inline]
         #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn public_slice<T>(_v: &mut [T]) {}
-
-        #[inline]
-        #[must_use]
-        #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn into_secret<T>(v: T) -> T { v }
+        pub fn public_slice<T>(_v: &mut [T]) {}
 
         #[inline]
         #[must_use]
         #[cfg_attr(coverage_nightly, coverage(off))]
-        pub(crate) fn into_public<T>(v: T) -> T { v }
+        pub fn into_secret<T>(v: T) -> T { v }
+
+        #[inline]
+        #[must_use]
+        #[cfg_attr(coverage_nightly, coverage(off))]
+        pub fn into_public<T>(v: T) -> T { v }
     }
 }
 
@@ -109,7 +109,7 @@ cfg_if::cfg_if! {
 /// conditional move, such as riscv64 without Zicond, s390x before z196, and
 /// PowerPC without `isel`.
 #[inline(always)]
-pub(crate) fn opaque<T: Opaque>(x: T) -> T {
+pub fn opaque<T: Opaque>(x: T) -> T {
     x.opaque()
 }
 
@@ -122,19 +122,19 @@ pub(crate) fn opaque<T: Opaque>(x: T) -> T {
 // Only the code the portable backend and armv7 share reveals a verdict so.
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 #[inline(always)]
-pub(crate) fn flag(bit: u64) -> bool {
+pub fn flag(bit: u64) -> bool {
     opaque(bit) & 1 == 1
 }
 
 /// 1 if `x` is zero, else 0, from the top bit of `x | -x`, with `-x` and the
 /// result hidden so LLVM cannot read either as a comparison.
 #[inline(always)]
-pub(crate) fn is_zero(x: u64) -> u64 {
+pub fn is_zero(x: u64) -> u64 {
     opaque(((x | opaque(x.wrapping_neg())) >> 63) ^ 1)
 }
 
 /// A word [`opaque`] can hide.
-pub(crate) trait Opaque: Copy {
+pub trait Opaque: Copy {
     /// `self`, hidden from the optimiser.
     fn opaque(self) -> Self;
 }
@@ -233,7 +233,7 @@ impl Opaque for usize {
 }
 
 // All backends use fiat-crypto for p448.
-pub(crate) use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
+pub use wrapping::{wrapping_add, wrapping_mul, wrapping_sub};
 
 // These aliases for integer methods count every arithmetic operation
 // twice in generated field code, including billions under armv7 emulation.
@@ -244,25 +244,25 @@ mod wrapping {
     /// arithmetic proven never to overflow, such as fiat-crypto's: a debug
     /// build's overflow check would branch on each secret result.
     #[inline(always)]
-    pub(crate) fn wrapping_add<T: Wrapping>(x: T, y: T) -> T {
+    pub fn wrapping_add<T: Wrapping>(x: T, y: T) -> T {
         x.add(y)
     }
 
     /// `x - y`, wrapping.
     #[inline(always)]
-    pub(crate) fn wrapping_sub<T: Wrapping>(x: T, y: T) -> T {
+    pub fn wrapping_sub<T: Wrapping>(x: T, y: T) -> T {
         x.sub(y)
     }
 
     /// `x * y`, wrapping.
     #[inline(always)]
-    pub(crate) fn wrapping_mul<T: Wrapping>(x: T, y: T) -> T {
+    pub fn wrapping_mul<T: Wrapping>(x: T, y: T) -> T {
         x.mul(y)
     }
 
     /// An integer with wrapping arithmetic. A free function over it, unlike a
     /// method, takes an untyped literal operand, as fiat-crypto's `(0x2 * x)`.
-    pub(crate) trait Wrapping: Copy {
+    pub trait Wrapping: Copy {
         /// `self + y`, wrapping.
         fn add(self, y: Self) -> Self;
         /// `self - y`, wrapping.
@@ -295,7 +295,7 @@ mod wrapping {
 
 /// Copies a test output exposed through a shared borrow for public comparisons.
 #[cfg(any(test, feature = "__test"))]
-pub(crate) fn public_bytes(bytes: &[u8]) -> Box<[u8]> {
+pub fn public_bytes(bytes: &[u8]) -> Box<[u8]> {
     let mut copy: Box<[u8]> = bytes.into();
     public_slice(&mut copy);
     copy

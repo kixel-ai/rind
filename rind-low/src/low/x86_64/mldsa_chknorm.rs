@@ -41,7 +41,7 @@ use crate::low::macros::*;
 /// otherwise returns 1 (i.e. returns 1 if any |coefficient| >= bound).
 /// The bound is assumed to be non-negative.
 #[inline(never)]
-pub(crate) fn mldsa_chknorm(a: &crate::low::generic::mldsa_poly::MldsaPoly, bound: u64) -> u64 {
+pub fn mldsa_chknorm(a: &crate::low::generic::mldsa_poly::MldsaPoly, bound: u64) -> u64 {
     let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {

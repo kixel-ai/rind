@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_poly1305_finalize_scratch() {
+pub unsafe extern "C" fn vg_poly1305_finalize_scratch() {
     core::arch::naked_asm!(
         r".inst 0x91000043,0xd28001e2,0x8a020022,0xd29ffff0,0xf2a1fff0,0xf2dfff90,0xf2e1fff0,0xf9400c07
 .inst 0x8a1000e7,0xd29fff90,0xf2a1fff0,0xf2dfff90,0xf2e1fff0,0xf9401008,0x8a100108,0xd342fd11

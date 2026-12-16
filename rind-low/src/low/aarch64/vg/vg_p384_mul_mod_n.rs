@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_p384_mul_mod_n() {
+pub unsafe extern "C" fn vg_p384_mul_mod_n() {
     core::arch::naked_asm!(
         r".inst 0x11000021,0x11000042,0x11000063,0x4e081f50,0x4e181f70,0x4e081f91,0x8b01001c,0x8b02001a
 .inst 0x8b03001b,0xd2852e61,0xf2b998a1,0xf2c32d41,0xf2fd9d81,0xf907d001,0xd294ef41,0xf2a91601

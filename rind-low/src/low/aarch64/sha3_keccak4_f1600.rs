@@ -61,7 +61,7 @@ use crate::low::macros::*;
 ///   https://keccak.team/files/Keccak-reference-3.0.pdf
 #[inline(never)]
 #[target_feature(enable = "sha3")]
-pub(crate) fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
+pub fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

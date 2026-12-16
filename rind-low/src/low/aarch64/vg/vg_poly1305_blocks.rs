@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_poly1305_blocks() {
+pub unsafe extern "C" fn vg_poly1305_blocks() {
     core::arch::naked_asm!(
         r".inst 0xd29ffff0,0xf2a1fff0,0xf2dfff90,0xf2e1fff0,0xf9400c07,0x8a1000e7,0xd29fff90,0xf2a1fff0
 .inst 0xf2dfff90,0xf2e1fff0,0xf9401008,0x8a100108,0xd342fd11,0x8b080231,0xf9400004,0xf9400405

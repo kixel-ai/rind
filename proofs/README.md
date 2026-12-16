@@ -1492,7 +1492,7 @@ routine and the scrub VG appends, from the vendored `Impl/` closure, whose
 two tables of points `admin/import-vg-models --tables` writes and checks are
 VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
 text; no theorem about rind's wrappers uses it. It stands for the routine's
-leakage where `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh` checks the
+leakage where `test::binsec::ct_binsec_p256_ifma_ecdh` checks the
 Rust around it under BINSEC, the routine stubbed by its contract, in place of
 an SDE trace. Since `Rind.X86_64.Axioms` imports it, and so reaches the
 ignored tables, a direct Lake build or an editor session needs
@@ -6340,7 +6340,7 @@ The x86_64 and AArch64 rules rely on the following.
   `ed25519_decode n` under `ed25519_validencode n`, translates only in that
   context. An unlisted constant or term shape fails the run.
 - **Binding.** The generator reads the wrapper from the Rust: an
-  `#[inline(never)]` function, `pub(crate)`, or for a routine whose slices'
+  `#[inline(never)]` function, `pub`, or for a routine whose slices'
   lengths are related the private `unsafe fn <name>_unchecked` its checking
   wrapper calls, whose body is one `asm!` block, and for a
   result, `let ret: u64;` before it and one of `RESULTS` after it, passing

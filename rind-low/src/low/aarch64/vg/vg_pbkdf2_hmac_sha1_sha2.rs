@@ -19,7 +19,7 @@
 /// * None of `password`, `salt` and `out` may overlap the 1136 bytes of stack below the stack pointer, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `sha2` target feature.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_pbkdf2_hmac_sha1_sha2(password: *const u8, password_len: usize, salt: *const u8, salt_len: usize, c: u32, out: *mut u8, out_len: usize) {
+pub unsafe extern "C" fn vg_pbkdf2_hmac_sha1_sha2(password: *const u8, password_len: usize, salt: *const u8, salt_len: usize, c: u32, out: *mut u8, out_len: usize) {
     core::arch::naked_asm!(
         r".inst 0xd11183ff,0x910003e7,0x9100008a,0x910000e4,0xf900e093,0xf900e494,0xf900e895,0xf900ec96
 .inst 0xf900f098,0xf900f49e,0xf900f897,0x91000097,0xf900fee5,0x51000549,0xf90102e9,0xf90106e6

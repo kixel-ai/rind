@@ -18,7 +18,7 @@ mod qdata;
 use qdata::QDATA;
 
 /// Forward number-theoretic transform from ML-DSA
-pub(crate) fn mldsa_ntt(a: &mut MldsaPoly) {
+pub fn mldsa_ntt(a: &mut MldsaPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mldsa_ntt::mldsa_ntt(a, &QDATA),
         None => portable::mldsa_ntt(a),
@@ -26,7 +26,7 @@ pub(crate) fn mldsa_ntt(a: &mut MldsaPoly) {
 }
 
 /// Inverse number-theoretic transform from ML-DSA, multiplying by `2^32`
-pub(crate) fn mldsa_intt(a: &mut MldsaPoly) {
+pub fn mldsa_intt(a: &mut MldsaPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mldsa_intt::mldsa_intt(a, &QDATA),
         None => portable::mldsa_intt(a),
@@ -35,7 +35,7 @@ pub(crate) fn mldsa_intt(a: &mut MldsaPoly) {
 
 /// Permutes NTT-domain coefficients sampled in natural order into the order
 /// [`mldsa_ntt`] produces
-pub(crate) fn mldsa_nttunpack(a: &mut MldsaPoly) {
+pub fn mldsa_nttunpack(a: &mut MldsaPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mldsa_nttunpack::mldsa_nttunpack(a),
         None => portable::mldsa_nttunpack(a),
@@ -43,7 +43,7 @@ pub(crate) fn mldsa_nttunpack(a: &mut MldsaPoly) {
 }
 
 /// Pointwise Montgomery multiplication in the NTT domain
-pub(crate) fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
+pub fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mldsa_pointwise::mldsa_pointwise(c, a, b, &POINTWISE_QDATA),
         None => portable::mldsa_pointwise(c, a, b),
@@ -51,7 +51,7 @@ pub(crate) fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
 }
 
 /// Pointwise Montgomery multiply-accumulate of two vectors in the NTT domain
-pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[MldsaPoly]) {
+pub fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[MldsaPoly]) {
     assert_eq!(a.len(), b.len());
     match (HaveAvx2::check(), a.len()) {
         (Some(_), 4) => {
@@ -70,7 +70,7 @@ pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[Mldsa
 macro_rules! unary {
     ($($name:ident: $doc:literal),*) => {$(
         #[doc = $doc]
-        pub(crate) fn $name(a: &mut MldsaPoly) {
+        pub fn $name(a: &mut MldsaPoly) {
             match HaveAvx2::check() {
                 Some(_) => super::$name::$name(a),
                 None => portable::$name(a),
@@ -85,7 +85,7 @@ unary!(
 );
 
 /// 1 if any coefficient's magnitude is at least `bound`, else 0
-pub(crate) fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
+pub fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
     match HaveAvx2::check() {
         Some(_) => super::mldsa_chknorm::mldsa_chknorm(a, bound),
         None => portable::mldsa_chknorm(a, bound),
@@ -95,7 +95,7 @@ pub(crate) fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
 macro_rules! binary {
     ($($name:ident($x:ident: $x_ty:ty, $y:ident: $y_ty:ty): $doc:literal),*) => {$(
         #[doc = $doc]
-        pub(crate) fn $name($x: $x_ty, $y: $y_ty) {
+        pub fn $name($x: $x_ty, $y: $y_ty) {
             match HaveAvx2::check() {
                 Some(_) => super::$name::$name($x, $y),
                 None => portable::$name($x, $y),
@@ -122,7 +122,7 @@ binary!(
 /// Rejection-samples coefficients below `q` from `buf` into `r[offset..]`,
 /// returning how many of `r` are now written. Its time depends on public
 /// values alone: `buf` expands the public seed `rho`.
-pub(crate) fn mldsa_rej_uniform_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
+pub fn mldsa_rej_uniform_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
     if let (Some(_), 0, Ok(buf)) = (HaveAvx2::check(), offset, buf.try_into()) {
         return super::mldsa_rej_uniform_vartime::mldsa_rej_uniform_vartime(
             r,
@@ -143,7 +143,7 @@ macro_rules! rej_eta {
             clippy::indexing_slicing,
             reason = "the routine writes at most 256 = r.len() coefficients and returns how many"
         )]
-        pub(crate) fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
+        pub fn $name(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
             if let (Some(_), 0, Ok(buf)) = (HaveAvx2::check(), offset, <&[u8; $len]>::try_from(buf)) {
                 #[cfg(any(test, feature = "__ctgrind"))]
                 let buf = &low::ct::into_public(*buf);
@@ -191,7 +191,7 @@ pub(super) const MLDSA_REJ_UNIFORM_TABLE: [u8; 2048] = rej_uniform_table();
 
 /// A table the AVX2 routines read with aligned loads.
 #[repr(C, align(32))]
-pub(crate) struct Coeffs<const N: usize>(pub(super) [i32; N]);
+pub struct Coeffs<const N: usize>(pub(super) [i32; N]);
 
 /// `q^-1 mod 2^32` and `q` in eight lanes each, as s2n-bignum's
 /// `mldsa_pointwise_x86` orders them: its accumulating siblings take

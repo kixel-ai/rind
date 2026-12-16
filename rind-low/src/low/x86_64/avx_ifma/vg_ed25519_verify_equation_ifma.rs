@@ -15,7 +15,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_ed25519_verify_equation_ifma() {
+pub unsafe extern "sysv64" fn vg_ed25519_verify_equation_ifma() {
     core::arch::naked_asm!(
         r#".Led25519_verify_equation_ifma_0:
 .byte 0x48,0x89,0xd0

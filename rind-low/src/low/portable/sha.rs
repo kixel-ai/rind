@@ -16,7 +16,7 @@
 //! that body by name, on its Rust fallbacks. `proofs/Rind/Mcu/` proves both
 //! against FIPS 180-4, with this dispatch.
 
-pub(crate) use crate::low::generic::sha1::sha1_compress_blocks;
+pub use crate::low::generic::sha1::sha1_compress_blocks;
 
 // The IRAM body is what ESP-IDF Xtensa ships. Other builds compile it only
 // for the tests below, which call it by name.
@@ -25,7 +25,7 @@ pub(crate) use crate::low::generic::sha1::sha1_compress_blocks;
 mod iram;
 
 /// Compresses whole 64-byte `blocks` into `state`.
-pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
+pub fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     #[cfg(rind_sha256_iram)]
     {
         assert!(blocks.len().is_multiple_of(64));
@@ -37,7 +37,7 @@ pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
 
 /// Compresses `message`, padded and closed by the big-endian bit `length`.
 #[inline(never)]
-pub(crate) fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
+pub fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
     let (blocks, rest) = crate::low::split_tail::<64, 8>(message);
     sha1_compress_blocks(state, blocks);
     let mut last = [[0u8; 64]; 2];
@@ -46,7 +46,7 @@ pub(crate) fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length:
 
 /// The digest of `state` followed by `message`, padded and closed by `length`.
 #[inline]
-pub(crate) fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
+pub fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
     let mut h = *state;
     let (blocks, rest) = crate::low::split_tail::<64, 8>(message);
     sha256_compress_blocks(&mut h, blocks);
@@ -56,7 +56,7 @@ pub(crate) fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -
 }
 
 /// Compresses whole 128-byte `blocks` into `state`.
-pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
+pub fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
     // The rolled loop on 32-bit microcontrollers, as the module comment
     // says. The pointer width, not `rind_limb`, is the switch: the code size
     // is a property of the 32-bit codegen.

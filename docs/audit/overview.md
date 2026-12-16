@@ -276,9 +276,9 @@ establishes, and what it does not:
   panics, no LTO) of
   `drop_in_place` for `agreement::PrivateKey`, `agreement::SharedSecret`,
   `hmac::Key` and `ed25519::KeyPair`, including field drops and padding.
-- **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
-  slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
-  AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
+- **Bounds**: `low::guard_pages` and `rind-tests/tests/it/guard_pages.rs` run
+  each kernel that takes a caller's slice against `PROT_NONE` pages, at lengths
+  up to 1100 bytes and, for the AEADs, 2000 to 2600, on Unix. They are the only bounds check on the assembly
   valgrind cannot run, since AddressSanitizer, nightly in `sanitizers`, does not
   instrument assembly.
 - **Calling convention**: In `abi-check`, `low::abi` calls every assembly routine through a

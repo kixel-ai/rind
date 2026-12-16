@@ -18,7 +18,7 @@
 /// * `out` and `scratch` must not overlap each other or `d` (distinct Rust objects never do).
 /// * None of `out`, `d` and `scratch` may overlap the return address on the stack or the 8 bytes of stack below it, or wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_ec_p384_public_key(out: *mut [u8; 97], d: *const [u8; 48], scratch: *mut [u64; 1024]) -> u32 {
+pub unsafe extern "sysv64" fn vg_ec_p384_public_key(out: *mut [u8; 97], d: *const [u8; 48], scratch: *mut [u64; 1024]) -> u32 {
     core::arch::naked_asm!(
         r#".byte 0x49,0x89,0xd0,0x48,0x89,0xf1,0x48,0x89,0xf2,0x49,0x89,0x18,0x49,0x89,0x68,0x08
 .byte 0x4d,0x89,0x60,0x10,0x4d,0x89,0x68,0x18,0x4d,0x89,0x70,0x20,0x4d,0x89,0x78,0x28

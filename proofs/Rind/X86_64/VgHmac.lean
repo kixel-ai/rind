@@ -13,12 +13,12 @@ type State = [u8; 192];
 
 type Init = unsafe extern "sysv64" fn(*mut State, *mut State, *const u8, usize);
 
-pub(crate) fn sha384(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
+pub fn sha384(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
     let proof = HaveFp16ForVgHmac::check()?;
     Some(run(proof, vg_hmac_sha384_init_avx512, key))
 }
 
-pub(crate) fn sha512(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
+pub fn sha512(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
     let proof = HaveFp16ForVgHmac::check()?;
     Some(run(proof, vg_hmac_sha512_init_avx512, key))
 }

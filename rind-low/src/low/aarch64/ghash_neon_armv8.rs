@@ -17,11 +17,11 @@ use crate::low;
 /// `u128 Htable[16]`, the only one they use.
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct NeonTable([u64; 2]);
+pub struct NeonTable([u64; 2]);
 
 impl NeonTable {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
-    pub(crate) fn new(h: &[u8; 16]) -> Self {
+    pub fn new(h: &[u8; 16]) -> Self {
         let h = u128::from_be_bytes(*h);
         let h = [(h >> 64) as u64, h as u64];
         let mut r = Self([0; 2]);
@@ -33,7 +33,7 @@ impl NeonTable {
 
     /// Folds whole blocks of `input` into the GHASH state `xi`, held in the
     /// byte order of a block.
-    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+    pub fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
         // aws-lc loads the first block before checking the length.
         if input.is_empty() {
             return;

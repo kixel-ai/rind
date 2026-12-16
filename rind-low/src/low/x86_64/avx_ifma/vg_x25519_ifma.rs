@@ -17,7 +17,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_x25519_ifma() {
+pub unsafe extern "sysv64" fn vg_x25519_ifma() {
     core::arch::naked_asm!(
         r#".Lx25519_ifma_0:
 .byte 0x4c,0x8b,0x02

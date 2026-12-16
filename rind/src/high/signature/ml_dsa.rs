@@ -307,7 +307,7 @@ impl<P: ParameterSet> fmt::Debug for KeyPair<P> {
 }
 
 // As the mid layer's public key is.
-rind_low::zeroable!(impl[P: ParameterSet] PublicKey<P>);
+crate::zeroable!(impl[P: ParameterSet] PublicKey<P>);
 
 impl<P: ParameterSet> Drop for KeyPair<P> {
     // The private key's own drop wipes its expansion and its value, which a

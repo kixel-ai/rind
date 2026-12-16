@@ -22,9 +22,9 @@ use crate::low::generic::mlkem::MlkemPoly;
 /// What the eight-way sampler leaves its caller: how many coefficients of
 /// each polynomial it wrote, and for each with fewer than 256, the SHAKE128
 /// state after the three blocks it read, to squeeze the rest from.
-pub(crate) struct Tails {
-    pub(crate) used: [usize; 8],
-    pub(crate) states: [[u64; 25]; 8],
+pub struct Tails {
+    pub used: [usize; 8],
+    pub states: [[u64; 25]; 8],
 }
 
 /// Writes to each of `outputs` the candidates below Q of the first three
@@ -33,7 +33,7 @@ pub(crate) struct Tails {
 /// [`HaveAvx512ForMlKem`] checks: AVX-512 F, BW, VL, VBMI, and VBMI2, with
 /// AVX2's kernels. Each input's byte 34 is SHAKE128's padding byte and the
 /// rest zero.
-pub(crate) fn mlkem_sample_poly_ntt_8x(
+pub fn mlkem_sample_poly_ntt_8x(
     inputs: &[[u8; 40]; 8],
     outputs: &mut [MlkemPoly; 8],
 ) -> Option<Tails> {

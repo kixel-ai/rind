@@ -7,14 +7,14 @@ use crate::low;
 use crate::low::LowError as Error;
 
 #[derive(Clone, Debug)]
-pub(crate) struct PosInt<const N: usize> {
+pub struct PosInt<const N: usize> {
     words: [u64; N],
     used: usize,
 }
 
 impl<const N: usize> PosInt<N> {
     /// Makes a minimum-width zero.
-    pub(crate) fn zero() -> Self {
+    pub fn zero() -> Self {
         Self {
             words: [0; N],
             used: 0,
@@ -22,7 +22,7 @@ impl<const N: usize> PosInt<N> {
     }
 
     /// Makes a minimum-width, single-word value.
-    pub(crate) fn word(w: u64) -> Self {
+    pub fn word(w: u64) -> Self {
         let mut r = Self::zero();
         #[expect(
             clippy::unwrap_used,
@@ -33,7 +33,7 @@ impl<const N: usize> PosInt<N> {
     }
 
     /// Makes a minimum-width one.
-    pub(crate) fn one() -> Self {
+    pub fn one() -> Self {
         let mut r = Self::zero();
         r.words[0] = 1;
         r.used = 1;
@@ -41,14 +41,14 @@ impl<const N: usize> PosInt<N> {
     }
 
     /// Makes a one, but at the width of `self`.
-    pub(crate) fn fixed_one(&self) -> Self {
+    pub fn fixed_one(&self) -> Self {
         let mut one = Self::one();
         one.expand(self);
         one
     }
 
     /// Widen `self` to `other`.
-    pub(crate) fn expand(&mut self, other: &Self) {
+    pub fn expand(&mut self, other: &Self) {
         // nb, self and other are both of type `Self`, so they have
         // the same size backing store, and `self` has zero words above
         // its used words. inductively that means this is safe.
@@ -78,7 +78,7 @@ impl<const N: usize> PosInt<N> {
     /// Makes a value from little-endian `words`, `words.len()` wide.
     // Checks the length rather than `?` on `get_mut`, whose translation
     // Lean cannot check, so `proofs/` can prove RSA's key loading.
-    pub(crate) fn from_words(words: &[u64]) -> Result<Self, Error> {
+    pub fn from_words(words: &[u64]) -> Result<Self, Error> {
         if words.len() > N {
             return Err(Error::WrongLength);
         }
@@ -101,7 +101,7 @@ impl<const N: usize> PosInt<N> {
         clippy::unwrap_used,
         reason = "N words fit in memory, so 8 * N does not overflow; bytes.len() <= 8 * N after the check, so i < full <= N, 8 <= end <= bytes.len(), and each slice is 8 bytes long"
     )]
-    pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let bytes = trim_leading_zeroes(bytes);
         if bytes.len() > N * 8 {
             return Err(Error::WrongLength);
@@ -141,7 +141,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "N words fit in memory, so 8 * N does not overflow; excess < bytes.len(); after that bytes.len() <= 8 * N, so i < len gives i / 8 < N and len - 1 - i < len"
     )]
-    pub(crate) fn from_secret_bytes(bytes: &[u8]) -> Result<Self, Error> {
+    pub fn from_secret_bytes(bytes: &[u8]) -> Result<Self, Error> {
         // Bytes beyond the words fit only if all are zero, as aws-lc's
         // `BN_bin2bn` accepts, so the check reveals only whether the value is
         // too wide to be valid.
@@ -183,7 +183,7 @@ impl<const N: usize> PosInt<N> {
         clippy::indexing_slicing,
         reason = "i < used <= N, the type's invariant"
     )]
-    pub(crate) fn fit(&mut self, words: usize) -> u64 {
+    pub fn fit(&mut self, words: usize) -> u64 {
         assert!(words <= N);
         let mut high = 0;
         for i in words..self.used {
@@ -201,7 +201,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "used <= N words fit in memory, so 8 * used does not overflow; out is 8 * used bytes and i < used, so 8 <= end <= out.len()"
     )]
-    pub(crate) fn to_bytes<'a>(&self, out: &'a mut [u8]) -> Result<&'a [u8], Error> {
+    pub fn to_bytes<'a>(&self, out: &'a mut [u8]) -> Result<&'a [u8], Error> {
         let required_bytes = self.used * 8;
         let Some(out) = out.get_mut(..required_bytes) else {
             return Err(Error::WrongLength);
@@ -223,7 +223,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "i < len = out.len(), so len - 1 - i < len, and the word index is checked below N"
     )]
-    pub(crate) fn to_bytes_fixed(&self, out: &mut [u8]) {
+    pub fn to_bytes_fixed(&self, out: &mut [u8]) {
         let len = out.len();
         for i in 0..len {
             let word = if i / 8 < N { self.words[i / 8] } else { 0 };
@@ -240,7 +240,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "used <= N words fit in memory, so 8 * used + 1 does not overflow, and out is that many bytes, at least one"
     )]
-    pub(crate) fn to_bytes_asn1<'a>(&self, out: &'a mut [u8]) -> Result<&'a mut [u8], Error> {
+    pub fn to_bytes_asn1<'a>(&self, out: &'a mut [u8]) -> Result<&'a mut [u8], Error> {
         let required_bytes = self.used * 8 + 1;
         let out = out.get_mut(..required_bytes).ok_or(Error::WrongLength)?;
 
@@ -257,20 +257,20 @@ impl<const N: usize> PosInt<N> {
         Ok(out)
     }
 
-    pub(crate) fn len_bytes(&self) -> usize {
+    pub fn len_bytes(&self) -> usize {
         self.len_bits().wrapping_add(7) / 8
     }
 
-    pub(crate) fn len_bits(&self) -> usize {
+    pub fn len_bits(&self) -> usize {
         low::bignum_bitsize(self.as_words())
     }
 
-    pub(crate) fn count_trailing_zeroes(&self) -> usize {
+    pub fn count_trailing_zeroes(&self) -> usize {
         low::bignum_ctz(self.as_words())
     }
 
     /// 1 if `self` is even, else 0.
-    pub(crate) fn is_even(&self) -> u64 {
+    pub fn is_even(&self) -> u64 {
         low::ct::opaque((self.words[0] & 1) ^ 1)
     }
 
@@ -280,7 +280,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "N <= MAX_SCRATCH_WORDS, asserted at compile time, so N + N fits tmp"
     )]
-    pub(crate) fn is_coprime(&self, other: &Self) -> u64 {
+    pub fn is_coprime(&self, other: &Self) -> u64 {
         const { assert!(N <= MAX_SCRATCH_WORDS) };
         // On the stack, so nothing derived from a key outlives the call.
         let mut tmp = [0u64; 2 * MAX_SCRATCH_WORDS];
@@ -288,11 +288,11 @@ impl<const N: usize> PosInt<N> {
     }
 
     /// The significant words.
-    pub(crate) fn as_words(&self) -> &[u64] {
+    pub fn as_words(&self) -> &[u64] {
         &self.words[..self.used]
     }
 
-    pub(crate) fn as_mut_words(&mut self) -> &mut [u64] {
+    pub fn as_mut_words(&mut self) -> &mut [u64] {
         &mut self.words[..self.used]
     }
 
@@ -300,17 +300,17 @@ impl<const N: usize> PosInt<N> {
     ///
     /// This is safe assuming `len.used` is in range (a fundamental invariant in this type)
     /// because `len` and `self` share the same type.
-    pub(crate) fn as_words_with_len_of(&self, len: &Self) -> &[u64] {
+    pub fn as_words_with_len_of(&self, len: &Self) -> &[u64] {
         &self.words[..len.used]
     }
 
     /// 1 if `self` equals `other`, else 0, in constant time.
-    pub(crate) fn equals(&self, other: &Self) -> u64 {
+    pub fn equals(&self, other: &Self) -> u64 {
         u64::from(low::bignum_eq(self.as_words(), other.as_words()))
     }
 
-    #[cfg(test)]
-    pub(crate) fn pub_equals(&self, other: &Self) -> bool {
+    #[cfg(any(test, feature = "__test"))]
+    pub fn pub_equals(&self, other: &Self) -> bool {
         // eliminate trailing zero words, which we can do here
         // because this is a `pub_` function
         let mut s_used = self.used;
@@ -335,13 +335,13 @@ impl<const N: usize> PosInt<N> {
     }
 
     /// 1 if `self` < `other`, else 0.
-    pub(crate) fn less_than(&self, other: &Self) -> u64 {
+    pub fn less_than(&self, other: &Self) -> u64 {
         low::ct::opaque(low::bignum_cmp_lt(self.as_words(), other.as_words()))
     }
 
     /// Returns the "montifier" for arithmetic mod `self`: M^2 mod self.
     #[must_use]
-    pub(crate) fn montifier(&self) -> Self {
+    pub fn montifier(&self) -> Self {
         let mut tmp = Self::zero();
         tmp.used = self.used;
         let mut montifier = Self::zero();
@@ -369,7 +369,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "k = used <= N, the type's invariant, and k >= 1 past the early return, which reads words[k - 1] only when k > 0; i - 1 is read only for i > 0, i + 1 only below k, and k + 1 fits as N words fit in memory"
     )]
-    pub(crate) fn pub_montifier(&self) -> Self {
+    pub fn pub_montifier(&self) -> Self {
         let k = self.used;
         if k == 0 || self.words[k - 1] == 0 {
             return Self::zero();
@@ -402,12 +402,12 @@ impl<const N: usize> PosInt<N> {
 
     /// Bring `self` into montgomery domain, self * M^2 * M^-1 mod n
     #[must_use]
-    pub(crate) fn to_montgomery(&self, montifier: &Self, n: &Self) -> Self {
+    pub fn to_montgomery(&self, montifier: &Self, n: &Self) -> Self {
         self.mont_mul(montifier, n, n.mont_neg_inverse())
     }
 
     #[must_use]
-    pub(crate) fn mont_neg_inverse(&self) -> u64 {
+    pub fn mont_neg_inverse(&self) -> u64 {
         // The inverse's low word depends only on the low word.
         let mut n0 = [0];
         low::bignum_negmodinv(&mut n0, &self.words[..1]);
@@ -418,7 +418,7 @@ impl<const N: usize> PosInt<N> {
     ///
     /// `n0` is `n.mont_neg_inverse()`.
     #[must_use]
-    pub(crate) fn mont_sqr(&self, n: &Self, n0: u64) -> Self {
+    pub fn mont_sqr(&self, n: &Self, n0: u64) -> Self {
         let mut r = Self::zero();
         self.mont_sqr_into(&mut r, n, n0);
         r
@@ -426,7 +426,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Variant of `mont_sqr` that writes the result to `out`, so a loop can
     /// alternate between two values rather than copy each result.
-    pub(crate) fn mont_sqr_into(&self, out: &mut Self, n: &Self, n0: u64) {
+    pub fn mont_sqr_into(&self, out: &mut Self, n: &Self, n0: u64) {
         out.used = n.used;
         low::mont_sqr(
             out.as_mut_words(),
@@ -440,7 +440,7 @@ impl<const N: usize> PosInt<N> {
     ///
     /// `n0` is `n.mont_neg_inverse()`.
     #[must_use]
-    pub(crate) fn mont_mul(&self, v: &Self, n: &Self, n0: u64) -> Self {
+    pub fn mont_mul(&self, v: &Self, n: &Self, n0: u64) -> Self {
         let mut r = Self::zero();
         self.mont_mul_into(v, &mut r, n, n0);
         r
@@ -448,7 +448,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Variant of `mont_mul` that writes the result to `out`, as
     /// `mont_sqr_into` does.
-    pub(crate) fn mont_mul_into(&self, v: &Self, out: &mut Self, n: &Self, n0: u64) {
+    pub fn mont_mul_into(&self, v: &Self, out: &mut Self, n: &Self, n0: u64) {
         out.used = n.used;
         low::mont_mul(
             out.as_mut_words(),
@@ -477,7 +477,7 @@ impl<const N: usize> PosInt<N> {
     /// `n` must be odd.
     /// `n_montifier` is `n.montifier()`.
     #[must_use]
-    pub(crate) fn reduce<const M: usize>(
+    pub fn reduce<const M: usize>(
         &self,
         n: &PosInt<M>,
         n_montifier: &PosInt<M>,
@@ -493,7 +493,7 @@ impl<const N: usize> PosInt<N> {
         clippy::wrong_self_convention,
         reason = "the inverse of `to_montgomery`, named to pair with it"
     )]
-    pub(crate) fn from_montgomery(self, n: &Self) -> Self {
+    pub fn from_montgomery(self, n: &Self) -> Self {
         // On x86_64, `mont_mul` by one measured faster than s2n-bignum's
         // generic `bignum_demont`, and the portable `bignum_demont` takes
         // only group orders.
@@ -515,7 +515,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "a.used + b.used <= N + N <= M, asserted above, and M words fit in memory"
     )]
-    pub(crate) fn mul<const M: usize>(a: &Self, b: &Self) -> PosInt<M> {
+    pub fn mul<const M: usize>(a: &Self, b: &Self) -> PosInt<M> {
         assert!(M >= N + N);
         let mut r = PosInt::<M>::zero();
         r.used = a.used + b.used;
@@ -529,7 +529,7 @@ impl<const N: usize> PosInt<N> {
     /// no wider.
     // Two arguments and a tuple, not arrays mapped by closures, which Aeneas
     // cannot translate, so `proofs/` can prove RSA's private operation.
-    pub(crate) fn mod_exp_pair(x: ModExp<'_, N>, y: ModExp<'_, N>) -> (Self, Self) {
+    pub fn mod_exp_pair(x: ModExp<'_, N>, y: ModExp<'_, N>) -> (Self, Self) {
         #[cfg(rind_backend = "x86_64")]
         if let Some(rsaz) = Self::rsaz_pair(&x, &y) {
             return Self::mod_exp_pair_rsaz(rsaz, &x, &y);
@@ -648,7 +648,7 @@ impl<const N: usize> PosInt<N> {
     /// This is done in a side-channel-free way, with respect to the values of `self`, `e`,
     /// `n` and `n_0`.  The instruction trace depends only on `e.used` and `n.used`.
     #[cfg(rind_backend = "x86_64")]
-    pub(crate) fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
+    pub fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
         let mut r = Self::zero();
         r.used = n.used;
         low::mont_exp(
@@ -670,7 +670,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "e.used <= N words fit in memory, so 64 * e.used does not overflow; table holds 32 rows of k words, and rows i < 32, i / 2, i - 1 for i >= 2, and 1 lie within it; lsb, a multiple of WINDOW at most top, stays at least WINDOW while positive"
     )]
-    pub(crate) fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
+    pub fn mont_exp(&self, one_mont: Self, e: &Self, n: &Self, n_0: u64) -> Self {
         const WINDOW: usize = 5;
         let k = n.used;
         let Some(top) = (e.used * 64).checked_sub(1) else {
@@ -731,7 +731,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "N <= MAX_SCRATCH_WORDS, asserted at compile time, so 3 * N fits temp"
     )]
-    pub(crate) fn mod_inverse(&self, n: &Self) -> Self {
+    pub fn mod_inverse(&self, n: &Self) -> Self {
         let mut r = Self::zero();
         r.used = n.used;
         const { assert!(N <= MAX_SCRATCH_WORDS) };
@@ -760,7 +760,7 @@ impl<const N: usize> PosInt<N> {
         clippy::arithmetic_side_effects,
         reason = "k = m.used <= M and k >= 1 past the early return, so k - 1, i < k, and i - 1 for i > 0 index m, d, and r; wide = used + 1 fits as N words fit in memory, and j - i < wide - i <= k - 1 indexes r; j + 1 < k indexes r"
     )]
-    pub(crate) fn reduce_even<const M: usize>(&self, m: &PosInt<M>) -> PosInt<M> {
+    pub fn reduce_even<const M: usize>(&self, m: &PosInt<M>) -> PosInt<M> {
         assert!(M < N);
 
         let k = m.used;
@@ -820,7 +820,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Computes `self` + `b`
     #[must_use]
-    pub(crate) fn add(&self, b: &Self) -> Self {
+    pub fn add(&self, b: &Self) -> Self {
         let mut r = Self::zero();
         low::bignum_add(&mut r.words, self.as_words(), b.as_words());
         r.used = low::bignum_digitsize(&r.words);
@@ -829,7 +829,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Computes `self` - `b`
     #[must_use]
-    pub(crate) fn sub(&self, b: &Self) -> Self {
+    pub fn sub(&self, b: &Self) -> Self {
         let mut r = Self::zero();
         r.used = self.used;
         // TODO: could pull in bignum_sub for this.
@@ -844,7 +844,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Computes `self` - `b` mod `p`
     #[must_use]
-    pub(crate) fn sub_mod(&self, b: &Self, p: &Self) -> Self {
+    pub fn sub_mod(&self, b: &Self, p: &Self) -> Self {
         let mut r = Self::zero();
         r.used = p.used;
         low::bignum_modsub(
@@ -858,7 +858,7 @@ impl<const N: usize> PosInt<N> {
 
     /// Zero extends `self` to have a larger representation.
     #[must_use]
-    pub(crate) fn widen<const M: usize>(&self) -> PosInt<M> {
+    pub fn widen<const M: usize>(&self) -> PosInt<M> {
         assert!(M >= N);
         let mut r = PosInt::<M>::zero();
         r.words[..self.used].copy_from_slice(self.as_words());
@@ -876,18 +876,18 @@ const MAX_SCRATCH_WORDS: usize = 128;
 
 /// `base` ^ `e` mod `n`, one of a pair for [`PosInt::mod_exp_pair`], where
 /// `n_montifier` is `n.montifier()` and `n_0` is `n.mont_neg_inverse()`.
-pub(crate) struct ModExp<'a, const N: usize> {
-    pub(crate) base: &'a PosInt<N>,
-    pub(crate) e: &'a PosInt<N>,
-    pub(crate) n: &'a PosInt<N>,
-    pub(crate) n_montifier: &'a PosInt<N>,
-    pub(crate) n_0: u64,
+pub struct ModExp<'a, const N: usize> {
+    pub base: &'a PosInt<N>,
+    pub e: &'a PosInt<N>,
+    pub n: &'a PosInt<N>,
+    pub n_montifier: &'a PosInt<N>,
+    pub n_0: u64,
 }
 
 /// A `SecretPosInt` is a `PosInt` containing long-term key material.
 ///
 /// It is zeroed on drop.
-pub(crate) struct SecretPosInt<const N: usize>(PosInt<N>);
+pub struct SecretPosInt<const N: usize>(PosInt<N>);
 
 impl<const N: usize> From<PosInt<N>> for SecretPosInt<N> {
     fn from(pi: PosInt<N>) -> Self {
@@ -942,7 +942,7 @@ fn window_bits(e: &[u64], lsb: usize, width: usize) -> u64 {
     reason = "start < bytes.len() before each step, so start <= bytes.len()"
 )]
 /// `bytes` without its leading zero bytes.
-pub(crate) fn trim_leading_zeroes(bytes: &[u8]) -> &[u8] {
+pub fn trim_leading_zeroes(bytes: &[u8]) -> &[u8] {
     let mut start = 0;
     while start < bytes.len() && bytes[start] == 0x00 {
         start += 1;

@@ -51,7 +51,7 @@ use crate::low::macros::*;
 ///   2. delta = (a0 <= 0) ? -1 : 1
 ///   3. b = (a1 + delta * h) & 15
 #[inline(never)]
-pub(crate) fn mldsa_poly_use_hint_32(b: &mut [i32; 256], a: &[i32; 256], h: &[i32; 256]) {
+pub fn mldsa_poly_use_hint_32(b: &mut [i32; 256], a: &[i32; 256], h: &[i32; 256]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

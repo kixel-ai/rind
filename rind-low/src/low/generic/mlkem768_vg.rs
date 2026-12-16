@@ -6,19 +6,19 @@
 /// Proof that VG's encapsulation runs here, which it never does.
 #[cfg(not(rind_backend = "aarch64"))]
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Encaps {}
+pub enum Encaps {}
 
 #[cfg(not(rind_backend = "aarch64"))]
 impl Encaps {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         None
     }
 
-    pub(crate) fn check_ek(self, _: &[u8; 1184]) -> bool {
+    pub fn check_ek(self, _: &[u8; 1184]) -> bool {
         match self {}
     }
 
-    pub(crate) fn encaps(
+    pub fn encaps(
         self,
         _: &[u8; 1184],
         _: Option<&[u8; 32]>,
@@ -31,18 +31,18 @@ impl Encaps {
 /// Proof that VG's key generation and decapsulation run here, which they
 /// never do.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum KeyPair {}
+pub enum KeyPair {}
 
 impl KeyPair {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         None
     }
 
-    pub(crate) fn keygen(self, _: &[u8; 64]) -> Option<[u8; 2400]> {
+    pub fn keygen(self, _: &[u8; 64]) -> Option<[u8; 2400]> {
         match self {}
     }
 
-    pub(crate) fn decaps(self, _: &[u8; 2400], _: &[u8; 1088]) -> Option<[u8; 32]> {
+    pub fn decaps(self, _: &[u8; 2400], _: &[u8; 1088]) -> Option<[u8; 32]> {
         match self {}
     }
 }

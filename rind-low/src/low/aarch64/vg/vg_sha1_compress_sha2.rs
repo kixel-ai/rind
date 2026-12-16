@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_sha1_compress_sha2() {
+pub unsafe extern "C" fn vg_sha1_compress_sha2() {
     core::arch::naked_asm!(
         r"cbz x2, 20f
 .inst 0x528f3324,0x72ab5044,0x4e040c92,0x529d7424,0x72addb24,0x4e040c93,0x52979b84,0x72b1e364

@@ -8,7 +8,7 @@ use crate::low::zero_bytes;
 
 /// Writes zeroes over the whole of the `v` slice.
 #[inline]
-pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
+pub fn zeroise<T: Zeroable>(v: &mut [T]) {
     let () = T::ZERO_VALID;
     // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
     // makes all-zero bytes a valid `T`.
@@ -17,7 +17,7 @@ pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
 
 /// Writes zeroes over the whole of the `v` value.
 #[inline]
-pub(crate) fn zeroise_value<T: Zeroable>(v: &mut T) {
+pub fn zeroise_value<T: Zeroable>(v: &mut T) {
     let () = T::ZERO_VALID;
     // SAFETY: as above, for the `size_of::<T>()` bytes of `v`.
     unsafe { zero_bytes((v as *mut T).cast(), size_of::<T>()) };
@@ -89,14 +89,14 @@ macro_rules! zeroable {
 /// A `&'static T` that a wiped value may hold: all-bits-zero is `None`.
 ///
 /// It is `Some` from construction until the drop that wipes it.
-pub(crate) struct ZeroableRef<T: 'static>(Option<&'static T>);
+pub struct ZeroableRef<T: 'static>(Option<&'static T>);
 
 impl<T> ZeroableRef<T> {
-    pub(crate) const fn new(value: &'static T) -> Self {
+    pub const fn new(value: &'static T) -> Self {
         Self(Some(value))
     }
 
-    pub(crate) fn get(&self) -> &'static T {
+    pub fn get(&self) -> &'static T {
         self.0.expect("wiped only on drop")
     }
 }
@@ -115,14 +115,14 @@ crate::zeroable!(impl[T: 'static] ZeroableRef<T>);
 /// all-bits-zero is `None`.
 ///
 /// It is `Some` from construction until the drop that wipes it.
-pub(crate) struct ZeroableBorrow<'a, T>(Option<&'a T>);
+pub struct ZeroableBorrow<'a, T>(Option<&'a T>);
 
 impl<'a, T> ZeroableBorrow<'a, T> {
-    pub(crate) fn new(value: &'a T) -> Self {
+    pub fn new(value: &'a T) -> Self {
         Self(Some(value))
     }
 
-    pub(crate) fn get(&self) -> &'a T {
+    pub fn get(&self) -> &'a T {
         self.0.expect("wiped only on drop")
     }
 }
@@ -136,19 +136,19 @@ crate::zeroable!(impl['a, T] ZeroableBorrow<'a, T>);
 /// It is `Some` from construction until its holder's drop calls
 /// [`Self::free`], which drops `T`, whose own drop wipes it, before the holder
 /// wipes itself.
-pub(crate) struct ZeroableBox<T>(Option<Box<T>>);
+pub struct ZeroableBox<T>(Option<Box<T>>);
 
 impl<T> ZeroableBox<T> {
-    pub(crate) fn new(value: T) -> Self {
+    pub fn new(value: T) -> Self {
         Self(Some(Box::new(value)))
     }
 
-    pub(crate) fn get(&self) -> &T {
+    pub fn get(&self) -> &T {
         self.0.as_deref().expect("freed only on drop")
     }
 
     /// Drops and frees the value.
-    pub(crate) fn free(&mut self) {
+    pub fn free(&mut self) {
         drop(self.0.take());
     }
 }

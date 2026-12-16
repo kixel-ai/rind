@@ -19,13 +19,13 @@ type Init = unsafe extern "sysv64" fn(*mut State, *mut State, *const u8, usize);
 /// HMAC-SHA-384's keyed states, `K₀ ⊕ ipad` then `K₀ ⊕ opad`, each after its
 /// one block, for a key of any length; `None` where the CPU lacks what VG's
 /// routine runs.
-pub(crate) fn sha384(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
+pub fn sha384(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
     let proof = HaveFp16ForVgHmac::check()?;
     Some(run(proof, vg_hmac_sha384_init_avx512, key))
 }
 
 /// As [`sha384`], for HMAC-SHA-512.
-pub(crate) fn sha512(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
+pub fn sha512(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
     let proof = HaveFp16ForVgHmac::check()?;
     Some(run(proof, vg_hmac_sha512_init_avx512, key))
 }

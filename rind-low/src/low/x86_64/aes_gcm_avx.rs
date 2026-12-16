@@ -34,14 +34,14 @@ use super::ghash::{self, Clmul};
 
 /// The routines with the GHASH key powers they read.
 #[derive(Clone)]
-pub(crate) struct AvxKernel {
+pub struct AvxKernel {
     hkeys: [__m128i; 8],
     token: HaveAvxMovbeForAesGcm,
 }
 
 impl AvxKernel {
     /// The kernel for the GHASH key `h`, whose powers `clmul` holds.
-    pub(crate) fn new(clmul: Clmul<'_>, h: u128, token: HaveAvxMovbeForAesGcm) -> Self {
+    pub fn new(clmul: Clmul<'_>, h: u128, token: HaveAvxMovbeForAesGcm) -> Self {
         Self {
             hkeys: clmul.vale_hkeys(h),
             token,
@@ -54,7 +54,7 @@ impl AvxKernel {
     // unrelated changes elsewhere in the crate flip whether it inlines, which
     // costs a message of up to 128 bytes about 35 instructions.
     #[inline(always)]
-    pub(crate) fn seal(
+    pub fn seal(
         &self,
         key: &HwKey,
         nonce: &[u8; 12],
@@ -70,7 +70,7 @@ impl AvxKernel {
     /// its tag. `aad` and `inout` are each shorter than 2^32 bytes.
     // As `seal`.
     #[inline(always)]
-    pub(crate) fn open(
+    pub fn open(
         &self,
         key: &HwKey,
         nonce: &[u8; 12],

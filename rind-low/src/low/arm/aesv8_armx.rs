@@ -81,14 +81,14 @@ core::arch::global_asm!(
 /// An expanded AES-128, AES-192, or AES-256 encryption key: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct AesHwKey {
+pub struct AesHwKey {
     rd_key: [u32; 60],
     rounds: u32,
 }
 
 impl AesHwKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], _: HaveCryptoExt) -> Self {
+    pub fn new(key: &[u8], _: HaveCryptoExt) -> Self {
         let mut r = Self {
             rd_key: [0; 60],
             rounds: 0,
@@ -109,13 +109,13 @@ impl AesHwKey {
         clippy::arithmetic_side_effects,
         reason = "the stored rounds are 10, 12 or 14, so the result is 16 to 32"
     )]
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         self.rounds as usize * 4 - 24
     }
 
     /// Encrypts one block.
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         let mut out = [0u8; 16];
         // SAFETY: `block` is one readable block and `out` one writable one.
         // Only a `HaveCryptoExt` token builds `self`.
@@ -129,7 +129,7 @@ impl AesHwKey {
     ///
     /// The counter blocks are `ivec`, then `ivec` with its last four bytes,
     /// a big-endian counter, incremented with 32-bit wrapping.
-    pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    pub fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
         // One pointer for input and output, so neither reborrow invalidates
         // the other.
         let io = inout.as_mut_ptr().cast::<u8>();
@@ -148,7 +148,7 @@ impl AesHwKey {
 
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
         unsafe { cbc(blocks, (self as *const Self).cast(), iv, 1) }
     }
@@ -164,14 +164,14 @@ crate::zeroable!(AesHwKey);
 
 /// An expanded AES-128, AES-192, or AES-256 decryption key: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
-pub(crate) struct AesHwDecKey {
+pub struct AesHwDecKey {
     rd_key: [u32; 60],
     rounds: u32,
 }
 
 impl AesHwDecKey {
     /// Expands a 16-, 24-, or 32-byte key.
-    pub(crate) fn new(key: &[u8], _: HaveCryptoExt) -> Self {
+    pub fn new(key: &[u8], _: HaveCryptoExt) -> Self {
         let mut r = Self {
             rd_key: [0; 60],
             rounds: 0,
@@ -187,7 +187,7 @@ impl AesHwDecKey {
     }
 
     /// Decrypts one block in place.
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         let io = inout.as_mut_ptr();
         // SAFETY: `io` is one readable and writable block, which aws-lc
         // allows to alias. Only a `HaveCryptoExt` token builds `self`.
@@ -196,7 +196,7 @@ impl AesHwDecKey {
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
         unsafe { cbc(blocks, (self as *const Self).cast(), iv, 0) }
     }

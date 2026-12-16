@@ -15,7 +15,7 @@ enum Path {
     Nohw,
 }
 
-pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
+pub fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     match path() {
         Path::Shaext(token) => x86_64::sha256::sha256_compress_blocks_shaext(state, blocks, token),
         Path::Avx(token) => x86_64::sha256::sha256_compress_blocks_avx(state, blocks, token),
@@ -28,7 +28,7 @@ pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
 /// The digest of `state` followed by `message`, padded and closed by `length`.
 // Out of line, so `finish_with` stays small enough to inline.
 #[inline(never)]
-pub(crate) fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
+pub fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
     match path() {
         Path::Shaext(token) => x86_64::sha256::sha256_finish_shaext(state, message, length, token),
         _ => {

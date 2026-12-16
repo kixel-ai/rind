@@ -939,7 +939,7 @@ use crate::low::macros::*;
 
                 comment = self.massage_current_function_comment()
                 self.current_function_comment = []
-                visibility = "pub(crate) "
+                visibility = "pub "
                 if assertions:
                     name = parse_rust_decl(rust_decl)[0]
                     self.emit_checking_wrapper(name, rust_decl, func_attrs, assertions, comment)
@@ -996,7 +996,7 @@ use crate::low::macros::*;
                 '#[expect(clippy::arithmetic_side_effects, reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize")]',
                 file=self.output,
             )
-        print("pub(crate) %s {" % rust_decl, file=self.output)
+        print("pub %s {" % rust_decl, file=self.output)
         for a in assertions:
             print("    assert!(%s);" % a, file=self.output)
         print(
@@ -1453,7 +1453,7 @@ def default_abi_arg(name, ty):
 # definitions and label blocks getting moved around by fn hoisting.
 def macro_fixup_pass(rust_output, rust_input, macro_defs, macro_exps):
     # Rust regex matchers
-    function = re.compile(r"^(?:pub\(crate\) )?(?:unsafe )?fn (?P<name>[a-zA-Z0-9_]+)\(")
+    function = re.compile(r"^(?:pub )?(?:unsafe)?fn (?P<name>[a-zA-Z0-9_]+)\(")
     macro_def = re.compile(r"^macro_rules! (?P<name>[a-zA-Z0-9_]+) {$")
     label_def = re.compile(
         r"^Q!\(Label!\(\"(?P<name>[a-zA-Z0-9_]+)\", (?P<id>\d+)\) \":\"\),$"
@@ -1463,7 +1463,7 @@ def macro_fixup_pass(rust_output, rust_input, macro_defs, macro_exps):
     lines = rust_input.getvalue().splitlines()
 
     # find line numbers for label and fn defs
-    # ... pub(crate) fn name(
+    # ... pub fn name(
     # ... Label!("name", id) ":"
 
     defs = {}

@@ -16,7 +16,7 @@ use super::sha3_keccak4x_avx2::store;
 /// without AVX-512 they run as `generic::keccak8` runs them. The states past
 /// `n` are left unspecified.
 #[inline]
-pub(crate) fn sha3_keccak_nof8_f1600(a: &mut [[u64; 25]; 8], n: usize, rc: &[u64; 24]) {
+pub fn sha3_keccak_nof8_f1600(a: &mut [[u64; 25]; 8], n: usize, rc: &[u64; 24]) {
     match HaveAvx512Vl::check() {
         Some(t) if n > 1 => permute(a, rc, t),
         _ => crate::low::generic::keccak8::sha3_keccak_nof8_f1600(a, n, rc),
@@ -111,7 +111,7 @@ fn permute_transposing(a: &mut [[u64; 25]; 8], rc: &[u64; 24]) {
 /// whole number of 64-bit words, the eight inputs' parts agree in length, and
 /// they total under the rate.
 #[cfg(feature = "slh-dsa")]
-pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
+pub fn sha3_keccak8x_shake256<const P: usize>(
     inputs: &[[&[u8]; P]; 8],
     rc: &[u64; 24],
     out: &mut [[u8; 32]; 8],

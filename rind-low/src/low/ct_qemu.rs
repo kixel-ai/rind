@@ -10,7 +10,7 @@
 
 /// The seed `admin/ct-qemu` sets for this run, from which the test derives
 /// every secret it passes to the traced code.
-pub(crate) fn seed() -> u64 {
+pub fn seed() -> u64 {
     let seed = std::env::var("RIND_CT_QEMU_SEED").expect("run by admin/ct-qemu");
     u64::from_str_radix(&seed, 16).unwrap()
 }
@@ -22,7 +22,7 @@ pub(crate) fn seed() -> u64 {
 /// a carry or borrow set against clear, a zero limb against a nonzero one,
 /// equal inputs against unequal.
 #[cfg(any(rind_backend = "aarch64", rind_backend = "portable"))]
-pub(crate) fn extreme() -> bool {
+pub fn extreme() -> bool {
     seed() & 1 == 1
 }
 
@@ -31,7 +31,7 @@ pub(crate) fn extreme() -> bool {
 /// of the seed's bytes, none of which is zero, so that bytes and limbs of
 /// every width up to 64 bits are zero in one run and not in the other.
 #[cfg(rind_backend = "portable")]
-pub(crate) fn bytes<const N: usize>() -> [u8; N] {
+pub fn bytes<const N: usize>() -> [u8; N] {
     let seed = seed().to_le_bytes();
     core::array::from_fn(|i| match (extreme(), i / seed.len() % 2) {
         (true, _) => 0xff,
@@ -45,7 +45,7 @@ pub(crate) fn bytes<const N: usize>() -> [u8; N] {
 /// The portable backend's tests compile on every portable target, so that
 /// `just portable` lints them, but trace only on loongarch64, the one
 /// `admin/ct-qemu` runs them on: ARM before ARMv6K has no `hint`.
-pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
+pub fn traced<T>(f: impl FnOnce() -> T) -> T {
     cfg_if::cfg_if! {
         if #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))] {
             // SAFETY: an unallocated hint, which executes as a no-op in ARM

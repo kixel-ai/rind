@@ -63,7 +63,7 @@ def table(cfg, window, row_type, wrapped):
             base = add(base, base)
     out.append(f"#[cfg({cfg})]")
     # x86_64's table is a struct, which aligns it.
-    name = "pub(crate) static CURVE_GENERATOR_PRECOMP: super::AffineMontPointTable ="
+    name = "pub static CURVE_GENERATOR_PRECOMP: super::AffineMontPointTable ="
     out += [name, "    super::AffineMontPointTable(["] if wrapped else [name + " ["]
     # Packed as rustfmt packs them.
     indent = "       " if wrapped else "   "

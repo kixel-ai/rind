@@ -12,14 +12,14 @@ buffers' `AsRef`. As for signatures, we model the function pointers and
 `Buffer::write` above them. `admin/prove` checks this quote against the Rust:
 
 ```rust
-pub(crate) struct ZeroableRef<T: 'static>(Option<&'static T>);
+pub struct ZeroableRef<T: 'static>(Option<&'static T>);
 
 impl<T> ZeroableRef<T> {
-    pub(crate) const fn new(value: &'static T) -> Self {
+    pub const fn new(value: &'static T) -> Self {
         Self(Some(value))
     }
 
-    pub(crate) fn get(&self) -> &'static T {
+    pub fn get(&self) -> &'static T {
         self.0.expect("wiped only on drop")
     }
 }

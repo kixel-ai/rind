@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_ecdsa_p384_verify_digits() {
+pub unsafe extern "C" fn vg_ecdsa_p384_verify_digits() {
     core::arch::naked_asm!(
         r".inst 0x8b130010,0x396a4202
 cbnz x2, 20f

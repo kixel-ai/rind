@@ -441,7 +441,7 @@ macro_rules! double_twice4 {
 /// projective representation, but the final T field is not used so
 /// a more basic projective triple (X,Y,Z) suffices.
 #[inline(never)]
-pub(crate) fn edwards25519_epdouble_alt(p3: &mut [u64; 16], p1: &[u64; 12]) {
+pub fn edwards25519_epdouble_alt(p3: &mut [u64; 16], p1: &[u64; 12]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

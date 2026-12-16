@@ -10,7 +10,7 @@ pointer into a MaybeUninit block. Both arms write each word once. The
 inputs and permutation use the extracted functions.
 
 ```rust
-pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+pub fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     let r = xor_blocks(x, y);
     let mut q = r.clone();
     permute_block(&mut q);

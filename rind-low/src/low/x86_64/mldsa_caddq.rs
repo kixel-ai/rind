@@ -34,7 +34,7 @@ use crate::low::macros::*;
 /// For each coefficient x in (-Q, Q), computes x rem Q in [0, Q).
 /// If x < 0, adds Q = 8380417; otherwise leaves x unchanged.
 #[inline(never)]
-pub(crate) fn mldsa_caddq(a: &mut crate::low::generic::mldsa_poly::MldsaPoly) {
+pub fn mldsa_caddq(a: &mut crate::low::generic::mldsa_poly::MldsaPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

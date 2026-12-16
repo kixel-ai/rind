@@ -17,7 +17,7 @@
     asm_sub_register,
     reason = "the operand appears only in a comment, so its register width never matters"
 )]
-pub(crate) fn hide(mut v: u32) -> u32 {
+pub fn hide(mut v: u32) -> u32 {
     // SAFETY: the assembly is empty, so it reads, writes, and clobbers
     // nothing but returns `v` in the register it took it in.
     unsafe {
@@ -30,6 +30,6 @@ pub(crate) fn hide(mut v: u32) -> u32 {
 // class, and Miri runs none, so the value goes through memory there.
 #[inline(always)]
 #[cfg(any(target_family = "wasm", miri))]
-pub(crate) fn hide(v: u32) -> u32 {
+pub fn hide(v: u32) -> u32 {
     core::hint::black_box(v)
 }

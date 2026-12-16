@@ -13,7 +13,7 @@
 /// * `ctx` must not overlap the return address on the stack, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `ssse3`, `pclmulqdq`, `avx2`, `avx`, `vpclmulqdq` and `avx512f` target features.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_aes_gcm_prepare_vpclmul_avx512(ctx: *mut [u64; 129]) {
+pub unsafe extern "sysv64" fn vg_aes_gcm_prepare_vpclmul_avx512(ctx: *mut [u64; 129]) {
     core::arch::naked_asm!(
         r#".byte 0x48,0xc7,0xc0,0x30,0x00,0x00,0x00,0x48,0x89,0x87,0x00,0x04,0x00,0x00
 lea rax, [rip + {VG_GCM_CONSTS}]

@@ -62,7 +62,7 @@ core::arch::global_asm!(
     reason = "k >= 1 is asserted, so k - 1 indexes m and num = 2 * k >= 2, and k is a u64 slice's length, so \
               2 * k fits in usize"
 )]
-pub(crate) fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
+pub fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     let k = m.len();
     assert!(k >= 1 && z.len() == k && x.len() == k && y.len() == k);
     let num = k * 2;
@@ -119,7 +119,7 @@ unsafe fn mul_neon(
 
 /// `z = x^2 / 2^(64k) mod m`, for `x` below the odd `m`, where `k` is the
 /// length of each and `n0` is `-m^-1 mod 2^64`.
-pub(crate) fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
+pub fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
     mont_mul(z, x, x, m, n0);
 }
 

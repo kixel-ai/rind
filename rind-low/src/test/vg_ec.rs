@@ -4,9 +4,10 @@
 //! which rind's other tests reach only through its own choice of variant and,
 //! for verification on either curve, only until a key's multiples are ready.
 
+use aws_lc_rs::digest::{SHA256, SHA384, digest};
+
 use super::{Expected, wycheproof, wycheproof_groups};
 use crate::low::ct;
-use crate::mid::sha2::{Sha256Context, Sha384Context};
 
 /// Checks `ecdh`, given a private key and a peer's X9.62 uncompressed point,
 /// against Wycheproof's P-256 ECDH vectors with such points, with the
@@ -55,9 +56,7 @@ pub(crate) fn check_ecdh(ecdh: impl Fn(&[u8; 32], &[u8; 65]) -> Option<[u8; 32]>
 /// with SHA-256.
 pub(crate) fn check_verify(verify: impl Fn(&[u8; 65], &[u8; 32], &[u8; 64]) -> bool) {
     check_verify_vectors("ecdsa_secp256r1_sha256_p1363_test.json", verify, |msg| {
-        let mut hash = Sha256Context::new();
-        hash.update(msg);
-        hash.finish()
+        digest(&SHA256, msg).as_ref().try_into().unwrap()
     });
 }
 
@@ -65,9 +64,7 @@ pub(crate) fn check_verify(verify: impl Fn(&[u8; 65], &[u8; 32], &[u8; 64]) -> b
 /// SHA-384.
 pub(crate) fn check_verify_p384(verify: impl Fn(&[u8; 97], &[u8; 48], &[u8; 96]) -> bool) {
     check_verify_vectors("ecdsa_secp384r1_sha384_p1363_test.json", verify, |msg| {
-        let mut hash = Sha384Context::new();
-        hash.update(msg);
-        hash.finish()
+        digest(&SHA384, msg).as_ref().try_into().unwrap()
     });
 }
 

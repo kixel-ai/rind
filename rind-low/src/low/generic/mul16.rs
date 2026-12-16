@@ -52,7 +52,7 @@ use super::hide::hide;
 /// which is under 2^64; they only keep a debug build's overflow checks from
 /// branching on a secret.
 #[inline(always)]
-pub(crate) fn mul16(a: u32, b: u32) -> u64 {
+pub fn mul16(a: u32, b: u32) -> u64 {
     let (a0, a1) = (a & 0xffff, a >> 16);
     let (b0, b1) = (b & 0xffff, b >> 16);
     // Each product of two halves is under 2^32, and the middle sum under

@@ -108,20 +108,20 @@ fn join(x: &[Limb], z: &mut [u64]) {
 
 #[path = "mont.rs"]
 #[allow(clippy::duplicate_mod, reason = "shared with `limb64`")]
-pub(crate) mod mont;
+pub mod mont;
 #[path = "p256.rs"]
 #[allow(clippy::duplicate_mod, reason = "shared with `limb64`")]
-pub(crate) mod p256;
+pub mod p256;
 #[path = "p256_mul32.rs"]
 mod p256_mul;
 #[path = "p384.rs"]
 #[allow(clippy::duplicate_mod, reason = "shared with `limb64`")]
-pub(crate) mod p384;
+pub mod p384;
 #[path = "p384_mul32.rs"]
 mod p384_mul;
 #[path = "p521.rs"]
 #[allow(clippy::duplicate_mod, reason = "shared with `limb64`")]
-pub(crate) mod p521;
+pub mod p521;
 #[path = "safegcd.rs"]
 #[allow(clippy::duplicate_mod, reason = "shared with `limb64`")]
-pub(crate) mod safegcd;
+pub mod safegcd;

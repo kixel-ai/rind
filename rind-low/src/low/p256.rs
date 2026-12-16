@@ -14,12 +14,12 @@
 /// crossed lines.
 #[cfg(rind_backend = "x86_64")]
 #[repr(C, align(64))]
-pub(crate) struct AffineMontPointTable(pub(crate) [[u64; 512]; 37]);
+pub struct AffineMontPointTable(pub [[u64; 512]; 37]);
 
 /// 43 rows of the 32 multiples `i * 2^(6 * j) * G`, one row per 6-bit window.
 ///
 /// 43 := 256 / 6 + 1, as Booth recoding carries into a window above the top bit.
 #[cfg(not(rind_backend = "x86_64"))]
-pub(crate) type AffineMontPointTable = [[u64; 256]; 43];
+pub type AffineMontPointTable = [[u64; 256]; 43];
 
-pub(crate) mod precomp;
+pub mod precomp;

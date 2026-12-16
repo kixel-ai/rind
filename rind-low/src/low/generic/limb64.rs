@@ -21,7 +21,7 @@
     unused_mut,
     reason = "fiat-crypto's generated code, as admin/import-fiat prints it: it indexes fixed-size arrays at constant offsets below their lengths"
 )]
-pub(crate) mod fiat_p256;
+pub mod fiat_p256;
 #[path = "fiat/p256_scalar_64.rs"]
 #[rustfmt::skip]
 #[allow(
@@ -104,7 +104,7 @@ fn join(x: &[Limb], z: &mut [u64]) {
     trivial_numeric_casts,
     reason = "shared with `limb32`, whose limbs are narrower than a word"
 )]
-pub(crate) mod mont;
+pub mod mont;
 #[path = "p256.rs"]
 #[allow(
     clippy::duplicate_mod,
@@ -113,7 +113,7 @@ pub(crate) mod mont;
     trivial_numeric_casts,
     reason = "shared with `limb32`, whose limbs are narrower than a word"
 )]
-pub(crate) mod p256;
+pub mod p256;
 #[path = "p256_mul64.rs"]
 mod p256_mul;
 #[path = "p384.rs"]
@@ -124,7 +124,7 @@ mod p256_mul;
     trivial_numeric_casts,
     reason = "shared with `limb32`, whose limbs are narrower than a word"
 )]
-pub(crate) mod p384;
+pub mod p384;
 #[path = "p384_mul64.rs"]
 mod p384_mul;
 #[path = "p521.rs"]
@@ -135,7 +135,7 @@ mod p384_mul;
     trivial_numeric_casts,
     reason = "shared with `limb32`, whose limbs are narrower than a word"
 )]
-pub(crate) mod p521;
+pub mod p521;
 #[path = "safegcd.rs"]
 #[allow(
     clippy::duplicate_mod,
@@ -143,4 +143,4 @@ pub(crate) mod p521;
     trivial_numeric_casts,
     reason = "shared with `limb32`, whose limbs are narrower than a word"
 )]
-pub(crate) mod safegcd;
+pub mod safegcd;

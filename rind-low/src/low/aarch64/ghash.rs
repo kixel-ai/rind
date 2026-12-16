@@ -15,14 +15,14 @@ use super::ghash_neon_armv8::NeonTable;
 use crate::low;
 
 #[derive(Clone)]
-pub(crate) enum GhashTable {
+pub enum GhashTable {
     Pmull(PmullTable),
     /// NEON's, which the table picks when the CPU lacks the crypto extension.
     Neon(NeonTable),
 }
 
 impl GhashTable {
-    pub(crate) fn new(h: u128) -> Self {
+    pub fn new(h: u128) -> Self {
         match HaveCryptoExt::check() {
             Some(token) => Self::Pmull(PmullTable::new(h, token)),
             None => Self::Neon(NeonTable::new(&h.to_be_bytes())),
@@ -32,25 +32,25 @@ impl GhashTable {
 
 /// Powers of a GHASH key for PMULL, which only a `HaveCryptoExt` token builds.
 #[derive(Clone)]
-pub(crate) struct PmullTable {
+pub struct PmullTable {
     /// H to H^8 in the layout `gcm_init_v8` writes, which s2n-bignum's
     /// AES-GCM kernels read and `mul!` multiplies by: H, m(H, H^2), H^2,
     /// H^3, m(H^3, H^4), H^4, and so on to H^8, with each power's 64-bit
     /// halves swapped and m(A, B) holding the Karatsuba middle terms of A and
     /// B in its low and high halves. The four-way kernels read only the first
     /// six entries.
-    pub(crate) htable: [uint64x2_t; 12],
+    pub htable: [uint64x2_t; 12],
     /// Whether AES-GCM runs the eight-way kernels, which need SHA3's `EOR3`.
-    pub(crate) eight_way: Option<HaveSha3>,
+    pub eight_way: Option<HaveSha3>,
     /// pyca/verified-garbage's AES-GCM key context, made on first use, for the
     /// AES-192 messages it is faster at, which only a core without the
     /// eight-way kernels runs it for. Not an `Option`: the table would then
     /// grow a vector's width.
-    pub(crate) vg: LazyVgKey,
+    pub vg: LazyVgKey,
 }
 
 impl PmullTable {
-    pub(crate) fn new(h: u128, token: HaveCryptoExt) -> Self {
+    pub fn new(h: u128, token: HaveCryptoExt) -> Self {
         // SAFETY: the token proves the CPU has PMULL, and rind requires NEON.
         let htable = unsafe { htable(from_u128(h)) };
         let eight_way = HaveSha3::check();
@@ -94,7 +94,7 @@ impl GhashTable {
     /// Wipes and frees what the table keeps on the heap, VG's key context:
     /// a whole-value wipe of a key holding this table, which skips its drop,
     /// must call this first.
-    pub(crate) fn release(&mut self) {
+    pub fn release(&mut self) {
         if let Self::Pmull(PmullTable { vg, .. }) = self {
             vg.wipe();
         }
@@ -107,13 +107,13 @@ impl Drop for PmullTable {
     }
 }
 
-pub(crate) struct Ghash<'a> {
-    pub(crate) table: &'a GhashTable,
-    pub(crate) current: uint64x2_t,
+pub struct Ghash<'a> {
+    pub table: &'a GhashTable,
+    pub current: uint64x2_t,
 }
 
 impl<'a> Ghash<'a> {
-    pub(crate) fn new(table: &'a GhashTable) -> Self {
+    pub fn new(table: &'a GhashTable) -> Self {
         Self {
             table,
             current: zero(),
@@ -128,7 +128,7 @@ impl<'a> Ghash<'a> {
         clippy::indexing_slicing,
         reason = "each range of a 128-byte chunk is 16 bytes, and an as_chunks::<16> tail is under 16 bytes"
     )]
-    pub(crate) fn add(&mut self, bytes: &[u8]) {
+    pub fn add(&mut self, bytes: &[u8]) {
         let table = match self.table {
             GhashTable::Pmull(table) => table,
             GhashTable::Neon(table) => {
@@ -177,17 +177,17 @@ impl<'a> Ghash<'a> {
         }
     }
 
-    pub(crate) fn into_bytes(self) -> [u8; 16] {
+    pub fn into_bytes(self) -> [u8; 16] {
         self.state()
     }
 
     /// The running hash, in the byte order s2n-bignum's AES-GCM kernels hold it.
-    pub(crate) fn state(&self) -> [u8; 16] {
+    pub fn state(&self) -> [u8; 16] {
         to_u128(self.current).to_be_bytes()
     }
 
     /// Resumes from a running hash that [`Self::state`] returned.
-    pub(crate) fn set_state(&mut self, state: [u8; 16]) {
+    pub fn set_state(&mut self, state: [u8; 16]) {
         self.current = from_u128(u128::from_be_bytes(state));
     }
 
@@ -332,7 +332,7 @@ fn _mul8(
 /// group of `k` blocks, the first, plus the hash of the groups before it, is
 /// multiplied by H^k, the next by H^(k-1), and so on. The first group takes
 /// what is left over from eights.
-pub(crate) struct Aggregate<'a> {
+pub struct Aggregate<'a> {
     table: &'a PmullTable,
     /// The power of H the next block is multiplied by, or zero when it
     /// starts a group.
@@ -348,7 +348,7 @@ impl<'a> Aggregate<'a> {
         clippy::arithmetic_side_effects,
         reason = "n > 0 is asserted, so (n - 1) % 8 + 1 is 1 to 8"
     )]
-    pub(crate) fn new(table: &'a PmullTable, n: usize) -> Self {
+    pub fn new(table: &'a PmullTable, n: usize) -> Self {
         assert!(n > 0);
         Self {
             table,
@@ -368,7 +368,7 @@ impl<'a> Aggregate<'a> {
     )]
     #[target_feature(enable = "neon,aes")]
     #[inline]
-    pub(crate) fn add(&mut self, block: uint8x16_t) {
+    pub fn add(&mut self, block: uint8x16_t) {
         // For H^p, `htable`'s index of its swapped halves, and of the 64-bit
         // word holding its Karatsuba middle term.
         const POWERS: [(usize, usize); 8] = [
@@ -407,7 +407,7 @@ impl<'a> Aggregate<'a> {
     /// The hash, in memory order.
     #[target_feature(enable = "neon,aes")]
     #[inline]
-    pub(crate) fn finish(self) -> uint8x16_t {
+    pub fn finish(self) -> uint8x16_t {
         let (lo, mi, hi) = (self.lo, self.mi, self.hi);
         vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
     }

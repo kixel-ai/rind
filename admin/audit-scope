@@ -131,7 +131,7 @@ def classify(f):
         if f.endswith(".ml"):
             return "1", "HOL Light: rind's proofs of its own assembly"
         return None
-    if p[0] == "rind" and p[1] == "tests" or f.startswith("rind/src/test") or p[:3] == ["rind", "src", "testdata"]:
+    if p[0] == "rind" and p[1] == "tests" or f.startswith(("rind/src/test", "rind-low/src/test")) or p[:3] == ["rind", "src", "testdata"]:
         return None
     if f.endswith(".md") or f.endswith(".toml") and p[0] != "rind":
         return None

@@ -43,7 +43,7 @@ use crate::low::macros::*;
 ///
 ///   https://keccak.team/files/Keccak-reference-3.0.pdf
 #[inline(never)]
-pub(crate) fn sha3_keccak4_f1600(
+pub fn sha3_keccak4_f1600(
     a: &mut [[u64; 25]; 4],
     rc: &[u64; 24],
     rho8: &[u64; 4],

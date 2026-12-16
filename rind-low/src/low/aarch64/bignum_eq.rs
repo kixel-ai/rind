@@ -62,7 +62,7 @@ macro_rules! d {
 ///
 /// Inputs x[m], y[n]; output function return
 #[inline(never)]
-pub(crate) fn bignum_eq(x: &[u64], y: &[u64]) -> bool {
+pub fn bignum_eq(x: &[u64], y: &[u64]) -> bool {
     let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {

@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_hmac_sha512_init_scratch_sha512() {
+pub unsafe extern "C" fn vg_hmac_sha512_init_scratch_sha512() {
     core::arch::naked_asm!(
         r".inst 0xf9015893,0xf9015c94,0xf9016095,0xf9016496,0xf9016898,0xf9016c9e,0xf9017097,0x91000013
 .inst 0x91000094,0x91000035,0x91000056,0x91000097,0x91000078,0x91000260

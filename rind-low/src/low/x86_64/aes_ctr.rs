@@ -12,7 +12,7 @@ use crate::low::generic::ctr::{self, Ctr32};
 ///
 /// The counter blocks are `nonce` followed by the big-endian `counter`,
 /// `counter + 1`, and so on, wrapping within 32 bits.
-pub(crate) fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+pub fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
     match key {
         AesKey::Hw(key) => ctr::blocks(key, nonce, counter, inout),
         AesKey::Vpaes(key) => ctr::blocks(key, nonce, counter, inout),

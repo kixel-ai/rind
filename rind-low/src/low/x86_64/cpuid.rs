@@ -9,34 +9,34 @@
 
 use core::arch::x86_64::{__cpuid, __cpuid_count, _xgetbv};
 
-pub(crate) const AES: u32 = 1 << 0;
-pub(crate) const VAES: u32 = 1 << 1;
-pub(crate) const PCLMULQDQ: u32 = 1 << 2;
-pub(crate) const VPCLMULQDQ: u32 = 1 << 3;
-pub(crate) const BMI2: u32 = 1 << 4;
-pub(crate) const ADX: u32 = 1 << 5;
-pub(crate) const POPCNT: u32 = 1 << 6;
-pub(crate) const SSSE3: u32 = 1 << 7;
-pub(crate) const AVX: u32 = 1 << 8;
-pub(crate) const AVX2: u32 = 1 << 9;
-pub(crate) const AVX512F: u32 = 1 << 10;
-pub(crate) const AVX512BW: u32 = 1 << 11;
-pub(crate) const AVX512VL: u32 = 1 << 12;
-pub(crate) const AVX512VBMI: u32 = 1 << 13;
-pub(crate) const AVX512VBMI2: u32 = 1 << 14;
-pub(crate) const SHA: u32 = 1 << 15;
-pub(crate) const SSE41: u32 = 1 << 16;
-pub(crate) const MOVBE: u32 = 1 << 17;
-pub(crate) const AVX512DQ: u32 = 1 << 18;
-pub(crate) const AVX512IFMA: u32 = 1 << 19;
-pub(crate) const BMI1: u32 = 1 << 20;
+pub const AES: u32 = 1 << 0;
+pub const VAES: u32 = 1 << 1;
+pub const PCLMULQDQ: u32 = 1 << 2;
+pub const VPCLMULQDQ: u32 = 1 << 3;
+pub const BMI2: u32 = 1 << 4;
+pub const ADX: u32 = 1 << 5;
+pub const POPCNT: u32 = 1 << 6;
+pub const SSSE3: u32 = 1 << 7;
+pub const AVX: u32 = 1 << 8;
+pub const AVX2: u32 = 1 << 9;
+pub const AVX512F: u32 = 1 << 10;
+pub const AVX512BW: u32 = 1 << 11;
+pub const AVX512VL: u32 = 1 << 12;
+pub const AVX512VBMI: u32 = 1 << 13;
+pub const AVX512VBMI2: u32 = 1 << 14;
+pub const SHA: u32 = 1 << 15;
+pub const SSE41: u32 = 1 << 16;
+pub const MOVBE: u32 = 1 << 17;
+pub const AVX512DQ: u32 = 1 << 18;
+pub const AVX512IFMA: u32 = 1 << 19;
+pub const BMI1: u32 = 1 << 20;
 /// AMD's family 19h (Zen 3 and 4), by CPUID leaf 1's family and vendor.
-pub(crate) const FAMILY_19H: u32 = 1 << 21;
-pub(crate) const AVX512FP16: u32 = 1 << 22;
+pub const FAMILY_19H: u32 = 1 << 21;
+pub const AVX512FP16: u32 = 1 << 22;
 /// AMD's family 1Ah (Zen 5), likewise.
-pub(crate) const FAMILY_1AH: u32 = 1 << 23;
-pub(crate) const AVX_IFMA: u32 = 1 << 24;
-pub(crate) const INTEL: u32 = 1 << 30;
+pub const FAMILY_1AH: u32 = 1 << 23;
+pub const AVX_IFMA: u32 = 1 << 24;
+pub const INTEL: u32 = 1 << 30;
 
 /// Invokes `$mac!` with every architectural feature bit and `std`'s name for
 /// it (which `RIND_CPU_DISABLE_<name>` takes without its dots).
@@ -80,7 +80,7 @@ pub(crate) use for_each_named_feature;
 macro_rules! define_named {
     ($($bit:ident: $name:tt),+ $(,)?) => {
         /// The architectural features rind tests for, with `std`'s name for each.
-        pub(crate) const NAMED: &[(u32, &str)] = &[$(($bit, $name)),+];
+        pub const NAMED: &[(u32, &str)] = &[$(($bit, $name)),+];
     };
 }
 
@@ -88,22 +88,22 @@ for_each_named_feature!(define_named);
 
 /// The `cpuid` and `xgetbv` registers that name the features rind tests for.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Registers {
-    pub(crate) intel: bool,
-    pub(crate) amd: bool,
+pub struct Registers {
+    pub intel: bool,
+    pub amd: bool,
     /// Leaf 1's EAX, which holds the CPU's family, or zero where the CPU has
     /// no leaf 1.
-    pub(crate) eax1: u32,
+    pub eax1: u32,
     /// Leaf 1's ECX, or zero where the CPU has no leaf 1.
-    pub(crate) ecx1: u32,
+    pub ecx1: u32,
     /// Leaf 7's EBX, ECX, and EDX, and subleaf 1's EAX, or zero where the
     /// CPU has no leaf 7, or for subleaf 1, no subleaf 1.
-    pub(crate) ebx7: u32,
-    pub(crate) ecx7: u32,
-    pub(crate) edx7: u32,
-    pub(crate) eax7_1: u32,
+    pub ebx7: u32,
+    pub ecx7: u32,
+    pub edx7: u32,
+    pub eax7_1: u32,
     /// XCR0, or `None` where the OS has not enabled `xgetbv`.
-    pub(crate) xcr0: Option<u64>,
+    pub xcr0: Option<u64>,
 }
 
 /// Reads the registers `decode` reads.
@@ -111,7 +111,7 @@ pub(crate) struct Registers {
     unused_unsafe,
     reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
 )]
-pub(crate) fn registers() -> Registers {
+pub fn registers() -> Registers {
     let mut found = Registers::default();
     // An SGX enclave cannot trust `cpuid`, so `std` reports nothing there.
     if cfg!(target_env = "sgx") {
@@ -153,7 +153,7 @@ pub(crate) fn registers() -> Registers {
 /// did with `std`, and a build without an OS can ask too: `cpuid` and
 /// `xgetbv` need none. A kernel that never enabled the AVX or AVX-512 state
 /// in XCR0 gets no AVX tier, rather than a fault on its first `vmovdqu`.
-pub(crate) fn decode(r: Registers) -> u32 {
+pub fn decode(r: Registers) -> u32 {
     let bit = |register: u32, at: u32| register >> at & 1 != 0;
     let mut features = 0;
     let mut set = |on: bool, feature: u32| {

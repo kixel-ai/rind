@@ -799,7 +799,7 @@ macro_rules! movbig {
 /// by it, returns z < p_521 such that x * z == 1 (mod p_521). Note that
 /// x does not need to be reduced modulo p_521, but the output always is.
 #[inline(never)]
-pub(crate) fn bignum_inv_p521(z: &mut [u64; 9], x: &[u64; 9]) {
+pub fn bignum_inv_p521(z: &mut [u64; 9], x: &[u64; 9]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

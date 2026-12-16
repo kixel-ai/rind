@@ -404,7 +404,7 @@ static is. `admin/prove` checks each wrapper is this one, which passes that
 static:
 
 ```rust
-pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
+pub fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
     // SAFETY: `r` and `a` are the sizes the routine writes and reads, `a`'s
     // type and the table's make them 32-byte aligned for its aligned loads,
     // and `super::mlkem` calls this only with AVX2.
@@ -413,21 +413,21 @@ pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
     }
 }
 
-pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
+pub fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d5_avx2_asm(r, a, &COMPRESS_D5_DATA))
     }
 }
 
-pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
+pub fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d10_avx2_asm(r, a, &COMPRESS_D10_DATA))
     }
 }
 
-pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
+pub fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe {
         asm_call!(unsafe extern "sysv64" mlkem_poly_compress_d11_avx2_asm(r, a, &COMPRESS_D11_DATA))

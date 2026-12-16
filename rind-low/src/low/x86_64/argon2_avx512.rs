@@ -22,7 +22,7 @@ use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 /// The CPU must have AVX-512F.
 #[target_feature(enable = "avx512f")]
 #[expect(clippy::indexing_slicing, reason = "i < 16 = state.len() = r.len()")]
-pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+pub unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 16, so the 64 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
     let load = |block: *const Argon2Block, i: usize| unsafe {

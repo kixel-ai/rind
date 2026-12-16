@@ -57,7 +57,7 @@ core::arch::global_asm!(
     sha512_block_data_order_neon = sym sha512_block_data_order_neon,
 );
 
-pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
+pub fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(64));
     // Every routine runs its loop at least once, so zero blocks would read
     // past `blocks`.
@@ -118,7 +118,7 @@ unsafe fn sha1_compress_nohw(state: &mut [u32; 5], blocks: &[u8]) {
 // Out of line, so `Sha1State::finish_with` stays small enough to inline and
 // write the digest where its caller keeps it.
 #[inline(never)]
-pub(crate) fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
+pub fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
     let (blocks, rest) = crate::low::split_tail::<64, 8>(message);
     if !blocks.is_empty() {
         sha1_compress_blocks(state, blocks);
@@ -127,7 +127,7 @@ pub(crate) fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length:
     sha1_compress_blocks(state, crate::low::pad(rest, length, &mut last));
 }
 
-pub(crate) fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
+pub fn sha256_compress_blocks(state: &mut [u32; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(64));
     // As in `sha1_compress_blocks`.
     if blocks.is_empty() {
@@ -197,13 +197,13 @@ fn sha256_compress_padded(state: &mut [u32; 8], message: &[u8], length: [u8; 8])
 
 /// The digest of `state` followed by `message`, padded and closed by `length`.
 #[inline]
-pub(crate) fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
+pub fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -> [u8; 32] {
     let mut h = *state;
     sha256_compress_padded(&mut h, message, length);
     crate::low::sha256_digest(&h)
 }
 
-pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
+pub fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(128));
     // Both routines run their loop at least once, so zero blocks would read
     // past `blocks`.

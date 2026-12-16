@@ -68,20 +68,30 @@ def normalize(record):
     return first
 
 
+# The crates whose unit tests hold harnesses: rind's run the public API, and
+# rind-low's the routines that need its private items.
+CRATES = ["rind", "rind_low"]
+
+
 def build():
+    """The unit test binary of each crate in `CRATES`, in that order."""
     out = subprocess.run(
-        ["cargo", "test", "-p", "rind", "--lib", "--release", "--no-run"]
+        ["cargo", "test", "-p", "rind", "-p", "rind-low", "--lib", "--release", "--no-run"]
         + ["--message-format=json-render-diagnostics"],
         stdout=subprocess.PIPE,
         check=True,
         encoding="utf-8",
     ).stdout
+    exes = {}
     for line in out.splitlines():
         js = json.loads(line)
         if js.get("reason") == "compiler-artifact" and js.get("executable"):
-            if js["target"]["name"] == "rind":
-                return js["executable"]
-    sys.exit("ct-sde: no rind test binary")
+            if js["target"]["name"] in CRATES:
+                exes[js["target"]["name"]] = js["executable"]
+    missing = [c for c in CRATES if c not in exes]
+    if missing:
+        sys.exit("ct-sde: no {} test binary".format(", ".join(missing)))
+    return [exes[c] for c in CRATES]
 
 
 def tests(exe, filter):
@@ -185,13 +195,12 @@ def main():
     # Each result as it comes, since a run takes about an hour.
     sys.stdout.reconfigure(line_buffering=True)
     filter = sys.argv[1] if len(sys.argv) > 1 else ""
-    exe = build()
-    names = tests(exe, filter)
-    if all(is_planted(n) for n in names):
+    runs = [(exe, name) for exe in build() for name in tests(exe, filter)]
+    if all(is_planted(name) for _, name in runs):
         sys.exit("ct-sde: no ct_sde test matches {!r}".format(filter))
 
     failed = False
-    for name in names:
+    for exe, name in runs:
         with tempfile.TemporaryDirectory() as tmp:
             result = compare(exe, name, tmp)
         if not report(name, *result):

@@ -75,7 +75,7 @@ macro_rules! h {
 /// The result is x' = ceil(2^128 / a) - 1, which except for the single
 /// special case a = 2^63 is the same thing as x' = floor(2^128 / a).
 #[inline(never)]
-pub(crate) fn word_recip(a: u64) -> u64 {
+pub fn word_recip(a: u64) -> u64 {
     let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {

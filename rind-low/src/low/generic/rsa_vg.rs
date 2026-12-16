@@ -5,14 +5,14 @@
 
 /// Proof that VG's routine runs for a modulus here, which it never does.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Precompute {}
+pub enum Precompute {}
 
 impl Precompute {
-    pub(crate) fn check(_: usize) -> Option<Self> {
+    pub fn check(_: usize) -> Option<Self> {
         None
     }
 
-    pub(crate) fn precompute(self, _: &mut [u64], _: &[u8]) -> bool {
+    pub fn precompute(self, _: &mut [u64], _: &[u8]) -> bool {
         match self {}
     }
 }

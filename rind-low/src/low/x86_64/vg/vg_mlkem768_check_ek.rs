@@ -14,7 +14,7 @@
 /// * `ek` must be valid for reads of 1184 bytes.
 /// * `ek` must not overlap the return address on the stack, or wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_mlkem768_check_ek(ek: *const [u8; 1184]) -> u32 {
+pub unsafe extern "sysv64" fn vg_mlkem768_check_ek(ek: *const [u8; 1184]) -> u32 {
     core::arch::naked_asm!(
         r#".byte 0x41,0xb8,0x00,0x00,0x00,0x00,0xb9,0x80,0x01,0x00,0x00
 20:

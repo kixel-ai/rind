@@ -82,7 +82,7 @@ cargo llvm-cov clean --workspace
 # invocation separately, including each emulated run.
 tests=(--workspace --exclude rind-bench --exclude rind-bench-boring --exclude rind-bench-common --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
 # The adapters sh/portable.sh and sh/armv7.sh test on those backends.
-portable=(-p rind -p rind-tests -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
+portable=(-p rind -p rind-low -p rind-tests -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
 armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
 
 case $tier in
@@ -94,7 +94,7 @@ case $tier in
         case $(uname -m) in
             x86_64)
                 # Cover each fallback where it first becomes reachable.
-                core=(timeout 2h cargo test --locked -p rind -p rind-tests --lib --test it --test crosschecks_symmetric --)
+                core=(timeout 2h cargo test --locked -p rind -p rind-low -p rind-tests --lib --test it --test crosschecks_symmetric --)
                 sha=(digest::finish_matches_one_shot hashes_every_length)
                 aes=(aes gcm ghash aead::sealer debug::aead debug::cipher)
                 chacha=(chacha20 poly1305 aead::sealer)
@@ -114,7 +114,7 @@ case $tier in
                 # Signing from different call sites exercises both layouts
                 # of RSAZ's scratch when its modulus would cross a page.
                 env RIND_CPU_DISABLE_adx=1 \
-                    timeout 2h cargo test --locked -p rind -p rind-tests --lib --test it --test crosschecks_rsa -- \
+                    timeout 2h cargo test --locked -p rind -p rind-low -p rind-tests --lib --test it --test crosschecks_rsa -- \
                     "${curves[@]}" x86_64::mont x86_64::rsaz:: posint::tests::aws_lc_mod_exp \
                     high::rsa:: high::oaep:: rsa::key_generation_2048
                 # SSSE3 SHA and ChaCha, SSE4.1 AEAD, scalar SHA-512,
@@ -128,7 +128,7 @@ case $tier in
                 # Only the TLS and DTLS providers change suite order. Test
                 # str0m's peer handshakes with dimpl's new preference too.
                 env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 \
-                    timeout 2h cargo test --locked -p rind -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m \
+                    timeout 2h cargo test --locked -p rind -p rind-low -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m \
                     --lib --test it --test crosschecks_symmetric -- "${aes[@]}" "${chacha[@]}" \
                     prefers_chacha20_without_aes_hardware rtc::dtls
                 # SSE2 AES, integer GHASH and SHA, scalar ChaCha and Argon2.
@@ -166,7 +166,7 @@ case $tier in
         # Both fallbacks lose the crypto extension (AES, GHASH, SHA-1
         # and SHA-256). Exercise rustls and dimpl's cipher preference
         # and str0m's DTLS handshakes with that preference, too.
-        fallback=(cargo test --locked "${cargo_args[@]}" -p rind -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m
+        fallback=(cargo test --locked "${cargo_args[@]}" -p rind -p rind-low -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m
             --lib --test it --test crosschecks_symmetric --
             detects_the_expected_cpu aes gcm ghash aead::sealer debug::aead debug::cipher
             digest::finish_matches_one_shot hashes_every_length

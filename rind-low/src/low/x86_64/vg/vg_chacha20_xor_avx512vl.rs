@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_chacha20_xor_avx512vl() {
+pub unsafe extern "sysv64" fn vg_chacha20_xor_avx512vl() {
     core::arch::naked_asm!(
         r#".byte 0x48,0x81,0xfa,0x81,0x01,0x00,0x00
 jb 20f

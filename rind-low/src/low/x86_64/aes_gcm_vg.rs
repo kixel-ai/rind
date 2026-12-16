@@ -27,14 +27,14 @@ use crate::low;
 /// context unwiped: see `GhashTable::release`. The context lives on the heap,
 /// not in the key, because 1 KB more to move and wipe took every key's setup
 /// and drop from about 80 ns to 105 ns on Zen 5.
-pub(crate) struct LazyVgKey {
+pub struct LazyVgKey {
     ctx: AtomicPtr<VgKey>,
     token: HaveAvx512ForVgAesGcm,
 }
 
 impl LazyVgKey {
     /// An empty cell, on any CPU VG's AES-GCM runs on.
-    pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
+    pub fn with(token: HaveAvx512ForVgAesGcm) -> Self {
         Self {
             ctx: AtomicPtr::new(ptr::null_mut()),
             token,
@@ -43,7 +43,7 @@ impl LazyVgKey {
 
     /// The context for `key`, the key this cell was made for, making it if
     /// no call has.
-    pub(crate) fn get(&self, key: &HwKey) -> &VgKey {
+    pub fn get(&self, key: &HwKey) -> &VgKey {
         let ctx = self.ctx.load(Ordering::Acquire);
         if !ctx.is_null() {
             // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
@@ -77,7 +77,7 @@ impl LazyVgKey {
     }
 
     /// Wipes and frees the context, if any, leaving the cell empty.
-    pub(crate) fn wipe(&mut self) {
+    pub fn wipe(&mut self) {
         let ctx = core::mem::replace(self.ctx.get_mut(), ptr::null_mut());
         if !ctx.is_null() {
             // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
@@ -128,7 +128,7 @@ unsafe fn free(ctx: *mut VgKey) {
 /// VG's own key is, so no read of the powers splits one.
 #[derive(Clone)]
 #[repr(C, align(64))]
-pub(crate) struct VgKey {
+pub struct VgKey {
     ctx: [u64; 129],
     rounds: usize,
     _token: HaveAvx512ForVgAesGcm,
@@ -177,7 +177,7 @@ impl VgKey {
 
     /// Encrypts `inout` in place under `nonce`, and returns its tag over
     /// `aad` and the ciphertext.
-    pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+    pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: `self.ctx` is a prepared key context for `self.rounds`
@@ -211,7 +211,7 @@ impl VgKey {
     /// result: its contract (`VG.Spec.Gcm`'s `openLeak`) lets it reveal
     /// whether the open authenticated, as its ChaCha20-Poly1305's does, and
     /// `mid::aes_gcm` declassifies and branches on that result anyway.
-    pub(crate) fn open(
+    pub fn open(
         &self,
         nonce: &[u8; 12],
         aad: &[u8],

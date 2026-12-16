@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_p256_check_point() {
+pub unsafe extern "C" fn vg_p256_check_point() {
     core::arch::naked_asm!(
         r".inst 0xd2800007,0xf9423001,0xf9402002,0xeb020030,0xf9423401,0xf9402402,0xfa020030,0xf9423801
 .inst 0xf9402802,0xfa020030,0xf9423c01,0xf9402c02,0xfa020030,0xda0700e2,0xf942e001,0x8a020021

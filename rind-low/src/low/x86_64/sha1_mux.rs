@@ -14,7 +14,7 @@ enum Path {
     Nohw,
 }
 
-pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
+pub fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
     match path() {
         Path::Shaext(token) => x86_64::sha1::sha1_compress_blocks_shaext(state, blocks, token),
         Path::Avx2(token) => x86_64::sha1::sha1_compress_blocks_avx2(state, blocks, token),
@@ -30,7 +30,7 @@ pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
 // the digest through memory, and its caller's copy into a `Digest` loads
 // across its stores, which misses store forwarding.
 #[inline(never)]
-pub(crate) fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
+pub fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
     match path() {
         Path::Shaext(token) => {
             x86_64::sha1::sha1_compress_padded_shaext(state, message, length, token)

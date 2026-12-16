@@ -42,7 +42,7 @@ use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 /// Argon2's compression function, as `low::generic::argon2` defines it, on
 /// the fastest code this CPU runs.
 #[derive(Clone, Copy)]
-pub(crate) enum Argon2Kernel {
+pub enum Argon2Kernel {
     Sha3(HaveSha3),
     Neon,
 }
@@ -54,7 +54,7 @@ impl Argon2Kernel {
     /// 1.4x on a Cortex-A76, 1.3x to 1.5x on an Apple M1 Pro, and 0.98x to
     /// 1.03x on a Cortex-A78AE; the SHA3 fill 1.65x to 1.76x on the M1 Pro
     /// but 0.90x to 0.96x on the Neoverse-N2, so only Apple takes it.
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         match HaveSha3::check_fast() {
             Some(token) => Self::Sha3(token),
             None => Self::Neon,

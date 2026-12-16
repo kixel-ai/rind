@@ -11,7 +11,7 @@ use super::limbs::{p256, p384, p521, safegcd};
 use crate::low::{bignum_eq, ct};
 
 /// z := x * y / 2^(64k) mod m, for m = n_256, n_384, or n_521 of k words
-pub(crate) fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     match m.len() {
         4 => p256::bignum_montmul(z, x, y, m),
         6 => p384::bignum_montmul(z, x, y, m),
@@ -20,7 +20,7 @@ pub(crate) fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 }
 
 /// z := x / 2^(64k) mod m, for m = n_256, n_384, or n_521 of k words
-pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
+pub fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
     match m.len() {
         4 => p256::bignum_demont(z, x, m),
         6 => p384::bignum_demont(z, x, m),
@@ -29,7 +29,7 @@ pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
 }
 
 /// z := (x + y) mod m, assuming x and y reduced
-pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     match order(m) {
         Some(Order::N256) => p256::bignum_modadd(z, x, y, m),
         Some(Order::N384) => p384::bignum_modadd(z, x, y, m),
@@ -39,7 +39,7 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 }
 
 /// z := a^-1 mod b, for an odd b > 1 coprime to a
-pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], t: &mut [u64]) {
+pub fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], t: &mut [u64]) {
     match order(b) {
         Some(Order::N256) => p256::bignum_modinv(z, a, b, t),
         Some(Order::N384) => p384::bignum_modinv(z, a, b, t),

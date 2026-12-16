@@ -19,7 +19,7 @@
 /// * `out` and `scratch` must not overlap each other, `d` or `peer` (distinct Rust objects never do).
 /// * None of `out`, `d`, `peer` and `scratch` may wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_ecdh_p256(out: *mut [u8; 32], d: *const [u8; 32], peer: *const [u8; 65], scratch: *mut [u64; 1024]) -> u32 {
+pub unsafe extern "C" fn vg_ecdh_p256(out: *mut [u8; 32], d: *const [u8; 32], peer: *const [u8; 65], scratch: *mut [u64; 1024]) -> u32 {
     core::arch::naked_asm!(
         r".inst 0x91000064,0x91000046,0x91000023,0x91000442,0xf9000093,0xf9000494,0xf9000895,0xf9000c96
 .inst 0xf9001097,0xf9001498,0xf9001899,0xf9001c9e,0x91000014,0x91000080,0xf9400c65,0xdac00ca5

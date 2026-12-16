@@ -16,14 +16,14 @@ addition, and the counter wraps modulo 2^32. Entry guards and the public API
 are in the target's AeadDispatch. admin/prove checks the Rust quoted here.
 
 ```rust
-pub(crate) struct ZeroableBorrow<'a, T>(Option<&'a T>);
+pub struct ZeroableBorrow<'a, T>(Option<&'a T>);
 
 impl<'a, T> ZeroableBorrow<'a, T> {
-    pub(crate) fn new(value: &'a T) -> Self {
+    pub fn new(value: &'a T) -> Self {
         Self(Some(value))
     }
 
-    pub(crate) fn get(&self) -> &'a T {
+    pub fn get(&self) -> &'a T {
         self.0.expect("wiped only on drop")
     }
 }

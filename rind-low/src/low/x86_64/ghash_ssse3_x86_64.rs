@@ -22,7 +22,7 @@ use crate::low;
 /// each multiple.
 #[repr(C, align(16))]
 #[derive(Clone)]
-pub(crate) struct Ssse3Table([[u8; 16]; 16]);
+pub struct Ssse3Table([[u8; 16]; 16]);
 
 impl Ssse3Table {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
@@ -31,7 +31,7 @@ impl Ssse3Table {
         clippy::indexing_slicing,
         reason = "every index is below 16, the tables' length, and i >= 3 where i - 1 is taken"
     )]
-    pub(crate) fn new(h: &[u8; 16], _: HaveSsse3) -> Self {
+    pub fn new(h: &[u8; 16], _: HaveSsse3) -> Self {
         // aws-lc's `u128` is `{ hi, lo }`, and `gcm_init_ssse3` starts from
         // `{ H[1], H[0] }`, with the key's halves read big-endian as `H`.
         let h = u128::from_be_bytes(*h);
@@ -63,7 +63,7 @@ impl Ssse3Table {
 
     /// Folds whole blocks of `input` into the GHASH state `xi`, held in the
     /// byte order of a block.
-    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+    pub fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
         // aws-lc's loop runs at least once.
         if input.is_empty() {
             return;

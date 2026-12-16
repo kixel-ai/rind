@@ -15,7 +15,7 @@ use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
 use crate::low::ct_equal;
 
 /// Encrypts `cipher_inout` in place under `nonce`, and returns its tag.
-pub(crate) fn seal(
+pub fn seal(
     key: &AesKey,
     table: &GhashTable,
     nonce: &[u8; 12],
@@ -33,7 +33,7 @@ pub(crate) fn seal(
 
 /// Decrypts `cipher_inout` in place under `nonce`, and returns whether `tag`
 /// is its tag, a secret.
-pub(crate) fn open(
+pub fn open(
     key: &AesKey,
     table: &GhashTable,
     nonce: &[u8; 12],
@@ -107,7 +107,7 @@ fn tagged<const ENC: bool>(
 
 /// GCM's first counter block for `iv`, of any length but zero: the 96-bit
 /// nonce's, or else the GHASH of `iv` and its bit length.
-pub(crate) fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
+pub fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
     if let Ok(nonce) = iv.try_into() {
         return counter_block(nonce);
     }
@@ -124,7 +124,7 @@ pub(crate) fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
     reason = "each slice length rounded up to blocks is at most 2^60, so their sum fits in usize"
 )]
 #[inline(always)]
-pub(crate) fn tagged_from<const ENC: bool>(
+pub fn tagged_from<const ENC: bool>(
     key: &AesKey,
     table: &GhashTable,
     y0: [u8; 16],

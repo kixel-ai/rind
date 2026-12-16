@@ -43,7 +43,7 @@ use crate::low::macros::*;
 /// c1 = (Q-1)/ALPHA where c1 = 0 and -ALPHA/2 <= c0 = c - Q < 0, for
 /// ALPHA = 2*GAMMA2 = (Q-1)/16.
 #[inline(never)]
-pub(crate) fn mldsa_decompose_32(
+pub fn mldsa_decompose_32(
     a1: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     a0: &mut crate::low::generic::mldsa_poly::MldsaPoly,
 ) {

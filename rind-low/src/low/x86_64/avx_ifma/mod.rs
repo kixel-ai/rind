@@ -27,10 +27,10 @@
 //! (valgrind hides AVX-IFMA from `cpuid`), and the tests check them against
 //! s2n-bignum, rind's own Ed25519, aws-lc-rs, and Wycheproof.
 
-pub(crate) mod vg_ed25519_verify_avx2_ifma;
-pub(crate) mod vg_ed25519_verify_equation_ifma;
-pub(crate) mod vg_x25519_exchange_ifma;
-pub(crate) mod vg_x25519_ifma;
+pub mod vg_ed25519_verify_avx2_ifma;
+pub mod vg_ed25519_verify_equation_ifma;
+pub mod vg_x25519_exchange_ifma;
+pub mod vg_x25519_ifma;
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

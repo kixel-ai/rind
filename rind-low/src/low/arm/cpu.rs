@@ -7,11 +7,11 @@ use core::sync::atomic::{AtomicU8, Ordering};
 ///
 /// ARMv8 cores ship the extension as one unit, so one token covers all of it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveCryptoExt(());
+pub struct HaveCryptoExt(());
 
 impl HaveCryptoExt {
     /// Detects the extension once, then answers from the cached result.
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         (features() & CRYPTO_EXT != 0).then_some(Self(()))
     }
 }
@@ -19,11 +19,11 @@ impl HaveCryptoExt {
 /// Proof that the CPU has NEON, which many ARMv7 cores without the crypto
 /// extension have too.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveNeon(());
+pub struct HaveNeon(());
 
 impl HaveNeon {
     /// Detects NEON once, then answers from the cached result.
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         (features() & NEON != 0).then_some(Self(()))
     }
 }
@@ -97,12 +97,12 @@ fn test_toggle(id: &str, detected: bool) -> bool {
 }
 
 /// armv7 has no data-independent timing mode to enable.
-pub(crate) fn enter_cpu_state() -> u32 {
+pub fn enter_cpu_state() -> u32 {
     0
 }
 
 /// Nothing to restore, since `enter_cpu_state` changed nothing.
-pub(crate) fn leave_cpu_state(_old: u32) {}
+pub fn leave_cpu_state(_old: u32) {}
 
 /// Effectively memset(ptr, 0, len), but not visible to optimiser
 ///

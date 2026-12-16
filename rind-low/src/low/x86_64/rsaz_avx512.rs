@@ -35,7 +35,7 @@ use crate::low;
 /// the CPU has AVX-512 IFMA, as aws-lc's `BN_mod_exp_mont_consttime_x2`
 /// decides, and the width is 24 or 32 words.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RsazAvx512 {
+pub struct RsazAvx512 {
     token: HaveAvx512ForRsa,
     words: usize,
 }
@@ -43,16 +43,16 @@ pub(crate) struct RsazAvx512 {
 /// One exponentiation of the pair: `x^e mod m`, for an odd `m` and `x` below
 /// it, where `rr` is `2^(128k) mod m` and `n0` is `-m^-1 mod 2^64`, for `k`
 /// words each.
-pub(crate) struct Operands<'a> {
-    pub(crate) x: &'a [u64],
-    pub(crate) e: &'a [u64],
-    pub(crate) m: &'a [u64],
-    pub(crate) rr: &'a [u64],
-    pub(crate) n0: u64,
+pub struct Operands<'a> {
+    pub x: &'a [u64],
+    pub e: &'a [u64],
+    pub m: &'a [u64],
+    pub rr: &'a [u64],
+    pub n0: u64,
 }
 
 impl RsazAvx512 {
-    pub(crate) fn check(words: usize) -> Option<Self> {
+    pub fn check(words: usize) -> Option<Self> {
         let token = HaveAvx512ForRsa::check()?;
         matches!(words, 24 | 32).then_some(Self { token, words })
     }
@@ -62,7 +62,7 @@ impl RsazAvx512 {
     /// The instruction trace and memory addresses depend on none of their
     /// values.
     #[inline(never)]
-    pub(crate) fn mod_exp(self, z: [&mut [u64]; 2], operands: [Operands<'_>; 2]) {
+    pub fn mod_exp(self, z: [&mut [u64]; 2], operands: [Operands<'_>; 2]) {
         for (z, o) in z.iter().zip(&operands) {
             assert!([z.len(), o.x.len(), o.e.len(), o.m.len(), o.rr.len()] == [self.words; 5]);
         }

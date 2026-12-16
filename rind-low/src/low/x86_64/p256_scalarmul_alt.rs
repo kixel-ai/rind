@@ -68,7 +68,7 @@ macro_rules! NSPACE { () => { Q!("32 * " NUMSIZE!()) } }
 /// are affine points, and in the case of the point at infinity as
 /// the result, (0,0) is returned.
 #[inline(never)]
-pub(crate) fn p256_scalarmul_alt(res: &mut [u64; 8], scalar: &[u64; 4], point: &[u64; 8]) {
+pub fn p256_scalarmul_alt(res: &mut [u64; 8], scalar: &[u64; 4], point: &[u64; 8]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

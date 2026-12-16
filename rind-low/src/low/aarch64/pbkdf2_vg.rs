@@ -16,7 +16,7 @@ use super::vg;
 
 /// One hash's VG routine, which this CPU runs: only its constructors make
 /// one, after checking the CPU.
-pub(crate) struct Pbkdf2(Hash);
+pub struct Pbkdf2(Hash);
 
 // A fieldless enum rather than a function pointer, so Aeneas translates the
 // dispatch and `proofs/` states one axiom per routine.
@@ -29,25 +29,25 @@ enum Hash {
 
 impl Pbkdf2 {
     /// PBKDF2-HMAC-SHA1, if the CPU has the crypto extension.
-    pub(crate) fn sha1() -> Option<&'static Self> {
+    pub fn sha1() -> Option<&'static Self> {
         HaveCryptoExt::check()?;
         Some(&Self(Hash::Sha1))
     }
 
     /// PBKDF2-HMAC-SHA256, if the CPU has the crypto extension.
-    pub(crate) fn sha256() -> Option<&'static Self> {
+    pub fn sha256() -> Option<&'static Self> {
         HaveCryptoExt::check()?;
         Some(&Self(Hash::Sha256))
     }
 
     /// PBKDF2-HMAC-SHA384, if the CPU has the SHA-512 instructions.
-    pub(crate) fn sha384() -> Option<&'static Self> {
+    pub fn sha384() -> Option<&'static Self> {
         HaveSha3::check()?;
         Some(&Self(Hash::Sha384))
     }
 
     /// PBKDF2-HMAC-SHA512, if the CPU has the SHA-512 instructions.
-    pub(crate) fn sha512() -> Option<&'static Self> {
+    pub fn sha512() -> Option<&'static Self> {
         HaveSha3::check()?;
         Some(&Self(Hash::Sha512))
     }
@@ -57,7 +57,7 @@ impl Pbkdf2 {
     ///
     /// Panics if `out` needs more than RFC 8018's 2^32 - 1 blocks, which
     /// callers refuse first.
-    pub(crate) fn derive(
+    pub fn derive(
         &self,
         password: &[u8],
         salt: &[u8],

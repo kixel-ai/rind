@@ -13,7 +13,7 @@ use crate::low::generic::mlkem::{MlkemMulCache, MlkemPoly};
 use crate::low::generic::{mlkem as generic, mlkem_poly as portable};
 
 /// Forward number-theoretic transform from ML-KEM
-pub(crate) fn mlkem_ntt(a: &mut MlkemPoly) {
+pub fn mlkem_ntt(a: &mut MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_ntt::mlkem_ntt(a, &Q_DATA),
         None => portable::mlkem_ntt(a),
@@ -21,7 +21,7 @@ pub(crate) fn mlkem_ntt(a: &mut MlkemPoly) {
 }
 
 /// Inverse number-theoretic transform from ML-KEM
-pub(crate) fn mlkem_intt(a: &mut MlkemPoly) {
+pub fn mlkem_intt(a: &mut MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_intt::mlkem_intt(a, &Q_DATA),
         None => portable::mlkem_intt(a),
@@ -29,7 +29,7 @@ pub(crate) fn mlkem_intt(a: &mut MlkemPoly) {
 }
 
 /// Precompute the mulcache data for a polynomial in the NTT domain
-pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
+pub fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_mulcache_compute::mlkem_mulcache_compute(x, a, &Q_DATA),
         None => portable::mlkem_mulcache_compute(x, a),
@@ -40,7 +40,7 @@ pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
 /// set of polynomial coefficients to write.
 ///
 /// Returns the number of items of `r` written.
-pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
+pub fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(
             r,
@@ -53,7 +53,7 @@ pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 
 
 /// Scalar product of 2-element polynomial vectors in the NTT domain, with
 /// the mulcache `bt` of `b`
-pub(crate) fn mlkem_basemul_k2(
+pub fn mlkem_basemul_k2(
     r: &mut MlkemPoly,
     a: &[MlkemPoly; 2],
     b: &[MlkemPoly; 2],
@@ -67,7 +67,7 @@ pub(crate) fn mlkem_basemul_k2(
 
 /// Scalar product of 3-element polynomial vectors in the NTT domain, with
 /// the mulcache `bt` of `b`
-pub(crate) fn mlkem_basemul_k3(
+pub fn mlkem_basemul_k3(
     r: &mut MlkemPoly,
     a: &[MlkemPoly; 3],
     b: &[MlkemPoly; 3],
@@ -81,7 +81,7 @@ pub(crate) fn mlkem_basemul_k3(
 
 /// Scalar product of 4-element polynomial vectors in the NTT domain, with
 /// the mulcache `bt` of `b`
-pub(crate) fn mlkem_basemul_k4(
+pub fn mlkem_basemul_k4(
     r: &mut MlkemPoly,
     a: &[MlkemPoly; 4],
     b: &[MlkemPoly; 4],
@@ -94,7 +94,7 @@ pub(crate) fn mlkem_basemul_k4(
 }
 
 /// Canonical reduction of polynomial coefficients for ML-KEM
-pub(crate) fn mlkem_reduce(a: &mut MlkemPoly) {
+pub fn mlkem_reduce(a: &mut MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_reduce::mlkem_reduce(a),
         None => portable::mlkem_reduce(a),
@@ -102,7 +102,7 @@ pub(crate) fn mlkem_reduce(a: &mut MlkemPoly) {
 }
 
 /// Conversion of ML-KEM polynomial coefficients to Montgomery form
-pub(crate) fn mlkem_tomont(a: &mut MlkemPoly) {
+pub fn mlkem_tomont(a: &mut MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_tomont::mlkem_tomont(a),
         None => portable::mlkem_tomont(a),
@@ -110,7 +110,7 @@ pub(crate) fn mlkem_tomont(a: &mut MlkemPoly) {
 }
 
 /// Unpack ML-KEM polynomial coefficients as 12-bit numbers
-pub(crate) fn mlkem_frombytes(r: &mut MlkemPoly, a: &[u8; 384]) {
+pub fn mlkem_frombytes(r: &mut MlkemPoly, a: &[u8; 384]) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_frombytes::mlkem_frombytes(r, a),
         None => generic::mlkem_frombytes(r, a),
@@ -118,7 +118,7 @@ pub(crate) fn mlkem_frombytes(r: &mut MlkemPoly, a: &[u8; 384]) {
 }
 
 /// Pack ML-KEM polynomial coefficients as 12-bit numbers
-pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
+pub fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_tobytes::mlkem_tobytes(r, a),
         None => portable::mlkem_tobytes(r, a),
@@ -126,7 +126,7 @@ pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
 }
 
 /// Compress ML-KEM polynomial coefficients in `[0, Q)` to 4 bits each, and pack them
-pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
+pub fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_compress::mlkem_compress_d4(r, a),
         None => generic::mlkem_compress_d4(r, a),
@@ -134,7 +134,7 @@ pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
 }
 
 /// Compress ML-KEM polynomial coefficients in `[0, Q)` to 5 bits each, and pack them
-pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
+pub fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_compress::mlkem_compress_d5(r, a),
         None => generic::mlkem_compress_d5(r, a),
@@ -142,7 +142,7 @@ pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
 }
 
 /// Compress ML-KEM polynomial coefficients in `[0, Q)` to 10 bits each, and pack them
-pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
+pub fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_compress::mlkem_compress_d10(r, a),
         None => generic::mlkem_compress_d10(r, a),
@@ -150,7 +150,7 @@ pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
 }
 
 /// Compress ML-KEM polynomial coefficients in `[0, Q)` to 11 bits each, and pack them
-pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
+pub fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_compress::mlkem_compress_d11(r, a),
         None => generic::mlkem_compress_d11(r, a),
@@ -159,7 +159,7 @@ pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
 
 /// Reorder ML-KEM polynomial coefficients from their natural order into the
 /// order the other routines use
-pub(crate) fn mlkem_unpack(a: &mut MlkemPoly) {
+pub fn mlkem_unpack(a: &mut MlkemPoly) {
     match HaveAvx2::check() {
         Some(_) => super::mlkem_unpack::mlkem_unpack(a),
         None => generic::mlkem_unpack(a),
@@ -169,7 +169,7 @@ pub(crate) fn mlkem_unpack(a: &mut MlkemPoly) {
 /// s2n-bignum's `qdata`, the constants its NTTs and mulcache take, aligned
 /// for their aligned loads.
 #[repr(C, align(32))]
-pub(crate) struct QData(pub(super) [i16; 624]);
+pub struct QData(pub(super) [i16; 624]);
 
 pub(super) const Q_DATA: QData = QData([
     3854, 3340, 2826, 2312, 1798, 1284, 770, 256, 3854, 3340, 2826, 2312, 1798, 1284, 770, 256, 7,

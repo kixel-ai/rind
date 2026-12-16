@@ -593,23 +593,33 @@ def host():
     return re.search(r"^host: (\S+)$", out, re.M)[1]
 
 
+# The crates whose unit tests hold harnesses: rind's run the public API, and
+# rind-low's the routines that need its private items.
+CRATES = ["rind", "rind_low"]
+
+
 def build(target):
+    """The unit test binary of each crate in `CRATES`, in that order."""
     os.environ["RUSTFLAGS"] = (os.environ.get("RUSTFLAGS", "") + " --cfg rind_cpu_disable").strip()
     for feature in UNDECODED.get(arch(target), []):
         os.environ["RIND_CPU_DISABLE_" + feature] = "1"
     out = subprocess.run(
-        ["cargo", "test", "-p", "rind", "--lib", "--release", "--no-run"]
+        ["cargo", "test", "-p", "rind", "-p", "rind-low", "--lib", "--release", "--no-run"]
         + ["--target", target, "--message-format=json-render-diagnostics"],
         stdout=subprocess.PIPE,
         check=True,
         encoding="utf-8",
     ).stdout
+    exes = {}
     for line in out.splitlines():
         js = json.loads(line)
         if js.get("reason") == "compiler-artifact" and js.get("executable"):
-            if js["target"]["name"] == "rind":
-                return js["executable"]
-    sys.exit("ct-binsec: no rind test binary")
+            if js["target"]["name"] in CRATES:
+                exes[js["target"]["name"]] = js["executable"]
+    missing = [c for c in CRATES if c not in exes]
+    if missing:
+        sys.exit("ct-binsec: no {} test binary".format(", ".join(missing)))
+    return [exes[c] for c in CRATES]
 
 
 def tests(exe, filters, exact):
@@ -858,13 +868,12 @@ def main():
     if target != host():
         sys.exit("ct-binsec: gdb runs the test natively, so the target must be the host's")
 
-    exe = build(target)
-    names = tests(exe, args.filter, args.exact)
-    if all(is_planted(n) for n in names):
+    runs = [(exe, name) for exe in build(target) for name in tests(exe, args.filter, args.exact)]
+    if all(is_planted(name) for _, name in runs):
         sys.exit("ct-binsec: no ct_binsec test matches {}".format(" ".join(args.filter)))
 
     failed = False
-    for name in names:
+    for exe, name in runs:
         with tempfile.TemporaryDirectory() as tmp:
             start = time.monotonic()
             verdict, log, core = check(exe, name, target, args.timeout, tmp)

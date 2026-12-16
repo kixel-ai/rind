@@ -10,7 +10,7 @@ use crate::low::ct_equal;
 use crate::low::poly1305::Poly1305;
 
 /// Encrypts `inout` in place, returning the tag over `aad` and the ciphertext.
-pub(crate) fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+pub fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
     cipher(key, nonce, aad, inout, true)
 }
 
@@ -18,7 +18,7 @@ pub(crate) fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], inout: &mut [u8
 /// `aad` and the ciphertext, a secret.
 // aarch64 tests compare only `seal` with the one-pass routines.
 #[cfg(not(rind_backend = "aarch64"))]
-pub(crate) fn open(
+pub fn open(
     key: &[u8; 32],
     nonce: &[u8; 12],
     aad: &[u8],

@@ -14,12 +14,12 @@
     target_pointer_width = "32",
     not(rind_poly1305_32)
 ))]
-pub(crate) use Hacl as Poly1305;
+pub use Hacl as Poly1305;
 #[cfg(all(
     rind_backend = "portable",
     any(target_pointer_width = "64", rind_poly1305_32)
 ))]
-pub(crate) use Poly1305 as Unbounded;
+pub use Poly1305 as Unbounded;
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 use libcrux_hacl_rs::streaming_types::error_code;
 
@@ -30,9 +30,9 @@ use super::mac_poly1305::{self, state_t};
     target_pointer_width = "64",
     not(rind_poly1305_32)
 ))]
-pub(crate) use crate::low::generic::poly1305::Poly1305;
+pub use crate::low::generic::poly1305::Poly1305;
 #[cfg(rind_poly1305_32)]
-pub(crate) use crate::low::generic::poly1305_32::Poly1305;
+pub use crate::low::generic::poly1305_32::Poly1305;
 /// Poly1305 over any length, for a message sealed in pieces: HACL*'s refuses
 /// more than 2^32 - 1 bytes in all, so where it runs, rind's 26-bit one.
 #[cfg(all(
@@ -40,14 +40,14 @@ pub(crate) use crate::low::generic::poly1305_32::Poly1305;
     target_pointer_width = "32",
     not(rind_poly1305_32)
 ))]
-pub(crate) use crate::low::generic::poly1305_32::Poly1305 as Unbounded;
+pub use crate::low::generic::poly1305_32::Poly1305 as Unbounded;
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
-pub(crate) struct Hacl([state_t; 1]);
+pub struct Hacl([state_t; 1]);
 
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 impl Hacl {
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
+    pub fn new(key: &[u8; 32]) -> Self {
         let mut state = [state_t {
             block_state: [0; 25],
             buf: [0; 16],
@@ -58,7 +58,7 @@ impl Hacl {
         Self(state)
     }
 
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
         // HACL refuses more than `u32::MAX` bytes in total, which the AEADs
         // cannot reach in a 32-bit address space: their AAD and message are
         // disjoint slices in the same address space as this state, plus at
@@ -71,7 +71,7 @@ impl Hacl {
         );
     }
 
-    pub(crate) fn finish(self) -> [u8; 16] {
+    pub fn finish(self) -> [u8; 16] {
         let mut tag = [0u8; 16];
         mac_poly1305::digest(&self.0, &mut tag);
         tag

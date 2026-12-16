@@ -354,7 +354,7 @@ type Pkcs1Der = Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>;
 
 // Words, bytes, lengths, and the encoding's state, all valid at zero: a wiped
 // encoding is one not yet made.
-rind_low::zeroable!(PublicKey);
+crate::zeroable!(PublicKey);
 
 impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey`, refusing a malformed key before any

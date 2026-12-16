@@ -34,14 +34,14 @@ const MITIGATED: u32 = 0x1fbf;
 ///
 /// One already held, by an outer guard or the caller, is left to it.
 #[must_use]
-pub(crate) struct Mcdt(Option<u32>);
+pub struct Mcdt(Option<u32>);
 
 impl Mcdt {
     /// Loads the mitigating value, where the CPU needs it.
     // Always inlined, so the guarded function itself calls `enter`, which
     // `admin/ct-vartime` looks for, even from a `target_feature` function.
     #[inline(always)]
-    pub(crate) fn enter() -> Self {
+    pub fn enter() -> Self {
         Self(enter())
     }
 
@@ -51,7 +51,7 @@ impl Mcdt {
     /// changed, on a CPU that needs no mitigation and under one already held.
     #[cfg(rind_backend = "x86_64")]
     #[inline(always)]
-    pub(crate) fn enter_restoring() -> Self {
+    pub fn enter_restoring() -> Self {
         // `enter` returns nothing where the CPU needs no mitigation or MXCSR
         // already holds it, and either way MXCSR is still what to restore.
         Self(Some(enter().unwrap_or_else(mxcsr)))

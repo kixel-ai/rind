@@ -57,7 +57,7 @@ use crate::low::macros::*;
 ///   |b[i]| < 9*Q
 /// Output coefficients are bounded by Q in absolute value.
 #[inline(never)]
-pub(crate) fn mldsa_pointwise_acc_l7(
+pub fn mldsa_pointwise_acc_l7(
     c: &mut [i32; 256],
     a: &[crate::low::generic::mldsa_poly::MldsaPoly; 7],
     b: &[crate::low::generic::mldsa_poly::MldsaPoly; 7],

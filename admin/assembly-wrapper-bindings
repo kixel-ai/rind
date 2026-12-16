@@ -76,7 +76,7 @@ def affine(source):
     params = "p1:&mut[u64;12],p2:&[u64;8]"
     wrapper(module, name, params, [
         "match HaveBmi2Adx::check(){Some(token)=>affinex_call(p1,p2,token),None=>affine_call(p1,p2),}"
-    ], vis="pub(crate)")
+    ], vis="pub")
     items = module["items"]
     expect(name, items.count("super::cpu::HaveBmi2Adx"), 1)
     expect(name, module["records"].get("Poly"), {"repr": ["repr(C,align(16))"], "fields": [[None, "[u8;200]"]], "generics": ""})

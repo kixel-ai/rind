@@ -17,7 +17,7 @@ use core::mem::MaybeUninit;
 use super::cpu::HaveSha3;
 use super::vg;
 
-pub(crate) fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
+pub fn sha512_compress_blocks(state: &mut [u64; 8], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(128));
     // The scalar routine runs its loop at least once, so zero blocks would
     // read past `blocks`.

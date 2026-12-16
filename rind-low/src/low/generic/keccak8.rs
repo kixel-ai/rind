@@ -9,7 +9,7 @@
     clippy::arithmetic_side_effects,
     reason = "eight states make two chunks of four, and n > 4 in that branch"
 )]
-pub(crate) fn sha3_keccak_nof8_f1600(a: &mut [[u64; 25]; 8], n: usize, rc: &[u64; 24]) {
+pub fn sha3_keccak_nof8_f1600(a: &mut [[u64; 25]; 8], n: usize, rc: &[u64; 24]) {
     let (halves, _) = a.as_chunks_mut::<4>();
     if n > 4 {
         crate::low::sha3_keccak4_f1600(&mut halves[0], rc);

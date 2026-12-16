@@ -44,7 +44,7 @@ use crate::low::macros::*;
 /// The high-bits array a1 receives the 256 high parts; the array a0 is both
 /// the input polynomial and the output low-part array (read/write).
 #[inline(never)]
-pub(crate) fn mldsa_decompose_88(
+pub fn mldsa_decompose_88(
     a1: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     a0: &mut crate::low::generic::mldsa_poly::MldsaPoly,
 ) {

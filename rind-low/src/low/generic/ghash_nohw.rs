@@ -22,14 +22,14 @@ use crate::low;
 /// A GHASH key as POLYVAL multiplies by it: aws-lc's `u128 Htable[16]`'s
 /// first entry, the only one it uses, holding H times x.
 #[derive(Clone)]
-pub(crate) struct NohwTable {
+pub struct NohwTable {
     hi: u64,
     lo: u64,
 }
 
 impl NohwTable {
     /// Precomputes for the GHASH key `h`, AES's encryption of the zero block.
-    pub(crate) fn new(h: &[u8; 16]) -> Self {
+    pub fn new(h: &[u8; 16]) -> Self {
         // aws-lc's `gcm_init_nohw`. GHASH is computed as POLYVAL (RFC 8452),
         // which avoids a shift by one in each multiplication, after
         // mulX_POLYVAL of H per its Appendix A.
@@ -50,7 +50,7 @@ impl NohwTable {
 
     /// Folds whole blocks of `input` into the GHASH state `xi`, held in the
     /// byte order of a block.
-    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+    pub fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
         let x = u128::from_be_bytes(*xi);
         let mut swapped = [x as u64, (x >> 64) as u64];
 

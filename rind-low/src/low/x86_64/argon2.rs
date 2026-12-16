@@ -22,7 +22,7 @@ use super::cpu::{HaveAvx2, HaveAvx512ForArgon2, HaveSsse3};
 /// Argon2's compression function, as `low::generic::argon2` defines it, on
 /// the fastest code this CPU runs.
 #[derive(Clone, Copy)]
-pub(crate) enum Argon2Kernel {
+pub enum Argon2Kernel {
     Avx512(HaveAvx512ForArgon2),
     Avx2(HaveAvx2),
     Ssse3(HaveSsse3),
@@ -36,7 +36,7 @@ impl Argon2Kernel {
     /// 16 MiB and 64 MiB, and 1.29x and 1.22x on a Xeon 6975P-C (Granite
     /// Rapids). SSSE3 measured 1.12x to 1.22x the portable G with AVX2
     /// denied.
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         if let Some(token) = HaveAvx512ForArgon2::check() {
             Self::Avx512(token)
         } else if let Some(token) = HaveAvx2::check() {

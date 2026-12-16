@@ -12,7 +12,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.spec
 /- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
 ```rust
-    pub(crate) fn vg_schedule(&self) -> (*const [u8; 240], usize) {
+    pub fn vg_schedule(&self) -> (*const [u8; 240], usize) {
         let rounds = match self {
             Self::Aes128(_) => 10,
             Self::Aes192(_) => 12,
@@ -21,7 +21,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.spec
         (self.as_aes_key().cast(), rounds)
     }
 
-    pub(crate) fn as_aes_key(&self) -> *const u8 {
+    pub fn as_aes_key(&self) -> *const u8 {
         match self {
             Self::Aes128(a128) => (a128 as *const AesKey128).cast(),
             Self::Aes192(a192) => (a192 as *const AesKey192).cast(),

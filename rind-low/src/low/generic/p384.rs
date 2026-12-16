@@ -26,41 +26,41 @@ use crate::low::ct::opaque;
 const LIMBS: usize = (384 / Limb::BITS) as usize;
 
 /// z := x * y / 2^384 mod p_384
-pub(crate) fn bignum_montmul_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) {
+pub fn bignum_montmul_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) {
     *z = join(&fe_mul(&fe(x), &fe(y)).0);
 }
 
 /// z := x^2 / 2^384 mod p_384
-pub(crate) fn bignum_montsqr_p384(z: &mut [u64; 6], x: &[u64; 6]) {
+pub fn bignum_montsqr_p384(z: &mut [u64; 6], x: &[u64; 6]) {
     *z = join(&fe_sqr(&fe(x)).0);
 }
 
 /// z := (x + y) mod p_384, assuming x and y reduced
-pub(crate) fn bignum_add_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) {
+pub fn bignum_add_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) {
     *z = join(&fe_add(&fe(x), &fe(y)).0);
 }
 
 /// z := (-x) mod p_384, assuming x reduced
-pub(crate) fn bignum_neg_p384(z: &mut [u64; 6], x: &[u64; 6]) {
+pub fn bignum_neg_p384(z: &mut [u64; 6], x: &[u64; 6]) {
     let mut r = Fe([0; LIMBS]);
     fp::fiat_p384_opp(&mut r, &fe(x));
     *z = join(&r.0);
 }
 
 /// z := (2^384 * x) mod p_384
-pub(crate) fn bignum_tomont_p384(z: &mut [u64; 6], x: &[u64; 6]) {
+pub fn bignum_tomont_p384(z: &mut [u64; 6], x: &[u64; 6]) {
     *z = join(&fe_to_mont(&reduce(split(x), &split(&P))).0);
 }
 
 /// z := (x / 2^384) mod p_384, assuming x reduced
-pub(crate) fn bignum_demont_p384(z: &mut [u64; 6], x: &[u64; 6]) {
+pub fn bignum_demont_p384(z: &mut [u64; 6], x: &[u64; 6]) {
     let mut r = fp::fiat_p384_non_montgomery_domain_field_element([0; LIMBS]);
     fp::fiat_p384_from_montgomery(&mut r, &fe(x));
     *z = join(&r.0);
 }
 
 /// z := x^-1 mod p_384, or zero if x is zero mod p_384
-pub(crate) fn bignum_inv_p384(z: &mut [u64; 6], x: &[u64; 6]) {
+pub fn bignum_inv_p384(z: &mut [u64; 6], x: &[u64; 6]) {
     let x = fe_to_mont(&reduce(split(x), &split(&P)));
     bignum_demont_p384(z, &join(&fe_invert(&x).0));
 }
@@ -68,14 +68,14 @@ pub(crate) fn bignum_inv_p384(z: &mut [u64; 6], x: &[u64; 6]) {
 /// Viewing table as rows of 12 words width, copy the 12 words at
 /// table[index - 1] into z.  If `index` is zero or past the last row,
 /// `z` is set to zero (ie, the affine point at infinity).
-pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
     row_select(z, table, index);
 }
 
 /// Viewing table as rows of 18 words width, copy the 18 words at
 /// table[index - 1] into z.  If `index` is zero or past the last row,
 /// `z` is set to zero (ie, a jacobian point at infinity).
-pub(crate) fn bignum_jac_point_select_p384(z: &mut [u64; 18], table: &[u64], index: u8) {
+pub fn bignum_jac_point_select_p384(z: &mut [u64; 18], table: &[u64], index: u8) {
     row_select(z, table, index);
 }
 
@@ -98,7 +98,7 @@ pub(super) fn row_select<const N: usize>(z: &mut [u64; N], table: &[u64], index:
 ///
 /// A point with a zero z is the point at infinity.  The result is
 /// unspecified when p1 and p2 are the same point.
-pub(crate) fn p384_montjadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 18]) {
+pub fn p384_montjadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 18]) {
     *p3 = point(&jadd(&coords(p1), &coords(p2)));
 }
 
@@ -108,12 +108,12 @@ pub(crate) fn p384_montjadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 18]) 
 /// A p1 with a zero z is the point at infinity; p2 cannot be.  When p1 and
 /// p2 are equal or opposite finite points, the result's z is zero, as
 /// `public_add_affine` relies on, and its x and y unspecified.
-pub(crate) fn p384_montjmixadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 12]) {
+pub fn p384_montjmixadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 12]) {
     *p3 = point(&jmixadd(&coords(p1), &fes(p2)));
 }
 
 /// p3 := 2 * p1, as a Jacobian point over p_384 with Montgomery coordinates.
-pub(crate) fn p384_montjdouble(p3: &mut [u64; 18], p1: &[u64; 18]) {
+pub fn p384_montjdouble(p3: &mut [u64; 18], p1: &[u64; 18]) {
     *p3 = point(&jdouble(&coords(p1)));
 }
 
@@ -215,7 +215,7 @@ fn jdouble(p1: &[Fe; 3]) -> [Fe; 3] {
 }
 
 /// z := x mod n_384
-pub(crate) fn bignum_mod_n384(z: &mut [u64; 6], x: &[u64; 6]) {
+pub fn bignum_mod_n384(z: &mut [u64; 6], x: &[u64; 6]) {
     *z = join(&reduce(split(x), &split(&N)));
 }
 
@@ -224,14 +224,14 @@ pub(crate) fn bignum_mod_n384(z: &mut [u64; 6], x: &[u64; 6]) {
 // verified arithmetic for, so any other is refused.
 
 /// z := x * y / 2^384 mod m, for m = n_384
-pub(crate) fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     let r = fs_mul(&fs(x), &fs(y));
     z.copy_from_slice(&join(&r.0));
 }
 
 /// z := x / 2^384 mod m, for m = n_384, assuming x reduced
-pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
+pub fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     let mut r = fs::fiat_p384_scalar_non_montgomery_domain_field_element([0; LIMBS]);
     fs::fiat_p384_scalar_from_montgomery(&mut r, &fs(x));
@@ -239,7 +239,7 @@ pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
 }
 
 /// z := (x + y) mod m, for m = n_384, assuming x and y reduced
-pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert_eq!(m, N);
     let mut r = Fs([0; LIMBS]);
     fs::fiat_p384_scalar_add(&mut r, &fs(x), &fs(y));
@@ -249,7 +249,7 @@ pub(crate) fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
 /// z := a^-1 mod b, for b = n_384, or zero if a is zero mod n_384
 ///
 /// `_t` is s2n-bignum's scratch space, which this does not need.
-pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
+pub fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64]) {
     assert_eq!(b, N);
     let a = reduce(
         split(a.try_into().expect("`mid::p384` passes 6-word scalars")),
@@ -268,7 +268,7 @@ pub(crate) fn bignum_modinv(z: &mut [u64], a: &[u64], b: &[u64], _t: &mut [u64])
 // Checks the constant against s2n-bignum, which armv7 lacks.
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
+pub fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     assert_eq!(m, N);
     // to_montgomery multiplies by 2^384, so this is 2^384 * (2^384 mod n).
     let mut one = Fs([0; LIMBS]);
@@ -286,7 +286,7 @@ pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
     clippy::indexing_slicing,
     reason = "The range ends at the shortest of the three slices"
 )]
-pub(crate) fn bignum_mux(p: u64, z: &mut [u64], x_if_p: &[u64], y_if_not_p: &[u64]) {
+pub fn bignum_mux(p: u64, z: &mut [u64], x_if_p: &[u64], y_if_not_p: &[u64]) {
     let mask = mask_nonzero(p);
     for i in 0..z.len().min(x_if_p.len()).min(y_if_not_p.len()) {
         z[i] = (x_if_p[i] & mask) | (y_if_not_p[i] & !mask);
@@ -510,7 +510,7 @@ pub(super) const P: [u64; 6] = [
 ];
 
 /// n_384, the group order, as little-endian words.
-pub(crate) const N: [u64; 6] = [
+pub const N: [u64; 6] = [
     0xecec_196a_ccc5_2973,
     0x581a_0db2_48b0_a77a,
     0xc763_4d81_f437_2ddf,

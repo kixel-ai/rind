@@ -25,7 +25,7 @@ use crate::low::{AesKey, aes_ctr, ct_equal};
 /// with unrelated edits elsewhere in the crate, and on Apple M5 a second frame
 /// plus out-of-line DIT entry and exit cost a 32-byte seal about 4 ns.
 #[inline(always)]
-pub(crate) fn seal(
+pub fn seal(
     key: &AesKey,
     table: &GhashTable,
     nonce: &[u8; 12],
@@ -42,7 +42,7 @@ pub(crate) fn seal(
 /// is its tag, a secret. When it is not, `cipher_inout` holds either the
 /// ciphertext or the plaintext. Always inlined, as [`seal`] is.
 #[inline(always)]
-pub(crate) fn open(
+pub fn open(
     key: &AesKey,
     table: &GhashTable,
     nonce: &[u8; 12],
@@ -150,7 +150,7 @@ fn counter_block(nonce: &[u8; 12]) -> [u8; 16] {
 
 /// GCM's first counter block for `iv`, of any length but zero: the 96-bit
 /// nonce's, or else the GHASH of `iv` and its bit length.
-pub(crate) fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
+pub fn initial_counter(table: &GhashTable, iv: &[u8]) -> [u8; 16] {
     if let Ok(nonce) = iv.try_into() {
         return counter_block(nonce);
     }
@@ -173,7 +173,7 @@ fn lengths(aad: usize, msg: usize) -> [u8; 16] {
               usize::MAX"
 )]
 #[inline(always)]
-pub(crate) fn tagged_from<const ENC: bool>(
+pub fn tagged_from<const ENC: bool>(
     key: &AesKey,
     table: &GhashTable,
     y0: [u8; 16],

@@ -159,4 +159,4 @@ impl Drop for Key {
     }
 }
 
-rind_low::zeroable!(Key => Aes(Masker<Aes>));
+crate::zeroable!(Key => Aes(Masker<Aes>));

@@ -35,7 +35,7 @@ use crate::low::macros::*;
 /// satisfying (output[i] == 2^16 * input[i]) (mod 3329), without full
 /// modular reduction but with |output[i]| < 3329 guaranteed.
 #[inline(never)]
-pub(crate) fn mlkem_tomont(a: &mut crate::low::generic::mlkem::MlkemPoly) {
+pub fn mlkem_tomont(a: &mut crate::low::generic::mlkem::MlkemPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

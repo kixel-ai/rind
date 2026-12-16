@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_ghash_aes() {
+pub unsafe extern "C" fn vg_ghash_aes() {
     core::arch::naked_asm!(
         r".inst 0x3dc00006,0x4e2008c6,0xd2f84005,0x4e080ca1,0x6f4104c7,0x4f4154c3,0x6e0740e4,0x6e241c63
 .inst 0x0ee1e0e5,0x6e251c78,0x6e184310,0x3dc00020,0x4e200800,0xd343fc65

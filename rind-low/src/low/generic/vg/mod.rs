@@ -19,12 +19,12 @@ pub struct Table<const N: usize>(pub [u8; N]);
 
 #[cfg(any(rind_backend = "aarch64", all(rind_backend = "x86_64", test)))]
 #[rustfmt::skip]
-pub(crate) mod vg_p256_comb_table;
+pub mod vg_p256_comb_table;
 #[rustfmt::skip]
-pub(crate) mod vg_p256_gtab_table;
+pub mod vg_p256_gtab_table;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_comb_table;
+pub mod vg_p384_comb_table;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_gtab_table;
+pub mod vg_p384_gtab_table;
 #[rustfmt::skip]
-pub(crate) mod vg_sha512_k_table;
+pub mod vg_sha512_k_table;

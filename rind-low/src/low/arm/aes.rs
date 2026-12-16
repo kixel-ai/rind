@@ -10,7 +10,7 @@ use crate::low::{self, portable::aes as portable};
 
 // Keep all-zero valid when drop wipes the whole enum.
 #[repr(u8)]
-pub(crate) enum AesKey {
+pub enum AesKey {
     Portable(portable::AesKey),
     /// NEON's, which the key picks when the CPU has it but not the crypto
     /// extension.
@@ -21,7 +21,7 @@ pub(crate) enum AesKey {
 
 impl AesKey {
     /// Expands `key`, which must be 16, 24, or 32 bytes.
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         if let Some(token) = HaveCryptoExt::check() {
             return Self::Hw(AesHwKey::new(key, token));
         }
@@ -32,7 +32,7 @@ impl AesKey {
     }
 
     #[must_use]
-    pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+    pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         match self {
             Self::Portable(key) => key.encrypt_block(block),
             Self::Neon(key) => key.encrypt_block(block),
@@ -42,7 +42,7 @@ impl AesKey {
 
     /// The key's length in bytes, 16, 24, or 32, which no API reads but
     /// `Debug`.
-    pub(crate) fn key_len(&self) -> usize {
+    pub fn key_len(&self) -> usize {
         match self {
             Self::Portable(key) => key.key_len(),
             Self::Neon(key) => key.key_len(),
@@ -62,7 +62,7 @@ crate::zeroable!(AesKey => Portable(portable::AesKey));
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 #[repr(u8)]
-pub(crate) enum AesDecKey {
+pub enum AesDecKey {
     Portable(portable::AesDecKey),
     Neon(NeonDecKey),
     Hw(AesHwDecKey),
@@ -70,7 +70,7 @@ pub(crate) enum AesDecKey {
 
 impl AesDecKey {
     /// Expands `key`, which must be 16, 24, or 32 bytes.
-    pub(crate) fn new(key: &[u8]) -> Self {
+    pub fn new(key: &[u8]) -> Self {
         if let Some(token) = HaveCryptoExt::check() {
             return Self::Hw(AesHwDecKey::new(key, token));
         }
@@ -80,7 +80,7 @@ impl AesDecKey {
         }
     }
 
-    pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
+    pub fn decrypt_block(&self, inout: &mut [u8; 16]) {
         match self {
             Self::Portable(key) => key.decrypt_block(inout),
             Self::Neon(key) => key.decrypt_block(inout),

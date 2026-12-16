@@ -6,7 +6,7 @@
 // `copy_lanes`.
 #[derive(Clone, Copy)]
 #[repr(C)]
-pub(crate) struct Blockwise<const N: usize> {
+pub struct Blockwise<const N: usize> {
     used: usize,
     buffer: [u8; N],
 }
@@ -15,7 +15,7 @@ pub(crate) struct Blockwise<const N: usize> {
 crate::zeroable!(impl[const N: usize] Blockwise<N>);
 
 impl<const N: usize> Blockwise<N> {
-    pub(crate) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             buffer: [0u8; N],
             used: 0,
@@ -32,7 +32,7 @@ impl<const N: usize> Blockwise<N> {
         clippy::arithmetic_side_effects,
         reason = "used <= N always, and bytes.len() <= N - used on the add, so used + bytes.len() <= N"
     )]
-    pub(crate) fn update(&mut self, bytes: &[u8], state: &mut impl UpdateBlocks) {
+    pub fn update(&mut self, bytes: &[u8], state: &mut impl UpdateBlocks) {
         let used = self.used;
         // A short update, such as a one-byte one, only copies. Storing
         // `used` first, and leaving blocks to another function, lets it
@@ -74,7 +74,7 @@ impl<const N: usize> Blockwise<N> {
         clippy::arithmetic_side_effects,
         reason = "used <= N always, and take <= space = N - used, so used + take <= N"
     )]
-    pub(crate) fn add_leading<'a>(&mut self, bytes: &'a [u8]) -> &'a [u8] {
+    pub fn add_leading<'a>(&mut self, bytes: &'a [u8]) -> &'a [u8] {
         if self.used == 0 {
             return bytes;
         }
@@ -88,7 +88,7 @@ impl<const N: usize> Blockwise<N> {
     }
 
     // Only Poly1305 uses it.
-    pub(crate) fn take(&mut self) -> Option<[u8; N]> {
+    pub fn take(&mut self) -> Option<[u8; N]> {
         if self.used == N {
             self.used = 0;
             Some(self.buffer)
@@ -98,7 +98,7 @@ impl<const N: usize> Blockwise<N> {
     }
 
     // Only Poly1305's tail reads it.
-    pub(crate) fn peek_remaining(&self) -> Option<&[u8]> {
+    pub fn peek_remaining(&self) -> Option<&[u8]> {
         if self.used > 0 {
             Some(&self.buffer[..self.used])
         } else {
@@ -107,7 +107,7 @@ impl<const N: usize> Blockwise<N> {
     }
 
     /// The bytes [`Self::update`] holds, up to one whole block.
-    pub(crate) fn buffered(&self) -> &[u8] {
+    pub fn buffered(&self) -> &[u8] {
         &self.buffer[..self.used]
     }
 
@@ -116,7 +116,7 @@ impl<const N: usize> Blockwise<N> {
         clippy::arithmetic_side_effects,
         reason = "Poly1305 adds its under-N-byte remainder only once used is 0, or when the remainder is empty"
     )]
-    pub(crate) fn add_trailing(&mut self, trailing: &[u8]) {
+    pub fn add_trailing(&mut self, trailing: &[u8]) {
         self.buffer[..trailing.len()].copy_from_slice(trailing);
         self.used += trailing.len();
     }
@@ -168,7 +168,7 @@ fn copy_lanes<const N: usize>(dst: &mut [u8], src: &[u8]) {
 ///
 /// A trait rather than a closure, which Aeneas cannot translate when it
 /// borrows the state mutably, so `proofs/` can prove SHA-512.
-pub(crate) trait UpdateBlocks {
+pub trait UpdateBlocks {
     /// Adds `blocks`, a whole number of blocks, to the hash computation.
     fn update_blocks(&mut self, blocks: &[u8]);
 }
@@ -183,7 +183,7 @@ pub(crate) trait UpdateBlocks {
     clippy::arithmetic_side_effects,
     reason = "N is a block size, never 0, and L < N; tail = len % N, so len - tail is a multiple of N, at least N on the branch that subtracts N"
 )]
-pub(crate) fn split_tail<const N: usize, const L: usize>(message: &[u8]) -> (&[u8], &[u8]) {
+pub fn split_tail<const N: usize, const L: usize>(message: &[u8]) -> (&[u8], &[u8]) {
     let tail = message.len() % N;
     let start = if tail + 1 + L <= N && message.len() >= N {
         message.len() - tail - N
@@ -199,7 +199,7 @@ pub(crate) fn split_tail<const N: usize, const L: usize>(message: &[u8]) -> (&[u
     clippy::indexing_slicing,
     reason = "N is a block size, never 0, and L < N; rest is split_tail's, under one block or one block plus a tail the padding fits after, so rest.len() < padded - L and padded <= 2 * N"
 )]
-pub(crate) fn pad<'l, const N: usize, const L: usize>(
+pub fn pad<'l, const N: usize, const L: usize>(
     rest: &[u8],
     length: [u8; L],
     last: &'l mut [[u8; N]; 2],
@@ -226,7 +226,7 @@ pub(crate) fn pad<'l, const N: usize, const L: usize>(
     clippy::indexing_slicing,
     reason = "i < 8 = h.len(), so (i + 1) * 4 <= 32 = r.len()"
 )]
-pub(crate) fn sha256_digest(h: &[u32; 8]) -> [u8; 32] {
+pub fn sha256_digest(h: &[u32; 8]) -> [u8; 32] {
     let mut r = [0u8; 32];
     for (i, word) in h.iter().enumerate() {
         r[i * 4..(i + 1) * 4].copy_from_slice(&word.to_be_bytes());

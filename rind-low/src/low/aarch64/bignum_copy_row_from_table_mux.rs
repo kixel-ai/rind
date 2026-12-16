@@ -3,7 +3,7 @@
 
 /// Multiplex between NEON specialisations of `bignum_copy_row_from_table`
 #[inline]
-pub(crate) fn bignum_copy_row_from_table(
+pub fn bignum_copy_row_from_table(
     z: &mut [u64],
     table: &[u64],
     height: u64,

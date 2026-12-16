@@ -72,7 +72,7 @@ macro_rules! d5 {
 ///
 /// Input x[9]; output z[9]
 #[inline(never)]
-pub(crate) fn bignum_neg_p521(z: &mut [u64; 9], x: &[u64; 9]) {
+pub fn bignum_neg_p521(z: &mut [u64; 9], x: &[u64; 9]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

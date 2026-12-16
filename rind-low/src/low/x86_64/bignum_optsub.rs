@@ -77,7 +77,7 @@ macro_rules! a {
 ///
 /// It is assumed that all numbers x, y and z have the same size k digits.
 /// Returns carry-out as per usual subtraction, always 0 if p was zero.
-pub(crate) fn bignum_optsub(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
+pub fn bignum_optsub(z: &mut [u64], x: &[u64], y: &[u64], p: u64) {
     assert!(z.len() == x.len());
     assert!(z.len() == y.len());
     // SAFETY: the arguments passed the assertions `bignum_optsub_unchecked` needs.

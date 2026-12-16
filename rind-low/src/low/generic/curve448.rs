@@ -23,7 +23,7 @@ use crate::low::ct;
 
 /// Subgroup order `L = 2^446 - 0x8335dc163bb124b65129c96fde933d8d723a70aadc873d6d54a7bb0d`
 /// as 7 little-endian 64-bit words.
-pub(crate) const ORDER_WORDS: [u64; 7] = [
+pub const ORDER_WORDS: [u64; 7] = [
     0x2378_c292_ab58_44f3,
     0x216c_c272_8dc5_8f55,
     0xc44e_db49_aed6_3690,
@@ -78,7 +78,7 @@ const NEG_TWISTED_D: u16 = 39082;
     clippy::indexing_slicing,
     reason = "b has fixed length 56; each 8-byte slice i*8..i*8+8 is in bounds for i in 0..7"
 )]
-pub(crate) fn bytes56_to_words7(b: &[u8; 56]) -> [u64; 7] {
+pub fn bytes56_to_words7(b: &[u8; 56]) -> [u64; 7] {
     let mut w = [0u64; 7];
     let mut i = 0usize;
     while i < 7 {
@@ -104,7 +104,7 @@ pub(crate) fn bytes56_to_words7(b: &[u8; 56]) -> [u64; 7] {
     clippy::indexing_slicing,
     reason = "out has fixed length 56; each 8-byte slice i*8..i*8+8 is in bounds for i in 0..7"
 )]
-pub(crate) fn words7_to_bytes56(w: &[u64; 7]) -> [u8; 56] {
+pub fn words7_to_bytes56(w: &[u64; 7]) -> [u8; 56] {
     let mut out = [0u8; 56];
     let mut i = 0usize;
     while i < 7 {
@@ -142,7 +142,7 @@ fn ct_sub_if_ge(x: &mut [u64; 7], m: &[u64; 7]) {
 }
 
 /// Constant-time reduction of any 448-bit little-endian scalar `< 2^448` modulo `L`.
-pub(crate) fn scalar_reduce_u448(bytes: &[u8; 56]) -> [u8; 56] {
+pub fn scalar_reduce_u448(bytes: &[u8; 56]) -> [u8; 56] {
     let mut w = bytes56_to_words7(bytes);
     ct_sub_if_ge(&mut w, &ORDER_X4);
     ct_sub_if_ge(&mut w, &ORDER_X2);
@@ -250,7 +250,7 @@ fn reduce_wide15_mod_l(x: &[u64; 15]) -> [u64; 7] {
     clippy::indexing_slicing,
     reason = "input has fixed length 114; 14*8 = 112 plus 2 trailing bytes are in bounds"
 )]
-pub(crate) fn scalar_reduce_wide_114(input: &[u8; 114]) -> [u8; 56] {
+pub fn scalar_reduce_wide_114(input: &[u8; 114]) -> [u8; 56] {
     let mut words = [0u64; 15];
     let mut i = 0usize;
     while i < 14 {
@@ -277,7 +277,7 @@ pub(crate) fn scalar_reduce_wide_114(input: &[u8; 114]) -> [u8; 56] {
     clippy::indexing_slicing,
     reason = "7x7 schoolbook multiply + 7-word add fits in 15 words (< 2^897)"
 )]
-pub(crate) fn scalar_madd(k: &[u8; 56], a: &[u8; 56], r: &[u8; 56]) -> [u8; 56] {
+pub fn scalar_madd(k: &[u8; 56], a: &[u8; 56], r: &[u8; 56]) -> [u8; 56] {
     let kw = bytes56_to_words7(k);
     let aw = bytes56_to_words7(a);
     let rw = bytes56_to_words7(r);
@@ -301,13 +301,13 @@ pub(crate) fn scalar_madd(k: &[u8; 56], a: &[u8; 56], r: &[u8; 56]) -> [u8; 56] 
 
 /// Constant-time `(a * b) mod L`.
 #[inline]
-pub(crate) fn scalar_mul_mod_l(a: &[u8; 56], b: &[u8; 56]) -> [u8; 56] {
+pub fn scalar_mul_mod_l(a: &[u8; 56], b: &[u8; 56]) -> [u8; 56] {
     scalar_madd(a, b, &[0u8; 56])
 }
 
 /// Constant-time `(-s) mod L` for a reduced scalar `s < L`.
 #[expect(clippy::indexing_slicing, reason = "fixed 7-word arrays")]
-pub(crate) fn scalar_neg_mod_l(s: &[u8; 56]) -> [u8; 56] {
+pub fn scalar_neg_mod_l(s: &[u8; 56]) -> [u8; 56] {
     let w = bytes56_to_words7(s);
     let mut nz = 0u64;
     for &x in &w {
@@ -360,7 +360,7 @@ fn scalar_div_by_2_words(w: [u64; 7]) -> [u64; 7] {
 }
 
 /// Constant-time division by 4 modulo `L` for a reduced scalar `s < L`.
-pub(crate) fn scalar_div_by_4(s: &[u8; 56]) -> [u8; 56] {
+pub fn scalar_div_by_4(s: &[u8; 56]) -> [u8; 56] {
     let w = bytes56_to_words7(s);
     let w = scalar_div_by_2_words(w);
     let w = scalar_div_by_2_words(w);
@@ -373,7 +373,7 @@ pub(crate) fn scalar_div_by_4(s: &[u8; 56]) -> [u8; 56] {
     clippy::indexing_slicing,
     reason = "fixed 7-word arrays; i in 0..7"
 )]
-pub(crate) fn scalar_is_canonical(s: &[u8; 57]) -> bool {
+pub fn scalar_is_canonical(s: &[u8; 57]) -> bool {
     if s[56] != 0 {
         return false;
     }
@@ -523,7 +523,7 @@ fn add_4(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
     clippy::arithmetic_side_effects,
     reason = "big_r >= small_r >= 2^223 in loop => bit_len(big_r) >= bit_len(small_r) and |t| < 2^223"
 )]
-pub(crate) fn half_gcd_split_448(k: &[u8; 56]) -> ([u64; 4], [u64; 4], bool) {
+pub fn half_gcd_split_448(k: &[u8; 56]) -> ([u64; 4], [u64; 4], bool) {
     let mut big_r = ORDER_WORDS;
     let mut small_r = bytes56_to_words7(k);
     let mut big_t = [0u64; 4];
@@ -559,7 +559,7 @@ pub(crate) fn half_gcd_split_448(k: &[u8; 56]) -> ([u64; 4], [u64; 4], bool) {
     clippy::indexing_slicing,
     reason = "pos < 224 => u64_idx < 4, bit_idx < 64, and w in 2..=8"
 )]
-pub(crate) fn non_adjacent_form_224(x: &[u64; 4], w: usize) -> [i8; 224] {
+pub fn non_adjacent_form_224(x: &[u64; 4], w: usize) -> [i8; 224] {
     let mut naf = [0i8; 224];
     let width = 1u64 << w;
     let window_mask = width - 1;
@@ -599,19 +599,19 @@ pub(crate) fn non_adjacent_form_224(x: &[u64; 4], w: usize) -> [i8; 224] {
 /// Precomputed affine Niels representation `(y + x, y - x, 2 * d' * x * y)` on the
 /// 4-isogenous twisted Edwards curve.
 #[derive(Clone, Copy)]
-pub(crate) struct AffineNielsPoint {
-    pub(crate) y_plus_x: Field,
-    pub(crate) y_minus_x: Field,
-    pub(crate) td: Field,
+pub struct AffineNielsPoint {
+    pub y_plus_x: Field,
+    pub y_minus_x: Field,
+    pub td: Field,
 }
 
 /// Extended projective point `(X, Y, Z, T)` on the 4-isogenous twisted Edwards curve.
 #[derive(Clone, Copy)]
-pub(crate) struct TwistedPoint {
-    pub(crate) x: Field,
-    pub(crate) y: Field,
-    pub(crate) z: Field,
-    pub(crate) t: Field,
+pub struct TwistedPoint {
+    pub x: Field,
+    pub y: Field,
+    pub z: Field,
+    pub t: Field,
 }
 
 impl fmt::Debug for TwistedPoint {
@@ -624,7 +624,7 @@ crate::zeroable!(TwistedPoint);
 
 impl TwistedPoint {
     #[inline]
-    pub(crate) fn negate(&self) -> Self {
+    pub fn negate(&self) -> Self {
         Self {
             x: self.x.neg(),
             y: self.y,
@@ -794,7 +794,7 @@ impl ExtensiblePoint {
 /// Map a twisted Edwards point `(X', Y', Z')` (`a = -1`) back to untwisted Ed448
 /// `(X, Y, Z)` (`a = +1`) via the dual 4-isogeny (`scale = |f| -f`).
 #[inline]
-pub(crate) fn twisted_to_untwisted(x: &Field, y: &Field, z: &Field) -> (Field, Field, Field) {
+pub fn twisted_to_untwisted(x: &Field, y: &Field, z: &Field) -> (Field, Field, Field) {
     let a = x.loose().square(); // X^2
     let b = y.loose().square(); // Y^2
     let c = z.loose().square(); // Z^2
@@ -813,7 +813,7 @@ pub(crate) fn twisted_to_untwisted(x: &Field, y: &Field, z: &Field) -> (Field, F
 /// Map an affine untwisted Ed448 point `(x, y)` (`z = 1`) to the 4-isogenous twisted
 /// Edwards curve (kernel = the 4-torsion subgroup `{(0,1), (0,-1), (1,0), (-1,0)}`).
 #[inline]
-pub(crate) fn affine_untwisted_to_twisted(x: &Field, y: &Field) -> TwistedPoint {
+pub fn affine_untwisted_to_twisted(x: &Field, y: &Field) -> TwistedPoint {
     let xx = x.loose().square();
     let yy = y.loose().square();
     let e = yy.add(xx).carry(); // y^2 + x^2
@@ -835,7 +835,7 @@ pub(crate) fn affine_untwisted_to_twisted(x: &Field, y: &Field) -> TwistedPoint 
 
 /// Compress an untwisted Ed448 projective point `(X, Y, Z)` into 57 RFC 8032 bytes.
 #[inline]
-pub(crate) fn compress_untwisted(x: &Field, y: &Field, z: &Field) -> [u8; 57] {
+pub fn compress_untwisted(x: &Field, y: &Field, z: &Field) -> [u8; 57] {
     let inv_z = z.invert();
     let ax = x.mul(inv_z);
     let ay = y.mul(inv_z);
@@ -848,7 +848,7 @@ pub(crate) fn compress_untwisted(x: &Field, y: &Field, z: &Field) -> [u8; 57] {
 /// Compress an untwisted Ed448 projective point `(X, Y, Z)` into 57 RFC 8032 bytes AND
 /// simultaneously produce its 4-isogenous twisted verification point without re-decoding.
 #[inline]
-pub(crate) fn compress_untwisted_with_twisted(
+pub fn compress_untwisted_with_twisted(
     x: &Field,
     y: &Field,
     z: &Field,
@@ -908,7 +908,7 @@ fn select_affine_niels(table: &[AffineNielsPoint; 16], idx: usize, negate: u8) -
     clippy::indexing_slicing,
     reason = "s_div_4 < L < 2^446; adding L gives s_odd < 2*L < 2^447 < 2^450, bit positions < 450"
 )]
-pub(crate) fn recode_signed_comb(s_div_4: &[u8; 56]) -> ([u8; 90], [u8; 90]) {
+pub fn recode_signed_comb(s_div_4: &[u8; 56]) -> ([u8; 90], [u8; 90]) {
     // Make scalar odd by adding L (which is odd) iff scalar is even; since B has order L,
     // (s + L) * B = s * B identically!
     let w = bytes56_to_words7(s_div_4);
@@ -1002,14 +1002,14 @@ fn basepoint_mul_twisted(s_div_4: &[u8; 56]) -> (Field, Field, Field) {
 }
 
 /// Constant-time `[scalar] * B` compressed to 57 RFC 8032 bytes (`scalar < L`).
-pub(crate) fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
+pub fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
     let s_div_4 = scalar_div_by_4(scalar);
     let (x, y, z) = basepoint_mul_twisted(&s_div_4);
     *out = compress_untwisted(&x, &y, &z);
 }
 
 /// Constant-time `[scalar] * B` returning both compressed 57 bytes and twisted verification point.
-pub(crate) fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoint) {
+pub fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoint) {
     let s_div_4 = scalar_div_by_4(scalar);
     let (x, y, z) = basepoint_mul_twisted(&s_div_4);
     compress_untwisted_with_twisted(&x, &y, &z)
@@ -1024,7 +1024,7 @@ pub(crate) fn ed448_base_mul_keypair(scalar: &[u8; 56]) -> ([u8; 57], TwistedPoi
 /// - `y < p`
 /// - `x^2 = (1 - y^2) / (1 - d * y^2)` has a square root
 /// - if `x == 0`, the sign bit must be `0`
-pub(crate) fn decode_canonical_affine(bytes: &[u8; 57]) -> Option<(Field, Field)> {
+pub fn decode_canonical_affine(bytes: &[u8; 57]) -> Option<(Field, Field)> {
     let sign_byte = bytes[56];
     if sign_byte != 0x00 && sign_byte != 0x80 {
         return None;
@@ -1056,7 +1056,7 @@ pub(crate) fn decode_canonical_affine(bytes: &[u8; 57]) -> Option<(Field, Field)
 
 /// Decode an Ed448 public key into its 4-isogenous twisted Edwards point, refusing
 /// non-canonical encodings, off-curve points, and all 4 small-order points.
-pub(crate) fn ed448_decode_public_key(bytes: &[u8; 57]) -> Option<TwistedPoint> {
+pub fn ed448_decode_public_key(bytes: &[u8; 57]) -> Option<TwistedPoint> {
     let (x, y) = decode_canonical_affine(bytes)?;
     let tw = affine_untwisted_to_twisted(&x, &y);
     // The 4-isogeny maps the 4 small-order points {(0,1), (0,-1), (1,0), (-1,0)}
@@ -1075,7 +1075,7 @@ pub(crate) fn ed448_decode_public_key(bytes: &[u8; 57]) -> Option<TwistedPoint> 
     clippy::indexing_slicing,
     reason = "fixed-size 4-word/224-entry NAFs and 8/64-entry tables indexed by |NAF digit| >> 1"
 )]
-pub(crate) fn ed448_verify_vartime(
+pub fn ed448_verify_vartime(
     a_tw: &TwistedPoint,
     r_bytes: &[u8; 57],
     s: &[u8; 56],

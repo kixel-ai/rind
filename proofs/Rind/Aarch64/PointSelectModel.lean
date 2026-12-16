@@ -17,11 +17,11 @@ intrinsics. `admin/prove` fails unless these quotes are still that Rust, so
 a change to it is a change to this model:
 
 ```rust
-pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
     select::<12, 6>(z, table, index)
 }
 
-pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
     select::<18, 9>(z, table, index)
 }
 

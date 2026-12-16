@@ -34,7 +34,7 @@ use crate::low::macros::*;
 /// 0 <= a[i] < 2^12 (typically they will be < 3329, the ML-KEM prime).
 /// It packs them into the output array as 12-bit unsigned numbers.
 #[inline(never)]
-pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &crate::low::generic::mlkem::MlkemPoly) {
+pub fn mlkem_tobytes(r: &mut [u8; 384], a: &crate::low::generic::mlkem::MlkemPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

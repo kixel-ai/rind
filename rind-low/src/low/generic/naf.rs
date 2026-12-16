@@ -14,7 +14,7 @@
     clippy::arithmetic_side_effects,
     reason = "callers pass a nonempty k and W from 2 to 8, so 1 << W fits and W >= 1; window stays below 2^W, so each step fits in i32; i < digits.len()"
 )]
-pub(crate) fn public_naf<const W: u32>(k: &[u64], digits: &mut [i8]) {
+pub fn public_naf<const W: u32>(k: &[u64], digits: &mut [i8]) {
     // The low W bits of what remains of k, above the digits written.
     let mut window = (k[0] & ((1 << W) - 1)) as i32;
     // Indexed rather than `iter_mut`, which Aeneas cannot translate.

@@ -7,7 +7,7 @@
 use curve25519_dalek::montgomery::MontgomeryPoint;
 
 /// res := X25519(scalar, point), in little-endian words.
-pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
+pub fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
     *res = from_bytes(
         &MontgomeryPoint(to_bytes(point))
             .mul_clamped(to_bytes(scalar))
@@ -16,7 +16,7 @@ pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[
 }
 
 /// res := X25519(scalar, 9), in little-endian words.
-pub(crate) fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
+pub fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
     *res = from_bytes(&MontgomeryPoint::mul_base_clamped(to_bytes(scalar)).0);
 }
 
@@ -31,7 +31,7 @@ pub(crate) fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
     clippy::arithmetic_side_effects,
     reason = "i < 4, so (i + 1) * 8 <= 32"
 )]
-pub(crate) fn to_bytes(v: &[u64; 4]) -> [u8; 32] {
+pub fn to_bytes(v: &[u64; 4]) -> [u8; 32] {
     let mut r = [0u8; 4 * 8];
     for (i, word) in v.iter().enumerate() {
         r[i * 8..(i + 1) * 8].copy_from_slice(&word.to_le_bytes());
@@ -49,7 +49,7 @@ pub(crate) fn to_bytes(v: &[u64; 4]) -> [u8; 32] {
     clippy::unwrap_used,
     reason = "ir < 4, and each of the 8-byte chunks converts to [u8; 8]"
 )]
-pub(crate) fn from_bytes(b: &[u8; 32]) -> [u64; 4] {
+pub fn from_bytes(b: &[u8; 32]) -> [u64; 4] {
     let mut r = [0; 4];
     for (ir, b) in (0..4).zip(b.chunks_exact(8)) {
         r[ir] = u64::from_le_bytes(b.try_into().unwrap());

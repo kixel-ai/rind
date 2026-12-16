@@ -9,10 +9,10 @@ use crate::low;
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 #[repr(C, align(32))]
-pub struct MlkemPoly(pub(crate) [i16; 256]);
+pub struct MlkemPoly(pub [i16; 256]);
 
 impl MlkemPoly {
-    pub(crate) const ZERO: Self = Self([0; 256]);
+    pub const ZERO: Self = Self([0; 256]);
 }
 
 crate::zeroable!(MlkemPoly);
@@ -21,10 +21,10 @@ crate::zeroable!(MlkemPoly);
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 #[repr(C, align(32))]
-pub struct MlkemMulCache(pub(crate) [i16; 128]);
+pub struct MlkemMulCache(pub [i16; 128]);
 
 impl MlkemMulCache {
-    pub(crate) const ZERO: Self = Self([0; 128]);
+    pub const ZERO: Self = Self([0; 128]);
 }
 
 /// Unpack ML-KEM polynomial coefficients as 12-bit numbers
@@ -38,7 +38,7 @@ impl MlkemMulCache {
     clippy::arithmetic_side_effects,
     reason = "i < 128, so 3 * i + 2 < 384 and 2 * i + 1 < 256"
 )]
-pub(crate) fn mlkem_frombytes(r: &mut MlkemPoly, a: &[u8; 384]) {
+pub fn mlkem_frombytes(r: &mut MlkemPoly, a: &[u8; 384]) {
     // Counted, not zipped: the proof is about Aeneas's translation, which
     // takes no iterator adapter.
     for i in 0..128 {
@@ -57,13 +57,13 @@ pub(crate) fn mlkem_frombytes(r: &mut MlkemPoly, a: &[u8; 384]) {
 /// function produces the layout required by the AVX2 NTT; this
 /// implementation (and the functions it works alongside, like
 /// [`mlkem_frombytes`]) uses the natural order, so there is nothing to do.
-pub(crate) fn mlkem_unpack(_a: &mut MlkemPoly) {}
+pub fn mlkem_unpack(_a: &mut MlkemPoly) {}
 
 /// Compress ML-KEM polynomial coefficients to 4 bits each, and pack them
 ///
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[128] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
-pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
+pub fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
     compress::<4, 128>(r, &a.0);
 }
 
@@ -71,7 +71,7 @@ pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
 ///
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[160] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
-pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
+pub fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
     compress::<5, 160>(r, &a.0);
 }
 
@@ -79,7 +79,7 @@ pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
 ///
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[320] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
-pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
+pub fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
     compress::<10, 320>(r, &a.0);
 }
 
@@ -87,7 +87,7 @@ pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
 ///
 /// Input a[256] (signed 16-bit words, each in `[0, Q)`); output r[352] (bytes)
 #[cfg(any(not(rind_backend = "aarch64"), test))]
-pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
+pub fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
     compress::<11, 352>(r, &a.0);
 }
 

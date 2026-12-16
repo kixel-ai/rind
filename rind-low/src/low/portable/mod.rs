@@ -9,23 +9,23 @@
 //! It needs no CPU features, and each operation's time depends on no secret,
 //! given a CPU whose multiply takes the same time for every operand.
 
-pub(crate) mod aes;
-pub(crate) mod aes_cbc;
-pub(crate) mod aes_ctr;
+pub mod aes;
+pub mod aes_cbc;
+pub mod aes_ctr;
 #[path = "../generic/aes_nohw.rs"]
 mod aes_nohw;
-pub(crate) mod bignum_eq;
+pub mod bignum_eq;
 #[cfg(rind_backend = "portable")]
-pub(crate) mod chacha20;
+pub mod chacha20;
 #[cfg(rind_backend = "portable")]
-pub(crate) mod cpu;
-pub(crate) mod curve25519;
+pub mod cpu;
+pub mod curve25519;
 #[path = "../generic/ghash_nohw.rs"]
-pub(crate) mod ghash_nohw;
+pub mod ghash_nohw;
 #[cfg(rind_backend = "portable")]
-pub(crate) mod keccak;
+pub mod keccak;
 #[cfg(any(all(target_pointer_width = "32", not(rind_poly1305_32)), test))]
 mod mac_poly1305;
-pub(crate) mod poly1305;
+pub mod poly1305;
 #[cfg(rind_backend = "portable")]
-pub(crate) mod sha;
+pub mod sha;

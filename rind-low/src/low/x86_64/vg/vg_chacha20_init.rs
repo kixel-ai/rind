@@ -17,7 +17,7 @@
 /// * `state` must not overlap `key` or `nonce` (distinct Rust objects never do).
 /// * None of `state`, `key` and `nonce` may overlap the return address on the stack, or wrap around the end of the address space (no Rust object does).
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_chacha20_init(state: *mut [u64; 96], key: *const [u8; 32], nonce: *const [u8; 16]) {
+pub unsafe extern "sysv64" fn vg_chacha20_init(state: *mut [u64; 96], key: *const [u8; 32], nonce: *const [u8; 16]) {
     core::arch::naked_asm!(
         r#".byte 0x48,0x8b,0x06,0x48,0x8b,0x4e,0x08,0x4c,0x8b,0x46,0x10,0x4c,0x8b,0x4e,0x18,0x48
 .byte 0x89,0x47,0x10,0x48,0x89,0x4f,0x18,0x4c,0x89,0x47,0x20,0x4c,0x89,0x4f,0x28,0x48

@@ -7,13 +7,13 @@ use core::sync::atomic::{AtomicU8, Ordering};
 /// Always inlined, as every secret entry runs it: out of line, its call and
 /// [`leave_cpu_state`]'s cost a 3 ns QUIC header mask 0.7 ns on Apple M5.
 #[inline(always)]
-pub(crate) fn enter_cpu_state() -> u32 {
+pub fn enter_cpu_state() -> u32 {
     dit::maybe_enable()
 }
 
 /// Clears DIT if [`enter_cpu_state`] set it. Always inlined, as it is.
 #[inline(always)]
-pub(crate) fn leave_cpu_state(old: u32) {
+pub fn leave_cpu_state(old: u32) {
     dit::maybe_disable(old);
 }
 
@@ -130,11 +130,11 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 /// Cores without it (such as the Raspberry Pi 4's Cortex-A72) lack all of it,
 /// so one token covers it.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveCryptoExt(());
+pub struct HaveCryptoExt(());
 
 impl HaveCryptoExt {
     /// Detects the extension once, then answers from the cached result.
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(CRYPTO_EXT).then_some(Self(()))
     }
 }
@@ -143,7 +143,7 @@ impl HaveCryptoExt {
 ///
 /// A value of this type is proof that the CPU dynamic feature check has happened.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSha3(());
+pub struct HaveSha3(());
 
 impl HaveSha3 {
     /// Only for VG encapsulation calls stubbed by `admin/ct-binsec`.
@@ -154,7 +154,7 @@ impl HaveSha3 {
         Self(())
     }
 
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         has(SHA3).then_some(Self(()))
     }
 
@@ -164,7 +164,7 @@ impl HaveSha3 {
     /// twice as fast there, and Argon2's plain NEON fill 1.10x and 1.19x its
     /// SHA3 one; mlkem-native and verified-garbage choose the same way, by
     /// target, so Linux on Apple's cores runs scalar code too.
-    pub(crate) fn check_fast() -> Option<Self> {
+    pub fn check_fast() -> Option<Self> {
         if cfg!(target_vendor = "apple") {
             Self::check()
         } else {
@@ -177,13 +177,13 @@ impl HaveSha3 {
 /// ChaCha20-Poly1305 uses, as Armv9 cores such as Neoverse N2 and V2 and the
 /// Cortex-A710 and X2 on have, and Apple's do not.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HaveSve2(());
+pub struct HaveSve2(());
 
 impl HaveSve2 {
     /// Passes on a thread [`force_vg_contracts`] forced, whatever the CPU
     /// has, so that `admin/ct-binsec` checks the Rust around VG's stubbed
     /// SVE2 ChaCha20-Poly1305.
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         #[cfg(any(test, feature = "__test"))]
         if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
@@ -209,7 +209,7 @@ std::thread_local! {
 /// which it does not stub.
 #[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) fn force_vg_contracts() {
+pub fn force_vg_contracts() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's SVE2 routines, may force them"

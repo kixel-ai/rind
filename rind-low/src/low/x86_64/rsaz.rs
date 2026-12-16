@@ -27,10 +27,10 @@ use crate::low;
 /// it has AVX2, and lacks the BMI2 and ADX that the faster routines need, as
 /// aws-lc's `rsaz_avx2_preferred` decides.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Rsaz(HaveAvx2);
+pub struct Rsaz(HaveAvx2);
 
 impl Rsaz {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         if HaveBmi2Adx::check().is_some() {
             return None;
         }
@@ -46,7 +46,7 @@ impl Rsaz {
     /// The instruction trace and memory addresses depend on none of their
     /// values.
     #[inline(never)]
-    pub(crate) fn mod_exp(
+    pub fn mod_exp(
         self,
         z: &mut [u64; 16],
         x: &[u64; 16],

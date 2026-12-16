@@ -36,7 +36,7 @@ use crate::low::generic::edwards25519_msm::{non_adjacent_forms, top};
     clippy::indexing_slicing,
     reason = "i < 3 and j < 4, so 4 * i + j < 12"
 )]
-pub(crate) fn edwards25519_msm(
+pub fn edwards25519_msm(
     res: &mut [u64; 12],
     base: &[u64; 4],
     scalars: &[[u64; 4]; 2],

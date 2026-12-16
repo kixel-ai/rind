@@ -13,7 +13,7 @@
 
 /// Runs `f` as the region BINSEC checks, after a first run that fixes what
 /// rind sets up lazily, such as the CPU features it detects.
-pub(crate) fn checked<T>(f: impl Fn() -> T) -> T {
+pub fn checked<T>(f: impl Fn() -> T) -> T {
     core::hint::black_box(f());
     rind_ct_binsec_start();
     let r = core::hint::black_box(f());
@@ -26,21 +26,21 @@ pub(crate) fn checked<T>(f: impl Fn() -> T) -> T {
 /// them mutably.
 #[cfg(not(feature = "__ctgrind"))]
 #[inline]
-pub(crate) fn classify(value: *mut u8, len: usize) {
+pub fn classify(value: *mut u8, len: usize) {
     rind_ct_binsec_secret(value, len);
 }
 
 /// Marks the `len` bytes at `value` public, by a write of fresh public bytes.
 #[cfg(not(feature = "__ctgrind"))]
 #[inline]
-pub(crate) fn declassify(value: *mut u8, len: usize) {
+pub fn declassify(value: *mut u8, len: usize) {
     rind_ct_binsec_public(value, len);
 }
 
 /// A public length: `max` when run, and every length up to `max` at once
 /// under BINSEC, which then explores the path each takes.
 #[inline]
-pub(crate) fn length(max: usize) -> usize {
+pub fn length(max: usize) -> usize {
     rind_ct_binsec_length(max)
 }
 

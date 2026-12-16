@@ -18,7 +18,7 @@ use super::curve25519_ifma::Curve25519Ifma;
 macro_rules! mux {
     ($($name:ident / $alt:ident ($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {$(
         #[inline]
-        pub(crate) fn $name($($arg: $ty),*) $(-> $ret)? {
+        pub fn $name($($arg: $ty),*) $(-> $ret)? {
             match HaveBmi2Adx::check() {
                 Some(_) => super::$name::$name($($arg),*),
                 None => super::$alt::$alt($($arg),*),
@@ -68,7 +68,7 @@ mux! {
 /// point of small order. The AVX-IFMA tier is checked only without AVX-512
 /// IFMA, so the proofs of the AVX-512 tier need nothing of its check.
 #[inline]
-pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
+pub fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
     match Curve25519Ifma::check() {
         Some(ifma) => ifma.x25519(res, scalar, point),
         None => match (Curve25519AvxIfma::check(), HaveBmi2Adx::check()) {
@@ -81,7 +81,7 @@ pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[
 
 /// X25519's public key of `scalar`, little-endian words.
 #[inline]
-pub(crate) fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
+pub fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
     match (Curve25519Ifma::check(), HaveBmi2Adx::check()) {
         (Some(ifma), _) => ifma.x25519_base(res, scalar),
         (None, Some(_)) => super::curve25519_x25519base::curve25519_x25519base(res, scalar),
@@ -93,7 +93,7 @@ pub(crate) fn curve25519_x25519base(res: &mut [u64; 4], scalar: &[u64; 4]) {
 /// AVX2 backend where it measured faster than s2n-bignum's point routines
 /// ([`HaveAvx2::check_ed25519_verify`]).
 #[inline]
-pub(crate) fn edwards25519_msm(
+pub fn edwards25519_msm(
     res: &mut [u64; 12],
     base: &[u64; 4],
     scalars: &[[u64; 4]; 2],

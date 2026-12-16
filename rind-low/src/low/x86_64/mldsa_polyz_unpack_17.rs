@@ -39,7 +39,7 @@ use crate::low::macros::*;
 /// Unpacks polynomial z with 18-bit packed coefficients (GAMMA1 = 2^17),
 /// mapping packed [0, 2^18-1] to signed [-(2^17-1), 2^17] via GAMMA1 - x.
 #[inline(never)]
-pub(crate) fn mldsa_polyz_unpack_17(
+pub fn mldsa_polyz_unpack_17(
     r: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     b: &[u8; 576],
 ) {

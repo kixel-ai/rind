@@ -65,15 +65,17 @@ A primitive is checked five ways:
   It runs wherever the zeroing tests do, RSA key generation only in the
   nightly native and portable runs, and on wasm only for RSA-2048.
 
-Separately, `low::guard_pages` checks buffer bounds. It runs each kernel
+Separately, the guard page tests check buffer bounds. They run each kernel
 that takes a caller's slice (AES-GCM, ChaCha20-Poly1305, AES-CTR, AES-CBC,
 ChaCha20, the digests and their block functions, HMAC, the constant-time
 compare, and `zero_bytes`) with each slice against a `PROT_NONE` page, before and after,
 at every length up to 1100 bytes and, for the AEADs, 2000 to 2600 around
 AES-GCM's 512-bit kernel, so an access outside it faults. Valgrind
 cannot decode the fastest tiers and AddressSanitizer does not instrument
-assembly, so this is the only bounds check on them. It is an ordinary unit
-test on Unix, so it runs wherever the [tier table](#tiers) runs the tests;
+assembly, so this is the only bounds check on them. They are ordinary tests
+on Unix, so they run wherever the [tier table](#tiers) runs the tests:
+`rind-tests/tests/it/guard_pages.rs` through the public API, and rind-low's
+`low::guard_pages` for the block functions and `zero_bytes`, whose
 `planted_over_read_faults` shows a read one byte past either end kills a
 forked child.
 
@@ -221,7 +223,7 @@ A test whose oracle or checks would take nearly all its Miri time, such as
 safegcd's against num-bigint's inverses, runs natively first: `sh/miri.sh`
 lists it as replayed, and it records each case it drew with the checked
 answer. Under Miri it replays those cases, the same ones in number and kind
-it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
+it would draw, against rind's answers alone (`rind-low/src/test/replay.rs`).
 Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
@@ -632,7 +634,7 @@ secret names a zeroing test, or says why it has none.
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean: [the
   P-256 theorem](proofs/Rind/X86_64/VgP256Ct.lean) proves the leakage of verified-garbage's
   AVX-512 IFMA ECDH from exchangeIfma_scrubbed at 7768cb5e, including the registered scrub;
-  BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh`
+  BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `test::binsec::ct_binsec_p256_ifma_ecdh`
   (the Rust wrapper of that ECDH, the assembly stubbed by its contract),
   `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521`; qemu on loongarch64:
   `test::qemu::ct_qemu_ecdh`

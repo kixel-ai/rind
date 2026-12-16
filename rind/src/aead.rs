@@ -314,7 +314,7 @@ impl Drop for Sealer<'_> {
     }
 }
 
-rind_low::zeroable!(impl['a] Sealer<'a>);
+crate::zeroable!(impl['a] Sealer<'a>);
 
 impl fmt::Debug for Sealer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -561,7 +561,7 @@ impl Drop for Inner {
     }
 }
 
-rind_low::zeroable!(Inner => AesGcm(Expanded<AesGcm>));
+crate::zeroable!(Inner => AesGcm(Expanded<AesGcm>));
 
 /// A 96-bit nonce, which the caller promises seals only once under a key.
 ///

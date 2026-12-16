@@ -86,7 +86,7 @@ const MAX_WORDS: usize = 128;
 
 const MAX_PRIME_WORDS: usize = 32;
 
-    pub(crate) fn public(self, out: &mut [u8], pre: &[u64], e: &[u8], x: &[u8]) -> bool {
+    pub fn public(self, out: &mut [u8], pre: &[u64], e: &[u8], x: &[u8]) -> bool {
         // `vpmadd52luq` and `vpmadd52huq` multiply `x`, which may be secret.
         let _mcdt = low::Mcdt::enter();
         let k = out.len();
@@ -123,7 +123,7 @@ const MAX_PRIME_WORDS: usize = 32;
         token.fp16() || (self.w == 16 && token.is_desktop_zen5())
     }
 
-    pub(crate) fn crt(&self, out: &mut [u8], x: &[u8], dp: &[u8], dq: &[u8], qinv: &[u8]) -> bool {
+    pub fn crt(&self, out: &mut [u8], x: &[u8], dp: &[u8], dq: &[u8], qinv: &[u8]) -> bool {
         // `vpmadd52luq` and `vpmadd52huq` multiply the secrets.
         let _mcdt = low::Mcdt::enter();
         let w = self.w;
@@ -203,7 +203,7 @@ fn be_bytes(words: &[u64], out: &mut [u8]) {
 
 const MAX_WORDS: usize = 128;
 
-    pub(crate) fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
+    pub fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
         let k = n.len();
         let w = k.div_ceil(8);
         if !(64..=MAX_WORDS * 8).contains(&k) || pre.len() != 2 * w {

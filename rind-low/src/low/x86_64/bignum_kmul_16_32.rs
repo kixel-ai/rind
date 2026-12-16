@@ -32,7 +32,7 @@ use crate::low::macros::*;
 ///
 /// In this x86 code the final temporary space argument t is unused, but
 /// it is retained in the prototype above for API consistency with ARM.
-pub(crate) fn bignum_kmul_16_32(z: &mut [u64], x: &[u64], y: &[u64], t: &mut [u64; 32]) {
+pub fn bignum_kmul_16_32(z: &mut [u64], x: &[u64], y: &[u64], t: &mut [u64; 32]) {
     assert!(z.len() == 32);
     assert!(x.len() == 16);
     assert!(y.len() == 16);

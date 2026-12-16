@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_rsa_square_4_4() {
+pub unsafe extern "C" fn vg_rsa_square_4_4() {
     core::arch::naked_asm!(
         r".inst 0xf940180c,0xd344fd83,0xd28000e4,0x8a040184
 cbnz x3, 20f

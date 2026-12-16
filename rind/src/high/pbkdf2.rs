@@ -66,7 +66,7 @@ enum Keyed {
     Vg(ZeroableRef<hmac::Algorithm>, pbkdf2_vg::Key),
 }
 
-rind_low::zeroable!(Secret);
+crate::zeroable!(Secret);
 
 // Wipes the keys, the discriminant, and the space a smaller variant leaves
 // unused.

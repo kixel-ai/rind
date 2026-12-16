@@ -48,19 +48,19 @@ struct Htable([[u64; 2]; 16]);
 
 /// A BoringSSL AES-GCM kernel, with the GHASH key it was made for.
 #[derive(Clone)]
-pub(crate) struct VaesKernel {
+pub struct VaesKernel {
     htable: Htable,
     width: Width,
 }
 
 impl VaesKernel {
     /// The 256-bit kernel, for the GHASH key `h`.
-    pub(crate) fn avx2(h: u128, token: HaveVaesAvx2ForAesGcm) -> Self {
+    pub fn avx2(h: u128, token: HaveVaesAvx2ForAesGcm) -> Self {
         Self::new(h, Width::Avx2(token))
     }
 
     /// The 512-bit kernel, for the GHASH key `h`.
-    pub(crate) fn avx512(h: u128, token: HaveAvx512ForAesGcm) -> Self {
+    pub fn avx512(h: u128, token: HaveAvx512ForAesGcm) -> Self {
         Self::new(h, Width::Avx512(token))
     }
 
@@ -84,14 +84,14 @@ impl VaesKernel {
 
     /// The 512-bit kernel's table, H^16 down to H^1, which only
     /// `GhashTableAvx512`, the one holder of a 512-bit kernel, reads.
-    pub(crate) fn powers(&self) -> &[__m128i; 16] {
+    pub fn powers(&self) -> &[__m128i; 16] {
         // SAFETY: as `halves`'.
         unsafe { &*(&raw const self.htable).cast() }
     }
 
     /// H^8 down to H^1, which the PCLMULQDQ path multiplies by: the 256-bit
     /// kernel's first eight blocks, and the 512-bit kernel's last eight.
-    pub(crate) fn low_powers(&self) -> Clmul<'_> {
+    pub fn low_powers(&self) -> Clmul<'_> {
         let [first, last] = self.halves();
         match self.width {
             Width::Avx2(token) => Clmul::new(first, token.aes_hardware()),
@@ -108,7 +108,7 @@ impl VaesKernel {
 
     /// Encrypts (if `ENC`) or decrypts `inout` in place, from the counter
     /// block after `y0`, folding the ciphertext into `ghash`.
-    pub(crate) fn cipher<const ENC: bool>(
+    pub fn cipher<const ENC: bool>(
         &self,
         key: &HwKey,
         y0: &[u8; 16],

@@ -34,7 +34,7 @@ use crate::low::macros::*;
     clippy::arithmetic_side_effects,
     reason = "a u64 slice is at most isize::MAX / 8 words long, so sums and small multiples of lengths fit in usize"
 )]
-pub(crate) fn bignum_emontredc_8n(z: &mut [u64], m: &[u64], w: u64) -> u64 {
+pub fn bignum_emontredc_8n(z: &mut [u64], m: &[u64], w: u64) -> u64 {
     assert!(z.len() == m.len() * 2);
     assert!(m.len().is_multiple_of(8));
     // SAFETY: the arguments passed the assertions `bignum_emontredc_8n_unchecked` needs.

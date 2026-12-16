@@ -42,7 +42,7 @@ use crate::low::macros::*;
 ///
 /// Input a[256], z_012345[144], z_67[384] (signed 32-bit words); output a[256] (signed 32-bit words)
 #[inline(never)]
-pub(crate) fn mldsa_ntt(a: &mut [i32; 256], z_012345: &[i32; 144], z_67: &[i32; 384]) {
+pub fn mldsa_ntt(a: &mut [i32; 256], z_012345: &[i32; 144], z_67: &[i32; 384]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

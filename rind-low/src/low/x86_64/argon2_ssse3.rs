@@ -24,7 +24,7 @@ use crate::low::generic::argon2::{Argon2Block, Argon2Out};
     clippy::indexing_slicing,
     reason = "i < 8 and i < 64 index the 64 vectors of state and r, and 8 * i + 7 and 56 + i are below 64"
 )]
-pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+pub unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 64, so the 16 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
     let load = |block: *const Argon2Block, i: usize| unsafe {

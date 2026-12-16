@@ -49,7 +49,7 @@ use crate::low::macros::*;
 /// Like its ML-KEM counterpart, this is *not* a constant-time function. The
 /// time taken depends not only on the buffer size "buflen", but also how many
 /// elements of the buffer are needed to provide the 256 entries for the output.
-pub(crate) fn mldsa_rej_uniform_vartime(r: &mut [i32; 256], buf: &[u8], table: &[u8; 256]) -> u64 {
+pub fn mldsa_rej_uniform_vartime(r: &mut [i32; 256], buf: &[u8], table: &[u8; 256]) -> u64 {
     assert!(buf.len().is_multiple_of(24));
     // SAFETY: the arguments passed the assertions `mldsa_rej_uniform_vartime_unchecked` needs.
     unsafe { mldsa_rej_uniform_vartime_unchecked(r, buf, table) }

@@ -69,7 +69,7 @@ CPU that reads no input, modelled by hand, since the translation leaves
 Rust:
 
 ```rust
-pub(crate) fn sha3_keccak8x_available() -> bool {
+pub fn sha3_keccak8x_available() -> bool {
     #[cfg(rind_backend = "x86_64")]
     return super::super::x86_64::cpu::HaveAvx512Vl::check().is_some();
     #[cfg(not(rind_backend = "x86_64"))]

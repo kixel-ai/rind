@@ -4,29 +4,29 @@
 /// An extremely slow, by-the-book implementation.
 ///
 /// Useful as a test model for faster implementations.
-pub(crate) struct GhashTable {
+pub struct GhashTable {
     h: u128,
 }
 
 impl GhashTable {
-    pub(crate) fn new(h: u128) -> Self {
+    pub fn new(h: u128) -> Self {
         Self { h }
     }
 }
 
-pub(crate) struct Ghash<'a> {
+pub struct Ghash<'a> {
     table: &'a GhashTable,
     current: u128,
 }
 impl<'a> Ghash<'a> {
-    pub(crate) fn new(table: &'a GhashTable) -> Self {
+    pub fn new(table: &'a GhashTable) -> Self {
         Self { table, current: 0 }
     }
 
     /// Input `bytes` to the computation.
     ///
     /// `bytes` is zero-padded, if required.
-    pub(crate) fn add(&mut self, bytes: &[u8]) {
+    pub fn add(&mut self, bytes: &[u8]) {
         let (whole_blocks, remainder) = bytes.as_chunks::<16>();
 
         for chunk in whole_blocks {
@@ -44,7 +44,7 @@ impl<'a> Ghash<'a> {
         }
     }
 
-    pub(crate) fn into_bytes(self) -> [u8; 16] {
+    pub fn into_bytes(self) -> [u8; 16] {
         self.current.to_be_bytes()
     }
 
@@ -54,7 +54,7 @@ impl<'a> Ghash<'a> {
     }
 }
 
-pub(crate) fn mul(x: u128, y: u128) -> u128 {
+pub fn mul(x: u128, y: u128) -> u128 {
     let mut z = 0;
     let mut v = x;
 
@@ -79,7 +79,7 @@ const R: u128 = 0xe1000000_00000000_00000000_00000000;
 
 /// AES-GCM by the book, one block at a time, from the counter block `y0`
 /// under the block cipher `encrypt`: the ciphertext of `msg` and its tag.
-pub(crate) fn gcm_model(
+pub fn gcm_model(
     encrypt: impl Fn(&[u8; 16]) -> [u8; 16],
     y0: &[u8; 16],
     aad: &[u8],

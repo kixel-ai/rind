@@ -265,7 +265,7 @@ fn load_lane(r: &mut Fe1305x2, lane: usize, block: &[u8]) {
     r.v[lane + 8] = load32(&t[13..]);
 }
 
-pub(crate) struct Poly1305Neon {
+pub struct Poly1305Neon {
     r: Fe1305x2,
     h: Fe1305x2,
     c: Fe1305x2,
@@ -285,7 +285,7 @@ impl Poly1305Neon {
         clippy::arithmetic_side_effects,
         reason = "i <= 8, so i + 1 < 12 = r.v.len(), and i < 16, so 16 + i < 32 = key.len()"
     )]
-    pub(crate) fn new(key: &[u8; 32], _: HaveNeon) -> Self {
+    pub fn new(key: &[u8; 32], _: HaveNeon) -> Self {
         let mut r = Fe1305x2 { v: [0; 12] };
         r.v[0] = 0x3ffffff & load32(&key[0..]);
         r.v[2] = 0x3ffff03 & (load32(&key[3..]) >> 2);
@@ -318,7 +318,7 @@ impl Poly1305Neon {
         reason = "buf_used <= 32 = buf.len() always, so todo fits the buffer's free bytes; the routine returns \
                   left <= len, the bytes it left; the loop leaves input at most 32 bytes; i < 10 < 12 = v.len()"
     )]
-    pub(crate) fn add_bytes(&mut self, mut input: &[u8]) {
+    pub fn add_bytes(&mut self, mut input: &[u8]) {
         if self.buf_used != 0 {
             let todo = (self.buf.len() - self.buf_used).min(input.len());
             let (head, rest) = input.split_at(todo);
@@ -349,7 +349,7 @@ impl Poly1305Neon {
         clippy::arithmetic_side_effects,
         reason = "buf_used <= 32 = buf.len() always, and each i <= 9, so i + 1 < 12 = v.len()"
     )]
-    pub(crate) fn finish(mut self) -> [u8; 16] {
+    pub fn finish(mut self) -> [u8; 16] {
         addmulmod(&mut self.h, &self.precomp[0], &ZERO);
 
         if self.buf_used > 16 {

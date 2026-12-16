@@ -222,7 +222,7 @@ macro_rules! h {
 /// satisfy x * y <= 2^384 * p_384 (in particular this is true if we are in
 /// the "usual" case x < p_384 and y < p_384).
 #[inline(never)]
-pub(crate) fn bignum_montmul_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) {
+pub fn bignum_montmul_p384(z: &mut [u64; 6], x: &[u64; 6], y: &[u64; 6]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

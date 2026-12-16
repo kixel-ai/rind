@@ -50,7 +50,7 @@ use crate::low::macros::*;
 /// parameter is expected to point to a table of constants whose definitions
 /// can be found in the mlkem-native repo or our "tests/test.c".
 #[inline(never)]
-pub(crate) fn mlkem_mulcache_compute(
+pub fn mlkem_mulcache_compute(
     x: &mut crate::low::generic::mlkem::MlkemMulCache,
     a: &crate::low::generic::mlkem::MlkemPoly,
     qdata: &super::mlkem::QData,

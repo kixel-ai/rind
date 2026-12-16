@@ -6,17 +6,17 @@
 use crate::low::generic::mlkem::{MlkemMulCache, MlkemPoly};
 
 /// Forward number-theoretic transform from ML-KEM
-pub(crate) fn mlkem_ntt(a: &mut MlkemPoly) {
+pub fn mlkem_ntt(a: &mut MlkemPoly) {
     super::mlkem_ntt::mlkem_ntt(a, &NTT_ZETAS_01234.0, &NTT_ZETAS_56.0);
 }
 
 /// Inverse number-theoretic transform from ML-KEM
-pub(crate) fn mlkem_intt(a: &mut MlkemPoly) {
+pub fn mlkem_intt(a: &mut MlkemPoly) {
     super::mlkem_intt::mlkem_intt(a, &INTT_ZETAS_01234.0, &INTT_ZETAS_56.0);
 }
 
 /// Precompute the mulcache data for a polynomial in the NTT domain
-pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
+pub fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
     super::mlkem_mulcache_compute::mlkem_mulcache_compute(
         x,
         a,
@@ -29,19 +29,19 @@ pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
 /// set of polynomial coefficients to write.
 ///
 /// Returns the number of items of `r` written.
-pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
+pub fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
     super::mlkem_rej_uniform_vartime::mlkem_rej_uniform_vartime(r, input, &MLKEM_REJ_UNIFORM_TABLE)
 }
 
 /// `ByteEncode_4(Compress_4(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
+pub fn mlkem_compress_d4(r: &mut [u8; 128], a: &MlkemPoly) {
     // SAFETY: `r` and `a` are the sizes the routine writes and reads, and
     // rind requires NEON.
     unsafe { asm_call!(unsafe extern "C" mlkem_poly_compress_d4_aarch64_asm(r, a)) }
 }
 
 /// `ByteEncode_5(Compress_5(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
+pub fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`, and the table is the routine's.
     unsafe {
         asm_call!(unsafe extern "C" mlkem_poly_compress_d5_aarch64_asm(r, a, &COMPRESS_D5_TABLE))
@@ -49,13 +49,13 @@ pub(crate) fn mlkem_compress_d5(r: &mut [u8; 160], a: &MlkemPoly) {
 }
 
 /// `ByteEncode_10(Compress_10(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
+pub fn mlkem_compress_d10(r: &mut [u8; 320], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe { asm_call!(unsafe extern "C" mlkem_poly_compress_d10_aarch64_asm(r, a)) }
 }
 
 /// `ByteEncode_11(Compress_11(a))`, for `a` in `[0, Q)`.
-pub(crate) fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
+pub fn mlkem_compress_d11(r: &mut [u8; 352], a: &MlkemPoly) {
     // SAFETY: as for `mlkem_compress_d4`.
     unsafe { asm_call!(unsafe extern "C" mlkem_poly_compress_d11_aarch64_asm(r, a)) }
 }

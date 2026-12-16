@@ -26,28 +26,35 @@ use crate::low::ct;
 /// Proof that VG's P-256 runs here: the CPU has BMI2, ADX, AVX, and AVX2,
 /// and whether it has AVX-512 IFMA too.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct P256 {
+pub struct P256 {
     adx: HaveAdxForVg,
     ifma: Option<HaveIfmaForVgP256>,
 }
 
 impl P256 {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         Some(Self {
             adx: HaveAdxForVg::check()?,
             ifma: HaveIfmaForVgP256::check(),
         })
     }
 
+    /// Whether ECDH and verification run VG's AVX-512 IFMA variant, for
+    /// rind's BINSEC harness, which forces it.
+    #[cfg(any(test, feature = "__test"))]
+    pub fn ifma(self) -> bool {
+        self.ifma.is_some()
+    }
+
     /// [`Self::check`], where VG's public key derivation measured faster
     /// than rind's too: on Intel, and with AVX-512 IFMA (AMD's Zen 4 and 5).
-    pub(crate) fn check_public_key() -> Option<Self> {
+    pub fn check_public_key() -> Option<Self> {
         Self::check().filter(|vg| vg.ifma.is_some() || is_intel())
     }
 
     /// The public key `dG` of the private key `d`, big-endian, as an X9.62
     /// uncompressed point, or `None` if `d` is not in [1, n).
-    pub(crate) fn public_key(self, d: &[u8; 32]) -> Option<[u8; 65]> {
+    pub fn public_key(self, d: &[u8; 32]) -> Option<[u8; 65]> {
         let mut out = [0u8; 65];
         let mut scratch = Scratch::<1024>::new();
         // SAFETY: every pointer is to a distinct Rust object valid for its
@@ -67,14 +74,14 @@ impl P256 {
     /// The x-coordinate of `dQ`, big-endian, for the private key `d` and the
     /// peer's public key `peer`, an X9.62 uncompressed point, or `None` if
     /// `peer` is not a point on the curve or `d` is not in [1, n).
-    pub(crate) fn ecdh(self, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
+    pub fn ecdh(self, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
         ecdh(self.width(), d, peer)
     }
 
     /// Whether `sig`, `r` then `s`, is a valid ECDSA signature of the
     /// message representative `e` by `public`, an X9.62 uncompressed
     /// point, all big-endian. A `public` not on the curve verifies nothing.
-    pub(crate) fn verify(self, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {
+    pub fn verify(self, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {
         verify(self.width(), public, e, sig)
     }
 
@@ -206,32 +213,5 @@ mod tests {
 \xbc\xe6\xfa\xad\xa7\x17\x9e\x84\xf3\xb9\xca\xc2\xfc\x63\x25\x51";
         assert_eq!(vg.public_key(&[0; 32]), None);
         assert_eq!(vg.public_key(&n), None);
-    }
-
-    // VG's AVX-512 IFMA ECDH runs no instruction valgrind or BINSEC can. Its
-    // leakage is VG's proven contract, which `Rind.X86_64.VgP256Ct` imports;
-    // this checks the Rust around it, from rind's agreement API, as it runs
-    // where the CPU has IFMA: the test forces its CPU check, and
-    // `admin/ct-binsec` stubs the routine by its contract (`CONTRACTS`), so
-    // that its shared secret is fresh secrets and a secret byte of the peer's
-    // key it is given fails. The region loads a private key, whose public key
-    // VG's ADX routine derives, and agrees with G. Verification takes no
-    // secret.
-    #[test]
-    #[ignore = "admin/ct-binsec runs it under BINSEC"]
-    fn ct_binsec_p256_ifma_ecdh() {
-        use crate::agreement::{ECDH_P256, PrivateKey};
-
-        crate::low::force_vg_contracts();
-        let vg = P256::check().expect("BMI2, ADX, AVX, and AVX2");
-        assert!(
-            matches!(vg.width(), Width::Ifma(_)),
-            "the IFMA check is forced"
-        );
-        crate::low::ct_binsec::checked(|| {
-            let scalar = ct::into_secret([1u8; 32]);
-            let key = PrivateKey::from_scalar(&ECDH_P256, &scalar).unwrap();
-            core::hint::black_box(key.agree(&G).is_ok())
-        });
     }
 }

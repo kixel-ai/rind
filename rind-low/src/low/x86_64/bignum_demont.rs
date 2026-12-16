@@ -124,7 +124,7 @@ macro_rules! jshort {
 /// Does z := (x / 2^{64k}) mod m, hence mapping out of Montgomery domain.
 /// In other words, this is a k-fold Montgomery reduction with same-size input.
 /// This can handle almost-Montgomery inputs, i.e. any k-digit bignum.
-pub(crate) fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
+pub fn bignum_demont(z: &mut [u64], x: &[u64], m: &[u64]) {
     assert!(z.len() == x.len());
     assert!(z.len() == m.len());
     // SAFETY: the arguments passed the assertions `bignum_demont_unchecked` needs.

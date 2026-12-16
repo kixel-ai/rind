@@ -26,7 +26,7 @@ use super::cpu::HaveBmi2Adx;
 
 /// `z = x * y / 2^(64k) mod m`, for `x` and `y` below `m`, where `k` is the
 /// length of each and `n0` is `-m^-1 mod 2^64`.
-pub(crate) fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
+pub fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     assert!(z.len() == m.len() && x.len() == m.len() && y.len() == m.len());
     match (HaveBmi2Adx::check(), m.len()) {
         (Some(_), 16 | 32) => karatsuba_mul(z, x, y, m, n0),
@@ -38,7 +38,7 @@ pub(crate) fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) 
 
 /// `z = x^2 / 2^(64k) mod m`, for `x` below `m`, where `k` is the length of
 /// each and `n0` is `-m^-1 mod 2^64`.
-pub(crate) fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
+pub fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
     assert!(z.len() == m.len() && x.len() == m.len());
     match (HaveBmi2Adx::check(), m.len()) {
         (Some(_), 16 | 32) => karatsuba_sqr(z, x, m, n0),

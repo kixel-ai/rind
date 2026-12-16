@@ -16,10 +16,10 @@ use crate::low;
 /// A polynomial's coefficients, aligned for the vector routines.
 #[derive(Clone, Copy, Debug)]
 #[repr(C, align(32))]
-pub(crate) struct MldsaPoly(pub(crate) [i32; 256]);
+pub struct MldsaPoly(pub [i32; 256]);
 
 impl MldsaPoly {
-    pub(crate) const ZERO: Self = Self([0; 256]);
+    pub const ZERO: Self = Self([0; 256]);
 }
 
 crate::zeroable!(MldsaPoly);
@@ -27,13 +27,13 @@ crate::zeroable!(MldsaPoly);
 /// `polys` as the `L` polynomials s2n-bignum's multiply-accumulate routines
 /// read back to back.
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) fn rows<const L: usize>(polys: &[MldsaPoly]) -> &[MldsaPoly; L] {
+pub fn rows<const L: usize>(polys: &[MldsaPoly]) -> &[MldsaPoly; L] {
     polys
         .try_into()
         .expect("callers dispatch on polys.len(), passing it as L")
 }
 
-pub(crate) const Q: i32 = 8380417;
+pub const Q: i32 = 8380417;
 const GAMMA2_88: i32 = (Q - 1) / 88;
 const GAMMA2_32: i32 = (Q - 1) / 32;
 
@@ -96,7 +96,7 @@ fn negative_mask(a: i32) -> i32 {
     clippy::arithmetic_side_effects,
     reason = "len is a power of two at most 128, so 2 * len <= 256, and k counts the 255 blocks of all levels from 1, ending at 255 < ZETAS.len()"
 )]
-pub(crate) fn mldsa_ntt(a: &mut MldsaPoly) {
+pub fn mldsa_ntt(a: &mut MldsaPoly) {
     let mut k = 1;
     let mut len = 128;
     while len >= 1 {
@@ -121,7 +121,7 @@ pub(crate) fn mldsa_ntt(a: &mut MldsaPoly) {
     clippy::arithmetic_side_effects,
     reason = "len is a power of two at most 128, so 2 * len <= 256, and k counts the 255 blocks of all levels down from 255, ending at 1"
 )]
-pub(crate) fn mldsa_intt(a: &mut MldsaPoly) {
+pub fn mldsa_intt(a: &mut MldsaPoly) {
     // mont^2 / 256
     const F: i32 = 41978;
     let mut k = 255;
@@ -146,10 +146,10 @@ pub(crate) fn mldsa_intt(a: &mut MldsaPoly) {
 
 /// Permutes NTT-domain coefficients into the order the forward transform
 /// produces. Natural order needs nothing.
-pub(crate) fn mldsa_nttunpack(_a: &mut MldsaPoly) {}
+pub fn mldsa_nttunpack(_a: &mut MldsaPoly) {}
 
 /// `c = a * b * 2^-32` coefficient-wise, for `|a|, |b| < 9q`, giving `|c| < q`.
-pub(crate) fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
+pub fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
     for ((c, a), b) in c.0.iter_mut().zip(a.0.iter()).zip(b.0.iter()) {
         *c = fqmul(*a, *b);
     }
@@ -161,7 +161,7 @@ pub(crate) fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
     clippy::indexing_slicing,
     reason = "j < 256, the length of c and of each polynomial"
 )]
-pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[MldsaPoly]) {
+pub fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[MldsaPoly]) {
     assert_eq!(a.len(), b.len());
     for (j, c) in c.0.iter_mut().enumerate() {
         let mut t = 0i64;
@@ -180,7 +180,7 @@ pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[Mldsa
     reason = "Aeneas translates no iterator adapter"
 )]
 #[expect(clippy::indexing_slicing, reason = "j < 256, the length of a")]
-pub(crate) fn mldsa_reduce(a: &mut MldsaPoly) {
+pub fn mldsa_reduce(a: &mut MldsaPoly) {
     for j in 0..a.0.len() {
         let t = a.0[j].wrapping_add(1 << 22) >> 23;
         a.0[j] = a.0[j].wrapping_sub(t.wrapping_mul(Q));
@@ -188,7 +188,7 @@ pub(crate) fn mldsa_reduce(a: &mut MldsaPoly) {
 }
 
 /// Adds `q` to each negative coefficient, mapping `(-q, q)` to `[0, q)`.
-pub(crate) fn mldsa_caddq(a: &mut MldsaPoly) {
+pub fn mldsa_caddq(a: &mut MldsaPoly) {
     for c in a.0.iter_mut() {
         *c = c.wrapping_add(negative_mask(*c) & Q);
     }
@@ -196,7 +196,7 @@ pub(crate) fn mldsa_caddq(a: &mut MldsaPoly) {
 
 /// 1 if any coefficient's magnitude is at least `bound`, else 0. Its time
 /// does not depend on the coefficients.
-pub(crate) fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
+pub fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
     let bound = bound as i32;
     let mut t = 0;
     for c in a.0.iter() {
@@ -237,12 +237,12 @@ fn decompose<const GAMMA2: i32>(a1: &mut [i32; 256], a0: &mut [i32; 256]) {
 }
 
 /// [`decompose`] for `gamma2 = (q - 1) / 32`.
-pub(crate) fn mldsa_decompose_32(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
+pub fn mldsa_decompose_32(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
     decompose::<GAMMA2_32>(&mut a1.0, &mut a0.0);
 }
 
 /// [`decompose`] for `gamma2 = (q - 1) / 88`.
-pub(crate) fn mldsa_decompose_88(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
+pub fn mldsa_decompose_88(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
     decompose::<GAMMA2_88>(&mut a1.0, &mut a0.0);
 }
 
@@ -281,17 +281,17 @@ fn use_hint<const GAMMA2: i32>(a: &mut [i32; 256], h: &[i32; 256]) {
 }
 
 /// [`use_hint`] for `gamma2 = (q - 1) / 32`.
-pub(crate) fn mldsa_poly_use_hint_32(a: &mut MldsaPoly, h: &MldsaPoly) {
+pub fn mldsa_poly_use_hint_32(a: &mut MldsaPoly, h: &MldsaPoly) {
     use_hint::<GAMMA2_32>(&mut a.0, &h.0);
 }
 
 /// [`use_hint`] for `gamma2 = (q - 1) / 88`.
-pub(crate) fn mldsa_poly_use_hint_88(a: &mut MldsaPoly, h: &MldsaPoly) {
+pub fn mldsa_poly_use_hint_88(a: &mut MldsaPoly, h: &MldsaPoly) {
     use_hint::<GAMMA2_88>(&mut a.0, &h.0);
 }
 
 /// Unpacks 18-bit fields `t` into `2^17 - t`.
-pub(crate) fn mldsa_polyz_unpack_17(r: &mut MldsaPoly, b: &[u8; 576]) {
+pub fn mldsa_polyz_unpack_17(r: &mut MldsaPoly, b: &[u8; 576]) {
     const GAMMA1: i32 = 1 << 17;
     for (r, b) in
         r.0.as_chunks_mut::<4>()
@@ -311,7 +311,7 @@ pub(crate) fn mldsa_polyz_unpack_17(r: &mut MldsaPoly, b: &[u8; 576]) {
 }
 
 /// Unpacks 20-bit fields `t` into `2^19 - t`.
-pub(crate) fn mldsa_polyz_unpack_19(r: &mut MldsaPoly, b: &[u8; 640]) {
+pub fn mldsa_polyz_unpack_19(r: &mut MldsaPoly, b: &[u8; 640]) {
     const GAMMA1: i32 = 1 << 19;
     for (r, b) in
         r.0.as_chunks_mut::<2>()
@@ -340,7 +340,7 @@ pub(crate) fn mldsa_polyz_unpack_19(r: &mut MldsaPoly, b: &[u8; 640]) {
     clippy::arithmetic_side_effects,
     reason = "i + 2 < buf.len() and ctr < 256 = r.len() at each read and write, and i and ctr stay below them"
 )]
-pub(crate) fn mldsa_rej_uniform_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
+pub fn mldsa_rej_uniform_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
     let mut ctr = offset;
     let mut i = 0;
     while ctr < r.0.len() && i + 3 <= buf.len() {
@@ -407,7 +407,7 @@ fn eta_map<const ETA: u32>(t: u32) -> i32 {
 }
 
 /// [`rej_eta`] for `eta = 2`.
-pub(crate) fn mldsa_rej_uniform_eta2_vartime(
+pub fn mldsa_rej_uniform_eta2_vartime(
     r: &mut MldsaPoly,
     offset: usize,
     buf: &[u8],
@@ -416,7 +416,7 @@ pub(crate) fn mldsa_rej_uniform_eta2_vartime(
 }
 
 /// [`rej_eta`] for `eta = 4`.
-pub(crate) fn mldsa_rej_uniform_eta4_vartime(
+pub fn mldsa_rej_uniform_eta4_vartime(
     r: &mut MldsaPoly,
     offset: usize,
     buf: &[u8],

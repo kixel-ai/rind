@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_aes_gcm_seal_blocks_prepared_vaes_vpclmul_avx512() {
+pub unsafe extern "sysv64" fn vg_aes_gcm_seal_blocks_prepared_vaes_vpclmul_avx512() {
     core::arch::naked_asm!(
         r#".byte 0x49,0x83,0xf9,0x10
 jb 20f

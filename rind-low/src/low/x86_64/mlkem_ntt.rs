@@ -36,7 +36,7 @@ use crate::low::macros::*;
 /// table of constants whose definitions can be found in the mlkem-native
 /// repo or our "tests/test.c".
 #[inline(never)]
-pub(crate) fn mlkem_ntt(
+pub fn mlkem_ntt(
     a: &mut crate::low::generic::mlkem::MlkemPoly,
     qdata: &super::mlkem::QData,
 ) {

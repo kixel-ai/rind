@@ -7,13 +7,13 @@
 
 /// The seed `admin/ct-sde` sets for this run, from which the test derives
 /// every secret it passes to the traced code.
-pub(crate) fn seed() -> u64 {
+pub fn seed() -> u64 {
     let seed = std::env::var("RIND_CT_SDE_SEED").expect("run by admin/ct-sde");
     u64::from_str_radix(&seed, 16).unwrap()
 }
 
 /// Runs `f` between the SSC marks that start and stop SDE's trace.
-pub(crate) fn traced<T>(f: impl FnOnce() -> T) -> T {
+pub fn traced<T>(f: impl FnOnce() -> T) -> T {
     mark::<0x5243_0001>();
     let r = core::hint::black_box(f());
     mark::<0x5243_0002>();

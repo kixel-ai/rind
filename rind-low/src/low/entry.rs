@@ -3,15 +3,18 @@
 
 use super::{enter_cpu_state, leave_cpu_state};
 
-#[cfg(all(debug_assertions, not(test), rind_std))]
+// Unit tests, rind's (`__test`) as well as this crate's, call internals with
+// no public function above them, so they don't count `Entry`s, but do count
+// secret ones. A build that also compiles rind's unit tests unifies `__test`
+// into the integration tests it links, which then skip the `Entry` check too.
+#[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
 std::thread_local! {
-    // This thread's live `Entry`s, for `Entry::assert_held`. Unit tests call
-    // internals with no public function above them, so they don't count, and
-    // a target without an OS has no threads to count per.
+    // This thread's live `Entry`s, for `Entry::assert_held`. A target
+    // without an OS has no threads to count per.
     static HELD: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-#[cfg(all(test, debug_assertions))]
+#[cfg(all(any(test, feature = "__test"), debug_assertions))]
 std::thread_local! {
     // Count secret entries independently of the integration-test entry check.
     static SECRET_HELD: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
@@ -21,7 +24,7 @@ std::thread_local! {
 ///
 /// Trivial conversions, accessors (ie, functions which do no actual computation)
 /// need not.
-pub(crate) struct Entry {
+pub struct Entry {
     secret: bool,
     cpu_state: u32,
     // On x86 the portable backend's arithmetic may compile to any of the
@@ -40,8 +43,8 @@ impl Entry {
     ///
     /// Public functions have no secret data in their arguments or return values.
     #[must_use]
-    pub(crate) fn new_public() -> Self {
-        #[cfg(all(debug_assertions, not(test), rind_std))]
+    pub fn new_public() -> Self {
+        #[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
         #[expect(
             clippy::arithmetic_side_effects,
             reason = "one count per live Entry, which the stack bounds far below usize::MAX"
@@ -65,11 +68,11 @@ impl Entry {
     /// (directly, or transitively).
     #[must_use]
     #[inline(always)]
-    pub(crate) fn new_secret() -> Self {
+    pub fn new_secret() -> Self {
         let cpu_state = enter_cpu_state();
-        #[cfg(all(test, debug_assertions))]
+        #[cfg(all(any(test, feature = "__test"), debug_assertions))]
         SECRET_HELD.set(SECRET_HELD.get() + 1);
-        #[cfg(all(debug_assertions, not(test), rind_std))]
+        #[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
         #[expect(
             clippy::arithmetic_side_effects,
             reason = "one count per live Entry, which the stack bounds far below usize::MAX"
@@ -91,16 +94,16 @@ impl Entry {
     ///
     /// Primitives that make no `Entry` of their own call this, so a test
     /// reaching one through a public function that skipped its `Entry` fails.
-    pub(crate) fn assert_held() {
-        #[cfg(all(debug_assertions, not(test), rind_std))]
+    pub fn assert_held() {
+        #[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
         assert!(HELD.get() > 0, "computing outside an `Entry`");
     }
 
     /// In debug test builds, checks that a secret entry spans the copy.
     #[inline]
     #[track_caller]
-    pub(crate) fn assert_secret_held() {
-        #[cfg(all(test, debug_assertions))]
+    pub fn assert_secret_held() {
+        #[cfg(all(any(test, feature = "__test"), debug_assertions))]
         assert!(SECRET_HELD.get() > 0, "copying outside a secret entry");
     }
 }
@@ -108,14 +111,14 @@ impl Entry {
 impl Drop for Entry {
     #[inline(always)]
     fn drop(&mut self) {
-        #[cfg(all(debug_assertions, not(test), rind_std))]
+        #[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
         #[expect(
             clippy::arithmetic_side_effects,
             reason = "this Entry's constructor counted it, so the count is at least one"
         )]
         HELD.set(HELD.get() - 1);
         if self.secret {
-            #[cfg(all(test, debug_assertions))]
+            #[cfg(all(any(test, feature = "__test"), debug_assertions))]
             SECRET_HELD.set(SECRET_HELD.get() - 1);
             leave_cpu_state(self.cpu_state);
         }

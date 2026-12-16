@@ -45,7 +45,37 @@ extern crate alloc;
 ///
 /// Examples: elliptic curve field operations,
 /// bignum arithmetic.
+#[cfg(not(rind_charon))]
 use rind_low::low;
+#[cfg(not(rind_charon))]
+use rind_low::zeroable;
+
+// `admin/prove` compiles rind-low's module in place under `--cfg rind_charon`,
+// so Charon names its items `low::...`, as the Lean proofs do, rather than
+// `rind_low::low::...`. That build is for proofs, never for shipping.
+#[cfg(rind_charon)]
+#[path = "../../rind-low/src/low/mod.rs"]
+#[allow(
+    unsafe_code,
+    unreachable_pub,
+    missing_docs,
+    unexpected_cfgs,
+    reason = "rind-low's own code, checked under rind-low's lints"
+)]
+mod low;
+
+// As rind-low's crate root has it, for the `rind_charon` build.
+#[cfg(all(
+    rind_charon,
+    rind_std,
+    any(
+        debug_assertions,
+        rind_cpu_disable,
+        rind_abi_check,
+        rind_backend = "aarch64"
+    )
+))]
+extern crate std;
 
 /// Mid-level APIs.
 ///

@@ -27,7 +27,7 @@ use crate::low::macros::*;
 /// Returns 1 if any coefficient has absolute value >= bound, 0 otherwise.
 /// Input a[256] (signed 32-bit words), bound (unsigned 32-bit).
 #[inline(never)]
-pub(crate) fn mldsa_chknorm(a: &[i32; 256], bound: u64) -> u64 {
+pub fn mldsa_chknorm(a: &[i32; 256], bound: u64) -> u64 {
     let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {

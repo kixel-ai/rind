@@ -349,7 +349,7 @@ impl<P: Params> AsRef<[u8]> for PublicKey<P> {
 }
 
 // Bytes, and a kept expansion that all-zero bytes leave unbuilt.
-rind_low::zeroable!(impl[P: Params] PublicKey<P>);
+crate::zeroable!(impl[P: Params] PublicKey<P>);
 
 impl<P: Params> KeyPair<P> {
     /// Generates a key pair from the system random source, and its public
@@ -494,7 +494,7 @@ impl<P: Params> Drop for KeyPair<P> {
     }
 }
 
-rind_low::zeroable!(impl[P: Params] KeyPair<P>);
+crate::zeroable!(impl[P: Params] KeyPair<P>);
 
 /// `tr`, the hash of public key `pk` that `mu` binds in.
 pub(crate) fn tr(pk: &[u8]) -> [u8; TR_LEN] {

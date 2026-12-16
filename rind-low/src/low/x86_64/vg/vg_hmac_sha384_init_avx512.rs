@@ -18,7 +18,7 @@
 /// * None of `inner`, `outer` and `key` may overlap the return address on the stack or the 3136 bytes of stack below it, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `avx`, `avx2`, `bmi1`, `bmi2`, `avx512f` and `avx512vl` target features.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_hmac_sha384_init_avx512(inner: *mut [u8; 192], outer: *mut [u8; 192], key: *const u8, key_len: usize) {
+pub unsafe extern "sysv64" fn vg_hmac_sha384_init_avx512(inner: *mut [u8; 192], outer: *mut [u8; 192], key: *const u8, key_len: usize) {
     core::arch::naked_asm!(
         r#".byte 0x48,0x81,0xf9,0x81,0x00,0x00,0x00
 jae 20f

@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_zeroize_core() {
+pub unsafe extern "sysv64" fn vg_zeroize_core() {
     core::arch::naked_asm!(
         r#".byte 0x48,0xc7,0xc0,0x00,0x00,0x00,0x00,0x48,0x89,0xf2,0x48,0xc1,0xea,0x05,0x48,0x83
 .byte 0xfa,0x00

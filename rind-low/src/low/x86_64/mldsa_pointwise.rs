@@ -92,7 +92,7 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_8XQ {
 ///   - 8xQINV: Eight copies of Q^(-1) mod 2^32 for Montgomery multiplication
 ///   - 8xQ: Eight copies of Q for the reduction step
 #[inline(never)]
-pub(crate) fn mldsa_pointwise(
+pub fn mldsa_pointwise(
     c: &mut crate::low::generic::mldsa_poly::MldsaPoly,
     a: &crate::low::generic::mldsa_poly::MldsaPoly,
     b: &crate::low::generic::mldsa_poly::MldsaPoly,

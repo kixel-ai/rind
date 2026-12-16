@@ -63,7 +63,7 @@ use crate::low::macros::*;
 /// Output:
 /// return value (uint64_t)       — number of coefficients written (<= 256)
 #[inline(never)]
-pub(crate) fn mldsa_rej_uniform_eta2_vartime(
+pub fn mldsa_rej_uniform_eta2_vartime(
     r: &mut [i32; 256],
     buf: &[u8; 136],
     table: &[i8; 4096],

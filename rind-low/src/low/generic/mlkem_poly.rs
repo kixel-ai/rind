@@ -94,7 +94,7 @@ fn ntt_layer(r: &mut MlkemPoly, k: usize, len: usize, chunk: usize, tile: usize)
 
 /// Forward number-theoretic transform from ML-KEM, in natural order: seven
 /// layers, each `chunk` and `tile` measured fastest on x86_64 without AVX2.
-pub(crate) fn mlkem_ntt(r: &mut MlkemPoly) {
+pub fn mlkem_ntt(r: &mut MlkemPoly) {
     ntt_layer(r, 1, 128, 256, 16);
     ntt_layer(r, 2, 64, 128, 16);
     ntt_layer(r, 4, 32, 64, 16);
@@ -136,7 +136,7 @@ fn intt_layer(r: &mut MlkemPoly, k: usize, len: usize, chunk: usize, tile: usize
 
 /// Inverse number-theoretic transform from ML-KEM, in natural order, mapping
 /// the result into the Montgomery domain: seven layers, as `mlkem_ntt`.
-pub(crate) fn mlkem_intt(r: &mut MlkemPoly) {
+pub fn mlkem_intt(r: &mut MlkemPoly) {
     const F: i16 = 1441; // 2^32 / 128 mod q
     for x in r.0.iter_mut() {
         *x = fqmul(*x, F);
@@ -156,7 +156,7 @@ pub(crate) fn mlkem_intt(r: &mut MlkemPoly) {
     clippy::arithmetic_side_effects,
     reason = "i < 64, so 64 + i < 128 = ZETAS.len(), 2 * i + 1 < 128, and 4 * i + 3 < 256"
 )]
-pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
+pub fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
     for i in 0..64 {
         let zeta = ZETAS[64 + i];
         x.0[2 * i] = fqmul(a.0[4 * i + 1], zeta);
@@ -166,7 +166,7 @@ pub(crate) fn mlkem_mulcache_compute(x: &mut MlkemMulCache, a: &MlkemPoly) {
 
 /// Scalar product of 2-element polynomial vectors in the NTT domain, with
 /// the mulcache `bt` of `b`.
-pub(crate) fn mlkem_basemul_k2(
+pub fn mlkem_basemul_k2(
     r: &mut MlkemPoly,
     a: &[MlkemPoly; 2],
     b: &[MlkemPoly; 2],
@@ -177,7 +177,7 @@ pub(crate) fn mlkem_basemul_k2(
 
 /// Scalar product of 3-element polynomial vectors in the NTT domain, with
 /// the mulcache `bt` of `b`.
-pub(crate) fn mlkem_basemul_k3(
+pub fn mlkem_basemul_k3(
     r: &mut MlkemPoly,
     a: &[MlkemPoly; 3],
     b: &[MlkemPoly; 3],
@@ -188,7 +188,7 @@ pub(crate) fn mlkem_basemul_k3(
 
 /// Scalar product of 4-element polynomial vectors in the NTT domain, with
 /// the mulcache `bt` of `b`.
-pub(crate) fn mlkem_basemul_k4(
+pub fn mlkem_basemul_k4(
     r: &mut MlkemPoly,
     a: &[MlkemPoly; 4],
     b: &[MlkemPoly; 4],
@@ -229,7 +229,7 @@ fn basemul<const K: usize>(
 }
 
 /// Canonical reduction of polynomial coefficients for ML-KEM, to `0..q`.
-pub(crate) fn mlkem_reduce(r: &mut MlkemPoly) {
+pub fn mlkem_reduce(r: &mut MlkemPoly) {
     for x in r.0.iter_mut() {
         let t = barrett_reduce(*x);
         // The mask is hidden so the conditional add cannot become a branch on
@@ -239,7 +239,7 @@ pub(crate) fn mlkem_reduce(r: &mut MlkemPoly) {
 }
 
 /// Conversion of ML-KEM polynomial coefficients to Montgomery form.
-pub(crate) fn mlkem_tomont(r: &mut MlkemPoly) {
+pub fn mlkem_tomont(r: &mut MlkemPoly) {
     const F: i16 = 1353; // 2^32 mod q
     for x in r.0.iter_mut() {
         *x = fqmul(*x, F);
@@ -252,7 +252,7 @@ pub(crate) fn mlkem_tomont(r: &mut MlkemPoly) {
     clippy::arithmetic_side_effects,
     reason = "i < 128, so 3 * i + 2 < 384 and 2 * i + 1 < 256"
 )]
-pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
+pub fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
     for i in 0..128 {
         let (t0, t1) = (a.0[2 * i] as u16, a.0[2 * i + 1] as u16);
         r[3 * i] = t0 as u8;
@@ -270,7 +270,7 @@ pub(crate) fn mlkem_tobytes(r: &mut [u8; 384], a: &MlkemPoly) {
     clippy::arithmetic_side_effects,
     reason = "the loop runs while ctr < 256 = r.len() and pos + 3 <= input.len(), and the second write checks ctr first, so each index is in bounds"
 )]
-pub(crate) fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
+pub fn mlkem_rej_uniform_vartime(r: &mut MlkemPoly, input: &[u8]) -> u64 {
     let mut ctr = 0;
     let mut pos = 0;
     while ctr < 256 && pos + 3 <= input.len() {

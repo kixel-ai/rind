@@ -49,7 +49,7 @@ use crate::low::macros::*;
 /// the mlkem-native repo (mlkem/native/aarch64/src/aarch64_zetas.c) or
 /// our "tests/test.c", as "mulcache_zetas" and "mulcache_zetas_twisted"
 #[inline(never)]
-pub(crate) fn mlkem_mulcache_compute(
+pub fn mlkem_mulcache_compute(
     x: &mut crate::low::generic::mlkem::MlkemMulCache,
     a: &crate::low::generic::mlkem::MlkemPoly,
     z: &[i16; 128],

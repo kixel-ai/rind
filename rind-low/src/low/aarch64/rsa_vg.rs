@@ -21,11 +21,11 @@ const MAX_WORDS: usize = 128;
 /// Proof that VG's routine runs for a modulus, as it does for every one on
 /// every aarch64 CPU.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Precompute(());
+pub struct Precompute(());
 
 impl Precompute {
     /// For a modulus of any bit length.
-    pub(crate) fn check(_bits: usize) -> Option<Self> {
+    pub fn check(_bits: usize) -> Option<Self> {
         Some(Self(()))
     }
 
@@ -41,7 +41,7 @@ impl Precompute {
         reason = "w = k.div_ceil(8) <= k = n.len(), so 2 * w fits in usize, and past the range check w <= MAX_WORDS, \
                   so 8 * w + 48 is small"
     )]
-    pub(crate) fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
+    pub fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
         let k = n.len();
         let w = k.div_ceil(8);
         if !(64..=MAX_WORDS * 8).contains(&k) || pre.len() != 2 * w {

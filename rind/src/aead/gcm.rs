@@ -99,7 +99,7 @@ impl Drop for Key {
     }
 }
 
-rind_low::zeroable!(Key);
+crate::zeroable!(Key);
 
 impl fmt::Debug for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

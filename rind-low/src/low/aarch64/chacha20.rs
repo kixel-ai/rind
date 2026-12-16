@@ -34,7 +34,7 @@ use super::vg::vg_chacha20_apply_neon::vg_chacha20_apply_neon;
 use super::vg::vg_chacha20_apply_sve2::vg_chacha20_apply_sve2;
 use super::vg::vg_chacha20_init::vg_chacha20_init;
 
-pub(crate) struct ChaCha20 {
+pub struct ChaCha20 {
     /// As little-endian words, which on aarch64 are also the bytes VG reads.
     key: [u32; 8],
     /// The block counter, then the 96-bit nonce.
@@ -64,7 +64,7 @@ fn words<const B: usize, const W: usize>(bytes: &[u8; B]) -> [u32; W] {
 
 impl ChaCha20 {
     /// `nonce` is the little-endian block counter followed by the 96-bit nonce.
-    pub(crate) fn new(key: &[u8; 32], nonce: &[u8; 16]) -> Self {
+    pub fn new(key: &[u8; 32], nonce: &[u8; 16]) -> Self {
         Self {
             key: words(key),
             counter_nonce: words(nonce),
@@ -77,7 +77,7 @@ impl ChaCha20 {
     ///
     /// The 32-bit counter must not pass 2^32 - 1, which callers rule out
     /// with `mid::chacha20::check_counter`.
-    pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
+    pub fn cipher(&mut self, buffer: &mut [u8]) {
         // VG's routines run at the lengths where they took less time than
         // rind's code at VG `7768cb5e`, in an interleaved sweep of every
         // length to 2112 bytes: its SVE2 routine where it did on a Neoverse

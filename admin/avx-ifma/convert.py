@@ -35,7 +35,7 @@ m = re.search(r'naked_asm!\(\s*r#"(.*?)"#,(.*?)\n    \)\n\}', src, re.DOTALL)
 body, tail = m.group(1), m.group(2)
 syms = dict(re.findall(r"(\w+) = sym super::(\w+)::\w+", tail))
 sig = (
-    re.search(r'(pub\(crate\) unsafe extern "sysv64" fn \w+\([^)]*\)[^{]*)\{', src)
+    re.search(r'(pub unsafe extern "sysv64" fn \w+\([^)]*\)[^{]*)\{', src)
     .group(1)
     .strip()
 )

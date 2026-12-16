@@ -98,7 +98,7 @@ core::arch::global_asm!(
 /// Keccak-f[1600] on one state.
 ///
 /// `_rc` is Keccak-f's round constants, which the assembly carries itself.
-pub(crate) fn sha3_keccak_f1600(a: &mut [u64; 25], _rc: &[u64; 24]) {
+pub fn sha3_keccak_f1600(a: &mut [u64; 25], _rc: &[u64; 24]) {
     match HaveNeon::check() {
         Some(neon) => permute_neon(neon, a),
         None => permute_int(a),
@@ -106,12 +106,12 @@ pub(crate) fn sha3_keccak_f1600(a: &mut [u64; 25], _rc: &[u64; 24]) {
 }
 
 /// Keccak-f[1600] on all four states in `a`, one at a time.
-pub(crate) fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
+pub fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     sha3_keccak_nof4_f1600::<4>(a, rc)
 }
 
 /// Keccak-f[1600] on the first `N` states in `a`, one at a time.
-pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], _rc: &[u64; 24]) {
+pub fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], _rc: &[u64; 24]) {
     const { assert!(N <= 4) };
     match HaveNeon::check() {
         Some(neon) => a.iter_mut().take(N).for_each(|a| permute_neon(neon, a)),

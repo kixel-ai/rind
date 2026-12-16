@@ -57,7 +57,7 @@ macro_rules! reduce {
 }
 
 #[derive(Clone)]
-pub(crate) enum GhashTable {
+pub enum GhashTable {
     Clmul(ClmulTable),
     /// VAES without AVX-512: Vale's AES-GCM or the PCLMULQDQ path for short
     /// messages, and BoringSSL's 256-bit kernel for long ones, whose table
@@ -75,7 +75,7 @@ pub(crate) enum GhashTable {
 }
 
 impl GhashTable {
-    pub(crate) fn new(h: u128) -> Self {
+    pub fn new(h: u128) -> Self {
         let Some(hw) = HaveAesHardware::check() else {
             return match HaveSsse3::check() {
                 Some(token) => Self::Ssse3(Ssse3Table::new(&h.to_be_bytes(), token)),
@@ -101,7 +101,7 @@ impl GhashTable {
 
     /// The powers the PCLMULQDQ path multiplies by, on every CPU with
     /// PCLMULQDQ.
-    pub(crate) fn clmul(&self) -> Option<Clmul<'_>> {
+    pub fn clmul(&self) -> Option<Clmul<'_>> {
         match self {
             Self::Clmul(table) | Self::Avx(table, _) => Some(table.clmul()),
             Self::VaesAvx2(vaes, _) | Self::Avx512(GhashTableAvx512 { vaes, .. }) => {
@@ -116,7 +116,7 @@ impl GhashTable {
     /// Wipes and frees what the table keeps on the heap, VG's key context:
     /// a whole-value wipe of a key holding this table, which skips its drop,
     /// must call this first.
-    pub(crate) fn release(&mut self) {
+    pub fn release(&mut self) {
         if let Self::Avx512(GhashTableAvx512 { vg: Some(vg), .. }) = self {
             vg.wipe();
         }
@@ -135,13 +135,13 @@ crate::zeroable!(GhashTable);
 /// Powers of a GHASH key for PCLMULQDQ, on a CPU without VAES. Only a
 /// `HaveAesHardware` token builds one.
 #[derive(Clone)]
-pub(crate) struct ClmulTable {
+pub struct ClmulTable {
     /// H^8 down to H^1, as [`Clmul`] views them.
     powers: [__m128i; 8],
 }
 
 impl ClmulTable {
-    pub(crate) fn new(h: u128, _: HaveAesHardware) -> Self {
+    pub fn new(h: u128, _: HaveAesHardware) -> Self {
         Self {
             // SAFETY: the token proves the CPU has PCLMULQDQ.
             powers: unsafe { Self::powers(h) },
@@ -159,7 +159,7 @@ impl ClmulTable {
         [h8, h7, h6, h5, h4, h3, h2, h]
     }
 
-    pub(crate) fn clmul(&self) -> Clmul<'_> {
+    pub fn clmul(&self) -> Clmul<'_> {
         Clmul(&self.powers)
     }
 }
@@ -169,12 +169,12 @@ impl ClmulTable {
 /// already holds, so it is not copied. Only a `HaveAesHardware` token builds
 /// one, so a `Clmul` proves the CPU has PCLMULQDQ and SSSE3.
 #[derive(Clone, Copy)]
-pub(crate) struct Clmul<'a>(&'a [__m128i; 8]);
+pub struct Clmul<'a>(&'a [__m128i; 8]);
 
 impl<'a> Clmul<'a> {
     /// Views `powers`, H^8 down to H^1, on a CPU the token proves can
     /// multiply by them.
-    pub(crate) fn new(powers: &'a [__m128i; 8], _: HaveAesHardware) -> Self {
+    pub fn new(powers: &'a [__m128i; 8], _: HaveAesHardware) -> Self {
         Self(powers)
     }
 
@@ -191,7 +191,7 @@ impl<'a> Clmul<'a> {
 
     /// The GHASH key powers in the layout Vale's AES-GCM reads, for the
     /// GHASH key `h` these are powers of.
-    pub(crate) fn vale_hkeys(self, h: u128) -> [__m128i; 8] {
+    pub fn vale_hkeys(self, h: u128) -> [__m128i; 8] {
         let [.., h6, h5, h4, h3, h2, h1] = *self.0;
         [h1, h2, u128_to_m128i(h), h3, h4, zero(), h5, h6]
     }
@@ -267,21 +267,21 @@ impl<'a> Clmul<'a> {
 }
 
 #[derive(Clone)]
-pub(crate) struct GhashTableAvx512 {
+pub struct GhashTableAvx512 {
     /// rind's copies of BoringSSL's 512-bit kernels, for long messages, whose
     /// table also holds the powers the 512-bit multiplies here take, and the
     /// PCLMULQDQ path's, for inputs too short to fill the 512-bit vectors.
-    pub(crate) vaes: VaesKernel,
+    pub vaes: VaesKernel,
     /// pyca/verified-garbage's key context, made on first use, for the
     /// messages its AES-GCM is faster at, on the CPUs where it is.
-    pub(crate) vg: Option<LazyVgKey>,
+    pub vg: Option<LazyVgKey>,
     /// Enables the short VAES dispatch and the long VG path.
     pub(super) zen5: bool,
-    pub(crate) token: HaveAvx512ForAesGcm,
+    pub token: HaveAvx512ForAesGcm,
 }
 
 impl GhashTableAvx512 {
-    pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
+    pub fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
         let vaes = VaesKernel::avx512(h, token);
         let zen5 = token.is_zen5();
         let vg = zen5.then_some(LazyVgKey::with(token.vg_anywhere()));
@@ -334,13 +334,13 @@ impl GhashTableAvx512 {
     }
 }
 
-pub(crate) struct Ghash<'a> {
-    pub(crate) table: &'a GhashTable,
-    pub(crate) current: __m128i,
+pub struct Ghash<'a> {
+    pub table: &'a GhashTable,
+    pub current: __m128i,
 }
 
 impl<'a> Ghash<'a> {
-    pub(crate) fn new(table: &'a GhashTable) -> Self {
+    pub fn new(table: &'a GhashTable) -> Self {
         Self {
             table,
             current: zero(),
@@ -350,7 +350,7 @@ impl<'a> Ghash<'a> {
     /// Input `bytes` to the computation.
     ///
     /// `bytes` is zero-padded, if required.
-    pub(crate) fn add(&mut self, bytes: &[u8]) {
+    pub fn add(&mut self, bytes: &[u8]) {
         let clmul = match self.table {
             GhashTable::Avx512(avx512) => {
                 // SAFETY: avx512.token proves features were dynamically checked
@@ -390,7 +390,7 @@ impl<'a> Ghash<'a> {
     }
 
     /// Inputs GCM's last block: the bit lengths of the AAD and the message.
-    pub(crate) fn add_lengths(&mut self, aad_len: usize, msg_len: usize) {
+    pub fn add_lengths(&mut self, aad_len: usize, msg_len: usize) {
         let block = ((aad_len as u128 * 8) << 64) | (msg_len as u128 * 8);
         let Some(clmul) = self.table.clmul() else {
             return self.add(&block.to_be_bytes());
@@ -401,7 +401,7 @@ impl<'a> Ghash<'a> {
     }
 
     /// The tag: the hash, in GCM's byte order, XORed with `mask`.
-    pub(crate) fn tag(self, mask: &[u8; 16]) -> [u8; 16] {
+    pub fn tag(self, mask: &[u8; 16]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         // SAFETY: every x86_64 CPU has SSE2, and `mask` and `tag` are 16
         // readable and writable bytes
@@ -415,7 +415,7 @@ impl<'a> Ghash<'a> {
 
     /// The state in GCM's byte order, as BoringSSL's `Xi`.
     #[inline]
-    pub(crate) fn xi(&self) -> [u8; 16] {
+    pub fn xi(&self) -> [u8; 16] {
         let mut xi = [0u8; 16];
         // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 writable bytes.
         // One vector store, so the kernels' 16-byte load of it is forwarded.
@@ -425,7 +425,7 @@ impl<'a> Ghash<'a> {
 
     /// Sets the state from GCM's byte order, as BoringSSL's `Xi`.
     #[inline]
-    pub(crate) fn set_xi(&mut self, xi: &[u8; 16]) {
+    pub fn set_xi(&mut self, xi: &[u8; 16]) {
         // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 readable bytes
         self.current = byte_reverse(unsafe { _mm_loadu_si128(xi.as_ptr().cast()) });
     }
@@ -443,7 +443,7 @@ fn _mul(a: __m128i, b: __m128i) -> __m128i {
 
 #[inline]
 #[target_feature(enable = "pclmulqdq")]
-pub(crate) fn _mul8(
+pub fn _mul8(
     table: Clmul<'_>,
     x1: __m128i,
     x2: __m128i,
@@ -464,7 +464,7 @@ pub(crate) fn _mul8(
 
 #[inline]
 #[target_feature(enable = "vpclmulqdq,avx512f,avx512vl")]
-pub(crate) fn _mul16(
+pub fn _mul16(
     table: &GhashTableAvx512,
     x0123: __m512i,
     x4567: __m512i,
@@ -533,7 +533,7 @@ pub(crate) fn _mul16(
 )]
 #[inline]
 #[target_feature(enable = "vpclmulqdq,avx512f,avx512vl")]
-pub(crate) fn _mul_tail(
+pub fn _mul_tail(
     table: &GhashTableAvx512,
     current: __m128i,
     x: [__m512i; 4],
@@ -648,7 +648,7 @@ fn load_be(block: &[u8; 16]) -> __m128i {
     reason = "n < 16, and each arm reads only within its n bytes and shifts by under 64"
 )]
 #[inline]
-pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
+pub fn load_partial(bytes: &[u8]) -> __m128i {
     let n = bytes.len();
     assert!(n < 16);
     let le64 = |i: usize| u64::from_le_bytes(bytes[i..i + 8].try_into().unwrap());
@@ -676,7 +676,7 @@ pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
     reason = "n < 16, and each arm writes only within its n bytes and shifts by under 64"
 )]
 #[inline]
-pub(crate) fn store_partial(out: &mut [u8], block: __m128i) {
+pub fn store_partial(out: &mut [u8], block: __m128i) {
     let n = out.len();
     assert!(n < 16);
     // SAFETY: every x86_64 CPU has SSE2

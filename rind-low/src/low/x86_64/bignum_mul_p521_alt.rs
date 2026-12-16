@@ -81,7 +81,7 @@ macro_rules! combads {
 ///
 /// Inputs x[9], y[9]; output z[9]
 #[inline(never)]
-pub(crate) fn bignum_mul_p521_alt(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
+pub fn bignum_mul_p521_alt(z: &mut [u64; 9], x: &[u64; 9], y: &[u64; 9]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

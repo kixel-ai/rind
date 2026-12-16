@@ -365,7 +365,7 @@ pub struct PublicKey {
 }
 
 // A `Key`, a `ZeroableRef`, and bytes and a length.
-rind_low::zeroable!(PublicKey);
+crate::zeroable!(PublicKey);
 
 impl PublicKey {
     /// Parses an X9.62 point for `algorithm`, uncompressed, compressed, or
@@ -735,7 +735,7 @@ impl fmt::Debug for KeyPair {
 }
 
 // Every field is plain words or a `repr(u8)` enum with a variant at zero.
-rind_low::zeroable!(KeyPair);
+crate::zeroable!(KeyPair);
 
 impl Drop for KeyPair {
     fn drop(&mut self) {

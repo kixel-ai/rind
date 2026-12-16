@@ -7,7 +7,7 @@ open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 /- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
 ```rust
-    pub(crate) fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
+    pub fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
         let mut out = [0u8; 97];
         let mut scratch = Scratch(MaybeUninit::uninit());
         // SAFETY: every pointer is to a distinct Rust object valid for its
@@ -21,7 +21,7 @@ open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
         (crate::low::ct::into_public(ok) == 1).then_some(out)
     }
 
-    pub(crate) fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
+    pub fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
         let mut scratch = Scratch(MaybeUninit::uninit());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, `e` for its length, so none overlaps another, the stack, or

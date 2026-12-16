@@ -3,7 +3,7 @@
 /// Eight SHA-256 hashes, each continuing chaining value `state` over one of
 /// `messages`, padded and closed by `length`, one at a time. `messages`
 /// holds one to eight; the digests past them are zero.
-pub(crate) fn sha256_finish_x8(
+pub fn sha256_finish_x8(
     state: &[u32; 8],
     messages: &[&[u8]],
     length: [u8; 8],

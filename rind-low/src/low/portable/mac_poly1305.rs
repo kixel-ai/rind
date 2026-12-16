@@ -457,18 +457,18 @@ fn poly1305_finish(tag: &mut [u8], key: &[u8], ctx: &mut [u64]) {
 }
 
 #[derive(PartialEq, Clone)]
-pub(crate) struct state_t {
-    pub(crate) block_state: [u64; 25],
-    pub(crate) buf: [u8; 16],
-    pub(crate) total_len: u64,
-    pub(crate) p_key: [u8; 32],
+pub struct state_t {
+    pub block_state: [u64; 25],
+    pub buf: [u8; 16],
+    pub total_len: u64,
+    pub p_key: [u8; 32],
 }
 
 #[expect(
     clippy::indexing_slicing,
     reason = "state holds one state_t and key 32 bytes, as Hacl::new passes them"
 )]
-pub(crate) fn reset(state: &mut [state_t], key: &[u8]) {
+pub fn reset(state: &mut [state_t], key: &[u8]) {
     let state0: &mut state_t = &mut state[0usize];
     let block_state: &mut [u64] = &mut state0.block_state;
     let k_: &mut [u8; 32] = &mut state0.p_key;
@@ -488,7 +488,7 @@ pub(crate) fn reset(state: &mut [state_t], key: &[u8]) {
     clippy::indexing_slicing,
     reason = "state holds one state_t and chunk chunk_len bytes, as Hacl::add_bytes passes them; the buffer holds sz1 <= 16 bytes, so each copy fits its 16 bytes: chunk_len <= 16 - sz1 in the first branch, the data2_len <= 16 tail of each other branch, and diff = 16 - sz1 in the last"
 )]
-pub(crate) fn update(
+pub fn update(
     state: &mut [state_t],
     chunk: &[u8],
     chunk_len: u32,
@@ -612,7 +612,7 @@ pub(crate) fn update(
     clippy::indexing_slicing,
     reason = "state holds one state_t and output 16 bytes, as Hacl::finish passes them, and the buffered length r is at most 16"
 )]
-pub(crate) fn digest(state: &[state_t], output: &mut [u8]) {
+pub fn digest(state: &[state_t], output: &mut [u8]) {
     let block_state: &[u64] = &(state[0usize]).block_state;
     let buf_: &[u8] = &(state[0usize]).buf;
     let total_len: u64 = (state[0usize]).total_len;

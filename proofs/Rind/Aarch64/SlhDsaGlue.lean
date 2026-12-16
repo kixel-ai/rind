@@ -33,7 +33,7 @@ open SlhDsaShake
 /-- `crate::low::sha3_keccak4x_shake256`, which runs no kernel off x86_64.
 
 ```rust
-pub(crate) fn sha3_keccak4x_shake256<const P: usize>(
+pub fn sha3_keccak4x_shake256<const P: usize>(
     inputs: &[[&[u8]; P]; 4],
     rc: &[u64; 24],
     out: &mut [[u8; 32]; 4],
@@ -57,7 +57,7 @@ def keccak4x {P : Usize} (_inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
 /-- `crate::low::sha3_keccak8x_shake256`, which runs no kernel off x86_64.
 
 ```rust
-pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
+pub fn sha3_keccak8x_shake256<const P: usize>(
     inputs: &[[&[u8]; P]; 8],
     rc: &[u64; 24],
     out: &mut [[u8; 32]; 8],
@@ -106,7 +106,7 @@ partial_fixpoint
 time, and zero digests past them.
 
 ```rust
-pub(crate) fn sha256_finish_x8(
+pub fn sha256_finish_x8(
     state: &[u32; 8],
     messages: &[&[u8]],
     length: [u8; 8],
@@ -326,7 +326,7 @@ def finish (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
 with the SHA-256 instructions, and otherwise one message at a time.
 
 ```rust
-pub(crate) fn sha256_finish_x8(
+pub fn sha256_finish_x8(
     state: &[u32; 8],
     messages: &[&[u8]],
     length: [u8; 8],

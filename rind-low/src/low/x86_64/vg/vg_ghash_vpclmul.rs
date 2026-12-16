@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_ghash_vpclmul() {
+pub unsafe extern "sysv64" fn vg_ghash_vpclmul() {
     core::arch::naked_asm!(
         r#"lea rax, [rip + {VG_GCM_CONSTS}]
 .byte 0xf3,0x0f,0x6f,0x00

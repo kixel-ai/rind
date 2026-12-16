@@ -25,7 +25,7 @@ use super::sha3_keccak4_f1600_alt::sha3_keccak4_f1600 as sha3_keccak4_f1600_alt;
     reason = "as_chunks_mut::<2> of the 4 states gives 2 pairs, and N is 1 to 4, so i < N <= a.len()"
 )]
 #[inline]
-pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
+pub fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     match super::cpu::HaveSha3::check_fast() {
         // SAFETY: This branch is only called if the CPU has the SHA3 feature.
         // It permutes the states two at a time, then any odd one.
@@ -61,7 +61,7 @@ pub(crate) fn sha3_keccak_nof4_f1600<const N: usize>(a: &mut [[u64; 25]; 4], rc:
 mod tests {
     use super::*;
     use crate::low::aarch64::cpu::HaveSha3;
-    use crate::mid::sha3::RC;
+    use crate::test::KECCAK_RC as RC;
 
     fn states(seed: u64) -> [[u64; 25]; 4] {
         let mut x = seed;

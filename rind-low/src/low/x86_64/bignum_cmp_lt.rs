@@ -63,7 +63,7 @@ macro_rules! ashort {
 ///
 /// Inputs x[m], y[n]; output function return
 #[inline(never)]
-pub(crate) fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
+pub fn bignum_cmp_lt(x: &[u64], y: &[u64]) -> u64 {
     let ret: u64;
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {

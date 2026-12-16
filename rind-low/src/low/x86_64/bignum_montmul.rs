@@ -148,7 +148,7 @@ macro_rules! jshort {
 ///
 /// Does z := (x * y / 2^{64k}) mod m, assuming x * y <= 2^{64k} * m, which is
 /// guaranteed in particular if x < m, y < m initially (the "intended" case).
-pub(crate) fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
+pub fn bignum_montmul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert!(z.len() == x.len());
     assert!(z.len() == y.len());
     assert!(z.len() == m.len());

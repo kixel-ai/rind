@@ -29,7 +29,7 @@ use crate::low::macros::*;
 /// Input a[256] (signed 32-bit words); outputs r1[256] (high parts) and, in
 /// place of a, the low parts a0.
 #[inline(never)]
-pub(crate) fn mldsa_decompose_88(a1: &mut [i32; 256], a0: &mut [i32; 256]) {
+pub fn mldsa_decompose_88(a1: &mut [i32; 256], a0: &mut [i32; 256]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

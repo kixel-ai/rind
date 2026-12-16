@@ -10,7 +10,7 @@ use core::arch::aarch64::*;
 
 use crate::low::aarch64::cpu::{self, HaveCryptoExt};
 
-pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
+pub fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
     assert!(blocks.len().is_multiple_of(64));
     match HaveCryptoExt::check() {
         // SAFETY: the token proves the CPU has the `sha2` cpu feature, which
@@ -30,7 +30,7 @@ pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
 // Out of line, so `Sha1State::finish_with` stays small enough to inline and
 // write the digest where its caller keeps it.
 #[inline(never)]
-pub(crate) fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
+pub fn sha1_compress_padded(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
     let (blocks, rest) = crate::low::split_tail::<64, 8>(message);
     if !blocks.is_empty() {
         sha1_compress_blocks(state, blocks);

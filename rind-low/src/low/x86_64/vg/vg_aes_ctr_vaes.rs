@@ -21,7 +21,7 @@
 /// * None of `schedule`, `ctr`, `data` and `scratch` may overlap the return address on the stack or the 8 bytes of stack below it, or wrap around the end of the address space (no Rust object does).
 /// * The CPU must support the `avx`, `ssse3`, `aes`, `avx2` and `vaes` target features.
 #[unsafe(naked)]
-pub(crate) unsafe extern "sysv64" fn vg_aes_ctr_vaes(schedule: *const [u8; 240], rounds: usize, ctr: *mut [u8; 16], data: *mut [u8; 16], n: usize, scratch: *mut [u64; 272]) {
+pub unsafe extern "sysv64" fn vg_aes_ctr_vaes(schedule: *const [u8; 240], rounds: usize, ctr: *mut [u8; 16], data: *mut [u8; 16], n: usize, scratch: *mut [u64; 272]) {
     core::arch::naked_asm!(
         r#".byte 0x49,0x89,0x99,0x10,0x08,0x00,0x00,0x49,0x89,0xa9,0x18,0x08,0x00,0x00,0x4d,0x89
 .byte 0xa1,0x20,0x08,0x00,0x00,0x4d,0x89,0xa9,0x28,0x08,0x00,0x00,0x4d,0x89,0xb1,0x30

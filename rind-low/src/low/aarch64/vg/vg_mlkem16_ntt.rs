@@ -9,7 +9,7 @@
 ///
 /// * Only the verified functions of this crate may call it, as their code does: it is not visible outside the crate.
 #[unsafe(naked)]
-pub(crate) unsafe extern "C" fn vg_mlkem16_ntt() {
+pub unsafe extern "C" fn vg_mlkem16_ntt() {
     core::arch::naked_asm!(
         concat!("adrp x2, ", vg_sym_page!("{VG_MLKEM16_NTT_ZETAS}")),
         concat!("add x2, x2, ", vg_sym_pageoff!("{VG_MLKEM16_NTT_ZETAS}")),

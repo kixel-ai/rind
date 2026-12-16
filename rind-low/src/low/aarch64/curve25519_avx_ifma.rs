@@ -6,14 +6,14 @@
 
 /// Never constructed: no aarch64 CPU runs these.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Curve25519AvxIfma {}
+pub enum Curve25519AvxIfma {}
 
 impl Curve25519AvxIfma {
-    pub(crate) fn check() -> Option<Self> {
+    pub fn check() -> Option<Self> {
         None
     }
 
-    pub(crate) fn ed25519_verify(self, _public: &[u8; 32], _msg: &[u8], _sig: &[u8; 64]) -> bool {
+    pub fn ed25519_verify(self, _public: &[u8; 32], _msg: &[u8], _sig: &[u8; 64]) -> bool {
         match self {}
     }
 }

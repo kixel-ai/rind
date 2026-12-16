@@ -168,7 +168,7 @@ fn hchacha20_rolled(key: &[u8; 32], nonce: &[u8; 16]) -> [u8; 32] {
 /// draft-irtf-cfrg-xchacha-03 specifies.
 #[cfg(all(target_pointer_width = "32", rind_backend = "portable"))]
 #[inline(always)]
-pub(crate) fn hchacha20(key: &[u8; 32], nonce: &[u8; 16]) -> [u8; 32] {
+pub fn hchacha20(key: &[u8; 32], nonce: &[u8; 16]) -> [u8; 32] {
     // `hchacha20_rolled` is the frame. Inlining this wrapper avoids a second.
     hchacha20_rolled(key, nonce)
 }
@@ -182,7 +182,7 @@ pub(crate) fn hchacha20(key: &[u8; 32], nonce: &[u8; 16]) -> [u8; 32] {
     clippy::indexing_slicing,
     reason = "i < 8, so i + 8 < 16 = st.len() and 4 * (i + 1) <= 32 = out.len()"
 )]
-pub(crate) fn hchacha20(key: &[u8; 32], nonce: &[u8; 16]) -> [u8; 32] {
+pub fn hchacha20(key: &[u8; 32], nonce: &[u8; 16]) -> [u8; 32] {
     let mut st = state(key, nonce);
     rounds(&mut st);
     // Keep the output loop in this function so Aeneas still extracts
@@ -198,7 +198,7 @@ pub(crate) fn hchacha20(key: &[u8; 32], nonce: &[u8; 16]) -> [u8; 32] {
 /// ChaCha20's keystream block for `key` and `counter_nonce`, the
 /// little-endian block counter then the 96-bit nonce (RFC 8439 section 2.3).
 #[inline]
-pub(crate) fn chacha20_block(key: &[u8; 32], counter_nonce: &[u8; 16]) -> [u8; 64] {
+pub fn chacha20_block(key: &[u8; 32], counter_nonce: &[u8; 16]) -> [u8; 64] {
     keystream(&state(key, counter_nonce))
 }
 
@@ -229,7 +229,7 @@ fn keystream(input: &[u32; 16]) -> [u8; 64] {
     clippy::indexing_slicing,
     reason = "done < buffer.len() in the loop and n <= min(64, buffer.len() - done), so done + n <= buffer.len() and i < n = block.len() = ks.len()"
 )]
-pub(crate) fn cipher(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
+pub fn cipher(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
     let mut input = [0u32; 16];
     input[..4].copy_from_slice(&SIGMA);
     input[4..12].copy_from_slice(key);

@@ -434,7 +434,7 @@ macro_rules! double_twice4 {
 /// Input and output are in pure projective coordinates, representing
 /// an affine (x,y) by a triple (X,Y,Z) where x = X / Z, y = Y / Z.
 #[inline(never)]
-pub(crate) fn edwards25519_pdouble_alt(p3: &mut [u64; 12], p1: &[u64; 12]) {
+pub fn edwards25519_pdouble_alt(p3: &mut [u64; 12], p1: &[u64; 12]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

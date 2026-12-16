@@ -63,7 +63,7 @@ use crate::low::macros::*;
 /// constant-time function. The time taken depends not only on the
 /// buffer size "buflen", but also how many elements of the buffer are
 /// needed to provide the 256 entries for the output.
-pub(crate) fn mlkem_rej_uniform_vartime(
+pub fn mlkem_rej_uniform_vartime(
     r: &mut crate::low::generic::mlkem::MlkemPoly,
     input: &[u8],
     table: &[i8; 4096],
