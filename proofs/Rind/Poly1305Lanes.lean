@@ -402,6 +402,27 @@ theorem read_limbs (b : List (BitVec 8)) (hb : b.length = 16) :
       show leNum [] = 0 from rfl, Tight26, limbs26]
     omega
 
+/-! ## What each target's kernel proof shares -/
+
+theorem cases4 {P : Nat → Prop} (h0 : P 0) (h1 : P 1) (h2 : P 2) (h3 : P 3) : ∀ i < 4, P i := by
+  intro i hi
+  rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;> assumption
+
+theorem cases5 {P : Nat → Prop} (h0 : P 0) (h1 : P 1) (h2 : P 2) (h3 : P 3) (h4 : P 4) : ∀ i < 5, P i := by
+  intro i hi
+  rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl <;> assumption
+
+theorem col_lt {a b : Nat → Nat} (ha : Loose a) (hb : Tight b) : ∀ i < 5, col a b i < 2 ^ 58 := by
+  obtain ⟨c0, c1, c2, c3, c4⟩ := col_le (2 ^ 26 + 63) a b (fun i hi => by have := ha i hi; omega) hb
+  norm_num at c0 c1 c2 c3 c4
+  apply cases5 <;> omega
+
+theorem carry_congr {d e : Nat → Nat} (h : ∀ i < 5, d i = e i) : carry d = carry e := by
+  simp only [carry, h 0 (by omega), h 1 (by omega), h 2 (by omega), h 3 (by omega), h 4 (by omega)]
+
+theorem Cols_congr {d e : Nat → Nat} (h : ∀ i < 5, d i = e i) (he : Cols e) : Cols d := by
+  simpa only [Cols, h 0 (by omega), h 1 (by omega), h 2 (by omega), h 3 (by omega), h 4 (by omega)] using he
+
 /-! ## A message's last block -/
 
 /-- RFC 8439's tag of any message: `padBlocks` over its whole blocks, then the

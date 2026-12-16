@@ -10,7 +10,9 @@ open Aeneas Aeneas.Std Result rind.spec
 # `low::generic::poly1305` on x86_64
 
 Graviola's scalar Poly1305, which the separate ChaCha20 and Poly1305 passes
-run on x86_64 CPUs without SSE4.1, computes RFC 8439's tag. The accumulator is
+run on CPUs without SSE4.1 and the streaming Poly1305 runs on short calls,
+computes RFC 8439's tag. `admin/prove` copies this file for aarch64, whose
+streaming Poly1305 is its only caller. The accumulator is
 three 64-bit limbs below `5 · 2^128` between blocks, which each block's
 `add` and `mul` keep, a step of `padBlocks` modulo `p`
 (`Rind.Poly1305Limbs`'s `reduce_block`); `Streaming` splits the bytes added

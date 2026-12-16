@@ -23,7 +23,8 @@ by it.
 
 namespace rind.x86_64.poly1305x4
 
-open rind.spec.poly1305 (leNum p value Loose Tight col carry Cols five blockLimbs quadBlock absorb absorbAll)
+open rind.spec.poly1305 (leNum p value Loose Tight col carry Cols five blockLimbs quadBlock absorb absorbAll
+  cases4 cases5 col_lt carry_congr Cols_congr)
 open rind.spec (bvs length_bvs)
 open rind.x86_64.Avx2Vec rind.x86_64.poly1305x4_model
 open rind.poly1305x4ops.low.x86_64.poly1305 (mac_5x5 mul_5x5 mac_tail reduce_avx2)
@@ -33,14 +34,6 @@ def order : Nat → Nat
   | 1 => 2
   | 2 => 1
   | k => k
-
-theorem cases4 {P : Nat → Prop} (h0 : P 0) (h1 : P 1) (h2 : P 2) (h3 : P 3) : ∀ i < 4, P i := by
-  intro i hi
-  rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;> assumption
-
-theorem cases5 {P : Nat → Prop} (h0 : P 0) (h1 : P 1) (h2 : P 2) (h3 : P 3) (h4 : P 4) : ∀ i < 5, P i := by
-  intro i hi
-  rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl <;> assumption
 
 theorem order_lt : ∀ k < 4, order k < 4 := by decide
 
@@ -116,12 +109,6 @@ end Index
 /-- What `key` and `key5` hold, in one lane. -/
 def Key (k : Std.Array V 5#usize) (k5 : Std.Array V 4#usize) (j : Nat) (b : Nat → Nat) : Prop :=
   Tight b ∧ (∀ i < 5, lane k j i = b i) ∧ ∀ i < 4, lane k5 j i = 5 * b (i + 1)
-
-theorem col_lt {a b : Nat → Nat} (ha : Loose a) (hb : Tight b) : ∀ i < 5, col a b i < 2 ^ 58 := by
-  obtain ⟨c0, c1, c2, c3, c4⟩ := rind.spec.poly1305.col_le (2 ^ 26 + 63) a b
-    (fun i hi => by have := ha i hi; omega) hb
-  norm_num at c0 c1 c2 c3 c4
-  apply cases5 <;> omega
 
 /-- `x · k` added to the columns `d`. -/
 theorem mac_5x5_spec (d x k : Std.Array V 5#usize) (k5 : Std.Array V 4#usize) (a b : Nat → Nat → Nat)
@@ -417,12 +404,6 @@ theorem storeLimb_spec (v : V) :
 /-- Lane by lane, the registers are loose and hold `l` modulo `p`. -/
 def Inv (q : Std.Array V 5#usize) (l : Nat → Nat) : Prop :=
   ∀ k < 4, Loose (lane q k) ∧ value (lane q k) ≡ l (order k) [MOD p]
-
-theorem carry_congr {d e : Nat → Nat} (h : ∀ i < 5, d i = e i) : carry d = carry e := by
-  simp only [carry, h 0 (by omega), h 1 (by omega), h 2 (by omega), h 3 (by omega), h 4 (by omega)]
-
-theorem Cols_congr {d e : Nat → Nat} (h : ∀ i < 5, d i = e i) (he : Cols e) : Cols d := by
-  simpa only [Cols, h 0 (by omega), h 1 (by omega), h 2 (by omega), h 3 (by omega), h 4 (by omega)] using he
 
 theorem addLimbs_spec (d m : Std.Array V 5#usize) (hd : ∀ j < 4, ∀ i < 5, lane d j i < 2 ^ 60)
     (hm : ∀ j < 4, ∀ i < 5, lane m j i < 2 ^ 60) :

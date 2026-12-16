@@ -146,7 +146,7 @@ BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Allo
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Poly1305x4Model`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -5039,11 +5039,12 @@ proof covers. `AeadDispatch` models
 `Rind/ChaCha20Poly1305Test.lean` checks `Rind/Spec.lean`'s transliterations
 against RFC 8439's and draft-irtf-cfrg-xchacha-03's test vectors.
 
-`aead::Sealer`'s streaming Poly1305 on x86_64,
-`low::x86_64::poly1305::Unbounded`, in `Rind/X86_64/Poly1305Unbounded.lean`.
-`unbounded_spec` proves that `new`, any list of `add_bytes` calls and
-`finish` return RFC 8439's tag of the bytes in order, at any split and
-length, if `HaveAvx2::check` returns, whatever it answers:
+`aead::Sealer`'s streaming Poly1305, `low::x86_64::poly1305::Unbounded` and
+`low::aarch64::poly1305::Unbounded`, in each target's
+`Poly1305Unbounded.lean`. Its `unbounded_spec` proves that `new`, any list of
+`add_bytes` calls and `finish` return RFC 8439's tag of the bytes in order, at
+any split and length, on x86_64 if `HaveAvx2::check` returns, whatever it
+answers, and on aarch64 always:
 
 - `Rind/Poly1305Lanes.lean` has the arithmetic, free of any translation:
   four lanes of five 26-bit limbs, each step multiplying them by `r^4` and
@@ -5056,22 +5057,28 @@ length, if `HaveAvx2::check` returns, whatever it answers:
   translation (`Poly1305x4Ops`) over `Rind/X86_64/Simd.lean`'s models.
   `Rind/X86_64/Poly1305x4Model.lean` models by hand, and quotes, the driver
   and the loads and stores, whose pointers Aeneas cannot translate.
-- `Rind/X86_64/Poly1305Unbounded.lean` proves the rest from the translation
-  (`X86_64/Poly1305`): `r^4` and `r^8` with limbs below `2^26`, the
-  accumulator folded into lane 0, the lanes folded back, the cached powers
-  and buffer between calls, a last block cut short, and the dispatch.
-  `Poly1305Scalar` proves the scalar calls.
+- `Rind/Aarch64/Poly1305x4Kernel.lean` proves the NEON kernel the same way,
+  its lanes in order, over `Rind/Aarch64/Neon.lean`'s models: `mul_5x5`,
+  `mac_5x5`, `addw` and `reduce_neon` are Aeneas's translation
+  (`Poly1305x4NeonOps`), and `Rind/Aarch64/Poly1305x4Model.lean` models and
+  quotes the driver, `KeyVec::pack`, and the loads and stores.
+- `Rind/X86_64/Poly1305State.lean` proves the state over either kernel from
+  the translation (each target's `Poly1305` family): `r^4` and `r^8` with
+  limbs below `2^26`, the accumulator folded into lane 0, the lanes folded
+  back, the cached powers and buffer between calls, and a last block cut
+  short. `Rind/X86_64/Poly1305Scalar.lean` proves the scalar calls.
+  `admin/prove` copies both for aarch64.
+- Each target's `Poly1305Unbounded.lean` applies them to its kernel, x86_64's
+  through the CPU dispatch.
 
 These theorems are about results, not time. No Lean theorem covers the
 timing of this compiled Rust. Its source branches only on lengths, whether
-the powers are cached and the CPU check, and indexes by loop counters alone;
-ctgrind checks the compiled code with key and message secret
+the powers are cached and x86_64's CPU check, and indexes by loop counters
+alone; ctgrind checks the compiled code with key and message secret
 (`poly1305_simd::tests::matches_scalar_ct`), and the `Mcdt` guard covers
 `vpmuludq` on the Intel CPUs whose multiplies can take data-dependent time.
 
-Not proven: the aarch64 `Unbounded`, whose `run_neon` has no model and whose
-family is not translated, and the ChaCha20-Poly1305 `aead::Sealer` above
-either.
+Not proven: the ChaCha20-Poly1305 `aead::Sealer` above either.
 
 ChaCha20-Poly1305's one pass on aarch64, from
 `low::aarch64::chacha20poly1305`'s `seal` and `open` down to
@@ -5701,8 +5708,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/X86_64/PointSelect.lean`, their proofs; `Rind/X86_64/GatherModel.lean`,
   of RSA's AVX2 table gather, whose raw-pointer loads, `chunks_mut`, and
   const generic picked by each block's length Aeneas cannot translate;
-  `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's AES, point
-  select, and ChaCha20 call, `Rind/Aarch64/ChaCha20NeonModel.lean`, of the
+  `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's Rust
+  calls, `Rind/Aarch64/ChaCha20NeonModel.lean`, of the
   transmutes its NEON ChaCha20 builds and stores vectors with, which Aeneas
   cannot translate, `Rind/Aarch64/NeonVectors.lean`, the vectors
   `admin/neon-vectors.rs` tests them with, `Rind/Aarch64/PointSelectModel.lean`,

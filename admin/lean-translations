@@ -65,6 +65,10 @@ while ((${#stack[@]} > 0)); do
             if [[ $module == Rind.Armv7.RsaWitnesses && $dep == Rind.X86_64.PanicFree ]]; then
                 dep=Rind.Armv7.Rsa
             fi
+            # aarch64 translates the scalar Poly1305 in its Poly1305 family.
+            if [[ $module == Rind.Aarch64.Poly1305Scalar && $dep == Rind.X86_64.ChaCha20.Funs ]]; then
+                dep=Rind.Aarch64.Poly1305.Funs
+            fi
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
     fi
@@ -86,6 +90,7 @@ while ((${#stack[@]} > 0)); do
         X86_64.Symmetric.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
         Aarch64.Aes.*|Aarch64.CtrBlocks) echo Aarch64.Aes Aarch64 Der ;;
         Aarch64.ChaCha20.*) echo Aarch64.ChaCha20 Aarch64 Der ;;
+        Aarch64.Poly1305.*) echo Aarch64.Poly1305 Poly1305x4NeonOps Aarch64 Der ;;
         Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         X86_64.Curve25519.*) echo X86_64.Curve25519 Sha256x8Ops X86_64 Der ;;
         Aarch64.Curve25519.*) echo Aarch64.Curve25519 Aarch64 Der ;;
@@ -121,6 +126,7 @@ while ((${#stack[@]} > 0)); do
         Argon2Neon.*) echo Argon2Neon ;;
         Sha256x8Ops.*) echo Sha256x8Ops ;;
         Poly1305x4Ops.*) echo Poly1305x4Ops ;;
+        Poly1305x4NeonOps.*) echo Poly1305x4NeonOps ;;
         *)
             echo "admin/lean-translations: $module is neither in proofs/ nor a translation" >&2
             exit 1

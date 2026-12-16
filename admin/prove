@@ -2968,6 +2968,9 @@ check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
 check_quote X86_64/Poly1305x4Model items rind/src/low/x86_64/poly1305.rs \
     'unsafe fn run_avx2(' 'unsafe fn load_4blocks_avx2(' 'unsafe fn step_8blocks(' 'unsafe fn step_4blocks('
+check_quote Aarch64/Poly1305x4Model items rind/src/low/aarch64/poly1305.rs \
+    'struct KeyVec {' 'impl KeyVec {' 'unsafe fn run_neon(' 'unsafe fn load_4blocks_neon(' \
+    'unsafe fn step_8blocks(' 'unsafe fn step_4blocks('
 check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
     'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
     'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
@@ -4021,6 +4024,7 @@ for file in ('Types', 'Funs'):
                     continue
                 known[decl_name] = (source, block)
     kept = []
+    dropped = False
     for block in open(f'{family}/{file}.lean').read().split('\n\n'):
         decl_name = declared(block)
         if 'P448' in siblings and decl_name and decl_name.startswith('low.p448.'):
@@ -4030,6 +4034,7 @@ for file in ('Types', 'Funs'):
             source, other = known[decl_name]
             if without_doc(block) != without_doc(other) and not trait_subset(block, other):
                 sys.exit(f'admin/prove: {family}/{file}.lean translates {decl_name} otherwise than {source}')
+            dropped = True
             continue
         if 'P448' in siblings:
             block = re.sub(r'(?<![.\w])low\.p448\.', f'rind.{arch}.p448.low.p448.', block)
@@ -4049,7 +4054,13 @@ for file in ('Types', 'Funs'):
         open(f'{family}/Kernels.lean', 'w').write(module.replace(
             'Rind.X86_64.SlhDsa.FunsExternal', 'Rind.X86_64.SlhDsa.AssemblyExternal'))
         kept = [block for block in kept if not kernel(block)]
-    open(f'{family}/{file}.lean', 'w').write('\n\n'.join(kept))
+    text = '\n\n'.join(kept)
+    # Aeneas writes no `TypesExternal` import, through which a family reaches
+    # the target's types, for a family with no opaque type of its own.
+    if file == 'Types' and dropped and '.TypesExternal\n' not in text:
+        parent = target.removeprefix('proofs/').replace('/', '.')
+        text = text.replace('public import Aeneas\n', f'public import Aeneas\npublic import {parent}.Types\n', 1)
+    open(f'{family}/{file}.lean', 'w').write(text)
 EOF
     mkdir -p "proofs/Rind/$dir/$family"
     if [[ $dir.$family == X86_64.SlhDsa ]]; then
@@ -4612,7 +4623,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops Poly1305x4Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Poly1305 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x8Ops Poly1305x4Ops Poly1305x4NeonOps X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Poly1305 Aarch64.Poly1305 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4693,6 +4704,12 @@ translating extract x86_64 Poly1305x4Ops \
     --start-from crate::low::x86_64::poly1305::mul_5x5 \
     --start-from crate::low::x86_64::poly1305::mac_5x5 \
     --start-from crate::low::x86_64::poly1305::reduce_avx2
+# The NEON one's, below `Rind/Aarch64/Poly1305x4Model.lean`.
+translating extract aarch64 Poly1305x4NeonOps \
+    --start-from crate::low::aarch64::poly1305::mul_5x5 \
+    --start-from crate::low::aarch64::poly1305::mac_5x5 \
+    --start-from crate::low::aarch64::poly1305::addw \
+    --start-from crate::low::aarch64::poly1305::reduce_neon
 
 # The quote-checked CBC and composed GCM models call translated block
 # operations and CTR. AesOps sits below those models and Aes above them.
@@ -4954,6 +4971,17 @@ translating extract_family x86_64 X86_64 Poly1305 \
     --start-from crate::low::x86_64::poly1305::Unbounded::new \
     --start-from crate::low::x86_64::poly1305::Unbounded::add_bytes \
     --start-from crate::low::x86_64::poly1305::Unbounded::finish
+# aarch64's ChaCha20 runs no scalar Poly1305, so this family holds its own.
+# `Rind/Aarch64/Poly1305x4Model.lean` models the opaque NEON driver.
+translating extract_family aarch64 Aarch64 Poly1305 \
+    --include crate::low::generic::poly1305 \
+    --include crate::low::generic::blockwise \
+    --include crate::low::generic::poly1305_simd \
+    --include crate::low::aarch64::poly1305 \
+    --opaque crate::low::aarch64::poly1305::run_neon \
+    --start-from crate::low::aarch64::poly1305::Unbounded::new \
+    --start-from crate::low::aarch64::poly1305::Unbounded::add_bytes \
+    --start-from crate::low::aarch64::poly1305::Unbounded::finish
 translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}"
 translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::aes \
@@ -5342,6 +5370,7 @@ family_lean X86_64 Poly1305 ChaCha20
 family_lean X86_64 Symmetric AesOps Aes ChaCha20
 family_lean Aarch64 Aes
 family_lean Aarch64 ChaCha20
+family_lean Aarch64 Poly1305
 family_lean Aarch64 Symmetric Aes ChaCha20
 family_lean X86_64 Curve25519
 family_lean Aarch64 Curve25519
@@ -5420,6 +5449,12 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
+# The scalar Poly1305 and the streaming state above it. aarch64 translates the
+# scalar one in its Poly1305 family, x86_64 in its ChaCha20 one.
+for file in Poly1305Scalar Poly1305State; do
+    sed 's/X86_64\.ChaCha20\.Funs/Aarch64.Poly1305.Funs/; s/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/\bchacha20\b/poly1305/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # Both Arm targets use the same generic CTR loop and tail.
 sed 's/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Funs/Aarch64.Aes.Funs/

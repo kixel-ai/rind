@@ -9,7 +9,7 @@ set_option linter.style.nameCheck false
 open Aeneas Aeneas.Std Result
 
 /-!
-# aarch64's 128-bit vectors and the NEON intrinsics rind's AES, point select, and ChaCha20 call
+# aarch64's 128-bit vectors and the NEON intrinsics rind's Rust calls
 
 `core::arch` implements each intrinsic with an LLVM builtin, which Aeneas
 cannot translate, so these model them by hand, each as the Arm Architecture
@@ -404,3 +404,57 @@ def core.core_arch.aarch64.neon.generated.vxarq_u64 (n : Std.I32) (a b : BitVec 
     Result (BitVec 128) :=
   let turn (i : Nat) := (lane64 a i ^^^ lane64 b i).rotateRight n.bv.toNat
   ok (turn 1 ++ turn 0)
+
+/-! ## The four-way Poly1305's -/
+
+/-- `vsliq_n_u32::<N>`, `SLI`: each word lane of `b` shifted left by `N`, over
+the low `N` bits `a`'s lane keeps, of the five bits of `N` the instruction
+reads. -/
+def core.core_arch.arm_shared.neon.generated.vsliq_n_u32 (N : Std.I32) (a b : BitVec 128) :
+    Result (BitVec 128) :=
+  let n := N.bv.toNat % 32
+  ok (ofLanes32 fun i => (lane32 b i <<< n) ||| BitVec.ofNat 32 ((lane32 a i).toNat % 2 ^ n))
+
+/-- `vshlq_n_u64::<N>`, `SHL`: each doubleword lane shifted left by `N`, of the
+six bits of `N` the instruction reads. -/
+def core.core_arch.arm_shared.neon.generated.vshlq_n_u64 (N : Std.I32) (a : BitVec 128) :
+    Result (BitVec 128) :=
+  ok ((lane64 a 1 <<< (N.bv.toNat % 64)) ++ (lane64 a 0 <<< (N.bv.toNat % 64)))
+
+/-- `vmull_laneq_u32::<LANE>`, `UMULL` (by element): each of two words times
+word lane `LANE` of `b`, of the two bits of `LANE` the instruction reads, to a
+full doubleword. -/
+def core.core_arch.arm_shared.neon.generated.vmull_laneq_u32 (LANE : Std.I32) (a : BitVec 64)
+    (b : BitVec 128) : Result (BitVec 128) :=
+  let word (i : Nat) := (a.extractLsb' (32 * i) 32).setWidth 64 * (lane32 b (LANE.bv.toNat % 4)).setWidth 64
+  ok (word 1 ++ word 0)
+
+/-- `vmull_high_laneq_u32::<LANE>`, `UMULL2` (by element): the same of the high
+two words of `a`. -/
+def core.core_arch.aarch64.neon.generated.vmull_high_laneq_u32 (LANE : Std.I32) (a b : BitVec 128) :
+    Result (BitVec 128) :=
+  core.core_arch.arm_shared.neon.generated.vmull_laneq_u32 LANE (lane64 a 1) b
+
+/-- `vmlal_laneq_u32::<LANE>`, `UMLAL` (by element): `UMULL`'s products added
+to `a`'s doublewords, wrapping. -/
+def core.core_arch.arm_shared.neon.generated.vmlal_laneq_u32 (LANE : Std.I32) (a : BitVec 128)
+    (b : BitVec 64) (c : BitVec 128) : Result (BitVec 128) := do
+  let d ← core.core_arch.arm_shared.neon.generated.vmull_laneq_u32 LANE b c
+  ok ((lane64 a 1 + lane64 d 1) ++ (lane64 a 0 + lane64 d 0))
+
+/-- `vmlal_high_laneq_u32::<LANE>`, `UMLAL2` (by element): the same of the high
+two words of `b`. -/
+def core.core_arch.aarch64.neon.generated.vmlal_high_laneq_u32 (LANE : Std.I32) (a b c : BitVec 128) :
+    Result (BitVec 128) :=
+  core.core_arch.arm_shared.neon.generated.vmlal_laneq_u32 LANE a (lane64 b 1) c
+
+/-- `vaddw_u32`, `UADDW`: two words zero-extended and added to `a`'s
+doublewords, wrapping. -/
+def core.core_arch.arm_shared.neon.generated.vaddw_u32 (a : BitVec 128) (b : BitVec 64) :
+    Result (BitVec 128) :=
+  let word (i : Nat) := lane64 a i + (b.extractLsb' (32 * i) 32).setWidth 64
+  ok (word 1 ++ word 0)
+
+/-- `vaddw_high_u32`, `UADDW2`: the same of the high two words of `b`. -/
+def core.core_arch.arm_shared.neon.generated.vaddw_high_u32 (a b : BitVec 128) : Result (BitVec 128) :=
+  core.core_arch.arm_shared.neon.generated.vaddw_u32 a (lane64 b 1)
