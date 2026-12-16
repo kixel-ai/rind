@@ -18,6 +18,8 @@ private def byteArray (n : Usize) : mid.util.ByteArray (Bytes n) where
   coreconvertAsMutSelfSliceU8Inst := Array.Insts.CoreConvertAsMutSlice U8 n
   corepanicunwind_safeUnwindSafeInst := ⟨⟩
   corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
+  lowgenericzeroiseZeroableInst :=
+    Array.Insts.RindLowGenericZeroiseZeroable n U8.Insts.RindLowGenericZeroiseZeroable
   zeroed := ok (Array.repeat n 0#u8)
 
 private abbrev Dict (n m s : Usize) := mid.mldsa.Params Unit (Bytes n) (Bytes m) (Bytes s)

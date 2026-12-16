@@ -70,7 +70,9 @@ private theorem fixedArrayIs (α : Type) (n : Usize) : IsArray (fixedArray α n)
 
 private abbrev vector : mid.mlkem.Vector (Array Poly 3#usize) (Array (Array I16 128#usize) 3#usize)
     (Array (Array U8 384#usize) 3#usize) :=
-  ⟨fixedArray _ _, fixedArray _ _, fixedArray _ _⟩
+  ⟨fixedArray _ _, fixedArray _ _, fixedArray _ _,
+    Array.Insts.RindLowGenericZeroiseZeroable _
+      (Array.Insts.RindLowGenericZeroiseZeroable _ U8.Insts.RindLowGenericZeroiseZeroable)⟩
 
 private abbrev polys := Array.repeat 3#usize zeroCoeffs
 

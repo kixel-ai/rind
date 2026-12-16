@@ -3362,6 +3362,22 @@ sha3=(
     --start-from 'crate::mid::sha3::Shake::_'
     --start-from 'crate::mid::sha3::Shake8x::_'
 )
+# What a translation that reaches a key type reads of `low`, even where it
+# leaves `low` opaque: `LowError`, which `error` converts, and `zeroable!`'s
+# checks, which a type's `Zeroable` impl holds as `ZERO_VALID`. `Rind.Core`
+# models the zero value the checks read.
+low_shared=(
+    --include crate::low::LowError
+    --include 'crate::low::_::fmt'
+    --include crate::low::generic::zeroise::Zeroable
+    --include crate::low::generic::zeroise::zero_valid_field
+    --include crate::low::generic::zeroise::zeroed_for_check
+    --include crate::low::generic::zeroise::check_zero_tag
+    # Trait impls' items match only through `_`.
+    --include 'crate::low::generic::zeroise::_::ZERO_VALID'
+    --include 'crate::low::generic::reuse_cache::_::ZERO_VALID'
+    --include 'crate::low::generic::wait_once::_::ZERO_VALID'
+)
 # QUIC header-protection paths, kept in the base translation on portable and MCU
 # targets, and split across the cipher families on x86_64 and aarch64.
 quic=(
@@ -3480,7 +3496,6 @@ assembly=(
     --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha256Context}'
     --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha384Context}'
     --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha512Context}'
-    --include crate::low::generic::zeroise::Zeroable
     --start-from crate::low::generic::zeroise::Zeroable
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}'
     --start-from crate::high::sec1::is_public_key
@@ -3514,6 +3529,9 @@ curve25519=(
     --include crate::low::generic::edwards25519_msm
     --include crate::mid::rng
     "${ed25519[@]}"
+    # `curves` requires this impl of every key, and nothing here reaches it,
+    # as this key alone has no `Drop`.
+    --start-from '{impl crate::low::generic::zeroise::Zeroable for crate::mid::x25519::PrivateKey}'
     --start-from crate::mid::x25519::PrivateKey::secret_bytes
     --start-from crate::mid::x25519::PrivateKey::from_array
     --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
@@ -3848,7 +3866,7 @@ extract() {
     local arch=$1 dir=$2
     shift 2
     translates "$dir" || return 0
-    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon "$@" \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon "${low_shared[@]}" "$@" \
         --dest-file "$PWD/../$out/${dir,,}.llbc" \
         -- -p rind --lib --target "$(triple "$arch")")
     to_lean "${dir,,}" "Rind/$dir" "rind.${dir,,}"
@@ -3927,7 +3945,7 @@ extract_family() {
     local arch=$1 dir=$2 family=$3
     shift 3
     translates "$dir.$family" || return 0
-    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon --opaque crate --include crate::error "$@" \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon --opaque crate --include crate::error "${low_shared[@]}" "$@" \
         --dest-file "$PWD/../$out/${dir,,}-${family,,}.llbc" \
         -- -p rind --lib --target "$(triple "$arch")")
     # AesOps extends the target namespace so the block models and their
@@ -4178,7 +4196,7 @@ translated() {
 # those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
-    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon "${low_shared[@]}" \
         --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
         --include crate::low::arm::chacha20 \
         --include libcrux_hacl_rs::lowstar::endianness::load32_le \
@@ -4362,6 +4380,7 @@ extract_kdf() {
     translates "$dir" || return 0
     (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon \
         --rustc-arg=--cfg=rind_kdf \
+        "${low_shared[@]}" \
         '--rustc-arg=-Zcrate-attr=feature(register_tool)' \
         '--rustc-arg=-Zcrate-attr=register_tool(aeneas)' \
         --start-from crate::high::hkdf::Salt::new \
@@ -4516,6 +4535,7 @@ extract_argon2() {
             --opaque crate::low::mcdt::_ \
             --opaque crate::low::entry::_ \
             --opaque crate::low::generic::zeroise::_ \
+            --include crate::low::generic::zeroise::Zeroable::ZERO_VALID \
             --dest-file "$PWD/../$dest.llbc" \
             -- -p rind --lib --target "$(triple "$arch")")
         aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \

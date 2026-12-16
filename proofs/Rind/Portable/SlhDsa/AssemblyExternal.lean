@@ -23,7 +23,7 @@ pub fn sha3_keccak8x_available() -> bool {
 def low.generic.keccak4x.sha3_keccak8x_available : Result Bool := ok false
 
 /-- Only drops call the wipe. No API theorem observes it. -/
-opaque slhdsa.low.generic.zeroise.zeroise_value {T : Type} (inst : slhdsa.low.generic.zeroise.Zeroable T) :
+opaque slhdsa.low.generic.zeroise.zeroise_value {T : Type} (inst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
 end rind.portable

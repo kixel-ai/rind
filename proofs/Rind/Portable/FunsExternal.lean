@@ -67,13 +67,13 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
 /-! The NIST curves share the agreement enum but lie outside the X25519 proof. -/
 
 opaque high.agreement.p256Agree : high.agreement.Agree high.curve.P256 mid.p256.PrivateKey := by
-  constructor <;> exact default
+  constructor <;> first | exact default | exact ⟨default⟩
 
 opaque high.agreement.p384Agree : high.agreement.Agree high.curve.P384 mid.p384.PrivateKey := by
-  constructor <;> exact default
+  constructor <;> first | exact default | exact ⟨default⟩
 
 opaque high.agreement.p521Agree : high.agreement.Agree high.curve.P521 mid.p521.PrivateKey := by
-  constructor <;> exact default
+  constructor <;> first | exact default | exact ⟨default⟩
 
 opaque high.agreement.x25519_from_pkcs8
   : high.agreement.Algorithm → Slice Std.U8 →

@@ -525,8 +525,9 @@ theorem public_op_ifma_spec (key : mid.rsa_pub.RsaPublicKey) (hinv : PubKeyInv k
       have := take_setSlice! (Array.repeat 1024#usize 0#u8).val s4.val 0 (by omega)
       rw [List.take_zero, List.nil_append, zero_add] at this
       rw [s5_post, Array.val_to_slice, s2_post2, List.slice, Nat.sub_zero, List.drop_zero, ← hs4l', this]
-    apply WP.spec_mono (from_secret_bytes_spec s5 (by rw [s5_post1]; omega))
+    apply WP.spec_bind (from_secret_bytes_spec s5 (by rw [s5_post1]; omega))
     rintro r ⟨m, rfl, hmu, hmv'⟩
+    simp only [bind_ok, WP.spec_ok]
     refine ⟨m, rfl, ?_, ?_⟩
     · rw [UScalar.eq_equiv, hmu, s5_post1, hw]
     · rw [lowWords, wordsNat_take_mod, hmv', hs5, hs4v, he, Nat.mod_eq_of_lt (lt_trans hR hNw)]

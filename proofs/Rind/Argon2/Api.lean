@@ -40,7 +40,7 @@ theorem allocation_failure_spec (cost : mid.argon2.Cost) (geometry : mid.argon2.
     low.generic.argon2.Argon2Memory.new, ha, Bool.false_eq_true, ite_false,
     core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+    error.Error.Insts.CoreConvertFromLowError.from]
   simp
 
 /-- Both public entry points reject invalid lengths before any allocation

@@ -282,7 +282,7 @@ def low.generic.argon2.Argon2Memory.write (memory : Argon2Memory) (lane column :
     Argon2Memory :=
   { memory with blocks := fun l c => if l = lane ∧ c = column then block else memory.blocks l c }
 
-def low.generic.argon2.Argon2Memory.new (lanes lane_len : Usize) : Result (core.result.Result Argon2Memory error.Error) :=
+def low.generic.argon2.Argon2Memory.new (lanes lane_len : Usize) : Result (core.result.Result Argon2Memory low.LowError) :=
   ok (if low.argon2Allocates lanes lane_len then
       .Ok { lane_len, set := List.replicate lanes.val 0#usize, blocks := low.argon2Unset }
     else .Err .OutOfMemory)

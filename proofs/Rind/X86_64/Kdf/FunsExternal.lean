@@ -24,6 +24,10 @@ def aead.Nonce.from_sequence (iv : Std.Array U8 12#usize) (seq : U64) : Result a
     List.zipWith (fun b s => @UScalar.mk UScalarTy.U8 (b.bv ^^^ s)) (iv.val.drop 4) seq.bv.toBEBytes)
     (by simp [BitVec.toBEBytes_length])⟩
 
+/-- The HMAC key's `zeroable!` check, opaque as the key is. The compiler
+evaluates it, and no proof reads it. -/
+opaque high.hmac.Key.Insts.RindLowGenericZeroiseZeroable.ZERO_VALID : Result Unit
+
 /-- Wiping a value, which no proof observes: the translation ignores drops.
 HPKE's `Exporter` drops through it, under this translation's own copy of the
 `Zeroable` trait. -/

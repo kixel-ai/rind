@@ -41,6 +41,15 @@ opaque low.x86_64.aes_cbc.hw_decrypt
   : low.x86_64.aes.HwDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
+/-- The integer GHASH table's `zeroable!` check, opaque as the table is. The
+compiler evaluates it, and no proof reads it. -/
+opaque low.x86_64.ghash_nohw.NohwTable.Insts.RindLowGenericZeroiseZeroable.ZERO_VALID :
+  Result Unit
+
+/-- Wiping a value as it drops, which no proof observes: the translation
+ignores drops. -/
+opaque low.generic.zeroise.zeroise_dying {T : Type} : T → Result T
+
 /-- The empty cell for VG's AES-GCM context. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
   : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey

@@ -685,6 +685,8 @@ def mid.mlkem.Vector.array3 :
   FixedArraySelfMlkemPolyInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_MulCacheMlkemMulCacheInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncodedArrayU8384Inst := mid.mlkem.FixedArray.array _ _
+  lowgenericzeroiseZeroableInst := Array.Insts.RindLowGenericZeroiseZeroable _
+    (Array.Insts.RindLowGenericZeroiseZeroable _ U8.Insts.RindLowGenericZeroiseZeroable)
 
 /-- `impl Params for MlKem768`'s constants and its types' impls. Its methods,
 which no function the translation holds calls, are `MlKem768.params`'. -/
@@ -699,6 +701,8 @@ def mid.mlkem.MlKem768.base : mid.mlkem.MlKem768.Params where
   VectorInst := mid.mlkem.Vector.array3
   FixedArraySelf_MatrixMlkemPolyInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  lowgenericzeroiseZeroableInst :=
+    Array.Insts.RindLowGenericZeroiseZeroable _ U8.Insts.RindLowGenericZeroiseZeroable
   FixedArraySelf_CiphertextBytesU8Inst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_DecapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
   keygen _ _ := fail .panic
@@ -747,6 +751,8 @@ def mid.mlkem.Vector.array2 :
   FixedArraySelfMlkemPolyInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_MulCacheMlkemMulCacheInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncodedArrayU8384Inst := mid.mlkem.FixedArray.array _ _
+  lowgenericzeroiseZeroableInst := Array.Insts.RindLowGenericZeroiseZeroable _
+    (Array.Insts.RindLowGenericZeroiseZeroable _ U8.Insts.RindLowGenericZeroiseZeroable)
 
 /-- `impl Params for MlKem512`'s constants and its types' impls. Its methods,
 which no function the translation holds calls, are `MlKem512.params`'. -/
@@ -761,6 +767,8 @@ def mid.mlkem.MlKem512.base : mid.mlkem.MlKem512.Params where
   VectorInst := mid.mlkem.Vector.array2
   FixedArraySelf_MatrixMlkemPolyInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  lowgenericzeroiseZeroableInst :=
+    Array.Insts.RindLowGenericZeroiseZeroable _ U8.Insts.RindLowGenericZeroiseZeroable
   FixedArraySelf_CiphertextBytesU8Inst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_DecapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
   keygen _ _ := fail .panic
@@ -809,6 +817,8 @@ def mid.mlkem.Vector.array4 :
   FixedArraySelfMlkemPolyInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_MulCacheMlkemMulCacheInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncodedArrayU8384Inst := mid.mlkem.FixedArray.array _ _
+  lowgenericzeroiseZeroableInst := Array.Insts.RindLowGenericZeroiseZeroable _
+    (Array.Insts.RindLowGenericZeroiseZeroable _ U8.Insts.RindLowGenericZeroiseZeroable)
 
 /-- `impl Params for MlKem1024`'s constants and its types' impls. Its methods,
 which no function the translation holds calls, are `MlKem1024.params`'. -/
@@ -823,6 +833,8 @@ def mid.mlkem.MlKem1024.base : mid.mlkem.MlKem1024.Params where
   VectorInst := mid.mlkem.Vector.array4
   FixedArraySelf_MatrixMlkemPolyInst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_EncapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  lowgenericzeroiseZeroableInst :=
+    Array.Insts.RindLowGenericZeroiseZeroable _ U8.Insts.RindLowGenericZeroiseZeroable
   FixedArraySelf_CiphertextBytesU8Inst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_DecapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
   keygen _ _ := fail .panic

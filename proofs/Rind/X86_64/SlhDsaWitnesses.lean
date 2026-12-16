@@ -16,6 +16,8 @@ private def byteArray (n : Usize) : mid.util.ByteArray (Bytes n) where
   coreconvertAsMutSelfSliceU8Inst := Array.Insts.CoreConvertAsMutSlice U8 n
   corepanicunwind_safeUnwindSafeInst := ⟨⟩
   corepanicunwind_safeRefUnwindSafeInst := ⟨⟩
+  lowgenericzeroiseZeroableInst :=
+    Array.Insts.RindLowGenericZeroiseZeroable n U8.Insts.RindLowGenericZeroiseZeroable
   zeroed := ok (Array.repeat n 0#u8)
 
 -- FIPS 205's SHA2-128s parameters and RFC 9909's algorithm identifier.
