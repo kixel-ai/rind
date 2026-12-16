@@ -10,7 +10,7 @@
 //! array of the stated length. Each unwind bound covers every loop that input
 //! can run, which Kani's unwinding assertions check.
 
-use super::{Any, Error, Integer, ObjectId, Parser, Tag, Type, oid, pkix, same_any};
+use super::{Any, Error, Integer, ObjectId, Parser, Tag, Type, oid, same_any};
 
 /// The length reader, over every input up to 4 bytes, which holds every form
 /// it takes or refuses: short, `0x81`, `0x82`, and longer. A length it
@@ -118,14 +118,4 @@ fn same_any_is_eq() {
     let (back, same) = same_any(found.clone(), expected);
     assert_eq!(same, equal);
     assert_eq!(back, found);
-}
-
-/// A DER ECDSA signature, `SEQUENCE { r INTEGER, s INTEGER }`, which
-/// verification parses before any arithmetic, over every input up to 16
-/// bytes: the shortest it takes, two one-byte INTEGERs, is 8.
-#[kani::proof]
-#[kani::unwind(16)]
-fn ecdsa_signature_never_panics() {
-    let input: [u8; 16] = kani::any();
-    let _ = pkix::EcdsaSigValue::from_bytes(kani::slice::any_slice_of_array(&input));
 }

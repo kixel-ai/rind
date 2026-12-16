@@ -5403,7 +5403,8 @@ X-Wing ciphertext parsing, and Ed25519 public
 key parsing and verification on both portable limb widths and ESP32-S3.
 
 Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
-reader, PKCS#1, RSA, and `high`'s key documents and loaders, run by
+reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s key documents
+and loaders, run by
 `sh/kani.sh`) are a supplemental bounded check, not part of these proofs:
 each covers inputs only up to the bound its comment states, on the portable
 backend's MIR, and reaches the entry points above without their arithmetic.
