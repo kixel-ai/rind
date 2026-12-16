@@ -996,12 +996,25 @@ n)`, stores of zero (immediates, the zero register, or vector registers
 cleared by `xorps`, `pxor`, `vxorps`, `vpxor` or `movi`, so unrolled vector loops
 count), other stores, and `__rust_dealloc`. Pointers and lengths are
 tracked as offsets into the value or into a block whose pointer a field held
-on entry, so a length may be such a field. Anything else stops the run: an
-instruction outside the interpreted subset, an indirect call or jump, a call
-into a panic, a read of freed memory or of bytes only partly stored, a
-loop on an unknown bound, or a callee-saved register not restored. Its
-instruction semantics, the ELF tools, linker, calling conventions and
-disjoint stack are trusted. We assume `FEATURES` is disjoint from the value
+on entry, so a length may be such a field.
+
+An indirect transfer is followed only where relocations name its target:
+AArch64 BLR, or an x86 CALL or JMP, through a register holding a relocated
+symbol's address, including one loaded from a static table's slot; an x86
+CALL or JMP through a GOT or static table slot; and an x86 jump table whose
+index is constant or bounded by the path's unsigned compares. Any other stops
+its path: AArch64 BR, a function pointer read from the value or its heap
+blocks (as through an HPKE key's `ops`), a table slot without its own
+relocation, or a jump table index no compare narrowed.
+
+Anything else also stops its path: an instruction outside the interpreted
+subset, a call into a panic, a read of freed memory or of bytes only partly
+stored, a loop on an unknown bound, or a callee-saved register not restored.
+The other paths still run, then the lifter fails, listing every stop and
+printing no certificate.
+
+The lifter's instruction semantics, the ELF tools, linker, calling conventions
+and disjoint stack are trusted. We assume `FEATURES` is disjoint from the value
 and selects supported instructions, `detect_once` returns a valid mask,
 preserves callee-saved registers and leaves the value untouched, and
 `__rust_dealloc` and `memset` keep the ABI and touch only their arguments.
@@ -1015,11 +1028,15 @@ or by one wipe of the same symbolic length after any other write) and is
 untouched after. A `Boxed` wrapper's pointer is no secret, so its entry is
 marked `block`: every path must instead leave the value unwritten and free
 the block its pointer names, which the heap check requires wiped. `run_eq`
-proves, for any memory and any bytes the other stores write, that a
-covering path ends with the value wiped (left as it was for `block`) and
-the rest of memory as it was. Heap blocks are taken as disjoint from the value and each
-other, by the allocator's contract. `admin/drop-glue <arch> ... lean` prints
-the certificate entries to commit.
+covers only the writes to the value: its model applies those and treats
+every heap wipe, store and free as leaving memory unchanged. It proves, for
+any memory and any bytes the other stores write, that the value's writes on
+a covering path leave it wiped (as it was for `block`) and change nothing
+outside it. It says nothing of what heap blocks hold afterwards: that each
+is wiped before its free rests on the `decide` check of the effect list, with
+no theorem about memory. Heap blocks are taken as disjoint from the value and
+each other, by the allocator's contract. `admin/drop-glue <arch> ... lean`
+prints the certificate entries to commit.
 
 [Zero.lean](verified-garbage/RindIsa/Zero.lean) proves the loop invariant
 for the AVX2, SSE2 and AArch64 programs. For any pointer and 64-bit length,

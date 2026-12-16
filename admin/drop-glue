@@ -923,12 +923,21 @@ def x86_jump_table(p, obj, code, v):
     return out
 
 
-def x86_step(p, obj, code, relocs, pc):
-    """Run one instruction. Each successor is (state, object, symbol, pc)."""
-    rel = Relocs(relocs)
-    out = x86_decode(p, obj, code, rel, pc)
+def run_decoder(decode, p, obj, code, rel, pc):
+    """Run one instruction through decode, refusing one the code ends inside or an unread relocation."""
+    try:
+        out = decode(p, obj, code, rel, pc)
+    except (IndexError, struct.error) as e:
+        raise Refusal(f"undecodable instruction {code[pc:pc + 8].hex()}: {e}", location) from e
+    # A short slice reads as a smaller immediate instead of raising.
+    require(rel.end <= len(code), f"truncated instruction {code[pc:].hex()}")
     rel.check(pc)
     return out
+
+
+def x86_step(p, obj, code, relocs, pc):
+    """Run one instruction. Each successor is (state, object, symbol, pc)."""
+    return run_decoder(x86_decode, p, obj, code, Relocs(relocs), pc)
 
 
 def x86_decode(p, obj, code, rel, pc):
@@ -1078,6 +1087,7 @@ def x86_decode(p, obj, code, rel, pc):
             imm = int.from_bytes(code[i:i + size], "little", signed=True) % 2**64
             i += size
             require(r == 0, "mov immediate")
+            require(o[0] != "rip", "RIP-relative store of an immediate")
             # Without REX, byte registers 4 to 7 are AH, CH, DH and BH.
             require(op != 0xc6 or o[0] != "reg" or rex or o[1] < 4, "immediate write to a high byte register")
             if o[0] == "reg":
@@ -1140,6 +1150,7 @@ def x86_decode(p, obj, code, rel, pc):
             return nxt()
         if op in (0x39, 0x3b):
             o, r, i = x86_rm(code, i, rex)
+            require(o[0] != "rip", "RIP-relative compare with a register")
             a = operand(o) if o[0] == "reg" else p.load(operand(o), w)
             b = src(r)
             # CMP r/m, reg (0x39) computes r/m - reg and CMP reg, r/m (0x3b)
@@ -1358,9 +1369,7 @@ def arm_step(p, obj, code, relocs, pc):
     """Run one instruction, every word four bytes. Each successor is (state, object, symbol, pc)."""
     rel = Relocs(relocs)
     rel.end = pc + 4
-    out = arm_decode(p, obj, code, rel, pc)
-    rel.check(pc)
-    return out
+    return run_decoder(arm_decode, p, obj, code, rel, pc)
 
 
 def arm_decode(p, obj, code, rel, pc):
@@ -1499,7 +1508,8 @@ def arm_decode(p, obj, code, rel, pc):
         return out
     if w & 0x1f800000 == 0x12800000:
         opc, hw, imm = (w >> 29) & 3, (w >> 21) & 3, (w >> 5) & 0xffff
-        require(opc != 1, "move wide")
+        # A W register has no halfword 2 or 3, and opc 1 is no instruction.
+        require(opc != 1 and (w >> 31 or hw < 2), "unallocated move wide")
         if opc == 3:
             old = arm_reg(p, rd)
             v = ("const", (old[1] & ~(0xffff << 16 * hw)) | imm << 16 * hw) if old and old[0] == "const" else None
@@ -1681,7 +1691,7 @@ def lift(fn):
         # A refusal ends this path only, and is reported once the run is over.
         try:
             code, relocs = read(obj, sym)
-            require(pc < len(code), f"run off the end of {sym}")
+            require(0 <= pc < len(code), f"run outside {sym}")
             p.steps += 1
             require(p.steps <= STEPS, f"path over {STEPS} instructions in drop_{name}")
             work.extend(step(p, obj, code, relocs, pc))

@@ -685,6 +685,29 @@ try:
     [(q, *_)] = x86(bytes.fromhex("8b0500000000"), [(2, "R_X86_64_PC32", "FEAT-0x4")])
     assert q.regs["rax"] == ("feat", False)
 
+    # A RIP-relative operand of an immediate store or a register compare is refused.
+    for code in ("c6050000000001", "c7050000000001000000", "48c7050000000001000000", "66c705000000000100"):
+        for rel in ([], [(code.index("05") // 2 + 1, "R_X86_64_PC32", "SYM-0x8")]):
+            stops(bytes.fromhex(code), rel, "RIP-relative store of an immediate")
+    for code in ("390500000000", "3b0500000000", "48390500000000", "483b0500000000"):
+        stops(bytes.fromhex(code), [], "RIP-relative compare with a register", rax=const(0))
+
+    # Every proper prefix of an instruction is refused, whether a byte or a
+    # field is missing or an immediate is cut short.
+    for code in ("c7470800000000", "48c7c000000000", "b801000000", "48b80100000000000000", "4881c700010000",
+                 "4883c708", "3d01000000", "488b8700010000", "488b4708", "0f1f8000000000", "e900000000",
+                 "eb00", "c5f877", "48c1e004"):
+        code = bytes.fromhex(code)
+        values = {"rdi": ("ptr", (), 0), "rax": const(0)}
+        x86(code, [], **values)
+        for n in range(1, len(code)):
+            try:
+                x86(code[:n], [], **values)
+            except glue.Refusal as e:
+                assert e.context.startswith(("undecodable instruction", "truncated instruction")), e.context
+            else:
+                raise AssertionError(f"{code[:n].hex()} was accepted")
+
     # LEA of a symbol: its PC32 relocation names it, and CALL or JMP through the register follows it.
     lea = bytes.fromhex("488d0500000000")
     lea_rel = [(3, "R_X86_64_PC32", "__rust_dealloc-0x4")]
@@ -1039,6 +1062,46 @@ try:
         pass
 finally:
     glue.arch = "aarch64"
+
+# Move wide: a W register has only halfwords 0 and 1, and opc 1 is unallocated.
+for sf in (0, 1):
+    for opc in range(4):
+        for hw in range(4):
+            word = sf << 31 | opc << 29 | 0b100101 << 23 | hw << 21 | 0x1234 << 5
+            if opc == 1 or not sf and hw > 1:
+                assert refused([word], regs(x0=const(0))) == "unallocated move wide", hex(word)
+            else:
+                imm = 0x1234 << 16 * hw
+                [p] = run([word], regs(x0=const(0)))
+                assert p.regs["x0"] == const((~imm if opc == 0 else imm) % 2**(64 if sf else 32)), hex(word)
+
+# A word cut short is refused.
+for n in (1, 2, 3):
+    try:
+        glue.arm_step(glue.State({}, "f"), "o", struct.pack("<I", movz(0, 0))[:n], (), 0)
+    except glue.Refusal as e:
+        assert e.context.startswith("undecodable instruction"), e.context
+    else:
+        raise AssertionError(f"{n} bytes of a word were accepted")
+
+# A branch before the start or past the end of its function stops its path, on
+# both architectures, and so does an instruction the code ends inside.
+read = glue.read
+glue.glue = Path("glue.o")
+for arch, code, context in (
+    ("aarch64", struct.pack("<I", 0x14000000 | -1 & 0x3ffffff), "run outside f"),
+    ("aarch64", struct.pack("<I", 0x14000001), "run outside f"),
+    ("x86_64", b"\xeb\xfd", "run outside f"),
+    ("x86_64", b"\xeb\x00", "run outside f"),
+    ("x86_64", b"\x0f", "undecodable instruction 0f: index out of range"),
+):
+    glue.arch, glue.read = arch, lambda obj, sym, code=code: (code, ())
+    glue.stopped.clear()
+    glue.lift.cache_clear()
+    assert glue.lift("f") == []
+    assert list(glue.stopped) == [(arch, context)], glue.stopped
+glue.arch, glue.read = "aarch64", read
+glue.lift.cache_clear()
 
 # A word nothing decodes stops with its own text, and the report names its class.
 assert refused([0xfa401904 ^ 0x00000010]) == f"instruction {0xfa401904 ^ 0x10:08x}"
