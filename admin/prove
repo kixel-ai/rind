@@ -4623,6 +4623,9 @@ curve448=(
         --opaque crate::low::ct::opaque_u32
         --opaque crate::low::ct::opaque_u64
         --include crate::low::generic::curve448
+        # The point's `zeroable!` check reads the field's `Zeroable` impl, which
+        # the P448 translation, whose field this one shares, does not make.
+        --opaque 'crate::low::generic::curve448::_::ZERO_VALID'
         --include crate::low::generic::curve448_tables
         --include crate::low::x86_64::curve448_ifma::MASK45
         --include crate::low::x86_64::curve448_ifma::MASK44

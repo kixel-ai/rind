@@ -30,6 +30,11 @@ namespace rind.x86_64.curve448
 
 opaque low.generic.zeroise.zeroise_value {T : Type _} (inst : low.generic.zeroise.Zeroable T) : T → Result T
 
+/-- The point's `zeroable!` check, opaque as the field's is. The compiler
+evaluates it, and no proof reads it. -/
+opaque low.generic.curve448.TwistedPoint.Insts.RindLowGenericZeroiseZeroable.ZERO_VALID :
+  Result Unit
+
 /-- Table selection uses the same translated zero test as field equality. -/
 abbrev low.ct.is_zero := rind.x86_64.p448.low.ct.is_zero
 
