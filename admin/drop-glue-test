@@ -786,6 +786,49 @@ try:
         except glue.Refusal as e:
             assert e.context == context, (e.context, context)
     stops(bytes.fromhex("7700"), [], "unsigned condition a on flags other than a compare")
+    # CMP keeps its operand order: 39 /r is r/m - reg and 3b /r is reg - r/m, so a constant on
+    # the left reverses the unsigned conditions. 39 c8 is cmp eax, ecx and 3b c8 is cmp ecx, eax.
+    def jcc_ranges(cmp_, jcc, **regs_):
+        code = cmp_ + bytes([jcc, 0x10]) + b"\xc3" * 32
+        p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+        p.regs.update(regs_)
+        [(p, *_)] = glue.x86_step(p, "o", code, [], 0)
+        end = len(cmp_) + 2
+        by_pc = {at: q for q, _, _, at in glue.x86_step(p, "o", code, [], len(cmp_))}
+        assert set(by_pc) <= {end, end + 0x10}, by_pc
+        return {pc: q.ranges.get(KEY) for pc, q in by_pc.items()}, end
+    # Field on the left, constant on the right: JA takes the values above 3.
+    for cmp_, regs_ in ((b"\x39\xc8", dict(rax=field(0, 1), rcx=const(3))),
+                        (b"\x3b\xc8", dict(rcx=field(0, 1), rax=const(3)))):
+        got, end = jcc_ranges(cmp_, 0x77, **regs_)
+        assert got == {end + 0x10: (4, 255), end: (0, 3)}, (cmp_, got)
+    # Constant on the left, field on the right: JA takes the values below 3, JBE those at or above.
+    for cmp_, regs_ in ((b"\x39\xc8", dict(rcx=field(0, 1), rax=const(3))),
+                        (b"\x3b\xc8", dict(rax=field(0, 1), rcx=const(3)))):
+        for jcc, taken, fall in ((0x77, (0, 2), (3, 255)), (0x73, (0, 3), (4, 255)),
+                                 (0x72, (4, 255), (0, 3)), (0x76, (3, 255), (0, 2))):
+            got, end = jcc_ranges(cmp_, jcc, **regs_)
+            assert got == {end + 0x10: taken, end: fall}, (cmp_, hex(jcc), got)
+        # Equality does not care which operand is subtracted.
+        p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+        p.regs.update(regs_)
+        [(p, *_)] = glue.x86_step(p, "o", cmp_ + b"\x74\x10" + b"\xc3" * 32, [], 0)
+        assert p.flags == ("rcmp", field(0, 1), 3, 4), p.flags
+        assert sorted(e for e, _ in p.decide(p.flags)) == [False, True]
+    # Two constants decide as left minus right: 3 - 5 borrows, so JB is taken, whichever the opcode.
+    for cmp_, regs_ in ((b"\x39\xc8", dict(rax=const(3), rcx=const(5))),
+                        (b"\x3b\xc8", dict(rcx=const(3), rax=const(5)))):
+        p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+        p.regs.update(regs_)
+        [(p, *_)] = glue.x86_step(p, "o", cmp_, [], 0)
+        assert [t for t, _ in p.unsigned(p.flags, "b")] == [True], cmp_
+    # Byte arithmetic is no pointer update: 0x80 takes one byte even with REX.W, and
+    # partial-register writes are not modelled. 48 83 c7 01 is the full-width add.
+    stops(bytes.fromhex("4880c701"), [], "arithmetic /0 of 1 bytes", rdi=("ptr", (), 0))
+    stops(bytes.fromhex("4080c701"), [], "arithmetic /0 of 1 bytes", rdi=("ptr", (), 0))
+    stops(bytes.fromhex("4880ef01"), [], "arithmetic /5 of 1 bytes", rdi=("ptr", (), 0))
+    [(q, *_)] = x86(bytes.fromhex("4883c701"), [], rdi=("ptr", (), 0))
+    assert q.regs["rdi"] == ("ptr", (), 1)
     # A relocation inside a conditional jump is unread, even where its compare decides.
     for code, rel_, kind in ((bytes.fromhex("7700"), [(1, "R_X86_64_PC32", "SYM")], "R_X86_64_PC32"),
                              (bytes.fromhex("0f8700000000"), [(2, "R_X86_64_PLT32", "SYM")], "R_X86_64_PLT32")):

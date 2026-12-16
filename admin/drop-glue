@@ -468,6 +468,9 @@ class State:
     def decide(self, flags):
         """Each possible zero flag, with the path on which it holds."""
         require(flags is not None, "branch on unknown flags")
+        if flags[0] == "rcmp":
+            # The constant minus the unknown: equality is the same either way.
+            flags = ("cmp",) + flags[1:]
         out = []
         if flags[0] == "alu":
             # ADDS or SUBS: the zero flag is whether the operands are equal
@@ -555,7 +558,10 @@ class State:
         still hold, which a jump table's bounds are read from. Anything else
         stops, as does a compare of fewer bytes than the field has, which says
         nothing of its whole value."""
-        require(flags and flags[0] == "cmp", f"unsigned condition {kind} on flags other than a compare")
+        require(flags and flags[0] in ("cmp", "rcmp"), f"unsigned condition {kind} on flags other than a compare")
+        if flags[0] == "rcmp":
+            # Constant minus unknown: the operands swap, so each order flips.
+            kind = {"a": "b", "ae": "be", "b": "a", "be": "ae"}[kind]
         _, v, c, width = flags
         c &= 2**(8 * width) - 1
         if v and v[0] == "const":
@@ -1118,7 +1124,9 @@ def x86_decode(p, obj, code, rel, pc):
                 v = operand(o) if o[0] == "reg" else p.load(operand(o), width)
                 p.flags = ("cmp", v, imm % 2**64, width)
                 return nxt()
-            require(r in (0, 5) and o[0] == "reg" and w == 8, f"arithmetic /{r}")
+            # A byte operation (0x80, even with REX.W) writes only part of the
+            # register, which this model does not track, so it is refused.
+            require(r in (0, 5) and o[0] == "reg" and width == 8, f"arithmetic /{r} of {width} bytes")
             n = imm if r == 0 else -imm
             if X86[o[1]] == "rsp":
                 p.sp += n
@@ -1131,10 +1139,17 @@ def x86_decode(p, obj, code, rel, pc):
             o, r, i = x86_rm(code, i, rex)
             a = operand(o) if o[0] == "reg" else p.load(operand(o), w)
             b = src(r)
-            if b and b[0] == "const":
-                a, b = b, a
-            require(a and a[0] == "const", "comparison of two unknowns")
-            p.flags = ("cmp", b, a[1], w)
+            # CMP r/m, reg (0x39) computes r/m - reg and CMP reg, r/m (0x3b)
+            # computes reg - r/m. The flags kind "cmp" is the unknown minus the
+            # constant; "rcmp" is the constant minus the unknown.
+            # a is the r/m operand and b the register. Left is the minuend.
+            left, right = (a, b) if op == 0x39 else (b, a)
+            is_const = lambda v: bool(v and v[0] == "const")
+            require(is_const(left) or is_const(right), "comparison of two unknowns")
+            if is_const(right):
+                p.flags = ("cmp", left, right[1], w)
+            else:
+                p.flags = ("rcmp", right, left[1], w)
             return nxt()
         if op in (0x84, 0x85):
             o, r, i = x86_rm(code, i, rex)
