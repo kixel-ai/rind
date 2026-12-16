@@ -19,8 +19,9 @@ of `q` registers and signed widening vector products. Scalar SHA-256
 uses shifted register operations, word loads and stores, and a 128-byte
 frame with four additional spill slots. s2n-bignum's `bignum_eq` uses LDR
 by a register offset scaled by 8 and CSET on EQ, `bignum_lt` CSET on CC
-and SBCS to the zero register, and `bignum_mux` STR by a register offset
-scaled by 8.
+and SBCS to the zero register, `bignum_mux` STR by a register offset
+scaled by 8, and `bignum_modadd` and `bignum_modsub` STR by a register
+offset, ADDS and SUBS of the zero register, and MVN of a register.
 The state adds `x29` to VG's. The
 instructions are VG's, run by VG's semantics on VG's part of the state, and
 those below, each transcribing the pseudocode of the Arm Architecture
@@ -277,6 +278,15 @@ inductive Instr
   | sbcsCmpZeroLeft (m : Reg)
   /-- STR Xt, [Xn, Xm, LSL #3]. -/
   | strRegShl (t n m : Reg)
+  /-- STR Xt, [Xn, Xm]: the store `ldrReg` loads. -/
+  | strReg (t n m : Reg)
+  /-- ADDS Xd, Xn, XZR, and ADDS or SUBS Xd, XZR, XZR, which zero Xd and
+  clear or set the carry. -/
+  | addsZr (d n : Reg)
+  | addsZeros (d : Reg)
+  | subsZeros (d : Reg)
+  /-- `mvn xd, xm` (alias of ORN, `Rn = 31`). -/
+  | mvnReg (d m : Reg)
   /-- CSEL Xd, XZR, Xm, cc. -/
   | cselZeroLeft (d m : Reg) (cc : CondCode)
   /-- Add/subtract with carry, Rm = XZR. -/
@@ -801,6 +811,15 @@ def exec : Instr → State → Option State
   -- DDI 0487 C6.2, STR (register), 64-bit, option LSL (UXTX), S = 1.
   | .strRegShl t n m, s =>
     (s.vg.store (s.vg.gpr n + (s.vg.gpr m <<< 3)) 8 (s.vg.gpr t)).map fun g => { s with vg := g }
+  -- STR (register), 64-bit, option LSL (UXTX), S = 0.
+  | .strReg t n m, s =>
+    (s.vg.store (s.vg.gpr n + s.vg.gpr m) 8 (s.vg.gpr t)).map fun g => { s with vg := g }
+  -- ADDS and SUBS (shifted register): AddWithCarry(X[n], 0, '0'), (0, 0, '0'),
+  -- (0, NOT(0), '1'). ORN: X[d] = 0 OR NOT(X[m]).
+  | .addsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) 0 false }
+  | .addsZeros d, s => some { s with vg := s.vg.addWithCarry .x d 0 0 false }
+  | .subsZeros d, s => some { s with vg := s.vg.addWithCarry .x d 0 (~~~0#64) true }
+  | .mvnReg d m, s => some { s with vg := s.vg.write .x d (~~~(s.vg.gpr m)) }
   | .cselZeroLeft d m cc, s =>
     some { s with vg := s.vg.write .x d (if cc.holds s.vg then 0 else s.vg.gpr m) }
   | .adcsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) 0 s.vg.c }
@@ -834,6 +853,7 @@ def addrs : Instr → State → List Addr
   | .ldrPre _ n k, s => [s.vg.gpr n + BitVec.ofNat 64 k.val]
   | .ldrReg _ n m, s => [n.addr s + s.vg.gpr m]
   | .ldrRegShl _ n m, s | .strRegShl _ n m, s => [s.vg.gpr n + (s.vg.gpr m <<< 3)]
+  | .strReg _ n m, s => [s.vg.gpr n + s.vg.gpr m]
   | .ldur _ n k, s | .stur _ n k, s => [s.vg.gpr n - BitVec.ofNat 64 k.val]
   | .stpBack _ _ n k, s => let a := s.vg.gpr n - BitVec.ofNat 64 (8 * k.val); [a, a + 8]
   | .stpPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + 8]
@@ -868,7 +888,8 @@ def addrs : Instr → State → List Addr
   | .subSp .., _ | .addSp .., _ | .addsLsl .., _ | .movMask .., _ | .movn .., _
   | .csetCs .., _ | .adcZero .., _ | .csetmCc .., _ | .csetEq .., _ | .cselZeroLeft .., _
   | .adcsZr .., _ | .sbcsZr .., _ | .sbcZr .., _ | .sbcsFlags .., _ | .cmpZr .., _
-  | .csetCc .., _ | .sbcsCmp .., _ | .sbcsCmpZeroLeft .., _ => []
+  | .csetCc .., _ | .sbcsCmp .., _ | .sbcsCmpZeroLeft .., _
+  | .addsZr .., _ | .addsZeros .., _ | .subsZeros .., _ | .mvnReg .., _ => []
   | .stpFrame, s => [s.vg.sp - 16, s.vg.sp - 8]
   | .ldrFp, s => [s.vg.sp]
   | .movFp, _ => []
@@ -1112,6 +1133,11 @@ def Instr.encode : Instr → Option (List Nat)
   | .sbcsCmp n m => some [0xFA000000 ||| Enc.rdnm Enc.r31 n.index m.index]
   | .sbcsCmpZeroLeft m => some [0xFA000000 ||| Enc.rdnm Enc.r31 Enc.r31 m.index]
   | .strRegShl t n m => some [0xF8207800 ||| Enc.rdnm t.index n.index m.index]
+  | .strReg t n m => some [0xF8206800 ||| Enc.rdnm t.index n.index m.index]
+  | .addsZr d n => some [0xAB000000 ||| Enc.rdnm d.index n.index Enc.r31]
+  | .addsZeros d => some [0xAB000000 ||| Enc.rdnm d.index Enc.r31 Enc.r31]
+  | .subsZeros d => some [0xEB000000 ||| Enc.rdnm d.index Enc.r31 Enc.r31]
+  | .mvnReg d m => some [0xAA200000 ||| Enc.rdnm d.index Enc.r31 m.index]
   | .cselZeroLeft d m cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index Enc.r31 m.index]
   | .adcsZr d n => some [0xBA1F0000 ||| n.index <<< 5 ||| d.index]
   | .sbcsZr d n => some [0xFA1F0000 ||| n.index <<< 5 ||| d.index]

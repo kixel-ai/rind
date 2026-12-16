@@ -2076,8 +2076,15 @@ none, do not.
 - `Rind/Aarch64/BignumMuxCt.lean` proves the same for `bignum_mux`'s
   inline block, `RindIsa/AArch64/BignumMux.lean`, including k = 0. The
   length k (x1) and the addresses of z, x and y (x2 to x4) are public; the
-  selector p (x0) is not. The contract stays `BIGNUM_MUX_CORRECT`. The
-  other generic AArch64 s2n-bignum routines have no leakage proof yet.
+  selector p (x0) is not. The contract stays `BIGNUM_MUX_CORRECT`.
+
+- `Rind/Aarch64/BignumModAddCt.lean` and `BignumModSubCt.lean` prove the
+  same for `bignum_modadd`'s and `bignum_modsub`'s inline blocks,
+  `RindIsa/AArch64/BignumModAdd.lean` and `BignumModSub.lean`, including
+  k = 0. The length k (x0) and the addresses of z, x, y and m (x1 to x4)
+  are public. The contracts stay `BIGNUM_MODADD_CORRECT` and
+  `BIGNUM_MODSUB_CORRECT`. `bignum_montmul`, `bignum_demont` and
+  `bignum_modinv` have no leakage proof yet.
 
 - `Rind/X86_64/CompareAsm.lean` proves the two comparisons in
   `low::x86_64::cpu`. The fixed block compares two pairs of 64-bit words
