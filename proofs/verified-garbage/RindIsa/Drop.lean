@@ -226,12 +226,12 @@ theorem none_past (i : Nat) (hi : size ≤ i) :
     have he := hb e (List.mem_cons_self ..)
     simp only [lastSelf]
     cases hw : selfWrite e with
-    | none => simp only [hw]; exact ih
+    | none => simp only; exact ih
     | some t =>
       obtain ⟨o, n, z⟩ := t
       simp only [selfBounded, hw, decide_eq_true_eq] at he
       have : hits o n i = false := by simp only [hits, decide_eq_false_iff_not]; omega
-      simp [hw, this, ih]
+      simp [this, ih]
 
 /-- Whatever the clobbers write, a covering path leaves its span of the
 value wiped and the rest of memory as it was. -/
@@ -245,9 +245,9 @@ theorem run_eq (es : List Effect) (h : Covers size span es = true) :
   funext a
   simp only [run, wipe]
   by_cases hj : (a - p).toNat < span
-  · rw [if_pos hj]
+  · rw [ite_eq_left hj]
     exact zero_of_last hs a _ hb' (hw _ hj)
-  · rw [if_neg hj]
+  · rw [ite_eq_right hj]
     by_cases hi : (a - p).toNat < size
     · exact same_of_none hs a _ hb' ((hu _ hi).resolve_left hj)
     · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
@@ -264,8 +264,12 @@ theorem block_same (g : Glue) (hb : g.wipes = .block) (hg : g.ok = true) (es : L
   funext a
   simp [wipe, Glue.span, hb]
 
+-- The checks below scan every byte of 300-byte values, too deep for the
+-- elaborator's `decide`; the kernel evaluates them without that limit.
+
 -- The public field ends one byte early. The same checker must refuse it.
-example : Covers 304 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by decide
+example : Covers 304 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by
+  decide +kernel
 
 -- A `Boxed` wrapper wipes and frees its block and leaves its pointer. The
 -- same path fails as a whole-value drop, and a block drop fails if it skips
@@ -300,7 +304,7 @@ def aarch64 : List Glue :=
    ⟨"private", 240, .whole, [[.wipe [] 0 (.const 240)]]⟩,
    ⟨"secret", 67, .whole, [[.wipe [] 0 (.const 67)]]⟩]
 
-theorem x86_64_ok : x86_64.all Glue.ok = true := by decide
-theorem aarch64_ok : aarch64.all Glue.ok = true := by decide
+theorem x86_64_ok : x86_64.all Glue.ok = true := by decide +kernel
+theorem aarch64_ok : aarch64.all Glue.ok = true := by decide +kernel
 
 end Rind.Drop
