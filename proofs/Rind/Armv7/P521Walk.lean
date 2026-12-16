@@ -8,7 +8,7 @@ open rind.armv7.nist.P521 (OddRows OddWords Accumulates from_nafs_spec)
 namespace rind.armv7.P521
 
 local notation "C" => p521Curve.Point
-local notation "Sum521" => low.generic.limb32.p521.PublicSum
+local notation "Sum521" => mid.p521.PublicSum
 
 /-- The scalar pair currently represented by a public accumulator. -/
 abbrev partialSum (X Y : C) (a b : Int) := a • X + b • Y
@@ -16,7 +16,7 @@ abbrev tracks (X : C) (s : Sum521) := Accumulates s X
 
 theorem twin_double_rep (_hr : Runs) (X Y : C) (a b : Int) (res : Sum521)
     (hres : tracks (partialSum X Y a b) res) (bb : Bool) (hbb : bb = true ↔ twin X Y a b = none) :
-    (if bb then ok res else low.generic.limb32.p521.PublicSum.double res) ⦃ r =>
+    (if bb then ok res else mid.p521.PublicSum.double res) ⦃ r =>
       tracks (partialSum X Y (2 * a) (2 * b)) r ⦄ := by
   have e : partialSum X Y (2 * a) (2 * b) = partialSum X Y a b + partialSum X Y a b := by
     unfold partialSum
@@ -28,12 +28,20 @@ theorem twin_double_rep (_hr : Runs) (X Y : C) (a b : Int) (res : Sum521)
     have h0 : partialSum X Y a b = 0 := nist.eq_zero_of_fromM (hbb.mp hbt)
     rw [WP.spec_ok, h0, add_zero, ← h0]
     exact hres
-  · exact Accumulates.double hres
+  · unfold mid.p521.PublicSum.double
+    step with Accumulates.double hres as ⟨r, hr⟩
+    exact hr
+
+theorem sum_is_infinity_spec {X : C} {s : Sum521} (h : tracks X s) :
+    mid.p521.PublicSum.public_is_infinity s ⦃ b => b = true ↔ nist.fromM X = none ⦄ :=
+  Accumulates.is_infinity h
 
 theorem add_affine_spec (_hr : Runs) (s : Sum521) (p : mid.p521.AffinePoint)
     (X Y : C) (hs : tracks X s) (hp : p521Affine (nist.fromM Y) p.xy.val) :
-    mid.p521.PublicSum.public_add_affine s p ⦃ r => tracks (X + Y) r ⦄ :=
-  Accumulates.add hs p.xy hp
+    mid.p521.PublicSum.public_add_affine s p ⦃ r => tracks (X + Y) r ⦄ := by
+  unfold mid.p521.PublicSum.public_add_affine
+  step with Accumulates.add hs p.xy hp as ⟨r, hr⟩
+  exact hr
 
 private theorem generator_rows (X : C) (hX : nist.fromM X = p521G) :
     core.array.from_fn 8#usize

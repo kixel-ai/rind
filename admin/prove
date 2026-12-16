@@ -5944,7 +5944,7 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^theorem add_slice_digit_spec /,/^$/b adapt_sum
         /^theorem tooth_loop_spec /,/^theorem sliced_multiply_spec /{ /^theorem sliced_multiply_spec /!b adapt_sum; }
         /^theorem sliced_multiply_spec /,/^$/ {
-            s/step with infinity_spec as ⟨zero, hz⟩/simp only [low.generic.limb32.p521.PublicSum.infinity, bind_ok]/
+            s/step with infinity_spec as ⟨zero, hz⟩/simp only [mid.p521.PublicSum.infinity, low.generic.limb32.p521.PublicSum.infinity, bind_ok]/
             s/have hz.* : jrep (twin X Y 0 0) zero/have hz\x27 : tracks (partialSum X Y 0 0) none/
             s/simpa \[twin, nist.fromM\] using hz/simpa [partialSum, tracks] using nist.P521.infinity/
             s/ht zero 0/ht none 0/
@@ -5956,11 +5956,11 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
         s/^  step as ⟨u2, hu2⟩$/  step with scalar_demont_spec s5 (by rw [hs5]; exact hlt _) as ⟨u2, hu2⟩/
         b
         :adapt_sum
-        s/: mid\.p521\.JacobianPoint)/: low.generic.limb32.p521.PublicSum)/g
+        s/: mid\.p521\.JacobianPoint)/: mid.p521.PublicSum)/g
         s/mid\.p521\.JacobianPoint\.public_add_/mid.p521.PublicSum.public_add_/g
         s/jrep (twin/tracks (partialSum/g
         s/^\( *\)rw \[nist.fromM_add, /\1simp only [partialSum] at hr1\n\1rw [/
-        s/step with is_infinity_spec res _ hres/step with nist.P521.Accumulates.is_infinity hres/' \
+        s/step with is_infinity_spec res _ hres/step with sum_is_infinity_spec hres/' \
         proofs/Rind/X86_64/P521Ecdsa.lean
 } >proofs/Rind/Armv7/P521Ecdsa.lean
 # Keep the generated modules explicit about which implementation they use.
