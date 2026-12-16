@@ -31,10 +31,31 @@ inductive Effect where
   | free (base : Base) (len : Len)
   deriving DecidableEq
 
+/-- What a drop must wipe. -/
+inductive Wipes where
+  /-- Every byte of the value. -/
+  | whole
+  /-- Only the block whose pointer the value holds at offset 0, which it
+  frees: a `Boxed` wrapper's pointer is no secret, and its key is the block.
+  The value itself is left as it was. -/
+  | block
+  deriving DecidableEq
+
+def Wipes.str : Wipes → String
+  | .whole => "whole"
+  | .block => "block"
+
 structure Glue where
   name : String
   size : Nat
+  wipes : Wipes
   paths : List (List Effect)
+
+/-- The bytes of the value its drop must leave wiped. -/
+def Glue.span (g : Glue) : Nat :=
+  match g.wipes with
+  | .whole => g.size
+  | .block => 0
 
 def Base.str (b : Base) : String := "." ++ String.join (b.map fun o => s!"{o}.")
 
@@ -77,10 +98,12 @@ def lastSelf (i : Nat) : List Effect → Option Bool
     | some (o, n, z) => if hits o n i then some z else lastSelf i es
     | none => lastSelf i es
 
-/-- No write leaves the value, and every byte, padding included, ends wiped. -/
-def Covers (size : Nat) (es : List Effect) : Bool :=
+/-- No write leaves the value, every byte below `span`, padding included,
+ends wiped, and nothing writes the rest. -/
+def Covers (size span : Nat) (es : List Effect) : Bool :=
   decide (size < 2^64) && es.all (selfBounded size) &&
-    (List.range size).all fun i => lastSelf i es.reverse == some true
+    (List.range span).all (fun i => lastSelf i es.reverse == some true) &&
+    (List.range size).all fun i => decide (i < span) || lastSelf i es.reverse == none
 
 /-! Heap blocks. -/
 
@@ -122,7 +145,14 @@ def heapSafe : List Effect → List Effect → Bool
      | .free b l => wipedBefore b l seen && !rest.any (touches b)
      | _ => true) && heapSafe (e :: seen) rest
 
-def Glue.ok (g : Glue) : Bool := g.paths.all fun es => Covers g.size es && heapSafe [] es
+def frees (b : Base) : Effect → Bool
+  | .free c _ => c == b
+  | _ => false
+
+/-- Every path covers the span and frees only wiped blocks, and a `block`
+drop frees its block on every path. -/
+def Glue.ok (g : Glue) : Bool := g.paths.all fun es =>
+  Covers g.size g.span es && heapSafe [] es && (g.wipes == .whole || es.any (frees [0]))
 
 /-! Semantics of the writes to the value. Heap blocks are disjoint from it
 and from each other by the allocator's contract, so their effects leave it
@@ -151,7 +181,7 @@ theorem hit_iff (a p : Addr) (o n : Nat) (h : o + n < 2^64) :
   simp only [hits, decide_eq_true_eq]
   constructor <;> intro h' <;> omega
 
-variable {v : Nat → Mem} {p : Addr} {m : Mem} {size : Nat}
+variable {v : Nat → Mem} {p : Addr} {m : Mem} {size span : Nat}
 
 theorem zero_of_last (hs : size < 2^64) (a : Addr) :
     ∀ rs : List Effect, (∀ e ∈ rs, selfBounded size e = true) →
@@ -203,28 +233,50 @@ theorem none_past (i : Nat) (hi : size ≤ i) :
       have : hits o n i = false := by simp only [hits, decide_eq_false_iff_not]; omega
       simp [hw, this, ih]
 
-/-- Whatever the clobbers write, a covering path leaves the value wiped and
-the rest of memory as it was. -/
-theorem run_eq (es : List Effect) (h : Covers size es = true) :
-    run v p m es = wipe m p size := by
-  simp only [Covers, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+/-- Whatever the clobbers write, a covering path leaves its span of the
+value wiped and the rest of memory as it was. -/
+theorem run_eq (es : List Effect) (h : Covers size span es = true) :
+    run v p m es = wipe m p span := by
+  simp only [Covers, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_range, beq_iff_eq] at h
-  obtain ⟨⟨hs, hb⟩, hc⟩ := h
+  obtain ⟨⟨⟨hs, hb⟩, hw⟩, hu⟩ := h
   have hb' : ∀ e ∈ es.reverse, selfBounded size e = true :=
     fun e he => hb e (List.mem_reverse.mp he)
   funext a
   simp only [run, wipe]
-  split
-  · exact zero_of_last hs a _ hb' (hc _ ‹_›)
-  · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
+  by_cases hj : (a - p).toNat < span
+  · rw [if_pos hj]
+    exact zero_of_last hs a _ hb' (hw _ hj)
+  · rw [if_neg hj]
+    by_cases hi : (a - p).toNat < size
+    · exact same_of_none hs a _ hb' ((hu _ hi).resolve_left hj)
+    · exact same_of_none hs a _ hb' (none_past _ (by omega) _ hb')
 
 theorem correct (g : Glue) (hg : g.ok = true) (es : List Effect) (he : es ∈ g.paths)
-    (v : Nat → Mem) (p : Addr) (m : Mem) : run v p m es = wipe m p g.size := by
+    (v : Nat → Mem) (p : Addr) (m : Mem) : run v p m es = wipe m p g.span := by
   simp only [Glue.ok, List.all_eq_true, Bool.and_eq_true] at hg
-  exact run_eq es (hg es he).1
+  exact run_eq es (hg es he).1.1
+
+/-- A `block` drop leaves the value as it was. -/
+theorem block_same (g : Glue) (hb : g.wipes = .block) (hg : g.ok = true) (es : List Effect)
+    (he : es ∈ g.paths) (v : Nat → Mem) (p : Addr) (m : Mem) : run v p m es = m := by
+  rw [correct g hg es he v p m]
+  funext a
+  simp [wipe, Glue.span, hb]
 
 -- The public field ends one byte early. The same checker must refuse it.
-example : Covers 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by decide
+example : Covers 304 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by decide
+
+-- A `Boxed` wrapper wipes and frees its block and leaves its pointer. The
+-- same path fails as a whole-value drop, and a block drop fails if it skips
+-- the free or writes its value.
+example : Glue.ok ⟨"b", 8, .block, [[.wipe [0] 0 (.const 32), .free [0] (.const 32)]]⟩ = true := by
+  decide
+example : Glue.ok ⟨"b", 8, .whole, [[.wipe [0] 0 (.const 32), .free [0] (.const 32)]]⟩ = false := by
+  decide
+example : Glue.ok ⟨"b", 8, .block, [[.wipe [0] 0 (.const 32)]]⟩ = false := by decide
+example : Glue.ok ⟨"b", 8, .block,
+    [[.wipe [] 0 (.const 8), .wipe [0] 0 (.const 32), .free [0] (.const 32)]]⟩ = false := by decide
 
 -- A block freed before its wipe, or wiped short of its freed length, fails.
 example : heapSafe [] [.free [8] (.const 32), .wipe [8] 0 (.const 32)] = false := by decide
@@ -237,16 +289,16 @@ example : heapSafe []
 the release object, in the lifter's order. -/
 
 def x86_64 : List Glue :=
-  [⟨"ed25519", 304, [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
-   ⟨"hmac", 160, [[.wipe [] 0 (.const 160)]]⟩,
-   ⟨"private", 240, [[.wipe [] 0 (.const 240)]]⟩,
-   ⟨"secret", 67, [[.wipe [] 0 (.const 67)]]⟩]
+  [⟨"ed25519", 304, .whole, [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
+   ⟨"hmac", 160, .whole, [[.wipe [] 0 (.const 160)]]⟩,
+   ⟨"private", 240, .whole, [[.wipe [] 0 (.const 240)]]⟩,
+   ⟨"secret", 67, .whole, [[.wipe [] 0 (.const 67)]]⟩]
 
 def aarch64 : List Glue :=
-  [⟨"ed25519", 304, [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
-   ⟨"hmac", 160, [[.wipe [] 0 (.const 160)]]⟩,
-   ⟨"private", 240, [[.wipe [] 0 (.const 240)]]⟩,
-   ⟨"secret", 67, [[.wipe [] 0 (.const 67)]]⟩]
+  [⟨"ed25519", 304, .whole, [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
+   ⟨"hmac", 160, .whole, [[.wipe [] 0 (.const 160)]]⟩,
+   ⟨"private", 240, .whole, [[.wipe [] 0 (.const 240)]]⟩,
+   ⟨"secret", 67, .whole, [[.wipe [] 0 (.const 67)]]⟩]
 
 theorem x86_64_ok : x86_64.all Glue.ok = true := by decide
 theorem aarch64_ok : aarch64.all Glue.ok = true := by decide

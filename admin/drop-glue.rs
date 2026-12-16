@@ -58,7 +58,8 @@ glue!(drop_ml_dsa_seed, SIZE_ML_DSA_SEED, rind::ml_dsa::Seed);
 
 // `rind::KeyPair` has no drop of its own and keeps its tag. Its boxed
 // variants, which `zeroing.rs` moves out, are proven here, and its inline
-// variants above.
+// variants above. Only `drop_boxed_*` entries may leave their pointer
+// unwiped, and each must wipe and free its block.
 glue!(drop_boxed_rsa_key_pair, SIZE_BOXED_RSA_KEY_PAIR, rind::Boxed<rind::rsa::KeyPair>);
 glue!(drop_boxed_ml_dsa_44, SIZE_BOXED_ML_DSA_44, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>);
 glue!(drop_boxed_ml_dsa_65, SIZE_BOXED_ML_DSA_65, rind::Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>);

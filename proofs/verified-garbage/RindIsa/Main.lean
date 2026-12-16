@@ -154,7 +154,7 @@ def main : List String → IO UInt32
         else if arch == "aarch64" then some Rind.Drop.aarch64 else none)
       | IO.eprintln s!"rind-asm: no drop certificate for {arch}"; return 2
     for g in cases do
-      IO.println s!"{g.name} {g.size}"
+      IO.println s!"{g.name} {g.size} {g.wipes.str}"
       for es in g.paths do
         IO.println (" " ++ " ".intercalate (es.map Rind.Drop.Effect.str))
     return 0

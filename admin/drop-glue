@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Lift release drop glue and check Rind.Rust's inputs using admin/prove's rlib index.
 
-The glue mode runs every `drop_*` entry of admin/drop-glue.rs's object
-symbolically, following direct calls into the same release rlib, down every
-path: enum discriminant and null-pointer switches fork, and FEATURES tests
-fork once per path. It prints, per type, its size and each distinct path's
-memory effects on the value and on the heap blocks it reaches, which
-RindIsa/Drop.lean checks:
+The glue mode requires the object to export exactly the `drop_*` entries
+admin/drop-glue.rs declares, and runs each symbolically, following direct
+calls into the same release rlib, down every path: enum discriminant and
+null-pointer switches fork, and FEATURES tests fork once per path. It
+prints, per type, its size, what it must wipe (`block` for a `Boxed`
+wrapper, else `whole`), and each distinct path's memory effects on the
+value and on the heap blocks it reaches, which RindIsa/Drop.lean checks:
 
   w<base><off>+<len>   a proven wipe routine, or stores of zero
   c<base><off>+<len>   any other store
@@ -704,19 +705,21 @@ def arm_step(p, obj, code, relocs, pc):
     require(False, f"instruction {w:08x}")
 
 
-def lift(name):
-    """Every distinct effect sequence of drop_<name>."""
+@cache
+def lift(fn):
+    """Every distinct effect sequence of the function fn."""
+    name = fn.removeprefix("drop_")
     if arch == "x86_64":
         regs = {r: ("init", r) for r in X86}
         regs["rdi"] = ("ptr", (), 0)
-        start = State(regs, f"drop_{name}")
+        start = State(regs, fn)
         start.stack[0] = ("ret", 0)
         saved = {r: ("init", r) for r in X86_SAVED}
     else:
         regs = {f"x{n}": ("init", f"x{n}") for n in range(31)}
         regs["x0"] = ("ptr", (), 0)
         regs["x30"] = ("ret", 0)
-        start = State(regs, f"drop_{name}")
+        start = State(regs, fn)
         saved = {r: ("init", r) for r in ARM_SAVED}
     work, done, ended = [(start, glue, start.fn, 0)], set(), 0
     step = x86_step if arch == "x86_64" else arm_step
@@ -822,16 +825,28 @@ if __name__ == "__main__":
             if name in {"zero_bytes", "zero_bytes_avx2", "zero_bytes_sse2", "detect_once", "FEATURES"}:
                 require(name not in cpu, f"duplicate {name}")
                 cpu[name] = sym
-    names = sorted(set(re.findall(r"^0+\s+g\s+F \.text\.drop_(\w+)\s", tables(glue), re.M)))
-    require(names, "glue entries")
-    for name in names:
+    # Each exported entry by its own symbol, with the section it is in: LLVM
+    # may merge identical glue into an alias in another entry's section.
+    entries = {}
+    for at, section, sym in re.findall(r"^([0-9a-f]+)\s+g\s+F (\S+)\s+[0-9a-f]+ (drop_\w+)$", tables(glue), re.M):
+        require(int(at, 16) == 0 and section.startswith(".text.drop_") and sym not in entries,
+                f"entry {sym} at {at} in {section}")
+        entries[sym] = section.removeprefix(".text.")
+    source = (Path(__file__).resolve().parent / "drop-glue.rs").read_text()
+    manifest = set(re.findall(r"^glue!\((drop_\w+),", source, re.M))
+    require(manifest and set(entries) == manifest,
+            f"entries, missing {sorted(manifest - set(entries))}, extra {sorted(set(entries) - manifest)}")
+    for sym in sorted(entries):
+        name = sym.removeprefix("drop_")
         size, = struct.unpack("<Q", read(glue, "SIZE_" + name.upper(), data=True)[0])
-        paths = lift(name)
+        paths = lift(entries[sym])
+        # admin/drop-manifest names exactly the Boxed wrappers boxed_*.
+        wipes = "block" if name.startswith("boxed_") else "whole"
         if mode:
             # RindIsa/Drop.lean's certificate entry for this architecture.
             body = ",\n      ".join("[" + ", ".join(map(effect_lean, es)) + "]" for es in paths)
-            print(f'   ⟨"{name}", {size},\n     [{body}]⟩,')
+            print(f'   ⟨"{name}", {size}, .{wipes},\n     [{body}]⟩,')
             continue
-        print(name, size)
+        print(name, size, wipes)
         for es in paths:
             print(" " + " ".join(map(effect_str, es)))

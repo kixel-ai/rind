@@ -7,7 +7,9 @@ rind implements that only in rind/src/zeroize_on_drop.rs. So each type named
 there needs a `glue!` line here. A generic type needs one per parameter set
 zeroing.rs instantiates its test with: `check::<P>()` in the test that uses
 the type's module, or for `MlKem` bounds, FIPS 203's expanded form, the sets
-its `expanded!` names.
+its `expanded!` names. `Boxed` needs one per variant of `rind::KeyPair`
+that rind/src/high/signature/any.rs boxes, named `drop_boxed_*`, the only
+names admin/drop-glue certifies as wiping just the block they free.
 """
 from pathlib import Path
 import re
@@ -51,6 +53,16 @@ def claimed(source):
     return found
 
 
+def boxed(source):
+    """The key type of each `rind::KeyPair` variant held in a `Boxed`."""
+    found = set(re.findall(r"^\s*\w+\(Boxed<(\w+::KeyPair)>\),", source, re.M))
+    for module, set_ in re.findall(r'^\s*"[\w-]+"\s+\w+\((\w+)::<(\w+)>\)\s+boxed\s*=', source, re.M):
+        found.add(f"{module}::KeyPair<{module}::{set_}>")
+    if not found:
+        fail("no boxed variant in rind/src/high/signature/any.rs")
+    return found
+
+
 def tests(source):
     """Each test's modules (from its `use rind::...`), check sets and expanded sets."""
     out = []
@@ -75,16 +87,23 @@ def main():
         if not (name.startswith("drop_") and size == "SIZE_" + name[5:].upper()):
             fail(f"glue line {name} {size} does not pair drop_<name> with SIZE_<NAME>")
         path, args = strip(ty)
-        param = args.rsplit("::", 1)[-1] if args else None
+        # admin/drop-glue certifies drop_boxed_* as wiping only their block.
+        if name.startswith("drop_boxed_") != (path == "Boxed"):
+            fail(f"glue line {name} must be named drop_boxed_* exactly when its type is Boxed")
+        param = args if path == "Boxed" else args.rsplit("::", 1)[-1] if args else None
         have.setdefault(path, set()).add(param)
     errors = []
     for path, bound in sorted(wanted.items()):
         if path in ENUMS:
             continue
         got = have.get(path, set())
-        if bound is None or path == "Boxed":
-            # Boxed wraps whatever key the enum boxes: any one instantiation
-            # suffices for the check, and each boxed variant is listed.
+        if path == "Boxed":
+            # The block a Boxed frees is its own drop's to wipe: each boxed
+            # variant of rind::KeyPair needs its wrapper's line.
+            sets = boxed((root / "rind/src/high/signature/any.rs").read_text())
+            errors += [f"Boxed<{key}> has no glue! line" for key in sorted(sets - got)]
+            continue
+        if bound is None:
             if not got:
                 errors.append(f"{path} has no glue! line")
             continue

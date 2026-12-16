@@ -967,14 +967,18 @@ code generation, including copies inlined into downstream callers, and
 stack scratch are outside it.
 
 The helper is the manifest. [`admin/drop-manifest`](../admin/drop-manifest),
-which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs` or
-`rind-tests/tests/zeroing.rs`, fails unless it names every type
-`zeroing.rs` checks. Under rind's `zeroize` feature, which CI tests
-`zeroing.rs` with, each checked type must implement `ZeroizeOnDrop`, which
-rind implements only in `zeroize_on_drop.rs`. The script requires a line
-per type listed there and, for a generic type, one per parameter set
-`zeroing.rs` instantiates. `rind::KeyPair` has no drop of its own and keeps
-its tag; its variants are listed.
+which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs`,
+`rind/src/high/signature/any.rs` or `rind-tests/tests/zeroing.rs`, fails
+unless it names every type `zeroing.rs` checks. Under rind's `zeroize`
+feature, which CI tests `zeroing.rs` with, each checked type must implement
+`ZeroizeOnDrop`, which rind implements only in `zeroize_on_drop.rs`. The
+script requires a line per type listed there and, for a generic type, one
+per parameter set `zeroing.rs` instantiates. `rind::KeyPair` has no drop of
+its own and keeps its tag; its variants are listed, with a `Boxed` line,
+named `drop_boxed_*`, for each variant `any.rs` boxes. The lifter fails
+unless the object exports exactly the entries the helper declares, each by
+its own symbol, so glue LLVM merges into an alias is lifted from the
+section that holds it and still listed under its own name and size.
 
 [The lifter](../admin/drop-glue) runs each entry symbolically, following
 direct calls and tail calls through the ELF relocations into the same
@@ -1002,9 +1006,12 @@ the certificate by `decide`: writes to the value have constant lengths
 within it, the last write to every byte is a wipe, and each freed block was
 wholly wiped before `__rust_dealloc` (byte by byte for a constant length,
 or by one wipe of the same symbolic length after any other write) and is
-untouched after. `run_eq` proves, for any memory and any bytes the other
-stores write, that a covering path ends with the value wiped and the rest of
-memory as it was. Heap blocks are taken as disjoint from the value and each
+untouched after. A `Boxed` wrapper's pointer is no secret, so its entry is
+marked `block`: every path must instead leave the value unwritten and free
+the block its pointer names, which the heap check requires wiped. `run_eq`
+proves, for any memory and any bytes the other stores write, that a
+covering path ends with the value wiped (left as it was for `block`) and
+the rest of memory as it was. Heap blocks are taken as disjoint from the value and each
 other, by the allocator's contract. `admin/drop-glue <arch> ... lean` prints
 the certificate entries to commit.
 
