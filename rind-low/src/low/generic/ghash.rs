@@ -1,6 +1,16 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+// A test model, which rind's tests also build (`__test`) where this crate's
+// tests do not exempt it.
+#![cfg_attr(
+    not(test),
+    expect(
+        clippy::arithmetic_side_effects,
+        reason = "bit indices stay below 128, and a slice's length times 8 fits in a u128"
+    )
+)]
+
 /// An extremely slow, by-the-book implementation.
 ///
 /// Useful as a test model for faster implementations.
@@ -34,10 +44,11 @@ impl<'a> Ghash<'a> {
             self.one_block(u);
         }
 
-        let bytes = remainder;
-        if !bytes.is_empty() {
+        if !remainder.is_empty() {
             let mut block = [0u8; 16];
-            block[..bytes.len()].copy_from_slice(bytes);
+            for (b, r) in block.iter_mut().zip(remainder) {
+                *b = *r;
+            }
 
             let u = u128::from_be_bytes(block);
             self.one_block(u);

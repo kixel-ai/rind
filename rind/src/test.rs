@@ -24,7 +24,7 @@ pub(crate) fn aes_mct_next_key(key: &mut [u8], second_last: &[u8; 16], last: &[u
 #[cfg(feature = "slh-dsa")]
 pub(crate) const CTGRIND_DEBUG: bool = cfg!(all(feature = "__ctgrind", debug_assertions));
 
-mod binsec;
+pub(crate) mod binsec;
 #[path = "../../rind-low/src/test/file_test.rs"]
 #[allow(dead_code, reason = "shared with rind-low's tests, which use the rest")]
 pub(crate) mod file_test;

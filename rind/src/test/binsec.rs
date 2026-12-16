@@ -12,6 +12,21 @@ use core::hint::black_box;
 use crate::low::ct;
 use crate::low::ct_binsec::{checked, length};
 
+/// Makes the CPU checks of the VG routines `admin/ct-binsec` stubs pass on
+/// this thread, whatever the CPU has. Only `ct_binsec` tests may call it.
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+#[expect(
+    unsafe_code,
+    reason = "rind-low's CPU check override, for ct_binsec tests only"
+)]
+pub(crate) fn force_vg_contracts() {
+    // SAFETY: only `ct_binsec` tests call this, and `admin/ct-binsec`, the
+    // only runner of those ignored tests, stubs every VG routine each one's
+    // forced checks select (its `CONTRACTS`); the call itself panics unless
+    // that runner set `RIND_CT_BINSEC`.
+    unsafe { crate::low::force_vg_contracts() };
+}
+
 /// `N` bytes of `fill`, marked secret.
 fn secret<const N: usize>(fill: u8) -> [u8; N] {
     let mut bytes = [fill; N];
@@ -76,7 +91,9 @@ fn ct_binsec_chacha20_poly1305() {
 fn ct_binsec_chacha20_poly1305_vg() {
     use crate::aead::*;
 
-    crate::low::force_vg_contracts();
+    // `admin/ct-binsec` stubs VG's SVE2 seal and open, and the region reaches
+    // no other SVE2 routine.
+    force_vg_contracts();
     checked(|| {
         let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
         let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
@@ -326,7 +343,9 @@ fn ct_binsec_p256_ifma_ecdh() {
 \x6b\x17\xd1\xf2\xe1\x2c\x42\x47\xf8\xbc\xe6\xe5\x63\xa4\x40\xf2\x77\x03\x7d\x81\x2d\xeb\x33\xa0\xf4\xa1\x39\x45\xd8\x98\xc2\x96\
 \x4f\xe3\x42\xe2\xfe\x1a\x7f\x9b\x8e\xe7\xeb\x4a\x7c\x0f\x9e\x16\x2b\xce\x33\x57\x6b\x31\x5e\xce\xcb\xb6\x40\x68\x37\xbf\x51\xf5";
 
-    crate::low::force_vg_contracts();
+    // `admin/ct-binsec` stubs VG's IFMA ECDH, and the region verifies
+    // nothing.
+    force_vg_contracts();
     let vg = crate::low::p256_vg::P256::check().expect("BMI2, ADX, AVX, and AVX2");
     assert!(vg.ifma(), "the IFMA check is forced");
     checked(|| {

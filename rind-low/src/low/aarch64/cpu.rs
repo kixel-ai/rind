@@ -207,9 +207,17 @@ std::thread_local! {
 /// ChaCha20-Poly1305 seal and open, so neither runs on a CPU without SVE2.
 /// The forcing test must reach no other SVE2 routine, such as VG's ChaCha20,
 /// which it does not stub.
+///
+/// # Safety
+///
+/// From this call until the thread ends, every SVE2 routine the forced
+/// check selects must be one `admin/ct-binsec` stubs, or the CPU must have
+/// SVE2: the check no longer proves it. It is `unsafe` because `__test` is
+/// an ordinary feature any crate can enable, so the environment check below
+/// is no boundary.
 #[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub fn force_vg_contracts() {
+pub unsafe fn force_vg_contracts() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's SVE2 routines, may force them"

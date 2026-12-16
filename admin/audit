@@ -241,6 +241,11 @@ UNSAFE = [
         "test code, with its `SAFETY:` comment",
     ),
     (
+        "rind/src/test/binsec.rs",
+        "the BINSEC harness's call to rind-low's CPU check override",
+        "test code, with its `SAFETY:` comment",
+    ),
+    (
         "rind-aws-lc-rs/src/",
         "`Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them",
         "`SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync`",

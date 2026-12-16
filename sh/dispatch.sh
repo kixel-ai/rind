@@ -229,8 +229,19 @@ names() {
     return 1
 }
 
+# sh/select.sh's packages, with rind-low wherever rind is: sh/select.sh adds
+# dependents, not dependencies, so a change to rind alone leaves rind-low out,
+# yet rind's test build takes rind-low's library tests too, as a scoped run
+# and `admin/test-scope check` do, so `rs` and `scope` share one build.
 rs_select() {
-    sh/select.sh "$changed" "$all" --no-dependents-on-low
+    local out packages
+    out=$(sh/select.sh "$changed" "$all" --no-dependents-on-low) || return 1
+    mapfile -t packages <<<"$out"
+    [[ -n "$out" ]] || packages=()
+    if names rind "${packages[@]}" && ! names rind-low "${packages[@]}"; then
+        packages+=(-p rind-low)
+    fi
+    ((${#packages[@]} == 0)) || printf '%s\n' "${packages[@]}"
 }
 
 rs_scope() {
@@ -449,8 +460,9 @@ step() {
                 out=$(rs_select) || return 1
                 mapfile -t packages < <(printf '%s' "$out")
                 filter=$(rs_scope "${packages[@]}") || return 1
-                # A scoped rs run selects rind and rind-tests. A run that selects
-                # other crates cannot share rind's test build.
+                # A scoped rs run tests rind, rind-low, and rind-tests. An
+                # unscoped one that names rind names rind-low too (rs_select).
+                # A run that leaves rind out cannot share rind's test build.
                 if [[ -n "$filter" ]] || ! names rind "${packages[@]}"; then
                     packages=(-p rind -p rind-low -p rind-tests)
                 fi

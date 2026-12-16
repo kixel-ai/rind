@@ -344,9 +344,17 @@ std::thread_local! {
 /// `RIND_CT_BINSEC` and stubs VG's ML-KEM-768 routines and its IFMA ECDH, so
 /// none runs on a CPU without their features. IFMA ECDSA verification is not
 /// stubbed, so a forcing test verifies nothing.
+///
+/// # Safety
+///
+/// From this call until the thread ends, every routine a forced check
+/// selects must be one `admin/ct-binsec` stubs, or the CPU must have its
+/// features: the checks no longer prove them. It is `unsafe` because
+/// `__test` is an ordinary feature any crate can enable, so the environment
+/// check below is no boundary.
 #[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub fn force_vg_contracts() {
+pub unsafe fn force_vg_contracts() {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"

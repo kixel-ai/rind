@@ -70,7 +70,16 @@ impl Entry {
     #[inline(always)]
     pub fn new_secret() -> Self {
         let cpu_state = enter_cpu_state();
+        // The lint runs only in a build that does not test this crate, such
+        // as the one rind's tests link.
         #[cfg(all(any(test, feature = "__test"), debug_assertions))]
+        #[cfg_attr(
+            not(test),
+            expect(
+                clippy::arithmetic_side_effects,
+                reason = "one count per live secret Entry, which the stack bounds far below usize::MAX"
+            )
+        )]
         SECRET_HELD.set(SECRET_HELD.get() + 1);
         #[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
         #[expect(
@@ -119,6 +128,13 @@ impl Drop for Entry {
         HELD.set(HELD.get() - 1);
         if self.secret {
             #[cfg(all(any(test, feature = "__test"), debug_assertions))]
+            #[cfg_attr(
+                not(test),
+                expect(
+                    clippy::arithmetic_side_effects,
+                    reason = "this secret Entry's constructor counted it, so the count is at least one"
+                )
+            )]
             SECRET_HELD.set(SECRET_HELD.get() - 1);
             leave_cpu_state(self.cpu_state);
         }

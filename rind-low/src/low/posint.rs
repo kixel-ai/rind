@@ -311,27 +311,16 @@ impl<const N: usize> PosInt<N> {
 
     #[cfg(any(test, feature = "__test"))]
     pub fn pub_equals(&self, other: &Self) -> bool {
-        // eliminate trailing zero words, which we can do here
-        // because this is a `pub_` function
-        let mut s_used = self.used;
-        while s_used != 0 {
-            if self.words[s_used - 1] == 0 {
-                s_used -= 1;
-            } else {
-                break;
+        // Without trailing (most significant) zero words, which a `pub_`
+        // function may branch on.
+        fn trimmed(mut words: &[u64]) -> &[u64] {
+            while let [rest @ .., 0] = words {
+                words = rest;
             }
+            words
         }
 
-        let mut o_used = other.used;
-        while o_used != 0 {
-            if other.words[o_used - 1] == 0 {
-                o_used -= 1;
-            } else {
-                break;
-            }
-        }
-
-        self.words[..s_used] == other.words[..o_used]
+        trimmed(self.as_words()) == trimmed(other.as_words())
     }
 
     /// 1 if `self` < `other`, else 0.

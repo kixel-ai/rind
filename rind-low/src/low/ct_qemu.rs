@@ -12,7 +12,7 @@
 /// every secret it passes to the traced code.
 pub fn seed() -> u64 {
     let seed = std::env::var("RIND_CT_QEMU_SEED").expect("run by admin/ct-qemu");
-    u64::from_str_radix(&seed, 16).unwrap()
+    u64::from_str_radix(&seed, 16).expect("admin/ct-qemu sets a hexadecimal seed")
 }
 
 /// Whether this run takes the extreme secrets. `admin/ct-qemu`'s two seeds
@@ -32,12 +32,17 @@ pub fn extreme() -> bool {
 /// every width up to 64 bits are zero in one run and not in the other.
 #[cfg(rind_backend = "portable")]
 pub fn bytes<const N: usize>() -> [u8; N] {
-    let seed = seed().to_le_bytes();
-    core::array::from_fn(|i| match (extreme(), i / seed.len() % 2) {
-        (true, _) => 0xff,
-        (false, 0) => 0,
-        (false, _) => seed[i % seed.len()],
-    })
+    let mut bytes = [0xff; N];
+    if !extreme() {
+        let seed = seed().to_le_bytes();
+        let zero = [true, false].into_iter().cycle();
+        for (word, zero) in bytes.chunks_mut(seed.len()).zip(zero) {
+            for (byte, s) in word.iter_mut().zip(seed) {
+                *byte = if zero { 0 } else { s };
+            }
+        }
+    }
+    bytes
 }
 
 /// Runs `f` between the marks that start and stop the plugin's trace.

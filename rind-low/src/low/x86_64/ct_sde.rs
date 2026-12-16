@@ -9,7 +9,7 @@
 /// every secret it passes to the traced code.
 pub fn seed() -> u64 {
     let seed = std::env::var("RIND_CT_SDE_SEED").expect("run by admin/ct-sde");
-    u64::from_str_radix(&seed, 16).unwrap()
+    u64::from_str_radix(&seed, 16).expect("admin/ct-sde sets a hexadecimal seed")
 }
 
 /// Runs `f` between the SSC marks that start and stop SDE's trace.
