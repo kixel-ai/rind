@@ -1128,7 +1128,11 @@ struct Sealing {
     seq: u64,
 }
 
-crate::zeroable!(Sealing { key, base_nonce, seq });
+crate::zeroable!(Sealing {
+    key,
+    base_nonce,
+    seq
+});
 
 impl Sealing {
     /// Returns the current nonce and the counter to commit on success.

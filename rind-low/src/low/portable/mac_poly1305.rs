@@ -488,11 +488,7 @@ pub fn reset(state: &mut [state_t], key: &[u8]) {
     clippy::indexing_slicing,
     reason = "state holds one state_t and chunk chunk_len bytes, as Hacl::add_bytes passes them; the buffer holds sz1 <= 16 bytes, so each copy fits its 16 bytes: chunk_len <= 16 - sz1 in the first branch, the data2_len <= 16 tail of each other branch, and diff = 16 - sz1 in the last"
 )]
-pub fn update(
-    state: &mut [state_t],
-    chunk: &[u8],
-    chunk_len: u32,
-) -> streaming_types::error_code {
+pub fn update(state: &mut [state_t], chunk: &[u8], chunk_len: u32) -> streaming_types::error_code {
     let state0: &mut state_t = &mut state[0usize];
     let block_state: &mut [u64] = &mut state0.block_state;
     let total_len: u64 = state0.total_len;

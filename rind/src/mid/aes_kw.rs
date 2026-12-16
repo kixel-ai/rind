@@ -6,9 +6,7 @@ use core::mem::ManuallyDrop;
 
 use crate::Error;
 use crate::cipher::Algorithm;
-use crate::low::{
-    self, AesDecKey, AesKey, Entry, ct_equal, ct_equal_word, zeroise_value,
-};
+use crate::low::{self, AesDecKey, AesKey, Entry, ct_equal, ct_equal_word, zeroise_value};
 
 /// RFC 3394's default initial value, which unwrapping checks.
 const IV: [u8; 8] = [0xa6; 8];

@@ -109,7 +109,10 @@ mod generic {
     // against it, and rind's check the arm and portable AES-GCM it holds.
     #[cfg(any(
         test,
-        all(feature = "__test", any(rind_backend = "arm", rind_backend = "portable"))
+        all(
+            feature = "__test",
+            any(rind_backend = "arm", rind_backend = "portable")
+        )
     ))]
     pub mod ghash;
     // The register barrier MD5's steps and the 26-bit Poly1305 pass values
@@ -381,12 +384,12 @@ pub use generic::naf::public_naf;
 pub use generic::reuse_cache::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub use generic::wait_once::WaitOnce;
+#[cfg(not(rind_backend = "portable"))]
+pub(crate) use generic::zeroise::zeroise_dying;
 pub use generic::zeroise::{
     Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, check_zero_tag, zero_valid_field,
     zeroed_for_check, zeroise, zeroise_value,
 };
-#[cfg(not(rind_backend = "portable"))]
-pub(crate) use generic::zeroise::zeroise_dying;
 pub use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub use portable::poly1305;

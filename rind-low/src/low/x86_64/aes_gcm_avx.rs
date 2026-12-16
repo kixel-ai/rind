@@ -54,13 +54,7 @@ impl AvxKernel {
     // unrelated changes elsewhere in the crate flip whether it inlines, which
     // costs a message of up to 128 bytes about 35 instructions.
     #[inline(always)]
-    pub fn seal(
-        &self,
-        key: &HwKey,
-        nonce: &[u8; 12],
-        aad: &[u8],
-        inout: &mut [u8],
-    ) -> [u8; 16] {
+    pub fn seal(&self, key: &HwKey, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         self.cipher::<true>(key, nonce, aad, inout, &mut tag);
         tag

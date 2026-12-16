@@ -16,12 +16,7 @@ impl Curve25519Ifma {
         match self {}
     }
 
-    pub fn ed25519_sign(
-        self,
-        _expanded: &[u8; 64],
-        _public: &[u8; 32],
-        _msg: &[u8],
-    ) -> [u8; 64] {
+    pub fn ed25519_sign(self, _expanded: &[u8; 64], _public: &[u8; 32], _msg: &[u8]) -> [u8; 64] {
         match self {}
     }
 

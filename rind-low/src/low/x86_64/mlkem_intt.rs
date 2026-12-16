@@ -38,10 +38,7 @@ use crate::low::macros::*;
 /// a table of constants whose definitions can be found in the mlkem-native
 /// repo or our "tests/test.c".
 #[inline(never)]
-pub fn mlkem_intt(
-    a: &mut crate::low::generic::mlkem::MlkemPoly,
-    qdata: &super::mlkem::QData,
-) {
+pub fn mlkem_intt(a: &mut crate::low::generic::mlkem::MlkemPoly, qdata: &super::mlkem::QData) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

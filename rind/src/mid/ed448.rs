@@ -59,7 +59,11 @@ pub(crate) struct SigningKey {
     verifying_key: VerifyingKey,
 }
 
-crate::zeroable!(SigningKey { seed, expanded, verifying_key });
+crate::zeroable!(SigningKey {
+    seed,
+    expanded,
+    verifying_key
+});
 
 impl SigningKey {
     /// Derive an Ed448 signing key pair from a 57-byte seed (RFC 8032 §5.2.5).

@@ -10,9 +10,9 @@
 use alloc::vec::Vec;
 use core::mem::MaybeUninit;
 
-use crate::low::LowError as Error;
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 use crate::low::Argon2Kernel;
+use crate::low::LowError as Error;
 use crate::low::zero_bytes;
 
 /// One 1 KiB block of Argon2's memory, as 128 little-endian words.

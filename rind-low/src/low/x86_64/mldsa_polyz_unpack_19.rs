@@ -38,10 +38,7 @@ use crate::low::macros::*;
 /// 256 signed 32-bit output coefficients.  Each packed field x in [0, 2^20-1]
 /// is mapped to the signed value GAMMA1 - x in [-(2^19-1), 2^19].
 #[inline(never)]
-pub fn mldsa_polyz_unpack_19(
-    r: &mut crate::low::generic::mldsa_poly::MldsaPoly,
-    b: &[u8; 640],
-) {
+pub fn mldsa_polyz_unpack_19(r: &mut crate::low::generic::mldsa_poly::MldsaPoly, b: &[u8; 640]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
         core::arch::asm!(

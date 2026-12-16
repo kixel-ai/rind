@@ -639,7 +639,11 @@ impl PublicKey {
     }
 }
 
-crate::zeroable!(PublicKey { algorithm, bytes, len });
+crate::zeroable!(PublicKey {
+    algorithm,
+    bytes,
+    len
+});
 
 impl AsRef<[u8]> for PublicKey {
     #[expect(

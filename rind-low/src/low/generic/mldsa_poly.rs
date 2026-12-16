@@ -407,20 +407,12 @@ fn eta_map<const ETA: u32>(t: u32) -> i32 {
 }
 
 /// [`rej_eta`] for `eta = 2`.
-pub fn mldsa_rej_uniform_eta2_vartime(
-    r: &mut MldsaPoly,
-    offset: usize,
-    buf: &[u8],
-) -> usize {
+pub fn mldsa_rej_uniform_eta2_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
     rej_eta::<2>(&mut r.0, offset, buf)
 }
 
 /// [`rej_eta`] for `eta = 4`.
-pub fn mldsa_rej_uniform_eta4_vartime(
-    r: &mut MldsaPoly,
-    offset: usize,
-    buf: &[u8],
-) -> usize {
+pub fn mldsa_rej_uniform_eta4_vartime(r: &mut MldsaPoly, offset: usize, buf: &[u8]) -> usize {
     rej_eta::<4>(&mut r.0, offset, buf)
 }
 

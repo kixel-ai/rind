@@ -57,13 +57,7 @@ impl Pbkdf2 {
     ///
     /// Panics if `out` needs more than RFC 8018's 2^32 - 1 blocks, which
     /// callers refuse first.
-    pub fn derive(
-        &self,
-        password: &[u8],
-        salt: &[u8],
-        iterations: NonZeroU32,
-        out: &mut [u8],
-    ) {
+    pub fn derive(&self, password: &[u8], salt: &[u8], iterations: NonZeroU32, out: &mut [u8]) {
         type Routine =
             unsafe extern "C" fn(*const u8, usize, *const u8, usize, u32, *mut u8, usize);
         let (routine, hash_len): (Routine, usize) = match self.0 {

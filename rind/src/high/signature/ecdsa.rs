@@ -365,7 +365,11 @@ pub struct PublicKey {
 }
 
 // A `Key`, a `ZeroableRef`, and bytes and a length.
-crate::zeroable!(PublicKey { key, algorithm, point });
+crate::zeroable!(PublicKey {
+    key,
+    algorithm,
+    point
+});
 crate::zeroable!(Key => P256 { 0 });
 crate::zeroable!(impl[C: EcdsaCurve] EcdsaVerifier<C> { key, ops });
 

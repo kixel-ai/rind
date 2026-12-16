@@ -5,15 +5,18 @@
 
 #[allow(dead_code, reason = "shared with rind's tests, which use the rest")]
 mod vectors;
-#[allow(unused_imports, reason = "shared with rind's tests, which use the rest")]
+#[allow(
+    unused_imports,
+    reason = "shared with rind's tests, which use the rest"
+)]
 pub(crate) use vectors::*;
 
 pub(crate) mod bignum;
+#[allow(dead_code, reason = "shared with rind's tests, which use the rest")]
+pub(crate) mod file_test;
 // As `low::guard_pages`, its user here, is.
 #[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
 pub(crate) mod guarded;
-#[allow(dead_code, reason = "shared with rind's tests, which use the rest")]
-pub(crate) mod file_test;
 pub(crate) mod replay;
 
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]

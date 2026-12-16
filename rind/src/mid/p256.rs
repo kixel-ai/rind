@@ -1327,7 +1327,6 @@ fn booth_recode_w7(v: u8) -> (u8, u8) {
     (d, sign & 1)
 }
 
-
 const CURVE_A_MONT: FieldElement = FieldElement([
     0xffff_ffff_ffff_fffc,
     0x0000_0003_ffff_ffff,

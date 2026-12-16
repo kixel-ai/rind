@@ -23,7 +23,11 @@ pub(crate) struct SigningKey {
     verifying_key: VerifyingKey,
 }
 
-crate::zeroable!(SigningKey { seed, expanded, verifying_key });
+crate::zeroable!(SigningKey {
+    seed,
+    expanded,
+    verifying_key
+});
 
 impl SigningKey {
     pub(crate) fn from_seed(seed: &[u8; 32]) -> Self {

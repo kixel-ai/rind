@@ -162,6 +162,8 @@ fn compare() {
     let mut b = Guarded::new();
     for len in 0..=MAX_LEN {
         let src = message(len);
-        a.each(&src, |a| b.each(&src, |b| constant_time::verify(a, b).unwrap()));
+        a.each(&src, |a| {
+            b.each(&src, |b| constant_time::verify(a, b).unwrap())
+        });
     }
 }

@@ -466,11 +466,7 @@ impl<const N: usize> PosInt<N> {
     /// `n` must be odd.
     /// `n_montifier` is `n.montifier()`.
     #[must_use]
-    pub fn reduce<const M: usize>(
-        &self,
-        n: &PosInt<M>,
-        n_montifier: &PosInt<M>,
-    ) -> PosInt<M> {
+    pub fn reduce<const M: usize>(&self, n: &PosInt<M>, n_montifier: &PosInt<M>) -> PosInt<M> {
         assert!(M < N);
         // do this by montgomery reduction (leaving one inverse-M term) then multiply out M
         self.mont_redc(n).to_montgomery(n_montifier, n)

@@ -127,12 +127,7 @@ impl Curve25519Ifma {
     /// returned for one seed.
     // Never inlined, holding its `Mcdt`, as `Self::x25519`.
     #[inline(never)]
-    pub fn ed25519_sign(
-        self,
-        expanded: &[u8; 64],
-        public: &[u8; 32],
-        msg: &[u8],
-    ) -> [u8; 64] {
+    pub fn ed25519_sign(self, expanded: &[u8; 64], public: &[u8; 32], msg: &[u8]) -> [u8; 64] {
         let _mcdt = low::Mcdt::enter();
         let mut out = [0u8; 64];
         let mut scratch = Scratch::<1024>::new();

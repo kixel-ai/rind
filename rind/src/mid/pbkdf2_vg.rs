@@ -88,7 +88,12 @@ pub(crate) struct Key {
     len: usize,
 }
 
-crate::zeroable!(Key { routine, tag_len, key, len });
+crate::zeroable!(Key {
+    routine,
+    tag_len,
+    key,
+    len
+});
 
 impl Key {
     /// Keys `algorithm` with `secret`, if this CPU runs its VG routine.
