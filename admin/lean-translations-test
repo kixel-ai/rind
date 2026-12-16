@@ -127,12 +127,15 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.X86_64.RsaMont") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Rsa"]
     assert select("Rind.Portable.Mont") == ["Der", "Portable", "Portable.Rsa"]
 
-    # The cross-curve family sits above both curve families, whose
-    # translations it opens, so it selects all three.
+    # Agreement and Ed448 share P448. Field equality also imports the target's opaque comparisons.
+    assert select("Rind.X86_64.Curve448.Funs") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Curve448", "X86_64.P448"]
+    for target in ("X86_64", "Aarch64"):
+        base = [target, "Der"] + (["Sha256x8Ops"] if target == "X86_64" else [])
+        assert select(f"Rind.{target}.P448.Funs") == sorted([*base, f"{target}.P448"])
     write(rind / "X86_64/Agreement.lean", "module\npublic import Rind.X86_64.Curves.Funs\n")
     write(rind / "X86_64/EcdsaKeys.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
     write(rind / "Aarch64/X25519Check.lean", "module\npublic import Rind.Aarch64.Curve25519.Funs\n")
-    assert select("Rind.X86_64.Agreement") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Curve25519", "X86_64.Curves", "X86_64.Nist"]
+    assert select("Rind.X86_64.Agreement") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Curve25519", "X86_64.Curves", "X86_64.Nist", "X86_64.P448"]
     assert select("Rind.X86_64.EcdsaKeys") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Nist"]
     write(rind / "Armv7/Nist/Field.lean", "module\npublic import Rind.Armv7.Nist.Funs\n")
     assert select("Rind.Armv7.Nist.Field") == ["Armv7", "Armv7.Nist", "Der"]
@@ -171,7 +174,7 @@ public import Rind.X86_64.RsaSign
         setup = f"Rind.{target}.Setup.Funs"
         expected = sorted(base + ops +
                           [f"{target}.{family}" for family in
-                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlKem", "Nist", "Setup", "Symmetric")])
+                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlKem", "Nist", "P448", "Setup", "Symmetric")])
         assert select(setup) == expected
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected

@@ -4,6 +4,7 @@ public import Rind.Curve448Group
 public import Rind.X86_64.Curve448.Funs
 public import Rind.X86_64.Curve448Field
 @[expose] public section
+open rind.x86_64.p448
 
 set_option exponentiation.threshold 1024
 set_option maxRecDepth 4096

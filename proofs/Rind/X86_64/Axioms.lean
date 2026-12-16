@@ -813,6 +813,186 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms rind.x86_64.sha256x8.compress_spec
 
+/-- info: rind.x86_64.witness.x448Generate witnesses rind.x86_64.x448_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 56#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness x448_generate using witness.x448Generate
+
+/-- info: 'rind.x86_64.x448_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_generate
+
+/-- info: rind.x86_64.witness.x448FromScalar witnesses rind.x86_64.x448_from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness x448_from_scalar using witness.x448FromScalar
+
+/-- info: 'rind.x86_64.x448_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_from_scalar
+
+/-- info: rind.x86_64.witness.x448Public witnesses rind.x86_64.x448_public_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t,
+         low.x86_64.cpu.HaveAvx2.check =
+           Aeneas.Std.Result.ok
+             t]; additional axioms: [rind.x86_64.curve448.fiat_p448_add_spec,
+ rind.x86_64.curve448.fiat_p448_relax_spec,
+ rind.x86_64.curve448.fiat_p448_selectznz_spec,
+ rind.x86_64.curve448.fiat_p448_sub_spec,
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
+
+/-- info: 'rind.x86_64.x448_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x448_public_key
+
+/-- info: rind.x86_64.witness.x448Agree witnesses rind.x86_64.x448_agree; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness x448_agree using witness.x448Agree
+
+/-- info: 'rind.x86_64.x448_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_agree
+
+/-- info: rind.x86_64.witness.x448Secret witnesses rind.x86_64.x448_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness x448_shared_secret using witness.x448Secret
+
+/-- info: 'rind.x86_64.x448_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x448_shared_secret
+
+/-- info: rind.x86_64.witness.hpke.x448_parse witnesses rind.x86_64.setup.x448_parse; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.x448_parse using witness.hpke.x448_parse
+
+/-- info: 'rind.x86_64.setup.x448_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.x448_parse
+
+/-- info: rind.x86_64.witness.hpke.dh_derive_x448 witnesses rind.x86_64.setup.dh_derive_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.dh_derive_x448 using witness.hpke.dh_derive_x448
+
+/-- info: 'rind.x86_64.setup.dh_derive_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_ffi,
+ vg_hmac_sha512_init_avx512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_x448
+
+/-- info: rind.x86_64.witness.hpke.load_x448 witnesses rind.x86_64.constructors.load_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness constructors.load_x448 using witness.hpke.load_x448
+
+/-- info: 'rind.x86_64.constructors.load_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms constructors.load_x448
+
+/-- info: rind.x86_64.witness.hpke.derive_x448 witnesses rind.x86_64.constructors.derive_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.derive_x448 using witness.hpke.derive_x448
+
+/-- info: 'rind.x86_64.constructors.derive_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_ffi,
+ vg_hmac_sha512_init_avx512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_x448
+
 /-- info: rind.x86_64.witness.x25519Generate witnesses rind.x86_64.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -3371,6 +3551,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_tomont_p384_alt_spec_generated,
  bignum_tomont_p384_spec_generated,
  compress_avx_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
  curve25519_x25519base_alt_spec_generated,
@@ -3405,7 +3587,13 @@ calls to checked assembly and expose only their buffers and return values. -/
  vg_p256_public_key_ffi,
  vg_p384_public_key_ffi,
  vg_x25519_base_ffi,
- vg_x25519_exchange_ffi] -/
+ vg_x25519_exchange_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
 #print axioms constructors.encap_dh
 
@@ -3457,6 +3645,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_tomont_p384_alt_spec_generated,
  bignum_tomont_p384_spec_generated,
  compress_avx_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
  p256_scalarmul_alt_spec_generated,
@@ -3476,7 +3666,13 @@ calls to checked assembly and expose only their buffers and return values. -/
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi,
  vg_p256_ecdh_ffi,
- vg_x25519_exchange_ffi] -/
+ vg_x25519_exchange_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
 #print axioms constructors.decap_dh
 

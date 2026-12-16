@@ -424,7 +424,10 @@ DALEK = {
 
 
 def render():
-    files = lean_files()
+    files = list(lean_files())
+    # Generated copies are gitignored. Read the exact module admin/prove installs.
+    fiat = subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "aarch64-fiat"], text=True)
+    files.append(("proofs/Rind/Aarch64/Curve448Fiat.lean", strip(fiat)))
     # Few files hold a word these patterns need, and finding none is far
     # quicker than running the pattern.
     sorries = [f for f, t in files if ("sorry" in t or "admit" in t) and SORRY.search(t)]

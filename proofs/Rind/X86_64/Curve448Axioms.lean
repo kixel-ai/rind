@@ -5,6 +5,8 @@ public import Rind.X86_64.Curve448Points
 public import Rind.X86_64.Curve448Ifma
 public import Rind.SpecTest.Ed448
 import Rind.HypothesisWitness
+import Rind.X86_64.Generated.CompareFixed
+import Rind.X86_64.Generated.CompareBytes
 import Rind.X86_64.Curve448Witnesses
 import all Rind.X86_64.Curve448.FunsExternal
 @[expose] public section
@@ -20,7 +22,8 @@ HOL Light axioms, and no `Lean.ofReduceBool`.
 
 The point-operation, decoding, comb-multiplication, and verification proofs in
 `Rind.X86_64.Curve448Points` build on the shared `low::p448` field module and
-additionally depend only on the quote-checked fiat-crypto Coq contracts in
+also use the generated comparison contracts for field equality and the
+quote-checked fiat-crypto Coq contracts in
 `Rind.X86_64.Curve448Fiat` (`fiat_p448_{add,carry,from_bytes,opp,relax,selectznz,sub,to_bytes}_spec`).
 
 `SigningKey.from_seed_spec`, `SigningKey.sign_spec`, and `VerifyingKey.verify_spec`
@@ -161,6 +164,8 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
 /-- info: 'rind.x86_64.curve448.Points.ed448_decode_public_key_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -212,6 +217,8 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
 /-- info: 'rind.x86_64.curve448.Points.ed448_verify_vartime_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -234,6 +241,8 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
 /-- info: 'rind.x86_64.curve448.Points.IfmaDispatchValid_of_portable' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -250,7 +259,9 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
    rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair =
        rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
      rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
-       rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.curve448.fiat_p448_add_spec,
+       rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
@@ -259,7 +270,9 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
  rind.x86_64.curve448.fiat_p448_sub_spec,
  rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
-#check_witness rind.x86_64.curve448.Points.SigningKey.from_seed_spec using rind.x86_64.curve448.witness.fromSeed with [rind.x86_64.curve448.fiat_p448_add_spec,
+#check_witness rind.x86_64.curve448.Points.SigningKey.from_seed_spec using rind.x86_64.curve448.witness.fromSeed with [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
@@ -277,7 +290,9 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
    rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair =
        rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
      rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
-       rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.curve448.fiat_p448_add_spec,
+       rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
@@ -286,7 +301,9 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
  rind.x86_64.curve448.fiat_p448_sub_spec,
  rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
-#check_witness rind.x86_64.curve448.Points.SigningKey.sign_spec using rind.x86_64.curve448.witness.sign with [rind.x86_64.curve448.fiat_p448_add_spec,
+#check_witness rind.x86_64.curve448.Points.SigningKey.sign_spec using rind.x86_64.curve448.witness.sign with [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
@@ -306,6 +323,8 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
 /-- info: 'rind.x86_64.curve448.Points.VerifyingKey.from_bytes_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -321,7 +340,9 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
    rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair =
        rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
      rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
-       rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.curve448.fiat_p448_add_spec,
+       rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
@@ -330,7 +351,9 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
  rind.x86_64.curve448.fiat_p448_sub_spec,
  rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
-#check_witness rind.x86_64.curve448.Points.VerifyingKey.verify_spec using rind.x86_64.curve448.witness.verify with [rind.x86_64.curve448.fiat_p448_add_spec,
+#check_witness rind.x86_64.curve448.Points.VerifyingKey.verify_spec using rind.x86_64.curve448.witness.verify with [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,

@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Nist.Funs
+public import Rind.X86_64.P448.Funs
 public import Rind.X86_64.Curves.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -24,6 +25,14 @@ opaque high.agreement.x25519_from_pkcs8
 
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+opaque high.agreement.x448_from_pkcs8
+  : high.agreement.Algorithm → Slice Std.U8 →
+    Result (core.result.Result (mid.x448.PrivateKey × high.agreement.PublicKey) error.Error)
+
+opaque high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
+  : mid.x448.PrivateKey → Slice Std.U8 → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
 opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
