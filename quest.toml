@@ -135,7 +135,7 @@ run = "sh/dispatch.sh task versions"
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "rind-low/Cargo.toml", "**/*.rs", "quest/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",

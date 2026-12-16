@@ -97,8 +97,8 @@ rind began as a copy of [Graviola](https://github.com/ctz/graviola) and no
 longer tracks it. [ALGORITHMS.md's Sources section](../../ALGORITHMS.md#sources)
 names every source of rind's code, Graviola and rind itself among them, and
 says what rind takes from each, under which license, and what of it is
-formally verified. Each file under `rind/src` names its license in an SPDX
-comment, which `admin/scan-license` checks, and [LICENSE](../../LICENSE) holds
+formally verified. Each file under `rind/src` and `rind-low/src` names its
+license in an SPDX comment, which `admin/scan-license` checks, and [LICENSE](../../LICENSE) holds
 every copied source's text.
 
 The pins, as `admin/audit` renders them from the files that hold them, so
@@ -135,6 +135,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
+| rind-low | rind's version | `rind/Cargo.toml` | its own low layer: each backend's assembly, intrinsics and low-level arithmetic |
 <!-- admin/audit pins: end -->
 
 Code taken once, with no importer to rerun, carries no machine-readable pin:
@@ -418,6 +419,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind-low/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
 | `rind-low/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
 | other `rind-low/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| `rind-low/src/test/guarded.rs` | the guard page tests' `mmap`ed buffers, which `rind-tests` includes by path | test code, with its `SAFETY:` comments |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind/src/test/binsec.rs` | the BINSEC harness's call to rind-low's CPU check override | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |

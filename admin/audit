@@ -5,8 +5,8 @@
 # `check` fails unless docs/audit/overview.md's two generated tables, each between its
 # markers, are the ones this renders, and `fix` rewrites them. The pins table
 # holds each importer's and vector sync's revision, the base of rind's
-# s2n-bignum fork, and the version Cargo.lock resolves for each crate the
-# `rind` crate's own code links. The `unsafe` table names each area of shipped
+# s2n-bignum fork, and the version Cargo.lock resolves for each crate that
+# `rind`'s and `rind-low`'s own code links. The `unsafe` table names each area of shipped
 # code that may hold the `unsafe` keyword (outside comments and literals), and
 # fails on one in an area it does not describe or an area that holds none. It
 # leaves the counts out, since nearly every PR touching `unsafe` would change
@@ -78,6 +78,7 @@ CRATES = {
     "libc": "`getauxval`, for armv7's crypto extension bits",
     "libcrux-hacl-rs": "the runtime of the HACL\\* ChaCha20 setup and Poly1305 rind copied",
     "libcrux-macros": "the loop macro in that ChaCha20 setup",
+    "rind-low": "its own low layer: each backend's assembly, intrinsics and low-level arithmetic",
 }
 
 
@@ -119,28 +120,35 @@ def bindgen_syn_errors(packages):
 
 
 def crates():
-    """The crates rind's own code links, at the versions Cargo.lock resolves."""
-    manifest = tomllib.loads((ROOT / "rind/Cargo.toml").read_text(encoding="utf-8"))
-    tables = [manifest.get("dependencies", {})]
-    tables += [t.get("dependencies", {}) for t in manifest.get("target", {}).values()]
-    # An optional dependency is behind a feature: crabgrind, ctgrind's only.
-    names = sorted({n for t in tables for n, s in t.items() if not (isinstance(s, dict) and s.get("optional"))})
+    """The crates rind's and rind-low's own code links, each with its pin and the file that holds it."""
     lock = load_lock()
-    (rind,) = [p for p in lock if p["name"] == "rind"]
-    rows = []
-    for name in names:
-        deps = [d.split(" ") for d in rind.get("dependencies", []) if d.split(" ")[0] == name]
-        if len(deps) != 1:
-            sys.exit(f"error: Cargo.lock lists rind's dependency {name} {len(deps)} times")
-        if len(deps[0]) > 1:
-            version = deps[0][1]
-        else:
-            versions = [p["version"] for p in lock if p["name"] == name]
-            if len(versions) != 1:
-                sys.exit(f"error: Cargo.lock resolves {name} to {versions or 'nothing'}, not one version")
-            version = versions[0]
-        rows.append((name, version))
-    return rows
+    rows = set()
+    for crate in ("rind", "rind-low"):
+        manifest = tomllib.loads((ROOT / crate / "Cargo.toml").read_text(encoding="utf-8"))
+        tables = [manifest.get("dependencies", {})]
+        tables += [t.get("dependencies", {}) for t in manifest.get("target", {}).values()]
+        (package,) = [p for p in lock if p["name"] == crate]
+        for name, spec in ((n, s) for t in tables for n, s in t.items()):
+            # An optional dependency is behind a feature: crabgrind, ctgrind's only.
+            if isinstance(spec, dict) and spec.get("optional"):
+                continue
+            # rind-low releases with rind. Its number would make every release
+            # PR's table stale, and release-plz's branch takes no fix commit.
+            if isinstance(spec, dict) and "path" in spec:
+                rows.add((name, "rind's version", f"{crate}/Cargo.toml"))
+                continue
+            deps = [d.split(" ") for d in package.get("dependencies", []) if d.split(" ")[0] == name]
+            if len(deps) != 1:
+                sys.exit(f"error: Cargo.lock lists {crate}'s dependency {name} {len(deps)} times")
+            if len(deps[0]) > 1:
+                version = deps[0][1]
+            else:
+                versions = [p["version"] for p in lock if p["name"] == name]
+                if len(versions) != 1:
+                    sys.exit(f"error: Cargo.lock resolves {name} to {versions or 'nothing'}, not one version")
+                version = versions[0]
+            rows.add((name, version, "Cargo.lock"))
+    return sorted(rows)
 
 
 def render_pins():
@@ -150,10 +158,10 @@ def render_pins():
     ]
     for name, what, path, pattern in PINS:
         lines.append(f"| {name} | `{pin(path, pattern)[:12]}` | `{path}` | {what} |")
-    for name, version in crates():
+    for name, version, path in crates():
         if name not in CRATES:
             sys.exit(f"error: admin/audit's CRATES does not say what rind takes from {name}")
-        lines.append(f"| {name} | {version} | `Cargo.lock` | {CRATES[name]} |")
+        lines.append(f"| {name} | {version} | `{path}` | {CRATES[name]} |")
     return "\n".join(lines)
 
 
@@ -265,6 +273,11 @@ UNSAFE = [
         "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and "
         "`Mcdt`'s MXCSR loads and `cpuid`",
         "test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover",
+    ),
+    (
+        "rind-low/src/test/guarded.rs",
+        "the guard page tests' `mmap`ed buffers, which `rind-tests` includes by path",
+        "test code, with its `SAFETY:` comments",
     ),
     (
         "rind/src/mid/chacha20poly1305/test.rs",
