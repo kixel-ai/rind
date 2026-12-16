@@ -115,6 +115,8 @@ proofs/Rind/Aarch64/NistBytes.lean
 proofs/Rind/Aarch64/HalfSize.lean
 proofs/Rind/Aarch64/Ed25519Msm.lean
 proofs/Rind/Aarch64/Ed25519Verify.lean
+proofs/Rind/Aarch64/Ed25519Keys.lean
+proofs/Rind/Armv7/Ed25519Keys.lean
 proofs/Rind/Aarch64/HmacDispatch.lean
 proofs/Rind/Aarch64/VgHmac.lean
 proofs/Rind/Aarch64/HkdfExpand.lean
@@ -178,6 +180,7 @@ proofs/Rind/Portable/SlhDsaTreehash.lean
 proofs/Rind/Portable/SlhDsaFors.lean
 proofs/Rind/Portable/SlhDsaXmss.lean
 proofs/Rind/Portable/SlhDsaSign.lean
+proofs/Rind/Portable/SlhDsaKeys.lean
 proofs/Rind/Portable/SlhDsaWitnesses.lean
 proofs/Rind/Portable/SlhDsaGlue.lean
 proofs/Rind/Portable/SlhDsaGlueSpec.lean
@@ -195,6 +198,7 @@ proofs/Rind/Aarch64/SlhDsaTreehash.lean
 proofs/Rind/Aarch64/SlhDsaFors.lean
 proofs/Rind/Aarch64/SlhDsaXmss.lean
 proofs/Rind/Aarch64/SlhDsaSign.lean
+proofs/Rind/Aarch64/SlhDsaKeys.lean
 proofs/Rind/Aarch64/SlhDsaWitnesses.lean
 proofs/Rind/Portable/KemModel.lean
 proofs/Rind/Portable/MlKemCoding.lean
@@ -339,6 +343,7 @@ proofs/Rind/*/Constructors/Funs.lean
 proofs/Rind/Aarch64/Constructors/TypesExternal.lean
 proofs/Rind/Aarch64/Constructors/FunsExternal.lean
 proofs/Rind/Aarch64/HpkeConstructors.lean
+proofs/Rind/Aarch64/HpkePanicFree.lean
 proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/AesQuicDispatch.lean
@@ -362,6 +367,8 @@ proofs/Rind/Armv7/NistKeyWitnesses.lean
 proofs/Rind/Armv7/AgreementKeyWitnesses.lean
 proofs/Rind/Armv7/SignatureBuffer.lean
 proofs/Rind/Armv7/DerLink.lean
+proofs/Rind/Portable/DerLink.lean
+proofs/Rind/Mcu/DerLink.lean
 proofs/Rind/Armv7/DerDecode.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean

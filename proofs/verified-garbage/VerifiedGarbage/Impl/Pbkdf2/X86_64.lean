@@ -55,7 +55,7 @@ def loadKey (o : Nat) : List Instr := (List.range (P.N / 4)).flatMap (cp32 .r12 
 /-- `0x80` then zeros in the block, from byte `a` up to byte `b` (`a < b`,
 both multiples of 4). -/
 def padFrom (a b : Nat) : List Instr :=
-  ([.mov32 .rax (.imm 0x80), .store32 (at_ .rbp a) .rax, .mov32 .rax (.imm 0)] : List Instr) ++
+  ([.mov32 .rax (.imm 0x80), .store32 (at_ .rbp a) .rax, .alu32 .xor .rax (.reg .rax)] : List Instr) ++
     (List.range ((b - a) / 4 - 1)).map fun k => .store32 (at_ .rbp (a + 4 + 4 * k)) .rax
 
 /-- The rest of the block after its first `D` bytes, the end of a

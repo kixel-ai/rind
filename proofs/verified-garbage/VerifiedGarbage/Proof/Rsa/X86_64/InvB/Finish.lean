@@ -100,7 +100,7 @@ theorem fin1Blk_ok {s : State} {B : Addr} {Z w n : Nat} (h : FS B Z w n s) {a : 
     (hc : (wv s.mem B (slot w aA) (n + 1) : Int) % 2 ^ (64 * (n + 1)) = a % 2 ^ (64 * (n + 1)))
     (hx1 : -(2 ^ (64 * n) * 2 ^ 63 : Int) ≤ a) (hx2 : a < 2 ^ (64 * n) * 2 ^ 63) :
     WP isa (.block (countN ++ base aA .r8 ++ ([.mov .rax (.mem (ix .r8 .r13)), .shift .shr .rax 63,
-      .mov32 .r15 (.imm 0), .alu .sub .r15 (.reg .rax), .mov32 .rbp (.imm 0)] : List Instr) ++ base aT .rbx ++
+      .alu32 .xor .r15 (.reg .r15), .alu .sub .r15 (.reg .rax), .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aT .rbx ++
       base aP .r10)) s fun t =>
       t.gpr .r12 = BitVec.ofNat 64 (n + 1) ∧ t.gpr .r8 = off B (slot w aA) ∧ t.gpr .r15 = mask (decide (a < 0)) ∧
       t.gpr .rbp = mask false ∧ t.gpr .rbx = off B (slot w aT) ∧ t.gpr .r10 = off B (slot w aP) ∧
@@ -132,8 +132,8 @@ theorem fin1Blk_ok {s : State} {B : Addr} {Z w n : Nat} (h : FS B Z w n s) {a : 
 
 /-- The end's first part. -/
 def fin1L : List (Prog isa) := [.block unwin, zeroI aT,
-  .block (countN ++ base aA .r8 ++ ([.mov .rax (.mem (ix .r8 .r13)), .shift .shr .rax 63, .mov32 .r15 (.imm 0),
-    .alu .sub .r15 (.reg .rax), .mov32 .rbp (.imm 0)] : List Instr) ++ base aT .rbx ++ base aP .r10),
+  .block (countN ++ base aA .r8 ++ ([.mov .rax (.mem (ix .r8 .r13)), .shift .shr .rax 63, .alu32 .xor .r15 (.reg .r15),
+    .alu .sub .r15 (.reg .rax), .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aT .rbx ++ base aP .r10),
   wordLoop 0 addMBody] ++ csubT
 
 /-- `t := a mod m`, from the batches' state. -/
@@ -278,7 +278,7 @@ theorem r11Set_ok {s : State} {n : Nat} (h13 : s.gpr .r13 = BitVec.ofNat 64 n) :
 
 /-- The end's second part. -/
 def fin2L : List (Prog isa) := [
-  .block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), wordLoop 0 subBody,
+  .block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), wordLoop 0 subBody,
   .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody,
   .block [.mov .r11 (.reg .r13), .shift .shl .r11 4, .alu .sub .r11 (.reg .r13), .alu .add .r11 (.imm 10)],
   .loop dbl .ne] ++ csubT
@@ -324,11 +324,11 @@ theorem fin2_ok {s : State} {B : Addr} {Z w n p t₁ : Nat} {f : Int} (h : FS B 
     have : p < 2 ^ (64 * n) * 2 ^ 63 := by omega_using [hpn]
     exact_mod_cast this
   rw [fin2L, seqs_append_iff _ _ (by simp) (by simp [csubT])]
-  rw [show ([.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
+  rw [show ([.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
       wordLoop 0 subBody, .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody,
       .block [.mov .r11 (.reg .r13), .shift .shl .r11 4, .alu .sub .r11 (.reg .r13), .alu .add .r11 (.imm 10)],
       .loop dbl .ne] : List (Prog isa)) =
-      [.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
+      [.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
         wordLoop 0 subBody] ++ ([.block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody] ++
       [.block [.mov .r11 (.reg .r13), .shift .shl .r11 4, .alu .sub .r11 (.reg .r13), .alu .add .r11 (.imm 10)],
         .loop dbl .ne]) from rfl,
@@ -405,7 +405,7 @@ theorem fin2_ok {s : State} {B : Addr} {Z w n p t₁ : Nat} {f : Int} (h : FS B 
 
 /-- The end's second part without the doublings (`finishS`'s). -/
 def fin2SL : List (Prog isa) := [
-  .block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), wordLoop 0 subBody,
+  .block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), wordLoop 0 subBody,
   .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody] ++ csubT
 
 /-- `t := ±t mod m` for the sign of `f`, from `t < m`. -/
@@ -440,9 +440,9 @@ theorem fin2S_ok {s : State} {B : Addr} {Z w n p t₁ : Nat} {f : Int} (h : FS B
     have : p < 2 ^ (64 * n) * 2 ^ 63 := by omega_using [hpn]
     exact_mod_cast this
   rw [fin2SL, seqs_append_iff _ _ (by simp) (by simp [csubT])]
-  rw [show ([.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
+  rw [show ([.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
       wordLoop 0 subBody, .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody] : List (Prog isa)) =
-      [.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
+      [.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi),
         wordLoop 0 subBody] ++ [.block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody] from rfl,
     seqs_append_iff _ _ (by simp) (by simp)]
   -- `s := m - t`.
@@ -512,7 +512,7 @@ theorem countN_ok {s : State} {n : Nat} (h13 : s.gpr .r13 = BitVec.ofNat 64 n) :
 
 /-- The end's last part, but `[x₂]`: `[v] = |f|`. -/
 def fin3GL (iV : Nat) : List (Prog isa) := [zeroI aA,
-  .block (countN ++ ([.mov32 .rbp (.imm 0)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
+  .block (countN ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
   wordLoop 0 subBody,
   .block (isNeg aF ++ base aA .r8 ++ base aF .rsi), wordLoop 0 selBody,
   .block (nonNeg aF ++ base aA .r8 ++ base aS .rsi), wordLoop 0 selBody,
@@ -563,8 +563,8 @@ theorem fin3G_ok {s : State} {B : Addr} {Z w n p : Nat} {f : Int} (h : FS B Z w 
   obtain zA₁' : wv s₁.mem B (slot w aA) (n + 1) = 0 := by
     rw [← (HZ.of_zero (n := n) zA₁).wv_eq (by omega_using [hnw]), zA₁]
   -- `s := 0 - f`.
-  rw [show countN ++ ([.mov32 .rbp (.imm 0)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi =
-    countN ++ (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi) by
+  rw [show countN ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi =
+    countN ++ (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi) by
     simp only [List.append_assoc]]
   refine WP.seq (WP.block_append_iff.mpr (WP.mono (countN_ok h₁.r13) fun s₂ ⟨r12₂, m₂, k₂⟩ => ?_))
   obtain h₂ := h₁.of_mem m₂ k₂ (by decide) (by decide) (by decide)

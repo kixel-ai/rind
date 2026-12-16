@@ -114,7 +114,7 @@ structure TrimZeros (s : State) (addr : Addr) : Prop where
 abbrev Hash16WithOk := ∀ (s : State), nb s = 16 →
     TrimZeros s (VG.Proof.Gcm.AArch64.dp s) → VG.Proof.Gcm.AArch64.Y₀ s = 0 →
     Covers ([hR s,Proof.Gcm.AArch64.dR s,⟨s.gpr .x5,128⟩]++[yR s]) (s.rd++s.wr) → Covers [yR s] s.wr → (yR s).Disjoint (Proof.Gcm.AArch64.dR s) →
-    Spec.Gcm.Powers8Repr s.mem (s.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ s) →
+    Proof.Gcm.Powers8Repr s.mem (s.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ s) →
     WP isa Medium.hashTrimmed s fun t =>
       let y := ghashFrom (VG.Proof.Gcm.AArch64.H₀ s) (VG.Proof.Gcm.AArch64.Y₀ s)
         (blocksAt s.mem (VG.Proof.Gcm.AArch64.dp s) 16)
@@ -161,8 +161,8 @@ theorem mediumHashWith_ok {cached : Bool} (hash : MediumCoreOk cached) (s : Stat
     | false => exact hash u hn (Covers.append_left (Covers.cons hc (Covers.right dc)) (Covers.right yc)) yc sep
     | true =>
       have pc : Covers [⟨u.gpr .x5,128⟩] (u.rd++u.wr) := by rw [x5,rd,wr]; exact (powers rfl).read
-      have repr : Spec.Gcm.Powers8Repr u.mem (u.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ u) := by
-        change Spec.Gcm.Powers8Repr u.mem (u.gpr .x5) (blockAt u.mem (u.gpr .x0))
+      have repr : Proof.Gcm.Powers8Repr u.mem (u.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ u) := by
+        change Proof.Gcm.Powers8Repr u.mem (u.gpr .x5) (blockAt u.mem (u.gpr .x0))
         rw [mem,x5,k]; exact (powers rfl).repr
       have z : TrimZeros u (VG.Proof.Gcm.AArch64.dp u) := by
         refine ⟨x26 ▸ (trim rfl).bounded,?_⟩
@@ -203,9 +203,6 @@ structure MediumFinishPreFor (o s : State) (W : Addr) (lead : Nat) (d : ShortOut
   auth : bytesAt s.mem (W+480#64) 240 = zeros (16*lead) ++ shortAadBytes o ++ zeros (16-AL o) ++
     (bytesAt s.mem d.dst d.len.toNat) ++ zeros (padLen d.len.toNat)
   zero : blockAt s.mem (W+736#64) = 0
-
-abbrev MediumFinishPre (o s : State) (W : Addr) (lead : Nat) :=
-  MediumFinishPreFor o s W lead (.gather o) 768
 
 private theorem zeroBlocks {m : Mem} {p : Addr} {lead k : Nat} {tail : List Byte}
     (data : bytesAt m p 240 = zeros (16*lead) ++ tail)
@@ -396,12 +393,6 @@ private theorem mediumPrefix_ok {cached : Bool} {d : ShortOutput} {tagOff : Nat}
     simpa only [List.mem_singleton,forall_eq] using (Offset.disjoint W (d := tagOff) (n := 8) (e := 720) (k := 16)
       (.inr (by rcases off with rfl|rfl <;> decide)) (by rcases off with rfl|rfl <;> decide) (by decide))) (by decide),p.tagAddr]
 
-theorem mediumFinish_ok (hash : Hash16Ok) (o s : State) (W : Addr) (lead : Nat) (p : MediumFinishPre o s W lead) :
-    WP isa (.block Medium.finish) s fun t =>
-      gatherPost o t ∧ (∀ r ∈ preserved, t.gpr r = o.gpr r) ∧ t.sp = W ∧
-      t.rd = s.rd ∧ t.wr = s.wr ∧ Frame [⟨W,752⟩, tgR o] s.mem t.mem :=
-  mediumFinishWith_ok (cached := false) (.inr rfl) hash o s W lead p (by intro e; cases e) (by intro e; cases e)
-
 theorem mediumFinishWith_rel {cached : Bool} {d e : ShortOutput} {tagOff : Nat} (off : tagOff=760 ∨ tagOff=768) (hash : MediumCoreOk cached) {a b s t : State} {W : Addr} {i j : Nat}
     (p : MediumFinishPreFor a s W i d tagOff) (q : MediumFinishPreFor b t W j e tagOff) (k : K a = K b) (tag : d.tag = e.tag)
     (pc : cached = true → ShortPowers s W (K a) Medium.work) (qc : cached = true → ShortPowers t W (K b) Medium.work)
@@ -435,11 +426,5 @@ theorem mediumFinishWith_rel {cached : Bool} {d e : ShortOutput} {tagOff : Nat} 
   refine rel_seq pre (mediumPrefix_ok off hash p pc shapeA) (mediumPrefix_ok off hash q qc shapeB) ?_
   intro u v ⟨u10,u19,us⟩ ⟨v10,v19,vs⟩
   exact rel_taint [.x10,.x19] (us.trans vs.symm) (by agree_tac [u10,v10,u19,v19,tag]) (by rcases off with rfl|rfl <;> exact ⟨_,by taint_decide⟩)
-
-theorem mediumFinish_rel (hash : Hash16Ok) {a b s t : State} {W : Addr} {i j : Nat}
-    (p : MediumFinishPre a s W i) (q : MediumFinishPre b t W j) (k : K a = K b) (tag : Tg a = Tg b) :
-    RelCT isa (Eq2 s t) (.block Medium.finish) TT :=
-  mediumFinishWith_rel (cached := false) (.inr rfl) hash p q k tag (by intro e; cases e) (by intro e; cases e) (by intro e; cases e)
-    (by intro e; cases e) (by intro e; cases e) (by intro e; cases e) (by intro e; cases e)
 
 end VG.Proof.AesGcm.AArch64.DirectGather

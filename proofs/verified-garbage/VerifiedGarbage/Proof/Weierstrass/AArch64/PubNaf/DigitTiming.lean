@@ -1,6 +1,7 @@
 module
 
 import VerifiedGarbage.Proof.Weierstrass.AArch64.PubNaf.AddTiming
+import VerifiedGarbage.Proof.Framework.RelCTAssoc
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.PubNaf
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.JacAddTiming
 import VerifiedGarbage.Proof.Weierstrass.AArch64.PubNaf.AddC
@@ -46,18 +47,20 @@ structure AddCChecks (K : WinCfg) (p q o : Pt) : Prop where
   copyQ : FieldCT (.block (copyPt K.M.n o q))
   head : FieldCT (fprogB K.M (CachedJac.headAt K.S p q o.y o.z))
   tail : FieldCT (fprogB K.M (jacTail K.S p q o))
-  double : FieldCT (VG.Impl.P256.VerifyDouble.double K.M K.S p o)
   infinity : FieldCT (.block (Jacobian.infinity K o))
 
 theorem addCB_relCT {K : WinCfg} {base : Addr} {size m : Nat} [NeZero m]
-    {Sl : Nat → Prop} (hL : Lay K.M size Sl) (hAl : Aligned K.M Sl) (hn4 : K.M.n ≠ 4)
+    {Sl : Nat → Prop} (hL : Lay K.M size Sl) (hAl : Aligned K.M Sl)
     (hm : UnitMod m (2^(64*K.M.n))) {p q o : Pt} (hA : RcbApart K.S p q o)
     (hSl : ∀ x∈rcbW K.S o ++ rcbR K.S p q, Sl x) (hLow : Low K.M (rcbW K.S o ++ rcbR K.S p q))
     {V : List Nat} {E : Nat → Fin m} (hV : ∀ x∈rcbR K.S p q, x∈V) (hy : o.y ∈ V) (hz : o.z ∈ V)
     (h2 : E o.y = E q.z * E q.z) (h3 : E o.z = E q.z * (E q.z * E q.z))
-    (hOne : K.one<m) (hc : AddCChecks K p q o) :
-    RelCT isa (FieldPair K.M base size m Sl V E) (PubNaf.addC K p q o)
-      (fun s t => ∃ E', FieldPair K.M base size m Sl ([o.x,o.y,o.z]++V) E' s t) := by
+    (hOne : K.one<m) (hc : AddCChecks K p q o)
+    {dbl : Prog isa} {L : List Nat} (hLV : ∀ x ∈ L, x ∈ [o.x,o.y,o.z]++V)
+    (hd : ∀ E, RelCT isa (FieldPair K.M base size m Sl L E) dbl
+      (fun s t => ∃ E', FieldPair K.M base size m Sl L E' s t)) :
+    RelCT isa (FieldPair K.M base size m Sl V E) (PubNaf.addC K dbl p q o)
+      (fun s t => ∃ E', FieldPair K.M base size m Sl L E' s t) := by
   obtain os : ∀ x∈[o.x,o.y,o.z], Sl x := by
     intro x hx; apply hSl x
     simp only [List.mem_cons,List.not_mem_nil,or_false] at hx
@@ -73,11 +76,11 @@ theorem addCB_relCT {K : WinCfg} {base : Addr} {size m : Nat} [NeZero m]
   rw [PubNaf.addC]
   apply fieldBranch_relCT hL hAl hm (pv _ (by simp)) (hc.zero _ (by simp))
   · intro _
-    exact (copyPoint_relCT hL hAl os qv hc.copyQ).mono (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)
+    exact (copyPoint_relCT hL hAl os qv hc.copyQ).mono (fun _ _ h => h) (fun _ _ h => ⟨_,h.sub hLV⟩)
   · intro _
     apply fieldBranch_relCT hL hAl hm (qv _ (by simp)) (hc.zero _ (by simp))
     · intro _
-      exact (copyPoint_relCT hL hAl os pv hc.copyP).mono (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)
+      exact (copyPoint_relCT hL hAl os pv hc.copyP).mono (fun _ _ h => h) (fun _ _ h => ⟨_,h.sub hLV⟩)
     · intro _
       let H := CachedJac.headAt K.S p q o.y o.z
       obtain hh : RelCT isa (FieldPair K.M base size m Sl V E) (fprogB K.M H)
@@ -99,24 +102,11 @@ theorem addCB_relCT {K : WinCfg} {base : Addr} {size m : Nat} [NeZero m]
         apply fieldBranch_relCT hL hAl hm (a:=K.S.t5) (by
           rw [mem_validAfter]; right; simp [H, CachedJac.headAt, FOp.out]) (hc.zero _ (by simp))
         · intro _
-          obtain hdA : RcbApart K.S p p o := ⟨hA.nodup,fun x hx => hA.apart x (rcbR_self_mem _ _ _ hx)⟩
-          obtain hsub : ∀ x ∈ rcbW K.S o ++ rcbR K.S p p, x ∈ rcbW K.S o ++ rcbR K.S p q := by
-            intro x hx
-            rcases List.mem_append.mp hx with hx | hx
-            · exact List.mem_append_left _ hx
-            · exact List.mem_append_right _ (rcbR_self_mem _ _ _ hx)
-          obtain hv : ∀ x∈rcbR K.S p p, x∈validAfter H V :=
-            fun x hx => oldV x (hV x (rcbR_self_mem _ _ _ hx))
-          obtain e : dblJMul K.S p o = ofN (dblJChoiceN true) K.S p p o := dblJChoice_eq true K.S p o
-          have hdc := hc.double
-          rw [verifyDouble_eq hn4, e] at hdc
-          rw [verifyDouble_eq hn4, e]
-          obtain hd := ofNB_relCT (base := base) (E := runOps H E) hL hAl hm
-            (dblJChoiceN_ok true) hdA (fun x hx => hSl x (hsub x hx)) (hLow.mono hsub) hv hdc
-          exact hd.mono (fun _ _ h => h) (fun _ _ h => ⟨_,h.sub subV⟩)
+          refine RelCT.seq ((copyPoint_relCT hL hAl os (fun x hx => oldV x (pv x hx)) hc.copyP).mono
+            (fun _ _ h => h) (fun _ _ h => (h.sub subV).sub hLV)) (hd _)
         · intro _
           exact (infinity_relCT hL hAl os hOne hc.infinity).mono
-            (fun _ _ h => h) (fun _ _ h => ⟨_,h.sub subV⟩)
+            (fun _ _ h => h) (fun _ _ h => ⟨_,(h.sub subV).sub hLV⟩)
       · intro _
         obtain ht : RelCT isa
             (FieldPair K.M base size m Sl (validAfter H V) (runOps H E))
@@ -125,7 +115,7 @@ theorem addCB_relCT {K : WinCfg} {base : Addr} {size m : Nat} [NeZero m]
           apply fieldWP_relCT hc.tail
           intro s hi
           exact WP.mono (jacTailCB_ok hL hAl hm hA hSl hLow hi hV hy hz h2 h3) fun _ ⟨hk,it,_⟩ => ⟨it,hk.sp⟩
-        exact ht.mono (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)
+        exact ht.mono (fun _ _ h => h) (fun _ _ h => ⟨_,h.sub hLV⟩)
 
 end VG.Proof.Weierstrass.AArch64
 
@@ -138,7 +128,7 @@ end
 # Timing of the public NAF's digits
 
 From two runs with the same field values in the slots the loop reads
-(`FieldPair`) and the same digits, a digit's step (`digit_relCT`) and an
+(`FieldPair`) and the same digits, a digit's step (`digitR_relCT`) and an
 iteration (`step_relCT`) leak the same trace: the addresses of the table's
 entries and the branches depend on the digits and on those values only.
 -/
@@ -163,7 +153,7 @@ structure DigitChecks (K : WinCfg) : Prop where
     (.block (Naf.signRead K))
   neg : FieldCT (.block (VG.Impl.Mont.AArch64.sub K.M K.E.y K.zero K.E.y))
   add : AddCChecks K K.D K.E K.R
-  copy : FieldCT (.block (copyPt K.M.n K.R K.D))
+  copy : FieldCT (.block (copyPt K.M.n K.D K.R))
 
 /-- The slots the entry writes: `E`, and `R.y`, `R.z` for its cached `Z²` and `Z³`. -/
 def entryW (K : WinCfg) : List Nat := jacCoords K.E ++ [K.R.y, K.R.z]
@@ -452,28 +442,78 @@ theorem digitLive_slots (K : WinCfg) : ∀ x ∈ digitLive K, x ∈ winSlots K :
   · simp only [winSlots, List.mem_append]; exact Or.inr hx
   · exact winOther_mem (D_other K x (by simpa [jacCoords] using hx))
 
-/-- A digit's step: `R = D + [d_j]P`, or `R = D`. -/
-theorem digit_relCT {K : WinCfg} {C : Curve} {base : Addr} {size k j : Nat}
+/-- A nonzero digit's sum, its byte in `x2`. -/
+theorem digitNonzero_relCT {K : WinCfg} {C : Curve} {base : Addr} {size k j : Nat}
     (hL : NafLay K size) (hm : UnitMod C.p (2^(64*K.M.n))) (hone : K.one < C.p) (hc : DigitChecks K)
     {P : Point C} {s₀ t₀ : State} (hF₁ : NafFixed K C base s₀ P k) (hF₂ : NafFixed K C base t₀ P k)
-    (hj : j < 64 * K.M.n + 1) {E : Nat → Fe C} :
+    (hj : j < 64 * K.M.n + 1) (hm0 : Naf5.magnitude k j ≠ 0) {E : Nat → Fe C}
+    {dbl : Prog isa} (hd : ∀ E, RelCT isa (FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E) dbl
+      (fun s t => ∃ E', FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E' s t)) :
     RelCT isa (fun s t => FieldPair K.M base size C.p (· ∈ winSlots K) (digitLive K) E s t ∧
+        NSt K C base size P s₀ s ∧ NSt K C base size P t₀ t ∧
+        CacheOk K C base s ∧ CacheOk K C base t ∧
+        s.gpr .x19 = BitVec.ofNat 64 j ∧ t.gpr .x19 = BitVec.ofNat 64 j ∧
+        s.gpr .x2 = (Naf5.byte k j).setWidth 64 ∧ t.gpr .x2 = (Naf5.byte k j).setWidth 64)
+      (.seq (signedEntry K) (addC K dbl K.D K.E K.R))
+      (fun s t => ∃ E', FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E' s t) := by
+  have hW := hL.win
+  obtain ⟨-, a2, -, -, -, -, -, -⟩ := rcbApart_naf hW
+  intro s t ts tt s' t' ⟨hp, ss, st, cs, ct, s19, t19, s2, t2⟩ es et
+  obtain hV : ∀ x ∈ winRo K ++ winTblSlots K, x ∈ digitLive K := fun x hx =>
+    List.mem_append_left _ hx
+  cases es with
+  | seq es₁ es₂ =>
+    cases et with
+    | seq et₁ et₂ =>
+      obtain ⟨he₁, E', pair, e2, e3⟩ := signedEntry_relCT hL hm hc hF₁ hF₂ hj hm0 hV (E := E)
+        _ _ _ _ _ _ ⟨hp, ss, st, cs, ct, s19, t19, s2, t2⟩ es₁ et₁
+      obtain sD : ∀ x ∈ [K.D.x, K.D.y, K.D.z], x ∈ winRo K ++ winOther K :=
+        fun x hx => List.mem_append_right _ (D_other K x hx)
+      obtain sE : ∀ x ∈ [K.E.x, K.E.y, K.E.z], x ∈ winRo K ++ winOther K :=
+        fun x hx => List.mem_append_right _ (E_other K x hx)
+      obtain sl := winJ_sl (o := K.R) (p := K.D) (q := K.E) (R_other K) sD sE
+      obtain hRV : ∀ x ∈ rcbR K.S K.D K.E, x ∈ entryW K ++ digitLive K := by
+        intro x hx
+        simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
+        rcases hx with h | h | h | h | h | h | h | h <;> subst h <;>
+          simp [digitLive, entryW, jacCoords, winRo]
+      obtain ⟨he₂, E'', pair'⟩ := addCB_relCT hW.lay hL.al.al hm a2 sl.1 (hL.al.low sl.2.2)
+        hRV (by simp [entryW]) (by simp [entryW]) e2 e3 hone hc.add (L := loopLive K) (fun x hx => by
+          simp only [loopLive, jacCoords, digitLive, List.mem_append] at hx ⊢
+          rcases hx with hx | hx
+          · exact Or.inr (Or.inr (Or.inl hx))
+          · exact Or.inl hx) hd _ _ _ _ _ _ pair es₂ et₂
+      exact ⟨by rw [he₁, he₂], E'', pair'⟩
+
+/-- The pieces of an iteration whose timing taint tracking checks. -/
+structure StepChecks (K : WinCfg) : Prop where
+  dec : ConstantTime isa (fun _ => True) (AArch64.Taint.Agree (Taint.ofRegs [.x0, .x19]))
+    (.block [decCounter])
+  digit : DigitChecks K
+
+/-- `digitR`'s timing. -/
+theorem digitR_relCT {K : WinCfg} {C : Curve} {base : Addr} {size k j : Nat}
+    (hL : NafLay K size) (hm : UnitMod C.p (2^(64*K.M.n))) (hone : K.one < C.p) (hc : DigitChecks K)
+    {P : Point C} {s₀ t₀ : State} (hF₁ : NafFixed K C base s₀ P k) (hF₂ : NafFixed K C base t₀ P k)
+    (hj : j < 64 * K.M.n + 1) {E : Nat → Fe C}
+    {dbl : Prog isa} (hd : ∀ E, RelCT isa (FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E) dbl
+      (fun s t => ∃ E', FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E' s t)) :
+    RelCT isa (fun s t => FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E s t ∧
       NSt K C base size P s₀ s ∧ NSt K C base size P t₀ t ∧
       CacheOk K C base s ∧ CacheOk K C base t ∧
       s.gpr .x19 = BitVec.ofNat 64 j ∧ t.gpr .x19 = BitVec.ofNat 64 j)
-      (PubNaf.digit K)
-      (fun s t => ∃ E', FieldPair K.M base size C.p (· ∈ winSlots K) (jacCoords K.R ++ digitLive K) E' s t) := by
+      (PubNaf.digitR K dbl)
+      (fun s t => ∃ E', FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E' s t) := by
   have hW := hL.win
   have hb4 := hL.al.bits4
   have hbits := hW.bits
   have hdig := hL.digits
-  obtain ⟨-, a2, -, -, -, -, -, -⟩ := rcbApart_naf hW
-  obtain read : RelCT isa (fun s t => FieldPair K.M base size C.p (· ∈ winSlots K) (digitLive K) E s t ∧
+  obtain read : RelCT isa (fun s t => FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E s t ∧
       NSt K C base size P s₀ s ∧ NSt K C base size P t₀ t ∧
       CacheOk K C base s ∧ CacheOk K C base t ∧
       s.gpr .x19 = BitVec.ofNat 64 j ∧ t.gpr .x19 = BitVec.ofNat 64 j)
       (.block (Naf.digitRead K))
-      (fun s t => FieldPair K.M base size C.p (· ∈ winSlots K) (digitLive K) E s t ∧
+      (fun s t => FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E s t ∧
         NSt K C base size P s₀ s ∧ NSt K C base size P t₀ t ∧
         CacheOk K C base s ∧ CacheOk K C base t ∧
         s.gpr .x19 = BitVec.ofNat 64 j ∧ t.gpr .x19 = BitVec.ofNat 64 j ∧
@@ -490,144 +530,45 @@ theorem digit_relCT {K : WinCfg} {C : Curve} {base : Addr} {size k j : Nat}
       ss.regs hW ks kc (by decide), st.regs hW kt kc (by decide),
       CacheUpTo.ofMem ks.mem cs, CacheUpTo.ofMem kt.mem ct,
       (ks.gpr _ (by decide)).trans s19, (kt.gpr _ (by decide)).trans t19, vs, vt⟩
-  rw [PubNaf.digit]
+  rw [PubNaf.digitR]
   apply RelCT.seq read
   apply RelCT.ite
   · intro s t ⟨_, _, _, _, _, _, _, s2, t2⟩
     change some (s.read .x .x2 != 0) = some (t.read .x .x2 != 0)
     rw [read_x, read_x, s2, t2]
-  · -- A nonzero digit.
-    intro s t ts tt s' t' ⟨⟨hp, ss, st, cs, ct, s19, t19, s2, t2⟩, hz⟩ es et
+  · intro s t ts tt s' t' ⟨⟨hp, ss, st, cs, ct, s19, t19, s2, t2⟩, hz⟩ es et
     obtain hm0 : Naf5.magnitude k j ≠ 0 := by
       have : (s.read .x .x2 != 0) = true := Option.some.inj hz
       rw [read_x, s2, byteTest, nafMagnitude_byte] at this
       exact of_decide_eq_true this
-    obtain hV : ∀ x ∈ winRo K ++ winTblSlots K, x ∈ digitLive K := fun x hx =>
-      List.mem_append_left _ hx
     cases es with
     | seq es₁ es₂ =>
       cases et with
       | seq et₁ et₂ =>
-        obtain ⟨he₁, E', pair, e2, e3⟩ := signedEntry_relCT hL hm hc hF₁ hF₂ hj hm0 hV (E := E)
-          _ _ _ _ _ _ ⟨hp, ss, st, cs, ct, s19, t19, s2, t2⟩ es₁ et₁
-        obtain sD : ∀ x ∈ [K.D.x, K.D.y, K.D.z], x ∈ winRo K ++ winOther K :=
-          fun x hx => List.mem_append_right _ (D_other K x hx)
-        obtain sE : ∀ x ∈ [K.E.x, K.E.y, K.E.z], x ∈ winRo K ++ winOther K :=
-          fun x hx => List.mem_append_right _ (E_other K x hx)
-        obtain sl := winJ_sl (o := K.R) (p := K.D) (q := K.E) (R_other K) sD sE
-        obtain hRV : ∀ x ∈ rcbR K.S K.D K.E, x ∈ entryW K ++ digitLive K := by
-          intro x hx
-          simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
-          rcases hx with h | h | h | h | h | h | h | h <;> subst h <;>
-            simp [digitLive, entryW, jacCoords, winRo]
-        obtain ⟨he₂, E'', pair'⟩ := addCB_relCT hW.lay hL.al.al hL.n4 hm a2 sl.1 (hL.al.low sl.2.2)
-          hRV (by simp [entryW]) (by simp [entryW]) e2 e3 hone hc.add _ _ _ _ _ _ pair es₂ et₂
-        refine ⟨by rw [he₁, he₂], E'', pair'.sub fun x hx => ?_⟩
-        rcases List.mem_append.mp hx with hx | hx
-        · exact List.mem_append_left _ hx
-        · exact List.mem_append_right _ (List.mem_append_right _ hx)
-  · -- A zero digit: `R = D`.
-    obtain os : ∀ x ∈ [K.R.x, K.R.y, K.R.z], x ∈ winSlots K := fun x hx => winOther_mem (R_other K x hx)
-    obtain dv : ∀ x ∈ [K.D.x, K.D.y, K.D.z], x ∈ digitLive K := fun x hx =>
-      List.mem_append_right _ (by simpa [jacCoords] using hx)
-    exact (copyPoint_relCT hW.lay hL.al.al os dv hc.copy).mono (fun _ _ h => h.1.1)
-      (fun _ _ h => ⟨_, h⟩)
-
-/-- The pieces of an iteration whose timing taint tracking checks. -/
-structure StepChecks (K : WinCfg) : Prop where
-  dec : ConstantTime isa (fun _ => True) (AArch64.Taint.Agree (Taint.ofRegs [.x0, .x19]))
-    (.block [decCounter])
-  dbl : FieldCT (fprogB K.M (dblJ K.S K.R K.D))
-  digit : DigitChecks K
-
-/-- An iteration, for the values it computes. -/
-theorem stepRaw_relCT {K : WinCfg} {C : Curve} {base : Addr} {size k j : Nat}
-    (hL : NafLay K size) (hm : UnitMod C.p (2^(64*K.M.n))) (hone : K.one < C.p) (hc : StepChecks K)
-    {P : Point C} {s₀ t₀ : State} (hF₁ : NafFixed K C base s₀ P k) (hF₂ : NafFixed K C base t₀ P k)
-    (hj : j < 64 * K.M.n + 1) :
-    RelCT isa (fun s t => (∃ E, FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E s t) ∧
-      NSt K C base size P s₀ s ∧ NSt K C base size P t₀ t ∧
-      CacheOk K C base s ∧ CacheOk K C base t ∧
-      s.gpr .x19 = BitVec.ofNat 64 (j + 1) ∧ t.gpr .x19 = BitVec.ofNat 64 (j + 1))
-      (PubNaf.step K)
-      (fun s t => ∃ E', FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E' s t) := by
-  have hW := hL.win
-  have h6 := hL.n6
-  obtain ⟨-, -, -, -, a5, -, -, -⟩ := rcbApart_naf hW
-  obtain dec : RelCT isa (fun s t => (∃ E, FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E s t) ∧
-      NSt K C base size P s₀ s ∧ NSt K C base size P t₀ t ∧
-      CacheOk K C base s ∧ CacheOk K C base t ∧
-      s.gpr .x19 = BitVec.ofNat 64 (j + 1) ∧ t.gpr .x19 = BitVec.ofNat 64 (j + 1))
-      (.block [decCounter])
-      (fun s t => (∃ E, FieldPair K.M base size C.p (· ∈ winSlots K) (loopLive K) E s t) ∧
-        NSt K C base size P s₀ s ∧ NSt K C base size P t₀ t ∧
-        CacheOk K C base s ∧ CacheOk K C base t ∧
-        s.gpr .x19 = BitVec.ofNat 64 j ∧ t.gpr .x19 = BitVec.ofNat 64 j) := by
-    intro s t ts tt s' t' ⟨⟨E, hp⟩, ss, st, cs, ct, s19, t19⟩ es et
-    obtain ⟨_, _, xs, vs, ks⟩ := decCounter_ok s (j := j + 1) (by omega_arith) (by omega_arith) s19
-    obtain ⟨_, _, xt, vt, kt⟩ := decCounter_ok t (j := j + 1) (by omega_arith) (by omega_arith) t19
-    obtain ⟨_, rfl⟩ := Exec.det es xs
-    obtain ⟨_, rfl⟩ := Exec.det et xt
-    obtain kc : ∀ r ∈ [Reg.x19], r ∈ nafClob K.M.n := fun r hr => nafClob_mem (by
-      simp only [List.mem_singleton] at hr; subst hr; simp)
-    exact ⟨hc.dec _ _ _ _ _ _ trivial trivial (agree_of hp (s19.trans t19.symm)) es et,
-      ⟨E, hp.left.of_keeps ks (by decide), hp.right.of_keeps kt (by decide),
-        ks.sp.trans (hp.sp.trans kt.sp.symm)⟩,
-      ss.regs hW ks kc (by decide), st.regs hW kt kc (by decide),
-      CacheUpTo.ofMem ks.mem cs, CacheUpTo.ofMem kt.mem ct,
-      by rw [vs, Nat.add_sub_cancel], by rw [vt, Nat.add_sub_cancel]⟩
-  rw [PubNaf.step]
-  apply RelCT.seq dec
-  intro s t ts tt s' t' ⟨⟨E, hp⟩, ss, st, cs, ct, s19, t19⟩ es et
-  cases es with
-  | seq es₁ es₂ =>
-    cases et with
-    | seq et₁ et₂ =>
-      obtain sR : ∀ x ∈ [K.R.x, K.R.y, K.R.z], x ∈ winRo K ++ winOther K :=
-        fun x hx => List.mem_append_right _ (R_other K x hx)
-      obtain sl := winJ_sl (o := K.D) (p := K.R) (q := K.R) (D_other K) sR sR
-      obtain hRV : ∀ x ∈ rcbR K.S K.R K.R, x ∈ loopLive K := by
-        intro x hx
-        simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
-        rcases hx with h | h | h | h | h | h | h | h <;> subst h <;> simp [loopLive, jacCoords, winRo]
-      obtain e : dblJ K.S K.R K.D = ofN (dblJChoiceN false) K.S K.R K.R K.D := dblJChoice_eq false K.S K.R K.D
-      have hdc := hc.dbl
-      rw [e] at hdc es₁ et₁
-      obtain ⟨he₁, pair₁⟩ := ofNB_relCT (base := base) (E := E) hW.lay hL.al.al hm (dblJChoiceN_ok false) a5
-        sl.1 (hL.al.low sl.2.2) hRV hdc _ _ _ _ _ _ hp es₁ et₁
-      -- Each run's state after the doubling.
-      obtain side : ∀ {a a' : State} {ta : List Leak} {a₀ : State},
-          Exec isa (fprogB K.M (ofN (dblJChoiceN false) K.S K.R K.R K.D)) a ta a' →
-          Inv K.M base size C.p (· ∈ winSlots K) (loopLive K) E a → NSt K C base size P a₀ a →
-          CacheOk K C base a → a.gpr .x19 = BitVec.ofNat 64 j →
-          NSt K C base size P a₀ a' ∧ CacheOk K C base a' ∧ a'.gpr .x19 = BitVec.ofNat 64 j := by
-        intro a a' ta a₀ ea ia sa ca xa
-        obtain ⟨_, _, xa', ka, _⟩ := ofN_ok hW.lay hL.al.al hm (dblJChoiceN_ok false) a5 sl.1
-          (hL.al.low sl.2.2) ia hRV
-        obtain ⟨_, rfl⟩ := Exec.det ea xa'
-        obtain hU : Unch base (loopW K) a.mem a'.mem := ka.unch.mono fun w hw => by
-          simp only [loopW, List.mem_append, List.mem_map, List.mem_singleton] at hw ⊢
-          rcases hw with ⟨y, hy, rfl⟩ | rfl
-          · exact Or.inl ⟨y, rcbW_other (Or.inr (Or.inl rfl)) y hy, rfl⟩
-          · exact Or.inr rfl
-        exact ⟨sa.next hW (ka.scr sa.scr) ((⟨ka.gpr, ka.rd, ka.wr, ka.sp⟩ : KeepRegs (clob K.M.n) a a').mono
-          clob_nafClob) hU, CacheOk.unch hW hL.cache ca hU sa.scr.nowrap, (ka.gpr _ (x19_not_clob _)).trans xa⟩
-      obtain ⟨ss₁, cs₁, s19₁⟩ := side es₁ hp.left ss cs s19
-      obtain ⟨st₁, ct₁, t19₁⟩ := side et₁ hp.right st ct t19
-      obtain hDl : ∀ x ∈ digitLive K, x ∈ [K.D.x, K.D.y, K.D.z] ++ loopLive K := by
-        intro x hx
-        simp only [digitLive, List.mem_append] at hx
-        rcases hx with (hx | hx) | hx
-        · exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hx))
-        · exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ hx))
-        · exact List.mem_append_left _ (by simpa [jacCoords] using hx)
-      obtain ⟨he₂, E', pair₂⟩ := digit_relCT hL hm hone hc.digit hF₁ hF₂ hj
-        _ _ _ _ _ _ ⟨pair₁.sub hDl, ss₁, st₁, cs₁, ct₁, s19₁, t19₁⟩ es₂ et₂
-      refine ⟨by rw [he₁, he₂], E', pair₂.sub fun x hx => ?_⟩
-      simp only [loopLive, List.mem_append] at hx
-      rcases hx with (hx | hx) | hx
-      · exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hx))
-      · exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ hx))
-      · exact List.mem_append_left _ hx
+        obtain ⟨he₁, pair⟩ := copyPoint_relCT hL.win.lay hL.al.al (o := K.D) (q := K.R)
+          (fun x hx => winOther_mem (D_other K x hx))
+          (fun x hx => List.mem_append_right _ hx) hc.copy _ _ _ _ _ _ hp es₁ et₁
+        have side : ∀ {a b : State} {tr : List Leak} {a₀ : State}, Exec isa (.block (copyPt K.M.n K.D K.R)) a tr b →
+            NSt K C base size P a₀ a → CacheOk K C base a → a.gpr .x19 = BitVec.ofNat 64 j →
+            a.gpr .x2 = (Naf5.byte k j).setWidth 64 →
+            NSt K C base size P a₀ b ∧ CacheOk K C base b ∧ b.gpr .x19 = BitVec.ofNat 64 j ∧
+              b.gpr .x2 = (Naf5.byte k j).setWidth 64 := by
+          intro a b tr a₀ ea sa ca a19 a2
+          obtain ⟨_, _, xa, -, -, -, ka, Ua⟩ := copyDR_ok hL sa.scr
+          obtain ⟨_, rfl⟩ := Exec.det ea xa
+          exact ⟨sa.next hW (sa.scr.of_keepRegs ka (by decide)) (ka.mono fun r hr => nafClob_mem (by
+              simp only [List.mem_singleton] at hr; subst hr; simp)) Ua,
+            CacheOk.unch hW hL.cache ca Ua sa.scr.nowrap, (ka.gpr _ (by decide)).trans a19,
+            (ka.gpr _ (by decide)).trans a2⟩
+        obtain ⟨ss', cs', s19', s2'⟩ := side es₁ ss cs s19 s2
+        obtain ⟨st', ct', t19', t2'⟩ := side et₁ st ct t19 t2
+        obtain ⟨he₂, E'', pair'⟩ := digitNonzero_relCT hL hm hone hc hF₁ hF₂ hj hm0 hd _ _ _ _ _ _
+          ⟨pair.sub (fun x hx => by
+            simp only [digitLive, jacCoords, List.mem_append] at hx ⊢
+            rcases hx with hx | hx
+            · exact Or.inr (Or.inl hx)
+            · exact Or.inl hx), ss', st', cs', ct', s19', t19', s2', t2'⟩ es₂ et₂
+        exact ⟨by rw [he₁, he₂], E'', pair'⟩
+  · exact VG.RelCT.block_nil fun _ _ h => ⟨E, h.1.1⟩
 
 end VG.Proof.Weierstrass.AArch64.PubNaf

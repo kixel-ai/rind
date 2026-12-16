@@ -88,7 +88,7 @@ def initArgs : List Instr := scr L .rdi L.oSt
 
 /-- `update` of the state with `src`, after nothing. -/
 def updSrcArgs : List Instr :=
-  scr L .rdi L.oSt ++ [.mov32 .rsi (.imm 0), .mov .rdx (.mem (sp L.sSrc)), .mov .rcx (.mem (sp L.sSrcLen))] ++
+  scr L .rdi L.oSt ++ [.alu32 .xor .rsi (.reg .rsi), .mov .rdx (.mem (sp L.sSrc)), .mov .rcx (.mem (sp L.sSrcLen))] ++
     scr L .r8 L.oW
 
 /-- The counter, big-endian, to `scratch + oCtr`; then `update` of the
@@ -114,7 +114,7 @@ def xorHead : List Instr :=
 /-- The first `min(hLen, dstLen - done)` bytes of the digest XORed into
 `dst + done`. -/
 def xorOut : Prog isa :=
-  seqs [.block (xorHead L G), .ite .b (.block [.mov .r10 (.reg .rax)]) (.block []), .block [.mov32 .r8 (.imm 0)],
+  seqs [.block (xorHead L G), .ite .b (.block [.mov .r10 (.reg .rax)]) (.block []), .block [.alu32 .xor .r8 (.reg .r8)],
     byteLoop [.movzx8 .rax (ix .rcx .r8), .movzx8 .rdx (ix .rdi .r8), .alu .xor .rdx (.reg .rax),
       .store8 (ix .rdi .r8) .rdx] (.reg .r10)]
 
@@ -131,6 +131,6 @@ def round : Prog isa :=
 
 /-- `dst ⊕= MGF1(src, dstLen)`, for `dstLen > 0`. -/
 def mgfXor : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0), .store (sp L.sCtr) .rax, .store (sp L.sDone) .rax]) (.loop (round L G) .b)
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .store (sp L.sCtr) .rax, .store (sp L.sDone) .rax]) (.loop (round L G) .b)
 
 end VG.Impl.Mgf1.X86_64

@@ -829,7 +829,7 @@ end
 /-!
 # ChaCha20-Poly1305 on AArch64, stitched: `open`
 
-With the one-time key from the scalar block function (`openStitchedMain`,
+With the one-time key from the scalar block function (`openStitchedHead`,
 `entry_zero`), or, for the lengths `route` picks, with the first 256 bytes'
 keystream from `Short.lean`'s prologue, which decrypts them after they are absorbed
 (`Wide.lean`), the stitched code continues (`Entry`): the chunks decrypt the data's whole
@@ -864,10 +864,19 @@ theorem rest_orig {s₀ s w u : State} {key msg : List Byte} {o T : Nat}
   have hi' : i < L s₀ - (o + 512 * T) := hi
   rw [e, hc.data _ (by omega_arith) (by omega_arith)]
 
-theorem openStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp : APre false s₀) :
-    WP isa (openStitchedMain v.callee) s₀ (MainO s₀) := by
+/-- Where both ways to the stitched code lead: the data's first `o` bytes
+absorbed after the additional data, and decrypted, and the lengths block
+stored. -/
+def OpenTo (s₀ w : State) : Prop := ∃ o s, o % 64 = 0 ∧
+  Entry false o s₀ s (otk s₀) (A s₀ ++ pad16 (A s₀)) w ∧
+  bytesAt s.mem (dp s₀) (L s₀) = D s₀ ∧
+  bytesAt w.mem (off (cx s₀) 0) 16 = leBytes 8 (AL s₀) ++ leBytes 8 (L s₀) ∧
+  ∀ r ∈ preservedV, (s.v r).extractLsb' 0 64 = (s₀.v r).extractLsb' 0 64
+
+theorem openStitchedHead_ok {s₀ : State} (hp : APre false s₀) :
+    WP isa openStitchedHead s₀ (OpenTo s₀) := by
   obtain hL' := (Nat.le_of_lt (s₀.gpr .x5).isLt)
-  unfold openStitchedMain
+  unfold openStitchedHead sealStitchedHead
   refine WP.seq (WP.mono (WP.preservedV (prologue_ok hp) (by lit_decide)) fun s₁ ⟨h₁, v₁⟩ => ?_)
   obtain hA : bytesAt s₁.mem (ad s₀) (AL s₀) = A s₀ :=
     bytesAt_frame h₁.inv.frame (by rdisj_all) (Nat.le_of_lt (s₀.gpr .x3).isLt)
@@ -882,41 +891,50 @@ theorem openStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} 
     rw [bytesAt_frame k₃.frame (by rdisj_all) hL', bytesAt_frame k₂.frame (by rdisj_all) hL',
       bytesAt_frame h₁.fine (by rdisj_all) hL']
   obtain R₃ := Repr.frame k₃.frame (by rdisj_all) (r₂ (otk s₀) [] h₁.poly)
-  refine WP.seq (WP.mono (counterOne_ok hp i₃) fun s₃' ⟨m₃', k₃', v₃'⟩ => ?_)
+  refine WP.mono (counterOne_ok hp i₃) fun s₃' ⟨m₃', k₃', v₃'⟩ => ?_
   obtain D₃' : bytesAt s₃'.mem (dp s₀) (L s₀) = D s₀ := by
     rw [bytesAt_frame k₃'.frame (by rdisj_all) hL', D₃]
-  refine WP.seq ((cryptStitched_ok false rfl hp (entry_zero false i₃ st₃ R₃ m₃' k₃')).mono
+  have E := entry_zero false i₃ st₃ R₃ m₃' k₃'
+  rw [List.nil_append, hA] at E
+  exact ⟨0, s₃', by decide, E, D₃', by rw [bytesAt_frame k₃'.frame (by rdisj_all) (by lit_omega), len₃],
+    fun r hr => (v₃' r hr).trans ((v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr)))⟩
+
+/-- The long data, from there. -/
+theorem openLong_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ w : State} (hp : APre false s₀) (h : OpenTo s₀ w) :
+    WP isa (openLong v.callee) w (MainO s₀) := by
+  obtain hL' := (Nat.le_of_lt (s₀.gpr .x5).isLt)
+  obtain ⟨o, s, ho, E, hD, hlen, hv⟩ := h
+  unfold openLong
+  refine WP.seq ((cryptStitched_ok false rfl hp E).mono
     fun s₄ ⟨T, hc⟩ => ?_)
   have hle := hc.le
-  obtain hpre : pre 0 false T = 512 * T := by simp [pre]
+  have hpre : pre o false T = o + 512 * T := rfl
   -- The rest: stitched from 65 to 256 bytes (`TailO.rest`), otherwise absorbed and then
   -- decrypted (`openRest`).
   have hr512 := hc.lt
-  refine WP.seq ((TailO.test_ok s₄ (r := L s₀ - 512 * T) (by omega_arith)
+  refine WP.seq ((TailO.test_ok s₄ (r := L s₀ - (o + 512 * T)) (by omega_arith)
     (by rw [hc.x23, hpre])).mono fun s₄' ⟨e₄, k₄', g₄', v₄'⟩ => ?_)
   obtain hc' := TailO.Crypted.keep hc k₄' g₄' v₄'
   obtain hm₄ : s₄'.mem = s₄.mem := by funext x; exact k₄'.frame x fun r hr => by simp at hr
   refine WP.seq (WP.mono (Q := fun (s₆ : State) =>
     (∀ r ∈ preservedV, (s₆.v r).extractLsb' 0 64 = (s₄.v r).extractLsb' 0 64) ∧ Inv0 false s₀ s₆ ∧
     Frame [sub s₀ 16 16, sub s₀ 32 16, sub s₀ 64 512, sub s₀ 768 512, oR false s₀] s₄.mem s₆.mem ∧
-    Repr s₆.mem (off (cx s₀) 448) (otk s₀) (([] ++ (bytesAt s₁.mem (ad s₀) (AL s₀) ++ pad16 (bytesAt s₁.mem (ad s₀) (AL s₀))) ++
-      bytesAt s₃'.mem (dp s₀) (512 * T)) ++
-      (bytesAt s₃'.mem (dp s₀ + BitVec.ofNat 64 (512 * T)) (L s₀ - 512 * T) ++
-        pad16 (bytesAt s₃'.mem (dp s₀ + BitVec.ofNat 64 (512 * T)) (L s₀ - 512 * T)))) ∧
+    Repr s₆.mem (off (cx s₀) 448) (otk s₀) ((A s₀ ++ pad16 (A s₀) ++
+      bytesAt s.mem (dp s₀) (o + 512 * T)) ++
+      (bytesAt s.mem (dp s₀ + BitVec.ofNat 64 (o + 512 * T)) (L s₀ - (o + 512 * T)) ++
+        pad16 (bytesAt s.mem (dp s₀ + BitVec.ofNat 64 (o + 512 * T)) (L s₀ - (o + 512 * T))))) ∧
     bytesAt s₆.mem (op false s₀) (L s₀) =
-      Spec.ChaCha20.encrypt (K s₀) 1 (N s₀) (bytesAt s₃'.mem (dp s₀) (L s₀))) ?_ ?_)
-  · refine WP.iteCold_iff.mpr (WP.ite (decide (65 ≤ L s₀ - 512 * T ∧ L s₀ - 512 * T ≤ 256)) e₄ (fun h => ?_) (fun h => ?_))
+      Spec.ChaCha20.encrypt (K s₀) 1 (N s₀) (bytesAt s.mem (dp s₀) (L s₀))) ?_ ?_)
+  · refine WP.iteCold_iff.mpr (WP.ite (decide (65 ≤ L s₀ - (o + 512 * T) ∧ L s₀ - (o + 512 * T) ≤ 256)) e₄ (fun h => ?_) (fun h => ?_))
     · have h' := of_decide_eq_true h
-      refine (TailO.rest_ok v.callee.sve hp hc' (by decide) (by simp only [Nat.zero_add]; omega_arith)
-        (by simp only [Nat.zero_add]; omega_arith)).mono fun s₆ ⟨v₆, i₆, f₆, r₆, pt₆⟩ => ?_
-      simp only [Nat.zero_add] at f₆ r₆ pt₆ v₆
+      refine (TailO.rest_ok v.callee.sve hp hc' ho (by omega_arith) (by omega_arith)).mono fun s₆ ⟨v₆, i₆, f₆, r₆, pt₆⟩ => ?_
       refine ⟨fun r hr => (v₆ r hr).trans (v₄' r hr), i₆, ?_, r₆, pt₆⟩
       rw [← hm₄]
       exact f₆.sub fun r hr => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
         rcases hr with rfl | rfl | rfl | rfl <;> exact ⟨_, by simp, fun _ h => h⟩
     · refine WP.seq (WP.mono (WP.preservedV (macPad_ok hp (p := .x22) (n := .x23) ⟨.inr rfl, .inr rfl⟩
-        (srcAt hp (p := pre 0 false T) (by rw [hpre]; omega_arith)) hc'.inv.x21 hc'.inv.rd hc'.inv.wr hc'.x22
+        (srcAt hp (p := pre o false T) (by rw [hpre]; omega_arith)) hc'.inv.x21 hc'.inv.rd hc'.inv.wr hc'.x22
         hc'.x23) (by lit_decide))
         fun s₅ ⟨⟨k₅, r₅⟩, v₅⟩ => ?_)
       obtain i₅ := mac_inv0 hc'.inv k₅
@@ -926,11 +944,11 @@ theorem openStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} 
       obtain hq₅ : ∀ r ∈ macR s₀, (oR false s₀).Disjoint r := by
         intro r hr; simp only [macR, List.mem_cons, List.not_mem_nil, or_false] at hr
         rcases hr with rfl | rfl <;> exact hp.o.ctx.symm.sub_right (sub_ctx s₀ (by lit_omega))
-      refine (openRest_ok v hp (s := s₃') (P := 512 * T) (by omega_arith) (by omega_arith) (fun _ => by omega_arith)
+      refine (openRest_ok v hp (s := s) (P := o + 512 * T) (by omega_arith) (by omega_arith) (fun _ => by omega_arith)
         i₅.x21 (by rw [k₅.cs _ (pres .x22) (pres30 .x22), hc'.x22, hpre])
         (by rw [k₅.cs _ (pres .x23) (pres30 .x23), hc'.x23, hpre]) i₅.rd i₅.wr
         (fun _ => by rw [stateAt_frame k₅.frame (by rdisj_all), hc'.cnt,
-          show 512 * T / 64 = 0 / 64 + 8 * T by omega_arith])
+          show (o + 512 * T) / 64 = o / 64 + 8 * T by omega_arith])
         (by rw [k₅.cs _ (by decide) (by decide), hc'.inv.un .x28 (by decide)])
         (fun k hk hk' => by rw [data_frame k₅.frame hd₅ hk, hc'.data k hk (by omega_arith)])
         (fun k hk => by rw [out_frame k₅.frame hq₅ (by omega_arith), hc'.out k (by omega_arith)])).mono
@@ -965,22 +983,20 @@ theorem openStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} 
         · exact ⟨oR false s₀, by simp, fun _ h => h⟩
         · exact ⟨sub s₀ 768 512, by simp, fun _ h => h⟩
   rintro s₆ ⟨v₆, i₆, f₆, R₆, pt₆⟩
-  rw [D₃'] at pt₆
+  rw [hD] at pt₆
   refine WP.seq (WP.mono (WP.preservedV (absorbLengths_ok0 hp i₆) (by lit_decide)) fun s₇ ⟨⟨i₇, k₇, r₇⟩, v₇⟩ => ?_)
   refine WP.mono (WP.preservedV (finalizeTo_ok0 hp i₇ (out := 48) (by omega_arith)) (by lit_decide))
     fun s₈ ⟨⟨k₈, tag₈⟩, v₈⟩ => ?_
   -- The tag computed.
   have R₅ := R₆
-  rw [← hpre, List.append_assoc, split_pad (pre_mod (by decide) false T) (by rw [hpre]; omega_arith), D₃'] at R₅
+  rw [← hpre, List.append_assoc, split_pad (pre_mod (by omega_arith) false T) (by rw [hpre]; omega_arith), hD] at R₅
   obtain T₈ := tag₈ _ _ (r₇ _ _ R₅)
   obtain L₆ : bytesAt s₆.mem (off (cx s₀) 0) 16 = leBytes 8 (AL s₀) ++ leBytes 8 (L s₀) := by
     rw [bytesAt_frame f₆ (by rdisj_all) (by lit_omega),
-      bytesAt_frame hc.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame k₃'.frame (by rdisj_all) (by lit_omega), len₃]
-  rw [L₆, hA] at T₈
+      bytesAt_frame hc.frame (by rdisj_all) (by lit_omega), hlen]
+  rw [L₆] at T₈
   refine ⟨i₇.step k₈ (fun r hr => ?_) (fun r hr => ?_), fun r hr => (v₈ r hr).trans ((v₇ r hr).trans
-      ((v₆ r hr).trans ((hc.vec r hr).trans ((v₃' r hr).trans
-      ((v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr))))))), ?_, ?_⟩
+      ((v₆ r hr).trans ((hc.vec r hr).trans (hv r hr)))), ?_, ?_⟩
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl
     · exact ⟨workR s₀, by simp, sub1 s₀ (by lit_omega) (by lit_omega)⟩
@@ -988,15 +1004,15 @@ theorem openStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} 
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl <;> exact sub_disj s₀ (by lit_omega) (by lit_omega) (by lit_omega)
   · rw [T₈]
-    simp only [macData, List.nil_append, List.append_assoc, VG.Proof.Poly1305.length_bytesAt]
+    simp only [macData, List.append_assoc, VG.Proof.Poly1305.length_bytesAt]
   · rw [bytesAt_frame k₈.frame (by rdisj_all) hL', bytesAt_frame k₇.frame (by rdisj_all) hL', pt₆]
 
-theorem openWideMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp : APre false s₀)
+theorem openWideHead_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp : APre false s₀)
     (hL : 512 ≤ L s₀) :
-    WP isa (openWideMain v.callee) s₀ (MainO s₀) := by
+    WP isa (openWideHead v.callee) s₀ (OpenTo s₀) := by
   obtain hL' := (Nat.le_of_lt (s₀.gpr .x5).isLt)
   obtain hL256 : 256 ≤ L s₀ := by omega_arith
-  unfold openWideMain
+  unfold openWideHead
   refine WP.seq (WP.mono (WP.preservedV (Short.prologue_ok hp) (Short.prologue_keepsV v.callee.sve))
     fun s₁ ⟨h₁, v₁⟩ => ?_)
   refine WP.seq (WP.mono (WP.preservedV (ShortRest.stash_ok hp h₁.inv h₁.st0) (by lit_decide))
@@ -1025,7 +1041,7 @@ theorem openWideMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
     fun s₅ ⟨⟨i₅, k₅, x₅, f₅⟩, v₅⟩ => ?_)
   refine WP.seq (WP.mono (WP.preservedV (lengths_ok hp i₅) (by lit_decide))
     fun s₆ ⟨⟨i₆, k₆, len₆⟩, v₆⟩ => ?_)
-  refine WP.seq (WP.mono (skipFirst_ok i₆ hL256) fun s₇ ⟨i₇, x22₇, x23₇, m₇, v₇⟩ => ?_)
+  refine WP.mono (skipFirst_ok i₆ hL256) fun s₇ ⟨i₇, x22₇, x23₇, m₇, v₇⟩ => ?_
   obtain E : Entry false 256 s₀ s₃ (otk s₀) (A s₀ ++ pad16 (A s₀)) s₇ := by
     refine ⟨i₇, by decide, hL256, x22₇, x23₇, ?_, fun k hk h => ?_, fun k h => ?_, ?_, fun r hr => ?_⟩
     · rw [m₇, stateAt_frame k₆.frame (by rdisj_all), stateAt_frame k₅.frame (by rdisj_all),
@@ -1041,67 +1057,7 @@ theorem openWideMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
       rw [m₇]
       exact Repr.frame k₆.frame (by rdisj_all) (Repr.frame k₅.frame (by rdisj_all) (r₄ _ _ R₃))
     · exact (v₇ r hr).trans ((v₆ r hr).trans ((v₅ r hr).trans (v₄ r hr)))
-  refine WP.seq ((cryptStitched_ok false rfl hp E).mono fun s₈ ⟨T, hc⟩ => ?_)
-  have hle := hc.le
-  have hpre : pre 256 false T = 256 + 512 * T := rfl
-  refine WP.seq (WP.mono (WP.preservedV (macPad_ok hp (p := .x22) (n := .x23) ⟨.inr rfl, .inr rfl⟩
-    (srcAt hp (p := pre 256 false T) (by rw [hpre]; omega_arith)) hc.inv.x21 hc.inv.rd hc.inv.wr hc.x22 hc.x23)
-    (by lit_decide)) fun s₉ ⟨⟨k₉, r₉⟩, v₉⟩ => ?_)
-  obtain i₉ := mac_inv0 hc.inv k₉
-  obtain hd₉ : ∀ r ∈ macR s₀, (dR s₀).Disjoint r := by
-    intro r hr; simp only [macR, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl <;> exact hp.c_d.symm.sub_right (sub_ctx s₀ (by lit_omega))
-  obtain hq₉ : ∀ r ∈ macR s₀, (oR false s₀).Disjoint r := by
-    intro r hr; simp only [macR, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl <;> exact hp.o.ctx.symm.sub_right (sub_ctx s₀ (by lit_omega))
-  refine WP.seq ((openRest_ok v hp (s := s₃) (P := 256 + 512 * T) hle hc.lt (fun _ => by omega_arith) i₉.x21
-    (by rw [k₉.cs _ (pres .x22) (pres30 .x22), hc.x22, hpre])
-    (by rw [k₉.cs _ (pres .x23) (pres30 .x23), hc.x23, hpre]) i₉.rd i₉.wr
-    (fun _ => by rw [stateAt_frame k₉.frame (by rdisj_all), hc.cnt,
-      show (256 + 512 * T) / 64 = 256 / 64 + 8 * T by omega_arith])
-    (by rw [k₉.cs _ (by decide) (by decide), hc.inv.un .x28 (by decide)])
-    (fun k hk hk' => by rw [data_frame k₉.frame hd₉ hk, hc.data k hk hk'])
-    (fun k hk => by rw [out_frame k₉.frame hq₉ (by omega_arith), hc.out k hk])).mono
-    fun s₁₀ ⟨v₁₀, k₉₁₀, _, pt₁₀⟩ => ?_)
-  rw [D₃] at pt₁₀
-  obtain i₁₀ : Inv0 false s₀ s₁₀ := i₉.step k₉₁₀ (fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl
-      · exact ⟨workR s₀, by simp, sub1 s₀ (by lit_omega) (by lit_omega)⟩
-      · exact ⟨oR false s₀, by simp, fun _ h => h⟩
-      · exact ⟨workR s₀, by simp, sub1 s₀ (by lit_omega) (by lit_omega)⟩)
-    (fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl
-      · exact sub_disj s₀ (by lit_omega) (by lit_omega) (by lit_omega)
-      · exact hp.o.ctx.sub_left (sub_ctx s₀ (by lit_omega))
-      · exact sub_disj s₀ (by lit_omega) (by lit_omega) (by lit_omega))
-  refine WP.seq (WP.mono (WP.preservedV (absorbLengths_ok0 hp i₁₀) (by lit_decide))
-    fun s₁₁ ⟨⟨i₁₁, k₁₁, r₁₁⟩, v₁₁⟩ => ?_)
-  refine WP.mono (WP.preservedV (finalizeTo_ok0 hp i₁₁ (out := 48) (by omega_arith)) (by lit_decide))
-    fun s₁₂ ⟨⟨k₁₂, tag₁₂⟩, v₁₂⟩ => ?_
-  -- The tag computed.
-  have R₈ := hc.mac
-  simp only [Bool.false_eq_true, ↓reduceIte] at R₈
-  obtain R₉ := r₉ _ _ R₈
-  rw [rest_orig hc, List.append_assoc, split_pad (pre_mod (by decide) false T) (by omega_arith), D₃] at R₉
-  obtain T₁₂ := tag₁₂ _ _ (r₁₁ _ _ (Repr.frame k₉₁₀.frame (by rdisj_all) R₉))
-  obtain L₁₀ : bytesAt s₁₀.mem (off (cx s₀) 0) 16 = leBytes 8 (AL s₀) ++ leBytes 8 (L s₀) := by
-    rw [bytesAt_frame k₉₁₀.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame k₉.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame hc.frame (by rdisj_all) (by lit_omega), m₇, len₆]
-  rw [L₁₀] at T₁₂
-  refine ⟨i₁₁.step k₁₂ (fun r hr => ?_) (fun r hr => ?_), fun r hr => (v₁₂ r hr).trans ((v₁₁ r hr).trans
-      ((v₁₀ r hr).trans ((v₉ r hr).trans ((hc.vec r hr).trans
-      ((v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr))))))), ?_, ?_⟩
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl
-    · exact ⟨workR s₀, by simp, sub1 s₀ (by lit_omega) (by lit_omega)⟩
-    · exact ⟨workR s₀, by simp, sub1 s₀ (by lit_omega) (by lit_omega)⟩
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl <;> exact sub_disj s₀ (by lit_omega) (by lit_omega) (by lit_omega)
-  · rw [T₁₂]
-    simp only [macData, List.append_assoc, VG.Proof.Poly1305.length_bytesAt]
-  · rw [bytesAt_frame k₁₂.frame (by rdisj_all) hL', bytesAt_frame k₁₁.frame (by rdisj_all) hL', pt₁₀]
+  exact ⟨256, s₃, by decide, E, D₃, by rw [m₇, len₆],
+    fun r hr => (v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr))⟩
 
 end VG.Proof.ChaCha20Poly1305.AArch64

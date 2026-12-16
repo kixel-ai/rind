@@ -31,4 +31,8 @@ def mov (d n : Reg) : Instr := .addImm .x d n 0
 `d - q`, plus `q` if that is negative. -/
 def csub (d t qr : Reg) : List Instr := [.sub .x d d qr, .lsr .x t d 63, .madd .x d t qr d]
 
+/-- 25 words of zero (in `z`) at `b`, in pairs: a Keccak state. -/
+def zero25 (z b : Reg) : List Instr :=
+  (List.range 12).map (fun k => .stp z z b (16 * k)) ++ [.str .x z b 192]
+
 end VG.Impl.MlKem.AArch64

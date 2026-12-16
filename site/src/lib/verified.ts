@@ -58,7 +58,13 @@ export const sections: { title: string; rows: { label: string; cells: Record<str
 		})),
 	}));
 
-export const proofs: Proof[] = report.verified.map((p) => ({ ...p, library: names.get(p.library) ?? p.library }));
+// Link directly to Rind’s proof files. The inventory records how each
+// theorem was composed, including the provenance of imported code.
+export const proofs: Proof[] = report.verified.map((p) => ({
+	...p,
+	library: names.get(p.library) ?? p.library,
+	proof: p.library === "rind" && p.link.endsWith(".lean") ? p.link.slice(p.link.lastIndexOf("/") + 1) : p.proof,
+}));
 
 export const osName = { linux: "Linux", macos: "macOS" } as const;
 
@@ -130,8 +136,6 @@ export function countText(library: string, host: number): string {
 
 export const operationCount = sections.reduce((n, s) => n + s.rows.length, 0);
 
-// What rind's proofs trust, and the record of the proofs themselves.
-export const trustBase = `${repoUrl}/blob/main/proofs/README.md#trust-base`;
 export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified.toml`;
 export const benchmarksMd = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
@@ -141,9 +145,9 @@ export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;
 // The page's prose, which its HTML and its Markdown twin both say.
 export const title = "Proof coverage by CPU";
 export const intro = [
-	`Select a library to see its proofs for each [benchmarked operation](${benchmarksMd}). Follow a numbered mark to the theorem and its scope.`,
+	`Select a library to see its proofs for each [benchmarked operation](${benchmarksMd}). Follow a numbered mark to the theorem and its scope. Read [what Rind’s proofs assume](/assumptions).`,
 	rule,
-	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See [Rind’s assumptions](${trustBase}) and the [proof inventory](${verifiedToml}).`,
+	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
 ];
 export const legend: [string, string][] = [
 	["✓ 7", "a proof covers all the operation's code on this host: the seventh under Proofs, below"],
@@ -157,7 +161,7 @@ export const legend: [string, string][] = [
 ];
 export const summaryLead = `Coverage across ${operationCount} operations. ✓ Complete · ? Conditional · ◐ Partial`;
 export const proofsLead =
-	"Each proof, as `benchmarks/verified.toml` gives it. One for rind's portable backend, which runs where rind has no assembly, has no host column, since every host runs rind's assembly.";
+	`The [proof inventory](${verifiedToml}) records each proof’s scope and sources. Rind’s portable backend has no host column because every benchmark host runs assembly.`;
 
 // The page as Markdown, saying what its HTML says.
 export function markdown(): string {

@@ -56,7 +56,7 @@ theorem WP.block_novec {is : List Instr} {s : State} {Q : State → Prop}
   obtain ⟨t, s', he, hq⟩ := h
   refine ⟨t, s', he, hq, ?_⟩
   cases he with
-  | block hb => exact funext fun r => execBlock_vec (fun i hi => by rw [hc i hi]; simp) hb
+  | block hb => exact funext fun r => execBlock_vec (fun i hi => vclobbers_of_none (hc i hi) r) hb
 
 /-- A lane after the `i`-th register is saved. -/
 theorem lane_set (s : State) (x : BitVec 64) {i j : Nat} (hi : i < 10) (hj : j < 10) :

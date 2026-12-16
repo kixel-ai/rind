@@ -22,18 +22,23 @@ def offBlock : List Instr :=
  [.adds .x .x1 .x7 .x7] ++ (List.range 8).flatMap BlockedRedc.tail ++
  BlockedRedc.addMemory true ++ [.adc .x .x10 .x7 .x7] ++ BlockedRedc.asStore ++
  [.addImm .x .x17 .x17 64]
+/-- The row's pointers, through registers that a call keeps. -/
+def shuttle : List Instr := [mov .x13 .x16, mov .x1 .x17, mov .x16 .x13, mov .x17 .x1]
+/-- A row's tiles, its pointers through `x13` and `x1` if `sh`. -/
+def columns (sh : Bool) : Prog isa :=
+ if sh then .seq (.block shuttle) (countLoop .x15 offBlock) else countLoop .x15 offBlock
 def rowSetup (a b : Nat) : List Instr :=
  outputPtr false a ++ [ldh .x17 (sArr b), ldh .x15 sW,
    .lsr .x .x15 .x15 3, movi .x10 0]
-def rows (a b : Nat) : Prog isa :=
+def rows (a b : Nat) (sh : Bool := false) : Prog isa :=
  .loop (.seq (.block (rowSetup a b))
-   (.seq (countLoop .x15 offBlock)
+   (.seq (columns sh)
     (.block [.addImm .x .x8 .x8 64, .subImm .x .x12 .x12 1]))) (.nonzero .x .x12)
 def raw (a b : Nat) : Prog isa :=
  .seq (.block (Square.squareSetup a))
  (.seq WideLoops.zero
  (.seq (.block (saves ++ [ldh .x8 (sArr a), .lsr .x .x12 .x12 3]))
- (.seq (rows a b) (.block (restores ++ Square.squareSetup a)))))
+ (.seq (rows a b true) (.block (restores ++ Square.squareSetup a)))))
 
 def multiply (o a b : Nat) : Prog isa :=
  .seq (raw a b) (.seq (.block (BlockedRedc.saves o))

@@ -24,10 +24,6 @@ Decided 2026-12-12 (maintainer): ✅ revisit the earlier 2026-12-12 `public-asyn
   - Any `benchmarks/gaps.toml` tier entries that close or open once x86_64 runs consistently on Intel Xeon 6973P-C (such as the AMD EPYC-only `aes*-kw-unwrap` gap) and aarch64 runs consistently on Cobalt 200.
 - Size `timeout-minutes` on switched jobs from measured durations, and update `bench.yml` comments, `admin/bench-report`'s generated CPU-tiers prose and `gate` docstring (which currently say GitHub's runners draw random CPUs and run `armv7` on the same core as `aarch64`), and `TESTING.md`.
 
-## Required
-
-- [public-async-canary](/quest/m0/nightly-green/public-async-canary.md) - validates `.github/actions/nix`'s self-hosted guard and `public-async` routing on `azure-ci` first
-
 ## Waiting
 
 - kixel-ai/dotfiles: `azure-ci` is resized ([kixel-ai/dotfiles#1019](https://github.com/kixel-ai/dotfiles/pull/1019)), `azure-arm` is provisioned ([kixel-ai/dotfiles `quest/m0/azure-offload/azure-arm-host.md`](https://github.com/kixel-ai/dotfiles/blob/main/quest/m0/azure-offload/azure-arm-host.md)), and [kixel-ai/dotfiles#1024](https://github.com/kixel-ai/dotfiles/issues/1024) lands and deploys `bench.yml@refs/heads/main` admission for `public-async` on `azure-ci` and `public-async-arm64` on `azure-arm`; check that `gh issue view 1024 -R kixel-ai/dotfiles --json state --jq .state` prints `CLOSED`, `gh api --paginate orgs/kixel-ai/actions/runners --jq '[.runners[] | select(.status == "online" and (.name | startswith("azure-ci-kixel-ai-public-async")))] | length'` is at least `1`, and `gh api --paginate orgs/kixel-ai/actions/runners --jq '[.runners[] | select(.status == "online" and (.name | startswith("azure-arm-kixel-ai-public-async-arm64")))] | length'` is at least `1`.

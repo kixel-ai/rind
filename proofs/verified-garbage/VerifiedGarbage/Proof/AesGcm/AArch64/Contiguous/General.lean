@@ -68,7 +68,7 @@ structure Powers (o : State) : Prop where
   read : Covers [powerR o] (o.rd++o.wr)
   dst : (powerR o).Disjoint (dstR o)
   stack : (powerR o).Disjoint (below o.sp 2640)
-  repr : Spec.Gcm.Powers8Repr o.mem (stackArg o 2) (Spec.Gcm.ctxH o.mem (o.gpr .x0))
+  repr : Proof.Gcm.Powers8Repr o.mem (stackArg o 2) (Spec.Gcm.ctxH o.mem (o.gpr .x0))
 
 end Prepared
 

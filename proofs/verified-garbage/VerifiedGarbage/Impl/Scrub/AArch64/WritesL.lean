@@ -17,4 +17,7 @@ which clears the registers `c` may write (`Clear.of`) and zeroes that
 stack (`scrubAllL`). -/
 def scrubOfL (W rb : Nat) (c : Prog isa) : Prog isa := scrubAllL W rb (Clear.of c) c
 
+/-- `scrubOfL`, with the registers cleared by a call (`scrubAllLC`). -/
+def scrubOfLC (W rb : Nat) (c : Prog isa) : Prog isa := scrubAllLC W rb (Clear.of c) c
+
 end VG.Impl.Scrub.AArch64

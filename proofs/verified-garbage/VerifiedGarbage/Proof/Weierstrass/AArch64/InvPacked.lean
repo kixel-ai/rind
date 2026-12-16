@@ -11,6 +11,8 @@ import VerifiedGarbage.Proof.Divstep.Packed
 public import Mathlib.Algebra.Order.Group.Unbundled.Abs
 import VerifiedGarbage.Proof.Framework.Omega
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
+import VerifiedGarbage.Proof.Framework.AArch64.CallInline
+import VerifiedGarbage.Proof.Framework.KernelRfl
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.PlainSimp
 import Mathlib.Tactic.Linarith.Frontend
@@ -545,5 +547,32 @@ theorem pwords_ok (s : State) {d f g : Int} (hd : |d| ≤ 2 ^ 30) (hf : f % 2 = 
   · rw [k.gpr _ (by decide), q₅]
   · rw [k.gpr _ (by decide), r₅]
   · exact ((((k₁.mono (by decide)).trans k₂).trans k₃).trans k₄).trans k₅ |>.trans (k.mono (by decide))
+
+/-- `D` does a batch's `59` divsteps, as `pwords` (`pwords_ok`). -/
+def DivOk (D : Prog isa) : Prop := ∀ (s : State) {d f g : Int}, |d| ≤ 2 ^ 30 → f % 2 = 1 →
+  s.gpr .x1 = BitVec.ofInt 64 d → ((s.gpr .x2).toNat : Int) % 2 ^ 64 = f % 2 ^ 64 →
+  ((s.gpr .x3).toNat : Int) % 2 ^ 64 = g % 2 ^ 64 →
+  WP isa D s fun t =>
+    t.gpr .x1 = BitVec.ofInt 64 (msteps 59 (MSt.init d f g)).d ∧
+    t.gpr .x4 = BitVec.ofInt 64 (msteps 59 (MSt.init d f g)).u ∧
+    t.gpr .x5 = BitVec.ofInt 64 (msteps 59 (MSt.init d f g)).v ∧
+    t.gpr .x6 = BitVec.ofInt 64 (msteps 59 (MSt.init d f g)).q ∧
+    t.gpr .x7 = BitVec.ofInt 64 (msteps 59 (MSt.init d f g)).r ∧ Keeps chunkRegs s t
+
+theorem pwords_divOk : DivOk (.block pwords) := fun s _ _ _ hd hf h1 h2 h3 => pwords_ok s hd hf h1 h2 h3
+
+private theorem divsteps_inl : divsteps.inl.nrm = (.block pwords : Prog isa).nrm := by kernel_rfl
+private theorem divsteps_dirty : Dirty.okK [(.v31, 0)] divsteps = true := by kernel_rfl
+
+theorem divsteps_divOk : DivOk divsteps := fun s _ _ _ hd hf h1 h2 h3 => by
+  refine WP.mono (WP.of_inlK _ divsteps_inl divsteps_dirty (pwords_ok s hd hf h1 h2 h3))
+    fun t ⟨s', ⟨d₆, u₆, v₆, q₆, r₆, k'⟩, he, hx⟩ => ?_
+  rw [← he.gpr _ (by decide) (by decide) (by decide)] at d₆ u₆ v₆ q₆ r₆
+  exact ⟨d₆, u₆, v₆, q₆, r₆,
+    ⟨fun r hr => by
+      by_cases h30 : r = .x30
+      · rw [h30]; exact hx
+      · rw [he.gpr r (fun e => hr (e ▸ by decide)) (fun e => hr (e ▸ by decide)) h30]; exact k'.gpr r hr,
+     he.mem.trans k'.mem, he.rd.trans k'.rd, he.wr.trans k'.wr, he.sp.trans k'.sp⟩⟩
 
 end VG.Proof.Weierstrass.AArch64

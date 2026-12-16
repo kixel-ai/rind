@@ -102,7 +102,7 @@ theorem valid_side {cs : Forward.Cache} (hcs : ∀ c ∈ cs, c.2 ≠ .rdx) {s s'
 /-- `step_ok`, with what an operation of scalar code keeps of the vector
 registers and the symbols. -/
 theorem stepV_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → Prop}
-    (hn : M.n = 4) (hL : Lay M size Sl) (hm : UnitMod m (2 ^ (64 * M.n)))
+    (hn : M.n = 4) (hx : M.adx = true) (hL : Lay M size Sl) (hm : UnitMod m (2 ^ (64 * M.n)))
     {V : List Nat} {E : Nat → Fin m} {s : State} (hI : Inv M base size m Sl V E s)
     {op : FOp} (hS : ∀ x ∈ op.out :: op.ins, Sl x) (hR : ∀ x ∈ op.ins, x ∈ V)
     (hsc : (code M op).all scalarI = true) {cs : Forward.Cache} (hc : Forward.Valid cs s) :
@@ -111,7 +111,7 @@ theorem stepV_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat →
         t.xmm = s.xmm ∧ t.ymmHi = s.ymmHi ∧ t.syms = s.syms) ∧
       Forward.Valid (outputCache M op) t := by
   apply Forward.block_wp hc
-  obtain ⟨is, he⟩ := code_stores hn op
+  obtain ⟨is, he⟩ := code_stores hn hx op
   have h := WP.mono_syms (WP.vecKeep (c := .block (code M op)) hsc (code_ok hL hm hI hS hR))
     fun t ⟨q, x, y⟩ sy => (⟨q, x, y, sy⟩ : (OpKeep M base op.out s t ∧
       Inv M base size m Sl (op.out :: V) (op.run E) t) ∧ t.xmm = s.xmm ∧ t.ymmHi = s.ymmHi ∧ t.syms = s.syms)
@@ -137,7 +137,7 @@ theorem keep_cons {op : FOp} {ops : List FOp} {s s₁ s₂ s₃ : State} (k₁ :
     exact hw)) ht⟩
 
 /-- The forwarded program with side code. -/
-theorem codesI_ok (hn : M.n = 4) (hL : Lay M size Sl) (hm : UnitMod m (2 ^ (64 * M.n)))
+theorem codesI_ok (hn : M.n = 4) (hx : M.adx = true) (hL : Lay M size Sl) (hm : UnitMod m (2 ^ (64 * M.n)))
     (hside : ∀ i t, i < N → SI i t → WP isa (.block (side i)) t fun t' => SI (i + 1) t' ∧ SideKeepF t t')
     {W : List Nat} (hstab : ∀ i o t t', o ∈ W → SI i t → OpKeep M base o t t' → t'.xmm = t.xmm →
       t'.ymmHi = t.ymmHi → t'.syms = t.syms → SI i t') :
@@ -153,13 +153,13 @@ theorem codesI_ok (hn : M.n = 4) (hL : Lay M size Sl) (hm : UnitMod m (2 ^ (64 *
     simp only [decide_eq_true_eq] at hR
     simp only [codesI, List.flatten_cons]
     apply WP.block_append
-    refine WP.mono (stepV_ok hn hL hm hI (hSl op (List.mem_cons_self ..)) hR.1 (hsc op (List.mem_cons_self ..)) hc)
+    refine WP.mono (stepV_ok hn hx hL hm hI (hSl op (List.mem_cons_self ..)) hR.1 (hsc op (List.mem_cons_self ..)) hc)
       fun s₁ ⟨⟨⟨k₁, I₁⟩, x₁, y₁, sy₁⟩, c₁⟩ => ?_
     have hS₁ := hstab i op.out s s₁ (hW op (List.mem_cons_self ..)) hS k₁ x₁ y₁ sy₁
     apply WP.block_append
     refine WP.mono (hside i s₁ (by rw [List.length_cons] at hN; omega_using [hN]) hS₁) fun s₂ ⟨hS₂, k₂⟩ => ?_
     have c₂ := valid_side (ofStores_ne (outputRegs_ne_rdx hn op) op.out) c₁ k₂
-    refine WP.mono (codesI_ok hn hL hm hside hstab ops (i + 1) (by rw [List.length_cons] at hN; omega_using [hN])
+    refine WP.mono (codesI_ok hn hx hL hm hside hstab ops (i + 1) (by rw [List.length_cons] at hN; omega_using [hN])
       (fun op' h => hW op' (List.mem_cons_of_mem _ h)) (fun op' h => hsc op' (List.mem_cons_of_mem _ h))
       (I₁.of_side k₂.side) hS₂ (fun op' h => hSl op' (List.mem_cons_of_mem _ h)) hR.2 c₂)
       fun s₃ ⟨k₃, I₃, hS₃⟩ =>
@@ -215,7 +215,7 @@ theorem programBI_ok (hL : Lay M size Sl) (hm : UnitMod m (2 ^ (64 * M.n)))
   · rename_i h
     rw [Code.inline_of_noCalls (blocks_noCalls _)]
     apply (blocks_wp _).mpr
-    refine WP.mono (codesI_ok h.2 hL hm hside hstab ops 0 (by omega_using [hN]) hW (fun op hop => (hsc op hop).1) hI hS hSl hR
+    refine WP.mono (codesI_ok h.2 h.1 hL hm hside hstab ops 0 (by omega_using [hN]) hW (fun op hop => (hsc op hop).1) hI hS hSl hR
       (fun _ h => by cases h)) fun t ⟨k, I, S⟩ => ⟨k, I, by rw [Nat.zero_add] at S; exact S⟩
   · refine WP.mono (plainI_ok hL hm hside hstab ops 0 (by omega_using [hN]) hW (fun op hop => (hsc op hop).2) hI hS hSl hR)
       fun t ⟨k, I, S⟩ => ⟨k, I, by rw [Nat.zero_add] at S; exact S⟩
@@ -1206,7 +1206,7 @@ theorem jlastO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) 
     ⟨R₂.fr.scr, R₂.fr.mod, fun x hx => (V₂ x hx).1, fun x hx => (V₂ x hx).2, fun _ _ => rfl⟩
   obtain h2 := T₂.z2; have h3 := T₂.z3
   rw [t2, tz] at h2; rw [t3, t2, tz] at h3
-  refine WP.mono (caddO_ok hL hp I₂ (fun x hx => hx) h2 h3) fun s₅ ⟨k₅, E₅, I₅, v₅⟩ => ?_
+  refine WP.mono (caddO_ok hL hp I₂ (fun x hx => hx) h2 h3 K.coldFn) fun s₅ ⟨k₅, E₅, I₅, v₅⟩ => ?_
   obtain ⟨⟨Q', hQ', hQe', R₅⟩, -⟩ := addO_post hL hC hM3 hO hP hP0 hn2 hn64 hnb (k := k) (i := 0) (by omega_arith)
     (hC.onCurve_mul hQ 32) (fun hk => by rw [hQe hk, Window5.mul_mul hC hP]) R₂.fr R₂.tbl R₂.rep T₂ k₅ I₅ v₅
   exact ⟨⟨Q', hQ', hQe', R₅⟩, by rw [k₅.gpr _ (rbx_not_clob _), b₂]⟩

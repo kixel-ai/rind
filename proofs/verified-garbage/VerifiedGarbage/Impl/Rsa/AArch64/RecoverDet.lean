@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Impl.Rsa.AArch64.Keys
 public import VerifiedGarbage.Impl.Rsa.AArch64.Crt
+public import VerifiedGarbage.Impl.AArch64Sh
 
 /-!
 # `vg_rsa_recover_primes_det` on AArch64: SP 800-56B Rev. 2 Appendix C.2
@@ -103,6 +104,23 @@ def setNar : List Instr := narW ++ setW
 /-- The header at the wide width `2 v + 2`. -/
 def setWid : List Instr := narW ++ [.add .x .x12 .x12 .x12, .addImm .x .x12 .x12 2] ++ setW
 
+/-! ## Calls
+
+The pieces that occur many times are functions (`Sh.call`). -/
+
+/-- An array's index in a function's name. -/
+def num (n : Nat) : String :=
+  ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"].getD n ""
+
+/-- The header at the narrow width, and at the wide one. -/
+abbrev narP : Part := .fn "vg_rsa_set_narrow" setNar
+abbrev widP : Part := .fn "vg_rsa_set_wide" setWid
+abbrev narS (sh : Sh := .inl) : Prog isa := sh.fn "vg_rsa_set_narrow" (.block setNar)
+abbrev widS (sh : Sh := .inl) : Prog isa := sh.fn "vg_rsa_set_wide" (.block setWid)
+
+/-- `[j] := 0`. -/
+abbrev zeroS (j : Nat) (sh : Sh := .inl) : Prog isa := sh.fn ("vg_rsa_zero_" ++ num j) (zeroA j)
+
 /-! ## Operations on arrays at the header's width -/
 
 /-- `[o] := [a] - [b]`, and `x15` the mask of no borrow. -/
@@ -138,7 +156,7 @@ def c0 : List Instr := [.adds .x .x3 .x7 .x7]
 def andMask : List Instr := [ldh .x3 sMask, .logic .and .x .x3 .x3 .x15, sth .x3 sMask]
 
 /-- `[a] := 1` (all its words). -/
-def oneA (a : Nat) : List (Prog isa) := [zeroA a, .block (setOneA a)]
+def oneA (a : Nat) (sh : Sh := .inl) : List (Prog isa) := [zeroS a sh, .block (setOneA a)]
 
 /-! ## Arrays
 
@@ -156,13 +174,16 @@ def wN : Nat := 4
 
 /-! ## `d e - 1` -/
 
-def deMinus : Prog isa :=
-  seqs ([.block setWid] ++ oneA wOne ++ [subA wX wM wOne, .block andMask, subA wT wX wOne, .block andMask])
+def deMinus (sh : Sh := .inl) : Prog isa :=
+  seqs ([widS sh] ++ oneA wOne sh ++ [subA wX wM wOne, .block andMask, subA wT wX wOne, .block andMask])
 
 /-! ## Shifts by masked stages -/
 
 /-- The context for a stage over `[j]`: the narrow `v` words, or the wide `W` (`wide`). -/
 def ctxOf (wide : Bool) : List Instr := (if wide then setWid else []) ++ ws
+
+/-- `ctxOf`, its width called. -/
+abbrev ctxP (wide : Bool) : Part := .opt (ctxOf wide) wide "vg_rsa_set_wide" setWid ws
 
 /-- `x15 :=` the mask of bit `k` of the shift in header slot `sl`, counted in words (`words`: the
 bit count's `⌊/ 64⌋`), and `x7 := 0`. -/
@@ -191,37 +212,37 @@ def bWord (up : Bool) (k : Nat) : List Instr :=
 /-- Word stage `k` of a shift of `[j]` by the words of slot `sl` (`words`: its bits' `⌊/ 64⌋`), up
 (`up`) or down by `2^k` words where its bit `k` is set, by masks; only for `2^k < v`, as the shift is
 below `v` words. -/
-def wstage (j : Nat) (wide up : Bool) (sl : Nat) (words : Bool) (k : Nat) : Prog isa :=
-  .seq (.block (setNar ++ ctxOf wide ++ [.subImm .x .x3 .x12 1, .lsr .x .x3 .x3 k]))
-    (.ite (.zero .x .x3) (.block setNar) (seqs (if up then [
-      .block (ctxOf wide ++ base j .x8 ++ stageMask sl words k ++
+def wstage (j : Nat) (wide up : Bool) (sl : Nat) (words : Bool) (k : Nat) (sh : Sh := .inl) : Prog isa :=
+  .seq (sh.blk narP [ctxP wide, .code [.subImm .x .x3 .x12 1, .lsr .x .x3 .x3 k]])
+    (.ite (.zero .x .x3) (narS sh) (seqs (if up then [
+      sh.blk (ctxP wide) [.code (base j .x8), .code (stageMask sl words k), .code
         [.lsl .x .x3 .x12 3, .add .x .x16 .x8 .x3, .subImm .x .x16 .x16 8,
-          .subImm .x .x17 .x16 (8 * 2 ^ k), .subImm .x .x13 .x12 (2 ^ k)]),
+          .subImm .x .x17 .x16 (8 * 2 ^ k), .subImm .x .x13 .x12 (2 ^ k)]],
       countLoop .x13 (wMove true),
       .block [movi .x13 (2 ^ k)],
       countLoop .x13 (wClear true),
-      .block setNar] else [
-      .block (ctxOf wide ++ base j .x16 ++ stageMask sl words k ++
-        [.addImm .x .x17 .x16 (8 * 2 ^ k), .subImm .x .x13 .x12 (2 ^ k)]),
+      narS sh] else [
+      sh.blk (ctxP wide) [.code (base j .x16), .code (stageMask sl words k), .code
+        [.addImm .x .x17 .x16 (8 * 2 ^ k), .subImm .x .x13 .x12 (2 ^ k)]],
       countLoop .x13 (wMove false),
       .block [movi .x13 (2 ^ k)],
       countLoop .x13 (wClear false),
-      .block setNar])))
+      narS sh])))
 
 /-- Bit stage `k < 6` of a shift of `[j]` by the bits of slot `sl` (mod 64), up (`up`) or down by `2^k`
 bits where its bit `k` is set, by masks: a pass with the bits shifted out carried to the next word. -/
-def bstage (j : Nat) (wide up : Bool) (sl : Nat) (k : Nat) : Prog isa := seqs (if up then [
-    .block (ctxOf wide ++ base j .x16 ++ stageMask sl false k ++ [mov .x14 .x12, movi .x2 0]),
+def bstage (j : Nat) (wide up : Bool) (sl : Nat) (k : Nat) (sh : Sh := .inl) : Prog isa := seqs (if up then [
+    sh.blk (ctxP wide) [.code (base j .x16), .code (stageMask sl false k), .code [mov .x14 .x12, movi .x2 0]],
     countLoop .x14 (bWord true k),
-    .block setNar] else [
-    .block (ctxOf wide ++ base j .x16 ++ stageMask sl false k ++
-      [.lsl .x .x3 .x12 3, .add .x .x16 .x16 .x3, .subImm .x .x16 .x16 8, mov .x14 .x12, movi .x2 0]),
+    narS sh] else [
+    sh.blk (ctxP wide) [.code (base j .x16), .code (stageMask sl false k), .code
+      [.lsl .x .x3 .x12 3, .add .x .x16 .x16 .x3, .subImm .x .x16 .x16 8, mov .x14 .x12, movi .x2 0]],
     countLoop .x14 (bWord false k),
-    .block setNar])
+    narS sh])
 
 /-- `[j] := ⌊[j] / 2^t⌋` (`up`: `[j] 2^t` modulo its width) for `t < 64 v` in slot `sl`. -/
-def shiftBy (j : Nat) (wide up : Bool) (sl : Nat) : List (Prog isa) :=
-  (List.range 9).map (wstage j wide up sl true) ++ (List.range 6).map (bstage j wide up sl)
+def shiftBy (j : Nat) (wide up : Bool) (sl : Nat) (sh : Sh := .inl) : List (Prog isa) :=
+  (List.range 9).map (wstage j wide up sl true · sh) ++ (List.range 6).map (bstage j wide up sl · sh)
 
 /-! ## The halvings
 
@@ -245,18 +266,18 @@ def ctzScan : List Instr :=
 
 /-- `tz([A] ∨ [B])` (narrow, not zero) into slot `sl`: a scan of every word, the first nonzero
 word's `64 i + ctz` kept by masks. -/
-def ctzOr (A B sl : Nat) : Prog isa := seqs [
-  .block (setNar ++ ws ++ base A .x16 ++ base B .x17 ++
-    [movi .x7 0, .subImm .x .x15 .x7 1, movi .x5 0, movi .x6 0, movi .x8 0, mov .x14 .x12]),
+def ctzOr (A B sl : Nat) (sh : Sh := .inl) : Prog isa := seqs [
+  sh.blk narP [.code ws, .code (base A .x16), .code (base B .x17), .code
+    [movi .x7 0, .subImm .x .x15 .x7 1, movi .x5 0, movi .x6 0, movi .x8 0, mov .x14 .x12]],
   countLoop .x14 ctzScan,
   .block [sth .x5 sl]]
 
 /-- The halvings: `t₁ = tz(u ∨ x)`, `t₂ = tz(u)`; `u := u / 2^t₂`, `x := x / 2^t₁` and the wide
 `X := X 2^t₁`, which `64 v` steps of halving `u` while even, and `x` (doubling `X`) while both are,
 give. -/
-def twos : Prog isa := seqs ([.block setNar] ++ oneA nOne ++
-  [zeroA nU, subA nU aN nOne, zeroA nXn, copyA nXn (2 * wX), ctzOr nU nXn sT1, ctzOr nU nU sT2] ++
-  shiftBy nU false false sT2 ++ shiftBy nXn false false sT1 ++ shiftBy wX true true sT1 ++ [.block setNar])
+def twos (sh : Sh := .inl) : Prog isa := seqs ([narS sh] ++ oneA nOne sh ++
+  [zeroS nU sh, subA nU aN nOne, zeroS nXn sh, copyA nXn (2 * wX), ctzOr nU nXn sT1 sh, ctzOr nU nU sT2 sh] ++
+  shiftBy nU false false sT2 sh ++ shiftBy nXn false false sT1 sh ++ shiftBy wX true true sT1 sh ++ [narS sh])
 
 /-! ## The GCD -/
 
@@ -277,12 +298,12 @@ def batchInitG (iF iG iM : Nat) : List (Prog isa) := [
     ([ld .x4 .x16, .logic .orr .x .x4 .x4 .x3, st .x4 .x16] : List Instr) ++ batchCount)]
 
 /-- A gcd-only batch: 59 divsteps and `(f, g) := (u f + v g, q f + r g) / 2^59`. -/
-def batchG (iF iG : Nat) : Prog isa := seqs [
-  .block saveHi, .block (batchHead iF iG ++ coefMasks4), fgPass iF iG, .block restoreHi]
+def batchG (iF iG : Nat) (sh : Sh := .inl) : Prog isa := seqs [
+  .block saveHi, batchHead (sh.fn "vg_divsteps59" (.block VG.Impl.Weierstrass.AArch64.pwords)) iF iG, .block coefMasks4, fgPass iF iG, .block restoreHi]
 
 /-- `[f] := gcd(a, m)` (`|f|` after the batches) for `[g] = a` and `[f] = [m]`. -/
-def gcdB (iF iG iM : Nat) : Prog isa :=
-  seqs (batchInitG iF iG iM ++ [.loop (batchG iF iG) (.nonzero .x .x15), .block (signMask iF), cnegP iF,
+def gcdB (iF iG iM : Nat) (sh : Sh := .inl) : Prog isa :=
+  seqs (batchInitG iF iG iM ++ [.loop (batchG iF iG sh) (.nonzero .x .x15), .block (signMask iF), cnegP iF,
     .block [.umov .x .x1 .v19 0, .umov .x .x2 .v19 1,
       .vop (.movi0 .v16), .vop (.movi0 .v17), .vop (.movi0 .v18), .vop (.movi0 .v19), .vop (.movi0 .v20),
       .vop (.movi0 .v21), .vop (.movi0 .v22), .vop (.movi0 .v23), .vop (.movi0 .v24), .vop (.movi0 .v25),
@@ -290,10 +311,10 @@ def gcdB (iF iG iM : Nat) : Prog isa :=
 
 /-- `gcd(u, x)` into `u`'s array (by `gcdB` modulo `u`, and 1 for
 `u = 1`), and its copy into `y`. -/
-def gcd : Prog isa := seqs ([zeroA gM, copyA gM nU] ++ oneA gX₁ ++ [zeroA gX₂,
+def gcd (sh : Sh := .inl) : Prog isa := seqs ([zeroS gM sh, copyA gM nU] ++ oneA gX₁ sh ++ [zeroS gX₂ sh,
   .seq (.block (ws ++ [.lsr .x .x3 .x12 21]))
-    (.ite (.zero .x .x3) (gcdB nU nXn gM) (inverseBits nXn nU gX₁ gX₂ gM gT))] ++
-  eqA gM nOne ++ [.block zeroMask, selA nU nOne, zeroA gT, copyA gT nU])
+    (.ite (.zero .x .x3) (gcdB nU nXn gM sh) (inverseBits nXn nU gX₁ gX₂ gM gT))] ++
+  eqA gM nOne ++ [.block zeroMask, selA nU nOne, zeroS gT sh, copyA gT nU])
 
 /-! ## Products by rows -/
 
@@ -308,12 +329,17 @@ def mulRowsLow : Prog isa :=
 def clearTop (j : Nat) : List Instr :=
   setWid ++ ws ++ base j .x16 ++ [.lsl .x .x3 .x12 3, .add .x .x16 .x16 .x3, movi .x7 0, st .x7 .x16, st .x7 .x16 8]
 
+/-- `clearTop` then `setNar`, the widths called. -/
+def clearTopS (j : Nat) (sh : Sh := .inl) : Prog isa :=
+  sh.blk widP [.code ws, .code (base j .x16),
+    .code [.lsl .x .x3 .x12 3, .add .x .x16 .x16 .x3, movi .x7 0, st .x7 .x16, st .x7 .x16 8], narP]
+
 /-- `a = gcd · 2^k X` modulo `2^(64 W)` into wide array 7: a row for each of the `v` words of the
 gcd (narrow 7) over the low `W - i` words of `X` (wide 6). -/
-def aProd : Prog isa := seqs [.block setWid, zeroA wA,
-  .block (setNar ++ ws ++ base gT .x5 ++ setWid ++ ws ++ base wX .x9 ++ base wA .x8 ++
-    [mov .x11 .x5, .lsr .x .x13 .x12 1, .subImm .x .x13 .x13 1, movi .x7 0]),
-  mulRowsLow, .block (clearTop wA ++ setNar)]
+def aProd (sh : Sh := .inl) : Prog isa := seqs [widS sh, zeroS wA sh,
+  sh.blk narP [.code ws, .code (base gT .x5), widP, .code ws, .code (base wX .x9), .code (base wA .x8), .code
+    [mov .x11 .x5, .lsr .x .x13 .x12 1, .subImm .x .x13 .x13 1, movi .x7 0]],
+  mulRowsLow, clearTopS wA sh]
 
 /-! ## The divisions -/
 
@@ -345,17 +371,21 @@ def divQN : Prog isa := seqs [
       .block [st .x1 .x8, .subImm .x .x8 .x8 8, ldh .x13 sCnt, .subImm .x .x13 .x13 1, sth .x13 sCnt]])
     (.nonzero .x .x13)]
 
+/-- The division. -/
+abbrev divQS (sh : Sh := .inl) : Prog isa := sh.fn "vg_rsa_divide_top" divQN
+
 /-- `x14` words from `x16` cleared. -/
 def clearN : Prog isa := countLoop .x14 [st .x7 .x16, next .x16]
 
 /-- `m` and `r` (wide arrays 7 and 6), and `m < n` and'ed into the mask: `divQN` of `a` (wide 7,
 `W` words) by `n`'s `h = v - 1` words (narrow `aN`; its top word not zero), the quotient's top
 `h - 1` words cleared. -/
-def divA : Prog isa := seqs [.block setWid, zeroA wN, .block setNar, copyA nN aN, .block setWid,
-  zeroA wX, zeroA wT,
-  .block (setNar ++ ws ++ base aN .x9 ++ setWid ++ ws ++ base wT .x6 ++ base wA .x8 ++ base wX .x5 ++
-    [mov .x11 .x5, mov .x13 .x12, .lsr .x .x12 .x12 1, .subImm .x .x12 .x12 2, movi .x7 0]),
-  divQN,
+def divA (sh : Sh := .inl) : Prog isa := seqs [widS sh, zeroS wN sh, narS sh, copyA nN aN, widS sh,
+  zeroS wX sh, zeroS wT sh,
+  sh.blk narP [.code ws, .code (base aN .x9), widP, .code ws, .code (base wT .x6), .code (base wA .x8),
+    .code (base wX .x5), .code
+    [mov .x11 .x5, mov .x13 .x12, .lsr .x .x12 .x12 1, .subImm .x .x12 .x12 2, movi .x7 0]],
+  divQS sh,
   .block (ws ++ base wA .x16 ++ [.lsr .x .x14 .x12 1, .addImm .x .x3 .x14 3, .lsl .x .x3 .x3 3, .add .x .x16 .x16 .x3,
     .subImm .x .x14 .x14 3, movi .x7 0]),
   clearN,
@@ -371,21 +401,22 @@ def hiScan : List Instr :=
 
 /-- `m + 1` and `n - r`, their quotient into 3 and remainder into 4, and the
 remainder zero and'ed into the mask. -/
-def divB : Prog isa := seqs ([.block (setNar ++ ones), zeroA nM1, addA nM1 (2 * wA) nOne, zeroA nD,
+def divB (sh : Sh := .inl) : Prog isa := seqs ([sh.blk narP [.code ones], zeroS nM1 sh, addA nM1 (2 * wA) nOne, zeroS nD sh,
   subA nD aN (2 * wX),
   -- The divisor's leading zero words `z` (`x10`), and both shifted up by them.
   .block (ws ++ base nM1 .x16 ++ [movi .x7 0, movi .x5 0, movi .x6 0, mov .x14 .x12]),
   countLoop .x14 hiScan,
   .block [.sub .x .x10 .x12 .x5, .subImm .x .x10 .x10 1, sth .x10 sCnt],
-  .block setWid, zeroA wM, zeroA wT, .block setNar, copyA (2 * wM) nD] ++
-  (List.range 8).flatMap (fun k => [wstage nM1 false true sCnt false k, wstage wM true true sCnt false k]) ++
-  [.block (setNar ++ ws ++ topAt nM1 .x16 ++ [.subImm .x .x16 .x16 8, ld .x3 .x16, movi .x4 1, movi .x7 0,
-    .subs .x .x5 .x3 .x4, .adc .x .x5 .x7 .x7, .add .x .x3 .x3 .x4, .sub .x .x3 .x3 .x5, st .x3 .x16]),
-  zeroA nRem,
-  .block (ws ++ base nM1 .x9 ++ base nRem .x5 ++ setWid ++ ws ++ base wT .x6 ++ base wM .x8 ++
-    [mov .x11 .x5, .subImm .x .x13 .x12 2, .lsr .x .x12 .x12 1, .subImm .x .x12 .x12 1, movi .x7 0]),
-  divQN, .block setNar, zeroA nD, copyA nD (2 * wM),
-  zeroA nZ] ++ eqA nRem nZ ++ [.block andZero])
+  widS sh, zeroS wM sh, zeroS wT sh, narS sh, copyA (2 * wM) nD] ++
+  (List.range 8).flatMap (fun k => [wstage nM1 false true sCnt false k sh, wstage wM true true sCnt false k sh]) ++
+  [sh.blk narP [.code ws, .code (topAt nM1 .x16), .code [.subImm .x .x16 .x16 8, ld .x3 .x16, movi .x4 1, movi .x7 0,
+    .subs .x .x5 .x3 .x4, .adc .x .x5 .x7 .x7, .add .x .x3 .x3 .x4, .sub .x .x3 .x3 .x5, st .x3 .x16]],
+  zeroS nRem sh,
+  sh.blk (.code ws) [.code (base nM1 .x9), .code (base nRem .x5), widP, .code ws, .code (base wT .x6),
+    .code (base wM .x8), .code
+    [mov .x11 .x5, .subImm .x .x13 .x12 2, .lsr .x .x12 .x12 1, .subImm .x .x12 .x12 1, movi .x7 0]],
+  divQS sh, narS sh, zeroS nD sh, copyA nD (2 * wM),
+  zeroS nZ sh] ++ eqA nRem nZ ++ [.block andZero])
 
 /-! ## `b² - 4 n` -/
 
@@ -394,15 +425,16 @@ def wSq : Nat := 6
 def wX4 : Nat := 7
 
 /-- `b = q + 1` (narrow, and its copy), and `b²` into wide array 6. -/
-def square : Prog isa := seqs [.block ones, zeroA nB, addA nB nD nOne,
-  .block setWid, zeroA wSq,
-  .block (ws ++ base wSq .x8 ++ setNar ++ ws ++ base nB .x9 ++ [mov .x11 .x9, mov .x13 .x12, movi .x7 0]),
-  Crt.mulRows]
+def square (sh : Sh := .inl) : Prog isa := seqs [.block ones, zeroS nB sh, addA nB nD nOne,
+  widS sh, zeroS wSq sh,
+  sh.blk (.code ws) [.code (base wSq .x8), narP, .code ws, .code (base nB .x9),
+    .code [mov .x11 .x9, mov .x13 .x12, movi .x7 0]],
+  sh.fn "vg_rsa_mul_rows" Crt.mulRows]
 
 /-- `b² - 4 n` into wide array 7, and `b² ≥ 4 n` and `b² - 4 n ≥ 1` and'ed
 into the mask. -/
-def minus4n : Prog isa := seqs ([.block setWid, dblA wN c0 [], dblA wN c0 [], subA wX4 wSq wN, .block andMask] ++
-  oneA wOne ++ [subA wT wX4 wOne, .block andMask])
+def minus4n (sh : Sh := .inl) : Prog isa := seqs ([widS sh, dblA wN c0 [], dblA wN c0 [], subA wX4 wSq wN, .block andMask] ++
+  oneA wOne sh ++ [subA wT wX4 wOne, .block andMask])
 
 /-! ## The square root
 
@@ -424,8 +456,9 @@ def sS0 : Nat := sFn 14
 /-- `X`'s top nonzero word and its index, and whether `X ≠ 0`, by a scan of every word; then
 `c₂ = 2 ⌊clz(X) / 2⌋` (0 where `X = 0`) into `sT1`, `c = c₂ / 2` into `sC`, the mask of `X = 0` into
 `sZ`; and `X := X 2^c₂`. -/
-def norm : Prog isa := seqs ([
-  .block (setWid ++ ws ++ base wX4 .x16 ++ [movi .x7 0, movi .x5 0, movi .x6 0, movi .x8 0, movi .x9 0, mov .x14 .x12]),
+def norm (sh : Sh := .inl) : Prog isa := seqs ([
+  sh.blk widP [.code ws, .code (base wX4 .x16),
+    .code [movi .x7 0, movi .x5 0, movi .x6 0, movi .x8 0, movi .x9 0, mov .x14 .x12]],
   countLoop .x14 [ld .x3 .x16, .subs .x .x4 .x7 .x3, .adc .x .x4 .x7 .x7, .subImm .x .x4 .x4 1,
     .logic .eor .x .x13 .x5 .x8, .logic .and .x .x13 .x13 .x4, .logic .eor .x .x5 .x5 .x13,
     .logic .eor .x .x13 .x6 .x3, .logic .and .x .x13 .x13 .x4, .logic .eor .x .x6 .x6 .x13,
@@ -433,7 +466,7 @@ def norm : Prog isa := seqs ([
   .block [.clz .x .x3 .x6, .sub .x .x4 .x12 .x5, .subImm .x .x4 .x4 1, .lsl .x .x4 .x4 6, .add .x .x4 .x4 .x3,
     .lsr .x .x4 .x4 1, .lsl .x .x4 .x4 1, .logic .and .x .x4 .x4 .x9, sth .x4 sT1, .lsr .x .x3 .x4 1, sth .x3 sC,
     .subImm .x .x13 .x7 1, .logic .eor .x .x13 .x13 .x9, sth .x13 sZ]] ++
-  shiftBy wX4 true true sT1)
+  shiftBy wX4 true true sT1 sh)
 
 /-- A step of the first digit's square root by bit pairs of `T` (`x2:x3`): root `x1`, remainder
 `x4:x5`. -/
@@ -450,11 +483,15 @@ def pairStep : List Instr :=
 def sqBases : List Instr :=
   setWid ++ ws ++ base wX4 .x10 ++ base wS .x9 ++ [mov .x11 .x9, movi .x7 0]
 
+/-- `sqBases` (its width called), then `l`. -/
+def sqBasesS (l : List Instr) (sh : Sh := .inl) : Prog isa :=
+  sh.blk widP [.code ws, .code (base wX4 .x10), .code (base wS .x9), .code [mov .x11 .x9, movi .x7 0], .code l]
+
 /-- The first digit `s₀ = ⌊√T⌋` of `X`'s top two words `T`, their remainder in their place, `s₀` into
 `S`'s word `k - 1` and `sS0`, its reciprocal into `sV`. -/
-def first : Prog isa := seqs [
-  .block (sqBases ++ [.lsl .x .x3 .x12 3, .add .x .x16 .x10 .x3, .subImm .x .x16 .x16 16, ld .x2 .x16 8, ld .x3 .x16,
-    movi .x1 0, movi .x4 0, movi .x5 0, movi .x14 64]),
+def first (sh : Sh := .inl) : Prog isa := seqs [
+  sqBasesS [.lsl .x .x3 .x12 3, .add .x .x16 .x10 .x3, .subImm .x .x16 .x16 16, ld .x2 .x16 8, ld .x3 .x16,
+    movi .x1 0, movi .x4 0, movi .x5 0, movi .x14 64] sh,
   countLoop .x14 pairStep,
   .block [st .x5 .x16, st .x4 .x16 8, sth .x1 sS0, .lsr .x .x3 .x12 1, .lsl .x .x3 .x3 3, .add .x .x3 .x11 .x3,
     .subImm .x .x3 .x3 8, st .x1 .x3, mov .x5 .x1, .sub .x .x2 .x7 .x5, .subImm .x .x2 .x2 1, movi .x10 0, movi .x4 1,
@@ -491,10 +528,13 @@ def correct : Prog isa := seqs [
   .block [ld .x3 .x16, .adds .x .x3 .x3 .x13, st .x3 .x16, .adc .x .x4 .x7 .x7, .sub .x .x1 .x1 .x9, movi .x5 1,
     .logic .eor .x .x4 .x4 .x5, .logic .and .x .x9 .x9 .x4]]
 
+/-- `correct`. -/
+abbrev correctS (sh : Sh := .inl) : Prog isa := sh.fn "vg_rsa_sqrt_correct" correct
+
 /-- A digit (`m` digits so far, in `sCnt`): the estimate `q̂` from the remainder's top three words
 halved, by `quotMG` (`β - 1` where their top is at least `s₀`); `q̂ (2 S β + q̂)` off the window at word
 `o = W - 2 m - 2` (`x8`); the borrow `x9`; three corrections; `q̂` into `S[k - m - 1]`. -/
-def digit : Prog isa := seqs [
+def digit (sh : Sh := .inl) : Prog isa := seqs [
   .block [ldh .x8 sCnt, .sub .x .x3 .x12 .x8, .lsl .x .x3 .x3 3, .add .x .x16 .x10 .x3, .subImm .x .x16 .x16 16,
     ld .x2 .x16 16, ld .x3 .x16 8, ld .x4 .x16, .lsl .x .x5 .x2 63, .lsr .x .x6 .x3 1, .logic .orr .x .x2 .x5 .x6,
     .lsl .x .x6 .x3 63, .lsr .x .x4 .x4 1, .logic .orr .x .x3 .x6 .x4, ldh .x5 sS0, .addImm .x .x6 .x0 (8 * sV)],
@@ -505,40 +545,64 @@ def digit : Prog isa := seqs [
     .sub .x .x13 .x4 .x6] ++ rowPtrs),
   countLoop .x14 msBody,
   .block [ld .x3 .x16, .subs .x .x3 .x3 .x13, st .x3 .x16, .sbc .x .x5 .x7 .x7, .sub .x .x9 .x7 .x5],
-  correct, correct, correct,
+  correctS sh, correctS sh, correctS sh,
   .block [ldh .x9 sCnt, .lsr .x .x3 .x12 1, .sub .x .x3 .x3 .x9, .subImm .x .x3 .x3 1, .lsl .x .x3 .x3 3,
     .add .x .x3 .x11 .x3, st .x1 .x3, .addImm .x .x9 .x9 1, sth .x9 sCnt, .lsr .x .x3 .x12 1, .sub .x .x3 .x3 .x9]]
 
 /-- The digits after the first: `k - 1` of them. -/
-def digits : Prog isa := .seq (.block (sqBases ++ [movi .x3 1, sth .x3 sCnt])) (.loop digit (.nonzero .x .x3))
+def digits (sh : Sh := .inl) : Prog isa := .seq (sqBasesS [movi .x3 1, sth .x3 sCnt] sh) (.loop (digit sh) (.nonzero .x .x3))
 
 /-- The square root: `y = ⌊√X⌋` into narrow 4 (0 where `X = 0`), and `y² = X` and'ed into the mask. -/
-def sqrt : Prog isa := seqs ([.block setWid, zeroA wS, norm, first, digits,
-  .block (sqBases ++ [mov .x16 .x10, movi .x9 0, mov .x14 .x12]),
+def sqrt (sh : Sh := .inl) : Prog isa := seqs ([widS sh, zeroS wS sh, norm sh, first sh, digits sh,
+  sqBasesS [mov .x16 .x10, movi .x9 0, mov .x14 .x12] sh,
   countLoop .x14 [ld .x3 .x16, .logic .orr .x .x9 .x9 .x3, next .x16],
   .block ([ldh .x3 sZ, movi .x4 0, .subImm .x .x4 .x4 1, .logic .eor .x .x3 .x3 .x4, .logic .and .x .x9 .x9 .x3] ++
     andZero)] ++
-  shiftBy wS true false sC ++
-  [.block setNar, zeroA nY, copyA nY (2 * wS),
+  shiftBy wS true false sC sh ++
+  [narS sh, zeroS nY sh, copyA nY (2 * wS),
    .block (ws ++ base nY .x16 ++ [ldh .x15 sZ, movi .x4 0, .subImm .x .x4 .x4 1, .logic .eor .x .x15 .x15 .x4,
      mov .x14 .x12]),
    countLoop .x14 [ld .x3 .x16, .logic .and .x .x3 .x3 .x15, st .x3 .x16, next .x16]])
 
 /-! ## The factors -/
 
+/-- `loadA` and `storeA`. -/
+def loadS (j sPtr sLen : Nat) (sh : Sh := .inl) : List (Prog isa) :=
+  [zeroS j sh, .block (ws ++ base j .x8 ++ [ldh .x1 sPtr, ldh .x2 sLen]), sh.fn "vg_rsa_load_be" loadBE]
+def storeS (j sPtr sLen sMsk : Nat) (sh : Sh := .inl) : List (Prog isa) :=
+  [.block (ws ++ base j .x8 ++ [ldh .x1 sPtr, ldh .x9 sLen, .add .x .x1 .x1 .x9, ldh .x15 sMsk]),
+   sh.fn "vg_rsa_store_be" storeBE]
+
 def nP : Nat := 8
 def nQ : Nat := 9
 
-def factors : List (Prog isa) := [.block ones, zeroA nP, addA nP nB nY, halfA nP nP, zeroA nQ, subA nQ nB nY,
-  halfA nQ nQ] ++ storeA nP sP sK sMask ++ storeA nQ sQ sK sMask ++ [.block retMask]
+def factors (sh : Sh := .inl) : List (Prog isa) := [.block ones, zeroS nP sh, addA nP nB nY, halfA nP nP, zeroS nQ sh, subA nQ nB nY,
+  halfA nQ nQ] ++ storeS nP sP sK sMask sh ++ storeS nQ sQ sK sMask sh ++ [.block retMask]
 
 /-! ## The function -/
 
-/-- The computation, once `n` is known valid. -/
-def main : Prog isa := seqs ([.block (Keys.head ++ setNar)] ++ loadA aN sN sK ++ loadA aE sE sElen ++
-  loadA aD sD sDl ++ prod ++ [deMinus, twos, gcd, aProd, divA, divB, square, minus4n, sqrt] ++ factors)
+/-- `Recover.prod`. -/
+def prodS (sh : Sh := .inl) : List (Prog isa) :=
+  [zeroS aM sh, zeroS (aM + 1) sh,
+    .block (ws ++ base aE .x5 ++ base aD .x9 ++ base aM .x8 ++
+      [mov .x11 .x5, ldh .x3 sElen, .addImm .x .x3 .x3 7, .lsr .x .x13 .x3 3, movi .x7 0]),
+    sh.fn "vg_rsa_mul_rows" Crt.mulRows]
 
-/-- `vg_rsa_recover_primes_det`. -/
-def code : Prog isa := .seq (.block (entry ++ invalid)) (.ite (.zero .x .x9) fail main)
+/-- The computation, once `n` is known valid. -/
+def mainW (sh : Sh) : Prog isa := seqs ([sh.blk (.code Keys.head) [narP]] ++ loadS aN sN sK sh ++ loadS aE sE sElen sh ++
+  loadS aD sD sDl sh ++ prodS sh ++
+  [deMinus sh, twos sh, gcd sh, aProd sh, divA sh, divB sh, square sh, minus4n sh, sqrt sh] ++ factors sh)
+
+/-- `mainW`, its pieces in place. -/
+def main : Prog isa := mainW .inl
+
+/-- `vg_rsa_recover_primes_det`, its pieces in place. -/
+def code (m : Prog isa := main) : Prog isa := .seq (.block (entry ++ invalid)) (.ite (.zero .x .x9) fail m)
+
+/-- `mainW`, its pieces called. -/
+def mainCall : Prog isa := mainW .call
+
+/-- `vg_rsa_recover_primes_det` as emitted: its pieces called. -/
+def codeCall : Prog isa := linked .v27 (code mainCall)
 
 end VG.Impl.Rsa.AArch64.RecoverDet

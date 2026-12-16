@@ -81,8 +81,9 @@ theorem clampBits_ok {s : State} {base : Addr} (hs : Scratch s base) :
   have hw : ∀ d, 768 ≤ d → d < 1024 → InRegions s.wr (off base d) 1 := fun d h1 h2 =>
     ⟨_, hs.wr, Offset.contains_base _ (by omega_using [h2]) (by omega_using [h2])⟩
   apply WP.of_runBlock
-  simp only [clampBits, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc,
-    State.store8, ea_sc, RegUpd.gpr_setReg, RegUpd.mem_setReg,
+  simp only [clampBits, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32,
+    RegUpd.execAlu32_xor_self, State.setReg32, RegUpd.gpr_arithFlags, RegUpd.mem_arithFlags, RegUpd.rd_arithFlags,
+    RegUpd.wr_arithFlags, State.store8, ea_sc, RegUpd.gpr_setReg, RegUpd.mem_setReg,
     RegUpd.rd_setReg, RegUpd.wr_setReg, hs.rdi,
     hw 768 (by decide) (by decide), hw 769 (by decide) (by decide),
     hw 770 (by decide) (by decide), hw 1022 (by decide) (by decide), hw 1023 (by decide) (by decide),
@@ -101,7 +102,7 @@ theorem clampBits_ok {s : State} {base : Addr} (hs : Scratch s base) :
   refine ⟨⟨fun r _ _ hc => ?_, rfl, rfl, (TableFrame.table hm).mono (by decide) (by decide)⟩,
     ?_, fun q hq => ?_⟩
   · have hr : r ≠ .rax := fun h => hc (by subst h; decide)
-    simp only [RegUpd.gpr_setReg, hr, ite_false]
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]
   · exact Outside_F hm (by decide) (Or.inl (by decide))
   · have he : 768 + q < 2 ^ 64 := by omega_using [hq]
     simp only [writeW8_apply,

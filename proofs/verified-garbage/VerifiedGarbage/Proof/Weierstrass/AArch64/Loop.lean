@@ -24,17 +24,17 @@ open VG VG.AArch64 VG.Impl.Weierstrass.AArch64
 open VG.Proof.Ed25519.AArch64 (Keeps Keeps.trans Keeps.mono read_x)
 
 /-- A loop whose body takes the invariant from `j` to `j - 1` and leaves
-`x19 = j - 1`, run from `n ≥ 1`. -/
-theorem countLoop_ok {body : Prog isa} {Inv : Nat → State → Prop} {Q : State → Prop} {n : Nat}
+`r = j - 1`, run from `n ≥ 1`. -/
+theorem countLoopR_ok {r : Reg} {body : Prog isa} {Inv : Nat → State → Prop} {Q : State → Prop} {n : Nat}
     (hn64 : n < 2 ^ 64)
     (hstep : ∀ j s, 1 ≤ j → j ≤ n → Inv j s →
-      WP isa body s fun s' => Inv (j - 1) s' ∧ s'.gpr .x19 = BitVec.ofNat 64 (j - 1))
+      WP isa body s fun s' => Inv (j - 1) s' ∧ s'.gpr r = BitVec.ofNat 64 (j - 1))
     (hQ : ∀ s, Inv 0 s → Q s) (hn : 1 ≤ n) {s : State} (hs : Inv n s) :
-    WP isa (.loop body (.nonzero .x .x19)) s Q := by
+    WP isa (.loop body (.nonzero .x r)) s Q := by
   refine WP.loop (M := isa) (fun j s => 1 ≤ j ∧ j ≤ n ∧ Inv j s) (fun j s ⟨h1, h2, hi⟩ => ?_) n s
     ⟨hn, Nat.le_refl _, hs⟩
   refine WP.mono (hstep j s h1 h2 hi) fun s' ⟨hi', hz⟩ => ?_
-  have hx : (s'.read .x .x19 != 0) = decide (j - 1 ≠ 0) := by
+  have hx : (s'.read .x r != 0) = decide (j - 1 ≠ 0) := by
     rw [read_x, hz]
     by_cases hj : j - 1 = 0
     · rw [hj]; rfl
@@ -45,11 +45,20 @@ theorem countLoop_ok {body : Prog isa} {Inv : Nat → State → Prop} {Q : State
       exact hj this
   by_cases hj : j - 1 = 0
   · refine Or.inl ⟨?_, hQ s' (by rw [hj] at hi'; exact hi')⟩
-    show some (s'.read .x .x19 != 0) = some false
+    show some (s'.read .x r != 0) = some false
     rw [hx, hj]; rfl
   · refine Or.inr ⟨?_, j - 1, by omega_using [h1], by omega_using [hj], by omega_using [h2], hi'⟩
-    show some (s'.read .x .x19 != 0) = some true
+    show some (s'.read .x r != 0) = some true
     rw [hx, decide_eq_true hj]
+
+/-- `countLoopR_ok` for `x19`. -/
+theorem countLoop_ok {body : Prog isa} {Inv : Nat → State → Prop} {Q : State → Prop} {n : Nat}
+    (hn64 : n < 2 ^ 64)
+    (hstep : ∀ j s, 1 ≤ j → j ≤ n → Inv j s →
+      WP isa body s fun s' => Inv (j - 1) s' ∧ s'.gpr .x19 = BitVec.ofNat 64 (j - 1))
+    (hQ : ∀ s, Inv 0 s → Q s) (hn : 1 ≤ n) {s : State} (hs : Inv n s) :
+    WP isa (.loop body (.nonzero .x .x19)) s Q :=
+  countLoopR_ok hn64 hstep hQ hn hs
 
 theorem decCounter_ok (s : State) {j : Nat} (hj : 1 ≤ j) (hj' : j < 2 ^ 64)
     (hb : s.gpr .x19 = BitVec.ofNat 64 j) :

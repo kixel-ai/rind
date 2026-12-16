@@ -114,29 +114,54 @@ open VG VG.X86_64 VG.Impl.Mont.X86_64 VG.Impl.Weierstrass VG.Impl.Weierstrass.X8
 open VG.Proof.Mont VG.Proof.Mont.X86_64
 open VG.Proof.X25519.X86_64 (Keeps)
 
-theorem jointFixedAddress_ok {s : State} {n a : Nat} {T : Addr} {tsym : String}
-    (ha : 1≤a) (ha' : a≤2^31) (hn : 16*n<2^31)
+/-- The index, in a table of `16 n`-byte entries, of the entry of the magnitude
+`a`: `a` in a table of consecutive multiples, and `(a + 1) / 2` in one of only
+the odd ones (`odd`), which odd magnitudes index. -/
+def gIdx (odd : Bool) (a : Nat) : Nat := if odd then (a+1)/2 else a
+
+theorem gIdx_false (a : Nat) : gIdx false a = a := rfl
+
+theorem gIdx_mul {odd : Bool} {n a : Nat} (hodd : odd = true → a%2=1) :
+    (a-1)*(if odd then 8*n else 16*n)=16*n*(gIdx odd a-1) := by
+  cases odd
+  · simp only [Bool.false_eq_true,ite_false,gIdx_false]
+    exact Nat.mul_comm _ _
+  · obtain ⟨k,rfl⟩ : ∃ k,a=2*k+1 := ⟨a/2,by have := hodd rfl; omega⟩
+    simp only [ite_true,gIdx]
+    rw [show (2*k+1+1)/2-1=k by omega,show 2*k+1-1=2*k by omega]
+    grind
+
+theorem jointFixedAddress_ok {s : State} {n a : Nat} {T : Addr} {tsym : String} {odd : Bool}
+    (ha : 1≤a) (ha' : a≤2^31) (hn : 16*n<2^31) (hodd : odd = true → a%2=1)
     (h8 : s.gpr .r8=BitVec.ofNat 64 a) (hT : s.syms tsym=T) :
-    WP isa (.block (Joint.fixedAddress n tsym)) s fun t =>
-      t.gpr .rdx=off T (16*n*(a-1)) ∧ Keeps [.rax,.rcx,.rdx] s t := by
+    WP isa (.block (Joint.fixedAddress n tsym odd)) s fun t =>
+      t.gpr .rdx=off T (16*n*(gIdx odd a-1)) ∧ Keeps [.rax,.rcx,.rdx] s t := by
   subst hT
+  rw [← gIdx_mul hodd]
   unfold Joint.fixedAddress Joint.fixedOffset
-  split
-  · rename_i hn4
-    subst hn4
-    crun [h8,List.cons_append,List.nil_append]
+  have he : (if odd then 8*n else 16*n)≤16*n := by split <;> omega
+  generalize (if odd then 8*n else 16*n)=e at he ⊢
+  have shl (k : Nat) (hk : e=2^k) (hkr : 1≤k ∧ k≤63) :
+      WP isa (.block ([.mov .rax (.reg .r8),.alu .sub .rax (.imm 1),.shift .shl .rax k] ++
+        [.leaSym .rdx tsym,.alu .add .rdx (.reg .rax)])) s fun t =>
+        t.gpr .rdx=off (s.syms tsym) ((a-1)*e) ∧ Keeps [.rax,.rcx,.rdx] s t := by
+    crun [h8,List.cons_append,List.nil_append,hkr]
     refine ⟨?_,fun r hr => ?_,rfl,rfl,rfl⟩
     · rw [show (1 : BitVec 32).signExtend 64=BitVec.ofNat 64 1 from rfl,
         BitVec.ofNat_sub_ofNat_of_le a 1 (by decide) ha]
       congr 1
       apply BitVec.eq_of_toNat_eq
-      simp only [BitVec.toNat_shiftLeft,BitVec.toNat_ofNat,Nat.shiftLeft_eq]
+      simp only [BitVec.toNat_shiftLeft,BitVec.toNat_ofNat,Nat.shiftLeft_eq,hk]
       rw [Nat.mul_mod,Nat.mod_mod,←Nat.mul_mod]
-      congr 1
-      omega_using []
     · simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hr
       simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,RegUpd.gpr_setFlags,
         hr.1,hr.2.2,ite_false]
+  by_cases h64 : e=64
+  · rw [ite_eq_left h64]; exact shl 6 (h64.trans rfl) (by decide)
+  rw [ite_eq_right h64]
+  by_cases h32 : e=32
+  · rw [ite_eq_left h32]; exact shl 5 (h32.trans rfl) (by decide)
+  rw [ite_eq_right h32]
   · crun [h8,List.cons_append,List.nil_append]
     refine ⟨?_,fun r hr => ?_,rfl,rfl,rfl⟩
     · rw [show (1 : BitVec 32).signExtend 64=BitVec.ofNat 64 1 from rfl,
@@ -144,31 +169,31 @@ theorem jointFixedAddress_ok {s : State} {n a : Nat} {T : Addr} {tsym : String}
       congr 1
       apply BitVec.eq_of_toNat_eq
       simp only [BitVec.toNat_ofNat,BitVec.toNat_setWidth,
-        Nat.mod_eq_of_lt (show 16*n<2^32 by omega_using [hn]),Nat.mod_eq_of_lt (show a-1<2^64 by omega_using [ha'])]
-      rw [Nat.mod_eq_of_lt (show 16*n<2^64 by omega_using [hn]),Nat.mul_comm]
+        Nat.mod_eq_of_lt (show e<2^32 by omega_using [hn, he]),Nat.mod_eq_of_lt (show a-1<2^64 by omega_using [ha'])]
+      rw [Nat.mod_eq_of_lt (show e<2^64 by omega_using [hn, he]),Nat.mul_comm]
     · simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hr
       simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,RegUpd.gpr_setFlags,
         hr.1,hr.2.1,hr.2.2,ite_false]
 
-theorem jointFixedLoad_ok {K : WinCfg} {s : State} {base T : Addr} {size a : Nat} {tsym : String}
+theorem jointFixedLoad_ok {K : WinCfg} {s : State} {base T : Addr} {size a : Nat} {tsym : String} {odd : Bool}
     (hs : Scr s base size) (ha : 1≤a) (ha' : a≤2^31) (hn : 16*K.M.n<2^31)
-    (h8 : s.gpr .r8=BitVec.ofNat 64 a)
+    (hodd : odd = true → a%2=1) (h8 : s.gpr .r8=BitVec.ofNat 64 a)
     (ht : s.syms tsym=T) (hy : K.E.y=K.E.x+8*K.M.n) (hd : K.E.x+16*K.M.n≤size)
     (hz : K.E.z+8*K.M.n≤size) (hsep : K.E.x+16*K.M.n≤K.E.z ∨ K.E.z+8*K.M.n≤K.E.x)
     (hone : K.one<2^(64*K.M.n))
-    (hr : ∀ i<K.M.n,InRegions (s.rd++s.wr) (off (off T (16*K.M.n*(a-1))) (16*i)) 16)
-    (hout : ∀ i<K.M.n,∀ b<16,size≤ofs base (off (off T (16*K.M.n*(a-1))) (16*i)+BitVec.ofNat 64 b)) :
-    WP isa (.block (Joint.fixedLoad K tsym)) s fun t =>
-      wordsVal t.mem base K.E.x K.M.n=wordsVal s.mem (off T (16*K.M.n*(a-1))) 0 K.M.n ∧
-      wordsVal t.mem base K.E.y K.M.n=wordsVal s.mem (off T (16*K.M.n*(a-1))) (8*K.M.n) K.M.n ∧
+    (hr : ∀ i<K.M.n,InRegions (s.rd++s.wr) (off (off T (16*K.M.n*(gIdx odd a-1))) (16*i)) 16)
+    (hout : ∀ i<K.M.n,∀ b<16,size≤ofs base (off (off T (16*K.M.n*(gIdx odd a-1))) (16*i)+BitVec.ofNat 64 b)) :
+    WP isa (.block (Joint.fixedLoad K tsym odd)) s fun t =>
+      wordsVal t.mem base K.E.x K.M.n=wordsVal s.mem (off T (16*K.M.n*(gIdx odd a-1))) 0 K.M.n ∧
+      wordsVal t.mem base K.E.y K.M.n=wordsVal s.mem (off T (16*K.M.n*(gIdx odd a-1))) (8*K.M.n) K.M.n ∧
       wordsVal t.mem base K.E.z K.M.n=K.one ∧
       KeepRegs [.rax,.rcx,.rdx] s t ∧
       Unch base [(K.E.x,16*K.M.n),(K.E.z,8*K.M.n)] s.mem t.mem := by
   rw [Joint.fixedLoad,List.append_assoc,WP.block_append_iff]
-  refine WP.mono (jointFixedAddress_ok ha ha' hn h8 ht) fun u ⟨eu,ku⟩ => ?_
+  refine WP.mono (jointFixedAddress_ok ha ha' hn hodd h8 ht) fun u ⟨eu,ku⟩ => ?_
   have su := hs.of_keeps ku (by decide)
   rw [WP.block_append_iff]
-  refine WP.mono (nafExternalPieces_ok (X:=off T (16*K.M.n*(a-1))) K.M.n u su hd
+  refine WP.mono (nafExternalPieces_ok (X:=off T (16*K.M.n*(gIdx odd a-1))) K.M.n u su hd
     (fun i _ => by rw [ea_tblAt,eu])
     (fun i _ => by rw [ea_sc,su.rdi])
     (fun i hi => by rw [ku.2.2.1,ku.2.2.2]; exact hr i hi) hout)

@@ -4,14 +4,16 @@ module
 import Lean
 meta import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 meta import VerifiedGarbage.Spec.Ctr.Contract
+meta import VerifiedGarbage.Spec.EcKey.P256
 meta import VerifiedGarbage.Spec.EcKey.P384
 meta import VerifiedGarbage.Spec.Ecdh.Generic
+meta import VerifiedGarbage.Spec.Ecdsa.P256
 meta import VerifiedGarbage.Spec.Ecdsa.P384
 meta import VerifiedGarbage.Spec.Ecdsa.Verify.Generic
 meta import VerifiedGarbage.Spec.Ed25519.Contract
 meta import VerifiedGarbage.Spec.Ed25519.ExpandedSign
 meta import VerifiedGarbage.Spec.Ed25519.KeyPair
-meta import VerifiedGarbage.Spec.Gcm.Powers8
+meta import VerifiedGarbage.Spec.Gcm.Contiguous
 meta import VerifiedGarbage.Spec.Gcm.Prepared
 meta import VerifiedGarbage.Spec.MlKem.EncapsH
 meta import VerifiedGarbage.Spec.X25519.Contract
@@ -52,6 +54,7 @@ import all Rind.VgAudit.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma
 open Lean Meta Elab
 
 set_option maxHeartbeats 10000000
+set_option maxRecDepth 4096
 set_option format.width 110
 set_option pp.deepTerms true
 
@@ -109,10 +112,13 @@ private def render (term : Expr) : Term.TermElabM String := do
     throwError "VG term changed during printing: {text}"
   return text
 
--- The only additional premise discarded when projecting the base CRT
--- contract is separation from the eight bytes below the stack pointer.
+-- The SysV caller keeps its buffers above the stack space for nested
+-- return addresses, one for public exponentiation and two for CRT.
 example (k : VG.Contract VG.X86_64.isa) (s : VG.X86_64.State) :
     k.clear.pre s = (k.pre s ∧ ∀ r ∈ s.rd ++ s.wr, r.Disjoint ⟨s.gpr .rsp - 8, 8⟩) := rfl
+
+example (k : VG.Contract VG.X86_64.isa) (s : VG.X86_64.State) :
+    (k.clearN 2).pre s = (k.pre s ∧ ∀ r ∈ s.rd ++ s.wr, r.Disjoint ⟨s.gpr .rsp - 16, 16⟩) := rfl
 
 private unsafe def extract (src : Name) : Term.TermElabM Unit := do
   let (sym, contract) ← readSource src
@@ -139,14 +145,17 @@ private unsafe def extract (src : Name) : Term.TermElabM Unit := do
     unless raw.isAppOfArity ``VG.Contract.mk 5 do throwError "unknown contract for {src}"
     let expected ← match sym with
       | "vg_sha512_compress_sha512" => pure (mkConst ``VG.Proof.Sha512.compressAArch64)
-      | "vg_rsa_public_precomputed_checked_ifma" => pure (mkConst ``VG.Proof.Rsa.X86_64.pdChkContract)
+      | "vg_rsa_public_precomputed_checked_ifma" => mkAppM ``VG.Contract.clear #[mkConst ``VG.Proof.Rsa.X86_64.pdChkContract]
       | "vg_rsa_private_crt_precomputed_ifma" | "vg_rsa_private_crt_precomputed_ifma512" =>
-        mkAppM ``VG.Contract.clear #[mkConst ``VG.Proof.Bignum.X86_64.crtContractP]
+        mkAppM ``VG.Contract.clearN #[mkNatLit 2, mkConst ``VG.Proof.Bignum.X86_64.crtContractP]
       | _ => throwError "unregistered raw contract {src}"
     unless ← isDefEq contract expected do throwError "wrong raw contract for {src}"
     let pre ← whnf raw.getAppArgs[1]!
     let pre ← if sym.startsWith "vg_rsa_private" then do
       let base ← whnf (mkConst ``VG.Proof.Bignum.X86_64.crtContractP)
+      whnf base.getAppArgs[1]!
+    else if sym == "vg_rsa_public_precomputed_checked_ifma" then do
+      let base ← whnf (mkConst ``VG.Proof.Rsa.X86_64.pdChkContract)
       whnf base.getAppArgs[1]!
     else pure pre
     if sym == "vg_sha512_compress_sha512" then
@@ -158,11 +167,11 @@ private unsafe def extract (src : Name) : Term.TermElabM Unit := do
       ("pre", toJson frame), ("post", toJson (← render post))]).compress
 
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_ctr_vaes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_store_powers_aes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_seal_with_powers_aes
-run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_open_with_powers_aes
+run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_prepare_aes
+run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes
+run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_open_prepared_aes
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512
+run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_init
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_chacha20_apply_neon
@@ -180,7 +189,7 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ec_p256_public_key
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p256_public_key_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ec_p384_public_key
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p384_public_key
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p384_public_key_adx
+run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ec_p384_public_key_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ecdh_p256
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdh_p256_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdh_p256_ifma
@@ -188,7 +197,7 @@ run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ecdsa_p256_verify
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p256_verify_adx
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p256_verify_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_ecdsa_p384_verify
-run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p384_verify_adx
+run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ecdsa_p384_verify_avx2
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ed25519_key_pair_avx2_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ed25519_sign_expanded_avx2_ifma
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_ed25519_verify_avx2_ifma

@@ -24,7 +24,7 @@ def save : Prog isa := .seq (.block bases)
   (.seq (copyPair .rdi .r8 (8*sFn 12) 0) (copyPair .rdi .r9 (8*sFn 14) 0))
 
 def clearHigh : List Instr :=
-  [.mov32 .rax (.imm 0), .store (at_ .r9 0) .rax, .store (at_ .r9 8) .rax]
+  [.alu32 .xor .rax (.reg .rax), .store (at_ .r9 0) .rax, .store (at_ .r9 8) .rax]
 
 def restore : Prog isa := .seq (.block bases)
   (.seq (copyPair .r8 .rdi 0 (8*sFn 12))

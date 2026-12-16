@@ -9,6 +9,7 @@ import VerifiedGarbage.Proof.Gcm.X86_64.Stitch.Base
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
+import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 public import VerifiedGarbage.Impl.Gcm.X86_64.StitchR
 public import VerifiedGarbage.Proof.Framework.Semantics
 public import VerifiedGarbage.Spec.Gcm
@@ -260,7 +261,7 @@ theorem ksSel_ok {s₀ : State} {lo : Nat} (hp : SPre s₀ lo) {r : Nat} (hr1 : 
 
 /-- Before the loop: `r11` lowered by 512, `r10 = 0`, and the products cleared. -/
 theorem preV_ok (s : State) :
-    WP isa (.block (([.alu .sub .r11 (.imm 512), .mov32 .r10 (.imm 0)] : List Instr) ++
+    WP isa (.block (([.alu .sub .r11 (.imm 512), .alu32 .xor .r10 (.reg .r10)] : List Instr) ++
       Impl.Gcm.X86_64.StitchAvx.zero)) s fun s' =>
       s'.gpr .r11 = s.gpr .r11 - BitVec.ofNat 64 512 ∧ s'.gpr .r10 = BitVec.ofNat 64 (16 * 0) ∧
       (∀ q, q ≠ .r11 → q ≠ .r10 → s'.gpr q = s.gpr q) ∧
@@ -269,13 +270,13 @@ theorem preV_ok (s : State) :
       s'.mem = s.mem ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
   have e512 : BitVec.signExtend 64 (512 : BitVec 32) = BitVec.ofNat 64 512 := by decide
   rw [WP.block_append_iff]
-  have hA : WP isa (.block [.alu .sub .r11 (.imm 512), .mov32 .r10 (.imm 0)]) s fun s₁ =>
+  have hA : WP isa (.block [.alu .sub .r11 (.imm 512), .alu32 .xor .r10 (.reg .r10)]) s fun s₁ =>
       s₁.gpr .r11 = s.gpr .r11 - BitVec.ofNat 64 512 ∧ s₁.gpr .r10 = BitVec.ofNat 64 (16 * 0) ∧
       (∀ q, q ≠ .r11 → q ≠ .r10 → s₁.gpr q = s.gpr q) ∧ (∀ x l, s₁.zlane x l = s.zlane x l) ∧
       s₁.mem = s.mem ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, readSrc, readSrc32, arithFlags,
-      State.setFlags, State.setReg32, isa, State.setReg, e512, reduceCtorEq, ↓reduceIte, Option.map_some,
+    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, RegUpd.execAlu32_xor_self, readSrc, arithFlags,
+      State.setFlags, State.setReg32, isa, State.setReg, e512, reduceCtorEq, ↓reduceIte,
       Option.bind_some, Option.some.injEq, exists_eq_left']
     exact ⟨trivial, rfl, fun q h1 h2 => by simp only [h1, h2, ↓reduceIte], fun _ _ => rfl, trivial, trivial,
       trivial⟩
@@ -710,7 +711,7 @@ theorem remE_okF {s₀ : State} {lo : Nat} (hp : SPre s₀ lo) (hc : CtxPow s₀
   obtain hr9 : s.gpr .r9 = BitVec.ofNat 64 (16 + r) := by rw [hI.r9, ← hr_def]
   obtain hr11 : s.gpr .r11 = pp s₀ := hI.gpr .r11 (by decide) (by decide) (by decide) (by decide)
   rw [show remE .rdx = .seq (.block Impl.Gcm.X86_64.StitchR.remSetupC) (.seq ksSel
-      (.seq (.block ((([.alu .sub .r11 (.imm 512), .mov32 .r10 (.imm 0)] : List Instr) ++
+      (.seq (.block ((([.alu .sub .r11 (.imm 512), .alu32 .xor .r10 (.reg .r10)] : List Instr) ++
           Impl.Gcm.X86_64.StitchAvx.zero) ++ ([.alu .test .r9 (.imm 1)] : List Instr)))
         (.seq (.ite .e (.block [.alu .cmp .r9 (.imm 16)])
             (.block (Impl.Gcm.X86_64.StitchR.remOneC .rdx)))
@@ -1102,7 +1103,7 @@ theorem remD_okF {s₀ : State} {lo : Nat} (hp : SPre s₀ lo) (hc : CtxPow s₀
   obtain hr9 : s.gpr .r9 = BitVec.ofNat 64 (16 + r) := by rw [hI.r9, ← hr_def]
   obtain hr11 : s.gpr .r11 = pp s₀ := hI.gpr .r11 (by decide) (by decide) (by decide) (by decide)
   rw [show remD = .seq (.block Impl.Gcm.X86_64.StitchR.remSetupC) (.seq ksSel
-      (.seq (.block ((([.alu .sub .r11 (.imm 512), .mov32 .r10 (.imm 0)] : List Instr) ++
+      (.seq (.block ((([.alu .sub .r11 (.imm 512), .alu32 .xor .r10 (.reg .r10)] : List Instr) ++
           Impl.Gcm.X86_64.StitchAvx.zero) ++ ([.alu .test .r9 (.imm 1)] : List Instr)))
         (.seq (.ite .e (.block [.alu .cmp .r9 (.imm 16)])
             (.block Impl.Gcm.X86_64.StitchR.remOneD))

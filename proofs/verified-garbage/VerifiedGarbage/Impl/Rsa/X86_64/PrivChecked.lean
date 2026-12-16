@@ -41,7 +41,7 @@ namespace VG.Impl.Rsa.X86_64.PrivChecked
 open VG VG.X86_64 VG.Impl.Bignum.X86_64
 
 /-- The size of the frame. -/
-def frameBytes : Nat := 3240
+def frameBytes : Nat := 3224
 
 /-- The slots: `out`, `n`, `n_len`, `e`, `e_len`, `r₁`, `r₃`. -/
 def oOut : Nat := 112
@@ -79,8 +79,8 @@ in `rdi`, the input in `rsi`, `n_len` in `rcx`, the index `r10` and the
 difference `rdx` zero. -/
 def cmpArgs : List Instr :=
   [.alu .and .rax (.mem (sp oR1)), .alu .and .rax (.mem (sp oR3)), .alu .and .rax (.imm 1), .mov .r11 (.reg .rax),
-    .mov .rdi (.mem (sp oOut)), .mov .rsi (.mem (arg 0)), .mov .rcx (.mem (sp oK)), .mov32 .r10 (.imm 0),
-    .mov32 .rdx (.imm 0)]
+    .mov .rdi (.mem (sp oOut)), .mov .rsi (.mem (arg 0)), .mov .rcx (.mem (sp oK)), .alu32 .xor .r10 (.reg .r10),
+    .alu32 .xor .rdx (.reg .rdx)]
 
 /-- `[r + r10]`, and `M`'s byte `r10`. -/
 def at10 (r : Reg) : MemOp := { base := r, index := some .r10 }
@@ -95,13 +95,13 @@ def cmpLoop : Prog isa :=
 mask of the release, `-(g ∧ out = c)`, into `r9`; the result,
 `g (2 - [out = c])`, into `r11`; `r10 := 0`. -/
 def masks : List Instr :=
-  [.alu .cmp .rdx (.imm 1), .alu .sbb .rdx (.reg .rdx), .mov32 .r9 (.imm 0), .alu .sub .r9 (.reg .r11),
+  [.alu .cmp .rdx (.imm 1), .alu .sbb .rdx (.reg .rdx), .alu32 .xor .r9 (.reg .r9), .alu .sub .r9 (.reg .r11),
     .mov .rax (.reg .rdx), .alu .and .rax (.imm 1), .mov32 .r8 (.imm 2), .alu .sub .r8 (.reg .rax),
-    .alu .and .r8 (.reg .r9), .alu .and .r9 (.reg .rdx), .mov .r11 (.reg .r8), .mov32 .r10 (.imm 0)]
+    .alu .and .r8 (.reg .r9), .alu .and .r9 (.reg .rdx), .mov .r11 (.reg .r8), .alu32 .xor .r10 (.reg .r10)]
 
 /-- `out[r10] := M[r10] & r9` and `M[r10] := 0` for each byte. -/
 def releaseLoop : Prog isa :=
-  .loop (.block [.movzx8 .rax mByte, .alu .and .rax (.reg .r9), .store8 (at10 .rdi) .rax, .mov32 .rax (.imm 0),
+  .loop (.block [.movzx8 .rax mByte, .alu .and .rax (.reg .r9), .store8 (at10 .rdi) .rax, .alu32 .xor .rax (.reg .rax),
     .store8 mByte .rax, .alu .add .r10 (.imm 1), .alu .cmp .r10 (.reg .rcx)]) .ne
 
 /-- The check and the release, after the calls: `r₂` in `rax`. -/

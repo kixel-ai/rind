@@ -1,5 +1,6 @@
 module
 
+public import VerifiedGarbage.Impl.AArch64Sh
 public import VerifiedGarbage.Impl.Weierstrass.AArch64
 
 /-!
@@ -125,6 +126,10 @@ def notD : List Instr := [.movz .x .x13 0 0, .sub .x .x1 .x13 .x1, .subImm .x .x
 def pwords : List Instr :=
   notD ++ pchunk 15 true false ++ pchunk 15 false false ++ pchunk 15 false false ++ pchunk 14 false true ++ notD
 
+/-- `pwords`, called: every inversion by divsteps of `59` steps a batch shares it. `x30` is kept in
+`v31` meanwhile. -/
+def divsteps : Prog isa := linked .v31 (.call "vg_divsteps59" (.block pwords))
+
 /-! ## Numbers of several words in memory
 
 At byte offsets of `x0`, little-endian; through `x2`, `x3`, `x8`–`x10`, with
@@ -216,9 +221,15 @@ def chainStep (sub : Bool) (m : Option Reg) (d mo n i : Nat) : List Instr :=
 def chain (sub : Bool) (m : Option Reg) (d mo n : Nat) : List Instr :=
   (List.range (n + 1)).flatMap (chainStep sub m d mo n)
 
+/-- `m = -p⁻¹ mod 2^64` into `x17`: a constant, or the word the caller stored at `md`. -/
+def minvCode (M : Mod) (md : Option Nat) : List Instr :=
+  match md with
+  | none => const64 .x17 M.minv
+  | some d => [ld .x17 d]
+
 /-- `k = t₀ m mod 2^64` into `x16`, and `[t]` sign-extended to `n + 2` words. -/
-def mredHead (M : Mod) (t : Nat) : List Instr :=
-  [ld .x2 t] ++ const64 .x17 M.minv ++ [.mul .x .x16 .x2 .x17, ld .x3 (t + 8 * M.n)] ++ sgnMask ++
+def mredHead (M : Mod) (t : Nat) (md : Option Nat := none) : List Instr :=
+  [ld .x2 t] ++ minvCode M md ++ [.mul .x .x16 .x2 .x17, ld .x3 (t + 8 * M.n)] ++ sgnMask ++
   [st .x9 (t + 8 * (M.n + 1))]
 
 /-- `[t + 8]` (`n + 1` words, signed, in `(-p, 2p)`) brought into `[0, p)`:
@@ -237,13 +248,61 @@ def mredC (M : Mod) (dst t : Nat) : List Instr :=
 /-- `[dst] = mredRaw [t]` (`n + 1` words, signed; `[t]` of `n + 1` words,
 signed, with room for one more): `[t] += k p` for `k = t₀ m mod 2^64`, then
 its words `1 … n + 1`. -/
-def mredS (M : Mod) (dst t : Nat) : List Instr :=
-  mredHead M t ++ mulAdd .x16 t M.mo M.n (M.n + 2) ++ copyW dst (t + 8) (M.n + 1)
+def mredS (M : Mod) (dst t : Nat) (md : Option Nat := none) : List Instr :=
+  mredHead M t md ++ mulAdd .x16 t M.mo M.n (M.n + 2) ++ copyW dst (t + 8) (M.n + 1)
+
+/-! ## The linear combinations, called
+
+`[T] = w [x] + w' [y]` for signed `w`, `w'` in `x4`, `x5`, word by word at any number of words: one
+function for every inversion. Each word adds the two products of unsigned words, less `2^64` times
+the words for a negative `w` or `w'`, and the signed carry in `x13`. -/
+
+/-- The masks of `x4`'s and `x5`'s signs, and no carry. -/
+def linHead : List Instr := maskOf .x10 .x4 ++ maskOf .x11 .x5 ++ [.movz .x .x13 0 0]
+
+/-- The words' combination: `x14`, `x15` the words, the result's in `x16`, the carry in `x13`. -/
+def linWord : List Instr :=
+  [.mul .x .x16 .x4 .x14, .umulh .x17 .x4 .x14, .logic .and .x .x14 .x14 .x10, .sub .x .x17 .x17 .x14] ++
+  [.mul .x .x14 .x5 .x15, .adds .x .x16 .x16 .x14, .umulh .x14 .x5 .x15, .logic .and .x .x15 .x15 .x11,
+    .sub .x .x14 .x14 .x15, .adc .x .x17 .x17 .x14] ++
+  [.lsr .x .x14 .x13 63, .sub .x .x17 .x17 .x14, .adds .x .x16 .x16 .x13, .adc .x .x13 .x17 .x12]
+
+/-- A word: from `x2` and `x3` to `x8`, the pointers and the count in `x9` stepped. -/
+def linStep : List Instr :=
+  [.ldr .x .x14 .x2 0, .ldr .x .x15 .x3 0] ++ linWord ++
+  [.str .x .x16 .x8 0, .addImm .x .x2 .x2 8, .addImm .x .x3 .x3 8, .addImm .x .x8 .x8 8, .subImm .x .x9 .x9 1]
+
+/-- `x9` words at `x8` from those at `x2` and `x3` (`x12 = 0`). -/
+def linFn : Prog isa := .seq (.block linHead) (.loop (.block linStep) (.nonzero .x .x9))
+
+/-- `r = x0 + o`. -/
+def ptrTo (r : Reg) (o : Nat) : List Instr :=
+  if o < 4096 then [.addImm .x r .x0 o] else [.movz .x r (BitVec.ofNat 16 o) 0, .add .x r r .x0]
+
+/-- The matrix's rows exchanged. -/
+def swapRows : List Instr :=
+  [.logic .orr .x .x16 .x4 .x4, .logic .orr .x .x17 .x5 .x5, .logic .orr .x .x4 .x6 .x6,
+    .logic .orr .x .x5 .x7 .x7, .logic .orr .x .x6 .x16 .x16, .logic .orr .x .x7 .x17 .x17]
+
+/-- The exchange for the second row. -/
+def rowSel (sw : Bool) : List Instr := if sw then swapRows else []
+
+/-- The arguments of `linFn`. -/
+def linArgs (T x y K : Nat) : List Instr :=
+  ptrTo .x2 x ++ ptrTo .x3 y ++ ptrTo .x8 T ++ [.movz .x .x9 (BitVec.ofNat 16 K) 0]
+
+/-- `[T] = w [x] + w' [y]` (`K` words), by the matrix's first or second row. -/
+def linP (sw : Bool) (T x y K : Nat) : Prog isa :=
+  .seq (.block (rowSel sw)) (.seq (.block (linArgs T x y K))
+    (.seq (linked .v31 (.call "vg_inv_lin" linFn)) (.block (rowSel sw))))
 
 /-! ## The configuration -/
 
 /-- Inversion's configuration: the field, the result and input slots, the
-table area of `9 n` words, the number of batches, and the final constant. -/
+table area of `9 n` words, the number of batches, and the final constant; for
+an inversion that several curves share (`seed`), where the caller has stored
+the constants it needs: the seed `2^(5 B) R² mod m` (`n` words) and
+`-m⁻¹ mod 2⁶⁴`, whose code names no constant of the modulus. -/
 structure InvCfg where
   M : Mod
   acc : Nat
@@ -252,6 +311,7 @@ structure InvCfg where
   B : Nat
   C : Nat
   Cn : Nat
+  seed : Option (Nat × Nat) := none
 
 namespace InvCfg
 
@@ -318,11 +378,11 @@ def finishAt (c : Nat) : List Instr :=
 /-- The end, the constant in `[sC]`. -/
 def finish : List Instr := P.finishAt P.sC
 
-/-- The inversion modulo `m` (`n ≤ 9` words): `10` batches for up to 256
-bits, `15` for 384, `23` for 576 (`590`, `885` and `1328` divsteps), and
-`C = 2^(5 B) R³ mod m`. -/
+/-- The inversion modulo `m` (`n ≤ 8` words, or `m ≤ 2^521`): `10` batches for up to 256
+bits, `13` for 320, `15` for 384, `20` for 512 and `21` for 521 (`Proof/Divstep/Iter.lean`'s
+`divsteps_words`), and `C = 2^(5 B) R³ mod m`. -/
 def ofMod (M : Mod) (acc base tbl m : Nat) : InvCfg :=
-  let B := if M.n ≤ 4 then 10 else if M.n ≤ 6 then 15 else 23
+  let B := if M.n ≤ 4 then 10 else if M.n ≤ 5 then 13 else if M.n ≤ 6 then 15 else if M.n ≤ 8 then 20 else 21
   let C := 2 ^ (5 * B) * (2 ^ (64 * M.n)) ^ 3 % m
   { M, acc, base, tbl, B, C, Cn := m - C }
 
@@ -341,31 +401,66 @@ def sNFS : Nat := P.sBS + 8 * P.L
 def sNGS : Nat := P.sNFS + 8 * P.L
 def sTS : Nat := P.sNGS + 8 * P.L
 
-/-- `x11 = 1`, `x12 = 0`, `x1 = d = 1`, `x19 = B`; `f = p`, `g = x`, `a = 0`, `b = 1`
-(`n + 1` words each). -/
+/-- Where `-m⁻¹ mod 2⁶⁴` is, for a seeded inversion. -/
+def md : Option Nat := P.seed.map Prod.snd
+
+/-- `a = 0`, and `b = 1`, or the seed (`n + 1` words each). -/
+def initAB : List Instr :=
+  zerosW P.sA P.L ++
+  match P.seed with
+  | none => zerosW P.sBS P.L ++ [st .x11 P.sBS]
+  | some (sd, _) => copyW P.sBS sd P.M.n ++ [st .x12 (P.sBS + 8 * P.M.n)]
+
+/-- `x11 = 1`, `x12 = 0`, `x1 = d = 1`, `x19 = B`; `f = p`, `g = x`, `a = 0`, and
+`b = 1`, or the seed (`n + 1` words each). -/
 def initS : List Instr :=
   [.movz .x .x11 1 0, .movz .x .x12 0 0, .movz .x .x1 1 0,
     .movz .x .x19 (BitVec.ofNat 16 P.B) 0] ++
   copyW P.sF P.M.mo P.M.n ++ [st .x12 (P.sF + 8 * P.M.n)] ++
   copyW P.sG P.base P.M.n ++ [st .x12 (P.sG + 8 * P.M.n)] ++
-  zerosW P.sA P.L ++ zerosW P.sBS P.L ++ [st .x11 P.sBS]
+  P.initAB
+
+/-- `(f, g) := (u f + v g, q f + r g) / 2^59`, staged in `[nf]`, `[ng]`, through `[t]`, the
+combinations called. -/
+def fgUpdateP (nf ng t : Nat) : Prog isa :=
+  .seq (.seq (linP false t P.sF P.sG P.L) (.block (shr59 nf t P.L)))
+    (.seq (.seq (linP true t P.sF P.sG P.L) (.block (shr59 ng t P.L)))
+      (.block (copyW P.sF nf P.L ++ copyW P.sG ng P.L)))
 
 /-- `(a, b) := (u a + v b, q a + r b) / 2^64`, congruent modulo `p`, in `(-p, 2p)`;
 `a` staged in `f'`. -/
-def abUpdateS : List Instr :=
-  maskOf .x16 .x4 ++ maskOf .x17 .x5 ++ lin .x4 .x5 .x16 .x17 P.sTS P.sA P.sBS P.L P.L ++
-    mredS P.M P.sNFS P.sTS ++
-  maskOf .x16 .x6 ++ maskOf .x17 .x7 ++ lin .x6 .x7 .x16 .x17 P.sTS P.sA P.sBS P.L P.L ++
-    mredS P.M P.sBS P.sTS ++
-  copyW P.sA P.sNFS P.L
+def abUpdateS : Prog isa :=
+  .seq (.seq (linP false P.sTS P.sA P.sBS P.L) (.block (mredS P.M P.sNFS P.sTS P.md)))
+    (.seq (.seq (linP true P.sTS P.sA P.sBS P.L) (.block (mredS P.M P.sBS P.sTS P.md)))
+      (.block (copyW P.sA P.sNFS P.L)))
 
 /-- A batch, `a`, `b` signed. -/
 def batchS : Prog isa :=
   .seq (.block P.batchStart)
-    (.seq (.block pwords) (.block ((.movz .x .x12 0 0 :: P.fgUpdateAt P.sNFS P.sNGS P.sTS) ++ P.abUpdateS)))
+    (.seq divsteps (.seq (.block [.movz .x .x12 0 0]) (.seq (P.fgUpdateP P.sNFS P.sNGS P.sTS) P.abUpdateS)))
 
-/-- The end: `a` into `[0, p)`, then `finish` with the constant in `f'`'s place. -/
-def finishS : List Instr := .movz .x .x12 0 0 :: normC P.M (P.sA - 8) ++ P.finishAt P.sNFS
+/-- A seeded inversion's end: `acc = a`, below `p`, or `-a mod p` if `f < 0`. -/
+def finishSeed : List Instr :=
+  zerosW P.sG P.M.n ++ (Mont.AArch64.sub P.M P.acc P.sG P.sA ++
+    ([.movz .x .x12 0 0] ++ ([ld .x3 (P.sF + 8 * P.M.n)] ++ (maskOf .x3 .x3 ++ sel P.M.n P.acc P.sA P.acc))))
+
+/-- The end: `a` into `[0, p)`, then `finish` with the constant in `f'`'s place.
+A seeded inversion's `a` is already the result up to the sign of `f` (`f = p` for
+`x = 0`, whose top word is zero): `acc = -a mod p`, then `a` selected instead if `f ≥ 0`. -/
+def finishS : List Instr :=
+  .movz .x .x12 0 0 :: normC P.M (P.sA - 8) ++
+  match P.seed with
+  | none => P.finishAt P.sNFS
+  | some _ => P.finishSeed
+
+/-- The seed of a shared inversion modulo `m`: `2^(5 B) R² mod m`, the factor
+`b` starts at so that `a` ends as the result (`finish`'s `C / R`). -/
+def seedOf (m : Nat) : Nat := 2 ^ (5 * P.B) * (2 ^ (64 * P.M.n)) ^ 2 % m
+
+/-- `ofMod`, for an inversion that several curves share: the constants it
+reads at `sd` (the seed, `n` words) and `md` (`-m⁻¹ mod 2⁶⁴`). -/
+def ofModS (M : Mod) (acc base tbl m sd md : Nat) : InvCfg :=
+  { ofMod M acc base tbl m with seed := some (sd, md) }
 
 /-- `[acc] = [base]^(p - 2)`. -/
 def inv : Prog isa :=

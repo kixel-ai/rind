@@ -287,7 +287,7 @@ secret names a zeroing test, or says why it has none.
   `mid::portable::aes_gcm::ct_qemu_aes_gcm`, and VG's AES-192 seal and open with a right and a
   wrong tag `low::aarch64::aes_gcm::ct_qemu_aes_gcm_vg`; Lean: the leakage of VG's aarch64
   AES-GCM seal, open, and powers setup, theorems in proofs/Rind/Aarch64/VgAesGcmCt.lean derived
-  from pyca/verified-garbage's at 7768cb5e (the routines alone, not rind's Rust around them);
+  from pyca/verified-garbage's at c692639e (the routines alone, not rind's Rust around them);
   proof: the branch and memory-access traces of armv7's crypto-extension [key
   setup](proofs/hol-light/armv7/aes_hw_set_key.ml),
   [CTR](proofs/hol-light/armv7/aes_hw_ctr32_encrypt_blocks.ml), and GHASH
@@ -318,11 +318,12 @@ secret names a zeroing test, or says why it has none.
   `low::generic::poly1305_32::matches_hacl_and_generic`,
   `low::generic::mul16::matches_the_wide_product`; Lean: the leakage of VG's SVE2 seal and open
   on aarch64, theorems in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean derived from
-  pyca/verified-garbage's Fn.sealWhole and Fn.openZero at 7768cb5e (the routines alone; BINSEC
+  pyca/verified-garbage's Fn.sealWhole and Fn.openZero at c692639e (the routines alone; BINSEC
   checks rind's Rust around them, below), and of rind's copy of aws-lc's NEON seal and open on
-  aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone); SDE:
-  `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, for VG's NEON seal and open,
-  which those theorems do not cover: `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
+  aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone).
+  [VG's NEON artifacts](proofs/Rind/VgAudit/Artifacts/ChaCha20Poly1305/AArch64.lean) cover seal,
+  open and their callees at all lengths. SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`;
+  qemu samples VG's NEON paths in `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
   BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
@@ -632,7 +633,7 @@ secret names a zeroing test, or says why it has none.
   multiplications on aarch64 or its variable-base one on x86_64, for the routines
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean: [the
   P-256 theorem](proofs/Rind/X86_64/VgP256Ct.lean) proves the leakage of verified-garbage's
-  AVX-512 IFMA ECDH from exchangeIfma_scrubbed at 7768cb5e, including the registered scrub;
+  AVX-512 IFMA ECDH from exchangeIfma_scrubbed at c692639e, including the registered scrub;
   BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh`
   (the Rust wrapper of that ECDH, the assembly stubbed by its contract),
   `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521`; qemu on loongarch64:
@@ -678,7 +679,7 @@ secret names a zeroing test, or says why it has none.
   Intel's MXCSR-dependent multiply timing), and the leakage of verified-garbage's x86_64
   ML-KEM-768 key generation and decapsulation with AVX-512 and encapsulation, with H(ek) given
   or not, at each width, theorems in proofs/Rind/X86_64/VgMlKem768Ct.lean derived from its
-  keyGen_scrubbed, encapsH_scrubbed, encaps_scrubbed, and decaps_scrubbed at 7768cb5e, of the
+  keyGen_scrubbed, encapsH_scrubbed, encaps_scrubbed, and decaps_scrubbed at c692639e, of the
   functions as emitted with their cleanup (the routines alone, not rind's Rust around them),
   whose Rust BINSEC checks with each AVX-512 routine stubbed by its contract:
   `mid::mlkem::ct_binsec_mlkem768_vg`, and `mid::mlkem::ct_binsec_mlkem768_vg_fallback` for
@@ -851,7 +852,7 @@ secret names a zeroing test, or says why it has none.
 - **Vectors** `ecdsa_secp*_test`, `cavp/ecdsa`, `high::ecdsa::aws_lc_verify`, `aws_lc::evp`,
   ACVP: `high::ecdsa::acvp_key_ver`, `high::ecdsa::acvp_sig_ver`; P-384's verified-garbage
   verification against rind's: `mid::p384::test::vg_verify_matches_rind`, and against
-  Wycheproof, as x86_64 with ADX and aarch64 run it only until a key's multiples are ready:
+  Wycheproof, on x86_64 with AVX2, BMI2 and ADX and on aarch64 until a key's multiples are ready:
   `low::x86_64::p384_vg::verify_matches_wycheproof`,
   `low::aarch64::p384_vg::verify_matches_wycheproof`
 - **Fuzz target** `fuzz::verify`, `fuzz::keys`
@@ -1396,11 +1397,93 @@ before. The diffs selected six tasks including the ledger, 21 including Rust
 tests, and three without either, respectively. The waits show no queue
 regression in this sample. The builds did different work.
 
-The unscoped [lint](https://github.com/kixel-ai/rind/actions/runs/49470909612)
-and [proof](https://github.com/kixel-ai/rind/actions/runs/49470909634)
-dispatches at 05:25 UTC started before the interpreter fix. At 05:36 UTC
-hosted ARM Clippy had passed in 3m04s, but powerset and x86 VG had each
-waited over ten minutes for a slot.
+The Dec 15 [lint dispatch](https://github.com/kixel-ai/rind/actions/runs/49470909612)
+passed powerset after 44m54s queued and 11m05s running. The
+[scheduled repeat](https://github.com/kixel-ai/rind/actions/runs/49554670568)
+passed after 43s and 2m44s, against [2s and 5m53s on hosted Ubuntu](https://github.com/kixel-ai/rind/actions/runs/49236057197).
+During the Dec 16 proofs, [powerset](https://github.com/kixel-ai/rind/actions/runs/49753029066)
+again passed after 26m20s queued and 3m28s running.
+Raising the powerset limit from 12 to 25 minutes on all runners allows
+more than twice the longest measured execution. Proof limits stay unchanged.
+
+The [proof dispatch](https://github.com/kixel-ai/rind/actions/runs/49470909634)
+preceded the interpreter fix. The [scheduled run](https://github.com/kixel-ai/rind/actions/runs/49553580273/attempts/1)
+checked it without reading push caches. Times below are wait / wall time.
+A stop means the runner reported shutdown, not a job timeout.
+
+| public-async job | Dispatch | Scheduled |
+| --- | ---: | ---: |
+| bytes | 1m14s / 89m51s stopped | 145m50s / 50s stopped |
+| keys | 63m33s / 13s | 146m52s / 14s |
+| HOL Light aarch64 | 46m21s / 13m55s | 85m31s / 5m21s |
+| HOL Light x86_64 | 31m20s / 32m31s stopped | 90m54s / 20m43s |
+| HOL Light armv7 | 31m15s / 32m32s stopped | 86m51s / 16m57s |
+| cosim | 58m37s / 22m44s failed | 146m48s / 8m46s |
+| VG x86_64 | 56m01s / 35m08s stopped | 127m25s / 17m07s |
+| spec-server-build | 11m30s / 33m22s | 144m33s / 2m07s stopped |
+| spec-tests rest | 39m12s / 7m00s stopped | skipped |
+| spec-tests slhdsa | 39m59s / 6m13s stopped | skipped |
+
+The [Dec 16 rerun](https://github.com/kixel-ai/rind/actions/runs/49553580273/attempts/2)
+repeated the interrupted jobs on the Dec 15 revision. The
+[next nightly](https://github.com/kixel-ai/rind/actions/runs/49752329917)
+ran on newer main. Both skipped push caches. Times are wait / wall time.
+
+| Job | Rerun | Next nightly |
+| --- | ---: | ---: |
+| bytes | 2s / 30m45s failed | 7m24s / 44m41s |
+| spec-server-build | 2s / 2m27s | 2m41s / 4m41s |
+| spec-tests rest | 15m56s / 4m49s | 41m27s / 7m35s |
+| spec-tests slhdsa | 2s / 15m52s | 26m37s / 14m49s |
+
+[Bytes](https://github.com/kixel-ai/rind/actions/runs/49553580273/job/153251445605)
+exited 1 when the generated x86 S2nAes.lean differed from the checked-in file.
+[Updated imports](https://github.com/kixel-ai/rind/pull/2105) were on main for
+the [successful comparison](https://github.com/kixel-ai/rind/actions/runs/49752329917/job/153266523607).
+Keep 150 minutes for bytes because the interrupted dispatch ran longer than
+twice the successful nightly. The 60-minute spec build limit covers the
+33m22s dispatch with room for a cold build. Both spec rows keep 60 minutes
+on all runners. Queue waits do not count.
+
+The other six public-async jobs also passed in that Dec 16 nightly.
+
+| Job | Wait | Wall time |
+| --- | ---: | ---: |
+| keys | 19m00s | 12s |
+| HOL Light aarch64 | 52m47s | 4m47s |
+| HOL Light x86_64 | 32m55s | 21m53s |
+| HOL Light armv7 | 37m14s | 15m32s |
+| cosim | 19m13s | 11m17s |
+| VG x86_64 | 1s | 18m58s |
+
+All ten jobs finished in one attempt across two slots while lint also
+passed. Neither the rerun nor this nightly lost a runner. The earlier
+service stops and long waits still matter when planning more work on
+these slots. This sample measures the current workload only.
+
+The [push key lookup](https://github.com/kixel-ai/rind/actions/runs/49540611103)
+took 71s including cache access. The 30-minute limit on all runners
+leaves room for cold setup. Dispatch and schedule skip the lookups.
+
+The shutdowns match azure-x64's `ci-slot-kx-async.service` stops at
+06:56:48, 07:33:18 and 16:07:26 UTC. A longer timeout cannot prevent those.
+The [fixed push](https://github.com/kixel-ai/rind/actions/runs/49666023293/job/152977188201)
+waited 2s and ran cosim in 9m10s. All four x86 shards exited successfully
+after 473–483s. The scheduled run also passed all four.
+
+In the scheduled x86 VG log, GNU time measured 16m46.56s and 2,767,012 KiB
+maximum process RSS for `admin/prove vg`. Across 17 batches, 83,573,528
+native cases and 150,380 Intel SDE cases (103 instructions requiring SHA512
+or AVX-IFMA) matched the model. Another 25,168,857 directed cases faulted
+in the model and were skipped. SDE worked inside NixOS without the Ubuntu
+sysctl. The [hosted run](https://github.com/kixel-ai/rind/actions/runs/49234489183)
+timed out at 90m20s, so x86 keeps 150 minutes on all runners. ARM keeps 90 minutes.
+
+By Dec 16 UTC the shared slice had two active runner slots and a 64 GiB
+MemoryHigh. Its peak since activation was 47,905,828,864 bytes (44.6 GiB),
+above the old 32 GiB threshold, with zero OOM kills. The peak spans the
+change and [overlapping proofs](https://github.com/kixel-ai/rind/issues/2032).
+It cannot be attributed to VG or compared directly with process RSS.
 
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [CCTV]: https://github.com/C2SP/CCTV

@@ -117,7 +117,7 @@ def MdHash.shortPlain (v : MdHash) : Unscrubbed (shortApi v.I) target where
 
 /-- `initCode`'s branch for a longer key, before its cleanup. -/
 def MdHash.anyPlain (v : MdHash) : Unscrubbed v.I.initAnyKeyApi target where
-  code := Impl.StackScratch.X86_64.withStackScratchWiped (anyFrame v.H) .r8 (anyWords v.H) v.H.hmacInitAny
+  code := Impl.StackScratch.X86_64.withStackScratch (anyFrame v.H) .r8 v.H.hmacInitAny
   stack := 24 + anyFrame v.H
   verified := v.hmacAnyF
   spSafe := v.hmacAnyFSp
@@ -151,7 +151,7 @@ theorem initFn_spSafe (v : MdHash) (lv : VecLevel) :
       (Impl.StackScratch.X86_64.withStackScratch (8 + 8 * (v.H.stream.W + 6)) .r8 v.H.hmacInit)).all
       (fun i => !isa.writesSp i) = true := scrubKs_spSafe v.hmacShortFSp
   have h₂ : (scrubAll lv 0 (24 + (8 + 8 * (v.H.W + v.H.S)))
-      (Impl.StackScratch.X86_64.withStackScratchWiped (8 + 8 * (v.H.W + v.H.S)) .r8 (v.H.W + v.H.S)
+      (Impl.StackScratch.X86_64.withStackScratch (8 + 8 * (v.H.W + v.H.S)) .r8
         v.H.hmacInitAny)).all (fun i => !isa.writesSp i) = true := scrubKs_spSafe v.hmacAnyFSp
   unfold Impl.Pbkdf2.Md.X86_64.Fn.hmacInit
   generalize scrubAll lv 0 (16 + (8 + 8 * (v.H.stream.W + 6))) _ = a at h₁ ⊢

@@ -113,10 +113,10 @@ theorem decompressOk :
     rw [e]
     exact h
 
-theorem exchangeOk :
-    ScrubAllOk (Spec.Ecdh.Instance.exchangeContract I abi 0) 0
-      ((Spec.Ecdh.Instance.exchangeSig I).retBits abi.ptrBits) :=
-  scrubAllOk_regs0 (sig := Spec.Ecdh.Instance.exchangeSig I) (Nat.le_of_ble_eq_true rfl) fun vs m m₁ m₂ r hlen hb h => by
+theorem exchangeOk (words : Nat := Spec.EcKey.scratchWords) :
+    ScrubAllOk (Spec.Ecdh.Instance.exchangeContract I abi 0 words) 0
+      ((Spec.Ecdh.Instance.exchangeSig I words).retBits abi.ptrBits) :=
+  scrubAllOk_regs0 (sig := Spec.Ecdh.Instance.exchangeSig I words) (Nat.le_of_ble_eq_true rfl) fun vs m m₁ m₂ r hlen hb h => by
     obtain ⟨out, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 3) hlen
     replace hlen := Nat.succ.inj hlen
     obtain ⟨d, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
@@ -136,10 +136,10 @@ theorem exchangeOk :
     exact h
 
 /-- `exchangeOk` for code with frames, in its stack of `W` bytes, which it zeroes. -/
-theorem exchangeOkW (W : Nat) (hW : 0 < W := by decide) :
-    ScrubAllOk (Spec.Ecdh.Instance.exchangeContract I abi W) W
-      ((Spec.Ecdh.Instance.exchangeSig I).retBits abi.ptrBits) :=
-  scrubAllOk_regs (sig := Spec.Ecdh.Instance.exchangeSig I) (Nat.le_of_ble_eq_true rfl) hW (Nat.le_refl _) fun vs m m₁ m₂ r hlen hb h => by
+theorem exchangeOkW (W : Nat) (hW : 0 < W := by decide) (words : Nat := Spec.EcKey.scratchWords) :
+    ScrubAllOk (Spec.Ecdh.Instance.exchangeContract I abi W words) W
+      ((Spec.Ecdh.Instance.exchangeSig I words).retBits abi.ptrBits) :=
+  scrubAllOk_regs (sig := Spec.Ecdh.Instance.exchangeSig I words) (Nat.le_of_ble_eq_true rfl) hW (Nat.le_refl _) fun vs m m₁ m₂ r hlen hb h => by
     obtain ⟨out, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 3) hlen
     replace hlen := Nat.succ.inj hlen
     obtain ⟨d, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
@@ -159,9 +159,9 @@ theorem exchangeOkW (W : Nat) (hW : 0 < W := by decide) :
     exact h
 
 /-- `vg_ecdsa_<name>_verify`, in its frame of 80 bytes. -/
-theorem verifyHashOk (J : Spec.Ecdsa.Instance) :
-    ScrubAllOk (J.verifyHashContract abi 80) 80 (J.verifyHashSig.retBits abi.ptrBits) :=
-  scrubAllOk_regs (sig := J.verifyHashSig) (Nat.le_of_ble_eq_true rfl) (by decide) (Nat.le_refl _) fun vs m m₁ m₂ r hlen _ h => by
+theorem verifyHashOk (J : Spec.Ecdsa.Instance) (words : Nat := Spec.Ecdsa.scratchWords) :
+    ScrubAllOk (J.verifyHashContract abi 80 words) 80 ((J.verifyHashSig words).retBits abi.ptrBits) :=
+  scrubAllOk_regs (sig := J.verifyHashSig words) (Nat.le_of_ble_eq_true rfl) (by decide) (Nat.le_refl _) fun vs m m₁ m₂ r hlen _ h => by
     obtain ⟨pk, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 4) hlen
     replace hlen := Nat.succ.inj hlen
     obtain ⟨dg, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
@@ -176,9 +176,11 @@ theorem verifyHashOk (J : Spec.Ecdsa.Instance) :
 
 /-- `verifyHashOk` for code that takes tables of constants. -/
 theorem verifyHashOk_consts (J : Spec.Ecdsa.Instance)
-    (c₀ : String × List (BitVec 64)) (cs : List (String × List (BitVec 64))) :
-    ScrubAllOk (J.verifyHashContract (abi.withConsts (c₀ :: cs)) 80) 80 (J.verifyHashSig.retBits abi.ptrBits) :=
-  scrubAllOk_consts (sig := J.verifyHashSig) (Nat.le_of_ble_eq_true rfl) (by decide) (Nat.le_refl _) fun vs m m₁ m₂ r hlen _ h => by
+    (c₀ : String × List (BitVec 64)) (cs : List (String × List (BitVec 64)))
+    (words : Nat := Spec.Ecdsa.scratchWords) :
+    ScrubAllOk (J.verifyHashContract (abi.withConsts (c₀ :: cs)) 80 words) 80
+      ((J.verifyHashSig words).retBits abi.ptrBits) :=
+  scrubAllOk_consts (sig := J.verifyHashSig words) (Nat.le_of_ble_eq_true rfl) (by decide) (Nat.le_refl _) fun vs m m₁ m₂ r hlen _ h => by
     obtain ⟨pk, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 4) hlen
     replace hlen := Nat.succ.inj hlen
     obtain ⟨dg, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen

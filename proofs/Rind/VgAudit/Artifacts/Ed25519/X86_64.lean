@@ -15,7 +15,7 @@ public def rind.vg.x86_64.vg_ed25519_key_pair_avx2_ifma :
   rind.vg.ofVerified rind.vg.x86_64.vg_ed25519_key_pair_avx2_ifma.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_ed25519_key_pair_avx2_ifma' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_ed25519_key_pair_avx2_ifma
 
 @[expose] public def rind.vg.x86_64.vg_ed25519_sign_expanded_avx2_ifma.artifact :=
@@ -26,7 +26,7 @@ public def rind.vg.x86_64.vg_ed25519_sign_expanded_avx2_ifma :
   rind.vg.ofVerified rind.vg.x86_64.vg_ed25519_sign_expanded_avx2_ifma.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_ed25519_sign_expanded_avx2_ifma' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_ed25519_sign_expanded_avx2_ifma
 
 @[expose] public def rind.vg.x86_64.vg_ed25519_verify_avx2_ifma.artifact :=
@@ -37,5 +37,5 @@ public def rind.vg.x86_64.vg_ed25519_verify_avx2_ifma :
   rind.vg.ofVerified rind.vg.x86_64.vg_ed25519_verify_avx2_ifma.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_ed25519_verify_avx2_ifma' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_ed25519_verify_avx2_ifma

@@ -66,6 +66,7 @@ def checkS : Facts → Prog isa → Option Facts
   | A, .seq a b => (checkS A a).bind (checkS · b)
   | A, .ite _ t e => (checkS A t).bind fun B => (checkS A e).map fun C => B.filter (· ∈ C)
   | A, .loop body _ => loopInv (fun I => checkS I body) (A.length + 1) A
+  | A, .call _ b => checkS (A.filter fun p => notLink p.2) b
   | _, _ => none
 
 theorem checkS_eq (A : Facts) (c : Prog isa) : checkS A c = check A c := by
@@ -89,9 +90,9 @@ open VG.Proof.MlKem.AArch64 (Keep)
 
 /-- `WP.keepLanes`, with the registers' check evaluated as `KeepLanes.keepsS`. -/
 theorem WP.keepLanesS {c : Prog isa} {s : State} {Q : State → Prop} (rs T : List Reg) (h : WP isa c s Q)
-    (hc : writesOnly (rs ++ T) c = true) (hT : keepsS T c = true) (hn : c.noCalls = true)
+    (hc : writesOnly (rs ++ T) c = true) (hT : keepsS T c = true) (hl : (linkRegs.all fun r => (rs ++ T).contains r) = true)
     (hv : c.allInstrs keepsV = true) :
     WP isa c s fun s' => Q s' ∧ Keep rs s s' :=
-  WP.keepLanes rs T h hc (by rw [keepsK_eq, ← keepsS_eq]; exact hT) hn hv
+  WP.keepLanes rs T h hc (by rw [keepsK_eq, ← keepsS_eq]; exact hT) hl hv
 
 end VG.Proof.Bignum.AArch64

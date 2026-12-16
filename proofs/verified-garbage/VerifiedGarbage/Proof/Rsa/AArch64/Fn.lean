@@ -53,7 +53,7 @@ theorem recoverPrimesDet [GcdLaw VG.Impl.Rsa.AArch64.RecoverDet.gcdB] :
     VerifiedScrubbed target Impl.Rsa.AArch64.Fn.recoverPrimesDet
       (Spec.Rsa.recoverPrimesDetContract abi) 32 :=
   verifiedScrubbedAll (api := Spec.Rsa.recoverPrimesDetApi)
-    { code := Impl.Rsa.AArch64.RecoverDet.code, verified := Rd.rd_verified } _
+    { code := Impl.Rsa.AArch64.RecoverDet.codeCall, verified := Rd.rd_call_verified } _
     (Scrub.recoverPrimesDetOk _) (by dsimp only; lit_decide)
 
 theorem checkKey :

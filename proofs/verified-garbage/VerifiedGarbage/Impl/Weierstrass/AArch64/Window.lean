@@ -43,31 +43,41 @@ def addConst (n src dst c : Nat) : List Instr :=
   setConst (n + 1) dst c ++ loads (low n) src ++ [.movz .x (top n) 0 0] ++
     chain (.adds .x) (.adcs .x) (low n ++ [top n]) dst ++ stores (low n ++ [top n]) dst
 
-/-- `D` into entry `8 - x19` of the table, for `x19 ≤ j`: a chain of `cbz` on
-`x19 - i` for `i = j, …, 1`, and entry `8` for `x19 = 0`. -/
-def storeEntry : Nat → Prog isa
-  | 0 => .block (copyPt K.M.n (K.tblPt 8) K.D)
-  | j + 1 => .seq (.block [.subImm .x .x2 .x19 (j + 1)])
-      (.ite (.zero .x .x2) (.block (copyPt K.M.n (K.tblPt (7 - j)) K.D)) (storeEntry j))
+/-- `[x1 + o] = [src]`, `n` words, through `x4`. -/
+def storeWords (n o src : Nat) : List Instr :=
+  (List.range n).flatMap fun i => [ld .x4 (src + 8 * i), .str .x .x4 .x1 (o + 8 * i)]
+
+/-- `x1` at entry `8 - x19` of the table. -/
+def entryPtr : List Instr :=
+  [.movz .x .x2 (BitVec.ofNat 16 (24 * K.M.n)) 0, .mul .x .x2 .x19 .x2, .movz .x .x1 (BitVec.ofNat 16 (K.tblPt 8).x) 0,
+    .add .x .x1 .x0 .x1, .sub .x .x1 .x1 .x2]
+
+/-- `D` into entry `8 - x19` of the table, for `x19 ≤ 6`. -/
+def storeEntry : Prog isa :=
+  .block (entryPtr K ++ (storeWords K.M.n 0 K.D.x ++ (storeWords K.M.n (8 * K.M.n) K.D.y ++
+    storeWords K.M.n (16 * K.M.n) K.D.z)))
 
 /-- `D = E + P`: inline, or `R = P` (which the table's build leaves free)
-then `D = R + E` by a call (`addP`), the same sum as Algorithm 4 is
+then `D = R + E` by a call (`addP`, or `ca`), the same sum as Algorithm 4 is
 symmetric. -/
-def addEP : Option (String × Nat) → Prog isa
-  | none => fprogB K.M (rcb3 K.S K.E K.P K.D)
-  | some f => .seq (.block (copyPt K.M.n K.R K.P)) (addP K.M K.S K.R K.E K.D (some f))
+def addEP (pa : Option AddFn) (ca : Option (Prog isa) := none) : Prog isa :=
+  match ca with
+  | some a => .seq (.block (copyPt K.M.n K.R K.P)) a
+  | none => match pa with
+    | none => fprogB K.M (rcb3 K.S K.E K.P K.D)
+    | some f => .seq (.block (copyPt K.M.n K.R K.P)) (addP K.M K.S K.R K.E K.D (some f))
 
 /-- An entry of the table, with `E = [m]P` and `x19 = 8 - m`: `D = E + P`
 (`[m + 1]P`), then `E = D`, and `D` into entry `m + 1`. -/
-def buildStep (pa : Option (String × Nat) := none) : Prog isa :=
-  .seq (.block [decCounter]) <| .seq (addEP K pa) <|
-  .seq (.block (copyPt K.M.n K.E K.D)) (storeEntry K 6)
+def buildStep (pa : Option AddFn := none) (ca : Option (Prog isa) := none) : Prog isa :=
+  .seq (.block [decCounter]) <| .seq (addEP K pa ca) <|
+  .seq (.block (copyPt K.M.n K.E K.D)) (storeEntry K)
 
 /-- The table: `[1]P = P`, then `[m + 1]P = [m]P + P` by a loop of seven
 additions into `D`, each copied into its entry (`storeEntry`). -/
-def build (pa : Option (String × Nat) := none) : Prog isa :=
+def build (pa : Option AddFn := none) (ca : Option (Prog isa) := none) : Prog isa :=
   .seq (.block (copyPt K.M.n (K.tblPt 1) K.P ++ copyPt K.M.n K.E K.P ++ [.movz .x .x19 7 0]))
-    (.loop (buildStep K pa) (.nonzero .x .x19))
+    (.loop (buildStep K pa ca) (.nonzero .x .x19))
 
 /-- `x4 |= [x0 + d] & mask m`, through `x9` and `x2`. -/
 def loadCand (d m : Nat) : List Instr :=
@@ -104,27 +114,31 @@ def ySel : List Instr := zeroMask K.M.n K.E.z ++ (List.range K.M.n).flatMap (ySe
 def double (p o : Pt) : List FOp :=
   if K.M.n == 4 then dblJMul K.S p o else dblJ K.S p o
 
+/-- A field program of the window, its products of four words calls where those of the complete
+additions' function are. -/
+def winProg (pa : Option AddFn) (M : Mod) (ops : List FOp) : Prog isa := fprogL (pa.bind AddFn.mul) M ops .v31
+
 /-- Two doublings, `E` into `D` and back, then the count in the high half of
 `x19` (the iteration's below `2 ^ 32`) less one, into `x2`. -/
-def dbl2 : Prog isa :=
-  .seq (fprogB K.M (double K K.E K.D)) <| .seq (fprogB K.M (double K K.D K.E)) <|
+def dbl2 (pa : Option AddFn) : Prog isa :=
+  .seq (winProg pa K.M (double K K.E K.D)) <| .seq (winProg pa K.M (double K K.D K.E)) <|
   .block [.movz .x .x2 1 2, .sub .x .x19 .x19 .x2, .lsr .x .x2 .x19 32]
 
 /-- `R = 16 R` but where it is `O`: into Jacobian coordinates in `E`, twice
 two doublings (counted in the high half of `x19`), and back. -/
-def jac : Prog isa :=
-  .seq (fprogB K.M (toJ K.S K.R (zeroPt K) K.E)) <|
+def jac (pa : Option AddFn) : Prog isa :=
+  .seq (winProg pa K.M (toJ K.S K.R (zeroPt K) K.E)) <|
   .seq (.block [.movz .x .x2 2 2, .add .x .x19 .x19 .x2]) <|
-  .seq (.loop (dbl2 K) (.nonzero .x .x2)) <|
-  fprogB K.M (fromJ K.S K.E (zeroPt K) K.R)
+  .seq (.loop (dbl2 K pa) (.nonzero .x .x2)) <|
+  winProg pa K.M (fromJ K.S K.E (zeroPt K) K.R)
 
 /-- `R = 16 R`. -/
-def quad : Prog isa := .seq (jac K) (.block (ySel K))
+def quad (pa : Option AddFn := none) : Prog isa := .seq (jac K pa) (.block (ySel K))
 
 /-- Iteration `j = x19 - 1`: `R = 16 R + [d_j]P`. -/
-def step (pa : Option (String × Nat) := none) : Prog isa :=
+def step (pa : Option AddFn := none) : Prog isa :=
   .seq (.block [decCounter]) <|
-  .seq (quad K) <|
+  .seq (quad K pa) <|
   .seq (.block (digit K.bits ++ select K ++ negY K.M K.neg K.zero K.E.y K.bits)) <|
   .seq (addP K.M K.S K.R K.E K.D pa) <|
   .block (copyPt K.M.n K.R K.D)
@@ -135,7 +149,7 @@ def init : List Instr :=
     [.movz .x .x19 (BitVec.ofNat 16 K.J) 0]
 
 /-- `[k]P` into `R`, for the table of the bits of `k + offset J` at `K.bits`. -/
-def window (pa : Option (String × Nat) := none) : Prog isa :=
+def window (pa : Option AddFn := none) : Prog isa :=
   .seq (build K pa) (.seq (.block (init K)) (.loop (step K pa) (.nonzero .x .x19)))
 
 end WinCfg

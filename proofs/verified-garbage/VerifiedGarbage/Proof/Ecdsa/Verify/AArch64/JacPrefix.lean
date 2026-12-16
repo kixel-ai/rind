@@ -88,9 +88,9 @@ def publicLoads (K : TCombCfg) : List Instr :=
   TCombCfg.directWords 0 K.E.x 0 K.M.n ++
   TCombCfg.directWords (8 * K.M.n) K.E.y K.one K.M.n ++ K.selZ
 
-def publicRest (K : TCombCfg) : Prog isa :=
+def publicRest (K : TCombCfg) (pa : Option AddFn) : Prog isa :=
   .seq (.block (negYW K.M K.w K.neg K.zero K.E.y K.bits)) <|
-  .seq (fprogB K.M (rcb3 K.S K.A K.E K.D)) <|
+  .seq (addP K.M K.S K.A K.E K.D pa) <|
   .block (copyPt K.M.n K.A K.D)
 
 /-- Split the first block while preserving its continuation. -/
@@ -121,20 +121,20 @@ def PublicStepPre (K : TCombCfg) (base T : Addr) (size k j : Nat) (s : State) : 
     ∀ t < K.w * K.J, s.mem (off base (K.bits + t)) = if k.testBit t then 1 else 0
 
 /-- Taint checks for the parts separated at the public address. -/
-structure PublicChecks (K : TCombCfg) : Prop where
+structure PublicChecks (K : TCombCfg) (pa : Option AddFn) : Prop where
   init : ConstantTime isa (fun _ => True) (AArch64.Taint.Agree (Taint.ofRegs [.x0]))
     (.block K.init)
   head : ConstantTime isa (fun _ => True) (AArch64.Taint.Agree (Taint.ofRegs [.x0, .x19]))
     (.block (publicHead K))
   tail : ConstantTime isa (fun _ => True) (AArch64.Taint.Agree (Taint.ofRegs [.x0, .x19, .x16]))
-    (.seq (.block (publicLoads K)) (publicRest K))
+    (.seq (.block (publicLoads K)) (publicRest K pa))
 
 /-- The iteration has identical timing for the same public scalar, even
 when the other register and scratch values differ. -/
 theorem publicStep_ct {K : TCombCfg} {base T : Addr} {size k j : Nat}
-    (hL : TCombLay K size) (hj : 1 ≤ j) (hjn : j ≤ K.J) (hc : PublicChecks K) :
+    (hL : TCombLay K size) (hj : 1 ≤ j) (hjn : j ≤ K.J) {pa : Option AddFn} (hc : PublicChecks K pa) :
     RelCT isa (fun s₁ s₂ => PublicStepPre K base T size k j s₁ ∧
-      PublicStepPre K base T size k j s₂ ∧ s₁.sp = s₂.sp) (K.step true) (fun _ _ => True) := by
+      PublicStepPre K base T size k j s₂ ∧ s₁.sp = s₂.sp) (K.step true pa) (fun _ _ => True) := by
   have hh : RelCT isa (fun s₁ s₂ => PublicStepPre K base T size k j s₁ ∧
       PublicStepPre K base T size k j s₂ ∧ s₁.sp = s₂.sp)
       (.block (publicHead K)) (fun _ _ => True) := by
@@ -152,8 +152,8 @@ theorem publicStep_ct {K : TCombCfg} {base T : Addr} {size k j : Nat}
     (fun s₁ s₂ ⟨p₁, p₂, _⟩ =>
       ⟨publicHead_ok hL p₁.1 hj hjn p₁.2.1 p₁.2.2.1 p₁.2.2.2,
        publicHead_ok hL p₂.1 hj hjn p₂.2.1 p₂.2.2.1 p₂.2.2.2⟩)
-  have e : K.step true = .seq (.block (publicHead K ++ publicLoads K)) (publicRest K) := by
-    simp only [TCombCfg.step, TCombCfg.selectPublic, publicHead, publicLoads, publicRest, addP,
+  have e : K.step true pa = .seq (.block (publicHead K ++ publicLoads K)) (publicRest K pa) := by
+    simp only [TCombCfg.step, TCombCfg.stepWith, TCombCfg.selectPublic, publicHead, publicLoads, publicRest,
       ite_true, List.append_assoc, List.cons_append, List.nil_append]
   rw [e]
   apply block_append_seq_ct
@@ -172,18 +172,21 @@ theorem publicStep_ct {K : TCombCfg} {base T : Addr} {size k j : Nat}
 theorem publicLoop_ct {K : TCombCfg} {C : Spec.Weierstrass.Curve} {base T : Addr} {size k : Nat}
     {tbl : List (List (Nat × Nat))} (hL : TCombLay K size) (hA : CombA K.toComb) (hC : Law C)
     (hM3 : AM3 C) (hG : Spec.Weierstrass.onCurve C (Spec.Weierstrass.G C) = true)
-    (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n)) (hc : PublicChecks K)
+    (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n)) {pa : Option AddFn} (hc : PublicChecks K pa)
     {a₀ b₀ : State} (hsp : a₀.sp = b₀.sp)
     (hFa : TCombFixed K C base size a₀ k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl))
-    (hFb : TCombFixed K C base size b₀ k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl)) :
+    (hFb : TCombFixed K C base size b₀ k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl))
+    (hpa : AddOk K.M size (· ∈ combSlots K.toComb) K.S K.A K.E K.D pa)
+    (hra : AddReady base K.M a₀.mem K.S pa) (hrb : AddReady base K.M b₀.mem K.S pa)
+    (hfar : AddFar K.M K.S (tcombW K) pa) :
     RelCT isa (fun a b => TCombInv K C base size k T
       (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl) a₀ a K.J ∧
       TCombInv K C base size k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl) b₀ b K.J)
-      (.loop (K.step true) (.nonzero .x .x19)) (fun _ _ => True) := by
+      (.loop (K.step true pa) (.nonzero .x .x19)) (fun _ _ => True) := by
   let I := fun j a b => 1 ≤ j ∧ j ≤ K.J ∧
     TCombInv K C base size k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl) a₀ a j ∧
     TCombInv K C base size k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl) b₀ b j
-  have hstep : ∀ j, RelCT isa (I j) (K.step true) fun a b =>
+  have hstep : ∀ j, RelCT isa (I j) (K.step true pa) fun a b =>
       eval (.nonzero .x .x19) a = eval (.nonzero .x .x19) b ∧
       (eval (.nonzero .x .x19) a = some false → True) ∧
       (eval (.nonzero .x .x19) a = some true → ∃ m < j, I m a b) := by
@@ -195,8 +198,8 @@ theorem publicLoop_ct {K : TCombCfg} {C : Spec.Weierstrass.Curve} {base T : Addr
             ⟨⟨ia.scr, ia.x19, ia.tsym, ia.bits⟩, ⟨ib.scr, ib.x19, ib.tsym, ib.bits⟩,
               ia.keep.sp.trans (hsp.trans ib.keep.sp.symm)⟩) (fun _ _ h => h)
         have hw := h.wp (fun a b ⟨_, _, ia, ib⟩ =>
-          ⟨tstep_ok (publicLookup := true) hL hA hC hM3 hG hV hpn hFa hj hjn ia (pa := none) trivial trivial trivial,
-           tstep_ok (publicLookup := true) hL hA hC hM3 hG hV hpn hFb hj hjn ib (pa := none) trivial trivial trivial⟩)
+          ⟨tstep_ok (publicLookup := true) hL hA hC hM3 hG hV hpn hFa hj hjn ia (pa := pa) hpa hra hfar,
+           tstep_ok (publicLookup := true) hL hA hC hM3 hG hV hpn hFb hj hjn ib (pa := pa) hpa hrb hfar⟩)
         refine hw.mono (fun _ _ h => h) fun a b ⟨_, ⟨ia, xa⟩, ⟨ib, xb⟩⟩ => ?_
         refine ⟨by simp only [eval, State.read, xa, xb], fun _ => trivial, fun ht => ?_⟩
         have hz : j - 1 ≠ 0 := by
@@ -213,14 +216,17 @@ theorem publicLoop_ct {K : TCombCfg} {C : Spec.Weierstrass.Curve} {base T : Addr
 theorem publicComb_ct {K : TCombCfg} {C : Spec.Weierstrass.Curve} {base T : Addr} {size k : Nat}
     {tbl : List (List (Nat × Nat))} (hL : TCombLay K size) (hA : CombA K.toComb) (hC : Law C)
     (hM3 : AM3 C) (hG : Spec.Weierstrass.onCurve C (Spec.Weierstrass.G C) = true)
-    (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n)) (hc : PublicChecks K) :
+    (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n)) {pa : Option AddFn} (hc : PublicChecks K pa)
+    (hpa : AddOk K.M size (· ∈ combSlots K.toComb) K.S K.A K.E K.D pa)
+    (hfar : AddFar K.M K.S (tcombW K) pa) :
     RelCT isa (fun a b => Scr a base size ∧ Scr b base size ∧ a.sp = b.sp ∧
       ModOkA K.M size C.p a.mem base ∧ ModOkA K.M size C.p b.mem base ∧
       TCombFixed K C base size a k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl) ∧
-      TCombFixed K C base size b k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl))
-      (K.comb true) (fun _ _ => True) := by
+      TCombFixed K C base size b k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl) ∧
+      AddReady base K.M a.mem K.S pa ∧ AddReady base K.M b.mem K.S pa)
+      (K.comb true pa) (fun _ _ => True) := by
   intro a b ta tb a' b' hp ea eb
-  obtain ⟨ha, hb, hsp, ma, mb, fa, fb⟩ := hp
+  obtain ⟨ha, hb, hsp, ma, mb, fa, fb, ra, rb⟩ := hp
   obtain ⟨_, ia, eia, hia⟩ := tcomb_init_ok hL hA hV hpn ha ma fa
   obtain ⟨_, ib, eib, hib⟩ := tcomb_init_ok hL hA hV hpn hb mb fb
   cases ea with
@@ -233,7 +239,7 @@ theorem publicComb_ct {K : TCombCfg} {C : Spec.Weierstrass.Curve} {base T : Addr
         simp only [Taint.mem_ofRegs, List.mem_singleton] at hr
         subst hr
         exact ha.x0.trans hb.x0.symm⟩ ea₁ eb₁
-      obtain ⟨hu, _⟩ := publicLoop_ct hL hA hC hM3 hG hV hpn hc hsp fa fb
+      obtain ⟨hu, _⟩ := publicLoop_ct hL hA hC hM3 hG hV hpn hc hsp fa fb hpa ra rb hfar
         _ _ _ _ _ _ ⟨hia, hib⟩ ea₂ eb₂
       exact ⟨by rw [ht, hu], trivial⟩
 
@@ -242,7 +248,6 @@ end VG.Proof.Weierstrass.AArch64
 end
 
 end
-
 
 /-! ## `Timing` -/
 
@@ -284,12 +289,13 @@ theorem mid_publicU {c : Cfg} {s₀ s : State} {base : Addr} {g : Reg → BitVec
 /-- The state needed at the public comb boundary. -/
 def CombReady (c : Cfg) (s₀ s : State) : Prop :=
   Scr s (s₀.gpr .x3) size ∧ ModOkA c.combCfg.M size c.C.p s.mem (s₀.gpr .x3) ∧
-    TCombFixed c.combCfg c.C (s₀.gpr .x3) size s (publicU c s₀) (s₀.syms c.tsym) c.combWords
+    TCombFixed c.combCfg c.C (s₀.gpr .x3) size s (publicU c s₀) (s₀.syms c.tsym) c.combWords ∧
+    AddReady (s₀.gpr .x3) c.combCfg.M s.mem c.combCfg.S c.padd
 
 /-- Build the bit table and recover the fixed-base comb's precondition. -/
 theorem bits_combReady (hc : CfgOk c) {s₀ s : State} {g : Reg → BitVec 64}
     (hM : Mid c s₀ (s₀.gpr .x3) g s) (hTP : TblPre c s₀ (s₀.syms c.tsym) (s₀.gpr .x3)) :
-    WP isa (bits (c.sl U) (bitsAt c.n 0) (8 * c.n)) s (CombReady c s₀) := by
+    WP isa (.seq (bits (c.sl U) (bitsAt c.n 0) (8 * c.n)) c.preparePadd) s (CombReady c s₀) := by
   let base := s₀.gpr .x3
   have h0 := hc.n0
   have h7 := hc.n10
@@ -297,10 +303,10 @@ theorem bits_combReady (hc : CfgOk c) {s₀ s : State} {g : Reg → BitVec 64}
   have hp3 := hc.p_ge
   have F := hM.fixed
   have hmont : ∀ x, c.mont x < c.C.p := fun x => Nat.mod_lt _ (by omega_using [hp3])
-  refine WP.mono_syms (bits_ok hM.scr h0 (by omega_using [h7]) (sl_le c h7 (i := U) (by decide))
+  refine WP.seq (WP.mono_syms (bits_ok hM.scr h0 (by omega_using [h7]) (sl_le c h7 (i := U) (by decide))
     (tbl_le h7) (sl_lt4096 h0 h7 (i := U) (by decide)) (by have := bitsAt0_le c h7; omega_using [this])
     (Or.inl (by have := sl_below_bits c (i := U) (by decide) 0 0; omega_using [this])))
-    fun s₁ ⟨b₁, k₁, O₁⟩ sy₁ => ?_
+    fun s₁ ⟨b₁, k₁, O₁⟩ sy₁ => ?_)
   have hs₁ := hM.scr.of_keepRegs k₁ (by decide)
   have U₁ : Unch base [(bitsAt c.n 0, 64 * c.n)] s.mem s₁.mem := O₁.unch
   have F₁ := F.unch h7 hn (fixedOk_tbl 0) U₁
@@ -308,7 +314,8 @@ theorem bits_combReady (hc : CfgOk c) {s₀ s : State} {g : Reg → BitVec 64}
   have hTM₁ : TblMem s₁ (s₀.syms c.tsym) c.combWords :=
     TblMem.of_unch hTM (by rw [k₁.rd, k₁.wr]) U₁ (fun w hw => by
       rw [List.mem_singleton.mp hw]; exact tbl_le h7) hout
-  refine ⟨hs₁, modP_of hc F₁.mp, ?_⟩
+  refine WP.mono (preparePadd_comb_ok hc.toBaseCfgOk (k := publicU c s₀) (T := s₀.syms c.tsym) hs₁ (modP_of hc F₁.mp) ?_)
+    fun t ⟨ht, _, _, Mt, Ft, rt⟩ => ⟨ht, Mt, Ft, rt⟩
   rw [← mid_publicU hM]
   refine ⟨?_, ?_, ?_, F₁.zero, ?_, wordsVal_lt _ _ _ _, by rw [sy₁, hM.syms]; rfl, hTM₁, hout⟩
   · show toM c.C.p (2 ^ (64 * c.n)) (wordsVal s₁.mem base (c.sl AP) c.n) = _
@@ -334,13 +341,13 @@ def verifyPrefix (c : Cfg) : Prog isa :=
   .seq (Impl.Ecdh.AArch64.Cfg.validate c) <|
   .seq (Impl.Ecdsa.Verify.AArch64.Cfg.scalars c) <| .seq c.nPow <|
   .seq (Impl.Ecdsa.Verify.AArch64.Cfg.uv c) <|
-  .seq (bits (c.sl U) (bitsAt c.n 0) (8 * c.n)) (.block [])
+  .seq (bits (c.sl U) (bitsAt c.n 0) (8 * c.n)) (.seq c.preparePadd (.block []))
 
 /-- After the public comb. -/
 def verifySuffixWithWindow (c : Cfg) (window : Prog isa) : Prog isa :=
   .seq (.seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.save c))
-    (.seq c.preparePadd (.seq (c.winPrep (c.sl V))
-      (.seq window (Impl.Ecdsa.Verify.AArch64.Cfg.sum c)))))
+    (.seq (c.winPrep (c.sl V))
+      (.seq window (Impl.Ecdsa.Verify.AArch64.Cfg.sum c))))
     (Impl.Ecdsa.Verify.AArch64.Cfg.tail c)
 
 def verifySuffix (c : Cfg) : Prog isa :=
@@ -349,13 +356,13 @@ def verifySuffix (c : Cfg) : Prog isa :=
 theorem verifyPrefix_ok (hc : CfgOk c) {s₀ : State} (hp : VPre c s₀) :
     WP isa (verifyPrefix c) s₀ (CombReady c s₀) := by
   refine front_ok hc hp fun g s₁ _ hF => mid_ok hc hF fun s₂ hM => ?_
-  exact WP.seq (WP.mono (bits_combReady hc hM hp.tbl) fun _ h => WP.block_nil h)
+  exact WP.seq (WP.mono (WP.seq_iff.mp (bits_combReady hc hM hp.tbl)) fun _ h => WP.seq (WP.mono h fun _ h => WP.block_nil h))
 
 /-- Splitting a full execution at the public lookup, preserving its trace. -/
 theorem verify_cutWithWindow {c : Cfg} {window : Prog isa} {s s' : State} {t : List Leak}
     (he : Exec isa (Impl.Ecdsa.Verify.AArch64.Cfg.verifyWithWindow c window) s t s') :
     ∃ a b tp tc ts, Exec isa (verifyPrefix c) s tp a ∧
-      Exec isa (c.combCfg.comb true) a tc b ∧ Exec isa (verifySuffixWithWindow c window) b ts s' ∧
+      Exec isa (c.combCfg.comb true c.padd) a tc b ∧ Exec isa (verifySuffixWithWindow c window) b ts s' ∧
       t = tp ++ tc ++ ts := by
   cases he with
   | seq e0 h => cases h with
@@ -369,17 +376,18 @@ theorem verify_cutWithWindow {c : Cfg} {window : Prog isa} {s s' : State} {t : L
                   | seq ep h =>
                     cases ep with
                     | seq eb h => cases h with
+                     | seq epa h => cases h with
                       | seq ec er =>
                         have nil : ∀ a : State, Exec isa (.block []) a [] a := fun _ => .block rfl
                         have epre := Exec.seq e0 (.seq e1 (.seq e2 (.seq e3 (.seq e4 (.seq e5
-                          (.seq e6 (.seq e7 (.seq eb (nil _)))))))))
+                          (.seq e6 (.seq e7 (.seq eb (.seq epa (nil _))))))))))
                         refine ⟨_, _, _, _, _, epre, ec, .seq er h, ?_⟩
                         simp only [List.append_nil, List.append_assoc]
 
 theorem verify_cut {c : Cfg} {s s' : State} {t : List Leak}
     (he : Exec isa (Impl.Ecdsa.Verify.AArch64.Cfg.verify c) s t s') :
     ∃ a b tp tc ts, Exec isa (verifyPrefix c) s tp a ∧
-      Exec isa (c.combCfg.comb true) a tc b ∧ Exec isa (verifySuffix c) b ts s' ∧
+      Exec isa (c.combCfg.comb true c.padd) a tc b ∧ Exec isa (verifySuffix c) b ts s' ∧
       t = tp ++ tc ++ ts := verify_cutWithWindow he
 
 /-- The shared contract makes the scalar, pointers and table address public. -/
@@ -388,7 +396,7 @@ def VerifyPublic (c : Cfg) (a b : State) : Prop :=
     a.syms c.tsym = b.syms c.tsym ∧ publicU c a = publicU c b
 
 structure VerifyChecks (c : Cfg) (window : Prog isa := WinCfg.window (winQ c) c.padd) : Prop where
-  comb : PublicChecks c.combCfg
+  comb : PublicChecks c.combCfg c.padd
   before : ConstantTime isa (fun _ => True)
     (AArch64.Taint.Agree (Taint.ofRegs [.x0, .x1, .x2, .x3])) (verifyPrefix c)
   after : ConstantTime isa (fun _ => True)
@@ -411,14 +419,15 @@ theorem verify_public_ctWithWindow (window : Prog isa) (hc : CfgOk c) (hC : Law 
   have base : s₁.gpr .x3 = s₂.gpr .x3 := pub.2 .x3 (by decide)
   have sp : a₁.sp = a₂.sp := (Exec.rdwr ep₁).2.2.trans (pub.1.trans (Exec.rdwr ep₂).2.2.symm)
   have second : Scr a₂ (s₁.gpr .x3) size ∧ ModOkA c.combCfg.M size c.C.p a₂.mem (s₁.gpr .x3) ∧
-      TCombFixed c.combCfg c.C (s₁.gpr .x3) size a₂ (publicU c s₁) (s₁.syms c.tsym) c.combWords := by
+      TCombFixed c.combCfg c.C (s₁.gpr .x3) size a₂ (publicU c s₁) (s₁.syms c.tsym) c.combWords ∧
+      AddReady (s₁.gpr .x3) c.combCfg.M a₂.mem c.combCfg.S c.padd := by
     rw [base, scalar, sym]; exact ready₂
   have hh := publicComb_ct (tcombLay hc.toBaseCfgOk) (combA hc.toBaseCfgOk) hC hc.am3 hc.onG (tcombVals hc.toBaseCfgOk hC hT)
-    hc.p_lt checks.comb _ _ _ _ _ _
-    ⟨ready₁.1, second.1, sp, ready₁.2.1, second.2.1, ready₁.2.2, second.2.2⟩ ec₁ ec₂
+    hc.p_lt checks.comb (combAddOk hc.toBaseCfgOk) (combFar c) _ _ _ _ _ _
+    ⟨ready₁.1, second.1, sp, ready₁.2.1, second.2.1, ready₁.2.2.1, second.2.2.1, ready₁.2.2.2, second.2.2.2⟩ ec₁ ec₂
   have wpComb := fun {s₀ a : State} (h : CombReady c s₀ a) =>
     tcomb_ok (publicLookup := true) (tcombLay hc.toBaseCfgOk) (combA hc.toBaseCfgOk) hC hc.am3 hc.onG
-      (tcombVals hc.toBaseCfgOk hC hT) hc.p_lt h.1 h.2.1 h.2.2 (pa := none) trivial trivial trivial
+      (tcombVals hc.toBaseCfgOk hC hT) hc.p_lt h.1 h.2.1 h.2.2.1 (pa := c.padd) (combAddOk hc.toBaseCfgOk) h.2.2.2 (combFar c)
   obtain ⟨_, _, wc₁, keep₁, _⟩ := wpComb ready₁
   obtain ⟨_, _, wc₂, keep₂, _⟩ := wpComb ready₂
   obtain ⟨_, rfl⟩ := Exec.det ec₁ wc₁
@@ -430,13 +439,6 @@ theorem verify_public_ctWithWindow (window : Prog isa) (hc : CfgOk c) (hC : Law 
       rw [keep₁.gpr _ (x0_not_tcombClob hc.n10), keep₂.gpr _ (x0_not_tcombClob hc.n10),
         ready₁.1.x0, ready₂.1.x0, base]⟩ es₁ es₂
   rw [et₁, et₂, ht, hh.1, ht']
-
-
-theorem verify_public_ct (hc : CfgOk c) (hC : Law c.C)
-    (hT : CombOkW c.C Cfg.combW (Cfg.combJ c.n) c.tbl c.start)
-    (checks : VerifyChecks c) :
-    ConstantTime isa (VPre c) (VerifyPublic c) (Impl.Ecdsa.Verify.AArch64.Cfg.verify c) :=
-  verify_public_ctWithWindow _ hc hC hT checks
 
 end VG.Proof.Ecdsa.Verify.AArch64
 

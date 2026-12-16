@@ -328,32 +328,6 @@ open Gcm.X86_64.Stitch (CtxMode)
 
 variable (v : GcmImpl) {M : CtxMode} (B : BlkFn M)
 
-theorem sealM_mx : («seal» (v.withBlk B)).allInstrs (fun i => !loadsMxcsr i) = true := by
-  have e := B.encMx
-  have d := B.decMx
-  simp only [e, d, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.allInstrs, GcmImpl.withBlk, GcmImpl.callees, v.ctr.mxcsr, v.key.mxcsr, v.gh.mxcsr, Bool.true_and,
-    Bool.and_true]
-  decide +kernel
-
-theorem sealM_spSafe : («seal» (v.withBlk B)).all (fun i => !X86_64.isa.writesSp i) = true := by
-  have e := B.encSp
-  have d := B.decSp
-  simp only [e, d, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.all, GcmImpl.withBlk, GcmImpl.callees, v.ctr.spSafe, v.key.spSafe, v.gh.spSafe, Bool.true_and,
-    Bool.and_true]
-  decide +kernel
-
-theorem sealM_xdepth : («seal» (v.withBlk B)).x86_64Depth ≤ 24 := by
-  have e := B.encXd
-  have d := B.decXd
-  simp only [init, streamInit, streamAad, streamEncrypt, streamDecrypt, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, oneUndo, tagLenOk, recv, cmp, tagOut, copyTag, copyLoop, xorLoop, xorLoopG, minLen, j012, initState, Code.x86_64Depth, X86_64.Instr.frameBytes, List.length_cons, List.length_nil, GcmImpl.withBlk, GcmImpl.callees,
-    v.ctr.noStack, v.key.noStack, v.gh.noStack, Nat.max_le, ↓reduceIte, Bool.false_eq_true]
-  omega_using [e]
-
-theorem sealM_correct (s : State) (hs : (Proof.AesGcm.sealX86_64M M).pre s) :
-    ∃ t s', Exec isa («seal» (v.withBlk B)) s t s' ∧ abiPreserved s s' ∧ Proof.AesGcm.sealX86_64.post s s' := by
-  obtain ⟨t, s', he, hg, hp⟩ := sealM_wp v B hs
-  exact ⟨t, s', he, abiPreserved_of_exec (sealM_mx v B) he hg, hp⟩
-
 theorem openM_mx : («open» (v.withBlk B)).allInstrs (fun i => !loadsMxcsr i) = true := by
   have e := B.encMx
   have d := B.decMx
@@ -438,57 +412,6 @@ hash subkey. -/
 theorem powersRepr_of_zero {m : Mem} {p : Addr} (h : ∀ i < 128 * 8, m (p + BitVec.ofNat 64 i) = 0) :
     Spec.Gcm.PowersRepr m p :=
   Proof.AesGcm.powersRepr_congr (m₁ := fun _ => 0) h (powersRepr_zero p)
-
-/-- A state satisfying `vg_aes_gcm_seal_precomputed`'s precondition:
-`sealSat`, with a key context of 1024 bytes. -/
-def sealSatP : State :=
-  { sealSat with rd := [⟨0x1000, 1024⟩, ⟨0x2000, 0⟩, ⟨0x2100, 0⟩, ⟨0x8008, 32⟩] }
-
-/-- `vg_aes_gcm_seal_precomputed`'s contract, for any code that does what
-it says. -/
-theorem sealPCode_verified {c : Prog isa}
-    (hc : ∀ s, (Proof.AesGcm.sealX86_64M CtxMode.powers).pre s →
-      ∃ t s', Exec isa c s t s' ∧ abiPreserved s s' ∧ Proof.AesGcm.sealX86_64.post s s')
-    (hct : ConstantTime isa (Proof.AesGcm.sealX86_64M CtxMode.powers).pre Proof.AesGcm.sealX86_64.pub c) :
-    Verified X86_64.target c (Proof.AesGcm.sealPrecomputedScratchContract X86_64.abi 24) :=
-  Verified.of_correct hc hct
-    { pre := by
-        sig_implies_pre [Proof.AesGcm.sealPrecomputedScratchContract, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrecomputedPre, Proof.AesGcm.sealRoundsPost, Proof.AesGcm.sealX86_64M, Proof.AesGcm.sealX86_64,
-          Proof.AesGcm.sealPre, Proof.AesGcm.oneLay, Proof.AesGcm.onePub, CtxMode.powers, X86_64.abi,
-          Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.stk24, Proof.AesGcm.ret, Proof.AesGcm.rounds,
-          X86_64.stackArg, X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below,
-          X86_64.argRegs]
-      post := by
-        sig_implies_post [Proof.AesGcm.sealPrecomputedScratchContract, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrecomputedPre, Proof.AesGcm.sealRoundsPost, Proof.AesGcm.sealX86_64M, Proof.AesGcm.sealX86_64,
-          Proof.AesGcm.sealPre, Proof.AesGcm.oneLay, Proof.AesGcm.onePub, CtxMode.powers, X86_64.abi,
-          Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.stk24, Proof.AesGcm.ret, Proof.AesGcm.rounds,
-          X86_64.stackArg, X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below,
-          X86_64.argRegs]
-      pub := by
-        sig_implies_pub [Proof.AesGcm.sealPrecomputedScratchContract, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrecomputedPre, Proof.AesGcm.sealRoundsPost, Proof.AesGcm.sealX86_64M, Proof.AesGcm.sealX86_64,
-          Proof.AesGcm.sealPre, Proof.AesGcm.oneLay, Proof.AesGcm.onePub, CtxMode.powers, X86_64.abi,
-          Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.stk24, Proof.AesGcm.ret, Proof.AesGcm.rounds,
-          X86_64.stackArg, X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below,
-          X86_64.argRegs]
-      sat := ⟨sealSatP, by
-        sig_pre [Proof.AesGcm.sealPrecomputedScratchContract, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrecomputedPre, X86_64.abi, X86_64.argRegs, sealSatP, sealSat]
-        sig_and_intros
-        all_goals first
-          | rfl
-          | decide
-          | exact Region.disjoint_of_sep (by decide)
-          | (refine powersRepr_of_zero fun i hi => ?_
-             split
-             · next h => exfalso; bv_omega
-             · rfl)⟩ }
-
-theorem sealP_verified :
-    Verified X86_64.target («seal» (v.withBlk v.blkP)) (Proof.AesGcm.sealPrecomputedScratchContract X86_64.abi 24) :=
-  sealPCode_verified (sealM_correct v v.blkP) (sealM_ct v v.blkP)
 
 /-- A state satisfying `vg_aes_gcm_open_precomputed`'s precondition:
 `openSat`, with a key context of 1024 bytes. -/
@@ -622,44 +545,6 @@ theorem streamDecryptP_verified :
           | exact powersRepr_of_zero fun _ _ => rfl⟩ }
 
 /-! ### With their working space on the stack -/
-
-/-- A state satisfying `vg_aes_gcm_seal_precomputed`'s precondition, without
-the working space. -/
-def sealFrameSatP : State := { sealFrameSat with rd := [⟨0x1000, 1024⟩, ⟨0x2000, 0⟩, ⟨0x2100, 0⟩, ⟨0x8008, 24⟩] }
-
-theorem sealFrameSatP_pre : ∃ s, (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624).pre s := by
-  refine ⟨sealFrameSatP, ?_⟩
-  sig_pre [Proof.AesGcm.sealPrecomputedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedPre,
-    Proof.AesGcm.sealRoundsPost, X86_64.abi, X86_64.argRegs, sealFrameSatP, sealFrameSat, sealSat]
-  sig_and_intros
-  all_goals first
-    | rfl
-    | decide
-    | exact Region.disjoint_of_sep (by decide)
-    | (refine powersRepr_of_zero fun i hi => ?_
-       split
-       · next h => exfalso; bv_omega
-       · rfl)
-
-/-- `vg_aes_gcm_seal_precomputed` in its frame, for any code that meets the
-contract within it. -/
-theorem sealPCode_framed {c : Prog isa}
-    (hv : Verified X86_64.target c (Proof.AesGcm.sealPrecomputedScratchContract X86_64.abi 24))
-    (hsp : c.all (fun i => !X86_64.isa.writesSp i) = true) (hxd : c.x86_64Depth ≤ 24) :
-    Verified X86_64.target (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 c)
-      (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624) :=
-  X86_64.Verified.stackArgScratch (hpostOut := Proof.AesGcm.sealPrecomputedPostOut_local _) (sig := Proof.Gcm.sealPrecomputedSig) (nm := "work") (e := .u64)
-    (n := 320) (pre := Proof.Gcm.sealPrecomputedPre X86_64.abi.ptrBits)
-    (post := Proof.AesGcm.sealRoundsPost X86_64.abi.ptrBits) (wa := true) (stack := 24)
-    (bytes := 2600) hv (by decide) (by decide) (by decide)
-    hsp hxd (Proof.AesGcm.sealPrecomputedPre_local _)
-    (Proof.AesGcm.sealPrecomputedPost_local _) sealFrameSatP_pre
-
-theorem sealP_framed :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 («seal» (v.withBlk v.blkP)))
-      (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624) :=
-  sealPCode_framed (sealP_verified v) (sealM_spSafe v v.blkP) (sealM_xdepth v v.blkP)
 
 /-- A state satisfying `vg_aes_gcm_open_precomputed`'s precondition, without
 the working space. -/

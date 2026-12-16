@@ -28,7 +28,7 @@ open VG VG.X86_64 VG.Impl.X25519.X86_64
 
 /-- A row of a product, into the registers `r0`–`r4`. -/
 def rowR (a b i : Nat) (r0 r1 r2 r3 r4 : Reg) : List Instr :=
-  [.mov .rcx (.mem (sc (a + 8 * i))), .mov32 .rbp (.imm 0)] ++
+  [.mov .rcx (.mem (sc (a + 8 * i))), .alu32 .xor .rbp (.reg .rbp)] ++
     (mulStep r0 .rbp .rcx (.mem (sc (b + 8 * 0))) ++ (mulStep r1 .rbp .rcx (.mem (sc (b + 8 * 1))) ++
       (mulStep r2 .rbp .rcx (.mem (sc (b + 8 * 2))) ++ (mulStep r3 .rbp .rcx (.mem (sc (b + 8 * 3))) ++
         [.mov r4 (.reg .rbp)]))))
@@ -40,15 +40,15 @@ theorem row_eq (a b i : Nat) :
 
 /-- The start of a row: `rcx = a_i`, `rbp = 0`. -/
 theorem rowStart_ok {s : State} {base : Addr} (hs : Scr s base) {d : Nat} (hd : d + 8 ≤ 4096) :
-    WP isa (.block [.mov .rcx (.mem (sc d)), .mov32 .rbp (.imm 0)]) s fun s' =>
+    WP isa (.block [.mov .rcx (.mem (sc d)), .alu32 .xor .rbp (.reg .rbp)]) s fun s' =>
       s'.gpr .rcx = word s.mem base d ∧ s'.gpr .rbp = 0 ∧ Keeps [.rcx, .rbp] s s' := by
   apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc_sc hs hd, readSrc32,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc_sc hs hd, RegUpd.execAlu32_xor_self,
     Option.map_some, State.setReg32, RegUpd.gpr_setReg, ite_true, ite_false, reduceCtorEq,
     Option.some.injEq, exists_eq_left']
   refine ⟨by trivial, by trivial, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-  simp only [RegUpd.gpr_setReg, hr.1, hr.2, ite_false]
+  simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.1, hr.2, ite_false]
 
 /-- A row: `r0 + 2⁶⁴ r1 + 2¹²⁸ r2 + 2¹⁹² r3 + a_i · b`, into `r0`–`r4`. -/
 theorem rowR_ok {s : State} {base : Addr} (hs : Scr s base) {a b i : Nat}
@@ -402,17 +402,27 @@ theorem store4_ok {s : State} {base : Addr} (hs : Scr s base) {o : Nat} (ho : Sl
       (∀ r, s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr :=
   stores_ok hs ho _ _ _ _
 
+/-- `xor r, r`. -/
+theorem movZero_ok (s : State) (r : Reg) :
+    WP isa (.block [.alu32 .xor r (.reg r)]) s fun t => t.gpr r = 0 ∧ Keeps [r] s t := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self, State.setReg32,
+    RegUpd.gpr_setReg_self, BitVec.setWidth_zero, Option.some.injEq, exists_eq_left']
+  refine ⟨rfl, fun r' hr => ?_, rfl, rfl, rfl⟩
+  simp only [List.mem_singleton] at hr
+  rw [RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
+
 theorem zero4_ok (s : State) :
     WP isa (.block zero4) s fun s' =>
       s'.gpr .r8 = 0 ∧ s'.gpr .r9 = 0 ∧ s'.gpr .r10 = 0 ∧ s'.gpr .r11 = 0 ∧
       Keeps [.r8, .r9, .r10, .r11] s s' := by
   apply WP.of_runBlock
-  simp only [zero4, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
+  simp only [zero4, runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self, RegUpd.gpr_arithFlags,
     State.setReg32, RegUpd.gpr_setReg, ite_true, ite_false, reduceCtorEq, Option.some.injEq,
     exists_eq_left']
   refine ⟨rfl, rfl, rfl, rfl, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-  simp only [RegUpd.gpr_setReg, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2, ite_false]
+  simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2, ite_false]
 
 theorem row0 (a b : Nat) : row a b 0 = rowR a b 0 .r8 .r9 .r10 .r11 .r12 := row_eq a b 0
 theorem row1 (a b : Nat) : row a b 1 = rowR a b 1 .r9 .r10 .r11 .r12 .r13 := row_eq a b 1

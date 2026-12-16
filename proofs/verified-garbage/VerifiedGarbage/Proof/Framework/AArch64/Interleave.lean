@@ -83,7 +83,7 @@ def VOp.fp : VOp → Option Fp
   | .eor3 d n m a | .bcax d n m a => some (vecFp (vbit n ||| vbit m ||| vbit a) (vbit d))
   | .rax1 d n m | .xar d n m _ => some (vecFp (vbit n ||| vbit m) (vbit d))
   | .aese d n | .aesd d n => some (vecFp (vbit d ||| vbit n) (vbit d))
-  | .aesmc d n | .aesimc d n | .rev _ d n => some (vecFp (vbit n) (vbit d))
+  | .aesmc d n | .aesimc d n | .rev _ d n | .not d n => some (vecFp (vbit n) (vbit d))
   | .cmeq _ d n m => some (vecFp (vbit n ||| vbit m) (vbit d))
   | .bsel _ d n m => some (vecFp (vbit d ||| vbit n ||| vbit m) (vbit d))
   | _ => none
@@ -100,7 +100,7 @@ def fp (xb : Reg) : Instr → Option Fp
   | .addImm _ d n _ | .subImm _ d n _ | .lsr _ d n _ | .lsl _ d n _ | .ror _ d n _
   | .rev32 d n | .rev d n => some (regFp (gbit n) (gbit d))
   | .madd _ d n m a => some (regFp (gbit n ||| gbit m ||| gbit a) (gbit d))
-  | .movz _ d _ _ => some (regFp 0 (gbit d))
+  | .movz _ d _ _ | .movn _ d _ _ => some (regFp 0 (gbit d))
   | .movk _ d _ _ => some (regFp (gbit d) (gbit d))
   | .ldr sz t n off =>
     if n = xb then some ⟨gbit xb, gbit t, 0, 0, false, false, range off sz.bytes, 0, false⟩
@@ -112,6 +112,11 @@ def fp (xb : Reg) : Instr → Option Fp
     else some ⟨gbit n, 0, 0, vbit t, false, false, 0, 0, true⟩
   | .strq t n off =>
     if n = xb then some ⟨gbit xb, 0, vbit t, 0, false, false, 0, range off 16, false⟩ else none
+  | .ldp t1 t2 n off =>
+    if n = xb then some ⟨gbit xb, gbit t1 ||| gbit t2, 0, 0, false, false, range off 16, 0, false⟩
+    else some ⟨gbit n, gbit t1 ||| gbit t2, 0, 0, false, false, 0, 0, true⟩
+  | .stp t1 t2 n off =>
+    if n = xb then some ⟨gbit xb ||| gbit t1 ||| gbit t2, 0, 0, 0, false, false, 0, range off 16, false⟩ else none
   | .vop op => VOp.fp op
   | _ => none
 
@@ -280,6 +285,48 @@ theorem Frame.store {F : Fp} {s s' : State} {off n : Nat} {v : BitVec (8 * n)}
       sp := rfl, rd := rfl, wr := rfl, unknowns := rfl, syms := rfl, dit := rfl }
   · cases h
 
+theorem Frame.trans {F : Fp} {s s₁ s₂ : State} (h₁ : Frame xb F s s₁) (h₂ : Frame xb F s₁ s₂) (hb : s₁.gpr xb = s.gpr xb) :
+    Frame xb F s s₂ where
+  gpr r hr := (h₂.gpr r hr).trans (h₁.gpr r hr)
+  v r hr := (h₂.v r hr).trans (h₁.v r hr)
+  c h := (h₂.c h).trans (h₁.c h)
+  mem x hx := (h₂.mem x (by rw [hb]; exact hx)).trans (h₁.mem x hx)
+  sp := h₂.sp.trans h₁.sp
+  rd := h₂.rd.trans h₁.rd
+  wr := h₂.wr.trans h₁.wr
+  unknowns := h₂.unknowns.trans h₁.unknowns
+  syms := h₂.syms.trans h₁.syms
+  dit := h₂.dit.trans h₁.dit
+
+theorem store_gpr {s s' : State} {a : Addr} {n : Nat} {v : BitVec (8 * n)} (h : s.store a n v = some s') : s'.gpr = s.gpr := by
+  simp only [State.store] at h
+  split at h
+  · cases h; rfl
+  · cases h
+
+theorem store_eq {s s' : State} {a : Addr} {n : Nat} {v : BitVec (8 * n)} (h : s.store a n v = some s') :
+    InRegions s.wr a n ∧ s' = { s with mem := s.mem.write a n v } := by
+  simp only [State.store] at h
+  split at h
+  · cases h; exact ⟨by assumption, rfl⟩
+  · cases h
+
+theorem frame_stp {t1 t2 : Reg} {off : Nat} {s s' : State}
+    (he : exec (.stp t1 t2 xb off) s = some s') :
+    Frame xb ⟨gbit xb ||| gbit t1 ||| gbit t2, 0, 0, 0, false, false, 0, range off 16, false⟩ s s' := by
+  simp only [exec] at he
+  split at he
+  · cases e1 : s.store (s.gpr xb + BitVec.ofNat 64 off) 8 ((s.read .x t1).setWidth 64) with
+    | none => rw [e1] at he; cases he
+    | some s₁ =>
+      rw [e1, Option.bind_some] at he
+      have g1 := store_gpr e1
+      have f1 : Frame xb ⟨gbit xb ||| gbit t1 ||| gbit t2, 0, 0, 0, false, false, 0, range off 16, false⟩ s s₁ :=
+        Frame.store (fun o h1 h2 => by simp [testBit_range]; omega_using [h1, h2]) e1
+      have he' : s₁.store (s₁.gpr xb + BitVec.ofNat 64 (off + 8)) 8 ((s.read .x t2).setWidth 64) = some s' := by
+        rw [g1, BitVec.ofNat_add, ← BitVec.add_assoc]; exact he
+      exact f1.trans (Frame.store (fun o h1 h2 => by simp [testBit_range]; omega_using [h1, h2]) he') (congrFun g1 xb)
+  · cases he
 
 theorem VOp.frame {op : VOp} {F : Fp} (hf : VOp.fp op = some F) {s s' : State}
     (he : (op.eval s).map (fun (p : VReg × BitVec 128) => s.setV p.1 p.2) = some s') : Frame xb F s s' := by
@@ -302,6 +349,30 @@ theorem frame {i : Instr} {F : Fp} (hf : fp xb i = some F) {s s' : State} (he : 
     Frame xb F s s' := by
   cases i <;> simp only [fp, reduceCtorEq] at hf
   case vop op => exact VOp.frame hf he
+  case stp t1 t2 n off =>
+    split at hf
+    · rename_i hn; subst hn; cases hf; exact frame_stp he
+    · cases hf
+  case ldp t1 t2 n off =>
+    split at hf <;> cases hf <;>
+    · simp only [exec] at he
+      split at he
+      · cases e1 : s.load (s.gpr n + BitVec.ofNat 64 off) 8 with
+        | none => rw [e1] at he; cases he
+        | some v1 =>
+          cases e2 : s.load (s.gpr n + BitVec.ofNat 64 off + 8) 8 with
+          | none => rw [e1, e2] at he; cases he
+          | some v2 =>
+            rw [e1, e2] at he
+            simp only [Option.bind_some, Option.map_some, Option.some.injEq] at he
+            subst he
+            exact {
+              gpr := fun r hr => by
+                simp only [Nat.testBit_or, testBit_gbit, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hr
+                simp only [State.write, hr.1, hr.2, ite_false]
+              v := fun _ _ => rfl, c := fun _ => rfl, mem := fun _ _ => rfl, sp := rfl, rd := rfl, wr := rfl,
+              unknowns := rfl, syms := rfl, dit := rfl }
+      · cases he
   all_goals first
     | (cases hf; simp only [exec, Option.some.injEq] at he; subst he
        first
@@ -740,6 +811,20 @@ theorem det_movz {sz : Size} {d : Reg} {imm : BitVec 16} {hw : Nat} {F : Fp} (hf
     simp only [exec, hcond, ite_true]
   · cases he
 
+theorem det_movn {sz : Size} {d : Reg} {imm : BitVec 16} {hw : Nat} {F : Fp} (hf : fp xb (.movn sz d imm hw) = some F) :
+    Det xb (.movn sz d imm hw) F := by
+  intro s t h s' he
+  simp only [fp, Option.some.injEq] at hf
+  subst hf
+  simp only [exec] at he
+  split at he
+  · rename_i hcond
+    simp only [Option.some.injEq] at he
+    subst he
+    refine ⟨_, ?_, Writes.write (t := t) _ _ _ (fun r hr => only_gbit hr) rfl rfl rfl⟩
+    simp only [exec, hcond, ite_true]
+  · cases he
+
 theorem det_movk {sz : Size} {d : Reg} {imm : BitVec 16} {hw : Nat} {F : Fp} (hf : fp xb (.movk sz d imm hw) = some F) :
     Det xb (.movk sz d imm hw) F := by
   intro s t h s' he
@@ -875,6 +960,108 @@ theorem det_ldrq {r : VReg} {n : Reg} {off : Nat} {F : Fp} (hf : fp xb (.ldrq r 
         subst he
         exact ⟨_, rfl, Writes.setV (t := t) _ _ (fun r hr => only_vbit hr) rfl rfl rfl⟩
 
+theorem det_ldp {t1 t2 n : Reg} {off : Nat} {F : Fp} (hf : fp xb (.ldp t1 t2 n off) = some F) :
+    Det xb (.ldp t1 t2 n off) F := by
+  intro s t h s' he
+  simp only [fp] at hf
+  split at hf
+  · rename_i hn; subst hn
+    simp only [Option.some.injEq] at hf
+    subst hf
+    have l1 := load_congr (off := off) (n := 8) h (fun o h1 h2 => by simp [testBit_range]; omega_using [h1, h2])
+    have l2 : s.load (s.gpr n + BitVec.ofNat 64 off + 8) 8 = t.load (t.gpr n + BitVec.ofNat 64 off + 8) 8 := by
+      have := load_congr (off := off + 8) (n := 8) h (fun o h1 h2 => by simp [testBit_range]; omega_using [h1, h2])
+      rwa [BitVec.ofNat_add, ← BitVec.add_assoc, ← BitVec.add_assoc] at this
+    simp only [exec] at he ⊢
+    split at he
+    · rename_i hc
+      rw [ite_eq_left_iff.mpr fun h => absurd hc h]
+      rw [l1, l2] at he
+      cases e1 : t.load (t.gpr n + BitVec.ofNat 64 off) 8 with
+      | none => rw [e1] at he; cases he
+      | some v1 =>
+        cases e2 : t.load (t.gpr n + BitVec.ofNat 64 off + 8) 8 with
+        | none => rw [e1, e2] at he; cases he
+        | some v2 =>
+          rw [e1, e2] at he
+          simp only [Option.bind_some, Option.map_some, Option.some.injEq] at he ⊢
+          subst he
+          refine ⟨_, rfl, fun r hr => ?_, fun r hr => by simp at hr, fun c => by simp at c, fun o ho => by simp at ho⟩
+          simp only [Nat.testBit_or, testBit_gbit, Bool.or_eq_true, decide_eq_true_eq] at hr
+          simp only [State.write]
+          rcases hr with rfl | rfl <;> simp
+    · cases he
+  · simp only [Option.some.injEq] at hf
+    subst hf
+    have hn' : s.gpr n = t.gpr n := h.gpr n (by simp)
+    have hm : s.mem = t.mem := h.any rfl
+    have hl : ∀ a k, t.load a k = s.load a k := fun a k => by simp only [State.load, hm, h.rd, h.wr]
+    simp only [exec, hl, hn'] at he ⊢
+    split at he
+    · rename_i hc
+      rw [ite_eq_left hc]
+      cases e1 : s.load (t.gpr n + BitVec.ofNat 64 off) 8 with
+      | none => rw [e1] at he; cases he
+      | some v1 =>
+        cases e2 : s.load (t.gpr n + BitVec.ofNat 64 off + 8) 8 with
+        | none => rw [e1, e2] at he; cases he
+        | some v2 =>
+          rw [e1, e2] at he
+          simp only [Option.bind_some, Option.map_some, Option.some.injEq] at he ⊢
+          subst he
+          refine ⟨_, rfl, fun r hr => ?_, fun r hr => by simp at hr, fun c => by simp at c, fun o ho => by simp at ho⟩
+          simp only [Nat.testBit_or, testBit_gbit, Bool.or_eq_true, decide_eq_true_eq] at hr
+          simp only [State.write]
+          rcases hr with rfl | rfl <;> simp
+    · cases he
+
+theorem det_stp {t1 t2 n : Reg} {off : Nat} {F : Fp} (hf : fp xb (.stp t1 t2 n off) = some F) :
+    Det xb (.stp t1 t2 n off) F := by
+  intro s t h s' he
+  simp only [fp] at hf
+  split at hf
+  · rename_i hn; subst hn
+    simp only [Option.some.injEq] at hf
+    subst hf
+    have r1 : s.read .x t1 = t.read .x t1 := by simp only [State.read]; rw [h.gpr t1 (by simp [Nat.testBit_or])]
+    have r2 : s.read .x t2 = t.read .x t2 := by simp only [State.read]; rw [h.gpr t2 (by simp [Nat.testBit_or])]
+    simp only [exec] at he ⊢
+    split at he
+    · rename_i hc
+      rw [ite_eq_left_iff.mpr fun h => absurd hc h]
+      cases e1 : s.store (s.gpr n + BitVec.ofNat 64 off) 8 ((s.read .x t1).setWidth 64) with
+      | none => rw [e1] at he; cases he
+      | some s₁ =>
+        rw [e1, Option.bind_some] at he
+        obtain ⟨i1, rfl⟩ := store_eq e1
+        obtain ⟨i2, rfl⟩ := store_eq he
+        rw [← r1, ← r2, ← h.base]
+        simp only [State.store, ← h.wr, i1, ite_true, Option.bind_some]
+        simp only at i2
+        simp only [i2, ite_true]
+        refine ⟨_, rfl, fun r hr => by simp at hr, fun r hr => by simp at hr, fun c => by simp at c, fun o ho => ?_⟩
+        simp only [testBit_range, decide_eq_true_eq] at ho
+        simp only
+        by_cases hlo : o < off + 8
+        · rw [show s.gpr n + BitVec.ofNat 64 o = (s.gpr n + BitVec.ofNat 64 off) + BitVec.ofNat 64 (o - off) by
+            rw [BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_sub_cancel' ho.1]]
+          have nf : ∀ k < 8, (s.gpr n + BitVec.ofNat 64 off) + BitVec.ofNat 64 (o - off) ≠ s.gpr n + BitVec.ofNat 64 off + 8 + BitVec.ofNat 64 k :=
+            fun k hk e => by
+              rw [BitVec.add_assoc, ← BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_assoc,
+                show (8 : BitVec 64) = BitVec.ofNat 64 8 from rfl, ← BitVec.ofNat_add, ← BitVec.ofNat_add] at e
+              have e' := congrArg BitVec.toNat e
+              have := (s.gpr n).isLt
+              simp only [BitVec.toNat_ofNat, BitVec.toNat_add] at e'
+              omega
+          rw [write_frame _ _ _ _ _ nf, write_frame _ _ _ _ _ nf, write_at _ _ _ _ (by omega_using [ho.1, hlo]) (by decide),
+            write_at _ _ _ _ (by omega_using [ho.1, hlo]) (by decide)]
+        · rw [show s.gpr n + BitVec.ofNat 64 o = (s.gpr n + BitVec.ofNat 64 off + 8) + BitVec.ofNat 64 (o - off - 8) by
+            rw [BitVec.add_assoc, BitVec.add_assoc, show (8 : BitVec 64) = BitVec.ofNat 64 8 from rfl, ← BitVec.ofNat_add, ← BitVec.ofNat_add]
+            congr 2; omega_using [ho.1, hlo]]
+          rw [write_at _ _ _ _ (by omega_using [ho.2, hlo]) (by decide), write_at _ _ _ _ (by omega_using [ho.2, hlo]) (by decide)]
+    · cases he
+  · cases hf
+
 theorem det_rev32 {d n : Reg} {F : Fp} (hf : fp xb (.rev32 d n) = some F) : Det xb (.rev32 d n) F := by
   intro s t h s' he
   have hg := h.gpr
@@ -931,11 +1118,14 @@ theorem det {i : Instr} {F : Fp} (hf : fp xb i = some F) : Det xb i F := by
   case bicRor => exact det_bicRor hf
   case ror => exact det_ror hf
   case movz => exact det_movz hf
+  case movn => exact det_movn hf
   case movk => exact det_movk hf
   case str => exact det_str hf
   case strq => exact det_strq hf
   case ldr => exact det_ldr hf
   case ldrq => exact det_ldrq hf
+  case ldp => exact det_ldp hf
+  case stp => exact det_stp hf
   case rev32 => exact det_rev32 hf
   case rev => exact det_rev hf
   case vop => exact det_vop hf

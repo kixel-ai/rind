@@ -135,4 +135,36 @@ theorem Region.contains_off {r : Region} {T : Addr} {L d n : Nat} (h : r.Contain
   have := Nat.mod_le d (2 ^ 64)
   omega_using [h, hd]
 
+/-- Element `i` of `evens l` is element `2 i` of `l`. -/
+theorem evens_getD {α : Type} (d : α) : ∀ (l : List α) (i : Nat), (evens l).getD i d = l.getD (2 * i) d
+  | [], i => by simp [evens]
+  | [a], 0 => rfl
+  | [a], i + 1 => by simp [evens, Nat.mul_add]
+  | a :: b :: l, 0 => rfl
+  | a :: b :: l, i + 1 => by simpa [evens, Nat.mul_add] using evens_getD d l i
+
+theorem evens_length {α : Type} : ∀ l : List α, (evens l).length = (l.length + 1) / 2
+  | [] => by simp [evens]
+  | [a] => by simp [evens]
+  | a :: b :: l => by simp only [evens, List.length_cons, evens_length l]; omega
+
+/-- `oddRows tbl` is one table, of `(H + 1) / 2` entries for a first row of `H`. -/
+theorem oddRows_rows {tbl : List (List (Nat × Nat))} {J H : Nat} (hJ : tbl.length = J)
+    (hH : ∀ j < J, (tbl.getD j []).length = H) (hJ0 : 0 < J) :
+    ∀ j < 1, ((oddRows tbl).getD j []).length = (H + 1) / 2 := by
+  intro j hj
+  obtain rfl : j = 0 := by omega
+  have h := hH 0 hJ0
+  cases tbl with
+  | nil => simp at hJ; omega
+  | cons r _ => simp only [oddRows, List.headD_cons, List.getD_cons_zero, evens_length] at h ⊢; rw [h]
+
+/-- Entry `m` of `oddRows tbl` is entry `2 m` of `tbl`'s first row. -/
+theorem oddRows_combAt (tbl : List (List (Nat × Nat))) (m : Nat) :
+    combAt (oddRows tbl) 0 m = combAt tbl 0 (2 * m) := by
+  cases tbl with
+  | nil => simp [oddRows, combAt, evens]
+  | cons r _ => simp only [oddRows, combAt, List.headD_cons, List.getD_cons_zero, evens_getD]
+
+
 end VG.Proof.Weierstrass

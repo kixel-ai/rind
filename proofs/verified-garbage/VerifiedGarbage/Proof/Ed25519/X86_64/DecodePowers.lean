@@ -455,12 +455,8 @@ open VG VG.X86_64 VG.Impl.Ed25519.X86_64
 open VG.Proof.X25519.X86_64 (Keeps clob)
 
 theorem tableIndexZero_ok (s : State) :
-    WP isa (.block [.movImm64 .rbx 0]) s fun t => t.gpr .rbx = 0 ∧ Keeps [.rbx] s t := by
-  apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.gpr_setReg_self,
-    Option.some.injEq, exists_eq_left']
-  refine ⟨trivial, fun r hr => ?_, rfl, rfl, rfl⟩
-  exact RegUpd.gpr_setReg_of_ne _ _ (by simpa only [List.mem_singleton] using hr)
+    WP isa (.block [.alu32 .xor .rbx (.reg .rbx)]) s fun t => t.gpr .rbx = 0 ∧ Keeps [.rbx] s t :=
+  VG.Proof.X25519.X86_64.movZero_ok s .rbx
 
 theorem pointTableWrite_ok {s : State} {base : Addr} (hs : Scratch s base)
     (o : Nat) (hlo : 768 ≤ o) (ho : o + 128 ≤ 8192) :
@@ -676,15 +672,6 @@ variable {fld : Arith} [EdArith fld]
 /-- `c` changes the slots by `f`, and keeps everything else but `rbx` and `clob`. -/
 def RSpec (base : Addr) (c : Prog isa) (f : Env → Env) : Prop :=
   ∀ s, Scratch s base → WP isa c s fun t => RbxKeep base s t ∧ env t.mem base = f (env s.mem base)
-
-theorem RSpec.seq {base : Addr} {c₁ c₂ : Prog isa} {f g : Env → Env} (h₁ : RSpec base c₁ f)
-    (h₂ : RSpec base c₂ g) : RSpec base (.seq c₁ c₂) fun e => g (f e) := fun s hs =>
-  WP.seq (WP.mono (h₁ s hs) fun _ ⟨k₁, e₁⟩ =>
-    WP.mono (h₂ _ (k₁.scratch hs)) fun _ ⟨k₂, e₂⟩ => ⟨k₁.trans k₂, by rw [e₂, e₁]⟩)
-
-theorem RSpec.ops (base : Addr) (ops : List FieldOp) :
-    RSpec base (.block (fieldCode fld ops)) (evalOps ops) := fun _ hs =>
-  WP.mono (fieldCodeWide_ok hs ops) fun _ ⟨k, e⟩ => ⟨RbxKeep.of_keep k, e⟩
 
 /-- Slots `o` and `o'` set to `v` and `v'`. -/
 abbrev upd2 (e : Env) (o o' : Slot) (v v' : Spec.X25519.Fe) : Env :=
@@ -989,14 +976,14 @@ theorem chain_rootPower (e : Env) (b b' : Spec.X25519.Fe) :
     Fun.update_apply, ↓reduceIte, chainVals, rootSteps, List.take, List.foldl, stepVals]
   exact ⟨rfl, rfl⟩
 
-/-- `rootPowerLoop2` in the scratch: A's power (of slot 2) into slot 15 and R's (of slot 3)
+/-- `rootPower2` in the scratch: A's power (of slot 2) into slot 15 and R's (of slot 3)
 into slot 19. -/
-theorem rootPowerLoop2_ok {s : State} {base : Addr} (hs : Scratch s base) :
-    WP isa (rootPowerLoop2 fld) s fun t => RbxKeep base s t ∧
+theorem rootPower2_ok {s : State} {base : Addr} (hs : Scratch s base) :
+    WP isa (rootPower2 fld) s fun t => RbxKeep base s t ∧
       env t.mem base 15 = Spec.X25519.pow (env s.mem base 2) ((Spec.X25519.P - 5) / 8) ∧
       env t.mem base 19 = Spec.X25519.pow (env s.mem base 3) ((Spec.X25519.P - 5) / 8) := by
   have hn := hs.nowrap
-  unfold rootPowerLoop2
+  unfold rootPower2
   -- `2^5 - 1`.
   refine WP.seq (WP.mono (fieldCodeWide_ok hs _) fun s₁ ⟨k₁, e₁⟩ => ?_)
   have hs₁ := hs.of_keep k₁
@@ -1079,43 +1066,6 @@ theorem rootPowerLoop2_ok {s : State} {base : Addr} (hs : Scratch s base) :
       (env s₃.mem base 21)).2, ← e₁, ← e₂, ← e₃, ← hl, ← I₅.x3, ← m₆, e₈, e₇]
     simp only [Fin.isValue, Fin.reduceEq, evalOps, List.foldl_cons, List.foldl_nil, evalOp, upd2,
       Fun.update_apply, ↓reduceIte]
-
-theorem rootPowerUnrolled2_spec (base : Addr) :
-    ∃ f, RSpec base (rootPowerUnrolled2 fld) f ∧ ∀ e, f e 15 = VG.Proof.Ed25519.rootPower (e 2) ∧
-      f e 19 = VG.Proof.Ed25519.rootPower (e 3) := by
-  refine ⟨_, (RSpec.ops base _).seq <| (RSpec.ops base _).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 5 (by decide) (by decide)).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 10 (by decide) (by decide)).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 20 (by decide) (by decide)).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 10 (by decide) (by decide)).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 50 (by decide) (by decide)).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 100 (by decide) (by decide)).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 50 (by decide) (by decide)).seq <| (RSpec.ops base _).seq <|
-    (sqn2_spec base (by decide) (by decide) 2 (by decide) (by decide)).seq (RSpec.ops base _),
-    fun e => ⟨?_, ?_⟩⟩
-  all_goals kernel_rfl
-
-/-- `rootPowerUnrolled2` in the scratch: A's power (of slot 2) into slot 15 and R's (of slot 3) into
-slot 19. -/
-theorem rootPowerUnrolled2_ok {s : State} {base : Addr} (hs : Scratch s base) :
-    WP isa (rootPowerUnrolled2 fld) s fun t => RbxKeep base s t ∧
-      env t.mem base 15 = Spec.X25519.pow (env s.mem base 2) ((Spec.X25519.P - 5) / 8) ∧
-      env t.mem base 19 = Spec.X25519.pow (env s.mem base 3) ((Spec.X25519.P - 5) / 8) := by
-  obtain ⟨f, hf, hv⟩ := rootPowerUnrolled2_spec (fld := fld) base
-  refine WP.mono (hf s hs) fun t ⟨k, e⟩ => ⟨k, ?_, ?_⟩
-  · rw [e, (hv _).1, VG.Proof.Ed25519.rootPower_eq]
-  · rw [e, (hv _).2, VG.Proof.Ed25519.rootPower_eq]
-
-/-- `rootPower2` in the scratch: A's power (of slot 2) into slot 15 and R's (of slot 3) into
-slot 19. -/
-theorem rootPower2_ok {s : State} {base : Addr} (hs : Scratch s base) :
-    WP isa (rootPower2 fld) s fun t => RbxKeep base s t ∧
-      env t.mem base 15 = Spec.X25519.pow (env s.mem base 2) ((Spec.X25519.P - 5) / 8) ∧
-      env t.mem base 19 = Spec.X25519.pow (env s.mem base 3) ((Spec.X25519.P - 5) / 8) := by
-  unfold rootPower2
-  split
-  · exact rootPowerLoop2_ok hs
-  · exact rootPowerUnrolled2_ok hs
 
 end VG.Proof.Ed25519.X86_64
 

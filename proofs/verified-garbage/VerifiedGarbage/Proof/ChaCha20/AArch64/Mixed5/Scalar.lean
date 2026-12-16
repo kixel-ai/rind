@@ -43,6 +43,6 @@ theorem keeps_vectors {is : List Instr} (hv : ∀ i ∈ is, vdstOf i = none)
     {s : State} {Q : State → Prop} (hp : WP isa (.block is) s Q) :
     WP isa (.block is) s fun u => Q u ∧ u.v = s.v ∧ u.sp = s.sp ∧ u.rd = s.rd ∧ u.wr = s.wr := by
   obtain ⟨t,u,he,hq⟩ := hp
-  refine ⟨t,u,he,hq,funext fun r => Exec.vec (fun i hi => by simp [hv i hi]) he,Exec.sp he,(Exec.regions he rfl).1,(Exec.regions he rfl).2.1⟩
+  refine ⟨t,u,he,hq,funext fun r => Exec.vec (c := .block is) (fun i hi => vclobbers_of_none (hv i hi) r) he,Exec.sp he,(Exec.regions he rfl).1,(Exec.regions he rfl).2.1⟩
 
 end VG.Proof.ChaCha20.AArch64.Mixed5

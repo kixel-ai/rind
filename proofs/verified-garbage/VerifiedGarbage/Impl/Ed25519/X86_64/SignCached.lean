@@ -49,7 +49,7 @@ def inputArgs (source count : Nat) : List Instr :=
     .mov .rdx (.mem (stk source)), .mov32 .rcx (.imm 32)] : List Instr) ++ scrPtr .r8 shaScratch
 
 def prefixArgs : List Instr :=
-  ([.mov .rdi (.mem (stk fScratch)), .mov32 .rsi (.imm 0)] : List Instr) ++
+  ([.mov .rdi (.mem (stk fScratch)), .alu32 .xor .rsi (.reg .rsi)] : List Instr) ++
     framePtr .rdx 32 ++ ([.mov32 .rcx (.imm 32)] : List Instr) ++ scrPtr .r8 shaScratch
 
 def messageArgs (count : Nat) : List Instr :=

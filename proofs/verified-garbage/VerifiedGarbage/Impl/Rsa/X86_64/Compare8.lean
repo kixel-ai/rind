@@ -21,7 +21,7 @@ def words (i n : Nat) : List Instr :=
 def block8 : List Instr := [cfFromRbp] ++ words 0 8 ++
   [cfToRbp,.alu .add .r14 (.imm 8),.alu .cmp .r14 (.reg .r12)]
 
-def loop8 : Prog isa := .seq (.block [.mov32 .r14 (.imm 0)]) (.loop (.block block8) .ne)
+def loop8 : Prog isa := .seq (.block [.alu32 .xor .r14 (.reg .r14)]) (.loop (.block block8) .ne)
 
 def code : Prog isa :=
   .seq (.block [.mov .rax (.reg .r12),.alu .and .rax (.imm 7),.alu .cmp .rax (.imm 0)])

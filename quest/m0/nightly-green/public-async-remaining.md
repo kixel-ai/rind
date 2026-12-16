@@ -8,23 +8,19 @@ Non-goals: migrating `sanitizers.yml`, `build.yml`'s `build`/`musl`/`android`, `
 
 ## Plan
 
-Decided 2026-12-12 (maintainer, `/quest-import` of [kixel-ai/rind#1863](https://github.com/kixel-ai/rind/issues/1863)): ✅ second phase of the Nix-backed `public-async` rollout after [public-async-canary](/quest/m0/nightly-green/public-async-canary.md), leaving Ubuntu/Docker-only jobs on hosted runners (rejected: single PR for all nine workflows; migrating non-Nix Ubuntu jobs to Nix shells).
+Decided 2026-12-12 (maintainer, `/quest-import` of [kixel-ai/rind#1863](https://github.com/kixel-ai/rind/issues/1863)): ✅ second phase of the Nix-backed `public-async` rollout after public-async-canary, leaving Ubuntu/Docker-only jobs on hosted runners (rejected: single PR for all nine workflows; migrating non-Nix Ubuntu jobs to Nix shells).
 
-- Apply the same upstream-`main` `runs-on` guard established in [public-async-canary](/quest/m0/nightly-green/public-async-canary.md) to:
+- Apply the same upstream-`main` `runs-on` guard established in public-async-canary to:
   - `check.yml` (`check`)
   - `miri.yml` (x86_64 jobs)
   - `x86-cpu.yml` (`build`, `check`)
   - `coverage.yml` (x86_64 `native` and `portable` matrix rows, keeping `ubuntu-24.04-arm` hosted)
   - `build.yml` (`wasm`, `qemu`, and `portable`)
   - `fuzz.yml` (`replay-x86_64-sde`)
-- Guard `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` with `if: runner.environment != 'self-hosted'` in `x86-cpu.yml`, `coverage.yml`, and `fuzz.yml` (`replay-x86_64-sde`). Nix installation already skips on self-hosted runners via `.github/actions/nix/action.yml` from [public-async-canary](/quest/m0/nightly-green/public-async-canary.md).
+- Guard `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` with `if: runner.environment != 'self-hosted'` in `x86-cpu.yml`, `coverage.yml`, and `fuzz.yml` (`replay-x86_64-sde`). Nix installation already skips on self-hosted runners via `.github/actions/nix/action.yml` from public-async-canary.
 - Verify Intel SDE compatibility inside `kx-async`'s nspawn container on the first `main` run of `x86-cpu.yml`, `coverage.yml` (x86 native), and `fuzz.yml` (`replay-x86_64-sde`); if SDE requires a privilege the container denies, keep those SDE jobs on hosted runners and document why.
 - Keep non-Nix jobs hosted (`x86-cpu.yml`'s `scope`, `coverage.yml`'s `gate`, `build.yml`'s `build`/`musl`/`android`, `sanitizers.yml`, and `fuzz.yml`'s `build`/`fuzz`/`fuzz-portable`), since `kx-async` is a NixOS container without `apt-get` or Docker and `scope`/`gate` invoke Python directly outside Nix.
 - Confirm every switched workflow's next `main` run completes on `public-async`, record before-and-after durations and any jobs kept hosted, and set `timeout-minutes` from the measured durations.
-
-## Required
-
-- [public-async-canary](/quest/m0/nightly-green/public-async-canary.md) - validates `public-async` routing, `.github/actions/nix` self-hosted guard, and merge-queue latency under proof load first
 
 ## Closes
 

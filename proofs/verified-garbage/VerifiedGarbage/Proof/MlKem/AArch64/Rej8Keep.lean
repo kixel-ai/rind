@@ -63,8 +63,8 @@ namespace VG.Proof.MlKem.AArch64.Rej8
 open VG VG.AArch64 VG.Proof.MlKem.AArch64
 
 def keepsConstants (i : Instr) : Bool := decide
-  (vdstOf i≠some .v16 ∧ vdstOf i≠some .v17 ∧ vdstOf i≠some .v19 ∧
-   vdstOf i≠some .v20 ∧ vdstOf i≠some .v21)
+  (vclobbers i .v16 = false ∧ vclobbers i .v17 = false ∧ vclobbers i .v19 = false ∧
+   vclobbers i .v20 = false ∧ vclobbers i .v21 = false)
 
 theorem Constants.exec {c : Prog isa} {s u : State} {tr : List Leak}
     (h : Constants s) (he : Exec isa c s tr u)

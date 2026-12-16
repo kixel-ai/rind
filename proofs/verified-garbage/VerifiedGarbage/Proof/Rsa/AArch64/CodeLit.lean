@@ -29,4 +29,6 @@ materialize_code Keys.CrtValues.main
 
 materialize_code RecoverDet.main
 
+materialize_code RecoverDet.mainCall
+
 end VG.Impl.Rsa.AArch64

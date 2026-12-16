@@ -44,16 +44,17 @@ def vBinOps : List VBinOp :=
     .vpunpckldq, .vpunpckhdq, .vpunpcklqdq, .vpunpckhqdq,
     .vpaddw, .vpsubw, .vpsubd, .vpmullw, .vpmulhw, .vpackssdw, .vpunpcklwd, .vpunpckhwd,
     .vpmaddwd, .vpmulhrsw, .vpcmpgtw, .vpacksswb, .vpsubq,
-    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpcmpeqd]
+    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpcmpeqd, .vpmuldq, .vpminud]
 def vVarOps : List VVarOp := [.vpsllvd, .vpsrlvd, .vpsllvq, .vpsrlvq]
 def zBinOps : List ZBinOp :=
   [.vpaddd, .vpxord, .vpunpckldq, .vpunpckhdq, .vpunpcklqdq, .vpunpckhqdq,
     .vpaddq, .vpmuludq, .vpandq, .vporq, .vpandnq,
-    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpshufb, .vpsubq]
+    .vaesenc, .vaesenclast, .vaesdec, .vaesdeclast, .vpshufb, .vpsubq, .vpmuldq, .vpsubd, .vpminud,
+    .vpaddw, .vpsubw, .vpmullw, .vpmulhw, .vpmaddwd]
 def zShiftOps : List ZShiftOp := [.vpsllq, .vpsrlq]
 def zKeyOps : List ZKeyOp := [.vpxord, .vaesenc, .vaesenclast, .vpaddd]
 def zBcstOps : List ZBcstOp := [.vpmuludq, .vpandq, .vporq]
-def eBinOps : List EBinOp := [.vpaddq, .vpsubq, .vpxorq, .vpandq, .vporq]
+def eBinOps : List EBinOp := [.vpaddq, .vpsubq, .vpxorq, .vpandq, .vporq, .vpshufb]
 def lens : List VLen := [.l128, .l256]
 def bools : List Bool := [false, true]
 
@@ -180,6 +181,9 @@ def single (line : String) : List Instr := Id.run do
     c := c ++ (do let mo ← mem "BYTE" d; let r ← r8 s; [.store8 mo r])
     c := c ++ (do let mo ← mem "WORD" d; let r ← r16 s; [.store16 mo r])
     c := c ++ (do let d ← r64 d; let v ← int64 s; [.movImm64 d v])
+    c := c ++ (do let d ← r64 d; let r ← r64 s; [.popcnt d r])
+    c := c ++ (do let d ← x d; let mo ← mem "QWORD" s; [.vmovqLoad d mo])
+    c := c ++ (do let d ← y d; let mo ← mem "QWORD" s; [.vpbroadcastqLoad d mo])
     c := c ++ (do let d ← x d; let mo ← mem "XMMWORD" s; [.movdquLoad d mo, .movdquTbl d mo tbl []])
     c := c ++ (do let mo ← mem "XMMWORD" d; let r ← x s; [.movdquStore mo r])
     c := c ++ (do let d ← r64 d; let r ← x s; [.movqR d r])
@@ -193,11 +197,15 @@ def single (line : String) : List Instr := Id.run do
                   else [])
     c := c ++ (do let d ← y d; let mo ← mem "XMMWORD" s; [.vbroadcasti128 d mo])
     c := c ++ (do let d ← r32 d; let (r, l) ← vlen s; [.vpmovmskb l d r])
-    c := c ++ (do let d ← z d; let mo ← mem "ZMMWORD" s; [.vmovdqu32Load d mo])
+    c := c ++ (do let d ← z d; let mo ← mem "ZMMWORD" s; [.vmovdqu32Load d mo, .vmovshdupLoad d mo])
     c := c ++ (do let mo ← mem "ZMMWORD" d; let r ← z s; [.vmovdqu32Store mo r])
     c := c ++ (do let d ← hz d; let mo ← mem "XMMWORD" s; [.vbroadcasti32x4H d mo])
     c := c ++ (do let d ← z d; let mo ← mem "XMMWORD" s; [.vbroadcasti32x4 d mo])
     c := c ++ (do let d ← z d; let mo ← mem "DWORD" s; [.vpbroadcastdZ d mo])
+    c := c ++ (do let d ← vz d; let mo ← mem "ZMMWORD" s; [.e5Load d mo])
+    c := c ++ (do let mo ← mem "ZMMWORD" d; let r ← vz s; [.e5Store mo r])
+    c := c ++ (do let d ← vz d; let mo ← mem "YMMWORD" s; [.e5Broadcast d mo])
+    c := c ++ (do let d ← vz d; let r ← vz s; [.e5op (.vmovdqa64 d r)])
     c := c ++ (do let d ← vy d; let mo ← mem "YMMWORD" s; [.evLoad d mo])
     c := c ++ (do let mo ← mem "YMMWORD" d; let r ← vy s; [.evStore mo r])
     c := c ++ (do let d ← vy d; let mo ← mem "QWORD" s; [.evBroadcastLoad d mo])
@@ -257,7 +265,7 @@ def single (line : String) : List Instr := Id.run do
     c := c ++ (do let d ← z d; let a ← z s; let b ← z t
                   (named zBinOps ZBinOp.name m).map (fun op => .zop (.zbin op d a b)) ++
                   [.zop (.vpmadd52 false d a b), .zop (.vpmadd52 true d a b), .zop (.vpermw d a b),
-                    .zop (.vpsrlvw d a b)])
+                    .zop (.vpsrlvw d a b), .zop (.vpermqv d a b), .zop (.vpermt2d d a b), .zop (.vprolvq d a b)])
     c := c ++ (do let d ← z d; let a ← z s; let b ← hz t
                   (named zKeyOps ZKeyOp.name m).map (fun op => .zop (.zbinH op d a b)))
     c := c ++ (do let d ← z d; let r ← z s; let n ← imm8 t
@@ -285,7 +293,7 @@ def single (line : String) : List Instr := Id.run do
                   [.e5op (.vpmadd52 false d a b), .e5op (.vpmadd52 true d a b)])
     c := c ++ (do let d ← vz d; let r ← vz s; let n ← imm8 t
                   (named zShiftOps ZShiftOp.name m).map (fun op => .e5op (.shift op d r n)) ++
-                  [.e5op (.vpermq d r n)])
+                  [.e5op (.vpermq d r n), .e5op (.vprorq d r n), .e5op (.vpsraq d r n)])
     c := c ++ (do let mo ← mem "YMMWORD" d; let r ← vz s; let n ← imm8 t; [.e5ExtractStore mo r n])
   | [d, s, t, u] =>
     c := c ++ (do let (d, l) ← vlen d; let (a, la) ← vlen s; let (b, lb) ← vlen t; let n ← imm8 u
@@ -298,6 +306,7 @@ def single (line : String) : List Instr := Id.run do
                   [.zop (.vpclmulqdq d a b n), .zop (.vshufi32x4 d a b n), .zop (.vpternlogd d a b n)])
     c := c ++ (do let d ← vy d; let a ← vy s; let b ← vy t; let n ← imm8 u
                   [.eop (.valignq d a b n), .eop (.vpternlogq d a b n)])
+    c := c ++ (do let d ← vz d; let a ← vz s; let b ← vz t; let n ← imm8 u; [.e5op (.vpternlogq d a b n)])
     c := c ++ (do let d ← vz d; let a ← vz s; let b ← vy t; let n ← imm8 u; [.e5op (.vinserti64x4 d a b n)])
     c := c ++ (do let d ← vz d; let a ← vz s; let mo ← mem "YMMWORD" t; let n ← imm8 u; [.e5InsertLoad d a mo n])
   | _ => pure ()
@@ -326,6 +335,8 @@ def candidates (lines : List String) : List Instr :=
           let mo := if a.endsWith " {k1}" then (a.dropEnd " {k1}".length).toString else a
           (do let k ← kr; let d ← named xregs XReg.zname dst; let mo ← mem "ZMMWORD" b
               [.kLoad k d mo, .kLoad8 k d mo]) ++
+          (do let k ← kr; let d ← named xregs XReg.zname dst; let r ← named xregs XReg.zname b
+              [.vpcompressw d k r]) ++
           (do let k ← kr; let mo ← mem "ZMMWORD" mo; let r ← named xregs XReg.zname b
               [.kStore mo k r, .kStore8 mo k r])
         | none => []
@@ -424,13 +435,13 @@ def Img.state (i : Img) (ret : Nat := 0) : State :=
     mxcsr := i.mxcsr
     mem := fun a =>
       let o := (a - BitVec.ofNat 64 dataBase).toNat
-      if o < dataLen then BitVec.ofNat 8 (data.get! o).toNat else 0
+      if o < data.size then BitVec.ofNat 8 (data.get! o).toNat else 0
     rd := []
-    wr := [window]
+    wr := [⟨window.base, windowLen + (data.size - dataLen)⟩]
     unknowns := fun n => if n = 0 then BitVec.ofNat 64 ret else 0
     syms := fun _ => 0 }
 
-private def snapshot (mem : Mem) : ByteArray := Id.run do
+private def snapshot (dataLen : Nat) (mem : Mem) : ByteArray := Id.run do
   let mut d := ByteArray.emptyWithCapacity dataLen
   for o in [0:dataLen] do
     d := d.push (mem (BitVec.ofNat 64 (dataBase + o))).toNat.toUInt8
@@ -455,8 +466,8 @@ def ofState (img : Img) (before s : State) (span : Option (MemOp × Nat) := none
       return d
     -- Most other instructions keep the same memory function. A new
     -- function gets a full comparison even for an unexpected write.
-    let after := Thunk.mk fun _ => snapshot s.mem
-    let same := withPtrEq before.mem s.mem (fun _ => snapshot before.mem == after.get)
+    let after := Thunk.mk fun _ => snapshot img.data.size s.mem
+    let same := withPtrEq before.mem s.mem (fun _ => snapshot img.data.size before.mem == after.get)
       (by intro h; simp [after, Thunk.get, h])
     return if same then img.data else after.get
   ({ gpr := regs.toArray.map s.gpr
@@ -676,7 +687,10 @@ def branchCase (c : Cond) : Gen (Option (Img × Bool)) := do
 `ret` returns; `i`, an indirect call, reads the target from a register
 (`callr`) or from memory (`callm`). -/
 def callCase (code : ByteArray) (i : Option Instr) : Gen (Option (Img × Img)) := do
+  -- Indirect calls can read [rsp+2200]. Give calls a full page,
+  -- keeping the 512-byte guards without doubling every directed case.
   let mut img ← randomImg
+  img := { img with data := img.data ++ (← bytes dataLen) }
   match i with
   | some (.callr r) => img := img.setReg r targetAddr
   | some (.callm m) =>
@@ -684,7 +698,9 @@ def callCase (code : ByteArray) (i : Option Instr) : Gen (Option (Img × Img)) :
     -- window with room for the return address the call pushes.
     if m.base != .rsp || m.index.isSome then
       img ← placeMem img m
-    img := img.poke (img.state.ea m).toNat targetAddr 8
+    let addr := (img.state.ea m).toNat
+    if addr < dataBase || addr + 8 > dataBase + img.data.size then return none
+    img := img.poke addr targetAddr 8
   | _ => pure ()
   let s := img.state (insnAddr + code.size)
   if let some i := i then
@@ -783,7 +799,14 @@ def blocks (kind : String) (lines : List String) (code : ByteArray) (n : Nat) :
         if (tblOffsets m).isEmpty then continue
       let some cases ← insnCases n (insnCase i)
         | return .error s!"{text}: the model faults in every state tried ({repr i})"
-      out := out ++ [({ text, kind := .insn, code, cases }, if vex then ["avxifma"] else i.requires)]
+      -- VEX and EVEX broadcasts print identically. Check both models,
+      -- routing even the AVX2 model to an EVEX-capable CPU for EVEX bytes.
+      let req := if vex then ["avxifma"] else
+        match i with
+        | .vpbroadcastqLoad .. | .evBroadcastLoad .. =>
+          if code[0]? == some 0x62 then ["avx512f", "avx512vl"] else ["avx2"]
+        | _ => i.requires
+      out := out ++ [({ text, kind := .insn, code, cases }, req)]
     if out.isEmpty then return .error s!"{text}: the model faults in every state tried"
     return .ok out
   | _, _ => return .error s!"{text}: unknown kind {kind}"

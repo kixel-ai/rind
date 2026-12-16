@@ -29,13 +29,13 @@ open VG.Impl.Scrub.X86_64 (VecLevel)
 /-- `vg_hmac_<hash>_init` over `H`, for a hash function of blocks of `B`
 bytes, as emitted: for a key of at most a block, HMAC's `init` with
 `H.stream.W + 6` words of working space; for a key of any length, its
-`init` for any key with `H.W + H.S` words, which it wipes. -/
+`init` for any key with `H.W + H.S` words, which the cleanup wipes. -/
 def hmacInit (lv : VecLevel) (B : Nat) (H : Hash) : Prog isa :=
   Impl.Pbkdf2.Md.X86_64.initEntry B
     (Impl.Scrub.X86_64.scrubAll lv 0 (16 + (8 + 8 * (H.stream.W + 6)))
       (Impl.StackScratch.X86_64.withStackScratch (8 + 8 * (H.stream.W + 6)) .r8 H.hmacInit))
     (Impl.Scrub.X86_64.scrubAll lv 0 (24 + (8 + 8 * (H.W + H.S)))
-      (Impl.StackScratch.X86_64.withStackScratchWiped (8 + 8 * (H.W + H.S)) .r8 (H.W + H.S) H.hmacInitAny))
+      (Impl.StackScratch.X86_64.withStackScratch (8 + 8 * (H.W + H.S)) .r8 H.hmacInitAny))
 
 /-- `vg_hmac_<hash>_finalize` over `H`, as emitted: HMAC's `finalize` with
 `H.W` words of working space. -/

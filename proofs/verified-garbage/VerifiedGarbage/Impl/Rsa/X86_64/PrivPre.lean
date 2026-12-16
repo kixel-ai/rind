@@ -56,7 +56,7 @@ def entry : List Instr :=
 zeros. -/
 def zeroPre : Prog isa :=
   .seq (.block [.mov .rcx (.reg .rsi), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx),
-      .alu .add .rcx (.reg .rcx), .mov .rsi (.mem (hdr sOut)), .mov32 .rax (.imm 0)])
+      .alu .add .rcx (.reg .rcx), .mov .rsi (.mem (hdr sOut)), .alu32 .xor .rax (.reg .rax)])
     (.loop (.block [.store8 (at0 .rsi) .rax, .alu .add .rsi (.imm 1), .alu .sub .rcx (.imm 1)]) .ne)
 
 /-- `r` doubled `k` times. -/
@@ -72,7 +72,7 @@ def bW : List Instr := [.mov .r12 (.mem (ws .r12 sW))] ++ dbl .r12 7
 /-- In a prime's workspace: `rcx := w_X K`, `K = ⌈w / w_X⌉` the chunks of
 `R² mod n`, the least multiple of `w_X` from `w` on. -/
 def chunkWords : List (Prog isa) :=
-  [.block ([.mov .rax (.mem (hdr sW))] ++ link), .block [.mov .r12 (.mem (ws .r12 sW)), .mov32 .rcx (.imm 0)],
+  [.block ([.mov .rax (.mem (hdr sW))] ++ link), .block [.mov .r12 (.mem (ws .r12 sW)), .alu32 .xor .rcx (.reg .rcx)],
    .loop (.block [.alu .add .rcx (.reg .rax), .alu .cmp .rcx (.reg .r12)]) .b]
 
 /-- `[sD] := A = 128 w_X + 64 w_X K`, compared with `128 w`. -/

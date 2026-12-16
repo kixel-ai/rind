@@ -27,13 +27,13 @@ open VG VG.X86_64 VG.Impl.X25519.X86_64
 abbrev foldA : List Instr :=
   [.mov32 .rax (.imm 38), .mul .r12, .mov .r13 (.reg .rax), .mov .r14 (.reg .rdx),
     .mov32 .rax (.imm 37), .mul .rbx, .alu .sub .r13 (.reg .rax), .alu .sbb .r14 (.reg .rdx),
-    .mov .r15 (.reg .r14), .shift .shr .r15 63, .mov32 .rax (.imm 0), .alu .sub .rax (.reg .r15)]
+    .mov .r15 (.reg .r14), .shift .shr .r15 63, .alu32 .xor .rax (.reg .rax), .alu .sub .rax (.reg .r15)]
 
 /-- `r8–r11 += w` (sign-extended), then the carry of that, as `±38`. -/
 abbrev foldB : List Instr :=
   [.alu .add .r8 (.reg .r13), .alu .adc .r9 (.reg .r14), .alu .adc .r10 (.reg .rax), .alu .adc .r11 (.reg .rax),
     .alu .sbb .rdx (.reg .rdx), .alu .and .rdx (.imm 38), .alu .and .rax (.imm 38), .alu .sub .rdx (.reg .rax),
-    .mov .r15 (.reg .rdx), .shift .shr .r15 63, .mov32 .rax (.imm 0), .alu .sub .rax (.reg .r15),
+    .mov .r15 (.reg .rdx), .shift .shr .r15 63, .alu32 .xor .rax (.reg .rax), .alu .sub .rax (.reg .r15),
     .alu .add .r8 (.reg .rdx), .alu .adc .r9 (.reg .rax), .alu .adc .r10 (.reg .rax), .alu .adc .r11 (.reg .rax)]
 
 theorem foldP_eq : foldP = foldA ++ foldB := rfl
@@ -143,7 +143,7 @@ theorem add4_ok (s : State) (b0 b1 b2 b3 : Reg) (h1 : b1 ≠ .r8)
 /-- The fix: `rdx = 38 CF - (rax & 38)`, and `rax` = the mask of its sign. -/
 theorem fixC_ok (s : State) {c : Bool} (hc : s.cf = some c) :
     WP isa (.block [.alu .sbb .rdx (.reg .rdx), .alu .and .rdx (.imm 38), .alu .and .rax (.imm 38),
-      .alu .sub .rdx (.reg .rax), .mov .r15 (.reg .rdx), .shift .shr .r15 63, .mov32 .rax (.imm 0),
+      .alu .sub .rdx (.reg .rax), .mov .r15 (.reg .rdx), .shift .shr .r15 63, .alu32 .xor .rax (.reg .rax),
       .alu .sub .rax (.reg .r15)]) s fun t =>
       (t.gpr .rdx).toNat = (38 * c.toNat + 2 ^ 64 -
         (s.gpr .rax &&& BitVec.signExtend 64 (38 : BitVec 32)).toNat) % 2 ^ 64 ∧
@@ -160,7 +160,7 @@ theorem fixC_ok (s : State) {c : Bool} (hc : s.cf = some c) :
 theorem foldB_eq : foldB = ([.alu .add .r8 (.reg .r13), .alu .adc .r9 (.reg .r14),
       .alu .adc .r10 (.reg .rax), .alu .adc .r11 (.reg .rax)] : List Instr) ++
       (([.alu .sbb .rdx (.reg .rdx), .alu .and .rdx (.imm 38), .alu .and .rax (.imm 38),
-        .alu .sub .rdx (.reg .rax), .mov .r15 (.reg .rdx), .shift .shr .r15 63, .mov32 .rax (.imm 0),
+        .alu .sub .rdx (.reg .rax), .mov .r15 (.reg .rdx), .shift .shr .r15 63, .alu32 .xor .rax (.reg .rax),
         .alu .sub .rax (.reg .r15)] : List Instr) ++
       ([.alu .add .r8 (.reg .rdx), .alu .adc .r9 (.reg .rax), .alu .adc .r10 (.reg .rax),
         .alu .adc .r11 (.reg .rax)] : List Instr)) := rfl
@@ -231,7 +231,7 @@ theorem prodN_le (w : BitVec 64) {X : Nat} (hX : X < 2 ^ 256) :
 
 theorem aRow_eq (m₁ m₂ dst : Nat) :
     aRow m₁ m₂ dst = (absMk m₁ .rcx .r14 ++ absMk m₂ .r13 .r15) ++
-      (cSum .rbx ++ (([.mov32 .r8 (.imm 0)] : List Instr) ++ (cols dsA dsB ++ (foldP ++ store4 dst)))) := by
+      (cSum .rbx ++ (([.alu32 .xor .r8 (.reg .r8)] : List Instr) ++ (cols dsA dsB ++ (foldP ++ store4 dst)))) := by
   simp only [aRow, rowP, reduceCtorEq, ↓reduceIte, List.append_assoc]
 
 /-- A row of `a` and `b`: `[dst] = aRowV [m₁] [m₂] a b`. -/

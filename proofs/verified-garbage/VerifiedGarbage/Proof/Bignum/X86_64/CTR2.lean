@@ -33,7 +33,7 @@ open VG.Proof.MlKem.X86_64
 /-- `double`'s loads. -/
 def dblHead (mo acc tmp o : Nat) : List Instr :=
   [.mov .rbx (.mem (hdr (sArr o))), .mov .r10 (.mem (hdr (sArr mo))), .mov .r8 (.mem (hdr (sArr acc))),
-    .mov .r12 (.mem (hdr sW)), .mov .rsi (.mem (hdr (sArr tmp))), .mov32 .rbp (.imm 0)]
+    .mov .r12 (.mem (hdr sW)), .mov .rsi (.mem (hdr (sArr tmp))), .alu32 .xor .rbp (.reg .rbp)]
 
 /-- After `double`'s loads. -/
 def DblHeadL (mo acc tmp o : Nat) (L : Lay) (t : State) : Prop :=

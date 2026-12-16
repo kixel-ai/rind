@@ -86,7 +86,7 @@ theorem finishWith_eq (c : Cfg) (x y : Nat) : Impl.EcKey.AArch64.Cfg.finishWith 
     (([.movz .x .x1 4 0, .logic .and .x .x1 .x1 .x3, .strb .x1 .x20 0] : List Instr) ++
     (([.addImm .x .x6 .x20 1] : List Instr) ++
     (storeBytes c.C.len c.n .x6 0 (c.sl x) ++ (storeBytes c.C.len c.n .x6 c.C.len (c.sl y) ++
-    (Spill.restoreCode .x0 Cfg.saved ++
+    (Cfg.restores ++
     ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr)))))) := by
   simp only [Impl.EcKey.AArch64.Cfg.finishWith, List.append_assoc]; rfl
 
@@ -193,7 +193,7 @@ theorem pointFinish_ok {c : Cfg} (hc : BaseCfgOk c) {x y : Nat} (hx : x < 45) (h
     obtain sv₂ : Spill.Saved base g Cfg.saved s₂'.mem := by
       rw [k₂'.mem]; exact Saved.unch (hm₁ ▸ hsv) h16 U₂
     exact Saved.unch (Saved.unch sv₂ h16 U₃) h16 U₄
-  refine Spill.restore_ok hs₄.x0 (by decide) (by decide) (fun p hp => ?_) hsv₄ fun s₅ R₅ => ?_
+  refine restores_ok hs₄.x0 (fun p hp => ?_) hsv₄ fun s₅ R₅ => ?_
   · have := saved_lt p hp
     exact ⟨_, List.mem_append_right _ hs₄.wr, hs₄.contains (by have : size = 8192 := rfl; omega_arith) (by decide)⟩
   refine WP.mono (retBit_ok s₅) fun s₆ ⟨e₆, k₆⟩ => ?_
@@ -247,10 +247,10 @@ open VG.Impl.EcKey.AArch64 (YM Y)
 variable {c : Cfg}
 
 theorem middle_eq (c : Cfg) : Impl.EcKey.AArch64.Cfg.middle c =
-    .seq (c.mulPP (c.sl XM) (c.sl RX) (c.sl ACC))
-    (.seq (c.mulPP (c.sl X) (c.sl XM) (c.sl ONE))
-    (.seq (c.mulPP (c.sl YM) (c.sl RY) (c.sl ACC))
-    (.seq (c.mulPP (c.sl Y) (c.sl YM) (c.sl ONE))
+    .seq (c.mulPPC (c.sl XM) (c.sl RX) (c.sl ACC))
+    (.seq (c.mulPPC (c.sl X) (c.sl XM) (c.sl ONE))
+    (.seq (c.mulPPC (c.sl YM) (c.sl RY) (c.sl ACC))
+    (.seq (c.mulPPC (c.sl Y) (c.sl YM) (c.sl ONE))
     (.block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ Impl.EcKey.AArch64.Cfg.finish c))))) := rfl
 
 /-- What `middle`'s field operations leave. -/
@@ -270,23 +270,23 @@ structure OpsPost (c : Cfg) (base : Addr) (s s' : State) : Prop where
 theorem pkOps_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
     (hMP : ModOkA c.MP' size c.C.p s.mem base) (hacc : sv c base s ACC < c.C.p) (hone : sv c base s ONE = 1)
     {rest : Prog isa} {Q : State → Prop} (h : ∀ s', OpsPost c base s s' → WP isa rest s' Q) :
-    WP isa (.seq (c.mulPP (c.sl XM) (c.sl RX) (c.sl ACC))
-      (.seq (c.mulPP (c.sl X) (c.sl XM) (c.sl ONE))
-      (.seq (c.mulPP (c.sl YM) (c.sl RY) (c.sl ACC))
-      (.seq (c.mulPP (c.sl Y) (c.sl YM) (c.sl ONE)) rest)))) s Q := by
+    WP isa (.seq (c.mulPPC (c.sl XM) (c.sl RX) (c.sl ACC))
+      (.seq (c.mulPPC (c.sl X) (c.sl XM) (c.sl ONE))
+      (.seq (c.mulPPC (c.sl YM) (c.sl RY) (c.sl ACC))
+      (.seq (c.mulPPC (c.sl Y) (c.sl YM) (c.sl ONE)) rest)))) s Q := by
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
   have hp3 := hc.p_ge
   -- `XM = X · ACC`.
-  refine WP.seq (WP.mono (slMulP_ok hc hs hMP (o := XM) (a := RX) (b := ACC) (by decide)
+  refine WP.seq (WP.mono (slMulPC_ok hc hs hMP (o := XM) (a := RX) (b := ACC) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) hacc) fun s₁ ⟨k₁, _, e₁⟩ => ?_)
   obtain hs₁ := k₁.scr hs
   obtain kP₁ := hMP.keepA64 (j := MP) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
   obtain v₁ : ∀ {i}, i < 45 → i ≠ XM → i ≠ TMP → sv c base s₁ i = sv c base s i := fun hi h₁ h₂ =>
     sv_keep (MP'_n c) rfl h7 hn k₁ hi h₁ h₂
   -- `X = XM · 1`.
-  refine WP.seq (WP.mono (slMulP_ok hc hs₁ kP₁ (o := X) (a := XM) (b := ONE) (by decide)
+  refine WP.seq (WP.mono (slMulPC_ok hc hs₁ kP₁ (o := X) (a := XM) (b := ONE) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [v₁ (by decide) (by decide) (by decide), hone]; omega_arith))
     fun s₂ ⟨k₂, lt₂, e₂⟩ => ?_)
   obtain hs₂ := k₂.scr hs₁
@@ -298,7 +298,7 @@ theorem pkOps_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base s
     rw [toM_one_mul hpR (by rw [e₂, v₁ (i := ONE) (by decide) (by decide) (by decide), hone]),
       toM_mul hpR e₁]
   -- `YM = Y · ACC`.
-  refine WP.seq (WP.mono (slMulP_ok hc hs₂ kP₂ (o := YM) (a := RY) (b := ACC) (by decide)
+  refine WP.seq (WP.mono (slMulPC_ok hc hs₂ kP₂ (o := YM) (a := RY) (b := ACC) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [v₂ (by decide) (by decide) (by decide) (by decide)]; exact hacc))
     fun s₃ ⟨k₃, _, e₃⟩ => ?_)
   obtain hs₃ := k₃.scr hs₂
@@ -306,7 +306,7 @@ theorem pkOps_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base s
   obtain v₃ : ∀ {i}, i < 45 → i ≠ XM → i ≠ X → i ≠ YM → i ≠ TMP → sv c base s₃ i = sv c base s i :=
     fun hi h₁ h₂ h₃ h₄ => (sv_keep (MP'_n c) rfl h7 hn k₃ hi h₃ h₄).trans (v₂ hi h₁ h₂ h₄)
   -- `Y = YM · 1`.
-  refine WP.seq (WP.mono (slMulP_ok hc hs₃ kP₃ (o := Y) (a := YM) (b := ONE) (by decide)
+  refine WP.seq (WP.mono (slMulPC_ok hc hs₃ kP₃ (o := Y) (a := YM) (b := ONE) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [v₃ (by decide) (by decide) (by decide) (by decide) (by decide), hone]; omega_arith))
     fun s₄ ⟨k₄, lt₄, e₄⟩ => h s₄ ?_)
   obtain X₄ : sv c base s₄ X = sv c base s₂ X := by
@@ -448,11 +448,12 @@ theorem args_ok (s : State) :
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
   simp only [RegUpd.gpr_write, hr.1, hr.2.1, hr.2.2, ite_false]
 
-/-- `vg_ec_<curve>_public_key` computes the specification's public key and
-restores the callee-saved registers. -/
-theorem publicKeyWith_ok (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
+/-- `publicKeyWith_ok`, and that `x26`–`x28` are kept if the code after `Z^(p-2)` keeps them. -/
+theorem publicKeyWith_keep (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
     (hcomb : CombCorrect c comb) {s₀ : State} (hp : PkPre c s₀) :
     WP isa (Impl.EcKey.AArch64.Cfg.publicKeyWith c comb) s₀ fun s' =>
+      ((∀ {s t s'}, Exec isa (Impl.EcKey.AArch64.Cfg.middle c) s t s' → ∀ r ∈ [Reg.x26, .x27, .x28], s'.gpr r = s.gpr r) →
+        ∀ r ∈ [Reg.x26, .x27, .x28], s'.gpr r = s₀.gpr r) ∧
       (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ PkPost c s₀ s' := by
   have h0 := hc.n0
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
@@ -489,9 +490,10 @@ theorem publicKeyWith_ok (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
     · exact hp.tbl.fit
     · exact hp.tbl.sc
   obtain hb : sN.gpr .x4 = s₀.gpr .x2 := by rw [g, x4₁]
-  obtain ⟨t, s₂N, ex, S₂⟩ := stage₁ hc (.inl rfl) (hpN.setup hc)
+  obtain ⟨t, s₂N, ex, S₂, k₂⟩ := stage₁ hc (.inl rfl) (hpN.setup hc)
     (rest := .seq comb (.seq c.pPow (.block [])))
-    (Q := St₂ c none sN (sN.gpr .x4)) fun _ S₁ => stage₂_with hc comb hcomb hpN.tbl S₁ fun _ S₂ => WP.block_nil S₂
+    (Q := fun s => St₂ c none sN (sN.gpr .x4) s ∧ ∀ r ∈ [Reg.x26, .x27, .x28], s.gpr r = sN.gpr r) fun _ S₁ =>
+      stage₂_keep hc comb hcomb hpN.tbl S₁ fun _ S₂ k₂ => WP.block_nil ⟨S₂, k₂⟩
   rw [hb] at S₂
   -- The same run, with the public key's regions.
   obtain hrd₁ : s₁.rd = [⟨s₀.gpr .x1, c.C.len⟩, ⟨s₀.syms c.tsym, 8 * c.combWords.length⟩] := by rw [k₁.rd, hp.rd]
@@ -531,7 +533,8 @@ theorem publicKeyWith_ok (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
   obtain ⟨t', s', exm, xv, yv, hxl, hx, hyl, hy, bytes, rax, saved⟩ :=
     middle_ok hc hs₂' F₂ (by rw [sv₂]; exact S₂.acc_lt) (by rw [m₂]; exact S₂.flag)
       (by rw [g₂, S₂.x20, g, x0₁]) hp.out_fit (by rw [w₂, hwr₁]; simp) hp.out_sc
-  refine ⟨_, _, .seq ex' exm, fun r hr => ?_, ?_⟩
+  refine ⟨_, _, .seq ex' exm, fun h r hr => ?_, fun r hr => ?_, ?_⟩
+  · rw [h exm r hr, g₂, k₂ r hr, g, k₁.gpr r ((by decide : ∀ r ∈ [Reg.x26, .x27, .x28], r ∉ [Reg.x2, .x3, .x4]) r hr)]
   · have hsv : ∀ r ∈ Cfg.saved.map Prod.fst, r ∉ [Reg.x2, .x3, .x4] := by decide
     rw [saved r hr, g, k₁.gpr r (hsv r hr)]
   -- The specification.
@@ -551,7 +554,7 @@ theorem publicKeyWith_ok (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
       toM c.C.p (2 ^ (64 * c.n)) (sv c (s₀.gpr .x2) s₂ RZ) ^ (c.C.p - 2) := by rw [hy, acc]
   obtain hz := toM_eq_zero_iff hpR (x := sv c (s₀.gpr .x2) s₂ RZ) (by rw [sv₂]; exact S₂.rz_lt)
   unfold PkPost
-  rw [publicKey_eq hC hR hxl hxX hyl hyY]
+  rw [publicKey_eq_of_pos hC hR hxl hxX hyl hyY]
   by_cases hd : 1 ≤ dk c s₀ ∧ dk c s₀ < c.C.n
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hd)]
     by_cases h0 : sv c (s₀.gpr .x2) s₂ RZ = 0
@@ -566,6 +569,14 @@ theorem publicKeyWith_ok (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
   · have hok : ok c (s₀.gpr .x2) s₂ = false := decide_eq_false (by rw [hD]; omega_arith)
     rw [ite_eq_right_of_eq_false _ _ (eq_false hd)]
     exact ⟨by rw [rax, hok]; rfl, by rw [bytes, hok]; rfl⟩
+
+/-- `vg_ec_<curve>_public_key` computes the specification's public key and
+restores the callee-saved registers. -/
+theorem publicKeyWith_ok (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
+    (hcomb : CombCorrect c comb) {s₀ : State} (hp : PkPre c s₀) :
+    WP isa (Impl.EcKey.AArch64.Cfg.publicKeyWith c comb) s₀ fun s' =>
+      (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ PkPost c s₀ s' :=
+  WP.mono (publicKeyWith_keep hc hC comb hcomb hp) fun _ h => h.2
 
 theorem publicKey_ok (hc : CfgOk c) (hC : Law c.C)
     (hT : CombOkW c.C Cfg.combW (Cfg.combJ c.n) c.tbl c.start) {s₀ : State} (hp : PkPre c s₀) :

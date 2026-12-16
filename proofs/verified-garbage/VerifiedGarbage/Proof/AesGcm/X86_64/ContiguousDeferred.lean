@@ -26,7 +26,7 @@ open VG.Spec.Aes (bytesAt)
 open VG.Spec.Gcm (Block blockAt ghashFrom ghash blocks inc32 zeros padLen toBytes ofBytes)
 open VG.Proof.Gcm (Absorbed xorKs lensBlock padded)
 
-abbrev deferredSetup := [Instr.mov .r12 (.mem (at_ .rsp 16)),.mov .rbp (.mem (at_ .r15 tlenO)),.mov32 .rbx (imm 0)]
+abbrev deferredSetup := [Instr.mov .r12 (.mem (at_ .rsp 16)),.mov .rbp (.mem (at_ .r15 tlenO)),.alu32 .xor .rbx (.reg .rbx)]
 abbrev tailSetup := Contiguous.regs .rbx ++ [Instr.mov .r12 (.mem (at_ .r15 dataO)),.mov .rbp (.mem (at_ .r15 lenO))]
 abbrev deferredFinish (v : GcmImpl) := Code.seq (.block tailSetup) (.seq (cryptTailG v.callees true)
     (.seq (.block deferredSetup) (tagCiphertext v.callees 0)))
@@ -38,8 +38,8 @@ theorem deferredSetup_ok {Ctx W SP D : Addr} {n : Nat} {s : State} (e : Env Ctx 
       t.gpr .r12=D ∧ t.gpr .rbp=BitVec.ofNat 64 n ∧ t.gpr .rbx=0 := by
   have read := e.perm.wR (show 192+8≤2560 by decide)
   apply WP.of_runBlock
-  refine ⟨(((s.setReg .r12 D).setReg .rbp (BitVec.ofNat 64 n)).setReg .rbx 0),by xrun [e.rsp,e.r15,read,slot,dst,total],?_,rfl,rfl,rfl,?_,?_,?_⟩
-  · apply e.keep (s':=(((s.setReg .r12 D).setReg .rbp (BitVec.ofNat 64 n)).setReg .rbx 0)) _ rfl rfl
+  refine ⟨((arithFlags ((s.setReg .r12 D).setReg .rbp (BitVec.ofNat 64 n)) (0#32) false false).setReg .rbx 0),by xrun [e.rsp,e.r15,read,slot,dst,total],?_,rfl,rfl,rfl,?_,?_,?_⟩
+  · apply e.keep (s':=((arithFlags ((s.setReg .r12 D).setReg .rbp (BitVec.ofNat 64 n)) (0#32) false false).setReg .rbx 0)) _ rfl rfl
     intro z hz
     simp only [List.mem_cons,List.not_mem_nil,or_false] at hz
     rcases hz with rfl|rfl|rfl|rfl <;> simp [gpr_setReg]
