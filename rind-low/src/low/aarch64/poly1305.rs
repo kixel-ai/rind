@@ -35,10 +35,12 @@ impl Unbounded {
 
     #[inline]
     pub fn add_bytes(&mut self, bytes: &[u8]) {
-        self.state.add_bytes(bytes, |p, r4, r8, chunks8, extra4| {
-            // SAFETY: the `aarch64` backend requires NEON at compile time.
-            unsafe { run_neon(p, r4, r8, chunks8, extra4) };
-        });
+        self.state
+            .add_bytes(bytes, |mut p, r4, r8, chunks8, extra4| {
+                // SAFETY: the `aarch64` backend requires NEON at compile time.
+                unsafe { run_neon(&mut p, r4, r8, chunks8, extra4) };
+                p
+            });
     }
 
     pub fn finish(self) -> [u8; 16] {

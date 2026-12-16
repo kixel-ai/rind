@@ -1,7 +1,7 @@
 // Every page the site has. Each gets a Markdown twin at its path with `.md`, a
 // line in llms.txt, and a sitemap entry; scripts/check.ts fails a built page
 // that is missing from here.
-import { assumptions } from "./assumptions";
+import { foundations } from "./foundations";
 import { rigor } from "./rigor";
 import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
@@ -38,7 +38,8 @@ export const home: Page = {
 			landing.disclosure,
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
-			"[Coverage](/verified) · [Assumptions](/assumptions)",
+			`Progress across ${verified.progress.hosts} benchmark CPUs: **${verified.progress.full}/${verified.progress.total}** ✓ audited · **${verified.progress.assumed}/${verified.progress.total}** ? unaudited ([coverage](/verified)).`,
+			"[Coverage](/verified) · [Foundations](/foundations)",
 			"## Benchmarks",
 			blocks(landing.comparison),
 			`[All benchmarks](/benchmarks) · ${link("Methodology", landing.ref("method"))} · ${link("Implementations by CPU", landing.ref("algorithms"))}`,
@@ -66,7 +67,7 @@ export const verifiedPage: Page = {
 	markdown: verified.markdown,
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, assumptions, rigor, ...fromPages];
+export const pages: Page[] = [home, benchmarks, verifiedPage, foundations, rigor, ...fromPages];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.

@@ -326,7 +326,9 @@ secret names a zeroing test, or says why it has none.
   [VG's NEON artifacts](proofs/Rind/VgAudit/Artifacts/ChaCha20Poly1305/AArch64.lean) cover seal,
   open and their callees at all lengths. SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`;
   qemu samples VG's NEON paths in `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
-  BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, and on aarch64 the Rust around VG's SVE2
+  BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, incremental sealing with 1024- and
+  1089-byte pieces on x86_64 (AVX2 where available) and aarch64 (NEON) in
+  `test::binsec::ct_binsec_chacha20_poly1305_sealer`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
 - **Zeroing** `zeroing::aead`
@@ -602,7 +604,8 @@ secret names a zeroing test, or says why it has none.
 
 - **Exports** `agreement::X448`
 - **Vectors** `x448_test`, `x448_asn_test`, RFC 7748 sections 5.2 and 6.2 including 1,000
-  iterations. Lean checks the RFC 7748 specification against `x448_test` and random rind
+  iterations, and `mid::x448::test::clamped_multiple_of_order` for 4L and an alias.
+  Lean checks the RFC 7748 specification against `x448_test` and random rind
   exchanges. The ACVP XECDH files omit Curve448.
 - **Fuzz target** none, `fuzz::kx` compares with aws-lc-rs, which lacks X448
 - **Differential test** `crosschecks_curves::ecdh_scalars::x448`
@@ -623,7 +626,7 @@ secret names a zeroing test, or says why it has none.
   `mid::p384::test::vg_public_key_matches_comb`
 - **Fuzz target** `fuzz::kx`, `fuzz::keys`
 - **Differential test** `crosschecks_curves::*::ecdh`, `crosschecks_curves::*::ecdh_stored`,
-  `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -828,7 +831,7 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_curves::ecdsa_digest::theirs_verify_ours`,
   `crosschecks_curves::ecdsa_digest::fixed_cross_hash`,
   `crosschecks_curves::pkcs8_attributes::ecdsa_and_rsa_refuse_v2`,
-  `crosschecks_curves::pkcs8_attributes::attributes`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::pkcs8_attributes::attributes`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -859,7 +862,7 @@ secret names a zeroing test, or says why it has none.
   `low::aarch64::p384_vg::verify_matches_wycheproof`
 - **Fuzz target** `fuzz::verify`, `fuzz::keys`
 - **Differential test** `crosschecks_curves::*::public_key_forms`,
-  `crosschecks_curves::ecdsa_digest::ours_verify_theirs`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::ecdsa_digest::ours_verify_theirs`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -1224,9 +1227,9 @@ removes.
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `sh/subshell.sh prove -- admin/prove lean` translates
-every target and builds the Lean proofs. It cannot run the intrinsic vectors, which need an
-x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
-it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
+every target and builds the Lean proofs. It skips the intrinsic vectors,
+which need an x86_64 CPU with AVX2, and the LRAT certificate check, which
+needs Linux. It reports both omissions, exits nonzero and computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
 On a native Windows x86_64 host, in Git for Windows' bash with
 [CONTRIBUTING.md](CONTRIBUTING.md#windows)'s setup, `admin/prove lean` runs
@@ -1234,8 +1237,9 @@ without nix or WSL: it runs itself through `admin/windows-shell`, which
 provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
-translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, including `dalek`. Like macOS, it computes no cache key. The HOL Light proofs, `vg`, the
+translations as Linux and runs the intrinsic vectors and `dalek`. It reports
+the missing LRAT certificate check and exits nonzero. Like macOS, it
+computes no cache key. The HOL Light proofs, `vg`, the
 cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
@@ -1248,7 +1252,8 @@ Copy guards run only for selected architectures. The special target
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
-the compiled axiom audit, and the rest of the proof suite.
+the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
+(`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
 
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks

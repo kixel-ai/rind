@@ -195,9 +195,7 @@ impl VerifyingKey {
             subjectPublicKey: asn1::BitString::new(pub_key_buffer),
         };
 
-        let len = spki
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so len <= output.len()"
@@ -215,16 +213,24 @@ impl VerifyingKey {
         let _entry = Entry::new_public();
 
         let mut buffer = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES + 1];
-        let public_modulus = self.0.modulus().to_bytes_asn1(&mut buffer)?;
+        #[expect(
+            clippy::question_mark,
+            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, Aeneas cannot translate several kinds of Rust)"
+        )]
+        let public_modulus = match self.0.modulus().to_bytes_asn1(&mut buffer) {
+            Ok(bytes) => bytes,
+            Err(err) => return Err(err.into()),
+        };
         let public_exponent = self.0.e.to_be_bytes();
 
         let pub_key = pkix::RSAPublicKey {
             modulus: asn1::Integer::new(public_modulus),
             publicExponent: asn1::Integer::new(&public_exponent),
         };
-        let used = pub_key
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let used = match pub_key.encode(output, 0) {
+            Ok(used) => used,
+            Err(_) => return Err(Error::WrongLength),
+        };
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so used <= output.len()"
@@ -649,7 +655,7 @@ impl SigningKey {
             exponent2: asn1::Integer::new(components.dq),
             coefficient: asn1::Integer::new(components.iqmp),
         }
-        .encode(&mut asn1::Encoder::new(output))
+        .encode(output, 0)
         .map_err(|_| Error::WrongLength)?;
 
         output.get(..used).ok_or(Error::WrongLength)
@@ -1455,7 +1461,7 @@ mod tests {
                 exponent2: dq,
                 coefficient: iqmp,
             }
-            .encode(&mut asn1::Encoder::new(&mut out))
+            .encode(&mut out, 0)
             .unwrap();
             out.truncate(len);
             out
@@ -1909,7 +1915,7 @@ mod tests {
                 modulus: asn1::Integer::new(&n),
                 publicExponent: asn1::Integer::new(&[&[0][..], e].concat()),
             }
-            .encode(&mut asn1::Encoder::new(&mut der))
+            .encode(&mut der, 0)
             .unwrap();
             let der = &der[..len];
             let want = match ok {
@@ -1952,7 +1958,7 @@ mod tests {
             modulus: asn1::Integer::new(&n),
             publicExponent: asn1::Integer::new(&[0x81]),
         }
-        .encode(&mut asn1::Encoder::new(&mut der))
+        .encode(&mut der, 0)
         .unwrap();
         assert_eq!(
             VerifyingKey::from_pkcs1_der(&der[..len]).map(|_| ()),

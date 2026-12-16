@@ -15,7 +15,3 @@ Decided 2026-12-14 (maintainer, /quest-run, [kixel-ai/rind#1861](https://github.
 1. Extend `admin/prove`'s existing `Mcu` translation with the portable RSA verification path. Check that it selects `low::generic::limb32` and takes the eager encoder branch without `rind_lazy_der`.
 2. Share the pure `Nat` lemmas with [the 64-bit proof](https://github.com/kixel-ai/rind/pull/1085). Prove how `limbs` and `join` split and reconstruct `PosInt`'s 64-bit words. Specialize the Montgomery `@[step]` specs for each width and check both proofs and the existing 64-bit `omega` timings.
 3. Carry the named encoder-success hypothesis through `from_key` to the 32-bit verification theorems. Cite it in both padding schemes' coverage rows alongside the 64-bit proofs. Limit the coverage claim to the translated target. The shared limb width does not establish wasm32’s distinct SHA-2 implementation. Add a follow-up quest to discharge it by proving `to_pkcs1_der`.
-
-## Related
-
-- [RSA signing is proven](/quest/m1/rsa-sign.md) - runs the same products for its private operation

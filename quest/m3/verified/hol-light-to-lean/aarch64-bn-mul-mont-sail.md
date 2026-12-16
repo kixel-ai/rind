@@ -23,5 +23,4 @@ Decided 2026-12-16 (maintainer, `/quest-import`): ✅ refine all 21 `bn_mul_mont
 ## Related
 
 - [Track the AArch64 bignum proof migration](/quest/m3/verified/hol-light-to-lean/aarch64-bignum.md) - sibling tracker for the AArch64 `bn_mul_mont` Lean proofs
-- [Prove AArch64 four-limb Montgomery multiplication in Lean](/quest/m3/verified/hol-light-to-lean/aarch64-bn-mul-mont-4x.md) - shares the registered `bn_mul_mont` instruction forms
 - [Prove AArch64 eight-limb Montgomery squaring and dispatch in Lean](/quest/m3/verified/hol-light-to-lean/aarch64-bn-mul-mont-sqr8x.md) - shares the registered `bn_mul_mont` instruction forms

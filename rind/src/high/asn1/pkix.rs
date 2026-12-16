@@ -3,7 +3,7 @@
 
 use super::SetOf;
 #[cfg(feature = "ml-dsa")]
-use super::{Encoder, Error, OctetString, Parser, Tag, Type};
+use super::{Error, OctetString, Parser, Tag, Type};
 
 asn1_struct! {
     RSAPublicKey ::= SEQUENCE {
@@ -91,7 +91,7 @@ asn1_struct! {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::high::asn1::{Any, Encoder, Error, Null, OctetString, Parser, Type, oid};
+    use crate::high::asn1::{Any, Error, Null, OctetString, Parser, Type, oid};
 
     #[test]
     fn parse_public_key() {
@@ -216,7 +216,7 @@ mod tests {
     fn roundtrip_check<'a, T: Type<'a>>(bytes: &'a [u8]) {
         let t = T::from_bytes(bytes).unwrap();
         let mut buf = vec![0; bytes.len()];
-        let len = t.encode(&mut Encoder::new(&mut buf)).unwrap();
+        let len = t.encode(&mut buf, 0).unwrap();
         assert_eq!(&buf, bytes);
         assert_eq!(len, bytes.len());
     }
@@ -260,11 +260,11 @@ impl<'a> Type<'a> for MlDsaPrivateKey<'a> {
         }
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, _: Tag) -> Result<usize, Error> {
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, _: Tag) -> Result<usize, Error> {
         match self {
-            Self::Seed(seed) => seed.encode_with_tag(encoder, Self::SEED),
-            Self::ExpandedKey(key) => key.encode(encoder),
-            Self::Both(both) => both.encode(encoder),
+            Self::Seed(seed) => seed.encode_with_tag(out, pos, Self::SEED),
+            Self::ExpandedKey(key) => key.encode(out, pos),
+            Self::Both(both) => both.encode(out, pos),
         }
     }
 

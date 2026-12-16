@@ -385,12 +385,15 @@ theorem garner_h {P s1 s2 qInv d h : Nat} (hP : 0 < P)
   rw [h2, Int.toNat_natCast]
 
 /-- pyca/verified-garbage's CRT values for `key`, which `IfmaCrt::new` sets:
-none, `w = 0`, or, on a CPU whose AVX-512 check passes, the primes' width `w`,
+none, `w = 0` (which for 32-word primes and a 64-word modulus means the
+CPU lacks IFMA), or, on a CPU whose AVX-512 check passes, the primes' width `w`,
 16, 24, or 32 words and half the modulus's; the modulus's and the primes'
 words; `dP` and `dQ`, which VG's CRT reads at that width, fitting it; and
 `VG.Spec.Rsa.privatePrecompute`'s words for the modulus and the primes. -/
 def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
-  key.ifma.w = 0#usize ∨
+  (key.ifma.w = 0#usize ∧
+    (key.p.used.val = 32 → key.public.nInt.used.val = 64 →
+      low.x86_64.cpu.HaveAvx512ForRsa.check = ok none)) ∨
     (key.ifma.w = key.p.used ∧ (∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t)) ∧
       (key.ifma.w.val = 16 ∨ key.ifma.w.val = 24 ∨ key.ifma.w.val = 32) ∧
       key.public.nInt.used.val = 2 * key.ifma.w.val ∧
@@ -647,7 +650,7 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
   have hpub := hinv.1
   obtain ⟨-, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim, hifma⟩ := hinv
   rcases hifma with hw0 | ⟨hwp, ⟨t, ht⟩, hw3, hnw, hpre, hpw, hqw, hdpw, hdqw, hvg⟩
-  · exact absurd hw0 hw
+  · exact absurd hw0.1 hw
   have hpub' := hpub
   obtain ⟨hnk2, hnk, hodd, -, -, -, -, hs1, hs2, htop, -⟩ := hpub'
   unfold mid.rsa_priv.RsaPrivateKey.crt_ifma mid.rsa_priv.RsaPrivateKey.modulus_len_bytes
@@ -910,5 +913,28 @@ theorem private_op_rsa2048_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = o
   private_op_spec havx t hadx hifma key hinv (karatsuba_products (some t) hadx rfl (Or.inr hn))
     (fun _ => ⟨karatsuba_products (some t) hadx rfl (Or.inl hk), Or.inl hk,
       Or.inl ⟨by omega, by omega, hifma⟩⟩) c hcu hcz
+
+/-- At full RSA-4096 width an IFMA CPU always selected VG in the constructor.
+Only CPUs without IFMA can reach the dual RSAZ check, where it fails. -/
+theorem rsa4096_crt (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 32) (hn : key.public.nInt.used.val = 64) (hw : key.ifma.w = 0#usize) :
+    NoRsazPair key.p.used.val := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hi⟩ := hinv
+  rcases hi with ⟨-, h⟩ | ⟨hw', -⟩
+  · exact Or.inr (h hk hn)
+  · rw [← hw', hw] at hk
+    contradiction
+
+/-- RSA-4096 with 32-word primes on BMI2 and ADX. The 64-word fault check
+uses the Linux Montgomery proofs. Either CRT avoids the dual RSAZ. -/
+theorem private_op_rsa4096_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (hlinux : LinuxBuild) (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 32) (hn : key.public.nInt.used.val = 64)
+    (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
+  private_op_spec havx t hadx hifma key hinv (mont_products (some t) hadx (fun _ => hlinux))
+    (fun hw => ⟨karatsuba_products (some t) hadx rfl (Or.inr hk), Or.inr hk,
+      rsa4096_crt key hinv hk hn hw⟩) c hcu hcz
 
 end rind.x86_64

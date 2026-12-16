@@ -266,7 +266,7 @@ impl<C: Curve> SigningKey<C> {
 
         let sig = asn1::pkix::EcdsaSigValue { r, s };
         let sig_len = sig
-            .encode(&mut asn1::Encoder::new(asn1_signature))
+            .encode(asn1_signature, 0)
             .map_err(|_| Error::WrongLength)?;
         Ok(&asn1_signature[..sig_len])
     }

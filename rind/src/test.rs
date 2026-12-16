@@ -31,3 +31,5 @@ pub(crate) mod file_test;
 pub(crate) mod low;
 #[cfg(rind_backend = "portable")]
 mod qemu;
+mod shard;
+pub(crate) use shard::sharded;

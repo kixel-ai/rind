@@ -9,6 +9,8 @@ rind Rind.AArch64.Instr.addSp sail
 rind Rind.AArch64.Instr.addSp16 sail
 rind Rind.AArch64.Instr.addsImm sail
 rind Rind.AArch64.Instr.addsLsl sail
+rind Rind.AArch64.Instr.addsZeros
+rind Rind.AArch64.Instr.addsZr
 rind Rind.AArch64.Instr.adrOffset sail
 rind Rind.AArch64.Instr.andImm sail
 rind Rind.AArch64.Instr.andImmW
@@ -20,7 +22,9 @@ rind Rind.AArch64.Instr.cmpReg sail
 rind Rind.AArch64.Instr.cmpZr sail
 rind Rind.AArch64.Instr.cselZeroLeft sail
 rind Rind.AArch64.Instr.cselZr sail
+rind Rind.AArch64.Instr.csetCc
 rind Rind.AArch64.Instr.csetCs sail
+rind Rind.AArch64.Instr.csetEq
 rind Rind.AArch64.Instr.csetmCc sail
 rind Rind.AArch64.Instr.eor8 sail
 rind Rind.AArch64.Instr.eorImm sail
@@ -48,6 +52,7 @@ rind Rind.AArch64.Instr.ldrPost
 rind Rind.AArch64.Instr.ldrPre
 rind Rind.AArch64.Instr.ldrQPost sail
 rind Rind.AArch64.Instr.ldrReg
+rind Rind.AArch64.Instr.ldrRegShl
 rind Rind.AArch64.Instr.ldrSSp
 rind Rind.AArch64.Instr.ldrWPost sail
 rind Rind.AArch64.Instr.ldrbPreDec sail
@@ -64,6 +69,7 @@ rind Rind.AArch64.Instr.movZero
 rind Rind.AArch64.Instr.moviB sail
 rind Rind.AArch64.Instr.moviZero8 sail
 rind Rind.AArch64.Instr.movn sail
+rind Rind.AArch64.Instr.mvnReg
 rind Rind.AArch64.Instr.mvnZr sail
 rind Rind.AArch64.Instr.neg sail
 rind Rind.AArch64.Instr.negW
@@ -75,6 +81,8 @@ rind Rind.AArch64.Instr.saveFp
 rind Rind.AArch64.Instr.saveFrame128 sail
 rind Rind.AArch64.Instr.savePair sail
 rind Rind.AArch64.Instr.sbcZr sail
+rind Rind.AArch64.Instr.sbcsCmp
+rind Rind.AArch64.Instr.sbcsCmpZeroLeft
 rind Rind.AArch64.Instr.sbcsFlags sail
 rind Rind.AArch64.Instr.sbcsZr sail
 rind Rind.AArch64.Instr.smulLong sail
@@ -97,6 +105,8 @@ rind Rind.AArch64.Instr.strFrame sail
 rind Rind.AArch64.Instr.strPost
 rind Rind.AArch64.Instr.strQPost sail
 rind Rind.AArch64.Instr.strQRegShl
+rind Rind.AArch64.Instr.strReg
+rind Rind.AArch64.Instr.strRegShl
 rind Rind.AArch64.Instr.strbPostInc sail
 rind Rind.AArch64.Instr.stur
 rind Rind.AArch64.Instr.subFromSp
@@ -105,6 +115,7 @@ rind Rind.AArch64.Instr.subSp16 sail
 rind Rind.AArch64.Instr.subToSp
 rind Rind.AArch64.Instr.subhnS
 rind Rind.AArch64.Instr.subsImm sail
+rind Rind.AArch64.Instr.subsZeros
 rind Rind.AArch64.Instr.tstBit sail
 rind Rind.AArch64.Instr.tstLow
 rind Rind.AArch64.Instr.ubfxW

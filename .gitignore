@@ -44,6 +44,10 @@ proofs/Rind/*/P448/Funs.lean
 proofs/Rind/Aarch64/P448/FunsExternal.lean
 proofs/Rind/Aarch64/Curve448Fiat.lean
 proofs/Rind/Aarch64/Curve448Field.lean
+proofs/Rind/Aarch64/Curve448/*External.lean
+proofs/Rind/Aarch64/Curve448Scalar.lean
+proofs/Rind/Aarch64/Curve448Tables.lean
+proofs/Rind/Aarch64/Curve448Points.lean
 proofs/Rind/Aarch64/X448.lean
 proofs/Rind/*/Curve448/Types.lean
 proofs/Rind/*/Curve448/Funs.lean
@@ -295,6 +299,7 @@ proofs/Rind/Aarch64/P521Ecdsa.lean
 proofs/Rind/Aarch64/P521Signature.lean
 proofs/Rind/Aarch64/KeyLoad.lean
 proofs/Rind/Aarch64/EcdsaPublicKey.lean
+proofs/Rind/Aarch64/EcdsaPanicFree.lean
 proofs/Rind/Aarch64/P384Decompress.lean
 proofs/Rind/Aarch64/P521Msm.lean
 proofs/Rind/Aarch64/MlKemCoding.lean
@@ -327,6 +332,16 @@ proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/MlKemApiWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/GcmSealer.lean
+proofs/Rind/Aarch64/Poly1305Scalar.lean
+proofs/Rind/Aarch64/Poly1305Powers.lean
+proofs/Rind/Aarch64/Poly1305Setup.lean
+proofs/Rind/Aarch64/Poly1305Fold.lean
+proofs/Rind/Aarch64/Poly1305Init.lean
+proofs/Rind/Aarch64/Poly1305Kernel.lean
+proofs/Rind/Aarch64/Poly1305Update.lean
+proofs/Rind/Aarch64/Poly1305Finish.lean
+proofs/Rind/Aarch64/Poly1305Unbounded.lean
+proofs/Rind/Aarch64/ChaChaSealer.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/*/Setup/Types.lean
@@ -408,6 +423,7 @@ proofs/Rind/Armv7/P256Signature.lean
 proofs/Rind/Armv7/P256KeyCheck.lean
 proofs/Rind/Armv7/KeyLoad.lean
 proofs/Rind/Armv7/EcdsaPublicKey.lean
+proofs/Rind/Armv7/EcdsaPanicFree.lean
 proofs/Rind/Armv7/P384Dispatch.lean
 proofs/Rind/Armv7/P521Dispatch.lean
 proofs/Rind/Armv7/X25519Bytes.lean

@@ -48,7 +48,7 @@ export const caveat = [imported];
 export const proofText = [translation, scope, properties, imported];
 
 // The homepage says up front how Rind was made and where it is checked.
-export const disclosure = "**LLM Generated**; see [proofs](/verified), [assumptions](/assumptions), and [rigor](/rigor).";
+export const disclosure = "**LLM Generated**; see [proofs](/verified), [foundations](/foundations), and [rigor](/rigor).";
 
 // The Markdown homepage includes the worked comparison. The detailed tables
 // for all processors have their own page at /benchmarks.md.

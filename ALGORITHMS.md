@@ -163,6 +163,10 @@ verified-garbage's routines re-encoded for it ?.
   11–21% (Xeon), 23–34% (M5 Pro), and 6–11% (Neoverse V3), beating aws-lc-rs's
   one-shot seal on all three hosts. Each `update` call adds 30 to 40 ns, so
   16-byte pieces took 35× and 9.1×.
+  On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
+  ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
+  It trusts that the hand-written lane model matches the quoted AVX2 and NEON
+  kernels and inherits ChaCha20’s unaudited VG assumptions.
 - ML-DSA: without AVX2, the FIPS 204 construction and the arithmetic run a
   Rust port of [mldsa-native]'s C, outside its CBMC proofs and, over the
   ported arithmetic, outside rind's, rather than [libcrux]'s ML-DSA, which
@@ -315,8 +319,8 @@ including the proof and test inputs that differ from the shipped code.
   without failing or panicking otherwise, including on fallback. They also cover the
   Graviola-derived Ed25519 (`high/ed25519.rs`), P-384 (`mid/p384.rs`), and ECDSA (`high/ecdsa.rs`)
   wrappers on the targets where the `rind` entry below covers those operations, and its scalar
-  Poly1305 (`low/generic/poly1305.rs`), which x86_64 CPUs without SSE4.1 run, against RFC 8439.
-  Nothing else of it is verified.
+  Poly1305 (`low/generic/poly1305.rs`) against RFC 8439, both for one-shot use on x86_64 without
+  SSE4.1 and for streaming on x86_64 and aarch64. Nothing else of it is verified.
 
 ### rind
 
@@ -338,7 +342,10 @@ including the proof and test inputs that differ from the shipped code.
   select models tested against the CPU. On armv7, the [P-384](proofs/Rind/Armv7/Nist/P384/) and
   [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key generation, ECDH and ECDSA through the
   public APIs, including SEC 1 decompression and cached verification, assuming the 32-bit
-  fiat-crypto and SHA-512 block contracts.
+  fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves streaming Poly1305 and
+  incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. The proof trusts
+  that the hand-written four-lane model matches the quoted AVX2 and NEON kernels. The sealer also
+  inherits ChaCha20’s unaudited verified-garbage assumptions.
 
 ### [Argon2's reference]
 
@@ -796,22 +803,22 @@ including the proof and test inputs that differ from the shipped code.
   its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and Ed25519 API around
   them on CPUs with AVX-512 IFMA: the key types, which pass signing the digest and public key
   key-pair derivation wrote, and key loading. It imports those of its x86_64 RSA routines and proves
-  rind's RSA verification and key loading around them, as well as SHA-256 signing for RSA-2048 keys
-  with 1024-bit primes on x86_64 with BMI2 and ADX, PSS's where a proven SHA-256 routine runs, from
-  PKCS#1 or PKCS#8 DER whose decoding its Lean proof covers, uses ML-KEM-768's and proves rind's
-  encapsulation key check, encapsulation, key generation, and decapsulation around them, fallback
-  included, which earns `?` on the tiers where VG's routines run (encapsulation on x86_64 with and
-  without AVX2 and on aarch64 with the SHA-3 instructions, and key generation and decapsulation on
-  x86_64 with AVX-512), and uses its aarch64 SVE2 and NEON and its x86_64 AVX-512 IFMA
-  ChaCha20-Poly1305's and proves rind's AEAD API around them, HChaCha20 over HACL*'s rounds
-  included, which earns a ?, on aarch64 at every length with SVE2 and without it at the lengths the
-  NEON routines run, and on x86_64 at the lengths that run the IFMA routines. It uses those of its
-  P-256 routines and proves rind's P-256 ECDH and ECDSA around them, which earns a ?, and those of
-  its P-384 routines and proves rind's P-384 key generation and ECDSA around them, which earns a ?.
-  It uses that of its aarch64 SHA-384/512 block function, which is internal to VG, so its contract
-  is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519 over it, around
-  it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup, which
-  earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
+  verification, key loading, SHA-2 signing and OAEP around them. The [proofs
+  guide](proofs/README.md#what-is-proven) details the RSA-2048 and RSA-4096 signing paths on CPUs
+  with BMI2 and ADX, the extra Linux requirement for RSA-4096 and the key generation model. It uses
+  ML-KEM-768's and proves rind's encapsulation key check, encapsulation, key generation, and
+  decapsulation around them, fallback included, which earns `?` on the tiers where VG's routines run
+  (encapsulation on x86_64 with and without AVX2 and on aarch64 with the SHA-3 instructions, and key
+  generation and decapsulation on x86_64 with AVX-512), and uses its aarch64 SVE2 and NEON and its
+  x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API around them, HChaCha20 over
+  HACL*'s rounds included, which earns a ?, on aarch64 at every length with SVE2 and without it at
+  the lengths the NEON routines run, and on x86_64 at the lengths that run the IFMA routines. It
+  uses those of its P-256 routines and proves rind's P-256 ECDH and ECDSA around them, which earns a
+  ?, and those of its P-384 routines and proves rind's P-384 key generation and ECDSA around them,
+  which earns a ?. It uses that of its aarch64 SHA-384/512 block function, which is internal to VG,
+  so its contract is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519
+  over it, around it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key
+  setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
   `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and proves rind's
   key setup, derivation, and verification around them, whose hash of a secret past a block runs
   rind's SHA-256 and SHA-512 proofs but rind's unproven SHA-1. It uses those of its aarch64 AES-GCM
@@ -899,6 +906,12 @@ byte conversions and unpack, and scalar and four-way Keccak-f1600 in
 [Lean](proofs/README.md#rinds-own-proofs-on-vgs-models). These proofs cover the inline assembly
 blocks, allowing overlapping shared inputs. The table records upstream
 coverage separately.
+
+On AArch64, [Lean](proofs/README.md#rinds-own-proofs-on-vgs-models)
+also proves branch and address trace equality for the inline blocks of
+`bignum_eq`, `bignum_cmp_lt`, `bignum_mux`, `bignum_modadd` and
+`bignum_modsub` for any lengths and addresses shared by both runs. The limbs and mux selector
+may differ between runs.
 
 The table names, for each Rust function rind transliterates from s2n-bignum,
 the routine it runs on each target and the subroutine `_SAFE` theorem that
@@ -1377,7 +1390,12 @@ The armv7 and portable backends scan the tables in Rust. Lean proves the
 armv7 scans for P-256, P-384 and P-521. The portable backend's scans
 remain unverified.
 
-X448 uses RFC 7748's Montgomery ladder modulo 2^448 − 2^224 − 1.
+X448 uses RFC 7748's Montgomery ladder modulo 2^448 − 2^224 − 1 for
+agreement with a peer. Public-key derivation uses Ed448's portable fixed-base
+comb on every backend, including CPUs that accelerate Ed448 with IFMA.
+It clamps a scalar copy, reduces it modulo the subgroup order L, divides
+by four modulo L to account for the isogeny and encodes (Y/X)². At 4L
+the identity has X = 0 and inversion returns zero.
 On eight 56-bit limbs, rind ports OpenSSL 3.5.9's Karatsuba multiply and
 square to Rust. On x86_64 they took 32 and 23 ns against fiat-crypto's
 41 and 26 ns, and on aarch64 about 28 and 20 ns against 39 and 22 ns.
@@ -1389,7 +1407,7 @@ ladder's AA + 39081 E by splitting each single-limb product at the
 radix and folding the last carry into the low and middle limbs. This
 leaves a loose sum for the next multiply.
 Fiat-crypto's Coq proof covers only its own operations. On x86_64 and
-aarch64, Lean proves the Rust products, ladder and all-zero rejection
+aarch64, Lean proves the Rust products, comb derivation, ladder and all-zero rejection
 against RFC 7748 over those field contracts.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.

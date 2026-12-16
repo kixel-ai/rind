@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { hosts, marks, proofs, show } from "./verified";
+import { hosts, marks, progress, proofs, show } from "./verified";
 
 // A cell a proof covers shows that proof's mark, styled and labelled by its status.
 test("a proof's cell shows its status's mark", () => {
@@ -13,4 +13,10 @@ test("a proof's cell shows its status's mark", () => {
 		expect(shown.label).toStartWith(marks[status].meaning);
 		expect(shown.title.includes("Not a ✓")).toBe(status !== "full");
 	}
+});
+
+test("progress counts every timed operation cell across benchmark hosts", () => {
+	expect(progress.total).toBeGreaterThan(0);
+	expect(progress.hosts).toBe(hosts.length);
+	expect(progress.full + progress.assumed + progress.partial).toBeLessThanOrEqual(progress.total);
 });

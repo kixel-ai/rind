@@ -276,12 +276,12 @@ info: 'ArmPilot.rindPilot' depends on axioms: [propext,
  _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_26,
  _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_31,
  _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_38,
- _private.ArmPilot.Encode.0.ArmPilot.addLsr_word._native.bv_decide.ax_1_129,
- _private.ArmPilot.Encode.0.ArmPilot.cmp_word._native.bv_decide.ax_1_129,
- _private.ArmPilot.Encode.0.ArmPilot.cmp_word._native.bv_decide.ax_1_137,
- _private.ArmPilot.Encode.0.ArmPilot.flags_words._native.bv_decide.ax_1_132,
- _private.ArmPilot.Encode.0.ArmPilot.flags_words._native.bv_decide.ax_1_138,
- _private.ArmPilot.Encode.0.ArmPilot.flags_words._native.bv_decide.ax_1_144,
+ _private.ArmPilot.Encode.0.ArmPilot.addLsr_word._native.bv_decide.ax_1_140,
+ _private.ArmPilot.Encode.0.ArmPilot.cmp_word._native.bv_decide.ax_1_140,
+ _private.ArmPilot.Encode.0.ArmPilot.cmp_word._native.bv_decide.ax_1_148,
+ _private.ArmPilot.Encode.0.ArmPilot.flags_words._native.bv_decide.ax_1_143,
+ _private.ArmPilot.Encode.0.ArmPilot.flags_words._native.bv_decide.ax_1_149,
+ _private.ArmPilot.Encode.0.ArmPilot.flags_words._native.bv_decide.ax_1_155,
  _private.ArmPilot.FallbackWords.0.ArmPilot.frame_pairs._native.bv_decide.ax_1_14,
  _private.ArmPilot.FallbackWords.0.ArmPilot.frame_pairs._native.bv_decide.ax_1_20,
  _private.ArmPilot.FallbackWords.0.ArmPilot.frame_singles._native.bv_decide.ax_1_12,
@@ -521,6 +521,20 @@ info: 'ArmPilot.ite_layout' depends on axioms: [propext,
 -/
 #guard_msgs in
 #print axioms ArmPilot.ite_layout
+
+/--
+info: 'ArmPilot.entry_layout' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_16,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_22,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_28,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_33,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_42,
+ _private.ArmPilot.Branch.0.ArmPilot.jump_word._native.bv_decide.ax_1_10]
+-/
+#guard_msgs in
+#print axioms ArmPilot.entry_layout
 
 /--
 info: 'ArmPilot.shared_layout' depends on axioms: [propext,

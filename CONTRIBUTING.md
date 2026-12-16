@@ -145,6 +145,9 @@ In Git for Windows' bash, `admin/prove lean` runs itself through
 `admin/windows-shell`, which on first use installs the rest, the toolchains
 through rustup and Charon and Aeneas under `~/.cache/rind/`, as
 [TESTING.md](TESTING.md#running-the-tools) describes.
+It names the `bv_decide` certificate check as not run, since `flake.nix`
+builds its checker, cake_lpr, only for Linux, and exits nonzero after
+everything else passes.
 `admin/windows-shell <command>` runs any other command with the same tools,
 such as `cd proofs && ../admin/windows-shell lake build`, or, with
 [just](https://github.com/casey/just) installed,

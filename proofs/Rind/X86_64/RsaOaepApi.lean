@@ -107,7 +107,7 @@ pub struct EncryptingKey {
 
 A live key's `ZeroableRef` holds the algorithm it was given. Its DER, alignment,
 and the algorithm's debug name and length query are not read by either method.
-The model starts with such a key, leaving construction and drop out. The two
+Construction is proved in `RsaOaepLoad`. Drop is outside this model. The two
 `map`s are identities because Aeneas represents each newtype by its buffer.
 -/
 
@@ -136,6 +136,7 @@ def OAEP_SHA512 := algorithmFor high.hash.Sha512.Insts.RindHighHashHashSha512Con
 structure EncryptingKey where
   key : high.rsa.VerifyingKey
   algorithm : OaepAlgorithm
+  encoding : high.signature.Buffer 1088#usize
 
 /-- A private key and its algorithm-bound public key. -/
 structure DecryptingKey where

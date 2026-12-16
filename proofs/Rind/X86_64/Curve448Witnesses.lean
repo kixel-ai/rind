@@ -1,6 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.HypothesisWitness
+public import Rind.Curve448Base
 public import Rind.X86_64.Ed448Keys
 public import Rind.X86_64.Curve448Ifma
 public import Rind.SpecTest.Ed448
@@ -42,6 +43,8 @@ theorem neg : hypotheses_of% tw4_neg_niels_model_spec :=
 private abbrev bytes := Array.repeat 57#usize 0#u8
 private abbrev scalar := Array.repeat 56#usize 0#u8
 private theorem reduced : leNat scalar.val < n448 := by decide +kernel
+
+theorem x448Base : hypotheses_of% x448_base := ⟨0, trivial⟩
 
 theorem decode : hypotheses_of% ed448_decode_public_key_spec := ⟨bytes, trivial⟩
 theorem base : hypotheses_of% ed448_base_mul_compress_spec := ⟨bytes, scalar, reduced, trivial⟩

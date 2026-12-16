@@ -9,7 +9,7 @@ import { read, repoUrl } from "./repo";
 // than the host's; or why there is none.
 export type VerifiedCell = number | { other_os: number } | "unproven" | "untimed" | "refused";
 
-// A proof's mark: ✓ whole code proven, ? proven on unaudited assumptions, ◐ part proven.
+// A proof's mark: ✓ whole code proven, ? proven on unaudited foundations, ◐ part proven.
 export type Status = "full" | "assumed" | "partial";
 
 // A time as the report writes it, its speed bin, and its time over the fastest's.
@@ -370,7 +370,7 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		"[Browse proofs by CPU](/verified) or [read Rind’s assumptions](/assumptions).",
+		"[Browse proofs by CPU](/verified) or [read Rind’s foundations](/foundations).",
 	].join("\n\n")}\n`;
 }
 

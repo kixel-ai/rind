@@ -181,7 +181,7 @@ class RenderTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope", "lean_source.py", "lean_axioms.py"):
+        for tool in ("ledger", "audit-scope", "lean_source.py", "lean_axioms.py", "lean_foundations.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
         for name, source in {
             "thirdparty/s2n-bignum/RIND.md": "",
@@ -279,6 +279,12 @@ class RenderTests(unittest.TestCase):
         audit.write_text("[ledger](proofs/README.md)")
         with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
             main()
+
+    def test_stale_non_trivial_hand_model_fails(self):
+        check = LEDGER["check_non_trivial_hand_models"]
+        check()
+        with self.assertRaisesRegex(SystemExit, "hand-model\\(s\\) that do not exist"):
+            check(models={"proofs/Rind/RetiredModel.lean"})
 
     def test_rejects_unproven_steps(self):
         render = LEDGER["render"]

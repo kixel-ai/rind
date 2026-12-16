@@ -23,8 +23,8 @@ FIPS 203's result exactly when `SampleNTT` finishes on every matrix input and di
 failing or panicking otherwise, including on fallback. They also cover the Graviola-derived
 Ed25519 (`high/ed25519.rs`), P-384 (`mid/p384.rs`), and ECDSA (`high/ecdsa.rs`) wrappers on the
 targets where the `rind` entry below covers those operations, and its scalar Poly1305
-(`low/generic/poly1305.rs`), which x86_64 CPUs without SSE4.1 run, against RFC 8439. Nothing
-else of it is verified.
+(`low/generic/poly1305.rs`) against RFC 8439, both for one-shot use on x86_64 without SSE4.1
+and for streaming on x86_64 and aarch64. Nothing else of it is verified.
 '''
 
 [[upstream]]
@@ -50,7 +50,10 @@ s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2, SSE2, a
 table select models tested against the CPU. On armv7, the [P-384](proofs/Rind/Armv7/Nist/P384/)
 and [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key generation, ECDH and ECDSA through
 the public APIs, including SEC 1 decompression and cached verification, assuming the 32-bit
-fiat-crypto and SHA-512 block contracts.
+fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves streaming Poly1305
+and incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. The proof
+trusts that the hand-written four-lane model matches the quoted AVX2 and NEON kernels.
+The sealer also inherits ChaCha20’s unaudited verified-garbage assumptions.
 '''
 
 [[upstream]]
@@ -585,10 +588,10 @@ a ?, and proves rind's Rust around them on the requests they run, from 192 to 25
 815, from 896 to 927, and from 960. It uses those of its x86_64 X25519 and Ed25519, which earn
 a ?, and proves rind's X25519 and Ed25519 API around them on CPUs with AVX-512 IFMA: the key
 types, which pass signing the digest and public key key-pair derivation wrote, and key loading.
-It imports those of its x86_64 RSA routines and proves rind's RSA verification and key loading
-around them, as well as SHA-256 signing for RSA-2048 keys with 1024-bit primes on x86_64 with
-BMI2 and ADX, PSS's where a proven SHA-256 routine runs, from PKCS#1 or PKCS#8 DER whose
-decoding its Lean proof covers, uses ML-KEM-768's and proves rind's encapsulation key check,
+It imports those of its x86_64 RSA routines and proves verification, key loading, SHA-2 signing
+and OAEP around them. The [proofs guide](proofs/README.md#what-is-proven) details the RSA-2048
+and RSA-4096 signing paths on CPUs with BMI2 and ADX, the extra Linux requirement for RSA-4096
+and the key generation model. It uses ML-KEM-768's and proves rind's encapsulation key check,
 encapsulation, key generation, and decapsulation around them, fallback included, which earns
 `?` on the tiers where VG's routines run (encapsulation on x86_64 with and without AVX2 and on
 aarch64 with the SHA-3 instructions, and key generation and decapsulation on x86_64 with

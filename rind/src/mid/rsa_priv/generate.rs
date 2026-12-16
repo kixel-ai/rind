@@ -19,7 +19,7 @@ use crate::mid::rsa_key_size::RsaKeySize;
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "prime_bits() is 1024 to 4096, so bit / 64 < len = prime_bits() / 64 <= MAX_PRIVATE_MODULUS_WORDS and len * 2 is within d"
+    reason = "prime_bits() is 1024 to 4096, so bit / 64 < len = prime_bits() / 64 <= MAX_PRIVATE_MODULUS_WORDS"
 )]
 pub(super) fn generate_key(
     size: RsaKeySize,
@@ -45,14 +45,7 @@ pub(super) fn generate_key(
                 return Err(Error::RngFailed);
             }
 
-            // arrange that q < p, without revealing which was drawn first.
-            let swap = p.less_than(&q);
-            let mut words = [[0u64; MAX_PRIVATE_MODULUS_WORDS]; 2];
-            let [hi, lo] = &mut words;
-            low::bignum_mux(swap, &mut hi[..len], q.as_words(), p.as_words());
-            low::bignum_mux(swap, &mut lo[..len], p.as_words(), q.as_words());
-            let hi: super::RsaPosIntModP = PosInt::from_words(&hi[..len])?;
-            let lo: super::RsaPosIntModP = PosInt::from_words(&lo[..len])?;
+            let (hi, lo) = ordered(&p, &q, len)?;
 
             // A.1.3 step 5.4: draw q again if |p - q| <= 2 ^ (nlen / 2 - 100).
             if public(min_distance.less_than(&hi.sub(&lo))) == 1 {
@@ -60,28 +53,56 @@ pub(super) fn generate_key(
             }
         };
 
-        let Some(k) = Exponents::derive(p.as_words(), q.as_words()) else {
-            // e divides p - 1 or q - 1, or d is too small: throw away both
-            // primes and start again.
-            continue;
-        };
-
-        let iqmp = q.mod_inverse(&p);
-        let n: super::RsaPosIntModN = PosInt::mul(&p, &q);
-
-        // `new` checks only what the construction fixes (odd, full-length
-        // primes of matching widths), so its branches reveal nothing.
-        return super::RsaPrivateKey::new(
-            public(p),
-            public(q),
-            public(PosInt::from_words(&k.d[..len * 2])?),
-            public(PosInt::from_words(&k.dp[..len])?),
-            public(PosInt::from_words(&k.dq[..len])?),
-            public(iqmp),
-            public(n),
-            PUBLIC_EXPONENT.into(),
-        );
+        if let Some(key) = finish(p, q, len)? {
+            return Ok(key);
+        }
+        // e divides p - 1 or q - 1, or d is too small. Discard both.
     }
+}
+
+/// Arrange that q < p without revealing which prime was drawn first.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "len is the common prime width, at most MAX_PRIVATE_MODULUS_WORDS"
+)]
+fn ordered(p: &MaxPosInt, q: &MaxPosInt, len: usize) -> Result<(MaxPosInt, MaxPosInt), Error> {
+    let swap = p.less_than(q);
+    let mut hi = [0u64; MAX_PRIVATE_MODULUS_WORDS];
+    let mut lo = [0u64; MAX_PRIVATE_MODULUS_WORDS];
+    low::bignum_mux(swap, &mut hi[..len], q.as_words(), p.as_words());
+    low::bignum_mux(swap, &mut lo[..len], p.as_words(), q.as_words());
+    let hi: super::RsaPosIntModP = PosInt::from_words(&hi[..len])?;
+    let lo: super::RsaPosIntModP = PosInt::from_words(&lo[..len])?;
+
+    Ok((hi, lo))
+}
+
+/// Complete the last iteration once both primes have passed the filters.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "len is the prime width, so twice len fits the modulus"
+)]
+fn finish(p: MaxPosInt, q: MaxPosInt, len: usize) -> Result<Option<super::RsaPrivateKey>, Error> {
+    let Some(k) = Exponents::derive(p.as_words(), q.as_words()) else {
+        return Ok(None);
+    };
+    let iqmp = q.mod_inverse(&p);
+    let n: super::RsaPosIntModN = PosInt::mul(&p, &q);
+
+    // `new` checks only what the construction fixes (odd, full-length
+    // primes of matching widths), so its branches reveal nothing.
+    let key = super::RsaPrivateKey::new(
+        public(p),
+        public(q),
+        public(PosInt::from_words(&k.d[..len * 2])?),
+        public(PosInt::from_words(&k.dp[..len])?),
+        public(PosInt::from_words(&k.dq[..len])?),
+        public(iqmp),
+        public(n),
+        PUBLIC_EXPONENT.into(),
+    )?;
+    Ok(Some(key))
 }
 
 fn random_prime(
@@ -99,7 +120,6 @@ fn random_prime(
 }
 
 #[expect(
-    clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "prime_bits() is 1024 to 4096, so bytes is 128 to 512, within MAX_PRIVATE_MODULUS_BYTES"
 )]
@@ -112,14 +132,7 @@ fn random_prime_one(
     let mut buffer = [0u8; MAX_PRIVATE_MODULUS_BYTES];
     candidate_random.fill(&mut buffer[..bytes])?;
 
-    // set top two bits to ensure the product of two primes, n, is the right size.
-    buffer[0] |= 0b1100_0000;
-
-    // set bottom bit: an even number (of given `size`) is never prime
-    buffer[bytes - 1] |= 0b0000_0001;
-
-    // The top byte is nonzero, so this is `bytes` wide.
-    let mut candidate = PosInt::from_bytes(&buffer[..bytes])?;
+    let mut candidate = candidate(&mut buffer[..bytes])?;
     ct::secret_slice(candidate.as_mut_words());
 
     if is_prime(&candidate, size, checks_random)? {
@@ -127,6 +140,18 @@ fn random_prime_one(
     } else {
         Ok(None)
     }
+}
+
+/// The high bits give the product its full width and the low bit makes the candidate odd.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "a candidate is 128 to 512 bytes"
+)]
+fn candidate(bytes: &mut [u8]) -> Result<MaxPosInt, Error> {
+    bytes[0] |= 0xc0;
+    bytes[bytes.len() - 1] |= 1;
+    Ok(PosInt::from_bytes(bytes)?)
 }
 
 fn is_prime(
