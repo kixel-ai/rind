@@ -108,8 +108,7 @@ fn paths_match(key_len: usize, seals: &[usize], opens: &[usize]) {
     // between by-16, rind's copies of BoringSSL's 512-bit kernels, and VG's.
     let crossovers = [
         AVX_VALE_SEAL_FROM,
-        VAES_AVX2_VALE_OPEN_BELOW,
-        VAES_AVX2_VALE_SEAL_BELOW,
+        VAES_AVX2_MINIMUM_CIPHER_LEN,
         AVX512_KERNEL_MINIMUM_CIPHER_LEN,
         VG_FROM,
     ]

@@ -5048,8 +5048,8 @@ ChaCha20-Poly1305's one pass on aarch64, from
 `low::aarch64::chacha20poly1305`'s `seal` and `open` down to
 pyca/verified-garbage's SVE2 routines, on CPUs with SVE2, and its NEON
 routines, on CPUs without it at the lengths `seal_runs_vg` and
-`open_runs_vg` name (`SealsNeon`: 577 to 768 bytes, 897 to 1024, and from
-1217; `OpensNeon`: 129 to 256, 449 to 576, 641 to 831, and from 961), in
+`open_runs_vg` name (`SealsNeon`: 577 to 768 bytes and from 897;
+`OpensNeon`: 129 to 256, 449 to 576, 641 to 831, and from 961), in
 `Rind/Aarch64/VgChaCha20Poly1305.lean`:
 
 - `chacha20_poly1305_seal_sve2_spec` and `chacha20_poly1305_seal_neon_spec`:
@@ -5134,8 +5134,8 @@ pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
 `Rind/Aarch64/VgChaCha20.lean`, which project VG's checked contracts, and composes
-them as `cipher` does: VG runs the whole request from 192 to 255 bytes,
-from 384 to 415, and from 448 where the SVE2 check finds SVE2, and otherwise
+them as `cipher` does: VG runs the whole request from 192 to 255 bytes and
+from 384 where the SVE2 check finds SVE2, and otherwise
 from 512 to 543, from 640 to 655, from 704 to 815, from 896 to 927, and from
 960, so no tail resumes on rind's code. Every other request runs rind's NEON code,
 whose contract `VgChaCha20.lean` states as `Neon` and `ChaCha20Neon.lean`

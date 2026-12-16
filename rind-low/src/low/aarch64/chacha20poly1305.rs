@@ -33,9 +33,8 @@
 //! VG's routines zero their stack scratch before returning, which AGENTS.md
 //! allows an imported proven routine: VG defines each routine with that
 //! wipe, offers none without it, and its proofs are of the instructions as
-//! emitted. The NEON routines run at the lengths where they outrun aws-lc's
-//! code with that cost included; the SVE2 ones at every length, as aws-lc's
-//! leads there are within 3% at scattered lengths.
+//! emitted. The NEON cutoffs include that cost. The SVE2 routines run
+//! at every length, as aws-lc's leads there are within 3% at scattered lengths.
 
 use super::cpu::HaveSve2;
 use super::vg::vg_chacha20_poly1305_open_neon::vg_chacha20_poly1305_open_neon;
@@ -79,21 +78,16 @@ pub fn open(
     }
 }
 
-// The message lengths at which CPUs without SVE2 run VG's NEON routines,
-// where they took less time than aws-lc's on both an Apple M5 Pro and a
-// Neoverse N2. Each code's cost steps at 64-byte blocks, and the two step at
-// different blocks, so aws-lc's stays faster at some lengths past VG's first
-// win: sealing up to 576 bytes and from 769 to 896, by up to 1.38x, and
-// opening up to 128 bytes and from 257 to 448, by up to 1.14x. At three more
-// ranges the M5 Pro measured VG's faster but the N2 level or slower, so
-// aws-lc's runs there too: sealing from 1025 to 1216 bytes (1.005-1.011x on
-// the N2), and opening from 577 to 640 (1.02-1.04x) and from 832 to 960
-// (1.007-1.13x). Where they run, VG's took 0.61 to 0.99 of aws-lc's time on
-// both chips.
+// The two implementations step at different 64-byte blocks. On Apple
+// M5 Pro and Neoverse N2, aws-lc led by up to 38% sealing at 769..=896
+// and by up to 14% opening at 257..=448. At 1025..=1216 the N2's seal
+// advantage was only 0.5–1.1%, so keep VG throughout the second range.
+// Keep the open gaps at 577..=640 and 832..=960: VG won on M5 Pro but
+// lost by up to 4% and 13% respectively on N2.
 
 /// Whether a seal of `len` bytes runs VG's NEON routine.
 fn seal_runs_vg(len: usize) -> bool {
-    matches!(len, 577..=768 | 897..=1024 | 1217..)
+    matches!(len, 577..=768 | 897..)
 }
 
 /// Whether an open of `len` bytes runs VG's NEON routine. Never in a

@@ -791,27 +791,27 @@ including the proof and test inputs that differ from the shipped code.
   theorems, which earns a ?, and proves rind's Rust around them from 256 bytes, using the proven
   contracts of rind's two- and six-block AVX2 kernels and assuming that the CPU-feature checks find
   AVX2 or AVX-512 VL. It uses those of its aarch64 ChaCha20, which earns a ?, and proves rind's Rust
-  around them on the requests they run, from 192 to 255 bytes, from 384 to 415, and from 448 with
-  SVE2, and otherwise from 512 to 543, from 640 to 655, from 704 to 815, from 896 to 927, and from
-  960. It uses those of its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and
-  Ed25519 API around them on CPUs with AVX-512 IFMA: the key types, which pass signing the digest
-  and public key key-pair derivation wrote, and key loading. It imports those of its x86_64 RSA
-  routines and proves rind's RSA verification and key loading around them, as well as SHA-256
-  signing for RSA-2048 keys with 1024-bit primes on x86_64 with BMI2 and ADX, PSS's where a proven
-  SHA-256 routine runs, from PKCS#1 or PKCS#8 DER whose decoding its Lean proof covers, uses
-  ML-KEM-768's and proves rind's encapsulation key check, encapsulation, key generation, and
-  decapsulation around them, fallback included, which earns `?` on the tiers where VG's routines run
-  (encapsulation on x86_64 with and without AVX2 and on aarch64 with the SHA-3 instructions, and key
-  generation and decapsulation on x86_64 with AVX-512), and uses its aarch64 SVE2 and NEON and its
-  x86_64 AVX-512 IFMA ChaCha20-Poly1305's and proves rind's AEAD API around them, HChaCha20 over
-  HACL*'s rounds included, which earns a ?, on aarch64 at every length with SVE2 and without it at
-  the lengths the NEON routines run, and on x86_64 at the lengths that run the IFMA routines. It
-  uses those of its P-256 routines and proves rind's P-256 ECDH and ECDSA around them, which earns a
-  ?, and those of its P-384 routines and proves rind's P-384 key generation and ECDSA around them,
-  which earns a ?. It uses that of its aarch64 SHA-384/512 block function, which is internal to VG,
-  so its contract is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519
-  over it, around it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key
-  setup, which earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
+  around them on the requests they run, from 192 to 255 bytes and from 384 with SVE2, and otherwise
+  from 512 to 543, from 640 to 655, from 704 to 815, from 896 to 927, and from 960. It uses those of
+  its x86_64 X25519 and Ed25519, which earn a ?, and proves rind's X25519 and Ed25519 API around
+  them on CPUs with AVX-512 IFMA: the key types, which pass signing the digest and public key
+  key-pair derivation wrote, and key loading. It imports those of its x86_64 RSA routines and proves
+  rind's RSA verification and key loading around them, as well as SHA-256 signing for RSA-2048 keys
+  with 1024-bit primes on x86_64 with BMI2 and ADX, PSS's where a proven SHA-256 routine runs, from
+  PKCS#1 or PKCS#8 DER whose decoding its Lean proof covers, uses ML-KEM-768's and proves rind's
+  encapsulation key check, encapsulation, key generation, and decapsulation around them, fallback
+  included, which earns `?` on the tiers where VG's routines run (encapsulation on x86_64 with and
+  without AVX2 and on aarch64 with the SHA-3 instructions, and key generation and decapsulation on
+  x86_64 with AVX-512), and uses its aarch64 SVE2 and NEON and its x86_64 AVX-512 IFMA
+  ChaCha20-Poly1305's and proves rind's AEAD API around them, HChaCha20 over HACL*'s rounds
+  included, which earns a ?, on aarch64 at every length with SVE2 and without it at the lengths the
+  NEON routines run, and on x86_64 at the lengths that run the IFMA routines. It uses those of its
+  P-256 routines and proves rind's P-256 ECDH and ECDSA around them, which earns a ?, and those of
+  its P-384 routines and proves rind's P-384 key generation and ECDSA around them, which earns a ?.
+  It uses that of its aarch64 SHA-384/512 block function, which is internal to VG, so its contract
+  is in its proofs, and proves rind's SHA-384/512, and the HMAC, HKDF, and Ed25519 over it, around
+  it, which earns a ?. It uses those of its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup, which
+  earns a ?, and proves rind's HMAC, HKDF, and PBKDF2 key setup over them to be the one
   `HmacKey::new` computes. It uses those of its aarch64 PBKDF2, which earns a ?, and proves rind's
   key setup, derivation, and verification around them, whose hash of a secret past a block runs
   rind's SHA-256 and SHA-512 proofs but rind's unproven SHA-1. It uses those of its aarch64 AES-GCM
@@ -1997,7 +1997,7 @@ aws-lc-rs's time on an EPYC 9V74 and 0.96 on a Xeon Platinum 8573C in
 [run 41697909102].
 
 aarch64 CPUs with SVE2 run ChaCha20 on [verified-garbage]'s SVE2 routine
-from 192 to 255 bytes, from 384 to 415, and from 448, and CPUs without it on
+from 192 to 255 bytes and from 384, and CPUs without it on
 VG's NEON routine from 512 to 543 bytes, from 640 to 655, from 704 to 815,
 from 896 to 927, and from 960; everything else runs Graviola's NEON code
 four blocks at a time and then its one-block code from cifra in
@@ -2007,13 +2007,15 @@ at 32 bytes on a Neoverse N2.
 axioms and proves rind's Rust around them, and proves Graviola's code
 through Aeneas, the NEON code over models of the intrinsics it calls that
 `admin/neon-vectors.rs` tests against the CPU, so ChaCha20 earns a ? at
-every length. The ranges are where VG's routines took less time than
+every length. Except at 416–447 bytes with SVE2, these ranges are where VG beat
 Graviola's code at VG `7768cb5e`, in an interleaved sweep of every length
 from 1 byte to 2112, and 4 and 16 KiB: the SVE2 routine where it did on a
 Neoverse N2, at 0.53-0.997 of its time, and the NEON routine where it did on
 both an Apple M5 Pro and the N2 with SVE2 unused, at 0.57-0.998. Each
 sets up a 768-byte streaming state, so the SVE2 one lost by up to 2.3x
-below 192 bytes, 1.22x from 256 to 383, and 1.02x from 416 to 447, and the NEON one by up to 2.3x
+below 192 bytes, 1.22x from 256 to 383, and 1.02x from 416 to 447. At every length in
+that last interval the SVE2 path took 27.7–29.5% less time on Neoverse V3,
+so it runs throughout. The NEON routine lost by up to 2.3x
 below 512 on the N2 and 1.07x between its ranges, where it takes the blocks
 after its wide loops one at a time, XORing byte by byte. At VG's earlier pin `0aa40d6c` they had run from 128
 bytes with SVE2 and from 192 to 256 and from 448 with NEON
@@ -2040,7 +2042,7 @@ ChaCha20-Poly1305, and XChaCha20-Poly1305 after HChaCha20, run aws-lc's
 pass: on x86_64, rind's structured copies of its seal and open run the
 AVX2 half where the CPU has the required features and the SSE4.1 half
 otherwise. On aarch64 without SVE2, rind's structured copy of its NEON
-routine runs at the lengths VG loses. On x86_64 CPUs with AVX-512 IFMA and
+routine runs outside the VG ranges below. On x86_64 CPUs with AVX-512 IFMA and
 the AVX2 one pass, [verified-garbage]'s IFMA routines start at these
 message lengths:
 
@@ -2053,7 +2055,12 @@ message lengths:
 The cutoffs follow the first crossovers measured in
 [kixel-ai/rind#1526](https://github.com/kixel-ai/rind/issues/1526). Intel
 CPUs with both one-pass routines use the lower cutoff measured on Granite
-Rapids and Emerald Rapids.
+Rapids and Emerald Rapids. A shared cutoff would regress at least one
+family. In the [13-byte AAD sweep](https://github.com/kixel-ai/rind/actions/runs/47254933597),
+the median IFMA/AVX2 time ratio for a 640-byte seal was 1.172 on Zen 4
+and 0.926 on Zen 5. For a 384-byte open it was 1.114 and 0.839,
+respectively. At either length the two chips need opposite choices to
+stay within 3%.
 The sweep found later reversals as the two implementations step at different
 block boundaries. Other CPU families and CPUs without the features for the
 AVX2 one pass use VG at every length that IFMA can cover.
@@ -2077,13 +2084,15 @@ aarch64 CPUs with SVE2 run
 aws-lc's time from 129 bytes but for opening 320 (1.01 to 1.03), were level
 with it up to 128 (0.97 to 1.02), and took 0.73 to 0.94 of the time of
 VG's NEON ones at every length. They run at every length: aws-lc's leads
-are within 3% at scattered lengths, too small for ranges of their own. CPUs without SVE2 run its NEON
-routines at the lengths where they took less time than aws-lc's on both an Apple M5 Pro and a Neoverse N2:
-sealing from 577 to 768 bytes, from 897 to 1024, and from 1217, and opening
-from 129 to 256, from 449 to 576, from 641 to 831, and from 961, where they
-took 0.61 to 0.99 of aws-lc's time. The two codes' costs step at different
-64-byte blocks, so aws-lc's stays faster by up to 1.38 at the lengths between,
-or level on one of the two chips.
+are within 3% at scattered lengths, too small for ranges of their own. CPUs without SVE2 run VG's NEON
+seal from 577 to 768 bytes and from 897, and its open from 129 to 256,
+from 449 to 576, from 641 to 831, and from 961. On Apple M5 Pro and
+Neoverse N2 these calls took 0.61 to 0.99 of aws-lc's time except for
+seals of 1025 to 1216 bytes on N2, where VG took 1.005 to 1.011 times
+as long. On Neoverse V3 with SVE2 disabled, switching those seals to
+VG cut elapsed time by 3.2–4.9% across all 192 lengths with a 5-byte AAD.
+The two implementations step at different 64-byte blocks, so
+aws-lc leads by up to 38% between the seal ranges.
 [`proofs/`](proofs/README.md) restates VG's theorems for its SVE2 and NEON
 routines as axioms and proves rind's AEAD API around them, so VG's code
 earns a ? wherever it runs. It proves rind's copy of aws-lc's NEON routine
