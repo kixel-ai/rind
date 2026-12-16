@@ -2,6 +2,12 @@
 //! encodings against aws-lc and independent oracles, which Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
+use std::collections::HashSet;
+
+use proptest::prelude::*;
+use proptest::strategy::ValueTree;
+use proptest::test_runner::{RngSeed, TestRunner, contextualize_config};
+
 mod common;
 use common::der;
 
@@ -40,6 +46,37 @@ fn rustcrypto_spki(der: &[u8]) -> (String, Vec<u8>) {
     (info.algorithm.oid.to_string(), key.to_vec())
 }
 
+/// The runner of one shard's `cases`: a fixed `PROPTEST_RNG_SEED` is mixed with
+/// the first case, or every shard would repeat the same draws.
+fn shard_runner(config: ProptestConfig, mut cases: impl Iterator<Item = usize>) -> TestRunner {
+    // `proptest!` would read the environment again, undoing the mix.
+    let mut config = contextualize_config(config);
+    config.source_file = Some(file!());
+    if let RngSeed::Fixed(seed) = &mut config.rng_seed {
+        // The high half, so that nearby seeds share no shard's draws.
+        *seed ^= u64::try_from(cases.next().unwrap()).unwrap() << 32;
+    }
+    TestRunner::new(config)
+}
+
+/// Fails if two cases draw the same input when every shard has the same fixed
+/// seed.
+fn assert_distinct_draws(shards: impl Iterator<Item = impl ExactSizeIterator<Item = usize>>) {
+    let mut drawn = HashSet::new();
+    for (shard, cases) in shards.enumerate() {
+        let count = cases.len();
+        let config = ProptestConfig {
+            rng_seed: RngSeed::Fixed(1),
+            ..ProptestConfig::default()
+        };
+        let mut runner = shard_runner(config, cases);
+        for _ in 0..count {
+            let input = any::<u128>().new_tree(&mut runner).unwrap().current();
+            assert!(drawn.insert(input), "shard {shard} repeats a draw");
+        }
+    }
+}
+
 /// ECDSA and ECDH on one curve: aws-lc-rs and rind accept each other's keys,
 /// signatures, and public keys, and so do rind and the curve's independent
 /// oracle.
@@ -58,7 +95,6 @@ macro_rules! ec_crosschecks {
             };
             use proptest::collection::vec;
             use proptest::prelude::*;
-            use proptest::test_runner::{RngSeed, TestRunner, contextualize_config};
             use rind::ecdsa::{self, sign, verify};
 
             mod ec_oracle {
@@ -73,26 +109,23 @@ macro_rules! ec_crosschecks {
                     #[test] fn shard_6(6);
                     #[test] fn shard_7(7);
                 }
+
+                #[test]
+                fn seeded_shards_draw_distinct_inputs() {
+                    crate::assert_distinct_draws(SHARDS.iter().map(|shard| cases(*shard)));
+                }
             }
 
             /// rind and the independent oracle derive the same public
             /// key, verify each other's signatures and refuse them over
             /// another message, agree on the same secret with a peer's
             /// point, uncompressed or compressed, and refuse it with a
-            /// bit of its `y` flipped, off the curve. Every case draws new
-            /// inputs: a fixed `PROPTEST_RNG_SEED` is mixed with the shard's
-            /// first case, or every shard would repeat the same draws.
-            fn ec_oracle(mut cases: impl ExactSizeIterator<Item = usize>) {
+            /// bit of its `y` flipped, off the curve.
+            fn ec_oracle(cases: impl ExactSizeIterator<Item = usize>) {
                 let count = u32::try_from(cases.len()).unwrap();
-                // `proptest!` would read the environment again, undoing the mix.
-                let mut config = contextualize_config(ProptestConfig::with_cases(count));
-                config.source_file = Some(file!());
-                if let RngSeed::Fixed(seed) = &mut config.rng_seed {
-                    // The high half, so that nearby seeds share no shard's draws.
-                    *seed ^= u64::try_from(cases.next().unwrap()).unwrap() << 32;
-                }
+                let mut runner = crate::shard_runner(ProptestConfig::with_cases(count), cases);
                 let inputs = (vec(any::<u8>(), 0..300), any::<prop::sample::Index>());
-                let result = TestRunner::new(config).run(&inputs, |(message, flip)| {
+                let result = runner.run(&inputs, |(message, flip)| {
                     use sha2::Digest;
                     let oracle = crate::oracle::$curve();
                     let ours = ecdsa::KeyPair::generate(&sign::$ours_fixed).unwrap();
