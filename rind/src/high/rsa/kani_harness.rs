@@ -5,7 +5,11 @@
 //! `high/asn1/kani_harness.rs`. They stop where parsing ends: the modulus
 //! and exponent `RsaPublicKey::new` checks, and the private key's
 //! arithmetic, are past what a model checker can explore, and the Lean
-//! `PanicFree` theorems cover them.
+//! `PanicFree` theorems cover them. That includes a signature's or
+//! ciphertext's length check, which runs on a loaded key, so no harness
+//! reaches it without the modulus arithmetic. Each unwind bound is its
+//! array's length plus one, as in the asn1 harnesses, and unconfirmed until
+//! `sh/kani.sh` runs.
 
 use super::{
     pkcs1_components, pkcs8_private_components, private_components, public_exponent,
@@ -15,7 +19,7 @@ use super::{
 /// PKCS#1 `RSAPublicKey`, over every input up to 16 bytes: the shortest it
 /// takes, two one-byte INTEGERs, is 8.
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(17)]
 fn pkcs1_public_key_never_panics() {
     let der: [u8; 16] = kani::any();
     let _ = pkcs1_components(kani::slice::any_slice_of_array(&der));
@@ -25,7 +29,7 @@ fn pkcs1_public_key_never_panics() {
 /// shortest it takes, `rsaEncryption` with `NULL` around that shortest
 /// `RSAPublicKey`, is 28.
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(33)]
 fn spki_public_key_never_panics() {
     let der: [u8; 32] = kani::any();
     let _ = spki_components(kani::slice::any_slice_of_array(&der));
@@ -34,7 +38,7 @@ fn spki_public_key_never_panics() {
 /// PKCS#1 `RSAPrivateKey`, over every input up to 32 bytes: the shortest it
 /// takes, a version and eight one-byte INTEGERs, is 29.
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(33)]
 fn pkcs1_private_key_never_panics() {
     let der: [u8; 32] = kani::any();
     let _ = private_components(kani::slice::any_slice_of_array(&der));
@@ -44,7 +48,7 @@ fn pkcs1_private_key_never_panics() {
 /// refusal of the document, and of a private key too short to be whole; the
 /// shortest whole key, 51 bytes, is past the bound.
 #[kani::proof]
-#[kani::unwind(40)]
+#[kani::unwind(41)]
 fn pkcs8_private_key_never_panics() {
     let der: [u8; 40] = kani::any();
     let _ = pkcs8_private_components(kani::slice::any_slice_of_array(&der));
@@ -62,10 +66,12 @@ fn public_exponent_never_panics() {
     }
 }
 
-/// Kani's own check, run with the harnesses above: `public_exponent` without
-/// its length check, accumulating by multiplication, as a broken parser
-/// would, must overflow over `public_exponent_never_panics`'s input and
-/// bound, or that harness proves nothing.
+/// Kani's own check, run with the harnesses above, that it catches this
+/// class of fault at this bound: a copy of `public_exponent` without its
+/// length check, accumulating by multiplication, as a broken parser would,
+/// must overflow over `public_exponent_never_panics`'s input and bound. It
+/// runs a copy, not `public_exponent`, so it does not show that harness
+/// non-vacuous; the copy must be kept in step with it by reading.
 #[kani::proof]
 #[kani::should_panic]
 #[kani::unwind(13)]

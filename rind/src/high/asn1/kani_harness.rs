@@ -8,7 +8,11 @@
 //!
 //! Each input is every subslice, of every length and value, of a symbolic
 //! array of the stated length. Each unwind bound covers every loop that input
-//! can run, which Kani's unwinding assertions check.
+//! can run, which Kani's unwinding assertions check. A loop that walks a whole
+//! input takes one more unwinding than its length to see it has ended, so a
+//! harness's bound is its array's length plus one. Kani has not confirmed
+//! these bounds yet (`sh/kani.sh` runs only in its own shell); an unwinding
+//! assertion that fails there means a bound is still short.
 
 use super::{Any, Error, Integer, ObjectId, Parser, Tag, Type, oid, same_any};
 
@@ -36,10 +40,12 @@ fn take_splits_its_input() {
     }
 }
 
-/// Kani's own check, run with the harnesses above: `take` without its bounds
-/// check, as a broken parser would trust a length past its input, must fail
-/// over `take_splits_its_input`'s input and bound, or that harness proves
-/// nothing.
+/// Kani's own check, run with the harnesses above, that it catches this
+/// class of fault at this bound: a copy of `take` without its bounds check,
+/// as a broken parser would trust a length past its input, must fail over
+/// `take_splits_its_input`'s input and bound. It runs a copy, not `take`, so
+/// it does not show that harness non-vacuous; the copy must be kept in step
+/// with `take` by reading.
 #[kani::proof]
 #[kani::should_panic]
 fn planted_out_of_bounds_is_caught() {
@@ -64,7 +70,7 @@ fn planted_take<'a>(parser: &mut Parser<'a>, want_tag: Tag) -> Result<&'a [u8], 
 /// the 8 of a 64-bit `usize`, so `into_usize` refuses some. A value it
 /// returns came from at most 8.
 #[kani::proof]
-#[kani::unwind(12)]
+#[kani::unwind(13)]
 fn integer_never_panics() {
     let input: [u8; 12] = kani::any();
     if let Ok(integer) = Integer::from_bytes(kani::slice::any_slice_of_array(&input)) {
@@ -79,7 +85,7 @@ fn integer_never_panics() {
 /// bytes, past the 16 rind keeps, so the longest it takes and the shortest
 /// it refuses are both in range. One it takes is compared with two of rind's.
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(21)]
 fn object_id_never_panics() {
     let input: [u8; 20] = kani::any();
     if let Ok(id) = ObjectId::from_bytes(kani::slice::any_slice_of_array(&input)) {
@@ -92,7 +98,7 @@ fn object_id_never_panics() {
 /// OBJECT IDENTIFIER, through the `ANY` that picks one by its tag, alone and
 /// as an `OPTIONAL` that may be absent, over every input up to 20 bytes.
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(21)]
 fn any_never_panics() {
     let input: [u8; 20] = kani::any();
     let input = kani::slice::any_slice_of_array(&input);
