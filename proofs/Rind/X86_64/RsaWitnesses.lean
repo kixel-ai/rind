@@ -65,6 +65,9 @@ theorem rsaSpki (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     (rsa_signature_from_spki_load_spec h held spki)
   exact ⟨h, held, spki, pk, hp, trivial⟩
 
+theorem rsaComponentsSafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_from_components_panic_free := ⟨h, held, nBytes, eBytes, trivial⟩
+
 theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_components_spec := by
   obtain ⟨r, hr, hp⟩ := spec_eq_ok (from_components_spec h held nBytes eBytes)

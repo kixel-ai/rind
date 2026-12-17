@@ -5539,15 +5539,24 @@ stated within that constructor's post, for every key it returns.
 
 - every target: the DER readers in `Rind/Der/PanicFree.lean`, SEC 1,
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
-- x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
-  PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
-  and DER verification under them, with SHA-256, SHA-384, or SHA-512 on each
-  curve (`Rind/X86_64/EcdsaPanicFree.lean` states those whose hash is another
-  curve's); Ed25519 public keys and verification under
-  them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
-  keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
-  under them; RSA verification with any loaded key by PSS with any salt length
-  and by each `verify::legacy` algorithm; RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
+- x86_64, aarch64 and armv7 share `EcdsaPanicFree.lean` for P-256,
+  P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
+  SEC 1 and agreement with any peer encoding. Direct ECDSA key-pair
+  loading from a scalar and public key, PKCS#8 or SEC 1 covers
+  `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
+  ECDSA verification under a key returned by `PublicKey::new` covers
+  fixed and DER signatures with SHA-256, SHA-384 or SHA-512 on every
+  curve. The armv7 P-384 agreement uses the scalar
+  bound established by key loading. Its SHA-2 messages also fit a
+  32-bit slice, as do the other armv7 curves' and RSA's;
+- x86_64, armv7 and portable cover RSA public keys from PKCS#1, SPKI and
+  components, PKCS#1 v1.5 and PSS verification with SHA-256, SHA-384 or
+  SHA-512, PSS with any salt length and each `verify::legacy` algorithm.
+  The verification theorems take a loaded key. On x86_64 and portable,
+  the SHA-256 theorems also start at the PKCS#1 and SPKI parsers;
+- x86_64, in `Rind/X86_64/PanicFree.lean` and its imports, also covers
+  Ed25519 public keys and verification under them on every CPU tier,
+  X25519 agreement, RSA key pairs from PKCS#8 and PKCS#1, AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
@@ -5563,18 +5572,16 @@ stated within that constructor's post, for every key it returns.
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
-- the portable backend covers RSA public keys, the same RSA verification
-  as x86_64, and SLH-DSA verification in `Rind/Portable/PanicFree.lean`.
+- the portable backend also covers SLH-DSA verification in
+  `Rind/Portable/PanicFree.lean`.
   `Rind/Portable/MlKem.lean` covers ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
   encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 opening; in `Rind/Armv7/Rsa.lean`, RSA verification with
-  any salt length and by each `verify::legacy` algorithm; and in its copy of
-  `EcdsaPanicFree.lean`, ECDSA public keys and verification with another
-  curve's hash, all for messages under 2^32 bytes;
+  XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
+  and the shared `RsaDispatch.lean`;
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
@@ -5583,11 +5590,23 @@ The following proofs also cover the outer key encodings and dispatch.
 - `Ed25519Keys.lean` covers SPKI and PKCS#8 on x86_64 (including IFMA),
   aarch64, armv7, both portable limb widths and ESP32-S3. On the last
   three, `Ed25519.lean` also covers public key parsing and verification.
-  `X25519Agreement.lean` covers PKCS#8 on all but ESP32-S3.
+  `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
+- `X448.lean` covers scalar and PKCS#8 loading and agreement on x86_64
+  and aarch64. The translated PKCS#8 loader also checks a supplied
+  public key. On x86_64, `Ed448Keys.lean` covers raw public keys, SPKI
+  and verification with any message and signature under a key returned
+  by `PublicKey::new`, given the point proof's IFMA dispatch contract.
+- On x86_64, `RsaOaepLoad.lean` covers all five RSA-OAEP loaders,
+  encryption and decryption. The operations inherit the hash bound on
+  the label, the key and Montgomery product hypotheses and, for decryption,
+  the CRT and CPU conditions of `RsaOaepApi.lean`. Decryption requires
+  BMI2 and ADX. Without IFMA it also requires 16 or 32 words for the
+  larger prime and the `NoRsazPair` condition. The ciphertext is arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64 and 64-bit portable.
-  `EcdsaPublicKey.lean` covers SPKI on x86_64, aarch64 and armv7.
+  `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
+  every curve and digest pairing on x86_64, aarch64 and armv7.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
@@ -5607,13 +5626,8 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-Outstanding corollaries include X448 agreement, armv7 NIST key loading
-and agreement and armv7 RSA key loading and SHA-256 verification. X448
-PKCS#8 and Ed448 public key parsing and verification still need their
-outer entry points. The x86_64 RSA-OAEP loaders, encryption and
-decryption and the standard RSA statics `PKCS1_SHA384`, `PKCS1_SHA512`,
-`PSS_SHA384` and `PSS_SHA512` need `PanicFree` corollaries. Aarch64 RSA
-and its signing-key dispatcher depend on the related quests.
+The aarch64 RSA corollaries and signing-key dispatcher await the
+aarch64 RSA proofs and the dispatcher's other constituent loaders.
 
 ## The portable backend
 
@@ -6145,7 +6159,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `sec1::hybrid` and each curve's `PublicKey::decompress`, with each curve's own
   hash and, as `public_key_new_fixed` and `public_key_new_asn1`, any other;
   `Rind/X86_64/EcdsaPanicFree.lean`, on both targets and armv7: that
-  verification with another curve's hash never panics;
+  key loading, agreement, SPKI parsing and verification with any of
+  the three hashes never panic under their entry-point hypotheses;
   `Rind/X86_64/P256Decompress.lean` and `Rind/X86_64/P384Decompress.lean`, on
   both targets: that `from_x962_compressed` returns the point SEC 1's
   decompression names, or an error when there is none.
