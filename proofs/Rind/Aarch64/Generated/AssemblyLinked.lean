@@ -8,27 +8,27 @@ public import Rind.Aarch64.MixBinding
 open Aeneas Aeneas.Std VG
 namespace rind.aarch64
 
-def compare16Call := assembly_call% "rind::low::aarch64::cpu::ct_compare_16"
+def compare16Call := assembly_call% "rind_low::low::aarch64::cpu::ct_compare_16"
   rind.aarch64.low.aarch64.cpu.ct_compare_16 _
   (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x0)
 
-def p256Call := assembly_call% "rind::low::aarch64::p256_montjmixadd::p256_montjmixadd"
+def p256Call := assembly_call% "rind_low::low::aarch64::p256_montjmixadd::p256_montjmixadd"
   rind.aarch64.mix.p256Call p3
   (rind.aarch64.mix.binding .p256 12#usize 8#usize .x0 .x1 .x2 [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17])
 
-def p384Call := assembly_call% "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
+def p384Call := assembly_call% "rind_low::low::aarch64::p384_montjmixadd::p384_montjmixadd"
   rind.aarch64.mix.p384Call p3
   (rind.aarch64.mix.binding .p384 18#usize 12#usize .x0 .x1 .x2 [.x0, .x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17])
 
-def l4Call := assembly_call% "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
+def l4Call := assembly_call% "rind_low::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
   rind.aarch64.acc.call4 c
   (rind.aarch64.acc.binding .x0 .x1 .x2 [.v0, .v1, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] 4#usize)
 
-def l5Call := assembly_call% "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
+def l5Call := assembly_call% "rind_low::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
   rind.aarch64.acc.call5 c
   (rind.aarch64.acc.binding .x0 .x1 .x2 [.v0, .v1, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] 5#usize)
 
-def l7Call := assembly_call% "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
+def l7Call := assembly_call% "rind_low::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
   rind.aarch64.acc.call7 c
   (rind.aarch64.acc.binding .x0 .x1 .x2 [.v0, .v1, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] 7#usize)
 

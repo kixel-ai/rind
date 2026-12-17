@@ -11,71 +11,71 @@ public import Rind.X86_64.MlDsaPointBinding
 open Aeneas Aeneas.Std VG
 namespace rind.x86_64
 
-def compare16Call := assembly_call% "rind::low::x86_64::cpu::ct_compare_16"
+def compare16Call := assembly_call% "rind_low::low::x86_64::cpu::ct_compare_16"
   rind.x86_64.low.x86_64.cpu.ct_compare_16 _
   (rind.x86_64.compare.fixedBinding .rax .rcx .rdx .r8 .rax)
 
-def l1Call := assembly_call% "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise"
+def l1Call := assembly_call% "rind_low::low::x86_64::mldsa_pointwise::mldsa_pointwise"
   rind.x86_64.point.call1 c
   (rind.x86_64.point.pointBinding .rdi .rsi .rdx .rcx)
 
-def l4Call := assembly_call% "rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
+def l4Call := assembly_call% "rind_low::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
   rind.x86_64.point.call4 c
   (rind.x86_64.point.accBinding .rdi .rsi .rdx .rcx 4#usize)
 
-def l5Call := assembly_call% "rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
+def l5Call := assembly_call% "rind_low::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
   rind.x86_64.point.call5 c
   (rind.x86_64.point.accBinding .rdi .rsi .rdx .rcx 5#usize)
 
-def l7Call := assembly_call% "rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
+def l7Call := assembly_call% "rind_low::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
   rind.x86_64.point.call7 c
   (rind.x86_64.point.accBinding .rdi .rsi .rdx .rcx 7#usize)
 
-def nohwCall := assembly_call% "rind::low::x86_64::mont::bn_mul_mont_nohw"
+def nohwCall := assembly_call% "rind_low::low::x86_64::mont::bn_mul_mont_nohw"
   rind.x86_64.montBinding.nohwCall z
   (rind.x86_64.montBinding.nohwBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
 
-def mulx4xCall := assembly_call% "rind::low::x86_64::mont::bn_mulx4x_mont"
+def mulx4xCall := assembly_call% "rind_low::low::x86_64::mont::bn_mulx4x_mont"
   rind.x86_64.montBinding.mulx4xCall z
   (rind.x86_64.montBinding.mulx4xBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
 
-def mul4xCall := assembly_call% "rind::low::x86_64::mont::bn_mul4x_mont"
+def mul4xCall := assembly_call% "rind_low::low::x86_64::mont::bn_mul4x_mont"
   rind.x86_64.montBinding.mul4xCall z
   (rind.x86_64.montBinding.mul4xBinding (fun x y m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rdx, y), (.rcx, m)]⟩))
 
-def sqrx8xCall := assembly_call% "rind::low::x86_64::mont::bn_sqrx8x_mont"
+def sqrx8xCall := assembly_call% "rind_low::low::x86_64::mont::bn_sqrx8x_mont"
   rind.x86_64.montBinding.sqrx8xCall z
   (rind.x86_64.montBinding.sqrx8xBinding (fun x m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rcx, m)]⟩))
 
-def sqr8xCall := assembly_call% "rind::low::x86_64::mont::bn_sqr8x_mont"
+def sqr8xCall := assembly_call% "rind_low::low::x86_64::mont::bn_sqr8x_mont"
   rind.x86_64.montBinding.sqr8xCall z
   (rind.x86_64.montBinding.sqr8xBinding (fun x m => ⟨.rdi, .rcx, .r8, .r9, [(.rsi, x), (.rcx, m)]⟩))
 
-def p256Call := assembly_call% "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
+def p256Call := assembly_call% "rind_low::low::x86_64::p256_montjmixadd::p256_montjmixadd"
   rind.x86_64.mixAdd.p256Call p3
   (rind.x86_64.mixAdd.binding false 12#usize 8#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
 
-def p256_altCall := assembly_call% "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
+def p256_altCall := assembly_call% "rind_low::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
   rind.x86_64.mixAdd.p256_altCall p3
   (rind.x86_64.mixAdd.binding false 12#usize 8#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
 
-def p384Call := assembly_call% "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
+def p384Call := assembly_call% "rind_low::low::x86_64::p384_montjmixadd::p384_montjmixadd"
   rind.x86_64.mixAdd.p384Call p3
   (rind.x86_64.mixAdd.binding true 18#usize 12#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
 
-def p384_altCall := assembly_call% "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
+def p384_altCall := assembly_call% "rind_low::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
   rind.x86_64.mixAdd.p384_altCall p3
   (rind.x86_64.mixAdd.binding true 18#usize 12#usize .rdi .rsi .rdx [.rax, .rcx, .rdx, .rdi, .rsi, .r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15])
 
-def affineCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
+def affineCall := assembly_call% "rind_low::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine"
   rind.x86_64.affine.affineCall p1
   (rind.x86_64.affine.binding .rdi .rsi .rdx)
 
-def affinexCall := assembly_call% "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex"
+def affinexCall := assembly_call% "rind_low::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex"
   rind.x86_64.affine.affinexCall p1
   (rind.x86_64.affine.bindingX .rdi .rsi .rdx)
 
-def ssse3Call := assembly_call% "rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
+def ssse3Call := assembly_call% "rind_low::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
   rind.x86_64.chacha20ssse3.wrapperCall buffer
   (rind.x86_64.chacha20ssse3.binding .rdi .rsi .rdx .rcx .r8)
 
