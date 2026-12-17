@@ -5720,7 +5720,7 @@ the SHA-3 sponge down to the Keccak-f above. None of that Rust picks by CPU, and
 theorems hold on every target the backend builds for, but RSA's on 32-bit
 limbs, which most 32-bit targets run and the translation, on x86_64, leaves
 out, and the two SHA-2 bodies 32-bit microcontrollers run instead, which
-[the next section](#32-bit-microcontrollers) proves. The
+[the next section](#32-bit-microcontrollers) proves on a 32-bit target. The
 x86_64 proofs of SHA-256's padding, the SHA-512 family, HMAC's keyed states,
 the digest, HMAC, HKDF, and PBKDF2 APIs, ChaCha20 header protection, the
 SHA-3 sponge, ML-KEM, and RSA verification are written for it with the target
@@ -5752,7 +5752,9 @@ portable backend's in their place:
   limbs, each against `Nat` arithmetic: CIOS's interleaved loop, the
   schoolbook passes and Karatsuba's split of products and squares, with
   their scratch bounds as recursive functions checked at 128 limbs, and
-  `redc`'s reduction with its final conditional subtraction.
+  `redc`'s reduction with its final conditional subtraction. Its carry
+  lemmas are `Rind/RsaLemmas.lean`'s, stated for a limb of any width, which
+  the 32-bit microcontrollers' copy shares.
 - `Rind/Portable/RsaMont.lean`: `mont_mul` and `mont_sqr` return
   `MontResult` at every width to 128 words, so `mont_products` discharges
   the `MontProducts` hypothesis RSA's theorems take.
@@ -5788,8 +5790,7 @@ some code with other targets.
   limbs. For P-521, `low/generic/limb64.rs` uses the same point and
   scalar code in `p521.rs` with a different fiat-crypto field. P-256
   and P-384 also use different scalar arithmetic on 64-bit limbs.
-- RSA: signing over the products used by verification, and
-  [verification on 32-bit limbs](/quest/m3/verified/rsa-portable-limb32.md);
+- RSA: signing over the products used by verification;
 - SHA-1: `low::generic::sha1`, the block function `Sha1Blocks` stands for
   here, in [SHA-1's quest](/quest/m3/verified/sha1.md).
 
@@ -5864,11 +5865,28 @@ on this translation with their namespace renamed.
   so the proof that the body succeeds shows it keeps their safety contracts.
 - `Rind/Mcu/ShaBlocks.lean` and `Rind/Mcu/Sha512Entry.lean`: the portable
   files of those names over these bodies' theorems.
+- RSA verification and public key loading on 32-bit limbs, which wasm32
+  without wide arithmetic runs too. The same build translates
+  `low::generic::limb32`, its Montgomery products over 32-bit limbs, and
+  `limbs` and `join`, which split `PosInt`'s 64-bit words into them and
+  back. `admin/prove` writes `Rind/Mcu/Mont.lean` from
+  `Rind/Portable/Mont.lean` with `admin/limb32-proof`, which renames the
+  widths and takes the lines its markers give, and copies the shared RSA
+  proofs as it does for the portable backend. `Rind/Mcu/Limbs.lean` holds
+  the 32-bit limbs' lemmas and `mont::sub_borrow`'s top-bit borrow, and
+  `Rind/Mcu/RsaMont.lean` `limbs`, `join` and `mont_products`. The build
+  sets no `rind_lazy_der`, so `PublicKey::from_key` encodes the key's
+  PKCS#1 DER at once; `Rind/X86_64/RsaDispatch.lean`'s `-- mcu:` lines
+  model that, and the loading theorems take the encoder's success,
+  `Pkcs1Encodes`, as a premise. `Rind/Mcu/RsaPanicFree.lean` states their
+  panic freedom. The SHA-256 these proofs run is this build's, so they do
+  not reach wasm32's.
 
 `Rind/Sha2Rounds.lean` holds the round, schedule, and compression lemmas
 these proofs share with the portable backend's. `Rind/Mcu/HashAxioms.lean`
-and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes and
-ChaCha20 use Lean's own. Ed25519 also uses BAIF's `RustAx.subtle`.
+and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes,
+ChaCha20 and RSA verification use Lean's own. RSA's loading theorems take
+`Pkcs1Encodes`, no outside return fact, so no witness pins them yet. Ed25519 also uses BAIF's `RustAx.subtle`.
 Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
@@ -6061,9 +6079,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing,
   verification, and RSAES-OAEP, transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
-  the RSA verification proof shared with armv7 and the portable backend.
+  the RSA verification proof shared with armv7, the portable backend, and
+  32-bit microcontrollers.
   Each uses its own Montgomery products from
-  `Rind/{X86_64,Armv7,Portable}/RsaMont.lean`.
+  `Rind/{X86_64,Armv7,Portable,Mcu}/RsaMont.lean`.
   `Rind/X86_64/RsaDispatch.lean` gives the hand model of the signature API's RSA
   public keys and key pairs and its theorems. `Rind/X86_64/{RsaGather,RsaExp,RsaPrivate}.lean`:
   the private operation's proof, and `Rind/X86_64/{RsaPrivKey,RsaLoad,RsaSign}.lean`:

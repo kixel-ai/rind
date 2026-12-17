@@ -51,34 +51,37 @@ private theorem decodeSpki : rind.der.spkiComponents spki.val = some (nBytes.val
     rfl
   simp [rind.der.spkiComponents, read, decodePkcs1]
 
-theorem rsaFromPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+theorem rsaFromPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
     hypotheses_of% rsa_signature_from_pkcs1_spec := by
   obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.from_pkcs1)
     decodePkcs1
-    (rsa_signature_from_pkcs1_load_spec h held pkcs1)
+    (rsa_signature_from_pkcs1_load_spec h held /- mcu: henc -/ pkcs1)
   exact ⟨h, held, pkcs1, pk, hp, trivial⟩
 
-theorem rsaSpki (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+theorem rsaSpki (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
     hypotheses_of% rsa_signature_from_spki_spec := by
   obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.from_spki)
     decodeSpki
-    (rsa_signature_from_spki_load_spec h held spki)
+    (rsa_signature_from_spki_load_spec h held /- mcu: henc -/ spki)
   exact ⟨h, held, spki, pk, hp, trivial⟩
 
-theorem rsaComponentsSafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
-    hypotheses_of% rsa_signature_from_components_panic_free := ⟨h, held, nBytes, eBytes, trivial⟩
+theorem rsaComponentsSafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
+    hypotheses_of% rsa_signature_from_components_panic_free :=
+  ⟨h, held, /- mcu: henc, -/ nBytes, eBytes, trivial⟩
 
-theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
     hypotheses_of% rsa_signature_from_components_spec := by
   obtain ⟨r, hr, hp⟩ := spec_eq_ok (from_components_spec h held nBytes eBytes)
   cases r with
   | Ok k =>
+    -- mcu: obtain ⟨_, hw, b, rfl⟩ := spec_eq_ok (henc k _ _ hp.1)
     exact ⟨h, held, nBytes, eBytes, ⟨k⟩, by
-      simp [high.signature.rsa.PublicKey.from_components, hr, high.signature.rsa.PublicKey.from_key], trivial⟩
+      simp [high.signature.rsa.PublicKey.from_components, hr, high.signature.rsa.PublicKey.from_key
+        /- mcu: , hw -/], trivial⟩
   | Err _ => exact absurd ⟨by decide, by decide, valid⟩ hp
 
-theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
-    hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, pkcs1, trivial⟩
+theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
+    hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, /- mcu: henc, -/ pkcs1, trivial⟩
 
 -- BEGIN signing keys
 private abbrev p : Nat := 2 ^ 1024 - 1
@@ -478,9 +481,9 @@ theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi
 -- portable:   ⟨h, hs, signatureKey, modulus, 5, loaded,
 -- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
 -- portable:     hypotheses_of% rsa_spki_verify_panic_free :=
--- portable:   ⟨h, held, ⟨h.1, held⟩, spki, trivial⟩
+-- portable:   ⟨h, held, /- mcu: henc, -/ ⟨h.1, held⟩, spki, trivial⟩
 
 -- END signing keys
 end rind.x86_64.witness

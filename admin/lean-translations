@@ -59,6 +59,8 @@ while ((${#stack[@]} > 0)); do
         # and its buffer. Neither is a dependency of verification.
         sed_expr='/^-- BEGIN x86_64$/,/^-- END x86_64$/d'
         [[ $target != Portable ]] || sed_expr+='; /^-- BEGIN interleaved$/,/^-- END interleaved$/d'
+        # The MCU's RSA copies take the eager DER encoding's `-- mcu:` lines.
+        [[ $target != Mcu ]] || sed_expr+='; /^ *-- BEGIN lazy DER$/,/^ *-- END lazy DER$/d; s/^\( *\)-- mcu: /\1/'
         # Only the 64-bit backends model incremental sealing.
         if [[ $target =~ ^(Armv7|Mcu)$ && $module == *.AeadDispatch ]]; then
             sed_expr+='; /GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d'
@@ -108,6 +110,7 @@ while ((${#stack[@]} > 0)); do
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         Portable.Edwards*.*) echo Portable.Edwards Portable Der ;;
         Mcu.Edwards.*) echo Mcu.Edwards Mcu Der ;;
+        Mcu.Rsa.*) echo Mcu.Rsa Mcu Der ;;
         Portable.MlKem.*) echo Portable.MlKem Portable Der ;;
         X86_64.*) echo Sha256x8Ops X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;

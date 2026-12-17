@@ -87,22 +87,32 @@ type Signed = i32;
 type SignedWide = i64;
 
 /// `x`'s limbs, low first, which `buf` holds.
+// Index loops rather than chunk iterators and zips, which Aeneas cannot
+// translate, so `proofs/` can prove them.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "x is a slice of 8-byte words, so 2 * x.len() fits in usize, and i < x.len(), so 2 * i + 1 < 2 * x.len()"
+)]
 fn limbs<'a, const N: usize>(x: &[u64], buf: &'a mut [Limb; N]) -> &'a [Limb] {
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "x is a slice of 8-byte words, so 2 * x.len() fits in usize"
-    )]
     let buf = &mut buf[..2 * x.len()];
-    for (pair, word) in buf.as_chunks_mut::<2>().0.iter_mut().zip(x) {
-        *pair = [*word as u32, (*word >> 32) as u32];
+    for i in 0..x.len() {
+        buf[2 * i] = x[i] as u32;
+        buf[2 * i + 1] = (x[i] >> 32) as u32;
     }
     buf
 }
 
 /// Joins pairs of `x`'s limbs into the words of `z`, as far as both go.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < n <= x.len() / 2, so 2 * i + 1 < x.len(), and i < n <= z.len()"
+)]
 fn join(x: &[Limb], z: &mut [u64]) {
-    for (z, [lo, hi]) in z.iter_mut().zip(x.as_chunks::<2>().0) {
-        *z = u64::from(*lo) | u64::from(*hi) << 32;
+    let n = z.len().min(x.len() / 2);
+    for i in 0..n {
+        z[i] = u64::from(x[2 * i]) | u64::from(x[2 * i + 1]) << 32;
     }
 }
 

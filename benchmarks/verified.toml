@@ -1949,3 +1949,18 @@ status = "assumed"
 note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted NEON Poly1305 kernel."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+# The portable backend's RSA runs on 64-bit limbs where a 128-bit product is
+# cheap, and on 32-bit limbs elsewhere (docs/platforms.md). Both are proven:
+# the 32-bit proof translates armv7a-none-eabi, which builds without
+# `rind_lazy_der`, so loading a key encodes its PKCS#1 DER at once, and its
+# theorems take that encoder's success as a premise. That build's SHA-256 is
+# the microcontrollers' (above), so the proof does not reach wasm32's.
+[[verified]]
+library = "rind"
+operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify", "rsa2048-load-spki"]
+arch = "portable"
+status = "assumed"
+note = "its proof imports modules admin/prove generates, which this audit cannot yet trace to audited sources, and on 32-bit limbs takes as a premise that loading a key encodes its PKCS#1 DER, which the 64-bit build defers and no proof of the 32-bit build discharges yet"
+proof = "rind's Lean proof, through Aeneas and hand models of the signature API's public key and the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, and of RSA public key loading from PKCS#1 and SubjectPublicKeyInfo DER, the modulus and exponent checks, R^2 mod n and -n^-1 mod the limb radix included, down to low::generic::mont's products and reductions on 64-bit limbs and, as armv7a-none-eabi translates them, on 32-bit limbs, where loading a key also encodes its PKCS#1 DER, whose success the 32-bit theorems take as the premise Pkcs1Encodes"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Mcu/RsaMont.lean"
