@@ -1826,6 +1826,16 @@ lake_build() (
     lake build "$@"
 )
 
+# The raw binary disassembler uses GNU binutils' native x86 target.
+kraken_bytes() {
+    if [[ $(uname -sm) == "Linux x86_64" ]]; then
+        lake_build +Cosim.ProgsX86_64Roots +AvxIfma.Progs +Cosim.RindX86_64 +Kraken.X64.Parser
+        lake env lean --run Foundations/Isa/X86_64.lean
+    else
+        echo "admin/prove: skipped Kraken encoding and rejection checks (require Linux x86_64)" >&2
+    fi
+}
+
 # Fetches Mathlib and Aeneas for the Lean proofs, from `proofs/`. Mathlib's
 # cache unpacks a copy into each checkout, so take Mathlib and Aeneas from
 # Lake's artifact cache, which `lakefile.toml` turns on, when another checkout
@@ -6448,6 +6458,9 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     lean_deps
     # Lake resolves a bare target name as a library before looking for a module.
     lake_build "${modules[@]/#/+}"
+    if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then
+        kraken_bytes
+    fi
     echo "admin/prove: built ${modules[*]} alone, which is not a pass of lean" >&2
     exit 0
 fi
@@ -6528,6 +6541,7 @@ cd proofs
 ../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2
 lake_build
+kraken_bytes
 ../admin/spec-tests/check-core-models placement
 # The generation reads the proofs the build just checked, using the drivers
 # emitted before `result_key lean`. Compare the output even when Lake reused

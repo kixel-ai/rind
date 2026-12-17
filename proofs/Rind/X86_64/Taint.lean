@@ -1323,15 +1323,14 @@ theorem moveSp_k {s s' : Rind.X86_64.State} {v : Addr} (h : moveSp s v = some s'
     · simp only [Option.some.injEq] at h; subst h; rfl
     · simp at h
 
-/-- Outside external calls only `kmovq` writes an opmask register. -/
+/-- Only `kmovq` writes an opmask register. -/
 theorem exec_k {i : Rind.X86_64.Instr} {s s' : Rind.X86_64.State} (h : Rind.X86_64.exec i s = some s')
-    (hi : ∀ k r, i ≠ .kmovq k r) (hc : i ≠ .memset512) : s'.k = s.k := by
+    (hi : ∀ k r, i ≠ .kmovq k r) : s'.k = s.k := by
   unfold Rind.X86_64.exec at h
   split at h
   -- `split` would unfold `moveSp`, so the forms that move `rsp` go first.
   all_goals first
     | exact absurd rfl (hi _ _)
-    | exact absurd rfl hc
     | (have := moveSp_k h; exact this)
     | (split at h
        · simp at h
@@ -1396,8 +1395,7 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     · rename_i e; subst e; simp only [ite_true] at hk; exact hA.1.gpr hk
     · rename_i e; simp only [e, ite_false] at hk; exact hA.2 k hk
   · have hi' : ∀ k r, i ≠ .kmovq k r := fun k r e => hi ⟨k, r, e⟩
-    have hc : i ≠ .memset512 := by intro e; subst i; simp [step] at h
-    rw [exec_k h₁ hi' hc, exec_k h₂ hi' hc]
+    rw [exec_k h₁ hi', exec_k h₂ hi']
     exact hA.2 k (by simpa only [Taint.kpub, step_ks h hi'] using hk)
 
 theorem eval_eq {names : List String} {a : Taint} {c : Rind.X86_64.Cond} {s₁ s₂ : Rind.X86_64.State}

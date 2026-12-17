@@ -264,9 +264,9 @@ establishes, and what it does not:
   Copies inlined elsewhere in the crate are outside the proof.
   The proofs use the shared ISA models and check stack and
   callee-saved register restoration. They assume ELF binding, linking,
-  the ABI and a public x86_64 `memset` call. The [calibration](../../proofs/README.md#calibration)
-  measured 27.74 s wall time and 2,045,992 KiB peak RSS with warm imports
-  for 88 lines of programs and 1,002 lines of Lean proofs. The source proofs use
+  and the ABI. The [calibration](../../proofs/README.md#calibration)
+  measured 9.94 s wall time and 2,133,672 KiB peak RSS with warm imports
+  for 89 lines of programs and 885 lines of Lean proofs. The source proofs use
   Charon and Aeneas's translation of
   the Rust and rest on hand models of what the Rust quotes and on
   restatements of the imported proofs as axioms, which

@@ -187,6 +187,8 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 
 BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) `RustAx.alloc` is a theorem over Aeneas's slice iterator. `Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.
 
+The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secret independence relying on it stays at `?`. The functional refinements do not import the observer, but still import the unaudited source models under `verified-garbage/`.
+
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`
@@ -216,7 +218,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 **Compiled-code trust**
 
-`admin/ledger` checks the listed constructs in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
+`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
 
 - `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
   - `Rind/Sha3.lean`: `rind.spec.compile_squeeze`
@@ -949,8 +951,9 @@ ELF-to-RindIsa decoder.
 `Rind.AArch64` and `Rind.X86_64` instructions, encoders and semantics as
 the assembly proofs. [The ELF reader](../admin/drop-glue) requires unique
 whole-section definitions. It compares both sections with `rind-asm rust`,
-including alignment, return bytes and the two x86_64 message relocations.
-It resolves the mask by the relocation's symbol-table index, checks that
+including alignment, return bytes and the x86_64 message's one relocation,
+which loads its mask. The message calls nothing. The reader resolves the
+mask by the relocation's symbol-table index, checks that
 `.rodata.cst16` is allocated and read-only, and compares the selected
 16 bytes. Local names can repeat.
 [The regression test](../admin/test-rust-mask) redirects that index between
@@ -967,23 +970,21 @@ little-endian halfword and proves equality to SymCrypt's
 
 The proofs assume the shared ISA models, correct ELF extraction and
 linking, disjoint valid buffers and stack, ABI alignment and a public
-return path. The x86 copy can write its 128-byte System V red zone. The
-x86 message destination is 16-byte aligned. Its GOT call precedes every
-message read. The external contract requires `memset(out, 0, 512)` to
-return with a public trace and preserve the ABI. The model checks the
-arguments and write permission, clears the destination, clobbers volatile
-state and records the GOT slot, return slot and destination. The proof
-covers the standalone release symbols up to the ABI return. Copies inlined
+return path. Both x86 programs are leaves that can write their 128-byte
+System V red zone. The x86 message destination is 16-byte aligned. Rust
+fills it with a vector that is not one repeated byte, so the compiler
+emits inline stores instead of a call to the C library's `memset`. The
+proof covers the standalone release symbols up to the ABI return. Copies inlined
 elsewhere in the crate, call-site binding, downstream LTO and timing outside
 VG's leakage model remain out of scope.
 
 ### Calibration
 
 On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), checking the five
-files sequentially with warm imports took 27.74 s wall time and 2,045,992
-KiB peak RSS. The shared ISA programs occupy 88 lines. The proof files
-total 1,002 lines including comments and axiom pins (142 common, 249
-AArch64, 468 x86_64 and 143 for the bridge). This excludes the shared
+files sequentially with warm imports took 9.94 s wall time and 2,133,672
+KiB peak RSS. The shared ISA programs occupy 89 lines. The proof files
+total 885 lines including comments and axiom pins (142 common, 251
+AArch64, 349 x86_64 and 143 for the bridge). This excludes the shared
 ISA definitions and release builds. To repeat from `proofs/` after both
 scoped checks, run the following in the prove shell.
 
@@ -5877,6 +5878,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 
 ## Layout
 
+- [Foundations/Isa/](Foundations/Isa/README.md) holds the unaudited x86_64
+  leakage observer and the Linux x86_64 encoding check.
+- [Rind/X86_64/Kraken/](Rind/X86_64/Kraken/) holds the refinement proofs,
+  including SIMD steps and both inline comparisons.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
