@@ -2927,6 +2927,7 @@ vg_rsa_items() {
     items rind/src/low/x86_64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
 }
 check_quote X86_64/VgRsa vg_rsa_items
+check_quote Aarch64/VgRsa items rind/src/low/aarch64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
 check_quote Aarch64/VgMlKem items rind/src/low/aarch64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn encaps_with('
 check_quote Aarch64/VgP256 items rind/src/low/aarch64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify('
 check_quote Aarch64/VgP384 items rind/src/low/aarch64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
@@ -3094,8 +3095,7 @@ aarch64_neon_items() {
 check_quote Aarch64/NeonModel aarch64_neon_items
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn one_block(' '    fn eight_blocks(' \
-        'fn mul8(' 'fn _mul_h(' 'fn _mul8(' "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \
+        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" 'fn neon_add(' \
         'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' 'fn to_u128(' \
         'const GF128_POLY_HI:' 'const GF128_POLY_CARRY_MASK:'
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
@@ -3247,6 +3247,7 @@ check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::l
     'pub(in crate::low) fn ct_compare_16('
 check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
 check_quote Mcu/Poly1305Model items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
+check_quote Mcu/Rsa/FunsExternal items rind/src/low/ct.rs '        fn opaque_u32(mut v:'
 check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
     'impl RoundConstants {' 'struct Window(' 'impl Window {' 'struct Blocks<' "impl<'a> Blocks<'a> {"
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
@@ -4768,7 +4769,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -5060,6 +5061,12 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsaz::_::check' \
     --include crate::low::x86_64::rsaz_avx512::RsazAvx512 \
     --include 'crate::low::x86_64::rsaz_avx512::_::check'
+# aarch64's verification: `posint` over the target's `bn_mul_mont` products,
+# with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
+# call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
+translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
+    --include crate::low::aarch64::rsa_vg::Precompute \
+    --include 'crate::low::aarch64::rsa_vg::_::check'
 # Charon matches inherent methods here by name across impls. Only the
 # Schedule methods have the _blocks suffix, so NohwKey stays translated.
 translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
@@ -5128,7 +5135,7 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
     --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
     --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
-    --opaque 'crate::low::aarch64::ghash::_::add' \
+    --opaque crate::low::aarch64::ghash::neon_add \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
@@ -5448,7 +5455,9 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
 # that module's Rust fallbacks for its Xtensa `asm!`.
 # `proofs/Rind/Mcu/Sha256IramModel.lean` models the window and the two raw
 # pointer cursors it leaves opaque. Force the 26-bit Poly1305 and translate
-# the 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
+# the 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers,
+# and the signature API's `Buffer`, which RSA's key loading writes its
+# encoding into, as the portable copy of `SignatureBuffer.lean` models.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${quic[@]}" --start-from crate::high::asn1::ObjectId \
     --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}' \
@@ -5477,8 +5486,25 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --include crate::low::generic::sha512::K \
     --include crate::low::generic::sha512_rolled \
     --opaque crate::mid::sha3 \
+    --start-from crate::high::signature::Buffer::new \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::error::Error --start-from crate::low::ct::into_public
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
+# RSA verification on the 32-bit limbs wasm32 and the MCUs run, with the
+# word routines' 32-bit-pointer bodies, and no `rind_lazy_der`, so loading a
+# key encodes its PKCS#1 DER at once, with the encoder translated as
+# x86_64's is.
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Rsa "${rsa[@]}" \
+    --include crate::high::asn1 \
+    --opaque 'crate::high::asn1::_::fmt' \
+    --opaque 'crate::high::asn1::pkix::_::fmt' \
+    --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
+    --include crate::low::generic::rsa_vg \
+    --include crate::low::generic::bignum \
+    --include crate::low::portable::bignum_eq \
+    --include crate::low::generic::limb32::join \
+    --include crate::low::generic::limb32::limbs \
+    --include crate::low::generic::limb32::mont
 translated
 family_lean Portable Edwards
 family_lean Mcu Edwards
@@ -5489,7 +5515,9 @@ family_lean Aarch64 MlDsa
 family_lean X86_64 SlhDsa
 family_lean Aarch64 SlhDsa
 family_lean X86_64 Rsa
+family_lean Aarch64 Rsa
 family_lean Portable Rsa
+family_lean Mcu Rsa
 family_lean Armv7 Rsa
 family_lean X86_64 AesOps
 family_lean X86_64 Aes AesOps
@@ -5588,6 +5616,11 @@ for file in Curve448/FunsExternal Curve448Points; do
     sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# aarch64 takes the shared DER, component loader and public key fixtures, over
+# its verification and loading theorems in `Rind.Aarch64.Rsa`.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
+    s/Rind\.X86_64\.PanicFree/Rind.Aarch64.Rsa/; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+    proofs/Rind/X86_64/RsaWitnesses.lean >proofs/Rind/Aarch64/RsaWitnesses.lean
 # Both Arm targets use the same generic CTR loop and tail.
 sed 's/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Funs/Aarch64.Aes.Funs/
     s/namespace rind.armv7/namespace rind.aarch64\nopen rind.aarch64.aes/; s/end rind.armv7/end rind.aarch64/' \
@@ -5869,21 +5902,44 @@ makes the following simplifications and adds no axiom.' \
     proofs/Rind/X86_64/AeadDispatch.lean >proofs/Rind/Mcu/AeadDispatch.lean
 sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
     proofs/Rind/X86_64/AeadVec.lean >proofs/Rind/Mcu/AeadVec.lean
-# Both targets use the same generic bignum routines and the verification
-# proofs over their own Montgomery products. Neither has x86_64's IFMA or
-# VG precomputation. Only the signing sections need SignatureBuffer here.
+# The three targets use the same generic bignum routines and the
+# verification proofs over their own Montgomery products. None has x86_64's
+# IFMA or VG precomputation. Only the signing sections need SignatureBuffer
+# here. ARMv7's and the MCU's word routines take the top-bit borrows of a
+# target without 64-bit pointers, as their copies of `Rsa/Borrow` prove.
+# The MCU proves `low::generic::mont` over 32-bit limbs with the 64-bit
+# proofs `admin/limb32-proof` rewrites, and its copies take the eager
+# PKCS#1 encoding of a target without `rind_lazy_der`: the `-- mcu:` lines
+# and `/- mcu: ... -/` spans in place of the `lazy DER` ones.
 sed 's/Portable/Armv7/g; s/portable/armv7/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Armv7/Bignum.lean
-sed 's/X86_64/Portable/g; s/x86_64/portable/g' proofs/Rind/X86_64/SignatureBuffer.lean >proofs/Rind/Portable/SignatureBuffer.lean
-for dir in Portable Armv7; do
-    extra=()
-    if [[ $dir == Portable ]]; then
+sed 's/Portable/Mcu/g; s/portable/mcu/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Mcu/Bignum.lean
+sed 's/Armv7/Mcu/g; s/armv7/mcu/g' proofs/Rind/Armv7/Rsa/Borrow.lean >proofs/Rind/Mcu/Rsa/Borrow.lean
+admin/limb32-proof proofs/Rind/Portable/Mont.lean proofs/Rind/Mcu/Mont.lean
+for dir in Portable Mcu; do
+    sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+done
+for dir in Portable Armv7 Mcu; do
+    extra=() der=()
+    if [[ $dir != Armv7 ]]; then
         extra+=(RsaWitnesses)
     fi
+    if [[ $dir == Mcu ]]; then
+        der=(-e '/^ *-- BEGIN lazy DER$/,/^ *-- END lazy DER$/d' -e 's/^\( *\)-- mcu:\( \|$\)/\1/'
+            -e 's|/- mcu: \([^/]*\) -/|\1|g' -e 's/Rind\.X86_64\.PanicFree$/Rind.X86_64.RsaPanicFree/')
+    fi
     for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
-        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- portable: /\1/' \
+        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
             -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
+done
+# aarch64's verification is x86_64's over its own `bn_mul_mont` products,
+# with pyca/verified-garbage's `R² mod n` on every CPU, so it keeps the
+# sections marked `rsa_vg` and takes the lines marked as its own.
+for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch; do
+    sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
+        -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # ARMv7 takes the shared DER and component loader fixtures. Its Montgomery
 # contracts and 32-bit slice bounds are checked in Armv7/Rsa/Axioms.
@@ -6536,7 +6592,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors or ran on Windows has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/limb32-proof admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \

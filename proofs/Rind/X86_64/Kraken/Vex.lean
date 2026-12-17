@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Kraken.Packed
 public import Rind.X86_64.Kraken.Simd
+public import Rind.X86_64.Kraken.Wide
 
 @[expose] public section
 namespace Rind.X86_64.Ground
@@ -26,38 +27,118 @@ theorem vzeroupper : Refines (.vop .vzeroupper) (.avx .W64 .W128 .vzeroupper) :=
       cases r <;> rfl
     exact same.trans (h.upper r)
 
+/-- Kraken's operand width for a VEX length. -/
+abbrev wide : VG.X86_64.VLen → AvxWidth
+  | .l128 => .W128
+  | .l256 => .W256
+
+/-- Kraken's register of a VEX length. -/
+abbrev v : (l : VG.X86_64.VLen) → Xmm → AvxReg (wide l)
+  | .l128, r => x r
+  | .l256, r => y r
+
+/-- A VEX value from its 128-bit lanes. VEX.128 has no upper lane. -/
+def join : (l : VG.X86_64.VLen) → BitVec 128 → BitVec 128 → BitVec (wide l).bits
+  | .l128, lo, _ => lo
+  | .l256, lo, hi => hi ++ lo
+
+variable {s : Cpu} {k : MachineData}
+
+theorem Related.readV (h : Related s k) (l : VG.X86_64.VLen) (r : Xmm) :
+    k.zmms.get (v l r) = join l (s.lane r 0) (s.lane r 1) := by
+  cases l
+  · exact h.readX r
+  · exact h.readY r
+
+theorem Related.setV (h : Related s k) (l : VG.X86_64.VLen) (r : Xmm) (lo hi : BitVec 128) :
+    Related (s.setV l r lo hi) (k.setAvxReg (v l r) (join l lo hi)) := by
+  cases l <;> exact h.writeV r lo hi _
+
+/-- Apply a 128-bit operation to each lane of `join`, as VG does. -/
+theorem join_packed (l : VG.X86_64.VLen) {lw : LaneWidth}
+    (op : BitVec lw.bits → BitVec lw.bits → BitVec lw.bits)
+    (h₁ : lw.bits < (wide l).bits) (h₂ : lw.bits < AvxWidth.W128.bits) (a0 a1 b0 b1 : BitVec 128) :
+    BitVec.packedBinOp lw op (join l a0 a1) (join l b0 b1) h₁ =
+      join l (BitVec.packedBinOp lw op a0 b0 h₂) (BitVec.packedBinOp lw op a1 b1 h₂) := by
+  cases l
+  · rfl
+  · have := packed_append (sw := .W256) (sw' := .W128) rfl op h₁ h₂ a1 a0 b1 b0
+    simp only [BitVec.cast_eq] at this
+    exact this
+
+theorem join_shuffle (l : VG.X86_64.VLen) (a0 a1 m0 m1 : BitVec 128) :
+    (join l a0 a1).shuffleBytes (join l m0 m1) = join l (a0.shuffleBytes m0) (a1.shuffleBytes m1) := by
+  cases l
+  · rfl
+  · exact shuffle_append a1 m1 a0 m0 rfl
+
+theorem join_ternary (l : VG.X86_64.VLen) (a0 a1 b0 b1 c0 c1 : BitVec 128) (imm : BitVec 8) :
+    BitVec.ternaryLogic (join l a0 a1) (join l b0 b1) (join l c0 c1) imm =
+      join l (BitVec.ternaryLogic a0 b0 c0 imm) (BitVec.ternaryLogic a1 b1 c1 imm) := by
+  cases l
+  · rfl
+  · exact ternary_append a1 b1 c1 a0 b0 c0 imm
+
 /-- The encoder exchanges the inputs when that saves a VEX prefix byte. -/
 def shortVex (a b : Xmm) : Bool := a.ctorIdx < 8 && 8 ≤ b.ctorIdx
 
-theorem vpaddd (d a b : Xmm) : Refines (.vop (.vbin .vpaddd .l128 d a b))
-    (.avx .W64 .W128 (.vpaddd (.avx (x d))
-      (.avx (x (if shortVex a b then b else a))) (.avx (x (if shortVex a b then a else b))))) := by
+theorem vpaddd (l : VG.X86_64.VLen) (d a b : Xmm) : Refines (.vop (.vbin .vpaddd l d a b))
+    (.avx .W64 (wide l) (.vpaddd (.avx (v l d))
+      (.avx (v l (if shortVex a b then b else a))) (.avx (v l (if shortVex a b then a else b))))) := by
   intro s t k h e
   simp only [VG.X86_64.exec, VG.X86_64.VOp.exec, Option.some.injEq] at e
   subst t
   refine ⟨rfl, rfl, ?_⟩
   intro _ p
   simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
-    MachineData.setAvx, h.readX]
-  erw [packedAdd]
+    MachineData.setAvx, h.readV]
+  have comm (u w : BitVec 128) :
+      VG.X86_64.XBinOp.paddd.eval u w = VG.X86_64.XBinOp.paddd.eval w u := by
+    simp only [VG.X86_64.XBinOp.eval, BitVec.add_comm]
   by_cases swap : shortVex a b
-  · have comm (u v : BitVec 128) :
-        VG.X86_64.XBinOp.paddd.eval u v = VG.X86_64.XBinOp.paddd.eval v u := by
-      simp only [VG.X86_64.XBinOp.eval, BitVec.add_comm]
-    rw [ite_eq_left swap, ite_eq_left swap, comm]
-    exact ⟨trivial, rfl, rfl, h.writeV d _ _ .l128⟩
-  · rw [ite_eq_right swap, ite_eq_right swap]
-    exact ⟨trivial, rfl, rfl, h.writeV d _ _ .l128⟩
+  · simp only [swap, ↓reduceIte]
+    rw [join_packed l _ _ (by decide), packedAdd, packedAdd, comm, comm (s.lane b 1)]
+    exact ⟨trivial, rfl, rfl, h.setV l d _ _⟩
+  · simp only [swap, Bool.false_eq_true, ↓reduceIte]
+    rw [join_packed l _ _ (by decide), packedAdd, packedAdd]
+    exact ⟨trivial, rfl, rfl, h.setV l d _ _⟩
 
-theorem vpshufb (d a b : Xmm) : Refines (.vop (.vbin .vpshufb .l128 d a b))
-    (.avx .W64 .W128 (.vpshufb (.avx (x d)) (.avx (x a)) (.avx (x b)))) := by
+theorem vpshufb (l : VG.X86_64.VLen) (d a b : Xmm) : Refines (.vop (.vbin .vpshufb l d a b))
+    (.avx .W64 (wide l) (.vpshufb (.avx (v l d)) (.avx (v l a)) (.avx (v l b)))) := by
   intro s t k h e
   simp only [VG.X86_64.exec, VG.X86_64.VOp.exec, Option.some.injEq] at e
   subst t
   refine ⟨rfl, rfl, ?_⟩
   intro _ p
   simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
-    MachineData.setAvx, h.readX, shuffledBytes]
-  exact ⟨trivial, rfl, rfl, h.writeV d _ _ .l128⟩
+    MachineData.setAvx, h.readV, join_shuffle, shuffledBytes]
+  exact ⟨trivial, rfl, rfl, h.setV l d _ _⟩
+
+/-- EVEX.128 and EVEX.256 (AVX512VL). The destination is also the first input. -/
+theorem vpternlogd (l : VG.X86_64.VLen) (d a b : Xmm) (n : BitVec 8) :
+    Refines (.vop (.vpternlogd l d a b n))
+      (.avx .W64 (wide l) (.vpternlogd (.avx (v l d)) (.avx (v l a)) (.avx (v l b)) (imm8 n))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.VOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readV, imm8_bits, join_ternary, ternlog_eq]
+  exact ⟨trivial, rfl, rfl, h.setV l d _ _⟩
+
+/-- `vmovq xmm, r64` (VEX.128.66.0F.W1 6E). -/
+theorem vmovq (d : Xmm) (r : Gpr) : Refines (.vop (.vmovq d r))
+    (.avx .W64 .W128 (.vmovIn .W64 (x d) (.reg (g r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.VOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, RegOrMem.interp, h.read64]
+  have low : (0 : BitVec 64) ++ s.gpr r = (s.gpr r).setWidth 128 := by
+    rw [BitVec.setWidth_eq_append (by decide)]; rfl
+  rw [low]
+  exact ⟨trivial, rfl, rfl, h.setV .l128 d _ 0⟩
 
 end Rind.X86_64.Ground

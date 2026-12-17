@@ -4,6 +4,7 @@ public import Rind.VgMlKemSpec
 public import Rind.VgChaCha20Poly1305
 public import VerifiedGarbage.Spec.MlKem.EncapsH
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
+public import VerifiedGarbage.Spec.ChaCha20.Contract
 @[expose] public section
 namespace rind.leakage
 open VG
@@ -31,4 +32,10 @@ theorem openZero_eq {M : ISA} (A : Abi M) (stack : Nat) :
     exact congrArg (fun b : Bool => [if b then 1 else 0]) (e _ _).symm
   rw [openZeroContract, h]
   rfl
+
+theorem chacha20Init_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    chacha20InitContract A stack = project (VG.Spec.ChaCha20.initContract A stack) := rfl
+
+theorem chacha20Apply_eq {M : ISA} (A : Abi M) (stack : Nat) :
+    chacha20ApplyContract A stack = project (VG.Spec.ChaCha20.applyContract A stack) := rfl
 end rind.leakage

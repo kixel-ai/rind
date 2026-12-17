@@ -6,6 +6,7 @@ public import Rind.Der.Keys
 public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaSign
 -- END x86_64
+-- mcu: public import Rind.X86_64.SignatureBuffer
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -465,7 +466,12 @@ The model departs from the Rust in these ways, and adds no axiom:
   nothing, and the `Buffer::write` of `to_pkcs1_der` under the other `cfg`
   is not compiled. A `PublicKey` is its `key`: its `encoding`, an empty
   cell at load, which only `pkcs1_der`, and so `AsRef`, fills, holds no
-  value any theorem here reads, so it is not modelled.
+  value any theorem here reads, so it is not modelled. The MCU's copy, whose
+  bare-metal `target_os = "none"` build has no `std`, so that build.rs sets
+  no `rind_lazy_der`, models the other `cfg`: `from_key` returns the key once `Buffer::write` of
+  the translated `to_pkcs1_der` returns its encoding, and that error
+  otherwise, and the theorems that need loading to succeed take
+  `Pkcs1Encodes`, that it returns one for every key `from_unsigned` loads.
 - `PublicKey::from_components` takes the components' `n` and `e` as
   slices, what their `as_ref` returns.
 - `pkcs1_components` and `spki_components`, which `from_pkcs1_der` and
@@ -510,10 +516,28 @@ structure high.signature.rsa.VerificationAlgorithm where
 structure high.signature.rsa.PublicKey where
   key : high.rsa.VerifyingKey
 
+-- BEGIN lazy DER
 /-- `PublicKey::from_key`, which makes the encoding's cell empty. -/
 def high.signature.rsa.PublicKey.from_key (key : high.rsa.VerifyingKey) :
     Result (core.result.Result high.signature.rsa.PublicKey error.Error) :=
   ok (.Ok { key })
+-- END lazy DER
+-- mcu: /-- `PublicKey::from_key`, which encodes the key's PKCS#1 DER at once. -/
+-- mcu: def high.signature.rsa.PublicKey.from_key (key : high.rsa.VerifyingKey) :
+-- mcu:     Result (core.result.Result high.signature.rsa.PublicKey error.Error) := do
+-- mcu:   let r ← high.signature.Buffer.write 1088#usize (high.rsa.VerifyingKey.to_pkcs1_der key)
+-- mcu:   match r with
+-- mcu:   | .Ok _ => ok (.Ok { key })
+-- mcu:   | .Err e => ok (.Err e)
+-- mcu:
+-- mcu: /-- The premise of the MCU's loading theorems: `to_pkcs1_der`, which
+-- mcu: `from_key` runs at load where build.rs sets no `rind_lazy_der`, encodes
+-- mcu: every key `from_unsigned` loads, as `RsaDer.lean` proves of the same Rust
+-- mcu: on 64-bit pointers for keys with an exponent below `2^33`. -/
+-- mcu: def Pkcs1Encodes : Prop :=
+-- mcu:   ∀ key N E, KeyLoaded key N E →
+-- mcu:     high.signature.Buffer.write 1088#usize (high.rsa.VerifyingKey.to_pkcs1_der key) ⦃ r =>
+-- mcu:       ∃ b, r = .Ok b ⦄
 
 /-- `PublicKey::from_pkcs1`. -/
 def high.signature.rsa.PublicKey.from_pkcs1 (der : Slice Std.U8) :
@@ -693,7 +717,11 @@ theorem from_key_ok {key : high.rsa.VerifyingKey} {N E : Nat} (hk : KeyLoaded ke
     (hpk : high.signature.rsa.PublicKey.from_key key = ok (.Ok pk)) :
     KeyLoaded pk.key N E ∧ 1017 ≤ N.size ∧ N.size ≤ 8192 := by
   unfold high.signature.rsa.PublicKey.from_key at hpk
+  -- BEGIN lazy DER
   simp only [ok.injEq, core.result.Result.Ok.injEq] at hpk
+  -- END lazy DER
+  -- mcu: obtain ⟨r, -, hpk⟩ := bind_eq_ok hpk
+  -- mcu: rcases r with _ | _ <;> simp only [ok.injEq, core.result.Result.Ok.injEq, reduceCtorEq] at hpk
   subst hpk
   have hmin := hk.1.2.2.2.2.2.2.2.1
   have hmax := hk.1.2.2.2.2.2.2.2.2.1
@@ -797,7 +825,7 @@ def rsaLoadDer (decode : List U8 → Option (List U8 × List U8)) (der : List U8
 
 /-- The loaders' common tail: `from_unsigned` of a decoded pair, then
 `from_key`, which writes no encoding. -/
-theorem load_from_components (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem load_from_components (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/
     (decode : List U8 → Option (List U8 × List U8)) (der : List U8) (n e : Slice U8)
     (hd : decode der = some (n.val, e.val)) :
     (do
@@ -808,7 +836,13 @@ theorem load_from_components (h : Runs) (hheld : low.entry.Entry.assert_held = o
   step with from_unsigned_spec h hheld n e as ⟨r, hr⟩
   rcases r with key | err
   · obtain ⟨hk, hok⟩ := hr
+    -- BEGIN lazy DER
     simp only [high.signature.rsa.PublicKey.from_key, WP.spec_ok, rsaLoadDer, hd]
+    -- END lazy DER
+    -- mcu: simp only [high.signature.rsa.PublicKey.from_key]
+    -- mcu: apply WP.spec_bind (henc key _ _ hk)
+    -- mcu: rintro r ⟨b, rfl⟩
+    -- mcu: simp only [WP.spec_ok, rsaLoadDer, hd]
     have hmin := hk.1.2.2.2.2.2.2.2.1
     have hmax := hk.1.2.2.2.2.2.2.2.2.1
     rw [hk.2.1] at hmin hmax
@@ -821,7 +855,7 @@ theorem load_from_components (h : Runs) (hheld : low.entry.Entry.assert_held = o
 the `(N, E)` key it holds, refused only when that fails `KeyOk` or `E`
 takes more than eight bytes. -/
 theorem rsa_signature_from_spki_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (der : Slice U8) :
+    /- mcu: (henc : Pkcs1Encodes) -/ (der : Slice U8) :
     high.signature.rsa.PublicKey.from_spki der ⦃ r => rsaLoadDer rind.der.spkiComponents der.val r ⦄ := by
   unfold high.signature.rsa.PublicKey.from_spki high.rsa.VerifyingKey.from_spki_der
   step with new_public_spec h
@@ -829,7 +863,7 @@ theorem rsa_signature_from_spki_load_spec (h : Runs) (hheld : low.entry.Entry.as
   step with rind.der.spki_components_spec der as ⟨x, hx⟩
   rcases x with ⟨n, e⟩ | err
   · simp only [componentsOfDer]
-    exact load_from_components h hheld _ _ n e hx
+    exact load_from_components h hheld /- mcu: henc -/ _ _ n e hx
   · simp only [componentsOfDer, bind_ok, WP.spec_ok, rsaLoadDer, hx]
     exact ⟨_, rfl⟩
 
@@ -838,7 +872,7 @@ DER, which `pkcs1Components` decodes, and otherwise the `(N, E)` key it
 holds, refused only when that fails `KeyOk` or `E` takes more than eight
 bytes. -/
 theorem rsa_signature_from_pkcs1_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (der : Slice U8) :
+    /- mcu: (henc : Pkcs1Encodes) -/ (der : Slice U8) :
     high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r => rsaLoadDer rind.der.pkcs1Components der.val r ⦄ := by
   unfold high.signature.rsa.PublicKey.from_pkcs1 high.rsa.VerifyingKey.from_pkcs1_der
   step with new_public_spec h
@@ -846,18 +880,27 @@ theorem rsa_signature_from_pkcs1_load_spec (h : Runs) (hheld : low.entry.Entry.a
   step with rind.der.pkcs1_components_spec der as ⟨x, hx⟩
   rcases x with ⟨n, e⟩ | err
   · simp only [componentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    exact load_from_components h hheld _ _ n e hx
+    exact load_from_components h hheld /- mcu: henc -/ _ _ n e hx
   · simp only [componentsOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, bind_tc_ok,
       WP.spec_ok, rsaLoadDer, hx]
     exact ⟨_, rfl⟩
 
 theorem rsa_signature_from_components_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
-    (n e : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_components n e) := by
+    /- mcu: (henc : Pkcs1Encodes) -/ (n e : Slice U8) :
+    PanicFree (high.signature.rsa.PublicKey.from_components n e) := by
   apply PanicFree.of_spec (P := fun _ => True)
   unfold high.signature.rsa.PublicKey.from_components
-  step with from_components_spec h held n e as ⟨r, _⟩
+  step with from_components_spec h held n e as ⟨r, hr⟩
+  -- BEGIN lazy DER
   cases r <;> simp [high.signature.rsa.PublicKey.from_key]
+  -- END lazy DER
+  -- mcu: rcases r with key | err
+  -- mcu: · simp only [high.signature.rsa.PublicKey.from_key]
+  -- mcu:   apply WP.spec_bind (henc key _ _ hr.1)
+  -- mcu:   rintro r ⟨b, rfl⟩
+  -- mcu:   simp [WP.spec_ok]
+  -- mcu: · simp [WP.spec_ok]
 
 /-- `PublicKey::from_components(&PublicKeyComponents { n, e })`: a key it
 returns has the modulus and exponent `n` and `e` encode, of 1017 to 8192

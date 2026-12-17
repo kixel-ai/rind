@@ -1,6 +1,7 @@
 module
 import Rind.HypothesisWitness
 public import Rind.X86_64.ChaCha20Poly1305Audit
+public import Rind.X86_64.ChaCha20Audit
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
@@ -188,8 +189,9 @@ in `Rind.X86_64.AesModesLow` for AES-CTR and AES-CBC; for RSA's public
 operation on AVX-512 IFMA, which
 verification and the private operation's fault check run,
 pyca/verified-garbage's Lean proof of its routine, which
-`Rind.X86_64.VgRsa` uses; pyca/verified-garbage's for ChaCha20's
-`apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's Lean proof of
+`Rind.X86_64.VgRsa` uses; for ChaCha20's `apply_keystream`, the registered
+executions of pyca/verified-garbage's routines, which
+`Rind.X86_64.ChaCha20Audit` applies through `sysv_x86_64_call`, with rind's Lean proof of
 aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Ssse3Proof` through its
 generated binding in `Rind.X86_64.Generated.ChaCha20Ssse3`, for X25519 and Ed25519 on
 AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and with AVX-IFMA alone, for
@@ -225,7 +227,7 @@ which `seals` and `opens` discharge for this dispatch.
 The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
 `RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
-run. Both depend on the ChaCha20 cipher's axioms, and open also on
+run. Both depend on the ChaCha20 cipher's ABI rule, and open also on
 the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since the Lean proof
@@ -4552,13 +4554,7 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #check_witness chacha20_apply_keystream using witness.chachaCipher
 
-/-- info: 'rind.x86_64.chacha20_apply_keystream' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sysv_x86_64_call,
- vg_chacha20_apply_avx2_ffi,
- vg_chacha20_apply_avx512vl_ffi,
- vg_chacha20_init_ffi] -/
+/-- info: 'rind.x86_64.chacha20_apply_keystream' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
@@ -4580,13 +4576,7 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #check_witness chacha20_poly1305_sealer using witness.chachaSealer
 
-/-- info: 'rind.x86_64.chacha20_poly1305_sealer' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sysv_x86_64_call,
- vg_chacha20_apply_avx2_ffi,
- vg_chacha20_apply_avx512vl_ffi,
- vg_chacha20_init_ffi] -/
+/-- info: 'rind.x86_64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_sealer
 
@@ -4827,13 +4817,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness seals_separate using witness.sealSeparate
 
-/-- info: 'rind.x86_64.seals_separate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sysv_x86_64_call,
- vg_chacha20_apply_avx2_ffi,
- vg_chacha20_apply_avx512vl_ffi,
- vg_chacha20_init_ffi] -/
+/-- info: 'rind.x86_64.seals_separate' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms seals_separate
 
@@ -4853,10 +4837,7 @@ theorem rind.x86_64.witness.randomNonceSeal
  Classical.choice,
  Quot.sound,
  ct_compare_bytes_generated,
- sysv_x86_64_call,
- vg_chacha20_apply_avx2_ffi,
- vg_chacha20_apply_avx512vl_ffi,
- vg_chacha20_init_ffi] -/
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms opens_separate
 

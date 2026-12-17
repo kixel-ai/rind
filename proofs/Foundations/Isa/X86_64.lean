@@ -27,11 +27,13 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
   for base in regs do
     for disp in [0, 127, 128, 512, 576, 2147483647, -128, -129, -2147483648] do
       let m : MemOp := { base, disp }
-      is := is ++ #[.lea .rax m, .prefetcht0 m]
+      is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
+        .vg (.vmovdqu32Store m .xmm12)]
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
-        .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m)]
+        .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
+        .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8)]
       for op in Cosim.X86_64.aluOps do
         is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m))]
   for n in [1:64] do
@@ -67,10 +69,16 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
   for imm in [0#8, 1, 15, 16, 17, 31, 32, 128, 255] do
     is := is ++ #[.vg (.xop (.palignr .xmm0 .xmm15 imm)), .vg (.xop (.pblendw .xmm2 .xmm2 imm))]
   for d in xregs do
-    for r in regs do is := is.push (.vmovd d r)
+    for r in regs do is := is ++ #[.vmovd d r, .vg (.vop (.vmovq d r))]
+    for n in [0#8, 0x96, 0xca, 0xe8, 0xff] do
+      is := is ++ #[.vg (.vop (.vpternlogd .l128 d .xmm7 .xmm9 n)),
+        .vg (.vop (.vpternlogd .l256 d .xmm9 .xmm7 n)), .vg (.zop (.vpternlogd d .xmm9 .xmm7 n))]
     for r in xregs do
-      is := is ++ #[.vg (.vop (.vbin .vpaddd .l128 d .xmm0 r)),
-        .vg (.vop (.vbin .vpshufb .l128 d r d)), .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
+      for l in [VG.X86_64.VLen.l128, .l256] do
+        is := is ++ #[.vg (.vop (.vbin .vpaddd l d .xmm0 r)), .vg (.vop (.vbin .vpaddd l d r .xmm9)),
+          .vg (.vop (.vbin .vpshufb l d r d))]
+      is := is ++ #[.vg (.zop (.zbin .vpaddd d r .xmm9)), .vg (.zop (.zbin .vpshufb d .xmm9 r)),
+        .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
@@ -80,7 +88,12 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
 translator even when their operands fit in the low sixteen registers. -/
 example [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) (a : AddrExpr) :
     X86Observer.before k p (.regular .W64 .W64 (.call (.mem a))) = none := by rfl
-example (op : VG.X86_64.ZOp) : translate (.vg (.zop op)) = none := by rfl
+example (d a b) : translate (.vg (.zop (.zbin .vpxord d a b))) = none := by rfl
+example (d a b) : translate (.vg (.zop (.zbin .vaesenc d a b))) = none := by rfl
+example (op d a b) : translate (.vg (.zop (.zbinH op d a b))) = none := by rfl
+example (d a b n) : translate (.vg (.zop (.vpclmulqdq d a b n))) = none := by rfl
+example (h d a b) : translate (.vg (.zop (.vpmadd52 h d a b))) = none := by rfl
+example (d r n) : translate (.vg (.zop (.vprold d r n))) = none := by rfl
 example (op : VG.X86_64.EOp) : translate (.vg (.eop op)) = none := by rfl
 example (op : VG.X86_64.E5Op) : translate (.vg (.e5op op)) = none := by rfl
 example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl

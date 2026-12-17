@@ -236,7 +236,8 @@ restated as a work list:
 
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
    ALGORITHMS.md, such as parts of P-384 and P-521 and the
-   portable RSA multiplication but its Montgomery products on 64-bit limbs.
+   portable RSA multiplication but its Montgomery products on 64-bit limbs
+   and, as the MCU translation runs them, on 32-bit limbs.
 2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
    AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
    Lean covers their functional correctness on x86_64.
@@ -268,6 +269,8 @@ restated as a work list:
    wrapper, code, input layout, permitted changes and output locations.
    For ChaCha20-Poly1305, check
    the AAD and message bounds and the key, nonce and tag locations.
+   For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
+   words read as little-endian bytes, the data bound and the `u32` result.
    For aarch64 VPAES and NEON GHASH, compare
    the arguments in `NeonModel` with the assembly entry states in
    `VpaesBinding`, including the units of each length.

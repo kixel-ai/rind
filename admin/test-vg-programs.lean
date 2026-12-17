@@ -1,5 +1,6 @@
 import Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64
 import Rind.Aarch64.VgAeadAudit
+import Rind.Aarch64.VgStreamAudit
 import Rind.VgAvxIfma
 
 /-! Check the same definitional equality the generated Source requires.
@@ -36,3 +37,14 @@ example : seal_sve2_exec := by
   fail_if_success have : claim seal_sve2_code 0 sealPost := aeadRuns.seal_sve2
   fail_if_success have : claim seal_sve2_code 1280 wrong := aeadRuns.seal_sve2
   exact (show claim seal_sve2_code 1280 sealPost from aeadRuns.seal_sve2)
+
+open rind.aarch64 in
+example : chacha20_apply_neon_exec := by
+  let claim := fun code (post : AArch64.isa.State → AArch64.isa.State → Prop) =>
+    ∀ s, (rind.leakage.chacha20ApplyContract AArch64.abi 0).pre s → ∃ tr u,
+      Exec AArch64.isa code s tr u ∧ AArch64.abiPreserved s u ∧ post s u
+  let applyPost := (Spec.ChaCha20.applyContract AArch64.abi 0).post
+  let wrong := (Spec.ChaCha20.setNonceContract AArch64.abi 0).post
+  fail_if_success have : claim chacha20_apply_sve2_code applyPost := streamRuns.apply_neon
+  fail_if_success have : claim chacha20_apply_neon_code wrong := streamRuns.apply_neon
+  exact (show claim chacha20_apply_neon_code applyPost from streamRuns.apply_neon)

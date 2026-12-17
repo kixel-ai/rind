@@ -128,6 +128,13 @@ public import Rind.X86_64.RsaSign
     write(rind / "Portable/Mont.lean", "module\npublic import Rind.Portable.Rsa.Funs\n")
     assert select("Rind.X86_64.RsaMont") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Rsa"]
     assert select("Rind.Portable.Mont") == ["Der", "Portable", "Portable.Rsa"]
+    # The MCU's generated Montgomery and bignum proofs, and its witnesses
+    # through its own RSA panic-freedom proofs, select its RSA translation.
+    write(rind / "Mcu/Limbs.lean", "module\npublic import Rind.Mcu.Rsa.Funs\n")
+    write(rind / "Mcu/RsaPanicFree.lean", "module\npublic import Rind.Mcu.RsaDispatch\n")
+    assert select("Rind.Mcu.Mont") == ["Der", "Mcu", "Mcu.Rsa"]
+    assert select("Rind.Mcu.Bignum") == ["Der", "Mcu", "Mcu.Rsa"]
+    assert select("Rind.Mcu.RsaWitnesses") == ["Der", "Mcu", "Mcu.Rsa"]
 
     # Agreement and Ed448 share P448. Field equality also imports the target's opaque comparisons.
     for target in ("X86_64", "Aarch64"):

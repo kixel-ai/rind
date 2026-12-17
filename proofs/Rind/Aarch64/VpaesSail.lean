@@ -1,6 +1,6 @@
 module
 import all ArmPilot.Scope
-public import Rind.Aarch64.VpaesWords
+public import Rind.Aarch64.RindWords
 public import Rind.Aarch64.VpaesBlock
 
 @[expose] public section

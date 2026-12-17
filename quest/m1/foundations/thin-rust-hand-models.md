@@ -21,6 +21,12 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust
 - Continue replacing the modeled kernel loops as Aeneas can express their mutable borrows and iterators within the speed budget. Cover remaining intrinsic and backend paths, including the token-gated wide GCM kernels, and complete the ISA refinements. Differential coverage alone does not retire a hand model.
 - After [the Aeneas marker patch](https://github.com/kixel-ai/aeneas/pull/1) is released, pin its four host archives and integrate the concrete ML-KEM and X-Wing translations. Preserve the production bounds and remove superseded models, quotes and ledger entries once the proofs build.
 
+### Progress in [the second slice](https://github.com/kixel-ai/rind/pull/2195)
+
+- Aeneas translates aarch64 `Ghash::add`'s PMULL path, `one_block`, `eight_blocks`, `_mul_h` and `_mul8`. The Rust splits by length, not `as_chunks`. Only `neon_add`, the `as_chunks` call into aws-lc's NEON table, stays modelled. `AesGcmModel.lean` shrinks by about 200 lines, and `GhashPmull.lean` proves the translated loops.
+- `Aggregate` and `short` stay modelled. `AesGcmModel` sits below the aarch64 translation, so the modelled `short` cannot call translated code. Thinning them needs an aarch64 family below the models, like x86_64's `AesOps`.
+- The aarch64 model is not fuzzed. The x86_64 and aarch64 translations cannot share one executable, and Lean cannot build the `HaveCryptoExt` token that a `PmullTable` needs.
+
 ## Related
 
 - [Every hand model of untranslated Rust is retired](/quest/m2/verified/aeneas-fn-pointers.md) - tracks the upstream Aeneas issues that retire the remaining trivial dispatch shims

@@ -93,11 +93,59 @@ axiom {sym}_ffi (password salt : Slice U8) (c : U32) (out : Slice U8)
     return text + "\nend rind.aarch64\n"
 
 
-def poly_modules(arch):
+def linked_modules(arch):
+    """The closed table imports program definitions, never their proofs."""
     isa = "X86_64" if arch == "x86_64" else "AArch64"
-    impl = "Fn" if arch == "x86_64" else "SealGather"
+    aead = "Fn" if arch == "x86_64" else "SealGather"
+    stream = "Fn" if arch == "x86_64" else "Stream"
     return ("Rind.Abi", "Rind.Leakage", f"VerifiedGarbage.TCB.{isa}.Target",
-            f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{impl}")
+            f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
+            f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
+
+
+def audit_module(arch, family, runs, evidence):
+    """Close each execution premise with the registration of the printed program."""
+    isa = "X86_64" if arch == "x86_64" else "AArch64"
+    roots = "Cosim.ProgsX86_64.x86_64Routines" if arch == "x86_64" else "Cosim.Progs.aarch64Routines"
+    bridge = "VgChaCha20Poly1305" if family == "ChaCha20Poly1305" else f"Vg{family}"
+    text = f"""module
+{HEADER}
+public import Rind.{ARCH[arch]}.Generated.{bridge}
+import all Rind.VgAudit.Artifacts.{family}.{isa}
+import all VerifiedGarbage.Artifacts.{family}.{isa}
+public section
+
+namespace rind.{arch}
+
+theorem {runs[0].lower() + runs[1:]} : {runs} where
+"""
+    for field, prefix, source in evidence:
+        text += f"""  {field} := by
+    have printed : {roots}.lookup "{source.split('.')[-1]}" =
+        some {prefix}_code := rfl
+    have code := Option.some.inj ({source}.printed.symm.trans printed)
+    unfold {prefix}_exec
+    rw [← code]
+    exact {source}.functional
+"""
+    return text + f"\nend rind.{arch}\n"
+
+
+def linked(arch, definitions, constructors):
+    isa = "X86_64" if arch == "x86_64" else "AArch64"
+    imports = "\n".join(f"public import {module}" for module in linked_modules(arch))
+    return f"""module
+{HEADER}
+public import Rind.{ARCH[arch]}.ChaCha20.FunsExternal
+{imports}
+@[expose] public section
+
+open Aeneas Aeneas.Std Result
+namespace rind.{arch}
+open rind.{arch}.chacha20
+{definitions}
+inductive VgLinked : {{α : Type}} → abi.Call VG.{isa}.isa α → Prop where
+""" + "\n".join(constructors) + f"\n\nend rind.{arch}\n"
 
 
 def check_interface_imports(root, imports):
@@ -112,34 +160,14 @@ def check_interface_imports(root, imports):
 def poly1305(rows, arch):
     x86 = arch == "x86_64"
     isa = "X86_64" if x86 else "AArch64"
-    imports = "\n".join(f"public import {module}" for module in poly_modules(arch))
     k, iv, a, an, d, n = [f"(s.gpr .{r})" for r in
                            (("rdi", "rsi", "rdx", "rcx", "r8", "r9") if x86 else
                             ("x0", "x1", "x2", "x3", "x4", "x5"))]
     tag_ptr = "(VG.X86_64.stackArg s 0)" if x86 else "(s.gpr .x6)"
     status = f"(VG.{isa}.abi.ret u).setWidth 32"
     evidence = []
-    audit = f"""module
-{HEADER}
-public import Rind.{ARCH[arch]}.Generated.VgChaCha20Poly1305
-import all Rind.VgAudit.Artifacts.ChaCha20Poly1305.{isa}
-import all VerifiedGarbage.Artifacts.ChaCha20Poly1305.{isa}
-public section
-
-namespace rind.{arch}
-"""
-
     target = ARCH[arch]
-    linkage = f"""module
-{HEADER}
-public import Rind.{target}.ChaCha20.FunsExternal
-{imports}
-@[expose] public section
-
-open Aeneas Aeneas.Std Result
-namespace rind.{arch}
-open rind.{arch}.chacha20
-"""
+    linkage = ""
     constructors = []
     text = f"""module
 {HEADER}
@@ -244,30 +272,21 @@ theorem {sym}_ffi (run : {method}_exec){binders}
     {an}, {n}, ha, hn, hk, hiv, had, hd, hout, ht, {status + ', hv, ' if opening else ''}post⟩
 """
     text += "\nstructure AeadRuns : Prop where\n"
-    audit += "\ntheorem aeadRuns : AeadRuns where\n"
-    for method, source in evidence:
+    for method, _ in evidence:
         text += f"  {method} : {method}_exec\n"
-        roots = "Cosim.ProgsX86_64.x86_64Routines" if x86 else "Cosim.Progs.aarch64Routines"
-        audit += f"""  {method} := by
-    have printed : {roots}.lookup "{source.split('.')[-1]}" =
-        some {method}_code := rfl
-    have code := Option.some.inj ({source}.printed.symm.trans printed)
-    unfold {method}_exec
-    rw [← code]
-    exact {source}.functional
-"""
-    end = f"\nend rind.{arch}\n"
-    linkage += f"""
-inductive VgLinked : {{α : Type}} → abi.Call VG.{isa}.isa α → Prop where
-""" + "\n".join(constructors) + "\n"
-    return text + end, audit + end, linkage + end
+    audit = audit_module(arch, "ChaCha20Poly1305", "AeadRuns",
+                         [(method, method, source) for method, source in evidence])
+    return text + f"\nend rind.{arch}\n", audit, linkage, constructors
 
 
 def stream(rows, arch):
     target = ARCH[arch]
+    x86 = arch == "x86_64"
+    isa = "X86_64" if x86 else "AArch64"
+    state, ptr, size = [f"(s.gpr .{r})" for r in (("rdi", "rsi", "rdx") if x86 else ("x0", "x1", "x2"))]
     text = f"""module
 {HEADER}
-public import Rind.{target}.ChaCha20.FunsExternal
+public import Rind.{target}.Generated.VgLinked
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 @[expose] public section
 
@@ -277,8 +296,8 @@ namespace rind.{arch}
 open rind.{arch}.chacha20
 open low.{arch}.chacha20 (VgState)
 """
+    linkage, constructors, evidence = "", [], []
     source = (LOW / arch / "chacha20.rs").read_text()
-    x86 = arch == "x86_64"
     variants = [("avx2", "HaveAvx2"), ("avx512vl", "HaveAvx512Vl")] if x86 else [
         ("neon", None), ("sve2", "HaveSve2")]
     for method, token in [("init", None), *((f"apply_{v}", t) for v, t in variants)]:
@@ -297,33 +316,104 @@ open low.{arch}.chacha20 (VgState)
         require(signature(body) == signature(expected), f"changed call to {sym}")
         require(row["pre"] == f"VG.Curry.const (fun _x => True) ({row['sig']}.words 64)",
                 f"unexpected precondition for {sym}")
-        text += f"""
+        prefix = f"chacha20_{method}"
+        initial = method == "init"
+        op = "init" if initial else "apply"
+        require(row["sig"] == f"VG.Spec.ChaCha20.{op}Sig", f"wrong signature for {sym}")
+        stack = 24 if x86 and not initial else 0
+        contract = f"leakage.chacha20{op.capitalize()}Contract VG.{isa}.abi {stack}"
+        if initial:
+            program = f"VG.Impl.ChaCha20.{isa}.Fn.init"
+        else:
+            program = f"VG.Impl.ChaCha20.{isa}.Fn.apply {'.avx ' if x86 else ''}.{method.removeprefix('apply_')}"
+        tok = f" (t : low.{arch}.cpu.{token})" if token else ""
+        binders = (" (st : low.{a}.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize)"
+                   if initial else " (st : low.{a}.chacha20.VgState)" + tok + " (data : Slice U8)").format(a=arch)
+        rust_args = " st key nonce" if initial else " st" + (" t" if token else "") + " data"
+        evidence.append((method, prefix, row["source"]))
+        bound = "" if initial else "\n      (hd : data.length < 2 ^ 63)"
+        constructors.append(f"""  | {prefix}{binders}{bound} :
+      VgLinked ({prefix}_call{rust_args})""")
+        if initial:
+            result_ty = "low.{a}.chacha20.VgState".format(a=arch)
+            entry = f"""({contract}).pre s ∧
+    memoryBytes s.mem {ptr} 32 = (key.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
+    memoryBytes s.mem {size} 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes"""
+            output = f"memoryBytes u.mem {state} 768 = r.val.map (·.bv)"
+        else:
+            result_ty = "(U32 × low.{a}.chacha20.VgState × Slice U8)".format(a=arch)
+            entry = f"""({contract}).pre s ∧ {size}.toNat = data.length ∧
+    memoryBytes s.mem {state} 768 = st.val.map (·.bv) ∧
+    memoryBytes s.mem {ptr} data.length = data.val.map (·.bv)"""
+            output = f"""r.2.2.length = data.length ∧
+    memoryBytes u.mem {state} 768 = r.2.1.val.map (·.bv) ∧
+    memoryBytes u.mem {ptr} data.length = r.2.2.val.map (·.bv) ∧
+    r.1.bv = (VG.{isa}.abi.ret u).setWidth 32"""
+        linkage += f"""
 -- {row['source']}
+def {prefix}_code : VG.Prog VG.{isa}.isa := {program}
+
+def {prefix}_call{binders} :
+    abi.Call VG.{isa}.isa {result_ty} where
+  rust := low.{arch}.chacha20.VgState.{method}{rust_args}
+  code := {prefix}_code
+  entry := fun s => {entry}
+  frame := VG.{isa}.abiPreserved
+  output := fun s u r => {output}
+"""
+        text += f"""
 def {sym}_post : {row['sig']}.Post 64 :=
   {row['post'].replace(chr(10), chr(10)+'  ')}
+
+example : leakage.chacha20{op.capitalize()}Sig = {row['sig']} := rfl
+example : VG.{isa}.abi.args ((leakage.chacha20{op.capitalize()}Sig.words 64).map (·.bits 64)) =
+    some (fun s => [{state}, {ptr}, {size}]) := rfl
+
+def {prefix}_exec : Prop :=
+  ∀ s, ({contract}).pre s → ∃ tr u,
+    VG.Exec VG.{isa}.isa {prefix}_code s tr u ∧ VG.{isa}.abiPreserved s u ∧
+    (VG.Spec.ChaCha20.{op}Contract VG.{isa}.abi {stack}).post s u
 """
-        if method == "init":
+        if initial:
             text += f"""
-axiom {sym}_ffi (st : VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
+theorem {sym}_ffi (run : {prefix}_exec) (st : VgState) (key : Std.Array U32 8#usize)
+    (nonce : Std.Array U32 4#usize) (call : abi.Sound ({prefix}_call st key nonce)) :
     VgState.init st key nonce ⦃ st' =>
-      ∀ (m' : VG.Mem) (p : VG.Addr), bytesAt m' p 768 = st'.val.map (·.bv) →
-      ∃ (m : VG.Mem) (k iv : VG.Addr),
+      ∃ (p k iv : VG.Addr) (m m' : VG.Mem),
         bytesAt m k 32 = (key.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
         bytesAt m iv 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
-        {sym}_post p k iv m m' 0 ⦄
+        bytesAt m' p 768 = st'.val.map (·.bv) ∧ {sym}_post p k iv m m' 0 ⦄ := by
+  refine call _ ?_
+  rintro s ⟨hp, hk, hiv⟩
+  obtain ⟨tr, u, e, frame, post⟩ := run s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  intro st' hst'
+  exact ⟨{state}, {ptr}, {size}, s.mem, u.mem, hk, hiv, hst', post⟩
 """
         else:
-            tok = f" (t : low.{arch}.cpu.{token})" if token else ""
             text += f"""
-axiom {sym}_ffi (st : VgState){tok} (data : Slice U8) :
-    VgState.{method} st{' t' if token else ''} data ⦃ r st' data' =>
+theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8)
+    (call : abi.Sound ({prefix}_call{rust_args})) :
+    VgState.{method}{rust_args} ⦃ r st' data' =>
       data'.length = data.length ∧
-      ∀ (p : VG.Addr), ∃ (m m' : VG.Mem) (d : VG.Addr) (n : BitVec 64),
+      ∃ (p d : VG.Addr) (m m' : VG.Mem) (n : BitVec 64),
         n.toNat = data.length ∧ bytesAt m p 768 = st.val.map (·.bv) ∧
         bytesAt m' p 768 = st'.val.map (·.bv) ∧ bytesAt m d data.length = data.val.map (·.bv) ∧
-        bytesAt m' d data.length = data'.val.map (·.bv) ∧ {sym}_post p d n m m' r.bv ⦄
+        bytesAt m' d data.length = data'.val.map (·.bv) ∧ {sym}_post p d n m m' r.bv ⦄ := by
+  refine call _ ?_
+  rintro s ⟨hp, hn, hst, hd⟩
+  obtain ⟨tr, u, e, frame, post⟩ := run s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  rintro ⟨r, st', data'⟩ ⟨hl, hst', hd', hr⟩
+  refine ⟨hl, {state}, {ptr}, s.mem, u.mem, {size}, hn, hst, hst', hd, hd', ?_⟩
+  rw [hr]
+  exact post
 """
-    return text + f"\nend rind.{arch}\n"
+    text += "\nstructure StreamRuns : Prop where\n"
+    for method, prefix, _ in evidence:
+        text += f"  {method} : {prefix}_exec\n"
+    audit = audit_module(arch, "ChaCha20", "StreamRuns", evidence)
+    return text + f"\nend rind.{arch}\n", audit, linkage, constructors
 
 
 def sha512(rows):
@@ -883,19 +973,35 @@ axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice 
         r.1 = decide (v = 1) ∧
         {crt_post} ⦄
 """
-    text += common(rows, "x86_64", ["vg_rsa_public_precompute_adx"], "rsa_vg_precompute", True)
-    return text + """
-axiom rsa_vg_precompute_ffi (self : low.x86_64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+    return text + precompute(rows, "x86_64") + "\nend rind.x86_64\n"
+
+
+def precompute(rows, arch):
+    """VG's `R² mod n` behind `rsa_vg::Precompute`, the same contract on both
+    targets: BMI2 and ADX's routine on x86_64 and the scalar one on aarch64."""
+    sym = "vg_rsa_public_precompute_adx" if arch == "x86_64" else "vg_rsa_public_precompute"
+    return common(rows, arch, [sym], "rsa_vg_precompute", True) + f"""
+axiom rsa_vg_precompute_ffi (self : low.{arch}.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
     (guard : ∀ p q s (i j k : BitVec 64) m, i.toNat = pre.length → j.toNat = n.length →
       k.toNat = 8 * ((n.length + 7) / 8) + 48 → rsa_vg_precompute_pre p i q j s k m) :
-    low.x86_64.rsa_vg.Precompute.call self pre n ⦃ r => r.2.length = pre.length ∧
+    low.{arch}.rsa_vg.Precompute.call self pre n ⦃ r => r.2.length = pre.length ∧
       ∃ (p q s : VG.Addr) (i j k : BitVec 64) (m m' : VG.Mem) (v : BitVec 32),
         i.toNat = pre.length ∧ bytesAt m q j.toNat = n.val.map (·.bv) ∧
         wordsAt m' p i.toNat = r.2.val.map (·.bv) ∧ r.1 = decide (v = 1) ∧
         rsa_vg_precompute_post p i q j s k m m' v ⦄
-
-end rind.x86_64
 """
+
+
+def rsa_aarch64(rows):
+    return f"""module
+{HEADER}
+public import Rind.Aarch64.Rsa.Funs
+public import VerifiedGarbage.Spec.Rsa.Contract
+@[expose] public section
+
+open Aeneas Aeneas.Std Result rind.aarch64.rsa VG.Spec.Rsa
+namespace rind.aarch64
+""" + precompute(rows, "aarch64") + "\nend rind.aarch64\n"
 
 
 def check_arguments(model, arch, rust, calls):
@@ -975,6 +1081,9 @@ def check_arguments(model, arch, rust, calls):
             data = "data,data" if op == "seal" else "data"
             once(f"{gcm_symbol(arch, op)}(&self.ctx,{rounds},nonce.as_ptr(),nonce.len(),"
                  f"aad.as_ptr(),aad.len(),{data},len,{tag})")
+    elif model == "VgRsa" and not x86:
+        once("(vg::vg_rsa_public_precompute::vg_rsa_public_precompute)(pre.as_mut_ptr(),pre.len(),"
+             "n.as_ptr(),k,scratch.as_mut_ptr().cast::<u64>(),8*w+48)")
     elif model == "VgRsa":
         for name, sym in (("public_vg", "vg_rsa_public_precomputed_checked_ifma"),
                           ("crt_vg", "vg_rsa_private_crt_precomputed_ifma"),
@@ -997,9 +1106,9 @@ def check_sources(path, arch, rows):
     admin/prove checks the quotes themselves byte for byte against Rust."""
     text = path.read_text()
     for module in re.findall(r"\bimport\s+(\S+)", text):
-        if path.stem == "VgLinked" and module in poly_modules(arch):
+        if path.stem == "VgLinked" and module in linked_modules(arch):
             continue
-        if path.stem == "VgChaCha20Poly1305" and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
+        if path.stem in ("VgChaCha20", "VgChaCha20Poly1305") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
             continue
         require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Aes|AesOps|ChaCha20|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
                              r"|VerifiedGarbage\.Spec\.\w[\w.]*|VerifiedGarbage\.Proof\.Sha512\.Spec", module),
@@ -1054,19 +1163,24 @@ if __name__ == "__main__":
         out.mkdir(parents=True, exist_ok=True)
         for bits in (256, 384):
             (out / f"VgP{bits}.lean").write_text(curves(rows, arch, bits))
-        (out / "VgChaCha20.lean").write_text(stream(rows, arch))
         (out / "VgMlKem.lean").write_text(mlkem(rows, arch))
         (out / "VgAesGcm.lean").write_text(gcm(rows, arch))
-        bridge, audit, linkage = poly1305(rows, arch)
-        (out / "VgLinked.lean").write_text(linkage)
-        (out / "VgChaCha20Poly1305.lean").write_text(bridge)
-        (dest / target / "VgAeadAudit.lean").write_text(audit)
-        if sys.argv[2:] == ["--check"]:
-            committed = ROOT / "proofs/Rind" / target / "VgAeadAudit.lean"
-            require(committed.read_text() == audit, f"stale generated VG audit: {committed}")
+        aead, aead_audit, aead_linkage, aead_constructors = poly1305(rows, arch)
+        cipher, cipher_audit, cipher_linkage, cipher_constructors = stream(rows, arch)
+        (out / "VgLinked.lean").write_text(
+            linked(arch, aead_linkage + cipher_linkage, aead_constructors + cipher_constructors))
+        (out / "VgChaCha20Poly1305.lean").write_text(aead)
+        (out / "VgChaCha20.lean").write_text(cipher)
+        for name, audit in (("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)):
+            (dest / target / f"{name}.lean").write_text(audit)
+            if sys.argv[2:] == ["--check"]:
+                committed = ROOT / "proofs/Rind" / target / f"{name}.lean"
+                require(committed.exists() and committed.read_text() == audit,
+                        f"stale generated VG audit: {committed}")
         if arch == "aarch64":
             (out / "VgPbkdf2.lean").write_text(pbkdf2(rows))
             (out / "VgSha512.lean").write_text(sha512(rows))
+            (out / "VgRsa.lean").write_text(rsa_aarch64(rows))
         else:
             (out / "VgCurve25519.lean").write_text(curve25519(rows))
             (out / "VgHmac.lean").write_text(hmac(rows))
@@ -1078,7 +1192,7 @@ if __name__ == "__main__":
             check_output(ROOT / "proofs/Rind" / target / "Generated", out)
     if sys.argv[2:] == ["--check"]:
         roots = [f"Rind.{target}.{module}" for target in ARCH.values()
-                 for module in ("Abi", "Generated.VgChaCha20Poly1305")]
+                 for module in ("Abi", "Generated.VgChaCha20Poly1305", "Generated.VgChaCha20")]
         imports = subprocess.check_output(
             ["lake", "query", "--json", *(f"+{root}:transImports" for root in roots)], cwd=ROOT / "proofs")
         for root, line in zip(roots, imports.splitlines(), strict=True):
