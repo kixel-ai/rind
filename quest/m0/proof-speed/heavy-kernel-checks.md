@@ -16,7 +16,3 @@ Steps:
 1. Find the declarations behind each peak: replay each heavy module's declarations one at a time (instrumenting `admin/kernel-replay.lean` locally, not in the PR) and record each one's peak RSS and time.
 2. Restructure those proofs so the kernel does less reduction (for example, splitting a large `decide`/`rfl` over a table into per-entry lemmas, or keeping large literals opaque behind proven lemmas), keeping each theorem's statement unchanged.
 3. Re-measure elaboration and replay peaks at 1, 2, and 4 workers, then lower `jobs_fitting`'s base and per-job figures in `admin/prove`'s `lake_build` and `kernel_replay` to match, updating their comments.
-
-## Related
-
-- [Check the Lean proofs on a self-hosted runner](/quest/m0/nightly-green/prove-lean-time-limit.md) - measures the `lean` job on shared runners

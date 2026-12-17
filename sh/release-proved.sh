@@ -2,10 +2,12 @@
 # The release's gate on rind's proofs, which gate no merge: for each release
 # PR's commit that `main` gained since BEFORE, as sh/release.sh walks them,
 # waits for a run of the prove workflow on main whose inputs are the release
-# commit's, and fails unless one passed. Such a run checked the bytes, every
-# Lean and HOL Light proof main had not passed on the same inputs, and the
-# cosimulation. The nightly's model and spec tests (`vg`, `neon`, `spec-tests`)
-# are left to `just release-check`.
+# commit's, and fails unless one passed with its `lean` job. Such a run checked
+# the bytes, every Lean and HOL Light proof main had not passed on the same
+# inputs, and the cosimulation. A push runs `lean` only when it lands a release
+# PR, reusing the nightly's verdict when the Lean inputs match, so another
+# push's run never counts. The nightly's model and spec tests (`vg`, `neon`,
+# `spec-tests`) are left to `just release-check`.
 # release.yml runs this before publishing.
 #
 # Usage: GH_TOKEN=... GH_REPO=owner/repo sh/release-proved.sh [BEFORE]
@@ -61,8 +63,17 @@ for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
             gh api "repos/$GH_REPO/actions/workflows/prove.yml/runs?head_sha=$sha&branch=main&per_page=100" \
                 --jq '.workflow_runs[] | select(.event != "pull_request")'
         done | jq -s .)
-        if jq -e 'any(.[]; .conclusion == "success")' <<<"$runs" >/dev/null; then
-            echo "release-proved: $(jq -r 'map(select(.conclusion == "success"))[0].html_url' <<<"$runs") passed" >&2
+        passed=
+        for run in $(jq -r '.[] | select(.conclusion == "success") | .id' <<<"$runs"); do
+            lean=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name == "lean") | .conclusion] | first // "missing"')
+            if [[ $lean == success ]]; then
+                passed=$(jq -r --argjson run "$run" '.[] | select(.id == $run) | .html_url' <<<"$runs")
+                break
+            fi
+        done
+        if [[ -n $passed ]]; then
+            echo "release-proved: $passed passed" >&2
             break
         fi
         if jq -e 'length == 0' <<<"$runs" >/dev/null; then
@@ -71,9 +82,10 @@ for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
                 exit 1
             }
         elif jq -e 'all(.[]; .status == "completed")' <<<"$runs" >/dev/null; then
-            echo "error: prove did not pass on main at ${same[*]}, which release $commit's proofs come from:" >&2
+            echo "error: prove did not pass with lean on main at ${same[*]}, which release $commit's proofs come from:" >&2
             jq -r '.[] | "  \(.conclusion) \(.html_url)"' <<<"$runs" >&2
             echo "After a flake, rerun its failed jobs, then this Release run; a real failure needs a fix and a new release PR." >&2
+            echo "A run that passed without lean skipped it: dispatch prove on main while main's prove inputs are still the release's, then, once it passes, dispatch Release on main with -f before=<this run's BEFORE> (a rerun keeps this run's HEAD, so it never sees the new run)." >&2
             exit 1
         fi
         polls=$((polls + 1))

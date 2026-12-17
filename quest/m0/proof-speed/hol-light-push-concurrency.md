@@ -22,5 +22,4 @@ Decided 2026-12-14 (maintainer, `/quest-plan` + `/quest-advice`): ✅ close [#20
 
 ## Related
 
-- [Check the Lean proofs on a self-hosted runner](/quest/m0/nightly-green/prove-lean-time-limit.md) - shares `public-async` `async.slice` capacity
 - [Coordinate and resize kernel_replay memory admission across capped Linux cgroups](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - sibling cgroup memory sizing work

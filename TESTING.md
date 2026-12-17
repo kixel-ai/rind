@@ -1317,9 +1317,10 @@ tier, including `rs-extended`, and reuses matching public passes. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
-checking the bytes, plus the Lean proofs, HOL Light proofs and cosimulation
-that main has not passed on the same inputs. A release waits for that run to
-pass. The nightly and dispatch always run strict `admin/prove lean`, including
+checking the bytes, plus the HOL Light proofs and cosimulation that main has
+not passed on the same inputs. It checks the Lean proofs only on a push that
+lands a release PR ([Strict Lean](#strict-lean)). A release waits for that run
+to pass with its `lean` job. The nightly and dispatch always run strict `admin/prove lean`, including
 fresh kernel replay and the compiled axiom audit. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
@@ -1511,6 +1512,80 @@ MemoryHigh. Its peak since activation was 47,905,828,864 bytes (44.6 GiB),
 above the old 32 GiB threshold, with zero OOM kills. The peak spans the
 change and [overlapping proofs](https://github.com/kixel-ai/rind/issues/2032).
 It cannot be attributed to VG or compared directly with process RSS.
+
+#### Strict Lean
+
+[kixel-ai/rind#2157](https://github.com/kixel-ai/rind/pull/2157) landed at
+23:38 UTC on Dec 16 and moved `lean` on main to public-async with a
+360-minute limit. Wait and wall time come from GitHub's job timestamps.
+Check time and peak process RSS come from GNU time around `admin/prove lean`.
+Lake build and kernel replay come from the log's phase stamps. Every run
+below missed the cache, so each was a full strict check.
+
+| Run | Event | Wait | Wall | Check | Peak RSS | Lake build | Replay |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [A](https://github.com/kixel-ai/rind/actions/runs/49933810317/attempts/1) | push 9978962 | 1h54m16s | 4h18m29s | 4h05m37s | 23.07 GiB | 2h10m27s | 1h29m36s |
+| [B](https://github.com/kixel-ai/rind/actions/runs/49934398294) | nightly 9978962 | 2h20m09s | 3h48m55s | 3h48m26s | 22.34 GiB | 1h52m32s | 1h28m58s |
+| [C](https://github.com/kixel-ai/rind/actions/runs/49938808148) | push 2882cc849 | 5h49m25s | 1h20m41s stopped | | | | |
+| [D](https://github.com/kixel-ai/rind/actions/runs/49939208192) | push 737b4f3c9 | 5h54m38s | 1h13m01s stopped | | | | |
+| [E](https://github.com/kixel-ai/rind/actions/runs/49942065940) | push 018b6f3da | 6h52m52s | 1h55m49s | 1h39m23s | 26.25 GiB | 4m08s | 1h18m33s |
+| [F](https://github.com/kixel-ai/rind/actions/runs/49943950594) | push a2df2b038 | 6h50m50s | 1h57m24s | 1h50m17s | 23.01 GiB | 4m05s | 1h29m31s |
+| [G](https://github.com/kixel-ai/rind/actions/runs/49951898836) | push c0a5c1c20 | 8h34m57s | 2h14m46s | 2h08m13s | 22.90 GiB | 25m57s | 1h30m07s |
+
+The nightly B fired 5h43m after its cron. It read no cache, replayed every
+declaration afresh, and audited 6,608 compiled modules (154 pinned
+constructs, none unpinned) before saving `lean-2cf4458c…`. A scheduled run
+computes no key, so B's wall time is its check plus 29 s of setup. A dispatch on
+main runs the same jobs and the same check, so B stands in for one. Push A
+missed the same key while B ran and repeated the check. Its save then failed
+because B had reserved the key. A push and a nightly on one commit both run
+the check whenever both start before either saves.
+
+A and B built Lake cold. The async slot has no artifact cache URL, so
+translations and Lake outputs stay in the slot. Once they were warm, a miss
+took about two hours, of which kernel replay took 1h19m–1h30m. Peak RSS stayed
+under the job's 27 GiB budget.
+
+C and D stopped at 07:20:56 with "The runner has received a shutdown signal".
+A NixOS upgrade at 07:18 left `ci-slot-kx-async.service` stale, and the drain
+restarted it two minutes later. The drain never waits for async guests'
+jobs (kixel-ai/dotfiles `ci-slot/README.md`), so a package change during a
+Lean job stops it. Memory did not: azure-x64 logged no OOM kill in the slice.
+
+Push waits grew from 1h54m to 8h35m. Two runners each hold a miss for about
+two hours, and main took nine Lean-changing pushes between 23:40 and 10:30.
+At 12:28 four more pushes' `lean` jobs were still queued. Strict Lean fits
+the time limit and memory, but not one check per push at that rate. So on
+Dec 17 the maintainer dropped Lean from pushes to main except a push that
+lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2198)).
+The nightly checks every other push's Lean proofs.
+[Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
+would remove most of each miss.
+
+From the slot restart to 12:28, while E and F overlapped,
+`ci-slot-kx-async.service` peaked at 63.8 GiB against `async.slice`'s 64 GiB
+MemoryHigh, with a 45.6 GiB zram swap peak. Full memory stall totalled 45 s,
+with no OOM kills. Since Dec 14 the slice peaked at 64.0 GiB with 568.6 s of
+full stall and no OOM kills. The job limits and MemoryHigh stay unchanged.
+
+Merges now land through Kixel Quest, whose `Queue build / Build` runs on
+`public` for each push to `quest-queue/main/candidate`. Before Lean, 20 builds from 20:25 Dec 16 to 01:33 Dec 17
+waited 1–32 s and ran 19–288 s. During Lean work, 4 builds at 06:23, 06:48,
+07:09 and 10:28 waited 1 s each and ran 90–138 s. Both stay within the
+canary's 1–52 s waits.
+
+A release reuses the nightly's verdict as follows. B saved
+`lean-2cf4458c…` on main, and A's lookup computed that same key on the same
+commit, so a push and a nightly agree on a key. A release PR changes only
+crate versions and changelogs, which the key leaves out: it takes only curve25519-dalek's
+entries from `Cargo.lock` and `rind/Cargo.toml`, the prove shell builds
+nothing from the workspace, and the RindIsa check hashes machine code. So the
+release push's `lean` job hits the nightly's entry when no Lean input changed
+since that nightly, and checks strictly otherwise. `sh/release-proved.sh`
+then accepts only a run whose `lean` job passed. No push hit the Lean cache
+in this window, since each changed the key's inputs. A
+[rerun](https://github.com/kixel-ai/rind/actions/runs/49933810317/job/154302552376)
+of A's job, which should hit B's entry, was still queued at 14:19.
 
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [CCTV]: https://github.com/C2SP/CCTV

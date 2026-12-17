@@ -15,8 +15,9 @@ build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
 code its own proof is about. For x86_64's `bignum_mul_p521`, `admin/prove lean`
 checks the HOL Light object and the built inline block against the two
 programs of [the equivalence proof](Rind/X86_64/MulP521.lean).
-The `prove` workflow checks the proofs nightly and on each push to main
-that changes their inputs. Pushes reuse matching passes. On a miss, the
+The `prove` workflow checks the proofs nightly. A push to main that changes
+their inputs checks the HOL Light proofs, and the Lean proofs only when it
+lands a release PR. Pushes reuse matching passes. On a miss, the
 self-hosted Lean job runs strict `admin/prove lean`, including fresh kernel
 replay and the compiled axiom audit. A failure alerts and blocks publication
 of the affected release. While editing a proof, `admin/prove lean
