@@ -1740,9 +1740,19 @@ and expanded address traces from model observations.
 one-block VPAES encryption and decryption, including both calls and
 the shared loop entry. The image hypotheses specify fetched words,
 relocations and veneer destinations. Veneers are silent in the PC trace.
+[RindWords.lean](Rind/Aarch64/RindWords.lean) proves once, for every
+RindIsa instruction, that execution preserves unused inputs and symbols,
+and decides per word whether its encoding is refined (`supportedCode`).
 [SailImage.lean](Rind/Aarch64/SailImage.lean) composes RindIsa block
-certificates, including shared entries and exits. Each block still needs
-a proof that its words are supported and preserve unused inputs.
+certificates, including shared entries and exits, for supported programs.
+A call-free program reads no environment inputs, so
+[RindSail.lean](Rind/Aarch64/RindSail.lean) lifts each of its model runs,
+and any model constant-time theorem, to Sail through an optional final RET.
+[RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
+call-free registered function and supported block, assuming function runs
+preserve x30. It decides that only VPAES's
+calling functions and four bignum blocks (MOV zero and register-offset
+loads, pending the Montgomery refinement) remain outside the lift.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.

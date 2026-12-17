@@ -14,9 +14,9 @@ Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly rout
 
 **Remains**
 
-- For each `F` in `ldVecs`, `stVecs` and `ldReps`, define `U u g := { g with unknowns := u }` once and prove `F (U u g) a t k = (F g a t k).map (U u)` by `induction k generalizing g a t`. Split only the first load or store, preserving failure, then apply the induction hypothesis to the updated state. Reuse `Taint.same_ldVecs`, `Taint.same_stVecs` and `Taint.same_ldReps` for preservation on success. Replace the VPAES-only `ordinary` list in `VpaesWords.lean` with shared instruction support and lift the remaining RindIsa contracts.
+- Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), assuming each run preserves x30. Discharge that from each routine's model correctness theorem.
 - Prove placement certificates for each emitted layout, including inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
-- Recheck the 21 remaining rows on integration of the [Montgomery refinement](https://github.com/kixel-ai/rind/pull/2137).
+- Recheck the 21 remaining rows on integration of the [Montgomery refinement](https://github.com/kixel-ai/rind/pull/2137), then lift the four bignum blocks that `RindRoutines.lean` reports unsupported.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
 ## Related
