@@ -28,6 +28,14 @@ fresh kernel replay, and a transitive audit of compiled axiom dependencies.
 The weekly `admin/prove external-kernels` checks Rind roots with nanoda,
 excluding the VG registration audits and their importers. Vendored modules
 and ArmPilot are never roots. Exports include dependencies of the selected roots.
+The same job checks each export whose axioms are a subset of `propext`,
+`Classical.choice` and `Quot.sound` with [con-leche](https://github.com/leanprover/con-leche)
+in verified mode. This includes axiom-free exports. Each must pass both kernels.
+The audit and nanoda still check every export containing a reviewed pin or
+a `bv_decide` certificate. Eligibility is per batch, including extra roots
+and batches split after a resource limit. Proof marks are unchanged.
+See the [external kernel evaluation](../admin/kernel-bench/README.md) for the
+fixture and root-group results for con-leche and lean4lean.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
 toolchain's directory under `~/.elan` and every checkout of a user shares, so

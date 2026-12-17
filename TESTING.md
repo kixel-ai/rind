@@ -1260,7 +1260,9 @@ the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
 Rind roots outside the VG registration audits and their importers.
-Dependencies of those roots are checked too. This job alerts on failure
+Dependencies of those roots are checked too. It builds con-leche with
+the same Lean toolchain and requires verified acceptance of each export
+that uses only standard Lean axioms. This job alerts on failure
 and does not gate releases.
 
 ## Lean spec fuzzing
