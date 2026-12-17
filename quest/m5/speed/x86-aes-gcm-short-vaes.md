@@ -22,6 +22,4 @@ constant-time tests at its crossovers, run ctgrind, ct-sde and ct-vartime,
 and prove the dispatch and kernels in Lean. Check new YMM models against
 the CPU with the AVX-512 vector suite.
 
-## Waiting
-
-- Maintainer (PC): Provide a Zen 3 host permitted for CPU benchmarking. Verify VAES and VPCLMULQDQ support before the sweep.
+Decided 2026-12-16 (maintainer, `/quest-run`): ✅ use `nixos` (AMD Ryzen 9 5900XT, Zen 3, verified `vaes` and `vpclmulqdq`, no AVX-512) for the Zen 3 CPU benchmark sweep, copying prebuilt benchmark binaries from `desktop` rather than compiling on `nixos`.
