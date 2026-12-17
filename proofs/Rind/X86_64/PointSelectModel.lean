@@ -1,7 +1,8 @@
 module
 public import Aeneas
 public import Rind.X86_64.Types
-public import Rind.X86_64.AesGcmModel
+public import Rind.X86_64.Simd
+public import Rind.GhashSpec
 public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -191,8 +192,8 @@ def low.x86_64.bignum_point_select.select_avx2_row (N V : Nat)
 
 /-- `select_avx2::<N, V>`, with `_select_avx2` inlined. `N = 0` panics, as
 `as_chunks::<0>` does. -/
-def low.x86_64.bignum_point_select.select_avx2 (N : Std.Usize) (V : Nat)
-    (_z : Std.Array U64 N) (table : Slice U64) (index : U8) (_token : low.x86_64.cpu.HaveAvx2) :
+def low.x86_64.bignum_point_select.select_avx2Body (N : Std.Usize) (V : Nat)
+    (_z : Std.Array U64 N) (table : Slice U64) (index : U8) :
     Result (Std.Array U64 N) :=
   if 0 < N.val ∧ (N.val = 4 * V ∨ N.val = 4 * V + 2) then do
     let zero ← core.core_arch.x86.avx._mm256_setzero_si256
@@ -231,5 +232,11 @@ def low.x86_64.bignum_point_select.select_sse2 (N : Std.Usize) (V : Nat)
     let out := st.2.flatMap store128
     if h : out.length = N.val then ok (Std.Array.from out h) else fail .panic
   else fail .panic
+
+/-- The translated caller supplies the feature token before entering the vector loop. -/
+def low.x86_64.bignum_point_select.select_avx2 (N : Std.Usize) (V : Nat)
+    (z : Std.Array U64 N) (table : Slice U64) (index : U8) (_token : low.x86_64.cpu.HaveAvx2) :
+    Result (Std.Array U64 N) :=
+  low.x86_64.bignum_point_select.select_avx2Body N V z table index
 
 end rind.x86_64

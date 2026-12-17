@@ -8,7 +8,7 @@ public import Rind.X86_64.MlDsaVerifyFips
 `PublicKey::new` keeps a public key's bytes and their hash `tr`
 (`new_spec`), and `PublicKey::verify` of such a key is FIPS 204's
 `ML-DSA.Verify` (Algorithm 3): it formats the message with its context
-(`formatMessage`), refusing a context over 255 bytes, hashes `μ` from `tr`,
+(`formatPure`), refusing a context over 255 bytes, hashes `μ` from `tr`,
 and runs `verify_internal`, which `MlDsaVerifyFips` proves.
 
 Aeneas cannot translate a parameter set's `Params` impl (UPSTREAM.md, "Aeneas
@@ -117,13 +117,15 @@ impl<const LEN: usize> ByteArray for [u8; LEN] {
 ```
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaApi
 
-open MlKemCoding MlDsaVerify MlDsaVerifyFips
+open rind.Loop MlDsaVerify MlDsaVerifyFips
 
 /-- The translation's name for `Params`'s bound on the public key's array. -/
 theorem utilByteArrayInst_publicKey {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) :
@@ -174,7 +176,7 @@ theorem tr_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
   step with sponge_absorb_spec h (by decide) sp [] hsp pk as ⟨sp1, hsp1⟩
   step with shake_new_spec (by decide) sp1 _ hsp1 as ⟨xof, hxof⟩
   refine WP.spec_mono (read64_spec h xof _ hxof) fun t ht => ?_
-  rw [ht, pkTr, H, vgSha3.shake256_eq_vg, List.nil_append]
+  rw [ht, pkTr, H, List.nil_append]
 
 /-- `MuHasher::finish`: `μ`, 64 bytes of SHAKE256 of what it absorbed. -/
 theorem finish_spec (h : RunsSha3) (s : mid.mldsa.MuHasher) (M : List Byte)
@@ -184,7 +186,7 @@ theorem finish_spec (h : RunsSha3) (s : mid.mldsa.MuHasher) (M : List Byte)
   step with shake_new_spec (by decide) s M hs as ⟨xof, hxof⟩
   exact read64_spec h xof M hxof
 
-/-- The bytes `formatMessage` puts before the context. -/
+/-- The bytes `formatPure` puts before the context. -/
 theorem prefix_bytes (c : ℕ) (hc : c ≤ 255) (u : U8) (hu : u.val = c) :
     bv [0#u8, u] = integerToBytes 0 1 ++ integerToBytes c 1 := by
   have hb : u.bv = BitVec.ofNat 8 c := by
@@ -195,7 +197,7 @@ theorem prefix_bytes (c : ℕ) (hc : c ≤ 255) (u : U8) (hu : u.val = c) :
   simp [bv, integerToBytes, hb]
 
 /-- `MuHasher::new`: refuses a context over 255 bytes, and otherwise has
-absorbed `tr`, then `formatMessage`'s prefix and the context. -/
+absorbed `tr`, then `formatPure`'s prefix and the context. -/
 theorem mu_hasher_new_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx : Slice U8) :
     mid.mldsa.MuHasher.new tr ctx ⦃ r =>
       (ctx.length ≤ 255 → ∃ s, r = .Ok s ∧ SpongeAbsorbed 136 s.s s.used.val
@@ -235,22 +237,22 @@ theorem mu_hasher_new_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx : Sl
 theorem bv_length (l : List U8) : (bv l).length = l.length := by simp [bv]
 
 theorem format_some (ctx msg : Slice U8) (hc : ctx.length ≤ 255) :
-    formatMessage (bv ctx.val) (bv msg.val) =
+    formatPure (bv ctx.val) (bv msg.val) =
       some (integerToBytes 0 1 ++ integerToBytes ctx.length 1 ++ bv ctx.val ++ bv msg.val) := by
-  rw [formatMessage, ite_eq_right (by rw [bv_length]; exact Nat.not_lt.mpr hc), bv_length]
+  simp [formatPure, bv_length, hc, integerToBytes, List.range_succ]
 
 theorem format_none (ctx msg : Slice U8) (hc : ¬ctx.length ≤ 255) :
-    formatMessage (bv ctx.val) (bv msg.val) = none := by
-  rw [formatMessage, ite_eq_left (by rw [bv_length]; exact Nat.lt_of_not_le hc)]
+    formatPure (bv ctx.val) (bv msg.val) = none := by
+  simp [formatPure, bv_length, hc]
 
 /-- `mu`: `μ = H(tr ‖ M′, 64)` for `M′` the message formatted with its
 context (Algorithm 3, line 5, and Algorithm 7, line 6), or `WrongLength` for
 a context over 255 bytes. -/
 theorem mu_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx msg : Slice U8) :
     mid.mldsa.mu tr ctx msg ⦃ r =>
-      (∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+      (∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
         ∃ m, r = .Ok m ∧ bv m.val = messageRep (bv tr.val) M') ∧
-      (formatMessage (bv ctx.val) (bv msg.val) = none → r = .Err .WrongLength) ⦄ := by
+      (formatPure (bv ctx.val) (bv msg.val) = none → r = .Err .WrongLength) ⦄ := by
   unfold mid.mldsa.mu
   step with mu_hasher_new_spec h tr ctx as ⟨r, hr1, hr2⟩
   by_cases hc : ctx.length ≤ 255
@@ -262,7 +264,7 @@ theorem mu_spec (h : RunsSha3) (tr : Std.Array U8 64#usize) (ctx msg : Slice U8)
     rw [format_some ctx msg hc]
     refine ⟨fun M' hM' => ⟨m, rfl, ?_⟩, fun hn => by cases hn⟩
     cases Option.some.inj hM'
-    rw [hm, messageRep, H, vgSha3.shake256_eq_vg]
+    rw [hm, messageRep, H]
     simp only [List.append_assoc]
   · rw [hr2 (by omega), format_none ctx msg hc]
     simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -277,7 +279,7 @@ theorem verifying_key_verify_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.
     (hverify : ∀ key pk mu sig,
       P.verify () key pk mu sig = mid.mldsa.verify_internal P pk key.expanded mu sig)
     (self : mid.mldsa.VerifyingKey) (pk ctx msg sig : Slice U8) (R : Prop) [Decidable R]
-    (hvi : ∀ (mu : Std.Array U8 64#usize) M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (hvi : ∀ (mu : Std.Array U8 64#usize) M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       bv mu.val = messageRep (bv self.tr.val) M' →
       mid.mldsa.verify_internal P pk self.expanded mu sig ⦃ r =>
         r = if R then .Ok () else .Err .BadSignature ⦄) :
@@ -382,7 +384,7 @@ theorem verify_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
-    (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (hv : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
         ((sig.length ≠ 4627 ∨ ¬SigShapeOk mlDsa87 (bv sig.val)) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
@@ -410,7 +412,7 @@ theorem verify_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
-    (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (hv : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
         ((sig.length ≠ 3309 ∨ ¬SigShapeOk mlDsa65 (bv sig.val)) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
@@ -438,7 +440,7 @@ theorem verify_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, 
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
     (b : Bounds) (ctx msg sig : Slice U8) (v : Bool)
-    (hv : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (hv : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val) = some v ∨
         ((sig.length ≠ 2420 ∨ ¬SigShapeOk mlDsa44 (bv sig.val)) ∧ v = false)) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
@@ -476,11 +478,11 @@ theorem verifying_key_verify_returns (h : RunsSha3) (hent : ∃ e, low.entry.Ent
       P.verify () key pk mu sig = mid.mldsa.verify_internal P pk key.expanded mu sig)
     (self : mid.mldsa.VerifyingKey) (pk ctx msg sig : Slice U8)
     (R : List Byte → core.result.Result Unit error.Error → Prop)
-    (hvi : ∀ (mu : Std.Array U8 64#usize) M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (hvi : ∀ (mu : Std.Array U8 64#usize) M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       bv mu.val = messageRep (bv self.tr.val) M' →
       mid.mldsa.verify_internal P pk self.expanded mu sig ⦃ r => R M' r ⦄div) :
     mid.mldsa.VerifyingKey.verify P self pk ctx msg sig ⦃ r =>
-      (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧ R M' r) ∧
+      (ctx.length ≤ 255 → ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧ R M' r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
   obtain ⟨e, he⟩ := hent
   unfold mid.mldsa.VerifyingKey.verify
@@ -513,7 +515,7 @@ theorem verify_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
-      (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
+      (ctx.length ≤ 255 → ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa87 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 4627)
           (SigShapeOk mlDsa87 (bv sig.val)) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
@@ -536,7 +538,7 @@ theorem verify_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
-      (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
+      (ctx.length ≤ 255 → ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa65 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 3309)
           (SigShapeOk mlDsa65 (bv sig.val)) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by
@@ -559,7 +561,7 @@ theorem verify_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice) (ctx msg sig : Slice U8) :
     high.signature.ml_dsa.PublicKey.verify P key ctx msg sig ⦃ r =>
-      (ctx.length ≤ 255 → ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧
+      (ctx.length ≤ 255 → ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧
         VerifyReturns (fun b => verifyInternal mlDsa44 b (bv key.bytes.val) M' (bv sig.val)) (sig.length = 2420)
           (SigShapeOk mlDsa44 (bv sig.val)) r) ∧
       (¬ctx.length ≤ 255 → r = .Err .BadSignature) ⦄div := by

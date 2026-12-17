@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.SlhDsaGlue
+public import Rind.X86_64.SlhDsaGlueSpec
 public import Rind.X86_64.SlhDsaChains
 import Rind.Bytes
 @[expose] public section
@@ -12,6 +12,8 @@ address, which with `thash1` makes a keyed hasher meet `Hashes`. -/
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
 namespace rind.x86_64.SlhDsaLanes
+
+open rind.x86_64.slhdsa
 
 open mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaShake SlhDsaGlue SlhDsaChains
 

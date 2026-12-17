@@ -1,7 +1,8 @@
 module
-public import Rind.Aarch64.Funs
+public import Rind.Aarch64.Aes.Funs
 public import Rind.GhashSpec
 public import Rind.RowSelect
+public import ArmPilot.Generated.Execute
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 open core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
@@ -22,6 +23,7 @@ local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 set_option maxRecDepth 20000
 
 namespace rind.aarch64.pmull
+open rind.aarch64.aes
 
 /-! ## The PMULL steps -/
 
@@ -42,11 +44,31 @@ theorem ext1_eq (x : V) : vextq_u64 1#i32 x x = ok (swap x) := by
   · simp [h, Nat.add_comm]
   · simp [h, show ¬ 64 + i < 128 by omega, show i - 64 < 64 by omega, show 64 + i - 128 = i - 64 by omega]
 
+/-- The Sail importer replaces ASL's loop by this fold. It scans the first
+operand, whereas the shared GHASH product scans the second. -/
+theorem polynomialMult_eq (x y : BitVec 64) : ArmPilot.PolynomialMult x y = clmul x y := by
+  have fold (n : Nat) :
+      (List.range n).foldl (fun (acc : BitVec 128) i =>
+        if x.getLsbD i then acc ^^^ (y.setWidth 128 <<< i) else acc) 0 = clmulAux y x n := by
+    induction n with
+    | zero => rfl
+    | succ k ih =>
+      rw [List.range_succ, List.foldl_append, ih, List.foldl_cons, List.foldl_nil, clmulAux]
+      by_cases h : x.getLsbD k <;> simp [h]
+  calc
+    _ = clmul y x := by rw [clmul]; exact fold 64
+    _ = clmul x y := toPoly_inj (by rw [toPoly_clmul, toPoly_clmul, mul_comm])
+
+/-- Agreement with the imported arithmetic, independent of register decoding. -/
+theorem vmull_sail (x y : Std.U64) :
+    vmull_p64 x y = ok ⟨ArmPilot.PolynomialMult x.bv y.bv⟩ := by
+  rw [polynomialMult_eq, vmull_p64]
+
 theorem p64_eq (a b : V) : low.aarch64.ghash.vmull_p64_fix a b = ok (clmul (lo a) (lo b)) := by
-  simp [low.aarch64.ghash.vmull_p64_fix, vgetq_lane_u64, vmull_p64, lane64_0]
+  simp [low.aarch64.ghash.vmull_p64_fix, vgetq_lane_u64, vmull_sail, polynomialMult_eq, lane64_0]
 
 theorem high_p64_eq (a b : V) : low.aarch64.ghash.vmull_high_p64_fix a b = ok (clmul (hi a) (hi b)) := by
-  simp [low.aarch64.ghash.vmull_high_p64_fix, vgetq_lane_u64, vmull_p64, lane64_1]
+  simp [low.aarch64.ghash.vmull_high_p64_fix, vgetq_lane_u64, vmull_sail, polynomialMult_eq, lane64_1]
 
 theorem lo_swap (x : BitVec 128) : lo (swap x) = hi x := by simp [swap, lo_append]
 theorem hi_swap (x : BitVec 128) : hi (swap x) = lo x := by simp [swap, hi_append]
@@ -183,13 +205,12 @@ theorem closure_eq (a b : V) :
     xor_halves_eq, vzip1q_u64, zipm, lane64_0]
 
 theorem pmull_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
-    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o)
-    (c : low.aarch64.aes_gcm_vg.LazyVgKey) (hc : low.aarch64.aes_gcm_vg.LazyVgKey.new tok = ok c) :
+    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
     ∃ t, low.aarch64.ghash.PmullTable.new h tok = ok t ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = c := by
-  refine ⟨pmullTableOf h.bv o c, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
+      t.vg = ⟨none, tok⟩ := by
+  refine ⟨pmullTableOf h.bv o ⟨none, tok⟩, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
   simp only [low.aarch64.ghash.PmullTable.new, low.aarch64.ghash.from_u128, low.aarch64.ghash.htable,
-    big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, hc]
+    big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, low.aarch64.aes_gcm_vg.LazyVgKey.new]
   rfl
 
 /-! ## `mul!` against the table -/
@@ -344,11 +365,10 @@ of the key's powers, with `eight_way` what the SHA3 check found and the cell
 `LazyVgKey::new` makes. -/
 theorem ghash_table_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
     (htok : low.aarch64.cpu.HaveCryptoExt.check = ok (some tok))
-    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o)
-    (c : low.aarch64.aes_gcm_vg.LazyVgKey) (hc : low.aarch64.aes_gcm_vg.LazyVgKey.new tok = ok c) :
+    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
     ∃ t, low.aarch64.ghash.GhashTable.new h = ok (.Pmull t) ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = c := by
-  obtain ⟨t, ht, hf, he, hc⟩ := pmull_new_spec h tok o ho c hc
+      t.vg = ⟨none, tok⟩ := by
+  obtain ⟨t, ht, hf, he, hc⟩ := pmull_new_spec h tok o ho
   exact ⟨t, by simp [low.aarch64.ghash.GhashTable.new, htok, ht], hf, he, hc⟩
 
 end rind.aarch64.pmull

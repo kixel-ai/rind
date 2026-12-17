@@ -20,14 +20,13 @@ wipes!(
     crate::KeyPair,
     crate::aead::Key,
     crate::aead::RandomizedNonceKey,
+    crate::aead::Sealer<'_>,
     crate::aead::gcm::Key,
     crate::aead::quic::HeaderProtectionKey,
     crate::agreement::PrivateKey,
     crate::agreement::Scalar,
     crate::agreement::SharedSecret,
     crate::argon2::Secret,
-    crate::blind_rsa::Blinding,
-    crate::blind_rsa::KeyPair,
     crate::cipher::Aes,
     crate::cipher::AesCbcDecryptingKey,
     crate::cipher::AesCbcEncryptingKey,
@@ -37,11 +36,10 @@ wipes!(
     crate::ecdsa::Scalar,
     crate::ed25519::KeyPair,
     crate::ed25519::Seed,
+    crate::ed448::KeyPair,
+    crate::ed448::Seed,
     crate::encoding::Pkcs8,
     crate::encoding::Sec1,
-    crate::frost::Scalar,
-    crate::frost::SigningNonces,
-    crate::frost::SigningShare,
     crate::hkdf::Prk,
     crate::hkdf::Salt,
     crate::hmac::Context,
@@ -52,30 +50,14 @@ wipes!(
     crate::hpke::Recipient,
     crate::hpke::Sender,
     crate::key_wrap::AesKek,
-    crate::oprf::Blind,
-    crate::oprf::Output,
-    crate::oprf::Scalar,
-    crate::oprf::ServerKey,
-    crate::oprf::voprf::Blind,
-    crate::oprf::voprf::ServerKey,
-    crate::opaque::ClientLogin,
-    crate::opaque::ClientRegistration,
-    crate::opaque::ExportKey,
-    crate::opaque::RegistrationRecord,
-    crate::opaque::ServerLogin,
-    crate::opaque::ServerSetup,
-    crate::opaque::SessionKey,
-    crate::opaque::SetupBytes,
     crate::pbkdf2::Secret,
     crate::rsa::DecryptingKey,
     crate::rsa::KeyPair,
-    crate::spake2plus::ProverSecrets,
-    crate::spake2plus::SharedKey,
-    crate::spake2plus::VerifierRecord,
-    crate::vrf::KeyPair,
-    crate::vrf::Seed,
 );
 
+// Its value wipes itself in its heap block before the block is freed, leaving
+// only the pointer, which is no secret.
+impl<T: ZeroizeOnDrop> ZeroizeOnDrop for crate::Boxed<T> {}
 impl ZeroizeOnDrop for crate::kem::Message {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::Seed<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::DecapsulationKey<A> {}
@@ -88,5 +70,3 @@ impl ZeroizeOnDrop for crate::ml_dsa::Seed {}
 impl<P: crate::ml_dsa::ParameterSet> ZeroizeOnDrop for crate::ml_dsa::KeyPair<P> {}
 #[cfg(feature = "slh-dsa")]
 impl<P: crate::slh_dsa::ParameterSet> ZeroizeOnDrop for crate::slh_dsa::KeyPair<P> {}
-impl<S> ZeroizeOnDrop for crate::spake2plus::ProverAwaiting<S> {}
-impl<S> ZeroizeOnDrop for crate::spake2plus::VerifierAwaiting<S> {}

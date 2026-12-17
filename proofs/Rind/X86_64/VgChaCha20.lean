@@ -1,6 +1,7 @@
 module
+public import Rind.X86_64.Generated.VgChaCha20
 public import Rind.X86_64.ChaCha20
-public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Glue
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -12,8 +13,9 @@ open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 Where the CPU-feature checks find AVX2 or AVX-512 VL,
 `cipher::ChaCha20` runs pyca/verified-garbage's (VG's) AVX2 routine, or its
 AVX-512 VL one, from 256 bytes, and a remainder of 65 to 255 bytes after the
-last whole 512-byte group on rind's two-block kernel. The axioms
-below restate VG's Lean theorems about `vg_chacha20_init`,
+last whole 512-byte group on rind's two-block kernel. On AVX2 alone, rind's
+six-block kernel handles a partial fifth or sixth block instead of VG.
+The proofs below use VG's Lean theorems about `vg_chacha20_init`,
 `vg_chacha20_apply_avx2`, and `vg_chacha20_apply_avx512vl` about the Rust
 wrappers that call them, `VgState::init`, `VgState::apply_avx2`, and
 `VgState::apply_avx512vl`, over VG's own spec,
@@ -22,11 +24,11 @@ for byte. `cipher_vg_spec` composes them, and `cipher_spec` proves `cipher`'s
 result from them over 256 bytes: RFC 8439's encryption, as `Rind.Spec`
 transliterates it.
 
-`cipher_spec` takes the kernel's contract as the hypothesis `Kernel`, which
+`cipher_spec` takes both kernels' contracts as hypotheses `Kernel` and `Six`, which
 `Rind.X86_64.ChaCha20Avx2` proves, and `Rind.X86_64.ChaCha20Cipher` composes
 the two at every length and up to the API.
 
-Trusted: each restatement, and that each wrapper passes the routine its
+The generated bindings assume each wrapper passes the routine its
 state's 768 bytes, which `Rind.X86_64.TypesExternal` models as the state, and
 the key's and counter and nonce's words as the little-endian bytes VG reads.
 That VG's definitions of the state's key and keystream read only those 768
@@ -41,12 +43,13 @@ copies are VG's text covers; and on VG's own Lean kernel check, at the commit
 -/
 
 namespace rind.x86_64
+open rind.x86_64.chacha20
 
 open low.x86_64.chacha20 (VgState)
 
 export vg (wordBytes length_wordBytes wordBytes_drop_one wordLE_wordBytes)
 
-/-! ## verified-garbage's routines, restated
+/-! ## Results from the checked contracts
 
 VG's contracts (`Spec/ChaCha20/Contract.lean`) are over its model's memory
 `m` before the call and `m'` after, with the state at `p`: each axiom holds
@@ -61,32 +64,21 @@ VG's contracts hold for any bytes of the state, so these do too, and need no
 premise that `init` has run. A slice's length is its own, which no call
 changes. -/
 
-/-- VG's `vg_chacha20_init` on x86_64 meets `VG.Spec.ChaCha20.initContract`
-([`Stream.init_verified`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/X86_64/Stream/Init.lean),
-which [`Artifacts/ChaCha20/X86_64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/X86_64.lean#L26)
-registers through `init_scrubbed`
-([`ScrubInit.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/X86_64/ScrubInit.lean#L60)), which wraps it with `withScrub`, of
-the code VG emits): the state holds the key and
-the whole keystream for the counter and nonce. -/
 @[step]
-axiom vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) :
+theorem vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) :
     VgState.init st key counter_nonce ⦃ st' =>
       ∀ (m' : VG.Mem) (p : VG.Addr), bytesAt m' p 768 = bvs st'.val →
         keyAt m' p = wordBytes key.val ∧
-        restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄
+        restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄ := by
+  apply WP.spec_mono (vg_chacha20_init_ffi st key counter_nonce)
+  intro st' post m' p h
+  obtain ⟨m, k, iv, hk, hiv, result⟩ := post m' p h
+  unfold vg_chacha20_init_post at result
+  rw [hk, hiv] at result
+  exact result
 
-/-- VG's `vg_chacha20_apply_avx2` on x86_64 meets
-`VG.Spec.ChaCha20.applyContract` ([`Stream.apply_verified`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/X86_64/Stream/ApplyCT.lean)
-for the AVX2 XOR implementation, which
-[`Artifacts/ChaCha20/X86_64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/X86_64.lean#L38)
-registers through `apply_scrubbed` at its AVX2 variant
-([`Scrub.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/X86_64/Scrub.lean#L68)), which wraps it with `withScrub`, of the
-code VG emits): if at least the data's
-length of keystream is left, it XORs the next bytes of it into the data,
-keeps the rest, and returns 1; otherwise it returns 0 and changes neither. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L11. -/
 @[step]
-axiom vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8) :
+theorem vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8) :
     VgState.apply_avx2 st t data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -96,14 +88,22 @@ axiom vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2) (
             bvs data'.val = List.zipWith (· ^^^ ·) (bvs data.val) ((restAt m p).take data.length) ∧
             restAt m' p = (restAt m p).drop data.length
         else
-          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄
+          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
+  apply WP.spec_mono (vg_chacha20_apply_avx2_ffi st t data)
+  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  refine ⟨hl, ?_⟩
+  intro m m' p hm hm'
+  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
+  have hi := hs.trans hm.symm
+  have ho := hs'.trans hm'.symm
+  unfold vg_chacha20_apply_avx2_post at result
+  rw [hn, hd, hd', vg.keyAt_congr hi, vg.keyAt_congr ho, vg.leftAt_congr hi,
+    vg.restAt_congr hi, vg.restAt_congr ho] at result
+  split at result <;> rename_i h <;> simp only [h, ↓reduceIte] <;>
+    exact ⟨result.1, congrArg BitVec.toNat result.2.1, result.2.2⟩
 
-/-- VG's `vg_chacha20_apply_avx512vl` on x86_64 meets
-`VG.Spec.ChaCha20.applyContract`, as `vg_chacha20_apply_avx2_spec` states, for its AVX-512
-VL variant (`apply_scrubbed avx512Vl`). The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L15. -/
 @[step]
-axiom vg_chacha20_apply_avx512vl_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8) :
+theorem vg_chacha20_apply_avx512vl_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8) :
     VgState.apply_avx512vl st t data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -113,7 +113,19 @@ axiom vg_chacha20_apply_avx512vl_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx
             bvs data'.val = List.zipWith (· ^^^ ·) (bvs data.val) ((restAt m p).take data.length) ∧
             restAt m' p = (restAt m p).drop data.length
         else
-          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄
+          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
+  apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi st t data)
+  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  refine ⟨hl, ?_⟩
+  intro m m' p hm hm'
+  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
+  have hi := hs.trans hm.symm
+  have ho := hs'.trans hm'.symm
+  unfold vg_chacha20_apply_avx512vl_post at result
+  rw [hn, hd, hd', vg.keyAt_congr hi, vg.keyAt_congr ho, vg.leftAt_congr hi,
+    vg.restAt_congr hi, vg.restAt_congr ho] at result
+  split at result <;> rename_i h <;> simp only [h, ↓reduceIte] <;>
+    exact ⟨result.1, congrArg BitVec.toNat result.2.1, result.2.2⟩
 
 /-! ## Composing the routines, `cipher_vg` -/
 
@@ -128,11 +140,20 @@ def Kernel : Prop :=
       bvs r.val = chacha20.encrypt (wordBytes key.val) counter_nonce.val[0]!.bv
         (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄
 
+/-- Three pairs supply two full 128-byte chunks and a final prefix. -/
+def Six : Prop :=
+  ∀ (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) (buffer : Slice U8),
+    256 ≤ buffer.length → buffer.length ≤ 384 →
+    low.x86_64.chacha20.core_6x key cn buffer ⦃ r =>
+      r.length = buffer.length ∧
+      bvs r.val = chacha20.encrypt (wordBytes key.val) cn.val[0]!.bv
+        (wordBytes (cn.val.drop 1)) (bvs buffer.val) ⦄
+
 /-- VG's routines XOR RFC 8439's keystream for the key and the counter and
 nonce into a buffer, for as many blocks as remain before the block counter
 wraps, on either routine. -/
 @[step]
-theorem cipher_vg_spec (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
+theorem cipher_vg_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
     (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8)
     (hl : counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.cipher_vg v key counter_nonce buffer ⦃ r =>
@@ -141,17 +162,16 @@ theorem cipher_vg_spec (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chach
         (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
   obtain ⟨s, hs⟩ := hu
   unfold low.x86_64.chacha20.cipher_vg
-  simp only [hs, bind_ok]
-  step as ⟨st, hst⟩
-  have hm := vg.bytesAt_mem_state
-  obtain ⟨-, hr⟩ := hst _ 0 (hm st)
-  have hn := vg.leftAt_init _ _ key counter_nonce hr buffer.length hl
-  have he := vg.keystream_encrypt key counter_nonce (bvs buffer.val) (by rw [bvs_length]; exact hl)
-  rw [bvs_length] at he
-  cases v <;>
-  · step as ⟨r, hlen, happ⟩
-    obtain ⟨r1, st', b'⟩ := r
-    simp only at happ hlen
+  cases v <;> simp only [hs, bind_ok]
+  split_ifs <;> first | exact six _ _ _ (by scalar_tac) (by scalar_tac) | skip
+  all_goals
+    step as ⟨st, hst⟩
+    have hm := vg.bytesAt_mem_state
+    obtain ⟨-, hr⟩ := hst _ 0 (hm st)
+    have hn := vg.leftAt_init _ _ key counter_nonce hr buffer.length hl
+    have he := vg.keystream_encrypt key counter_nonce (bvs buffer.val) (by rw [bvs_length]; exact hl)
+    rw [bvs_length] at he
+    step as ⟨r1, st', b', hlen, happ⟩
     obtain ⟨-, hif⟩ := happ _ _ 0 (hm st) (hm st')
     rw [ite_eq_left hn, hr] at hif
     obtain ⟨hr1, hb, -⟩ := hif
@@ -239,7 +259,7 @@ RFC 8439's keystream into the buffer: VG's routines over the whole buffer,
 partial final block included, unless `len % 512` is 65 to 255, when they take
 the bytes before that remainder and the kernel takes the remainder, from the
 block counter past them. -/
-theorem cipher_spec (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x86_64.chacha20.ChaCha20)
+theorem cipher_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x86_64.chacha20.ChaCha20)
     (hv : c.vg.isSome) (buffer : Slice U8) (h256 : 256 ≤ buffer.length)
     (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ _ r =>
@@ -266,7 +286,7 @@ theorem cipher_spec (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x
   step as ⟨i, hi⟩
   step as ⟨whole, rest, back, hwl, hrl, hwv, hrv, hback⟩
   rw [Slice.len_val] at hi htail
-  step with cipher_vg_spec hu v c.key c.counter_nonce whole (by rw [hwl, hi]; omega) as ⟨whole1, hw1l, hw1⟩
+  step with cipher_vg_spec six hu v c.key c.counter_nonce whole (by rw [hwl, hi]; omega) as ⟨whole1, hw1l, hw1⟩
   step as ⟨b, hb⟩
   split
   · -- `tail` is zero: VG took the whole buffer.

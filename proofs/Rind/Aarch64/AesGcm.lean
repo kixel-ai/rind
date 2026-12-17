@@ -1,6 +1,8 @@
 module
 public import Rind.Aarch64.AesGcmShort
+public import Rind.GcmSlices
 public import Rind.Aarch64.AesKey
+public import Rind.Aarch64.GhashDispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
@@ -14,10 +16,13 @@ the message's blocks, each rounded up, number at most 15 sealing or 31
 opening, is Vale's GCTR and `gcm_hash` from the counter block it is given,
 so `tagged` with a 96-bit nonce is `gcm_encrypt_LE` and `gcm_decrypt_LE`.
 `Rind.Aarch64.AesGcmLong` covers longer messages, which run `cipher`'s
-s2n-bignum kernels, or for AES-192 on cores without SHA3, `composed`.
+stitched kernels, s2n-bignum's or for AES-192 on cores with SHA3 rind's
+copies of aws-lc's eight-way ones, or for AES-192 on cores without SHA3,
+`composed`.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.aes
 
 theorem counter_block_val (nonce : Std.Array U8 12#usize) :
     low.aarch64.aes_gcm.counter_block nonce ⦃ y0 => y0.val = nonce.val ++ [0#u8, 0#u8, 0#u8, 1#u8] ⦄ := by
@@ -134,23 +139,6 @@ theorem tagged_open_short_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (k
 
 /-! ## The counter block of any IV -/
 
-/-- `try_into` of a slice of length `N` to an array holds the slice's bytes. -/
-theorem try_from_len (N : Usize) (s : Slice U8) (h : s.length = N.val) :
-    ∃ a : Std.Array U8 N, core.array.TryFromSharedArraySlice.try_from N s = ok (.Ok a) ∧
-      a.val = s.val := by
-  have hs : s.len = N := by scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_left hs]
-  refine ⟨_, rfl, ?_⟩
-  simp [Std.Array.from_val]
-
-/-- `try_into` of a slice of another length fails. -/
-theorem try_from_ne (N : Usize) (s : Slice U8) (h : s.length ≠ N.val) :
-    core.array.TryFromSharedArraySlice.try_from N s = ok (.Err ()) := by
-  have hs : ¬ s.len = N := by intro he; apply h; rw [← he]; scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_right hs]
-
 /-- `lengths` is the model's `lengthsBytes`, which `short` hashes, so a change
 to the Rust breaks this. -/
 theorem lengths_bytes (a m : Usize) (hm : m.val < 2 ^ 61) :
@@ -191,11 +179,11 @@ theorem lengths_spec (a m : Usize) (hm : m.val < 2 ^ 61) :
   intro r hr
   rw [hr]; exact short.lengthsBytes_load _ _ hm
 
-/-- `initial_counter` on a PMULL table is `compute_iv_BE`'s counter block, in
+/-- `initial_counter` on either table is `compute_iv_BE`'s counter block, in
 memory order. -/
-theorem initial_counter_spec (hLE : Quad32) (t : low.aarch64.ghash.PmullTable) (ht : pmull.TableFor (polyLE hLE) t)
+theorem initial_counter_spec (hLE : Quad32) (t : low.aarch64.ghash.GhashTable) (ht : GhashFor (polyLE hLE) t)
     (iv : Slice U8) (hiv : iv.length < 2 ^ 61) :
-    low.aarch64.aes_gcm.initial_counter (.Pmull t) iv ⦃ y0 =>
+    low.aarch64.aes_gcm.initial_counter t iv ⦃ y0 =>
       loadBytes y0.val = reverseBytesQuad32 (computeIvBE hLE (bvs iv.val)) ⦄ := by
   unfold low.aarch64.aes_gcm.initial_counter
   by_cases h12 : iv.length = 12
@@ -205,11 +193,11 @@ theorem initial_counter_spec (hLE : Quad32) (t : low.aarch64.ghash.PmullTable) (
     intro y0 hy
     rw [hy, hav]
   · rw [try_from_ne 12#usize iv h12, bind_ok]
-    obtain ⟨y, hy, hyp⟩ := pmull.ghash_add_spec (polyLE hLE) (small_toPoly _) t ht 0 iv
+    obtain ⟨y, hy, hyp⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht 0 iv
     simp only [low.aarch64.ghash.Ghash.new, pmull.zero_eq, bind_ok, hy]
     apply WP.spec_bind (lengths_spec 0#usize iv.len (by rw [Slice.len_val]; exact hiv))
     intro lb hlb
-    obtain ⟨y', hy', hyp'⟩ := pmull.ghash_add_spec (polyLE hLE) (small_toPoly _) t ht y lb.to_slice
+    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t ht y lb.to_slice
     simp only [lift, bind_ok, hy', low.aarch64.ghash.Ghash.into_bytes, low.aarch64.ghash.Ghash.state,
       low.aarch64.ghash.to_u128, WP.spec_ok]
     have hpb : padBlocks lb.to_slice.val = [blockBE lb.val] := by

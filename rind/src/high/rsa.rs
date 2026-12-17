@@ -7,13 +7,17 @@ use crate::high::asn1::{self, Type, pkix};
 use crate::high::hash::{self, Hash};
 use crate::high::{pkcs1, pkcs8};
 use crate::low::{Entry, PosInt, ct};
-use crate::mid::rng::{RandomSource, SystemRandom};
+use crate::mid::rng::SystemRandom;
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::{rsa_priv, rsa_pub};
 
 /// The longest PKCS#1 `RSAPublicKey`: the modulus and its DER framing, with
 /// room for the exponent.
 pub(crate) const MAX_PUBLIC_KEY_LEN: usize = rsa_pub::MAX_PUBLIC_MODULUS_BYTES + 64;
+
+/// The longest `SubjectPublicKeyInfo`: the longest `RSAPublicKey` after
+/// `id-RSASSA-PSS` with its parameters, the longest identifier rind writes.
+pub(crate) const MAX_SPKI_LEN: usize = MAX_PUBLIC_KEY_LEN + 96;
 
 /// The longest PKCS#8 private key: an `RSAPrivateKey` in an octet string,
 /// after its version and algorithm identifier.
@@ -189,9 +193,7 @@ impl VerifyingKey {
             subjectPublicKey: asn1::BitString::new(pub_key_buffer),
         };
 
-        let len = spki
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so len <= output.len()"
@@ -209,16 +211,24 @@ impl VerifyingKey {
         let _entry = Entry::new_public();
 
         let mut buffer = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES + 1];
-        let public_modulus = self.0.modulus().to_bytes_asn1(&mut buffer)?;
+        #[expect(
+            clippy::question_mark,
+            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, Aeneas cannot translate several kinds of Rust)"
+        )]
+        let public_modulus = match self.0.modulus().to_bytes_asn1(&mut buffer) {
+            Ok(bytes) => bytes,
+            Err(err) => return Err(err),
+        };
         let public_exponent = self.0.e.to_be_bytes();
 
         let pub_key = pkix::RSAPublicKey {
             modulus: asn1::Integer::new(public_modulus),
             publicExponent: asn1::Integer::new(&public_exponent),
         };
-        let used = pub_key
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let used = match pub_key.encode(output, 0) {
+            Ok(used) => used,
+            Err(_) => return Err(Error::WrongLength),
+        };
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so used <= output.len()"
@@ -450,7 +460,9 @@ impl VerifyingKey {
     ) -> Result<&'a [u8], Error> {
         let _entry = Entry::new_secret();
         let k = self.0.modulus_len_bytes();
-        let ciphertext = ciphertext.get_mut(..k).ok_or(Error::WrongLength)?;
+        let Some(ciphertext) = ciphertext.get_mut(..k) else {
+            return Err(Error::WrongLength);
+        };
 
         let mut em = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
         #[expect(
@@ -461,149 +473,11 @@ impl VerifyingKey {
         pkcs1::encode_oaep::<H>(em, &mut SystemRandom, message, label)?;
 
         // `m` is below the modulus, as EM's first octet is zero.
-        let c = ct::into_public(self.0.public_op(secret_int(em))?);
+        let m = PosInt::from_secret_bytes(em)?;
+        let c = ct::into_public(self.0.public_op(m)?);
         i2osp(&c, ciphertext)?;
         Ok(ciphertext)
     }
-
-    /// Blinds the RSASSA-PSS encoding of a message whose `H` digest is
-    /// `hash`, as RFC 9474's Blind does: writes `m * r^e mod n`, for an `r`
-    /// drawn uniformly from `rng`, to the front of `blinded`, as long as the
-    /// modulus, and returns the [`Unblinder`] that finalizes its signature.
-    ///
-    /// Refuses a key whose modulus shares a factor with `m`, which only one
-    /// made to attack its clients gives more than negligibly often.
-    pub(crate) fn blind_pss<'a, H: Hash>(
-        &self,
-        salt: PssSalt,
-        hash: &[u8],
-        rng: &mut dyn RandomSource,
-        blinded: &'a mut [u8],
-    ) -> Result<(&'a [u8], Unblinder), Error> {
-        let _entry = Entry::new_secret();
-        let k = self.0.modulus_len_bytes();
-        let blinded = blinded.get_mut(..k).ok_or(Error::WrongLength)?;
-        let n = &self.0.modulus();
-
-        // RFC 8017 section 9.1.1, as `SigningKey::_sign_pss` encodes.
-        #[expect(
-            clippy::arithmetic_side_effects,
-            reason = "a loaded modulus has at least 1017 bits"
-        )]
-        let em_bits = self.0.modulus_len_bits() - 1;
-        let mut em = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "a loaded modulus has at most 8192 bits, so ceil(em_bits / 8) <= em.len()"
-        )]
-        let em = &mut em[..em_bits.div_ceil(8)];
-        let s_len = salt.len(em.len(), hash.len());
-        pkcs1::encode_pss_sig::<H>(em, em_bits, rng, hash, s_len)?;
-        let m = secret_int(em);
-        if ct::into_public(m.is_coprime(n)) != 1 {
-            return Err(KeyFormatError::RsaModulus.into());
-        }
-
-        // Rejection sampling, revealing only which candidates are refused:
-        // one at least `n`, or, for a key that is not a product of two
-        // large primes, one sharing a factor with it.
-        let mut candidate = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "k is a loaded modulus length, at most candidate.len()"
-        )]
-        let candidate = &mut candidate[..k];
-        #[expect(
-            clippy::arithmetic_side_effects,
-            clippy::indexing_slicing,
-            reason = "k = ceil(bits / 8) >= 128, so candidate is nonempty and 8 k - bits is in 0..8"
-        )]
-        let (r, inverse) = loop {
-            rng.fill(candidate)?;
-            candidate[0] &= 0xff >> (k * 8 - self.0.modulus_len_bits());
-            let r = secret_int(candidate);
-            if ct::into_public(r.less_than(n)) != 1 {
-                continue;
-            }
-            let inverse = r.mod_inverse(n);
-            if ct::into_public(self.0.mul(&r, &inverse).equals(&n.fixed_one())) == 1 {
-                break (r, inverse);
-            }
-        };
-
-        // `m` and `r` are below `n`, and so is `r^e`.
-        let x = self.0.public_op(r)?;
-        let z = ct::into_public(self.0.mul(&m, &x));
-        i2osp(&z, blinded)?;
-        Ok((blinded, Unblinder { inverse, m }))
-    }
-
-    /// Unblinds `blind_signature` with `unblinder`, as RFC 9474's Finalize
-    /// does, writing the result to the front of `signature` once it is a
-    /// signature of the blinded message.
-    ///
-    /// RFC 9474 checks the result with RSASSA-PSS-VERIFY. This checks that
-    /// it is a signature of the very encoding that was blinded, which also
-    /// pins its salt, in constant time: a reply from a malicious signer, such
-    /// as 1, can unblind to the secret inverse itself, which PSS decoding
-    /// would branch on.
-    ///
-    /// Every failure is [`Error::BadSignature`].
-    pub(crate) fn finalize<'a>(
-        &self,
-        unblinder: &Unblinder,
-        blind_signature: &[u8],
-        signature: &'a mut [u8],
-    ) -> Result<&'a [u8], Error> {
-        let _entry = Entry::new_secret();
-        let k = self.0.modulus_len_bytes();
-        let signature = signature.get_mut(..k).ok_or(Error::WrongLength)?;
-        if blind_signature.len() != k {
-            return Err(Error::BadSignature);
-        }
-        let z = RsaInt::from_bytes(blind_signature).map_err(|_| Error::BadSignature)?;
-        if z.less_than(&self.0.modulus()) != 1 {
-            return Err(Error::BadSignature);
-        }
-
-        // `z` and the inverse are below `n`, and so is their product.
-        let s = self.0.mul(&z, &unblinder.inverse);
-        let m = self.0.public_op(s.clone())?;
-        if ct::into_public(m.equals(&unblinder.m)) != 1 {
-            return Err(Error::BadSignature);
-        }
-        // The signature is the client's to reveal, once it is checked.
-        i2osp(&ct::into_public(s), signature)?;
-        Ok(signature)
-    }
-}
-
-/// What finalizes a blinded message's signature: the inverse of its blind
-/// mod the modulus, and the encoding that was blinded, to check it against.
-pub(crate) struct Unblinder {
-    inverse: RsaInt,
-    m: RsaInt,
-}
-
-// Two integers, valid at zero.
-impl crate::low::Zeroable for Unblinder {}
-
-/// An integer at the width of the widest modulus.
-type RsaInt = PosInt<{ rsa_pub::MAX_PUBLIC_MODULUS_BYTES / 8 }>;
-
-/// Reads a secret big-endian value at the width of its bytes, rather than
-/// by `PosInt::from_bytes`, whose time depends on its leading zeros.
-fn secret_int(bytes: &[u8]) -> RsaInt {
-    let mut words = [0u64; rsa_pub::MAX_PUBLIC_MODULUS_BYTES / 8];
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "callers pass at most a modulus length, MAX_PUBLIC_MODULUS_BYTES = 8 words.len()"
-    )]
-    let words = &mut words[..bytes.len().div_ceil(8)];
-    for (word, bytes) in words.iter_mut().zip(bytes.rchunks(8)) {
-        *word = bytes.iter().fold(0, |w, b| w << 8 | u64::from(*b));
-    }
-    RsaInt::from_words(words).expect("no wider than the widest modulus")
 }
 
 /// An RSA private key's big-endian integers, as RFC 8017 names them.
@@ -700,23 +574,6 @@ impl SigningKey {
             .map(SigningKey)
     }
 
-    /// The key [`Self::generate`] makes of the primes `p` and `q`, for
-    /// tests whose vectors give them.
-    #[cfg(test)]
-    pub(crate) fn from_primes(size: RsaKeySize, p: &[u8], q: &[u8]) -> Self {
-        use crate::high::hmac_drbg::HmacDrbg;
-        use crate::mid::rng::SliceRandomSource;
-        let _entry = Entry::new_secret();
-        Self(
-            rsa_priv::RsaPrivateKey::generate(
-                size,
-                &mut SliceRandomSource(&[p, q].concat()),
-                &mut HmacDrbg::<hash::Sha256>::new(b"", b"", b""),
-            )
-            .unwrap(),
-        )
-    }
-
     /// Decodes an RSA signing key from PKCS#1 DER format.
     ///
     /// This format is defined in
@@ -796,7 +653,7 @@ impl SigningKey {
             exponent2: asn1::Integer::new(components.dq),
             coefficient: asn1::Integer::new(components.iqmp),
         }
-        .encode(&mut asn1::Encoder::new(output))
+        .encode(output, 0)
         .map_err(|_| Error::WrongLength)?;
 
         output.get(..used).ok_or(Error::WrongLength)
@@ -1062,26 +919,6 @@ impl SigningKey {
         pkcs1::decode_oaep::<H>(em, label, plaintext)
     }
 
-    /// Signs `blinded`, as RFC 9474's BlindSign does, writing the blind
-    /// signature to the front of `signature`, as long as the modulus.
-    ///
-    /// `blinded` must be as long as the modulus and below it, or this fails
-    /// with [`Error::WrongLength`]. The signature is checked against the
-    /// public key, as RFC 9474 requires, before it is returned.
-    pub(crate) fn blind_sign<'a>(
-        &self,
-        signature: &'a mut [u8],
-        blinded: &[u8],
-    ) -> Result<&'a [u8], Error> {
-        let _entry = Entry::new_secret();
-        if blinded.len() != self.0.modulus_len_bytes() {
-            return Err(Error::WrongLength);
-        }
-        let m = PosInt::from_bytes(blinded)?;
-        let s = ct::into_public(self.0.private_op(&m)?);
-        self.to_signature(&s, signature)
-    }
-
     /// Writes `c` to the front of `signature` in exactly the modulus length.
     fn to_signature<'a, const N: usize>(
         &self,
@@ -1224,7 +1061,7 @@ mod tests {
             for _ in 0..8 {
                 let mut bytes = vec![0; k - 1];
                 drbg.generate(&mut bytes, b"");
-                inputs.push(secret_int(&bytes));
+                inputs.push(PosInt::from_secret_bytes(&bytes).unwrap());
             }
             for e in [3, 65537, (1 << 33) - 1, 0x1_2345_6789 | 1] {
                 let public = {
@@ -1501,10 +1338,16 @@ mod tests {
     /// so generates the same key.
     #[test]
     fn key_generation_known_answer() {
+        // Collected and joined rather than `flat_map`ped: on s390x, which
+        // has no conditional move at its baseline, `FlatMap`'s size hint
+        // branches on its empty slot's uninitialised length, which memcheck
+        // flags (UPSTREAM.md, "Memcheck flags `FlatMap`'s size hint on
+        // s390x").
         let candidates = include_str!("../testdata/rsa.bench.2048.txt")
             .split_whitespace()
-            .flat_map(|line| hex::decode(line).unwrap())
-            .collect::<Vec<_>>();
+            .map(|line| hex::decode(line).unwrap())
+            .collect::<Vec<_>>()
+            .concat();
         let key = SigningKey(
             rsa_priv::RsaPrivateKey::generate(
                 RsaKeySize::Rsa2048,
@@ -1616,7 +1459,7 @@ mod tests {
                 exponent2: dq,
                 coefficient: iqmp,
             }
-            .encode(&mut asn1::Encoder::new(&mut out))
+            .encode(&mut out, 0)
             .unwrap();
             out.truncate(len);
             out
@@ -2070,7 +1913,7 @@ mod tests {
                 modulus: asn1::Integer::new(&n),
                 publicExponent: asn1::Integer::new(&[&[0][..], e].concat()),
             }
-            .encode(&mut asn1::Encoder::new(&mut der))
+            .encode(&mut der, 0)
             .unwrap();
             let der = &der[..len];
             let want = match ok {
@@ -2113,7 +1956,7 @@ mod tests {
             modulus: asn1::Integer::new(&n),
             publicExponent: asn1::Integer::new(&[0x81]),
         }
-        .encode(&mut asn1::Encoder::new(&mut der))
+        .encode(&mut der, 0)
         .unwrap();
         assert_eq!(
             VerifyingKey::from_pkcs1_der(&der[..len]).map(|_| ()),
@@ -2141,5 +1984,83 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    // The portable backend's RSA on loongarch64, which valgrind has no port
+    // for, for `admin/ct-qemu`: loading a key's components, which checks
+    // them, then signing with PKCS #1 v1.5 and PSS and decrypting OAEP. A
+    // key's public modulus takes `pub_` paths, whose time may depend on it,
+    // so both runs load one RSA-2048 key, whose primes the extreme run
+    // swaps: q above p rather than below, with each CRT exponent and the
+    // coefficient changed with them. Its private integers are padded to one
+    // width each, as their encodings' lengths are public but may differ.
+    // `test::qemu::ct_qemu_bignum` runs the Montgomery products on extreme
+    // operands.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_rsa() {
+        use crate::low::ct_qemu;
+
+        // Without the sign byte an encoding may lead with.
+        fn pad<const N: usize>(x: &[u8]) -> [u8; N] {
+            let x = &x[x.iter().take_while(|&&b| b == 0).count()..];
+            let mut out = [0; N];
+            out[N - x.len()..].copy_from_slice(x);
+            out
+        }
+
+        let der: &[u8] = match ct_qemu::extreme() {
+            true => include_bytes!("rsa/rsa2048-q-above-p.der"),
+            false => include_bytes!("rsa/rsa2048.der"),
+        };
+        let c = private_components(der).unwrap();
+        let (d, dp, dq, qi) = (
+            pad::<256>(c.d),
+            pad::<128>(c.dp),
+            pad::<128>(c.dq),
+            pad::<128>(c.qi),
+        );
+        let (p, q) = (pad::<128>(c.p), pad::<128>(c.q));
+        // Copies of the public ones too, so each run reads them from the
+        // same addresses.
+        let (n, e) = (pad::<256>(c.n), pad::<3>(c.e));
+        let components = Components {
+            n: &n,
+            e: &e,
+            d: &d,
+            p: &p,
+            q: &q,
+            dp: &dp,
+            dq: &dq,
+            qi: &qi,
+        };
+        let key = ct_qemu::traced(|| SigningKey::from_components(&components).unwrap());
+        assert_eq!(key.prime_bits(), [1024, 1024]);
+
+        // Random salts and OAEP seeds would differ between the runs, and
+        // their encodings' leading zeros take public paths, so the PSS salt
+        // is empty and the OAEP seed fixed.
+        let mut em = [0; 256];
+        pkcs1::encode_oaep::<hash::Sha256>(
+            &mut em,
+            &mut SliceRandomSource(&[7; 32]),
+            &[1; 40],
+            b"label",
+        )
+        .unwrap();
+        let m = PosInt::from_secret_bytes(&em).unwrap();
+        let c = key.public_key().0.public_op(m).unwrap();
+        let mut ciphertext = [0; 256];
+        i2osp(&ct::into_public(c), &mut ciphertext).unwrap();
+        let mut out = [0; 256];
+        ct_qemu::traced(|| {
+            key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
+            key.sign_pss_sha256(PssSalt::Len(0), &mut out, b"message")
+                .unwrap();
+            key.decrypt_oaep::<hash::Sha256>(&mut out, &ciphertext, b"label")
+                .unwrap()
+                .len()
+        });
     }
 }

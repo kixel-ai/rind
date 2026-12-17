@@ -20,11 +20,13 @@ The parameter sets' `Params` impls are the hand models `MlDsaApi` describes,
 whose quote check covers `sign` too: `IsSign` states it.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
-open MlKemCoding MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.x86_64.mldsa
+
+open rind.Loop MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignFips
 
 namespace MlDsaSignApi
@@ -95,7 +97,7 @@ theorem mid_sign_spec (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secret =
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (R : core.result.Result Sig error.Error → Prop)
     (hsign : ∀ M' (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize),
-      formatMessage (bv ctx.val) (bv msg.val) = some M' →
+      formatPure (bv ctx.val) (bv msg.val) = some M' →
       bv mu.val = messageRep (skTr (bv kp.secret_key.val)) M' → rnd.val = out.val →
       P.sign () kp.secret_key.to_slice kp.expanded mu rnd ⦃ res => R res ⦄) :
     mid.mldsa.KeyPair.sign P kp ctx msg ⦃ res =>
@@ -192,7 +194,7 @@ theorem sign_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (o : Option (List Byte))
-    (ho : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (ho : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       SignMuOutcome mlDsa87 b skS (messageRep (skTr skS) M') (bv out.val) o) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
@@ -201,7 +203,7 @@ theorem sign_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_87 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_87_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -220,7 +222,7 @@ theorem sign_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (o : Option (List Byte))
-    (ho : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (ho : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       SignMuOutcome mlDsa65 b skS (messageRep (skTr skS) M') (bv out.val) o) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
@@ -229,7 +231,7 @@ theorem sign_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_65 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_65_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -248,7 +250,7 @@ theorem sign_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (o : Option (List Byte))
-    (ho : ∀ M', formatMessage (bv ctx.val) (bv msg.val) = some M' →
+    (ho : ∀ M', formatPure (bv ctx.val) (bv msg.val) = some M' →
       SignMuOutcome mlDsa44 b skS (messageRep (skTr skS) M') (bv out.val) o) :
     high.signature.ml_dsa.KeyPair.sign P kp ctx msg ⦃ res => Signed ctx r o res ⦄ := by
   obtain ⟨hsk, ex, hex, hold⟩ := hkp
@@ -257,7 +259,7 @@ theorem sign_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_44 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_44_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -322,13 +324,13 @@ theorem mid_sign_returns (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_secre
     (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
     (ctx msg : Slice U8) (R : List Byte → core.result.Result Sig error.Error → Prop)
     (hsign : ∀ M' (mu : Std.Array U8 64#usize) (rnd : Std.Array U8 32#usize),
-      formatMessage (bv ctx.val) (bv msg.val) = some M' →
+      formatPure (bv ctx.val) (bv msg.val) = some M' →
       bv mu.val = messageRep (skTr (bv kp.secret_key.val)) M' → rnd.val = out.val →
       P.sign () kp.secret_key.to_slice kp.expanded mu rnd ⦃ res => R M' res ⦄div) :
     mid.mldsa.KeyPair.sign P kp ctx msg ⦃ res =>
       (ctx.length ≤ 255 →
         match (generalizing := false) r with
-        | .Ok _ => ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧ R M' res
+        | .Ok _ => ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧ R M' res
         | .Err _ => res = .Err .RngFailed) ∧
       (¬ctx.length ≤ 255 → res = .Err .WrongLength) ⦄div := by
   obtain ⟨e, he⟩ := hent
@@ -385,7 +387,7 @@ def SignReturns {s : Usize} (ctx msg : Slice U8) (r : core.result.Result Unit ge
     Prop :=
   (ctx.length ≤ 255 →
     match (generalizing := false) r with
-    | .Ok _ => ∃ M', formatMessage (bv ctx.val) (bv msg.val) = some M' ∧ SignOutcome
+    | .Ok _ => ∃ M', formatPure (bv ctx.val) (bv msg.val) = some M' ∧ SignOutcome
       (fun σ => ∃ ball, signInternal p { b with ball := ball, sign := signAttempts p } skS M' rnd = some σ)
       (∃ ball, signMuRejects p { b with ball := ball, sign := signAttempts p } skS
         (messageRep (skTr skS) M') rnd) res

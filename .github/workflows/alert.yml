@@ -24,12 +24,14 @@ on:
       - ctgrind
       - fuzz
       - miri
+      - nanoda
+      - nix-cache
       - prove
-      - python
       - quality lints
       - regenerate
       - sanitizers
       - Scorecard
+      - spec-fuzz
       - Site deploy
       - Release
       - timing

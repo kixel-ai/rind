@@ -1311,6 +1311,15 @@ let bsaes_revm0sr = new_definition
 let bsaes_sr = new_definition
  `bsaes_sr = [1;2;3;0;6;7;4;5;11;8;9;10;12;13;14;15]`;;
 
+let bsaes_m0isr = new_definition
+ `bsaes_m0isr = [3;15;11;7;6;2;14;10;9;5;1;13;12;8;4;0]`;;
+
+let bsaes_isr = new_definition
+ `bsaes_isr = [3;0;1;2;6;7;4;5;9;10;11;8;12;13;14;15]`;;
+
+let bsaes_isrm0 = new_definition
+ `bsaes_isrm0 = [15;8;5;2;14;11;4;1;13;10;7;0;12;9;6;3]`;;
+
 let bsaes_srm0 = new_definition
  `bsaes_srm0 = [15;10;5;0;14;9;4;3;13;8;7;2;12;11;6;1]`;;
 
@@ -1328,6 +1337,12 @@ let bsaes_mc = new_definition
  `bsaes_mc (x:int128) =
     word_xor (usimd16 bsaes_xtime (word_xor x (word_rol x 32)))
              (word_xor (word_rol x 32) (word_xor (word_rol x 64) (word_rol x 96)))`;;
+
+(* Multiplication by the inverse MixColumns matrix factors into a
+   multiplication by its square, then forward MixColumns. *)
+let bsaes_imc = new_definition
+ `bsaes_imc (x:int128) =
+    bsaes_mc (word_xor x (usimd16 bsaes_xtime (usimd16 bsaes_xtime (word_xor x (word_rol x 64)))))`;;
 
 let LENGTH_BSAES_TRANSPOSE = prove
  (`!xs. LENGTH (bsaes_transpose xs) = 8`,
@@ -1537,6 +1552,13 @@ let BSAES_EL_CONV tm =
    of its arguments. *)
 let BSAES_BIT_PRE_CONV : conv =
   let tidy = NUM_REDUCE_CONV THENC REWRITE_CONV[] in
+  (* Split just the requested bit through nested SIMD operations. Expanding
+     all 16 lanes at each doubling would duplicate the entire previous one. *)
+  let lanes = Array.init 128 (fun b ->
+    let apply th i =
+      let inst = SPEC (mk_small_numeral i) th in
+      MP inst (EQT_ELIM(NUM_REDUCE_CONV(lhand(concl inst)))) in
+    CONV_RULE NUM_REDUCE_CONV (apply (apply BIT_USIMD16 (b / 8)) (b mod 8))) in
   fun tm ->
     let c = lhand tm and t = rand tm in
     let h,args = strip_comb t in
@@ -1547,9 +1569,10 @@ let BSAES_BIT_PRE_CONV : conv =
         CONV_RULE (RAND_CONV (tidy THENC TRY_CONV (RAND_CONV BSAES_EL_CONV))) th
     | "bsaes_perm", [p; x] ->
         (REWR_CONV BIT_BSAES_PERM THENC
-         REWRITE_CONV[bsaes_revm0sr; bsaes_sr; bsaes_srm0; bsaes_m0] THENC
+         REWRITE_CONV[bsaes_revm0sr; bsaes_sr; bsaes_srm0; bsaes_m0; bsaes_m0isr; bsaes_isr; bsaes_isrm0] THENC
          NUM_REDUCE_CONV THENC ONCE_DEPTH_CONV EL_CONV THENC tidy) tm
-    | "usimd16", _ -> RAND_CONV AARCH32_SIMD_EXPAND_CONV tm
+    | "usimd16", _ -> REWR_CONV lanes.(dest_small_numeral c) tm
+    | "bsaes_imc", _ -> RAND_CONV (REWR_CONV bsaes_imc) tm
     | "bsaes_mc", _ -> RAND_CONV (REWR_CONV bsaes_mc) tm
     | "bsaes_xtime", _ -> RAND_CONV (REWR_CONV bsaes_xtime) tm
     | "EL", [j; xs] -> RAND_CONV BSAES_EL_CONV tm
@@ -1592,9 +1615,9 @@ let BSAES_BITS_TAC : tactic = fun (asl,w) ->
    CONV_TAC EXPAND_CASES_CONV THEN REPEAT CONJ_TAC THEN
    CONV_TAC(BINOP_CONV ev) THEN CONV_TAC(BDD_DEFTAUT [])) (asl,w);;
 
-(* Proves goals v = EL k (bsaes_sub [x0;...;x7]) from the abbreviations in
-   the assumptions, by truth tables over bit b of the eight inputs. *)
-let BSAES_SUB_TT_TAC : tactic = fun (asl,w) ->
+(* Proves a forward or inverse S-box by truth tables over bit b of its
+   eight input planes. *)
+let BSAES_SUB_TT_TAC_FOR sub tables : tactic = fun (asl,w) ->
   let xs = rand(rand(snd(dest_eq(hd(conjuncts w))))) in
   let xl = dest_list xs in
   let abbrevs = mapfilter (fun (_,th) ->
@@ -1626,8 +1649,10 @@ let BSAES_SUB_TT_TAC : tactic = fun (asl,w) ->
          let th' = GEN_REWRITE_RULE (LAND_CONV o RAND_CONV) [ab] (tt t) in
          Hashtbl.add tbl v th') abbrevs;
      REWRITE_TAC[tt (rand(lhand w'))] THEN
-     SIMP_TAC[bsaes_sub; BIT_BSAES_TRANSPOSE_MAP; LENGTH; ARITH; ASSUME `b < 128`] THEN
-     REWRITE_TAC BSAES_SBOX_TT)) (asl,w);;
+     SIMP_TAC[sub; BIT_BSAES_TRANSPOSE_MAP; LENGTH; ARITH; ASSUME `b < 128`] THEN
+     REWRITE_TAC tables)) (asl,w);;
+
+let BSAES_SUB_TT_TAC = BSAES_SUB_TT_TAC_FOR bsaes_sub BSAES_SBOX_TT;;
 
 (* Adds each bytes128 assumption's doublewords, at addresses a + n. *)
 let BSAES_HALVES_TAC =
@@ -2463,7 +2488,7 @@ let bsaes_ctr32_tail_events = new_definition
       let addr = word_add buf (word (16 * i)) in
       let branch = EL i [0x12e4;0x12f4;0x1308;0x1318;0x132c;0x133c] in
       APPEND (if i < 6 then
-               [EventJump (word (pc + branch),word (pc + if i + 1 = r then 0x134c else branch + 4))]
+               [EventJump (word (pc + branch),word (pc + if i + 1 = r then 0x134c else branch + 4),(i + 1 = r))]
               else [])
              [EventStore (addr,16); EventLoad (addr,16)])`;;
 
@@ -3005,7 +3030,8 @@ let BSAES_CTR32_BATCH_BRANCH_CORRECT = prove
              (8 <= r ==> (read ZF s <=> r = 8)) /\
              read events s =
                CONS (EventJump (word (pc + 0x1264),
-                     word (pc + if r < 8 then 0x12d0 else 0x1268))) e)
+                     word (pc + if r < 8 then 0x12d0 else 0x1268),
+                     (r < 8))) e)
         (MAYCHANGE [PC; R2] ,, MAYCHANGE SOME_FLAGS ,, MAYCHANGE [events])`,
   REWRITE_TAC[fst BSAES_CTR32_EXEC; SOME_FLAGS] THEN REPEAT STRIP_TAC THEN
   ENSURES_INIT_TAC "s0" THEN AARCH32_STEPS_TAC BSAES_CTR32_EXEC [1] THEN

@@ -1,18 +1,20 @@
 import Cosim.X86_64
 import RindIsa.Proven
+import RindIsa.Rust
 
 /-!
 # Cosimulating rind's extension of VG's x86_64 model
 
 Each distinct instruction and branch of the x86_64 functions and inline
-blocks in `RindIsa/Proven.lean`, as its machine code
-(`Instr.encode`), run in the model from random states and on the CPU from
+blocks in `RindIsa/Proven.lean` and `RindIsa/Rust.lean`, as its machine code
+(`Instr.encode`), run in the model from random and directed states and on the CPU from
 the same ones, as `Cosim/X86_64.lean` runs VG's: VG's own instructions
 through its cases, the others through `extCase`. A RIP-relative operand,
 whose displacement the linker fills, points at `symTarget` in both: its
 displacement in the machine code, and its static's address in the model.
 The padding (`align`, `jmpAlign`), which runs as no instructions, is not
-cosimulated: `admin/prove lean` checks its bytes.
+cosimulated: `admin/prove lean` checks its bytes. The external `memset`
+call uses an ABI contract and has no CPU case.
 -/
 
 namespace Cosim.RindX86_64
@@ -39,63 +41,77 @@ def parts : VG.Code Rind.X86_64.Instr Rind.X86_64.Cond → List Rind.X86_64.Inst
 in all its cases, so its static is at the same address in each. -/
 def symTarget : Nat := windowBase + 256
 
-/-- `placeMem`, then the operand's address moved down to a multiple of
-`k`, as an aligned access needs. -/
-def placeAligned (img : Img) (m : MemOp) (k : Nat) : Gen Img := do
-  let img ← placeMem img m
-  let a := (img.state.ea m).toNat
-  return img.setReg m.base (((img.gpr[m.base.idx]!).toNat + 2 ^ 64 - a % k) % 2 ^ 64)
+/-- Only these bytes of a contiguous store need a fresh snapshot. -/
+private def storeSpan : Rind.X86_64.Instr → Option (MemOp × Nat)
+  | .notMem m | .vstoreQ _ m _ => some (m, 8)
+  | .movdqaStore m _ | .vmovdqaStore .l128 m _ => some (m, 16)
+  | .vmovdqaStore .l256 m _ => some (m, 32)
+  | .vmovdStore m _ => some (m, 4)
+  | .vpextrw m .. => some (m, 2)
+  | .pextrb m .. => some (m, 1)
+  | .vmovdqu8Store m _ => some (m, 64)
+  | _ => none
 
-/-- A case of one of the instructions VG's model lacks: a start image, and
-the model's end image with its defined flags and the opmask registers, which
-only rind's model has, compared (bit 4). The stack's claimed region
-runs from `rsp` to the window's end, and `lo` is 0, so a push, a pop, or a
-move of `rsp` stays within the model's bounds; a push starts near the
-window's top and an `add` to `rsp` near its bottom, a memory operand points
-into the window, aligned for `movdqa` and `vmovdqa`, and a static at
-`symTarget`. Retries a state the model faults in. -/
-def extCase (i : Rind.X86_64.Instr) : Gen (Option (Img × Img × Nat)) := do
-  for _ in [0:32] do
-    let mut img ← randomImg
-    match i with
-    | .push _ => img := img.setReg .rsp (windowBase + windowLen - 8 * (← below 4))
-    | .aluRsp .add _ => img := img.setReg .rsp (windowBase + 8 * (← below 4))
-    | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
-    | .notMem m | .vload _ _ m | .vstoreQ _ m _
-    | .vpbroadcastdLoad _ m | .vpermqLoad _ m _
-    | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
-    | .vmovdStore m _ | .vpextrw m _ _
-    | .pextrb m _ _ | .vmovdqu8Store m _ | .prefetcht0 m | .zbinLoad _ _ _ m | .vmovdqu8Load _ m
-    | .vmovdqu8LoadZ _ _ m | .vmovdqu8StoreK m _ _ =>
-      img ← placeMem img m
-    | .movdqaLoad _ m | .movdqaStore m _ | .xload _ _ (.op m) | .vmovdqaLoad .l128 _ (.op m)
-    | .vmovdqaStore .l128 m _ => img ← placeAligned img m 16
-    | .vmovdqaLoad .l256 _ (.op m) | .vmovdqaStore .l256 m _ => img ← placeAligned img m 32
-    | _ => pure ()
-    let g := img.state
-    let g := match i.sym with
-      | some m => { g with syms := fun _ => BitVec.ofNat 64 symTarget - BitVec.ofInt 64 m.disp }
-      | none => g
-    let sp := (g.gpr .rsp).toNat
-    let s : Rind.X86_64.State :=
-      ⟨{ g with wr := ⟨g.gpr .rsp, windowBase + windowLen - sp⟩ :: g.wr }, 0, fun k => img.k[k.idx]!⟩
-    if let some s' := Rind.X86_64.exec i s then
-      let (out, mask) := ofState s'.vg
-      let k := #[img.k[0]!] ++ #[.k1, .k2, .k3, .k4, .k5, .k6, .k7].map s'.k
-      return some (img, { out with k }, mask ||| 16)
-  return none
+private theorem storeSpan_preserves {i : Rind.X86_64.Instr} {s t : Rind.X86_64.State}
+    {m : MemOp} {n : Nat} (hs : storeSpan i = some (m, n)) (hr : Rind.X86_64.exec i s = some t)
+    (x : Addr) (outside : ¬ (x - s.vg.ea m).toNat < n) : t.vg.mem x = s.vg.mem x := by
+  unfold storeSpan at hs
+  split at hs <;> cases hs
+  all_goals
+    simp only [Rind.X86_64.exec, exec, State.store64, State.store32, State.store16, State.store8,
+      State.store128, State.store256, State.store512, Option.map] at hr
+    repeat' split at hr
+    all_goals cases hr
+    all_goals rename_i hstore
+    all_goals split at hstore <;> cases hstore
+    all_goals simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+
+/-- One of rind's own instructions. The stack's claimed region runs from
+`rsp` to the window's end, and `lo` is 0. Bit 4 compares opmasks. -/
+def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
+    Gen (Option (Img × Img × Nat)) := do
+  let mut img := img
+  match i with
+  | .push _ => img := img.setReg .rsp (← stackPointer offset 8 true)
+  | .pop _ => img := img.setReg .rsp (← stackPointer offset 8 false)
+  | .aluRsp .add _ => img := img.setReg .rsp (windowBase + 8 * (← below 4))
+  | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
+  | .movdMem _ m | .sub8Mem _ m | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
+  | .vpbroadcastdLoad _ m | .vpermqLoad _ m _
+  | .cmpByteZero m | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
+  | .vmovdStore m _ | .vpextrw m _ _
+  | .pextrb m _ _ | .vmovdqu8Store m _ | .prefetcht0 m | .zbinLoad _ _ _ m | .vmovdqu8Load _ m
+  | .vmovdqu8LoadZ _ _ m | .vmovdqu8StoreK m _ _ =>
+    img ← placeMem img m offset
+  | .movdqaLoad _ m | .movdqaStore m _ | .xload _ _ (.op m) | .vmovdqaLoad .l128 _ (.op m)
+  | .vmovdqaStore .l128 m _ => img ← placeMem img m offset 16
+  | .vmovdqaLoad .l256 _ (.op m) | .vmovdqaStore .l256 m _ => img ← placeMem img m offset 32
+  | _ => pure ()
+  let g := img.state
+  let g := match i.sym with
+    | some m => { g with syms := fun _ => BitVec.ofNat 64 symTarget - BitVec.ofInt 64 m.disp }
+    | none => g
+  let sp := (g.gpr .rsp).toNat
+  let s : Rind.X86_64.State :=
+    ⟨{ g with wr := ⟨g.gpr .rsp, windowBase + windowLen - sp⟩ :: g.wr }, 0, fun k => img.k[k.idx]!⟩
+  let some s' := Rind.X86_64.exec i s | return none
+  let (out, mask) := ofState img g s'.vg (storeSpan i)
+  let k := #[img.k[0]!] ++ #[.k1, .k2, .k3, .k4, .k5, .k6, .k7].map s'.k
+  return some (img, { out with k }, mask ||| 16)
 
 /-- The machine code of `i` at `insnAddr`: a RIP-relative operand of aws-lc's
 code with its displacement, its last four bytes, the distance from its end
-to `symTarget`; `rip` with its `disp32` 2, then any immediate after it,
+to `symTarget`; `rip` with its `disp32` past the jump and padding, then any immediate after it,
 then `jmp` (`EB cb`) over the static's words, so it reads them. -/
 def code (i : Rind.X86_64.Instr) : Option ByteArray :=
   (i.encode 0).map fun bs =>
     let bs : List Nat := match i, i.sym with
       | .rip op _ ws, _ =>
         let tbl := ws.flatMap fun (w : BitVec 64) => Enc.le 8 w.toNat
-        bs.take (bs.length - 4 - op.tail) ++ [2, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
-          [0xEB, tbl.length] ++ tbl
+        -- Align the inline constant for legacy MOVDQA.
+        let pad := Rind.X86_64.padLen 16 (insnAddr + bs.length + 2)
+        bs.take (bs.length - 4 - op.tail) ++ [2 + pad, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
+          [0xEB, pad + tbl.length] ++ List.replicate pad 0 ++ tbl
       | _, some _ => bs.take (bs.length - 4) ++ Enc.le 4 (((symTarget : Int) - (insnAddr + bs.length)) % 2 ^ 32).toNat
       | _, none => bs
     ⟨(bs.map (·.toUInt8)).toArray⟩
@@ -114,37 +130,54 @@ def branchOf (c : Rind.X86_64.Cond) : Gen (Option (Img × Bool)) := do
   let img ← randomImg
   return (Rind.X86_64.eval c img.state).map (img, ·)
 
-/-- The blocks of every proven x86_64 function and inline block, `n` cases
-each, with the CPU features each needs, or why there are none. -/
-def blocks (n : Nat) : Gen (Except String (List (Block × List String))) := do
-  let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2)
+/-- Rind's model requires VG instructions to preserve opmasks. -/
+def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
+    Gen (Option (Img × Img × Nat)) := do
+  match i with
+  | .vg j =>
+    let some (img, o, mask) ← insnCase j img offset | return none
+    return some (img, { o with k := img.k }, mask ||| 16)
+  | _ => extCase i img offset
+
+/-- Emit each block separately so only one instruction's cases need
+to fit in memory. -/
+def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) := Id.run do
+  let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces ++
+    [Rind.Rust.x86Copy, Rind.Rust.x86Message]
   let (is, cs) := progs.foldl
     (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
-  let mut out := []
+  let mut out : Array (Gen (Except String (List (Block × List String)))) := #[]
   for i in is.eraseDups do
+    -- An external ABI contract, not an instruction the runner can execute in isolation.
+    if let .memset512 := i then continue
     if let .align _ := i then continue
     if let .jmpAlign _ := i then continue
-    let text := reprStr i
-    let some bytes := code i | return .error s!"{text}: does not encode"
-    let mut cases := #[]
-    for _ in [0:n] do
-      match i with
-      | .vg j =>
-        let some (_, img, o, mask) ← insnCase j | return .error s!"{text}: the model faults in every state tried"
-        -- rind's model has no instruction of VG's write an opmask register,
-        -- so the CPU's must keep the start image's: one that writes `k1`, as
-        -- VG's masked moves do, fails here rather than passing unchecked.
-        cases := cases.push (caseBytes img { o with k := img.k } false (mask ||| 16))
-      | _ =>
-        let some (img, o, mask) ← extCase i | return .error s!"{text}: the model faults in every state tried"
-        cases := cases.push (caseBytes img o false mask)
-    out := out ++ [({ text, kind := .insn, code := bytes, cases }, i.requires)]
+    out := out.push do
+      let text := reprStr i
+      let some bytes := code i | return .error s!"{text}: does not encode"
+      let some cases ← insnCases n (attempt i)
+        | return .error s!"{text}: the model faults in every state tried"
+      return .ok [({ text, kind := .insn, code := bytes, cases }, i.requires)]
   for c in cs.eraseDups do
-    let mut cases := #[]
-    for _ in [0:n] do
-      let some (img, taken) ← branchOf c | return .error s!"{reprStr c}: the model's condition is undefined"
-      cases := cases.push (caseBytes img img taken 15)
-    out := out ++ [({ text := reprStr c, kind := .branch, code := jccOf c, cases }, [])]
-  return .ok out
+    out := out.push do
+      let mut cases := #[]
+      for _ in [0:n] do
+        let some (img, taken) ← branchOf c | return .error s!"{reprStr c}: the model's condition is undefined"
+        cases := cases.push (caseBytes img img taken 15)
+      return .ok [({ text := reprStr c, kind := .branch, code := jccOf c, cases }, [])]
+  -- Layout emits the unconditional back edge, so it is absent from the conditions.
+  -- Jump over an exit stub first, then take the same short backward displacement
+  -- as the compare loop. The stub joins the runner's usual taken path.
+  -- All current loop back edges fit in rel8, so only the two-byte jmp is exercised.
+  out := out.push do
+    let stub := Rind.X86_64.jmp (insnAddr + 2) targetAddr
+    let bs := Rind.X86_64.jmp insnAddr (insnAddr + 32) ++ stub ++
+      List.replicate (30 - stub.length) 0xCC ++ Rind.X86_64.jmp (insnAddr + 32) (insnAddr + 2)
+    let img ← randomImg
+    return .ok [({
+      text := "jmp rel8 (backward)", kind := .branch,
+      code := ⟨(bs.map (·.toUInt8)).toArray⟩, cases := #[caseBytes img img true 15] }, [])]
+  return out.toList
 
 end Cosim.RindX86_64

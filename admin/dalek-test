@@ -66,12 +66,11 @@ class DalekProof(unittest.TestCase):
     def test_unreviewed_patch_set_stops_prove_before_translation(self):
         admin = self.work / "admin"
         admin.mkdir()
-        for name in ("prove", "memory-budget"):
+        for name in ("prove", "memory-budget", "translation-cache.sh"):
             shutil.copyfile(ROOT / "admin" / name, admin / name)
         (self.work / "proofs/hol-light").mkdir(parents=True)
         shutil.copyfile(ROOT / "proofs/hol-light/objects.txt", self.work / "proofs/hol-light/objects.txt")
-        # A no-op `flock`, which the default dev shell lacks and this private
-        # directory needs no lock for.
+        # A no-op `flock`, since this private directory needs no lock.
         stubs = self.work / "bin"
         stubs.mkdir()
         for script in (admin / "upstream", admin / "import-dalek", stubs / "flock"):
@@ -85,7 +84,6 @@ class DalekProof(unittest.TestCase):
             cwd=self.work,
             env={
                 **os.environ,
-                "DALEK_AENEAS": str(self.work / "unused"),
                 "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
                 # Not the host's artifact cache, whose token it may lack.
                 "XDG_CONFIG_HOME": str(self.work / "config"),

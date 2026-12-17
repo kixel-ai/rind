@@ -21,6 +21,8 @@ run the same loop as the proven path, which no proof here takes up.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 /-! ## `bits`, a window of the exponent -/
 
 /-- `W / 2^(64q)` is word `q` plus `2^64` times the words above it. -/

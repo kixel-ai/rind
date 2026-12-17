@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P521KeyCheck
 public import Rind.X86_64.P521KeyLoad
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Sha512
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # P-521 ECDSA through the signature API
@@ -19,7 +20,7 @@ at P-521's lengths: 66-byte scalars, 133-byte points, and 132-byte
 signatures, whose SHA-512 digest of 64 bytes ECDSA reads whole. Its key
 pairs loaded from PKCS#8 and SEC 1 are `Rind.X86_64.KeyLoad`'s `ecLoadDer`,
 through `SigningKey::from_decoded`, as P-384's are. `admin/prove`
-writes the aarch64 proof from this file by renaming the target.
+reuses this proof on aarch64 and armv7, with armv7's slice length bound.
 -/
 
 namespace rind.x86_64
@@ -30,8 +31,7 @@ open P521
 def SigningKeyOf521 (key : P521SigningKey) (d : Nat) : Prop :=
   scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n521 ∧
     rind.reuseCache.Owns key.public_key
-      (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-        P521C key ())
+      (fun ep => ep.len.val = 133 ∧ p521PublicKey d (ep.bytes.val.take 133))
 
 namespace P521
 
@@ -94,17 +94,16 @@ theorem public_key_bytes_spec (h : Runs) (key : P521SigningKey) (d : Nat)
     high.ecdsa.SigningKey.public_key_uncompressed P521C key ⦃ ep =>
       ep.len.val = 133 ∧ p521PublicKey d (ep.bytes.val.take 133) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  have hb := point_build_spec h key d hs
   exact rind.reuseCache.get_or_build_now_spec
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P521C)
-    key.public_key key _ hs.2.2.2 _ hb hb
+    key.public_key key _ hs.2.2.2 (point_build_spec h key d hs)
 
-theorem signing_generate_spec (h : Runs) (hfill : Fills) :
+theorem signing_generate_spec (h : Runs) (hfill : getrandom.Returns 66#usize) :
     high.ecdsa.SigningKey.generate P521C ⦃ r =>
       (∀ key, r = .Ok key → ∃ d, SigningKeyOf521 key d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.ecdsa.SigningKey.generate
   step with new_secret_spec h
-  step with static_generate_spec h _ (system_draws hfill) () as ⟨rr, hrr⟩
+  step with static_generate_spec h _ (system_draws_at hfill) () trivial as ⟨rr, hrr⟩
   obtain ⟨hok, herr⟩ := hrr
   rcases rr with k | e
   · obtain ⟨hk0, hk⟩ := hok k rfl
@@ -325,10 +324,10 @@ theorem ecdsa_sha512_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length 
     ∃ d dg, Sha512Sig.HashInst.hash msg = ok d ∧
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       beNat (dg.val.take 66) % n521 = sha512E msg.val := by
-  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha512Hash.hash msg = ok d ∧ outLen d.algorithm = 64 ∧
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha512Sig.HashInst.hash msg = ok d ∧ outLen d.algorithm = 64 ∧
       digestBytes d = sha512Bytes (bv msg.val) := by
     have h1 := (sha512_hashSpec hsha).hash_spec msg hm
-    generalize Sha512Hash.hash msg = r at h1 ⊢
+    generalize Sha512Sig.HashInst.hash msg = r at h1 ⊢
     cases r <;> simp_all
   obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by
@@ -391,7 +390,7 @@ end P521
 system random source, and it holds its public key; generation is refused only
 if a draw fails or none of its 64 draws is in [1, n). The draws themselves
 are outside the functional spec. -/
-theorem p521_ecdsa_generate (h : Runs) (hheld : Held) (hfill : Fills) :
+theorem p521_ecdsa_generate (h : Runs) (hheld : Held) (hfill : getrandom.Returns 66#usize) :
     high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P521_SHA512_FIXED ⦃ r =>
       (∀ kp, r = .Ok kp → ∃ d, EcdsaKeyPairOf521 kp d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P521_SHA512_FIXED
@@ -498,7 +497,7 @@ nonce in [1, n), neither zero. Signing is refused only if the nonce's random
 input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
-theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg) (hfill : Fills)
+theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg Sha512Sig.HashInst 66#usize) (hfill : getrandom.Returns 16#usize)
     (hsha : RunsSha512) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf521 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -514,7 +513,7 @@ theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg) (hfill : Fills)
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
-  apply WP.dspec_bind (ecdsa_sign_spec h hdrbg hfill Sha512Sig signing (by rw [hsd]; exact hd) msg _ dg dd
+  apply WP.dspec_bind (ecdsa_sign_spec h hfill Sha512Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
   rw [hsd] at hok

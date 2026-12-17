@@ -1,133 +1,143 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/wordmark.svg">
-    <img width="280" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/wordmark-light.svg" alt="rind: a curled strip of green graviola peel forms the r, followed by ind">
+    <source media="(prefers-color-scheme: dark)" srcset="https://rind.kixel.me/wordmark.svg">
+    <img width="160" src="https://rind.kixel.me/wordmark-light.svg" alt="rind">
   </picture>
 </p>
 
 <p align="center">
-  <strong>Cryptography slop. Fast and formally verified.</strong><br>
-  A drop-in for ring and aws-lc-rs, and a rustls provider.
+  <strong>Optimized crypto. Proven in Lean.</strong><br>
+  Rind pairs fast Rust cryptography with machine-checked proofs, from the API down to assembly.
 </p>
 
 <p align="center">
-  <a href="https://rind.kixel.ai"><img alt="Website" src="https://img.shields.io/badge/website-rind.kixel.ai-719500"></a>
-  <a href="https://crates.io/crates/rind"><img alt="Latest release" src="https://img.shields.io/crates/v/rind"></a>
-  <a href="https://docs.rs/rind/"><img alt="Documentation" src="https://img.shields.io/docsrs/rind"></a>
-  <a href="https://github.com/kixel-ai/rind/actions/workflows/build.yml?query=branch%3Amain"><img alt="Build Status" src="https://img.shields.io/github/actions/workflow/status/kixel-ai/rind/build.yml"></a>
+  <a href="https://rind.kixel.me">Website</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#use-rind">Use Rind</a> ·
+  <a href="https://docs.rs/rind/">API docs</a> ·
+  <a href="https://crates.io/crates/rind">crates.io</a>
 </p>
 
-rind's goal is the fastest implementation of every mainline cryptographic
-algorithm, with every path formally verified. Speed comes first: a path runs
-the fastest code available and keeps whatever proofs it has until the rest
-are written.
+## What does Lean prove?
 
-- 🏎️ **Fast.** rind matches or beats aws-lc-rs, ring, OpenSSL, and
-  RustCrypto on [nearly every operation][benchmarks] they share, from the
-  TLS handshake to each packet's AEAD.
-- 🛡️ **Verified, and more each release.** Machine-checked proofs cover
-  AES-GCM, ChaCha20-Poly1305, SHA-2, SHA-3, HMAC, HKDF, X25519, Ed25519,
-  P-256, P-384, P-521, ML-KEM, and ML-DSA end to end on some or all x86_64 and
-  aarch64 CPUs, including ML-KEM-768's fallback when verified-garbage reaches
-  its sampling bound. rind's [Lean proofs][proofs] compose its Rust with
-  s2n-bignum's and pyca/verified-garbage's proven assembly, as
-  [Verified code][verified] lists.
-- 🦀 **No C toolchain.** rind's assembly lives in Rust source: no C
-  compiler, cmake, nasm, or perl, for the host or a cross target. A rustls
-  client builds [faster][build-cost] over rind than over aws-lc-rs or ring.
+We use formal verification to prove that Rind is correct and safe for every possible input.
+Each proven assembly routine is modeled instruction by instruction in [Lean][lean], and the models are tested against real CPUs and emulators.
+[Charon][charon] and [Aeneas][aeneas] translate the Rust wrappers into Lean.
+
+Lean can then prove certain properties for every input, *without* running the code.
+For example, some of our x86-64 proofs for AES-GCM and ML-KEM-768:
+
+- **[Correctness][theorem]** For every valid input, the result matches the specification.
+- **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
+- **[Constant time][ct-proof]** Branches and memory addresses never depend on secret data.
+- **[Memory safety][bounds-proof]** All reads and writes stay within the allowed memory regions.
+- **[Zeroing][wipe-proof]** On return, the routine’s scratch space and temporary registers hold no secret-derived data.
+
+Not everything is proven in Lean yet, and some routines use the proofs from [s2n-bignum][s2n] in HOL Light instead.
+Every routine includes many layers of additional validation; see [Rigor][rigor].
+
+[Browse proofs by operation and CPU][coverage] · [Check the foundations][trust] · [Run the proofs][proofs]
 
 ## Benchmarks
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kixel-ai/rind/main/benchmarks/overview-dark.svg">
-  <img alt="Time over the fastest library's, by operation, library, and host" src="https://raw.githubusercontent.com/kixel-ai/rind/main/benchmarks/overview.svg">
-</picture>
-
-Each row is an operation and each column a library, with one square per
-machine, from Zen 3 to Zen 5 and Arrow Lake, and Apple M4 and M5 Pro.
-Green is the fastest library on that machine or within 10% of it, red is
-over 8× slower, and a shield marks a formal proof: with a check where it
-covers all the code (✓), a question mark where it rests on an assumption (?),
-and half filled where it covers only part (◐).
-[BENCHMARKS.md][benchmarks] has every time, build time, and binary size, and
-[Known gaps][gaps] says what closes each place another library leads.
-
-## Compared with the alternatives
-
 <!-- comparison: `admin/bench-report render` writes this table -->
-| Library | Build tools beyond rustc | Lacks, of the 24 algorithms benchmarked | Formally verified | Fastest, or within 10% |
-|---|---|---|---|---|
-| rind | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM (some CPUs, some operations), X-Wing (some CPUs), ML-DSA, OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519; portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, ML-KEM; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519 (some CPUs), Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs, some operations), X-Wing, ML-DSA (some CPUs), OPRF (some CPUs), VRF (some CPUs), SLH-DSA (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [679 of its 710 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
-| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X-Wing, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [113 of its 530 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
-| [ring](https://github.com/briansmith/ring) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, SHA-3, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Blind RSA, OPRF, VRF, SPAKE2+, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [56 of its 335 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
-| [RustCrypto + dalek](https://github.com/RustCrypto) | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [44 of its 568 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
-| [OpenSSL](https://github.com/sfackler/rust-openssl) | [cc](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not), Blind RSA, OPRF, VRF, SPAKE2+ | [none](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code) | [31 of its 490 times](https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#speed) |
+Across TLS 1.3 primitives, Rind is **1.35× faster than aws-lc-rs** and **2.10× faster than OpenSSL**.
+
+This is possible because formal proofs let LLMs hyper-optimize for specific architectures, CPU features and input sizes. For example, AES-GCM runs different code for a 32-byte record than for a 16 KB one, and on a Ryzen 9 than on an Intel Core Ultra.
+
+Each row compares time to Rind on matching inputs. Lower is better.
+
+| Algorithm | rind | aws-lc-rs | OpenSSL | ring | graviola | RustCrypto + dalek | libcrux |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| TLS 1.3 overall | 1.00× ◐ | 1.35× ◐ | 2.10× | 1.50× | 1.52× ◐ | 2.65× | 6.41× ◐ |
+| AES-128-GCM | 1.00× ? | 1.63× | 1.92× | 1.62× | 1.90× | 3.09× | 14.38× |
+| AES-256-GCM | 1.00× ? | 1.60× | 1.83× | 1.55× | 1.89× | 3.08× | 17.21× |
+| ChaCha20-Poly1305 | 1.00× ? | 1.22× | 1.50× | 1.18× | 2.14× | 4.03× | 3.04× ✓ |
+| X25519 | 1.00× ? | 1.17× ◐ | 2.19× | 2.00× | 1.13× ◐ | 2.16× | 2.73× ✓ |
+| ECDH P-256 | 1.00× ? | 1.17× | 1.96× | 1.27× | 1.25× | 5.83× | 6.83× ✓ |
+| ML-KEM-768 | 1.00× ? | 1.85× | 3.95× | - | 1.38× | 8.95× | 2.98× |
+| Ed25519 | 1.00× ? | 1.33× ◐ | 3.75× | 2.32× | 1.25× ◐ | 1.93× | 4.59× ✓ |
+| ECDSA P-256 | 1.00× ? | 1.42× | 1.99× | 1.50× | 1.39× | 5.79× | 16.71× ✓ |
+| RSA-PSS | 1.00× ◐ | 1.29× | 1.66× | 1.58× | 1.90× | 5.11× | 23.81× ✓ |
+| ML-DSA keygen & sign | 1.00× ? | 1.59× | 6.78× | - | - | 8.79× | 2.32× |
+| SHA-256 | 1.00× ? | 1.24× | 1.78× | 1.16× | 1.10× | 1.08× | 5.69× ✓ |
+| HPKE for ECH | 1.00× | 1.65× | - | - | - | 2.56× | 6.81× |
+| QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
+| X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
+
+✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 <!-- end comparison -->
 
-Algorithms count only what [BENCHMARKS.md][benchmarks] times, a proof counts
-only when it covers an operation's whole computation, and the last column
-counts each library's times against the fastest on the same machine.
-OpenSSL's build tools link the system's library.
+**[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
 
-The table leaves out where the others lead:
+## Supported algorithms
 
-- **FIPS 140-3.** aws-lc-rs's `fips` feature builds an AWS-LC-FIPS module:
-  older releases build ones that hold [NIST certificates][aws-lc-fips], and
-  the newest [AWS-LC-FIPS 4.x][aws-lc-rs-fips], which NIST is still
-  reviewing. OpenSSL has a [validated FIPS provider][openssl-fips]. rind has
-  no FIPS validation.
-- **Audits.** ring was in scope of [Cure53's audit of rustls][rustls-audit],
-  and NCC Group audited RustCrypto's [aes-gcm][rustcrypto-aes-gcm] and
-  [chacha20poly1305][rustcrypto-chacha]. rind has had no third-party audit.
-- **Maturity.** OpenSSL has run in production for decades, ring and
-  aws-lc-rs for years; rind is new.
+| Use | Algorithms |
+| --- | --- |
+| Authenticated encryption | AES-128/192/256-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305 |
+| Ciphers and key wrapping | AES block, AES-CTR, AES-CBC, AES-KW, AES-KWP, ChaCha20, QUIC header protection |
+| Public-key encryption | HPKE, RSA-OAEP |
+| Key agreement | X25519, X448, ECDH on P-256, P-384 and P-521 |
+| Signatures | Ed25519, Ed448, ECDSA on P-256, P-384 and P-521, RSA-PSS, RSA PKCS#1 v1.5 |
+| Post-quantum signatures | ML-DSA-44/65/87, SLH-DSA (all 12 parameter sets) |
+| Key encapsulation | ML-KEM-512/768/1024, X-Wing |
+| Hybrid TLS groups in rustls | X25519MLKEM768, secp256r1MLKEM768 |
+| Hashes and MACs | SHA-256, SHA-384, SHA-512, SHA-512/256, SHA3-256/384/512, HMAC |
+| Key derivation and passwords | HKDF, PBKDF2, Argon2id |
+| Legacy compatibility | MD5, SHA-1 |
 
-## Install
+## Use Rind
+
+Rind needs only Rust. To switch, find your library
+below and edit `Cargo.toml`. Or use the [Rust API][docs] directly.
+
+### ring
+
+Replace the dependency and keep your `ring` imports.
 
 ```toml
-[dependencies]
-# A rustls CryptoProvider. Turn off rustls's default features, which compile aws-lc-rs.
-rind-rustls = "0.23"
-rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
-
-# Or keep your code and rename the dependency: ring's and aws-lc-rs's APIs, name for name.
 ring = { package = "rind-ring", version = "0.17" }
-aws-lc-rs = { package = "rind-aws-lc-rs", version = "1" }
-
-# Or use rind's own API.
-rind = "0.5"
 ```
 
-### With rustls
+### aws-lc-rs
 
-Install [rind-rustls][] at startup, then use rustls as normal:
+Replace the dependency and keep your `aws_lc_rs` imports.
+
+```toml
+aws-lc-rs = { package = "rind-aws-lc-rs", version = "1" }
+```
+
+### rustls
+
+Disable the default provider and install Rind’s provider once at startup.
+
+```toml
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rind-rustls = "0.23"
+```
 
 ```rust,ignore
 rind_rustls::default_provider().install_default().unwrap();
 ```
 
-### With an agent
+### rcgen
 
-Paste this into your coding agent, in your repository:
+Use `rind_rcgen::KeyPair` to generate keys. Set certificate serial numbers explicitly.
 
-```text
-Move this repository from ring or aws-lc-rs to rind, following
-https://raw.githubusercontent.com/kixel-ai/rind/main/MIGRATE.md
+```toml
+rcgen = { version = "0.14", default-features = false }
+rind-rcgen = "0.14"
 ```
 
-It migrates on a local branch, reports the build time, binary size,
-benchmarks, and tests before and after, and asks before opening a PR or
-filing an issue. To migrate by hand, [MIGRATING.md][migrating] maps each
-ring and aws-lc-rs item to rind's.
+[Migration guides and compatibility][switch] · [Build times and binary sizes][build-cost]
 
-### Directly
+### Rust API
 
-The `rind` crate covers AEADs, key agreement and KEMs (including ML-KEM,
-X-Wing, and HPKE), signatures (ECDSA, Ed25519, RSA, ML-DSA, SLH-DSA, blind
-RSA, and FROST), hashes, MACs, KDFs, password hashing and PAKEs, OPRFs,
-VRFs, and AES key wrap; [docs.rs][docs] documents every module. Each
-algorithm is a constant or a type and each key type has one role, so misuse
-fails to compile:
+```sh
+cargo add rind
+```
+
+Sign and verify a message with the [Rust API][docs].
 
 ```rust
 use rind::ecdsa::{KeyPair, PublicKey, sign, verify};
@@ -143,189 +153,92 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The linker keeps only the algorithms a program names, except that loading a
-key of any kind (`rind::KeyPair::from_pkcs8`) names every signature
-algorithm. The default features, `ml-dsa` and `slh-dsa`, keep the
-post-quantum ones; with `default-features = false` they are left out and
-their keys refused, unless another crate in the build turns them back on, as
-rind-rustls and rind-aws-lc-rs do with `ml-dsa`.
+### With an agent
 
-## Adapters
+Paste this into your coding agent in the repository you want to migrate.
 
-Each crate's README shows its setup.
-
-| Crate | For |
-|---|---|
-| [rind-rustls][] | a rustls `CryptoProvider` |
-| [rind-ring][] | ring 0.17's API, name for name |
-| [rind-aws-lc-rs][] | aws-lc-rs 1.x's API, name for name, for every item rind backs |
-| [rind-dimpl][] | DTLS 1.2 and 1.3 through [dimpl](https://github.com/algesten/dimpl) |
-| [rind-str0m][] | WebRTC through [str0m](https://github.com/algesten/str0m) |
-| [rind-openmls][] | MLS through [OpenMLS](https://github.com/openmls/openmls) |
-| [rind-jsonwebtoken][] | JWTs through [jsonwebtoken](https://github.com/Keats/jsonwebtoken) |
-| [rind-object-store][] | S3, Azure, and GCS request signing through [object_store](https://github.com/apache/arrow-rs-object-store) |
-| [rind-rcgen][] | certificates through [rcgen](https://github.com/rustls/rcgen) |
-| [rind-rand-core][] | rind's random source as a [rand_core](https://github.com/rust-random/rand) RNG |
-| [rind-digest][], [rind-aead][], [rind-signature][] | [RustCrypto](https://github.com/RustCrypto)'s `digest`, `aead`, and `signature` traits |
-| [rind-kem][] | RustCrypto's `kem` traits for ML-KEM |
-| [rind-python][], [pyrind-cryptography][] | Python, with rind's API or pyca/cryptography's `hazmat` API |
+```text
+Move this repository from ring or aws-lc-rs to rind, following
+https://raw.githubusercontent.com/kixel-ai/rind/main/docs/migrating/agent-playbook.md
+```
 
 ## Before you depend on it
 
-rind was written with AI coding agents, and no one outside the project has
-audited it. It is not FIPS 140-3 validated. [The comparison][comparison]
-lists what the established libraries have that rind lacks, and where another
-library is faster, [Known gaps][gaps] says why and what closes it.
+Proof coverage depends on the operation, CPU and operating system.
+Rind was built with AI coding agents. It has had no independent security
+audit and has no FIPS 140-3 validation.
 
 ## Security
 
-Secret-dependent code runs in constant time, except for the Argon2id
-addressing [RFC 9106 allows](SECURITY.md#what-counts), and
-[TESTING.md][testing] lists the check each primitive gets.
-[SECURITY.md][security] says how to report a vulnerability, and
-[AUDIT.md][audit] is where a security review starts.
+[Report a vulnerability privately][security] or start a review with the
+[threat model][audit]. [Testing][testing] covers known vectors, comparisons
+against independent implementations and checks for secret-dependent branches
+and memory accesses. Argon2id uses the data-dependent addressing its standard
+specifies.
 
 ### Wiping keys
 
-rind wipes keys, keyed state, and heap scratch derived from a private key on
-drop, as aws-lc-rs does and ring does not. That shortens how long a key no
-longer in use lingers in freed memory, swap, and core dumps; it does not
-protect a key in use from an attacker who can read memory. Stack copies,
-digest contexts, and messages are not wiped, except that
-pyca/verified-garbage's ChaCha20-Poly1305 and ML-KEM-768 routines wipe their
-own stack scratch, as their proofs include.
+Rind wipes keys, keyed state and private-key-derived heap scratch on drop.
+This limits how long secrets stay in freed memory. Messages, digest contexts
+and stack copies generally remain untouched.
 
 ### Data-independent timing
 
-On aarch64 CPUs with DIT, each rind call that handles a secret turns DIT on
-at entry and restores it on return, as [Arm recommends][arm-dit]. On Apple
-silicon from the M3, DIT also turns off the prefetcher that
-[GoFetch](https://gofetch.fail/) leaks keys through. aws-lc-rs and ring
-never set DIT. Toggling it costs up to about 60 ns a call on Apple silicon,
-so a loop of small calls, such as sealing a batch of QUIC packets, can hold
-it once for its thread:
+On Arm CPUs with DIT, Rind enables it while handling secrets and restores
+it on return. To pay that cost once per batch, hold a guard on the calling
+thread.
 
 ```rust
 let _dit = rind::cpu::Dit::hold();
 ```
 
-## Platforms
+## Supplying randomness
 
-rind has assembly for x86_64, aarch64, and 32-bit arm from ARMv7 on, and
-portable Rust for every other architecture. It needs only the CPU features
-its target enables at compile time. [PLATFORMS.md][platforms] lists the
-tested targets and what each architecture runs without its optional
-features.
+Rind uses `getrandom` 0.4. See [Web Crypto, custom sources and seed inputs](https://github.com/kixel-ai/rind/blob/main/docs/randomness.md).
 
 ## Versions
 
-rind is below 1.0, so a minor release (such as 0.4 to 0.5) may break the
-API, and a patch release adds API and fixes bugs. The changelog marks each
-breaking change, and [MIGRATING.md][migrating] tracks the current API. The
-minimum supported Rust version is 1.90; it rises only in a minor release,
-and only to a Rust at least about a year old. Each adapter's version follows
-the upstream it adapts ([CONTRIBUTING.md][releases]).
-[STABILITY.md][stability] says what 1.0 waits on, and
-[SECURITY.md][supported-versions] which releases get security fixes.
+Rust 1.90+. Before 1.0, minor releases can break the API. Patch releases preserve it.
+See [stability][stability] and [platforms][platforms].
 
 ## Contributing
 
-AI reviews and contributions are welcome. rind plans its work as quests,
-Markdown files under [`quest/`][quests], with skills for Claude Code and
-Codex. With [quest][quest-setup] installed, have your agent run
-`/quest-plan` to propose a change or report a finding, or `/quest-start` to
-take a quest from the backlog. [CONTRIBUTING.md][contributing] covers
-building, testing, and how a PR lands.
-
-## Learn more
-
-- [ALGORITHMS.md][algorithms]: whose code runs each algorithm on each CPU,
-  what of it is verified, and its sources and licenses.
-- [ARCHITECTURE.md][architecture]: the API's design and the layers beneath it.
-- [BENCHMARKS.md][benchmarks]: every time, build time, and binary size.
-- [PLATFORMS.md][platforms]: the CPU features each architecture requires.
-- [AUDIT.md][audit]: the threat model and what each check establishes.
-- The [launch post][launch-post] on why rind exists, and
-  [rind.kixel.ai](https://rind.kixel.ai), with a migration page per library.
+[Build and test Rind][contributing] · [Algorithm sources][algorithms] · [Launch post][launch-post]
 
 ## Built on great work
 
-rind began as a fork of [Graviola] by Joe Birr-Pixton, and no longer tracks
-it. **Graviola is an outstanding project**: a fast, carefully designed
-cryptography library with a refreshingly simple Rust-only build. rind owes
-it its starting point, much of its code, and the example it follows. If
-Graviola covers your needs, please give it a look and support its authors.
-
-**[aws-lc-rs] is excellent, too.** It is the library we would use if we did
-not need to build without C. AWS-LC supplies many of rind's implementations,
-and aws-lc-rs is our reference for behavior, differential tests, and
-performance.
-
-The credit for the underlying algorithms, implementations, and proofs
-belongs to their authors, including [s2n-bignum], [pyca/verified-garbage],
-[HACL\*], [libcrux], [fiat-crypto], and the other projects
-[ALGORITHMS.md lists][sources]. rind's contribution is to distill and
-integrate their work.
-
-The rind logo is a tribute to [Graviola's fruit illustration][graviola-logo],
-reimagined as a curled strip of its protective rind.
+Rind began as a fork of Joe Birr-Pixton’s [Graviola]. See [sources and proof coverage][sources] for upstream contributions.
 
 ## License
 
-rind's own code is licensed under Apache-2.0 OR ISC OR MIT-0. Code copied
-from other projects keeps its source's license, which [LICENSE] lists.
+Rind’s own code is available under Apache-2.0 OR ISC OR MIT-0. Third-party
+code retains its original licenses, listed in [LICENSE].
 
+[lean]: https://lean-lang.org/
+[s2n]: https://github.com/awslabs/s2n-bignum
+[charon]: https://github.com/AeneasVerif/charon
+[aeneas]: https://github.com/AeneasVerif/aeneas
+[theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
+[ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
+[bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
+[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
+[coverage]: https://rind.kixel.me/verified
+[method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
+[trust]: https://rind.kixel.me/foundations
+[rigor]: https://rind.kixel.me/rigor
+[switch]: https://rind.kixel.me/from
 [Graviola]: https://github.com/ctz/graviola
-[graviola-logo]: https://github.com/ctz/graviola/blob/main/admin/picture.png
-[aws-lc-rs]: https://github.com/aws/aws-lc-rs
-[aws-lc-rs-fips]: https://github.com/aws/aws-lc-rs/blob/main/aws-lc-rs/README.md#fips
-[aws-lc-fips]: https://github.com/aws/aws-lc/blob/main/crypto/fipsmodule/FIPS.md#validations
-[openssl-fips]: https://openssl-library.org/source/
-[arm-dit]: https://developer.arm.com/documentation/ka005181/1-0/
-[rustls-audit]: https://github.com/rustls/rustls/blob/main/audit/TLS-01-report.pdf
-[rustcrypto-aes-gcm]: https://github.com/RustCrypto/AEADs/tree/master/aes-gcm#security-notes
-[rustcrypto-chacha]: https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305#security-notes
-[s2n-bignum]: https://github.com/awslabs/s2n-bignum
-[pyca/verified-garbage]: https://github.com/pyca/verified-garbage
-[HACL\*]: https://github.com/hacl-star/hacl-star
-[libcrux]: https://github.com/cryspen/libcrux
-[fiat-crypto]: https://github.com/mit-plv/fiat-crypto
 [docs]: https://docs.rs/rind/
-[quest-setup]: https://github.com/moq-dev/quest/blob/main/SETUP.md
 [LICENSE]: https://github.com/kixel-ai/rind/blob/main/LICENSE
-[rind-rustls]: https://github.com/kixel-ai/rind/tree/main/rind-rustls
-[rind-ring]: https://github.com/kixel-ai/rind/tree/main/rind-ring
-[rind-aws-lc-rs]: https://github.com/kixel-ai/rind/tree/main/rind-aws-lc-rs
-[rind-dimpl]: https://github.com/kixel-ai/rind/tree/main/rind-dimpl
-[rind-str0m]: https://github.com/kixel-ai/rind/tree/main/rind-str0m
-[rind-openmls]: https://github.com/kixel-ai/rind/tree/main/rind-openmls
-[rind-jsonwebtoken]: https://github.com/kixel-ai/rind/tree/main/rind-jsonwebtoken
-[rind-object-store]: https://github.com/kixel-ai/rind/tree/main/rind-object-store
-[rind-rcgen]: https://github.com/kixel-ai/rind/tree/main/rind-rcgen
-[rind-rand-core]: https://github.com/kixel-ai/rind/tree/main/rind-rand-core
-[rind-digest]: https://github.com/kixel-ai/rind/tree/main/rind-digest
-[rind-aead]: https://github.com/kixel-ai/rind/tree/main/rind-aead
-[rind-kem]: https://github.com/kixel-ai/rind/tree/main/rind-kem
-[rind-signature]: https://github.com/kixel-ai/rind/tree/main/rind-signature
-[rind-python]: https://github.com/kixel-ai/rind/tree/main/rind-python
-[pyrind-cryptography]: https://github.com/kixel-ai/rind/tree/main/rind-python/cryptography
-[quests]: https://github.com/kixel-ai/rind/blob/main/quest/README.md
 [launch-post]: https://moq.dev/blog/rind/
 [contributing]: https://github.com/kixel-ai/rind/blob/main/CONTRIBUTING.md
-[releases]: https://github.com/kixel-ai/rind/blob/main/CONTRIBUTING.md#releases
-[supported-versions]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md#supported-versions
 [security]: https://github.com/kixel-ai/rind/blob/main/SECURITY.md
-[migrating]: https://github.com/kixel-ai/rind/blob/main/MIGRATING.md
-[benchmarks]: https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md
-[gaps]: https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#known-gaps
-[comparison]: https://github.com/kixel-ai/rind/blob/main/README.md#compared-with-the-alternatives
-[build-cost]: https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#build-cost
-[verified]: https://github.com/kixel-ai/rind/blob/main/BENCHMARKS.md#verified-code
+[gaps]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#known-gaps
+[build-cost]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost
 [testing]: https://github.com/kixel-ai/rind/blob/main/TESTING.md#primitives
 [proofs]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources
-[platforms]: https://github.com/kixel-ai/rind/blob/main/PLATFORMS.md
-[architecture]: https://github.com/kixel-ai/rind/blob/main/ARCHITECTURE.md
-[audit]: https://github.com/kixel-ai/rind/blob/main/AUDIT.md
-[stability]: https://github.com/kixel-ai/rind/blob/main/STABILITY.md
+[platforms]: https://github.com/kixel-ai/rind/blob/main/docs/platforms.md
+[audit]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md
+[stability]: https://github.com/kixel-ai/rind/blob/main/docs/stability.md

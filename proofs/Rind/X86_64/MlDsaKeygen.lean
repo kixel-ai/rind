@@ -18,10 +18,12 @@ into `tr`. `keygen_44`, `keygen_65` and `keygen_87` state it for each
 parameter set's `Params` impl.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack MlDsaComputeT MlDsaExpand MlDsaExpandS
+
+open rind.x86_64.mldsa
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack MlDsaComputeT MlDsaExpand MlDsaExpandS
 open MlDsaBall MlDsaVerifyFips
 open Fin.CommRing rind.spec.s2n.mldsa
 
@@ -370,7 +372,7 @@ theorem keygen_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g
     simp [Slice.length, Std.Array.to_slice]
   have hseeds : bv ((Std.Array.repeat 128#usize 0#u8).from_slice s4).val = seedH p (bv seed.val) := by
     rw [Std.Array.from_slice_val _ _ (by rw [show s4.val.length = s4.length from rfl, hs4l, hl128]; rfl), hs4,
-      hl128, List.drop_zero, Nat.zero_add, seedH, H, vgSha3.shake256_eq_vg, hkl, hpk, hpl, List.nil_append,
+      hl128, List.drop_zero, Nat.zero_add, seedH, H, hkl, hpk, hpl, List.nil_append,
       Std.Array.val_to_slice, ← List.append_assoc]
     rfl
   have hsl128 : ((Std.Array.repeat 128#usize 0#u8).from_slice s4).val.length = 128 := by
@@ -647,7 +649,7 @@ theorem keygen_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g
     exact bv_setSlice _ s31.val (Hs.take 32) T0b (T0c ++ Pk ++ t0B) 32 (by rw [List.length_take, hHsl]; rfl)
       (by rw [hsk3]; simp only [List.append_assoc]) (by rw [show s31.val.length = s31.length from rfl, hs31l, hT0bl])
   have hs35v : bv s35.val = H pkS 64 := by
-    rw [hs35, List.drop_zero, Nat.zero_add, hs34l, List.nil_append, hpkv, H, vgSha3.shake256_eq_vg]
+    rw [hs35, List.drop_zero, Nat.zero_add, hs34l, List.nil_append, hpkv, H]
     rfl
   have hsk5 : bv (back34 s35).val = Hs.take 32 ++ bv s31.val ++ H pkS 64 ++ (Pk ++ t0B) := by
     rw [hback34, Slice.setSlice!_val]
@@ -689,7 +691,7 @@ theorem keygen_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g
   step with ntt_all_spec havx s36 hs36g as ⟨s37, hs37l, hs37⟩
   -- The expanded key `sign_internal` reads: `skDecode` gives back what `keygen` packed.
   set t0v : List IPoly := (tVec Ahat s1 s2).map fun ti => ti.map fun c => (power2Round c).2 with ht0v
-  have hHl : (H pkS 64).length = 64 := by rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+  have hHl : (H pkS 64).length = 64 := by rw [H, MlDsaExpandS.length_shake256]
   have hdec : skDecode p skS = (Hs.take 32, (Hs.drop 96).take 32, H pkS 64, s1, s2, t0v) := by
     rw [hskS]
     refine skDecode_skEncode p _ _ _ s1 s2 t0v (by rw [List.length_take, hHsl]; rfl)
@@ -835,7 +837,7 @@ theorem keygen_diverges (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
     simp [Slice.length, Std.Array.to_slice]
   have hseeds : bv ((Std.Array.repeat 128#usize 0#u8).from_slice s4).val = seedH p (bv seed.val) := by
     rw [Std.Array.from_slice_val _ _ (by rw [show s4.val.length = s4.length from rfl, hs4l, hl128]; rfl), hs4,
-      hl128, List.drop_zero, Nat.zero_add, seedH, H, vgSha3.shake256_eq_vg, hkl, hpk, hpl, List.nil_append,
+      hl128, List.drop_zero, Nat.zero_add, seedH, H, hkl, hpk, hpl, List.nil_append,
       Std.Array.val_to_slice, ← List.append_assoc]
     rfl
   have hsl128 : ((Std.Array.repeat 128#usize 0#u8).from_slice s4).val.length = 128 := by
@@ -997,7 +999,7 @@ theorem keyGen_expandA (p : Params) (b : Bounds) (ξ pkS skS : List Byte)
     (hgen : keyGenInternal p b ξ = some (pkS, skS)) : ∃ Ahat, expandA p b (skS.take 32) = some Ahat := by
   obtain ⟨Ahat, s1, s2, hA, -, -, hsk⟩ := keyGenInternal_some p b ξ pkS skS hgen
   have hHl : ((seedH p ξ).take 32).length = 32 := by
-    rw [List.length_take, seedH, H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rw [List.length_take, seedH, H, MlDsaExpandS.length_shake256]
     rfl
   refine ⟨Ahat, ?_⟩
   rw [hsk, skEncode]

@@ -1,6 +1,7 @@
 module
 public import Rind.Mcu.Poly1305Tag
 public import Rind.VgChaCha20Glue
+public import Rind.Iter
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -178,40 +179,13 @@ theorem word_loop (input : Slice WordBlock) (st : Blocks) (r : Limbs) (acc : Nat
   exact run_spec (fun b s => s.block b) (fun b => wordBytes b.val) input st r acc flag msg hs enc
     (fun b => by simp [length_wordBytes]) (fun _ _ _ _ hp hi h => advance _ _ _ _ _ _ _ _ hp hi h hr)
 
-/-- Flattening whole chunks undoes chunking, leaving just the tail. -/
-theorem chunks {T : Type} (n : Usize) (hn : n.val ≠ 0) (s : Slice T) :
-    core.slice.Slice.as_chunks n s ⦃ bs rest =>
-      bs.val.flatMap (·.val) ++ rest.val = s.val ∧ rest.length = s.length % n.val ⦄ := by
-  have flat (k : Nat) (f : Fin k → Std.Array T n)
-      (hf : ∀ i, (f i).val = (s.val.drop (i.val*n.val)).take n.val) :
-      (List.ofFn f).flatMap (·.val) = s.val.take (k*n.val) := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [List.ofFn_succ_last, List.flatMap_append, ih _ (fun _ => hf _), List.flatMap_cons,
-        List.flatMap_nil, List.append_nil, hf, Nat.succ_mul, List.take_add]
-      rfl
-  simp only [core.slice.Slice.as_chunks, hn, ite_false, WP.spec_ok, WP.uncurry'_pair,
-    Slice.length, Slice.from_val]
-  refine ⟨?_,?_⟩
-  · rw [flat _ _ (fun i => by simp [Std.Array.from_val])]
-    exact List.take_append_drop _ _
-  · rw [List.length_drop, Nat.mod_eq_sub_div_mul, Nat.mul_comm]
-
-theorem chunks_all {T : Type} (n : Usize) (hn : n.val ≠ 0) (s : Slice T) (hs : s.length % n.val = 0) :
-    core.slice.Slice.as_chunks n s ⦃ bs _ => bs.val.flatMap (·.val) = s.val ⦄ := by
-  apply WP.spec_mono (chunks n hn s)
-  rintro ⟨bs,t⟩ ⟨h,ht⟩
-  have : t.val = [] := List.eq_nil_of_length_eq_zero (ht.trans hs)
-  simpa [this] using h
-
 theorem aligned_spec (s : Slice U8) :
     words.aligned s ⦃ out => ∀ w, out = some w → wordBytes w.val = bvs s.val ⦄ := by
-  unfold words.aligned
+  unfold words.aligned words.cast
   split
   · rename_i h
     have h4 : s.length % 4 = 0 := by simpa using (Bool.and_eq_true _ _).mp h |>.2
-    apply WP.spec_bind (chunks_all 4#usize (by decide) s h4)
+    apply WP.spec_bind (as_chunks_whole 4#usize (by decide) s h4)
     rintro ⟨bs,_⟩ hb
     simp only [uncurry_apply_pair, WP.spec_ok, Option.some.injEq]
     rintro _ rfl
@@ -267,7 +241,7 @@ theorem encoded_spec (flag : U32) (msg : List (BitVec 8)) (p : Poly1305) (input 
       simp [bvs, List.map_flatMap]
     rw [hf,hl16] at len
     have h4 : words.length % 4 = 0 := by unfold Slice.length; omega
-    apply WP.spec_bind (chunks_all 4#usize (by decide) words h4)
+    apply WP.spec_bind (as_chunks_whole 4#usize (by decide) words h4)
     rintro ⟨bs,_⟩ hb
     simp only [uncurry_apply_pair, SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter, bind_ok]
     rw [← hw, ← hb] at enc

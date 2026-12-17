@@ -13,13 +13,15 @@ coefficients, which signing's secret key keeps in the NTT domain.
 
 set_option linter.unusedSimpArgs false
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaComputeT
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify MlDsaKeyPack
 open Fin.CommRing rind.spec.s2n.mldsa
 
 theorem setSlice!_split {α : Type} (s s' : List α) (i : Nat) (h : i + s'.length ≤ s.length) :

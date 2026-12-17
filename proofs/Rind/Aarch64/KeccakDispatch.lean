@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.S2nSha3
 public import Rind.KeccakStates
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -52,15 +52,15 @@ theorem keccak_loop_spec (S : List (List (BitVec 64))) (N : Nat) (hN : N ≤ 4)
     (iter : core.ops.range.Range Usize) (a : Std.Array (Std.Array U64 25#usize) 4#usize)
     (hs : iter.start.val ≤ N) (he : iter.end.val = N)
     (ha : states a = (S.take iter.start.val).map (keccak 24) ++ S.drop iter.start.val) :
-    low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop iter a mid.sha3.RC ⦃ r =>
+    low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop0 iter a mid.sha3.RC ⦃ r =>
       states r = (S.take N).map (keccak 24) ++ S.drop N ⦄ := by
-  unfold low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop
+  unfold low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop0
   apply loop.spec_decr_nat (fun x => N - x.1.start.val)
     (fun x => x.1.start.val ≤ N ∧ x.1.end.val = N ∧
       states x.2 = (S.take x.1.start.val).map (keccak 24) ++ S.drop x.1.start.val)
   · rintro ⟨it, st⟩ ⟨hs, he, hst⟩
     simp only at hs he hst ⊢
-    unfold low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop.body
+    unfold low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop0.body
     by_cases hlt : it.start.val < it.end.val
     · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst', hen⟩
       subst ho
@@ -75,6 +75,15 @@ theorem keccak_loop_spec (S : List (List (BitVec 64))) (N : Nat) (hN : N ≤ 4)
       have hN' : it.start.val = N := by omega
       simpa [hN'] using hst
   · exact ⟨hs, he, ha⟩
+
+theorem nof4_loop1_eq : @low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop1 =
+    @low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop0 := by
+  funext iter a rc
+  unfold low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop1
+    low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop0
+    low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop1.body
+    low.aarch64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600_loop0.body
+  rfl
 
 /-- `as_chunks_mut::<2>` of four states: two pairs, nothing left, and a view
 that writes pairs back in order. -/
@@ -128,24 +137,27 @@ theorem keccak_nof4_f1600_spec (h : RunsSha3) (N : Usize) (hN : 1 ≤ N.val ∧ 
   cases t with
   | none =>
     simp only
-    split
-    · -- Four states run on one of the hybrids, which permute all four.
-      rename_i hN4
-      have hN4' : N.val = 4 := by rw [hN4]; rfl
-      have hfour : ∀ r : Std.Array (Std.Array U64 25#usize) 4#usize,
-          r.val.map (·.val.map (·.bv)) = (a.val.map (·.val.map (·.bv))).map (keccak 24) →
-          (states r).take N.val = ((states a).take N.val).map (keccak 24) := by
+    rw [hu, bind_ok]
+    cases u with
+    | none =>
+      simp only
+      split
+      · apply WP.spec_mono (sha3_keccak4_f1600_alt_spec a _ rc_bv)
         intro r hr
-        have hr4 : (states r).length = 4 := by simp
-        rw [hN4', List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
-        exact hr
-      rw [hu, bind_ok]
-      cases u
-      · exact WP.spec_mono (sha3_keccak4_f1600_alt_spec a _ rc_bv) hfour
-      · exact WP.spec_mono (sha3_keccak4_f1600_spec a _ rc_bv) hfour
-    · apply WP.spec_mono (keccak_loop_spec (states a) N.val hN.2 _ a (by simp) rfl (by simp))
-      intro r hr
-      rw [hr, take_loop _ _ (by omega)]
+        rw [states, hr, List.map_take]
+      · apply WP.spec_mono (keccak_loop_spec (states a) N.val hN.2 _ a (by simp) rfl (by simp))
+        intro r hr
+        rw [hr, take_loop _ _ (by omega)]
+    | some _ =>
+      simp only
+      split
+      · apply WP.spec_mono (sha3_keccak4_f1600_spec a _ rc_bv)
+        intro r hr
+        rw [states, hr, List.map_take]
+      · rw [nof4_loop1_eq]
+        apply WP.spec_mono (keccak_loop_spec (states a) N.val hN.2 _ a (by simp) rfl (by simp))
+        intro r hr
+        rw [hr, take_loop _ _ (by omega)]
   | some t =>
     simp only
     step with Std.Array.to_slice_mut_spec a as ⟨s, back, hs, hback⟩

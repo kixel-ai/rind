@@ -112,7 +112,7 @@ pub(crate) fn mldsa_decompose_32(a1: &mut [i32; 256], a0: &mut [i32; 256]) {
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

@@ -1,152 +1,320 @@
 ---
-import CopyButton from "../components/CopyButton.svelte";
+import Adapters from "../components/Adapters.astro";
+import Knot from "../components/Knot.astro";
+import Matrix from "../components/Matrix.svelte";
 import Base from "../layouts/Base.astro";
+import { matrix } from "../lib/matrix";
 import * as landing from "../lib/landing";
-import { html, inlineHtml } from "../lib/markdown";
+import { cell, html } from "../lib/markdown";
 import { home } from "../lib/pages";
-import { picker } from "../lib/routes";
+import { progress } from "../lib/verified";
+
+const [first, second] = landing.headline.split(/(?<=\.) /);
+const barWidth = 200;
+const fullWidth = progress.total ? (progress.full / progress.total) * barWidth : 0;
+const assumedWidth = progress.total ? (progress.assumed / progress.total) * barWidth : 0;
+const partialWidth = progress.total ? (progress.partial / progress.total) * barWidth : 0;
 ---
 
-<Base page={home} title={`rind: ${landing.headline}`}>
-	<header>
-		<picture>
-			<source srcset="/wordmark.svg" media="(prefers-color-scheme: dark)" />
-			<img src="/wordmark-light.svg" width="280" height="225" alt="rind" />
-		</picture>
-		<h1>{landing.headline}</h1>
-		<p class="subline">{landing.subline}</p>
-	</header>
-
+<Base page={home} title={`rind · ${landing.headline}`}>
 	<main>
-		<section class="claims" aria-label="Claims">
-			{
-				landing.claims.map((claim) => (
-					<article>
-						<h2>
-							<span aria-hidden="true">{claim.icon}</span> <a href={claim.proof}>{claim.title}</a>
-						</h2>
-						<p set:html={inlineHtml(claim.body)} />
-					</article>
-				))
-			}
-		</section>
-
-		<section>
-			<h2>{picker.title}</h2>
-			<nav class="picker">{picker.links.map((l) => <a href={l.href}>{l.label}</a>)}</nav>
-		</section>
-
-		<section>
-			<h2>Switch with an agent</h2>
-			<Fragment set:html={html(landing.agentLead)} />
-			<div class="prompt">
-				<pre><code>{landing.prompt}</code></pre>
-				<CopyButton client:only="svelte" text={landing.prompt} />
+		<header>
+			<div class="pitch">
+				<h1>{first} <span>{second}</span></h1>
+				<p>{landing.subline}</p>
+				<p class="disclosure" set:html={cell(landing.disclosure)} />
+				<a class="progress" href="/verified" aria-label={`Proof progress across ${progress.hosts} benchmark CPUs: ${progress.full} of ${progress.total} audited, ${progress.assumed} of ${progress.total} unaudited`}>
+					<svg class="bar" viewBox={`0 0 ${barWidth} 6`} width={barWidth} height="6" aria-hidden="true">
+						<rect x="0" y="0" width={barWidth} height="6" rx="3" class="track" />
+						{fullWidth > 0 && <rect x="0" y="0" width={fullWidth} height="6" rx="3" class="full" />}
+						{assumedWidth > 0 && <rect x={fullWidth} y="0" width={assumedWidth} height="6" rx="3" class="assumed" />}
+						{partialWidth > 0 && <rect x={fullWidth + assumedWidth} y="0" width={partialWidth} height="6" rx="3" class="partial" />}
+					</svg>
+					<span class="counts">
+						<strong>{progress.full}/{progress.total}</strong> ✓ audited · <strong>{progress.assumed}/{progress.total}</strong> ? unaudited
+					</span>
+				</a>
+				<div class="actions">
+					<a class="primary" href="#proofs">
+						How it’s proven
+						<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+							<path d="M9 2v14m-6-6 6 6 6-6" />
+						</svg>
+					</a>
+					<a class="secondary" href="#start">
+						Use Rind
+						<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+							<path d="M9 2v14m-6-6 6 6 6-6" />
+						</svg>
+					</a>
+				</div>
 			</div>
-			<Fragment set:html={html(landing.agentAfter)} />
+			<Knot />
+		</header>
+
+		<section id="proofs">
+			<div>
+				<div class="label">Formal verification</div>
+				<h2>{landing.proofTitle}</h2>
+				<Fragment set:html={html(landing.explanation)} />
+			</div>
+			<div>
+				<div class="guarantees" set:html={html(landing.guarantees)} />
+				<Fragment set:html={html(landing.caveat)} />
+				<nav class="links" aria-label="Verification">
+					<a href="/verified">Coverage <span aria-hidden="true">→</span></a>
+					<a href="/foundations">Foundations <span aria-hidden="true">→</span></a>
+				</nav>
+			</div>
 		</section>
 
-		<section>
-			<h2>{landing.candorTitle}</h2>
-			<Fragment set:html={html(landing.candor)} />
-			<nav class="picker">{landing.security.map((l) => <a href={l.href}>{l.label}</a>)}</nav>
+		<section id="benchmarks">
+			<div class="label">Benchmarks</div>
+			<h2>How fast is Rind?</h2>
+			<div class="performance" set:html={html(landing.performance)} />
+			<Matrix client:load {...matrix} />
+			<nav class="links" aria-label="Performance">
+				<a href="/benchmarks">Full report <span aria-hidden="true">→</span></a>
+				<a href="/verified">Coverage <span aria-hidden="true">→</span></a>
+				<a href={landing.ref("method")}>Methodology <span aria-hidden="true">↗</span></a>
+				<a href={landing.ref("algorithms")}>Implementations by CPU <span aria-hidden="true">↗</span></a>
+			</nav>
+		</section>
+
+		<section id="start">
+			<div>
+				<div class="label">Get started</div>
+				<h2>{landing.useTitle}</h2>
+				<p>Choose your library, then update <code>[dependencies]</code> in your <code>Cargo.toml</code>.</p>
+				<nav class="links" aria-label="Get started">
+					<a href="/from">All migration guides <span aria-hidden="true">→</span></a>
+					<a href={landing.ref("docs")}>Rust API <span aria-hidden="true">↗</span></a>
+				</nav>
+			</div>
+			<Adapters />
 		</section>
 	</main>
-
 	<footer>
-		<nav>
+		<a href={landing.builtBy.href}>Built by {landing.builtBy.label}</a>
+		<nav aria-label="More links">
 			{landing.footer.map((link) => <a href={link.href}>{link.label}</a>)}
 		</nav>
-		<p>Built by <a href={landing.builtBy.href}>{landing.builtBy.label}</a></p>
 	</footer>
 </Base>
 
 <style>
-	header,
-	main,
-	footer {
-		max-width: 60rem;
-		margin: 0 auto;
-		padding: 0 1.25rem;
+	main, footer {
+		width: var(--page);
+		margin: auto;
+	}
+	header, section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr);
+		gap: 8%;
+		align-items: center;
+		padding-block: clamp(3.5rem, 7vw, 6rem);
 	}
 	header {
-		text-align: center;
-		padding-top: 3rem;
-	}
-	header img {
-		width: 14rem;
-		height: auto;
+		grid-template-columns: 1.17fr 1fr;
+		gap: 0;
+		padding-block: clamp(3rem, 5vw, 5rem) clamp(4rem, 6.8vw, 6rem);
 	}
 	h1 {
-		font-size: clamp(1.5rem, 4vw, 2.25rem);
-		line-height: 1.25;
-		margin: 1rem 0 0.5rem;
-	}
-	.subline {
-		color: var(--muted);
-		font-size: 1.15rem;
+		font-size: clamp(3rem, 5.75vw, 4.8rem);
+		line-height: 1.04;
+		letter-spacing: -0.072em;
+		font-weight: 595;
 		margin: 0;
 	}
-	main > section {
-		margin-top: 3.5rem;
+	h1 span {
+		display: block;
+		color: var(--accent);
 	}
-	h2 {
-		font-size: 1.35rem;
+	.pitch p {
+		color: var(--muted);
+		margin: 1.6rem 0 2rem;
+		max-width: 24em;
+		font-size: clamp(1.1rem, 1.55vw, 1.32rem);
+		line-height: 1.52;
+		letter-spacing: -0.022em;
 	}
-	.claims {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-		gap: 1rem;
+	.pitch .disclosure {
+		margin-top: -1.2rem;
+		margin-bottom: 1.1rem;
+		font-size: 1rem;
 	}
-	.claims article {
+	.progress {
+		display: inline-flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		margin-bottom: 1.8rem;
+		padding: 0.65rem 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 0.65rem;
 		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		padding: 0.25rem 1.25rem 1rem;
-	}
-	.claims h2 {
-		font-size: 1.1rem;
-	}
-	.claims h2 a {
-		color: inherit;
-	}
-	.picker {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-	.picker a {
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		padding: 0.25rem 0.9rem;
+		color: var(--muted);
 		text-decoration: none;
+		font-size: 0.88rem;
+		font-variant-numeric: tabular-nums;
 	}
-	.picker a:hover {
+	.progress:hover {
 		border-color: var(--accent);
 	}
-	.prompt {
-		position: relative;
+	.progress strong {
+		color: var(--fg);
 	}
-	.prompt pre {
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 0.75rem;
-		padding: 1rem 6rem 1rem 1.25rem;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
+	.progress .bar {
+		width: 100%;
+		max-width: 18rem;
+		height: 6px;
+		display: block;
 	}
-	footer {
-		margin-top: 4rem;
-		padding-top: 1.5rem;
-		padding-bottom: 3rem;
-		border-top: 1px solid var(--border);
-		color: var(--muted);
-		text-align: center;
+	.progress .track {
+		fill: var(--border);
 	}
-	footer nav {
+	.progress .full {
+		fill: var(--accent);
+	}
+	.progress .assumed {
+		fill: var(--muted);
+	}
+	.progress .partial {
+		fill: var(--muted);
+		opacity: 0.55;
+	}
+	.actions, nav, footer {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: center;
-		gap: 0.5rem 1.5rem;
+		align-items: center;
+		gap: 0.9rem;
+	}
+	.actions a {
+		display: flex;
+		align-items: center;
+		box-sizing: border-box;
+		border-radius: 0.65rem;
+		height: 3.35rem;
+		gap: 1rem;
+		padding-inline: 1.3rem;
+		font-size: 1rem;
+		font-weight: 550;
+		text-decoration: none;
+	}
+	.primary { background: var(--fg); color: var(--bg); }
+	.primary:hover { background: var(--accent); }
+	.secondary { color: var(--fg); border: 1px solid var(--border); }
+	.secondary:hover { color: var(--accent); border-color: currentColor; }
+	section, footer { border-top: 1px solid var(--border); }
+	.label {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		color: var(--accent);
+		font: 600 0.78rem var(--mono);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		margin-bottom: 1.25rem;
+	}
+	.label::before {
+		content: "";
+		width: 1.75rem;
+		height: 2px;
+		background: currentColor;
+	}
+	h2 {
+		text-wrap: balance;
+		font-size: clamp(2rem, 3.25vw, 2.8rem);
+		letter-spacing: -0.056em;
+		margin: 0;
+	}
+	section :global(p) {
+		color: var(--muted);
+		font-size: 1.08rem;
+		letter-spacing: -0.012em;
+	}
+	#proofs :global(p a) { white-space: nowrap; }
+	#proofs :global(p) { text-wrap: pretty; }
+	section :global(strong) {
+		font-weight: 600;
+	}
+	.links {
+		gap: 0.7rem 1.6rem;
+		margin-top: 1.5rem;
+		font-weight: 580;
+	}
+	.links a, footer a { text-decoration: none; }
+	.links a:hover, footer a:hover { text-decoration: underline; }
+	.links span { margin-left: 0.25rem; }
+	.guarantees {
+		padding: 0.5rem clamp(1.2rem, 2.4vw, 2rem);
+		background: #10291c;
+		color: #e0ebdf;
+		border: 1px solid #25432e;
+		border-radius: 1rem;
+	}
+	.guarantees :global(ul) {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+	.guarantees :global(li) {
+		display: grid;
+		grid-template-columns: 9rem 1fr;
+		gap: 1rem;
+		padding-block: 1.1rem;
+		line-height: 1.45;
+	}
+	.guarantees :global(li + li) { border-top: 1px solid #365041; }
+	.guarantees :global(a) {
+		color: var(--lime);
+		text-decoration: none;
+	}
+	.guarantees :global(a:hover) { text-decoration: underline; }
+	.guarantees :global(a)::after { content: " ↗"; }
+	h3 {
+		font-size: 1.55rem;
+		margin: 0;
+	}
+	#benchmarks { display: block; }
+	.performance :global(p) { margin: 0.55rem 0; }
+	.performance :global(p:first-child) {
+		margin-top: 1.1rem;
+		color: var(--fg);
+		font-size: clamp(1.18rem, 2.1vw, 1.65rem);
+		letter-spacing: -0.03em;
+		line-height: 1.34;
+	}
+	.performance :global(strong) { color: var(--accent); }
+	#start { align-items: start; }
+	footer {
+		justify-content: space-between;
+		padding-block: 2rem;
+		font-size: 0.94rem;
+	}
+	footer nav { gap: 0.65rem 1.5rem; }
+	footer a { color: var(--muted); }
+	@media (max-width: 62rem) {
+		header { padding-block: 3.5rem; }
+		section { gap: 4%; }
+		.guarantees :global(li) { grid-template-columns: 1fr; gap: 0.25rem; }
+		.actions { gap: 0.6rem; }
+		.actions a { padding-inline: 0.8rem; gap: 0.55rem; }
+	}
+	@media (max-width: 52rem) {
+		header, section {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 2.5rem;
+			padding-block: 3.2rem;
+		}
+		header { padding-top: 2.7rem; }
+		h1 { font-size: clamp(2rem, 10.6vw, 4.8rem); }
+		section :global(p) { font-size: 1rem; }
+		.pitch p { margin-block: 1.3rem 1.6rem; }
+	}
+	@media (max-width: 28rem) {
+		.actions a { height: 3rem; font-size: 0.9rem; }
+	}
+	@media (max-width: 22rem) {
+		.actions a { padding-inline: 0.6rem; gap: 0.35rem; }
 	}
 </style>

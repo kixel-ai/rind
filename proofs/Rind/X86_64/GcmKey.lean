@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.AesGcmAny
-public import Rind.X86_64.AeadDispatch
+public import Rind.X86_64.AesGcmApi
+public import Rind.GcmSlices
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale
 
@@ -79,7 +80,7 @@ impl Key {
 
     fn aes_gcm(&self) -> &AesGcm {
         match &self.key.0 {
-            Inner::AesGcm(sealer) => &sealer.key,
+            Inner::AesGcm(expanded) => &expanded.key,
             Inner::ChaCha20Poly1305(_) => unreachable!("`new` expands only AES"),
         }
     }
@@ -223,6 +224,7 @@ The model departs from the Rust in these ways, and adds no axiom:
 -/
 
 namespace rind.x86_64
+open rind.x86_64.aes rind.x86_64.symmetric
 
 /-- `TagLength`. -/
 inductive aead.gcm.TagLength where

@@ -1,36 +1,42 @@
 #!/usr/bin/env bash
-# Copy the vector files rind's tests read from aws-lc, BoringSSL,
-# Wycheproof, CAVP, and CCTV, and RFC 9180's HPKE, RFC 9380's hash-to-curve,
-# RFC 9474's blind RSA, RFC 9497's OPRF, RFC 9591's FROST, RFC 9807's
-# OPAQUE, and the X-Wing and HPKE post-quantum drafts' vectors, into
-# thirdparty/vectors, from the revisions pinned here.
+# Copy the vector files rind's tests and admin/spec-tests read from aws-lc,
+# BoringSSL, Wycheproof, CAVP, and CCTV, and RFC 6979's deterministic ECDSA,
+# RFC 9180's HPKE, and the X-Wing and HPKE post-quantum
+# drafts' vectors, into thirdparty/vectors, from the revisions pinned here.
 # The tests read a small part of each repository, so rind keeps copies of
 # those files rather than submodules. Bump a revision and rerun to update
 # them; each test opens its files by name and fails on a missing one, so a
 # file a test newly reads goes in its list here.
+#
+# JSON, RSP, and TXT vector payloads are stored zstd-compressed (`.zst`) at
+# fixed level 19, single-threaded (`zstd -19 -T1`) for deterministic output.
+# Pass `--check` to verify the committed files match the pinned upstream
+# revisions without modifying the working tree.
 set -euo pipefail
 
-AWS_LC=d313cb9ce0014174205d54dce2fbd70b694afb8f
-BORINGSSL=a003590712db258f80de823b660ee788589c98cf
+check=0
+case "${1:-}" in
+    "") ;;
+    --check) check=1 ;;
+    *) echo "usage: $0 [--check]" >&2; exit 2 ;;
+esac
+if (($# > 1)); then
+    echo "usage: $0 [--check]" >&2
+    exit 2
+fi
+
+command -v zstd >/dev/null || { echo "sync-vectors: zstd not found (try: nix shell nixpkgs#zstd)" >&2; exit 1; }
+
+AWS_LC=aadfbaa4c5d9ca44715cba9848157354c56c21bb
+BORINGSSL=a6b31b98e6b8b0760021cfbfc6a4518965346ee8
 # RFC 9180's repository. hpkewg/hpke's revision of it repeats these vectors
 # unchanged; its edge-case appendix, Markdown only, is copied by hand into
 # rind/src/high/hpke.rs's tests.
 HPKE=b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb
-# RFC 9380's repository, whose `poc/vectors` are its Appendix J and K.
-HASH_TO_CURVE=664b13592116cecc9e52fb192dcde0ade36f904e
-# blind-rsa-signatures 0.19.0, whose JSON holds all four of RFC 9474's
-# vectors; the CFRG draft's repository holds stale ones.
-BLIND_RSA=910a4d905ba27267e7b6be96022fac830ea532a2
-WYCHEPROOF=65ca494727a52944c204441c860b039e6786b99b
+WYCHEPROOF=c0cfeee0654850a5f407628a00381e6e685227cd
 # ctz/cavp mirrors NIST's CAVP sample responses.
 CAVP=0220357e399badc6e9b87e237c428463a00d0992
 CCTV=b88c4b206254ac543df240097e0f1fcc6a664821
-# RFC 9497's repository, whose `poc/vectors/allVectors.json` is its Appendix A.
-VOPRF=5d7d94c8dc7589dc3baa116c1b9c169a7c33ac4e
-# RFC 9591's repository, whose `poc/frost-*.json` are its Appendix E.
-FROST=127452b93acb3094a6f659d059550df5618c2714
-# RFC 9807's repository, whose `poc/vectors/vectors.json` is its Appendix C.
-OPAQUE=78597fc81b7947470eccadedbd5469f8350e52d1
 # draft-connolly-cfrg-xwing-kem's repository, whose `spec/test-vectors.json`
 # is the draft's Appendix C.
 XWING=984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd
@@ -111,6 +117,7 @@ wycheproof_files=(
     testvectors_v1/ecdsa_secp521r1_sha512_p1363_test.json
     testvectors_v1/ecdsa_secp521r1_sha512_test.json
     testvectors_v1/ed25519_test.json
+    testvectors_v1/ed448_test.json
     testvectors_v1/hkdf_sha1_test.json
     testvectors_v1/hkdf_sha256_test.json
     testvectors_v1/hkdf_sha384_test.json
@@ -156,7 +163,6 @@ wycheproof_files=(
     testvectors_v1/pbkdf2_hmacsha256_test.json
     testvectors_v1/pbkdf2_hmacsha384_test.json
     testvectors_v1/pbkdf2_hmacsha512_test.json
-    testvectors_v1/ristretto255_scalar_invert_test.json
     testvectors_v1/rsa_oaep_2048_sha1_mgf1sha1_test.json
     testvectors_v1/rsa_oaep_2048_sha256_mgf1sha256_test.json
     testvectors_v1/rsa_oaep_2048_sha384_mgf1sha384_test.json
@@ -194,6 +200,8 @@ wycheproof_files=(
     testvectors_v1/rsa_signature_8192_sha512_test.json
     testvectors_v1/x25519_asn_test.json
     testvectors_v1/x25519_test.json
+    testvectors_v1/x448_asn_test.json
+    testvectors_v1/x448_test.json
     testvectors_v1/xchacha20_poly1305_test.json
 )
 cavp_files=(
@@ -255,6 +263,7 @@ cavp_files=(
 )
 cctv_files=(
     ML-KEM/README.md
+    RFC6979/README.md
     ed25519/LICENSE
     ML-KEM/intermediate/ML-KEM-1024.txt
     ML-KEM/intermediate/ML-KEM-512.txt
@@ -275,11 +284,75 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../thirdparty/vectors"
 
 # Each refresh writes into `<dir>.new` and swaps it in only once every file
 # arrived, so a failed one leaves the committed copy whole.
+staged=()
+cleanup() {
+    local d
+    for d in "${staged[@]}"; do
+        rm -rf "$d.new"
+    done
+}
+trap cleanup EXIT
+
 stage() {
     rm -rf "$1.new"
     mkdir "$1.new"
+    staged+=("$1")
 }
+
+is_compressed() {
+    case "$1" in
+        *.json | *.rsp | *.txt) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+verify_dir() {
+    local dir=$1 file rel committed expected_list actual_list
+    expected_list=$(mktemp)
+    actual_list=$(mktemp)
+    while IFS= read -r -d '' file; do
+        rel=${file#"$dir.new/"}
+        if is_compressed "$rel"; then
+            committed="$dir/$rel.zst"
+            printf '%s\n' "$rel.zst" >>"$expected_list"
+            if [[ ! -f "$committed" ]]; then
+                echo "sync-vectors: missing $committed" >&2
+                rm -f "$expected_list" "$actual_list"
+                exit 1
+            fi
+            if ! zstd -dc "$committed" | cmp -s "$file" -; then
+                echo "sync-vectors: mismatch in $committed" >&2
+                rm -f "$expected_list" "$actual_list"
+                exit 1
+            fi
+        else
+            committed="$dir/$rel"
+            printf '%s\n' "$rel" >>"$expected_list"
+            if ! cmp -s "$file" "$committed"; then
+                echo "sync-vectors: mismatch in $committed" >&2
+                rm -f "$expected_list" "$actual_list"
+                exit 1
+            fi
+        fi
+    done < <(find "$dir.new" -type f -print0 | sort -z)
+    (cd "$dir" && find . -type f | sed 's|^\./||' | sort) >"$actual_list"
+    sort -o "$expected_list" "$expected_list"
+    if ! diff -u "$expected_list" "$actual_list"; then
+        echo "sync-vectors: file list drift in $dir" >&2
+        rm -f "$expected_list" "$actual_list"
+        exit 1
+    fi
+    rm -f "$expected_list" "$actual_list"
+    rm -rf "$dir.new"
+}
+
 swap() {
+    if ((check)); then
+        verify_dir "$1"
+        return
+    fi
+    find "$1.new" -type f \( -name '*.json' -o -name '*.rsp' -o -name '*.txt' \) -print0 |
+        xargs -0 -r -n 1 zstd -19 -T1 --rm -q
     rm -rf "$1"
     mv "$1.new" "$1"
 }
@@ -304,50 +377,19 @@ fetch ctz/cavp "$CAVP" cavp "${cavp_files[@]}"
 fetch C2SP/CCTV "$CCTV" cctv "${cctv_files[@]}"
 
 # The 5.9 MB file holds every mode; rind keeps base mode, one vector per
-# line, short of X448 (KEM 0x0021), which it does not offer.
+# line.
 stage rfc9180
 curl --fail --silent --show-error --location \
     "https://raw.githubusercontent.com/cfrg/draft-irtf-cfrg-hpke/$HPKE/test-vectors.json" |
-    jq -c '.[] | select(.mode == 0 and .kem_id != 33)' >rfc9180.new/test-vectors.json
+    jq -c '.[] | select(.mode == 0)' >rfc9180.new/test-vectors.json
 swap rfc9180
 
-# The suites rind offers and the expand_message_xmd vectors, renamed without
-# the colons Windows cannot check out.
-stage rfc9380
-for file in P256_XMD:SHA-256_SSWU_RO_ P384_XMD:SHA-384_SSWU_RO_ P521_XMD:SHA-512_SSWU_RO_ \
-    expand_message_xmd_SHA256_38 expand_message_xmd_SHA256_256 expand_message_xmd_SHA512_38; do
-    curl --fail --silent --show-error --location --output "rfc9380.new/${file//:/_}.json" \
-        "https://raw.githubusercontent.com/cfrg/draft-irtf-cfrg-hash-to-curve/$HASH_TO_CURVE/poc/vectors/$file.json"
-done
-swap rfc9380
+# The RFC's text, whose Appendix A.2 the spec tests parse.
+stage rfc6979
+curl --fail --silent --show-error --location --output rfc6979.new/rfc6979.txt \
+    https://www.rfc-editor.org/rfc/rfc6979.txt
+swap rfc6979
 
-stage rfc9474
-curl --fail --silent --show-error --location --output rfc9474.new/test-vectors.json \
-    "https://raw.githubusercontent.com/jedisct1/rust-blind-rsa-signatures/$BLIND_RSA/tests/test_vectors_rfc9474.json"
-swap rfc9474
-
-# The OPRF and VOPRF modes of the suites rind offers, short of decaf448 and
-# the POPRF mode.
-stage rfc9497
-curl --fail --silent --show-error --location \
-    "https://raw.githubusercontent.com/cfrg/draft-irtf-cfrg-voprf/$VOPRF/poc/vectors/allVectors.json" |
-    jq '[.[] | select(.mode != 2 and .identifier != "decaf448-SHAKE256")]' >rfc9497.new/allVectors.json
-swap rfc9497
-
-# The suites rind offers, short of Ed448 and secp256k1.
-stage rfc9591
-for suite in ed25519-sha512 ristretto255-sha512 p256-sha256; do
-    curl --fail --silent --show-error --location --output "rfc9591.new/frost-$suite.json" \
-        "https://raw.githubusercontent.com/cfrg/draft-irtf-cfrg-frost/$FROST/poc/frost-$suite.json"
-done
-swap rfc9591
-
-# The groups rind offers, short of curve25519.
-stage rfc9807
-curl --fail --silent --show-error --location \
-    "https://raw.githubusercontent.com/cfrg/draft-irtf-cfrg-opaque/$OPAQUE/poc/vectors/vectors.json" |
-    jq '[.[] | select(.config.Group != "curve25519")]' >rfc9807.new/vectors.json
-swap rfc9807
 # X-Wing's three vectors, as the draft's repository holds them.
 fetch dconnolly/draft-connolly-cfrg-xwing-kem "$XWING" xwing spec/test-vectors.json
 

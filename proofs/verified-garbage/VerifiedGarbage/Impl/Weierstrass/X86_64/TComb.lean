@@ -75,6 +75,13 @@ structure TCombCfg where
   during window `j`'s addition (`TCombCfg.combJP`), where that code is
   eligible (`TCombCfg.pipeOk`). -/
   pipe : Bool := false
+  /-- The function of the products of what the comb with Jacobian additions
+  runs once, after its loop (`coldMod`), if any. -/
+  coldFn : Option String := none
+  /-- The function the comb with Jacobian additions calls to select an
+  entry (`TCombCfg.withSel`), if any, so that its code is there once: else
+  each selection is written out. -/
+  selFn : Option String := none
 
 /-- The accumulators of the selection: `xmm0`, `xmm1`, …, sixteen bytes of the
 entry each. -/
@@ -92,19 +99,20 @@ def winByte (d : Nat) : MemOp := { base := .rdi, index := some .rcx, disp := d }
 /-- `rax = Σ_{i<k} b_i 2^i` for the bytes `b_i` at `rdi + rcx + d + i`, by
 Horner's rule from the top, through `rdx`. -/
 def hornerBits : Nat → Nat → List Instr
-  | _, 0 => [.mov32 .rax (.imm 0)]
+  | _, 0 => [.alu32 .xor .rax (.reg .rax)]
   | d, k + 1 => hornerBits (d + 1) k ++ [.alu .add .rax (.reg .rax), .movzx8 .rdx (winByte d),
       .alu .add .rax (.reg .rdx)]
 
 /-- From the window `v` in `rax`: `|v - H|` into `rax` and `r8`, through `rdx`. -/
 def magnitudeH (H : Nat) : List Instr :=
   [.alu .sub .rax (.imm (BitVec.ofNat 32 H)), .mov .rdx (.reg .rax), .shift .shr .rdx 63,
-    .mov32 .r8 (.imm 0), .alu .sub .r8 (.reg .rdx), .alu .xor .rax (.reg .r8), .alu .sub .rax (.reg .r8),
+    .alu32 .xor .r8 (.reg .r8), .alu .sub .r8 (.reg .rdx), .alu .xor .rax (.reg .r8), .alu .sub .rax (.reg .r8),
     .mov .r8 (.reg .rax)]
 
 /-- `rcx` all ones if `r8 = v`, else zero (`v < 2^31`). -/
 def eqMask (v : Nat) : List Instr :=
-  [.mov32 .rcx (.imm (BitVec.ofNat 32 v)), .alu .xor .rcx (.reg .r8), .alu .cmp .rcx (.imm 1),
+  if v = 0 then [.mov .rcx (.reg .r8), .alu .cmp .rcx (.imm 1), .alu .sbb .rcx (.reg .rcx)]
+  else [.mov32 .rcx (.imm (BitVec.ofNat 32 v)), .alu .xor .rcx (.reg .r8), .alu .cmp .rcx (.imm 1),
     .alu .sbb .rcx (.reg .rcx)]
 
 /-- `[o] = [a]` for a point. -/
@@ -191,10 +199,10 @@ and `Z = R` unless it is, through `rax`, `rcx` and `rdx`. -/
 def selOne : List Instr :=
   [.mov .rcx (.reg .r8), .alu .cmp .rcx (.imm 1), .alu .sbb .rcx (.reg .rcx)] ++
   (List.range K.M.n).flatMap (fun i =>
-    [.movImm64 .rax (wordOf K.one i), .alu .and .rax (.reg .rcx), .alu .or .rax (.mem (sc (K.E.y + 8 * i))),
+    [Mont.X86_64.wordLoad (wordOf K.one i).toNat, .alu .and .rax (.reg .rcx), .alu .or .rax (.mem (sc (K.E.y + 8 * i))),
       .store (sc (K.E.y + 8 * i)) .rax]) ++
   .alu .xor .rcx (.imm (-1)) :: (List.range K.M.n).flatMap fun i =>
-    [.movImm64 .rax (wordOf K.one i), .alu .and .rax (.reg .rcx), .store (sc (K.E.z + 8 * i)) .rax]
+    [Mont.X86_64.wordLoad (wordOf K.one i).toNat, .alu .and .rax (.reg .rcx), .store (sc (K.E.z + 8 * i)) .rax]
 
 /-- The entry of table `rbx` for the magnitude in `r8` into `E`. -/
 def select : List Instr := K.selSetup ++ K.selPassV ++ K.selOne
@@ -251,7 +259,7 @@ def zw : Nat := (K.w * K.J - K.kbytes + 7) / 8
 `w J`, in words), and the counter. -/
 def init : List Instr :=
   setConst K.M.n K.A.x K.start.1 ++ setConst K.M.n K.A.y K.start.2 ++ setConst K.M.n K.A.z K.one ++
-    .mov32 .rax (.imm 0) :: (List.range K.zw).map (fun i => .store (sc (K.bits + K.kbytes + 8 * i)) .rax) ++
+    .alu32 .xor .rax (.reg .rax) :: (List.range K.zw).map (fun i => .store (sc (K.bits + K.kbytes + 8 * i)) .rax) ++
     [.mov32 .rbx (.imm (BitVec.ofNat 32 K.J))]
 
 /-- `[k]G` into `A`. -/

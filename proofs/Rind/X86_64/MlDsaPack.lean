@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.MlDsaRoutines
-public import Rind.X86_64.MlKemCoding
+public import Rind.X86_64.Blockwise
+public import Rind.Loop
 public import Rind.MlDsaCoding
 @[expose] public section
 
@@ -17,13 +18,15 @@ encodings (`Rind.MlDsaCoding`):
   through s2n-bignum's unpacking; `ntt_all_spec` transforms each polynomial.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaPack
 
-open MlKemCoding MlDsaRoutines
+open rind.Loop MlDsaRoutines
 
 /-! ## Coefficient order -/
 

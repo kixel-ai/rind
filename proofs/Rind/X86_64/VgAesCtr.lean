@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Generated.VgAesCtr
 public import Rind.X86_64.AesKey
 public import Rind.VgAes
 public import VerifiedGarbage.Spec.Ctr.Contract
@@ -8,25 +9,54 @@ import VerifiedGarbage.Proof.AesCtr.Inc
 
 open Aeneas Aeneas.Std Result rind.vale rind.spec
 
+/- The Rust dispatch, argument layout and return conversion at the FFI boundary.
+
+```rust
+    pub(crate) fn vg_schedule(&self) -> (*const [u8; 240], usize) {
+        let rounds = match self {
+            Self::Aes128(_) => 10,
+            Self::Aes192(_) => 12,
+            Self::Aes256(_) => 14,
+        };
+        (self.as_aes_key().cast(), rounds)
+    }
+
+    pub(crate) fn as_aes_key(&self) -> *const u8 {
+        match self {
+            Self::Aes128(a128) => (a128 as *const AesKey128).cast(),
+            Self::Aes192(a192) => (a192 as *const AesKey192).cast(),
+            Self::Aes256(a256) => (a256 as *const AesKey256).cast(),
+        }
+    }
+
+fn vg_ctr128(key: &HwKey, _: HaveVaesForVgAesCtr, mut ctr: [u8; 16], run: &mut [[u8; 16]]) {
+    let (schedule, rounds) = key.vg_schedule();
+    let mut scratch = Scratch::<272>::new();
+    // SAFETY: `schedule` is 240 readable bytes holding the FIPS 197 key
+    // schedule for `rounds` rounds, 10, 12, or 14 (`HwKey::vg_schedule`);
+    // `ctr`, `run`, and `scratch` are distinct Rust objects of 16 bytes,
+    // `run.len()` blocks, and 2176 bytes, none of which overlaps another,
+    // `schedule`, or the stack below the return address. The token
+    // proves the CPU has AVX, SSSE3, AES-NI, AVX2, and VAES.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" vg_aes_ctr_vaes(
+            schedule,
+            rounds,
+            &mut ctr,
+            run.as_mut_ptr(),
+            run.len(),
+            scratch.as_mut_ptr(),
+        ))
+    }
+}
+
+```
+-/
+
 namespace rind.x86_64
+open rind.x86_64.aes
 
-/-- The round count `HwKey::vg_schedule` passes, selected by the key variant. -/
-def vgCtrRounds : low.x86_64.aes.HwKey → Nat
-  | .Aes128 _ => 10
-  | .Aes192 _ => 12
-  | .Aes256 _ => 14
-
-/-- `vg_aes_ctr_vaes` meets `aesContract`. The Rust wrapper passes a uniquely
-borrowed run, a local copy of the counter and 2176 bytes of scratch, and a
-shared 240-byte schedule whose first `16 * (rounds + 1)` bytes its theorem
-interprets as `Aes.KeySchedule`. The CPU token supplies the instruction
-features. The wrapper discards VG's updated counter.
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Aes/X86_64/FinalScrub.lean#L112
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesCtr/X86_64.lean#L21
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/AesCtr32/X86_64.lean#L17
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Aes/X86_64/Variant.lean#L311
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Ctr/Contract.lean#L57 -/
-axiom vg_aes_ctr_vaes_spec (k : low.x86_64.aes.HwKey)
+theorem vg_aes_ctr_vaes_spec (k : low.x86_64.aes.HwKey)
     (token : low.x86_64.cpu.HaveVaesForVgAesCtr) (ctr : Std.Array U8 16#usize)
     (blocks : Slice (Std.Array U8 16#usize)) (key : List VG.Byte)
     (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32)
@@ -35,7 +65,19 @@ axiom vg_aes_ctr_vaes_spec (k : low.x86_64.aes.HwKey)
     (hn : 16 * blocks.length < 2 ^ 64) :
     low.x86_64.aes_ctr.vg_ctr128 k token ctr blocks ⦃ result =>
       result.val.map (fun b => bvs b.val) =
-        VG.Spec.Ctr.crypt (VG.Spec.Cbc.aes key) (bvs ctr.val) (blocks.val.map fun b => bvs b.val) ⦄
+        VG.Spec.Ctr.crypt (VG.Spec.Cbc.aes key) (bvs ctr.val) (blocks.val.map fun b => bvs b.val) ⦄ := by
+  apply WP.spec_mono (vg_aes_ctr_vaes_ffi k token ctr blocks hn (by
+    intro p r c d n s m h
+    change r.toNat = 10 ∨ r.toNat = 12 ∨ r.toNat = 14
+    rw [h]
+    cases k <;> simp [vgCtrRounds]))
+  rintro result ⟨p, c, d, s, m, m', r, n, hrounds, _, hbytes, hc, hd, hout, post⟩
+  have sched : VG.Spec.Aes.KeySchedule m p r.toNat key := by
+    refine ⟨hk, hrounds.trans hr, hbytes.trans ?_⟩
+    cases k <;> exact hs
+  have he := (post key sched).1
+  rw [hc, hd, hout] at he
+  exact he
 
 private theorem vgCounters_ofNat (t : Nat) (len : Nat) :
     VG.Spec.Ctr.counters (be128 t) len = (List.range len).map (fun j => be128 (t + j)) := by

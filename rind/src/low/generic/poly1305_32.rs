@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! Poly1305 in five 26-bit limbs held in `u32`s, for the portable backend on
-//! the 32-bit cores build.rs selects it for (`rind_poly1305_32`). Each limb
+//! the 32-bit cores build.rs selects it for (`rind_poly1305_32`), and for
+//! `aead::Sealer` on other 32-bit targets without NEON. Each limb
 //! product is one 32x32->64-bit multiply, which a 32-bit core does in one or
 //! two instructions (`mull` and `muluh` on Xtensa), where HACL*'s 26-bit
 //! limbs, which `portable::mac_poly1305` keeps in `u64`s, take 64-bit
@@ -18,7 +19,7 @@
 //! choice between `h` and `h - p` is a mask. Its time depends on no secret on
 //! a core whose 32x32->64-bit multiply takes the same time for every operand,
 //! which the ESP32-S3's is assumed to, since nobody documents its timing
-//! (PLATFORMS.md). Where that multiply ends early, is missing, or is
+//! (docs/platforms.md). Where that multiply ends early, is missing, or is
 //! a library call, `rind_mul16` (see build.rs) builds each limb product from
 //! 16-bit halves (`generic::mul16`): a 32-bit `mul` on the Cortex-M0, the same
 //! `mul` with bit 31 set on ARMv4T and ARMv5TE so the early-out takes its long
@@ -26,7 +27,7 @@
 //! Those cores keep HACL*'s until a board times this one faster there, so
 //! only `admin/ct-vartime` builds that path today. MIPS and 32-bit PowerPC
 //! are not in that list: this widening multiply is what they would run, and
-//! it can finish early (PLATFORMS.md).
+//! it can finish early (docs/platforms.md).
 //!
 //! Xtensa sums in `u32` halves (`reduce_split`, `add_s_split`), since LLVM
 //! adds two `u64`s there with a branch on the carry (UPSTREAM.md, "The esp
@@ -505,7 +506,7 @@ fn dot(a: [u32; 5], b: [u32; 5]) -> u64 {
 /// is not set there: that `mullw` is the instruction that finishes early, and
 /// a sequence that holds the early exit off was not checked. 32-bit `mips`
 /// is the same choice. Rust 1.98.1 ships no prebuilt MIPS standard library,
-/// so that codegen was not checked. See PLATFORMS.md.
+/// so that codegen was not checked. See docs/platforms.md.
 // Xtensa's `reduce_split` multiplies directly, so it has no use for this.
 #[cfg(all(not(rind_mul16), any(not(rind_poly1305_split), test)))]
 #[inline(always)]
@@ -817,9 +818,19 @@ mod tests {
             ct::secret_slice(&mut key);
             ct::secret_slice(at);
             let (key, msg) = (&key, &*at);
-            let mut want = crate::low::generic::poly1305::Poly1305::new(key);
-            want.add_bytes(msg);
-            let want = ct::into_public(want.finish());
+            // The 64-bit-limb Poly1305 ships only on 64-bit targets. A 32-bit
+            // one, such as PowerPC, builds its `u64` carries from compares
+            // and branches, so there it reads public copies.
+            let want = {
+                let (mut key, mut msg) = (*key, msg.to_vec());
+                if cfg!(target_pointer_width = "32") {
+                    ct::public_slice(&mut key);
+                    ct::public_slice(&mut msg);
+                }
+                let mut want = crate::low::generic::poly1305::Poly1305::new(&key);
+                want.add_bytes(&msg);
+                ct::into_public(want.finish())
+            };
 
             // HACL*'s builds only where the portable backend's dependencies
             // do.

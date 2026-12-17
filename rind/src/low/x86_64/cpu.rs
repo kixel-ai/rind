@@ -4,6 +4,12 @@
 use core::arch::x86_64::*;
 use core::sync::atomic::{AtomicU32, Ordering};
 
+use super::cpuid::{
+    self, ADX, AES, AVX, AVX_IFMA, AVX2, AVX512BW, AVX512DQ, AVX512F, AVX512FP16, AVX512IFMA,
+    AVX512VBMI, AVX512VBMI2, AVX512VL, BMI1, BMI2, FAMILY_1AH, FAMILY_19H, INTEL, MOVBE, NAMED,
+    PCLMULQDQ, POPCNT, Registers, SHA, SSE41, SSSE3, VAES, VPCLMULQDQ, registers,
+};
+
 pub(crate) fn enter_cpu_state() -> u32 {
     // DOIT: "Data Operand Independent Timing" -- turning this on
     // is under kernel control, because MSRs are privileged.
@@ -31,77 +37,87 @@ pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
 }
 
 #[target_feature(enable = "avx,avx2")]
+#[inline(never)]
 unsafe fn zero_bytes_avx2(ptr: *mut u8, len: usize) {
-    // Typed so rustc sees a 256-bit register written and ends the function
-    // with `vzeroupper`, sparing the SSE code that runs next a transition.
+    // A typed output tells rustc to emit vzeroupper before returning.
     let _zero: __m256i;
-    // SAFETY: writes to `len` bytes at `ptr`, which the caller guarantees
+    // SAFETY: each unsigned guard admits only a full store in the caller's
+    // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {
         core::arch::asm!(
-            "       vpxor   {zero}, {zero}, {zero}",
-            // by-32 loop
-            "   2:  cmp {len}, 32",
-            "       jl  3f",
-            "       vmovdqu [{ptr}], {zero}",
-            "       add {ptr}, 32",
-            "       sub {len}, 32",
-            "       jmp 2b",
-            // by-8 loop
-            "   3:  cmp {len}, 8",
-            "       jl  4f",
-            "       mov qword ptr [{ptr}], 0",
-            "       add {ptr}, 8",
-            "       sub {len}, 8",
-            "       jmp 3b",
-            // by-1 loop
-            "   4:  sub {len}, 1",
-            "       jl  5f",
-            "       mov byte ptr [{ptr}], 0",
-            "       add {ptr}, 1",
-            "       jmp 4b",
-            "   5:  ",
-
-            ptr = inout(reg) ptr => _,
-            len = inout(reg) len => _,
-
-            zero = out(ymm_reg) _zero,
-        )
+            "vpxor ymm0, ymm0, ymm0",
+            "xor eax, eax",
+            "cmp rsi, 32",
+            "jb 3f",
+            "2: vmovdqu [rdi], ymm0",
+            "add rdi, 32",
+            "sub rsi, 32",
+            "cmp rsi, 32",
+            "jae 2b",
+            "3:",
+            "cmp rsi, 8",
+            "jb 5f",
+            "4: mov [rdi], rax",
+            "add rdi, 8",
+            "sub rsi, 8",
+            "cmp rsi, 8",
+            "jae 4b",
+            "5:",
+            "cmp rsi, 1",
+            "jb 7f",
+            "6: mov [rdi], al",
+            "add rdi, 1",
+            "sub rsi, 1",
+            "cmp rsi, 1",
+            "jae 6b",
+            "7:",
+            inout("rdi") ptr => _,
+            inout("rsi") len => _,
+            out("rax") _,
+            out("ymm0") _zero,
+            options(nostack),
+        );
     }
 }
 
+#[inline(never)]
 unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
-    // SAFETY: writes to `len` bytes at `ptr`, which the caller guarantees
+    // SAFETY: each unsigned guard admits only a full store in the caller's
+    // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {
         core::arch::asm!(
-            "       pxor    {zero}, {zero}",
-            // by-16 loop
-            "   2:  cmp {len}, 16",
-            "       jl  3f",
-            "       movdqu  [{ptr}], {zero}",
-            "       add {ptr}, 16",
-            "       sub {len}, 16",
-            "       jmp 2b",
-            // by-8 loop
-            "   3:  cmp {len}, 8",
-            "       jl  4f",
-            "       mov qword ptr [{ptr}], 0",
-            "       add {ptr}, 8",
-            "       sub {len}, 8",
-            "       jmp 3b",
-            // by-1 loop
-            "   4:  sub {len}, 1",
-            "       jl  5f",
-            "       mov byte ptr [{ptr}], 0",
-            "       add {ptr}, 1",
-            "       jmp 4b",
-            "   5:  ",
-
-            ptr = inout(reg) ptr => _,
-            len = inout(reg) len => _,
-
-            // clobbers
-            zero = out(xmm_reg) _,
-        )
+            "pxor xmm0, xmm0",
+            "xor eax, eax",
+            "cmp rsi, 16",
+            "jb 3f",
+            "2: movdqu [rdi], xmm0",
+            "add rdi, 16",
+            "sub rsi, 16",
+            "cmp rsi, 16",
+            "jae 2b",
+            "3:",
+            "cmp rsi, 8",
+            "jb 5f",
+            "4: mov [rdi], rax",
+            "add rdi, 8",
+            "sub rsi, 8",
+            "cmp rsi, 8",
+            "jae 4b",
+            "5:",
+            "cmp rsi, 1",
+            "jb 7f",
+            "6: mov [rdi], al",
+            "add rdi, 1",
+            "sub rsi, 1",
+            "cmp rsi, 1",
+            "jae 6b",
+            "7:",
+            inout("rdi") ptr => _,
+            inout("rsi") len => _,
+            out("rax") _,
+            out("xmm0") _,
+            options(nostack),
+        );
     }
 }
 
@@ -112,11 +128,11 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
 #[inline(never)]
 pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    // The HOL precondition fixes all 64 bits, including on the empty path.
+    // The Lean precondition fixes all 64 bits, including on the empty path.
     let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/hol-light/x86_64/ct_compare_bytes.ml` is of one copy.
+    // `proofs/Rind/X86_64/CompareAsm.lean` is of one copy.
     unsafe {
         core::arch::asm!(
             "   2: cmp   rdx, 0",
@@ -151,7 +167,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
     let (a, b) = (u128::from_ne_bytes(*a), u128::from_ne_bytes(*b));
     let diff: u64;
     // SAFETY: register-only arithmetic, proven in
-    // `proofs/hol-light/x86_64/ct_compare_16.ml`.
+    // `proofs/Rind/X86_64/CompareAsm.lean`.
     unsafe {
         core::arch::asm!(
             "xor rax, rdx",
@@ -406,6 +422,17 @@ impl HaveIfmaForCurve25519 {
     }
 }
 
+/// Proof that the CPU has what rind's 4-lane AVX-512 IFMA Ed448 kernels run:
+/// AVX, AVX2, AVX-512 F, DQ, VL, and IFMA.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveIfmaForCurve448(());
+
+impl HaveIfmaForCurve448 {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AVX2 | AVX512F | AVX512DQ | AVX512VL | AVX512IFMA).then_some(Self(()))
+    }
+}
+
 /// Token type reflecting the check for CPU features needed for SHA1 using SHA-NI,
 /// and the SSSE3 and SSE4.1 its rounds also use
 ///
@@ -475,9 +502,9 @@ impl HaveAvx2 {
         }
     }
 
-    /// Select AVX2 for edwards25519's constant-time multiplication without
-    /// ADX and on AMD's family 19h without AVX-512. The latter covers Zen 3
-    /// and Zen 4 with AVX-512 hidden by a hypervisor.
+    /// Select AVX2 for edwards25519 point arithmetic without ADX and on
+    /// AMD's family 19h without AVX-512. The latter covers Zen 3 and Zen 4
+    /// with AVX-512 hidden by a hypervisor.
     pub(crate) fn check_edwards25519() -> Option<Self> {
         let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));
         fastest.then(Self::check).flatten()
@@ -503,48 +530,43 @@ impl HaveAvx512Vl {
 pub(crate) struct HaveIfmaForVgChaCha20Poly1305(());
 
 impl HaveIfmaForVgChaCha20Poly1305 {
+    const IFMA: u32 = AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA;
+
+    #[cfg(test)]
     pub(crate) fn check() -> Option<Self> {
-        has(AVX | AVX2 | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
+        has(Self::IFMA).then_some(Self(()))
     }
 
-    /// As [`check`](Self::check), but not for a seal of fewer than 800 bytes
-    /// on AMD's family 19h: of its CPUs only Zen 4 has AVX-512 IFMA, and
-    /// there aws-lc's AVX2 one pass seals those faster, by up to 1.14x (see
-    /// [`runs_vg`]).
+    /// Select the IFMA seal where it is faster than the AVX2 seal.
     pub(crate) fn check_seal(len: usize) -> Option<Self> {
-        if runs_vg(has(FAMILY_19H), len, 800) {
-            Self::check()
-        } else {
-            None
-        }
+        runs_vg(features(), len, true).then_some(Self(()))
     }
 
-    /// As [`check_seal`](Self::check_seal), for an open of fewer than 512
-    /// bytes.
+    /// Select the IFMA open where it is faster than the AVX2 open.
     pub(crate) fn check_open(len: usize) -> Option<Self> {
-        if runs_vg(has(FAMILY_19H), len, 512) {
-            Self::check()
-        } else {
-            None
-        }
+        runs_vg(features(), len, false).then_some(Self(()))
     }
 }
 
-/// Whether VG's ChaCha20-Poly1305 runs a message of `len` bytes, where it
-/// runs none on AMD's family 19h below `vg_from`. In `bench` runs on a Zen 4
-/// EPYC 9V74, VG's routines under rind's glue took 1.07 to 1.04 of aws-lc's
-/// AVX2 routine's time sealing 32 to 512 bytes and 1.05 to 1.11 opening up to
-/// 256, and 0.99 and 0.90 at 1200, so from there they run. A sweep of 16 to
-/// 16384 bytes put VG at 1.03 to 1.14 of aws-lc's through 320 bytes, both
-/// ways, but at 0.90 to 0.92 sealing 384 to 448 bytes, and opening at 1.06 to
-/// 1.13 to 448 and 0.78 to 1.00 from 512 but for 992 to 1088, up to 1.11;
-/// sealing from 800 bytes it took 0.78 to 1.05. The two codes' costs step at
-/// different blocks, which makes the crossover ragged; each limit leaves the
-/// benchmark's sizes on the faster side. Every other CPU with AVX-512 IFMA
-/// runs VG's at every length: on Granite Rapids and Zen 5 it matched or beat
-/// aws-lc's at each size measured.
-fn runs_vg(family_19h: bool, len: usize, vg_from: usize) -> bool {
-    !family_19h || len >= vg_from
+/// Select VG at the short-message crossovers in kixel-ai/rind#1526.
+/// Share the shorter cutoff across the two measured Intel generations.
+/// Keep VG if the CPU family is unknown or the AVX2 one pass cannot run.
+fn runs_vg(features: u32, len: usize, seal: bool) -> bool {
+    const IFMA: u32 = HaveIfmaForVgChaCha20Poly1305::IFMA;
+    if features & IFMA != IFMA {
+        return false;
+    }
+    const ONE_PASS_AVX2: u32 = AVX2_KERNELS | SSE41;
+    if features & ONE_PASS_AVX2 != ONE_PASS_AVX2 {
+        return true;
+    }
+    let (seal_from, open_from) = match features & (INTEL | FAMILY_19H | FAMILY_1AH) {
+        INTEL => (705, 449),
+        FAMILY_19H => (865, 577),
+        FAMILY_1AH => (321, 321),
+        _ => return true,
+    };
+    len >= if seal { seal_from } else { open_from }
 }
 
 /// Proof that the CPU has AES-NI and PCLMULQDQ, and the SSSE3 and SSE4.1
@@ -619,7 +641,7 @@ impl HaveBmi2Adx {
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's BMI2 and ADX P-256
-/// routines and P-384 `d·G` run: BMI2, ADX, AVX, and AVX2.
+/// and P-384 routines run: BMI2, ADX, AVX, and AVX2.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAdxForVg(());
 
@@ -677,36 +699,8 @@ pub(crate) fn is_intel() -> bool {
     has(INTEL)
 }
 
-const AES: u32 = 1 << 0;
-const VAES: u32 = 1 << 1;
-const PCLMULQDQ: u32 = 1 << 2;
-const VPCLMULQDQ: u32 = 1 << 3;
-const BMI2: u32 = 1 << 4;
-const ADX: u32 = 1 << 5;
-const POPCNT: u32 = 1 << 6;
-const SSSE3: u32 = 1 << 7;
-const AVX: u32 = 1 << 8;
-const AVX2: u32 = 1 << 9;
-const AVX512F: u32 = 1 << 10;
-const AVX512BW: u32 = 1 << 11;
-const AVX512VL: u32 = 1 << 12;
-const AVX512VBMI: u32 = 1 << 13;
-const AVX512VBMI2: u32 = 1 << 14;
-const SHA: u32 = 1 << 15;
-const SSE41: u32 = 1 << 16;
-const MOVBE: u32 = 1 << 17;
-const AVX512DQ: u32 = 1 << 18;
-const AVX512IFMA: u32 = 1 << 19;
-const BMI1: u32 = 1 << 20;
-const AVX512FP16: u32 = 1 << 22;
-const AVX_IFMA: u32 = 1 << 24;
-const INTEL: u32 = 1 << 30;
-/// AMD's family 19h (Zen 3 and 4), by CPUID leaf 1's family and vendor.
-const FAMILY_19H: u32 = 1 << 21;
-/// AMD's family 1Ah (Zen 5), likewise.
-const FAMILY_1AH: u32 = 1 << 23;
 /// AMD's Zen 5 Granite Ridge die (family 1Ah model 44h: Ryzen 9000
-/// desktops, Fire Range laptops, and EPYC 4005), likewise.
+/// desktops, Fire Range laptops, and EPYC 4005), by CPUID leaf 1 and vendor.
 const DESKTOP_ZEN5: u32 = 1 << 26;
 /// Intel's Coffee Lake U0, by CPUID leaf 1's processor signature and vendor.
 const COFFEE_LAKE_U0: u32 = 1 << 25;
@@ -755,8 +749,6 @@ fn detect_once() -> u32 {
 /// `RIND_CPU_DISABLE_<name>` takes without its dots.
 macro_rules! named {
     ($($bit:ident: $name:tt),+ $(,)?) => {
-        const NAMED: &[(u32, &str)] = &[$(($bit, $name)),+];
-
         /// Those the target enables at compile time, which every CPU that
         /// runs the binary has, as `is_x86_feature_detected!` also reports.
         const ENABLED: u32 = 0 $(| if cfg!(target_feature = $name) { $bit } else { 0 })+;
@@ -769,31 +761,7 @@ macro_rules! named {
     };
 }
 
-named! {
-    AES: "aes",
-    VAES: "vaes",
-    PCLMULQDQ: "pclmulqdq",
-    VPCLMULQDQ: "vpclmulqdq",
-    BMI1: "bmi1",
-    BMI2: "bmi2",
-    ADX: "adx",
-    POPCNT: "popcnt",
-    SSSE3: "ssse3",
-    SSE41: "sse4.1",
-    AVX: "avx",
-    AVX2: "avx2",
-    AVX512F: "avx512f",
-    AVX512DQ: "avx512dq",
-    AVX512IFMA: "avx512ifma",
-    AVX_IFMA: "avxifma",
-    AVX512BW: "avx512bw",
-    AVX512VL: "avx512vl",
-    AVX512VBMI: "avx512vbmi",
-    AVX512VBMI2: "avx512vbmi2",
-    AVX512FP16: "avx512fp16",
-    SHA: "sha",
-    MOVBE: "movbe",
-}
+cpuid::for_each_named_feature!(named);
 
 fn detect() -> u32 {
     // Valgrind runs ADX instructions but hides them from `cpuid`
@@ -823,141 +791,17 @@ fn detect() -> u32 {
         .fold(vendor, |features, &(bit, _)| features | bit)
 }
 
-/// The `cpuid` and `xgetbv` registers that name the features rind tests for.
-#[derive(Clone, Copy, Default)]
-struct Registers {
-    intel: bool,
-    amd: bool,
-    /// Leaf 1's EAX, which holds the CPU's family, or zero where the CPU has
-    /// no leaf 1.
-    eax1: u32,
-    /// Leaf 1's ECX, or zero where the CPU has no leaf 1.
-    ecx1: u32,
-    /// Leaf 7's EBX, ECX, and EDX, and subleaf 1's EAX, or zero where the
-    /// CPU has no leaf 7, or for subleaf 1, no subleaf 1.
-    ebx7: u32,
-    ecx7: u32,
-    edx7: u32,
-    eax7_1: u32,
-    /// XCR0, or `None` where the OS has not enabled `xgetbv`.
-    xcr0: Option<u64>,
-}
-
-/// Reads the registers `decode` reads.
-#[allow(
-    unused_unsafe,
-    reason = "`__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV"
-)]
-fn registers() -> Registers {
-    let mut found = Registers::default();
-    // An SGX enclave cannot trust `cpuid`, so `std` reports nothing there.
-    if cfg!(target_env = "sgx") {
-        return found;
-    }
-    // SAFETY: every x86_64 CPU has `cpuid`, and no leaf past the highest it
-    // reports is read.
-    let leaf0 = unsafe { __cpuid(0) };
-    // "GenuineIntel", spread over ebx, edx, and ecx.
-    found.intel = (leaf0.ebx, leaf0.edx, leaf0.ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e);
-    // "AuthenticAMD".
-    found.amd = (leaf0.ebx, leaf0.edx, leaf0.ecx) == (0x6874_7541, 0x6974_6e65, 0x444d_4163);
-    if leaf0.eax >= 1 {
-        // SAFETY: as above.
-        let leaf1 = unsafe { __cpuid(1) };
-        (found.eax1, found.ecx1) = (leaf1.eax, leaf1.ecx);
-    }
-    if leaf0.eax >= 7 {
-        // SAFETY: as above.
-        let leaf7 = unsafe { __cpuid_count(7, 0) };
-        (found.ebx7, found.ecx7, found.edx7) = (leaf7.ebx, leaf7.ecx, leaf7.edx);
-        // Subleaf 0's EAX is the last subleaf the CPU defines.
-        if leaf7.eax >= 1 {
-            // SAFETY: as above.
-            found.eax7_1 = unsafe { __cpuid_count(7, 1) }.eax;
-        }
-    }
-    // XSAVE, and OSXSAVE: the OS has enabled `xgetbv`.
-    if found.ecx1 & (1 << 26 | 1 << 27) == 1 << 26 | 1 << 27 {
-        // SAFETY: the CPU has XSAVE, and the OS has enabled it.
-        found.xcr0 = Some(unsafe { _xgetbv(0) });
-    }
-    found
-}
-
-/// What the registers say the CPU has and the OS saves the state of, read
-/// as `std`'s `is_x86_feature_detected!` reads them (its
-/// `std_detect/src/detect/os/x86.rs`), so a hosted build picks the paths it
-/// did with `std`, and a build without an OS can ask too: `cpuid` and
-/// `xgetbv` need none. A kernel that never enabled the AVX or AVX-512 state
-/// in XCR0 gets no AVX tier, rather than a fault on its first `vmovdqu`.
+/// Decodes the architectural features from `cpuid::decode` and adds rind's
+/// model/stepping gates, kept outside `cpuid` so they can be pruned cleanly.
 fn decode(r: Registers) -> u32 {
-    let bit = |register: u32, at: u32| register >> at & 1 != 0;
-    let mut features = 0;
-    let mut set = |on: bool, feature: u32| {
-        if on {
-            features |= feature;
-        }
-    };
-    set(r.intel, INTEL);
-    // The family is leaf 1's EAX bits 11:8, plus bits 27:20 where those are 0xf.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "a 4-bit and an 8-bit field sum below 2^9"
-    )]
-    let family = (r.eax1 >> 8 & 0xf)
-        + if r.eax1 >> 8 & 0xf == 0xf {
-            r.eax1 >> 20 & 0xff
-        } else {
-            0
-        };
-    set(r.amd && family == 0x19, FAMILY_19H);
-    set(r.amd && family == 0x1a, FAMILY_1AH);
+    let mut features = cpuid::decode(r);
     // Family 1Ah, model 44h, at any stepping.
-    set(r.amd && r.eax1 & 0x0fff_0ff0 == 0x00b4_0f40, DESKTOP_ZEN5);
-    // Intel lists 06-9e-0a as Coffee Lake U0 in its microcode release notes.
-    set(
-        r.intel && r.eax1 & 0x0fff_0fff == 0x0009_06ea,
-        COFFEE_LAKE_U0,
-    );
-    set(bit(r.ecx1, 1), PCLMULQDQ);
-    set(bit(r.ecx1, 9), SSSE3);
-    set(bit(r.ecx1, 19), SSE41);
-    set(bit(r.ecx1, 22), MOVBE);
-    set(bit(r.ecx1, 23), POPCNT);
-    set(bit(r.ecx1, 25), AES);
-    set(bit(r.ebx7, 3), BMI1);
-    set(bit(r.ebx7, 8), BMI2);
-    set(bit(r.ebx7, 19), ADX);
-    set(bit(r.ebx7, 29), SHA);
-    set(bit(r.ecx7, 9), VAES);
-    set(bit(r.ecx7, 10), VPCLMULQDQ);
-
-    let xcr0 = r.xcr0.unwrap_or(0);
-    // The OS saves the SSE and AVX state.
-    if xcr0 & 0b110 == 0b110 {
-        set(bit(r.ecx1, 28), AVX);
-        set(bit(r.ebx7, 5), AVX2);
-        set(bit(r.eax7_1, 23), AVX_IFMA);
-        // And the AVX-512 state. Rust's `avx512f` implies FMA and F16C,
-        // which Intel does not promise with it, so `std` requires them.
-        let (fma, f16c) = (bit(r.ecx1, 12), bit(r.ecx1, 29));
-        if xcr0 & 0b1110_0000 == 0b1110_0000 && fma && f16c {
-            set(bit(r.ebx7, 16), AVX512F);
-            set(bit(r.ebx7, 17), AVX512DQ);
-            set(bit(r.ebx7, 21), AVX512IFMA);
-            set(bit(r.ebx7, 30), AVX512BW);
-            set(bit(r.ebx7, 31), AVX512VL);
-            set(bit(r.ecx7, 1), AVX512VBMI);
-            set(bit(r.ecx7, 6), AVX512VBMI2);
-            set(bit(r.edx7, 23), AVX512FP16);
-        }
+    if r.amd && r.eax1 & 0x0fff_0ff0 == 0x00b4_0f40 {
+        features |= DESKTOP_ZEN5;
     }
-
-    // Some Skylakes report BMI1 and BMI2 without them (Intel's erratum
-    // SKL052); all of those lack AVX, so `std` drops both on Intel's CPUs
-    // without it.
-    if r.intel && features & AVX == 0 {
-        features &= !(BMI1 | BMI2);
+    // Intel lists 06-9e-0a as Coffee Lake U0 in its microcode release notes.
+    if r.intel && r.eax1 & 0x0fff_0fff == 0x0009_06ea {
+        features |= COFFEE_LAKE_U0;
     }
     features
 }
@@ -986,8 +830,29 @@ pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    #[cfg(all(rind_abi_check, rind_std))]
     use crate::low::abi::call;
 
+    #[test]
+    fn chacha20poly1305_dispatch_cutoffs() {
+        let both = HaveIfmaForVgChaCha20Poly1305::IFMA | AVX2_KERNELS | SSE41;
+        for (family, seal_from, open_from) in [
+            (INTEL, 705, 449),
+            (FAMILY_19H, 865, 577),
+            (FAMILY_1AH, 321, 321),
+        ] {
+            let features = family | both;
+            assert!(!runs_vg(features, seal_from - 1, true));
+            assert!(runs_vg(features, seal_from, true));
+            assert!(!runs_vg(features, open_from - 1, false));
+            assert!(runs_vg(features, open_from, false));
+            assert!(!runs_vg(features & !AVX512IFMA, usize::MAX, true));
+            assert!(runs_vg(features & !BMI2, 0, false));
+        }
+        assert!(runs_vg(both, 0, true));
+    }
+
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         let mut bytes = [0xffu8; 100];

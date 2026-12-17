@@ -22,6 +22,7 @@ value.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
+open rind.x86_64.aes
 
 /-! ## Joining the bulk phase and the remainder -/
 

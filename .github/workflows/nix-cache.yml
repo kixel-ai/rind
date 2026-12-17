@@ -1,0 +1,85 @@
+name: nix-cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - flake.nix
+      - flake.lock
+      - Cargo.toml
+      - "*/Cargo.toml"
+      - "admin/*/Cargo.toml"
+      - quest.toml
+      - proofs/lean-toolchain
+      - .github/workflows/nix-cache.yml
+      - ".github/actions/nix/**"
+  # Refresh reused paths before the CI cache's 30-day expiry even on a quiet branch.
+  schedule:
+    - cron: "37 4 * * 2"
+  workflow_dispatch:
+
+concurrency:
+  group: nix-cache-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/nix
+      - name: Install locked Quest
+        run: |
+          rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock)
+          echo "Quest revision $rev"
+          nix build --out-link "$RUNNER_TEMP/quest" "github:kixel-ai/quest/$rev"
+          "$RUNNER_TEMP/quest/bin/quest" --version
+          echo "$RUNNER_TEMP/quest/bin" >> "$GITHUB_PATH"
+      - name: Publish shell and nanoda closures
+        id: publish
+        run: |
+          nix develop --command quest cache push 2>&1 | tee "$RUNNER_TEMP/publish.log"
+          if grep -qx 'quest: pushed 0 paths to public-ci' "$RUNNER_TEMP/publish.log"; then
+            echo 'uploaded=false' >> "$GITHUB_OUTPUT"
+          elif grep -Exq 'quest: pushed [1-9][0-9]* paths to public-ci' "$RUNNER_TEMP/publish.log"; then
+            echo 'uploaded=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Missing public-ci upload count"
+            exit 1
+          fi
+      - name: Check a second push uploads nothing
+        if: github.event_name != 'push' || steps.publish.outputs.uploaded == 'true'
+        run: |
+          nix develop --command quest cache push 2>&1 | tee "$RUNNER_TEMP/second.log"
+          grep -q ' 0 for public-ci to upload$' "$RUNNER_TEMP/second.log"
+      - name: Substitute nanoda and all three shell profiles into a fresh store
+        if: github.event_name != 'push' || steps.publish.outputs.uploaded == 'true'
+        run: |
+          nanoda=$(nix build --no-link --print-out-paths .#nanoda)
+          profiles=("$nanoda")
+          for shell in default hol-light prove; do
+            profile="$RUNNER_TEMP/$shell"
+            nix develop ".#$shell" --profile "$profile" --command true
+            path=$(readlink -f "$profile")
+            profiles+=("$path")
+          done
+          nix copy --from https://nix.kixel.quest --to "$RUNNER_TEMP/fresh" \
+            --option trusted-public-keys "nix.kixel.quest-2:VxG5pPqlpBKsAoH+pudaBvTehL5DRBbkMtblKZnK8qY=" \
+            "${profiles[@]}"

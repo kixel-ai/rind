@@ -45,13 +45,14 @@ macro_rules! ctr {
         }
 
         #[bench(args = SIZES, setup = aws_ctr)]
-        fn aws_lc_rs(
-            c: &mut Cipher<aws_lc_rs::cipher::EncryptingKey>,
-        ) -> aws_lc_rs::cipher::DecryptionContext {
+        fn aws_lc_rs(c: &mut Cipher<aws_lc_rs::cipher::EncryptingKey>) {
             use aws_lc_rs::cipher::EncryptionContext;
-            c.key
-                .less_safe_encrypt(&mut c.buf, EncryptionContext::Iv128(IV.into()))
-                .unwrap()
+
+            black_box(
+                c.key
+                    .less_safe_encrypt(&mut c.buf, EncryptionContext::Iv128(IV.into()))
+                    .unwrap(),
+            );
         }
 
         fn rind_ctr(size: Size) -> Dit<Cipher<rind::cipher::AesCtr>> {

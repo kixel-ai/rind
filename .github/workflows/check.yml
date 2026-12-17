@@ -5,23 +5,40 @@ permissions:
 
 # The unscoped backstop for the local `just ci`'s and the queue's diff-scoped
 # gate, and the one run of the tasks that gate leaves out: every quest.toml
-# task, reusing no pass, on main's head once a day, rather than on each push, which the next push
-# cancelled a quarter of the time.
+# task on main's head once a day, rather than on each push, which the next push
+# cancelled a quarter of the time. It reuses passes through Kixel Quest's
+# remote task cache, compilations through the shared mbx cache (read-only),
+# and the dev shell through nix.kixel.quest, and its job summary reports how
+# much each layer served.
 on:
   schedule:
     - cron: "23 15 * * *"
+    # Temporary hosted batches for https://github.com/kixel-ai/quest/pull/1931.
+    # Only a schedule on protected main can publish task passes.
+    - cron: "47 1,7,13,19 * * *"
   workflow_dispatch:
+    inputs:
+      hosted_probe:
+        description: Run the hosted cache probe (read-only task cache)
+        type: boolean
+        default: false
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ (github.event.schedule == '47 1,7,13,19 * * *' || inputs.hosted_probe) && 'probe-' || '' }}${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
     name: Check
-    runs-on: ubuntu-24.04
+    runs-on: ${{ !(github.event.schedule == '47 1,7,13,19 * * *' || inputs.hosted_probe) && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     # Backstop a hang instead of holding the runner for the 6-hour default.
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Kixel Quest trades the job's OIDC token for a read-only mbx key and for
+      # task-cache access, which records passes only on a protected main
+      # schedule; any other run reads public passes alone.
+      id-token: write
 
     steps:
       - name: Checkout
@@ -34,8 +51,64 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # Realized alone, before the Rust cache's own `nix develop` would, so the
+      # summary can tell substituted paths from built ones.
+      - name: Dev shell
+        run: |
+          set -o pipefail
+          # setup-mbx and the cache report need jq outside the dev shell.
+          # shellcheck disable=SC2016 # Resolve jq inside the shell.
+          nix develop --command bash -c 'dirname "$(command -v jq)" >> "$GITHUB_PATH"' 2>&1 | tee "$RUNNER_TEMP/nix.log"
+
       - name: Rust cache
         uses: ./.github/actions/rust-cache
 
+      - name: Set up mbx
+        uses: kixel-ai/quest/.github/actions/setup-mbx@0f88dc008a135ac011bcf2f5a114b9e571113140 # main
+        with:
+          auth: oidc
+          # Keep the cache read-only. Publishing a full build would
+          # exhaust its disk space.
+          mbx-write: false
+
       - name: Check
-        run: nix develop --command just ci --all
+        run: |
+          rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock)
+          echo "Quest revision $rev"
+          nix build --out-link "$RUNNER_TEMP/quest" "github:kixel-ai/quest/$rev"
+          "$RUNNER_TEMP/quest/bin/quest" --version
+          export PATH="$RUNNER_TEMP/quest/bin:$PATH"
+          set -o pipefail
+          nix develop --command quest test --tier nightly --all 2>&1 | tee "$RUNNER_TEMP/quest.log"
+
+      # A fresh hosted runner has no savings history from earlier jobs.
+      # A missing source breakdown must not look like zero remote hits.
+      - name: Hosted mbx hit sources
+        if: always() && (github.event.schedule == '47 1,7,13,19 * * *' || inputs.hosted_probe)
+        run: |
+          set -o pipefail
+          mbx stats --json | jq -e '
+            .savings | {compilations, hit_sources}
+            | if .compilations.hits == 0 or
+                (.hit_sources.local.hits + .hit_sources.remote.hits == .compilations.hits and .compilations.hits != null)
+              then . else error("missing or incomplete mbx hit sources") end'
+
+      - name: Cache report
+        if: always()
+        run: |
+          {
+            echo "### Cache layers"
+            echo
+            echo "| Layer | Served | Rebuilt |"
+            echo "| --- | --- | --- |"
+            nix_log="$RUNNER_TEMP/nix.log"
+            fetched=$(grep -c "^copying path '/nix/store" "$nix_log" || true)
+            built=$(grep -c "^building '/nix/store" "$nix_log" || true)
+            echo "| Nix dev shell | ${fetched} paths substituted | ${built} derivations built |"
+            stats=$(mbx stats --json 2>/dev/null || echo '{}')
+            jq -r '.savings.compilations // {} | "| mbx | \(.hits // 0) compilations hit | \(.misses // 0) missed, \(.unconsulted // 0) unconsulted, \(.bypasses // 0) bypassed |"' <<<"$stats"
+            quest_log="$RUNNER_TEMP/quest.log"
+            hit=$(grep -c "^quest: cached (hit) " "$quest_log" || true)
+            ran=$(grep -c "^quest: ran " "$quest_log" || true)
+            echo "| quest task cache | ${hit} units hit | ${ran} units ran |"
+          } >> "$GITHUB_STEP_SUMMARY"

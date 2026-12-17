@@ -6,7 +6,7 @@
 // inputs.txt, whose files quest.toml's site task lists so `just ci` runs the
 // site's check only on diffs that can change it, lists every repository file the build reads, and every
 // one the build, or a routed adapter's README as its next release will publish
-// it, links with an anchor or line range.
+// it, links with an anchor or line range except the proof headings checked by admin/ledger.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { Lexer, type Tokens, walkTokens } from "marked";
@@ -36,7 +36,8 @@ const inputs = new Set(
 );
 for (const file of sources) if (!inputs.has(file)) fail(`inputs.txt lacks ${file}, which the build reads`);
 // An edit to a file a link names with a fragment can break the link.
-const anchored = (from: string, file: string) =>
+const anchored = (from: string, file: string, fragment: string) =>
+	(file === "proofs/README.md" && (fragment === "trust-base" || fragment === "curve25519-daleks-proofs")) ||
 	inputs.has(file) || fail(`${from}: links ${file} with an anchor or line range, so inputs.txt must list it`);
 
 // Pages, and what lists them.
@@ -44,9 +45,15 @@ const built = files
 	.filter((f) => f.endsWith(".html"))
 	.map((f) => (f === "/index.html" ? "/" : f.slice(0, -".html".length)));
 const listed = new Set(pages.map((p) => p.path));
+// Rind vendors verified-garbage's code and owns it, so Rigor, which lists what
+// checks Rind, never presents it as an outside check. Other pages may credit it.
+for (const file of ["/rigor.html", "/rigor.md"]) {
+	if (/verified-garbage/i.test(text(file))) fail(`${file} names verified-garbage, whose vendored code is Rind's own`);
+}
 for (const page of built) if (!listed.has(page)) fail(`${page} is built but missing from src/lib/pages.ts`);
 const llms = text("/llms.txt");
 const sitemap = text("/sitemap.xml");
+if (!text("/robots.txt").includes(`Sitemap: ${origin}/sitemap.xml`)) fail("robots.txt must point at the canonical sitemap");
 for (const page of pages) {
 	if (!built.includes(page.path)) fail(`${page.path} is listed in src/lib/pages.ts but not built`);
 	if (!files.includes(twinPath(page))) fail(`${page.path} has no Markdown twin at ${twinPath(page)}`);
@@ -54,9 +61,19 @@ for (const page of pages) {
 	if (!sitemap.includes(`<loc>${origin}${page.path}</loc>`)) fail(`sitemap.xml does not list ${page.path}`);
 }
 
+// A function of a file that runs once per file: a page can take hundreds of
+// links into itself, and each would otherwise read and parse it again.
+function once<T>(of: (file: string) => T): (file: string) => T {
+	const seen = new Map<string, T>();
+	return (file) => {
+		if (!seen.has(file)) seen.set(file, of(file));
+		return seen.get(file) as T;
+	};
+}
+
 // The ids a built page's anchors can name: the ids in its HTML, or in a
 // Markdown twin's, plus the anchors of the twin's headings.
-function ids(file: string): Set<string> {
+const ids = once((file: string): Set<string> => {
 	const out = new Set(
 		[...tags(text(file))].flatMap(([, attrs]) => attrs.filter(([name]) => name === "id").map(([, value]) => value)),
 	);
@@ -65,11 +82,11 @@ function ids(file: string): Set<string> {
 		walkTokens(lex(text(file)), (t) => void (t.type === "heading" && out.add(slug(t as Tokens.Heading))));
 	}
 	return out;
-}
+});
 
 // GitHub's anchor for each heading of a repository Markdown file, and each id
 // or name its HTML gives, such as `<a name="x">`.
-function anchors(file: string): Set<string> {
+const anchors = once((file: string): Set<string> => {
 	const slug = slugger();
 	const out = new Set<string>();
 	const tokens = Lexer.lex(readFileSync(path.join(root, file), "utf8"));
@@ -82,7 +99,7 @@ function anchors(file: string): Set<string> {
 		}
 	});
 	return out;
-}
+});
 
 const blob = new RegExp(`^${repoUrl}/(?:blob|tree)/main/([^#?]+)`);
 const raw = /^https:\/\/raw\.githubusercontent\.com\/kixel-ai\/rind\/main\/([^#?]+)/;
@@ -131,7 +148,7 @@ function check(from: string, url: string) {
 	if (u.protocol !== "https:") return fail(`${from}: ${url} is neither on this site nor https`);
 	const file = repoFile(u);
 	if (file === undefined) return;
-	if (fragment) anchored(from, file);
+	if (fragment) anchored(from, file, fragment);
 	if (!existsSync(path.join(root, file))) return fail(`${from}: ${url} names ${file}, which the repository lacks`);
 	if (fragment && !(file.endsWith(".md") ? anchors(file).has(fragment) : hasLines(file, fragment))) {
 		fail(`${from}: ${url} names an anchor ${file} lacks`);
@@ -242,14 +259,12 @@ for (const { crate } of routes) {
 		} catch {
 			continue;
 		}
-		let file: string | undefined;
 		try {
-			file = repoFile(u);
+			const file = repoFile(u);
+			if (file !== undefined && u.hash.length > 1) anchored(from, file, decodeURIComponent(u.hash.slice(1)));
 		} catch {
 			fail(`${from}: ${href} is not a valid URL`);
-			continue;
 		}
-		if (file !== undefined && u.hash.length > 1) anchored(from, file);
 	}
 }
 for (const m of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) check("/sitemap.xml", m[1]);

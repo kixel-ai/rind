@@ -49,11 +49,11 @@
    Every instruction records the same list of events whatever its inputs,
    as s2n-bignum's safety proofs need (common/safety.ml). A32 predicates
    nearly every instruction, so one whose condition fails records what it
-   would have: a branch its jump to the next instruction, and a load or store
-   an access of no bytes at the address it would have used, which the bounds
-   check accepts of any list of ranges that is not empty. So the condition
-   shows in an access's length and in a branch's target, a load into PC's
-   in both.
+   would have: a branch its jump to the next instruction with taken = F, and
+   a load or store an access of no bytes at the address it would have used,
+   which the bounds check accepts of any list of ranges that is not empty.
+   So the condition shows in an access's length and in a branch's target and
+   taken flag, a load into PC's in both.
    Such an instruction does not fault, as the hardware transfers nothing,
    but one whose bytes would run past 0xffffffff leaves the model as if it
    ran: allowing any state there is sound whatever the hardware does. *)
@@ -289,7 +289,7 @@ let aarch32_cond_branch = define
  `aarch32_cond_branch (cond:4 word) (i:aarch32state->aarch32state->bool) =
     \s. if aarch32_condition cond s then i s
         else (events := CONS (EventJump (word_sub (read PC s) (word 4),
-                                         read PC s))
+                                         read PC s,F))
                              (read events s)) s`;;
 
 (* ------------------------------------------------------------------------- *)
@@ -745,11 +745,12 @@ let aarch32_B = define
  `aarch32_B (cond:4 word) (off:int32) =
     \s:aarch32state.
         let pc = word_sub (read PC s) (word 4) in
-        let pc_next = if aarch32_condition cond s
+        let taken = aarch32_condition cond s in
+        let pc_next = if taken
                       then word_add pc off
                       else read PC s in
         (PC := pc_next ,,
-         events := CONS (EventJump (pc,pc_next)) (read events s)) s`;;
+         events := CONS (EventJump (pc,pc_next,taken)) (read events s)) s`;;
 
 let aarch32_BL = define
  `aarch32_BL (off:int32) =
@@ -759,7 +760,7 @@ let aarch32_BL = define
         let pc_next = word_add pc off in
         (LR := pc_incr ,,
          PC := pc_next ,,
-         events := CONS (EventJump (pc,pc_next)) (read events s)) s`;;
+         events := CONS (EventJump (pc,pc_next,T)) (read events s)) s`;;
 
 (* Where BX and a load into PC may go: an A32 address, aligned to four
    bytes, or a T32 one, whose bit 0 is the T bit. *)
@@ -774,7 +775,7 @@ let aarch32_BX = define
         let pc_next:int32 = read Rm s in
         (if aarch32_bx_target pc_next then
            PC := pc_next ,,
-           events := CONS (EventJump (pc,pc_next)) (read events s)
+           events := CONS (EventJump (pc,pc_next,T)) (read events s)
          else ASSIGNS entirety) s`;;
 
 (* ------------------------------------------------------------------------- *)
@@ -865,11 +866,11 @@ let aarch32_LDR_PC = define
            if aarch32_condition cond s then
              if aligned 4 addr /\ aarch32_bx_target pc_next then
                PC := pc_next ,,
-               events := CONS (EventJump (pc,pc_next))
+               events := CONS (EventJump (pc,pc_next,T))
                               (CONS (EventLoad (addr,4)) (read events s)) ,,
                (if wback then Rn := offset_addr else (=))
              else ASSIGNS entirety
-           else events := CONS (EventJump (pc,read PC s))
+           else events := CONS (EventJump (pc,read PC s,F))
                                (CONS (EventLoad (addr,0)) (read events s))
          else ASSIGNS entirety) s`;;
 
@@ -980,12 +981,12 @@ let aarch32_LDM_PC = define
              if aligned 4 base /\ aarch32_bx_target pc_next then
                aarch32_loads regs base off s
                 (PC := pc_next ,,
-                 events := CONS (EventJump (pc,pc_next))
+                 events := CONS (EventJump (pc,pc_next,T))
                                 (CONS (EventLoad (word_add base off,len))
                                       (read events s)) ,,
                  (if wback then Rn := word_add base wb else (=)))
              else ASSIGNS entirety
-           else events := CONS (EventJump (pc,read PC s))
+           else events := CONS (EventJump (pc,read PC s,F))
                                (CONS (EventLoad (word_add base off,0))
                                      (read events s))
          else ASSIGNS entirety) s`;;

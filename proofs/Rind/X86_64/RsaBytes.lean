@@ -15,6 +15,8 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 theorem os2ip_bv (l : List U8) : os2ip (bv l) = beNat l := by
   induction l using List.reverseRecOn with
   | nil => rfl
@@ -123,13 +125,13 @@ theorem take_eq_take_append_slice {α : Type} (l : List α) (a e : Nat) (hae : a
 /-- What `from_bytes`'s word loop keeps, with `i` words read from the back of
 `b`: they are the words below `i`, the rest are zero, and `b` reads as the
 bytes left over, then those words. -/
-def FromBytesInv (b : List U8) (i : Nat) (r : RsaInt) : Prop :=
-  r.used.val = 0 ∧ ∃ ws : List U64, ws.length = i ∧ r.words.val = ws ++ List.replicate (128 - i) 0#u64 ∧
+def FromBytesInv {N : Usize} (b : List U8) (i : Nat) (r : low.posint.PosInt N) : Prop :=
+  r.used.val = 0 ∧ ∃ ws : List U64, ws.length = i ∧ r.words.val = ws ++ List.replicate (N.val - i) 0#u64 ∧
     beNat b = beNat (b.take (b.length - 8 * i)) * 2 ^ (64 * i) + wordsNat ws
 
-theorem from_bytes_loop0_spec (b : Slice U8) (hlen : b.length ≤ 1024)
+theorem from_bytes_loop0_spec {N : Usize} (b : Slice U8) (hlen : b.length ≤ 8 * N.val)
     (iter : core.ops.range.Range Usize) (hend : iter.end.val = b.length / 8)
-    (hstart : iter.start.val ≤ iter.end.val) (r : RsaInt) (hinv : FromBytesInv b.val iter.start.val r) :
+    (hstart : iter.start.val ≤ iter.end.val) (r : low.posint.PosInt N) (hinv : FromBytesInv b.val iter.start.val r) :
     low.posint.PosInt.from_bytes_loop0 iter b r ⦃ r' => FromBytesInv b.val (b.length / 8) r' ⦄ := by
   unfold low.posint.PosInt.from_bytes_loop0
   apply loop.spec_decr_nat (fun x => x.1.end.val - x.1.start.val)
@@ -261,9 +263,10 @@ theorem posint_from_bytes_spec (bytes : Slice U8) (hlen : beNat bytes.val < 2 ^ 
     omega
   step*
   have hfull : full.val = b1.length / 8 := by rw [full_post]; rfl
-  step with from_bytes_loop0_spec b1 (by omega) { start := 0#usize, «end» := full } hfull (by scalar_tac)
+  step with from_bytes_loop0_spec (N := 128#usize) b1 hlen { start := 0#usize, «end» := full } hfull (by scalar_tac)
     { words := Array.repeat 128#usize 0#u64, used := 0#usize } ⟨by first | rfl | scalar_tac, [], rfl, by simp, by simp [wordsNat_nil]⟩ as ⟨r1, hr1⟩
   obtain ⟨hu, ws, hwl, hws, hval⟩ := hr1
+  rw [show (128#usize).val = 128 by rfl] at hws
   step as ⟨i4, hi4⟩
   have hi4' : i4.val = b1.length % 8 := by rw [hi4]; rfl
   step with from_bytes_loop1_spec b1 { start := 0#usize, «end» := i4 } (by simp; omega) (by simp; omega)

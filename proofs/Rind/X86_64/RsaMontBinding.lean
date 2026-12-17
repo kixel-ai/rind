@@ -1,16 +1,14 @@
 module
+public import Rind.Abi
 public import Rind.AssemblyAxiom
 public import Rind.Spec
-public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.LinuxBuild
-public import Rind.X86_64.Mul4xProof
-public import Rind.X86_64.Mulx4xProof
-public import Rind.X86_64.Sqr8xInternal
-public import Rind.X86_64.Sqrx8xInternal
+public import Rind.X86_64.MontLayout
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64
-open rind.spec rind.x86_64.asm rind.x86_64.mul4x
+open rind.spec rind.mont rind.x86_64.asm rind.x86_64.mul4x
 
 namespace rind.x86_64.montBinding
 
@@ -21,6 +19,8 @@ it apart from the operands. The routine's own stack and the caller's
 `n0` word are distinct from the live caller buffers. The width and length
 assertions precede the calls. `sqr8x` leaves the third ABI argument unused.
 -/
+
+def nohwCall (z x y m : Slice U64) (n0 : U64) := low.x86_64.mont.nohw_call z x y m n0
 
 def mul4xCall (z x y m : Slice U64) (n0 : U64) := low.x86_64.mont.mul4x_call z x y m n0
 
@@ -79,6 +79,10 @@ def abiBinding (z m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64)
     premises := [z.length = m.length] ++ sharedLengths
     pub := ([operands.output] ++ operands.shared.map Prod.fst ++ [operands.inverse, operands.width, .rsp]).map
       fun reg => ⟨_, addr reg⟩ }
+
+def nohwBinding (call : Slice U64 → Slice U64 → Slice U64 → Operands)
+    (z x y m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64) : Binding :=
+  abiBinding z m n0 s s' r (call x y m) (8 * num s + 1088) 64 false
 
 def mul4xBinding (call : Slice U64 → Slice U64 → Slice U64 → Operands)
     (z x y m : Slice U64) (n0 : U64) (s s' : S) (r : Slice U64) : Binding :=

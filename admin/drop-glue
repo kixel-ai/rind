@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Lift release drop glue and check Rind.Rust's inputs using admin/prove's rlib index.
+
+Only the complete instruction sequences below have a range interpretation.
+The glue forwards self to one destructor or saves it across a call and
+forwards it again in a tail jump. Every destructor ends at a proven wipe.
+"""
+from functools import cache
+from pathlib import Path
+import json
+import re
+import struct
+import subprocess
+import sys
+
+
+def require(ok, context):
+    if not ok:
+        sys.exit(f"admin/drop-glue: unexpected {context}")
+
+
+@cache
+def tables(obj):
+    return subprocess.check_output([tools / "llvm-objdump", "-hrt", obj], text=True)
+
+
+def read(obj, symbol, data=False):
+    """Require the entire symbol at section offset zero, including every relocation."""
+    section = (".rodata." if data else ".text.") + symbol
+    dump = tables(obj)
+    sizes = re.findall(rf"^\s*\d+ {re.escape(section)}\s+([0-9a-f]+) ", dump, re.M)
+    bounds = re.findall(rf"^0+\s+\w+\s+[FO] {re.escape(section)}\s+([0-9a-f]+) {re.escape(symbol)}$", dump, re.M)
+    raw = glue.parent / "section.bin"
+    subprocess.run([tools / "llvm-objcopy", "--dump-section", f"{section}={raw}", obj,
+                    glue.parent / "copy.o"], check=True)
+    code = raw.read_bytes()
+    require(len(sizes) == len(bounds) == 1 and int(sizes[0], 16) == int(bounds[0], 16) == len(code),
+            f"bounds of {symbol} in {obj}")
+    relocs = []
+    header = f"RELOCATION RECORDS FOR [{section}]:\n"
+    if header in dump:
+        require(dump.count(header) == 1, f"relocation sections for {symbol}")
+        for line in dump.split(header)[1].split("\n\n")[0].splitlines()[1:]:
+            off, kind, target = line.split()
+            if arch == "x86_64":
+                require(target.endswith("-0x4"), f"PC-relative addend in {symbol}")
+                target = target[:-4]
+            relocs.append((int(off, 16), kind, target))
+    require(not data or not relocs, f"relocated size {symbol}")
+    return code, relocs
+
+
+def callees(code, relocs):
+    """SysV saves self in RBX, AAPCS64 in X19. Include the frame and both returns."""
+    if arch == "x86_64":
+        tail = bytes.fromhex("ff25 00000000")
+        pair = bytes.fromhex("53 4889fb ff15 00000000 4889df 5b") + tail
+        calls = [(6, "R_X86_64_GOTPCREL"), (16, "R_X86_64_GOTPCREL")] if code == pair else [
+            (2, "R_X86_64_GOTPCREL")]
+    else:
+        tail = bytes.fromhex("00000014")
+        pair = bytes.fromhex("fd7bbea9 f30b00f9 fd030091 f30300aa 00000094 e00313aa f30b40f9 fd7bc2a8") + tail
+        calls = [(16, "R_AARCH64_CALL26"), (32, "R_AARCH64_JUMP26")] if code == pair else [
+            (0, "R_AARCH64_JUMP26")]
+    require(code in (tail, pair) and [(i, k) for i, k, _ in relocs] == calls,
+            f"drop entry {code.hex()} {relocs}")
+    return [target for _, _, target in relocs]
+
+
+def arm(code, relocs):
+    # Optional ADD X0, X0, #imm12, then MOVZ W1, #imm16 and B zero_bytes.
+    offset = 0
+    if len(code) == 12:
+        add, = struct.unpack("<I", code[:4])
+        require(add & ~0x3ffc00 == 0x91000000, f"pointer add {add:#x}")
+        offset = (add >> 10) & 0xfff
+    mov, jump = struct.unpack("<II", code[-8:])
+    require(len(code) in (8, 12) and mov & ~0x1fffe0 == 0x52800001 and jump == 0x14000000
+            and relocs == [(len(code)-4, "R_AARCH64_JUMP26", cpu["zero_bytes"])],
+            f"AArch64 wipe {code.hex()} {relocs}")
+    return offset, (mov >> 5) & 0xffff
+
+
+def x86(code, relocs):
+    # Load FEATURES, test EAX, JE cold. Cold saves self in RBX across
+    # detect_once and jumps back to the same argument setup as a cache hit.
+    # The optional ADD RDI, imm32 sign-extends. MOV ESI, imm32 zero-extends.
+    # NOT/TEST selects one of two tail transfers with identical arguments.
+    extra = len(code) - 48
+    require(extra in (0, 7), f"x86 destructor length {len(code)}")
+    offset = struct.unpack_from("<i", code, 13)[0] if extra else 0
+    length = struct.unpack_from("<I", code, 13 + extra)[0]
+    want = (bytes.fromhex("8b05 00000000 85c0 74") + bytes([23 + extra])
+            + (bytes.fromhex("4881c7") + struct.pack("<i", offset) if extra else b"")
+            + bytes.fromhex("f7d0 be") + struct.pack("<I", length)
+            + bytes.fromhex("a9 d0031000 0f85 00000000 e9 00000000")
+            + bytes.fromhex("53 4889fb e8 00000000 4889df 5b eb") + bytes([218 - extra]))
+    require(offset >= 0 and code == want and relocs == [
+        (2, "R_X86_64_PC32", cpu["FEATURES"]),
+        (24 + extra, "R_X86_64_PLT32", cpu["zero_bytes_sse2"]),
+        (29 + extra, "R_X86_64_PLT32", cpu["zero_bytes_avx2"]),
+        (38 + extra, "R_X86_64_PLT32", cpu["detect_once"])], f"x86 wipe {code.hex()} {relocs}")
+    return offset, length
+
+
+def message_refs(obj, sym):
+    """Resolve by ELF index. Local names need not be unique, even within one object."""
+    elf, = json.loads(subprocess.check_output([
+        tools / "llvm-readobj", "--elf-output-style=JSON", "--sections", "--symbols",
+        "--relocations", "--expand-relocs", obj]))
+    with open(obj, "rb") as source:
+        source.seek(mask_offset(elf, sym))
+        mask = source.read(16)
+    # mask_offset validated the relocation targets by index. Use the
+    # section as the stable identity of the selected local constant.
+    for ref in message_relocations(elf, sym):
+        r = ref["Relocation"]
+        symbol = elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]
+        name = symbol["Name"]["Name"] if not symbol["Section"]["Value"] else symbol["Section"]["Name"]
+        print("reloc", r["Offset"], r["Type"]["Name"], name, r["Addend"] - 2**64)
+    print("static .rodata.cst16", mask.hex())
+
+
+def message_relocations(elf, sym):
+    sections = [item["Section"] for item in elf["Sections"]]
+    table, = [s for s in sections if s["Type"]["Name"] == "SHT_SYMTAB"]
+    text, = [s for s in sections if s["Name"]["Name"] == ".text." + sym]
+    relocations = {r["SectionIndex"]: r["Relocs"] for r in elf["Relocations"]}
+    refs, = [s for s in sections if s["Index"] in relocations and s["Info"] == text["Index"]]
+    require(refs["Link"] == table["Index"] and refs["Type"]["Name"] == "SHT_RELA",
+            "message symbol table")
+    return relocations[refs["Index"]]
+
+
+def mask_offset(elf, sym):
+    relocations = {r["SectionIndex"] for r in elf["Relocations"]}
+    sections = [item["Section"] for item in elf["Sections"]]
+    targets = []
+    for item in message_relocations(elf, sym):
+        r = item["Relocation"]
+        require(r["Addend"] == 2**64 - 4, "message addend")
+        targets.append((r["Offset"], r["Type"]["Name"], elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]))
+    require([(off, kind) for off, kind, _ in targets] == [
+        (27, "R_X86_64_GOTPCREL"), (40, "R_X86_64_PC32")], "message relocations")
+    call, load = [symbol for _, _, symbol in targets]
+    require(call["Name"]["Name"] == "memset" and call["Section"]["Value"] == 0
+            and call["Binding"]["Name"] == "Global", "external memset")
+    pool = sections[load["Section"]["Value"]]
+    offset = load["Value"]
+    require(load["Binding"]["Name"] == "Local" and pool["Name"]["Name"] == ".rodata.cst16"
+            and pool["Type"]["Name"] == "SHT_PROGBITS" and pool["AddressAlignment"] >= 16
+            and {flag["Name"] for flag in pool["Flags"]["Flags"]} == {"SHF_ALLOC", "SHF_MERGE"}
+            and pool["EntrySize"] == 16 and offset % 16 == 0 and offset + 16 <= pool["Size"]
+            and not any(s["Index"] in relocations and s["Info"] == pool["Index"] for s in sections),
+            "message constant pool")
+    return pool["Offset"] + offset
+
+
+def rust(index):
+    """The only external call is memset(out, 0, 512), before reading the message."""
+    entries = [line.split("\t") for line in Path(index).read_text().splitlines()]
+    for path in ("rind::low::generic::ct_copy::ct_copy::<32>",
+                 "<rind::mid::mlkem::Coeffs<rind::low::generic::mlkem::MlkemPoly, "
+                 "rind::mid::mlkem::Normal>>::from_message_bits"):
+        matches = [(obj, sym) for obj, sym, name in entries if name == path]
+        require(len(matches) == 1, f"definitions of {path}: {matches}")
+        obj, sym = matches[0]
+        code, relocs = read(obj, sym)
+        print(code.hex())
+        if arch == "x86_64" and path.endswith("::from_message_bits"):
+            message_refs(obj, sym)
+        else:
+            require(not relocs, f"relocations in {path}: {relocs}")
+
+
+if __name__ == "__main__":
+    _, arch, bin_dir, index, entry, *mode = sys.argv
+    tools, glue = Path(bin_dir), Path(entry)
+    if mode:
+        require(mode == ["rust"], "mode")
+        sys.exit(rust(index))
+    objects, cpu = {}, {}
+    for line in Path(index).read_text().splitlines():
+        obj, sym, path = line.split("\t")
+        if path.endswith(" as core::ops::drop::Drop>::drop"):
+            require(sym not in objects, f"duplicate destructor {sym}")
+            objects[sym] = obj
+        prefix = f"rind::low::{arch}::cpu::"
+        if path.startswith(prefix):
+            name = re.sub(r" \(\.0\.llvm\.\d+\)$", "", path[len(prefix):])
+            if name in {"zero_bytes", "zero_bytes_avx2", "zero_bytes_sse2", "detect_once", "FEATURES"}:
+                require(name not in cpu, f"duplicate {name}")
+                cpu[name] = sym
+    for key in ("private", "secret", "hmac", "ed25519"):
+        size, = struct.unpack("<Q", read(glue, "SIZE_" + key.upper(), data=True)[0])
+        calls = []
+        for target in callees(*read(glue, "drop_" + key)):
+            # A local definition could shadow the rlib copy we check below.
+            require(target in objects and re.search(
+                rf"^0+\s+\*UND\*\s+0+ {re.escape(target)}$", tables(glue), re.M),
+                f"external destructor {target}")
+            offset, length = (arm if arch == "aarch64" else x86)(*read(objects[target], target))
+            calls.append(f"{offset}+{length}")
+        print(key, size, *calls)

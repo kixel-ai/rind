@@ -1,5 +1,8 @@
 module
+public import Rind.X86_64.CtEqual
 public import Rind.X86_64.ChaCha20Cipher
+public import Rind.X86_64.Poly1305Scalar
+public import Rind.X86_64.ChaCha20Poly1305Core
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -13,13 +16,13 @@ CPUs with neither `HaveIfmaForVgChaCha20Poly1305` nor `HaveSse41` run
 `low::generic::chacha20poly1305`, which ciphers with `ChaCha20::cipher` and
 authenticates with Graviola's scalar Poly1305. `cipher_short_spec` records the
 block counter the 32-byte Poly1305 key leaves, and `cipher_all_spec` covers
-the message. The theorems take correctness of the scalar Poly1305 calls as
-the hypothesis `Poly1305Mac` and therefore do not earn a ✓.
-`seals_separate` and `opens_separate` are `Seals` and `Opens`, so the AEAD
+the message, and `mac_spec` the scalar Poly1305 calls
+(`Rind.X86_64.Poly1305Scalar`). `seals_separate` and `opens_separate` are `Seals` and `Opens`, so the AEAD
 API, XChaCha included, applies on those CPUs.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.chacha20
 
 
 theorem wp_spec_eq_ok {α} (m : Result α) (p : α → Prop) (h : m ⦃ p ⦄) :
@@ -146,18 +149,39 @@ theorem macRun_ok (key : Std.Array U8 32#usize) (aad padA data padC lenA lenC ou
   simp only [Aeneas.Std.bind_assoc]
 
 /-- The scalar Poly1305 calls compute RFC 8439's MAC when fed the padding and
-length blocks the glue builds. The glue never concatenates that buffer.
-The hypothesis includes successful completion of the translated calls,
-including the debug checks in `mul`. -/
-def Poly1305Mac : Prop :=
-  ∀ (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Slice U8),
-    bvs padA.val = chacha20poly1305.pad16 (bvs aad.val) →
-    bvs padC.val = chacha20poly1305.pad16 (bvs ct.val) →
-    bvs lenA.val = (BitVec.ofNat 64 (bvs aad.val).length).toLEBytes →
-    bvs lenC.val = (BitVec.ofNat 64 (bvs ct.val).length).toLEBytes →
+length blocks the glue builds. The glue never concatenates that buffer. -/
+theorem mac_spec (key : Std.Array U8 32#usize) (aad padA ct padC lenA lenC : Slice U8)
+    (ha : bvs padA.val = chacha20poly1305.pad16 (bvs aad.val))
+    (hc : bvs padC.val = chacha20poly1305.pad16 (bvs ct.val))
+    (hla : bvs lenA.val = (BitVec.ofNat 64 (bvs aad.val).length).toLEBytes)
+    (hlc : bvs lenC.val = (BitVec.ofNat 64 (bvs ct.val).length).toLEBytes) :
     macRun key aad padA ct padC lenA lenC ⦃ t =>
       bvs t.val = poly1305.mac (bvs key.val)
-        (chacha20poly1305.macData (bvs aad.val) (bvs ct.val)) ⦄
+        (chacha20poly1305.macData (bvs aad.val) (bvs ct.val)) ⦄ := by
+  unfold macRun
+  apply WP.spec_bind (poly_scalar.new_spec key)
+  intro p hp
+  apply WP.spec_bind (poly_scalar.update_spec _ _ _ aad hp)
+  intro p₁ h₁
+  apply WP.spec_bind (poly_scalar.update_spec _ _ _ padA h₁)
+  intro p₂ h₂
+  apply WP.spec_bind (poly_scalar.update_spec _ _ _ ct h₂)
+  intro p₃ h₃
+  apply WP.spec_bind (poly_scalar.update_spec _ _ _ padC h₃)
+  intro p₄ h₄
+  apply WP.spec_bind (poly_scalar.update_spec _ _ _ lenA h₄)
+  intro p₅ h₅
+  apply WP.spec_bind (poly_scalar.update_spec _ _ _ lenC h₅)
+  intro p₆ h₆
+  -- `Poly1305Scalar` states its specs with `rind.spec.bvs`, the same map.
+  have ha' : rind.spec.bvs padA.val = chacha20poly1305.pad16 (rind.spec.bvs aad.val) := ha
+  have hc' : rind.spec.bvs padC.val = chacha20poly1305.pad16 (rind.spec.bvs ct.val) := hc
+  have hla' : rind.spec.bvs lenA.val = (BitVec.ofNat 64 (rind.spec.bvs aad.val).length).toLEBytes := hla
+  have hlc' : rind.spec.bvs lenC.val = (BitVec.ofNat 64 (rind.spec.bvs ct.val).length).toLEBytes := hlc
+  rw [List.nil_append, ha', hc', hla', hlc'] at h₆
+  refine poly_scalar.finish_spec p₆ _ _ h₆ ?_
+  simp [chacha20poly1305.macData, chacha20poly1305.pad16]
+  omega
 
 theorem pad_is_pad16 (s pad : Slice U8)
     (h : bvs pad.val = List.replicate ((16 - s.len.val % 16) % 16) (0 : BitVec 8)) :
@@ -227,7 +251,6 @@ theorem generic_cipher_spec
     (hb : low.x86_64.cpu.HaveAvx2.check = ok vb)
     (hs : low.x86_64.cpu.HaveSsse3.check = ok vs)
     (hlinux : ¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild)
-    (hpoly : Poly1305Mac)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) («seal» : Bool) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.generic.chacha20poly1305.cipher key nonce aad inout «seal» ⦃ r =>
@@ -377,7 +400,7 @@ theorem generic_cipher_spec
         r.2.length = inout.length ∧
         bvs r.1.val = poly1305.mac (chacha20poly1305.otk (bvs key.val) (bvs nonce.val))
           (chacha20poly1305.macData (bvs aad.val) (bvs r.2.val)) ⦄)
-    apply WP.spec_bind (hpoly (to_slice_mut_back s4) aad padA ct padC lenA lenC hA16 hC16 hAlen hClen)
+    apply WP.spec_bind (mac_spec (to_slice_mut_back s4) aad padA ct padC lenA lenC hA16 hC16 hAlen hClen)
     intro tag htag
     refine (WP.spec_ok _).2 ⟨hct', hctlen, ?_⟩
     rw [htag, hpk]
@@ -393,7 +416,7 @@ theorem generic_cipher_spec
         bvs r.1.val = poly1305.mac (chacha20poly1305.otk (bvs key.val) (bvs nonce.val))
           (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄)
     apply WP.spec_bind
-      (hpoly (to_slice_mut_back s4) aad padA inout padC lenA lenC hA16 hC16i hAlen hCleni)
+      (mac_spec (to_slice_mut_back s4) aad padA inout padC lenA lenC hA16 hC16i hAlen hCleni)
     intro tag htag
     refine (WP.spec_ok _).2 ⟨hct', hctlen, ?_⟩
     rw [htag, hpk]
@@ -436,7 +459,6 @@ theorem separate_seal_spec
     (hb : low.x86_64.cpu.HaveAvx2.check = ok vb)
     (hs : low.x86_64.cpu.HaveSsse3.check = ok vs)
     (hlinux : ¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild)
-    (hpoly : Poly1305Mac)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.generic.chacha20poly1305.seal key nonce aad inout ⦃ r =>
@@ -444,7 +466,7 @@ theorem separate_seal_spec
       (bvs r.2.val, bvs r.1.val) =
         chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   unfold low.generic.chacha20poly1305.seal
-  apply WP.spec_mono (generic_cipher_spec hu va vb vs ha hb hs hlinux hpoly key nonce aad inout true hl)
+  apply WP.spec_mono (generic_cipher_spec hu va vb vs ha hb hs hlinux key nonce aad inout true hl)
   rintro ⟨tag, ct⟩ ⟨hbytes, hlenr, htag⟩
   refine ⟨hlenr, ?_⟩
   have htag' : bvs tag.val =
@@ -462,7 +484,6 @@ theorem separate_open_spec
     (hb : low.x86_64.cpu.HaveAvx2.check = ok vb)
     (hs : low.x86_64.cpu.HaveSsse3.check = ok vs)
     (hlinux : ¬ (va.isSome ∨ vb.isSome) → vs.isSome → LinuxBuild)
-    (hpoly : Poly1305Mac)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (tag : Std.Array U8 16#usize) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.generic.chacha20poly1305.open key nonce aad inout tag ⦃ r =>
@@ -471,7 +492,7 @@ theorem separate_open_spec
       r.2.length = inout.length ∧ r.1 = o.2 ∧ (o.2 → bvs r.2.val = o.1) ⦄ := by
   unfold low.generic.chacha20poly1305.open
   apply WP.spec_bind
-    (generic_cipher_spec hu va vb vs ha hb hs hlinux hpoly key nonce aad inout false hl)
+    (generic_cipher_spec hu va vb vs ha hb hs hlinux key nonce aad inout false hl)
   rintro ⟨actual, pt⟩ ⟨hpt, hlenr, htag⟩
   simp only [lift, bind_ok]
   apply WP.spec_bind (ct_equal_spec hheld (Array.to_slice actual) (Array.to_slice tag))
@@ -494,23 +515,23 @@ theorem separate_open_spec
   refine ⟨hlenr, ?_, fun _ => by rw [hpt]⟩
   rw [hb', htag']
 
-theorem seals_separate (len : Nat) (h : RunsSeparateSeal len) (hpoly : Poly1305Mac) :
-    Seals len := by
+theorem seals_separate (len : Nat) (h : RunsSeparateSeal len) :
+    ∀ aad, Seals aad len := by
   rcases h with ⟨he, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk⟩⟩
-  refine ⟨he, fun key nonce aad inout hlen hl => ?_⟩
+  refine fun aad => ⟨he, fun key nonce inout hlen hl => ?_⟩
   unfold low.x86_64.chacha20poly1305.seal
   have hlenv : (Slice.len inout).val = len := by simp [hlen]
   simp only [hchk (Slice.len inout) hlenv, hsse, bind_ok]
-  exact separate_seal_spec ⟨su, hu⟩ va vb vs ha hb hs hlinux hpoly key nonce aad inout (hlen.symm ▸ hl)
+  exact separate_seal_spec ⟨su, hu⟩ va vb vs ha hb hs hlinux key nonce aad inout (hlen.symm ▸ hl)
 
-theorem opens_separate (len : Nat) (h : RunsSeparateOpen len) (hpoly : Poly1305Mac) :
-    Opens len := by
+theorem opens_separate (len : Nat) (h : RunsSeparateOpen len) :
+    ∀ aad, Opens aad len := by
   rcases h with ⟨he, hheld, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk⟩⟩
-  refine ⟨he, fun key nonce aad inout tag hlen hl => ?_⟩
+  refine fun aad => ⟨he, fun key nonce inout tag hlen hl => ?_⟩
   unfold low.x86_64.chacha20poly1305.open
   have hlenv : (Slice.len inout).val = len := by simp [hlen]
   simp only [hchk (Slice.len inout) hlenv, hsse, bind_ok]
-  exact separate_open_spec hheld ⟨su, hu⟩ va vb vs ha hb hs hlinux hpoly key nonce aad inout tag
+  exact separate_open_spec hheld ⟨su, hu⟩ va vb vs ha hb hs hlinux key nonce aad inout tag
     (hlen.symm ▸ hl)
 
 end rind.x86_64

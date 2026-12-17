@@ -157,7 +157,7 @@ def slotOf : List Instr := [.shift .shr .rax 58, .shift .ror .rax 60]
 which is at `rcx + tblO`, without a branch: `2^{ntz(i)} = i ∧ (0 − i)`,
 times `debruijn`. -/
 def lAddr : List Instr :=
-  [mvr .rax .rbp, .mov .rcx (.imm 0), .alu .sub .rcx (.reg .rbp), .alu .and .rax (.reg .rcx),
+  [mvr .rax .rbp, .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rbp), .alu .and .rax (.reg .rcx),
    .movImm64 .rcx debruijn, .mul .rcx] ++ slotOf ++ [mvr .rcx .r15, .alu .add .rcx (.reg .rax)]
 
 /-! ## Calls -/
@@ -198,7 +198,7 @@ def copyLoop : Prog isa :=
 /-- `W + d ← pad(S)` (§4.1), `S` the `r12` bytes at `rbx` (`0 < r12 < 16`):
 zeros, the bytes copied, and `0x80` after them. -/
 def padTo (d : Nat) : Prog isa :=
-  .seq (.block (zero16 d ++ [mvr .rsi .r15, addi .rsi d, .mov .rcx (.imm 0)]))
+  .seq (.block (zero16 d ++ [mvr .rsi .r15, addi .rsi d, .alu32 .xor .rcx (.reg .rcx)]))
     (.seq copyLoop (.block [.mov .rax (.imm 0x80), .store8 { base := .rsi, index := some .rcx } .rax]))
 
 /-- The nonce block (§4.2), `num2str(TAGLEN mod 128, 7) ‖ zeros ‖ 1 ‖ N`, at
@@ -209,7 +209,7 @@ byte. Then `bottom` (its last 6 bits) to `W + botO`, and those bits
 cleared. -/
 def nonceBlock : Prog isa :=
   .seq (.block (zero16 tmpO ++ [ld .rbx .r15 nO, ld .r12 .r15 nlO, mvr .rsi .r15, addi .rsi (tmpO + 16),
-      .alu .sub .rsi (.reg .r12), .mov .rcx (.imm 0)]))
+      .alu .sub .rsi (.reg .r12), .alu32 .xor .rcx (.reg .rcx)]))
     (.seq copyLoop
       (.block [.mov .rax (.imm 1), .store8 { base := .rsi, disp := -1 } .rax,
         ld .rax .r15 tlO, .alu .and .rax (.imm 15), .alu .add .rax (.reg .rax),
@@ -266,7 +266,7 @@ def hashFill : Prog isa :=
        addi .rsi 16, addi .rbx 16, addi .rbp 1, addi .r13 1, .alu .cmp .r13 (.reg .r12)])
 
 /-- `r13 ← 0`, `rsi ← W + bufO`. -/
-def bufStart : List Instr := [.mov .r13 (.imm 0), mvr .rsi .r15, addi .rsi bufO]
+def bufStart : List Instr := [.alu32 .xor .r13 (.reg .r13), mvr .rsi .r15, addi .rsi bufO]
 
 /-- Add the `r12` blocks at `W + bufO` to the sum. -/
 def hashSum : Prog isa :=
@@ -364,7 +364,7 @@ def padCk : Prog isa := .seq (padTo t2O) (.block (xor16 .r15 t2O ckO))
 
 /-- The `r12` bytes at `rbx` XORed with `Pad` at `W + tmpO`. -/
 def xorPad : Prog isa :=
-  .seq (.block [.mov .rcx (.imm 0)])
+  .seq (.block [.alu32 .xor .rcx (.reg .rcx)])
     (.loop (.block [.movzx8 .rax { base := .rbx, index := some .rcx },
         .movzx8 .rdx { base := .r15, index := some .rcx, disp := tmpO }, .alu .xor .rax (.reg .rdx),
         .store8 { base := .rbx, index := some .rcx } .rax, addi .rcx 1,
@@ -412,18 +412,18 @@ def front (enc : Bool) (d : Nat) : Prog isa :=
 
 /-- The first `tag_len` bytes of the tag at `W` copied to `tag`. -/
 def tagOut : Prog isa :=
-  .seq (.block [mvr .rbx .r15, ld .rsi .r15 tgO, ld .r12 .r15 tlO, .mov .rcx (.imm 0)]) copyLoop
+  .seq (.block [mvr .rbx .r15, ld .rsi .r15 tgO, ld .r12 .r15 tlO, .alu32 .xor .rcx (.reg .rcx)]) copyLoop
 
 def «seal» : Prog isa := .seq (front c true tagO) (.seq tagOut (.block restore))
 
 /-- The received tag, the `tag_len` bytes at `tag`, copied to `W`. -/
 def recv : Prog isa :=
-  .seq (.block [ld .rbx .r15 tgO, mvr .rsi .r15, ld .r12 .r15 tlO, .mov .rcx (.imm 0)]) copyLoop
+  .seq (.block [ld .rbx .r15 tgO, mvr .rsi .r15, ld .r12 .r15 tlO, .alu32 .xor .rcx (.reg .rcx)]) copyLoop
 
 /-- `open`'s comparison of the first `tag_len` bytes of the tags (at `W` and
 `W + t2O`), without a branch: `eax ← 1` if they are equal, else 0. -/
 def cmp : Prog isa :=
-  .seq (.block [.alu .xor .rdx (.reg .rdx), .mov .rcx (.imm 0), ld .r12 .r15 tlO])
+  .seq (.block [.alu .xor .rdx (.reg .rdx), .alu32 .xor .rcx (.reg .rcx), ld .r12 .r15 tlO])
     (.seq (.loop (.block [.movzx8 .rax { base := .r15, index := some .rcx },
         .movzx8 .r8 { base := .r15, index := some .rcx, disp := t2O }, .alu .xor .rax (.reg .r8),
         .alu .or .rdx (.reg .rax), addi .rcx 1, .alu .cmp .rcx (.reg .r12)]) .ne)
@@ -448,7 +448,7 @@ whole blocks, then the rest. -/
 def mask : Prog isa :=
   .seq (.block [ld .rbx .r15 dataO, ld .r12 .r15 lenO, .alu .xor .rdx (.reg .rdx),
       .alu .sub .rdx (.mem (at_ .r15 tagO)), .xop (.movq .xmm6 .rdx), .xop (.bin .punpcklqdq .xmm6 .xmm6),
-      .mov .rcx (.imm 0), mvr .r8 .r12, .shift .shr .r8 4, .alu .test .r8 (.reg .r8)])
+      .alu32 .xor .rcx (.reg .rcx), mvr .r8 .r12, .shift .shr .r8 4, .alu .test .r8 (.reg .r8)])
     (.seq (.ite .e (.block []) maskBlocks)
       (.seq (.block [.alu .cmp .rcx (.reg .r12)]) (.ite .e (.block []) maskBytes)))
 

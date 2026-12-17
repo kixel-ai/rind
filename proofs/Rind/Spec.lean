@@ -31,6 +31,11 @@ def beNat (bytes : List U8) : Nat :=
 def wordsNat (words : List U64) : Nat :=
   Nat.ofDigits (2 ^ 64) (words.map (·.val))
 
+/-- The number that little-endian 32-bit words encode, as a 32-bit target
+reads a run of them. -/
+def words32Nat (words : List U32) : Nat :=
+  Nat.ofDigits (2 ^ 32) (words.map (·.val))
+
 /-- The two coordinates at `xy` as HOL Light's `bignum_pair_from_memory (xy,4)`
 reads them. -/
 def pairNat (xy : List U64) : Nat × Nat :=
@@ -207,19 +212,19 @@ theorem p256RInv_spec : p256RInv < p256 ∧ 2 ^ 256 * p256RInv % p256 = 1 := by
 
 /-- `affinepoint_p256 xy P`: `P` is the point whose coordinates are `xy`'s,
 reduced mod `p256` (`modular_decode`),
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L6433 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_scalarmul_alt.ml#L6433 -/
 def p256Affine (xy : Nat × Nat) (P : P256Point) : Prop :=
   P = some (xy.1 % p256, xy.2 % p256)
 
 /-- `affinepointz_p256 xy P`: as `p256Affine`, except that (0, 0) is the point
 at infinity,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L6437 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_scalarmul_alt.ml#L6437 -/
 def p256AffineZ (xy : Nat × Nat) (P : P256Point) : Prop :=
   if xy.1 = 0 ∧ xy.2 = 0 then P = none else P = some (xy.1 % p256, xy.2 % p256)
 
 /-- `represents2_p256 P xy`: `xy` are `P`'s coordinates in Montgomery form
 (`montgomery_decode`), each below `p256`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjmixadd_alt.ml#L1955 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_montjmixadd_alt.ml#L1955 -/
 def p256Represents2 (P : P256Point) (xy : Nat × Nat) : Prop :=
   xy.1 < p256 ∧ xy.2 < p256 ∧ some (p256RInv * xy.1 % p256, p256RInv * xy.2 % p256) = P
 
@@ -238,7 +243,7 @@ def p256OfJacobian (x y z : Nat) : P256Point :=
 
 /-- `represents_p256 P (x, y, z)`: each coordinate is below p, and the
 Jacobian point their Montgomery forms decode to (`montgomery_decode`) is `P`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjadd_alt.ml#L2505 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_montjadd_alt.ml#L2505 -/
 def p256Represents (P : P256Point) (xyz : Nat × Nat × Nat) : Prop :=
   xyz.1 < p256 ∧ xyz.2.1 < p256 ∧ xyz.2.2 < p256 ∧
     p256OfJacobian (p256RInv * xyz.1 % p256) (p256RInv * xyz.2.1 % p256)

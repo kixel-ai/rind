@@ -1,9 +1,11 @@
-# ARMv7 theorem bindings and vocabulary used by admin/hol-axioms, which
+# ARMv7 theorems and vocabulary used by admin/hol-axioms, which
 # `admin/hol-axioms-armv7` translates. Every theorem is rind's own, in
-# `proofs/hol-light/armv7/`. `binding` names the Rust wrapper shape the
-# translator matches exactly, `routine` the symbol whose bytes the proof
-# asserts, and `stack` the bytes below the incoming stack pointer the routine
-# may use.
+# `proofs/hol-light/armv7/`. `wrapper` names the Rust function whose one
+# `asm_call!` the translator reads against the routine's `extern "C"`
+# declaration, and `routine` the symbol whose bytes the proof asserts; the
+# translator derives everything else from the Rust and the theorem, but for
+# `stack`, the most bytes below sp the routine's source uses, which bounds
+# the frame the theorem takes.
 
 [[axiom]]
 name = "ct_compare_16_spec_generated"
@@ -11,7 +13,6 @@ wrapper = "rind::low::arm::cpu::ct_compare_16"
 file = "armv7/ct_compare_16.ml"
 rind = true
 theorem = "CT_COMPARE_16_CORRECT"
-binding = "compare_array"
 routine = "ct_compare_16"
 
 [[axiom]]
@@ -20,7 +21,6 @@ wrapper = "rind::low::arm::cpu::ct_compare_bytes"
 file = "armv7/ct_compare_bytes.ml"
 rind = true
 theorem = "CT_COMPARE_BYTES_CORRECT"
-binding = "compare_prefix"
 routine = "ct_compare_bytes"
 stack = 8 # push of R4 and LR
 
@@ -30,12 +30,479 @@ wrapper = "rind::low::arm::curve25519::ladder_neon"
 file = "armv7/x25519_neon.ml"
 rind = true
 theorem = "X25519_NEON_SUBROUTINE_CORRECT"
-binding = "neon_array_out"
 routine = "x25519_NEON"
 stack = 832 # D8-D15, 736 bytes of scratch rounded down to 32, and saved SP
+
+[[axiom]]
+name = "aes_hw_key_new_spec_generated"
+wrapper = "rind::low::arm::aesv8_armx::AesHwKey::new"
+file = "armv7/aes_hw_set_key.ml"
+rind = true
+theorem = "AES_HW_SET_ENCRYPT_KEY_SUBROUTINE_CORRECT"
+routine = "aes_hw_set_encrypt_key"
+
+[[axiom]]
+name = "aes_hw_dec_key_new_spec_generated"
+wrapper = "rind::low::arm::aesv8_armx::AesHwDecKey::new"
+file = "armv7/aes_hw_set_key.ml"
+rind = true
+theorem = "AES_HW_SET_DECRYPT_KEY_SUBROUTINE_CORRECT"
+routine = "aes_hw_set_decrypt_key"
+stack = 8 # push of R4 and LR
+
+[[axiom]]
+name = "aes_hw_encrypt_block_spec_generated"
+wrapper = "rind::low::arm::aesv8_armx::AesHwKey::encrypt_block"
+file = "armv7/aes_hw_encrypt.ml"
+rind = true
+theorem = "AES_HW_ENCRYPT_SUBROUTINE_CORRECT"
+routine = "aes_hw_encrypt"
+
+[[axiom]]
+name = "aes_hw_decrypt_block_spec_generated"
+wrapper = "rind::low::arm::aesv8_armx::AesHwDecKey::decrypt_block"
+file = "armv7/aes_hw_decrypt.ml"
+rind = true
+theorem = "AES_HW_DECRYPT_SUBROUTINE_CORRECT"
+routine = "aes_hw_decrypt"
+
+[[axiom]]
+name = "aes_hw_ctr32_spec_generated"
+wrapper = "rind::low::arm::aesv8_armx::AesHwKey::ctr32"
+file = "armv7/aes_hw_ctr32_encrypt_blocks.ml"
+rind = true
+theorem = "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT"
+routine = "aes_hw_ctr32_encrypt_blocks"
+stack = 96 # R4-R10 and LR, and D8-D15
+
+[[axiom]]
+name = "aes_hw_cbc_encrypt_spec_generated"
+wrapper = "rind::low::arm::aesv8_armx::AesHwKey::cbc_encrypt"
+file = "armv7/aes_hw_cbc_encrypt.ml"
+rind = true
+theorem = "AES_HW_CBC_ENCRYPT_SUBROUTINE_CORRECT"
+routine = "aes_hw_cbc_encrypt"
+stack = 88 # R4-R8 and LR, and D8-D15
+
+[[axiom]]
+name = "aes_hw_cbc_decrypt_spec_generated"
+wrapper = "rind::low::arm::aesv8_armx::AesHwDecKey::cbc_decrypt"
+file = "armv7/aes_hw_cbc_encrypt.ml"
+rind = true
+theorem = "AES_HW_CBC_DECRYPT_SUBROUTINE_CORRECT"
+routine = "aes_hw_cbc_encrypt"
+stack = 88 # R4-R8 and LR, and D8-D15
+
+[[axiom]]
+name = "vpaes_set_encrypt_key_128_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes"
+file = "armv7/vpaes_set_encrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT"
+routine = "vpaes_set_encrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_set_encrypt_key_192_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes"
+file = "armv7/vpaes_set_encrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT"
+routine = "vpaes_set_encrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_set_encrypt_key_256_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes"
+file = "armv7/vpaes_set_encrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT"
+routine = "vpaes_set_encrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_encrypt_key_to_bsaes_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::to_bsaes"
+file = "armv7/vpaes_encrypt_key_to_bsaes.ml"
+rind = true
+theorem = "VPAES_ENCRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT"
+routine = "vpaes_encrypt_key_to_bsaes"
+stack = 8 # push of R11 and LR
+
+[[axiom]]
+name = "neon_encrypt_block_spec_generated"
+wrapper = "rind::low::arm::vpaes_armv7::NeonKey::encrypt_block"
+file = "armv7/vpaes_encrypt.ml"
+rind = true
+theorem = "VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT"
+routine = "vpaes_encrypt"
+stack = 56 # R7-R11 and LR, and D8-D11
+
+[[axiom]]
+name = "neon_ctr32_vpaes_spec_generated"
+wrapper = "rind::low::arm::vpaes_armv7::NeonKey::ctr32_vpaes"
+file = "armv7/vpaes_ctr32.ml"
+rind = true
+theorem = "VPAES_CTR32_FIPS197_SUBROUTINE_CORRECT"
+routine = "vpaes_ctr32_encrypt_blocks"
+stack = 88 # R7-R11 and LR, and D8-D15
+
+[[axiom]]
+name = "neon_ctr32_bsaes_spec_generated"
+wrapper = "rind::low::arm::vpaes_armv7::NeonKey::ctr32_bsaes"
+file = "armv7/bsaes_ctr32.ml"
+rind = true
+theorem = "BSAES_CTR32_SUBROUTINE_CORRECT"
+routine = "bsaes_ctr32_encrypt_blocks"
+stack = 1808 # R4-R10 and LR, D8-D15, 16 bytes of counter, and the bitsliced schedule's 128 (n + 1) - 96 bytes, at n = 13 middle rounds
+
+[[axiom]]
+name = "vpaes_set_decrypt_key_128_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+file = "armv7/vpaes_set_decrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_DECRYPT_KEY_128_SUBROUTINE_CORRECT"
+routine = "vpaes_set_decrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_set_decrypt_key_192_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+file = "armv7/vpaes_set_decrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_DECRYPT_KEY_192_SUBROUTINE_CORRECT"
+routine = "vpaes_set_decrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_set_decrypt_key_256_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+file = "armv7/vpaes_set_decrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_DECRYPT_KEY_256_SUBROUTINE_CORRECT"
+routine = "vpaes_set_decrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_decrypt_key_to_bsaes_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::to_bsaes_dec"
+file = "armv7/vpaes_decrypt_key_to_bsaes.ml"
+rind = true
+theorem = "VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT"
+routine = "vpaes_decrypt_key_to_bsaes"
+stack = 8 # push of R11 and LR
+
+[[axiom]]
+name = "neon_decrypt_block_spec_generated"
+wrapper = "rind::low::arm::vpaes_armv7::NeonDecKey::decrypt_block"
+file = "armv7/vpaes_decrypt.ml"
+rind = true
+theorem = "VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT"
+routine = "vpaes_decrypt"
+stack = 56 # R7-R11 and LR, and D8-D11
+
+[[axiom]]
+name = "neon_cbc_decrypt_bsaes_spec_generated"
+wrapper = "rind::low::arm::vpaes_armv7::NeonDecKey::cbc_decrypt_bsaes"
+file = "armv7/bsaes_cbc_encrypt.ml"
+rind = true
+theorem = "BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT"
+routine = "bsaes_cbc_encrypt"
+stack = 1808 # same frame as CTR32, with the previous ciphertext in place of the counter
+
+[[axiom]]
+name = "sha1_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_hw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+routine = "sha1_block_data_order_hw"
+stack = 64
+
+[[axiom]]
+name = "sha1_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_neon"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+routine = "sha1_block_data_order_neon"
+stack = 120
+
+[[axiom]]
+name = "sha1_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_nohw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+routine = "sha1_block_data_order_nohw"
+stack = 360
+
+[[axiom]]
+name = "sha256_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_hw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+routine = "sha256_block_data_order_hw"
+
+[[axiom]]
+name = "sha256_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_neon"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+routine = "sha256_block_data_order_neon"
+stack = 136
+
+[[axiom]]
+name = "sha256_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_nohw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+routine = "sha256_block_data_order_nohw"
+stack = 112
+
+[[axiom]]
+name = "sha512_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_neon"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+routine = "sha512_block_data_order_neon"
+stack = 64
+
+[[axiom]]
+name = "sha512_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_nohw"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+routine = "sha512_block_data_order_nohw"
+stack = 752
 
 [[vocab]]
 hol = "="
 type = "bool->bool->bool"
 lean = "({0} ↔ {1})"
 why = "equality between propositions is logical equivalence"
+
+[[vocab]]
+hol = "="
+type = "(32)word->(32)word->bool"
+lean = "({0} = {1})"
+why = "equality of 32-bit words"
+
+[[vocab]]
+hol = "="
+type = "(64)word->(64)word->bool"
+lean = "({0} = {1})"
+why = "equality of 64-bit words"
+
+[[vocab]]
+hol = "="
+type = "(128)word->(128)word->bool"
+lean = "({0} = {1})"
+why = "equality of 128-bit words"
+
+[[vocab]]
+hol = "word"
+type = "num->(32)word"
+lean = "(BitVec.ofNat 32 {0})"
+why = "the low 32 bits of a natural number"
+
+[[vocab]]
+hol = "LENGTH"
+type = "((128)word)list->num"
+lean = "{0}.length"
+why = "a list's length"
+
+[[vocab]]
+hol = "EL"
+type = "num->((128)word)list->(128)word"
+lean = "({1}[{0}]!)"
+why = "`EL i l` is `l`'s element `i`, as `l[i]!` is where `i < LENGTH l`; beyond it `EL` is `HD` of an iterate of `TL []`, both of which HOL Light leaves unspecified, so a theorem holds whatever their values, including `TL [] = []` and `HD []` the zero word, where `EL` past the end is `l[i]!`'s default"
+
+[[vocab]]
+hol = "word_xor"
+type = "(128)word->(128)word->(128)word"
+lean = "({0} ^^^ {1})"
+why = "bitwise exclusive or"
+
+[[vocab]]
+hol = "word_bytereverse"
+type = "(128)word->(128)word"
+lean = "(rind.vale.reverseBytesQuad32 {0})"
+why = "`reverseBytesQuad32` in `Rind/Vale.lean` reverses a block's 16 bytes, as `word_bytereverse` does a word's"
+
+[[vocab]]
+hol = "word_bytereverse"
+type = "(64)word->(64)word"
+lean = "(rind.armv7.bytereverse64 {0})"
+import = "Rind.Armv7.AesSpec"
+why = "`bytereverse64` in `Rind/Armv7/AesSpec.lean` reverses a word's 8 bytes, as `word_bytereverse` does"
+
+[[vocab]]
+shape = "(word_subword ?0 (, 0 64))"
+type = "(64)word"
+lean = "({0}.extractLsb' 0 64)"
+why = "`word_subword w (0,64)` is `w`'s low 64 bits"
+
+[[vocab]]
+hol = "aesv8_encrypt"
+type = "((128)word)list->(128)word->(128)word"
+lean = "(rind.armv7.aesv8Encrypt {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesv8Encrypt` in `Rind/Armv7/AesSpec.lean` transliterates `proofs/hol-light/armv7/aesv8_spec.ml`'s `aesv8_encrypt` over s2n-bignum's `aese` and `aesmc`, reading `EL` as `[i]!`"
+
+[[vocab]]
+hol = "aesv8_decrypt"
+type = "((128)word)list->(128)word->(128)word"
+lean = "(rind.armv7.aesv8Decrypt {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesv8Decrypt` in `Rind/Armv7/AesSpec.lean` transliterates `aesv8_spec.ml`'s `aesv8_decrypt` over `aesd` and `aesimc`"
+
+[[vocab]]
+hol = "aesv8_key_schedule"
+type = "num->num->((128)word)list"
+lean = "(rind.armv7.aesv8KeySchedule {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesv8KeySchedule` in `Rind/Armv7/AesSpec.lean` transliterates `aesv8_spec.ml`'s `aesv8_key_schedule`"
+
+[[vocab]]
+hol = "aesv8_dec_key_schedule"
+type = "num->num->((128)word)list"
+lean = "(rind.armv7.aesv8DecKeySchedule {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesv8DecKeySchedule` in `Rind/Armv7/AesSpec.lean` transliterates `aesv8_spec.ml`'s `aesv8_dec_key_schedule`"
+
+[[vocab]]
+hol = "aes_ctr32_block"
+type = "(128)word->num->(128)word"
+lean = "(rind.armv7.aesCtr32Block {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesCtr32Block` in `Rind/Armv7/AesSpec.lean` transliterates `aes_ctr32_spec.ml`'s `aes_ctr32_block`"
+
+[[vocab]]
+hol = "aes_cbc_encrypt"
+type = "((128)word)list->(128)word->(num->(128)word)->num->(128)word"
+lean = "(rind.armv7.aesCbcEncrypt {0} {1} {2} {3})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesCbcEncrypt` in `Rind/Armv7/AesSpec.lean` transliterates `aes_hw_cbc_encrypt.ml`'s recursion `aes_cbc_encrypt`"
+
+[[vocab]]
+hol = "aes_cbc_decrypt"
+type = "((128)word)list->(128)word->(num->(128)word)->num->(128)word"
+lean = "(rind.armv7.aesCbcDecrypt {0} {1} {2} {3})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesCbcDecrypt` in `Rind/Armv7/AesSpec.lean` transliterates `aes_hw_cbc_encrypt.ml`'s `aes_cbc_decrypt`"
+
+[[vocab]]
+hol = "aes_fips_cipher"
+type = "num->(128)word->((128)word)list->(128)word"
+lean = "(rind.armv7.aesFipsCipher {0} {1} {2})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesFipsCipher` in `Rind/Armv7/AesSpec.lean` transliterates `aes_cipher_spec.ml`'s `aes_fips_cipher`, reading `EL` as `[i]!`"
+
+[[vocab]]
+hol = "aes128_key_expansion"
+type = "(128)word->((128)word)list"
+lean = "(rind.s2n.gcm.aes128KeyExpansion {0})"
+import = "Rind.S2nGcmAe"
+why = "`aes128KeyExpansion` in `Rind/S2nGcmAe.lean` transliterates s2n-bignum's `aes128_key_expansion`"
+
+[[vocab]]
+hol = "aes256_key_expansion"
+type = "(128)word->(128)word->((128)word)list"
+lean = "(rind.s2n.gcm.aes256KeyExpansion {0} {1})"
+import = "Rind.S2nGcmAe"
+why = "`aes256KeyExpansion` in `Rind/S2nGcmAe.lean` transliterates s2n-bignum's `aes256_key_expansion`"
+
+[[vocab]]
+hol = "aes192_key_expansion"
+type = "(192)word->((128)word)list"
+lean = "(rind.armv7.aes192KeyExpansion {0})"
+import = "Rind.Armv7.AesSpec"
+why = "`aes192KeyExpansion` in `Rind/Armv7/AesSpec.lean` transliterates `common/fips197_192.ml`'s `aes192_key_expansion`"
+
+[[vocab]]
+hol = "vpaes_192_quad"
+type = "(192)word->num->(128)word"
+lean = "(rind.armv7.vpaes192Quad {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`vpaes192Quad` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_set_encrypt_key.ml`'s `vpaes_192_quad`"
+
+[[vocab]]
+hol = "vpaes_schedule"
+type = "num->((128)word)list->((128)word)list"
+lean = "(rind.armv7.vpaesSchedule {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`vpaesSchedule` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_encrypt.ml`'s `vpaes_schedule` as the `n + 2` keys `vpaesKey n j ks[j]!`, reading `EL` as `[i]!`, with `vpaesKey` opaque for the conditional of `vpaes_tmap`, `vpaes_key`, and `vpaes_key_last` of the key's bytes reversed: those byte transforms only link the key setup's conclusion to the ciphers' and the bsaes conversion's premises, so no proof unfolds `vpaesKey`, and the axioms naming it are trusted with it read as that HOL Light transform"
+
+[[vocab]]
+hol = "bsaes_schedule"
+type = "num->((128)word)list->((128)word)list"
+lean = "(rind.armv7.bsaesSchedule {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`bsaesSchedule` in `Rind/Armv7/AesSpec.lean` transliterates `bsaes_schedule.ml`'s `bsaes_schedule`"
+
+[[vocab]]
+hol = "bsaes_ctr32_stream"
+type = "num->((128)word)list->(128)word->num->(128)word"
+lean = "(rind.armv7.bsaesCtr32Stream {0} {1} {2} {3})"
+import = "Rind.Armv7.AesSpec"
+why = "`bsaesCtr32Stream` in `Rind/Armv7/AesSpec.lean` transliterates `bsaes_ctr32.ml`'s `bsaes_ctr32_stream`"
+
+[[vocab]]
+hol = "aes_fips_dec_keys"
+type = "num->((128)word)list->((128)word)list"
+lean = "(rind.armv7.aesFipsDecKeys {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesFipsDecKeys` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_set_decrypt_key.ml`'s equivalent inverse round keys in decryption order"
+
+[[vocab]]
+hol = "vpaes_dec_schedule"
+type = "num->((128)word)list->((128)word)list"
+lean = "(rind.armv7.vpaesDecSchedule {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`vpaesDecSchedule` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_decrypt_key_to_bsaes.ml`'s `vpaes_dec_schedule` as the `n + 2` keys `vpaesDecKey n j ks[j]!`. As for `vpaes_schedule`, the opaque byte transform links key setup to conversion and block decryption. The axioms naming it are trusted with it read as that HOL Light transform"
+
+[[vocab]]
+shape = "(MAP word_bytereverse ?0)"
+type = "((128)word)list"
+lean = "({0}.map rind.vale.reverseBytesQuad32)"
+why = "reverse the bytes of each 128-bit round key, keeping the keys in order"
+
+[[vocab]]
+hol = "bsaes_cbc_prev"
+type = "(128)word->(num->(128)word)->num->(128)word"
+lean = "(rind.armv7.bsaesCbcPrev {0} {1} {2})"
+import = "Rind.Armv7.AesSpec"
+why = "`bsaesCbcPrev` in `Rind/Armv7/AesSpec.lean` transliterates `bsaes_cbc_encrypt.ml`'s chaining value before each block"
+
+[[vocab]]
+hol = "sha1_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = """(rind.spec.holSha1.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.HolSha1"
+why = "Rind.HolSha1 transliterates the HOL SHA-1 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha256_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = """(rind.spec.s2n.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.S2nSha256"
+why = "Rind.S2nSha256 transliterates the HOL SHA-256 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha512_hash_blocks"
+type = "(num->((64)word)list)->((64)word)list->num->((64)word)list"
+lean = """(rind.spec.s2n.sha512.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.S2nSha512"
+why = "Rind.S2nSha512 transliterates the HOL SHA-512 iteration over big-endian message words"

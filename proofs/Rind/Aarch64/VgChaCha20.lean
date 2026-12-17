@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Generated.VgChaCha20
 public import Rind.Aarch64.ChaCha20
 public import Rind.VgChaCha20Glue
 @[expose] public section
@@ -10,10 +11,10 @@ open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 
 `cipher::ChaCha20` runs pyca/verified-garbage's (VG's) routines over the
 whole request: where the CPU has SVE2, `vg_chacha20_apply_sve2` from 192 to
-255 bytes, from 384 to 415, and from 448, and otherwise
+255 bytes and from 384, and otherwise
 `vg_chacha20_apply_neon` from 512 to 543 bytes, from 640 to 655, from 704 to
 815, from 896 to 927, and from 960, each after `vg_chacha20_init`. Every other request runs rind's NEON
-code. The axioms below restate VG's Lean theorems about those three
+code. The proofs below use VG's Lean theorems about those three
 routines about the Rust wrappers that call them, `VgState::init`,
 `VgState::apply_neon`, and `VgState::apply_sve2`, over VG's own spec,
 `VerifiedGarbage.Spec.ChaCha20`, which `admin/import-vg-models` vendors byte
@@ -24,7 +25,7 @@ transliterates it. `Rind.Aarch64.ChaCha20Neon` proves `Neon`, and its
 `chacha20_apply_keystream` the API's result at every length. A request VG
 runs never reaches the NEON code.
 
-Trusted: each restatement, and that each wrapper passes the routine its
+The generated bindings assume each wrapper passes the routine its
 state's 768 bytes, which `Rind.Aarch64.TypesExternal` models as the state,
 and the key's and counter and nonce's words as the little-endian bytes VG
 reads, which they are on aarch64. That VG's definitions of the state's key
@@ -39,12 +40,13 @@ VG's own Lean kernel check, at the commit `admin/import-vg` pins.
 -/
 
 namespace rind.aarch64
+open rind.aarch64.chacha20
 
 open low.aarch64.chacha20 (VgState)
 
 export vg (wordBytes length_wordBytes wordBytes_drop_one wordLE_wordBytes)
 
-/-! ## verified-garbage's routines, restated
+/-! ## Results from the checked contracts
 
 VG's contracts (`Spec/ChaCha20/Contract.lean`) are over its model's memory
 `m` before the call and `m'` after, with the state at `p`: each axiom holds
@@ -59,30 +61,21 @@ the token proves SVE2. VG's contracts hold for any bytes of the state, so
 these do too, and need no premise that `init` has run. A slice's length is
 its own, which no call changes. -/
 
-/-- VG's `vg_chacha20_init` on aarch64 meets `VG.Spec.ChaCha20.initContract`
-([`Stream.init_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/Init.lean#L352),
-which [`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean#L18)
-registers as the code VG emits for `initApi`): the state holds the key and
-the whole keystream for the counter and nonce. -/
 @[step]
-axiom vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) :
+theorem vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) :
     VgState.init st key counter_nonce ⦃ st' =>
       ∀ (m' : VG.Mem) (p : VG.Addr), bytesAt m' p 768 = bvs st'.val →
         keyAt m' p = wordBytes key.val ∧
-        restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄
+        restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄ := by
+  apply WP.spec_mono (vg_chacha20_init_ffi st key counter_nonce)
+  intro st' post m' p h
+  obtain ⟨m, k, iv, hk, hiv, result⟩ := post m' p h
+  unfold vg_chacha20_init_post at result
+  rw [hk, hiv] at result
+  exact result
 
-/-- VG's `vg_chacha20_apply_neon` on aarch64 meets
-`VG.Spec.ChaCha20.applyContract`
-([`Fn.apply`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20/AArch64/Stream/Scrub.lean#L81)
-at its `neon` variant, which
-[`Artifacts/ChaCha20/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20/AArch64.lean#L27)
-registers as the code VG emits for `applyApi` with the suffix `neon`): if at
-least the data's length of keystream is left, it XORs the next bytes of it
-into the data, keeps the rest, and returns 1; otherwise it returns 0 and
-changes neither. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L11. -/
 @[step]
-axiom vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
+theorem vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
     VgState.apply_neon st data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -92,14 +85,22 @@ axiom vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
             bvs data'.val = List.zipWith (· ^^^ ·) (bvs data.val) ((restAt m p).take data.length) ∧
             restAt m' p = (restAt m p).drop data.length
         else
-          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄
+          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
+  apply WP.spec_mono (vg_chacha20_apply_neon_ffi st data)
+  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  refine ⟨hl, ?_⟩
+  intro m m' p hm hm'
+  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
+  have hi := hs.trans hm.symm
+  have ho := hs'.trans hm'.symm
+  unfold vg_chacha20_apply_neon_post at result
+  rw [hn, hd, hd', vg.keyAt_congr hi, vg.keyAt_congr ho, vg.leftAt_congr hi,
+    vg.restAt_congr hi, vg.restAt_congr ho] at result
+  split at result <;> rename_i h <;> simp only [h, ↓reduceIte] <;>
+    exact ⟨result.1, congrArg BitVec.toNat result.2.1, result.2.2⟩
 
-/-- VG's `vg_chacha20_apply_sve2` on aarch64 meets
-`VG.Spec.ChaCha20.applyContract`, as `vg_chacha20_apply_neon_spec` states,
-at `Fn.apply`'s `sve2` variant. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/AArch64.lean#L15. -/
 @[step]
-axiom vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) :
+theorem vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) :
     VgState.apply_sve2 st t data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -109,7 +110,19 @@ axiom vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2) 
             bvs data'.val = List.zipWith (· ^^^ ·) (bvs data.val) ((restAt m p).take data.length) ∧
             restAt m' p = (restAt m p).drop data.length
         else
-          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄
+          r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
+  apply WP.spec_mono (vg_chacha20_apply_sve2_ffi st t data)
+  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  refine ⟨hl, ?_⟩
+  intro m m' p hm hm'
+  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
+  have hi := hs.trans hm.symm
+  have ho := hs'.trans hm'.symm
+  unfold vg_chacha20_apply_sve2_post at result
+  rw [hn, hd, hd', vg.keyAt_congr hi, vg.keyAt_congr ho, vg.leftAt_congr hi,
+    vg.restAt_congr hi, vg.restAt_congr ho] at result
+  split at result <;> rename_i h <;> simp only [h, ↓reduceIte] <;>
+    exact ⟨result.1, congrArg BitVec.toNat result.2.1, result.2.2⟩
 
 /-! ## Composing the routines, `cipher_vg` -/
 

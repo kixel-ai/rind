@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the Lean module header check through admin/prove lean."""
+"""Exercise module headers and scoped checks through admin/prove lean."""
 
 import os
 import shutil
@@ -20,16 +20,15 @@ scratch.mkdir(exist_ok=True)
 with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
-    for script in ("prove", "lean-modules", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean_source.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
 
-    # The upstream quote checks `lean` runs first have their own test,
-    # admin/proof-quotes-test, so they pass here.
-    for script in ("import-proof-quotes", "proof-quotes"):
+    # Stub the upstream quote checks and P-256 table generation.
+    for script in ("import-fiat", "import-proof-quotes", "proof-quotes", "import-vg-models"):
         write(root / "admin" / script, "#!/bin/sh\nexit 0\n")
         (root / "admin" / script).chmod(0o755)
 
-    for tool in ("rustc", "lake"):
+    for tool in ("rustc", "lake", "cake_lpr"):
         stub = root / tool
         write(stub, f"#!/bin/sh\necho 'reached {tool}' >&2\nexit 42\n")
         stub.chmod(0o755)
@@ -45,10 +44,27 @@ with TemporaryDirectory(dir=scratch) as directory:
     valid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert valid.returncode == 42 and "reached rustc" in valid.stderr, valid
 
+    # A full run still needs its ELF listings while computing the Lean key.
+    # Make lock contention observable without waiting or running a build.
+    write(root / "rustc", "#!/bin/sh\necho /\n")
+    write(root / "admin/translation-cache.sh", "")
+    write(root / "proofs/hol-light/objects.txt", "")
+    listing = root / ".tmp/prove/rind-isa/release"
+    write(listing, "pending")
+    scoped = subprocess.run([command[0], "-ec", """
+        exec 9>.tmp/prove/lean.lock
+        flock 9
+        flock() { command flock -n "$@" || return 73; }
+        export -f flock
+        bash admin/prove lean RindIsa.Rust 9>&-
+    """], cwd=root, env={**env, "XDG_CACHE_HOME": str(root / "cache")}, capture_output=True, text=True)
+    assert scoped.returncode == 73 and listing.read_text() == "pending", scoped
+
     bad_files = {
         "proofs/Rind/Subdir/Missing.lean": "import Lean\n",
         "proofs/Rind/CommentOnly.lean": "/- module\n",
         "proofs/Rind/Qualified.lean": "module.foo\n",
+        "proofs/verified-garbage/ArmPilot/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/RindIsa/Prefix.lean": "module₁\n",
     }
     for path, source in bad_files.items():

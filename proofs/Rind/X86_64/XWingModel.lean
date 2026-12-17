@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.KemModel
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.x86_64.mlkem
+open Aeneas Aeneas.Std Result rind.x86_64.mlkem rind.x86_64.curve25519
 
 /-!
 # X-Wing's composition, modelled by hand

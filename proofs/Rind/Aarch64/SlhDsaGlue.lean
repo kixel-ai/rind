@@ -1,21 +1,28 @@
 module
+public import Rind.Aarch64.SlhDsa.AssemblyExternal
 public import Rind.Aarch64.SlhDsaShake
+-- BEGIN aarch64
 public import Rind.Aarch64.Sha256x4
+-- END aarch64
 public import Rind.Aarch64.Sha
 public import Rind.Aarch64.ShaBlocks
 import Rind.Bytes
+import Rind.GcmSpec
 @[expose] public section
 
+-- BEGIN aarch64
 /-! SLH-DSA's multilane glue on aarch64, which Aeneas cannot translate: the
 SHAKE256 kernels `shake256_xn` batches lanes with, which run nothing off
 x86_64, and `sha256_finish_x8`, eight SHA-256 hashes continuing one chaining
 value, four lanes at a time with the SHA-256 instructions. Each is modelled
 by hand, quoting its Rust, which `admin/prove` checks, and the models are
 proven from the four-lane block's theorem to compute each lane's hash.
-`Glue` takes the translation's opaque entry points to be these models. -/
+The translation calls these models through `SlhDsa.FunsExternal`. -/
 
-open Aeneas Aeneas.Std Result rind.spec rind.simd rind.vale
+open rind.simd rind.vale
 open core.core_arch.arm_shared.neon (uint32x4_t)
+-- END aarch64
+open Aeneas Aeneas.Std Result rind.spec rind.aarch64.slhdsa
 
 namespace rind.aarch64.SlhDsaGlue
 
@@ -117,7 +124,7 @@ def sha256FinishGeneric (state : Std.Array U32 8#usize) (messages : Slice (Slice
     (length : Std.Array U8 8#usize) : Result (Std.Array (Std.Array U8 32#usize) 8#usize) :=
   finishGeneric state messages length 0#usize (Std.Array.repeat 8#usize (Std.Array.repeat 32#usize 0#u8))
 
-
+-- BEGIN aarch64
 /-- Each of `blocks`' 64 bytes at `start`. -/
 def blocksAt (blocks : Std.Array (Slice U8) 4#usize) (start : Nat) : Std.Array (Slice U8) 4#usize :=
   Std.Array.from (blocks.val.map fun b => Slice.from ((b.val.drop start).take 64) (by
@@ -338,6 +345,7 @@ def sha256FinishX8 (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
   match c with
   | some _ => finish state messages length
   | none => sha256FinishGeneric state messages length
+-- END aarch64
 
 /-! ### Proofs -/
 
@@ -393,6 +401,7 @@ theorem sha256FinishGeneric_spec (hb : Sha256Blocks) (P : List U8) (state : Std.
   intro r hr j hj
   exact (hr j (by omega)).1 (by simp) hj
 
+-- BEGIN aarch64
 /-- A lane's two vectors hold the hash value after `p`'s whole blocks. -/
 def PairAbsorbed (p : List U8) (a e : BitVec 128) : Prop :=
   sha256x4.states a e = (rind.spec.blocks 64 (bv p)).foldl sha256.compress sha256.H0 ∧
@@ -721,55 +730,14 @@ theorem sha256FinishX8_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array
   obtain ⟨c, hc⟩ := hb.crypto
   unfold sha256FinishX8
   rw [hc, bind_ok]
-  exact finish_spec hb P state messages length hR hl heq
+  cases c
+  · exact sha256FinishGeneric_spec hb P state messages length hR hl.2
+  · exact finish_spec hb P state messages length hR hl heq
+-- END aarch64
 
 /-- `sha3_keccak8x_available` returns, so SLH-DSA picks its lanes. -/
 theorem keccak8x_available_ok (_h : RunsSha3) :
     ∃ b, low.generic.keccak4x.sha3_keccak8x_available = ok b :=
   ⟨false, by unfold low.generic.keccak4x.sha3_keccak8x_available; rfl⟩
-
-/-- The multilane glue's entry points are the models above, which `admin/prove`
-quote-checks, on lanes whose parts agree in length, which only a debug build's
-assertion checks. -/
-structure Glue : Prop where
-  shake256_xn : ∀ {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
-    (outputs : Slice (Std.Array U8 OUT)), PartsAgree inputs →
-    mid.sha3.shake256_xn inputs outputs = shake256Xn keccak4x keccak8x inputs outputs
-  sha256_finish_x8 : ∀ (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
-    (length : Std.Array U8 8#usize),
-    low.aarch64.sha256x8.sha256_finish_x8 state messages length = sha256FinishX8 state messages length
-
-/-- `shake256_xn` is SHAKE256 of each lane's parts in turn. -/
-theorem shake256_xn_spec (hg : Glue) (h : RunsSha3) {OUT P : Usize}
-    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 136)
-    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
-    (ha : PartsAgree inputs) :
-    mid.sha3.shake256_xn inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
-      bv (r.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
-  rw [hg.shake256_xn inputs outputs ha]
-  exact shake256Xn_spec h keccak4x keccak8x keccak4x_kernel keccak8x_kernel inputs outputs hOUT hl hlo ha
-
-/-- `Sha256State::finish_x8` is SHA-256 of what the state has absorbed, then
-each message. -/
-theorem finish_x8_spec (hg : Glue) (hb : Sha256Blocks) (_h3 : RunsSha3) (P : List U8)
-    (s : mid.sha2.Sha256State) (messages : Slice (Slice U8)) (hs : Sha256Absorbed P s)
-    (hl : 1 ≤ messages.length ∧ messages.length ≤ 8)
-    (heq : ∀ j < messages.length, (messages.val[j]!).length = (messages.val[0]!).length)
-    (hlen : 8 * (P.length + (messages.val[0]!).length) ≤ U64.max) :
-    mid.sha2.Sha256State.finish_x8 s messages ⦃ r => ∀ j < messages.length,
-      bv (r.val[j]!).val = sha256.hash (bv (P ++ (messages.val[j]!).val)) ⦄ := by
-  obtain ⟨⟨hh, hP⟩, hn⟩ := hs
-  unfold mid.sha2.Sha256State.finish_x8
-  step as ⟨m0, hm0⟩
-  have hm0' : m0 = messages.val[0]! := by rw [hm0, getElem!_pos messages.val 0 (by scalar_tac)]
-  have hml : m0.len.val = m0.length := by simp [Slice.len]
-  step with sha256_length_spec P s m0.len hn (by rw [hml, hm0']; omega) as ⟨l, bits, hbits, hlv⟩
-  simp only [hb.held, bind_ok]
-  rw [hg.sha256_finish_x8]
-  apply WP.spec_mono (sha256FinishX8_spec hb P s.h messages l ⟨hh, hP⟩ hl heq)
-  intro r hr j hj
-  rw [hr j hj, sha256Finished, hlv,
-    pad_bv P (messages.val[j]!).val bits hP (by rw [hbits, hml, hm0', ← heq j hj])]
-  rfl
 
 end rind.aarch64.SlhDsaGlue

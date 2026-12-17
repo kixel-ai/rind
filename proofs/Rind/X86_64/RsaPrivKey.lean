@@ -20,12 +20,14 @@ that width zero for the primes and CRT parameters), it assumes that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA, and
 that `MontProducts` holds at the wider prime's width. Where `IfmaCrt::new`
 sets pyca/verified-garbage's AVX-512 IFMA CRT up, `precompute_spec` proves
-its values against `VG.Spec.Rsa.privatePrecompute`, as `IfmaCrtInv` states.
+its Montgomery constants against `CrtTable`, as `IfmaCrtInv` states.
 `RsaPrivateKey::new` accepts exactly `PrivKeyOk`. Each prime sets its own width for checking
 its exponent. The CRT then uses the wider width, even for unequal primes.
 -/
 
 namespace rind.x86_64
+
+open rind.x86_64.rsa
 
 namespace PrivKey
 
@@ -1594,54 +1596,18 @@ theorem from_words_spec (N : Usize) (words : Slice U64) (hl : words.length ≤ N
   simp only
   rw [hv, wordsNat_append, wordsNat_replicate_zero, mul_zero, add_zero]
 
-/-- `VG.Spec.Rsa.privatePrecompute` of an odd modulus of `2w` words, its top
-word nonzero, and factors `P` and `Q` that fit `w` words, from 16: the
-modulus's words and `R² mod N`'s, then `R_p² mod P`'s and `R_q² mod Q`'s,
-`w` words each. -/
-theorem private_precompute_eq (n nm pm qm : List U64) (P Q w : Nat) (hw : 16 ≤ w) (hw32 : w ≤ 32)
-    (hn : n.length = 2 * w) (hnm : nm.length = 2 * w) (hpm : pm.length = w) (hqm : qm.length = w)
-    (hodd : wordsNat n % 2 = 1) (htop : 2 ^ (64 * (2 * w - 1)) ≤ wordsNat n)
-    (hpq : P * Q = wordsNat n) (hP : P < 2 ^ (64 * w)) (hQ : Q < 2 ^ (64 * w))
-    (hnmv : wordsNat nm = 2 ^ (128 * (2 * w)) % wordsNat n)
-    (hpmv : wordsNat pm = 2 ^ (128 * w) % P) (hqmv : wordsNat qm = 2 ^ (128 * w) % Q) :
-    VG.Spec.Rsa.privatePrecompute (VG.Spec.Rsa.i2osp (wordsNat n) (octetLen (wordsNat n)))
-        (VG.Spec.Rsa.i2osp P (8 * w)) (VG.Spec.Rsa.i2osp Q (8 * w)) =
-      some ((n ++ nm ++ pm ++ qm).map (·.bv)) := by
-  generalize hN : wordsNat n = N at *
-  have hNw : N < 2 ^ (64 * (2 * w)) := by have := wordsNat_lt' n; rwa [hn, hN] at this
-  have hsz1 := Nat.size_le.mpr hNw
-  have hsz2 : 64 * (2 * w - 1) < N.size := Nat.lt_size.mpr htop
-  have hk : (octetLen N + 7) / 8 = 2 * w := by unfold octetLen; omega
-  have h256 : ∀ x, x < 2 ^ (64 * w) → x < 256 ^ (8 * w) := fun x hx => by
-    rwa [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul, show 8 * (8 * w) = 64 * w by ring]
-  have hpw : VG.Spec.Rsa.primeWords (8 * w) = w := by
-    unfold VG.Spec.Rsa.primeWords VG.Spec.Rsa.modulusWords; omega
-  unfold VG.Spec.Rsa.privatePrecompute VG.Spec.Rsa.publicPrecompute VG.Spec.Rsa.primeR2
-  simp only [vg_os2ip_i2osp _ _ (lt_256_octetLen N), vg_os2ip_i2osp _ _ (h256 P hP),
-    vg_os2ip_i2osp _ _ (h256 Q hQ), vg_i2osp_length, hpq, vg_modulus_valid N hodd (by omega) (by omega),
-    ↓reduceIte, Option.map_some, hpw, VG.Spec.Rsa.modulusWords, hk, List.map_append, Option.some.injEq]
-  have e1 := vg_toWords_wordsNat n
-  have e2 := vg_toWords_wordsNat nm
-  have e3 := vg_toWords_wordsNat pm
-  have e4 := vg_toWords_wordsNat qm
-  rw [hN, hn] at e1
-  rw [hnmv, hnm] at e2
-  rw [hpmv, hpm] at e3
-  rw [hqmv, hqm] at e4
-  rw [e1, e2, e3, e4]
-
 set_option maxHeartbeats 1000000 in
 /-- `IfmaCrt::precompute` lays out pyca/verified-garbage's CRT values for an
 odd modulus `n` of `2w` words, its top word nonzero, `R² mod n`'s words
 `nm`, and primes `p` and `q` of `w` words each whose product is `n`. -/
 theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32 : w ≤ 32)
     (hpw : p.length = w) (hqw : q.length = w) (hn : n.length = 2 * w) (hnm : nm.length = 2 * w)
-    (hnmv : wordsNat nm.val = 2 ^ (128 * (2 * w)) % wordsNat n.val) :
-    low.x86_64.rsa_ifma.IfmaCrt.precompute n nm p q ⦃ r => ∀ c, r = some c →
+    (hnmv : wordsNat nm.val = 2 ^ (128 * (2 * w)) % wordsNat n.val)
+    (hNo : wordsNat n.val % 2 = 1) (htop : 2 ^ (64 * (2 * w - 1)) ≤ wordsNat n.val)
+    (hb1t : wordsNat p.val * wordsNat q.val = wordsNat n.val) :
+    low.x86_64.rsa_ifma.IfmaCrt.precompute n nm p q ⦃ r => ∃ c, r = some c ∧
       c.w.val = w ∧ c.pre.val.take (2 * w) = n.val ∧ c.p.val.take w = p.val ∧ c.q.val.take w = q.val ∧
-      VG.Spec.Rsa.privatePrecompute (VG.Spec.Rsa.i2osp (wordsNat n.val) (octetLen (wordsNat n.val)))
-          (VG.Spec.Rsa.i2osp (wordsNat p.val) (8 * w)) (VG.Spec.Rsa.i2osp (wordsNat q.val) (8 * w)) =
-        some ((c.pre.val.take (6 * w)).map (·.bv)) ⦄ := by
+      CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) w (c.pre.val.take (6 * w)) ⦄ := by
   unfold low.x86_64.rsa_ifma.IfmaCrt.precompute
   have h64 : (64#usize : Usize).val = 64 := rfl
   have h32 : (32#usize : Usize).val = 32 := rfl
@@ -1653,44 +1619,38 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
   step with from_words_spec 32#usize q (by rw [h32]; omega) as ⟨r2, z, hr2, hzu, hzv, hzc⟩
   subst hr2
   step with is_even_spec x (by rw [h64]; omega) hxc as ⟨b, hb⟩
-  split
-  · simp
-  rename_i hbe
-  have hNo : wordsNat n.val % 2 = 1 := by
-    rw [hxv] at hb
-    by_contra hne
-    exact hbe (UScalar.eq_of_val_eq (by rw [hb, ite_eq_left (by omega)]; rfl))
+  have hbe : b ≠ 1#u64 := by
+    rw [hxv, hNo, ite_eq_right (by decide)] at hb
+    intro he
+    rw [he] at hb
+    contradiction
+  rw [ite_eq_right hbe]
   unfold low.posint.PosInt.as_words
-  step*
+  step as ⟨s, s_post, _⟩
+  step as ⟨i1, i1_post⟩
+  step as ⟨i2, i2_post⟩
+  step as ⟨i3, i3_post⟩
   have hs : s.val = n.val := by rw [← hxv]; simp [lowWords, s_post]
   have hpl : p.len.val = w := by rw [Slice.len_val]; exact hpw
-  have htop : 2 ^ (64 * (2 * w - 1)) ≤ wordsNat n.val := by
-    have ht := wordsNat_top n.val (2 * w - 1) (by simp only [Slice.length] at hn; omega)
+  have hi3 : i3 ≠ 0#u64 := by
+    have hnl : n.val.length = 2 * w := hn
+    have ht := wordsNat_top n.val (2 * w - 1) (by omega)
     have hi2v : n.val[2 * w - 1]! = i3 := by
-      have hlt : i2.val < s.val.length := by
-        have : s.val.length = 2 * w := by rw [hs]; exact hn
-        omega
+      have hlt : i2.val < s.val.length := by rw [hs, hnl, i2_post, i1_post, hpl]; omega
       rw [i3_post, ← getElem!_pos s.val i2.val hlt, hs, i2_post, i1_post, hpl]
-    have h1 : 1 ≤ i3.val := by
-      rename_i hi20
-      have : i3.val ≠ 0 := fun h0 => hi20 (UScalar.eq_of_val_eq (by simpa using h0))
-      omega
-    rw [ht, hi2v]
-    calc 2 ^ (64 * (2 * w - 1)) = 2 ^ (64 * (2 * w - 1)) * 1 := (mul_one _).symm
-      _ ≤ 2 ^ (64 * (2 * w - 1)) * i3.val := Nat.mul_le_mul_left _ h1
-      _ ≤ _ := Nat.le_add_left _ _
+    intro hz
+    rw [hi2v, hz, show (0#u64).val = 0 from rfl, mul_zero, add_zero] at ht
+    have hlt := wordsNat_lt' (n.val.take (2 * w - 1))
+    rw [List.length_take, hnl, Nat.min_eq_left (by omega), ← ht] at hlt
+    exact hlt.not_ge htop
+  rw [ite_eq_right hi3]
   step with posint_mul_spec 64#usize y z (by rw [h32, h64]) (by rw [hyu, h32]; omega)
     (by rw [hzu, h32]; omega) as ⟨pq, hpqu, hpqv⟩
   step with equals_spec pq x (by rw [hpqu, h64]; omega) (by rw [hxu, h64]; omega) as ⟨b1, hb1⟩
   simp only [low.ct.into_public, bind_ok]
-  split
-  · simp
-  rename_i hb1t
-  have hb1t : wordsNat (lowWords pq pq.used) = wordsNat (lowWords x x.used) := by
-    by_contra hne
-    have : b1 = 0#u64 := UScalar.eq_of_val_eq (by rw [hb1, ite_eq_right hne]; rfl)
-    revert hb1t; rw [this]; decide
-  rw [hpqv, hyv, hzv, hxv] at hb1t
+  have hb1eq : b1 = 1#u64 := UScalar.eq_of_val_eq (by
+    rw [hb1, hpqv, hyv, hzv, hxv, ite_eq_left hb1t]; rfl)
+  simp only [hb1eq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
   have hodd2 : Odd (wordsNat p.val * wordsNat q.val) := by rw [hb1t]; exact Nat.odd_iff.mpr hNo
   obtain ⟨hPo, hQo⟩ := Nat.odd_mul.mp hodd2
   rw [Nat.odd_iff] at hPo hQo
@@ -1740,8 +1700,7 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
     have h3 : s16.val.length = pi1.used.val := s16_post1
     rw [h3, hpi1u]
     omega
-  intro c hc
-  cases hc
+  refine ⟨_, rfl, ?_⟩
   -- The values each write leaves, from zeros.
   have hs7v : s7.val = List.replicate (6 * w) 0#u64 := by
     have h192 : (192#usize : Usize).val = 192 := rfl
@@ -1809,92 +1768,80 @@ theorem precompute_spec (n nm p q : Slice U64) (w : Nat) (hw16 : 16 ≤ w) (hw32
   have hs5v : s5.val = q.val := by rw [← hzv]; simp [lowWords, s5_post]
   have hP : wordsNat p.val < 2 ^ (64 * w) := by have := wordsNat_lt' p.val; rwa [show p.val.length = w from hpw] at this
   have hQ : wordsNat q.val < 2 ^ (64 * w) := by have := wordsNat_lt' q.val; rwa [show q.val.length = w from hqw] at this
-  have hvg := private_precompute_eq n.val nm.val s13.val s16.val (wordsNat p.val) (wordsNat q.val) w hw16 hw32
-    hn hnm hs13l hs16l hNo htop hb1t hP hQ hnmv
-    (by rw [hs13v, hpiv, hyv, hyu, hpw])
-    (by rw [hs16v, hpi1v, hzv, hzu, hqw])
   refine ⟨hpl, ?_, ?_, ?_, ?_⟩
   · rw [show 2 * w = min (2 * w) (6 * w) by omega, ← List.take_take, hpre, List.append_assoc,
       List.append_assoc, List.take_left' hn]
   · rw [s1_post2, s3_post, hs2v]; exact hzero _ _ hpw (by omega)
   · rw [s4_post2, s6_post, hs5v]; exact hzero _ _ hqw (by omega)
-  · rw [hpre]; exact hvg
+  · exact ⟨n.val, nm.val, s13.val, s16.val, hpre, rfl, hn, hnm, hs13l, hs16l, hNo, htop,
+      hb1t, hP, hQ, hnmv, by rw [hs13v, hpiv, hyv, hyu, hpw], by rw [hs16v, hpi1v, hzv, hzu, hqw]⟩
 
 /-- What `IfmaCrt::new` holds when it sets pyca/verified-garbage's CRT up
 for a modulus `n` and primes `p` and `q`: a CPU whose AVX-512 check passes;
 the primes' width `w`, 16, 24, or 32 words and half the modulus's; the
-modulus's and primes' words; and `VG.Spec.Rsa.privatePrecompute`'s words. -/
+modulus's and primes' words; and the Montgomery table. -/
 def IfmaCrtSet (n p q : Slice U64) (c : low.x86_64.rsa_ifma.IfmaCrt) : Prop :=
   (∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t)) ∧
     (c.w.val = 16 ∨ c.w.val = 24 ∨ c.w.val = 32) ∧ c.w.val = p.length ∧ n.length = 2 * c.w.val ∧
     c.pre.val.take (2 * c.w.val) = n.val ∧ c.p.val.take c.w.val = p.val ∧ c.q.val.take c.w.val = q.val ∧
-    VG.Spec.Rsa.privatePrecompute (VG.Spec.Rsa.i2osp (wordsNat n.val) (octetLen (wordsNat n.val)))
-        (VG.Spec.Rsa.i2osp (wordsNat p.val) (8 * c.w.val)) (VG.Spec.Rsa.i2osp (wordsNat q.val) (8 * c.w.val)) =
-      some ((c.pre.val.take (6 * c.w.val)).map (·.bv))
+    CrtTable (wordsNat n.val) (wordsNat p.val) (wordsNat q.val) c.w.val (c.pre.val.take (6 * c.w.val))
 
-/-- `IfmaCrt::try_new` returns VG's CRT values, as `IfmaCrtSet` says, or
-none: on a CPU whose AVX-512 check fails, at a width other than 16, 24, or
-32 words, or for inputs `precompute` refuses. -/
-theorem try_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
-    (hnmv : wordsNat nm.val = 2 ^ (128 * n.length) % wordsNat n.val) :
-    low.x86_64.rsa_ifma.IfmaCrt.try_new n nm p q ⦃ r => ∀ c, r = some c → IfmaCrtSet n p q c ⦄ := by
+/-- The constructor can skip a supported width only when IFMA is unavailable. -/
+theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
+    (hnmv : wordsNat nm.val = 2 ^ (128 * n.length) % wordsNat n.val)
+    (hNo : wordsNat n.val % 2 = 1) (htop : 2 ^ (64 * (n.length - 1)) ≤ wordsNat n.val)
+    (hpq : wordsNat p.val * wordsNat q.val = wordsNat n.val)
+    (hq : q.length = p.length) (hm : nm.length = n.length) :
+    low.x86_64.rsa_ifma.IfmaCrt.new n nm p q ⦃ r =>
+      (r.w = 0#usize ∧ (p.length = 32 → n.length = 64 →
+        low.x86_64.cpu.HaveAvx512ForRsa.check = ok none)) ∨ IfmaCrtSet n p q r ⦄ := by
   obtain ⟨o, ho⟩ := hifma
-  unfold low.x86_64.rsa_ifma.IfmaCrt.try_new
+  unfold low.x86_64.rsa_ifma.IfmaCrt.new low.x86_64.rsa_ifma.IfmaCrt.try_new
   simp only [ho, bind_ok]
   cases o with
   | none =>
     simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual, WP.spec_ok]
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual,
+      core.option.Option.unwrap_or]
   | some t =>
-  simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch, bind_ok]
-  refine WP.spec_bind (Pₘ := fun sized : Bool => sized = true → p.length = 16 ∨ p.length = 24 ∨ p.length = 32)
-    ?_ ?_
+  simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch, bind_ok, Std.bind_assoc]
+  refine WP.spec_bind (Pₘ := fun sized : Bool => sized = true ↔
+    p.length = 16 ∨ p.length = 24 ∨ p.length = 32) ?_ ?_
   · split <;> simp_all [WP.spec_ok]
   intro sized hsized
   split
   swap
-  · simp [WP.spec_ok]
+  · rename_i h
+    simp only [bind_ok, core.option.Option.unwrap_or]
+    exact (WP.spec_ok _).mpr (Or.inl ⟨rfl, fun hp _ => absurd (hsized.mpr (.inr (.inr hp))) h⟩)
   rename_i hst
-  have hw := hsized hst
-  split
-  · simp [WP.spec_ok]
-  rename_i hqw
+  have hw := hsized.mp hst
+  have he : q.len = p.len := UScalar.eq_of_val_eq hq
+  simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
   step as ⟨i2, hi2⟩
   case hmax =>
     have : (Slice.len p).val ≤ 32 := by rw [Slice.len_val]; omega
     scalar_tac
+  have hv : i2.val = 2 * p.length := by rw [hi2, Slice.len_val]
   split
-  · simp [WP.spec_ok]
-  rename_i hnw
-  split
-  · simp [WP.spec_ok]
-  rename_i hnmw
-  simp only [bne_iff_ne, ne_eq, not_not] at hqw hnw hnmw
-  have hpl : (Slice.len p).val = p.length := Slice.len_val p
-  have hql : q.length = p.length := by rw [← Slice.len_val q, hqw, hpl]
-  have hnl : n.length = 2 * p.length := by rw [← Slice.len_val n, hnw, hi2, hpl]
-  have hnml : nm.length = 2 * p.length := by rw [← Slice.len_val nm, hnmw, hi2, hpl]
-  step with precompute_spec n nm p q p.length (by omega) (by omega) rfl hql hnl hnml (by rw [hnmv, hnl])
-    as ⟨r, hr⟩
-  rename_i c hc
-  obtain ⟨hcw, hpre, hp, hq, hvg⟩ := hr c hc
+  · rename_i h
+    simp only [bind_ok, core.option.Option.unwrap_or]
+    refine (WP.spec_ok _).mpr (Or.inl ⟨rfl, fun hp hn => ?_⟩)
+    have he : n.len = i2 := UScalar.eq_of_val_eq (by rw [Slice.len_val, hv, hp, hn])
+    simp [he] at h
+  rename_i hn
+  have hnl : n.len = i2 := by simpa only [bne_iff_ne, ne_eq, not_not] using hn
+  have hnm : nm.len = i2 := (UScalar.eq_of_val_eq hm : nm.len = n.len).trans hnl
+  have hnl' : n.length = 2 * p.length := by rw [← Slice.len_val n, hnl, hv]
+  simp only [hnm, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  step with precompute_spec n nm p q p.length (by omega) (by omega) rfl hq hnl' (hm.trans hnl')
+    (by rw [hnmv, hnl']) hNo (by rwa [hnl'] at htop) hpq as ⟨r, c, hr, hcw, hpre, hp, hq', hvg⟩
+  subst hr
+  simp only [core.option.Option.unwrap_or]
+  right
   unfold IfmaCrtSet
   rw [hcw]
-  exact ⟨⟨t, ho⟩, by omega, rfl, hnl, hpre, hp, hq, hvg⟩
-
-/-- `IfmaCrt::new` sets pyca/verified-garbage's CRT up, as `IfmaCrtSet`
-says, or leaves it off, `w = 0`. -/
-theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
-    (hnmv : wordsNat nm.val = 2 ^ (128 * n.length) % wordsNat n.val) :
-    low.x86_64.rsa_ifma.IfmaCrt.new n nm p q ⦃ r => r.w = 0#usize ∨ IfmaCrtSet n p q r ⦄ := by
-  unfold low.x86_64.rsa_ifma.IfmaCrt.new
-  refine WP.spec_bind (try_new_spec hifma n nm p q hnmv) ?_
-  intro o ho
-  cases o with
-  | none => simp [core.option.Option.unwrap_or, WP.spec_ok]
-  | some c =>
-    simp only [core.option.Option.unwrap_or, WP.spec_ok]
-    exact Or.inr (ho c rfl)
+  exact ⟨⟨t, ho⟩, hw, rfl, hnl', hpre, hp, hq', hvg⟩
 
 /-! ## The rest of `RsaPrivateKey::new` -/
 
@@ -2338,7 +2285,12 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   have hnmv : wordsNat s1.val = 2 ^ (128 * s.length) % wordsNat s.val := by
     obtain ⟨-, -, -, -, hm, -⟩ := hpub
     rw [hs1v, hsv, hsl]; exact hm
-  step with ifma_crt_new_spec hifma s s1 s2 s3 hnmv as ⟨ic, hic⟩
+  have hqpl : s3.length = s2.length := by rw [hs3l, hs2l, hq3u]
+  have hml : s1.length = s.length := by rw [Slice.length, hs1v, lowWords_length _ hvnk, hsl]
+  step with ifma_crt_new_spec hifma s s1 s2 s3 hnmv
+    (by rw [hsv]; exact hpub.2.2.1)
+    (by rw [hsl, hsv]; exact hpub.2.2.2.2.2.2.2.2.2.1)
+    (by rw [hsv, hs2v, hs3v, hp3v, hq3v, hvn]; exact hn) hqpl hml as ⟨ic, hic⟩
   dsimp only [PrivKeyLoaded, PrivKeyInv]
   refine ⟨⟨hpub, hq3u, hk64, by rw [hp3u]; omega, by rw [hp3v]; exact hPo, by rw [hq3v]; exact hQo,
     by rw [hp3v]; omega, by rw [hq3v]; omega, by rw [hvn, hp3v, hq3v]; exact hn.symm, hp0,
@@ -2350,7 +2302,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   -- pyca/verified-garbage's CRT values, where `IfmaCrt::new` set them up.
   dsimp only [IfmaCrtInv]
   rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hpp, hqq, hvg⟩
-  · exact Or.inl hw0
+  · exact Or.inl ⟨hw0.1, by rw [hs2l, hsl] at hw0; exact hw0.2⟩
   rw [hsv, hs2v, hs3v] at hvg
   refine Or.inr ⟨UScalar.eq_of_val_eq (by rw [hwp, hs2l]), hck, hw3, by rw [← hsl, hnw], by rw [hpre, hsv],
     by rw [hpp, hs2v], by rw [hqq, hs3v], ?_, ?_, hvg⟩

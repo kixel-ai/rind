@@ -1,10 +1,10 @@
 import path from "node:path";
 import svelte from "@astrojs/svelte";
 import { defineConfig } from "astro/config";
-import { root, sources } from "./src/lib/repo";
+import { origin, root, sources } from "./src/lib/repo";
 
 export default defineConfig({
-	site: "https://rind.kixel.ai",
+	site: origin,
 	output: "static",
 	// `/` writes index.html, and a later `/from/ring` writes from/ring.html,
 	// beside its twin from/ring.md.
@@ -13,8 +13,7 @@ export default defineConfig({
 	devToolbar: { enabled: false },
 	// The browser refuses anything not from the site itself. Astro writes the
 	// policy as a <meta> on each page, adding the hashes of its inline scripts
-	// and styles; scripts/check.ts holds every page to it, and
-	// scripts/browser.ts loads each under it.
+	// and styles. scripts/check.ts checks the policy on every page.
 	security: {
 		csp: { directives: ["default-src 'self'", "base-uri 'none'", "form-action 'none'"] },
 	},

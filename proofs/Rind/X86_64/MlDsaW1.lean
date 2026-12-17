@@ -10,13 +10,15 @@ public import Rind.X86_64.MlDsaPack
 for ML-DSA-44.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaW1
 
-open MlKemCoding MlDsaRoutines MlDsaPack
+open rind.Loop MlDsaRoutines MlDsaPack
 
 /-- rind's polynomial `a` holds `w`, whose coefficients are below `2 ^ W`. -/
 def Holds (a : low.generic.mldsa_poly.MldsaPoly) (w : Vector ℕ 256) (W : ℕ) : Prop :=

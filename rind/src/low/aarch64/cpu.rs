@@ -3,10 +3,16 @@
 
 use core::sync::atomic::{AtomicU8, Ordering};
 
+/// Sets DIT if the core has it and it is clear, returning whether it did.
+/// Always inlined, as every secret entry runs it: out of line, its call and
+/// [`leave_cpu_state`]'s cost a 3 ns QUIC header mask 0.7 ns on Apple M5.
+#[inline(always)]
 pub(crate) fn enter_cpu_state() -> u32 {
     dit::maybe_enable()
 }
 
+/// Clears DIT if [`enter_cpu_state`] set it. Always inlined, as it is.
+#[inline(always)]
 pub(crate) fn leave_cpu_state(old: u32) {
     dit::maybe_disable(old);
 }
@@ -16,37 +22,44 @@ pub(crate) fn leave_cpu_state(old: u32) {
 /// # Safety:
 /// There must be `len` writable bytes at `ptr`; with no alignment
 /// requirement.
+#[inline(never)]
 pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
-    // SAFETY: inline assembly.
+    // SAFETY: each unsigned guard admits only a full store in the caller's
+    // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {
         core::arch::asm!(
-            "       eor {zero}.16b, {zero}.16b, {zero}.16b",
-            // by-16 loop
-            "   2:  cmp {len}, #16",
-            "       blt 3f",
-            "       st1 {{{zero}.16b}}, [{ptr}]",
-            "       add {ptr}, {ptr}, #16",
-            "       sub {len}, {len}, #16",
-            "       b 2b",
-            // by-8 loop
-            "   3:  cmp {len}, #8",
-            "       blt 4f",
-            "       str xzr, [{ptr}], #8",
-            "       sub {len}, {len}, #8",
-            "       b 3b",
-            // by-1 loop
-            "   4:  subs {len}, {len}, #1",
-            "       blt 5f",
-            "       strb wzr, [{ptr}], #1",
-            "       b 4b",
-            "   5:  ",
-
-            ptr = inout(reg) ptr => _,
-            len = inout(reg) len => _,
-
-            // clobbers
-            zero = out(vreg) _,
-        )
+            "movi v0.2d, #0",
+            "eor x2, x2, x2",
+            "cmp x1, #16",
+            "b.lo 3f",
+            "2: str q0, [x0]",
+            "add x0, x0, #16",
+            "sub x1, x1, #16",
+            "cmp x1, #16",
+            "b.hs 2b",
+            "3:",
+            "cmp x1, #8",
+            "b.lo 5f",
+            "4: str x2, [x0]",
+            "add x0, x0, #8",
+            "sub x1, x1, #8",
+            "cmp x1, #8",
+            "b.hs 4b",
+            "5:",
+            "cmp x1, #1",
+            "b.lo 7f",
+            "6: strb w2, [x0]",
+            "add x0, x0, #1",
+            "sub x1, x1, #1",
+            "cmp x1, #1",
+            "b.hs 6b",
+            "7:",
+            inout("x0") ptr => _,
+            inout("x1") len => _,
+            out("x2") _,
+            out("v0") _,
+            options(nostack),
+        );
     }
 }
 
@@ -60,7 +73,7 @@ pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/hol-light/aarch64/ct_compare_bytes.ml` is of one copy.
+    // `proofs/Rind/Aarch64/CompareAsm.lean` is of one copy.
     unsafe {
         core::arch::asm!(
             "   2: cmp  x2, 0",
@@ -95,7 +108,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
     let (a, b) = (u128::from_ne_bytes(*a), u128::from_ne_bytes(*b));
     let diff: u64;
     // SAFETY: register-only arithmetic, proven in
-    // `proofs/hol-light/aarch64/ct_compare_16.ml`.
+    // `proofs/Rind/Aarch64/CompareAsm.lean`.
     unsafe {
         core::arch::asm!(
             "eor x0, x0, x2",
@@ -133,6 +146,14 @@ impl HaveCryptoExt {
 pub(crate) struct HaveSha3(());
 
 impl HaveSha3 {
+    /// Only for VG encapsulation calls stubbed by `admin/ct-binsec`.
+    #[cfg(test)]
+    #[cfg_attr(coverage_nightly, coverage(off))]
+    pub(super) fn for_binsec_mlkem() -> Self {
+        assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
+        Self(())
+    }
+
     pub(crate) fn check() -> Option<Self> {
         has(SHA3).then_some(Self(()))
     }
@@ -290,13 +311,14 @@ fn detect() -> u8 {
 }
 
 // Set on every core whose OS reports it, which a hypervisor, Windows, or a
-// BSD may not (PLATFORMS.md): Arm says some cores with DIT, such as
+// BSD may not (docs/platforms.md): Arm says some cores with DIT, such as
 // Neoverse V1, may run the instructions it covers in data-dependent time
 // without it, and strongly recommends that software set it (KA005181,
 // https://developer.arm.com/documentation/ka005181/1-0/). On
 // Apple's cores from the M3 it also turns off the data memory-dependent
 // prefetcher that GoFetch reads secrets through.
 mod dit {
+    #[inline(always)]
     pub(super) fn maybe_enable() -> u32 {
         if super::features() & super::DIT != 0 {
             // SAFETY: in this branch, we verified `dit` cpu feature is supported
@@ -315,6 +337,7 @@ mod dit {
         }
     }
 
+    #[inline(always)]
     pub(super) fn maybe_disable(we_enabled: u32) {
         if we_enabled > 0 {
             // SAFETY: `we_enabled > 0` implies `dit` cpu feature was supported earlier
@@ -390,8 +413,10 @@ pub(in crate::low) fn prefetch_ro<T>(ptr: *const T) {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    #[cfg(all(rind_abi_check, rind_std))]
     use crate::low::abi::call;
 
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         let mut bytes = [0xffu8; 100];

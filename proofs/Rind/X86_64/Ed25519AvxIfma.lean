@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519Ifma
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 /-!
 # Ed25519 verification on rind's AVX-IFMA re-encoding of VG's
@@ -13,7 +14,7 @@ bytes verifies on rind's AVX-IFMA re-encoding of pyca/verified-garbage's
 signing and a key pair's own verification run rind's arithmetic there, as
 `Rind.X86_64.Ed25519` and `Rind.X86_64.Ed25519Verify` prove. Rind's glue is
 proven here, from the signature API down to that axiom, with the results in
-terms of VG's RFC 8032 spec, as `Rind.X86_64.Ed25519Ifma` states them on VG's
+terms of Rind's RFC 8032 spec, as `Rind.X86_64.Ed25519Ifma` states them on VG's
 own routines.
 -/
 
@@ -55,7 +56,7 @@ theorem mid_from_bytes_avx_ifma_spec (h : Runs) (hheld : low.entry.Entry.assert_
 
 /-- `verify` with a key on the AVX-IFMA routines: VG's RFC 8032
 verification of the key's bytes. -/
-theorem mid_verify_avx_ifma_spec (vk : mid.ed25519.VerifyingKey) {t : Curve25519AvxIfma}
+private theorem mid_verify_avx_ifma_spec (vk : mid.ed25519.VerifyingKey) {t : Curve25519AvxIfma}
     (hp : vk.path = .AvxIfma t) (sig : Std.Array U8 64#usize) (msg : Slice U8) :
     mid.ed25519.VerifyingKey.verify vk sig msg ⦃ r =>
       r = if VG.Spec.Ed25519.verify (bvs vk.bytes.val) (bvs msg.val) (bvs sig.val) then
@@ -67,7 +68,7 @@ theorem mid_verify_avx_ifma_spec (vk : mid.ed25519.VerifyingKey) {t : Curve25519
   rw [← hb]
   split <;> simp_all
 
-theorem high_verify_avx_ifma_spec (h : Runs) (vk : high.ed25519.Ed25519VerifyingKey) {t : Curve25519AvxIfma}
+private theorem high_verify_avx_ifma_spec (h : Runs) (vk : high.ed25519.Ed25519VerifyingKey) {t : Curve25519AvxIfma}
     (hp : vk.path = .AvxIfma t) (sig msg : Slice U8) :
     high.ed25519.Ed25519VerifyingKey.verify vk sig msg ⦃ r =>
       r = if VG.Spec.Ed25519.verify (bvs (mid.ed25519.VerifyingKey.bytes vk).val) (bvs msg.val) (bvs sig.val) then
@@ -94,7 +95,7 @@ open Classical in
 /-- An Ed25519 public key parsed from its encoding on the AVX-IFMA routines:
 refused as on the other CPUs, unless it is 32 bytes, if its y-coordinate is
 one of libsodium's small-order list, and unless it encodes a point of the
-group, and otherwise its verification is VG's RFC 8032 verification with
+group, and otherwise its verification is RFC 8032 verification with
 those bytes. -/
 theorem ed25519_public_key_new_avx_ifma (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hi : NoCurveIfma) {t : Curve25519AvxIfma} (ha : AvxIfma (some t)) (key : Slice U8) :
@@ -104,7 +105,7 @@ theorem ed25519_public_key_new_avx_ifma (h : Runs) (hheld : low.entry.Entry.asse
       else if edValidEncode (leNat key.val) then
         ∃ pk, r = .Ok pk ∧ ∀ msg sig : Slice U8,
           high.signature.ed25519.PublicKey.verify pk msg sig ⦃ v =>
-            v = if VG.Spec.Ed25519.verify (bvs key.val) (bvs msg.val) (bvs sig.val) then
+            v = if ed25519Verifies (edDecode (leNat key.val)) key.val msg.val sig.val then
               (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄
       else r = .Err (.KeyRejected .NotOnCurve) ⦄ := by
   unfold high.signature.ed25519.PublicKey.new
@@ -119,7 +120,8 @@ theorem ed25519_public_key_new_avx_ifma (h : Runs) (hheld : low.entry.Entry.asse
     refine ⟨_, rfl, fun msg sig => ?_⟩
     simp only [high.signature.ed25519.PublicKey.verify]
     have := high_verify_avx_ifma_spec h vk hvp sig msg
-    rwa [hvb] at this
+    simpa only [hvb, vgEd.verify_iff key.val msg.val sig.val (not_ne_iff.mp hl)
+      (edDecode_spec _ hv).1 (edDecode_spec _ hv).2] using this
   · subst hr; simp [core.result.Result.map]
 
 end rind.x86_64
