@@ -170,7 +170,7 @@ run = "sh/dispatch.sh task compat"
 [tests.bench]
 tier = "pr"
 paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "proofs/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
-inputs = ["admin/bench-report", "admin/bench-report-test", "admin/lean_foundations.py", "admin/apple-bytes", "admin/apple-bytes-test"]
+inputs = ["admin/bench-report", "admin/bench-report-test", "admin/lean_foundations.py", "admin/lean_source.py", "admin/apple-bytes", "admin/apple-bytes-test"]
 run = "sh/dispatch.sh task bench"
 
 [tests.quest]

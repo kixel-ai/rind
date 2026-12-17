@@ -35,7 +35,7 @@ The routine writes only the first 320 bytes of scratch before releasing all
 
 The proof is of the `x86_64-unknown-linux-gnu` build's object only. Apple's build assembles its own
 copy, `ChaCha20_ctr32_ssse3_4x.apple.s`, which lacks the entry's `.align 32`,
-so its branches can land at other offsets. The axiom and
+so its branches can land at other offsets. The generated theorem and
 `RunsCipher` take `LinuxBuild`, that rind's build assembled the Linux object,
 as a hypothesis, which no axiom states; `cipher_all_spec` and `RunsCipher` take
 it only where `new` picks no VG routine and finds SSSE3, so a CPU that runs
@@ -56,11 +56,11 @@ rind's Linux build: the proof is of that object only. -/
 @[step]
 theorem chacha20_ctr32_ssse3_4x_spec (t : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize)
     (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8) (hlinux : LinuxBuild)
-    (hn : 0 < buffer.length) :
+    (hn : 0 < buffer.length) (hobj : buffer.length < 2 ^ 63) :
     low.x86_64.chacha20.cipher_ssse3_4x t key counter_nonce buffer ⦃ r =>
       bvs r.val = chacha20.encrypt (wordBytes key.val) counter_nonce.val[0]!.bv
         (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
-  exact WP.spec_mono (chacha20_ctr32_ssse3_4x_generated t key counter_nonce buffer hlinux hn
+  exact WP.spec_mono (chacha20_ctr32_ssse3_4x_generated t key counter_nonce buffer hlinux hobj hn
     (length_lt_word buffer)) fun _ h => h.2
 
 /-- `cipher` XORs RFC 8439's keystream into the buffer, for as many blocks as
@@ -90,7 +90,7 @@ theorem cipher_all_spec (hu : ∃ s, VgState.uninit = ok s)
     · exact generic.cipher_spec _ _ _
     · simp only
       split
-      · exact chacha20_ctr32_ssse3_4x_spec t _ _ _ (hlinux hvg (by simp [hss])) (by scalar_tac)
+      · exact chacha20_ctr32_ssse3_4x_spec t _ _ _ (hlinux hvg (by simp [hss])) (by scalar_tac) (by omega)
       · exact generic.cipher_spec _ _ _
   · simp only
     have h256 : ¬ 256 ≤ buffer.length := fun h => hv ⟨by simp [hvg], h⟩

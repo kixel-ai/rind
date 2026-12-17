@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.GhashSsse3Layout
 public import Rind.X86_64.GhashSsse3Loop
 import VerifiedGarbage.Proof.Gcm.X86_64.Rev
 import Std.Tactic.BVDecide
@@ -138,11 +139,6 @@ private theorem block_spec {s : State} {c : Cursor} {y h b : Quad32}
   · change some (w.vg.gpr .rcx - 16 == 0) = some (c.len - 16 == 0)
     rw [hw.len]
 
-/-- The successive unaligned input loads, in SP 800-38D byte order. -/
-def Reads (s : State) (p : Addr) : List Quad32 → Prop
-  | [] => True
-  | b :: bs => s.vg.load128 p = some (reverseBytesQuad32 b) ∧ Reads s (p + 16) bs
-
 private theorem blocks_spec {s : State} {c : Cursor} {y h : Quad32} {bs : List Quad32}
     (hs : Ready c y s) (ht : c.Readable) (hr : TableRows h c.table)
     (hb : Reads c.start c.data bs) (hn : c.len.toNat = 16 * bs.length) (he : bs ≠ []) :
@@ -174,22 +170,6 @@ private theorem blocks_spec {s : State} {c : Cursor} {y h : Quad32} {bs : List Q
       simp only [decide_eq_false (show ¬16 * bs.length = 0 by omega), Bool.not_false] at cond
       obtain ⟨tr', u, run', hu⟩ := ih hl ht hr hb.2 hl' empty
       exact ⟨_, _, .loopNext run cond run', hu⟩
-
-/-- The inputs to the byte-checked SysV entry. The table and static rows
-are aligned. The input and output need only be readable and writable. -/
-structure Call (s : State) (table : Nat → Quad32) (y : Quad32) (bs : List Quad32) : Prop where
-  xi : s.vg.load128 (s.vg.gpr .rdi) = some (reverseBytesQuad32 y)
-  write : InRegions s.vg.wr (s.vg.gpr .rdi) 16
-  tab : Cursor.Readable ⟨s, table, s.vg.gpr .rdx, s.vg.gpr .rcx⟩
-  input : Reads s (s.vg.gpr .rdx) bs
-  len : (s.vg.gpr .rcx).toNat = 16 * bs.length
-  nonempty : bs ≠ []
-  reverse : ReadRow s (s.vg.syms reverseName) rev
-  lowMask : ReadRow s (s.vg.syms maskName) mask
-
-/-- The one permitted write is the updated GHASH state in GCM byte order. -/
-def store (s : State) (value : Quad32) : State :=
-  { s with vg := { s.vg with mem := s.vg.mem.writeW (s.vg.gpr .rdi) (reverseBytesQuad32 value) } }
 
 private theorem load_mask {s : State} {sym : String} {v : Quad32} {d : VG.X86_64.XReg}
     (h : ReadRow s (s.vg.syms sym) v) :

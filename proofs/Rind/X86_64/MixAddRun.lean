@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MixAddLayout
 public import Rind.X86_64.MixAddCore
 @[expose] public section
 
@@ -9,8 +10,6 @@ open VG VG.X86_64 Rind.X86_64.MixAdd taint
 
 def core (w : Bool) (f : Field) : Prog I :=
   .seq (.block (startCode w)) (.seq (.block (body f w)) (.block (finish w)))
-
-def observe (s u : S) (ps : List MemOp) := ps.map (get s u)
 
 def Seen (w : Bool) (f : Field) (jac x z : List Addr) : Prop :=
   ∃ s u t, CorePre w s ∧ Exec I (core w f) s t u ∧

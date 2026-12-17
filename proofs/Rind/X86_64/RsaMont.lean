@@ -20,8 +20,8 @@ they run aws-lc's `bn_mul4x_mont`, or with BMI2 and ADX its
 `bn_mulx4x_mont`. Squaring at a multiple of eight runs rind's copy of
 `bn_sqr8x_mont`, with `bn_sqrx8x_internal` when BMI2 and ADX are present
 and `bn_sqr8x_internal` otherwise. Every other width runs aws-lc's
-`bn_mul_mont_nohw`. The specs of these five wrappers use axioms generated
-from rind's Lean proofs.
+`bn_mul_mont_nohw`. The generated proofs of all five wrappers apply the
+shared System V call rule to the corresponding execution theorems.
 `admin/apple-bytes` checks Apple's copies against the Linux build for all
 but `bn_mulx4x_mont`, whose Apple object carries extra bytes after its return.
 `mont_products` therefore requires `LinuxBuild` only when `HaveBmi2Adx.check`

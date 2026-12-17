@@ -50,7 +50,7 @@ address. A masked access also leaks its mask, as VG's `kLoad8` does.
 The opmask registers: VG's model treats each masked move as one instruction
 with the `kmovq` before it, but these kernels set `k1` and `k2` once, far
 from the moves, and keep `k1` for three of them. So the state holds `k1`–`k7`,
-64 bits each (SDM Vol. 1 §15.6.1). Only `kmovq` and the external call write them. VG's own
+64 bits each (SDM Vol. 1 §15.6.1). Only `kmovq` writes them. VG's own
 masked moves, which write `k1` on the CPU though not in VG's state, are in no
 program of rind's, and no other instruction of VG's reads or writes them. A
 masked access, as VG's, reads or writes only the bytes its mask enables,
@@ -285,8 +285,6 @@ inductive Instr
   | punpcklbw (d r : XReg)
   | pshuflw (d r : XReg) (order : BitVec 8)
   | movdMem (d : XReg) (m : MemOp)
-  /-- System V AMD64 GOT-indirect call to memset with zero and length 512. -/
-  | memset512
   /-- ENDBR64 affects only the CET tracker, outside the model. -/
   | endbr64
   /-- MOV r64, [rip + disp32] from a static. -/
@@ -500,37 +498,6 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   let f (i : Nat) := op.sse.eval (g.zlane a i) (v.extractLsb' (128 * i) 128)
   g.setZ d (f 0) (f 1) (f 2) (f 3)
 
-/-- External contract. The linker supplies the GOT entry. The callee returns
-with a public trace for fixed arguments. Its private stack below the return
-slot is outside the caller's claimed memory. Give every volatile register
-fresh, independent words, including the upper SIMD lanes and opmasks. -/
-def memset512 (s : State) : Option State :=
-  let g := s.vg
-  let sp := g.gpr .rsp
-  let dst := g.gpr .rdi
-  if g.gpr .rsi = 0 ∧ g.gpr .rdx = 512 ∧ InRegions g.wr dst 512 ∧
-      sp.toNat % 16 = 0 ∧ claimed g ≠ none ∧ s.lo.toNat + 8 ≤ sp.toNat then
-    let u := g.unknowns
-    let pair := fun i => u (i+1) ++ u i
-    let quad := fun i => pair (i+2) ++ pair i
-    let regs := fun r => match r with
-      | Reg.rbx | .rsp | .rbp | .r12 | .r13 | .r14 | .r15 => g.gpr r
-      | _ => u r.ctorIdx
-    let mem := g.mem.writeW (sp - 8) (u 16)
-    let g' := { g with
-      gpr := regs, cf := some ((u 281).getLsbD 0), zf := some ((u 281).getLsbD 1)
-      sf := some ((u 281).getLsbD 2), of := some ((u 281).getLsbD 3)
-      mem := fun a => if (a - dst).toNat < 512 then 0 else mem a
-      xmm := fun r => pair (17 + 8*r.ctorIdx)
-      ymmHi := fun r => pair (19 + 8*r.ctorIdx)
-      zmmHi := fun r => quad (21 + 8*r.ctorIdx)
-      ymmH := fun r => quad (145 + 8*r.ctorIdx)
-      zmmHiH := fun r => quad (149 + 8*r.ctorIdx)
-      mxcsr := (g.mxcsr &&& 0xffffffc0) ||| ((u 273).setWidth 32 &&& 63)
-      unknowns := fun i => u (282+i) }
-    some { s with vg := g', k := fun r => u (273+r.idx) }
-  else none
-
 /-- Semantics:
 * VG's instructions: VG's `exec`, on VG's part of the state.
 * "PUSH" (`50+rd`, 64-bit operand and stack address size): `RSP := RSP − 8;
@@ -688,7 +655,6 @@ def memset512 (s : State) : Option State :=
   operation” as one instruction"), and the jump's target is the end of the
   padding. -/
 def exec : Instr → State → Option State
-  | .memset512, s => memset512 s
   -- SDM Vol. 2, SUB r8,r/m8 writes only the low byte. MOVZX r32,r/m8
   -- clears the high 32 bits too. REX selects low instead of high bytes.
   | .sub8Mem d m, s =>
@@ -932,7 +898,6 @@ the bytes a `movdqa`, `vmovdqa`, `vmovdqu8`, `vmovq`, `vmovhpd`, `vpshufd`,
 VG's, and with a masked access its mask, as VG's `kLoad8` leaks; and a `rip` static's offset, 0, as VG's table instructions leak: the
 static's address does not depend on the data. -/
 def addrs : Instr → State → List Addr
-  | .memset512, s => [s.vg.syms "memset@GOT", s.vg.gpr .rsp - 8, s.vg.gpr .rdi]
   | .sub8Mem _ m, s | .movdMem _ m, s => [s.vg.ea m]
   | .movzx8Reg .., _ | .punpcklbw .., _ | .pshuflw .., _ => []
   | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
@@ -1169,7 +1134,6 @@ with a RIP-relative operand; and the
 padding, `none` unless `n` is a power of two up to 64 and the jump's reach
 (`EB cb`, at most 127) covers it. -/
 def Instr.encode (o : Nat) : Instr → Option (List Nat)
-  | .memset512 => some [0xff, 0x15, 0, 0, 0, 0]
   | .sub8Mem d m =>
     if d = .rsp then none else Enc.legacy [] false [0x2a] (Enc.reg d) (.mem m) (rex := Enc.reg d ≥ 4)
   | .movzx8Reg d r =>
@@ -1338,7 +1302,6 @@ the immediate's before the instruction's end), with the addend that makes
 the address it gives `disp` bytes past the static's start: `-4` for `rip`,
 which reads the start, less the immediate's length. -/
 def Instr.relocs (o : Nat) (bs : List Nat) : Instr → List Reloc
-  | .memset512 => [⟨o + 2, "R_X86_64_GOTPCREL", "memset", -4⟩]
   | .rip op name _ => [⟨o + bs.length - 4 - op.tail, "R_X86_64_PC32", name, -4 - op.tail⟩]
   | i => (i.sym.map fun m => ⟨o + bs.length - 4, "R_X86_64_PC32", m.name, m.disp - 4⟩).toList
 

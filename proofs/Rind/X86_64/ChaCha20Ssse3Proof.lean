@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Ssse3Layout
 public import Rind.MemoryBytes
 public import Rind.X86_64.ChaCha20Ssse3Entry
 public import VerifiedGarbage.TCB.X86_64.Target
@@ -101,9 +102,6 @@ theorem release_run {u : S} (h : Pre s) (path : Path .start .done s u)
 
 open VG.Spec.Poly1305 (bytesAt)
 open chacha20stream (ksOf stateOf)
-
-def keyBytes (s : S) := (keyWords s).flatMap BitVec.toLEBytes
-def nonceBytes (s : S) := (nonceWords s).flatMap BitVec.toLEBytes
 
 theorem vec_byte (v : V) (j : Nat) (hj : j < 16) :
     v.toLEBytes[j]! = v.extractLsb' (8*j) 8 := by

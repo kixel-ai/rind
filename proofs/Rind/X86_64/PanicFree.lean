@@ -272,18 +272,18 @@ theorem gcm_key_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_se
 
 theorem chacha20_poly1305_open_panic_free (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8)
-    (h : Opens (in_out.length - 16)) :
+    (h : Opens aad (in_out.length - 16)) :
     PanicFree (k.open_in_place nonce aad in_out) :=
   .of_spec (chacha20_poly1305_open key k hk nonce aad in_out h)
 
 theorem chacha20_poly1305_open_separate_tag_panic_free (key : List (BitVec 8))
     (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag)
-    (in_out : Slice U8) (h : Opens in_out.length) :
+    (in_out : Slice U8) (h : Opens aad in_out.length) :
     PanicFree (k.open_in_place_separate_tag nonce aad tag in_out) :=
   .of_spec (chacha20_poly1305_open_separate_tag key k hk nonce aad tag in_out h)
 
 theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
-    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (h : Opens (in_out.length - 16)) :
+    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (h : Opens aad (in_out.length - 16)) :
     PanicFree (k.open_in_place nonce aad in_out) :=
   .of_spec (randomized_nonce_key_open k nonce aad in_out h)
 

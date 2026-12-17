@@ -1,7 +1,7 @@
 module
 public import Rind.AssemblyAxiom
 public import Rind.Aarch64.MlDsa.AssemblyExternal
-public import Rind.Aarch64.MlDsaAccAsm
+public import Rind.Aarch64.MlDsaAccLayout
 @[expose] public section
 
 open Aeneas Aeneas.Std VG VG.AArch64 Rind.AssemblyAxiom
@@ -25,7 +25,8 @@ def binding (cReg aReg bReg : Reg) (vectors : List VReg) (n : Usize) (_c : Coeff
   let c : Region := ⟨s.vg.gpr cReg, 1024⟩
   let x : Region := ⟨s.vg.gpr aReg, 1024*n.val⟩
   let y : Region := ⟨s.vg.gpr bReg, 1024*n.val⟩
-  { entry := [s.vg.rd = [x, y], s.vg.wr = [c], x.Disjoint c, y.Disjoint c]
+  { rows := some n.val
+    entry := [s.vg.rd = [x, y], s.vg.wr = [c], x.Disjoint c, y.Disjoint c]
     frame := [∀ i, i ∉ [cReg, aReg, bReg, .x3] → u.vg.gpr i = s.vg.gpr i,
       ∀ i, i ∉ vectors → u.vg.v i = s.vg.v i, u.vg.sp = s.vg.sp,
       asm.others u.vg = asm.others s.vg, u.x29 = s.x29,

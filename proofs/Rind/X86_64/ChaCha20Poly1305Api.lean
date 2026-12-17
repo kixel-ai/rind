@@ -14,8 +14,8 @@ draft-irtf-cfrg-xchacha-03 as `Rind.Spec` transliterates them, through the
 dispatch `Rind.X86_64.AeadDispatch` models. HChaCha20 runs HACL*'s rounds,
 proved in `ChaCha20Poly1305Core`.
 
-Below rind's Rust, each theorem takes `Seals` or `Opens` of the message's
-length: that the target's `seal` or `open` dispatch,
+Below rind's Rust, each theorem takes `Seals` or `Opens` for the supplied AAD and
+message length: that the target's `seal` or `open` dispatch,
 `low::<target>::chacha20poly1305`'s `seal` or `open`, computes RFC 8439's AEAD
 for a message that long, whether that dispatch runs one pass or separate
 ChaCha20 and Poly1305 passes. Each target's `ChaCha20Poly1305` proves them
@@ -68,7 +68,7 @@ theorem chacha20_poly1305_new (key : Slice U8) :
 /-- Sealing: a message past 2^38 - 64 bytes is refused, left as it is, and
 otherwise the ciphertext in place and the tag are RFC 8439's. -/
 theorem chacha20_poly1305_seal (key : List (BitVec 8)) (k : aead.Key)
-    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8) (h : Seals in_out.length) :
+    (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8) (h : Seals aad in_out.length) :
     k.seal_in_place_separate_tag nonce aad in_out ⦃ r =>
       if in_out.length ≤ 2 ^ 38 - 64 then
         ∃ tag, r.1 = .Ok tag ∧ r.2.length = in_out.length ∧
@@ -99,7 +99,7 @@ theorem chacha20_poly1305_seal_append_tag (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8)
     {InOut : Type} (AsMutInst : core.convert.AsMut InOut (Slice U8))
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
-    (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back)) (h : Seals view.length)
+    (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back)) (h : Seals aad view.length)
     (Q : (core.result.Result Unit error.Error) × InOut → Prop)
     (hlong : 2 ^ 38 - 64 < view.length → Q (.Err .WrongLength, back view))
     (hext : ∀ (ct : Slice U8) (tag : Std.Array U8 16#usize), view.length ≤ 2 ^ 38 - 64 →
@@ -147,7 +147,7 @@ ciphertext followed by the tag, RFC 8439's, or a vector past 2^38 - 64 bytes
 is refused, left as it is. -/
 theorem chacha20_poly1305_seal_append_tag_vec (key : List (BitVec 8))
     (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8)
-    (in_out : alloc.vec.Vec U8) (h : Seals in_out.length) (hroom : in_out.length + 16 ≤ Usize.max) :
+    (in_out : alloc.vec.Vec U8) (h : Seals aad in_out.length) (hroom : in_out.length + 16 ≤ Usize.max) :
     k.seal_in_place_append_tag VecAsMut VecExtend nonce aad in_out ⦃ r =>
       if in_out.length ≤ 2 ^ 38 - 64 then
         r.1 = .Ok () ∧ r.2.length = in_out.length + 16 ∧
@@ -175,7 +175,7 @@ refused, left as it is; otherwise the call succeeds exactly when RFC 8439's
 tag is `tag`, leaving the plaintext in place, and fails, leaving zeros. -/
 theorem chacha20_poly1305_open_separate_tag (key : List (BitVec 8))
     (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag)
-    (in_out : Slice U8) (h : Opens in_out.length) :
+    (in_out : Slice U8) (h : Opens aad in_out.length) :
     k.open_in_place_separate_tag nonce aad tag in_out ⦃ r =>
       if in_out.length ≤ 2 ^ 38 - 64 then
         let out := chacha20poly1305.open key (bvs nonce.bytes.val) (bvs aad.val) (bvs in_out.val)
@@ -206,7 +206,7 @@ refused, and otherwise the call opens the bytes before the tag against it, as
 `chacha20_poly1305_open_separate_tag` states. -/
 theorem chacha20_poly1305_open (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8)
-    (h : Opens (in_out.length - 16)) :
+    (h : Opens aad (in_out.length - 16)) :
     k.open_in_place nonce aad in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
       if in_out.length - 16 ≤ 2 ^ 38 - 64 then
@@ -250,7 +250,7 @@ leaving the vector, and otherwise returns `nonce` and makes the vector the
 ciphertext followed by the tag, draft-irtf-cfrg-xchacha-03's, or refuses a
 vector past 2^38 - 64 bytes, leaving it as it is. -/
 theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
-    (aad : Slice U8) (in_out : alloc.vec.Vec U8) (h : Seals in_out.length)
+    (aad : Slice U8) (in_out : alloc.vec.Vec U8) (h : Seals aad in_out.length)
     (hroom : in_out.length + 16 ≤ Usize.max)
     (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce)) :
@@ -305,7 +305,7 @@ exactly when draft-irtf-cfrg-xchacha-03's tag over the bytes before the tag is
 the last 16, leaving the plaintext in place, and fails, leaving zeros, or
 refuses more than 2^38 - 64 bytes before the tag, leaving them. -/
 theorem randomized_nonce_key_open (k : aead.RandomizedNonceKey)
-    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (h : Opens (in_out.length - 16)) :
+    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (h : Opens aad (in_out.length - 16)) :
     k.open_in_place nonce aad in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
       if in_out.length - 16 ≤ 2 ^ 38 - 64 then

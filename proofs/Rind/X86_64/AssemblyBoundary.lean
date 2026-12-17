@@ -1,5 +1,6 @@
 module
 import Rind.SpecBoundary
+import all Rind.X86_64.Abi
 import all Rind.X86_64.AesCbcVaesAsm
 import all Rind.X86_64.AesGcmAvx2Asm
 import all Rind.X86_64.AesGcmAvx2Update
@@ -23,6 +24,7 @@ import all Rind.X86_64.Sqrx8xInternal
 import all Rind.X86_64.VaesApi
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
+#check_spec_boundary rind.x86_64.sysv_x86_64_call
 #check_spec_boundary rind.x86_64.aescbcvaesasm.constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.enc_update_constant_time
 #check_spec_boundary rind.x86_64.aesgcmavx2asm.dec_update_constant_time

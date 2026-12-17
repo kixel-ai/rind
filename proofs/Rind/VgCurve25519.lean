@@ -1,4 +1,5 @@
 module
+public import Rind.BytesLayout
 public import Rind.Ed25519
 public import Proofs.Curve25519.X25519
 public import VerifiedGarbage.Spec.Ed25519
@@ -17,9 +18,6 @@ which `Rind.Spec`'s `leNat` agrees with.
 -/
 
 namespace rind.spec
-
-/-- Bytes as VG's specs take them. -/
-def bvs (l : List U8) : List VG.Byte := l.map (·.bv)
 
 theorem length_bvs (l : List U8) : (bvs l).length = l.length := by simp [bvs]
 

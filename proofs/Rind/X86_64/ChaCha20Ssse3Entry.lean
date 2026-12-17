@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Ssse3Layout
 public import Rind.X86_64.ChaCha20Ssse3Loop
 public import Rind.VgChaCha20
 
@@ -16,15 +17,6 @@ set_option pp.deepTerms false
 /-! System V entry conditions. The two statics need not occupy different
 sections. Only the buffer and stack must stay clear of the table reads. -/
 
-def len (s : S) := (s.vg.gpr .rdx).toNat
-def stack (s : S) : Region := ⟨sp s - 328,336⟩
-def keyLo (s : S) := s.vg.mem.readW (s.vg.gpr .rcx) 128
-def keyHi (s : S) := s.vg.mem.readW (s.vg.gpr .rcx + 16) 128
-def ctrNonce (s : S) := s.vg.mem.readW (s.vg.gpr .r8) 128
-def fourWords (v : V) : Words := [dword v 0,dword v 1,dword v 2,dword v 3]
-def keyWords (s : S) := fourWords (keyLo s) ++ fourWords (keyHi s)
-def nonceWords (s : S) := (fourWords (ctrNonce s)).drop 1
-def counter (s : S) := dword (ctrNonce s) 0
 def initialWords (s : S) := chacha20stream.sigma ++ keyWords s ++ fourWords (ctrNonce s)
 
 theorem repack (v : V) : ofDwords (dword v 0) (dword v 1) (dword v 2) (dword v 3) = v := by
