@@ -32,8 +32,8 @@ RSA verification on 32-bit limbs rests on Lean's own, with its word routines
 and Montgomery products proven here, the last in `rsa2048_mont_products`.
 Its key loading theorems, and the panic freedom of verifying from DER, take
 `Pkcs1Encodes`, that loading's eager PKCS#1 encoder succeeds, as a premise.
-That is no outside return fact, so no witness here pins them until a proof
-of the encoder discharges it.
+That is no outside return fact, so no witness pins them until a proof of
+the encoder discharges it; their axioms are pinned without one.
 Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
 A change here is a change to the trust base.
@@ -546,3 +546,45 @@ end
 #guard_msgs in
 #print axioms rsa_sha512_verify_panic_free
 
+/-! RSA key loading on 32-bit limbs, under the `Pkcs1Encodes` premise, which no
+witness can pin: its axioms alone. -/
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_pkcs1_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_pkcs1_spec
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_spki_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_spec
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_components_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_components_spec
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_pkcs1_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_pkcs1_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_components_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_spki_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_spki_verify_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_pkcs1_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_verify_panic_free

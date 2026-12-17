@@ -364,7 +364,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   tests independent of it, and fuzzing reach each.
 - **rind's own** unverified code includes parts of portable P-384 and
   P-521, and portable RSA multiplication except for its
-  Montgomery products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
+  Montgomery products on 64-bit limbs and, as the MCU translation runs them,
+  on 32-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.

@@ -92,7 +92,7 @@ type SignedWide = i64;
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "x is a slice of 8-byte words, so 2 * x.len() fits in usize, and i < x.len(), so 2 * i + 1 < 2 * x.len()"
+    reason = "x is a slice of 8-byte words, so 2 * x.len() fits in usize; mont's callers pass at most MAX_WORDS words with MAX_LIMBS = 2 * MAX_WORDS limbs of buf, so 2 * x.len() <= N; and i < x.len(), so 2 * i + 1 < 2 * x.len()"
 )]
 fn limbs<'a, const N: usize>(x: &[u64], buf: &'a mut [Limb; N]) -> &'a [Limb] {
     let buf = &mut buf[..2 * x.len()];

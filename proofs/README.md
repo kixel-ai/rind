@@ -5887,7 +5887,8 @@ on this translation with their namespace renamed.
 these proofs share with the portable backend's. `Rind/Mcu/HashAxioms.lean`
 and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes,
 ChaCha20 and RSA verification use Lean's own. RSA's loading theorems take
-`Pkcs1Encodes`, no outside return fact, so no witness pins them yet. Ed25519 also uses BAIF's `RustAx.subtle`.
+`Pkcs1Encodes`, no outside return fact, so their axioms are pinned without
+a witness. Ed25519 also uses BAIF's `RustAx.subtle`.
 Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
