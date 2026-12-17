@@ -63,6 +63,7 @@ on:
       - admin/olean-audit-fixtures/**
       - admin/tcb-allowlist
       - admin/prove
+      - admin/limb32-proof
       - admin/check-quote.sh
       - admin/translation-cache.sh
       - admin/proof-quotes

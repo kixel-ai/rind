@@ -236,7 +236,8 @@ restated as a work list:
 
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
    ALGORITHMS.md, such as parts of P-384 and P-521 and the
-   portable RSA multiplication but its Montgomery products on 64-bit limbs.
+   portable RSA multiplication but its Montgomery products on 64-bit limbs
+   and, as the MCU translation runs them, on 32-bit limbs.
 2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
    AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
    Lean covers their functional correctness on x86_64.
