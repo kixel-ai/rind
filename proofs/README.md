@@ -1155,10 +1155,8 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include the [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
-and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
-`negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
-reuse the unmarked `movZero`.
+The [21 unmarked `bn_mul_mont` forms](https://github.com/kixel-ai/rind/issues/2107)
+include `movZero`, which the release Rust programs also use.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1660,14 +1658,17 @@ ADRP on the target page to satisfy the signed displacement bound.
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS, CSETM CC, MOV, MOVN,
-  MVN, LSRV, AND, ORR and EOR immediate, single-bit TST,
-  word BIC and EOR with LSR, vector MOVI, signed
+  flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
+  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS/CC/EQ, CSETM CC,
+  flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
+  LSRV, AND, ORR and EOR immediate, single-bit TST,
+  word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
   widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
-  loads with a register offset or
-  pre-decrement, byte stores with post-increment, D loads, post-indexed
-  Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
+  loads with a register offset, SP offset or pre-decrement, byte stores
+  with post-increment, SP-relative S loads, D loads, post-indexed
+  Q transfers, scaled register-offset LDR X and STR Q, scaled and
+  unscaled register-offset STR X, LD1 into any S lane,
+  SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
   and paired transfers through SP or x29, SP adjustments, paired saves
   and restores with writeback, the 16- and 128-byte frame
@@ -1683,6 +1684,54 @@ ADRP on the target page to satisfy the signed displacement bound.
   `lose` specifies. It appends no CPU access. Reusing 16 bytes with a push
   writes only the low eight. The upper eight retain the previous values
   or the replacements selected by the unknowns.
+
+[Block.lean](verified-garbage/ArmPilot/Block.lean) composes single-word
+refinements for straight-line RindIsa blocks (including embedded VG words)
+whose addresses need no expansion and whose instructions need no extra
+alignment premise or relocation. `vgBlock` embeds a VG execution while preserving x29.
+`directFunction` checks the emitted words
+through RET. `armCopy` applies it to the compiler's `ct_copy::<32>` image.
+Given a successful model execution, Sail reaches a related final state
+and appends exactly the model’s data addresses to its incoming trace.
+`armCopy_leakage` lifts a model constant-time proof and two successful
+runs to identical Sail address suffixes for that same image.
+[ArmSail.lean](Rind/Rust/ArmSail.lean) discharges the run, constant-time
+and return-link obligations using the copy contract.
+
+[Inputs.lean](verified-garbage/ArmPilot/Inputs.lean) composes finite
+prefixes of VG environment choices for any remaining input stream.
+Each call consumes four words. Releasing a frame consumes one mask and
+one value per eight bytes. Total correctness supplies a run for each
+stream, and constant time fixes the trace length across streams.
+[Sail.lean](Rind/Aarch64/Sail.lean) uses this bound for loop induction
+and constructs the stream while following linked RindIsa code.
+[SailTrace.lean](Rind/Aarch64/SailTrace.lean) recovers fetched PCs
+and expanded address traces from model observations.
+[VpaesSail.lean](Rind/Aarch64/VpaesSail.lean) applies these proofs to
+one-block VPAES encryption and decryption, including both calls and
+the shared loop entry. The image hypotheses specify fetched words,
+relocations and veneer destinations. Veneers are silent in the PC trace.
+[SailImage.lean](Rind/Aarch64/SailImage.lean) composes RindIsa block
+certificates, including shared entries and exits. Each block still needs
+a proof that its words are supported and preserve unused inputs.
+
+[VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
+including scoped frames, BLR dispatch and fetched alignment NOPs.
+[VgLinked.lean](Rind/Aarch64/VgLinked.lean) requires an aligned stack
+and tables that remain readable and unchanged under writes to the
+caller's writable regions and the maximum stack footprint. The execution
+witness chooses zero release masks. [VgDispatch.lean](Rind/Aarch64/VgDispatch.lean)
+uses the observed target to select a callee. [VgWords.lean](Rind/Aarch64/VgWords.lean)
+relocates table offsets when constructing the data trace.
+
+[VgRoutines.lean](Rind/Aarch64/VgRoutines.lean) applies
+[VgContracts.lean](Rind/Aarch64/VgContracts.lean) to the registered VG
+contracts, including SHA-512. Each result assumes a linked image matching
+that source and a fetched return. The registry guard checks instruction
+and control forms independently of placement. The theorems construct
+executions with identical fetched PCs and expanded addresses for public-equivalent
+inputs. They leave image placement, arbitrary veneer behavior and the
+foundation marks open.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
@@ -1712,6 +1761,11 @@ preserve the link and other registers, and add no data accesses.
 The projection assumes `AArch64_BranchAddr` leaves every target unchanged,
 as when instruction address top-byte ignore is disabled. It excludes
 guarded pages, GCS and pointer authentication.
+`callMismatch` in [Witness.lean](verified-garbage/ArmPilot/Witness.lean)
+shows why an arbitrary successful VG execution cannot be lifted through
+calls. With all unknowns zero, an empty callee returns with x30 zero in VG.
+Executing BL at address zero and then RET in Sail leaves x30 equal to four.
+A caller proof must account for the choice of unknowns at each call.
 
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
 and ADD placeholders in a single-instruction block at any starting offset.
@@ -1797,7 +1851,8 @@ the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, polynomial products,
-MixColumns, table lookup, doubling multiplies and SHA rounds. The proofs
+MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1,
+SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../admin/sail/LICENSE) covers the snapshot and

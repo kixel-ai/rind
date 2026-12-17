@@ -6,11 +6,18 @@ Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly rout
 
 ## Plan
 
-- Audit `proofs/verified-garbage/Cosim/aarch64-inventory.txt` against `ArmPilot/Scope.lean` to list every remaining unmarked AArch64 instruction form used by Rind's hot-tier routines (AES-GCM, ChaCha20-Poly1305, ML-KEM, ML-DSA, P-256, P-384, SHA-256, SHA-512, PBKDF2, RSA Montgomery).
-- Where helpful for AArch64 AES and SHA-512 crypto instructions, cross-check decoding and instruction semantics against [`leanprover/LNSym`](https://github.com/leanprover/LNSym) (`Arm/Decode.lean`, `Crypto_aes.lean`, `Crypto_two_reg_sha512.lean`, `Crypto_three_reg_sha512.lean`) alongside `sail-arm`.
-- Prove single-instruction EL0 Sail refinement in `ArmPilot` for each remaining form (extending the Sail slice via `admin/import-sail` where needed, such as SVE2 `xar` or missing NEON/crypto forms).
-- Compose the instruction-level refinement into a routine-level lifting theorem (`SailExec` ← `VG.AArch64.exec` / `RindIsa.AArch64.exec`) under explicit, minimal EL0 memory/ABI assumptions, and wire the routine contracts through it so VG's AArch64 ISA is purely an untrusted intermediate proof layer.
-- Update `proofs/README.md` and the compiled foundation classifier so Sail-refined AArch64 routines no longer depend on VG's ISA as an unaudited foundation.
+**Conditional lifts in [PR 2170](https://github.com/kixel-ai/rind/pull/2170)**
+
+- Refine 284 of 305 instruction forms, including LD1 single-lane, STR SIMD register-offset and SUBHN.
+- Construct matching inputs with arbitrary unused tails and exact x30 agreement. Lift copy and the two-call VPAES block paths.
+- Compose linked VG execution through nested frames, indirect dispatch, alignment and immutable tables. Apply the correctness and leakage results to all 26 VG registrations under explicit image placement assumptions.
+
+**Remains**
+
+- For each `F` in `ldVecs`, `stVecs` and `ldReps`, define `U u g := { g with unknowns := u }` once and prove `F (U u g) a t k = (F g a t k).map (U u)` by `induction k generalizing g a t`. Split only the first load or store, preserving failure, then apply the induction hypothesis to the updated state. Reuse `Taint.same_ldVecs`, `Taint.same_stVecs` and `Taint.same_ldReps` for preservation on success. Replace the VPAES-only `ordinary` list in `VpaesWords.lean` with shared instruction support and lift the remaining RindIsa contracts.
+- Prove placement certificates for each emitted layout, including inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Recheck the 21 remaining rows on integration of the [Montgomery refinement](https://github.com/kixel-ai/rind/pull/2137).
+- Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
 ## Related
 

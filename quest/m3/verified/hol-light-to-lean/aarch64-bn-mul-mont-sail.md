@@ -4,7 +4,7 @@
 
 Refine all 21 `bn_mul_mont` `Rind.AArch64.Instr` forms introduced by [kixel-ai/rind#2098](https://github.com/kixel-ai/rind/pull/2098) against the pinned Sail Armv9.4-A model in `ArmPilot`, mark all 21 rows `sail` in `proofs/verified-garbage/Cosim/aarch64-inventory.txt`, and update `proofs/README.md` with the updated pilot coverage and remaining exclusions.
 
-Non-goals: changing the `bn_mul_mont` routine proofs (`BnMulMont.lean` already encodes all three paths) or refining the 9 unrelated non-`bn_mul_mont` unmarked inventory rows (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`, `negW`, `stpQ`, `strQRegShl`, `subhnS`, `ubfxW`).
+Leave the routine proofs unchanged. `BnMulMont.lean` already encodes all three paths.
 
 ## Plan
 

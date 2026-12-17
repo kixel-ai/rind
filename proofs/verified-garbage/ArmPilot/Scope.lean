@@ -87,7 +87,12 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .saveFrame128 | .restoreFrame128 | .restoreFrame16 | .subSp16 | .addSp16
   | .subSp .. | .addSp .. | .ldpSp .. | .stpSp .. | .savePair .. | .restorePair ..
   | .addsLsl .. | .movMask .. | .movn .. | .csetCs .. | .adcZero .. | .csetmCc .. | .cselZeroLeft ..
-  | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr .. => true
+  | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr ..
+  | .stpQ .. | .negW .. | .ldrbSp .. | .ldrSSp .. | .ubfxW .. | .andImmW ..
+  | .strQRegShl .. | .ld1S .. | .subhnS ..
+  | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
+  | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..
+  | .ldrRegShl .. | .strRegShl .. | .strReg .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
