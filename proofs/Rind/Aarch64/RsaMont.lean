@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Generated.RsaMont
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.S2nRsa
 public import Rind.RsaLemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -83,7 +83,7 @@ def MontProducts (k : Nat) : Prop :=
 
 /-- What `mul_mont_spec` gives, for the arguments of a Montgomery product, is
 `MontResult`. -/
-theorem mont_result_of {x y m r : List U64} {n0 : U64} (hargs : MontArgs x y m n0)
+theorem mont_result_of_mul_mont {x y m r : List U64} {n0 : U64} (hargs : MontArgs x y m n0)
     (hrl : r.length = m.length)
     (hr : wordsNat x * wordsNat y ≤ 2 ^ (64 * m.length) * wordsNat m →
       ∀ i, 2 ^ (64 * m.length) * i % wordsNat m = 1 % wordsNat m →
@@ -126,7 +126,7 @@ theorem mont_mul_spec (z x y m : Slice U64) (n0 : U64)
   obtain ⟨hx, hy, hk2, -⟩ := id hargs
   unfold low.aarch64.mont.mont_mul
   step*
-  exact mont_result_of hargs (by simpa [Slice.length, hz] using r_post)
+  exact mont_result_of_mul_mont hargs (by simpa [Slice.length, hz] using r_post)
     (by simpa [Slice.length, hz] using r_post1)
 
 /-- `mont_sqr` returns the Montgomery square. -/
@@ -136,7 +136,7 @@ theorem mont_sqr_spec (z x m : Slice U64) (n0 : U64)
   obtain ⟨hx, -, hk2, -⟩ := id hargs
   unfold low.aarch64.mont.mont_sqr
   step*
-  exact mont_result_of hargs (by simpa [Slice.length, hz] using r_post)
+  exact mont_result_of_mul_mont hargs (by simpa [Slice.length, hz] using r_post)
     (by simpa [Slice.length, hz] using r_post1)
 
 /-- On aarch64, rind's Montgomery multiplication and squaring satisfy

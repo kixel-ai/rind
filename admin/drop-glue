@@ -140,11 +140,9 @@ def mask_offset(elf, sym):
         r = item["Relocation"]
         require(r["Addend"] == 2**64 - 4, "message addend")
         targets.append((r["Offset"], r["Type"]["Name"], elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]))
-    require([(off, kind) for off, kind, _ in targets] == [
-        (27, "R_X86_64_GOTPCREL"), (40, "R_X86_64_PC32")], "message relocations")
-    call, load = [symbol for _, _, symbol in targets]
-    require(call["Name"]["Name"] == "memset" and call["Section"]["Value"] == 0
-            and call["Binding"]["Name"] == "Global", "external memset")
+    require([(off, kind) for off, kind, _ in targets] == [(4, "R_X86_64_PC32")],
+            "message relocations")
+    (_, _, load), = targets
     pool = sections[load["Section"]["Value"]]
     offset = load["Value"]
     require(load["Binding"]["Name"] == "Local" and pool["Name"]["Name"] == ".rodata.cst16"
@@ -157,7 +155,7 @@ def mask_offset(elf, sym):
 
 
 def rust(index):
-    """The only external call is memset(out, 0, 512), before reading the message."""
+    """Print both sections. The message's only relocation loads its mask; it calls nothing."""
     entries = [line.split("\t") for line in Path(index).read_text().splitlines()]
     for path in ("rind::low::generic::ct_copy::ct_copy::<32>",
                  "<rind::mid::mlkem::Coeffs<rind::low::generic::mlkem::MlkemPoly, "

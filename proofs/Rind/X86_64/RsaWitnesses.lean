@@ -8,6 +8,7 @@ public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
 -- END x86_64
 -- portable: public import Rind.X86_64.Sha256Witnesses
+-- aarch64: public import Rind.X86_64.Sha256Witnesses
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -484,6 +485,22 @@ theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi
 -- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
 -- portable:     hypotheses_of% rsa_spki_verify_panic_free :=
 -- portable:   ⟨h, held, /- mcu: henc, -/ ⟨h.1, held⟩, spki, trivial⟩
+
+-- aarch64: theorem rsaVerify (h : Runs) (hc : Sha256Checks) : hypotheses_of% pkcs1_sha256_verify :=
+-- aarch64:   ⟨h, sha256Blocks hc, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem rsaPss (h : Runs) (hc : Sha256Checks) : hypotheses_of% pss_sha256_verify := rsaVerify h hc
+
+-- aarch64: theorem rsaVerifySafe (h : Runs) (hc : Sha256Checks) :
+-- aarch64:     hypotheses_of% rsa_sha256_verify_panic_free := rsaVerify h hc
+
+-- aarch64: theorem rsaSha1VerifySafe (h : Runs) (hc : Sha1Checks) :
+-- aarch64:     hypotheses_of% rsa_sha1_verify_panic_free :=
+-- aarch64:   ⟨h, sha1Blocks hc, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem rsaSha512VerifySafe (h : Runs) (hs : RunsSha512) :
+-- aarch64:     hypotheses_of% rsa_sha512_verify_panic_free :=
+-- aarch64:   ⟨h, hs, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 -- END signing keys
 end rind.x86_64.witness

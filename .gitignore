@@ -61,6 +61,14 @@ proofs/Rind/*/Curves/Types.lean
 proofs/Rind/*/Curves/Funs.lean
 proofs/Rind/Aarch64/Curves/TypesExternal.lean
 proofs/Rind/Aarch64/Curves/FunsExternal.lean
+proofs/Rind/Aarch64/RsaPublic.lean
+proofs/Rind/Aarch64/RsaBytes.lean
+proofs/Rind/Aarch64/RsaIfma.lean
+proofs/Rind/Aarch64/RsaVerify.lean
+proofs/Rind/Aarch64/RsaPss.lean
+proofs/Rind/Aarch64/RsaKey.lean
+proofs/Rind/Aarch64/RsaDispatch.lean
+proofs/Rind/Aarch64/RsaWitnesses.lean
 proofs/Rind/Aarch64/Rng.lean
 proofs/Rind/Aarch64/Rfc6979.lean
 proofs/Rind/Aarch64/NistKeyWitnesses.lean

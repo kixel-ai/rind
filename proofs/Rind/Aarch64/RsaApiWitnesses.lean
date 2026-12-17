@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Aarch64.RsaMont
+public import Rind.Aarch64.RsaWitnesses
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -22,5 +22,7 @@ theorem montMul : hypotheses_of% mont_mul_spec := ⟨z, z, z, m, 1#u64, rfl, arg
 theorem montSqr : hypotheses_of% mont_sqr_spec := ⟨z, z, m, 1#u64, rfl, args, trivial⟩
 
 theorem montProducts : hypotheses_of% mont_products := ⟨2, trivial⟩
+
+theorem negModInv : hypotheses_of% bignum_negmodinv_spec := ⟨z, z, rfl, trivial⟩
 
 end rind.aarch64.witness

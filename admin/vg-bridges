@@ -883,19 +883,35 @@ axiom ifma_crt_ffi (self : low.x86_64.rsa_ifma.IfmaCrt) (out x d e qinv : Slice 
         r.1 = decide (v = 1) ∧
         {crt_post} ⦄
 """
-    text += common(rows, "x86_64", ["vg_rsa_public_precompute_adx"], "rsa_vg_precompute", True)
-    return text + """
-axiom rsa_vg_precompute_ffi (self : low.x86_64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+    return text + precompute(rows, "x86_64") + "\nend rind.x86_64\n"
+
+
+def precompute(rows, arch):
+    """VG's `R² mod n` behind `rsa_vg::Precompute`, the same contract on both
+    targets: BMI2 and ADX's routine on x86_64 and the scalar one on aarch64."""
+    sym = "vg_rsa_public_precompute_adx" if arch == "x86_64" else "vg_rsa_public_precompute"
+    return common(rows, arch, [sym], "rsa_vg_precompute", True) + f"""
+axiom rsa_vg_precompute_ffi (self : low.{arch}.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
     (guard : ∀ p q s (i j k : BitVec 64) m, i.toNat = pre.length → j.toNat = n.length →
       k.toNat = 8 * ((n.length + 7) / 8) + 48 → rsa_vg_precompute_pre p i q j s k m) :
-    low.x86_64.rsa_vg.Precompute.call self pre n ⦃ r => r.2.length = pre.length ∧
+    low.{arch}.rsa_vg.Precompute.call self pre n ⦃ r => r.2.length = pre.length ∧
       ∃ (p q s : VG.Addr) (i j k : BitVec 64) (m m' : VG.Mem) (v : BitVec 32),
         i.toNat = pre.length ∧ bytesAt m q j.toNat = n.val.map (·.bv) ∧
         wordsAt m' p i.toNat = r.2.val.map (·.bv) ∧ r.1 = decide (v = 1) ∧
         rsa_vg_precompute_post p i q j s k m m' v ⦄
-
-end rind.x86_64
 """
+
+
+def rsa_aarch64(rows):
+    return f"""module
+{HEADER}
+public import Rind.Aarch64.Rsa.Funs
+public import VerifiedGarbage.Spec.Rsa.Contract
+@[expose] public section
+
+open Aeneas Aeneas.Std Result rind.aarch64.rsa VG.Spec.Rsa
+namespace rind.aarch64
+""" + precompute(rows, "aarch64") + "\nend rind.aarch64\n"
 
 
 def check_arguments(model, arch, rust, calls):
@@ -975,6 +991,9 @@ def check_arguments(model, arch, rust, calls):
             data = "data,data" if op == "seal" else "data"
             once(f"{gcm_symbol(arch, op)}(&self.ctx,{rounds},nonce.as_ptr(),nonce.len(),"
                  f"aad.as_ptr(),aad.len(),{data},len,{tag})")
+    elif model == "VgRsa" and not x86:
+        once("(vg::vg_rsa_public_precompute::vg_rsa_public_precompute)(pre.as_mut_ptr(),pre.len(),"
+             "n.as_ptr(),k,scratch.as_mut_ptr().cast::<u64>(),8*w+48)")
     elif model == "VgRsa":
         for name, sym in (("public_vg", "vg_rsa_public_precomputed_checked_ifma"),
                           ("crt_vg", "vg_rsa_private_crt_precomputed_ifma"),
@@ -1067,6 +1086,7 @@ if __name__ == "__main__":
         if arch == "aarch64":
             (out / "VgPbkdf2.lean").write_text(pbkdf2(rows))
             (out / "VgSha512.lean").write_text(sha512(rows))
+            (out / "VgRsa.lean").write_text(rsa_aarch64(rows))
         else:
             (out / "VgCurve25519.lean").write_text(curve25519(rows))
             (out / "VgHmac.lean").write_text(hmac(rows))

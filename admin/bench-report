@@ -102,6 +102,7 @@ _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
 from lean_foundations import unaudited_reason
+from lean_source import strip as strip_lean
 
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
 # destination where it isn't the name, and `note` describes the machine in the
@@ -1860,7 +1861,8 @@ def load_verified(path=VERIFIED):
 # Where `proofs/` resolves a Lean module: its own libraries, then its local
 # Lake packages. Toolchain and Mathlib modules resolve nowhere and are skipped.
 LEAN_ROOTS = ["proofs", "proofs/verified-garbage", "proofs/curve25519-dalek", "proofs/elliptic-curve"]
-LEAN_IMPORT = re.compile(r"^\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
+# An escaped identifier can start immediately after either keyword.
+LEAN_IMPORT = re.compile(r"(?<!\S)import(?:\s+all)?(?:\s+|(?=«))(\S+)")
 
 
 @functools.cache
@@ -1899,12 +1901,19 @@ def _lean_files(module):
 def _lean_imports(path):
     """The tracked files a Lean file imports, with None for a generated one."""
     with open(path, encoding="utf-8") as f:
-        return tuple(x for module in LEAN_IMPORT.findall(f.read()) for x in _lean_files(module))
+        # Lean treats comments as whitespace, including between header tokens.
+        # Restore escaped names only after matching so they cannot introduce imports.
+        modules = LEAN_IMPORT.findall(strip_lean(f.read()))
+    paths = []
+    for module in modules:
+        name = re.sub(r"«([0-9a-f]*)»", lambda m: bytes.fromhex(m[1]).decode(), module)
+        paths.extend(_lean_files(name))
+    return tuple(paths)
 
 
 def reaches_unaudited(link):
     """What makes a proof linked on main reach an unaudited foundation:
-    vendored verified-garbage code, BAIF's curve25519-dalek proofs, a
+    vendored verified-garbage code, BAIF's curve25519-dalek proofs, the x86_64 leakage observer, a
     non-trivial LLM-written Rust or SIMD hand-model (as admin/lean_foundations.py
     lists), or a generated module whose imports the walk cannot see, which it
     counts conservatively. None when nothing does. An import is a conservative

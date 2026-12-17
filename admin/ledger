@@ -36,7 +36,7 @@
 import bisect, collections, os, pathlib, re, shutil, subprocess, sys
 
 from lean_axioms import load_allowed
-from lean_foundations import NON_TRIVIAL_HAND_MODELS
+from lean_foundations import NON_TRIVIAL_HAND_MODELS, X86_OBSERVER
 from lean_source import strip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -351,7 +351,8 @@ def tcb_check(files, allow):
     pinned = collections.Counter((k, f, d) for k, f, d, _ in allow)
     found = collections.Counter()
     for file, masked in files:
-        if file.startswith(TCB_PATHS):
+        # Foundations are scanned but have no allowlist exceptions.
+        if file.startswith(("proofs/Foundations/", *TCB_PATHS)):
             found.update((k, file, d) for k, d in tcb_findings(file, masked))
     if unlisted := found - pinned:
         sys.exit(
@@ -376,7 +377,7 @@ def tcb_inventory(allow):
         "",
         "**Compiled-code trust**",
         "",
-        "`admin/ledger` checks the listed constructs in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. "
+        "`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. "
         "`admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. "
         "Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. "
         "The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.",
@@ -501,6 +502,10 @@ def render():
     by_dir = hand_models()
     lines += [
         "",
+        f"The [x86_64 leakage observer]({X86_OBSERVER.removeprefix('proofs/')}) is unaudited. "
+        "Secret independence relying on it stays at `?`. The functional refinements do not import the observer, "
+        "but still import the unaudited source models under `verified-garbage/`.",
+        "",
         "Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:",
         "",
     ]
@@ -534,6 +539,8 @@ def main():
         case ["check"]:
             load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
             check_non_trivial_hand_models()
+            if not (ROOT / X86_OBSERVER).is_file():
+                sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")
             text = PAGE.read_text()
             lines = set(text.splitlines())
             for heading in HEADINGS:
