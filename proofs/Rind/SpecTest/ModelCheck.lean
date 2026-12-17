@@ -1,6 +1,5 @@
 module
 public import Rind.SpecTest.Framing
-public import Rind.Mcu.Sha256IramModel
 public import Rind.Mcu.Poly1305Model
 public import Rind.Argon2.ScalarModel
 public import Rind.Argon2Avx2.DriverModel
@@ -40,26 +39,6 @@ def binaryVector (n : Nat)
 def wordsLE (n : Usize) (bytes : List Byte) : Std.Array U32 n :=
   Std.Array.from (List.ofFn fun i : Fin n.val =>
     (⟨(BitVec.fromLEBytes ((bytes.drop (4*i.val)).take 4)).setWidth 32⟩ : U32)) (by simp)
-
-open rind.mcu.low.portable.sha.iram in
-/-- Read all four groups of constants and message blocks. Reverse the window
-reads to observe each slot separately after the writes. -/
-def iram (data : Slice U8) : Std.Result String := do
-  let k ← RoundConstants.first (wordsLE 64#usize (ofU8 data.val))
-  let b ← Blocks.new data
-  let w ← Window.new
-  let slots : List Usize := (List.range 16).map fun i => ⟨BitVec.ofNat _ i⟩
-  let (_, _, _, out) ← (List.range 4).foldlM (fun (k, b, w, out) _ => do
-    let block ← Blocks.block b
-    let w ← slots.foldlM (fun w i => do
-      let word ← RoundConstants.get i k
-      Window.set w i word) w
-    let words ← slots.reverse.mapM (Window.get w)
-    let k ← RoundConstants.next k
-    let b ← Blocks.next b
-    Std.Result.ok (k, b, w, out ++ ofU8 block.val ++ words.flatMap fun x => x.bv.toLEBytes))
-    (k, b, w, [])
-  Std.Result.ok (hex out)
 
 /-- Check the word cast for aligned input. The address predicate is opaque. -/
 def polyWords (data : Slice U8) : Std.Result String := do
@@ -203,8 +182,6 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
     modelOutput id (sha256x4 (← bytesN 128 states) (← bytesN 256 blocks))
   | [.text "chacha-layout", block, mask] =>
     modelOutput id (chachaLayout (← coreModel.asSlice (toU8 (← bytesN 16 block))) (← bytesN 16 mask))
-  | [.text "iram", data] =>
-    modelOutput id (iram (← coreModel.asSlice (toU8 (← bytesN 256 data))))
   | [.text "poly-words", data] =>
     modelOutput id (polyWords (← coreModel.asSlice (toU8 (← bytes data))))
   | [.text "argon-block", x, y, old] =>

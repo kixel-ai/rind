@@ -28,11 +28,8 @@ Graviola <https://github.com/ctz/graviola>
   Graviola by ..." header. Its aarch64 ChaCha20 and its Poly1305 began
   as cifra <https://github.com/ctz/cifra>, by the same author under
   CC0-1.0.
-  rind/src/low/portable/sha256_iram.rs is rind's own ESP-IDF Xtensa
-  SHA-256 compression. Its 16-word window follows Graviola's portable
-  SHA-256, and its round constants are generic/sha256_k.rs. Joe
-  Birr-Pixton wrote both for Graviola; the rotates and the block load do
-  not.
+  rind/src/low/generic/sha256_k.rs holds the SHA-256 round constants of
+  its portable SHA-256, which Joe Birr-Pixton wrote.
   Copyright 2024 Joe Birr-Pixton
   License: Apache-2.0 OR ISC OR MIT-0, the same choice as rind's own code.
   Graviola has no NOTICE file.

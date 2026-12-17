@@ -119,13 +119,7 @@ targets=$(echo "${targets:-${CARGO_BUILD_TARGET:-$host}}" | sed "s/host-tuple/$h
 
 for target in $targets; do
     var=CARGO_TARGET_$(echo "$target" | tr a-z.- A-Z__)
-    runner="$self --run"
-    # 32-bit PowerPC's runner also passes valgrind the suppressions for
-    # curve25519-dalek's branches there (admin/ctgrind-powerpc.supp).
-    case "$target" in
-        powerpc-*) runner="$runner --suppressions=$(dirname "$self")/ctgrind-powerpc.supp" ;;
-    esac
-    export "${var}_RUNNER=$runner"
+    export "${var}_RUNNER=$self --run"
 done
 
 # `--no-fail-fast` reports every test memcheck fails, not just the first.
