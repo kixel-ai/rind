@@ -30,7 +30,7 @@ finish, computes RFC 8439's ciphertext and tag on the accepted pieces. -/
 theorem chacha20_poly1305_sealer (runs : RunsCipher) (key : Slice U8)
     (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
     aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
-      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
+      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce (aead.one aad) ⦃ started =>
         ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
           (spec.bvs aad.val) s [] [] pieces ⦄
       else r = .Err .WrongLength ⦄ :=
