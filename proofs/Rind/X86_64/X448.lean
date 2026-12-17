@@ -1,6 +1,9 @@
 module
 public import Rind.Curve448Clamp
 public import Rind.Loop
+public import Rind.Der.Keys
+public import Rind.PanicFree
+import all Aeneas.Std.Core.Cmp
 public import Rind.Curve448Base
 public import Rind.X86_64.Curve448Points
 public import Rind.X86_64.Dispatch
@@ -397,6 +400,29 @@ theorem load_scalar_spec (h : Runs) (algorithm : high.agreement.Algorithm) (b : 
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
+/-- RFC 8410, including the optional RFC 5958 public-key check. -/
+private theorem load_pkcs8_spec (h : Runs) (der : Slice U8) :
+    high.agreement.x448_from_pkcs8 .X448 der ⦃ _ => True ⦄ := by
+  unfold high.agreement.x448_from_pkcs8 high.asn1.oid.id_X448 high.pkcs8.decode_curve
+  step with new_secret_spec h
+  step with rind.der.id_X448_spec as ⟨o, _⟩
+  step with rind.der.decode_curve_spec der _ as ⟨r⟩
+  rcases r with ⟨scalar, pub⟩ | e
+  · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
+    step with from_bytes_spec h scalar as ⟨r, _⟩
+    rcases r with k | e
+    · simp only [bind_ok]
+      step with encode_public_spec h k .X448 as ⟨pk, hpk⟩
+      cases pub with
+      | none => simp
+      | some bytes =>
+        step with hpk as ⟨s, _⟩
+        step with public_bytes_ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) rfl rfl bytes s as ⟨b, _⟩
+        cases b <;> simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · simp [resultOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 end X448
 open X448
 
@@ -459,6 +485,20 @@ theorem x448_from_scalar (h : Runs) (b : Slice U8) :
   · subst hr
     simp
 
+theorem x448_from_scalar_panic_free (h : Runs) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.X448 b) :=
+  .of_spec (x448_from_scalar h b)
+
+theorem x448_pkcs8_panic_free (h : Runs) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.X448 der) := by
+  apply PanicFree.of_spec (P := fun _ => True)
+  unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.X448 high.agreement.Algorithm.load
+    high.agreement.Keyed.load
+  apply WP.spec_bind (X448.load_pkcs8_spec h der)
+  intro r _
+  rcases r with ⟨k, pk⟩ | e <;> simp [high.agreement.Keyed.private_key,
+    high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.wrap]
+
 /-- An X448 key's public key: the u-coordinate of its scalar times the base
 point, as RFC 7748's 56 little-endian bytes, which `x448_generate` and
 `x448_from_scalar` show every key holds. -/
@@ -488,6 +528,12 @@ theorem x448_agree (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (key 
   split_ifs at hr ⊢ <;> first
     | (subst hr; simp)
     | (obtain ⟨s, rfl, hs⟩ := hr; simp [hs])
+
+theorem x448_agree_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X448Curve mid.x448.PrivateKey) (hk : key.«private» = .X448 k)
+    (peer : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.agree key peer) :=
+  .of_spec (x448_agree h held key k hk peer)
 
 /-- The shared secret's bytes are the ones `x448_agree` states. -/
 theorem x448_shared_secret (s : mid.x448.SharedSecret) :

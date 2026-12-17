@@ -13,7 +13,7 @@ coefficients, which signing's secret key keeps in the NTT domain.
 
 set_option linter.unusedSimpArgs false
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 

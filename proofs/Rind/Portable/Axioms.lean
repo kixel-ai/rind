@@ -337,6 +337,17 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rsa_signature_from_components_spec
 
+/-- info: rind.portable.witness.rsaComponentsSafe witnesses rind.portable.rsa_signature_from_components_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_signature_from_components_panic_free using witness.rsaComponentsSafe
+
+/-- info: 'rind.portable.rsa_signature_from_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_signature_from_components_panic_free
+
 /-- info: rind.portable.witness.rsaPkcs1 witnesses rind.portable.rsa_pkcs1_sha256_verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -822,6 +833,16 @@ A change here is a change to the trust base.
 /-- info: 'rind.portable.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
+
+/-- info: rind.portable.witness.x25519FromScalar witnesses rind.portable.x25519_from_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x25519_from_scalar_panic_free using witness.x25519FromScalar
+
+/-- info: 'rind.portable.x25519_from_scalar_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x25519_from_scalar_panic_free
 
 /-- info: rind.portable.witness.x25519FromScalar witnesses rind.portable.x25519_pkcs8_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

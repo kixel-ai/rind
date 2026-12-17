@@ -26,7 +26,7 @@ polynomial beside the destination. Aeneas gives both the same initial value.
 `admin/prove bytes` checks each rounding block against its HOL Light object.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa rind.aarch64.mldsa
+open Aeneas Aeneas.Std Result rind.spec.mldsa rind.aarch64.mldsa
 
 namespace rind.aarch64.MlDsaRoutines
 

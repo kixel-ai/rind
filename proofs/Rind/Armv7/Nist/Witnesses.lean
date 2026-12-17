@@ -162,6 +162,12 @@ open agreementKeys in
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, empty, by decide, trivial⟩
 
+theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free := by
+  let k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey := ⟨⟨scalarOne 9#usize⟩, ()⟩
+  let pk : high.agreement.PublicKey :=
+    ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
+  exact ⟨h, ⟨.P521 k, pk⟩, k, rfl, empty, trivial⟩
+
 theorem p256Secret : hypotheses_of% p256_shared_secret := ⟨Array.repeat 32#usize 0#u8, trivial⟩
 theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usize 0#u8, trivial⟩
 

@@ -73,8 +73,8 @@ theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
   ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk hP message signature hm),
     .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk hP message signature hm)⟩
 
-/-- PSS verification with SHA-384 or SHA-512 and a salt of any length, and
-PKCS#1 v1.5's with SHA-512 down to 1024 bits or SHA-384 down to 3072, never
+/-- SHA-384 and SHA-512 verification, including any-salt PSS and the legacy
+minimum modulus sizes for PKCS#1 v1.5, never
 panic on a loaded key of at most 8192 bits, whatever the signature. -/
 theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E) (hN : N.size ≤ 8192)
@@ -86,12 +86,20 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
       signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
-      signature) :=
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA384 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA512 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512 message signature) :=
   have hP : MontProducts ((N.size + 63) / 64) := mont_products (by omega)
   ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP message signature hm),
     .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP message signature hm),
     .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP message signature hm)⟩
+    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_sha384_verify_spec h hs pk N E hk hP message signature hm),
+    .of_spec (rsa_pss_sha384_verify_spec h hs pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_sha512_verify_spec h hs pk N E hk hP message signature hm),
+    .of_spec (rsa_pss_sha512_verify_spec h hs pk N E hk hP message signature hm)⟩
 
 /-- `PublicKey::from_spki` never panics, and neither does SHA-256 verification
 with any key it returns. -/

@@ -76,13 +76,13 @@ def frameR (s : S) : Region := ⟨s.vg.sp - 64#64, 64⟩
 /-! ## The contract -/
 
 /-- The key, at the data block's start. -/
-def keyIn (s : S) : List (BitVec 8) := bytesAt s.vg.mem (s.vg.gpr .x5) 32
+def keyIn (s : S) : List (BitVec 8) := memoryBytes s.vg.mem (s.vg.gpr .x5) 32
 /-- The nonce, after the key and the 32-bit counter. -/
-def nonceIn (s : S) : List (BitVec 8) := bytesAt s.vg.mem (s.vg.gpr .x5 + 36#64) 12
+def nonceIn (s : S) : List (BitVec 8) := memoryBytes s.vg.mem (s.vg.gpr .x5 + 36#64) 12
 /-- The AAD. -/
-def aadIn (s : S) : List (BitVec 8) := bytesAt s.vg.mem (s.vg.gpr .x3) (s.vg.gpr .x4).toNat
+def aadIn (s : S) : List (BitVec 8) := memoryBytes s.vg.mem (s.vg.gpr .x3) (s.vg.gpr .x4).toNat
 /-- The message, or for open the ciphertext. -/
-def msgIn (s : S) : List (BitVec 8) := bytesAt s.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat
+def msgIn (s : S) : List (BitVec 8) := memoryBytes s.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat
 
 /-- The theorem's hypotheses: the output is the input (rind seals in place);
 the message is shorter than `2^62` bytes and the AAD than `2^63`; the data
@@ -110,7 +110,7 @@ and the frame is unchanged; and the registers AAPCS64 makes the callee save,
 the stack pointer and the return address in `x30` among them, are as they
 were, with `x29`. -/
 structure SealPost (s s' : S) : Prop where
-  ct : (bytesAt s'.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat, bytesAt s'.vg.mem (s.vg.gpr .x5) 16) =
+  ct : (memoryBytes s'.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat, memoryBytes s'.vg.mem (s.vg.gpr .x5) 16) =
     chacha20poly1305.seal (keyIn s) (nonceIn s) (aadIn s) (msgIn s)
   mem : ∀ a, ¬ (bufR s).Contains a 1 → ¬ (tagR s).Contains a 1 → ¬ (frameR s).Contains a 1 →
     s'.vg.mem a = s.vg.mem a
@@ -149,9 +149,7 @@ theorem Pre.agree {s : S} (h : Pre s) {r : Region} (hr : r ∈ [bufR s, adR s, d
   fun k hk => h.mb fun hf => h.frame r hr _ (contains_sub hn k 1 (by omega)) hf
 
 theorem Pre.consts' {s : S} (h : Pre s) : ConstsAt (mbOf s) (s.vg.syms constsName) := by
-  unfold ConstsAt
-  rw [bytesAt_agree (h.agree (r := constsR s) (by simp) (by simp [constsR, Region.Contains]))]
-  exact h.consts
+  exact (bytesAt_agree (h.agree (r := constsR s) (by simp) (by simp [constsR, Region.Contains]))).trans h.consts
 
 theorem Pre.fin {s s0 : S} (h : Pre s) (sp : s0.vg.sp = s.vg.sp - 64#64)
     (x5 : s0.vg.gpr .x5 = s.vg.gpr .x5) (o : others s0.vg = others s.vg) : FinOk s0 := by
@@ -255,15 +253,15 @@ theorem Pre.out {s : S} (h : Pre s) : (tcOf s).out = chacha20.encrypt (keyIn s) 
   have hk : (keyIn s).length = 32 := bytesAt_length _ _ _
   have hn : (nonceIn s).length = 12 := bytesAt_length _ _ _
   show List.zipWith (· ^^^ ·) (tcOf s).msg (ksOf (xOf s) (nOf s)) = _
-  rw [h.msg, h.xOf_eq, ksOf_encrypt _ _ _ _ hk hn (nOf s) (by rw [msgIn, bytesAt_length, nOf]; omega),
+  rw [h.msg, h.xOf_eq, ksOf_encrypt _ _ _ _ hk hn (nOf s) (by rw [msgIn, show memoryBytes = bytesAt from rfl, bytesAt_length, nOf]; omega),
     show (0 : chacha20.Word) + 1 = 1 by decide]
 
 /-- What both routines leave: the output RFC 8439's ChaCha20 of the input,
 the tag over the AAD and `x` at `x5`, memory but the buffer, the tag, and
 the frame as it was, and the registers AAPCS64 makes the callee save. -/
 structure Finished (s s' : S) (x : List (BitVec 8)) : Prop where
-  out : bytesAt s'.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat = chacha20.encrypt (keyIn s) 1 (nonceIn s) (msgIn s)
-  tag : bytesAt s'.vg.mem (s.vg.gpr .x5) 16 =
+  out : memoryBytes s'.vg.mem (s.vg.gpr .x0) (s.vg.gpr .x2).toNat = chacha20.encrypt (keyIn s) 1 (nonceIn s) (msgIn s)
+  tag : memoryBytes s'.vg.mem (s.vg.gpr .x5) 16 =
     poly1305.mac (chacha20poly1305.otk (keyIn s) (nonceIn s)) (chacha20poly1305.macData (aadIn s) x)
   mem : ∀ a, ¬ (bufR s).Contains a 1 → ¬ (tagR s).Contains a 1 → ¬ (frameR s).Contains a 1 →
     s'.vg.mem a = s.vg.mem a
@@ -300,13 +298,13 @@ theorem finished (s s0 s' : S) (h : Pre s) (hy : Ready s s0) (x : List (BitVec 8
     rw [← hkb]; exact otk_s _ hkl
   have ha : (tcOf s).a = padBlocks (tcOf s).r 0 (aadIn s) := by rw [← haad]; rfl
   have hmac := mac_macData (chacha20poly1305.otk (keyIn s) (nonceIn s)) (aadIn s) x
-    (by rw [aadIn, bytesAt_length]; omega) (by rw [hxl]; omega)
+    (by rw [aadIn, show memoryBytes = bytesAt from rfl, bytesAt_length]; omega) (by rw [hxl]; omega)
   refine ⟨?_, ?_, fun a hb ht hf => ?_, ⟨fun r hr => ?_, ?_, fun r hr => ?_⟩, d.x29.trans hy.x29⟩
   · have := hM.bytes 0 (s.vg.gpr .x2).toNat (Nat.le_of_eq (by rw [hol, Nat.zero_add])) (by rw [hol]; omega)
     rw [add_ofNat_zero, List.drop_zero, List.take_of_length_le hol.le, h.out] at this
     rw [hm', ← this]
     exact bytesAt_agree fun k hk => write_other _ _ _ _ _ (by rw [hy.x5]; exact dBD k hk)
-  · rw [hm', hy.x5, bytesAt_write16, hmac, hy.v31, hy.v27, hs, ha, ← hr, aadIn, bytesAt_length, hxl]
+  · rw [show memoryBytes = bytesAt from rfl, hm', hy.x5, bytesAt_write16, hmac, hy.v31, hy.v27, hs, ha, ← hr, aadIn, show memoryBytes = bytesAt from rfl, bytesAt_length, hxl]
   · have hta : 16 ≤ (a - s.vg.gpr .x5).toNat := not_contains ht
     rw [hm', hy.x5, write_other _ _ _ _ _ hta, hMb a (not_contains hb), h.mb hf]
   · rw [d.gpr r (by revert r hr; decide), hy.gpr r hr]
@@ -593,6 +591,7 @@ def constsMem (k : Addr) : Mem := fun a =>
 
 theorem constsAt_constsMem (k : Addr) : ConstsAt (constsMem k) k := by
   unfold ConstsAt
+  rw [show memoryBytes = bytesAt from rfl]
   have hc : (consts.flatMap BitVec.toLEBytes).length = 64 := by rw [vg.length_flatMap_toLEBytes]; rfl
   apply List.ext_getElem (by rw [bytesAt_length, hc])
   intro i h1 h2

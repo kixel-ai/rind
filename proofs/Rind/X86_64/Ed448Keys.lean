@@ -63,4 +63,72 @@ theorem ed448_pkcs8_panic_free (hd : IfmaDispatchValid) (der : Slice U8) :
     step with public_spec k
   · simp
 
+private theorem eq_array_spec (s : Slice U8) (a : Array U8 56#usize) :
+    Shared0Slice.Insts.CoreCmpPartialEqArray.eq core.cmp.PartialEqU8 s a ⦃ _ => True ⦄ :=
+  WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 s a.to_slice
+    (fun x y => by simp [liftFun2])) fun _ _ => trivial
+
+-- The sign byte and the three constant comparisons are reached only after
+-- conversion to a 57-byte array.
+private theorem small_order_spec (bytes : Slice U8) :
+    high.ed448.has_small_order bytes ⦃ _ => True ⦄ := by
+  unfold high.ed448.has_small_order
+  step with core.array.TryFromArrayCopySlice.try_from.step 57#usize core.marker.CopyU8 bytes as ⟨r, _⟩
+  rcases r with a | e
+  · step as ⟨i, _⟩
+    split_ifs <;> try simp only [WP.spec_ok]
+    all_goals
+      step with Scalar.slice_index_range_to_spec a 56#usize (by scalar_tac)
+      step with eq_array_spec
+      step
+      step with eq_array_spec
+      step
+      step
+      step with eq_array_spec
+      split_ifs <;> simp
+  · simp
+
+/-- Every accepted encoding supplies the point representation needed by
+verification. The signature slice is checked before the 114-byte read. -/
+theorem ed448_verify_panic_free (hd : IfmaDispatchValid) (bytes : Slice U8) :
+    high.signature.ed448.PublicKey.new bytes ⦃ r =>
+      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8,
+        PanicFree (high.signature.ed448.PublicKey.verify pk msg sig) ⦄ := by
+  unfold high.signature.ed448.PublicKey.new high.ed448.Ed448VerifyingKey.from_bytes
+  simp only [low.entry.Entry.new_public, bind_ok, Std.bind_assoc]
+  step with small_order_spec bytes as ⟨b⟩
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    step with VerifyingKey.from_bytes_spec bytes as ⟨r, hr, _⟩
+    rcases r with vk | e
+    · obtain ⟨_, A, hA, _⟩ := hr vk rfl
+      simp only [core.result.Result.map, P.Insts.CoreOpsFunctionFnOnceTupleVerifyingKeyEd448VerifyingKey.call_once,
+        P.Insts.CoreOpsFunctionFnOnceTupleEd448VerifyingKeyPublicKey.call_once,
+        high.ed448.Ed448VerifyingKey.constructor, high.signature.ed448.PublicKey.constructor, bind_ok, WP.spec_ok]
+      intro pk eq msg sig
+      injection eq with hpk
+      subst pk
+      unfold high.signature.ed448.PublicKey.verify high.ed448.Ed448VerifyingKey.verify
+      simp only [low.entry.Entry.new_public, bind_ok, core.array.TryFromSharedArraySlice.try_from]
+      split
+      · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+        exact .of_spec (VerifyingKey.verify_spec hd vk A hA _ msg)
+      · intro e
+        simp [core.result.Result.map_err,
+          high.ed448.Ed448VerifyingKey.verify.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once]
+    · simp [core.result.Result.map]
+  · simp [core.result.Result.map]
+
+theorem ed448_spki_panic_free (hd : IfmaDispatchValid) (der : Slice U8) :
+    PanicFree (high.signature.ed448.PublicKey.from_spki der) := by
+  apply PanicFree.of_spec (P := fun _ => True)
+  unfold high.signature.ed448.PublicKey.from_spki high.asn1.oid.id_ed448 high.spki.decode
+  step with rind.der.id_ed448_spec as ⟨o, _⟩
+  simp only [bind_ok, lift]
+  step with rind.der.spki_decode_spec der _ none as ⟨r, _⟩
+  rcases r with b | e
+  · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    exact WP.spec_mono (ed448_verify_panic_free hd b) fun _ _ => trivial
+  · simp [resultOfDer]
+
 end rind.x86_64.curve448

@@ -181,9 +181,10 @@ verification = '''
 proofs](https://github.com/pq-code-package/mldsa-native/tree/834a90d5e846ffa1e1611bd24e160bb2e9b86d35/proofs/cbmc)
 of memory safety and coefficient bounds for its C. They do not cover rind's port, which rind's
 tests check against s2n-bignum's routines, [Wycheproof], ACVP, and aws-lc-rs.
-[`proofs/`](proofs/README.md) proves the construction's port against pyca/verified-garbage's
-FIPS 204 spec in Lean, through Aeneas, over s2n-bignum's routines on aarch64 and on x86_64 with
-AVX2; nothing proves the portable arithmetic's port.
+[`proofs/`](proofs/README.md) proves the construction's port through Aeneas against rind's
+FIPS 204 specification over s2n-bignum's routines on aarch64 and on x86_64 with AVX2.
+Lean checks agreement with pyca/verified-garbage's transcription. The specification remains
+unaudited and the portable arithmetic's port remains unproved.
 '''
 
 [[upstream]]

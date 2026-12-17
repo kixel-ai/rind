@@ -26,7 +26,7 @@ stack frame. Seal authenticates the output and open the input.
 The trace ends at the return instruction, before its stack read.
 -/
 
-def output (s t : S) := bytesAt t.vg.mem (s.vg.gpr .rdi) (s.vg.gpr .rdx).toNat
+def output (s t : S) := memoryBytes t.vg.mem (s.vg.gpr .rdi) (s.vg.gpr .rdx).toNat
 def tag (t : S) := (t.vg.gpr .rdx ++ t.vg.gpr .rax).toLEBytes
 
 /-- Shared by the machine-code postcondition and the Rust wrapper. -/
@@ -52,7 +52,7 @@ theorem post {isSeal : Bool} (h : Pre s) (f : Ready s t [buf s])
   have enc : (buffer s t).output = chacha20.encrypt (keyIn s) 1 (nonceIn s) (input s) := by
     simp only [Buffer.output,buffer,inEq]
     exact chacha20stream.ksOf_encrypt _ _ _ 0 (poly1305.bytesAt_length _ _ _) (poly1305.bytesAt_length _ _ _)
-      _ (by rw [input,poly1305.bytesAt_length]; omega)
+      _ (by simp [input,memoryBytes]; omega)
   have key : otk (initial s) = chacha20poly1305.otk (keyIn s) (nonceIn s) := by
     rw [otk,initial,chacha20stream.block_stateOf]; rfl
   have out : output s u = chacha20.encrypt (keyIn s) 1 (nonceIn s) (input s) := ret.bytes.trans enc

@@ -1,4 +1,5 @@
 module
+import Rind.SpecBoundary
 public import Rind.Rust.Arm
 public import Rind.Rust.X86
 public import Rind.MlKemCoding
@@ -141,3 +142,12 @@ info: 'Rind.Rust.X86.message_ct' depends on axioms: [propext,
 #print axioms X86.message_ct
 
 end Rind.Rust
+
+#check_spec_boundary Rind.Rust.Arm.copy_refines
+#check_spec_boundary Rind.Rust.Arm.message_refines
+#check_spec_boundary Rind.Rust.X86.copy_refines
+#check_spec_boundary Rind.Rust.X86.message_refines
+#check_spec_boundary Rind.Rust.Arm.copy_ct
+#check_spec_boundary Rind.Rust.Arm.message_ct
+#check_spec_boundary Rind.Rust.X86.copy_ct
+#check_spec_boundary Rind.Rust.X86.message_ct

@@ -10,7 +10,7 @@ one attempt to Algorithm 7's loop iteration, the loop to its rejection sampling
 loop, and `sign_internal` to `ML-DSA.Sign_internal`.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -204,7 +204,7 @@ theorem attempt_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig 
       shake256 (bv mu.val ++ w1Bytes p.γ₂ ((q - 1) / (2 * p.γ₂) - 1) K.val Ahat (yHatOf yv)) CT.val := by
     rw [signCommit]
     dsimp only
-    rw [hw1, hpct, H, vgSha3.shake256_eq_vg]
+    rw [hw1, hpct, H]
   have hBη' : B.val = TAU.val * p.η := by rw [hBη, hpτ]
   refine WP.spec_mono (attempt_rust_spec havx h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB
     hbits p.γ₂ ((q - 1) / (2 * p.γ₂) - 1) p.η hpγ2 hγv3 hbv hZP hGv hBη' hBv hLv hKv hKW hCTv hTv hOv p hpl hpγ1
@@ -637,7 +637,7 @@ theorem sign_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
       rw [hs, hi, List.slice, ← hKb]
       simp [bv, List.map_take, List.map_drop]
     rw [hb5, hs5, List.drop_zero, Nat.zero_add, hl64, List.nil_append, hsv, Std.Array.val_to_slice,
-      Std.Array.val_to_slice, H, vgSha3.shake256_eq_vg]
+      Std.Array.val_to_slice, H]
     rfl
   cases o with
   | some σ =>
@@ -801,9 +801,9 @@ smaller one. -/
 theorem sampleInBall_mono (τ bound bound' : ℕ) (ρ : List Byte) (c : IPoly) (hle : bound ≤ bound')
     (h : sampleInBall τ bound ρ = some c) : sampleInBall τ bound' ρ = some c := by
   have hl : ∀ m, (H ρ m).length = m := fun m => by
-    rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rw [H, MlDsaExpandS.length_shake256]
   have ht : (H ρ bound').take bound = H ρ bound := by
-    rw [H, H, vgSha3.shake256_eq_vg, vgSha3.shake256_eq_vg, MlDsaExpandS.shake256_take _ _ _ hle]
+    rw [H, H, MlDsaExpandS.shake256_take _ _ _ hle]
   unfold sampleInBall at h ⊢
   dsimp only at h ⊢
   rw [hl] at h ⊢
@@ -917,7 +917,7 @@ theorem attempt_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK S
         shake256 (bv mu.val ++ w1Bytes p.γ₂ ((q - 1) / (2 * p.γ₂) - 1) K.val Ahat (yHatOf yv)) CT.val := by
       rw [signCommit]
       dsimp only
-      rw [hw1, hpct, H, vgSha3.shake256_eq_vg]
+      rw [hw1, hpct, H]
     refine WP.dspec_mono (attempt_diverges havx h P K L ZP CT OM W1P TAU G2 bits hK hL hZ hCT hW1P hG2 hT hbits
       p.γ₂ ((q - 1) / (2 * p.γ₂) - 1) hpγ2 hγv3 hbv hZP hLv hKv hKW hCTv hTv p hpl hpγ1 expanded hel Ahat hAl hA
       mu rho kappa hk scratch hsc sig hsig fun bound c hc => hex ⟨bound,
@@ -1165,7 +1165,7 @@ theorem sign_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmc
       rw [hs, hi, List.slice, ← hKb]
       simp [bv, List.map_take, List.map_drop]
     rw [hb5, hs5, List.drop_zero, Nat.zero_add, hl64, List.nil_append, hsv, Std.Array.val_to_slice,
-      Std.Array.val_to_slice, H, vgSha3.shake256_eq_vg]
+      Std.Array.val_to_slice, H]
     rfl
   refine WP.dspec_bind (sign_loop_returns P L hL hLv expanded mu _ (2 * L.val + 2 * K.val)
     (CT.val + L.val * ZP.val + OM.val + K.val) p b hpl Ahat _ _ _ (hatt _) scratch sig 0 (Nat.zero_le _) 0#usize

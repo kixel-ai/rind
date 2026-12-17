@@ -3729,7 +3729,7 @@ curves=(
     --include crate::low::p448::LIMBS
     --include 'crate::low::p448::_::ZERO'
     --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}'
-    --opaque crate::high::agreement::x448_from_pkcs8
+    --start-from crate::high::agreement::x448_from_pkcs8 --opaque crate::high::asn1::oid::id_X448
     --opaque crate::high::agreement::x448_to_pkcs8
     --start-from crate::high::agreement::x448_public_key
     --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve
@@ -4659,6 +4659,10 @@ curve448=(
         --include crate::high::ed448
         --include crate::high::signature::ed448
         --start-from crate::high::signature::ed448::KeyPair::from_pkcs8
+        --start-from crate::high::signature::ed448::PublicKey::from_spki
+        --start-from crate::high::signature::ed448::PublicKey::verify
+        --opaque crate::high::asn1::Any
+        --opaque crate::high::spki::decode
         --include crate::low::p448::fiat::fiat_p448_tight_field_element
         --include crate::low::p448::fiat::fiat_p448_loose_field_element
         --include crate::low::p448::LIMBS
@@ -5880,6 +5884,7 @@ for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement Ecds
         /^-- BEGIN product bound$/,/^-- END product bound$/d
         /^-- BEGIN square bound$/,/^-- END square bound$/d
         s/^  -- armv7: /  /
+        s|/- armv7: \([^/]*\) -/|\1|g
         s/ (hvg : RunsP256)//g; s/ (hvg : RunsP384)//g; s/ hvg / /g
         s/X86_64/Armv7/g; s/x86_64/armv7/g
         s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/

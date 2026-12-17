@@ -105,7 +105,7 @@ private theorem decodeLittleEndian_encodeLE (x : Nat) :
   conv in List.range 32 => rw [← h]
   exact decodeLE_sum _
 
-private theorem clamp_bits (k i : Nat) :
+theorem clamp_bits (k i : Nat) :
     (curve25519.clamp k).testBit i =
       (decide (254 = i) || (decide (3 ≤ i) && (decide (i < 254) && k.testBit i))) := by
   have h : 8 * (k % 2 ^ 254 / 8) < 2 ^ 254 := by omega

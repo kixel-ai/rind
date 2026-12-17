@@ -1,4 +1,5 @@
 module
+public import Rind.MemoryBytes
 public import Rind.Aarch64.ChaCha20Poly1305Hash
 @[expose] public section
 
@@ -117,7 +118,7 @@ theorem read_row (m : Mem) (a : Addr) (k : Nat) (hk : k < 3) :
     sigma_append, sigma_append, sigma_append, sigma_append]
 
 /-- Memory holding `consts` at `k`. -/
-def ConstsAt (m : Mem) (k : Addr) : Prop := bytesAt m k 64 = consts.flatMap BitVec.toLEBytes
+def ConstsAt (m : Mem) (k : Addr) : Prop := memoryBytes m k 64 = consts.flatMap BitVec.toLEBytes
 
 theorem ConstsAt.word {m : Mem} {k : Addr} (h : ConstsAt m k) (j : Nat) (hj : j < 16) :
     m.read (k + BitVec.ofNat 64 (4 * j)) 4 = consts[j]! :=

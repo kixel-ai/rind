@@ -1,4 +1,5 @@
 module
+public import Rind.MlDsaSpec
 public import Rind.S2nSha256
 public import Rind.SpecTest.Core
 public import Rind.SpecTest.S2nSha512
@@ -13,7 +14,6 @@ public import Rind.SpecTest.Rsa
 public import Rind.SpecTest.Gcm
 public import Rind.SpecTest.Ed25519
 public import Rind.SpecTest.Ed448
-public import VerifiedGarbage.Spec.MlDsa
 public import Rind.SlhDsa
 public import Rind.Rfc6979
 @[expose] public section
@@ -205,15 +205,15 @@ def vec (n : Nat) (b : List Byte) : Except String (Spec.𝔹 n) :=
 
 /-! ## ML-DSA
 
-VG's FIPS 204 spec bounds each rejection loop by Appendix C's minimums,
+Rind's FIPS 204 spec bounds each rejection loop by Appendix C's minimums,
 `minBounds`, and returns `none` past one, which FIPS 204 lets an
 implementation refuse; no published vector or random key reaches one. -/
 
 /-- The parameter set a request names: `44`, `65`, or `87`. -/
-def mldsaOf : String → Except String VG.Spec.MlDsa.Params
-  | "44" => pure VG.Spec.MlDsa.mlDsa44
-  | "65" => pure VG.Spec.MlDsa.mlDsa65
-  | "87" => pure VG.Spec.MlDsa.mlDsa87
+def mldsaOf : String → Except String rind.spec.mldsa.Params
+  | "44" => pure rind.spec.mldsa.mlDsa44
+  | "65" => pure rind.spec.mldsa.mlDsa65
+  | "87" => pure rind.spec.mldsa.mlDsa87
   | s => throw s!"no ML-DSA-{s}"
 
 /-- The message representative `μ` the words after a key name, under the key
@@ -222,9 +222,9 @@ or `external ctx M`, of `ML-DSA.Sign`'s message and context, `none` for a
 context longer than 255 bytes. -/
 def mldsaMu (tr : List Byte) : List Arg → Except String (Option (List Byte))
   | [.text "mu", mu] => return some (← bytesN 64 mu)
-  | [.text "internal", m] => return some (VG.Spec.MlDsa.messageRep tr (← bytes m))
+  | [.text "internal", m] => return some (rind.spec.mldsa.messageRep tr (← bytes m))
   | [.text "external", ctx, m] =>
-    return (VG.Spec.MlDsa.formatMessage (← bytes ctx) (← bytes m)).map (VG.Spec.MlDsa.messageRep tr)
+    return (rind.spec.mldsa.formatPure (← bytes ctx) (← bytes m)).map (rind.spec.mldsa.messageRep tr)
   | w => throw s!"no ML-DSA message {w.map Arg.asText}"
 
 /-- HPKE over the same executable hashes as the HKDF requests. -/
@@ -551,22 +551,22 @@ def answer (args : List Arg) (binary := false) : Except String String := do
     return hex (xwing.decapsulateC rfcx25519 (rfcx25519 · 9) (← vec 1120 (← bytes ct)) (← vec 32 (← bytes sk))).toList
   | [.text "mldsa-keygen", set, xi] =>
     let p ← mldsaOf set.asText
-    match VG.Spec.MlDsa.keyGenInternal p VG.Spec.MlDsa.minBounds (← bytesN 32 xi) with
+    match rind.spec.mldsa.keyGenInternal p rind.spec.mldsa.minBounds (← bytesN 32 xi) with
     | some (pk, sk) => return s!"{hex pk} {hex sk}"
     | none => return "none"
   | (.text "mldsa-sign") :: set :: sk :: rnd :: msg =>
     let p ← mldsaOf set.asText
     let sk ← bytesN p.skLen sk
-    match ← mldsaMu (VG.Spec.MlDsa.skTr sk) msg with
-    | some mu => return opt (VG.Spec.MlDsa.signMu p VG.Spec.MlDsa.minBounds sk mu (← bytesN 32 rnd))
+    match ← mldsaMu (rind.spec.mldsa.skTr sk) msg with
+    | some mu => return opt (rind.spec.mldsa.signMu p rind.spec.mldsa.minBounds sk mu (← bytesN 32 rnd))
     | none => return "none"
   | (.text "mldsa-verify") :: set :: pk :: sig :: msg =>
     let p ← mldsaOf set.asText
     let pk ← bytesN p.pkLen pk
     let sig ← bytesN p.sigLen sig
     -- Algorithm 3 returns false for a context longer than 255 bytes.
-    match ← mldsaMu (VG.Spec.MlDsa.pkTr pk) msg with
-    | some mu => match VG.Spec.MlDsa.verifyMu p VG.Spec.MlDsa.minBounds pk mu sig with
+    match ← mldsaMu (rind.spec.mldsa.pkTr pk) msg with
+    | some mu => match rind.spec.mldsa.verifyMu p rind.spec.mldsa.minBounds pk mu sig with
       | some b => return bool b
       | none => return "none"
     | none => return "0"

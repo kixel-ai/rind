@@ -121,7 +121,8 @@ private theorem block_spec {s : State} {c : Cursor} {y h b : Quad32}
   intro w hw
   have clear : w.vg.xmm .xmm3 = 0 := by simpa using hw.bound
   have prod : w.vg.xmm .xmm2 = VG.Spec.Gcm.mul (y ^^^ b) h := by
-    rw [← product_spec _ _ _ hr, ← show folded _ _ = rows _ 16 from hw.val, clear, folded_zero]
+    apply toPoly_inj
+    rw [vg.toPoly_mul, ← product_spec _ _ _ hr, ← show folded _ _ = rows _ 16 from hw.val, clear, folded_zero]
   iterate 4 refine WP.block_cons_iff.mpr ⟨_, rfl, ?_⟩
   refine WP.block_nil ⟨⟨Eq.trans ?_ hw.keep, ?_, ?_, ?_, hw.reverse, hw.mask, prod, clear⟩, ?_⟩
   · simp only [frame, VG.X86_64.State.setReg, VG.X86_64.State.setXmm, XOp.exec,
@@ -217,7 +218,8 @@ private theorem round_len (len : Addr) (n : Nat) (hl : len.toNat = 16 * n) :
 GHASH continued from y, preserving memory elsewhere and the callee-saved registers. -/
 theorem ghash_spec {s : State} {table : Nat → Quad32} {y h : Quad32} {bs : List Quad32}
     (hc : Call s table y bs) (hr : TableRows h table) :
-    WP isa prog s fun t => frame t = frame (store s (VG.Spec.Gcm.ghashFrom h y bs)) := by
+    WP isa prog s fun t => ∃ value, frame t = frame (store s value) ∧
+      toPoly value = ghashPoly (toPoly h) (toPoly y) (bs.map toPoly) := by
   unfold prog x
   apply WP.seq
   refine WP.block_cons_iff.mpr ⟨_, read_input hc.xi, ?_⟩
@@ -249,6 +251,7 @@ theorem ghash_spec {s : State} {table : Nat → Quad32} {y h : Quad32} {bs : Lis
   apply WP.of_runBlock
   simp only [run_vector, run_nil]
   refine ⟨_, rfl, ?_⟩
+  refine ⟨_, ?_, vg.toPoly_ghashFrom h bs y⟩
   refine Eq.trans ?_ (congrArg (fun t => store t (VG.Spec.Gcm.ghashFrom h y bs)) hu)
   simp only [frame, store, XOp.exec, ite_true, hy, hm, reverse_eq,
     VG.X86_64.State.setXmm]

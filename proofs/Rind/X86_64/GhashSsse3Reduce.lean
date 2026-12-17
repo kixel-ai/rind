@@ -54,13 +54,13 @@ private theorem advance_four (a : Quad32) :
 private theorem advance_eight (a b : Quad32) (hb : b <<< 48 = 0) :
     folded (a >>> 8) (alignRight a b 1) = advance 8 (folded a b) := by
   rw [advance_add 4 4, advance_four, advance_four]
-  unfold folded alignRight next VG.Spec.Gcm.R
+  unfold folded alignRight next
   bv_decide
 
 private theorem advance_low (lo : Quad32) :
     folded (lo >>> 4) (lo <<< 124) = advance 4 lo := by
   rw [advance_four]
-  unfold folded next VG.Spec.Gcm.R
+  unfold folded next
   bv_decide
 
 /-- Deferring reduction gives the same update as reducing after every row. -/
