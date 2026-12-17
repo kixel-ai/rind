@@ -216,7 +216,7 @@ noncomputable section
 namespace rind.x86_64.anyKey
 
 open rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519
-open VG.Spec.MlDsa rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
+open rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
 
 abbrev Bytes := Std.Array U8
 abbrev Oid := rind.der.high.asn1.ObjectId

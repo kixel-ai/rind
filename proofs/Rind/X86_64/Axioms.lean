@@ -1,4 +1,5 @@
 module
+import Rind.HypothesisWitness
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal

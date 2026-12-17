@@ -1,4 +1,5 @@
 module
+public import Rind.MemoryBytes
 public import Rind.X86_64.ChaCha20Poly1305Prologue
 @[expose] public section
 
@@ -26,10 +27,10 @@ a zero counter and 12 nonce bytes. The static supplies all 56 words.
 open rind.spec.poly1305 (bytesAt_take bytesAt_drop bytesAt_add bytesAt_length)
 open rind.spec.chacha20stream (stateOf stateOf_length row_toLEBytes toLEBytes_inj)
 
-def input (s : S) := bytesAt s.vg.mem (s.vg.gpr .rdi) (s.vg.gpr .rdx).toNat
-def associated (s : S) := bytesAt s.vg.mem (s.vg.gpr .rcx) (s.vg.gpr .r8).toNat
-def keyIn (s : S) := bytesAt s.vg.mem (s.vg.gpr .r9) 32
-def nonceIn (s : S) := bytesAt s.vg.mem (s.vg.gpr .r9+36#64) 12
+def input (s : S) := memoryBytes s.vg.mem (s.vg.gpr .rdi) (s.vg.gpr .rdx).toNat
+def associated (s : S) := memoryBytes s.vg.mem (s.vg.gpr .rcx) (s.vg.gpr .r8).toNat
+def keyIn (s : S) := memoryBytes s.vg.mem (s.vg.gpr .r9) 32
+def nonceIn (s : S) := memoryBytes s.vg.mem (s.vg.gpr .r9+36#64) 12
 def initial (s : S) := stateOf (keyIn s) 0 (nonceIn s)
 def buf (s : S) : Region := ⟨s.vg.gpr .rdi,(s.vg.gpr .rdx).toNat⟩
 def adRegion (s : S) : Region := ⟨s.vg.gpr .rcx,(s.vg.gpr .r8).toNat⟩
@@ -59,7 +60,7 @@ theorem read_row (h : Pre s) (i : Nat) (hi : i < 3) :
     have zero := read_bytes s.vg.mem (s.vg.gpr .r9+32#64) 4
     rw [h.counter] at zero
     rw [initial,stateOf,List.flatMap_append,List.flatMap_append,List.flatMap_append,
-      vg.flatMap_words _ 8 (by rw [keyIn,bytesAt_length]),vg.flatMap_words _ 3 (by rw [nonceIn,bytesAt_length]),
+      vg.flatMap_words _ 8 (by simp [keyIn,memoryBytes]),vg.flatMap_words _ 3 (by simp [nonceIn,memoryBytes]),
       List.flatMap_singleton,zero,List.append_assoc,List.append_assoc]
     rw [show (48 : Nat) = 36+12 from rfl,bytesAt_add,show (36 : Nat) = 32+4 from rfl,bytesAt_add]
     rfl

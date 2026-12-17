@@ -28,7 +28,7 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
   unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
   let missing := allowed.filter fun a => !axs.contains a
   unless missing.isEmpty do throwError "{thm} no longer depends on axioms: {missing}"
-  unless (rind.witness.checked.getState (← getEnv)).contains thm do
+  unless (rind.witness.checked.getState (← getEnv)).witnesses.contains thm do
     throwErrorAt id "missing hypothesis witness for {thm}"
 
 end

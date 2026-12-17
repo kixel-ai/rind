@@ -5,6 +5,7 @@
 # Strict implemented_by pins require a theorem stating @decl = @replacement.
 
 # Kernel-checked equations for the compiled Keccak implementation.
+csimp proofs/Rind/Sha3.lean rind.spec.compile_squeeze
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_G
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_H
 csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_J

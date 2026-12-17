@@ -534,7 +534,7 @@ end
 /-! ## ML-DSA -/
 
 section
-open VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
+open rind.spec.mldsa rind.x86_64.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
 
 theorem mldsa_public_key_new_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} {n : Usize} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) SK Sig)
@@ -643,7 +643,7 @@ theorem mldsa87_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : Run
 end
 
 section
-open VG.Spec.MlDsa rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
+open rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
 
 theorem mldsa44_from_secret_key_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)

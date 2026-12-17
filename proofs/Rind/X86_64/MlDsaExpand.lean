@@ -14,7 +14,7 @@ every lane has 256 coefficients; each keeps `accepted`'s first 256
 (`rind.spec.mldsa.rejNTTLoop_take`).
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.spec.s2n
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa rind.spec.s2n
 
 namespace rind.x86_64
 
@@ -884,7 +884,7 @@ theorem expand_a_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig
     have hi : idx / L.val < K.val := Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hidx)
     have hj : idx % L.val < L.val := Nat.mod_lt _ hLv.1
     obtain ⟨A, hA1, hA2⟩ := rejNTTPoly_some _ _ _ (hentry _ hi _ hj)
-    rw [G, rind.spec.vgSha3.shake128_eq_vg, ← seed_eq] at hA1
+    rw [G, ← seed_eq] at hA1
     refine ⟨by rw [hPf]; simp only [hA1]; rfl, fun k hk => by rw [hA2 k hk, hPf]; simp only [hA1]; rfl⟩
   have htot : K.val * L.val ≤ 64 := by
     have := Nat.mul_le_mul hKv hLv.2
@@ -1075,7 +1075,7 @@ theorem expandA_of_full (p : Params) (b : Bounds) (rho : List Byte) (hl : 0 < p.
     rw [seed_eq, Nat.add_comm (i * p.ℓ) j, Nat.add_mul_div_right _ _ hl, Nat.add_mul_mod_self_right,
       Nat.div_eq_of_lt hj, Nat.zero_add, Nat.mod_eq_of_lt hj] at h256
     unfold rejNTTPoly
-    rw [G, rind.spec.vgSha3.shake128_eq_vg, rejNTTLoop_eq _ [] (by simp), List.nil_append]
+    rw [G, rejNTTLoop_eq _ [] (by simp), List.nil_append]
     simp only [accB, List.length_map, List.append_assoc] at h256
     simp [List.append_assoc, h256]
   obtain ⟨r, hr⟩ := mapM_isSome _ _ hall

@@ -4,6 +4,7 @@ public import RindIsa.X86_64.GhashSsse3
 import VerifiedGarbage.Proof.Gcm.Spec
 import VerifiedGarbage.Proof.Gcm.X86_64.Rev
 import Rind.Aes
+public import Rind.VgGcm
 @[expose] public section
 
 /-!
@@ -29,7 +30,7 @@ theorem advance_add (n m : Nat) (a : Quad32) :
 theorem advance_xor (n : Nat) (a b : Quad32) :
     advance n (a ^^^ b) = advance n a ^^^ advance n b := by
   have linear (u v : Quad32) : next (u ^^^ v) = next u ^^^ next v := by
-    unfold next VG.Spec.Gcm.R
+    unfold next
     bv_decide
   induction n with
   | zero => rfl
@@ -291,7 +292,9 @@ def contribution (table : Nat → Quad32) (x : Quad32) (i : Nat) : Quad32 :=
 
 /-- Folding all sixteen rows computes Algorithm 1 for arbitrary input and hash key. -/
 theorem product_spec (x h : Quad32) (table : Nat → Quad32) (ht : TableRows h table) :
-    rows (contribution table x) 16 = VG.Spec.Gcm.mul x h := by
+    toPoly (rows (contribution table x) 16) = gf128MulRev (toPoly x) (toPoly h) := by
+  rw [← vg.toPoly_mul]
+  apply congrArg toPoly
   unfold contribution
   rw [rows_xor, rows_advance, select_rows h table ht _ (nibble_lt x 4),
     select_rows h table ht _ (nibble_lt x 0), VG.Proof.Gcm.mul_eq]

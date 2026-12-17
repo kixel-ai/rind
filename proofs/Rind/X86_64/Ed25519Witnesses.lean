@@ -78,25 +78,12 @@ theorem edVerify (h : Runs) (hm : Msm.MsmRuns) (hs : RunsSha512) :
   obtain ⟨kp, hk⟩ := pair
   exact ⟨h, hm, hs, kp, seed.val, hk, message, (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
 
-private def ofBvs (n : Usize) (b : List (BitVec 8)) (h : b.length = n.val) : Std.Array U8 n :=
-  Array.from (b.map (fun x => ⟨x⟩)) (by simpa using h)
-
-private theorem bvs_ofBvs (n : Usize) (b : List (BitVec 8)) (h : b.length = n.val) :
-    bvs (ofBvs n b h).val = b := by simp [bvs, ofBvs, Array.from_val, List.map_map, Function.comp_def]
-
-private theorem hashLength (s : List (BitVec 8)) : (VG.Spec.Sha512.sha512 s).length = 64 := by
-  simp [VG.Spec.Sha512.sha512, VG.Spec.Sha512.finalHash, VG.Spec.Sha512.wordBytes, List.length_flatMap]
-
-private theorem keyLength (s : List (BitVec 8)) : (VG.Spec.Ed25519.publicKey s).length = 32 := by
-  simp [VG.Spec.Ed25519.publicKey, VG.Spec.Ed25519.encodePoint, VG.Spec.Ed25519.encodeLE]
-
 private theorem keyPair (hc : Ifma) : ∃ kp, VgKeyPairOf kp seed.val := by
   obtain ⟨t, _⟩ := hc
-  let hs := VG.Spec.Sha512.sha512 (bvs seed.val)
-  let p := VG.Spec.Ed25519.publicKey (bvs seed.val)
-  let b := ofBvs 64#usize hs (hashLength _)
-  let pk : mid.ed25519.VerifyingKey := ⟨ofBvs 32#usize p (keyLength _), .Ifma t⟩
-  exact ⟨⟨⟨seed, b, pk⟩, pk⟩, ⟨rfl, bvs_ofBvs 64#usize hs (hashLength _), bvs_ofBvs 32#usize p (keyLength _), t, rfl⟩, rfl⟩
+  have hl : (ed25519PublicKey seed.val).length = (32#usize : Usize).val := length_leBytesOf ..
+  let pk : mid.ed25519.VerifyingKey := ⟨Array.from (ed25519PublicKey seed.val) hl, .Ifma t⟩
+  exact ⟨⟨⟨seed, expanded, pk⟩, pk⟩,
+    ⟨rfl, Array.from_val (h := shaLength), Array.from_val (h := hl), t, rfl⟩, rfl⟩
 
 theorem edSignIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_sign_ifma := by
   obtain ⟨kp, hk⟩ := keyPair hc

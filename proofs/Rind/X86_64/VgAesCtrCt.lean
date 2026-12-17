@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64
-public import VerifiedGarbage.Spec.Ctr.Contract
+public import Rind.Leakage
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64
 import all VerifiedGarbage.Artifacts.AesCtr.X86_64
 public section
@@ -9,13 +9,13 @@ public section
 /-!
 VG's checked assembly leakage contracts. `Rind.VgAudit` binds each program
 to vg-print and supplies the constant-time proof from its registration.
-Only the low 32 bits of the counter are public in `ctrLeak`.
+Only the low 32 bits of the counter are public.
 These results cover the assembly alone.
 -/
 
 namespace rind.x86_64
 
-open VG VG.Spec.Ctr
+open VG rind.leakage
 
 theorem vg_aes_ctr_vaes_ct :
     ConstantTime X86_64.isa (aesContract X86_64.abi 8).pre (aesContract X86_64.abi 8).pub

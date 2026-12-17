@@ -1,4 +1,5 @@
 module
+public import Rind.SpecBoundary
 public import Lean
 public import Aeneas.Std.Primitives
 public meta import Lean
@@ -13,7 +14,13 @@ public theorem noArguments : True := trivial
 
 public meta section
 
-initialize checked : EnvExtension NameSet ← registerEnvExtension (pure {})
+structure Checked where
+  witnesses : NameSet := {}
+  -- Contracts in one module share specifications and Rust translations.
+  inspected : NameSet := {}
+  deriving Inhabited
+
+initialize checked : EnvExtension Checked ← registerEnvExtension (pure {})
 
 register_option rind.requireWitness : Bool := {
   defValue := false
@@ -34,12 +41,16 @@ def isTheorem (c : Name) : MetaM Bool := do
 
 @[command_elab Lean.Parser.Command.printAxioms]
 def checkAxiomPin : Command.CommandElab := fun stx => do
-  if rind.requireWitness.get (← getOptions) then
-    let `(#print axioms $id) := stx | throwUnsupportedSyntax
-    let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-    -- A direct axiom pin records the assumption itself.
-    unless (← Command.liftCoreM (isAxiom decl)) || (checked.getState (← getEnv)).contains decl do
+  let `(#print axioms $id) := stx | throwUnsupportedSyntax
+  let decl ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let state := checked.getState (← getEnv)
+  -- Direct axiom pins record the assumptions themselves. Some inventories
+  -- also pin theorems for which they do not yet require witnesses.
+  unless state.witnesses.contains decl || (← Command.liftCoreM (isAxiom decl)) do
+    if rind.requireWitness.get (← getOptions) then
       throwErrorAt id "missing hypothesis witness for {decl}"
+    let inspected ← Command.liftCoreM <| checkSpecBoundary decl state.inspected
+    modifyEnv fun env => checked.setState env { state with inspected }
   Command.elabPrintAxioms stx
 
 /-- Chase aliases of contracts such as `VG.ConstantTime`. Stop at the
@@ -181,7 +192,9 @@ elab "#check_witness " id:ident " using " proofId:ident extras:(witness_axioms)?
   for ax in pinned do
     unless extra.contains ax do throwErrorAt proofId "witness has no additional dependency on {ax}"
   unless pinned.size == extra.size do throwErrorAt proofId "duplicate witness axiom pin"
-  modifyEnv fun env => checked.modifyState env (·.insert thm)
+  let state := checked.getState (← getEnv)
+  let inspected ← checkSpecBoundary thm state.inspected
+  modifyEnv fun env => checked.setState env { witnesses := state.witnesses.insert thm, inspected }
   let dependencies := if extra.isEmpty then m!"" else m!"; additional axioms: {extra.toList}"
   logInfo m!"{proof} witnesses {thm}; outside facts: {facts.toList}{dependencies}"
 

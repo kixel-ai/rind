@@ -53,7 +53,8 @@ and the lemmas Mathlib and Aeneas prove:
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
+| Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and rind's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/{Simd,Argon2Simd}.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -136,6 +137,23 @@ and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
 execution with matching public inputs.
 
+Every `#check_witness` checks the statement boundary. The witness module's
+`#print axioms` handler also checks theorem pins without witnesses, including
+ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
+`Rust.lean` and each architecture's `AssemblyBoundary.lean`. The check follows
+structure fields, types and definitions visible in Lean's environment and
+rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
+use VG for checked equivalences. The separate axiom pins still include
+per-routine FFI assumptions whose types reference VG.
+
+`Rind/Leakage.lean` describes the assembly inputs and public observations
+without the functional postconditions. `Rind/VgLeakage.lean` and
+`Rind/VgGcmLeakage.lean` relate the hashes, authentication results and
+prepared GCM context to the registered constant-time proofs.
+`Rind/Program.lean` specializes generators that read constants from VG
+specifications. Lean checks that the resulting instruction trees are
+definitionally equal to the ones in the registrations.
+
 The guard records the witness and the opaque calls it assumes return. For SHA-1
 and Ed448 it pins the opaque routines to a concrete compression model and the
 portable implementation, respectively. Argon2 pins the allocator outcome for
@@ -205,6 +223,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 `admin/ledger` checks the listed constructs in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
 
 - `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
+  - `Rind/Sha3.lean`: `rind.spec.compile_squeeze`
   - `Rind/SpecTest/Keccak.lean`: `Spec.MLKEM.compile_G`, `Spec.MLKEM.compile_H`, `Spec.MLKEM.compile_J`, `Spec.MLKEM.compile_PRF`, `Spec.MLKEM.compile_decapsKeyCheck`, `Spec.MLKEM.compile_sampleNTT`, `Spec.SHA3.compile_sha3_256`, `Spec.SHA3.compile_shake128`, `Spec.SHA3.compile_shake256`, `rind.spec.compile_permutation`
 - `@[implemented_by]` overrides, with the theorem equating each in strict scope:
   - `Rind/AesInverse.lean`: `rind.vale.invSbox` (`rind.vale.invSbox_eq_invSboxFast`)
@@ -1230,14 +1249,14 @@ RFC 8032 specs, `VerifiedGarbage.Spec.X25519` and
 contracts `Rind/X86_64/VgCurve25519.lean`'s proofs use, and
 `VerifiedGarbage.Spec.Pbkdf2.Generic` with the hash and HMAC specs it imports,
 which `Rind/VgPbkdf2.lean` proves rind's and `Rind/Aarch64/VgPbkdf2.lean`'s
-proofs use. It also holds VG's FIPS 204 spec, `VerifiedGarbage.Spec.MlDsa`,
-which rind's ML-DSA theorems are to state, though rind runs none of VG's
-ML-DSA code: [the spec tests](#the-spec-tests) run it as they run
-rind's own transliterations, and `Rind/VgSha3.lean` proves the SHAKE128 and
-SHAKE256 it imports are `Rind/Sha3.lean`'s sponge.
+proofs use. Rind's ML-DSA theorems and [spec tests](#the-spec-tests) use
+`Rind/MlDsaSpec.lean`, adapted from the vendored FIPS 204 transcription
+with Rind's SHAKE functions. `Rind/VgMlDsa.lean` proves agreement for
+framing, key generation, signing and verification at every loop bound,
+using the SHAKE equivalences in `Rind/VgSha3.lean`.
 For ML-DSA-44, ML-DSA-65, and ML-DSA-87, `Rind/MlDsaRounding.lean` proves
 that the coefficient functions in s2n-bignum's AVX2 and NEON postconditions
-for decomposition and hint use agree with VG's Algorithms 36 and 40.
+for decomposition and hint use agree with FIPS 204 Algorithms 36 and 40.
 `Rind/<Arch>/MlDsaRoutines.lean` composes these results with the extracted
 NEON and AVX2 wrappers, including aarch64's copy before in-place hint use. The scalar
 lemmas also cover the integer rounding formula in key generation (Algorithm
@@ -1301,10 +1320,10 @@ vector accesses, and AVX2's memory forms of VPBROADCASTD and VPERMQ.
 `Rind/X86_64/MlDsaVerifyFips.lean` proves ML-DSA verification on each target
 for each parameter set: `verify_mu_44`, `verify_mu_65`, and `verify_mu_87`
 show `mid::mldsa::verify_internal`, given `μ`, accepts exactly when the public
-key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
+key and signature have their encoded lengths and `verifyMu` (Algorithm
 8 from `μ` on) returns `some true`; `verify_internal_44`, `_65`, and `_87`
 state the same against `verifyInternal`, for `μ` computed from the public
-key and the formatted message. Each holds for any bounds within which VG's
+key and the formatted message. Each holds for any bounds within which
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
 SHAKE's unbounded output, and whatever the bounds for a signature of the
 wrong length or one that fails the checks needing no sampling (`SigShapeOk`:
@@ -1340,7 +1359,7 @@ closed form of `RejNTTPoly`; `MlDsaPack.lean` `pkDecode`'s `t1` and
 of a key holding its bytes and `tr = H(pk, 64)`, which `new_spec` shows
 `PublicKey::new` returns for an encoding of the parameter set's length, is
 FIPS 204's `ML-DSA.Verify` (Algorithm 3): it accepts exactly when the
-context has at most 255 bytes (`formatMessage`), the signature its length,
+context has at most 255 bytes (`formatPure`, proved equivalent to VG’s `formatMessage` in `Rind/VgMlDsa.lean`), the signature its length,
 and `verifyInternal` of the formatted message accepts. Aeneas cannot
 translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
@@ -1354,7 +1373,7 @@ and `verify_87_returns` state the same with no bounds, as
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
-exactly the public and private keys VG's `keyGenInternal` (Algorithm 6)
+exactly the public and private keys `keyGenInternal` (Algorithm 6)
 returns for the seed `ξ`, for any bounds within which its `ExpandA` and
 `ExpandS` finish, taking `RunsSha3`, `Mcdt::enter` returning, and `IsSet` as
 hypotheses. Beneath them, `keygen_spec` holds for any parameter set whose
@@ -1389,7 +1408,7 @@ sampler's own such lemma, proved by fixpoint induction (`dspec_induction`).
 
 `Rind/X86_64/MlDsaSignFips.lean` proves ML-DSA signing:
 `sign_mu_44`, `sign_mu_65`, and `sign_mu_87` show `mid::mldsa::sign_internal`,
-given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
+given `μ` and `rnd`, succeeds and writes exactly the signature `signMu`
 (Algorithm 7 from `μ` on) returns, for a private key whose expanded
 polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
 NTT routines' domain), for any bounds within which its `ExpandA`,
@@ -4479,24 +4498,26 @@ The entry guard and random source are explicit hypotheses.
 
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
-`Rind/X86_64/Ed25519Ifma.lean`, stated in VG's RFC 8032 spec,
-`VerifiedGarbage.Spec.Ed25519`, over bytes as VG takes them, `bvs`. Each
+`Rind/X86_64/Ed25519Ifma.lean`. `Rind/VgEd25519.lean` proves the routines'
+specifications agree with Rind's RFC 8032 specification. It interprets
+extended coordinates in the affine group, checks canonical decoding
+including the sign of zero, and relates the reduced-challenge verification
+equation to the encoding of the computed point. Each theorem
 assumes `CurveIfma (some t)`, that the IFMA check returns a token:
 
 - `ed25519_generate_ifma`: the key pair's seed is the 32 drawn bytes, and a
   failed draw is refused;
 - `ed25519_from_seed_and_public_key_ifma`: a seed that is not 32 bytes is
-  refused, so is a public key that is not VG's `publicKey` of the seed, and
+  refused, so is a public key that is not `ed25519PublicKey` of the seed, and
   otherwise the key pair's seed is the seed;
-- `ed25519_sign_ifma`: the signature's bytes are VG's `sign` of the message
+- `ed25519_sign_ifma`: the signature's bytes are `ed25519Sign` of the message
   under the seed;
-- `ed25519_key_pair_public_key_ifma`: the public key's bytes are VG's
-  `publicKey` of the seed;
+- `ed25519_key_pair_public_key_ifma`: the public key's bytes are
+  `ed25519PublicKey` of the seed;
 - `ed25519_public_key_new_ifma`: a public key is refused unless it is 32
   bytes, refused if its low 255 bits are one of libsodium's seven small-order
   y-coordinates, refused unless it encodes a point of the group, and
-  otherwise its `verify` accepts exactly the signatures VG's `verify` accepts
-  with those bytes;
+  otherwise its `verify` agrees with `ed25519Verifies` for the decoded point;
 - `ed25519_key_pair_verify_ifma`: a key pair's public key verifies the same
   way.
 
@@ -4508,8 +4529,7 @@ which run rind's s2n-bignum decoding on every CPU. Each with a key pair
 assumes it came from those two constructors (`VgKeyPairOf`); the
 constructors and `ed25519_public_key_new_ifma` assume `Runs`, and
 `ed25519_public_key_new_ifma` also that the entry guard holds, which
-the theorems above take from `RunsSha512`. Unlike HOL Light's, VG's spec
-takes messages of any length.
+the theorems above take from `RunsSha512`. The IFMA theorems take messages of any length.
 
 On x86_64 CPUs with AVX-IFMA and not AVX-512 IFMA, a key loaded from its
 bytes verifies on rind's re-encoding of VG's verification, in
@@ -4846,7 +4866,7 @@ holds at setup with only the entry and CPU checks in `RunsAesGcm`.
 `aes_gcm_clone_spec` still assumes that cloning preserves the invariant
 (`VgCellClones`). The model cannot observe `get` filling the cell through
 a shared reference.
-`Rind/Aarch64/VgAesGcmCt.lean` proves VG's constant-time contracts for the
+`Rind/Aarch64/VgAesGcmCt.lean` proves Rind's constant-time contracts for the
 three routines, which no theorem about rind's wrappers uses yet;
 `admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
 `ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
@@ -5379,9 +5399,8 @@ Both primes must be odd, p of 1017 to 4096 bits (128 to 512 bytes), q of
 RFC 8017's `CrtRelations`, which imply the reduced exponents and inverse
 fit their primes. Primality is unchecked. Unequal widths work because the
 exponent checks use each prime's own width and the CRT uses the wider one.
-Where
-`IfmaCrt::new` sets VG's CRT up, its values are
-`VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
+The Montgomery table set by `IfmaCrt::new` satisfies `CrtTable`, which
+`CrtTable.toVg` relates to VG's precomputation. `IfmaCrtInv` holds given that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
 (`IfmaCheckReturns`), and `MontProducts` at the wider prime's
 width. Below it, the file proves
@@ -6633,7 +6652,7 @@ instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
 and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
 `admin/prove spec-tests` runs a sample: a vector file
 of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's
-ML-KEM, and VG's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
+ML-KEM, and rind's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
 `prove` workflow's nightly `spec-tests` job samples nothing: it runs every
 vector the filters in `cases.rs` admit, and a budget of 64 random cases a
 test from the run's own seed, each of the driver's groups of sections on a
@@ -6731,8 +6750,7 @@ message schedule, transliterated, recurses without sharing, while FIPS
 180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
 AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
-bridges prove are Vale's; and VG's specs but its FIPS 204 one,
-which `Rind/Vg*.lean` prove are `Rind/Spec.lean`'s. VG's FIPS 204 spec,
-which no spec of rind's restates, runs itself. Not run: `hkeysReqsPub`
+bridges prove are Vale's; and VG's specs,
+which the bridges in `Rind/Vg*.lean` relate to rind's. Not run: `hkeysReqsPub`
 and the P-256 and P-384 representation predicates, preconditions on a
 routine's state rather than functions of inputs that vectors exercise.

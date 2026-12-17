@@ -48,7 +48,7 @@ the rejection samplers, whose portable loops finish what a routine leaves: each
 spec takes AVX2 as a hypothesis.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa
+open Aeneas Aeneas.Std Result rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaRoutines
 

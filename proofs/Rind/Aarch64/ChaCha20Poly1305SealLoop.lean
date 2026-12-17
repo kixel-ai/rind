@@ -192,7 +192,7 @@ theorem LCtx.Ok.words {l : LCtx} {sR : S} (ok : l.Ok sR) (M : Mem) (o : List (Bi
     (hm : MemOut M l.c.Mb l.c.buf o) (ho : o.length ≤ l.c.len) : Words M l.K l.A l.x := by
   have aK := hm.agree l.K 64 fun k hk => le_trans ho (ok.dK k hk)
   have aA := hm.agree l.A (4 * 12) fun k hk => le_trans ho (ok.dA k (by omega))
-  have hc : ConstsAt M l.K := by unfold ConstsAt; rw [bytesAt_agree aK]; exact ok.consts
+  have hc : ConstsAt M l.K := (bytesAt_agree aK).trans ok.consts
   have hd : dataState M l.A = l.x := by rw [ok.data, dataState, dataState, wordsAt_agree aA]
   have := words_of M l.K l.A hc
   rwa [hd] at this

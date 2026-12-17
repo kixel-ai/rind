@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.GhashSsse3
 public import Rind.X86_64.AesGcmClmul
-import Rind.VgGcm
 import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
 
@@ -40,12 +39,14 @@ theorem callback {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
   intro xi bs len hne hlen hobj
   apply ghash_ffi xi t bs len hne hlen hobj
   intro s _ hc
-  refine VG.WP.mono (ghash_spec hc ht.rows) fun u hu => ⟨⟨_, hu⟩, ?_⟩
+  refine VG.WP.mono (ghash_spec hc ht.rows) ?_
+  rintro u ⟨value, hu, hash⟩
+  refine ⟨⟨value, hu⟩, ?_⟩
   intro r hr
   have hm := congrArg (fun z => z.vg.mem) hu
   change u.vg.mem = s.vg.mem.writeW (s.vg.gpr .rdi) (reverseBytesQuad32 _) at hm
   rw [hm, VG.Mem.readW_writeW_self _ _ 16 _ (by decide)] at hr
-  rw [blockBE, hr, reverseBytesQuad32_involutive, vg.toPoly_ghashFrom, List.map_map]
+  rw [blockBE, hr, reverseBytesQuad32_involutive, hash, List.map_map]
   rfl
 
 /-- The SSSE3 table hashes arbitrary bytes, including the length block. -/
