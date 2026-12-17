@@ -467,8 +467,8 @@ The model departs from the Rust in these ways, and adds no axiom:
   is not compiled. A `PublicKey` is its `key`: its `encoding`, an empty
   cell at load, which only `pkcs1_der`, and so `AsRef`, fills, holds no
   value any theorem here reads, so it is not modelled. The MCU's copy, whose
-  targets lack compare-and-swap, so that build.rs sets no `rind_lazy_der`,
-  models the other `cfg`: `from_key` returns the key once `Buffer::write` of
+  bare-metal `target_os = "none"` build has no `std`, so that build.rs sets
+  no `rind_lazy_der`, models the other `cfg`: `from_key` returns the key once `Buffer::write` of
   the translated `to_pkcs1_der` returns its encoding, and that error
   otherwise, and the theorems that need loading to succeed take
   `Pkcs1Encodes`, that it returns one for every key `from_unsigned` loads.
