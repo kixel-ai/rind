@@ -318,7 +318,7 @@ the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
-model of. `X86_64/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
+model of. `{X86_64,Aarch64}/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
 because the translation leaves `crate::low` opaque. `X86_64/FunsExternal`
 takes each `Curve::oid` from DER's own translation.
 
@@ -4193,11 +4193,10 @@ on every matrix input and diverging without failing or panicking otherwise. `mul
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 and aarch64 it covers both of `kpke_keygen`'s bodies
 for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) on x86_64,
-or with SHA3 instructions that use the four-way hybrid (`HaveSha3::check`
-without `HaveSha3::check_fast`) on aarch64, runs
+or with SHA3 instructions (`HaveSha3::check`) on aarch64, runs
 `kpke_keygen_interleaved`, which squeezes each matrix row's three SHAKE128
-lanes in one four-way permutation beside the noise's SHAKE256 and `H(ek)`'s
-SHA3-256, and `kpke_keygen_interleaved_spec`
+lanes beside the noise's SHAKE256 and `H(ek)`'s SHA3-256. Apple runs the
+four lanes as two SHA3 pairs. `kpke_keygen_interleaved_spec`
 shows it returns what the plain body does, over
 `Rind/X86_64/MlKemKeygenRow.lean`'s specs (copied to aarch64) for each row's
 lanes.

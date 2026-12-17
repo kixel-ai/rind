@@ -469,12 +469,12 @@ pub(crate) fn mlkem_keygen_interleaves() -> bool {
     HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
 }
 
-/// The four-way scalar/SHA3-NEON hybrid can share a lane with keygen's noise or public-key hash.
+/// Both Apple's two SHA3 pairs and the scalar/SHA3-NEON hybrid can fill the fourth lane.
 #[cfg(rind_backend = "aarch64")]
 pub(crate) fn mlkem_keygen_interleaves() -> bool {
     use aarch64::cpu::HaveSha3;
 
-    HaveSha3::check().is_some() && HaveSha3::check_fast().is_none()
+    HaveSha3::check().is_some()
 }
 
 /// Whether x86_64 runs the eight-way AVX-512 Keccak-f permutation.

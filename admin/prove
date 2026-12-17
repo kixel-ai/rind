@@ -2996,7 +2996,7 @@ check_quote Aarch64/Aes/TypesExternal items rind/src/low/aarch64/aes_gcm_vg.rs '
 check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 aarch64_mlkem_assembly_external_items() {
     items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
-    items <(sed -n '/^\/\/\/ The four-way scalar\/SHA3-NEON hybrid/,$p' rind/src/low/mod.rs) \
+    items <(sed -n '/^\/\/\/ Both Apple/,$p' rind/src/low/mod.rs) \
         'pub(crate) fn mlkem_keygen_interleaves('
 }
 check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
