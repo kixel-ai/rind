@@ -2,6 +2,7 @@ module
 public import Rind.Aarch64.Aes.Funs
 public import Rind.GhashSpec
 public import Rind.RowSelect
+public import ArmPilot.Generated.Execute
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 open core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
@@ -43,11 +44,31 @@ theorem ext1_eq (x : V) : vextq_u64 1#i32 x x = ok (swap x) := by
   · simp [h, Nat.add_comm]
   · simp [h, show ¬ 64 + i < 128 by omega, show i - 64 < 64 by omega, show 64 + i - 128 = i - 64 by omega]
 
+/-- The Sail importer replaces ASL's loop by this fold. It scans the first
+operand, whereas the shared GHASH product scans the second. -/
+theorem polynomialMult_eq (x y : BitVec 64) : ArmPilot.PolynomialMult x y = clmul x y := by
+  have fold (n : Nat) :
+      (List.range n).foldl (fun (acc : BitVec 128) i =>
+        if x.getLsbD i then acc ^^^ (y.setWidth 128 <<< i) else acc) 0 = clmulAux y x n := by
+    induction n with
+    | zero => rfl
+    | succ k ih =>
+      rw [List.range_succ, List.foldl_append, ih, List.foldl_cons, List.foldl_nil, clmulAux]
+      by_cases h : x.getLsbD k <;> simp [h]
+  calc
+    _ = clmul y x := by rw [clmul]; exact fold 64
+    _ = clmul x y := toPoly_inj (by rw [toPoly_clmul, toPoly_clmul, mul_comm])
+
+/-- Agreement with the imported arithmetic, independent of register decoding. -/
+theorem vmull_sail (x y : Std.U64) :
+    vmull_p64 x y = ok ⟨ArmPilot.PolynomialMult x.bv y.bv⟩ := by
+  rw [polynomialMult_eq, vmull_p64]
+
 theorem p64_eq (a b : V) : low.aarch64.ghash.vmull_p64_fix a b = ok (clmul (lo a) (lo b)) := by
-  simp [low.aarch64.ghash.vmull_p64_fix, vgetq_lane_u64, vmull_p64, lane64_0]
+  simp [low.aarch64.ghash.vmull_p64_fix, vgetq_lane_u64, vmull_sail, polynomialMult_eq, lane64_0]
 
 theorem high_p64_eq (a b : V) : low.aarch64.ghash.vmull_high_p64_fix a b = ok (clmul (hi a) (hi b)) := by
-  simp [low.aarch64.ghash.vmull_high_p64_fix, vgetq_lane_u64, vmull_p64, lane64_1]
+  simp [low.aarch64.ghash.vmull_high_p64_fix, vgetq_lane_u64, vmull_sail, polynomialMult_eq, lane64_1]
 
 theorem lo_swap (x : BitVec 128) : lo (swap x) = hi x := by simp [swap, lo_append]
 theorem hi_swap (x : BitVec 128) : hi (swap x) = lo x := by simp [swap, hi_append]

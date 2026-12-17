@@ -1,6 +1,5 @@
 module
 public import Aeneas
-public import Rind.Aarch64.ChaCha20.Types
 public import Rind.Aarch64.Neon
 @[expose] public section
 open Aeneas Aeneas.Std Result

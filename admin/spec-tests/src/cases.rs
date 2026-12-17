@@ -1,6 +1,7 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
+mod argon;
 mod hpke;
 
 use std::collections::BTreeMap;
@@ -76,6 +77,10 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa87>(run, "87", 3, 4)
     }),
     ("aes_modes", "rest", aes_modes),
+    ("nohw-cbc", "models", nohw_cbc),
+    ("table-rows", "models", table_rows),
+    ("argon-block", "models", argon::run),
+    ("mcu", "models", mcu),
     ("mldsa65.0", "rest", |run| {
         mldsa::<rind::ml_dsa::MlDsa65>(run, "65", 0, 3)
     }),
@@ -92,6 +97,7 @@ pub const SECTIONS: &[Section] = &[
         mldsa::<rind::ml_dsa::MlDsa44>(run, "44", 1, 2)
     }),
     ("gcm", "rest", gcm),
+    ("gcm-stream", "models", gcm_stream),
     ("pbkdf2-sha256", "rest", |run| pbkdf2(run, "sha256")),
     ("pbkdf2-sha512", "rest", |run| pbkdf2(run, "sha512")),
     ("pbkdf2-sha384", "rest", |run| pbkdf2(run, "sha384")),
@@ -152,6 +158,10 @@ pub const SECTIONS: &[Section] = &[
     ("x25519", "rest", x25519),
     ("x448", "rest", x448),
     ("macs", "rest", macs),
+    ("layout", "models", layout),
+    ("sha256-parallel", "models", sha256_parallel),
+    ("shuffle", "models", shuffle),
+    ("clmul", "models", clmul),
     ("core", "rest", crate::core_models::run),
 ];
 
@@ -1265,6 +1275,109 @@ fn gcm(run: &mut Run) {
     gcm_random(run);
 }
 
+fn gcm_stream(run: &mut Run) {
+    for (first, second) in [
+        (0, 0),
+        (1, 0),
+        (1, 14),
+        (15, 1),
+        (16, 1),
+        (17, 31),
+        (63, 1),
+        (64, 1),
+        (127, 1),
+        (128, 1),
+        (0, 192 * 16 + 17),
+    ] {
+        gcm_stream_case(
+            run,
+            Vector,
+            StreamInput {
+                key: &[0; 16],
+                iv: [0; 12],
+                aad: &[1; 17],
+                a: &vec![2; first],
+                b: &vec![3; second],
+            },
+        );
+    }
+    for _ in 0..run.random {
+        gcm_stream_random(run);
+    }
+}
+
+fn gcm_stream_random(run: &mut Run) {
+    let key = run.rng.aes_key();
+    let iv = run.rng.bytes(12).try_into().unwrap();
+    let aad = run.rng.message(100);
+    let a = run.rng.message(256);
+    let b = run.rng.message(256);
+    gcm_stream_case(
+        run,
+        Rind,
+        StreamInput {
+            key: &key,
+            iv,
+            aad: &aad,
+            a: &a,
+            b: &b,
+        },
+    );
+}
+
+struct StreamInput<'a> {
+    key: &'a [u8],
+    iv: [u8; 12],
+    aad: &'a [u8],
+    a: &'a [u8],
+    b: &'a [u8],
+}
+
+fn gcm_stream_case(
+    run: &mut Run,
+    from: crate::From,
+    StreamInput { key, iv, aad, a, b }: StreamInput<'_>,
+) {
+    use rind::aead;
+    let algorithm = match key.len() {
+        16 => &aead::AES_128_GCM,
+        24 => &aead::AES_192_GCM,
+        32 => &aead::AES_256_GCM,
+        _ => unreachable!(),
+    };
+    let expanded = aead::Key::new(algorithm, key).unwrap();
+    let mut sealer =
+        aead::Sealer::new(&expanded, aead::Nonce::assume_unique_for_key(iv), aad).unwrap();
+    let mut ciphertext = [a, b].concat();
+    let (first, second) = ciphertext.split_at_mut(a.len());
+    sealer.update(first).unwrap();
+    sealer.update(second).unwrap();
+    let tag = hex(sealer.finish().as_ref());
+    let c = hex(&ciphertext);
+    let m = hex(&[a, b].concat());
+    run.check(
+        from,
+        "gcm-stream",
+        &[
+            "gcm-stream",
+            &hex(key),
+            &hex(&iv),
+            &hex(aad),
+            &hex(a),
+            &hex(b),
+        ],
+        &format!("{c} {tag}"),
+    );
+    // The AES-NI and composed paths each seal and open the same Rust inputs.
+    let pair = format!("{c} {tag} {m} {tag}");
+    run.check(
+        from,
+        "gcm-kernels",
+        &["gcm-kernels", &hex(key), &hex(&iv), &hex(aad), &m, &c],
+        &format!("{pair} {pair}"),
+    );
+}
+
 fn gcm_random(run: &mut Run) {
     for _ in 0..run.random {
         let k = run.rng.aes_key();
@@ -1473,6 +1586,156 @@ fn ctr_random(run: &mut Run) {
             &want,
         );
     }
+}
+
+fn mcu(run: &mut Run) {
+    let ramp = std::array::from_fn(|i| i as u8);
+    for len in [0, 1, 3, 4, 5, 63, 64, 255, 256] {
+        mcu_case(run, Vector, &ramp, len);
+    }
+    for _ in 0..run.random {
+        mcu_random(run);
+    }
+}
+
+fn mcu_random(run: &mut Run) {
+    let data = run.rng.bytes(256).try_into().unwrap();
+    let len = run.rng.below(257);
+    mcu_case(run, Rind, &data, len);
+}
+
+fn mcu_case(run: &mut Run, from: crate::From, data: &[u8; 256], len: usize) {
+    let mut out = Vec::new();
+    for block in data.as_chunks::<64>().0 {
+        out.extend_from_slice(block);
+        for word in block.as_chunks::<4>().0.iter().rev() {
+            out.extend_from_slice(word);
+        }
+    }
+    run.check(from, "iram", &["iram", &hex(data)], &hex(&out));
+    let (words, tail) = data[..len].as_chunks::<4>();
+    let aligned = if tail.is_empty() {
+        let bytes: Vec<_> = words
+            .iter()
+            .flat_map(|&w| u32::from_le_bytes(w).to_be_bytes())
+            .collect();
+        hex(&bytes)
+    } else {
+        "none".to_owned()
+    };
+    run.check(
+        from,
+        "poly-words",
+        &["poly-words", &hex(&data[..len])],
+        &aligned,
+    );
+}
+
+// P-256 selects from a width-seven window, P-384 and P-521 from comb tables.
+fn point_count(words: usize) -> usize {
+    match words {
+        8 => 64,
+        12 | 18 => 16,
+        _ => unreachable!(),
+    }
+}
+
+fn table_rows(run: &mut Run) {
+    for words in [8, 12, 18] {
+        let rows = point_count(words);
+        for index in [0, 1, rows, rows + 1, 255] {
+            point_row(run, Vector, words, index);
+        }
+    }
+    for words in [4, 8, 12, 16, 20, 24, 28, 32] {
+        for index in [0, 31] {
+            rsa_row(run, Vector, words, index);
+        }
+    }
+    for _ in 0..run.random {
+        table_rows_random(run);
+    }
+}
+
+fn table_rows_random(run: &mut Run) {
+    let width = [8, 12, 18][run.rng.below(3)];
+    let point = run.rng.below(point_count(width) + 2);
+    point_row(run, Rind, width, point);
+    let width = 4 * (1 + run.rng.below(16));
+    let index = run.rng.below(32);
+    rsa_row(run, Rind, width, index);
+}
+
+fn point_row(run: &mut Run, from: crate::From, words: usize, index: usize) {
+    let size = 8 * words;
+    let rows = point_count(words);
+    let table = run.rng.bytes(rows * size);
+    // Point tables number rows from one. Zero denotes the identity.
+    let want = if (1..=rows).contains(&index) {
+        hex(&table[(index - 1) * size..index * size])
+    } else {
+        hex(&vec![0; size])
+    };
+    run.check(
+        from,
+        "point-row",
+        &[
+            "point-row",
+            &words.to_string(),
+            &index.to_string(),
+            &hex(&table),
+        ],
+        &vec![want; if words == 8 { 2 } else { 3 }].join(" "),
+    );
+}
+
+fn rsa_row(run: &mut Run, from: crate::From, words: usize, index: usize) {
+    let size = 8 * words;
+    let table = run.rng.bytes(32 * size);
+    run.check(
+        from,
+        "rsa-row",
+        &["rsa-row", &index.to_string(), &hex(&table)],
+        &hex(&table[index * size..(index + 1) * size]),
+    );
+}
+
+fn nohw_cbc(run: &mut Run) {
+    for blocks in [0, 1, 7, 8, 9, 15, 16, 17] {
+        let message: Vec<u8> = (0..16 * blocks).map(|i| i as u8).collect();
+        nohw_cbc_case(run, Vector, &[0; 16], [1; 16], &message);
+    }
+    for _ in 0..run.random {
+        nohw_cbc_random(run);
+    }
+}
+
+fn nohw_cbc_random(run: &mut Run) {
+    let key = run.rng.aes_key();
+    let iv = run.rng.bytes(16).try_into().unwrap();
+    let message = run.rng.message(512);
+    nohw_cbc_case(run, Rind, &key, iv, &message[..message.len() / 16 * 16]);
+}
+
+fn nohw_cbc_case(run: &mut Run, from: crate::From, key: &[u8], iv: [u8; 16], message: &[u8]) {
+    let mut ciphertext = message.to_vec();
+    rind::cipher::AesCbcEncryptingKey::new(cipher_alg(key.len()), key)
+        .unwrap()
+        .encrypt(
+            rind::cipher::CbcIv::assume_unpredictable(iv),
+            &mut ciphertext,
+        )
+        .unwrap();
+    // The modeled loops take whole blocks before padding. Give decryption
+    // Rust's ciphertext so matching errors in the two loops cannot cancel.
+    let c = hex(&ciphertext[..message.len()]);
+    let m = hex(message);
+    run.check(
+        from,
+        "nohw-cbc",
+        &["nohw-cbc", &hex(key), &hex(&iv), &m, &c],
+        &format!("{c} {m}"),
+    );
 }
 
 fn cbc_random(run: &mut Run) {
@@ -3869,7 +4132,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
 }
 
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
-pub const FUZZ_OPERATIONS: u8 = 36;
+pub const FUZZ_OPERATIONS: u8 = 45;
 
 /// Keeps the vector driver's comparisons and the fuzzer on the same paths.
 pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
@@ -3952,8 +4215,191 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         }
         33 => crate::core_models::random(run),
         34 => hpke::random(run),
-        _ => chacha_parts_random(run),
+        35 => chacha_parts_random(run),
+        36 => clmul_random(run),
+        37 => shuffle_random(run),
+        38 => layout_random(run),
+        39 => sha256_parallel_random(run),
+        40 => gcm_stream_random(run),
+        41 => nohw_cbc_random(run),
+        42 => table_rows_random(run),
+        43 => argon::random(run),
+        _ => mcu_random(run),
     }
+}
+
+fn sha256_parallel(run: &mut Run) {
+    sha256_parallel_case(run, Vector, [0; 256], [0; 512]);
+    sha256_parallel_case(run, Vector, [255; 256], [255; 512]);
+    sha256_parallel_case(
+        run,
+        Vector,
+        std::array::from_fn(|i| i as u8),
+        std::array::from_fn(|i| i as u8),
+    );
+    for _ in 0..run.random {
+        sha256_parallel_random(run);
+    }
+}
+
+fn sha256_parallel_random(run: &mut Run) {
+    let states = run.rng.bytes(256).try_into().unwrap();
+    let blocks = run.rng.bytes(512).try_into().unwrap();
+    sha256_parallel_case(run, Rind, states, blocks);
+}
+
+fn sha256_parallel_case(run: &mut Run, from: crate::From, states: [u8; 256], blocks: [u8; 512]) {
+    let mut out = Vec::with_capacity(states.len());
+    for (state, block) in states
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(blocks.as_chunks::<64>().0)
+    {
+        let mut words = std::array::from_fn(|i| u32::from_le_bytes(state.as_chunks::<4>().0[i]));
+        sha2::block_api::compress256(&mut words, std::slice::from_ref(block));
+        out.extend(words.map(u32::to_le_bytes).as_flattened());
+    }
+    for (op, n) in [("sha256x4", 128), ("sha256x8", 256)] {
+        run.check(
+            from,
+            "sha256-parallel",
+            &[op, &hex(&states[..n]), &hex(&blocks[..2 * n])],
+            &hex(&out[..n]),
+        );
+    }
+}
+
+fn layout(run: &mut Run) {
+    for bit in 0..128 {
+        let block = 1u128 << bit;
+        layout_case(run, Vector, block.to_le_bytes(), (!block).to_le_bytes());
+    }
+    for _ in 0..run.random {
+        layout_random(run);
+    }
+}
+
+fn layout_random(run: &mut Run) {
+    let block = run.rng.bytes(16).try_into().unwrap();
+    let mask = run.rng.bytes(16).try_into().unwrap();
+    layout_case(run, Rind, block, mask);
+}
+
+fn layout_case(run: &mut Run, from: crate::From, block: [u8; 16], mask: [u8; 16]) {
+    let rotated = mask
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&word| u32::from_le_bytes(word).rotate_left(8).to_le_bytes())
+        .collect::<Vec<_>>();
+    let xor = u128::from_le_bytes(block) ^ u128::from_le_bytes(mask);
+    let block = hex(&block);
+    let mask = hex(&mask);
+    run.check(
+        from,
+        "layout",
+        &["aes-layout", &block, &mask],
+        &format!("{block} {mask} {mask}"),
+    );
+    run.check(
+        from,
+        "layout",
+        &["chacha-layout", &block, &mask],
+        &format!("{} {}", hex(&rotated), hex(&xor.to_le_bytes())),
+    );
+}
+
+/// Cross every selector with every byte position, including the lane boundaries.
+fn shuffle(run: &mut Run) {
+    let table = std::array::from_fn(|i| i as u8 + 1);
+    for offset in 0..=u8::MAX {
+        let indices = std::array::from_fn(|i| offset.wrapping_add(i as u8));
+        shuffle_case(run, Vector, table, indices);
+    }
+    for _ in 0..run.random {
+        shuffle_random(run);
+    }
+}
+
+fn shuffle_random(run: &mut Run) {
+    let mut block = || run.rng.bytes(64).try_into().unwrap();
+    let table = block();
+    let indices = block();
+    shuffle_case(run, Rind, table, indices);
+}
+
+fn shuffle_case(run: &mut Run, from: crate::From, table: [u8; 64], indices: [u8; 64]) {
+    // PSHUFB ignores bits 4–6 and selects within each 128-bit lane.
+    let mut shuffled = [0; 64];
+    for (i, &index) in indices.iter().enumerate() {
+        if index < 128 {
+            shuffled[i] = table[(i & !15) + usize::from(index & 15)];
+        }
+    }
+    for (op, n) in [("pshufb", 16), ("vpshufb256", 32), ("vpshufb512", 64)] {
+        run.check(
+            from,
+            "shuffle",
+            &[op, &hex(&table[..n]), &hex(&indices[..n])],
+            &hex(&shuffled[..n]),
+        );
+    }
+    // TBL instead zeroes every out-of-range index.
+    let tbl = indices[..16]
+        .iter()
+        .map(|&i| table[..16].get(usize::from(i)).copied().unwrap_or_default())
+        .collect::<Vec<_>>();
+    run.check(
+        from,
+        "shuffle",
+        &["tbl", &hex(&table[..16]), &hex(&indices[..16])],
+        &hex(&tbl),
+    );
+}
+
+/// Exercise the same polynomial product through both intrinsic interfaces.
+fn clmul(run: &mut Run) {
+    for imm in 0..=u8::MAX {
+        clmul_case(run, Vector, imm, [1, 1 << 63], [3, u64::MAX]);
+    }
+    clmul_case(run, Vector, 0, [0; 2], [u64::MAX; 2]);
+    for _ in 0..run.random {
+        clmul_random(run);
+    }
+}
+
+fn clmul_random(run: &mut Run) {
+    let imm = run.rng.u64() as u8;
+    let a = [run.rng.u64(), run.rng.u64()];
+    let b = [run.rng.u64(), run.rng.u64()];
+    clmul_case(run, Rind, imm, a, b);
+}
+
+fn clmul_case(run: &mut Run, from: crate::From, imm: u8, a: [u64; 2], b: [u64; 2]) {
+    let x = a[usize::from(imm & 1)];
+    let y = b[usize::from((imm >> 4) & 1)];
+    // Sum the monomials of x times y in GF(2)[t].
+    let mut bits = x;
+    let mut product = 0u128;
+    while bits != 0 {
+        product ^= u128::from(y) << bits.trailing_zeros();
+        bits &= bits - 1;
+    }
+    let want = hex(&product.to_le_bytes());
+    let lanes = |v: [u64; 2]| hex(v.map(u64::to_le_bytes).as_flattened());
+    run.check(
+        from,
+        "clmul",
+        &["pclmulqdq", &imm.to_string(), &lanes(a), &lanes(b)],
+        &want,
+    );
+    run.check(
+        from,
+        "clmul",
+        &["pmull", &hex(&x.to_le_bytes()), &hex(&y.to_le_bytes())],
+        &want,
+    );
 }
 
 fn shake_random(run: &mut Run) {

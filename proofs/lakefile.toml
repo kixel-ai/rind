@@ -64,3 +64,8 @@ leanOptions = { maxRecDepth = 1024 }
 [[lean_exe]]
 name = "spec-server"
 root = "Rind.SpecTest.Server"
+
+# Only the model checks need the generated Rust translations.
+[[lean_exe]]
+name = "model-check"
+root = "Rind.SpecTest.ModelCheck"
