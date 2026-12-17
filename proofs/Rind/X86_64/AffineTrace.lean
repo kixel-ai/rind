@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.AffineLayout
 public import RindIsa.X86_64.Affine
 @[expose] public section
 
@@ -11,7 +12,6 @@ namespace rind.x86_64.affine
 open VG VG.X86_64 Rind.X86_64.Affine
 abbrev I := Rind.X86_64.isa
 
-abbrev S := Rind.X86_64.State
 abbrev Ins := Rind.X86_64.Instr
 
 /-- Both System V registers for the accumulator are public even when equal. -/

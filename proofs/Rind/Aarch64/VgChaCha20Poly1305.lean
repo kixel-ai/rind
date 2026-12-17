@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Generated.VgChaCha20Poly1305
+public import Rind.Aarch64.Abi
 public import Rind.Aarch64.ChaCha20.Funs
 public import Rind.Aarch64.CipherBytes
 public import Rind.VgChaCha20Poly1305
@@ -21,63 +22,70 @@ theorems here state the one pass as `Rind.Aarch64.ChaCha20Poly1305Api`'s
 VG's wipe of its stack scratch, its memory safety, or that it runs in
 constant time.
 
-The wrappers pass Rust objects, which never overlap one another, the stack,
-or the end of the address space, as VG's contracts require; rind requires
-NEON, and the token proves SVE2. VG's contracts set no bound on the length,
-past which ChaCha20's 32-bit block counter wraps, as `Rind.Spec`'s does too:
-the AEAD API refuses a message past RFC 8439's `P_MAX` before it reaches
-these.
+The mutable data and seal tag are exclusive borrows. Read-only inputs
+may overlap one another. The caller bounds the AAD by Rust's object limit
+and the data by RFC 8439's counter limit, leaving room for the stack and
+all the buffers. The ABI rule fixes the entry layout and readback.
+`VgAeadAudit` supplies the executions from the checked registrations.
 -/
 
 namespace rind.aarch64
 open rind.aarch64.chacha20
 
-theorem vg_chacha20_poly1305_seal_sve2_spec (t : low.aarch64.cpu.HaveSve2)
-    (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
+theorem vg_chacha20_poly1305_seal_sve2_spec (runs : AeadRuns) (t : low.aarch64.cpu.HaveSve2)
+    (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.seal_sve2 t key nonce aad inout ⦃ r =>
       VG.Spec.ChaCha20Poly1305.encrypt (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) =
         (bvs r.2.val, bvs r.1.val) ⦄ := by
-  apply WP.spec_mono (vg_chacha20_poly1305_seal_sve2_ffi t key nonce aad inout)
+  apply WP.spec_mono (vg_chacha20_poly1305_seal_sve2_ffi runs.seal_sve2 t key nonce aad inout
+    (aapcs64_call (.vg (.seal_sve2 t key nonce aad inout had hl))))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, post⟩
   unfold VG.Spec.ChaCha20Poly1305.sealPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
   exact post
 
-theorem vg_chacha20_poly1305_open_sve2_spec (t : low.aarch64.cpu.HaveSve2)
+theorem vg_chacha20_poly1305_open_sve2_spec (runs : AeadRuns) (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (tag : Std.Array U8 16#usize) :
+    (tag : Std.Array U8 16#usize)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.open_sve2 t key nonce aad inout tag ⦃ r =>
       match VG.Spec.ChaCha20Poly1305.decrypt (bvs key.val) (bvs nonce.val) (bvs aad.val)
           (bvs inout.val) (bvs tag.val) with
       | some pt => r.1 = true ∧ bvs r.2.val = pt
       | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄ := by
-  apply WP.spec_mono (vg_chacha20_poly1305_open_sve2_ffi t key nonce aad inout tag)
+  apply WP.spec_mono (vg_chacha20_poly1305_open_sve2_ffi runs.open_sve2 t key nonce aad inout tag
+    (aapcs64_call (.vg (.open_sve2 t key nonce aad inout tag had hl))))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, v, hv, post⟩
   unfold VG.Spec.ChaCha20Poly1305.openZeroPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
   unfold bvs
   split at post <;> rename_i h <;> rw [h] <;> exact ⟨by rw [hv, post.1]; rfl, post.2⟩
 
-theorem vg_chacha20_poly1305_seal_neon_spec
-    (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
+theorem vg_chacha20_poly1305_seal_neon_spec (runs : AeadRuns)
+    (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.seal_neon key nonce aad inout ⦃ r =>
       VG.Spec.ChaCha20Poly1305.encrypt (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) =
         (bvs r.2.val, bvs r.1.val) ⦄ := by
-  apply WP.spec_mono (vg_chacha20_poly1305_seal_neon_ffi key nonce aad inout)
+  apply WP.spec_mono (vg_chacha20_poly1305_seal_neon_ffi runs.seal_neon key nonce aad inout
+    (aapcs64_call (.vg (.seal_neon key nonce aad inout had hl))))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, post⟩
   unfold VG.Spec.ChaCha20Poly1305.sealPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
   exact post
 
-theorem vg_chacha20_poly1305_open_neon_spec
+theorem vg_chacha20_poly1305_open_neon_spec (runs : AeadRuns)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (tag : Std.Array U8 16#usize) :
+    (tag : Std.Array U8 16#usize)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.open_neon key nonce aad inout tag ⦃ r =>
       match VG.Spec.ChaCha20Poly1305.decrypt (bvs key.val) (bvs nonce.val) (bvs aad.val)
           (bvs inout.val) (bvs tag.val) with
       | some pt => r.1 = true ∧ bvs r.2.val = pt
       | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄ := by
-  apply WP.spec_mono (vg_chacha20_poly1305_open_neon_ffi key nonce aad inout tag)
+  apply WP.spec_mono (vg_chacha20_poly1305_open_neon_ffi runs.open_neon key nonce aad inout tag
+    (aapcs64_call (.vg (.open_neon key nonce aad inout tag had hl))))
   rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, v, hv, post⟩
   unfold VG.Spec.ChaCha20Poly1305.openZeroPost at post
   rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
@@ -145,48 +153,51 @@ theorem open_runs_vg_eq (len : Usize) :
 
 /-- On a CPU with SVE2, the one-pass seal leaves RFC 8439's ciphertext in
 place and returns its tag over the AAD and it. -/
-theorem chacha20_poly1305_seal_sve2_spec (t : low.aarch64.cpu.HaveSve2)
+theorem chacha20_poly1305_seal_sve2_spec_of_runs (runs : AeadRuns) (t : low.aarch64.cpu.HaveSve2)
     (h : low.aarch64.cpu.HaveSve2.check = ok (some t)) (key : Std.Array U8 32#usize)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.seal key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
         chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   unfold low.aarch64.chacha20poly1305.seal
   simp only [h, bind_ok]
-  apply WP.spec_mono (vg_chacha20_poly1305_seal_sve2_spec t key nonce aad inout)
+  apply WP.spec_mono (vg_chacha20_poly1305_seal_sve2_spec runs t key nonce aad inout had hl)
   rintro ⟨tag, ct⟩ hr
   exact vg_seal_rfc key nonce aad inout tag ct hr
 
 /-- On a CPU with SVE2, the one-pass open returns whether RFC 8439's tag over
 the AAD and the ciphertext is `tag`, leaving the plaintext in place if it is
 and zeros if not. -/
-theorem chacha20_poly1305_open_sve2_spec (t : low.aarch64.cpu.HaveSve2)
+theorem chacha20_poly1305_open_sve2_spec_of_runs (runs : AeadRuns) (t : low.aarch64.cpu.HaveSve2)
     (h : low.aarch64.cpu.HaveSve2.check = ok (some t)) (key : Std.Array U8 32#usize)
-    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) :
+    (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.open key nonce aad inout tag ⦃ r =>
       let o := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       r.1 = o.2 ∧ bvs r.2.val = if o.2 then o.1 else List.replicate inout.length 0 ⦄ := by
   unfold low.aarch64.chacha20poly1305.open
   simp only [h, bind_ok]
-  apply WP.spec_mono (vg_chacha20_poly1305_open_sve2_spec t key nonce aad inout tag)
+  apply WP.spec_mono (vg_chacha20_poly1305_open_sve2_spec runs t key nonce aad inout tag had hl)
   rintro ⟨valid, pt⟩ hr
   exact vg_open_rfc key nonce aad inout tag valid pt hr
 
 /-- On a CPU without SVE2, the one-pass seal of a message whose length
 `SealsNeon` names leaves RFC 8439's ciphertext in place and returns its tag
 over the AAD and it. -/
-theorem chacha20_poly1305_seal_neon_spec (h : low.aarch64.cpu.HaveSve2.check = ok none)
+theorem chacha20_poly1305_seal_neon_spec_of_runs (runs : AeadRuns) (h : low.aarch64.cpu.HaveSve2.check = ok none)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (hv : SealsNeon inout.length) :
+    (hv : SealsNeon inout.length)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.seal key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
         chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
   unfold low.aarch64.chacha20poly1305.seal
   simp only [h, bind_ok, seal_runs_vg_eq, Slice.len_val, decide_eq_true hv, ↓reduceIte]
-  apply WP.spec_mono (vg_chacha20_poly1305_seal_neon_spec key nonce aad inout)
+  apply WP.spec_mono (vg_chacha20_poly1305_seal_neon_spec runs key nonce aad inout had hl)
   rintro ⟨tag, ct⟩ hr
   exact vg_seal_rfc key nonce aad inout tag ct hr
 
@@ -194,16 +205,17 @@ theorem chacha20_poly1305_seal_neon_spec (h : low.aarch64.cpu.HaveSve2.check = o
 `OpensNeon` names returns whether RFC 8439's tag over the AAD and the
 ciphertext is `tag`, leaving the plaintext in place if it is and zeros if
 not. -/
-theorem chacha20_poly1305_open_neon_spec (h : low.aarch64.cpu.HaveSve2.check = ok none)
+theorem chacha20_poly1305_open_neon_spec_of_runs (runs : AeadRuns) (h : low.aarch64.cpu.HaveSve2.check = ok none)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (tag : Std.Array U8 16#usize) (hv : OpensNeon inout.length) :
+    (tag : Std.Array U8 16#usize) (hv : OpensNeon inout.length)
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.aarch64.chacha20poly1305.open key nonce aad inout tag ⦃ r =>
       let o := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       r.1 = o.2 ∧ bvs r.2.val = if o.2 then o.1 else List.replicate inout.length 0 ⦄ := by
   unfold low.aarch64.chacha20poly1305.open
   simp only [h, bind_ok, open_runs_vg_eq, Slice.len_val, decide_eq_true hv, ↓reduceIte]
-  apply WP.spec_mono (vg_chacha20_poly1305_open_neon_spec key nonce aad inout tag)
+  apply WP.spec_mono (vg_chacha20_poly1305_open_neon_spec runs key nonce aad inout tag had hl)
   rintro ⟨valid, pt⟩ hr
   exact vg_open_rfc key nonce aad inout tag valid pt hr
 

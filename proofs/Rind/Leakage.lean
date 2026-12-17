@@ -66,10 +66,13 @@ def decapsContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
     ("key", .array true .u8 32), ("scratch", .array true .u64 4096)], ret := some .u32 }
     (leak := some fun dk _ _ _ m => (((bytes m dk 2400).drop 2304).take 32).map (·.toNat))
 
-def sealContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
-  inputs A stack { params := [("key", .array false .u8 32), ("nonce", .array false .u8 12),
+def sealSig : Sig where
+  params := [("key", .array false .u8 32), ("nonce", .array false .u8 12),
     ("aad", .slice false .u8 "aad_len"), ("data", .slice true .u8 "len"),
-    ("tag", .array true .u8 16)] }
+    ("tag", .array true .u8 16)]
+
+def sealContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack sealSig
 
 def openSig : Sig where
   params := [("key", .array false .u8 32), ("nonce", .array false .u8 12),

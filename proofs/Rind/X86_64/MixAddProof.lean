@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MixAddLayout
 public import Rind.X86_64.MixAddCall
 public import Rind.X86_64.MixAddCt
 @[expose] public section
@@ -8,8 +9,6 @@ The stack pointer on exit still points at the caller's return slot. -/
 
 namespace rind.x86_64.mixAdd
 open VG VG.X86_64 Rind.X86_64.MixAdd taint
-
-def saves : List Reg := [.rbx, .rbp, .r12, .r13, .r14, .r15]
 
 def program (w : Bool) (f : Field) : Prog I :=
   .seq (.block (.endbr64 :: enterCode w saves)) (.seq (core w f) (.block (leaveCode w saves)))

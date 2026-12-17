@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.GhashSsse3Layout
 public import Rind.X86_64.GhashSsse3Table
 public import RindIsa.X86_64.GhashSsse3
 import VerifiedGarbage.Proof.Gcm.Spec
@@ -327,10 +328,6 @@ private theorem byte_pair (v : Pair) (i : Nat) (hi : i < 16) :
     rw [BitVec.getElem_toLEBytes_eq_getElem _ _ _ _ hj (by omega)]
     simp [show ¬8 * i + j < 64 by omega, show 8 * (i - 8) + j < 64 by omega,
       show 8 * i + j - 64 = 8 * (i - 8) + j by omega]
-
-/-- A 16-byte load of each row of Rust's transposed table. -/
-def tableRow (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) (i : Nat) : Quad32 :=
-  loadBytes t.val[i]!.val
 
 theorem TableFor.rows {h : Quad32} {t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table}
     (ht : TableFor h t) : TableRows h (tableRow t) := by

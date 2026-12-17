@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.AsmLayout
 public import Rind.Asm
 public import RindIsa.X86_64
 public import Rind.Word64
@@ -29,8 +30,6 @@ failure rather than an error logged against an admitted goal, as the last
 alternative of a `first` otherwise is. -/
 elab "no_recover " t:tactic : tactic => withoutRecover (evalTactic t)
 
-abbrev S := Rind.X86_64.State
-abbrev I := Rind.X86_64.isa
 abbrev Ins := Rind.X86_64.Instr
 
 /-! ## Blocks, one instruction at a time -/
@@ -73,10 +72,6 @@ theorem ex_of_eq {α : Type} {o : Option (α × List Leak)} {x : α} {t t' : Lis
 
 /-- The state with memory `m`. -/
 def setMem (s : VG.X86_64.State) (m : Mem) : VG.X86_64.State := { s with mem := m }
-
-/-- What VG's state keeps that no instruction here but `ldmxcsr` changes. -/
-def others (g : VG.X86_64.State) :=
-  (g.ymmHi, g.zmmHi, g.ymmH, g.zmmHiH, g.mxcsr, g.rd, g.unknowns, g.syms)
 
 section
 variable (s : VG.X86_64.State)

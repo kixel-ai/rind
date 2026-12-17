@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MlDsaPointLayout
 public import Rind.X86_64.MlDsaPointBlocks
 @[expose] public section
 
@@ -7,12 +8,6 @@ open rind.x86_64.asm rind.spec.s2n.mldsa
 
 namespace rind.x86_64.point
 
-def coeff (m : Mem) (a : Addr) (i : Nat) := (m.read (a + BitVec.ofNat 64 (4*i)) 4).toInt
-def input (s : S) (r : Reg) := coeff s.vg.mem (s.vg.gpr r)
-def src (s : S) (r : Reg) (n : Nat) : Region := ⟨s.vg.gpr r, 1024*n⟩
-def out (s : S) : Region := ⟨s.vg.gpr .rdi, 1024⟩
-def table (s : S) : Region := ⟨s.vg.gpr .rcx, 64⟩
-def words (m : Mem) (a : Addr) := (List.range 16).map fun k => m.read (a + BitVec.ofNat 64 (4*k)) 4
 def qwords (n : Nat) : List (BitVec 32) :=
   if n = 1 then List.replicate 8 58728449 ++ List.replicate 8 8380417
   else List.replicate 8 8380417 ++ List.replicate 8 58728449
@@ -103,7 +98,6 @@ theorem read_row {s u : S} {n p : Nat} (h : Pre n s) (c : Cursor s n p u)
     rw [rind.asm.read_in mem (fun x hx => c.done.mem x (sep x hx)), read_word _ _ i j hi hj, eq]
     unfold addr
     rw [addOff, show 4*p + (1024*l + 32*k) + 4*(4*i+j) = 4*(p + 8*k + 4*i + j + 256*l) by omega]
-
 
 /-- The first row initializes the four accumulators. Each further row
 adds its signed products to the previous sums before any reduction. -/

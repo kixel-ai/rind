@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.GhashSsse3Layout
 public import Rind.X86_64.GhashSsse3Reduce
 public import Rind.X86_64.Ssse3Exec
 import VerifiedGarbage.Proof.Gcm.X86_64.Rev
@@ -18,33 +19,6 @@ open VG Rind.X86_64 Rind.X86_64.GhashSsse3
 open Rind.X86_64.Ssse3 (run_vector run_nil xmm_set ReadRow load)
 open VG.X86_64 (XReg XOp XBinOp XShiftOp Reg arithFlags subOverflow)
 open rind.vale
-
-/-- The two static rows checked against the emitted object. -/
-def rev : Quad32 := reverseBytes[1]! ++ reverseBytes[0]!
-def mask : Quad32 := low4Mask[1]! ++ low4Mask[0]!
-
-/-- Memory, permissions, static addresses, and the registers outside the
-SysV scratch set used by the routine. -/
-def frame (s : State) : State :=
-  { s with vg := { s.vg with
-    gpr := fun r => match r with
-      | .rax | .rcx | .rdx | .rsi => 0
-      | _ => s.vg.gpr r
-    cf := none, zf := none, sf := none, of := none
-    xmm := fun r => match r with
-      | .xmm0 | .xmm1 | .xmm2 | .xmm3 | .xmm4 | .xmm5 | .xmm6 | .xmm10 | .xmm11 => 0
-      | _ => s.vg.xmm r } }
-
-/-- The table base and the current position in the input. -/
-structure Cursor where
-  start : State
-  table : Nat → Quad32
-  data : Addr
-  len : Addr
-
-def Cursor.ptr (c : Cursor) (i : Nat) := c.start.vg.gpr .rsi + BitVec.ofNat 64 (16 * i)
-
-def Cursor.Readable (c : Cursor) := ∀ i < 16, ReadRow c.start (c.ptr i) (c.table i)
 
 /-- State shared across all sixteen row loads. -/
 structure Live (c : Cursor) (v : Quad32) (i n : Nat) (s : State) : Prop where

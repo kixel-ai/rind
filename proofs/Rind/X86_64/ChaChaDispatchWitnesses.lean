@@ -18,24 +18,7 @@ theorem onePass (hs : ∃ s, low.x86_64.cpu.HaveSse41.check = ok (some s)) :
     hypotheses_of% one_pass := by
   obtain ⟨s, _⟩ := hs
   exact ⟨s, none, Array.repeat 32#usize 0#u8, Array.repeat 12#usize 0#u8, empty,
-    (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
-
-theorem sealsDispatch (he : Entry) (hh : Held) (hs : Sse41)
-    (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)) :
-    hypotheses_of% seals := by
-  obtain ⟨t, ht⟩ := hc
-  refine ⟨0, ⟨he, hh, Or.inl ⟨⟨t, ?_⟩, hs⟩⟩, trivial⟩
-  intro l hl
-  simpa [UScalar.val_eq_imp l 0#usize hl] using ht
-
-theorem opensDispatch (he : Entry) (hh : Held) (hs : Sse41)
-    (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok (some t)) :
-    hypotheses_of% opens := by
-  obtain ⟨t, ht⟩ := hc
-  refine ⟨0, ⟨he, hh, Or.inl ⟨⟨t, ?_⟩, hs⟩⟩, trivial⟩
-  intro l hl
-  simpa [UScalar.val_eq_imp l 0#usize hl] using ht
-
+    (Array.repeat 64#usize 0#u8).to_slice, by decide, by decide, trivial⟩
 
 abbrev SeparateChecks : Prop :=
   (∃ s, low.x86_64.chacha20.VgState.uninit = ok s) ∧
@@ -47,7 +30,7 @@ theorem sealSeparate (he : Entry) (hs : SeparateChecks)
     (hc : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok none) :
     hypotheses_of% seals_separate := by
   obtain ⟨hu, ⟨a, ha⟩, ⟨b, hb⟩, h3, h4⟩ := hs
-  refine ⟨0, ⟨he, hu, a, b, none, ha, hb, h3, by simp, h4, ?_⟩, trivial⟩
+  refine ⟨0, ⟨he, hu, a, b, none, ha, hb, h3, by simp, h4, ?_⟩, empty, trivial⟩
   intro l hl
   simpa [UScalar.val_eq_imp l 0#usize hl] using hc
 
@@ -55,7 +38,7 @@ theorem openSeparate (he : Entry) (hh : Held) (hs : SeparateChecks)
     (hc : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok none) :
     hypotheses_of% opens_separate := by
   obtain ⟨hu, ⟨a, ha⟩, ⟨b, hb⟩, h3, h4⟩ := hs
-  refine ⟨0, ⟨he, hh, hu, a, b, none, ha, hb, h3, by simp, h4, ?_⟩, trivial⟩
+  refine ⟨0, ⟨he, hh, hu, a, b, none, ha, hb, h3, by simp, h4, ?_⟩, empty, trivial⟩
   intro l hl
   simpa [UScalar.val_eq_imp l 0#usize hl] using hc
 

@@ -516,18 +516,18 @@ theorem separate_open_spec
   rw [hb', htag']
 
 theorem seals_separate (len : Nat) (h : RunsSeparateSeal len) :
-    Seals len := by
+    ∀ aad, Seals aad len := by
   rcases h with ⟨he, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk⟩⟩
-  refine ⟨he, fun key nonce aad inout hlen hl => ?_⟩
+  refine fun aad => ⟨he, fun key nonce inout hlen hl => ?_⟩
   unfold low.x86_64.chacha20poly1305.seal
   have hlenv : (Slice.len inout).val = len := by simp [hlen]
   simp only [hchk (Slice.len inout) hlenv, hsse, bind_ok]
   exact separate_seal_spec ⟨su, hu⟩ va vb vs ha hb hs hlinux key nonce aad inout (hlen.symm ▸ hl)
 
 theorem opens_separate (len : Nat) (h : RunsSeparateOpen len) :
-    Opens len := by
+    ∀ aad, Opens aad len := by
   rcases h with ⟨he, hheld, ⟨su, hu⟩, ⟨va, vb, vs, ha, hb, hs, hlinux, hsse, hchk⟩⟩
-  refine ⟨he, fun key nonce aad inout tag hlen hl => ?_⟩
+  refine fun aad => ⟨he, fun key nonce inout tag hlen hl => ?_⟩
   unfold low.x86_64.chacha20poly1305.open
   have hlenv : (Slice.len inout).val = len := by simp [hlen]
   simp only [hchk (Slice.len inout) hlenv, hsse, bind_ok]

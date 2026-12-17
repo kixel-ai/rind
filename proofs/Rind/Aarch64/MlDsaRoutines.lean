@@ -138,7 +138,8 @@ the coefficients of row `k` as its words `256 * k` to `256 * k + 255`. The
 `&mut` output cannot overlap either input or the code. The two inputs may
 overlap each other, as two shared borrows may: s2n-bignum's theorems exclude
 that, so the generator reads rind's own, which drop that hypothesis and are
-about the blocks as rind's build emits them. -/
+about the blocks as rind's build emits them. The generated theorems use
+`aapcs64_call` to transfer those proofs to the opaque wrappers. -/
 
 open low.generic.mldsa_poly
 open acc (Rows word)

@@ -833,7 +833,7 @@ sender unchanged. Success appends the tag and advances exactly once. -/
 theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (s : high.hpke.Sender) (key : List Byte) (aad : Slice U8) (buf : alloc.vec.Vec U8)
     (room : buf.length + 16 ≤ Usize.max) {enc dec limit}
-    (hc : Cipher key s.sealing.key buf.length Seals enc dec limit) [Decidable (limit aad.length)] :
+    (hc : Cipher key s.sealing.key buf.length (Seals aad) enc dec limit) [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
       if s.sealing.seq.val < 2^64 - 1 then
         if limit aad.length then r = (.Err .WrongLength, s, buf)
@@ -898,7 +898,7 @@ and sequence exhaustion all preserve the entire context for a retry. -/
 theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (held : low.entry.Entry.assert_held = ok ())
     (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8) {enc dec limit}
-    (hc : Cipher key s.sealing.key (buf.length - 16) Opens enc dec limit)
+    (hc : Cipher key s.sealing.key (buf.length - 16) (Opens aad) enc dec limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
       if s.sealing.seq.val < 2^64 - 1 then
