@@ -450,8 +450,10 @@ including the proof and test inputs that differ from the shipped code.
 ### [SymCrypt](https://github.com/microsoft/SymCrypt)
 
 - **License** MIT
-- **Use** copied: its Lean SHA-3, SHAKE, and ML-KEM specifications from SymCRust
-- **Verification** rind's Lean proofs use the specifications for its SHA-3, SHAKE, and ML-KEM code.
+- **Use** copied: its Lean SHA-3, SHAKE, ML-KEM, and carry-less multiplication specifications from
+  SymCRust
+- **Verification** rind's Lean proofs use these specifications for SHA-3, SHAKE, ML-KEM, and the x86
+  GHASH product.
 
 ### [aws-lc]
 
@@ -1517,9 +1519,8 @@ have some different options depending on CPU features:
   hypotheses, Graviola's eight-way sampler returns FIPS 203's matrix when
   every `SampleNTT` finishes and diverges without failing or panicking otherwise.
 - ML-KEM-768 key generation with AVX2 and without AVX-512 VL on x86-64, and
-  with SHA3 on non-Apple aarch64 (`HaveSha3::check` without
-  `HaveSha3::check_fast`), samples three
-  matrix polynomials per row. The fourth lane produces two noise samples
+  with SHA3 on aarch64, samples three matrix polynomials per row. Apple
+  processes the four lanes in two pairs. The fourth lane produces two noise samples
   while sampling the first row and absorbs five blocks of `H(ek)` while
   sampling the next two rows. The remaining hash blocks finish in keygen.
 - Its 8-wide Keccak-f also runs on its own for two to eight states on x86-64

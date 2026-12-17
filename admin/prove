@@ -22,7 +22,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -72,11 +72,11 @@
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
-# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only
-# checks that those tests cover the standard-library models and links the
-# executable they run, which `SPEC_TESTS_SERVER` set to its path
-# hands a `spec-tests` run in place of linking its own, as the nightly's rows
-# do. That binary runs as it is: after editing a spec, link it again or unset
+# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` checks core model
+# coverage and links the executable. `model-check` translates and tests the
+# remaining models with the same driver. Nightly spec rows use
+# `SPEC_TESTS_SERVER` to run a previously linked spec binary.
+# After editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
 # Rind.X86_64.AesGcm`, builds only those and what they import, translating
 # the families `admin/lean-translations` selects from their imports, or none
@@ -101,7 +101,7 @@
 # vector checks the host cannot run and exits nonzero after everything else
 # passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
 # itself through `admin/windows-shell`, which provides what the `prove` shell
-# does, and runs `lean`, `dalek`, `quotes`, `spec-tests`, and `spec-server`,
+# does, and runs `lean`, `dalek`, `quotes`, `spec-tests`, `spec-server`, and `model-check`,
 # but not HOL Light, `cosim`, `vg`, or `bytes`. Like aarch64 macOS, it
 # computes no result key, which only the prove workflow on Linux reads.
 set -euo pipefail
@@ -111,7 +111,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
 fast=
 if [[ ${1:-} == --fast ]]; then
     fast=1
@@ -149,7 +149,7 @@ lean)
         exit 2
     fi
     ;;
-external-kernels | spec-tests | spec-server)
+external-kernels | spec-tests | spec-server | model-check)
     # The spec tests' settings come from the environment, as `spec_tests` says.
     if [[ $# -gt 1 ]]; then
         echo "$usage" >&2
@@ -193,8 +193,8 @@ if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
     echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
     exit 1
 fi
-if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server)$ ]]; then
-    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, and spec-server" >&2
+if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server|model-check)$ ]]; then
+    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, spec-server, and model-check" >&2
     exit 2
 fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
@@ -2079,19 +2079,27 @@ PYTHON
     lake env ../admin/external-kernels "$dir/export"
 )
 
-# Links `spec-server` and checks that the driver tests each executable model
-# of `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` it holds. Takes Lake's
-# lock so the caller can use the executable until it releases it.
-spec_server_build() {
+# Keep Lake locked until the caller finishes with the audited executable.
+# Only spec-server runs the core models and checks their registration.
+server_build() {
+    local target=$1 module=$2 translations
+    if [[ $target == spec-server ]]; then
+        translations=$(admin/lean-translations "$module")
+        if [[ -n $translations ]]; then
+            echo "admin/prove: move translated dependencies to model-check: $translations" >&2
+            exit 1
+        fi
+    fi
     hold lake
     (
         cd proofs
         lean_deps
         # Its import closure leaves out the proofs whose checks set
         # `lake_build`'s memory floor, so it takes one job per CPU by default.
-        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build spec-server
-        olean_audit Rind.SpecTest.Server
+        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build "$target"
+        olean_audit "$module"
     )
+    [[ $target == spec-server ]] || return 0
     # It reads the models from the `.olean` files that build just wrote, which
     # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
@@ -2109,13 +2117,18 @@ spec_server_build() {
 # nightly, which runs every vector the driver's filters admit. Its `core`
 # section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
 # models with a Rust oracle built with `overflow-checks = true`, and needs no
-# Charon toolchain. `spec_server_build` checks that the driver registers each
-# executable model; `lean` checks where the models live.
+# Charon toolchain. `server_build` checks each
+# executable model is registered. `lean` checks where the models live.
 spec_tests() {
+    local target=$1
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
-    if [[ -z $server ]]; then
-        spec_server_build
+    if [[ $target == model-check ]]; then
+        server_build model-check Rind.SpecTest.ModelCheck
+        server=proofs/.lake/build/bin/model-check
+        local -x SPEC_TESTS_GROUP=models
+    elif [[ -z $server ]]; then
+        server_build spec-server Rind.SpecTest.Server
         server=proofs/.lake/build/bin/spec-server
     fi
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
@@ -2712,9 +2725,8 @@ bytes() {
     hol_axioms
     release hol-axioms
 }
-# The pilot lives outside the root Lake default. Replay its whole local
-# import closure, including the VG and RindIsa definitions it relates, and
-# check its `bv_decide` certificates over the same closure.
+# GHASH imports the generated polynomial fold. Replay the pilot proofs
+# outside the root Lake default and check their bv_decide certificates.
 arm_pilot() (
     cd proofs/verified-garbage
     lake build ArmPilot
@@ -2769,13 +2781,16 @@ if [[ $only == session ]]; then
     session "$session_arch" "$session_file"
 fi
 if [[ $only == spec-tests ]]; then
-    spec_tests
-fi
-if [[ $only == spec-server ]]; then
-    spec_server_build
+    spec_tests spec-server
+    exit 0
+elif [[ $only == spec-server ]]; then
+    server_build spec-server Rind.SpecTest.Server
     release lake
-fi
-if [[ -n $only && $only != lean && $only != external-kernels ]]; then
+    exit 0
+elif [[ $only == model-check ]]; then
+    # Select only the translations imported by the executable models.
+    modules=(Rind.SpecTest.ModelCheck)
+elif [[ -n $only && $only != lean && $only != external-kernels ]]; then
     exit 0
 fi
 
@@ -2913,11 +2928,10 @@ check_quote X86_64/AesNohwModel items rind/src/low/generic/aes_nohw.rs \
     '    const fn splat(' '    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1]' \
     '    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1])'
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' '    fn power(self' \
-        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    pub(super) fn add_tail(' \
+    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
+        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
-        'fn byte_reverse(' 'fn load_be(' 'const BYTESWAP:'
-    items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys(&self)'
+        'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
         'const BYTESWAP:' 'const BYTESWAP_EPI64:'
     items rind/src/low/x86_64/ghash.rs 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' 'pub(crate) fn _mul_tail(' \
@@ -2996,18 +3010,14 @@ check_quote Aarch64/Aes/TypesExternal items rind/src/low/aarch64/aes_gcm_vg.rs '
 check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 aarch64_mlkem_assembly_external_items() {
     items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
-    items <(sed -n '/^\/\/\/ The four-way scalar\/SHA3-NEON hybrid/,$p' rind/src/low/mod.rs) \
+    items <(sed -n '/^\/\/\/ Both Apple/,$p' rind/src/low/mod.rs) \
         'pub(crate) fn mlkem_keygen_interleaves('
 }
 check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
-sha256x4_items() {
-    items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
-    items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
-}
-check_quote Aarch64/Sha256x4Model sha256x4_items
+check_quote Aarch64/Sha256x4Model items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
 # ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
 # `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
 # `GAMMA2`s divide.
@@ -3019,7 +3029,7 @@ check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
-    'fn compress(' 'fn transpose(' 'const K:'
+    'fn compress('
 check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
     'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
     'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
@@ -3954,6 +3964,12 @@ to_lean() {
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
+    # Both Argon2 dispatch enums derive the same global instance name.
+    # Only pattern matches use the NEON enum. Keep its constructors and
+    # drop just its unused discriminant, as in extract_argon2.
+    if [[ $name == argon2neon ]]; then
+        sed -i '/^@\[discriminant isize\]$/{N;s/^@\[discriminant isize\]\ninductive low\.aarch64\.argon2\.Argon2Kernel where$/inductive low.aarch64.argon2.Argon2Kernel where/;}' "$lean/Types.normalized.lean"
+    fi
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
     # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
     # Lean refuses: its `next` is Aeneas's model, which returns a back
@@ -4729,7 +4745,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4792,10 +4808,15 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     exit 1
 fi
 
-# The AVX2 compression model calls the translated arithmetic helpers.
+# The NEON kernel uses the generic SHA-256 table, separate from AVX2's.
+translating extract aarch64 Sha256x4Ops --start-from crate::low::generic::sha256_k::K
+
+# The AVX2 compression model calls the translated transpose and arithmetic.
 # Extract them separately so FunsExternal can import the compression model
 # without a cycle through the callers in X86_64/Funs.
 translating extract x86_64 Sha256x8Ops \
+    --start-from crate::low::x86_64::sha256x8::transpose \
+    --start-from crate::low::x86_64::sha256x8::K \
     --start-from crate::low::x86_64::sha256x8::add \
     --start-from crate::low::x86_64::sha256x8::big_sigma0 \
     --start-from crate::low::x86_64::sha256x8::big_sigma1 \
@@ -4819,6 +4840,9 @@ x86_aes=(
     --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks
 )
 translating extract_family x86_64 X86_64 AesOps \
+    --include crate::low::x86_64::ghash::byte_reverse \
+    --start-from crate::low::x86_64::ghash::byte_reverse \
+    --start-from crate::low::x86_64::aes::HwKey::round_keys \
     "${x86_aes[@]}" \
     --include crate::low::generic::ctr \
     --start-from crate::low::x86_64::aes_ctr::apply \
@@ -5037,7 +5061,6 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque 'crate::low::x86_64::ghash::_::add' \
     --opaque 'crate::low::x86_64::ghash::_::add_by' \
     --opaque 'crate::low::x86_64::ghash::_::add_tail' \
-    --opaque 'crate::low::x86_64::ghash::_::mul_h' \
     --opaque 'crate::low::x86_64::ghash::_::tag' \
     --opaque 'crate::low::x86_64::ghash::_::xi' \
     --opaque 'crate::low::x86_64::ghash::_::set_xi' \
@@ -6398,6 +6421,10 @@ if [[ $only == external-kernels ]]; then
     external_kernels
     exit 0
 fi
+if [[ $only == model-check ]]; then
+    spec_tests model-check
+    exit 0
+fi
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # A scoped run builds its modules and stops: the checks below are the whole
 # `lean`'s, and its key names a build of every module.
@@ -6560,7 +6587,8 @@ release lake
 # The workflow's `spec-server-build` job links the server once. Its
 # `spec-tests` rows run that binary through `SPEC_TESTS_SERVER`.
 if [[ -z $only ]]; then
-    spec_tests
+    spec_tests spec-server
+    spec_tests model-check
 fi
 [[ -n $bv_lrat ]] || skipped+=("$bv_lrat_skipped")
 if [[ ${#skipped[@]} -gt 0 ]]; then

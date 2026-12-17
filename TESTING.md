@@ -1258,12 +1258,12 @@ and does not gate releases.
 
 ## Lean spec fuzzing
 
-The weekly `spec-fuzz` job builds `spec-server` in the pinned Lean shell,
+The weekly `spec-fuzz` job builds `spec-server` and `model-check` in the pinned Lean shell,
 runs `admin/spec-fuzz`'s server tests (100,000 requests to one server with
 its memory bounded, each malformed binary frame answered by one error frame
 and a non-zero exit, and every fuzzed operation once), then fuzzes for
 twenty minutes with one worker per core, starting from the corpus the last
-run saved. Each fuzz worker keeps one server open in binary mode. It reuses
+run saved. Each fuzz worker keeps both servers open in binary mode. It reuses
 the vector driver's comparisons with rind and its reference implementations
 for operations rind exposes only through higher-level APIs. The target is
 a root workspace member outside `fuzz/`, so it shares the vetted
@@ -1281,10 +1281,12 @@ which take no caller randomness, the spec signs, encapsulates, or seals
 with input bytes and rind must verify, decapsulate, or open the result. The
 line-mode vector driver still checks rind's own randomized outputs.
 
-From the repository root on a host with cargo-fuzz and nightly Rust, build the server with
-`nix develop .#prove --command admin/prove spec-server`, then run:
+From the repository root on a host with cargo-fuzz and nightly Rust, build both servers and run the target.
 
 ```shell
+nix develop .#prove --command admin/prove spec-server
+nix develop .#prove --command admin/prove model-check
+SPEC_FUZZ_MODELS="$PWD/proofs/.lake/build/bin/model-check" \
 SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
   cargo +nightly fuzz run --fuzz-dir admin/spec-fuzz lean_oracle -- \
   -max_len=4096 -len_control=0 -max_total_time=120 -timeout=600

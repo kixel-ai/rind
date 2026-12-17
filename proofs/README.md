@@ -318,7 +318,7 @@ the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
-model of. `X86_64/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
+model of. `{X86_64,Aarch64}/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
 because the translation leaves `crate::low` opaque. `X86_64/FunsExternal`
 takes each `Curve::oid` from DER's own translation.
 
@@ -1155,10 +1155,8 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include the [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
-and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
-`negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
-reuse the unmarked `movZero`.
+The [21 unmarked `bn_mul_mont` forms](https://github.com/kixel-ai/rind/issues/2107)
+include `movZero`, which the release Rust programs also use.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1660,14 +1658,17 @@ ADRP on the target page to satisfy the signed displacement bound.
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS, CSETM CC, MOV, MOVN,
-  MVN, LSRV, AND, ORR and EOR immediate, single-bit TST,
-  word BIC and EOR with LSR, vector MOVI, signed
+  flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
+  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS/CC/EQ, CSETM CC,
+  flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
+  LSRV, AND, ORR and EOR immediate, single-bit TST,
+  word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
   widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
-  loads with a register offset or
-  pre-decrement, byte stores with post-increment, D loads, post-indexed
-  Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
+  loads with a register offset, SP offset or pre-decrement, byte stores
+  with post-increment, SP-relative S loads, D loads, post-indexed
+  Q transfers, scaled register-offset LDR X and STR Q, scaled and
+  unscaled register-offset STR X, LD1 into any S lane,
+  SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
   and paired transfers through SP or x29, SP adjustments, paired saves
   and restores with writeback, the 16- and 128-byte frame
@@ -1683,6 +1684,54 @@ ADRP on the target page to satisfy the signed displacement bound.
   `lose` specifies. It appends no CPU access. Reusing 16 bytes with a push
   writes only the low eight. The upper eight retain the previous values
   or the replacements selected by the unknowns.
+
+[Block.lean](verified-garbage/ArmPilot/Block.lean) composes single-word
+refinements for straight-line RindIsa blocks (including embedded VG words)
+whose addresses need no expansion and whose instructions need no extra
+alignment premise or relocation. `vgBlock` embeds a VG execution while preserving x29.
+`directFunction` checks the emitted words
+through RET. `armCopy` applies it to the compiler's `ct_copy::<32>` image.
+Given a successful model execution, Sail reaches a related final state
+and appends exactly the model’s data addresses to its incoming trace.
+`armCopy_leakage` lifts a model constant-time proof and two successful
+runs to identical Sail address suffixes for that same image.
+[ArmSail.lean](Rind/Rust/ArmSail.lean) discharges the run, constant-time
+and return-link obligations using the copy contract.
+
+[Inputs.lean](verified-garbage/ArmPilot/Inputs.lean) composes finite
+prefixes of VG environment choices for any remaining input stream.
+Each call consumes four words. Releasing a frame consumes one mask and
+one value per eight bytes. Total correctness supplies a run for each
+stream, and constant time fixes the trace length across streams.
+[Sail.lean](Rind/Aarch64/Sail.lean) uses this bound for loop induction
+and constructs the stream while following linked RindIsa code.
+[SailTrace.lean](Rind/Aarch64/SailTrace.lean) recovers fetched PCs
+and expanded address traces from model observations.
+[VpaesSail.lean](Rind/Aarch64/VpaesSail.lean) applies these proofs to
+one-block VPAES encryption and decryption, including both calls and
+the shared loop entry. The image hypotheses specify fetched words,
+relocations and veneer destinations. Veneers are silent in the PC trace.
+[SailImage.lean](Rind/Aarch64/SailImage.lean) composes RindIsa block
+certificates, including shared entries and exits. Each block still needs
+a proof that its words are supported and preserve unused inputs.
+
+[VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
+including scoped frames, BLR dispatch and fetched alignment NOPs.
+[VgLinked.lean](Rind/Aarch64/VgLinked.lean) requires an aligned stack
+and tables that remain readable and unchanged under writes to the
+caller's writable regions and the maximum stack footprint. The execution
+witness chooses zero release masks. [VgDispatch.lean](Rind/Aarch64/VgDispatch.lean)
+uses the observed target to select a callee. [VgWords.lean](Rind/Aarch64/VgWords.lean)
+relocates table offsets when constructing the data trace.
+
+[VgRoutines.lean](Rind/Aarch64/VgRoutines.lean) applies
+[VgContracts.lean](Rind/Aarch64/VgContracts.lean) to the registered VG
+contracts, including SHA-512. Each result assumes a linked image matching
+that source and a fetched return. The registry guard checks instruction
+and control forms independently of placement. The theorems construct
+executions with identical fetched PCs and expanded addresses for public-equivalent
+inputs. They leave image placement, arbitrary veneer behavior and the
+foundation marks open.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
@@ -1712,6 +1761,11 @@ preserve the link and other registers, and add no data accesses.
 The projection assumes `AArch64_BranchAddr` leaves every target unchanged,
 as when instruction address top-byte ignore is disabled. It excludes
 guarded pages, GCS and pointer authentication.
+`callMismatch` in [Witness.lean](verified-garbage/ArmPilot/Witness.lean)
+shows why an arbitrary successful VG execution cannot be lifted through
+calls. With all unknowns zero, an empty callee returns with x30 zero in VG.
+Executing BL at address zero and then RET in Sail leaves x30 equal to four.
+A caller proof must account for the choice of unknowns at each call.
 
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
 and ADD placeholders in a single-instruction block at any starting offset.
@@ -1797,7 +1851,8 @@ the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, polynomial products,
-MixColumns, table lookup, doubling multiplies and SHA rounds. The proofs
+MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1,
+SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../admin/sail/LICENSE) covers the snapshot and
@@ -3433,7 +3488,8 @@ every 64-byte input block and its eight chaining words.
 Both proofs state their contracts in Aeneas's array and slice types for the
 kernel entry points. The opaque bodies use hand models whose Rust quotes
 `admin/prove` checks and SIMD intrinsic models checked against the CPU.
-The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
+Both models read their round constants from Aeneas's translations. The
+AVX2 model also calls the translated transpose and arithmetic helpers.
 `Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
 The padding and the callers that select and group lanes are SLH-DSA's
 multilane glue, which the SLH-DSA proofs below cover.
@@ -4193,11 +4249,10 @@ on every matrix input and diverging without failing or panicking otherwise. `mul
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 and aarch64 it covers both of `kpke_keygen`'s bodies
 for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) on x86_64,
-or with SHA3 instructions that use the four-way hybrid (`HaveSha3::check`
-without `HaveSha3::check_fast`) on aarch64, runs
+or with SHA3 instructions (`HaveSha3::check`) on aarch64, runs
 `kpke_keygen_interleaved`, which squeezes each matrix row's three SHAKE128
-lanes in one four-way permutation beside the noise's SHAKE256 and `H(ek)`'s
-SHA3-256, and `kpke_keygen_interleaved_spec`
+lanes beside the noise's SHAKE256 and `H(ek)`'s SHA3-256. Apple runs the
+four lanes as two SHA3 pairs. `kpke_keygen_interleaved_spec`
 shows it returns what the plain body does, over
 `Rind/X86_64/MlKemKeygenRow.lean`'s specs (copied to aarch64) for each row's
 lanes.
@@ -5845,7 +5900,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
-  cannot translate. Its composed GCM loop groups up to 24 whole 128-byte
+  cannot translate. Aeneas translates `HwKey::round_keys`, `Clmul::power`,
+  `ghash::byte_reverse` and `Clmul::mul_h`. The round proofs use `readKeys_eq` to expose the
+  translated slice as a list for all three key sizes.
+  Its composed GCM loop groups up to 24 whole 128-byte
   chunks and calls the translated CTR driver, including on the remainder.
   `Rind/X86_64/AesNohwCbcModel.lean` models CBC iteration and chaining
   over the translated packing, rounds and unpacking.
@@ -6246,6 +6304,17 @@ Beyond Lean's kernel:
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's.
 - That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics
   compute what their instructions do beyond the inputs they are tested on.
+  For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
+  PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
+  `c2e575ac`. Only the pure definition is imported. The lane selectors
+  agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
+  by inspection. `Rind/Aarch64/GhashPmull.lean` proves agreement with
+  ArmPilot's `PolynomialMult`. This still trusts `admin/import-sail`'s
+  replacement of the ASL loop by a fold and leaves decoding unchecked.
+  The vector and fuzz drivers compare PSHUFB at all three widths and Arm
+  TBL against Rust byte indexing. They also observe the SSE2 AES register
+  load, mask packing and store separately so two reversed operations cannot
+  cancel. These comparisons check memory order, not instruction decoding.
   `admin/simd-vectors.rs` runs each x86_64 instruction on the checking
   machine's CPU, on every immediate it reads, zero and all-ones lanes, and
   random inputs from a fixed seed, and Lean checks each model gives the
@@ -6664,11 +6733,40 @@ whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` 
 `admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
+The separate nightly `model-check` job runs `admin/prove model-check`.
+It translates the Rust dependencies of `Rind.SpecTest.ModelCheck`, links
+`model-check` and runs the same driver with `SPEC_TESTS_GROUP=models`.
+Both executables use `Rind.SpecTest.Framing` for line and binary requests.
+The core models stay with the specs and need no Rust translation.
+
+The `clmul` section compares the executable PCLMULQDQ and PMULL models
+with a Rust polynomial product. It covers every immediate byte on distinct
+lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
+through the binary server.
+
+The `layout` and `shuffle` sections test the AES and ChaCha20 register
+layouts and byte selectors. The `gcm-stream` section compares two updates
+and the final tag with rind's `Sealer`, including a split inside a block
+and input spanning the 192-block loop. It runs the stream model with the
+translated CTR and GHASH methods. On the same inputs, `gcm-kernels` checks
+AES-NI and bitsliced seal and open with a PCLMUL table. The `nohw-cbc`
+section tests chaining in both directions across partial and full batches.
+
+The `sha256-parallel` section checks four and eight independent chaining
+values and blocks against RustCrypto's `compress256`. The `table-rows`
+section checks point selection and RSA gather against Rust indexing. The
+`argon-block` section compares scalar and SIMD compression with a Rust
+implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
+RAM accessors and aligned Poly1305 word casts against Rust slice operations.
+These oracles use independent Rust references. GCM and CBC call rind
+directly. Linking the server translates the imported Rust families.
+Running a supplied server needs no translator.
+
 The `core` section, in the `rest` group, tests the standard-library models
 the translations call, `Rind/Core.lean`'s and `Rind/CoreLittleEndian.lean`'s,
 against a Rust oracle in `admin/spec-tests/src/core_models.rs`, which the
 release profile builds with `overflow-checks = true` so that a model's panic
-must match Rust's, on fixed and random inputs; it needs no Charon toolchain.
+must match Rust's, on fixed and random inputs.
 `admin/spec-tests/check-core-models` reads the models from the `.olean` files
 the build wrote, so no Lean syntax hides one. Its `coverage` check, which
 `admin/prove spec-server` runs, fails unless the oracle registers every

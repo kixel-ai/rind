@@ -7,8 +7,7 @@ fn panic_replies_require_a_registered_core_model() {
     assert!(!super::valid_reply("hmac", "panic"));
 }
 
-/// `prove.yml` runs each group, and no other: a group left out of its
-/// matrix would never run.
+/// Every group has a nightly job.
 #[test]
 fn workflow_runs_every_group() {
     let path = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
@@ -18,7 +17,10 @@ fn workflow_runs_every_group() {
         .lines()
         .find_map(|l| l.trim().strip_prefix("group: ["))
         .expect("prove.yml's spec-tests job has no `group: [...]` matrix axis");
-    let groups: Vec<_> = line.trim_end_matches(']').split(", ").collect();
+    let mut groups: Vec<_> = line.trim_end_matches(']').split(", ").collect();
+    assert!(workflow.contains("  model-check:\n"));
+    assert!(workflow.contains("admin/prove model-check"));
+    groups.push("models");
     assert_eq!(groups, super::GROUPS);
 }
 

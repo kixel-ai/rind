@@ -191,10 +191,10 @@ unaudited and the portable arithmetic's port remains unproved.
 name = "[SymCrypt](https://github.com/microsoft/SymCrypt)"
 license_from = "proofs/Rind/SymCrypt/*.lean"
 use = '''
-copied: its Lean SHA-3, SHAKE, and ML-KEM specifications from SymCRust
+copied: its Lean SHA-3, SHAKE, ML-KEM, and carry-less multiplication specifications from SymCRust
 '''
 verification = '''
-rind's Lean proofs use the specifications for its SHA-3, SHAKE, and ML-KEM code.
+rind's Lean proofs use these specifications for SHA-3, SHAKE, ML-KEM, and the x86 GHASH product.
 '''
 
 [[upstream]]

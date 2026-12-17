@@ -206,7 +206,8 @@ pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
 `Rind.Aarch64.ChaCha20Neon` proves rind's NEON code's contract, `Neon`, over
 `Rind.Aarch64.Neon`'s models of the NEON intrinsics, which
 `admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
-transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
+transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which the spec server runs
+against Rust word rotations and bytewise XOR.
 Four-way SHA-256 compression also uses those intrinsic models and the
 quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
 RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that

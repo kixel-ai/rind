@@ -299,7 +299,7 @@ private theorem shortCtr_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
     ∃ out ct, low.x86_64.aes_gcm.shortCtr ENC hk y0 b = ok (out, ct) ∧
       bvs out = gctrEncrypt (inc32 j0 1) (bvs b) alg kw ∧
       ct.map reverseBytesQuad32 = padBlocks (if ENC then out else b) := by
-  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
   have henc : ∀ c, low.x86_64.aes_gcm.encrypt c f rks l = ok (aesEncrypt alg kw c) := by
     intro c; have := encrypt_eq hk alg kw hkey c; rw [hrk] at this; exact this
   have hcn : low.x86_64.aes_gcm.Counter.new y0 = ok (swap (inc32 (inc32 j0 1) 0)) := by
@@ -308,7 +308,7 @@ private theorem shortCtr_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
   rw [chunksOf_of_lt (by omega : b.length < 128), chunksRest_of_lt (by omega : b.length < 128)] at hout
   have hr := chunksRest_length 16 b
   have ht : (chunksRest 16 b).length < 16 := by omega
-  simp only [low.x86_64.aes_gcm.shortCtr, hrk, hcn, bind_ok, uncurry_apply_pair, ctr_blocks_eq henc]
+  simp only [low.x86_64.aes_gcm.shortCtr, readKeys_eq, hrk, hcn, bind_ok, uncurry_apply_pair, ctr_blocks_eq henc]
   by_cases h : chunksRest 16 b = []
   · cases ENC <;>
       simp only [h, List.isEmpty_nil, ite_true, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false,
@@ -368,11 +368,11 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   have hhash := gcmHash_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) aad.val (if ENC then out else msg.val) hash (by
     rw [hc, ← lengths_eq _ _ (by omega)]
     exact hp)
-  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
   have hmask := encrypt_eq hk alg kw hkey (loadBytes y0.val)
   rw [hrk] at hmask
   dsimp only [auth, lengths] at hh
-  simp only [low.x86_64.aes_gcm.short, hrk, hmask, bind_ok, hrun, uncurry_apply_pair,
+  simp only [low.x86_64.aes_gcm.short, readKeys_eq, hrk, hmask, bind_ok, hrun, uncurry_apply_pair,
     hh, low.x86_64.aes_gcm.BYTESWAP, shuffle_byteswap, core.core_arch.x86.sse2._mm_xor_si128,
     dite_eq_left (show out.length ≤ Usize.max by rw [hl]; exact msg.property), WP.spec_ok]
   refine ⟨?_, ?_, ?_⟩

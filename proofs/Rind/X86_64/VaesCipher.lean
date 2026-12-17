@@ -20,10 +20,10 @@ private theorem tail_spec (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : Li
   have hl : out.length = rest.length := by simp [out, hbytes, Nat.min_eq_left hr]
   refine ⟨out, ?_, ?_⟩
   · unfold VaesKernel.tail
-    obtain ⟨⟨first, rounds, last⟩, eq⟩ : ∃ ks, hk.round_keys = ks := ⟨_, rfl⟩
+    obtain ⟨⟨first, rounds, last⟩, eq⟩ : ∃ ks, hk.splitKeys = ks := ⟨_, rfl⟩
     have enc := encrypt_eq hk alg kw hkey (reverseBytesQuad32 icb)
     rw [eq] at enc
-    simp only [eq, uncurry_apply_pair, enc, bind_ok]
+    simp only [readKeys_eq, eq, uncurry_apply_pair, enc, bind_ok]
     rfl
   · apply eq_gctr
     · simpa [bvs] using hl
