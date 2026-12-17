@@ -5,7 +5,7 @@ public import Rind.X86_64.Kraken.Alu
 public import Rind.X86_64.Kraken.Cmov
 public import Rind.X86_64.Kraken.Gpr
 public import Rind.X86_64.Kraken.Adx
-public import Rind.X86_64.Kraken.Vex
+public import Rind.X86_64.Kraken.Evex
 public import Rind.X86_64.Kraken.Multiply
 public import Rind.X86_64.Kraken.Shift
 public import Rind.X86_64.Kraken.Read
@@ -67,8 +67,13 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
   | .vg (.xop (.sha256rnds2 d r)) => some ⟨_, (sha256rnds2 d r).lift⟩
   | .vg (.xop (.bin .movdqa d r)) => some ⟨_, (movdqa d r).lift⟩
   | .vg (.vop .vzeroupper) => some ⟨_, vzeroupper.lift⟩
-  | .vg (.vop (.vbin .vpaddd .l128 d a b)) => some ⟨_, (vpaddd d a b).lift⟩
-  | .vg (.vop (.vbin .vpshufb .l128 d a b)) => some ⟨_, (vpshufb d a b).lift⟩
+  | .vg (.vop (.vbin .vpaddd l d a b)) => some ⟨_, (vpaddd l d a b).lift⟩
+  | .vg (.vop (.vbin .vpshufb l d a b)) => some ⟨_, (vpshufb l d a b).lift⟩
+  | .vg (.vop (.vpternlogd l d a b n)) => some ⟨_, (vpternlogd l d a b n).lift⟩
+  | .vg (.vop (.vmovq d r)) => some ⟨_, (vmovq d r).lift⟩
+  | .vg (.zop (.zbin .vpaddd d a b)) => some ⟨_, (zpaddd d a b).lift⟩
+  | .vg (.zop (.zbin .vpshufb d a b)) => some ⟨_, (zpshufb d a b).lift⟩
+  | .vg (.zop (.vpternlogd d a b n)) => some ⟨_, (zpternlogd d a b n).lift⟩
   | .vg (.vop (.vmovdqa l d r)) => some ⟨_, (vmovdqa l d r).lift⟩
   | .vmovdqu d r => some ⟨_, vmovdqu d r⟩
   | .vmovd d r => some ⟨_, vmovd d r⟩
@@ -121,6 +126,8 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.movdquStore m r) => memory m fun _ => ⟨_, .move (.storeX r)⟩
     | .vg (.vmovdquStore .l128 m r) => memory m fun _ => ⟨_, .move (.storeV r)⟩
     | .vg (.vmovdquStore .l256 m r) => memory m fun _ => ⟨_, .move (.storeY r)⟩
+    | .vg (.vmovdqu32Load d m) => memory m fun _ => ⟨_, .move (.loadZ d)⟩
+    | .vg (.vmovdqu32Store m r) => memory m fun _ => ⟨_, .move (.storeZ r)⟩
     | _ => none
 
 /-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/

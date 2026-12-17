@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Kraken.Memory
-public import Rind.X86_64.Kraken.Simd
+public import Rind.X86_64.Kraken.Evex
 
 @[expose] public section
 namespace Rind.X86_64.Ground
@@ -39,7 +39,12 @@ inductive Move (m : MemOp) (a : AddrExpr) : VG.X86_64.Instr → _root_.Instr →
       (.avx .W64 .W128 (.vmovdqu (.mem a) (.avx (x r))))
   | storeY (r : Xmm) : Move m a (.vmovdquStore .l256 m r)
       (.avx .W64 .W256 (.vmovdqu (.mem a) (.avx (y r))))
+  | loadZ (d : Xmm) : Move m a (.vmovdqu32Load d m)
+      (.avx .W64 .W512 (.vmovdqu32 (.avx (z d)) (.mem a)))
+  | storeZ (r : Xmm) : Move m a (.vmovdqu32Store m r)
+      (.avx .W64 .W512 (.vmovdqu32 (.mem a) (.avx (z r))))
 
+set_option exponentiation.threshold 512 in
 theorem Move.access {m : MemOp} {w : Width} {i j}
     (move : Move m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
   intro s t k h e _ p
@@ -47,8 +52,9 @@ theorem Move.access {m : MemOp} {w : Width} {i j}
     simp only [VG.X86_64.exec, VG.X86_64.readSrc, VG.X86_64.readSrc32,
       VG.X86_64.State.load8, VG.X86_64.State.load16, VG.X86_64.State.load32,
       VG.X86_64.State.load64, VG.X86_64.State.load128, VG.X86_64.State.load256,
-      VG.X86_64.State.store8, VG.X86_64.State.store16, VG.X86_64.State.store32,
-      VG.X86_64.State.store64, VG.X86_64.State.store128, VG.X86_64.State.store256] at e <;>
+      VG.X86_64.State.load512, VG.X86_64.State.store8, VG.X86_64.State.store16,
+      VG.X86_64.State.store32, VG.X86_64.State.store64, VG.X86_64.State.store128,
+      VG.X86_64.State.store256, VG.X86_64.State.store512] at e <;>
     split at e <;> cases e
   all_goals
     rename_i r hr
@@ -57,7 +63,7 @@ theorem Move.access {m : MemOp} {w : Width} {i j}
     simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
       AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx, MachineData.storeAvx,
       MachineData.setAvxLegacy, MachineData.setAvx, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      h.ea m w hw p, h.read, h.readX, h.readY, MachineData.load, MachineData.store,
+      h.ea m w hw p, h.read, h.readX, h.readY, h.readZ, MachineData.load, MachineData.store,
       MachineData.set, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
       h.bytes.load b, readBits]
     first
@@ -83,6 +89,12 @@ theorem Move.access {m : MemOp} {w : Width} {i j}
     have wr := h.writeV r (v.extractLsb' 0 128) (v.extractLsb' 128 128) .l256
     dsimp only at wr
     rw [BitVec.extractLsb'_append_extractLsb'] at wr
+    exact wr
+  case loadZ =>
+    let v := s.mem.readW (s.ea m) 512
+    have wr := h.setZ r (v.extractLsb' 0 128) (v.extractLsb' 128 128) (v.extractLsb' 256 128)
+      (v.extractLsb' 384 128)
+    rw [quad_extract] at wr
     exact wr
 
 end Rind.X86_64.Ground

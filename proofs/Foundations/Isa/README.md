@@ -24,6 +24,14 @@ instantiates the model's unknowns with the public return address and with
 zero masks for bytes the machine leaves alone on release. These choices,
 frame bounds and mappings are premises to establish at each call.
 
+Kraken applies VEX.256 and EVEX.512 operations to the whole register, and
+VG applies them to each 128-bit lane. [Wide](../../Rind/X86_64/Kraken/Wide.lean)
+splits Kraken's packed, byte-shuffle and ternary-logic results at lane
+boundaries. With it, the unmasked register forms of VPADDD, VPSHUFB and
+VPTERNLOGD on registers 0–15 have witnesses at every width, as do ordinary
+VMOVDQU32 loads and stores. Memory sources and forms that can name
+registers 16–31 do not.
+
 [Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked
 disp32 to reach the symbol from the end of the instruction. Table offsets
 determine absolute addresses only for a shared public base.
