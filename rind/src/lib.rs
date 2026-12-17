@@ -47,11 +47,12 @@ extern crate alloc;
 /// bignum arithmetic.
 #[cfg(not(any(rind_charon, test)))]
 use rind_low::low;
+#[cfg(not(rind_charon))]
+use rind_low::zeroable;
+
 // The same module, but without its `Entry` check, which rind's unit tests skip.
 #[cfg(all(not(rind_charon), test))]
 use crate::test::low;
-#[cfg(not(rind_charon))]
-use rind_low::zeroable;
 
 // `admin/prove` compiles rind-low's module in place under `--cfg rind_charon`,
 // so Charon names its items `low::...`, as the Lean proofs do, rather than

@@ -4,14 +4,14 @@
 use core::fmt;
 use core::ops::Range;
 
+// In rind-low, as on x86_64 pyca/verified-garbage's `d·G` reads this table
+// too (admin/import-vg, `SHARED`).
+pub(crate) use low::p256::precomp;
+
 use super::util;
 use crate::error::{Error, KeyFormatError};
 use crate::low;
 use crate::mid::rng::{RandomSource, SystemRandom};
-
-// In rind-low, as on x86_64 pyca/verified-garbage's `d·G` reads this table
-// too (admin/import-vg, `SHARED`).
-pub(crate) use low::p256::precomp;
 
 /// A P-256 public key.
 #[derive(Clone, Debug)]

@@ -6,9 +6,8 @@
 //! for rind's unit and integration tests alike, so only rind's `cfg(test)`
 //! can tell them apart, and the integration tests keep the check.
 
-pub(crate) use rind_low::low::*;
-
 use rind_low::low as inner;
+pub(crate) use rind_low::low::*;
 
 /// rind-low's `Entry`, whose `assert_held` checks nothing.
 pub(crate) struct Entry {
