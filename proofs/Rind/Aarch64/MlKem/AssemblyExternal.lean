@@ -108,16 +108,13 @@ modelled by hand, since the translation leaves `crate::low` opaque.
 pub fn mlkem_keygen_interleaves() -> bool {
     use aarch64::cpu::HaveSha3;
 
-    HaveSha3::check().is_some() && HaveSha3::check_fast().is_none()
+    HaveSha3::check().is_some()
 }
 
 ```
 -/
 def low.mlkem_keygen_interleaves : Result Bool := do
   let a ← low.aarch64.cpu.HaveSha3.check
-  if a.isSome then
-    let b ← low.aarch64.cpu.HaveSha3.check_fast
-    ok b.isNone
-  else ok false
+  ok a.isSome
 
 end rind.aarch64

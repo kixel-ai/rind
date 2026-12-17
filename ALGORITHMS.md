@@ -449,9 +449,10 @@ including the proof and test inputs that differ from the shipped code.
   proofs](https://github.com/pq-code-package/mldsa-native/tree/834a90d5e846ffa1e1611bd24e160bb2e9b86d35/proofs/cbmc)
   of memory safety and coefficient bounds for its C. They do not cover rind's port, which rind's
   tests check against s2n-bignum's routines, [Wycheproof], ACVP, and aws-lc-rs.
-  [`proofs/`](proofs/README.md) proves the construction's port against pyca/verified-garbage's FIPS
-  204 spec in Lean, through Aeneas, over s2n-bignum's routines on aarch64 and on x86_64 with AVX2;
-  nothing proves the portable arithmetic's port.
+  [`proofs/`](proofs/README.md) proves the construction's port through Aeneas against rind's FIPS
+  204 specification over s2n-bignum's routines on aarch64 and on x86_64 with AVX2. Lean checks
+  agreement with pyca/verified-garbage's transcription. The specification remains unaudited and the
+  portable arithmetic's port remains unproved.
 
 ### [SymCrypt](https://github.com/microsoft/SymCrypt)
 
@@ -1523,9 +1524,8 @@ have some different options depending on CPU features:
   hypotheses, Graviola's eight-way sampler returns FIPS 203's matrix when
   every `SampleNTT` finishes and diverges without failing or panicking otherwise.
 - ML-KEM-768 key generation with AVX2 and without AVX-512 VL on x86-64, and
-  with SHA3 on non-Apple aarch64 (`HaveSha3::check` without
-  `HaveSha3::check_fast`), samples three
-  matrix polynomials per row. The fourth lane produces two noise samples
+  with SHA3 on aarch64, samples three matrix polynomials per row. Apple
+  processes the four lanes in two pairs. The fourth lane produces two noise samples
   while sampling the first row and absorbs five blocks of `H(ek)` while
   sampling the next two rows. The remaining hash blocks finish in keygen.
 - Its 8-wide Keccak-f also runs on its own for two to eight states on x86-64

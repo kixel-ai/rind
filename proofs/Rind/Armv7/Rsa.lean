@@ -37,10 +37,23 @@ theorem pss_sha256_verify (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rs
       else (r = .Ok () ↔ RsassaPss N E sha256.hash 32 (bv message.val) (bv signature.val) (some 32)) ⦄ :=
   rsa_pss_sha256_verify_spec h hb pk N E hk (loaded_products hk hb) message signature hm hm32
 
-/-! ## Verification never panics
+/-! ## RSA key loading and verification never panic -/
 
-As `Rind/X86_64/PanicFree.lean` states x86_64's, for the any-salt and legacy
-algorithms, on a loaded key and any signature. -/
+theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=
+  .of_spec (rsa_signature_from_pkcs1_load_spec h hheld der)
+
+theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_spki der) :=
+  .of_spec (rsa_signature_from_spki_load_spec h hheld der)
+
+theorem rsa_sha256_verify_panic_free (h : Runs) (hb : Sha256Blocks)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) (hm32 : message.length < 2 ^ 32) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message signature) :=
+  ⟨.of_spec (pkcs1_sha256_verify h hb pk N E hk message signature hm hm32),
+    .of_spec (pss_sha256_verify h hb pk N E hk message signature hm hm32)⟩
 
 theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks)
     (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
@@ -74,13 +87,21 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
       signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
-      signature) :=
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA384 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA512 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512 message signature) :=
   have hP : MontProducts ((N.size + 63) / 64) := by
     rw [← hk.2.2.2]
     exact hk.1.products hs.2.2
   ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP message signature hm hm32),
     .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP message signature hm hm32),
     .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP message signature hm hm32),
-    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP message signature hm hm32)⟩
+    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP message signature hm hm32),
+    .of_spec (rsa_pkcs1_sha384_verify_spec h hs pk N E hk hP message signature hm hm32),
+    .of_spec (rsa_pss_sha384_verify_spec h hs pk N E hk hP message signature hm hm32),
+    .of_spec (rsa_pkcs1_sha512_verify_spec h hs pk N E hk hP message signature hm hm32),
+    .of_spec (rsa_pss_sha512_verify_spec h hs pk N E hk hP message signature hm hm32)⟩
 
 end rind.armv7

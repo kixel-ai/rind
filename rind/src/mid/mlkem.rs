@@ -1858,6 +1858,9 @@ const Q: i16 = 3329;
 const Q_HALF: i16 = (Q + 1) / 2;
 const N: usize = 256;
 
+#[cfg(all(test, rind_backend = "aarch64"))]
+mod test;
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {

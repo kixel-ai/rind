@@ -3260,7 +3260,7 @@ fn xwing_random(run: &mut Run) {
 
 // ## ML-DSA
 
-/// The most cases an ML-DSA vector file runs without `full`: VG's FIPS 204
+/// The most cases an ML-DSA vector file runs without `full`: rind's FIPS 204
 /// spec signs and verifies in a fraction of a second, but its sponge
 /// permutes in Lean.
 const MLDSA_SAMPLE: usize = 40;
@@ -3330,7 +3330,7 @@ fn mldsa_lens(set: &str) -> (usize, usize, usize) {
     }
 }
 
-/// ML-DSA, one parameter set, on VG's FIPS 204 spec: key generation,
+/// ML-DSA, one parameter set, on rind's FIPS 204 spec: key generation,
 /// signing, and verification on ACVP's vectors and Wycheproof's, then key
 /// generation from random seeds against rind's, and verification of rind's
 /// signatures of random messages and contexts, as signed and with a bit

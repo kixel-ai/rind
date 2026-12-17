@@ -228,4 +228,24 @@ theorem frameSucceeds (i : Instr) (vl : VL) (hc : frame i) (hl : Legal i) :
     exact ⟨_, a, t, h n, aligned, rfl, .inr ht⟩
   · contradiction
 
+open VG in
+/-- Even an empty callee refutes forward simulation for an arbitrary VG run.
+BL at zero writes four to x30, while VG's all-zero unknown stream supplies zero. -/
+theorem callMismatch :
+    ∃ s a u b, Related s a ∧ Exec isa (.call "leaf" (.block [])) s [] u ∧
+      step execute 0x94000002 a = some b ∧
+      ∀ c, step execute 0xd65f03c0 b = some c → ¬ Related u c := by
+  let a := machine .b128
+  let b := linked a 8
+  refine ⟨zero, a, zero, b, zero_related _, ?_, rfl, ?_⟩
+  · have eq : call zero = some zero := by
+      simp [call, zero]
+    exact Exec.call (M := isa) (s := zero) (s₁ := zero) (s₂ := zero) (t := [])
+      (body := .block []) eq (.block rfl) rfl
+  · intro c hc h
+    have same : c = { b with pc := b.x 30 } := Option.some.inj hc.symm
+    subst c
+    have bad : (4 : BitVec 64) = 0 := h.gpr .x30
+    contradiction
+
 end ArmPilot

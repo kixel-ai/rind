@@ -53,7 +53,8 @@ and the lemmas Mathlib and Aeneas prove:
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
+| Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and rind's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/{Simd,Argon2Simd}.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -136,6 +137,23 @@ and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
 execution with matching public inputs.
 
+Every `#check_witness` checks the statement boundary. The witness module's
+`#print axioms` handler also checks theorem pins without witnesses, including
+ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
+`Rust.lean` and each architecture's `AssemblyBoundary.lean`. The check follows
+structure fields, types and definitions visible in Lean's environment and
+rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
+use VG for checked equivalences. The separate axiom pins still include
+per-routine FFI assumptions whose types reference VG.
+
+`Rind/Leakage.lean` describes the assembly inputs and public observations
+without the functional postconditions. `Rind/VgLeakage.lean` and
+`Rind/VgGcmLeakage.lean` relate the hashes, authentication results and
+prepared GCM context to the registered constant-time proofs.
+`Rind/Program.lean` specializes generators that read constants from VG
+specifications. Lean checks that the resulting instruction trees are
+definitionally equal to the ones in the registrations.
+
 The guard records the witness and the opaque calls it assumes return. For SHA-1
 and Ed448 it pins the opaque routines to a concrete compression model and the
 portable implementation, respectively. Argon2 pins the allocator outcome for
@@ -205,6 +223,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 `admin/ledger` checks the listed constructs in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
 
 - `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
+  - `Rind/Sha3.lean`: `rind.spec.compile_squeeze`
   - `Rind/SpecTest/Keccak.lean`: `Spec.MLKEM.compile_G`, `Spec.MLKEM.compile_H`, `Spec.MLKEM.compile_J`, `Spec.MLKEM.compile_PRF`, `Spec.MLKEM.compile_decapsKeyCheck`, `Spec.MLKEM.compile_sampleNTT`, `Spec.SHA3.compile_sha3_256`, `Spec.SHA3.compile_shake128`, `Spec.SHA3.compile_shake256`, `rind.spec.compile_permutation`
 - `@[implemented_by]` overrides, with the theorem equating each in strict scope:
   - `Rind/AesInverse.lean`: `rind.vale.invSbox` (`rind.vale.invSbox_eq_invSboxFast`)
@@ -299,7 +318,7 @@ the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
-model of. `X86_64/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
+model of. `{X86_64,Aarch64}/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
 because the translation leaves `crate::low` opaque. `X86_64/FunsExternal`
 takes each `Curve::oid` from DER's own translation.
 
@@ -1138,10 +1157,8 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include the [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
-and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
-`negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
-reuse the unmarked `movZero`.
+The [21 unmarked `bn_mul_mont` forms](https://github.com/kixel-ai/rind/issues/2107)
+include `movZero`, which the release Rust programs also use.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1232,14 +1249,14 @@ RFC 8032 specs, `VerifiedGarbage.Spec.X25519` and
 contracts `Rind/X86_64/VgCurve25519.lean`'s proofs use, and
 `VerifiedGarbage.Spec.Pbkdf2.Generic` with the hash and HMAC specs it imports,
 which `Rind/VgPbkdf2.lean` proves rind's and `Rind/Aarch64/VgPbkdf2.lean`'s
-proofs use. It also holds VG's FIPS 204 spec, `VerifiedGarbage.Spec.MlDsa`,
-which rind's ML-DSA theorems are to state, though rind runs none of VG's
-ML-DSA code: [the spec tests](#the-spec-tests) run it as they run
-rind's own transliterations, and `Rind/VgSha3.lean` proves the SHAKE128 and
-SHAKE256 it imports are `Rind/Sha3.lean`'s sponge.
+proofs use. Rind's ML-DSA theorems and [spec tests](#the-spec-tests) use
+`Rind/MlDsaSpec.lean`, adapted from the vendored FIPS 204 transcription
+with Rind's SHAKE functions. `Rind/VgMlDsa.lean` proves agreement for
+framing, key generation, signing and verification at every loop bound,
+using the SHAKE equivalences in `Rind/VgSha3.lean`.
 For ML-DSA-44, ML-DSA-65, and ML-DSA-87, `Rind/MlDsaRounding.lean` proves
 that the coefficient functions in s2n-bignum's AVX2 and NEON postconditions
-for decomposition and hint use agree with VG's Algorithms 36 and 40.
+for decomposition and hint use agree with FIPS 204 Algorithms 36 and 40.
 `Rind/<Arch>/MlDsaRoutines.lean` composes these results with the extracted
 NEON and AVX2 wrappers, including aarch64's copy before in-place hint use. The scalar
 lemmas also cover the integer rounding formula in key generation (Algorithm
@@ -1303,10 +1320,10 @@ vector accesses, and AVX2's memory forms of VPBROADCASTD and VPERMQ.
 `Rind/X86_64/MlDsaVerifyFips.lean` proves ML-DSA verification on each target
 for each parameter set: `verify_mu_44`, `verify_mu_65`, and `verify_mu_87`
 show `mid::mldsa::verify_internal`, given `μ`, accepts exactly when the public
-key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
+key and signature have their encoded lengths and `verifyMu` (Algorithm
 8 from `μ` on) returns `some true`; `verify_internal_44`, `_65`, and `_87`
 state the same against `verifyInternal`, for `μ` computed from the public
-key and the formatted message. Each holds for any bounds within which VG's
+key and the formatted message. Each holds for any bounds within which
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
 SHAKE's unbounded output, and whatever the bounds for a signature of the
 wrong length or one that fails the checks needing no sampling (`SigShapeOk`:
@@ -1342,7 +1359,7 @@ closed form of `RejNTTPoly`; `MlDsaPack.lean` `pkDecode`'s `t1` and
 of a key holding its bytes and `tr = H(pk, 64)`, which `new_spec` shows
 `PublicKey::new` returns for an encoding of the parameter set's length, is
 FIPS 204's `ML-DSA.Verify` (Algorithm 3): it accepts exactly when the
-context has at most 255 bytes (`formatMessage`), the signature its length,
+context has at most 255 bytes (`formatPure`, proved equivalent to VG’s `formatMessage` in `Rind/VgMlDsa.lean`), the signature its length,
 and `verifyInternal` of the formatted message accepts. Aeneas cannot
 translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
@@ -1356,7 +1373,7 @@ and `verify_87_returns` state the same with no bounds, as
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
-exactly the public and private keys VG's `keyGenInternal` (Algorithm 6)
+exactly the public and private keys `keyGenInternal` (Algorithm 6)
 returns for the seed `ξ`, for any bounds within which its `ExpandA` and
 `ExpandS` finish, taking `RunsSha3`, `Mcdt::enter` returning, and `IsSet` as
 hypotheses. Beneath them, `keygen_spec` holds for any parameter set whose
@@ -1391,7 +1408,7 @@ sampler's own such lemma, proved by fixpoint induction (`dspec_induction`).
 
 `Rind/X86_64/MlDsaSignFips.lean` proves ML-DSA signing:
 `sign_mu_44`, `sign_mu_65`, and `sign_mu_87` show `mid::mldsa::sign_internal`,
-given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
+given `μ` and `rnd`, succeeds and writes exactly the signature `signMu`
 (Algorithm 7 from `μ` on) returns, for a private key whose expanded
 polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
 NTT routines' domain), for any bounds within which its `ExpandA`,
@@ -1643,14 +1660,17 @@ ADRP on the target page to satisfy the signed displacement bound.
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS, CSETM CC, MOV, MOVN,
-  MVN, LSRV, AND, ORR and EOR immediate, single-bit TST,
-  word BIC and EOR with LSR, vector MOVI, signed
+  flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
+  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS/CC/EQ, CSETM CC,
+  flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
+  LSRV, AND, ORR and EOR immediate, single-bit TST,
+  word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
   widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
-  loads with a register offset or
-  pre-decrement, byte stores with post-increment, D loads, post-indexed
-  Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
+  loads with a register offset, SP offset or pre-decrement, byte stores
+  with post-increment, SP-relative S loads, D loads, post-indexed
+  Q transfers, scaled register-offset LDR X and STR Q, scaled and
+  unscaled register-offset STR X, LD1 into any S lane,
+  SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
   and paired transfers through SP or x29, SP adjustments, paired saves
   and restores with writeback, the 16- and 128-byte frame
@@ -1666,6 +1686,54 @@ ADRP on the target page to satisfy the signed displacement bound.
   `lose` specifies. It appends no CPU access. Reusing 16 bytes with a push
   writes only the low eight. The upper eight retain the previous values
   or the replacements selected by the unknowns.
+
+[Block.lean](verified-garbage/ArmPilot/Block.lean) composes single-word
+refinements for straight-line RindIsa blocks (including embedded VG words)
+whose addresses need no expansion and whose instructions need no extra
+alignment premise or relocation. `vgBlock` embeds a VG execution while preserving x29.
+`directFunction` checks the emitted words
+through RET. `armCopy` applies it to the compiler's `ct_copy::<32>` image.
+Given a successful model execution, Sail reaches a related final state
+and appends exactly the model’s data addresses to its incoming trace.
+`armCopy_leakage` lifts a model constant-time proof and two successful
+runs to identical Sail address suffixes for that same image.
+[ArmSail.lean](Rind/Rust/ArmSail.lean) discharges the run, constant-time
+and return-link obligations using the copy contract.
+
+[Inputs.lean](verified-garbage/ArmPilot/Inputs.lean) composes finite
+prefixes of VG environment choices for any remaining input stream.
+Each call consumes four words. Releasing a frame consumes one mask and
+one value per eight bytes. Total correctness supplies a run for each
+stream, and constant time fixes the trace length across streams.
+[Sail.lean](Rind/Aarch64/Sail.lean) uses this bound for loop induction
+and constructs the stream while following linked RindIsa code.
+[SailTrace.lean](Rind/Aarch64/SailTrace.lean) recovers fetched PCs
+and expanded address traces from model observations.
+[VpaesSail.lean](Rind/Aarch64/VpaesSail.lean) applies these proofs to
+one-block VPAES encryption and decryption, including both calls and
+the shared loop entry. The image hypotheses specify fetched words,
+relocations and veneer destinations. Veneers are silent in the PC trace.
+[SailImage.lean](Rind/Aarch64/SailImage.lean) composes RindIsa block
+certificates, including shared entries and exits. Each block still needs
+a proof that its words are supported and preserve unused inputs.
+
+[VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
+including scoped frames, BLR dispatch and fetched alignment NOPs.
+[VgLinked.lean](Rind/Aarch64/VgLinked.lean) requires an aligned stack
+and tables that remain readable and unchanged under writes to the
+caller's writable regions and the maximum stack footprint. The execution
+witness chooses zero release masks. [VgDispatch.lean](Rind/Aarch64/VgDispatch.lean)
+uses the observed target to select a callee. [VgWords.lean](Rind/Aarch64/VgWords.lean)
+relocates table offsets when constructing the data trace.
+
+[VgRoutines.lean](Rind/Aarch64/VgRoutines.lean) applies
+[VgContracts.lean](Rind/Aarch64/VgContracts.lean) to the registered VG
+contracts, including SHA-512. Each result assumes a linked image matching
+that source and a fetched return. The registry guard checks instruction
+and control forms independently of placement. The theorems construct
+executions with identical fetched PCs and expanded addresses for public-equivalent
+inputs. They leave image placement, arbitrary veneer behavior and the
+foundation marks open.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
@@ -1695,6 +1763,11 @@ preserve the link and other registers, and add no data accesses.
 The projection assumes `AArch64_BranchAddr` leaves every target unchanged,
 as when instruction address top-byte ignore is disabled. It excludes
 guarded pages, GCS and pointer authentication.
+`callMismatch` in [Witness.lean](verified-garbage/ArmPilot/Witness.lean)
+shows why an arbitrary successful VG execution cannot be lifted through
+calls. With all unknowns zero, an empty callee returns with x30 zero in VG.
+Executing BL at address zero and then RET in Sail leaves x30 equal to four.
+A caller proof must account for the choice of unknowns at each call.
 
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
 and ADD placeholders in a single-instruction block at any starting offset.
@@ -1780,7 +1853,8 @@ the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, polynomial products,
-MixColumns, table lookup, doubling multiplies and SHA rounds. The proofs
+MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1,
+SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../admin/sail/LICENSE) covers the snapshot and
@@ -4176,11 +4250,10 @@ on every matrix input and diverging without failing or panicking otherwise. `mul
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 and aarch64 it covers both of `kpke_keygen`'s bodies
 for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) on x86_64,
-or with SHA3 instructions that use the four-way hybrid (`HaveSha3::check`
-without `HaveSha3::check_fast`) on aarch64, runs
+or with SHA3 instructions (`HaveSha3::check`) on aarch64, runs
 `kpke_keygen_interleaved`, which squeezes each matrix row's three SHAKE128
-lanes in one four-way permutation beside the noise's SHAKE256 and `H(ek)`'s
-SHA3-256, and `kpke_keygen_interleaved_spec`
+lanes beside the noise's SHAKE256 and `H(ek)`'s SHA3-256. Apple runs the
+four lanes as two SHA3 pairs. `kpke_keygen_interleaved_spec`
 shows it returns what the plain body does, over
 `Rind/X86_64/MlKemKeygenRow.lean`'s specs (copied to aarch64) for each row's
 lanes.
@@ -4481,24 +4554,26 @@ The entry guard and random source are explicit hypotheses.
 
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
-`Rind/X86_64/Ed25519Ifma.lean`, stated in VG's RFC 8032 spec,
-`VerifiedGarbage.Spec.Ed25519`, over bytes as VG takes them, `bvs`. Each
+`Rind/X86_64/Ed25519Ifma.lean`. `Rind/VgEd25519.lean` proves the routines'
+specifications agree with Rind's RFC 8032 specification. It interprets
+extended coordinates in the affine group, checks canonical decoding
+including the sign of zero, and relates the reduced-challenge verification
+equation to the encoding of the computed point. Each theorem
 assumes `CurveIfma (some t)`, that the IFMA check returns a token:
 
 - `ed25519_generate_ifma`: the key pair's seed is the 32 drawn bytes, and a
   failed draw is refused;
 - `ed25519_from_seed_and_public_key_ifma`: a seed that is not 32 bytes is
-  refused, so is a public key that is not VG's `publicKey` of the seed, and
+  refused, so is a public key that is not `ed25519PublicKey` of the seed, and
   otherwise the key pair's seed is the seed;
-- `ed25519_sign_ifma`: the signature's bytes are VG's `sign` of the message
+- `ed25519_sign_ifma`: the signature's bytes are `ed25519Sign` of the message
   under the seed;
-- `ed25519_key_pair_public_key_ifma`: the public key's bytes are VG's
-  `publicKey` of the seed;
+- `ed25519_key_pair_public_key_ifma`: the public key's bytes are
+  `ed25519PublicKey` of the seed;
 - `ed25519_public_key_new_ifma`: a public key is refused unless it is 32
   bytes, refused if its low 255 bits are one of libsodium's seven small-order
   y-coordinates, refused unless it encodes a point of the group, and
-  otherwise its `verify` accepts exactly the signatures VG's `verify` accepts
-  with those bytes;
+  otherwise its `verify` agrees with `ed25519Verifies` for the decoded point;
 - `ed25519_key_pair_verify_ifma`: a key pair's public key verifies the same
   way.
 
@@ -4510,8 +4585,7 @@ which run rind's s2n-bignum decoding on every CPU. Each with a key pair
 assumes it came from those two constructors (`VgKeyPairOf`); the
 constructors and `ed25519_public_key_new_ifma` assume `Runs`, and
 `ed25519_public_key_new_ifma` also that the entry guard holds, which
-the theorems above take from `RunsSha512`. Unlike HOL Light's, VG's spec
-takes messages of any length.
+the theorems above take from `RunsSha512`. The IFMA theorems take messages of any length.
 
 On x86_64 CPUs with AVX-IFMA and not AVX-512 IFMA, a key loaded from its
 bytes verifies on rind's re-encoding of VG's verification, in
@@ -4848,7 +4922,7 @@ holds at setup with only the entry and CPU checks in `RunsAesGcm`.
 `aes_gcm_clone_spec` still assumes that cloning preserves the invariant
 (`VgCellClones`). The model cannot observe `get` filling the cell through
 a shared reference.
-`Rind/Aarch64/VgAesGcmCt.lean` proves VG's constant-time contracts for the
+`Rind/Aarch64/VgAesGcmCt.lean` proves Rind's constant-time contracts for the
 three routines, which no theorem about rind's wrappers uses yet;
 `admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
 `ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
@@ -5381,9 +5455,8 @@ Both primes must be odd, p of 1017 to 4096 bits (128 to 512 bytes), q of
 RFC 8017's `CrtRelations`, which imply the reduced exponents and inverse
 fit their primes. Primality is unchecked. Unequal widths work because the
 exponent checks use each prime's own width and the CRT uses the wider one.
-Where
-`IfmaCrt::new` sets VG's CRT up, its values are
-`VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
+The Montgomery table set by `IfmaCrt::new` satisfies `CrtTable`, which
+`CrtTable.toVg` relates to VG's precomputation. `IfmaCrtInv` holds given that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
 (`IfmaCheckReturns`), and `MontProducts` at the wider prime's
 width. Below it, the file proves
@@ -5522,15 +5595,24 @@ stated within that constructor's post, for every key it returns.
 
 - every target: the DER readers in `Rind/Der/PanicFree.lean`, SEC 1,
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
-- x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
-  PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
-  and DER verification under them, with SHA-256, SHA-384, or SHA-512 on each
-  curve (`Rind/X86_64/EcdsaPanicFree.lean` states those whose hash is another
-  curve's); Ed25519 public keys and verification under
-  them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
-  keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
-  under them; RSA verification with any loaded key by PSS with any salt length
-  and by each `verify::legacy` algorithm; RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
+- x86_64, aarch64 and armv7 share `EcdsaPanicFree.lean` for P-256,
+  P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
+  SEC 1 and agreement with any peer encoding. Direct ECDSA key-pair
+  loading from a scalar and public key, PKCS#8 or SEC 1 covers
+  `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
+  ECDSA verification under a key returned by `PublicKey::new` covers
+  fixed and DER signatures with SHA-256, SHA-384 or SHA-512 on every
+  curve. The armv7 P-384 agreement uses the scalar
+  bound established by key loading. Its SHA-2 messages also fit a
+  32-bit slice, as do the other armv7 curves' and RSA's;
+- x86_64, armv7 and portable cover RSA public keys from PKCS#1, SPKI and
+  components, PKCS#1 v1.5 and PSS verification with SHA-256, SHA-384 or
+  SHA-512, PSS with any salt length and each `verify::legacy` algorithm.
+  The verification theorems take a loaded key. On x86_64 and portable,
+  the SHA-256 theorems also start at the PKCS#1 and SPKI parsers;
+- x86_64, in `Rind/X86_64/PanicFree.lean` and its imports, also covers
+  Ed25519 public keys and verification under them on every CPU tier,
+  X25519 agreement, RSA key pairs from PKCS#8 and PKCS#1, AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
@@ -5546,18 +5628,16 @@ stated within that constructor's post, for every key it returns.
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
-- the portable backend covers RSA public keys, the same RSA verification
-  as x86_64, and SLH-DSA verification in `Rind/Portable/PanicFree.lean`.
+- the portable backend also covers SLH-DSA verification in
+  `Rind/Portable/PanicFree.lean`.
   `Rind/Portable/MlKem.lean` covers ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
   encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 opening; in `Rind/Armv7/Rsa.lean`, RSA verification with
-  any salt length and by each `verify::legacy` algorithm; and in its copy of
-  `EcdsaPanicFree.lean`, ECDSA public keys and verification with another
-  curve's hash, all for messages under 2^32 bytes;
+  XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
+  and the shared `RsaDispatch.lean`;
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
@@ -5566,11 +5646,23 @@ The following proofs also cover the outer key encodings and dispatch.
 - `Ed25519Keys.lean` covers SPKI and PKCS#8 on x86_64 (including IFMA),
   aarch64, armv7, both portable limb widths and ESP32-S3. On the last
   three, `Ed25519.lean` also covers public key parsing and verification.
-  `X25519Agreement.lean` covers PKCS#8 on all but ESP32-S3.
+  `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
+- `X448.lean` covers scalar and PKCS#8 loading and agreement on x86_64
+  and aarch64. The translated PKCS#8 loader also checks a supplied
+  public key. On x86_64, `Ed448Keys.lean` covers raw public keys, SPKI
+  and verification with any message and signature under a key returned
+  by `PublicKey::new`, given the point proof's IFMA dispatch contract.
+- On x86_64, `RsaOaepLoad.lean` covers all five RSA-OAEP loaders,
+  encryption and decryption. The operations inherit the hash bound on
+  the label, the key and Montgomery product hypotheses and, for decryption,
+  the CRT and CPU conditions of `RsaOaepApi.lean`. Decryption requires
+  BMI2 and ADX. Without IFMA it also requires 16 or 32 words for the
+  larger prime and the `NoRsazPair` condition. The ciphertext is arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64 and 64-bit portable.
-  `EcdsaPublicKey.lean` covers SPKI on x86_64, aarch64 and armv7.
+  `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
+  every curve and digest pairing on x86_64, aarch64 and armv7.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
@@ -5590,13 +5682,8 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-Outstanding corollaries include X448 agreement, armv7 NIST key loading
-and agreement and armv7 RSA key loading and SHA-256 verification. X448
-PKCS#8 and Ed448 public key parsing and verification still need their
-outer entry points. The x86_64 RSA-OAEP loaders, encryption and
-decryption and the standard RSA statics `PKCS1_SHA384`, `PKCS1_SHA512`,
-`PSS_SHA384` and `PSS_SHA512` need `PanicFree` corollaries. Aarch64 RSA
-and its signing-key dispatcher depend on the related quests.
+The aarch64 RSA corollaries and signing-key dispatcher await the
+aarch64 RSA proofs and the dispatcher's other constituent loaders.
 
 ## The portable backend
 
@@ -6128,7 +6215,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `sec1::hybrid` and each curve's `PublicKey::decompress`, with each curve's own
   hash and, as `public_key_new_fixed` and `public_key_new_asn1`, any other;
   `Rind/X86_64/EcdsaPanicFree.lean`, on both targets and armv7: that
-  verification with another curve's hash never panics;
+  key loading, agreement, SPKI parsing and verification with any of
+  the three hashes never panic under their entry-point hypotheses;
   `Rind/X86_64/P256Decompress.lean` and `Rind/X86_64/P384Decompress.lean`, on
   both targets: that `from_x962_compressed` returns the point SEC 1's
   decompression names, or an error when there is none.
@@ -6635,7 +6723,7 @@ instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
 and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
 `admin/prove spec-tests` runs a sample: a vector file
 of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's
-ML-KEM, and VG's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
+ML-KEM, and rind's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
 `prove` workflow's nightly `spec-tests` job samples nothing: it runs every
 vector the filters in `cases.rs` admit, and a budget of 64 random cases a
 test from the run's own seed, each of the driver's groups of sections on a
@@ -6733,8 +6821,7 @@ message schedule, transliterated, recurses without sharing, while FIPS
 180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
 AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
-bridges prove are Vale's; and VG's specs but its FIPS 204 one,
-which `Rind/Vg*.lean` prove are `Rind/Spec.lean`'s. VG's FIPS 204 spec,
-which no spec of rind's restates, runs itself. Not run: `hkeysReqsPub`
+bridges prove are Vale's; and VG's specs,
+which the bridges in `Rind/Vg*.lean` relate to rind's. Not run: `hkeysReqsPub`
 and the P-256 and P-384 representation predicates, preconditions on a
 routine's state rather than functions of inputs that vectors exercise.

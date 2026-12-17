@@ -1,4 +1,5 @@
 module
+public import Rind.MemoryBytes
 public import Rind.X86_64.ChaCha20Ssse3Entry
 public import VerifiedGarbage.TCB.X86_64.Target
 public import RindIsa.Proven
@@ -162,8 +163,8 @@ theorem encryption {v : S} (out : Xored s.vg.mem v.vg.mem (buf s) (series (initi
   exact e
 
 structure Post (s u : S) : Prop where
-  output : bytesAt u.vg.mem (buf s) (len s) = chacha20.encrypt (keyBytes s) (counter s) (nonceBytes s)
-    (bytesAt s.vg.mem (buf s) (len s))
+  output : rind.memoryBytes u.vg.mem (buf s) (len s) = chacha20.encrypt (keyBytes s) (counter s) (nonceBytes s)
+    (rind.memoryBytes s.vg.mem (buf s) (len s))
   preserved : Restored s u
 
 theorem correct (s : S) (h : Pre s) : ∃ t u, Run (some .start) s t u ∧ Post s u := by

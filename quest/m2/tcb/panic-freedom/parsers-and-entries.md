@@ -24,15 +24,14 @@ Decided 2026-12-16 (afk, `/quest-afk`): use the existing quote-checked dispatch 
 
 Decided 2026-12-16 (afk, `/quest-afk`): track the additional entries found in review here alongside the pending RSA work. The HPKE corollaries carry the key schedule's existing 2^56-byte hash bound on `info` and prove the DH wire bound from successful parsing (alternative: assume the bound on received ciphertext too).
 
-### Remaining
+[This implementation](https://github.com/kixel-ai/rind/pull/2183) covers cross-digest ECDSA SPKI, X448 PKCS#8 and agreement, Ed448 public keys, SPKI and verification on x86_64, armv7 NIST loading and agreement, armv7 RSA loading and SHA-256 verification, the standard RSA SHA-384 and SHA-512 statics on each target with those proofs, and x86_64 RSA-OAEP. OAEP decryption assumes BMI2 and ADX and, without IFMA, a larger prime of 16 or 32 words and `NoRsazPair`. The [other ECDSA signing descriptors](https://github.com/kixel-ai/rind/issues/2188) need direct key-loader proofs beyond the three fixed-width signing descriptors modeled today.
 
-- Cover `ecdsa::PublicKey::from_spki` for cross-digest verification. The verification proofs start at `PublicKey::new`.
-- Derive the direct X448 agreement corollary on x86_64 and aarch64, and the armv7 NIST key loading and agreement and RSA key loading and SHA-256 verification corollaries. The existing entry-point pins are in `X448.lean`'s target axiom lists and `Armv7/{Nist,Rsa}/`'s axiom lists.
-- Translate and prove X448 PKCS#8 and the Ed448 public key, SPKI and verification entry points where their underlying constructors are proven.
-- Once aarch64 has RSA and the other constituent loaders, copy the signing-key dispatcher and pin `rind::KeyPair::from_pkcs8` there too.
-- **RSA:** Add `PanicFree` corollaries for x86_64 OAEP loading and decryption (`RsaOaepLoad.lean`, `RsaOaepApi.lean`) and standard SHA-384 and SHA-512 verification (`RsaDispatch.lean`). Add the aarch64 corollaries when [rsa-aarch64-end-to-end](/quest/m1/rsa-aarch64-end-to-end.md) lands.
-- **Pin and replay:** pin every new theorem in `Rind/<Arch>/Axioms.lean`, check it under `admin/prove lean` (with kernel replay and the compiled axiom audit), and update `proofs/README.md`'s Panic freedom section.
+### Remaining on aarch64
 
-## Related
+- Derive the RSA key loading, verification and OAEP corollaries from the aarch64 entry-point theorems once they land.
+- Once the constituent loaders are proven, including [Ed448](https://github.com/kixel-ai/rind/issues/2187), copy the signing-key dispatcher and pin `rind::KeyPair::from_pkcs8` there too. The aarch64 copy of `Curve448Points.lean` currently stops before the Ed448 dispatch and constructors. Cover the Ed448 public key, SPKI and verification wrappers when those constructors are available.
+- Pin each theorem in `Rind/Aarch64/Axioms.lean`, run `admin/prove lean` with kernel replay and the compiled axiom audit, and update [Panic freedom](/proofs/README.md#panic-freedom).
 
-- [RSA is proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - aarch64's RSA corollaries follow from its theorems
+## Required
+
+- [RSA is proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - supplies the RSA entry-point theorems and the RSA branch of the signing-key dispatcher

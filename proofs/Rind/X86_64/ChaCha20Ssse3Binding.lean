@@ -8,7 +8,6 @@ public import Rind.X86_64.ChaCha20.FunsExternal
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64
 open rind.spec rind.x86_64.asm Rind.X86_64.ChaCha20Ssse3
-open VG.Spec.Poly1305 (bytesAt)
 
 namespace rind.x86_64.chacha20ssse3
 open rind.x86_64.chacha20
@@ -53,8 +52,8 @@ def binding (dst src count keyReg ctrReg : Reg) (_token : low.x86_64.cpu.HaveSss
       ⟨_,keyBytes s,(words a ++ words b).flatMap BitVec.toLEBytes,vg.wordBytes key.val⟩,
       ⟨_,counter s,dword c 0,counter_nonce.val[0]!.bv⟩,
       ⟨_,nonceBytes s,((words c).drop 1).flatMap BitVec.toLEBytes,vg.wordBytes (counter_nonce.val.drop 1)⟩,
-      ⟨_,bytesAt s.vg.mem (buf s) (len s),bytesAt s.vg.mem (addr dst) n,bvs buffer.val⟩,
-      ⟨_,bytesAt u.vg.mem (buf s) (len s),bytesAt u.vg.mem (addr dst) n,bvs r.val⟩]
+      ⟨_,rind.memoryBytes s.vg.mem (buf s) (len s),rind.memoryBytes s.vg.mem (addr dst) n,bvs buffer.val⟩,
+      ⟨_,rind.memoryBytes u.vg.mem (buf s) (len s),rind.memoryBytes u.vg.mem (addr dst) n,bvs r.val⟩]
     premises := [LinuxBuild]
     pub := ([dst,src,count,keyReg,ctrReg,.rsp].map fun reg => ⟨_,addr reg⟩) ++
       [⟨_,s.vg.syms rotName⟩,⟨_,s.vg.syms zeroName⟩] }

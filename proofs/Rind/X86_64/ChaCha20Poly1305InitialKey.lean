@@ -103,7 +103,7 @@ theorem hash_ad (c : b.Cursor 0 s) (frame : b.Frame s kp r0 r1 key aad rest) (ad
   have out : b.Cursor 0 t := ⟨g.src.trans c.src,g.dst.trans c.dst,by rw [g.len,c.len],
     by rw [g.mem]; exact c.done⟩
   have acc := h.acc
-  simp only [Ctx.r,Ctx.x,ctxOf,polyhashad.len,k.r.rbp,k.r.m0,k.r.m1,ad.size,ad.bytes] at acc
+  simp only [Ctx.r,show rind.memoryBytes = bytesAt from rfl,ctxOf,polyhashad.len,k.r.rbp,k.r.m0,k.r.m1,ad.size,ad.bytes] at acc
   refine ⟨t,⟨_,e⟩,g,out,frame.after c.done out.done g.toControl,?_,?_⟩
   all_goals
     refine ⟨h.lt,?_⟩
