@@ -582,3 +582,22 @@ jobs:
           SPEC_TESTS_GROUP: ${{ matrix.group }}
           SPEC_TESTS_SEED: ${{ github.run_id }}
           SPEC_TESTS_RANDOM: 64
+
+  model-check:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && github.event_name != 'push' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Compare translated models with Rust
+        run: nix develop .#prove --command admin/prove model-check
+        env:
+          SPEC_TESTS_FULL: 1
+          SPEC_TESTS_SEED: ${{ github.run_id }}
+          SPEC_TESTS_RANDOM: 64

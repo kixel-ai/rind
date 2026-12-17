@@ -59,7 +59,7 @@ opaque low.x86_64.aes_gcm_vg.prepare : (BitVec 64 → BitVec 8) → Result (BitV
 
 /-- The round keys and the encryption of zero in the quoted VgKey::new. -/
 def low.x86_64.aes_gcm_vg.VgKey.make (key : low.x86_64.aes.HwKey) : Result low.x86_64.aes_gcm_vg.VgKey := do
-  let keys := key.round_keys
+  let keys ← readKeys key
   let h ← low.x86_64.aes_gcm.encrypt 0 keys.1 keys.2.1 keys.2.2
   let bytes := rind.vale.leSeqQuad32ToBytes (keys.1 :: keys.2.1 ++ [keys.2.2])
   let ctx ← low.x86_64.aes_gcm_vg.prepare fun a =>

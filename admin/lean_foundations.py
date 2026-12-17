@@ -17,6 +17,9 @@ UNAUDITED_TREES = (
     ("proofs/curve25519-dalek/", "Beneficial AI Foundation's unaudited curve25519-dalek proofs"),
 )
 
+# The leakage policy needs its own audit even when Kraken proves the step.
+X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
+
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
 # ? until thinned/eliminated or audited (trivial quote-checked Aeneas dispatch
 # shims and vector-tested standard specs are documented on /foundations instead).
@@ -56,6 +59,8 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 def unaudited_reason(relpath: str) -> str | None:
     """Return why a repo-relative Lean path is an unaudited foundation, or None."""
     norm = relpath.replace("\\", "/")
+    if norm == X86_OBSERVER:
+        return f"unaudited x86_64 leakage observer ({norm})"
     for prefix, label in UNAUDITED_TREES:
         if norm.startswith(prefix):
             return f"{label} ({norm})"

@@ -185,6 +185,10 @@ theorem x25519_from_scalar (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
   · subst hr
     simp
 
+theorem x25519_from_scalar_panic_free (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.X25519 b) :=
+  .of_spec (x25519_from_scalar h hi b)
+
 theorem x25519_pkcs8_panic_free (h : Runs) (hi : CurveIfma o) (der : Slice U8) :
     PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.X25519 der) := by
   apply PanicFree.of_spec (P := fun _ => True)

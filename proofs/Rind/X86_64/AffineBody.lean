@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.AffineLayout
 public import Rind.X86_64.AffineSetup
 @[expose] public section
 
@@ -96,8 +97,6 @@ theorem double (h : Encodes x a) : Encodes x.double (2*a) := by
   exact r
 
 end Encodes
-
-def values (p : Words × Words × Words) := (p.1.val, p.2.1.val, p.2.2.val)
 
 theorem compute_val (adx : Bool) {x y z u v : Words} {a : XYZ} {b d : F}
     (hx : Encodes x a.x) (hy : Encodes y a.y) (hz : Encodes z a.z) (hu : Encodes u b) (hv : Encodes v d) :

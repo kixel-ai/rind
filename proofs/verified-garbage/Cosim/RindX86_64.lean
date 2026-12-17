@@ -13,8 +13,7 @@ through its cases, the others through `extCase`. A RIP-relative operand,
 whose displacement the linker fills, points at `symTarget` in both: its
 displacement in the machine code, and its static's address in the model.
 The padding (`align`, `jmpAlign`), which runs as no instructions, is not
-cosimulated: `admin/prove lean` checks its bytes. The external `memset`
-call uses an ABI contract and has no CPU case.
+cosimulated: `admin/prove lean` checks its bytes.
 -/
 
 namespace Cosim.RindX86_64
@@ -22,7 +21,7 @@ namespace Cosim.RindX86_64
 open VG VG.X86_64 Cosim.X86_64
 
 /-- The straight-line instructions and branch conditions of `c`. -/
-def parts : VG.Code Rind.X86_64.Instr Rind.X86_64.Cond → List Rind.X86_64.Instr × List Rind.X86_64.Cond
+def parts {I C : Type} : VG.Code I C → List I × List C
   | .block is => (is, [])
   | .seq a b | .icall _ _ a b =>
     let (i, c) := parts a
@@ -139,18 +138,19 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
     return some (img, { o with k := img.k }, mask ||| 16)
   | _ => extCase i img offset
 
+/-- The RindIsa functions and blocks used by both cosimulation and the Kraken check. -/
+def programs : List (VG.Prog Rind.X86_64.isa) :=
+  Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces ++
+    [Rind.Rust.x86Copy, Rind.Rust.x86Message]
+
 /-- Emit each block separately so only one instruction's cases need
 to fit in memory. -/
 def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) := Id.run do
-  let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces ++
-    [Rind.Rust.x86Copy, Rind.Rust.x86Message]
-  let (is, cs) := progs.foldl
+  let (is, cs) := programs.foldl
     (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out : Array (Gen (Except String (List (Block × List String)))) := #[]
   for i in is.eraseDups do
-    -- An external ABI contract, not an instruction the runner can execute in isolation.
-    if let .memset512 := i then continue
     if let .align _ := i then continue
     if let .jmpAlign _ := i then continue
     out := out.push do

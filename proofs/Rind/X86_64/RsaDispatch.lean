@@ -1,4 +1,5 @@
 module
+public import Rind.PanicFree
 public import Rind.X86_64.RsaKey
 public import Rind.Der.Keys
 -- BEGIN x86_64
@@ -850,6 +851,13 @@ theorem rsa_signature_from_pkcs1_load_spec (h : Runs) (hheld : low.entry.Entry.a
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, bind_tc_ok,
       WP.spec_ok, rsaLoadDer, hx]
     exact ⟨_, rfl⟩
+
+theorem rsa_signature_from_components_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+    (n e : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_components n e) := by
+  apply PanicFree.of_spec (P := fun _ => True)
+  unfold high.signature.rsa.PublicKey.from_components
+  step with from_components_spec h held n e as ⟨r, _⟩
+  cases r <;> simp [high.signature.rsa.PublicKey.from_key]
 
 /-- `PublicKey::from_components(&PublicKeyComponents { n, e })`: a key it
 returns has the modulus and exponent `n` and `e` encode, of 1017 to 8192

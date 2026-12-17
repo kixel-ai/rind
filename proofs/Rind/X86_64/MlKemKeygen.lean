@@ -582,6 +582,18 @@ row at a time. -/
 
 open MlKemKeygenRow
 
+theorem interleaves_ok (h : RunsSha3) : ∃ b, low.mlkem_keygen_interleaves = ok b := by
+  obtain ⟨-, -, ⟨t, ht⟩, ⟨u, hu⟩⟩ := h
+  unfold low.mlkem_keygen_interleaves
+  -- BEGIN x86_64
+  rw [ht, bind_ok]
+  split
+  swap
+  · simp
+  -- END x86_64
+  rw [hu, bind_ok]
+  exact ⟨_, rfl⟩
+
 theorem kpke_keygen_row_loop_eq : @mid.mlkem.DecapKey.kpke_keygen_row_loop =
     fun it result a => mid.mlkem.CoeffsMNtt.mul_add_loop0_loop0 it a result := by
   funext it result a
@@ -1162,11 +1174,7 @@ theorem kpke_keygen_spec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : P
     simp [sub, List.take_of_length_le, hg3l]
   -- BEGIN interleaved
   -- ML-KEM-768 on a CPU whose four-way Keccak-f interleaves runs the interleaved body.
-  obtain ⟨b, hb⟩ : ∃ b, low.mlkem_keygen_interleaves = ok b := by
-    obtain ⟨-, -, ⟨t, ht⟩, ⟨u, hu⟩⟩ := h
-    unfold low.mlkem_keygen_interleaves
-    simp only [ht, hu, bind_ok]
-    split <;> simp
+  obtain ⟨b, hb⟩ := interleaves_ok h
   simp only [hb, bind_ok]
   rw [← ite_and]
   by_cases hi : kU ps = 3#usize ∧ b = true
@@ -1345,11 +1353,7 @@ theorem kpke_keygen_dspec (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : 
     rw [Std.Array.from_val, hsv, hs2v]
     simp [sub, List.take_of_length_le, hg3l]
   -- BEGIN interleaved
-  obtain ⟨b, hb⟩ : ∃ b, low.mlkem_keygen_interleaves = ok b := by
-    obtain ⟨-, -, ⟨t, ht⟩, ⟨u, hu⟩⟩ := h
-    unfold low.mlkem_keygen_interleaves
-    simp only [ht, hu, bind_ok]
-    split <;> simp
+  obtain ⟨b, hb⟩ := interleaves_ok h
   simp only [hb, bind_ok]
   rw [← ite_and]
   by_cases hi : kU ps = 3#usize ∧ b = true

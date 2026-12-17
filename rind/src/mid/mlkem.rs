@@ -1614,7 +1614,11 @@ impl Coeffs<Poly, Normal> {
         reason = "i < 32, the message's length, and i * 8 + bit < N"
     )]
     fn from_message_bits(m: Message) -> Self {
-        let mut r = Self::zero();
+        // The loop overwrites every coefficient. A zero fill would compile
+        // to a call to the C library's `memset` on x86_64, outside the
+        // checked object; this fill is not one repeated byte, so it stays
+        // inline stores on every target.
+        let mut r = Self(Poly([Q_HALF; N]), PhantomData);
 
         for i in 0..32 {
             for bit in 0..8 {
@@ -1855,6 +1859,9 @@ const ETA2: usize = 2;
 const Q: i16 = 3329;
 const Q_HALF: i16 = (Q + 1) / 2;
 const N: usize = 256;
+
+#[cfg(all(test, rind_backend = "aarch64"))]
+mod test;
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

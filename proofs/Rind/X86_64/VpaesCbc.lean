@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesLayout
 public import Rind.X86_64.VpaesMode
 @[expose] public section
 
@@ -113,12 +114,6 @@ private theorem cbc_loop (h : Cbc b dec 0 s) (hn : 0 < b.n) :
   by_cases he : j+1 < b.n
   · exact .inr ⟨by simpa [he] using hz, b.n-(j+1), by omega, j+1, he, rfl, hu⟩
   · exact .inl ⟨by simpa [he] using hz, (show j+1 = b.n by omega) ▸ hu⟩
-
-structure Mode.CbcCall (b : Mode) (dec : Bool) : Prop extends mode : b.Valid dec where
-  len : b.start.vg.gpr .rdx = BitVec.ofNat 64 (16*b.n)
-  dir : (b.start.vg.gpr .r9).setWidth 32 = if dec then 0 else 1
-  writeIV : InRegions b.stack.wr b.ivPtr 16
-  apartIV : ∀ j < b.n, Region.Disjoint ⟨b.buf j, 16⟩ ⟨b.ivPtr, 16⟩
 
 def Mode.CbcOutput (b : Mode) (dec : Bool) (s : State) :=
   b.Output (b.cbc dec) s ∧ s.vg.mem.readW b.ivPtr 128 = b.chain dec b.n

@@ -217,6 +217,7 @@ files = [
 license = "Apache-2.0 OR BSD-3-Clause"
 copyright = ["Copyright (c) Individual contributors."]
 files = [
+  "proofs/Rind/MlDsaSpec.lean",
   "proofs/verified-garbage/RindIsa/X86_64/AesCbcVaes.lean",
   "rind/src/low/x86_64/aes_cbc_vaes.s",
 ]

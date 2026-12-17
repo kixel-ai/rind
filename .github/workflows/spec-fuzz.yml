@@ -23,6 +23,7 @@ jobs:
     env:
       CORPUS: admin/spec-fuzz/corpus/lean_oracle
       ARTIFACTS: admin/spec-fuzz/artifacts/lean_oracle
+      SPEC_FUZZ_MODELS: ${{ github.workspace }}/proofs/.lake/build/bin/model-check
       SPEC_FUZZ_SERVER: ${{ github.workspace }}/proofs/.lake/build/bin/spec-server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +34,9 @@ jobs:
 
       - name: Link spec-server
         run: nix develop .#prove --command admin/prove spec-server
+
+      - name: Build and check translated models
+        run: nix develop .#prove --command admin/prove model-check
 
       - name: Install nightly toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1

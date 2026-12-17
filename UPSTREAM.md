@@ -330,10 +330,11 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas cannot translate an auto trait's built-in impl
 
 - **Breaks:** a trait with `UnwindSafe` or `RefUnwindSafe` among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``; `Send`, `Sync`, and `Unpin` translate. ML-KEM's `Params`, `FixedArray`, and `Vector` require both, so the translation cannot reach `MlKem768`'s `Params` impl or `[Poly; 3]`'s `Vector` impl.
-- **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}::keygen'` to `admin/prove`'s x86_64 `MlKem` extraction.
+- **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}'` to `admin/prove`'s x86_64 `MlKem` extraction and run `admin/prove lean Rind.X86_64.MlKem.Funs`. Starting from only `::keygen` fails separately with a missing trait implementation during export.
 - **Workaround:** `admin/prove` starts the ML-KEM family extraction from `DecapKey::keygen_mitigated`, `DecapKey::decaps_mitigated`, `DecapKey::parse_mitigated`, `EncapKey::parse_mitigated`, and `EncapKey::encaps_mitigated` on both assembly targets. These methods take the `Params` instance as an argument.
 - **Reported:** [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642).
-- **Goes when:** Aeneas translates `UnwindSafe`'s and `RefUnwindSafe`'s built-in impls, as unit instances; the proofs may then start from the impls.
+- **Fork:** [kixel-ai/aeneas](https://github.com/kixel-ai/aeneas/pull/1) filters both markers alongside `Send` and `Sync`. With this patch the x86_64 extraction emits the concrete `MlKem768` instance. Rind still needs pinned release binaries for both Linux targets, Apple Silicon and Windows x86_64.
+- **Goes when:** the pinned translator handles both markers and the proofs start from the concrete impls.
 
 ### Aeneas emits slice inequality only when reached
 

@@ -53,7 +53,8 @@ and the lemmas Mathlib and Aeneas prove:
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
+| Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
+| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and rind's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/{Simd,Argon2Simd}.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -136,6 +137,23 @@ and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
 execution with matching public inputs.
 
+Every `#check_witness` checks the statement boundary. The witness module's
+`#print axioms` handler also checks theorem pins without witnesses, including
+ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
+`Rust.lean` and each architecture's `AssemblyBoundary.lean`. The check follows
+structure fields, types and definitions visible in Lean's environment and
+rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
+use VG for checked equivalences. The separate axiom pins still include
+per-routine FFI assumptions whose types reference VG.
+
+`Rind/Leakage.lean` describes the assembly inputs and public observations
+without the functional postconditions. `Rind/VgLeakage.lean` and
+`Rind/VgGcmLeakage.lean` relate the hashes, authentication results and
+prepared GCM context to the registered constant-time proofs.
+`Rind/Program.lean` specializes generators that read constants from VG
+specifications. Lean checks that the resulting instruction trees are
+definitionally equal to the ones in the registrations.
+
 The guard records the witness and the opaque calls it assumes return. For SHA-1
 and Ed448 it pins the opaque routines to a concrete compression model and the
 portable implementation, respectively. Argon2 pins the allocator outcome for
@@ -157,21 +175,19 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | audited | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | unaudited | BAIF's [Subtle contract](curve25519-dalek/ForHumans/Specs/External/Subtle/Contract.lean) | `RustAx.subtle` | Trust Choice conversions and logic, equality, conditional operations and CtOption construction. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
 | unaudited | BAIF's [Zeroize contract](curve25519-dalek/ForHumans/Specs/External/Zeroize/Contract.lean) | `RustAx.zeroize` | Trust the default value, array elements, remaining iterator elements and clearing vectors. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
+| unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call` | Trust the closed `Linked` table, entry layouts, permitted changes and readback. Review each `ManualLinked` extern mapping against Rust. `admin/prove lean` regenerates `AssemblyLinked` from checked Rust operands and program registrations and checks `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
+| unaudited | Rust calls to Lean-verified assembly | `X86_64/Abi::sysv_x86_64_call` | Trust the closed `Linked` table, entry layouts, permitted changes and readback. Review each `ManualLinked` extern mapping against Rust. `admin/prove lean` regenerates `AssemblyLinked` from checked Rust operands and program registrations and checks `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/RsaMont`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nSha3` | published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nAes`, `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
 | unaudited | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
 | unaudited | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
-| unaudited | the six Rust calls to x86_64 vpaes | `X86_64/VpaesFfi`, `X86_64/VpaesModesFfi` | The System V bindings supply the register arguments, stack space, statics, buffer permissions, key layout and returned bytes. Lean checks the assembly's schedule, block, CTR32 and CBC results and memory effects. The byte checks cover the Linux routines, relocations and statics and compare Apple's copies. |
-| unaudited | the Rust call to x86_64 SSSE3 GHASH | `X86_64/GhashSsse3Ffi` | `ghash_ffi` binds the nonempty call to the System V arguments, aligned table and statics, input, writable state and returned bytes. `X86_64/GhashSsse3` proves the assembly computes SP 800-38D and preserves the rest of memory. `X86_64/GhashSsse3Table` proves the Rust constructor. The byte checks cover the Linux routine, relocations and statics and compare Apple's copy. |
-| unaudited | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
 | unaudited | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | unaudited | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, both SHA-256 routines, x86_64 constant-time comparisons, ML-DSA pointwise multiplication and accumulation, SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MixAddP256`, `Aarch64/Generated/MixAddP384`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgChaCha20`, `Aarch64/Generated/VgChaCha20Poly1305`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgSha512`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/ChaCha20Ssse3`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/CompareFixed`, `X86_64/Generated/MixAddP256`, `X86_64/Generated/MixAddP256Alt`, `X86_64/Generated/MixAddP384`, `X86_64/Generated/MixAddP384Alt`, `X86_64/Generated/MlDsaAccL4`, `X86_64/Generated/MlDsaAccL5`, `X86_64/Generated/MlDsaAccL7`, `X86_64/Generated/MlDsaPointwise`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgChaCha20`, `X86_64/Generated/VgChaCha20Poly1305`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
-| unaudited | the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64) | `X86_64/ChaCha20Poly1305` | `one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies |
-| unaudited | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
-| unaudited | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
+| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgChaCha20`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgSha512`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgChaCha20`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
 
 BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) `RustAx.alloc` is a theorem over Aeneas's slice iterator. `Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.
+
+The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secret independence relying on it stays at `?`. The functional refinements do not import the observer, but still import the unaudited source models under `verified-garbage/`.
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
@@ -202,9 +218,10 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 **Compiled-code trust**
 
-`admin/ledger` checks the listed constructs in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
+`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
 
 - `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
+  - `Rind/Sha3.lean`: `rind.spec.compile_squeeze`
   - `Rind/SpecTest/Keccak.lean`: `Spec.MLKEM.compile_G`, `Spec.MLKEM.compile_H`, `Spec.MLKEM.compile_J`, `Spec.MLKEM.compile_PRF`, `Spec.MLKEM.compile_decapsKeyCheck`, `Spec.MLKEM.compile_sampleNTT`, `Spec.SHA3.compile_sha3_256`, `Spec.SHA3.compile_shake128`, `Spec.SHA3.compile_shake256`, `rind.spec.compile_permutation`
 - `@[implemented_by]` overrides, with the theorem equating each in strict scope:
   - `Rind/AesInverse.lean`: `rind.vale.invSbox` (`rind.vale.invSbox_eq_invSboxFast`)
@@ -299,7 +316,7 @@ the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
-model of. `X86_64/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
+model of. `{X86_64,Aarch64}/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
 because the translation leaves `crate::low` opaque. `X86_64/FunsExternal`
 takes each `Curve::oid` from DER's own translation.
 
@@ -934,8 +951,9 @@ ELF-to-RindIsa decoder.
 `Rind.AArch64` and `Rind.X86_64` instructions, encoders and semantics as
 the assembly proofs. [The ELF reader](../admin/drop-glue) requires unique
 whole-section definitions. It compares both sections with `rind-asm rust`,
-including alignment, return bytes and the two x86_64 message relocations.
-It resolves the mask by the relocation's symbol-table index, checks that
+including alignment, return bytes and the x86_64 message's one relocation,
+which loads its mask. The message calls nothing. The reader resolves the
+mask by the relocation's symbol-table index, checks that
 `.rodata.cst16` is allocated and read-only, and compares the selected
 16 bytes. Local names can repeat.
 [The regression test](../admin/test-rust-mask) redirects that index between
@@ -952,23 +970,21 @@ little-endian halfword and proves equality to SymCrypt's
 
 The proofs assume the shared ISA models, correct ELF extraction and
 linking, disjoint valid buffers and stack, ABI alignment and a public
-return path. The x86 copy can write its 128-byte System V red zone. The
-x86 message destination is 16-byte aligned. Its GOT call precedes every
-message read. The external contract requires `memset(out, 0, 512)` to
-return with a public trace and preserve the ABI. The model checks the
-arguments and write permission, clears the destination, clobbers volatile
-state and records the GOT slot, return slot and destination. The proof
-covers the standalone release symbols up to the ABI return. Copies inlined
+return path. Both x86 programs are leaves that can write their 128-byte
+System V red zone. The x86 message destination is 16-byte aligned. Rust
+fills it with a vector that is not one repeated byte, so the compiler
+emits inline stores instead of a call to the C library's `memset`. The
+proof covers the standalone release symbols up to the ABI return. Copies inlined
 elsewhere in the crate, call-site binding, downstream LTO and timing outside
 VG's leakage model remain out of scope.
 
 ### Calibration
 
 On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), checking the five
-files sequentially with warm imports took 27.74 s wall time and 2,045,992
-KiB peak RSS. The shared ISA programs occupy 88 lines. The proof files
-total 1,002 lines including comments and axiom pins (142 common, 249
-AArch64, 468 x86_64 and 143 for the bridge). This excludes the shared
+files sequentially with warm imports took 9.94 s wall time and 2,133,672
+KiB peak RSS. The shared ISA programs occupy 89 lines. The proof files
+total 885 lines including comments and axiom pins (142 common, 251
+AArch64, 349 x86_64 and 143 for the bridge). This excludes the shared
 ISA definitions and release builds. To repeat from `proofs/` after both
 scoped checks, run the following in the prove shell.
 
@@ -1070,17 +1086,32 @@ contracts instead use explicit register and stack bindings. The driver
 checks the expected raw contract, including the CRT stack gap.
 
 `admin/vg-bridges` checks Rust declarations against `VG.Sig.rust` and
-renders `Rind/<Arch>/Generated/Vg*.lean`. The functional FFI axioms relate
-opaque calls to memory reads and writes in those contracts. The generator,
-the Rust memory and ABI interpretation, CPU tokens, accessible disjoint
-buffers, and stack and scratch space remain trusted. Rust quotes pin
-dispatch, cache behavior and conversions. Dispatch variants share a bridge
-only when their contracts agree. The wrappers prove their result lemmas
-from these bridges, including the cached ML-KEM hash premise and the RSA
-length and precomputation premises. The generated modules import only
-Aeneas translations and VG specifications. The proof closure stays in the
-driver. `admin/prove lean` compares the generated files in both directions,
-including obsolete files, and `admin/ledger` rejects hand-written VG axioms.
+renders `Rind/<Arch>/Generated/Vg*.lean`. Most VG calls still use
+routine-specific FFI axioms. ChaCha20-Poly1305 instead uses the shared ABI
+rule for each target. `Generated/VgLinked.lean` fixes the register and stack
+locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
+The generated interface binds the opaque Rust call
+to the program, register and stack arguments, Rind memory layout, frame
+and result reads. Each conditional theorem needs an execution of that
+program satisfying the checked contract. The two ABI rules remain
+unaudited. Their types pass `#check_spec_boundary`.
+
+The ordinary proofs take this execution evidence only as far as `Seals`
+and `Opens`. Each target's generated `VgAeadAudit.lean` matches the program
+to the registration's `printed` proof and applies its `functional` proof.
+`ChaCha20Poly1305Audit.lean` supplies that evidence to the wrapper and
+dispatch theorems, and `Axioms.lean` checks the closed results and witnesses.
+The generated interfaces import only translations and specifications,
+plus the shared ABI and layout definitions and the target and program
+definitions for ChaCha20-Poly1305. `admin/prove lean` checks the latter
+interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
+nanoda replay. It compares the generated files in both directions,
+including obsolete bridges. `admin/ledger` rejects hand-written VG axioms.
+
+Rust quotes pin dispatch, cache behavior and conversions. Dispatch
+variants share a bridge only when their contracts agree. Wrapper proofs
+also discharge the cached ML-KEM hash premise and RSA length and
+precomputation premises.
 Run `admin/upstream verified-garbage` and then
 `admin/import-vg-models --check .tmp/upstream/verified-garbage` to compare
 both the sources and the pins. Omit `--check` to refresh them.
@@ -1136,10 +1167,8 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include the [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
-and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
-`negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
-reuse the unmarked `movZero`.
+The [21 unmarked `bn_mul_mont` forms](https://github.com/kixel-ai/rind/issues/2107)
+include `movZero`, which the release Rust programs also use.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1230,14 +1259,14 @@ RFC 8032 specs, `VerifiedGarbage.Spec.X25519` and
 contracts `Rind/X86_64/VgCurve25519.lean`'s proofs use, and
 `VerifiedGarbage.Spec.Pbkdf2.Generic` with the hash and HMAC specs it imports,
 which `Rind/VgPbkdf2.lean` proves rind's and `Rind/Aarch64/VgPbkdf2.lean`'s
-proofs use. It also holds VG's FIPS 204 spec, `VerifiedGarbage.Spec.MlDsa`,
-which rind's ML-DSA theorems are to state, though rind runs none of VG's
-ML-DSA code: [the spec tests](#the-spec-tests) run it as they run
-rind's own transliterations, and `Rind/VgSha3.lean` proves the SHAKE128 and
-SHAKE256 it imports are `Rind/Sha3.lean`'s sponge.
+proofs use. Rind's ML-DSA theorems and [spec tests](#the-spec-tests) use
+`Rind/MlDsaSpec.lean`, adapted from the vendored FIPS 204 transcription
+with Rind's SHAKE functions. `Rind/VgMlDsa.lean` proves agreement for
+framing, key generation, signing and verification at every loop bound,
+using the SHAKE equivalences in `Rind/VgSha3.lean`.
 For ML-DSA-44, ML-DSA-65, and ML-DSA-87, `Rind/MlDsaRounding.lean` proves
 that the coefficient functions in s2n-bignum's AVX2 and NEON postconditions
-for decomposition and hint use agree with VG's Algorithms 36 and 40.
+for decomposition and hint use agree with FIPS 204 Algorithms 36 and 40.
 `Rind/<Arch>/MlDsaRoutines.lean` composes these results with the extracted
 NEON and AVX2 wrappers, including aarch64's copy before in-place hint use. The scalar
 lemmas also cover the integer rounding formula in key generation (Algorithm
@@ -1247,6 +1276,16 @@ the 4, 5, or 7 rows of each parameter set, writes the rows' summed pointwise
 products times `2^-32` mod `q`, within `q - 1` in magnitude, when the first
 input's coefficients are within `q - 1` and the second's within `9q - 1`.
 Both targets allow the two shared inputs to overlap.
+The generated ML-DSA accumulation theorems and the x86_64 pointwise product
+instantiate `aapcs64_call` or `sysv_x86_64_call` in `Rind/<Arch>/Abi.lean`.
+`Generated/AssemblyLinked.lean` uses `assembly_call%` to derive the opaque
+call, registered program, entry, frame and readback from the same `Binding`
+used to check the theorem. The two architecture rules import these tables
+and the layouts independently of the execution proofs. `ManualLinked`
+isolates the remaining hand-written extern calls in each `Abi.lean`.
+The execution proof supplies the frame and arithmetic result. Only coefficients
+inside each borrow are related to machine memory, as `accSum_congr` suffices
+to transfer the sum without assumptions about adjacent memory.
 `Rind/X86_64/MlDsaPointAsm.lean` and `Rind/Aarch64/MlDsaAccAsm.lean`
 prove the three blocks on each target with one induction over the rows
 inside a 16-iteration loop. Each iteration writes 16 coefficients
@@ -1260,7 +1299,7 @@ and bound. The four AVX2 proofs require 32-byte alignment, preserve RCX
 and write only the 1024-byte output. `admin/assembly-wrapper-bindings`
 reads the registers and alignment from Rust. The product loads all of
 `POINTWISE_QDATA` and the accumulations load the first 64 bytes of `QDATA`,
-with the two vectors reversed. `registered_tables` in `MlDsaPointBinding.lean`
+with the two vectors reversed. `registered_tables` in `MlDsaPointBridge.lean`
 checks the registered words against s2n-bignum's constants, and
 `MlDsaRoutines.lean` checks the translated arrays. `admin/prove lean`
 compares the instructions and table prefixes against the Linux release
@@ -1301,10 +1340,10 @@ vector accesses, and AVX2's memory forms of VPBROADCASTD and VPERMQ.
 `Rind/X86_64/MlDsaVerifyFips.lean` proves ML-DSA verification on each target
 for each parameter set: `verify_mu_44`, `verify_mu_65`, and `verify_mu_87`
 show `mid::mldsa::verify_internal`, given `μ`, accepts exactly when the public
-key and signature have their encoded lengths and VG's `verifyMu` (Algorithm
+key and signature have their encoded lengths and `verifyMu` (Algorithm
 8 from `μ` on) returns `some true`; `verify_internal_44`, `_65`, and `_87`
 state the same against `verifyInternal`, for `μ` computed from the public
-key and the formatted message. Each holds for any bounds within which VG's
+key and the formatted message. Each holds for any bounds within which
 `ExpandA` and `SampleInBall` finish, since rind's rejection loops read
 SHAKE's unbounded output, and whatever the bounds for a signature of the
 wrong length or one that fails the checks needing no sampling (`SigShapeOk`:
@@ -1340,7 +1379,7 @@ closed form of `RejNTTPoly`; `MlDsaPack.lean` `pkDecode`'s `t1` and
 of a key holding its bytes and `tr = H(pk, 64)`, which `new_spec` shows
 `PublicKey::new` returns for an encoding of the parameter set's length, is
 FIPS 204's `ML-DSA.Verify` (Algorithm 3): it accepts exactly when the
-context has at most 255 bytes (`formatMessage`), the signature its length,
+context has at most 255 bytes (`formatPure`, proved equivalent to VG’s `formatMessage` in `Rind/VgMlDsa.lean`), the signature its length,
 and `verifyInternal` of the formatted message accepts. Aeneas cannot
 translate a parameter set's `Params` impl, so each theorem takes it as an
 argument that `IsSet` and `IsImpl` describe, a hand model of the `params!`
@@ -1354,7 +1393,7 @@ and `verify_87_returns` state the same with no bounds, as
 
 `Rind/X86_64/MlDsaKeygen.lean` proves ML-DSA key generation:
 `keygen_44`, `keygen_65`, and `keygen_87` show `mid::mldsa::keygen` writes
-exactly the public and private keys VG's `keyGenInternal` (Algorithm 6)
+exactly the public and private keys `keyGenInternal` (Algorithm 6)
 returns for the seed `ξ`, for any bounds within which its `ExpandA` and
 `ExpandS` finish, taking `RunsSha3`, `Mcdt::enter` returning, and `IsSet` as
 hypotheses. Beneath them, `keygen_spec` holds for any parameter set whose
@@ -1389,7 +1428,7 @@ sampler's own such lemma, proved by fixpoint induction (`dspec_induction`).
 
 `Rind/X86_64/MlDsaSignFips.lean` proves ML-DSA signing:
 `sign_mu_44`, `sign_mu_65`, and `sign_mu_87` show `mid::mldsa::sign_internal`,
-given `μ` and `rnd`, succeeds and writes exactly the signature VG's `signMu`
+given `μ` and `rnd`, succeeds and writes exactly the signature `signMu`
 (Algorithm 7 from `μ` on) returns, for a private key whose expanded
 polynomials `keygen` stored (`Holds`: `Â`, and `ŝ₁`, `ŝ₂`, and `t̂₀` in the
 NTT routines' domain), for any bounds within which its `ExpandA`,
@@ -1590,13 +1629,12 @@ wrapper with both callees, with and without the cached hash.
 `Rind/Aarch64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the
 aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, `Fn.sealWhole` and
 `Fn.openZero` at each variant (`seal_framed` and `open_framed` with the
-clearing of their stack and registers), through a generated axiom per wrapper in
-`low::aarch64::chacha20poly1305`, over VG's AEAD spec,
+clearing of their stack and registers), through generated theorems and
+`aapcs64_call` for `low::aarch64::chacha20poly1305`, over VG's AEAD spec,
 `VerifiedGarbage.Spec.ChaCha20Poly1305` with its ChaCha20 and Poly1305
 specs, which `Rind/VgChaCha20Poly1305.lean` imports and proves is
-`Rind/Spec.lean`'s, so a re-pin that changes the spec fails there. Each axiom
-states only what the wrapper returns, not VG's wipe of its stack scratch or
-what the routine may leak. The contracts they use, VG's
+`Rind/Spec.lean`'s, so a re-pin that changes the spec fails there. Each wrapper theorem states its returned result.
+Stack wiping and leakage are separate properties. The contracts they use, VG's
 `Spec/ChaCha20Poly1305/Contract.lean`, are vendored by `admin/import-vg-models`
 with the modules of VG's `Impl/` they need, so a re-pin that changes them
 fails `admin/import-vg-models --check`. The two leakage theorems in
@@ -1606,8 +1644,8 @@ seal and open over `Cosim.Progs`, VG's own `Prog` terms, and `vg-print` with
 `Rind/X86_64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the x86_64 AVX-512 IFMA routines the same way, VG's
 theorems `ScrubFn.seal_scrubbed` and `ScrubFn.open_scrubbed` at the `ifma`
 variant, which add the clearing of the routines' stack and registers to
-`Shared.seal_verified` and `Shared.open_verified`, through a generated axiom per wrapper in
-`low::x86_64::chacha20poly1305`.
+`Shared.seal_verified` and `Shared.open_verified`, through generated theorems and
+`sysv_x86_64_call` for `low::x86_64::chacha20poly1305`.
 
 ### The AArch64 Sail pilot
 
@@ -1641,14 +1679,17 @@ ADRP on the target page to satisfy the signed displacement bound.
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS, CSETM CC, MOV, MOVN,
-  MVN, LSRV, AND, ORR and EOR immediate, single-bit TST,
-  word BIC and EOR with LSR, vector MOVI, signed
+  flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
+  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS/CC/EQ, CSETM CC,
+  flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
+  LSRV, AND, ORR and EOR immediate, single-bit TST,
+  word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
   widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
-  loads with a register offset or
-  pre-decrement, byte stores with post-increment, D loads, post-indexed
-  Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
+  loads with a register offset, SP offset or pre-decrement, byte stores
+  with post-increment, SP-relative S loads, D loads, post-indexed
+  Q transfers, scaled register-offset LDR X and STR Q, scaled and
+  unscaled register-offset STR X, LD1 into any S lane,
+  SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
   and paired transfers through SP or x29, SP adjustments, paired saves
   and restores with writeback, the 16- and 128-byte frame
@@ -1664,6 +1705,54 @@ ADRP on the target page to satisfy the signed displacement bound.
   `lose` specifies. It appends no CPU access. Reusing 16 bytes with a push
   writes only the low eight. The upper eight retain the previous values
   or the replacements selected by the unknowns.
+
+[Block.lean](verified-garbage/ArmPilot/Block.lean) composes single-word
+refinements for straight-line RindIsa blocks (including embedded VG words)
+whose addresses need no expansion and whose instructions need no extra
+alignment premise or relocation. `vgBlock` embeds a VG execution while preserving x29.
+`directFunction` checks the emitted words
+through RET. `armCopy` applies it to the compiler's `ct_copy::<32>` image.
+Given a successful model execution, Sail reaches a related final state
+and appends exactly the model’s data addresses to its incoming trace.
+`armCopy_leakage` lifts a model constant-time proof and two successful
+runs to identical Sail address suffixes for that same image.
+[ArmSail.lean](Rind/Rust/ArmSail.lean) discharges the run, constant-time
+and return-link obligations using the copy contract.
+
+[Inputs.lean](verified-garbage/ArmPilot/Inputs.lean) composes finite
+prefixes of VG environment choices for any remaining input stream.
+Each call consumes four words. Releasing a frame consumes one mask and
+one value per eight bytes. Total correctness supplies a run for each
+stream, and constant time fixes the trace length across streams.
+[Sail.lean](Rind/Aarch64/Sail.lean) uses this bound for loop induction
+and constructs the stream while following linked RindIsa code.
+[SailTrace.lean](Rind/Aarch64/SailTrace.lean) recovers fetched PCs
+and expanded address traces from model observations.
+[VpaesSail.lean](Rind/Aarch64/VpaesSail.lean) applies these proofs to
+one-block VPAES encryption and decryption, including both calls and
+the shared loop entry. The image hypotheses specify fetched words,
+relocations and veneer destinations. Veneers are silent in the PC trace.
+[SailImage.lean](Rind/Aarch64/SailImage.lean) composes RindIsa block
+certificates, including shared entries and exits. Each block still needs
+a proof that its words are supported and preserve unused inputs.
+
+[VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
+including scoped frames, BLR dispatch and fetched alignment NOPs.
+[VgLinked.lean](Rind/Aarch64/VgLinked.lean) requires an aligned stack
+and tables that remain readable and unchanged under writes to the
+caller's writable regions and the maximum stack footprint. The execution
+witness chooses zero release masks. [VgDispatch.lean](Rind/Aarch64/VgDispatch.lean)
+uses the observed target to select a callee. [VgWords.lean](Rind/Aarch64/VgWords.lean)
+relocates table offsets when constructing the data trace.
+
+[VgRoutines.lean](Rind/Aarch64/VgRoutines.lean) applies
+[VgContracts.lean](Rind/Aarch64/VgContracts.lean) to the registered VG
+contracts, including SHA-512. Each result assumes a linked image matching
+that source and a fetched return. The registry guard checks instruction
+and control forms independently of placement. The theorems construct
+executions with identical fetched PCs and expanded addresses for public-equivalent
+inputs. They leave image placement, arbitrary veneer behavior and the
+foundation marks open.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
@@ -1693,6 +1782,11 @@ preserve the link and other registers, and add no data accesses.
 The projection assumes `AArch64_BranchAddr` leaves every target unchanged,
 as when instruction address top-byte ignore is disabled. It excludes
 guarded pages, GCS and pointer authentication.
+`callMismatch` in [Witness.lean](verified-garbage/ArmPilot/Witness.lean)
+shows why an arbitrary successful VG execution cannot be lifted through
+calls. With all unknowns zero, an empty callee returns with x30 zero in VG.
+Executing BL at address zero and then RET in Sail leaves x30 equal to four.
+A caller proof must account for the choice of unknowns at each call.
 
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
 and ADD placeholders in a single-instruction block at any starting offset.
@@ -1778,7 +1872,8 @@ the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
 operations including register extension, bit masks, polynomial products,
-MixColumns, table lookup, doubling multiplies and SHA rounds. The proofs
+MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1,
+SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../admin/sail/LICENSE) covers the snapshot and
@@ -2105,8 +2200,9 @@ none, do not.
   Its addresses and branches depend only on the pointers and length, even
   for an arbitrary initial accumulator. Starting from zero, the accumulator
   stays below 256. Both blocks return zero exactly for equal inputs over
-  the compared length. `CompareBinding.lean` binds the register pairs and
-  the byte reads to the Rust arguments and the low byte to the `u8` result.
+  the compared length. `CompareBinding.lean` binds the register pairs.
+  `CompareBridge.lean` binds the byte reads to the Rust arguments and the
+  low byte to the `u8` result.
 
 - `Rind/Aarch64/BignumEqCt.lean` proves `VG.ConstantTime` for s2n-bignum's
   `bignum_eq` inline block, `RindIsa/AArch64/BignumEq.lean`, through its
@@ -2144,9 +2240,9 @@ none, do not.
   memory and return zero exactly on equality, and the byte loop keeps
   its accumulator below 256 when initialized to zero. The fixed block
   may change RAX, RCX and arithmetic flags. The loop may also change RDI,
-  RSI, RDX and R8. `CompareBinding.lean` maps the Rust arguments and
-  results to the registers, and the layout shares the loop's `cmp`/`je`
-  header to reproduce the emitted bytes.
+  RSI, RDX and R8. `CompareBinding.lean` maps the fixed block's operands to
+  registers. `CompareBridge.lean` does the same for the byte loop. The
+  layout shares the loop's `cmp`/`je` header to reproduce the emitted bytes.
 
 - `Rind/Aarch64/MixAsm.lean` proves the complete inline P-256 and P-384
   mixed additions execute with an address trace determined by x0–x2 and SP.
@@ -2269,8 +2365,8 @@ none, do not.
   output is the input, fewer than 2^62 bytes, the AAD fewer than 2^63, the
   data block's counter word zero, the stack pointer 16-byte aligned, and the
   regions the routine reads and writes apart as the wrappers pass them.
-  `Rind/Aarch64/ChaCha20Poly1305.lean` restates them as axioms about the
-  wrappers `seal_aws_lc` and `open_aws_lc`.
+  `Rind/Aarch64/ChaCha20Poly1305.lean` applies `aapcs64_call` to prove the
+  wrapper theorems for `seal_aws_lc` and `open_aws_lc`.
 
 - `Rind/Aarch64/ChaCha20Poly1305Named.lean`, `ChaCha20Poly1305Poly.lean`,
   and `ChaCha20Poly1305Ad.lean`: parts of that proof.
@@ -2383,7 +2479,7 @@ none, do not.
   `n`, the rest of memory unchanged, and the registers AAPCS64 makes the
   callee keep, with `x29`, as they were. Each also states the program's
   constant time and a state `KernelPre` holds of (`witness_pre`), and
-  `Rind/Aarch64/AesGcm192.lean` restates them as axioms of the wrappers.
+  `Rind/Aarch64/AesGcm192.lean` uses the shared AAPCS64 rule to prove the wrapper contracts.
 
 - `Rind/X86_64/Taint.lean`: `constantTime_of_check`, the same check for
   rind's x86_64 model. It tracks CF apart from ZF, SF, and OF, since `dec`
@@ -2614,7 +2710,9 @@ none, do not.
   stores and tail setup by induction over the four-block groups. It
   proves the exact RFC 8439 XOR and System V frame through stack
   restoration and supplies an entry witness. `ChaCha20Ssse3Binding.lean`
-  binds that theorem and trace to the in-place Rust call.
+  binds that theorem and trace to the in-place Rust call. The System V
+  rule fixes the graph execution relation and its start label. The
+  caller proves the slice fits a Rust object.
 
 ### The AVX-IFMA re-encoding
 
@@ -3414,7 +3512,8 @@ every 64-byte input block and its eight chaining words.
 Both proofs state their contracts in Aeneas's array and slice types for the
 kernel entry points. The opaque bodies use hand models whose Rust quotes
 `admin/prove` checks and SIMD intrinsic models checked against the CPU.
-The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
+Both models read their round constants from Aeneas's translations. The
+AVX2 model also calls the translated transpose and arithmetic helpers.
 `Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
 The padding and the callers that select and group lanes are SLH-DSA's
 multilane glue, which the SLH-DSA proofs below cover.
@@ -4174,11 +4273,10 @@ on every matrix input and diverging without failing or panicking otherwise. `mul
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
 loops to the same terms. On x86_64 and aarch64 it covers both of `kpke_keygen`'s bodies
 for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) on x86_64,
-or with SHA3 instructions that use the four-way hybrid (`HaveSha3::check`
-without `HaveSha3::check_fast`) on aarch64, runs
+or with SHA3 instructions (`HaveSha3::check`) on aarch64, runs
 `kpke_keygen_interleaved`, which squeezes each matrix row's three SHAKE128
-lanes in one four-way permutation beside the noise's SHAKE256 and `H(ek)`'s
-SHA3-256, and `kpke_keygen_interleaved_spec`
+lanes beside the noise's SHAKE256 and `H(ek)`'s SHA3-256. Apple runs the
+four lanes as two SHA3 pairs. `kpke_keygen_interleaved_spec`
 shows it returns what the plain body does, over
 `Rind/X86_64/MlKemKeygenRow.lean`'s specs (copied to aarch64) for each row's
 lanes.
@@ -4479,24 +4577,26 @@ The entry guard and random source are explicit hypotheses.
 
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
-`Rind/X86_64/Ed25519Ifma.lean`, stated in VG's RFC 8032 spec,
-`VerifiedGarbage.Spec.Ed25519`, over bytes as VG takes them, `bvs`. Each
+`Rind/X86_64/Ed25519Ifma.lean`. `Rind/VgEd25519.lean` proves the routines'
+specifications agree with Rind's RFC 8032 specification. It interprets
+extended coordinates in the affine group, checks canonical decoding
+including the sign of zero, and relates the reduced-challenge verification
+equation to the encoding of the computed point. Each theorem
 assumes `CurveIfma (some t)`, that the IFMA check returns a token:
 
 - `ed25519_generate_ifma`: the key pair's seed is the 32 drawn bytes, and a
   failed draw is refused;
 - `ed25519_from_seed_and_public_key_ifma`: a seed that is not 32 bytes is
-  refused, so is a public key that is not VG's `publicKey` of the seed, and
+  refused, so is a public key that is not `ed25519PublicKey` of the seed, and
   otherwise the key pair's seed is the seed;
-- `ed25519_sign_ifma`: the signature's bytes are VG's `sign` of the message
+- `ed25519_sign_ifma`: the signature's bytes are `ed25519Sign` of the message
   under the seed;
-- `ed25519_key_pair_public_key_ifma`: the public key's bytes are VG's
-  `publicKey` of the seed;
+- `ed25519_key_pair_public_key_ifma`: the public key's bytes are
+  `ed25519PublicKey` of the seed;
 - `ed25519_public_key_new_ifma`: a public key is refused unless it is 32
   bytes, refused if its low 255 bits are one of libsodium's seven small-order
   y-coordinates, refused unless it encodes a point of the group, and
-  otherwise its `verify` accepts exactly the signatures VG's `verify` accepts
-  with those bytes;
+  otherwise its `verify` agrees with `ed25519Verifies` for the decoded point;
 - `ed25519_key_pair_verify_ifma`: a key pair's public key verifies the same
   way.
 
@@ -4508,8 +4608,7 @@ which run rind's s2n-bignum decoding on every CPU. Each with a key pair
 assumes it came from those two constructors (`VgKeyPairOf`); the
 constructors and `ed25519_public_key_new_ifma` assume `Runs`, and
 `ed25519_public_key_new_ifma` also that the entry guard holds, which
-the theorems above take from `RunsSha512`. Unlike HOL Light's, VG's spec
-takes messages of any length.
+the theorems above take from `RunsSha512`. The IFMA theorems take messages of any length.
 
 On x86_64 CPUs with AVX-IFMA and not AVX-512 IFMA, a key loaded from its
 bytes verifies on rind's re-encoding of VG's verification, in
@@ -4828,9 +4927,9 @@ the hand model leaves opaque as `KernelBuffersLow`; a pointer tag that sets
 bit 63, as Android's heap tags do, runs the four-way kernels, so the proofs
 cover either branch. With an AES-192 key, `stitched` runs rind's copies of
 aws-lc's eight-way kernels on cores with SHA3, whose tables have
-`eight_way`, and `Rind/Aarch64/AesGcm192.lean` restates rind's Lean
-theorems of them, `Rind/Aarch64/AesGcm8x192Kernel.lean`'s `enc_correct`
-and `dec_correct`, over the same
+`eight_way`, and `Rind/Aarch64/AesGcm192.lean` applies `aapcs64_call` to
+`Rind/Aarch64/AesGcm8x192Kernel.lean`'s `kernel_ok`, obtaining the
+wrapper contracts in the same
 vocabulary, AES-192 stated as s2n-bignum states the others
 (`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
 pyca/verified-garbage's (VG's)
@@ -4857,7 +4956,7 @@ holds at setup with only the entry and CPU checks in `RunsAesGcm`.
 `aes_gcm_clone_spec` still assumes that cloning preserves the invariant
 (`VgCellClones`). The model cannot observe `get` filling the cell through
 a shared reference.
-`Rind/Aarch64/VgAesGcmCt.lean` proves VG's constant-time contracts for the
+`Rind/Aarch64/VgAesGcmCt.lean` proves Rind's constant-time contracts for the
 three routines, which no theorem about rind's wrappers uses yet;
 `admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
 `ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
@@ -5127,25 +5226,22 @@ correspondence between these operations and the quoted intrinsics is trusted.
 The proof does not lift the binary or establish constant time. BINSEC checks
 a concrete SIMD-sized call with symbolic secrets on both architectures.
 
-On x86_64, `Rind/X86_64/ChaCha20Poly1305.lean`'s `seals` and `opens` prove
-them at every length, assuming `RunsSeal` or `RunsOpen` of that length.
+On x86_64, `Rind/X86_64/ChaCha20Poly1305Audit.lean`'s `seals` and `opens`
+prove them for the supplied AAD shorter than 2^63 bytes and messages
+within the counter limit, assuming `RunsSeal` or `RunsOpen` for that length.
 `check_seal` and `check_open` select VG's IFMA routines by CPU features and
 [message length](../ALGORITHMS.md#symmetric-cryptography). When the IFMA check
 declines VG and the SSE4.1 check passes, `one_pass` proves `OnePass` from
 `seal_sse_correct`, `open_sse_correct`, `seal_avx2_correct` and
-`open_avx2_correct`. The trusted SysV binding `one_pass_abi` requires the
-theorem for the selected program and uses the same result predicate,
-`Entry.Aead`. It trusts the wrapper's dispatch, argument layout and
-permissions, the static at its symbol and the returned slice and tag.
-The model of an Aeneas slice extends beyond Rust's object size limit.
-The binding extends the result contract to those abstract inputs too.
-When the
-IFMA check selects VG for the message length, the proofs use
-the theorems `vg_chacha20_poly1305_seal_ifma_spec` and
-`vg_chacha20_poly1305_open_ifma_spec` in `Rind/X86_64/VgChaCha20Poly1305.lean`,
-which project VG's checked contracts and from which `seal_ifma_spec` and
-`open_ifma_spec` prove the one pass computes RFC 8439's AEAD at every
-length, so the theorems earn VG's ?, unaudited, there. VG's open leaves zeros where the
+`open_avx2_correct`. The theorem `one_pass_abi` applies the shared
+`sysv_x86_64_call` rule to the selected program. Its `ManualLinked.aead` constructor
+binds the in-place pointers, static, stack space, returned slice and tag.
+The AAD must fit a Rust object and the message must fit the counter.
+When the IFMA check selects VG for the message length,
+`Rind/X86_64/VgChaCha20Poly1305.lean` derives the IFMA results from
+the two execution premises. `Rind/X86_64/ChaCha20Poly1305Audit.lean`
+discharges them in `seal_ifma_spec` and `open_ifma_spec`. Both proofs
+retain the unaudited mark. VG's open leaves zeros where the
 tag is wrong and aws-lc's the plaintext; the `mid` glue zeroes it either way.
 CPUs that fail the check and lack SSE4.1 run the separate ChaCha20 and
 Poly1305 passes. `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves that glue:
@@ -5172,7 +5268,7 @@ pyca/verified-garbage's SVE2 routines, on CPUs with SVE2, and its NEON
 routines, on CPUs without it at the lengths `seal_runs_vg` and
 `open_runs_vg` name (`SealsNeon`: 577 to 768 bytes and from 897;
 `OpensNeon`: 129 to 256, 449 to 576, 641 to 831, and from 961), in
-`Rind/Aarch64/VgChaCha20Poly1305.lean`:
+`Rind/Aarch64/ChaCha20Poly1305Audit.lean`:
 
 - `chacha20_poly1305_seal_sve2_spec` and `chacha20_poly1305_seal_neon_spec`:
   the data becomes RFC 8439 section 2.8's ciphertext, and the tag is its tag
@@ -5185,20 +5281,20 @@ They rest on the theorems `vg_chacha20_poly1305_seal_sve2_spec`,
 `vg_chacha20_poly1305_open_sve2_spec`, `vg_chacha20_poly1305_seal_neon_spec`,
 and `vg_chacha20_poly1305_open_neon_spec`, which project VG's checked contracts, and
 assume the CPU-feature check finds SVE2, or finds none, as the routine needs.
-No length bound is needed: VG's spec and `Rind/Spec.lean`'s both wrap the
-32-bit block counter, which the AEAD API stops short of.
+The caller proves the AAD fits a Rust object and the message fits the
+32-bit block counter. Together those bounds leave room for a disjoint
+layout of the buffers and stack.
 `Rind/Aarch64/ChaCha20Poly1305.lean` carries them to the AEAD API. CPUs
 without SVE2 run rind's structured copy of aws-lc's `chacha20_poly1305_armv8`
 at the other lengths, which `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 `ChaCha20Poly1305Open.lean` prove computes the AEAD, and
-`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time; the axioms
-`seal_aws_lc_spec` and `open_aws_lc_spec` restate the first two about its
-wrappers, and from them `chacha20_poly1305_seal_aws_lc_spec` and
-`chacha20_poly1305_open_aws_lc_spec` prove the one pass there, the open
-comparing the tag in constant time. `seals` and `opens` are `Seals` and
-`Opens` at every length, assuming `RunsChaCha20Poly1305`: the entry guard
-admits the call and the SVE2 check returns. The copy's axioms are of the bytes
-`admin/prove lean` checks in the Linux build, which `admin/apple-bytes`
+`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time. The theorems
+`seal_aws_lc_spec` and `open_aws_lc_spec` use `aapcs64_call` to transfer
+those executions to Rust. The open compares the tag in constant time.
+`seals` and `opens` establish `Seals` and `Opens` for a Rust-sized AAD
+and messages within the counter limit, assuming `RunsChaCha20Poly1305`.
+The entry guard admits the call and the SVE2 check returns. The programs
+are the ones `admin/prove lean` checks in the Linux build, which `admin/apple-bytes`
 checks Apple's build holds in any layout: each `.apple.s` body starts a Mach-O
 section of its own, whose alignment keeps its entry 64-byte aligned as on
 Linux.
@@ -5345,7 +5441,7 @@ fallback `bn_mul_mont_nohw` handles every width from two words to below
 `MontNohwProof.lean` proves its product, the probed `8k + 1088` byte frame
 and register restoration. Its leakage trace depends only on the five
 pointers, width and stack pointer. The scalar, four- and eight-way specs
-use wrapper axioms generated from the Lean theorems in
+apply `sysv_x86_64_call` to the execution theorems in
 `MontNohwProof.lean`, `Mul4xProof.lean`, `Mulx4xProof.lean`, `Sqrx8xInternal.lean`,
 and `Sqr8xInternal.lean`. `admin/apple-bytes` verifies all these routines
 except `bn_mulx4x_mont`, whose Apple object carries an attribution string
@@ -5391,9 +5487,8 @@ Both primes must be odd, p of 1017 to 4096 bits (128 to 512 bytes), q of
 RFC 8017's `CrtRelations`, which imply the reduced exponents and inverse
 fit their primes. Primality is unchecked. Unequal widths work because the
 exponent checks use each prime's own width and the CRT uses the wider one.
-Where
-`IfmaCrt::new` sets VG's CRT up, its values are
-`VG.Spec.Rsa.privatePrecompute`'s (`IfmaCrtInv`). It holds given that
+The Montgomery table set by `IfmaCrt::new` satisfies `CrtTable`, which
+`CrtTable.toVg` relates to VG's precomputation. `IfmaCrtInv` holds given that
 `HaveAvx512ForRsa`'s CPU check returns, for AVX-512 IFMA
 (`IfmaCheckReturns`), and `MontProducts` at the wider prime's
 width. Below it, the file proves
@@ -5532,15 +5627,24 @@ stated within that constructor's post, for every key it returns.
 
 - every target: the DER readers in `Rind/Der/PanicFree.lean`, SEC 1,
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
-- x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
-  PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
-  and DER verification under them, with SHA-256, SHA-384, or SHA-512 on each
-  curve (`Rind/X86_64/EcdsaPanicFree.lean` states those whose hash is another
-  curve's); Ed25519 public keys and verification under
-  them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
-  keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
-  under them; RSA verification with any loaded key by PSS with any salt length
-  and by each `verify::legacy` algorithm; RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
+- x86_64, aarch64 and armv7 share `EcdsaPanicFree.lean` for P-256,
+  P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
+  SEC 1 and agreement with any peer encoding. Direct ECDSA key-pair
+  loading from a scalar and public key, PKCS#8 or SEC 1 covers
+  `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
+  ECDSA verification under a key returned by `PublicKey::new` covers
+  fixed and DER signatures with SHA-256, SHA-384 or SHA-512 on every
+  curve. The armv7 P-384 agreement uses the scalar
+  bound established by key loading. Its SHA-2 messages also fit a
+  32-bit slice, as do the other armv7 curves' and RSA's;
+- x86_64, armv7 and portable cover RSA public keys from PKCS#1, SPKI and
+  components, PKCS#1 v1.5 and PSS verification with SHA-256, SHA-384 or
+  SHA-512, PSS with any salt length and each `verify::legacy` algorithm.
+  The verification theorems take a loaded key. On x86_64 and portable,
+  the SHA-256 theorems also start at the PKCS#1 and SPKI parsers;
+- x86_64, in `Rind/X86_64/PanicFree.lean` and its imports, also covers
+  Ed25519 public keys and verification under them on every CPU tier,
+  X25519 agreement, RSA key pairs from PKCS#8 and PKCS#1, AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
@@ -5556,18 +5660,16 @@ stated within that constructor's post, for every key it returns.
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
-- the portable backend covers RSA public keys, the same RSA verification
-  as x86_64, and SLH-DSA verification in `Rind/Portable/PanicFree.lean`.
+- the portable backend also covers SLH-DSA verification in
+  `Rind/Portable/PanicFree.lean`.
   `Rind/Portable/MlKem.lean` covers ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
   encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 opening; in `Rind/Armv7/Rsa.lean`, RSA verification with
-  any salt length and by each `verify::legacy` algorithm; and in its copy of
-  `EcdsaPanicFree.lean`, ECDSA public keys and verification with another
-  curve's hash, all for messages under 2^32 bytes;
+  XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
+  and the shared `RsaDispatch.lean`;
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
@@ -5576,11 +5678,23 @@ The following proofs also cover the outer key encodings and dispatch.
 - `Ed25519Keys.lean` covers SPKI and PKCS#8 on x86_64 (including IFMA),
   aarch64, armv7, both portable limb widths and ESP32-S3. On the last
   three, `Ed25519.lean` also covers public key parsing and verification.
-  `X25519Agreement.lean` covers PKCS#8 on all but ESP32-S3.
+  `X25519Agreement.lean` covers scalar and PKCS#8 loading on all but ESP32-S3.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
+- `X448.lean` covers scalar and PKCS#8 loading and agreement on x86_64
+  and aarch64. The translated PKCS#8 loader also checks a supplied
+  public key. On x86_64, `Ed448Keys.lean` covers raw public keys, SPKI
+  and verification with any message and signature under a key returned
+  by `PublicKey::new`, given the point proof's IFMA dispatch contract.
+- On x86_64, `RsaOaepLoad.lean` covers all five RSA-OAEP loaders,
+  encryption and decryption. The operations inherit the hash bound on
+  the label, the key and Montgomery product hypotheses and, for decryption,
+  the CRT and CPU conditions of `RsaOaepApi.lean`. Decryption requires
+  BMI2 and ADX. Without IFMA it also requires 16 or 32 words for the
+  larger prime and the `NoRsazPair` condition. The ciphertext is arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64 and 64-bit portable.
-  `EcdsaPublicKey.lean` covers SPKI on x86_64, aarch64 and armv7.
+  `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
+  every curve and digest pairing on x86_64, aarch64 and armv7.
   `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
   Both wrappers model the descriptor projection and call the translated
   SPKI reader. The ledger lists the files with their Rust quotes,
@@ -5600,13 +5714,8 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-Outstanding corollaries include X448 agreement, armv7 NIST key loading
-and agreement and armv7 RSA key loading and SHA-256 verification. X448
-PKCS#8 and Ed448 public key parsing and verification still need their
-outer entry points. The x86_64 RSA-OAEP loaders, encryption and
-decryption and the standard RSA statics `PKCS1_SHA384`, `PKCS1_SHA512`,
-`PSS_SHA384` and `PSS_SHA512` need `PanicFree` corollaries. Aarch64 RSA
-and its signing-key dispatcher depend on the related quests.
+The aarch64 RSA corollaries and signing-key dispatcher await the
+aarch64 RSA proofs and the dispatcher's other constituent loaders.
 
 ## The portable backend
 
@@ -5781,6 +5890,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 
 ## Layout
 
+- [Foundations/Isa/](Foundations/Isa/README.md) holds the unaudited x86_64
+  leakage observer and the Linux x86_64 encoding check.
+- [Rind/X86_64/Kraken/](Rind/X86_64/Kraken/) holds the refinement proofs,
+  including SIMD steps and both inline comparisons.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
@@ -5838,7 +5951,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
-  cannot translate. Its composed GCM loop groups up to 24 whole 128-byte
+  cannot translate. Aeneas translates `HwKey::round_keys`, `Clmul::power`,
+  `ghash::byte_reverse` and `Clmul::mul_h`. The round proofs use `readKeys_eq` to expose the
+  translated slice as a list for all three key sizes.
+  Its composed GCM loop groups up to 24 whole 128-byte
   chunks and calls the translated CTR driver, including on the remainder.
   `Rind/X86_64/AesNohwCbcModel.lean` models CBC iteration and chaining
   over the translated packing, rounds and unpacking.
@@ -6138,7 +6254,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `sec1::hybrid` and each curve's `PublicKey::decompress`, with each curve's own
   hash and, as `public_key_new_fixed` and `public_key_new_asn1`, any other;
   `Rind/X86_64/EcdsaPanicFree.lean`, on both targets and armv7: that
-  verification with another curve's hash never panics;
+  key loading, agreement, SPKI parsing and verification with any of
+  the three hashes never panic under their entry-point hypotheses;
   `Rind/X86_64/P256Decompress.lean` and `Rind/X86_64/P384Decompress.lean`, on
   both targets: that `from_x962_compressed` returns the point SEC 1's
   decompression names, or an error when there is none.
@@ -6242,6 +6359,17 @@ Beyond Lean's kernel:
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's.
 - That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics
   compute what their instructions do beyond the inputs they are tested on.
+  For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
+  PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
+  `c2e575ac`. Only the pure definition is imported. The lane selectors
+  agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
+  by inspection. `Rind/Aarch64/GhashPmull.lean` proves agreement with
+  ArmPilot's `PolynomialMult`. This still trusts `admin/import-sail`'s
+  replacement of the ASL loop by a fold and leaves decoding unchecked.
+  The vector and fuzz drivers compare PSHUFB at all three widths and Arm
+  TBL against Rust byte indexing. They also observe the SSE2 AES register
+  load, mask packing and store separately so two reversed operations cannot
+  cancel. These comparisons check memory order, not instruction decoding.
   `admin/simd-vectors.rs` runs each x86_64 instruction on the checking
   machine's CPU, on every immediate it reads, zero and all-ones lanes, and
   random inputs from a fixed seed, and Lean checks each model gives the
@@ -6645,7 +6773,7 @@ instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
 and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
 `admin/prove spec-tests` runs a sample: a vector file
 of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's
-ML-KEM, and VG's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
+ML-KEM, and rind's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
 `prove` workflow's nightly `spec-tests` job samples nothing: it runs every
 vector the filters in `cases.rs` admit, and a budget of 64 random cases a
 test from the run's own seed, each of the driver's groups of sections on a
@@ -6660,11 +6788,40 @@ whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` 
 `admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
+The separate nightly `model-check` job runs `admin/prove model-check`.
+It translates the Rust dependencies of `Rind.SpecTest.ModelCheck`, links
+`model-check` and runs the same driver with `SPEC_TESTS_GROUP=models`.
+Both executables use `Rind.SpecTest.Framing` for line and binary requests.
+The core models stay with the specs and need no Rust translation.
+
+The `clmul` section compares the executable PCLMULQDQ and PMULL models
+with a Rust polynomial product. It covers every immediate byte on distinct
+lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
+through the binary server.
+
+The `layout` and `shuffle` sections test the AES and ChaCha20 register
+layouts and byte selectors. The `gcm-stream` section compares two updates
+and the final tag with rind's `Sealer`, including a split inside a block
+and input spanning the 192-block loop. It runs the stream model with the
+translated CTR and GHASH methods. On the same inputs, `gcm-kernels` checks
+AES-NI and bitsliced seal and open with a PCLMUL table. The `nohw-cbc`
+section tests chaining in both directions across partial and full batches.
+
+The `sha256-parallel` section checks four and eight independent chaining
+values and blocks against RustCrypto's `compress256`. The `table-rows`
+section checks point selection and RSA gather against Rust indexing. The
+`argon-block` section compares scalar and SIMD compression with a Rust
+implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
+RAM accessors and aligned Poly1305 word casts against Rust slice operations.
+These oracles use independent Rust references. GCM and CBC call rind
+directly. Linking the server translates the imported Rust families.
+Running a supplied server needs no translator.
+
 The `core` section, in the `rest` group, tests the standard-library models
 the translations call, `Rind/Core.lean`'s and `Rind/CoreLittleEndian.lean`'s,
 against a Rust oracle in `admin/spec-tests/src/core_models.rs`, which the
 release profile builds with `overflow-checks = true` so that a model's panic
-must match Rust's, on fixed and random inputs; it needs no Charon toolchain.
+must match Rust's, on fixed and random inputs.
 `admin/spec-tests/check-core-models` reads the models from the `.olean` files
 the build wrote, so no Lean syntax hides one. Its `coverage` check, which
 `admin/prove spec-server` runs, fails unless the oracle registers every
@@ -6743,8 +6900,7 @@ message schedule, transliterated, recurses without sharing, while FIPS
 180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s
 AES and GHASH and `Rind/S2nGcmAe.lean`'s GCM and key schedules, which their
-bridges prove are Vale's; and VG's specs but its FIPS 204 one,
-which `Rind/Vg*.lean` prove are `Rind/Spec.lean`'s. VG's FIPS 204 spec,
-which no spec of rind's restates, runs itself. Not run: `hkeysReqsPub`
+bridges prove are Vale's; and VG's specs,
+which the bridges in `Rind/Vg*.lean` relate to rind's. Not run: `hkeysReqsPub`
 and the P-256 and P-384 representation predicates, preconditions on a
 routine's state rather than functions of inputs that vectors exercise.

@@ -70,7 +70,7 @@ def witness : S where
   lo := 0
 
 theorem pre_witness : Pre witness := by
-  refine ⟨rfl,by decide,by decide,rfl,rfl,by decide,by decide,image_word 1024,?_,?_⟩
+  refine ⟨⟨rfl,by decide,rfl,rfl,by decide,by decide,image_word 1024,?_,?_⟩,by decide⟩
   · intro a ha
     simp only [List.mem_cons,List.not_mem_nil,or_false] at ha
     rcases ha with rfl | rfl | rfl | rfl <;> intro x hx hy <;>
