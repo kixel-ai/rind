@@ -3095,8 +3095,7 @@ aarch64_neon_items() {
 check_quote Aarch64/NeonModel aarch64_neon_items
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn one_block(' '    fn eight_blocks(' \
-        'fn mul8(' 'fn _mul_h(' 'fn _mul8(' "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \
+        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" 'fn neon_add(' \
         'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' 'fn to_u128(' \
         'const GF128_POLY_HI:' 'const GF128_POLY_CARRY_MASK:'
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
@@ -5131,7 +5130,7 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
     --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
     --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
-    --opaque 'crate::low::aarch64::ghash::_::add' \
+    --opaque crate::low::aarch64::ghash::neon_add \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched

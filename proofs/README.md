@@ -4893,10 +4893,11 @@ it is the Horner rule on the padded blocks, Vale's `ghash_LE`
 (`ghash_add_spec`): its `mul!` is the x86 Karatsuba step with the key's
 halves stored swapped, its `reduce!` the same reduction, and its eight-block
 loop the same sum of descending powers, the target-independent lemmas shared
-in `Rind/GhashSpec.lean`. `Rind/Aarch64/AesGcmModel.lean` models by hand
-what Aeneas cannot translate, the NEON transmutes, `Ghash::add`'s slice
-chunking, and the one-pass short path with its `Aggregate`, quoting the
-Rust. `Rind/Aarch64/AesGcmShort.lean` proves that `short` is Vale's
+in `Rind/GhashSpec.lean`. Aeneas translates `Ghash::add`'s PMULL loops and
+multiplications; `Rind/Aarch64/AesGcmModel.lean` models by hand what it
+cannot translate, the NEON transmutes, `neon_add`'s `as_chunks` call into
+aws-lc's NEON table, and the one-pass short path with its `Aggregate`,
+quoting the Rust. `Rind/Aarch64/AesGcmShort.lean` proves that `short` is Vale's
 `gctr_encrypt_LE` from the block after the counter block, and its tag GCTR
 from the counter block on `gcm_hash` of the AAD and the ciphertext
 (`short_spec`): its counter blocks are `inc32` of the counter block, its
