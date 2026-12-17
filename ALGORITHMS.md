@@ -457,8 +457,10 @@ including the proof and test inputs that differ from the shipped code.
 ### [SymCrypt](https://github.com/microsoft/SymCrypt)
 
 - **License** MIT
-- **Use** copied: its Lean SHA-3, SHAKE, and ML-KEM specifications from SymCRust
-- **Verification** rind's Lean proofs use the specifications for its SHA-3, SHAKE, and ML-KEM code.
+- **Use** copied: its Lean SHA-3, SHAKE, ML-KEM, and carry-less multiplication specifications from
+  SymCRust
+- **Verification** rind's Lean proofs use these specifications for SHA-3, SHAKE, ML-KEM, and the x86
+  GHASH product.
 
 ### [aws-lc]
 

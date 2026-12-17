@@ -151,10 +151,10 @@ pub struct VgKey {
 ```
 -/
 def VgCtxOf (key : low.x86_64.aes.HwKey) (vk : low.x86_64.aes_gcm_vg.VgKey) : Prop :=
-  vk.rounds = key.round_keys.2.1.length + 1 ∧
-  ∃ h, low.x86_64.aes_gcm.encrypt 0 key.round_keys.1 key.round_keys.2.1 key.round_keys.2.2 = ok h ∧
+  vk.rounds = key.splitKeys.2.1.length + 1 ∧
+  ∃ h, low.x86_64.aes_gcm.encrypt 0 key.splitKeys.1 key.splitKeys.2.1 key.splitKeys.2.2 = ok h ∧
     VG.Spec.Aes.bytesAt vk.ctx 0 256 = VG.Spec.Aes.bytesAt
-      (vgInitialContext (key.round_keys.1 :: key.round_keys.2.1 ++ [key.round_keys.2.2]) h) 0 256
+      (vgInitialContext (key.splitKeys.1 :: key.splitKeys.2.1 ++ [key.splitKeys.2.2]) h) 0 256
 
 /-! `VgKey::seal` and `VgKey::open`, whose calls `Rind.X86_64.VgAesGcm`'s seal
 and open bridges use:

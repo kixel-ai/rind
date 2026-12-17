@@ -141,11 +141,6 @@ fn compress(states: &mut [[u32; 8]; 8], blocks: &[[u8; 64]; 8]) {
 }
 
 /// Transposes eight vectors of eight 32-bit words.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "i < 4, so i + 4 < 8 = s.len()"
-)]
 #[target_feature(enable = "avx,avx2")]
 fn transpose(s: &mut [__m256i; 8]) {
     let t0 = [
@@ -168,10 +163,15 @@ fn transpose(s: &mut [__m256i; 8]) {
         _mm256_unpacklo_epi64(t0[5], t0[7]),
         _mm256_unpackhi_epi64(t0[5], t0[7]),
     ];
-    for i in 0..4 {
-        s[i] = _mm256_permute2x128_si256::<0x20>(t1[i], t1[i + 4]);
-        s[i + 4] = _mm256_permute2x128_si256::<0x31>(t1[i], t1[i + 4]);
-    }
+    // Keep the low and high permutations paired without a mutable loop in Aeneas.
+    s[0] = _mm256_permute2x128_si256::<0x20>(t1[0], t1[4]);
+    s[4] = _mm256_permute2x128_si256::<0x31>(t1[0], t1[4]);
+    s[1] = _mm256_permute2x128_si256::<0x20>(t1[1], t1[5]);
+    s[5] = _mm256_permute2x128_si256::<0x31>(t1[1], t1[5]);
+    s[2] = _mm256_permute2x128_si256::<0x20>(t1[2], t1[6]);
+    s[6] = _mm256_permute2x128_si256::<0x31>(t1[2], t1[6]);
+    s[3] = _mm256_permute2x128_si256::<0x20>(t1[3], t1[7]);
+    s[7] = _mm256_permute2x128_si256::<0x31>(t1[3], t1[7]);
 }
 
 #[target_feature(enable = "avx,avx2")]

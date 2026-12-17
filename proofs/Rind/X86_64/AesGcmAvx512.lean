@@ -133,17 +133,17 @@ theorem mapM_broadcast : ∀ rks : List (BitVec 128),
     rfl
 
 theorem round_keys_512_eq (hk : low.x86_64.aes.HwKey) :
-    low.x86_64.aes.HwKey.round_keys_512 hk = ok (ofLanes128 (fun _ => hk.round_keys.1),
-      hk.round_keys.2.1.map (fun k => ofLanes128 fun _ => k), ofLanes128 fun _ => hk.round_keys.2.2) := by
-  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
-  simp only [low.x86_64.aes.HwKey.round_keys_512, hrk, broadcast512_eq, mapM_broadcast, bind_ok]
+    low.x86_64.aes.HwKey.round_keys_512 hk = ok (ofLanes128 (fun _ => hk.splitKeys.1),
+      hk.splitKeys.2.1.map (fun k => ofLanes128 fun _ => k), ofLanes128 fun _ => hk.splitKeys.2.2) := by
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
+  simp only [low.x86_64.aes.HwKey.round_keys_512, readKeys_eq, hrk, broadcast512_eq, mapM_broadcast, bind_ok]
   rfl
 
 /-- Vale's AES, as `HwKey::round_keys`' rounds before the last, then the last. -/
 theorem aesEncrypt_rounds (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (h : HwKeyIs alg kw hk) (c : BitVec 128) :
     aesEncrypt alg kw c =
-      subBytes (shiftRows (hk.round_keys.2.1.foldl encRound (c ^^^ hk.round_keys.1))) ^^^ hk.round_keys.2.2 := by
+      subBytes (shiftRows (hk.splitKeys.2.1.foldl encRound (c ^^^ hk.splitKeys.1))) ^^^ hk.splitKeys.2.2 := by
   have := encrypt_eq hk alg kw h c
   simp only [low.x86_64.aes_gcm.encrypt, core.core_arch.x86.sse2._mm_xor_si128, bind_ok, foldlM_aesenc,
     core.core_arch.x86.aes._mm_aesenclast_si128, Result.ok.injEq] at this
@@ -157,8 +157,8 @@ theorem rounds512_eq (f : Nat → BitVec 128) (rf : BitVec 128) (rks : List (Bit
 /-- `encrypt512` with `HwKey::round_keys_512`' keys is Vale's AES in each lane. -/
 theorem encrypt512_eq (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (h : HwKeyIs alg kw hk) (f : Nat → BitVec 128) :
-    low.x86_64.aes_gcm.encrypt512 (ofLanes128 f) (ofLanes128 fun _ => hk.round_keys.1)
-      (hk.round_keys.2.1.map fun k => ofLanes128 fun _ => k) (ofLanes128 fun _ => hk.round_keys.2.2) =
+    low.x86_64.aes_gcm.encrypt512 (ofLanes128 f) (ofLanes128 fun _ => hk.splitKeys.1)
+      (hk.splitKeys.2.1.map fun k => ofLanes128 fun _ => k) (ofLanes128 fun _ => hk.splitKeys.2.2) =
       ok (ofLanes128 fun j => aesEncrypt alg kw (f j)) := by
   rw [low.x86_64.aes_gcm.encrypt512, rounds512_eq, bind_ok, aesenclast512_eq]
   refine congrArg ok (ofLanes128_ext _ _ fun j _ => ?_)
@@ -257,8 +257,8 @@ include hkey
 theorem by16_loop_eq (ENC : Bool) (H : P) (hH : Small H) (t : low.x86_64.ghash.GhashTableAvx512)
     (ht : Avx512Powers H t) (icb : Quad32) :
     ∀ (chunks : List (List U8)), (∀ c ∈ chunks, c.length = 256) → ∀ (i : Nat) (current : BitVec 128),
-      ∃ y, low.x86_64.aes_gcm.by16_loop ENC t (ofLanes128 fun _ => hk.round_keys.1)
-          (hk.round_keys.2.1.map fun k => ofLanes128 fun _ => k) (ofLanes128 fun _ => hk.round_keys.2.2) chunks
+      ∃ y, low.x86_64.aes_gcm.by16_loop ENC t (ofLanes128 fun _ => hk.splitKeys.1)
+          (hk.splitKeys.2.1.map fun k => ofLanes128 fun _ => k) (ofLanes128 fun _ => hk.splitKeys.2.2) chunks
           (counter512 icb i) current =
         ok (counter512 icb (i + 16 * chunks.length), y,
           (gctrEncryptRecursive icb alg kw (blocksAll chunks) i).flatMap low.x86_64.aes_gcm.bytes) ∧
@@ -728,7 +728,7 @@ theorem length_flatten_chunksOf256 (l : List U8) : ((chunksOf 256 l).flatten.len
 
 /-- The tail's counters before the last AES round, for the vector `v`. -/
 def tailKeys (hk : low.x86_64.aes.HwKey) (icb : Quad32) (i0 v : Nat) : Nat → BitVec 128 :=
-  fun j => hk.round_keys.2.1.foldl encRound (reverseBytesQuad32 (inc32 icb (i0 + 4 * v + j)) ^^^ hk.round_keys.1)
+  fun j => hk.splitKeys.2.1.foldl encRound (reverseBytesQuad32 (inc32 icb (i0 + 4 * v + j)) ^^^ hk.splitKeys.1)
 
 /-- The tail's 16 blocks' GCTR, from the block `i0`, the tail zero-extended. -/
 def tailGctr (icb : Quad32) (alg : Algorithm) (kw : List (BitVec 32)) (T : List U8) (i0 : Nat) : List U8 :=
@@ -741,9 +741,9 @@ theorem length_tailGctr (icb : Quad32) (alg : Algorithm) (kw : List (BitVec 32))
 
 theorem tailOut_eq (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32)) (hkey : HwKeyIs alg kw hk)
     (icb : Quad32) (i0 : Nat) (T : List U8) (v : Nat) (hv : v < 4) :
-    tailOut hk.round_keys.2.2 (tailKeys hk icb i0 v) ((T.drop (64 * v)).take 64) =
+    tailOut hk.splitKeys.2.2 (tailKeys hk icb i0 v) ((T.drop (64 * v)).take 64) =
       (((tailGctr icb alg kw T i0).take T.length).drop (64 * v)).take 64 := by
-  have hK : (ofLanes128 fun j => subBytes (shiftRows (tailKeys hk icb i0 v j)) ^^^ hk.round_keys.2.2) ^^^
+  have hK : (ofLanes128 fun j => subBytes (shiftRows (tailKeys hk icb i0 v j)) ^^^ hk.splitKeys.2.2) ^^^
       loadBytes512 ((T.drop (64 * v)).take 64 ++ List.replicate (64 - ((T.drop (64 * v)).take 64).length) 0#u8) =
       ofLanes128 fun j => gctrEncryptBlock icb (loadBytes (((T ++ List.replicate 256 0#u8).drop (16 * (4 * v + j))).take 16))
         alg kw (i0 + (4 * v + j)) := by
@@ -844,8 +844,8 @@ theorem cipher_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
     have h12 : ∀ x : Nat, x + 8 + 4 = x + 12 := fun x => by omega
     simp only [hTe, Bool.false_eq_true, ite_false, next4_eq, bind_ok, uncurry_apply_pair]
     generalize hi0 : 0 + 16 * (chunksOf 256 inout.val).length = i0
-    have hmap : List.mapM (fun k => low.x86_64.aes_gcm.rounds512 k (ofLanes128 fun _ => hk.round_keys.1)
-          (hk.round_keys.2.1.map fun k => ofLanes128 fun _ => k))
+    have hmap : List.mapM (fun k => low.x86_64.aes_gcm.rounds512 k (ofLanes128 fun _ => hk.splitKeys.1)
+          (hk.splitKeys.2.1.map fun k => ofLanes128 fun _ => k))
         [ofLanes128 fun b => reverseBytesQuad32 (inc32 (inc32 j0 1) (i0 + b)),
           ofLanes128 fun b => reverseBytesQuad32 (inc32 (inc32 j0 1) (i0 + 4 + b)),
           ofLanes128 fun b => reverseBytesQuad32 (inc32 (inc32 j0 1) (i0 + 4 + 4 + b)),
@@ -863,7 +863,7 @@ theorem cipher_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
     have hTl : T.length < 256 := by rw [← hT, chunksRest_length]; omega
     have hTp : 0 < T.length := List.length_pos_iff.2 hT0
     have hm : (T.length + 63) / 64 ≤ 4 := by omega
-    have hloop := tail_loop_eq ENC hk.round_keys.2.2 ((List.range 4).map (tailKeys hk (inc32 j0 1) i0))
+    have hloop := tail_loop_eq ENC hk.splitKeys.2.2 ((List.range 4).map (tailKeys hk (inc32 j0 1) i0))
       (chunksUpTo 64 T) (by rw [chunksUpTo_range]; simp; omega)
       (fun C hC => by
         rw [chunksUpTo_range] at hC
@@ -875,11 +875,11 @@ theorem cipher_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
     have hFL : ((tailGctr (inc32 j0 1) alg kw T i0).take T.length).length = T.length := by
       rw [List.length_take, length_tailGctr]; omega
     have hto : ∀ v ∈ List.range ((T.length + 63) / 64),
-        tailOut hk.round_keys.2.2 (tailKeys hk (inc32 j0 1) i0 v) ((T.drop (64 * v)).take 64) =
+        tailOut hk.splitKeys.2.2 (tailKeys hk (inc32 j0 1) i0 v) ((T.drop (64 * v)).take 64) =
           (((tailGctr (inc32 j0 1) alg kw T i0).take T.length).drop (64 * v)).take 64 := fun v hv =>
       tailOut_eq hk alg kw hkey (inc32 j0 1) i0 T v (by have := List.mem_range.1 hv; omega)
     have htail : (List.range ((T.length + 63) / 64)).flatMap (fun v =>
-        tailOut hk.round_keys.2.2 (tailKeys hk (inc32 j0 1) i0 v) ((T.drop (64 * v)).take 64)) =
+        tailOut hk.splitKeys.2.2 (tailKeys hk (inc32 j0 1) i0 v) ((T.drop (64 * v)).take 64)) =
         (tailGctr (inc32 j0 1) alg kw T i0).take T.length := by
       rw [List.flatMap_congr hto, List.flatMap_def]
       have := flatten_chunks ((tailGctr (inc32 j0 1) alg kw T i0).take T.length)
@@ -905,7 +905,7 @@ theorem cipher_avx512_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
       rw [← ghashPoly_append, ← List.map_append,
         ← ghashPoly_append, ← List.map_append, ← padBlocks_append _ _ (length_flatten_chunksOf256 _), ← hinout]
     · have hts : (List.range ((T.length + 63) / 64)).map (fun v => tailVec
-          (tailOut hk.round_keys.2.2 (tailKeys hk (inc32 j0 1) i0 v) ((T.drop (64 * v)).take 64))) =
+          (tailOut hk.splitKeys.2.2 (tailKeys hk (inc32 j0 1) i0 v) ((T.drop (64 * v)).take 64))) =
           (List.range ((((tailGctr (inc32 j0 1) alg kw T i0).take T.length).length + 63) / 64)).map fun v =>
             tailVec ((((tailGctr (inc32 j0 1) alg kw T i0).take T.length).drop (64 * v)).take 64) := by
         rw [hFL]

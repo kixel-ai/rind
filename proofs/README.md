@@ -3490,7 +3490,8 @@ every 64-byte input block and its eight chaining words.
 Both proofs state their contracts in Aeneas's array and slice types for the
 kernel entry points. The opaque bodies use hand models whose Rust quotes
 `admin/prove` checks and SIMD intrinsic models checked against the CPU.
-The AVX2 model calls Aeneas's translation of the Rust arithmetic helpers.
+Both models read their round constants from Aeneas's translations. The
+AVX2 model also calls the translated transpose and arithmetic helpers.
 `Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
 The padding and the callers that select and group lanes are SLH-DSA's
 multilane glue, which the SLH-DSA proofs below cover.
@@ -5915,7 +5916,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
-  cannot translate. Its composed GCM loop groups up to 24 whole 128-byte
+  cannot translate. Aeneas translates `HwKey::round_keys`, `Clmul::power`,
+  `ghash::byte_reverse` and `Clmul::mul_h`. The round proofs use `readKeys_eq` to expose the
+  translated slice as a list for all three key sizes.
+  Its composed GCM loop groups up to 24 whole 128-byte
   chunks and calls the translated CTR driver, including on the remainder.
   `Rind/X86_64/AesNohwCbcModel.lean` models CBC iteration and chaining
   over the translated packing, rounds and unpacking.
@@ -6320,6 +6324,17 @@ Beyond Lean's kernel:
   RFC 5652's PKCS#7 padding, and `Rind/AesKw.lean`'s KW and KWP SP 800-38F's.
 - That `Rind/X86_64/Simd.lean`'s and `Rind/Aarch64/Neon.lean`'s intrinsics
   compute what their instructions do beyond the inputs they are tested on.
+  For the carry-less product, `Rind/X86_64/Ghash.lean` proves the packed
+  PCLMULQDQ result for every immediate against SymCrypt's `clmul64` at
+  `c2e575ac`. Only the pure definition is imported. The lane selectors
+  agree with upstream [x86_PCLMULQDQ](https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/x86.ml#L1333-L1342)
+  by inspection. `Rind/Aarch64/GhashPmull.lean` proves agreement with
+  ArmPilot's `PolynomialMult`. This still trusts `admin/import-sail`'s
+  replacement of the ASL loop by a fold and leaves decoding unchecked.
+  The vector and fuzz drivers compare PSHUFB at all three widths and Arm
+  TBL against Rust byte indexing. They also observe the SSE2 AES register
+  load, mask packing and store separately so two reversed operations cannot
+  cancel. These comparisons check memory order, not instruction decoding.
   `admin/simd-vectors.rs` runs each x86_64 instruction on the checking
   machine's CPU, on every immediate it reads, zero and all-ones lanes, and
   random inputs from a fixed seed, and Lean checks each model gives the
@@ -6738,11 +6753,40 @@ whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` 
 `admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
+The separate nightly `model-check` job runs `admin/prove model-check`.
+It translates the Rust dependencies of `Rind.SpecTest.ModelCheck`, links
+`model-check` and runs the same driver with `SPEC_TESTS_GROUP=models`.
+Both executables use `Rind.SpecTest.Framing` for line and binary requests.
+The core models stay with the specs and need no Rust translation.
+
+The `clmul` section compares the executable PCLMULQDQ and PMULL models
+with a Rust polynomial product. It covers every immediate byte on distinct
+lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
+through the binary server.
+
+The `layout` and `shuffle` sections test the AES and ChaCha20 register
+layouts and byte selectors. The `gcm-stream` section compares two updates
+and the final tag with rind's `Sealer`, including a split inside a block
+and input spanning the 192-block loop. It runs the stream model with the
+translated CTR and GHASH methods. On the same inputs, `gcm-kernels` checks
+AES-NI and bitsliced seal and open with a PCLMUL table. The `nohw-cbc`
+section tests chaining in both directions across partial and full batches.
+
+The `sha256-parallel` section checks four and eight independent chaining
+values and blocks against RustCrypto's `compress256`. The `table-rows`
+section checks point selection and RSA gather against Rust indexing. The
+`argon-block` section compares scalar and SIMD compression with a Rust
+implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
+RAM accessors and aligned Poly1305 word casts against Rust slice operations.
+These oracles use independent Rust references. GCM and CBC call rind
+directly. Linking the server translates the imported Rust families.
+Running a supplied server needs no translator.
+
 The `core` section, in the `rest` group, tests the standard-library models
 the translations call, `Rind/Core.lean`'s and `Rind/CoreLittleEndian.lean`'s,
 against a Rust oracle in `admin/spec-tests/src/core_models.rs`, which the
 release profile builds with `overflow-checks = true` so that a model's panic
-must match Rust's, on fixed and random inputs; it needs no Charon toolchain.
+must match Rust's, on fixed and random inputs.
 `admin/spec-tests/check-core-models` reads the models from the `.olean` files
 the build wrote, so no Lean syntax hides one. Its `coverage` check, which
 `admin/prove spec-server` runs, fails unless the oracle registers every
