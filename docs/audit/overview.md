@@ -254,7 +254,8 @@ establishes, and what it does not:
   but its LRAT checker does not
   ([`bv_decide` certificates](../../proofs/README.md#bv_decide-certificates)). Weekly,
   nanoda independently checks Rind roots outside the VG registration audits
-  and their importers.
+  and their importers. Con-leche also checks each export that uses only
+  standard Lean axioms.
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
   `benchmarks/verified.toml`, marks the operations whose whole computation a
   proof covers. [Release Rust proofs](../../proofs/README.md#release-rust)

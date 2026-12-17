@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Measure one candidate on one weekly group or the fixture controls, from proofs/."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+
+admin = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(admin))
+ek = runpy.run_path(str(admin / "external-kernels"))
+
+
+def check(path):
+    command = [args.binary]
+    if args.kernel == "con-leche":
+        command.append("--jobs=4")
+    status, output = ek["run"](f"{args.kernel} {path.name}", [*command, path])
+    print(output, flush=True)
+    return status, output
+
+
+def fixtures(scratch):
+    # Reproduce the original probes without the weekly arithmetic prelude.
+    failures = []
+    for name in ("unchecked", "_private.ExternalKernelFixture.0.clean", "usesPin", "badPin", "usesFake", "checkedBV"):
+        module = "KernelReplayFixture" if name == "unchecked" else "ExternalKernelFixture"
+        path = ek["fixture"](scratch, module, name, prelude=())
+        _, axioms, certs = ek["audit"](path)
+        print(name, "nonstandard axioms", axioms - ek["STANDARD"], "certificates", certs, flush=True)
+        if args.kernel == "lean4lean":
+            group = path.with_suffix(".json")
+            group.write_text(json.dumps({"modules": [module], "declarations": [ek["parse_name"](name)]}))
+            path = group
+        status, output = check(path)
+        if name in ("unchecked", "badPin"):
+            # An unsupported pin or a crash is no evidence of a type mismatch.
+            if status != 1 or name not in output or "type mismatch" not in output:
+                failures.append(name)
+            if args.kernel == "con-leche" and check(ek["without"](path, ek["parse_name"](name)))[0]:
+                failures.append(f"{name} control")
+        elif name == "usesFake":
+            if axioms - ek["STANDARD"] != {ek["parse_name"]("fake._native.bv_decide.ax_1_5")} or certs:
+                failures.append("forged certificate audit")
+        elif status or (name == "checkedBV" and (not certs or axioms - ek["STANDARD"] != certs)):
+            failures.append(name)
+    if failures:
+        raise SystemExit(f"Incompatible fixtures: {', '.join(failures)}")
+
+
+def measure(scratch):
+    spec = json.loads(args.group.read_text())
+    missing = set(map(tuple, spec["declarations"]))
+    if not missing:
+        print("No declarations to check")
+        return 0
+    if args.kernel == "lean4lean":
+        return check(args.group)[0]
+    allowed = ek["load_allowed"](Path("allowed-axioms.jsonl"))
+    modules, roots = spec["modules"], spec["roots"]
+    size = ek["batch_size"]()
+    for phase in ("roots", "extra"):
+        for start in range(0, len(roots), size):
+            batch = roots[start : start + size]
+            if sum(len(r.encode()) + 1 for r in batch) > ek["arg_budget"](modules):
+                raise SystemExit("Lower RIND_PROVE_EXTERNAL_KERNELS_BATCH to fit the command line")
+            path = scratch / f"{args.group.stem}-{phase}-{start}.ndjson"
+            ek["export"](modules, batch, path, prelude=())
+            declared, axioms, certificates = ek["audit"](path)
+            refused = axioms - ek["permitted_axioms"](axioms, allowed, certificates)
+            if refused:
+                raise SystemExit(f"Unpermitted axioms: {refused}")
+            missing -= declared
+            status, _ = check(path)
+            path.unlink()
+            if status:
+                return status
+        roots = sorted(map(ek["lean_name"], missing))
+    if missing:
+        raise SystemExit(f"Export missed {len(missing)} declarations")
+    return 0
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("kernel", choices=["con-leche", "lean4lean"])
+parser.add_argument("binary", type=Path)
+mode = parser.add_mutually_exclusive_group(required=True)
+mode.add_argument("--group", type=Path)
+mode.add_argument("--fixtures", action="store_true", help="check the positive and negative controls")
+args = parser.parse_args()
+os.environ["LEAN_ABORT_ON_PANIC"] = "1"
+ek["require_cap"]()
+with tempfile.TemporaryDirectory() as directory:
+    if args.fixtures:
+        fixtures(Path(directory))
+    else:
+        sys.exit(measure(Path(directory)))
