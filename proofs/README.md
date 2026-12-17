@@ -191,7 +191,7 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | unaudited | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
 | unaudited | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | unaudited | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgChaCha20`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `Aarch64/Generated/VgSha512`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgChaCha20`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
+| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `Aarch64/Generated/VgSha512`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
 
 BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) `RustAx.alloc` is a theorem over Aeneas's slice iterator. `Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.
 
@@ -1096,8 +1096,8 @@ checks the expected raw contract, including the CRT stack gap.
 
 `admin/vg-bridges` checks Rust declarations against `VG.Sig.rust` and
 renders `Rind/<Arch>/Generated/Vg*.lean`. Most VG calls still use
-routine-specific FFI axioms. ChaCha20-Poly1305 instead uses the shared ABI
-rule for each target. `Generated/VgLinked.lean` fixes the register and stack
+routine-specific FFI axioms. ChaCha20-Poly1305 and the ChaCha20 stream instead
+use the shared ABI rule for each target. `Generated/VgLinked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
@@ -1105,14 +1105,17 @@ and result reads. Each conditional theorem needs an execution of that
 program satisfying the checked contract. The two ABI rules remain
 unaudited. Their types pass `#check_spec_boundary`.
 
-The ordinary proofs take this execution evidence only as far as `Seals`
-and `Opens`. Each target's generated `VgAeadAudit.lean` matches the program
-to the registration's `printed` proof and applies its `functional` proof.
-`ChaCha20Poly1305Audit.lean` supplies that evidence to the wrapper and
-dispatch theorems, and `Axioms.lean` checks the closed results and witnesses.
+The ordinary proofs take this execution evidence as `AeadRuns` only as far
+as `Seals` and `Opens`, and as `StreamRuns` only as far as each target's
+`chacha20_apply_keystream`, streaming sealer and, on x86_64, separate
+passes. Each target's generated `VgAeadAudit.lean` and `VgStreamAudit.lean`
+match the programs to the registrations' `printed` proofs and apply their
+`functional` proofs. `ChaCha20Poly1305Audit.lean` and `ChaCha20Audit.lean`
+supply that evidence to the wrapper and dispatch theorems, and `Axioms.lean`
+checks the closed results and witnesses.
 The generated interfaces import only translations and specifications,
 plus the shared ABI and layout definitions and the target and program
-definitions for ChaCha20-Poly1305. `admin/prove lean` checks the latter
+definitions for ChaCha20-Poly1305 and ChaCha20. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
 nanoda replay. It compares the generated files in both directions,
 including obsolete bridges. `admin/ledger` rejects hand-written VG axioms.
@@ -1239,8 +1242,9 @@ VG fixed it in both models before the commit `admin/import-vg` pins.
 view of the streaming state reads only its 768 bytes.
 `Rind/X86_64/VgChaCha20.lean` uses the generated bridges to VG's theorems
 about the x86_64 ChaCha20 routines rind runs, `Stream.init_verified` and
-`Stream.apply_verified` for AVX2 and AVX-512 VL, through a generated axiom per wrapper in
-`low::x86_64::chacha20`, and proves `cipher::ChaCha20` from them, with rind's
+`Stream.apply_verified` for AVX2 and AVX-512 VL, through the shared
+`sysv_x86_64_call` rule at each wrapper in `low::x86_64::chacha20` given
+`VgStreamAudit`'s checked executions, and proves `cipher::ChaCha20` from them, with rind's
 own proofs of the two- and six-block kernels and HACL*'s loop, as "What is proven"
 lists.
 `Rind/Aarch64/VgChaCha20.lean` does the same for aarch64's,
@@ -5210,8 +5214,9 @@ where a proof covers the one pass, and
 `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves them where x86_64 runs the
 separate ChaCha20 and Poly1305 passes.
 
-For incremental sealing, `chacha20_poly1305_sealer` in
-`Rind/X86_64/ChaChaSealer.lean` and its aarch64 copy proves the public API
+For incremental sealing, `chacha20_poly1305_sealer` in each target's
+`ChaCha20Audit.lean` (from `chacha20_poly1305_sealer_of_runs` in
+`Rind/X86_64/ChaChaSealer.lean` and its aarch64 copy) proves the public API
 from key expansion through any list of updates and finish against RFC 8439.
 A piece that would exceed 2^38 − 64 bytes leaves the state and input unchanged.
 Later pieces can still succeed. `ChaChaCursor` proves how the unused suffix of
@@ -5262,7 +5267,8 @@ checks included) keep three 64-bit limbs below `5 · 2^128` as a step of
 split of the input, and `finish`, with the whole blocks the glue always
 feeds, reduces and adds `s`, its carries and borrows from the top bits as
 `Rind/Poly1305Limbs.lean` proves without `bv_decide`.
-`seals_separate` and `opens_separate` are `Seals` and `Opens`, and the AEAD
+`seals_separate` and `opens_separate` (closed in
+`Rind/X86_64/ChaCha20Audit.lean` from their `_of_runs` forms) are `Seals` and `Opens`, and the AEAD
 API, XChaCha included, follows, so those CPUs earn their mark, the ones with SSSE3
 on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the Lean
 proof covers. `AeadDispatch` models
@@ -5310,7 +5316,7 @@ Linux.
 ChaCha20 on x86_64, at every length, from `cipher::ChaCha20` down to
 pyca/verified-garbage's AVX2 and AVX-512 VL routines, rind's two-block AVX2
 kernel, aws-lc's SSSE3 routine, and HACL*'s rounds, in
-`Rind/X86_64/ChaCha20Cipher.lean`:
+`Rind/X86_64/ChaCha20Cipher.lean`, closed in `Rind/X86_64/ChaCha20Audit.lean`:
 
 - `chacha20_apply_keystream`, on any CPU (where `new` picks no VG routine and
   finds SSSE3 it assumes `LinuxBuild`, rind's `x86_64-unknown-linux-gnu` build; an x86_64 Mac's
@@ -5321,7 +5327,8 @@ kernel, aws-lc's SSSE3 routine, and HACL*'s rounds, in
 
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_avx2_spec`, and `vg_chacha20_apply_avx512vl_spec` in
-`Rind/X86_64/VgChaCha20.lean`, which project VG's checked contracts, and
+`Rind/X86_64/VgChaCha20.lean`, which carry VG's checked executions (`StreamRuns`)
+through `sysv_x86_64_call`, and
 `chacha20_ctr32_ssse3_4x_spec`, derived from the generated binding to
 `Rind/X86_64/ChaCha20Ssse3Proof.lean`, and composes them
 as `cipher` does. On AVX2 without AVX-512 VL, the six-block kernel handles
@@ -5350,7 +5357,7 @@ premise.
 
 ChaCha20 on aarch64, at every length, from `cipher::ChaCha20` down to
 pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
-`Rind/Aarch64/ChaCha20Neon.lean`:
+`Rind/Aarch64/ChaCha20Neon.lean`, closed in `Rind/Aarch64/ChaCha20Audit.lean`:
 
 - `chacha20_apply_keystream`, on any CPU: a buffer that needs more blocks
   than remain before the 32-bit block counter wraps is refused with
@@ -5359,7 +5366,8 @@ pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
 
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
-`Rind/Aarch64/VgChaCha20.lean`, which project VG's checked contracts, and composes
+`Rind/Aarch64/VgChaCha20.lean`, which carry VG's checked executions (`StreamRuns`)
+through `aapcs64_call`, and composes
 them as `cipher` does: VG runs the whole request from 192 to 255 bytes and
 from 384 where the SVE2 check finds SVE2, and otherwise
 from 512 to 543, from 640 to 655, from 704 to 815, from 896 to 927, and from

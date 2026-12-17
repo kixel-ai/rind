@@ -5,6 +5,7 @@ public import Rind.Abi
 public import Rind.Leakage
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
+public import VerifiedGarbage.Impl.ChaCha20.AArch64.Stream
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -89,6 +90,51 @@ def open_neon_call
     memoryBytes u.mem (s.gpr .x4) inout.length = r.2.val.map (·.bv) ∧
     r.1 = decide ((VG.AArch64.abi.ret u).setWidth 32 = 1)
 
+-- rind.vg.aarch64.vg_chacha20_init
+def chacha20_init_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20.AArch64.Fn.init
+
+def chacha20_init_call (st : low.aarch64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
+    abi.Call VG.AArch64.isa low.aarch64.chacha20.VgState where
+  rust := low.aarch64.chacha20.VgState.init st key nonce
+  code := chacha20_init_code
+  entry := fun s => (leakage.chacha20InitContract VG.AArch64.abi 0).pre s ∧
+    memoryBytes s.mem (s.gpr .x1) 32 = (key.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
+    memoryBytes s.mem (s.gpr .x2) 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => memoryBytes u.mem (s.gpr .x0) 768 = r.val.map (·.bv)
+
+-- rind.vg.aarch64.vg_chacha20_apply_neon
+def chacha20_apply_neon_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20.AArch64.Fn.apply .neon
+
+def chacha20_apply_neon_call (st : low.aarch64.chacha20.VgState) (data : Slice U8) :
+    abi.Call VG.AArch64.isa (U32 × low.aarch64.chacha20.VgState × Slice U8) where
+  rust := low.aarch64.chacha20.VgState.apply_neon st data
+  code := chacha20_apply_neon_code
+  entry := fun s => (leakage.chacha20ApplyContract VG.AArch64.abi 0).pre s ∧ (s.gpr .x2).toNat = data.length ∧
+    memoryBytes s.mem (s.gpr .x0) 768 = st.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .x1) data.length = data.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => r.2.2.length = data.length ∧
+    memoryBytes u.mem (s.gpr .x0) 768 = r.2.1.val.map (·.bv) ∧
+    memoryBytes u.mem (s.gpr .x1) data.length = r.2.2.val.map (·.bv) ∧
+    r.1.bv = (VG.AArch64.abi.ret u).setWidth 32
+
+-- rind.vg.aarch64.vg_chacha20_apply_sve2
+def chacha20_apply_sve2_code : VG.Prog VG.AArch64.isa := VG.Impl.ChaCha20.AArch64.Fn.apply .sve2
+
+def chacha20_apply_sve2_call (st : low.aarch64.chacha20.VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) :
+    abi.Call VG.AArch64.isa (U32 × low.aarch64.chacha20.VgState × Slice U8) where
+  rust := low.aarch64.chacha20.VgState.apply_sve2 st t data
+  code := chacha20_apply_sve2_code
+  entry := fun s => (leakage.chacha20ApplyContract VG.AArch64.abi 0).pre s ∧ (s.gpr .x2).toNat = data.length ∧
+    memoryBytes s.mem (s.gpr .x0) 768 = st.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .x1) data.length = data.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => r.2.2.length = data.length ∧
+    memoryBytes u.mem (s.gpr .x0) 768 = r.2.1.val.map (·.bv) ∧
+    memoryBytes u.mem (s.gpr .x1) data.length = r.2.2.val.map (·.bv) ∧
+    r.1.bv = (VG.AArch64.abi.ret u).setWidth 32
+
 inductive VgLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | seal_sve2 (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -106,5 +152,13 @@ inductive VgLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
       VgLinked (open_neon_call key nonce aad inout tag)
+  | chacha20_init (st : low.aarch64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
+      VgLinked (chacha20_init_call st key nonce)
+  | chacha20_apply_neon (st : low.aarch64.chacha20.VgState) (data : Slice U8)
+      (hd : data.length < 2 ^ 63) :
+      VgLinked (chacha20_apply_neon_call st data)
+  | chacha20_apply_sve2 (st : low.aarch64.chacha20.VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8)
+      (hd : data.length < 2 ^ 63) :
+      VgLinked (chacha20_apply_sve2_call st t data)
 
 end rind.aarch64

@@ -32,24 +32,10 @@ theorem polyUnbounded (ha : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)) 
     hypotheses_of% poly_simd.Unbounded.mac_spec := by
   obtain ⟨t,ht⟩ := ha
   exact ⟨⟨some .avx2, by simp [poly_simd.choose,ht]⟩,key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
-
-theorem chachaSealer (he : Entry) (hu : ∃ s, low.x86_64.chacha20.VgState.uninit = ok s)
-    (hv : ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = ok a)
-    (ha : ∃ b, low.x86_64.cpu.HaveAvx2.check = ok (some b))
-    (hs : ∃ s, low.x86_64.cpu.HaveSsse3.check = ok s) :
-    hypotheses_of% chacha20_poly1305_sealer := by
-  obtain ⟨a,hv⟩ := hv
-  obtain ⟨b,ha⟩ := ha
-  obtain ⟨s,hs⟩ := hs
-  have h : RunsCipher := ⟨he,hu,a,some b,s,hv,ha,hs,by simp⟩
-  exact ⟨h,bytes 32#usize,nonce,bytes 13#usize,[bytes 1#usize,bytes 1152#usize],trivial⟩
 -- END x86_64
 /- BEGIN aarch64
 theorem polyUnbounded : hypotheses_of% poly_simd.Unbounded.mac_spec :=
   ⟨⟨some .neon,rfl⟩,key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
-
-theorem chachaSealer (h : RunsCipher) : hypotheses_of% chacha20_poly1305_sealer :=
-  ⟨h,bytes 32#usize,nonce,bytes 13#usize,[bytes 1#usize,bytes 1152#usize],trivial⟩
 END aarch64 -/
 
 theorem chachaSealOfEmpty (h : EmptySeal) : hypotheses_of% chacha20_poly1305_seal :=

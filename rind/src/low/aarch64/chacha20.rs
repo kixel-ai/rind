@@ -14,9 +14,9 @@
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
-//! cosimulates. `proofs/Rind/Aarch64/VgChaCha20.lean` restates VG's theorems
-//! as axioms and proves the bytes `cipher` writes from them where it runs
-//! VG's routines, and `proofs/Rind/Aarch64/ChaCha20Neon.lean` proves rind's
+//! cosimulates. `proofs/Rind/Aarch64/VgChaCha20.lean` carries VG's theorems
+//! to these wrappers through the shared `aapcs64_call` rule and proves the
+//! bytes `cipher` writes from them where it runs VG's routines, and `proofs/Rind/Aarch64/ChaCha20Neon.lean` proves rind's
 //! code against RFC 8439 through Aeneas, the NEON code over models of the
 //! intrinsics it calls that `admin/neon-vectors.rs` tests against the CPU, so
 //! `cipher` is proven at every length.

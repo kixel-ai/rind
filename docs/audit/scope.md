@@ -269,6 +269,8 @@ restated as a work list:
    wrapper, code, input layout, permitted changes and output locations.
    For ChaCha20-Poly1305, check
    the AAD and message bounds and the key, nonce and tag locations.
+   For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
+   words read as little-endian bytes, the data bound and the `u32` result.
    For aarch64 VPAES and NEON GHASH, compare
    the arguments in `NeonModel` with the assembly entry states in
    `VpaesBinding`, including the units of each length.

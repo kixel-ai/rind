@@ -1,6 +1,7 @@
 module
 import Rind.HypothesisWitness
 public import Rind.Aarch64.ChaCha20Poly1305Audit
+public import Rind.Aarch64.ChaCha20Audit
 import all Rind.FunsExternal
 import all Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.AssemblyWitnesses
@@ -201,8 +202,9 @@ which no axiom states, that the entry guard and
 translate a parameter set's `Params` impl, what the impl is (`IsSet`,
 `IsImpl`), a hand model of the macro `Rind.Aarch64.MlDsaApi` quotes, which
 `admin/prove` fails on when the macro changes.
-ChaCha20's `apply_keystream` rests on the axioms restating
-pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
+ChaCha20's `apply_keystream` rests on the registered executions of
+pyca/verified-garbage's routines, which `Rind.Aarch64.ChaCha20Audit` applies
+through `aapcs64_call` to the wrappers in `Rind.Aarch64.VgChaCha20`.
 `Rind.Aarch64.ChaCha20Neon` proves rind's NEON code's contract, `Neon`, over
 `Rind.Aarch64.Neon`'s models of the NEON intrinsics, which
 `admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
@@ -5944,12 +5946,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness chacha20_apply_keystream using witness.chachaCipher
 
-/-- info: 'rind.aarch64.chacha20_apply_keystream' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_apply_neon_ffi,
- vg_chacha20_apply_sve2_ffi,
- vg_chacha20_init_ffi] -/
+/-- info: 'rind.aarch64.chacha20_apply_keystream' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
@@ -5968,12 +5965,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness chacha20_poly1305_sealer using witness.chachaSealer
 
-/-- info: 'rind.aarch64.chacha20_poly1305_sealer' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_apply_neon_ffi,
- vg_chacha20_apply_sve2_ffi,
- vg_chacha20_init_ffi] -/
+/-- info: 'rind.aarch64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_sealer
 
