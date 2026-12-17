@@ -8,6 +8,7 @@ Usage: admin/apple-bytes-test
 import importlib.machinery
 import importlib.util
 import os
+import runpy
 import sys
 import unittest
 from unittest.mock import patch
@@ -378,6 +379,42 @@ class Layout(unittest.TestCase):
         body = ["\tpushq %rbp", "\t## InlineAsm Start", "\tmulx %rax, %rbx, %rcx", "\t## InlineAsm End", "\tpopq %rbp"]
         self.assertEqual(ab.block_lines(True, body), (body[:1], body[2:3]))
         self.assertIsNone(ab.block_lines(True, body + body[1:4]))
+
+
+class ImportVgAppleSection(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.importer = runpy.run_path(os.path.join(HERE, "import-vg"))
+
+    def naked(self, body):
+        return f'#[unsafe(naked)]\npub(crate) unsafe extern "C" fn f() {{\n    core::arch::naked_asm!(\n{body}\n    )\n}}'
+
+    def test_trailing_p2align_alone_needs_no_section(self):
+        needs = self.importer["needs_apple_section"]
+        self.assertFalse(needs("aarch64", self.naked('        r".inst 0xd65f03c0\n.p2align 6",')))
+        self.assertFalse(needs("x86_64", self.naked('        r#".byte 0xc3\n.p2align 6"#,')))
+        self.assertFalse(needs("aarch64", "pub(crate) static T: Table<1> = Table([0]);"))
+
+    def test_internal_p2align_respects_entry_threshold_on_both_arches(self):
+        needs = self.importer["needs_apple_section"]
+        for arch in ("aarch64", "x86_64"):
+            self.assertFalse(needs(arch, self.naked('        r".inst 0x0\n.p2align 2\n.inst 0x0\n.p2align 6",')))
+            for exp in (3, 4, 5, 6):
+                self.assertTrue(needs(arch, self.naked(f'        r".inst 0x0\n.p2align {exp}\n.inst 0x0\n.p2align 6",')))
+
+    def test_unexpected_alignment_directive_refuses(self):
+        needs = self.importer["needs_apple_section"]
+        with self.assertRaises(SystemExit):
+            needs("x86_64", self.naked('        r#".byte 0x90\n.align 16\n.byte 0xc3\n.p2align 6"#,'))
+
+    def test_section_name_fits_macho_limit_and_matches_apple_bytes_prefix(self):
+        section = self.importer["apple_text_section"]("vg_chacha20_keystream8_sve2")
+        seg, sect = section.split(",")
+        self.assertEqual(seg, "__TEXT")
+        self.assertTrue(sect.startswith("__text_vg_"))
+        self.assertLessEqual(len(sect), 16)
+        self.assertTrue(ab.is_text(section))
+        self.assertNotEqual(section, self.importer["apple_text_section"]("vg_sha256_compress_sha2"))
 
 
 if __name__ == "__main__":
