@@ -88,4 +88,21 @@ def openLeak (pb : Nat) : Curry (openSig.words pb) (Mem → List Nat) :=
 def openZeroContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
   inputs A stack openSig (leak := some (openLeak A.ptrBits))
 
+def chacha20InitSig : Sig where
+  params := [("state", .array true .u64 96), ("key", .array false .u8 32),
+    ("nonce", .array false .u8 16)]
+
+def chacha20InitContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack chacha20InitSig (writeArgs := false)
+
+def chacha20ApplySig : Sig where
+  params := [("state", .array true .u64 96), ("data", .slice true .u8 "len")]
+  ret := some .u32
+
+/-- The streaming state stores the count of keystream bytes left at offset 128;
+`Rind.VgLeakage` checks this against VG's contract. -/
+def chacha20ApplyContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack chacha20ApplySig
+    (leak := some fun state _ _ m => [(m.readW (state + 128) 64).toNat]) (writeArgs := true)
+
 end rind.leakage

@@ -1,8 +1,8 @@
 module
 public import Rind.X86_64.RsaBytes
--- BEGIN x86_64
+-- BEGIN rsa_vg
 public import Rind.X86_64.VgRsa
--- END x86_64
+-- END rsa_vg
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -25,7 +25,7 @@ namespace rind.x86_64
 
 open rind.x86_64.rsa
 
--- BEGIN x86_64
+-- BEGIN rsa_vg
 /-! ## `VG.Spec.Rsa`'s encodings, as rind's -/
 
 theorem vg_os2ip_map_bv (l : List U8) : VG.Spec.Rsa.os2ip (l.map (·.bv)) = beNat l :=
@@ -94,7 +94,7 @@ theorem vg_toWords_wordsNat (l : List U64) : VG.Spec.Rsa.toWords (wordsNat l) l.
       rw [show 64 * (i + 1) = 64 + 64 * i by ring, pow_add, ← Nat.div_div_eq_div_mul]
       congr 1
       rw [Nat.add_mul_div_left _ _ (by norm_num), Nat.div_eq_of_lt (by simpa using a.hBounds), Nat.zero_add]
--- END x86_64
+-- END rsa_vg
 
 /-! ## `to_bytes_fixed` and `from_secret_bytes` -/
 

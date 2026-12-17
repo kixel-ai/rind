@@ -5,6 +5,7 @@ public import Rind.Abi
 public import Rind.Leakage
 public import VerifiedGarbage.TCB.X86_64.Target
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Fn
+public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -50,6 +51,51 @@ def open_ifma_call (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     memoryBytes u.mem (s.gpr .r8) inout.length = r.2.val.map (·.bv) ∧
     r.1 = decide ((VG.X86_64.abi.ret u).setWidth 32 = 1)
 
+-- rind.vg.x86_64.vg_chacha20_init
+def chacha20_init_code : VG.Prog VG.X86_64.isa := VG.Impl.ChaCha20.X86_64.Fn.init
+
+def chacha20_init_call (st : low.x86_64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
+    abi.Call VG.X86_64.isa low.x86_64.chacha20.VgState where
+  rust := low.x86_64.chacha20.VgState.init st key nonce
+  code := chacha20_init_code
+  entry := fun s => (leakage.chacha20InitContract VG.X86_64.abi 0).pre s ∧
+    memoryBytes s.mem (s.gpr .rsi) 32 = (key.val.map (·.bv)).flatMap BitVec.toLEBytes ∧
+    memoryBytes s.mem (s.gpr .rdx) 16 = (nonce.val.map (·.bv)).flatMap BitVec.toLEBytes
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => memoryBytes u.mem (s.gpr .rdi) 768 = r.val.map (·.bv)
+
+-- rind.vg.x86_64.vg_chacha20_apply_avx2
+def chacha20_apply_avx2_code : VG.Prog VG.X86_64.isa := VG.Impl.ChaCha20.X86_64.Fn.apply .avx .avx2
+
+def chacha20_apply_avx2_call (st : low.x86_64.chacha20.VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8) :
+    abi.Call VG.X86_64.isa (U32 × low.x86_64.chacha20.VgState × Slice U8) where
+  rust := low.x86_64.chacha20.VgState.apply_avx2 st t data
+  code := chacha20_apply_avx2_code
+  entry := fun s => (leakage.chacha20ApplyContract VG.X86_64.abi 24).pre s ∧ (s.gpr .rdx).toNat = data.length ∧
+    memoryBytes s.mem (s.gpr .rdi) 768 = st.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .rsi) data.length = data.val.map (·.bv)
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => r.2.2.length = data.length ∧
+    memoryBytes u.mem (s.gpr .rdi) 768 = r.2.1.val.map (·.bv) ∧
+    memoryBytes u.mem (s.gpr .rsi) data.length = r.2.2.val.map (·.bv) ∧
+    r.1.bv = (VG.X86_64.abi.ret u).setWidth 32
+
+-- rind.vg.x86_64.vg_chacha20_apply_avx512vl
+def chacha20_apply_avx512vl_code : VG.Prog VG.X86_64.isa := VG.Impl.ChaCha20.X86_64.Fn.apply .avx .avx512vl
+
+def chacha20_apply_avx512vl_call (st : low.x86_64.chacha20.VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8) :
+    abi.Call VG.X86_64.isa (U32 × low.x86_64.chacha20.VgState × Slice U8) where
+  rust := low.x86_64.chacha20.VgState.apply_avx512vl st t data
+  code := chacha20_apply_avx512vl_code
+  entry := fun s => (leakage.chacha20ApplyContract VG.X86_64.abi 24).pre s ∧ (s.gpr .rdx).toNat = data.length ∧
+    memoryBytes s.mem (s.gpr .rdi) 768 = st.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .rsi) data.length = data.val.map (·.bv)
+  frame := VG.X86_64.abiPreserved
+  output := fun s u r => r.2.2.length = data.length ∧
+    memoryBytes u.mem (s.gpr .rdi) 768 = r.2.1.val.map (·.bv) ∧
+    memoryBytes u.mem (s.gpr .rsi) data.length = r.2.2.val.map (·.bv) ∧
+    r.1.bv = (VG.X86_64.abi.ret u).setWidth 32
+
 inductive VgLinked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
   | seal_ifma (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -59,5 +105,13 @@ inductive VgLinked : {α : Type} → abi.Call VG.X86_64.isa α → Prop where
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
       (ha : aad.length < 2 ^ 63) (hm : inout.length ≤ 2 ^ 38 - 64) :
       VgLinked (open_ifma_call t key nonce aad inout tag)
+  | chacha20_init (st : low.x86_64.chacha20.VgState) (key : Std.Array U32 8#usize) (nonce : Std.Array U32 4#usize) :
+      VgLinked (chacha20_init_call st key nonce)
+  | chacha20_apply_avx2 (st : low.x86_64.chacha20.VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8)
+      (hd : data.length < 2 ^ 63) :
+      VgLinked (chacha20_apply_avx2_call st t data)
+  | chacha20_apply_avx512vl (st : low.x86_64.chacha20.VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8)
+      (hd : data.length < 2 ^ 63) :
+      VgLinked (chacha20_apply_avx512vl_call st t data)
 
 end rind.x86_64

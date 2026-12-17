@@ -58,16 +58,29 @@ while ((${#stack[@]} > 0)); do
         # Copies drop target-specific sections, including RSA signing
         # and its buffer. Neither is a dependency of verification.
         sed_expr='/^-- BEGIN x86_64$/,/^-- END x86_64$/d'
+        # Only aarch64 shares x86_64's pyca/verified-garbage RSA sections.
+        [[ $target == Aarch64 ]] || sed_expr+='; /^-- BEGIN rsa_vg$/,/^-- END rsa_vg$/d'
         [[ $target != Portable ]] || sed_expr+='; /^-- BEGIN interleaved$/,/^-- END interleaved$/d'
+        # The MCU's RSA copies take the eager DER encoding's `-- mcu:` lines.
+        [[ $target != Mcu ]] || sed_expr+='; /^ *-- BEGIN lazy DER$/,/^ *-- END lazy DER$/d; s/^\( *\)-- mcu: /\1/'
+        # Copies uncomment their own target's lines, imports included.
+        case $target in
+            Aarch64) sed_expr+='; s/^-- aarch64: //' ;;
+            Portable | Mcu) sed_expr+='; s/^-- portable: //' ;;
+        esac
         # Only the 64-bit backends model incremental sealing.
         if [[ $target =~ ^(Armv7|Mcu)$ && $module == *.AeadDispatch ]]; then
             sed_expr+='; /GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d'
         fi
         for dep in $(imports <(sed "$sed_expr" "$source")); do
-            # ARMv7's loader fixtures use RSA directly, without the
+            # ARMv7's and aarch64's loader fixtures use RSA directly, without the
             # architecture-wide panic-freedom proofs.
-            if [[ $module == Rind.Armv7.RsaWitnesses && $dep == Rind.X86_64.PanicFree ]]; then
-                dep=Rind.Armv7.Rsa
+            if [[ $module =~ ^Rind\.(Armv7|Aarch64)\.RsaWitnesses$ && $dep == Rind.X86_64.PanicFree ]]; then
+                dep=Rind.$target.Rsa
+            fi
+            # The MCU's take its RSA panic-freedom proofs alone, as admin/prove writes them.
+            if [[ $module == Rind.Mcu.RsaWitnesses && $dep == Rind.X86_64.PanicFree ]]; then
+                dep=Rind.Mcu.RsaPanicFree
             fi
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
@@ -83,6 +96,7 @@ while ((${#stack[@]} > 0)); do
         Aarch64.SlhDsa.*) echo Aarch64.SlhDsa Aarch64 Der Sha256x4Ops ;;
         Portable.SlhDsa.*) echo Portable.SlhDsa Portable Der ;;
         X86_64.Rsa.*) echo X86_64.Rsa Sha256x8Ops X86_64 Der ;;
+        Aarch64.Rsa.*) echo Aarch64.Rsa Aarch64 Der ;;
         X86_64.AesOps.*) echo X86_64.AesOps Sha256x8Ops X86_64 Der ;;
         X86_64.Aes.*) echo X86_64.Aes X86_64.AesOps Sha256x8Ops X86_64 Der ;;
         X86_64.ChaCha20.*) echo X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
@@ -108,6 +122,8 @@ while ((${#stack[@]} > 0)); do
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         Portable.Edwards*.*) echo Portable.Edwards Portable Der ;;
         Mcu.Edwards.*) echo Mcu.Edwards Mcu Der ;;
+        # admin/prove writes Mcu.Mont and Mcu.Bignum from portable proofs, not x86_64's.
+        Mcu.Rsa.*|Mcu.Bignum|Mcu.Mont) echo Mcu.Rsa Mcu Der ;;
         Portable.MlKem.*) echo Portable.MlKem Portable Der ;;
         X86_64.*) echo Sha256x8Ops X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;

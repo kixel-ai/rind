@@ -23,7 +23,4 @@ theorem sealAwsLc (h : NoSve2) : hypotheses_of% chacha20_poly1305_seal_aws_lc_sp
 theorem openAwsLc (hh : Held) (h : NoSve2) : hypotheses_of% chacha20_poly1305_open_aws_lc_spec :=
   ⟨hh, h, key, nonce, bytes 0#usize, bytes 0#usize, tag, by decide, by decide, by decide, trivial⟩
 
-theorem chachaCipher (h : RunsCipher) : hypotheses_of% chacha20_apply_keystream :=
-  ⟨h, ⟨key⟩, nonce, 0#u32, bytes 0#usize, trivial⟩
-
 end rind.aarch64.witness
