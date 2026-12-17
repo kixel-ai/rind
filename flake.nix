@@ -1307,6 +1307,14 @@
             # Built on demand for the weekly check and published in the Linux cache.
             nanoda = nanoda;
 
+            # Build with the proof shell's elan toolchain, matching leanexport.
+            con-leche-src = pkgs.fetchFromGitHub {
+              owner = "leanprover";
+              repo = "con-leche";
+              rev = "442df7edad19516790536bd8b7d495c2ad08b884";
+              hash = "sha256-ZC5f9dI+Ep48QAKdveeXaKZPLffDDYW3G1sPT/SHO9g=";
+            };
+
             # The swole the bench shell counts with, which times anywhere: the
             # weekly bench's native rows and `admin/bench-report` build it.
             swole = swole.packages.${system}.default;
