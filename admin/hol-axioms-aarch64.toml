@@ -1159,3 +1159,10 @@ type = "((8)word)list->num"
 lean = "(rind.spec.s2n.numOfWords 8 ({0}.map (·.toNat)))"
 import = "Rind.MlKemPacking"
 why = "Both pack the byte values least significant first"
+
+[[axiom]]
+name = "bignum_negmodinv_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_negmodinv::bignum_negmodinv_unchecked"
+file = "arm/proofs/bignum_negmodinv.ml"
+theorem = "BIGNUM_NEGMODINV_CORRECT"

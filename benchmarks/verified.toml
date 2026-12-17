@@ -1949,3 +1949,35 @@ status = "assumed"
 note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted NEON Poly1305 kernel."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify"]
+arch = "aarch64"
+cpu = ["aes", "pmull", "sha2"]
+since = { added = "proofs/Rind/Aarch64/Rsa.lean" }
+status = "assumed"
+note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, for the key its PKCS#1 public key loading proof returns, DER decoding, key checks, R^2 mod n, and -n^-1 mod 2^64 included, down to aws-lc's bn_mul_mont, s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with rind's HOL Light proof of aws-lc's bn_mul_mont and its 4x and sqr8x paths, s2n-bignum's HOL Light proofs of bignum_negmodinv and bignum_cmp_lt of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute against its model of its own machine code, which rind vendors, and rind's Lean proofs of its byte comparison and of aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, on its extension of pyca/verified-garbage's aarch64 model, against FIPS 180-4"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
+
+[[verified]]
+library = "rind"
+operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify"]
+arch = "aarch64"
+os = "linux"
+since = { added = "proofs/Rind/Aarch64/Rsa.lean" }
+status = "assumed"
+note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, for the key its PKCS#1 public key loading proof returns, DER decoding, key checks, R^2 mod n, and -n^-1 mod 2^64 included, down to aws-lc's bn_mul_mont, s2n-bignum's and pyca/verified-garbage's routines and its SHA-256 routines, composed with rind's HOL Light proof of aws-lc's bn_mul_mont and its 4x and sqr8x paths, s2n-bignum's HOL Light proofs of bignum_negmodinv and bignum_cmp_lt of s2n-bignum's own object code, which rind transliterates, pyca/verified-garbage's Lean proof of vg_rsa_public_precompute against its model of its own machine code, which rind vendors, and rind's Lean proofs of its byte comparison and of aws-lc's sha256_block_data_order_hw or sha256_block_data_order_nohw, selected by the crypto extension check, on its extension of pyca/verified-garbage's aarch64 model, against FIPS 180-4"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
+
+[[verified]]
+library = "rind"
+operations = ["rsa2048-load-spki"]
+arch = "aarch64"
+since = { added = "proofs/Rind/Aarch64/Rsa.lean" }
+status = "assumed"
+note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
+proof = "rind's Lean proof, through Aeneas and a hand model of the signature API's public key, which Aeneas cannot translate, of its signature API's RSA public key loading from SubjectPublicKeyInfo DER, whose decoding rind's Lean proof shows accepts only DER, the canonical encoding of the container it reads, refusing what does not decode, refusing a key it holds only when its modulus is not odd and of 1017 to 8192 bits or its exponent is not odd, from 3 to below 2^33, and at most eight bytes, and otherwise loading that key, R^2 mod n by pyca/verified-garbage's routine, and -n^-1 mod 2^64 included, composed with s2n-bignum's HOL Light proof of bignum_negmodinv, of s2n-bignum's own object code, which rind transliterates, and pyca/verified-garbage's Lean proof of vg_rsa_public_precompute against its model of its own machine code, which rind vendors"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
