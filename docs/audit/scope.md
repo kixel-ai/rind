@@ -236,7 +236,8 @@ restated as a work list:
 
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
    ALGORITHMS.md, such as parts of P-384 and P-521 and the
-   portable RSA multiplication but its Montgomery products on 64-bit limbs.
+   portable RSA multiplication but its Montgomery products on 64-bit limbs
+   and, as the MCU translation runs them, on 32-bit limbs.
 2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
    AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
    Lean covers their functional correctness on x86_64.
@@ -262,14 +263,20 @@ restated as a work list:
    [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) lists,
    the fork's theorem, with the preconditions rind's call sites meet; for each hand model, that it is what the Rust it quotes does; for
    each transliterated spec, that it is the standard; and for
-   `seal_aws_lc_spec` and `open_aws_lc_spec`, which restate rind's own Lean
-   proofs of its aarch64 ChaCha20-Poly1305 copy, `seal_correct` and
-   `open_correct`, that they state those theorems and that the wrappers meet
-   their precondition, `Pre`. For aarch64 VPAES and NEON GHASH, compare
+   the shared `aapcs64_call` and `sysv_x86_64_call` rules, that each entry in
+   `Generated/AssemblyLinked.lean`, `Generated/VgLinked.lean` and the
+   `ManualLinked` section of each architecture’s `Abi.lean` names the right
+   wrapper, code, input layout, permitted changes and output locations.
+   For ChaCha20-Poly1305, check
+   the AAD and message bounds and the key, nonce and tag locations.
+   For the ChaCha20 stream, check the 768-byte state, the key and counter-nonce
+   words read as little-endian bytes, the data bound and the `u32` result.
+   For aarch64 VPAES and NEON GHASH, compare
    the arguments in `NeonModel` with the assembly entry states in
    `VpaesBinding`, including the units of each length.
-   Check `one_pass_abi` against the x86_64 SysV
-   wrapper and `Entry.Pre`, including the aliasing pointers, zero counter,
+   Check `ManualLinked.aead` and `chacha20poly1305asm.Entry.invocation` in
+   `Rind/X86_64/Abi.lean` against the SysV wrapper. Check its entry,
+   frame and output, including the aliasing pointers, zero counter,
    static, available stack and tag in rdx:rax. Check `avx2_update_spec` and
    `avx512_update_spec`, which restate rind's proofs of its copies of
    BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`

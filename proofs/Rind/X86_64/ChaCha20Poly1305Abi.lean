@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Poly1305Layout
 public import Rind.MemoryBytes
 public import Rind.X86_64.ChaCha20Poly1305Prologue
 @[expose] public section
@@ -27,28 +28,10 @@ a zero counter and 12 nonce bytes. The static supplies all 56 words.
 open rind.spec.poly1305 (bytesAt_take bytesAt_drop bytesAt_add bytesAt_length)
 open rind.spec.chacha20stream (stateOf stateOf_length row_toLEBytes toLEBytes_inj)
 
-def input (s : S) := memoryBytes s.vg.mem (s.vg.gpr .rdi) (s.vg.gpr .rdx).toNat
-def associated (s : S) := memoryBytes s.vg.mem (s.vg.gpr .rcx) (s.vg.gpr .r8).toNat
-def keyIn (s : S) := memoryBytes s.vg.mem (s.vg.gpr .r9) 32
-def nonceIn (s : S) := memoryBytes s.vg.mem (s.vg.gpr .r9+36#64) 12
 def initial (s : S) := stateOf (keyIn s) 0 (nonceIn s)
-def buf (s : S) : Region := ⟨s.vg.gpr .rdi,(s.vg.gpr .rdx).toNat⟩
-def adRegion (s : S) : Region := ⟨s.vg.gpr .rcx,(s.vg.gpr .r8).toNat⟩
-def dataRegion (s : S) : Region := ⟨s.vg.gpr .r9,48⟩
-def static (s : S) : Region := ⟨s.vg.syms constsName,8 * consts.length⟩
 
-structure Pre (s : S) : Prop where
-  inplace : s.vg.gpr .rsi = s.vg.gpr .rdi
+structure Pre (s : S) : Prop extends Layout s where
   size : (s.vg.gpr .rdx).toNat < 2^63
-  space : s.lo.toNat + 368 ≤ (s.vg.gpr .rsp).toNat
-  wr : s.vg.wr = [⟨s.vg.gpr .rsp,8⟩,buf s]
-  rd : s.vg.rd = [adRegion s,dataRegion s,static s]
-  counter : s.vg.mem.read (s.vg.gpr .r9+32#64) 4 = 0
-  aligned : (s.vg.syms constsName).toNat % 32 = 0
-  word : ∀ i < consts.length,
-    s.vg.mem.readW (s.vg.syms constsName + BitVec.ofNat 64 (8*i)) 64 = consts[i]!
-  frame : ∀ a ∈ [buf s,adRegion s,dataRegion s,static s], Mem.Sep (stackBase s) 376 a.base a.len
-  sep : Mem.Sep (s.vg.syms constsName) (8 * consts.length) (buf s).base (buf s).len
 
 theorem initial_length (s : S) : (initial s).length = 16 :=
   stateOf_length _ _ _ (bytesAt_length _ _ _) (bytesAt_length _ _ _)
@@ -79,7 +62,6 @@ def buffer (s t : S) : Buffer where
   ks := ksOf (initial s) (((s.vg.gpr .rdx).toNat+63)/64)
   bound := (s.vg.gpr .rdx).isLt
   enough := by rw [chacha20stream.length_ksOf _ (initial_length s)]; omega
-
 
 theorem Ready.agree (f : Ready s t rest) {a : Addr} {n : Nat}
     (sep : Mem.Sep (stackBase s) 376 a n) (bound : n < 2^64) (i : Nat) (hi : i < n) :

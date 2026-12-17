@@ -271,6 +271,13 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ## Proofs
 
+### con-leche export order and axioms
+
+- **Breaks:** [con-leche](https://github.com/leanprover/con-leche/tree/442df7edad19516790536bd8b7d495c2ad08b884) declines the private `clean` theorem at `Nat.land` when exported alone. It also declines reviewed pins and real `bv_decide` axioms. [Fixture probes and reproduction](/admin/kernel-bench/README.md).
+- **Workaround:** `admin/external-kernels` exports `Nat.ble Nat.sub Nat.mul` before every batch, including the clean fixture and isolated equation lemmas such as the Armv7 SHA-512 `Algorithm.hash.match_1.eq_7`. Both kernels receive the same export whenever it uses only standard axioms. The audit and nanoda cover all exports.
+- **Reported:** no. The axiom restriction is intentional and reporting the ordering issue outside the organization needs approval.
+- **Goes when:** the standalone clean and SHA-512 exports pass without the extra roots. Extend coverage to nonstandard axioms only once the checker supports them and the positive and negative pin controls pass.
+
 ### Sail Lean output and tuple assignments
 
 - **Breaks:** Sail 0.20.3's split Lean output aborts with `Invalid_argument("List.combine")` on the pilot. In single-file output, assigning the pair from `AddWithCarry` to local variables translates to a nested `let _ : Unit`, leaving both the result and flags undefined. The same loss affects the masks from `DecodeBitMasks`, the lane and saturation flag from `SignedSatQ`, CCMP’s flags, UMOV’s lane size and MOVI’s operation. Reproduce with `admin/sail-snapshot` by omitting `--lean-single-file` or the binding rewrites in `admin/import-sail`, respectively.

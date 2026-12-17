@@ -32,7 +32,7 @@ export const foundationsList = [
 	},
 	{
 		name: "Proof checkers",
-		text: "[Lean](https://lean-lang.org/), [nanoda](https://github.com/ammkrn/nanoda_lib), [HOL Light](https://github.com/jrh13/hol-light) and the other proof checkers accept only valid proofs. We also trust Lean’s compiler when it runs certificate checks or substitutes optimized code.",
+		text: "[Lean](https://lean-lang.org/), [nanoda](https://github.com/ammkrn/nanoda_lib), [HOL Light](https://github.com/jrh13/hol-light) and the other proof checkers accept only valid proofs. Each week, [con-leche](https://github.com/leanprover/con-leche) also checks every nanoda export that uses only standard Lean axioms. Its consistency proof assumes a set-theoretic model. Exports with reviewed assumptions or `bv_decide` certificates stay with nanoda. We also trust Lean’s compiler when it runs certificate checks or substitutes optimized code.",
 	},
 	{
 		name: "Rust translation",

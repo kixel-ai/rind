@@ -69,25 +69,25 @@ theorem sealing_step_spec : hypotheses_of% kdf.sealing_step_spec :=
 theorem labeled_derive_seed_spec (h : RunsSha3) : hypotheses_of% kdf.labeled_derive_seed_spec :=
   ⟨h, mlKem, emptyBytes, (Array.repeat 64#usize 0#u8).to_slice, by decide, trivial⟩
 
-theorem sender_seal_spec (h : RunsSha512) (hs : SealFacts) : hypotheses_of% kdf.sender_seal_spec := by
+theorem sender_seal_specOfEmpty (h : RunsSha512) (hs : EmptySeal) : hypotheses_of% kdf.sender_seal_spec := by
   obtain ⟨s, ex, hr⟩ := ready h
-  exact ⟨h.1, ⟨s, ex⟩, _, emptyBytes, buf, room, _, _, _, .chacha hr.1 (sealsZero hs), inferInstance, trivial⟩
+  exact ⟨h.1, ⟨s, ex⟩, _, emptyBytes, buf, room, _, _, _, .chacha hr.1 hs, inferInstance, trivial⟩
 
-theorem recipient_open_spec (h : RunsSha512) (hs : OpenFacts) : hypotheses_of% kdf.recipient_open_spec := by
+theorem recipient_open_specOfEmpty (h : RunsSha512) (hs : EmptyOpen) : hypotheses_of% kdf.recipient_open_spec := by
   obtain ⟨s, ex, hr⟩ := ready h
-  exact ⟨h.1, h.2.1, ⟨s, ex⟩, _, emptyBytes, tag, _, _, _, .chacha hr.1 (opensZero hs), inferInstance, trivial⟩
+  exact ⟨h.1, h.2.1, ⟨s, ex⟩, _, emptyBytes, tag, _, _, _, .chacha hr.1 hs, inferInstance, trivial⟩
 
-theorem first_seal (h : RunsSha512) (hs : SealFacts) : hypotheses_of% setup.first_seal := by
+theorem first_sealOfEmpty (h : RunsSha512) (hs : EmptySeal) : hypotheses_of% setup.first_seal := by
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨suite, mlKem, _, emptyBytes, ChaChaKeyHolds, h.1, ⟨s, ex⟩, hr, emptyBytes, buf, room,
     chacha20poly1305.seal, chacha20poly1305.open, fun _ => 2^38 - 64 < 0,
-    fun _ _ hk => .chacha hk (sealsZero hs), inferInstance, trivial⟩
+    fun _ _ hk => .chacha hk hs, inferInstance, trivial⟩
 
-theorem first_open (h : RunsSha512) (hs : OpenFacts) : hypotheses_of% setup.first_open := by
+theorem first_openOfEmpty (h : RunsSha512) (hs : EmptyOpen) : hypotheses_of% setup.first_open := by
   obtain ⟨s, ex, hr⟩ := ready h
   exact ⟨suite, mlKem, _, emptyBytes, ChaChaKeyHolds, h.1, h.2.1, ⟨s, ex⟩, hr, emptyBytes, tag,
     chacha20poly1305.seal, chacha20poly1305.open, fun _ => 2^38 - 64 < 0,
-    fun _ _ hk => .chacha hk (opensZero hs), inferInstance, trivial⟩
+    fun _ _ hk => .chacha hk hs, inferInstance, trivial⟩
 
 theorem export_context (h : RunsSha512) : hypotheses_of% setup.export_context :=
   ⟨suite, mlKem, bv secret.val, emptyBytes, ChaChaKeyHolds, ⟨h.1, h⟩, emptyBytes, secret, by decide, trivial⟩

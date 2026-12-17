@@ -22,6 +22,7 @@ export const groups: { name: string; lead: string; tools: Tool[] }[] = [
 			{ name: "Lean", href: "https://lean-lang.org/", role: "checks every Rind theorem" },
 			{ name: "Mathlib", href: "https://github.com/leanprover-community/mathlib4", role: "Lean’s library of mathematics" },
 			{ name: "nanoda", href: "https://github.com/ammkrn/nanoda_lib", role: "an independent Lean kernel that rechecks Rind’s proofs weekly" },
+			{ name: "con-leche", href: "https://github.com/leanprover/con-leche", role: "rechecks weekly exports that use only standard Lean axioms" },
 			{ name: "HOL Light", href: "https://github.com/jrh13/hol-light", role: "checks the imported assembly proofs" },
 			{ name: "Charon", href: "https://github.com/AeneasVerif/charon", role: "extracts Rust’s compiled intermediate code" },
 			{ name: "Aeneas", href: "https://github.com/AeneasVerif/aeneas", role: "translates it into Lean" },

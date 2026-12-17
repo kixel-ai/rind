@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Poly1305Layout
 public import Rind.X86_64.ChaCha20Poly1305AvxShort
 public import Rind.X86_64.ChaCha20Poly1305Witness
 public import Rind.X86_64.ChaCha20Poly1305Asm
@@ -25,9 +26,6 @@ Both backends use the same one-time key, counter-one stream and
 stack frame. Seal authenticates the output and open the input.
 The trace ends at the return instruction, before its stack read.
 -/
-
-def output (s t : S) := memoryBytes t.vg.mem (s.vg.gpr .rdi) (s.vg.gpr .rdx).toNat
-def tag (t : S) := (t.vg.gpr .rdx ++ t.vg.gpr .rax).toLEBytes
 
 /-- Shared by the machine-code postcondition and the Rust wrapper. -/
 def Aead (isSeal : Bool) (key nonce aad msg out mac : List VG.Byte) : Prop :=
@@ -78,9 +76,6 @@ theorem post {isSeal : Bool} (h : Pre s) (f : Ready s t [buf s])
     · exact ret.saved.r15.trans f.saved.r15.symm
     · exact sp
 
-def program (isSeal avx2 : Bool) : Prog I :=
-  if avx2 then (if isSeal then sealAvx2 else openAvx2) else (if isSeal then sealSse else openSse)
-
 theorem ok (isSeal avx2 : Bool) (s : S) (h : Pre s) :
     ∃ w t, Exec I (program isSeal avx2) s w t ∧ Post isSeal s t := by
   obtain ⟨v,setup,f⟩ := prologue s h.space h.wr
@@ -96,7 +91,6 @@ theorem ok (isSeal avx2 : Bool) (s : S) (h : Pre s) :
     obtain ⟨_,e⟩ := setup.seq run
     rw [program,ite_eq_left rfl,avx_eq]
     exact ⟨_,t,e,post h f ret⟩
-
 
 def Correct (isSeal : Bool) (prog : Prog I) :=
   (∀ s, Pre s → ∃ w t, Exec I prog s w t ∧ Post isSeal s t) ∧

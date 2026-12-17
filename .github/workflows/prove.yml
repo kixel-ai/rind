@@ -22,8 +22,14 @@ name: prove
 # the commit that caused it. Beneath a HOL Light target's key, its entry
 # holds a verdict for each proof that passed, so a push that misses the key
 # restores main's last entry for the target and checks only the proofs whose
-# own key changed (`admin/prove --fast`). A release publishes only once such a
-# run on its inputs passed (sh/release-proved.sh).
+# own key changed (`admin/prove --fast`). Lean is the exception: a push checks
+# it only when it lands a release PR. A miss takes about two hours on
+# public-async, and checking every push queued them for up to 8.5 hours
+# (TESTING.md, "Strict Lean"), so the nightly checks the other pushes' Lean
+# proofs. A release push reuses the nightly's verdict when the Lean inputs
+# are unchanged since then, and checks them strictly otherwise. A release
+# publishes only once such a run on its inputs, Lean included, passed
+# (sh/release-proved.sh).
 on:
   schedule:
     - cron: "0 18 * * *"
@@ -63,6 +69,7 @@ on:
       - admin/olean-audit-fixtures/**
       - admin/tcb-allowlist
       - admin/prove
+      - admin/limb32-proof
       - admin/check-quote.sh
       - admin/translation-cache.sh
       - admin/proof-quotes
@@ -110,21 +117,45 @@ jobs:
   # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
   # and its matrix's `exclude` read; every other job needs it, so a run without `jobs` skips it and
   # runs them all. A release takes any passing run on main
-  # (sh/release-proved.sh), so `jobs` there fails the run.
+  # (sh/release-proved.sh), so `jobs` there fails the run. On a push it
+  # tells `lean` whether the commit landed a release PR.
   select:
-    if: inputs.jobs
+    if: inputs.jobs || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # To find the pull request that landed the pushed commit.
+      pull-requests: read
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       exclude: ${{ steps.select.outputs.exclude }}
+      release: ${{ steps.release.outputs.release }}
     steps:
-      - if: github.ref == 'refs/heads/main'
+      - if: inputs.jobs && github.ref == 'refs/heads/main'
         run: |
           echo "::error::prove on main checks every job, since a release takes any passing run there; dispatch it without jobs"
           exit 1
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # release-plz's and sh/release-proved.sh's test for a release commit: a
+      # pull request that landed it came from a `release-plz-` branch. Each
+      # commit of the push counts, since a release PR can land in one push
+      # with later PRs, whose head is then the run's commit.
+      - id: release
+        if: github.event_name == 'push'
+        run: |
+          for commit in $(jq -r '.commits[].id' "$GITHUB_EVENT_PATH"); do
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" --jq '.[].head.ref')
+            if grep -q '^release-plz-' <<<"$branches"; then
+              echo "release=true" >>"$GITHUB_OUTPUT"
+              break
+            fi
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - if: inputs.jobs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -133,6 +164,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - id: select
+        if: inputs.jobs
         run: |
           selected=$(sh/select-jobs.sh .github/workflows/prove.yml "$JOBS")
           tee -a "$GITHUB_OUTPUT" <<<"$selected"
@@ -458,14 +490,16 @@ jobs:
           rustc --edition 2024 -O -o "$RUNNER_TEMP/neon-vectors" admin/neon-vectors.rs
           "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
 
-  # Pushes translate to compute the key before checking a miss. Nightly
-  # and dispatched runs always check the proofs and replay the kernel.
-  # With the limits below, strict Lean took 2h03m40s on azure-x64
-  # (warm Lake cache, 22.8 GiB peak process RSS). A hosted branch dispatch
-  # ran over 4h30m, so allow the full six hours on both runner classes.
+  # Runs on a push only when it lands a release PR (see the top). Such a
+  # push translates to compute the key, then reuses main's verdict or
+  # checks the miss. Nightly and dispatched runs always check the proofs and
+  # replay the kernel. On public-async a miss took 3h49m–4h18m with a cold
+  # Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS
+  # (TESTING.md, "Strict Lean"). A hosted branch dispatch ran over 4h30m,
+  # so allow the full six hours on both runner classes.
   lean:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && (github.event_name != 'push' || needs.select.outputs.release == 'true') }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 360
     steps:
