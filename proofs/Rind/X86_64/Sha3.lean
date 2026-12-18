@@ -1310,25 +1310,14 @@ theorem sha3_family_finish_reset (h : RunsSha3) (algorithm : high.digest.Algorit
         let d ← high.digest.Context.finish c'
         ok (d, { c' with state := .Fresh })) := by
     simp [high.digest.Context.finish_reset, high.digest.Context.finish]
-  have hassoc :
-      (do
-        let r ← (do
-          let d ← high.digest.Context.finish c'
-          ok (d, { c' with state := .Fresh }))
-        let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1
-        ok (b, r.2)) =
-      (do
-        let b ← (do
-          let d ← high.digest.Context.finish c'
-          high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d)
-        ok (b, { c' with state := .Fresh })) := by
-    simp only [bind_assoc_eq, bind_tc_ok]
-  rw [heq, hassoc]
-  apply WP.spec_bind hfin
-  intro b hb
+  rw [heq]
   obtain ⟨ha, _⟩ := hc'
-  refine (WP.spec_ok _).mpr ⟨by simpa using hb, ha, ?_⟩
-  cases algorithm <;> simp only [sha3Family, reduceCtorEq] at hf <;> simp [Sha3StateHashed]
+  have key := WP.spec_bind (k := fun b => ok (b, { c' with state := .Fresh }))
+    (Pₖ := fun r => bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [])
+    hfin fun b hb => (WP.spec_ok _).mpr ⟨by simpa using hb, ha, by
+      cases algorithm <;> simp only [sha3Family, reduceCtorEq] at hf <;> simp [Sha3StateHashed]⟩
+  simp only [Std.bind_assoc, bind_ok, bind_tc_ok] at key ⊢
+  exact key
 
 /-- The digest API's SHA-3 algorithms hash as FIPS 202 does, in SymCrypt's spec. -/
 theorem sha3Family_fips202 :
