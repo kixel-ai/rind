@@ -242,7 +242,8 @@ theorem from_array_spec (h : Runs) (bytes : Std.Array U8 56#usize) :
   unfold mid.x448.PublicKey.from_array
   step with new_public_spec h
   step with Field.decode_spec bytes as ⟨u, hu, hv⟩
-  exact ⟨rfl, hu, hv⟩
+  refine ⟨rfl, ?_⟩
+  exact ⟨hu, hv⟩
 
 @[step]
 theorem diffie_hellman_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
