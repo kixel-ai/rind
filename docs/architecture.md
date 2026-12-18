@@ -42,20 +42,24 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
 
 ## Proof builds
 
-The opt-in `proof` feature restricts which operations compile. Each needs a
+The opt-in `proof` feature restricts the public API to operations with a
 foundation ✓ under [the verification rules](../benchmarks/verified.toml)
 from the public API through every reachable CPU tier on its target. Even
 when a kernel has an audited proof, its caller and any baseline fallback
-must also qualify. A missing path excludes the operation, including its
-key variants and PKCS#8 dispatch. An excluded key returns
-`Error::KeyRejected`.
+must also qualify. Today that is SHA3-256, SHA3-384, and SHA3-512 through
+`rind::digest` on aarch64 and the portable backend. Elsewhere a proof build
+exports only `Error` and `KeyRejected`.
+
+The proofs are about the default build's code, which `admin/prove`
+translates, so a proof build compiles every layer unchanged and hides what
+lies outside the admitted operations. Hidden code stays in the build, and
+the proven dispatch, not the linker, shows that an admitted operation
+reaches none of it.
 
 Cargo unifies this restriction across users of the same Rind package.
 It takes precedence over `ml-dsa`, `slh-dsa` and other additive features.
-A dependent naming an excluded item fails to compile. This includes
+A dependent naming a hidden item fails to compile. This includes
 `rind-rustls`, which forwards `proof` and needs the full provider API.
-The current inventory admits no complete Rind operation. A proof build
-therefore exposes only errors and a `KeyPair` that rejects every key.
 
 The default build can use a faster implementation awaiting proof. Link
 its compile-time gate to the proof work and delete the slower path when

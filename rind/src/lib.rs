@@ -3,7 +3,7 @@
 #![cfg_attr(not(feature = "proof"), doc = include_str!("../README.md"))]
 #![cfg_attr(
     feature = "proof",
-    doc = "Only operations proven end to end on audited foundations are available. No signing or other cryptographic algorithm currently qualifies."
+    doc = "Only operations proven end to end on audited foundations are public: SHA3-256, SHA3-384, and SHA3-512 through `rind::digest` on the aarch64 and portable backends."
 )]
 #![allow(
     clippy::too_many_arguments,
@@ -40,10 +40,16 @@
     clippy::unwrap_used
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
+#![cfg_attr(
+    feature = "proof",
+    allow(
+        dead_code,
+        unreachable_pub,
+        unused_imports,
+        reason = "proof compiles the proven code unchanged and hides what its public API cannot reach"
+    )
+)]
 
-// The gates below cover the entire algorithm graph, including CPU dispatch.
-// Proof gates: /quest/m1/foundations/kernel-mark-classifier.md
-#[cfg(not(feature = "proof"))]
 extern crate alloc;
 
 // Only where a build needs an operating system: aarch64's run-time CPU
@@ -51,7 +57,6 @@ extern crate alloc;
 // `rind_std` (build.rs) marks the targets that have it.
 #[cfg(all(
     not(test),
-    not(feature = "proof"),
     rind_std,
     any(
         debug_assertions,
@@ -68,56 +73,53 @@ extern crate std;
 ///
 /// Examples: elliptic curve field operations,
 /// bignum arithmetic.
-#[cfg(not(feature = "proof"))]
 mod low;
 
 /// Mid-level APIs.
 ///
 /// Examples: elliptic curve group operations.
-#[cfg(not(feature = "proof"))]
 mod mid;
 
 /// High-level APIs.
 ///
 /// Examples: key encodings, high-level constructions.
-#[cfg(not(feature = "proof"))]
 mod high;
 
 /// Errors.  Common to all layers.
 mod error;
 
 #[cfg(feature = "zeroize")]
-#[cfg(not(feature = "proof"))]
 mod zeroize_on_drop;
 
 /// Test infrastructure.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(not(feature = "proof"))]
 mod test;
 
+/// Declares a public module that `proof` keeps crate-private, since the
+/// proven code it hides reaches it by path.
+macro_rules! proof_private {
+    ($(#[$attr:meta])* mod $name:ident $body:tt) => {
+        #[cfg(not(feature = "proof"))]
+        $(#[$attr])*
+        pub mod $name $body
+        #[cfg(feature = "proof")]
+        $(#[$attr])*
+        pub(crate) mod $name $body
+    };
+}
+
 // vvv Public API
+// `proof` compiles every layer as the proofs translate it and exports only
+// the operations `admin/audit`'s PROOF_SURFACE ties to full entries in
+// benchmarks/verified.toml, so the proofs cover the very code it exposes.
+// Proof gates: /quest/m1/foundations/README.md
 pub use error::{Error, KeyRejected};
 #[cfg(not(feature = "proof"))]
 pub use high::signature::any::{Boxed, KeyPair};
 
-/// A signing key pair. No signing algorithm currently meets the proof gate.
-#[cfg(feature = "proof")]
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum KeyPair {}
-
-#[cfg(feature = "proof")]
-impl KeyPair {
-    /// Rejects every PKCS#8 algorithm without parsing private key material.
-    pub fn from_pkcs8(_der: &[u8]) -> Result<Self, Error> {
-        Err(error::KeyFormatError.into())
-    }
-}
-
 /// Non-API documentation
 #[cfg(doc)]
-#[cfg(not(feature = "proof"))]
 pub mod doc {
     pub use super::low::inline_assembly_safety;
 }
@@ -516,27 +518,31 @@ pub mod slh_dsa {
 /// ```
 /// use rind::digest;
 ///
-/// let mut ctx = digest::Context::new(&digest::SHA256);
+/// let mut ctx = digest::Context::new(&digest::SHA3_256);
 /// ctx.update(b"hello, ");
 /// ctx.update(b"world");
 /// assert_eq!(
 ///     ctx.finish_reset().as_ref(),
-///     digest::digest(&digest::SHA256, b"hello, world").as_ref(),
+///     digest::digest(&digest::SHA3_256, b"hello, world").as_ref(),
 /// );
 /// ctx.update(b"next");
 /// assert_eq!(
 ///     ctx.finish().as_ref(),
-///     digest::digest(&digest::SHA256, b"next").as_ref(),
+///     digest::digest(&digest::SHA3_256, b"next").as_ref(),
 /// );
 /// ```
-#[cfg(not(feature = "proof"))]
+#[cfg(any(
+    not(feature = "proof"),
+    rind_backend = "aarch64",
+    rind_backend = "portable"
+))]
 pub mod digest {
-    pub use super::high::digest::{
-        Algorithm, Context, Digest, SHA3_256, SHA3_384, SHA3_512, SHA256, SHA384, SHA512,
-        SHA512_256, digest,
-    };
+    pub use super::high::digest::{Algorithm, Context, Digest, SHA3_256, SHA3_384, SHA3_512, digest};
+    #[cfg(not(feature = "proof"))]
+    pub use super::high::digest::{SHA256, SHA384, SHA512, SHA512_256};
 
     /// Hash functions only legacy protocols should use.
+    #[cfg(not(feature = "proof"))]
     pub mod legacy {
         pub use crate::high::digest::{MD5, SHA1};
     }
@@ -721,6 +727,8 @@ pub mod argon2 {
 /// ```
 #[cfg(not(feature = "proof"))]
 pub mod aead;
+#[cfg(feature = "proof")]
+mod aead;
 
 /// Encoded keys: PKCS#8 and SEC1 private keys, and `SubjectPublicKeyInfo`
 /// public keys.
@@ -737,6 +745,8 @@ pub mod encoding {
 /// AES-CBC before verifying a MAC over its ciphertext is a padding oracle.
 #[cfg(not(feature = "proof"))]
 pub mod cipher;
+#[cfg(feature = "proof")]
+mod cipher;
 
 /// Key wrapping with AES-KW, RFC 3394, as WebCrypto's `AES-KW` and JWE's
 /// `A128KW`, `A192KW`, and `A256KW` use it, and with AES-KWP, RFC 5649,
@@ -779,22 +789,23 @@ pub mod cpu {
     pub use crate::low::cpu::{Dit, has_aes_hardware};
 }
 
-/// Random bytes from getrandom's source, the system's by default.
-///
-/// No rind API takes a random source, so [`rand::fill`] is all a caller
-/// needs. It and every draw rind makes itself go through `getrandom::fill`,
-/// so an application supplies rind's randomness through getrandom's backends,
-/// as [Supplying randomness](crate#supplying-randomness) shows.
-///
-/// ```
-/// let mut nonce = [0u8; 16];
-/// rind::rand::fill(&mut nonce).unwrap();
-/// ```
-#[cfg(not(feature = "proof"))]
-pub mod rand {
-    /// Fills the entirety of `out` with random bytes.
-    pub fn fill(out: &mut [u8]) -> Result<(), super::Error> {
-        use crate::mid::rng::{RandomSource, SystemRandom};
-        SystemRandom.fill(out)
+proof_private! {
+    /// Random bytes from getrandom's source, the system's by default.
+    ///
+    /// No rind API takes a random source, so [`rand::fill`] is all a caller
+    /// needs. It and every draw rind makes itself go through `getrandom::fill`,
+    /// so an application supplies rind's randomness through getrandom's backends,
+    /// as [Supplying randomness](crate#supplying-randomness) shows.
+    ///
+    /// ```
+    /// let mut nonce = [0u8; 16];
+    /// rind::rand::fill(&mut nonce).unwrap();
+    /// ```
+    mod rand {
+        /// Fills the entirety of `out` with random bytes.
+        pub fn fill(out: &mut [u8]) -> Result<(), super::Error> {
+            use crate::mid::rng::{RandomSource, SystemRandom};
+            SystemRandom.fill(out)
+        }
     }
 }

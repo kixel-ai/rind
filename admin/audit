@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/audit check | fix | unsafe | proof DEP_INFO
+# Usage: admin/audit check | fix | unsafe | proof ARCH ALL_HTML
 #
 # `check` fails unless docs/audit/overview.md's two generated tables, each between its
 # markers, are the ones this renders, and `fix` rewrites them. The pins table
@@ -297,14 +297,58 @@ def check_proof_gates(path, src):
             sys.exit(f"error: {path}:{line}: link an active proof quest with // Proof: /quest/…md")
 
 
-def check_proof_inputs(dep_info):
-    """Check rustc's actual inputs, including include! and assembly files."""
-    # No Rind operation has a full entry yet. Admit source files alongside
-    # the operation and its audited foundation when that changes.
-    allowed = {"rind/src/lib.rs", "rind/src/error.rs"}
-    deps = set(dep_info.partition("\n")[0].partition(": ")[2].split())
-    if deps != allowed:
-        sys.exit(f"error: unexpected proof build inputs: {sorted(deps ^ allowed)}")
+# The operations `proof` exports: the public paths each adds, and the theorems
+# that prove it on each architecture, as benchmarks/verified.toml names them.
+# `proof` builds every layer as admin/prove translates it and hides only what
+# lies outside this table, so the proofs are about the very code it exports.
+PROOF_ALWAYS = {"Error", "KeyRejected"}
+PROOF_OPERATIONS = [
+    (
+        {
+            "digest::Algorithm",
+            "digest::Context",
+            "digest::Digest",
+            "digest::digest",
+            "digest::SHA3_256",
+            "digest::SHA3_384",
+            "digest::SHA3_512",
+        },
+        {
+            arch: [f"rind.{arch}.{name}" for name in ("sha3_family_digest", "sha3_family_context", "sha3Family_fips202")]
+            for arch in ("aarch64", "portable")
+        },
+    ),
+]
+PROOF_ARCHES = ("x86_64", "aarch64", "armv7", "portable")
+
+
+def check_proof_theorems():
+    """Each exported operation rests on full entries covering every CPU on its architecture."""
+    full = {arch: set() for arch in PROOF_ARCHES}
+    for entry in tomllib.loads((ROOT / "benchmarks/verified.toml").read_text(encoding="utf-8"))["verified"]:
+        # An entry limited to some CPUs or one OS leaves the rest of its
+        # architecture unproven.
+        if entry["library"] != "rind" or entry.get("status", "full") != "full" or "cpu" in entry or "os" in entry:
+            continue
+        for arch in [entry["arch"]] if "arch" in entry else PROOF_ARCHES:
+            full[arch].update(entry.get("theorems", []))
+    for paths, proofs in PROOF_OPERATIONS:
+        for arch, theorems in proofs.items():
+            if missing := sorted(set(theorems) - full[arch]):
+                sys.exit(f"error: proof exports {sorted(paths)} on {arch}, but no full rind entry there holds {missing}")
+
+
+def check_proof_surface(arch, all_html):
+    """rustdoc's list of the crate's public items is the table's, for `arch`."""
+    found = set()
+    for link in re.findall(r'href="([^"#]+)\.html"', all_html):
+        if link.startswith("../"):
+            continue
+        *modules, item = link.split("/")
+        found.add("::".join([*modules, item.partition(".")[2]]))
+    expected = PROOF_ALWAYS.union(*(paths for paths, proofs in PROOF_OPERATIONS if arch in proofs))
+    if found != expected:
+        sys.exit(f"error: proof on {arch} exports {sorted(found - expected)} and lacks {sorted(expected - found)}")
 
 
 def unsafe_counts():
@@ -354,8 +398,9 @@ def render_unsafe():
 
 def main():
     match sys.argv[1:]:
-        case ["proof", dep_info]:
-            check_proof_inputs(pathlib.Path(dep_info).read_text(encoding="utf-8"))
+        case ["proof", arch, all_html] if arch in PROOF_ARCHES:
+            check_proof_theorems()
+            check_proof_surface(arch, pathlib.Path(all_html).read_text(encoding="utf-8"))
         case ["check"] | ["fix"]:
             original = ALGORITHMS.read_text(encoding="utf-8")
             generated = replace(original, SOURCES_MARKERS, render_sources())
@@ -374,11 +419,12 @@ def main():
                     sys.exit(f"error: docs/audit/overview.md links {link}, which is finished; say what changed")
             if errors := bindgen_syn_errors(load_lock()):
                 sys.exit("\n".join(errors))
+            check_proof_theorems()
         case ["unsafe"]:
             for area, n in unsafe_counts().items():
                 print(f"{n:6}  {area}")
         case _:
-            sys.exit("usage: admin/audit check | fix | unsafe | proof DEP_INFO")
+            sys.exit("usage: admin/audit check | fix | unsafe | proof ARCH ALL_HTML")
 
 
 if __name__ == "__main__":

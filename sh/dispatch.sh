@@ -359,12 +359,28 @@ step() {
             fi
             ;;
         check:proof)
-            # Inspect rustc's own inputs before dead-code elimination. The
-            # clippy wrapper also records lint configuration in dep-info.
-            RUSTC_WORKSPACE_WRAPPER='' run cargo rustc -p rind --lib --locked --features proof --profile test-fast -- --emit="dep-info=$logs/proof.d"
-            run python3 admin/audit proof "$logs/proof.d"
+            # rustdoc's list of rind's public items under proof on each
+            # backend, which admin/audit compares with the operations it ties
+            # to full entries in benchmarks/verified.toml. wasm32 has only the
+            # portable backend.
+            local doc row arch
+            doc=$(cargo metadata --format-version 1 --no-deps --locked | jq -er .target_directory)
+            for row in x86_64:x86_64-unknown-linux-gnu aarch64:aarch64-unknown-linux-gnu \
+                armv7:armv7-unknown-linux-gnueabihf portable:wasm32-wasip2; do
+                arch=${row%%:*} target=${row#*:}
+                run cargo doc -p rind --no-deps --lib --locked --features proof --target "$target"
+                run python3 admin/audit proof "$arch" "$doc/$target/doc/rind/all.html"
+            done
             clippy_wrapper
-            run cargo nextest run -p rind -p rind-tests --features proof --lib --test it --locked --cargo-profile test-fast
+            # The exported operations' own tests, on the portable backend, and
+            # on the host's own where proof exports anything there.
+            local host
+            host=$(rustc -vV | sed -n 's/^host: //p')
+            RUSTFLAGS="$portable" run cargo nextest run -p rind-tests --features proof --test it --locked \
+                --cargo-profile test-fast --target "$host"
+            if [[ $host == aarch64-* ]]; then
+                run cargo nextest run -p rind-tests --features proof --test it --locked --cargo-profile test-fast
+            fi
             ;;
         task:abi-check)
             clippy_wrapper

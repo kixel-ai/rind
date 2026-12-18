@@ -154,7 +154,6 @@ slh_dsa = ["slhdsa"]
 symmetric = ["aes", "chacha", "hash"]
 
 [tests.it]
-"unit::pkcs8_respects_proof" = ["shared"]
 "unit::aead::key_length_must_match_algorithm" = ["shared"]
 "unit::aead::seal_and_open" = ["shared"]
 "unit::aead::open_refuses_input_shorter_than_tag" = ["shared"]

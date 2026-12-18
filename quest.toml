@@ -62,7 +62,7 @@ rind-fuzz = ["rind-tests/tests/oracle/"]
 tier = "pr"
 cpu_features = true
 paths = [
-  "rind/", "rind-tests/", "admin/audit", "Cargo.toml", "Cargo.lock",
+  "rind/", "rind-tests/", "admin/audit", "benchmarks/verified.toml", "Cargo.toml", "Cargo.lock",
   "clippy.toml", ".config/nextest.toml",
 ]
 run = "sh/dispatch.sh task proof"
@@ -145,7 +145,7 @@ run = "sh/dispatch.sh task versions"
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/", "benchmarks/verified.toml"]
 inputs = [
   ".gitignore",
   "**/.gitignore",

@@ -1,9 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-// Key errors follow the algorithms the crate root admits.
-// Proof gates: /quest/m1/foundations/kernel-mark-classifier.md
-
 /// Why a rind call failed.
 ///
 /// Each variant comes from one kind of call, so a caller can tell, say, a bad
@@ -52,11 +49,6 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyRejected(pub(crate) KeyFormatError);
 
-#[cfg(feature = "proof")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct KeyFormatError;
-
-#[cfg(not(feature = "proof"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeyFormatError {
     Asn1(crate::high::asn1::Error),
@@ -102,9 +94,6 @@ impl From<KeyFormatError> for Error {
 
 impl core::fmt::Display for KeyRejected {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        #[cfg(feature = "proof")]
-        return f.write_str("no signing algorithm is available in this proof build");
-        #[cfg(not(feature = "proof"))]
         match self.0 {
             KeyFormatError::Asn1(e) => write!(f, "an ASN.1 decoding error: {e}"),
             KeyFormatError::WrongLength => write!(f, "an encoding of the wrong length"),
@@ -195,7 +184,7 @@ impl core::fmt::Display for Error {
 impl core::error::Error for KeyRejected {}
 impl core::error::Error for Error {}
 
-#[cfg(all(test, not(feature = "proof")))]
+#[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;

@@ -27,10 +27,37 @@ class ProofGateTests(unittest.TestCase):
             with self.subTest(suffix=suffix), self.assertRaisesRegex(SystemExit, "active proof quest"):
                 audit.check_proof_gates(path, gate + suffix)
 
-    def test_rejects_assembly_and_unapproved_rust(self):
-        for source in ("x86_64/vg/kernel.rs", "aarch64/kernel.s", "generic/unproven.rs"):
-            with self.subTest(source=source), self.assertRaisesRegex(SystemExit, "proof build inputs"):
-                audit.check_proof_inputs(f"out: rind/src/lib.rs rind/src/error.rs rind/src/low/{source}\n")
+    def html(self, *links):
+        return "".join(f'<a href="{link}.html">' for link in ("../rind/index", *links))
+
+    def test_surface_matches_the_table_per_architecture(self):
+        base = ("enum.Error", "struct.KeyRejected")
+        sha3 = (
+            "digest/struct.Algorithm", "digest/struct.Context", "digest/struct.Digest", "digest/fn.digest",
+            "digest/static.SHA3_256", "digest/static.SHA3_384", "digest/static.SHA3_512",
+        )
+        audit.check_proof_surface("x86_64", self.html(*base))
+        audit.check_proof_surface("portable", self.html(*base, *sha3))
+        cases = [
+            ("x86_64", (*base, *sha3)),
+            ("aarch64", (*base, *sha3, "digest/static.SHA256")),
+            ("aarch64", (*base, *sha3[1:])),
+            ("armv7", (*base, "aead/quic/static.CHACHA20")),
+        ]
+        for arch, links in cases:
+            with self.subTest(arch=arch, links=links), self.assertRaisesRegex(SystemExit, "proof on"):
+                audit.check_proof_surface(arch, self.html(*links))
+
+    def test_operations_need_full_entries(self):
+        audit.check_proof_theorems()
+        original = audit.PROOF_OPERATIONS
+        try:
+            for proofs in ({"x86_64": ["rind.x86_64.sha3_family_digest"]}, {"portable": ["rind.portable.nonexistent"]}):
+                audit.PROOF_OPERATIONS = [({"digest::SHA3_256"}, proofs)]
+                with self.subTest(proofs=proofs), self.assertRaisesRegex(SystemExit, "no full rind entry"):
+                    audit.check_proof_theorems()
+        finally:
+            audit.PROOF_OPERATIONS = original
 
 
 class BindgenSynGuardTests(unittest.TestCase):
