@@ -92,8 +92,9 @@ impl CbcIv {
     ///
     /// Fails with [`Error::RngFailed`] if the system random source does.
     pub fn random() -> Result<Self, Error> {
+        use crate::mid::rng::{RandomSource, SystemRandom};
         let mut iv = [0; 16];
-        crate::rand::fill(&mut iv)?;
+        SystemRandom.fill(&mut iv)?;
         Ok(Self(iv))
     }
 

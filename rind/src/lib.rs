@@ -97,20 +97,6 @@ mod zeroize_on_drop;
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod test;
 
-/// Declares a public module that `proof` keeps crate-private, since the
-/// proven code it hides reaches it by path.
-macro_rules! proof_private {
-    ($(#[$attr:meta])* mod $name:ident $body:tt) => {
-        #[cfg(not(feature = "proof"))]
-        $(#[$attr])*
-        pub mod $name $body
-        #[cfg(feature = "proof")]
-        $(#[$attr])*
-        pub(crate) mod $name $body
-    };
-}
-
-// vvv Public API
 // `proof` compiles every layer as admin/prove translates it and exports only
 // the operations `PROOF_OPERATIONS` in admin/audit ties to full entries in
 // benchmarks/verified.toml, so the proofs cover the very code it exports.
@@ -791,23 +777,22 @@ pub mod cpu {
     pub use crate::low::cpu::{Dit, has_aes_hardware};
 }
 
-proof_private! {
-    /// Random bytes from getrandom's source, the system's by default.
-    ///
-    /// No rind API takes a random source, so [`rand::fill`] is all a caller
-    /// needs. It and every draw rind makes itself go through `getrandom::fill`,
-    /// so an application supplies rind's randomness through getrandom's backends,
-    /// as [Supplying randomness](crate#supplying-randomness) shows.
-    ///
-    /// ```
-    /// let mut nonce = [0u8; 16];
-    /// rind::rand::fill(&mut nonce).unwrap();
-    /// ```
-    mod rand {
-        /// Fills the entirety of `out` with random bytes.
-        pub fn fill(out: &mut [u8]) -> Result<(), super::Error> {
-            use crate::mid::rng::{RandomSource, SystemRandom};
-            SystemRandom.fill(out)
-        }
+/// Random bytes from getrandom's source, the system's by default.
+///
+/// No rind API takes a random source, so [`rand::fill`] is all a caller
+/// needs. It and every draw rind makes itself go through `getrandom::fill`,
+/// so an application supplies rind's randomness through getrandom's backends,
+/// as [Supplying randomness](crate#supplying-randomness) shows.
+///
+/// ```
+/// let mut nonce = [0u8; 16];
+/// rind::rand::fill(&mut nonce).unwrap();
+/// ```
+#[cfg(not(feature = "proof"))]
+pub mod rand {
+    /// Fills the entirety of `out` with random bytes.
+    pub fn fill(out: &mut [u8]) -> Result<(), super::Error> {
+        use crate::mid::rng::{RandomSource, SystemRandom};
+        SystemRandom.fill(out)
     }
 }

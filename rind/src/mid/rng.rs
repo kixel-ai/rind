@@ -81,6 +81,8 @@ impl RandomSource for ChainRandomSource<'_> {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use super::{RandomSource, SystemRandom};
+
     #[test]
     fn fill_writes_every_byte() {
         // Each byte is zero with probability 2^-8, so 64 fills leave one zero
@@ -88,7 +90,7 @@ mod tests {
         let mut seen = [0u8; 32];
         for _ in 0..64 {
             let mut out = [0u8; 32];
-            crate::rand::fill(&mut out).unwrap();
+            SystemRandom.fill(&mut out).unwrap();
             for (seen, out) in seen.iter_mut().zip(out) {
                 *seen |= out;
             }

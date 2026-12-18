@@ -8,8 +8,9 @@ Non-goals: keeping `proof` permanently opt-in, silently falling back to non-foun
 
 ## Plan
 
+- ✅ Decided 2026-12-17 (`quest advise` on [#2167](https://github.com/kixel-ai/rind/pull/2167), under the maintainer's ruling to admit qualifying operations there): `proof` narrows only the public API in `rind/src/lib.rs`, and `admin/audit` rejects `feature = "proof"` elsewhere in `rind/src`, until `admin/prove` translates the proof build. Today's proofs are about the featureless build, and the proven SHA-3 dispatch shares its enums with the other hashes (rejected: per-path gating in `low` now; a static zero-VG link check).
 - Enabling `proof` anywhere in a dependency graph unifies `rind/proof` ON across the build, deliberately failing compilation if another crate in the same binary (such as `rind-str0m` or `rind-ring`) calls an unproven algorithm — that compile failure is the intended safeguard, and the fix for needed algorithms is a foundation-`✓` fallback (Aeneas-proven portable Rust or an audited slow upstream such as HACL\*/`libcrux`).
-- Every split is temporary by design: every `#[cfg(not(feature = "proof"))]` fast path must link an active foundation or proof quest (e.g., under `/quest/m1/foundations/`), and once it earns a foundation-only `✓` proof, the slower implementation is deleted and the fast path becomes the single path for both `proof` and `!proof` builds.
+- Once [fast-unproven-splits](/quest/m1/proof-feature/fast-unproven-splits.md) lifts that ban, every split is temporary by design: every `#[cfg(not(feature = "proof"))]` fast path must link an active foundation or proof quest (e.g., under `/quest/m1/foundations/`), and once it earns a foundation-only `✓` proof, the slower implementation is deleted and the fast path becomes the single path for both `proof` and `!proof` builds.
 - `AGENTS.md` holds the `proof` policy: an operation is exported under `feature = "proof"` on a target only when full entries cover every reachable runtime CPU tier there (e.g., audited upstream assembly where supported plus an Aeneas-proven portable Rust fallback on baseline CPUs). `PROOF_OPERATIONS` in `admin/audit` lists each exported operation's theorems, and `PROOF_DEFERRED` each full entry not yet exported with why.
 
 ## Related
@@ -17,4 +18,4 @@ Non-goals: keeping `proof` permanently opt-in, silently falling back to non-foun
 - [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - grounds VG/RindIsa on `AeneasVerif/kraken`, `sail-arm`, and `microsoft/SymCrypt` so fast paths promote into `proof` (`✓`) without slow fallbacks
 - [Flip proof into default features for rind and adapters](/quest/m3/proof-default-cutover.md) - promotes `proof` to a default feature once TLS 1.3 + PQ foundation fallbacks land
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - coordinates which VG routines stay behind `not(feature = "proof")`
-- [Extract rind/src/low into a workspace crate rind-low](/quest/m0/dev-speed/extract-rind-low.md) - forward `proof` to `rind-low/proof` if `rind-low` lands first
+- [Extract rind/src/low into a workspace crate rind-low](/quest/m0/dev-speed/extract-rind-low.md) - `rind-low` needs no `proof` feature until splits land
