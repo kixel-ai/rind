@@ -7,8 +7,8 @@ permissions:
 # gate, and the one run of the tasks that gate leaves out: every quest.toml
 # task on main's head once a day, rather than on each push, which the next push
 # cancelled a quarter of the time. It reuses passes through Kixel Quest's
-# remote task cache, compilations through the shared mbx cache (read-only),
-# and the dev shell through nix.kixel.quest, and its job summary reports how
+# remote task cache, compilations through read-only mbx on GitHub-hosted
+# runners, and the dev shell through nix.kixel.quest, and its job summary reports how
 # much each layer served.
 on:
   schedule:
@@ -27,9 +27,9 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      # Kixel Quest trades the job's OIDC token for a read-only mbx key and for
-      # task-cache access, which records passes only on a protected main
-      # schedule; any other run reads public passes alone.
+      # Quest exchanges OIDC for a read-only mbx key on GitHub-hosted runners
+      # only. All runners use OIDC for the task cache. Only scheduled runs on
+      # protected main record passes. Other runs can only read public passes.
       id-token: write
 
     steps:
@@ -42,6 +42,18 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/nix
+
+      - name: Reject inherited mbx shim
+        if: runner.environment != 'github-hosted'
+        run: |
+          # flake.nix activates an executable shim even if another status check fails.
+          if command -v mbx >/dev/null 2>&1; then
+            shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
+            if [ -x "$shim" ]; then
+              echo "::error::Check requires public-async to run without mbx. Remove the host's Cargo shim."
+              exit 1
+            fi
+          fi
 
       # Realized alone, before the Rust cache's own `nix develop` would, so the
       # summary can tell substituted paths from built ones.
@@ -62,6 +74,9 @@ jobs:
           # Keep the cache read-only. Publishing a full build would
           # exhaust its disk space.
           mbx-write: false
+        # Hosted-only setup-mbx fails in the NixOS public-async container.
+        # Check there relies on Quest's remote task cache and the preinstalled Nix store.
+        if: runner.environment == 'github-hosted'
 
       - name: Check
         run: |
@@ -85,8 +100,10 @@ jobs:
             fetched=$(grep -c "^copying path '/nix/store" "$nix_log" || true)
             built=$(grep -c "^building '/nix/store" "$nix_log" || true)
             echo "| Nix dev shell | ${fetched} paths substituted | ${built} derivations built |"
-            stats=$(mbx stats --json 2>/dev/null || echo '{}')
-            jq -r '.savings.compilations // {} | "| mbx | \(.hits // 0) compilations hit | \(.misses // 0) missed, \(.unconsulted // 0) unconsulted, \(.bypasses // 0) bypassed |"' <<<"$stats"
+            if [[ "$RUNNER_ENVIRONMENT" == "github-hosted" ]]; then
+              stats=$(mbx stats --json 2>/dev/null || echo '{}')
+              jq -r '.savings.compilations // {} | "| mbx | \(.hits // 0) compilations hit | \(.misses // 0) missed, \(.unconsulted // 0) unconsulted, \(.bypasses // 0) bypassed |"' <<<"$stats"
+            fi
             quest_log="$RUNNER_TEMP/quest.log"
             hit=$(grep -c "^quest: cached (hit) " "$quest_log" || true)
             ran=$(grep -c "^quest: ran " "$quest_log" || true)
