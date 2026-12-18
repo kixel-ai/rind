@@ -2,8 +2,9 @@ module
 public import Rind.Armv7.Aes.Funs
 public import Rind.Armv7.AesNohwInverse
 public import Rind.AesModesBytes
+public import Rind.BytesLayout
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.vale rind.simd
+open Aeneas Aeneas.Std Result rind.vale rind.simd rind.spec
 set_option linter.dupNamespace false
 
 /-! # CBC over the 32-bit bitsliced batch cipher
@@ -26,7 +27,8 @@ private theorem bytes_xor (a b : Block) :
   rfl
 
 private theorem bytes_of_blockQ (a : Block) : bytes a = leQuad32ToBytes (blockQ a) := by
-  rw [blockQ_eq, leQuad32ToBytes_leBytesToQuad32 (by simp [bytes])]
+  rw [blockQ_eq]
+  exact (leQuad32ToBytes_leBytesToQuad32 _ (by simp [bytes])).symm
 
 variable {alg : Algorithm} {key : List (BitVec 8)} {s : Schedule}
 
@@ -38,7 +40,7 @@ private theorem encrypt_loop (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   | nil => simp [Schedule.cbcEncryptBlocks, cbcEncrypt]
   | cons x xs ih =>
     rw [Schedule.cbcEncryptBlocks]
-    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by simp) as ⟨b, hb⟩
+    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by simp [Slice.length]) as ⟨b, hb⟩
     have hb0 : b.block 0 = blockQ (xorBlock x iv) := by simpa using hb 0 (by simp)
     step with encrypt_batch_aes alg _ s h b as ⟨b1, hb1⟩
     step with from_batch_spec (Slice.from [xorBlock x iv] _) b1 (by simp) as ⟨out, hl, hout⟩
@@ -98,9 +100,9 @@ private theorem decrypt_chunks (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   | cons copy rest ih =>
     have hc := hn copy (by simp)
     rw [Schedule.cbcDecryptChunks, dite_eq_left (show copy.length ≤ Usize.max by scalar_tac)]
-    step with to_batch_spec (Slice.from copy _) (by simpa using hc) as ⟨b, hb⟩
+    step with to_batch_spec (Slice.from copy _) (by simpa [Slice.length] using hc) as ⟨b, hb⟩
     step with decrypt_batch_spec s b alg h.1 as ⟨b1, hb1⟩
-    step with from_batch_spec (Slice.from copy _) b1 (by simpa using hc) as ⟨out, hl, hout⟩
+    step with from_batch_spec (Slice.from copy _) b1 (by simpa [Slice.length] using hc) as ⟨out, hl, hout⟩
     simp only [Slice.from_val] at hl hb hout
     have hd : ∀ i < copy.length, bytes out.val[i]! = aesBlockDecrypt alg key (bytes copy[i]!) := by
       intro i hi
