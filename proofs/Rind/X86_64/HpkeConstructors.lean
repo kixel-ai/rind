@@ -710,7 +710,7 @@ theorem Key.parse (h : Runs) (held : Held) (key : Key d k n pub ag) (b : Slice U
       first
       | contradiction
       | obtain ⟨_, h⟩ := hr; contradiction
-      | obtain ⟨_, he, hv, _, u, hp, _, _, hq⟩ := hr; cases he; exact ⟨u, hp, hq.symm ▸ hv⟩
+      | obtain ⟨_, he, hv, _, u, hp, _, _, hq⟩ := hr; cases he; exact ⟨u, hp, (by rw [← hq] at hv; exact hv)⟩
 
 /-- Parse before agreement, preserving both rejection paths and hashing the
 received encoding even when SEC 1 normalization changed it. -/
