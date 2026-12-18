@@ -1366,9 +1366,9 @@ as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a
 release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
-posts a scheduled run that fails, times out, or is cancelled to Discord: a
-job past its timeout ends cancelled, so a suite that stops finishing alerts
-like one that fails.
+reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
+back to Discord if the token is unset or delivery fails. Timeouts also
+trigger alerts, even when GitHub marks the run cancelled.
 
 ### Hosted baseline for the second public-async rollout
 
