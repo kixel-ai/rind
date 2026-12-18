@@ -1980,8 +1980,11 @@ setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 32-bit `dec`; for its AVX-512 update kernels EVEX.512 forms of all 32 vector
 registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
-`kmovq` alone writes, a masked access leaking its mask with its address,
-`bzhi`, and `vpxord` of `xmm` registers. For mlkem-native it adds `vmovd`,
+`kmovq` writes, a masked access leaking its mask with its address,
+`bzhi`, and `vpxord` of `xmm` registers. For aws-lc's dual RSAZ gathers it
+adds `vpcmpq` with the equality predicate, which also writes an opmask
+register, `vpblendmq` under one, `vpbroadcastq` from a general register, and
+a RIP-relative `vmovdqa64` of a static. For mlkem-native it adds `vmovd`,
 `vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. For s2n-bignum's ML-KEM
 and Keccak it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`,
 `vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
@@ -2176,6 +2179,24 @@ none, do not.
   general register but `rax` and `r8`; its trace is a function of its two
   pointers.
 
+- `Rind/X86_64/RsazGatherX2.lean`: `extract_multiplier_2x30_win5_correct`
+  and `extract_multiplier_2x40_win5_correct`, that
+  `low::x86_64::rsaz_avx512::extract_multiplier_2x30_win5` and
+  `extract_multiplier_2x40_win5`, aws-lc's dual RSAZ window gathers, run
+  from a state their `Pre` holds of (indices below 32, the table's 32
+  entries readable, the output writable, the return address outside it, and
+  for the 4k gather the table apart from the output), copy the first value of
+  entry `i` and the second of entry `j` to the output, and change no other
+  memory and no general register but `rax`, `rsi` and `r10`; that their
+  traces are functions of their pointers, not the indices (`ConstantTime`);
+  and that some state meets `Pre`. They remain `?` until every EVEX form they
+  execute is grounded in Kraken. This includes their `vpcmpq` into an opmask,
+  `vpblendmq` under one and `vpbroadcastq` from a general register, as well as
+  the currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, reg-to-reg
+  `vmovdqa64` into `ymm16`–`ymm25`, and `evLoad`/`evStore` (`vmovdqu64`) into
+  `ymm20`/`ymm26`. Their RIP-relative `vmovdqa64` has a Kraken refinement
+  (`Kraken/Static.lean`) not yet bound to these routines.
+
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor
   theorems prove `VaesKernel::low_powers` (the table's H^8 down to H^1, read
@@ -2214,8 +2235,8 @@ none, do not.
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
   `encUpdate` and `decUpdate`, which mask their last partial vector's load
   and store: they take the same branches, addresses, and masks. `check`
-  follows the opmask registers, which only `kmovq` writes, as it does the
-  general registers.
+  follows the opmask registers, which only `kmovq` and `vpcmpq` write, as it
+  does the general registers.
 
 - `Rind/Aarch64/CompareAsm.lean` proves both fixed-register comparison
   blocks in `low::aarch64::cpu`. The 16-byte comparison reads only registers,
@@ -5947,7 +5968,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - [Foundations/Isa/](Foundations/Isa/README.md) holds the unaudited x86_64
   leakage observer and the Linux x86_64 encoding check.
 - [Rind/X86_64/Kraken/](Rind/X86_64/Kraken/) holds the refinement proofs,
-  including SIMD steps and both inline comparisons.
+  including SIMD steps, RIP-relative static loads and both inline comparisons.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
