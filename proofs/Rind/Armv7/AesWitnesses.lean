@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.AesModes
+public import Rind.Armv7.AesModesApi
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -277,7 +278,10 @@ private theorem portKey : ∃ s : Schedule, Keyed .AES_128 words s := by
       exact reverseBytesQuad32_involutive _
     rw [← hx]
     congr 1
-    simp [input, Array.to_slice, hi]
+    have hv : input.val = List.replicate 2 (core.num.U128.to_be_bytes x) := by
+      simp [input, Array.to_slice, Array.repeat]
+    rw [hv]
+    interval_cases i <;> rfl
   choose keys hkeys using pack
   refine ⟨⟨Array.from ((List.range 15).map keys) (by simp), 10#usize⟩, rfl, fun q hq i hi => ?_⟩
   change q ≤ 10 at hq
@@ -302,6 +306,7 @@ theorem portDecrypt : hypotheses_of% portable_decrypt_block_spec := by
 theorem portCtr : hypotheses_of% portable_ctr_apply_spec := by
   obtain ⟨s, hs⟩ := portKey
   exact ⟨.AES_128, words, s, hs, nonce, 0#u32, bytes, trivial⟩
+
 
 theorem ctrNew (h : RunsAes) : hypotheses_of% aes_ctr_new_spec :=
   ⟨h, .AES_128, cipher.AES_128, rfl, bytes, 32#u8, trivial⟩
