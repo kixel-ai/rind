@@ -5328,6 +5328,8 @@ translating extract_family x86_64 X86_64 Constructors "${constructors[@]}"
 translating extract_family aarch64 Aarch64 Constructors "${constructors[@]}"
 translating extract_armv7
 translating extract_family armv7 Armv7 Aes \
+    --include crate::cipher \
+    --include crate::mid::aes \
     --include crate::mid::aes_cbc \
     --include crate::low::arm::aes_cbc \
     --include crate::low::portable::aes_cbc \
