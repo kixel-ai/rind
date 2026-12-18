@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Exercise Lake's hard-link restore and Lean's actual import on a disposable cache."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+wrapper = Path(__file__).resolve().with_name("lean_cache.py")
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    cache = root / "cache"
+    env = dict(os.environ, LAKE_CACHE_DIR=str(cache), ELAN_TOOLCHAIN=(wrapper.parents[1] / "proofs/lean-toolchain").read_text().strip())
+    (root / "lakefile.toml").write_text("""
+name = "rind"
+enableArtifactCache = true
+restoreAllArtifacts = true
+[[lean_lib]]
+name = "Rind"
+""")
+    (root / "Rind").mkdir()
+    (root / "Rind/Bad.lean").write_text("module\npublic abbrev answer := 42\n")
+    (root / "Rind/Warm.lean").write_text("module\npublic abbrev warm := 42\n")
+    check = root / "Check.lean"
+    check.write_text("import Rind.Bad\nimport Rind.Warm\nexample : answer = warm := rfl\n")
+
+    def run(*args, **kwargs):
+        return subprocess.run(args, cwd=root, env=env, capture_output=not kwargs.get("check"), text=True, **kwargs)
+
+    run("lake", "build", "+Rind.Bad", "+Rind.Warm", check=True)
+    lib = root / ".lake/build/lib/lean/Rind"
+
+    def artifact(module):
+        trace = json.loads((lib / f"{module}.trace").read_text())
+        return cache / "artifacts" / trace["outputs"]["o"][0], cache / "outputs/rind" / (trace["depHash"] + ".json")
+
+    bad, record = artifact("Bad")
+    warm, _ = artifact("Warm")
+    original = record.read_bytes()
+    link = lib / "Bad.olean"
+    assert bad.samefile(link) and bad.name.encode() in original
+    # Exercise the synthetic trace Lake writes on a fresh cache hit.
+    shutil.rmtree(root / ".lake/build")
+    bad.chmod(0o600)
+    bad.write_bytes(b"")
+    run("lake", "build", "+Rind.Bad", "+Rind.Warm", check=True)
+    assert bad.samefile(link)
+    args = ("env", "lean", "Check.lean")
+    broken = run("lake", *args)
+    assert broken.returncode and "invalid header" in broken.stdout + broken.stderr, broken
+    result = run(sys.executable, wrapper, *args)
+    assert result.returncode == 0 and not result.stdout, result
+    run("lake", *args, check=True)
+    assert link.stat().st_size and not bad.stat().st_size and original == record.read_bytes()
+    assert warm.samefile(lib / "Warm.olean")
+
+    # A genuine proof error must survive recovery with the suspect paths.
+    link.unlink()
+    link.hardlink_to(bad)
+    check.write_text("import Rind.Bad\nexample : False := by trivial\n")
+    failed = run(sys.executable, wrapper, *args)
+    assert failed.returncode and str(record) in failed.stderr and str(bad) in failed.stderr, failed
+    assert failed.stderr.count("retrying") == 1 and "False" in failed.stdout, failed
+
+    # A build may itself import a poisoned dependency.
+    link.unlink()
+    link.hardlink_to(bad)
+    (root / "Rind/Consumer.lean").write_text("module\nimport Rind.Bad\n#check answer\n")
+    built = run(sys.executable, wrapper, "build", "+Rind.Consumer")
+    assert built.returncode == 0 and built.stderr.count("retrying") == 1, built
+    assert str(record) in built.stderr and str(bad) in built.stderr, built
+    assert link.stat().st_size and not bad.stat().st_size and original == record.read_bytes()
+    assert warm.samefile(lib / "Warm.olean")

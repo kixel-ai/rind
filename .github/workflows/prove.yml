@@ -61,6 +61,8 @@ on:
       - admin/lean_foundations.py
       - admin/lean-reviewed
       - admin/test-lean-dependencies
+      - admin/lean_cache.py
+      - admin/test-lean-cache
       - admin/check-bv-lrat
       - admin/check-bv-lrat.lean
       - benchmarks/lean-proofs.json
