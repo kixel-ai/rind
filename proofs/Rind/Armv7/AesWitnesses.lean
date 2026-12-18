@@ -262,4 +262,59 @@ theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := hwDecKey h
   exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, (by intro p he; cases he), block, blocks, by decide, trivial⟩
 
+
+-- The bitsliced inverse cipher. Both lanes of each packed round key hold the
+-- mathematical round key, so the schedule is keyed on both blocks.
+private theorem portKey : ∃ s : Schedule, Keyed .AES_128 words s := by
+  have pack (q : Nat) : ∃ b : Batch, ∀ i < 2, b.block i = roundKey .AES_128 words q := by
+    let x : U128 := ⟨reverseBytesQuad32 (roundKey .AES_128 words q)⟩
+    let input := (Array.repeat 2#usize (core.num.U128.to_be_bytes x)).to_slice
+    obtain ⟨b, hb⟩ := WP.spec_exists (to_batch_spec input (by simp [input]))
+    refine ⟨b, fun i hi => (hb i (by simpa [input] using hi)).trans ?_⟩
+    have hx : blockQ (core.num.U128.to_be_bytes x) = roundKey .AES_128 words q := by
+      change blockQ (core.num.U128.to_be_bytes x) = _
+      rw [blockQ_to_be]
+      exact reverseBytesQuad32_involutive _
+    rw [← hx]
+    congr 1
+    simp [input, Array.to_slice, hi]
+  choose keys hkeys using pack
+  refine ⟨⟨Array.from ((List.range 15).map keys) (by simp), 10#usize⟩, rfl, fun q hq i hi => ?_⟩
+  change q ≤ 10 at hq
+  simp only [Array.from_val, getElem!_range_map keys (show q < 15 by omega)]
+  exact hkeys q i hi
+
+theorem invMix : hypotheses_of% rind.vale.invMixColumns_eq_mix := ⟨0#128, trivial⟩
+
+theorem decryptBatch : hypotheses_of% decrypt_batch_spec :=
+  ⟨schedule, batch, .AES_128, rfl, trivial⟩
+
+theorem decryptBlock : hypotheses_of% decrypt_block_spec :=
+  ⟨schedule, block, .AES_128, rfl, trivial⟩
+
+theorem decKeyNew : hypotheses_of% dec_key_new_spec :=
+  ⟨.AES_128, bytes, valid, trivial⟩
+
+theorem portDecrypt : hypotheses_of% portable_decrypt_block_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨.AES_128, words, s, hs, block, trivial⟩
+
+theorem portCtr : hypotheses_of% portable_ctr_apply_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨.AES_128, words, s, hs, nonce, 0#u32, bytes, trivial⟩
+
+theorem ctrNew (h : RunsAes) : hypotheses_of% aes_ctr_new_spec :=
+  ⟨h, .AES_128, cipher.AES_128, rfl, bytes, 32#u8, trivial⟩
+
+theorem cbcNew (h : RunsAes) : hypotheses_of% aes_cbc_encrypting_key_new_spec :=
+  ⟨h, .AES_128, cipher.AES_128, rfl, bytes, trivial⟩
+
+theorem cbcDecNew (h : RunsAes) : hypotheses_of% aes_cbc_decrypting_key_new_spec :=
+  cbcNew h
+
+theorem ctrApi (h : RunsAes) : hypotheses_of% aes_ctr_apply_keystream_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨h, .AES_128, key, 32, ⟨.Portable s, 4294967295#u128⟩,
+    ⟨.inr (.inr ⟨s, rfl, hs⟩), by decide, rfl⟩, block, bytes, trivial⟩
+
 end rind.armv7.witness.aes
