@@ -127,7 +127,7 @@ Rind.X86_64 P384Dispatch P384Ecdsa P384KeyCheck P384Keygen P384Select P384Signat
 Rind.X86_64 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Select P521Signature P521Table
 Rind.X86_64 PartialBlock PointSelect Poly1305Choice Poly1305Finish Poly1305Fold Poly1305Init Poly1305Kernel
 Rind.X86_64 Poly1305Powers Poly1305Scalar Poly1305Setup Poly1305Unbounded Poly1305Update QuicDispatch
-Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPrivKey
+Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPadding RsaPrivKey
 Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
 Rind.X86_64 Sha256Padding Sha256Shaext Sha256x8 Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
 Rind.X86_64 ShaBlocks Shake4xAvx2 Shake8Avx512 SignatureBuffer SlhDsaAddress SlhDsaApi SlhDsaChains

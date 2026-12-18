@@ -5479,8 +5479,15 @@ bridge `Rind/Aarch64/VgRsa.lean` uses, and `-n⁻¹ mod 2⁶⁴` with s2n-bignum
 `bignum_negmodinv`, whose HOL Light theorem `Rind/Aarch64/S2nRsa.lean`
 restates. `Rind/Aarch64/Rsa.lean` composes them with `mont_products` into
 the signature API's PKCS#1 v1.5 and PSS SHA-256 verification theorems and
-panic freedom of public key loading and verification. aarch64 RSA signing,
-OAEP, and generation remain tracked by the `rsa-aarch64-end-to-end` quest.
+panic freedom of public key loading and verification.
+
+On x86_64 and aarch64, `RsaPadding.lean` proves that `encode_pss_sig`
+implements RFC 8017's EMSA-PSS-ENCODE for the salt drawn by the random
+source. It covers a short output buffer and a failed draw. Both targets
+pin SHA-256 witnesses for PSS encoding and OAEP encoding and decoding
+in `Axioms.lean`. The encoders use a 32-byte system draw in these witnesses.
+The `rsa-aarch64-end-to-end` quest still tracks private key loading,
+signing and the OAEP API on aarch64.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -5584,7 +5591,7 @@ the product and constructor. Only the coefficient words from `mod_inverse`
 are arbitrary. The constructor validates their CRT relation. The claims
 exclude randomness, probabilistic primality, retry behavior and termination.
 
-OAEP's encoding and decoding on x86_64, in `Rind/X86_64/RsaOaep.lean`,
+OAEP's encoding and decoding on x86_64 and aarch64, in `RsaOaep.lean`,
 against `Rind/Rsa.lean`'s `emeOaepEncode` and `emeOaepDecode`, RFC 8017's
 EME-OAEP (section 7.1.1 step 2 and section 7.1.2 step 3), over any hash
 meeting `HashSpec`, for buffers of at most 1024 bytes:
@@ -5741,7 +5748,7 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-The aarch64 RSA signing and OAEP corollaries and signing-key dispatcher
+The aarch64 RSA signing and OAEP API corollaries and signing-key dispatcher
 await the aarch64 RSA private key proofs and the dispatcher's other
 constituent loaders.
 

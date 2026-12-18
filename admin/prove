@@ -5064,10 +5064,16 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsaz::_::check' \
     --include crate::low::x86_64::rsaz_avx512::RsazAvx512 \
     --include 'crate::low::x86_64::rsaz_avx512::_::check'
-# aarch64's verification: `posint` over the target's `bn_mul_mont` products,
+# aarch64 verification, PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
 translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
+    --start-from crate::high::pkcs1::encode_pss_sig \
+    --start-from crate::high::pkcs1::encode_oaep \
+    --start-from crate::high::pkcs1::decode_oaep \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::aarch64::rsa_vg::Precompute \
     --include 'crate::low::aarch64::rsa_vg::_::check'
 # Charon matches inherent methods here by name across impls. Only the
@@ -5931,15 +5937,15 @@ for dir in Portable Armv7 Mcu; do
             -e 's|/- mcu: \([^/]*\) -/|\1|g' -e 's/Rind\.X86_64\.PanicFree$/Rind.X86_64.RsaPanicFree/')
     fi
     for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
-        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
+        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' -e '/-- BEGIN padding/,/-- END padding/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
             -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
 done
-# aarch64's verification is x86_64's over its own `bn_mul_mont` products,
+# aarch64 shares padding and verification over its own `bn_mul_mont` products,
 # with pyca/verified-garbage's `R² mod n` on every CPU, so it keeps the
 # sections marked `rsa_vg` and takes the lines marked as its own.
-for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch; do
+for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"

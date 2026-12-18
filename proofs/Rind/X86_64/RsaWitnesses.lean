@@ -9,6 +9,7 @@ public import Rind.X86_64.RsaPrivate
 -- END x86_64
 -- portable: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
+-- aarch64: public import Rind.X86_64.RsaOaep
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -114,7 +115,7 @@ private theorem emptyBound : emptyBytes.length ≤ maxInput := by
   unfold maxInput
   scalar_tac
 
--- BEGIN x86_64
+-- BEGIN padding
 private abbrev oaepBuffer := (Array.repeat 256#usize 0#u8).to_slice
 
 private theorem sha256Output :
@@ -136,6 +137,17 @@ theorem oaepDecode (h : Sha256Checks) : hypotheses_of% decode_oaep_spec :=
     sha256Output, by decide, maxInput_ge, h.2.1, oaepBuffer, emptyBytes, oaepBuffer,
     by decide +kernel, emptyBound, by decide +kernel, trivial⟩
 
+theorem pssEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% encode_pss_sig_spec := by
+  have hs := sha256_hashSpec (sha256Blocks h)
+  obtain ⟨d, _, hd⟩ := WP.spec_exists (hs.hash_spec emptyBytes emptyBound)
+  obtain ⟨sh, _, hsh⟩ := WP.spec_exists (digest_as_ref_spec d)
+  exact ⟨_, _, _, _, _, _, _, _, _, _, hs, sha256_ctx_new_spec, by decide, maxInput_ge,
+    _, _, _, system_draws_at hf, (), oaepBuffer, 2047#usize, by decide +kernel, by decide +kernel,
+    sh, bv emptyBytes.val, hsh.trans hd, 32#usize, by decide, by decide +kernel, rfl, trivial⟩
+-- END padding
+
+-- BEGIN x86_64
 theorem mont (hl : LinuxBuild) (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
     hypotheses_of% mont_products := by
   obtain ⟨o, ho⟩ := h
