@@ -110,8 +110,8 @@ fn check(
     assert_eq!(ours_public.as_ref(), independent.public_key(scalar));
 
     // Both accept or refuse the same peer key, and agree on the secret.
-    let ours_secret =
-        ours::PublicKey::new(ours_algorithm, peer).and_then(|peer| ours_key.agree(&peer));
+    let ours_secret = ours::PublicKey::new(ours_algorithm, peer)
+        .and_then(|peer| Ok((ours_key.agree(&peer)?, peer)));
     let theirs_secret = theirs::agree(
         &theirs_key,
         theirs::UnparsedPublicKey::new(theirs_algorithm, peer),
@@ -119,9 +119,10 @@ fn check(
         |secret| Ok(secret.to_vec()),
     );
     match (ours_secret, theirs_secret) {
-        (Ok(ours), Ok(theirs)) => {
+        (Ok((ours, peer)), Ok(theirs)) => {
             assert_eq!(ours.as_ref(), &theirs[..]);
-            assert_eq!(Some(theirs), independent.agree(scalar, peer));
+            // The NIST oracles don't all accept hybrid encodings.
+            assert_eq!(Some(theirs), independent.agree(scalar, peer.as_ref()));
         }
         (Err(_), Err(())) => {}
         (ours, theirs) => panic!("rind: {:?}, aws-lc-rs: {:?}", ours.err(), theirs.err()),
