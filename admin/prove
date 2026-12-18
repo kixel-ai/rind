@@ -5332,6 +5332,21 @@ translating extract_family armv7 Armv7 Aes \
     --include crate::mid::aes \
     --include crate::mid::aes_cbc \
     --include crate::low::arm::aes_cbc \
+    --include crate::low::arm::aes \
+    --include crate::low::portable::aes \
+    --include crate::low::portable::aes_nohw \
+    --include crate::low::arm::aesv8_armx::AesHwKey \
+    --include crate::low::arm::aesv8_armx::AesHwDecKey \
+    --include crate::low::arm::vpaes_armv7::NeonKey \
+    --include crate::low::arm::vpaes_armv7::Schedule \
+    --include crate::low::arm::vpaes_armv7::NeonDecKey \
+    --include 'crate::low::arm::vpaes_armv7::_::new' \
+    --include crate::low::arm::vpaes_armv7::bsaes_blocks \
+    --include crate::low::arm::vpaes_armv7::add32 \
+    --include 'crate::low::arm::vpaes_armv7::_::cbc_encrypt' \
+    --include 'crate::low::arm::vpaes_armv7::_::cbc_decrypt' \
+    --include crate::low::arm::vpaes_armv7::xor16 \
+    --include crate::low::generic::ctr \
     --include crate::low::portable::aes_cbc \
     --include crate::low::portable::aes::AesKey::cbc_encrypt \
     --include crate::low::portable::aes::AesDecKey::cbc_decrypt \
