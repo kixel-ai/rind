@@ -28,7 +28,7 @@ def arrs : List VArr := [.s4, .d2, .b16, .h8]
 def bools : List Bool := [false, true]
 def logicOps : List LogicOp := [.and, .orr, .eor]
 def vLogicOps : List VLogicOp := [.and, .orr, .eor, .bic, .orn]
-def vShiftOps : List VShiftOp := [.shl, .ushr, .sri, .sli, .sshr]
+def vShiftOps : List VShiftOp := [.shl, .ushr, .sri, .sli, .sshr, .usra]
 def vPermOps : List VPermOp := [.zip1, .zip2, .trn1, .trn2, .uzp1, .uzp2]
 def vRevOps : List VRevOp := [.rev32b, .rev32h, .rev64b, .rev64s]
 def vMulHOps : List VMulHOp := [.mul, .mla, .mls, .sqdmulh, .sqrdmulh]
@@ -195,11 +195,14 @@ def single (line : String) : List Instr := Id.run do
                   [.addImm sz d n i, .subImm sz d n i, .ror sz d n i, .lsr sz d n i, .lsl sz d n i])
     c := c ++ (do let (sz, d) ← gp a0; let i ← imm a1; let sh ← shifted "lsl" a2
                   if sh % 16 != 0 || i ≥ 65536 then [] else
-                  [.movz sz d (BitVec.ofNat 16 i) (sh / 16), .movk sz d (BitVec.ofNat 16 i) (sh / 16)])
+                  [.movz sz d (BitVec.ofNat 16 i) (sh / 16), .movn sz d (BitVec.ofNat 16 i) (sh / 16),
+                   .movk sz d (BitVec.ofNat 16 i) (sh / 16)])
     c := c ++ (do let (_, d) ← gp a0; let i ← imm a2; if a1 == "sp" then [.addSp d i] else [])
     c := c ++ (do let i ← imm a2; if a0 == "sp" && a1 == "sp" then [.alloc i, .free i] else [])
     c := c ++ (do let (_, t1) ← gp a0; let (_, t2) ← gp a1; let (n, off) ← mem a2
                   [.ldp t1 t2 n off, .stp t1 t2 n off])
+    c := c ++ (do let t1 ← vr a0; let t2 ← vr a1; let (n, off) ← mem a2
+                  [.ldpq t1 t2 n off, .stpq t1 t2 n off])
     c := c ++ (do let (_, t) ← gp a0; if a1 == "[sp]" && a2 == "#16" then [.pop t] else [])
   | [a0, a1, a2, a3] =>
     c := c ++ (do let (sz, d) ← gp a0; let (_, n) ← gp a1; let (_, k) ← gp a2
@@ -331,6 +334,7 @@ def memOp : Instr → Option (Reg × Nat × Nat)
   | .ldr sz _ n off | .str sz _ n off => some (n, off, sz.bytes)
   | .ldrb _ n off | .strb _ n off => some (n, off, 1)
   | .ldp _ _ n off | .stp _ _ n off => some (n, off, 16)
+  | .ldpq _ _ n off | .stpq _ _ n off => some (n, off, 32)
   | .ldrq _ n off | .strq _ n off => some (n, off, 16)
   | _ => none
 

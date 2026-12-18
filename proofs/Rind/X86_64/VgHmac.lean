@@ -1,38 +1,48 @@
 module
+public import Rind.X86_64.Generated.VgHmac
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.Sha512
 public import Rind.VgPbkdf2
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
-/-!
-# pyca/verified-garbage's HMAC-SHA-384 and HMAC-SHA-512 key setup on x86_64
+/- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
-With AVX-512 FP16 (and the AVX-512 VL, AVX2, and BMI features VG's routines
-list), `high::hash::Sha{384,512}::hmac_states` calls VG's
-`vg_hmac_sha{384,512}_init_avx512`, which `admin/import-vg` vendors, and reads
-the hash value of each state it keys. The axioms below restate VG's contract
-for them, `VG.Spec.Hmac.Instance.initAnyKeyContract` of `sha384I` and
-`sha512I`, which VG's Lean proof establishes of the routines' machine code
-(`VerifiedGarbage.Proof.Variants.MdHash.X86_64.Sha512Avx512`, `init384` and
-`init512`, at the revision `proofs/verified-garbage` pins): the two streaming
-states represent `K₀ ⊕ ipad` and `K₀ ⊕ opad`, where `K₀` is the key made from
-the `key_len` bytes by FIPS 198-1 §4's steps 1 to 3. A streaming state
-represents a message (`VG.Spec.Sha512.Repr`) when its first 64 bytes are the
-hash value, eight little-endian words, `compressList` of the initial value over
-the message's whole blocks, which for one block is the state HMAC's keyed
-states hold; this file reads that as the wrapper's result.
+```rust
+type State = [u8; 192];
 
-Trusted: the restatements, and that `low::x86_64::hmac_vg` passes the routine
-the key's pointer and length and two 192-byte states, then reads each state's
-first eight words as its hash value. The translated Rust counts the one block
-each state has absorbed.
-Its precondition holds for every call safe Rust makes: `key` is a shared
-borrow and each state a local, so none overlaps another or the stack, and
-`HaveFp16ForVgHmac` exists only once the CPU check has found the features.
+type Init = unsafe extern "sysv64" fn(*mut State, *mut State, *const u8, usize);
 
-`high::hash::Sha{384,512}::hmac_states` returns none on every CPU and target
-without that check, so these hold vacuously where VG's routine does not run.
+pub(crate) fn sha384(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
+    let proof = HaveFp16ForVgHmac::check()?;
+    Some(run(proof, vg_hmac_sha384_init_avx512, key))
+}
+
+pub(crate) fn sha512(key: &[u8]) -> Option<([u64; 8], [u64; 8])> {
+    let proof = HaveFp16ForVgHmac::check()?;
+    Some(run(proof, vg_hmac_sha512_init_avx512, key))
+}
+
+fn run(_: HaveFp16ForVgHmac, init: Init, key: &[u8]) -> ([u64; 8], [u64; 8]) {
+    let (mut inner, mut outer) = ([0u8; 192], [0u8; 192]);
+    // SAFETY: `inner`, `outer`, and `key` are distinct Rust objects, valid
+    // for the sizes given, so none overlaps another, the stack, or the end of
+    // the address space. The token proves the CPU has the features of both
+    // routines, which have the same ones.
+    unsafe { init(&mut inner, &mut outer, key.as_ptr(), key.len()) };
+    (hash_value(&inner), hash_value(&outer))
+}
+
+fn hash_value(state: &State) -> [u64; 8] {
+    let mut h = [0u64; 8];
+    let (words, _) = state.as_chunks::<8>();
+    for (word, bytes) in h.iter_mut().zip(words) {
+        *word = u64::from_le_bytes(*bytes);
+    }
+    h
+}
+
+```
 -/
 
 namespace rind.x86_64
@@ -41,39 +51,51 @@ namespace rind.x86_64
 abbrev vgPad (vgh : List Byte → List Byte) (key : List Byte) (pad : Byte) : List Byte :=
   VG.Spec.Hmac.xorPad (VG.Spec.Hmac.blockKey ⟨128, vgh⟩ key) pad
 
-/-- `vg_hmac_sha384_init_avx512`, through the wrapper: the two states are the
-hash values of VG's `Repr` of `K₀ ⊕ ipad` and `K₀ ⊕ opad`, one block each. VG's
-contract is `VG.Spec.Hmac.Instance.initAnyKeyContract` of `sha384I`, which
-`init384` proves of the machine code, for a key of any length as
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Hmac/AnyKey.lean#L26 (`initPostOut_local`) states it:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64/Sha512Avx512.lean#L33, registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L211. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/HmacSha384/X86_64.lean#L43. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/X86_64/ScrubStream.lean#L178. -/
-axiom vg_hmac_sha384_init_avx512_spec (key : Slice U8) :
+private theorem hashValue_eq (m : VG.Mem) (p : VG.Addr) :
+    (low.x86_64.hmac_vg.hashValue m p).val.map (·.bv) = (VG.Spec.Sha512.stateAt m p).toList := by
+  simp [low.x86_64.hmac_vg.hashValue, Std.Array.from_val, VG.Spec.Sha512.stateAt, Vector.ofFn]
+
+theorem vg_hmac_sha384_init_avx512_spec (key : Slice U8) :
     low.x86_64.hmac_vg.sha384 key ⦃ r => ∀ inner outer, r = some (inner, outer) →
       inner.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_384
         (vgPad VG.Spec.Sha512.sha384 (key.val.map (·.bv)) VG.Spec.Hmac.ipad)
         ((vgPad VG.Spec.Sha512.sha384 (key.val.map (·.bv)) VG.Spec.Hmac.ipad).length / 128)).toList ∧
       outer.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_384
         (vgPad VG.Spec.Sha512.sha384 (key.val.map (·.bv)) VG.Spec.Hmac.opad)
-        ((vgPad VG.Spec.Sha512.sha384 (key.val.map (·.bv)) VG.Spec.Hmac.opad).length / 128)).toList ⦄
+        ((vgPad VG.Spec.Sha512.sha384 (key.val.map (·.bv)) VG.Spec.Hmac.opad).length / 128)).toList ⦄ := by
+  unfold low.x86_64.hmac_vg.sha384 low.x86_64.hmac_vg.run
+  split
+  · rename_i cpu
+    apply WP.spec_bind (vg_hmac_sha384_init_avx512_ffi key cpu)
+    rintro states ⟨k, m, n, hk, post⟩
+    simp only [WP.spec_ok, Option.some.injEq, Prod.mk.injEq]
+    rintro _ _ ⟨rfl, rfl⟩
+    unfold vg_hmac_sha384_init_avx512_post VG.Spec.Hmac.initPost at post
+    rw [hk] at post
+    rw [hashValue_eq, hashValue_eq, post.1.1, post.2.1]
+    exact ⟨rfl, rfl⟩
+  · simp [WP.spec_ok]
 
-/-- `vg_hmac_sha512_init_avx512`, as for SHA-384, with `sha512I` and `init512`, whose contract
-is `VG.Spec.Hmac.Instance.initAnyKeyContract`, stated of a key of any length as
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Hmac/AnyKey.lean#L26 (`initPostOut_local`), and proven of the machine code at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64/Sha512Avx512.lean#L35, registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/X86_64.lean#L217. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/HmacSha512/X86_64.lean#L43. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/X86_64/ScrubStream.lean#L178. -/
-axiom vg_hmac_sha512_init_avx512_spec (key : Slice U8) :
+theorem vg_hmac_sha512_init_avx512_spec (key : Slice U8) :
     low.x86_64.hmac_vg.sha512 key ⦃ r => ∀ inner outer, r = some (inner, outer) →
       inner.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_512
         (vgPad VG.Spec.Sha512.sha512 (key.val.map (·.bv)) VG.Spec.Hmac.ipad)
         ((vgPad VG.Spec.Sha512.sha512 (key.val.map (·.bv)) VG.Spec.Hmac.ipad).length / 128)).toList ∧
       outer.val.map (·.bv) = (VG.Spec.Sha512.compressList VG.Spec.Sha512.H0_512
         (vgPad VG.Spec.Sha512.sha512 (key.val.map (·.bv)) VG.Spec.Hmac.opad)
-        ((vgPad VG.Spec.Sha512.sha512 (key.val.map (·.bv)) VG.Spec.Hmac.opad).length / 128)).toList ⦄
+        ((vgPad VG.Spec.Sha512.sha512 (key.val.map (·.bv)) VG.Spec.Hmac.opad).length / 128)).toList ⦄ := by
+  unfold low.x86_64.hmac_vg.sha512 low.x86_64.hmac_vg.run
+  split
+  · rename_i cpu
+    apply WP.spec_bind (vg_hmac_sha512_init_avx512_ffi key cpu)
+    rintro states ⟨k, m, n, hk, post⟩
+    simp only [WP.spec_ok, Option.some.injEq, Prod.mk.injEq]
+    rintro _ _ ⟨rfl, rfl⟩
+    unfold vg_hmac_sha512_init_avx512_post VG.Spec.Hmac.initPost at post
+    rw [hk] at post
+    rw [hashValue_eq, hashValue_eq, post.1.1, post.2.1]
+    exact ⟨rfl, rfl⟩
+  · simp [WP.spec_ok]
 
 private theorem map_bv_injective : Function.Injective (List.map (fun x : U64 => x.bv)) :=
   List.map_injective_iff.2 fun x y h => by cases x; cases y; simp_all

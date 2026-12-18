@@ -8,7 +8,7 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
   type per role. KEMs and signing key pairs instead take a type per
   parameter set, such as `kem::DecapsulationKey<MlKem768>`, so a ciphertext or
   key of one set fails to compile against another's.
-- Each signature algorithm is a module of its own, `ecdsa`, `ed25519`,
+- Each signature algorithm is a module of its own, `ecdsa`, `ed25519`, `ed448`,
   `ml_dsa`, `rsa`, and `slh_dsa`, with a `KeyPair`, a `PublicKey`, and a
   `Signature`, so a key of one algorithm cannot reach another's call, and a
   program links only the algorithms it names. A caller that picks the
@@ -27,9 +27,10 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
 - Key pairs name the DER format they load or encode (`from_pkcs8`,
   `from_sec1`, `to_pkcs8`), and every private key lends its public half
   from `public_key()`, which encodes itself (`to_spki`).
-- Encodings, signatures, and shared secrets are owned values of fixed
-  capacity, such as `encoding::Pkcs8`, rather than caller buffers or
-  allocations. Keys wipe their secrets on drop, and
+- Encodings, signatures, and shared secrets are owned values rather than
+  caller buffers: `encoding::Pkcs8` and `encoding::Spki`, whose longest are
+  kilobytes, allocated to their length, and the rest of fixed capacity. Keys
+  wipe their secrets on drop, and
   their `Debug` shows only their algorithm.
 - No call takes a random source: rind draws from the system's by default when
   it needs one, and `rand::fill` gives callers the same. Every draw goes through
@@ -65,45 +66,28 @@ The modules:
   load PKCS#1 DER with `from_pkcs1`, a `SubjectPublicKeyInfo` with `from_spki`,
   or a modulus and exponent with `from_components`. `PublicKey::verify`
   refuses a modulus below the verification algorithm's floor.
-- `blind_rsa`: RFC 9474's four RSABSSA-SHA384 variants: a server's key pair
-  that signs blinded messages, and a public key that blinds a message,
-  finalizes the reply into a signature, and verifies it, as Privacy Pass's
-  publicly verifiable tokens (RFC 9578) need.
-- `oprf`: RFC 9497's OPRF over ristretto255, P-256, P-384, and P-521: a
-  server's key that evaluates blinded elements, and a client's blind that
-  finalizes the reply into the output. Its `voprf` mode adds the server's
-  public key and a DLEQ proof over a batch, as Privacy Pass's privately
-  verifiable tokens (RFC 9578) need; OPAQUE uses the base mode.
 - `ecdsa`: ECDSA on P-256, P-384, and P-521, with a signature DER-encoded
   or fixed-width. A caller-computed `digest` must match the hash chosen
   when loading the key (SHA-256, SHA-384, or SHA-512). Key pairs load from
   and export as PKCS#8, SEC1, and a scalar.
 - `ed25519`: Ed25519 key pairs, from a seed or PKCS#8, and public keys,
   which refuse a point of small order.
+- `ed448`: Pure Ed448 (RFC 8032, empty context) key pairs, from a seed or
+  PKCS#8, and public keys, which refuse a point of small order.
 - `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, under a
   context string), whose parameter set is a type, so a key of one set fails to
   compile where another's is expected and a signature is a fixed-size
   array. A key's `Signer` or `Verifier` borrows it and takes a message in
   pieces, so one of any length signs and verifies in constant memory.
-- `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with the empty
-  context), whose parameter set is a type, as in `ml_dsa`. A signature, up
-  to 49,856 bytes, lives on the heap.
-- `frost`: RFC 9591's FROST threshold signatures over Ed25519, ristretto255,
-  and P-256: a trusted dealer's shares and commitment, each signer's
-  single-use nonces and signature share, and a coordinator's signing package
-  that aggregates the shares and verifies each, under a group public key.
+- `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with a context
+  string of up to 255 bytes), whose parameter set is a type, as in `ml_dsa`.
+  A signature, up to 49,856 bytes, lives on the heap.
 - `digest`: MD5 and SHA-1 (legacy only), SHA-256, SHA-384, SHA-512,
   SHA-512/256, SHA3-256, SHA3-384, and SHA3-512.
 - `hmac`: HMAC over SHA-1 and SHA-2, keyed once and reused.
 - `hkdf`: HKDF over those HMACs, whose output becomes an `aead`, QUIC header-protection, or `hmac` key.
 - `pbkdf2`: PBKDF2 over those HMACs, deriving or verifying a key from a password.
 - `argon2`: Argon2id, deriving or verifying a key from a password at a memory and time cost.
-- `spake2plus`: SPAKE2+ on P-256 (RFC 9383, and Matter PASE's draft-01
-  schedule), a password-authenticated key exchange whose suite is a type.
-- `opaque`: RFC 9807's OPAQUE-3DH over ristretto255 and P-256, each with
-  RFC 9807's Argon2id: a server's setup that registers clients and answers
-  their logins, an unknown account's with a fake record, and each side's
-  state as a type its next step consumes.
 - `encoding`: the PKCS#8, SEC1, and `SubjectPublicKeyInfo` encodings key
   types export.
 - `constant_time`: comparing secrets such as MACs without a timing leak.

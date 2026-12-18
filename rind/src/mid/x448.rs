@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use crate::error::{Error, KeyFormatError};
-use crate::low::{Entry, ct, ct_equal, p448::Field};
+use crate::low::{Entry, ct, ct_equal, curve448, p448::Field};
 use crate::mid::rng::{RandomSource, SystemRandom};
 
 /// The agreement API wipes this key and the shared secret on drop.
@@ -30,7 +30,10 @@ impl PrivateKey {
 
     pub(crate) fn public_key(&self) -> PublicKey {
         let _entry = Entry::new_secret();
-        PublicKey(ct::into_public(self.multiply(Field::small(5))))
+        let (x, y, _) = curve448::x448_base_mul(&self.clamped());
+        // RFC 7748 §4.2. The projective scale cancels in (Y/X)².
+        // For 4L the identity has X = 0 and invert(0) returns zero.
+        PublicKey(ct::into_public(y.mul(x.invert()).loose().square().encode()))
     }
 
     pub(crate) fn diffie_hellman(&self, peer: &PublicKey) -> Result<SharedSecret, Error> {
@@ -44,10 +47,15 @@ impl PrivateKey {
 
     /// RFC 7748 section 5. Clamp only this copy so serialization keeps
     /// the original scalar (RFC 9180 erratum 7121).
-    fn multiply(&self, u: Field) -> [u8; 56] {
+    fn clamped(&self) -> [u8; 56] {
         let mut scalar = self.0;
         scalar[0] &= 252;
         scalar[55] |= 128;
+        scalar
+    }
+
+    fn multiply(&self, u: Field) -> [u8; 56] {
+        let scalar = self.clamped();
 
         let one = Field::small(1);
         let (mut x2, mut z2) = (one, Field::ZERO);
@@ -71,7 +79,7 @@ impl PrivateKey {
                 z3 = u.mul(da.sub(cb).square());
                 x2 = aa.mul(bb);
                 // AA + (A-2)/4 * E, with A = 156326.
-                z2 = e.mul(aa.add(e.mul(Field::small(39081).loose())));
+                z2 = e.mul(aa.add_a24(e));
             }
         }
         // The low scalar bit is zero, so the final swap is the identity.

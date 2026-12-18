@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MontLayout
 public import Rind.X86_64.MontFrame
 public import Rind.X86_64.Mul4xHead
 public import Rind.X86_64.Mul4xOuter
@@ -34,12 +35,6 @@ last subtraction and selection reduce the result below the modulus
 -/
 
 namespace rind.x86_64.mul4x
-
-/-- Word `i` of the array at `p`. -/
-def words (M : Mem) (p : Addr) (i : Nat) : BitVec 64 := M.readW (wa p i) 64
-
-/-- The width, `num`, which the routine reads as 32 bits. -/
-def num (s : S) : Nat := (s.vg.gpr .r9).toNat
 
 /-- The bytes below the stack pointer the routine may use, for `k` words: its pushes and `tp`'s `k + 3` words,
 1024-byte aligned. -/

@@ -1,5 +1,6 @@
 module
 public import VerifiedGarbage.TCB.X86_64.Encode
+public import VerifiedGarbage.Impl.Scrub.CodeOnce
 @[expose] public section
 
 /-!
@@ -13,8 +14,10 @@ space by `lea`, a page at a time with a probing load at each, and restore
 `rsp` from a saved copy in one `lea`. They also use `neg`, `dec`, `ja`,
 aligned `movdqa` to and from memory, `imul` of a memory operand, encodings
 of VG's `mov` and `mulx` longer than VG's encoder emits, which aws-lc writes
-as bytes, and padding the assembler lays out; aws-lc's Poly1305 also uses
-`shrd`. aws-lc's ChaCha20-Poly1305 seal and open also pop the registers they
+as bytes, and padding the assembler lays out. aws-lc's Poly1305 also uses
+`shrd`. Its SHA-2 routines align the stack with `and`, test the high byte
+of a round constant with `cmp`, and rotate a 32-bit word with `shrd` on AVX.
+aws-lc's ChaCha20-Poly1305 seal and open also pop the registers they
 push, move `rsp` by `sub` and `add`, use `inc`, `cmovg`, the signed and
 `jbe` branches, SSE4.1's byte inserts and extracts, `pextrq`, SSE and AVX
 operands RIP-relative to a static, legacy SSE instructions with an aligned
@@ -47,7 +50,7 @@ address. A masked access also leaks its mask, as VG's `kLoad8` does.
 The opmask registers: VG's model treats each masked move as one instruction
 with the `kmovq` before it, but these kernels set `k1` and `k2` once, far
 from the moves, and keep `k1` for three of them. So the state holds `k1`–`k7`,
-64 bits each (SDM Vol. 1 §15.6.1); `kmovq` alone writes them. VG's own
+64 bits each (SDM Vol. 1 §15.6.1). Only `kmovq` writes them. VG's own
 masked moves, which write `k1` on the CPU though not in VG's state, are in no
 program of rind's, and no other instruction of VG's reads or writes them. A
 masked access, as VG's, reads or writes only the bytes its mask enables,
@@ -58,10 +61,10 @@ function has claimed, from `rsp` up. A push or a `lea` that lowers `rsp`
 grows it down to the new `rsp`, faulting below `lo`; a `lea` that raises
 `rsp` shrinks it, and the bytes it releases are below the stack pointer,
 where the system may change them, so they take values the model does not
-know, as VG's `lose` gives them for a frame VG's model pops. So the
-function reaches its stack only at or above `rsp`, as the System V ABI
-lets it rely on, and only above `lo`, which its theorem states the stack
-holds: a guard page below the stack is the system's, beyond the model.
+know, as VG's `lose` gives them for a frame VG's model pops. The leaf Rust copy
+instead has an explicit 128-byte System V red zone in its write regions.
+The caller supplies the available stack above `lo`. Guard pages are outside
+the model.
 
 A RIP-relative operand of aws-lc's code (`SymOp`) is the static's address
 in the state (`syms`, which VG's `leaSym` reads) plus its displacement, and
@@ -70,12 +73,13 @@ the distance to it in the instruction's 32-bit displacement, which `layout`
 leaves 0 with a relocation (`Reloc`) naming the static, as the object file
 does.
 
-A static BoringSSL's code reads (`rip`): as for VG's table instructions
+An immutable static (`rip`): as for VG's table instructions
 (`aluTbl`, `vmovdquTbl`), an immutable object of the words the instruction
 names, which no writable memory overlaps, so a read of it gives those words
 and leaks only its offset in the static, here 0. `admin/prove lean` checks
 that the static rind's build emits begins with those words and that the
-instruction's relocation reaches its start.
+instruction's relocation reaches its start. For Rust's constant pool it
+checks the referenced local symbol by index and the bytes at that offset.
 
 A call: rind's `bn_sqrx8x_mont` calls `bn_sqrx8x_internal`, a function of
 its own, by `call rel32`, which VG's code never makes. It is VG's
@@ -166,9 +170,11 @@ def Mem.ea (g : VG.X86_64.State) : Mem → Addr
   | .op m => g.ea m
   | .sym s => g.syms s.name + BitVec.ofInt 64 s.disp
 
-/-- An AVX instruction whose memory operand is the start of a static,
+/-- A vector instruction whose memory operand is the start of a static,
 `[rip + name]`. -/
 inductive RipOp
+  /-- Legacy SSE2 MOVDQA from an aligned static. -/
+  | movdqa (dst : XReg)
   /-- `op xmm1, xmm2, XMMWORD PTR [rip + name]` or `op ymm1, ymm2, YMMWORD PTR
   [rip + name]`: VG's `vbinLoad op len dst src1` with the static as `src2`. -/
   | vbin (op : VBinOp) (len : VLen) (dst src1 : XReg)
@@ -274,6 +280,11 @@ def MulD.eval (op : MulD) (x y : BitVec 128) : BitVec 128 :=
     ofDwords (p 0) (p 1) (p 2) (p 3)
 
 inductive Instr
+  | sub8Mem (d : Reg) (m : MemOp)
+  | movzx8Reg (d r : Reg)
+  | punpcklbw (d r : XReg)
+  | pshuflw (d r : XReg) (order : BitVec 8)
+  | movdMem (d : XReg) (m : MemOp)
   /-- ENDBR64 affects only the CET tracker, outside the model. -/
   | endbr64
   /-- MOV r64, [rip + disp32] from a static. -/
@@ -284,6 +295,8 @@ inductive Instr
   | bt (r : Reg) (n : Nat)
   /-- Legacy SSE2 MOVD from a 32-bit register. -/
   | movd (d : XReg) (r : Reg)
+  /-- MOVHLPS xmm1, xmm2 (0F 12 /r, register source only). -/
+  | movhlps (d r : XReg)
   | mulD (op : MulD) (d a b : XReg)
   /-- VMOVSHDUP (high) or VMOVSLDUP (low) of a YMM register. -/
   | vmovsdup (high : Bool) (d r : XReg)
@@ -335,6 +348,10 @@ inductive Instr
   /-- `shrd r64, r64, imm8` (`REX.W 0F AC /r ib`): `d` shifted right by `n`,
   filled from the low bits of `s` -/
   | shrd (d s : Reg) (n : Nat)
+  /-- `shrd r32, r32, imm8` with equal operands (`0F AC /r ib`). -/
+  | shrd32Self (d : Reg) (n : Nat)
+  /-- `cmp BYTE PTR [m], 0` (`80 /7 00`). -/
+  | cmpByteZero (m : MemOp)
   /-- `movdqa xmm, XMMWORD PTR m` (`66 0F 6F /r`) -/
   | movdqaLoad (d : XReg) (m : MemOp)
   /-- `movdqa XMMWORD PTR m, xmm` (`66 0F 7F /r`) -/
@@ -500,6 +517,11 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   and high quadwords respectively. For loads see `VLoad.read`.
 * "ADD", "SUB" and "AND" of an immediate into `rsp`: VG's `alu`'s result and
   flags, the stack pointer moved through `moveSp`.
+* "CMP" of a byte with zero sets the flags of a byte subtraction. The
+  result is the byte itself, with neither borrow nor signed overflow.
+* "SHRD" with the same 32-bit source and destination rotates the low
+  word right, zero-extending the result. Unlike ROR, it sets ZF and SF.
+  As in the 64-bit form below, only nonzero counts below the width run.
 * "LEA" (`REX.W 8D /r`): `DEST := EffectiveAddress(SRC)`, modulo 2⁶⁴; no
   flags are affected and no memory is accessed. Into `rsp`, through
   `moveSp`. RIP-relative (`leaSym`), the static's address plus the
@@ -633,6 +655,27 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   operation” as one instruction"), and the jump's target is the end of the
   padding. -/
 def exec : Instr → State → Option State
+  -- SDM Vol. 2, SUB r8,r/m8 writes only the low byte. MOVZX r32,r/m8
+  -- clears the high 32 bits too. REX selects low instead of high bytes.
+  | .sub8Mem d m, s =>
+    if d = .rsp then none else
+    (s.vg.load8 (s.vg.ea m)).map fun b =>
+      let x := s.vg.gpr d
+      let a := x.setWidth 8
+      let v := a - b
+      let y := x.extractLsb' 8 56 ++ v
+      { s with vg := (arithFlags s.vg v (decide (a < b)) (subOverflow a b v)).setReg d y }
+  | .movzx8Reg d r, s =>
+    if d = .rsp then none else some { s with vg := s.vg.setReg d (((s.vg.gpr r).setWidth 8).setWidth 64) }
+  | .punpcklbw d r, s =>
+    some { s with vg := s.vg.setXmm d (ofBytes fun i =>
+      byte (s.vg.xmm (if i % 2 = 0 then d else r)) (i / 2)) }
+  | .pshuflw d r order, s =>
+    some { s with vg := s.vg.setXmm d (ofWords fun i =>
+      word (s.vg.xmm r) (if i < 4 then (order.extractLsb' (2*i) 2).toNat else i)) }
+  | .movdMem d m, s =>
+    (s.vg.load32 (s.vg.ea m)).map fun w => { s with vg := s.vg.setXmm d (w.setWidth 128) }
+  | .rip (.movdqa d) _ ws, s => (static128 ws).map fun v => { s with vg := s.vg.setXmm d v }
   | .endbr64, s => some s
   | .movSym d m, s =>
     if d ≠ .rsp then
@@ -668,6 +711,9 @@ def exec : Instr → State → Option State
     (s.vg.store64 (s.vg.ea m) (qword (s.vg.xmm r) (if high then 1 else 0))).map fun g => { s with vg := g }
   -- SDM Vol. 2, MOVD/MOVQ. Bits 127:32 clear, bits above 127 stay.
   | .movd d r, s => some { s with vg := s.vg.setXmm d (((s.vg.gpr r).setWidth 32).setWidth 128) }
+  -- SDM Vol. 2, MOVHLPS. Only bits 63:0 change, to the source's high half.
+  | .movhlps d r, s =>
+    some { s with vg := s.vg.setXmm d (qword (s.vg.xmm d) 1 ++ qword (s.vg.xmm r) 1) }
   | .mulD op d a b, s =>
     let lane := fun i => op.eval (s.vg.lane a i) (s.vg.lane b i)
     some { s with vg := s.vg.setV .l256 d (lane 0) (lane 1) }
@@ -730,6 +776,15 @@ def exec : Instr → State → Option State
       some { s with vg := (s.vg.setFlags (some (a.getLsbD (n - 1))) (if n = 1 then some (v.msb != a.msb) else none)
         (some (v == 0)) (some v.msb)).setReg d v }
     else none
+  | .shrd32Self d n, s =>
+    if 1 ≤ n ∧ n ≤ 31 then
+      let a := (s.vg.gpr d).setWidth 32
+      let v := a.rotateRight n
+      some { s with vg := (s.vg.setFlags (some (a.getLsbD (n - 1))) (if n = 1 then some (v.msb != a.msb) else none)
+        (some (v == 0)) (some v.msb)).setReg32 d v }
+    else none
+  | .cmpByteZero m, s =>
+    (s.vg.load8 (s.vg.ea m)).map fun v => { s with vg := arithFlags s.vg v false false }
   | .movdqaLoad d m, s =>
     let a := s.vg.ea m
     if a.toNat % 16 = 0 then (s.vg.load128 a).map fun v => { s with vg := s.vg.setXmm d v } else none
@@ -843,9 +898,11 @@ the bytes a `movdqa`, `vmovdqa`, `vmovdqu8`, `vmovq`, `vmovhpd`, `vpshufd`,
 VG's, and with a masked access its mask, as VG's `kLoad8` leaks; and a `rip` static's offset, 0, as VG's table instructions leak: the
 static's address does not depend on the data. -/
 def addrs : Instr → State → List Addr
+  | .sub8Mem _ m, s | .movdMem _ m, s => [s.vg.ea m]
+  | .movzx8Reg .., _ | .punpcklbw .., _ | .pshuflw .., _ => []
   | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
   | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _
-  | .vmovdqu .., _ => []
+  | .vmovdqu .., _ | .movhlps .., _ => []
   | .vg i, s => VG.X86_64.addrs i s.vg
   | .bt .., _ | .endbr64, _ | .movd .., _ | .mulD .., _ | .vmovsdup .., _ => []
   | .vpbroadcastdLoad _ m, s | .vpermqLoad _ m _, s => [s.vg.ea m]
@@ -853,14 +910,14 @@ def addrs : Instr → State → List Addr
   | .pop _, s => [s.vg.gpr .rsp]
   | .vmovdStore m _, s | .vpextrw m _ _, s => [s.vg.ea m]
   | .vmovd .., _ | .vpackuswb .., _ | .vpmaddubsw .., _ | .vpblendvb .., _ => []
-  | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
+  | .cmpByteZero m, s | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
   | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
   | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s => [s.vg.ea m]
   | .vmovdqu8LoadZ _ k m, s | .vmovdqu8StoreK m k _, s => [s.vg.ea m, s.k k]
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
   | .movSym _ m, s | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
-  | .stc, _ | .cmc, _
+  | .stc, _ | .cmc, _ | .shrd32Self .., _
   | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
@@ -1077,6 +1134,15 @@ with a RIP-relative operand; and the
 padding, `none` unless `n` is a power of two up to 64 and the jump's reach
 (`EB cb`, at most 127) covers it. -/
 def Instr.encode (o : Nat) : Instr → Option (List Nat)
+  | .sub8Mem d m =>
+    if d = .rsp then none else Enc.legacy [] false [0x2a] (Enc.reg d) (.mem m) (rex := Enc.reg d ≥ 4)
+  | .movzx8Reg d r =>
+    if d = .rsp then none else
+    Enc.legacy [] false [0x0f, 0xb6] (Enc.reg d) (.reg (Enc.reg r)) (rex := Enc.reg r ≥ 4)
+  | .punpcklbw d r => Enc.sse 1 1 0x60 (Enc.xreg d) (.reg (Enc.xreg r))
+  | .pshuflw d r order => Enc.sse 3 1 0x70 (Enc.xreg d) (.reg (Enc.xreg r)) [order.toNat]
+  | .movdMem d m => Enc.sse 1 1 0x6e (Enc.xreg d) (.mem m)
+  | .rip (.movdqa d) .. => some (ripLegacy [0x66] false [0x0f, 0x6f] (Enc.xreg d))
   | .movRsp r => Enc.legacy [] true [0x89] (Enc.reg r) (.reg (Enc.reg .rsp))
   | .notReg d => if d ≠ .rsp then Enc.legacy [] true [0xf7] 2 (.reg (Enc.reg d)) else none
   | .notMem m => Enc.legacy [] true [0xf7] 2 (.mem m)
@@ -1102,6 +1168,7 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .pop r => some (Enc.plusReg false [] 0x58 (Enc.reg r))
   | .endbr64 => some [0xf3, 0x0f, 0x1e, 0xfa]
   | .movd d r => Enc.sse 1 1 0x6e (Enc.xreg d) (.reg (Enc.reg r))
+  | .movhlps d r => Enc.sse 0 1 0x12 (Enc.xreg d) (.reg (Enc.xreg r))
   | .mulD op d a b =>
     let opcode := match op with | .vpmuldq => 0x28 | .vpmulld => 0x40
     Enc.vex 1 2 false 1 (Enc.xreg a) opcode (Enc.xreg d) (.reg (Enc.xreg b))
@@ -1136,6 +1203,9 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .inc d => Enc.legacy [] true [0xFF] 0 (Enc.RM.reg (Enc.reg d))
   | .sar d n => if n < 256 then Enc.legacy [] true [0xC1] 7 (Enc.RM.reg (Enc.reg d)) [n] else none
   | .shrd d r n => if n < 256 then Enc.legacy [] true [0x0F, 0xAC] (Enc.reg r) (Enc.RM.reg (Enc.reg d)) [n] else none
+  | .shrd32Self d n => do
+    Enc.legacy [] false [0x0F, 0xAC] (Enc.reg d) (.reg (Enc.reg d)) (← Enc.ib n)
+  | .cmpByteZero m => Enc.legacy [] false [0x80] 7 (.mem m) [0]
   | .movdqaLoad d m => Enc.sse 1 1 0x6F (Enc.xreg d) (Enc.RM.mem m)
   | .movdqaStore m r => Enc.sse 1 1 0x7F (Enc.xreg r) (Enc.RM.mem m)
   | .vpshufdLoad d m n => Enc.vex 1 1 false 0 0 0x70 (Enc.xreg d) (Enc.RM.mem m) [n.toNat]
@@ -1240,10 +1310,20 @@ def layoutBlock (is : List Instr) (o : Nat) : Option (List Nat × List Reloc) :=
   is.foldlM (init := ([], [])) fun (bs, rs) i =>
     (i.encode (o + bs.length)).map fun b => (bs ++ b, rs ++ i.relocs (o + bs.length) b)
 
+/-- An arm which cannot fall through. Its conditional exit displacement
+depends on how much code follows it before the shared continuation. -/
+structure ArmLayout where
+  stop : Nat
+  emit : Nat → Option (List Nat × List Reloc)
+
+mutual
+
 /-- The machine code of a program from byte offset `o` on, and its
 relocations, as rind's build emits aws-lc's and BoringSSL's text and rind's
 own copies of aws-lc's: each instruction's bytes; a do-while loop as its
-body then the `Jcc` that branches back to its entry; `if c then t else e` as
+body then the `Jcc` that branches back to its entry; a loop that tests
+the same register against zero at entry and at its tail as a shared
+`cmp`/`je` header with a back `jmp`; `if c then t else e` as
 a `Jcc` to `t`'s entry, `e`, a `jmp` past `t`, then `t`;
 `if c then (nothing) else e` as a `Jcc` past `e`, then `e`. For
 `enter; if c then (do head; enter while c)`, share the two identical
@@ -1272,7 +1352,25 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let (be, re) ← layoutBlock enter q
       let back ← jcc c (q + be.length) (p + entry (.block head) p)
       return (j ++ bh ++ be ++ back, rh ++ re)
+  | .seq (.block [.vg (.alu .cmp r (.imm ⟨⟨0, _⟩⟩))]) (.ite (.vg .e) (.block [])
+      (.loop (.seq body (.block [.vg (.alu .cmp r' (.imm ⟨⟨0, _⟩⟩))])) (.vg .ne))), o => do
+    guard (r == r')
+    let test ← Instr.encode o (.vg (.alu .cmp r (.imm 0)))
+    let p := o + test.length
+    [2, 6].firstM fun jc => do
+      let (bb, rb) ← layout body (p + jc)
+      let q := p + jc + bb.length
+      let back := jmp q o
+      let exit ← jcc (.vg .e) p (q + back.length)
+      guard (exit.length == jc)
+      return (test ++ exit ++ bb ++ back, rb)
   | .seq a b, o => do
+    if let .block [.align n] := b then
+      let shared := (layoutArms a o).firstM (m := Option) fun arm => do
+        let pad ← Instr.encode arm.stop (.align n)
+        let (bs, rs) ← arm.emit (arm.stop + pad.length)
+        return (bs ++ pad, rs)
+      if let some result := shared then return result
     let (ba, ra) ← layout a o
     let (bb, rb) ← layout b (o + ba.length)
     return (ba ++ bb, ra ++ rb)
@@ -1285,7 +1383,19 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let (be, re) ← layout e (o + jc)
       let j ← jcc c o (o + jc + be.length)
       if j.length = jc then return (j ++ be, re) else none
-  | .ite c t e, o =>
+  | .ite c t e, o => do
+    -- CTR either enters the pair loop directly or runs one block, then
+    -- skips the loop on zero. Share the loop only for identical bodies.
+    if let .seq a (.ite d (.block []) t') := e then
+      if t = t' then
+        return ← [(2, 2), (2, 6), (6, 2), (6, 6)].firstM fun (jc, jd) => do
+          let (ba, ra) ← layout a (o + jc)
+          let p := o + jc + ba.length
+          let (bt, rt) ← layout t (p + jd)
+          let j ← jcc c o (p + jd + entry t (p + jd))
+          let k ← jcc d p (p + jd + bt.length)
+          guard (j.length == jc && k.length == jd)
+          return (j ++ ba ++ k ++ bt, ra ++ rt)
     [(2, 2), (2, 5), (4, 2), (4, 5), (6, 2), (6, 5), (7, 2), (7, 5)].firstM fun (jc, jm) => do
       let (be, re) ← layout e (o + jc)
       let p := o + jc + be.length
@@ -1295,6 +1405,43 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       if j.length = jc ∧ k.length = jm then return (j ++ be ++ k ++ bt, re ++ rt) else none
   | .call name _, o => some ([0xE8, 0, 0, 0, 0], [⟨o + 1, "R_X86_64_PLT32", name, -4⟩])
   | _, _ => none
+termination_by structural c => c
+
+/-- vpaes key selection. Both sides of every test end in a loop with
+the same exit, so there is no jump over the other arm. The loop runs
+`head; if ne then (do tail; head while ne)` as `head; je exit; tail; jmp head`.
+Every emitted conditional exit thus observes the complement of the
+modeled continue bit. The fixed jump discloses nothing. Try both widths
+and check the displacement once the aligned exit is known. -/
+def layoutArms : Prog isa → Nat → List ArmLayout
+  | .ite c t e, o =>
+    [2, 6].flatMap fun jc =>
+    (layoutArms e (o + jc)).flatMap fun a =>
+    (layoutArms t a.stop).filterMap fun b => do
+      let j ← jcc c o (a.stop + entry t a.stop)
+      guard (j.length == jc)
+      return ⟨b.stop, fun exit => do
+        let (be, re) ← a.emit exit
+        let (bt, rt) ← b.emit exit
+        return (j ++ be ++ bt, re ++ rt)⟩
+  | .seq init (.seq head (.ite (.vg .ne) (.loop (.seq tail head') (.vg .ne)) (.block []))), o =>
+    if head ≠ head' then [] else
+    (layout init o).toList.flatMap fun (bi, ri) =>
+    let p := o + bi.length
+    (layout head p).toList.flatMap fun (bh, rh) =>
+    let q := p + bh.length
+    [2, 6].filterMap fun jc => do
+      let (bt, rt) ← layout tail (q + jc)
+      let r := q + jc + bt.length
+      let back := jmp r (p + entry head p)
+      return ⟨r + back.length, fun exit => do
+        let j ← jcc (.vg .e) q exit
+        guard (j.length == jc)
+        return (bi ++ bh ++ j ++ bt ++ back, ri ++ rh ++ rt)⟩
+  | _, _ => []
+termination_by structural c => c
+
+end
 
 /-- `rep ret` (`F3 C3`), aws-lc's return. -/
 def repRet : List Nat := [0xF3, 0xC3]

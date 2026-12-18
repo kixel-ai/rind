@@ -1348,8 +1348,8 @@ let aes_hw_cbc_enc_block_events = new_definition
                               pc bhs back next i =
     APPEND (if i + 1 < nb
             then [EventStore (word_add buf (word (16 * i)),16);
-                  EventJump (word (pc + bhs):int32,word (pc + back))]
-            else [EventJump (word (pc + bhs):int32,word (pc + next))])
+                  EventJump (word (pc + bhs):int32,word (pc + back),T)]
+            else [EventJump (word (pc + bhs):int32,word (pc + next),F)])
            (g i)`;;
 
 (* The loop over the nb blocks at buf, from the first block's first round
@@ -1583,7 +1583,8 @@ let AES_HW_CBC_DEC_PASS_SAFE = REWRITE_RULE[RIGHT_IMP_EXISTS_THM; SKOLEM_THM] (p
 let aes_hw_cbc_dec_pass_events = new_definition
  `aes_hw_cbc_dec_pass_events (g:num->aarch32_uarch_event list) m pc i =
     CONS (EventJump (word (pc + 0x330):int32,
-                     word (pc + if i + 1 < m then 0x210 else 0x334)))
+                     word (pc + if i + 1 < m then 0x210 else 0x334),
+                     (i + 1 < m)))
          (g i)`;;
 
 (* Decryption's m passes over the nb blocks at buf, 3m <= nb < 3m + 3, from

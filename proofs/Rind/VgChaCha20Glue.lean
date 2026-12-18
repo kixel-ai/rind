@@ -1,4 +1,5 @@
 module
+public import Rind.BytesLayout
 public import Rind.VgChaCha20
 public import Rind.VgCurve25519
 @[expose] public section
@@ -18,9 +19,6 @@ and `chacha20.encrypt` that both targets' loops over a buffer use.
 -/
 
 namespace rind.spec.vg
-
-/-- Words as memory holds them: each one's little-endian bytes. -/
-def wordBytes (ws : List U32) : List (BitVec 8) := (ws.map (·.bv)).flatMap BitVec.toLEBytes
 
 theorem length_wordBytes (ws : List U32) : (wordBytes ws).length = 4 * ws.length := by
   rw [wordBytes, length_flatMap_toLEBytes, List.length_map]

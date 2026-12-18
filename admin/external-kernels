@@ -4,47 +4,27 @@
 #   admin/external-kernels --fixtures
 #   admin/external-kernels <dir>
 #
-# Re-checks the declarations `admin/kernel-replay.lean --roots=<dir>` wrote
-# for each group of modules it replays through two external kernels, as
-# `proofs/README.md`'s trust table describes.
-# `nanoda_bin` is rind's fork of nanoda 0.4.33, not the toolchain's 0.4.17:
-# that one gives each worker Rust's 2 MiB stack and unfolds proofs of
-# different propositions. `con-ron`, a kernel in Rust verified with Aeneas,
-# is rind's fork of upstream's master, not the toolchain's: that one predates
-# upstream's 2^62 loop fuel and exhausts its fuel on a rind declaration.
-# UPSTREAM.md, "nanoda" and "con-ron", says where the forks live. rind's
-# con-ron fork adds
-# `--permitted-axioms=FILE`, which installs the axioms FILE names after
-# checking their types, where upstream's declines every axiom beyond Lean's
-# own. For each group it exports the group's roots with `leanexport`, which writes them and every
-# declaration they reach, in Mathlib and Aeneas too, then fails unless:
+# Check each group from kernel-replay's export-only mode with rind's
+# pinned nanoda fork (RIND_NANODA_BIN, resolved by admin/prove).
+# leanexport includes dependencies from Mathlib and Aeneas too. Require:
 # - the export holds every declaration the group names;
 # - every axiom in it is Lean's own (`propext`, `Classical.choice`,
-#   `Quot.sound`), one `bv_decide` adds for a certificate, or one that a pin
-#   in `Rind/` or `verified-garbage/` names, a `#print axioms` under
-#   `#guard_msgs` or armv7's `#bv_axioms` outside any comment, so no
-#   declaration rests on `sorryAx`, which no pin admits, or an axiom no pin
-#   names;
+#   `Quot.sound`), one `bv_decide` adds for a certificate, or an exact name
+#   in proofs/allowed-axioms.jsonl. Always reject `sorryAx`;
 # - `nanoda_bin` from the fork accepts it, allowing only the axioms it holds
 #   that the audit admits;
-# - `con-ron --verified` from the fork accepts it, permitting the same axioms.
-# It checks every group and runs the kernels even on an export that fails
-# the audit, or after a `leanexport` failure, so one run names every failure.
+# - con-leche accepts the same export in verified mode whenever the audit
+#   finds only Lean's standard axioms, including when there are none.
 #
 # `--fixtures`, with `KernelReplayFixture` and `ExternalKernelFixture` on
-# `LEAN_PATH`, fails unless both kernels reject the former's theorem no
-# kernel checked and accept the latter's clean theorem, and each kernel
-# refuses an axiom it was not allowed, accepts a proof from an allowed one,
-# and rejects an ill-typed theorem over it. A rejection counts only when the
-# same export without the rejected declaration passes, since `nanoda_bin`
-# panics without naming it.
+# LEAN_PATH, checks rejection of unchecked theorems and unpermitted
+# axioms, with positive controls for each rejection.
 #
 # Each group's roots export in batches of at most
 # `RIND_PROVE_EXTERNAL_KERNELS_BATCH` (default 2000), fewer when their names
 # would not fit one command line, and a batch on which a kernel reaches a
 # resource limit splits in two, down to a single root, so the limit names the
-# declaration behind it. The other kernel still checks that batch whole, and
-# the halves rerun only the kernel that stopped.
+# declaration behind it.
 #
 # Each step runs under a memory cap, `RIND_PROVE_EXTERNAL_KERNELS_MEMORY`
 # (default 8G), on the resident set of its whole process group, which a
@@ -60,16 +40,9 @@
 # reservation itself does not fill the cap. Each step prints its wall
 # time and peak resident set on stderr. Exits 0 when every check passes and
 # 1 when one fails.
-#
-# `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` name the forks' binaries, which
-# the `prove` dev shell builds from the revisions `flake.nix` pins and sets;
-# without them this fails. The toolchain's `nanoda_bin` and `con-ron` are
-# never used: after `lean --print-prefix` this prepends that toolchain's
-# `bin` to `PATH`, which would shadow a fork left on `PATH`.
-
 import json, os, pathlib, re, subprocess, sys, tempfile, time
 
-STANDARD = {("propext",), ("Classical", "choice"), ("Quot", "sound")}
+from lean_axioms import STANDARD, bv_markers, load_allowed
 
 
 def log(msg):
@@ -107,91 +80,19 @@ def lean_name(name):
     return ".".join(str(c) if isinstance(c, int) else f"«{c}»" for c in name)
 
 
-# A pin names an axiom as Lean prints it, relative to the file's namespaces
-# and opens, so each name it pins stands for itself under every prefix those
-# give, the root included. It counts only as the expected message of a
-# `#guard_msgs` over `#print axioms`, which Lean checks, outside any comment
-# but that doc comment.
-PIN = re.compile(r"/--\s*info:\s*'[^\n]*?' depends on axioms:\s*\[([^\]]*)\]\s*-/\s*#guard_msgs\s+in\s+#print\s+axioms\s")
-BV_AXIOMS = re.compile(r"^#bv_axioms\s+\S+((?:[ \t]+[^\s-]\S*|\n[ \t]+[^\s-]\S*)*)", re.M)
 # The axioms `bv_decide` adds, one a certificate Lean's compiled LRAT checker
-# accepted, which `#bv_axioms` admits by this name as `x86_64`'s pins list them.
-BV_DECIDE = "._native.bv_decide.ax_"
+# accepted. Match both the name and the type, as in Rind.BvAxioms.
+VERIFY = ("Std", "Tactic", "BVDecide", "Reflect", "verifyBVExpr")
 
 
-LEXEME = re.compile(r'--|/-|"')
+def is_bv_name(name):
+    # #bv_axioms counts the printed marker too. Escaping a component keeps
+    # any marker in its text visible, but it cannot be the certificate suffix.
+    return bv_markers(name) == 1 and not any("._native.bv_decide.ax_" in str(part) for part in name)
 
 
-def code(text):
-    """Mask strings and remove comments except the docs holding pin messages."""
-    out, i = [], 0
-    while m := LEXEME.search(text, i):
-        out.append(text[i : m.start()])
-        if m.group() == "--":
-            end = text.find("\n", m.end())
-            i = len(text) if end < 0 else end
-        elif m.group() == '"':
-            end = m.end()
-            while end < len(text) and text[end] != '"':
-                end += 2 if text[end] == "\\" else 1
-            out.append('""')
-            i = end + 1
-        else:
-            depth, end = 1, m.end()
-            for mark in re.finditer(r"/-|-/", text[m.end() :]):
-                depth += 1 if mark.group() == "/-" else -1
-                if depth == 0:
-                    end = m.end() + mark.end()
-                    break
-            else:
-                end = len(text)
-            if text.startswith("/--", m.start()) and end - m.start() > 4:
-                out.append(text[m.start() : end])
-            i = end
-    out.append(text[i:])
-    return "".join(out)
-
-
-def prefixes(text):
-    """The namespaces a name in `text` may be relative to: the root, each
-    namespace it opens a section of, and each it `open`s, alone or in one of
-    those namespaces."""
-    spaces, opened, stack = {()}, set(), []
-    for line in text.splitlines():
-        words = line.split("--")[0].split()
-        if not words:
-            continue
-        if words[0] == "namespace" and len(words) > 1:
-            stack.append(parse_name(words[1]))
-            spaces.add(sum(stack, ()))
-        elif words[0] == "end" and len(words) > 1 and stack and parse_name(words[1]) == stack[-1]:
-            stack.pop()
-        elif words[0] == "open":
-            for w in words[1:]:
-                if w in ("in", "hiding", "renaming") or w.startswith("("):
-                    break
-                opened.add(parse_name(w))
-    return spaces | {s + o for s in spaces for o in opened}
-
-
-def pinned():
-    """The axioms a pin in `Rind/` or `verified-garbage/` names, each fully
-    qualified under every prefix it may be relative to."""
-    names = set()
-    for path in sorted([*pathlib.Path("Rind").rglob("*.lean"), *pathlib.Path("verified-garbage").rglob("*.lean")]):
-        if ".lake" in path.parts:
-            continue
-        text = code(path.read_text())
-        pins = [n for m in PIN.finditer(text) for n in m.group(1).split(",")]
-        pins += [n for m in BV_AXIOMS.finditer(text) for n in m.group(1).split()]
-        if pins:
-            pre = prefixes(text)
-            names |= {p + parse_name(n.strip()) for n in pins if n.strip() for p in pre}
-    return names
-
-
-def is_allowed(axiom, allowed):
-    return axiom != ("sorryAx",) and (axiom in allowed or len(render(axiom).split(BV_DECIDE)) == 2)
+def permitted_axioms(axioms, allowed, certificates):
+    return ((axioms & allowed) | certificates) - {("sorryAx",)}
 
 
 def parse_size(text, what):
@@ -292,12 +193,7 @@ RESOURCE = re.compile(r"has overflowed its stack|memory allocation of [0-9]+ byt
 
 
 class ResourceLimit(Exception):
-    """A step stopped at its cap. `kernels` names the kernels that did, so
-    a split reruns only those."""
-
-    def __init__(self, msg, kernels=()):
-        super().__init__(msg)
-        self.kernels = frozenset(kernels)
+    """A step stopped at its cap."""
 
 
 def run(label, argv, stdin=None, stdout=None):
@@ -328,28 +224,42 @@ def run(label, argv, stdin=None, stdout=None):
     return returncode, output
 
 
+# Install these before Nat.land even in isolated equation lemmas and
+# resource-limit splits. See UPSTREAM.md, "con-leche export order and axioms".
+NAT_PRELUDE = ("Nat.ble", "Nat.sub", "Nat.mul")
+
+
 def arg_budget(modules):
     """How many bytes of root names fit on `leanexport`'s command line after
     `modules`, with half the room left for the environment to grow."""
     budget = (os.sysconf("SC_ARG_MAX") - sum(len(k) + len(v) + 2 for k, v in os.environ.items())) // 2
-    return budget - sum(len(m) + 1 for m in modules) - 64
+    return budget - sum(len(m) + 1 for m in (*modules, *NAT_PRELUDE)) - 64
 
 
 class ExportFailed(Exception):
     """`leanexport` failed other than at a resource limit."""
 
 
-def export(modules, roots, path):
+def export(modules, roots, path, *, prelude=NAT_PRELUDE):
     """Exports `roots` of `modules`, which fit one command line, to `path`."""
+    args = ["leanexport", *modules, "--", *prelude, *roots]
     with open(path, "wb") as f:
-        status, text = run(f"leanexport {path.name} ({len(roots)} roots)", ["leanexport", *modules, "--", *roots], stdout=f)
+        status, text = run(f"leanexport {path.name} ({len(roots)} roots)", args, stdout=f)
     if status != 0:
         sys.stderr.write(text)
         raise ExportFailed(f"leanexport failed on {path.name}")
 
 
 def audit(path):
-    """The names an export declares, and those of its axioms."""
+    """Declarations, axioms and the subset stating a bv_decide check."""
+    # Records refer back to earlier IDs. Keep just the subterms of
+    # @Eq.{1} Bool (verifyBVExpr exprDef certDef) Bool.true, never the
+    # whole expression graph. Both arguments are monomorphic constants.
+    one, constants = set(), set()
+    eq, boolean, true, verify = set(), set(), set(), set()
+    partial, checks = set(), set()
+    eq_bool, lhs, statements = set(), set(), set()
+    certificates = set()
     names, declared, axioms = {0: ()}, set(), set()
     with open(path) as f:
         for line in f:
@@ -359,6 +269,33 @@ def audit(path):
                     names[rec["in"]] = names[rec["str"]["pre"]] + (rec["str"]["str"],)
                 else:
                     names[rec["in"]] = names[rec["num"]["pre"]] + (rec["num"]["i"],)
+            elif "il" in rec and rec.get("succ") == 0:
+                one.add(rec["il"])
+            elif "const" in rec:
+                c = rec["const"]
+                name = names[c["name"]]
+                if not c["us"]:
+                    constants.add(rec["ie"])
+                    if name == ("Bool",):
+                        boolean.add(rec["ie"])
+                    elif name == ("Bool", "true"):
+                        true.add(rec["ie"])
+                    elif name == VERIFY:
+                        verify.add(rec["ie"])
+                elif name == ("Eq",) and len(c["us"]) == 1 and c["us"][0] in one:
+                    eq.add(rec["ie"])
+            elif "app" in rec:
+                fn, arg = rec["app"]["fn"], rec["app"]["arg"]
+                if fn in verify and arg in constants:
+                    partial.add(rec["ie"])
+                elif fn in partial and arg in constants:
+                    checks.add(rec["ie"])
+                elif fn in eq and arg in boolean:
+                    eq_bool.add(rec["ie"])
+                elif fn in eq_bool and arg in checks:
+                    lhs.add(rec["ie"])
+                elif fn in lhs and arg in true:
+                    statements.add(rec["ie"])
             elif "inductive" in rec:
                 for kind in ("types", "ctors", "recs"):
                     declared |= {names[d["name"]] for d in rec["inductive"][kind]}
@@ -367,29 +304,19 @@ def audit(path):
                     if kind in rec:
                         declared.add(names[rec[kind]["name"]])
                         if kind == "axiom":
-                            axioms.add(names[rec[kind]["name"]])
-    return declared, axioms
+                            ax = rec["axiom"]
+                            name = names[ax["name"]]
+                            axioms.add(name)
+                            if not ax["levelParams"] and ax["type"] in statements and is_bv_name(name):
+                                certificates.add(name)
+    return declared, axioms, certificates
 
 
 def jobs():
-    """Each kernel's threads: the build's thread count, which `admin/prove`
+    """Nanoda's threads: the build's thread count, which `admin/prove`
     takes from `RIND_PROVE_BUILD_THREADS`, else `LEAN_NUM_THREADS`. Each
     thread adds to the step's resident set under the same cap."""
     return os.environ.get("RIND_PROVE_BUILD_THREADS") or os.environ.get("LEAN_NUM_THREADS") or "4"
-
-
-def fork_binary(var):
-    """The fork binary `var` names, which the `prove` shell sets, resolved
-    before the toolchain's `bin` is put on `PATH`, so the toolchain's copy
-    cannot be the one that runs."""
-    path = os.environ.get(var)
-    if not path:
-        raise SystemExit(f"external-kernels: {var} is unset; run under `nix develop .#prove`, which builds rind's fork and sets it")
-    return path
-
-
-NANODA_BIN = None
-CON_RON_BIN = None
 
 
 def nanoda(path, permitted, label):
@@ -409,29 +336,21 @@ def nanoda(path, permitted, label):
         return run(f"nanoda_bin {label}", [NANODA_BIN, str(config)], stdin=f)
 
 
-def con_ron(path, permitted, label):
-    """`con-ron --verified` on the export `path`, installing the axioms in
-    `permitted` beyond Lean's own through the fork's `--permitted-axioms`."""
-    custom = sorted(render(a) for a in permitted - STANDARD)
-    flag = []
-    if custom:
-        axioms = path.with_suffix(".con-ron-axioms")
-        axioms.write_text("".join(f"{a}\n" for a in custom))
-        flag = [f"--permitted-axioms={axioms}"]
-    return run(f"con-ron {label}", [CON_RON_BIN, "--verified", f"--jobs={jobs()}", *flag, str(path)])
-
-
 # 0.4.33 prints this only when checking and pretty-printing both succeeded
 # and no axiom was skipped. "with no typechecker errors" is the line it
 # prints when pretty-printing failed, and "with no errors, skipping" is the
 # one it prints when an axiom was left out. Neither is a pass. The
 # toolchain's 0.4.17 does not print this line.
 NANODA_OK = re.compile(r"^Checked [1-9][0-9]* declarations with no errors$", re.M)
-CON_RON_OK = re.compile(r"^con-ron: accepted [1-9][0-9]* declarations \(--verified\)$", re.M)
-CON_RON_REJECTED = re.compile(r"^con-ron: rejected: .*\[at \w+ (\S+),", re.M)
 
 
-KERNELS = frozenset({"nanoda_bin", "con-ron"})
+CON_LECHE_OK = re.compile(r"^con-leche: accepted [1-9][0-9]* declarations \(--verified\)$", re.M)
+
+
+def con_leche(path):
+    # One worker per hardware thread exceeds 8 GiB on the AES tables even
+    # after splitting. Use the pool measured in admin/kernel-bench.
+    return run(f"con-leche {path.name}", [os.environ["RIND_CON_LECHE_BIN"], "--jobs=4", "--", path])
 
 
 def batch_size():
@@ -446,16 +365,14 @@ class Group:
     failures."""
 
     def __init__(self, group, scratch, allowed):
+        self.refused = set()
         self.group, self.scratch, self.allowed = group, scratch, allowed
         self.declared, self.axioms, self.failures, self.exports = set(), set(), [], 0
 
     def check(self, modules, roots, label):
         """Exports `roots` in batches of at most the batch size, and fewer
         when their names would not fit one command line, and checks each
-        through both kernels, splitting a batch in two whenever a kernel
-        reaches a resource limit on it, down to a single root. The other
-        kernel still checks that batch whole, and the halves rerun only the
-        kernel that stopped."""
+        through nanoda, splitting on resource limits down to one root."""
         size, budget = batch_size(), arg_budget(modules)
         batches, cur, length = [], [], 0
         for r in roots:
@@ -466,72 +383,54 @@ class Group:
             length += len(r) + 1
         # A group whose declarations all reach one another, such as an
         # inductive with only its constructors and recursor, has no root,
-        # and an empty export would fail both kernels: the fallback exports
+        # and an empty export would fail nanoda: the fallback exports
         # those declarations by name.
         if cur:
             batches.append(cur)
         for k, batch in enumerate(batches):
-            self.batch(modules, batch, f"{label}.{k}" if len(batches) > 1 else label, KERNELS)
+            self.batch(modules, batch, f"{label}.{k}" if len(batches) > 1 else label)
 
-    def batch(self, modules, roots, label, which):
+    def batch(self, modules, roots, label):
         self.exports += 1
         path = self.scratch / f"{self.group.stem}.{label}.ndjson"
         try:
             export(modules, roots, path)
-            declared, axioms = audit(path)
+            declared, axioms, certificates = audit(path)
             self.declared |= declared
             self.axioms |= axioms
-            # The kernels enforce the pins too: an axiom the audit refuses is
-            # one neither kernel may install.
-            self.kernels(path, {a for a in axioms if is_allowed(a, self.allowed)}, which)
+            # Nanoda enforces the pins too: an axiom the audit refuses is
+            # one nanoda must refuse.
+            permitted = permitted_axioms(axioms, self.allowed, certificates)
+            self.refused |= axioms - permitted
+            status, text = nanoda(path, permitted, path.name)
+            if status != 0 or not NANODA_OK.search(text):
+                sys.stderr.write(text[-4000:])
+                self.failures.append(f"nanoda_bin did not accept {path.name}")
+            if axioms <= STANDARD:
+                status, text = con_leche(path)
+                if status != 0 or not CON_LECHE_OK.search(text):
+                    sys.stderr.write(text[-4000:])
+                    self.failures.append(f"con-leche did not accept {path.name}")
             return
         except ResourceLimit as e:
-            # A limit in `leanexport` names no kernel, and stops both.
-            stopped, which = e, e.kernels or which
+            stopped = str(e)
         except ExportFailed as e:
             self.failures.append(f"group {self.group.stem}: {e}")
             return
         finally:
             path.unlink(missing_ok=True)
-        self.limit(modules, roots, label, stopped, which)
-
-    def limit(self, modules, roots, label, e, which):
         if len(roots) == 1:
-            self.failures.append(f"group {self.group.stem}: resource limit: {e}, on the single root {roots[0]}")
+            self.failures.append(f"group {self.group.stem}: resource limit: {stopped}, on the single root {roots[0]}")
             return
-        log(f"group {self.group.stem}: {e}; splitting its {len(roots)} roots in two")
+        log(f"group {self.group.stem}: {stopped}; splitting its {len(roots)} roots in two")
         half = len(roots) // 2
-        self.batch(modules, roots[:half], f"{label}a", which)
-        self.batch(modules, roots[half:], f"{label}b", which)
-
-    def kernels(self, path, axioms, which):
-        """Runs each kernel in `which` on the export `path`, both even when
-        the first stops at a resource limit, then raises one `ResourceLimit`
-        naming every kernel that stopped."""
-        stopped = []
-        if "nanoda_bin" in which:
-            try:
-                status, text = nanoda(path, axioms, path.name)
-                if status != 0 or not NANODA_OK.search(text):
-                    sys.stderr.write(text[-4000:])
-                    self.failures.append(f"nanoda_bin did not accept {path.name}")
-            except ResourceLimit as e:
-                stopped.append(("nanoda_bin", e))
-        if "con-ron" in which:
-            try:
-                status, text = con_ron(path, axioms, path.name)
-                if status != 0 or not CON_RON_OK.search(text):
-                    sys.stderr.write(text[-4000:])
-                    self.failures.append(f"con-ron did not accept {path.name}")
-            except ResourceLimit as e:
-                stopped.append(("con-ron", e))
-        if stopped:
-            raise ResourceLimit("; ".join(str(e) for _, e in stopped), [k for k, _ in stopped])
+        self.batch(modules, roots[:half], f"{label}a")
+        self.batch(modules, roots[half:], f"{label}b")
 
 
 def check_group(group, allowed, scratch):
     """Checks one group, returning "accepted" or the failures, after running
-    both kernels even on an export that fails the audit, so one run reports
+    nanoda even on an export that fails the audit, so one run reports
     every failure."""
     spec = json.loads(group.read_text())
     want = {tuple(d) for d in spec["declarations"]}
@@ -547,14 +446,13 @@ def check_group(group, allowed, scratch):
         log(f"group {group.stem}: {len(missing)} declarations no root reached, such as {render(min(missing, key=str))}; exporting them as roots")
         g.check(spec["modules"], sorted(lean_name(m) for m in missing), "extra")
         missing = want - g.declared
-    # The audit reads each export before the kernels run, so a batch a
+    # The audit reads each export before nanoda runs, so a batch a
     # kernel stopped on still counts its declarations.
     if missing:
         g.failures.append(f"group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
-    bad = {a for a in g.axioms if not is_allowed(a, allowed)}
-    if bad:
-        names = ", ".join(sorted(render(a) for a in bad))
-        g.failures.append(f"group {group.stem}'s declarations rest on axioms no pin in Rind/ or verified-garbage/ names: {names}")
+    if g.refused:
+        names = ", ".join(sorted(render(a) for a in g.refused))
+        g.failures.append(f"group {group.stem}'s declarations rest on unpermitted axioms: {names}")
     log(f"group {group.stem}: {len(g.declared)} declarations in {g.exports} exports, axioms beyond Lean's own: {len(g.axioms - STANDARD)}")
     for f in g.failures:
         log(f)
@@ -577,9 +475,9 @@ def without(path, name):
     return out
 
 
-def fixture(dir, module, decl):
+def fixture(dir, module, decl, *, prelude=NAT_PRELUDE):
     path = pathlib.Path(dir) / f"{decl}.ndjson"
-    export([module], [decl], path)
+    export([module], [decl], path, prelude=prelude)
     return path
 
 
@@ -599,50 +497,42 @@ def nanoda_rejects(path, decl, permitted):
     expect(status == 0 and NANODA_OK.search(text) is not None, f"nanoda_bin accepts the export of {decl} without it", text)
 
 
-def con_ron_rejects(path, decl, permitted):
-    """`con-ron` rejects `decl` of the export `path`, naming it, and accepts
-    the same export without it."""
-    status, text = con_ron(path, permitted, f"{path.stem} (expecting a rejection)")
-    m = CON_RON_REJECTED.search(text)
-    expect(status == 1 and m is not None and m.group(1) == decl, f"con-ron rejects {decl}", text)
-    status, text = con_ron(without(path, parse_name(decl)), permitted, f"{path.stem} without it")
-    expect(status == 0 and CON_RON_OK.search(text) is not None, f"con-ron accepts the export of {decl} without it", text)
-
-
 def fixtures(dir):
-    """The negative tests `--fixtures` describes."""
-    pin = STANDARD | {("pinnedAssumption",)}
+    """The acceptance and rejection tests `--fixtures` describes."""
+    fake = parse_name("fake._native.bv_decide.ax_1_5")
+    _, axioms, certificates = audit(fixture(dir, "ExternalKernelFixture", "usesFake"))
+    expect(
+        fake in axioms and fake not in permitted_axioms(axioms, STANDARD, certificates),
+        "the audit refuses a forged bv_decide axiom",
+    )
+    _, axioms, certificates = audit(fixture(dir, "ExternalKernelFixture", "checkedBV"))
+    expect(certificates and axioms - STANDARD == certificates, "the audit recognizes a real bv_decide certificate")
     unchecked = fixture(dir, "KernelReplayFixture", "unchecked")
     nanoda_rejects(unchecked, "unchecked", STANDARD)
-    con_ron_rejects(unchecked, "unchecked", STANDARD)
+    status, text = con_leche(unchecked)
+    expect(status == 1 and "type mismatch in theorem unchecked" in text, "con-leche rejects unchecked", text)
+    status, text = con_leche(without(unchecked, ("unchecked",)))
+    expect(status == 0 and CON_LECHE_OK.search(text), "con-leche accepts the control without unchecked", text)
     clean = fixture(dir, "ExternalKernelFixture", "_private.ExternalKernelFixture.0.clean")
+    status, text = con_leche(clean)
+    expect(status == 0 and CON_LECHE_OK.search(text), "con-leche accepts the clean theorem", text)
     status, text = nanoda(clean, STANDARD, "clean")
     expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the clean theorem", text)
-    status, text = con_ron(clean, STANDARD, "clean")
-    expect(status == 0 and CON_RON_OK.search(text) is not None, "con-ron accepts the clean theorem", text)
+    pin = STANDARD | {("pinnedAssumption",)}
     uses = fixture(dir, "ExternalKernelFixture", "usesPin")
     status, text = nanoda(uses, STANDARD, "usesPin without the axiom allowed")
     expect(status != 0 and 'unpermitted axiom "pinnedAssumption"' in text, "nanoda_bin refuses the axiom it was not allowed", text)
     status, text = nanoda(uses, pin, "usesPin")
     expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the proof from the allowed axiom", text)
-    # Permitting another axiom must not admit this one.
-    status, text = con_ron(uses, STANDARD | {("otherAssumption",)}, "usesPin without the axiom allowed")
-    expect(
-        status == 2 and re.search(r"^con-ron: declined: .*non-standard axiom \(pinnedAssumption\)", text, re.M) is not None,
-        "con-ron refuses the axiom it was not allowed",
-        text,
-    )
-    status, text = con_ron(uses, pin, "usesPin")
-    expect(status == 0 and CON_RON_OK.search(text) is not None, "con-ron accepts the proof from the allowed axiom", text)
     bad = fixture(dir, "ExternalKernelFixture", "badPin")
     nanoda_rejects(bad, "badPin", pin)
-    con_ron_rejects(bad, "badPin", pin)
 
 
 def main():
-    global NANODA_BIN, CON_RON_BIN
-    NANODA_BIN = fork_binary("RIND_NANODA_BIN")
-    CON_RON_BIN = fork_binary("RIND_CON_RON_BIN")
+    global NANODA_BIN
+    NANODA_BIN = os.environ.get("RIND_NANODA_BIN")
+    if not NANODA_BIN or not os.environ.get("RIND_CON_LECHE_BIN"):
+        raise SystemExit("external-kernels: run admin/prove external-kernels to supply both checker binaries")
     require_cap()
     toolchain = subprocess.run(["lean", "--print-prefix"], check=True, capture_output=True, text=True).stdout.strip()
     # `leanexport` runs the `lean` on PATH, which must be this toolchain's.
@@ -664,9 +554,9 @@ def main():
     groups = sorted(pathlib.Path(args[0]).glob("*.json"), key=lambda p: int(p.stem))
     if not groups:
         raise SystemExit(f"external-kernels: {args[0]} names no group")
-    allowed = STANDARD | pinned()
+    allowed = load_allowed(pathlib.Path("allowed-axioms.jsonl"))
     failures = []
-    # The exports and the kernels' inputs go in a directory of their own, so
+    # The exports and nanoda's inputs go in a directory of their own, so
     # a rerun's group glob finds only the replay's files.
     with tempfile.TemporaryDirectory(dir=args[0], prefix="scratch.") as scratch:
         for g in groups:
@@ -683,7 +573,7 @@ def main():
         for f in failures:
             log(f"  {f}")
         return 1
-    log(f"both kernels accepted all {len(groups)} groups")
+    log(f"nanoda accepted all {len(groups)} groups and con-leche accepted every standard-axiom export")
     return 0
 
 

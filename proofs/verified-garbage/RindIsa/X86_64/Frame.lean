@@ -268,6 +268,9 @@ private theorem vgStep (h : Clear p (g.rd ++ g.wr)) (i : VG.X86_64.Instr) :
     simp only [VG.X86_64.exec, vy, vz]
     exact store (w := 256) h _ _
   case vmovdqu32Store => exact store (w := 512) h _ _
+  case e5Store =>
+    simp only [VG.X86_64.exec, vz]
+    exact store (w := 512) h _ _
   case kStore => exact (maskedStores h _ _ _).1
   case kStore8 => exact (maskedStores h _ _ _).2
   all_goals
@@ -474,7 +477,12 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
   case vg | vpxordX | vpxordY | vshufi64x2 | vmovdqu8Store | movPad | mulxD32 =>
     simp only [exec, view]
     exact liftVG h (vgStep h.clear _)
-  case lea | leaSym =>
+  case sub8Mem =>
+    simp only [exec, view, loads h.clear]
+    split
+    · intro _ e; cases e
+    · exact Step.map fun _ => ⟨still h rfl ⟨rfl, rfl⟩, rfl⟩
+  case movzx8Reg | lea | leaSym =>
     simp only [exec, view, addr]
     split
     · intro _ e; cases e

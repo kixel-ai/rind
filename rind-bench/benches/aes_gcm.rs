@@ -4,29 +4,17 @@ mod ossl_aead;
 
 use std::hint::black_box;
 
-use common::{AEAD_ROWS, Aead, Buf, Dit, NONCE, Open, QUIC_AAD, dit, restore, restore_dit};
-
-/// The AEAD rows, then QUIC's ACK-sized packets under its 13 B short header.
-const ROWS: [Aead; 9] = [
-    AEAD_ROWS[0],
-    AEAD_ROWS[1],
-    AEAD_ROWS[2],
-    AEAD_ROWS[3],
-    AEAD_ROWS[4],
-    AEAD_ROWS[5],
-    AEAD_ROWS[6],
-    Aead::new(32, "quic-32B", QUIC_AAD),
-    Aead::new(64, "quic-64B", QUIC_AAD),
-];
+use common::{Aead, Buf, Dit, GCM_ROWS as ROWS, NONCE, Open, dit, restore, restore_dit};
 
 fn test_ring_aes_gcm(key: &ring::aead::LessSafeKey, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
-    let _tag = key
-        .seal_in_place_separate_tag(
+    let _ = black_box(
+        key.seal_in_place_separate_tag(
             ring::aead::Nonce::assume_unique_for_key(*nonce),
             ring::aead::Aad::from(aad),
             buf,
         )
-        .unwrap();
+        .unwrap(),
+    );
 }
 
 fn test_aws_aes_gcm(
@@ -35,29 +23,33 @@ fn test_aws_aes_gcm(
     aad: &[u8],
     buf: &mut [u8],
 ) {
-    let _tag = key
-        .seal_in_place_separate_tag(nonce.into(), aws_lc_rs::aead::Aad::from(aad), buf)
-        .unwrap();
+    let _ = black_box(
+        key.seal_in_place_separate_tag(nonce.into(), aws_lc_rs::aead::Aad::from(aad), buf)
+            .unwrap(),
+    );
 }
 
 fn test_rc_aes128_gcm(key: &aes_gcm::Aes128Gcm, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
     use aes_gcm::AeadInOut;
-    let _tag = key
-        .encrypt_inout_detached(nonce.into(), aad, buf.into())
-        .unwrap();
+    let _ = black_box(
+        key.encrypt_inout_detached(nonce.into(), aad, buf.into())
+            .unwrap(),
+    );
 }
 
 fn test_rc_aes256_gcm(key: &aes_gcm::Aes256Gcm, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
     use aes_gcm::AeadInOut;
-    let _tag = key
-        .encrypt_inout_detached(nonce.into(), aad, buf.into())
-        .unwrap();
+    let _ = black_box(
+        key.encrypt_inout_detached(nonce.into(), aad, buf.into())
+            .unwrap(),
+    );
 }
 
 fn test_rind_aes_gcm(key: &rind::aead::Key, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
-    let _tag = key
-        .seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(*nonce), aad, buf)
-        .unwrap();
+    let _ = black_box(
+        key.seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(*nonce), aad, buf)
+            .unwrap(),
+    );
 }
 
 /// A key and the buffer it seals in place each call: the same buffer, so a
@@ -122,7 +114,8 @@ fn vg_open(
 fn verified_garbage_open(open: &mut Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])>) {
     let aad = open.aad;
     let ((key, tag), _, pt) = open.parts();
-    key.decrypt_in_place(&NONCE, aad, pt, tag).unwrap();
+    key.decrypt_in_place(black_box(&NONCE), aad, pt, tag)
+        .unwrap();
 }
 
 /// Sealing, then expanding a key and its GHASH table, as each QUIC
@@ -136,7 +129,6 @@ macro_rules! seal {
         $rustcrypto:ty,
         $test_rustcrypto:ident,
         $libcrux:ident,
-        $libcrux_nonce:ident,
         $libcrux_tag:ident,
         $openssl:ident
     ) => {
@@ -198,7 +190,7 @@ macro_rules! seal {
 
         #[bench(args = ROWS, setup = ring_seal)]
         fn ring(s: &mut Seal<::ring::aead::LessSafeKey>) {
-            test_ring_aes_gcm(&s.key, &NONCE, s.aad, &mut s.buf);
+            test_ring_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
 
         fn aws_seal(row: Aead) -> Seal<::aws_lc_rs::aead::LessSafeKey> {
@@ -208,7 +200,7 @@ macro_rules! seal {
 
         #[bench(args = ROWS, setup = aws_seal)]
         fn aws_lc_rs(s: &mut Seal<::aws_lc_rs::aead::LessSafeKey>) {
-            test_aws_aes_gcm(&s.key, &NONCE, s.aad, &mut s.buf);
+            test_aws_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
 
         fn rustcrypto_seal(row: Aead) -> Seal<$rustcrypto> {
@@ -218,7 +210,7 @@ macro_rules! seal {
 
         #[bench(args = ROWS, setup = rustcrypto_seal)]
         fn rustcrypto(s: &mut Seal<$rustcrypto>) {
-            $test_rustcrypto(&s.key, &NONCE, s.aad, &mut s.buf);
+            $test_rustcrypto(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
 
         fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key>> {
@@ -229,7 +221,7 @@ macro_rules! seal {
         #[bench(args = ROWS, setup = rind_seal)]
         fn rind(s: &mut Dit<Seal<::rind::aead::Key>>) {
             let s = &mut **s;
-            test_rind_aes_gcm(&s.key, &NONCE, s.aad, &mut s.buf);
+            test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
 
         fn verified_garbage_seal(row: Aead) -> Seal<::verified_garbage::aead::aes_gcm::AesGcm> {
@@ -237,8 +229,12 @@ macro_rules! seal {
         }
 
         #[bench(args = ROWS, setup = verified_garbage_seal)]
-        fn verified_garbage(s: &mut Seal<::verified_garbage::aead::aes_gcm::AesGcm>) -> [u8; 16] {
-            s.key.encrypt_in_place(&NONCE, s.aad, &mut s.buf).unwrap()
+        fn verified_garbage(s: &mut Seal<::verified_garbage::aead::aes_gcm::AesGcm>) {
+            black_box(
+                s.key
+                    .encrypt_in_place(black_box(&NONCE), s.aad, &mut s.buf)
+                    .unwrap(),
+            );
         }
 
         #[cfg(graviola)]
@@ -250,28 +246,25 @@ macro_rules! seal {
         #[bench(args = ROWS, setup = graviola_seal)]
         fn graviola(s: &mut Seal<(::graviola::aead::AesGcm, [u8; 16])>) {
             let (key, tag) = &mut s.key;
-            key.encrypt(&NONCE, s.aad, &mut s.buf, tag);
+            key.encrypt(black_box(&NONCE), s.aad, &mut s.buf, tag);
+            black_box(*tag);
         }
 
-        type Libcrux = (
-            ::libcrux_aes::$libcrux,
-            ::libcrux_aes::$libcrux_nonce,
-            ::libcrux_aes::$libcrux_tag,
-            Buf,
-        );
+        type Libcrux = (::libcrux_aes::$libcrux, ::libcrux_aes::$libcrux_tag, Buf);
 
         /// libcrux seals out of place, into a ciphertext buffer of its own.
         fn libcrux_seal(row: Aead) -> Seal<Libcrux> {
             let key = ::libcrux_aes::$libcrux::from(KEY);
-            let nonce = ::libcrux_aes::$libcrux_nonce::from(NONCE);
             let tag = ::libcrux_aes::$libcrux_tag::from([0; 16]);
-            Seal::new((key, nonce, tag, row.size.zeros()), row)
+            Seal::new((key, tag, row.size.zeros()), row)
         }
 
         #[bench(args = ROWS, setup = libcrux_seal)]
         fn libcrux(s: &mut Seal<Libcrux>) {
-            let (key, nonce, tag, ct) = &mut s.key;
-            key.encrypt(ct, tag, nonce, s.aad, &s.buf).unwrap();
+            let (key, tag, ct) = &mut s.key;
+            key.encrypt(ct, tag, &(*black_box(&NONCE)).into(), s.aad, &s.buf)
+                .unwrap();
+            black_box(tag);
         }
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -282,8 +275,8 @@ macro_rules! seal {
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
         #[bench(args = ROWS, setup = openssl_seal)]
-        fn openssl(s: &mut Seal<ossl_aead::Sealer>) -> [u8; 16] {
-            s.key.seal(&NONCE, s.aad, &mut s.buf)
+        fn openssl(s: &mut Seal<ossl_aead::Sealer>) {
+            black_box(s.key.seal(black_box(&NONCE), s.aad, &mut s.buf));
         }
     };
 }
@@ -305,7 +298,7 @@ macro_rules! open {
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
             key.open_in_place_separate_tag(
-                aws_lc_rs::aead::Nonce::assume_unique_for_key(NONCE),
+                aws_lc_rs::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
                 aws_lc_rs::aead::Aad::from(aad),
                 tag,
                 pt,
@@ -325,7 +318,7 @@ macro_rules! open {
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
             key.open_in_place_separate_tag(
-                rind::aead::Nonce::assume_unique_for_key(NONCE),
+                rind::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
                 aad,
                 *tag,
                 pt,
@@ -364,7 +357,7 @@ macro_rules! open_more {
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
             key.open_in_place_separate_tag(
-                ring::aead::Nonce::assume_unique_for_key(NONCE),
+                ring::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
                 ring::aead::Aad::from(aad),
                 *tag,
                 pt,
@@ -387,7 +380,7 @@ macro_rules! open_more {
             use aes_gcm::AeadInOut;
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
-            key.decrypt_inout_detached(&NONCE.into(), aad, pt.into(), tag)
+            key.decrypt_inout_detached(&(*black_box(&NONCE)).into(), aad, pt.into(), tag)
                 .unwrap();
         }
 
@@ -403,7 +396,7 @@ macro_rules! open_more {
         fn graviola(open: &mut Open<(graviola::aead::AesGcm, [u8; 16])>) {
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
-            key.decrypt(&NONCE, aad, pt, tag).unwrap();
+            key.decrypt(black_box(&NONCE), aad, pt, tag).unwrap();
         }
 
         fn libcrux_open(row: Aead) -> Open<[u8; 16]> {
@@ -418,7 +411,7 @@ macro_rules! open_more {
             let aad = open.aad;
             let (tag, ct, pt) = open.parts();
             let key = libcrux_aes::$libcrux::from(<[u8; $len]>::try_from(&KEY[..]).unwrap());
-            key.decrypt(pt, &NONCE.into(), aad, ct, &(*tag).into())
+            key.decrypt(pt, &(*black_box(&NONCE)).into(), aad, ct, &(*tag).into())
                 .unwrap()
         }
 
@@ -435,7 +428,7 @@ macro_rules! open_more {
         fn openssl(open: &mut Open<(ossl_aead::Opener, [u8; 16])>) {
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
-            key.open(&NONCE, aad, tag, pt);
+            key.open(black_box(&NONCE), aad, tag, pt);
         }
     };
 }
@@ -451,7 +444,6 @@ mod aes128_gcm {
         aes_gcm::Aes128Gcm,
         test_rc_aes128_gcm,
         AesGcm128Key,
-        AesGcm128Nonce,
         AesGcm128Tag,
         aes_128_gcm
     );
@@ -468,7 +460,6 @@ mod aes256_gcm {
         aes_gcm::Aes256Gcm,
         test_rc_aes256_gcm,
         AesGcm256Key,
-        AesGcm256Nonce,
         AesGcm256Tag,
         aes_256_gcm
     );
@@ -560,7 +551,7 @@ mod aes192_gcm {
 
     #[bench(args = ROWS, setup = aws_seal)]
     fn aws_lc_rs(s: &mut Seal<::aws_lc_rs::aead::LessSafeKey>) {
-        test_aws_aes_gcm(&s.key, &NONCE, s.aad, &mut s.buf);
+        test_aws_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
     fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key>> {
@@ -571,7 +562,7 @@ mod aes192_gcm {
     #[bench(args = ROWS, setup = rind_seal)]
     fn rind(s: &mut Dit<Seal<::rind::aead::Key>>) {
         let s = &mut **s;
-        test_rind_aes_gcm(&s.key, &NONCE, s.aad, &mut s.buf);
+        test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
     fn verified_garbage_seal(row: Aead) -> Seal<::verified_garbage::aead::aes_gcm::AesGcm> {
@@ -579,8 +570,12 @@ mod aes192_gcm {
     }
 
     #[bench(args = ROWS, setup = verified_garbage_seal)]
-    fn verified_garbage(s: &mut Seal<::verified_garbage::aead::aes_gcm::AesGcm>) -> [u8; 16] {
-        s.key.encrypt_in_place(&NONCE, s.aad, &mut s.buf).unwrap()
+    fn verified_garbage(s: &mut Seal<::verified_garbage::aead::aes_gcm::AesGcm>) {
+        black_box(
+            s.key
+                .encrypt_in_place(black_box(&NONCE), s.aad, &mut s.buf)
+                .unwrap(),
+        );
     }
 }
 
@@ -608,7 +603,7 @@ mod dit_per_call {
 
         #[bench(args = common::DIT_PER_CALL_AEAD_ROWS, setup = seal)]
         fn rind(s: &mut Seal<rind::aead::Key>) {
-            test_rind_aes_gcm(&s.key, &NONCE, s.aad, &mut s.buf);
+            test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
     }
 }

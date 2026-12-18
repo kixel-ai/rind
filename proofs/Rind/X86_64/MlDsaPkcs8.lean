@@ -36,7 +36,7 @@ impl ParameterSet for MlDsa87 {
 ```
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.x86_64.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaPkcs8
 

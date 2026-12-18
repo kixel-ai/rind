@@ -23,12 +23,28 @@ opaque low.x86_64.rsa_ifma.RsaIfma.public
 
 /-- pyca/verified-garbage's RSA `R² mod n`, behind the Rust that sizes its
 scratch and calls it, which `Rind.X86_64.VgRsa` states. -/
-opaque low.x86_64.rsa_vg.Precompute.precompute
+opaque low.x86_64.rsa_vg.Precompute.call
   : low.x86_64.rsa_vg.Precompute → Slice Std.U64 → Slice Std.U8 → Result (Bool × Slice Std.U64)
 
-opaque low.x86_64.rsa_ifma.IfmaCrt.crt
+def low.x86_64.rsa_vg.Precompute.precompute (self : low.x86_64.rsa_vg.Precompute)
+    (pre : Slice Std.U64) (n : Slice Std.U8) : Result (Bool × Slice Std.U64) :=
+  if 64 ≤ n.length ∧ n.length ≤ 1024 ∧ pre.length = 2 * ((n.length + 7) / 8) then
+    low.x86_64.rsa_vg.Precompute.call self pre n
+  else
+    ok (false, Slice.from (List.replicate pre.length 0#u64)
+      (by rw [List.length_replicate]; exact pre.length_ineq))
+
+opaque low.x86_64.rsa_ifma.IfmaCrt.call
   : low.x86_64.rsa_ifma.IfmaCrt → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
     Slice Std.U8 → Result (Bool × Slice Std.U8)
+
+/-- The quoted CRT wrapper only enters one of the two equivalent callees
+after checking the CPU and the key width. -/
+def low.x86_64.rsa_ifma.IfmaCrt.crt (self : low.x86_64.rsa_ifma.IfmaCrt)
+    (out x dp dq qinv : Slice Std.U8) : Result (Bool × Slice Std.U8) := do
+  let token ← low.x86_64.cpu.HaveAvx512ForRsa.check
+  if token.isSome && self.w.val != 0 then low.x86_64.rsa_ifma.IfmaCrt.call self out x dp dq qinv
+  else ok (false, out)
 
 /-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
 
@@ -195,12 +211,16 @@ opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
   : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
     Result ((low.posint.PosInt N) × (low.posint.PosInt N))
 
-/-! RSA's PKCS#1 encoding, which a key keeps and no theorem reads. -/
+/-- The coefficient words are arbitrary. The quoted `mod_inverse` only
+writes the used prefix of a zeroed array. The translated constructor
+checks the resulting coefficient independently. -/
+opaque low.posint.PosInt.inverseWords {N : Std.Usize} (x n : low.posint.PosInt N) : Std.Array Std.U64 N
 
-opaque high.rsa.VerifyingKey.to_pkcs1_der
-  :
-  high.rsa.VerifyingKey → Slice Std.U8 → Result ((core.result.Result (Slice
-    Std.U8) error.Error) × (Slice Std.U8))
+def low.posint.PosInt.mod_inverse {N : Std.Usize} (x n : low.posint.PosInt N) :
+    Result (low.posint.PosInt N) :=
+  let w := low.posint.PosInt.inverseWords x n
+  ok ⟨Array.make N (w.val.take n.used.val ++ List.replicate (N.val - n.used.val) 0#u64)
+    (by rw [List.length_append, List.length_take, List.length_replicate, Array.property]; omega), n.used⟩
 
 /-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
 result: the same slices. -/

@@ -1,4 +1,6 @@
-import VerifiedGarbage.TCB.Code
+module
+public import VerifiedGarbage.TCB.Code
+@[expose] public section
 
 /-!
 # The semantics is deterministic

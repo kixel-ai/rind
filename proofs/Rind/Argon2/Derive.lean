@@ -40,7 +40,7 @@ variable {target : Target} [Backend target]
 
 /-- Follow the Rust driver on a successful allocation, from the requested
 cost in H₀ through the rounded geometry to the tag from the last column. -/
-theorem argon2id_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
+theorem argon2id_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Usize.size)
     (ha : Allocates params)
     (hk : low.Argon2Kernel.new = ok g) (password salt secret data out : Slice U8)
     (hn : 0 < out.length) :
@@ -83,7 +83,10 @@ theorem argon2id_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
     simp only [Array.val_to_slice, List.nil_append, le32_len, Slice.len_val] at hh
     simp only [le32_word, mid.argon2.VERSION, mid.argon2.ARGON2ID] at hh
     exact hh
-  obtain ⟨filled, hf, hfilled, hmatrix⟩ := returned (fill_spec geometry hv h64 hpasses g memory h0 hmem)
+  have hroom : 2 * geometry.lane_len.val ≤ Usize.size := by
+    simp only [geometry, layout, UScalar.val, BitVec.toNat_ofNat]
+    exact (Nat.mul_le_mul_left 2 ((Nat.mod_le _ _).trans hp.lane_bound)).trans hfit
+  obtain ⟨filled, hf, hfilled, hmatrix⟩ := returned (fill_spec geometry hv hroom hpasses g memory h0 hmem)
   simp only [h0, buf] at hf
   rw [hf, bind_ok]
   step with final_block_spec hv hfilled _ hl as ⟨last, hlast⟩
@@ -97,7 +100,7 @@ theorem argon2id_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
 
 /-- The public API supplies empty secret and associated data. Both error
 paths preserve the caller's output, including a refused matrix allocation. -/
-theorem derive_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
+theorem derive_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Usize.size)
     (hk : low.Argon2Kernel.new = ok g) (password salt out : Slice U8) :
     high.argon2.Secret.derive (some password) params salt out ⦃ status result =>
       if ValidLengths password salt out.length then
@@ -112,7 +115,7 @@ theorem derive_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
       high.argon2.Params.cost, password_eq, lift]
     by_cases ha : Allocates params
     · simp only [ite_eq_left ha]
-      exact argon2id_spec hp h64 ha hk password salt (Std.Array.empty U8).to_slice
+      exact argon2id_spec hp hfit ha hk password salt (Std.Array.empty U8).to_slice
         (Std.Array.empty U8).to_slice out (by have := h.2.2.2.2; omega)
     · simp only [ite_eq_right ha]
       rw [allocation_failure_spec _ _ _ _ _ _ _ (layout_spec hp).1 (Bool.eq_false_iff.mpr ha)]
@@ -127,7 +130,7 @@ theorem zeroise_spec (s : Slice U8) (bound : s.length < 2 ^ 63) :
 
 /-- Verification reports length and allocation failures, then compares the
 complete tag. It calls the wipe even on matrix allocation failure. -/
-theorem verify_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
+theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Usize.size)
     (hk : low.Argon2Kernel.new = ok g) (password salt expected : Slice U8)
     (hcmp : ∀ x y : Slice U8, low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄) :
     high.argon2.Secret.verify (some password) params salt expected ⦃ status =>
@@ -166,7 +169,7 @@ theorem verify_spec (hp : Legal params) (h64 : System.Platform.numBits = 64)
       core.convert.FromSame.from, ha]
   unfold Allocates at ha
   simp only [ha, Bool.true_eq_false, ite_false]
-  step with argon2id_spec hp h64 ha hk password salt (Std.Array.empty U8).to_slice
+  step with argon2id_spec hp hfit ha hk password salt (Std.Array.empty U8).to_slice
     (Std.Array.empty U8).to_slice buf.slice (by have := h.2.2.2.2; omega) as ⟨status, key, hs, hkey, ht⟩
   rw [hl] at ht
   subst status

@@ -317,9 +317,14 @@ pub(crate) fn oaep_max_message_len<H: Hash>(k: usize) -> usize {
 /// `out` is the output buffer of `k` octets, the modulus length.
 /// `message` is the plaintext, at most [`oaep_max_message_len`] octets.
 /// `rng` is used to generate the seed.
+///
+/// Its ranges are taken with `get_mut` and one `split_at_mut`, and `rng` is
+/// generic, as [`encode_pss_sig`]'s are, so Aeneas translates it. Each range
+/// has both ends, as UPSTREAM.md's "Aeneas writes a `get_mut(start..)` back
+/// in the wrong place" describes.
 pub(crate) fn encode_oaep<H: Hash>(
     out: &mut [u8],
-    rng: &mut dyn RandomSource,
+    rng: &mut (impl RandomSource + ?Sized),
     message: &[u8],
     label: &[u8],
 ) -> Result<(), Error> {
@@ -331,7 +336,17 @@ pub(crate) fn encode_oaep<H: Hash>(
         reason = "h_len is a hash output length, at most 64"
     )]
     let min_k = 2 * h_len + 2;
-    if k < min_k || message.len() > oaep_max_message_len::<H>(k) {
+    if k < min_k {
+        return Err(Error::WrongLength);
+    }
+    // `oaep_max_message_len`, without its saturation, which `proofs/` has
+    // no model of.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "k >= min_k, by the check above"
+    )]
+    let max_len = k - min_k;
+    if message.len() > max_len {
         return Err(Error::WrongLength);
     }
 
@@ -345,28 +360,49 @@ pub(crate) fn encode_oaep<H: Hash>(
     //      k - hLen - 1 octets as
     //
     //         DB = lHash || PS || 0x01 || M.
-    // (each split fits, by the check above)
-    let (y, rest) = out.split_first_mut().ok_or(Error::WrongLength)?;
-    let (seed, db) = rest.split_at_mut_checked(h_len).ok_or(Error::WrongLength)?;
-    let (l_hash_out, ps_one_m) = db.split_at_mut_checked(h_len).ok_or(Error::WrongLength)?;
-    let ps_one_len = ps_one_m.len().checked_sub(message.len());
-    let ps_one_len = ps_one_len.ok_or(Error::WrongLength)?;
-    let (ps_one, m_out) = ps_one_m
-        .split_at_mut_checked(ps_one_len)
-        .ok_or(Error::WrongLength)?;
-    let (one, ps) = ps_one.split_last_mut().ok_or(Error::WrongLength)?;
+    //
+    // EM is Y || seed || DB, so DB starts at 1 + hLen, PS at 1 + 2hLen,
+    // and M at k - mLen, after the 0x01.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "k >= 2hLen + 2 and mLen <= k - 2hLen - 2, by the check above"
+    )]
+    let (db_start, ps_start, m_start) = (1 + h_len, 1 + 2 * h_len, k - message.len());
+    let Some(one_offset) = m_start.checked_sub(1) else {
+        return Err(Error::WrongLength);
+    };
+    let Some(l_hash_out) = out.get_mut(db_start..ps_start) else {
+        return Err(Error::WrongLength);
+    };
     l_hash_out.copy_from_slice(l_hash.as_ref());
+    let Some(ps) = out.get_mut(ps_start..one_offset) else {
+        return Err(Error::WrongLength);
+    };
     ps.fill(0x00);
+    let Some(one) = out.get_mut(one_offset) else {
+        return Err(Error::WrongLength);
+    };
     *one = 0x01;
+    let Some(m_out) = out.get_mut(m_start..k) else {
+        return Err(Error::WrongLength);
+    };
     m_out.copy_from_slice(message);
 
     // 2d.  Generate a random octet string seed of length hLen.  It
     //      unmasks the message, so it is as secret.
+    let Some(seed) = out.get_mut(1..db_start) else {
+        return Err(Error::WrongLength);
+    };
     rng.fill(seed)?;
     ct::secret_slice(seed);
 
     // 2e.  Let dbMask = MGF(seed, k - hLen - 1).
     // 2f.  Let maskedDB = DB \xor dbMask.
+    // (db_start <= k, by the check above)
+    let (y_seed, db) = out.split_at_mut(db_start);
+    let Some(seed) = y_seed.get_mut(1..db_start) else {
+        return Err(Error::WrongLength);
+    };
     mgf1_xor::<H>(seed, h_len, db);
 
     // 2g.  Let seedMask = MGF(maskedDB, hLen).
@@ -378,6 +414,9 @@ pub(crate) fn encode_oaep<H: Hash>(
     //      length k octets as
     //
     //         EM = 0x00 || maskedSeed || maskedDB.
+    let Some(y) = y_seed.get_mut(0) else {
+        return Err(Error::WrongLength);
+    };
     *y = 0x00;
     Ok(())
 }
@@ -391,6 +430,10 @@ pub(crate) fn encode_oaep<H: Hash>(
 /// `em` is the input and temporary buffer of `k` octets, the modulus length.
 /// `out` receives the message, and must hold [`oaep_max_message_len`]
 /// octets.
+///
+/// Its ranges are taken with `get` and one `split_at_mut`, and its scan is
+/// by index, so Aeneas translates it; its one `get_mut` range has both ends,
+/// as in [`encode_oaep`].
 pub(crate) fn decode_oaep<'a, H: Hash>(
     em: &mut [u8],
     label: &[u8],
@@ -402,7 +445,7 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
         clippy::arithmetic_side_effects,
         reason = "h_len is a hash output length, at most 64"
     )]
-    let min_k = 2 * h_len + 2;
+    let (min_k, db_start) = (2 * h_len + 2, 1 + h_len);
     if em.len() < min_k {
         return Err(Error::DecryptFailed);
     }
@@ -416,11 +459,11 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
     //      of length k - hLen - 1 as
     //
     //         EM = Y || maskedSeed || maskedDB.
-    // (each split fits, by the check above)
-    let (y, rest) = em.split_first_mut().ok_or(Error::DecryptFailed)?;
-    let (seed, db) = rest
-        .split_at_mut_checked(h_len)
-        .ok_or(Error::DecryptFailed)?;
+    // (db_start <= k, by the check above)
+    let (y_seed, db) = em.split_at_mut(db_start);
+    let Some(seed) = y_seed.get_mut(1..db_start) else {
+        return Err(Error::DecryptFailed);
+    };
 
     // 3c.  Let seedMask = MGF(maskedDB, hLen).
     // 3d.  Let seed = maskedSeed \xor seedMask.
@@ -443,17 +486,35 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
     // Each check folds into `bad`, an all-ones mask once any fails, and
     // the 0x01 is found by a scan of every octet, so neither which check
     // failed nor where PS ends shows until `bad` is revealed.
-    let (l_hash_prime, ps_one_m) = db.split_at_checked(h_len).ok_or(Error::DecryptFailed)?;
-    let mut bad = !ct_mask(ct_equal_word(l_hash_prime, l_hash.as_ref())) | !ct_is_zero(*y);
+    let Some(&y) = y_seed.first() else {
+        return Err(Error::DecryptFailed);
+    };
+    let Some(l_hash_prime) = db.get(..h_len) else {
+        return Err(Error::DecryptFailed);
+    };
+    let Some(ps_one_m) = db.get(h_len..) else {
+        return Err(Error::DecryptFailed);
+    };
+    let mut bad = !ct_mask(ct_equal_word(l_hash_prime, l_hash.as_ref())) | !ct_is_zero(y);
     let mut looking = u8::MAX;
     let mut one_index = 0usize;
-    for (i, byte) in ps_one_m.iter().enumerate() {
-        let is_one = ct_is_zero(*byte ^ 0x01);
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "by index, as Aeneas translates no early return in a loop"
+    )]
+    for i in 0..ps_one_m.len() {
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "i < ps_one_m.len() from the range; by index, as Aeneas translates no early return in a loop"
+        )]
+        let byte = ps_one_m[i];
+        let is_one = ct_is_zero(byte ^ 0x01);
         // The mask itself is hidden: LLVM turns a mask it can trace back to
-        // a bit into a branch on 32-bit PowerPC.
-        let found = ct::opaque(usize::from(looking & is_one & 1).wrapping_neg());
+        // a bit into a branch on 32-bit PowerPC. (A subtraction from zero,
+        // as `wrapping_neg` has no model in `proofs/`.)
+        let found = ct::opaque(0usize.wrapping_sub(usize::from(looking & is_one & 1)));
         one_index ^= (one_index ^ i) & found;
-        bad |= looking & !is_one & !ct_is_zero(*byte);
+        bad |= looking & !is_one & !ct_is_zero(byte);
         looking &= !is_one;
     }
     bad |= looking;
@@ -464,11 +525,15 @@ pub(crate) fn decode_oaep<'a, H: Hash>(
 
     // The message length is revealed by the plaintext anyway. The scan
     // found the 0x01 at `one_index`, so `m` follows it.
-    let one_m = ps_one_m.get(ct::into_public(one_index)..);
-    let (_, m) = one_m
-        .and_then(<[u8]>::split_first)
-        .ok_or(Error::DecryptFailed)?;
-    let out = out.get_mut(..m.len()).ok_or(Error::WrongLength)?;
+    let Some(m_start) = ct::into_public(one_index).checked_add(1) else {
+        return Err(Error::DecryptFailed);
+    };
+    let Some(m) = ps_one_m.get(m_start..) else {
+        return Err(Error::DecryptFailed);
+    };
+    let Some(out) = out.get_mut(..m.len()) else {
+        return Err(Error::WrongLength);
+    };
     out.copy_from_slice(m);
     Ok(out)
 }
@@ -615,7 +680,7 @@ mod tests {
             };
 
             let mut correct = vec![0; di.encoded_len()];
-            di.encode(&mut asn1::Encoder::new(&mut correct)).unwrap();
+            di.encode(&mut correct, 0).unwrap();
 
             assert_eq!([digest_info, hash].concat(), correct, "{algorithm:?}");
         }
@@ -662,3 +727,6 @@ mod tests {
         verify_pss_sig::<hash::Sha256>(&mut buf, 2047, hash, None).unwrap();
     }
 }
+
+#[cfg(test)]
+mod test;
