@@ -65,15 +65,17 @@ A primitive is checked five ways:
   It runs wherever the zeroing tests do, RSA key generation only in the
   nightly native and portable runs, and on wasm only for RSA-2048.
 
-Separately, `low::guard_pages` checks buffer bounds. It runs each kernel
+Separately, the guard page tests check buffer bounds. They run each kernel
 that takes a caller's slice (AES-GCM, ChaCha20-Poly1305, AES-CTR, AES-CBC,
 ChaCha20, the digests and their block functions, HMAC, the constant-time
 compare, and `zero_bytes`) with each slice against a `PROT_NONE` page, before and after,
 at every length up to 1100 bytes and, for the AEADs, 2000 to 2600 around
 AES-GCM's 512-bit kernel, so an access outside it faults. Valgrind
 cannot decode the fastest tiers and AddressSanitizer does not instrument
-assembly, so this is the only bounds check on them. It is an ordinary unit
-test on Unix, so it runs wherever the [tier table](#tiers) runs the tests;
+assembly, so this is the only bounds check on them. They are ordinary tests
+on Unix, so they run wherever the [tier table](#tiers) runs the tests:
+`rind-tests/tests/it/guard_pages.rs` through the public API, and rind-low's
+`low::guard_pages` for the block functions and `zero_bytes`, whose
 `planted_over_read_faults` shows a read one byte past either end kills a
 forked child.
 
@@ -221,7 +223,7 @@ A test whose oracle or checks would take nearly all its Miri time, such as
 safegcd's against num-bigint's inverses, runs natively first: `sh/miri.sh`
 lists it as replayed, and it records each case it drew with the checked
 answer. Under Miri it replays those cases, the same ones in number and kind
-it would draw, against rind's answers alone (`rind/src/test/replay.rs`).
+it would draw, against rind's answers alone (`rind-low/src/test/replay.rs`).
 Their values are target independent, so the host records them for every
 target; safegcd's tests record only 64-bit limbs, so i686 draws its own.
 
@@ -637,7 +639,7 @@ secret names a zeroing test, or says why it has none.
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean: [the
   P-256 theorem](proofs/Rind/X86_64/VgP256Ct.lean) proves the leakage of verified-garbage's
   AVX-512 IFMA ECDH from exchangeIfma_scrubbed at c692639e, including the registered scrub;
-  BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh`
+  BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `test::binsec::ct_binsec_p256_ifma_ecdh`
   (the Rust wrapper of that ECDH, the assembly stubbed by its contract),
   `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521`; qemu on loongarch64:
   `test::qemu::ct_qemu_ecdh`
@@ -1122,7 +1124,7 @@ can, and on a file whose uncovered regions, uncovered branch sides, or
 monomorphization gaps (copies of a generic or closure that ran, such as an
 instantiation for a type no test uses) rise past
 [admin/coverage.baseline](admin/coverage.baseline). That leaves out the
-regions and branches of rind's backends (`rind/src/low/`), which vary with
+regions and branches of rind's backends (`rind-low/src/low/`), which vary with
 the CPU the hosted runner draws, Intel or AMD, with or without AVX-512 IFMA,
 and with thread races; the functions and copies each tier runs there are the
 same from run to run, so they still count. Its log lists each
@@ -1181,7 +1183,7 @@ scans its release builds for every architecture it builds for, and its
 portable backend's on x86_64 and armv7, for divisions and floating-point arithmetic, and fails on one that `admin/ct-vartime.toml` does
 not list as taking only public operands. On the x86_64 backend it also fails
 on a multiply Intel's MXCSR configuration dependent timing affects that any
-function rind exports reaches on a path that has not entered `rind::low::Mcdt`,
+function rind exports reaches on a path that has not entered `rind_low::low::Mcdt`,
 Intel's mitigation, or has left it.
 Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
@@ -1205,7 +1207,7 @@ value loaded from memory other than the stack, such as the carry of a
 `u64` add, which LLVM emits there as a branch, followed through stores by
 registers derived from `a1` and around `loop`s, and on an indirect jump
 there, which it cannot follow. It must reject what
-`rind/src/low/vartime_planted.rs` plants for each of those. The `vartime` task
+`rind-low/src/low/vartime_planted.rs` plants for each of those. The `vartime` task
 runs only its self-test; a change to `poly1305_32.rs`, the helpers it
 inlines, the planted fixtures, the cfg that selects it, or the script runs the
 scan as the `esp32s3-poly1305` task, in the merge queue, and the weekly

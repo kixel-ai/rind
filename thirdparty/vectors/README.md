@@ -20,7 +20,7 @@ it states no license.
 To update, bump a revision in `admin/sync-vectors` and rerun it.
 
 The tests read the aws-lc and BoringSSL files through
-`rind/src/test/file_test.rs`, which parses the FileTest format both projects
+`rind-low/src/test/file_test.rs`, which parses the FileTest format both projects
 share.
 
 `rfc6979/rfc6979.txt` is [RFC 6979]'s text, whose Appendix A.2.5 to A.2.7

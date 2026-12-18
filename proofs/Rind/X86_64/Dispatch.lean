@@ -208,14 +208,14 @@ impl<K: Agree> Keyed<K> {
     }
 }
 
-pub(crate) struct ZeroableRef<T: 'static>(Option<&'static T>);
+pub struct ZeroableRef<T: 'static>(Option<&'static T>);
 
 impl<T> ZeroableRef<T> {
-    pub(crate) const fn new(value: &'static T) -> Self {
+    pub const fn new(value: &'static T) -> Self {
         Self(Some(value))
     }
 
-    pub(crate) fn get(&self) -> &'static T {
+    pub fn get(&self) -> &'static T {
         self.0.expect("wiped only on drop")
     }
 }
@@ -311,7 +311,7 @@ abbrev high.agreement.x448Agree := high.agreement.X448Curve.Insts.RindHighAgreem
 -- END x86_64
 -- armv7: /-- Opaque boundary for X448, which none of the other curves' theorems use. -/
 -- armv7: opaque high.agreement.x448Agree : high.agreement.Agree high.agreement.X448Curve mid.x448.PrivateKey := by
--- armv7:   constructor <;> exact default
+-- armv7:   constructor <;> first | exact default | exact ⟨default⟩
 
 /-- An `Algorithm`'s `generate`, given the static itself, as `PrivateKey::generate`
 passes it. -/

@@ -92,7 +92,7 @@ grep -F 'if arch == "xtensa" && os == "espidf" {' -A1 "$root/rind/build.rs" |
   exit 1
 }
 grep -F 'all(rind_backend = "portable", not(rind_sha256_iram))' \
-  "$root/rind/src/low/mod.rs" >/dev/null || {
+  "$root/rind-low/src/low/mod.rs" >/dev/null || {
   printf 'esp32s3-sha256-layout: sha256_k is no longer built for ESP-IDF Xtensa\n' >&2
   exit 1
 }
@@ -122,7 +122,7 @@ cat >"$work/probe/src/lib.rs" <<EOF
 #![feature(asm_experimental_arch)]
 #![allow(dead_code, rustdoc::broken_intra_doc_links)]
 
-#[path = "$root/rind/src/low/generic/sha256_k.rs"]
+#[path = "$root/rind-low/src/low/generic/sha256_k.rs"]
 pub(crate) mod sha256_k;
 
 mod low {
@@ -131,7 +131,7 @@ mod low {
     }
 }
 
-#[path = "$root/rind/src/low/portable/sha256_iram.rs"]
+#[path = "$root/rind-low/src/low/portable/sha256_iram.rs"]
 mod iram;
 
 #[unsafe(no_mangle)]

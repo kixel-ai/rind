@@ -121,7 +121,7 @@ fn padding(len: u64) -> &'static [u8] {
     &[0u8; 16][..((16 - len % 16) % 16) as usize]
 }
 
-    pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
+    pub fn cipher(&mut self, buffer: &mut [u8]) {
         match (self.vg, self.ssse3, buffer.len()) {
             (Some(vg), _, len @ VG_MIN_LEN..) => {
                 // VG's AVX2 routine runs what follows its eight-block loop
@@ -155,7 +155,7 @@ fn padding(len: u64) -> &'static [u8] {
             self.counter_nonce[0].wrapping_add(buffer.len().div_ceil(64) as u32);
     }
 
-    pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
+    pub fn cipher(&mut self, buffer: &mut [u8]) {
         // On Neoverse N2, VG's SVE2 code lost by up to 2.3x below 192
         // bytes and 1.22x at 256..=383. Keep 416..=447 in the second
         // range: at most 2% slower on N2 and 28–29% faster on V3.

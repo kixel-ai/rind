@@ -103,7 +103,7 @@ macro_rules! reduce {
         reduce!(lo, mi, hi)
     }
 
-    pub(crate) fn add(&mut self, bytes: &[u8]) {
+    pub fn add(&mut self, bytes: &[u8]) {
         let clmul = match self.table {
             GhashTable::Avx512(avx512) => {
                 // SAFETY: avx512.token proves features were dynamically checked
@@ -136,7 +136,7 @@ macro_rules! reduce {
         self.set_xi(&xi);
     }
 
-    pub(crate) fn tag(self, mask: &[u8; 16]) -> [u8; 16] {
+    pub fn tag(self, mask: &[u8; 16]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         // SAFETY: every x86_64 CPU has SSE2, and `mask` and `tag` are 16
         // readable and writable bytes
@@ -148,7 +148,7 @@ macro_rules! reduce {
         tag
     }
 
-pub(crate) fn _mul8(
+pub fn _mul8(
     table: Clmul<'_>,
     x1: __m128i,
     x2: __m128i,
@@ -474,7 +474,7 @@ const BYTESWAP_EPI64: __m128i =
     unsafe { mem::transmute(0x08090a0b_0c0d0e0f_00010203_04050607u128) };
 
 impl GhashTableAvx512 {
-    pub(crate) fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
+    pub fn new(h: u128, token: HaveAvx512ForAesGcm) -> Self {
         let vaes = VaesKernel::avx512(h, token);
         let zen5 = token.is_zen5();
         let vg = zen5.then_some(LazyVgKey::with(token.vg_anywhere()));
@@ -527,7 +527,7 @@ impl GhashTableAvx512 {
     }
 }
 
-pub(crate) fn _mul16(
+pub fn _mul16(
     table: &GhashTableAvx512,
     x0123: __m512i,
     x4567: __m512i,
@@ -584,7 +584,7 @@ pub(crate) fn _mul16(
     _mm_ternarylogic_epi32(ab, c, d, TERNARY_XOR)
 }
 
-pub(crate) fn _mul_tail(
+pub fn _mul_tail(
     table: &GhashTableAvx512,
     current: __m128i,
     x: [__m512i; 4],
@@ -648,7 +648,7 @@ const TERNARY_XOR: i32 = 0x96;
 const GF128_POLY_LO: __m128i =
     unsafe { mem::transmute([0xc2000000_00000000_00000000_00000000u128]) };
 
-    pub(crate) fn round_keys_512(&self) -> RoundKeys512 {
+    pub fn round_keys_512(&self) -> RoundKeys512 {
         match self {
             Self::Aes128(AesKey128 {
                 round_keys: [a, b, c, d, e, f, g, h, i, j, k],
@@ -697,7 +697,7 @@ const GF128_POLY_LO: __m128i =
     }
 
 impl RoundKeys512 {
-    pub(crate) fn split(&self) -> (__m512i, &[__m512i], __m512i) {
+    pub fn split(&self) -> (__m512i, &[__m512i], __m512i) {
         match self {
             Self::Aes128(rks) => (rks[0], &rks[1..10], rks[10]),
             Self::Aes192(rks) => (rks[0], &rks[1..12], rks[12]),
@@ -890,7 +890,7 @@ const BYTESWAP_512_EPI64: __m512i = unsafe {
     ])
 };
 
-    pub(crate) fn cipher<const ENC: bool>(
+    pub fn cipher<const ENC: bool>(
         &self,
         key: &HwKey,
         y0: &[u8; 16],
@@ -984,7 +984,7 @@ fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
     out
 }
 
-    pub(crate) fn xi(&self) -> [u8; 16] {
+    pub fn xi(&self) -> [u8; 16] {
         let mut xi = [0u8; 16];
         // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 writable bytes.
         // One vector store, so the kernels' 16-byte load of it is forwarded.
@@ -992,12 +992,12 @@ fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
         xi
     }
 
-    pub(crate) fn set_xi(&mut self, xi: &[u8; 16]) {
+    pub fn set_xi(&mut self, xi: &[u8; 16]) {
         // SAFETY: every x86_64 CPU has SSE2, and `xi` is 16 readable bytes
         self.current = byte_reverse(unsafe { _mm_loadu_si128(xi.as_ptr().cast()) });
     }
 
-    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+    pub fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
         // aws-lc's loop runs at least once.
         if input.is_empty() {
             return;

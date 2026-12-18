@@ -13,7 +13,7 @@
         in admin/coverage.allow, an entry there allows no unrun function, or
         a file's uncovered regions, branches, or copies rise past
         admin/coverage.baseline, which leaves out the regions and branches
-        of rind's backends (`rind/src/low/`). FILE gets this run's counts in the
+        of rind's backends (`rind-low/src/low/`). FILE gets this run's counts in the
         baseline's format.
 
 Published code is each crate's `src/`, but for its test modules. A function
@@ -219,9 +219,9 @@ def main():
     # each tier runs there are the same from run to run, so they still count.
     measured = collections.defaultdict(lambda: [0, 0, 0])
     for (path, *_), count in regions.items():
-        measured[path][0] += not count and not path.startswith("rind/src/low/")
+        measured[path][0] += not count and not path.startswith("rind-low/src/low/")
     for (path, *_), count in branches.items():
-        measured[path][1] += not count and not path.startswith("rind/src/low/")
+        measured[path][1] += not count and not path.startswith("rind-low/src/low/")
     for path, *_ in gaps:
         measured[path][2] += 1
     measured = {

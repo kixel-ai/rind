@@ -298,21 +298,32 @@ triple() {
 }
 
 # Builds rind's release library for `arch` Linux with its assembly, for
-# `asm_block` and `relocation_data` to read, and records the rlib cargo says it
-# produced, since `deps` also holds the rlibs of earlier builds.
+# `asm_block` and `relocation_data` to read, and records the rlibs cargo says
+# it produced, since `deps` also holds the rlibs of earlier builds: rind's in
+# `$arch-rlib`, and rind-low's, which holds the assembly, in `$arch-low-rlib`.
+# The flags go through RUSTFLAGS, which reaches rind-low too, as `cargo rustc`'s
+# reach only rind.
 build_asm() {
     local arch=$1
     mkdir -p "$out/asm"
-    cargo rustc -q -p rind --lib --release --target "$(triple "$arch")" \
-        --target-dir "$out/asm" --message-format=json-render-diagnostics -- --emit=asm -C codegen-units=16 |
+    rm -f "$out/asm/$arch-rlib" "$out/asm/$arch-low-rlib"
+    RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--emit=asm -C codegen-units=16" \
+        cargo build -q -p rind --lib --release --target "$(triple "$arch")" \
+        --target-dir "$out/asm" --message-format=json-render-diagnostics |
         python3 -c '
 import json, sys
+found = {}
 for line in sys.stdin:
     m = json.loads(line)
-    if m["reason"] == "compiler-artifact" and m["target"]["name"] == "rind" and "lib" in m["target"]["kind"]:
-        print(*[f for f in m["filenames"] if f.endswith(".rlib")], sep="\n")
-' >"$out/asm/$arch-rlib"
+    if m["reason"] == "compiler-artifact" and m["target"]["name"] in ("rind", "rind_low") and "lib" in m["target"]["kind"]:
+        found[m["target"]["name"]] = [f for f in m["filenames"] if f.endswith(".rlib")]
+for name, dest in (("rind", sys.argv[1]), ("rind_low", sys.argv[2])):
+    if len(found.get(name, [])) == 1:
+        with open(dest, "w") as f:
+            print(found[name][0], file=f)
+' "$out/asm/$arch-rlib" "$out/asm/$arch-low-rlib"
     [[ -s "$out/asm/$arch-rlib" ]] || { echo "admin/prove: cargo reported no rind rlib for $arch" >&2; return 1; }
+    [[ -s "$out/asm/$arch-low-rlib" ]] || { echo "admin/prove: cargo reported no rind-low rlib for $arch" >&2; return 1; }
     rm -rf "$out/asm/$arch-units"
 }
 
@@ -398,9 +409,9 @@ rind_symbol() {
     echo "$found"
 }
 
-# Prints the path of an index of the symbols rind's `arch` build defines, each
-# line its object file, symbol, and demangled symbol, which its first call
-# for `arch` writes from the build's codegen units. The demangled symbol drops
+# Prints the path of an index of the symbols rind's `arch` build defines, in
+# rind's rlib and rind-low's, each line its object file, symbol, and demangled
+# symbol, which its first call for `arch` writes from the build's codegen units. The demangled symbol drops
 # the `.llvm.<hash>` suffix LLVM gives a local function that another codegen
 # unit calls, which any change to how items fall into units can add.
 rind_index() {
@@ -409,7 +420,9 @@ rind_index() {
     if [[ ! -f "$units/index" ]]; then
         rm -rf "$units"
         mkdir -p "$units"
+        # Each unit's name starts with its crate's, so the two never collide.
         "$tools/llvm-ar" x --output "$units" "$(<"$out/asm/$arch-rlib")"
+        "$tools/llvm-ar" x --output "$units" "$(<"$out/asm/$arch-low-rlib")"
         for unit in "$units"/*.rcgu.o; do
             paste <("$tools/llvm-nm" --defined-only "$unit") <("$tools/llvm-nm" --defined-only -C "$unit") |
                 awk -F '\t' -v u="$unit" '{ s = $1; d = $2; sub(/^[^ ]* [^ ]* /, "", s); sub(/^[^ ]* [^ ]* /, "", d); sub(/ \(\.llvm\.[0-9]+\)$/, "", d); print u "\t" s "\t" d }'
@@ -607,7 +620,7 @@ asm_routine() {
 # alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
 source_aligned() {
     local arch=$1 label=$2 sym=$3 align obj
-    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" -v b="{$label}:" '
+    align=$(find rind-low/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" -v b="{$label}:" '
         FNR == 1 { prev = "" }
         { sub(/@.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
         $0 == "" { next }
@@ -1503,7 +1516,7 @@ vg() {
     "$vgprint" "$arch" >"$dir/progs.txt"
     local progs=(--progs "$dir/progs.txt")
     # And of the code rind runs with AVX-IFMA, which `admin/vg-bytes` checks
-    # `rind/src/low/x86_64/avx_ifma/` against, and whose VEX `vpmadd52luq`
+    # `rind-low/src/low/x86_64/avx_ifma/` against, and whose VEX `vpmadd52luq`
     # and `vpmadd52huq` the cosimulation runs.
     if [[ $arch == x86_64 ]]; then
         "$vgprint" x86_64-vex >"$dir/vex.txt"
@@ -1717,21 +1730,28 @@ dalek() {
         echo "admin/prove: the Aeneas translator must match the Lean library at $aeneas_rev" >&2
         return 1
     fi
-    # The release rind depends on for armv7, and the features rind asks of it,
-    # one to a line, since the path may hold spaces.
+    # The release rind and rind-low depend on for armv7 (rind's Ed25519 and
+    # rind-low's X25519 run on it), and the features they ask of it, one to a
+    # line, since the path may hold spaces. Two releases, or two feature
+    # sets, print an error or a features line the check below refuses.
     { IFS= read -r src && IFS= read -r features; } < <(cargo metadata --locked --format-version 1 \
         --filter-platform armv7-unknown-linux-gnueabihf | python3 -c '
 import json, os, sys
 m = json.load(sys.stdin)
-rind = next(p for p in m["packages"] if p["name"] == "rind")
-asked = next(d for d in rind["dependencies"] if d["name"] == "curve25519-dalek" and d["kind"] is None)
-node = next(n for n in m["resolve"]["nodes"] if n["id"] == rind["id"])
-dep = next(d["pkg"] for d in node["deps"] if d["name"] == "curve25519_dalek")
-pkg = next(p for p in m["packages"] if p["id"] == dep)
-features = sorted(asked["features"]) + (["default"] if asked["uses_default_features"] else [])
-print(os.path.dirname(pkg["manifest_path"]), ",".join(features), sep="\n")')
+srcs, asks = set(), set()
+for name in ("rind", "rind-low"):
+    crate = next(p for p in m["packages"] if p["name"] == name)
+    asked = next(d for d in crate["dependencies"] if d["name"] == "curve25519-dalek" and d["kind"] is None)
+    node = next(n for n in m["resolve"]["nodes"] if n["id"] == crate["id"])
+    dep = next(d["pkg"] for d in node["deps"] if d["name"] == "curve25519_dalek")
+    pkg = next(p for p in m["packages"] if p["id"] == dep)
+    srcs.add(os.path.dirname(pkg["manifest_path"]))
+    asks.add(",".join(sorted(asked["features"]) + (["default"] if asked["uses_default_features"] else [])))
+if len(srcs) != 1:
+    sys.exit("admin/prove: rind and rind-low build different curve25519-dalek releases")
+print(*srcs, " and ".join(sorted(asks)), sep="\n")')
     if [[ $features != alloc,precomputed-tables,zeroize ]]; then
-        echo "admin/prove: rind builds curve25519-dalek with $features, not the alloc, precomputed-tables, and zeroize BAIF's proofs build it with" >&2
+        echo "admin/prove: rind and rind-low build curve25519-dalek with ${features:-no single release}, not the alloc, precomputed-tables, and zeroize BAIF's proofs build it with" >&2
         return 1
     fi
     # The functions the patches copy, in the release and in the fork.
@@ -2195,7 +2215,7 @@ rind_isa() {
     # statics. Look up the symbol each instruction expects in that section.
     while read -r kind a b c; do
         case $kind in
-        function) func=$a arch=${a#rind::low::} arch=${arch%%::*} ;;
+        function) func=$a arch=${a#rind_low::low::} arch=${arch%%::*} ;;
         reloc) targets[$func,$a]=${c%%[-+]0x*} ;;
         static)
             read -r _ sym <<<"$(rind_symbol "$arch" "$b")"
@@ -2211,7 +2231,7 @@ rind_isa() {
         case $kind in
         function | block)
             n=$((n + 1))
-            arch=${a#rind::low::} arch=${arch%%::*}
+            arch=${a#rind_low::low::} arch=${arch%%::*}
             echo "$kind $a"
             if [[ $kind == block ]]; then
                 asm_block "$arch" "$a" "$dir/$n.text"
@@ -2278,7 +2298,7 @@ rind_isa() {
             echo "align $a $b"
             ;;
         inline)
-            arch=${a#rind::low::} arch=${arch%%::*}
+            arch=${a#rind_low::low::} arch=${arch%%::*}
             rind_static "$arch" "$a" "$dir/static"
             echo "inline $a $(head -c "$((${#b} / 2))" "$dir/static" | od -An -v -tx1 | tr -d ' \n')"
             ;;
@@ -2824,8 +2844,8 @@ if [[ ${modules[*]} == RindIsa.Rust && -z $key_only ]]; then
 fi
 
 source admin/check-quote.sh
-check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
-check_quote Aarch64/Sha256ScalarBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_nohw('
+check_quote Aarch64/Sha256HwBinding items rind-low/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
+check_quote Aarch64/Sha256ScalarBinding items rind-low/src/low/aarch64/sha256.rs 'unsafe fn compress_nohw('
 rm -rf "$out/assembly-axioms"
 mkdir -p "$out/assembly-axioms/"{Aarch64,X86_64}
 (cd proofs && ../admin/assembly-wrapper-bindings --emit "../$out/assembly-axioms")
@@ -2833,9 +2853,10 @@ if [[ ${#modules[@]} -eq 0 ]]; then
     items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' 'pub static X448:' \
         'pub static ECDH_P256:' 'pub static ECDH_P384:' 'pub static ECDH_P521:' 'pub struct PrivateKey {' \
         'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
-    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
+    items rind-low/src/low/generic/zeroise.rs 'pub struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
     items rind/src/aead/quic.rs 'pub struct Algorithm ' 'impl Algorithm {' 'pub static CHACHA20:' \
-        'impl HeaderProtectionKey {' 'struct Masker<' 'type MaskFn<' 'impl<C: Mask> Masker<C> {' >"$out/quic.rs"
+        'impl HeaderProtectionKey {' 'struct Masker<' 'type MaskFn<' 'impl<C: Mask> Masker<C> {' \
+        'crate::zeroable!(impl[C: Mask' >"$out/quic.rs"
     items rind/src/aead/quic.rs 'pub static AES_128:' 'pub static AES_256:' >"$out/quic-aes.rs"
     items rind/src/cipher.rs 'pub static AES_128:' 'pub static AES_192:' 'pub static AES_256:' >"$out/cipher.rs"
     cat "$out/quic.rs" "$out/quic-aes.rs" >"$out/quic-all.rs"
@@ -2907,62 +2928,62 @@ check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Alg
     'pub static SHA512_256:' 'pub static SHA3_256:' 'pub static SHA3_384:' 'pub static SHA3_512:' \
     'pub struct Digest {' 'impl Digest {' 'impl AsRef<[u8]> for Digest {'
 vaes_key_items() {
-    items rind/src/low/x86_64/aes_gcm_vaes.rs '/// Which kernel runs,' '#[repr(C, align(64))]' '/// A BoringSSL AES-GCM kernel,' \
-        '    pub(crate) fn avx2(' '    pub(crate) fn avx512(' '    fn new(h: u128, width: Width)' \
-        '    pub(crate) fn powers(&self)' '    pub(crate) fn low_powers(' '    fn halves('
+    items rind-low/src/low/x86_64/aes_gcm_vaes.rs '/// Which kernel runs,' '#[repr(C, align(64))]' '/// A BoringSSL AES-GCM kernel,' \
+        '    pub fn avx2(' '    pub fn avx512(' '    fn new(h: u128, width: Width)' \
+        '    pub fn powers(&self)' '    pub fn low_powers(' '    fn halves('
 }
 check_quote X86_64/VaesKeyModel vaes_key_items
-check_quote X86_64/VpaesModel items rind/src/low/x86_64/vpaes_x86_64.rs \
+check_quote X86_64/VpaesModel items rind-low/src/low/x86_64/vpaes_x86_64.rs \
     'impl VpaesKey {' 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
-check_quote X86_64/AesNohwCbcModel items rind/src/low/generic/aes_nohw.rs \
-    '    pub(crate) fn cbc_encrypt_blocks(' '    pub(crate) fn cbc_decrypt_blocks('
-check_quote X86_64/VgHmac items rind/src/low/x86_64/hmac_vg.rs 'type State =' 'type Init =' 'pub(crate) fn sha384(' 'pub(crate) fn sha512(' 'fn run(' 'fn hash_value('
+check_quote X86_64/AesNohwCbcModel items rind-low/src/low/generic/aes_nohw.rs \
+    '    pub fn cbc_encrypt_blocks(' '    pub fn cbc_decrypt_blocks('
+check_quote X86_64/VgHmac items rind-low/src/low/x86_64/hmac_vg.rs 'type State =' 'type Init =' 'pub fn sha384(' 'pub fn sha512(' 'fn run(' 'fn hash_value('
 vg_aes_ctr_items() {
-    items rind/src/low/x86_64/aes.rs '    pub(crate) fn vg_schedule(' '    pub(crate) fn as_aes_key('
-    items rind/src/low/x86_64/aes_ctr.rs 'fn vg_ctr128('
+    items rind-low/src/low/x86_64/aes.rs '    pub fn vg_schedule(' '    pub fn as_aes_key('
+    items rind-low/src/low/x86_64/aes_ctr.rs 'fn vg_ctr128('
 }
 check_quote X86_64/VgAesCtr vg_aes_ctr_items
 vg_rsa_items() {
-    items rind/src/low/x86_64/rsa_ifma.rs 'unsafe extern "sysv64" fn public_vg(' 'unsafe extern "sysv64" fn crt_vg(' 'unsafe extern "sysv64" fn crt_vg512(' 'const MAX_WORDS:' 'const MAX_PRIME_WORDS:' '    pub(crate) fn public(' '    fn takes_512(' '    pub(crate) fn crt(' '    fn words(' 'fn be_bytes('
-    items rind/src/low/x86_64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
+    items rind-low/src/low/x86_64/rsa_ifma.rs 'unsafe extern "sysv64" fn public_vg(' 'unsafe extern "sysv64" fn crt_vg(' 'unsafe extern "sysv64" fn crt_vg512(' 'const MAX_WORDS:' 'const MAX_PRIME_WORDS:' '    pub fn public(' '    fn takes_512(' '    pub fn crt(' '    fn words(' 'fn be_bytes('
+    items rind-low/src/low/x86_64/rsa_vg.rs 'const MAX_WORDS:' '    pub fn precompute('
 }
 check_quote X86_64/VgRsa vg_rsa_items
-check_quote Aarch64/VgRsa items rind/src/low/aarch64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
-check_quote Aarch64/VgMlKem items rind/src/low/aarch64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn encaps_with('
-check_quote Aarch64/VgP256 items rind/src/low/aarch64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify('
-check_quote Aarch64/VgP384 items rind/src/low/aarch64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
-check_quote X86_64/VgMlKem items rind/src/low/x86_64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn new(' '    fn as_mut_ptr(' '    fn best(' '    fn all(' 'fn check_ek(' 'fn encaps(' '    pub(crate) fn keygen(' '    pub(crate) fn decaps('
-check_quote X86_64/VgP256 items rind/src/low/x86_64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify(' '    fn width(' 'fn ecdh(' 'fn verify('
-check_quote X86_64/VgP384 items rind/src/low/x86_64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
-check_quote X86_64/VgCurve25519 items rind/src/low/x86_64/curve25519_ifma.rs '    pub(super) fn new(' '    pub(super) fn as_mut_ptr(' '    pub(crate) fn x25519(' '    pub(crate) fn x25519_base(' '    pub(crate) fn ed25519_key_pair(' '    pub(crate) fn ed25519_sign(' '    pub(crate) fn ed25519_verify(' 'pub(super) fn as_bytes(' 'pub(super) fn as_bytes_mut('
-check_quote X86_64/AvxIfmaCurve25519 items rind/src/low/x86_64/curve25519_avx_ifma.rs '    pub(crate) fn x25519(' '    pub(crate) fn ed25519_verify('
+check_quote Aarch64/VgRsa items rind-low/src/low/aarch64/rsa_vg.rs 'const MAX_WORDS:' '    pub fn precompute('
+check_quote Aarch64/VgMlKem items rind-low/src/low/aarch64/mlkem768_vg.rs 'struct Scratch(' '    pub fn check_ek(' '    pub fn encaps(' '    fn encaps_with('
+check_quote Aarch64/VgP256 items rind-low/src/low/aarch64/p256_vg.rs '    pub fn public_key(' '    pub fn ecdh(' '    pub fn verify('
+check_quote Aarch64/VgP384 items rind-low/src/low/aarch64/p384_vg.rs '    pub fn public_key(' '    pub fn ecdsa_verify('
+check_quote X86_64/VgMlKem items rind-low/src/low/x86_64/mlkem768_vg.rs 'struct Scratch(' '    pub fn check_ek(' '    pub fn encaps(' '    fn new(' '    fn as_mut_ptr(' '    fn best(' '    fn all(' 'fn check_ek(' 'fn encaps(' '    pub fn keygen(' '    pub fn decaps('
+check_quote X86_64/VgP256 items rind-low/src/low/x86_64/p256_vg.rs '    pub fn public_key(' '    pub fn ecdh(' '    pub fn verify(' '    fn width(' 'fn ecdh(' 'fn verify('
+check_quote X86_64/VgP384 items rind-low/src/low/x86_64/p384_vg.rs '    pub fn public_key(' '    pub fn ecdsa_verify('
+check_quote X86_64/VgCurve25519 items rind-low/src/low/x86_64/curve25519_ifma.rs '    pub(super) fn new(' '    pub(super) fn as_mut_ptr(' '    pub fn x25519(' '    pub fn x25519_base(' '    pub fn ed25519_key_pair(' '    pub fn ed25519_sign(' '    pub fn ed25519_verify(' 'pub(super) fn as_bytes(' 'pub(super) fn as_bytes_mut('
+check_quote X86_64/AvxIfmaCurve25519 items rind-low/src/low/x86_64/curve25519_avx_ifma.rs '    pub fn x25519(' '    pub fn ed25519_verify('
 vg_aes_gcm_items() {
-    items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {' '    pub(crate) fn with(' \
-        '    pub(crate) fn get(' '    fn init(' 'pub(crate) struct VgKey {' '    fn new(' '    pub(crate) fn seal(' \
-        '    pub(crate) fn open('
+    items rind-low/src/low/x86_64/aes_gcm_vg.rs 'pub struct LazyVgKey {' '    pub fn with(' \
+        '    pub fn get(' '    fn init(' 'pub struct VgKey {' '    fn new(' '    pub fn seal(' \
+        '    pub fn open('
 }
 check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
-check_quote X86_64/AesNohwModel items rind/src/low/generic/aes_nohw.rs \
+check_quote X86_64/AesNohwModel items rind-low/src/low/generic/aes_nohw.rs \
     '    const fn splat(' '    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1]' \
     '    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1])'
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
+    items rind-low/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
+        '    pub fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub fn tag(' 'pub fn _mul8(' \
         'fn load_be(' 'const BYTESWAP:'
-    items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
+    items rind-low/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
         'const BYTESWAP:' 'const BYTESWAP_EPI64:'
-    items rind/src/low/x86_64/ghash.rs 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' 'pub(crate) fn _mul_tail(' \
+    items rind-low/src/low/x86_64/ghash.rs 'impl GhashTableAvx512 {' 'pub fn _mul16(' 'pub fn _mul_tail(' \
         'const TERNARY_XOR:' 'const GF128_POLY_LO:'
-    items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys_512(&self)' 'impl RoundKeys512 {'
-    items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
+    items rind-low/src/low/x86_64/aes.rs '    pub fn round_keys_512(&self)' 'impl RoundKeys512 {'
+    items rind-low/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
-    items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' 'struct State(' 'fn add_to_counter('
-    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn xi(' '    pub(crate) fn set_xi('
-    items rind/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub(crate) fn ghash('
+    items rind-low/src/low/x86_64/aes_gcm_vaes.rs '    pub fn cipher<const ENC' 'struct State(' 'fn add_to_counter('
+    items rind-low/src/low/x86_64/ghash.rs '    pub fn xi(' '    pub fn set_xi('
+    items rind-low/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub fn ghash('
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
-check_quote X86_64/AesModesCpu items rind/src/low/x86_64/cpu.rs \
+check_quote X86_64/AesModesCpu items rind-low/src/low/x86_64/cpu.rs \
     'impl HaveVaesForVgAesCtr {' 'impl HaveVaesForAesCbc {'
 xwing_items() {
     items rind/src/mid/xwing.rs 'pub(crate) const SEED_LEN:' 'pub(crate) const ENCAP_KEY_LEN:' \
@@ -3023,19 +3044,19 @@ hpke_constructor_items() {
         'pub static ML_KEM_512:' 'pub static ML_KEM_768:' 'pub static ML_KEM_1024:' 'pub static MLKEM768_X25519:'
 }
 check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
-check_quote X86_64/ChaCha20/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
-check_quote Aarch64/Aes/TypesExternal items rind/src/low/aarch64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
-check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
+check_quote X86_64/ChaCha20/TypesExternal items rind-low/src/low/x86_64/chacha20.rs 'struct VgState('
+check_quote Aarch64/Aes/TypesExternal items rind-low/src/low/aarch64/aes_gcm_vg.rs 'pub struct LazyVgKey {'
+check_quote Aarch64/ChaCha20/TypesExternal items rind-low/src/low/aarch64/chacha20.rs 'struct VgState('
 aarch64_mlkem_assembly_external_items() {
-    items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
-    items <(sed -n '/^\/\/\/ Both Apple/,$p' rind/src/low/mod.rs) \
-        'pub(crate) fn mlkem_keygen_interleaves('
+    items rind-low/src/low/aarch64/mlkem.rs 'pub fn mlkem_rej_uniform_vartime('
+    items <(sed -n '/^\/\/\/ Both Apple/,$p' rind-low/src/low/mod.rs) \
+        'pub fn mlkem_keygen_interleaves('
 }
 check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
-check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
-check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
-check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
-check_quote Aarch64/Sha256x4Model items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
+check_quote Aarch64/FunsExternal items rind-low/src/low/aarch64/sha512.rs '    fn is_aligned('
+check_quote Aarch64/SlhDsa/AssemblyExternal items rind-low/src/low/generic/keccak4x.rs 'pub fn sha3_keccak8x_available('
+check_quote Portable/SlhDsa/AssemblyExternal items rind-low/src/low/generic/keccak4x.rs 'pub fn sha3_keccak8x_available('
+check_quote Aarch64/Sha256x4Model items rind-low/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
 # ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
 # `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
 # `GAMMA2`s divide.
@@ -3046,12 +3067,12 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
-check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
+check_quote X86_64/Sha256x8Model items rind-low/src/low/x86_64/sha256x8.rs \
     'fn compress('
-check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
+check_quote X86_64/Curve448Ifma items rind-low/src/low/x86_64/curve448_ifma.rs \
     'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
-    'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
-    'pub(crate) fn ed448_base_mul_keypair(' 'pub(crate) fn ed448_verify_vartime('
+    'fn tw4_to_projective_niels(' 'pub fn ed448_base_mul_compress(' \
+    'pub fn ed448_base_mul_keypair(' 'pub fn ed448_verify_vartime('
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
 # `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
 slhdsa_params_items() {
@@ -3066,61 +3087,61 @@ check_quote X86_64/SlhDsaApi slhdsa_params_items
 check_quote X86_64/SlhDsaShake items rind/src/mid/sha3.rs 'type Kernel<' 'fn batch<' 'fn shake256_x4<' \
     'pub(crate) fn shake256_xn<'
 slhdsa_glue_x86_64_items() {
-    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<'
-    items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'pub(crate) fn sha3_keccak4x_shake256<'
-    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_shake256<'
-    items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'pub(crate) fn sha3_keccak8x_shake256<'
-    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
-    items rind/src/low/x86_64/sha256x8.rs 'fn finish_avx2(' 'fn sha256_compress_x8_avx2(' \
-        'pub(crate) fn sha256_finish_x8('
+    items rind-low/src/low/generic/keccak4x.rs 'pub fn sha3_keccak4x_shake256<'
+    items rind-low/src/low/x86_64/sha3_keccak4x_avx2.rs 'pub fn sha3_keccak4x_shake256<'
+    items rind-low/src/low/generic/keccak4x.rs 'pub fn sha3_keccak8x_shake256<'
+    items rind-low/src/low/x86_64/sha3_keccak8_f1600.rs 'pub fn sha3_keccak8x_shake256<'
+    items rind-low/src/low/generic/sha256x8.rs 'pub fn sha256_finish_x8('
+    items rind-low/src/low/x86_64/sha256x8.rs 'fn finish_avx2(' 'fn sha256_compress_x8_avx2(' \
+        'pub fn sha256_finish_x8('
 }
 check_quote X86_64/SlhDsaGlue slhdsa_glue_x86_64_items
 slhdsa_glue_aarch64_items() {
-    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<' \
-        'pub(crate) fn sha3_keccak8x_shake256<'
-    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
-    items rind/src/low/aarch64/sha256x8.rs 'fn finish_neon(' 'fn finish_group(' 'const WIDTH:' \
-        'const SERIAL:' 'fn finish(' 'pub(crate) fn sha256_finish_x8('
+    items rind-low/src/low/generic/keccak4x.rs 'pub fn sha3_keccak4x_shake256<' \
+        'pub fn sha3_keccak8x_shake256<'
+    items rind-low/src/low/generic/sha256x8.rs 'pub fn sha256_finish_x8('
+    items rind-low/src/low/aarch64/sha256x8.rs 'fn finish_neon(' 'fn finish_group(' 'const WIDTH:' \
+        'const SERIAL:' 'fn finish(' 'pub fn sha256_finish_x8('
 }
 check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
-check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
+check_quote Aarch64/ChaCha20NeonModel items rind-low/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
 aarch64_neon_items() {
-    items rind/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
-    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' rind/src/low/aarch64/vpaes_armv8.rs) \
+    items rind-low/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
+    items <(sed -n '/^crate::zeroable!(VpaesKey {/,$p' rind-low/src/low/aarch64/vpaes_armv8.rs) \
         '#[repr(C, align(16))]'
-    items rind/src/low/aarch64/vpaes_armv8.rs 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
-    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'impl NeonTable {'
+    items rind-low/src/low/aarch64/vpaes_armv8.rs 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
+    items rind-low/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'impl NeonTable {'
 }
 check_quote Aarch64/NeonModel aarch64_neon_items
 aarch64_aes_gcm_items() {
-    items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" 'fn neon_add(' \
+    items rind-low/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
+        "pub struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" 'fn neon_add(' \
         'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' 'fn to_u128(' \
         'const GF128_POLY_HI:' 'const GF128_POLY_CARRY_MASK:'
-    items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
+    items rind-low/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
 }
 check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
-check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
+check_quote Aarch64/VgAesGcm items rind-low/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
     '    fn new(key: &AesKey192' 'fn words_of(' \
-    '    pub(crate) fn get(' '    fn init(' 'const ROUNDS:' '    pub(crate) fn seal(' '    pub(crate) fn open('
-check_quote Aarch64/Aes/FunsExternal items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
-check_quote Aarch64/Kdf/VgExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
+    '    pub fn get(' '    fn init(' 'const ROUNDS:' '    pub fn seal(' '    pub fn open('
+check_quote Aarch64/Aes/FunsExternal items rind-low/src/low/aarch64/aes_gcm_vg.rs '    pub fn new(token: HaveCryptoExt)'
+check_quote Aarch64/Kdf/VgExternal items rind-low/src/low/generic/zeroise.rs 'pub fn zeroise<'
+check_quote Aarch64/AesGcmAead items rind-low/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
 select_items() {
-    items rind/src/low/x86_64/bignum_point_select.rs 'pub(crate) fn bignum_aff_point_select_p384(' \
-        'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521(' \
+    items rind-low/src/low/x86_64/bignum_point_select.rs 'pub fn bignum_aff_point_select_p384(' \
+        'pub fn bignum_aff_point_select_p256(' 'pub fn bignum_aff_point_select_p521(' \
         'fn select_avx2<' '#[target_feature(enable = "avx,avx2")]' '#[target_feature(enable = "sse2")]'
-    items rind/src/low/x86_64/cpu.rs 'pub(crate) fn prefetch<'
+    items rind-low/src/low/x86_64/cpu.rs 'pub fn prefetch<'
 }
 check_quote X86_64/PointSelectModel select_items
-check_quote X86_64/GatherModel items rind/src/low/x86_64/mont_exp.rs 'fn gather_avx2(' \
+check_quote X86_64/GatherModel items rind-low/src/low/x86_64/mont_exp.rs 'fn gather_avx2(' \
     '#[target_feature(enable = "avx,avx2")]'
 funs_external_items() {
-    items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
-    items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items rind/src/low/x86_64/ecp_nistz256.rs 'pub(crate) fn p256_point_add_affine('
-    items rind/src/low/x86_64/edwards25519_msm_avx2.rs 'const fn v(' 'fn lanes('
+    items rind-low/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
+    items rind-low/src/low/generic/zeroise.rs 'pub fn zeroise<'
+    items rind-low/src/low/x86_64/ecp_nistz256.rs 'pub fn p256_point_add_affine('
+    items rind-low/src/low/x86_64/edwards25519_msm_avx2.rs 'const fn v(' 'fn lanes('
 }
 check_quote X86_64/FunsExternal funs_external_items
 nist_funs_external_items() {
@@ -3129,21 +3150,21 @@ nist_funs_external_items() {
     items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
 check_quote X86_64/DerLink nist_funs_external_items
-check_quote Armv7/Rsa/FunsExternal items rind/src/low/arm/mont.rs 'unsafe fn mul_nohw(' 'unsafe fn mul_neon('
-check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x(' 'fn nohw('
+check_quote Armv7/Rsa/FunsExternal items rind-low/src/low/arm/mont.rs 'unsafe fn mul_nohw(' 'unsafe fn mul_neon('
+check_quote X86_64/Rsa/AssemblyExternal items rind-low/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x(' 'fn nohw('
 slhdsa_assembly_external_items() {
-    items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
-    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
+    items rind-low/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
+    items rind-low/src/low/generic/keccak4x.rs 'pub fn sha3_keccak8x_available('
 }
 check_quote X86_64/SlhDsa/AssemblyExternal slhdsa_assembly_external_items
 mlkem_assembly_external_items() {
-    items rind/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
-    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves(' 'pub(crate) fn mlkem_sample_8x_keccak('
+    items rind-low/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
+    items rind-low/src/low/mod.rs 'pub fn mlkem_keygen_interleaves(' 'pub fn mlkem_sample_8x_keccak('
 }
 check_quote X86_64/MlKem/AssemblyExternal mlkem_assembly_external_items
-check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
-    'pub(crate) fn mlkem_compress_d4(' 'pub(crate) fn mlkem_compress_d5(' 'pub(crate) fn mlkem_compress_d10(' \
-    'pub(crate) fn mlkem_compress_d11('
+check_quote X86_64/MlKemRoutines items rind-low/src/low/x86_64/mlkem_compress.rs \
+    'pub fn mlkem_compress_d4(' 'pub fn mlkem_compress_d5(' 'pub fn mlkem_compress_d10(' \
+    'pub fn mlkem_compress_d11('
 # The source of the curve25519-dalek rind depends on for armv7, and of the
 # subtle that dalek depends on, whose getters armv7's translation reaches.
 # Followed along the dependency edges, since the workspace also resolves an
@@ -3165,8 +3186,8 @@ armv7_funs_external_items() {
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
 }
 check_quote Armv7/FunsExternal armv7_funs_external_items
-check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
-    'pub(crate) fn bignum_aff_point_select_p384(' 'pub(crate) fn bignum_aff_point_select_p521(' 'fn select<' '#[target_feature(enable = "neon")]'
+check_quote Aarch64/PointSelectModel items rind-low/src/low/aarch64/bignum_point_select.rs \
+    'pub fn bignum_aff_point_select_p384(' 'pub fn bignum_aff_point_select_p521(' 'fn select<' '#[target_feature(enable = "neon")]'
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
     'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
     'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
@@ -3175,19 +3196,19 @@ check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' '
     'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
     'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
 gcm_stream_items() {
-    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
+    items rind-low/src/low/generic/zeroise.rs 'pub struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
     items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
 }
 check_quote GcmStreamModel gcm_stream_items
 chacha_sealer_items() {
     items rind/src/mid/chacha20poly1305.rs 'const MAX_LEN:' 'pub(crate) struct ChaCha20Poly1305Sealer<' \
         "impl<'a> ChaCha20Poly1305Sealer<" 'fn chacha20(' 'fn padding('
-    items rind/src/low/x86_64/chacha20.rs '    pub(crate) fn cipher('
-    items rind/src/low/aarch64/chacha20.rs '    pub(crate) fn cipher('
+    items rind-low/src/low/x86_64/chacha20.rs '    pub fn cipher('
+    items rind-low/src/low/aarch64/chacha20.rs '    pub fn cipher('
 }
 check_quote ChaChaSealerModel chacha_sealer_items
 poly1305_driver_items() {
-    cat rind/src/low/{x86_64,aarch64}/poly1305.rs
+    cat rind-low/src/low/{x86_64,aarch64}/poly1305.rs
 }
 check_quote Poly1305Drivers poly1305_driver_items
 gcm_items() {
@@ -3209,42 +3230,42 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
 argon2_items() {
-    items rind/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
-        '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
-        '    pub(crate) fn prefetch(' '    pub(crate) fn compress('
-    items rind/src/low/entry.rs '    pub(crate) fn new_secret(' '    pub(crate) fn assert_held('
-    items rind/src/low/x86_64/cpu.rs 'pub(crate) fn enter_cpu_state('
-    items rind/src/low/aarch64/cpu.rs 'pub(crate) fn enter_cpu_state('
-    items rind/src/low/mcdt.rs '    pub(crate) fn enter(' 'fn enter('
-    items rind/src/low/mcdt_none.rs '    pub(crate) fn enter('
-    items rind/src/low/ct.rs '        fn opaque_u64(mut v:'
+    items rind-low/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub struct Argon2Memory {' \
+        '    pub fn new(lanes:' '    pub fn push(' '    pub fn block(' \
+        '    pub fn prefetch(' '    pub fn compress('
+    items rind-low/src/low/entry.rs '    pub fn new_secret(' '    pub fn assert_held('
+    items rind-low/src/low/x86_64/cpu.rs 'pub fn enter_cpu_state('
+    items rind-low/src/low/aarch64/cpu.rs 'pub fn enter_cpu_state('
+    items rind-low/src/low/mcdt.rs '    pub fn enter(' 'fn enter('
+    items rind-low/src/low/mcdt_none.rs '    pub fn enter('
+    items rind-low/src/low/ct.rs '        fn opaque_u64(mut v:'
 }
 check_quote Argon2/FunsExternal argon2_items
 argon2_wipe_items() {
-    items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
-    items rind/src/low/x86_64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes(' 'unsafe fn zero_bytes_avx2(' 'unsafe fn zero_bytes_sse2('
-    items rind/src/low/aarch64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes('
+    items rind-low/src/low/generic/zeroise.rs 'pub fn zeroise<'
+    items rind-low/src/low/x86_64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes(' 'unsafe fn zero_bytes_avx2(' 'unsafe fn zero_bytes_sse2('
+    items rind-low/src/low/aarch64/cpu.rs 'pub(in crate::low) unsafe fn zero_bytes('
 }
 check_quote Argon2/Wipe argon2_wipe_items
-check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
-check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
-check_quote Argon2/ScalarModel items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
-check_quote Argon2Avx2/DriverModel items rind/src/low/x86_64/argon2.rs 'fn compress_avx2(' 'fn columns('
-check_quote Argon2Avx512/DriverModel items rind/src/low/x86_64/argon2_avx512.rs 'pub(crate) unsafe fn compress('
-check_quote Argon2Ssse3/DriverModel items rind/src/low/x86_64/argon2_ssse3.rs 'pub(crate) unsafe fn compress('
-check_quote Argon2Neon/DriverModel items rind/src/low/aarch64/argon2.rs \
+check_quote X86_64/Argon2 items rind-low/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
+check_quote Aarch64/Argon2 items rind-low/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
+check_quote Argon2/ScalarModel items rind-low/src/low/generic/argon2.rs 'pub fn argon2_compress('
+check_quote Argon2Avx2/DriverModel items rind-low/src/low/x86_64/argon2.rs 'fn compress_avx2(' 'fn columns('
+check_quote Argon2Avx512/DriverModel items rind-low/src/low/x86_64/argon2_avx512.rs 'pub unsafe fn compress('
+check_quote Argon2Ssse3/DriverModel items rind-low/src/low/x86_64/argon2_ssse3.rs 'pub unsafe fn compress('
+check_quote Argon2Neon/DriverModel items rind-low/src/low/aarch64/argon2.rs \
     'macro_rules! round {' 'macro_rules! round_with_scalar {' 'macro_rules! fill {' \
     'mod neon {' 'mod sha3 {'
-check_quote Argon2Neon/FunsExternal items rind/src/low/aarch64/argon2.rs 'fn blamka2_umlal(' '    fn xor_rotr24(' '    fn xor_rotr16('
-check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 'const USED_ONCE' \
-    'const BUILDING' 'const READY' 'pub(crate) struct ReuseCache<T> {' 'impl<T: Default> ReuseCache<T> {' \
+check_quote Argon2Neon/FunsExternal items rind-low/src/low/aarch64/argon2.rs 'fn blamka2_umlal(' '    fn xor_rotr24(' '    fn xor_rotr16('
+check_quote ReuseCache items rind-low/src/low/generic/reuse_cache.rs 'const UNUSED' 'const USED_ONCE' \
+    'const BUILDING' 'const READY' 'pub struct ReuseCache<T> {' 'impl<T: Default> ReuseCache<T> {' \
     'impl<T: Copy + Default> ReuseCache<T> {' 'impl<T: Copy + Default> Clone for ReuseCache<T> {'
-check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
+check_quote Portable/Compare items rind-low/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
-check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
-check_quote Mcu/Poly1305Model items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
-check_quote Mcu/Rsa/FunsExternal items rind/src/low/ct.rs '        fn opaque_u32(mut v:'
-check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
+check_quote Hide items rind-low/src/low/generic/hide.rs 'pub fn hide(mut v:' 'pub fn hide(v:'
+check_quote Mcu/Poly1305Model items rind-low/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
+check_quote Mcu/Rsa/FunsExternal items rind-low/src/low/ct.rs '        fn opaque_u32(mut v:'
+check_quote Mcu/Sha256IramModel items rind-low/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
     'impl RoundConstants {' 'struct Window(' 'impl Window {' 'struct Blocks<' "impl<'a> Blocks<'a> {"
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
 rsa_items() {
@@ -3281,7 +3302,7 @@ rsa_items() {
 }
 check_quote X86_64/RsaDispatch rsa_items
 oaep_items() {
-    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<'
+    items rind-low/src/low/generic/zeroise.rs 'pub struct ZeroableRef<' 'impl<T> ZeroableRef<'
     items rind/src/high/oaep.rs 'type Encrypt =' 'type Decrypt =' 'pub struct OaepAlgorithm {' \
         'enum OaepHash {' 'const fn oaep<' 'pub static OAEP_SHA256:' 'pub static OAEP_SHA384:' \
         'pub static OAEP_SHA512:' 'pub static OAEP_SHA1:' 'pub struct DecryptingKey {' \
@@ -3302,7 +3323,7 @@ rsa_generate_items() {
     items rind/src/mid/rsa_priv.rs '    pub(crate) fn generate('
     items rind/src/mid/rsa_key_size.rs 'pub enum RsaKeySize {' '    pub(crate) fn prime_bits('
     items rind/src/mid/rsa_priv/generate.rs 'pub(super) fn generate_key(' 'fn random_prime(' 'fn random_prime_one('
-    items rind/src/low/posint.rs '    pub(crate) fn mod_inverse('
+    items rind-low/src/low/posint.rs '    pub fn mod_inverse('
 }
 check_quote X86_64/RsaGenerate rsa_generate_items
 # The models' `Ops` hold nothing, since the quoted constructor builds the only
@@ -3467,6 +3488,22 @@ sha3=(
     --start-from 'crate::mid::sha3::Shake::_'
     --start-from 'crate::mid::sha3::Shake8x::_'
 )
+# What a translation that reaches a key type reads of `low`, even where it
+# leaves `low` opaque: `LowError`, which `error` converts, and `zeroable!`'s
+# checks, which a type's `Zeroable` impl holds as `ZERO_VALID`. `Rind.Core`
+# models the zero value the checks read.
+low_shared=(
+    --include crate::low::LowError
+    --include 'crate::low::_::fmt'
+    --include crate::low::generic::zeroise::Zeroable
+    --include crate::low::generic::zeroise::zero_valid_field
+    --include crate::low::generic::zeroise::zeroed_for_check
+    --include crate::low::generic::zeroise::check_zero_tag
+    # Trait impls' items match only through `_`.
+    --include 'crate::low::generic::zeroise::_::ZERO_VALID'
+    --include 'crate::low::generic::reuse_cache::_::ZERO_VALID'
+    --include 'crate::low::generic::wait_once::_::ZERO_VALID'
+)
 # QUIC header-protection paths, kept in the base translation on portable and MCU
 # targets, and split across the cipher families on x86_64 and aarch64.
 quic=(
@@ -3591,7 +3628,6 @@ assembly=(
     --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha256Context}'
     --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha384Context}'
     --start-from '{impl core::clone::Clone for crate::mid::sha2::Sha512Context}'
-    --include crate::low::generic::zeroise::Zeroable
     --start-from crate::low::generic::zeroise::Zeroable
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}'
     --start-from crate::high::sec1::is_public_key
@@ -3625,6 +3661,9 @@ curve25519=(
     --include crate::low::generic::edwards25519_msm
     --include crate::mid::rng
     "${ed25519[@]}"
+    # `curves` requires this impl of every key, and nothing here reaches it,
+    # as this key alone has no `Drop`.
+    --start-from '{impl crate::low::generic::zeroise::Zeroable for crate::mid::x25519::PrivateKey}'
     --start-from crate::mid::x25519::PrivateKey::secret_bytes
     --start-from crate::mid::x25519::PrivateKey::from_array
     --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
@@ -3647,6 +3686,7 @@ ecdsa_p256=(
     --include crate::high::curve
     --include crate::high::sec1
     --include crate::mid::p256
+    --include crate::low::p256
     --include crate::mid::util
     --include crate::low::generic::naf
     --include crate::mid::rng
@@ -3964,7 +4004,7 @@ extract() {
     local arch=$1 dir=$2
     shift 2
     translates "$dir" || return 0
-    (cd rind && charon cargo --preset=aeneas "$@" \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon "${low_shared[@]}" "$@" \
         --dest-file "$PWD/../$out/${dir,,}.llbc" \
         -- -p rind --lib --target "$(triple "$arch")")
     to_lean "${dir,,}" "Rind/$dir" "rind.${dir,,}"
@@ -4049,7 +4089,7 @@ extract_family() {
     local arch=$1 dir=$2 family=$3
     shift 3
     translates "$dir.$family" || return 0
-    (cd rind && charon cargo --preset=aeneas --opaque crate --include crate::error "$@" \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon --opaque crate --include crate::error "${low_shared[@]}" "$@" \
         --dest-file "$PWD/../$out/${dir,,}-${family,,}.llbc" \
         -- -p rind --lib --target "$(triple "$arch")")
     # AesOps extends the target namespace so the block models and their
@@ -4300,7 +4340,7 @@ translated() {
 # those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
-    (cd rind && charon cargo --preset=aeneas \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon "${low_shared[@]}" \
         --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
         --include crate::low::arm::chacha20 \
         --include libcrux_hacl_rs::lowstar::endianness::load32_le \
@@ -4482,8 +4522,9 @@ extract_kdf() {
     local arch=$1 dir=$2
     shift 2
     translates "$dir" || return 0
-    (cd rind && charon cargo --preset=aeneas \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon \
         --rustc-arg=--cfg=rind_kdf \
+        "${low_shared[@]}" \
         '--rustc-arg=-Zcrate-attr=feature(register_tool)' \
         '--rustc-arg=-Zcrate-attr=register_tool(aeneas)' \
         --start-from crate::high::hkdf::Salt::new \
@@ -4538,7 +4579,7 @@ extract_kdf() {
 # `FunsExternal.lean` takes it at `bool`.
 extract_der() {
     translates Der || return 0
-    (cd rind && charon cargo --preset=aeneas \
+    (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon \
         --start-from crate::high::ecdsa::der_to_fixed \
         --start-from crate::high::sec1::decode \
         --start-from crate::high::sec1::decode_pkcs8 \
@@ -4618,7 +4659,7 @@ extract_argon2() {
     translates Argon2 || return 0
     for arch in x86_64 aarch64; do
         dest="$out/argon2-$arch"
-        (cd rind && charon cargo --preset=aeneas \
+        (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon \
             --start-from crate::high::argon2::Params::new \
             --start-from crate::high::argon2::Params::cost \
             --start-from crate::high::argon2::Secret::derive \
@@ -4640,6 +4681,7 @@ extract_argon2() {
             --opaque crate::low::mcdt::_ \
             --opaque crate::low::entry::_ \
             --opaque crate::low::generic::zeroise::_ \
+            --include crate::low::generic::zeroise::Zeroable::ZERO_VALID \
             --dest-file "$PWD/../$dest.llbc" \
             -- -p rind --lib --target "$(triple "$arch")")
         aeneas_cached aeneas "$dest.llbc" "$dest" -backend lean -split-files -abort-on-error \
@@ -4709,6 +4751,9 @@ curve448=(
         --opaque crate::low::ct::opaque_u32
         --opaque crate::low::ct::opaque_u64
         --include crate::low::generic::curve448
+        # The point's `zeroable!` check reads the field's `Zeroable` impl, which
+        # the P448 translation, whose field this one shares, does not make.
+        --opaque 'crate::low::generic::curve448::_::ZERO_VALID'
         --include crate::low::generic::curve448_tables
         --include crate::mid::ed448
         --start-from crate::low::generic::curve448::ed448_base_mul_compress
@@ -4817,14 +4862,14 @@ inventory=$(python3 admin/prove-bytes list)
 x86_64_checking=() aarch64_checking=()
 while read -r arch kind path _; do
     [[ $kind == block && $path == *_unchecked ]] || continue
-    wrapper=crate::${path#rind::}
+    wrapper=crate::${path#rind_low::}
     case $arch in
         x86_64) x86_64_checking+=(--include "${wrapper%_unchecked}") ;;
         aarch64) aarch64_checking+=(--include "${wrapper%_unchecked}") ;;
     esac
 done <<<"$inventory"
 if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
-    echo "admin/prove: found no checking wrappers in rind/src/low" >&2
+    echo "admin/prove: found no checking wrappers in rind-low/src/low" >&2
     exit 1
 fi
 
@@ -6179,7 +6224,7 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^theorem add_slice_digit_spec /,/^$/b adapt_sum
         /^theorem tooth_loop_spec /,/^theorem sliced_multiply_spec /{ /^theorem sliced_multiply_spec /!b adapt_sum; }
         /^theorem sliced_multiply_spec /,/^$/ {
-            s/step with infinity_spec as ⟨zero, hz⟩/simp only [low.generic.limb32.p521.PublicSum.infinity, bind_ok]/
+            s/step with infinity_spec as ⟨zero, hz⟩/simp only [mid.p521.PublicSum.infinity, low.generic.limb32.p521.PublicSum.infinity, bind_ok]/
             s/have hz.* : jrep (twin X Y 0 0) zero/have hz\x27 : tracks (partialSum X Y 0 0) none/
             s/simpa \[twin, nist.fromM\] using hz/simpa [partialSum, tracks] using nist.P521.infinity/
             s/ht zero 0/ht none 0/
@@ -6191,11 +6236,11 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
         s/^  step as ⟨u2, hu2⟩$/  step with scalar_demont_spec s5 (by rw [hs5]; exact hlt _) as ⟨u2, hu2⟩/
         b
         :adapt_sum
-        s/: mid\.p521\.JacobianPoint)/: low.generic.limb32.p521.PublicSum)/g
+        s/: mid\.p521\.JacobianPoint)/: mid.p521.PublicSum)/g
         s/mid\.p521\.JacobianPoint\.public_add_/mid.p521.PublicSum.public_add_/g
         s/jrep (twin/tracks (partialSum/g
         s/^\( *\)rw \[nist.fromM_add, /\1simp only [partialSum] at hr1\n\1rw [/
-        s/step with is_infinity_spec res _ hres/step with nist.P521.Accumulates.is_infinity hres/' \
+        s/step with is_infinity_spec res _ hres/step with sum_is_infinity_spec hres/' \
         proofs/Rind/X86_64/P521Ecdsa.lean
 } >proofs/Rind/Armv7/P521Ecdsa.lean
 # Keep the generated modules explicit about which implementation they use.
@@ -6453,10 +6498,10 @@ for row in "Aarch64 arm" "X86_64 x86"; do
         translates "$target.MlKem" || continue
     fi
     arch=${target,,}
-    rind_rej=$(rej_table "rind/src/low/$arch/mlkem.rs")
+    rind_rej=$(rej_table "rind-low/src/low/$arch/mlkem.rs")
     s2n_rej=$(hol_list "thirdparty/s2n-bignum/$dir/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml" mlkem_rej_uniform_table) || exit 1
     if [[ $(wc -l <<<"$rind_rej") -ne 4096 ]]; then
-        echo "admin/prove: no 4096-entry rejection table in rind/src/low/$arch/mlkem.rs" >&2
+        echo "admin/prove: no 4096-entry rejection table in rind-low/src/low/$arch/mlkem.rs" >&2
         exit 1
     fi
     if ! diff <(echo "$rind_rej") <(tr -d ' ' <<<"$s2n_rej" | tr ',' '\n') >/dev/null; then
@@ -6576,22 +6621,22 @@ rind_isa
 # a translation or a quote the checks above found unchanged, or in
 # `SimdVectors.lean`, `rind_isa`'s listing, and `assembly-axioms`'s emitted
 # register bindings, but curve25519-dalek's, whose
-# release and checksum Cargo.lock pins, with the features rind's manifest
-# asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
+# release and checksum Cargo.lock pins, with the features rind's and
+# rind-low's manifests ask of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
 # and those features, `dalek`'s scripts, this whole script, whose top-level
 # code runs the check, its vector programs, the replay and axiom audit,
 # with the prove shell's Lean toolchain installer and Aeneas. `proofs/`
 # pins the toolchain and Mathlib.
 {
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
-    grep '^curve25519-dalek = ' rind/Cargo.toml
+    grep '^curve25519-dalek = ' rind/Cargo.toml rind-low/Cargo.toml
 } >"$out/dalek.lock"
 # A host that skipped the vectors or ran on Windows has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/limb32-proof admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
-        rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        rind-low/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0

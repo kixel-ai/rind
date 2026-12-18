@@ -36,13 +36,13 @@ const BUILDING: u32 = 2;
 
 const READY: u32 = 3;
 
-pub(crate) struct ReuseCache<T> {
+pub struct ReuseCache<T> {
     state: AtomicU32,
     value: UnsafeCell<T>,
 }
 
 impl<T: Default> ReuseCache<T> {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             state: AtomicU32::new(UNUSED),
             value: UnsafeCell::new(T::default()),
@@ -51,7 +51,7 @@ impl<T: Default> ReuseCache<T> {
 
     /// The value, building it with `build` on the second call; `None` on the
     /// first, and while another thread builds it.
-    pub(crate) fn get_or_build(&self, build: impl FnOnce() -> T) -> Option<&T> {
+    pub fn get_or_build(&self, build: impl FnOnce() -> T) -> Option<&T> {
         match self.state.load(Ordering::Acquire) {
             UNUSED => {
                 self.state.fetch_max(USED_ONCE, Ordering::Relaxed);
@@ -84,7 +84,7 @@ impl<T: Default> ReuseCache<T> {
 impl<T: Copy + Default> ReuseCache<T> {
     /// The value, built with `build` if no use has kept it yet; one racing
     /// another thread's build builds its own copy.
-    pub(crate) fn get_or_build_now(&self, build: impl FnOnce() -> T) -> T {
+    pub fn get_or_build_now(&self, build: impl FnOnce() -> T) -> T {
         if let Some(value) = self.get() {
             return *value;
         }

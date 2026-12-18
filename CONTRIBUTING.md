@@ -59,12 +59,14 @@ local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
 crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
-Private tests live in `rind`. Public-API tests and differential oracles live
+Private tests live beside the code they test, in `rind-low` for the low layer
+and in `rind` for the rest. Public-API tests and differential oracles live
 in the unpublished `rind-tests`, with public unit tests under `it::unit`.
-`just check` selects the affected primitive families across both packages
-for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
-An unmapped file runs both suites in full. Private changes skip downstream
-adapters. The dedicated `abi-check` task runs both suites through assembly
+`just check` selects the affected primitive families across the three packages
+for a change to `rind-low/src/low/` or `rind/src/{mid,high}/`, by the map in
+`admin/test-scope.toml`.
+An unmapped file runs all three suites in full. Private changes skip downstream
+adapters. The dedicated `abi-check` task runs all three suites through assembly
 trampolines on supported hosts (`sh/abi-check.sh`). A test added to
 `rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`
@@ -181,7 +183,7 @@ The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) list
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
-It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
+It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind-low/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
 Beside it, `Queue build / Build aarch64 Linux` runs the candidate's tests natively on aarch64, on the `public-linux-arm64` runner (`azure-arm`'s `kx-arm64` slot, which kixel-ai's dotfiles sets up); `main`'s ruleset requires its context too, so it fails the candidate as `Build` does.
 These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.

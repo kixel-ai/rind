@@ -29,6 +29,10 @@ proptest = { version = "1.5.0", default-features = false, features = ["std", "bi
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Maps the guard pages around the buffers in `tests/it/guard_pages.rs`.
+[target.'cfg(unix)'.dev-dependencies]
+libc = { version = "0.2", default-features = false }
+
 # The differential tests' reference. Miri cannot run C, and aws-lc does not
 # build for wasm, so those builds leave it out, along with every test that
 # calls it.

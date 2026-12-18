@@ -59,8 +59,8 @@ def binding (stateReg blocksReg countReg : Reg) (blockBytes : Nat)
 
 /-- The scalar object check covers the terminating word too. -/
 example : (Rind.AArch64.proven.filter
-      (·.path == "rind::low::aarch64::sha256::sha256_block_data_order_nohw")).map (·.statics) =
-    [[(Rind.AArch64.Sha256Hw.kName, "rind::low::aarch64::sha256::K256", rind.spec.s2n.constants ++ [0])]] := by
+      (·.path == "rind_low::low::aarch64::sha256::sha256_block_data_order_nohw")).map (·.statics) =
+    [[(Rind.AArch64.Sha256Hw.kName, "rind_low::low::aarch64::sha256::K256", rind.spec.s2n.constants ++ [0])]] := by
   decide
 
 end rind.aarch64.sha256Scalar

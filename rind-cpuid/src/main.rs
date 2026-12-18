@@ -4,7 +4,7 @@ fn main() {
 }
 
 #[cfg(target_arch = "x86_64")]
-#[path = "../../rind/src/low/x86_64/cpuid.rs"]
+#[path = "../../rind-low/src/low/x86_64/cpuid.rs"]
 mod cpuid;
 
 #[cfg(target_arch = "x86_64")]
@@ -29,7 +29,7 @@ fn main() {
     // takes verified-garbage's form for two 512-bit multipliers.
     let desktop_zen5 = regs.amd && regs.eax1 & 0x0fff_0ff0 == 0x00b4_0f40;
 
-    // Every feature `rind/src/low/x86_64/cpu.rs` reads, via the shared decoder,
+    // Every feature `rind-low/src/low/x86_64/cpu.rs` reads, via the shared decoder,
     // plus `sha512`, which rind records and does not dispatch on.
     let mut cpuid = vec![
         ("intel", intel),

@@ -2,7 +2,7 @@
 
 # Usage: admin/ct-binsec [--target TARGET] [--timeout SECONDS] [--exact] [filter...]
 #
-# The symbolic constant-time check (see `rind/src/low/ct_binsec.rs`). For
+# The symbolic constant-time check (see `rind-low/src/low/ct_binsec.rs`). For
 # each rind test named `ct_binsec...` whose name contains a `filter`, or with
 # `--exact` is one past its module path, this stops the release test
 # binary under gdb as it enters the test's checked region, dumps the
@@ -99,7 +99,7 @@ for line in open("/proc/{}/maps".format(pid)):
 if arch == "aarch64":
     print("TPIDR {:#x}".format(int(gdb.parse_and_eval("(unsigned long)$tpidr"))))
 args = {"i386:x86-64": ("$rdi", "$rsi"), "aarch64": ("$x0", "$x1"), "arm": ("$r0", "$r1")}[arch]
-public = gdb.Breakpoint("*rind_ct_binsec_public", internal=True)
+public = [gdb.Breakpoint("*" + s, internal=True) for s in SYMBOLS if s == "rind_ct_binsec_public"]
 stop = gdb.Breakpoint("*rind_ct_binsec_stop", internal=True)
 while True:
     resume("continue")
@@ -110,8 +110,8 @@ while True:
         break
     value, size = (int(gdb.parse_and_eval("(unsigned long)" + a)) for a in args)
     print("PUBLIC " + bytes(gdb.selected_inferior().read_memory(value, size)).hex())
-public.delete()
-stop.delete()
+for b in public + [stop]:
+    b.delete()
 resume("continue")
 if gdb.selected_inferior().pid:
     raise gdb.GdbError("ct-binsec: the test entered a second region")
@@ -189,7 +189,7 @@ CONTRACTS = {
 # written vector registers are caller-saved. gdb runs real GHASH to collect
 # the native declassifications. See UPSTREAM.md, "BINSEC stalls on aws-lc's
 # NEON GHASH".
-GHASH = "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon"
+GHASH = "rind_low::low::aarch64::ghash_neon_armv8::gcm_ghash_neon"
 GHASH_STUB = """
 replace {addr:#x} (xi, htable, input, len) by
   libc_i := uext64 @[htable]
@@ -223,7 +223,7 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # P-256 and P-384 for zero with `movmskps`, and permutes lanes of the AVX2
 # Edwards arithmetic and ML-KEM with `vpermpd`, and aws-lc's AVX2 ML-DSA
 # moves lanes with `vmovshdup` and samples with `vmovmskps`. Intel's MXCSR
-# mitigation, `rind::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
+# mitigation, `rind_low::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
 # needs it. glibc's `malloc` reads the thread pointer with `mrs`, vpaes and
 # aws-lc's NEON ChaCha20 look up bytes with `tbl`, and ML-KEM's rejection
 # sampling counts bits with `cnt`. LLVM reduces lanes with `umaxp` in
@@ -598,8 +598,14 @@ WORD = {"x86_64": 64, "aarch64": 64, "arm": 32}
 
 # A path that panics ends where the panic begins, as one may where a value
 # declassified afresh lets it.
-SYMBOLS = ["rind_ct_binsec_stop", "rind_ct_binsec_secret", "rind_ct_binsec_public", "rind_ct_binsec_length"]
+SYMBOLS = ["rind_ct_binsec_stop", "rind_ct_binsec_secret"]
 SYMBOLS += ["getrandom", "free", "mprotect", "__rustc::rust_begin_unwind"]
+# The markers a test binary holds only if its tests call them, since its
+# release link drops an unreferenced `no_mangle` function: rind-low's tests
+# never call `ct_binsec::length`. A region cannot call one its binary lacks,
+# so it needs no stub there, but some binary must hold each, or it has been
+# renamed and a region calling it would go unchecked.
+OPTIONAL = ["rind_ct_binsec_public", "rind_ct_binsec_length"]
 
 # BINSEC replaces the secret marker with fresh secret bytes, and glibc's
 # getrandom, which rind's random bytes come from, with secret ones too,
@@ -628,18 +634,7 @@ replace {secret:#x} (value, len) by
   end
   return
 end
-
-replace {public:#x} (value, len) by
-{declassify}  declassified := declassified + 1
-  return
-end
-
-replace {length:#x} (max) by
-  length := nondet
-  assume length <=u max
-  return length
-end
-
+{markers}
 replace {getrandom:#x} (buf, len, flags) by
   for i<{word}> in 0 to len - 1 do
     @[buf + i] := secret
@@ -660,6 +655,23 @@ halt at {panic:#x}
 explore all
 """
 
+# The stubs of the markers in `OPTIONAL`, each where its binary holds it.
+OPTIONAL_STUBS = {
+    "rind_ct_binsec_public": """
+replace {addr:#x} (value, len) by
+{declassify}  declassified := declassified + 1
+  return
+end
+""",
+    "rind_ct_binsec_length": """
+replace {addr:#x} (max) by
+  length := nondet
+  assume length <=u max
+  return length
+end
+""",
+}
+
 
 def arch(target):
     return target.split("-")[0]
@@ -670,23 +682,33 @@ def host():
     return re.search(r"^host: (\S+)$", out, re.M)[1]
 
 
+# The crates whose unit tests hold harnesses: rind's run the public API, and
+# rind-low's the routines that need its private items.
+CRATES = ["rind", "rind_low"]
+
+
 def build(target):
+    """The unit test binary of each crate in `CRATES`, in that order."""
     os.environ["RUSTFLAGS"] = (os.environ.get("RUSTFLAGS", "") + " --cfg rind_cpu_disable").strip()
     for feature in UNDECODED.get(arch(target), []):
         os.environ["RIND_CPU_DISABLE_" + feature] = "1"
     out = subprocess.run(
-        ["cargo", "test", "-p", "rind", "--lib", "--release", "--no-run"]
+        ["cargo", "test", "-p", "rind", "-p", "rind-low", "--lib", "--release", "--no-run"]
         + ["--target", target, "--message-format=json-render-diagnostics"],
         stdout=subprocess.PIPE,
         check=True,
         encoding="utf-8",
     ).stdout
+    exes = {}
     for line in out.splitlines():
         js = json.loads(line)
         if js.get("reason") == "compiler-artifact" and js.get("executable"):
-            if js["target"]["name"] == "rind":
-                return js["executable"]
-    sys.exit("ct-binsec: no rind test binary")
+            if js["target"]["name"] in CRATES:
+                exes[js["target"]["name"]] = js["executable"]
+    missing = [c for c in CRATES if c not in exes]
+    if missing:
+        sys.exit("ct-binsec: no {} test binary".format(", ".join(missing)))
+    return [exes[c] for c in CRATES]
 
 
 def tests(exe, filters, exact):
@@ -714,11 +736,12 @@ def dump(exe, name, target, tmp):
     and the stubs of the instructions BINSEC cannot decode."""
     got = got_offsets(exe)
     contracts = contract_offsets(exe, target)
+    wanted = SYMBOLS + optional_markers(exe)
     core = os.path.join(tmp, "core")
     script = os.path.join(tmp, "dump.py")
     with open(script, "w") as f:
         native_stubs = {n: a for n, a in contracts.items() if n != GHASH}
-        f.write("CORE = {!r}\nSYMBOLS = {!r}\nGOT = {!r}\nCONTRACTS = {!r}\n".format(core, SYMBOLS, got, native_stubs) + GDB)
+        f.write("CORE = {!r}\nSYMBOLS = {!r}\nGOT = {!r}\nCONTRACTS = {!r}\n".format(core, wanted, got, native_stubs) + GDB)
     cmd = ["gdb", "-batch", "-nx", "-x", script, "--args", exe]
     cmd += ["--ignored", "--exact", name, "--test-threads=1", "-q"]
     # The tests that force a routine in `CONTRACTS` refuse to run without
@@ -733,7 +756,7 @@ def dump(exe, name, target, tmp):
     libc_base = re.search(r"^LIBC_BASE (\S+)$", out, re.M)
     tpidr = re.search(r"^TPIDR (\S+)$", out, re.M)
     exit = re.search(r"^EXIT (\d+)$", out, re.M)
-    if len(set(symbols.values())) != len(SYMBOLS) or len(libc) != len(got):
+    if len(set(symbols.values())) != len(wanted) or len(libc) != len(got):
         sys.exit("ct-binsec: {} failed under gdb:\n{}".format(name, out))
     if not exit or exit[1] != "0" or not libc_file or not libc_base or not base or not os.path.exists(core):
         sys.exit("ct-binsec: {} failed under gdb:\n{}".format(name, out))
@@ -787,20 +810,32 @@ def contract_stubs(target, addrs):
     return out
 
 
+@functools.cache
+def symbol_table(exe):
+    """`nm`'s demangled list of what `exe` defines."""
+    return subprocess.run(["nm", "--defined-only", "-C", exe], stdout=subprocess.PIPE, check=True, encoding="utf-8").stdout
+
+
+def optional_markers(exe):
+    """The markers in `OPTIONAL` that `exe` holds."""
+    out = symbol_table(exe)
+    return [s for s in OPTIONAL if re.search(r"^[0-9a-f]+ [tT] {}$".format(re.escape(s)), out, re.M)]
+
+
+@functools.cache
 def contract_offsets(exe, target):
-    """The address in the test binary of each routine with a leakage stub, by
-    name: every one, or none in a build that holds none, such as the portable
-    backend's. A build that holds only some has renamed the rest."""
+    """The address in the test binary of each routine with a leakage stub
+    that it holds, by name. Its release link keeps only those its tests
+    reach, so it may hold some: `check_inventory` checks that the binaries
+    hold every one between them."""
     names = CONTRACTS.get(arch(target), {})
-    out = subprocess.run(["nm", "--defined-only", "-C", exe], stdout=subprocess.PIPE, check=True, encoding="utf-8").stdout
+    out = symbol_table(exe)
     found = {}
     for m in re.finditer(r"^([0-9a-f]+) [tT] (?:.*::)?vg::(\w+)::(\w+)(?:::h[0-9a-f]{16})?$", out, re.M):
         if m[2] == m[3] and m[2] in names:
             if m[2] in found:
-                sys.exit("ct-binsec: the test binary holds {} twice".format(m[2]))
+                sys.exit("ct-binsec: {} holds {} twice".format(exe, m[2]))
             found[m[2]] = int(m[1], 16)
-    if found and len(found) != len(names):
-        sys.exit("ct-binsec: the test binary holds no {}".format(", ".join(sorted(set(names) - set(found)))))
     if arch(target) == "aarch64":
         symbols = re.findall(r"^([0-9a-f]+) [tT] " + GHASH + r"(?:::h[0-9a-f]{16})?$", out, re.M)
         if len(symbols) > 1:
@@ -808,6 +843,20 @@ def contract_offsets(exe, target):
         if symbols:
             found[GHASH] = int(symbols[0], 16)
     return found
+
+
+def check_inventory(exes, target):
+    """Fails unless the test binaries between them hold every marker in
+    `OPTIONAL`, and every routine in `CONTRACTS` or none, as the portable
+    backend's do. One no binary holds has been renamed, so a region that
+    calls it would run it unchecked or unstubbed."""
+    markers = set().union(*(optional_markers(exe) for exe in exes))
+    if markers != set(OPTIONAL):
+        sys.exit("ct-binsec: no test binary holds {}".format(", ".join(sorted(set(OPTIONAL) - markers))))
+    names = set(CONTRACTS.get(arch(target), {}))
+    found = set().union(*(contract_offsets(exe, target) for exe in exes)) - {GHASH}
+    if found and found != names:
+        sys.exit("ct-binsec: no test binary holds {}".format(", ".join(sorted(names - found))))
 
 
 def got_offsets(exe):
@@ -882,10 +931,10 @@ def check(exe, name, target, timeout, tmp):
                 word=word,
                 stubs=stubbed,
                 libc="".join(stubs.values()),
-                declassify=declassify,
+                markers="".join(
+                    OPTIONAL_STUBS[s].format(addr=symbols[s], declassify=declassify) for s in OPTIONAL if s in symbols
+                ),
                 secret=symbols["rind_ct_binsec_secret"],
-                public=symbols["rind_ct_binsec_public"],
-                length=symbols["rind_ct_binsec_length"],
                 getrandom=symbols["getrandom"],
                 free=symbols["free"],
                 mprotect=symbols["mprotect"],
@@ -941,13 +990,14 @@ def main():
     if target != host():
         sys.exit("ct-binsec: gdb runs the test natively, so the target must be the host's")
 
-    exe = build(target)
-    names = tests(exe, args.filter, args.exact)
-    if all(is_planted(n) for n in names):
+    exes = build(target)
+    check_inventory(exes, target)
+    runs = [(exe, name) for exe in exes for name in tests(exe, args.filter, args.exact)]
+    if all(is_planted(name) for _, name in runs):
         sys.exit("ct-binsec: no ct_binsec test matches {}".format(" ".join(args.filter)))
 
     failed = False
-    for name in names:
+    for exe, name in runs:
         with tempfile.TemporaryDirectory() as tmp:
             start = time.monotonic()
             verdict, log, core = check(exe, name, target, args.timeout, tmp)

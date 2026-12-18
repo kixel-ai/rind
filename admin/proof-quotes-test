@@ -10,12 +10,12 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 CHECK = runpy.run_path(str(ROOT / "admin/proof-quotes"))
 MODULE = Path("proofs/Rind/X86_64/ValeAesGcm.lean")
-WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
+WRAPPER = Path("rind-low/src/low/x86_64/aes_gcm_avx.rs")
 FIAT = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
 FIAT384 = Path("proofs/Rind/Armv7/Nist/P384/Fiat.lean")
 FIAT521 = Path("proofs/Rind/Armv7/Nist/P521/Fiat.lean")
 FIAT_P448 = Path("proofs/Rind/X86_64/Curve448Fiat.lean")
-FIAT_SRC = Path("rind/src/low/generic/fiat")
+FIAT_SRC = Path("rind-low/src/low/generic/fiat")
 
 
 class QuoteTests(unittest.TestCase):

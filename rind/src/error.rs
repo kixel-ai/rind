@@ -86,6 +86,15 @@ pub(crate) enum KeyFormatError {
     FeatureDisabled(&'static str),
 }
 
+impl From<crate::low::LowError> for Error {
+    fn from(e: crate::low::LowError) -> Self {
+        match e {
+            crate::low::LowError::WrongLength => Self::WrongLength,
+            crate::low::LowError::OutOfMemory => Self::OutOfMemory,
+        }
+    }
+}
+
 impl From<KeyFormatError> for Error {
     fn from(kfe: KeyFormatError) -> Self {
         Self::KeyRejected(KeyRejected(kfe))

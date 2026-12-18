@@ -59,7 +59,11 @@ pub(crate) struct SigningKey {
     verifying_key: VerifyingKey,
 }
 
-impl low::Zeroable for SigningKey {}
+crate::zeroable!(SigningKey {
+    seed,
+    expanded,
+    verifying_key
+});
 
 impl SigningKey {
     /// Derive an Ed448 signing key pair from a 57-byte seed (RFC 8032 §5.2.5).
@@ -132,7 +136,7 @@ pub(crate) struct VerifyingKey {
     point: TwistedPoint,
 }
 
-impl low::Zeroable for VerifyingKey {}
+crate::zeroable!(VerifyingKey { bytes, point });
 
 impl VerifyingKey {
     /// Parse a 57-byte Ed448 public key, rejecting non-canonical, off-curve, and
@@ -216,6 +220,9 @@ mod tests {
 
     #[test]
     fn rfc8032_vectors() {
+        // Decoding a key compares field elements inside rind-low, which checks
+        // for an `Entry` even in rind's unit tests.
+        let _entry = low::Entry::new_secret();
         for tv in &VECTORS {
             let seed: [u8; 57] = hex::decode(tv.seed).unwrap().try_into().unwrap();
             let pub_want: [u8; 57] = hex::decode(tv.public).unwrap().try_into().unwrap();

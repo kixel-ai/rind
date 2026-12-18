@@ -21,7 +21,7 @@ directly.
 aws-lc's text (`crypto/cipher_extra/asm/chacha20_poly1305_x86_64.pl`) jumps
 where VG's structured `Code` cannot: the 13-byte path returns from the middle
 of the function, and the block loop tests at its top and jumps back from its
-bottom. This copy, `rind/src/low/x86_64/poly_hash_ad.s`, is aws-lc's
+bottom. This copy, `rind-low/src/low/x86_64/poly_hash_ad.s`, is aws-lc's
 instructions but its return in this structure, which `layout` lays out: the
 13-byte path jumps to the program's end, and the block loop tests again at
 its bottom; the byte loads are `movzbl`, VG's form of aws-lc's `movzbq`.

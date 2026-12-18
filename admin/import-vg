@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates pyca/verified-garbage's code under rind/src/low/<arch>/vg.
+"""Regenerates pyca/verified-garbage's code under rind-low/src/low/<arch>/vg.
 
 Usage: admin/import-vg <verified-garbage checkout at REV>
 
@@ -17,6 +17,7 @@ item, with these mechanical edits:
 - on x86_64, each `.base64 "..."` line, which the assembler of rind's MSRV
   rejects, becomes `.byte` lines of the same bytes; see UPSTREAM.md,
   "Rust 1.90's assembler cannot read verified-garbage's `.base64`";
+- an item's `pub(crate)` becomes `pub`, since rind calls it from another
 - on Apple targets, any routine with an internal alignment above the default
   entry alignment gets its own Mach-O section so that alignment also aligns
   its entry, as on ELF;
@@ -40,7 +41,7 @@ import sys
 
 REV = "c692639e134fb199aac147ef6883c4f064390d62"
 
-ROOT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low")
+ROOT = os.path.join(os.path.dirname(__file__), "..", "rind-low", "src", "low")
 
 # The functions rind calls, per architecture, by VG's name.
 ROOTS = {
@@ -173,11 +174,11 @@ HEADER_COMMON = """\
 # same names.
 SHARED = {
     "x86_64": {
-        # Lean proves `mid`'s table (`proofs/Rind/X86_64/P256Table.lean`),
+        # Lean proves rind-low's table (`proofs/Rind/X86_64/P256Table.lean`),
         # which its type aligns to a cache line as VG's `Table` is: the
         # routine's 32-byte loads take any address, but measured 1.3% slower
         # where they crossed lines.
-        "VG_P256_COMB": "crate::mid::p256::precomp::CURVE_GENERATOR_PRECOMP",
+        "VG_P256_COMB": "crate::low::p256::precomp::CURVE_GENERATOR_PRECOMP",
     },
     "aarch64": {},
 }
@@ -285,6 +286,7 @@ def rewrite(arch, text, common):
         return f"sym super::{module_of(name)}::{name}"
 
     text = SYM.sub(sym, text)
+    text = re.sub(r"^pub\(crate\) ", "pub ", text, flags=re.M)
     out = []
     for line in text.split("\n"):
         # A line may open the item's raw string: `r#".base64 "..."`.
@@ -332,7 +334,7 @@ def write(path, text):
 
 def import_common(common, table_def):
     """Writes constant tables that are byte-identical across architectures once
-    under `rind/src/low/generic/vg`."""
+    under `rind-low/src/low/generic/vg`."""
     out_dir = os.path.join(ROOT, "generic", "vg")
     os.makedirs(out_dir, exist_ok=True)
     for old in os.listdir(out_dir):
@@ -370,7 +372,7 @@ def import_common(common, table_def):
             ]
             cfg = terms[0] if len(terms) == 1 else f"any({', '.join(terms)})"
             mod += [f"#[cfg({cfg})]"]
-        mod += ["#[rustfmt::skip]", f"pub(crate) mod {module_of(name)};"]
+        mod += ["#[rustfmt::skip]", f"pub mod {module_of(name)};"]
     write(os.path.join(out_dir, "mod.rs"), "\n".join(mod) + "\n")
 
 
@@ -421,11 +423,11 @@ def import_arch(vg, arch, items, names, common):
     if uses_macros:
         mod += [macros(crate)]
     if uses_table:
-        mod += ["pub(crate) use crate::low::generic::vg::Table;", ""] if common else [table(crate)]
+        mod += ["pub use crate::low::generic::vg::Table;", ""] if common else [table(crate)]
     for name in sorted(local, key=module_of):
         if name in SHARED[arch]:
             mod += ["#[cfg(test)]"]
-        mod += ["#[rustfmt::skip]", f"pub(crate) mod {module_of(name)};"]
+        mod += ["#[rustfmt::skip]", f"pub mod {module_of(name)};"]
     write(os.path.join(out_dir, "mod.rs"), "\n".join(mod) + "\n")
 
 

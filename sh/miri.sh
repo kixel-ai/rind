@@ -156,7 +156,7 @@ export MIRIFLAGS=-Zmiri-disable-isolation
 # target, since cargo-miri runs a test with the environment it was built in,
 # which wins over the run's.
 export RIND_REPLAY=$PWD/target/miri-replay/$target
-args=(-p rind -p rind-tests --locked --target "$target" --lib --test it)
+args=(-p rind -p rind-low -p rind-tests --locked --target "$target" --lib --test it)
 filter="$filter and (kind(lib) | test(/^(unit|cpu|debug)::/))"
 
 # A 32-bit target checks what its width changes: the arithmetic on 32-bit
@@ -191,7 +191,7 @@ fi
 # Tests whose oracle or checks Miri would spend nearly all their time on.
 # Each runs natively first, drawing its cases, checking them, and recording
 # them with the answers in `RIND_REPLAY`; under Miri it checks rind's answers
-# against those (rind/src/test/replay.rs). Their values are the same on every
+# against those (rind-low/src/test/replay.rs). Their values are the same on every
 # target, so the host records for each. A test missing here fails under Miri
 # for want of a recording.
 replayed=(
@@ -201,11 +201,11 @@ replayed=(
 )
 rm -rf "$RIND_REPLAY"
 mkdir -p "$RIND_REPLAY"
-cargo nextest run -p rind --locked --lib -E "$(printf 'test(=%s) | ' "${replayed[@]}")none()"
+cargo nextest run -p rind-low --locked --lib -E "$(printf 'test(=%s) | ' "${replayed[@]}")none()"
 # A name that matches no test records nothing, so it fails here rather than
 # letting Miri skip what it replaced.
 for name in "${replayed[@]}"; do
-    if [[ ! -s "$RIND_REPLAY/rind::$name" ]]; then
+    if [[ ! -s "$RIND_REPLAY/rind_low::$name" ]]; then
         echo "miri: replayed test recorded no cases: $name" >&2
         exit 1
     fi

@@ -23,8 +23,11 @@ pub(crate) struct SigningKey {
     verifying_key: VerifyingKey,
 }
 
-// Every field is bytes or a `Path`, valid at zero.
-impl low::Zeroable for SigningKey {}
+crate::zeroable!(SigningKey {
+    seed,
+    expanded,
+    verifying_key
+});
 
 impl SigningKey {
     pub(crate) fn from_seed(seed: &[u8; 32]) -> Self {
@@ -144,6 +147,8 @@ pub(crate) struct VerifyingKey {
     path: Path,
 }
 
+crate::zeroable!(VerifyingKey { bytes, path });
+
 /// What a key verifies and signs on, picked once from the CPU: on x86_64
 /// with AVX-512 IFMA, pyca/verified-garbage's whole operations, which take
 /// the encoded key; with AVX-IFMA alone, its verification re-encoded for
@@ -161,6 +166,8 @@ enum Path {
     Ifma(low::Curve25519Ifma),
     AvxIfma(low::Curve25519AvxIfma),
 }
+
+crate::zeroable!(Path => Rind { 0 });
 
 impl VerifyingKey {
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
@@ -279,6 +286,8 @@ struct CompressedEdwardsY([u8; 32]);
 /// Represents a point (x, y) on the edwards25519 curve.
 #[derive(Clone, Debug)]
 pub(crate) struct EdwardsPoint([u64; 8]);
+
+crate::zeroable!(EdwardsPoint { 0 });
 
 impl EdwardsPoint {
     /// The base-point `B` of the edwards25519 curve.

@@ -137,5 +137,6 @@ theorem candidate_spec (s : Size) (b : Std.Array U8 s.bytes) :
       Nat.and_one_is_mod]
     rcases (show v.val % 2 = 0 ∨ v.val % 2 = 1 by omega) with h | h <;> rw [h] <;> decide
   step with read_full s z hzl (forced s z hzl hhi hlo) as ⟨r,p,hr,hp⟩
-  exact ⟨p,hr,hp⟩
+  simp only [hr, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
+  exact ⟨p,rfl,hp⟩
 end rind.x86_64.rsaGen

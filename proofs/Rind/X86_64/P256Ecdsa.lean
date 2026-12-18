@@ -807,7 +807,7 @@ theorem twin_multiply_spec (_hr : Runs) (g p : mid.p256.Scalar) (Q : P256Point)
   have hgl : gd.val.length = 257 := gd.property
   have hpl : pd.val.length = 257 := pd.property
   have hend : iter.iter.end.val = 257 := by rw [iter_post]; simp [s_post, Slice.len, hgl]
-  have hgm : a1.to_slice.val = (mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val := by
+  have hgm : a1.to_slice.val = (low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val := by
     rw [Array.val_to_slice, ha1, getElem_eq_getElem! _ _ (by simp)]
   have hrow : p256GRow a1.to_slice.val := by
     refine ⟨?_, hgm ▸ first_row⟩
@@ -1706,11 +1706,11 @@ theorem window_hi (a b : BitVec 64) (s : Nat) (hs : s < 64) :
 
 /-- A lookup uses only the public digit, and each row is already shifted. -/
 theorem public_row_spec (i : Nat) (hi : i < rowCount)
-    (row : Slice U64) (hr : row.val = (mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val)
+    (row : Slice U64) (hr : row.val = (low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val)
     (d : U8) (hd : d.val ≠ 0) (hb : d.val ≤ 2^rowBits / 2) :
     mid.p256.AffineMontPoint.public_lookup row d ⦃ p =>
       p256Represents2 (p256ZPow p256G (2^(rowBits*i) * d.val)) (pairNat p.xy.val) ⦄ := by
-  have hl : row.val.length = rowWords := by rw [hr]; exact (mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).property
+  have hl : row.val.length = rowWords := by rw [hr]; exact (low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).property
   have h : 8 * (2^rowBits / 2) = rowWords := by decide
   apply WP.spec_mono (lookup_spec row d (by omega) (by unfold Slice.length; omega))
   intro p hp
@@ -1741,7 +1741,7 @@ theorem generator_loop_spec (hr : Runs) (g : mid.p256.Scalar) (Q : P256Point) (h
     (iter : core.ops.range.Range Usize) (hs : iter.start.val = 0) (he : iter.end.val = rowCount)
     (radix : U8) (hrad : radix.val = 2^rowBits) :
     mid.p256.JacobianMontPoint.public_add_generator_loop iter g
-      mid.p256.precomp.CURVE_GENERATOR_PRECOMP radix 0#u8 r ⦃ out =>
+      low.p256.precomp.CURVE_GENERATOR_PRECOMP radix 0#u8 r ⦃ out =>
       jrep (twin p256G Q (scNat g) p) out ⦄ := by
   unfold mid.p256.JacobianMontPoint.public_add_generator_loop
   have hl : g.val.length = 4 := g.property

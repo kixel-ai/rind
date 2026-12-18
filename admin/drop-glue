@@ -82,25 +82,32 @@ def arm(code, relocs):
 
 
 def x86(code, relocs):
-    # Load FEATURES, test EAX, JE cold. Cold saves self in RBX across
-    # detect_once and jumps back to the same argument setup as a cache hit.
-    # The optional ADD RDI, imm32 sign-extends. MOV ESI, imm32 zero-extends.
-    # NOT/TEST selects one of two tail transfers with identical arguments.
-    extra = len(code) - 48
+    # Optional ADD RDI, imm32, which sign-extends, then MOV ESI, imm32, which
+    # zero-extends, and a tail jump through the GOT to rind-low's zero_bytes,
+    # whose body x86_dispatch checks.
+    extra = len(code) - 11
     require(extra in (0, 7), f"x86 destructor length {len(code)}")
-    offset = struct.unpack_from("<i", code, 13)[0] if extra else 0
-    length = struct.unpack_from("<I", code, 13 + extra)[0]
-    want = (bytes.fromhex("8b05 00000000 85c0 74") + bytes([23 + extra])
-            + (bytes.fromhex("4881c7") + struct.pack("<i", offset) if extra else b"")
-            + bytes.fromhex("f7d0 be") + struct.pack("<I", length)
-            + bytes.fromhex("a9 d0031000 0f85 00000000 e9 00000000")
-            + bytes.fromhex("53 4889fb e8 00000000 4889df 5b eb") + bytes([218 - extra]))
+    offset = struct.unpack_from("<i", code, 3)[0] if extra else 0
+    length = struct.unpack_from("<I", code, 1 + extra)[0]
+    want = ((bytes.fromhex("4881c7") + struct.pack("<i", offset) if extra else b"")
+            + bytes.fromhex("be") + struct.pack("<I", length) + bytes.fromhex("ff25 00000000"))
     require(offset >= 0 and code == want and relocs == [
-        (2, "R_X86_64_PC32", cpu["FEATURES"]),
-        (24 + extra, "R_X86_64_PLT32", cpu["zero_bytes_sse2"]),
-        (29 + extra, "R_X86_64_PLT32", cpu["zero_bytes_avx2"]),
-        (38 + extra, "R_X86_64_PLT32", cpu["detect_once"])], f"x86 wipe {code.hex()} {relocs}")
+        (7 + extra, "R_X86_64_GOTPCREL", cpu["zero_bytes"])], f"x86 wipe {code.hex()} {relocs}")
     return offset, length
+
+
+def x86_dispatch(code, relocs):
+    # Load FEATURES, test EAX, JE cold. NOT/TEST selects one of two tail
+    # transfers with RDI and RSI as they arrived. Cold saves them in R14 and
+    # RBX across detect_once, restores both and the stack, and jumps back to
+    # the NOT.
+    want = bytes.fromhex("8b05 00000000 85c0 7412 f7d0 a9 d0031000 0f85 00000000 e9 00000000"
+                         "4156 53 50 4889f3 4989fe e8 00000000 4c89f7 4889de 4883c408 5b 415e ebd0")
+    require(code == want and relocs == [
+        (2, "R_X86_64_PC32", cpu["FEATURES"]),
+        (19, "R_X86_64_PLT32", cpu["zero_bytes_sse2"]),
+        (24, "R_X86_64_PLT32", cpu["zero_bytes_avx2"]),
+        (39, "R_X86_64_PLT32", cpu["detect_once"])], f"x86 zero_bytes {code.hex()} {relocs}")
 
 
 def message_refs(obj, sym):
@@ -157,8 +164,8 @@ def mask_offset(elf, sym):
 def rust(index):
     """Print both sections. The message's only relocation loads its mask; it calls nothing."""
     entries = [line.split("\t") for line in Path(index).read_text().splitlines()]
-    for path in ("rind::low::generic::ct_copy::ct_copy::<32>",
-                 "<rind::mid::mlkem::Coeffs<rind::low::generic::mlkem::MlkemPoly, "
+    for path in ("rind_low::low::generic::ct_copy::ct_copy::<32>",
+                 "<rind::mid::mlkem::Coeffs<rind_low::low::generic::mlkem::MlkemPoly, "
                  "rind::mid::mlkem::Normal>>::from_message_bits"):
         matches = [(obj, sym) for obj, sym, name in entries if name == path]
         require(len(matches) == 1, f"definitions of {path}: {matches}")
@@ -183,12 +190,16 @@ if __name__ == "__main__":
         if path.endswith(" as core::ops::drop::Drop>::drop"):
             require(sym not in objects, f"duplicate destructor {sym}")
             objects[sym] = obj
-        prefix = f"rind::low::{arch}::cpu::"
+        prefix = f"rind_low::low::{arch}::cpu::"
         if path.startswith(prefix):
             name = re.sub(r" \(\.0\.llvm\.\d+\)$", "", path[len(prefix):])
             if name in {"zero_bytes", "zero_bytes_avx2", "zero_bytes_sse2", "detect_once", "FEATURES"}:
                 require(name not in cpu, f"duplicate {name}")
                 cpu[name] = sym
+                if name == "zero_bytes":
+                    wipe = obj
+    if arch == "x86_64":
+        x86_dispatch(*read(wipe, cpu["zero_bytes"]))
     for key in ("private", "secret", "hmac", "ed25519"):
         size, = struct.unpack("<Q", read(glue, "SIZE_" + key.upper(), data=True)[0])
         calls = []

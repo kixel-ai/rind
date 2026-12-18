@@ -121,9 +121,9 @@ enum Private {
     P521(Keyed<curve::P521>),
 }
 
-impl low::Zeroable for Private {}
+crate::zeroable!(Private => X25519 { 0 });
 
-impl low::Zeroable for PrivateKey {}
+crate::zeroable!(PrivateKey { private, public });
 
 /// An encoded private key, as one of [`PrivateKey`]'s loaders takes it.
 enum Source<'a> {
@@ -265,7 +265,7 @@ type WritePkcs8<K> = for<'a> fn(&K, &[u8], &'a mut [u8]) -> Result<&'a [u8], Err
 
 /// A curve's key agreement operations and private key type.
 trait Agree: Sized + 'static {
-    type Key: 'static;
+    type Key: low::Zeroable + 'static;
 
     fn random() -> Result<Self::Key, Error>;
 
@@ -297,6 +297,8 @@ struct Keyed<K: Agree> {
     key: K::Key,
     ops: low::ZeroableRef<Ops<K::Key>>,
 }
+
+crate::zeroable!(impl[K: Agree] Keyed<K> { key, ops });
 
 struct Ops<K> {
     agree: fn(&K, &[u8]) -> Result<Secret, Error>,
@@ -637,7 +639,11 @@ impl PublicKey {
     }
 }
 
-impl low::Zeroable for PublicKey {}
+crate::zeroable!(PublicKey {
+    algorithm,
+    bytes,
+    len
+});
 
 impl AsRef<[u8]> for PublicKey {
     #[expect(
@@ -680,7 +686,7 @@ impl AsRef<[u8]> for SharedSecret {
     }
 }
 
-impl low::Zeroable for Secret {}
+crate::zeroable!(Secret => X25519 { 0 });
 
 impl Drop for SharedSecret {
     fn drop(&mut self) {

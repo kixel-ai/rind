@@ -347,6 +347,25 @@ def core.num.Usize.next_multiple_of (a b : Std.Usize) : Result Std.Usize := do
     let d ← b - r
     a + d
 
+/-- `MaybeUninit`, which the translation reaches only where `zeroable!`'s
+checks hold a zero value in one so that it never drops, so only initialised. -/
+@[reducible] def core.mem.maybe_uninit.MaybeUninit (T : Type _) : Type _ := T
+
+/-- `MaybeUninit::new`. -/
+def core.mem.maybe_uninit.MaybeUninit.new {T : Type _} (x : T) :
+    Result (core.mem.maybe_uninit.MaybeUninit T) :=
+  ok x
+
+/-- `MaybeUninit::assume_init_ref`, whose reference Aeneas erases. -/
+def core.mem.maybe_uninit.MaybeUninit.assume_init_ref {T : Type _}
+    (x : core.mem.maybe_uninit.MaybeUninit T) : Result T :=
+  ok x
+
+/-- `core::mem::zeroed`, opaque, as the all-zero `T` depends on its layout.
+Only `zeroable!`'s checks call it, which the compiler evaluates and no proof
+reads. -/
+opaque core.mem.zeroed (T : Type _) : Result T
+
 /-- `ManuallyDrop<T>`, which only keeps `T`'s drop from running: the value it
 wraps. -/
 abbrev core.mem.manually_drop.ManuallyDrop (T : Type _) : Type _ := T

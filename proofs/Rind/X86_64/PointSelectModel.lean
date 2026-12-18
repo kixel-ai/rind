@@ -18,7 +18,7 @@ so the translation leaves them opaque and this file models them over
 still that Rust, so a change to it is a change to this model:
 
 ```rust
-pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], index: u8) {
     match HaveAvx2::check() {
         Some(token) => select_avx2::<12, 3>(z, table, index, token),
         // SAFETY: every x86_64 CPU has SSE2
@@ -26,7 +26,7 @@ pub(crate) fn bignum_aff_point_select_p384(z: &mut [u64; 12], table: &[u64], ind
     }
 }
 
-pub(crate) fn bignum_aff_point_select_p256(z: &mut [u64; 8], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p256(z: &mut [u64; 8], table: &[u64], index: u8) {
     match HaveAvx2::check() {
         Some(token) => select_avx2::<8, 2>(z, table, index, token),
         // SAFETY: every x86_64 CPU has SSE2
@@ -34,7 +34,7 @@ pub(crate) fn bignum_aff_point_select_p256(z: &mut [u64; 8], table: &[u64], inde
     }
 }
 
-pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
+pub fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
     match HaveAvx2::check() {
         Some(token) => select_avx2::<18, 4>(z, table, index, token),
         // SAFETY: every x86_64 CPU has SSE2
@@ -120,7 +120,7 @@ fn select_sse2<const N: usize, const V: usize>(z: &mut [u64; N], table: &[u64], 
     }
 }
 
-pub(crate) fn prefetch<T>(table: &[T], stride: usize) {
+pub fn prefetch<T>(table: &[T], stride: usize) {
     #[allow(
         unused_unsafe,
         reason = "`_mm_prefetch` is safe on newer Rust but `unsafe` on the 1.90 MSRV"

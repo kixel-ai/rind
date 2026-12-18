@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates the HACL* assembly under rind/src/low/x86_64/hacl.
+"""Regenerates the HACL* assembly under rind-low/src/low/x86_64/hacl.
 
 Usage: admin/import-hacl <HACL* checkout at REV>
 

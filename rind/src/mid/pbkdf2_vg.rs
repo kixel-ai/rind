@@ -13,7 +13,7 @@ use super::sha1::Sha1Context;
 use super::sha2::{Sha256Context, Sha384Context, Sha512Context};
 use crate::Error;
 use crate::low::pbkdf2_vg::Pbkdf2;
-use crate::low::{Entry, Zeroable, ZeroableRef, ct, ct_equal, zeroise};
+use crate::low::{Entry, ZeroableRef, ct, ct_equal, zeroise};
 
 /// One hash's PBKDF2 on VG's routine.
 #[derive(Clone, Copy)]
@@ -88,7 +88,12 @@ pub(crate) struct Key {
     len: usize,
 }
 
-impl Zeroable for Key {}
+crate::zeroable!(Key {
+    routine,
+    tag_len,
+    key,
+    len
+});
 
 impl Key {
     /// Keys `algorithm` with `secret`, if this CPU runs its VG routine.

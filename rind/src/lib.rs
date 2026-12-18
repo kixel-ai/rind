@@ -6,6 +6,8 @@
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"
 )]
 #![forbid(unused_must_use)]
+// `unsafe` lives in rind-low alone.
+#![deny(unsafe_code)]
 #![warn(
     clippy::alloc_instead_of_core,
     clippy::let_underscore_must_use,
@@ -39,11 +41,36 @@
 
 extern crate alloc;
 
-// Only where a build needs an operating system: aarch64's run-time CPU
-// detection and the `RIND_CPU_DISABLE_*` switches of debug builds.
-// `rind_std` (build.rs) marks the targets that have it.
+/// Low level operations, in the rind-low crate: the only `unsafe` code.
+///
+/// Examples: elliptic curve field operations,
+/// bignum arithmetic.
+#[cfg(not(any(rind_charon, test)))]
+use rind_low::low;
+#[cfg(not(rind_charon))]
+use rind_low::zeroable;
+
+// The same module, but without its `Entry` check, which rind's unit tests skip.
+#[cfg(all(not(rind_charon), test))]
+use crate::test::low;
+
+// `admin/prove` compiles rind-low's module in place under `--cfg rind_charon`,
+// so Charon names its items `low::...`, as the Lean proofs do, rather than
+// `rind_low::low::...`. That build is for proofs, never for shipping.
+#[cfg(rind_charon)]
+#[path = "../../rind-low/src/low/mod.rs"]
+#[allow(
+    unsafe_code,
+    unreachable_pub,
+    missing_docs,
+    unexpected_cfgs,
+    reason = "rind-low's own code, checked under rind-low's lints"
+)]
+mod low;
+
+// As rind-low's crate root has it, for the `rind_charon` build.
 #[cfg(all(
-    not(test),
+    rind_charon,
     rind_std,
     any(
         debug_assertions,
@@ -53,14 +80,6 @@ extern crate alloc;
     )
 ))]
 extern crate std;
-
-/// Low level operations.
-///
-/// `unsafe` is allowed only here.
-///
-/// Examples: elliptic curve field operations,
-/// bignum arithmetic.
-mod low;
 
 /// Mid-level APIs.
 ///
@@ -725,10 +744,7 @@ pub mod key_wrap {
     pub use crate::mid::aes_kw::{AesKek, Mode};
 }
 
-/// CPU support.
-pub mod cpu {
-    pub use crate::low::cpu::{Dit, has_aes_hardware};
-}
+pub mod cpu;
 
 /// Random bytes from getrandom's source, the system's by default.
 ///

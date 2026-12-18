@@ -10,7 +10,7 @@ use core::num::NonZeroU32;
 use super::digest::Digest;
 use super::hmac;
 use crate::Error;
-use crate::low::{Entry, Zeroable, ZeroableRef, ct, ct_equal_word, zeroise_value};
+use crate::low::{Entry, ZeroableRef, ct, ct_equal_word, zeroise_value};
 use crate::mid::pbkdf2_vg;
 
 /// A PBKDF2 algorithm, chosen by one of this module's constants.
@@ -66,7 +66,8 @@ enum Keyed {
     Vg(ZeroableRef<hmac::Algorithm>, pbkdf2_vg::Key),
 }
 
-impl Zeroable for Secret {}
+crate::zeroable!(Secret { 0 });
+crate::zeroable!(Keyed => Rind { 0 });
 
 // Wipes the keys, the discriminant, and the space a smaller variant leaves
 // unused.
@@ -136,6 +137,8 @@ impl Secret {
 
 // rind's loop over its HMAC, keyed once.
 struct Rind(hmac::Key);
+
+crate::zeroable!(Rind { 0 });
 
 impl Rind {
     // `Secret::derive`.

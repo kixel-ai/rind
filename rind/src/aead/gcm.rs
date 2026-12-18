@@ -6,7 +6,7 @@ use core::mem::ManuallyDrop;
 use super::{AES_128_GCM, AES_192_GCM, AES_256_GCM, Inner, Nonce};
 use crate::Error;
 use crate::cipher::Algorithm;
-use crate::low::{Zeroable, zeroise_value};
+use crate::low::zeroise_value;
 use crate::mid::aes::check_gcm_iv;
 use crate::mid::aes_gcm::AesGcm;
 
@@ -99,7 +99,8 @@ impl Drop for Key {
     }
 }
 
-impl Zeroable for Key {}
+crate::zeroable!(Key { key, tag_len });
+crate::zeroable!(TagLength => Full);
 
 impl fmt::Debug for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

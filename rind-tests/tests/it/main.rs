@@ -16,8 +16,17 @@ mod debug;
 #[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
 mod wycheproof;
 
-#[path = "../../../rind/src/test/file_test.rs"]
+#[path = "../../../rind-low/src/test/file_test.rs"]
 mod file_test;
+// A bounds test, not a constant-time one: valgrind does not fault guard pages
+// on every target, so ctgrind builds leave it out, and Miri cannot run the
+// PROT_NONE mappings it faults on. See UPSTREAM.md, "Valgrind on ARM does not
+// fault guard pages".
+#[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
+mod guard_pages;
+#[cfg(all(unix, not(feature = "__ctgrind"), not(miri)))]
+#[path = "../../../rind-low/src/test/guarded.rs"]
+mod guarded;
 mod unit;
-#[path = "../../../rind/src/test/vectors.rs"]
+#[path = "../../../rind-low/src/test/vectors.rs"]
 mod vectors;

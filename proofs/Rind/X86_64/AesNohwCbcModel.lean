@@ -17,7 +17,7 @@ iteration and chaining are modelled here. The packing, rounds and
 unpacking are the translated Rust. See `UPSTREAM.md`, “Aeneas cannot translate several kinds of Rust”.
 
 ```rust
-    pub(crate) fn cbc_encrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_encrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for block in blocks {
             for (b, p) in block.iter_mut().zip(prev) {
@@ -31,7 +31,7 @@ unpacking are the translated Rust. See `UPSTREAM.md`, “Aeneas cannot translate
         }
     }
 
-    pub(crate) fn cbc_decrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub fn cbc_decrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for chunk in blocks.chunks_mut(BATCH_SIZE) {
             // Copy the ciphertext, which the next block chains from, before

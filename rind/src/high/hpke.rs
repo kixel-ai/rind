@@ -377,7 +377,7 @@ enum Decap {
     XWing(XWingPrivate),
 }
 
-impl low::Zeroable for Decap {}
+crate::zeroable!(Decap => Dh { 0, 1 });
 
 impl DhKem {
     fn pair(&'static self, key: agreement::PrivateKey) -> (Decap, Encap) {
@@ -677,7 +677,7 @@ fn decapsulate<A: kem::Algorithm>(
     ))
 }
 
-impl low::Zeroable for PrivateKey {}
+crate::zeroable!(PrivateKey { key, public });
 
 impl Drop for PrivateKey {
     fn drop(&mut self) {
@@ -743,7 +743,8 @@ enum Encap {
     XWing(XWingPublic),
 }
 
-impl low::Zeroable for Encap {}
+crate::zeroable!(PublicKey { kem, key });
+crate::zeroable!(Encap => Dh { 0, 1 });
 
 impl Encap {
     /// As [`Decap::free`].
@@ -946,7 +947,7 @@ impl Sender {
 
 // All-zero is a valid AEAD key, as `aead::Key`'s drop requires, a valid
 // HMAC key in the exporter's `Prk`, and plain bytes and integers otherwise.
-impl low::Zeroable for Sender {}
+crate::zeroable!(Sender { sealing, exporter });
 
 impl Drop for Sender {
     fn drop(&mut self) {
@@ -1027,7 +1028,7 @@ impl Recipient {
 }
 
 // As `Sender`.
-impl low::Zeroable for Recipient {}
+crate::zeroable!(Recipient { sealing, exporter });
 
 impl Drop for Recipient {
     fn drop(&mut self) {
@@ -1106,7 +1107,7 @@ impl Exporter {
 }
 
 // All-zero is a valid HMAC key in the `Prk`, as its drop requires.
-impl low::Zeroable for Exporter {}
+crate::zeroable!(Exporter { secret, suite_id });
 
 impl Drop for Exporter {
     fn drop(&mut self) {
@@ -1126,6 +1127,12 @@ struct Sealing {
     base_nonce: [u8; NONCE_LEN],
     seq: u64,
 }
+
+crate::zeroable!(Sealing {
+    key,
+    base_nonce,
+    seq
+});
 
 impl Sealing {
     /// Returns the current nonce and the counter to commit on success.

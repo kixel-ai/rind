@@ -284,7 +284,7 @@ class Mul16(unittest.TestCase):
         mul16 function they call, each copy of one by its own section, and
         rejects a branch on a secret in any."""
         blocks, tag = cv.BRANCH_ROOTS
-        helper = "rind::low::generic::mul16::mul16"
+        helper = "rind_low::low::generic::mul16::mul16"
         planted = "lw a1, 0(a0)\nandi a1, a1, 1\naddi a1, a1, -1\nbnez a1, 0x14\nmv a1, a2\nret"
 
         class Stub:

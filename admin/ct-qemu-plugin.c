@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 //
 // The qemu plugin `admin/ct-qemu` traces with, in qemu-arm, qemu-aarch64,
-// or qemu-loongarch64. Between the marks `rind/src/low/ct_qemu.rs`
+// or qemu-loongarch64. Between the marks `rind-low/src/low/ct_qemu.rs`
 // executes, it writes to `out` the address of every instruction and memory access each thread
 // makes, as 12-byte records of a kind (`I`, `R`, or `W`), a size in bytes,
 // two zero bytes, and a little-endian 64-bit address. Values are left out,

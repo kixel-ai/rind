@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates mlkem-native's code under rind/src/low/aarch64/mlkem_native.
+"""Regenerates mlkem-native's code under rind-low/src/low/aarch64/mlkem_native.
 
 Usage: admin/import-mlkem-native <mlkem-native checkout at REV>
 
@@ -23,7 +23,7 @@ import sys
 REV = "e03f864b922a3162f31f32d62b49080a4ad9919c"
 
 SOURCE = "mlkem/src/native/aarch64/src"
-OUT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low", "aarch64", "mlkem_native")
+OUT = os.path.join(os.path.dirname(__file__), "..", "rind-low", "src", "low", "aarch64", "mlkem_native")
 
 # Its decompression too measured within 10 ns a polynomial of rind's proven
 # Rust on Apple's M5, so rind keeps the Rust.

@@ -29,12 +29,12 @@ open rind.x86_64.aes
 /-- The cell holds no context, as `LazyVgKey::with` leaves it:
 
 ```rust
-pub(crate) struct LazyVgKey {
+pub struct LazyVgKey {
     ctx: AtomicPtr<VgKey>,
     token: HaveAvx512ForVgAesGcm,
 }
 
-    pub(crate) fn with(token: HaveAvx512ForVgAesGcm) -> Self {
+    pub fn with(token: HaveAvx512ForVgAesGcm) -> Self {
         Self {
             ctx: AtomicPtr::new(ptr::null_mut()),
             token,
@@ -50,7 +50,7 @@ def VgCellEmpty (c : low.x86_64.aes_gcm_vg.LazyVgKey) : Prop :=
 round keys, as `init` stores it and `get` then returns it:
 
 ```rust
-    pub(crate) fn get(&self, key: &HwKey) -> &VgKey {
+    pub fn get(&self, key: &HwKey) -> &VgKey {
         let ctx = self.ctx.load(Ordering::Acquire);
         if !ctx.is_null() {
             // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
@@ -107,7 +107,7 @@ The cache proof shows the call keeps these bytes and writes the powers
 after them:
 
 ```rust
-pub(crate) struct VgKey {
+pub struct VgKey {
     ctx: [u64; 129],
     rounds: usize,
     _token: HaveAvx512ForVgAesGcm,
@@ -160,7 +160,7 @@ def VgCtxOf (key : low.x86_64.aes.HwKey) (vk : low.x86_64.aes_gcm_vg.VgKey) : Pr
 and open bridges use:
 
 ```rust
-    pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+    pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: `self.ctx` is a prepared key context for `self.rounds`
@@ -187,13 +187,7 @@ and open bridges use:
         tag
     }
 
-    pub(crate) fn open(
-        &self,
-        nonce: &[u8; 12],
-        aad: &[u8],
-        inout: &mut [u8],
-        tag: &[u8; 16],
-    ) -> bool {
+    pub fn open(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8], tag: &[u8; 16]) -> bool {
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: as in `seal`, with `tag` 16 readable bytes.
         let valid = unsafe {

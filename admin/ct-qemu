@@ -48,20 +48,30 @@ def qemu(target):
     return ["setarch", platform.machine(), "-R", QEMU[target], "-cpu", "max"]
 
 
+# The crates whose unit tests hold harnesses: rind's run the public API, and
+# rind-low's the routines that need its private items.
+CRATES = ["rind", "rind_low"]
+
+
 def build(target):
+    """The unit test binary of each crate in `CRATES`, in that order."""
     out = subprocess.run(
-        ["cargo", "test", "-p", "rind", "--lib", "--release", "--no-run"]
+        ["cargo", "test", "-p", "rind", "-p", "rind-low", "--lib", "--release", "--no-run"]
         + ["--target", target, "--message-format=json-render-diagnostics"],
         stdout=subprocess.PIPE,
         check=True,
         encoding="utf-8",
     ).stdout
+    exes = {}
     for line in out.splitlines():
         js = json.loads(line)
         if js.get("reason") == "compiler-artifact" and js.get("executable"):
-            if js["target"]["name"] == "rind":
-                return js["executable"]
-    sys.exit("ct-qemu: no rind test binary")
+            if js["target"]["name"] in CRATES:
+                exes[js["target"]["name"]] = js["executable"]
+    missing = [c for c in CRATES if c not in exes]
+    if missing:
+        sys.exit("ct-qemu: no {} test binary".format(", ".join(missing)))
+    return [exes[c] for c in CRATES]
 
 
 def tests(target, exe, filter):
@@ -154,13 +164,12 @@ def main():
     if target not in QEMU or len(args) > 1:
         sys.exit("usage: admin/ct-qemu [--target {}] [filter]".format("|".join(QEMU)))
     filter = args[0] if args else ""
-    exe = build(target)
-    names = tests(target, exe, filter)
-    if all(is_planted(n) for n in names):
+    runs = [(exe, name) for exe in build(target) for name in tests(target, exe, filter)]
+    if all(is_planted(name) for _, name in runs):
         sys.exit("ct-qemu: no ct_qemu test matches {!r}".format(filter))
 
     failed = False
-    for name in names:
+    for exe, name in runs:
         with tempfile.TemporaryDirectory() as tmp:
             diff, records = compare(target, exe, name, tmp, plugin)
         planted = is_planted(name)

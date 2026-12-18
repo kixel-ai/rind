@@ -11,6 +11,8 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 /// It is not wiped on drop: `agreement::PrivateKey` wipes it.
 pub(crate) struct PrivateKey([u64; 4]);
 
+crate::zeroable!(PrivateKey { 0 });
+
 impl PrivateKey {
     const BYTES: usize = 32;
 
@@ -125,6 +127,8 @@ impl PublicKey {
 ///
 /// It is not wiped on drop: `agreement::SharedSecret` wipes it.
 pub(crate) struct SharedSecret(pub(crate) [u8; 32]);
+
+crate::zeroable!(SharedSecret { 0 });
 
 impl SharedSecret {
     /// Extract the bytes of this shared secret.

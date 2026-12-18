@@ -132,8 +132,7 @@ impl Drop for DecapKey {
     }
 }
 
-// Words and bytes, and ML-KEM's key, which is wiped the same way.
-impl low::Zeroable for DecapKey {}
+crate::zeroable!(DecapKey { x, pk_x, mlkem });
 
 /// An X-Wing encapsulation key.
 #[doc(hidden)]
@@ -145,6 +144,8 @@ pub struct EncapKey {
     /// `pk_M`, checked, and decoded where rind's encryption runs.
     mlkem: mlkem::EncapKey<MlKem768>,
 }
+
+crate::zeroable!(EncapKey { bytes, pk_x, mlkem });
 
 impl EncapKey {
     /// Wipes and frees the decoded form of ML-KEM's key, so that a key

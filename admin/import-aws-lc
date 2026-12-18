@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates the aws-lc assembly under rind/src/low/*/aws_lc.
+"""Regenerates the aws-lc assembly under rind-low/src/low/*/aws_lc.
 
 Usage: admin/import-aws-lc <aws-lc checkout at REV>
 
@@ -69,7 +69,7 @@ import sys
 
 REV = "3368c472b359e47089b28c3d66937eb55bcbe75e"
 
-ROOT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low")
+ROOT = os.path.join(os.path.dirname(__file__), "..", "rind-low", "src", "low")
 
 # ARM mode, little-endian, built for ARMv7 with the ARMv8 routines kept, as
 # aws-lc builds them for 32-bit Android and Linux.
@@ -388,7 +388,7 @@ IMPORTS_64 = [
     },
     # The routines aws-lc's `bn_mul_mont` picks from, by width and CPU, but
     # its `bn_sqr8x_mont`, which rind replaces with its structured copies,
-    # `rind/src/low/x86_64/sqr8x_mont.s` and `sqrx8x_mont.s`.
+    # `rind-low/src/low/x86_64/sqr8x_mont.s` and `sqrx8x_mont.s`.
     {
         "arch": "x86_64",
         "source": "x86_64-mont.S",
@@ -413,7 +413,7 @@ IMPORTS_64 = [
         "routines": ["bn_power5", "bn_powerx5"],
         "entries": {"bn_power5": "bn_power5_nohw"},
         # rind's structured copies, which `proofs/Rind/X86_64/Sqr8xInternal.lean`
-        # and `Sqrx8xInternal.lean` prove, in `rind/src/low/x86_64/sqr8x_internal.s`
+        # and `Sqrx8xInternal.lean` prove, in `rind-low/src/low/x86_64/sqr8x_internal.s`
         # and `sqrx8x_internal.s`.
         "owned": ["bn_sqr8x_internal", "bn_sqrx8x_internal"],
         "carries": {
@@ -558,7 +558,7 @@ IMPORTS_64 = [
         "routines": ["chacha20_poly1305_open", "chacha20_poly1305_seal"],
         "copied": ["chacha20_poly1305_open", "chacha20_poly1305_seal"],
         # rind's structured copy, which `proofs/Rind/X86_64/PolyHashAdProof.lean`
-        # proves, in `rind/src/low/x86_64/poly_hash_ad.s`, which the copies inline.
+        # proves, in `rind-low/src/low/x86_64/poly_hash_ad.s`, which the copies inline.
         "owned": ["poly_hash_ad_internal"],
         "labels": ["process_extra_in_trailer"],
         "carries": {

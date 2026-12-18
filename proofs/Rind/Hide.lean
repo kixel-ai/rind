@@ -12,7 +12,7 @@ as `admin/prove` checks against the source: the assembly is empty, so it
 returns its input, as `black_box` does on WebAssembly and under Miri.
 
 ```rust
-pub(crate) fn hide(mut v: u32) -> u32 {
+pub fn hide(mut v: u32) -> u32 {
     // SAFETY: the assembly is empty, so it reads, writes, and clobbers
     // nothing but returns `v` in the register it took it in.
     unsafe {
@@ -21,7 +21,7 @@ pub(crate) fn hide(mut v: u32) -> u32 {
     v
 }
 
-pub(crate) fn hide(v: u32) -> u32 {
+pub fn hide(v: u32) -> u32 {
     core::hint::black_box(v)
 }
 

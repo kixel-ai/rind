@@ -132,6 +132,8 @@ impl PssSalt {
 #[derive(Clone, Debug)]
 pub(crate) struct VerifyingKey(rsa_pub::RsaPublicKey);
 
+crate::zeroable!(VerifyingKey { 0 });
+
 impl VerifyingKey {
     /// Loads an RSA public key from its big-endian modulus and exponent.
     ///
@@ -217,7 +219,7 @@ impl VerifyingKey {
         )]
         let public_modulus = match self.0.modulus().to_bytes_asn1(&mut buffer) {
             Ok(bytes) => bytes,
-            Err(err) => return Err(err),
+            Err(err) => return Err(err.into()),
         };
         let public_exponent = self.0.e.to_be_bytes();
 

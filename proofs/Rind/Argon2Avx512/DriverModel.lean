@@ -11,7 +11,7 @@ Each aligned load or store moves eight words. The array indices and updates
 inside both round functions are part of the extraction.
 
 ```rust
-pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+pub unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 16, so the 64 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
     let load = |block: *const Argon2Block, i: usize| unsafe {

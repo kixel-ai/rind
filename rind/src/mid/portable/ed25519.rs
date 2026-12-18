@@ -10,11 +10,6 @@ use crate::low;
 use crate::mid::edwards25519;
 use crate::mid::sha2::Sha512Context;
 
-// Both are plain integer arrays in every dalek backend, so all zeroes is a
-// value they can hold.
-impl low::Zeroable for Scalar {}
-impl low::Zeroable for EdwardsPoint {}
-
 pub(crate) struct SigningKey {
     seed: [u8; 32],
     s: Scalar,
@@ -112,6 +107,8 @@ pub(crate) struct VerifyingKey {
     bytes: [u8; 32],
     point: EdwardsPoint,
 }
+
+crate::zeroable!(VerifyingKey { bytes, point });
 
 impl VerifyingKey {
     /// Decodes `bytes`, refusing an encoding that is off the curve or not

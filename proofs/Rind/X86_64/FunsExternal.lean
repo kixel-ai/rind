@@ -297,7 +297,8 @@ cannot translate, so this models it: it returns, leaving the zeros `wiped`
 stands for. `admin/prove` fails unless this quote is still that Rust:
 
 ```rust
-pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
+pub fn zeroise<T: Zeroable>(v: &mut [T]) {
+    let () = T::ZERO_VALID;
     // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
     // makes all-zero bytes a valid `T`.
     unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };
@@ -661,7 +662,7 @@ opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
 `admin/assembly-wrapper-bindings` checks the dispatch and both System V calls.
 
 ```rust
-pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
+pub fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
     match HaveBmi2Adx::check() {
         Some(token) => affinex_call(p1, p2, token),
         None => affine_call(p1, p2),

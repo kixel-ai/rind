@@ -29,7 +29,7 @@ quote-checked fiat-crypto Coq contracts in
 `SigningKey.from_seed_spec`, `SigningKey.sign_spec`, and `VerifyingKey.verify_spec`
 take `IfmaDispatchValid`, which `IfmaDispatchValid_of_portable` discharges for
 the portable fallback and whose AVX-512 IFMA kernels are modeled and
-quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
+quote-checked against `rind-low/src/low/x86_64/curve448_ifma.rs` in
 `Rind.X86_64.Curve448Ifma`.
 -/
 

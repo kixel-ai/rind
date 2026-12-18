@@ -53,7 +53,7 @@ out: 256 bytes of key context, 128 bytes of powers and an eight-byte count:
 ```rust
 #[derive(Clone)]
 #[repr(C, align(64))]
-pub(crate) struct VgKey {
+pub struct VgKey {
     ctx: [u64; 49],
     token: HaveCryptoExt,
 }
@@ -306,7 +306,7 @@ theorem vg_open_spec (vk : low.aarch64.aes_gcm_vg.VgKey) (kw : List (BitVec 32))
 /- Cache lookup and the two callers that use the powers.
 
 ```rust
-    pub(crate) fn get(&self, key: &AesKey192) -> &VgKey {
+    pub fn get(&self, key: &AesKey192) -> &VgKey {
         let ctx = self.ctx.load(Ordering::Acquire);
         if !ctx.is_null() {
             // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
@@ -339,7 +339,7 @@ theorem vg_open_spec (vk : low.aarch64.aes_gcm_vg.VgKey) (kw : List (BitVec 32))
 
 const ROUNDS: usize = 12;
 
-    pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+    pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: `new` prepared `self.ctx` for ROUNDS rounds. Source and
@@ -364,13 +364,7 @@ const ROUNDS: usize = 12;
         tag
     }
 
-    pub(crate) fn open(
-        &self,
-        nonce: &[u8; 12],
-        aad: &[u8],
-        inout: &mut [u8],
-        tag: &[u8; 16],
-    ) -> bool {
+    pub fn open(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8], tag: &[u8; 16]) -> bool {
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: as in `seal`, with `tag` 16 readable bytes.
         let valid = unsafe {

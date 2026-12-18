@@ -74,6 +74,8 @@ impl fmt::Debug for Salt {
 #[derive(Clone)]
 pub struct Prk(hmac::Key);
 
+crate::zeroable!(Prk { 0 });
+
 impl Prk {
     /// Takes `bytes` as a pseudorandom key for `algorithm`, skipping
     /// HKDF-Extract, as when a protocol's key schedule hands one over.

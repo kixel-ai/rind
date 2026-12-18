@@ -133,9 +133,9 @@ def vg_text(vg, arch):
 
 
 def vendored(arch):
-    """The routines under `rind/src/low/<arch>/vg/`; its other files are tables."""
+    """The routines under `rind-low/src/low/<arch>/vg/`; its other files are tables."""
     out = {}
-    for path in sorted((ROOT / "rind/src/low" / arch / "vg").glob("vg_*.rs")):
+    for path in sorted((ROOT / "rind-low/src/low" / arch / "vg").glob("vg_*.rs")):
         if re.search(rf"\bfn {path.stem}\b", path.read_text()):
             out[path.stem] = path
     return out

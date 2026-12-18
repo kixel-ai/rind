@@ -23,36 +23,41 @@ features = ["zeroize"]
 # program names it, and so has no feature.
 default = ["ml-dsa", "slh-dsa"]
 # ML-DSA (FIPS 204): `rind::ml_dsa` and the `rind::KeyPair` variants.
-ml-dsa = []
+ml-dsa = ["rind-low/ml-dsa"]
 # SLH-DSA (FIPS 205): `rind::slh_dsa` and the `rind::KeyPair` variants.
-slh-dsa = []
+slh-dsa = ["rind-low/slh-dsa"]
 # zeroize's `ZeroizeOnDrop` on every type that wipes itself on drop.
 zeroize = ["dep:zeroize"]
-__ctgrind = ["dep:crabgrind"]
+__ctgrind = ["rind-low/__ctgrind"]
 
 [dependencies]
 cfg-if = "1"
 getrandom = "0.4"
-crabgrind = { version = "0.4", optional = true }
+# The low layer, released with rind at its version and pinned exactly, so no
+# `cargo update` pairs this rind with another release's.
+rind-low = { version = "=0.6.0", path = "../rind-low", default-features = false }
 zeroize = { version = "1.9", default-features = false, optional = true }
 
-# The portable backend, which armv7 builds on: libcrux's portable Rust, with
-# no C or intrinsics features enabled, and curve25519-dalek's for X25519 and
-# Ed25519. The cfg is build.rs's choice of
-# the arm or portable backend (or portable for aarch64 without NEON), which a
-# manifest cannot read. dalek's features are the ones Beneficial AI
+# The portable backend's Ed25519, over curve25519-dalek, which rind-low's
+# X25519 shares. The cfg is build.rs's choice of the arm or portable backend
+# (or portable for aarch64 without NEON), which a manifest cannot read; it
+# matches rind-low/Cargo.toml's. dalek's features are the ones Beneficial AI
 # Foundation's proofs of it build it with, which `admin/prove dalek` checks:
 # `zeroize` adds a wipe of the ladder's last bit, which those proofs cover.
 [target.'cfg(any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
 curve25519-dalek = { version = "5.1", default-features = false, features = ["alloc", "precomputed-tables", "zeroize"] }
+# What rind-low's portable module calls, for the `rind_charon` build, which
+# compiles that module inside rind; rind-low pulls them in anyway.
 libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
 libcrux-macros = "0.0.4"
 
-# Reads the AArch32 crypto extension's HWCAP2 bits.
+# As rind-low's, for the `rind_charon` build of the arm backend.
 [target.'cfg(all(target_arch = "arm", target_endian = "little", not(rind_portable), any(target_os = "linux", target_os = "android")))'.dependencies]
 libc = { version = "0.2", default-features = false }
 
 [dev-dependencies]
+# What rind's tests drive in rind-low; path-only, so publishing drops it.
+rind-low = { path = "../rind-low", default-features = false, features = ["__test"] }
 # Argon2id's differential tests, since aws-lc-rs has no Argon2.
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # BLAKE2b's differential reference, since aws-lc-rs has no BLAKE2b.
@@ -68,10 +73,6 @@ proptest = { version = "1.5.0", default-features = false, features = ["std", "bi
 ruzstd.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-# Maps the guard pages around the buffers in `low::guard_pages`.
-[target.'cfg(unix)'.dev-dependencies]
-libc = { version = "0.2", default-features = false }
 
 # Private ChaCha20 path tests on aarch64.
 [target.'cfg(target_arch = "aarch64")'.dev-dependencies]
@@ -93,6 +94,8 @@ unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(rind_abi_check)",
   # Distinguishes the AEAD and HMAC KeyType impls in Aeneas.
   "cfg(rind_kdf)",
+  # Compiles rind-low's module inside rind for Charon (`admin/prove`).
+  "cfg(rind_charon)",
   # Lets an optimised build honour `RIND_CPU_DISABLE_*`, for benches and ctgrind.
   "cfg(rind_cpu_disable)",
   # Plants the variable-time operations `admin/ct-vartime` must find.

@@ -29,7 +29,7 @@ open SlhDsaShake
 rotations where the CPU has them, and `false` without AVX2.
 
 ```rust
-pub(crate) fn sha3_keccak4x_shake256<const P: usize>(
+pub fn sha3_keccak4x_shake256<const P: usize>(
     inputs: &[[&[u8]; P]; 4],
     rc: &[u64; 24],
     out: &mut [[u8; 32]; 4],
@@ -43,7 +43,7 @@ pub(crate) fn sha3_keccak4x_shake256<const P: usize>(
     false
 }
 
-pub(crate) fn sha3_keccak4x_shake256<const P: usize>(
+pub fn sha3_keccak4x_shake256<const P: usize>(
     _: HaveAvx2,
     inputs: &[[&[u8]; P]; 4],
     rc: &[u64; 24],
@@ -79,7 +79,7 @@ def keccak4x {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
 `false` without it.
 
 ```rust
-pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
+pub fn sha3_keccak8x_shake256<const P: usize>(
     inputs: &[[&[u8]; P]; 8],
     rc: &[u64; 24],
     out: &mut [[u8; 32]; 8],
@@ -93,7 +93,7 @@ pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
     false
 }
 
-pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
+pub fn sha3_keccak8x_shake256<const P: usize>(
     inputs: &[[&[u8]; P]; 8],
     rc: &[u64; 24],
     out: &mut [[u8; 32]; 8],
@@ -167,11 +167,7 @@ partial_fixpoint
 time, and zero digests past them.
 
 ```rust
-pub(crate) fn sha256_finish_x8(
-    state: &[u32; 8],
-    messages: &[&[u8]],
-    length: [u8; 8],
-) -> [[u8; 32]; 8] {
+pub fn sha256_finish_x8(state: &[u32; 8], messages: &[&[u8]], length: [u8; 8]) -> [[u8; 32]; 8] {
     let mut digests = [[0u8; 32]; 8];
     for (digest, message) in digests.iter_mut().zip(messages) {
         *digest = crate::low::sha256_finish(state, message, length);
@@ -305,11 +301,7 @@ def finishAvx2 (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
 extensions, for two messages or more, and otherwise one at a time.
 
 ```rust
-pub(crate) fn sha256_finish_x8(
-    state: &[u32; 8],
-    messages: &[&[u8]],
-    length: [u8; 8],
-) -> [[u8; 32]; 8] {
+pub fn sha256_finish_x8(state: &[u32; 8], messages: &[&[u8]], length: [u8; 8]) -> [[u8; 32]; 8] {
     match (HaveSha256::check(), HaveAvx2::check()) {
         (None, Some(token)) if messages.len() > 1 => finish_avx2(state, messages, length, token),
         _ => crate::low::generic::sha256x8::sha256_finish_x8(state, messages, length),

@@ -18,6 +18,8 @@ pub(crate) struct Sha3Context<const R: usize, const OUT: usize> {
     sponge: Sponge<R, SHA_PAD_BYTE>,
 }
 
+crate::zeroable!(impl[const R: usize, const OUT: usize] Sha3Context<R, OUT> { sponge });
+
 impl<const R: usize, const OUT: usize> Sha3Context<R, OUT> {
     /// Start a new hash computation.
     pub(crate) const fn new() -> Self {
@@ -586,6 +588,8 @@ pub(crate) struct Sponge<const R: usize, const PAD: u8> {
     /// The bytes of the current block absorbed so far, under `R`.
     used: usize,
 }
+
+crate::zeroable!(impl[const R: usize, const PAD: u8] Sponge<R, PAD> { s, used });
 
 impl<const R: usize, const PAD: u8> Sponge<R, PAD> {
     pub(crate) const fn new() -> Self {

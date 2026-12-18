@@ -87,6 +87,9 @@ pub(crate) struct Sha1Context {
     blockwise: Blockwise<{ Self::BLOCK_SZ }>,
 }
 
+crate::zeroable!(Sha1State { h, nblocks });
+crate::zeroable!(Sha1Context { state, blockwise });
+
 impl Sha1Context {
     /// Start a new SHA1 hash computation.
     pub(crate) const fn new() -> Self {

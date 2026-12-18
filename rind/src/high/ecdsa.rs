@@ -28,6 +28,9 @@ pub(crate) struct EncodedPoint {
     len: usize,
 }
 
+crate::zeroable!(impl[C: Curve] SigningKey<C> { private_key, public_key });
+crate::zeroable!(EncodedPoint { bytes, len });
+
 impl Default for EncodedPoint {
     fn default() -> Self {
         Self {
@@ -381,6 +384,8 @@ impl<C: Curve> SigningKey<C> {
 pub(crate) struct VerifyingKey<C: Curve> {
     public_key: C::PublicKey,
 }
+
+crate::zeroable!(impl[C: Curve] VerifyingKey<C> { public_key });
 
 impl<C: Curve> Clone for VerifyingKey<C>
 where

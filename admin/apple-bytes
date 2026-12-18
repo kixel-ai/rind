@@ -125,7 +125,7 @@ def routines():
     # in its own extension of VG's models.
     with open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")) as f:
         proven = f.read()
-    paths = re.findall(r'\bpath := "(rind::low::(\w+)::[\w:]+)"', proven)
+    paths = re.findall(r'\bpath := "(rind_low::low::(\w+)::[\w:]+)"', proven)
     if not paths:
         sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven.lean names no function")
     for path, arch in paths:
@@ -134,14 +134,14 @@ def routines():
         kind = "block" if "::cpu::zero_bytes" in path else "naked"
         found.setdefault((arch, path), (arch, kind, path, path.rsplit("::", 1)[1]))
     # Inline rewrites must already be in prove-bytes' s2n block inventory.
-    for path, arch in re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', proven):
+    for path, arch in re.findall(r'\bblockPath := "(rind_low::low::(\w+)::[\w:]+)"', proven):
         if (arch, path) not in found or found[arch, path][1] != "block":
             sys.exit(f"admin/apple-bytes: {path} missing from the asm! block inventory")
     # Lean's inline block proofs can also be the only registration of a block.
-    for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
+    for path, arch in re.findall(r'\("(rind_low::low::(\w+)::[\w:]+)",', proven):
         found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))
-    statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
-    inline = re.findall(r'\bstaticPath := "(rind::low::(\w+)::[\w:]+)"', proven)
+    statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind_low::low::\w+::[\w:]+)"', proven)]
+    inline = re.findall(r'\bstaticPath := "(rind_low::low::(\w+)::[\w:]+)"', proven)
     if len(inline) != proven.count("staticPath :="):
         sys.exit("admin/apple-bytes: cannot parse an inline static in Proven.lean")
     statics += [(arch, path) for path, arch in inline]
@@ -154,25 +154,29 @@ def routines():
 def vg_routines(arch, linux_idx):
     """Every naked function rind imports from pyca/verified-garbage, which
     `admin/vg-bytes` checks in the Linux build only."""
-    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind::low::{arch}::vg::(\w+::)?vg_\w+$", path))
+    return sorted((arch, "naked", path, path.rsplit("::", 1)[1]) for path in linux_idx if re.search(rf"^rind_low::low::{arch}::vg::(\w+::)?vg_\w+$", path))
 
 
 def build(triple):
     """Builds rind's release library for `triple`, as `admin/prove` does for
-    Linux, and extracts its codegen units to `<out>/asm/<triple>-units`."""
+    Linux, and extracts the codegen units of rind and rind-low, which holds
+    the assembly, to `<out>/asm/<triple>-units`. The flags go through
+    RUSTFLAGS, which reaches rind-low too, as `cargo rustc`'s reach only rind."""
+    flags = " ".join(f for f in (os.environ.get("RUSTFLAGS", ""), "--emit=asm -C codegen-units=16") if f)
     out = subprocess.run(
-        ["cargo", "rustc", "-q", "-p", "rind", "--lib", "--release", "--target", triple, "--target-dir", os.path.join(OUT, "asm"),
-         "--message-format=json-render-diagnostics", "--", "--emit=asm", "-C", "codegen-units=16"],
-        cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
-    rlibs = [f for line in out.splitlines() for m in [json.loads(line)]
-             if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "rind" and "lib" in m["target"]["kind"]
-             for f in m["filenames"] if f.endswith(".rlib")]
-    if len(rlibs) != 1:
-        sys.exit(f"admin/apple-bytes: cargo reported {len(rlibs)} rind rlibs for {triple}")
+        ["cargo", "build", "-q", "-p", "rind", "--lib", "--release", "--target", triple, "--target-dir", os.path.join(OUT, "asm"),
+         "--message-format=json-render-diagnostics"],
+        cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True, env=dict(os.environ, RUSTFLAGS=flags)).stdout
     units = os.path.join(OUT, "asm", f"{triple}-units")
     shutil.rmtree(units, ignore_errors=True)
     os.makedirs(units)
-    subprocess.run([os.path.join(tools_dir(), "llvm-ar"), "x", "--output", units, rlibs[0]], check=True)
+    for name in ("rind", "rind_low"):
+        rlibs = [f for line in out.splitlines() for m in [json.loads(line)]
+                 if m.get("reason") == "compiler-artifact" and m["target"]["name"] == name and "lib" in m["target"]["kind"]
+                 for f in m["filenames"] if f.endswith(".rlib")]
+        if len(rlibs) != 1:
+            sys.exit(f"admin/apple-bytes: cargo reported {len(rlibs)} {name} rlibs for {triple}")
+        subprocess.run([os.path.join(tools_dir(), "llvm-ar"), "x", "--output", units, rlibs[0]], check=True)
 
 
 def index(triple):

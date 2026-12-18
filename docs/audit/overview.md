@@ -97,8 +97,8 @@ rind began as a copy of [Graviola](https://github.com/ctz/graviola) and no
 longer tracks it. [ALGORITHMS.md's Sources section](../../ALGORITHMS.md#sources)
 names every source of rind's code, Graviola and rind itself among them, and
 says what rind takes from each, under which license, and what of it is
-formally verified. Each file under `rind/src` names its license in an SPDX
-comment, which `admin/scan-license` checks, and [LICENSE](../../LICENSE) holds
+formally verified. Each file under `rind/src` and `rind-low/src` names its
+license in an SPDX comment, which `admin/scan-license` checks, and [LICENSE](../../LICENSE) holds
 every copied source's text.
 
 The pins, as `admin/audit` renders them from the files that hold them, so
@@ -135,6 +135,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
 | libcrux-macros | 0.0.4 | `Cargo.lock` | the loop macro in that ChaCha20 setup |
+| rind-low | rind's version | `rind/Cargo.toml` | its own low layer: each backend's assembly, intrinsics and low-level arithmetic |
 <!-- admin/audit pins: end -->
 
 Code taken once, with no importer to rerun, carries no machine-readable pin:
@@ -152,7 +153,7 @@ How copied code is regenerated and checked:
 - `admin/import-aws-lc`, `admin/import-boringssl`, `admin/import-openssl`,
   `admin/import-hacl`, `admin/import-vg`, and `admin/import-mlkem-native`
   fetch their upstream at its `REV` and write its assembly under
-  `rind/src/low` as Rust naked functions or `global_asm!`.
+  `rind-low/src/low` as Rust naked functions or `global_asm!`.
 - `admin/parse-asm` transliterates s2n-bignum's assembly, from rind's fork
   in `thirdparty/s2n-bignum`, into Rust `asm!`. The fork's
   [RIND.md](../../thirdparty/s2n-bignum/RIND.md) lists every file that differs
@@ -222,7 +223,7 @@ establishes, and what it does not:
   Linux target rind builds for divisions and floating point, against an
   allowlist of public operands. On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
-  that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
+  that has not entered `rind_low::low::Mcdt`, the mitigation, or has left it; on
   32-bit x86 and the portable backend,
   that every call enters it is unchecked. It takes the integer multiplier to
   run in constant time, and on x86 it refuses `vsha512*`.
@@ -282,9 +283,9 @@ establishes, and what it does not:
   panics, no LTO) of
   `drop_in_place` for `agreement::PrivateKey`, `agreement::SharedSecret`,
   `hmac::Key` and `ed25519::KeyPair`, including field drops and padding.
-- **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
-  slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
-  AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
+- **Bounds**: `low::guard_pages` and `rind-tests/tests/it/guard_pages.rs` run
+  each kernel that takes a caller's slice against `PROT_NONE` pages, at lengths
+  up to 1100 bytes and, for the AEADs, 2000 to 2600, on Unix. They are the only bounds check on the assembly
   valgrind cannot run, since AddressSanitizer, nightly in `sanitizers`, does not
   instrument assembly.
 - **Calling convention**: In `abi-check`, `low::abi` calls every assembly routine through a
@@ -304,7 +305,7 @@ establishes, and what it does not:
   unless `admin/coverage.allow` says why, and on a file whose uncovered
   regions, branches, or monomorphization gaps rise past
   `admin/coverage.baseline`, which leaves out the regions and branches of
-  rind's backends (`rind/src/low/`), as they vary with the runner's CPU;
+  rind's backends (`rind-low/src/low/`), as they vary with the runner's CPU;
   fuzzing doesn't count.
 - **Adapter fuzz targets**, for rind-rustls, rind-dimpl, and rind-str0m,
   feed a hostile peer's bytes and whole handshakes edited in flight, against
@@ -420,13 +421,15 @@ counts out, since nearly every change to `low` moves them:
 <!-- admin/audit unsafe: begin -->
 | Area | What it is | What justifies it |
 |---|---|---|
-| `rind/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
-| `rind/src/low/aarch64` | the same | the same |
-| `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
-| `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
-| `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
-| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| `rind-low/src/low/x86_64` | `asm!`, naked functions, and intrinsics | [`rind::doc::inline_assembly_safety`](../../rind-low/src/low/inline_assembly_safety.rs), with the calling-convention, bounds, and `admin/prove bytes` checks above |
+| `rind-low/src/low/aarch64` | the same | the same |
+| `rind-low/src/low/arm` | `global_asm!` and the calls into it | the same |
+| `rind-low/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
+| `rind-low/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
+| other `rind-low/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| `rind-low/src/test/guarded.rs` | the guard page tests' `mmap`ed buffers, which `rind-tests` includes by path | test code, with its `SAFETY:` comments |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
+| `rind/src/test/binsec.rs` | the BINSEC harness's call to rind-low's CPU check override | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 <!-- admin/audit unsafe: end -->
 

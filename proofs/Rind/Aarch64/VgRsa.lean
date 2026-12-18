@@ -16,7 +16,7 @@ unless this quote of its Rust, whose length check
 ```rust
 const MAX_WORDS: usize = 128;
 
-    pub(crate) fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
+    pub fn precompute(self, pre: &mut [u64], n: &[u8]) -> bool {
         let k = n.len();
         let w = k.div_ceil(8);
         if !(64..=MAX_WORDS * 8).contains(&k) || pre.len() != 2 * w {

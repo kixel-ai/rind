@@ -298,7 +298,7 @@ impl RsaPrivateKey {
             return Err(Error::Fault);
         }
         // As wide as `n`, without reading `m`'s value.
-        RsaPosIntModN::from_secret_bytes(&m[..k])
+        Ok(RsaPosIntModN::from_secret_bytes(&m[..k])?)
     }
 
     /// The CRT by pyca/verified-garbage's IFMA routine and by rind's, where

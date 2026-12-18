@@ -18,7 +18,7 @@ pub(crate) struct RsaPublicKey {
 }
 
 // Every field is words, a length, or an integer, all valid at zero.
-impl low::Zeroable for RsaPublicKey {}
+crate::zeroable!(RsaPublicKey { pre, bits, e, n0 });
 
 impl RsaPublicKey {
     /// The key of the big-endian modulus `n`, which may have leading zero
@@ -222,7 +222,7 @@ impl RsaPublicKey {
         let mut m = [0u8; MAX_PUBLIC_MODULUS_BYTES];
         self.public_ifma(ifma, &mut m[..k], &x[..k])?;
         // As wide as `n`, without reading `m`'s value.
-        RsaPosInt::from_secret_bytes(&m[..k])
+        Ok(RsaPosInt::from_secret_bytes(&m[..k])?)
     }
 
     /// Writes `x^e mod n` to `out` by pyca/verified-garbage's routine, which

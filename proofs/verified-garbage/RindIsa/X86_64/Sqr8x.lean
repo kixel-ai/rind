@@ -27,7 +27,7 @@ at `t`'s end, `rbp` `np`, and `r9` `-8 num`, from which its caller
 subtracts `np` and selects.
 
 aws-lc's text leaves its reduction's tail loop from its middle, which VG's
-structured `Code` cannot. This copy, `rind/src/low/x86_64/sqr8x_internal.s`,
+structured `Code` cannot. This copy, `rind-low/src/low/x86_64/sqr8x_internal.s`,
 is aws-lc's instructions in this structure, which `layout` lays out: each
 loop tests at its bottom, the tail loop running its head once before it.
 Instructions aws-lc writes as bytes are spelled out, and its padding

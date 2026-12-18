@@ -1,6 +1,6 @@
 # The map admin/test-scope scopes `just check`'s rind tests with.
 #
-# [families]: each family's names. A file under rind/src/{low,mid,high}/
+# [families]: each family's names. A file under rind/src/{mid,high}/ or rind-low/src/low/
 # belongs to every family one of its names matches: its directories below
 # that layer and its file name up to the first dot, each matched whole. A
 # file no family names is shared, and a diff that changes one runs every test.
@@ -189,6 +189,7 @@ symmetric = ["aes", "chacha", "hash"]
 "cctv::" = ["curve25519"]
 "cpu::" = ["shared"]
 "debug::" = ["shared"]
+"guard_pages::" = ["shared"]
 "wycheproof::hkdf_tests" = ["hash"]
 "wycheproof::hmac_tests" = ["hash", "sha3"]
 "wycheproof::pbkdf2_tests" = ["hash"]

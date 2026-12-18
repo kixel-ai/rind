@@ -4,7 +4,7 @@
 # An entry that does not match what is found fails the scan.
 
 [[public]]
-function = "rind::low::posint::mul_word_mod"
+function = "rind_low::low::posint::mul_word_mod"
 why = "Divides by the top word of a public RSA modulus, for `PosInt::pub_montifier`."
 [public.holds]
 "x86_64-unknown-linux-gnu" = "calls __udivti3"

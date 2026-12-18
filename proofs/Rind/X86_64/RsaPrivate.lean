@@ -781,8 +781,9 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
   have hs15v : beNat s15.val = keyRsasp1 key (wordsNat (lowWords c c.used)) := by
     rw [hs15, Array.val_to_slice, hback back9 s14 k.val hs9b hs14l (by simp; omega), ← vg_os2ip_map_bv, hs14]
     exact vg_os2ip_i2osp _ _ (lt_trans hS hNk)
-  apply WP.spec_mono (from_secret_bytes_spec s15 (by rw [hs15l]; omega))
+  apply WP.spec_bind (from_secret_bytes_spec s15 (by rw [hs15l]; omega))
   rintro r ⟨m, rfl, hmu, hmv'⟩
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, WP.spec_ok]
   refine ⟨?_, by rw [hmv', hs15v]⟩
   rw [UScalar.eq_equiv, hmu, hs15l, hkv, octetLen]
   omega

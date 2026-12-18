@@ -64,18 +64,18 @@ an imported `.s` file; `admin/regenerate` fails if it differs from what the
 importer writes at its pin, so a reviewer reads the importer and its pin
 ([docs/audit/overview.md's Provenance](overview.md#provenance)), not the output. rind's
 structured copy of aws-lc's aarch64 ChaCha20-Poly1305
-(`rind/src/low/aarch64/chacha20poly1305/`) is hand-written: no importer
+(`rind-low/src/low/aarch64/chacha20poly1305/`) is hand-written: no importer
 writes it. So are its x86_64 structured copies of aws-lc's
 `poly_hash_ad_internal` (`poly_hash_ad.s`) and 8x square
 (`sqr8x_mont.s`, `sqr8x_internal.s`, `sqrx8x_mont.s`, and
-`sqrx8x_internal.s`, in `rind/src/low/x86_64/`). rind's structured copies of aws-lc's x86_64 seal and open, AVX2 and SSE4.1
-(`rind/src/low/x86_64/chacha20poly1305/`), are generated, by
+`sqrx8x_internal.s`, in `rind-low/src/low/x86_64/`). rind's structured copies of aws-lc's x86_64 seal and open, AVX2 and SSE4.1
+(`rind-low/src/low/x86_64/chacha20poly1305/`), are generated, by
 `admin/chacha20poly1305-x86/generate`, which a reviewer reads with the Lean
 programs it also writes, and which fails if the aws-lc text it copies
 changes. So are rind's structured copies of BoringSSL's AVX2 and AVX-512 AES-GCM update
-kernels (`rind/src/low/x86_64/aes_gcm_vaes/`), by
+kernels (`rind-low/src/low/x86_64/aes_gcm_vaes/`), by
 `admin/aes-gcm-x86/generate`. Hand-written lines include each file's inline unit tests. Tests under `rind-tests/tests` and
-`rind/src/test`, vectors, fuzz targets, and tooling are not counted, since
+`rind/src/test` and `rind-low/src/test`, vectors, fuzz targets, and tooling are not counted, since
 they are not what ships. The Lean split is by file name, from
 [`proofs/README.md`'s layout](../../proofs/README.md#layout), and is a reading aid:
 the trust base's own list, [`proofs/README.md#trust-base`](../../proofs/README.md#trust-base),

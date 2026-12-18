@@ -221,15 +221,15 @@ def wrapper_fails(body, ret, want):
     """Whether a wrapper of `body`, returning `ret`, fails to parse with
     `want`, from a stand-in module under a temporary root."""
     text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
-            f"pub(crate) fn fake(x: &[u64]) -> {ret} {{\n{body}\n}}\n")
+            f"pub fn fake(x: &[u64]) -> {ret} {{\n{body}\n}}\n")
     root = ha.ROOT
     with tempfile.TemporaryDirectory() as tmp:
-        os.makedirs(os.path.join(tmp, "rind", "src", "low", "x86_64"))
-        with open(os.path.join(tmp, "rind", "src", "low", "x86_64", "fake.rs"), "w") as f:
+        os.makedirs(os.path.join(tmp, "rind-low", "src", "low", "x86_64"))
+        with open(os.path.join(tmp, "rind-low", "src", "low", "x86_64", "fake.rs"), "w") as f:
             f.write(text)
         ha.ROOT = tmp
         try:
-            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake")
+            ha.Wrapper("x86_64", "rind_low::low::x86_64::fake::fake")
         except ha.Untranslatable as e:
             if want in str(e):
                 return False
@@ -375,12 +375,12 @@ def unchecked_fails(decl, want):
             '    unsafe { core::arch::asm!("nop", inout("rdi") x.len() => _) }\n}\n')
     root = ha.ROOT
     with tempfile.TemporaryDirectory() as tmp:
-        os.makedirs(os.path.join(tmp, "rind", "src", "low", "x86_64"))
-        with open(os.path.join(tmp, "rind", "src", "low", "x86_64", "fake.rs"), "w") as f:
+        os.makedirs(os.path.join(tmp, "rind-low", "src", "low", "x86_64"))
+        with open(os.path.join(tmp, "rind-low", "src", "low", "x86_64", "fake.rs"), "w") as f:
             f.write(text)
         ha.ROOT = tmp
         try:
-            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake_unchecked")
+            ha.Wrapper("x86_64", "rind_low::low::x86_64::fake::fake_unchecked")
         except ha.Untranslatable as e:
             if want in str(e):
                 return False
@@ -612,14 +612,14 @@ def armv7_commented_symbols(stmts, base):
 
 def armv7_wrapper_edited(rel, old, new, name, want):
     """A failure check of ARMv7's axiom `name` whose wrapper in
-    `rind/src/low/arm/<rel>` has `old` replaced by `new`."""
+    `rind-low/src/low/arm/<rel>` has `old` replaced by `new`."""
     def check(stmts, base):
         root = ha.ROOT
         with tempfile.TemporaryDirectory() as tmp:
             for n in os.listdir(root):
-                if n != "rind":
+                if n != "rind-low":
                     os.symlink(os.path.join(root, n), os.path.join(tmp, n))
-            arm = os.path.join("rind", "src", "low", "arm")
+            arm = os.path.join("rind-low", "src", "low", "arm")
             shutil.copytree(os.path.join(root, arm), os.path.join(tmp, arm))
             path = os.path.join(tmp, arm, rel)
             with open(path) as f:
@@ -1185,8 +1185,8 @@ def main():
         print("admin/test-hol-axioms: dropped nonoverlap between scalar and point", file=sys.stderr)
         failed = True
     for path, reg in (
-        ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
-        ("rind::low::aarch64::bignum_add_p256::bignum_add_p256", "X3"),
+        ("rind_low::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
+        ("rind_low::low::aarch64::bignum_add_p256::bignum_add_p256", "X3"),
     ):
         init = frees_register(path, reg)
         try:
@@ -1203,7 +1203,7 @@ def main():
     for check in ARMV7_WRAPPERS:
         failed |= check(stmts, base)
     failed |= armv7_commented_symbols(stmts, base)
-    for decl in ("fn", "pub(crate) unsafe fn"):
+    for decl in ("fn", "pub unsafe fn"):
         failed |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.
     w = object.__new__(ha.Wrapper)

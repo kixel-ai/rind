@@ -18,7 +18,7 @@ open Aeneas Aeneas.Std Result rind.spec
         self.0.as_mut_ptr()
     }
 
-    pub(crate) fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
+    pub fn x25519(self, res: &mut [u64; 4], scalar: &[u64; 4], point: &[u64; 4]) {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<512>::new();
         // SAFETY: `res`, `scalar`, and `point` are 32 bytes and `scratch`
@@ -37,7 +37,7 @@ open Aeneas Aeneas.Std Result rind.spec
         // checks itself, as on every other CPU.
     }
 
-    pub(crate) fn x25519_base(self, res: &mut [u64; 4], scalar: &[u64; 4]) {
+    pub fn x25519_base(self, res: &mut [u64; 4], scalar: &[u64; 4]) {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<1024>::new();
         // SAFETY: `res` and `scalar` are 32 bytes and `scratch` 8192,
@@ -53,7 +53,7 @@ open Aeneas Aeneas.Std Result rind.spec
         };
     }
 
-    pub(crate) fn ed25519_key_pair(self, seed: &[u8; 32]) -> ([u8; 64], [u8; 32]) {
+    pub fn ed25519_key_pair(self, seed: &[u8; 32]) -> ([u8; 64], [u8; 32]) {
         let _mcdt = low::Mcdt::enter();
         let (mut expanded, mut public) = ([0u8; 64], [0u8; 32]);
         let mut scratch = Scratch::<1024>::new();
@@ -73,12 +73,7 @@ open Aeneas Aeneas.Std Result rind.spec
         (expanded, public)
     }
 
-    pub(crate) fn ed25519_sign(
-        self,
-        expanded: &[u8; 64],
-        public: &[u8; 32],
-        msg: &[u8],
-    ) -> [u8; 64] {
+    pub fn ed25519_sign(self, expanded: &[u8; 64], public: &[u8; 32], msg: &[u8]) -> [u8; 64] {
         let _mcdt = low::Mcdt::enter();
         let mut out = [0u8; 64];
         let mut scratch = Scratch::<1024>::new();
@@ -101,7 +96,7 @@ open Aeneas Aeneas.Std Result rind.spec
         out
     }
 
-    pub(crate) fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
+    pub fn ed25519_verify(self, public: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
         let _mcdt = low::Mcdt::enter();
         let mut scratch = Scratch::<1024>::new();
         // SAFETY: `public` is 32 bytes, `msg` `msg.len()`, `sig` 64, and

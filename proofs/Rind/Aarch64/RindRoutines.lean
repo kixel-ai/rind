@@ -30,13 +30,13 @@ theorem proven_supported : proven.all (fun x => !callFree x.prog || supportedCod
 
 /-- The functions still outside the lift are exactly VPAES's callers. -/
 example : (proven.filter (!callFree ·.prog)).map (·.path) =
-    ["rind::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key",
-     "rind::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key",
-     "rind::low::aarch64::vpaes_armv8::vpaes_schedule_core",
-     "rind::low::aarch64::vpaes_armv8::vpaes_ctr32_encrypt_blocks",
-     "rind::low::aarch64::vpaes_armv8::vpaes_cbc_encrypt",
-     "rind::low::aarch64::vpaes_armv8::vpaes_encrypt",
-     "rind::low::aarch64::vpaes_armv8::vpaes_decrypt"] := by
+    ["rind_low::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key",
+     "rind_low::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key",
+     "rind_low::low::aarch64::vpaes_armv8::vpaes_schedule_core",
+     "rind_low::low::aarch64::vpaes_armv8::vpaes_ctr32_encrypt_blocks",
+     "rind_low::low::aarch64::vpaes_armv8::vpaes_cbc_encrypt",
+     "rind_low::low::aarch64::vpaes_armv8::vpaes_encrypt",
+     "rind_low::low::aarch64::vpaes_armv8::vpaes_decrypt"] := by
   decide +kernel
 
 /-- Every registered block is call-free. -/
@@ -44,10 +44,10 @@ theorem provenBlocks_callFree : provenBlocks.all (callFree ·.2) := by decide +k
 
 /-- The blocks still outside the lift: `movZero` and register-offset loads. -/
 example : (provenBlocks.filter (!supportedCode ·.2)).map (·.1) =
-    ["rind::low::aarch64::bignum_eq::bignum_eq",
-     "rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt",
-     "rind::low::aarch64::bignum_modadd::bignum_modadd_unchecked",
-     "rind::low::aarch64::bignum_modsub::bignum_modsub_unchecked"] := by
+    ["rind_low::low::aarch64::bignum_eq::bignum_eq",
+     "rind_low::low::aarch64::bignum_cmp_lt::bignum_cmp_lt",
+     "rind_low::low::aarch64::bignum_modadd::bignum_modadd_unchecked",
+     "rind_low::low::aarch64::bignum_modsub::bignum_modsub_unchecked"] := by
   decide +kernel
 
 variable {im : Image} {p r : Addr}

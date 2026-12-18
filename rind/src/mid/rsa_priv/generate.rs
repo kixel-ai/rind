@@ -151,7 +151,7 @@ fn random_prime_one(
 fn candidate(bytes: &mut [u8]) -> Result<MaxPosInt, Error> {
     bytes[0] |= 0xc0;
     bytes[bytes.len() - 1] |= 1;
-    PosInt::from_bytes(bytes)
+    Ok(PosInt::from_bytes(bytes)?)
 }
 
 fn is_prime(

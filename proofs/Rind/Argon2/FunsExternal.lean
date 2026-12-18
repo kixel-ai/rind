@@ -22,7 +22,7 @@ memory, guard, barrier and dispatch quotes against the source.
 ```rust
 impl Argon2Kernel {
     /// G(`x`, `y`).
-    pub(crate) fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
+    pub fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
         let mut out = MaybeUninit::uninit();
         self.compress(x, y, Argon2Out::Set(&mut out));
         // SAFETY: `Set` writes the whole block.
@@ -30,7 +30,7 @@ impl Argon2Kernel {
     }
 }
 
-pub(crate) struct Argon2Memory {
+pub struct Argon2Memory {
     // One reservation per lane, never given a length: `set` says what is
     // initialized. Separate, since one allocation of RFC 9106's first
     // recommendation, 2 GiB, passes `isize::MAX` on 32-bit targets.
@@ -40,7 +40,7 @@ pub(crate) struct Argon2Memory {
     set: Vec<usize>,
 }
 
-    pub(crate) fn new(lanes: usize, lane_len: usize) -> Result<Self, Error> {
+    pub fn new(lanes: usize, lane_len: usize) -> Result<Self, Error> {
         // Built apart from `Self`, so a failed reservation frees the earlier
         // ones without `drop` writing to their untouched pages.
         let mut reserved = Vec::new();
@@ -63,27 +63,27 @@ pub(crate) struct Argon2Memory {
         })
     }
 
-    pub(crate) fn push(&mut self, lane: usize, block: Argon2Block) {
+    pub fn push(&mut self, lane: usize, block: Argon2Block) {
         let column = self.set[lane];
         assert!(column < self.lane_len);
         self.lanes[lane].spare_capacity_mut()[column].write(block);
         self.set[lane] += 1;
     }
 
-    pub(crate) fn block(&self, lane: usize, column: usize) -> &Argon2Block {
+    pub fn block(&self, lane: usize, column: usize) -> &Argon2Block {
         assert!(column < self.set[lane]);
         // SAFETY: the block lies in the lane's reservation, since `set`
         // counts no further than `lane_len`, and is set.
         unsafe { &*self.lanes[lane].as_ptr().add(column) }
     }
 
-    pub(crate) fn prefetch(&self, g: Argon2Kernel, (lane, column): (u32, usize)) {
+    pub fn prefetch(&self, g: Argon2Kernel, (lane, column): (u32, usize)) {
         if let Some(lane) = self.lanes.get(lane as usize) {
             g.prefetch(lane.as_ptr().wrapping_add(column));
         }
     }
 
-    pub(crate) fn compress(
+    pub fn compress(
         &mut self,
         g: Argon2Kernel,
         (lane, column): (usize, usize),
@@ -140,9 +140,18 @@ pub(crate) struct Argon2Memory {
         }
     }
 
-    pub(crate) fn new_secret() -> Self {
+    pub fn new_secret() -> Self {
         let cpu_state = enter_cpu_state();
-        #[cfg(all(test, debug_assertions))]
+        // The lint runs only in a build that does not test this crate, such
+        // as the one rind's tests link.
+        #[cfg(all(any(test, feature = "__test"), debug_assertions))]
+        #[cfg_attr(
+            not(test),
+            expect(
+                clippy::arithmetic_side_effects,
+                reason = "one count per live secret Entry, which the stack bounds far below usize::MAX"
+            )
+        )]
         SECRET_HELD.set(SECRET_HELD.get() + 1);
         #[cfg(all(debug_assertions, not(test), rind_std))]
         #[expect(
@@ -154,6 +163,7 @@ pub(crate) struct Argon2Memory {
         Self {
             secret: true,
             cpu_state,
+            _thread: PhantomData,
             #[cfg(all(
                 rind_backend = "portable",
                 any(target_arch = "x86", target_arch = "x86_64")
@@ -162,31 +172,31 @@ pub(crate) struct Argon2Memory {
         }
     }
 
-    pub(crate) fn assert_held() {
+    pub fn assert_held() {
         #[cfg(all(debug_assertions, not(test), rind_std))]
         assert!(HELD.get() > 0, "computing outside an `Entry`");
     }
 
-pub(crate) fn enter_cpu_state() -> u32 {
+pub fn enter_cpu_state() -> u32 {
     // DOIT: "Data Operand Independent Timing" -- turning this on
     // is under kernel control, because MSRs are privileged.
     // <https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html>
     0
 }
 
-pub(crate) fn enter_cpu_state() -> u32 {
+pub fn enter_cpu_state() -> u32 {
     dit::maybe_enable()
 }
 
-    pub(crate) fn enter() -> Self {
-        Self(enter())
+    pub fn enter() -> Self {
+        Self(enter(), PhantomData)
     }
 
 fn enter() -> Option<u32> {
     if needed() { load() } else { None }
 }
 
-    pub(crate) fn enter() -> Self {
+    pub fn enter() -> Self {
         Self
     }
 
@@ -272,7 +282,7 @@ def low.generic.argon2.Argon2Memory.write (memory : Argon2Memory) (lane column :
     Argon2Memory :=
   { memory with blocks := fun l c => if l = lane ∧ c = column then block else memory.blocks l c }
 
-def low.generic.argon2.Argon2Memory.new (lanes lane_len : Usize) : Result (core.result.Result Argon2Memory error.Error) :=
+def low.generic.argon2.Argon2Memory.new (lanes lane_len : Usize) : Result (core.result.Result Argon2Memory low.LowError) :=
   ok (if low.argon2Allocates lanes lane_len then
       .Ok { lane_len, set := List.replicate lanes.val 0#usize, blocks := low.argon2Unset }
     else .Err .OutOfMemory)

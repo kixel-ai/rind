@@ -33,36 +33,36 @@ wrappers, key packing, loads, stores and both reduction schedules.
 use core::arch::x86_64::*;
 
 use super::cpu::HaveAvx2;
-pub(crate) use crate::low::generic::poly1305::Poly1305;
+pub use crate::low::generic::poly1305::Poly1305;
 use crate::low::generic::poly1305_simd::State;
 
 /// Poly1305 over any length, for a message sealed in pieces.
 // All zeroes is the `Scalar` variant, discriminant 0, of an all-zero
 // `Poly1305`, which `Zeroable` requires to be valid.
 #[repr(u8)]
-pub(crate) enum Unbounded {
+pub enum Unbounded {
     Scalar(Poly1305),
     Avx2(Avx2Poly1305),
 }
 
-impl crate::low::Zeroable for Unbounded {}
+crate::zeroable!(Unbounded => Scalar { 0 });
 
 impl Unbounded {
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
+    pub fn new(key: &[u8; 32]) -> Self {
         match HaveAvx2::check() {
             Some(token) => Self::Avx2(Avx2Poly1305::new(key, token)),
             None => Self::Scalar(Poly1305::new(key)),
         }
     }
 
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
         match self {
             Self::Scalar(p) => p.add_bytes(bytes),
             Self::Avx2(p) => p.add_bytes(bytes),
         }
     }
 
-    pub(crate) fn finish(self) -> [u8; 16] {
+    pub fn finish(self) -> [u8; 16] {
         match self {
             Self::Scalar(p) => p.finish(),
             Self::Avx2(p) => p.finish(),
@@ -70,7 +70,7 @@ impl Unbounded {
     }
 }
 
-pub(crate) struct Avx2Poly1305 {
+pub struct Avx2Poly1305 {
     state: State,
     token: HaveAvx2,
 }
@@ -400,25 +400,25 @@ unsafe fn step_4blocks(
 use core::arch::aarch64::*;
 
 #[cfg(test)]
-pub(crate) use crate::low::generic::poly1305::Poly1305;
+pub use crate::low::generic::poly1305::Poly1305;
 use crate::low::generic::poly1305_simd::State;
 
 /// Poly1305 over any length, for a message sealed in pieces.
-pub(crate) struct Unbounded {
+pub struct Unbounded {
     state: State,
 }
 
-impl crate::low::Zeroable for Unbounded {}
+crate::zeroable!(Unbounded { state });
 
 impl Unbounded {
-    pub(crate) fn new(key: &[u8; 32]) -> Self {
+    pub fn new(key: &[u8; 32]) -> Self {
         Self {
             state: State::new(key),
         }
     }
 
     #[inline]
-    pub(crate) fn add_bytes(&mut self, bytes: &[u8]) {
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
         self.state
             .add_bytes(bytes, |mut p, r4, r8, chunks8, extra4| {
                 // SAFETY: the `aarch64` backend requires NEON at compile time.
@@ -427,7 +427,7 @@ impl Unbounded {
             });
     }
 
-    pub(crate) fn finish(self) -> [u8; 16] {
+    pub fn finish(self) -> [u8; 16] {
         self.state.finish()
     }
 }

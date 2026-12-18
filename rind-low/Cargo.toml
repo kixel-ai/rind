@@ -1,0 +1,89 @@
+[package]
+name = "rind-low"
+# Released with rind at rind's version, which rind pins exactly
+# (`rind-low = "=X.Y.Z"`), so no lockfile pairs one with another's release.
+# Internal: sh/semver.sh and sh/adapter-versions.sh skip it.
+version = "0.6.0"
+edition = "2024"
+repository = "https://github.com/kixel-ai/rind"
+homepage = "https://rind.kixel.me"
+license = "(Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR ISC OR MIT) AND Apache-2.0 AND ISC AND BSD-3-Clause AND MIT"
+description = "rind's assembly and low-level arithmetic; an internal crate of rind, which you should depend on instead"
+keywords = ["crypto"]
+categories = ["cryptography"]
+rust-version.workspace = true
+
+# One target per backend, as rind's.
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu"]
+
+[features]
+# rind's features of the same names turn these on; rind depends on this crate
+# with `default-features = false`.
+default = ["ml-dsa", "slh-dsa"]
+ml-dsa = []
+slh-dsa = []
+__ctgrind = ["dep:crabgrind"]
+# What rind's own tests drive (`low::ct_binsec`, `low::force_vg_contracts`),
+# built with `std` as unit tests are: rind's dev-dependency on this crate turns
+# it on.
+__test = []
+
+[dependencies]
+cfg-if = "1"
+crabgrind = { version = "0.4", optional = true }
+
+# The portable backend, which armv7 builds on: libcrux's portable Rust, with
+# no C or intrinsics features enabled, and curve25519-dalek's for X25519. The
+# cfg is build.rs's choice of the arm or portable backend (or portable for
+# aarch64 without NEON), which a manifest cannot read; rind/Cargo.toml repeats
+# it. dalek's features are the ones Beneficial AI Foundation's proofs of it
+# build it with, which `admin/prove dalek` checks.
+[target.'cfg(any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
+curve25519-dalek = { version = "5.1", default-features = false, features = ["alloc", "precomputed-tables", "zeroize"] }
+libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
+libcrux-macros = "0.0.4"
+
+# Reads the AArch32 crypto extension's HWCAP2 bits.
+[target.'cfg(all(target_arch = "arm", target_endian = "little", not(rind_portable), any(target_os = "linux", target_os = "android")))'.dependencies]
+libc = { version = "0.2", default-features = false }
+
+[dev-dependencies]
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+curve25519-dalek = { version = "5.1", default-features = false, features = ["precomputed-tables"] }
+hex = { version = "0.4", features = ["serde"] }
+num-bigint = "0.5"
+# Without `fork` and `timeout`, which spawn processes wasm cannot.
+proptest = { version = "1.5.0", default-features = false, features = ["std", "bit-set"] }
+# The vector files `src/test/vectors.rs` reads.
+ruzstd.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Maps the guard pages around the buffers in `low::guard_pages`.
+[target.'cfg(unix)'.dev-dependencies]
+libc = { version = "0.2", default-features = false }
+
+# Private ChaCha20 path tests on aarch64.
+[target.'cfg(target_arch = "aarch64")'.dev-dependencies]
+chacha20 = "0.10"
+
+# Portable SHA-256's IRAM compression test compares arbitrary chaining states.
+[target.'cfg(all(not(any(miri, target_family = "wasm")), any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64")))))'.dev-dependencies]
+sha2 = { version = "0.11", default-features = false }
+
+# The differential tests' reference, left out where it cannot build.
+[target.'cfg(not(any(miri, target_family = "wasm")))'.dev-dependencies]
+aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+  "cfg(coverage_nightly)",
+  "cfg(rind_abi_check)",
+  "cfg(rind_kdf)",
+  "cfg(rind_cpu_disable)",
+  "cfg(rind_vartime_planted)",
+  "cfg(rind_portable)",
+  'cfg(curve25519_dalek_bits, values("32", "64"))',
+  'cfg(curve25519_dalek_backend, values("fiat", "serial", "simd", "avx512"))',
+] }

@@ -31,7 +31,7 @@ class Inventory(unittest.TestCase):
     def test_inline_blocks_proved_only_in_lean(self):
         blocks = {path for _, kind, path, _ in ab.routines() if kind == "block"}
         for name in ["ct_compare_16", "ct_compare_bytes"]:
-            self.assertIn(f"rind::low::aarch64::cpu::{name}", blocks)
+            self.assertIn(f"rind_low::low::aarch64::cpu::{name}", blocks)
 
 
 class Policy(unittest.TestCase):
@@ -41,7 +41,7 @@ class Policy(unittest.TestCase):
     def judge(self, rows, state, name="sha512_block_data_order_avx", arch="x86_64", listed=True):
         ab.rows = lambda: rows
         ab.UNCHECKED = {(arch, name): "why"} if listed else {}
-        return ab.judge({(arch, name, "rind::low::" + name): (state, "detail")})
+        return ab.judge({(arch, name, "rind_low::low::" + name): (state, "detail")})
 
     def test_a_matching_routine_passes(self):
         failures, report, counts = self.judge([row("x86_64", "sha512/*", "down to sha512_block_data_order_avx")], "same", listed=False)
@@ -73,7 +73,7 @@ class Policy(unittest.TestCase):
     def test_a_row_naming_the_rust_function_covers_its_upstream_routine(self):
         ab.rows = lambda: [row("x86_64", "rsa2048-pkcs1-sha256-verify", "proofs of bignum_cmp_lt and others")]
         ab.UNCHECKED = {("x86_64", "bignum_lt"): "why"}
-        failures, _, _ = ab.judge({("x86_64", "bignum_lt", "rind::low::x86_64::bignum_cmp_lt::bignum_cmp_lt"): ("differs", "detail")})
+        failures, _, _ = ab.judge({("x86_64", "bignum_lt", "rind_low::low::x86_64::bignum_cmp_lt::bignum_cmp_lt"): ("differs", "detail")})
         self.assertEqual(failures, [("x86_64", "bignum_lt")])
 
     def test_a_name_must_match_whole(self):
@@ -270,9 +270,9 @@ class Symbols(unittest.TestCase):
 
     def test_names_lose_the_crate_hash_llvm_suffix_and_macho_underscore(self):
         raw = "0000000000000000 R __RNvCsB_4rind5ROT16.llvm.123\n                 U _memcpy\n"
-        dem = "0000000000000000 R rind::low::ROT16.llvm.123\n                 U _memcpy\n"
+        dem = "0000000000000000 R rind_low::low::ROT16.llvm.123\n                 U _memcpy\n"
         ab.tool = lambda name, *args: dem if "-C" in args else raw
-        self.assertEqual(ab.demangled.__wrapped__("x86_64-apple-darwin-units/a.o"), {"__RNvCsB_4rind5ROT16.llvm.123": "rind::low::ROT16", "_memcpy": "memcpy"})
+        self.assertEqual(ab.demangled.__wrapped__("x86_64-apple-darwin-units/a.o"), {"__RNvCsB_4rind5ROT16.llvm.123": "rind_low::low::ROT16", "_memcpy": "memcpy"})
         dem = "                 U <impl core::fmt::Debug for rind::Foo>::fmt\n"
         ab.tool = lambda name, *args: dem if "-C" in args else "                 U _RNvXs_4rind\n"
         self.assertEqual(ab.demangled.__wrapped__("l.o"), {"_RNvXs_4rind": "<impl core::fmt::Debug for rind::Foo>::fmt"})
@@ -290,14 +290,14 @@ class Extraction(unittest.TestCase):
         ab.extract = lambda *a: None
         try:
             with self.assertRaises(SystemExit):
-                ab.compare("x86_64", "block", "rind::low::f", {"rind::low::f": [("a.o", "f")]}, {"rind::low::f": [("b.o", "f")]})
-            self.assertEqual(ab.compare("x86_64", "block", "rind::low::f", {}, {})[0], "absent")
+                ab.compare("x86_64", "block", "rind_low::low::f", {"rind_low::low::f": [("a.o", "f")]}, {"rind_low::low::f": [("b.o", "f")]})
+            self.assertEqual(ab.compare("x86_64", "block", "rind_low::low::f", {}, {})[0], "absent")
         finally:
             ab.extract = saved
 
     def test_a_symbol_defined_twice_in_a_build_refuses(self):
         with self.assertRaises(SystemExit):
-            ab.extract("x86_64", "x86_64-unknown-linux-gnu", "naked", "rind::low::f", {"rind::low::f": [("a.o", "f"), ("b.o", "f")]})
+            ab.extract("x86_64", "x86_64-unknown-linux-gnu", "naked", "rind_low::low::f", {"rind_low::low::f": [("a.o", "f"), ("b.o", "f")]})
 
 
 class Sections(unittest.TestCase):

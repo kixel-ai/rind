@@ -46,7 +46,7 @@ def emit(arch, source, symbol, rust_name, args, output_path):
 
 if __name__ == "__main__":
     s2n = "../../thirdparty/s2n-bignum"
-    low = "../../rind/src/low"
+    low = "../../rind-low/src/low"
 
     for name, (args, has_alt) in ROUTINES.items():
         x86 = [name]

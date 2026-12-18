@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "rind",
+  "rind-low",
   "rind-tests",
   "rind-aws-lc-rs",
   "rind-bench",

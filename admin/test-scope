@@ -7,25 +7,27 @@
 # Scopes `just check`'s rind tests to the primitive families a diff touches,
 # by the map in admin/test-scope.toml.
 #
-# `args` prints the arguments, one per line, for a `cargo nextest run -p rind -p rind-tests`
+# `args` prints the arguments, one per line, for a `cargo nextest run -p rind -p rind-low -p rind-tests`
 # that runs only the touched families' tests and the shared ones: Cargo target
 # selectors that skip building the differential test binaries no touched
 # family needs, and a filter over the rest. It prints nothing, for a run of
-# every test, when a changed path under rind/ lies outside rind/src/{low,mid,
-# high}/, belongs to no family, or changes a public item's signature in mid/
-# or high/, whose change can break a test binary the scoped run never builds.
+# every test, when a changed path under rind/ or rind-low/ lies outside
+# rind/src/{mid,high}/ and rind-low/src/low/, belongs to no family, or changes
+# a public item's signature in mid/ or high/, whose change can break a test
+# binary the scoped run never builds.
 #
 # `units` fails when a [units] name, module path and all, is no unit test
-# `cargo nextest list` finds in rind's library, which a rename in rind/src/
-# makes without triggering `check`; `just check` and `just ci` run it on every
-# change to rind, with the package and target arguments of the run that tests
-# rind, so the listing builds nothing that run does not, such as a test
-# binary a crate's `test = false` leaves out.
+# `cargo nextest list` finds in rind's or rind-low's library, which a rename
+# in their sources makes without triggering `check`; `just check` and `just
+# ci` run it on every change to rind, with the package and target arguments of
+# the run that tests rind, so the listing builds nothing that run does not,
+# such as a test binary a crate's `test = false` leaves out.
 #
 # `check` fails unless the map covers every test and file: every test under
 # rind-tests/tests/ is listed, every listed test and unit test exists, every family
-# names a file, and, for each set of families a file under rind/src/{low,mid,
-# high}/ belongs to, nextest selects exactly the tests the map gives it.
+# names a file, and, for each set of families a file under rind/src/{mid,high}/
+# or rind-low/src/low/ belongs to, nextest selects exactly the tests the map
+# gives it.
 # Build it as `just check` builds rind's tests, under the same profile and
 # wrapper. Pass the same packages and Cargo targets to every listing to
 # keep Cargo's features and artifacts shared.
@@ -36,10 +38,16 @@ import argparse, json, pathlib, re, subprocess, sys, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAP = pathlib.Path(__file__).with_suffix(".toml")
-LAYERS = ("low", "mid", "high")
+# Each layer's directory: `low` is rind-low's.
+LAYERS = {"low": "rind-low/src/low", "mid": "rind/src/mid", "high": "rind/src/high"}
 SHARED = "shared"
-CORE = ["rind", "rind-tests"]
-CORE_FILTER = "(package(=rind) | package(=rind-tests))"
+CORE = ["rind", "rind-low", "rind-tests"]
+CORE_FILTER = "(package(=rind) | package(=rind-low) | package(=rind-tests))"
+# The libraries whose unit tests [units] names. rind-low's sit under `low::`,
+# which rind no longer has, or under `test::` beside rind's own `test::binsec`
+# and `test::qemu`, so the two never share a name and `listed_tests` lists
+# both as the one binary "rind".
+LIBS = ("rind", "rind-low")
 TEST_PROFILE = "test-fast"
 NEXTEST = ["cargo", "nextest", "list", "--locked", "--cargo-profile", TEST_PROFILE, "--message-format", "json", "--run-ignored", "all"]
 
@@ -63,12 +71,18 @@ def load():
     return families, data["units"], data["tests"]
 
 
+def layer(path):
+    """The layer whose directory holds a path, or None outside them."""
+    return next((name for name, root in LAYERS.items() if path.startswith(root + "/")), None)
+
+
 def file_families(families, path):
-    """The families a path under rind/src/{low,mid,high}/ belongs to, or None outside them."""
-    parts = path.split("/")
-    if parts[:2] != ["rind", "src"] or len(parts) < 4 or parts[2] not in LAYERS:
+    """The families a path under a layer's directory belongs to, or None outside them."""
+    name = layer(path)
+    if name is None:
         return None
-    names = parts[3:-1] + [parts[-1].split(".", 1)[0]]
+    parts = path.removeprefix(LAYERS[name] + "/").split("/")
+    names = parts[:-1] + [parts[-1].split(".", 1)[0]]
     return {f for f, regex in families.items() if any(regex.fullmatch(n) for n in names)}
 
 
@@ -190,16 +204,16 @@ def scope(families, changed, merge_base):
     for path in changed:
         if path.startswith("rind-tests/"):
             return None, f"{path} changes the tests"
-        if not path.startswith("rind/"):
+        if not path.startswith(("rind/", "rind-low/")):
             continue
         fams = file_families(families, path)
         if not fams:
             return None, f"{path} belongs to no family"
-        if path.endswith(".rs") and path.split("/")[2] != "low" and changes_signature(merge_base, path):
+        if path.endswith(".rs") and layer(path) != "low" and changes_signature(merge_base, path):
             return None, f"{path} changes a public signature"
         touched |= fams
     if not touched:
-        return None, "the diff changes nothing under rind/"
+        return None, "the diff changes nothing under rind/ or rind-low/"
     return touched, None
 
 
@@ -207,7 +221,7 @@ def units_command(cargo_args):
     _, units, _ = load()
     lib = {name for binary, name in listed_tests(suites(cargo_args, packages=())) if binary == "rind"}
     if stale := [name for name in units if name not in lib]:
-        sys.exit("\n".join(f"error: {MAP.name}: [units] names {name}, which is no unit test of rind" for name in stale))
+        sys.exit("\n".join(f"error: {MAP.name}: [units] names {name}, which is no unit test of rind or rind-low" for name in stale))
 
 
 def args_command(changed_file, merge_base):
@@ -233,7 +247,7 @@ def listed_tests(suites):
     """Each selected test as (binary, name)."""
     found = set()
     for suite in suites:
-        binary = suite["binary-name"] if suite["kind"] != "lib" else "rind"
+        binary = suite["binary-name"] if suite["kind"] != "lib" else "rind"  # see LIBS
         for name, case in suite["testcases"].items():
             if case["filter-match"]["status"] == "matches":
                 found.add((binary, name))
@@ -267,12 +281,13 @@ def check_command(packages):
         # scoped `-p rind` run. Type-check that configuration without relinking
         # the test binaries.
         subprocess.run(
-            ["cargo", "check", "--locked", "--profile", TEST_PROFILE, "-p", "rind", "-p", "rind-tests", "--tests"],
+            ["cargo", "check", "--locked", "--profile", TEST_PROFILE, *(arg for name in CORE for arg in ("-p", name)), "--tests"],
             cwd=ROOT, check=True,
         )
     present = {suite["binary-name"] for suite in built if suite["kind"] == "test"}
-    if not any(suite["kind"] == "lib" for suite in built):
-        errors.append("the shared test build omits rind's library tests")
+    for package in LIBS:
+        if not any(suite["kind"] == "lib" and suite["package-name"] == package for suite in built):
+            errors.append(f"the shared test build omits {package}'s library tests")
     every = listed_tests(built)
     lib = {name for binary, name in every if binary == "rind"}
 
@@ -296,14 +311,14 @@ def check_command(packages):
                 errors.append(f"[tests.{binary}] '{entry}' matches no test")
     for name in units:
         if name not in lib:
-            errors.append(f"[units] '{name}' is no unit test of rind")
+            errors.append(f"[units] '{name}' is no unit test of rind or rind-low")
 
     sets = {}
-    for path in git("ls-files", "--cached", "--others", "--exclude-standard", "--", *(f"rind/src/{l}/" for l in LAYERS)).splitlines():
+    for path in git("ls-files", "--cached", "--others", "--exclude-standard", "--", *(f"{root}/" for root in LAYERS.values())).splitlines():
         fams = frozenset(file_families(families, path))
         sets.setdefault(fams, path)
     for family in sorted(set(families) - set().union(*sets)):
-        errors.append(f"family '{family}' names no file under rind/src/{{{','.join(LAYERS)}}}/")
+        errors.append(f"family '{family}' names no file under {', '.join(f'{root}/' for root in LAYERS.values())}")
     if errors:
         sys.exit("\n".join(f"error: {e}" for e in errors))
 

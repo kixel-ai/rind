@@ -18,7 +18,7 @@ use crate::high::digest::{Digest, Id};
 use crate::high::ecdsa::{self, EncodedPoint};
 use crate::high::hash::SignatureHash;
 use crate::high::{sec1, spki};
-use crate::low::{self, Zeroable};
+use crate::low;
 use crate::mid::{p256, p384, p521};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -365,7 +365,13 @@ pub struct PublicKey {
 }
 
 // A `Key`, a `ZeroableRef`, and bytes and a length.
-impl Zeroable for PublicKey {}
+crate::zeroable!(PublicKey {
+    key,
+    algorithm,
+    point
+});
+crate::zeroable!(Key => P256 { 0 });
+crate::zeroable!(impl[C: EcdsaCurve] EcdsaVerifier<C> { key, ops });
 
 impl PublicKey {
     /// Parses an X9.62 point for `algorithm`, uncompressed, compressed, or
@@ -735,7 +741,9 @@ impl fmt::Debug for KeyPair {
 }
 
 // Every field is plain words or a `repr(u8)` enum with a variant at zero.
-impl Zeroable for KeyPair {}
+crate::zeroable!(KeyPair { key, public });
+crate::zeroable!(EcdsaKey => P256 { 0 });
+crate::zeroable!(impl[C: EcdsaCurve] EcdsaPair<C> { signing, ops });
 
 impl Drop for KeyPair {
     fn drop(&mut self) {

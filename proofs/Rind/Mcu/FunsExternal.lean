@@ -42,6 +42,11 @@ opaque low.entry.Entry.assert_held : Result Unit
 opaque low.generic.zeroise.zeroise_value {T : Type} (ZeroableInst : low.generic.zeroise.Zeroable T) :
   T → Result T
 
+/-- SHA-3's `zeroable!` check, opaque as its context is. The compiler evaluates
+it, and no proof reads it. -/
+opaque mid.sha3.Sha3Context.Insts.RindLowGenericZeroiseZeroable.ZERO_VALID
+  (R OUT : Std.Usize) : Result Unit
+
 /-! AES, which no proof covers on this backend. -/
 
 opaque mid.aes.Aes.new

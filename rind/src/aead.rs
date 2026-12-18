@@ -4,7 +4,7 @@ use core::fmt;
 use core::mem::ManuallyDrop;
 
 use crate::Error;
-use crate::low::{Entry, Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{Entry, ZeroableRef, zeroise_value};
 use crate::mid::aes_gcm::AesGcm;
 use crate::mid::chacha20poly1305::{ChaCha20Poly1305, ChaCha20Poly1305Sealer};
 use crate::mid::gcm_sealer::GcmSealer;
@@ -132,6 +132,8 @@ pub static CHACHA20_POLY1305: Algorithm = Algorithm {
 /// A clone copies the expanded key, without expanding it again, and wipes its
 /// copy on its own drop.
 pub struct Key(Inner);
+
+crate::zeroable!(Key { 0 });
 
 impl Clone for Key {
     fn clone(&self) -> Self {
@@ -314,7 +316,8 @@ impl Drop for Sealer<'_> {
     }
 }
 
-impl Zeroable for Sealer<'_> {}
+crate::zeroable!(impl['a] Sealer<'a> { 0 });
+crate::zeroable!(impl['a] SealerState<'a> => AesGcm { 0 });
 
 impl fmt::Debug for Sealer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -561,7 +564,8 @@ impl Drop for Inner {
     }
 }
 
-impl Zeroable for Inner {}
+crate::zeroable!(Inner => AesGcm { 0 });
+crate::zeroable!(impl[C: Cipher + crate::low::Zeroable] Expanded<C> { key, ops });
 
 /// A 96-bit nonce, which the caller promises seals only once under a key.
 ///

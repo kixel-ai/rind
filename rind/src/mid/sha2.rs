@@ -139,6 +139,13 @@ pub(crate) struct Sha384Context {
     inner: Sha512Context,
 }
 
+crate::zeroable!(Sha256State { h, nblocks });
+crate::zeroable!(Sha256Context { state, blockwise });
+crate::zeroable!(Sha384Context { inner });
+crate::zeroable!(Sha512_256Context { inner });
+crate::zeroable!(Sha512State { h, nblocks });
+crate::zeroable!(Sha512Context { state, blockwise });
+
 impl Sha384Context {
     /// SHA384's initial value.
     pub(crate) const INITIAL: Sha512State = Sha512State::with_h([

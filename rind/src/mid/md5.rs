@@ -84,6 +84,9 @@ pub(crate) struct Md5Context {
     blockwise: Blockwise<{ Self::BLOCK_SZ }>,
 }
 
+crate::zeroable!(Md5State { h, nblocks });
+crate::zeroable!(Md5Context { state, blockwise });
+
 impl Md5Context {
     /// Start a new MD5 hash computation.
     pub(crate) const fn new() -> Self {

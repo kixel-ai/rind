@@ -42,7 +42,7 @@ for _hash in ["sha2", "shake"]:
     for _bits in [128, 192, 256]:
         SKIP += ["--skip", f"slh_dsa_{_hash}_{_bits}s::sign_verify"]
 
-# The dispatch paths `rind/src/low/x86_64/cpu.rs` and `rind/src/low/mcdt.rs`
+# The dispatch paths `rind-low/src/low/x86_64/cpu.rs` and `rind-low/src/low/mcdt.rs`
 # pick from cpuid. Each model's run asserts which it takes through
 # `RIND_TEST_X86_<PATH>`, 1 for those it lists and 0 for the rest.
 PATHS = [
@@ -69,7 +69,7 @@ _AVX512 += ["AVX512_ML_KEM", "AVX512_RSA"]
 # One SDE model for each distinct set of dispatch paths: its name, its SDE
 # flag, and the paths it takes. Each comment names the other models that
 # select the same set, per the scans `sde-scan` saves in `admin/x86-cpus`.
-# `rind/src/low/mcdt.rs`'s guard is a path too: SDE reports `MCDT_NO` for
+# `rind-low/src/low/mcdt.rs`'s guard is a path too: SDE reports `MCDT_NO` for
 # Arrow, Lunar, Panther, and Nova Lake, which skip it, and for no other model.
 MODELS = [
     # Prescott, a Pentium 4, lacks SSSE3, so it runs every slowest path:

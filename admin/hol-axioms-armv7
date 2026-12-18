@@ -4,7 +4,7 @@ lists and the statements `admin/prove hol-light armv7` checks are the proven
 ones in `proofs/hol-light/armv7/statements.json`.
 
 Each entry's `wrapper` is a Rust function, or a method `Type::name`, in
-`rind/src/low/arm/`, whose body this reads as statements of a small language,
+`rind-low/src/low/arm/`, whose body this reads as statements of a small language,
 failing on any other: `let` bindings of locals, zeroed values, copies (`*p`)
 and pointers, one `asm_call!` of the entry's routine through its `unsafe
 extern "C"` declaration, an `assert_eq!` of its return word to 0, a call of
@@ -190,9 +190,9 @@ class Binding:
     def __init__(self, hol, entry):
         self.hol = hol
         crate, layer, arch, module, *rest = entry["wrapper"].split("::")
-        if (crate, layer, arch) != ("rind", "low", "arm") or len(rest) not in (1, 2):
+        if (crate, layer, arch) != ("rind_low", "low", "arm") or len(rest) not in (1, 2):
             raise hol.Untranslatable("the wrapper is not a function or method in low::arm")
-        self.file = Path(hol.ROOT, "rind/src/low/arm", module + ".rs")
+        self.file = Path(hol.ROOT, "rind-low/src/low/arm", module + ".rs")
         self.abi = hol.rust.parse(self.file.read_text(), arch)
         self.module = module
         self.structs = {}
@@ -612,7 +612,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             """Whether the assembly source aligns the object's first symbol to
             a multiple of `n`: the `.align` directly before its label, which
             `admin/prove`'s `source_aligned` checks rind's build keeps."""
-            for asm in sorted(Path(hol.ROOT, "rind/src/low/arm").glob("**/*.s")):
+            for asm in sorted(Path(hol.ROOT, "rind-low/src/low/arm").glob("**/*.s")):
                 lines = [ln.split("@")[0].strip() for ln in asm.read_text().splitlines()]
                 lines = [ln for ln in lines if ln]
                 for i, ln in enumerate(lines):

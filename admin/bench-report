@@ -2882,7 +2882,7 @@ ML_DSA_CACHE = (
 
 
 # Why Rind is faster, which the README says in place of the method. The
-# example's paths are rind/src/low/x86_64/aes_gcm.rs's: its short-record path,
+# example's paths are rind-low/src/low/x86_64/aes_gcm.rs's: its short-record path,
 # and its AVX-512 and VAES-AVX2 kernels.
 README_WHY = (
     "This is possible because formal proofs let LLMs hyper-optimize for specific architectures, "

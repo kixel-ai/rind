@@ -17,13 +17,22 @@ def low.aarch64.aes_cbc.aese_chained (y b : core.core_arch.arm_shared.neon.uint8
     Result core.core_arch.arm_shared.neon.uint8x16_t :=
   core.core_arch.arm_shared.neon.generated.vaeseq_u8 y b
 
+/-! The vpaes keys' `zeroable!` checks, opaque as their types are. The
+compiler evaluates them, and no proof reads them. -/
+
+opaque low.aarch64.vpaes_armv8.VpaesKey.Insts.RindLowGenericZeroiseZeroable.ZERO_VALID :
+  Result Unit
+
+opaque low.aarch64.vpaes_armv8.VpaesDecKey.Insts.RindLowGenericZeroiseZeroable.ZERO_VALID :
+  Result Unit
+
 /-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
 `Rind.Aarch64.VgAesGcm`'s axioms give their results. -/
 
 /-- A fresh cell has the caller's feature token and no context.
 
 ```rust
-    pub(crate) fn new(token: HaveCryptoExt) -> Self {
+    pub fn new(token: HaveCryptoExt) -> Self {
         Self {
             ctx: AtomicPtr::new(ptr::null_mut()),
             token,

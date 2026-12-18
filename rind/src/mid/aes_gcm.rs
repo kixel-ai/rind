@@ -16,6 +16,8 @@ pub(crate) struct AesGcm {
     gh: GhashTable,
 }
 
+crate::zeroable!(AesGcm { key, gh });
+
 impl AesGcm {
     /// The AES key's length in bytes, 16, 24, or 32.
     pub(crate) fn key_len(&self) -> usize {

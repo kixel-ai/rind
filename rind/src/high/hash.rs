@@ -100,7 +100,10 @@ pub(crate) trait SignatureHash: Hash {}
 /// Implemented on newtypes here rather than on the `mid` contexts:
 /// `admin/structure` names a trait impl's methods by the type's path, so
 /// an impl on a `mid` type returning [`Digest`] reads as `mid` using `high`.
-pub(crate) trait HashContext: Clone {
+// `Zeroable` as a supertrait, not a bound on `Hash::Context` beside one on
+// `Hash::State`: Aeneas names both such clauses alike (see UPSTREAM.md,
+// "Aeneas emits duplicate trait-clause fields").
+pub(crate) trait HashContext: Clone + crate::low::Zeroable {
     /// Hash the given `bytes`.
     // `#[inline(always)]` in the block-buffered hashes, down through
     // `Blockwise::update`, so `digest::Hashing::start` knows the buffer it
@@ -116,7 +119,7 @@ pub(crate) trait HashContext: Clone {
 ///
 /// HMAC keeps one for each of its keyed hashes, and finishes a message from
 /// it without a context's buffer.
-pub(crate) trait HashState: Clone {
+pub(crate) trait HashState: Clone + crate::low::Zeroable {
     /// The context that continues from this state.
     type Context;
 
@@ -363,6 +366,16 @@ impl HashContext for Sha512Context {
 
 #[derive(Clone)]
 pub(crate) struct Sha512State(sha2::Sha512State);
+
+// HMAC's keys hold these, and a key type wipes its whole value.
+crate::zeroable!(Sha1Context { 0 });
+crate::zeroable!(Sha1State { 0 });
+crate::zeroable!(Sha256Context { 0 });
+crate::zeroable!(Sha256State { 0 });
+crate::zeroable!(Sha384Context { 0 });
+crate::zeroable!(Sha384State { 0 });
+crate::zeroable!(Sha512Context { 0 });
+crate::zeroable!(Sha512State { 0 });
 
 impl HashState for Sha512State {
     type Context = Sha512Context;

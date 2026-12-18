@@ -313,7 +313,7 @@ impl<P: Params> Drop for KeyPair<P> {
     }
 }
 
-impl<P: Params> low::Zeroable for KeyPair<P> {}
+crate::zeroable!(impl[P: Params] KeyPair<P> { secret_key });
 
 /// Verifies `signature` over `prefix || message` under public key `pk`:
 /// FIPS 205's `slh_verify_internal`, which pure SLH-DSA calls with the

@@ -310,6 +310,10 @@ variant!(
 #[derive(Clone, Copy)]
 struct Md5Context(md5::Md5Context);
 
+// `HashContext` requires it of every context, as HMAC's keys hold some; no
+// key holds the ones here, so nothing wipes them.
+crate::zeroable!(Md5Context { 0 });
+
 impl HashContext for Md5Context {
     #[inline(always)]
     fn update(&mut self, bytes: &[u8]) {
@@ -326,6 +330,8 @@ variant!(Md5Context, Md5, Md5Context(md5::Md5Context::new()));
 /// SHA-512/256's context, which no [`Hash`] has.
 #[derive(Clone, Copy)]
 struct Sha512_256Context(sha2::Sha512_256Context);
+
+crate::zeroable!(Sha512_256Context { 0 });
 
 impl HashContext for Sha512_256Context {
     #[inline(always)]
@@ -344,6 +350,8 @@ macro_rules! sha3_context {
     ($name:ident, $variant:ident, $algorithm:ident) => {
         #[derive(Clone, Copy)]
         struct $name(sha3::$name);
+
+        crate::zeroable!($name { 0 });
 
         impl HashContext for $name {
             fn update(&mut self, bytes: &[u8]) {

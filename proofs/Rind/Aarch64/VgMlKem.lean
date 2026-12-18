@@ -9,13 +9,13 @@ open Aeneas Aeneas.Std Result VG.Spec.MlKem rind.aarch64.mlkem
 ```rust
 struct Scratch(MaybeUninit<[u64; 4096]>);
 
-    pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
+    pub fn check_ek(self, ek: &[u8; 1184]) -> bool {
         // SAFETY: `ek` is valid for reads of its size, and a Rust object, so
         // it neither overlaps the stack nor wraps around the address space.
         unsafe { vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek(ek) == 1 }
     }
 
-    pub(crate) fn encaps(
+    pub fn encaps(
         self,
         ek: &[u8; 1184],
         h: Option<&[u8; 32]>,

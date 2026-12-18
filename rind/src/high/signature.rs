@@ -10,7 +10,7 @@ use core::fmt;
 use super::curve::MAX_UNCOMPRESSED_PUBLIC_KEY_LEN;
 use super::sec1;
 use crate::error::Error;
-use crate::low::{self, Zeroable};
+use crate::low;
 
 pub(crate) mod any;
 pub(crate) mod ecdsa;
@@ -130,7 +130,7 @@ impl<const N: usize> AsRef<[u8]> for Buffer<N> {
 }
 
 // Bytes and a length, both valid at zero.
-impl<const N: usize> Zeroable for Buffer<N> {}
+crate::zeroable!(impl[const N: usize] Buffer<N> { bytes, len });
 
 impl<const N: usize> Default for Buffer<N> {
     fn default() -> Self {
@@ -184,7 +184,7 @@ impl Drop for Pkcs8 {
 }
 
 // `None` once wiped.
-impl Zeroable for Pkcs8 {}
+crate::zeroable!(Pkcs8 { 0 });
 
 /// A public key encoded as a `SubjectPublicKeyInfo` in DER.
 #[derive(Clone)]

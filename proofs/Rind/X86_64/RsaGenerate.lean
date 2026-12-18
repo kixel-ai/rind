@@ -128,7 +128,7 @@ fn random_prime_one(
     }
 }
 
-    pub(crate) fn mod_inverse(&self, n: &Self) -> Self {
+    pub fn mod_inverse(&self, n: &Self) -> Self {
         let mut r = Self::zero();
         r.used = n.used;
         const { assert!(N <= MAX_SCRATCH_WORDS) };

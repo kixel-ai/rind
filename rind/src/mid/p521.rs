@@ -9,8 +9,6 @@ use JacobianPoint as PublicSum;
 use super::util;
 use crate::error::{Error, KeyFormatError};
 use crate::low;
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-use crate::low::P521PublicSum as PublicSum;
 use crate::mid::rng::{RandomSource, SystemRandom};
 
 mod precomp;
@@ -64,6 +62,9 @@ pub(crate) struct VerifyingKey {
     slices: low::ReuseCache<[AffinePoint; 16]>,
 }
 
+crate::zeroable!(VerifyingKey { point, slices });
+crate::zeroable!(AffinePoint { xy });
+
 impl VerifyingKey {
     /// Create a [`VerifyingKey`] as [`PublicKey::from_x962_uncompressed`] does.
     pub(crate) fn from_x962_uncompressed(bytes: &[u8]) -> Result<Self, Error> {
@@ -108,6 +109,8 @@ impl VerifyingKey {
 pub(crate) struct PrivateKey {
     scalar: Scalar,
 }
+
+crate::zeroable!(PrivateKey { scalar });
 
 impl PrivateKey {
     /// Generate a new random private key using the system RNG.
@@ -217,6 +220,8 @@ impl fmt::Debug for PrivateKey {
 ///
 /// This backs ECDSA, so it can be serialized and deserialized.
 pub(crate) struct StaticPrivateKey(PrivateKey);
+
+crate::zeroable!(StaticPrivateKey { 0 });
 
 impl StaticPrivateKey {
     /// Generate a new random private key using the system RNG.
@@ -676,7 +681,7 @@ impl JacobianPoint {
         });
         let p = core::array::from_fn(|i| odd_multiples[i].xy);
         Self {
-            xyz: PublicSum::from_nafs(g_digits, &g, p_digits, &p).into_words(),
+            xyz: low::P521PublicSum::from_nafs(g_digits, &g, p_digits, &p).into_words(),
         }
     }
 
@@ -748,7 +753,7 @@ impl JacobianPoint {
         }
         #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
         let result = Self {
-            xyz: result.into_words(),
+            xyz: result.0.into_words(),
         };
         result
     }
@@ -756,12 +761,32 @@ impl JacobianPoint {
 
 // Keep both public walks in the backend's native coordinates. The
 // portable backend converts to words only once, at the end of the sum.
+
+/// [`low::P521PublicSum`], wrapped so this crate can add the walk's steps.
+#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+#[derive(Clone, Copy)]
+struct PublicSum(low::P521PublicSum);
+
+#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 impl PublicSum {
-    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-    fn public_add_affine(&self, p: &AffinePoint) -> Self {
-        self.add(&p.xy)
+    fn infinity() -> Self {
+        Self(low::P521PublicSum::infinity())
     }
 
+    fn public_is_infinity(&self) -> bool {
+        self.0.public_is_infinity()
+    }
+
+    fn double(&self) -> Self {
+        Self(self.0.double())
+    }
+
+    fn public_add_affine(&self, p: &AffinePoint) -> Self {
+        Self(self.0.add(&p.xy))
+    }
+}
+
+impl PublicSum {
     #[expect(
         clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
@@ -1050,8 +1075,7 @@ impl FieldElement {
 #[derive(Default)]
 pub(crate) struct Scalar([u64; 9]);
 
-// Plain words, so all zeroes is a value it can hold.
-impl low::Zeroable for Scalar {}
+crate::zeroable!(Scalar { 0 });
 
 impl Scalar {
     pub(crate) const BYTES: usize = 66;

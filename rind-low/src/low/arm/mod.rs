@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+
+//! 32-bit ARM: the portable backend, with aws-lc's assembly for ChaCha20,
+//! SHA-512, and RSA's Montgomery multiplication, for AES, GHASH, Poly1305,
+//! and X25519 where the CPU has NEON, and for the ARMv8 crypto extension
+//! where the CPU has it, and OpenSSL's for Keccak-f.
+
+/// The symbol for an assembly routine, aws-lc's or rind's own, qualified by
+/// rind's version so two semver-incompatible copies of rind can link into
+/// one binary.
+macro_rules! aws_lc_symbol {
+    ($name:literal) => {
+        concat!(
+            "rind_",
+            env!("CARGO_PKG_VERSION_MAJOR"),
+            "_",
+            env!("CARGO_PKG_VERSION_MINOR"),
+            "_",
+            env!("CARGO_PKG_VERSION_PATCH"),
+            "_",
+            $name
+        )
+    };
+}
+
+pub mod aes;
+pub mod aes_cbc;
+pub mod aes_ctr;
+pub mod aesv8_armx;
+pub mod chacha20;
+mod chacha_armv4;
+pub mod cpu;
+pub mod curve25519;
+pub mod ghash_armv4;
+pub mod ghashv8_armx;
+pub mod keccak1600_armv4;
+pub mod mont;
+pub mod poly1305;
+mod poly1305_arm;
+pub mod sha_armv4;
+pub mod vpaes_armv7;

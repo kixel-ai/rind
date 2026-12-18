@@ -9,23 +9,23 @@
 # one, and its drop wipes the whole enum, tag included, so the drop glue after
 # it reaches only the first variant. Each key keeps its own wipe, as every key
 # type does.
-rind/src/low/aarch64/vpaes_armv8.rs VpaesDecKey::drop
-rind/src/low/arm/aesv8_armx.rs AesHwDecKey::drop
-rind/src/low/arm/vpaes_armv7.rs NeonDecKey::drop
-rind/src/low/x86_64/vpaes_x86_64.rs VpaesDecKey::drop
+rind-low/src/low/aarch64/vpaes_armv8.rs VpaesDecKey::drop
+rind-low/src/low/arm/aesv8_armx.rs AesHwDecKey::drop
+rind-low/src/low/arm/vpaes_armv7.rs NeonDecKey::drop
+rind-low/src/low/x86_64/vpaes_x86_64.rs VpaesDecKey::drop
 
 # admin/import-fiat keeps each generated module whole. Rind uses its own
 # byte conversions and inversion, indexes the limbs directly, and needs
 # only a subset of the scalar operations. Tests use P-521 serialization
 # and its carry helpers as an oracle.
-rind/src/low/generic/fiat/ index index_mut
-rind/src/low/generic/fiat/ fiat_p256_to_bytes fiat_p256_from_bytes fiat_p256_msat fiat_p256_divstep fiat_p256_divstep_precomp
-rind/src/low/generic/fiat/ fiat_p384_to_bytes fiat_p384_from_bytes fiat_p384_msat fiat_p384_divstep fiat_p384_divstep_precomp
-rind/src/low/generic/fiat/ fiat_p256_scalar_to_bytes fiat_p256_scalar_from_bytes fiat_p256_scalar_msat fiat_p256_scalar_divstep fiat_p256_scalar_divstep_precomp
-rind/src/low/generic/fiat/ fiat_p384_scalar_to_bytes fiat_p384_scalar_from_bytes fiat_p384_scalar_msat fiat_p384_scalar_divstep fiat_p384_scalar_divstep_precomp
-rind/src/low/generic/fiat/ fiat_p256_scalar_sub fiat_p256_scalar_opp fiat_p256_scalar_nonzero fiat_p256_scalar_selectznz
-rind/src/low/generic/fiat/ fiat_p384_scalar_sub fiat_p384_scalar_opp fiat_p384_scalar_nonzero fiat_p384_scalar_selectznz
-rind/src/low/generic/fiat/ fiat_p521_from_bytes
+rind-low/src/low/generic/fiat/ index index_mut
+rind-low/src/low/generic/fiat/ fiat_p256_to_bytes fiat_p256_from_bytes fiat_p256_msat fiat_p256_divstep fiat_p256_divstep_precomp
+rind-low/src/low/generic/fiat/ fiat_p384_to_bytes fiat_p384_from_bytes fiat_p384_msat fiat_p384_divstep fiat_p384_divstep_precomp
+rind-low/src/low/generic/fiat/ fiat_p256_scalar_to_bytes fiat_p256_scalar_from_bytes fiat_p256_scalar_msat fiat_p256_scalar_divstep fiat_p256_scalar_divstep_precomp
+rind-low/src/low/generic/fiat/ fiat_p384_scalar_to_bytes fiat_p384_scalar_from_bytes fiat_p384_scalar_msat fiat_p384_scalar_divstep fiat_p384_scalar_divstep_precomp
+rind-low/src/low/generic/fiat/ fiat_p256_scalar_sub fiat_p256_scalar_opp fiat_p256_scalar_nonzero fiat_p256_scalar_selectznz
+rind-low/src/low/generic/fiat/ fiat_p384_scalar_sub fiat_p384_scalar_opp fiat_p384_scalar_nonzero fiat_p384_scalar_selectznz
+rind-low/src/low/generic/fiat/ fiat_p521_from_bytes
 
 # Error mappings for a failure no test can cause: signing failing with a key
 # that loaded, a message past a cipher's length limit or `isize::MAX`, and

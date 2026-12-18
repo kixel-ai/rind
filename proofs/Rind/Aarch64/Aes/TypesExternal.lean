@@ -23,7 +23,7 @@ opaque low.aarch64.aes_gcm_vg.VgKey : Type
 `get` and clone operations observe a context installed through `&self`.
 
 ```rust
-pub(crate) struct LazyVgKey {
+pub struct LazyVgKey {
     ctx: AtomicPtr<VgKey>,
     token: HaveCryptoExt,
 }

@@ -161,6 +161,9 @@ pub trait ByteArray:
     + Unpin
     + core::panic::UnwindSafe
     + core::panic::RefUnwindSafe
+    // A supertrait, not a bound beside each `Params` one, as for
+    // `high::hash::HashContext`.
+    + crate::low::Zeroable
     + 'static
 {
     /// Every byte zero.

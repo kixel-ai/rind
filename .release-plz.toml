@@ -13,6 +13,16 @@ release_always = false
 [[package]]
 name = "rind"
 git_release_latest = true
+# rind-low releases with rind, at the same version, which rind pins exactly.
+version_group = "rind"
+
+# rind's internal low layer: its API is rind's to break, so no semver check
+# and no GitHub Release of its own; its changes ship in rind's notes.
+[[package]]
+name = "rind-low"
+version_group = "rind"
+semver_check = false
+git_release_enable = false
 
 # Corrections to a release's notes live here, on `main`, never as commits on
 # the release PR's branch: release-plz closes and reopens a PR that carries a

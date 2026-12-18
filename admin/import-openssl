@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates the OpenSSL assembly under rind/src/low/*/openssl.
+"""Regenerates the OpenSSL assembly under rind-low/src/low/*/openssl.
 
 Usage: admin/import-openssl <OpenSSL checkout at REV>
 
