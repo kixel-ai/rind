@@ -5773,6 +5773,15 @@ The aarch64 RSA signing and OAEP API corollaries and signing-key dispatcher
 await the aarch64 RSA private key proofs and the dispatcher's other
 constituent loaders.
 
+Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
+reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key
+documents and loaders, run by `sh/kani.sh`) are a supplemental bounded check,
+not part of these proofs. They cover selected entry points and shared parsing
+helpers, with inputs only up to each comment's bound, on the portable backend's
+MIR. They reach some loaders before curve or RSA arithmetic, while a harness
+never stands in for a `PanicFree` theorem, which every entry point still needs,
+unbounded.
+
 ## The portable backend
 
 The separate `Portable.SlhDsa` translation covers all twelve FIPS 205

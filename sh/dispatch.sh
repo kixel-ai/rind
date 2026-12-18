@@ -610,6 +610,15 @@ step() {
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
+        check:kani)
+            # The Kani shell is x86_64-only. Pull requests compile every
+            # harness; the daily workflow runs the uncached model checking.
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "kani: skipped because the Nix shell requires x86_64 Linux" >&2
+            else
+                run sh/subshell.sh kani -- sh/kani.sh --compile-only
+            fi
+            ;;
         check:structure) run admin/structure ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
