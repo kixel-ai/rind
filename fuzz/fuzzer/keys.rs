@@ -1118,9 +1118,8 @@ fn ecdh_reencode(ecdh: &Ecdh, key: &ours_ecdh::PublicKey, point: &[u8]) {
 /// key of all 0x01 bytes, or both refuse.
 fn same_peer(ecdh: &Ecdh, ours: &[u8], theirs: &[u8]) {
     let scalar = vec![1; ecdh.scalar_len];
-    let ours = ours_ecdh::PrivateKey::from_scalar(ecdh.ours, &scalar)
-        .unwrap()
-        .agree(ours);
+    let key = ours_ecdh::PrivateKey::from_scalar(ecdh.ours, &scalar).unwrap();
+    let ours = ours_ecdh::PublicKey::new(ecdh.ours, ours).and_then(|peer| key.agree(&peer));
     let private = theirs_ecdh::PrivateKey::from_private_key(ecdh.theirs, &scalar).unwrap();
     let peer = theirs_ecdh::UnparsedPublicKey::new(ecdh.theirs, theirs);
     let theirs = theirs_ecdh::agree(&private, peer, "refused", |secret| Ok(secret.to_vec()));

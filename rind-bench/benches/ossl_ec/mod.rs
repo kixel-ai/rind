@@ -85,7 +85,13 @@ impl Curve {
         deriver.set_peer(&peer).unwrap();
         let mut secret = [0u8; SEC];
         assert_eq!(deriver.derive(&mut secret).unwrap(), SEC);
-        assert_eq!(secret, *rind_key.agree(&ossl_pub).unwrap().as_ref());
+        assert_eq!(
+            secret,
+            *rind_key
+                .agree(&rind::agreement::PublicKey::new(alg, &ossl_pub).unwrap())
+                .unwrap()
+                .as_ref()
+        );
     }
 
     /// `signature`, fixed-length `r || s`, in the DER form OpenSSL takes.

@@ -410,11 +410,11 @@ open rind.armv7.nist.P384
 #guard_msgs in
 #print axioms rind.armv7.p384_agree
 
-/-- info: rind.armv7.witness.p384Agree witnesses rind.armv7.p384_agree_panic_free; outside facts: [(∃ e,
+/-- info: rind.armv7.witness.p384AgreeSafe witnesses rind.armv7.p384_agree_panic_free; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
 #guard_msgs (whitespace := lax) in
-#check_witness rind.armv7.p384_agree_panic_free using rind.armv7.witness.p384Agree
+#check_witness rind.armv7.p384_agree_panic_free using rind.armv7.witness.p384AgreeSafe
 
 /-- info: 'rind.armv7.p384_agree_panic_free' depends on axioms: [propext,
  Classical.choice,

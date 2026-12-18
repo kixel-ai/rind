@@ -8,7 +8,30 @@ fn bytes(s: &str) -> [u8; 56] {
 
 fn x448(k: &[u8; 56], u: &[u8; 56]) -> [u8; 56] {
     let key = PrivateKey::from_bytes(k).unwrap();
-    ct::into_public(key.diffie_hellman(&PublicKey(*u)).unwrap().0)
+    let peer = PublicKey::try_from_slice(u).unwrap();
+    ct::into_public(key.diffie_hellman(&peer).unwrap().0)
+}
+
+/// The key decodes u once and keeps its bytes as given, even when they
+/// exceed p: RFC 7748 reduces u, not its serialization.
+#[test]
+fn public_key_caches_u() {
+    // p + 5 = 2^448 - 2^224 + 4, which reduces to the base point's u = 5.
+    let mut above_p = [0; 56];
+    above_p[0] = 4;
+    above_p[28..].fill(0xff);
+    let peer = PublicKey::try_from_slice(&above_p).unwrap();
+    assert_eq!(peer.as_bytes(), above_p);
+    assert_eq!(peer.u.0, Field::decode(&above_p).0);
+    assert_eq!(peer.u.encode(), Field::small(5).encode());
+
+    let key = PrivateKey::from_bytes(&[7; 56]).unwrap();
+    let first = ct::into_public(key.diffie_hellman(&peer).unwrap().0);
+    let second = ct::into_public(key.diffie_hellman(&peer).unwrap().0);
+    assert_eq!(first, second);
+    assert_eq!(first, key.public_key().as_bytes());
+
+    assert!(PublicKey::try_from_slice(&above_p[..55]).is_err());
 }
 
 #[test]
@@ -30,13 +53,13 @@ fn rfc7748() {
     let alice = PrivateKey::from_bytes(&bytes("9a8f4925d1519f5775cf46b04b5800d4ee9ee8bae8bc5565d498c28dd9c9baf574a9419744897391006382a6f127ab1d9ac2d8c0a598726b")).unwrap();
     let bob = PrivateKey::from_bytes(&bytes("1c306a7ac2a0e2e0990b294470cba339e6453772b075811d8fad0d1d6927c120bb5ee8972b0d3e21374c9c921b09d1b0366f10b65173992d")).unwrap();
     assert_eq!(
-        alice.public_key().0,
+        alice.public_key().as_bytes(),
         bytes(
             "9b08f7cc31b7e3e67d22d5aea121074a273bd2b83de09c63faa73d2c22c5d9bbc836647241d953d40c5b12da88120d53177f80e532c41fa0"
         )
     );
     assert_eq!(
-        bob.public_key().0,
+        bob.public_key().as_bytes(),
         bytes(
             "3eb7a829b0cd20f5bcfc0b599b6feccf6da4627107bdb0d4f345b43027d8b972fc3e34fb4232a13ca706dcb57aec3dae07bdc1c67bf33609"
         )
@@ -66,7 +89,7 @@ fn clamped_multiple_of_order() {
     alias[55] &= 127;
     for scalar in [four_l, alias] {
         let key = PrivateKey::from_bytes(&scalar).unwrap();
-        assert_eq!(key.public_key().0, [0; 56]);
+        assert_eq!(key.public_key().as_bytes(), [0; 56]);
         assert_eq!(ct::into_public(key.multiply(Field::small(5))), [0; 56]);
     }
 }

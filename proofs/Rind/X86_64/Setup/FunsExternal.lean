@@ -196,8 +196,12 @@ fn decapsulate<A: kem::Algorithm>(
             let mut decompressed = [0; $curve::PublicKey::BYTES];
             let point =
                 sec1::uncompressed(bytes, $curve::PublicKey::decompress, &mut decompressed)?;
-            $curve::PublicKey::from_x962_uncompressed(point)?;
-            Ok(PublicKey::from_encoding(algorithm, point))
+            let parsed = $curve::PublicKey::from_x962_uncompressed(point)?;
+            Ok(PublicKey::from_encoding(
+                algorithm,
+                point,
+                Point::$variant(parsed),
+            ))
         }
 
 nist_curve!(p256, P256, curve::P256, p256_public_key);
@@ -227,18 +231,18 @@ end rind.x86_64.curves
 
 namespace rind.x86_64.setup
 
-def parsePoint {P : Type} (a : high.agreement.Algorithm)
+def parsePoint {P : Type} (a : high.agreement.Algorithm) (variant : P → high.agreement.Point)
     (parse : Slice U8 → Result (core.result.Result P error.Error)) (point : Slice U8) :
     Result (core.result.Result high.agreement.PublicKey error.Error) := do
   let result ← parse point
   match result with
   | .Err e => ok (.Err e)
-  | .Ok _ =>
-    let pk ← high.agreement.PublicKey.from_encoding a point
+  | .Ok parsed =>
+    let pk ← high.agreement.PublicKey.from_encoding a point (variant parsed)
     ok (.Ok pk)
 
 /-- The NIST parser normalizes SEC 1 before validating both coordinates. -/
-def parseNist {P : Type} (a : high.agreement.Algorithm) (n : Usize)
+def parseNist {P : Type} (a : high.agreement.Algorithm) (variant : P → high.agreement.Point) (n : Usize)
     (decompress : Slice U8 → Slice U8 →
       Result (core.result.Result (Slice U8) error.Error × Slice U8))
     (parse : Slice U8 → Result (core.result.Result P error.Error)) (bytes : Slice U8) :
@@ -246,15 +250,15 @@ def parseNist {P : Type} (a : high.agreement.Algorithm) (n : Usize)
   let (u, _) ← high.sec1.uncompressed bytes decompress (Array.repeat n 0#u8).to_slice
   match u with
   | .Err e => ok (.Err e)
-  | .Ok point => parsePoint a parse point
+  | .Ok point => parsePoint a variant parse point
 
 def high.agreement.PublicKey.new (a : high.agreement.Algorithm) (b : Slice U8) :
     Result (core.result.Result high.agreement.PublicKey error.Error) :=
   match a with
   | .X25519 => high.agreement.x25519_public_key a b
-  | .ECDH_P256 => parseNist a 65#usize mid.p256.PublicKey.decompress mid.p256.PublicKey.from_x962_uncompressed b
-  | .ECDH_P384 => parseNist a 97#usize mid.p384.PublicKey.decompress mid.p384.PublicKey.from_x962_uncompressed b
-  | .ECDH_P521 => parseNist a 133#usize mid.p521.PublicKey.decompress mid.p521.PublicKey.from_x962_uncompressed b
+  | .ECDH_P256 => parseNist a .P256 65#usize mid.p256.PublicKey.decompress mid.p256.PublicKey.from_x962_uncompressed b
+  | .ECDH_P384 => parseNist a .P384 97#usize mid.p384.PublicKey.decompress mid.p384.PublicKey.from_x962_uncompressed b
+  | .ECDH_P521 => parseNist a .P521 133#usize mid.p521.PublicKey.decompress mid.p521.PublicKey.from_x962_uncompressed b
   | .X448 => high.agreement.x448_public_key a b
 
 /-- The quoted scalar callback selects the translated encoder on the key's variant. -/

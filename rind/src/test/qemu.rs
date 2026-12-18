@@ -229,12 +229,12 @@ fn ct_qemu_x25519_x448() {
 
     for (algorithm, len) in [(&X25519, 32), (&X448, 56)] {
         let peer = PrivateKey::from_scalar(algorithm, &[7; 56][..len]).unwrap();
-        let peer = peer.public_key().as_ref().to_vec();
+        let peer = peer.public_key();
         let scalar = &s[..len];
         traced(|| {
             let key = PrivateKey::from_scalar(algorithm, scalar).unwrap();
             black_box(key.public_key());
-            black_box(key.agree(&peer).is_ok());
+            black_box(key.agree(peer).is_ok());
         });
     }
 }
@@ -263,12 +263,12 @@ fn ct_qemu_ecdh() {
         let mut peer = vec![1; len];
         peer[len - 1] = 2;
         let peer = PrivateKey::from_scalar(algorithm, &peer).unwrap();
-        let peer = peer.public_key().as_ref().to_vec();
+        let peer = peer.public_key();
         let scalar = nist_scalar(len, top);
         traced(|| {
             let key = PrivateKey::from_scalar(algorithm, &scalar).unwrap();
             black_box(key.public_key());
-            black_box(key.agree(&peer).is_ok());
+            black_box(key.agree(peer).is_ok());
         });
     }
 }

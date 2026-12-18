@@ -525,6 +525,22 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_agree
 
+/-- info: rind.armv7.witness.x25519ParseAgree witnesses rind.armv7.x25519_parse_agree; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness x25519_parse_agree using witness.x25519ParseAgree
+
+/-- info: 'rind.armv7.x25519_parse_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle,
+ RustAx.zeroize,
+ ladder_neon_spec_generated] -/
+#guard_msgs in
+#print axioms x25519_parse_agree
+
 /-- info: rind.armv7.witness.bytes32 witnesses rind.armv7.x25519_shared_secret; outside facts: [] -/
 #guard_msgs in
 #check_witness x25519_shared_secret using witness.bytes32
@@ -1796,6 +1812,22 @@ HACL*'s Rust, proven with no axiom. -/
  ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree_panic_free
+
+/-- info: rind.armv7.witness.x25519ParseAgree witnesses rind.armv7.x25519_parse_agree_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness x25519_parse_agree_panic_free using witness.x25519ParseAgree
+
+/-- info: 'rind.armv7.x25519_parse_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle,
+ RustAx.zeroize,
+ ladder_neon_spec_generated] -/
+#guard_msgs in
+#print axioms x25519_parse_agree_panic_free
 
 /-- info: rind.armv7.witness.ed25519Parse witnesses rind.armv7.ed25519_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

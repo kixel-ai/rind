@@ -189,7 +189,8 @@ macro_rules! ec_crosschecks {
                     let peer = rind::agreement::PrivateKey::generate(ecdh).unwrap().to_scalar();
                     let peer_public = crate::oracle::Nist::public_key(&oracle, peer.as_ref());
                     let wanted = crate::oracle::Nist::agree(&oracle, peer.as_ref(), public).unwrap();
-                    let secret = ours.agree(&peer_public).unwrap();
+                    let parsed = rind::agreement::PublicKey::new(ecdh, &peer_public).unwrap();
+                    let secret = ours.agree(&parsed).unwrap();
                     prop_assert_eq!(secret.as_ref(), &wanted[..]);
                     let len = (peer_public.len() - 1) / 2;
                     let mut compressed = peer_public[..1 + len].to_vec();
@@ -201,7 +202,7 @@ macro_rules! ec_crosschecks {
                     let mut off_curve = peer_public.clone();
                     let bit = flip.index(8 * len);
                     off_curve[1 + len + bit / 8] ^= 1 << (bit % 8);
-                    prop_assert!(ours.agree(&off_curve).is_err());
+                    prop_assert!(rind::agreement::PublicKey::new(ecdh, &off_curve).is_err());
                     prop_assert_eq!(crate::oracle::Nist::agree(&oracle, scalar, &off_curve), None);
                     Ok(())
                 });
@@ -283,7 +284,9 @@ macro_rules! ec_crosschecks {
                     let theirs = EphemeralPrivateKey::generate(&$ecdh, &SystemRandom::new()).unwrap();
                     let theirs_public = theirs.compute_public_key().unwrap();
 
-                    let ours_secret = ours.agree(theirs_public.as_ref()).unwrap();
+                    let peer = rind::agreement::PublicKey::new(&rind::agreement::$ecdh, theirs_public.as_ref())
+                        .unwrap();
+                    let ours_secret = ours.agree(&peer).unwrap();
                     let theirs_secret = agreement::agree_ephemeral(
                         theirs,
                         agreement::UnparsedPublicKey::new(&$ecdh, ours_public.as_ref()),
@@ -317,6 +320,7 @@ macro_rules! ec_crosschecks {
                     let scalar = AsBigEndian::<EcPrivateKeyBin<'_>>::as_be_bytes(&theirs).unwrap();
                     let pkcs8 = AsDer::<Pkcs8V1Der<'_>>::as_der(&theirs).unwrap();
                     let sec1 = AsDer::<EcPrivateKeyRfc5915Der<'_>>::as_der(&theirs).unwrap();
+                    let peer_public = rind::agreement::PublicKey::new(ecdh, peer_public.as_ref()).unwrap();
                     for ours in [
                         Ours::from_scalar(ecdh, scalar.as_ref()).unwrap(),
                         Ours::from_pkcs8(ecdh, pkcs8.as_ref()).unwrap(),
@@ -325,7 +329,7 @@ macro_rules! ec_crosschecks {
                         let ours_public = ours.public_key();
                         prop_assert_eq!(ours_public.as_ref(), theirs_public.as_ref());
                         for _ in 0..2 {
-                            let secret = ours.agree(peer_public.as_ref()).unwrap();
+                            let secret = ours.agree(&peer_public).unwrap();
                             prop_assert_eq!(secret.as_ref(), &expected[..]);
                         }
 
@@ -421,7 +425,7 @@ macro_rules! ec_crosschecks {
                         AsBigEndian::<EcPrivateKeyBin<'_>>::as_be_bytes(&agreeing).unwrap().as_ref(),
                     )
                     .unwrap();
-                    let ours_secret = ours_agreeing.agree(decompressed.as_ref()).unwrap();
+                    let ours_secret = ours_agreeing.agree(&decompressed).unwrap();
                     let theirs_secret = agreement::agree(
                         &agreeing,
                         agreement::UnparsedPublicKey::new(&$ecdh, compressed),
@@ -459,7 +463,7 @@ macro_rules! ec_crosschecks {
                         prop_assert_eq!(theirs_secret.is_ok(), takes);
                         if let (Ok(parsed), Ok(theirs_secret)) = (parsed, theirs_secret) {
                             prop_assert_eq!(parsed.as_ref(), point);
-                            let ours_secret = ours_agreeing.agree(parsed.as_ref()).unwrap();
+                            let ours_secret = ours_agreeing.agree(&parsed).unwrap();
                             prop_assert_eq!(ours_secret.as_ref(), &theirs_secret[..]);
                         }
                         for ours_key in [
@@ -1126,7 +1130,9 @@ mod ecdh_scalars {
         let ours_public = ours.public_key();
         prop_assert_eq!(ours_public.as_ref(), theirs_public.as_ref());
 
-        let ours_secret = ours.agree(peer).map(|secret| secret.as_ref().to_vec());
+        let ours_secret = ours::PublicKey::new(ours_alg, peer)
+            .and_then(|peer| ours.agree(&peer))
+            .map(|secret| secret.as_ref().to_vec());
         let theirs_secret = agreement::agree(
             &theirs,
             UnparsedPublicKey::new(theirs_alg, peer),
@@ -1161,7 +1167,8 @@ mod ecdh_scalars {
             let ours = ours::PrivateKey::from_scalar(&ours::ECDH_P256, &private).unwrap();
             let public = ours.public_key();
             prop_assert_eq!(&oracle.public_key(&private)[..], public.as_ref());
-            let secret = ours.agree(&oracle.public_key(&peer_scalar)).unwrap();
+            let peer = ours::PublicKey::new(&ours::ECDH_P256, &oracle.public_key(&peer_scalar)).unwrap();
+            let secret = ours.agree(&peer).unwrap();
             prop_assert_eq!(Some(secret.as_ref().to_vec()), oracle.agree(&peer_scalar, public.as_ref()));
         }
 
@@ -1175,7 +1182,7 @@ mod ecdh_scalars {
             let public = crate::reference::x448(&private, &base);
             prop_assert_eq!(key.public_key().as_ref(), &public[..]);
             let expected = crate::reference::x448(&private, &peer);
-            let shared = key.agree(&peer);
+            let shared = key.agree(&ours::PublicKey::new(&ours::X448, &peer).unwrap());
             if expected == [0; 56] {
                 prop_assert!(shared.is_err());
             } else {
@@ -1201,7 +1208,9 @@ mod ecdh_scalars {
             prop_assert_eq!(key.public_key().as_ref(), &public[..]);
             let mut secret = [0u8; 32];
             let independent = libcrux_curve25519::ecdh(&mut secret, &peer, &private).map(|()| secret);
-            let ours_secret = key.agree(&peer).map(|secret| <[u8; 32]>::try_from(secret.as_ref()).unwrap());
+            let ours_secret = ours::PublicKey::new(&ours::X25519, &peer)
+                .and_then(|peer| key.agree(&peer))
+                .map(|secret| <[u8; 32]>::try_from(secret.as_ref()).unwrap());
             prop_assert_eq!(ours_secret.ok(), independent.ok());
 
             // Both encode the public key as the same SPKI, which ours parses.

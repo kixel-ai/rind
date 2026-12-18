@@ -50,6 +50,11 @@ impl PublicKey {
         output.copy_from_slice(&point.to_uncompressed());
         Ok(output)
     }
+
+    /// The key's X9.62 uncompressed encoding.
+    pub(crate) fn as_bytes_uncompressed(&self) -> [u8; Self::BYTES] {
+        self.point.as_bytes_uncompressed()
+    }
 }
 
 /// A P-256 public key for ECDSA verification.
@@ -119,14 +124,14 @@ impl PrivateKey {
         Self::generate(&mut SystemRandom)
     }
 
-    /// Derive the corresponding public key, and return it in
-    /// X9.62 uncompressed encoding.
-    pub(crate) fn public_key_uncompressed(&self) -> [u8; PublicKey::BYTES] {
+    /// Derive the corresponding public key.
+    pub(crate) fn public_key(&self) -> PublicKey {
         let _entry = low::Entry::new_secret();
-        if let Some(vg) = low::p256_vg::P256::check_public_key() {
-            return self.vg_public_key(vg);
-        }
-        self.public_point().as_bytes_uncompressed()
+        let point = match low::p256_vg::P256::check_public_key() {
+            Some(vg) => self.vg_public(vg).1,
+            None => self.public_point(),
+        };
+        PublicKey { point }
     }
 
     /// Do the Diffie-Hellman operation.
@@ -149,12 +154,18 @@ impl PrivateKey {
         }
     }
 
-    /// [`Self::public_key_uncompressed`], on pyca/verified-garbage's routine.
+    /// The public key's X9.62 uncompressed encoding, on
+    /// pyca/verified-garbage's routine.
+    fn vg_public_key(&self, vg: low::p256_vg::P256) -> [u8; PublicKey::BYTES] {
+        self.vg_public(vg).0
+    }
+
+    /// [`Self::vg_public_key`], with the point that checks it on the curve.
     #[expect(
         clippy::panic,
         reason = "only a fault reaches either panic: `Scalar` holds a value in [1, n), for which the routine returns a point on the curve"
     )]
-    fn vg_public_key(&self, vg: low::p256_vg::P256) -> [u8; PublicKey::BYTES] {
+    fn vg_public(&self, vg: low::p256_vg::P256) -> ([u8; PublicKey::BYTES], AffineMontPoint) {
         // It fails only for a scalar outside [1, n), which `Scalar`'s
         // checked decoding refuses.
         let encoded = match vg.public_key(&self.scalar.as_bytes()) {
@@ -163,7 +174,7 @@ impl PrivateKey {
         };
         // Checked on the curve, as `public_point` checks rind's.
         match AffineMontPoint::from_x962_uncompressed(&encoded) {
-            Ok(_) => encoded,
+            Ok(point) => (encoded, point),
             Err(_) => panic!("internal fault"),
         }
     }

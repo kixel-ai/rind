@@ -15,7 +15,7 @@ structure Glue where
   calls : List (Nat × Nat)
 
 def cases : List Glue :=
-  [⟨"private", 240, [(0, 240)]⟩,
+  [⟨"private", 392, [(0, 392)]⟩,
    ⟨"secret", 67, [(0, 67)]⟩,
    ⟨"hmac", 160, [(0, 160)]⟩,
    ⟨"ed25519", 304, [(200, 104), (0, 200)]⟩]

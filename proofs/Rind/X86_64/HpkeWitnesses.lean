@@ -109,7 +109,7 @@ private abbrev dhPub (key : high.agreement.PrivateKey) : high.hpke.PublicKey :=
 private abbrev kem448 := kem 33#u16 (toStr "DHKEM(X448, HKDF-SHA512)") 56#usize
 private abbrev secret448 := (Array.repeat 56#usize 0#u8).to_slice
 
-theorem x448_parse : hypotheses_of% setup.x448_parse := ⟨secret448, trivial⟩
+theorem x448_parse (h : Runs) : hypotheses_of% setup.x448_parse := ⟨h, secret448, trivial⟩
 
 theorem dh_derive_x448 (h : Runs) (h5 : RunsSha512) : hypotheses_of% setup.dh_derive_x448 :=
   ⟨kem448, constructors.x448, ⟨h.1, h5⟩, h, rfl, rfl, rfl, rfl, rfl, emptyBytes, by decide, trivial⟩
@@ -168,11 +168,9 @@ theorem dh_decap_result (h : Runs) (h5 : RunsSha512) : hypotheses_of% setup.dh_d
   obtain ⟨rest, first⟩ := first
   simp only [P384.sec1Outcome, first, ↓reduceIte] at parsed
   simp only [← first, P384.x962Outcome, h4, hw, ← hg, p384OnCurve_G, ↓reduceIte] at parsed
-  obtain ⟨peer, rfl, _, u, hn, hu, ht, hq⟩ := parsed
-  obtain ⟨_, ha, ag⟩ := constructors.returned (p384_agree h k sk hk u)
-  change some (p384Coords u.val) = p384G at hq
-  change u.val.length = 97 at hu
-  simp only [p384Agreement, ht, hd, hu, hq, p384OnCurve_G, ↓reduceIte] at ag
+  obtain ⟨peer, rfl, valid, _, u, hn, _, _, _⟩ := parsed
+  obtain ⟨_, ha, ag⟩ := constructors.returned (p384_agree h k sk hk peer p384G valid)
+  simp only [p384Agreement, hd, show p384Pow p384G 1 = p384G from rfl, p384OnCurve_G, ↓reduceIte] at ag
   obtain ⟨s, rfl, _⟩ := ag
   have bound : wire.length ≤ 2 ^ 56 := by rw [Slice.length, hw]; decide
   exact ⟨wire, constructors.p384, ⟨h.1, h5⟩, k, dhPub k, peer, u, _, wire, .P384 s,
@@ -183,7 +181,8 @@ theorem dh_decap_result (h : Runs) (h5 : RunsSha512) : hypotheses_of% setup.dh_d
 private abbrev basePoint := ((Array.repeat 32#usize 0#u8).set 0#usize 9#u8).to_slice
 
 theorem dh_encap_result (h : Sha256Checks) : hypotheses_of% setup.dh_encap_result := by
-  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding .X25519 basePoint (by decide))
+  let pt := (Array.repeat 4#usize 0#u64).set 0#usize 9#u64
+  obtain ⟨peer, he, _, hp⟩ := WP.spec_exists (from_encoding .X25519 basePoint (.X25519 pt) (by decide))
   exact ⟨x, constructors.x25519, ⟨h.1, sha256Blocks h⟩, peer, basePoint, hp, by decide, trivial⟩
 
 private theorem scalar : ∃ k : high.agreement.PrivateKey, HpkeScalar k.private := by
@@ -251,9 +250,10 @@ theorem encap_dh (h : Runs) (h2 : Sha256Checks) (hc : NoCurveIfma)
   /- BEGIN aarch64
   have hl : CurveIfmaLadder none := hc
   END aarch64 -/
-  obtain ⟨peer, _, hp⟩ := WP.spec_exists (from_encoding .X25519 basePoint (by decide))
+  let pt := (Array.repeat 4#usize 0#u64).set 0#usize 9#u64
+  obtain ⟨peer, he, _, hp⟩ := WP.spec_exists (from_encoding .X25519 basePoint (.X25519 pt) (by decide))
   exact ⟨basePoint, constructors.x25519, _, x, h, ⟨h.1, sha256Blocks h2⟩,
-    .x hl r out hr, peer, hp, by decide, trivial⟩
+    .x hl r out hr, peer, ⟨by decide, by unfold x25519Peer; rw [he]; decide⟩, hp, by decide, trivial⟩
 
 theorem parseDh (h : Runs) (hh : Held) : hypotheses_of% constructors.parse_dh_panic_free :=
   ⟨dhKem, emptyBytes, constructors.p521, h, hh, rfl, trivial⟩

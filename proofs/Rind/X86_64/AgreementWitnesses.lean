@@ -1,5 +1,6 @@
 module
 public import Rind.HypothesisWitness
+public import Rind.X86_64.AgreePublicKey
 public import Rind.X86_64.AgreementKeyWitnesses
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Ed25519
@@ -16,16 +17,29 @@ private abbrev peer := (Array.repeat 0#usize 0#u8).to_slice
 open agreementKeys
 
 theorem p256Agree (h : Runs) (hc : RunsP256) : hypotheses_of% p256_agree :=
-  ⟨h, hc, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩
+  ⟨h, hc, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, pk256, p256G, peer256, trivial⟩
+
+theorem p256AgreeSafe (h : Runs) (hc : RunsP256) : hypotheses_of% p256_agree_panic_free :=
+  ⟨h, hc, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, pk256, fun _ _ => ⟨p256G, peer256⟩, trivial⟩
+
+theorem p256ParseAgree (h : Runs) (hc : RunsP256) (held : Held) : hypotheses_of% p256_new_agree :=
+  ⟨h, hc, held, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩
 
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
+  ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, pk384, p384G, peer384, trivial⟩
+
+theorem p384AgreeSafe (h : Runs) : hypotheses_of% p384_agree_panic_free :=
+  ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, pk384, fun _ _ => ⟨p384G, peer384⟩, trivial⟩
+
+theorem p384ParseAgree (h : Runs) : hypotheses_of% p384_new_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, peer, trivial⟩
 
 private abbrev p521k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey :=
   ⟨⟨scalarOne 9#usize⟩, ()⟩
 
 private abbrev pk521 : high.agreement.PublicKey :=
-  ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
+  ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize,
+      .P521 ⟨⟨Array.from (keys.coords 9 id p521G) (by decide)⟩⟩⟩
 
 theorem p521Public : hypotheses_of% p521_public_key := by
   refine ⟨⟨.P521 p521k, pk521⟩, 1, ⟨p521k, rfl, by decide, ?_⟩, trivial⟩
@@ -36,7 +50,18 @@ theorem p521Public : hypotheses_of% p521_public_key := by
   rw [show p521Pow p521G 1 = p521G from rfl]
   decide
 
+private theorem peer521 : p521Peer pk521 p521G := by
+  refine ⟨_, rfl, p521OnCurve_G, ?_⟩
+  unfold p521Affine
+  decide
+
 theorem p521Agree (h : Runs) : hypotheses_of% p521_agree :=
+  ⟨h, ⟨.P521 p521k, pk521⟩, p521k, rfl, pk521, p521G, peer521, trivial⟩
+
+theorem p521AgreeSafe (h : Runs) : hypotheses_of% p521_agree_panic_free :=
+  ⟨h, ⟨.P521 p521k, pk521⟩, p521k, rfl, pk521, fun _ _ => ⟨p521G, peer521⟩, trivial⟩
+
+theorem p521ParseAgree (h : Runs) : hypotheses_of% p521_new_agree :=
   ⟨h, ⟨.P521 p521k, pk521⟩, p521k, rfl, peer, trivial⟩
 
 theorem p521Secret : hypotheses_of% p521_shared_secret :=
@@ -61,8 +86,9 @@ theorem x448Public (h : Runs) : hypotheses_of% x448_public_key := by
 theorem x448Agree (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% x448_agree := by
   let k : high.agreement.Keyed high.agreement.X448Curve mid.x448.PrivateKey := ⟨scalar448, ()⟩
-  let pk : high.agreement.PublicKey := ⟨high.agreement.X448, Array.repeat 133#usize 0#u8, 56#usize⟩
-  exact ⟨h, held, ⟨.X448 k, pk⟩, k, rfl, scalar448.to_slice, trivial⟩
+  obtain ⟨pt, _, hc⟩ := WP.spec_exists (X448.from_array_spec h scalar448)
+  let pk : high.agreement.PublicKey := ⟨high.agreement.X448, Array.repeat 133#usize 0#u8, 56#usize, .X448 pt⟩
+  exact ⟨h, held, ⟨.X448 k, pk⟩, k, rfl, pk, _, ⟨pt, rfl, hc, rfl⟩, trivial⟩
 
 theorem x448Secret : hypotheses_of% x448_shared_secret := ⟨scalar448, trivial⟩
 
@@ -72,9 +98,12 @@ private abbrev privateKey : high.agreement.Keyed high.agreement.X25519Curve mid.
   ⟨scalar, ()⟩
 
 theorem x25519Agree (h : Runs) (hc : NoCurveIfma) (ha : NoAvxIfma) : hypotheses_of% x25519_agree := by
-  let pk : high.agreement.PublicKey := ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
-  exact ⟨none, h, ⟨hc, fun _ => ⟨none, ha⟩⟩, ⟨.X25519 privateKey, pk⟩, privateKey, rfl,
-    (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
+  let pk : high.agreement.PublicKey := ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize, .X25519 (Array.repeat 4#usize 0#u64)⟩
+  exact ⟨none, h, ⟨hc, fun _ => ⟨none, ha⟩⟩, ⟨.X25519 privateKey, pk⟩, privateKey, rfl, pk, trivial⟩
+
+theorem x25519ParseAgree (h : Runs) (hc : NoCurveIfma) (ha : NoAvxIfma) : hypotheses_of% x25519_new_agree := by
+  obtain ⟨o, h, hi, k, x, hk, _, _⟩ := x25519Agree h hc ha
+  exact ⟨o, h, hi, k, x, hk, peer, trivial⟩
 
 theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = ok (some t)) :
     hypotheses_of% x25519_public_key := by
@@ -84,7 +113,7 @@ theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.chec
   let b := enc.map (fun x => (⟨x⟩ : U8))
   have hb : b.length = 32 := by simp [b, enc, VG.Spec.X25519.x25519, VG.Spec.X25519.encodeUCoordinate]
   let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.from (b ++ List.replicate 101 0#u8) (by simp [hb]), 32#usize⟩
+    ⟨high.agreement.X25519, Array.from (b ++ List.replicate 101 0#u8) (by simp [hb]), 32#usize, .X25519 (Array.repeat 4#usize 0#u64)⟩
   refine ⟨some t, ⟨.X25519 privateKey, pk⟩, d, ⟨privateKey, rfl, rfl, ?_⟩, trivial⟩
   unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
   step as ⟨out, hout⟩
@@ -100,8 +129,12 @@ theorem x25519Agree (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_agree 
   let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey :=
     ⟨Array.repeat 4#usize 0#u64, ()⟩
   let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
-  exact ⟨none, h, hc, ⟨.X25519 k, pk⟩, k, rfl, (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
+    ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize, .X25519 (Array.repeat 4#usize 0#u64)⟩
+  exact ⟨none, h, hc, ⟨.X25519 k, pk⟩, k, rfl, pk, trivial⟩
+
+theorem x25519ParseAgree (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_new_agree := by
+  obtain ⟨o, h, hi, k, x, hk, _, _⟩ := x25519Agree h hc
+  exact ⟨o, h, hi, k, x, hk, peer, trivial⟩
 
 theorem x25519Public : hypotheses_of% x25519_public_key := by
   let scalar := Array.repeat 4#usize 0#u64
@@ -110,7 +143,7 @@ theorem x25519Public : hypotheses_of% x25519_public_key := by
   obtain ⟨w, hw⟩ := WP.spec_exists (curve25519_x25519base_spec scalar scalar)
   obtain ⟨b, hb⟩ := WP.spec_exists (u64x4_to_le_spec w)
   let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.from (b.val ++ List.replicate 101 0#u8) (by simp), 32#usize⟩
+    ⟨high.agreement.X25519, Array.from (b.val ++ List.replicate 101 0#u8) (by simp), 32#usize, .X25519 (Array.repeat 4#usize 0#u64)⟩
   refine ⟨none, ⟨.X25519 k, pk⟩, d, ⟨k, rfl, rfl, ?_⟩, trivial⟩
   unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
   step as ⟨out, hout⟩

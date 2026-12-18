@@ -49,6 +49,7 @@ deriving DecidableEq
 
 /-- The X448 ladder lies outside the translated agreement proofs. -/
 opaque mid.x448.PrivateKey : Type
+opaque mid.x448.PublicKey : Type
 opaque high.agreement.X448Curve : Type
 
 /-- A curve's key agreement functions, as `Rind.Portable.Dispatch` models them:
@@ -57,7 +58,10 @@ marker `K`'s own `Agree` functions, which the model calls directly. -/
 @[reducible] def high.agreement.Ops (_Key : Type) : Type := Unit
 
 opaque mid.p256.PrivateKey : Type
+opaque mid.p256.PublicKey : Type
 opaque mid.p384.PrivateKey : Type
+opaque mid.p384.PublicKey : Type
 opaque mid.p521.PrivateKey : Type
+opaque mid.p521.PublicKey : Type
 
 end rind.portable

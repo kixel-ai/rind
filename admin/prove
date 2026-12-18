@@ -3695,6 +3695,7 @@ curve25519=(
     --start-from crate::mid::x25519::PrivateKey::public_key
     --start-from crate::mid::x25519::PublicKey::as_bytes
     --start-from crate::mid::x25519::PublicKey::try_from_slice
+    --start-from '{impl core::clone::Clone for crate::mid::x25519::PublicKey}'
 )
 # The generic ECDSA entry points and their P-256 implementation, shared
 # by both assembly targets and armv7.
@@ -3742,7 +3743,8 @@ ecdsa_p256=(
     --opaque 'crate::high::curve::_::oid'
     --start-from crate::mid::p256::PublicKey::decompress
     --start-from crate::mid::p256::PrivateKey::diffie_hellman
-    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p256::PrivateKey::public_key
+    --start-from crate::mid::p256::PublicKey::as_bytes_uncompressed
 )
 ecdsa_p384=(
     --include crate::mid::p384
@@ -3756,7 +3758,8 @@ ecdsa_p384=(
     --opaque 'crate::mid::p384::_::generate'
     --opaque 'crate::mid::p384::_::new_random'
     --start-from crate::mid::p384::PrivateKey::diffie_hellman
-    --start-from crate::mid::p384::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p384::PrivateKey::public_key
+    --start-from crate::mid::p384::PublicKey::as_bytes_uncompressed
 )
 nist=(
     "${ecdsa_p256[@]}"
@@ -3776,7 +3779,8 @@ nist=(
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
     --start-from crate::mid::p521::PrivateKey::diffie_hellman
-    --start-from crate::mid::p521::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p521::PrivateKey::public_key
+    --start-from crate::mid::p521::PublicKey::as_bytes_uncompressed
 )
 # Key agreement, generic over several curves, a family above both
 # `curve25519` and `nist` on each assembly target. It reaches the curves
@@ -4399,6 +4403,7 @@ extract_armv7() {
         --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
         --start-from crate::high::agreement::PrivateKey \
         --start-from crate::high::agreement::AlgorithmId \
+        --start-from crate::mid::x25519::PublicKey::try_from_slice \
         "${ed25519[@]}" \
         --start-from crate::high::digest::Context \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha384Context}' \
@@ -4439,6 +4444,7 @@ extract_armv7() {
         --include crate::mid::x448::SharedSecret \
         --opaque crate::high::agreement::X448Curve \
         --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}' \
+        --start-from crate::high::agreement::x25519_public_key \
         --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
         --opaque crate::high::agreement::x25519_to_pkcs8 \
         --start-from crate::high::asn1::ObjectId \
@@ -4455,12 +4461,18 @@ extract_armv7() {
         --opaque crate::mid::p521 \
         --include crate::mid::p256::Scalar \
         --include crate::mid::p256::PrivateKey \
+        --include crate::mid::p256::PublicKey \
+        --include crate::mid::p256::AffineMontPoint \
         --include crate::mid::p256::SharedSecret \
         --include crate::mid::p384::Scalar \
         --include crate::mid::p384::PrivateKey \
+        --include crate::mid::p384::PublicKey \
+        --include crate::mid::p384::AffineMontPoint \
         --include crate::mid::p384::SharedSecret \
         --include crate::mid::p521::Scalar \
         --include crate::mid::p521::PrivateKey \
+        --include crate::mid::p521::PublicKey \
+        --include crate::mid::p521::AffinePoint \
         --include crate::mid::p521::SharedSecret \
         --opaque crate::aead::quic::Masker \
         --opaque crate::mid::aes \
@@ -5455,6 +5467,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --opaque crate::high::agreement::Ops \
     --opaque crate::high::agreement::X448Curve \
     --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}' \
+    --start-from crate::high::agreement::x25519_public_key \
     --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
     --opaque crate::high::agreement::x25519_to_pkcs8 \
     --opaque 'crate::high::agreement::_::encode_pkcs8' \
@@ -5660,7 +5673,7 @@ for dir in Portable Mcu; do
     echo "end rind.${dir,,}" >>"proofs/Rind/$dir/DerLink.lean"
 done
 for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 X25519Agreement P384 P384Table P384Keygen \
-    P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
+    P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad AgreePublicKey DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
@@ -6067,8 +6080,8 @@ for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement Ecds
         s/Rind\.Armv7\.P384Keygen$/Rind.Armv7.P384/
         /^public import Rind\.Armv7\.P384$/a public import Rind.Armv7.P384Scalar
         /^theorem agree_spec .*mid\.p384\.PrivateKey/,/^end rind\.armv7$/ {
-            /^theorem agree_spec /s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
-            /^    (peer : Slice U8) :$/s/ :$/ (hs : wordsNat k.key.scalar.val < n384) :/
+            /^    (P : nist.Point) (hpeer : p384Peer peer P) :$/s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
+            /^    (peer : high.agreement.PublicKey) (P : nist.Point) (hpeer : p384Peer peer P) :$/s/ :$/ (hs : wordsNat k.key.scalar.val < n384) :/
             /step with \(diffie_hellman\|agree\)_spec /s/ as / hs as /
         }
         /^theorem fe_negate_spec /s/feNat a ≤ p256/feNat a < p256/
@@ -6351,7 +6364,8 @@ for file in X25519 X25519Agreement; do
     s/Armv7/Portable/g; s/armv7/portable/g' "proofs/Rind/Armv7/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # The portable witnesses need neither a NEON check nor a dispatch choice.
-sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
+sed '/^theorem x25519ParseAgree /,/^$/d
+    s/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
     s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
     s/Armv7/Portable/g; s/armv7/portable/g' \
     proofs/Rind/Armv7/X25519Witnesses.lean >proofs/Rind/Portable/X25519Witnesses.lean

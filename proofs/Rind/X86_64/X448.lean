@@ -233,16 +233,27 @@ theorem multiply_spec (k : mid.x448.PrivateKey) (u : Field) (hu : FeTight u) :
   rw [rfcx448, ZMod.natCast_zmod_val, ← vr,
       ZMod.val_natCast, Nat.mod_eq_of_lt hr]
 
+/-- The cached field element represents the original RFC 7748 bytes. -/
+def Cached (pk : mid.x448.PublicKey) : Prop :=
+  FeTight pk.u ∧ feVal pk.u = (leNat pk.bytes.val : ZMod p448)
+
+theorem from_array_spec (h : Runs) (bytes : Std.Array U8 56#usize) :
+    mid.x448.PublicKey.from_array bytes ⦃ pk => pk.bytes = bytes ∧ Cached pk ⦄ := by
+  unfold mid.x448.PublicKey.from_array
+  step with new_public_spec h
+  step with Field.decode_spec bytes as ⟨u, hu, hv⟩
+  exact ⟨hu, hv⟩
+
 @[step]
 theorem diffie_hellman_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ())
-    (k : mid.x448.PrivateKey) (peer : mid.x448.PublicKey) :
+    (k : mid.x448.PrivateKey) (peer : mid.x448.PublicKey) (hc : Cached peer) :
     mid.x448.PrivateKey.diffie_hellman k peer ⦃ r =>
-      if rfcx448 (leNat k.val) (leNat peer.val) = 0 then r = .Err (.KeyRejected .SmallOrder)
-      else ∃ s, r = .Ok s ∧ leNat s.val = rfcx448 (leNat k.val) (leNat peer.val) ⦄ := by
+      if rfcx448 (leNat k.val) (leNat peer.bytes.val) = 0 then r = .Err (.KeyRejected .SmallOrder)
+      else ∃ s, r = .Ok s ∧ leNat s.val = rfcx448 (leNat k.val) (leNat peer.bytes.val) ⦄ := by
   unfold mid.x448.PrivateKey.diffie_hellman
   step with new_secret_spec h
-  step with Field.decode_spec peer as ⟨u,hu,vu⟩
-  step with multiply_spec k u hu as ⟨s,hs⟩
+  obtain ⟨hu, vu⟩ := hc
+  step with multiply_spec k peer.u hu as ⟨s,hs⟩
   simp only [vu,rfcx448,ZMod.natCast_zmod_val] at hs
   simp only [lift, bind_ok]
   step with ct_equal_spec held s.to_slice (Array.repeat 56#usize 0#u8).to_slice as ⟨eq,he⟩
@@ -253,9 +264,9 @@ theorem diffie_hellman_spec (h : Runs) (held : low.entry.Entry.assert_held = ok 
   split <;> simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
 @[step]
-theorem try_from_slice_spec (b : Slice U8) :
+theorem try_from_slice_spec (h : Runs) (b : Slice U8) :
     mid.x448.PublicKey.try_from_slice b ⦃ r =>
-      if b.length = 56 then ∃ k, r = .Ok k ∧ leNat k.val = leNat b.val
+      if b.length = 56 then ∃ k, r = .Ok k ∧ Cached k ∧ leNat k.bytes.val = leNat b.val
       else r = .Err (.KeyRejected .WrongLength) ⦄ := by
   unfold mid.x448.PublicKey.try_from_slice
   step with core.array.TryFromArrayCopySlice.try_from.step 56#usize core.marker.CopyU8 b as ⟨r, hr⟩
@@ -263,7 +274,9 @@ theorem try_from_slice_spec (b : Slice U8) :
   | Ok a =>
     have hv : a.val = b.val := hr.1
     have hl : b.length = 56 := by rw [Slice.length, ← hv]; exact a.property
-    simp [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, hl, hv]
+    simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, hl, ↓reduceIte, bind_ok]
+    step with from_array_spec h a as ⟨pk, hb, hc⟩
+    exact ⟨pk, rfl, hc, by rw [hb, hv]⟩
   | Err e =>
     have hl : b.length ≠ 56 := hr
     simp [hl, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
@@ -293,7 +306,7 @@ theorem from_bytes_spec (h : Runs) (b : Slice U8) :
 
 @[step]
 theorem public_key_spec (h : Runs) (k : mid.x448.PrivateKey) :
-    mid.x448.PrivateKey.public_key k ⦃ pk => leNat pk.val = rfcx448 (leNat k.val) 5 ⦄ := by
+    mid.x448.PrivateKey.public_key k ⦃ pk => leNat pk.bytes.val = rfcx448 (leNat k.val) 5 ⦄ := by
   unfold mid.x448.PrivateKey.public_key low.ct.into_public
   step with new_secret_spec h
   step with clamped_spec k as ⟨s,hs⟩
@@ -304,13 +317,15 @@ theorem public_key_spec (h : Runs) (k : mid.x448.PrivateKey) :
   step with Field.loose_spec q hq as ⟨l,hl,ht⟩
   step with Loose.square_spec l ht as ⟨u,hu,vu⟩
   step with Field.encode_spec u hu as ⟨pk,_,vp,hp⟩
+  step with from_array_spec h pk as ⟨key, hb, _⟩
+  rw [hb]
   rw [vu, hl, vq, vix, ← div_eq_mul_inv, ← sq] at vp
   rw [rind.curve448_group.x448_base, ← hs, ← hxv, ← hyv, div_div_div_cancel_right₀ hz,
     ← vp, ZMod.val_natCast, Nat.mod_eq_of_lt hp]
 
 @[step]
 theorem as_bytes_spec (pk : mid.x448.PublicKey) :
-    mid.x448.PublicKey.as_bytes pk ⦃ b => leNat b.val = leNat pk.val ⦄ := by
+    mid.x448.PublicKey.as_bytes pk ⦃ b => leNat b.val = leNat pk.bytes.val ⦄ := by
   exact (WP.spec_ok _).mpr rfl
 
 abbrev x448Base (d : Nat) := rfcx448 d 5
@@ -337,30 +352,22 @@ theorem encode_public_spec (h : Runs) (k : mid.x448.PrivateKey) (algorithm : hig
   simp only [ha56, Nat.zero_add, List.take_zero, List.nil_append] at this
   simp only [List.drop_zero, Nat.sub_zero, this, ha, hpk]
 
-theorem agree_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (k : mid.x448.PrivateKey) (peer : Slice U8) :
+def Peer (peer : high.agreement.PublicKey) (u : Nat) : Prop :=
+  ∃ pk, peer.point = .X448 pk ∧ Cached pk ∧ leNat pk.bytes.val = u
+
+theorem agree_spec (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (k : mid.x448.PrivateKey)
+    (peer : high.agreement.PublicKey) (u : Nat) (hp : Peer peer u) :
     high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      if peer.length = 56 then
-        if rfcx448 (leNat k.val) (leNat peer.val) = 0 then
-          r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X448 s) ∧ leNat s.val = rfcx448 (leNat k.val) (leNat peer.val)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+      if rfcx448 (leNat k.val) u = 0 then r = .Err (.KeyRejected .SmallOrder)
+      else ∃ s, r = .Ok (.X448 s) ∧ leNat s.val = rfcx448 (leNat k.val) u ⦄ := by
+  obtain ⟨pk, he, hc, rfl⟩ := hp
   unfold high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.agree
-  step as ⟨r, hr⟩
-  by_cases hp : peer.length = 56
-  · simp only [hp, ↓reduceIte] at hr ⊢
-    obtain ⟨pk, rfl, hpk⟩ := hr
-    simp only [core.result.Result.Insts.CoreOpsTry.branch]
-    step as ⟨r1, hr1⟩
-    rw [hpk] at hr1
-    split_ifs at hr1 ⊢ with hz
-    · subst hr1
-      simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    · obtain ⟨sec, rfl, hsec⟩ := hr1
-      simp [hsec]
-  · simp only [hp, ↓reduceIte] at hr ⊢
-    subst hr
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  simp only [he, core.result.Result.Insts.CoreOpsTry.branch]
+  step with diffie_hellman_spec h held k pk hc as ⟨r, hr⟩
+  split_ifs at hr ⊢
+  · subst hr; simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · obtain ⟨sec, rfl, hs⟩ := hr
+    simp [hs]
 
 theorem random_spec (h : Runs) (r : core.result.Result Unit getrandom.error.Error)
     (out : Slice U8)
@@ -510,30 +517,25 @@ theorem x448_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : x448
   obtain ⟨_, _, _, hpk⟩ := hkey
   simpa [high.agreement.PrivateKey.public_key] using hpk
 
-/-- An X448 agreement with the peer's encoded public key: refused unless it
-is 56 bytes, refused for the all-zero output of a small-order point, and
-otherwise RFC 7748's X448 of this key's scalar and the peer's u-coordinate. -/
+/-- X448 consumes the cached coordinate, rejecting all-zero output. -/
 theorem x448_agree (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X448Curve mid.x448.PrivateKey) (hk : key.«private» = .X448 k)
-    (peer : Slice U8) :
+    (peer : high.agreement.PublicKey) (u : Nat) (hp : X448.Peer peer u) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
-      if peer.length = 56 then
-        if rfcx448 (leNat k.key.val) (leNat peer.val) = 0 then
-          r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X448 s) ∧ leNat s.val = rfcx448 (leNat k.key.val) (leNat peer.val)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+      if rfcx448 (leNat k.key.val) u = 0 then r = .Err (.KeyRejected .SmallOrder)
+      else ∃ s, r = .Ok (.X448 s) ∧ leNat s.val = rfcx448 (leNat k.key.val) u ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]
-  step with agree_spec h held k.key peer as ⟨r, hr⟩
+  step with agree_spec h held k.key peer u hp as ⟨r, hr⟩
   split_ifs at hr ⊢ <;> first
     | (subst hr; simp)
     | (obtain ⟨s, rfl, hs⟩ := hr; simp [hs])
 
 theorem x448_agree_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X448Curve mid.x448.PrivateKey) (hk : key.«private» = .X448 k)
-    (peer : Slice U8) :
+    (peer : high.agreement.PublicKey) (u : Nat) (hp : X448.Peer peer u) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (x448_agree h held key k hk peer)
+  .of_spec (x448_agree h held key k hk peer u hp)
 
 /-- The shared secret's bytes are the ones `x448_agree` states. -/
 theorem x448_shared_secret (s : mid.x448.SharedSecret) :

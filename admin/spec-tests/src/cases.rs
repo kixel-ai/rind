@@ -2082,7 +2082,7 @@ fn nist_random(run: &mut Run) {
                 &format!("{qx} {qy}"),
             );
             let (px, py) = point(peer.public_key().as_ref(), c.len).unwrap();
-            let shared = ours.agree(peer.public_key().as_ref()).unwrap();
+            let shared = ours.agree(peer.public_key()).unwrap();
             let got = run.ask(Rind, &["ec-mul", c.name, &d, &px, &py]);
             if pair(&got, c.len).map(|(x, _)| x) != Some(&hex(shared.as_ref())) {
                 run.fail(format!(
@@ -2446,7 +2446,9 @@ fn x25519_edges(run: &mut Run, base: &[u8; 32]) {
     let key = key(&k);
     // rind runs on the same non-canonical bytes the spec does, and both must
     // also give rind's answer for the canonical residue.
-    let agree = |u: &[u8; 32]| match key.agree(u) {
+    let agree = |u: &[u8; 32]| match rind::agreement::PublicKey::new(&rind::agreement::X25519, u)
+        .and_then(|u| key.agree(&u))
+    {
         Ok(shared) => hex(shared.as_ref()),
         Err(_) => hex(&[0; 32]),
     };
@@ -2544,7 +2546,8 @@ fn montgomery_random<const N: usize>(
         );
         // rind refuses exactly a peer of small order, whose shared secret
         // the spec computes as zero, and never returns that secret.
-        let want = match key.agree(&u) {
+        let peer = rind::agreement::PublicKey::new(algorithm, &u);
+        let want = match peer.and_then(|peer| key.agree(&peer)) {
             Ok(shared) if shared.as_ref() == [0; N] => {
                 run.fail(format!(
                     "random: rind's {name} returns zero for {}",

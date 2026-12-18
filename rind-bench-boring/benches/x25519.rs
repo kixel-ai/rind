@@ -25,7 +25,12 @@ fn checked() -> ([u8; 32], [u8; 32]) {
     let (pk, sk) = generate();
     let peer = rind::agreement::PrivateKey::generate(&rind::agreement::X25519).unwrap();
     let bytes = peer.public_key().as_ref().try_into().unwrap();
-    assert_eq!(agree(&sk, &bytes), peer.agree(&pk).unwrap().as_ref());
+    assert_eq!(
+        agree(&sk, &bytes),
+        peer.agree(&rind::agreement::PublicKey::new(&rind::agreement::X25519, &pk).unwrap())
+            .unwrap()
+            .as_ref()
+    );
     (sk, bytes)
 }
 #[cfg(unix)]

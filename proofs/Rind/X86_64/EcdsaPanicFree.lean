@@ -327,22 +327,39 @@ theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
 
 /-! ## Key agreement -/
 
+/-! A NIST key agrees without panicking with any peer key whose point is on
+its curve, as every key `PublicKey::new` and `PrivateKey::public_key` build
+holds, and refuses every other curve's key. -/
+
 theorem p256_agree_panic_free (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h hvg key k hk hd peer)
+    (hd : wordsNat k.key.scalar.val < n256) (peer : high.agreement.PublicKey)
+    (hpeer : ∀ pk, peer.point = .P256 pk → ∃ P, P256.p256Peer peer P) :
+    PanicFree (high.agreement.PrivateKey.agree key peer) := by
+  by_cases hx : ∃ pk, peer.point = .P256 pk
+  · obtain ⟨pk, hpk⟩ := hx
+    obtain ⟨P, hP⟩ := hpeer pk hpk
+    exact .of_spec (p256_agree h hvg key k hk hd peer P hP)
+  · exact .of_spec (p256_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
 
 theorem p384_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/ :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p384_agree h key k hk peer /- armv7: hs -/)
+    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point = .P384 pk → ∃ P, p384Peer peer P) /- armv7: (hs : wordsNat k.key.scalar.val < n384) -/ :
+    PanicFree (high.agreement.PrivateKey.agree key peer) := by
+  by_cases hx : ∃ pk, peer.point = .P384 pk
+  · obtain ⟨pk, hpk⟩ := hx
+    obtain ⟨P, hP⟩ := hpeer pk hpk
+    exact .of_spec (p384_agree h key k hk peer P hP /- armv7: hs -/)
+  · exact .of_spec (p384_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
 
 theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p521_agree h key k hk peer)
+    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point = .P521 pk → ∃ P, p521Peer peer P) :
+    PanicFree (high.agreement.PrivateKey.agree key peer) := by
+  by_cases hx : ∃ pk, peer.point = .P521 pk
+  · obtain ⟨pk, hpk⟩ := hx
+    obtain ⟨P, hP⟩ := hpeer pk hpk
+    exact .of_spec (p521_agree h key k hk peer P hP)
+  · exact .of_spec (p521_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
 
 end rind.x86_64

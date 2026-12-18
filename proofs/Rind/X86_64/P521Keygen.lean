@@ -921,16 +921,17 @@ theorem as_bytes_uncompressed_spec (pt : mid.p521.AffinePoint) (hx : wordsNat (p
       simp [List.slice, List.drop_left' ha66, List.take_of_length_le, ha166]
     rw [h1, h2, a_post, a1_post, fe_post, fe1_post]
 
-theorem public_key_uncompressed_spec (h : Runs) (k : mid.p521.PrivateKey) (x y : Nat)
+/-- `PrivateKey::public_key`: the point of the scalar times G, as
+`PublicKey::new` parses one. -/
+theorem public_key_spec (h : Runs) (k : mid.p521.PrivateKey) (x y : Nat)
     (hk : wordsNat k.scalar.val < n521)
     (hq : p521Pow p521G (wordsNat k.scalar.val) = some (x, y)) (hc : p521OnCurve (some (x, y))) :
-    mid.p521.PrivateKey.public_key_uncompressed k ⦃ b =>
-      b.val.head? = some 4#u8 ∧ p521Coords b.val = (x, y) ⦄ := by
-  unfold mid.p521.PrivateKey.public_key_uncompressed
+    mid.p521.PrivateKey.public_key k ⦃ pk => p521Affine (some (x, y)) pk.point.xy.val ⦄ := by
+  unfold mid.p521.PrivateKey.public_key
   step with new_secret_spec h
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
-  step with as_bytes_uncompressed_spec pt hx hy as ⟨b, hb4, hbc⟩
-  exact ⟨hb4, hbc.trans (by rw [hpx, hpy])⟩
+  simp only [WP.spec_ok, p521Affine]
+  exact ⟨hx, hy, by rw [hpx, hpy]⟩
 
 /-! ## Key generation -/
 

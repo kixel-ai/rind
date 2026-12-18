@@ -52,6 +52,11 @@ impl PublicKey {
         output.copy_from_slice(&point.as_bytes_uncompressed());
         Ok(output)
     }
+
+    /// The key's X9.62 uncompressed encoding.
+    pub(crate) fn as_bytes_uncompressed(&self) -> [u8; Self::BYTES] {
+        self.point.as_bytes_uncompressed()
+    }
 }
 
 /// A P-521 public key for ECDSA verification.
@@ -116,11 +121,12 @@ impl PrivateKey {
         Self::generate(&mut SystemRandom)
     }
 
-    /// Derive the corresponding public key, and return it in
-    /// X9.62 uncompressed encoding.
-    pub(crate) fn public_key_uncompressed(&self) -> [u8; PublicKey::BYTES] {
+    /// Derive the corresponding public key.
+    pub(crate) fn public_key(&self) -> PublicKey {
         let _entry = low::Entry::new_secret();
-        self.public_point().as_bytes_uncompressed()
+        PublicKey {
+            point: self.public_point(),
+        }
     }
 
     /// Do the Diffie-Hellman operation.

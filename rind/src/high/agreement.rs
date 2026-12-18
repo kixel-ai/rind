@@ -176,14 +176,12 @@ impl PrivateKey {
         self.public.algorithm()
     }
 
-    /// Agrees on a secret with the peer's encoded public key.
+    /// Agrees on a secret with the peer's public key, refused with
+    /// [`Error::Unsupported`] unless it is for this key's algorithm.
     ///
-    /// The peer's key is parsed for this key's algorithm, and refused if it
-    /// is malformed or off a NIST curve. X25519 and X448 reject all-zero
-    /// output from small-order points ([RFC 7748 section 6](https://datatracker.ietf.org/doc/html/rfc7748#section-6)).
-    /// A NIST curve's key is an uncompressed point, as TLS sends it;
-    /// [`PublicKey::new`] decompresses a compressed or hybrid one.
-    pub fn agree(&self, peer: &[u8]) -> Result<SharedSecret, Error> {
+    /// X25519 and X448 reject all-zero output from small-order points
+    /// ([RFC 7748 section 6](https://datatracker.ietf.org/doc/html/rfc7748#section-6)).
+    pub fn agree(&self, peer: &PublicKey) -> Result<SharedSecret, Error> {
         Ok(SharedSecret(match &self.private {
             Private::X25519(key) => key.agree(peer),
             Private::X448(key) => key.agree(peer),
@@ -280,7 +278,8 @@ trait Agree: Sized + 'static {
 
     fn encode_public(key: &Self::Key, algorithm: &'static Algorithm) -> PublicKey;
 
-    fn agree(key: &Self::Key, peer: &[u8]) -> Result<Secret, Error>;
+    /// Fails with [`Error::Unsupported`] unless `peer` is on this curve.
+    fn agree(key: &Self::Key, peer: &PublicKey) -> Result<Secret, Error>;
 
     fn encode_pkcs8<'a>(
         key: &Self::Key,
@@ -299,7 +298,7 @@ struct Keyed<K: Agree> {
 }
 
 struct Ops<K> {
-    agree: fn(&K, &[u8]) -> Result<Secret, Error>,
+    agree: fn(&K, &PublicKey) -> Result<Secret, Error>,
     to_pkcs8: WritePkcs8<K>,
     to_scalar: Write<K>,
 }
@@ -335,7 +334,7 @@ impl<K: Agree> Keyed<K> {
         }
     }
 
-    fn agree(&self, peer: &[u8]) -> Result<Secret, Error> {
+    fn agree(&self, peer: &PublicKey) -> Result<Secret, Error> {
         (self.ops.get().agree)(&self.key, peer)
     }
 
@@ -380,12 +379,15 @@ macro_rules! montgomery_curve {
             }
 
             fn encode_public(key: &Self::Key, algorithm: &'static Algorithm) -> PublicKey {
-                PublicKey::from_encoding(algorithm, &key.public_key().as_bytes())
+                let public = key.public_key();
+                PublicKey::from_encoding(algorithm, &public.as_bytes(), Point::$variant(public))
             }
 
-            fn agree(key: &Self::Key, peer: &[u8]) -> Result<Secret, Error> {
-                let peer = $curve::PublicKey::try_from_slice(peer)?;
-                Ok(Secret::$variant(key.diffie_hellman(&peer)?))
+            fn agree(key: &Self::Key, peer: &PublicKey) -> Result<Secret, Error> {
+                match &peer.point {
+                    Point::$variant(peer) => Ok(Secret::$variant(key.diffie_hellman(peer)?)),
+                    _ => Err(Error::Unsupported),
+                }
             }
 
             fn encode_pkcs8<'a>(
@@ -406,8 +408,12 @@ macro_rules! montgomery_curve {
         }
 
         fn $parse(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
-            $curve::PublicKey::try_from_slice(bytes)?;
-            Ok(PublicKey::from_encoding(algorithm, bytes))
+            let point = $curve::PublicKey::try_from_slice(bytes)?;
+            Ok(PublicKey::from_encoding(
+                algorithm,
+                bytes,
+                Point::$variant(point),
+            ))
         }
 
         // RFC 8410 wraps the scalar in a second OCTET STRING.
@@ -475,15 +481,19 @@ montgomery_curve!(
 
 /// Implements [`Agree`] for a NIST curve, and defines
 /// `$public_key`, which parses a peer's X9.62 point, uncompressed,
-/// compressed, or hybrid, as its uncompressed encoding.
+/// compressed, or hybrid, keeping its uncompressed encoding.
 macro_rules! nist_curve {
     ($curve:ident, $variant:ident, $curve_type:ty, $public_key:ident) => {
         fn $public_key(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
             let mut decompressed = [0; $curve::PublicKey::BYTES];
             let point =
                 sec1::uncompressed(bytes, $curve::PublicKey::decompress, &mut decompressed)?;
-            $curve::PublicKey::from_x962_uncompressed(point)?;
-            Ok(PublicKey::from_encoding(algorithm, point))
+            let parsed = $curve::PublicKey::from_x962_uncompressed(point)?;
+            Ok(PublicKey::from_encoding(
+                algorithm,
+                point,
+                Point::$variant(parsed),
+            ))
         }
 
         impl Agree for $curve_type {
@@ -523,12 +533,19 @@ macro_rules! nist_curve {
             }
 
             fn encode_public(key: &Self::Key, algorithm: &'static Algorithm) -> PublicKey {
-                PublicKey::from_encoding(algorithm, &key.public_key_uncompressed())
+                let public = key.public_key();
+                PublicKey::from_encoding(
+                    algorithm,
+                    &public.as_bytes_uncompressed(),
+                    Point::$variant(public),
+                )
             }
 
-            fn agree(key: &Self::Key, peer: &[u8]) -> Result<Secret, Error> {
-                let peer = $curve::PublicKey::from_x962_uncompressed(peer)?;
-                Ok(Secret::$variant(key.diffie_hellman(&peer)?))
+            fn agree(key: &Self::Key, peer: &PublicKey) -> Result<Secret, Error> {
+                match &peer.point {
+                    Point::$variant(peer) => Ok(Secret::$variant(key.diffie_hellman(peer)?)),
+                    _ => Err(Error::Unsupported),
+                }
             }
 
             fn encode_pkcs8<'a>(
@@ -556,12 +573,30 @@ nist_curve!(p384, P384, curve::P384, p384_public_key);
 nist_curve!(p521, P521, curve::P521, p521_public_key);
 
 /// A public key: 32 bytes for X25519, 56 for X448, or an X9.62 uncompressed point.
+///
+/// It holds its point parsed, checked once when it is built, for
+/// [`PrivateKey::agree`].
 #[derive(Clone)]
 pub struct PublicKey {
     algorithm: low::ZeroableRef<Algorithm>,
     bytes: [u8; Self::MAX_LEN],
     len: usize,
+    point: Point,
 }
+
+// As `Private`: all-bits-zero is a valid `X25519` point, so `PrivateKey`'s
+// drop can wipe its public key.
+#[derive(Clone)]
+#[repr(u8)]
+enum Point {
+    X25519(x25519::PublicKey),
+    X448(x448::PublicKey),
+    P256(p256::PublicKey),
+    P384(p384::PublicKey),
+    P521(p521::PublicKey),
+}
+
+impl low::Zeroable for Point {}
 
 impl PublicKey {
     // P-521's uncompressed point.
@@ -572,8 +607,7 @@ impl PublicKey {
     /// hybrid (prefix `0x06` or `0x07`, then both coordinates, as aws-lc-rs
     /// takes it), refused off the curve.
     ///
-    /// Its bytes are then what [`PrivateKey::agree`] takes, a NIST curve's
-    /// point uncompressed.
+    /// Its bytes are then a NIST curve's point uncompressed.
     pub fn new(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<Self, Error> {
         (algorithm.parse_public)(algorithm, bytes)
     }
@@ -626,11 +660,12 @@ impl PublicKey {
         clippy::indexing_slicing,
         reason = "callers pass checked encodings of at most P-521 public key size, MAX_LEN"
     )]
-    fn from_encoding(algorithm: &'static Algorithm, encoded: &[u8]) -> Self {
+    fn from_encoding(algorithm: &'static Algorithm, encoded: &[u8], point: Point) -> Self {
         let mut public = Self {
             algorithm: low::ZeroableRef::new(algorithm),
             bytes: [0; Self::MAX_LEN],
             len: encoded.len(),
+            point,
         };
         public.bytes[..encoded.len()].copy_from_slice(encoded);
         public
@@ -756,7 +791,8 @@ mod tests {
                     "ZIUT" => {
                         let key = PrivateKey::from_scalar(algorithm, &self.private).unwrap();
                         assert_eq!(key.public_key().as_ref(), self.public);
-                        let shared = public(&key.agree(&self.peer).unwrap());
+                        let peer = PublicKey::new(algorithm, &self.peer).unwrap();
+                        let shared = public(&key.agree(&peer).unwrap());
                         assert_eq!(shared, fixed(&value, len));
                         self.tests += 1;
                     }
@@ -779,6 +815,17 @@ mod tests {
         let mut secret = secret.as_ref().to_vec();
         low::ct::public_slice(&mut secret);
         secret
+    }
+
+    #[test]
+    fn refuses_other_algorithms_keys() {
+        for algorithm in ALGORITHMS {
+            let key = PrivateKey::generate(algorithm).unwrap();
+            for other in ALGORITHMS.into_iter().filter(|a| a.id != algorithm.id) {
+                let peer = PrivateKey::generate(other).unwrap();
+                assert_eq!(key.agree(peer.public_key()).err(), Some(Error::Unsupported));
+            }
+        }
     }
 
     /// Each loader, with the scalar inside its encoding marked secret, so
@@ -817,7 +864,7 @@ mod tests {
                     .unwrap();
                 low::ct::secret_slice(&mut encoding[at..at + scalar.len()]);
                 let loaded = load(algorithm, &encoding).unwrap();
-                public(&loaded.agree(peer.as_ref()).unwrap());
+                public(&loaded.agree(&peer).unwrap());
             }
         }
     }
@@ -1003,9 +1050,8 @@ mod tests {
         [vec![0; len - digits.len()], digits.to_vec()].concat()
     }
 
-    /// Wycheproof's X9.62 points, which `agree` takes uncompressed and
-    /// [`PublicKey::new`] compressed too. The tests give a few private keys many
-    /// peers, so each key is loaded once.
+    /// Wycheproof's X9.62 points, uncompressed and compressed. The tests give
+    /// a few private keys many peers, so each key is loaded once.
     fn check_nist_ecdh(
         tests: impl IntoIterator<Item = EcdhTest>,
         algorithm: &'static Algorithm,
@@ -1016,21 +1062,10 @@ mod tests {
             let private = keys
                 .entry(fixed_scalar(&test.private, len))
                 .or_insert_with_key(|scalar| PrivateKey::from_scalar(algorithm, scalar).unwrap());
-            let direct = private.agree(&test.public).map(|shared| public(&shared));
             let result = PublicKey::new(algorithm, &test.public)
-                .and_then(|peer| private.agree(peer.as_ref()))
+                .and_then(|peer| private.agree(&peer))
                 .map(|shared| public(&shared));
             let compressed = test.has_flag("CompressedPoint");
-            match compressed {
-                true => assert_eq!(
-                    direct,
-                    Err(KeyFormatError::Compressed.into()),
-                    "{}",
-                    test.id
-                ),
-                false => assert_eq!(direct, result, "{}", test.id),
-            }
-
             match (test.result, &result) {
                 (Expected::Valid, Ok(shared)) => assert_eq!(shared, &test.shared, "{}", test.id),
                 (Expected::Acceptable, Ok(shared)) if compressed => {
@@ -1072,7 +1107,7 @@ mod tests {
             let result = peer
                 .as_ref()
                 .map_err(|e| *e)
-                .and_then(|peer| private.agree(peer.as_ref()))
+                .and_then(|peer| private.agree(peer))
                 .map(|shared| public(&shared));
             match (test.result, &result) {
                 (Expected::Valid, Ok(shared)) => assert_eq!(shared, &test.shared, "{}", test.id),
@@ -1172,7 +1207,10 @@ mod tests {
         for (algorithm, file) in [(&X25519, "x25519_test.json"), (&X448, "x448_test.json")] {
             for test in wycheproof::<EcdhTest>(file) {
                 let private = PrivateKey::from_scalar(algorithm, &test.private).unwrap();
-                check_montgomery(&test, private.agree(&test.public).map(|s| public(&s)));
+                let result = PublicKey::new(algorithm, &test.public)
+                    .and_then(|peer| private.agree(&peer))
+                    .map(|s| public(&s));
+                check_montgomery(&test, result);
             }
         }
     }
@@ -1190,7 +1228,7 @@ mod tests {
                     assert_eq!(peer.to_spki().as_ref(), &test.public[..], "{}", test.id);
                 }
                 let result = PrivateKey::from_pkcs8(algorithm, &test.private)
-                    .and_then(|private| private.agree(peer?.as_ref()).map(|s| public(&s)));
+                    .and_then(|private| private.agree(&peer?).map(|s| public(&s)));
                 check_montgomery(&test, result);
             }
         }
@@ -1243,11 +1281,10 @@ mod tests {
                 assert_ne!(other.as_ref(), ours.as_ref());
                 assert_eq!(other.as_ref()[1..compressed.len()], compressed[1..]);
 
-                // `agree` itself takes only uncompressed points.
-                assert_eq!(
-                    private.agree(&compressed).err(),
-                    Some(KeyFormatError::Compressed.into())
-                );
+                // A peer's compressed point agrees as its uncompressed one.
+                let peer = PrivateKey::generate(algorithm).unwrap();
+                let want = public(&peer.agree(ours).unwrap());
+                assert_eq!(public(&peer.agree(&parsed).unwrap()), want);
 
                 // An SPKI's point may be compressed too, under
                 // `id-ecPublicKey` or `id-ecDH`.
@@ -1265,18 +1302,19 @@ mod tests {
                 }
             }
 
-            let ours = PrivateKey::generate(algorithm)
-                .unwrap()
-                .public_key()
-                .clone();
+            let private = PrivateKey::generate(algorithm).unwrap();
+            let ours = private.public_key().clone();
 
             // A hybrid point is taken, uncompressed once parsed, when its
             // prefix gives `y`'s parity and refused when it gives the other.
             let mut hybrid = ours.as_ref().to_vec();
             hybrid[0] = 6 | (hybrid[hybrid.len() - 1] & 1);
+            let parsed = PublicKey::new(algorithm, &hybrid).unwrap();
+            assert_eq!(parsed.as_ref(), ours.as_ref());
+            let peer = PrivateKey::generate(algorithm).unwrap();
             assert_eq!(
-                PublicKey::new(algorithm, &hybrid).unwrap().as_ref(),
-                ours.as_ref()
+                public(&peer.agree(&parsed).unwrap()),
+                public(&peer.agree(&ours).unwrap())
             );
             let mut other_y = hybrid.clone();
             other_y[0] ^= 1;

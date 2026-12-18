@@ -6,7 +6,13 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 
 /// The agreement API wipes this key and the shared secret on drop.
 pub(crate) struct PrivateKey([u8; 56]);
-pub(crate) struct PublicKey([u8; 56]);
+/// Holds the peer's u-coordinate decoded, so each agreement reuses it,
+/// and its bytes as given, for serialization.
+#[derive(Clone)]
+pub(crate) struct PublicKey {
+    bytes: [u8; 56],
+    u: Field,
+}
 pub(crate) struct SharedSecret(pub(crate) [u8; 56]);
 
 impl PrivateKey {
@@ -33,12 +39,12 @@ impl PrivateKey {
         let (x, y, _) = curve448::x448_base_mul(&self.clamped());
         // RFC 7748 §4.2. The projective scale cancels in (Y/X)².
         // For 4L the identity has X = 0 and invert(0) returns zero.
-        PublicKey(ct::into_public(y.mul(x.invert()).loose().square().encode()))
+        PublicKey::from_array(ct::into_public(y.mul(x.invert()).loose().square().encode()))
     }
 
     pub(crate) fn diffie_hellman(&self, peer: &PublicKey) -> Result<SharedSecret, Error> {
         let _entry = Entry::new_secret();
-        let shared = self.multiply(Field::decode(&peer.0));
+        let shared = self.multiply(peer.u);
         if ct_equal(&shared, &[0; 56]) {
             return Err(KeyFormatError::SmallOrder.into());
         }
@@ -93,13 +99,21 @@ fn swap_if(a: Field, b: Field, bit: u8) -> (Field, Field) {
 
 impl PublicKey {
     pub(crate) fn try_from_slice(bytes: &[u8]) -> Result<Self, Error> {
-        Ok(Self(
-            bytes.try_into().map_err(|_| KeyFormatError::WrongLength)?,
-        ))
+        let bytes = bytes.try_into().map_err(|_| KeyFormatError::WrongLength)?;
+        Ok(Self::from_array(bytes))
+    }
+
+    /// RFC 7748 takes every 56 bytes, so this cannot fail.
+    fn from_array(bytes: [u8; 56]) -> Self {
+        let _entry = Entry::new_public();
+        Self {
+            bytes,
+            u: Field::decode(&bytes),
+        }
     }
 
     pub(crate) fn as_bytes(&self) -> [u8; 56] {
-        self.0
+        self.bytes
     }
 }
 

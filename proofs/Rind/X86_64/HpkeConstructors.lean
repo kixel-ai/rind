@@ -472,34 +472,47 @@ inductive Key : high.hpke.DhKem → DhKey → Nat → (List U8 → Prop) →
   | mont448 {k d} (held : Held) (hk : x448Key d k) :
       Key x448 k d (fun b => b.length = 56 ∧ leNat b = rfcx448 d 5) (x448Agreement d)
   | p256 {k d} (hv : RunsP256) (hd : d < n256) (hk : p256Key d k) :
-      Key p256 k d (p256PublicKey d) (p256Agreement d)
-  | p384 {k d} (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (p384Agreement d)
-  | p521 {k d} (hk : p521Key d k) : Key p521 k d (p521PublicKey d) (p521Agreement d)
+      Key p256 k d (p256PublicKey d) (fun b => p256Agreement d (some (x962Coords b)))
+  | p384 {k d} (hk : p384Key d k) : Key p384 k d (p384PublicKey d) (fun b => p384Agreement d (some (p384Coords b)))
+  | p521 {k d} (hk : p521Key d k) : Key p521 k d (p521PublicKey d) (fun b => p521Agreement d (some (p521Coords b)))
 
 section Agreement
 
 variable {d : high.hpke.DhKem} {k : DhKey} {n : Nat} {pub : List U8 → Prop}
   {ag : List U8 → DhResult → Prop}
 
-theorem Key.agree (h : Runs) (key : Key d k n pub ag) (peer : Slice U8) :
-    high.agreement.PrivateKey.agree k peer ⦃ r => ag peer.val r ⦄ ∧
+def Peer (d : high.hpke.DhKem) (pk : DhPublic) (b : Slice U8) : Prop :=
+  match d.agreement with
+  | .X25519 => b.length = 32 ∧ x25519Peer pk = some (leNat b.val)
+  | .X448 => b.length = 56 ∧ X448.Peer pk (leNat b.val)
+  | .ECDH_P256 => P256.p256Peer pk (some (x962Coords b.val))
+  | .ECDH_P384 => p384Peer pk (some (p384Coords b.val))
+  | .ECDH_P521 => p521Peer pk (some (p521Coords b.val))
+
+theorem Key.agree (h : Runs) (key : Key d k n pub ag) (peer : DhPublic) (valid : Peer d peer b) :
+    high.agreement.PrivateKey.agree k peer ⦃ r => ag b.val r ⦄ ∧
     publicBytes k.public ⦃ own => own.length ≤ 133 ∧ pub own.val ⦄ := by
   cases key with
   | x hc hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨x25519_agree h hc k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
+    obtain ⟨hl, hv⟩ := valid
+    have ha := x25519_agree h hc k x hx peer
+    rw [hv] at ha
+    exact ⟨by simpa only [xAgreement, Slice.length, show b.val.length = 32 from hl, ↓reduceIte] using ha, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
   | mont448 held hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨x448_agree h held k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
+    obtain ⟨hl, hv⟩ := valid
+    have ha := x448_agree h held k x hx peer _ hv
+    exact ⟨by simpa only [x448Agreement, Slice.length, show b.val.length = 56 from hl, ↓reduceIte] using ha, WP.spec_mono hp fun _ h => ⟨by rw [h.1]; decide, h⟩⟩
   | p256 hv hd hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨p256_agree h hv k x hx hd peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
+    exact ⟨p256_agree h hv k x hx hd peer _ valid, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
   | p384 hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨p384_agree h k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
+    exact ⟨p384_agree h k x hx peer _ valid, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1]; decide, h⟩⟩
   | p521 hk =>
     obtain ⟨x, hx, rfl, hp⟩ := hk
-    exact ⟨p521_agree h k x hx peer, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1], h⟩⟩
+    exact ⟨p521_agree h k x hx peer _ valid, WP.spec_mono hp fun _ h => ⟨by rw [Slice.length, h.1], h⟩⟩
 
 def Generated (d : high.hpke.DhKem) (r : core.result.Result DhKey error.Error) : Prop :=
   r = .Err .RngFailed ∨ ∃ k n pub ag, r = .Ok k ∧ Key d k n pub ag
@@ -628,7 +641,7 @@ def transcript (kem : high.hpke.Kem) (d : high.hpke.DhKem)
   extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) kem.id.val (bv (raw s).val) (bv enc.val ++ bv pk.val)
 
 theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : Random d G)
-    (peer : DhPublic) (hp : publicBytes peer ⦃ p => p = b ⦄) (hl : b.length ≤ 133) :
+    (peer : DhPublic) (valid : Peer d peer b) (hp : publicBytes peer ⦃ p => p = b ⦄) (hl : b.length ≤ 133) :
     high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer d⟩ ⦃ r =>
       (G (.Err .RngFailed) ∧ r = .Err .RngFailed) ∨
       ∃ k n pub ag, ∃ own : Slice U8, G (.Ok k) ∧ Key d k n pub ag ∧ pub own.val ∧
@@ -640,7 +653,7 @@ theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : R
     simp [hgen, high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
       setup.low.generic.zeroise.ZeroableRef.get, hg, core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  obtain ⟨ha, ho⟩ := Key.agree h key b
+  obtain ⟨ha, ho⟩ := Key.agree h key peer valid
   obtain ⟨own, hown, hn, hv⟩ := returned ho
   obtain ⟨a, hag, hs⟩ := returned ha
   cases a with
@@ -661,26 +674,26 @@ theorem encap_dh (kem : high.hpke.Kem) (h : Runs) (hr : RunsHmac d.kdf) (rng : R
 
 def Parsed (d : high.hpke.DhKem) (b : Slice U8) (r : core.result.Result DhPublic error.Error) : Prop :=
   match d.agreement with
-  | .X25519 => if b.length = 32 then ∃ pk, r = .Ok pk ∧ pk.algorithm = .X25519 ∧
+  | .X25519 => if b.length = 32 then ∃ pk, r = .Ok pk ∧ x25519Peer pk = some (leNat b.val) ∧ pk.algorithm = .X25519 ∧
       publicBytes pk ⦃ out => out = b ⦄ else r = .Err (.KeyRejected .WrongLength)
-  | .ECDH_P256 => P256.sec1Outcome b.val (Normalized .ECDH_P256 65 (fun u => some (x962Coords u))) r
-  | .ECDH_P384 => P384.sec1Outcome b.val (Normalized .ECDH_P384 97 (fun u => some (p384Coords u))) r
-  | .ECDH_P521 => P521.sec1Outcome b.val (Normalized .ECDH_P521 133 (fun u => some (p521Coords u))) r
-  | .X448 => if b.length = 56 then ∃ pk, r = .Ok pk ∧ pk.algorithm = .X448 ∧
+  | .ECDH_P256 => P256.sec1Outcome b.val (Normalized P256.p256Peer .ECDH_P256 65 (fun u => some (x962Coords u))) r
+  | .ECDH_P384 => P384.sec1Outcome b.val (Normalized p384Peer .ECDH_P384 97 (fun u => some (p384Coords u))) r
+  | .ECDH_P521 => P521.sec1Outcome b.val (Normalized p521Peer .ECDH_P521 133 (fun u => some (p521Coords u))) r
+  | .X448 => if b.length = 56 then ∃ pk, r = .Ok pk ∧ X448.Peer pk (leNat b.val) ∧ pk.algorithm = .X448 ∧
       publicBytes pk ⦃ out => out = b ⦄ else r = .Err (.KeyRejected .WrongLength)
 
 theorem Key.parse (h : Runs) (held : Held) (key : Key d k n pub ag) (b : Slice U8) :
     high.agreement.PublicKey.new d.agreement b ⦃ r => Parsed d b r ∧
-      ∀ pk, r = .Ok pk → ∃ u, publicBytes pk ⦃ out => out = u ⦄ ⦄ := by
+      ∀ pk, r = .Ok pk → ∃ u, publicBytes pk ⦃ out => out = u ⦄ ∧ Peer d pk u ⦄ := by
   cases key
   case' x => apply WP.spec_mono (x25519_parse h b)
-  case' mont448 => apply WP.spec_mono (x448_parse b)
+  case' mont448 => apply WP.spec_mono (x448_parse h b)
   case x | mont448 =>
     intro r hr
     refine ⟨hr, ?_⟩
     split at hr
-    · obtain ⟨pk, rfl, _, hp⟩ := hr
-      exact fun _ he => by cases he; exact ⟨_, hp⟩
+    · obtain ⟨pk, rfl, hv, _, hp⟩ := hr
+      exact fun _ he => by cases he; exact ⟨_, hp, by assumption, hv⟩
     · intro pk he; simp [hr] at he
   case' p256 => apply WP.spec_mono (p256_parse h held b)
   case' p384 => apply WP.spec_mono (p384_parse h b)
@@ -697,7 +710,7 @@ theorem Key.parse (h : Runs) (held : Held) (key : Key d k n pub ag) (b : Slice U
       first
       | contradiction
       | obtain ⟨_, h⟩ := hr; contradiction
-      | obtain ⟨_, he, _, u, hp, _⟩ := hr; cases he; exact ⟨u, hp⟩
+      | obtain ⟨_, he, hv, _, u, hp, _, _, hq⟩ := hr; cases he; exact ⟨u, hp, (by rw [← hq] at hv; exact hv)⟩
 
 /-- Parse before agreement, preserving both rejection paths and hashing the
 received encoding even when SEC 1 normalization changed it. -/
@@ -719,10 +732,10 @@ theorem decap_dh (h : Runs) (held : Held) (hr : RunsHmac d.kdf)
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
     exact ⟨_, hv, rfl⟩
   | Ok peer =>
-    obtain ⟨u, hu⟩ := hnorm peer rfl
+    obtain ⟨u, hu, valid⟩ := hnorm peer rfl
     obtain ⟨u', hu', eq⟩ := returned hu
     subst u'
-    obtain ⟨ha, ho⟩ := Key.agree h key u
+    obtain ⟨ha, ho⟩ := Key.agree h key peer valid
     obtain ⟨own, hown, hn, hpub⟩ := returned ho
     obtain ⟨a, hag, hs⟩ := returned ha
     unfold publicBytes at hu' hown

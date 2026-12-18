@@ -319,7 +319,7 @@ fn ecdh() {
             .unwrap()
             .public_key()
             .clone();
-        check_zeroed_on_drop(Box::pin(key.agree(peer.as_ref()).unwrap()));
+        check_zeroed_on_drop(Box::pin(key.agree(&peer).unwrap()));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         let loaded = PrivateKey::from_pkcs8(algorithm, key.to_pkcs8().as_ref()).unwrap();

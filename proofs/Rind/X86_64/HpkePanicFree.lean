@@ -90,7 +90,7 @@ theorem parse_dh_panic_free (h : Runs) (held : Held) (ht : table kem.id.val = dh
   have hp : high.agreement.PublicKey.new d.agreement b ⦃ _ => True ⦄ := by
     cases d.agreement
     · exact WP.spec_mono (x25519_parse h b) fun _ _ => trivial
-    · exact WP.spec_mono (x448_parse b) fun _ _ => trivial
+    · exact WP.spec_mono (x448_parse h b) fun _ _ => trivial
     · exact WP.spec_mono (p256_parse h held b) fun _ _ => trivial
     · exact WP.spec_mono (p384_parse h b) fun _ _ => trivial
     · exact WP.spec_mono (p521_parse h b) fun _ _ => trivial

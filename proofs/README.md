@@ -1044,7 +1044,7 @@ the object and compose to a whole-value wipe from arbitrary memory.
 
 | Type | Bytes | Calls in order (offset + length) |
 | --- | ---: | --- |
-| `agreement::PrivateKey` | 240 | 0 + 240 |
+| `agreement::PrivateKey` | 392 | 0 + 392 |
 | `agreement::SharedSecret` | 67 | 0 + 67 |
 | `hmac::Key` | 160 | 0 + 160 |
 | `ed25519::KeyPair` | 304 | 200 + 104, 0 + 200 |
@@ -2859,10 +2859,18 @@ and X448 opaque. Both pointer widths run the same four-word glue and zero check.
   little-endian, it holds its public key, and any other length is refused;
 - `x25519_public_key`: the public key a key holds is the 32 little-endian
   bytes of `cpuX25519Base o scalar`;
-- `x25519_agree`: a peer key that is not 32 bytes is refused, so is an
+- `x25519_agree`: a peer key of another algorithm is refused, so is an
   all-zero result, and otherwise the secret is the 32 little-endian bytes of
-  `cpuX25519 o (scalar, u)`, for the peer's bytes `u` read little-endian;
+  `cpuX25519 o (scalar, u)`, for the u-coordinate `u` the peer key holds;
+- `x25519_parse_agree`: X25519's parser, which `PublicKey::new` reaches
+  through a function pointer, refuses peer bytes unless they are 32, and otherwise
+  returns a key holding their little-endian value, with which a key agrees as
+  `x25519_agree` states;
 - `x25519_shared_secret`: the secret's bytes are those.
+
+`x25519_public_key_new`, `x25519_new_agree`, and `x25519_from_spki_agree`, in
+`Rind/X86_64/AgreePublicKey.lean`, lift `x25519_parse_agree` to
+`PublicKey::new` and `from_spki`.
 
 `cpuX25519 o` is `rind.spec.rfcx25519` for every dispatch path covered by
 the proofs. The x86_64 IFMA theorems `vg_x25519_base_spec` and
@@ -2879,7 +2887,7 @@ from rind's proof that the re-encoding meets VG's contract
 `CurveIfma o`, since both base-point routines have proofs. On aarch64
 `CurveIfmaLadder o` is `CurveIfma o` alone.
 
-On armv7, `admin/prove` writes the same five theorems from
+On armv7, `admin/prove` writes the same six theorems from
 `Rind/X86_64/X25519Agreement.lean` over `Rind/Armv7/Curve25519.lean`'s dispatch and
 `NeonCheck o`. The shared secret runs on BoringSSL's NEON ladder when the
 CPU has NEON and on curve25519-dalek's serial 32-bit backend otherwise.
@@ -2902,7 +2910,8 @@ models leave X448 opaque.
   four, portable comb and encoding. `x448_base_mul_spec` gives the
   untwisted point and `public_key_spec` cancels its scale in (Y/X)².
   Only the x86_64 extraction includes the IFMA conversion helpers.
-- `x448_agree` checks the peer length, decodes all 448 bits and rejects
+- `x448_parse` checks the peer length and caches all 448 bits as a field
+  element. `x448_agree` uses that coordinate and rejects
   an all-zero output through the target's `ct_equal_spec`. Otherwise
   `x448_shared_secret` exposes the 56 little-endian result bytes.
 - The translated ladder clamps a copy of the scalar. Its invariant relates
@@ -3007,10 +3016,17 @@ which `Rind/X86_64/AffineProof.lean` proves. The API proofs cover
   key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
   encoding of the scalar times G;
-- `p256_agree`: a peer key is refused unless it is a 65-byte uncompressed
-  point whose coordinates are below p and on the curve, and otherwise the
-  secret is the 32 big-endian bytes of the x-coordinate of the scalar times
-  that point, or a fault unless that is a finite point on the curve;
+- `p256_agree`: for a peer key holding a point on the curve, as every key
+  `PublicKey::new` parses holds, the secret is the 32 big-endian bytes of the
+  x-coordinate of the scalar times that point, or a fault unless that is a
+  finite point on the curve; `p256_agree_other` refuses another curve's key;
+- `p256_public_key_new`, in `Rind/X86_64/AgreePublicKey.lean`, which uses
+  the shared HPKE setup model for `PublicKey::new` and `from_spki`: a peer key
+  read from X9.62 bytes, uncompressed, compressed, or hybrid, is refused as
+  ECDSA's `P256.sec1Outcome` states, and otherwise holds the point they name,
+  on the curve, as `p256_agree` takes it, and its bytes are that point
+  uncompressed; `p256_new_agree` and `p256_from_spki_agree` compose it with
+  `p256_agree` for every key `PublicKey::new` or `from_spki` returns;
 - `p256_shared_secret`: the secret's bytes are those.
 
 On those two targets every P-256 API theorem, ECDSA's below included, covers pyca/verified-garbage's
@@ -3165,10 +3181,12 @@ P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384Agreement.lean`, which `admin/prove` also
 writes for aarch64:
 
-- `p384_agree`: a peer key is refused unless it is a 97-byte uncompressed
-  point whose coordinates are below p and on the curve, and otherwise the
-  secret is the 48 big-endian bytes of the x-coordinate of the scalar times
-  that point, or a fault unless that is a finite point on the curve;
+- `p384_agree`: for a peer key holding a point on the curve, as every key
+  `PublicKey::new` parses holds, the secret is the 48 big-endian bytes of the
+  x-coordinate of the scalar times that point, or a fault unless that is a
+  finite point on the curve; `p384_agree_other` refuses another curve's key;
+- `p384_public_key_new`, `p384_new_agree`, `p384_from_spki_agree`: as
+  P-256's, in `Rind/X86_64/AgreePublicKey.lean`;
 - `p384_shared_secret`: the secret's bytes are those.
 
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
@@ -3177,10 +3195,12 @@ writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
 `Rind/X86_64/P521Msm.lean`'s `Field.as_affine_spec`, the conversion of its
 Jacobian result to affine coordinates:
 
-- `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
-  point whose coordinates are below p and on the curve, and otherwise the
-  secret is the 66 big-endian bytes of the x-coordinate of the scalar times
-  that point, or a fault unless that is a finite point on the curve;
+- `p521_agree`: for a peer key holding a point on the curve, as every key
+  `PublicKey::new` parses holds, the secret is the 66 big-endian bytes of the
+  x-coordinate of the scalar times that point, or a fault unless that is a
+  finite point on the curve; `p521_agree_other` refuses another curve's key;
+- `p521_public_key_new`, `p521_new_agree`, `p521_from_spki_agree`: as
+  P-256's, in `Rind/X86_64/AgreePublicKey.lean`;
 - `p521_shared_secret`: the secret's bytes are those.
 
 P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Agreement.lean`
@@ -5661,7 +5681,10 @@ stated within that constructor's post, for every key it returns.
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
 - x86_64, aarch64 and armv7 share `EcdsaPanicFree.lean` for P-256,
   P-384 and P-521. It covers agreement keys from scalars, PKCS#8 and
-  SEC 1 and agreement with any peer encoding. Direct ECDSA key-pair
+  SEC 1 and agreement with validated points or keys of another curve.
+  On x86_64 and aarch64, `AgreePublicKey.lean` also covers agreement after
+  parsing raw or SPKI peer keys, including compressed and hybrid points.
+  Direct ECDSA key-pair
   loading from a scalar and public key, PKCS#8 or SEC 1 covers
   `P256_SHA256_FIXED`, `P384_SHA384_FIXED` and `P521_SHA512_FIXED`.
   ECDSA verification under a key returned by `PublicKey::new` covers
@@ -5700,7 +5723,7 @@ stated within that constructor's post, for every key it returns.
   ciphertexts, encapsulation and decapsulation keys, and decapsulation
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
   encapsulation key parsing and decapsulation over portable ML-KEM-768;
-- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
+- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 parsing and agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening. Its RSA corollaries are in `Rind/Armv7/Rsa.lean`
   and the shared `RsaDispatch.lean`;

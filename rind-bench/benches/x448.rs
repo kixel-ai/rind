@@ -24,7 +24,7 @@ mod x448_ecdh {
         use rind::agreement::*;
         let key = PrivateKey::generate(&X448).unwrap();
         black_box(key.public_key());
-        black_box(key.agree(&PEER).unwrap());
+        black_box(key.agree(&PublicKey::new(&X448, &PEER).unwrap()).unwrap());
     }
 
     #[bench]
@@ -61,7 +61,13 @@ mod x448_ecdh {
         deriver.set_peer(&peer).unwrap();
         let mut secret = [0u8; 56];
         assert_eq!(deriver.derive(&mut secret).unwrap(), 56);
-        assert_eq!(secret, *rind_key.agree(&PEER).unwrap().as_ref());
+        assert_eq!(
+            secret,
+            *rind_key
+                .agree(&rind::agreement::PublicKey::new(&rind::agreement::X448, &PEER).unwrap())
+                .unwrap()
+                .as_ref()
+        );
         super::ossl_evp::Keygen::new(c"X448")
     }
 
@@ -112,7 +118,10 @@ mod x448_agree {
 
     #[bench(setup = key)]
     fn rind(key: &Dit<PrivateKey>) {
-        black_box(key.agree(&super::x448_ecdh::PEER).unwrap());
+        black_box(
+            key.agree(&rind::agreement::PublicKey::new(&X448, &super::x448_ecdh::PEER).unwrap())
+                .unwrap(),
+        );
     }
 }
 

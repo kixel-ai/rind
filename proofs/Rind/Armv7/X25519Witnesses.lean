@@ -24,8 +24,12 @@ theorem x25519Agree (h : Runs) (hc : ∃ o, NeonCheck o) : hypotheses_of% x25519
   let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey :=
     ⟨Array.repeat 4#usize 0#u64, ()⟩
   let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize⟩
-  exact ⟨o, h, ho, ⟨.X25519 k, pk⟩, k, rfl, bytes 32#usize, trivial⟩
+    ⟨high.agreement.X25519, Array.repeat 133#usize 0#u8, 32#usize, .X25519 (Array.repeat 4#usize 0#u64)⟩
+  exact ⟨o, h, ho, ⟨.X25519 k, pk⟩, k, rfl, pk, trivial⟩
+
+theorem x25519ParseAgree (h : Runs) (hc : ∃ o, NeonCheck o) : hypotheses_of% x25519_parse_agree := by
+  obtain ⟨o, h, hi, k, x, hk, _, _⟩ := x25519Agree h hc
+  exact ⟨o, h, hi, k, x, hk, .X25519, bytes 32#usize, trivial⟩
 
 theorem x25519Public : hypotheses_of% x25519_public_key := by
   let s := Array.repeat 4#usize 0#u64
@@ -35,7 +39,7 @@ theorem x25519Public : hypotheses_of% x25519_public_key := by
   let b := enc.toList.map (fun x => (⟨x.toBitVec⟩ : U8))
   have hb : b.length = 32 := by simp [b]
   let pk : high.agreement.PublicKey :=
-    ⟨high.agreement.X25519, Array.from (b ++ List.replicate 101 0#u8) (by simp [hb]), 32#usize⟩
+    ⟨high.agreement.X25519, Array.from (b ++ List.replicate 101 0#u8) (by simp [hb]), 32#usize, .X25519 (Array.repeat 4#usize 0#u64)⟩
   let k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey := ⟨s, ()⟩
   refine ⟨none, ⟨.X25519 k, pk⟩, d, ⟨k, rfl, rfl, ?_⟩, trivial⟩
   unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
