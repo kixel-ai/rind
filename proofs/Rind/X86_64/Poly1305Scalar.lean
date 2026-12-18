@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Symmetric.Funs
+public import Rind.X86_64.ChaCha20.Funs
 public import Rind.Poly1305Limbs
 public import Rind.VgCurve25519
 public import Rind.Iter
@@ -22,7 +22,7 @@ short block.
 -/
 
 namespace rind.x86_64.poly_scalar
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 open rind.spec.poly1305 (and_not3 and3 or_shift or_toNat leNum clamp padBlocks)
 open low.generic.poly1305 (Poly1305)
 open low.generic.blockwise (Blockwise)
@@ -35,27 +35,6 @@ def wv (r : Std.Array U64 2#usize) : Nat := r.val[0]!.val + 2 ^ 64 * r.val[1]!.v
 
 theorem u64_size : U64.size = 2 ^ 64 := by
   rw [U64.size_def, U64.numBits_def]; rfl
-
-theorem u64_max : U64.max = 2 ^ 64 - 1 := by
-  rw [U64.max_def, U64.numBits_def]; rfl
-
-theorem add_spec (h x : Std.Array U64 3#usize) (hb : hv h + hv x < 2 ^ 192) :
-    low.generic.poly1305.add h x ⦃ h' => hv h' = hv h + hv x ⦄ := by
-  unfold low.generic.poly1305.add
-  step*
-  simp only [h'_post, h4_post, h3_post, h2_post, h1_post, Std.Array.set_val_eq] at *
-  simp [hv, i14_post, i12_post, i11_post, i9_post, i6_post, u64_size, u64_max] at *
-  subst i_post i1_post i3_post i7_post i13_post
-  have := ((↑h : List U64)[0]).hBounds; have := ((↑h : List U64)[1]).hBounds
-  have := ((↑h : List U64)[2]).hBounds
-  have := ((↑x : List U64)[0]).hBounds; have := ((↑x : List U64)[1]).hBounds
-  have := ((↑x : List U64)[2]).hBounds
-  have := i2.hBounds; have := i5.hBounds; have := i8.hBounds
-  simp only [UScalarTy.numBits] at *
-  split_ifs at i2_post i5_post i8_post <;> obtain ⟨e2, rfl⟩ := i2_post <;> obtain ⟨e5, rfl⟩ := i5_post <;>
-    obtain ⟨e8, rfl⟩ := i8_post <;>
-    simp only [Bool.toNat_true, Bool.toNat_false, Bool.or_true, Bool.or_false] at * <;>
-    rw [Nat.mod_eq_of_lt (by omega)] <;> omega
 
 /-- An `overflowing_add` as a sum word and a carry. -/
 theorem ovf {x y z : U64} {c : Bool}
@@ -71,6 +50,35 @@ theorem wadd {x y z : U64} (h : z = core.num.U64.wrapping_add x y) : z.val = (x.
 
 theorem wmul {x y z : U64} (h : z = core.num.U64.wrapping_mul x y) : z.val = (x.val * y.val) % 2 ^ 64 := by
   subst h; simp [u64_size]
+
+/-- Both additions cannot overflow together, so their flags give one carry. -/
+@[step]
+theorem adc_spec (x y : U64) (c : Bool) :
+    low.generic.poly1305.adc x y c ⦃ z carry =>
+      z.val + 2 ^ 64 * carry.toNat = x.val + y.val + c.toNat ∧ z.val < 2 ^ 64 ⦄ := by
+  unfold low.generic.poly1305.adc
+  step*
+  obtain ⟨hs, hs'⟩ := ovf sum_post
+  obtain ⟨ht, ht'⟩ := ovf sum1_post
+  rw [i_post] at ht
+  have := x.hBounds
+  have := y.hBounds
+  have := Bool.toNat_le c
+  obtain ⟨hu, ha, hb, -, -⟩ := or_toNat a b
+  simp only [UScalarTy.numBits] at *
+  omega
+
+theorem add_spec (h x : Std.Array U64 3#usize) (hb : hv h + hv x < 2 ^ 192) :
+    low.generic.poly1305.add h x ⦃ h' => hv h' = hv h + hv x ⦄ := by
+  unfold low.generic.poly1305.add
+  step*
+  obtain ⟨hl, hl'⟩ := ovf lo_post
+  have hh := wadd i8_post
+  rw [wadd i6_post, i7_post] at hh
+  subst i_post i1_post i2_post i3_post i4_post i5_post
+  simp [hv, Std.Array.make] at hb ⊢
+  rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hh
+  omega
 
 @[step]
 theorem mul64_spec (a b : U64) :
@@ -107,45 +115,33 @@ theorem mul_spec (h : Std.Array U64 3#usize) (r : Std.Array U64 2#usize) (hh : h
     obtain ⟨he1, he1'⟩ := ovf e1_post
     obtain ⟨he4, he4'⟩ := ovf e4_post
     obtain ⟨hf1, hf1'⟩ := ovf f1_post
-    obtain ⟨hf2, hf2'⟩ := ovf f2_post
-    obtain ⟨hf21, hf21'⟩ := ovf f21_post
-    rw [i14_post] at hf2
-    obtain ⟨ho, -, ho2, -, -⟩ := or_toNat carry11 carry21
     have hm := rind.spec.poly1305.mul_limbs (e2 := e2.val) (e5 := e5.val) (f3 := f3.val) b0 b1 hh hr0 hr1 d0_post d0_post1 d2_post d2_post1 (wmul d4_post)
       he1 he1' (by rw [wadd e2_post, i11_post, wadd i10_post]) d01_post d01_post1 d21_post d21_post1
-      (wmul d41_post) he4 he4' (by rw [wadd e5_post, i13_post, wadd i12_post]) hf1 hf1' hf2 hf2' hf21 hf21'
-      ho ho2 (by rw [wadd f3_post, i15_post])
-  · have h17 : i17.val = 2 ^ 63 := by rw [i17_post, u64_size]; decide
-    show f3.val < i17.val
-    rw [h17]; exact hm.2
-  · have e0 : (↑h' : List U64)[0]! = i25 := by
-      rw [h'_post, h3_post, h2_post]; simp [Std.Array.set_val_eq]
-    have e1 : (↑h' : List U64)[1]! = i32 := by
-      rw [h'_post, h3_post]; simp [Std.Array.set_val_eq]
-    have e2 : (↑h' : List U64)[2]! = i35 := by
-      rw [h'_post]; simp [Std.Array.set_val_eq]
-    have e21 : i21 = i20 := by
-      rw [i21_post, h1_post]; simp [Std.Array.set_val_eq]
-    rw [e0, e1, e2]
-    subst e21
-    obtain ⟨h20, h20'⟩ := ovf i20_post
-    obtain ⟨h25, h25'⟩ := ovf i25_post
-    obtain ⟨h32, h32'⟩ := ovf i32_post
-    have h19 : i19.val = f21.val - f21.val % 4 := by
-      have := congrArg BitVec.toNat i19_post1
-      rw [i18_post] at this
+      (wmul d41_post) he4 he4' (by rw [wadd e5_post, i13_post, wadd i12_post]) hf1 hf1' f2_post f2_post1
+      (by rw [wadd f3_post, i14_post])
+  · have h16 : i16.val = 2 ^ 63 := by rw [i16_post, u64_size]; decide
+    show f3.val < i16.val
+    rw [h16]; exact hm.2
+  · obtain ⟨hl, hl'⟩ := ovf lo_post
+    obtain ⟨hl1, hl1'⟩ := ovf lo1_post
+    obtain ⟨hm1, hm1'⟩ := ovf mid1_post
+    rw [i26_post] at hm1
+    have h18 : i18.val = f2.val - f2.val % 4 := by
+      have := congrArg BitVec.toNat i18_post1
+      rw [i17_post] at this
       exact this.trans (and_not3 _)
-    have h24 : i24.val = f3.val % 4 * 2 ^ 62 + f21.val / 4 := by
-      have := congrArg BitVec.toNat i24_post1
-      rw [i22_post1, i23_post1] at this
+    have h25 : i25.val = f3.val % 4 * 2 ^ 62 + f2.val / 4 := by
+      have := congrArg BitVec.toNat i25_post1
+      rw [i23_post1, i24_post1] at this
       exact this.trans (or_shift _ _)
-    have h33 : i33.val = f21.val % 4 := by
-      have := congrArg BitVec.toNat i33_post1
+    have h21 : i21.val = f2.val % 4 := by
+      have := congrArg BitVec.toNat i21_post1
       exact this.trans (and3 _)
-    exact rind.spec.poly1305.reduce_carries (i27 := i27.val) (i29 := i29.val) (i31 := i31.val)
-      (i35 := i35.val) hm.1.symm hm.2 d0_post1 hf1' hf21' h19 h20 h20' h24 h25 h25'
-      (by rw [wadd i27_post, i26_post, Nat.shiftRight_eq_div_pow]) (by rw [wadd i29_post, i28_post])
-      (by rw [wadd i31_post, i30_post]) h32 h32' h33 (by rw [wadd i35_post, i34_post])
+    exact rind.spec.poly1305.reduce_carries (shifted := i20.val) (hi := hi.val) (hi' := i28.val)
+      hm.1.symm hm.2 d0_post1 hf1' f2_post1 h18 hl hl'
+      (by rw [wadd i20_post, i19_post, Nat.shiftRight_eq_div_pow]) mid_post mid_post1
+      h21 (by rw [wadd hi_post, i22_post]) h25 hl1 hl1' hm1 hm1' (by rw [wadd i28_post, i27_post])
+
 @[step]
 theorem read64_spec (s : Slice U8) (h : s.length = 8) :
     low.generic.poly1305.read64 s ⦃ w => w.val = poly1305.leNum (bvs s.val) ⦄ := by
@@ -275,10 +271,10 @@ def pending (b : Buffer) : List U8 := b.buffer.val.take b.used.val
 
 /-- Only the first copy can extend an existing partial block. -/
 theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
-    symmetric.low.generic.blockwise.Blockwise.add_leading b s ⦃ rest b' =>
+    chacha20.low.generic.blockwise.Blockwise.add_leading b s ⦃ rest b' =>
       b'.used.val ≤ 16 ∧ (b'.used.val = 0 ∨ b'.used.val = 16 ∨ rest.length = 0) ∧
       pending b' ++ rest.val = pending b ++ s.val ⦄ := by
-  unfold symmetric.low.generic.blockwise.Blockwise.add_leading
+  unfold chacha20.low.generic.blockwise.Blockwise.add_leading
   split
   · rename_i hz
     simp [hz]
@@ -300,8 +296,8 @@ theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
 /-- The tail of fewer than 16 bytes goes into the buffer. -/
 theorem trailing_spec (b : Buffer) (tail : Slice U8) (hu : b.used.val < 16)
     (hs : tail.length < 16) (hz : b.used.val = 0 ∨ tail.length = 0) :
-    symmetric.low.generic.blockwise.Blockwise.add_trailing b tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
-  unfold symmetric.low.generic.blockwise.Blockwise.add_trailing
+    chacha20.low.generic.blockwise.Blockwise.add_trailing b tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
+  unfold chacha20.low.generic.blockwise.Blockwise.add_trailing
   step*
   refine ⟨by scalar_tac,?_⟩
   simp only [pending,s_post2,s1_post,i2_post,Slice.len_val]
@@ -353,18 +349,18 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   unfold Poly1305.add_bytes
   apply WP.spec_bind (leading_spec _ _ hu)
   rintro ⟨rest, b⟩ ⟨hb, hz, hinput⟩
-  simp only [uncurry_apply_pair, symmetric.low.generic.blockwise.Blockwise.take]
+  simp only [uncurry_apply_pair, chacha20.low.generic.blockwise.Blockwise.take]
   have hmsg : pre ++ bvs (pending p.bw) ++ bvs s.val = pre ++ bvs (pending b) ++ bvs rest.val := by
     simp only [bvs, List.append_assoc, ← List.map_append, hinput]
   let flush : Result Poly1305 := do
-    let (o, b1) ← symmetric.low.generic.blockwise.Blockwise.take b
+    let (o, b1) ← chacha20.low.generic.blockwise.Blockwise.take b
     match o with
     | none => ok {p with bw := b1}
     | some block => Poly1305.process_whole_block {p with bw := b1} block
   have hf : flush ⦃ q => ∃ head : List (BitVec 8), head.length % 16 = 0 ∧ Acc (wv p.r) q.h head ∧
       q.r = p.r ∧ q.s = p.s ∧ q.bw.used.val < 16 ∧ (q.bw.used.val = 0 ∨ rest.length = 0) ∧
       pre ++ bvs (pending p.bw) ++ bvs s.val = head ++ bvs (pending q.bw) ++ bvs rest.val ⦄ := by
-    unfold flush symmetric.low.generic.blockwise.Blockwise.take
+    unfold flush chacha20.low.generic.blockwise.Blockwise.take
     split
     · rename_i hfull
       simp only [bind_ok, uncurry_apply_pair]
@@ -387,11 +383,11 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
     let (full_blocks, remainder) ← core.slice.Slice.as_chunks 16#usize rest
     let iter ← SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter full_blocks
     let self2 ← Poly1305.add_bytes_loop iter q
-    let b2 ← symmetric.low.generic.blockwise.Blockwise.add_trailing self2.bw remainder
+    let b2 ← chacha20.low.generic.blockwise.Blockwise.add_trailing self2.bw remainder
     ok {self2 with bw := b2}
   suffices (Aeneas.Std.bind flush finishUpdate) ⦃ out =>
       Streaming key (pre ++ bvs (pending p.bw) ++ bvs s.val) out ⦄ by
-    unfold flush symmetric.low.generic.blockwise.Blockwise.take finishUpdate at this
+    unfold flush chacha20.low.generic.blockwise.Blockwise.take finishUpdate at this
     split <;> rename_i hcase <;>
       simp only [hcase, ↓reduceIte, bind_ok, uncurry_apply_pair] at this ⊢ <;> exact this
   apply WP.spec_bind hf

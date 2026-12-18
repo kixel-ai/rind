@@ -123,7 +123,7 @@ fuzz_target!(|data: &[u8]| {
         // The other ten SLH-DSA sets, after the loaders above, so the
         // corpus keeps their numbers.
         62..=91 => slh_dsa_rest(loader - 62, input),
-        // Signing under a fuzzer-chosen message and, for ML-DSA, context,
+        // Signing under a fuzzer-chosen message and context,
         // after the loaders above so that the corpus keeps their numbers.
         92 => ml_dsa_sign::<MlDsa44>(&MLDSA_44, input),
         93 => ml_dsa_sign::<MlDsa65>(&MLDSA_65, input),
@@ -1326,22 +1326,29 @@ fn ml_dsa_sign<P: ParameterSet>(set: &MlDsa, input: &[u8]) {
     }
 }
 
-/// `SK.seed || SK.prf || PK.seed || message`, each seed the parameter set's
-/// `N` bytes: RustCrypto derives a key from them, which rind loads as the
-/// same key, and each verifies what the other signs, as in
-/// [`slh_dsa_pkcs8`]. rind's API signs only the empty context, so only the
-/// message varies.
+/// `SK.seed || SK.prf || PK.seed || context length || context || message`.
+/// Each seed is `N` bytes and the context length is a little-endian u16.
+/// RustCrypto derives a key from the seeds, which rind loads, and each
+/// verifies what the other signs.
 fn slh_dsa_sign<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet, const N: usize>(
     input: &[u8],
 ) {
     use pkcs8::EncodePrivateKey;
-    use slh_dsa::signature::Verifier;
-    let Some((seeds, message)) = input.split_at_checked(3 * N) else {
+    let Some((seeds, rest)) = input.split_at_checked(3 * N) else {
         return;
     };
-    // After the length check, so a short input does not spend the set's one
-    // signature in a replay.
-    if !sign_once::<P>("message") {
+    let Some((len, rest)) = rest.split_first_chunk::<2>() else {
+        return;
+    };
+    let (context, message) = rest.split_at(usize::from(u16::from_le_bytes(*len)).min(rest.len()));
+    let overlong = context.len() > 255;
+    // A context rejected for length leaves the replay's signing case available.
+    let kind = if overlong {
+        "overlong context"
+    } else {
+        "message"
+    };
+    if !sign_once::<P>(kind) {
         return;
     }
     let (sk_seed, rest) = seeds.split_at(N);
@@ -1352,20 +1359,35 @@ fn slh_dsa_sign<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet, const N:
     let public = ours.public_key();
     assert_eq!(public.as_ref(), theirs.as_ref().to_bytes().as_slice());
 
-    let signature = ours.sign(message).unwrap();
+    let signature = ours.sign(context, message);
+    let theirs_signature = theirs.try_sign_with_context(message, context, None);
+    if overlong {
+        assert_eq!(signature.err(), Some(rind::Error::WrongLength));
+        assert!(theirs_signature.is_err());
+        return;
+    }
+    let signature = signature.unwrap();
     let their_view = slh_dsa::Signature::<R>::try_from(signature.as_ref()).unwrap();
-    theirs.as_ref().verify(message, &their_view).unwrap();
-    let signature = theirs.try_sign_with_context(message, b"", None).unwrap();
-    public.verify(message, &signature.to_bytes()).unwrap();
+    theirs
+        .as_ref()
+        .try_verify_with_context(message, context, &their_view)
+        .unwrap();
+    let signature = theirs_signature.unwrap().to_bytes();
+    public.verify(context, message, &signature).unwrap();
 
-    // A signature binds its message and every byte of itself.
-    let mut flipped = signature.to_bytes().to_vec();
+    // A signature binds its message, its context, and every byte of itself.
+    let mut flipped = signature.to_vec();
     let at = message.len() % flipped.len();
     flipped[at] ^= 1;
-    assert!(public.verify(message, &flipped).is_err());
+    assert!(public.verify(context, message, &flipped).is_err());
     assert!(
         public
-            .verify(&[message, &[0]].concat(), &signature.to_bytes())
+            .verify(context, &[message, &[0]].concat(), &signature)
+            .is_err()
+    );
+    assert!(
+        public
+            .verify(&[context, &[0]].concat(), message, &signature)
             .is_err()
     );
 }
@@ -1444,11 +1466,11 @@ fn slh_dsa_pkcs8<P: our_slh_dsa::ParameterSet, R: slh_dsa::ParameterSet>(input: 
     // set; the fuzzing runs sign every key.
     if sign::<P>() {
         let message = b"rind";
-        let signature = ours.sign(message).unwrap();
+        let signature = ours.sign(&[], message).unwrap();
         let signature = slh_dsa::Signature::<R>::try_from(signature.as_ref()).unwrap();
         theirs.as_ref().verify(message, &signature).unwrap();
         let signature = theirs.try_sign_with_context(message, b"", None).unwrap();
-        public.verify(message, &signature.to_bytes()).unwrap();
+        public.verify(&[], message, &signature.to_bytes()).unwrap();
     }
 
     slh_dsa_public::<P, R>(public.as_ref());

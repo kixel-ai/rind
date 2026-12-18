@@ -11,7 +11,7 @@ open rind.vale rind.s2n
 # AArch32 inverse AES instructions
 
 The instruction models here follow s2n-bignum's `common/aes.ml` and
-`arm/proofs/utils/aes.ml` at rind's pin (ff331f43). The kernel checks their
+`arm/proofs/utils/aes.ml` at rind's pin (aa59eba4). The kernel checks their
 tables against the FIPS 197 inverse S-box and field multiplications.
 -/
 

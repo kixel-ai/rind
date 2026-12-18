@@ -6,8 +6,9 @@
 //! AVX2 routine, or its AVX-512 VL one where the CPU has that too, imported
 //! by `admin/import-vg`; below that, rind's two-block AVX2 kernel from two
 //! blocks, and HACL*'s verified rounds in general-purpose registers for one.
-//! VG's AVX2 routine runs what follows its eight-block loop on four-, two-,
-//! and one-block paths, which lost to the kernel, so on either routine a
+//! For a partial fifth or sixth block on AVX2, rind runs three pairs in
+//! parallel. VG handles the remainder after its eight-block loop on four-,
+//! two-, and one-block paths, which lost to the kernel, so on either routine a
 //! remainder of 65 to 255 bytes after the last whole 512-byte group runs on
 //! the kernel. Where the CPU has SSSE3 but not AVX2, aws-lc's `chacha-x86_64`
 //! SSSE3 routine, four blocks at a time, above 128 bytes, as aws-lc runs it,
@@ -16,15 +17,16 @@
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
-//! cosimulates. `proofs/Rind/X86_64/VgChaCha20.lean` restates VG's theorems
-//! as axioms and proves the glue around them, `proofs/Rind/X86_64/ChaCha20Avx2.lean`
+//! cosimulates. `proofs/Rind/X86_64/VgChaCha20.lean` carries VG's theorems
+//! to these wrappers through the shared `sysv_x86_64_call` rule and proves
+//! the glue around them, `proofs/Rind/X86_64/ChaCha20Avx2.lean`
 //! proves the kernel against RFC 8439 over Lean models of its intrinsics,
 //! which `admin/prove` tests against the CPU, and
 //! `proofs/Rind/X86_64/ChaCha20Cipher.lean` proves the bytes `cipher` writes
 //! at every length the block counter covers on those, HACL*'s rounds, and the
-//! aws-lc SSSE3 routine, whose object code
-//! `proofs/hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml` proves against RFC
-//! 8439 in HOL Light, of the `x86_64-unknown-linux-gnu` build, in place on a nonempty buffer.
+//! aws-lc SSSE3 routine. `proofs/Rind/X86_64/ChaCha20Ssse3Proof.lean`
+//! proves the Linux x86_64 GNU object's in-place RFC 8439 encryption
+//! and secret-independent branch and address trace.
 
 use core::arch::x86_64::*;
 use core::mem::MaybeUninit;
@@ -183,6 +185,13 @@ impl VgState {
 /// run it don't set up its 768-byte, cache-aligned frame.
 #[inline(never)]
 fn cipher_vg(vg: Vg, key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
+    // VG handles a partial fifth or sixth block separately on AVX2.
+    if let Vg::Avx2(_) = vg
+        && let 257..=319 | 321..=383 = buffer.len()
+    {
+        // SAFETY: the token proves AVX2. Two full pairs precede at most 128 bytes.
+        return unsafe { core_6x(key, counter_nonce, buffer) };
+    }
     let mut state = VgState::uninit();
     state.init(key, counter_nonce);
     let ok = match vg {
@@ -267,9 +276,8 @@ struct Words([u32; 32]);
 #[repr(C, align(64))]
 struct Bytes([u8; 49]);
 
-// On Linux both tables share one section, so the routine's object, as
-// `admin/prove` extracts it for its HOL Light proof, reads one read-only
-// section, the one s2n-bignum's ELF reader takes.
+// Linux places both tables in one section. The object check resolves
+// each relocation relative to its own table's offset in that section.
 // SAFETY: the attribute only names the output section, which the linker
 // places with the other `.rodata.*` sections. The bytes are these tables.
 #[cfg_attr(
@@ -366,16 +374,12 @@ fn cipher_avx2(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
     }
 }
 
-/// XORs the two keystream blocks from block `counter` into `xor_out`, of up
-/// to 128 bytes: the first block's state in each vector's low 128-bit lane,
-/// the second's in its high lane, a row of the state each.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "callers pass xor_out of at most 128 bytes = ks.len(), and i < ks.len()"
-)]
+#[derive(Clone, Copy)]
+struct Pair(__m256i, __m256i, __m256i, __m256i);
+
 #[target_feature(enable = "avx2")]
 #[inline]
-fn core_2x(key: &[u32; 8], counter_nonce: &[u32; 4], counter: u32, xor_out: &mut [u8]) {
+fn start_pair(key: &[u32; 8], counter_nonce: &[u32; 4], counter: u32) -> Pair {
     let save_a = _mm256_setr_epi32(
         0x6170_7865,
         0x3320_646e,
@@ -416,55 +420,100 @@ fn core_2x(key: &[u32; 8], counter_nonce: &[u32; 4], counter: u32, xor_out: &mut
         counter_nonce[2] as i32,
         counter_nonce[3] as i32,
     );
-    let mut a = save_a;
-    let mut b = save_b;
-    let mut c = save_c;
-    let mut d = save_d;
+    Pair(save_a, save_b, save_c, save_d)
+}
 
+#[target_feature(enable = "avx2")]
+#[inline]
+fn double_round(mut a: __m256i, mut b: __m256i, mut c: __m256i, mut d: __m256i) -> Pair {
+    a = _mm256_add_epi32(a, b);
+    d = _mm256_xor_si256(d, a);
+    d = rotate_left!(d, 16);
+
+    c = _mm256_add_epi32(c, d);
+    b = _mm256_xor_si256(b, c);
+    b = rotate_left!(b, 12);
+
+    a = _mm256_add_epi32(a, b);
+    d = _mm256_xor_si256(d, a);
+    d = rotate_left!(d, 8);
+
+    c = _mm256_add_epi32(c, d);
+    b = _mm256_xor_si256(b, c);
+    b = rotate_left!(b, 7);
+
+    // Align diagonals around b, the last row ready, so the shuffles
+    // can overlap its rotation.
+    a = _mm256_shuffle_epi32(a, 0b10_01_00_11);
+    c = _mm256_shuffle_epi32(c, 0b00_11_10_01);
+    d = _mm256_shuffle_epi32(d, 0b01_00_11_10);
+
+    a = _mm256_add_epi32(a, b);
+    d = _mm256_xor_si256(d, a);
+    d = rotate_left!(d, 16);
+
+    c = _mm256_add_epi32(c, d);
+    b = _mm256_xor_si256(b, c);
+    b = rotate_left!(b, 12);
+
+    a = _mm256_add_epi32(a, b);
+    d = _mm256_xor_si256(d, a);
+    d = rotate_left!(d, 8);
+
+    c = _mm256_add_epi32(c, d);
+    b = _mm256_xor_si256(b, c);
+    b = rotate_left!(b, 7);
+
+    // And back.
+    a = _mm256_shuffle_epi32(a, 0b00_11_10_01);
+    c = _mm256_shuffle_epi32(c, 0b10_01_00_11);
+    d = _mm256_shuffle_epi32(d, 0b01_00_11_10);
+    Pair(a, b, c, d)
+}
+
+#[target_feature(enable = "avx2")]
+#[inline]
+fn core_2x(key: &[u32; 8], counter_nonce: &[u32; 4], counter: u32, xor_out: &mut [u8]) {
+    let initial = start_pair(key, counter_nonce, counter);
+    let mut pair = initial;
     for _ in 0..10usize {
-        a = _mm256_add_epi32(a, b);
-        d = _mm256_xor_si256(d, a);
-        d = rotate_left!(d, 16);
-
-        c = _mm256_add_epi32(c, d);
-        b = _mm256_xor_si256(b, c);
-        b = rotate_left!(b, 12);
-
-        a = _mm256_add_epi32(a, b);
-        d = _mm256_xor_si256(d, a);
-        d = rotate_left!(d, 8);
-
-        c = _mm256_add_epi32(c, d);
-        b = _mm256_xor_si256(b, c);
-        b = rotate_left!(b, 7);
-
-        // Turn the diagonals into columns.
-        b = _mm256_shuffle_epi32(b, 0b00_11_10_01);
-        c = _mm256_shuffle_epi32(c, 0b01_00_11_10);
-        d = _mm256_shuffle_epi32(d, 0b10_01_00_11);
-
-        a = _mm256_add_epi32(a, b);
-        d = _mm256_xor_si256(d, a);
-        d = rotate_left!(d, 16);
-
-        c = _mm256_add_epi32(c, d);
-        b = _mm256_xor_si256(b, c);
-        b = rotate_left!(b, 12);
-
-        a = _mm256_add_epi32(a, b);
-        d = _mm256_xor_si256(d, a);
-        d = rotate_left!(d, 8);
-
-        c = _mm256_add_epi32(c, d);
-        b = _mm256_xor_si256(b, c);
-        b = rotate_left!(b, 7);
-
-        // And back.
-        b = _mm256_shuffle_epi32(b, 0b10_01_00_11);
-        c = _mm256_shuffle_epi32(c, 0b01_00_11_10);
-        d = _mm256_shuffle_epi32(d, 0b00_11_10_01);
+        pair = double_round(pair.0, pair.1, pair.2, pair.3);
     }
+    finish_pair(initial, pair, xor_out);
+}
 
+/// Three independent pairs expose parallelism across the rounds while leaving
+/// four YMM registers free for temporaries (RustCrypto/stream-ciphers#592).
+#[target_feature(enable = "avx2")]
+fn core_6x(key: &[u32; 8], cn: &[u32; 4], buffer: &mut [u8]) {
+    let first = start_pair(key, cn, cn[0]);
+    let second = start_pair(key, cn, cn[0].wrapping_add(2));
+    let third = start_pair(key, cn, cn[0].wrapping_add(4));
+    let (mut x, mut y, mut z) = (first, second, third);
+    for _ in 0..10usize {
+        x = double_round(x.0, x.1, x.2, x.3);
+        y = double_round(y.0, y.1, y.2, y.3);
+        z = double_round(z.0, z.1, z.2, z.3);
+    }
+    let (a, rest) = buffer.split_at_mut(128);
+    let (b, c) = rest.split_at_mut(128);
+    finish_pair(first, x, a);
+    finish_pair(second, y, b);
+    // Only the requested prefix is used, even if the sixth counter wraps.
+    finish_pair(third, z, c);
+}
+
+#[expect(
+    clippy::indexing_slicing,
+    reason = "callers pass xor_out of at most 128 bytes = ks.len(), and i < ks.len()"
+)]
+#[target_feature(enable = "avx2")]
+#[inline]
+fn finish_pair(
+    Pair(save_a, save_b, save_c, save_d): Pair,
+    Pair(a, b, c, d): Pair,
+    xor_out: &mut [u8],
+) {
     let a = _mm256_add_epi32(a, save_a);
     let b = _mm256_add_epi32(b, save_b);
     let c = _mm256_add_epi32(c, save_c);

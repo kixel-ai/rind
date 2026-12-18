@@ -1,12 +1,10 @@
 module
 public import Aeneas
+public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
 public import Rind.CoreLittleEndian
-public import Rind.Xmd.Model
-public import Rind.SumPasses
 public import Rind.X86_64.DerLink
-public import Rind.X86_64.AesModesCpu
-public import Rind.X86_64.AesNohwModel
+public import Rind.X86_64.MlKem.TypesExternal
 public import Rind.X86_64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -14,7 +12,6 @@ set_option linter.dupNamespace false
 
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.AesNohwModel`, `Rind.X86_64.AesModesCpu` and
 `Rind.X86_64.PointSelectModel` model, and the
 eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
 assumes anything about them beyond what
@@ -27,55 +24,27 @@ takes as a hypothesis.
 
 namespace rind.x86_64
 
-opaque low.x86_64.vpaes_x86_64.VpaesKey.ctr32
-  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
+/-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
+assembly objects `admin/prove` checks. This is a build fact. -/
+opaque build.isLinuxGnu : Result Bool
 
-/-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
-restates its HOL Light theorem. -/
-opaque low.x86_64.aes_ctr.hw_ctr32
-  : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p521.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
-/-- One call to pyca/verified-garbage's VAES CTR routine on whole blocks. -/
-opaque low.x86_64.aes_ctr.vg_ctr128
-  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
-    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
-/-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
-three digest implementations write into a 64-byte buffer and return its prefix. -/
-def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
-  blockSize := B.val
-  digestSize := L.val
-  new := inst.new
-  update := fun c b =>
-    let bytes := b.map (@UScalar.mk UScalarTy.U8)
-    if h : bytes.length ≤ Usize.max then inst.update c (Slice.from bytes h) else fail .panic
-  finish := fun c => do
-    let buf ← inst.finish_into c (Array.repeat 64#usize 0#u8)
-    ok ((buf.val.take L.val).map (·.bv))
-
-def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xmd C)
-    (msg : Slice (Slice U8)) (dst out : Slice U8) :
-    Result ((core.result.Result Unit error.Error) × Slice U8) := do
-  let b ← inst.BLOCK
-  let l ← inst.OUTPUT
-  let result ← rind.xmd.expandMessageXmd (xmdTraitOps inst b l)
-    (msg.val.map (fun part => part.val.map (·.bv))) (dst.val.map (·.bv)) (out.val.map (·.bv))
-  match result with
-  | .wrongLength _ => ok (.Err .WrongLength, out)
-  | .written bytes =>
-    let dst := bytes.map (@UScalar.mk UScalarTy.U8)
-    if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
-
-
-/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
-caller's iterator and the translated `SumPass` instance. -/
-def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
-    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
-  rind.publicSum.Ops.sumPasses
-    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
-      few := SumPassInst.few, pass := SumPassInst.pass } terms
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -169,14 +138,38 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
-opaque low.x86_64.hmac_vg.sha384
-  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+/-- The two function pointers in the quoted HMAC dispatcher share the CPU check. -/
+opaque low.x86_64.hmac_vg.available : Bool
 
-opaque low.x86_64.hmac_vg.sha512
-  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+abbrev HmacPads := Array Std.U64 8#usize × Array Std.U64 8#usize
+
+/-- Both output buffers in the memory after the assembly call. -/
+structure HmacStates where
+  inner : VG.Addr
+  outer : VG.Addr
+  mem : VG.Mem
+
+opaque low.x86_64.hmac_vg.init384 : Slice Std.U8 → Result HmacStates
+opaque low.x86_64.hmac_vg.init512 : Slice Std.U8 → Result HmacStates
+
+/-- hash_value reads the first eight little-endian words of the 192-byte state. -/
+def low.x86_64.hmac_vg.hashValue (m : VG.Mem) (p : VG.Addr) : Array Std.U64 8#usize :=
+  Std.Array.from (List.ofFn fun j : Fin 8 => (⟨m.readW (p + BitVec.ofNat 64 (8 * j.val)) 64⟩ : Std.U64))
+    (by simp)
+
+def low.x86_64.hmac_vg.run (init : Slice Std.U8 → Result HmacStates) (key : Slice Std.U8) :
+    Result (Option HmacPads) :=
+  if low.x86_64.hmac_vg.available then do
+    let states ← init key
+    ok (some (low.x86_64.hmac_vg.hashValue states.mem states.inner,
+      low.x86_64.hmac_vg.hashValue states.mem states.outer))
+  else ok none
+
+def low.x86_64.hmac_vg.sha384 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init384
+def low.x86_64.hmac_vg.sha512 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init512
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
-assembly `Rind.X86_64.CtEqual` states HOL Light's theorems about. -/
+assembly `Rind.X86_64.CompareAsm` proves in Lean. -/
 
 opaque low.x86_64.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
@@ -244,24 +237,6 @@ opaque low.x86_64.bignum_madd_n25519_alt.bignum_madd_n25519_alt
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
 
-opaque low.x86_64.bignum_add_p25519.bignum_add_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_sub_p25519.bignum_sub_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_invsqrt_p25519_alt.bignum_invsqrt_p25519_alt
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
-
 opaque low.x86_64.bignum_mod_n25519.bignum_mod_n25519
   : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
 
@@ -316,11 +291,6 @@ opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
   :
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
-
-/-- The AVX2 variable-base multiplication used by the separately tracked AVX2 proof. -/
-opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
-  Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
-    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
 
 /-! The wipe, which writes zeros over a slice through raw pointers, which Aeneas
 cannot translate, so this models it: it returns, leaving the zeros `wiped`
@@ -382,6 +352,13 @@ opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
+
+/-- The check for what the eight-way ML-KEM sampler needs. -/
+opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
+
+opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
+
+opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
@@ -445,17 +422,17 @@ opaque low.x86_64.sha256.finish_padded
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.sha256.Padded → low.x86_64.cpu.HaveSha256 →
     Result (Array Std.U8 32#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_avx
+opaque low.x86_64.sha256.compress_avx
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx → Result (Array Std.U32 8#usize)
 
 opaque low.x86_64.sha256.sha256_compress_blocks_avx2
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 → Result (Array Std.U32 8#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_ssse3
+opaque low.x86_64.sha256.compress_ssse3
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
     Result (Array Std.U32 8#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_nohw
+opaque low.x86_64.sha256.compress_nohw
   : Array Std.U32 8#usize → Slice Std.U8 → Result (Array Std.U32 8#usize)
 
 /-! P-384's s2n-bignum routines and `bignum_mux`. -/

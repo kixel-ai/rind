@@ -1,11 +1,10 @@
 module
-public import Rind.X86_64.Curves.Funs
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nNist
-public import Rind.X86_64.Dispatch
 public import Rind.Bytes
 public import Mathlib.Tactic.LinearCombination
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-! Field operations, point parsing and serialization shared by the P-256
 backends. ARMv7 proves the field operations for reduced inputs directly. -/
@@ -15,17 +14,6 @@ namespace rind.x86_64
 /-- The coordinates an encoded point names, read big-endian after its tag byte. -/
 def x962Coords (bytes : List U8) : Nat × Nat :=
   (beNat (bytes.slice 1 33), beNat (bytes.slice 33 65))
-
-/-- P-256 ECDH's outcome, for scalar `k` and the peer's point `P`, which
-`PublicKey::new` checked on the curve: the x-coordinate of `k` times `P`, or
-a fault unless that is a finite point on the curve. -/
-def p256Agreement (k : Nat) (P : P256Point) (r : core.result.Result high.agreement.Secret error.Error) :
-    Prop :=
-  match p256Pow P k with
-  | some (x, y) =>
-    if p256OnCurve (some (x, y)) then ∃ s, r = .Ok (.P256 s) ∧ beNat s.val = x
-    else r = .Err .Fault
-  | none => r = .Err .Fault
 
 /-! The P-256 lemmas' own namespace keeps their names apart from X25519's. -/
 namespace P256

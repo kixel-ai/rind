@@ -1,22 +1,24 @@
 module
 public import Rind.X86_64.VgChaCha20
 public import Rind.X86_64.ChaCha20Generic
-public import Rind.X86_64.AesGcmBy8
+public import Rind.GcmSpec
+public import Rind.ValeBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.simd rind.vale rind.x86_64
 
 /-!
-# The two-block AVX2 kernel, proven to RFC 8439
+# The two- and six-block AVX2 kernels, proven to RFC 8439
 
 `low::x86_64::chacha20::cipher_avx2` XORs ChaCha20's keystream into a buffer
 128 bytes at a time with `core_2x`, which holds two consecutive blocks' states
 in four 256-bit vectors, a row of the state each, the first block's in the
-low 128-bit halves. `kernel` proves `Rind.X86_64.VgChaCha20`'s `Kernel`, the
+low 128-bit halves. `core_6x` runs three such pairs in parallel. `six` proves
+their composition and `kernel` proves `Rind.X86_64.VgChaCha20`'s `Kernel`, the
 kernel's contract, over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics.
 -/
 
 namespace rind.x86_64.avx2
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 open rind.x86_64.generic
 open vg (list4 list8 setSlice!_split length_setSlice! encrypt_two encrypt_nil chunk_step)
@@ -152,18 +154,18 @@ theorem rot8_V (f : Nat → BitVec 32) :
 def rows (a b c d : BitVec 256) (h : Nat) : List (BitVec 32) :=
   [a, b, c, d].flatMap fun r => (List.range 4).map fun i => lane32x8 r (4 * h + i)
 
-theorem body_V (it : core.ops.range.Range Usize) (hlt : it.start.val < it.end.val)
-    (fa fb fc fd : Nat → BitVec 32) :
-    low.x86_64.chacha20.core_2x_loop0.body it (V fa) (V fb) (V fc) (V fd) ⦃ r =>
-      ∃ it' a b c d, r = .cont (it', a, b, c, d) ∧ it'.start.val = it.start.val + 1 ∧
-        it'.end = it.end ∧
-        ∀ h < 2, rows a b c d h = chacha20.innerBlock (rows (V fa) (V fb) (V fc) (V fd) h) ⦄ := by
-  unfold low.x86_64.chacha20.core_2x_loop0.body
-  step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst, hen⟩
-  subst ho
-  simp only [add_V, xor_V, m16_eq, m8_eq, rot16_V, rot8_V, slli12_V, srli20_V, slli7_V, srli25_V,
+open low.x86_64.chacha20 (Pair)
+
+def rounds (n : Nat) (p q : Pair) : Prop :=
+  ∀ h < 2, rows q.1 q.2.1 q.2.2.1 q.2.2.2 h =
+    chacha20.innerBlock^[n] (rows p.1 p.2.1 p.2.2.1 p.2.2.2 h)
+
+theorem round_V (fa fb fc fd : Nat → BitVec 32) :
+    low.x86_64.chacha20.double_round (V fa) (V fb) (V fc) (V fd) ⦃ r =>
+      rounds 1 (V fa, V fb, V fc, V fd) r ⦄ := by
+  unfold low.x86_64.chacha20.double_round
+  simp only [Pair, add_V, xor_V, m16_eq, m8_eq, rot16_V, rot8_V, slli12_V, srli20_V, slli7_V, srli25_V,
     or_V, shuffle57_V, shuffle78_V, shuffle147_V, bind_ok, WP.spec_ok]
-  refine ⟨_, _, _, _, _, rfl, hst, hen, ?_⟩
   intro h hh
   interval_cases h <;>
   · simp only [rows, List.flatMap_cons, List.flatMap_nil,
@@ -172,38 +174,80 @@ theorem body_V (it : core.ops.range.Range Usize) (hlt : it.start.val < it.end.va
     simp (disch := omega) only [lane_V, Nat.reduceMul, Nat.reduceAdd]
     simp [chacha20.innerBlock, chacha20.quarterRound, chacha20.qr, rotLane, rotl12, rotl7]
 
-/-- Ten double rounds, on both blocks' states at once. -/
 @[step]
-theorem loop0_spec (it : core.ops.range.Range Usize) (hle : it.start.val ≤ it.end.val)
-    (a b c d : BitVec 256) :
-    low.x86_64.chacha20.core_2x_loop0 it a b c d ⦃ r =>
-      ∀ h < 2, rows r.1 r.2.1 r.2.2.1 r.2.2.2 h =
-        chacha20.innerBlock^[it.end.val - it.start.val] (rows a b c d h) ⦄ := by
-  unfold low.x86_64.chacha20.core_2x_loop0
-  apply loop.spec_decr_nat (fun x => x.1.end.val - x.1.start.val)
-    (fun x => it.start.val ≤ x.1.start.val ∧ x.1.start.val ≤ x.1.end.val ∧ x.1.end = it.end ∧
-      ∀ h < 2, rows x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2 h =
-        chacha20.innerBlock^[x.1.start.val - it.start.val] (rows a b c d h))
-  · rintro ⟨it1, a1, b1, c1, d1⟩ ⟨h0, h1, h2, h3⟩
-    simp only at h0 h1 h2 h3 ⊢
-    by_cases hlt : it1.start.val < it1.end.val
-    · have hb := body_V it1 hlt (lane32x8 a1) (lane32x8 b1) (lane32x8 c1) (lane32x8 d1)
-      simp only [V_lane] at hb
-      apply WP.spec_mono hb
-      rintro r ⟨it', a', b', c', d', rfl, hs, he, hr⟩
-      have he' : it'.end.val = it1.end.val := by rw [he]
-      simp only
-      refine ⟨⟨by omega, by omega, by rw [he, h2], fun h hh => ?_⟩, by omega⟩
-      rw [hr h hh, h3 h hh, show it'.start.val - it.start.val = (it1.start.val - it.start.val) + 1 by omega,
-        Function.iterate_succ_apply']
-    · unfold low.x86_64.chacha20.core_2x_loop0.body
-      step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
-      subst ho'
-      have : it1.start.val = it.end.val := by rw [← h2]; omega
-      simp only [WP.spec_ok]
-      intro h hh
-      rw [h3 h hh, this]
-  · exact ⟨le_refl _, hle, rfl, fun h _ => by simp⟩
+theorem round_spec (p : Pair) :
+    low.x86_64.chacha20.double_round p.1 p.2.1 p.2.2.1 p.2.2.2 ⦃ r => rounds 1 p r ⦄ := by
+  obtain ⟨a, b, c, d⟩ := p
+  simpa only [V_lane] using round_V (lane32x8 a) (lane32x8 b) (lane32x8 c) (lane32x8 d)
+
+theorem rounds.next {p q r : Pair} {n : Nat} (h : rounds n p q) (h' : rounds 1 q r) :
+    rounds (n + 1) p r := by
+  intro i hi
+  have hi' := h' i hi
+  simp only [Function.iterate_one] at hi'
+  rw [hi', h i hi, Function.iterate_succ_apply']
+
+@[step]
+theorem loop2_spec (it : core.ops.range.Range Usize) (hle : it.start.val ≤ it.end.val)
+    (x : Pair) :
+    low.x86_64.chacha20.core_2x_loop it x ⦃ r =>
+      rounds (it.end.val - it.start.val) x r ⦄ := by
+  unfold low.x86_64.chacha20.core_2x_loop
+  apply loop.spec_decr_nat (fun t => t.1.end.val - t.1.start.val)
+    (fun t => it.start.val ≤ t.1.start.val ∧ t.1.start.val ≤ t.1.end.val ∧ t.1.end = it.end ∧
+      rounds (t.1.start.val - it.start.val) x t.2)
+  · rintro ⟨i, x1⟩ ⟨h0, h1, h2, hx⟩
+    simp only at h0 h1 h2 hx ⊢
+    unfold low.x86_64.chacha20.core_2x_loop.body
+    by_cases hlt : i.start.val < i.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, i', ho, hs, he⟩
+      subst ho
+      obtain ⟨xa, xb, xc, xd⟩ := x1
+      step with round_spec (xa, xb, xc, xd) as ⟨x2, hx2⟩
+      have he' : i'.end.val = i.end.val := by rw [he]
+      rw [show i'.start.val - it.start.val = (i.start.val - it.start.val) + 1 by omega]
+      exact ⟨by omega, by omega, he.trans h2, hx.next hx2, by omega⟩
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, i', ho, hi⟩
+      subst ho
+      have : i.start.val = it.end.val := by rw [← h2]; omega
+      simp only [WP.spec_ok, ← this]
+      exact hx
+  · exact ⟨le_refl _, hle, rfl, fun _ _ => by simp⟩
+
+@[step]
+theorem loop6_spec (it : core.ops.range.Range Usize) (hle : it.start.val ≤ it.end.val)
+    (x y z : Pair) :
+    low.x86_64.chacha20.core_6x_loop it x y z ⦃ r =>
+      rounds (it.end.val - it.start.val) x r.1 ∧
+      rounds (it.end.val - it.start.val) y r.2.1 ∧
+      rounds (it.end.val - it.start.val) z r.2.2 ⦄ := by
+  unfold low.x86_64.chacha20.core_6x_loop
+  apply loop.spec_decr_nat (fun t => t.1.end.val - t.1.start.val)
+    (fun t => it.start.val ≤ t.1.start.val ∧ t.1.start.val ≤ t.1.end.val ∧ t.1.end = it.end ∧
+      rounds (t.1.start.val - it.start.val) x t.2.1 ∧
+      rounds (t.1.start.val - it.start.val) y t.2.2.1 ∧
+      rounds (t.1.start.val - it.start.val) z t.2.2.2)
+  · rintro ⟨i, x1, y1, z1⟩ ⟨h0, h1, h2, hx, hy, hz⟩
+    simp only at h0 h1 h2 hx hy hz ⊢
+    unfold low.x86_64.chacha20.core_6x_loop.body
+    by_cases hlt : i.start.val < i.end.val
+    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, i', ho, hs, he⟩
+      subst ho
+      obtain ⟨xa, xb, xc, xd⟩ := x1
+      step with round_spec (xa, xb, xc, xd) as ⟨x2, hx2⟩
+      obtain ⟨ya, yb, yc, yd⟩ := y1
+      step with round_spec (ya, yb, yc, yd) as ⟨y2, hy2⟩
+      obtain ⟨za, zb, zc, zd⟩ := z1
+      step with round_spec (za, zb, zc, zd) as ⟨z2, hz2⟩
+      have he' : i'.end.val = i.end.val := by rw [he]
+      rw [show i'.start.val - it.start.val = (i.start.val - it.start.val) + 1 by omega]
+      exact ⟨by omega, by omega, he.trans h2, hx.next hx2, hy.next hy2, hz.next hz2, by omega⟩
+    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, i', ho, hi⟩
+      subst ho
+      have : i.start.val = it.end.val := by rw [← h2]; omega
+      simp only [WP.spec_ok, ← this]
+      exact ⟨hx, hy, hz⟩
+  · exact ⟨le_refl _, hle, rfl, fun _ _ => by simp, fun _ _ => by simp, fun _ _ => by simp⟩
 
 /-! ## Storing and XORing the keystream -/
 
@@ -229,11 +273,11 @@ theorem store_256_spec (v : BitVec 256) :
     i12_post, i14_post]
   simp [List.setSlice!, vg.toLEBytes_eq, List.range_succ]
 
-/-- The kernel's XOR loop is `cipher`'s, statement for statement. -/
+/-- The pair's XOR loop is `cipher`'s, statement for statement. -/
 @[step]
 theorem core_2x_xor_spec (it : core.ops.range.Range Usize) (xs ks : Slice U8) (hlen : ks.length = xs.length)
     (hs : it.start.val = 0) (he : it.end.val = ks.length) :
-    low.x86_64.chacha20.core_2x_loop1 it xs ks ⦃ r => r.length = xs.length ∧
+    low.x86_64.chacha20.finish_pair_loop it xs ks ⦃ r => r.length = xs.length ∧
       bvs r.val = List.zipWith (· ^^^ ·) (bvs xs.val) (bvs ks.val) ⦄ :=
   xor_loop_spec it xs ks hlen hs he
 
@@ -279,22 +323,28 @@ theorem setSlice4 {α : Type} (z l0 l1 l2 l3 : List α) (hz : z.length = 128) (h
 
 /-! ## `core_2x` and `cipher_avx2` -/
 
-/-- `core_2x` encrypts up to 128 bytes from block `counter`. -/
-@[step]
-theorem core_2x_spec (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) (counter : U32)
-    (xs : Slice U8) (hx : xs.length ≤ 128) :
-    low.x86_64.chacha20.core_2x key cn counter xs ⦃ r => r.length = xs.length ∧
-      bvs r.val = chacha20.encrypt (wordBytes key.val) counter.bv (wordBytes (cn.val.drop 1)) (bvs xs.val) ⦄ := by
+/-- After ten double rounds, feed-forward and XOR encrypt any prefix of the pair. -/
+theorem start_spec (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) (counter : U32) :
+    low.x86_64.chacha20.start_pair key cn counter ⦃ initial =>
+      ∀ (q : Pair), rounds 10 initial q → ∀ (xs : Slice U8), xs.length ≤ 128 →
+        low.x86_64.chacha20.finish_pair initial q xs ⦃ r => r.length = xs.length ∧
+          bvs r.val = chacha20.encrypt (wordBytes key.val) counter.bv (wordBytes (cn.val.drop 1)) (bvs xs.val) ⦄ ⦄ := by
   obtain ⟨k0, k1, k2, k3, k4, k5, k6, k7, hk⟩ := list8 key.val (by simp)
   obtain ⟨n0, n1, n2, n3, hn⟩ := list4 cn.val (by simp)
-  unfold low.x86_64.chacha20.core_2x
-  simp only [setr_eq, add_eq, perm32_eq, perm49_eq, bind_ok]
+  unfold low.x86_64.chacha20.start_pair
+  simp only [setr_eq, bind_ok]
+  step*
+  simp only [Pair, WP.spec_ok]
+  rintro ⟨ra, rb, rc, rd⟩ a_post xs hx
+  unfold low.x86_64.chacha20.finish_pair
+  simp only [add_eq, perm32_eq, perm49_eq, bind_ok]
   step*
   all_goals try scalar_tac
   refine ⟨r_post, ?_⟩
   have hw : ∀ x : U32, (UScalar.hcast IScalarTy.I32 x).bv = x.bv := fun x => by simp [UScalar.hcast_bv_eq]
   have h0 := a_post 0 (by decide)
   have h1 := a_post 1 (by decide)
+  simp only at h0 h1
   simp only [i_post, i1_post, i2_post, i3_post, i4_post, i5_post, i6_post, i7_post, i8_post,
     i9_post, i10_post, i11_post, i12_post, i13_post, i14_post, i15_post, i16_post, i17_post,
     i18_post, i19_post, i20_post, i21_post, i22_post, i23_post, i24_post, i25_post, i26_post,
@@ -303,7 +353,7 @@ theorem core_2x_spec (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) 
   simp only [rows, List.flatMap_cons, List.flatMap_nil, show List.range 4 = [0, 1, 2, 3] from rfl,
     List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.append_nil] at h0 h1
   simp (disch := omega) only [lane_V, Nat.reduceMul, Nat.reduceAdd, hk, hn, List.getElem_cons_zero,
-    List.getElem_cons_succ, List.getElem!_cons_zero, List.getElem!_cons_succ, Nat.sub_zero] at h0 h1
+    List.getElem_cons_succ, List.getElem!_cons_zero, List.getElem!_cons_succ] at h0 h1
   simp only [show I32.bv 1634760805#i32 = (0x61707865 : BitVec 32) from rfl,
     show I32.bv 857760878#i32 = (0x3320646e : BitVec 32) from rfl,
     show I32.bv 2036477234#i32 = (0x79622d32 : BitVec 32) from rfl,
@@ -341,6 +391,17 @@ theorem core_2x_spec (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) 
     core.num.U32.wrapping_add_bv_eq, show (1#u32).bv = (1 : BitVec 32) from rfl]
   simp only [List.zipWith_cons_cons, List.zipWith_nil_left, List.flatMap_cons, List.flatMap_nil,
     List.append_assoc, List.append_nil]
+
+/-- `core_2x` encrypts up to 128 bytes from block `counter`. -/
+@[step]
+theorem core_2x_spec (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) (counter : U32)
+    (xs : Slice U8) (hx : xs.length ≤ 128) :
+    low.x86_64.chacha20.core_2x key cn counter xs ⦃ r => r.length = xs.length ∧
+      bvs r.val = chacha20.encrypt (wordBytes key.val) counter.bv (wordBytes (cn.val.drop 1)) (bvs xs.val) ⦄ := by
+  unfold low.x86_64.chacha20.core_2x
+  step with start_spec key cn counter as ⟨p, hp⟩
+  step with loop2_spec { start := 0#usize, «end» := 10#usize } (by decide) p as ⟨q, hq⟩
+  exact hp q hq xs hx
 
 /-- `cipher_avx2`'s loop: if the bytes before `done` are encrypted and the rest
 are the message's, the whole buffer ends encrypted. -/
@@ -407,5 +468,37 @@ theorem kernel : Kernel := by
   step as ⟨counter, hc⟩
   apply cipher_avx2_loop_spec key cn (bvs buffer.val) buffer counter 0#usize (by simp [bvs]) (by simp)
     (Or.inl ⟨by simp, by rw [hc, ← getElem!_pos]; simp⟩) (by simp [encrypt_nil]) (by simp)
+
+/-- Each pair starts two blocks after the previous one. The last pair
+contributes only the requested bytes, even across counter wrap. -/
+theorem six : Six := by
+  intro key cn buf hlo hhi
+  unfold low.x86_64.chacha20.core_6x
+  step as ⟨i, hi⟩
+  step with start_spec key cn i as ⟨p, hp⟩
+  step as ⟨j, hj⟩
+  step with start_spec key cn j as ⟨q, hq⟩
+  step as ⟨k, hk⟩
+  step with start_spec key cn k as ⟨r, hr⟩
+  step with loop6_spec { start := 0#usize, «end» := 10#usize } (by decide) p q r as
+    ⟨x, y, z, hx, hy, hz⟩
+  step as ⟨a, rest, back, ha, hrest, hav, hrestv, hback⟩
+  step as ⟨b, c, back', hb, hc, hbv, hcv, hback'⟩
+  step with hp x hx a (by scalar_tac) as ⟨a', ha', hax⟩
+  step with hq y hy b (by scalar_tac) as ⟨b', hb', hby⟩
+  step with hr z hz c (by scalar_tac) as ⟨c', hc', hcz⟩
+  obtain ⟨hbc, hl⟩ := hback' b' c' (by omega) (by omega)
+  obtain ⟨habc, hlen⟩ := hback a' (back' (b', c')) (by omega) (by omega)
+  have hi' : cn.val[0]! = i := by rw [hi, getElem!_pos _ _ (by simp)]
+  have hj' : j.bv = i.bv + BitVec.ofNat 32 2 := by
+    rw [hj, core.num.U32.wrapping_add_bv_eq]; rfl
+  have hk' : k.bv = j.bv + BitVec.ofNat 32 2 := by
+    rw [hk, core.num.U32.wrapping_add_bv_eq, hj', BitVec.add_assoc]; rfl
+  have app : ∀ x y : List U8, bvs (x ++ y) = bvs x ++ bvs y := by simp [bvs]
+  refine ⟨hlen, ?_⟩
+  rw [habc, hbc, app, app, hax, hby, hcz, hk',
+    ← vg.encrypt_append _ _ _ _ _ 2 (by rw [bvs_length]; exact hb), hj',
+    ← vg.encrypt_append _ _ _ _ _ 2 (by rw [bvs_length]; exact ha), ← app, ← app,
+    hbv, hcv, List.take_append_drop, hav, hrestv, List.take_append_drop, hi']
 
 end rind.x86_64.avx2

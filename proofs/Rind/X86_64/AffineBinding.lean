@@ -1,7 +1,8 @@
 module
 public import Rind.AssemblyAxiom
+public import Rind.Spec
 public import Rind.X86_64.FunsExternal
-public import Rind.X86_64.AffineProof
+public import Rind.X86_64.AffineLayout
 @[expose] public section
 
 /-! The two checked System V calls have one mutable Jacobian argument,

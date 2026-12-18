@@ -4,6 +4,7 @@ public import VerifiedGarbage.Impl.MlKem.X86_64.KpkeMul
 public import VerifiedGarbage.Impl.MlKem.X86_64.Encode12
 public import VerifiedGarbage.Impl.MlKem.X86_64.Encode12Avx2
 public import VerifiedGarbage.Impl.MlKem.X86_64.Cbd16Avx2
+public import VerifiedGarbage.Impl.MlKem.X86_64.Cbd512
 public import VerifiedGarbage.Impl.MlKem.X86_64.CompressAvx2
 public import VerifiedGarbage.Impl.MlKem.X86_64.SampleH
 public import VerifiedGarbage.Impl.MlKem.X86_64.Cbd16
@@ -63,7 +64,7 @@ abbrev sc (off : Nat) : Ptr := (.rbx, off)
 def lea (d : Reg) (p : Ptr) : List Instr := [.mov d (.reg p.1), .alu .add d (.imm (BitVec.ofNat 32 p.2))]
 
 /-- The byte `v` to `p`. -/
-def setB (p : Ptr) (v : Nat) : List Instr := [.mov32 .rax (.imm (BitVec.ofNat 32 v)), .store8 (at_ p.1 p.2) .rax]
+def setB (p : Ptr) (v : Nat) : List Instr := [loadImm .rax (BitVec.ofNat 32 v), .store8 (at_ p.1 p.2) .rax]
 
 /-- Copy `n` bytes (a multiple of 8) from `src` to `dst`, eight at a time. -/
 def copy (dst src : Ptr) (n : Nat) : Prog isa :=
@@ -74,11 +75,11 @@ def copy (dst src : Ptr) (n : Nat) : Prog isa :=
 /-! ## The sponge -/
 
 /-- Zero the Keccak state. -/
-def kzero : List Instr := .mov32 .rax (.imm 0) :: zeroSt .rbx 0
+def kzero : List Instr := .alu32 .xor .rax (.reg .rax) :: zeroSt .rbx 0
 
 /-- Absorb the `len` bytes at `src`, at position `pos` of the block of `rate` bytes. -/
 def kabs (src : Ptr) (len rate pos : Nat) : Prog isa :=
-  .seq (.block (lea .rdi (sc 0) ++ [.mov32 .rsi (.imm (BitVec.ofNat 32 rate)), .mov32 .rdx (.imm (BitVec.ofNat 32 pos))] ++
+  .seq (.block (lea .rdi (sc 0) ++ [.mov32 .rsi (.imm (BitVec.ofNat 32 rate)), loadImm .rdx (BitVec.ofNat 32 pos)] ++
       lea .rcx src ++ [.mov32 .r8 (.imm (BitVec.ofNat 32 len))] ++ lea .r9 (sc 200)))
     (.call "vg_keccak_absorb_scratch" Impl.Sha3.X86_64.Stream.absorb)
 
@@ -90,7 +91,7 @@ def kpad (rate pos suffix : Nat) : Prog isa :=
 
 /-- Squeeze `len` bytes from position 0 to `dst`. -/
 def ksqz (rate : Nat) (dst : Ptr) (len : Nat) : Prog isa :=
-  .seq (.block (lea .rdi (sc 0) ++ [.mov32 .rsi (.imm (BitVec.ofNat 32 rate)), .mov32 .rdx (.imm 0)] ++
+  .seq (.block (lea .rdi (sc 0) ++ [.mov32 .rsi (.imm (BitVec.ofNat 32 rate)), .alu32 .xor .rdx (.reg .rdx)] ++
       lea .rcx dst ++ [.mov32 .r8 (.imm (BitVec.ofNat 32 len))] ++ lea .r9 (sc 200)))
     (.call "vg_keccak_squeeze_scratch" Impl.Sha3.X86_64.Stream.squeeze)
 
@@ -106,6 +107,45 @@ def totLen (ps : List (Ptr × Nat)) : Nat := (ps.map (·.2)).sum
 the concatenation of the pieces `ps`, `len` bytes of it to `out`. -/
 def hashAt (ps : List (Ptr × Nat)) (rate suffix : Nat) (out : Ptr) (len : Nat) : Prog isa :=
   .seq (.block kzero) (.seq (absAll rate ps 0) (.seq (kpad rate (totLen ps % rate) suffix) (ksqz rate out len)))
+
+/-! ## The sponge, with any implementation of the permutation
+
+The same fragments, calling the sponge functions that call the permutation
+`c` (`Impl.Sha3.X86_64.Stream.absorbCall` and the others): `kabs` and the
+others are those of `vg_keccak_f1600`, `Stream.Callee.scalar`. -/
+
+section
+open Impl.Sha3.X86_64.Stream (Callee absorbCall padCall squeezeCall)
+
+/-- `kabs`, calling the absorption of `c`. -/
+def kabsWith (c : Callee) (src : Ptr) (len rate pos : Nat) : Prog isa :=
+  .seq (.block (lea .rdi (sc 0) ++ [.mov32 .rsi (.imm (BitVec.ofNat 32 rate)), loadImm .rdx (BitVec.ofNat 32 pos)] ++
+      lea .rcx src ++ [.mov32 .r8 (.imm (BitVec.ofNat 32 len))] ++ lea .r9 (sc 200)))
+    (absorbCall c)
+
+/-- `kpad`, calling the padding of `c`. -/
+def kpadWith (c : Callee) (rate pos suffix : Nat) : Prog isa :=
+  .seq (.block (lea .rdi (sc 0) ++ [.mov32 .rsi (.imm (BitVec.ofNat 32 rate)), .mov32 .rdx (.imm (BitVec.ofNat 32 pos)),
+      .mov32 .rcx (.imm (BitVec.ofNat 32 suffix))] ++ lea .r8 (sc 200)))
+    (padCall c)
+
+/-- `ksqz`, calling the squeezing of `c`. -/
+def ksqzWith (c : Callee) (rate : Nat) (dst : Ptr) (len : Nat) : Prog isa :=
+  .seq (.block (lea .rdi (sc 0) ++ [.mov32 .rsi (.imm (BitVec.ofNat 32 rate)), .alu32 .xor .rdx (.reg .rdx)] ++
+      lea .rcx dst ++ [.mov32 .r8 (.imm (BitVec.ofNat 32 len))] ++ lea .r9 (sc 200)))
+    (squeezeCall c)
+
+/-- `absAll`, with `c`. -/
+def absAllWith (c : Callee) (rate : Nat) : List (Ptr × Nat) → Nat → Prog isa
+  | [], _ => .block []
+  | (p, l) :: ps, pos => .seq (kabsWith c p l rate pos) (absAllWith c rate ps ((pos + l) % rate))
+
+/-- `hashAt`, with `c`. -/
+def hashAtWith (c : Callee) (ps : List (Ptr × Nat)) (rate suffix : Nat) (out : Ptr) (len : Nat) : Prog isa :=
+  .seq (.block kzero) (.seq (absAllWith c rate ps 0) (.seq (kpadWith c rate (totLen ps % rate) suffix)
+    (ksqzWith c rate out len)))
+
+end
 
 /-! ## The polynomial primitives -/
 
@@ -191,6 +231,9 @@ def Arith.sse : Arith where
 /-- The baseline, but for `vg_mlkem16_cbd2_avx2`: what the implementations
 with AVX2 call, whose top-level functions run with 16-bit polynomials. -/
 def Arith.sse16 : Arith := { Arith.sse with cbd16N := "vg_mlkem16_cbd2_avx2", cbd16 := cbd2_16Avx2 }
+
+/-- The same with `vg_mlkem16_cbd2_avx512`. -/
+def Arith.sse512 : Arith := { Arith.sse with cbd16N := "vg_mlkem16_cbd2_avx512", cbd16 := Z.cbd16 }
 
 def addAt (A : Arith) (f g : Ptr) : Prog isa := .seq (.block (lea .rdi f ++ lea .rsi g)) (.call A.addN A.add)
 
@@ -349,6 +392,73 @@ the first `prfsLead n` one at a time, and the others four at a time. -/
 def prfsAvx2 (N₀ n o wl : Nat) (fast : Bool := false) : Prog isa :=
   .seq (prfsScalar N₀ (prfsLead n) o wl) (prfsX4 fast (N₀ + prfsLead n) (n - prfsLead n) (o + 128 * prfsLead n) wl)
 
+namespace Prf8
+
+open VG.Impl.Sha3.X86_64.X4 (vb st rcTable)
+
+/-! Up to eight instances of `PRF₂` at once, in the eight 64-bit elements of `zmm`
+registers (`X4R.permute8R`): `prf8(w = rdi, σ = rsi, n = rdx, out = r8, v = r9)`
+writes `PRF₂(σ, N)`, `PRF₂(σ, N + 1)`, … (`n` of them, at most eight) to `out`,
+for `v = 0x1f00 + N`. The 2368 bytes at `w` are working space: four states, the four
+others, and the round constants. Output `i` is of the state at `8 (i / 2)` into the first
+four if `i` is even and into the others otherwise. -/
+
+/-- Lane `j` of every state: the elements of `xmm0`. -/
+def lanes (j : Nat) : List Instr := [st .rdi j .xmm0, st .rdi (25 + j) .xmm0]
+
+/-- `rax` in every element of `xmm0`. -/
+def spread : List Instr := [.vop (.vmovq .xmm0 .rax), .vop (.vpbroadcastq .l256 .xmm0 .xmm0)]
+
+/-- The lanes that are zero in every state: all but 0 to 4 and 16. -/
+def zlane (i : Nat) : Nat := if i < 11 then 5 + i else 6 + i
+
+/-- The padded blocks of `σ ‖ N`, …, `σ ‖ N + 7`: lane 4 has `N` and SHAKE's suffix, and lane 16 the last bit. -/
+def fill : List Instr :=
+  vb .vpxor .xmm0 .xmm0 .xmm0 :: ((List.range 19).flatMap fun i => lanes (zlane i)) ++
+    ((List.range 4).flatMap fun j => .mov .rax (.mem (at_ .rsi (8 * j))) :: (spread ++ lanes j)) ++
+    .movImm64 .rax 0x8000000000000000#64 :: (spread ++ lanes 16) ++
+    (List.range 4).flatMap fun k => [.store (at_ .rdi (128 + 8 * k)) .r9, .alu .add .r9 (.imm 1),
+      .store (at_ .rdi (928 + 8 * k)) .r9, .alu .add .r9 (.imm 1)]
+
+/-- The arguments of `permute8R`, and `n` in `r10`. -/
+def args : List Instr :=
+  [.mov .r10 (.reg .rdx), .mov .rsi (.reg .rdi), .alu .add .rsi (.imm 800), .mov .rdx (.reg .rdi),
+    .alu .add .rdx (.imm 1600), .mov .rcx (.reg .rdi), .alu .add .rcx (.imm 2368)]
+
+/-- The first 128 bytes of the state at `rdi` to `r8`. -/
+def out : List Instr :=
+  (List.range 16).flatMap fun i => [.mov .rax (.mem (at_ .rdi (32 * i))), .store (at_ .r8 (8 * i)) .rax]
+
+/-- The next state, `rsi`, to `rdi`, and the one after the one at `rdi` to `rsi`; and the next output. -/
+def next : List Instr :=
+  [.mov .rax (.reg .rdi), .alu .add .rax (.imm 8), .mov .rdi (.reg .rsi), .mov .rsi (.reg .rax),
+    .alu .add .r8 (.imm 128), .alu .sub .r10 (.imm 1)]
+
+end Prf8
+
+open Prf8 in
+/-- `vg_mlkem_prf8_avx512`: see above. -/
+def prf8 : Prog isa :=
+  .seq (.block (Impl.Sha3.X86_64.X4.rcTable .rdi 50 ++ fill ++ args)) (.seq Impl.Sha3.X86_64.X4R.permute8R
+    (.seq (.loop (.block (out ++ next)) .ne) (.block [.vop .vzeroupper])))
+
+/-- `PRF₂(σ, N₀ + i)` to `scratch + o + 128 i` for each `i < n`, `n ≤ 8`, with `prf8`. -/
+def prf8At (N₀ n o wl : Nat) : Prog isa :=
+  .seq (.block (lea .rdi (sc (32 * wl)) ++ lea .rsi sigP ++ lea .r8 (sc o) ++
+    ([.mov32 .rdx (.imm (BitVec.ofNat 32 n)), .mov32 .r9 (.imm (BitVec.ofNat 32 (0x1f00 + N₀)))] : List Instr)))
+    (.call "vg_mlkem_prf8_avx512" prf8)
+
+/-- `PRF₂(σ, N₀ + i)` to `scratch + o + 128 i` for each `i < n`, with AVX-512: up to four
+as `prfsAvx2` does, and of more the last eight at once and any others one at a time. -/
+def prfsAvx512 (N₀ n o wl : Nat) : Prog isa :=
+  if n ≤ 4 then prfsAvx2 N₀ n o wl true
+  else .seq (prfsScalar N₀ (n - 8) o wl) (prf8At (N₀ + (n - 8)) (n - (n - 8)) (o + 128 * (n - 8)) wl)
+
+/-- An implementation of the products of K-PKE (`Kpke16.lean`). -/
+inductive KMul
+  | avx2
+  | avx512
+
 /-- An implementation of `vg_mlkem_sample_ntt4` to call (its symbol and its
 code), and of the computation of several outputs of `PRF₂` that goes with
 it, which its callers inline: `prfs N₀ n o wl` writes `PRF₂(σ, N₀ + i)`
@@ -364,21 +474,34 @@ structure Callee4 where
   /-- The symbol and code of the same implementation with 16-bit
   coefficients, if it has one. -/
   s16 : Option (String × Prog isa)
-  /-- The fragment encapsulation inlines to sample three entries of the
+  /-- The function encapsulation calls to sample three entries of the
   matrix with 16-bit coefficients while absorbing three blocks of `ek`
-  into `H`'s sponge (`Sample4.sampleH fast true`), if the implementation
+  into `H`'s sponge (`Sample4.sampleHC fast`), if the implementation
   has one. -/
   batchH16 : Option (Prog isa)
-  /-- The fragment key generation inlines to sample three entries of the
+  /-- The function key generation calls to sample three entries of the
   matrix with 16-bit coefficients while absorbing the first `m` of three
-  blocks of `ek` into `H`'s sponge (`Sample4.sampleHM fast m`), if the
+  blocks of `ek` into `H`'s sponge (`Sample4.sampleHMC fast m`), if the
   implementation has one. -/
   batchHM16 : Option (Nat → Prog isa)
-  /-- The fragment key generation and encapsulation inline to sample three
-  entries of the matrix with 16-bit coefficients while computing
-  `PRF₂(σ, N₀)`, …, `PRF₂(σ, N₀ + m - 1)` for `m ≤ 3`
-  (`Sample4.samplePN fast N₀ m`), if the implementation has one. -/
-  batchP16 : Option (Nat → Nat → Prog isa)
+  /-- The function key generation and encapsulation call (`prfName`) to sample
+  three entries of the matrix with 16-bit coefficients while computing
+  `PRF₂(σ, N₀)`, `PRF₂(σ, N₀ + 1)` and `PRF₂(σ, N₀ + 2)`
+  (`Sample4.samplePC fast`), if the implementation has one. -/
+  batchP16 : Option (Prog isa)
+  /-- The function encapsulation calls (`gName`) to sample three entries of the matrix
+  while computing `(K, r) = G(m)`, `PRF₂(r, N₀ + 1)` and `PRF₂(r, N₀ + 2)`
+  (`Sample4.sampleGC fast`), if the implementation has one. -/
+  batchG16 : Option (Prog isa)
+  /-- The products of K-PKE that go with `s16`. -/
+  mul : KMul
+  /-- Whether matrices of 16 entries are sampled eight at a time (`Sample8.lean`), with AVX-512. -/
+  s8 : Bool
+  /-- Whether the matrices sampled eight at a time are sampled with AVX512_VBMI2 (`Sample4.cbody`). -/
+  cmp : Bool
+  /-- The permutation of the sponge functions the hashes of one input at a
+  time call (`hashAtWith`): `G` and `H(ek)`. -/
+  keccak : Impl.Sha3.X86_64.Stream.Callee
 
 /-- A distinct internal symbol for this implementation's matrix/hash fragment. -/
 def Callee4.hashName (c : Callee4) : String :=
@@ -386,28 +509,52 @@ def Callee4.hashName (c : Callee4) : String :=
   | some (name, _) => name.replace "vg_mlkem16_sample_ntt4" "vg_mlkem16_sample_hash"
   | none => c.name ++ "_hash"
 
-/-- Reuse the shared three-block hash fragment when available. -/
-def Callee4.hashBlocks (c : Callee4) (b : Nat → Prog isa) (m : Nat) : Prog isa :=
+/-- The symbol of `batchP16`. -/
+def Callee4.prfName (c : Callee4) : String :=
+  match c.s16 with
+  | some (name, _) => name.replace "vg_mlkem16_sample_ntt4" "vg_mlkem16_sample_prf"
+  | none => c.name ++ "_prf"
+
+/-- The symbol of `batchG16`. -/
+def Callee4.gName (c : Callee4) : String :=
+  match c.s16 with
+  | some (name, _) => name.replace "vg_mlkem16_sample_ntt4" "vg_mlkem16_sample_g"
+  | none => c.name ++ "_g"
+
+/-- The symbol and code of the sampler absorbing `m` blocks: `b m`, or `batchH16` for three. -/
+def Callee4.hashBlocks (c : Callee4) (b : Nat → Prog isa) (m : Nat) : String × Prog isa :=
+  let n := match c.s16 with
+    | some (name, _) => name.replace "vg_mlkem16_sample_ntt4" ("vg_mlkem16_sample_hash" ++ toString m)
+    | none => c.name ++ "_hash" ++ toString m
   if m = 3 then
     match c.batchH16 with
-    | some h => .call c.hashName h
-    | none => b m
-  else b m
+    | some h => (c.hashName, h)
+    | none => (n, b m)
+  else (n, b m)
 
 def Callee4.scalar : Callee4 := ⟨"vg_mlkem_sample_ntt4", Sample4.sampleNTT4, prfsScalar, .sse, none,
-  none, none, none⟩
+  none, none, none, none, .avx2, false, false, .scalar⟩
 /-- Four-way sampling with AVX2, with 16-bit coefficients; the functions of
 `u32`s, which callers run only without `s16`, are the baseline's sampler. -/
 def Callee4.avx2 : Callee4 :=
   ⟨"vg_mlkem_sample_ntt4", Sample4.sampleNTT4, (fun n k o w => prfsAvx2 n k o w), .sse16,
-    some ("vg_mlkem16_sample_ntt4_avx2", Sample4.sampleNTT4Avx2 false true),
-    some (Sample4.sampleH false true), some (Sample4.sampleHM false), some (Sample4.samplePN false)⟩
+    some ("vg_mlkem16_sample_ntt4_avx2", Sample4.ntt4C false),
+    some (Sample4.sampleHC false), some (Sample4.sampleHMC false), some (Sample4.samplePC false),
+    some (Sample4.sampleGC false), .avx2, false, false, .scalar⟩
 
 /-- Four-way sampling with AVX-512VL quadword rotates. -/
 def Callee4.avx512 : Callee4 :=
-  ⟨"vg_mlkem_sample_ntt4", Sample4.sampleNTT4, (fun n k o w => prfsAvx2 n k o w true), .sse16,
-    some ("vg_mlkem16_sample_ntt4_avx512", Sample4.sampleNTT4Avx2 true true),
-    some (Sample4.sampleH true true), some (Sample4.sampleHM true), some (Sample4.samplePN true)⟩
+  ⟨"vg_mlkem_sample_ntt4", Sample4.sampleNTT4, prfsAvx512, .sse512,
+    some ("vg_mlkem16_sample_ntt4_avx512", Sample4.ntt4C true),
+    some (Sample4.sampleHC true), some (Sample4.sampleHMC true), some (Sample4.samplePC true),
+    some (Sample4.sampleGC true), .avx512, true, false, .scalar⟩
+
+/-- `avx512`, sampling with AVX512_VBMI2. -/
+def Callee4.vbmi2 : Callee4 :=
+  ⟨"vg_mlkem_sample_ntt4", Sample4.sampleNTT4, prfsAvx512, .sse512,
+    some ("vg_mlkem16_sample_ntt4_vbmi2", Sample4.ntt4C true true),
+    some (Sample4.sampleHC true true), some (fun m => Sample4.sampleHMC true m true), some (Sample4.samplePC true true),
+    some (Sample4.sampleGC true true), .avx512, true, true, .scalar⟩
 
 /-- `SampleNTT` of the four seeds at `scratch` to the four polynomials from
 `a`, with the working space `scr` (8192 bytes), and `r15 ← r15 ∧ result`. -/

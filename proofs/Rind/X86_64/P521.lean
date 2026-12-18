@@ -1,21 +1,11 @@
 module
-public import Rind.X86_64.Curves.Funs
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P521Msm
 public import Rind.X86_64.NistBytes
-public import Rind.X86_64.Dispatch
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
-/-!
-# P-521 ECDH, proven from rind's agreement to s2n-bignum's contracts
-
-`p521_agree` states what the agreement API returns for `ECDH_P521`, in terms
-of `p521Pow`, HOL Light's `group_pow p521_group`. rind keeps P-521's points
-in reduced coordinates, rather than Montgomery forms, and runs s2n-bignum's
-`p521_jscalarmul` on Jacobian coordinates, which `Swu.as_affine_spec`
-converts back. `admin/prove` writes the aarch64 proof from this file by
-renaming the target.
--/
+/-! P521 point arithmetic, decoding, and ECDH over the assembly contracts. -/
 
 set_option exponentiation.threshold 576
 
@@ -27,22 +17,6 @@ namespace rind.x86_64
 tag byte. -/
 def p521Coords (bytes : List U8) : Nat × Nat :=
   (beNat (bytes.slice 1 67), beNat (bytes.slice 67 133))
-
-/-- P-521 ECDH's outcome, for scalar `k` and the peer's point `P`, which
-`PublicKey::new` checked on the curve: the x-coordinate of `k` times `P`, or
-a fault unless that is a finite point on the curve. -/
-def p521Agreement (k : Nat) (P : nist.Point) (r : core.result.Result high.agreement.Secret error.Error) :
-    Prop :=
-  match p521Pow P k with
-  | some (x, y) =>
-    if p521OnCurve (some (x, y)) then ∃ s, r = .Ok (.P521 s) ∧ beNat s.val = x
-    else r = .Err .Fault
-  | none => r = .Err .Fault
-
-/-- `peer` holds P-521's point `P`, on the curve, as every key
-`PublicKey::new` and `PrivateKey::public_key` build holds its point. -/
-def p521Peer (peer : high.agreement.PublicKey) (P : nist.Point) : Prop :=
-  ∃ pk, peer.point = .P521 pk ∧ p521OnCurve P ∧ p521Affine P pk.point.xy.val
 
 namespace P521
 
@@ -473,7 +447,7 @@ theorem diffie_hellman_spec (h : Runs) (k : mid.p521.PrivateKey) (peer : mid.p52
   unfold mid.p521.PrivateKey.diffie_hellman low.ct.into_public
   step with new_secret_spec h
   step with multiply_spec h _ _ P hP hrep as ⟨j, hj⟩
-  step with Swu.as_affine_spec h j _ hj as ⟨q, hqx, hqy, hq⟩
+  step with Field.as_affine_spec h j _ hj as ⟨q, hqx, hqy, hq⟩
   step with on_curve_spec h q hqx hqy as ⟨b, hb⟩
   rw [hq] at hb
   rcases hQ : p521Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩
@@ -525,60 +499,6 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
-theorem agree_spec (h : Runs) (k : mid.p521.PrivateKey) (peer : high.agreement.PublicKey)
-    (P : nist.Point) (hpeer : p521Peer peer P) :
-    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      p521Agreement (wordsNat k.scalar.val) P r ⦄ := by
-  obtain ⟨pk, hpk, hon, hrep⟩ := hpeer
-  unfold high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree p521Agreement
-  simp only [hpk, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  step with diffie_hellman_spec h k pk P hon hrep as ⟨r1, hr1⟩
-  rcases hq : p521Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr1 ⊢
-  · subst hr1; simp
-  · by_cases hc : p521OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
-    · obtain ⟨s, rfl, hs⟩ := hr1
-      simp [hs]
-    · subst hr1; simp
-
-/-- Another curve's key is refused. -/
-theorem agree_other_spec (k : mid.p521.PrivateKey) (peer : high.agreement.PublicKey)
-    (hpeer : ∀ pk, peer.point ≠ .P521 pk) :
-    high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      r = .Err .Unsupported ⦄ := by
-  unfold high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.agree
-  rcases hp : peer.point with pk | pk | pk | pk | pk <;> simp_all
-
 end P521
-
-open P521 in
-/-- P-521 ECDH with a key whose scalar is `k`'s and a peer holding the point
-`P`: `p521Agreement`. -/
-theorem p521_agree (h : Runs) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : high.agreement.PublicKey) (P : nist.Point) (hpeer : p521Peer peer P) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p521Agreement (wordsNat k.key.scalar.val) P r ⦄ := by
-  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
-  rw [hk]
-  step with P521.agree_spec h k.key peer P hpeer as ⟨r, hr⟩
-  rcases r with s | e <;> simpa using hr
-
-open P521 in
-/-- A P-521 key refuses another curve's public key. -/
-theorem p521_agree_other (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point ≠ .P521 pk) :
-    high.agreement.PrivateKey.agree key peer ⦃ r => r = .Err .Unsupported ⦄ := by
-  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
-  rw [hk]
-  step with P521.agree_other_spec k.key peer hpeer as ⟨r, hr⟩
-  simp [hr]
-
-/-- The shared secret's bytes are the ones `p521_agree` states. -/
-theorem p521_shared_secret (s : mid.p521.SharedSecret) :
-    high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref (.P521 s) ⦃ b =>
-      b.val = s.val ⦄ := by
-  simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, Array.val_to_slice]
 
 end rind.x86_64

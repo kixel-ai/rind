@@ -1,0 +1,39 @@
+# [L] Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken
+
+## Goal
+
+Adopt [`AeneasVerif/kraken`](https://github.com/AeneasVerif/kraken) (the MIT-licensed Lean 4 x64 and AArch64 assembly semantics framework maintained by the Lean FRO, Google, and INRIA, validated against Intel SDE and Intel's machine-readable SDM) as Rind's audited x86_64 Lean ISA foundation, prove in Lean that VG and `RindIsa`'s x86_64 instructions refine Kraken's semantics (using upstream `s2n-bignum`'s `x86.ml` only for concrete-byte encoding checks or instructions Kraken lacks), and quarantine any remaining ungrounded AVX-512, IFMA, and VAES extensions with layered validation.
+
+## Plan
+
+Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ adopt `AeneasVerif/kraken` as Rind's x86_64 Lean ISA foundation (instead of rolling our own x86_64 ISA repo or manually transliterating all of `s2n-bignum`'s `x86.ml`), gate x86_64 `hol-light-to-lean` porting on grounding against it, keep AArch64-on-Sail (`ArmPilot`) moving, and run the Level 2 HOL-Light-to-Lean kernel replay spike in parallel (rejected: building a standalone Rind x86_64 ISA repo; porting x86_64 HOL Light proofs onto ungrounded VG models; dropping x86_64 HOL Light porting indefinitely).
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7787736907)) — ✅ prove functional correctness independently and quarantine a separate leakage observer (rejected waiting for an external model before implementing it).
+
+- Use the translated Kraken AST and execution effects. Observe branches, data accesses and timing-sensitive operands, including the prefetch address and the pre-execution POPCNT source. Reject unsupported forms, including masks and VPCOMPRESSW until their operands can be observed.
+- Prove equal public inputs and existing traces imply equal observations for every Kraken choice. Keep leakage at `?` until the observer has an audited foundation. Functional coverage can advance independently only with the complete routine, specification, emitted bytes and wrapper grounded. Keep the Kraken pin, hardware and SDE checks and HOL Light migration gate.
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7791764983)) — ✅ rewrite x86_64 `from_message_bits` so it calls no external `memset` (rejected: keeping the GOT call under an explicit callee-contract premise). The fill is now inline stores, within the 3% budget.
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7791872001)) — ✅ the observer reveals each RET's popped target, and the proof layer discharges return-target agreement generically from a balanced call stack and `Kraken.WellFormedLayout` (rejected: a per-binding return-PC premise).
+
+Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issuecomment-7791764983)) — ✅ land the independently checked [first slice](https://github.com/kixel-ai/rind/pull/2171) and keep this quest open (rejected: holding the branch until every remaining obligation is met). No proof mark or HOL Light migration gate changes until the remaining obligations are met.
+
+**Landed in the first slice**
+
+- The Kraken pin matches Aeneas on Lean 4.36. `Rind.X86_64.Ground.translate` returns a Kraken AST and successful-step witness for supported register, immediate and memory forms. On Linux x86_64, `admin/prove lean Rind.X86_64.Kraken` compares their encodings with that AST.
+- The [audit boundary](/proofs/Foundations/Isa/README.md) covers mapped memory, defined flags, stack operations, control transfers, RIP-relative symbols and the two inline comparisons. The separate observer transports equal source traces along bound paths and stays unaudited.
+
+**Landed in the [second slice](https://github.com/kixel-ai/rind/pull/2193)**
+
+- `Rind.X86_64.Ground` splits Kraken's whole-register packed, byte-shuffle and ternary-logic results at 128-bit lane boundaries. With it, the translator also covers VEX.256 VPADDD and VPSHUFB, VEX VMOVQ from a GPR, EVEX VPTERNLOGD at all three widths, and unmasked EVEX.512 VPADDD, VPSHUFB and VMOVDQU32 loads and stores. Kraken now covers 791,984 of the 968,618 corpus instructions, up from 779,914.
+
+**Remains**
+
+- Extend step proofs to the remaining scalar and SIMD forms Kraken models, such as VG table reads, aligned MOVDQA and VMOVDQA (VMOVDQA64 included), VMOVDQU64 loads and stores, VEX VPSRLD by an immediate, VMOVD and VMOVQ transfers, VINSERTI64X4, memory-source VEX operations and EVEX forms that name `xmm16`-`xmm31`. Relate VG table reads, frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
+- Most of the 176,634 unproved corpus instructions use instructions the pinned Kraken lacks, such as VPADDQ, VPXOR, VPAND, VPOR, VPMULUDQ, the other immediate vector shifts, legacy PXOR, PAND, POR and MOVQ, VPERMQ, VPBLENDD, VPTERNLOGQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
+
+## Related
+
+- [Check x86_64 flag definedness against upstream HOL Light](/quest/m2/tcb/x86-flag-definedness.md) - checks flag definedness dynamically against upstream `s2n-bignum`
+- [rind's x86_64 and aarch64 HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - x86_64 ports wait on this grounding so they never move off an audited foundation

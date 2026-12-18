@@ -6,7 +6,7 @@ public import Rind.X86_64.CtEqual
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- A word's 8 bytes as `to_ne_bytes` writes them, little-endian on rind's targets. -/
 abbrev le8 (a : U64) : List (BitVec 8) := a.bv.toLEBytes
@@ -392,12 +392,6 @@ theorem bvs_AIV : bvs mid.aes_kw.AIV.val = icv2 := by
   simp [mid.aes_kw.AIV, bvs, icv2, Std.Array.make]
 
 theorem bvs_append (l l' : List U8) : bvs (l ++ l') = bvs l ++ bvs l' := List.map_append
-
-theorem bvs_inj {l l' : List U8} : bvs l = bvs l' ↔ l = l' := by
-  constructor
-  · intro h
-    exact List.map_injective_iff.mpr (fun x y hxy => by cases x; cases y; simp_all) h
-  · rintro rfl; rfl
 
 /-- `as_chunks_mut` of a whole number of 8-byte blocks views them as SP 800-38F's
 semiblocks, and writes blocks of the same count back as their bytes in order. -/
@@ -875,7 +869,7 @@ theorem kwpAD_eq (alg : Algorithm) (key c : List (BitVec 8)) :
       if ap.1.take 4 = icv2 ∧ 8 * (c.length / 8 - 1 - 1) < ofBe (ap.1.drop 4) ∧
         ofBe (ap.1.drop 4) ≤ 8 * (c.length / 8 - 1) ∧ ∀ b ∈ ap.2.drop (ofBe (ap.1.drop 4)), b = 0
       then some (ap.2.take (ofBe (ap.1.drop 4))) else none) (kwpDec alg key c) := by
-  unfold kwpAD kwpDec; rfl
+  dsimp only [kwpAD, kwpDec] <;> split <;> rfl
 
 /-- `unwrap_padded`'s result, once its lengths pass: KWP-AD's plaintext, or
 `DecryptFailed` with the key cleared. -/

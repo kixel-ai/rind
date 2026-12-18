@@ -618,6 +618,12 @@ mod tests {
                 "bdf32b05ccc42eb15d58fd19b1f856b113da1e9a5874fdcc544308565aa8141c",
             ),
         ] {
+            // The 2^8 KiB vectors, with one lane and two, already reach both
+            // halves of pass 0 and the later passes; the larger ones take
+            // minutes under ctgrind, so only SLOW_TESTS runs them.
+            if log_memory > 8 && std::env::var_os("SLOW_TESTS").is_none() {
+                continue;
+            }
             let mut out = [0u8; 32];
             argon2id(
                 cost(1 << log_memory, passes, lanes),
@@ -683,5 +689,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    // The portable backend's Argon2id on loongarch64, which valgrind has no
+    // port for, for `admin/ct-qemu`: seeding each lane from a secret `H0`,
+    // then the first pass's first half, whose references come from public
+    // values. The rest references blocks by their secret words, as RFC
+    // 9106 specifies, so traces apart between runs. Four lanes fill in
+    // lockstep, and each segment's eight blocks take more than the first
+    // two, which seeding writes.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_argon2() {
+        use crate::low::ct_qemu;
+
+        let geometry = Geometry::new(cost(128, 1, 4));
+        let mut memory = Memory::new(4, geometry.lane_len).unwrap();
+        let h0: [u8; blake2b::MAX_OUT_LEN] = ct_qemu::bytes();
+        let g = Argon2Kernel::new();
+        ct_qemu::traced(|| {
+            for lane in 0..4 {
+                for column in 0..2 {
+                    memory.push(lane as usize, seed_block(&h0, column, lane));
+                }
+            }
+            for slice in 0..SYNC_POINTS / 2 {
+                geometry.fill_segments(g, &mut memory, 0, slice, 0, geometry.group_end(0));
+            }
+        });
+        core::hint::black_box(memory.block(3, SYNC_POINTS / 2 * geometry.segment_len - 1));
     }
 }

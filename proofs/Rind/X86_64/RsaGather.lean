@@ -176,7 +176,7 @@ theorem gather_avx2_spec (z powers : Slice U64) (i : U64) (t : low.x86_64.cpu.Ha
     (hw4 : z.length % 4 = 0) (hp : powers.length = 32 * z.length) (hi : i.val < 32) :
     low.x86_64.mont_exp.gather_avx2 z powers i t ⦃ r =>
       r.val = (powers.val.drop (i.val * z.length)).take z.length ⦄ := by
-  unfold low.x86_64.mont_exp.gather_avx2
+  unfold low.x86_64.mont_exp.gather_avx2 low.x86_64.mont_exp.gather_avx2Body
   rw [ite_eq_left ⟨hw4, hp⟩]
   have hp' : powers.val.length = 32 * z.length := hp
   have hiw : i.val * z.length ≤ 31 * z.length := Nat.mul_le_mul_right _ (by omega)

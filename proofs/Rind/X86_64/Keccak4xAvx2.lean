@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.SlhDsa.Funs
+public import Rind.X86_64.SlhDsa.Kernels
 public import Rind.Keccak
 public import Rind.ValeBytes
 import all Aeneas.Std.Scalar.Ops.Add -- Reduce the rotations' i32 offset sums by rfl.

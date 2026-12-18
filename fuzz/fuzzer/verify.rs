@@ -4,7 +4,9 @@
 //! public key, signature, and message.
 //!
 //! The first byte picks the algorithm, and the rest is the key and the
-//! signature, each after a big-endian 16-bit length, then the message.
+//! signature, each after a big-endian 16-bit length, then the message. For
+//! SLH-DSA with the selector's high bit set, a length-prefixed context
+//! follows the signature.
 //! rind must never accept a signature aws-lc-rs refuses, and refuses one it
 //! accepts only for a key it refuses by design. RSA-PSS with any salt length,
 //! which aws-lc-rs does not expose, is checked against aws-lc's, and SLH-DSA,
@@ -38,8 +40,22 @@ fuzz_target!(|data: &[u8]| {
     let Some((signature, message)) = split(rest) else {
         return;
     };
+    let with_context = (160..=171).contains(&selector);
+    let selector = if with_context {
+        selector & 0x7f
+    } else {
+        selector
+    };
     let Some((ours, theirs)) = algorithm(selector) else {
         return;
+    };
+    let (context, message) = if with_context {
+        let Some(parts) = split(message) else {
+            return;
+        };
+        parts
+    } else {
+        (&[][..], message)
     };
 
     let accepted = match theirs {
@@ -47,9 +63,9 @@ fuzz_target!(|data: &[u8]| {
             .verify(message, signature)
             .is_ok(),
         Theirs::PssAnySalt(hash, md) => pss_any_salt(hash, md, key, message, signature),
-        Theirs::SlhDsa(verify) => verify(key, message, signature),
+        Theirs::SlhDsa(verify) => verify(key, context, message, signature),
     };
-    match ours.verify(key, message, signature) {
+    match ours.verify(key, context, message, signature) {
         Ok(verified) => {
             assert_eq!(verified, accepted);
             if let Some(independent) = independent(selector).filter(|_| verified) {
@@ -75,18 +91,23 @@ enum Ours {
     MlDsa44,
     MlDsa65,
     MlDsa87,
-    SlhDsa(OurSlhDsa),
+    SlhDsa(SlhDsaVerify<Result<bool, Error>>),
 }
 
-/// Whether a key of an SLH-DSA parameter set verifies a signature over a
-/// message, `(key, message, signature)`, or an error if rind refuses the key.
-type OurSlhDsa = fn(&[u8], &[u8], &[u8]) -> Result<bool, Error>;
+/// SLH-DSA verification of `(key, context, message, signature)`.
+type SlhDsaVerify<T> = fn(&[u8], &[u8], &[u8], &[u8]) -> T;
 
 impl Ours {
     /// Whether `signature` verifies over `message`, or an error if rind
     /// refuses `key`: as it loads it, or for RSA as it verifies, with a
     /// modulus below the algorithm's floor.
-    fn verify(self, key: &[u8], message: &[u8], signature: &[u8]) -> Result<bool, Error> {
+    fn verify(
+        self,
+        key: &[u8],
+        context: &[u8],
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<bool, Error> {
         let verified = match self {
             Self::Ecdsa(algorithm) => {
                 ecdsa::PublicKey::new(algorithm, key)?.verify(message, signature)
@@ -110,7 +131,7 @@ impl Ours {
             Self::MlDsa87 => {
                 ml_dsa::PublicKey::<MlDsa87>::new(key)?.verify(&[], message, signature)
             }
-            Self::SlhDsa(verify) => return verify(key, message, signature),
+            Self::SlhDsa(verify) => return verify(key, context, message, signature),
         };
         Ok(verified.is_ok())
     }
@@ -131,31 +152,36 @@ enum Theirs {
         &'static digest::Algorithm,
         unsafe extern "C" fn() -> *const aws_lc_sys::EVP_MD,
     ),
-    /// RustCrypto's SLH-DSA, pure with the empty context: `(key, message,
-    /// signature)`.
-    SlhDsa(fn(&[u8], &[u8], &[u8]) -> bool),
+    /// RustCrypto's pure SLH-DSA.
+    SlhDsa(SlhDsaVerify<bool>),
 }
 
 /// Whether rind verifies `signature` with SLH-DSA parameter set `P`, or an
 /// error if it refuses `key`.
 fn our_slh_dsa<P: rind::slh_dsa::ParameterSet>(
     key: &[u8],
+    context: &[u8],
     message: &[u8],
     signature: &[u8],
 ) -> Result<bool, Error> {
     let key = rind::slh_dsa::PublicKey::<P>::new(key)?;
-    Ok(key.verify(message, signature).is_ok())
+    Ok(key.verify(context, message, signature).is_ok())
 }
 
 /// Whether RustCrypto verifies `signature` with SLH-DSA parameter set `P`.
-fn slh_dsa<P: slh_dsa::ParameterSet>(key: &[u8], message: &[u8], signature: &[u8]) -> bool {
-    use slh_dsa::signature::Verifier;
+fn slh_dsa<P: slh_dsa::ParameterSet>(
+    key: &[u8],
+    context: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> bool {
     let key = slh_dsa::VerifyingKey::<P>::try_from(key);
     let signature = slh_dsa::Signature::<P>::try_from(signature);
     let (Ok(key), Ok(signature)) = (key, signature) else {
         return false;
     };
-    key.verify(message, &signature).is_ok()
+    key.try_verify_with_context(message, context, &signature)
+        .is_ok()
 }
 
 /// Whether aws-lc verifies `signature` with RSA-PSS and any salt length,

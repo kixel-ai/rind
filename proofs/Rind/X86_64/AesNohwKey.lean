@@ -11,7 +11,7 @@ block is a single register. Each inner loop therefore runs once.
 -/
 
 namespace rind.x86_64.low.x86_64.aes_nohw
-open rind.x86_64.symmetric rind.x86_64.symmetric.low.x86_64.aes_nohw
+open rind.x86_64.aes rind.x86_64.aes.low.x86_64.aes_nohw
 
 private abbrev Compact := Std.Array core.core_arch.x86.__m128i 1#usize
 private abbrev Keys := Std.Array Compact 15#usize

@@ -1,0 +1,162 @@
+import Rind.X86_64.Kraken
+import Cosim.ProgsX86_64Roots
+import Cosim.RindX86_64
+import AvxIfma.Progs
+import Kraken.X64.Parser
+
+/-!
+Decode the bytes fed to the RindIsa object checks and require the same
+Kraken AST as the proof. GNU objdump supplies instruction boundaries and
+AT&T syntax, Kraken's parser resolves operand widths and register numbers.
+-/
+
+open Cosim.X86_64 (regs xregs)
+open Rind.X86_64.Ground
+
+open Rind.X86_64 in
+/-- Lock the physical layouts to the inline assembly bytes that admin/prove
+checks in the object. The shared header's JE skips 26 bytes and the final
+short JMP returns 32 bytes to the start. -/
+example : (layout Compare.bytes 0).map Prod.fst = some [
+    0x48, 0x83, 0xfa, 0x00, 0x74, 0x1a, 0x0f, 0xb6, 0x0f, 0x44, 0x0f, 0xb6, 0x06, 0x44, 0x31, 0xc1,
+    0x09, 0xc8, 0x48, 0x83, 0xc7, 0x01, 0x48, 0x83, 0xc6, 0x01, 0x48, 0x83, 0xea, 0x01, 0xeb, 0xe0] := by
+  decide +kernel
+
+private def instructions : Array Rind.X86_64.Instr := Id.run do
+  let mut is := #[]
+  for base in regs do
+    for disp in [0, 127, 128, 512, 576, 2147483647, -128, -129, -2147483648] do
+      let m : MemOp := { base, disp }
+      is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
+        .vg (.vmovdqu32Store m .xmm12)]
+    for scale in [1, 2, 4, 8] do
+      let m : MemOp := { base, index := some .r12, disp := 32, scale }
+      is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
+        .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
+        .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8)]
+      for op in Cosim.X86_64.aluOps do
+        is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m))]
+  for n in [1:64] do
+    for op in [VG.X86_64.ShiftOp.ror, .shl, .shr] do
+      is := is.push (.vg (.shift op .r14 n))
+      if n < 32 then is := is.push (.vg (.shift32 op .rax n))
+    is := is.push (.vg (.rorx .r14 .rax n))
+    if n < 32 then is := is.push (.vg (.rorx32 .rax .r14 n))
+  for d in regs do
+    for v in [0#32, 127, 128, 0x7fffffff, 0x80000000, 0xffffff7f, 0xffffff80, 0xffffffff] do
+      is := is ++ #[.vg (.imul3 d .rax v), .vg (.mov d (.imm v)), .vg (.mov32 d (.imm v)),
+        .vg (.movImm64 d (v.setWidth 64)), .vg (.movImm64 d (v ++ v))]
+      for op in Cosim.X86_64.aluOps do
+        is := is ++ #[.vg (.alu op d (.imm v)), .vg (.alu32 op d (.imm v))]
+    is := is ++ #[.vg (.mul d), .vg (.bswap d), .vg (.bswap32 d)]
+    if d != .rsp then is := is.push (.notReg d)
+    for r in regs do
+      is := is ++ #[.vg (.mov d (.reg r)), .vg (.mov32 d (.reg r)),
+        .vg (.imul d r), .vg (.adcx d (.reg r)), .vg (.adox d (.reg r)), .vg (.popcnt d r)]
+      for op in Cosim.X86_64.aluOps do
+        is := is ++ #[.vg (.alu op d (.reg r)), .vg (.alu32 op d (.reg r))]
+      for c in Cosim.X86_64.conds do
+        is := is ++ #[.vg (.cmov c d (.reg r)), .cmov (.vg c) d r]
+      for c in [Rind.X86_64.Cond.a, .be, .g, .ge, .l, .le] do
+        is := is.push (.cmov c d r)
+      if d != .rsp then
+        is := is.push (.movzx8Reg d r)
+        if r != .rsp then is := is.push (.xchg d r)
+      for c in regs do
+        is := is ++ #[.vg (.shiftx .shlx d r c), .vg (.shiftx .shrx d r c),
+          .vg (.mulx d r (.reg c))]
+  is := is.push (.vg (.vop .vzeroupper))
+  for imm in [0#8, 1, 15, 16, 17, 31, 32, 128, 255] do
+    is := is ++ #[.vg (.xop (.palignr .xmm0 .xmm15 imm)), .vg (.xop (.pblendw .xmm2 .xmm2 imm))]
+  for d in xregs do
+    for r in regs do is := is ++ #[.vmovd d r, .vg (.vop (.vmovq d r))]
+    for n in [0#8, 0x96, 0xca, 0xe8, 0xff] do
+      is := is ++ #[.vg (.vop (.vpternlogd .l128 d .xmm7 .xmm9 n)),
+        .vg (.vop (.vpternlogd .l256 d .xmm9 .xmm7 n)), .vg (.zop (.vpternlogd d .xmm9 .xmm7 n))]
+    for r in xregs do
+      for l in [VG.X86_64.VLen.l128, .l256] do
+        is := is ++ #[.vg (.vop (.vbin .vpaddd l d .xmm0 r)), .vg (.vop (.vbin .vpaddd l d r .xmm9)),
+          .vg (.vop (.vbin .vpshufb l d r d))]
+      is := is ++ #[.vg (.zop (.zbin .vpaddd d r .xmm9)), .vg (.zop (.zbin .vpshufb d .xmm9 r)),
+        .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
+        .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
+        .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
+        .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
+  return is
+
+/-- The extension families with no Kraken proof must stay outside the
+translator even when their operands fit in the low sixteen registers. -/
+example [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) (a : AddrExpr) :
+    X86Observer.before k p (.regular .W64 .W64 (.call (.mem a))) = none := by rfl
+example (d a b) : translate (.vg (.zop (.zbin .vpxord d a b))) = none := by rfl
+example (d a b) : translate (.vg (.zop (.zbin .vaesenc d a b))) = none := by rfl
+example (op d a b) : translate (.vg (.zop (.zbinH op d a b))) = none := by rfl
+example (d a b n) : translate (.vg (.zop (.vpclmulqdq d a b n))) = none := by rfl
+example (h d a b) : translate (.vg (.zop (.vpmadd52 h d a b))) = none := by rfl
+example (d r n) : translate (.vg (.zop (.vprold d r n))) = none := by rfl
+example (op : VG.X86_64.EOp) : translate (.vg (.eop op)) = none := by rfl
+example (op : VG.X86_64.E5Op) : translate (.vg (.e5op op)) = none := by rfl
+example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl
+example (d k m) : translate (.vmovdqu8LoadZ d k m) = none := by rfl
+example (k r) : translate (.kmovq k r) = none := by rfl
+example (l d a b) : translate (.vg (.vop (.vpmadd52luq l d a b))) = none := by rfl
+example (l d a b) : translate (.vg (.vop (.vbin .vaesenc l d a b))) = none := by rfl
+example (l d a b n) : translate (.vg (.vop (.vpclmulqdq l d a b n))) = none := by rfl
+
+/-- Walk the same straight-line instructions as vg-print and vg-cosim.
+A missing proof leaves the instruction under the existing hardware/SDE
+checks. No hardware result can supply a proof. -/
+private def corpus : List Rind.X86_64.Instr :=
+  let vg := Cosim.ProgsX86_64.x86_64Routines ++ AvxIfma.vexRoutines
+  (vg.flatMap fun (_, p) => (Cosim.RindX86_64.parts p).1.map .vg) ++
+    Cosim.RindX86_64.programs.flatMap fun p => (Cosim.RindX86_64.parts p).1
+
+def main : IO Unit := do
+  let mut included := #[]
+  let mut unseen := 0
+  let mut covered := 0
+  let mut seen : Std.HashMap (List Nat) _root_.Instr := {}
+  for i in corpus do
+    let some j := translate i | do
+      unseen := unseen + 1
+      continue
+    covered := covered + 1
+    let some bs := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
+    if let some ast := seen[bs]? then
+      unless ast = j.val do throw (.userError s!"conflicting interpretations for {repr i}")
+    else
+      included := included.push i
+      seen := seen.insert bs j.val
+  IO.println s!"Kraken covers {covered} program instructions ({included.size} encodings), {unseen} unproved"
+  let mut code := ByteArray.empty
+  let mut expected := #[]
+  for i in included ++ instructions do
+    let some bytes := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
+    let some j := translate i | throw (.userError s!"missing proof for {repr i}")
+    expected := expected.push (bytes.length, j.val)
+    for b in bytes do
+      if b > 255 then throw (.userError s!"invalid byte {b}")
+      code := code.push b.toUInt8
+  let output ← IO.FS.withTempFile fun h path => do
+    h.write code
+    h.flush
+    IO.Process.run { cmd := "objdump", args := #["-D", "-z", "-b", "binary", "-m",
+      "i386:x86-64", "--insn-width=16", path.toString] }
+  let lines : List (Nat × String) := output.splitOn "\n" |>.filterMap fun line =>
+    match line.splitOn "\t" with
+    | [_, raw, asm] => some ((raw.trimAscii.toString.splitOn " ").length, asm)
+    | _ => none
+  if lines.length != expected.size then throw (.userError "wrong instruction count")
+  let mut n := 0
+  -- Bound the size of the expression elaborated by the parser.
+  let rows := lines.toArray
+  for off in [0:rows.size:64] do
+    let chunk := (rows.extract off (off + 64)).toList
+    let parsed ← Kraken.X64.Parser.parse (String.intercalate "\n" (chunk.map Prod.snd) ++ "\n")
+    if parsed.length != chunk.length then throw (.userError "wrong directive count")
+    for (size, asm) in chunk, actual in parsed do
+      let some (width, ast) := expected[n]? | throw (.userError "unexpected instruction")
+      unless size == width && decide (actual = .instr ast) do
+        throw (.userError s!"{asm} ({size} bytes) differs from {repr ast} ({width} bytes)")
+      n := n + 1
+  IO.println s!"checked {n} x86_64 encodings against Kraken"

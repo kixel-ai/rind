@@ -5,6 +5,7 @@ module
 public import Rind.X86_64.Funs
 public import Rind.S2nSha512
 import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.Sha512Nohw
 import Rind.X86_64.HolBindings
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -16,7 +17,7 @@ aws-lc-verification's SAW proof that aws-lc's `sha512_block_data_order_avx`
 meets `sha512_block_data_order_array_spec`, at the revision rind's README
 cites (79730247), restated as an axiom about the opaque Rust wrapper
 `compress_avx` around rind's copy of that routine. rind copies it from aws-lc
-d313cb9c, whose `sha512-x86_64.pl` is the proven c21d40da's.
+3368c472, whose imported `sha512-x86_64.pl` instructions match the proven c21d40da's.
 
 The spec's preconditions hold for every call `compress_avx`'s safety contract
 allows: `state` and `blocks` are distinct allocations, `blocks` is a whole
@@ -47,8 +48,8 @@ it and the 128 bytes after it end below 2^64, as x86_64's user addresses do;
 the stack pointer is at least 4096, as page zero is never mapped; the linker
 places the table, which `K512`'s type aligns to 64 bytes, within the reach of
 the `lea` that addresses it. The generator checks the pointers and block count
-against the wrapper. aws-lc's scalar
-routine has no proof.
+against the wrapper. For aws-lc's scalar routine, `Sha2Proof` supplies the
+Lean theorem from which the generator derives the wrapper contract.
 -/
 
 namespace rind.x86_64
@@ -178,15 +179,35 @@ theorem sha512_block_data_order_avx2_spec (t : low.x86_64.cpu.HaveAvx2)
   rw [shaStateWords _ (s2n.sha512.length_hashBlocks _ _ (by simp) _)] at h
   exact h
 
-/-- rind's SHA-512 runs one of the two routines with a proof on this CPU:
-aws-lc's AVX routine, on Intel's CPUs with AVX and SSSE3 but not AVX2, or
-OpenSSL's AVX2 routine, on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3; and
-its entry guard and the debug build's check that one is held pass. None reads
-an input. -/
+/-- Match the scalar loop's fold with the same block specification as AVX2. -/
+theorem sha512_block_data_order_nohw_spec (state : Std.Array U64 8#usize)
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0) (hn : blocks.length ≠ 0) :
+    low.x86_64.sha512.compress_nohw state blocks ⦃ r => r.val = compress state.val blocks.val ⦄ := by
+  apply WP.spec_mono (sha512_block_data_order_nohw_spec_generated state blocks hm (by omega))
+  intro r hr
+  apply s2n.sha512.map_bv_injective
+  rw [hr, ← s2n.sha512.hashBlocks_eq state.val (by simp) blocks.val hm]
+  let M := fun i => (blockWords ((blocks.val.drop (128*i)).take 128)).map (·.bv)
+  suffices ∀ n ≤ blocks.length / 128,
+      ((List.range n).map fun i => if i < blocks.length / 128 then M i else []).foldl
+        (sha2asm.compress .scalar512) (state.val.map (·.bv)) =
+      s2n.sha512.hashBlocks M (state.val.map (·.bv)) n from this _ le_rfl
+  intro n
+  induction n with
+  | zero => intro; rfl
+  | succ n ih =>
+    intro le
+    erw [List.range_succ, List.map_append, List.foldl_append, List.map_cons, List.map_nil,
+      List.foldl_cons, List.foldl_nil, ite_eq_left (show n < blocks.length / 128 by omega),
+      ih (by omega), sha2asm.compress512]
+    rw [s2n.sha512.hashBlocks]
+    have len := s2n.sha512.length_hashBlocks M (state.val.map (·.bv)) (by simp) n
+    exact (s2n.sha512.block_eq _ (M n) len (by simp [M, blockWords])).symm
+
+/-- Entry succeeds and dispatch selects any of the three proven paths. -/
 def RunsSha512 : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
-    ((∃ t, low.x86_64.sha512.path = ok (low.x86_64.sha512.Path.Avx t)) ∨
-      ∃ t, low.x86_64.sha512.path = ok (low.x86_64.sha512.Path.Avx2 t))
+    ∃ p, low.x86_64.sha512.path = ok p
 
 @[step]
 theorem sha512_new_secret_spec (h : RunsSha512) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
@@ -202,7 +223,7 @@ theorem assert_held_spec (h : RunsSha512) : low.entry.Entry.assert_held ⦃ _ =>
 `RunsSha512` states. -/
 theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () := h.2.1
 
-/-- The dispatch runs either routine on a whole number of blocks, and returns
+/-- The dispatch runs the selected routine on a whole number of blocks, and returns
 the state for none. -/
 @[step]
 theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#usize)
@@ -213,13 +234,18 @@ theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#us
   unfold low.x86_64.sha512.sha512_compress_blocks
   step*
   · simp_all [compress_short]
-  · rcases ht with ⟨t, ht⟩ | ⟨t, ht⟩
-    · rw [ht]
+  · obtain ⟨p, ht⟩ := ht
+    rw [ht]
+    cases p with
+    | Avx t =>
       step with compress_avx_spec
       simp_all
-    · rw [ht]
+    | Avx2 t =>
       step with sha512_block_data_order_avx2_spec as ⟨r, hr⟩
       apply s2n.sha512.map_bv_injective
       rw [hr, ← s2n.sha512.hashBlocks_eq state.val (by simp) blocks.val hm]
+    | Nohw =>
+      step with sha512_block_data_order_nohw_spec
+      simp_all
 
 end rind.x86_64

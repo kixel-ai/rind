@@ -4,92 +4,50 @@ fn main() {
 }
 
 #[cfg(target_arch = "x86_64")]
-fn main() {
-    use std::arch::x86_64::__cpuid;
+#[path = "../../rind/src/low/x86_64/cpuid.rs"]
+mod cpuid;
 
-    // "GenuineIntel", spread over ebx, edx, and ecx.
-    // `__cpuid` is safe from Rust 1.94 but `unsafe` on the 1.90 MSRV.
-    #[allow(unused_unsafe)]
-    // SAFETY: every x86_64 CPU has `cpuid`.
-    let id = unsafe { __cpuid(0) };
-    let intel = (id.ebx, id.edx, id.ecx) == (0x756e_6547, 0x4965_6e69, 0x6c65_746e);
-    // "AuthenticAMD", whose family 19h CPUs with AVX-512 IFMA are Zen 4's:
-    // leaf 1's EAX holds the family, bits 11:8 plus 27:20 where those are 0xf.
-    #[allow(unused_unsafe)]
-    // SAFETY: as above, and the CPU has leaf 1 where leaf 0 reports it.
-    let eax1 = if id.eax >= 1 {
-        unsafe { __cpuid(1) }.eax
-    } else {
-        0
-    };
-    let family = (eax1 >> 8 & 0xf)
-        + if eax1 >> 8 & 0xf == 0xf {
-            eax1 >> 20 & 0xff
-        } else {
-            0
-        };
-    let amd = (id.ebx, id.edx, id.ecx) == (0x6874_7541, 0x6974_6e65, 0x444d_4163);
-    let zen4 = amd && family == 0x19 && is_x86_feature_detected!("avx512ifma");
+#[cfg(target_arch = "x86_64")]
+fn main() {
+    let regs = cpuid::registers();
+    let features = cpuid::decode(regs);
+    let has = |bit: u32| features & bit == bit;
+
+    let intel = has(cpuid::INTEL);
+    // Family 19h CPUs with AVX-512 IFMA are Zen 4's.
+    let zen4 = has(cpuid::FAMILY_19H | cpuid::AVX512IFMA);
     // Family 19h without AVX-512 is Zen 3's, or a Zen 4 whose hypervisor
     // hides AVX-512, where Ed25519 verification runs curve25519-dalek's AVX2
     // port: rind's `HaveAvx2::check_ed25519_verify`.
-    let zen3 = amd && family == 0x19 && !is_x86_feature_detected!("avx512f");
+    let zen3 = has(cpuid::FAMILY_19H) && !has(cpuid::AVX512F);
     // The processor signature rind's Ed25519 verifier adds to its AVX2 tier.
-    let coffee_lake_u0 = intel && eax1 & 0x0fff_0fff == 0x0009_06ea;
+    let coffee_lake_u0 = regs.intel && regs.eax1 & 0x0fff_0fff == 0x0009_06ea;
     // Family 1Ah is Zen 5's, whose AES-GCM runs verified-garbage's AVX-512
     // code for long messages.
-    let zen5 = amd && family == 0x1a;
+    let zen5 = has(cpuid::FAMILY_1AH);
     // Family 1Ah model 44h, Zen 5's Granite Ridge die, where RSA-2048's CRT
     // takes verified-garbage's form for two 512-bit multipliers.
-    let desktop_zen5 = amd && eax1 & 0x0fff_0ff0 == 0x00b4_0f40;
+    let desktop_zen5 = regs.amd && regs.eax1 & 0x0fff_0ff0 == 0x00b4_0f40;
 
-    // Every feature `rind/src/low/x86_64/cpu.rs` reads, so the scans show
-    // which dispatch paths each CPU selects, plus `sha512`, which rind records
-    // and does not dispatch on.
-    let cpuid = [
+    // Every feature `rind/src/low/x86_64/cpu.rs` reads, via the shared decoder,
+    // plus `sha512`, which rind records and does not dispatch on.
+    let mut cpuid = vec![
         ("intel", intel),
         ("coffee_lake_u0", coffee_lake_u0),
         ("zen3", zen3),
         ("zen4", zen4),
         ("zen5", zen5),
         ("desktop_zen5", desktop_zen5),
-        ("adx", is_x86_feature_detected!("adx")),
-        ("aes", is_x86_feature_detected!("aes")),
-        ("vaes", is_x86_feature_detected!("vaes")),
-        ("pclmulqdq", is_x86_feature_detected!("pclmulqdq")),
-        ("vpclmulqdq", is_x86_feature_detected!("vpclmulqdq")),
-        ("bmi1", is_x86_feature_detected!("bmi1")),
-        ("bmi2", is_x86_feature_detected!("bmi2")),
-        ("movbe", is_x86_feature_detected!("movbe")),
-        ("popcnt", is_x86_feature_detected!("popcnt")),
-        ("ssse3", is_x86_feature_detected!("ssse3")),
-        ("sse4.1", is_x86_feature_detected!("sse4.1")),
-        ("avx", is_x86_feature_detected!("avx")),
-        ("avx2", is_x86_feature_detected!("avx2")),
-        ("avx512f", is_x86_feature_detected!("avx512f")),
-        ("avx512dq", is_x86_feature_detected!("avx512dq")),
-        ("avx512ifma", is_x86_feature_detected!("avx512ifma")),
-        ("avxifma", is_x86_feature_detected!("avxifma")),
-        ("avx512bw", is_x86_feature_detected!("avx512bw")),
-        ("avx512vl", is_x86_feature_detected!("avx512vl")),
-        ("avx512vbmi", is_x86_feature_detected!("avx512vbmi")),
-        ("avx512vbmi2", is_x86_feature_detected!("avx512vbmi2")),
-        ("avx512fp16", is_x86_feature_detected!("avx512fp16")),
-        ("sha", is_x86_feature_detected!("sha")),
-        ("sha512", is_x86_feature_detected!("sha512")),
     ];
-    let has = |name| cpuid.iter().any(|&(n, v)| n == name && v);
+    cpuid.extend(cpuid::NAMED.iter().map(|&(bit, name)| (name, has(bit))));
+    cpuid.push(("sha512", is_x86_feature_detected!("sha512")));
 
-    let avx512_aes_gcm = [
-        "avx512f",
-        "avx512bw",
-        "avx512vl",
-        "vaes",
-        "vpclmulqdq",
-        "bmi2",
-    ]
-    .into_iter()
-    .all(has);
+    let avx512_aes_gcm = has(cpuid::AVX512F
+        | cpuid::AVX512BW
+        | cpuid::AVX512VL
+        | cpuid::VAES
+        | cpuid::VPCLMULQDQ
+        | cpuid::BMI2);
 
     let cpuid = cpuid
         .iter()

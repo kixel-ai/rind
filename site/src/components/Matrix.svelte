@@ -68,7 +68,7 @@
 		</div>
 		<span>Lower is better</span>
 		<span>{@render mark("full")} Proven</span>
-		<span>{@render mark("assumed")} Conditional</span>
+		<span>{@render mark("assumed")} Unaudited</span>
 		<span>{@render mark("partial")} Partial</span>
 		<span>– Untimed</span>
 		<span class="hint">Scroll for more libraries →</span>

@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
 /-!
-# P-384 ECDSA, proven from rind's signature API to s2n-bignum's contracts
+# P-384 ECDSA through the signature API
 
 The proof follows `Rind.X86_64.P256Ecdsa`'s, over P-384's field and point
 lemmas in `Rind.X86_64.P384` and `Rind.X86_64.P384Keygen`. The one-shot twin
@@ -19,7 +19,8 @@ generation and each signature's k·G run pyca/verified-garbage's `d·G` where
 proves; verification runs VG's routine where `Verify::check` passes, only
 until a key's multiples are ready, and otherwise rind's own.
 `Rind.X86_64.VgP384` states VG's routines' contracts. `admin/prove` writes
-the aarch64 proof from this file by renaming the target.
+the aarch64 proof by renaming the target and replays the ARMv7 proof
+with translated 32-bit arithmetic and both VG checks returning `None`.
 -/
 
 set_option exponentiation.threshold 400
@@ -30,6 +31,7 @@ namespace P384
 
 /-! ## Scalars mod n, `mid::p384::Scalar` -/
 
+-- BEGIN assembly
 /-- HOL Light's `inverse_mod n_384 (2 EXP 384)`. -/
 def n384RInv : Nat :=
   8213155180316830564023772752902517460134849974600554980379995049303147060140144611822562736815346652390458105321745
@@ -132,6 +134,7 @@ theorem scalar_inv_spec (a : mid.p384.Scalar) (ha0 : 0 < scNat a) (ha : scNat a 
   exact s4_post1 ((n384_prime.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 ha)).symm)
     n384_odd (by unfold n384; decide)
 
+-- END assembly
 theorem n384_pos : 0 < n384 := n384_prime.pos
 
 /-- A number below n is the value of its residue. -/
@@ -197,9 +200,6 @@ theorem fe_public_eq_spec (a b : mid.p384.FieldElement) :
   rw [hr]
   exact ⟨fun h => by simp [feNat, h], fun h => wordsNat_inj _ _ (by rw [a.property, b.property]) h⟩
 
-/-- A number's value as a field element in Montgomery form: it times 2⁻³⁸⁴. -/
-abbrev dec (x : Nat) : ZMod p384 := (p384RInv : ZMod p384) * x
-
 theorem RInv_ne_zero : (p384RInv : ZMod p384) ≠ 0 := fun h => by
   have := rinv_cast; rw [h, mul_zero] at this; exact zero_ne_one this
 
@@ -219,16 +219,6 @@ theorem dec_mont_mul (a b : Nat) : dec (p384RInv * a * b % p384) = dec a * dec b
 
 theorem dec_mont_sqr (a : Nat) : dec (p384RInv * a ^ 2 % p384) = dec a ^ 2 := by
   simp only [dec, cast_mod_p, Nat.cast_mul, Nat.cast_pow]; ring
-
-theorem val_dec (x : Nat) : p384RInv * x % p384 = (dec x).val := by
-  rw [dec, ← Nat.cast_mul, ZMod.val_natCast]
-
-theorem ofJacobian_dec (x y z : Nat) :
-    nist.ofJacobian p384 (p384RInv * x % p384) (p384RInv * y % p384) (p384RInv * z % p384) =
-      if dec z = 0 then none
-      else some ((dec x * (dec z ^ 2)⁻¹).val, (dec y * (dec z ^ 3)⁻¹).val) := by
-  unfold nist.ofJacobian
-  simp only [val_dec, ZMod.natCast_val, ZMod.cast_id', id, ZMod.val_eq_zero]
 
 @[step]
 theorem is_infinity_spec (pt : mid.p384.JacobianMontPoint) (P : nist.Point) (h : jrep P pt) :
@@ -273,8 +263,13 @@ theorem from_affine_jrep_spec (p : mid.p384.AffineMontPoint) (P : nist.Point)
 theorem double_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (P : nist.Point) (h : jrep P pt) :
     mid.p384.JacobianMontPoint.double pt ⦃ r => jrep (p384Add P P) r ⦄ := by
   unfold mid.p384.JacobianMontPoint.double mid.p384.JacobianMontPoint.zero
+-- BEGIN assembly
   step*
   exact a_post P h
+-- END assembly
+  -- armv7: simp only [bind_ok]
+  -- armv7: step with nist.P384.p384_montjdouble_spec _ _ h as ⟨r, hr⟩
+  -- armv7: exact hr
 
 /-- `p384_montjmixadd` adds unequal points, and leaves z zero for equal or
 opposite ones. -/
@@ -285,16 +280,25 @@ theorem add_affine_full_spec (_hr : Runs) (pt : mid.p384.JacobianMontPoint) (p :
       (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.xyz.val).2.2 = 0) ⦄ := by
   unfold mid.p384.JacobianMontPoint.add_affine
   step as ⟨inf, hinf⟩
+-- BEGIN assembly
   step as ⟨a, ha⟩
   exact ha P1 P2 h1 h2
+-- END assembly
+  -- armv7: step with nist.P384.p384_montjmixadd_spec inf.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
+  -- armv7: exact ⟨hs, hz⟩
 
 @[step]
 theorem jac_add_spec (_hr : Runs) (pt q : mid.p384.JacobianMontPoint) (P1 P2 : nist.Point) (h1 : jrep P1 pt)
     (h2 : jrep P2 q) (hne : P1 = P2 → P2 = none) :
     mid.p384.JacobianMontPoint.add pt q ⦃ r => jrep (p384Add P1 P2) r ⦄ := by
   unfold mid.p384.JacobianMontPoint.add
+-- BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2 hne
+-- END assembly
+  -- armv7: step as ⟨r, _⟩
+  -- armv7: step with nist.P384.p384_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
+  -- armv7: exact hs hne
 
 /-- Two points of the curve that sum to infinity are opposite. -/
 theorem eq_neg_of_add_none (P Q : nist.Point) (hP : p384OnCurve P) (hQ : p384OnCurve Q)
@@ -410,16 +414,6 @@ theorem scalar_naf_spec (W : U32) (hW : W.val = 4 ∨ W.val = 5) (s : mid.p384.S
     rw [hback]; exact Array.from_slice_val _ _ (by simpa [Slice.length] using hl2)
   rw [hv, hsl] at *
   exact ⟨by simpa [Array.val_to_slice] using hv2, hd2⟩
-
-theorem neg_val (v : ZMod p384) : (p384 - v.val % p384) % p384 = (-v).val := by
-  have h := nist.natCast_neg_mod (p := p384) v.val
-  rw [ZMod.natCast_val, ZMod.cast_id', id] at h
-  rw [← h, ZMod.val_natCast, Nat.mod_eq_of_lt (Nat.mod_lt _ p384_pos)]
-
-theorem dec_neg (y : Nat) (hy : y < p384) : dec ((p384 - y) % p384) = -(dec y) := by
-  have := nist.natCast_neg_mod (p := p384) y
-  rw [Nat.mod_eq_of_lt hy] at this
-  simp only [dec]; rw [this]; ring
 
 /-- `negate_y`: the point's opposite, `p384Neg`. -/
 @[step]
@@ -1598,6 +1592,7 @@ theorem vk_clone_spec (key : mid.p384.VerifyingKey) (Q : nist.Point) (hc : Cache
   step with rind.reuseCache.clone_spec _ v hv key.slices _ hc as ⟨rc, hrc⟩
   exact hrc
 
+-- BEGIN vg
 /-- `VerifyingKey::vg_ecdsa_verify`: pyca/verified-garbage's ECDSA
 verification of `r`, `s`, and `e` under the key's point `Q`. -/
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p384.VerifyingKey)
@@ -1645,6 +1640,7 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p384_vg.Verify) (key : mid.p3
       simpa using mt hiff.mp hv
     simp [this, hv]
 
+-- END vg
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's: VG's or rind's, which agree. -/
 theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingKey) (Q : nist.Point)
@@ -1660,12 +1656,15 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
   step with rind.reuseCache.get_or_build_spec
     mid.p384.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
     key.slices key _ hc hbuild as ⟨slices, hslices⟩
+-- BEGIN vg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   split
   case' isTrue =>
     rcases t with _ | vg
     case some => exact vg_verify_spec _hr vg key Q hQ hpt r s e
+-- END vg
+  -- armv7: simp only [low.generic.p384_vg.Verify.check, bind_ok]
   all_goals
     try simp only
     have hlt : ∀ x, x % n384 < n384 := fun x => Nat.mod_lt _ n384_pos
@@ -1785,12 +1784,17 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
 
 /-! ## The generic ECDSA layer, `high::ecdsa`, at P-384 -/
 
-theorem from_bytes_reduced_spec (bytes : Slice U8) (hl : bytes.length = 48) :
+theorem from_bytes_reduced_spec (bytes : Slice U8) (hl : bytes.length ≤ 48) :
     mid.p384.Scalar.Insts.RindHighCurveScalar.from_bytes_reduced bytes ⦃ sc =>
       scNat sc = beNat bytes.val % n384 ⦄ := by
   unfold mid.p384.Scalar.Insts.RindHighCurveScalar.from_bytes_reduced mid.p384.Scalar.from_bytes_reduced
-  step with be_any_size_48_spec bytes hl as ⟨o, w, ho, hw⟩
-  subst ho
+  have hlt : beNat bytes.val < 2 ^ 384 :=
+    lt_of_lt_of_le (beNat_lt bytes.val) (by
+      rw [show (2 : Nat) ^ 384 = 256 ^ 48 by norm_num]
+      exact Nat.pow_le_pow_right (by norm_num) hl)
+  step with be_any_size_6_spec bytes as ⟨o, ho⟩
+  rw [ite_eq_left hlt] at ho
+  obtain ⟨w, rfl, hw⟩ := ho
   simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   step as ⟨r, hr⟩
   simp only [core.result.Result.unwrap, WP.spec_ok]
@@ -1807,7 +1811,7 @@ def ecdsaVerifyOutcome (Q : nist.Point) (dg sig : List U8) (r : core.result.Resu
       ecdsaP384Verifies Q (beNat (dg.take 48) % n384) (beNat (sig.take 48)) (beNat (sig.drop 48))) ∧
     r = .Err .BadSignature)
 
-theorem hash_to_scalar_spec (dg : Slice U8) (hdg : 48 ≤ dg.length) :
+theorem hash_to_scalar_spec (dg : Slice U8) :
     high.ecdsa.hash_to_scalar P384C dg ⦃ r =>
       ∃ e, r = .Ok e ∧ scNat e = beNat (dg.val.take 48) % n384 ⦄ := by
   unfold high.ecdsa.hash_to_scalar
@@ -1821,10 +1825,10 @@ theorem hash_to_scalar_spec (dg : Slice U8) (hdg : 48 ≤ dg.length) :
       simp only [WP.spec_ok]
       rw [List.take_of_length_le]
       have : ¬ dg.length > 48 := by simpa [Slice.len] using hle
-      simp only [Slice.length] at hdg this ⊢; omega
+      simp only [Slice.length] at this ⊢; omega
   intro h48 hh48
-  have hl : h48.length = 48 := by
-    simp only [Slice.length, hh48, List.length_take]; simp only [Slice.length] at hdg; omega
+  have hl : h48.length ≤ 48 := by
+    simp only [Slice.length, hh48, List.length_take]; omega
   step with from_bytes_reduced_spec h48 hl as ⟨e, he⟩
   rw [hh48] at he
   exact ⟨e, rfl, he⟩
@@ -1834,7 +1838,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
     (key : high.ecdsa.VerifyingKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (Q : nist.Point) (hk : VKey Q key.public_key) (hQo : P384OrderOf Q) (msg sig dg : Slice U8)
     (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 48 ≤ dg.length) :
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.VerifyingKey.verify P384C hinst key msg sig ⦃ r => ecdsaVerifyOutcome Q dg.val sig.val r ⦄ := by
   unfold high.ecdsa.VerifyingKey.verify
   step
@@ -1874,7 +1878,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
         simp only [bind_ok]
         rw [hdg']
         simp only [bind_ok]
-        step with hash_to_scalar_spec dg hdg as ⟨r4, e, hr4, he⟩
+        step with hash_to_scalar_spec dg as ⟨r4, e, hr4, he⟩
         subst hr4
         simp only [bind_ok, mid.p384.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
         obtain ⟨hQ, -, hpt, hc⟩ := hk
@@ -1931,6 +1935,7 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
     mid.p384.StaticPrivateKey.public_key_x_scalar k ⦃ r => scNat r = x % n384 ⦄ := by
   unfold mid.p384.StaticPrivateKey.public_key_x_scalar mid.p384.AffineMontPoint.x_scalar
   step
+-- BEGIN vg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
@@ -1950,6 +1955,8 @@ theorem x_scalar_spec (k : mid.p384.StaticPrivateKey) (h : Runs) (hvg : RunsP384
     intro r hr
     rw [hr, hslv]
   simp only
+-- END vg
+  -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hpx, hpy, hpx', hpy'⟩
   step with as_bytes_uncompressed_spec h pt hpx hpy as ⟨b, hb4, hbc0⟩
   have hbc : p384Coords b.val = (x, y) := by rw [hbc0, hpx', hpy']
@@ -1983,43 +1990,45 @@ def Keygen (res : core.result.Result mid.p384.PrivateKey error.Error) : Prop :=
   (∀ k, res = .Ok k → 0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n384) ∧
     ∀ e, res = .Err e → e = .RngFailed
 
-theorem generate_from_loop_spec {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst) (n : Nat)
-    (rng : T) : mid.p384.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ⦄ := by
+theorem generate_from_loop_spec {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 48#usize Inv) (n : Nat)
+    (rng : T) (hrng : Inv rng) : mid.p384.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   induction n generalizing rng with
-  | zero => simp [mid.p384.PrivateKey.generate_from_loop, Keygen]
+  | zero => simp [mid.p384.PrivateKey.generate_from_loop, Keygen, hrng]
   | succ n ih =>
     simp only [mid.p384.PrivateKey.generate_from_loop, Array.to_slice_mut, lift, bind_ok]
-    apply WP.spec_bind (hd rng _)
-    rintro ⟨r1, rng1, s1⟩ hr1
+    apply WP.spec_bind (hd rng hrng)
+    rintro ⟨r1, rng1, s1⟩ ⟨hr1, hn⟩
     rcases r1 with _ | e
     · step with from_bytes_spec _ as ⟨p, hp⟩
       split_ifs at hp with hin
       · obtain ⟨k, rfl, hk⟩ := hp
-        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
         simp only [WP.spec_ok, Keygen]
-        refine ⟨fun k' hk' => ?_, fun e h => nomatch h⟩
+        refine ⟨⟨fun k' hk' => ?_, fun e h => nomatch h⟩, hn⟩
         cases hk'
         rw [hk]; exact hin
       · subst hp
-        exact ih rng1
-    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        exact ih rng1 hn
+    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
       simp only [WP.spec_ok, Keygen]
-      exact ⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩
+      exact ⟨⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩, hn⟩
 
 /-- `p384::StaticPrivateKey::generate`, P-384's `generate_random_key`. -/
-theorem static_generate_spec (_h : Runs) {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst)
-    (rng : T) : mid.p384.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ⦄ := by
+theorem static_generate_spec (_h : Runs) {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 48#usize Inv)
+    (rng : T) (hrng : Inv rng) : mid.p384.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   unfold mid.p384.StaticPrivateKey.generate
-  exact generate_from_loop_spec inst hd 64 rng
+  exact generate_from_loop_spec inst hd 64 rng hrng
 
 /-- The nonce loop: if it returns a signature, it is (r, s) for some nonce in
 [1, n), with neither zero. -/
 theorem sign_nonces_spec (h : Runs) (hvg : RunsP384) {T : Type}
-    (inst : mid.rng.RandomSource T) (hdr : Draws inst)
+    (inst : mid.rng.RandomSource T) {Inv : T → Prop} (hdr : DrawsAt inst 48#usize Inv)
     (key : high.ecdsa.SigningKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (hd : scNat key.private_key.scalar < n384)
-    (e : mid.p384.Scalar) (he : scNat e < n384) (rng : T) :
-    high.ecdsa.SigningKey.sign_with_nonces_loop P384C inst key e rng ⦃ res =>
+    (e : mid.p384.Scalar) (he : scNat e < n384) (rng : {x // Inv x}) :
+    high.ecdsa.SigningKey.sign_with_nonces_loop P384C inst key e rng.val ⦃ res =>
       (∀ rs, res.1 = .Ok rs → ∃ k, 0 < k ∧ k < n384 ∧
         ecdsaP384Sign (scNat key.private_key.scalar) k (scNat e) = some (scNat rs.1, scNat rs.2) ∧
         scNat rs.1 ≠ 0 ∧ scNat rs.2 ≠ 0) ∧ ∀ err, res.1 = .Err err → err = .RngFailed ⦄div := by
@@ -2035,7 +2044,7 @@ theorem sign_nonces_spec (h : Runs) (hvg : RunsP384) {T : Type}
     mid.p384.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.raw_ecdsa_sign,
     mid.p384.Scalar.Insts.RindHighCurveScalar.is_zero,
     ]
-  step with static_generate_spec h inst hdr x as ⟨res, hres⟩
+  step with static_generate_spec h inst hdr x.val x.property as ⟨res, hres, hn⟩
   obtain ⟨hok, herr⟩ := hres
   obtain ⟨rr, nx⟩ := res
   simp only at hok herr ⊢
@@ -2048,7 +2057,7 @@ theorem sign_nonces_spec (h : Runs) (hvg : RunsP384) {T : Type}
     split
     · rename_i hbt
       simp only [bind_ok]
-      exact ih nx
+      exact ih ⟨nx, hn⟩
     · rename_i hbf
       have hr0 : scNat r1 ≠ 0 := fun h0 => hbf (hb.mpr h0)
       step with raw_ecdsa_sign_spec key.private_key k e r1 hd hk0 hk he (by rw [hr1]; exact Nat.mod_lt _ n384_pos)
@@ -2056,7 +2065,7 @@ theorem sign_nonces_spec (h : Runs) (hvg : RunsP384) {T : Type}
       step as ⟨b1, hb1⟩
       split
       · simp only [bind_ok]
-        exact ih nx
+        exact ih ⟨nx, hn⟩
       · rename_i hb1f
         have hs0 : scNat s1 ≠ 0 := fun h0 => hb1f (hb1.mpr h0)
         simp only [bind_ok, WP.dspec_ok]
@@ -2083,7 +2092,7 @@ theorem write_bytes_spec (sc : mid.p384.Scalar) (target : Slice U8) (hl : target
 
 theorem encode_spec (k : mid.p384.StaticPrivateKey) (out : Slice U8) (hl : 48 ≤ out.length) :
     mid.p384.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode k out ⦃ r =>
-      ∃ sl, r.1 = .Ok sl ⦄ := by
+      ∃ sl, r.1 = .Ok sl ∧ sl.length = 48 ⦄ := by
   unfold mid.p384.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode
   simp only [core.slice.Slice.get_mut, 
     core.slice.index.SliceIndexRangeUsizeSlice.get_mut]
@@ -2113,12 +2122,12 @@ theorem get_mut_rangeTo (s : Slice U8) (r : core.ops.range.RangeTo Usize) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s r =
       core.slice.index.SliceIndexRangeToUsizeSlice.get_mut r s := rfl
 
-theorem rfc6979_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) {H Ctx St : Type}
-    (hinst : high.hash.Hash H Ctx St)
+theorem rfc6979_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
+    (hinst : high.hash.Hash H Ctx St) (hdrbg : Drbg hinst 48#usize)
     (key : high.ecdsa.SigningKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (hd : scNat key.private_key.scalar < n384)
-    (msg random sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 48 ≤ dg.length) :
+    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.rfc6979_sign_with_random P384C hinst key msg random sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 48) % n384) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.rfc6979_sign_with_random
@@ -2139,21 +2148,21 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) {H Ctx St : Type
   rw [hhash]
   simp only [bind_ok]
   step as ⟨s, back, hs, hback⟩
-  step with encode_spec key.private_key s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl⟩
+  step with encode_spec key.private_key s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl, hslLen⟩
   rw [hsl]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   rw [hdg']
   simp only [bind_ok]
-  step with hash_to_scalar_spec dg hdg as ⟨r1, e, hr1, he⟩
+  step with hash_to_scalar_spec dg as ⟨r1, e, hr1, he⟩
   subst hr1
   simp only [bind_ok]
   step as ⟨s2, back2, hs2, hs2l, hback2⟩
   step with write_bytes_spec e s2 (by simp [Slice.length, hs2, Array.repeat, List.slice]) as ⟨s3, hs3l, hs3⟩
   step as ⟨s4, hs4, hs4l⟩
-  obtain ⟨g, hg⟩ := hdrbg.seeds hinst sl s4 random
-  rw [hg]
-  simp only [bind_ok, high.ecdsa.SigningKey.sign_with_nonces]
-  apply WP.dspec_bind (sign_nonces_spec h hvg _ (hdrbg.draws_spec hinst) key hd e (by rw [he]; exact Nat.mod_lt _ n384_pos) g)
+  obtain ⟨Inv, seed, draws⟩ := hdrbg
+  step with seed sl s4 random hslLen (by scalar_tac) hrnd as ⟨g, hg⟩
+  simp only [high.ecdsa.SigningKey.sign_with_nonces]
+  apply WP.dspec_bind (sign_nonces_spec h hvg _ draws key hd e (by rw [he]; exact Nat.mod_lt _ n384_pos) ⟨g, hg⟩)
   rintro ⟨r2, g2⟩ ⟨hr2ok, hr2err⟩
   simp only at hr2ok hr2err
   simp only [uncurry]
@@ -2161,6 +2170,7 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) {H Ctx St : Type
   · obtain ⟨k, hk0, hk, hsign, hr0, hs0⟩ := hr2ok _ rfl
     simp only [bind_ok]
     step as ⟨s6, back6, hs6, hs6l, hback6⟩
+    · simp [Slice.length, List.slice, hi1]; omega
     step with write_bytes_spec rr s6 (by rw [hs6l]) as ⟨s7, hs7l, hs7⟩
     set O := List.slice 0 i1.val sig.val with hOdef
     have hOl : O.length = 96 := by simp [hOdef, List.slice, hi1]; omega
@@ -2180,9 +2190,10 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) {H Ctx St : Type
       simp only [List.append_nil, hs7l'] at this
       exact this
     step as ⟨i2, hi2⟩
-    step as ⟨s10, hs10, hs10l⟩
-    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hs9l' : s9.val.length = 48 := hs9l
+    step as ⟨s10, hs10, hs10l⟩
+    · simp [Slice.length, h8, hi2, hs7l', hs9l']
+    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hv : s10.val = s7.val ++ s9.val := by
       rw [hs10, h8, hi2]; simp [List.slice, hs7l', hs9l']
     refine ⟨fun out hout => ?_, fun err h => nomatch h⟩
@@ -2204,25 +2215,25 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) {H Ctx St : Type
     cases h; right; exact hr2err _ rfl
 
 /-- `ecdsa::SigningKey::sign` at P-384. -/
-theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) (hfill : Fills)
-    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St)
+theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 16#usize)
+    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (hdrbg : Drbg hinst.HashInst 48#usize)
     (key : high.ecdsa.SigningKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (hd : scNat key.private_key.scalar < n384)
     (msg sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 48 ≤ dg.length) :
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.sign P384C hinst key msg sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 48) % n384) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   step
-  step as ⟨rs, back, hrs, hback⟩
-  obtain ⟨⟨fr, fs⟩, hf⟩ := hfill rs
+  simp only [Array.to_slice_mut, lift, bind_ok, uncurry]
+  obtain ⟨fr, fs, hf⟩ := getrandom.fill_returns hfill
   rw [hf]
-  simp only [bind_ok, uncurry]
+  simp only [bind_ok]
   rcases fr with _ | ferr
-  · simp only [core.result.Result.map_err, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    step as ⟨rnd, hrnd⟩
-    exact rfc6979_spec h hvg hdrbg hinst.HashInst key hd msg rnd sig dg d hhash hdg' hdg
-  · simp only [core.result.Result.map_err, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+  · simp only [core.result.Result.map_err, uncurry, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    exact rfc6979_spec h hvg hinst.HashInst hdrbg key hd msg ((Array.repeat 16#usize 0#u8).from_slice fs).to_slice sig dg
+      (by simp only [Slice.length, Array.val_to_slice]; exact ((Array.repeat 16#usize 0#u8).from_slice fs).property) d hhash hdg'
+  · simp only [core.result.Result.map_err, uncurry, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, ecdsaSignOutcome]

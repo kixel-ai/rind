@@ -17,6 +17,13 @@ def high.digest.Digest.Insts.CoreCloneClone.clone (d : high.digest.Digest) :
   ok d
 
 -- BEGIN aead (requires the target's HPKE translation, which needs its AEAD model)
+/-- The zip in `Nonce::from_sequence`, quoted in AeadDispatch. The iterator
+mutates exactly the eight bytes following the untouched four-byte prefix. -/
+def aead.Nonce.from_sequence (iv : Std.Array U8 12#usize) (seq : U64) : Result aead.Nonce :=
+  ok ⟨Array.make 12#usize (iv.val.take 4 ++
+    List.zipWith (fun b s => @UScalar.mk UScalarTy.U8 (b.bv ^^^ s)) (iv.val.drop 4) seq.bv.toBEBytes)
+    (by simp [BitVec.toBEBytes_length])⟩
+
 /-- Wiping a value, which no proof observes: the translation ignores drops.
 HPKE's `Exporter` drops through it, under this translation's own copy of the
 `Zeroable` trait. -/
@@ -48,8 +55,8 @@ opaque mid.pbkdf2_vg.Key.verify (self : mid.pbkdf2_vg.Key)
 /-! The header and AEAD models, lifted into what this translation calls them
 in. Each lift is what the Rust does: `key_len` is pure, and the `new`s return
 the error type this translation defines, not the models' own copy of it.
-Refusing a key is `fail .panic`, which is what `expect` does when the From
-impls call them, so each From impl panics exactly where it does. -/
+Refusing a key is `fail .panic`, which is what `expect` does when the KeyType
+impls call them, so each KeyType impl panics exactly where it does. -/
 
 /-- `quic::Algorithm::key_len`. -/
 def aead.quic.Algorithm.key_len (self : aead.quic.Algorithm) : Result Usize :=
@@ -64,6 +71,35 @@ def aead.quic.HeaderProtectionKey.new (algorithm : aead.quic.Algorithm) (key : S
   | .Err _ => fail .panic
 
 -- BEGIN aead (requires the target's AEAD model)
+/-- The symmetric pass's AEAD errors, in the KDF pass's copy of Error.
+Any other error would invalidate the AEAD contract. -/
+def aead.result {T : Type} : core.result.Result T rind.x86_64.error.Error →
+    Result (core.result.Result T error.Error)
+  | .Ok v => ok (.Ok v)
+  | .Err .WrongLength => ok (.Err .WrongLength)
+  | .Err .DecryptFailed => ok (.Err .DecryptFailed)
+  | .Err _ => fail .panic
+
+def aead.Tag.Insts.CoreConvertAsRefSliceU8.as_ref (tag : aead.Tag) : Result (Slice U8) :=
+  ok tag.bytes.to_slice
+
+def aead.Key.seal_in_place_separate_tag (key : aead.Key) (nonce : aead.Nonce)
+    (aad buf : Slice U8) : Result (core.result.Result aead.Tag error.Error × Slice U8) := do
+  let (r, out) ← rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag key nonce aad buf
+  let result ← aead.result r
+  ok (result, out)
+
+/-- The returned mutable borrow covers the plaintext prefix. On failure the
+caller sees the AEAD's output, including any erasure, with the tag untouched. -/
+def aead.Key.open_in_place (key : aead.Key) (nonce : aead.Nonce) (aad buf : Slice U8) :
+    Result (core.result.Result (Slice U8) error.Error ×
+      (core.result.Result (Slice U8) error.Error → Slice U8)) := do
+  let (r, out) ← rind.x86_64.symmetric.aead.Key.open_in_place key nonce aad buf
+  let result ← aead.result r
+  ok (result, fun returned => buf.setSlice! 0 (match result, returned with
+    | .Ok _, .Ok body => body.val
+    | _, _ => out.val))
+
 /-- `Algorithm::key_len`. -/
 def aead.Algorithm.key_len (self : aead.Algorithm) : Result Usize :=
   ok (rind.x86_64.symmetric.aead.Algorithm.key_len self)

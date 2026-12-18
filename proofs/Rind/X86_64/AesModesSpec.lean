@@ -3,7 +3,7 @@ public import Rind.X86_64.AesKey
 @[expose] public section
 open Aeneas Aeneas.Std rind.vale rind.simd
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## HOL Light's specs, over Lean's models of the instructions -/
 

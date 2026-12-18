@@ -1,6 +1,8 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_ec;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 use std::hint::black_box;
 
 use common::{Dit, dit};
@@ -39,7 +41,8 @@ const SCALAR: [u8; 32] = [1; 32];
 fn openssl_curve() -> ossl_ec::Curve {
     ossl_ec::Curve::new(
         openssl::nid::Nid::X9_62_PRIME256V1,
-        openssl::hash::MessageDigest::sha256(),
+        c"prime256v1",
+        c"SHA256",
     )
 }
 
@@ -91,9 +94,16 @@ mod p256_ecdh {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_curve)]
+    fn openssl_ecdh_curve() -> ossl_ec::Curve {
+        let mut curve = openssl_curve();
+        curve.verify_ecdh_against_rind::<65, 32>(&rind::agreement::ECDH_P256);
+        curve
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_ecdh_curve)]
     fn openssl(curve: &mut ossl_ec::Curve) {
-        curve.ecdh(PUBLIC_KEY)
+        curve.ecdh::<65, 32>(PUBLIC_KEY)
     }
 
     #[bench(setup = ring_rng)]
@@ -199,12 +209,16 @@ mod p256_keygen {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        use openssl::pkey::PKey;
+    fn openssl_keygen_curve() -> ossl_ec::Curve {
+        let mut curve = openssl_curve();
+        curve.verify_ecdh_against_rind::<65, 32>(&rind::agreement::ECDH_P256);
+        curve
+    }
 
-        let priv_key = PKey::ec_gen("prime256v1").unwrap();
-        black_box(priv_key.public_key_to_der().unwrap());
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_keygen_curve)]
+    fn openssl(curve: &mut ossl_ec::Curve) {
+        black_box(curve.keygen_public::<65>());
     }
 
     #[bench(setup = ring_rng)]
@@ -324,15 +338,12 @@ mod p256_ecdsa_verify {
         public_key.verify(MESSAGE, SIGNATURE).unwrap();
     }
 
-    fn rustcrypto_key() -> p256::ecdsa::VerifyingKey {
-        p256::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap()
-    }
+    #[bench]
+    fn rustcrypto() {
+        use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-    #[bench(setup = rustcrypto_key)]
-    fn rustcrypto(verifying_key: &p256::ecdsa::VerifyingKey) {
-        use p256::ecdsa::{Signature, signature::Verifier};
-
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_slice(SIGNATURE).unwrap())
             .unwrap();
     }
@@ -417,18 +428,16 @@ mod p256_ecdsa_verify_der {
         public_key.verify(MESSAGE, signature).unwrap();
     }
 
-    fn rustcrypto_input() -> (p256::ecdsa::VerifyingKey, Vec<u8>) {
-        (
-            p256::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap(),
-            common::der_signature(SIGNATURE),
-        )
+    fn rustcrypto_input() -> Vec<u8> {
+        common::der_signature(SIGNATURE)
     }
 
     #[bench(setup = rustcrypto_input)]
-    fn rustcrypto((verifying_key, signature): &(p256::ecdsa::VerifyingKey, Vec<u8>)) {
-        use p256::ecdsa::{Signature, signature::Verifier};
+    fn rustcrypto(signature: &[u8]) {
+        use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_der(signature).unwrap())
             .unwrap();
     }
@@ -450,7 +459,10 @@ mod p256_ecdsa_verify_der {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
-        (openssl_curve(), ossl_ec::Curve::der(SIGNATURE))
+        let mut curve = openssl_curve();
+        let signature = ossl_ec::Curve::der(SIGNATURE);
+        curve.verify_checked(VERIFY_KEY, MESSAGE, &signature);
+        (curve, signature)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -688,18 +700,17 @@ mod p256_ecdsa_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> (ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>) {
-        let curve = openssl_curve();
-        let signing_key = curve.generate();
-        (curve, signing_key)
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let mut curve = openssl_curve();
+        curve.signer::<65, 72>(&rind::ecdsa::verify::P256_SHA256_ASN1, MESSAGE)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(
-        (curve, signing_key): &(ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>),
-    ) {
-        black_box(curve.sign(signing_key, MESSAGE));
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) {
+        let mut sig = [0u8; 72];
+        let len = signer.sign_into(MESSAGE, &mut sig);
+        black_box(&sig[..len]);
     }
 }
 

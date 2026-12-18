@@ -2,13 +2,14 @@
 # commands. The pr tier is exactly the merge queue's set (queue-build.yml), so
 # a Kixel Quest merge queue's gate run adds nothing to it. `just ci` (sh/ci.sh)
 # adds the nightly tasks it names, and check.yml's nightly run takes every task
-# with --all and --no-cache. Paths and inputs list everything a task reads, as
+# with --all and cached passes. Paths and inputs list everything a task reads, as
 # Quest keys a pass on them; a task that reads more than its paths say, or
 # reads the Git base, the network, or a dev shell other than the default, sets
 # cache = false. `just check` keeps sh/dispatch.sh's own narrower map.
 
 [repo]
-cache = ["devShells.default", "devShells.hol-light", "devShells.prove"]
+task_cache = "public"
+cache = ["devShells.default", "devShells.hol-light", "devShells.prove", "packages.nanoda"]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
 # The files flake.nix reads to evaluate the dev shells: the workspace's
@@ -25,14 +26,16 @@ run = "sh/dispatch.sh task format"
 # by clippy as they build. A change to the map itself runs scope, which checks
 # it whole, so the map is no input that would rerun every crate. Its paths
 # name every member crate's directory, which selects the task, and the files
-# outside them its tests read. Quest keeps each batch's pass on this host
-# only, since it keys a pass on the CPU architecture, not on the
-# runtime-dispatched features (AVX-512, VAES, IFMA) the tests exercise.
+# outside them its tests read.
+# Both Rust suites execute runtime-dispatched code. Reuse their passes only
+# across hosts with matching CPU features (AVX-512, VAES, IFMA, etc.).
 [tests.rs]
 tier = "pr"
 workspace = "cargo"
+cpu_features = true
 paths = [
   "rind*/**",
+  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",
@@ -45,6 +48,31 @@ paths = [
 junit = "target/quest/rs-junit.xml"
 run = "sh/dispatch.sh task rs"
 
+# Cross-package #[path] imports are invisible to Cargo metadata.
+[tests.rs.unit_inputs]
+rind-aws-lc-rs = ["rind-tests/tests/freed/"]
+rind-dimpl = ["rind-tests/tests/freed/"]
+rind-object-store = ["rind-tests/tests/freed/"]
+rind-rcgen = ["rind-tests/tests/freed/"]
+rind-rustls = ["rind-tests/tests/freed/"]
+rind-fuzz = ["rind-tests/tests/oracle/"]
+
+# Instrument assembly calls in the library linked by the integration tests
+# as well as in the unit-test build. The rest of the suites are cache inputs.
+[tests.abi-check]
+tier = "pr"
+cpu_features = true
+paths = [
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
+  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
+  "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs", "rind-tests/build.rs",
+  "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
+  "flake.nix", "flake.lock",
+]
+inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
+run = "sh/dispatch.sh task abi-check"
+
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
 # the map, its script, or a test, and (sh/ci.sh) one adding or deleting a file
 # under rind/src/{low,mid,high}/, but not an edit there, which changes no
@@ -52,7 +80,7 @@ run = "sh/dispatch.sh task rs"
 # the pass is not kept.
 [tests.scope]
 tier = "pr"
-paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/"]
+paths = ["admin/test-scope", "admin/test-scope.toml", "rind-tests/"]
 cache = false
 run = "sh/dispatch.sh task scope"
 
@@ -68,7 +96,7 @@ run = "sh/dispatch.sh task wasm-fixture"
 # TESTING.md's table names every export, test, and vector file.
 [tests.testing]
 tier = "pr"
-paths = ["TESTING.md", "admin/testing", "rind/", "fuzz/"]
+paths = ["TESTING.md", "admin/testing", "rind/", "rind-tests/", "fuzz/"]
 run = "sh/dispatch.sh task testing"
 
 # alert.yml watches every workflow that runs outside a pull request, every
@@ -101,16 +129,20 @@ tier = "pr"
 paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
+# ALGORITHMS.md's sources share the overview's pins and the license manifest.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/audit",
+  "admin/audit-test",
+  "admin/sources.toml",
+  "admin/upstream-licenses.toml",
   "admin/import-*",
   "admin/sail-snapshot",
   "admin/prove-bytes",
@@ -119,6 +151,12 @@ inputs = [
   "thirdparty/s2n-bignum/RIND.md",
 ]
 run = "sh/dispatch.sh task audit"
+
+# Synthetic traces need neither Intel SDE nor an x86 host.
+[tests.ct-sde]
+tier = "pr"
+paths = ["admin/ct-sde", "admin/ct-sde-test"]
+run = "sh/dispatch.sh task ct-sde"
 
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
@@ -131,8 +169,21 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
-paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
-inputs = ["admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test"]
+# The offline Lean summary binds the proofs, the generators, and the Rust
+# sources and direct dependencies from which the full replay builds its
+# untracked translations, but not the proof shell, which the replay key covers.
+paths = [
+  "docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "rind-rustls/tests/allocations.rs",
+  "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
+  "Cargo.toml", "Cargo.lock", "flake.nix",
+]
+inputs = [
+  "admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test",
+  "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay.lean", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
+  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh",
+  "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/dalek-closure",
+  "admin/vg-*", "admin/translation-cache.sh",
+]
 run = "sh/dispatch.sh task bench"
 
 [tests.quest]
@@ -146,7 +197,7 @@ run = "sh/dispatch.sh task quest"
 tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
 # paths against.
-paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".shellcheckrc", "Cargo.toml", "flake.nix"]
+paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/site-deploy.yml", ".shellcheckrc", "Cargo.toml", "flake.nix"]
 inputs = [".gitignore", "**/.gitignore"]
 run = "sh/dispatch.sh task shell"
 
@@ -178,8 +229,15 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/assembly-wrapper-bindings",
+  "admin/wrapper-abi/",
+  "admin/hol-axioms",
+  "admin/hol-axioms-armv7",
+  "admin/audit-scope",
   "admin/check-quote-test",
   "admin/check-quote.sh",
+  "admin/lean_axioms.py",
+  "admin/lean_foundations.py",
+  "admin/lean_source.py",
   "admin/external-kernels",
   "admin/external-kernels-test",
   "admin/dalek-closure",
@@ -203,6 +261,7 @@ inputs = [
   "admin/prove-bytes-test",
   "admin/prove-fork-dependents",
   "admin/prove-fork-dependents-test",
+  "admin/tcb-allowlist",
   "admin/translation-cache-test",
   "admin/translation-cache.sh",
   "admin/upstream",
@@ -234,8 +293,10 @@ run = "sh/dispatch.sh task license"
 [tests.rs-extended]
 tier = "nightly"
 workspace = "cargo"
+cpu_features = true
 paths = [
   "rind*/**",
+  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",
@@ -245,9 +306,18 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock"]
+inputs = ["flake.nix", "flake.lock", "sh/doctest.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
+
+# Cross-package #[path] imports are invisible to Cargo metadata.
+[tests.rs-extended.unit_inputs]
+rind-aws-lc-rs = ["rind-tests/tests/freed/"]
+rind-dimpl = ["rind-tests/tests/freed/"]
+rind-object-store = ["rind-tests/tests/freed/"]
+rind-rcgen = ["rind-tests/tests/freed/"]
+rind-rustls = ["rind-tests/tests/freed/"]
+rind-fuzz = ["rind-tests/tests/oracle/"]
 
 # A published crate's public API against the merge base's (docs/stability.md),
 # which `just ci` runs before a PR.
@@ -275,7 +345,6 @@ paths = [
   "admin/wordmark.svg",
   "admin/wordmark-light.svg",
   "admin/logo.png",
-  "proofs/README.md",
   "rind-ring/README.md",
   "rind-ring/Cargo.toml",
   "rind-aws-lc-rs/README.md",
@@ -292,6 +361,7 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
+  "TESTING.md",
 ]
 run = "sh/dispatch.sh task site"
 
@@ -299,7 +369,7 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
+paths = ["rind/src/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
 run = "sh/dispatch.sh task cross"
 
 # The published adapters' wasm32 builds, and the tests the nightly runs there.

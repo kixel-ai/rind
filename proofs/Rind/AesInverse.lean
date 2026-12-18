@@ -24,8 +24,11 @@ def invAffine (b : BitVec 8) : BitVec 8 :=
 
 private theorem invAffine_affine (x : BitVec 8) :
     invAffine (x ^^^ x.rotateLeft 1 ^^^ x.rotateLeft 2 ^^^ x.rotateLeft 3 ^^^ x.rotateLeft 4 ^^^ 0x63) = x := by
-  unfold invAffine
-  bv_decide
+  have all : ∀ b : Fin 256,
+      let y := BitVec.ofNat 8 b.val
+      invAffine (y ^^^ y.rotateLeft 1 ^^^ y.rotateLeft 2 ^^^ y.rotateLeft 3 ^^^ y.rotateLeft 4 ^^^ 0x63) = y := by
+    decide +kernel
+  simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using all ⟨x.toNat, x.isLt⟩
 
 /-- FIPS 197's inverse S-box (section 5.3.2): the inverse of the affine
 transformation, then the field inverse, `b ^ 254`. -/
@@ -55,6 +58,9 @@ Lean runs, through `invSboxFast`, which `invSboxFast_eq` proves equal to it. -/
 def invSbox : BitVec 8 → BitVec 8 := fips197InvSbox
 
 theorem invSbox_eq : invSbox = fips197InvSbox := rfl
+
+/-- `invSbox` is `invSboxFast`, which its `@[implemented_by]` runs; `admin/olean-audit.lean` checks this theorem. -/
+theorem invSbox_eq_invSboxFast : invSbox = invSboxFast := invSbox_eq.trans invSboxFast_eq.symm
 
 attribute [irreducible] invSbox
 

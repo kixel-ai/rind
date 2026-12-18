@@ -21,26 +21,20 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # that reaches the same unsafe code and builds, uses, and drops its key types,
 # and the native runs keep these.
 slow=(
-    aead::gcm::tests::cavp
+    unit::aead::gcm::cavp
     aead::tests::from_sequence_rfc9180
-    high::agreement::tests::agrees
+    unit::high::agreement::agrees
     high::agreement::tests::cavp_ecdh
     high::agreement::tests::decompresses_points
     high::agreement::tests::loads_in_constant_time
-    high::agreement::tests::round_trips
+    unit::high::agreement::round_trips
     high::agreement::tests::wycheproof_p256
     high::agreement::tests::wycheproof_p384
-    high::agreement::tests::wycheproof_p521
+    high::agreement::tests::wycheproof_p521::
     high::agreement::tests::wycheproof_montgomery
     high::agreement::tests::wycheproof_montgomery_pkcs8
-    high::blind_rsa::tests::finalize_refuses_bad_replies
-    high::blind_rsa::tests::generated_keys_round_trip
-    high::blind_rsa::tests::rfc9474_vectors
-    high::blind_rsa::tests::round_trip
-    high::blind_rsa::tests::signatures_are_bound_to_their_variant
-    high::blind_rsa::tests::stays_secret
     high::curve::tests::cavp_keypair
-    high::digest::tests::cavp
+    unit::high::digest::cavp
     high::ecdsa::tests::aws_lc_sign
     high::ecdsa::tests::aws_lc_verify
     high::ecdsa::tests::cavp_sigver
@@ -48,18 +42,14 @@ slow=(
     high::ecdsa::tests::rfc6979_p521_test_vectors
     high::ecdsa::tests::rfc6979_test_vectors
     high::ecdsa::tests::smoke_test_loading_keys
-    high::frost::tests::any_threshold_signs
-    high::frost::tests::bad_shares_are_identified
-    high::frost::tests::refuses_altered_signatures
-    high::frost::tests::suites_compare_apart
-    high::hmac::tests::cavp
+    unit::high::hmac::cavp
     high::hmac_drbg::tests::cavp
     high::hpke::tests::derives_from_any_length
     high::hpke::tests::every_suite_round_trips
     high::hpke::tests::hpke_pq
-    high::hpke::tests::opens_compressed_enc
+    high::hpke::tests::opens_noncanonical_enc
     high::hpke::tests::rfc9180
-    high::hpke::tests::secret_decapsulation
+    unit::high::hpke::secret_decapsulation
     high::hpke::tests::wycheproof_decrypt
     high::hpke::tests::wycheproof_encap
     high::hpke::tests::wycheproof_sequence
@@ -68,31 +58,12 @@ slow=(
     high::kem::tests::cctv_modulus
     high::kem::tests::hpke_pq_kem_vectors
     high::kem::tests::wycheproof_decaps
-    high::kem::tests::wycheproof_semi_expanded_decaps
-    high::kem::tests::wycheproof_encaps
-    high::kem::tests::wycheproof_keygen
-    high::oaep::tests::every_failure_is_the_same
+    unit::high::kem::wycheproof_semi_expanded_decaps
+    unit::high::kem::wycheproof_encaps
+    unit::high::kem::wycheproof_keygen
+    unit::high::oaep::every_failure_is_the_same
     high::oaep::tests::round_trip
-    high::oaep::tests::stays_secret
-    high::opaque::tests::context_mismatch_fails_both_sides
-    high::opaque::tests::every_draw_must_succeed
-    high::opaque::tests::refuses_bad_sessions_and_passwords
-    high::opaque::tests::refuses_other_suites
-    high::opaque::tests::refuses_tampered_messages
-    high::opaque::tests::refuses_wrong_password_and_sessions
-    high::opaque::tests::rfc9807_vectors
-    high::opaque::tests::round_trip
-    high::opaque::tests::setup_encoding
-    high::opaque::tests::stays_secret
-    high::opaque::tests::unknown_account_is_refused
-    high::oprf::tests::rfc9497_oprf_vectors
-    high::oprf::tests::stays_secret
-    high::oprf::voprf::tests::derive_refuses_a_long_info
-    high::oprf::voprf::tests::refuses_altered_proofs
-    high::oprf::voprf::tests::refuses_bad_batches
-    high::oprf::voprf::tests::refuses_batches_with_a_bad_element
-    high::oprf::voprf::tests::rfc9497_voprf_vectors
-    high::oprf::voprf::tests::stays_secret
+    unit::high::oaep::stays_secret
     high::pbkdf2::tests::vg_matches_rind
     high::rsa::tests::key_generation_known_answer
     high::rsa::tests::loads_d_above_lcm
@@ -115,21 +86,17 @@ slow=(
     high::rsa::tests::verify_rejects_signature_not_modulus_length
     high::signature::any::tests::accepts_exactly_what_each_type_does
     high::signature::any::tests::loads_each_type_as_its_own_loader_does
-    high::signature::tests::ecdsa_generated_public_key_agrees_whichever_reads_first
+    unit::high::signature::ecdsa_generated_public_key_agrees_whichever_reads_first
     high::signature::tests::ecdsa_private_key_round_trips
-    high::signature::tests::ecdsa_pins_the_digest_hash
-    high::signature::tests::ecdsa_verifies_only_under_its_algorithm
+    unit::high::signature::ecdsa_pins_the_digest_hash
+    unit::high::signature::ecdsa_verifies_only_under_its_algorithm
     high::signature::tests::encodings_fit_the_largest_keys
-    high::signature::tests::keys_shared_across_threads
-    high::signature::tests::ml_dsa_streams
-    high::signature::tests::post_quantum_clones_verify
+    unit::high::signature::keys_shared_across_threads
+    unit::high::signature::ml_dsa_streams
+    unit::high::signature::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
-    high::signature::tests::slh_dsa_rfc9909
-    high::spake2plus::tests::connectedhomeip
-    high::spake2plus::tests::draft01
-    high::spake2plus::tests::exceptional_peer_share_follows_rfc9383
-    high::spake2plus::tests::zero_residue_fails_closed
-    high::vrf::tests::refuses_altered_proofs
+    unit::high::signature::slh_dsa_context
+    unit::high::signature::slh_dsa_rfc9909
     low::generic::ct_equal::tests::matches_eq
     low::generic::mul16::tests::matches_the_wide_product
     low::generic::poly1305_32::tests::add_s_split_matches_wide
@@ -153,7 +120,7 @@ slow=(
     mid::p384::test::multiply_matches_double_and_add
     mid::p384::test::twin_multiply_exceptional
     mid::p521::test::base_point_precomp_comb
-    mid::p521::test::multiplications_match_double_and_add
+    mid::p521::test::multiplications_match_double_and_add::
     mid::p521::test::twin_multiply_exceptional
     mid::rsa_priv::generate::tests::aws_lc_miller_rabin
     mid::rsa_priv::generate::tests::test_invalid_primes
@@ -163,11 +130,17 @@ slow=(
     mid::rsa_priv::generate::tests::test_valid_primes
     mid::sha3::tests::cavp_shake
     mid::slhdsa::tests::sign_verify_round_trip
-    mid::tests::nist_sums_at_infinity
     mid::x25519::tests::rfc7748_3
     mid::x448::test::iterations
 )
-filter=$(printf 'test(=%s) | ' "${slow[@]}")
+# An entry ending in `::` names its module's every test.
+filter=
+for name in "${slow[@]}"; do
+    case "$name" in
+        *::) filter+="test(/^$name/) | " ;;
+        *) filter+="test(=$name) | " ;;
+    esac
+done
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.
 filter="not (${filter}test(/::acvp/))"
 
@@ -183,8 +156,8 @@ export MIRIFLAGS=-Zmiri-disable-isolation
 # target, since cargo-miri runs a test with the environment it was built in,
 # which wins over the run's.
 export RIND_REPLAY=$PWD/target/miri-replay/$target
-args=(-p rind --locked --target "$target" --lib --test it)
-filter="$filter and (kind(lib) | test(/^(cpu|debug)::/))"
+args=(-p rind -p rind-tests --locked --target "$target" --lib --test it)
+filter="$filter and (kind(lib) | test(/^(unit|cpu|debug)::/))"
 
 # A 32-bit target checks what its width changes: the arithmetic on 32-bit
 # limbs and the lengths below `high`, and the encodings `high` parses.
@@ -194,7 +167,7 @@ filter="$filter and (kind(lib) | test(/^(cpu|debug)::/))"
 # long test runs out of a 32-bit address space; reusing every one keeps it
 # within, while Miri still tells each allocation apart.
 if [[ $(rustc --print cfg --target "$target") == *'target_pointer_width="32"'* ]]; then
-    filter="$filter and not (test(/^high::/) and not test(/^high::(asn1|pkcs1|pkcs8|sec1|spki)::/))"
+    filter="$filter and not (test(/^(unit::)?high::/) and not test(/^(unit::)?high::(asn1|pkcs1|pkcs8|sec1|spki)::/))"
     MIRIFLAGS+=" -Zmiri-address-reuse-rate=1"
 fi
 
@@ -205,7 +178,8 @@ fi
 tests=$(cargo miri nextest list "${args[@]}" --message-format oneline --color never | cut -d' ' -f2)
 stale=0
 for name in "${slow[@]}"; do
-    if ! grep -qxF -- "$name" <<<"$tests"; then
+    [[ "$name" == *:: ]] && pattern="^$name" || pattern="^$name\$"
+    if ! grep -q -- "$pattern" <<<"$tests"; then
         echo "miri: slow entry matches no test: $name" >&2
         stale=1
     fi
@@ -224,7 +198,6 @@ replayed=(
     low::generic::limb64::safegcd::tests::gcd_one
     low::generic::limb64::safegcd::tests::inverse
     low::generic::naf::tests::naf
-    mid::p521::hash_to_curve::tests::crosscheck
 )
 rm -rf "$RIND_REPLAY"
 mkdir -p "$RIND_REPLAY"

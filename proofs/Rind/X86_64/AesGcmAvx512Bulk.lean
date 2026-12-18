@@ -21,7 +21,7 @@ lane's sixteen products (`ghash_lanes`) and folds the lanes.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 abbrev ZV := Rind.X86_64.ZVOp
 

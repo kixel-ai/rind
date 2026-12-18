@@ -1,23 +1,12 @@
 module
-public import Rind.X86_64.Curves.Funs
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nNist
-public import Rind.X86_64.Dispatch
 public import Rind.Bytes
 public import Mathlib.Tactic.LinearCombination
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
-/-!
-# P-384 ECDH, proven from rind's agreement to s2n-bignum's contracts
-
-`p384_agree` states what the agreement API returns for `ECDH_P384`, in terms
-of `p384Pow`, HOL Light's `group_pow p384_group`, through the dispatch
-`Rind.X86_64.Dispatch` models. rind keeps points in Montgomery form,
-which `mont_on_curve` relates to the curve equation, and runs s2n-bignum's
-`p384_montjscalarmul` on Jacobian coordinates, which `as_affine_spec`
-converts back. `admin/prove` writes the aarch64 proof from this file by
-renaming the target.
--/
+/-! P384 point arithmetic, decoding, and ECDH over the assembly contracts. -/
 
 set_option exponentiation.threshold 400
 
@@ -29,22 +18,6 @@ namespace rind.x86_64
 tag byte. -/
 def p384Coords (bytes : List U8) : Nat × Nat :=
   (beNat (bytes.slice 1 49), beNat (bytes.slice 49 97))
-
-/-- P-384 ECDH's outcome, for scalar `k` and the peer's point `P`, which
-`PublicKey::new` checked on the curve: the x-coordinate of `k` times `P`, or
-a fault unless that is a finite point on the curve. -/
-def p384Agreement (k : Nat) (P : nist.Point) (r : core.result.Result high.agreement.Secret error.Error) :
-    Prop :=
-  match p384Pow P k with
-  | some (x, y) =>
-    if p384OnCurve (some (x, y)) then ∃ s, r = .Ok (.P384 s) ∧ beNat s.val = x
-    else r = .Err .Fault
-  | none => r = .Err .Fault
-
-/-- `peer` holds P-384's point `P`, on the curve, as every key
-`PublicKey::new` and `PrivateKey::public_key` build holds its point. -/
-def p384Peer (peer : high.agreement.PublicKey) (P : nist.Point) : Prop :=
-  ∃ pk, peer.point = .P384 pk ∧ p384OnCurve P ∧ p384Represents2 P (pairNat6 pk.point.xy.val)
 
 /-! The P-384 lemmas' own namespace keeps their names apart from other curves'. -/
 namespace P384
@@ -231,8 +204,10 @@ theorem mont_mul_spec (_h : Runs) (a b : mid.p384.FieldElement) (ha : feNat a < 
   unfold mid.p384.FieldElement.mont_mul mid.p384.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
+-- BEGIN product bound
   exact a_post (le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha hb)
     (Nat.mul_le_mul_right _ (le_of_lt p384_lt))))
+-- END product bound
 
 @[step]
 theorem mont_sqr_spec (_h : Runs) (a : mid.p384.FieldElement) (ha : feNat a < p384) :
@@ -240,10 +215,12 @@ theorem mont_sqr_spec (_h : Runs) (a : mid.p384.FieldElement) (ha : feNat a < p3
   unfold mid.p384.FieldElement.mont_sqr mid.p384.FieldElement.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
   step*
+-- BEGIN square bound
   exact a_post (by
     rw [pow_two]
     exact le_of_lt (lt_of_lt_of_le (Nat.mul_lt_mul'' ha ha)
       (Nat.mul_le_mul_right _ (le_of_lt p384_lt))))
+-- END square bound
 
 theorem pairNat6_drop (l : List U64) (h : l.length = 12) : (pairNat6 l).2 = wordsNat (l.drop 6) := by
   simp [pairNat6, List.take_of_length_le, h]
@@ -631,6 +608,7 @@ theorem represents_of_represents2 (P : nist.Point) (x y : Nat) (h : p384Represen
   simp only [nist.ofJacobian, h1, one_ne_zero, ↓reduceIte, Nat.cast_one, hi.1, hi.2, mul_one,
     ZMod.val_natCast, Nat.mod_mod]
 
+-- BEGIN assembly
 @[step]
 theorem multiply_spec (_h : Runs) (k : mid.p384.Scalar) (pt : mid.p384.AffineMontPoint) (P : nist.Point)
     (hP : p384OnCurve P) (hrep : p384Represents2 P (pairNat6 pt.xy.val)) :
@@ -642,6 +620,7 @@ theorem multiply_spec (_h : Runs) (k : mid.p384.Scalar) (pt : mid.p384.AffineMon
   apply a_post _ hP
   rw [hj0, CURVE_ONE_MONT_val]
   exact represents_of_represents2 _ _ _ hrep
+-- END assembly
 
 @[step]
 theorem jac_x_spec (j : mid.p384.JacobianMontPoint) :
@@ -757,6 +736,7 @@ theorem as_affine_spec (_h : Runs) (j : mid.p384.JacobianMontPoint) (Q : nist.Po
   rw [hzd, hz] at hzi2 hzi3
   exact affine_decode _ _ _ _ hzi2 hzi3
 
+-- BEGIN agreement
 theorem not_onCurve_zero : ¬ p384OnCurve (some (0, 0)) := by
   simp [p384OnCurve, nist.OnCurve, p384, b384]
 
@@ -824,60 +804,6 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
-theorem agree_spec (h : Runs) (k : mid.p384.PrivateKey) (peer : high.agreement.PublicKey)
-    (P : nist.Point) (hpeer : p384Peer peer P) :
-    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      p384Agreement (wordsNat k.scalar.val) P r ⦄ := by
-  obtain ⟨pk, hpk, hon, hrep⟩ := hpeer
-  unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree p384Agreement
-  simp only [hpk, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  step with diffie_hellman_spec h k pk P hon hrep as ⟨r1, hr1⟩
-  rcases hq : p384Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr1 ⊢
-  · subst hr1; simp
-  · by_cases hc : p384OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
-    · obtain ⟨s, rfl, hs⟩ := hr1
-      simp [hs]
-    · subst hr1; simp
-
-/-- Another curve's key is refused. -/
-theorem agree_other_spec (k : mid.p384.PrivateKey) (peer : high.agreement.PublicKey)
-    (hpeer : ∀ pk, peer.point ≠ .P384 pk) :
-    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      r = .Err .Unsupported ⦄ := by
-  unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree
-  rcases hp : peer.point with pk | pk | pk | pk | pk <;> simp_all
-
 end P384
-
-open P384 in
-/-- P-384 ECDH with a key whose scalar is `k`'s and a peer holding the point
-`P`: `p384Agreement`. -/
-theorem p384_agree (h : Runs) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : high.agreement.PublicKey) (P : nist.Point) (hpeer : p384Peer peer P) :
-    high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p384Agreement (wordsNat k.key.scalar.val) P r ⦄ := by
-  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
-  rw [hk]
-  step with agree_spec h k.key peer P hpeer as ⟨r, hr⟩
-  rcases r with s | e <;> simpa using hr
-
-open P384 in
-/-- A P-384 key refuses another curve's public key. -/
-theorem p384_agree_other (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point ≠ .P384 pk) :
-    high.agreement.PrivateKey.agree key peer ⦃ r => r = .Err .Unsupported ⦄ := by
-  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
-  rw [hk]
-  step with agree_other_spec k.key peer hpeer as ⟨r, hr⟩
-  simp [hr]
-
-/-- The shared secret's bytes are the ones `p384_agree` states. -/
-theorem p384_shared_secret (s : mid.p384.SharedSecret) :
-    high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref (.P384 s) ⦃ b =>
-      b.val = s.val ⦄ := by
-  simp [high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref, Array.val_to_slice]
 
 end rind.x86_64

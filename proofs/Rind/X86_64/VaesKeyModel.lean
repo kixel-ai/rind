@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Symmetric.TypesExternal
+public import Rind.X86_64.Aes.TypesExternal
 public import Rind.X86_64.VaesPowers
 @[expose] public section
 
@@ -89,7 +89,7 @@ pub(crate) struct VaesKernel {
 ```
 -/
 
-namespace rind.x86_64.symmetric
+namespace rind.x86_64.aes
 
 namespace low.x86_64.aes_gcm_vaes
 
@@ -137,4 +137,4 @@ def VaesKernel.Insts.CoreCloneClone.clone (self : VaesKernel) : Result VaesKerne
   ok self
 
 end low.x86_64.aes_gcm_vaes
-end rind.x86_64.symmetric
+end rind.x86_64.aes

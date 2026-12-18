@@ -210,6 +210,11 @@ fn step(state: &mut u8, x: u8) -> u8 {
     out
 }
 
+fn chain(i: &Case) -> String {
+    let mut it = i.a.iter().chain(&i.b);
+    drain(|| it.next(), number, i.a.len() + i.b.len() + 2)
+}
+
 fn find_map(i: &Case) -> String {
     let mut state = i.y as u8;
     let mut it = i.a.iter();
@@ -347,6 +352,9 @@ const MODELS: &[Model] = &[
         number((i.x as u32).wrapping_neg())
     }),
     ("core.num.U64.wrapping_neg", |i| number(i.x.wrapping_neg())),
+    ("core.num.Usize.wrapping_neg", |i| {
+        number((i.x as usize).wrapping_neg())
+    }),
     ("core.num.I8.unsigned_abs", |i| {
         number((i.x as i8).unsigned_abs())
     }),
@@ -419,6 +427,9 @@ const MODELS: &[Model] = &[
             pair(number(before), number(ManuallyDrop::into_inner(value)))
         },
     ),
+    ("BoxSlice.Insts.CoreConvertFromShared0Slice.from", |i| {
+        hex(&Box::<[u8]>::from(i.a.as_slice()))
+    }),
     ("core.slice.Slice.last", |i| opt(i.a.last(), number)),
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))
@@ -535,6 +546,11 @@ const MODELS: &[Model] = &[
             let mut it = i.array::<4>().into_iter();
             drain(|| it.next(), number, 6)
         },
+    ),
+    ("core.iter.traits.iterator.Iterator.chain.default", chain),
+    (
+        "core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next",
+        chain,
     ),
     (
         "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter",
@@ -658,6 +674,10 @@ pub fn run(run: &mut Run) {
             );
         }
     }
+    random(run);
+}
+
+pub(crate) fn random(run: &mut Run) {
     for _ in 0..run.random {
         let x = run.rng.u64();
         let y = run.rng.u64();

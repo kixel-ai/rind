@@ -43,11 +43,12 @@ fn hkdf() {
         ("hkdf_sha512_test.json", hkdf::HKDF_SHA512),
     ] {
         let data = File::open(format!(
-            "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{file}",
+            "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{file}.zst",
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap_or_else(|_| panic!("failed to open {file}"));
-        let tests: TestFile = serde_json::from_reader(BufReader::new(data)).unwrap();
+        let decoder = ruzstd::decoding::StreamingDecoder::new(BufReader::new(data)).unwrap();
+        let tests: TestFile = serde_json::from_reader(BufReader::new(decoder)).unwrap();
         let mut count = 0;
 
         for test in tests.groups.into_iter().flat_map(|group| group.tests) {

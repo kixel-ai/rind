@@ -5,7 +5,10 @@
 
 use core::fmt;
 
-use super::{Buffer, HashId, Pkcs8, Sec1, Sign, Spki, Verify, Write, with_hash};
+use super::{
+    Buffer, HashId, MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Sec1, Sign, Spki, Verify,
+    Write, with_hash,
+};
 use crate::error::Error;
 use crate::high::asn1;
 use crate::high::curve::{
@@ -401,9 +404,9 @@ impl PublicKey {
         let curve = Some(asn1::Any::ObjectId(curve_oid(
             self.algorithm.get().ecdsa.curve,
         )));
-        Spki(Buffer::encode(|output| {
+        Spki::encode::<MAX_CURVE_SPKI_LEN>(|output| {
             spki::encode(self.as_ref(), &asn1::oid::id_ecPublicKey, curve, output)
-        }))
+        })
     }
 
     /// Verifies `signature` over `message`, refusing a malformed signature.
@@ -492,6 +495,7 @@ impl Drop for Scalar {
 
 /// Signs as `verification` verifies: checked when a static is compiled,
 /// never at run time.
+#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn ecdsa_signing(verification: &'static VerificationAlgorithm) -> SigningAlgorithm {
     let ecdsa = verification.ecdsa;
     SigningAlgorithm {
@@ -678,12 +682,12 @@ impl KeyPair {
 
     /// Encodes the private key as PKCS#8.
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8(Buffer::encode(|output| {
+        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| {
             on_ecdsa!(self, |pair| (pair.ops.get().to_pkcs8)(
                 &pair.signing,
                 output
             ))
-        }))
+        })
     }
 
     /// Encodes the private key as a big-endian scalar exactly the curve's
