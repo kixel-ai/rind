@@ -1388,6 +1388,33 @@ signatures. Miri interprets all three targets on an x86_64 host.
 
 All rows above passed. The separate hosted coverage gate failed.
 
+### Second public-async rollout
+
+All 80 switched jobs in the Dec 16 UTC dispatches ran on Azure. Wall times
+below exclude queue wait. Of those jobs, 63 passed and 17 failed.
+
+| Dispatch | Job | Wall time |
+| --- | --- | ---: |
+| [Check](https://github.com/kixel-ai/rind/actions/runs/49906167324) | Failed during hosted-only mbx setup | 57s |
+| [miri](https://github.com/kixel-ai/rind/actions/runs/49906167654) | i686 / s390x / x86_64 | 22m45s / 19m56s / 22m49s |
+| [x86-cpu](https://github.com/kixel-ai/rind/actions/runs/49906167797) | Build / six SLH-DSA signing rows / 16 failed model rows | 2m55s / 32–35s / 3m52s–9m46s |
+| [coverage](https://github.com/kixel-ai/rind/actions/runs/49906167573) | x86 native / portable | 41m53s / 75m37s |
+| [build](https://github.com/kixel-ai/rind/actions/runs/49906167609) | wasm / qemu (s390x, riscv64, powerpc) / portable | 5m41s / 7m33s, 19m54s, 21m30s / 6m12s |
+| [fuzz](https://github.com/kixel-ai/rind/actions/runs/49906167738) | Slowest of 46 SDE replays (keys, VAES) | 2m33s |
+
+Intel SDE worked in the container for the CPU scan, signing, native coverage
+and both replay tiers. The full CPU rows hit two spec tests that expected
+Cargo to set `CARGO_MANIFEST_DIR` when running archived binaries.
+Keep the limits above. Even native coverage, slower here than on hosted
+Ubuntu, finished within the allowance for portable coverage. Check and the
+full CPU rows still need successful timings after the setup fixes.
+
+On `public-async`, Check now runs without `mbx` and relies on Quest's remote
+task cache and the preinstalled Nix store. Its wall time is therefore not
+directly comparable to the hosted baseline with `mbx`. After merge, measure
+Check on `main` against the 60-minute limit. If it times out, move Check
+back to GitHub-hosted runners or add self-hosted NixOS support to `setup-mbx`.
+
 ### public-async canary
 
 On 2026-12-15 UTC, a [push to main](https://github.com/kixel-ai/rind/actions/runs/49450421899)

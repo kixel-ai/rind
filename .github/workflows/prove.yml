@@ -186,10 +186,10 @@ jobs:
   # the job took 88 minutes on ubuntu-24.04: 77 printing and 5 checking.
   # An earlier run at 90 minutes still had a printer going. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
-  # A push to main restores the newest archives by prefix. Each printer
+  # Pushes and branch dispatches restore the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.
-  # The nightly and dispatched runs restore nothing, so they print the
-  # statements afresh, and on main save them, as does a push that missed.
+  # Nightly runs and dispatches on main print fresh statements. Only main
+  # saves archives, including on a push that missed.
   # Each save takes a key built from a hash of the archive keys and the run
   # ID. While the nightly passes the newest entry is at most a day old, well
   # within `admin/prove`'s 14-day eviction of the files it restores. No job
@@ -212,8 +212,7 @@ jobs:
 
       # Never an exact hit, so the newest entry with the prefix comes back.
       - name: Restore the HOL Light statements
-        id: restore
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
@@ -221,7 +220,7 @@ jobs:
           restore-keys: hol-axioms-
 
       # Checkout cleans the workspace even when the runner keeps its home.
-      # Only the push restore above may supply statements to this check.
+      # Only the restore above may supply statements to this check.
       - name: Bytes
         run: |
           nix develop .#hol-light --command env \
