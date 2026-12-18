@@ -3946,6 +3946,34 @@ def program(dir):
             else:
                 lines.append(f'rind_axiom_arch := "{arch}";;')
             lines.append('let prove (tm, (_ : tactic)) = new_axiom tm;;')
+            # The Divstep bounds alone build thousands of REAL_ARITH lemmas
+            # eagerly, even with prove stubbed. Like prove, REAL_ARITH takes
+            # its conclusion verbatim and returns it without hypotheses.
+            lines.append('let REAL_ARITH = new_axiom;;')
+            # Only stepping tactics need the instruction theorems after
+            # base.ml (which itself steps the landing pad). Keep computing
+            # the length theorem for rewrites. The x86 frame printer uses
+            # decode_all independently of these tables.
+            cpu = ARCH[arch][1].upper()
+            lines += [
+                f"let {cpu}_MK_EXEC_RULE th =",
+                "  GEN_MK_EXEC_RULE",
+                "    [LENGTH_BYTELIST_OF_NUM; LENGTH_BYTELIST_OF_INT; LENGTH; LENGTH_APPEND]",
+                "    (fun _ -> []) (INST [`pc':num`,`pc:num`] (SPEC_ALL th));;",
+            ]
+            if arch == "x86_64":
+                # PROMOTE closes over base.ml's full decoder. Delay it
+                # until the tactic runs. SHARPEN calls base.ml's prove
+                # eagerly, so keep its goal but skip its stepping tactic.
+                lines += [
+                    "let X86_MK_CORE_EXEC_RULE = X86_MK_EXEC_RULE o X86_TRIM_EXEC_RULE;;",
+                    "let X86_PROMOTE_RETURN_STACK_TAC mc th regs off g =",
+                    "  X86_PROMOTE_RETURN_STACK_TAC mc th regs off g;;",
+                    "let X86_PROMOTE_RETURN_NOSTACK_TAC mc th g =",
+                    "  X86_PROMOTE_RETURN_NOSTACK_TAC mc th g;;",
+                    "let X86_SIMD_SHARPEN_RULE th (_ : tactic) =",
+                    "  X86_SIMD_SHARPEN_RULE th (W (fun (_,w) -> ACCEPT_TAC (new_axiom w)));;",
+                ]
             for i, (path, entries) in enumerate((p, files[p]) for p in files if p in paths):
                 if session == "mlkem_native":
                     # Several compressors declare their own OCaml asm_info

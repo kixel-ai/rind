@@ -1500,10 +1500,15 @@ ran on newer main. Both skipped push caches. Times are wait / wall time.
 exited 1 when the generated x86 S2nAes.lean differed from the checked-in file.
 [Updated imports](https://github.com/kixel-ai/rind/pull/2105) were on main for
 the [successful comparison](https://github.com/kixel-ai/rind/actions/runs/49752329917/job/153266523607).
-Keep 150 minutes for bytes because the interrupted dispatch ran longer than
-twice the successful nightly. The 60-minute spec build limit covers the
-33m22s dispatch with room for a cold build. Both spec rows keep 60 minutes
-on all runners. Queue waits do not count.
+The 60-minute spec build limit covers the 33m22s dispatch with room for a cold
+build. Both spec rows keep 60 minutes on all runners. Queue waits do not count.
+
+The uncached [Dec 17 public-async nightly](https://github.com/kixel-ai/rind/actions/runs/50165036128/job/154697868905)
+took 34m38s for bytes before the printer speedup. The uncached
+[Dec 18 hosted dispatch](https://github.com/kixel-ai/rind/actions/runs/50311225057/job/155189859737)
+took 50m25s after it, down from [88 minutes](https://github.com/kixel-ai/rind/actions/runs/49000651237).
+Printing took 40m59s and checking took 5m33s on the hosted runner.
+Twice the hosted job time rounds up to 105 minutes in five-minute increments.
 
 The other six public-async jobs also passed in that Dec 16 nightly.
 
