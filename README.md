@@ -221,7 +221,7 @@ code retains its original licenses, listed in [LICENSE].
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
 [ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
 [bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
-[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
+[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Scrub.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
 [trust]: https://rind.kixel.me/foundations

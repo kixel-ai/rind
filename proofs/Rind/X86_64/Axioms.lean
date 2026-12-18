@@ -135,6 +135,7 @@ public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
 public import Rind.X86_64.VgMlKem768Ct
+public import Rind.X86_64.VgMlKem768Scrub
 public import Rind.X86_64.VgP256Ct
 public import Rind.X86_64.MlKemCbd
 public import Rind.X86_64.MlKemRoutines
@@ -207,7 +208,8 @@ ML-DSA's AVX2 NTTs, reduction, decomposition, hint use, norm check,
 pointwise product and multiply-accumulates `sysv_x86_64_call` for rind's
 Lean proofs in `Rind.X86_64.MlDsaRoutines`.
 The assembly leakage theorems in `VgMlKem768Ct`, `VgP256Ct` and `VgAesCtrCt`
-follow directly from VG's checked registrations.
+and the scrubbing theorems in `VgMlKem768Scrub` follow directly from VG's
+checked registrations.
 Eight-way SHA-256 compression uses the `bv_decide` compiled-checker axioms
 pinned below.
 Ed25519 verification takes the hypothesis
@@ -9717,6 +9719,77 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.vg_mlkem768_encaps_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_ct
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_keygen_avx512_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_keygen_avx512_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_keygen_avx512_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_keygen_avx512_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_avx512_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_h_avx512_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx512_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_avx512_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_avx512_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_avx512_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_avx512_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_avx512_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_decaps_avx512_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_decaps_avx512_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_decaps_avx512_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_decaps_avx512_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_avx2_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_h_avx2_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx2_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_avx2_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_avx2_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_avx2_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_avx2_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_avx2_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_avx_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_h_avx_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_avx_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_avx_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_avx_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_avx_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_avx_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_avx_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_h_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_h_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_h_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_scrubbed
+
+/-- info: rind.witness.noArguments witnesses rind.x86_64.vg_mlkem768_encaps_scrubbed; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_scrubbed using rind.witness.noArguments
+/-- info: 'rind.x86_64.vg_mlkem768_encaps_scrubbed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_scrubbed
+
 /-- info: rind.x86_64.witness.mlkemSample witnesses rind.x86_64.MlKemCbd.sample_poly_cbd_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
