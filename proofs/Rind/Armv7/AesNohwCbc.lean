@@ -40,7 +40,7 @@ private theorem encrypt_loop (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   | nil => simp [Schedule.cbcEncryptBlocks, cbcEncrypt]
   | cons x xs ih =>
     rw [Schedule.cbcEncryptBlocks]
-    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by trace_state; decide) as ⟨b, hb⟩
+    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by rw [Slice.from_val]; decide) as ⟨b, hb⟩
     have hb0 : b.block 0 = blockQ (xorBlock x iv) := by
       have := hb 0 (by simp [Slice.from_val])
       simpa [Slice.from_val] using this
@@ -103,10 +103,10 @@ private theorem decrypt_chunks (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   | cons copy rest ih =>
     have hc := hn copy (by simp)
     rw [Schedule.cbcDecryptChunks, dite_eq_left (show copy.length ≤ Usize.max by scalar_tac)]
-    step with to_batch_spec (Slice.from copy _) (by first | exact hc | (simp only [Slice.from_val]; exact hc)) as ⟨b, hb⟩
+    step with to_batch_spec (Slice.from copy _) (by rw [Slice.from_val]; exact hc) as ⟨b, hb⟩
     simp only [Slice.from_val] at hb
     step with decrypt_batch_spec s b alg h.1 as ⟨b1, hb1⟩
-    step with from_batch_spec (Slice.from copy _) b1 (by first | exact hc | (simp only [Slice.from_val]; exact hc)) as ⟨out, hl, hout⟩
+    step with from_batch_spec (Slice.from copy _) b1 (by rw [Slice.from_val]; exact hc) as ⟨out, hl, hout⟩
     simp only [Slice.from_val] at hl hb hout
     have hd : ∀ i < copy.length, bytes out.val[i]! = aesBlockDecrypt alg key (bytes copy[i]!) := by
       intro i hi
