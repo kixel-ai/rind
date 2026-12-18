@@ -4,7 +4,7 @@ public import Rind.Armv7.AesNohwInverse
 public import Rind.AesModesBytes
 public import Rind.BytesLayout
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.vale rind.simd rind.spec
+open Aeneas Aeneas.Std Result rind.vale rind.simd rind.spec rind.modes
 set_option linter.dupNamespace false
 
 /-! # CBC over the 32-bit bitsliced batch cipher
@@ -43,7 +43,7 @@ private theorem encrypt_loop (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
     step with to_batch_spec (Slice.from [xorBlock x iv] _) (by simp [Slice.length]) as ⟨b, hb⟩
     have hb0 : b.block 0 = blockQ (xorBlock x iv) := by simpa using hb 0 (by simp)
     step with encrypt_batch_aes alg _ s h b as ⟨b1, hb1⟩
-    step with from_batch_spec (Slice.from [xorBlock x iv] _) b1 (by simp) as ⟨out, hl, hout⟩
+    step with from_batch_spec (Slice.from [xorBlock x iv] _) b1 (by simp [Slice.length]) as ⟨out, hl, hout⟩
     have hl1 : out.val.length = 1 := by simpa using hl
     step with Slice.index_usize_spec out 0#usize (by scalar_tac) as ⟨ct, hct⟩
     have he : bytes ct = aesBlock alg key (List.zipWith (· ^^^ ·) (bytes x) (bytes iv)) := by
@@ -62,7 +62,7 @@ theorem portable_cbc_encrypt_spec (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
     low.portable.aes_cbc.encrypt s iv blocks ⦃ r =>
       bvs (r.val.flatMap (·.val)) =
         cbcEncrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
-  unfold low.portable.aes_cbc.encrypt low.portable.aes.AesKey.cbc_encrypt Schedule.cbc_encrypt_blocks
+  unfold rind.armv7.aes.low.portable.aes_cbc.encrypt low.portable.aes.AesKey.cbc_encrypt Schedule.cbc_encrypt_blocks
   apply WP.spec_bind (encrypt_loop h iv blocks.val)
   rintro r ⟨hl, hr⟩
   rw [dite_eq_left (hl ▸ blocks.property : r.length ≤ Usize.max), WP.spec_ok, Slice.from_val]
@@ -101,6 +101,7 @@ private theorem decrypt_chunks (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
     have hc := hn copy (by simp)
     rw [Schedule.cbcDecryptChunks, dite_eq_left (show copy.length ≤ Usize.max by scalar_tac)]
     step with to_batch_spec (Slice.from copy _) (by simpa [Slice.length] using hc) as ⟨b, hb⟩
+    simp only [Slice.from_val] at hb
     step with decrypt_batch_spec s b alg h.1 as ⟨b1, hb1⟩
     step with from_batch_spec (Slice.from copy _) b1 (by simpa [Slice.length] using hc) as ⟨out, hl, hout⟩
     simp only [Slice.from_val] at hl hb hout
@@ -120,7 +121,7 @@ theorem portable_cbc_decrypt_spec (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
     low.portable.aes_cbc.decrypt s iv blocks ⦃ r =>
       bvs (r.val.flatMap (·.val)) =
         cbcDecrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
-  unfold low.portable.aes_cbc.decrypt low.portable.aes.AesDecKey.cbc_decrypt Schedule.cbc_decrypt_blocks
+  unfold rind.armv7.aes.low.portable.aes_cbc.decrypt low.portable.aes.AesDecKey.cbc_decrypt Schedule.cbc_decrypt_blocks
   simp only [word.BATCH_SIZE, UScalar.ofNatCore_val_eq]
   have hn : ∀ c ∈ chunksUpTo 2 blocks.val, c.length ≤ 2 := by
     intro c hc
