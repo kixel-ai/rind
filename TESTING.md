@@ -1380,10 +1380,10 @@ signatures. Miri interprets all three targets on an x86_64 host.
 | [miri](https://github.com/kixel-ai/rind/actions/runs/49116452557) | i686 / s390x / x86_64 | 136m15s / 145m59s / 147m12s | 300 |
 | [x86-cpu](https://github.com/kixel-ai/rind/actions/runs/49181668047) | build / slowest check (Diamond Rapids) | 7m14s / 60m13s | 20 / 135 |
 | [coverage](https://github.com/kixel-ai/rind/actions/runs/49752867057) | x86 native / portable | 20m14s / 77m50s | 180 |
-| [build](https://github.com/kixel-ai/rind/actions/runs/49752444726) | wasm / slowest qemu (powerpc) / portable | 8m00s / 92m52s / 12m43s | 20 / 200 / 30 |
+| [build](https://github.com/kixel-ai/rind/actions/runs/49752444726) | wasm / slowest qemu (powerpc, retired) / portable | 8m00s / 92m52s / 12m43s | 20 / 200 / 30 |
 | [fuzz](https://github.com/kixel-ai/rind/actions/runs/49001267632) | slowest SDE replay (frost) | 4m39s | 60 |
 
-All rows above passed. The separate hosted coverage gate failed.
+The powerpc qemu row is historical and retired. The current qemu matrix retains s390x and riscv64, while the build job keeps its 200-minute limit for the remaining emulated targets. All rows above passed. The separate hosted coverage gate failed.
 
 ### Second public-async rollout
 

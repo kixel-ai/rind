@@ -48,7 +48,7 @@ export const foundationsList = [
 	},
 	{
 		name: "Hardware",
-		text: "The instruction models match the CPU, including where Rust stands in for Xtensa assembly. We refine AArch64 models against Arm ASL via Sail, target Kraken for x86-64 assembly semantics, and test every instruction model against real CPUs, falling back to Intel SDE or QEMU where a host lacks an instruction. For constant time, we assume secret values do not affect individual instruction timings.",
+		text: "The instruction models match the CPU. We refine AArch64 models against Arm ASL via Sail, target Kraken for x86-64 assembly semantics, and test every instruction model against real CPUs, falling back to Intel SDE or QEMU where a host lacks an instruction. For constant time, we assume secret values do not affect individual instruction timings.",
 	},
 ];
 

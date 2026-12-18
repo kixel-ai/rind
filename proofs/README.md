@@ -5892,7 +5892,6 @@ their namespace renamed, SHA-256's block function among them.
   renamed, on the 32-bit translation.
 - `Rind/Mcu/ShaBlocks.lean` and `Rind/Mcu/Sha512Entry.lean`: the portable
   files of those names over these theorems.
-  files of those names over these bodies' theorems.
 - RSA verification and public key loading on 32-bit limbs, which wasm32
   without wide arithmetic runs too. The same build translates
   `low::generic::limb32`, its Montgomery products over 32-bit limbs, and

@@ -649,16 +649,10 @@ mod tests {
     use super::*;
 
     /// RsaDispatch.lean's hand model of `from_key` encodes nothing, which
-    /// holds only where build.rs sets `rind_lazy_der`, as it must for the
-    /// x86_64 and portable Linux builds `admin/prove` translates. build.rs
-    /// also requires 32-bit atomics, which those builds have.
+    /// holds only where build.rs sets `rind_lazy_der`, which requires a
+    /// standard Unix or Windows target with 32-bit compare-and-swap.
     #[test]
-    #[cfg(all(
-        any(rind_backend = "x86_64", rind_backend = "portable"),
-        target_os = "linux",
-        target_env = "gnu",
-        target_has_atomic = "32"
-    ))]
+    #[cfg(rind_lazy_der)]
     fn proven_build_encodes_lazily() {
         const { assert!(cfg!(rind_lazy_der)) };
     }

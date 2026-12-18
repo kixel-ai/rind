@@ -13,7 +13,7 @@ Discharge `Pkcs1Encodes` on the 32-bit portable (`Mcu`) RSA translation by shari
 - Compose `to_pkcs1_der_spec` with `Buffer::write`'s spec in `proofs/Rind/Mcu/SignatureBuffer.lean` to discharge `Pkcs1Encodes`.
 - Drop the `Pkcs1Encodes` premise from `proofs/Rind/X86_64/RsaDispatch.lean` (`-- mcu:` lines), `proofs/Rind/Mcu/RsaPanicFree.lean`, `proofs/Rind/X86_64/RsaWitnesses.lean`, and `proofs/Rind/Mcu/Axioms.lean`.
 - Add compiled `#check_witness` witnesses for all eight 32-bit RSA loading and DER-verification theorems in `proofs/Rind/Mcu/Axioms.lean`, remove all eight `set_option rind.requireWitness false in` overrides (eliminating every `rind.requireWitness false` override in the repository), and update `proofs/Rind/Mcu/Axioms.lean`'s docstring and `proofs/README.md`.
-- Update the portable RSA entry in `benchmarks/verified.toml` to drop the `Pkcs1Encodes` caveat while keeping `status = "assumed"` if other premises (such as generated-module auditing or Xtensa IRAM SHA-256 scope) still apply.
+- Update the portable RSA entry in `benchmarks/verified.toml` to drop the `Pkcs1Encodes` caveat while keeping `status = "assumed"` if other premises (such as generated-module auditing) still apply.
 - Verify with `admin/prove lean` (including kernel replay and the compiled axiom audit).
 
 ## Closes

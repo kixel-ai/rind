@@ -12,6 +12,8 @@ Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ keep all targets building in
 
 On the Seeed XIAO ESP32-S3, IRAM SHA-256 took 65–74% of the flash-based HACL* time for 1,200 B to 16 KB (`rind/src/low/portable/sha.rs`). The planned switch therefore costs about 35–54% more time there. This exception covers only that implementation and preserves the SHA-256 proof.
 
+The maintainer settled the pre-SSSE3 SHA-1 audit on 2026-12-16: keep aws-lc's integer SHA-1 because portable SHA-1 is about 1.25x slower there, beyond the protected 10% gap.
+
 - **Remove ESP32-S3 bespoke IRAM SHA-256 stack (keeping `rind_poly1305_split`, `admin/esp32s3-poly1305`, and its weekly workflow):**
   - Delete `rind/src/low/portable/sha256_iram.rs`, `rind_sha256_iram` in `rind/build.rs`, and `admin/esp32s3-sha256-layout` + `admin/esp32s3-sha256-layout.py` (updating [extract-rind-low](/quest/m0/dev-speed/extract-rind-low.md) to drop `rind_sha256_iram`).
   - Keep `rind/src/lib.rs:27`'s `#![cfg_attr(target_arch = "xtensa", feature(asm_experimental_arch))]` (required by `rind/src/low/generic/hide.rs:24` for Poly1305 mask selection and `rind/src/low/vartime_planted.rs` for `admin/esp32s3-poly1305`), and keep the weekly ESP32 workflow (`.github/workflows/esp32s3-sha256-layout.yml`, renamed e.g. to `esp32s3-poly1305.yml` with only the `esp32s3-poly1305` step, updating `quest.toml:375-376`, `sh/dispatch.sh:597-602`, and `one-nightly.md:25` references) so weekly `main` scanning of `esp32s3-poly1305` is preserved.
@@ -28,12 +30,6 @@ On the Seeed XIAO ESP32-S3, IRAM SHA-256 took 65–74% of the flash-based HACL* 
 - **Update docs:**
   - Update `docs/platforms.md`, `ALGORITHMS.md`, `TESTING.md`, `UPSTREAM.md`, and `CONTRIBUTING.md`.
 - **Validation:** run `just ci`, `just portable`, `just wasm`, and `admin/prove lean`; confirm zero `benchmarks/verified.toml` regressions and zero constant-time regressions; report removed LOC, removed Nix shells, and removed `UPSTREAM.md` entries.
-
-## Waiting
-
-- Maintainer: keep aws-lc's integer SHA-1 on x86_64 CPUs without SSSE3, or drop it for portable SHA-1 (about 1.25x slower there)?
-  - Keep it (Recommended) - `AGENTS.md` protects gaps above 10% until a simpler replacement matches
-  - Drop it - one less unproven path, at a target-specific exception to the 10% rule
 
 ## Related
 
