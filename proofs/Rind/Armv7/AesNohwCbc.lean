@@ -40,7 +40,7 @@ private theorem encrypt_loop (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   | nil => simp [Schedule.cbcEncryptBlocks, cbcEncrypt]
   | cons x xs ih =>
     rw [Schedule.cbcEncryptBlocks]
-    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by first | decide | (simp only [Slice.from_val]; decide)) as ⟨b, hb⟩
+    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by trace_state; decide) as ⟨b, hb⟩
     have hb0 : b.block 0 = blockQ (xorBlock x iv) := by
       have := hb 0 (by simp [Slice.from_val])
       simpa [Slice.from_val] using this
