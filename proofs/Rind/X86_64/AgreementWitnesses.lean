@@ -92,7 +92,7 @@ theorem x25519Public (hc : ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.chec
     simpa [pk, Array.from_val, List.slice, List.take_append_of_le_length, hb] using hout
   refine ⟨by simpa [Slice.length, hv] using hb, ?_⟩
   rw [hv, ← decodeLE_bvs]
-  simp [b, bvs, cpuX25519Base, ← vgX25519_eq_rfcx25519, vgX25519, enc, List.map_map, Function.comp_def]
+  simp [b, spec.bvs, cpuX25519Base, ← vgX25519_eq_rfcx25519, vgX25519, enc, List.map_map, Function.comp_def]
 -- END x86_64
 
 /- BEGIN aarch64

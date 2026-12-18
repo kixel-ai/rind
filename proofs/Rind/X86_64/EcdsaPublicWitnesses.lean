@@ -3,6 +3,7 @@ public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.HashWitnesses
 public import Rind.X86_64.Rfc6979
 public import Rind.X86_64.NistKeyWitnesses
+public import Rind.X86_64.EcdsaPanicFree
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -88,6 +89,18 @@ theorem p384EcdsaNew (h : Runs) (hv : RunsP384)
 theorem p384EcdsaNewAsn1 (h : Runs) (hv : RunsP384)
     (hs : RunsSha512) : hypotheses_of% p384_ecdsa_public_key_new_asn1 :=
   p384EcdsaNew h hv hs
+
+theorem p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
+    (hs : RunsSha512) : hypotheses_of% p256_ecdsa_sha512_verify_panic_free :=
+  ⟨h, hv, hs.held, hs, p256PublicBytes, trivial⟩
+
+theorem p384EcdsaSha256Safe (h : Runs) (hv : RunsP384)
+    (hs : Sha256Checks) : hypotheses_of% p384_ecdsa_sha256_verify_panic_free :=
+  ⟨h, hv, hs.2.1, sha256Blocks hs, p384PublicBytes, trivial⟩
+
+theorem p521EcdsaSha256Safe (h : Runs)
+    (hs : Sha256Checks) : hypotheses_of% p521_ecdsa_sha256_verify_panic_free :=
+  ⟨h, hs.2.1, sha256Blocks hs, emptyBytes, trivial⟩
 
 theorem p256EcdsaLoad (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_ecdsa_from_pkcs8 :=

@@ -702,7 +702,8 @@ class Verified(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
             f.write(text)
         try:
-            return br.load_verified(f.name)
+            with mock.patch.object(br, "read_summary", return_value={"rind.ok": None, "rind.bad": "VerifiedGarbage.Spec"}):
+                return br.load_verified(f.name)
         finally:
             os.unlink(f.name)
 
@@ -712,52 +713,99 @@ class Verified(unittest.TestCase):
             "operations": '["x25519-ecdh"]',
             "arch": '"x86_64"',
             "proof": '"p"',
+            "theorems": '["rind.ok"]',
             "link": '"https://example.com"',
         }
         base.update(fields)
         return "[[verified]]\n" + "".join(f"{k} = {v}\n" for k, v in base.items() if v is not None)
 
-    def test_refuses_a_full_rind_proof_that_reaches_unaudited_foundations(self):
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", root):
-            files = {
-                "proofs/Rind/Clean.lean": "import Mathlib.Tactic\n",
-                "proofs/Rind/Hub.lean": "public import VerifiedGarbage.Model\n",
-                "proofs/Rind/Api.lean": "module\nimport all Rind.Hub\n",
-                "proofs/Rind/Uses.lean": "meta import Rind.Generated\n",
-                "proofs/Rind/UsesDalek.lean": "import ForHumans.Specs.Curve\n",
-                "proofs/Rind/UsesSimd.lean": "import Rind.X86_64.Simd\n",
-                "proofs/Rind/X86_64/Simd.lean": "",
-                "proofs/verified-garbage/VerifiedGarbage/Model.lean": "",
-                "proofs/curve25519-dalek/ForHumans/Specs/Curve.lean": "",
-            }
-            for name, text in files.items():
-                os.makedirs(os.path.join(root, os.path.dirname(name)), exist_ok=True)
-                pathlib.Path(root, name).write_text(text)
-            # An untracked file, as `admin/prove` leaves behind, is invisible to the walk.
-            pathlib.Path(root, "proofs/Rind/Generated.lean").write_text("")
+    def test_current_proof_links(self):
+        base = f"https://github.com/{br.REPO}/blob/main/proofs/Rind/"
+        with self.assertRaisesRegex(SystemExit, "untracked proof"):
+            self.load(self.entry(link=f'"{base}MissingFile.lean#L1"'))
+        self.load(self.entry(link=f'"{base}Sha3.lean?plain=1#L1"'))
+
+    def test_validate_before_import(self):
+        with mock.patch.object(br, "read_summary", side_effect=ValueError("stale evidence")), \
+                mock.patch.object(br, "import_hosts") as copy:
+            with self.assertRaisesRegex(SystemExit, "stale evidence"):
+                br.render(mock.Mock(collection="new", check=False))
+            copy.assert_not_called()
+
+    def test_compiled_foundation_marks(self):
+        for roots in [None, "[]", '["unqualified"]', '["rind.ok", "rind.ok"]', '[1]']:
+            with self.subTest(roots=roots), self.assertRaisesRegex(SystemExit, "fully qualified"):
+                self.load(self.entry(theorems=roots))
+        entry = self.entry(theorems='["rind.ok", "rind.bad"]')
+        with self.assertRaisesRegex(SystemExit, "rind.bad.*VerifiedGarbage"):
+            self.load(entry)
+        self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"VG"'))
+
+    def test_summary_binds_sources_generators_and_results(self):
+        from lean_dependencies import checksum, input_digest, read_summary
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
             subprocess.run(["git", "init", "-q", root], check=True)
-            subprocess.run(["git", "-C", root, "add", *files], check=True)
-            url = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/{}.lean".format
-            br._tracked_lean.cache_clear()
-            br._lean_imports.cache_clear()
-            try:
-                self.assertIsNone(br.reaches_unaudited(url("Clean")))
-                self.assertIn("proofs/verified-garbage/VerifiedGarbage/Model.lean", br.reaches_unaudited(url("Api")))
-                self.assertIn("proofs/curve25519-dalek/ForHumans/Specs/Curve.lean", br.reaches_unaudited(url("UsesDalek")))
-                self.assertIn("proofs/Rind/X86_64/Simd.lean", br.reaches_unaudited(url("UsesSimd")))
-                self.assertIn("generates", br.reaches_unaudited(url("Uses")))
-                self.assertIsNone(br.reaches_unaudited(url("Api").replace("/main/", "/0123abc/")))
-                with self.assertRaises(SystemExit):
-                    br.reaches_unaudited(url("Generated"))
-                for name in ["Api", "UsesDalek", "UsesSimd"]:
-                    for suffix in ["", "#L1", "?plain=1"]:
-                        with self.subTest(name=name, suffix=suffix), self.assertRaises(SystemExit):
-                            self.load(self.entry(link=f'"{url(name)}{suffix}"'))
-                    self.load(self.entry(link=f'"{url(name)}"', status='"assumed"', note='"n"'))
-                self.load(self.entry(link=f'"{url("Clean")}"'))
-            finally:
-                br._tracked_lean.cache_clear()
-                br._lean_imports.cache_clear()
+            (root / "rind").mkdir()
+            (root / "Cargo.toml").write_text('[workspace.package]\nrust-version = "1.90"')
+            manifest = root / "rind/Cargo.toml"
+            manifest.write_text('[package]\nversion = "1"\n[dependencies]\nfoo = "1"\ndup = "1"')
+            lock = root / "Cargo.lock"
+            # Only the direct dependencies bind: not dev-only crates or what
+            # foo pulls in for targets no translation builds.
+            lock.write_text('role = "fixture"\n[[package]]\nname="rind"\nversion="1"\n'
+                            'dependencies=["foo", "dev", "dup 1 (registry+b)"]\n'
+                            '[[package]]\nname="foo"\nversion="1"\ndependencies=["wasm", "sub"]\n'
+                            '[[package]]\nname="sub"\nversion="1"\n'
+                            '[[package]]\nname="wasm"\nversion="1"\n[[package]]\nname="dev"\nversion="2"\n'
+                            '[[package]]\nname="dup"\nversion="1"\nsource="registry+a"\n'
+                            '[[package]]\nname="dup"\nversion="1"\nsource="registry+b"\nchecksum="b"\n')
+            # The translations include sub's items, which rind reaches through foo.
+            prove = root / "admin/prove"
+            prove.parent.mkdir()
+            prove.write_text("charon --include sub::Choice --include '{impl core::X for crate::Y}'")
+            summary = root / "summary.json"
+            reasons = {"rind.ok": None, "rind.bad": "VerifiedGarbage.Spec"}
+            with mock.patch.multiple("lean_dependencies", ROOT=root, SUMMARY=summary):
+                body = {"inputs": input_digest(reasons), "theorems": reasons}
+                body["checksum"] = checksum([body["inputs"], reasons])
+                summary.write_text(json.dumps(body))
+                manifest.write_text(manifest.read_text().replace('version = "1"', 'version = "2"'))
+                lock.write_text(lock.read_text().replace('version="1"', 'version="2"', 1)
+                                .replace('name="dev"\nversion="2"', 'name="dev"\nversion="3"')
+                                .replace('name="wasm"\nversion="1"', 'name="wasm"\nversion="2"'))
+                (root / "benchmarks").mkdir()
+                (root / "benchmarks/verified.toml").write_text("# wording")
+                self.assertEqual(read_summary(set(reasons)), reasons)
+                with self.assertRaises(ValueError):
+                    read_summary({"rind.ok"})
+                for path in ["proofs/Api.lean", "rind/src/lib.rs", "admin/prove", "admin/lean-reviewed",
+                             "admin/lean_foundations.py", "admin/prove-bytes"]:
+                    f = root / path
+                    f.parent.mkdir(exist_ok=True, parents=True)
+                    saved = f.read_text() if f.exists() else None
+                    f.write_text(f"{saved or ''}changed")
+                    with self.subTest(path=path), self.assertRaises(ValueError):
+                        read_summary(set(reasons))
+                    f.write_text(saved) if saved is not None else f.unlink()
+                original = lock.read_text()
+                for old, new, error in [
+                    ('name="foo"\nversion="1"', 'name="foo"\nversion="2"', "stale"),
+                    ('name="sub"\nversion="1"', 'name="sub"\nversion="2"', "stale"),
+                    ('"wasm", "sub"', '"wasm"', "sub, which 0 locked"),
+                    ('checksum="b"', 'checksum="c"', "stale"),
+                    ("registry+b)", "registry+c)", "matches 0 packages"),
+                    (' (registry+b)"', '"', "matches 2 packages"),
+                ]:
+                    lock.write_text(original.replace(old, new))
+                    with self.subTest(new=new), self.assertRaisesRegex(ValueError, error):
+                        read_summary(set(reasons))
+                lock.write_text(original)
+                reasons["rind.bad"] = None
+                summary.write_text(json.dumps(body))
+                with self.assertRaises(ValueError):
+                    read_summary(set(reasons))
 
     def test_accepts_a_valid_entry(self):
         self.assertEqual(len(self.load(self.entry(cpu='["adx", "!vaes"]'))), 1)
@@ -840,6 +888,33 @@ class Verified(unittest.TestCase):
     def test_checked_in_table_loads(self):
         br.load_verified()
 
+    def test_incremental_chacha20poly1305_rows(self):
+        table = br.load_verified()
+        host = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux"}
+        for size in ["16B", "64B", "256B", "1350B", "16KB"]:
+            bench = f"rind-bench/benches/aead_sealer.rs::chacha20poly1305_sealer::rind[{size}]"
+            name = br.bench_id(bench)
+            self.assertIsNone(br.operation_of(name))
+            row = name.replace("/rind/", "/")
+            for arch in ["x86_64", "aarch64"]:
+                h = host | {"cpu": {"arch": arch}}
+                proof = br.proof_for(table, "rind", row, h)
+                self.assertIsNotNone(proof)
+                self.assertEqual(br.status_of(proof), "assumed")
+                self.assertIn("ChaCha20", proof["note"])
+                self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": proof["since"] + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"cpu": {"arch": "armv7"}}))
+        cpu = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1)
+        apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
+        self.assertEqual(br.status_of(br.proof_for(table, "rind", row, apple)), "assumed")
+        for feature in cpu:
+            masked = apple | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
+            proof = br.proof_for(table, "rind", row, masked)
+            if feature == "ssse3":
+                self.assertEqual(br.status_of(proof), "assumed")
+            else:
+                self.assertIsNone(proof, feature)
+
     def test_incremental_aes_gcm(self):
         table = br.load_verified()
         h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"aes": 0}}}
@@ -854,7 +929,6 @@ class Verified(unittest.TestCase):
             for arch, covered in [("x86_64", True), ("armv7", False), ("portable", False)]:
                 host = h | {"cpu": {"arch": arch}}
                 self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
-        self.assertIsNone(br.proof_for(table, "rind", "chacha20poly1305-sealer/16B", h))
 
     def test_added_file_needs_git_history(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):
@@ -992,6 +1066,22 @@ class Verified(unittest.TestCase):
                     self.assertTrue(marked(row, cpu, since))
                     self.assertFalse(marked(row, cpu | {"bmi2": 0}))
             self.assertTrue(marked(pss, avx2, os="macOS"))
+
+    def test_rsa4096_sign_uses_linux_products_with_either_crt(self):
+        table = br.load_verified()
+        row = br.row_name("rsa4096-pkcs1-sha256-sign/{lib}")
+        since = "1d639fb01bbf24b258b454cdd01880e04025115e"
+        for ifma in [0, 1]:
+            cpu = {"bmi2": 1, "adx": 1, "avx512ifma": ifma}
+            host = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+            proof = br.proof_for(table, "rind", row, host)
+            self.assertIsNotNone(proof)
+            self.assertEqual(br.status_of(proof), "assumed")
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+            for feature in ["bmi2", "adx"]:
+                missing = host | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
+                self.assertIsNone(br.proof_for(table, "rind", row, missing))
 
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.

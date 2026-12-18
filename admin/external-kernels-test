@@ -66,9 +66,14 @@ class SplitTests(unittest.TestCase):
     """A fake export declares its roots; nanoda reaches a
     resource limit on an export of at least `limit` roots."""
 
-    def check(self, roots, limit=None, batch="2000", broken=(), axioms=frozenset(), allowed=EK.STANDARD):
+    def check(self, roots, limit=None, batch="2000", broken=(), axioms=frozenset(), allowed=EK.STANDARD, verdict=None):
         exported, checked = {}, []
         self.permitted = []
+        self.verified = []
+
+        def con_leche(path):
+            self.verified.append(exported[path])
+            return verdict or (0, "con-leche: accepted 1 declarations (--verified)")
 
         def export(modules, batch_roots, path):
             if set(batch_roots) & set(broken):
@@ -90,6 +95,7 @@ class SplitTests(unittest.TestCase):
             export=export,
             audit=audit,
             nanoda=nanoda,
+            con_leche=con_leche,
         ), mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_BATCH": batch}):
             g = EK.Group(Path(dir) / "0.json", Path(dir), allowed)
             g.check(["M"], roots, "0")
@@ -105,6 +111,20 @@ class SplitTests(unittest.TestCase):
         g, checked = self.check(["a", "b", "c", "d", "e"], batch="2")
         self.assertEqual(g.failures, [])
         self.assertEqual(checked, [["a", "b"], ["c", "d"], ["e"]])
+        self.assertEqual(self.verified, checked)
+
+    def test_eligible_export_requires_verified_acceptance(self):
+        for verdict in [(1, "invalid"), (2, "unsupported"), (0, ""), (0, "con-leche: accepted 1 declarations (--fast)")]:
+            with self.subTest(verdict=verdict):
+                g, checked = self.check(["a"], axioms=EK.STANDARD, verdict=verdict)
+                self.assertEqual(checked, [["a"]])
+                self.assertEqual(len(g.failures), 1)
+                self.assertIn("con-leche", g.failures[0])
+
+    def test_allowed_pin_still_requires_nanoda_alone(self):
+        pin = {("pinned",)}
+        g, checked = self.check(["a"], axioms=pin, allowed=EK.STANDARD | pin)
+        self.assertEqual((g.failures, checked, self.verified), ([], [["a"]], []))
 
     def test_no_roots_export_nothing(self):
         g, checked = self.check([], limit=2)

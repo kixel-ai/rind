@@ -1,4 +1,5 @@
 module
+import Rind.SpecBoundary
 public import Rind.Rust.Arm
 public import Rind.Rust.X86
 public import Rind.MlKemCoding
@@ -66,8 +67,8 @@ theorem X86.message_refines {s u : X86.S} {t : List Leak} (h : X86.MessagePre s)
 info: 'Rind.Rust.Arm.copy_refines' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_394,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_399,
+ _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_416,
+ _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_421,
  _private.Rind.Rust.Arm.0.Rind.Rust.Arm.spillByte._native.bv_decide.ax_1_5]
 -/
 #guard_msgs in
@@ -77,7 +78,7 @@ info: 'Rind.Rust.Arm.copy_refines' depends on axioms: [propext,
 info: 'Rind.Rust.Arm.message_refines' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.row_run._native.bv_decide.ax_1_399]
+ _private.Rind.Rust.Arm.0.Rind.Rust.Arm.row_run._native.bv_decide.ax_1_421]
 -/
 #guard_msgs in
 #print axioms Arm.message_refines
@@ -95,7 +96,7 @@ info: 'Rind.Rust.X86.copy_refines' depends on axioms: [propext,
 info: 'Rind.Rust.X86.message_refines' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_430,
+ _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_426,
  _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_5]
 -/
 #guard_msgs in
@@ -105,8 +106,8 @@ info: 'Rind.Rust.X86.message_refines' depends on axioms: [propext,
 info: 'Rind.Rust.Arm.copy_ct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_394,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_399,
+ _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_416,
+ _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_421,
  _private.Rind.Rust.Arm.0.Rind.Rust.Arm.spillByte._native.bv_decide.ax_1_5]
 -/
 #guard_msgs in
@@ -116,7 +117,7 @@ info: 'Rind.Rust.Arm.copy_ct' depends on axioms: [propext,
 info: 'Rind.Rust.Arm.message_ct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.row_run._native.bv_decide.ax_1_399]
+ _private.Rind.Rust.Arm.0.Rind.Rust.Arm.row_run._native.bv_decide.ax_1_421]
 -/
 #guard_msgs in
 #print axioms Arm.message_ct
@@ -134,10 +135,19 @@ info: 'Rind.Rust.X86.copy_ct' depends on axioms: [propext,
 info: 'Rind.Rust.X86.message_ct' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_430,
+ _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_426,
  _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_5]
 -/
 #guard_msgs in
 #print axioms X86.message_ct
 
 end Rind.Rust
+
+#check_spec_boundary Rind.Rust.Arm.copy_refines
+#check_spec_boundary Rind.Rust.Arm.message_refines
+#check_spec_boundary Rind.Rust.X86.copy_refines
+#check_spec_boundary Rind.Rust.X86.message_refines
+#check_spec_boundary Rind.Rust.Arm.copy_ct
+#check_spec_boundary Rind.Rust.Arm.message_ct
+#check_spec_boundary Rind.Rust.X86.copy_ct
+#check_spec_boundary Rind.Rust.X86.message_ct

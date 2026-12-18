@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MixAddLayout
 public import Rind.X86_64.MixAddRun
 @[expose] public section
 
@@ -9,7 +10,6 @@ replace its contents with unknown bytes. -/
 namespace rind.x86_64.mixAdd
 open VG VG.X86_64 Rind.X86_64.MixAdd
 
-def size (w : Bool) := scratchSize w + 48
 def cursor (s : S) (d : Nat) := s.vg.gpr .rsp - BitVec.ofNat 64 d
 def available (w : Bool) (s : S) (d : Nat) : Region := ⟨cursor s (size w), size w - d⟩
 def reserve (w : Bool) (s : S) := available w s 0
@@ -21,9 +21,6 @@ structure Pre (w : Bool) (s : S) : Prop where
   sep₁ : (reserve w s).Disjoint (input₁ w s)
   sep₂ : (reserve w s).Disjoint (input₂ w s)
   sep₃ : (reserve w s).Disjoint (output w s)
-
-def preserved (s : S) :=
-  (s.vg.xmm, s.vg.ymmHi, s.vg.zmmHi, s.vg.ymmH, s.vg.zmmHiH, s.vg.mxcsr, s.vg.syms, s.lo, s.k)
 
 structure Level (w : Bool) (s : S) (d : Nat) (u : S) : Prop where
   sp : u.vg.gpr .rsp = cursor s d

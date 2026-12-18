@@ -1,4 +1,5 @@
 module
+public import Rind.MontLayout
 public import Rind.Word64
 @[expose] public section
 
@@ -40,14 +41,6 @@ def top (c : BitVec 64 × BitVec 64) (t : BitVec 64) : BitVec 64 × BitVec 64 :=
 /-! ## What the words add up to -/
 
 abbrev C := BitVec 64 × BitVec 64
-
-/-- `∑ m < M, g m · 2^(64 m)`. -/
-def gsum (g : Nat → Nat) : Nat → Nat
-  | 0 => 0
-  | M + 1 => gsum g M + g M * 2 ^ (64 * M)
-
-/-- The number the words `f 0, …, f (n - 1)` make, least significant first. -/
-abbrev val (f : Nat → BitVec 64) (n : Nat) : Nat := gsum (fun i => (f i).toNat) n
 
 /-- A pair of carry words' sum. -/
 def csum (c : C) : Nat := c.1.toNat + c.2.toNat

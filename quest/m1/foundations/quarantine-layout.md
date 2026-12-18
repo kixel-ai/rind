@@ -17,5 +17,4 @@ Every Rind-authored trusted definition—specifications, Rust hand-models, ungro
 
 ## Related
 
-- [Classify proof marks from compiled Lean dependency manifests](/quest/m1/foundations/kernel-mark-classifier.md) - reads the quarantined foundation layout to attribute exact dependencies per theorem
 - [Thin non-trivial LLM-written Rust hand-models](/quest/m1/foundations/thin-rust-hand-models.md) - shrinks `proofs/Foundations/RustModels/`

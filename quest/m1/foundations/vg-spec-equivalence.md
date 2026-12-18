@@ -11,8 +11,13 @@ No top-level Rind theorem or `benchmarks/verified.toml` proof depends on `proofs
 - Prove `VG.Spec.X = Rind.Spec.X` in Lean inside the glue modules so VG's specs drop out of every top-level theorem's TCB completely (the Lean + `nanoda` kernels check the equivalence).
 - Verify through the compiled dependency manifest that zero top-level Rind theorem statements reference `VerifiedGarbage.Spec`.
 
+- ✅ [Maintainer](https://github.com/kixel-ai/rind/pull/2169#issuecomment-7787152657) — require VG-free public statements and trusted axiom types. Checked proofs may use VG. Coordinate with [ABI unification](/quest/m1/foundations/unify-ffi-axioms.md). Rejected generating canonical FFI contracts here because the shared ABI axioms replace those contracts.
+
+## Waiting
+
+- ABI unification worker: Wait for [ABI unification](/quest/m1/foundations/unify-ffi-axioms.md) to replace all remaining trusted VG contracts. The [first stage](https://github.com/kixel-ai/rind/pull/2180) migrates ChaCha20-Poly1305, and the second the ChaCha20 stream, leaving 43 VG contracts (aarch64 RSA precompute joined meanwhile). Check the compiled axiom types again after the last conversion.
+
 ## Related
 
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - discharges the ISA half on AArch64
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - discharges the ISA half on x86_64
-- [Classify proof marks from compiled Lean dependency manifests](/quest/m1/foundations/kernel-mark-classifier.md) - enforces zero VG spec dependencies for `✓`

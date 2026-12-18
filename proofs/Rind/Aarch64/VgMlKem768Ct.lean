@@ -1,8 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Cosim.ProgsAArch64
-public import VerifiedGarbage.Spec.MlKem.Contract
-public import VerifiedGarbage.Spec.MlKem.EncapsH
+public import Rind.VgLeakage
 public import VerifiedGarbage.Proof.MlKem.AArch64.Optimized.Consts
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.TCB.Registration
@@ -21,7 +20,7 @@ exposes the message. Rind.VgAudit binds these programs to vg-print.
 
 namespace rind.aarch64
 
-open VG VG.Spec.MlKem VG.Impl.Sha3.AArch64
+open VG rind.leakage VG.Impl.Sha3.AArch64
 
 /-- The public tables and single-, two- and three-state Keccak functions used by encapsulation. -/
 @[expose] def encapsAbi (c : Callee) : Abi AArch64.isa :=
@@ -53,23 +52,27 @@ theorem vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct.witness :
 theorem vg_mlkem768_encaps_h_x2_sha3_ct :
     ConstantTime AArch64.isa (encapsHContract (encapsAbi Scalar.callee) 192).pre
       (encapsHContract (encapsAbi Scalar.callee) 192).pub
-      (VG.Impl.MlKem.AArch64.Fn.encapsH "_x2_sha3" true Scalar.callee) :=
-  rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3.ct
+      (VG.Impl.MlKem.AArch64.Fn.encapsH "_x2_sha3" true Scalar.callee) := by
+  rw [encapsH_eq]
+  exact rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3.ct
 
 theorem vg_mlkem768_encaps_h_x2_sha3_ct.witness :
-    hypotheses_of% vg_mlkem768_encaps_h_x2_sha3_ct :=
-  rind.vg.paired rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3.artifact
+    hypotheses_of% vg_mlkem768_encaps_h_x2_sha3_ct := by
+  rw [encapsH_eq]
+  exact rind.vg.paired rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3.artifact
     (fun _ => ⟨⟨⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 theorem vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct :
     ConstantTime AArch64.isa (encapsHContract (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee) 192).pre
       (encapsHContract (encapsAbi VG.Impl.Sha3.AArch64.Sha3.Vector.callee) 192).pub
-      (VG.Impl.MlKem.AArch64.Fn.encapsH "_x2_sha3_keccak_sha3" true VG.Impl.Sha3.AArch64.Sha3.Vector.callee) :=
-  rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.ct
+      (VG.Impl.MlKem.AArch64.Fn.encapsH "_x2_sha3_keccak_sha3" true VG.Impl.Sha3.AArch64.Sha3.Vector.callee) := by
+  rw [encapsH_eq]
+  exact rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.ct
 
 theorem vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct.witness :
-    hypotheses_of% vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct :=
-  rind.vg.paired rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact
+    hypotheses_of% vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct := by
+  rw [encapsH_eq]
+  exact rind.vg.paired rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact
     (fun _ => ⟨⟨⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 end rind.aarch64

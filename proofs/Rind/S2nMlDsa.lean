@@ -24,7 +24,7 @@ inverse NTTs and the pointwise products scale by `2 ^ 32` and `2 ^ -32`,
 Montgomery's factor.
 -/
 
-open VG.Spec.MlDsa Finset rind.spec.mldsa Fin.CommRing
+open Finset rind.spec.mldsa Fin.CommRing
 
 namespace rind.spec.s2n.mldsa
 

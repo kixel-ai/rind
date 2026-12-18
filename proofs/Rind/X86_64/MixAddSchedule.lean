@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MixAddLayout
 public import Rind.X86_64.MixAddFrame
 public import VerifiedGarbage.Proof.Framework.Offset
 @[expose] public section
@@ -15,7 +16,6 @@ namespace rind.x86_64.mixAdd
 open VG VG.X86_64 Rind.X86_64.MixAdd
 
 def width (wide : Bool) : Nat := if wide then 48 else 32
-def scratchSize (wide : Bool) : Nat := if wide then 304 else 192
 
 def stack (wide : Bool) (s : S) : Region := ⟨s.vg.gpr .rsp, scratchSize wide⟩
 def input₁ (wide : Bool) (s : S) : Region := ⟨s.vg.gpr .rsi, 3 * width wide⟩

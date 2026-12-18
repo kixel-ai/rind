@@ -1,0 +1,50 @@
+module
+public import Rind.Aarch64.Funs
+public import Rind.Aarch64.Rsa.Types
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.aarch64.rsa
+set_option linter.dupNamespace false
+
+namespace rind.aarch64
+
+/-- pyca/verified-garbage's RSA `R² mod n`, behind the Rust that sizes its
+scratch and calls it, which `Rind.Aarch64.VgRsa` states. -/
+opaque low.aarch64.rsa_vg.Precompute.call
+  : low.aarch64.rsa_vg.Precompute → Slice Std.U64 → Slice Std.U8 → Result (Bool × Slice Std.U64)
+
+/-- `Precompute::precompute`: its length check, which writes zeros, and
+otherwise the call, as `Rind.Aarch64.VgRsa`'s quote of the Rust has it. -/
+def low.aarch64.rsa_vg.Precompute.precompute (self : low.aarch64.rsa_vg.Precompute)
+    (pre : Slice Std.U64) (n : Slice Std.U8) : Result (Bool × Slice Std.U64) :=
+  if 64 ≤ n.length ∧ n.length ≤ 1024 ∧ pre.length = 2 * ((n.length + 7) / 8) then
+    low.aarch64.rsa_vg.Precompute.call self pre n
+  else
+    ok (false, Slice.from (List.replicate pre.length 0#u64)
+      (by rw [List.length_replicate]; exact pre.length_ineq))
+
+/-- s2n-bignum's `bignum_negmodinv`, transliterated to inline assembly, which
+`Rind.Aarch64.Generated.S2nRsa` states. -/
+opaque low.aarch64.bignum_negmodinv.bignum_negmodinv_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Result (Slice Std.U64)
+
+/-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
+result: the same slices. -/
+def componentsOfDer :
+    core.result.Result (Slice Std.U8 × Slice Std.U8) rind.der.error.Error →
+    core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error
+  | .Ok p => .Ok p
+  | .Err e => .Err (errOfDer e)
+
+/-- `rsa::pkcs1_components`, `Rind.Der`'s. -/
+def high.rsa.pkcs1_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.pkcs1_components der
+  ok (componentsOfDer r)
+
+/-- `rsa::spki_components`, `Rind.Der`'s. -/
+def high.rsa.spki_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.spki_components der
+  ok (componentsOfDer r)
+
+end rind.aarch64

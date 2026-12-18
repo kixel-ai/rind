@@ -6,7 +6,7 @@
 //! on any disagreement. RFC 6979's nonces, which rind computes only hedged,
 //! are compared with RustCrypto's `rfc6979` instead. `admin/prove spec-tests` runs it.
 //!
-//! Usage: `spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]`
+//! Usage: `spec-tests <server> <vectors dir> <seed> <random cases per test> [full]`
 //!
 //! The `core` section, in the `rest` group, compares the standard-library
 //! models of `proofs/Rind/Core.lean` and `Rind/CoreLittleEndian.lean` with a
@@ -15,9 +15,9 @@
 //! Charon toolchain; `check-core-models` lists the models it skips, which
 //! have no behaviour to compare, as `NON_EXECUTABLE`.
 //!
-//! `SPEC_TESTS_GROUP=<group>` runs only the sections of one of `GROUPS`, which
-//! `prove.yml` runs as the rows of its `spec-tests` job, each on its own
-//! runner, so that the job's time is the slowest group's, not the sum. A group
+//! `admin/prove model-check` sets `SPEC_TESTS_GROUP=models` for the separate
+//! translated models. With no group the driver runs all spec-server sections.
+//! The nightly spec matrix runs one group per runner. Each group
 //! checks that each of its specs ran on enough cases, and fails a section that
 //! runs another group's spec, so the groups together check every spec.
 //!
@@ -49,7 +49,33 @@ use std::time::Instant;
 /// The most cases a vector file runs without `full`.
 const SAMPLE: usize = 400;
 
-/// Every cryptography request, alongside the core model registry.
+/// Requests served by the translated model executable.
+const MODELS: &[&str] = &[
+    "sha256x4",
+    "sha256x8",
+    "chacha-layout",
+    "gcm-stream",
+    "gcm-kernels",
+    "aes-layout",
+    "nohw-cbc",
+    "point-row",
+    "rsa-row",
+    "argon-block",
+    "iram",
+    "poly-words",
+    "pshufb",
+    "vpshufb256",
+    "vpshufb512",
+    "tbl",
+    "pclmulqdq",
+    "pmull",
+];
+
+/// Whether the binary driver needs the translated model executable.
+pub fn is_model(request: &str) -> bool {
+    MODELS.contains(&request)
+}
+
 const SPECS: &[&str] = &[
     "sha1",
     "md5",
@@ -132,17 +158,22 @@ const SPECS: &[&str] = &[
     "slhdsa-verify",
 ];
 
-/// The groups the sections run in, which `prove.yml` runs apart. Keep the
-/// `group` axis of `prove.yml`'s `spec-tests` job to these.
-const GROUPS: &[&str] = &["slhdsa", "rest"];
+/// The spec matrix rows and the separate model job in `prove.yml`.
+const GROUPS: &[&str] = &["slhdsa", "rest", "models"];
 
 fn specs() -> impl Iterator<Item = &'static str> {
-    SPECS.iter().copied().chain(core_models::names())
+    SPECS
+        .iter()
+        .chain(MODELS)
+        .copied()
+        .chain(core_models::names())
 }
 
-/// The group whose sections run `spec`: SLH-DSA's, or the rest's.
+/// The job responsible for each request.
 fn group_of(spec: &str) -> &'static str {
-    if spec.starts_with("slhdsa") {
+    if is_model(spec) {
+        "models"
+    } else if spec.starts_with("slhdsa") {
         "slhdsa"
     } else {
         "rest"
@@ -474,9 +505,7 @@ pub fn run_cli() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if !(5..=6).contains(&args.len()) || (args.len() == 6 && args[5] != "full") {
-        eprintln!(
-            "usage: spec-tests <spec-server> <vectors dir> <seed> <random cases per test> [full]"
-        );
+        eprintln!("usage: spec-tests <server> <vectors dir> <seed> <random cases per test> [full]");
         return ExitCode::from(2);
     }
     let server = PathBuf::from(&args[1]);
@@ -496,14 +525,6 @@ pub fn run_cli() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some(o) = &only
-        && let Some(bad) = o
-            .split(',')
-            .find(|o| !cases::SECTIONS.iter().any(|(name, ..)| name == o))
-    {
-        eprintln!("spec-tests: no section {bad:?} in SPEC_TESTS_ONLY");
-        return ExitCode::from(2);
-    }
     let group = match std::env::var("SPEC_TESTS_GROUP") {
         Ok(g) => {
             let Some(group) = GROUPS.iter().copied().find(|x| *x == g) else {
@@ -523,10 +544,22 @@ pub fn run_cli() -> ExitCode {
         eprintln!("spec-tests: section {name} is in {g:?}, which is not in GROUPS");
         return ExitCode::from(2);
     }
+    // Without a group, run every section served by spec-server.
+    let selected = |g: &str| group.map_or(g != "models", |wanted| wanted == g);
+    if let Some(o) = &only
+        && let Some(bad) = o.split(',').find(|o| {
+            !cases::SECTIONS
+                .iter()
+                .any(|(name, g, _)| name == o && selected(g))
+        })
+    {
+        eprintln!("spec-tests: no section {bad:?} in the selected groups");
+        return ExitCode::from(2);
+    }
     let sections: Vec<_> = cases::SECTIONS
         .iter()
         .filter(|(name, g, _)| {
-            group.is_none_or(|group| group == *g)
+            selected(g)
                 && only
                     .as_ref()
                     .is_none_or(|o| o.split(',').any(|o| o == *name))
@@ -676,7 +709,7 @@ pub fn run_cli() -> ExitCode {
         "{:<28} {:>8} {:>8} {:>8}",
         "spec", "vectors", "random", "seconds"
     );
-    for spec in specs().filter(|s| group.is_none_or(|g| group_of(s) == g)) {
+    for spec in specs().filter(|s| selected(group_of(s))) {
         let [v, r] = counts.get(spec).copied().unwrap_or_default();
         let t = times.get(spec).copied().unwrap_or_default();
         if only.is_none() || v + r > 0 {

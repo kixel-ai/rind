@@ -125,8 +125,8 @@ structure Inv (s : S) (i : Nat) (u : S) : Prop where
   d : u.vg.gpr .x0 = dst s
   index : u.vg.gpr .x8 = off i
   ptr : u.vg.gpr .x9 = tmp s
-  zero : u.vg.v .v0 = 0
-  mask : u.vg.v .v1 = 0x06810681068106810681068106810681
+  mask : u.vg.v .v0 = 0x06810681068106810681068106810681
+  zero : u.vg.v .v1 = 0
   input : Same ⟨src s,32⟩ s.vg.mem u.vg.mem
   out : Correct (src s) (dst s) s.vg.mem u.vg.mem i
 
@@ -161,7 +161,7 @@ theorem row_run (s : S) (h : MessagePre s) (i : Nat) (hi : i < 32) (u : S) (v : 
     rfl
   · have ds := h.ds.sub_right (r₂' := ⟨tmp s,4⟩) (fun _ hx =>
       (contains (a:=base s) (by decide : 12+4 ≤ 16)).byte (show _ < 4 from hx))
-    refine ⟨⟨⟨v.saved.1, ?_, ?_⟩, rfl, rfl, rfl, v.r, v.d, ?_, v.ptr, v.zero, v.mask, ?_, ?_⟩, ?_⟩
+    refine ⟨⟨⟨v.saved.1, ?_, ?_⟩, rfl, rfl, rfl, v.r, v.d, ?_, v.ptr, v.mask, v.zero, ?_, ?_⟩, ?_⟩
     · intro r hr; refine Eq.trans ?_ (v.saved.2.1 r hr)
       simp at hr; rcases hr with (_|_|_|_|_|_|_|_|_|_|_) <;> subst r <;> rfl
     · intro r hr; refine Eq.trans ?_ (v.saved.2.2 r hr)
@@ -181,12 +181,13 @@ theorem row_run (s : S) (h : MessagePre s) (i : Nat) (hi : i < 32) (u : S) (v : 
         rw [BitVec.toNat_eq]; simp [off]; omega
       simp only [show off (i+1) - 32 = 0 ↔ off (i+1) = 32 by bv_omega, this, ne_eq, decide_not]
 
-def zeros (d : Addr) (xs : List (Fin 16)) : List Leak :=
+def fills (d : Addr) (xs : List (Fin 16)) : List Leak :=
   xs.flatMap fun k => [.addr (row d (2*k.val)), .addr (row d (2*k.val) + 16)]
 
-theorem zero_run (s : S) (h : MessagePre s) (xs : List (Fin 16)) (u : S) (v : Inv s 0 u) :
+/-- The fill every row then overwrites. -/
+theorem fill_run (s : S) (h : MessagePre s) (xs : List (Fin 16)) (u : S) (v : Inv s 0 u) :
     ∃ z, execBlock I (xs.map fun k => .stpQ .v0 .v0 .x0 ⟨2*k.val, by omega⟩) u =
-      some (z, zeros (dst s) xs) ∧ Inv s 0 z := by
+      some (z, fills (dst s) xs) ∧ Inv s 0 z := by
   induction xs generalizing u with
   | nil => exact ⟨_, rfl, v⟩
   | cons k xs ih =>
@@ -199,27 +200,28 @@ theorem zero_run (s : S) (h : MessagePre s) (xs : List (Fin 16)) (u : S) (v : In
       exact contains (by omega)
     have w : InRegions u.vg.wr a 16 := ⟨_, by rw [v.wr,h.wr]; simp, p⟩
     have w' : InRegions u.vg.wr (a+16) 16 := ⟨_, by rw [v.wr,h.wr]; simp, q⟩
-    let m := (u.vg.mem.write a 16 0).write (a+16) 16 0
+    let fill : vec := 0x06810681068106810681068106810681
+    let m := (u.vg.mem.write a 16 fill).write (a+16) 16 fill
     let t : S := { u with vg := { u.vg with mem := m } }
     have vt : Inv s 0 t :=
-      { v with input := (v.input.write h.sd p 0).write h.sd q 0, out := fun _ hj => by omega }
+      { v with input := (v.input.write h.sd p fill).write h.sd q fill, out := fun _ hj => by omega }
     obtain ⟨z, ez, vz⟩ := ih t vt
     refine ⟨_, execBlock_append_of (a:=[.stpQ .v0 .v0 .x0 ⟨2*k.val, by omega⟩])
         (t₁:=[.addr a,.addr (a+16)]) ?_ ez, vz⟩
     rw [execBlock_acc]
     simp only [a, row, off, BitVec.ofNat_eq_ofNat] at w w'
-    arm_run [v.d, v.zero, w, w']
+    arm_run [v.d, v.mask, w, w']
     rfl
 
 theorem init_run (s : S) (h : MessagePre s) :
-    ∃ u, Exec I (.block armInit) s (zeros (dst s) (List.finRange 16)) u ∧ Inv s 0 u := by
+    ∃ u, Exec I (.block armInit) s (fills (dst s) (List.finRange 16)) u ∧ Inv s 0 u := by
   unfold armInit
-  suffices ∃ u, Exec I (.block [.subSp16, .vg (.vop (.movi0 .v0)), .vg (.movz .w .x9 1665 0),
-      .movZero .x8, .vg (.vop (.dup .h8 .v1 .x9)), .vg (.addSp .x9 12)]) s [] u ∧ Inv s 0 u by
+  suffices ∃ u, Exec I (.block [.subSp16, .vg (.movz .w .x9 1665 0), .vg (.vop (.movi0 .v1)),
+      .movZero .x8, .vg (.vop (.dup .h8 .v0 .x9)), .vg (.addSp .x9 12)]) s [] u ∧ Inv s 0 u by
     obtain ⟨u,e,v⟩ := this
-    obtain ⟨z,f,w⟩ := zero_run s h (List.finRange 16) u v
+    obtain ⟨z,f,w⟩ := fill_run s h (List.finRange 16) u v
     cases e with
-    | block e => exact ⟨_, .block (execBlock_append_of (t₁:=[]) (t₂:=zeros (dst s) (List.finRange 16)) e f), w⟩
+    | block e => exact ⟨_, .block (execBlock_append_of (t₁:=[]) (t₂:=fills (dst s) (List.finRange 16)) e f), w⟩
   apply runBlock
   · rw [execBlock_acc]
     arm_run [ofVHalves]
@@ -229,7 +231,7 @@ theorem init_run (s : S) (h : MessagePre s) :
     · intro r hr; simp at hr; rcases hr with (_|_|_|_|_|_|_|_) <;> subst r <;> rfl
 
 def messageTrace (r d slot : Addr) :=
-  zeros d (List.finRange 16) ++ (iterations (rowTrace r d slot) 0 31 ++ [])
+  fills d (List.finRange 16) ++ (iterations (rowTrace r d slot) 0 31 ++ [])
 
 theorem message_run (s : S) (h : MessagePre s) :
     ∃ z, Exec I armMessage s (messageTrace (src s) (dst s) (tmp s)) z ∧

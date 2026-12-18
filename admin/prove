@@ -22,7 +22,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -61,18 +61,23 @@
 # which armv7 and portable import, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
-# describes, and audit their compiled axiom dependencies. The weekly
+# describes, audit their compiled axiom dependencies, and check the LRAT
+# certificate behind each `bv_decide` axiom with cake_lpr, as
+# `admin/check-bv-lrat` describes, which `lean ArmPilot` and AArch64 `vg` do
+# for the pilot too. Outside Linux, where flake.nix builds no cake_lpr, that
+# check is named as not run and the run fails at its end. The weekly
 # `external-kernels` check runs nanoda on Rind roots outside the VG audits
 # and their importers, using `nix build .#nanoda` unless `RIND_NANODA_BIN`
-# names the binary. A run
-# of everything ends by testing the Lean specs the proofs trust on a fixed
+# names the binary. It also builds con-leche from the pinned source and
+# requires it on every export with only standard axioms. A run of
+# everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
-# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` only
-# checks that those tests cover the standard-library models and links the
-# executable they run, which `SPEC_TESTS_SERVER` set to its path
-# hands a `spec-tests` run in place of linking its own, as the nightly's rows
-# do. That binary runs as it is: after editing a spec, link it again or unset
+# `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` checks core model
+# coverage and links the executable. `model-check` translates and tests the
+# remaining models with the same driver. Nightly spec rows use
+# `SPEC_TESTS_SERVER` to run a previously linked spec binary.
+# After editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
 # Rind.X86_64.AesGcm`, builds only those and what they import, translating
 # the families `admin/lean-translations` selects from their imports, or none
@@ -97,7 +102,7 @@
 # vector checks the host cannot run and exits nonzero after everything else
 # passes. On a native Windows x86_64 host, in Git for Windows' bash, it runs
 # itself through `admin/windows-shell`, which provides what the `prove` shell
-# does, and runs `lean`, `dalek`, `quotes`, `spec-tests`, and `spec-server`,
+# does, and runs `lean`, `dalek`, `quotes`, `spec-tests`, `spec-server`, and `model-check`,
 # but not HOL Light, `cosim`, `vg`, or `bytes`. Like aarch64 macOS, it
 # computes no result key, which only the prove workflow on Linux reads.
 set -euo pipefail
@@ -107,7 +112,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
 fast=
 if [[ ${1:-} == --fast ]]; then
     fast=1
@@ -145,7 +150,7 @@ lean)
         exit 2
     fi
     ;;
-external-kernels | spec-tests | spec-server)
+external-kernels | spec-tests | spec-server | model-check)
     # The spec tests' settings come from the environment, as `spec_tests` says.
     if [[ $# -gt 1 ]]; then
         echo "$usage" >&2
@@ -189,8 +194,8 @@ if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
     echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
     exit 1
 fi
-if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server)$ ]]; then
-    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, and spec-server" >&2
+if [[ -n ${RIND_WINDOWS_SHELL:-} && ! $only =~ ^(lean|dalek|quotes|spec-tests|spec-server|model-check)$ ]]; then
+    echo "admin/prove: ${only:-a run of everything} needs Linux or macOS; Windows runs lean, dalek, quotes, spec-tests, spec-server, and model-check" >&2
     exit 2
 fi
 # A binary linked elsewhere, which only `spec-tests` takes, so a full run
@@ -223,6 +228,9 @@ if [[ $only == external-kernels && -n ${RIND_NANODA_BIN:-} ]]; then
     RIND_NANODA_BIN=$(realpath -e "$RIND_NANODA_BIN")
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ -z $only || ($only == lean && ${#modules[@]} -eq 0) ]]; then
+    lean_inputs=$(python3 admin/lean_dependencies.py --inputs)
+fi
 # The Lean and key checks verify the quotes without fetching upstream.
 # The bytes check also compares their source excerpts to the Git objects.
 if [[ -z $only || $only == lean || $only == quotes ]]; then
@@ -246,6 +254,21 @@ skipped=()
 if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
     skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
 fi
+# cake_lpr, which checks `bv_decide`'s certificates, for the runs that do:
+# Linux has it in the prove and vg shells, so its absence there fails at once;
+# elsewhere the run names the check as not run at its end. Kept apart from
+# `skipped`, which also decides whether the intrinsic vectors run.
+bv_lrat=1
+if [[ -z $key_only && (-z $only || ($only == vg && $(uname -m) == aarch64) ||
+    ($only == lean && (${#modules[@]} -eq 0 || ${modules[*]} == ArmPilot))) ]] &&
+    ! command -v cake_lpr >/dev/null; then
+    if [[ $(uname -s) == Linux ]]; then
+        echo "admin/prove: no cake_lpr on PATH; run in the flake's prove or vg shell, which pin it" >&2
+        exit 1
+    fi
+    bv_lrat=
+fi
+bv_lrat_skipped="the bv_decide LRAT certificates (flake.nix builds cake_lpr only for Linux)"
 if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
     echo "admin/prove: no key for a host that cannot run ${skipped[*]}" >&2
     exit 1
@@ -776,8 +799,7 @@ aeneas_cached() {
 # `result_hash` computes it. The workflow saves it once the check passes on
 # main; main's nightly and dispatched runs read no cached result. A push to
 # main skips a check whose key main saved, and a release publishes only once
-# that push's run passed (sh/release-proved.sh). No job checks `lean` until a
-# self-hosted runner can, so nothing reads its key yet.
+# that push's run passed (sh/release-proved.sh).
 result_key() {
     local name=$1
     shift
@@ -1808,6 +1830,16 @@ lake_build() (
     lake build "$@"
 )
 
+# The raw binary disassembler uses GNU binutils' native x86 target.
+kraken_bytes() {
+    if [[ $(uname -sm) == "Linux x86_64" ]]; then
+        lake_build +Cosim.ProgsX86_64Roots +AvxIfma.Progs +Cosim.RindX86_64 +Kraken.X64.Parser
+        lake env lean --run Foundations/Isa/X86_64.lean
+    else
+        echo "admin/prove: skipped Kraken encoding and rejection checks (require Linux x86_64)" >&2
+    fi
+}
+
 # Fetches Mathlib and Aeneas for the Lean proofs, from `proofs/`. Mathlib's
 # cache unpacks a copy into each checkout, so take Mathlib and Aeneas from
 # Lake's artifact cache, which `lakefile.toml` turns on, when another checkout
@@ -2003,7 +2035,28 @@ LEAN
     if ((memory_gib < 14)); then
         echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB budget (admin/memory-budget, less an eighth); it runs anyway and may be killed" >&2
     fi
-    lake env lean -j "$workers" --run ../admin/kernel-replay.lean --allowed-axioms=allowed-axioms.jsonl --check-unused "@$dir/modules"
+    python3 ../admin/test-lean-dependencies
+    # Publish the graph only once every group has passed replay.
+    mkdir "$dir/pending"
+    lake env lean -j "$workers" --run ../admin/kernel-replay.lean --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "@$dir/modules"
+    mv "$dir/pending" "$dir/dependencies"
+}
+
+# Checks the LRAT certificate behind each `bv_decide` axiom of the modules the
+# file `$2` names with cake_lpr, in `$1`, from the Lake workspace that built
+# them, as `admin/check-bv-lrat` describes. Each extraction imports one
+# module's closure, as the replay's environment does (2.2 GiB with Mathlib),
+# and bit-blasts its obligations, so until a run measures them, run as many
+# as fit at 3 GiB each past a 3 GiB base. The same cap then bounds the
+# cake_lpr runs, whose heap and stack `admin/check-bv-lrat` limits to 3 GiB
+# together. Where this host has no cake_lpr, it says so, and the run names the
+# check as not run at its end.
+bv_lrat_check() {
+    if [[ -z $bv_lrat ]]; then
+        echo "admin/prove: no cake_lpr on this host, so $bv_lrat_skipped are not checked" >&2
+        return
+    fi
+    "$root/admin/check-bv-lrat" -j "$(jobs_fitting 3 3)" "$1" "$2"
 }
 
 # Weekly independent check. Only Rind declarations are roots. Exclude the
@@ -2015,8 +2068,14 @@ external_kernels() (
         export RIND_NANODA_BIN=$package/bin/nanoda_bin
     fi
     export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11)}}
+    package=$(nix build --no-link --print-out-paths .#con-leche-src)
+    cmp proofs/lean-toolchain "$package/lean-toolchain"
     rm -rf "$dir"
     mkdir -p "$dir/export"
+    cp -R "$package" "$dir/con-leche"
+    chmod -R u+w "$dir/con-leche"
+    (cd "$dir/con-leche" && lake build con-leche)
+    export RIND_CON_LECHE_BIN=$dir/con-leche/.lake/build/bin/con-leche
     cd proofs
     lean_deps
     lake query --text Rind:modules >"$dir/roots"
@@ -2044,19 +2103,27 @@ PYTHON
     lake env ../admin/external-kernels "$dir/export"
 )
 
-# Links `spec-server` and checks that the driver tests each executable model
-# of `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` it holds. Takes Lake's
-# lock so the caller can use the executable until it releases it.
-spec_server_build() {
+# Keep Lake locked until the caller finishes with the audited executable.
+# Only spec-server runs the core models and checks their registration.
+server_build() {
+    local target=$1 module=$2 translations
+    if [[ $target == spec-server ]]; then
+        translations=$(admin/lean-translations "$module")
+        if [[ -n $translations ]]; then
+            echo "admin/prove: move translated dependencies to model-check: $translations" >&2
+            exit 1
+        fi
+    fi
     hold lake
     (
         cd proofs
         lean_deps
         # Its import closure leaves out the proofs whose checks set
         # `lake_build`'s memory floor, so it takes one job per CPU by default.
-        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build spec-server
-        olean_audit Rind.SpecTest.Server
+        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build "$target"
+        olean_audit "$module"
     )
+    [[ $target == spec-server ]] || return 0
     # It reads the models from the `.olean` files that build just wrote, which
     # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- --list-core-models |
@@ -2074,13 +2141,18 @@ spec_server_build() {
 # nightly, which runs every vector the driver's filters admit. Its `core`
 # section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
 # models with a Rust oracle built with `overflow-checks = true`, and needs no
-# Charon toolchain. `spec_server_build` checks that the driver registers each
-# executable model; `lean` checks where the models live.
+# Charon toolchain. `server_build` checks each
+# executable model is registered. `lean` checks where the models live.
 spec_tests() {
+    local target=$1
     local random=${SPEC_TESTS_RANDOM:-8} seed=${SPEC_TESTS_SEED:-1} full=() server=$spec_server
     [[ -z ${SPEC_TESTS_FULL:-} ]] || full=(full)
-    if [[ -z $server ]]; then
-        spec_server_build
+    if [[ $target == model-check ]]; then
+        server_build model-check Rind.SpecTest.ModelCheck
+        server=proofs/.lake/build/bin/model-check
+        local -x SPEC_TESTS_GROUP=models
+    elif [[ -z $server ]]; then
+        server_build spec-server Rind.SpecTest.Server
         server=proofs/.lake/build/bin/spec-server
     fi
     CARGO_TARGET_DIR=$PWD/target cargo run --release --locked -q -p spec-tests -- \
@@ -2677,8 +2749,8 @@ bytes() {
     hol_axioms
     release hol-axioms
 }
-# The pilot lives outside the root Lake default. Replay its whole local
-# import closure, including the VG and RindIsa definitions it relates.
+# GHASH imports the generated polynomial fold. Replay the pilot proofs
+# outside the root Lake default and check their bv_decide certificates.
 arm_pilot() (
     cd proofs/verified-garbage
     lake build ArmPilot
@@ -2687,11 +2759,16 @@ arm_pilot() (
     echo ArmPilot.Axioms >>"$modules"
     : >"$modules.allowed"
     lake env lean --run ../../admin/kernel-replay.lean --total "--allowed-axioms=$modules.allowed" "@$modules"
+    bv_lrat_check "$root/$out/arm-pilot-bv-lrat" "$modules"
 )
 
 if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only ]]; then
     hold lake
     arm_pilot
+    if [[ -z $bv_lrat ]]; then
+        echo "admin/prove: not run on this host: $bv_lrat_skipped" >&2
+        exit 1
+    fi
     exit 0
 fi
 
@@ -2728,13 +2805,16 @@ if [[ $only == session ]]; then
     session "$session_arch" "$session_file"
 fi
 if [[ $only == spec-tests ]]; then
-    spec_tests
-fi
-if [[ $only == spec-server ]]; then
-    spec_server_build
+    spec_tests spec-server
+    exit 0
+elif [[ $only == spec-server ]]; then
+    server_build spec-server Rind.SpecTest.Server
     release lake
-fi
-if [[ -n $only && $only != lean && $only != external-kernels ]]; then
+    exit 0
+elif [[ $only == model-check ]]; then
+    # Select only the translations imported by the executable models.
+    modules=(Rind.SpecTest.ModelCheck)
+elif [[ -n $only && $only != lean && $only != external-kernels ]]; then
     exit 0
 fi
 
@@ -2814,7 +2894,13 @@ ecdsa_items() {
         '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
         '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P521_SHA512_ASN1: VerificationAlgorithm' \
         '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
-        '    pub static P384_SHA384_FIXED: VerificationAlgorithm' '    pub static P521_SHA512_FIXED: VerificationAlgorithm'
+        '    pub static P384_SHA384_FIXED: VerificationAlgorithm' '    pub static P521_SHA512_FIXED: VerificationAlgorithm' \
+        '    pub static P256_SHA384_ASN1: VerificationAlgorithm' '    pub static P256_SHA512_ASN1: VerificationAlgorithm' \
+        '    pub static P384_SHA256_ASN1: VerificationAlgorithm' '    pub static P384_SHA512_ASN1: VerificationAlgorithm' \
+        '    pub static P521_SHA256_ASN1: VerificationAlgorithm' '    pub static P521_SHA384_ASN1: VerificationAlgorithm' \
+        '    pub static P256_SHA384_FIXED: VerificationAlgorithm' '    pub static P256_SHA512_FIXED: VerificationAlgorithm' \
+        '    pub static P384_SHA256_FIXED: VerificationAlgorithm' '    pub static P384_SHA512_FIXED: VerificationAlgorithm' \
+        '    pub static P521_SHA256_FIXED: VerificationAlgorithm' '    pub static P521_SHA384_FIXED: VerificationAlgorithm'
     items rind/src/high/sec1.rs 'pub(crate) type Decompress =' 'pub(crate) fn uncompressed<'
 }
 check_quote X86_64/EcdsaDispatch ecdsa_items
@@ -2848,6 +2934,7 @@ vg_rsa_items() {
     items rind/src/low/x86_64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
 }
 check_quote X86_64/VgRsa vg_rsa_items
+check_quote Aarch64/VgRsa items rind/src/low/aarch64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
 check_quote Aarch64/VgMlKem items rind/src/low/aarch64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn encaps_with('
 check_quote Aarch64/VgP256 items rind/src/low/aarch64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify('
 check_quote Aarch64/VgP384 items rind/src/low/aarch64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
@@ -2866,11 +2953,10 @@ check_quote X86_64/AesNohwModel items rind/src/low/generic/aes_nohw.rs \
     '    const fn splat(' '    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1]' \
     '    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1])'
 aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' '    fn power(self' \
-        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    fn mul_h(' '    pub(super) fn add_tail(' \
+    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
+        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
-        'fn byte_reverse(' 'fn load_be(' 'const BYTESWAP:'
-    items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys(&self)'
+        'fn load_be(' 'const BYTESWAP:'
     items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
         'const BYTESWAP:' 'const BYTESWAP_EPI64:'
     items rind/src/low/x86_64/ghash.rs 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' 'pub(crate) fn _mul_tail(' \
@@ -2949,18 +3035,14 @@ check_quote Aarch64/Aes/TypesExternal items rind/src/low/aarch64/aes_gcm_vg.rs '
 check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 aarch64_mlkem_assembly_external_items() {
     items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
-    items <(sed -n '/^\/\/\/ The four-way scalar\/SHA3-NEON hybrid/,$p' rind/src/low/mod.rs) \
+    items <(sed -n '/^\/\/\/ Both Apple/,$p' rind/src/low/mod.rs) \
         'pub(crate) fn mlkem_keygen_interleaves('
 }
 check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
-sha256x4_items() {
-    items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
-    items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
-}
-check_quote Aarch64/Sha256x4Model sha256x4_items
+check_quote Aarch64/Sha256x4Model items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
 # ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
 # `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
 # `GAMMA2`s divide.
@@ -2972,7 +3054,7 @@ check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
-    'fn compress(' 'fn transpose(' 'const K:'
+    'fn compress('
 check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
     'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
     'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
@@ -3020,8 +3102,7 @@ aarch64_neon_items() {
 check_quote Aarch64/NeonModel aarch64_neon_items
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn one_block(' '    fn eight_blocks(' \
-        'fn mul8(' 'fn _mul_h(' 'fn _mul8(' "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \
+        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" 'fn neon_add(' \
         'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' 'fn to_u128(' \
         'const GF128_POLY_HI:' 'const GF128_POLY_CARRY_MASK:'
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
@@ -3105,6 +3186,17 @@ gcm_stream_items() {
     items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
 }
 check_quote GcmStreamModel gcm_stream_items
+chacha_sealer_items() {
+    items rind/src/mid/chacha20poly1305.rs 'const MAX_LEN:' 'pub(crate) struct ChaCha20Poly1305Sealer<' \
+        "impl<'a> ChaCha20Poly1305Sealer<" 'fn chacha20(' 'fn padding('
+    items rind/src/low/x86_64/chacha20.rs '    pub(crate) fn cipher('
+    items rind/src/low/aarch64/chacha20.rs '    pub(crate) fn cipher('
+}
+check_quote ChaChaSealerModel chacha_sealer_items
+poly1305_driver_items() {
+    cat rind/src/low/{x86_64,aarch64}/poly1305.rs
+}
+check_quote Poly1305Drivers poly1305_driver_items
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'
@@ -3158,6 +3250,7 @@ check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::l
     'pub(in crate::low) fn ct_compare_16('
 check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
 check_quote Mcu/Poly1305Model items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
+check_quote Mcu/Rsa/FunsExternal items rind/src/low/ct.rs '        fn opaque_u32(mut v:'
 check_quote Mcu/Sha256IramModel items rind/src/low/portable/sha256_iram.rs 'struct RoundConstants(' \
     'impl RoundConstants {' 'struct Window(' 'impl Window {' 'struct Blocks<' "impl<'a> Blocks<'a> {"
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
@@ -3169,12 +3262,29 @@ rsa_items() {
         'type RsaVerify =' 'impl RsaScheme {' 'enum RsaVerification {' 'impl RsaVerification {' \
         'pub struct VerificationAlgorithm {' 'const fn verification(' 'const fn algorithm(' \
         'pub struct SigningAlgorithm {' 'const fn signing(' \
-        'const PKCS1_SHA256_SCHEME:' 'const PSS_SHA256_SCHEME:' 'pub(crate) const MIN_BITS:' \
+        'const PKCS1_SHA256_SCHEME:' 'const PKCS1_SHA384_SCHEME:' 'const PKCS1_SHA512_SCHEME:' \
+        'const PSS_SHA256_SCHEME:' 'const PSS_SHA384_SCHEME:' 'const PSS_SHA512_SCHEME:' \
+        'pub(crate) const MIN_BITS:' \
         'pub struct KeyPairComponents<B> {' \
         'pub struct PublicKey {' 'struct RsaPublicKeyDer(' 'type Pkcs1Der = low::WaitOnce' 'impl PublicKey {' \
         'pub struct Signature(' 'impl AsRef<[u8]> for Signature {' 'pub struct KeyPair {' 'impl KeyPair {' \
-        '    pub static PKCS1_SHA256: SigningAlgorithm' '    pub static PSS_SHA256: SigningAlgorithm' \
-        '    pub static PKCS1_SHA256: VerificationAlgorithm' '    pub static PSS_SHA256: VerificationAlgorithm'
+        '    pub static PKCS1_SHA256: SigningAlgorithm' \
+        '    pub static PKCS1_SHA384: SigningAlgorithm' \
+        '    pub static PKCS1_SHA512: SigningAlgorithm' \
+        '    pub static PSS_SHA256: SigningAlgorithm' \
+        '    pub static PSS_SHA384: SigningAlgorithm' \
+        '    pub static PSS_SHA512: SigningAlgorithm' \
+        '    pub static PKCS1_SHA256: VerificationAlgorithm' \
+        '    pub static PKCS1_SHA384: VerificationAlgorithm' \
+        '    pub static PKCS1_SHA512: VerificationAlgorithm' \
+        '    pub static PSS_SHA256: VerificationAlgorithm' \
+        '    pub static PSS_SHA384: VerificationAlgorithm' \
+        '    pub static PSS_SHA512: VerificationAlgorithm' \
+        'const fn sha1_verification(' \
+        '    pub static PSS_SHA256_ANY_SALT:' '    pub static PSS_SHA384_ANY_SALT:' \
+        '    pub static PSS_SHA512_ANY_SALT:' '        pub static PKCS1_SHA1:' \
+        '        pub static PKCS1_1024_SHA1:' '        pub static PKCS1_1024_SHA256:' \
+        '        pub static PKCS1_1024_SHA512:' '        pub static PKCS1_3072_SHA384:'
 }
 check_quote X86_64/RsaDispatch rsa_items
 oaep_items() {
@@ -3187,13 +3297,28 @@ oaep_items() {
     items rind/src/high/oaep.rs '    pub fn encrypt('
 }
 check_quote X86_64/RsaOaepApi oaep_items
+oaep_load_items() {
+    items rind/src/high/oaep.rs 'use super::signature::rsa::' '    pub fn generate(' \
+        '    pub fn from_pkcs8(' '    pub fn from_pkcs1(' '    fn new('
+    sed -n '/^impl EncryptingKey {/,/^}/p' rind/src/high/oaep.rs | items /dev/stdin '    pub fn from_pkcs1('
+    items rind/src/high/oaep.rs '    pub fn from_spki(' '    pub fn from_components(' '    fn checked('
+}
+check_quote X86_64/RsaOaepLoad oaep_load_items
+rsa_generate_items() {
+    items rind/src/high/rsa.rs '    pub(crate) fn generate(size: RsaKeySize)'
+    items rind/src/mid/rsa_priv.rs '    pub(crate) fn generate('
+    items rind/src/mid/rsa_key_size.rs 'pub enum RsaKeySize {' '    pub(crate) fn prime_bits('
+    items rind/src/mid/rsa_priv/generate.rs 'pub(super) fn generate_key(' 'fn random_prime(' 'fn random_prime_one('
+    items rind/src/low/posint.rs '    pub(crate) fn mod_inverse('
+}
+check_quote X86_64/RsaGenerate rsa_generate_items
 # The models' `Ops` hold nothing, since the quoted constructor builds the only
 # one; `Masker<C>` holds only the key, since the quoted `Masker::new` builds
 # each with `C::mask`; and a digest `Algorithm` is which static it is. That
 # holds while the quotes have every match of these: each mention of `Ops`,
 # each `Masker` literal, `impl` on `Masker`, and write to a `mask` field, which
 # only `quic.rs` can make, and each `Algorithm` the source builds. ECDSA's
-# keys are modelled for P-256 with SHA-256 and fixed-length signatures, which
+# keys are modelled by the curve, hash, and encoding that built them, which
 # holds while the quotes have each mention of `Key::` and `EcdsaKey::`, each
 # `Key` a clone builds, each `VerifyOps`, `EcdsaOps`, and `EcdsaPair` built,
 # which `parse` and `load` alone build, and each read of their `ops`. RSA's
@@ -3294,7 +3419,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `Key` and `Context`, which hold function pointers, are not.
 # On x86_64, RSA verification is translated from `high::rsa::VerifyingKey`,
 # the private key's loading and operation from `RsaPrivateKey::new` and
-# `RsaPrivateKey::private_op`, and SHA-256 signing and key loading from
+# `RsaPrivateKey::private_op`, and SHA-2 signing and key loading from
 # `high::rsa::SigningKey`, OAEP from `VerifyingKey::encrypt_oaep` and
 # `SigningKey::decrypt_oaep` over `pkcs1::encode_oaep` and `decode_oaep`.
 # `SigningKey`'s `private_components` and
@@ -3308,7 +3433,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # models the AVX2 gather. pyca/verified-garbage's AVX-512 IFMA public
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
-# `VgRsa.lean` proves. Its DER encoding is opaque too, its DER
+# `VgRsa.lean` proves. It translates public DER encoding on x86_64. Its DER
 # decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
 # `signature::rsa::PublicKey` and `KeyPair` above it. `RsaOaepApi.lean` models
 # OAEP's function pointers and buffer writes over the translated operations.
@@ -3641,7 +3766,7 @@ curves=(
     --include crate::low::p448::LIMBS
     --include 'crate::low::p448::_::ZERO'
     --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}'
-    --opaque crate::high::agreement::x448_from_pkcs8
+    --start-from crate::high::agreement::x448_from_pkcs8 --opaque crate::high::asn1::oid::id_X448
     --opaque crate::high::agreement::x448_to_pkcs8
     --start-from crate::high::agreement::x448_public_key
     --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve
@@ -3737,7 +3862,6 @@ rsa=(
     --start-from crate::high::rsa::VerifyingKey::from_components
     --start-from crate::high::rsa::VerifyingKey::from_pkcs1_der
     --start-from crate::high::rsa::VerifyingKey::from_spki_der
-    --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der
     --start-from crate::high::rsa::VerifyingKey::modulus_len_bits
     --start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha1
     --start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha256
@@ -3748,7 +3872,6 @@ rsa=(
     --start-from crate::high::rsa::VerifyingKey::verify_pss_sha512
     --opaque crate::high::rsa::pkcs1_components
     --opaque crate::high::rsa::spki_components
-    --opaque 'crate::high::rsa::_::to_pkcs1_der'
     --include crate::low::posint
     --include crate::low::ct::public_slice
 )
@@ -3808,6 +3931,12 @@ aes=(
     --start-from crate::mid::aes::Aes::header_protection_mask
 )
 chacha20=(
+    --include crate::low::generic::poly1305
+    --include crate::low::generic::poly1305_simd
+    --include crate::low::generic::blockwise
+    --start-from crate::low::generic::poly1305_simd::State::new
+    --start-from crate::low::generic::poly1305_simd::State::add_bytes
+    --start-from crate::low::generic::poly1305_simd::State::finish
     --include crate::mid::chacha20
     --include crate::mid::chacha20poly1305
     --include crate::mid::xchacha20poly1305
@@ -3862,6 +3991,12 @@ to_lean() {
     # See UPSTREAM.md, "Aeneas emits duplicate trait-clause fields".
     sed 's/^  utilByteArrayInst : mid\.util\.ByteArray Self_\([A-Za-z]*\)$/  utilByteArray\1Inst : mid.util.ByteArray Self_\1/' \
         "$lean/$subdir/Types.lean" >"$lean/Types.normalized.lean"
+    # Both Argon2 dispatch enums derive the same global instance name.
+    # Only pattern matches use the NEON enum. Keep its constructors and
+    # drop just its unused discriminant, as in extract_argon2.
+    if [[ $name == argon2neon ]]; then
+        sed -i '/^@\[discriminant isize\]$/{N;s/^@\[discriminant isize\]\ninductive low\.aarch64\.argon2\.Argon2Kernel where$/inductive low.aarch64.argon2.Argon2Kernel where/;}' "$lean/Types.normalized.lean"
+    fi
     install_lean "$lean/Types.normalized.lean" "proofs/$subdir/Types.lean"
     # armv7's translation alone carries `IterMut`'s `Iterator` impl, which
     # Lean refuses: its `next` is Aeneas's model, which returns a back
@@ -4404,10 +4539,8 @@ extract_kdf() {
 # the same Rust on every target, generic over no curve, and returns only
 # slices of its input, a `bool`, and errors, which mean the same in every
 # namespace, so one proof under `proofs/Rind/Der/` covers them all. Aeneas's
-# usize is of either width. The encoder, whose methods hold nested mutable
-# borrows, the encoded lengths, `Integer::new`, which only encoding calls, and
-# the `Debug` impls are opaque; no decoding calls them, and
-# `proofs/Rind/Der/{Types,Funs}External.lean` declare them. `low::ct` is opaque
+# usize is of either width. The encoding methods and `Debug` impls stay opaque here.
+# The x86_64 RSA translation includes the public key encoder. `low::ct` is opaque
 # too, since Aeneas writes the `==` passed to `into_public` as a `Prop`, and
 # `FunsExternal.lean` takes it at `bool`.
 extract_der() {
@@ -4437,8 +4570,6 @@ extract_der() {
         --start-from crate::high::asn1::oid::secp521r1 \
         --opaque crate::low \
         --opaque crate::high::asn1::Integer::new \
-        --opaque crate::high::asn1::Encoder \
-        --opaque 'crate::high::asn1::Encoder::_' \
         --opaque 'crate::high::asn1::_::encode' \
         --opaque 'crate::high::asn1::_::encode_with_tag' \
         --opaque 'crate::high::asn1::pkix::_::encode_with_tag' \
@@ -4571,6 +4702,10 @@ curve448=(
         --include crate::high::ed448
         --include crate::high::signature::ed448
         --start-from crate::high::signature::ed448::KeyPair::from_pkcs8
+        --start-from crate::high::signature::ed448::PublicKey::from_spki
+        --start-from crate::high::signature::ed448::PublicKey::verify
+        --opaque crate::high::asn1::Any
+        --opaque crate::high::spki::decode
         --include crate::low::p448::fiat::fiat_p448_tight_field_element
         --include crate::low::p448::fiat::fiat_p448_loose_field_element
         --include crate::low::p448::LIMBS
@@ -4637,7 +4772,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4700,10 +4835,15 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     exit 1
 fi
 
-# The AVX2 compression model calls the translated arithmetic helpers.
+# The NEON kernel uses the generic SHA-256 table, separate from AVX2's.
+translating extract aarch64 Sha256x4Ops --start-from crate::low::generic::sha256_k::K
+
+# The AVX2 compression model calls the translated transpose and arithmetic.
 # Extract them separately so FunsExternal can import the compression model
 # without a cycle through the callers in X86_64/Funs.
 translating extract x86_64 Sha256x8Ops \
+    --start-from crate::low::x86_64::sha256x8::transpose \
+    --start-from crate::low::x86_64::sha256x8::K \
     --start-from crate::low::x86_64::sha256x8::add \
     --start-from crate::low::x86_64::sha256x8::big_sigma0 \
     --start-from crate::low::x86_64::sha256x8::big_sigma1 \
@@ -4727,6 +4867,9 @@ x86_aes=(
     --opaque crate::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks
 )
 translating extract_family x86_64 X86_64 AesOps \
+    --include crate::low::x86_64::ghash::byte_reverse \
+    --start-from crate::low::x86_64::ghash::byte_reverse \
+    --start-from crate::low::x86_64::aes::HwKey::round_keys \
     "${x86_aes[@]}" \
     --include crate::low::generic::ctr \
     --start-from crate::low::x86_64::aes_ctr::apply \
@@ -4875,6 +5018,14 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include crate::low::x86_64::mont::karatsuba_mul \
     --include crate::low::x86_64::mont::karatsuba_sqr \
     --include crate::low::x86_64::mont::redc_8n \
+    --include crate::high::asn1 \
+    --opaque 'crate::high::asn1::_::fmt' \
+    --opaque 'crate::high::asn1::pkix::_::fmt' \
+    --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
+    --start-from crate::mid::rsa_priv::generate::candidate \
+    --start-from crate::mid::rsa_priv::generate::ordered \
+    --start-from crate::mid::rsa_priv::generate::finish \
+    --opaque 'crate::low::posint::_::mod_inverse' \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
     --start-from crate::high::rsa::SigningKey::from_components \
@@ -4883,7 +5034,11 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --start-from crate::high::rsa::SigningKey::public_key \
     --start-from crate::high::rsa::SigningKey::modulus_len_bytes \
     --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha512 \
     --start-from crate::high::rsa::SigningKey::sign_pss_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha512 \
     --include crate::low::ct \
     --opaque crate::low::ct::opaque_u32 \
     --opaque crate::low::ct::opaque_u64 \
@@ -4909,6 +5064,12 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsaz::_::check' \
     --include crate::low::x86_64::rsaz_avx512::RsazAvx512 \
     --include 'crate::low::x86_64::rsaz_avx512::_::check'
+# aarch64's verification: `posint` over the target's `bn_mul_mont` products,
+# with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
+# call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
+translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
+    --include crate::low::aarch64::rsa_vg::Precompute \
+    --include 'crate::low::aarch64::rsa_vg::_::check'
 # Charon matches inherent methods here by name across impls. Only the
 # Schedule methods have the _blocks suffix, so NohwKey stays translated.
 translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
@@ -4933,7 +5094,6 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque 'crate::low::x86_64::ghash::_::add' \
     --opaque 'crate::low::x86_64::ghash::_::add_by' \
     --opaque 'crate::low::x86_64::ghash::_::add_tail' \
-    --opaque 'crate::low::x86_64::ghash::_::mul_h' \
     --opaque 'crate::low::x86_64::ghash::_::tag' \
     --opaque 'crate::low::x86_64::ghash::_::xi' \
     --opaque 'crate::low::x86_64::ghash::_::set_xi' \
@@ -4952,8 +5112,6 @@ translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" \
     --include crate::low::x86_64::chacha20poly1305::seal \
     --include crate::low::x86_64::chacha20poly1305::open \
     --include crate::low::generic::chacha20poly1305 \
-    --include crate::low::generic::poly1305 \
-    --include crate::low::generic::blockwise \
     --include crate::low::x86_64::chacha20 \
     --opaque crate::low::x86_64::chacha20::VgState \
     --opaque 'crate::low::x86_64::chacha20::_::uninit' \
@@ -4980,7 +5138,7 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
     --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
     --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
-    --opaque 'crate::low::aarch64::ghash::_::add' \
+    --opaque crate::low::aarch64::ghash::neon_add \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
@@ -5300,7 +5458,9 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
 # that module's Rust fallbacks for its Xtensa `asm!`.
 # `proofs/Rind/Mcu/Sha256IramModel.lean` models the window and the two raw
 # pointer cursors it leaves opaque. Force the 26-bit Poly1305 and translate
-# the 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
+# the 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers,
+# and the signature API's `Buffer`, which RSA's key loading writes its
+# encoding into, as the portable copy of `SignatureBuffer.lean` models.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${quic[@]}" --start-from crate::high::asn1::ObjectId \
     --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}' \
@@ -5329,8 +5489,25 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --include crate::low::generic::sha512::K \
     --include crate::low::generic::sha512_rolled \
     --opaque crate::mid::sha3 \
+    --start-from crate::high::signature::Buffer::new \
+    --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::error::Error --start-from crate::low::ct::into_public
 CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
+# RSA verification on the 32-bit limbs wasm32 and the MCUs run, with the
+# word routines' 32-bit-pointer bodies, and no `rind_lazy_der`, so loading a
+# key encodes its PKCS#1 DER at once, with the encoder translated as
+# x86_64's is.
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Rsa "${rsa[@]}" \
+    --include crate::high::asn1 \
+    --opaque 'crate::high::asn1::_::fmt' \
+    --opaque 'crate::high::asn1::pkix::_::fmt' \
+    --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
+    --include crate::low::generic::rsa_vg \
+    --include crate::low::generic::bignum \
+    --include crate::low::portable::bignum_eq \
+    --include crate::low::generic::limb32::join \
+    --include crate::low::generic::limb32::limbs \
+    --include crate::low::generic::limb32::mont
 translated
 family_lean Portable Edwards
 family_lean Mcu Edwards
@@ -5341,7 +5518,9 @@ family_lean Aarch64 MlDsa
 family_lean X86_64 SlhDsa
 family_lean Aarch64 SlhDsa
 family_lean X86_64 Rsa
+family_lean Aarch64 Rsa
 family_lean Portable Rsa
+family_lean Mcu Rsa
 family_lean Armv7 Rsa
 family_lean X86_64 AesOps
 family_lean X86_64 Aes AesOps
@@ -5429,9 +5608,9 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
-    P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
+    P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     P448/FunsExternal Curve448Field Curve448/TypesExternal Curve448Scalar Curve448Tables X448 \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer Poly1305Scalar Poly1305Powers Poly1305Setup Poly1305Fold Poly1305Init Poly1305Kernel Poly1305Update Poly1305Finish Poly1305Unbounded ChaChaSealer ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -5440,6 +5619,11 @@ for file in Curve448/FunsExternal Curve448Points; do
     sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# aarch64 takes the shared DER, component loader and public key fixtures, over
+# its verification and loading theorems in `Rind.Aarch64.Rsa`.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
+    s/Rind\.X86_64\.PanicFree/Rind.Aarch64.Rsa/; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+    proofs/Rind/X86_64/RsaWitnesses.lean >proofs/Rind/Aarch64/RsaWitnesses.lean
 # Both Arm targets use the same generic CTR loop and tail.
 sed 's/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Funs/Aarch64.Aes.Funs/
     s/namespace rind.armv7/namespace rind.aarch64\nopen rind.aarch64.aes/; s/end rind.armv7/end rind.aarch64/' \
@@ -5711,7 +5895,7 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\.
 # translation includes only ChaCha20-Poly1305, so reject AES keys, and
 # translates no symmetric family, so the copies read the target's alone.
 sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
-    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d' \
+    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
     -e '/^The model departs from the Rust in four ways/c\
 The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
 the AES statics and fails on an AES key. The shared dispatch model also\
@@ -5721,21 +5905,44 @@ makes the following simplifications and adds no axiom.' \
     proofs/Rind/X86_64/AeadDispatch.lean >proofs/Rind/Mcu/AeadDispatch.lean
 sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
     proofs/Rind/X86_64/AeadVec.lean >proofs/Rind/Mcu/AeadVec.lean
-# Both targets use the same generic bignum routines and the verification
-# proofs over their own Montgomery products. Neither has x86_64's IFMA or
-# VG precomputation. Only the signing sections need SignatureBuffer here.
+# The three targets use the same generic bignum routines and the
+# verification proofs over their own Montgomery products. None has x86_64's
+# IFMA or VG precomputation. Only the signing sections need SignatureBuffer
+# here. ARMv7's and the MCU's word routines take the top-bit borrows of a
+# target without 64-bit pointers, as their copies of `Rsa/Borrow` prove.
+# The MCU proves `low::generic::mont` over 32-bit limbs with the 64-bit
+# proofs `admin/limb32-proof` rewrites, and its copies take the eager
+# PKCS#1 encoding of a target without `rind_lazy_der`: the `-- mcu:` lines
+# and `/- mcu: ... -/` spans in place of the `lazy DER` ones.
 sed 's/Portable/Armv7/g; s/portable/armv7/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Armv7/Bignum.lean
-sed 's/X86_64/Portable/g; s/x86_64/portable/g' proofs/Rind/X86_64/SignatureBuffer.lean >proofs/Rind/Portable/SignatureBuffer.lean
-for dir in Portable Armv7; do
-    extra=()
-    if [[ $dir == Portable ]]; then
+sed 's/Portable/Mcu/g; s/portable/mcu/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Mcu/Bignum.lean
+sed 's/Armv7/Mcu/g; s/armv7/mcu/g' proofs/Rind/Armv7/Rsa/Borrow.lean >proofs/Rind/Mcu/Rsa/Borrow.lean
+admin/limb32-proof proofs/Rind/Portable/Mont.lean proofs/Rind/Mcu/Mont.lean
+for dir in Portable Mcu; do
+    sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+done
+for dir in Portable Armv7 Mcu; do
+    extra=() der=()
+    if [[ $dir != Armv7 ]]; then
         extra+=(RsaWitnesses)
     fi
+    if [[ $dir == Mcu ]]; then
+        der=(-e '/^ *-- BEGIN lazy DER$/,/^ *-- END lazy DER$/d' -e 's/^\( *\)-- mcu:\( \|$\)/\1/'
+            -e 's|/- mcu: \([^/]*\) -/|\1|g' -e 's/Rind\.X86_64\.PanicFree$/Rind.X86_64.RsaPanicFree/')
+    fi
     for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
-        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- portable: /\1/' \
+        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
             -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
+done
+# aarch64's verification is x86_64's over its own `bn_mul_mont` products,
+# with pyca/verified-garbage's `R² mod n` on every CPU, so it keeps the
+# sections marked `rsa_vg` and takes the lines marked as its own.
+for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch; do
+    sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
+        -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # ARMv7 takes the shared DER and component loader fixtures. Its Montgomery
 # contracts and 32-bit slice bounds are checked in Armv7/Rsa/Axioms.
@@ -5764,7 +5971,7 @@ for file in DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispa
         s|/- armv7: \([^/]*\) -/|\1|g
         s/Rind\.Armv7\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Armv7./g
         s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
-        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d
+        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d
         /^open rind\.armv7\.\(symmetric\|aes\|chacha20\)\>/d
         /^open /s/ rind\.armv7\.\(curve25519\|curves\)\>//g
         s/rind\.armv7\.\(symmetric\|aes\|chacha20\)\>/rind.armv7/g' \
@@ -5788,12 +5995,13 @@ sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.p
 # The generic backend never enters verified-garbage. Its field arithmetic
 # takes reduced operands and its variable-base multiplication uses the
 # same Rust affine conversion as x86_64's generator multiplication.
-for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey; do
+for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey EcdsaPanicFree; do
     sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^-- BEGIN assembly$/,/^-- END assembly$/d
         /^-- BEGIN product bound$/,/^-- END product bound$/d
         /^-- BEGIN square bound$/,/^-- END square bound$/d
         s/^  -- armv7: /  /
+        s|/- armv7: \([^/]*\) -/|\1|g
         s/ (hvg : RunsP256)//g; s/ (hvg : RunsP384)//g; s/ hvg / /g
         s/X86_64/Armv7/g; s/x86_64/armv7/g
         s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
@@ -6021,7 +6229,7 @@ verification algorithms share the public addition proof in `Nist.P521.PublicSum`
 # A single ECDSA message must also fit armv7's borrowed SHA-2 slice.
 sed -i 's/msg.length ≤ maxInput/msg.length ≤ min maxInput (2 ^ 32 - 1)/g
     s/\.hash_spec msg hm$/.hash_spec msg (le_min_iff.mp hm).1 (by have := (le_min_iff.mp hm).2; omega)/' \
-    proofs/Rind/Armv7/{P256Signature,P384Signature,P521Signature,EcdsaPublicKey}.lean
+    proofs/Rind/Armv7/{P256Signature,P384Signature,P521Signature,EcdsaPublicKey,EcdsaPanicFree}.lean
 # Both targets use the 43-row table. ARMv7's low proof requires the
 # scalar bound already available at the shared mid-level interface.
 sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g
@@ -6307,6 +6515,10 @@ if [[ $only == external-kernels ]]; then
     external_kernels
     exit 0
 fi
+if [[ $only == model-check ]]; then
+    spec_tests model-check
+    exit 0
+fi
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # A scoped run builds its modules and stops: the checks below are the whole
 # `lean`'s, and its key names a build of every module.
@@ -6316,6 +6528,9 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     lean_deps
     # Lake resolves a bare target name as a library before looking for a module.
     lake_build "${modules[@]/#/+}"
+    if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then
+        kraken_bytes
+    fi
     echo "admin/prove: built ${modules[*]} alone, which is not a pass of lean" >&2
     exit 0
 fi
@@ -6377,16 +6592,34 @@ rind_isa
 {
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
     grep '^curve25519-dalek = ' rind/Cargo.toml
-} >"$out/dalek.lock"
+} >"$out/dalek-inputs"
 # A host that skipped the vectors or ran on Windows has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
+    mkdir -p "$out/keys"
+    python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/prove admin/limb32-proof admin/prove-bytes admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
-        rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
-        admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek.lock"
+        rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/hol-axioms{,-x86_64,-aarch64}.toml admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+    # Keep the normalized translation key independent of the offline source
+    # fingerprint. Reuse only the last complete replay in this checkout.
+    # The CI pass includes offline freshness, even on a normalized cache hit.
+    printf '%s\n' "$lean_inputs" >"$out/lean-inputs"
+    files_hash "$out/lean-normalized" benchmarks/lean-proofs.json "$out/lean-inputs" | sha256sum |
+        sed 's/^\([0-9a-f]*\) .*/lean-\1/' >"$out/keys/lean"
+    [[ -z $key_only ]] || cat "$out/keys/lean" >&3
 fi
 [[ -z $key_only ]] || exit 0
+if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean ]]; then
+    if [[ -n ${RIND_WINDOWS_SHELL:-} || ${#skipped[@]} -gt 0 || -z $bv_lrat ]] ||
+        ! files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" | cmp - "$out/kernel-replay/checked"; then
+        echo "admin/prove: no matching local replay, run admin/prove lean" >&2
+        exit 1
+    fi
+    python3 admin/lean_dependencies.py "$out/kernel-replay/dependencies" "$lean_inputs"
+    exit 0
+fi
 
 dalek
 hold lake
@@ -6396,6 +6629,7 @@ cd proofs
 ../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2
 lake_build
+kraken_bytes
 ../admin/spec-tests/check-core-models placement
 # The generation reads the proofs the build just checked, using the drivers
 # emitted before `result_key lean`. Compare the output even when Lake reused
@@ -6411,7 +6645,7 @@ if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/te
     ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
-    ! grep -qF 'machine observation changed:' "../$out/assembly-axioms/test.log" ||
+    [[ $(grep -cF 'error: machine observation changed:' "../$out/assembly-axioms/test.log") != 2 ]] ||
     ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'constant-time claim uses a different machine execution or precondition' "../$out/assembly-axioms/test.log" ||
@@ -6437,7 +6671,8 @@ for axiom_arch in Aarch64 X86_64; do
     while IFS= read -r -d '' axiom_file; do
         { IFS= read -r axiom_module && IFS= read -r axiom_header; } <"$axiom_file" || continue
         [[ $axiom_module == module &&
-            $axiom_header == '-- Generated by admin/prove from the Lean assembly theorem '* ]] || continue
+            ( $axiom_header == '-- Generated by admin/prove from the Lean assembly theorem '* ||
+              $axiom_header == '-- Generated by admin/assembly-wrapper-bindings from Rust operands.' ) ]] || continue
         install -D -- "$axiom_file" "$axiom_snapshot/${axiom_file#"$axiom_committed/"}"
     done < <(find "$axiom_committed" -type f -name '*.lean' -print0)
     diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
@@ -6458,18 +6693,31 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
 fi
 echo "admin/prove: replaying Lean declarations" >&2
 kernel_replay
+echo "admin/prove: checking bv_decide's LRAT certificates with cake_lpr" >&2
+bv_lrat_check "../$out/bv-lrat" "../$out/kernel-replay/modules"
 echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
 olean_audit_fixtures
 # The modules the kernel replay checked, `Rind` and its repository imports.
 lake env lean --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@../$out/kernel-replay/modules"
 cd ..
+# A stale summary fails the run at its end, after the spec tests still run.
+summary_failed=
+if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 ]]; then
+    if [[ -z ${RIND_WINDOWS_SHELL:-} ]]; then
+        files_hash "$out/lean-normalized" "$out/kernel-replay/dependencies" >"$out/kernel-replay/receipt"
+    fi
+    python3 admin/lean_dependencies.py "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
+fi
 release lake
 # The workflow's `spec-server-build` job links the server once. Its
 # `spec-tests` rows run that binary through `SPEC_TESTS_SERVER`.
 if [[ -z $only ]]; then
-    spec_tests
+    spec_tests spec-server
+    spec_tests model-check
 fi
+[[ -n $bv_lrat ]] || skipped+=("$bv_lrat_skipped")
 if [[ ${#skipped[@]} -gt 0 ]]; then
     printf 'admin/prove: not run on this host: %s\n' "${skipped[@]}" >&2
     exit 1
 fi
+[[ -z $summary_failed ]] || exit 1

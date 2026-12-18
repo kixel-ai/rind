@@ -58,7 +58,7 @@ fn decode(input: &mut impl Read) -> io::Result<String> {
     match kind {
         0 if !refused => Ok(line.to_owned()),
         1 if refused => Ok(line.to_owned()),
-        2 => Err(invalid(format!("spec-server rejected the request: {line}"))),
+        2 => Err(invalid(format!("Lean server rejected the request: {line}"))),
         _ => Err(invalid(format!("invalid reply kind {kind} for {line:?}"))),
     }
 }
@@ -71,7 +71,7 @@ pub struct Server {
 }
 
 impl Server {
-    /// Launches the compiled spec-server with piped input and output.
+    /// Launches the compiled Lean server with piped input and output.
     pub fn start(path: &Path) -> io::Result<Self> {
         let mut child = Command::new(path)
             .arg("--binary")
@@ -119,9 +119,38 @@ impl Server {
             return Err(invalid("unexpected output after request stream ended"));
         }
         if !status.success() {
-            return Err(invalid(format!("spec-server exited with {status}")));
+            return Err(invalid(format!("Lean server exited with {status}")));
         }
         Ok(())
+    }
+}
+
+/// Both persistent oracles used by the same fuzz corpus.
+pub struct Oracles {
+    specs: Server,
+    models: Server,
+}
+
+impl Oracles {
+    /// Start both executables before processing any inputs.
+    pub fn start() -> Self {
+        let start = |var: &str| {
+            let path = std::env::var_os(var).unwrap_or_else(|| panic!("set {var}"));
+            Server::start(Path::new(&path)).unwrap_or_else(|e| panic!("{var} {path:?}: {e}"))
+        };
+        Self {
+            specs: start("SPEC_FUZZ_SERVER"),
+            models: start("SPEC_FUZZ_MODELS"),
+        }
+    }
+
+    /// Route requests by the same registry as the vector driver.
+    pub fn ask(&mut self, words: &[&str]) -> String {
+        if spec_tests::is_model(words[0]) {
+            self.models.ask(words)
+        } else {
+            self.specs.ask(words)
+        }
     }
 }
 

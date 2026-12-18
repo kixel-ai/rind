@@ -12,7 +12,9 @@
 #   `Quot.sound`), one `bv_decide` adds for a certificate, or an exact name
 #   in proofs/allowed-axioms.jsonl. Always reject `sorryAx`;
 # - `nanoda_bin` from the fork accepts it, allowing only the axioms it holds
-#   that the audit admits.
+#   that the audit admits;
+# - con-leche accepts the same export in verified mode whenever the audit
+#   finds only Lean's standard axioms, including when there are none.
 #
 # `--fixtures`, with `KernelReplayFixture` and `ExternalKernelFixture` on
 # LEAN_PATH, checks rejection of unchecked theorems and unpermitted
@@ -222,20 +224,25 @@ def run(label, argv, stdin=None, stdout=None):
     return returncode, output
 
 
+# Install these before Nat.land even in isolated equation lemmas and
+# resource-limit splits. See UPSTREAM.md, "con-leche export order and axioms".
+NAT_PRELUDE = ("Nat.ble", "Nat.sub", "Nat.mul")
+
+
 def arg_budget(modules):
     """How many bytes of root names fit on `leanexport`'s command line after
     `modules`, with half the room left for the environment to grow."""
     budget = (os.sysconf("SC_ARG_MAX") - sum(len(k) + len(v) + 2 for k, v in os.environ.items())) // 2
-    return budget - sum(len(m) + 1 for m in modules) - 64
+    return budget - sum(len(m) + 1 for m in (*modules, *NAT_PRELUDE)) - 64
 
 
 class ExportFailed(Exception):
     """`leanexport` failed other than at a resource limit."""
 
 
-def export(modules, roots, path):
+def export(modules, roots, path, *, prelude=NAT_PRELUDE):
     """Exports `roots` of `modules`, which fit one command line, to `path`."""
-    args = ["leanexport", *modules, "--", *roots]
+    args = ["leanexport", *modules, "--", *prelude, *roots]
     with open(path, "wb") as f:
         status, text = run(f"leanexport {path.name} ({len(roots)} roots)", args, stdout=f)
     if status != 0:
@@ -337,6 +344,15 @@ def nanoda(path, permitted, label):
 NANODA_OK = re.compile(r"^Checked [1-9][0-9]* declarations with no errors$", re.M)
 
 
+CON_LECHE_OK = re.compile(r"^con-leche: accepted [1-9][0-9]* declarations \(--verified\)$", re.M)
+
+
+def con_leche(path):
+    # One worker per hardware thread exceeds 8 GiB on the AES tables even
+    # after splitting. Use the pool measured in admin/kernel-bench.
+    return run(f"con-leche {path.name}", [os.environ["RIND_CON_LECHE_BIN"], "--jobs=4", "--", path])
+
+
 def batch_size():
     text = os.environ.get("RIND_PROVE_EXTERNAL_KERNELS_BATCH") or "2000"
     if not text.isdigit() or int(text) < 1:
@@ -390,6 +406,11 @@ class Group:
             if status != 0 or not NANODA_OK.search(text):
                 sys.stderr.write(text[-4000:])
                 self.failures.append(f"nanoda_bin did not accept {path.name}")
+            if axioms <= STANDARD:
+                status, text = con_leche(path)
+                if status != 0 or not CON_LECHE_OK.search(text):
+                    sys.stderr.write(text[-4000:])
+                    self.failures.append(f"con-leche did not accept {path.name}")
             return
         except ResourceLimit as e:
             stopped = str(e)
@@ -454,9 +475,9 @@ def without(path, name):
     return out
 
 
-def fixture(dir, module, decl):
+def fixture(dir, module, decl, *, prelude=NAT_PRELUDE):
     path = pathlib.Path(dir) / f"{decl}.ndjson"
-    export([module], [decl], path)
+    export([module], [decl], path, prelude=prelude)
     return path
 
 
@@ -488,7 +509,13 @@ def fixtures(dir):
     expect(certificates and axioms - STANDARD == certificates, "the audit recognizes a real bv_decide certificate")
     unchecked = fixture(dir, "KernelReplayFixture", "unchecked")
     nanoda_rejects(unchecked, "unchecked", STANDARD)
+    status, text = con_leche(unchecked)
+    expect(status == 1 and "type mismatch in theorem unchecked" in text, "con-leche rejects unchecked", text)
+    status, text = con_leche(without(unchecked, ("unchecked",)))
+    expect(status == 0 and CON_LECHE_OK.search(text), "con-leche accepts the control without unchecked", text)
     clean = fixture(dir, "ExternalKernelFixture", "_private.ExternalKernelFixture.0.clean")
+    status, text = con_leche(clean)
+    expect(status == 0 and CON_LECHE_OK.search(text), "con-leche accepts the clean theorem", text)
     status, text = nanoda(clean, STANDARD, "clean")
     expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the clean theorem", text)
     pin = STANDARD | {("pinnedAssumption",)}
@@ -504,8 +531,8 @@ def fixtures(dir):
 def main():
     global NANODA_BIN
     NANODA_BIN = os.environ.get("RIND_NANODA_BIN")
-    if not NANODA_BIN:
-        raise SystemExit("external-kernels: set RIND_NANODA_BIN or run admin/prove external-kernels")
+    if not NANODA_BIN or not os.environ.get("RIND_CON_LECHE_BIN"):
+        raise SystemExit("external-kernels: run admin/prove external-kernels to supply both checker binaries")
     require_cap()
     toolchain = subprocess.run(["lean", "--print-prefix"], check=True, capture_output=True, text=True).stdout.strip()
     # `leanexport` runs the `lean` on PATH, which must be this toolchain's.
@@ -546,7 +573,7 @@ def main():
         for f in failures:
             log(f"  {f}")
         return 1
-    log(f"nanoda accepted all {len(groups)} groups")
+    log(f"nanoda accepted all {len(groups)} groups and con-leche accepted every standard-axiom export")
     return 0
 
 

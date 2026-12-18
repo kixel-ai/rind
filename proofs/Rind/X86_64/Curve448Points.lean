@@ -634,9 +634,9 @@ theorem array_index_mut_range_to_spec {α : Type} {N : Usize} (a : Std.Array α 
   have hmin : min t.val.length a.val.length = hi.val := by omega
   rw [hmin, Nat.zero_add, List.take_of_length_le (show t.val.length ≤ hi.val by omega)]
 
-private theorem compress_bytes_leNat (y_bytes : Array U8 56#usize) (b : Bool) (i1v : U8)
-    (hi1 : i1v.val = ((core.convert.num.FromU8Bool.from b).val <<< 7) % U8.size) :
-    leNat ((y_bytes.val ++ [0#u8]).set 56 i1v) = 2 ^ 455 * (if b then 1 else 0) + leNat y_bytes.val := by
+private theorem compress_bytes_leNat (y_bytes : Array U8 56#usize) (n : Nat) (i1v : U8)
+    (hi1 : i1v.val = 128 * n) :
+    leNat ((y_bytes.val ++ [0#u8]).set 56 i1v) = 2 ^ 455 * n + leNat y_bytes.val := by
   have hlen : y_bytes.val.length = 56 := y_bytes.property
   have hset : (y_bytes.val ++ [0#u8]).set 56 i1v = y_bytes.val ++ [i1v] := by
     apply List.ext_getElem (by simp [hlen])
@@ -647,15 +647,37 @@ private theorem compress_bytes_leNat (y_bytes : Array U8 56#usize) (b : Bool) (i
       subst hk56
       rw [List.getElem_set_self, List.getElem_append_right (by omega)]
       simp [hlen]
-  rw [hset, leNat_append, leNat_cons, leNat_nil, mul_zero, add_zero, hlen]
-  have hi_v : (core.convert.num.FromU8Bool.from b).val = if b then 1 else 0 := by cases b <;> rfl
-  have hi1_v : i1v.val = 128 * (if b then 1 else 0) := by
-    have hsz : U8.size = 256 := by scalar_tac
-    rw [hi1, Nat.shiftLeft_eq, hsz, hi_v]
-    cases b <;> norm_num
-  rw [hi1_v]
+  rw [hset, leNat_append, leNat_cons, leNat_nil, mul_zero, add_zero, hlen, hi1]
   have hpow : (2 ^ (8 * 56) : Nat) * 128 = 2 ^ 455 := by norm_num
-  cases b <;> simp only [↓reduceIte, Bool.false_eq_true, mul_one, mul_zero, add_zero] <;> linarith [hpow]
+  rw [← mul_assoc, hpow, add_comm]
+
+/-- The sign byte holds `x`'s canonical parity in bit 7. `ct::opaque` is the value itself. -/
+@[step]
+theorem sign_byte_spec (x : Fe) (hx : FeTight x) :
+    sign_byte x ⦃ b => b.val = 128 * ((feVal x).val % 2) ⦄ := by
+  unfold sign_byte low.ct.opaque U8.Insts.RindLowCtOpaque U8.Insts.RindLowCtOpaque.opaque
+  step with Field.encode_spec x hx as ⟨ba, hba_n, hba_z, hba_lt⟩
+  step as ⟨b0, hb0⟩
+  simp only [lift, bind_ok]
+  have hmod2 : leNat ba.val % 2 = b0.val % 2 := by
+    have hlen : ba.val.length = 56 := by simp
+    cases hlist : ba.val with
+    | nil => simp [hlist] at hlen
+    | cons y ys =>
+      have hy : b0 = y := by
+        have hget : (ba.val)[0]! = y := by rw [hlist]; rfl
+        have hb0' : b0 = (ba.val)[0]! := by rw [hb0]; simp
+        rw [hb0', hget]
+      rw [leNat_cons, hy]; omega
+  have hval : (feVal x).val = leNat ba.val := by
+    rw [← hba_z, ZMod.val_natCast, Nat.mod_eq_of_lt hba_lt]
+  have hand : (b0 &&& 1#u8).val = b0.val % 2 := by
+    simp only [UScalar.val_and]; exact Nat.and_two_pow_sub_one_eq_mod b0.val 1
+  step as ⟨r, hr⟩
+  have hsz : U8.size = 256 := by scalar_tac
+  have hr' : r.val = ((b0 &&& 1#u8).val <<< 7) % U8.size := by simpa [U8.size] using hr
+  rw [hr', hand, hval, hmod2, Nat.shiftLeft_eq, hsz]
+  omega
 
 @[step]
 theorem compress_untwisted_spec (x y z : Fe) (P : UntwPoint d448F) (hP : UntwProjRepr x y z P) :
@@ -673,8 +695,7 @@ theorem compress_untwisted_spec (x y z : Fe) (P : UntwPoint d448F) (hP : UntwPro
   have ha_slen : a.to_slice.length = 56 := by
     simp only [Slice.length, Array.val_to_slice, a.property]; scalar_tac
   step with copy_from_slice_spec core.marker.CopyU8 s a.to_slice (by omega) as ⟨s2, hs2⟩
-  step with Field.is_odd_spec ax hax_t as ⟨b, hb⟩
-  step as ⟨i1, hi1⟩
+  step with sign_byte_spec ax hax_t as ⟨i1, hi1⟩
   step as ⟨out2, hout2⟩
   have hax_eq : feVal ax = P.1.1 := by rw [hax_v, hinv_v, ← div_eq_mul_inv, hxv]
   have hay_eq : feVal ay = P.1.2 := by rw [hay_v, hinv_v, ← div_eq_mul_inv, hyv]
@@ -689,13 +710,7 @@ theorem compress_untwisted_spec (x y z : Fe) (P : UntwPoint d448F) (hP : UntwPro
     rw [hdrop]
   have hle : leNat out2.val = ed448Encode (ofUntwPoint P) := by
     rw [hout2, Std.Array.set_val_eq, hback_val, show (56#usize).val = 56 by rfl]
-    have h1 := compress_bytes_leNat a b i1 (by simpa [U8.size] using hi1)
-    rw [h1, ha_v, hay_eq, ed448Encode_ofUntwPoint, hb, hax_eq]
-    have hmod : P.1.1.val % 2 < 2 := Nat.mod_lt _ (by norm_num)
-    by_cases hp : P.1.1.val % 2 = 1
-    · simp [hp]
-    · have : P.1.1.val % 2 = 0 := by omega
-      simp [this]
+    rw [compress_bytes_leNat a _ i1 hi1, ha_v, hay_eq, ed448Encode_ofUntwPoint, hax_eq]
   exact ⟨hle, leBytesOf448_eq_of_leNat out2.val 57 _ out2.property hle⟩
 
 @[step]
@@ -715,8 +730,7 @@ theorem compress_untwisted_with_twisted_spec (x y z : Fe) (P : UntwPoint d448F) 
   have ha_slen : a.to_slice.length = 56 := by
     simp only [Slice.length, Array.val_to_slice, a.property]; scalar_tac
   step with copy_from_slice_spec core.marker.CopyU8 s a.to_slice (by omega) as ⟨s2, hs2⟩
-  step with Field.is_odd_spec ax hax_t as ⟨b, hb⟩
-  step as ⟨i1, hi1⟩
+  step with sign_byte_spec ax hax_t as ⟨i1, hi1⟩
   step as ⟨out2, hout2⟩
   have hax_eq : feVal ax = P.1.1 := by rw [hax_v, hinv_v, ← div_eq_mul_inv, hxv]
   have hay_eq : feVal ay = P.1.2 := by rw [hay_v, hinv_v, ← div_eq_mul_inv, hyv]
@@ -732,13 +746,7 @@ theorem compress_untwisted_with_twisted_spec (x y z : Fe) (P : UntwPoint d448F) 
     rw [hdrop]
   have hle : leNat out2.val = ed448Encode (ofUntwPoint P) := by
     rw [hout2, Std.Array.set_val_eq, hback_val, show (56#usize).val = 56 by rfl]
-    have h1 := compress_bytes_leNat a b i1 (by simpa [U8.size] using hi1)
-    rw [h1, ha_v, hay_eq, ed448Encode_ofUntwPoint, hb, hax_eq]
-    have hmod : P.1.1.val % 2 < 2 := Nat.mod_lt _ (by norm_num)
-    by_cases hp : P.1.1.val % 2 = 1
-    · simp [hp]
-    · have : P.1.1.val % 2 = 0 := by omega
-      simp [this]
+    rw [compress_bytes_leNat a _ i1 hi1, ha_v, hay_eq, ed448Encode_ofUntwPoint, hax_eq]
   exact ⟨hle, leBytesOf448_eq_of_leNat out2.val 57 _ out2.property hle, htw⟩
 
 /-! ### Decoding canonical Ed448 points and public keys -/

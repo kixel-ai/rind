@@ -20,17 +20,34 @@ OPEN = re.compile(
 NESTED = re.compile(r"/-|-/")
 # The rest of a string literal, up to the end of the text if nothing closes it.
 STRING = re.compile(r'[^"\\]*(?:\\.?[^"\\]*)*"?', re.S)
+# Lean.Parser.interpolatedStrFn alternates literal chunks with full Lean terms.
+# Recognize the macros used in the proof trees, including a simple location
+# argument to throwErrorAt. A longer identifier ending in s! is ordinary code.
+INTERPOLATED = re.compile(
+    rf"(?<![{ID_REST}.])(?:[sfm]!|println!|dbg_trace|throwError|throwErrorAt\s+\S+|trace\[[^\]]+\])\s*\Z"
+)
+CHUNK = re.compile(r'[^"\\{]*(?:\\.[^"\\{]*)*(["{]?)', re.S)
+TERM_OPEN = re.compile(OPEN.pattern + r"|[{}]")
+
+
+def starts_interpolation(out):
+    """Look past whitespace and masked comments between the macro and its quote."""
+    prefix = next((part for part in reversed(out) if not part.isspace()), "")
+    return INTERPOLATED.search(prefix) is not None
 
 
 def strip(src, *, elab=False):
-    """Mask comments, string literals, and escaped identifier text."""
+    """Mask comments, literal text and escaped names, retaining interpolated terms."""
     # No piece may be empty: the last one's end is the last character emitted.
     out = []
     n = len(src)
     copied = i = 0
+    # One brace depth per active interpolated term. Nested literals and
+    # comments consume their own braces before the term scanner sees them.
+    depths = []
     # Each step jumps to the next opening, since a step per character takes
     # seconds over every proof.
-    while opening := OPEN.search(src, i):
+    while opening := (TERM_OPEN if depths else OPEN).search(src, i):
         at, i = opening.span()
         token = opening[0]
         if token[0] in "r'":
@@ -61,10 +78,23 @@ def strip(src, *, elab=False):
             name = src[i : j if j >= 0 else n].encode().hex()
             out.append(f"«{name}»")
             i = n if j < 0 else j + 1
+        elif token == "{" or (token == "}" and depths[-1]):
+            depths[-1] += 1 if token == "{" else -1
+            out.append(token)
+        elif token == "}" or (token == '"' and starts_interpolation(out)):
+            if token == "}":
+                depths.pop()
+                out.append("}")
+            chunk = CHUNK.match(src, i)
+            i = chunk.end()
+            out.append('""')
+            if chunk[1] == "{":
+                depths.append(0)
+                out.append("{")
         elif token == '"':
             i = STRING.match(src, i).end()
             # Keep the first keyword of an elab command as an inert hex string
-            # for attributing unsafe terms. A string never contributes tokens.
+            # for attributing unsafe terms.
             keyword = ""
             if elab and re.match(r"^[ \t]*elab\s", src[src.rfind("\n", 0, at) + 1 : at]):
                 keyword = src[at + 1 : i - 1].strip().encode().hex()

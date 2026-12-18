@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesLayout
 public import Rind.X86_64.VpaesSetup
 @[expose] public section
 
@@ -15,29 +16,9 @@ open VG Rind.X86_64.Ssse3
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
 
-structure KeyCall where
-  start : State
-  stack : Stack
-  alg : Algorithm
-  key : List (BitVec 32)
-
-def KeyCall.out (c : KeyCall) := c.start.vg.gpr .rdx
-def KeyCall.array (c : KeyCall) : Region := ⟨c.out, 240⟩
-def KeyCall.count (c : KeyCall) : Region := ⟨c.out + 240, 4⟩
-def KeyCall.changes (c : KeyCall) := [c.count, c.stack.slot, c.stack.down.slot, c.array]
 def KeyCall.rounds (c : KeyCall) := BitVec.ofNat 32 (nr c.alg - 1)
 def KeyCall.writer (c : KeyCall) (dec : Bool) (s : State) : Writer :=
   ⟨c.stack.enter s, c.stack.down, c.out, c.key, dec⟩
-
-structure KeyCall.Layout (c : KeyCall) : Prop where
-  stack : c.stack.At c.start
-  room : c.start.lo.toNat + 16 ≤ c.stack.sp.toNat
-  size : (c.start.vg.gpr .rsi).setWidth 32 = bits c.alg
-  array : c.array ∈ c.stack.wr
-  count : c.count ∈ c.stack.wr
-  sep : ∀ r ∈ [c.count, c.array], ∀ slot ∈ [c.stack.slot, c.stack.down.slot], r.Disjoint slot
-  tables : Tables c.start
-  apart : ∀ r ∈ c.changes, Apart (c.start.vg.syms constsName) r
 
 structure KeyCall.Valid (c : KeyCall) : Prop extends c.Layout where
   input : Input c.start c.changes c.alg c.key

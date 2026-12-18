@@ -879,7 +879,7 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k buf.length Seals (encrypt key) (decrypt key) limit)
+    (hc : ∀ key k, holds key k → Cipher key k buf.length (Seals aad) (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
       if limit aad.length then r = (.Err .WrongLength, s, buf)
@@ -899,7 +899,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
     (aad buf : Slice U8) {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) Opens (encrypt key) (decrypt key) limit)
+    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) (Opens aad) (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
       if buf.length < 16 then r.1 = .Err .DecryptFailed ∧ r.2.2 = s else

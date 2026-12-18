@@ -96,13 +96,15 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlDsa"]
     assert select("Rind.Aarch64.MlDsaRoutines") == ["Aarch64", "Aarch64.MlDsa", "Der"]
 
+    write(rind / "Aarch64/Sha256x4Model.lean", "module\npublic import Rind.Sha256x4Ops.Funs\n")
+    assert select("Rind.Aarch64.Sha256x4Model") == ["Sha256x4Ops"]
     write(rind / "X86_64/Sha256x8Model.lean", "module\npublic import Rind.Sha256x8Ops.Funs\n")
     write(rind / "X86_64/SlhDsaAddress.lean", "module\npublic import Rind.X86_64.SlhDsa.Funs\n")
     write(rind / "X86_64/SlhDsaGlue.lean", "module\npublic import Rind.X86_64.Sha256x8Model\npublic import Rind.X86_64.SlhDsaAddress\n")
     write(rind / "Aarch64/SlhDsaGlue.lean", "module\npublic import Rind.Aarch64.SlhDsa.Funs\n")
     assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
-    assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
+    assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der", "Sha256x4Ops"]
     assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
     assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
 
@@ -126,6 +128,13 @@ public import Rind.X86_64.RsaSign
     write(rind / "Portable/Mont.lean", "module\npublic import Rind.Portable.Rsa.Funs\n")
     assert select("Rind.X86_64.RsaMont") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Rsa"]
     assert select("Rind.Portable.Mont") == ["Der", "Portable", "Portable.Rsa"]
+    # The MCU's generated Montgomery and bignum proofs, and its witnesses
+    # through its own RSA panic-freedom proofs, select its RSA translation.
+    write(rind / "Mcu/Limbs.lean", "module\npublic import Rind.Mcu.Rsa.Funs\n")
+    write(rind / "Mcu/RsaPanicFree.lean", "module\npublic import Rind.Mcu.RsaDispatch\n")
+    assert select("Rind.Mcu.Mont") == ["Der", "Mcu", "Mcu.Rsa"]
+    assert select("Rind.Mcu.Bignum") == ["Der", "Mcu", "Mcu.Rsa"]
+    assert select("Rind.Mcu.RsaWitnesses") == ["Der", "Mcu", "Mcu.Rsa"]
 
     # Agreement and Ed448 share P448. Field equality also imports the target's opaque comparisons.
     for target in ("X86_64", "Aarch64"):

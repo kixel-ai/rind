@@ -92,6 +92,10 @@ def high.asn1.oid.id_X25519 : Result high.asn1.ObjectId := do
   let r ← rind.der.high.asn1.oid.id_X25519
   ok (oidOfDer r)
 
+def high.asn1.oid.id_X448 : Result high.asn1.ObjectId := do
+  let r ← rind.der.high.asn1.oid.id_X448
+  ok (oidOfDer r)
+
 def oidsToDer (s : Slice high.asn1.ObjectId) : Slice rind.der.high.asn1.ObjectId :=
   .from (s.val.map oidToDer) (by simp)
 

@@ -240,7 +240,7 @@ namespace rind.x86_64.kdf
 theorem recipient_open_panic_free (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (held : low.entry.Entry.assert_held = ok ())
     (s : high.hpke.Recipient) (key : List Byte) (aad buf : Slice U8) {enc dec limit}
-    (hc : Cipher key s.sealing.key (buf.length - 16) Opens enc dec limit)
+    (hc : Cipher key s.sealing.key (buf.length - 16) (Opens aad) enc dec limit)
     [Decidable (limit aad.length)] :
     PanicFree (high.hpke.Recipient.open_in_place s aad buf) :=
   .of_spec (recipient_open_spec he held s key aad buf hc)
