@@ -12,6 +12,7 @@ Decided 2026-12-16 (maintainer, `/quest-plan`, superseding the earlier proof-fir
 
 [The X448 comb proof](https://github.com/kixel-ai/rind/pull/2160) covers both targets. Keep the portable comb in both builds without a split.
 
+- **Prerequisite: translate the proof build.** Each split makes the `proof` build diverge from the default build that `admin/prove` translates, so first make `admin/prove` translate and byte-check the `feature = "proof"` build for every split file, and have `benchmarks/verified.toml` distinguish the two series ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)).
 - **x86_64 P-521 `shrd`-free (remaining 12 routines in `rind/src/low/x86_64/`):**
   - First check whether [p521-shrd-free](/quest/m5/speed/p521-shrd-free.md) has already landed with foundation proofs.
   - Otherwise, extend `admin/parse-asm/peephole.py` to emit `shrd`-free rewrites of all 12 remaining s2n-bignum P-521 files (`bignum_inv_p521.rs`, `bignum_sqr_p521.rs`, `p521_jadd.rs`, `p521_jdouble.rs`, `p521_jmixadd.rs`, `p521_jscalarmul.rs`, `bignum_mul_p521_alt.rs`, `bignum_sqr_p521_alt.rs`, `p521_jadd_alt.rs`, `p521_jdouble_alt.rs`, `p521_jmixadd_alt.rs`, and `p521_jscalarmul_alt.rs`) behind `#[cfg(not(feature = "proof"))]`, keeping unmodified s2n-bignum HOL Light bytes under `#[cfg(feature = "proof")]` (including `bignum_mul_p521.rs` until its peephole bisimulation rests on foundations).
@@ -23,6 +24,10 @@ Decided 2026-12-16 (maintainer, `/quest-plan`, superseding the earlier proof-fir
 - **Proof-mark accuracy & validation:**
   - Update `benchmarks/verified.toml` so the affected `!proof` (`rind` default) rows for x86_64 P-521 and aarch64 AES-GCM do not claim full proof coverage (`?` or `✓`) over the new unproven `!proof` code while `rind-proof` carries the proven marks.
   - Pass `just ci`, `admin/prove bytes`, `admin/prove lean`, `admin/ctgrind`, and paired `swole` benchmarks for both default (`!proof`) and `--features proof`. Update `ALGORITHMS.md` and `benchmarks/gaps.toml` for the `!proof` paths.
+
+## Waiting
+
+- Rind proofs: the [proof-feature epic](/quest/m1/proof-feature/README.md) is parked until a TLS 1.3 cipher suite is ✓ on a tier-1 target and `admin/prove` translates the `proof` build ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)). Check the epic's `## Waiting` item; this clears with it.
 
 ## Required
 

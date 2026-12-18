@@ -8,6 +8,8 @@ Non-goals: adding `proof` to `default` before TLS 1.3 + PQ fallbacks are ready (
 
 ## Plan
 
+- ✅ Decided 2026-12-17 (maintainer, [#2167](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)): the resume is export-only. It lands the Cargo feature plumbing, the `rind/src/lib.rs` export gates, audits (b) and (c), CI, and docs, and compiles every file unchanged, as the closed branch `quest/m1/proof-feature/feature-and-gates` already does. The `rind/src/low/` gating bullets, audit (a), the Goal's "links zero VG" clause, and ctgrind "wherever they diverge" are deferred until `admin/prove` translates a diverging proof build, and are replanned then. Where they conflict with the 2026-12-16 rulings below, this supersedes them.
+
 Decided 2026-12-16 (maintainer, `/quest-plan` and `/quest-review`):
 - ✅ `feature = "proof"` restricts builds to **foundation-proven (`✓`) implementations only** — resting strictly on audited foundations (Lean + verified external kernel, Charon + Aeneas, HOL Light over unmodified upstream audited models such as `s2n-bignum` and `mlkem-native`, `AeneasVerif/kraken`, Arm ASL via `sail-arm`, `microsoft/SymCrypt` specs/intrinsics, `HACL*/Vale`, `fiat-crypto`, `aws-lc-verification`, and Aeneas-checked pure Rust), excluding ungrounded VG/RindIsa models, Rind-authored HOL Light ISA extensions (such as AArch32), non-trivial LLM-written Rust/SIMD hand-models (`admin/lean_foundations.py`), Beneficial AI Foundation's unaudited `curve25519-dalek` proofs (until externally audited), and unproven code (rejected: allowing `?` proofs under `proof`; dropping the feature).
 - ✅ Updated 2026-12-16 (maintainer, `/quest-plan`): keep `proof`'s strict compile-time exclusion, align every path below with the foundation rules in `AGENTS.md` and `admin/lean_foundations.py`, and require every `#[cfg(not(feature = "proof"))]` fast path to link an active foundation or proof quest so `!proof` remains a temporary staging lane (rejected: switching `proof` to implementation-only gating now; leaving `curve25519-dalek` or non-trivial hand-models inside `proof`).
@@ -38,6 +40,10 @@ Implementation:
   - Extend `just ci` / `Queue` to compile and test `rind` and `rind-tests` both with default features (`!proof`) and with `-p rind -p rind-tests --features proof` (isolated from `--workspace` so adapters still lacking foundation-`✓` algorithms keep building in `m1`), and run `admin/ctgrind` on the `proof` paths wherever they diverge from `!proof`.
 - **Docs & rules:**
   - Update `AGENTS.md`, `docs/architecture.md`, `ALGORITHMS.md`, and `CONTRIBUTING.md` to document the `proof` feature, the split-and-collapse workflow, and the compile-time exclusion contract.
+
+## Waiting
+
+- Rind proofs: the [proof-feature epic](/quest/m1/proof-feature/README.md) is parked until a TLS 1.3 cipher suite is ✓ on a tier-1 target and `admin/prove` translates the `proof` build ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)). Check the epic's `## Waiting` item; this clears with it.
 
 ## Related
 
