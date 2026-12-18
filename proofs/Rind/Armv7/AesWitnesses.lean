@@ -6,6 +6,7 @@ public import Rind.Armv7.AesModesApi
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.armv7.witness.aes
+open rind.armv7.aes
 open low.arm.aesv8_armx (AesHwKey AesHwDecKey)
 open low.portable.aes_nohw (Batch Schedule)
 
@@ -253,7 +254,7 @@ theorem neonCbcEncrypt (h : Neon) : hypotheses_of% neon_cbc_encrypt_vale := by
 
 theorem cbcEncrypt (h : Crypto) : hypotheses_of% aes_cbc_encrypt_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, (by intro p he; cases he), block, blocks, by decide, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, by decide, trivial⟩
 
 theorem neonCbcDecrypt (h : Neon) : hypotheses_of% neon_cbc_decrypt_vale := by
   obtain ⟨k, hk⟩ := neonDecKey h
@@ -261,7 +262,7 @@ theorem neonCbcDecrypt (h : Neon) : hypotheses_of% neon_cbc_decrypt_vale := by
 
 theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := hwDecKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, (by intro p he; cases he), block, blocks, by decide, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, by decide, trivial⟩
 
 
 -- The bitsliced inverse cipher. Both lanes of each packed round key hold the
@@ -320,5 +321,20 @@ theorem ctrApi (h : RunsAes) : hypotheses_of% aes_ctr_apply_keystream_spec := by
   obtain ⟨s, hs⟩ := portKey
   exact ⟨h, .AES_128, key, 32, ⟨.Portable s, 4294967295#u128⟩,
     ⟨.inr (.inr ⟨s, rfl, hs⟩), by decide, rfl⟩, block, bytes, trivial⟩
+
+theorem cbcEncryptBlocks (h : RunsAes) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨h, .AES_128, key, ⟨.Portable s, 16#usize⟩, .inr (.inr ⟨s, rfl, hs⟩), block, bytes, by decide, trivial⟩
+
+theorem cbcDecryptBlocks (h : RunsAes) : hypotheses_of% aes_cbc_decrypt_blocks_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨h, .AES_128, key, ⟨.Portable s, 16#usize⟩, .inr (.inr ⟨s, rfl, hs⟩), block, bytes, by decide, trivial⟩
+
+theorem cbcDecryptApi (h : RunsAes) : hypotheses_of% aes_cbc_decrypting_key_decrypt_spec :=
+  cbcDecryptBlocks h
+
+theorem cbcEncryptVec (h : RunsAes) : hypotheses_of% aes_cbc_encrypt_vec_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨h, .AES_128, key, ⟨.Portable s, 16#usize⟩, .inr (.inr ⟨s, rfl, hs⟩), block, alloc.vec.Vec.new U8, by decide, trivial⟩
 
 end rind.armv7.witness.aes

@@ -4329,17 +4329,8 @@ extract_armv7() {
         --include crate::low::arm::aes::AesDecKey::new \
         --start-from crate::low::arm::aes::AesDecKey::decrypt_block \
         --start-from crate::low::arm::aes_ctr::apply \
-        --start-from crate::low::arm::aes_cbc::encrypt \
-        --start-from crate::low::arm::aes_cbc::decrypt \
         --start-from crate::mid::aes::AesCtr::new \
         --start-from crate::mid::aes::AesCtr::apply_keystream \
-        --include crate::mid::aes_cbc \
-        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new \
-        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt \
-        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks \
-        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new \
-        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt \
-        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks \
         --start-from crate::error::Error \
         --start-from crate::mid::aes_gcm::AesGcm::new \
         --start-from crate::mid::aes_gcm::AesGcm::encrypt \
@@ -5336,6 +5327,22 @@ constructors=(
 translating extract_family x86_64 X86_64 Constructors "${constructors[@]}"
 translating extract_family aarch64 Aarch64 Constructors "${constructors[@]}"
 translating extract_armv7
+translating extract_family armv7 Armv7 Aes \
+    --include crate::mid::aes_cbc \
+    --include crate::low::arm::aes_cbc \
+    --include crate::low::portable::aes_cbc \
+    --include crate::low::portable::aes::AesKey::cbc_encrypt \
+    --include crate::low::portable::aes::AesDecKey::cbc_decrypt \
+    --opaque 'crate::low::portable::aes_nohw::_::cbc_encrypt_blocks' \
+    --opaque 'crate::low::portable::aes_nohw::_::cbc_decrypt_blocks' \
+    --start-from crate::low::arm::aes_cbc::encrypt \
+    --start-from crate::low::arm::aes_cbc::decrypt \
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new \
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt \
+    --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks \
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new \
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt \
+    --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks
 translating extract_family armv7 Armv7 Rsa "${rsa[@]}" \
     --include crate::low::generic::rsa_vg \
     --include crate::low::generic::bignum \
@@ -5534,6 +5541,7 @@ family_lean Aarch64 Rsa
 family_lean Portable Rsa
 family_lean Mcu Rsa
 family_lean Armv7 Rsa
+family_lean Armv7 Aes
 family_lean X86_64 AesOps
 family_lean X86_64 Aes AesOps
 family_lean X86_64 ChaCha20
@@ -5995,14 +6003,15 @@ done
 # x86_64's `AesIs` and `AesDecIs` (its `AesIs` is the block cipher's). CBC
 # encryption and decryption stay out: without NEON they run aes_nohw.rs's
 # iterator loops, which `extract_armv7` leaves opaque.
+sed 's/Rind\.X86_64\.AesOps\.Funs/Rind.Armv7.Funs/
+    s/rind\.x86_64\.low\.x86_64\.aes_nohw/rind.armv7.low.portable.aes_nohw/g' \
+    proofs/Rind/X86_64/AesNohwCbcModel.lean >proofs/Rind/Armv7/AesNohwCbcModel.lean
 sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
     s/Rind\.Armv7\.AesModesLow\>/Rind.Armv7.AesModes/g
-    /^open rind\.armv7\.aes$/d
     s/low\.armv7\.aes\(_cbc\)\?\./low.arm.aes\1./g
     s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
     s/expand_dec_key_spec h alg key hk/expand_dec_key_spec h.2 alg key hk/
-    /^-- BEGIN dec key$/,/^-- END dec key$/d
-    /^-- BEGIN cbc$/,/^-- END cbc$/d' \
+    /^-- BEGIN dec key$/,/^-- END dec key$/d' \
     proofs/Rind/X86_64/AesModesApi.lean >proofs/Rind/Armv7/AesModesApi.lean
 # Both targets translate generic/aes_nohw.rs's CTR loops. Specialize the
 # batch dimensions and use armv7's own block and schedule contracts.

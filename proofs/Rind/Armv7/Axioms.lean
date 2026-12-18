@@ -766,6 +766,16 @@ tiers alone.
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aes.cbcDecNew
 #bv_axioms aes_cbc_decrypting_key_new_spec aes_hw_dec_key_new_spec_generated vpaes_decrypt_key_to_bsaes_generated
   vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated vpaes_set_decrypt_key_256_generated
+#check_witness aes_cbc_encrypt_blocks_spec using witness.aes.cbcEncryptBlocks
+#bv_axioms aes_cbc_encrypt_blocks_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
+#check_witness aes_cbc_decrypt_blocks_spec using witness.aes.cbcDecryptBlocks
+#bv_axioms aes_cbc_decrypt_blocks_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
+  neon_decrypt_block_spec_generated
+#check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aes.cbcDecryptApi
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
+  neon_decrypt_block_spec_generated
+#check_witness aes_cbc_encrypt_vec_spec using witness.aes.cbcEncryptVec
+#bv_axioms aes_cbc_encrypt_vec_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
 
 /-- info: rind.armv7.witness.aesGcmNewSpec witnesses rind.armv7.aes_gcm_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
