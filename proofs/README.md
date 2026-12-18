@@ -1044,7 +1044,7 @@ the object and compose to a whole-value wipe from arbitrary memory.
 
 | Type | Bytes | Calls in order (offset + length) |
 | --- | ---: | --- |
-| `agreement::PrivateKey` | 240 | 0 + 240 |
+| `agreement::PrivateKey` | 392 | 0 + 392 |
 | `agreement::SharedSecret` | 67 | 0 + 67 |
 | `hmac::Key` | 160 | 0 + 160 |
 | `ed25519::KeyPair` | 304 | 200 + 104, 0 + 200 |
