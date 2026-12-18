@@ -16,6 +16,8 @@ theorem getElem!_append_ge {α : Type _} [Inhabited α] (a b : List α) {j : Nat
     (a ++ b)[j]! = b[j - a.length]! := by
   simp [List.getElem!_eq_getElem?_getD, List.getElem?_append_right h]
 
+theorem blockQ_load (a : Std.Array U8 16#usize) : blockQ a = loadBytes a.val := blockQ_eq a
+
 /-! ## `AesKey` -/
 
 /-- `AesKey::new` holds the round keys of a key of a length AES takes. -/

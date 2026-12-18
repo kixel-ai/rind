@@ -4269,8 +4269,11 @@ translated() {
     fi
 }
 
-# armv7's translation reaches the header-protection API, AES block
-# encryption, the backend's AES-CTR and AES-CBC dispatch, the ChaCha20 stream
+# armv7's translation reaches the header-protection API, the cipher API's
+# AES, AES-CTR, and AES-CBC, from `mid::aes` and `mid::aes_cbc` through the
+# backend's dispatch to the portable modes over the bitsliced AES, its inverse
+# cipher included, but not the portable CBC loops, whose iterators Aeneas
+# cannot translate and x86_64 models above its `Aes` family, the ChaCha20 stream
 # cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
@@ -4328,6 +4331,15 @@ extract_armv7() {
         --start-from crate::low::arm::aes_ctr::apply \
         --start-from crate::low::arm::aes_cbc::encrypt \
         --start-from crate::low::arm::aes_cbc::decrypt \
+        --start-from crate::mid::aes::AesCtr::new \
+        --start-from crate::mid::aes::AesCtr::apply_keystream \
+        --include crate::mid::aes_cbc \
+        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new \
+        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt \
+        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks \
+        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new \
+        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt \
+        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks \
         --start-from crate::error::Error \
         --start-from crate::mid::aes_gcm::AesGcm::new \
         --start-from crate::mid::aes_gcm::AesGcm::encrypt \
@@ -4439,7 +4451,7 @@ extract_armv7() {
         --include crate::low::arm::sha_armv4::sha512_compress_blocks \
         "${dalek_ed25519[@]}" \
         --include crate::low::portable::aes \
-        --opaque 'crate::low::portable::aes::_::decrypt_block' \
+        --include crate::low::portable::aes_ctr \
         --include crate::low::portable::aes_nohw \
         --include crate::low::portable::ghash_nohw \
         --include crate::low::arm::curve25519 \
@@ -5977,6 +5989,21 @@ for file in DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispa
         s/rind\.armv7\.\(symmetric\|aes\|chacha20\)\>/rind.armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# armv7's CTR API and CBC key setup are x86_64's over
+# `Rind/Armv7/AesModes.lean`, which proves `expand_dec_key_spec` itself, whose
+# `RunsAes` covers every tier, and whose `ModeKeyIs` and `ModeDecKeyIs` are
+# x86_64's `AesIs` and `AesDecIs` (its `AesIs` is the block cipher's). CBC
+# encryption and decryption stay out: without NEON they run aes_nohw.rs's
+# iterator loops, which `extract_armv7` leaves opaque.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
+    s/Rind\.Armv7\.AesModesLow\>/Rind.Armv7.AesModes/g
+    /^open rind\.armv7\.aes$/d
+    s/low\.armv7\.aes\(_cbc\)\?\./low.arm.aes\1./g
+    s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
+    s/expand_dec_key_spec h alg key hk/expand_dec_key_spec h.2 alg key hk/
+    /^-- BEGIN dec key$/,/^-- END dec key$/d
+    /^-- BEGIN cbc$/,/^-- END cbc$/d' \
+    proofs/Rind/X86_64/AesModesApi.lean >proofs/Rind/Armv7/AesModesApi.lean
 # Both targets translate generic/aes_nohw.rs's CTR loops. Specialize the
 # batch dimensions and use armv7's own block and schedule contracts.
 sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d

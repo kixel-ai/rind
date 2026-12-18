@@ -119,7 +119,11 @@
 # aws-lc-verification's theorems, ChaCha20 header protection, whose Rust
 # `proofs/` proves against RFC 8439, HACL*'s rounds included, AES header
 # protection on x86_64 and aarch64,
-# whose Rust `proofs/` proves against Vale's FIPS 197 spec, and AES-GCM on
+# whose Rust `proofs/` proves against Vale's FIPS 197 spec, AES-CTR, AES
+# header protection, and AES-CBC key setup on armv7 on every tier, whose
+# Rust `proofs/` proves against SP 800-38A and Vale's FIPS 197 spec and
+# rind's HOL Light theorems for its crypto-extension and NEON routines, with
+# no constant-time proof of the Rust AES it runs without NEON, and AES-GCM on
 # x86_64 without SSSE3, where the bitsliced SSE2 AES and integer GHASH
 # have functional proofs but no constant-time proof, on SSSE3 with any
 # of AES-NI, PCLMULQDQ or SSE4.1 missing, where Lean proves vpaes and
@@ -2274,11 +2278,50 @@ theorems = [
     "rind.armv7.aes_gcm_seal_append_tag",
 ]
 operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
+since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
 arch = "armv7"
 status = "assumed"
 note = "the compiled proof of rind.armv7.aes_gcm_new reaches an unaudited declaration in Rind.Armv7.GhashV8"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to aws-lc's aes_hw_set_encrypt_key, aes_hw_encrypt, aes_hw_ctr32_encrypt_blocks, gcm_init_v8, and gcm_ghash_v8, which rind runs on CPUs with the crypto extension, its vpaes_set_encrypt_key, vpaes_encrypt_key_to_bsaes, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, bsaes_ctr32_encrypt_blocks, gcm_init_neon, and gcm_ghash_neon, which it runs on CPUs with NEON but not the crypto extension, and rind's Rust ports of aws-lc's constant-time AES and integer GHASH in 32-bit words, which it runs on CPUs without NEON and whose Lean proof is over the Rust itself, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with rind's HOL Light proofs of those assembly routines and of its constant-time tag compare, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish the assembly routines' secret-independent traces; the Rust AES and GHASH that CPUs without NEON run have no constant-time proof, only dynamic checks: admin/ctgrind, and admin/ct-vartime's scan of the armv7 release build"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean"
+
+# armv7's AES-CTR, AES header protection, and CBC decrypting-key setup
+# last changed on every tier in kixel-ai/rind#1858, which split NEON's key
+# setup into the schedules the proofs name, so those entries name it as
+# `since`. CBC encryption and decryption have no entry: without NEON they
+# run aes_nohw.rs's iterator loops, which armv7's translation leaves opaque,
+# and quest/m3/verified-armv7/aes-modes-cells.md proves them and dates their rows.
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.aes_new",
+    "rind.armv7.aes_encrypt_block",
+    "rind.armv7.aes_ctr_new_spec",
+    "rind.armv7.aes_ctr_apply_keystream_spec",
+    "rind.armv7.aes_header_new",
+    "rind.armv7.aes_header_mask",
+]
+operations = ["aes128-ctr/*", "aes192-ctr/*", "aes256-ctr/*", "quic-header-protection/aes128", "quic-header-protection/aes256"]
+arch = "armv7"
+since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
+status = "assumed"
+note = "the assembly proofs rely on rind’s unaudited AArch32 extension to HOL Light"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its cipher API's AES-128, AES-192, and AES-256 key setup and SP 800-38A CTR mode for every counter width it takes, and of its header-protection API's AES-128 and AES-256 against RFC 9001, against Vale's FIPS 197 spec, down to aws-lc's aes_hw_set_encrypt_key, aes_hw_encrypt, and aes_hw_ctr32_encrypt_blocks, which rind runs on CPUs with the crypto extension, its vpaes_set_encrypt_key, vpaes_encrypt_key_to_bsaes, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, and bsaes_ctr32_encrypt_blocks, which it runs on CPUs with NEON but not the crypto extension, and rind's Rust port of aws-lc's constant-time AES in 32-bit words, which it runs on CPUs without NEON and whose Lean proof is over the Rust itself, composed with rind's HOL Light proofs of those assembly routines, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish the assembly routines' secret-independent traces; the Rust AES that CPUs without NEON run has no constant-time proof, only dynamic checks: admin/ctgrind, and admin/ct-vartime's scan of the armv7 release build"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesModes.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.aes_cbc_encrypting_key_new_spec",
+    "rind.armv7.aes_cbc_decrypting_key_new_spec",
+]
+operations = ["aes128-cbc-key/*", "aes192-cbc-key/*", "aes256-cbc-key/*"]
+arch = "armv7"
+since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
+status = "assumed"
+note = "the assembly proofs rely on rind’s unaudited AArch32 extension to HOL Light"
+proof = "rind's Lean proof, through Aeneas, of its cipher API's AES-128, AES-192, and AES-256 CBC key setup against Vale's FIPS 197 spec and FIPS 197's equivalent inverse cipher, down to aws-lc's aes_hw_set_encrypt_key and aes_hw_set_decrypt_key, which rind runs on CPUs with the crypto extension, its vpaes_set_encrypt_key, vpaes_set_decrypt_key, and vpaes_decrypt_key_to_bsaes, which it runs on CPUs with NEON but not the crypto extension, and rind's Rust port of aws-lc's constant-time AES key schedule in 32-bit words, which it runs on CPUs without NEON and whose Lean proof is over the Rust itself, composed with rind's HOL Light proofs of those assembly routines, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm. Separate HOL Light proofs establish the assembly routines' secret-independent traces; the Rust AES that CPUs without NEON run has no constant-time proof, only dynamic checks: admin/ctgrind, and admin/ct-vartime's scan of the armv7 release build"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesModes.lean"
 
 [[verified]]
 library = "rind"

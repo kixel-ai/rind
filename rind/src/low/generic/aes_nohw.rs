@@ -11,7 +11,8 @@
 //!
 //! The S-box is a circuit of ANDs and XORs, so no branch or memory index
 //! depends on the key or data. In 32-bit words, its key schedule, rounds,
-//! and counter mode are proven in Lean, in `proofs/Rind/Armv7/AesNohw*.lean`;
+//! inverse cipher, and counter mode are proven in Lean, in
+//! `proofs/Rind/Armv7/AesNohw*.lean`;
 //! `proofs/Rind/X86_64/AesNohw*.lean` covers SSE2, including decryption and
 //! CBC. The portable 64-bit configuration rests on testing in BoringSSL,
 //! aws-lc and rind against FIPS 197, Wycheproof and other AES implementations.

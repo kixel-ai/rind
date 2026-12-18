@@ -247,7 +247,7 @@ class Render(unittest.TestCase):
         self.assertEqual(br.bin_of(10, br.SPEED_BINS), len(br.SPEED_BINS))
 
     def test_tiers_only_rank_public_libraries(self):
-        table = br.tier_table(TIERS)
+        table = br.tier_table(TIERS, VERIFIED)
         self.assertEqual(table[0], "| Benchmark | x86_64 | no AES-NI | portable |")
         self.assertIn("| `sha256/*/64B` | 1.05 |  | 1.00 |", table)
         self.assertNotIn("chacha20", "\n".join(table))
@@ -256,6 +256,91 @@ class Render(unittest.TestCase):
         self.assertNotIn("verified-garbage", json.dumps(data))
         self.assertNotIn("chacha20/*/32B", x86["fastest"])
         self.assertEqual(portable["fastest"]["sha256/*/64B"], "rind")
+
+    def test_tier_cells_carry_the_proof_of_rinds_code_on_that_tier(self):
+        aes = {"aes128-cbc-encrypt/*/1200B": {"rind": 900.0, "aws-lc-rs": 1000.0}, "aes128-ctr/*/32B": {"rind": 90.0, "aws-lc-rs": 100.0}}
+        tiers = copy.deepcopy(TIERS)
+        tiers["tiers"] += [
+            {"target": "armv7-unknown-linux-gnueabihf", "portable": False, "tier": "", "cpu": "Neoverse-N2", "benchmarks": aes},
+            {"target": "armv7-unknown-linux-gnueabihf", "portable": True, "tier": "no-crypto", "cpu": "Neoverse-N2", "benchmarks": aes},
+        ]
+        tiers["tiers"][0]["benchmarks"] |= aes | {"md5/*/32B": {"rind": 90.0, "rustcrypto": 100.0}}
+        tiers["tiers"][2]["benchmarks"] |= aes | {"md5/*/32B": {"rind": 90.0, "rustcrypto": 100.0}}
+        verified = VERIFIED + [
+            {"library": "rind", "operations": ["aes128-cbc-encrypt/*"], "arch": "armv7", "proof": "cbc", "link": "l"},
+            {"library": "rind", "operations": ["aes128-ctr/*"], "arch": "armv7", "status": "assumed", "note": "n", "proof": "ctr", "link": "l"},
+            # A proof limited to some CPUs marks no tier, as the weekly results record no CPU features.
+            {"library": "rind", "operations": ["aes128-cbc-encrypt/*"], "arch": "x86_64", "cpu": ["aes"], "proof": "x86", "link": "l"},
+            # Neither does one of another library's code, as a cell is rind's time.
+            {"library": "aws-lc-rs", "operations": ["aes128-ctr/*"], "proof": "aws", "link": "l"},
+            # An entry with no arch holds on portable too; an arch-specific one does not.
+            {"library": "rind", "operations": ["md5/*"], "proof": "md5", "link": "l"},
+            {"library": "rind", "operations": ["aes128-ctr/*"], "arch": "x86_64", "proof": "x86 ctr", "link": "l"},
+        ]
+        table = br.tier_table(tiers, verified)
+        self.assertEqual(table[0], "| Benchmark | x86_64 | no AES-NI | armv7 | armv7 NEON | portable |")
+        self.assertIn("| `aes128-cbc-encrypt/*/1200B` | 0.90 |  | 0.90 ✓ | 0.90 ✓ | 0.90 |", table)
+        self.assertIn("| `aes128-ctr/*/32B` | 0.90 ✓ |  | 0.90 ? | 0.90 ? | 0.90 |", table)
+        self.assertIn("| `md5/*/32B` | 0.90 ✓ |  |  |  | 0.90 ✓ |", table)
+        data = br.site_data({}, tiers, verified, [])
+        columns = {c["name"]: c for c in data["tiers"]["columns"]}
+        index = {e["proof"]: i for i, e in enumerate(data["verified"])}
+        # Keyed by row and then library, as a host's are, since the site reads both alike.
+        for name in ["armv7", "armv7 NEON"]:
+            self.assertEqual(
+                columns[name]["proofs"],
+                {"aes128-cbc-encrypt/*/1200B": {"rind": index["cbc"]}, "aes128-ctr/*/32B": {"rind": index["ctr"]}},
+            )
+        self.assertEqual(columns["portable"]["proofs"], {"md5/*/32B": {"rind": index["md5"]}})
+        self.assertEqual(columns["no AES-NI"]["proofs"], {})
+        md = br.report(hosts(), tiers, verified, [])[br.REPORT]
+        self.assertIn("| `aes128-cbc-encrypt/*/1200B` | 0.90 |  | 0.90 ✓ | 0.90 ✓ | 0.90 |", md)
+
+    def test_tier_marks_follow_the_proofs_since_date(self):
+        tiers = copy.deepcopy(TIERS)
+        tiers["tiers"][0]["benchmarks"] = {"md5/*/32B": {"rind": 90.0, "rustcrypto": 100.0}}
+        dated = [{"library": "rind", "operations": ["md5/*"], "since": "abc", "proof": "md5", "link": "l"}]
+        with mock.patch.object(br, "_git_commit", return_value=True):
+            for measured, cell in [(True, "0.90 ✓"), (False, "0.90")]:
+                with mock.patch.object(br, "_is_ancestor", return_value=measured) as ancestor:
+                    self.assertIn(f"| `md5/*/32B` | {cell} |  |  |", br.tier_table(tiers, dated))
+                    ancestor.assert_called_with("abc", TIERS["commit"])
+
+    def test_checked_in_armv7_aes_tier_marks_wait_for_their_since(self):
+        with open(os.path.join(HERE, "..", "benchmarks", "data", "tiers.json"), encoding="utf-8") as f:
+            tiers = json.load(f)
+        columns = br.tier_columns(tiers)
+        # The commit that last changed the proven CTR, header-protection, and
+        # CBC key code; CBC encryption and decryption wait for their own.
+        since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
+
+        def cells(contains_since):
+            """The armv7 tiers' AES cells, by column and row, when the run's
+            `main` does or does not contain `since`."""
+            # Dating each mark needs the full history, which a shallow checkout
+            # lacks, so the run's history is this stand-in.
+            ancestor = lambda rev, main: rev == since and contains_since and main == tiers["commit"]
+            with mock.patch.object(br, "_git_commit", return_value=True), mock.patch.object(br, "_is_ancestor", ancestor):
+                table = br.tier_table(tiers, br.load_verified())
+            rows = {}
+            for line in table[2:]:
+                key, *row = (cell.strip() for cell in line.split("|")[1:-1])
+                rows[key.strip("`")] = row
+            aes = [k for k in rows if re.match(r"(aes(128|192|256)-(ctr|cbc-)|quic-header-protection/aes(128|256)/)", k)]
+            self.assertGreater(len(aes), 30)
+            return {c: {k: rows[k][columns.index(c)] for k in aes if rows[k][columns.index(c)]} for c in ["armv7", "armv7 NEON"]}
+
+        # The saved run's `main` predates the proven code, so it earns no mark.
+        for column, row in cells(False).items():
+            self.assertTrue(row, column)
+            for key, cell in row.items():
+                self.assertNotRegex(cell, "[✓?◐]", f"{key} on {column}")
+        # A run from `since` on marks every row but CBC's encryption and decryption.
+        for column, row in cells(True).items():
+            for key, cell in row.items():
+                waits = re.match(r"aes\d+-cbc-(en|de)crypt/", key)
+                self.assertEqual(cell.endswith(" ?"), not waits, f"{key} on {column}: {cell}")
+                self.assertNotRegex(cell.removesuffix(" ?"), "[✓?◐]", f"{key} on {column}")
 
     def test_public_report_recomputes_the_winner_without_the_internal_benchmark(self):
         h = hosts()

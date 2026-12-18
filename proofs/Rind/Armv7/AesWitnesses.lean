@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.AesModes
+public import Rind.Armv7.AesModesApi
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -218,21 +219,21 @@ theorem armParts (h : Crypto) : hypotheses_of% arm_partsFor := by
   rw [← byte_blockQ _ hm, ← byte_blockQ _ hm, blockQ_load, blockQ_load, hr q hq, byte_xor, ksByte,
     show (16 * q + m) / 16 = q by omega, show (16 * q + m) % 16 = m by omega]
 
-theorem newKey (h : RunsAesAsm) : hypotheses_of% aes_new :=
+theorem newKey (h : RunsAes) : hypotheses_of% aes_new :=
   ⟨h, .AES_128, cipher.AES_128, rfl, bytes, trivial⟩
 
 theorem cipherBlock (he : Entry) (h : Crypto) : hypotheses_of% aes_encrypt_block := by
   obtain ⟨k, hk⟩ := hwKey h
   exact ⟨he, .AES_128, key, .Hw k, ⟨rfl, .inl ⟨k, rfl, hk⟩⟩, block, trivial⟩
 
-theorem headerNew (h : RunsAesAsm) : hypotheses_of% aes_header_new :=
+theorem headerNew (h : RunsAes) : hypotheses_of% aes_header_new :=
   ⟨h, .AES_128, aead.quic.AES_128, .inl ⟨rfl, rfl⟩, bytes, trivial⟩
 
-theorem modeNew (h : CpuAsm) : hypotheses_of% mode_key_new :=
+theorem modeNew (h : CpuChecks) : hypotheses_of% mode_key_new :=
   ⟨.AES_128, bytes, valid, h, trivial⟩
 
-theorem expandDec (h : CpuAsm) : hypotheses_of% expand_dec_key_spec :=
-  ⟨.AES_128, bytes, rfl, h, trivial⟩
+theorem expandDec (hc : CpuChecks) : hypotheses_of% expand_dec_key_spec :=
+  ⟨hc, .AES_128, bytes, rfl, trivial⟩
 
 theorem modeDecrypt (h : Crypto) : hypotheses_of% mode_decrypt_block := by
   obtain ⟨k, hk⟩ := hwDecKey h
@@ -252,7 +253,7 @@ theorem neonCbcEncrypt (h : Neon) : hypotheses_of% neon_cbc_encrypt_vale := by
 
 theorem cbcEncrypt (h : Crypto) : hypotheses_of% aes_cbc_encrypt_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, by decide, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, (by intro p he; cases he), block, blocks, by decide, trivial⟩
 
 theorem neonCbcDecrypt (h : Neon) : hypotheses_of% neon_cbc_decrypt_vale := by
   obtain ⟨k, hk⟩ := neonDecKey h
@@ -260,6 +261,64 @@ theorem neonCbcDecrypt (h : Neon) : hypotheses_of% neon_cbc_decrypt_vale := by
 
 theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := hwDecKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, block, blocks, by decide, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, (by intro p he; cases he), block, blocks, by decide, trivial⟩
+
+
+-- The bitsliced inverse cipher. Both lanes of each packed round key hold the
+-- mathematical round key, so the schedule is keyed on both blocks.
+private theorem portKey : ∃ s : Schedule, Keyed .AES_128 words s := by
+  have pack (q : Nat) : ∃ b : Batch, ∀ i < 2, b.block i = roundKey .AES_128 words q := by
+    let x : U128 := ⟨reverseBytesQuad32 (roundKey .AES_128 words q)⟩
+    let input := (Array.repeat 2#usize (core.num.U128.to_be_bytes x)).to_slice
+    obtain ⟨b, hb⟩ := WP.spec_exists (to_batch_spec input (by simp [input]))
+    refine ⟨b, fun i hi => (hb i (by simpa [input] using hi)).trans ?_⟩
+    have hx : blockQ (core.num.U128.to_be_bytes x) = roundKey .AES_128 words q := by
+      rw [blockQ_to_be]
+      exact reverseBytesQuad32_involutive _
+    rw [← hx]
+    congr 1
+    have hv : input.val = List.replicate 2 (core.num.U128.to_be_bytes x) := by
+      simp [input, Array.to_slice, Array.repeat]
+    rw [hv]
+    interval_cases i <;> rfl
+  choose keys hkeys using pack
+  refine ⟨⟨Array.from ((List.range 15).map keys) (by simp), 10#usize⟩, rfl, fun q hq i hi => ?_⟩
+  change q ≤ 10 at hq
+  simp only [Array.from_val, getElem!_range_map keys (show q < 15 by omega)]
+  exact hkeys q i hi
+
+theorem invMix : hypotheses_of% rind.vale.invMixColumns_eq_mix := ⟨0#128, trivial⟩
+
+theorem decryptBatch : hypotheses_of% decrypt_batch_spec :=
+  ⟨schedule, batch, .AES_128, rfl, trivial⟩
+
+theorem decryptBlock : hypotheses_of% decrypt_block_spec :=
+  ⟨schedule, block, .AES_128, rfl, trivial⟩
+
+theorem decKeyNew : hypotheses_of% dec_key_new_spec :=
+  ⟨.AES_128, bytes, valid, trivial⟩
+
+theorem portDecrypt : hypotheses_of% portable_decrypt_block_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨.AES_128, words, s, hs, block, trivial⟩
+
+theorem portCtr : hypotheses_of% portable_ctr_apply_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨.AES_128, words, s, hs, nonce, 0#u32, bytes, trivial⟩
+
+
+theorem ctrNew (h : RunsAes) : hypotheses_of% aes_ctr_new_spec :=
+  ⟨h, .AES_128, cipher.AES_128, rfl, bytes, 32#u8, trivial⟩
+
+theorem cbcNew (h : RunsAes) : hypotheses_of% aes_cbc_encrypting_key_new_spec :=
+  ⟨h, .AES_128, cipher.AES_128, rfl, bytes, trivial⟩
+
+theorem cbcDecNew (h : RunsAes) : hypotheses_of% aes_cbc_decrypting_key_new_spec :=
+  cbcNew h
+
+theorem ctrApi (h : RunsAes) : hypotheses_of% aes_ctr_apply_keystream_spec := by
+  obtain ⟨s, hs⟩ := portKey
+  exact ⟨h, .AES_128, key, 32, ⟨.Portable s, 4294967295#u128⟩,
+    ⟨.inr (.inr ⟨s, rfl, hs⟩), by decide, rfl⟩, block, bytes, trivial⟩
 
 end rind.armv7.witness.aes

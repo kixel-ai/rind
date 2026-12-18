@@ -23,6 +23,9 @@ interface Times {
 	fastest: Record<string, string>;
 	// The index into `gaps` of the decision on rind's gap, by row.
 	gaps: Record<string, number>;
+	// The index into `verified` of each proof, by row and library. A tier's
+	// name only rind, as its proofs mark only rind's code.
+	proofs: Record<string, Record<string, number>>;
 }
 
 export interface Host extends Times {
@@ -39,8 +42,6 @@ export interface Host extends Times {
 	scaling: string | null;
 	// The CPU features a library requires that this host lacks, by library.
 	refused: Record<string, string[]>;
-	// The index into `verified` of each proof, by row and library.
-	proofs: Record<string, Record<string, number>>;
 	// The host's OS, as a proof's `os` names it.
 	os_kind: "linux" | "macos";
 	// What each library's code shows for every operation here, timed or not, for the verified page.
@@ -254,10 +255,10 @@ export const proofHref = (index: number) =>
 
 // What each library's cell in a row says beyond its time: whether it counts
 // as the fastest, its proof, and rind's gap.
-export function marks(t: Times & { proofs?: Host["proofs"] }, row: string, lib: string) {
+export function marks(t: Times, row: string, lib: string) {
 	return {
 		fastest: t.fastest[row] === lib,
-		proof: t.proofs?.[row]?.[lib],
+		proof: t.proofs[row]?.[lib],
 		gap: lib === "rind" ? t.gaps[row] : undefined,
 	};
 }
@@ -289,7 +290,7 @@ const row = (cells: string[]) => `| ${cells.map(escapeCell).join(" | ")} |`;
 const table = (head: string[], rows: string[][]) =>
 	[row(head), `|${"---|".repeat(head.length)}`, ...rows.map(row)].join("\n");
 
-function cellText(t: Times & { proofs?: Host["proofs"] }, r: string, lib: string, cell: Cell): string {
+export function cellText(t: Times, r: string, lib: string, cell: Cell): string {
 	if (cell === null) return "-";
 	const m = marks(t, r, lib);
 	const parts = [m.fastest ? `**${cell[0]}**` : cell[0]];
@@ -299,7 +300,7 @@ function cellText(t: Times & { proofs?: Host["proofs"] }, r: string, lib: string
 	return parts.join(" ");
 }
 
-function timesTable(t: Times & { proofs?: Host["proofs"] }, rows: { id: string; label: string }[]): string {
+function timesTable(t: Times, rows: { id: string; label: string }[]): string {
 	return table(
 		["Operation", ...t.libraries.map(libraryName)],
 		rows

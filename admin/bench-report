@@ -1779,6 +1779,15 @@ def load_verified(path=VERIFIED):
         for suffix in ["", "-open"]
         for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
     )
+    # The weekly-only AES-CTR and AES-CBC rows use SIZES in rind-bench/benches/common
+    # through rind-bench/benches/cipher.rs, plus its CBC decrypting-key benchmark.
+    rows.extend(
+        f"aes{bits}-{mode}/{size}"
+        for bits in [128, 192, 256]
+        for mode in ["ctr", "cbc-encrypt", "cbc-decrypt"]
+        for size in ["32B", "1200B", "1350B", "16KB"]
+    )
+    rows.extend(f"aes{bits}-cbc-key/decrypt" for bits in [128, 192, 256])
     # The unranked sealers take PIECES in rind-bench/benches/aead_sealer.rs.
     rows.extend(
         f"{aead}-sealer/{size}"
@@ -2901,18 +2910,46 @@ def family_comparison(data, hosts, *, highlights=False):
     return lines
 
 
-def tier_table(tiers):
+def tier_host(tiers, tier):
+    """A tier as `proof_for` reads a host: Linux on its target's arch, or for
+    the portable column the portable backend's arch, so a proof of code every
+    target runs or of rind's portable backend holds there; no CPU features, since the weekly
+    results record none, so a proof limited to some CPUs marks no tier; and
+    the run's commit, which `weekly` takes from main, as its main commit."""
+    arch = "portable" if tier_name(tier) == "portable" else tier["target"].split("-")[0]
+    return {"cpu": {"arch": arch}, "os": "Linux", "rind_cpu": {"cpuid": {}}, "main": tiers["commit"]}
+
+
+def tier_proofs(tiers, tier, verified):
+    """The proof covering rind's code in each of a tier's benchmarks, by
+    weekly benchmark ID, read as the report row its ID names without the
+    library's `*`. A tier cell is rind's time, so only rind's proof marks it."""
+    h = tier_host(tiers, tier)
+    out = {}
+    for key, libs in tier["benchmarks"].items():
+        row = key.replace("/*", "")
+        # HKDF expanded into an AES-GCM key also builds the key, which the
+        # HKDF entries matching those rows by glob do not prove, so such a
+        # row takes only an entry that names it.
+        composite = "expand-aes-" in row and row.endswith("-gcm-key")
+        if "rind" in libs and (entry := proof_for(verified, "rind", row, h)) is not None:
+            if composite and not any(row == p or row.startswith(p + "/") for p in entry["operations"]):
+                continue
+            out[key] = entry
+    return out
+
+
+def tier_table(tiers, verified):
     columns = tier_columns(tiers)
     by_key = {}
     for t in tiers["tiers"]:
         column = tier_column(t)
+        proofs = tier_proofs(tiers, t, verified)
         for key, (ratio, *_) in tier_rows(t, BASELINES).items():
-            by_key.setdefault(key, {})[column] = ratio
+            by_key.setdefault(key, {})[column] = f"{ratio:.2f}" + (f" {mark_of(proofs[key])}" if key in proofs else "")
     lines = ["| Benchmark | " + " | ".join(columns) + " |", "|---|" + "---|" * len(columns)]
     for key in sorted(by_key):
-        lines.append(
-            f"| `{key}` | " + " | ".join(f"{by_key[key][c]:.2f}" if c in by_key[key] else "" for c in columns) + " |"
-        )
+        lines.append(f"| `{key}` | " + " | ".join(by_key[key].get(c, "") for c in columns) + " |")
     return lines
 
 
@@ -3061,6 +3098,9 @@ def site_data(hosts, tiers, verified, gaps):
             "rivals": ["rind", *BASELINES],
             "times": {},
             "fastest": {},
+            # The index in `verified` of the proof covering rind's code, by
+            # benchmark and then library, the shape a host's `proofs` has.
+            "proofs": {key: {"rind": proof_index[id(e)]} for key, e in tier_proofs(tiers, t, verified).items()},
             "gaps": {},
         }
         for key, libs in tier_times(t):
@@ -3459,7 +3499,10 @@ def report(hosts, tiers, verified, gaps):
             "",
             "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
             "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
-            "armv7 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.",
+            "armv7 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result. "
+            "A mark after a cell is that of the proof covering rind's code on the tier, as in the host tables; "
+            "the weekly results record no CPU features, so a proof limited to some CPUs marks no tier, "
+            "and portable takes a proof of code every target runs or of rind's portable backend.",
             "",
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
@@ -3474,7 +3517,7 @@ def report(hosts, tiers, verified, gaps):
             "<details>",
             "<summary>Every benchmark</summary>",
             "",
-            *tier_table(tiers),
+            *tier_table(tiers, verified),
             "",
             "</details>",
             "",

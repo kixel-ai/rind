@@ -357,13 +357,9 @@ opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_bsaes
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Array Std.U8 16#usize × Slice (Array Std.U8 16#usize))
 
-/-! The modes of the portable tier reached by the backend dispatch. -/
-
-opaque low.portable.aes.AesDecKey.decrypt_block
-  : low.portable.aes.AesDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.portable.aes_ctr.apply
-  : low.portable.aes.AesKey → Array Std.U8 12#usize → U32 → Slice U8 → Result (Slice U8)
+/-! The portable tier's CBC loops, `aes_nohw.rs`'s `cbc_encrypt_blocks` and
+`cbc_decrypt_blocks` behind their wrappers. Aeneas cannot translate their
+mutable iterators, which x86_64 models in `Rind.X86_64.AesNohwCbcModel`. -/
 
 opaque low.portable.aes_cbc.encrypt
   : low.portable.aes.AesKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →

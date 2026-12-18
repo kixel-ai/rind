@@ -14,12 +14,16 @@ the low-level modes alone: `expand_key_mode_spec`, `dec_key_new_mode_spec`,
 `aes_ctr_apply_spec`, `aes_cbc_encrypt_spec`, and `aes_cbc_decrypt_spec`, and
 the predicates `AesIs` and `AesDecIs`. `admin/prove`
 writes the aarch64 copy of this file, whose `Rind.Aarch64.AesModesLow` proves
-the same names on that target.
+the same names on that target, and the armv7 copy, over
+`Rind.Armv7.AesModes`, which proves `expand_dec_key_spec` itself for every
+tier. The armv7 copy drops the `cbc` sections: its translation leaves the
+portable CBC loops opaque.
 -/
 
 namespace rind.x86_64
 open rind.x86_64.aes
 
+-- BEGIN cbc
 /-! ## CBC on whole blocks -/
 
 theorem length_cbcEncrypt (alg : Algorithm) (key : List (BitVec 8)) (n : Nat) :
@@ -114,6 +118,7 @@ theorem cbc_decrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_6
   simp only [bvs, List.length_map, length_flatMap16] at hlen
   show r.val.length = blocks.val.length
   omega
+-- END cbc
 
 /-! ## CBC -/
 
@@ -138,12 +143,14 @@ theorem aes_cbc_encrypting_key_new_spec (h : RunsAes) (alg : Algorithm) (algorit
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
     simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
 
+-- BEGIN dec key
 /-- `expand_dec_key` of a key of `alg`'s length holds the inverse cipher's round keys of its bytes. -/
 theorem expand_dec_key_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
     (hk : key.length = 4 * nk alg) :
     mid.aes.expand_dec_key key ⦃ k => AesDecIs alg (bvs key.val) k ⦄ := by
   rw [expand_dec_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
   exact dec_key_new_mode_spec h alg key hk
+-- END dec key
 
 /-- A CBC decryption key is refused unless it is the algorithm's length, and
 otherwise holds the inverse cipher's round keys of its bytes. -/
@@ -166,6 +173,7 @@ theorem aes_cbc_decrypting_key_new_spec (h : RunsAes) (alg : Algorithm) (algorit
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
     simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
 
+-- BEGIN cbc
 theorem chunks_back {s : Slice U8} {p : Slice (Std.Array U8 16#usize) × Slice U8}
     {back : Slice (Std.Array U8 16#usize) × Slice U8 → Slice U8}
     (hl : p.1.length = s.length / 16)
@@ -249,8 +257,8 @@ theorem aes_cbc_encrypt_blocks_spec (h : RunsAes) (alg : Algorithm) (key : List 
 
 /-- CBC decryption of whole blocks: refused unless the buffer is whole
 blocks, and otherwise SP 800-38A's CBC decryption of it. `hobj` is Rust's
-bound on any object, `isize::MAX` bytes, which x86_64's VAES routine needs to
-fit beside its other buffers. -/
+bound on any object, `isize::MAX` bytes, which the VAES routine needs to fit
+beside its other buffers. -/
 theorem aes_cbc_decrypt_blocks_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : AesDecIs alg key k.key) (iv : Std.Array U8 16#usize)
     (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :
@@ -577,6 +585,7 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key
     simp only [Slice.length, hol]
     rw [hsplit, List.length_append, List.length_singleton] at hl1'
     omega
+-- END cbc
 
 /-! ## CTR -/
 
@@ -642,6 +651,7 @@ theorem aes_ctr_new_spec (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Alg
     rw [ite_eq_right (fun h' => hk h'.1)]
     trivial
 
+-- BEGIN cbc
 /-! ## CBC encryption of a `Vec<u8>` -/
 
 theorem cbc_slice_next_lt {T : Type} (s : Slice T) (i : Nat) (h : i < s.length) :
@@ -734,6 +744,7 @@ theorem aes_cbc_encrypt_vec_spec (h : RunsAes) (alg : Algorithm) (key : List (Bi
   show bvs s3.val = _
   rw [henc, hwv]
   simp only [bvs, List.map_append, List.map_replicate, hcast, pkcs7Pad, List.length_map, hpad']
+-- END cbc
 
 /-! ## CTR's counter arithmetic -/
 

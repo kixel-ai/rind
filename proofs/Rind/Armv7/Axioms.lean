@@ -9,6 +9,9 @@ public import Rind.Armv7.ChaChaCipherWitnesses
 import Rind.BvAxioms
 -- Inspect the private bv_decide declarations behind the exported proofs.
 import all Rind.AesInverse
+import all Rind.Aes
+import all Rind.AesInvMix
+import all Rind.Armv7.AesNohwInverse
 import all Rind.Armv7.AesGcm
 import all Rind.Armv7.AesHw
 import all Rind.Armv7.AesNohw
@@ -35,6 +38,7 @@ public import Rind.Armv7.AeadWitnesses
 public import Rind.Armv7.AesWitnesses
 public import Rind.Armv7.AesNohwKey
 public import Rind.Armv7.AesModes
+public import Rind.Armv7.AesModesApi
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
@@ -730,6 +734,38 @@ NEON's axioms below.
 #guard_msgs in
 #check_witness schedule_encrypt_block using witness.aes.scheduleEncrypt
 #bv_axioms schedule_encrypt_block
+#check_witness rind.vale.invMixColumns_eq_mix using witness.aes.invMix
+#bv_axioms rind.vale.invMixColumns_eq_mix
+#check_witness decrypt_batch_spec using witness.aes.decryptBatch
+#bv_axioms decrypt_batch_spec
+#check_witness decrypt_block_spec using witness.aes.decryptBlock
+#bv_axioms decrypt_block_spec
+#check_witness dec_key_new_spec using witness.aes.decKeyNew
+#bv_axioms dec_key_new_spec
+#check_witness portable_decrypt_block_spec using witness.aes.portDecrypt
+#bv_axioms portable_decrypt_block_spec
+#check_witness portable_ctr_apply_spec using witness.aes.portCtr
+#bv_axioms portable_ctr_apply_spec
+
+/-!
+The cipher API's AES-CTR theorems and CBC key setup dispatch to the bitsliced
+AES above and also rest on the crypto extension's and NEON's axioms below for
+the routines each tier runs. CBC encryption and decryption cover the assembly
+tiers alone.
+-/
+
+#check_witness aes_ctr_new_spec using witness.aes.ctrNew
+#bv_axioms aes_ctr_new_spec aes_hw_key_new_spec_generated vpaes_encrypt_key_to_bsaes_generated
+  vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated
+#check_witness aes_ctr_apply_keystream_spec using witness.aes.ctrApi
+#bv_axioms aes_ctr_apply_keystream_spec aes_hw_ctr32_spec_generated neon_ctr32_bsaes_spec_generated
+  neon_ctr32_vpaes_spec_generated
+#check_witness aes_cbc_encrypting_key_new_spec using witness.aes.cbcNew
+#bv_axioms aes_cbc_encrypting_key_new_spec aes_hw_key_new_spec_generated vpaes_encrypt_key_to_bsaes_generated
+  vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated
+#check_witness aes_cbc_decrypting_key_new_spec using witness.aes.cbcDecNew
+#bv_axioms aes_cbc_decrypting_key_new_spec aes_hw_dec_key_new_spec_generated vpaes_decrypt_key_to_bsaes_generated
+  vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated vpaes_set_decrypt_key_256_generated
 
 /-- info: rind.armv7.witness.aesGcmNewSpec witnesses rind.armv7.aes_gcm_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1468,7 +1504,7 @@ the bulk contract and the single-block contract for the tail. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
 #guard_msgs in
 #check_witness aes_new using witness.aes.newKey
 #bv_axioms aes_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -1494,7 +1530,7 @@ the bulk contract and the single-block contract for the tail. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t))] -/
+       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
 #guard_msgs in
 #check_witness aes_header_new using witness.aes.headerNew
 #bv_axioms aes_header_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -1519,7 +1555,7 @@ the bulk contract and the single-block contract for the tail. -/
 /-- info: rind.armv7.witness.aes.modeNew witnesses rind.armv7.mode_key_new; outside facts: [(∃ t,
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness mode_key_new using witness.aes.modeNew
 #bv_axioms mode_key_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
@@ -1528,7 +1564,7 @@ the bulk contract and the single-block contract for the tail. -/
 /-- info: rind.armv7.witness.aes.modeNew witnesses rind.armv7.mode_dec_key_new; outside facts: [(∃ t,
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness mode_dec_key_new using witness.aes.modeNew
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
@@ -1537,7 +1573,7 @@ the bulk contract and the single-block contract for the tail. -/
 /-- info: rind.armv7.witness.aes.expandDec witnesses rind.armv7.expand_dec_key_spec; outside facts: [(∃ t,
      low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
    low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-     ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness expand_dec_key_spec using witness.aes.expandDec
 #bv_axioms expand_dec_key_spec aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
