@@ -33,7 +33,7 @@ Implementation:
   - Gate every public module, algorithm constant, `rind::KeyPair` variant, and `from_pkcs8` OID dispatch branch lacking a foundation-`✓` path on all reachable CPU tiers of the target behind `#[cfg(not(feature = "proof"))]` (initially including: AES-GCM until [aes-portable](/quest/m3/verified/aes-portable.md) or an audited slow HACL\*/`libcrux` fallback supplies baseline CPU fallbacks alongside Vale and `s2n-bignum`; AES-192-GCM; `cipher` AES modes; `key_wrap`; `digest::legacy::SHA1`; `ml_dsa` until rind's adapted FIPS 204 spec has an audited foundation and [mldsa-cold-tiers](/quest/m3/verified/mldsa-cold-tiers.md) lands; `ed448`; 32-bit portable RSA; and unproven RSA signing/OAEP entry points).
   - Ensure `#[cfg(feature = "proof")]` builds cleanly with zero warnings (no dead-code warnings on gated helpers, and `rind::KeyPair::from_pkcs8` rejects excluded OIDs cleanly as `Error::KeyRejected` without panicking).
 - **Structural enforcement & CI tooling updates:**
-  - Add an `admin/audit` / `admin/structure` check ensuring that under `--features proof`: (a) zero files under `rind/src/low/*/vg/` or non-foundation assembly/hand-model modules are compiled/linked, (b) every `#[cfg(not(feature = "proof"))]` fast path references an active foundation or proof quest, and (c) every exported operation enabled under `proof` matches a foundation-`✓` entry once [kernel-mark-classifier](/quest/m1/foundations/kernel-mark-classifier.md) lands.
+  - Add an `admin/audit` / `admin/structure` check ensuring that under `--features proof`: (a) zero files under `rind/src/low/*/vg/` or non-foundation assembly/hand-model modules are compiled/linked, (b) every `#[cfg(not(feature = "proof"))]` fast path references an active foundation or proof quest, and (c) every exported operation enabled under `proof` matches a foundation-`✓` entry.
   - Pin `sh/semver.sh` (check `--default-features` plus an explicit `--features proof` check once `proof` stabilizes) and `sh/powerset.sh` (skip impossible combinations such as `proof` + `ml-dsa` while `ml-dsa` is excluded under `proof`, and keep `proof` isolated from `--workspace` runs) so existing CI tasks do not falsely turn on `proof` when checking the `!proof` API.
   - Extend `just ci` / `Queue` to compile and test `rind` and `rind-tests` both with default features (`!proof`) and with `-p rind -p rind-tests --features proof` (isolated from `--workspace` so adapters still lacking foundation-`✓` algorithms keep building in `m1`), and run `admin/ctgrind` on the `proof` paths wherever they diverge from `!proof`.
 - **Docs & rules:**
@@ -41,6 +41,5 @@ Implementation:
 
 ## Related
 
-- [Classify proof marks from compiled Lean dependency manifests](/quest/m1/foundations/kernel-mark-classifier.md) - theorem-level foundation audit that classifies `✓` vs `?`
 - [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - grounds VG/RindIsa on Kraken, `sail-arm`, and SymCrypt so fast paths promote into `proof` (`✓`)
 - [Extract rind/src/low into a workspace crate rind-low](/quest/m0/dev-speed/extract-rind-low.md) - coordinates `rind-low` feature forwarding

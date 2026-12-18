@@ -22,4 +22,3 @@ Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly rout
 ## Related
 
 - [Eliminate VG specifications from top-level Rind theorems](/quest/m1/foundations/vg-spec-equivalence.md) - discharges the spec half so AArch64 VG routines earn `✓` end-to-end
-- [Classify proof marks from compiled Lean dependency manifests](/quest/m1/foundations/kernel-mark-classifier.md) - recognizes Sail-refined routines as resting on Arm ASL

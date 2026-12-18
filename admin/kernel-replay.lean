@@ -23,6 +23,11 @@ which `admin/prove` sizes by memory (`lean --run` ignores
 `LEAN_NUM_THREADS`); a chunk adds the declarations it imports from other
 chunks without checking them, since their own chunks check them.
 
+With `--dependencies=<dir>` the audit streams one declaration graph per
+group to <dir>/<n>.jsonl. Only consume it after successful replay. Rows
+give the owning module, declaration, kind and direct dependencies. Keep
+all rows for a name, since imported proofs can differ.
+
 With `--export-only=<dir>` it skips replay and writes `<dir>/<n>.json` for the `n`th
 group, for `admin/external-kernels`: the group's leaves, which import every
 module it replays, the declarations of those modules an external kernel must
@@ -196,25 +201,25 @@ def isBvAxiom (info : AxiomVal) : Bool := Id.run do
 Follow types and bodies into the imported environment (including sorryAx in Init).
 Use one worklist per group since different translations reuse names. -/
 def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
-    (base : Environment) (allowed unused : NameSet) : IO NameSet := do
+    (base : Environment) (allowed unused : NameSet) (graph : Option IO.FS.Handle) : IO NameSet := do
   let mut unused := unused
   -- Lean allows different proofs of the same theorem, even across imported
   -- and replayed modules. Environment.find? retains only one of them.
   let data := base.header.moduleData
   let size := data.foldl (fun n m => n + m.constants.size) 0
-  let mut imported : Std.HashMap Name (List ConstantInfo) := .emptyWithCapacity size
-  for m in data do
+  let mut imported : Std.HashMap Name (List (Name × ConstantInfo)) := .emptyWithCapacity size
+  for m in data, owner in base.header.moduleNames do
     for n in m.constNames, ci in m.constants do
-      imported := imported.insert n (ci :: imported.getD n [])
+      imported := imported.insert n ((owner, ci) :: imported.getD n [])
   let mut localNames : Std.HashSet Name := {}
   let mut todo := #[]
   for m in members do
     for (n, ci) in mods[m]!.constants do
       unless ci.isUnsafe || ci.isPartial do
         localNames := localNames.insert n
-        todo := todo.push ci
+        todo := todo.push (m, ci)
   let mut seen : Std.HashSet Name := {}
-  while let some ci := todo.back? do
+  while let some (owner, ci) := todo.back? do
     todo := todo.pop
     let n := ci.name
     if let .axiomInfo ax := ci then
@@ -227,6 +232,13 @@ def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
     let deps := match ci with
       | .inductInfo i => i.all.foldl NameSet.insert deps
       | _ => deps
+    if let some out := graph then
+      let kind := match ci with
+        | .axiomInfo ax => if isBvAxiom ax then "bv_decide" else "axiom"
+        | .thmInfo _ => "theorem"
+        | _ => "definition"
+      out.putStrLn (Json.arr #[toJson (nameJson owner), toJson (nameJson n), toJson kind,
+        toJson (deps.toList.map nameJson)]).compress
     for d in deps do
       unless seen.contains d do
         seen := seen.insert d
@@ -285,6 +297,11 @@ unsafe def main (args : List String) : IO UInt32 := do
     throw <| IO.userError "kernel-replay: expected --allowed-axioms=<file> or --export-only=<dir>"
   let checkUnused := !exportOnly && args.head? == some "--check-unused"
   let args := if checkUnused then args.drop 1 else args
+  let (graphs, args) := match args with
+    | arg :: rest => if !exportOnly && arg.startsWith "--dependencies=" then
+        (some (arg.drop 15).toString, rest)
+      else (none, args)
+    | [] => (none, [])
   let mut unused := if checkUnused then allowed else {}
   -- `@<file>` stands for the modules its lines name, since Windows caps a
   -- command line at 32,767 characters and the proofs' modules take more.
@@ -296,7 +313,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--total] (--allowed-axioms=<file> [--check-unused] | --export-only=<dir>) (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir>] | --export-only=<dir>) (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   for m in names do
     let data ← readModule m
@@ -351,7 +368,8 @@ unsafe def main (args : List String) : IO UInt32 := do
       if path.toString.startsWith (root ++ "/") && !path.toString.startsWith (root ++ "/.lake/packages/") then
         throw <| IO.userError s!"kernel-replay: {i.module}, from this build at {path}, is imported but not an argument"
     let env ← importModules imports {} (loadExts := false)
-    unused ← audit mods members env allowed unused
+    let graph ← graphs.mapM fun dir => IO.FS.Handle.mk s!"{dir}/{n}.jsonl" .write
+    unused ← audit mods members env allowed unused graph
     let mut tasks := #[]
     for i in [0:order.size:chunkSize] do
       tasks := tasks.push (← IO.asTask (replayChunk mods env.toKernelEnv order[i:i + chunkSize].toArray))

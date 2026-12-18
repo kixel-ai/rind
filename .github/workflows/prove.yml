@@ -56,6 +56,14 @@ on:
       - admin/lean-modules
       - admin/kernel-replay.lean
       - admin/lean_source.py
+      - admin/lean_axioms.py
+      - admin/lean_dependencies.py
+      - admin/lean_foundations.py
+      - admin/lean-reviewed
+      - admin/test-lean-dependencies
+      - admin/check-bv-lrat
+      - admin/check-bv-lrat.lean
+      - benchmarks/lean-proofs.json
       - admin/import-dalek
       - admin/dalek-closure
       - admin/spec-tests/check-core-models

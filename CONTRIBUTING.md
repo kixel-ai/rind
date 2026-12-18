@@ -120,6 +120,35 @@ Otherwise review its code with `cargo vet diff` or `cargo vet inspect` and
 record the review with `cargo vet certify`. A new exemption needs the
 maintainer's approval.
 
+## Benchmark proof marks
+
+Pin the fully qualified Lean theorems for each Rind claim in
+`benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links. Review the
+foundations of new modules before adding them to `admin/lean-reviewed`.
+Unknown sources block a ✓. Each line lists a module prefix followed by
+individual module names. Axioms require separate review.
+
+Stage any tracked file deletions before refreshing evidence so the Git index
+no longer lists the removed inputs. Run
+`nix develop .#prove --command admin/prove lean` after changing proof inputs. After successful kernel replay, certificate checks and compiler audit,
+the driver compares the per-theorem result with `benchmarks/lean-proofs.json`.
+On a difference, review `.tmp/prove/kernel-replay/lean-proofs.json` and copy
+it into `benchmarks/`. Each theorem has either a blocking module or `null`
+for an audited closure. Other assumptions and partial coverage still limit
+the mark. Run `admin/bench-report render` and commit the updated files.
+The report checks the summary against the sources without building Lean.
+Wording, release-only version changes, dev-only crate updates, and proof
+shell or other transitive crate updates keep the evidence valid; the full
+replay's key still covers the last two. A changed root set, library source,
+direct dependency, crate whose items `admin/prove` translates (such as
+`subtle`), generator or proof needs a refresh.
+For Rust edits that leave translations unchanged, run
+`PROVE_REFRESH_SUMMARY=1 nix develop .#prove --command admin/prove lean`
+in the checkout of a previous complete replay. This compares normalized
+translations and every saved dependency graph before reusing that replay.
+A mismatch requires the full command above. Keep inputs unchanged during
+either run. A partial run cannot produce a summary.
+
 ## Windows
 
 The Lean proofs' chain, `admin/prove lean`, runs on a native Windows x86_64
