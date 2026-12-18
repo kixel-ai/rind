@@ -712,6 +712,7 @@ step() {
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
             run bash sh/test-subshell.sh
+            run bash sh/test-alert.sh
             ;;
         check:nix)
             files '*.nix'
