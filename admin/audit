@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/audit check | fix | unsafe | proof ARCH ALL_HTML
+# Usage: admin/audit check | fix | unsafe | proof ARCH DOC_DIR
 #
 # `check` fails unless docs/audit/overview.md's two generated tables, each between its
 # markers, are the ones this renders, and `fix` rewrites them. The pins table
@@ -283,30 +283,30 @@ UNSAFE = [
 TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-bench-boring/", "rind-bench-common/", "rind-cpuid/", "rind-timing/", "rind-tests/")
 
 
-def check_proof_gates(path, src):
-    """Each fast path names the proof work that will retire its gate."""
-    # A crate-wide exclusion can share one reference across the public API
-    # and its errors. Implementation splits each need their own.
-    shared = None
-    if path in ("rind/src/lib.rs", "rind/src/error.rs"):
-        shared = re.search(r"^// Proof gates: (\S+)$", src, re.M)
-    for gate in re.finditer(r'\bnot\s*\(\s*feature\s*=\s*"proof"\s*,?\s*\)', src):
+def check_proof_cfg(path, src):
+    """Only the crate root names `proof`, so a proof build compiles what admin/prove translates."""
+    if path != "rind/src/lib.rs" and (gate := re.search(r'\bfeature\s*=\s*"proof"', src)):
         line = src.count("\n", 0, gate.start()) + 1
-        ref = shared or re.search(r"// Proof: (\S+)$", src.splitlines()[line - 1])
-        if not ref or not re.fullmatch(r"/quest/[\w/-]+\.md", ref[1]) or not (ROOT / ref[1][1:]).is_file():
-            sys.exit(f"error: {path}:{line}: link an active proof quest with // Proof: /quest/…md")
+        sys.exit(f"error: {path}:{line}: gate proof's public API in rind/src/lib.rs, not the code admin/prove translates")
 
 
-# The operations `proof` exports: the public paths each adds, and the theorems
-# that prove it on each architecture, as benchmarks/verified.toml names them.
-# `proof` builds every layer as admin/prove translates it and hides only what
-# lies outside this table, so the proofs are about the very code it exports.
+# The operations `proof` exports: the public items and inherent methods each
+# adds, and the theorems that prove it on each architecture, as
+# benchmarks/verified.toml names them. `proof` builds every layer as
+# admin/prove translates it and hides only what lies outside this table, so
+# the proofs are about the very code it exports. rustdoc lists no
+# `#[doc(hidden)]` item, so check those by hand when admitting an operation.
 PROOF_ALWAYS = {"Error", "KeyRejected"}
 PROOF_OPERATIONS = [
     (
         {
             "digest::Algorithm",
+            "digest::Algorithm::output_len",
             "digest::Context",
+            "digest::Context::new",
+            "digest::Context::update",
+            "digest::Context::finish",
+            "digest::Context::finish_reset",
             "digest::Digest",
             "digest::digest",
             "digest::SHA3_256",
@@ -314,16 +314,31 @@ PROOF_OPERATIONS = [
             "digest::SHA3_512",
         },
         {
-            arch: [f"rind.{arch}.{name}" for name in ("sha3_family_digest", "sha3_family_context", "sha3Family_fips202")]
+            arch: [
+                f"rind.{arch}.{name}"
+                for name in ("sha3_family_digest", "sha3_family_context", "sha3_family_finish_reset", "sha3Family_fips202")
+            ]
             for arch in ("aarch64", "portable")
         },
     ),
 ]
+# Full entries proof leaves out, each with why: an operation is exported only
+# whole, with the operations a caller needs alongside it.
+PROOF_DEFERRED = {
+    "rind.armv7.rsa_signature_from_spki_load_spec": "loading an RSA key without its verification, which is not yet full",
+    "rind.armv7.chacha20_new": "QUIC header protection without ChaCha20-Poly1305, which is not yet full",
+    "rind.armv7.chacha20_mask": "QUIC header protection without ChaCha20-Poly1305, which is not yet full",
+    "rind.portable.chacha20_new": "QUIC header protection without ChaCha20-Poly1305, which is not yet full",
+    "rind.portable.chacha20_mask": "QUIC header protection without ChaCha20-Poly1305, which is not yet full",
+    "rind.mcu.chacha20_new": "QUIC header protection without ChaCha20-Poly1305, which is not yet full",
+    "rind.mcu.chacha20_mask": "QUIC header protection without ChaCha20-Poly1305, which is not yet full",
+}
 PROOF_ARCHES = ("x86_64", "aarch64", "armv7", "portable")
 
 
 def check_proof_theorems():
-    """Each exported operation rests on full entries covering every CPU on its architecture."""
+    """Each exported operation rests on full entries covering every CPU on its
+    architecture, and each such entry is exported or deferred with a reason."""
     full = {arch: set() for arch in PROOF_ARCHES}
     for entry in tomllib.loads((ROOT / "benchmarks/verified.toml").read_text(encoding="utf-8"))["verified"]:
         # An entry limited to some CPUs or one OS leaves the rest of its
@@ -332,20 +347,33 @@ def check_proof_theorems():
             continue
         for arch in [entry["arch"]] if "arch" in entry else PROOF_ARCHES:
             full[arch].update(entry.get("theorems", []))
+    exported = set()
     for paths, proofs in PROOF_OPERATIONS:
         for arch, theorems in proofs.items():
             if missing := sorted(set(theorems) - full[arch]):
                 sys.exit(f"error: proof exports {sorted(paths)} on {arch}, but no full rind entry there holds {missing}")
+            exported.update(theorems)
+    proven = set().union(*full.values())
+    if unlisted := sorted(proven - exported - PROOF_DEFERRED.keys()):
+        sys.exit(f"error: {unlisted} are full; export their operations under proof or add them to PROOF_DEFERRED")
+    if stale := sorted(PROOF_DEFERRED.keys() - proven):
+        sys.exit(f"error: PROOF_DEFERRED lists {stale}, which no full rind entry holds")
 
 
-def check_proof_surface(arch, all_html):
-    """rustdoc's list of the crate's public items is the table's, for `arch`."""
+def check_proof_surface(arch, doc):
+    """rustdoc's public items and inherent methods are the table's, for `arch`."""
     found = set()
-    for link in re.findall(r'href="([^"#]+)\.html"', all_html):
+    for link in re.findall(r'href="([^"#]+)\.html"', (doc / "all.html").read_text(encoding="utf-8")):
         if link.startswith("../"):
             continue
         *modules, item = link.split("/")
-        found.add("::".join([*modules, item.partition(".")[2]]))
+        kind, _, name = item.partition(".")
+        path = "::".join([*modules, name])
+        found.add(path)
+        if kind in ("struct", "enum", "union"):
+            page = (doc / f"{link}.html").read_text(encoding="utf-8")
+            inherent = page.partition('id="implementations-list"')[2].partition("<h2 ")[0]
+            found.update(f"{path}::{m}" for m in re.findall(r'id="method\.(\w+)"', inherent))
     expected = PROOF_ALWAYS.union(*(paths for paths, proofs in PROOF_OPERATIONS if arch in proofs))
     if found != expected:
         sys.exit(f"error: proof on {arch} exports {sorted(found - expected)} and lacks {sorted(expected - found)}")
@@ -367,7 +395,7 @@ def unsafe_counts():
             continue
         src = (ROOT / f).read_text(encoding="utf-8")
         if f.startswith("rind/src/"):
-            check_proof_gates(f, src)
+            check_proof_cfg(f, src)
         n = sum(1 for t in idents(src) if t == "unsafe")
         if not n:
             continue
@@ -398,9 +426,9 @@ def render_unsafe():
 
 def main():
     match sys.argv[1:]:
-        case ["proof", arch, all_html] if arch in PROOF_ARCHES:
+        case ["proof", arch, doc] if arch in PROOF_ARCHES:
             check_proof_theorems()
-            check_proof_surface(arch, pathlib.Path(all_html).read_text(encoding="utf-8"))
+            check_proof_surface(arch, pathlib.Path(doc))
         case ["check"] | ["fix"]:
             original = ALGORITHMS.read_text(encoding="utf-8")
             generated = replace(original, SOURCES_MARKERS, render_sources())
@@ -424,7 +452,7 @@ def main():
             for area, n in unsafe_counts().items():
                 print(f"{n:6}  {area}")
         case _:
-            sys.exit("usage: admin/audit check | fix | unsafe | proof ARCH ALL_HTML")
+            sys.exit("usage: admin/audit check | fix | unsafe | proof ARCH DOC_DIR")
 
 
 if __name__ == "__main__":

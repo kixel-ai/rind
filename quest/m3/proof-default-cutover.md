@@ -23,7 +23,6 @@ Implementation:
 
 ## Required
 
-- [Add proof feature, compile-time gates, and foundation enforcement](/quest/m1/proof-feature/feature-and-gates.md) - establishes the `proof` feature, compile-time gates, and foundation checks
 - [Benchmark proof and non-proof builds side-by-side in rind-bench and site](/quest/m1/proof-feature/dual-benchmarks.md) - reports `proof` and `!proof` performance side-by-side before flipping defaults
 - [Prove the portable backend's AES and one-shot AES-GCM](/quest/m3/verified/aes-portable.md) - provides the foundation-`✓` AES-GCM and AES QUIC header-protection fallback for baseline CPU tiers (`!avx`, `!crypto`, `portable`)
 - [ML-DSA is proven on x86_64 without AVX2 and the portable backend](/quest/m3/verified/mldsa-cold-tiers.md) - provides the foundation-`✓` ML-DSA fallback for `!avx2` and `portable`

@@ -110,10 +110,9 @@ macro_rules! proof_private {
 }
 
 // vvv Public API
-// `proof` compiles every layer as the proofs translate it and exports only
-// the operations `admin/audit`'s PROOF_SURFACE ties to full entries in
-// benchmarks/verified.toml, so the proofs cover the very code it exposes.
-// Proof gates: /quest/m1/foundations/README.md
+// `proof` compiles every layer as admin/prove translates it and exports only
+// the operations `PROOF_OPERATIONS` in admin/audit ties to full entries in
+// benchmarks/verified.toml, so the proofs cover the very code it exports.
 pub use error::{Error, KeyRejected};
 #[cfg(not(feature = "proof"))]
 pub use high::signature::any::{Boxed, KeyPair};
@@ -537,7 +536,9 @@ pub mod slh_dsa {
     rind_backend = "portable"
 ))]
 pub mod digest {
-    pub use super::high::digest::{Algorithm, Context, Digest, SHA3_256, SHA3_384, SHA3_512, digest};
+    pub use super::high::digest::{
+        Algorithm, Context, Digest, SHA3_256, SHA3_384, SHA3_512, digest,
+    };
     #[cfg(not(feature = "proof"))]
     pub use super::high::digest::{SHA256, SHA384, SHA512, SHA512_256};
 

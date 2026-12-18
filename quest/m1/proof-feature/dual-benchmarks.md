@@ -18,8 +18,5 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ benchmark **both** `proof` a
   - Keep `rind` as the series name for the shipped default (`!proof`) build during `m1` and record the opt-in verified series as `rind-proof`, preserving `admin/bench-report`'s gap checks against `benchmarks/gaps.toml` and continuity with committed `benchmarks/data/*.json` until [proof-default-cutover](/quest/m3/proof-default-cutover.md) flips `rind` to `proof` and moves `!proof` to `rind-fast`.
   - Update `admin/bench-report`, `admin/bench-report-test`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `site/src/lib/benchmarks.ts` / `site/src/components/` to display both `rind` and `rind-proof` cleanly without breaking `swole` data loading or overview charts.
   - Ensure `admin/bench-report` verifies that every timed `rind-proof` operation carries a foundation-`✓` mark (failing if an unproven or `?` row ever sneaks into the `proof` series).
+- `proof` compiles the same code as the default build and only hides unproven operations, so until [fast-unproven-splits](/quest/m1/proof-feature/fast-unproven-splits.md) lands a split both series time identical code for each admitted operation.
 - **Validation:** run `just ci`, `admin/bench-report-test`, site build/check (`site/scripts/check.ts`), and local `swole` smoke benchmarks covering both plain and `--features proof` invocations of `rind-bench`.
-
-## Required
-
-- [Add proof feature, compile-time gates, and foundation enforcement](/quest/m1/proof-feature/feature-and-gates.md) - introduces the `proof` Cargo feature and dual-path gates

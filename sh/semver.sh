@@ -98,7 +98,7 @@ for package in $published; do
     args=(--package "$package")
     # The feature heuristic would unify proof onto the default API. Check
     # proof separately once its own API has a stable baseline.
-    if [[ "$package" == rind || "$package" == rind-rustls ]]; then
+    if [[ "$package" == rind ]]; then
         args+=(--default-features)
     fi
     # A rustdoc baseline carries no manifest, so cargo-semver-checks skips its

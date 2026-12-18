@@ -369,7 +369,7 @@ step() {
                 armv7:armv7-unknown-linux-gnueabihf portable:wasm32-wasip2; do
                 arch=${row%%:*} target=${row#*:}
                 run cargo doc -p rind --no-deps --lib --locked --features proof --target "$target"
-                run python3 admin/audit proof "$arch" "$doc/$target/doc/rind/all.html"
+                run python3 admin/audit proof "$arch" "$doc/$target/doc/rind"
             done
             clippy_wrapper
             # The exported operations' own tests, on the portable backend, and

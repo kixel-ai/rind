@@ -7,7 +7,9 @@ Usage: admin/audit-test
 import importlib.machinery
 import importlib.util
 from pathlib import Path
+import pathlib
 import sys
+import tempfile
 import tomllib
 import unittest
 
@@ -19,16 +21,30 @@ audit = importlib.util.module_from_spec(spec)
 loader.exec_module(audit)
 
 
-class ProofGateTests(unittest.TestCase):
-    def test_every_split_needs_a_live_quest(self):
-        gate = '#[cfg(not(feature = "proof"))]'
-        path = "rind/src/low/dispatch.rs"
-        for suffix in ("", " // Proof: /quest/finished.md", " // Proof: /README.md"):
-            with self.subTest(suffix=suffix), self.assertRaisesRegex(SystemExit, "active proof quest"):
-                audit.check_proof_gates(path, gate + suffix)
+class ProofTests(unittest.TestCase):
+    def test_only_the_crate_root_names_proof(self):
+        gate = '#[cfg(not(feature = "proof"))]\nmod fast;'
+        audit.check_proof_cfg("rind/src/lib.rs", gate)
+        for path in ("rind/src/low/mod.rs", "rind/src/high/digest.rs"):
+            with self.subTest(path=path), self.assertRaisesRegex(SystemExit, "rind/src/lib.rs"):
+                audit.check_proof_cfg(path, gate)
 
-    def html(self, *links):
-        return "".join(f'<a href="{link}.html">' for link in ("../rind/index", *links))
+    def surface(self, arch, links, methods=None):
+        """Run the surface check over a rustdoc tree holding `links`, each
+        struct's inherent methods from `methods`, and a trait method rustdoc
+        lists below them."""
+        methods = methods or {"digest/struct.Algorithm": ["output_len"],
+                              "digest/struct.Context": ["new", "update", "finish", "finish_reset"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = pathlib.Path(tmp)
+            (doc / "all.html").write_text("".join(f'<a href="{link}.html">' for link in ("../rind/index", *links)))
+            for link in links:
+                inherent = "".join(f'<section id="method.{m}">' for m in methods.get(link, []))
+                page = doc / f"{link}.html"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text(f'<div id="implementations-list">{inherent}</div>'
+                                '<h2 id="trait-implementations"><section id="method.fmt">')
+            audit.check_proof_surface(arch, doc)
 
     def test_surface_matches_the_table_per_architecture(self):
         base = ("enum.Error", "struct.KeyRejected")
@@ -36,28 +52,38 @@ class ProofGateTests(unittest.TestCase):
             "digest/struct.Algorithm", "digest/struct.Context", "digest/struct.Digest", "digest/fn.digest",
             "digest/static.SHA3_256", "digest/static.SHA3_384", "digest/static.SHA3_512",
         )
-        audit.check_proof_surface("x86_64", self.html(*base))
-        audit.check_proof_surface("portable", self.html(*base, *sha3))
+        self.surface("x86_64", base)
+        self.surface("portable", (*base, *sha3))
         cases = [
-            ("x86_64", (*base, *sha3)),
-            ("aarch64", (*base, *sha3, "digest/static.SHA256")),
-            ("aarch64", (*base, *sha3[1:])),
-            ("armv7", (*base, "aead/quic/static.CHACHA20")),
+            ("x86_64", (*base, *sha3), None),
+            ("aarch64", (*base, *sha3, "digest/static.SHA256"), None),
+            ("aarch64", (*base, *sha3[1:]), None),
+            ("armv7", (*base, "aead/quic/static.CHACHA20"), None),
+            ("aarch64", (*base, *sha3), {"digest/struct.Context": ["new", "update", "finish", "finish_reset", "rewind"]}),
         ]
-        for arch, links in cases:
-            with self.subTest(arch=arch, links=links), self.assertRaisesRegex(SystemExit, "proof on"):
-                audit.check_proof_surface(arch, self.html(*links))
+        for arch, links, methods in cases:
+            with self.subTest(arch=arch, links=links, methods=methods), self.assertRaisesRegex(SystemExit, "proof on"):
+                self.surface(arch, links, methods)
 
     def test_operations_need_full_entries(self):
         audit.check_proof_theorems()
-        original = audit.PROOF_OPERATIONS
+        operations, deferred = audit.PROOF_OPERATIONS, audit.PROOF_DEFERRED
         try:
             for proofs in ({"x86_64": ["rind.x86_64.sha3_family_digest"]}, {"portable": ["rind.portable.nonexistent"]}):
                 audit.PROOF_OPERATIONS = [({"digest::SHA3_256"}, proofs)]
                 with self.subTest(proofs=proofs), self.assertRaisesRegex(SystemExit, "no full rind entry"):
                     audit.check_proof_theorems()
+            # A full entry that is neither exported nor deferred, and a
+            # deferral whose entry is no longer full.
+            audit.PROOF_OPERATIONS = operations
+            audit.PROOF_DEFERRED = {k: v for k, v in deferred.items() if "rsa" not in k}
+            with self.assertRaisesRegex(SystemExit, "PROOF_DEFERRED"):
+                audit.check_proof_theorems()
+            audit.PROOF_DEFERRED = {**deferred, "rind.x86_64.sha3_family_digest": "assumed"}
+            with self.assertRaisesRegex(SystemExit, "no full rind entry holds"):
+                audit.check_proof_theorems()
         finally:
-            audit.PROOF_OPERATIONS = original
+            audit.PROOF_OPERATIONS, audit.PROOF_DEFERRED = operations, deferred
 
 
 class BindgenSynGuardTests(unittest.TestCase):

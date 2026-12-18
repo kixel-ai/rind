@@ -27,8 +27,8 @@ for crate in "${crates[@]}"; do
     if ((${#noops[@]} > 1)); then
         args+=(--group-features "$(IFS=,; echo "${noops[*]}")")
     fi
-    # Test hooks and proof are checked separately. The rustls provider
-    # still needs algorithms excluded under proof.
+    # Test hooks are the workspace's own, and proof, which hides most of
+    # rind's API, is checked alone below.
     hidden=$(features 'select(.key == "proof" or (.key | startswith("__")))' | paste -sd,)
     [[ -z "$hidden" ]] || args+=(--exclude-features "$hidden")
     cargo hack clippy -p "$name" --feature-powerset "${args[@]}" --lib --locked -- --deny warnings

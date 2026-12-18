@@ -12,6 +12,7 @@ Decided 2026-12-16 (maintainer, `/quest-plan`, superseding the earlier proof-fir
 
 [The X448 comb proof](https://github.com/kixel-ai/rind/pull/2160) covers both targets. Keep the portable comb in both builds without a split.
 
+- **Prerequisite: translate the proof build.** `proof` today compiles the default build's code unchanged and only narrows the public API in `rind/src/lib.rs`, because every Charon run in `admin/prove` passes no features: a split's proof-side path would otherwise lose the translation its proofs are about. First make `admin/prove` translate and byte-check the `--features proof` build wherever it diverges, and have `benchmarks/verified.toml` distinguish the two series. Then relax `admin/audit`'s rule that only `rind/src/lib.rs` names `feature = "proof"`, requiring each `#[cfg(not(feature = "proof"))]` fast path to carry a same-line `// Proof: /quest/…md` naming the active proof quest, and restore that rule in `AGENTS.md` and `CONTRIBUTING.md`: within the speed budget, faster paths awaiting proof sit behind the split until they earn a ✓, then replace the slower path.
 - **x86_64 P-521 `shrd`-free (remaining 12 routines in `rind/src/low/x86_64/`):**
   - First check whether [p521-shrd-free](/quest/m5/speed/p521-shrd-free.md) has already landed with foundation proofs.
   - Otherwise, extend `admin/parse-asm/peephole.py` to emit `shrd`-free rewrites of all 12 remaining s2n-bignum P-521 files (`bignum_inv_p521.rs`, `bignum_sqr_p521.rs`, `p521_jadd.rs`, `p521_jdouble.rs`, `p521_jmixadd.rs`, `p521_jscalarmul.rs`, `bignum_mul_p521_alt.rs`, `bignum_sqr_p521_alt.rs`, `p521_jadd_alt.rs`, `p521_jdouble_alt.rs`, `p521_jmixadd_alt.rs`, and `p521_jscalarmul_alt.rs`) behind `#[cfg(not(feature = "proof"))]`, keeping unmodified s2n-bignum HOL Light bytes under `#[cfg(feature = "proof")]` (including `bignum_mul_p521.rs` until its peephole bisimulation rests on foundations).
@@ -26,7 +27,6 @@ Decided 2026-12-16 (maintainer, `/quest-plan`, superseding the earlier proof-fir
 
 ## Required
 
-- [Add proof feature, compile-time gates, and foundation enforcement](/quest/m1/proof-feature/feature-and-gates.md) - introduces the `proof` feature gate so proven paths stay isolated
 - [Benchmark proof and non-proof builds side-by-side in rind-bench and site](/quest/m1/proof-feature/dual-benchmarks.md) - separates `rind-proof` from default `!proof` timings so `benchmarks/verified.toml` never marks unproven default paths as proven
 
 ## Related

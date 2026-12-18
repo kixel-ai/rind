@@ -52,18 +52,15 @@ exports only `Error` and `KeyRejected`.
 
 The proofs are about the default build's code, which `admin/prove`
 translates, so a proof build compiles every layer unchanged and hides what
-lies outside the admitted operations. Hidden code stays in the build, and
-the proven dispatch, not the linker, shows that an admitted operation
-reaches none of it.
+lies outside the admitted operations. Hidden code is compiled into the
+library, and the linker drops what a program does not name, as in the
+default build. `proof` relies on the theorems and the public surface, not
+the linker.
 
 Cargo unifies this restriction across users of the same Rind package.
 It takes precedence over `ml-dsa`, `slh-dsa` and other additive features.
-A dependent naming a hidden item fails to compile. This includes
-`rind-rustls`, which forwards `proof` and needs the full provider API.
-
-The default build can use a faster implementation awaiting proof. Link
-its compile-time gate to the proof work and delete the slower path when
-the faster one qualifies on the same CPUs.
+A dependent naming a hidden item fails to compile, so no adapter builds
+with it yet.
 
 ## Default modules
 

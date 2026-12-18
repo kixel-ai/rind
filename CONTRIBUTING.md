@@ -21,10 +21,10 @@ the host's own on aarch64. Keep the workspace run separate. Cargo unifies
 Admit an operation only once full entries cover it on every CPU tier its
 target can reach: add its paths and theorems to `PROOF_OPERATIONS`, widen
 its facade's cfg in `rind/src/lib.rs`, and test it in
-`rind-tests/tests/it/unit/proof.rs`. For a fast path awaiting an audited
-proof, put `// Proof: /quest/…md` on the `#[cfg(not(feature = "proof"))]`
-line with the actual proof quest path, and remove the slower code it
-supersedes once it qualifies.
+`rind-tests/tests/it/unit/proof.rs`. Otherwise list its full entries in
+`PROOF_DEFERRED` with the reason. `admin/audit` rejects a `feature =
+"proof"` cfg anywhere in `rind/src` but `lib.rs`, since `admin/prove`
+translates only the default build.
 
 `thirdparty/vectors` holds the aws-lc, BoringSSL, Wycheproof, CAVP, and CCTV
 vector files the tests read, which `admin/sync-vectors` copies from the
