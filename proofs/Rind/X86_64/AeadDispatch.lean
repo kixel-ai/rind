@@ -148,6 +148,14 @@ impl Key {
     }
 }
 
+enum SealerState<'a> {
+    AesGcm(GcmSealer<'a>, ZeroableRef<Ops<AesGcm>>),
+    ChaCha20Poly1305(
+        ChaCha20Poly1305Sealer<'a>,
+        ZeroableRef<Ops<ChaCha20Poly1305>>,
+    ),
+}
+
 struct Expanded<C: Cipher> {
     key: ManuallyDrop<C>,
     ops: ZeroableRef<Ops<C>>,
@@ -157,9 +165,19 @@ type Seal<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &mut [u8; TAG_LEN]) ->
 
 type Open<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &[u8; TAG_LEN]) -> Result<(), Error>;
 
-struct Ops<C> {
+type Start<C> =
+    for<'a> fn(&'a C, &[u8; NONCE_LEN], &[u8]) -> Result<<C as Cipher>::Sealer<'a>, Error>;
+
+type Update<C> = for<'a> fn(&mut <C as Cipher>::Sealer<'a>, &mut [u8]) -> Result<(), Error>;
+
+type Finish<C> = for<'a> fn(&mut <C as Cipher>::Sealer<'a>) -> [u8; TAG_LEN];
+
+struct Ops<C: Cipher> {
     seal: Seal<C>,
     open: Open<C>,
+    start: Start<C>,
+    update: Update<C>,
+    finish: Finish<C>,
 }
 
 impl<C: Cipher> Expanded<C> {
@@ -177,6 +195,9 @@ impl<C: Cipher> Expanded<C> {
                     &Ops {
                         seal: C::seal,
                         open: C::open,
+                        start: C::start,
+                        update: C::update,
+                        finish: C::finish,
                     }
                 },
             ),
@@ -345,9 +366,11 @@ The model departs from the Rust in four ways, and adds no axiom:
 
 - `Expanded<C>` is its key, and `Expanded`'s `seal` and `open` call `C`'s
   directly: `Expanded` and `Ops` are private to `aead`, where only
-  `Expanded::expand` builds one, of `C::seal` and `C::open`. `admin/prove`
-  checks that the quote holds every mention of `Ops` there, and every
-  `Algorithm` it builds.
+  `Expanded::expand` builds a table with `C::seal`, `C::open`, and the
+  cipher's streaming sealer operations. The model omits sealing in pieces
+  and quotes `SealerState` only to capture how it holds `Ops`.
+  `admin/prove` checks that the quote holds every mention of `Ops` there,
+  and every `Algorithm` it builds.
 - `ManuallyDrop<C>` and `ZeroableRef<T>` are their `T`: drops are not
   modelled, as everywhere in the translation.
 - `?` is a `match`, since each error it passes on is already an `Error`.

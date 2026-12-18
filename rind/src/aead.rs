@@ -233,9 +233,9 @@ impl Key {
 /// [`Key::seal_in_place_separate_tag`] makes of the whole message, however it
 /// is split. It is not `Clone`, since a copy would encrypt two messages under
 /// one nonce, and it wipes its state on drop. Nothing opens in pieces: that
-/// would hand out plaintext before its tag is checked. Unlike [`Key`]'s
-/// one-shot calls, it links both algorithms' code into a program that uses
-/// it, whichever its keys are.
+/// would hand out plaintext before its tag is checked. Like [`Key`]'s
+/// one-shot calls, a sealer reaches cipher code through its key's operation
+/// table, so a program links only the code of the algorithms it names.
 ///
 /// ```
 /// use rind::aead::*;
@@ -257,16 +257,19 @@ impl Key {
 /// ```
 pub struct Sealer<'a>(SealerState<'a>);
 
-// All-zero is the `AesGcm` variant of an all-zero `GcmSealer`, which
-// `Zeroable` requires to be valid.
+// All-zero is the `AesGcm` variant with an all-zero `GcmSealer` and a
+// `None` `ZeroableRef`, which `Zeroable` requires to be valid.
 #[allow(
     clippy::large_enum_variant,
     reason = "fires only where Poly1305's state is large, and the sealer lives once per message"
 )]
 #[repr(u8)]
 enum SealerState<'a> {
-    AesGcm(GcmSealer<'a>),
-    ChaCha20Poly1305(ChaCha20Poly1305Sealer<'a>),
+    AesGcm(GcmSealer<'a>, ZeroableRef<Ops<AesGcm>>),
+    ChaCha20Poly1305(
+        ChaCha20Poly1305Sealer<'a>,
+        ZeroableRef<Ops<ChaCha20Poly1305>>,
+    ),
 }
 
 impl<'a> Sealer<'a> {
@@ -276,11 +279,13 @@ impl<'a> Sealer<'a> {
     /// 2^61 - 1 bytes.
     pub fn new(key: &'a Key, nonce: Nonce, aad: &[u8]) -> Result<Self, Error> {
         Ok(Self(match &key.0 {
-            Inner::AesGcm(expanded) => {
-                SealerState::AesGcm(GcmSealer::new(&expanded.key, &nonce.0, aad)?)
-            }
+            Inner::AesGcm(expanded) => SealerState::AesGcm(
+                (expanded.ops.get().start)(&expanded.key, &nonce.0, aad)?,
+                expanded.ops,
+            ),
             Inner::ChaCha20Poly1305(expanded) => SealerState::ChaCha20Poly1305(
-                ChaCha20Poly1305Sealer::new(&expanded.key, &nonce.0, aad),
+                (expanded.ops.get().start)(&expanded.key, &nonce.0, aad)?,
+                expanded.ops,
             ),
         }))
     }
@@ -292,16 +297,16 @@ impl<'a> Sealer<'a> {
     /// and 2^38 - 64 bytes for ChaCha20-Poly1305.
     pub fn update(&mut self, in_out: &mut [u8]) -> Result<(), Error> {
         match &mut self.0 {
-            SealerState::AesGcm(sealer) => sealer.update(in_out),
-            SealerState::ChaCha20Poly1305(sealer) => sealer.update(in_out),
+            SealerState::AesGcm(sealer, ops) => (ops.get().update)(sealer, in_out),
+            SealerState::ChaCha20Poly1305(sealer, ops) => (ops.get().update)(sealer, in_out),
         }
     }
 
     /// Returns the message's tag.
     pub fn finish(mut self) -> Tag {
         Tag(match &mut self.0 {
-            SealerState::AesGcm(sealer) => sealer.finish(),
-            SealerState::ChaCha20Poly1305(sealer) => sealer.finish(),
+            SealerState::AesGcm(sealer, ops) => (ops.get().finish)(sealer),
+            SealerState::ChaCha20Poly1305(sealer, ops) => (ops.get().finish)(sealer),
         })
     }
 }
@@ -319,8 +324,8 @@ impl Zeroable for Sealer<'_> {}
 impl fmt::Debug for Sealer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let algorithm = match &self.0 {
-            SealerState::AesGcm(sealer) => aes_gcm_id(sealer.key_len()),
-            SealerState::ChaCha20Poly1305(_) => AlgorithmId::ChaCha20Poly1305,
+            SealerState::AesGcm(sealer, _) => aes_gcm_id(sealer.key_len()),
+            SealerState::ChaCha20Poly1305(..) => AlgorithmId::ChaCha20Poly1305,
         };
         f.debug_struct("Sealer")
             .field("algorithm", &algorithm)
@@ -348,9 +353,9 @@ enum Inner {
     ChaCha20Poly1305(Expanded<ChaCha20Poly1305>),
 }
 
-/// An expanded key with its cipher's code, which it reaches only through
-/// `ops`: matching on [`Inner`] then names no cipher's code, but in
-/// [`Sealer::new`], which names both ciphers' sealers.
+/// An expanded key with its cipher's operation table, shared by one-shot
+/// calls and [`Sealer`]. Every [`Key`] links its cipher's streaming sealer
+/// through this table.
 #[derive(Clone)]
 struct Expanded<C: Cipher> {
     key: ManuallyDrop<C>,
@@ -363,9 +368,17 @@ type Seal<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &mut [u8; TAG_LEN]) ->
 /// Opens in place: `(key, nonce, aad, in_out, tag)`.
 type Open<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &[u8; TAG_LEN]) -> Result<(), Error>;
 
-struct Ops<C> {
+type Start<C> =
+    for<'a> fn(&'a C, &[u8; NONCE_LEN], &[u8]) -> Result<<C as Cipher>::Sealer<'a>, Error>;
+type Update<C> = for<'a> fn(&mut <C as Cipher>::Sealer<'a>, &mut [u8]) -> Result<(), Error>;
+type Finish<C> = for<'a> fn(&mut <C as Cipher>::Sealer<'a>) -> [u8; TAG_LEN];
+
+struct Ops<C: Cipher> {
     seal: Seal<C>,
     open: Open<C>,
+    start: Start<C>,
+    update: Update<C>,
+    finish: Finish<C>,
 }
 
 /// A cipher's key, as an [`Inner`] variant holds it.
@@ -373,6 +386,18 @@ struct Ops<C> {
 /// A clone copies the expanded key, and makes its own copy of anything the
 /// key keeps on the heap, which [`Self::release`] wipes and frees.
 trait Cipher: Clone + 'static {
+    /// The streaming sealer state borrowing the key.
+    type Sealer<'a>;
+
+    /// Starts sealing with the given nonce and associated data.
+    fn start<'a>(&'a self, nonce: &[u8; NONCE_LEN], aad: &[u8]) -> Result<Self::Sealer<'a>, Error>;
+
+    /// Seals the next piece in place.
+    fn update(sealer: &mut Self::Sealer<'_>, in_out: &mut [u8]) -> Result<(), Error>;
+
+    /// Finishes sealing and returns the authentication tag.
+    fn finish(sealer: &mut Self::Sealer<'_>) -> [u8; TAG_LEN];
+
     /// Expands `key`, which the caller has checked is the algorithm's length.
     fn new(key: &[u8]) -> Self;
 
@@ -414,6 +439,9 @@ impl<C: Cipher> Expanded<C> {
                     &Ops {
                         seal: C::seal,
                         open: C::open,
+                        start: C::start,
+                        update: C::update,
+                        finish: C::finish,
                     }
                 },
             ),
@@ -442,6 +470,20 @@ impl<C: Cipher> Expanded<C> {
 }
 
 impl Cipher for AesGcm {
+    type Sealer<'a> = GcmSealer<'a>;
+
+    fn start<'a>(&'a self, nonce: &[u8; NONCE_LEN], aad: &[u8]) -> Result<Self::Sealer<'a>, Error> {
+        GcmSealer::new(self, nonce, aad)
+    }
+
+    fn update(sealer: &mut Self::Sealer<'_>, in_out: &mut [u8]) -> Result<(), Error> {
+        sealer.update(in_out)
+    }
+
+    fn finish(sealer: &mut Self::Sealer<'_>) -> [u8; TAG_LEN] {
+        sealer.finish()
+    }
+
     fn new(key: &[u8]) -> Self {
         Self::new(key)
     }
@@ -477,6 +519,20 @@ impl Cipher for AesGcm {
 }
 
 impl Cipher for ChaCha20Poly1305 {
+    type Sealer<'a> = ChaCha20Poly1305Sealer<'a>;
+
+    fn start<'a>(&'a self, nonce: &[u8; NONCE_LEN], aad: &[u8]) -> Result<Self::Sealer<'a>, Error> {
+        Ok(ChaCha20Poly1305Sealer::new(self, nonce, aad))
+    }
+
+    fn update(sealer: &mut Self::Sealer<'_>, in_out: &mut [u8]) -> Result<(), Error> {
+        sealer.update(in_out)
+    }
+
+    fn finish(sealer: &mut Self::Sealer<'_>) -> [u8; TAG_LEN] {
+        sealer.finish()
+    }
+
     #[expect(
         clippy::unwrap_used,
         reason = "Key::new checked the key is CHACHA20_POLY1305's 32 bytes"
