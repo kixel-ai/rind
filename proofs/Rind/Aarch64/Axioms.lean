@@ -332,13 +332,14 @@ A change here is a change to the trust base.
        Aeneas.Std.Result.ok
          e]; additional axioms: [rind.aarch64.curve448.fiat_p448_add_spec,
  rind.aarch64.curve448.fiat_p448_carry_spec,
+ rind.aarch64.curve448.fiat_p448_from_bytes_spec,
  rind.aarch64.curve448.fiat_p448_opp_spec,
  rind.aarch64.curve448.fiat_p448_relax_spec,
  rind.aarch64.curve448.fiat_p448_selectznz_spec,
  rind.aarch64.curve448.fiat_p448_sub_spec,
  rind.aarch64.curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
-#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_carry_spec, curve448.fiat_p448_opp_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
+#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_carry_spec, curve448.fiat_p448_from_bytes_spec, curve448.fiat_p448_opp_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
 
 /-- info: 'rind.aarch64.x448_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -347,9 +348,10 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.x448Agree witnesses rind.aarch64.x448_agree; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.curve448.fiat_p448_from_bytes_spec] -/
 #guard_msgs in
-#check_witness x448_agree using witness.x448Agree
+#check_witness x448_agree using witness.x448Agree with [curve448.fiat_p448_from_bytes_spec]
 
 /-- info: 'rind.aarch64.x448_agree' depends on axioms: [propext,
  Classical.choice,
@@ -367,9 +369,10 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.x448Agree witnesses rind.aarch64.x448_agree_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok ()]; additional axioms: [rind.aarch64.curve448.fiat_p448_from_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
-#check_witness x448_agree_panic_free using witness.x448Agree
+#check_witness x448_agree_panic_free using witness.x448Agree with [curve448.fiat_p448_from_bytes_spec]
 
 /-- info: 'rind.aarch64.x448_agree_panic_free' depends on axioms: [propext,
  Classical.choice,

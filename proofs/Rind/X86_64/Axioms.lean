@@ -907,13 +907,14 @@ calls to checked assembly and expose only their buffers and return values. -/
            Aeneas.Std.Result.ok
              t]; additional axioms: [rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
+ rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_selectznz_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
  rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
-#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_carry_spec, curve448.fiat_p448_opp_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
+#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_carry_spec, curve448.fiat_p448_from_bytes_spec, curve448.fiat_p448_opp_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
 
 /-- info: 'rind.x86_64.x448_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -924,9 +925,10 @@ calls to checked assembly and expose only their buffers and return values. -/
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok ()]; additional axioms: [rind.x86_64.curve448.fiat_p448_from_bytes_spec] -/
 #guard_msgs in
-#check_witness x448_agree using witness.x448Agree
+#check_witness x448_agree using witness.x448Agree with [curve448.fiat_p448_from_bytes_spec]
 
 /-- info: 'rind.x86_64.x448_agree' depends on axioms: [propext,
  Classical.choice,
@@ -946,9 +948,10 @@ calls to checked assembly and expose only their buffers and return values. -/
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok ()]; additional axioms: [rind.x86_64.curve448.fiat_p448_from_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
-#check_witness x448_agree_panic_free using witness.x448Agree
+#check_witness x448_agree_panic_free using witness.x448Agree with [curve448.fiat_p448_from_bytes_spec]
 
 /-- info: 'rind.x86_64.x448_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
