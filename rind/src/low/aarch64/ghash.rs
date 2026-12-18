@@ -380,23 +380,14 @@ impl<'a> Aggregate<'a> {
         let (mut lo, mut mi, mut hi) = (self.lo, self.mi, self.hi);
         let mut x = reverse(block);
         if self.power == 0 {
-            x = veorq_u64(x, reduce!(lo, mi, hi));
+            x = unsafe { veorq_u64(x, reduce(lo, mi, hi)) };
             (lo, mi, hi) = (zero(), zero(), zero());
             self.power = 8;
         }
         self.power -= 1;
         let (hs, m) = POWERS[self.power];
-        // SAFETY: a `uint64x2_t` is two `u64`s, low lane first.
-        let words: &[u64; 24] = unsafe { mem::transmute(&self.table.htable) };
-        mul!(
-            lo,
-            mi,
-            hi,
-            x,
-            self.table.htable[hs],
-            vdupq_n_u64(words[m]),
-            vmull_p64_fix
-        );
+        let m = unsafe { vdupq_n_u64(word(self.table, m)) };
+        (lo, mi, hi) = unsafe { mul_step(lo, mi, hi, x, self.table.htable[hs], m) };
         (self.lo, self.mi, self.hi) = (lo, mi, hi);
     }
 
@@ -405,8 +396,40 @@ impl<'a> Aggregate<'a> {
     #[inline]
     pub(crate) fn finish(self) -> uint8x16_t {
         let (lo, mi, hi) = (self.lo, self.mi, self.hi);
-        vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
+        unsafe { vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce(lo, mi, hi)))) }
     }
+}
+
+/// The vector reduction used by [`Aggregate::add`]. Kept separate so Aeneas
+/// can translate the aggregate's state machine while its intrinsic sequence
+/// remains in the small checked model below it.
+#[target_feature(enable = "neon,aes")]
+#[inline(always)]
+fn reduce(lo: uint64x2_t, mi: uint64x2_t, hi: uint64x2_t) -> uint64x2_t {
+    reduce!(lo, mi, hi)
+}
+
+/// One Karatsuba accumulation step used by [`Aggregate::add`].
+#[target_feature(enable = "neon,aes")]
+#[inline(always)]
+fn mul_step(
+    mut lo: uint64x2_t,
+    mut mi: uint64x2_t,
+    mut hi: uint64x2_t,
+    x: uint64x2_t,
+    hs: uint64x2_t,
+    m: uint64x2_t,
+) -> (uint64x2_t, uint64x2_t, uint64x2_t) {
+    mul!(lo, mi, hi, x, hs, m, vmull_p64_fix);
+    (lo, mi, hi)
+}
+
+/// Reads a Karatsuba middle-term word from the table layout.
+#[inline(always)]
+fn word(table: &PmullTable, m: usize) -> u64 {
+    // SAFETY: htable has 24 u64 words in lane order.
+    let words: &[u64; 24] = unsafe { mem::transmute(&table.htable) };
+    words[m]
 }
 
 /// The first 16 bytes of `bytes`, read as `u128::from_be_bytes` does.

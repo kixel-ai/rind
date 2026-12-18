@@ -101,7 +101,8 @@ while ((${#stack[@]} > 0)); do
         X86_64.Aes.*) echo X86_64.Aes X86_64.AesOps Sha256x8Ops X86_64 Der ;;
         X86_64.ChaCha20.*) echo X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
         X86_64.Symmetric.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
-        Aarch64.Aes.*|Aarch64.CtrBlocks) echo Aarch64.Aes Aarch64 Der ;;
+        Aarch64.AesOps.*) echo Aarch64.AesOps Aarch64 Der ;;
+        Aarch64.Aes.*|Aarch64.CtrBlocks) echo Aarch64.Aes Aarch64.AesOps Aarch64 Der ;;
         Aarch64.ChaCha20.*) echo Aarch64.ChaCha20 Aarch64 Der ;;
         Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         X86_64.Curve25519.*) echo X86_64.Curve25519 Sha256x8Ops X86_64 Der ;;

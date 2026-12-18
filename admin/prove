@@ -4822,7 +4822,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps Aarch64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4929,6 +4929,22 @@ translating extract_family x86_64 X86_64 AesOps \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::new \
     --start-from crate::low::x86_64::ghash_nohw::NohwTable::ghash \
     --start-from '{impl core::clone::Clone for crate::low::x86_64::ghash_nohw::NohwTable}'
+
+# The aarch64 short GCM path's aggregate state is translated separately from
+# the hand model. Its vector reductions and table-word load stay as tiny,
+# quote-checked helpers below the translated state machine.
+translating extract_family aarch64 Aarch64 AesOps \
+    --include crate::low::aarch64::ghash \
+    --opaque crate::low::aarch64::ghash::zero \
+    --opaque crate::low::aarch64::ghash::reverse \
+    --opaque crate::low::aarch64::ghash::reduce \
+    --opaque crate::low::aarch64::ghash::mul_step \
+    --opaque crate::low::aarch64::ghash::word \
+    --opaque crate::low::aarch64::ghash::vmull_p64_fix \
+    --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
+    --start-from crate::low::aarch64::ghash::Aggregate::new \
+    --start-from crate::low::aarch64::ghash::Aggregate::add \
+    --start-from crate::low::aarch64::ghash::Aggregate::finish
 translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_checking[@]}" \
     --start-from crate::low::x86_64::bignum_modadd::bignum_modadd \
     --start-from crate::low::x86_64::bignum_demont::bignum_demont \
@@ -5579,10 +5595,11 @@ family_lean Portable Rsa
 family_lean Mcu Rsa
 family_lean Armv7 Rsa
 family_lean X86_64 AesOps
+family_lean Aarch64 AesOps
 family_lean X86_64 Aes AesOps
 family_lean X86_64 ChaCha20
 family_lean X86_64 Symmetric AesOps Aes ChaCha20
-family_lean Aarch64 Aes
+family_lean Aarch64 Aes AesOps
 family_lean Aarch64 ChaCha20
 family_lean Aarch64 Symmetric Aes ChaCha20
 family_lean X86_64 Curve25519

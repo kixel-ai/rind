@@ -1,6 +1,7 @@
 module
 public import Aeneas
 public import Rind.Aarch64.Aes.Types
+public import Rind.Aarch64.AesOps.Funs
 public import Rind.Aarch64.NeonModel
 public import Rind.GhashSpec
 @[expose] public section
