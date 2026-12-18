@@ -158,10 +158,10 @@ theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (h
   exact mode_key_new alg key (keyLen_of_length alg _ hk) h.2
 
 /-- The mid-level constructor expands the original key bytes on every tier. -/
-theorem expand_dec_key_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+theorem expand_dec_key_spec (hc : CpuChecks) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
     mid.aes.expand_dec_key key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
   rw [expand_dec_key_eq alg key hk]
-  exact mode_dec_key_new alg key (keyLen_of_length alg _ hk) h.2
+  exact mode_dec_key_new alg key (keyLen_of_length alg _ hk) hc
 
 /-- A block key has a valid length and holds the schedule for its bytes. -/
 def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=

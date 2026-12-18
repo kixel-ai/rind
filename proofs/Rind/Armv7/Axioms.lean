@@ -1570,11 +1570,10 @@ the bulk contract and the single-block contract for the tail. -/
 #bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
   vpaes_set_decrypt_key_256_generated vpaes_decrypt_key_to_bsaes_generated
 
-/-- info: rind.armv7.witness.aes.expandDec witnesses rind.armv7.expand_dec_key_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ((∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
-     low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
-       ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o)] -/
+/-- info: rind.armv7.witness.aes.expandDec witnesses rind.armv7.expand_dec_key_spec; outside facts: [(∃ t,
+     low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)) ∨
+   low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok none ∧
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness expand_dec_key_spec using witness.aes.expandDec
 #bv_axioms expand_dec_key_spec aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated

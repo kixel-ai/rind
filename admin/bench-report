@@ -2927,7 +2927,14 @@ def tier_proofs(tiers, tier, verified):
     h = tier_host(tiers, tier)
     out = {}
     for key, libs in tier["benchmarks"].items():
-        if "rind" in libs and (entry := proof_for(verified, "rind", key.replace("/*", ""), h)) is not None:
+        row = key.replace("/*", "")
+        # HKDF expanded into an AES-GCM key also builds the key, which the
+        # HKDF entries matching those rows by glob do not prove, so such a
+        # row takes only an entry that names it.
+        composite = "expand-aes-" in row and row.endswith("-gcm-key")
+        if "rind" in libs and (entry := proof_for(verified, "rind", row, h)) is not None:
+            if composite and not any(row == p or row.startswith(p + "/") for p in entry["operations"]):
+                continue
             out[key] = entry
     return out
 

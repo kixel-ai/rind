@@ -2278,6 +2278,7 @@ theorems = [
     "rind.armv7.aes_gcm_seal_append_tag",
 ]
 operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
+since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
 arch = "armv7"
 status = "assumed"
 note = "the compiled proof of rind.armv7.aes_gcm_new reaches an unaudited declaration in Rind.Armv7.GhashV8"

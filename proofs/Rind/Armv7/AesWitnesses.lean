@@ -232,8 +232,8 @@ theorem headerNew (h : RunsAes) : hypotheses_of% aes_header_new :=
 theorem modeNew (h : CpuChecks) : hypotheses_of% mode_key_new :=
   ⟨.AES_128, bytes, valid, h, trivial⟩
 
-theorem expandDec (h : RunsAes) : hypotheses_of% expand_dec_key_spec :=
-  ⟨h, .AES_128, bytes, rfl, trivial⟩
+theorem expandDec (hc : CpuChecks) : hypotheses_of% expand_dec_key_spec :=
+  ⟨hc, .AES_128, bytes, rfl, trivial⟩
 
 theorem modeDecrypt (h : Crypto) : hypotheses_of% mode_decrypt_block := by
   obtain ⟨k, hk⟩ := hwDecKey h
@@ -273,7 +273,6 @@ private theorem portKey : ∃ s : Schedule, Keyed .AES_128 words s := by
     obtain ⟨b, hb⟩ := WP.spec_exists (to_batch_spec input (by simp [input]))
     refine ⟨b, fun i hi => (hb i (by simpa [input] using hi)).trans ?_⟩
     have hx : blockQ (core.num.U128.to_be_bytes x) = roundKey .AES_128 words q := by
-      change blockQ (core.num.U128.to_be_bytes x) = _
       rw [blockQ_to_be]
       exact reverseBytesQuad32_involutive _
     rw [← hx]

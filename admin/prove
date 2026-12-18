@@ -6000,6 +6000,7 @@ sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
     /^open rind\.armv7\.aes$/d
     s/low\.armv7\.aes\(_cbc\)\?\./low.arm.aes\1./g
     s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
+    s/expand_dec_key_spec h alg key hk/expand_dec_key_spec h.2 alg key hk/
     /^-- BEGIN dec key$/,/^-- END dec key$/d
     /^-- BEGIN cbc$/,/^-- END cbc$/d' \
     proofs/Rind/X86_64/AesModesApi.lean >proofs/Rind/Armv7/AesModesApi.lean
