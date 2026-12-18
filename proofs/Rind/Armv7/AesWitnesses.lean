@@ -252,7 +252,7 @@ theorem neonCbcEncrypt (h : Neon) : hypotheses_of% neon_cbc_encrypt_vale := by
 
 theorem cbcEncrypt (h : Crypto) : hypotheses_of% aes_cbc_encrypt_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, by intro p he; cases he, block, blocks, by decide, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, (by intro p he; cases he), block, blocks, by decide, trivial⟩
 
 theorem neonCbcDecrypt (h : Neon) : hypotheses_of% neon_cbc_decrypt_vale := by
   obtain ⟨k, hk⟩ := neonDecKey h
@@ -260,6 +260,6 @@ theorem neonCbcDecrypt (h : Neon) : hypotheses_of% neon_cbc_decrypt_vale := by
 
 theorem cbcDecrypt (h : Crypto) : hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := hwDecKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, by intro p he; cases he, block, blocks, by decide, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, (by intro p he; cases he), block, blocks, by decide, trivial⟩
 
 end rind.armv7.witness.aes
