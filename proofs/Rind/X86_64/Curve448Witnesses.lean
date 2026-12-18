@@ -4,6 +4,7 @@ public import Rind.HypothesisWitness
 public import Rind.Curve448Base
 public import Rind.X86_64.Ed448Keys
 public import Rind.X86_64.Curve448Ifma
+public import Rind.X86_64.X448Comb
 public import Rind.SpecTest.Ed448
 @[expose] public section
 
@@ -49,6 +50,15 @@ theorem x448Base : hypotheses_of% x448_base := ⟨0, trivial⟩
 theorem decode : hypotheses_of% ed448_decode_public_key_spec := ⟨bytes, trivial⟩
 theorem base : hypotheses_of% ed448_base_mul_compress_spec := ⟨bytes, scalar, reduced, trivial⟩
 theorem pair : hypotheses_of% ed448_base_mul_keypair_spec := ⟨scalar, reduced, trivial⟩
+
+/-- The encoding of `2^447`, the clamped zero scalar. -/
+private abbrev clamped := scalar.set 55#usize 128#u8
+private theorem clampedZero : leNat clamped.val = curve448Clamp 0 := by decide +kernel
+
+theorem x448Base : hypotheses_of% rfcx448_base := ⟨0, trivial⟩
+theorem x448BaseClamped : hypotheses_of% rfcx448_base_clamped :=
+  ⟨4 * n448, curve448Clamp_four_n448, trivial⟩
+theorem x448Comb : hypotheses_of% comb_x448_public_spec := ⟨clamped, 0, clampedZero, trivial⟩
 
 private theorem identityPoint : ∃ p, TwRepr p 0 := by
   obtain ⟨e, he⟩ := WP.spec_exists extRepr_IDENTITY

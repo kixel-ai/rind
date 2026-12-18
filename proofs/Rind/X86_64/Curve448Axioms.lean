@@ -3,6 +3,7 @@ module
 public import Rind.X86_64.Curve448Field
 public import Rind.X86_64.Curve448Points
 public import Rind.X86_64.Curve448Ifma
+public import Rind.X86_64.X448Comb
 public import Rind.SpecTest.Ed448
 import Rind.HypothesisWitness
 import Rind.X86_64.Generated.CompareFixed
@@ -13,7 +14,8 @@ import all Rind.X86_64.Curve448.FunsExternal
 set_option rind.requireWitness true
 
 /-!
-The Curve448 / Ed448 specification, `low::p448::openssl::{mul, square}` Karatsuba
+The Curve448 / Ed448 specification, the X448 ladder's agreement with the
+Edwards group in `Rind.Curve448Ladder`, `low::p448::openssl::{mul, square}` Karatsuba
 field arithmetic, precomputed table verification, AVX-512 IFMA limb-conversion
 and kernel models, scalar / half-GCD, mid-level `SigningKey` / `VerifyingKey`
 dispatch specs, and executable `SpecTest.Ed448` equivalences use only Lean's
@@ -21,7 +23,8 @@ standard axioms (`propext`, `Classical.choice`, `Quot.sound`) — no `sorry`, no
 HOL Light axioms, and no `Lean.ofReduceBool`.
 
 The point-operation, decoding, comb-multiplication, and verification proofs in
-`Rind.X86_64.Curve448Points` build on the shared `low::p448` field module and
+`Rind.X86_64.Curve448Points` and the comb's X448 public key in
+`Rind.X86_64.X448Comb` build on the shared `low::p448` field module and
 also use the generated comparison contracts for field equality and the
 quote-checked fiat-crypto Coq contracts in
 `Rind.X86_64.Curve448Fiat` (`fiat_p448_{add,carry,from_bytes,opp,relax,selectznz,sub,to_bytes}_spec`).
@@ -504,3 +507,44 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
 /-- info: 'rind.spec.ed448IsSmallOrderC_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.spec.ed448IsSmallOrderC_iff
+
+/-- info: rind.x86_64.curve448.witness.x448Base witnesses rind.curve448_group.rfcx448_base; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.curve448_group.rfcx448_base using rind.x86_64.curve448.witness.x448Base
+
+/-- info: 'rind.curve448_group.rfcx448_base' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.curve448_group.rfcx448_base
+
+/-- info: rind.x86_64.curve448.witness.x448BaseClamped witnesses rind.curve448_group.rfcx448_base_clamped; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.curve448_group.rfcx448_base_clamped using rind.x86_64.curve448.witness.x448BaseClamped
+
+/-- info: 'rind.curve448_group.rfcx448_base_clamped' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.curve448_group.rfcx448_base_clamped
+
+/-- info: rind.witness.noArguments witnesses rind.curve448_group.rfcx448_base_four_n448; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.curve448_group.rfcx448_base_four_n448 using rind.witness.noArguments
+
+/-- info: 'rind.curve448_group.rfcx448_base_four_n448' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.curve448_group.rfcx448_base_four_n448
+
+/-- info: rind.x86_64.curve448.witness.x448Comb witnesses rind.x86_64.curve448.Points.comb_x448_public_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.x86_64.curve448.Points.comb_x448_public_spec using rind.x86_64.curve448.witness.x448Comb
+
+/-- info: 'rind.x86_64.curve448.Points.comb_x448_public_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.x86_64.curve448.fiat_p448_add_spec,
+ rind.x86_64.curve448.fiat_p448_carry_spec,
+ rind.x86_64.curve448.fiat_p448_opp_spec,
+ rind.x86_64.curve448.fiat_p448_relax_spec,
+ rind.x86_64.curve448.fiat_p448_selectznz_spec,
+ rind.x86_64.curve448.fiat_p448_sub_spec,
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms rind.x86_64.curve448.Points.comb_x448_public_spec
