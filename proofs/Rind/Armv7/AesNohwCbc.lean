@@ -14,9 +14,9 @@ and unpacking functions. Encryption feeds the ciphertext into the next
 iteration. Decryption takes every IV after the first from the saved input.
 -/
 
-namespace rind.armv7
+namespace rind.armv7.aes
+open rind.armv7
 open low.portable.aes_nohw
-open rind.armv7.aes
 
 private abbrev Block := Std.Array U8 16#usize
 private abbrev bytes (a : Block) := a.val.map (·.bv)
@@ -40,7 +40,7 @@ private theorem encrypt_loop (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   | nil => simp [Schedule.cbcEncryptBlocks, cbcEncrypt]
   | cons x xs ih =>
     rw [Schedule.cbcEncryptBlocks]
-    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by simp [Slice.length]) as ⟨b, hb⟩
+    step with to_batch_spec (Slice.from [xorBlock x iv] _) (by simp [Slice.from_val]) as ⟨b, hb⟩
     have hb0 : b.block 0 = blockQ (xorBlock x iv) := by
       have := hb 0 (by simp [Slice.from_val])
       simpa [Slice.from_val] using this
@@ -103,10 +103,10 @@ private theorem decrypt_chunks (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   | cons copy rest ih =>
     have hc := hn copy (by simp)
     rw [Schedule.cbcDecryptChunks, dite_eq_left (show copy.length ≤ Usize.max by scalar_tac)]
-    step with to_batch_spec (Slice.from copy _) (by simp only [Slice.from_val]; exact hc) as ⟨b, hb⟩
+    step with to_batch_spec (Slice.from copy _) (by simp only [Slice.length, Slice.from_val]; exact hc) as ⟨b, hb⟩
     simp only [Slice.from_val] at hb
     step with decrypt_batch_spec s b alg h.1 as ⟨b1, hb1⟩
-    step with from_batch_spec (Slice.from copy _) b1 (by simp only [Slice.from_val]; exact hc) as ⟨out, hl, hout⟩
+    step with from_batch_spec (Slice.from copy _) b1 (by simp only [Slice.length, Slice.from_val]; exact hc) as ⟨out, hl, hout⟩
     simp only [Slice.from_val] at hl hb hout
     have hd : ∀ i < copy.length, bytes out.val[i]! = aesBlockDecrypt alg key (bytes copy[i]!) := by
       intro i hi
@@ -143,4 +143,4 @@ theorem portable_cbc_decrypt_spec (h : Keyed alg (seqNat8ToSeqNat32LE key) s)
   rw [dite_eq_left (hl ▸ blocks.property : r.length ≤ Usize.max), WP.spec_ok, Slice.from_val]
   simpa [bvs, bytes, List.map_flatMap] using hr
 
-end rind.armv7
+end rind.armv7.aes
