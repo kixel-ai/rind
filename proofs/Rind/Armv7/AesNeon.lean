@@ -551,7 +551,7 @@ theorem neon_cbc_decrypt_bsaes_spec (k : NeonDecKey) (iv : Std.Array U8 16#usize
     (blocks : Slice (Std.Array U8 16#usize)) (n : Nat) (ks : List Quad32)
     (hn : n = 9 ∨ n = 11 ∨ n = 13) (hl : ks.length = n + 2)
     (hk : bsaesDecKeys k = (n + 1, bsaesSchedule n ks))
-    (_hbytes : 16 * blocks.length < 2 ^ 32) (hmin : 8 ≤ blocks.length)
+    (hmin : 8 ≤ blocks.length)
     (ht : blocks.length % 8 = 0 ∨ blocks.length % 8 = 6 ∨ blocks.length % 8 = 7) :
     k.cbc_decrypt_bsaes iv blocks ⦃ r => r.2.length = blocks.length ∧
       loadBytes r.1.val = loadBytes blocks.val[blocks.length - 1]!.val ∧
@@ -608,7 +608,7 @@ theorem neon_decrypt_block_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : N
 /-- The bitsliced prefix produces CBC plaintext and the next chaining value. -/
 theorem neon_cbc_decrypt_bsaes_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : NeonDecKey)
     (hk : NeonDecKeyed alg kw k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (hbytes : 16 * blocks.length < 2 ^ 32) (hmin : 8 ≤ blocks.length)
+    (hmin : 8 ≤ blocks.length)
     (ht : blocks.length % 8 = 0 ∨ blocks.length % 8 = 6 ∨ blocks.length % 8 = 7) :
     k.cbc_decrypt_bsaes iv blocks ⦃ r => r.2.length = blocks.length ∧
       loadBytes r.1.val = loadBytes blocks.val[blocks.length - 1]!.val ∧
@@ -616,6 +616,6 @@ theorem neon_cbc_decrypt_bsaes_vale (alg : Algorithm) (kw : List (BitVec 32)) (k
         aesDecrypt alg kw (loadBytes blocks.val[i]!.val) ^^^ cbcPrev (loadBytes iv.val) blocks.val i ⦄ := by
   obtain ⟨ks, hl, hs, -, hb⟩ := hk
   rw [← neon_dec_cipher_eq alg kw ks hl hs]
-  exact neon_cbc_decrypt_bsaes_spec k iv blocks _ ks (nr_sub_one alg) hl hb hbytes hmin ht
+  exact neon_cbc_decrypt_bsaes_spec k iv blocks _ ks (nr_sub_one alg) hl hb hmin ht
 
 end rind.armv7

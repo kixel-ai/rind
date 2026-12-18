@@ -488,7 +488,7 @@ buffer. The assembly's next IV is the last output block for a nonempty
 buffer, written to the wrapper's local IV copy. -/
 @[step]
 theorem aes_hw_cbc_encrypt_spec (k : AesHwKey) (iv : Std.Array U8 16#usize)
-    (blocks : Slice (Std.Array U8 16#usize)) (_hn : 16 * blocks.length < 2 ^ 32)
+    (blocks : Slice (Std.Array U8 16#usize))
     (hk : (hwRoundKeys k).length = 11 ∨ (hwRoundKeys k).length = 13 ∨ (hwRoundKeys k).length = 15) :
     AesHwKey.cbc_encrypt k iv blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val =
@@ -509,7 +509,7 @@ buffer. The assembly's next IV is the last original ciphertext block for a
 nonempty buffer, written to the wrapper's local IV copy. -/
 @[step]
 theorem aes_hw_cbc_decrypt_spec (k : AesHwDecKey) (iv : Std.Array U8 16#usize)
-    (blocks : Slice (Std.Array U8 16#usize)) (_hn : 16 * blocks.length < 2 ^ 32)
+    (blocks : Slice (Std.Array U8 16#usize))
     (hk : (hwDecRoundKeys k).length = 11 ∨ (hwDecRoundKeys k).length = 13 ∨ (hwDecRoundKeys k).length = 15) :
     AesHwDecKey.cbc_decrypt k iv blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val =

@@ -6018,13 +6018,14 @@ done
 # `Rind/Armv7/AesModes.lean`, which proves `expand_dec_key_spec` itself, whose
 # `RunsAes` covers every tier, and whose `ModeKeyIs` and `ModeDecKeyIs` are
 # x86_64's `AesIs` and `AesDecIs` (its `AesIs` is the block cipher's). CBC
-# encryption and decryption stay out: without NEON they run aes_nohw.rs's
-# iterator loops, which `extract_armv7` leaves opaque.
+# encryption and decryption are over `Rind/Armv7/AesModesCbc.lean`, which
+# proves them on every tier over the `Armv7.Aes` family, whose modelled
+# aes_nohw.rs iterator loops `Rind/Armv7/AesNohwCbc.lean` proves.
 sed 's/Rind\.X86_64\.AesOps\.Funs/Rind.Armv7.Funs/
     s/rind\.x86_64\.low\.x86_64\.aes_nohw/rind.armv7.low.portable.aes_nohw/g' \
     proofs/Rind/X86_64/AesNohwCbcModel.lean >proofs/Rind/Armv7/AesNohwCbcModel.lean
 sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
-    s/Rind\.Armv7\.AesModesLow\>/Rind.Armv7.AesModes/g
+    s/Rind\.Armv7\.AesModesLow\>/Rind.Armv7.AesModesCbc/g
     s/low\.armv7\.aes\(_cbc\)\?\./low.arm.aes\1./g
     s/\<AesIs\>/ModeKeyIs/g; s/\<AesDecIs\>/ModeDecKeyIs/g
     s/expand_dec_key_spec h alg key hk/expand_dec_key_spec h.2 alg key hk/
