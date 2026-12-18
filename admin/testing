@@ -58,9 +58,21 @@ def strip_literals(text):
     return LEXEME.sub(lambda m: " " if m.lastgroup == "comment" else '""', text)
 
 
+def unwrap_proof_private(text):
+    """Each `proof_private! { mod m {...} }` as the `pub mod m {...}` the default build declares."""
+    while m := re.search(r"proof_private!\s*\{", text):
+        depth, end = 1, m.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            end += 1
+        body = re.sub(r"\bmod\b", "pub mod", text[m.end() : end - 1], count=1)
+        text = text[: m.start()] + body + text[end:]
+    return text
+
+
 def exports(path, prefix):
     """The public paths of the items `path` exports, following `pub mod`."""
-    text = strip_literals(path.read_text(encoding="utf-8"))
+    text = unwrap_proof_private(strip_literals(path.read_text(encoding="utf-8")))
     token = re.compile(
         r"pub mod (\w+)\s*\{|pub mod (\w+)\s*;|pub use ([^;]+);"
         r"|pub (?:static|struct|fn|enum|const|trait|type) (\w+)|(\{)|(\})"
