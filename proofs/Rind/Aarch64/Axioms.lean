@@ -8428,6 +8428,60 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms pss_sha256_verify
 
+/-- info: rind.aarch64.witness.pssEncode witnesses rind.aarch64.encode_pss_sig_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#check_witness encode_pss_sig_spec using witness.pssEncode with [
+  sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
+
+/-- info: 'rind.aarch64.encode_pss_sig_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms encode_pss_sig_spec
+
+/-- info: rind.aarch64.witness.oaepEncode witnesses rind.aarch64.encode_oaep_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#check_witness encode_oaep_spec using witness.oaepEncode with [
+  sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
+
+/-- info: 'rind.aarch64.encode_oaep_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms encode_oaep_spec
+
+/-- info: rind.aarch64.witness.oaepDecode witnesses rind.aarch64.decode_oaep_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ t,
+       low.aarch64.cpu.HaveCryptoExt.check =
+         Aeneas.Std.Result.ok
+           t]; additional axioms: [rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#check_witness decode_oaep_spec using witness.oaepDecode with [
+  sha256_block_data_order_hw_spec_generated, sha256_block_data_order_nohw_spec_generated]
+
+/-- info: 'rind.aarch64.decode_oaep_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ ct_compare_bytes_spec_generated] -/
+#guard_msgs in
+#print axioms decode_oaep_spec
+
 /-- info: rind.aarch64.witness.rsaVerifySafe witnesses rind.aarch64.rsa_sha256_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,

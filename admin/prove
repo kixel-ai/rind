@@ -224,6 +224,8 @@ check_count() {
 check_count RIND_PROVE_TRANSLATIONS
 check_count RIND_PROVE_BUILD_THREADS
 check_count LEAN_NUM_THREADS
+check_count RIND_PROVE_MAX_MEMORY_GIB
+check_count RIND_PROVE_HOL_JOBS
 if [[ $only == external-kernels && -n ${RIND_NANODA_BIN:-} ]]; then
     RIND_NANODA_BIN=$(realpath -e "$RIND_NANODA_BIN")
 fi
@@ -276,15 +278,26 @@ fi
 out=.tmp/prove
 root=$PWD
 mkdir -p "$out"
-# Each Lean phase runs as many jobs at once as fit in the memory this run may
-# use: the host's, or its cgroup v2 cap's where less (`admin/memory-budget`),
-# less an eighth, so a job under systemd-oomd stays clear of the pressure and
-# swap at which it kills the unit. In whole GiB.
-memory_gib=$(python3 admin/memory-budget | awk '{ print int($1 * 7 / 8 / 2 ^ 30) }')
-# At most $1 GiB each, past a base of $2 GiB, and no more than the CPUs.
+# Each Lean phase runs as many jobs at once as fit in the live memory headroom
+# (`admin/memory-budget --live`, which already reserves 1/8 for page cache and
+# systemd-oomd), capped at `RIND_PROVE_MAX_MEMORY_GIB` (default 32 GiB) so one
+# proof on a large shared host cannot starve sibling builds. In whole GiB.
+memory_gib=0
+sample_memory_gib() {
+    local live max_gib=${RIND_PROVE_MAX_MEMORY_GIB:-32}
+    live=$(python3 "$root/admin/memory-budget" --live | awk '{ print int($1 / 2 ^ 30) }')
+    if ((live > max_gib)); then
+        memory_gib=$max_gib
+    else
+        memory_gib=$live
+    fi
+}
+sample_memory_gib
+# At most $1 GiB each, past a base of $2 GiB, no more than the CPUs, and no
+# more than an optional measured cap $3.
 jobs_fitting() {
-    awk -v gib="$memory_gib" -v each="$1" -v base="$2" -v cpus="$(nproc)" \
-        'BEGIN { n = int((gib - base) / each); print (n > cpus ? cpus : n < 1 ? 1 : n) }'
+    awk -v gib="$memory_gib" -v each="$1" -v base="$2" -v cpus="$(nproc)" -v cap="${3:-0}" \
+        'BEGIN { n = int((gib - base) / each); limit = (cap > 0 && cap < cpus) ? cap : cpus; print (n > limit ? limit : n < 1 ? 1 : n) }'
 }
 
 # Through `cd`, so Windows' sysroot, `C:\...`, is a path bash runs from too.
@@ -691,6 +704,27 @@ stable_name() {
 # a build to the last command that reads it. Everything else a run writes
 # is its own.
 declare -A held
+lean_host_fd=
+# Serialize heavy local Lean phases across concurrent checkouts for the same
+# user so two 14–32 GiB builds or replays do not peak simultaneously on one
+# host. Skipped in CI so same-run jobs on shared runner slices do not stall
+# behind `lean` and hit timeout-minutes.
+hold_lean_host() {
+    [[ ${GITHUB_ACTIONS:-} != true ]] || return 0
+    command -v flock >/dev/null 2>&1 || return 0
+    local lock_file=${XDG_CACHE_HOME:-$HOME/.cache}/rind/locks/lean.lock
+    if [[ -z $lean_host_fd ]]; then
+        mkdir -p "${lock_file%/*}"
+        exec {lean_host_fd}>"$lock_file"
+    fi
+    if ! flock -n "$lean_host_fd"; then
+        echo "admin/prove: waiting for another local Lean proof ($lock_file)" >&2
+        flock "$lean_host_fd"
+    fi
+}
+release_lean_host() {
+    [[ -z $lean_host_fd ]] || flock -u "$lean_host_fd"
+}
 hold() {
     local fd
     if [[ -z ${held[$1]:-} ]]; then
@@ -1048,17 +1082,21 @@ hol_light_sandbox() {
 # past the base into a plugin that changes to the unit's directory under
 # `dir/<arch>-run`, runs, and checks its axioms, which the worker runs in a
 # child of its own, in that order, up to `RIND_PROVE_HOL_JOBS` at once, by
-# default one for each CPU. A unit whose child passed has its log at
+# default one for each CPU in CI (where workflow timeouts assume full host
+# parallelism) or as many as fit in the live memory budget locally (~3 GiB per
+# OCaml worker past a 2 GiB base). A unit whose child passed has its log at
 # `dir/<arch>-batch/logs/<unit>.log`. Two canaries run with them and must
 # fail, one reading an object file its directory lacks and one adding an
 # axiom, so a run passes only while the sandbox and the axiom check hold: if
 # either passes, it exits 3, and no unit's pass counts.
 hol_light_batch() {
+    sample_memory_gib
+    local hol_jobs=${RIND_PROVE_HOL_JOBS:-$([[ ${GITHUB_ACTIONS:-} == true ]] && nproc || jobs_fitting 3 2)}
     # `-B`, since bytecode beside the modules it imports from the fork would
     # name this checkout's mtimes, which every key hashes.
     HOLLIGHT_LOAD_PATH="$PWD/$2/generated:$PWD/proofs/hol-light:$PWD/thirdparty/s2n-bignum" \
         RIND_PROVE_HOL_BASE="$PWD/thirdparty/s2n-bignum/${hol_light_base[$3]}" \
-        python3 -B - "$@" "${RIND_PROVE_HOL_JOBS:-$(nproc)}" <<'PY'
+        python3 -B - "$@" "$hol_jobs" <<'PY'
 import os
 import resource
 import shlex
@@ -1518,9 +1556,11 @@ vg() {
     admin/vg-bytes "$upstream" "$arch" "$dir" "${progs[@]}" --smoke --rind "$out/asm/$arch-units"/*.rcgu.o
     release scratch
     if [[ $arch == aarch64 ]]; then
+        hold_lean_host
         hold lake
         arm_pilot
         release lake
+        release_lean_host
         "$cosim" aarch64 --inventory "$dir/imported.tsv" >"$dir/inventory.txt"
         diff -u proofs/verified-garbage/Cosim/aarch64-inventory.txt "$dir/inventory.txt"
     fi
@@ -1826,7 +1866,8 @@ PYTHON
 # at once peaked at 24 GiB. So one fits in 15 GiB, and each further one takes
 # 4 more.
 lake_build() (
-    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11)}}
+    sample_memory_gib
+    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11 4)}}
     python3 ../admin/lean_cache.py build "$@"
 )
 
@@ -2041,15 +2082,16 @@ LEAN
     # (each architecture's MlKemDecapKey took 7 and MlKemKeygen 5), two passed
     # 19 GiB, four peaked at 22.6 GiB in 32 minutes, and one per CPU of 32 at
     # 25 GiB in 20. So one fits in 14 GiB, and each further one takes 6 more.
-    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8)}
+    sample_memory_gib
+    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
     if ((memory_gib < 14)); then
-        echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB budget (admin/memory-budget, less an eighth); it runs anyway and may be killed" >&2
+        echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB live budget (admin/memory-budget --live, capped at ${RIND_PROVE_MAX_MEMORY_GIB:-32} GiB); it runs anyway and may be killed" >&2
     fi
     python3 ../admin/test-lean-cache
     python3 ../admin/test-lean-dependencies
     # Publish the graph only once every group has passed replay.
     mkdir "$dir/pending"
-    lean_check -j "$workers" --run ../admin/kernel-replay.lean --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "@$dir/modules"
+    lean_check -j "$workers" --run ../admin/kernel-replay.lean --workers="$workers" --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "@$dir/modules"
     mv "$dir/pending" "$dir/dependencies"
 }
 
@@ -2067,7 +2109,7 @@ bv_lrat_check() {
         echo "admin/prove: no cake_lpr on this host, so $bv_lrat_skipped are not checked" >&2
         return
     fi
-    "$root/admin/check-bv-lrat" -j "$(jobs_fitting 3 3)" "$1" "$2"
+    "$root/admin/check-bv-lrat" -j "$(jobs_fitting 3 3 4)" "$1" "$2"
 }
 
 # Weekly independent check. Only Rind declarations are roots. Exclude the
@@ -2078,7 +2120,8 @@ external_kernels() (
         package=$(nix build --no-link --print-out-paths .#nanoda)
         export RIND_NANODA_BIN=$package/bin/nanoda_bin
     fi
-    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11)}}
+    sample_memory_gib
+    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11 4)}}
     package=$(nix build --no-link --print-out-paths .#con-leche-src)
     cmp proofs/lean-toolchain "$package/lean-toolchain"
     rm -rf "$dir"
@@ -2130,8 +2173,9 @@ server_build() {
         cd proofs
         lean_deps
         # Its import closure leaves out the proofs whose checks set
-        # `lake_build`'s memory floor, so it takes one job per CPU by default.
-        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build "$target"
+        # `lake_build`'s memory floor, so it can run more workers than a full proof build.
+        sample_memory_gib
+        LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(jobs_fitting 2 4 8)} lake_build "$target"
         olean_audit "$module"
     )
     [[ $target == spec-server ]] || return 0
@@ -2621,7 +2665,7 @@ hol_axioms() {
     mkfifo "$dir/slots"
     exec {slots}<>"$dir/slots"
     rm "$dir/slots"
-    for ((i = $(jobs_fitting 4 0); i > 0; i--)); do
+    for ((i = $(jobs_fitting 4 0 4); i > 0; i--)); do
         echo >&"$slots"
     done
     cancel_on_exit
@@ -2764,16 +2808,22 @@ bytes() {
 # outside the root Lake default and check their bv_decide certificates.
 arm_pilot() (
     cd proofs/verified-garbage
-    lake build ArmPilot
+    # ArmPilot is a standalone Sail slice without Mathlib or MlDsaRoutines, so
+    # it fits comfortably at 2 GiB/worker past a 2 GiB base (keeping full 4-core
+    # parallelism on 16 GiB hosted runners while capping high-core hosts at 4).
+    sample_memory_gib
+    local workers=${LEAN_NUM_THREADS:-$(jobs_fitting 2 2 4)}
+    LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-$workers} lake build ArmPilot
     local modules=../../$out/arm-pilot.modules
     lake query --text +ArmPilot.Axioms:transImports >"$modules"
     echo ArmPilot.Axioms >>"$modules"
     : >"$modules.allowed"
-    lake env lean --run ../../admin/kernel-replay.lean --total "--allowed-axioms=$modules.allowed" "@$modules"
+    lake env lean -j "$workers" --run ../../admin/kernel-replay.lean --workers="$workers" --total "--allowed-axioms=$modules.allowed" "@$modules"
     bv_lrat_check "$root/$out/arm-pilot-bv-lrat" "$modules"
 )
 
 if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only ]]; then
+    hold_lean_host
     hold lake
     arm_pilot
     if [[ -z $bv_lrat ]]; then
@@ -4230,7 +4280,7 @@ EOF
 translations_running=()
 translations_failed=()
 declare -A translations_reaped=()
-translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 4 0)}
+translation_slots=${RIND_PROVE_TRANSLATIONS:-$(jobs_fitting 4 0 4)}
 # Keep workers in the caller's process group so a group kill also reaches
 # every translation. The traps cover signals sent to this script alone.
 cancel_on_exit
@@ -5075,10 +5125,16 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsaz::_::check' \
     --include crate::low::x86_64::rsaz_avx512::RsazAvx512 \
     --include 'crate::low::x86_64::rsaz_avx512::_::check'
-# aarch64's verification: `posint` over the target's `bn_mul_mont` products,
+# aarch64 verification, PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
 translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
+    --start-from crate::high::pkcs1::encode_pss_sig \
+    --start-from crate::high::pkcs1::encode_oaep \
+    --start-from crate::high::pkcs1::decode_oaep \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --include crate::low::aarch64::rsa_vg::Precompute \
     --include 'crate::low::aarch64::rsa_vg::_::check'
 # Charon matches inherent methods here by name across impls. Only the
@@ -5942,15 +5998,15 @@ for dir in Portable Armv7 Mcu; do
             -e 's|/- mcu: \([^/]*\) -/|\1|g' -e 's/Rind\.X86_64\.PanicFree$/Rind.X86_64.RsaPanicFree/')
     fi
     for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
-        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
+        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e '/-- BEGIN rsa_vg/,/-- END rsa_vg/d' -e '/-- BEGIN padding/,/-- END padding/d' "${der[@]}" -e 's/^\( *\)-- portable: /\1/' \
             -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
 done
-# aarch64's verification is x86_64's over its own `bn_mul_mont` products,
+# aarch64 shares padding and verification over its own `bn_mul_mont` products,
 # with pyca/verified-garbage's `R² mod n` on every CPU, so it keeps the
 # sections marked `rsa_vg` and takes the lines marked as its own.
-for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch; do
+for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
@@ -6522,6 +6578,7 @@ done
 # Check the files written by the translation and copy steps before Lake runs.
 python3 admin/lean-modules
 if [[ $only == external-kernels ]]; then
+    hold_lean_host
     hold lake
     external_kernels
     exit 0
@@ -6534,6 +6591,7 @@ fi
 # A scoped run builds its modules and stops: the checks below are the whole
 # `lean`'s, and its key names a build of every module.
 if [[ ${#modules[@]} -gt 0 ]]; then
+    hold_lean_host
     hold lake
     cd proofs
     lean_deps
@@ -6628,11 +6686,12 @@ if [[ -n ${PROVE_REFRESH_SUMMARY:-} && $only == lean ]]; then
         echo "admin/prove: no matching local replay, run admin/prove lean" >&2
         exit 1
     fi
-    python3 admin/lean_dependencies.py "$out/kernel-replay/dependencies" "$lean_inputs"
+    python3 admin/lean_dependencies.py --strict-inputs "$out/kernel-replay/dependencies" "$lean_inputs"
     exit 0
 fi
 
 dalek
+hold_lean_host
 hold lake
 (cd proofs && lean_deps)
 arm_pilot
@@ -6720,6 +6779,7 @@ if [[ -n $bv_lrat && ${#skipped[@]} -eq 0 ]]; then
     python3 admin/lean_dependencies.py "$out/kernel-replay/dependencies" "$lean_inputs" || summary_failed=1
 fi
 release lake
+release_lean_host
 # The workflow's `spec-server-build` job links the server once. Its
 # `spec-tests` rows run that binary through `SPEC_TESTS_SERVER`.
 if [[ -z $only ]]; then
