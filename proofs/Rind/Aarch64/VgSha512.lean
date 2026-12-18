@@ -1,5 +1,7 @@
 module
 public import Rind.Aarch64.Generated.VgSha512
+public import Rind.Aarch64.Abi
+public import Rind.Aarch64.VgSha512Audit
 public import Rind.VgPbkdf2
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -34,7 +36,8 @@ theorem vg_sha512_compress_sha512_spec (c : low.aarch64.cpu.HaveSha3)
     low.aarch64.sha512.compress_hw c state blocks ⦃ r =>
       r.val.map (·.bv) =
         (VG.Spec.Sha512.compressList H (blocks.val.map (·.bv)) (blocks.val.length / 128)).toList ⦄ := by
-  apply WP.spec_mono (vg_sha512_compress_sha512_ffi c state blocks hm)
+  apply WP.spec_mono (vg_sha512_compress_sha512_ffi sha512Runs c state blocks hm
+    (aapcs64_call (.vg (.sha512_compress c state blocks hm))))
   rintro r ⟨s, p, n, m, m', hn, hs, hb, hr, post⟩
   have he := Vector.toList_inj.mp (hs.trans hH.symm)
   rw [← hr, post, hn, he, blocks_eq _ _ blocks.length _ _ (Nat.div_mul_le_self _ _), hb]

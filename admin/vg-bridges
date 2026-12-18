@@ -98,9 +98,124 @@ def linked_modules(arch):
     isa = "X86_64" if arch == "x86_64" else "AArch64"
     aead = "Fn" if arch == "x86_64" else "SealGather"
     stream = "Fn" if arch == "x86_64" else "Stream"
-    return ("Rind.Abi", "Rind.Leakage", f"VerifiedGarbage.TCB.{isa}.Target",
-            f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
-            f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
+    modules = ("Rind.Abi", "Rind.Leakage", f"VerifiedGarbage.TCB.{isa}.Target",
+               f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
+               f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
+    if arch == "aarch64":
+        modules += ("Cosim.ProgsAArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
+                    "VerifiedGarbage.Spec.Sha512")
+    return modules
+
+
+def sha512_linkage(rows):
+    """Close the AArch64 SHA-512 compression call through the shared ABI."""
+    row = rows["aarch64", "vg_sha512_compress_sha512"]
+    require("VG.AArch64.Reg.x0" in row["post"] and "VG.AArch64.Reg.x1" in row["post"] and
+            "VG.AArch64.Reg.x2" in row["post"], "unknown SHA-512 postcondition")
+    pre = row["pre"]
+    return f"""
+-- {row['source']}
+def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
+  {pre}
+
+def sha512_compress_code : VG.Prog VG.AArch64.isa :=
+  VG.Impl.Sha512.AArch64.Sha3.compress
+
+def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
+    (state : Std.Array U64 8#usize) (blocks : Slice U8) :
+    abi.Call VG.AArch64.isa (Std.Array U64 8#usize) where
+  rust := low.aarch64.sha512.compress_hw c state blocks
+  code := sha512_compress_code
+  entry := fun s =>
+    sha512_compress_pre s ∧
+    (s.gpr .x2).toNat = blocks.length / 128 ∧
+    (VG.Spec.Sha512.stateAt s.mem (s.gpr .x0)).toList = state.val.map (·.bv) ∧
+    VG.Spec.Sha512.bytesAt s.mem (s.gpr .x1) blocks.length = blocks.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r =>
+    (VG.Spec.Sha512.stateAt u.mem (s.gpr .x0)).toList = r.val.map (·.bv)
+"""
+
+
+def sha512_constructor():
+    return ["""  | sha512_compress (c : low.aarch64.cpu.HaveSha3)
+      (state : Std.Array U64 8#usize) (blocks : Slice U8)
+      (hm : blocks.length % 128 = 0) :
+      VgLinked (sha512_compress_call c state blocks)
+"""]
+
+
+def sha512_audit():
+    """Carry the checked SHA-512 execution into the shared ABI wrapper."""
+    return f"""module
+{HEADER}
+public import Rind.Aarch64.Generated.VgLinked
+import all Rind.VgAudit.Proof.Sha512.AArch64.Sha3Backend
+public section
+
+namespace rind.aarch64
+
+theorem sha512Runs : sha512_compress_exec := by
+  intro s hp
+  have printed : Cosim.Progs.aarch64Routines.lookup "vg_sha512_compress_sha512" =
+      some sha512_compress_code := rfl
+  have code := Option.some.inj
+    (rind.vg.aarch64.vg_sha512_compress_sha512.printed.symm.trans printed)
+  rw [← code]
+  simpa [sha512_compress_post] using
+    rind.vg.aarch64.vg_sha512_compress_sha512.functional s hp
+
+end rind.aarch64
+"""
+
+
+def sha512(rows):
+    row = rows["aarch64", "vg_sha512_compress_sha512"]
+    post = row["post"].removeprefix("fun s s' =>").strip()
+    for i, arg in enumerate(["statePtr", "input", "count"]):
+        post = post.replace(f"(s.gpr VG.AArch64.Reg.x{i})", arg)
+    post = post.replace("s'.mem", "m'").replace("s.mem", "m")
+    require("VG.AArch64" not in post and "VG.Proof" not in post, "unknown SHA-512 register")
+    return f"""module
+{HEADER}
+public import Rind.Aarch64.Generated.VgLinked
+public import VerifiedGarbage.Spec.Sha512
+@[expose] public section
+
+open Aeneas Aeneas.Std Result
+namespace rind.aarch64
+
+-- {row['source']}
+def sha512_compress_post (statePtr input : VG.Addr) (count : BitVec 64)
+    (m m' : VG.Mem) (_ : BitVec 32) : Prop :=
+  {post.replace(chr(10), chr(10) + '  ')}
+
+def sha512_compress_exec : Prop :=
+  ∀ s, sha512_compress_pre s → ∃ tr u,
+    VG.Exec VG.AArch64.isa sha512_compress_code s tr u ∧
+    VG.AArch64.abiPreserved s u ∧
+    sha512_compress_post (s.gpr .x0) (s.gpr .x1) (s.gpr .x2) s.mem u.mem 0
+
+theorem vg_sha512_compress_sha512_ffi (run : sha512_compress_exec)
+    (c : low.aarch64.cpu.HaveSha3) (state : Std.Array U64 8#usize)
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0)
+    (call : abi.Sound (sha512_compress_call c state blocks)) :
+    low.aarch64.sha512.compress_hw c state blocks ⦃ r =>
+      ∃ (statePtr input : VG.Addr) (count : BitVec 64) (m m' : VG.Mem),
+        count.toNat = blocks.length / 128 ∧
+        (VG.Spec.Sha512.stateAt m statePtr).toList = state.val.map (·.bv) ∧
+        VG.Spec.Sha512.bytesAt m input blocks.length = blocks.val.map (·.bv) ∧
+        (VG.Spec.Sha512.stateAt m' statePtr).toList = r.val.map (·.bv) ∧
+        sha512_compress_post statePtr input count m m' 0 ⦄ := by
+  refine call _ ?_
+  rintro s ⟨hp, hc, hs, hb⟩
+  obtain ⟨tr, u, e, frame, post⟩ := run s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  rintro r hout
+  exact ⟨s.gpr .x0, s.gpr .x1, s.gpr .x2, s.mem, u.mem, hc, hs, hb, hout, post⟩
+
+end rind.aarch64
+"""
 
 
 def audit_module(arch, family, runs, evidence):
@@ -414,57 +529,6 @@ theorem {sym}_ffi (run : {prefix}_exec) (st : VgState){tok} (data : Slice U8)
         text += f"  {method} : {prefix}_exec\n"
     audit = audit_module(arch, "ChaCha20", "StreamRuns", evidence)
     return text + f"\nend rind.{arch}\n", audit, linkage, constructors
-
-
-def sha512(rows):
-    row = rows["aarch64", "vg_sha512_compress_sha512"]
-    require(" ".join(row["pre"].split()) == (
-        "fun s => have state := VG.Region.mk (s.gpr VG.AArch64.Reg.x0) 64; "
-        "have blocks := VG.Region.mk (s.gpr VG.AArch64.Reg.x1) (128 * (s.gpr VG.AArch64.Reg.x2).toNat); "
-        "have scratch := VG.Region.mk (s.gpr VG.AArch64.Reg.x3) VG.Impl.Sha512.AArch64.scratchBytes; "
-        "s.rd = [blocks] ∧ s.wr = [state, scratch] ∧ state.Disjoint scratch ∧ "
-        "blocks.Disjoint state ∧ blocks.Disjoint scratch"), "unknown SHA-512 frame or premise")
-    rust = (LOW / "aarch64/sha512.rs").read_text()
-    hw = rust.split("unsafe fn compress_hw(", 1)[1].split("\n}", 1)[0]
-    entry = rust.split('unsafe extern "C" fn compress_vg(', 1)[1].split("\n}", 1)[0]
-    require(signature(re.sub(r"//[^\n]*", "", hw)) == signature("""
-        _: HaveSha3, state: &mut [u64; 8], blocks: &[u8]) {
-        let mut scratch = MaybeUninit::<[u8; 640]>::uninit();
-        unsafe {asm_call!(unsafe extern "C" compress_vg(
-          state, blocks.as_ptr(), blocks.len()/128, scratch.as_mut_ptr().cast::<u8>()))}
-        """) and signature(entry) == signature("""
-        _state: *mut [u64; 8], _blocks: *const u8, _n: usize, _scratch: *mut u8) {
-        core::arch::naked_asm!("b {f}",
-          f = sym vg::vg_sha512_compress_sha512::vg_sha512_compress_sha512);
-        """), "SHA-512 branch or arguments changed")
-    # The raw contract reads only x0, x1, x2 and memory in its postcondition.
-    post = row["post"].removeprefix("fun s s' =>").strip()
-    for i, arg in enumerate(["statePtr", "input", "count"]):
-        post = post.replace(f"(s.gpr VG.AArch64.Reg.x{i})", arg)
-    post = post.replace("s'.mem", "m'").replace("s.mem", "m")
-    require("VG.AArch64" not in post and "VG.Proof" not in post, "unknown SHA-512 register")
-    return f"""module
-{HEADER}
-public import Rind.Aarch64.Funs
-public import VerifiedGarbage.Spec.Sha512
-@[expose] public section
-
-open Aeneas Aeneas.Std Result
-namespace rind.aarch64
-
--- {row['source']}
-axiom vg_sha512_compress_sha512_ffi (c : low.aarch64.cpu.HaveSha3)
-    (state : Std.Array U64 8#usize) (blocks : Slice U8) (hm : blocks.length % 128 = 0) :
-    low.aarch64.sha512.compress_hw c state blocks ⦃ r =>
-      ∃ (statePtr input : VG.Addr) (count : BitVec 64) (m m' : VG.Mem),
-        count.toNat = blocks.length / 128 ∧
-        (VG.Spec.Sha512.stateAt m statePtr).toList = state.val.map (·.bv) ∧
-        VG.Spec.Sha512.bytesAt m input blocks.length = blocks.val.map (·.bv) ∧
-        (VG.Spec.Sha512.stateAt m' statePtr).toList = r.val.map (·.bv) ∧
-        {post.replace(chr(10), chr(10)+'    ')} ⦄
-
-end rind.aarch64
-"""
 
 
 def common(rows, arch, symbols, name, needs_pre=False):
@@ -1106,6 +1170,8 @@ def check_sources(path, arch, rows):
     admin/prove checks the quotes themselves byte for byte against Rust."""
     text = path.read_text()
     for module in re.findall(r"\bimport\s+(\S+)", text):
+        if path.stem == "VgSha512" and module == "Rind.Aarch64.Generated.VgLinked":
+            continue
         if path.stem == "VgLinked" and module in linked_modules(arch):
             continue
         if path.stem in ("VgChaCha20", "VgChaCha20Poly1305") and module == f"Rind.{ARCH[arch]}.Generated.VgLinked":
@@ -1167,8 +1233,11 @@ if __name__ == "__main__":
         (out / "VgAesGcm.lean").write_text(gcm(rows, arch))
         aead, aead_audit, aead_linkage, aead_constructors = poly1305(rows, arch)
         cipher, cipher_audit, cipher_linkage, cipher_constructors = stream(rows, arch)
+        sha_linkage = sha512_linkage(rows) if arch == "aarch64" else ""
+        sha_constructors = sha512_constructor() if arch == "aarch64" else []
         (out / "VgLinked.lean").write_text(
-            linked(arch, aead_linkage + cipher_linkage, aead_constructors + cipher_constructors))
+            linked(arch, aead_linkage + cipher_linkage + sha_linkage,
+                   aead_constructors + cipher_constructors + sha_constructors))
         (out / "VgChaCha20Poly1305.lean").write_text(aead)
         (out / "VgChaCha20.lean").write_text(cipher)
         for name, audit in (("VgAeadAudit", aead_audit), ("VgStreamAudit", cipher_audit)):
@@ -1180,6 +1249,11 @@ if __name__ == "__main__":
         if arch == "aarch64":
             (out / "VgPbkdf2.lean").write_text(pbkdf2(rows))
             (out / "VgSha512.lean").write_text(sha512(rows))
+            (dest / target / "VgSha512Audit.lean").write_text(sha512_audit())
+            if sys.argv[2:] == ["--check"]:
+                committed = ROOT / "proofs/Rind" / target / "VgSha512Audit.lean"
+                require(committed.exists() and committed.read_text() == sha512_audit(),
+                        f"stale generated VG audit: {committed}")
             (out / "VgRsa.lean").write_text(rsa_aarch64(rows))
         else:
             (out / "VgCurve25519.lean").write_text(curve25519(rows))
