@@ -390,6 +390,7 @@ proofs/Rind/Armv7/Nist/P384/Group.lean
 proofs/Rind/Armv7/Nist/P384/Coordinates.lean
 proofs/Rind/Armv7/Nist/P521/Booth.lean
 proofs/Rind/Armv7/AesNohwCtrLoop.lean
+proofs/Rind/Armv7/AesNohwCbcModel.lean
 proofs/Rind/Armv7/GhashFold.lean
 proofs/Rind/Armv7/Naf.lean
 proofs/Rind/Armv7/Rng.lean
