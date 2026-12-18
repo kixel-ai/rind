@@ -1,6 +1,6 @@
 {
-  "checksum": "795a0b500e019709aaa07b6ad040f4d1c4a6cba71e5c504a23d8447d337d5058",
-  "inputs": "55579a1cb020226b2e7e8ed904477e29361a9592fc4b5e87995255905b9bae47",
+  "checksum": "d6bb4bc7471dffe5779b722611caa5e65f7b4ce6e5d3348945baf1d649de705e",
+  "inputs": "41f6c48700fd1d31d8fbb052ef6fc38dcc6c5e71b19072b837af2aa79e5cf362",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2Neon.DriverModel",
     "Rind.Argon2.Aarch64.dispatch_spec": "Rind.Argon2Neon.DriverModel",
@@ -144,6 +144,7 @@
     "rind.aarch64.sha3Family_fips202": null,
     "rind.aarch64.sha3_family_context": null,
     "rind.aarch64.sha3_family_digest": null,
+    "rind.aarch64.sha3_family_finish_reset": null,
     "rind.aarch64.sha512_family_context": "Rind.Aarch64.VgSha512",
     "rind.aarch64.sha512_family_digest": "Rind.Aarch64.VgSha512",
     "rind.aarch64.sign_spec": "Rind.Aarch64.VgSha512",
@@ -326,6 +327,7 @@
     "rind.portable.sha3Family_fips202": null,
     "rind.portable.sha3_family_context": null,
     "rind.portable.sha3_family_digest": null,
+    "rind.portable.sha3_family_finish_reset": null,
     "rind.portable.sha512_family_context": "Rind.Portable.Edwards.Ed25519",
     "rind.portable.sha512_family_digest": "Rind.Portable.Edwards.Ed25519",
     "rind.portable.sign_spec": "Rind.Portable.Edwards.Ed25519",
@@ -486,6 +488,7 @@
     "rind.x86_64.sha3Family_fips202": null,
     "rind.x86_64.sha3_family_context": "VerifiedGarbage.TCB.Mem",
     "rind.x86_64.sha3_family_digest": "VerifiedGarbage.TCB.Mem",
+    "rind.x86_64.sha3_family_finish_reset": "VerifiedGarbage.TCB.Mem",
     "rind.x86_64.sha512_family_context": "Rind.X86_64.Generated.S2nBignum",
     "rind.x86_64.sha512_family_digest": "Rind.X86_64.Generated.S2nBignum",
     "rind.x86_64.sign_spec": "Rind.X86_64.Generated.S2nBignum",
