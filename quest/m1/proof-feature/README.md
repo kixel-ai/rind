@@ -8,9 +8,16 @@ Non-goals: keeping `proof` permanently opt-in, silently falling back to non-foun
 
 ## Plan
 
+- ✅ Decided 2026-12-17 (maintainer, [#2167](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)): park the `proof` feature and close [#2167](https://github.com/kixel-ai/rind/pull/2167) unmerged. As it stood, it would export only SHA-3, on aarch64 and portable targets, while adding upkeep on four backends and a public Cargo feature that becomes semver once released. Its purpose, proof builds choosing slower proven code over fast unproven code, needs `admin/prove` to translate the proof build first, and the ✓/? marks are already public on `/foundations` and in `benchmarks/verified.toml`. Resume per `## Waiting`.
+  - ✅ Confirmed for the resume: the export-only design, where `proof` narrows the public API in `rind/src/lib.rs` and compiles every file unchanged. Gating fast paths in `rind/src/low/` makes the proof build diverge, so it waits for that build's translation and is replanned then.
+  - The closed branch `quest/m1/proof-feature/feature-and-gates` holds the prior work (feature plumbing, `lib.rs` export gates, `admin/audit` checks, and CI tasks). Merge `main` into it to resume. Its `sha3_family_finish_reset` theorem and SHA-3 crosscheck landed separately in [#2211](https://github.com/kixel-ai/rind/pull/2211).
 - Enabling `proof` anywhere in a dependency graph unifies `rind/proof` ON across the build, deliberately failing compilation if another crate in the same binary (such as `rind-str0m` or `rind-ring`) calls an unproven algorithm — that compile failure is the intended safeguard, and the fix for needed algorithms is a foundation-`✓` fallback (Aeneas-proven portable Rust or an audited slow upstream such as HACL\*/`libcrux`).
 - Every split is temporary by design: every `#[cfg(not(feature = "proof"))]` fast path must link an active foundation or proof quest (e.g., under `/quest/m1/foundations/`), and once it earns a foundation-only `✓` proof, the slower implementation is deleted and the fast path becomes the single path for both `proof` and `!proof` builds.
 - [feature-and-gates](/quest/m1/proof-feature/feature-and-gates.md) adds the `proof` policy to `AGENTS.md`, including the rule that an algorithm is exposed under `feature = "proof"` on a target only when every reachable runtime CPU tier on that target runs a foundation-`✓` implementation (e.g., audited upstream assembly where supported plus an Aeneas-proven portable Rust fallback on baseline CPUs).
+
+## Waiting
+
+- Rind proofs: resume once a TLS 1.3 cipher suite (its AEAD and hash) is ✓ on a tier-1 target such as x86_64 or aarch64 Linux, and `admin/prove` translates the `proof` build ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)). Check that `benchmarks/verified.toml` has `full` entries for `aes128-gcm`, `aes256-gcm` or `chacha20-poly1305`, plus that suite's hash, covering every reachable CPU tier of such a target, and that `admin/prove` has a leg translating `rind` with `feature = "proof"` enabled, as it translates the Portable and Mcu builds through `RUSTFLAGS` cfgs. Every algorithm being proven is not the condition: `AGENTS.md` lets the fastest unproven paths stay.
 
 ## Related
 

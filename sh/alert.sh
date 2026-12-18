@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Discord alerting for scheduled, landing, and release failures, after moq-dev/moq's.
+# Workflow failure alerts to T3 with Discord fallback.
 # Usage:
-#   sh/alert.sh discord    Post the current workflow_run failure to Discord.
+#   sh/alert.sh discord    Post the current workflow_run failure.
 #   sh/alert.sh timed-out  Print yes when a cancelled job of the run hit its
 #                          time limit, no when none did.
 #   sh/alert.sh check      Check job time limits and alert.yml coverage.
 #
 # Environment (discord):
-#   DISCORD_WEBHOOK   Required. The #alerts channel webhook URL.
+#   ALERT_TOKEN       Optional bearer token for T3 delivery.
+#   ALERT_T3_URL      Optional HTTPS receiver override.
+#   DISCORD_WEBHOOK   Required for fallback to the #alerts channel.
 #   RUN_REPO          Repository, since the channel is shared.
 #   RUN_NAME          Workflow name (github.event.workflow_run.name).
 #   RUN_URL           Run html_url.
@@ -27,8 +29,6 @@ workflows=.github/workflows
 # jq builds the body so a commit subject with quotes or newlines can't produce
 # malformed JSON.
 discord() {
-    : "${DISCORD_WEBHOOK:?DISCORD_WEBHOOK is required}"
-
     # A job past its time limit ends cancelled, not timed_out, and so does a
     # run that a hand cancel, a newer run in its concurrency group, or a
     # pending Release behind another stops. Only the first is an alert. A
@@ -46,6 +46,55 @@ discord() {
             title+=" at its time limit"
         fi
     fi
+
+    local t3_url="${ALERT_T3_URL:-https://kixel.quest/alerts}"
+    if [[ -n "${ALERT_TOKEN:-}" ]]; then
+        local t3_payload status reason
+        t3_payload=$(jq -cn \
+            --arg repo "${RUN_REPO:-kixel-ai/rind}" \
+            --arg workflow "${RUN_NAME:-workflow}" \
+            --arg conclusion "${RUN_CONCLUSION:-failed}" \
+            --arg title "$title" \
+            --arg url "${RUN_URL:-}" \
+            --arg body "${RUN_TITLE:-}" \
+            --arg ref "${RUN_REF:-unknown}" \
+            --arg event "${RUN_EVENT:-unknown}" \
+            --arg actor "${RUN_ACTOR:-unknown}" \
+            '{
+                source: "ci",
+                repo: $repo,
+                workflow: $workflow,
+                conclusion: $conclusion,
+                ref: $ref,
+                event: $event,
+                actor: $actor,
+                url: $url,
+                title: $title,
+                body: $body
+            }')
+        # The receiver returns 201 for a new thread and 200 for an existing one.
+        # curl also exits successfully on redirects, which deliver no alert.
+        if [[ $t3_url != https://* ]]; then
+            reason="non-HTTPS ALERT_T3_URL"
+        elif status=$(curl -s --proto '=https' --globoff -o /dev/null -w '%{http_code}' \
+                --connect-timeout 5 --max-time 30 \
+                -H "Content-Type: application/json" -H @- \
+                -d "$t3_payload" "$t3_url" <<<"Authorization: Bearer $ALERT_TOKEN" 2>/dev/null); then
+            if [[ $status =~ ^2[0-9][0-9]$ ]]; then
+                return 0
+            fi
+            reason="HTTP $status"
+        else
+            reason="curl exit $?"
+        fi
+        if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+            echo "::warning::t3-alerts delivery failed ($reason); falling back to Discord"
+        else
+            echo "warning: t3-alerts delivery failed ($reason); falling back to Discord" >&2
+        fi
+    fi
+
+    : "${DISCORD_WEBHOOK:?DISCORD_WEBHOOK is required}"
 
     local payload
     payload=$(jq -n \

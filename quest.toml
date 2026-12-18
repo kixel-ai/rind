@@ -169,8 +169,21 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
-paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "proofs/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
-inputs = ["admin/bench-report", "admin/bench-report-test", "admin/lean_foundations.py", "admin/lean_source.py", "admin/apple-bytes", "admin/apple-bytes-test"]
+# The offline Lean summary binds the proofs, the generators, and the Rust
+# sources and direct dependencies from which the full replay builds its
+# untracked translations, but not the proof shell, which the replay key covers.
+paths = [
+  "docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "rind-rustls/tests/allocations.rs",
+  "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
+  "Cargo.toml", "Cargo.lock", "flake.nix",
+]
+inputs = [
+  "admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test",
+  "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay.lean", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
+  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh",
+  "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/dalek-closure",
+  "admin/vg-*", "admin/translation-cache.sh",
+]
 run = "sh/dispatch.sh task bench"
 
 [tests.quest]
