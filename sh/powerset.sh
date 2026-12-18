@@ -34,3 +34,4 @@ for crate in "${crates[@]}"; do
     cargo hack clippy -p "$name" --feature-powerset "${args[@]}" --lib --locked -- --deny warnings
 done
 cargo clippy -p rind --no-default-features --features proof --lib --locked -- --deny warnings
+cargo clippy -p rind --no-default-features --features proof,zeroize --lib --locked -- --deny warnings

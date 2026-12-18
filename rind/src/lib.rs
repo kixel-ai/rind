@@ -88,7 +88,8 @@ mod high;
 /// Errors.  Common to all layers.
 mod error;
 
-#[cfg(feature = "zeroize")]
+// Its impls name the key types `proof` hides.
+#[cfg(all(feature = "zeroize", not(feature = "proof")))]
 mod zeroize_on_drop;
 
 /// Test infrastructure.

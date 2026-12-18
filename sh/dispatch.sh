@@ -122,7 +122,7 @@ module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='car
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
 module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tools='python3' check
-module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
+module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|benchmarks/verified\.toml$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
@@ -359,15 +359,16 @@ step() {
             fi
             ;;
         check:proof)
-            # rustdoc's list of rind's public items under proof on each
-            # backend, which admin/audit compares with the operations it ties
-            # to full entries in benchmarks/verified.toml. wasm32 has only the
-            # portable backend.
+            # The proof build on each backend, linted, and rustdoc's list of
+            # its public items, which admin/audit compares with the
+            # operations it ties to full entries in benchmarks/verified.toml.
+            # wasm32 has only the portable backend.
             local doc row arch
             doc=$(cargo metadata --format-version 1 --no-deps --locked | jq -er .target_directory)
             for row in x86_64:x86_64-unknown-linux-gnu aarch64:aarch64-unknown-linux-gnu \
                 armv7:armv7-unknown-linux-gnueabihf portable:wasm32-wasip2; do
                 arch=${row%%:*} target=${row#*:}
+                run cargo clippy -p rind --lib --locked --features proof,zeroize --target "$target" -- --deny warnings
                 run cargo doc -p rind --no-deps --lib --locked --features proof --target "$target"
                 run python3 admin/audit proof "$arch" "$doc/$target/doc/rind"
             done
