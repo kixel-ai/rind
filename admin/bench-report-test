@@ -788,6 +788,9 @@ class Verified(unittest.TestCase):
                     f.write_text(f"{saved or ''}changed")
                     with self.subTest(path=path), self.assertRaises(ValueError):
                         read_summary(set(reasons))
+                    # Offline PR checks skip whole-tree input_digest while still
+                    # checking structure, checksum, roots, and verdict integrity.
+                    self.assertEqual(read_summary(set(reasons), check_inputs=False), reasons)
                     f.write_text(saved) if saved is not None else f.unlink()
                 original = lock.read_text()
                 for old, new, error in [
@@ -806,6 +809,8 @@ class Verified(unittest.TestCase):
                 summary.write_text(json.dumps(body))
                 with self.assertRaises(ValueError):
                     read_summary(set(reasons))
+                with self.assertRaises(ValueError):
+                    read_summary(set(reasons), check_inputs=False)
 
     def test_accepts_a_valid_entry(self):
         self.assertEqual(len(self.load(self.entry(cpu='["adx", "!vaes"]'))), 1)

@@ -68,6 +68,8 @@ proofs/Rind/Aarch64/RsaVerify.lean
 proofs/Rind/Aarch64/RsaPss.lean
 proofs/Rind/Aarch64/RsaKey.lean
 proofs/Rind/Aarch64/RsaDispatch.lean
+proofs/Rind/Aarch64/RsaPadding.lean
+proofs/Rind/Aarch64/RsaOaep.lean
 proofs/Rind/Aarch64/RsaWitnesses.lean
 proofs/Rind/Aarch64/Rng.lean
 proofs/Rind/Aarch64/Rfc6979.lean
