@@ -9,7 +9,7 @@ import { read, repoUrl } from "./repo";
 // than the host's; or why there is none.
 export type VerifiedCell = number | { other_os: number } | "unproven" | "untimed" | "refused";
 
-// A proof's mark: ✓ whole code proven, ? proven under an assumption, ◐ part proven.
+// A proof's mark: ✓ whole code proven, ? proven on unaudited foundations, ◐ part proven.
 export type Status = "full" | "assumed" | "partial";
 
 // A time as the report writes it, its speed bin, and its time over the fastest's.
@@ -233,8 +233,24 @@ export const ratio = (r: number) => `${r.toFixed(2)}×`;
 // A proof's mark, by its index in `verified`.
 export const proofMark = (proof: number) => report.marks[report.verified[proof].status];
 
-// The anchor of a proof on the verified page.
-export const proofId = (index: number) => `proof-${index + 1}`;
+// The coverage page lists only Rind's proofs, numbered in `verified`'s order.
+const rindNumbers = new Map(
+	report.verified.flatMap((v, i) => (v.library === "rind" ? [i] : [])).map((index, n) => [index, n + 1]),
+);
+
+// A Rind proof's number on the coverage page, by its index in `verified`.
+export function proofNumber(index: number): number {
+	const n = rindNumbers.get(index);
+	if (n === undefined) throw new Error(`proof ${index} is not Rind's`);
+	return n;
+}
+
+// The anchor of a Rind proof on the coverage page, by its index in `verified`.
+export const proofId = (index: number) => `proof-${proofNumber(index)}`;
+
+// Where a proof's mark links: Rind's to the coverage page, another library's to its upstream proof.
+export const proofHref = (index: number) =>
+	rindNumbers.has(index) ? `/verified#${proofId(index)}` : report.verified[index].link;
 
 // What each library's cell in a row says beyond its time: whether it counts
 // as the fastest, its proof, and rind's gap.
@@ -278,7 +294,7 @@ function cellText(t: Times & { proofs?: Host["proofs"] }, r: string, lib: string
 	const m = marks(t, r, lib);
 	const parts = [m.fastest ? `**${cell[0]}**` : cell[0]];
 	if (!m.fastest && t.fastest[r]) parts.push(`(${ratio(cell[2])})`);
-	if (m.proof !== undefined) parts.push(link(proofMark(m.proof).glyph, `/verified#${proofId(m.proof)}`));
+	if (m.proof !== undefined) parts.push(link(proofMark(m.proof).glyph, proofHref(m.proof)));
 	if (m.gap !== undefined) parts.push(`gap ${m.gap + 1}`);
 	return parts.join(" ");
 }
@@ -335,7 +351,7 @@ function markdown(): string {
 	return `${[
 		`# ${title}`,
 		lead,
-		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on an assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [docs/benchmarks.md](${reportUrl}).`,
+		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on unaudited, LLM-generated models or axioms or another stated assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [docs/benchmarks.md](${reportUrl}).`,
 		"## Hosts",
 		table(
 			["Host", "CPU", "OS", "Measured"],
@@ -354,7 +370,7 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		"[Browse proofs by CPU](/verified) or [read Rind’s assumptions](/assumptions).",
+		"[Browse proofs by CPU](/verified) or [read Rind’s foundations](/foundations).",
 	].join("\n\n")}\n`;
 }
 

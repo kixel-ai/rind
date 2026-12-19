@@ -17,8 +17,8 @@ def armCopy : Prog AArch64.isa := .block [
   .vg (.vop (.bsel .bsl .v0 .v4 .v3)), .stpQ .v1 .v0 .x1 0, .addSp16]
 
 def armInit : List AArch64.Instr :=
-  [.subSp16, .vg (.vop (.movi0 .v0)), .vg (.movz .w .x9 1665 0), .movZero .x8,
-   .vg (.vop (.dup .h8 .v1 .x9)), .vg (.addSp .x9 12)] ++
+  [.subSp16, .vg (.movz .w .x9 1665 0), .vg (.vop (.movi0 .v1)), .movZero .x8,
+   .vg (.vop (.dup .h8 .v0 .x9)), .vg (.addSp .x9 12)] ++
   (List.finRange 16).map fun i => .stpQ .v0 .v0 .x0 ⟨2 * i.val, by omega⟩
 
 def armRow : List AArch64.Instr :=
@@ -29,9 +29,9 @@ def armRow : List AArch64.Instr :=
    .ubfxW .x11 .x10 3, .ld1S .v2 .x9 2, spill,
    .ubfxW .x11 .x10 4, .ld1S .v2 .x9 3, spill,
    .ubfxW .x11 .x10 5, .ldrSSp .v3 3, spill,
-   .ubfxW .x11 .x10 6, .vg (.lsr .w .x10 .x10 7), .subhnS false .v2 .v0 .v2,
+   .ubfxW .x11 .x10 6, .vg (.lsr .w .x10 .x10 7), .subhnS false .v2 .v1 .v2,
    .ld1S .v3 .x9 1, spill, .ld1S .v3 .x9 2, .strFrame .w .x10 .sp 3, .ld1S .v3 .x9 3,
-   .subhnS true .v2 .v0 .v3, .vg (.vop (.logic .and .v2 .v2 .v1)),
+   .subhnS true .v2 .v1 .v3, .vg (.vop (.logic .and .v2 .v2 .v0)),
    .strQRegShl .v2 .x0 .x8, .vg (.addImm .x .x8 .x8 1), .cmpImm .x8 32]
 
 def armMessage : Prog AArch64.isa :=
@@ -52,24 +52,26 @@ def x86Copy : Prog X86_64.isa :=
 
 def mask : List (BitVec 64) := [0x0681068106810681, 0x0681068106810681]
 
-def x86Init : List X86_64.Instr :=
-  [.push .r15, .push .r14, .push .rbx, .aluRsp .sub 16,
-   .vg (.mov .rbx (.reg .rsi)), .vg (.mov .r14 (.reg .rdi)), .vg (.alu32 .xor .r15 (.reg .r15)),
-   .vg (.mov32 .rdx (.imm 512)), .vg (.alu32 .xor .rsi (.reg .rsi)), .memset512,
-   .lea .rax { base := .rsp, disp := 12 }, .rip (.movdqa .xmm0) ".rodata.cst16" mask, .align 16]
+/-- The fill every row then overwrites, so no `memset` call precedes it. -/
+def x86Fill : List X86_64.Instr :=
+  (List.finRange 32).map fun i => .movdqaStore { base := .rdi, disp := ((16 * i.val : Nat) : Int) } .xmm0
 
-def slot : VG.X86_64.MemOp := { base := .rsp, disp := 12 }
+def slot : VG.X86_64.MemOp := { base := .rsp, disp := -4 }
+
+def x86Init : List X86_64.Instr :=
+  [.rip (.movdqa .xmm0) ".rodata.cst16" mask] ++ x86Fill ++
+  [.vg (.alu32 .xor .rax (.reg .rax)), .lea .rcx slot, .align 16]
 
 def extract (bit : Nat) (d : VG.X86_64.XReg) : List X86_64.Instr :=
-  [.vg (.mov32 .rdx (.reg .rcx))] ++
-  (if bit = 0 then [] else [.vg (.shift32 .shr .rdx bit)]) ++
-  [.vg (.alu32 .and .rdx (.imm 1)), .vg (.store32 slot .rdx), .movdMem d slot]
+  [.vg (.mov32 .r8 (.reg .rdx))] ++
+  (if bit = 0 then [] else [.vg (.shift32 .shr .r8 bit)]) ++
+  [.vg (.alu32 .and .r8 (.imm 1)), .vg (.store32 slot .r8), .movdMem d slot]
 
 def x86Row : List X86_64.Instr :=
-  [.vg (.movzx8 .rcx { base := .rbx, index := some .r15 })] ++
+  [.vg (.movzx8 .rdx { base := .rsi, index := some .rax })] ++
   extract 0 .xmm1 ++ extract 1 .xmm2 ++ extract 2 .xmm3 ++ extract 3 .xmm5 ++
   extract 4 .xmm4 ++ extract 5 .xmm6 ++ extract 6 .xmm7 ++
-  [.vg (.shift32 .shr .rcx 7), .vg (.store32 slot .rcx), .movdMem .xmm8 slot,
+  [.vg (.shift32 .shr .rdx 7), .vg (.store32 slot .rdx), .movdMem .xmm8 slot,
    .vg (.xop (.bin .punpckldq .xmm7 .xmm8)), .vg (.xop (.bin .punpckldq .xmm1 .xmm2)),
    .vg (.xop (.bin .punpckldq .xmm3 .xmm5)), .vg (.xop (.bin .punpcklqdq .xmm1 .xmm3)),
    .vg (.xop (.bin .punpckldq .xmm4 .xmm6)), .vg (.xop (.bin .punpcklqdq .xmm4 .xmm7)),
@@ -77,12 +79,11 @@ def x86Row : List X86_64.Instr :=
    .vg (.xop (.bin .pxor .xmm3 .xmm3)), .vg (.xop (.bin .psubd .xmm3 .xmm1)),
    .vg (.xop (.shift .psrad .xmm3 16)), .vg (.xop (.shift .psrad .xmm2 16)),
    .vg (.xop (.bin .packssdw .xmm3 .xmm2)), .vg (.xop (.bin .pand .xmm3 .xmm0)),
-   .movdqaStore { base := .r14 } .xmm3, .inc .r15, .vg (.alu .add .r14 (.imm 16)),
-   .vg (.alu .cmp .r15 (.imm 32))]
+   .movdqaStore { base := .rdi } .xmm3, .inc .rax, .vg (.alu .add .rdi (.imm 16)),
+   .vg (.alu .cmp .rax (.imm 32))]
 
-def x86Exit : List X86_64.Instr := [.aluRsp .add 16, .pop .rbx, .pop .r14, .pop .r15]
-
+/-- A leaf: the row's spill slot is in the System V red zone. -/
 def x86Message : Prog X86_64.isa :=
-  .seq (.block x86Init) (.seq (.loop (.block x86Row) (.vg .ne)) (.block x86Exit))
+  .seq (.block x86Init) (.loop (.block x86Row) (.vg .ne))
 
 end Rind.Rust

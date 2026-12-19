@@ -247,9 +247,15 @@ establishes, and what it does not:
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
-  declarations in a fresh kernel and checks their transitive axioms. Weekly,
+  declarations in a fresh kernel and checks their transitive axioms. It and
+  the ArmPilot replay check every `bv_decide` LRAT certificate of `Rind` and
+  `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
+  regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
+  but its LRAT checker does not
+  ([`bv_decide` certificates](../../proofs/README.md#bv_decide-certificates)). Weekly,
   nanoda independently checks Rind roots outside the VG registration audits
-  and their importers.
+  and their importers. Con-leche also checks each export that uses only
+  standard Lean axioms.
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
   `benchmarks/verified.toml`, marks the operations whose whole computation a
   proof covers. [Release Rust proofs](../../proofs/README.md#release-rust)
@@ -259,9 +265,9 @@ establishes, and what it does not:
   Copies inlined elsewhere in the crate are outside the proof.
   The proofs use the shared ISA models and check stack and
   callee-saved register restoration. They assume ELF binding, linking,
-  the ABI and a public x86_64 `memset` call. The [calibration](../../proofs/README.md#calibration)
-  measured 27.74 s wall time and 2,045,992 KiB peak RSS with warm imports
-  for 88 lines of programs and 1,002 lines of Lean proofs. The source proofs use
+  and the ABI. The [calibration](../../proofs/README.md#calibration)
+  measured 9.94 s wall time and 2,133,672 KiB peak RSS with warm imports
+  for 89 lines of programs and 885 lines of Lean proofs. The source proofs use
   Charon and Aeneas's translation of
   the Rust and rest on hand models of what the Rust quotes and on
   restatements of the imported proofs as axioms, which
@@ -289,6 +295,16 @@ establishes, and what it does not:
 - **Miri**, weekly, runs the portable backend's unit tests on x86_64,
   big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
   no assembly, and skips the slow tests `sh/miri.sh` lists.
+- **Kani**, daily in `kani` on x86_64 Linux, model-checks the `#[kani::proof]`
+  harnesses beside the ASN.1 reader, PKCS#1, PKCS#8, SEC 1, SPKI, the
+  RSA, X25519, X448, Ed25519, Ed448, HPKE, and ECDSA key loaders, ECDSA's
+  DER signatures, and the ML-KEM and X-Wing ciphertexts HPKE takes, on the
+  portable backend:
+  no panic, overflow, or out-of-bounds index on any input up to each
+  harness's stated bound, which stops short of the curve and RSA arithmetic.
+  Planted bugs check that it catches each kind. Bounded, it supplements the
+  Lean `PanicFree` theorems, which stay the requirement, and proves nothing
+  past its bounds.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
@@ -341,12 +357,13 @@ Hand-written arithmetic no proof covers, by where it came from:
   block count, while CBC and GHASH take byte counts.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too, through the trusted
-  restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that
-  the wrappers meet the proofs' `Pre` is the point to read. Its
+  `admin/apple-bytes` checks Apple's build holds too. Read the `ManualLinked.aead`
+  constructor in `Rind/Aarch64/Abi.lean` against the Rust entry layout
+  and returned bytes. The wrapper theorems apply `aapcs64_call` to
+  `seal_correct` and `open_correct` within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time
-  proofs for SSE4.1 and AVX2. Read `one_pass_abi` against the SysV calls,
-  the in-place slice, the key block and the returned tag. The Linux byte
+  proofs for SSE4.1 and AVX2. Compare `ManualLinked.aead` in `Rind/X86_64/Abi.lean`
+  with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
   check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
   the Linux build's bytes, which `admin/apple-bytes` also checks in Apple's build.
@@ -358,7 +375,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   tests independent of it, and fuzzing reach each.
 - **rind's own** unverified code includes parts of portable P-384 and
   P-521, and portable RSA multiplication except for its
-  Montgomery products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
+  Montgomery products on 64-bit limbs and, as the MCU translation runs them,
+  on 32-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.

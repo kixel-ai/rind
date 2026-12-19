@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Generated.VgChaCha20
+public import Rind.X86_64.Abi
 public import Rind.X86_64.ChaCha20
 public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Glue
@@ -28,13 +29,14 @@ transliterates it.
 `Rind.X86_64.ChaCha20Avx2` proves, and `Rind.X86_64.ChaCha20Cipher` composes
 the two at every length and up to the API.
 
-The generated bindings assume each wrapper passes the routine its
-state's 768 bytes, which `Rind.X86_64.TypesExternal` models as the state, and
-the key's and counter and nonce's words as the little-endian bytes VG reads.
-That VG's definitions of the state's key and keystream read only those 768
-bytes is proven (`Rind.VgChaCha20`'s `keyAt_congr`, `leftAt_congr`, and
-`restAt_congr`), so the axioms, which hold for any memory holding them, say
-no more than VG's theorems. VG's theorems rest on its models of the
+The closed ABI rule `sysv_x86_64_call` assumes each wrapper passes the routine its
+state's 768 bytes, which `Rind.X86_64.TypesExternal` models as the state,
+and the key's and counter and nonce's words as the little-endian bytes VG
+reads. The specs below take VG's checked executions as `StreamRuns`, which
+`VgStreamAudit` supplies. VG's definitions of the state's key and keystream
+read only those 768 bytes, wherever they are (`Rind.VgChaCha20`'s
+`keyAt_congr`, `leftAt_congr`, and `restAt_congr`), so the specs state
+them for any memory holding the state. VG's theorems rest on its models of the
 instructions, which `admin/prove vg` cosimulates for each instruction of VG's
 code rind runs, on the CPU or, where it lacks a feature, under Intel SDE, but
 for `jmp`, static addresses, and a lone `ret`, which its check that rind's
@@ -52,10 +54,11 @@ export vg (wordBytes length_wordBytes wordBytes_drop_one wordLE_wordBytes)
 /-! ## Results from the checked contracts
 
 VG's contracts (`Spec/ChaCha20/Contract.lean`) are over its model's memory
-`m` before the call and `m'` after, with the state at `p`: each axiom holds
-for any `m` and `m'` holding the state's 768 bytes at `p` before and after
-the call, and reads the key's and counter and nonce's words for the bytes at
-theirs, and the data's bytes for those at the data. Each precondition holds
+`m` before the call and `m'` after, with the state at the address Rust
+passes: each spec holds for any `m` and `m'` holding the state's 768 bytes
+at any `p` before and after the call, and reads the key's and counter and
+nonce's words for the bytes at theirs, and the data's bytes for those at the
+data. Each precondition holds
 for every call safe Rust makes: the state is 768 bytes; the state and the data, which
 the routines write, are objects distinct from every other argument, so
 neither overlaps another argument, the return address, or the stack below it;
@@ -65,20 +68,24 @@ premise that `init` has run. A slice's length is its own, which no call
 changes. -/
 
 @[step]
-theorem vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) :
+theorem vg_chacha20_init_spec (runs : StreamRuns) (st : VgState) (key : Std.Array U32 8#usize)
+    (counter_nonce : Std.Array U32 4#usize) :
     VgState.init st key counter_nonce ⦃ st' =>
       ∀ (m' : VG.Mem) (p : VG.Addr), bytesAt m' p 768 = bvs st'.val →
         keyAt m' p = wordBytes key.val ∧
         restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄ := by
-  apply WP.spec_mono (vg_chacha20_init_ffi st key counter_nonce)
-  intro st' post m' p h
-  obtain ⟨m, k, iv, hk, hiv, result⟩ := post m' p h
+  apply WP.spec_mono (vg_chacha20_init_ffi runs.init st key counter_nonce
+    (sysv_x86_64_call (.vg (.chacha20_init st key counter_nonce))))
+  rintro st' ⟨p₀, k, iv, m, m₀, hk, hiv, hst, result⟩ m' p h
   unfold vg_chacha20_init_post at result
   rw [hk, hiv] at result
+  have hb := hst.trans h.symm
+  rw [← vg.keyAt_congr hb, ← vg.restAt_congr hb]
   exact result
 
 @[step]
-theorem vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8) :
+theorem vg_chacha20_apply_avx2_spec (runs : StreamRuns) (st : VgState) (t : low.x86_64.cpu.HaveAvx2) (data : Slice U8)
+    (hb : data.length < 2 ^ 63) :
     VgState.apply_avx2 st t data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -89,11 +96,11 @@ theorem vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2)
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_avx2_ffi st t data)
-  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  apply WP.spec_mono (vg_chacha20_apply_avx2_ffi runs.apply_avx2 st t data
+    (sysv_x86_64_call (.vg (.chacha20_apply_avx2 st t data hb))))
+  rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'
-  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
   have hi := hs.trans hm.symm
   have ho := hs'.trans hm'.symm
   unfold vg_chacha20_apply_avx2_post at result
@@ -103,7 +110,8 @@ theorem vg_chacha20_apply_avx2_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx2)
     exact ⟨result.1, congrArg BitVec.toNat result.2.1, result.2.2⟩
 
 @[step]
-theorem vg_chacha20_apply_avx512vl_spec (st : VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8) :
+theorem vg_chacha20_apply_avx512vl_spec (runs : StreamRuns) (st : VgState) (t : low.x86_64.cpu.HaveAvx512Vl) (data : Slice U8)
+    (hb : data.length < 2 ^ 63) :
     VgState.apply_avx512vl st t data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -114,11 +122,11 @@ theorem vg_chacha20_apply_avx512vl_spec (st : VgState) (t : low.x86_64.cpu.HaveA
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi st t data)
-  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  apply WP.spec_mono (vg_chacha20_apply_avx512vl_ffi runs.apply_avx512vl st t data
+    (sysv_x86_64_call (.vg (.chacha20_apply_avx512vl st t data hb))))
+  rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'
-  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
   have hi := hs.trans hm.symm
   have ho := hs'.trans hm'.symm
   unfold vg_chacha20_apply_avx512vl_post at result
@@ -153,7 +161,7 @@ def Six : Prop :=
 nonce into a buffer, for as many blocks as remain before the block counter
 wraps, on either routine. -/
 @[step]
-theorem cipher_vg_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
+theorem cipher_vg_spec (runs : StreamRuns) (six : Six) (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
     (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8)
     (hl : counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.cipher_vg v key counter_nonce buffer ⦃ r =>
@@ -171,6 +179,7 @@ theorem cipher_vg_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (v : low.
     have hn := vg.leftAt_init _ _ key counter_nonce hr buffer.length hl
     have he := vg.keystream_encrypt key counter_nonce (bvs buffer.val) (by rw [bvs_length]; exact hl)
     rw [bvs_length] at he
+    have hbuf : buffer.length < 2 ^ 63 := by omega
     step as ⟨r1, st', b', hlen, happ⟩
     obtain ⟨-, hif⟩ := happ _ _ 0 (hm st) (hm st')
     rw [ite_eq_left hn, hr] at hif
@@ -259,7 +268,7 @@ RFC 8439's keystream into the buffer: VG's routines over the whole buffer,
 partial final block included, unless `len % 512` is 65 to 255, when they take
 the bytes before that remainder and the kernel takes the remainder, from the
 block counter past them. -/
-theorem cipher_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x86_64.chacha20.ChaCha20)
+theorem cipher_spec (runs : StreamRuns) (six : Six) (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x86_64.chacha20.ChaCha20)
     (hv : c.vg.isSome) (buffer : Slice U8) (h256 : 256 ≤ buffer.length)
     (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ _ r =>
@@ -286,7 +295,7 @@ theorem cipher_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel
   step as ⟨i, hi⟩
   step as ⟨whole, rest, back, hwl, hrl, hwv, hrv, hback⟩
   rw [Slice.len_val] at hi htail
-  step with cipher_vg_spec six hu v c.key c.counter_nonce whole (by rw [hwl, hi]; omega) as ⟨whole1, hw1l, hw1⟩
+  step with cipher_vg_spec runs six hu v c.key c.counter_nonce whole (by rw [hwl, hi]; omega) as ⟨whole1, hw1l, hw1⟩
   step as ⟨b, hb⟩
   split
   · -- `tail` is zero: VG took the whole buffer.

@@ -879,7 +879,7 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k buf.length Seals (encrypt key) (decrypt key) limit)
+    (hc : ∀ key k, holds key k → Cipher key k buf.length (Seals aad) (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
       if limit aad.length then r = (.Err .WrongLength, s, buf)
@@ -899,7 +899,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
     (aad buf : Slice U8) {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) Opens (encrypt key) (decrypt key) limit)
+    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) (Opens aad) (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
       if buf.length < 16 then r.1 = .Err .DecryptFailed ∧ r.2.2 = s else
@@ -1196,5 +1196,26 @@ theorem dh_derive_x448 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs)
   simpa only [hid, ht, hn, deriveX448] using
     derive_montgomery (kem := kem) d hr (by omega) hm x448Key
       (by rw [ha, hn]; exact x448_from_scalar h) ikm hlen
+
+/-- `agreement::PublicKey::from_spki`, from the algorithm dispatch quoted
+in `Setup/FunsExternal`. NIST accepts both RFC 5480 algorithm identifiers. -/
+def high.agreement.PublicKey.from_spki (a : high.agreement.Algorithm) (der : Slice U8) :=
+  let ec := (Array.make 2#usize [rind.der.ecPublicKeyOid, rind.der.ecDHOid]).to_slice
+  let parse := high.agreement.PublicKey.new a
+  match a with
+  | .X25519 => spkiThen (Array.make 1#usize [rind.der.x25519Oid]).to_slice none parse der
+  | .X448 => spkiThen (Array.make 1#usize [rind.der.x448Oid]).to_slice none parse der
+  | .ECDH_P256 => spkiThen ec (some (.ObjectId rind.der.prime256v1Oid)) parse der
+  | .ECDH_P384 => spkiThen ec (some (.ObjectId rind.der.secp384r1Oid)) parse der
+  | .ECDH_P521 => spkiThen ec (some (.ObjectId rind.der.secp521r1Oid)) parse der
+
+theorem agreement_spki_panic_free (h : Runs) (held : Held) (a : high.agreement.Algorithm) (der : Slice U8) :
+    PanicFree (high.agreement.PublicKey.from_spki a der) := by
+  cases a <;> unfold high.agreement.PublicKey.from_spki <;> apply spkiThen_safe <;> intro b
+  · exact .of_spec (x25519_parse h b)
+  · exact .of_spec (x448_parse b)
+  · exact .of_spec (p256_parse h held b)
+  · exact .of_spec (p384_parse h b)
+  · exact .of_spec (p521_parse h b)
 
 end rind.x86_64.setup

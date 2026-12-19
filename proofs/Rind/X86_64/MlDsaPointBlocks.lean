@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MlDsaPointLayout
 public import Rind.X86_64.MlDsaPointLanes
 @[expose] public section
 
@@ -43,9 +44,6 @@ theorem fetch {s : S} {r : Reg} {o : Nat} {d : XReg} (h : Readable s r o) :
   simp only [load, Rind.X86_64.exec, Rind.X86_64.Mem.ea, State.ea, BitVec.ofInt_natCast,
     h.1, h.2, State.load256, ↓reduceIte, Option.map_some, Mem.readW, Nat.reduceDiv, BitVec.setWidth_eq]
   rfl
-
-/-- Only ZMM0–15 and flags are unrestricted. The GPR frame also keeps RCX. -/
-def other (s : S) := (s.vg.ymmH, s.vg.zmmHiH, s.vg.mxcsr, s.vg.unknowns, s.vg.syms, s.lo, s.k)
 
 structure Preserved (s u : S) : Prop where
   gpr : ∀ r, r ∉ [.rax, .rdi, .rsi, .rdx] → u.vg.gpr r = s.vg.gpr r

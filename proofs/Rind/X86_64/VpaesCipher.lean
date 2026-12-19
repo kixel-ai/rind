@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesScheduleLayout
 public import Rind.X86_64.VpaesKeys
 import Std.Tactic.BVDecide
 @[expose] public section
@@ -15,9 +16,6 @@ leaves one more implicit ShiftRows for the next round.
 namespace Rind.X86_64.Vpaes
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
-
-/-- The inverse ShiftRows power, reduced modulo four. -/
-def opposite (j : Nat) := (4 - j) % 4
 
 theorem opposite_lt (j : Nat) : opposite j < 4 := Nat.mod_lt _ (by decide)
 
@@ -197,11 +195,6 @@ theorem inverse_initial (v k : Quad32) :
   rw [← BitVec.xor_assoc, byte_xor, transform_byte 37 _ hi, byte_inverseBasis _ hi,
     byte_inverseBasis _ hi, byte_xor, BitVec.xor_assoc]
   simp only [inverse_linear]
-
-/-- Last key written by the forward schedule, in the output basis. -/
-def outputKey (j : Nat) (k : Quad32) : Quad32 :=
-  let u := permute j (encode k) ^^^ row 24
-  lookup (row 26) (u >>> 4) ^^^ lookup (row 25) u
 
 private theorem output_key {j i : Nat} (hj : j < 4) (hi : i < 16) (k : Quad32) :
     byte (outputKey j k) i = byte k (pos j i) ^^^ 0x63 := by

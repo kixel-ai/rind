@@ -30,7 +30,7 @@ slow=(
     unit::high::agreement::round_trips
     high::agreement::tests::wycheproof_p256
     high::agreement::tests::wycheproof_p384
-    high::agreement::tests::wycheproof_p521
+    high::agreement::tests::wycheproof_p521::
     high::agreement::tests::wycheproof_montgomery
     high::agreement::tests::wycheproof_montgomery_pkcs8
     high::curve::tests::cavp_keypair
@@ -120,7 +120,7 @@ slow=(
     mid::p384::test::multiply_matches_double_and_add
     mid::p384::test::twin_multiply_exceptional
     mid::p521::test::base_point_precomp_comb
-    mid::p521::test::multiplications_match_double_and_add
+    mid::p521::test::multiplications_match_double_and_add::
     mid::p521::test::twin_multiply_exceptional
     mid::rsa_priv::generate::tests::aws_lc_miller_rabin
     mid::rsa_priv::generate::tests::test_invalid_primes
@@ -133,9 +133,26 @@ slow=(
     mid::x25519::tests::rfc7748_3
     mid::x448::test::iterations
 )
-filter=$(printf 'test(=%s) | ' "${slow[@]}")
+# An entry ending in `::` names its module's every test.
+filter=
+for name in "${slow[@]}"; do
+    case "$name" in
+        *::) filter+="test(/^$name/) | " ;;
+        *) filter+="test(=$name) | " ;;
+    esac
+done
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.
 filter="not (${filter}test(/::acvp/))"
+
+args=(-p rind -p rind-tests --locked --target "$target" --lib --test it)
+
+# Dependents running Miri on x86_64 compile rind without `--cfg rind_portable`,
+# selecting the x86_64 backend alongside `mcdt_none.rs` under `cfg(miri)`.
+# Verify that default build (both `rind` as a library dependency and its unit
+# tests) compiles cleanly before forcing the portable backend for the test run.
+if [[ "$target" == x86_64-* ]]; then
+    env -u RUSTFLAGS cargo miri test --no-run "${args[@]}"
+fi
 
 # `--cfg rind_portable` forces the portable backend on x86_64, and dalek's
 # serial backend is the one the targets that need it run. The tests read the
@@ -149,7 +166,6 @@ export MIRIFLAGS=-Zmiri-disable-isolation
 # target, since cargo-miri runs a test with the environment it was built in,
 # which wins over the run's.
 export RIND_REPLAY=$PWD/target/miri-replay/$target
-args=(-p rind -p rind-tests --locked --target "$target" --lib --test it)
 filter="$filter and (kind(lib) | test(/^(unit|cpu|debug)::/))"
 
 # A 32-bit target checks what its width changes: the arithmetic on 32-bit
@@ -171,7 +187,8 @@ fi
 tests=$(cargo miri nextest list "${args[@]}" --message-format oneline --color never | cut -d' ' -f2)
 stale=0
 for name in "${slow[@]}"; do
-    if ! grep -qxF -- "$name" <<<"$tests"; then
+    [[ "$name" == *:: ]] && pattern="^$name" || pattern="^$name\$"
+    if ! grep -q -- "$pattern" <<<"$tests"; then
         echo "miri: slow entry matches no test: $name" >&2
         stale=1
     fi

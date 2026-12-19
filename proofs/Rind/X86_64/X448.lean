@@ -1,7 +1,11 @@
 module
 public import Rind.Curve448Clamp
 public import Rind.Loop
-public import Rind.X86_64.Curve448Field
+public import Rind.Der.Keys
+public import Rind.PanicFree
+import all Aeneas.Std.Core.Cmp
+public import Rind.Curve448Base
+public import Rind.X86_64.Curve448Points
 public import Rind.X86_64.Dispatch
 public import Rind.X86_64.CtEqual
 public import Rind.X86_64.S2nBignum
@@ -187,11 +191,9 @@ private theorem ladder (u : Field) (hu : FeTight u) (k : Nat) (ans : ZMod p448)
       exact hans
   · exact ⟨rfl,List.prefix_refl _,h⟩
 
-@[step]
-theorem multiply_spec (k : mid.x448.PrivateKey) (u : Field) (hu : FeTight u) :
-    mid.x448.PrivateKey.multiply k u ⦃ r =>
-      leNat r.val = rfcx448 (leNat k.val) (feVal u).val ⦄ := by
-  unfold mid.x448.PrivateKey.multiply
+private theorem clamped_spec (k : mid.x448.PrivateKey) :
+    mid.x448.PrivateKey.clamped k ⦃ b => leNat b.val = curve448Clamp (leNat k.val) ⦄ := by
+  unfold mid.x448.PrivateKey.clamped
   simp only [lift]
   step as ⟨i,hi⟩
   step as ⟨a,ha⟩
@@ -203,9 +205,15 @@ theorem multiply_spec (k : mid.x448.PrivateKey) (u : Field) (hu : FeTight u) :
     rw [hj, ← getElem!_pos a.val 55 (by rw [a.property]; scalar_tac), ha, Std.Array.set_val_eq,
         getElem!_pos _ 55 (by simp [hk]), List.getElem_set_ne (by scalar_tac),
         ← getElem!_pos k.val 55 (by omega)]
-  have hc : leNat b.val = curve448Clamp (leNat k.val) := by
-    rw [hb, Std.Array.set_val_eq, ha, Std.Array.set_val_eq, h0, h55,
+  rw [hb, Std.Array.set_val_eq, ha, Std.Array.set_val_eq, h0, h55,
         show (0#usize).val = 0 by rfl, show (55#usize).val = 55 by rfl, clamp_bytes56_leNat]
+
+@[step]
+theorem multiply_spec (k : mid.x448.PrivateKey) (u : Field) (hu : FeTight u) :
+    mid.x448.PrivateKey.multiply k u ⦃ r =>
+      leNat r.val = rfcx448 (leNat k.val) (feVal u).val ⦄ := by
+  unfold mid.x448.PrivateKey.multiply
+  step with clamped_spec k as ⟨b,hc⟩
   step with Field.small_spec 1#u16 as ⟨one,ht,ho⟩
   simp only [Nat.cast_one] at ho
   let c := curve448Clamp (leNat k.val)
@@ -214,7 +222,7 @@ theorem multiply_spec (k : mid.x448.PrivateKey) (u : Field) (hu : FeTight u) :
       (one,fiat_p448_tight_field_element.ZERO,u,one,0#u8) := by
     refine ⟨ht,feTight_ZERO,hu,ht,false,rfl,fun _ => rfl,?_⟩
     rw [ho, feVal_ZERO, show b.to_slice.length = 56 by simp]
-  simp only [core.slice.Slice.iter, core.iter.traits.iterator.Iterator.rev.trait_default,
+  simp only [lift, core.slice.Slice.iter, core.iter.traits.iterator.Iterator.rev.trait_default,
     core.iter.traits.iterator.Iterator.rev.default, bind_ok]
   step with ladder u hu c ans (curve448Clamp_low_bit _) b.to_slice (by simpa using hc)
     _ _ _ _ _ hinit as ⟨x,z,hx,hz,hans⟩
@@ -288,9 +296,17 @@ theorem public_key_spec (h : Runs) (k : mid.x448.PrivateKey) :
     mid.x448.PrivateKey.public_key k ⦃ pk => leNat pk.val = rfcx448 (leNat k.val) 5 ⦄ := by
   unfold mid.x448.PrivateKey.public_key low.ct.into_public
   step with new_secret_spec h
-  step with Field.small_spec 5#u16 as ⟨u, hu, vu⟩
-  step with multiply_spec k u hu as ⟨pk, hp⟩
-  rwa [vu, ZMod.val_natCast, Nat.mod_eq_of_lt (by unfold p448; decide)] at hp
+  step with clamped_spec k as ⟨s,hs⟩
+  step with curve448.Points.x448_base_mul_spec s as ⟨x,y,z,hpoint⟩
+  obtain ⟨hx,hy,_,hz,hxv,hyv⟩ := hpoint
+  step with Field.invert_spec x hx as ⟨ix,hix,vix⟩
+  step with Field.mul_spec y ix hy hix as ⟨q,hq,vq⟩
+  step with Field.loose_spec q hq as ⟨l,hl,ht⟩
+  step with Loose.square_spec l ht as ⟨u,hu,vu⟩
+  step with Field.encode_spec u hu as ⟨pk,_,vp,hp⟩
+  rw [vu, hl, vq, vix, ← div_eq_mul_inv, ← sq] at vp
+  rw [rind.curve448_group.x448_base, ← hs, ← hxv, ← hyv, div_div_div_cancel_right₀ hz,
+    ← vp, ZMod.val_natCast, Nat.mod_eq_of_lt hp]
 
 @[step]
 theorem as_bytes_spec (pk : mid.x448.PublicKey) :
@@ -384,6 +400,29 @@ theorem load_scalar_spec (h : Runs) (algorithm : high.agreement.Algorithm) (b : 
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
+/-- RFC 8410, including the optional RFC 5958 public-key check. -/
+private theorem load_pkcs8_spec (h : Runs) (der : Slice U8) :
+    high.agreement.x448_from_pkcs8 .X448 der ⦃ _ => True ⦄ := by
+  unfold high.agreement.x448_from_pkcs8 high.asn1.oid.id_X448 high.pkcs8.decode_curve
+  step with new_secret_spec h
+  step with rind.der.id_X448_spec as ⟨o, _⟩
+  step with rind.der.decode_curve_spec der _ as ⟨r⟩
+  rcases r with ⟨scalar, pub⟩ | e
+  · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
+    step with from_bytes_spec h scalar as ⟨r, _⟩
+    rcases r with k | e
+    · simp only [bind_ok]
+      step with encode_public_spec h k .X448 as ⟨pk, hpk⟩
+      cases pub with
+      | none => simp
+      | some bytes =>
+        step with hpk as ⟨s, _⟩
+        step with public_bytes_ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) rfl rfl bytes s as ⟨b, _⟩
+        cases b <;> simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · simp [resultOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 end X448
 open X448
 
@@ -446,6 +485,20 @@ theorem x448_from_scalar (h : Runs) (b : Slice U8) :
   · subst hr
     simp
 
+theorem x448_from_scalar_panic_free (h : Runs) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.X448 b) :=
+  .of_spec (x448_from_scalar h b)
+
+theorem x448_pkcs8_panic_free (h : Runs) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.X448 der) := by
+  apply PanicFree.of_spec (P := fun _ => True)
+  unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.X448 high.agreement.Algorithm.load
+    high.agreement.Keyed.load
+  apply WP.spec_bind (X448.load_pkcs8_spec h der)
+  intro r _
+  rcases r with ⟨k, pk⟩ | e <;> simp [high.agreement.Keyed.private_key,
+    high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.wrap]
+
 /-- An X448 key's public key: the u-coordinate of its scalar times the base
 point, as RFC 7748's 56 little-endian bytes, which `x448_generate` and
 `x448_from_scalar` show every key holds. -/
@@ -475,6 +528,12 @@ theorem x448_agree (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (key 
   split_ifs at hr ⊢ <;> first
     | (subst hr; simp)
     | (obtain ⟨s, rfl, hs⟩ := hr; simp [hs])
+
+theorem x448_agree_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X448Curve mid.x448.PrivateKey) (hk : key.«private» = .X448 k)
+    (peer : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.agree key peer) :=
+  .of_spec (x448_agree h held key k hk peer)
 
 /-- The shared secret's bytes are the ones `x448_agree` states. -/
 theorem x448_shared_secret (s : mid.x448.SharedSecret) :

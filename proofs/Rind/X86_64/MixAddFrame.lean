@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MixAddLayout
 public import Rind.Asm
 public import RindIsa.X86_64.MixAdd
 @[expose] public section
@@ -16,7 +17,6 @@ namespace rind.x86_64.mixAdd
 
 open VG VG.X86_64 Rind.X86_64.MixAdd
 
-abbrev S := Rind.X86_64.State
 abbrev Ins := Rind.X86_64.Instr
 abbrev I := Rind.X86_64.isa
 

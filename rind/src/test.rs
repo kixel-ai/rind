@@ -27,6 +27,8 @@ pub(crate) mod file_test;
 #[cfg(rind_backend = "portable")]
 mod qemu;
 pub(crate) mod replay;
+mod shard;
+pub(crate) use shard::sharded;
 
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) mod vg_ec;

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MontLayout
 public import RindIsa.X86_64.Mul4x
 public import Rind.X86_64.Mul4xModel
 @[expose] public section
@@ -14,9 +15,6 @@ open VG VG.X86_64 Rind.X86_64.Mul4x rind.x86_64.asm
 set_option linter.unusedSimpArgs false
 
 namespace rind.x86_64.mul4x
-
-/-- The address of word `i` of the array at `p`. -/
-abbrev wa (p : Addr) (i : Nat) : Addr := p + BitVec.ofNat 64 i * 8#64
 
 /-- Words `i` of `p` and `j` of `q`, neither wrapping, are apart if one ends before the other starts. -/
 theorem apart_indexed (p q : Addr) (i j : Nat) (hp : p.toNat + 8 * i + 8 ≤ 2 ^ 64) (hq : q.toNat + 8 * j + 8 ≤ 2 ^ 64)

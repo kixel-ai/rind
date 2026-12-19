@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesScheduleLayout
 public import Rind.X86_64.VpaesHelpers
 public import Rind.Aes
 import Rind.AesSbox
@@ -18,17 +19,6 @@ it back with row 24, while the cipher absorbs it into the stored keys.
 namespace Rind.X86_64.Vpaes
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
-
-/-- PSHUFB on one byte, including the zero output for a set top bit. -/
-def selectByte (t : Nat) (c : BitVec 8) : BitVec 8 :=
-  if c.msb then 0 else byte (row t) (c.extractLsb' 0 4).toNat
-
-/-- Change basis with two adjacent rows. -/
-def changeByte (t : Nat) (b : BitVec 8) : BitVec 8 :=
-  selectByte (t + 1) (b >>> 4) ^^^ selectByte t (b &&& 15)
-
-/-- Encode a block in the basis used for forward rounds and key expansion. -/
-def encode (v : Quad32) : Quad32 := ofBytes fun i => changeByte 3 (byte v i)
 
 theorem byte_encode (v : Quad32) {i : Nat} (hi : i < 16) :
     byte (encode v) i = changeByte 3 (byte v i) := byte_ofBytes _ hi
@@ -166,11 +156,6 @@ theorem substitute_last (v : Quad32) {i : Nat} (hi : i < 16) :
   have h : ∀ b : BitVec 8, substituteByte 9 (changeByte 3 b) =
       sboxTree b ^^^ 0x63 := by decide +kernel
   rw [byte_substitute _ _ hi, byte_encode _ hi, h, sbox_eq_tree]
-
-/-- Decryption undoes the affine part before inversion. The input
-operands include the offset that the decryption keys supply. -/
-def inverseBasis (v : Quad32) : Quad32 :=
-  ofBytes fun i => changeByte 37 (byte v i ^^^ 0x63)
 
 theorem byte_inverseBasis (v : Quad32) {i : Nat} (hi : i < 16) :
     byte (inverseBasis v) i = changeByte 37 (byte v i ^^^ 0x63) := byte_ofBytes _ hi

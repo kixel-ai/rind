@@ -20,8 +20,8 @@ them. Builds for `x86_64` macOS are untested.
   rind-rustls and rind-dimpl prefer ChaCha20-Poly1305. Where the CPU has
   SVE2, as Armv9 cores from Neoverse N2 and Cortex-A710 on do,
   ChaCha20-Poly1305 runs [verified-garbage]'s SVE2 assembly; otherwise it
-  runs verified-garbage's NEON assembly or aws-lc's, whichever is faster at
-  the message's length (see [ALGORITHMS.md](../ALGORITHMS.md)). With the crypto
+  selects between verified-garbage's NEON assembly and aws-lc's by
+  [message length](../ALGORITHMS.md#symmetric-cryptography). With the crypto
   extension but without `sha3`, as on the Raspberry Pi 5,
   AES-192-GCM seals and opens of more than a few hundred bytes run
   verified-garbage's assembly. Where the CPU has DIT, as Armv8.4 cores and
@@ -77,7 +77,10 @@ them. Builds for `x86_64` macOS are untested.
   the public operation of 2048-, 3072-, and 4096-bit moduli with
   e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
   and aws-lc's dual AVX-512 RSAZ for the 2945- to 3008-bit and 3969- to
-  4032-bit keys VG's CRT does not take. On AMD's Zen 5,
+  4032-bit keys VG's CRT does not take. For RSA-2048 CRT, Zen 5 model
+  44h uses the kernel for two 512-bit multipliers. It was 21% slower on
+  both core types of [mobile model 24h](../quest/m5/speed/zen5-mobile-512.md),
+  so the exception is limited to 44h. On AMD's Zen 5,
   AES-GCM seals and opens of 9 KB or more run [verified-garbage]'s AVX-512
   assembly, which is slower on Intel's cores and for shorter messages. With
   `avx512fp16` and `avx512vl`, HMAC-SHA384 and HMAC-SHA512 key setup runs

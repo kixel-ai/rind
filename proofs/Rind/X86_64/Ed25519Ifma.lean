@@ -1,4 +1,5 @@
 module
+public import Rind.VgEd25519
 public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519
 @[expose] public section
@@ -14,13 +15,9 @@ key-pair derivation, signing, and verification, whose contracts
 from the signature API down to those axioms: the key types, which keep the
 seed's digest and public key VG's key-pair derivation writes and pass them to
 its signing, as its precondition asks, and key loading's checks, which run on
-every CPU. The theorems state the API's results in terms of VG's RFC 8032 spec,
-`VG.Spec.Ed25519`, over bytes as VG takes them, `bvs`; `Rind.X86_64.Ed25519`
-states them on the other CPUs in terms of HOL Light's.
-
-Verification is proven here only on VG's routines: on the other x86_64 CPUs it
-checks a multiple of the equation with half-size scalars, which nothing proves
-yet.
+every CPU. `Rind.VgEd25519` proves that the results satisfy the same
+RFC 8032 specification as the other CPUs, including the reduced challenge
+and canonical point encoding.
 -/
 
 namespace rind.x86_64
@@ -30,10 +27,10 @@ open low.x86_64.curve25519_ifma (Curve25519Ifma)
 /-! ## Keys on VG's routines, `mid::ed25519` -/
 
 /-- A signing key whose private key is the 32-byte `seed`, on VG's routines:
-the seed's SHA-512 digest and public key as VG's spec states them. -/
+the seed's SHA-512 digest and RFC 8032 public key. -/
 def VgSeedKey (k : mid.ed25519.SigningKey) (seed : List U8) : Prop :=
-  k.seed.val = seed ∧ bvs k.expanded.val = VG.Spec.Sha512.sha512 (bvs seed) ∧
-    bvs k.verifying_key.bytes.val = VG.Spec.Ed25519.publicKey (bvs seed) ∧
+  k.seed.val = seed ∧ k.expanded.val = sha512 seed ∧
+    k.verifying_key.bytes.val = ed25519PublicKey seed ∧
     ∃ t, k.verifying_key.path = .Ifma t
 
 theorem VgSeedKey.clone {k : mid.ed25519.SigningKey} {seed : List U8} (hk : VgSeedKey k seed) :
@@ -43,7 +40,7 @@ theorem VgSeedKey.clone {k : mid.ed25519.SigningKey} {seed : List U8} (hk : VgSe
   simp [mid.ed25519.Path.Insts.CoreCloneClone.clone,
     low.x86_64.curve25519_ifma.Curve25519Ifma.Insts.CoreCloneClone.clone]
 
-/-- On VG's routines, a key made from a seed holds VG's digest and public key
+/-- On VG's routines, a key made from a seed holds the digest and public key
 of it. -/
 theorem from_seed_ifma_spec {t : Curve25519Ifma} (hi : CurveIfma (some t)) : FromSeed VgSeedKey := by
   intro seed
@@ -52,20 +49,27 @@ theorem from_seed_ifma_spec {t : Curve25519Ifma} (hi : CurveIfma (some t)) : Fro
   rw [hi]
   simp only [bind_ok]
   step as ⟨e, b, he, hb⟩
+  rw [vgEd.publicKey_eq, bvs_inj] at hb
+  rw [show VG.Spec.Sha512.sha512 (bvs seed.val) = bvs (sha512 seed.val) from vg.sha512_eq _, bvs_inj] at he
   exact ⟨rfl, he, hb, t, rfl⟩
 
 /-- `sign` with a key on VG's routines whose private key is `seed`: VG's
 RFC 8032 signature. -/
 theorem mid_sign_ifma_spec (k : mid.ed25519.SigningKey) (seed : List U8) (hk : VgSeedKey k seed)
     (msg : Slice U8) :
-    mid.ed25519.SigningKey.sign k msg ⦃ sig => bvs sig.val = VG.Spec.Ed25519.sign (bvs seed) (bvs msg.val) ⦄ := by
+    mid.ed25519.SigningKey.sign k msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   obtain ⟨hs, he, hp, t, hpath⟩ := hk
   have hlen : (bvs seed).length = 32 := by rw [length_bvs, ← hs]; exact k.seed.property
   unfold mid.ed25519.SigningKey.sign low.ct.into_public
   rw [hpath]
   simp only
-  step with vg_ed25519_sign_spec t k.expanded k.verifying_key.bytes msg ⟨bvs seed, hlen, he, hp⟩ as ⟨sig, hsig⟩
-  exact hsig _ hlen he
+  have hd : bvs k.expanded.val = VG.Spec.Sha512.sha512 (bvs seed) := by
+    rw [he]; exact (vg.sha512_eq _).symm
+  have hpk : bvs k.verifying_key.bytes.val = VG.Spec.Ed25519.publicKey (bvs seed) := by
+    rw [hp, vgEd.publicKey_eq]
+  step with vg_ed25519_sign_spec t k.expanded k.verifying_key.bytes msg ⟨bvs seed, hlen, hd, hpk⟩ as ⟨sig, hsig⟩
+  have hs := hsig _ hlen hd
+  rwa [vgEd.sign_eq, bvs_inj] at hs
 
 open Classical in
 /-- On VG's routines, a key loads as on the other CPUs, but runs VG's
@@ -98,9 +102,9 @@ theorem mid_from_bytes_ifma_spec (h : Runs) (hheld : low.entry.Entry.assert_held
     obtain ⟨e, rfl⟩ := hr
     simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
 
-/-- `verify` with a key on VG's routines: VG's RFC 8032 verification of the
+/-- `verify` with a key on VG's routines: RFC 8032 verification of the
 key's bytes. -/
-theorem mid_verify_ifma_spec (vk : mid.ed25519.VerifyingKey) {t : Curve25519Ifma} (hp : vk.path = .Ifma t)
+private theorem mid_verify_ifma_spec (vk : mid.ed25519.VerifyingKey) {t : Curve25519Ifma} (hp : vk.path = .Ifma t)
     (sig : Std.Array U8 64#usize) (msg : Slice U8) :
     mid.ed25519.VerifyingKey.verify vk sig msg ⦃ r =>
       r = if VG.Spec.Ed25519.verify (bvs vk.bytes.val) (bvs msg.val) (bvs sig.val) then
@@ -117,7 +121,7 @@ theorem vg_verify_length (pk msg sig : List VG.Byte) (hs : sig.length ≠ 64) :
     VG.Spec.Ed25519.verify pk msg sig = false := by
   simp [VG.Spec.Ed25519.verify, VG.Spec.Ed25519.verifyEquation, hs]
 
-theorem high_verify_ifma_spec (h : Runs) (vk : high.ed25519.Ed25519VerifyingKey) {t : Curve25519Ifma}
+private theorem high_verify_ifma_spec (h : Runs) (vk : high.ed25519.Ed25519VerifyingKey) {t : Curve25519Ifma}
     (hp : vk.path = .Ifma t) (sig msg : Slice U8) :
     high.ed25519.Ed25519VerifyingKey.verify vk sig msg ⦃ r =>
       r = if VG.Spec.Ed25519.verify (bvs (mid.ed25519.VerifyingKey.bytes vk).val) (bvs msg.val) (bvs sig.val) then
@@ -160,41 +164,41 @@ theorem ed25519_generate_ifma (h : Runs) {t : Curve25519Ifma} (hi : CurveIfma (s
   ed25519_generate_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) r out hfill
 
 /-- `ed25519_from_seed_and_public_key` on VG's routines: refused unless the
-seed is 32 bytes and the public key is VG's of it, and otherwise its private
+seed is 32 bytes and the public key is the one derived from it, and otherwise its private
 key is the seed. -/
 theorem ed25519_from_seed_and_public_key_ifma (h : Runs) {t : Curve25519Ifma} (hi : CurveIfma (some t))
     (seed pk : Slice U8) :
     high.signature.ed25519.KeyPair.from_seed_and_public_key seed pk ⦃ r =>
       if seed.length = 32 then
-        if VG.Spec.Ed25519.publicKey (bvs seed.val) = bvs pk.val then ∃ kp, r = .Ok kp ∧ VgKeyPairOf kp seed.val
+        if ed25519PublicKey seed.val = pk.val then ∃ kp, r = .Ok kp ∧ VgKeyPairOf kp seed.val
         else r = .Err (.KeyRejected .MismatchedPublicKey)
       else r = .Err (.KeyRejected .WrongLength) ⦄ :=
   ed25519_from_seed_and_public_key_of h VgSeedKey (from_seed_ifma_spec hi) (fun _ _ hk => hk.clone) seed pk
-    (VG.Spec.Ed25519.publicKey (bvs seed.val) = bvs pk.val)
-    (fun _ hk => by rw [← hk.2.2.1, rind.spec.bvs_inj])
+    (ed25519PublicKey seed.val = pk.val)
+    (fun _ hk => by rw [← hk.2.2.1])
 
-/-- `ed25519_sign` on VG's routines: VG's RFC 8032 PureEd25519 signature of the
+/-- `ed25519_sign` on VG's routines: RFC 8032 PureEd25519 signature of the
 message under the key pair's seed. -/
 theorem ed25519_sign_ifma (h : Runs) (kp : high.signature.ed25519.KeyPair) (seed : List U8)
     (hkp : VgKeyPairOf kp seed) (msg : Slice U8) :
     (do
       let sig ← high.signature.ed25519.KeyPair.sign kp msg
       high.signature.ed25519.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig) ⦃ b =>
-      bvs b.val = VG.Spec.Ed25519.sign (bvs seed) (bvs msg.val) ⦄ := by
+      b.val = ed25519Sign seed msg.val ⦄ := by
   unfold high.signature.ed25519.KeyPair.sign high.signature.ed25519.Signature.Insts.CoreConvertAsRefSliceU8.as_ref
     high.ed25519.Ed25519SigningKey.sign
   step with new_secret_spec h
   step with mid_sign_ifma_spec kp.key seed hkp.1 msg as ⟨a, ha⟩
   simpa [Array.val_to_slice] using ha
 
-/-- `ed25519_key_pair_public_key` on VG's routines: VG's RFC 8032 public key of
+/-- `ed25519_key_pair_public_key` on VG's routines: RFC 8032 public key of
 the key pair's seed. -/
 theorem ed25519_key_pair_public_key_ifma (kp : high.signature.ed25519.KeyPair) (seed : List U8)
     (hkp : VgKeyPairOf kp seed) :
     (do
       let pk ← high.signature.ed25519.KeyPair.public_key kp
       high.signature.ed25519.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk) ⦃ b =>
-      bvs b.val = VG.Spec.Ed25519.publicKey (bvs seed) ⦄ := by
+      b.val = ed25519PublicKey seed ⦄ := by
   unfold high.signature.ed25519.KeyPair.public_key high.signature.ed25519.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
     high.ed25519.Ed25519VerifyingKey.bytes mid.ed25519.VerifyingKey.impl.bytes
   obtain ⟨⟨-, -, hkb, -⟩, hpub⟩ := hkp
@@ -202,28 +206,30 @@ theorem ed25519_key_pair_public_key_ifma (kp : high.signature.ed25519.KeyPair) (
   rw [hpub]
   exact hkb
 
-/-- Verification with a key pair's public key on VG's routines: VG's RFC 8032
-verification with its seed's public key. -/
+open Classical in
+/-- RFC 8032 verification with a generated key on the IFMA path. -/
 theorem ed25519_key_pair_verify_ifma (h : Runs) (kp : high.signature.ed25519.KeyPair) (seed : List U8)
     (hkp : VgKeyPairOf kp seed) (msg sig : Slice U8) :
     (do
       let pk ← high.signature.ed25519.KeyPair.public_key kp
       high.signature.ed25519.PublicKey.verify pk msg sig) ⦃ r =>
-      r = if VG.Spec.Ed25519.verify (VG.Spec.Ed25519.publicKey (bvs seed)) (bvs msg.val) (bvs sig.val) then
+      r = if ed25519Verifies (edPow edB (ed25519Scalar seed)) (ed25519PublicKey seed) msg.val sig.val then
         (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄ := by
   unfold high.signature.ed25519.KeyPair.public_key high.signature.ed25519.PublicKey.verify
   obtain ⟨⟨-, -, hkb, t, hkp⟩, hpub⟩ := hkp
   simp only [bind_ok]
-  have hb : bvs (mid.ed25519.VerifyingKey.bytes kp.«public»).val = VG.Spec.Ed25519.publicKey (bvs seed) := by
+  have hb : (mid.ed25519.VerifyingKey.bytes kp.«public»).val = ed25519PublicKey seed := by
     rw [hpub]; exact hkb
-  rw [← hb]
-  exact high_verify_ifma_spec h kp.«public» (t := t) (by rw [hpub]; exact hkp) sig msg
+  have hv := high_verify_ifma_spec h kp.«public» (t := t) (by rw [hpub]; exact hkp) sig msg
+  simpa only [hb, vgEd.verify_iff (ed25519PublicKey seed) msg.val sig.val
+    (length_leBytesOf ..) (edOnCurve_pow edOnCurve_B _)
+    (vgEd.publicKey_encoding seed)] using hv
 
 open Classical in
 /-- An Ed25519 public key parsed from its encoding on VG's routines: refused
 as on the other CPUs, unless it is 32 bytes, if its y-coordinate is one of
 libsodium's small-order list, and unless it encodes a point of the group, and
-otherwise its verification is VG's RFC 8032 verification with those bytes. -/
+otherwise its verification is RFC 8032 verification with those bytes. -/
 theorem ed25519_public_key_new_ifma (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) {t : Curve25519Ifma}
     (hi : CurveIfma (some t)) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
@@ -232,7 +238,7 @@ theorem ed25519_public_key_new_ifma (h : Runs) (hheld : low.entry.Entry.assert_h
       else if edValidEncode (leNat key.val) then
         ∃ pk, r = .Ok pk ∧ ∀ msg sig : Slice U8,
           high.signature.ed25519.PublicKey.verify pk msg sig ⦃ v =>
-            v = if VG.Spec.Ed25519.verify (bvs key.val) (bvs msg.val) (bvs sig.val) then
+            v = if ed25519Verifies (edDecode (leNat key.val)) key.val msg.val sig.val then
               (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄
       else r = .Err (.KeyRejected .NotOnCurve) ⦄ := by
   unfold high.signature.ed25519.PublicKey.new
@@ -246,7 +252,8 @@ theorem ed25519_public_key_new_ifma (h : Runs) (hheld : low.entry.Entry.assert_h
     refine ⟨_, rfl, fun msg sig => ?_⟩
     simp only [high.signature.ed25519.PublicKey.verify]
     have := high_verify_ifma_spec h vk hvp sig msg
-    rwa [hvb] at this
+    simpa only [hvb, vgEd.verify_iff key.val msg.val sig.val (not_ne_iff.mp hl)
+      (edDecode_spec _ hv).1 (edDecode_spec _ hv).2] using this
   · subst hr; simp [core.result.Result.map]
 
 end rind.x86_64

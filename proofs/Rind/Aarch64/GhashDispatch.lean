@@ -31,8 +31,10 @@ theorem add_dispatch (H : P) (hH : Small H) (t : low.aarch64.ghash.GhashTable) (
   | Neon h =>
     change toPoly h = H at ht
     subst H
-    unfold low.aarch64.ghash.Ghash.add
-    refine ⟨_,rfl,?_⟩
+    have hbv : ∀ v : BitVec 128, (⟨v⟩ : Std.U128).bv = v := fun _ => rfl
+    simp only [low.aarch64.ghash.Ghash.add, low.aarch64.ghash.Ghash.state, low.aarch64.ghash.to_u128,
+      low.aarch64.ghash.neon_add, low.aarch64.ghash.Ghash.set_state, low.aarch64.ghash.from_u128, lift, bind_ok,
+      ok.injEq, low.aarch64.ghash.Ghash.mk.injEq, true_and, exists_eq_left', from_be_blockBE, blockBE_to_be, hbv]
     by_cases e : chunksRest 16 bytes.val = [] <;>
       simp only [padBlocks, e, ↓reduceIte, List.append_nil, neon_fold, List.map_append, ghashPoly_append]
 

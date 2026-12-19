@@ -11,7 +11,7 @@ public import Rind.X86_64.MlDsaExpandS
 204's `ExpandMask` (Algorithm 34).
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -171,7 +171,7 @@ theorem expand_mask_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK 
     unfold expandMask
     dsimp only
     rw [getElem!_pos _ r (by simp; omega), List.getElem_map, List.getElem_range, hc, H,
-      rind.spec.vgSha3.shake256_eq_vg, ← seedS, hγ]
+      ← seedS, hγ]
   have hZ : ZP.val ≤ 680 := by rw [hZPv]; omega
   have ht : List.take ZP.val (bv (buf1.val[r]!).val) = rind.spec.shake256 (bv (sd.val[r]!).val) ZP.val := by
     rw [hbuf r (by rw [hxl, hsdl]; exact hr), Nat.mul_zero, Nat.zero_add, List.drop_zero]

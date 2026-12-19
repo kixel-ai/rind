@@ -51,6 +51,19 @@ theorem double_words (t u : VReg) (off : Nat) (h : off ≤ 512) :
       simp [dispatch, ite_eq_iff, vec]
       bv_decide
 
+theorem quad_store_word (t u : VReg) (n : Reg) (off : Nat) (h : off % 16 = 0 ∧ off ≤ 1008) :
+    Decodes (.stpq t u n off) (.stpV (vec t) (reg n) (vec u) (.ofNat 7 (off / 16)) 0 2) := by
+  have := vec_lt t
+  have := vec_lt u
+  have := reg_lt n
+  have lo : off / 16 < 2^7 := by omega
+  simp only [Decodes, Instr.encode, ite_eq_left h, Option.some.injEq, List.cons.injEq, and_true]
+  apply pack
+  · repeat' first | apply Nat.or_lt_two_pow | omega
+  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, gpr, widen lo]
+    simp [dispatch, ite_eq_iff, vec, reg]
+    bv_decide
+
 theorem quad_words (t u : VReg) (n : Reg) (off : Int) (h : off % 16 = 0 ∧ -1024 ≤ off ∧ off < 1024) :
     let k := BitVec.ofNat 7 ((off / 16) % 128).toNat
     RindDecodes (.ldpQ t u n off) (.ldpV (vec t) (reg n) (vec u) k 1 2) ∧

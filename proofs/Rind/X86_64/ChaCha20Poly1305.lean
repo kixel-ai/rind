@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Abi
 public import Rind.X86_64.ChaCha20Poly1305Core
 public import Rind.X86_64.ChaCha20Poly1305Correct
 public import Rind.X86_64.CtEqual
@@ -11,12 +12,12 @@ open Aeneas Aeneas.Std Result rind.spec
 
 `Rind.X86_64.ChaCha20Poly1305Api` proves the AEAD API's ChaCha20-Poly1305 and
 XChaCha20-Poly1305 from `Seals` and `Opens`, that the one pass computes RFC
-8439's AEAD. `seals` and `opens` prove those on CPUs that run a one pass,
+8439's AEAD. `seals_of_runs` and `opens_of_runs` prove those on CPUs that run a one pass,
 which `RunsSeal` and `RunsOpen` state. CPUs that pass
 `HaveIfmaForVgChaCha20Poly1305`'s `check_seal` or `check_open` for the
-message's length run pyca/verified-garbage's IFMA one pass, whose theorems
-`Rind.X86_64.VgChaCha20Poly1305` imports as axioms, so on those lengths the
-theorems here earn the ✓. The checks select VG by CPU family and public
+message's length run pyca/verified-garbage's IFMA one pass, whose contracts
+`Rind.X86_64.VgChaCha20Poly1305` derives from execution evidence.
+The checks select VG by CPU family and public
 message length when the CPU can also run the AVX2 one pass. CPUs that fail
 the IFMA check for that length and pass
 `HaveSse41`'s run rind's structured copies of aws-lc's one-pass seal and
@@ -26,7 +27,7 @@ open. `Rind.X86_64.ChaCha20Poly1305Correct` proves `seal_avx2_correct`,
 `admin/prove lean` checks the programs and static against the Linux build,
 and `admin/apple-bytes` checks the Apple copies.
 
-`one_pass_abi` trusts the restatement through the opaque Rust wrapper.
+`one_pass_abi` derives the result through the shared SysV rule.
 Its proof argument selects the same program as the wrapper's match on
 direction and AVX2. The wrapper passes the same pointer for input and
 output, their length, the AAD pointer and length, and 16-byte-aligned
@@ -36,9 +37,8 @@ generated `CONSTS` at its symbol, the access and separation required by
 address. It returns the original slice with its new bytes and the tag
 as the little-endian bytes of the SysV u128 in rdx:rax. The machine
 postcondition and the wrapper use the same predicate `Entry.Aead`.
-As with the other opaque calls, the wrapper contract extends to abstract
-Aeneas slices, whose usize bound admits AAD larger than a Rust object.
-It makes no claim that such a slice fits in a machine state.
+The Rust object bound on AAD and the counter limit on the message leave
+room for both borrows, the static, the key block and the stack frame.
 
 CPUs that fail both feature
 checks run the separate passes. `Rind.X86_64.ChaCha20Poly1305Separate`
@@ -59,7 +59,7 @@ over the AAD and the ciphertext it was given. Either half, AVX2 or SSE4.1,
 computes the same. -/
 def OnePass : Prop :=
   ∀ sse41 avx2 (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8),
-    inout.length ≤ 2 ^ 38 - 64 →
+    aad.length < 2 ^ 63 → inout.length ≤ 2 ^ 38 - 64 →
     low.x86_64.chacha20poly1305.one_pass sse41 avx2 key nonce aad inout true ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
@@ -71,24 +71,34 @@ def OnePass : Prop :=
         (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄
 
 open chacha20poly1305asm in
-/-- Restate the selected machine-code theorem at the opaque SysV call. -/
-axiom one_pass_abi (sse41 : low.x86_64.cpu.HaveSse41) (avx2 : Option low.x86_64.cpu.HaveAvx2)
+/-- Apply the selected machine-code theorem at the opaque SysV call. -/
+theorem one_pass_abi (sse41 : low.x86_64.cpu.HaveSse41) (avx2 : Option low.x86_64.cpu.HaveAvx2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (isSeal : Bool) (hl : inout.length ≤ 2 ^ 38 - 64)
+    (isSeal : Bool) (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64)
     (verified : Entry.Correct isSeal (Entry.program isSeal avx2.isSome)) :
     low.x86_64.chacha20poly1305.one_pass sse41 avx2 key nonce aad inout isSeal ⦃ r =>
       r.2.length = inout.length ∧
-      Entry.Aead isSeal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) (bvs r.2.val) (bvs r.1.val) ⦄
+      Entry.Aead isSeal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) (bvs r.2.val) (bvs r.1.val) ⦄ := by
+  have hm : inout.length < 2 ^ 63 := by omega
+  refine sysv_x86_64_call (.manual (.aead sse41 avx2 key nonce aad inout isSeal had hl)) _ ?_
+  intro s h
+  obtain ⟨w, u, run, post⟩ := verified.1 s ⟨h.toLayout, h.n.symm ▸ hm⟩
+  refine ⟨w, u, run, ⟨post.mem, post.saved, post.wr, post.rd, post.lo, post.mxcsr⟩, ?_⟩
+  rintro r ⟨hlen, hout, htag⟩
+  simp only [show ∀ bs, bvs bs = spec.bvs bs from fun _ => rfl]
+  refine ⟨hlen, ?_⟩
+  rw [← hout, ← htag, ← h.keyBytes, ← h.nonceBytes, ← h.adBytes, ← h.msgBytes]
+  exact post.result
 
 open chacha20poly1305asm in
 /-- Both directions compute RFC 8439 for either value of the AVX2 check. -/
 theorem one_pass : OnePass := by
-  intro s a key nonce aad inout hl
+  intro s a key nonce aad inout had hl
   cases a with
-  | none => exact ⟨one_pass_abi s none key nonce aad inout true hl seal_sse_correct,
-                   one_pass_abi s none key nonce aad inout false hl open_sse_correct⟩
-  | some t => exact ⟨one_pass_abi s (some t) key nonce aad inout true hl seal_avx2_correct,
-                     one_pass_abi s (some t) key nonce aad inout false hl open_avx2_correct⟩
+  | none => exact ⟨one_pass_abi s none key nonce aad inout true had hl seal_sse_correct,
+                   one_pass_abi s none key nonce aad inout false had hl open_sse_correct⟩
+  | some t => exact ⟨one_pass_abi s (some t) key nonce aad inout true had hl seal_avx2_correct,
+                     one_pass_abi s (some t) key nonce aad inout false had hl open_avx2_correct⟩
 
 /-- rind runs a one pass a theorem covers when it seals a message of `len`
 bytes on this CPU: its entry guard passes and holds, and of its CPU-feature
@@ -120,9 +130,9 @@ def RunsOpen (len : Nat) : Prop :=
 
 /-! ## The one-pass seal and open, `low::x86_64::chacha20poly1305` -/
 
-theorem chacha20_poly1305_seal_spec (key : Std.Array U8 32#usize)
+theorem chacha20_poly1305_seal_spec (runs : AeadRuns) (key : Std.Array U8 32#usize)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (h : RunsSeal inout.length)
-    (hl : inout.length ≤ 2 ^ 38 - 64) :
+    (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.x86_64.chacha20poly1305.seal key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
@@ -131,20 +141,20 @@ theorem chacha20_poly1305_seal_spec (key : Std.Array U8 32#usize)
   have hlen : (Slice.len inout).val = inout.length := by simp [Slice.length]
   obtain ⟨-, -, ⟨⟨t, hi⟩, ⟨s, hs⟩⟩ | ⟨hi, ⟨s, hs⟩, ⟨a, ha⟩⟩⟩ := h
   · simp only [hi (Slice.len inout) hlen, hs, bind_ok]
-    exact seal_ifma_spec t key nonce aad inout
+    exact seal_ifma_spec_of_runs runs t key nonce aad inout had hl
   · simp only [hi (Slice.len inout) hlen, hs, ha, bind_ok]
-    exact (one_pass s a key nonce aad inout hl).1
+    exact (one_pass s a key nonce aad inout had hl).1
 
 /-- The IFMA arm alone meets the dispatch contract, including the length
 on authentication failure. This also supplies the IFMA-only API witnesses. -/
-theorem open_ifma_dispatch_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
+theorem open_ifma_dispatch_spec (runs : AeadRuns) (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
-    (tag : Std.Array U8 16#usize) :
+    (tag : Std.Array U8 16#usize) (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.x86_64.chacha20poly1305.open_ifma t key nonce aad inout tag ⦃ r =>
       let o := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
       r.2.length = inout.length ∧ r.1 = o.2 ∧ (o.2 → bvs r.2.val = o.1) ⦄ := by
-  apply WP.spec_mono (open_ifma_spec t key nonce aad inout tag)
+  apply WP.spec_mono (open_ifma_spec_of_runs runs t key nonce aad inout tag had hl)
   rintro ⟨valid, pt⟩ ⟨hv, hpt⟩
   have hk : (bvs key.val).length = 32 := by simp
   have hn : (bvs nonce.val).length = 12 := by simp
@@ -158,9 +168,9 @@ theorem open_ifma_dispatch_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly130
 /-- The one-pass open returns whether RFC 8439's tag is `tag`, leaving the
 plaintext in place if it is. Where it is not, VG's leaves zeros and aws-lc's
 the plaintext, which `open_tail_spec` zeroes either way. -/
-theorem chacha20_poly1305_open_spec (key : Std.Array U8 32#usize)
+theorem chacha20_poly1305_open_spec (runs : AeadRuns) (key : Std.Array U8 32#usize)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
-    (h : RunsOpen inout.length) (hl : inout.length ≤ 2 ^ 38 - 64) :
+    (h : RunsOpen inout.length) (had : aad.length < 2 ^ 63) (hl : inout.length ≤ 2 ^ 38 - 64) :
     low.x86_64.chacha20poly1305.open key nonce aad inout tag ⦃ r =>
       let o := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
         (bvs tag.val)
@@ -170,9 +180,9 @@ theorem chacha20_poly1305_open_spec (key : Std.Array U8 32#usize)
   unfold low.x86_64.chacha20poly1305.open
   obtain ⟨-, -, ⟨⟨t, hi⟩, ⟨s, hs⟩⟩ | ⟨hi, ⟨s, hs⟩, ⟨a, ha⟩⟩⟩ := h
   · simp only [hi (Slice.len inout) hlen, hs, bind_ok]
-    exact open_ifma_dispatch_spec t key nonce aad inout tag
+    exact open_ifma_dispatch_spec runs t key nonce aad inout tag had hl
   · simp only [hi (Slice.len inout) hlen, hs, ha, bind_ok]
-    apply WP.spec_bind (one_pass s a key nonce aad inout hl).2
+    apply WP.spec_bind (one_pass s a key nonce aad inout had hl).2
     rintro ⟨actual, pt⟩ ⟨hlen, hpt, hmac⟩
     simp only [lift, bind_ok]
     apply WP.spec_bind (ct_equal_spec hh _ _)
@@ -189,14 +199,16 @@ theorem chacha20_poly1305_open_spec (key : Std.Array U8 32#usize)
 
 /-- On these CPUs the one pass seals every message the counter covers as RFC
 8439 does, at the length the dispatch reads. -/
-theorem seals (len : Nat) (h : RunsSeal len) : Seals len :=
-  ⟨h.1, fun key nonce aad inout hlen hl =>
-    chacha20_poly1305_seal_spec key nonce aad inout (by rw [hlen]; exact h) (hlen ▸ hl)⟩
+theorem seals_of_runs (runs : AeadRuns) (len : Nat) (h : RunsSeal len)
+    (aad : Slice U8) (ha : aad.length < 2 ^ 63) : Seals aad len :=
+  ⟨h.1, fun key nonce inout hlen hl =>
+    chacha20_poly1305_seal_spec runs key nonce aad inout (by rw [hlen]; exact h) ha (hlen ▸ hl)⟩
 
 /-- On these CPUs the one pass opens every message the counter covers as RFC
 8439 does, at the length the dispatch reads. -/
-theorem opens (len : Nat) (h : RunsOpen len) : Opens len :=
-  ⟨h.1, fun key nonce aad inout tag hlen hl =>
-    chacha20_poly1305_open_spec key nonce aad inout tag (by rw [hlen]; exact h) (hlen ▸ hl)⟩
+theorem opens_of_runs (runs : AeadRuns) (len : Nat) (h : RunsOpen len)
+    (aad : Slice U8) (ha : aad.length < 2 ^ 63) : Opens aad len :=
+  ⟨h.1, fun key nonce inout tag hlen hl =>
+    chacha20_poly1305_open_spec runs key nonce aad inout tag (by rw [hlen]; exact h) ha (hlen ▸ hl)⟩
 
 end rind.x86_64

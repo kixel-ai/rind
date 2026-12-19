@@ -107,14 +107,4 @@ theorem extrZeroLeft_refines (d m : Reg) (k : Fin 64) : RindRefines execute (.ex
     execute_aarch64_instrs_integer_ins_ext_extract_immediate, reg_nat, X_read, X_set, normal, lo, ← h.gpr]
   rfl
 
-theorem movZero_refines (d : Reg) : RindRefines execute (.movZero d) := by
-  apply (mont_regs d d d).2.2.2.refines rfl
-  intro s a t h ok
-  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
-  subst t
-  refine ⟨_, ?_, liftResult h (h.write .x d 0)⟩
-  simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
-    execute_aarch64_instrs_integer_logical_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal]
-  rfl
-
 end ArmPilot

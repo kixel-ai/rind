@@ -1,4 +1,5 @@
 module
+public import ArmPilot.Rust
 public import ArmPilot.Data
 public import ArmPilot.Pair
 public import ArmPilot.Group
@@ -9,6 +10,7 @@ public import ArmPilot.Masks
 public import ArmPilot.Mix
 public import ArmPilot.Mixed
 public import ArmPilot.Mont
+public import ArmPilot.Bignum
 public import ArmPilot.Products
 public import ArmPilot.Shift
 public import ArmPilot.Symbol
@@ -49,7 +51,8 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (multiply _ _ _ _ _).2
   · exact high_refines _ _ _
   · exact (wide_refines _ _ _ _ hl).1
-  · exact (wide_refines _ _ _ _ hl).2
+  · exact (wide_refines _ _ _ _ hl).2.1
+  · exact (wide_refines _ _ _ _ hl).2.2
   · exact (reverse_refines _ _).2
   · exact (reverse_refines _ _).1
   · exact reg_logic _ _ _ _ _
@@ -80,6 +83,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact xar_refines _ _ _ hl
   · exact pair_load _ _ _ _ hl
   · exact pair_store _ _ _ _ hl
+  · exact quad_store _ _ _ _ hl
   · exact (sha1_ops _ _ _).1 _
   · exact (sha1_ops _ _ .v0).2.1
   · exact (sha1_ops _ _ _).2.2.1
@@ -232,6 +236,27 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   case ldrPost => exact load_post_x _ _ _ hl
   case stpBack => exact stpBack_refines _ _ _ _
   case stpZeros => exact stpZeros_refines _ _
+  case stpQ => exact stpQ_refines _ _ _ _
+  case negW => exact negW_refines _ _
+  case ldrbSp => exact ldrbSp_refines _ _
+  case ldrSSp => exact ldrSSp_refines _ _
+  case ubfxW => exact ubfxW_refines _ _ _
+  case andImmW => exact andImmW_refines _ _ _
+  case strQRegShl => exact strQReg_refines _ _ _
+  case ld1S => exact ld1S_refines _ _ _
+  case subhnS => exact subhn_refines _ _ _ _
+  case csetEq => exact (bignum_refines _ .x0 .x0).1
+  case csetCc => exact (bignum_refines _ .x0 .x0).2.1
+  case sbcsCmp => exact (bignum_refines .x0 _ _).2.2.1
+  case sbcsCmpZeroLeft => exact (bignum_refines .x0 .x0 _).2.2.2.1
+  case addsZr => exact (bignum_refines _ _ .x0).2.2.2.2.1
+  case addsZeros => exact (bignum_refines _ .x0 .x0).2.2.2.2.2.1
+  case subsZeros => exact (bignum_refines _ .x0 .x0).2.2.2.2.2.2.1
+  case mvnReg => exact (bignum_refines _ .x0 _).2.2.2.2.2.2.2
+  case ldrRegShl => exact (register_transfers _ _ _).1
+  case strRegShl => exact (register_transfers _ _ _).2.1
+  case strReg => exact (register_transfers _ _ _).2.2
+  case ldrReg => exact direct_register_transfer _ _ _
   all_goals exact absurd (show false = true from hc) (by decide)
 
 end ArmPilot

@@ -1,3 +1,4 @@
+import Rind.X86_64.ChaCha20Ssse3Proof
 import Rind.X86_64.ChaCha20Ssse3Binding
 
 namespace GraphTest

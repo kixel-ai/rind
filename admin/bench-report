@@ -98,6 +98,11 @@ import threading
 import time
 import tomllib
 
+_ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
+if _ADMIN_DIR not in sys.path:
+    sys.path.insert(0, _ADMIN_DIR)
+from lean_dependencies import read_summary, theorem_roots
+
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
 # destination where it isn't the name, and `note` describes the machine in the
 # report. A host with
@@ -1732,7 +1737,7 @@ def host_os(host):
 # what it means in a few words, for tooltips and accessible labels.
 MARKS = {
     "full": ("✓", "fully proven"),
-    "assumed": ("?", "proven under an assumption"),
+    "assumed": ("?", "proven on unaudited foundations"),
     "partial": ("◐", "partly proven"),
 }
 
@@ -1752,12 +1757,14 @@ def mark_label(entry):
     return f"{glyph} {meaning}"
 
 
-def load_verified(path=VERIFIED):
+def load_verified(path=VERIFIED, *, check_inputs=False):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
     rows = [row_name(op) for op in OPERATIONS]
+    # The larger RSA signing sizes in rind-bench/benches/rsa_priv.rs run weekly.
+    rows.append("rsa4096-pkcs1-sha256-sign")
     # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs,
     # the SHA-1 and MD5 rows HASH_SIZES in rind-bench/benches/sha1.rs and
     # md5.rs, and the HMAC-SHA1 rows HASH_SIZES in rind-bench/benches/hmac.rs.
@@ -1772,10 +1779,14 @@ def load_verified(path=VERIFIED):
         for suffix in ["", "-open"]
         for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
     )
-    # The unranked AES-GCM sealers take PIECES in rind-bench/benches/aead_sealer.rs.
-    rows.extend(f"aes{bits}-gcm-sealer/{size}" for bits in [128, 256] for size in ["16B", "64B", "256B", "1350B", "16KB"])
+    # The unranked sealers take PIECES in rind-bench/benches/aead_sealer.rs.
+    rows.extend(
+        f"{aead}-sealer/{size}"
+        for aead in ["aes128-gcm", "aes256-gcm", "chacha20poly1305"]
+        for size in ["16B", "64B", "256B", "1350B", "16KB"]
+    )
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems"}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{shown_path(path)}: entry {i}"
@@ -1838,6 +1849,21 @@ def load_verified(path=VERIFIED):
         dependencies.prepare()
     except graphlib.CycleError as error:
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
+    try:
+        reasons = read_summary(theorem_roots(entries), check_inputs=check_inputs)
+        tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        fail(f"{shown_path(path)}: {error}")
+    proof_url = f"https://github.com/{REPO}/blob/main/"
+    for i, e in enumerate(entries, 1):
+        if e["library"] == "rind" and e["link"].startswith(proof_url + "proofs/"):
+            source = e["link"].removeprefix(proof_url).partition("?")[0].partition("#")[0]
+            if source not in tracked or not os.path.isfile(os.path.join(ROOT, source)):
+                fail(f"{shown_path(path)}: entry {i}: untracked proof or missing source {source}")
+        if status_of(e) == "full":
+            for name in e.get("theorems", []):
+                if why := reasons[name]:
+                    fail(f"{shown_path(path)}: entry {i}: {name} reaches {why}, mark it assumed with a note")
     return entries
 
 
@@ -2276,7 +2302,7 @@ class Svg:
     def mark(self, x, y, size, fill, status, labelled=False):
         """A proof's mark drawn over a square of this fill, a shield: whole
         with a check for a full proof, whole with a question mark for one
-        under an assumption, and half filled for a partial one. It lets the
+        on unaudited assumptions, and half filled for a partial one. It lets the
         pointer through to the square's tooltip, which names the mark, so only
         the legend's, `labelled`, carry their meaning themselves."""
         ink = ink_on(fill)
@@ -2540,8 +2566,10 @@ VERIFIED_RULE = (
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
     "and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the "
     "message hash a signature takes are left out, but not parsing a DER key container or decoding a DER "
-    "signature. A ? means such a proof rests on an assumption it states and no proof discharges, such as a "
-    "precondition of an imported theorem that no proof shows every call meets. A ◐ means a published proof "
+    "signature. A ? means such a proof is unaudited: it rests on unaudited foundations—such as ungrounded "
+    "LLM-generated instruction models, specifications, axioms, non-trivial hand-written Rust models, "
+    "externally unaudited proof dependencies, or a precondition no proof discharges. "
+    "A ◐ means a published proof "
     "covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or "
     "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
     "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage "
@@ -2714,7 +2742,7 @@ def comparison_table(hosts, verified):
         # Each verified algorithm by architecture, marked when the CPU and OS
         # gates of one of its operations' proofs together leave out some of
         # that architecture's CPUs, or the proofs cover only some of its benchmarked ones,
-        # from its full proofs, or with a ? from those under an assumption
+        # from its full proofs, or with a ? from those on unaudited assumptions
         # where it has no full one. A partial proof verifies no algorithm.
         proven = {}
         for e in verified:
@@ -2780,6 +2808,16 @@ ML_DSA_CACHE = (
 )
 
 
+# Why Rind is faster, which the README says in place of the method. The
+# example's paths are rind/src/low/x86_64/aes_gcm.rs's: its short-record path,
+# and its AVX-512 and VAES-AVX2 kernels.
+README_WHY = (
+    "This is possible because formal proofs let LLMs hyper-optimize for specific architectures, "
+    "CPU features and input sizes. For example, AES-GCM runs different code for a 32-byte record "
+    "than for a 16 KB one, and on a Ryzen 9 than on an Intel Core Ultra."
+)
+
+
 def family_comparison(data, hosts, *, highlights=False):
     """Use the same cases and proof marks for both views."""
     libs = columns(*hosts)
@@ -2827,14 +2865,18 @@ def family_comparison(data, hosts, *, highlights=False):
         if comparisons:
             count = len({i for i, _, _ in common})
             families = len({FAMILY[row] for _, row, _ in common})
-            lines += [
-                f"Across TLS 1.3 primitives, Rind is {and_list(comparisons)}.",
-                "",
+            method = (
                 f"We take the geometric mean of throughput "
                 f"ratios within each TLS family, then give each family equal weight in the geometric mean across "
                 f"{families} {'families' if families != 1 else 'family'} ({len(common)} matched "
                 f"{'cases' if len(common) != 1 else 'case'} on {count} "
-                f"CPU{'s' if count != 1 else ''}). Only cases every library ran count toward the overall result.",
+                f"CPU{'s' if count != 1 else ''}). Only cases every library ran count toward the overall result."
+            )
+            lines += [
+                f"Across TLS 1.3 primitives, Rind is {and_list(comparisons)}.",
+                "",
+                # The README says why Rind is faster instead, while it is.
+                README_WHY if highlights and all("faster" in c for c in comparisons) else method,
                 "",
             ]
     if cases:
@@ -2855,7 +2897,7 @@ def family_comparison(data, hosts, *, highlights=False):
                 lines.append(f"| **{section}** |" + " |" * len(libs))
             lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
-    lines.append("✓ fully proven · ? proven under an assumption · ◐ partly proven · `-` no measurement")
+    lines.append("✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
     return lines
 
 
@@ -3453,18 +3495,18 @@ def report(hosts, tiers, verified, gaps):
         "",
         "## Verified code",
         "",
-        f"{VERIFIED_RULE} [Browse proofs by CPU](https://rind.kixel.me/verified) or "
-        "[read Rind’s assumptions](https://rind.kixel.me/assumptions).",
+        f"{VERIFIED_RULE} [Browse Rind’s coverage](https://rind.kixel.me/verified) or "
+        "[read Rind’s foundations](https://rind.kixel.me/foundations).",
         "",
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",
     ]
-    for i, e in enumerate(verified, 1):
+    # The coverage page lists only Rind's proofs, numbered in this order.
+    rind = itertools.count(1)
+    for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
-        md.append(
-            f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} "
-            f"| [Source]({e['link']}) · [Coverage](https://rind.kixel.me/verified#proof-{i}) |"
-        )
+        coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
+        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
     md += [
         "",
         "## Updating this report",
@@ -3533,6 +3575,8 @@ def with_main(host):
 
 
 def render(args):
+    strict_lean = getattr(args, "strict_lean", False) is True or bool(args.collection)
+    verified = load_verified(check_inputs=strict_lean)
     if args.collection:
         import_hosts(args.collection)
     hosts = load_hosts(DATA_DIR)
@@ -3541,7 +3585,6 @@ def render(args):
     if os.path.exists(tiers_path):
         with open(tiers_path, encoding="utf-8") as f:
             tiers = json.load(f)
-    verified = load_verified()
     # Windows also matches `*.SVG`, which render never writes, so must not delete.
     generated = sorted(p for p in glob.glob(os.path.join(REPORT_DIR, "*.svg")) if p.endswith(".svg"))
     if os.path.exists(REPORT):
@@ -3874,6 +3917,11 @@ def main():
     p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
     p.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
+    p.add_argument(
+        "--strict-lean",
+        action="store_true",
+        help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
+    )
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")

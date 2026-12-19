@@ -4,14 +4,10 @@ use std::cell::RefCell;
 use std::path::Path;
 
 use libfuzzer_sys::fuzz_target;
-use spec_fuzz::Server;
+use spec_fuzz::Oracles;
 
 thread_local! {
-    static SERVER: RefCell<Server> = RefCell::new({
-        let path = std::env::var_os("SPEC_FUZZ_SERVER").expect("set SPEC_FUZZ_SERVER to spec-server");
-        Server::start(Path::new(&path))
-            .unwrap_or_else(|e| panic!("cannot start {}: {e}", Path::new(&path).display()))
-    });
+    static SERVER: RefCell<Oracles> = RefCell::new(Oracles::start());
 }
 
 fuzz_target!(init: {

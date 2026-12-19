@@ -1,4 +1,4 @@
-// Quote the README for the proofs, algorithms, adapters and disclosures. The
+// Quote the README for the proofs, benchmarks and adapters. The
 // benchmarks and proof map use the same report as the README generator.
 import type { Tokens } from "marked";
 import { lex, section } from "./markdown";
@@ -31,23 +31,29 @@ export const adapters = ["ring", "aws-lc-rs", "rustls", "rcgen"].map((name) => {
 	return { name, cargo: cargo.text, note, code: code?.type === "code" ? code.text : undefined };
 });
 
-export const algorithmsTitle = "Supported algorithms";
-export const algorithms = section(readme, algorithmsTitle).find((t): t is Tokens.Table => t.type === "table");
-if (!algorithms) throw new Error("expected the list of algorithms in the README");
-
 export const proofTitle = "What does Lean prove?";
-const [translation, scope, properties] = section(readme, proofTitle).filter((t) => t.type !== "space");
-if (translation?.type !== "paragraph" || scope?.type !== "paragraph" || properties?.type !== "list") {
-	throw new Error("expected the proof overview and list of properties in the README");
+const proofBlocks = section(readme, proofTitle).filter((t) => t.type !== "space");
+const [scope, model, properties, ...proofTail] = proofBlocks;
+const links = proofTail.at(-1);
+const caveatBlocks = proofTail.slice(0, -1);
+if (
+	scope?.type !== "paragraph" ||
+	model?.type !== "paragraph" ||
+	properties?.type !== "list" ||
+	links?.type !== "paragraph" ||
+	!links.text.startsWith("[Browse proofs by operation and CPU]") ||
+	!caveatBlocks.length ||
+	caveatBlocks.some((t) => t.type !== "paragraph")
+) {
+	throw new Error("expected the proof overview, scope, list of properties, caveats, and links in the README");
 }
-export const explanation = [translation, scope];
+export const explanation = [scope, model];
 export const guarantees = [properties];
-export const proofText = [...explanation, ...guarantees];
+export const caveat = caveatBlocks;
+export const proofText = [scope, model, properties, ...caveatBlocks];
 
-export const candorTitle = "Before you depend on it";
-const note = section(readme, candorTitle).find((t) => t.type === "paragraph");
-if (!note) throw new Error("the README has no security disclosure");
-export const candor = [note];
+// The homepage says up front how Rind was made and where it is checked.
+export const disclosure = "**LLM Generated**. See [coverage](/verified), [foundations](/foundations), and [rigor](/rigor).";
 
 // The Markdown homepage includes the worked comparison. The detailed tables
 // for all processors have their own page at /benchmarks.md.
@@ -56,10 +62,10 @@ export const comparison = benchmarks
 	.slice(0, benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<!-- end comparison")))
 	.filter((t) => t.type === "table" || t.type === "paragraph");
 
-// The same measured speedups and sample size appear above both comparisons.
+// The same measured speedups, and why Rind is faster, appear above both comparisons.
 export const performance = comparison.slice(0, 2);
 if (performance.length !== 2 || performance.some((t) => t.type !== "paragraph")) {
-	throw new Error("expected the benchmark headline and sample size in the README");
+	throw new Error("expected the benchmark headline and performance explanation in the README");
 }
 
 export const footer = [

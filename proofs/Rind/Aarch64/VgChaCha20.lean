@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Generated.VgChaCha20
+public import Rind.Aarch64.Abi
 public import Rind.Aarch64.ChaCha20
 public import Rind.VgChaCha20Glue
 @[expose] public section
@@ -11,7 +12,7 @@ open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 
 `cipher::ChaCha20` runs pyca/verified-garbage's (VG's) routines over the
 whole request: where the CPU has SVE2, `vg_chacha20_apply_sve2` from 192 to
-255 bytes, from 384 to 415, and from 448, and otherwise
+255 bytes and from 384, and otherwise
 `vg_chacha20_apply_neon` from 512 to 543 bytes, from 640 to 655, from 704 to
 815, from 896 to 927, and from 960, each after `vg_chacha20_init`. Every other request runs rind's NEON
 code. The proofs below use VG's Lean theorems about those three
@@ -25,13 +26,14 @@ transliterates it. `Rind.Aarch64.ChaCha20Neon` proves `Neon`, and its
 `chacha20_apply_keystream` the API's result at every length. A request VG
 runs never reaches the NEON code.
 
-The generated bindings assume each wrapper passes the routine its
+The closed ABI rule `aapcs64_call` assumes each wrapper passes the routine its
 state's 768 bytes, which `Rind.Aarch64.TypesExternal` models as the state,
 and the key's and counter and nonce's words as the little-endian bytes VG
-reads, which they are on aarch64. That VG's definitions of the state's key
-and keystream read only those 768 bytes is proven (`Rind.VgChaCha20`'s
-`keyAt_congr`, `leftAt_congr`, and `restAt_congr`), so the axioms, which
-hold for any memory holding them, say no more than VG's theorems. VG's
+reads. The specs below take VG's checked executions as `StreamRuns`, which
+`VgStreamAudit` supplies. VG's definitions of the state's key and keystream
+read only those 768 bytes, wherever they are (`Rind.VgChaCha20`'s
+`keyAt_congr`, `leftAt_congr`, and `restAt_congr`), so the specs state
+them for any memory holding the state. VG's
 theorems rest on its models of the instructions, which `admin/prove vg`
 cosimulates for each instruction of VG's code rind runs, on the CPU or,
 where it lacks SVE2, under qemu-aarch64, but for `b`, static addresses, and
@@ -49,10 +51,11 @@ export vg (wordBytes length_wordBytes wordBytes_drop_one wordLE_wordBytes)
 /-! ## Results from the checked contracts
 
 VG's contracts (`Spec/ChaCha20/Contract.lean`) are over its model's memory
-`m` before the call and `m'` after, with the state at `p`: each axiom holds
-for any `m` and `m'` holding the state's 768 bytes at `p` before and after
-the call, and reads the key's and counter and nonce's words for the bytes at
-theirs, and the data's bytes for those at the data. Each precondition holds
+`m` before the call and `m'` after, with the state at the address Rust
+passes: each spec holds for any `m` and `m'` holding the state's 768 bytes
+at any `p` before and after the call, and reads the key's and counter and
+nonce's words for the bytes at theirs, and the data's bytes for those at the
+data. Each precondition holds
 for every call safe Rust makes: the state is 768 bytes; the state and the
 data, which the routines write, are objects distinct from every other
 argument, so neither overlaps another argument or the stack below the stack
@@ -62,20 +65,24 @@ these do too, and need no premise that `init` has run. A slice's length is
 its own, which no call changes. -/
 
 @[step]
-theorem vg_chacha20_init_spec (st : VgState) (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) :
+theorem vg_chacha20_init_spec (runs : StreamRuns) (st : VgState) (key : Std.Array U32 8#usize)
+    (counter_nonce : Std.Array U32 4#usize) :
     VgState.init st key counter_nonce ⦃ st' =>
       ∀ (m' : VG.Mem) (p : VG.Addr), bytesAt m' p 768 = bvs st'.val →
         keyAt m' p = wordBytes key.val ∧
         restAt m' p = keystreamOf (wordBytes key.val) (wordBytes counter_nonce.val) ⦄ := by
-  apply WP.spec_mono (vg_chacha20_init_ffi st key counter_nonce)
-  intro st' post m' p h
-  obtain ⟨m, k, iv, hk, hiv, result⟩ := post m' p h
+  apply WP.spec_mono (vg_chacha20_init_ffi runs.init st key counter_nonce
+    (aapcs64_call (.vg (.chacha20_init st key counter_nonce))))
+  rintro st' ⟨p₀, k, iv, m, m₀, hk, hiv, hst, result⟩ m' p h
   unfold vg_chacha20_init_post at result
   rw [hk, hiv] at result
+  have hb := hst.trans h.symm
+  rw [← vg.keyAt_congr hb, ← vg.restAt_congr hb]
   exact result
 
 @[step]
-theorem vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
+theorem vg_chacha20_apply_neon_spec (runs : StreamRuns) (st : VgState) (data : Slice U8)
+    (hb : data.length < 2 ^ 63) :
     VgState.apply_neon st data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -86,11 +93,11 @@ theorem vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_neon_ffi st data)
-  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  apply WP.spec_mono (vg_chacha20_apply_neon_ffi runs.apply_neon st data
+    (aapcs64_call (.vg (.chacha20_apply_neon st data hb))))
+  rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'
-  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
   have hi := hs.trans hm.symm
   have ho := hs'.trans hm'.symm
   unfold vg_chacha20_apply_neon_post at result
@@ -100,7 +107,8 @@ theorem vg_chacha20_apply_neon_spec (st : VgState) (data : Slice U8) :
     exact ⟨result.1, congrArg BitVec.toNat result.2.1, result.2.2⟩
 
 @[step]
-theorem vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8) :
+theorem vg_chacha20_apply_sve2_spec (runs : StreamRuns) (st : VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8)
+    (hb : data.length < 2 ^ 63) :
     VgState.apply_sve2 st t data ⦃ r st' data' =>
       data'.length = data.length ∧
       ∀ (m m' : VG.Mem) (p : VG.Addr), bytesAt m p 768 = bvs st.val → bytesAt m' p 768 = bvs st'.val →
@@ -111,11 +119,11 @@ theorem vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2
             restAt m' p = (restAt m p).drop data.length
         else
           r.val = 0 ∧ bvs data'.val = bvs data.val ∧ restAt m' p = restAt m p ⦄ := by
-  apply WP.spec_mono (vg_chacha20_apply_sve2_ffi st t data)
-  rintro ⟨r, st', data'⟩ ⟨hl, post⟩
+  apply WP.spec_mono (vg_chacha20_apply_sve2_ffi runs.apply_sve2 st t data
+    (aapcs64_call (.vg (.chacha20_apply_sve2 st t data hb))))
+  rintro ⟨r, st', data'⟩ ⟨hl, p₀, d, s, s', n, hn, hs, hs', hd, hd', result⟩
   refine ⟨hl, ?_⟩
   intro m m' p hm hm'
-  obtain ⟨s, s', d, n, hn, hs, hs', hd, hd', result⟩ := post p
   have hi := hs.trans hm.symm
   have ho := hs'.trans hm'.symm
   unfold vg_chacha20_apply_sve2_post at result
@@ -130,7 +138,7 @@ theorem vg_chacha20_apply_sve2_spec (st : VgState) (t : low.aarch64.cpu.HaveSve2
 nonce into a buffer, for as many blocks as remain before the block counter
 wraps, on either routine. -/
 @[step]
-theorem cipher_vg_spec (hu : ∃ s, VgState.uninit = ok s) (sve2 : Option low.aarch64.cpu.HaveSve2)
+theorem cipher_vg_spec (runs : StreamRuns) (hu : ∃ s, VgState.uninit = ok s) (sve2 : Option low.aarch64.cpu.HaveSve2)
     (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8)
     (hl : counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.aarch64.chacha20.cipher_vg sve2 key counter_nonce buffer ⦃ r =>
@@ -241,7 +249,7 @@ def Neon : Prop :=
 /-- `cipher` XORs RFC 8439's keystream into the buffer, for as many blocks as
 remain before the block counter wraps, on VG's routines where it runs them,
 and on rind's NEON code, if it meets `Neon`, otherwise. -/
-theorem cipher_spec (hu : ∃ s, VgState.uninit = ok s) (hn : Neon) (c : low.aarch64.chacha20.ChaCha20)
+theorem cipher_spec (runs : StreamRuns) (hu : ∃ s, VgState.uninit = ok s) (hn : Neon) (c : low.aarch64.chacha20.ChaCha20)
     (buffer : Slice U8)
     (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.aarch64.chacha20.ChaCha20.cipher c buffer ⦃ _ r =>
@@ -255,7 +263,7 @@ theorem cipher_spec (hu : ∃ s, VgState.uninit = ok s) (hn : Neon) (c : low.aar
     simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
       bind_ok]
     step*
-  have hvg := cipher_vg_spec hu c.sve2 c.key c.counter_nonce buffer hl
+  have hvg := cipher_vg_spec runs hu c.sve2 c.key c.counter_nonce buffer hl
   have hneon := hn c.key c.counter_nonce buffer hl
   rcases hs : c.sve2 with _ | t <;> simp only [hs] at hvg ⊢ <;>
     split_ifs <;> first | exact hvg | exact hneon
@@ -289,7 +297,7 @@ theorem check_counter_spec (counter : U32) (len : Usize) :
 its contract: RFC 8439's encryption of the buffer under the key, the block counter, and the
 nonce, if the counter covers it before it wraps; otherwise `WrongLength`,
 with the buffer unchanged. -/
-theorem apply_keystream_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
+theorem apply_keystream_spec (runs : StreamRuns) (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hu : ∃ s, VgState.uninit = ok s) (s : Option low.aarch64.cpu.HaveSve2)
     (hs : low.aarch64.cpu.HaveSve2.check = ok s) (k : mid.chacha20.ChaCha20)
     (hn : Neon) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
@@ -325,7 +333,7 @@ theorem apply_keystream_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       have hcv : cc.counter_nonce.val[0]!.val = counter.val := by
         have := congrArg BitVec.toNat hcn0
         simpa only [UScalar.bv_toNat] using this
-      step with cipher_spec hu hn cc inout (by rw [hcv]; exact hc)
+      step with cipher_spec runs hu hn cc inout (by rw [hcv]; exact hc)
         as ⟨c', inout1, h1⟩
       step*
     · subst r_post

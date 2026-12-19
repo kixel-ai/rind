@@ -222,6 +222,24 @@ theorem double_pre (t u : VReg) (off : Nat) (hl : off % 16 = 0 ∧ 0 < off ∧ o
   simp [-List.append_assoc, StateT.run_bind, sp_ok al, sign_extend]
   rfl
 
+theorem quad_store (t u : VReg) (n : Reg) (off : Nat) (hl : off % 16 = 0 ∧ off ≤ 1008) :
+    Refines execute (.stpq t u n off) := by
+  apply (quad_store_word t u n off hl).refines rfl
+  intro s a b h _ ok
+  simp only [exec, ite_eq_left hl, State.store, Option.bind_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, _, rfl⟩ := ok
+  let p := s.gpr n + BitVec.ofNat 64 off
+  refine ⟨_, ?_, storeTwo h p 16 (s.v t) (s.v u)⟩
+  have disp : sign_extend (BitVec.ofNat 7 (off / 16)) 64 <<< 4 = BitVec.ofNat 64 off := by
+    apply BitVec.eq_of_toNat_eq
+    simp [sign_extend, BitVec.toNat_signExtend, BitVec.msb_eq_decide, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+    split <;> omega
+  simp only [execute, run, decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset,
+    execute_aarch64_instrs_memory_pair_simdfp_post_idx, vec_nat, reg_nat, X_read, normal,
+    p, ← h.gpr, ← h.mem, ← h.low, ← disp]
+  rfl
+
 theorem signed_quad (t u : VReg) (n : Reg) (off : Int)
     (hl : t ≠ u ∧ off % 16 = 0 ∧ -1024 ≤ off ∧ off < 1024) :
     RindRefines execute (.ldpQ t u n off) := by

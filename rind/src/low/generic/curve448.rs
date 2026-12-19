@@ -833,6 +833,14 @@ pub(crate) fn affine_untwisted_to_twisted(x: &Field, y: &Field) -> TwistedPoint 
     }
 }
 
+/// The last byte of a point's RFC 8032 encoding: the parity of `x` in bit 7.
+/// Signing derives `x` from a secret, so the parity stays a hidden word: LLVM
+/// can set the byte from a bool with a branch, as it does on s390x.
+#[inline]
+fn sign_byte(x: &Field) -> u8 {
+    ct::opaque(x.encode()[0] & 1) << 7
+}
+
 /// Compress an untwisted Ed448 projective point `(X, Y, Z)` into 57 RFC 8032 bytes.
 #[inline]
 pub(crate) fn compress_untwisted(x: &Field, y: &Field, z: &Field) -> [u8; 57] {
@@ -841,7 +849,7 @@ pub(crate) fn compress_untwisted(x: &Field, y: &Field, z: &Field) -> [u8; 57] {
     let ay = y.mul(inv_z);
     let mut out = [0u8; 57];
     out[..56].copy_from_slice(&ay.encode());
-    out[56] = u8::from(ax.is_odd()) << 7;
+    out[56] = sign_byte(&ax);
     out
 }
 
@@ -858,7 +866,7 @@ pub(crate) fn compress_untwisted_with_twisted(
     let ay = y.mul(inv_z);
     let mut out = [0u8; 57];
     out[..56].copy_from_slice(&ay.encode());
-    out[56] = u8::from(ax.is_odd()) << 7;
+    out[56] = sign_byte(&ax);
     let tw = affine_untwisted_to_twisted(&ax, &ay);
     (out, tw)
 }
@@ -999,6 +1007,13 @@ fn basepoint_mul_twisted(s_div_4: &[u8; 56]) -> (Field, Field, Field) {
     }
 
     twisted_to_untwisted(&acc.x, &acc.y, &acc.z)
+}
+
+/// Untwisted projective [scalar]B for a full-width X448 scalar.
+/// The dual isogeny in the comb multiplies by four, so divide modulo L first.
+pub(crate) fn x448_base_mul(scalar: &[u8; 56]) -> (Field, Field, Field) {
+    let reduced = scalar_reduce_u448(scalar);
+    basepoint_mul_twisted(&scalar_div_by_4(&reduced))
 }
 
 /// Constant-time `[scalar] * B` compressed to 57 RFC 8032 bytes (`scalar < L`).

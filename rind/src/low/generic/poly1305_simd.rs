@@ -119,10 +119,19 @@ impl State {
         }
     }
 
+    // Both backends return the lanes by value because Aeneas loses the
+    // update through a mutable closure argument (UPSTREAM.md, "Aeneas
+    // cannot translate several kinds of Rust").
     #[inline]
     pub(crate) fn add_bytes<F>(&mut self, bytes: &[u8], kernel: F)
     where
-        F: FnOnce(&mut [[u32; 4]; 5], &[u32; 5], &[u32; 5], &[[u8; 128]], Option<&[u8; 64]>),
+        F: FnOnce(
+            [[u32; 4]; 5],
+            &[u32; 5],
+            &[u32; 5],
+            &[[u8; 128]],
+            Option<&[u8; 64]>,
+        ) -> [[u32; 4]; 5],
     {
         if bytes.len() < MIN_SIMD_BYTES {
             self.scalar.add_bytes(bytes);
@@ -134,7 +143,13 @@ impl State {
     #[inline(never)]
     fn add_bytes_simd<F>(&mut self, bytes: &[u8], kernel: F)
     where
-        F: FnOnce(&mut [[u32; 4]; 5], &[u32; 5], &[u32; 5], &[[u8; 128]], Option<&[u8; 64]>),
+        F: FnOnce(
+            [[u32; 4]; 5],
+            &[u32; 5],
+            &[u32; 5],
+            &[[u8; 128]],
+            Option<&[u8; 64]>,
+        ) -> [[u32; 4]; 5],
     {
         let bytes = self.scalar.bw.add_leading(bytes);
         if let Some(block) = self.scalar.bw.take() {
@@ -155,14 +170,12 @@ impl State {
             self.has_powers = true;
         }
 
-        let mut p = init_4lanes(&self.scalar.h, first4);
+        let p = init_4lanes(&self.scalar.h, first4);
         let (chunks8, rem) = rest.as_chunks::<128>();
-        let (extra4, tail_bytes) = match rem.split_first_chunk::<64>() {
-            Some((c4, t)) => (Some(c4), t),
-            None => (None, rem),
-        };
-
-        kernel(&mut p, &self.r4, &self.r8, chunks8, extra4);
+        // At most one group remains. Aeneas cannot join the branches of
+        // split_first_chunk here (UPSTREAM.md, "Aeneas cannot translate several kinds of Rust").
+        let (extra4, tail_bytes) = rem.as_chunks::<64>();
+        let p = kernel(p, &self.r4, &self.r8, chunks8, extra4.first());
 
         // Horner fold of the four lanes back into scalar `h`.
         let mut h = [0u64; 3];
@@ -249,8 +262,19 @@ fn compute_powers(r: [u64; 2]) -> ([u32; 5], [u32; 5]) {
 /// Multiplies two canonical `< 2^26`-limb numbers modulo `2^130 - 5`, returning
 /// canonical `< 2^26` limbs (see module doc for proof).
 fn mul26(a: [u32; 5], b: [u32; 5]) -> [u32; 5] {
-    let a = a.map(u64::from);
-    let b = b.map(u64::from);
+    // Aeneas cannot translate the function item in array.map(u64::from)
+    // (UPSTREAM.md, "Aeneas cannot translate several kinds of Rust").
+    fn widen(x: [u32; 5]) -> [u64; 5] {
+        [
+            x[0] as u64,
+            x[1] as u64,
+            x[2] as u64,
+            x[3] as u64,
+            x[4] as u64,
+        ]
+    }
+    let a = widen(a);
+    let b = widen(b);
     let s1 = b[1].wrapping_mul(5);
     let s2 = b[2].wrapping_mul(5);
     let s3 = b[3].wrapping_mul(5);
