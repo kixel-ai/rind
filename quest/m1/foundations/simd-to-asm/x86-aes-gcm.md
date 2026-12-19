@@ -14,7 +14,23 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - Delete `proofs/Rind/X86_64/{AesGcmModel,AesNohwModel,AesNohwCbcModel,VgAesGcmModel,VaesKeyModel}.lean` and remove them from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
 - Run paired `swole` benchmarks across AES-GCM, AES-CTR, AES-CBC, and QUIC header protection on all x86_64 tiers to confirm no >3% regression.
 
-## Related
+The first ABI-preserving slice is landed in the draft PR. `AesKey128` and
+`AesKey192` now store their opaque `AES_KEY` padding as byte arrays, with
+compile-time assertions keeping all three x86 key layouts at 256 bytes and
+keeping `rounds` at offset 240. Round-key SIMD fields, kernels, generated
+wrappers, proofs, and dispatch behavior are unchanged in this slice.
+
+Validation for the slice passes focused Rust tests, ctgrind, Aeneas extraction
+and the touched Lean build, `admin/prove bytes`, `admin/apple-bytes check`, and
+paired AES-GCM `swole` benchmarks. The benchmark measured all 57 rind AES-GCM
+seal/open and key rows against `main`, with every change within noise and below
+the 3% budget.
+
+Remaining work is the substantive migration. It includes the round-key and
+GHASH table arrays, assembly replacements for the AES/GHASH and bitsliced
+kernels, generator and ABI updates, Lean functional and leakage proofs,
+retiring the SIMD model modules, and the wider operation benchmarks and
+cross-platform validation described above.
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`
 - [Split x86_64 AES operations](/quest/m2/split-x86-aes-ops.md) - keeps AES/CTR/GHASH leaves isolated from unrelated Lean rebuilds

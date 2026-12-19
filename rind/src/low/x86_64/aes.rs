@@ -6,6 +6,7 @@
 // - https://www.intel.com/content/dam/doc/white-paper/advanced-encryption-standard-new-instructions-set-paper.pdf
 
 use core::arch::x86_64::*;
+use core::mem::size_of;
 
 use super::aes_nohw::NohwKey;
 use super::cpu::{HaveAesHardware, HaveSsse3};
@@ -308,7 +309,8 @@ impl RoundKeys512 {
 #[derive(Clone)]
 pub(crate) struct AesKey128 {
     round_keys: [__m128i; 10 + 1],
-    unused: [__m128i; 4],
+    /// Opaque padding reserved by the `AES_KEY` assembly ABI.
+    unused: [u8; 64],
     rounds: u32,
 }
 
@@ -323,7 +325,7 @@ impl AesKey128 {
 
         Self {
             round_keys,
-            unused: [zero(); 4],
+            unused: [0; 64],
             rounds: 9,
         }
     }
@@ -339,7 +341,7 @@ impl AesKey128 {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
             round_keys: unsafe { invert_round_keys(&self.round_keys) },
-            unused: [zero(); 4],
+            unused: [0; 64],
             rounds: self.rounds,
         }
     }
@@ -352,7 +354,8 @@ impl AesKey128 {
 #[derive(Clone)]
 pub(crate) struct AesKey192 {
     round_keys: [__m128i; 12 + 1],
-    unused: [__m128i; 2],
+    /// Opaque padding reserved by the `AES_KEY` assembly ABI.
+    unused: [u8; 32],
     rounds: u32,
 }
 
@@ -362,7 +365,7 @@ impl AesKey192 {
         let round_keys = unsafe { aes192_expand(key) };
         Self {
             round_keys,
-            unused: [zero(); 2],
+            unused: [0; 32],
             rounds: 11,
         }
     }
@@ -378,7 +381,7 @@ impl AesKey192 {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
             round_keys: unsafe { invert_round_keys(&self.round_keys) },
-            unused: [zero(); 2],
+            unused: [0; 32],
             rounds: self.rounds,
         }
     }
@@ -402,6 +405,9 @@ pub(crate) struct AesKey256 {
 const _: () = assert!(core::mem::offset_of!(AesKey128, rounds) == 240);
 const _: () = assert!(core::mem::offset_of!(AesKey192, rounds) == 240);
 const _: () = assert!(core::mem::offset_of!(AesKey256, rounds) == 240);
+const _: () = assert!(size_of::<AesKey128>() == 256);
+const _: () = assert!(size_of::<AesKey192>() == 256);
+const _: () = assert!(size_of::<AesKey256>() == 256);
 
 impl AesKey256 {
     pub(crate) fn new(key: &[u8; 32], _: HaveAesHardware) -> Self {
