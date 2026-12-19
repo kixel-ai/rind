@@ -127,16 +127,16 @@ theorem randomNonceOpen (h : OpenFacts) : hypotheses_of% randomized_nonce_key_op
 
 namespace hpke
 
-theorem sender_seal_spec (h : RunsSha512) (hs : SealFacts) : hypotheses_of% kdf.sender_seal_spec :=
+theorem sender_seal_spec (h : RunsSha512) (sha512_hw : RunsSha512Hw) (hs : SealFacts) : hypotheses_of% kdf.sender_seal_spec :=
   sender_seal_specOfEmpty h (sealsZero hs)
 
-theorem recipient_open_spec (h : RunsSha512) (hs : OpenFacts) : hypotheses_of% kdf.recipient_open_spec :=
+theorem recipient_open_spec (h : RunsSha512) (sha512_hw : RunsSha512Hw) (hs : OpenFacts) : hypotheses_of% kdf.recipient_open_spec :=
   recipient_open_specOfEmpty h (opensZero hs)
 
-theorem first_seal (h : RunsSha512) (hs : SealFacts) : hypotheses_of% setup.first_seal :=
+theorem first_seal (h : RunsSha512) (sha512_hw : RunsSha512Hw) (hs : SealFacts) : hypotheses_of% setup.first_seal :=
   first_sealOfEmpty h (sealsZero hs)
 
-theorem first_open (h : RunsSha512) (hs : OpenFacts) : hypotheses_of% setup.first_open :=
+theorem first_open (h : RunsSha512) (sha512_hw : RunsSha512Hw) (hs : OpenFacts) : hypotheses_of% setup.first_open :=
   first_openOfEmpty h (opensZero hs)
 
 end hpke

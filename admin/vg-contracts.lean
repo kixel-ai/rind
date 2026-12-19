@@ -163,8 +163,11 @@ private unsafe def extract (src : Name) : Term.TermElabM Unit := do
         throwError "SHA-512 scratch layout changed"
     let post ← whnf raw.getAppArgs[2]!
     let frame ← withOptions (fun o => o.setBool `pp.structureInstances false) (render pre)
-    IO.println (Json.mkObj [("source", toJson src.toString), ("symbol", toJson sym),
-      ("pre", toJson frame), ("post", toJson (← render post))]).compress
+    let fields := [("source", toJson src.toString), ("symbol", toJson sym),
+      ("pre", toJson frame), ("post", toJson (← render post))]
+    let fields := if sym == "vg_sha512_compress_sha512" then
+      ("sig", toJson "rind.aarch64.sha512_compress_sig") :: fields else fields
+    IO.println (Json.mkObj fields).compress
 
 run_cmd Command.liftTermElabM <| extract ``rind.vg.x86_64.vg_aes_ctr_vaes
 run_cmd Command.liftTermElabM <| extract ``rind.vg.aarch64.vg_aes_gcm_prepare_aes

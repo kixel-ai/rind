@@ -68,7 +68,7 @@ theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
   ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk (mont_products _) message signature hm),
     .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk (mont_products _) message signature hm)⟩
 
-theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
+theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512) (sha512_hw : RunsSha512Hw)
     (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
     (message signature : Slice U8) (hm : message.length ≤ maxInput) :
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message
@@ -84,13 +84,13 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA512 message signature) ∧
     PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512 message signature) :=
   have hP := mont_products ((N.size + 63) / 64)
-  ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pkcs1_sha384_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pss_sha384_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pkcs1_sha512_verify_spec h hs pk N E hk hP message signature hm),
-    .of_spec (rsa_pss_sha512_verify_spec h hs pk N E hk hP message signature hm)⟩
+  ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs sha512_hw pk N E hk hP message signature hm),
+    .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs sha512_hw pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs sha512_hw pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs sha512_hw pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_sha384_verify_spec h hs sha512_hw pk N E hk hP message signature hm),
+    .of_spec (rsa_pss_sha384_verify_spec h hs sha512_hw pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_sha512_verify_spec h hs sha512_hw pk N E hk hP message signature hm),
+    .of_spec (rsa_pss_sha512_verify_spec h hs sha512_hw pk N E hk hP message signature hm)⟩
 
 end rind.aarch64

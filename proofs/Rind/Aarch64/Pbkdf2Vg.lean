@@ -40,7 +40,7 @@ it is longer than a block. -/
 def vgKeyBytes (a : high.hmac.Algorithm) (P : List Byte) : List Byte :=
   if P.length ≤ hmacBlock a then P else hmacHash a P
 
-theorem hmacOf_vgKeyBytes (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte) :
+theorem hmacOf_vgKeyBytes (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw) (P : List Byte) :
     hmacOf a (vgKeyBytes a P) = hmacOf a P := by
   unfold vgKeyBytes
   split
@@ -51,8 +51,8 @@ theorem hmacOf_vgKeyBytes (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List 
       cases a <;> simp only [hmacHash, hmacBlock] at hc ⊢
       · rw [(sha1_hashSpec hc).out.2.2.2.2]; decide
       · rw [(sha256_hashSpec hc).out.2.2.2.2]; decide
-      · rw [(sha384_hashSpec hc).out.2.2.2.2]; decide
-      · rw [(sha512_hashSpec hc).out.2.2.2.2]; decide
+      · rw [(sha384_hashSpec hc sha512_hw).out.2.2.2.2]; decide
+      · rw [(sha512_hashSpec hc sha512_hw).out.2.2.2.2]; decide
     unfold hmacOf
     rw [hmac_hashed_key _ _ _ (by omega) hl]
 
@@ -153,7 +153,7 @@ theorem key_bytes_spec (a : high.hmac.Algorithm) (P : List Byte) (key : mid.pbkd
 
 /-- `Key::derive` writes PBKDF2's output, for an output of at least one and at
 most `u32::MAX` blocks, and refuses any other, as `Rind::derive` does. -/
-theorem vg_key_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte)
+theorem vg_key_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw) (P : List Byte)
     (key : mid.pbkdf2_vg.Key) (hk : VgKeyOf a P key)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt out : Slice U8) :
@@ -189,7 +189,7 @@ theorem vg_key_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List
 
 /-- `Key::verify` accepts exactly PBKDF2's output, of at least the tag's
 length and at most `u32::MAX` blocks, as `Rind::verify` does. -/
-theorem vg_key_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem vg_key_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw)
     (P : List Byte) (key : mid.pbkdf2_vg.Key) (hk : VgKeyOf a P key)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt prev : Slice U8) :
@@ -279,26 +279,26 @@ theorem sha512_context_new_spec : mid.sha2.Sha512Context.new ⦃ c => Hashed sha
   step with resume_spec _ st hh hn as ⟨c, hc⟩
   simpa using hc
 
-theorem sha384_context_update_spec (h : RunsSha512) (c : mid.sha2.Sha384Context) (m : List U8)
+theorem sha384_context_update_spec (h : RunsSha512) (sha512_hw : RunsSha512Hw) (c : mid.sha2.Sha384Context) (m : List U8)
     (b : Slice U8) (hc : Hashed sha384Iv c.inner m) (hl : m.length + b.length ≤ maxInput) :
     mid.sha2.Sha384Context.update c b ⦃ c' => Hashed sha384Iv c'.inner (m ++ b.val) ⦄ := by
   simp only [mid.sha2.Sha384Context.update]
-  step with context_update_spec h _ c.inner m b hc (maxInput_lt _ hl) as ⟨c', h'⟩
+  step with context_update_spec h sha512_hw _ c.inner m b hc (maxInput_lt _ hl) as ⟨c', h'⟩
   exact h'
 
-theorem sha384_context_finish_spec (h : RunsSha512) (c : mid.sha2.Sha384Context) (m : List U8)
+theorem sha384_context_finish_spec (h : RunsSha512) (sha512_hw : RunsSha512Hw) (c : mid.sha2.Sha384Context) (m : List U8)
     (hc : Hashed sha384Iv c.inner m) :
     mid.sha2.Sha384Context.finish c ⦃ r => r.val = sha384 m ⦄ := by
   simp only [mid.sha2.Sha384Context.finish]
-  step with context_finish_spec h _ c.inner m hc as ⟨r, hr⟩
+  step with context_finish_spec h sha512_hw _ c.inner m hc as ⟨r, hr⟩
   apply WP.spec_mono (sha384_truncate_spec r)
   intro t ht
   rw [ht, hr, sha384]
 
-theorem sha512_context_finish_spec (h : RunsSha512) (c : mid.sha2.Sha512Context) (m : List U8)
+theorem sha512_context_finish_spec (h : RunsSha512) (sha512_hw : RunsSha512Hw) (c : mid.sha2.Sha512Context) (m : List U8)
     (hc : Hashed sha512Iv c m) :
     mid.sha2.Sha512Context.finish c ⦃ r => r.val = sha512 m ⦄ := by
-  apply WP.spec_mono (context_finish_spec h _ c m hc)
+  apply WP.spec_mono (context_finish_spec h sha512_hw _ c m hc)
   intro r hr
   rw [hr, sha512]
 
@@ -322,7 +322,7 @@ theorem copy_front_spec (key : Std.Array U8 128#usize) (src : Slice U8) (hs : sr
 
 /-- `hmac_key` keeps `secret`, or its hash if it is longer than a block, in
 the front of `key`. -/
-theorem vg_hmac_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (secret : Slice U8)
+theorem vg_hmac_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw) (secret : Slice U8)
     (hl : secret.length ≤ maxInput) (key : Std.Array U8 128#usize) :
     mid.pbkdf2_vg.Algorithm.hmac_key (vgAlg a) secret key ⦃ p =>
       p.1.val ≤ 128 ∧ bv (p.2.val.take p.1.val) = vgKeyBytes a (bv secret.val) ⦄ := by
@@ -366,8 +366,8 @@ theorem vg_hmac_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (secret : S
     exact ⟨h1, by rw [h2, ite_eq_left hb]⟩
   · replace hb : ¬ secret.val.length ≤ 128 := by scalar_tac
     step with sha384_context_new_spec as ⟨c, hc0⟩
-    step with sha384_context_update_spec hc c [] secret hc0 (by simpa using hl) as ⟨c1, hc1⟩
-    step with sha384_context_finish_spec hc c1 _ hc1 as ⟨d, hd⟩
+    step with sha384_context_update_spec hc sha512_hw c [] secret hc0 (by simpa using hl) as ⟨c1, hc1⟩
+    step with sha384_context_finish_spec hc sha512_hw c1 _ hc1 as ⟨d, hd⟩
     simp only [lift, bind_ok]
     apply WP.spec_mono (copy_front_spec key d.to_slice (by simp))
     rintro p ⟨h1, h2⟩
@@ -379,9 +379,9 @@ theorem vg_hmac_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (secret : S
     exact ⟨h1, by rw [h2, ite_eq_left hb]⟩
   · replace hb : ¬ secret.val.length ≤ 128 := by scalar_tac
     step with sha512_context_new_spec as ⟨c, hc0⟩
-    step with context_update_spec hc _ c [] secret hc0 (maxInput_lt _ (by simpa using hl))
+    step with context_update_spec hc sha512_hw _ c [] secret hc0 (maxInput_lt _ (by simpa using hl))
       as ⟨c1, hc1⟩
-    step with sha512_context_finish_spec hc c1 _ hc1 as ⟨d, hd⟩
+    step with sha512_context_finish_spec hc sha512_hw c1 _ hc1 as ⟨d, hd⟩
     simp only [lift, bind_ok]
     apply WP.spec_mono (copy_front_spec key d.to_slice (by simp))
     rintro p ⟨h1, h2⟩
@@ -389,7 +389,7 @@ theorem vg_hmac_key_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (secret : S
     rw [h2, Array.val_to_slice, hd, ite_eq_right hb, List.nil_append, sha512Bytes, ofBv_bv]
 
 /-- `Algorithm::routine` names `a`'s routine, when the CPU runs it. -/
-theorem vg_routine_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem vg_routine_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw)
     (hcpu : ∃ o, low.aarch64.cpu.HaveCryptoExt.check = ok o) :
     mid.pbkdf2_vg.Algorithm.routine (vgAlg a) ⦃ o => ∀ p, o = some p → p = vgHash a ⦄ := by
   obtain ⟨-, hc⟩ := hr
@@ -405,19 +405,19 @@ theorem vg_routine_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     cases o <;> simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
   · unfold low.aarch64.pbkdf2_vg.Pbkdf2.sha384
-    obtain ⟨o, ho⟩ := hc.2.2
+    obtain ⟨o, ho⟩ := hc.2.2.1
     rw [ho, bind_ok]
     cases o <;> simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
   · unfold low.aarch64.pbkdf2_vg.Pbkdf2.sha512
-    obtain ⟨o, ho⟩ := hc.2.2
+    obtain ⟨o, ho⟩ := hc.2.2.1
     rw [ho, bind_ok]
     cases o <;> simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
 
 /-- `Key::new` keys VG's routine with `secret`'s HMAC key, when the CPU runs
 it. -/
-theorem vg_key_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem vg_key_new_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw)
     (hcpu : ∃ o, low.aarch64.cpu.HaveCryptoExt.check = ok o) (secret : Slice U8)
     (hl : secret.length ≤ maxInput) :
     mid.pbkdf2_vg.Key.new (vgAlg a) secret ⦃ o =>
@@ -461,10 +461,10 @@ theorem secret_new_spec (algorithm : high.pbkdf2.Algorithm) (a : high.hmac.Algor
     high.pbkdf2.Secret.new algorithm secret ⦃ s => SecretOf a (bv secret.val) s ⦄ := by
   unfold high.pbkdf2.Secret.new
   rw [hv]
-  apply WP.spec_bind (vg_key_new_spec a hr hcpu secret hl)
+  apply WP.spec_bind (vg_key_new_spec a hr sha512_hw hcpu secret hl)
   rintro (_ | key) hk
   · rw [ha]
-    apply WP.spec_bind (rind.aarch64.key_new_spec a hr secret hl)
+    apply WP.spec_bind (rind.aarch64.key_new_spec a hr sha512_hw secret hl)
     intro k hk'
     simp only [WP.spec_ok]
     exact hk'
@@ -473,7 +473,7 @@ theorem secret_new_spec (algorithm : high.pbkdf2.Algorithm) (a : high.hmac.Algor
 
 /-- `Secret::derive` writes PBKDF2's output, for an output of at least one
 and at most `u32::MAX` blocks, and refuses any other, on either branch. -/
-theorem secret_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List Byte)
+theorem secret_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw) (P : List Byte)
     (s : high.pbkdf2.Secret) (hs : SecretOf a P s)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt out : Slice U8)
@@ -491,7 +491,7 @@ theorem secret_derive_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (P : List
 
 /-- `Secret::verify` accepts exactly PBKDF2's output, of at least the tag's
 length and at most `u32::MAX` blocks, on either branch. -/
-theorem secret_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem secret_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sha512_hw : RunsSha512Hw)
     (P : List Byte) (s : high.pbkdf2.Secret) (hs : SecretOf a P s)
     (iterations : core.num.nonzero.NonZero U32 core.num.niche_types.NonZeroU32Inner)
     (hi : 0 < iterations.val) (salt prev : Slice U8)
@@ -503,9 +503,9 @@ theorem secret_verify_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
           prev.length then .Ok ()
       else .Err .BadSignature ⦄ := by
   cases s with
-  | Rind k => exact verify_spec a hr P k hs iterations salt prev hm
+  | Rind k => exact verify_spec a hr sha512_hw P k hs iterations salt prev hm
   | Vg alg key =>
     unfold high.pbkdf2.Secret.verify
-    exact vg_key_verify_spec a hr P key hs.2 iterations hi salt prev
+    exact vg_key_verify_spec a hr sha512_hw P key hs.2 iterations hi salt prev
 
 end rind.aarch64.kdf

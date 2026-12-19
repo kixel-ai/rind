@@ -6,6 +6,8 @@ public import Rind.Leakage
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
 public import VerifiedGarbage.Impl.ChaCha20.AArch64.Stream
+public import VerifiedGarbage.Impl.Sha512.AArch64
+public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -135,6 +137,42 @@ def chacha20_apply_sve2_call (st : low.aarch64.chacha20.VgState) (t : low.aarch6
     memoryBytes u.mem (s.gpr .x1) data.length = r.2.2.val.map (·.bv) ∧
     r.1.bv = (VG.AArch64.abi.ret u).setWidth 32
 
+-- rind.vg.aarch64.vg_sha512_compress_sha512
+def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
+  fun s =>
+  have state := VG.Region.mk (s.gpr VG.AArch64.Reg.x0) 64;
+  have blocks := VG.Region.mk (s.gpr VG.AArch64.Reg.x1) (128 * (s.gpr VG.AArch64.Reg.x2).toNat);
+  have scratch := VG.Region.mk (s.gpr VG.AArch64.Reg.x3) VG.Impl.Sha512.AArch64.scratchBytes;
+  s.rd = [blocks] ∧ s.wr = [state, scratch] ∧ state.Disjoint scratch ∧ blocks.Disjoint state ∧ blocks.Disjoint scratch
+
+def sha512_stateAt (m : VG.Mem) (p : VG.Addr) : List (BitVec 64) :=
+  (Vector.ofFn (n := 8) fun j =>
+    m.readW (p + BitVec.ofNat 64 (8 * j)) 64).toList
+
+def sha512_bytesAt (m : VG.Mem) (p : VG.Addr) (n : Nat) : List (BitVec 8) :=
+  (List.range n).map fun i => m (p + BitVec.ofNat 64 i)
+
+def sha512_compress_sig : VG.Sig where
+  params := [("state", .array true .u64 8), ("blocks", .array false .u8 0),
+    ("count", .int .u64 true), ("scratch", .array true .u8 640)]
+
+def sha512_compress_code : VG.Prog VG.AArch64.isa :=
+  VG.Impl.Sha512.AArch64.Sha3.compress
+
+def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
+    (state : Std.Array U64 8#usize) (blocks : Slice U8) :
+    abi.Call VG.AArch64.isa (Std.Array U64 8#usize) where
+  rust := low.aarch64.sha512.compress_hw c state blocks
+  code := sha512_compress_code
+  entry := fun s =>
+    sha512_compress_pre s ∧
+    (s.gpr .x2).toNat = blocks.length / 128 ∧
+    sha512_stateAt s.mem (s.gpr .x0) = state.val.map (·.bv) ∧
+    sha512_bytesAt s.mem (s.gpr .x1) blocks.length = blocks.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r =>
+    sha512_stateAt u.mem (s.gpr .x0) = r.val.map (·.bv)
+
 inductive VgLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | seal_sve2 (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
@@ -160,5 +198,10 @@ inductive VgLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | chacha20_apply_sve2 (st : low.aarch64.chacha20.VgState) (t : low.aarch64.cpu.HaveSve2) (data : Slice U8)
       (hd : data.length < 2 ^ 63) :
       VgLinked (chacha20_apply_sve2_call st t data)
+  | sha512_compress (c : low.aarch64.cpu.HaveSha3)
+      (state : Std.Array U64 8#usize) (blocks : Slice U8)
+      (hm : blocks.length % 128 = 0) :
+      VgLinked (sha512_compress_call c state blocks)
+
 
 end rind.aarch64

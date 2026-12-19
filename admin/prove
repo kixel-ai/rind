@@ -6567,6 +6567,10 @@ for funs in proofs/Rind/{X86_64,Aarch64,Portable}/{MlKem/,}Funs.lean; do
     fi
 done
 
+# AArch64's SHA-512 hardware contract is separate from its public outside
+# facts. Reapply the target-only premise after copying the x86_64 proof files.
+python3 admin/aarch64-sha512-premise.py
+
 # Check the files written by the translation and copy steps before Lake runs.
 python3 admin/lean-modules
 if [[ $only == external-kernels ]]; then
