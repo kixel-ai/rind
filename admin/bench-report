@@ -10,7 +10,7 @@ Usage:
   admin/bench-report gate DIR [--previous DIR | --scheduled RUN_ID]
   admin/bench-report summary DIR
   admin/bench-report names [--package PACKAGE] [--match REGEX] [CARGO_ARGS...]
-  admin/bench-report results METRICS
+  admin/bench-report results METRICS [--report REPORT]
   admin/bench-report demote
 
 `collect` copies one commit to each host in turn, waits for room under
@@ -58,7 +58,8 @@ and host, against the fastest other library's.
 `names` prints the names of the benchmarks CARGO_ARGS select, such
 as `--bench sha2`, a line each, using `swole list` and keeping those whose ID
 matches REGEX. `results` prints the IDs and times of a `swole bench --out`
-file as JSON. The weekly bench's native rows run both.
+file as JSON. With `--report` it adds the timing window and clock resolution
+from the same run's v4 report. The weekly bench's native rows run both.
 
 `run` is the host side of `collect`, run from the copied checkout, and
 `demote` the helper its macOS runs start: see background_others(). Results
@@ -81,6 +82,7 @@ import glob
 import graphlib
 import itertools
 import json
+import math
 import os
 import pathlib
 import platform
@@ -411,17 +413,34 @@ def bench_names(swole_bin, env, args, match=None, package="rind-bench"):
     return [n for n in out.splitlines() if match is None or match(bench_id(n))]
 
 
-def swole_times(path):
+def swole_times(path, report=None):
     """Each benchmark's ID and nanoseconds a call in a `swole bench --out` file."""
     with open(path, encoding="utf-8") as f:
         samples = json.load(f)["samples"]
+    if report is not None:
+        with open(report, encoding="utf-8") as f:
+            detail = json.load(f)
+        resolution = detail.get("clock_resolution_ns")
+        if detail.get("schema_version") != 4 or detail.get("mode") != "bench":
+            fail(f"{report}: expected a swole bench v4 report")
+        if type(resolution) not in (float, int) or not math.isfinite(resolution) or resolution <= 0:
+            fail(f"{report}: invalid clock_resolution_ns")
     # With a base, the base's sample comes first; the run's own is last.
     times = []
     for name, measures in samples[-1]["metrics"].items():
         # swole names a row that returns its own duration, as the threaded
         # handshakes do, `own time`.
         (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
-        times.append({"id": bench_id(name), "ns": measures[measure]["value"]})
+        row = {"id": bench_id(name), "ns": measures[measure]["value"]}
+        if report is not None:
+            window = detail["benchmarks"].get(name, {}).get("windows", {}).get("head")
+            if not isinstance(window, dict) or window.get("window") not in ("sample", "call", "own"):
+                fail(f"{report}: missing or invalid timing window for {name}")
+            reasons = window.get("reasons", [])
+            if not isinstance(reasons, list) or not all(isinstance(r, str) for r in reasons):
+                fail(f"{report}: invalid timing window reasons for {name}")
+            row.update(window=window, clock_resolution_ns=resolution)
+        times.append(row)
     return times
 
 
@@ -1092,7 +1111,7 @@ def run(args):
         # macOS demotion helper. A failed first run stops the pass.
         commands = [
             [swole_bin, "bench", "--benchmarks", listed, "--out", f"{out}.{package}.json",
-             "--", "-p", package, *BENCH_PACKAGES[package]]
+             "--report", f"{out}.{package}.report.json", "--", "-p", package, *BENCH_PACKAGES[package]]
             for package, listed in runs.items()
         ]
         # run_reserved uses execve, which does not search PATH.
@@ -1133,7 +1152,7 @@ def run(args):
                 load["background_processes"] = moved
         results = []
         for package in runs:
-            for t in swole_times(f"{out}.{package}.json"):
+            for t in swole_times(f"{out}.{package}.json", f"{out}.{package}.report.json"):
                 op, lib = operation_of(t["id"])
                 results.append({"operation": op, "library": LIBRARIES[lib], **t})
         order = {op: i for i, op in enumerate(OPERATIONS)}
@@ -1331,7 +1350,10 @@ def summary(args):
     print()
     print("Each cell is rind's time, then that over the fastest other library's, and which library that is.")
     print()
-    placed = views({h["host"]: h for h in measured})
+    by_host = {h["host"]: h for h in measured}
+    for warning in window_warnings(by_host, None):
+        print(warning)
+    placed = views(by_host)
     print("| operation | " + " | ".join(place for place, _ in placed) + " |")
     print("|---|" + "---|" * len(placed))
     host_times = [times(h) for _, h in placed]
@@ -3267,6 +3289,32 @@ def handshake_allocations():
     return int(pinned[1])
 
 
+def window_warnings(hosts, tiers, *, public=False):
+    """Compare only libraries timing the same operation, size and CPU pass.
+    Older captures have no window evidence. Never infer it from elapsed time."""
+    groups = []
+    for place, host in views(hosts):
+        windows = {}
+        for row in host["results"]:
+            if "window" in row:
+                windows.setdefault(row_name(row["operation"]), {})[row["library"]] = row["window"]
+        groups.append((place, {key: ranked_against(windows, key) for key in windows}))
+    for tier in (tiers or {}).get("tiers", []):
+        if "windows" in tier:
+            groups.append((tier_column(tier), tier["windows"]))
+    for place, windows in groups:
+        for key, libraries in sorted(windows.items()):
+            libraries = {lib: w for lib, w in libraries.items()
+                         if comparable(key, lib) and not (public and lib in TIMED)}
+            if len({w["window"] for w in libraries.values()}) < 2:
+                continue
+            parts = []
+            for lib, w in sorted(libraries.items()):
+                reasons = ", ".join(w.get("reasons", []))
+                parts.append(f"{lib} {w['window']}" + (f" ({reasons})" if reasons else ""))
+            yield f"- Timing window mismatch for `{key}` on {place} — " + ", ".join(parts) + "."
+
+
 def report(hosts, tiers, verified, gaps):
     """docs/benchmarks.md, the overview SVGs, the site's data, and the README with its
     comparison, by path."""
@@ -3320,6 +3368,9 @@ def report(hosts, tiers, verified, gaps):
         "and the host times no every-logical-CPU rows and no builds.",
         "",
     ]
+    warnings = list(window_warnings(hosts, tiers, public=True))
+    if warnings:
+        md += ["## Timing windows", "", "These timings cover different parts of a call.", "", *warnings, ""]
     data = site_data(hosts, tiers, verified, gaps)
     measured_hosts = [hosts[n] for n in shown]
     if shown:
@@ -3624,7 +3675,7 @@ def load_run(paths):
     for path in paths:
         with open(path, encoding="utf-8") as f:
             saved = json.load(f)
-        benchmarks = {}
+        benchmarks, windows = {}, {}
         for r in saved["results"]:
             parts = r["id"].split("/")
             lib = next((p for p in parts if p == "rind" or p in BASELINES or p in TIMED), None)
@@ -3632,7 +3683,12 @@ def load_run(paths):
                 continue
             key = "/".join("*" if p == lib else p for p in parts)
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
-        tiers.append({k: saved[k] for k in ("target", "portable", "tier", "cpu", "avx512") if k in saved} | {"benchmarks": benchmarks})
+            if "window" in r:
+                windows.setdefault(key, {})[lib] = r["window"] | {"clock_resolution_ns": r["clock_resolution_ns"]}
+        tier = {k: saved[k] for k in ("target", "portable", "tier", "cpu", "avx512") if k in saved}
+        if windows:
+            tier["windows"] = windows
+        tiers.append(tier | {"benchmarks": benchmarks})
     return tiers
 
 
@@ -3790,6 +3846,8 @@ def slowdowns(directory):
 def gate(args):
     """Print the weekly Markdown summary before failing either gate."""
     tiers = run_tiers(args.dir)
+    for warning in window_warnings({}, tiers):
+        print(warning)
     previous = None
     confirmed = 0
     if args.scheduled:
@@ -3875,6 +3933,7 @@ def weekly(args):
                 for tier in tiers:
                     for row in THREADED_TLS_ROWS:
                         tier["benchmarks"].pop(row, None)
+                        tier.get("windows", {}).pop(row, None)
         tiers.sort(key=lambda t: order.get((t["target"], t["portable"], t["tier"]), len(order)))
         os.makedirs(DATA_DIR, exist_ok=True)
         with open(os.path.join(DATA_DIR, "tiers.json"), "w", encoding="utf-8", newline="\n") as f:
@@ -3904,7 +3963,7 @@ def names(args):
 
 
 def results(args):
-    json.dump(swole_times(args.metrics), sys.stdout, indent=1)
+    json.dump(swole_times(args.metrics, args.report), sys.stdout, indent=1)
     print()
 
 
@@ -3961,6 +4020,7 @@ def main():
 
     p = sub.add_parser("results", help="print a swole bench --out file's times by benchmark ID")
     p.add_argument("metrics")
+    p.add_argument("--report", help="Swole bench v4 report from the same run")
     p.set_defaults(func=results)
 
     p = sub.add_parser("run", help="the host side of collect")

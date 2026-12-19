@@ -441,7 +441,8 @@ jobs:
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})
           admin/bench-report names --match "$filter" "${cargo[@]}" >"$RUNNER_TEMP/benchmarks"
-          swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/times.json" -- -p rind-bench "${cargo[@]}"
+          swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/times.json" \
+            --report times.report.json -- -p rind-bench "${cargo[@]}"
 
           times=("$RUNNER_TEMP/times.json")
           read -ra boring <<<"${{ steps.select.outputs.boring }}"
@@ -449,7 +450,8 @@ jobs:
             flags=(--target "$TARGET")
             for name in "${boring[@]}"; do flags+=(--bench "$name"); done
             admin/bench-report names --package rind-bench-boring --match "$filter" "${flags[@]}" >"$RUNNER_TEMP/benchmarks-boring"
-            swole bench --benchmarks "$RUNNER_TEMP/benchmarks-boring" --out "$RUNNER_TEMP/times-boring.json" -- -p rind-bench-boring "${flags[@]}"
+            swole bench --benchmarks "$RUNNER_TEMP/benchmarks-boring" --out "$RUNNER_TEMP/times-boring.json" \
+              --report times-boring.report.json -- -p rind-bench-boring "${flags[@]}"
             times+=("$RUNNER_TEMP/times-boring.json")
           fi
 
@@ -459,7 +461,10 @@ jobs:
           for f in avx512f avx512bw avx512vl vaes vpclmulqdq; do
             grep -m1 '^flags' /proc/cpuinfo | grep -qw "$f" || avx512=false
           done
-          for file in "${times[@]}"; do admin/bench-report results "$file" || exit 1; done | jq -s add |
+          for file in "${times[@]}"; do
+            name=${file##*/}
+            admin/bench-report results "$file" --report "${name%.json}.report.json" || exit 1
+          done | jq -s add |
             jq --arg target "$TARGET" --argjson portable "$PORTABLE" --arg tier "$TIER" \
               --arg cpu "$(lscpu | sed -n 's/^Model name: *//p' | head -n1)" --arg commit "$GITHUB_SHA" \
               --argjson avx512 "$avx512" \
@@ -488,6 +493,7 @@ jobs:
           name: ${{ env.ARTIFACT }}
           path: |
             bench-results.json
+            times*.report.json
             history.json
           overwrite: true
           if-no-files-found: error

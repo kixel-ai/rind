@@ -1348,6 +1348,13 @@ so each count repeats exactly on one commit, RSA key generation's included. The 
 leaves out by name the rows a count would get wrong: the threaded handshakes,
 which count what the scheduler runs.
 
+The multi-library runs save each row's timing window and the clock resolution
+from Swole's v4 report alongside the elapsed time. The weekly summary and
+benchmark report flag libraries that time different parts of the same operation
+at the same size, including the reasons for per-call timing such as
+`output_drop`. These warnings leave the timings and independent instruction
+counts intact and do not fail the job.
+
 On a schedule each tier also runs `swole bench <base> --report` once per
 reference commit, pairing rind with itself on the same runner. Random RSA
 key generation and threaded TLS handshakes sit out. The first suite-adjusted

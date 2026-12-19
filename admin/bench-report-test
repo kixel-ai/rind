@@ -517,6 +517,17 @@ class Render(unittest.TestCase):
         self.assertNotIn("| Argon2id |", summary)
         self.assertIn("| Argon2id | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
 
+    def test_dit_per_call_window_uses_the_same_rivals_as_the_ratio(self):
+        h = hosts()["mini"]
+        for row in h["results"]:
+            row["window"] = {"window": "sample"}
+        h["results"].append({"operation": "dit-per-call/x25519-ecdh/{lib}", "library": "rind",
+                             "ns": 50000, "window": {"window": "call", "reasons": ["output_drop"]}})
+        warnings = list(br.window_warnings({"mini": h}, None))
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("dit-per-call/x25519-ecdh", warnings[0])
+        self.assertIn("ring sample", warnings[0])
+
     def test_dit_per_call_row_ranks_against_the_held_rows_rivals(self):
         h = hosts()
         lead, timed = br.standing(h)
@@ -613,6 +624,56 @@ class Render(unittest.TestCase):
             for package, flags in [("rind-bench", ["--features", "__bench_openssl"]), ("rind-bench-boring", [])]:
                 br.bench_names("swole", {}, br.BENCH_PACKAGES[package], package=package)
                 self.assertEqual(run.call_args.args[0], ["swole", "list", "--", "-p", package, *flags])
+
+    def test_window_comparisons_keep_sizes_and_internal_libraries_separate(self):
+        tiers = copy.deepcopy(TIERS)
+        sample, own = {"window": "sample"}, {"window": "own"}
+        tiers["tiers"][0]["windows"] = {
+            "sha256/*/64B": {"rind": sample, "ring": sample},
+            "sha256/*/16KB": {"rind": own, "ring": own, "verified-garbage": sample},
+        }
+        warnings = list(br.window_warnings({}, tiers))
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("16KB", warnings[0])
+        self.assertIn("verified-garbage", warnings[0])
+        self.assertNotIn("verified-garbage", br.report(hosts(), tiers, VERIFIED, [])[br.REPORT])
+
+    def test_swole_v4_windows_reach_the_report_and_weekly_gate(self):
+        names = ["a.rs::x25519_ecdh::rind", "a.rs::x25519_ecdh::ring"]
+        metrics = {name: {"time (cpu)": {"value": 10 + i}} for i, name in enumerate(names)}
+        windows = [{"window": "sample"}, {"window": "call", "reasons": ["output_drop"]}]
+        report = {"mode": "bench", "schema_version": 4, "clock_resolution_ns": 1.25,
+                  "benchmarks": {name: {"windows": {"head": w}} for name, w in zip(names, windows)}}
+        with tempfile.TemporaryDirectory() as d:
+            folder = pathlib.Path(d) / "bench-x"
+            folder.mkdir()
+            path, detail = folder / "times.json", folder / "v4.json"
+            path.write_text(json.dumps({"samples": [{"metrics": metrics}]}))
+            detail.write_text(json.dumps(report))
+            rows = br.swole_times(path, detail)
+            self.assertEqual([r["ns"] for r in rows], [10, 11])
+            self.assertEqual(rows[1]["clock_resolution_ns"], 1.25)
+            self.assertEqual(rows[1]["window"], windows[1])
+            saved = {"target": "x86_64-unknown-linux-gnu", "portable": False, "tier": "",
+                     "cpu": "c", "avx512": True, "results": rows}
+            (folder / "bench-results.json").write_text(json.dumps(saved))
+            args = type("Args", (), {"dir": d, "previous": None, "scheduled": None})
+            with io.StringIO() as output, contextlib.redirect_stdout(output):
+                br.gate(args)
+                self.assertIn("output_drop", output.getvalue())
+                self.assertIn("x25519-ecdh/*", output.getvalue())
+            h = hosts()
+            for row, evidence in zip(h["nixos"]["results"], rows):
+                row.update(evidence)
+            md = br.report(h, None, VERIFIED, [])[br.REPORT]
+            self.assertIn("output_drop", md)
+            self.assertIn("ring", md)
+            self.assertNotIn("Timing window", br.report(hosts(), None, VERIFIED, [])[br.REPORT])
+            for bad in [dict(report, schema_version=3), dict(report, benchmarks={}),
+                        dict(report, clock_resolution_ns=0)]:
+                detail.write_text(json.dumps(bad))
+                with self.assertRaises(SystemExit):
+                    br.swole_times(path, detail)
 
     def test_reads_a_swole_bench_run_by_benchmark_id(self):
         out = {
