@@ -16,8 +16,7 @@ lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 fetches and data addresses. Functions continue through the RET they end in.
 `sha256Scalar` and `mlDsaPointwise` show the composition.
 
-Still open: the VPAES functions that call helpers need per-stream runs, and
-four bignum blocks use forms awaiting their Sail refinement.
+Still open: the VPAES functions that call helpers need per-stream runs.
 -/
 
 @[expose] public section
@@ -42,12 +41,8 @@ example : (proven.filter (!callFree ·.prog)).map (·.path) =
 /-- Every registered block is call-free. -/
 theorem provenBlocks_callFree : provenBlocks.all (callFree ·.2) := by decide +kernel
 
-/-- The blocks still outside the lift: `movZero` and register-offset loads. -/
-example : (provenBlocks.filter (!supportedCode ·.2)).map (·.1) =
-    ["rind::low::aarch64::bignum_eq::bignum_eq",
-     "rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt",
-     "rind::low::aarch64::bignum_modadd::bignum_modadd_unchecked",
-     "rind::low::aarch64::bignum_modsub::bignum_modsub_unchecked"] := by
+/-- Every registered block now uses only refined instruction forms. -/
+example : (provenBlocks.filter (!supportedCode ·.2)).map (·.1) = [] := by
   decide +kernel
 
 variable {im : Image} {p r : Addr}

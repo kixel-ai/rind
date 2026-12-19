@@ -441,4 +441,34 @@ theorem register_transfers (t n m : Reg) :
     simp [unscaledIndex, X_read, normal, extend]
     rfl
 
+private theorem direct_register_word (t n m : Reg) :
+    RindDecodes (.ldrReg t (.reg n) m) (.ldrReg (reg t) (reg n) 0 3 (reg m) 1 3) := by
+  have := reg_lt t
+  have := reg_lt n
+  have := reg_lt m
+  simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm, Rind.AArch64.Base.index]
+  apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
+
+theorem direct_register_transfer (t n m : Reg) :
+    RindRefines execute (.ldrReg t (.reg n) m) := by
+  apply (direct_register_word t n m).refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  simp [Rind.AArch64.Base.aligned] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  let p := s.vg.gpr n + s.vg.gpr m
+  refine ⟨_, ?_, liftResult h (recorded (h.write .x t (s.vg.mem.read p 8)) p)⟩
+  simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+    execute_aarch64_instrs_memory_single_general_register, reg_nat,
+    show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+    X_read, X_set, normal, p, ← h.gpr, ← h.mem]
+  simp
+  rfl
+
 end ArmPilot

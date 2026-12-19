@@ -21,6 +21,8 @@ through its final RET under its real precondition. The VPAES binding wrappers
 remain scoped to their model runs and do not claim to discharge linked
 calling-function lifts.
 
+This slice adds Sail-backed refinements for `movZero` and direct register-offset `LDR X`, then admits those forms in `supportedCode`. The four s2n-bignum blocks (`bignum_eq`, `bignum_cmp_lt`, `bignum_modadd_unchecked`, and `bignum_modsub_unchecked`) now pass the compiled support check and are included in the generic block lift. VPAES calling-function lifts and placement certificates remain open.
+
 **Remains**
 
 - Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.
