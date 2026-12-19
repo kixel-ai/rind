@@ -2727,7 +2727,7 @@ check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_sel
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
     'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
     'enum SealerState<' 'struct Expanded<' 'type Seal<' 'type Open<' \
-    'type Start<' 'type Update<' 'type Finish<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
+    'type Start<' 'type Update<' 'type Finish<' 'struct Ops<' 'struct StreamOps<' 'impl<C: Cipher + Streaming> Expanded<C> {' \
     'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
     'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
     'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {'

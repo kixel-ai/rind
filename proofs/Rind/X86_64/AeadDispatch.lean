@@ -146,14 +146,14 @@ impl Key {
 }
 
 enum SealerState<'a> {
-    AesGcm(GcmSealer<'a>, ZeroableRef<Ops<AesGcm>>),
+    AesGcm(GcmSealer<'a>, ZeroableRef<StreamOps<AesGcm>>),
     ChaCha20Poly1305(
         ChaCha20Poly1305Sealer<'a>,
-        ZeroableRef<Ops<ChaCha20Poly1305>>,
+        ZeroableRef<StreamOps<ChaCha20Poly1305>>,
     ),
 }
 
-struct Expanded<C: Cipher> {
+struct Expanded<C: 'static> {
     key: ManuallyDrop<C>,
     ops: ZeroableRef<Ops<C>>,
 }
@@ -162,22 +162,24 @@ type Seal<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &mut [u8; TAG_LEN]) ->
 
 type Open<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &[u8; TAG_LEN]) -> Result<(), Error>;
 
-type Start<C> =
-    for<'a> fn(&'a C, &[u8; NONCE_LEN], &[u8]) -> Result<<C as Cipher>::Sealer<'a>, Error>;
+type Start<C> = for<'a> fn(&'a C, &[u8; NONCE_LEN], &[u8]) -> Result<SealerState<'a>, Error>;
 
-type Update<C> = for<'a> fn(&mut <C as Cipher>::Sealer<'a>, &mut [u8]) -> Result<(), Error>;
+type Update<C> = for<'a> fn(&mut <C as Streaming>::Sealer<'a>, &mut [u8]) -> Result<(), Error>;
 
-type Finish<C> = for<'a> fn(&mut <C as Cipher>::Sealer<'a>) -> [u8; TAG_LEN];
+type Finish<C> = for<'a> fn(&mut <C as Streaming>::Sealer<'a>) -> [u8; TAG_LEN];
 
-struct Ops<C: Cipher> {
+struct Ops<C> {
     seal: Seal<C>,
     open: Open<C>,
     start: Start<C>,
+}
+
+struct StreamOps<C: Streaming> {
     update: Update<C>,
     finish: Finish<C>,
 }
 
-impl<C: Cipher> Expanded<C> {
+impl<C: Cipher + Streaming> Expanded<C> {
     /// Expands `key` into an [`Inner`].
     ///
     /// Not inlined, so each function wraps a value in one layer, and LLVM
@@ -193,8 +195,6 @@ impl<C: Cipher> Expanded<C> {
                         seal: C::seal,
                         open: C::open,
                         start: C::start,
-                        update: C::update,
-                        finish: C::finish,
                     }
                 },
             ),
@@ -320,8 +320,8 @@ The model departs from the Rust in four ways, and adds no axiom:
 - `Expanded<C>` is its key, and `Expanded`'s `seal` and `open` call `C`'s
   directly: `Expanded` and `Ops` are private to `aead`, where only
   `Expanded::expand` builds a table with `C::seal`, `C::open`, and the
-  cipher's streaming sealer operations. The model omits sealing in pieces
-  and quotes `SealerState` only to capture how it holds `Ops`.
+  cipher's streaming constructor. The model omits sealing in pieces.
+  Only the streaming state holds the update and finish table.
   `admin/prove` checks that the quote holds every mention of `Ops` there,
   and every `Algorithm` it builds.
 - `ManuallyDrop<C>` and `ZeroableRef<T>` are their `T`: drops are not
