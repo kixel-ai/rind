@@ -1156,6 +1156,10 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
+The daily `kani` workflow, or `sh/subshell.sh kani -- sh/kani.sh` locally,
+runs on x86_64 Linux: Kani's bounded panic-freedom harnesses over the hostile-input parsers,
+which supplement the Lean `PanicFree` theorems (proofs/README.md, "Panic
+freedom").
 For ARMv6, use [the armv6 job](.github/workflows/ctgrind.yml) on an arm64
 host that runs AArch32. It uses `ctgrind-armv6`'s patched armhf Valgrind
 natively and Ubuntu's armhf compiler and runtime because the Nix armhf
@@ -1308,21 +1312,22 @@ each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
-`build`, `sanitizers`, `coverage`, `lints`, `prove`,
-and `regenerate` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
+`build`, `sanitizers`, `coverage`, `lints`, `prove` (daily except `lean`, which runs weekly on Sunday),
+`regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
 x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
 `build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
 `public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
 runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
-tier, including `rs-extended`, and reuses matching public passes. This covers
+tier, including `rs-extended`, and reuses matching public passes. Kani runs in its own scheduled workflow because its uncached model checking can take about half an hour. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
 checking the bytes, plus the HOL Light proofs and cosimulation that main has
-not passed on the same inputs. It checks the Lean proofs only on a push that
-lands a release PR ([Strict Lean](#strict-lean)). A release waits for that run
-to pass with its `lean` job. The nightly and dispatch always run strict `admin/prove lean`, including
+not passed on the same inputs. It checks the Lean proofs weekly on Sunday, on
+manual dispatches, and on a push that lands a release PR
+([Strict Lean](#strict-lean)). A release waits for that run to pass with its
+`lean` job. The Sunday schedule and dispatches always run strict `admin/prove lean`, including
 fresh kernel replay and the compiled axiom audit. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
@@ -1368,9 +1373,9 @@ as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a
 release takes any passing run there. A dispatched `fuzz` fuzzes and replays
 every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
-posts a scheduled run that fails, times out, or is cancelled to Discord: a
-job past its timeout ends cancelled, so a suite that stops finishing alerts
-like one that fails.
+reports failed runs to T3 (`kixel.quest`) when `ALERT_TOKEN` is set and falls
+back to Discord if the token is unset or delivery fails. Timeouts also
+trigger alerts, even when GitHub marks the run cancelled.
 
 ### Hosted baseline for the second public-async rollout
 
@@ -1389,6 +1394,33 @@ signatures. Miri interprets all three targets on an x86_64 host.
 | [fuzz](https://github.com/kixel-ai/rind/actions/runs/49001267632) | slowest SDE replay (frost) | 4m39s | 60 |
 
 All rows above passed. The separate hosted coverage gate failed.
+
+### Second public-async rollout
+
+All 80 switched jobs in the Dec 16 UTC dispatches ran on Azure. Wall times
+below exclude queue wait. Of those jobs, 63 passed and 17 failed.
+
+| Dispatch | Job | Wall time |
+| --- | --- | ---: |
+| [Check](https://github.com/kixel-ai/rind/actions/runs/49906167324) | Failed during hosted-only mbx setup | 57s |
+| [miri](https://github.com/kixel-ai/rind/actions/runs/49906167654) | i686 / s390x / x86_64 | 22m45s / 19m56s / 22m49s |
+| [x86-cpu](https://github.com/kixel-ai/rind/actions/runs/49906167797) | Build / six SLH-DSA signing rows / 16 failed model rows | 2m55s / 32–35s / 3m52s–9m46s |
+| [coverage](https://github.com/kixel-ai/rind/actions/runs/49906167573) | x86 native / portable | 41m53s / 75m37s |
+| [build](https://github.com/kixel-ai/rind/actions/runs/49906167609) | wasm / qemu (s390x, riscv64, powerpc) / portable | 5m41s / 7m33s, 19m54s, 21m30s / 6m12s |
+| [fuzz](https://github.com/kixel-ai/rind/actions/runs/49906167738) | Slowest of 46 SDE replays (keys, VAES) | 2m33s |
+
+Intel SDE worked in the container for the CPU scan, signing, native coverage
+and both replay tiers. The full CPU rows hit two spec tests that expected
+Cargo to set `CARGO_MANIFEST_DIR` when running archived binaries.
+Keep the limits above. Even native coverage, slower here than on hosted
+Ubuntu, finished within the allowance for portable coverage. Check and the
+full CPU rows still need successful timings after the setup fixes.
+
+On `public-async`, Check now runs without `mbx` and relies on Quest's remote
+task cache and the preinstalled Nix store. Its wall time is therefore not
+directly comparable to the hosted baseline with `mbx`. After merge, measure
+Check on `main` against the 60-minute limit. If it times out, move Check
+back to GitHub-hosted runners or add self-hosted NixOS support to `setup-mbx`.
 
 ### public-async canary
 
@@ -1470,10 +1502,15 @@ ran on newer main. Both skipped push caches. Times are wait / wall time.
 exited 1 when the generated x86 S2nAes.lean differed from the checked-in file.
 [Updated imports](https://github.com/kixel-ai/rind/pull/2105) were on main for
 the [successful comparison](https://github.com/kixel-ai/rind/actions/runs/49752329917/job/153266523607).
-Keep 150 minutes for bytes because the interrupted dispatch ran longer than
-twice the successful nightly. The 60-minute spec build limit covers the
-33m22s dispatch with room for a cold build. Both spec rows keep 60 minutes
-on all runners. Queue waits do not count.
+The 60-minute spec build limit covers the 33m22s dispatch with room for a cold
+build. Both spec rows keep 60 minutes on all runners. Queue waits do not count.
+
+The uncached [Dec 17 public-async nightly](https://github.com/kixel-ai/rind/actions/runs/50165036128/job/154697868905)
+took 34m38s for bytes before the printer speedup. The uncached
+[Dec 18 hosted dispatch](https://github.com/kixel-ai/rind/actions/runs/50311225057/job/155189859737)
+took 50m25s after it, down from [88 minutes](https://github.com/kixel-ai/rind/actions/runs/49000651237).
+Printing took 40m59s and checking took 5m33s on the hosted runner.
+Twice the hosted job time rounds up to 105 minutes in five-minute increments.
 
 The other six public-async jobs also passed in that Dec 16 nightly.
 
@@ -1559,8 +1596,10 @@ two hours, and main took nine Lean-changing pushes between 23:40 and 10:30.
 At 12:28 four more pushes' `lean` jobs were still queued. Strict Lean fits
 the time limit and memory, but not one check per push at that rate. So on
 Dec 17 the maintainer dropped Lean from pushes to main except a push that
-lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2198)).
-The nightly checks every other push's Lean proofs.
+lands a release PR ([kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2198)),
+and moved scheduled Lean from daily to weekly on Sunday (`0 18 * * 0`) while
+capping local proof memory, workers, and per-user cross-checkout Lean concurrency so
+runaway local proofs cannot starve sibling builds on shared hosts.
 [Per-module replay verdicts](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md)
 would remove most of each miss.
 
@@ -1582,8 +1621,8 @@ commit, so a push and a nightly agree on a key. A release PR changes only
 crate versions and changelogs, which the key leaves out: it takes only curve25519-dalek's
 entries from `Cargo.lock` and `rind/Cargo.toml`, the prove shell builds
 nothing from the workspace, and the RindIsa check hashes machine code. So the
-release push's `lean` job hits the nightly's entry when no Lean input changed
-since that nightly, and checks strictly otherwise. `sh/release-proved.sh`
+release push's `lean` job hits the scheduled run's entry when no Lean input changed
+since then (now weekly on Sunday), and checks strictly otherwise. `sh/release-proved.sh`
 then accepts only a run whose `lean` job passed. No push hit the Lean cache
 in this window, since each changed the key's inputs. A
 [rerun](https://github.com/kixel-ai/rind/actions/runs/49933810317/job/154302552376)

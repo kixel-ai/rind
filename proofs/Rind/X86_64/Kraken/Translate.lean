@@ -71,6 +71,7 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
   | .vg (.vop (.vbin .vpshufb l d a b)) => some ⟨_, (vpshufb l d a b).lift⟩
   | .vg (.vop (.vpternlogd l d a b n)) => some ⟨_, (vpternlogd l d a b n).lift⟩
   | .vg (.vop (.vmovq d r)) => some ⟨_, (vmovq d r).lift⟩
+  | .vg (.eop (.vmovdqa64 d r)) => some ⟨_, (vmovdqa64 d r).lift⟩
   | .vg (.zop (.zbin .vpaddd d a b)) => some ⟨_, (zpaddd d a b).lift⟩
   | .vg (.zop (.zbin .vpshufb d a b)) => some ⟨_, (zpshufb d a b).lift⟩
   | .vg (.zop (.vpternlogd d a b n)) => some ⟨_, (zpternlogd d a b n).lift⟩
@@ -81,12 +82,14 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
 
 inductive MemoryForm (m : MemOp) (a : AddrExpr) (i : VG.X86_64.Instr) (j : _root_.Instr) : Prop
   | move (form : Move m a i j)
+  | evMove (form : EvMove m a i j)
   | read (form : Read m a i j)
 
 theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
     (form : MemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
   cases form with
   | move f => exact f.access hw
+  | evMove f => exact f.access hw
   | read f => exact f.access hw
 
 inductive Witness : Instr → _root_.Instr → Prop
@@ -128,6 +131,8 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.vmovdquStore .l256 m r) => memory m fun _ => ⟨_, .move (.storeY r)⟩
     | .vg (.vmovdqu32Load d m) => memory m fun _ => ⟨_, .move (.loadZ d)⟩
     | .vg (.vmovdqu32Store m r) => memory m fun _ => ⟨_, .move (.storeZ r)⟩
+    | .vg (.evLoad d m) => memory m fun _ => ⟨_, .evMove (.load d)⟩
+    | .vg (.evStore m r) => memory m fun _ => ⟨_, .evMove (.store r)⟩
     | _ => none
 
 /-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/

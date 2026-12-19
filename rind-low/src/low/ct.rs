@@ -146,7 +146,7 @@ cfg_if::cfg_if! {
     // rebuild it. `black_box` is only a best-effort hint, and works through
     // memory.
     if #[cfg(all(
-        not(miri),
+        not(any(miri, kani)),
         any(
             target_arch = "x86",
             target_arch = "x86_64",
@@ -191,7 +191,7 @@ cfg_if::cfg_if! {
         }
     } else {
         // WebAssembly's inline assembly is unstable, as PowerPC's is before
-        // Rust 1.95 (build.rs), and Miri runs none.
+        // Rust 1.95 (build.rs), and neither Miri nor Kani runs any.
         #[inline(always)]
         fn opaque_u32(v: u32) -> u32 {
             core::hint::black_box(v)

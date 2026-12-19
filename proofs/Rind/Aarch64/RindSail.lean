@@ -109,6 +109,9 @@ def LiftedConstant (im : Image) (c : Prog isa) (p r : Addr) (Pre : State → Pro
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
       x.pc = r ∧ y.pc = r ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
+def PreservesX30 (c : Prog isa) (Pre : State → Prop) : Prop :=
+  ∀ {s t b}, Pre s → Exec isa c s t b → b.vg.gpr .x30 = s.vg.gpr .x30
+
 /-- A model constant-time proof lifts to identical Sail PCs and data addresses. -/
 theorem Lifted.constant {Pre : State → Prop} {Pub : State → State → Prop} (h : Lifted im c p r)
     (ct : ConstantTime isa Pre Pub c) : LiftedConstant im c p r Pre Pub := by
@@ -117,18 +120,20 @@ theorem Lifted.constant {Pre : State → Prop} {Pub : State → State → Prop} 
   exact h.same e e' rel rel' sym sym' pc pc'
 
 /-- As `Lifted`, through the RET fetched at the exit back to the caller's
-link, for runs that preserve x30. -/
-def Returned (im : Image) (c : Prog isa) (p : Addr) : Prop :=
-  ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Exec isa c s t b → b.vg.gpr .x30 = s.vg.gpr .x30 →
+link, using a checked model preservation theorem. -/
+def Returned (im : Image) (c : Prog isa) (p : Addr) (Pre : State → Prop) : Prop :=
+  ∃ D, UniqueTrace D ∧ ∀ {s a t b}, Pre s → Exec isa c s t b →
     RindRelated s a → s.vg.syms = im.symbols → a.pc = p →
     ∃ pcs data z, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = a.x 30 ∧ D t pcs data ∧
       z.trace = a.trace ++ data
 
-theorem Lifted.returned (h : Lifted im c p r) (ret : im.fetch r = some (.ofNat 32 AArch64.retWord)) :
-    Returned im c p := by
+theorem Lifted.returned {Pre : State → Prop} (h : Lifted im c p r) (preserve : PreservesX30 c Pre)
+    (ret : im.fetch r = some (.ofNat 32 AArch64.retWord)) :
+    Returned im c p Pre := by
   obtain ⟨D, hd, go⟩ := h
   refine ⟨Chain D (Fixed [r]), hd.chain (uniqueFixed _), ?_⟩
-  intro s a t b e link rel sym pc
+  intro s a t b pre e rel sym pc
+  have link := preserve pre e
   obtain ⟨pcs, data, z, path, rb, pz, obs, log⟩ := go e rel sym pc
   have valid : isa.ret s b = some b := by simp [isa, AArch64.ret, link]
   obtain ⟨m, stepOk, rm, ef⟩ := rind_returns s b b z rb valid
@@ -137,24 +142,32 @@ theorem Lifted.returned (h : Lifted im c p r) (ret : im.fetch r = some (.ofNat 3
   rw [pz]
   simpa using (Chain.join (E := Fixed [r]) obs (u := []) (k := [r]) (y := []) ⟨rfl, rfl, rfl⟩)
 
-/-- As `LiftedConstant`, through the final RET, for runs that preserve x30. -/
+/-- As `LiftedConstant`, through the final RET, using a checked model
+preservation theorem on the two preconditioned runs. -/
 def ReturnedConstant (im : Image) (c : Prog isa) (p : Addr) (Pre : State → Prop)
     (Pub : State → State → Prop) : Prop :=
   ∀ {s u a b s' u' t t'}, Pre s → Pre u → Pub s u → Exec isa c s t s' → Exec isa c u t' u' →
-    s'.vg.gpr .x30 = s.vg.gpr .x30 → u'.vg.gpr .x30 = u.vg.gpr .x30 →
     RindRelated s a → RindRelated u b → s.vg.syms = im.symbols → u.vg.syms = im.symbols →
     a.pc = p → b.pc = p →
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧ RindRelated s' x ∧ RindRelated u' y ∧
       x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data
 
-theorem Returned.constant {Pre : State → Prop} {Pub : State → State → Prop} (h : Returned im c p)
+theorem Returned.constant {Pre : State → Prop} {Pub : State → State → Prop}
+    (h : Returned im c p Pre)
     (ct : ConstantTime isa Pre Pub c) : ReturnedConstant im c p Pre Pub := by
-  intro s u a b s' u' t t' pre pre' pub e e' link link' rel rel' sym sym' pc pc'
+  intro s u a b s' u' t t' pre pre' pub e e' rel rel' sym sym' pc pc'
   obtain rfl := ct _ _ _ _ _ _ pre pre' pub e e'
   obtain ⟨_, unique, go⟩ := h
-  obtain ⟨l, d, x, path, rx, px, obs, log⟩ := go e link rel sym pc
-  obtain ⟨k, d', y, path', ry, py, obs', log'⟩ := go e' link' rel' sym' pc'
+  obtain ⟨l, d, x, path, rx, px, obs, log⟩ := go pre e rel sym pc
+  obtain ⟨k, d', y, path', ry, py, obs', log'⟩ := go pre' e' rel' sym' pc'
   obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
   exact ⟨l, d, x, y, path, path', rx, ry, px, py, log, log'⟩
+
+
+theorem Lifted.returnedConstant {Pre : State → Prop} {Pub : State → State → Prop}
+    (h : Lifted im c p r) (preserve : PreservesX30 c Pre)
+    (ct : ConstantTime isa Pre Pub c) (ret : im.fetch r = some (.ofNat 32 AArch64.retWord)) :
+    ReturnedConstant im c p Pre Pub := by
+  exact Returned.constant (h.returned preserve ret) ct
 
 end ArmPilot.Routine

@@ -660,6 +660,9 @@ if __name__ == "__main__":
                 "z.len() as u64 == width",
                 "height.checked_mul(width) == Some(table.len() as u64)",
             ],
+            # The AArch64 theorem's frame permits every caller-saved register the ABI does.
+            extra_clobbers=tuple(f"v{n}" for n in range(32))
+            + tuple(f"x{n}" for n in range(10, 18)),
         )
         parse_file(input, d)
 
@@ -687,6 +690,9 @@ if __name__ == "__main__":
                 "height.checked_mul(width) == Some(table.len() as u64)",
                 "width.is_multiple_of(8)",
             ],
+            # The AArch64 theorem's frame permits every caller-saved register the ABI does.
+            extra_clobbers=tuple(f"v{n}" for n in range(32))
+            + tuple(f"x{n}" for n in range(10, 18)),
         )
         parse_file(input, d)
 
@@ -712,6 +718,9 @@ if __name__ == "__main__":
                 "z.len() == 16",
                 "height.checked_mul(16) == Some(table.len() as u64)",
             ],
+            # The AArch64 theorem's frame permits every caller-saved register the ABI does.
+            extra_clobbers=tuple(f"v{n}" for n in range(32))
+            + tuple(f"x{n}" for n in range(4, 18)),
         )
         parse_file(input, d)
 
@@ -737,6 +746,9 @@ if __name__ == "__main__":
                 "z.len() == 32",
                 "height.checked_mul(32) == Some(table.len() as u64)",
             ],
+            # The AArch64 theorem's frame permits every caller-saved register the ABI does.
+            extra_clobbers=tuple(f"v{n}" for n in range(32))
+            + tuple(f"x{n}" for n in range(4, 18)),
         )
         parse_file(input, d)
 

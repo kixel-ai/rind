@@ -1,16 +1,16 @@
-# [S] Measure the remaining public-async jobs on main and tune timeouts
+# [S] Verify Check and x86-cpu on public-async after the setup fixes
 
 ## Goal
 
-Verify that each job in the [hosted baseline](/TESTING.md#hosted-baseline-for-the-second-public-async-rollout) completes on `public-async` on upstream `main`. Report before-and-after durations and any jobs that must stay hosted.
+Finish the [second rollout](/TESTING.md#second-public-async-rollout) with passing wall times for Check and all 16 full CPU models on Azure.
 
 ## Plan
 
-[The routing PR](https://github.com/kixel-ai/rind/pull/2156) sets initial limits from hosted runs. Only upstream `main` is allowed to use these runners, so the first measurements require that PR to land.
+Use fresh upstream `main` runs of `check.yml` and `x86-cpu.yml` containing [the fixes](https://github.com/kixel-ai/rind/pull/2166). Dispatch either missing run on `main`. Verify Check reaches the nightly tasks and the archived spec tests pass under SDE. Record completion minus start time in TESTING.md and size each shared limit for the slower of hosted and contended public-async execution.
 
-- Inspect the next `main` runs of `check`, `miri`, `x86-cpu`, `coverage`, `build` and `fuzz`. Dispatch any missing runs on `main`. Confirm runner labels and completion for every switched matrix row. Keep branches, forks, non-x86 hosts, non-Nix jobs, measurements and releases hosted.
-- Verify Intel SDE in the `kx-async` container for CPU scan and tests, native x86 coverage and fuzz replay. If the container denies a required privilege, keep the affected jobs hosted and document why.
-- Add results to TESTING.md. Size each job's single `timeout-minutes` for the slower of hosted and contended `public-async` runs, excluding queue wait, as in [the canary](https://github.com/kixel-ai/rind/pull/2133).
+## Waiting
+
+- GitHub Actions: Only upstream `main` uses public-async. Check and x86-cpu need new runs after the fixes land. Retrying the old runs would test the old revision.
 
 ## Closes
 

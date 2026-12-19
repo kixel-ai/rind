@@ -569,6 +569,9 @@ fn write_fixed(out: &mut [u8], mut value: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+#[cfg(kani)]
+mod kani_harness;
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {

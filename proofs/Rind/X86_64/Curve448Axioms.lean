@@ -358,6 +358,14 @@ quote-checked against `rind-low/src/low/x86_64/curve448_ifma.rs` in
 #guard_msgs (whitespace := lax) in
 #print axioms rind.x86_64.curve448.ed448_spki_panic_free
 
+/-- info: rind.x86_64.curve448.witness.wrongLength witnesses rind.x86_64.curve448.ed448_verify_wrong_length; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.x86_64.curve448.ed448_verify_wrong_length using rind.x86_64.curve448.witness.wrongLength
+
+/-- info: 'rind.x86_64.curve448.ed448_verify_wrong_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.x86_64.curve448.ed448_verify_wrong_length
+
 /-- info: rind.x86_64.curve448.witness.pkcs8 witnesses rind.x86_64.curve448.ed448_verify_panic_free; outside facts: [rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress =
      rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_compress ∧
    rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair =

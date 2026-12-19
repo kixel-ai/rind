@@ -81,11 +81,11 @@ class InlineBindingTests(unittest.TestCase):
 class LeanKeyWrapperTests(unittest.TestCase):
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
         prove = (ROOT / "admin/prove").read_text()
-        key_call = prove.index("result_shell=prove result_key lean ")
+        key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ')
         emit_call = prove.index('--emit "../$out/assembly-axioms"')
         self.assertEqual(prove.count('--emit "../$out/assembly-axioms"'), 1)
-        self.assertLess(emit_call, key_call, "admin/prove must emit assembly-axioms before result_key lean")
-        key_end = prove.index("\nfi\n", key_call)
+        self.assertLess(emit_call, key_call, "admin/prove must emit assembly-axioms before hashing translations")
+        key_end = prove.index('files_hash "$out/lean-normalized" benchmarks/lean-proofs.json', key_call)
         self.assertIn('"$out/assembly-axioms"', prove[key_call:key_end])
 
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))

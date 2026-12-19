@@ -94,12 +94,14 @@ theorem Witness.observe [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k
     have pre : before k p j = some [] := by
       cases form with
       | move f => cases f <;> rfl
+      | evMove f => cases f <;> rfl
       | read f =>
         cases f <;> try rfl
         all_goals rename_i op _; cases op <;> rfl
     have last : (fun t out => post (after j t out) out) = post := by
       cases form with
       | move f => cases f <;> rfl
+      | evMove f => cases f <;> rfl
       | read f =>
         cases f <;> try rfl
         all_goals rename_i op _; cases op <;> rfl

@@ -1289,6 +1289,36 @@ theorem sha3_family_context (h : RunsSha3) (algorithm : high.digest.Algorithm)
   step with sha3_context_updates h algorithm chunks c [] hc as ⟨c', hc'⟩
   simpa using sha3_context_finish h c' algorithm f hf _ hc'
 
+/-- SHA-3 through a context finished in place: `Context::new`, an `update`
+with each of `chunks` in turn, and `finish_reset` return FIPS 202's hash of
+their concatenation, and a context of the same algorithm that has hashed
+nothing, which `sha3_context_update` and `sha3_context_finish` take on from. -/
+theorem sha3_family_finish_reset (h : RunsSha3) (algorithm : high.digest.Algorithm)
+    (f : List Byte → List Byte) (hf : sha3Family algorithm = some f) (chunks : List (Slice U8)) :
+    (do
+      let c ← high.digest.Context.new algorithm
+      let c ← chunks.foldlM high.digest.Context.update c
+      let r ← high.digest.Context.finish_reset c
+      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1
+      ok (b, r.2)) ⦃ r =>
+      bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
+  step with sha3_context_new algorithm f hf as ⟨c, hc⟩
+  step with sha3_context_updates h algorithm chunks c [] hc as ⟨c', hc'⟩
+  have hfin := sha3_context_finish h c' algorithm f hf _ hc'
+  have heq : high.digest.Context.finish_reset c' =
+      (do
+        let d ← high.digest.Context.finish c'
+        ok (d, { c' with state := .Fresh })) := by
+    simp [high.digest.Context.finish_reset, high.digest.Context.finish]
+  rw [heq]
+  obtain ⟨ha, _⟩ := hc'
+  have key := WP.spec_bind (k := fun b => ok (b, { c' with state := .Fresh }))
+    (Pₖ := fun r => bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [])
+    hfin fun b hb => (WP.spec_ok _).mpr ⟨by simpa using hb, ha, by
+      cases algorithm <;> simp only [sha3Family, reduceCtorEq] at hf <;> simp [Sha3StateHashed]⟩
+  simp only [Std.bind_assoc, bind_ok, bind_tc_ok] at key ⊢
+  exact key
+
 /-- The digest API's SHA-3 algorithms hash as FIPS 202 does, in SymCrypt's spec. -/
 theorem sha3Family_fips202 :
     sha3Family .SHA3_256 = some (fun M => (Spec.SHA3.sha3_256 (toB M)).toList) ∧

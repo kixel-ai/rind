@@ -10,9 +10,8 @@ fn panic_replies_require_a_registered_core_model() {
 /// Every group has a nightly job.
 #[test]
 fn workflow_runs_every_group() {
-    let path = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
-        .join("../../.github/workflows/prove.yml");
-    let workflow = std::fs::read_to_string(path).unwrap();
+    // Cargo and admin/x86-cpu both run tests from the package directory.
+    let workflow = std::fs::read_to_string("../../.github/workflows/prove.yml").unwrap();
     let line = workflow
         .lines()
         .find_map(|l| l.trim().strip_prefix("group: ["))
@@ -26,8 +25,7 @@ fn workflow_runs_every_group() {
 
 #[test]
 fn vector_loader_reads_compressed_and_plain_files() {
-    let vectors = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
-        .join("../../thirdparty/vectors");
+    let vectors = std::path::Path::new("../../thirdparty/vectors");
     for rel in [
         "wycheproof/testvectors_v1/ed25519_test.json",
         "../acvp/EDDSA-SigVer-1.0.json",

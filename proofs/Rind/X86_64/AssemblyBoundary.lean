@@ -18,6 +18,7 @@ import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
 import all Rind.X86_64.Mulx4xProof
 import all Rind.X86_64.PolyHashAdProof
+import all Rind.X86_64.RsazGatherX2
 import all Rind.X86_64.Sha2Proof
 import all Rind.X86_64.Sqr8xInternal
 import all Rind.X86_64.Sqrx8xInternal
@@ -48,6 +49,8 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.mul4x.bn_mul4x_mont_correct
 #check_spec_boundary rind.x86_64.mulx4x.bn_mulx4x_mont_correct
 #check_spec_boundary rind.x86_64.polyhashad.poly_hash_ad_internal_correct
+#check_spec_boundary rind.x86_64.rsazGatherX2.extract_multiplier_2x30_win5_correct
+#check_spec_boundary rind.x86_64.rsazGatherX2.extract_multiplier_2x40_win5_correct
 #check_spec_boundary rind.x86_64.sha2asm.correct
 #check_spec_boundary rind.x86_64.sqr8x.bn_sqr8x_internal_correct
 #check_spec_boundary rind.x86_64.sqr8xmont.bn_sqr8x_mont_correct

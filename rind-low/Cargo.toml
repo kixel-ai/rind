@@ -78,6 +78,7 @@ aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
+  "cfg(kani)",
   "cfg(coverage_nightly)",
   "cfg(rind_abi_check)",
   "cfg(rind_kdf)",

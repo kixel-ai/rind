@@ -144,6 +144,16 @@ done
 # NIST's ACVP sample vectors are vector sets too, each test too slow for Miri.
 filter="not (${filter}test(/::acvp/))"
 
+args=(-p rind -p rind-low -p rind-tests --locked --target "$target" --lib --test it)
+
+# Dependents running Miri on x86_64 compile rind without `--cfg rind_portable`,
+# selecting the x86_64 backend alongside `mcdt_none.rs` under `cfg(miri)`.
+# Verify that default build (both `rind` as a library dependency and its unit
+# tests) compiles cleanly before forcing the portable backend for the test run.
+if [[ "$target" == x86_64-* ]]; then
+    env -u RUSTFLAGS cargo miri test --no-run "${args[@]}"
+fi
+
 # `--cfg rind_portable` forces the portable backend on x86_64, and dalek's
 # serial backend is the one the targets that need it run. The tests read the
 # vector files, which Miri's isolation forbids. `tests/zeroing.rs` reads a
@@ -156,7 +166,6 @@ export MIRIFLAGS=-Zmiri-disable-isolation
 # target, since cargo-miri runs a test with the environment it was built in,
 # which wins over the run's.
 export RIND_REPLAY=$PWD/target/miri-replay/$target
-args=(-p rind -p rind-low -p rind-tests --locked --target "$target" --lib --test it)
 filter="$filter and (kind(lib) | test(/^(unit|cpu|debug)::/))"
 
 # A 32-bit target checks what its width changes: the arithmetic on 32-bit
