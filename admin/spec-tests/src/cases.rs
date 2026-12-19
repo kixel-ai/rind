@@ -4260,14 +4260,13 @@ fn sha256_parallel_case(run: &mut Run, from: crate::From, states: [u8; 256], blo
         sha2::block_api::compress256(&mut words, std::slice::from_ref(block));
         out.extend(words.map(u32::to_le_bytes).as_flattened());
     }
-    for (op, n) in [("sha256x8", 256)] {
-        run.check(
-            from,
-            "sha256-parallel",
-            &[op, &hex(&states[..n]), &hex(&blocks[..2 * n])],
-            &hex(&out[..n]),
-        );
-    }
+    let (op, n) = ("sha256x8", 256);
+    run.check(
+        from,
+        "sha256-parallel",
+        &[op, &hex(&states[..n]), &hex(&blocks[..2 * n])],
+        &hex(&out[..n]),
+    );
 }
 
 fn layout(run: &mut Run) {
