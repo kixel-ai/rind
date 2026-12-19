@@ -27,9 +27,15 @@ against Sail and updates the generated AArch64 inventory with those refinements.
 Their linked Sail execution path is exposed through the existing `block_sail`
 theorem, while concrete emitted-layout certificates remain open.
 
+Slice 4 adds checked model x30-preservation theorems for both key-setup
+directions and for the shared CTR/CBC mode callers. The proofs use the
+existing `setKey_run` and `ModePre.run` executions, align arbitrary runs by
+execution determinism, and pin the resulting ABI preservation in
+`Rind.Aarch64.RindRoutines`. No new Sail layout certificate is claimed yet.
+
 **Remains**
 
-- Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.
+- Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Key setup and CTR/CBC now have checked model x30-preservation theorems, but still need their per-stream Sail runs and layout certificates. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.
 - Prove placement certificates for each emitted layout, including the one-block wrappers, inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
 - Recheck the 19 remaining `bn_mul_mont` rows on integration of the [Montgomery refinement](https://github.com/kixel-ai/rind/pull/2137). Instruction-form support for all four bignum blocks in `RindRoutines.lean` is discharged, leaving only placement certificates and composition.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
