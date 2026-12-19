@@ -13,7 +13,7 @@ iteration. Decryption takes every IV after the first from the saved input.
 -/
 
 namespace rind.x86_64.low.x86_64.aes_nohw
-open rind.x86_64.symmetric.low.x86_64.aes_nohw
+open rind.x86_64.aes.low.x86_64.aes_nohw
 
 private abbrev Block := Std.Array U8 16#usize
 private abbrev bytes (a : Block) := a.val.map (·.bv)

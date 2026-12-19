@@ -26,7 +26,10 @@ import VerifiedGarbage.Proof.ChaCha20.AArch64.Neon4.Xor
 import VerifiedGarbage.Proof.ChaCha20.AArch64.Rows6.CachedAdd
 import VerifiedGarbage.Proof.ChaCha20.AArch64.Rows6.Save
 import VerifiedGarbage.Proof.ChaCha20Poly1305.Spec
+import VerifiedGarbage.Proof.Framework.AArch64.Call
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
+import VerifiedGarbage.Proof.Framework.AArch64.InterleavePairs
+import VerifiedGarbage.Proof.Framework.AArch64.LaneSave
 import VerifiedGarbage.Proof.Framework.AArch64.Lit
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Simd
@@ -325,14 +328,14 @@ theorem zeroStores_ok {c : Addr} {j : Nat} (hj : j ≤ 16) {s : State} (hx3 : s.
 theorem zero_ok {c : Addr} {s : State} (hx3 : s.gpr .x3 = c)
     (hw : ∀ a, a + 16 ≤ 256 → InRegions s.wr (c + BitVec.ofNat 64 a) 16) :
     WP isa (.block (([.vop (.logic .eor .v28 .v28 .v28)] : List Instr) ++
-        (List.range 16).map (fun i => .strq .v28 .x3 (16 * i)))) s fun s' =>
+        Short.fillAt .v28 .x3 0 16)) s fun s' =>
       s'.gpr = s.gpr ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.sp = s.sp ∧
       (∀ r, r ≠ .v28 → s'.v r = s.v r) ∧ Zeroed c 16 s.mem s'.mem := by
   refine WP.block_cons_iff.mpr ⟨s.setV .v28 (s.v .v28 ^^^ s.v .v28), rfl, ?_⟩
   have hv : (s.setV .v28 (s.v .v28 ^^^ s.v .v28)).v .v28 = 0 := by
     rw [RegUpd.v_setV_self, BitVec.xor_self]; rfl
-  refine WP.mono (zeroStores_ok (j := 16) (Nat.le_refl _) (by rw [RegUpd.gpr_setV]; exact hx3) hv
-    (by rw [RegUpd.wr_setV]; exact hw)) fun s' ⟨g, z⟩ => ⟨by rw [g.gpr, RegUpd.gpr_setV],
+  refine WP.mono (Interleave.WP.of_expand (is := Short.fillAt .v28 .x3 0 16) (zeroStores_ok (j := 16) (Nat.le_refl _) (by rw [RegUpd.gpr_setV]; exact hx3) hv
+    (by rw [RegUpd.wr_setV]; exact hw))) fun s' ⟨g, z⟩ => ⟨by rw [g.gpr, RegUpd.gpr_setV],
       by rw [g.rd, RegUpd.rd_setV], by rw [g.wr, RegUpd.wr_setV], by rw [g.sp, RegUpd.sp_setV],
       fun r hr => by rw [g.v, RegUpd.v_setV_of_ne (s := s) _ hr], z⟩
 
@@ -1109,7 +1112,7 @@ end
 /-!
 # ChaCha20-Poly1305 on AArch64, stitched: `seal`
 
-With the one-time key from the scalar block function (`sealStitchedMain`,
+With the one-time key from the scalar block function (`sealStitchedHead`,
 `entry_zero`), or, for the lengths `route` picks, with the first 256 bytes'
 keystream from `Short.lean`'s prologue, which encrypts them before they are absorbed
 (`Wide.lean`), the stitched code continues (`Entry`): the chunks encrypt the data's whole
@@ -1164,10 +1167,18 @@ theorem sealed_inv {s₀ : State} (hp : APre true s₀) {s w u : State} {key msg
       · exact sub_disj s₀ (by lit_omega) (by lit_omega) (by lit_omega)
       · exact hp.c_d.sub_left (sub_ctx s₀ (by lit_omega)))
 
-theorem sealStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp : APre true s₀) :
-    WP isa (sealStitchedMain v.callee) s₀ (MainS s₀) := by
+/-- Where both ways to the stitched code lead: the data's first `o` bytes
+encrypted and absorbed after the additional data, and the lengths block
+stored. -/
+def SealTo (s₀ w : State) : Prop := ∃ o s, Entry true o s₀ s (otk s₀) (A s₀ ++ pad16 (A s₀)) w ∧
+  bytesAt s.mem (dp s₀) (L s₀) = D s₀ ∧
+  bytesAt w.mem (off (cx s₀) 0) 16 = leBytes 8 (AL s₀) ++ leBytes 8 (L s₀) ∧
+  ∀ r ∈ preservedV, (s.v r).extractLsb' 0 64 = (s₀.v r).extractLsb' 0 64
+
+theorem sealStitchedHead_ok {s₀ : State} (hp : APre true s₀) :
+    WP isa sealStitchedHead s₀ (SealTo s₀) := by
   obtain hL' := (Nat.le_of_lt (s₀.gpr .x5).isLt)
-  unfold sealStitchedMain
+  unfold sealStitchedHead
   refine WP.seq (WP.mono (WP.preservedV (prologue_ok hp) (by lit_decide)) fun s₁ ⟨h₁, v₁⟩ => ?_)
   obtain hA : bytesAt s₁.mem (ad s₀) (AL s₀) = A s₀ :=
     bytesAt_frame h₁.inv.frame (by rdisj_all) (Nat.le_of_lt (s₀.gpr .x3).isLt)
@@ -1182,14 +1193,25 @@ theorem sealStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} 
     rw [bytesAt_frame k₃.frame (by rdisj_all) hL', bytesAt_frame k₂.frame (by rdisj_all) hL',
       bytesAt_frame h₁.fine (by rdisj_all) hL']
   obtain R₃ := Repr.frame k₃.frame (by rdisj_all) (r₂ (otk s₀) [] h₁.poly)
-  refine WP.seq (WP.mono (counterOne_ok hp i₃) fun s₃' ⟨m₃', k₃', v₃'⟩ => ?_)
+  refine WP.mono (counterOne_ok hp i₃) fun s₃' ⟨m₃', k₃', v₃'⟩ => ?_
   obtain D₃' : bytesAt s₃'.mem (dp s₀) (L s₀) = D s₀ := by
     rw [bytesAt_frame k₃'.frame (by rdisj_all) hL', D₃]
-  refine WP.seq ((Tail.cryptStitchedSeal_ok v.callee.sve hp (entry_zero true i₃ st₃ R₃ m₃' k₃')).mono
+  have E := entry_zero true i₃ st₃ R₃ m₃' k₃'
+  rw [List.nil_append, hA] at E
+  exact ⟨0, s₃', E, D₃', by rw [bytesAt_frame k₃'.frame (by rdisj_all) (by lit_omega), len₃],
+    fun r hr => (v₃' r hr).trans ((v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr)))⟩
+
+/-- The long data, from there. -/
+theorem sealLong_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ w : State} (hp : APre true s₀) (h : SealTo s₀ w) :
+    WP isa (sealLong v.callee) w (MainS s₀) := by
+  obtain hL' := (Nat.le_of_lt (s₀.gpr .x5).isLt)
+  obtain ⟨o, s, E, hD, hlen, hv⟩ := h
+  unfold sealLong
+  refine WP.seq ((Tail.cryptStitchedSeal_ok v.callee.sve hp E).mono
     fun s₄ ⟨P, A, hc⟩ => ?_)
   refine WP.seq (rest_call v hp hc.le hc.p64 hc.x0 hc.x1 hc.x2 hc.x3 hc.inv.rd hc.inv.wr (hc.inv.un .x28 (by decide)) hc.cnt hc.data
     |>.mono fun s₅ ⟨v₅, k₅, f₅, ct₅⟩ => ?_)
-  rw [D₃'] at ct₅
+  rw [hD] at ct₅
   obtain i₅ := sealed_inv hp hc k₅
   have hpre := hc.aP
   have hle := hc.le
@@ -1210,13 +1232,11 @@ theorem sealStitchedMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} 
   obtain L₆ : bytesAt s₆.mem (off (cx s₀) 0) 16 = leBytes 8 (AL s₀) ++ leBytes 8 (L s₀) := by
     rw [bytesAt_frame k₆.frame (by rdisj_all) (by lit_omega),
       bytesAt_frame k₅.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame hc.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame k₃'.frame (by rdisj_all) (by lit_omega), len₃]
-  rw [L₆, hA] at R₇
-  refine ⟨i₇, fun r hr => (v₇ r hr).trans ((v₆ r hr).trans ((v₅ r hr).trans ((hc.vec r hr).trans ((v₃' r hr).trans
-      ((v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr))))))), ?_, ?_⟩
+      bytesAt_frame hc.frame (by rdisj_all) (by lit_omega), hlen]
+  rw [L₆] at R₇
+  refine ⟨i₇, fun r hr => (v₇ r hr).trans ((v₆ r hr).trans ((v₅ r hr).trans ((hc.vec r hr).trans (hv r hr)))), ?_, ?_⟩
   · refine (congrArg (Repr s₇.mem (off (cx s₀) 448) (otk s₀)) ?_).mp R₇
-    simp only [macData, List.nil_append, List.append_assoc, VG.Proof.Poly1305.length_bytesAt, length_encrypt]
+    simp only [macData, List.append_assoc, VG.Proof.Poly1305.length_bytesAt, length_encrypt]
   · rw [bytesAt_frame k₇.frame (by rdisj_all) hL', bytesAt_frame k₆.frame (by rdisj_all) hL', ct₅]
 
 /-- The data's first 256 bytes are outside a part of the context. -/
@@ -1224,12 +1244,12 @@ theorem first_ctx {s₀ : State} (hp : APre e s₀) (hL : 256 ≤ L s₀) {k n :
     (⟨dp s₀, 256⟩ : Region).Disjoint (sub s₀ k n) :=
   (data_ctx hp h).sub_left (Region.sub_prefix hL)
 
-theorem sealWideMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp : APre true s₀)
+theorem sealWideHead_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp : APre true s₀)
     (hL : 512 ≤ L s₀) :
-    WP isa (sealWideMain v.callee) s₀ (MainS s₀) := by
+    WP isa (sealWideHead v.callee) s₀ (SealTo s₀) := by
   obtain hL' := (Nat.le_of_lt (s₀.gpr .x5).isLt)
   obtain hL256 : 256 ≤ L s₀ := by omega_using [hL]
-  unfold sealWideMain
+  unfold sealWideHead
   refine WP.seq (WP.mono (WP.preservedV (Short.prologue_ok hp) (Short.prologue_keepsV v.callee.sve))
     fun s₁ ⟨h₁, v₁⟩ => ?_)
   refine WP.seq (WP.mono (WP.preservedV (ShortRest.stash_ok hp h₁.inv h₁.st0) (by lit_decide))
@@ -1258,7 +1278,7 @@ theorem sealWideMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
     fun s₅ ⟨⟨i₅, k₅, x₅, f₅⟩, v₅⟩ => ?_)
   refine WP.seq (WP.mono (WP.preservedV (absorbFirst_ok hp i₅ hL256) (by lit_decide))
     fun s₆ ⟨⟨i₆, k₆, r₆⟩, v₆⟩ => ?_)
-  refine WP.seq (WP.mono (skipFirst_ok i₆ hL256) fun s₇ ⟨i₇, x22₇, x23₇, m₇, v₇⟩ => ?_)
+  refine WP.mono (skipFirst_ok i₆ hL256) fun s₇ ⟨i₇, x22₇, x23₇, m₇, v₇⟩ => ?_
   obtain f₆ : ∀ r ∈ macR s₀, (⟨dp s₀, 256⟩ : Region).Disjoint r := by
     intro r hr
     simp only [macR, List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -1277,42 +1297,8 @@ theorem sealWideMain_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
     · rw [m₇, bytesAt_frame k₆.frame f₆ (by omega_using [])]
       exact r₆ _ _ (Repr.frame k₅.frame (by rdisj_all) R₄)
     · exact (v₇ r hr).trans ((v₆ r hr).trans (v₅ r hr))
-  refine WP.seq ((Tail.cryptStitchedSeal_ok v.callee.sve hp E).mono fun s₈ ⟨P, A', hc⟩ => ?_)
-  refine WP.seq (rest_call v hp hc.le hc.p64 hc.x0 hc.x1 hc.x2 hc.x3 hc.inv.rd hc.inv.wr (hc.inv.un .x28 (by decide)) hc.cnt hc.data
-    |>.mono fun s₉ ⟨v₉, k₉, f₉, ct₉⟩ => ?_)
-  rw [D₄] at ct₉
-  obtain i₉ := sealed_inv hp hc k₉
-  have hpre := hc.aP
-  have hle := hc.le
-  refine WP.seq (WP.mono (WP.preservedV (macPad_ok hp (p := .x22) (n := .x23) ⟨.inr rfl, .inr rfl⟩
-    (srcAt hp (p := A') (by omega_using [hpre, hle])) i₉.x21 i₉.rd i₉.wr
-    (by rw [k₉.cs _ (pres .x22) (pres30 .x22), hc.x22])
-    (by rw [k₉.cs _ (pres .x23) (pres30 .x23), hc.x23])) (by lit_decide)) fun s₁₀ ⟨⟨k₁₀, r₁₀⟩, v₁₀⟩ => ?_)
-  obtain i₁₀ := mac_inv0 i₉ k₁₀
-  refine WP.mono (WP.preservedV (absorbLengths_ok0 hp i₁₀) (by lit_decide))
-    fun s₁₁ ⟨⟨i₁₁, k₁₁, r₁₁⟩, v₁₁⟩ => ?_
-  -- The message absorbed.
-  have R₈ := hc.mac
-  obtain X₈ : bytesAt s₈.mem (dp s₀) A' = bytesAt s₉.mem (dp s₀) A' :=
-    (prefix_rest hp f₉ hpre hle).symm
-  rw [X₈] at R₈
-  obtain R₁₀ := r₁₀ _ _ (Repr.frame k₉.frame (by rdisj_all) R₈)
-  rw [List.append_assoc, split_pad hc.a16 (by omega_using [hpre, hle]), ct₉] at R₁₀
-  obtain R₁₁ := r₁₁ _ _ R₁₀
-  obtain L₁₀ : bytesAt s₁₀.mem (off (cx s₀) 0) 16 = leBytes 8 (AL s₀) ++ leBytes 8 (L s₀) := by
-    rw [bytesAt_frame k₁₀.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame k₉.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame hc.frame (by rdisj_all) (by lit_omega), m₇,
-      bytesAt_frame k₆.frame (by rdisj_all) (by lit_omega),
-      bytesAt_frame k₅.frame (by rdisj_all) (by lit_omega), len₄]
-  obtain hA₄ : A s₀ = bytesAt s₄.mem (ad s₀) (AL s₀) := by
-    rw [bytesAt_frame k₄.frame (by rdisj_all) (Nat.le_of_lt (s₀.gpr .x3).isLt),
-      bytesAt_frame k₃.frame (by rdisj_all) (Nat.le_of_lt (s₀.gpr .x3).isLt), hA]
-  rw [L₁₀] at R₁₁
-  refine ⟨i₁₁, fun r hr => (v₁₁ r hr).trans ((v₁₀ r hr).trans ((v₉ r hr).trans ((hc.vec r hr).trans
-      ((v₄ r hr).trans ((v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr))))))), ?_, ?_⟩
-  · refine (congrArg (Repr s₁₁.mem (off (cx s₀) 448) (otk s₀)) ?_).mp R₁₁
-    simp only [macData, List.append_assoc, VG.Proof.Poly1305.length_bytesAt, length_encrypt]
-  · rw [bytesAt_frame k₁₁.frame (by rdisj_all) hL', bytesAt_frame k₁₀.frame (by rdisj_all) hL', ct₉]
+  refine ⟨256, s₄, E, D₄, ?_, fun r hr => (v₄ r hr).trans ((v₃ r hr).trans ((v₂ r hr).trans (v₁ r hr)))⟩
+  rw [m₇, bytesAt_frame k₆.frame (by rdisj_all) (by lit_omega),
+    bytesAt_frame k₅.frame (by rdisj_all) (by lit_omega), len₄]
 
 end VG.Proof.ChaCha20Poly1305.AArch64

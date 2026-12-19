@@ -179,6 +179,19 @@ fn decapsulate<A: kem::Algorithm>(
         (algorithm.parse_public)(algorithm, bytes)
     }
 
+    pub fn from_spki(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
+        let ec = [&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH];
+        let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
+        let key = match algorithm.id {
+            AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
+            AlgorithmId::X448 => spki::decode(der, &[&asn1::oid::id_X448], None),
+            AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
+            AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
+            AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
+        }?;
+        Self::new(algorithm, key)
+    }
+
         fn $public_key(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
             let mut decompressed = [0; $curve::PublicKey::BYTES];
             let point =
@@ -235,11 +248,6 @@ def parseNist {P : Type} (a : high.agreement.Algorithm) (n : Usize)
   | .Err e => ok (.Err e)
   | .Ok point => parsePoint a parse point
 
-opaque parseX448 : Slice U8 → Result (core.result.Result high.agreement.PublicKey error.Error)
-opaque encodeX448 : high.agreement.PrivateKey → Slice U8 →
-  Result (core.result.Result (Slice U8) error.Error × Slice U8)
-
-/-- Only the three NIST curves and X25519 are in the HPKE proof. -/
 def high.agreement.PublicKey.new (a : high.agreement.Algorithm) (b : Slice U8) :
     Result (core.result.Result high.agreement.PublicKey error.Error) :=
   match a with
@@ -247,7 +255,7 @@ def high.agreement.PublicKey.new (a : high.agreement.Algorithm) (b : Slice U8) :
   | .ECDH_P256 => parseNist a 65#usize mid.p256.PublicKey.decompress mid.p256.PublicKey.from_x962_uncompressed b
   | .ECDH_P384 => parseNist a 97#usize mid.p384.PublicKey.decompress mid.p384.PublicKey.from_x962_uncompressed b
   | .ECDH_P521 => parseNist a 133#usize mid.p521.PublicKey.decompress mid.p521.PublicKey.from_x962_uncompressed b
-  | .X448 => parseX448 b
+  | .X448 => high.agreement.x448_public_key a b
 
 /-- The quoted scalar callback selects the translated encoder on the key's variant. -/
 def high.agreement.PrivateKey.to_scalar (k : high.agreement.PrivateKey) : Result high.agreement.Scalar := do
@@ -259,7 +267,7 @@ def high.agreement.PrivateKey.to_scalar (k : high.agreement.PrivateKey) : Result
     | .P256 x => high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
     | .P384 x => high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
     | .P521 x => high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
-    | .X448 _ => encodeX448 k out
+    | .X448 x => high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key out
   match r with
   | .Ok b => ok b
   | .Err _ => fail .panic

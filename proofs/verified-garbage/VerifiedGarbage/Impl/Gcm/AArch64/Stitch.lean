@@ -7,7 +7,7 @@ public import VerifiedGarbage.Impl.Weave
 # AES-GCM on AArch64: counter mode and GHASH interleaved
 
 The loops that encrypt (or decrypt) and hash the text of AES-GCM eight
-blocks at a time, inline in `seal` and `open` (`Impl/AesGcm/AArch64/Stitch.lean`),
+blocks at a time, functions `seal` and `open` call (`Impl/AesGcm/AArch64/Stitch.lean`),
 for CPUs with FEAT_AES, FEAT_PMULL and FEAT_SHA3. They follow the structure
 of the "unroll8" loops of OpenSSL and AWS-LC
 (`aesv8-gcm-armv8-unroll8.pl`): the AES rounds of eight blocks woven with
@@ -32,7 +32,7 @@ The two parts use different registers and only read memory, so woven they
 run as one and then the other (`Proof/Framework/Interleave.lean`). `seal`
 encrypts batch `i + 1` while it hashes batch `i` (stored by the previous
 iteration); `open` decrypts and hashes the same batch, and stores the
-plaintext over it or, out of place, to a destination (`x15`, `outReg`).
+plaintext to a destination (`x15`), which may be the text.
 -/
 
 @[expose] public section
@@ -184,22 +184,16 @@ def encToLoop (nr : Nat) : Prog isa :=
   .seq (.ite (.zero .x .x11) (.block []) (.loop (.block step) (.nonzero .x .x11))) <|
     .block (ghPart ++ advance)
 
-/-- Where `open`'s loop stores the plaintext: over the ciphertext (`x9`), or,
-out of place (`to`), to the destination at `x15`, advanced with it. -/
-def outReg (to : Bool) : Reg := cond to .x15 .x9
-
-/-- The pointers past a batch: the destination's too, out of place, and the
-count of batches. -/
-def adv (to : Bool) : List Instr :=
-  cond to [.addImm .x .x15 .x15 128] [] ++ [.addImm .x .x9 .x9 128, .subImm .x .x11 .x11 1]
+/-- The pointers past a batch, and the count of batches. -/
+def adv : List Instr :=
+  [.addImm .x .x15 .x15 128] ++ [.addImm .x .x9 .x9 128, .subImm .x .x11 .x11 1]
 
 /-- One iteration of `open`'s loop: the batch at `x9` decrypted and hashed,
-the plaintext stored to `outReg to`. -/
-def decBody (nr : Nat) (to : Bool := false) : List Instr :=
-  parts nr 0 ++ storesAt (outReg to) 0 ++ adv to
+the plaintext stored to `x15`. -/
+def decBody (nr : Nat) : List Instr := parts nr 0 ++ storesAt .x15 0 ++ adv
 
 /-- `open`'s loop over `x11 ≥ 1` batches. -/
-def decLoop (nr : Nat) (to : Bool := false) : Prog isa := .loop (.block (decBody nr to)) (.nonzero .x .x11)
+def decLoop (nr : Nat) : Prog isa := .loop (.block (decBody nr)) (.nonzero .x .x11)
 
 /-- The loop for the number of rounds in `x22` (10, 12 or 14). -/
 def byRounds (f : Nat → Prog isa) : Prog isa :=
@@ -215,9 +209,16 @@ def sealCall : Prog isa := .call "vg_aes_gcm_seal_batches_aes_sha3" sealBuffers
 /-- Point the shared kernel's input cursor at the in-place buffer. -/
 def sealInPlace : Prog isa := .seq (.block [.addImm .x .x15 .x23 0]) sealCall
 
+/-- Decrypt and hash whole batches from x23 into x15, which the loop advances
+past them. The buffers may be identical or disjoint. -/
+def openBuffers : Prog isa := .seq (.block setup) (.seq (byRounds decLoop) (.block finish))
+
+/-- Both opening entry points call the same interleaved kernel. -/
+def openCall : Prog isa := .call "vg_aes_gcm_open_batches_aes_sha3" openBuffers
+
 /-- Decrypt and hash them: in place, or, with `to`, the plaintext to the
-destination at `x15` (which the loop advances past it). -/
+destination at `x15`. -/
 def dec (to : Bool := false) : Prog isa :=
-  .seq (.block setup) (.seq (byRounds fun nr => decLoop nr to) (.block finish))
+  cond to openCall (.seq (.block [.addImm .x .x15 .x23 0]) openCall)
 
 end VG.Impl.Gcm.AArch64.Stitch

@@ -1,5 +1,9 @@
 module
 
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+meta import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+import VerifiedGarbage.Proof.Framework.KernelRfl
+meta import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Proof.Ecdsa.X86_64.Main
 import VerifiedGarbage.Proof.Ecdsa.X86_64.Lit
 import VerifiedGarbage.Proof.P256.Point
@@ -144,18 +148,18 @@ theorem p256_ok (hI : InvSounds) : CfgOk p256 where
   nbits_le := by decide
   mask h := absurd h (by decide)
   sh := by rw [p256_sh]; decide
-  comb d h := by cases h; exact ⟨by decide, by decide, by decide⟩
+  comb d h := by cases h; exact ⟨by decide, by decide, by decide, by decide +kernel, by decide⟩
   inv _ := ⟨by decide, @hI _ p256.C.p_ne_zero Proof.P256.p_prime, InvOk.ofMod (by decide +kernel) (by decide)⟩
-  inv_n _ _ := ⟨@hI _ p256.C.n_ne_zero Proof.P256.n_prime, InvOk.ofMod (by decide +kernel) (by decide)⟩
+  inv_n _ := ⟨@hI _ p256.C.n_ne_zero Proof.P256.n_prime, InvOk.ofMod (by decide +kernel) (by decide)⟩
   window_am3 := fun _ => by unfold AM3; decide +kernel
   comb_am3 := fun _ _ => by unfold AM3; decide +kernel
   am3 := by unfold AM3; decide +kernel
   even _ := by decide
-  inverse _ := ⟨by decide, rfl⟩
 
-/-- `[k]G` is a call of `vg_p256_mul_base`, which calls no other function. -/
-theorem p256_mulBase : MulBaseOk p256 :=
-  ⟨fun _ => ⟨_, rfl, by decide, by lit_decide⟩, fun h => absurd h (by decide)⟩
+/-- `[k]G` is a call of `vg_p256_mul_base`, which calls the products
+of its last addition. -/
+theorem p256_mulBase : MulBaseOkI p256 :=
+  ⟨fun _ => ⟨_, rfl, by decide⟩, fun h => absurd h (by decide)⟩
 
 theorem p256_tbls (hL : Law Spec.P256.curve)
     (hT : CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start) :
@@ -174,22 +178,19 @@ theorem pre_of {s : State} (h : signX86_64.pre s) : Pre p256 s := by
 
 /-- The signature `code` of a curve `c` (P-256, with either multiplication) that
 the proof supports, whose precondition the contract's gives (`hpre`), never
-writing `rsp` or loading MXCSR, its calls inlined (which its literal decides). -/
-theorem sign_x86_of {c : Cfg} {code : Prog isa} (hc : CfgOk c) (hL : Law c.C) (hT : CombTbls c) (hmb : MulBaseOk c)
+loading MXCSR, its calls, nested two deep, inlined (which its literal decides). -/
+theorem sign_x86_of {c : Cfg} {code : Prog isa} (hc : CfgOk c) (hL : Law c.C) (hT : CombTbls c) (hmb : MulBaseOkI c)
     (hpre : ∀ s, signX86_64.pre s → Pre c s) (hpost : ∀ s s', SignPost c s s' → signX86_64.post s s')
-    (hcode : c.sign = code) (hsp : code.allInstrs (fun i => !Taint.clobbers i .rsp) = true)
-    (hnc : code.InlineOk = true) (hmx : code.allInstrs (fun i => !loadsMxcsr i) = true) (s : State)
+    (hcode : code.inlineAll = signI c)
+    (hnc : code.InlineOkN 2 = true) (hmx : code.allInstrs (fun i => !loadsMxcsr i) = true) (s : State)
     (hs : signX86_64.pre s) :
-    ∃ t s', Exec isa code.inline s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' := by
-  subst hcode
-  obtain ⟨t, s', he, hsv, hpost'⟩ := sign_ok hc hL hT (hpre s hs) hmb
-  have hsp : ∀ i ∈ instrs c.sign.inline, Taint.clobbers i .rsp = false := by
-    rw [← Code.allInstrs_inline, Code.allInstrs_eq, List.all_eq_true] at hsp
-    intro i hi
-    simpa using hsp i hi
-  have F := (Exec.regions he (Code.noCalls_inline hnc)).2.2
+    ∃ t s', Exec isa code.inlineAll s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' := by
+  obtain ⟨t, s', he, hsv, hpost'⟩ := sign_okI hc.toBaseCfgOk hL hT (hpre s hs) hmb
+  rw [← hcode] at he
+  have hsp := Code.clobbers_rsp_of_inlineOkN hnc
+  have F := (Exec.regions he (Code.noCalls_inlineAll hnc)).2.2
   obtain ⟨-, hwr, -, -, -, -, -, -, -, hro, hrs, -, -, -⟩ := hs
-  refine ⟨t, s', he, abiPreserved_of_exec (by rw [Code.allInstrs_inline]; exact hmx) he ⟨fun r hr => ?_, ?_⟩, hpost _ _ hpost'⟩
+  refine ⟨t, s', he, abiPreserved_of_exec (Code.allInstrs_inlineAll hmx) he ⟨fun r hr => ?_, ?_⟩, hpost _ _ hpost'⟩
   · simp only [calleeSaved, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact hsv _ (by decide)
@@ -206,13 +207,20 @@ theorem sign_x86_of {c : Cfg} {code : Prog isa} (hc : CfgOk c) (hL : Law c.C) (h
       · exact hro
       · exact hrs) (by decide)
 
+/-- `InlineOkN`, calls nested two deep (`vg_p256_mul_base` calls the
+products), checked once for every theorem that needs it. -/
+theorem sign_inlineOk : signP256.InlineOkN 2 = true := by lit_decide
+
+/-- The signature inlined at every depth is the code the proofs run. -/
+theorem sign_inlineAll : signP256.inlineAll = signI p256 := by kernel_rfl
+
 theorem sign_x86 (hL : Law Spec.P256.curve)
     (hT : CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start)
     (hI : InvSounds) (s : State)
     (hs : signX86_64.pre s) :
-    ∃ t s', Exec isa signP256.inline s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' :=
-  sign_x86_of (p256_ok hI) hL (p256_tbls hL hT) p256_mulBase (fun _ => pre_of) (fun _ _ => id) rfl (by lit_decide)
-    (by lit_decide) (by lit_decide) s hs
+    ∃ t s', Exec isa signP256.inlineAll s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' :=
+  sign_x86_of (p256_ok hI) hL (p256_tbls hL hT) p256_mulBase (fun _ => pre_of) (fun _ _ => id) sign_inlineAll
+    sign_inlineOk (by lit_decide) s hs
 
 /-- `signP256` without its displacements, as a literal of shared blocks
 (`materialize_shared`): what its constant-time check analyses
@@ -235,20 +243,20 @@ theorem sign_ct : ConstantTime isa signX86_64.pre signX86_64.pub signP256 :=
       · exact h0, fun n hn => by simp only [List.mem_singleton] at hn; subst hn; exact hsy⟩)
     rfl (by taint_decide)
 
-/-- The output is apart from the calls' return address. -/
+/-- The output is apart from the calls' return addresses. -/
 theorem post_patch (s b : State) (hv : Mem) (u : Nat → BitVec 64) (hs : signX86_64.pre s)
-    (hc : Clear (hole (s.gpr .rsp)) s) (hp : signX86_64.post s b) :
-    signX86_64.post s (b.patch (hole (s.gpr .rsp)) hv u) := by
+    (hc : Clear (holeN (s.gpr .rsp) 2) s) (hp : signX86_64.post s b) :
+    signX86_64.post s (b.patch (holeN (s.gpr .rsp) 2) hv u) := by
   have hb := Clear.wr_bytes hc (p := s.gpr .rdi) (n := 64) (by rw [hs.2.1]; simp) (by decide)
   simpa only [signX86_64, State.patch_gpr, bytesAt_patch hb] using hp
 
 /-- The function with its calls, for a caller (RFC 6979's) that keeps its
-buffers off the 8 bytes below `rsp`. -/
+buffers off the 16 bytes below `rsp`. -/
 theorem sign_call_x86 (hL : Law Spec.P256.curve)
     (hT : CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start)
-    (hI : InvSounds) (s : State) (hs : signX86_64.pre s) (hc : Clear (hole (s.gpr .rsp)) s) :
+    (hI : InvSounds) (s : State) (hs : signX86_64.pre s) (hc : Clear (holeN (s.gpr .rsp) 2) s) :
     ∃ t s', Exec isa signP256 s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' :=
-  ok_of_inline (k := signX86_64) (by lit_decide) (sign_x86 hL hT hI)
+  ok_of_inlineAll (k := signX86_64) sign_inlineOk (by decide) (sign_x86 hL hT hI)
     (fun s b hv u hs hc hp => post_patch s b hv u hs hc hp) s ⟨hs, hc⟩
 
 end VG.Proof.Ecdsa.X86_64

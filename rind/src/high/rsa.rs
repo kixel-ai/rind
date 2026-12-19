@@ -193,9 +193,7 @@ impl VerifyingKey {
             subjectPublicKey: asn1::BitString::new(pub_key_buffer),
         };
 
-        let len = spki
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so len <= output.len()"
@@ -213,16 +211,24 @@ impl VerifyingKey {
         let _entry = Entry::new_public();
 
         let mut buffer = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES + 1];
-        let public_modulus = self.0.modulus().to_bytes_asn1(&mut buffer)?;
+        #[expect(
+            clippy::question_mark,
+            reason = "Aeneas cannot translate ? on a mutable slice (UPSTREAM.md, Aeneas cannot translate several kinds of Rust)"
+        )]
+        let public_modulus = match self.0.modulus().to_bytes_asn1(&mut buffer) {
+            Ok(bytes) => bytes,
+            Err(err) => return Err(err),
+        };
         let public_exponent = self.0.e.to_be_bytes();
 
         let pub_key = pkix::RSAPublicKey {
             modulus: asn1::Integer::new(public_modulus),
             publicExponent: asn1::Integer::new(&public_exponent),
         };
-        let used = pub_key
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let used = match pub_key.encode(output, 0) {
+            Ok(used) => used,
+            Err(_) => return Err(Error::WrongLength),
+        };
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so used <= output.len()"
@@ -454,7 +460,9 @@ impl VerifyingKey {
     ) -> Result<&'a [u8], Error> {
         let _entry = Entry::new_secret();
         let k = self.0.modulus_len_bytes();
-        let ciphertext = ciphertext.get_mut(..k).ok_or(Error::WrongLength)?;
+        let Some(ciphertext) = ciphertext.get_mut(..k) else {
+            return Err(Error::WrongLength);
+        };
 
         let mut em = [0u8; rsa_pub::MAX_PUBLIC_MODULUS_BYTES];
         #[expect(
@@ -465,28 +473,11 @@ impl VerifyingKey {
         pkcs1::encode_oaep::<H>(em, &mut SystemRandom, message, label)?;
 
         // `m` is below the modulus, as EM's first octet is zero.
-        let c = ct::into_public(self.0.public_op(secret_int(em))?);
+        let m = PosInt::from_secret_bytes(em)?;
+        let c = ct::into_public(self.0.public_op(m)?);
         i2osp(&c, ciphertext)?;
         Ok(ciphertext)
     }
-}
-
-/// An integer at the width of the widest modulus.
-type RsaInt = PosInt<{ rsa_pub::MAX_PUBLIC_MODULUS_BYTES / 8 }>;
-
-/// Reads a secret big-endian value at the width of its bytes, rather than
-/// by `PosInt::from_bytes`, whose time depends on its leading zeros.
-fn secret_int(bytes: &[u8]) -> RsaInt {
-    let mut words = [0u64; rsa_pub::MAX_PUBLIC_MODULUS_BYTES / 8];
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "callers pass at most a modulus length, MAX_PUBLIC_MODULUS_BYTES = 8 words.len()"
-    )]
-    let words = &mut words[..bytes.len().div_ceil(8)];
-    for (word, bytes) in words.iter_mut().zip(bytes.rchunks(8)) {
-        *word = bytes.iter().fold(0, |w, b| w << 8 | u64::from(*b));
-    }
-    RsaInt::from_words(words).expect("no wider than the widest modulus")
 }
 
 /// An RSA private key's big-endian integers, as RFC 8017 names them.
@@ -662,7 +653,7 @@ impl SigningKey {
             exponent2: asn1::Integer::new(components.dq),
             coefficient: asn1::Integer::new(components.iqmp),
         }
-        .encode(&mut asn1::Encoder::new(output))
+        .encode(output, 0)
         .map_err(|_| Error::WrongLength)?;
 
         output.get(..used).ok_or(Error::WrongLength)
@@ -977,6 +968,9 @@ fn i2osp<const N: usize>(x: &PosInt<N>, out: &mut [u8]) -> Result<(), Error> {
     Ok(())
 }
 
+#[cfg(kani)]
+mod kani_harness;
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -1070,7 +1064,7 @@ mod tests {
             for _ in 0..8 {
                 let mut bytes = vec![0; k - 1];
                 drbg.generate(&mut bytes, b"");
-                inputs.push(secret_int(&bytes));
+                inputs.push(PosInt::from_secret_bytes(&bytes).unwrap());
             }
             for e in [3, 65537, (1 << 33) - 1, 0x1_2345_6789 | 1] {
                 let public = {
@@ -1468,7 +1462,7 @@ mod tests {
                 exponent2: dq,
                 coefficient: iqmp,
             }
-            .encode(&mut asn1::Encoder::new(&mut out))
+            .encode(&mut out, 0)
             .unwrap();
             out.truncate(len);
             out
@@ -1922,7 +1916,7 @@ mod tests {
                 modulus: asn1::Integer::new(&n),
                 publicExponent: asn1::Integer::new(&[&[0][..], e].concat()),
             }
-            .encode(&mut asn1::Encoder::new(&mut der))
+            .encode(&mut der, 0)
             .unwrap();
             let der = &der[..len];
             let want = match ok {
@@ -1965,7 +1959,7 @@ mod tests {
             modulus: asn1::Integer::new(&n),
             publicExponent: asn1::Integer::new(&[0x81]),
         }
-        .encode(&mut asn1::Encoder::new(&mut der))
+        .encode(&mut der, 0)
         .unwrap();
         assert_eq!(
             VerifyingKey::from_pkcs1_der(&der[..len]).map(|_| ()),
@@ -1993,5 +1987,83 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    // The portable backend's RSA on loongarch64, which valgrind has no port
+    // for, for `admin/ct-qemu`: loading a key's components, which checks
+    // them, then signing with PKCS #1 v1.5 and PSS and decrypting OAEP. A
+    // key's public modulus takes `pub_` paths, whose time may depend on it,
+    // so both runs load one RSA-2048 key, whose primes the extreme run
+    // swaps: q above p rather than below, with each CRT exponent and the
+    // coefficient changed with them. Its private integers are padded to one
+    // width each, as their encodings' lengths are public but may differ.
+    // `test::qemu::ct_qemu_bignum` runs the Montgomery products on extreme
+    // operands.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_rsa() {
+        use crate::low::ct_qemu;
+
+        // Without the sign byte an encoding may lead with.
+        fn pad<const N: usize>(x: &[u8]) -> [u8; N] {
+            let x = &x[x.iter().take_while(|&&b| b == 0).count()..];
+            let mut out = [0; N];
+            out[N - x.len()..].copy_from_slice(x);
+            out
+        }
+
+        let der: &[u8] = match ct_qemu::extreme() {
+            true => include_bytes!("rsa/rsa2048-q-above-p.der"),
+            false => include_bytes!("rsa/rsa2048.der"),
+        };
+        let c = private_components(der).unwrap();
+        let (d, dp, dq, qi) = (
+            pad::<256>(c.d),
+            pad::<128>(c.dp),
+            pad::<128>(c.dq),
+            pad::<128>(c.qi),
+        );
+        let (p, q) = (pad::<128>(c.p), pad::<128>(c.q));
+        // Copies of the public ones too, so each run reads them from the
+        // same addresses.
+        let (n, e) = (pad::<256>(c.n), pad::<3>(c.e));
+        let components = Components {
+            n: &n,
+            e: &e,
+            d: &d,
+            p: &p,
+            q: &q,
+            dp: &dp,
+            dq: &dq,
+            qi: &qi,
+        };
+        let key = ct_qemu::traced(|| SigningKey::from_components(&components).unwrap());
+        assert_eq!(key.prime_bits(), [1024, 1024]);
+
+        // Random salts and OAEP seeds would differ between the runs, and
+        // their encodings' leading zeros take public paths, so the PSS salt
+        // is empty and the OAEP seed fixed.
+        let mut em = [0; 256];
+        pkcs1::encode_oaep::<hash::Sha256>(
+            &mut em,
+            &mut SliceRandomSource(&[7; 32]),
+            &[1; 40],
+            b"label",
+        )
+        .unwrap();
+        let m = PosInt::from_secret_bytes(&em).unwrap();
+        let c = key.public_key().0.public_op(m).unwrap();
+        let mut ciphertext = [0; 256];
+        i2osp(&ct::into_public(c), &mut ciphertext).unwrap();
+        let mut out = [0; 256];
+        ct_qemu::traced(|| {
+            key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
+            key.sign_pss_sha256(PssSalt::Len(0), &mut out, b"message")
+                .unwrap();
+            key.decrypt_oaep::<hash::Sha256>(&mut out, &ciphertext, b"label")
+                .unwrap()
+                .len()
+        });
     }
 }

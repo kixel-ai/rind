@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Weierstrass.X86_64
+public import VerifiedGarbage.Impl.X86_64Parts
 
 /-!
 # Short Weierstrass curves on x86-64: inversion by divsteps
@@ -133,7 +134,7 @@ def pchunk (t n : Nat) (first last : Bool) : List Instr :=
 
 /-- `d = 0 - (src >> 63)`, the mask of `src`'s sign, through `rax`. -/
 def maskOf (d src : Reg) : List Instr :=
-  [.mov d (.reg src), .shift .shr d 63, .mov32 .rax (.imm 0), .alu .sub .rax (.reg d), .mov d (.reg .rax)]
+  [.mov d (.reg src), .shift .shr d 63, .alu32 .xor .rax (.reg .rax), .alu .sub .rax (.reg d), .mov d (.reg .rax)]
 
 /-- `[dst] = [src] & m` (`k` words), through `r8`. -/
 def maskCopy (m : Reg) (dst src : Nat) : Nat → List Instr
@@ -152,13 +153,13 @@ whose low word is the column's. -/
 
 /-- `a = |w|` and `[sl]` the mask of `w`'s sign, through `rax` and `rdx`. -/
 def absMask (w a : Reg) (sl : Nat) : List Instr :=
-  [.mov .rax (.reg w), .shift .shr .rax 63, .mov32 .rdx (.imm 0), .alu .sub .rdx (.reg .rax),
+  [.mov .rax (.reg w), .shift .shr .rax 63, .alu32 .xor .rdx (.reg .rdx), .alu .sub .rdx (.reg .rax),
     .store (sc sl) .rdx, .mov a (.reg w), .alu .xor a (.reg .rdx), .alu .sub a (.reg .rdx)]
 
 /-- The accumulator's start: `r8 = (|w| & [U]) + (|w'| & [U + 8])`, `r13 = 0`. -/
 def linInit (U : Nat) : List Instr :=
   [.mov .r8 (.reg .rcx), .alu .and .r8 (.mem (sc U)), .mov .rax (.reg .rbp), .alu .and .rax (.mem (sc (U + 8))),
-    .alu .add .r8 (.reg .rax), .mov32 .r13 (.imm 0)]
+    .alu .add .r8 (.reg .rax), .alu32 .xor .r13 (.reg .r13)]
 
 /-- `r8, r13 += m · ([x] ⊕ [sl])`. -/
 def linTerm (m : Reg) (x sl : Nat) : List Instr :=
@@ -170,7 +171,7 @@ def linTermTop (m : Reg) (sl : Nat) : List Instr :=
   [.mov .rax (.mem (sc sl)), .mul m, .alu .add .r8 (.reg .rax), .alu .adc .r13 (.reg .rdx)]
 
 /-- `[T] = r8`, and the accumulator shifted down a word. -/
-def linOut (T : Nat) : List Instr := [.store (sc T) .r8, .mov .r8 (.reg .r13), .mov32 .r13 (.imm 0)]
+def linOut (T : Nat) : List Instr := [.store (sc T) .r8, .mov .r8 (.reg .r13), .alu32 .xor .r13 (.reg .r13)]
 
 /-- Column `i`. -/
 def linCol (T x y U i : Nat) : List Instr :=
@@ -226,7 +227,7 @@ def carry2 (d : Nat) : List Instr :=
     .mov .r8 (.mem (sc (d + 8))), .alu .adc .r8 (.imm 0), .store (sc (d + 8)) .r8]
 
 /-- `[U + 8 n] = 0`, through `r8`. -/
-def zeroTop (U n : Nat) : List Instr := [.mov32 .r8 (.imm 0), .store (sc (U + 8 * n)) .r8]
+def zeroTop (U n : Nat) : List Instr := [.alu32 .xor .r8 (.reg .r8), .store (sc (U + 8 * n)) .r8]
 
 /-- `[t + 8] += p` (`n + 1` words) if it is negative: `p` masked by its sign
 copied to `[U]` (whose top word is zero). -/
@@ -329,6 +330,14 @@ def batchEnd : List Instr := [.alu .sub .r14 (.imm 1)]
 /-- A batch. -/
 def batch : Prog isa := .block (P.words ++ P.fgUpdate ++ P.abUpdate ++ batchEnd)
 
+/-- The end of an inversion that is not shared, but for its product. -/
+def finishHead : List Instr :=
+  normC P.M (P.sA - 8) P.sNG ++ [.mov .rdx (.mem (sc P.sF))] ++ maskOf .rcx .rdx ++
+  ((List.range P.M.n).flatMap fun i =>
+    [.movImm64 .rax (BitVec.ofNat 64 (P.C >>> (64 * i))), .movImm64 .rdx (BitVec.ofNat 64 (P.Cn >>> (64 * i))),
+      .alu .xor .rdx (.reg .rax), .alu .and .rdx (.reg .rcx), .alu .xor .rax (.reg .rdx),
+      .store (sc (P.sC + 8 * i)) .rax])
+
 /-- The end: `a` into `[0, p)` (`g'` the masked operand); `f = ±1`; `[C] = C` if
 `f > 0`, else `Cn = p - C`, and `acc = a [C] / R`. A seeded inversion's `a`
 is already the result up to the sign of `f`: `acc = p - a`, then `a` selected
@@ -340,18 +349,13 @@ def finish : List Instr :=
     normC P.M (P.sA - 8) P.sNG ++ [.mov .rdx (.mem (sc (P.sF + 8 * P.M.n)))] ++ maskOf .rcx .rdx ++
     chainW .sub .sbb P.M.n P.acc P.M.mo P.sA ++ [.mov .rax (.reg .rcx)] ++ selectsW P.M.n P.sA P.acc
   | none =>
-  normC P.M (P.sA - 8) P.sNG ++ [.mov .rdx (.mem (sc P.sF))] ++ maskOf .rcx .rdx ++
-  ((List.range P.M.n).flatMap fun i =>
-    [.movImm64 .rax (BitVec.ofNat 64 (P.C >>> (64 * i))), .movImm64 .rdx (BitVec.ofNat 64 (P.Cn >>> (64 * i))),
-      .alu .xor .rdx (.reg .rax), .alu .and .rdx (.reg .rcx), .alu .xor .rax (.reg .rdx),
-      .store (sc (P.sC + 8 * i)) .rax]) ++
-  Mont.X86_64.mul P.M P.acc P.sA P.sC
+  P.finishHead ++ Mont.X86_64.mul P.M P.acc P.sA P.sC
 
-/-- The inversion modulo `m` (`n ≤ 9` words): `10` batches for up to 256
-bits, `15` for 384 and `23` for 576 (`590`, `885` and `1357` divsteps), and
-`C = 2^(5 B) R³ mod m`. -/
+/-- The inversion modulo `m` (`n ≤ 8` words, or `m ≤ 2^521`): `10` batches for up to 256
+bits, `13` for 320, `15` for 384, `20` for 512 and `21` for 521 (`Proof/Divstep/Iter.lean`'s
+`divsteps_words`), and `C = 2^(5 B) R³ mod m`. -/
 def ofMod (M : Mod) (acc base tbl m : Nat) : InvCfg :=
-  let B := if M.n ≤ 4 then 10 else if M.n ≤ 6 then 15 else 23
+  let B := if M.n ≤ 4 then 10 else if M.n ≤ 5 then 13 else if M.n ≤ 6 then 15 else if M.n ≤ 8 then 20 else 21
   let C := 2 ^ (5 * B) * (2 ^ (64 * M.n)) ^ 3 % m
   { M, acc, base, tbl, B, C, Cn := m - C }
 
@@ -367,6 +371,42 @@ def ofModS (M : Mod) (acc base tbl m sd md : Nat) : InvCfg :=
 /-- `[acc] = [base]^(p - 2)`. -/
 def inv : Prog isa :=
   .seq (.block P.init) (.seq (.loop P.batch .ne) (.block P.finish))
+
+/-! ### In parts
+
+The parts of a batch that a curve's inversions modulo `p` and `n` both run
+are functions: the divsteps of a chunk, the same for every curve, and the
+updates but the Montgomery reductions. -/
+
+/-- The steps of `pstepsCode n` after the first 14. -/
+def pstepsRest (n : Nat) : List Instr :=
+  ((List.range n).drop 14).flatMap (fun j => pstepCode j (gReg j) (gReg (j + 1))) ++
+    (if n % 2 = 1 then [.mov .r13 (.reg .rax)] else [])
+
+/-- `pchunk`, its first 14 divsteps `vg_divsteps14`. -/
+def chunkParts (t n : Nat) (first last : Bool) : List Part :=
+  [.code (pset t), .fn "vg_divsteps14" (pstepsCode 14), .code (pstepsRest n ++ pext ++
+    (if last then [] else plow n t) ++ (if first then pfirst else pcomp (t + 16)))]
+
+/-- A batch's parts, the functions of `curve`'s inversions. -/
+def batchParts (curve : String) : List Part :=
+  [.code P.batchStart] ++ chunkParts P.sT 15 true false ++ chunkParts P.sT 15 false false ++
+  chunkParts P.sT 15 false false ++ chunkParts P.sT 14 false true ++
+  [.code [.alu .xor .rbx (.imm (-1))],
+    .fn s!"vg_{curve}_inv_fg" (P.fgUpdate ++ linR .r9 .r10 P.sT P.sA P.sB P.sU P.L P.L),
+    .code (mredS P.M P.sNF P.sT P.seed.isSome),
+    .fn s!"vg_{curve}_inv_ab" (linR .r11 .r12 P.sT P.sA P.sB P.sU P.L P.L),
+    .code (mredS P.M P.sB P.sT P.seed.isSome ++ copy P.L P.sA P.sNF ++ batchEnd)]
+
+/-- `finish`, its product a call of `M`'s function, if any. -/
+def finishProg : Prog isa :=
+  match P.seed with
+  | some _ => .block P.finish
+  | none => callParts (.code P.finishHead :: mulParts P.M P.acc P.sA P.sC)
+
+/-- `inv`, its batches in parts (`batchParts`), its last product as `finishProg` has it. -/
+def invParts (curve : String) : Prog isa :=
+  .seq (.block P.init) (.seq (.loop (callParts (P.batchParts curve)) .ne) P.finishProg)
 
 end InvCfg
 

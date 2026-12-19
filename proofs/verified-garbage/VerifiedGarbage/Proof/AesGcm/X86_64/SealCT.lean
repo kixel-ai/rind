@@ -186,10 +186,6 @@ theorem sealM_rel (v : GcmImpl) {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) {s
     fun C C' X X' hNp hnl hal hR hNp' hnl' hal' hR' =>
       sealRun_rel v B C C' X X' hNp hnl hal hR hNp' hnl' hal' hR')
 
-theorem sealM_ct (v : GcmImpl) {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    ConstantTime isa (Proof.AesGcm.sealX86_64M M).pre Proof.AesGcm.sealX86_64.pub («seal» (v.withBlk B)) :=
-  ct_of_rel fun _ _ hp hp' hq => sealM_rel v B hp hp' hq
-
 theorem seal_ct (v : GcmImpl) :
     ConstantTime isa Proof.AesGcm.sealX86_64.pre Proof.AesGcm.sealX86_64.pub («seal» v.callees) :=
   ct_of_rel fun _ _ hp hp' hq => sealM_rel v v.blkB ⟨hp, trivial⟩ ⟨hp', trivial⟩ hq

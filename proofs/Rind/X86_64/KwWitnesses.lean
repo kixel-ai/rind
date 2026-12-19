@@ -5,7 +5,7 @@ public import Rind.X86_64.AesKw
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.x86_64.witness
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 private theorem maxBuffer : 32 ≤ Usize.max := by

@@ -244,15 +244,11 @@ theorem wp_strq {s : State} {t : VReg} {n : Reg} {off : Nat} {Q : State → Prop
 /-- `r = v`, keeping the vector registers. -/
 theorem const64v_ok (s : State) (r : Reg) (v : BitVec 64) :
     WP isa (.block (const64 r v)) s fun t => t.gpr r = v ∧ Keeps [r] s t ∧ t.v = s.v := by
-  apply WP.of_runBlock
-  simp only [const64, runBlock_cons, runStep_some, runBlock_nil, exec, read_x,
-    show 16 * 0 < Size.x.bits from by decide, show 16 * 1 < Size.x.bits from by decide,
-    show 16 * 2 < Size.x.bits from by decide, show 16 * 3 < Size.x.bits from by decide,
-    ite_true, RegUpd.gpr_write_self, BitVec.setWidth_eq, Option.some.injEq, exists_eq_left']
-  refine ⟨movz_movk64' v, ⟨?_, rfl, rfl, rfl, rfl⟩, rfl⟩
-  intro r' hr
-  obtain h : r' ≠ r := by simpa only [List.mem_singleton] using hr
-  simp only [RegUpd.gpr_write_of_ne _ _ _ h]
+  refine WP.mono (VG.Proof.Mont.AArch64.const64_run s r v) fun t e => ?_
+  subst e
+  refine ⟨RegUpd.gpr_write_self _ _ _ _, ⟨fun q hq => ?_, rfl, rfl, rfl, rfl⟩, rfl⟩
+  simp only [List.mem_singleton] at hq
+  exact RegUpd.gpr_write_of_ne _ _ _ hq
 
 /-! ## What the vector code keeps -/
 

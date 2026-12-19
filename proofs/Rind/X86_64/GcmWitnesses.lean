@@ -2,11 +2,12 @@ module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.AesGcmApi
 public import Rind.X86_64.GcmKey
+public import Rind.X86_64.GcmSealer
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.x86_64.witness
-open rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.symmetric
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 private abbrev key := bvs (bytes 16#usize).val
@@ -35,6 +36,9 @@ private theorem keyReady (h : RunsClmulAesGcm) : ∃ k, KeyReady .AES_128 key k 
 
 theorem aesGcmNew (h : RunsClmulAesGcm) : hypotheses_of% aes_gcm_new :=
   ⟨Or.inr (Or.inl h), .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩
+
+theorem aesGcmSealer (h : RunsClmulAesGcm) : hypotheses_of% aes_gcm_sealer :=
+  ⟨Or.inr (Or.inl h), .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, nonce, data, [data], trivial⟩
 
 theorem aesGcmSeal (h : RunsClmulAesGcm) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady h

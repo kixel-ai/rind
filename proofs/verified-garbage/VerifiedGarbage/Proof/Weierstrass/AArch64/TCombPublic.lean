@@ -24,10 +24,10 @@ open VG.Proof.Mont.AArch64 VG.Proof.Mont VG.Proof.Weierstrass
 open VG.Proof.Ed25519.AArch64 (Keeps Keeps.trans Keeps.mono read_x)
 
 /-- A scalar load from the selected entry. -/
-theorem direct_load {s : State} {p : Addr} {o : Nat}
-    (hp : s.gpr .x16 = p) (ho : o % 8 = 0 ∧ o < 32768)
+theorem direct_load {s : State} {p : Addr} {o : Nat} {r : Reg}
+    (hp : s.gpr r = p) (ho : o % 8 = 0 ∧ o < 32768)
     (hr : InRegions (s.rd ++ s.wr) (p + BitVec.ofNat 64 o) 8) :
-    WP isa (.block [.ldr .x .x4 .x16 o]) s fun t =>
+    WP isa (.block [.ldr .x .x4 r o]) s fun t =>
       t.gpr .x4 = word s.mem p o ∧ Keeps [.x4] s t ∧ t.c = s.c := by
   apply WP.of_runBlock
   simp only [runBlock_cons, runBlock_nil, runStep_some, exec, addr, Size.bytes, ho,

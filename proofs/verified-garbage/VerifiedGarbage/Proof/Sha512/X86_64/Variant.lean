@@ -785,7 +785,7 @@ theorem start_ok (s : State) (A₀ A₁ B₀ B₁ : Nat → Word)
     (hinB : ∀ j < 4, InRegions (s.rd ++ s.wr) (s.gpr .rdx + BitVec.ofInt 64 ((16 * j : Nat) : Int)) 16)
     (hA : ∀ j < 4, s.mem.readW (s.gpr .rdi + BitVec.ofInt 64 ((16 * j : Nat) : Int)) 128 = A₁ j ++ A₀ j)
     (hB : ∀ j < 4, s.mem.readW (s.gpr .rdx + BitVec.ofInt 64 ((16 * j : Nat) : Int)) 128 = B₁ j ++ B₀ j) :
-    WP isa (.block (const mB bswapMask ++ loadState ++ ([.leaSym .rax kSym, .mov .r9 (.imm 0)] : List Instr))) s
+    WP isa (.block (const mB bswapMask ++ loadState ++ ([.leaSym .rax kSym, .alu32 .xor .r9 (.reg .r9)] : List Instr))) s
       fun s' =>
       (s'.xmm .xmm0 = B₀ 0 ++ A₀ 0 ∧ s'.xmm .xmm1 = B₁ 0 ++ A₁ 0 ∧ s'.xmm .xmm2 = B₀ 1 ++ A₀ 1 ∧
         s'.xmm .xmm3 = B₁ 1 ++ A₁ 1 ∧ s'.xmm .xmm4 = B₀ 2 ++ A₀ 2 ∧ s'.xmm .xmm5 = B₁ 2 ++ A₁ 2 ∧
@@ -799,7 +799,9 @@ theorem start_ok (s : State) (A₀ A₁ B₀ B₁ : Nat → Word)
   apply WP.of_runBlock
   simp only [const, loadState_eq, List.cons_append, List.nil_append, mB, w1]
   simp only [reduceCtorEq, ↓reduceIte, runBlock_cons, runStep_some, runBlock_nil, reduceExec, reduceVOpExec, isa,
-    readSrc, State.load128, State.ea, State.lane, at_, RegUpd.xmm_setV, RegUpd.ymmHi_setV_256, RegUpd.ymmHi_setV_128,
+    readSrc32, execAlu32, BitVec.xor_self, State.setReg32, Option.bind_some, RegUpd.xmm_arithFlags,
+    RegUpd.gpr_arithFlags, RegUpd.ymmHi_arithFlags, RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags,
+    State.load128, State.ea, State.lane, at_, RegUpd.xmm_setV, RegUpd.ymmHi_setV_256, RegUpd.ymmHi_setV_128,
     RegUpd.gpr_setV, RegUpd.mem_setV, RegUpd.rd_setV, RegUpd.wr_setV, RegUpd.gpr_setReg, RegUpd.mem_setReg,
     RegUpd.rd_setReg, RegUpd.wr_setReg, RegUpd.xmm_setReg, RegUpd.ymmHi_setReg,
     a0, a1, a2, a3, b0, b1, b2, b3, i0, i1, i2, i3, j0, j1, j2, j3, punpckl_eq, punpckh_eq,

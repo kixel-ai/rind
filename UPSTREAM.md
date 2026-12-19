@@ -30,24 +30,11 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### nanoda
 
 - **Breaks:** `leanprover/lean4:v4.36.0`, which `proofs/lean-toolchain` pins, ships `nanoda_bin` 0.4.17 (`4c544ed4099c8227f07d5de77ad1e69fb0740a27`). Each checking worker gets Rust's default stack, about 2 MiB, and the configuration has no stack setting, so several groups of rind's declarations overflow it. It also unfolds a proof after the two sides' types already differ, which is the behavior [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44) reports, and `rind.aarch64.chacha20poly1305asm.sflags_flagsAdd` (`proofs/Rind/Aarch64/ChaCha20Poly1305Hash.lean`) then exceeds the 8 GB cap on one step.
-- **Fork:** [kixel-ai/nanoda](https://github.com/kixel-ai/nanoda), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's change over upstream's base, and `flake.nix` pins that branch's head by revision and hash. The `prove` dev shell builds it, and `admin/external-kernels` runs that binary on every group. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).
+- **Fork:** [kixel-ai/nanoda](https://github.com/kixel-ai/nanoda), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's change over upstream's base, and `flake.nix` pins that branch's head by revision and hash. The weekly `admin/prove external-kernels` builds `.#nanoda` on demand unless `RIND_NANODA_BIN` names the binary. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).
 - **Changes:** listed in [its `RIND.md`](https://github.com/kixel-ai/nanoda/blob/rind/7aa17cf/RIND.md), one commit each. The base is upstream's 0.4.33 (`7aa17cf6d5aca6a298db935f5a317076db2d1e25`), which stops when two proofs have different types and takes `stack_size_bytes`. `admin/external-kernels` passes 256 MiB, since x86_64's ML-DSA sign and verify roots overflow 128 MiB. rind's one change compares a closed `Nat.succ a` with a numeral or zero without reducing `a`: upstream reduces it, and on `rind.x86_64.mulx4x.sub_ok` (`proofs/Rind/X86_64/Mulx4xTail.lean`) that peels a literal near 2^63 one successor at a time, overflowing any stack that fits the cap.
 - **Reported:** [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44), which upstream closed in this revision. The stack setting is upstream's too. The `Nat.succ` comparison is not reported; it needs the maintainer's approval to post, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
 - **Offered:** no. The stack and proof-type fixes are already on upstream's master; offering rind's `Nat.succ` change needs the maintainer's approval.
 - **Goes when:** the Lean toolchain rind pins bundles a `nanoda_bin` that checks every group inside the cap, `rind.x86_64.mulx4x.sub_ok` included, and `admin/external-kernels` calls that binary.
-
-### con-ron
-
-- **Verified replay:** the pinned fork's `nat_op_deps` needs `Nat.mul` to certify `Nat.land` even when the proof itself never uses multiplication. `admin/external-kernels` exports `Nat.mul` before the roots. In the `prove` shell, `leanexport Init -- Nat.land > land.ndjson` followed by `"$RIND_CON_RON_BIN" --verified land.ndjson` reproduces the rejection seen on [an Armv7 SHA-512 equation](https://github.com/kixel-ai/rind/pull/1448). Drop the extra root when that isolated export, `ExternalKernelFixture` and Armv7 MD5 all pass without it.
-- **VG proofs:** the fork overflows its stack checking x86_64 AES-CTR and Ed25519 and the AArch64 RSA workspace proof. The [importer patches](/proofs/verified-garbage/RIND.md) keep unrelated state fields folded and rewrite field powers explicitly. Drop each patch when the original proofs pass verified replay.
-- **Reported:** neither replay issue from [kixel-ai/rind#1994](https://github.com/kixel-ai/rind/pull/1994) has been reported to the upstream project. Posting there requires maintainer approval.
-
-- **Breaks:** the `con-ron` that `leanprover/lean4:v4.36.0` bundles, which `proofs/lean-toolchain` pins, was built from a September 2026 revision of upstream, before its checker's loops got 2^62 fuel. On the first batch of the kernel replay's group 1 it exits 3 with `fuel exhausted: whnfCore [at thm curve25519.Ristretto.mapRepField_equation, fold position 47141] (--verified)`, and it has no fuel setting.
-- **Fork:** [kixel-ai/con-ron](https://github.com/kixel-ai/con-ron), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's changes over upstream's base, and `flake.nix` pins that branch's head by revision and hash; the fetch leaves out upstream's Aeneas submodule, which only upstream's proof build reads. The `prove` dev shell builds its `con-ron`, and `admin/external-kernels` runs that binary on every group, with rind's `--permitted-axioms`. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).
-- **Changes:** listed in [its `RIND.md`](https://github.com/kixel-ai/con-ron/blob/rind/27711c4/RIND.md), one commit each. The base is upstream's master of 2026-12-08 (`27711c4d1d27fbde2db91f499705f6bb8f504dde`), which accepts that batch in 9.5 s and 0.5 GB. Upstream declines every axiom beyond Lean's own, so it could not check an export resting on rind's pinned upstream axioms. rind's changes add `--permitted-axioms=FILE`, which installs the axioms the file names after checking their types, as `nanoda_bin`'s `permitted_axioms` does (any other axiom still declines), and turn `code_points_from`'s per-character recursion into a loop: on `bv_decide`'s multi-megabyte certificate strings, which upstream's checker never reached since it declines their axioms, the recursion overflowed a 1 GiB stack.
-- **Reported:** no. Upstream's master no longer exhausts its fuel there. Neither a request for a permitted-axioms mode nor the recursion is filed; it needs the maintainer's approval to post, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
-- **Offered:** no. The fuel fix is already upstream's; offering `--permitted-axioms` or the loop needs the maintainer's approval.
-- **Goes when:** the Lean toolchain rind pins bundles a `con-ron` that checks every group, its pinned axioms included, and `admin/external-kernels` calls that binary.
 
 ### Charon and Aeneas
 
@@ -153,7 +140,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** valgrind passes `AT_HWCAP2` only to ppc64 programs (3.22 through 3.28), so the armv7 build never sees its ARMv8 crypto extension; on aarch64 it hides SHA3, which rind's SHA-512 instructions path also requires, and DIT, passing the SHA-512 bit alone. ctgrind never reaches the code that uses them, and so checks aarch64 with DIT clear.
 - **Reproduce:** `getauxval(AT_HWCAP2)` is nonzero natively and zero under an armhf valgrind on an arm64 host.
-- **Workaround:** `admin/ct-qemu` and `admin/ct-qemu-plugin.c` compare qemu traces of those paths for two secrets, through the `ct_qemu` tests (`rind/src/low/arm/ct_qemu.rs`), in `ctgrind.yml`'s `armv7-qemu` and `aarch64-qemu` jobs; `enables_dit_whenever_the_os_reports_it`, whose child process runs natively and finds the DIT valgrind hides, is ignored under ctgrind.
+- **Workaround:** `admin/ct-qemu` and `admin/ct-qemu-plugin.c` compare qemu traces of those paths for two secrets, through the `ct_qemu` tests (`rind/src/low/ct_qemu.rs`), in `ctgrind.yml`'s `armv7-qemu` and `aarch64-qemu` jobs; `enables_dit_whenever_the_os_reports_it`, whose child process runs natively and finds the DIT valgrind hides, is ignored under ctgrind.
 - **Reported:** the aarch64 SHA3 half is [KDE bug 529084](https://bugs.kde.org/show_bug.cgi?id=529084); valgrind decodes EOR3 since 3.28.0 but not RAX1, XAR, or BCAX. None found for `AT_HWCAP2` on 32-bit ARM or for DIT.
 - **Goes when:** valgrind passes `AT_HWCAP2` on ARM and runs SHA3 on aarch64.
 
@@ -248,9 +235,9 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** valgrind (through 3.27) does not run on loongarch64, so `admin/ctgrind` cannot check the portable backend built for it.
 - **Reproduce:** valgrind 3.27.1's source has no LoongArch guest: `VEX/priv/guest_*_toIR.c` covers x86, amd64, ppc, arm, arm64, s390, mips, nanomips, and riscv64.
-- **Workaround:** none yet: [ct-loongarch64](/quest/m2/confidence/ct-loongarch64.md) plans a trace check under qemu, as `admin/ct-qemu`'s.
+- **Workaround:** `admin/ct-qemu --target loongarch64-unknown-linux-gnu` compares qemu-loongarch64 traces of the portable backend's `ct_qemu` tests for two secrets, in `ctgrind.yml`'s `loongarch64-qemu` job; unlike valgrind, it checks only the calls those tests mark, and misses a branch both secrets steer the same way.
 - **Reported:** no.
-- **Goes when:** valgrind merges a LoongArch port; then loongarch64 joins `ctgrind.yml`'s `portable-targets`.
+- **Goes when:** valgrind merges a LoongArch port; then loongarch64 joins `ctgrind.yml`'s `portable-targets` in place of `loongarch64-qemu`.
 
 ### BINSEC cannot decode much of what rind runs
 
@@ -263,7 +250,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** BINSEC 0.11.3, with unisim_archisec 0.0.14's decoders, stops with `uninterpreted` at these instructions rind's code or glibc runs: on x86_64, `stc` (`f9`), `clc` (`f8`), `movmskps` and VEX `vmovmskps`, `vpermpd` (VEX.256.W1 0F3A 01), from a register or memory, `vmovshdup` (VEX F3 0F 16), and at `opt-level = "z"` `vbroadcastf128` (VEX.256 0F38 1A), `vextractps` to memory (VEX.128 0F3A 17), and with fat LTO `vextractf128` to a register (VEX.256 0F3A 19), `stmxcsr` and `ldmxcsr` (0F AE /3 and /2, which Intel's MXCSR mitigation runs on a CPU that needs it), and the `syscall` in glibc's `mprotect`; on aarch64, `mrs xN, tpidr_el0` (glibc's `malloc`), `tbl` with one to four table registers (8B and 16B), `cnt` (8B and 16B), and `umaxp` (2S and 4S).
 - **Reproduce:** `admin/ct-binsec` with `STUBS` emptied stops at the first one its harnesses reach, such as `stc` in `ct_binsec_ecdh_p521` on x86_64 or `tbl` in `ct_binsec_aes` on aarch64; with `CARGO_PROFILE_RELEASE_OPT_LEVEL=z`, `vpermpd` from memory in `ct_binsec_argon2` and `vbroadcastf128` in `ct_binsec_chacha20`. Removing just `umaxp` stops `ct_binsec_mldsa_87` at `umaxp v0.2s, v0.2s, v0.2s` on aarch64.
-- **Workaround:** `admin/ct-binsec`'s `STUBS` gives each its effect in BINSEC's script language, generated per encoding from objdump's disassembly of the test binary and glibc, since `replace opcode` matches exact bytes; `tbl`, a constant-time table lookup, becomes a shift of the whole table, which needs no branch; `umaxp` selects each unsigned pairwise maximum with a conditional expression so checkct still tracks branches on the result; `stmxcsr` stores MXCSR's default, and `ldmxcsr` does nothing, since BINSEC models no floating-point state. Its script makes `mprotect` succeed without its system call.
+- **Workaround:** `admin/ct-binsec`'s `STUBS` gives each its effect in BINSEC's script language from objdump's disassembly of the test binary and glibc: position-independent encodings use `replace opcode` (which matches exact bytes), while RIP-relative memory operands (such as `opt-level = "z"`'s `vbroadcastf128` in ChaCha20) use per-site `replace <addr> by ... jump at <next> end` stubs resolved against each image's loaded base address; `tbl`, a constant-time table lookup, becomes a shift of the whole table, which needs no branch; `umaxp` selects each unsigned pairwise maximum with a conditional expression so checkct still tracks branches on the result; `stmxcsr` stores MXCSR's default, and `ldmxcsr` does nothing, since BINSEC models no floating-point state. Its script makes `mprotect` succeed without its system call.
 - **Reported:** [binsec/binsec#72](https://github.com/binsec/binsec/issues/72) for `cnt`, which BINSEC decodes but lifts to an operator its own parser rejects; the rest are feature requests, which rind does not file (AGENTS.md).
 - **Goes when:** a BINSEC release decodes them, or `replace opcode` matches an encoding by mask, so one stub covers every encoding of an instruction. `binsec -isa amd64 -disasm-decode <hex>` (`-isa aarch64` with the bytes in memory order) shows whether a release decodes an encoding without a harness.
 
@@ -300,6 +287,13 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ## Proofs
 
+### con-leche export order and axioms
+
+- **Breaks:** [con-leche](https://github.com/leanprover/con-leche/tree/442df7edad19516790536bd8b7d495c2ad08b884) declines the private `clean` theorem at `Nat.land` when exported alone. It also declines reviewed pins and real `bv_decide` axioms. [Fixture probes and reproduction](/admin/kernel-bench/README.md).
+- **Workaround:** `admin/external-kernels` exports `Nat.ble Nat.sub Nat.mul` before every batch, including the clean fixture and isolated equation lemmas such as the Armv7 SHA-512 `Algorithm.hash.match_1.eq_7`. Both kernels receive the same export whenever it uses only standard axioms. The audit and nanoda cover all exports.
+- **Reported:** no. The axiom restriction is intentional and reporting the ordering issue outside the organization needs approval.
+- **Goes when:** the standalone clean and SHA-512 exports pass without the extra roots. Extend coverage to nonstandard axioms only once the checker supports them and the positive and negative pin controls pass.
+
 ### Sail Lean output and tuple assignments
 
 - **Breaks:** Sail 0.20.3's split Lean output aborts with `Invalid_argument("List.combine")` on the pilot. In single-file output, assigning the pair from `AddWithCarry` to local variables translates to a nested `let _ : Unit`, leaving both the result and flags undefined. The same loss affects the masks from `DecodeBitMasks`, the lane and saturation flag from `SignedSatQ`, CCMP’s flags, UMOV’s lane size and MOVI’s operation. Reproduce with `admin/sail-snapshot` by omitting `--lean-single-file` or the binding rewrites in `admin/import-sail`, respectively.
@@ -309,9 +303,11 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### Aeneas cannot translate several kinds of Rust
 
+- **Streaming Poly1305.** In the ChaCha20 pass, using `array.map(u64::from)` in `mul26` fails in `SymbolicToPureTypes.ml:411` and matching the result of `rem.split_first_chunk::<64>()` fails in `InterpAbs.ml:985`. A mutable first argument to the kernel closure gives `FnOnce` a unit result while its caller expects the updated lanes too. Explicit widening, `as_chunks` on the remainder and passing the lanes by value keep the generic driver translatable. The SIMD intrinsics stay in the quoted model. No upstream report for these three translation failures.
 - **x86_64 AES:** The SSE2 mask transmute and unaligned loads and stores use the quote-checked `Rind/X86_64/AesNohwModel.lean`. Aeneas lacks a library model of `RangeToInclusive` slice indexing, so `decrypt_batch` uses the same exclusive end as the key schedule.
-- **Reproduce the loop failures:** In `admin/prove`'s x86_64 symmetric pass, remove the `aes_nohw::_::cbc_decrypt_blocks` exclusion and run `admin/prove lean Rind.X86_64.AesNohwCbc`. The mutable chunk loop stops in `InterpBorrows.ml`. Removing the `aes_gcm::composed` exclusion separately generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`. The CBC loops also need [zipped iterators](https://github.com/AeneasVerif/aeneas/issues/1053).
+- **Reproduce the loop failures:** In `admin/prove`'s x86_64 `Aes` pass, remove the `aes_nohw::_::cbc_decrypt_blocks` exclusion and run `admin/prove lean Rind.X86_64.AesNohwCbc`. The mutable chunk loop stops in `InterpBorrows.ml`. Removing the `aes_gcm::composed` exclusion separately generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`. The CBC loops also need [zipped iterators](https://github.com/AeneasVerif/aeneas/issues/1053).
 - **x86_64 workaround:** The indexed CBC loops and a single-stride GCM loop translate but regress at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesNohwCbcModel.lean` and `AesGcmModel.lean` quote the retained loops and call translated AES and CTR. In the indexed decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
+- **RSA:** In `VerifyingKey::to_pkcs1_der`, `?` on `Result<&mut [u8], Error>` translates to a pair pattern on the single result of `Try::branch`. An explicit match preserves the borrow. In `divide_exact_odd`, the inner subtraction loop hits the same loan join at `InterpMatchCtxs.ml:420` as CBC. `sub_masked` gives it a fresh borrow.
 - **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
 - **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In the 32-bit P-256 and P-384 backends, fixed loops avoid zipped borrows. Each curve's product and order reduction share a multiply-add loop so the translator sees the same carry step at every word. In `mid/p384.rs`, `public_precomp_w5` copies each row by index because Aeneas cannot join the loop contexts of `as_chunks_mut::<18>().0.iter_mut().zip(r)`. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
 - **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
@@ -341,10 +337,11 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Aeneas cannot translate an auto trait's built-in impl
 
 - **Breaks:** a trait with `UnwindSafe` or `RefUnwindSafe` among its supertraits needs that auto trait's built-in impl wherever the translation instantiates it at a concrete type, and Aeneas stops there with ``Unhandled `BuiltinOrAuto` for trait``; `Send`, `Sync`, and `Unpin` translate. ML-KEM's `Params`, `FixedArray`, and `Vector` require both, so the translation cannot reach `MlKem768`'s `Params` impl or `[Poly; 3]`'s `Vector` impl.
-- **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}::keygen'` to `admin/prove`'s x86_64 `MlKem` extraction.
+- **Reproduce:** add `--start-from '{impl crate::mid::mlkem::Params for crate::mid::mlkem::MlKem768}'` to `admin/prove`'s x86_64 `MlKem` extraction and run `admin/prove lean Rind.X86_64.MlKem.Funs`. Starting from only `::keygen` fails separately with a missing trait implementation during export.
 - **Workaround:** `admin/prove` starts the ML-KEM family extraction from `DecapKey::keygen_mitigated`, `DecapKey::decaps_mitigated`, `DecapKey::parse_mitigated`, `EncapKey::parse_mitigated`, and `EncapKey::encaps_mitigated` on both assembly targets. These methods take the `Params` instance as an argument.
 - **Reported:** [AeneasVerif/aeneas#1642](https://github.com/AeneasVerif/aeneas/issues/1642).
-- **Goes when:** Aeneas translates `UnwindSafe`'s and `RefUnwindSafe`'s built-in impls, as unit instances; the proofs may then start from the impls.
+- **Fork:** [kixel-ai/aeneas](https://github.com/kixel-ai/aeneas/pull/1) filters both markers alongside `Send` and `Sync`. With this patch the x86_64 extraction emits the concrete `MlKem768` instance. Rind still needs pinned release binaries for both Linux targets, Apple Silicon and Windows x86_64.
+- **Goes when:** the pinned translator handles both markers and the proofs start from the concrete impls.
 
 ### Aeneas emits slice inequality only when reached
 
@@ -410,6 +407,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [AeneasVerif/aeneas#1641](https://github.com/AeneasVerif/aeneas/issues/1641).
 - **Goes when:** Aeneas translates `split_at_mut_checked`.
 
+### Aeneas writes a `get_mut(start..)` back in the wrong place
+
+- **Breaks:** Aeneas's model of `<[T]>::get_mut` on a `RangeFrom` (`core.slice.index.SliceIndexRangeFromUsizeSlice.get_mut` in its `Std/Slice.lean`) writes the subslice back as the new subslice followed by the old one, `s'.val ++ s.val.drop start`, where Rust leaves `s[..start] ++ s'`; its `index_mut` on a `RangeFrom` writes back with `setSlice!`, as Rust does. A proof of code that writes through `get_mut(start..)` would be about other bytes than the code writes.
+- **Reproduce:** read the definition, or write `high::pkcs1::encode_oaep`'s message range back as `out.get_mut(m_start..)` and try to prove `encode_oaep_spec`: the written-back buffer is not the one the RFC encodes.
+- **Workaround:** `encode_oaep` and `decode_oaep` take each range with both ends, as `get_mut(start..end)`, whose model writes back with `setSlice!`.
+- **Reported:** [AeneasVerif/aeneas#1534](https://github.com/AeneasVerif/aeneas/issues/1534).
+- **Goes when:** Aeneas writes the `RangeFrom` back with `setSlice!`.
+
 ### Aeneas types a comparison by its use
 
 - **Breaks:** Aeneas writes a comparison as Lean's `Prop`, which Lean turns into a `Bool` where the argument it fills is one; passed to a generic function, such as `low::ct::into_public`, it stays a `Prop`, and Lean cannot branch on the result: ``failed to synthesize `Decidable b` ``.
@@ -452,10 +457,10 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint inputs
 
-- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, x86_64's `MLDSA_POINTWISE_CORRECT`, and every theorem built on them, assume the two input rows or polynomials do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m2/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
-- **Workaround:** rind proves the blocks on its own bytes with both inputs free to alias. `proofs/Rind/Aarch64/MlDsaAccAsm.lean` covers the three NEON multiply-accumulates. The AVX2 proofs in `proofs/hol-light/x86_64/` use upstream's tactic for `mldsa_pointwise.ml` and a 16-iteration loop invariant for the three multiply-accumulates. The upstream `_SAFE` theorems keep the hypothesis. rind's `proofs/Rind/<Arch>/MlDsaCt.lean` proves constant time with overlapping inputs.
+- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L{4,5,7}_CORRECT` on x86_64 and aarch64 and `MLDSA_POINTWISE_CORRECT` on x86_64 require disjoint inputs. The upstream `_SAFE` theorems keep that hypothesis. Rust's two shared borrows may alias, so the [composition rule](/quest/m2/verified/README.md#composition-rule) precludes relying on those theorems for all calls.
+- **Workaround:** rind proves the arithmetic on the emitted blocks in Lean with overlapping inputs. `proofs/Rind/Aarch64/MlDsaAccAsm.lean` covers the three NEON accumulations and `proofs/Rind/X86_64/MlDsaPointAsm.lean` covers the AVX2 product and three accumulations. `proofs/Rind/<Arch>/MlDsaCt.lean` proves the branch and address traces agree for equal public pointers.
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
-- **Goes when:** the pinned s2n-bignum revision drops the hypothesis, so the wrappers' contracts can also follow from upstream's theorems.
+- **Goes when:** the pinned s2n-bignum correctness and trace theorems allow overlapping shared inputs on both targets. The local Lean proofs remain valid independently.
 
 ### s2n-bignum's ML-DSA ETA proofs leave `type_invention_error` enabled
 
@@ -497,6 +502,22 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [rust-lang/rust#136113](https://github.com/rust-lang/rust/issues/136113), on rustc's and cc-rs's differing default deployment targets.
 - **Goes when:** cc-rs, or aws-lc-sys, builds for the deployment target rustc uses.
 
+### bindgen 0.73.2 can pair syn 3 with prettyplease 0.2
+
+- **Breaks:** bindgen 0.73.2 (a build dependency of crabgrind 0.4, behind `rind`'s `__ctgrind` feature) accepts `syn >=2,<4` and `prettyplease >=0.2.7,<0.4` independently. Cargo can resolve bindgen 0.73.2 against `syn 3.*` while `prettyplease` stays on `0.2.*` (built on `syn 2`), failing `bindgen` with `E0277` when it passes a `syn 3` `File` to `prettyplease 0.2`.
+- **Reproduce:** resolve `bindgen 0.73.2` against `syn 3.0.10` in `Cargo.lock` and run `sh/subshell.sh ctgrind -- cargo check -p rind --features __ctgrind --lib --locked`.
+- **Workaround:** `admin/audit` rejects `bindgen 0.73.2` paired with `syn 3.*` in `Cargo.lock` during the `pr`-tier `audit` check, and `rs-extended` builds `rind` with `--features __ctgrind`.
+- **Reported:** [rust-lang/rust-bindgen#3448](https://github.com/rust-lang/rust-bindgen/issues/3448).
+- **Goes when:** bindgen ties `prettyplease`'s major version to `syn`'s ([rust-lang/rust-bindgen#3448](https://github.com/rust-lang/rust-bindgen/issues/3448)) and `Cargo.lock` upgrades to that release; then delete `bindgen_syn_errors` from `admin/audit` and `admin/audit-test`.
+
+### boring-sys emits link search paths its build does not create
+
+- **Breaks:** `emit_link_directives` in boring-sys 5.6.1's `build/main.rs` prints `cargo:rustc-link-search=native` for `out/build/lib`, `out/build/crypto`, `out/build/ssl` and `out/build` without checking that each exists (the `.exists()` filter applies only after joining an MSVC subdirectory, and `msvc_lib_subdir` returns `None` off MSVC, so on macOS every path is emitted as is). Its CMake build leaves `libcrypto.a` and `libssl.a` directly in `out/build`. Of the four directories, `out/build` exists, `out/build/ssl` exists (CMake's own `ssl/test` subtree, holding no archive), and `out/build/lib` and `out/build/crypto` do not exist. Checked in the build output of the pinned Rust 1.98.1 macOS build, whose build script printed `cargo:rustc-link-search=native` for those four directories, then `cargo:rustc-link-lib=c++`, `cargo:rustc-link-lib=static=crypto` and `cargo:rustc-link-lib=static=ssl`. Apple's `ld` warns `directory not found for option '-L...'` on the two missing ones, and on Rust 1.98.1 the `linker_messages` lint is on by default, so `CARGO_BUILD_WARNINGS=deny` fails the build of every `rind-bench-boring` bench. GNU `ld` ignores a missing `-L` directory, so Linux does not hit it. boring-sys emits no `cargo:root` metadata, so a bench `build.rs` cannot create the directories, and a build-side fix needs a fork of boring-sys.
+- **Reproduce:** on macOS with Rust 1.98.1, remove the `[lints.rust]` table from `rind-bench-boring/Cargo.toml`, then run `CARGO_BUILD_WARNINGS=deny cargo build -p rind-bench-boring --bench sha1 --locked --profile test-fast`. It fails with `warning: linker stderr: ld: directory not found for option` and ``error: warnings are denied by `build.warnings` configuration``. Restore the table afterwards.
+- **Workaround:** `rind-bench-boring/Cargo.toml` sets `[lints.rust] linker_messages = "allow"`, which covers every bench target of that unpublished package, on macOS and elsewhere. No published crate or other workspace member sets it, and `CARGO_BUILD_WARNINGS=deny` stays on.
+- **Reported:** no; [cloudflare/boring](https://github.com/cloudflare/boring) is outside the orgs where agents may post (AGENTS.md).
+- **Goes when:** boring-sys stops emitting search paths its build does not create; then the `[lints.rust]` table goes from `rind-bench-boring/Cargo.toml`.
+
 ### curve25519-dalek cannot compile without SSE
 
 - **Breaks:** curve25519-dalek compiles its AVX2 backend on every x86_64 target, choosing it or the serial one at run time, and LLVM fails to compile it where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`.
@@ -536,14 +557,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `flake.nix`'s `prove` and `vg` shells take `elan`, which fetches the toolchain `proofs/lean-toolchain` names.
 - **Reported:** no; nixpkgs' contributing policy bans LLM-written issues.
 - **Goes when:** on Linux and macOS, with nixpkgs' Lean matching `proofs/lean-toolchain`, `lake exe cache get` downloads and unpacks Mathlib's cache in a fresh checkout with an empty `MATHLIB_CACHE_DIR`. Then `lake build Mathlib` reuses those outputs.
-
-### Bun.WebView leaves calls pending
-
-- **Breaks:** Bun.WebView can leave browser calls pending after Chromium's renderer crashes or while the renderer's main thread stops responding. Both cases reproduce on Bun 1.4.5.
-- **Reproduce:** run the crash and busy-renderer probes in [oven-sh/bun#50015](https://github.com/oven-sh/bun/issues/50015).
-- **Workaround:** `site/scripts/browser.ts` races WebView calls against a 45 s deadline and Chromium's `Inspector.targetCrashed` event, then exits after a stall.
-- **Reported:** [oven-sh/bun#50015](https://github.com/oven-sh/bun/issues/50015) for renderer crashes and [oven-sh/bun#46146](https://github.com/oven-sh/bun/issues/46146#issuecomment-7405051288) for busy renderers.
-- **Goes when:** Bun settles pending calls after a renderer crash and bounds waits on unresponsive renderers. The site check keeps its per-step deadline.
 
 ## CI tools
 

@@ -315,23 +315,23 @@ theorem Q_HALF_spec : mid.mlkem.Q_HALF ⦃ r => r = 1665#i16 ⦄ := by
   decide
 
 theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Message)
-    (r : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)
+    (r : MlkemPoly)
     (iter : core.ops.range.Range Usize) (he : iter.end.val = 8) (hs : iter.start.val = 0) :
-    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0 iter m r i ⦃ s =>
+    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0 1665#i16 iter m r i ⦃ s =>
       s.1 = m ∧
       (∀ p, 8 * i.val ≤ p → p < 8 * i.val + 8 →
-        (s.2.1.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
-      ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + 8) → s.2.1.val[p]! = r.1.val[p]! ⦄ := by
+        (s.2.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
+      ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + 8) → s.2.val[p]! = r.val[p]! ⦄ := by
   unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0_loop0
-  apply range_loop 8 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) =>
+  apply range_loop 8 (fun j (s : mid.mlkem.Message × MlkemPoly) =>
     s.1 = m ∧
     (∀ p, 8 * i.val ≤ p → p < 8 * i.val + j →
-      (s.2.1.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
-    ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + j) → s.2.1.val[p]! = r.1.val[p]!) _ _ iter (m, r) he (by omega)
+      (s.2.val[p]!).val = (decompVal 1 ((m.val[i.val]!).val / 2 ^ (p - 8 * i.val) % 2 ^ 1) : ℤ)) ∧
+    ∀ p, ¬ (8 * i.val ≤ p ∧ p < 8 * i.val + j) → s.2.val[p]! = r.val[p]!) _ _ iter (m, r) he (by omega)
   · rw [hs]
     exact ⟨rfl, fun p h1 h2 => by omega, fun p _ => rfl⟩
   · intro it s he hs hinv
-    obtain ⟨m', a, pd⟩ := s
+    obtain ⟨m', a⟩ := s
     obtain ⟨hm, hin, hout⟩ := hinv
     simp only at hm hin hout
     subst hm
@@ -349,8 +349,6 @@ theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Mes
         have hget : m'.val[i.val]! = i1 := by
           rw [hi1]; exact getElem!_pos m'.val i.val (by scalar_tac)
         rw [hget, hi3, UScalar.val_and, hi2, Nat.shiftRight_eq_div_pow, h1, Nat.and_two_pow_sub_one_eq_mod]
-      step with Q_HALF_spec as ⟨i4, hi4⟩
-      subst hi4
       step with ct_select_half_spec as ⟨i5, hi5⟩
       step as ⟨i6, hi6⟩
       step as ⟨i7, hi7⟩
@@ -373,11 +371,10 @@ theorem from_message_inner_spec (i : Usize) (hi : i.val < 32) (m : mid.mlkem.Mes
       rw [this] at hin hout
       exact ⟨trivial, hin, hout⟩
 
-theorem from_message_loop_spec (m : mid.mlkem.Message)
-    (r : mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal)
+theorem from_message_loop_spec (m : mid.mlkem.Message) (r : MlkemPoly)
     (iter : core.ops.range.Range Usize) (he : iter.end.val = 32) (hs : iter.start.val = 0) :
-    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0 iter m r ⦃ s =>
-      Holds 0 3328 256 s.1.val
+    mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0 1665#i16 iter m r ⦃ s =>
+      Holds 0 3328 256 s.val
         (Polynomial.Decompress 1 (ByteDecode (toVec (32 * 1) m.val m.property) (by omega)) (by omega)) ⦄ := by
   have final : ∀ a : MlkemPoly,
       (∀ p, p < 8 * 32 → (a.val[p]!).val = (decompVal 1 ((m.val[p / 8]!).val / 2 ^ (p % 8) % 2 ^ 1) : ℤ)) →
@@ -395,9 +392,9 @@ theorem from_message_loop_spec (m : mid.mlkem.Message)
       rw [bit_toVec, Nat.testBit_div_two_pow]
       simp
   unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits_loop0
-  apply range_loop' 32 (fun j (s : mid.mlkem.Message × mid.mlkem.Coeffs MlkemPoly mid.mlkem.Normal) =>
+  apply range_loop' 32 (fun j (s : mid.mlkem.Message × MlkemPoly) =>
     s.1 = m ∧ ∀ p, p < 8 * j →
-      (s.2.1.val[p]!).val = (decompVal 1 ((m.val[p / 8]!).val / 2 ^ (p % 8) % 2 ^ 1) : ℤ)) _ _ _ iter (m, r) he
+      (s.2.val[p]!).val = (decompVal 1 ((m.val[p / 8]!).val / 2 ^ (p % 8) % 2 ^ 1) : ℤ)) _ _ _ iter (m, r) he
     (by omega)
   · rw [hs]
     exact ⟨rfl, fun p h => by omega⟩
@@ -432,9 +429,11 @@ theorem from_message_bits_spec (m : mid.mlkem.Message) :
     mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits m ⦃ r =>
       Holds 0 3328 256 r.1.val
         (Polynomial.Decompress 1 (ByteDecode (toVec (32 * 1) m.val m.property) (by omega)) (by omega)) ⦄ := by
-  unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits mid.mlkem.CoeffsMlkemPolyD.zero
-  apply spec_bind_ok (low.generic.mlkem.MlkemPoly.ZERO, ())
-  exact from_message_loop_spec m _ { start := 0#usize, «end» := 32#usize } rfl rfl
+  unfold mid.mlkem.CoeffsMlkemPolyNormal.from_message_bits
+  step with Q_HALF_spec as ⟨q, hq⟩
+  subst hq
+  step with from_message_loop_spec m _ { start := 0#usize, «end» := 32#usize } rfl rfl as ⟨a, ha⟩
+  exact (WP.spec_ok _).2 ha
 
 /-- `compress_1` is FIPS 203's `Compress_1`, of a coefficient in `[0, q)`. -/
 theorem compress_1_spec (x : I16) (h0 : 0 ≤ x.val) (h1 : x.val < 3329) :

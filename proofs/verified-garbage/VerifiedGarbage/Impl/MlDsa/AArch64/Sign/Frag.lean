@@ -32,8 +32,10 @@ open VG.AArch64 VG.Impl.MlDsa.AArch64.Call
 /-- The code of the polynomial primitives that signing calls. -/
 structure Prims where
   suffix : String := ""
+  /-- The suffix of `rej3`, which calls only the paired-state kernels. -/
+  pairSuffix : String := ""
   ntt : Prog isa
-  rej4 : Prog isa
+  rej3 : Prog isa
   rejNTT : Prog isa
   expandMask : Prog isa
   pairedMask : Bool := false
@@ -103,24 +105,18 @@ variable (P : Prims)
 
 def nttAt (f : Ptr) : Prog isa := callAt "vg_mldsa_ntt" P.ntt [(.x0, .ptr f), (.x1, .ptr (sc oPS))]
 
-/-- The baseline matrix tail embeds the scalar sampler; the paired backend
-retains its named scalar tail wherever a single polynomial remains. -/
+/-- `RejNTTPoly` of the seed at `RS` to `a`. -/
 def rejCallAt (a : Ptr) : Prog isa :=
-  let args := [(.x0, .ptr (sc oRS)), (.x1, .ptr a), (.x2, .ptr (sc oPS))]
-  if P.pairedMask then callAt ("vg_mldsa_rej_ntt_poly" ++ P.suffix) P.rejNTT args
-  else .seq (.block (glue args)) P.rejNTT
+  callAt ("vg_mldsa_rej_ntt_poly" ++ P.suffix) P.rejNTT [(.x0, .ptr (sc oRS)), (.x1, .ptr a), (.x2, .ptr (sc oPS))]
 
 /-- `RejNTTPoly` of the seed at `RS` to `a`, and `x24 ← x24 ∧ result`. -/
 def rejAt (a : Ptr) : Prog isa :=
   .seq (rejCallAt P a) (.block and24)
 
-/-- The scalar fallback embeds its verified sampler body. The paired backend
-retains a single-sample call for an odd tail; its even samples use the paired
-sampler. Inlining avoids a separate scalar call in the fallback's hot loop. -/
+/-- A polynomial of `ExpandMask` from `seed` to `a`. -/
 def maskCallAt (seed : Ptr) (gamma1 : Nat) (a scratch : Ptr) : Prog isa :=
-  let args := [(.x0, .ptr seed), (.x1, .imm gamma1), (.x2, .ptr a), (.x3, .ptr scratch)]
-  if P.pairedMask then callAt ("vg_mldsa_expand_mask_poly" ++ P.suffix) P.expandMask args
-  else .seq (.block (glue args)) P.expandMask
+  callAt ("vg_mldsa_expand_mask_poly" ++ P.suffix) P.expandMask
+    [(.x0, .ptr seed), (.x1, .imm gamma1), (.x2, .ptr a), (.x3, .ptr scratch)]
 
 /-- A polynomial of `ExpandMask` from the seed at `MS` to `a`. -/
 def maskAt (gamma1 : Nat) (a : Ptr) : Prog isa :=

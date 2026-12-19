@@ -161,8 +161,9 @@ theorem csubS_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {
       (k₄.mono (by sub_regs))).trans (k₅.mono (by sub_regs))
 
 /-- `csub`: `ts + 2^(64 n) top < 2m` reduced modulo `m`. -/
-theorem csub_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M : Mod}
-    {ts : List Reg} {top : Reg} (hlen : ts.length = M.n) (hn : 0 < M.n) (hf : Fresh (top :: ts))
+theorem csub_ok' {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M : Mod}
+    {ts : List Reg} {top : Reg} (hlen : ts.length = M.n) (hn : 0 < M.n) (hft : Fresh ts)
+    (htop : top ∉ ts) (htop' : top ≠ .rdi) (hfr : M.n ≤ 4 ∨ M.sparse = true → Fresh (top :: ts))
     (hmo : M.mo + 8 * M.n ≤ size) (htmp : M.tmp + 8 * M.n ≤ size)
     (hsep : M.mo + 8 * M.n ≤ M.tmp ∨ M.tmp + 8 * M.n ≤ M.mo) {m : Nat}
     (hsp : M.sparse = true → M.n = 6 ∧
@@ -175,16 +176,33 @@ theorem csub_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M
       Outside base M.tmp (8 * M.n) s.mem s'.mem := by
   unfold csub
   split
-  · exact WP.mono (csubC_ok hs hlen hn (by omega_arith) hf hmo hm hV) fun s' ⟨e, k⟩ =>
+  · have hf := hfr (.inl (by omega_arith))
+    exact WP.mono (csubC_ok hs hlen hn (by omega_arith) hf hmo hm hV) fun s' ⟨e, k⟩ =>
       ⟨e, Keeps.regs k, fun x _ => by rw [k.2.1]⟩
   split
   · obtain ⟨hn6, hm6⟩ := hsp ‹_›
-    exact WP.mono (csubS_ok hs hn6 hlen hf hmo hm6 hm hV) fun s' ⟨e, k⟩ =>
+    exact WP.mono (csubS_ok hs hn6 hlen (hfr (.inr ‹_›)) hmo hm6 hm hV) fun s' ⟨e, k⟩ =>
       ⟨e, Keeps.regs k, fun x _ => by rw [k.2.1]⟩
-  · exact WP.mono (csubM_ok hs hlen hn hf hmo htmp hsep hm hV) fun s' ⟨e, k, O⟩ =>
+  · exact WP.mono (csubM_ok hs hlen hn hft htop htop' hmo htmp hsep hm hV) fun s' ⟨e, k, O⟩ =>
       ⟨e, k.mono fun r hr => by
         simp only [List.mem_cons] at hr ⊢
         rcases hr with h | h | h
-        exacts [Or.inl h, Or.inr (Or.inr (Or.inl h)), Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))], O⟩
+        exacts [Or.inr (Or.inr (Or.inl h)), Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))),
+          Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))], O⟩
+
+/-- As `csub_ok'`: `csub`: `ts + 2^(64 n) top < 2m` reduced modulo `m`. -/
+theorem csub_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M : Mod}
+    {ts : List Reg} {top : Reg} (hlen : ts.length = M.n) (hn : 0 < M.n) (hf : Fresh (top :: ts))
+    (hmo : M.mo + 8 * M.n ≤ size) (htmp : M.tmp + 8 * M.n ≤ size)
+    (hsep : M.mo + 8 * M.n ≤ M.tmp ∨ M.tmp + 8 * M.n ≤ M.mo) {m : Nat}
+    (hsp : M.sparse = true → M.n = 6 ∧
+      m = 39402006196394479212279040100143613805079739270465446667948293404245721771496870329047266088258938001861606973112319)
+    (hm : wordsVal s.mem base M.mo M.n = m)
+    (hV : regsVal s ts + 2 ^ (64 * M.n) * (s.gpr top).toNat < 2 * m) :
+    WP isa (.block (csub M ts top)) s fun s' =>
+      regsVal s' ts = (regsVal s ts + 2 ^ (64 * M.n) * (s.gpr top).toNat) % m ∧
+      KeepRegs (.rax :: .rcx :: .rdx :: .rbp :: top :: ts) s s' ∧
+      Outside base M.tmp (8 * M.n) s.mem s'.mem :=
+  csub_ok' hs hlen hn hf.tail hf.head.1 hf.head.2.2.2.2.2 (fun _ => hf) hmo htmp hsep hsp hm hV
 
 end VG.Proof.Mont.X86_64

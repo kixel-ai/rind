@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesScheduleLayout
 public import Rind.X86_64.VpaesRound
 import Std.Tactic.BVDecide
 @[expose] public section
@@ -15,25 +16,6 @@ namespace Rind.X86_64.Vpaes
 open VG Rind.X86_64.Ssse3
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
-
-/-- Rotate each column up one byte. -/
-def spin (v : Quad32) : Quad32 := XBinOp.eval .pshufb v (row 11)
-
-/-- The three other rows of the column, including the affine offset. -/
-def forwardKey (v : Quad32) : Quad32 :=
-  let w := spin (v ^^^ row 24)
-  w ^^^ spin w ^^^ spin (spin w)
-
-/-- The inverse round key before XORing the last high-nibble table. -/
-def partialKey (v : Quad32) : Quad32 :=
-  let step (i : Nat) (acc : Quad32) :=
-    lookup (row (i + 1)) (v >>> 4) ^^^ (lookup (row i) v ^^^ acc)
-  let first := lookup (row 30) (v >>> 4) ^^^ lookup (row 29) v
-  lookup (row 35) v ^^^ spin (step 33 (spin (step 31 (spin first))))
-
-/-- The four pairs of decryption key tables, interleaved with row rotations. -/
-def backwardKey (v : Quad32) : Quad32 :=
-  lookup (row 36) (v >>> 4) ^^^ partialKey v
 
 /-- Next round-key address. -/
 def advance (p : Addr) (dec : Bool) : Addr := if dec then p - 16 else p + 16
@@ -144,9 +126,6 @@ private theorem adjust (s : State) (dec : Bool) (hs : Constants s)
   · rintro rfl
     exact mangle_enc s hs h5
 
-/-- Byte displacement of one of the four ShiftRows powers. -/
-def shiftIndex (j : Nat) := BitVec.ofNat 64 (16 * j)
-
 theorem shift_mask (s : State) (j : Nat) (hj : j < 4) (hs : Constants s)
     (h8 : s.vg.gpr .r8 = shiftIndex j) (h10 : s.vg.gpr .r10 = s.vg.syms constsName + 304) :
     ReadRow s (s.vg.ea (indexed .r8 .r10 0)) (row (19 + j)) := by
@@ -162,9 +141,6 @@ private theorem index_step {j : Nat} (hj : j < 4) :
     (shiftIndex j + (-16 : BitVec 32).signExtend 64) &&& (48 : BitVec 32).signExtend 64 =
       shiftIndex ((j + 3) % 4) := by
   interval_cases j <;> decide
-
-/-- The ShiftRows power applied just before the store. -/
-def permute (j : Nat) (v : Quad32) := XBinOp.eval .pshufb v (row (19 + j))
 
 /-- State after one middle-key store. Only XMM2, XMM4 and R11 depend
 on scratch values from the selected branch. -/

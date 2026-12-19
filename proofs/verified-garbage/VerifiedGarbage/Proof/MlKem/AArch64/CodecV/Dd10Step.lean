@@ -405,7 +405,7 @@ theorem dloop_ok {w : Width} (hw : WOk w) {Ng n : Nat} {K : State → Prop} {set
   rw [WP.block_append_iff]
   refine WP.mono (hset s2) fun s4 ⟨g4, v4, k4⟩ => ?_
   rw [← List.append_nil (movImm .x11 _)]
-  refine wp_scalar (movImm_noV _ _) (wp_movImm (is := []) fun t h e =>
+  refine wp_scalar (movImm_noV _ _) (List.append_nil (movImm .x11 _) ▸ wp_movImm (is := []) fun t h e =>
     wp_nil (Q := fun t => Only [.x11] s4 t ∧ t.gpr .x11 = BitVec.ofNat 64 n) ⟨h, e⟩) fun s5 ⟨h5, e5⟩ v5 => wp_nil ?_
   have g : ∀ r, r ≠ .x9 → r ≠ .x11 → s5.gpr r = s₀.gpr r := fun r h9 h11 => by
     rw [h5.gpr r (by simpa using h11), g4.gpr r h9, g2.gpr r h9, g1.gpr r h9]

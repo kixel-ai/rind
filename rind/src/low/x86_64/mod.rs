@@ -82,6 +82,7 @@ pub(crate) mod bignum_tomont_p384_alt;
 pub(crate) mod chacha20;
 pub(crate) mod chacha20poly1305;
 pub(crate) mod cpu;
+mod cpuid;
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_sde;
@@ -91,6 +92,7 @@ pub(crate) mod curve25519_x25519;
 pub(crate) mod curve25519_x25519_alt;
 pub(crate) mod curve25519_x25519base;
 pub(crate) mod curve25519_x25519base_alt;
+pub(crate) mod curve448_ifma;
 pub(crate) mod ecp_nistz256;
 pub(crate) mod edwards25519_decode;
 pub(crate) mod edwards25519_decode_alt;
@@ -192,6 +194,7 @@ pub(crate) mod p521_jmixadd;
 pub(crate) mod p521_jmixadd_alt;
 pub(crate) mod p521_jscalarmul;
 pub(crate) mod p521_jscalarmul_alt;
+pub(crate) mod poly1305;
 pub(crate) mod rsa_ifma;
 pub(crate) mod rsa_vg;
 pub(crate) mod rsaz;

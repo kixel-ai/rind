@@ -289,6 +289,7 @@ theorem ctzOr_ok {I : RpIn} {m₀ : Mem} {w : Nat} {c : Bool} {s : State} (h : G
   obtain sB := hdr_lt_slot (vk I.k) Bj (i := 31) (by decide)
   unfold ctzOr
   simp only [seqs]
+  sh_inl
   refine WP.seq ?_
   rw [WP.block_append_iff, WP.block_append_iff, WP.block_append_iff, WP.block_append_iff]
   refine WP.mono (h.setNar_ok L) fun t₀ ⟨g₀, f₀, k₀⟩ => ?_

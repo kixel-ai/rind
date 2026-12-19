@@ -6,6 +6,10 @@ import VerifiedGarbage.Proof.Aes.X86_64.CodeLit
 import VerifiedGarbage.Proof.Aes.X86_64.Lit
 import VerifiedGarbage.Proof.Framework.TaintBatch
 import VerifiedGarbage.Proof.Framework.X86_64.InlineCalls
+import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+import VerifiedGarbage.Proof.Framework.KernelRfl
+meta import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+meta import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512.XorSplit
 import VerifiedGarbage.Proof.ChaCha20Poly1305.Spec
 import VerifiedGarbage.Proof.Framework.AddrArith
@@ -47,8 +51,11 @@ namespace VG.Proof.ChaCha20.X86_64.Avx512Split
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
 
-theorem xorSplit_correct (s : State) (hs : xorSplitX86_64.pre s) :
-    ∃ t s', Exec isa xorSplit s t s' ∧ abiPreserved s s' ∧ xorSplitX86_64.post s s' := by
+/-- `vg_chacha20_xor_split_avx512` with its call inlined. -/
+abbrev xorSplitI : Prog isa := xorSplitWith xor
+
+theorem xorSplitI_correct (s : State) (hs : xorSplitX86_64.pre s) :
+    ∃ t s', Exec isa xorSplitI s t s' ∧ abiPreserved s s' ∧ xorSplitX86_64.post s s' := by
   obtain ⟨t, s', he, h, hpost⟩ := correct (APre.of s hs)
   exact ⟨t, s', he, abiPreserved_of_exec (by lit_decide) he h, hpost⟩
 
@@ -76,8 +83,49 @@ theorem agree₀ {s₁ s₂ : State} (h₁ : xorSplitX86_64.pre s₁) (h₂ : xo
   · intro sl h; simp [τ₀] at h
   · intro sl h; simp [τ₀] at h
 
-theorem xorSplit_ct : ConstantTime isa xorSplitX86_64.pre xorSplitX86_64.pub xorSplit :=
+theorem xorSplitI_ct : ConstantTime isa xorSplitX86_64.pre xorSplitX86_64.pub xorSplitI :=
   VG.Taint.constantTime (A := taint) τ₀ (fun _ _ h₁ h₂ hp => agree₀ h₁ h₂ hp) (by taint_decide)
+
+/-! ## The call -/
+
+private theorem callSplit_ok : callSplit.InlineOkN 2 = true := by lit_decide
+
+private theorem callSplit_inline : callSplit.inlineAll = xorSplitI := by kernel_rfl
+
+/-- The return addresses are apart from what the code accesses. -/
+private theorem clear {s : State} (hs : xorSplitX86_64.pre s) : Clear (holeN (s.gpr .rsp) 2) s := by
+  obtain ⟨rd, wr, -, -, -, -, -, -, -, -, -, -, kst, kdst, kbuf, ksrc, -⟩ := hs
+  obtain hh : Region.Sub (holeN (s.gpr .rsp) 2) (below (s.gpr .rsp) 24) :=
+    below_sub (a := 16) (b := 24) (by decide) (by decide)
+  intro r hr
+  rw [rd, wr] at hr
+  simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl | rfl
+  · exact ksrc.sub_right hh
+  · exact (kst.sub_left hh).symm
+  · exact (kdst.sub_left hh).symm
+  · exact (kbuf.sub_left hh).symm
+
+theorem callSplit_correct (s : State) (hs : xorSplitX86_64.pre s) :
+    ∃ t s', Exec isa callSplit s t s' ∧ abiPreserved s s' ∧ xorSplitX86_64.post s s' := by
+  obtain ⟨t, b, he, ha, hd⟩ := xorSplitI_correct s hs
+  have hc := clear hs
+  obtain ⟨hv, u, ta, he', -, -⟩ := Exec.of_inlineAll callSplit_ok (by decide) (by rw [callSplit_inline]; exact he) hc
+  refine ⟨ta, _, he', abiPreserved_patchN (by decide) hv u ha, ?_⟩
+  simp only [xorSplitX86_64] at hd ⊢
+  rw [← hd]
+  refine List.map_congr_left fun k hk => State.patch_mem (u := u) fun hx => ?_
+  simp only [List.mem_range] at hk
+  have hdst : (⟨s.gpr .rcx, (s.gpr .r8).toNat⟩ : Region) ∈ s.rd ++ s.wr := by
+    rw [hs.1, hs.2.1]; simp
+  exact hc _ hdst _ (Offset.contains_base _ (by omega_arith) (by have := (s.gpr .r8).isLt; omega_arith)) hx
+
+theorem callSplit_ct : ConstantTime isa xorSplitX86_64.pre xorSplitX86_64.pub callSplit :=
+  ConstantTime.of_inlineAll callSplit_ok (by decide) (fun s hs => by
+      obtain ⟨t, b, he, -⟩ := xorSplitI_correct s hs
+      exact ⟨t, b, by rw [callSplit_inline]; exact he⟩) (fun _ h => clear h)
+    (fun _ _ _ _ h => by obtain ⟨-, -, -, -, -, -, h⟩ := h; exact h)
+    (by rw [callSplit_inline]; exact xorSplitI_ct)
 
 end VG.Proof.ChaCha20.X86_64.Avx512Split
 
@@ -193,9 +241,9 @@ end
 
 `cryptSplit` (`Impl/ChaCha20Poly1305/X86_64/SealSplit.lean`) is `crypt` with
 `vg_chacha20_xor_avx512` but for the call encrypting the data after its
-first `mm` bytes, which becomes the code of `vg_chacha20_xor_split_avx512`
-inline, reading the bytes `[mm, src_len)` from `src`: it writes to the data
-the encryption of `PTs` (`cryptSplit_ok`). The inline code runs from its
+first `mm` bytes, which becomes one of `vg_chacha20_xor_split_avx512`,
+reading the bytes `[mm, src_len)` from `src`: it writes to the data
+the encryption of `PTs` (`cryptSplit_ok`). The call runs from its
 contract (`xorSplitX86_64`), with the state's permissions narrowed to its
 regions, its calls' return addresses within the 24 bytes below `rsp` that
 `seal`'s call takes (`WP.inlineSp`).
@@ -287,12 +335,12 @@ theorem splitArgs_ok {s₀ : State} (hT : SPre s₀) {m : Nat} {s : State} (h : 
 
 /-! ## `vg_chacha20_xor_split_avx512`, inline -/
 
-theorem xorSplit_nosp : NoSp Impl.ChaCha20.X86_64.Avx512.xorSplit := by
-  have : ((instrs Impl.ChaCha20.X86_64.Avx512.xorSplit).all fun i => !Taint.clobbers i .rsp) = true := by
+theorem xorSplit_nosp : NoSp Impl.ChaCha20.X86_64.Avx512.callSplit := by
+  have : ((instrs Impl.ChaCha20.X86_64.Avx512.callSplit).all fun i => !Taint.clobbers i .rsp) = true := by
     rw [← Code.allInstrs_eq]; lit_decide
   exact fun i hi => by simpa using List.all_eq_true.mp this i hi
 
-theorem xorSplit_depth : Impl.ChaCha20.X86_64.Avx512.xorSplit.depth ≤ 3 := by lit_decide
+theorem xorSplit_depth : Impl.ChaCha20.X86_64.Avx512.callSplit.depth ≤ 3 := by lit_decide
 
 /-- The regions the inline code may read and write: the bytes of `src` from
 `m` on, and the state, the data from `m` on and `buf`. -/
@@ -337,7 +385,7 @@ theorem SArgs.pre {s₀ : State} (hT : SPre s₀) {m : Nat} (hm : m ≤ L s₀) 
     ((hp.c_d.symm.sub_right c128).sub_left dm),
     (hT.s_c.sub_left sm).sub_right c64, (hT.s_d.sub_left sm).sub_right dm, (hT.s_c.sub_left sm).sub_right c128,
     hp.ret_c.sub_right c64, hp.ret_d.sub_right dm, hp.ret_c.sub_right c128,
-    hp.stk_c.sub_right c64, hp.stk_d.sub_right dm, hp.stk_c.sub_right c128,
+    hp.stk_c.sub_right c64, hp.stk_d.sub_right dm, hp.stk_c.sub_right c128, hT.s_k.sub_left sm,
     srcM_wrap hT m, ?_⟩
   simpa only [dRm] using hp.wrap_dm hm
 
@@ -372,7 +420,7 @@ theorem SArgs.inline {s₀ : State} (hT : SPre s₀) {m : Nat} (hm : m ≤ L s�
           (bytesAt s.mem (sp s₀ + BitVec.ofNat 64 (min m (SL s₀))) (SL s₀ - m) ++
             (bytesAt s.mem (off (dp s₀) m) (L s₀ - m)).drop (SL s₀ - m))
           (keystream (stateAt s.mem (off (cx s₀) 64)) (L s₀ - m)) → Q s') :
-    WP isa Impl.ChaCha20.X86_64.Avx512.xorSplit s Q := by
+    WP isa Impl.ChaCha20.X86_64.Avx512.callSplit s Q := by
   have hp := hT.hp
   obtain hL9 := (s₀.gpr .r9).isLt
   obtain hSL : SL s₀ < 2 ^ 64 := (stackArg s₀ 3).isLt
@@ -381,7 +429,7 @@ theorem SArgs.inline {s₀ : State} (hT : SPre s₀) {m : Nat} (hm : m ≤ L s�
   have hd := xorSplit_depth
   obtain hw := SArgs.hw hT hm hwr
   obtain hc := SArgs.hc hT hm hrd hwr
-  refine WP.inlineSp Proof.ChaCha20.X86_64.Avx512Split.xorSplit_correct xorSplit_nosp (by omega_arith)
+  refine WP.inlineSp Proof.ChaCha20.X86_64.Avx512Split.callSplit_correct xorSplit_nosp (by omega_arith)
     (h.pre hT hm hrsp) hc hw fun s' rd' wr' abi f _ post => hQ s' rd' wr' abi ?_ ?_
   · refine f.sub fun r hr => ?_
     rcases List.mem_append.mp hr with hr | hr

@@ -279,7 +279,7 @@ def Q4 (p : CdP) (t : State) : Prop := ∃ mi, Sc p.D mi t ∧ p.D.dl = 3 * p.D.
 
 theorem q3_q4 (p : CdP) (t : State) (h : Q3 p t) : WP isa (seqs (scan sQ)) t fun u => Q4 p u ∧ KX t u := by
   obtain ⟨mi, hP, hq, hr⟩ := h
-  exact WP.mono (hP.scan hq) fun u ⟨⟨hu, _⟩, k⟩ => ⟨⟨mi, hu, hq, hr⟩, k⟩
+  exact WP.mono (hP.scan rfl hq) fun u ⟨⟨hu, _⟩, k⟩ => ⟨⟨mi, hu, hq, hr⟩, k⟩
 
 /-- With `p − 1` in the outer array `aX`. -/
 def Q5 (p : CdP) (t : State) : Prop :=

@@ -86,10 +86,4 @@ theorem counterAt_ok {wn nr : Nat} {Ctx St W SP : Addr} {s : State} (e : Env wn 
   simpa only [Proof.Gcm.AArch64.Stitch.sch,Proof.Gcm.AArch64.Stitch.kp,e.x21] using
     cipherStore s.mem (St+64#64) (St+48#64) v nr _ cipher
 
-theorem counter_rel {s t : State} (sp : s.sp=t.sp)
-    (stp : s.gpr .x20=t.gpr .x20) (key : s.gpr .x21=t.gpr .x21) (rounds : s.gpr .x22=t.gpr .x22) :
-    RelCT isa (Eq2 s t) (byRounds counter) TT := by
-  apply rel_taint [.x20,.x21,.x22] sp (by agree_tac [stp,key,rounds])
-  exact ⟨_,by taint_decide⟩
-
 end VG.Proof.AesGcm.AArch64.Contiguous.Tag

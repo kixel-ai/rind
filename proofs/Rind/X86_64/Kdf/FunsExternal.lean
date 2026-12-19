@@ -55,8 +55,8 @@ opaque mid.pbkdf2_vg.Key.verify (self : mid.pbkdf2_vg.Key)
 /-! The header and AEAD models, lifted into what this translation calls them
 in. Each lift is what the Rust does: `key_len` is pure, and the `new`s return
 the error type this translation defines, not the models' own copy of it.
-Refusing a key is `fail .panic`, which is what `expect` does when the From
-impls call them, so each From impl panics exactly where it does. -/
+Refusing a key is `fail .panic`, which is what `expect` does when the KeyType
+impls call them, so each KeyType impl panics exactly where it does. -/
 
 /-- `quic::Algorithm::key_len`. -/
 def aead.quic.Algorithm.key_len (self : aead.quic.Algorithm) : Result Usize :=

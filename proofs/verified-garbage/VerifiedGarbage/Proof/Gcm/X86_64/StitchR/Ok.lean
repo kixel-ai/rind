@@ -1025,7 +1025,7 @@ theorem remETo_ok {M : CtxMode} {s₀ : State} {lo : Nat} (hp : SPreTo M s₀ lo
   obtain hr9 : s.gpr .r9 = BitVec.ofNat 64 (16 + r) := by rw [hI.r9, ← hr_def]
   obtain hr11 : s.gpr .r11 = pp s₀ := hI.gpr .r11 (by decide) (by decide) (by decide) (by decide) (by decide)
   rw [show remE .r8 = .seq (.block Impl.Gcm.X86_64.StitchR.remSetupC) (.seq ksSel
-      (.seq (.block ((([.alu .sub .r11 (.imm 512), .mov32 .r10 (.imm 0)] : List Instr) ++
+      (.seq (.block ((([.alu .sub .r11 (.imm 512), .alu32 .xor .r10 (.reg .r10)] : List Instr) ++
           Impl.Gcm.X86_64.StitchAvx.zero) ++ ([.alu .test .r9 (.imm 1)] : List Instr)))
         (.seq (.ite .e (.block [.alu .cmp .r9 (.imm 16)])
             (.block (Impl.Gcm.X86_64.StitchR.remOneC .r8)))
@@ -1965,19 +1965,6 @@ theorem encBig_okL {s₀ : State} {np : Nat} (hp : SPrePrepared s₀ 16 np) (h8 
           · rfl
           · exact absurd (e'.mpr h) hz
         simp only [hz, hz', Bool.false_eq_true, ↓reduceIte]
-
-/-- `encR`, and what it leaves in its working space (`zeroR`). -/
-theorem encR_okL {s₀ : State} {np : Nat} (hp : SPrePrepared s₀ 1 np) (h8 : 8 ≤ np := by decide) :
-    WP isa Impl.Gcm.X86_64.StitchR.encR s₀ fun s => EPost s₀ s ∧ Stitch.PieceL 512 zeroR s₀ s := by
-  refine zeroTail_ok (Rdy := fun s => s.gpr = s₀.gpr ∧ s.mem = s₀.mem ∧ s.rd = s₀.rd ∧ s.wr = s₀.wr)
-    (fun _ _ ⟨g, m, rd, wr⟩ g' _ m' rd' wr' => ⟨g'.trans g, m'.trans m, rd'.trans rd, wr'.trans wr⟩)
-    (fun _ ⟨g, _⟩ => by rw [g]) (fun hlt s ⟨g, m, rd, wr⟩ => ?_) (fun h16 s ⟨g, m, rd, wr⟩ => ?_) ⟨rfl, rfl, rfl, rfl⟩
-  · have hn : nb s = nb s₀ := by simp only [nb, g]
-    exact WP.mono (encSmallC_okL (hp.congr g m rd wr) h8 (by rw [hn]; exact hp.base.nb16) (by rw [hn]; exact hlt))
-      fun t ⟨ht, hl⟩ => ⟨ht.congr g m rd wr, hl.congr g m⟩
-  · have hn : nb s = nb s₀ := by simp only [nb, g]
-    exact WP.mono (encBig_okL ({ hp.congr g m rd wr with base := (hp.congr g m rd wr).base.ofLe (by rw [hn]; exact h16) }) h8)
-      fun t ⟨ht, hl⟩ => ⟨ht.congr g m rd wr, hl.congr g m⟩
 
 /-! ## Decryption: no copy of the powers left
 

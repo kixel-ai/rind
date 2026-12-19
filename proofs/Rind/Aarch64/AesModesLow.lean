@@ -27,7 +27,7 @@ Vale's `eval_cipher` and FIPS 197's `EqInvCipher`. Without it,
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 /-! ## The cipher's rounds as the instructions group them -/
 
@@ -451,7 +451,7 @@ theorem drop_set_succ {α : Type _} (l : List α) (j : Nat) (x : α) :
   simp only [List.getElem_drop, List.getElem_set]
   rw [ite_f (by omega)]
 
-theorem take_set_succ {α : Type _} (l : List α) (j : Nat) (x : α) (hj : j < l.length) :
+private theorem take_set_succ {α : Type _} (l : List α) (j : Nat) (x : α) (hj : j < l.length) :
     (l.set j x).take (j + 1) = l.take j ++ [x] := by
   apply List.ext_getElem (by simp; omega)
   intro k h1 h2

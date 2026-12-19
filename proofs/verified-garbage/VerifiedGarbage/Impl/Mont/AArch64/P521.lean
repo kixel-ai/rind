@@ -235,6 +235,12 @@ def mulR (ra rb ro : Reg) (o a b : Nat) : List Instr :=
 def sqrR (ra ro : Reg) (o a : Nat) : List Instr :=
   code ra ra a a (sqrOps ++ tailOps sqrOut) ++ storesR ro sqrOut o
 
+/-- `[ro] = [ra] + [rb] mod p`, through pointers. -/
+def addR (ro ra rb : Reg) : List Instr := code ra rb 0 0 addOps ++ storesR ro linOut 0
+
+/-- `[ro] = [ra] - [rb] mod p`, through pointers. -/
+def subR (ro ra rb : Reg) : List Instr := code ra rb 0 0 subOps ++ storesR ro linOut 0
+
 /-- `[o] = [a] + [b] mod p`. -/
 def add (o a b : Nat) : List Instr := code .x0 .x0 a b addOps ++ storesR .x0 linOut o
 

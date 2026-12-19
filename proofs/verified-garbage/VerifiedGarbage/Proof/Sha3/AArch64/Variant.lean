@@ -19,9 +19,11 @@ public meta import VerifiedGarbage.Proof.Sha3.AArch64.Sums
 public import VerifiedGarbage.Impl.MlDsa.AArch64.Sign.Sign
 public import VerifiedGarbage.Impl.MlDsa.AArch64.Verify.Verify
 public import VerifiedGarbage.Impl.MlDsa.AArch64.Sample.ExpandMask
+public import VerifiedGarbage.Impl.MlDsa.AArch64.Optimized.Ball
 meta import VerifiedGarbage.Impl.MlDsa.AArch64.Sign.Sign
 meta import VerifiedGarbage.Impl.MlDsa.AArch64.Verify.Verify
 meta import VerifiedGarbage.Impl.MlDsa.AArch64.Sample.ExpandMask
+meta import VerifiedGarbage.Impl.MlDsa.AArch64.Optimized.Ball
 meta import VerifiedGarbage.Proof.Framework.RegSet
 public import VerifiedGarbage.Proof.Sha3.AArch64.Sums
 public import VerifiedGarbage.Proof.Framework.TaintSumGeneric
@@ -151,14 +153,23 @@ namespace VG.Proof.Sha3.AArch64.Callers
 
 open VG VG.AArch64
 
+/-- The first block of `SampleInBall`'s output, and a branch on the position it
+leaves in `x0`, which the check then shows to be public. -/
+abbrev ballFirst (c : Impl.Sha3.AArch64.Callee) : Prog isa :=
+  .seq (Impl.MlDsa.AArch64.Sample.spongeWith c 136 136) (.ite (.nonzero .x .x0) (.block []) (.block []))
+
 theorem mldsaNttTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
     ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
       (Impl.MlDsa.AArch64.Sample.spongeWith c 168 1008) h).isSome = true := by
   taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
 
 theorem mldsaBallTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
-      (Impl.MlDsa.AArch64.Sample.spongeWith c 136 272) h).isSome = true := by
+    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4]) (ballFirst c) h).isSome = true := by
+  taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
+
+theorem mldsaBallNextTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
+    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x0, .x25, .x26, .x27])
+      (Impl.MlDsa.AArch64.Optimized.Ball.next c) h).isSome = true := by
   taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
 
 theorem mldsaMaskTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
@@ -256,7 +267,9 @@ structure Permutation where
   mldsaNttTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
     (Impl.MlDsa.AArch64.Sample.spongeWith callee 168 1008) h).isSome = true
   mldsaBallTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
-    (Impl.MlDsa.AArch64.Sample.spongeWith callee 136 272) h).isSome = true
+    (Callers.ballFirst callee) h).isSome = true
+  mldsaBallNextTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x0, .x25, .x26, .x27])
+    (Impl.MlDsa.AArch64.Optimized.Ball.next callee) h).isSome = true
   mldsaMaskTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
     (Impl.MlDsa.AArch64.Sample.expandMaskTailWith callee) h).isSome = true
 
@@ -387,6 +400,7 @@ def Permutation.scalar : Permutation where
   squeezeTaint := Taint.exists_check_of_sumOk_call ScalarSums.squeeze (VG.AArch64.VectorTaint.le_refl _) rfl
   mldsaNttTaint := Callers.mldsaNttTaint _ scalarSums
   mldsaBallTaint := Callers.mldsaBallTaint _ scalarSums
+  mldsaBallNextTaint := Callers.mldsaBallNextTaint _ scalarSums
   mldsaMaskTaint := Callers.mldsaMaskTaint _ scalarSums
 
   mldsaSeedsTaint := Callers.mldsaSeedsTaint _ scalarSums

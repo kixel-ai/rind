@@ -43,31 +43,33 @@ structure St₂ (c : Cfg) (hs : Option Nat) (s₀ : State) (base : Addr) (s : St
   d : sv c base s D = dv c s₀ >>> shAt c hs D
   e : sv c base s E = ev c s₀ >>> shAt c hs E
   flag : word s.mem base (c.sl FLAG) = BitVec.allOnes 64
-  rep : Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
+  rep : 0 < kv c s₀ → kv c s₀ < c.C.n → Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
     (tmv c.C c.n base s (c.sl RZ)) (mul (kv c s₀) (G c.C))
   acc_lt : sv c base s ACC < c.C.p
   acc : toM c.C.p (2 ^ (64 * c.n)) (sv c base s ACC) = tmv c.C c.n base s (c.sl RZ) ^ (c.C.p - 2)
   rz_lt : sv c base s RZ < c.C.p
 
-/-- The existing scalar-multiplication result and frame, independent of its implementation. -/
+/-- What signing and public keys need of the code that computes `[k]G`: its result for `k` from 1
+to `n - 1`, and what it may write. -/
 def CombCorrect (c : Cfg) (code : Prog isa) : Prop :=
   ∀ {base : Addr} {k : Nat} {T : Addr} {s : State},
     Scr s base size → ModOkA c.combCfg.M size c.C.p s.mem base →
     TCombFixed c.combCfg c.C base size s k T c.combWords →
+    sv c base s K = k ∧ sv c base s MN = c.C.n →
     WP isa code s fun s' =>
       KeepRegs (tcombClob c.combCfg.M.n) s s' ∧
       Unch base (combPW c) s.mem s'.mem ∧
       ModOkA c.combCfg.M size c.C.p s'.mem base ∧
       (∀ x ∈ [c.combCfg.A.x,c.combCfg.A.y,c.combCfg.A.z],
         wordsVal s'.mem base x c.combCfg.M.n < c.C.p) ∧
-      Rep c.C (tmv c.C c.combCfg.M.n base s' c.combCfg.A.x)
+      (0 < k → k < c.C.n → Rep c.C (tmv c.C c.combCfg.M.n base s' c.combCfg.A.x)
         (tmv c.C c.combCfg.M.n base s' c.combCfg.A.y)
-        (tmv c.C c.combCfg.M.n base s' c.combCfg.A.z) (mul k (G c.C))
+        (tmv c.C c.combCfg.M.n base s' c.combCfg.A.z) (mul k (G c.C)))
 
 theorem combCorrect (hc : CfgOk c) (hC : Law c.C)
     (hT : CombOkW c.C Cfg.combW (Cfg.combJ c.n) c.tbl c.start) :
     CombCorrect c c.combP := by
-  intro base k T s hs hm hf
+  intro base k T s hs hm hf _
   obtain hpa := combAddOk hc.toBaseCfgOk
   unfold Cfg.combP
   split
@@ -75,9 +77,11 @@ theorem combCorrect (hc : CfgOk c) (hC : Law c.C)
     rw [h] at hpa
     exact WP.mono (tcomb_ok (publicLookup := false) (tcombLay hc) (combA hc) hC hc.am3 hc.onG
       (tcombVals hc hC hT) hc.p_lt hs hm hf hpa trivial trivial)
-      fun s' ⟨K, U, M, L, R⟩ => ⟨K, U.mono fun w hw => List.mem_append_left _ hw, M, L, R⟩
-  · next name bAt h =>
-    obtain rfl := padd_bAt h
+      fun s' ⟨K, U, M, L, R⟩ =>
+        ⟨K, U.mono fun w hw => List.mem_append_left _ (List.mem_append_left _ hw), M, L, fun _ _ => R⟩
+  · next f h =>
+    obtain ⟨name, bAt, mulf⟩ := f
+    obtain rfl : bAt = c.sl EM := padd_bAt h
     rw [h] at hpa
     have h7 := hc.n10
     have hn := hs.nowrap
@@ -110,10 +114,10 @@ theorem combCorrect (hc : CfgOk c) (hC : Law c.C)
           rw [List.mem_singleton.mp hw]
           exact Or.inr (sl_below_bits c (i := EM) (by decide) 0 t)) (by omega_using [hb, ht, hk])]
         rw [← hbits]; exact hf.bits t ht
-    obtain hr : AddReady base c.combCfg.M s₁.mem c.combCfg.S (some (name, c.sl EM)) := by
+    obtain hr : AddReady base c.combCfg.M s₁.mem c.combCfg.S (some ⟨name, c.sl EM, mulf⟩) := by
       show wordsVal s₁.mem base (c.sl EM) c.n = wordsVal s₁.mem base (c.sl BM) c.n
       rw [e₁, svu BM (by decide) (by decide)]
-    obtain hfar : AddFar c.combCfg.M c.combCfg.S (tcombW c.combCfg) (some (name, c.sl EM)) := by
+    obtain hfar : AddFar c.combCfg.M c.combCfg.S (tcombW c.combCfg) (some ⟨name, c.sl EM, mulf⟩) := by
       intro w hw
       rw [tcombW_eq] at hw
       exact ⟨apart_append (apart_slW (i := EM) (by decide)) (apart_zw (by decide)) w hw,
@@ -122,16 +126,16 @@ theorem combCorrect (hc : CfgOk c) (hC : Law c.C)
       hm.unch U₁ (apart_slW (c := c) (i := MP) (l := [EM]) (by decide)) hn
     refine WP.mono (tcomb_ok (publicLookup := false) (tcombLay hc) (combA hc) hC hc.am3 hc.onG
       (tcombVals hc hC hT) hc.p_lt hs₁ hm₁ hf₁ hpa hr hfar) fun s' ⟨K, U, M, L, R⟩ =>
-        ⟨(k₁.mono fun r hr => ?_).trans K, (U₁.trans U).mono fun w hw => ?_, M, L, R⟩
+        ⟨(k₁.mono fun r hr => ?_).trans K, (U₁.trans U).mono fun w hw => List.mem_append_left _ ?_, M, L, fun _ _ => R⟩
     · simp only [List.mem_singleton] at hr; subst hr; simp [tcombClob, combClob, maskRegs]
     · rcases List.mem_append.mp hw with hw | hw
-      · exact List.mem_append_right _ hw
+      · exact List.mem_append_right _ (List.mem_singleton.mp hw ▸ List.mem_cons_self ..)
       · exact List.mem_append_left _ hw
 
-/-- `[k]G` by the comb, then `Z^(p-2)`. -/
-theorem stage₂_with (hc : BaseCfgOk c) (comb : Prog isa) (hcomb : CombCorrect c comb)
+/-- `[k]G` by the comb, then `Z^(p-2)`. They keep `x26`–`x28`. -/
+theorem stage₂_keep (hc : BaseCfgOk c) (comb : Prog isa) (hcomb : CombCorrect c comb)
     {s₀ : State} {base : Addr} (hTP : TblPre c s₀ (s₀.syms c.tsym) base) {hs : Option Nat} {s : State} (hS : St₁ c hs s₀ base s)
-    {rest : Prog isa} {Q : State → Prop} (h : ∀ s', St₂ c hs s₀ base s' → WP isa rest s' Q) :
+    {rest : Prog isa} {Q : State → Prop} (h : ∀ s', St₂ c hs s₀ base s' → (∀ r ∈ [Reg.x26, .x27, .x28], s'.gpr r = s₀.gpr r) → WP isa rest s' Q) :
     WP isa (.seq comb (.seq c.pPow rest)) s Q := by
   have h0 := hc.n0
   have h7 := hc.n10
@@ -152,16 +156,16 @@ theorem stage₂_with (hc : BaseCfgOk c) (comb : Prog isa) (hcomb : CombCorrect 
       · show wordsVal s.mem base (c.sl AP) c.n < _; rw [F.ap]; exact mont_lt hc _
       · show wordsVal s.mem base (c.sl BM) c.n < _; rw [F.bm]; exact mont_lt hc _
       · show wordsVal s.mem base (c.sl ZERO) c.n < _; rw [F.zero]; omega_arith
-  obtain W := hcomb hS.scr (modP_of hc F.mp) hF
+  obtain W := hcomb hS.scr (modP_of hc F.mp) hF ⟨hS.k, F.mn⟩
   refine WP.seq (WP.mono W fun s₅ h₅ => ?_)
   obtain ⟨K₅, U₅, M₅, L₅, R₅⟩ := h₅
   obtain hs₅ := hS.scr.of_keepRegs K₅ (x0_not_tcombClob hc.n10)
-  obtain F₅ := F.unch h7 hn fixedOk_combPW U₅
+  obtain F₅ := F.unch h7 hn (fixedOk_combPW h7) U₅
   refine WP.seq (WP.mono (pPow_ok hc hs₅ M₅
     (L₅ (c.sl RZ) (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))))
-    fun s₆ ⟨K₆, U₆, lt₆, v₆⟩ => h s₆ ?_)
+    fun s₆ ⟨K₆, U₆, lt₆, v₆⟩ => h s₆ ?_ fun r hr => ?_)
   obtain e₆ : ∀ {i}, i < 45 → i ∉ [ACC, TMP] →
-      i ∉ [RX, RY, RZ, TX, TY, TZ, PT, T0, T1, T2, T3, T4, T5, DX, DY, DZ, TMP, EM] →
+      i ∉ [RX, RY, RZ, TX, TY, TZ, PT, T0, T1, T2, T3, T4, T5, DX, DY, DZ, TMP, EM, EXPP] →
       sv c base s₆ i = sv c base s i := fun hi h₁ h₂ =>
     (sv_unch U₆ h7 hn hi (apart_chainWc hc hi h₁)).trans (sv_unch_combP U₅ h7 hn hi h₂)
   obtain r₆ : ∀ {i}, i < 45 → i ∉ [ACC, TMP] → sv c base s₆ i = sv c base s₅ i := fun hi h₁ =>
@@ -174,7 +178,7 @@ theorem stage₂_with (hc : BaseCfgOk c) (comb : Prog isa) (hcomb : CombCorrect 
     by rw [flag_unch_chain hc U₆ h7 h0 hn, flag_unch_combP U₅ h7 h0 hn, hS.flag], ?_, lt₆, ?_,
     ?_⟩
   · rw [K₆.gpr _ (x20_not_powClob h7), K₅.gpr _ (x20_not_tcombClob hc.n10), hS.x20]
-  · show Rep c.C (toM _ _ (sv c base s₆ RX)) (toM _ _ (sv c base s₆ RY)) (toM _ _ (sv c base s₆ RZ)) _
+  · show _ → _ → Rep c.C (toM _ _ (sv c base s₆ RX)) (toM _ _ (sv c base s₆ RY)) (toM _ _ (sv c base s₆ RZ)) _
     rw [r₆ (i := RX) (by decide) (by decide), r₆ (i := RY) (by decide) (by decide),
       r₆ (i := RZ) (by decide) (by decide)]
     exact R₅
@@ -183,6 +187,16 @@ theorem stage₂_with (hc : BaseCfgOk c) (comb : Prog isa) (hcomb : CombCorrect 
     exact v₆
   · rw [r₆ (i := RZ) (by decide) (by decide)]
     exact L₅ (c.sl RZ) (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))
+  · rw [K₆.gpr r fun h => absurd hr ((by decide : ∀ r ∈ .x19 :: clobAll, r ∉ [Reg.x26, .x27, .x28]) r
+        ((List.mem_cons.1 h).elim (fun h => h ▸ List.mem_cons_self) fun h => List.mem_cons_of_mem _ (mem_clobAll h))),
+      K₅.gpr r (x26_not_tcombClob hc.n10 hr),
+      hS.gpr r fun h => absurd hr ((by decide : ∀ r ∈ [Reg.x0, .x1, .x2, .x5, .x16, .x17, .x19, .x20], r ∉ [Reg.x26, .x27, .x28]) r h)]
+
+theorem stage₂_with (hc : BaseCfgOk c) (comb : Prog isa) (hcomb : CombCorrect c comb)
+    {s₀ : State} {base : Addr} (hTP : TblPre c s₀ (s₀.syms c.tsym) base) {hs : Option Nat} {s : State} (hS : St₁ c hs s₀ base s)
+    {rest : Prog isa} {Q : State → Prop} (h : ∀ s', St₂ c hs s₀ base s' → WP isa rest s' Q) :
+    WP isa (.seq comb (.seq c.pPow rest)) s Q :=
+  stage₂_keep hc comb hcomb hTP hS fun s' S _ => h s' S
 
 theorem stage₂ (hc : CfgOk c) (hC : Law c.C) (hT : CombOkW c.C Cfg.combW (Cfg.combJ c.n) c.tbl c.start)
     {s₀ : State} {base : Addr} (hTP : TblPre c s₀ (s₀.syms c.tsym) base) {hs : Option Nat} {s : State} (hS : St₁ c hs s₀ base s)
@@ -194,7 +208,7 @@ theorem stage₂ (hc : CfgOk c) (hC : Law c.C) (hT : CombOkW c.C Cfg.combW (Cfg.
 structure St₃ (c : Cfg) (s₀ : State) (base : Addr) (s : State) : Prop extends Keep c s₀ base s where
   d : sv c base s D = dv c s₀
   e : sv c base s E = ev c s₀ >>> c.sh
-  rep : Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
+  rep : 0 < kv c s₀ → kv c s₀ < c.C.n → Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
     (tmv c.C c.n base s (c.sl RZ)) (mul (kv c s₀) (G c.C))
   x_lt : sv c base s X < c.C.p
   x : Fin.ofNat c.C.p (sv c base s X) =
@@ -313,7 +327,7 @@ theorem stage₄ (hc : BaseCfgOk c) (hC : Law c.C) {s₀ : State} (hp : SignOutp
   refine WP.mono (finish_ok hc hs₁₂ hx20 hp.out_fit hw (hb ▸ hp.out_sc) F₁₂.saved _ hflag)
     fun s' ⟨bytes, ret, saved, _⟩ => ⟨saved, ?_⟩
   -- The specification.
-  obtain hsig := signWith_eq hC (C := c.C) (d := dv c s₀) (e := ev c s₀ >>> c.sh) (k := kv c s₀) hS.rep hS.x_lt hS.x
+  obtain hsig := signWith_eq_of_pos hC (C := c.C) (d := dv c s₀) (e := ev c s₀ >>> c.sh) (k := kv c s₀) hS.rep hS.x_lt hS.x
     (s := wordsVal s₁₁.mem base (c.sl SS) c.n) ss_lt (by
       rw [ss, trm, tdm, tem, acc₁₀, hS.acc, hS.rr, hS.d, hS.e, Lean.Grind.AddCommMonoid.add_comm])
   unfold SignPost
@@ -334,7 +348,7 @@ theorem stage₄ (hc : BaseCfgOk c) (hC : Law c.C) {s₀ : State} (hp : SignOutp
     refine ⟨by rw [ret, hd]; rfl, ?_⟩
     rw [bytes, hd]; rfl
 
-theorem sign_eq (c : Cfg) : c.sign = .seq (.block (c.setupWith (some E))) (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n))
+theorem sign_eq (c : Cfg) : c.sign = .seq (c.setupP (some E)) (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n))
     (.seq c.combP (.seq c.pPow (.seq c.middle (.seq c.nPow c.scalar))))) :=
   rfl
 
@@ -345,6 +359,17 @@ theorem signWith_ok (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
   exact stage₁ hc (.inr (.inr rfl)) (hp.setup hc) fun _ S₁ =>
     stage₂_with hc comb hcomb hp.tbl S₁ fun _ S₂ => stage₃ hc S₂ fun _ S₃ =>
       stage₄ hc hC hp rfl S₃
+
+/-- `signWith_ok`, for code that writes `x26`–`x28` in the comb only, which keeps them. -/
+theorem signWith_keep (hc : BaseCfgOk c) (hC : Law c.C) (comb : Prog isa)
+    (hcomb : CombCorrect c comb) {s₀ : State} (hp : Pre c s₀)
+    (ht : ∀ {s t s'}, Exec isa (.seq c.middle (.seq c.nPow c.scalar)) s t s' → ∀ r ∈ [Reg.x26, .x27, .x28], s'.gpr r = s.gpr r) :
+    WP isa (c.signWith comb) s₀ fun s' => (∀ r ∈ [Reg.x26, .x27, .x28], s'.gpr r = s₀.gpr r) ∧
+      (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ SignPost c s₀ s' :=
+  stage₁ hc (.inr (.inr rfl)) (hp.setup hc) fun _ S₁ =>
+    stage₂_keep hc comb hcomb hp.tbl S₁ fun _ S₂ k₂ =>
+      have ⟨t, s', e, h⟩ := stage₃ hc S₂ fun _ S₃ => stage₄ hc hC hp rfl S₃
+      ⟨t, s', e, fun r hr => (ht e r hr).trans (k₂ r hr), h⟩
 
 /-- `vg_ecdsa_<curve>_sign` computes the specification's signature and
 restores the callee-saved registers. -/

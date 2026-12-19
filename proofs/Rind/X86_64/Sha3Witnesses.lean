@@ -12,6 +12,9 @@ theorem sha3Digest (h : RunsSha3) : hypotheses_of% sha3_family_digest :=
 theorem sha3Context (h : RunsSha3) : hypotheses_of% sha3_family_context :=
   ⟨h, .SHA3_256, _, rfl, [], trivial⟩
 
+theorem sha3FinishReset (h : RunsSha3) : hypotheses_of% sha3_family_finish_reset :=
+  ⟨h, .SHA3_256, _, rfl, [], trivial⟩
+
 theorem spongeNew : hypotheses_of% sponge_new_spec := ⟨136#usize, by decide, 6#u8, trivial⟩
 
 private theorem initial : ∃ sp : mid.sha3.Sponge 136#usize 6#u8,

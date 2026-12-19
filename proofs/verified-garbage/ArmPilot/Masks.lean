@@ -1,6 +1,7 @@
 module
 public import ArmPilot.ImmediateWords
 public import ArmPilot.Rind
+import Std.Tactic.BVDecide
 
 public section
 namespace ArmPilot
@@ -87,21 +88,78 @@ theorem scalar_shifts (sz : Size) (d n : Reg) (sh : Nat) (h : sh < sz.bits) :
     rfl
 
 theorem mask_refines (d n : Reg) (ones rot : Nat) (hl : 0 < ones ∧ ones < 64 ∧ rot < 64) :
-    RindRefines execute (.andImm d n ones rot) := by
-  apply (mask_word d n ones rot hl).refines rfl
-  intro s a t h ok
-  simp only [Rind.AArch64.exec, ite_eq_left hl, Option.some.injEq] at ok
-  subst t
-  refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
+    RindRefines execute (.andImm d n ones rot) ∧ RindRefines execute (.eorImm d n ones rot) := by
+  obtain ⟨wa, we⟩ := mask_word d n ones rot hl
   have hs : (BitVec.ofNat 6 (ones-1)).toNat = ones-1 := Nat.mod_eq_of_lt (by omega)
   have hr : (BitVec.ofNat 6 rot).toNat = rot := Nat.mod_eq_of_lt hl.2.2
   have ne : (ones - 1 == 63) = false := by simp; omega
-  simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks,
-    execute_aarch64_instrs_integer_logical_immediate, hs, hr, X_read, X_set, normal, ← h.gpr, show ((1 : BitVec 1) == 1#1) = true by decide, ↓reduceIte,
-    Nat.mod_eq_of_lt (show ones-1 < 64 by omega), show 64 - 1 = 63 by decide, ne]
-  change some (a.writeX d.index (((a.x n.index).setWidth 64 &&&
+  refine ⟨wa.refines rfl ?_, we.refines rfl ?_⟩
+  all_goals
+    intro s a t h ok
+    simp only [Rind.AArch64.exec, ite_eq_left hl, Option.some.injEq] at ok
+    subst t
+    refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
+    simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks,
+      execute_aarch64_instrs_integer_logical_immediate, hs, hr, X_read, X_set, normal, ← h.gpr, show ((1 : BitVec 1) == 1#1) = true by decide, ↓reduceIte,
+      Nat.mod_eq_of_lt (show ones-1 < 64 by omega), show 64 - 1 = 63 by decide, ne]
+  · change some (a.writeX d.index (((a.x n.index).setWidth 64 &&&
       ROR (BitVec.ofNat 64 (2^(ones-1+1)-1)) (rot%64)).setWidth 64)) = _
-  rw [Nat.mod_eq_of_lt hl.2.2, Nat.sub_add_cancel hl.1, rotate]
-  rfl
+    rw [Nat.mod_eq_of_lt hl.2.2, Nat.sub_add_cancel hl.1, rotate]
+    rfl
+  · change some (a.writeX d.index (((a.x n.index).setWidth 64 ^^^
+      ROR (BitVec.ofNat 64 (2^(ones-1+1)-1)) (rot%64)).setWidth 64)) = _
+    rw [Nat.mod_eq_of_lt hl.2.2, Nat.sub_add_cancel hl.1, rotate]
+    rfl
+
+private theorem wordFields (d n : Reg) (k : Fin 32) (l : Fin 31) :
+    RindDecodes (.ubfxW d n k) (.ubfm (reg d) (reg n) (.ofNat 6 k.val) (.ofNat 6 k.val) 0 2 0) ∧
+    RindDecodes (.andImmW d n l) (.andI (reg d) (reg n) (.ofNat 6 l.val) 0 0 0 0) := by
+  have := reg_lt d
+  have := reg_lt n
+  have hk : k.val < 2^6 := by omega
+  have hl : l.val < 2^6 := by omega
+  constructor <;> simp [RindDecodes, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq] <;> apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen hk, widen hl]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
+
+theorem ubfxW_refines (d n : Reg) (k : Fin 32) : RindRefines execute (.ubfxW d n k) := by
+  apply (wordFields d n k 0).1.refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst u
+  refine ⟨_, ?_, liftResult h (h.write .w d _)⟩
+  have one (x : BitVec 32) : field x k.val k.val = (x.extractLsb' k.val 1).setWidth 32 := by
+    ext i hi
+    rw [← BitVec.getLsbD_eq_getElem, ← BitVec.getLsbD_eq_getElem]
+    simp only [field, show (k.val + 32 - k.val) % 32 = 0 by omega, rotate,
+      BitVec.getLsbD_and, BitVec.getLsbD_rotateRight_of_lt k.isLt, BitVec.getLsbD_ofNat,
+      Nat.testBit_two_pow_sub_one, BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb']
+    by_cases e : i = 0
+    · simp [e, k.isLt, show 32 - k.val ≠ 0 by omega]
+    · simp [show ¬ i < 1 by omega, hi]
+  have bf := bitfield .w d n _ _ k.isLt k.isLt a
+  simp only [show (Size.w == Size.x) = false by decide, Bool.false_eq_true, ↓reduceIte, Size.bits, one, h.gpr] at bf
+  exact bf
+
+theorem andImmW_refines (d n : Reg) (l : Fin 31) : RindRefines execute (.andImmW d n l) := by
+  apply (wordFields d n 0 l).2.refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst u
+  refine ⟨_, ?_, liftResult h (h.write .w d _)⟩
+  have hs : (BitVec.ofNat 6 l.val).toNat = l.val := Nat.mod_eq_of_lt (by omega)
+  have small : l.val < 32 := by omega
+  have ne : (l.val == 31) = false := by simp; omega
+  simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate, reg_nat,
+    DecodeBitMasks, execute_aarch64_instrs_integer_logical_immediate, hs, X_read, X_set, normal,
+    show ((0 : BitVec 1) == 1#1) = false by decide, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true,
+    small, decide_true, Nat.mod_eq_of_lt small, show 32 - 1 = 31 by decide, ne]
+  change some (a.writeX d.index (((a.x n.index).setWidth 32 &&&
+    ROR (BitVec.ofNat 32 (2^(l.val+1)-1)) 0).setWidth 64)) = _
+  rw [rotate, h.gpr]
+  simp [BitVec.rotateRight, BitVec.rotateRightAux, State.read, Size.bits]
 
 end ArmPilot

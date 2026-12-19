@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Proof.Mont.X86_64.Csub
 import VerifiedGarbage.Proof.Mont.X86_64.Chain
 import VerifiedGarbage.Proof.Framework.RegionsSub
@@ -66,13 +67,13 @@ theorem half_mask_ok (s : State) :
         Spec.P256.p * ((s.gpr .r8).toNat%2) ∧ t.gpr .r12=0 ∧
       Keeps [.rax,.rcx,.rdx,.rbp,.r12] s t := by
   apply WP.of_runBlock
-  simp only [Half.mask,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execShift,
-    readSrc,readSrc32,State.setReg32,Option.map_some,Option.bind_some,
+  simp only [Half.mask,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execAlu32_xor_self,execShift,
+    readSrc,Option.map_some,Option.bind_some,
     RegUpd.gpr_setReg,RegUpd.gpr_setFlags,RegUpd.gpr_arithFlags,
     ite_true,ite_false,and_self,reduceCtorEq,
     show 1≤32 ∧ 32≤63 from by decide,show ¬(32=1) from by decide,
     Option.some.injEq,exists_eq_left']
-  refine ⟨half_mask_value _,rfl,fun r hr => ?_,rfl,rfl,rfl⟩
+  refine ⟨half_mask_value _,trivial,fun r hr => ?_,rfl,rfl,rfl⟩
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hr
   simp only [RegUpd.gpr_setReg,RegUpd.gpr_setFlags,RegUpd.gpr_arithFlags,
     hr.1,hr.2.1,hr.2.2.1,hr.2.2.2.1,hr.2.2.2.2,ite_false]

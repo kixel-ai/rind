@@ -36,7 +36,7 @@ theorem lay_map_em (hc : BaseCfgOk c) {M : Mod} (hmo : M.mo = c.sl MP) (htmp : M
     simp only [List.map_append, List.map_cons, List.map_nil, List.mem_append, List.mem_singleton]
 
 /-- The complete additions' function reads `b` at `EM`'s slot. -/
-theorem padd_bAt {name : String} {bAt : Nat} (h : c.padd = some (name, bAt)) : bAt = c.sl EM := by
+theorem padd_bAt {f : AddFn} (h : c.padd = some f) : f.bAt = c.sl EM := by
   unfold Cfg.padd at h
   cases hp : c.pointOps with
   | none => rw [hp] at h; cases h
@@ -53,8 +53,8 @@ theorem addOk_of (hc : BaseCfgOk c) {Sl : Nat → Prop}
     have P := hc.padd (by rw [h]; exact Option.some_ne_none _)
     refine ⟨hL, sl_mod8 c EM, map_sl_disj (c := c) hc.n0 (l₁ := [EM])
         (l₂ := [T0, T1, T2, T3, T4, T5, DX, DY, DZ, AP, BM, RX, RY, RZ, TX, TY, TZ]) (by decide) (by decide)
-        (by decide) (c.sl EM) (List.mem_singleton_self _), P.n4, P.pres, fun i hi => ?_, P.nf⟩
+        (by decide) (c.sl EM) (List.mem_singleton_self _), P.n4, P.pres, fun i hi => ?_, P.presV, P.nf⟩
     have := List.all_eq_true.mp P.vec i hi
-    exact Option.isNone_iff_eq_none.mp this
+    simpa using this
 
 end VG.Proof.Ecdsa.AArch64

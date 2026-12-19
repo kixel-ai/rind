@@ -41,7 +41,7 @@ open VG.AArch64
 through a general-purpose register. -/
 def base : Instr → Option (Reg × Nat)
   | .ldr _ _ n off | .str _ _ n off | .ldrb _ n off | .strb _ n off | .ldp _ _ n off
-  | .stp _ _ n off | .ldrq _ n off | .strq _ n off => some (n, off)
+  | .stp _ _ n off | .ldrq _ n off | .strq _ n off | .ldpq _ _ n off | .stpq _ _ n off => some (n, off)
   | _ => none
 
 theorem addrs_of_base {i : Instr} {n : Reg} {off : Nat} (h : base i = some (n, off)) (s : State) :

@@ -4,7 +4,7 @@ public import Rind.PanicFree
 public import Rind.Der.PanicFree
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.P521Signature
-public import Rind.X86_64.EcdsaPublicKey
+public import Rind.X86_64.EcdsaPanicFree
 -- BEGIN x86_64
 public import Rind.X86_64.RsaLoad
 -- END x86_64
@@ -13,15 +13,12 @@ public import Rind.X86_64.Ed25519Verify
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
 -- END x86_64
-public import Rind.X86_64.X25519
-public import Rind.X86_64.P256Agree
-public import Rind.X86_64.P384
-public import Rind.X86_64.P521
+public import Rind.X86_64.X25519Agreement
+public import Rind.X86_64.P256Agreement
+public import Rind.X86_64.P384Agreement
+public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.AesKw
--- BEGIN x86_64
 public import Rind.X86_64.AesGcmApi
--- END x86_64
--- aarch64: public import Rind.X86_64.AesGcmAead
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.ChaCha20Poly1305Api
 public import Rind.X86_64.MlKemApi
@@ -31,7 +28,7 @@ public import Rind.X86_64.MlDsaLoad
 public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.symmetric rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # Hostile-input entry points never panic, on x86_64
@@ -46,148 +43,11 @@ dispatch they name, the key invariants the constructors establish, and for a
 message hashed in one call `maxInput` (`mid::sha2` refuses past `2^61 - 1`
 bytes by `expect`). A verification reached only through its key's
 constructor is stated within that constructor's post: every key it returns
-verifies any message and signature without panicking.
+verifies any message and signature without panicking. `EcdsaPanicFree.lean`
+states the NIST key loaders, agreements and ECDSA verifiers.
 -/
 
 namespace rind.x86_64
-
-/-! ## EC private keys -/
-
-theorem p256_from_pkcs8_panic_free (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P256 der) :=
-  .of_spec (p256_from_pkcs8 h hvg der)
-
-theorem p256_from_sec1_panic_free (h : Runs) (hvg : RunsP256) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P256 der) :=
-  .of_spec (p256_from_sec1 h hvg der)
-
-theorem p384_from_pkcs8_panic_free (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P384 der) :=
-  .of_spec (p384_from_pkcs8 h hvg der)
-
-theorem p384_from_sec1_panic_free (h : Runs) (hvg : RunsP384) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P384 der) :=
-  .of_spec (p384_from_sec1 h hvg der)
-
-theorem p521_from_pkcs8_panic_free (h : Runs) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.ECDH_P521 der) :=
-  .of_spec (p521_from_pkcs8 h der)
-
-theorem p521_from_sec1_panic_free (h : Runs) (der : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.from_sec1 high.agreement.ECDH_P521 der) :=
-  .of_spec (p521_from_sec1 h der)
-
-theorem p256_ecdsa_from_pkcs8_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA256_FIXED der) :=
-  .of_spec (p256_ecdsa_from_pkcs8 h hvg hheld der)
-
-theorem p256_ecdsa_from_sec1_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA256_FIXED der) :=
-  .of_spec (p256_ecdsa_from_sec1 h hvg hheld der)
-
-theorem p384_ecdsa_from_pkcs8_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA384_FIXED der) :=
-  .of_spec (p384_ecdsa_from_pkcs8 h hvg hheld der)
-
-theorem p384_ecdsa_from_sec1_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA384_FIXED der) :=
-  .of_spec (p384_ecdsa_from_sec1 h hvg hheld der)
-
-theorem p521_ecdsa_from_pkcs8_panic_free (h : Runs) (hheld : Held) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA512_FIXED der) :=
-  .of_spec (p521_ecdsa_from_pkcs8 h hheld der)
-
-theorem p521_ecdsa_from_sec1_panic_free (h : Runs) (hheld : Held) (der : Slice U8) :
-    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA512_FIXED der) :=
-  .of_spec (p521_ecdsa_from_sec1 h hheld der)
-
-/-! ## ECDSA public keys and verification -/
-
-theorem P256.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P256.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P256.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
-
-theorem P384.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P384.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P384.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold P384.x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
-
-theorem P521.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P521.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P521.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold P521.x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
-
-/-- `PublicKey::new` for P-256 never panics, and neither does `verify` with
-any key it returns. -/
-theorem p256_ecdsa_verify_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
-    (hsha : Sha256Blocks) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_FIXED bytes ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
-        PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p256_ecdsa_public_key_new h hvg hheld hsha bytes)
-  rintro r hr pk rfl msg sig hm
-  obtain ⟨_, hv⟩ := P256.sec1Outcome_ok hr
-  exact .of_spec (hv msg sig hm)
-
-theorem p256_ecdsa_verify_asn1_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
-    (hsha : Sha256Blocks) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P256_SHA256_ASN1 bytes ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
-        PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p256_ecdsa_public_key_new_asn1 h hvg hheld hsha bytes)
-  rintro r hr pk rfl msg sig hm
-  obtain ⟨_, hv⟩ := P256.sec1Outcome_ok hr
-  exact .of_spec (hv msg sig hm)
-
-theorem p384_ecdsa_verify_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
-    (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_FIXED bytes ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
-        PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p384_ecdsa_public_key_new h hvg hheld hsha bytes)
-  rintro r hr pk rfl msg sig hm
-  obtain ⟨_, hv⟩ := P384.sec1Outcome_ok hr
-  exact .of_spec (hv msg sig hm)
-
-theorem p384_ecdsa_verify_asn1_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
-    (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P384_SHA384_ASN1 bytes ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
-        PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p384_ecdsa_public_key_new_asn1 h hvg hheld hsha bytes)
-  rintro r hr pk rfl msg sig hm
-  obtain ⟨_, hv⟩ := P384.sec1Outcome_ok hr
-  exact .of_spec (hv msg sig hm)
-
-theorem p521_ecdsa_verify_panic_free (h : Runs) (hheld : Held)
-    (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_FIXED bytes ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
-        PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p521_ecdsa_public_key_new h hheld hsha bytes)
-  rintro r hr pk rfl msg sig hm
-  obtain ⟨_, hv⟩ := P521.sec1Outcome_ok hr
-  exact .of_spec (hv msg sig hm)
-
-theorem p521_ecdsa_verify_asn1_panic_free (h : Runs) (hheld : Held)
-    (hsha : RunsSha512) (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new high.signature.ecdsa.verify.P521_SHA512_ASN1 bytes ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length ≤ maxInput →
-        PanicFree (high.signature.ecdsa.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (p521_ecdsa_public_key_new_asn1 h hheld hsha bytes)
-  rintro r hr pk rfl msg sig hm
-  obtain ⟨_, hv⟩ := P521.sec1Outcome_ok hr
-  exact .of_spec (hv msg sig hm)
 
 /-! ## Ed25519 public keys and verification -/
 
@@ -240,24 +100,6 @@ theorem x25519_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve2551
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h hi key k hk peer)
 
-theorem p256_agree_panic_free (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p256_agree h hvg key k hk hd peer)
-
-theorem p384_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p384_agree h key k hk peer)
-
-theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
-    (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
-    (peer : Slice U8) :
-    PanicFree (high.agreement.PrivateKey.agree key peer) :=
-  .of_spec (p521_agree h key k hk peer)
-
 -- BEGIN x86_64
 /-! ## RSA keys and verification -/
 
@@ -293,6 +135,66 @@ theorem rsa_sha256_verify_panic_free (h : Runs) (hb : Sha256Blocks) (o : Option 
       signature hm),
     .of_spec (rsa_pss_sha256_verify_spec h hb pk N E hk (mont_products o hcheck hlinux) hifma message
       signature hm)⟩
+
+/-- As `rsa_sha256_verify_panic_free`, for PSS with a salt of any length and
+for PKCS#1 v1.5 down to 1024 bits. -/
+theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks)
+    (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
+    (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message
+      signature) :=
+  have hP := mont_products o hcheck hlinux
+  ⟨.of_spec (rsa_pss_sha256_any_salt_verify_spec h hb pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_1024_sha256_verify_spec h hb pk N E hk hP hifma message signature hm)⟩
+
+/-- PKCS#1 v1.5 verification with SHA-1 never panics on a loaded key,
+whatever the signature. -/
+theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
+    (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
+    (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_SHA1 message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
+      signature) :=
+  have hP := mont_products o hcheck hlinux
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk hP hifma message signature hm)⟩
+
+/-- SHA-384 and SHA-512 verification, including any-salt PSS and the legacy
+minimum modulus sizes for PKCS#1 v1.5, never
+panic on a loaded key, whatever the signature. -/
+theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
+    (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
+    (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA384 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA512 message signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512 message signature) :=
+  have hP := mont_products o hcheck hlinux
+  ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_sha384_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pss_sha384_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_sha512_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pss_sha512_verify_spec h hs pk N E hk hP hifma message signature hm)⟩
 
 /-- `PublicKey::from_spki` never panics, and neither does SHA-256 verification
 with any key it returns. -/
@@ -370,18 +272,18 @@ theorem gcm_key_open_separate_tag_panic_free (he : ∃ e, low.entry.Entry.new_se
 
 theorem chacha20_poly1305_open_panic_free (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8)
-    (h : Opens (in_out.length - 16)) :
+    (h : Opens aad (in_out.length - 16)) :
     PanicFree (k.open_in_place nonce aad in_out) :=
   .of_spec (chacha20_poly1305_open key k hk nonce aad in_out h)
 
 theorem chacha20_poly1305_open_separate_tag_panic_free (key : List (BitVec 8))
     (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag)
-    (in_out : Slice U8) (h : Opens in_out.length) :
+    (in_out : Slice U8) (h : Opens aad in_out.length) :
     PanicFree (k.open_in_place_separate_tag nonce aad tag in_out) :=
   .of_spec (chacha20_poly1305_open_separate_tag key k hk nonce aad tag in_out h)
 
 theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
-    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (h : Opens (in_out.length - 16)) :
+    (nonce : aead.RandomNonce) (aad in_out : Slice U8) (h : Opens aad (in_out.length - 16)) :
     PanicFree (k.open_in_place nonce aad in_out) :=
   .of_spec (randomized_nonce_key_open k nonce aad in_out h)
 
@@ -505,7 +407,7 @@ end
 /-! ## ML-DSA -/
 
 section
-open VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
+open rind.spec.mldsa rind.x86_64.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
 
 theorem mldsa_public_key_new_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} {n : Usize} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) SK Sig)
@@ -551,10 +453,70 @@ theorem mldsa87_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     PanicFree (high.signature.ml_dsa.PublicKey.verify P key ctx msg sig) :=
   .of_dspec (verify_87_returns havx h hmcdt hent P hP hI key htr hown ctx msg sig)
 
+/-- ML-DSA-44 streaming verification never panics, even when the chunks
+together exceed the length of a single slice. -/
+theorem mldsa44_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X : Type} {m s : Usize}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 m) (Std.Array U8 s))
+    (hP : Is44 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
+    (key : mid.mldsa.PublicKey X (Std.Array U8 1312#usize) (Std.Array U8 m) (Std.Array U8 s))
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
+    PanicFree (MlDsaStream.verify P key ctx chunks sig) := by
+  by_cases hc : ctx.length ≤ 255
+  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu P key ctx chunks sig h hent hI htr hc
+    rw [hv]
+    exact .of_dspec (verify_internal_44_returns havx h hmcdt P.midmldsaParamsInst hP
+      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
+  · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
+    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+
+/-- ML-DSA-65 streaming verification never panics, even when the chunks
+together exceed the length of a single slice. -/
+theorem mldsa65_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X : Type} {m s : Usize}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 m) (Std.Array U8 s))
+    (hP : Is65 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
+    (key : mid.mldsa.PublicKey X (Std.Array U8 1952#usize) (Std.Array U8 m) (Std.Array U8 s))
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
+    PanicFree (MlDsaStream.verify P key ctx chunks sig) := by
+  by_cases hc : ctx.length ≤ 255
+  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu P key ctx chunks sig h hent hI htr hc
+    rw [hv]
+    exact .of_dspec (verify_internal_65_returns havx h hmcdt P.midmldsaParamsInst hP
+      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
+  · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
+    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+
+/-- ML-DSA-87 streaming verification never panics, even when the chunks
+together exceed the length of a single slice. -/
+theorem mldsa87_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X : Type} {m s : Usize}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 m) (Std.Array U8 s))
+    (hP : Is87 P.midmldsaParamsInst) (hI : IsImpl P.midmldsaParamsInst)
+    (key : mid.mldsa.PublicKey X (Std.Array U8 2592#usize) (Std.Array U8 m) (Std.Array U8 s))
+    (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
+    (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
+    PanicFree (MlDsaStream.verify P key ctx chunks sig) := by
+  by_cases hc : ctx.length ≤ 255
+  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu P key ctx chunks sig h hent hI htr hc
+    rw [hv]
+    exact .of_dspec (verify_internal_87_returns havx h hmcdt P.midmldsaParamsInst hP
+      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
+  · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
+    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+
 end
 
 section
-open VG.Spec.MlDsa rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
+open rind.spec.mldsa MlDsaLoad MlDsaKeyPair MlDsaApi MlDsaKeygen MlDsaVerifyFips
 
 theorem mldsa44_from_secret_key_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -579,6 +541,42 @@ theorem mldsa87_from_secret_key_panic_free (havx : MlDsaRoutines.HasAvx2) (h : R
     (sk : Slice U8) :
     PanicFree (mid.mldsa.KeyPair.from_secret_key P sk) :=
   .of_dspec (from_secret_key_87_returns havx h hmcdt hent P hP hpk hI hL sk)
+
+/-- `KeyPair::from_pkcs8` never panics, whatever the DER: it returns, or
+diverges only where key sampling would. -/
+theorem mldsa44_from_pkcs8_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
+      (Std.Array U8 2420#usize))
+    (ho : MlDsaPkcs8.HasOid P rind.der.high.asn1.oid.id_ml_dsa_44)
+    (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
+    PanicFree (high.signature.ml_dsa.KeyPair.from_pkcs8 P der) :=
+  .of_dspec (MlDsaPkcs8.from_pkcs8_44 havx h hmcdt hent P ho hP hpk hI hL der).1
+
+/-- `KeyPair::from_pkcs8` never panics, whatever the DER: it returns, or
+diverges only where key sampling would. -/
+theorem mldsa65_from_pkcs8_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
+      (Std.Array U8 3309#usize))
+    (ho : MlDsaPkcs8.HasOid P rind.der.high.asn1.oid.id_ml_dsa_65)
+    (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
+    PanicFree (high.signature.ml_dsa.KeyPair.from_pkcs8 P der) :=
+  .of_dspec (MlDsaPkcs8.from_pkcs8_65 havx h hmcdt hent P ho hP hpk hI hL der).1
+
+/-- `KeyPair::from_pkcs8` never panics, whatever the DER: it returns, or
+diverges only where key sampling would. -/
+theorem mldsa87_from_pkcs8_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
+    (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
+      (Std.Array U8 4627#usize))
+    (ho : MlDsaPkcs8.HasOid P rind.der.high.asn1.oid.id_ml_dsa_87)
+    (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (hI : IsKeygen P.midmldsaParamsInst) (hL : IsLoad P.midmldsaParamsInst) (der : Slice U8) :
+    PanicFree (high.signature.ml_dsa.KeyPair.from_pkcs8 P der) :=
+  .of_dspec (MlDsaPkcs8.from_pkcs8_87 havx h hmcdt hent P ho hP hpk hI hL der).1
 
 end
 

@@ -11,11 +11,14 @@ pub(super) mod curve;
 pub(super) mod digest;
 pub(super) mod ecdsa;
 pub(super) mod ed25519;
+pub(super) mod ed448;
 pub(super) mod hash;
 pub(super) mod hkdf;
 pub(super) mod hmac;
 pub(super) mod hmac_drbg;
 pub(super) mod hpke;
+#[cfg(kani)]
+mod kani_harness;
 pub(super) mod kem;
 pub(super) mod oaep;
 pub(super) mod pbkdf2;

@@ -23,7 +23,7 @@ public import VerifiedGarbage.Impl.Ffdh.AArch64.Cached.Search
 public import VerifiedGarbage.Spec.Ffdh.CachedKeyGenerationContract
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Sig
-public import VerifiedGarbage.Proof.Bignum.AArch64.ProductEightMont
+public import VerifiedGarbage.Proof.Bignum.AArch64.MulFixedCallMont
 
 /-! ### `Ffdh.AArch64.Cached.AttemptVerified`, which only this module used -/
 
@@ -487,7 +487,7 @@ end
 namespace VG.Proof.Ffdh.AArch64.Cached
 open VG VG.AArch64 VG.Proof.Bignum.AArch64
 
-def cachedAttempt : SearchProof.Attempt :=⟨Mont.productEight,by decide +kernel⟩
+def cachedAttempt : SearchProof.Attempt :=⟨Mont.calledProductEight,by decide +kernel⟩
 
 def cachedSearch : Prog isa :=Impl.Ffdh.AArch64.Cached.Search.code cachedAttempt.call
 

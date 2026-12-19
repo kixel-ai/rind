@@ -162,10 +162,10 @@ theorem ctr32Taint_agree (s₁ s₂ : State) (_ : ctr32AArch64.pre s₁) (_ : ct
   rcases hr with rfl | rfl | rfl | rfl | rfl <;> with_reducible assumption
 
 theorem ctr32_ct : ConstantTime isa ctr32AArch64.pre ctr32AArch64.pub ctr32 :=
-  VG.Taint.constantTime_of_exists (A := VectorTaint.taint)
+  VG.Taint.constantTime (A := VectorTaint.taint)
     (VectorTaint.ofRegs [.x0, .x1, .x2, .x3, .x4])
     (fun s₁ s₂ h₁ h₂ hp => ⟨ctr32Taint_agree s₁ s₂ h₁ h₂ hp, fun v hv => by
-      simp [VectorTaint.ofRegs, RegSet.mem_ofList] at hv⟩) (by taint_decide_sum [cryptSum])
+      simp [VectorTaint.ofRegs, RegSet.mem_ofList] at hv⟩) (by taint_decide)
 
 theorem ctr32_correct (s : State) (hs : ctr32AArch64.pre s) :
     ∃ t s', Exec isa ctr32 s t s' ∧ abiPreserved s s' ∧ ctr32AArch64.post s s' := by

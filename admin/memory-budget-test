@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 GiB = 1 << 30
 
 
-def budget(root):
-    return int(subprocess.run([sys.executable, ROOT / "admin/memory-budget", "--root", root], capture_output=True, text=True, check=True).stdout)
+def budget(root, *extra):
+    return subprocess.run([sys.executable, ROOT / "admin/memory-budget", "--root", root, *extra], capture_output=True, text=True, check=True).stdout
 
 
 def write(path, text):
@@ -21,12 +21,15 @@ def write(path, text):
     path.write_text(text)
 
 
-def case(cgroup, files):
+def case(cgroup, files, mem_avail_gib=None):
     """A fake root whose host has 24 GiB, in `cgroup`, with `files` (paths
     under sys/fs/cgroup) holding their values."""
     d = TemporaryDirectory(dir=ROOT / ".tmp")
     root = Path(d.name)
-    write(root / "proc/meminfo", f"MemTotal:       {24 * GiB // 1024} kB\nMemFree:  1 kB\n")
+    meminfo = f"MemTotal:       {24 * GiB // 1024} kB\nMemFree:  1 kB\n"
+    if mem_avail_gib is not None:
+        meminfo += f"MemAvailable:   {mem_avail_gib * GiB // 1024} kB\n"
+    write(root / "proc/meminfo", meminfo)
     if cgroup is not None:
         write(root / "proc/self/cgroup", cgroup)
     for path, value in files.items():
@@ -48,14 +51,67 @@ cases = [
 ]
 for name, cgroup, files, want in cases:
     with case(cgroup, files) as d:
-        got = budget(d)
+        got = int(budget(d))
         if got != want:
             sys.exit(f"admin/memory-budget-test: {name}: got {got}, want {want}")
+
+# --live subtracts non-reclaimable working set from 7/8 of every finite cap
+# and also bounds by 7/8 of host MemAvailable.
+live_cases = [
+    (
+        "memory.stat non-reclaimable across nested caps",
+        f"0::/{scope}\n",
+        {
+            "user.slice/memory.high": f"{16 * GiB}\n",
+            "user.slice/memory.stat": f"anon {4 * GiB}\nshmem {1 * GiB}\nslab_unreclaimable {1 * GiB}\nfile {8 * GiB}\n",
+            f"{scope}/memory.max": f"{12 * GiB}\n",
+            f"{scope}/memory.stat": f"anon {1 * GiB}\n",
+        },
+        20,
+        # user.slice: 16*7/8 - 6 = 8 GiB; scope: 12*7/8 - 1 = 9.5 GiB; host: 20*7/8 = 17.5 GiB
+        8 * GiB,
+    ),
+    (
+        "fallback to memory.current minus inactive_file",
+        f"0::/{scope}\n",
+        {
+            f"{scope}/memory.high": f"{16 * GiB}\n",
+            f"{scope}/memory.current": f"{10 * GiB}\n",
+            f"{scope}/memory.stat": f"inactive_file {4 * GiB}\n",
+        },
+        20,
+        # 16*7/8 - (10 - 4) = 8 GiB
+        8 * GiB,
+    ),
+    (
+        "saturated cap clamps to zero",
+        f"0::/{scope}\n",
+        {
+            f"{scope}/memory.high": f"{16 * GiB}\n",
+            f"{scope}/memory.stat": f"anon {15 * GiB}\n",
+        },
+        20,
+        0,
+    ),
+    (
+        "host MemAvailable bounds uncapped Linux",
+        f"0::/{scope}\n",
+        {},
+        8,
+        7 * GiB,
+    ),
+]
+for name, cgroup, files, mem_avail, want in live_cases:
+    with case(cgroup, files, mem_avail_gib=mem_avail) as d:
+        got = int(budget(d, "--live"))
+        if got != want:
+            sys.exit(f"admin/memory-budget-test: live {name}: got {got}, want {want}")
+
 # admin/prove sizes its Lean phases by the budget unless a count overrides it,
 # and refuses a count that is not a positive integer.
-for var in ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "LEAN_NUM_THREADS"):
+for var in ("RIND_PROVE_TRANSLATIONS", "RIND_PROVE_BUILD_THREADS", "LEAN_NUM_THREADS", "RIND_PROVE_MAX_MEMORY_GIB", "RIND_PROVE_HOL_JOBS"):
     for value in ("0", "two", "-1"):
         run = subprocess.run([shutil.which("bash"), ROOT / "admin/prove", "lean"], cwd=ROOT, env={**os.environ, var: value}, capture_output=True, text=True)
         if run.returncode != 2 or f"{var} must be a positive integer, not '{value}'" not in run.stderr:
             sys.exit(f"admin/memory-budget-test: admin/prove accepted {var}={value}: {run.returncode} {run.stderr[-300:]}")
-print(f"admin/memory-budget-test: {len(cases)} cases pass")
+print(f"admin/memory-budget-test: {len(cases) + len(live_cases)} cases pass")

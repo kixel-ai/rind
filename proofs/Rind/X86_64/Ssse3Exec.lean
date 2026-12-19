@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Ssse3Layout
 public import RindIsa.X86_64
 public import VerifiedGarbage.Proof.Framework.Block
 @[expose] public section
@@ -7,10 +8,6 @@ public import VerifiedGarbage.Proof.Framework.Block
 
 namespace Rind.X86_64.Ssse3
 open VG VG.X86_64
-
-/-- The two obligations of MOVDQA, including the value at the address. -/
-def ReadRow (s : State) (a : Addr) (v : BitVec 128) : Prop :=
-  a.toNat % 16 = 0 ∧ s.vg.load128 a = some v
 
 theorem load {s : State} {d : XReg} {a : MemOp} {v : BitVec 128}
     (h : ReadRow s (s.vg.ea a) v) :

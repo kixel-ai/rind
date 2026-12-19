@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.Pbkdf2.Md.AArch64.Hash
 public import VerifiedGarbage.Proof.Pbkdf2.Md.AArch64.Common
+import VerifiedGarbage.Proof.Framework.AArch64.CallLink
 public import VerifiedGarbage.Proof.Pbkdf2.MdKeys
 public import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Sha256.Stream
@@ -23,6 +24,7 @@ meta import VerifiedGarbage.Proof.Framework.OmegaLit
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 meta import VerifiedGarbage.Proof.Framework.TacticTemplate
 import VerifiedGarbage.Proof.Framework.AArch64.Reduce
+import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 
 /-! ### `Pbkdf2.Md.AArch64.Pbkdf2CT`, which the modules that import this one used -/
 
@@ -500,7 +502,7 @@ own proof (`compressAt_rel`).
 namespace VG.Proof.Pbkdf2.AArch64
 
 open VG VG.AArch64
-open VG.Impl.Pbkdf2.AArch64 (Params loadKey xorW compressBlock body prologue epilogue main iterate)
+open VG.Impl.Pbkdf2.AArch64 (Params loadKey compressBlock body prologue epilogue main iterate)
 open VG.Impl.MdStream.AArch64 (mov)
 open VG.Proof.MdStream (Md)
 open VG.Proof.MdStream.AArch64 (wp_mov eval_zero ofNat_beq_zero)
@@ -520,7 +522,7 @@ structure Checks (P : Params) (D : Nat) : Prop where
   mid : ∃ hc, (taint.check (Taint.ofRegs regsS)
     (.block (Impl.Pbkdf2.AArch64.digest P D ++ loadKey P (P.N + P.B))) hc).isSome = true
   fin : ∃ hc, (taint.check (Taint.ofRegs regsS) (.block (Impl.Pbkdf2.AArch64.digest P D ++
-    (List.range (D / 4)).flatMap xorW ++ [.subImm .x .x24 .x24 1])) hc).isSome = true
+    Impl.Pbkdf2.AArch64.xorD D ++ [.subImm .x .x24 .x24 1])) hc).isSome = true
   epi : ∃ hc, (taint.check (Taint.ofRegs [.x20]) (.block (epilogue P)) hc).isSome = true
   ite : ∃ hc, (taint.check (Taint.ofRegs []) (.block []) hc).isSome = true
 
@@ -579,8 +581,8 @@ theorem load_st (hR : H.Reloc) {o : Nat} (ho : o + P.N ≤ 2 * (P.N + P.B)) (ho4
   have := hz.NL
   rw [← List.append_nil (loadKey P o)]
   exact load_ok hz hp hR h.toRegs ho ho4 fun s' g rd wr sp f _ => WP.block_nil
-    ⟨h.toRegs.write (fun r hr => g r (ne9 r hr)) rd wr sp (frame_scr (a := P.so + 56) (by omega_arith) f),
-      (g _ (by decide)).trans h.x24,
+    ⟨h.toRegs.write (fun r hr => g r (ne9 r hr) (ne10 r hr)) rd wr sp (frame_scr (a := P.so + 56) (by omega_arith) f),
+      (g _ (by decide) (by decide)).trans h.x24,
       (Memory.frame_bytesAt f (fun r hr => blk_disj hz (by omega_arith) r (by simp at hr; simp [hr])) (by omega_arith)).trans
         h.pad⟩
 
@@ -653,7 +655,7 @@ theorem body_rel (hs : Shape H) (hR : H.Reloc) {name : String} {code : Prog isa}
       (fun _ _ h => h) fun _ _ h => h.2
   have fin : RelCT isa (fun s s' => St P D W H s₀ (BitVec.ofNat 64 (r + 1)) s ∧
         St P D W H s₀' (BitVec.ofNat 64 (r + 1)) s')
-      (.block (Impl.Pbkdf2.AArch64.digest P D ++ (List.range (D / 4)).flatMap xorW ++ [.subImm .x .x24 .x24 1]))
+      (.block (Impl.Pbkdf2.AArch64.digest P D ++ Impl.Pbkdf2.AArch64.xorD D ++ [.subImm .x .x24 .x24 1]))
       fun _ _ => True :=
     RelCT.taint (A := taint) (Taint.ofRegs regsS) (fun _ _ h => St.agree hq h.1 h.2) hfi
   have c := cmp_rel hz hp hp' hq (v := BitVec.ofNat 64 (r + 1)) hf hc (name := name)
@@ -804,14 +806,15 @@ namespace VG.Proof.Pbkdf2.Md.AArch64.HmacInit
 
 open VG.AArch64 VG.Proof.MdStream
 open VG.Proof.MdStream.AArch64 (add_ofNat Upd Mupd wp_mov wp_movz wp_addImm wp_add wp_sub wp_ldrb wp_strb
-  wp_ldr32 wp_str32 eval_zero ofNat_succ toNat_ofNat_lt)
+  wp_ldr wp_str wp_ldr32 wp_str32 eval_zero ofNat_succ toNat_ofNat_lt)
 open VG.Impl.MdStream.AArch64 (compressAt mov)
 open VG.Impl.Pbkdf2.Md.AArch64 (Hash)
 open VG.Proof.Pbkdf2.AArch64 (CallOk compressAt_ok compressAt_rel)
 open VG.Proof.Pbkdf2.Md.AArch64.Calls (initG rel_taint rel_wp init_call init_rel SavedRegs saveR save_ok
   restore_ok savedRegs count_loop wp_eor movz_ofNat sub_ofNat' ofNat_ne_zero repr_keep PubEq args untouched)
 open VG.Proof.Hmac.Generic.Common (K0 K0_length covers_one InRegions.right' bytes_keep bytesAt_writeBytes_self')
-open VG.Proof.Hmac.Common (bytesAt_length bytesAt_writeBytes_sep)
+open VG.Proof.Hmac.Common (bytesAt_add bytesAt_length bytesAt_writeBytes_sep extractLsb'_read)
+open VG.WriteBytes (writeBytes_append write_eq_writeBytes)
 open VG.Proof.Pbkdf2.MdKeys (ipadBlk ipadBlk_length ipadBlk_zero ipadBlk_succ ipadBlk_eq writeBytes_set fill_mem
   xorOpad_mem xorOpad_ipad xor_byte)
 open VG.Proof.Sha256.Stream (writeBytes writeBytes_nil writeBytes_frame)
@@ -823,46 +826,34 @@ open Spec.Hmac (xorPad ipad opad blockKey)
 section
 variable {is : List Instr} {s : State} {Q : State → Prop}
 
-theorem movzk_val (lo hi : BitVec 16) :
-    BitVec.setWidth 64 (BitVec.setWidth 32 (BitVec.setWidth 64 (BitVec.setWidth 32 lo))) &&&
-        BitVec.setWidth 64 (~~~((65535 : BitVec 32) <<< 16)) |||
-      BitVec.setWidth 64 (BitVec.setWidth 32 hi <<< 16) = BitVec.setWidth 64 (hi ++ lo) := by
-  apply BitVec.eq_of_getLsbD_eq
-  intro i hi'
-  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_setWidth, BitVec.getLsbD_not,
-    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_append]
-  by_cases h1 : i < 16
-  · simp [h1, show i < 32 by omega_using [h1], hi']
-  · by_cases h2 : i < 32
-    · simp [h1, h2, hi']
-      rw [BitVec.getLsbD_of_ge lo i (by omega_using [h1])]
-      simp [show i - 16 < 32 by omega_using [h2]]
-    · simp [h1, h2, hi']
-      exact BitVec.getLsbD_of_ge hi (i - 16) (by omega_using [h2])
-
-/-- `movz wd, #lo; movk wd, #hi, lsl #16`: the word `hi ++ lo`. -/
-theorem wp_movzk {d : Reg} {lo hi : BitVec 16}
-    (k : ∀ s', Upd s s' d ((hi ++ lo).setWidth 64) → WP isa (.block is) s' Q) :
-    WP isa (.block (.movz .w d lo 0 :: .movk .w d hi 1 :: is)) s Q := by
-  refine Proof.MdStream.AArch64.WP.cons (s' := s.write .w d (lo.setWidth 32)) (by simp [reduceExec]) ?_
-  refine Proof.MdStream.AArch64.WP.cons (s' := (s.write .w d (lo.setWidth 32)).write .w d (hi ++ lo)) ?_
-    (k _ ?_)
-  · simp only [reduceExec, State.read, State.write, Size.bits]
-    simp only [show 16 * 1 < 32 by decide, ↓reduceIte, Option.some.injEq]
-    refine congrArg (fun g => ({ s with gpr := g } : State)) ?_
-    funext r'
-    by_cases h : r' = d
-    · simp only [h, ↓reduceIte]; exact movzk_val lo hi
-    · simp [h]
-  · exact ⟨by simp [State.write], fun r h => by simp [State.write, h], rfl, rfl, rfl, rfl⟩
+/-- `rep16`: `w` four times. -/
+theorem wp_rep16 {d : Reg} {w : BitVec 16}
+    (hv : (((w.setWidth 64 &&& ~~~((0xffff : BitVec 64) <<< (16 * 1))) ||| (w.setWidth 64 <<< (16 * 1))) &&&
+        ~~~((0xffff : BitVec 64) <<< (16 * 2)) ||| (w.setWidth 64 <<< (16 * 2))) &&&
+        ~~~((0xffff : BitVec 64) <<< (16 * 3)) ||| (w.setWidth 64 <<< (16 * 3)) = w ++ w ++ w ++ w)
+    (k : ∀ s', Upd s s' d (w ++ w ++ w ++ w) → WP isa (.block is) s' Q) :
+    WP isa (.block (Hash.rep16 d w ++ is)) s Q := by
+  refine Proof.MdStream.AArch64.WP.cons (s' := s.write .x d (w.setWidth 64)) (by simp [reduceExec]) ?_
+  have e : ∀ (t : State) (hw : Nat), hw < 4 → exec (.movk .x d w hw) t =
+      some (t.write .x d ((t.gpr d &&& ~~~((0xffff : BitVec 64) <<< (16 * hw))) ||| (w.setWidth 64 <<< (16 * hw)))) := by
+    intro t hw h
+    simp only [reduceExec, State.read, Size.bits, BitVec.setWidth_eq]
+    simp only [show 16 * hw < 64 by omega_using [h], ↓reduceIte]
+  refine Proof.MdStream.AArch64.WP.cons (e _ 1 (by decide)) ?_
+  refine Proof.MdStream.AArch64.WP.cons (e _ 2 (by decide)) ?_
+  refine Proof.MdStream.AArch64.WP.cons (e _ 3 (by decide)) (k _ ?_)
+  refine ⟨?_, fun r h => ?_, rfl, rfl, rfl, rfl⟩
+  · simp only [RegUpd.gpr_write_self, BitVec.setWidth_eq]
+    exact hv
+  · simp only [RegUpd.gpr_write_of_ne _ _ _ h]
 
 end
 
 /-- `ipad` in every byte of a word. -/
-abbrev c36 : BitVec 64 := ((0x3636 : BitVec 16) ++ (0x3636 : BitVec 16)).setWidth 64
+abbrev c36 : BitVec 64 := 0x3636#16 ++ 0x3636#16 ++ 0x3636#16 ++ 0x3636#16
 
 /-- `ipad ⊕ opad` in every byte of a word. -/
-abbrev c6a : BitVec 64 := ((0x6a6a : BitVec 16) ++ (0x6a6a : BitVec 16)).setWidth 64
+abbrev c6a : BitVec 64 := 0x6a6a#16 ++ 0x6a6a#16 ++ 0x6a6a#16 ++ 0x6a6a#16
 
 theorem c36_32 : c36.setWidth 32 = (0x36363636 : BitVec 32) := by decide
 
@@ -872,6 +863,52 @@ theorem c6a_32 : c6a.setWidth 32 = (0x6a6a6a6a : BitVec 32) := by decide
 
 theorem xor_word (x : BitVec 32) (c : BitVec 64) : (x.setWidth 64 ^^^ c).setWidth 32 = x ^^^ c.setWidth 32 := by
   ext i hi; simp [BitVec.getElem_setWidth, BitVec.getElem_xor]
+
+/-- One more 64-bit word of `ipad`, after `8 n` bytes of it. -/
+theorem fill_mem8 (m : Mem) (q : Addr) (n : Nat) (h : 8 * n + 8 < 2 ^ 64) :
+    (writeBytes m q (List.replicate (8 * n) ipad)).writeW (q + BitVec.ofNat 64 (8 * n)) c36 =
+      writeBytes m q (List.replicate (8 * n + 8) ipad) := by
+  have e : ∀ m' : Mem, m'.writeW (q + BitVec.ofNat 64 (8 * n)) c36 =
+      writeBytes m' (q + BitVec.ofNat 64 (8 * n)) (List.replicate 8 ipad) := fun m' => by
+    rw [Mem.writeW, write_eq_writeBytes]; rfl
+  have a := writeBytes_append m q (List.replicate (8 * n) ipad) (List.replicate 8 ipad) (by simp; omega_using [h])
+  rw [List.length_replicate] at a
+  rw [e, a, List.replicate_append_replicate]
+
+/-- A 64-bit word read from memory, XORed with `ipad ⊕ opad` in every byte, is its bytes XORed with it. -/
+theorem writeW_xor8 (m m' : Mem) (d a : Addr) :
+    m.writeW d (m'.readW a 64 ^^^ c6a) = writeBytes m d ((bytesAt m' a 8).map (· ^^^ 0x6a)) := by
+  refine VG.Proof.Pbkdf2.Memory.writeW_bytes _ _ _ _ ?_
+  simp only [bytesAt, List.map_map]
+  refine List.map_congr_left fun j hj => ?_
+  have hj := List.mem_range.mp hj
+  simp only [Function.comp, Mem.readW, BitVec.setWidth_eq]
+  rw [BitVec.extractLsb'_xor, extractLsb'_read _ _ hj]
+  refine congrArg _ ?_
+  exact (by decide : ∀ j < 8, c6a.extractLsb' (8 * j) 8 = (0x6a : Byte)) j hj
+
+/-- One more 64-bit word of the outer buffer, after `8 n` bytes. -/
+theorem xorOpad_mem8 (m : Mem) (A Q : Addr) (n : Nat) (hsep : Mem.Sep A (8 * n + 8) Q (8 * n + 8))
+    (hlt : 8 * n + 8 < 2 ^ 64) :
+    (writeBytes m Q ((bytesAt m A (8 * n)).map (· ^^^ 0x6a))).writeW (Q + BitVec.ofNat 64 (8 * n))
+      ((writeBytes m Q ((bytesAt m A (8 * n)).map (· ^^^ 0x6a))).readW (A + BitVec.ofNat 64 (8 * n)) 64 ^^^ c6a) =
+      writeBytes m Q ((bytesAt m A (8 * n + 8)).map (· ^^^ 0x6a)) := by
+  have hl : ((bytesAt m A (8 * n)).map (· ^^^ (0x6a : Byte))).length = 8 * n := by simp [bytesAt]
+  rw [writeW_xor8, bytesAt_writeBytes_sep]
+  · rw [bytesAt_add, List.map_append]
+    have := writeBytes_append m Q ((bytesAt m A (8 * n)).map (· ^^^ (0x6a : Byte)))
+      ((bytesAt m (A + BitVec.ofNat 64 (8 * n)) 8).map (· ^^^ 0x6a)) (by simp [bytesAt]; omega_using [hlt])
+    rw [hl] at this
+    exact this
+  · intro x hx hy
+    rw [hl] at hy
+    apply hsep x _ (by omega_using [hy])
+    rw [show x - A = (x - (A + BitVec.ofNat 64 (8 * n))) + BitVec.ofNat 64 (8 * n) by
+        rw [← BitVec.sub_sub, BitVec.sub_add_cancel],
+      BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := 8 * n) (by omega_using [hlt])]
+    have := Nat.mod_le ((x - (A + BitVec.ofNat 64 (8 * n))).toNat + 8 * n) (2 ^ 64)
+    omega_using [hx]
+  · omega_using []
 
 /-! ## The precondition -/
 
@@ -1118,6 +1155,46 @@ theorem fill_ok {o : Nat} {p : Addr} (ho : o % 4 = 0) : ∀ n (rest : List Instr
         k s₂ (by rw [m₂.gpr, g₁]) (by rw [m₂.rd, rd₁]) (by rw [m₂.wr, wr₁]) (by rw [m₂.sp, sp₁]) ?_
     rw [m₂.mem, g₁, hax, c36_32, m₁, fill_mem _ _ _ (by omega_using [hn]), Nat.mul_succ]
 
+/-- Stores of `ipad` words (all of `x14`) at `x19 + o + 4 k`, for
+`k < n`, which write `4 n` bytes of `ipad` from `p = x19 + o`. -/
+theorem fill8_ok {o : Nat} {p : Addr} (ho : o % 8 = 0) : ∀ n (rest : List Instr) (s : State) (Q : State → Prop),
+    o + 8 * n ≤ 4096 * 8 → s.gpr .x19 + BitVec.ofNat 64 o = p → s.gpr .x14 = c36 →
+    (∀ k < n, InRegions s.wr (p + BitVec.ofNat 64 (8 * k)) 8) → 8 * n + 8 < 2 ^ 64 →
+    (∀ s', s'.gpr = s.gpr → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem p (List.replicate (8 * n) ipad) → WP isa (.block rest) s' Q) →
+    WP isa (.block ((List.range n).map (fun k => Instr.str .x .x14 .x19 (o + 8 * k)) ++ rest)) s Q := by
+  intro n
+  induction n with
+  | zero =>
+    intro rest s Q _ _ _ _ _ k
+    exact k s rfl rfl rfl rfl (by simp [writeBytes_nil])
+  | succ n ih =>
+    intro rest s Q hb hp hax hout hn k
+    rw [List.range_succ, List.map_append, List.map_singleton, List.append_assoc]
+    refine ih _ s Q (by omega_using [hb]) hp hax (fun j hj => hout j (by omega_using [hj])) (by omega_using [hn]) fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+    simp only [List.cons_append, List.nil_append]
+    refine wp_str (a := p + BitVec.ofNat 64 (8 * n)) ⟨by omega_using [ho], by omega_using [hb]⟩
+      (by rw [g₁, ← hp, add_ofNat]) (by rw [wr₁]; exact hout n (Nat.lt_succ_self _)) fun s₂ m₂ =>
+        k s₂ (by rw [m₂.gpr, g₁]) (by rw [m₂.rd, rd₁]) (by rw [m₂.wr, wr₁]) (by rw [m₂.sp, sp₁]) ?_
+    rw [m₂.mem, g₁, hax, m₁, fill_mem8 _ _ _ (by omega_using [hn]), Nat.mul_succ]
+
+/-- The stores of `ipad` over the inner buffer. -/
+theorem ipadStores_ok {p : Addr} (hN : H.P.N % 4 = 0) (hB : H.P.B % 8 = 0) (hN64 : H.P.N ≤ 64) (hB128 : H.P.B ≤ 128)
+    (rest : List Instr) (s : State) (Q : State → Prop)
+    (hp : s.gpr .x19 + BitVec.ofNat 64 H.P.N = p) (hx : s.gpr .x14 = c36)
+    (hout : ∀ i n, i + n ≤ H.P.B → InRegions s.wr (p + BitVec.ofNat 64 i) n)
+    (k : ∀ s', s'.gpr = s.gpr → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem p (List.replicate H.P.B ipad) → WP isa (.block rest) s' Q) :
+    WP isa (.block (H.ipadStores ++ rest)) s Q := by
+  unfold Hash.ipadStores
+  have e8 : 8 * (H.P.B / 8) = H.P.B := by omega_using [hB]
+  have e4 : 4 * (H.P.B / 4) = H.P.B := by omega_using [hB]
+  split
+  · refine fill8_ok ‹_› (H.P.B / 8) rest s Q (by omega_using [hN64, hB128]) hp hx
+      (fun j hj => hout _ 8 (by omega_using [hj])) (by omega_using [hB128]) fun s' g r w sp m => k s' g r w sp (by rw [m, e8])
+  · refine fill_ok hN (H.P.B / 4) rest s Q (by omega_using [hN64, hB128]) hp hx
+      (fun j hj => hout _ 4 (by omega_using [hj])) (by omega_using [hB128]) fun s' g r w sp m => k s' g r w sp (by rw [m, e4])
+
 /-- After `j` bytes of the key at `K` (whose bytes are those of `mk`), from the
 state `s` the loop starts in: the buffer at `P` holds `ipadBlk … j` over `m`. -/
 structure KeyInv (s : State) (m mk : Mem) (P K : Addr) (B j : Nat) (t : State) : Prop where
@@ -1247,6 +1324,62 @@ theorem opad_ok (hN : H.P.N % 4 = 0) : ∀ n (rest : List Instr) (s : State) (Q 
     rw [m₄.mem, u₃.gpr, u₂.gpr, u₂.other _ (by decide), g₁ _ (by decide), h15, xor_word, c6a_32, u₃.mem,
       u₂.mem, m₁, Nat.mul_succ, xorOpad_mem _ _ _ _ (by rwa [← Nat.mul_succ]) (by omega_using [hb])]
 
+/-- The words of the outer buffer: `n` 64-bit words of the inner buffer at
+`x19 + N`, XORed with `ipad ⊕ opad` (`x15`), to `x21 + N`. -/
+theorem opad8_ok (hN : H.P.N % 8 = 0) : ∀ n (rest : List Instr) (s : State) (Q : State → Prop),
+    H.P.N + 8 * n ≤ 4096 * 8 → s.gpr .x15 = c6a →
+    (∀ k < n, InRegions (s.rd ++ s.wr) (s.gpr .x19 + BitVec.ofNat 64 H.P.N + BitVec.ofNat 64 (8 * k)) 8) →
+    (∀ k < n, InRegions s.wr (s.gpr .x21 + BitVec.ofNat 64 H.P.N + BitVec.ofNat 64 (8 * k)) 8) →
+    Mem.Sep (s.gpr .x19 + BitVec.ofNat 64 H.P.N) (8 * n) (s.gpr .x21 + BitVec.ofNat 64 H.P.N) (8 * n) →
+    (∀ s', (∀ r, r ≠ .x9 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem (s.gpr .x21 + BitVec.ofNat 64 H.P.N)
+        ((bytesAt s.mem (s.gpr .x19 + BitVec.ofNat 64 H.P.N) (8 * n)).map (· ^^^ 0x6a)) →
+      WP isa (.block rest) s' Q) →
+    WP isa (.block ((List.range n).flatMap H.opadX ++ rest)) s Q := by
+  intro n
+  induction n with
+  | zero =>
+    intro rest s Q _ _ _ _ _ k
+    exact k s (fun _ _ => rfl) rfl rfl rfl (by simp [bytesAt, writeBytes_nil])
+  | succ n ih =>
+    intro rest s Q hb h15 hin hout hsep k
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.append_assoc]
+    refine ih _ s Q (by omega_using [hb]) h15 (fun j hj => hin j (by omega_using [hj])) (fun j hj => hout j (by omega_using [hj]))
+      (fun x hx hy => hsep x (by omega_using [hx]) (by omega_using [hy])) fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+    simp only [Hash.opadX, List.cons_append, List.nil_append]
+    refine wp_ldr (a := s.gpr .x19 + BitVec.ofNat 64 H.P.N + BitVec.ofNat 64 (8 * n)) ⟨by omega_using [hN], by omega_using [hb]⟩
+      (by rw [g₁ _ (by decide), add_ofNat]) (by rw [rd₁, wr₁]; exact hin n (Nat.lt_succ_self _)) fun s₂ u₂ => ?_
+    refine wp_eor fun s₃ u₃ => ?_
+    refine wp_str (a := s.gpr .x21 + BitVec.ofNat 64 H.P.N + BitVec.ofNat 64 (8 * n)) ⟨by omega_using [hN], by omega_using [hb]⟩
+      (by rw [u₃.other _ (by decide), u₂.other _ (by decide), g₁ _ (by decide), add_ofNat])
+      (by rw [u₃.wr, u₂.wr, wr₁]; exact hout n (Nat.lt_succ_self _))
+      fun s₄ m₄ => k s₄ (fun r hr => by rw [m₄.gpr, u₃.other r hr, u₂.other r hr, g₁ r hr])
+        (by rw [m₄.rd, u₃.rd, u₂.rd, rd₁]) (by rw [m₄.wr, u₃.wr, u₂.wr, wr₁]) (by rw [m₄.sp, u₃.sp, u₂.sp, sp₁]) ?_
+    rw [m₄.mem, u₃.gpr, u₂.gpr, u₂.other _ (by decide), g₁ _ (by decide), h15, u₃.mem,
+      u₂.mem, m₁, Nat.mul_succ, xorOpad_mem8 _ _ _ _ (by rwa [← Nat.mul_succ]) (by omega_using [hb])]
+
+/-- The words of the outer buffer. -/
+theorem opadWords_ok (hN : H.P.N % 4 = 0) (hB : H.P.B % 8 = 0) (hN64 : H.P.N ≤ 64) (hB128 : H.P.B ≤ 128)
+    (rest : List Instr) (s : State) (Q : State → Prop) (h15 : s.gpr .x15 = c6a)
+    (hin : ∀ i n, i + n ≤ H.P.B → InRegions (s.rd ++ s.wr) (s.gpr .x19 + BitVec.ofNat 64 H.P.N + BitVec.ofNat 64 i) n)
+    (hout : ∀ i n, i + n ≤ H.P.B → InRegions s.wr (s.gpr .x21 + BitVec.ofNat 64 H.P.N + BitVec.ofNat 64 i) n)
+    (hsep : Mem.Sep (s.gpr .x19 + BitVec.ofNat 64 H.P.N) H.P.B (s.gpr .x21 + BitVec.ofNat 64 H.P.N) H.P.B)
+    (k : ∀ s', (∀ r, r ≠ .x9 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem (s.gpr .x21 + BitVec.ofNat 64 H.P.N)
+        ((bytesAt s.mem (s.gpr .x19 + BitVec.ofNat 64 H.P.N) H.P.B).map (· ^^^ 0x6a)) →
+      WP isa (.block rest) s' Q) :
+    WP isa (.block (H.opadWords ++ rest)) s Q := by
+  unfold Hash.opadWords
+  have e8 : 8 * (H.P.B / 8) = H.P.B := by omega_using [hB]
+  have e4 : 4 * (H.P.B / 4) = H.P.B := by omega_using [hB]
+  split
+  · exact opad8_ok ‹_› (H.P.B / 8) rest s Q (by omega_using [hN64, hB128]) h15
+      (fun j hj => hin _ 8 (by omega_using [hj])) (fun j hj => hout _ 8 (by omega_using [hj])) (by rw [e8]; exact hsep)
+      fun s' g r w sp m => k s' g r w sp (by rw [m, e8])
+  · exact opad_ok hN (H.P.B / 4) rest s Q (by omega_using [hN64, hB128]) h15
+      (fun j hj => hin _ 4 (by omega_using [hj])) (fun j hj => hout _ 4 (by omega_using [hj])) (by rw [e4]; exact hsep)
+      fun s' g r w sp m => k s' g r w sp (by rw [m, e4])
+
 section
 variable {sc : Nat} {s₀ : State} (hp : Pre H sc s₀)
 include hH hp
@@ -1260,7 +1393,7 @@ theorem keys_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
       bytesAt t.mem (bufOf H (out s₀)) H.P.B = xorPad (k0 H s₀) opad := by
   obtain ⟨hN4, hB4, hN, hB0, hB, -⟩ := sizes hH hp
   have hkl := hp.kl_le
-  obtain eB : 4 * (H.P.B / 4) = H.P.B := by omega_using [hB4]
+  have hB8 : H.P.B % 8 = 0 := by rcases hH.sizes.B with h | h <;> omega_using [h]
   obtain si := stOk_in (H := H) hp
   obtain so := stOk_out (H := H) hp
   have hS : H.S = H.P.N + H.P.B := rfl
@@ -1273,11 +1406,11 @@ theorem keys_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
   obtain dIO : Region.Disjoint ⟨bufOf H (inn s₀), H.P.B⟩ ⟨bufOf H (out s₀), H.P.B⟩ :=
     (hp.i_o.sub_left bI).sub_right bO
   unfold Hash.initKeys Hash.ipadFill
-  simp only [List.cons_append, List.nil_append]
-  refine WP.seq (wp_movzk fun s₁ u₁ => ?_)
-  refine fill_ok (o := H.P.N) (p := bufOf H (inn s₀)) (by omega_using [hN4]) (H.P.B / 4) _ s₁ _ (by omega_using [hN, hB])
-    (by rw [u₁.other _ (by decide), hk.x19]) u₁.gpr (fun k hk' => by rw [u₁.wr, hk.wr]; exact inI _ 4 (by omega_using [hk']))
-    (by omega_using [hB]) fun s₂ g₂ rd₂ wr₂ sp₂ m₂ => ?_
+  rw [List.append_assoc]
+  refine WP.seq (wp_rep16 (by decide) fun s₁ u₁ => ?_)
+  refine ipadStores_ok (p := bufOf H (inn s₀)) hN4 hB8 hN hB _ s₁ _
+    (by rw [u₁.other _ (by decide), hk.x19]) u₁.gpr (fun i n hn => by rw [u₁.wr, hk.wr]; exact inI i n hn)
+    fun s₂ g₂ rd₂ wr₂ sp₂ m₂ => ?_
   refine wp_movz fun s₃ u₃ => WP.block_nil ?_
   obtain G₃ : ∀ r, r ≠ .x14 → r ≠ .x10 → s₃.gpr r = s.gpr r := fun r h1 h2 => by
     rw [u₃.other r h2, g₂, u₁.other r h1]
@@ -1288,7 +1421,7 @@ theorem keys_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
       x22 := by rw [G₃ _ (by decide) (by decide), hk.x22]
       x19 := by rw [G₃ _ (by decide) (by decide), hk.x19]
       x24 := by rw [G₃ _ (by decide) (by decide), hk.x24, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-      x14 := by rw [u₃.other _ (by decide), g₂, u₁.gpr]
+      x14 := (u₃.other _ (by decide)).trans ((congrFun g₂ _).trans u₁.gpr)
       key := hk.key
       kin := fun i hi => by
         rw [rd₃, wr₃, hp.rd]
@@ -1298,7 +1431,7 @@ theorem keys_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
       disj := hp.k_i.sub_right bI }
   obtain h10 : s₃.gpr .x10 = BitVec.ofNat 64 0 := by rw [u₃.gpr]; rfl
   obtain hm : s₃.mem = writeBytes s.mem (bufOf H (inn s₀)) (ipadBlk s₀.mem (kp s₀) H.P.B 0) := by
-    rw [u₃.mem, m₂, u₁.mem, ipadBlk_zero, eB]
+    rw [u₃.mem, m₂, u₁.mem, ipadBlk_zero]
   refine WP.seq (WP.mono (key_ok hr h10 hm) fun t ht => ?_)
   obtain Gt : ∀ r, r ∉ [Reg.x9, .x10, .x11, .x12, .x13, .x14] → t.gpr r = s.gpr r := fun r hr' => by
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr'
@@ -1309,17 +1442,17 @@ theorem keys_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
   obtain rdt : t.rd = s₀.rd := by rw [ht.rd, rd₃]
   obtain wrt : t.wr = s₀.wr := by rw [ht.wr, wr₃]
   unfold Hash.opadFill
-  simp only [List.cons_append, List.nil_append]
-  refine wp_movzk fun t₁ v₁ => ?_
+  rw [List.append_assoc]
+  refine wp_rep16 (by decide) fun t₁ v₁ => ?_
   obtain bxt₁ : t₁.gpr .x19 = inn s₀ := by rw [v₁.other _ (by decide), bxt]
   obtain x21t₁ : t₁.gpr .x21 = out s₀ := by rw [v₁.other _ (by decide), x21t]
-  refine opad_ok hN4 (H.P.B / 4) _ t₁ _ (by omega_using [hN, hB]) v₁.gpr
-    (fun k hk' => by rw [bxt₁, v₁.rd, v₁.wr, rdt, wrt]; exact InRegions.right' (inI _ 4 (by omega_using [hk'])))
-    (fun k hk' => by rw [x21t₁, v₁.wr, wrt]; exact inO _ 4 (by omega_using [hk']))
-    (by rw [bxt₁, x21t₁, eB]; exact dIO.sep (Region.contains_self _ _) (Region.contains_self _ _))
+  refine opadWords_ok hN4 hB8 hN hB _ t₁ _ v₁.gpr
+    (fun i n hn => by rw [bxt₁, v₁.rd, v₁.wr, rdt, wrt]; exact InRegions.right' (inI i n hn))
+    (fun i n hn => by rw [x21t₁, v₁.wr, wrt]; exact inO i n hn)
+    (by rw [bxt₁, x21t₁]; exact dIO.sep (Region.contains_self _ _) (Region.contains_self _ _))
     fun s₅ g₅ rd₅ wr₅ sp₅ m₅ => ?_
   refine wp_addImm (hH.N_lt4096) fun s₆ u₆ => WP.block_nil ?_
-  rw [bxt₁, x21t₁, eB, v₁.mem] at m₅
+  rw [bxt₁, x21t₁, v₁.mem] at m₅
   obtain G : ∀ r, r ∉ [Reg.x1, .x9, .x10, .x11, .x12, .x13, .x14, .x15] → s₆.gpr r = s.gpr r := fun r hr' => by
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr'
     rw [u₆.other r hr'.1, g₅ r hr'.2.1, v₁.other r hr'.2.2.2.2.2.2.2,
@@ -1350,6 +1483,37 @@ theorem keys_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
       rw [lO]; exact dIO.sep (Region.contains_self _ _) (Region.contains_self _ _)
     rw [hm₆, m₅, bytesAt_writeBytes_sep _ _ sIO (hH.sizes.B_lt64), bt]
   · rw [hm₆, m₅, bytesAt_writeBytes_self' lO (hH.sizes.B_lt64), bt, xorOpad_ipad]
+
+omit hH hp in
+theorem initKeys_x30 : H.initKeys.allInstrs (fun i => !clobbers i .x30) = true := by
+  have h1 : H.ipadFill.all (fun i => !clobbers i .x30) = true := by
+    rw [List.all_eq_true]; intro i hi
+    simp only [Hash.ipadFill, Hash.rep16, Hash.ipadStores, List.mem_append, List.mem_cons,
+      List.not_mem_nil, or_false] at hi
+    rcases hi with ((rfl | rfl | rfl | rfl) | hi) | rfl <;> try rfl
+    split at hi <;> (obtain ⟨k, -, rfl⟩ := List.mem_map.mp hi; rfl)
+  have h2 : H.opadFill.all (fun i => !clobbers i .x30) = true := by
+    rw [List.all_eq_true]; intro i hi
+    simp only [Hash.opadFill, Hash.rep16, Hash.opadWords, List.mem_append, List.mem_cons,
+      List.not_mem_nil, or_false] at hi
+    rcases hi with ((rfl | rfl | rfl | rfl) | hi) | rfl <;> try rfl
+    split at hi <;> simp only [Hash.opadW, Hash.opadX, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hi <;>
+      (obtain ⟨k, -, rfl | rfl | rfl⟩ := hi <;> rfl)
+  rw [Code.allInstrs_eq]
+  simp only [Hash.initKeys, Hash.keyLoop, instrs, List.all_append, h1, h2, Bool.and_true, Bool.true_and]
+  rfl
+
+/-- `initKeys`, called: it writes no `x30`, so it returns. -/
+theorem keysCall_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
+    WP isa (.call H.keysN H.initKeys) s fun t => KR H s₀ (inn s₀) t ∧ t.gpr .x1 = bufOf H (inn s₀) ∧
+      Frame [⟨bufOf H (inn s₀), H.P.B⟩, ⟨bufOf H (out s₀), H.P.B⟩] s.mem t.mem ∧
+      bytesAt t.mem (bufOf H (inn s₀)) H.P.B = xorPad (k0 H s₀) ipad ∧
+      bytesAt t.mem (bufOf H (out s₀)) H.P.B = xorPad (k0 H s₀) opad := by
+  have hl : CallLink.Leaf [] H.initKeys := ⟨rfl, by simpa using initKeys_x30 (H := H)⟩
+  have hk' : KR H s₀ (inn s₀) s.callEntry :=
+    hk.keep rfl rfl rfl (fun r hr => State.callEntry_gpr s (preserved_not_link r (kregs_pres r hr).1 (kregs_pres r hr).2))
+      (Frame.refl [] _) (by simp)
+  exact WP.mono (CallLink.WP.callLeaf hl (keys_ok hH hp hk')) fun _ h => h.1
 
 /-! ## The compressions -/
 
@@ -1429,7 +1593,7 @@ theorem correct : WP isa H.hmacInit s₀ fun s' => abiPreserved s₀ s' ∧ (ini
   refine WP.seq (WP.mono (pro_ok hH hp) fun s₁ k₁ => ?_)
   refine WP.seq (callInit_ok hH hp k₁ (st := .x19) k₁.x19 si fun s₂ k₂ f₂ r₂ => ?_)
   refine WP.seq (callInit_ok hH hp k₂ (st := .x21) k₂.x21 so fun s₃ k₃ f₃ r₃ => ?_)
-  refine WP.seq (WP.mono (keys_ok hH hp k₃) fun s₄ ⟨k₄, si₄, f₄, bI₄, bO₄⟩ => ?_)
+  refine WP.seq (WP.mono (keysCall_ok hH hp k₃) fun s₄ ⟨k₄, si₄, f₄, bI₄, bO₄⟩ => ?_)
   refine WP.seq (cmp_ok hH hp si k₄ si₄ fun s₅ k₅ f₅ e₅ => ?_)
   refine WP.seq (WP.mono (mid_ok hH hp k₅) fun s₆ ⟨k₆, si₆, m₆⟩ => ?_)
   refine WP.seq (cmp_ok hH hp so k₆ si₆ fun s₇ k₇ f₇ e₇ => ?_)
@@ -1510,7 +1674,7 @@ structure Checks (H : Hash) : Prop where
   pro : ∃ hc, (Taint.check taint (Taint.ofRegs args) (.block H.initPrologue) hc).isSome = true
   argI : ∀ st ∈ [Reg.x19, .x21], ∃ hc, (Taint.check taint (Taint.ofRegs pubRegs) (.block [mov .x0 st])
     hc).isSome = true
-  keys : ∃ hc, (Taint.check taint (Taint.ofRegs pubRegs) H.initKeys hc).isSome = true
+  keys : ∃ hc, (Taint.check taint (Taint.ofRegs pubRegs) (.call H.keysN H.initKeys) hc).isSome = true
   mid : ∃ hc, (Taint.check taint (Taint.ofRegs pubRegs) (.block H.initOuter) hc).isSome = true
   restore : ∃ hc, (Taint.check taint (Taint.ofRegs pubRegs) (.block H.stream.restore) hc).isSome = true
 
@@ -1601,12 +1765,12 @@ theorem ct (hc : Checks H) : RelCT isa (fun s s' => s = s₀ ∧ s' = s₀') H.h
     (fun k => k.x19) (fun k => k.x19)
   obtain c₂ := callInit_rel hH hp hp' hq hc (b := inn s₀) (st := .x21) (by simp) so so'
     (fun k => k.x21) (fun k => by rw [k.x21, eo])
-  obtain keys : RelCT isa (fun s s' => KR H s₀ (inn s₀) s ∧ KR H s₀' (inn s₀) s') H.initKeys
+  obtain keys : RelCT isa (fun s s' => KR H s₀ (inn s₀) s ∧ KR H s₀' (inn s₀) s') (.call H.keysN H.initKeys)
       fun s s' => (KR H s₀ (inn s₀) s ∧ s.gpr .x1 = bufOf H (inn s₀)) ∧
         (KR H s₀' (inn s₀) s' ∧ s'.gpr .x1 = bufOf H (inn s₀)) :=
     rel_taint pubRegs (fun _ _ h h' => kr_agree hq h h') hc.keys
-      (fun _ h => WP.mono (keys_ok hH hp h) fun _ h => ⟨h.1, h.2.1⟩)
-      (fun _ h => WP.mono (keys_ok hH hp' (ei ▸ h)) fun _ h => ⟨ei ▸ h.1, by rw [h.2.1, ei]⟩)
+      (fun _ h => WP.mono (keysCall_ok hH hp h) fun _ h => ⟨h.1, h.2.1⟩)
+      (fun _ h => WP.mono (keysCall_ok hH hp' (ei ▸ h)) fun _ h => ⟨ei ▸ h.1, by rw [h.2.1, ei]⟩)
   obtain mid : RelCT isa (fun s s' => KR H s₀ (inn s₀) s ∧ KR H s₀' (inn s₀) s') (.block H.initOuter)
       fun s s' => (KR H s₀ (out s₀) s ∧ s.gpr .x1 = bufOf H (out s₀)) ∧
         (KR H s₀' (out s₀) s' ∧ s'.gpr .x1 = bufOf H (out s₀)) :=

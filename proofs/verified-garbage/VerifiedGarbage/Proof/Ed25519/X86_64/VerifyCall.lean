@@ -251,7 +251,7 @@ theorem recodeStep_ct {base : Addr} {src nb X w dst : Nat} {bound : List Instr} 
   refine VG.RelCT.seq (R := fun x y => AtBit base st.i x ∧ AtBit base st.i y)
     (VG.RelCT.ite (fun x y h => (e2 x h.1).trans (e2 y h.2).symm) ?_ ?_)
     (atBit_ct (fun _ h => h) (recodeStore_ct hp))
-  · have wp (x : State) (h : F2 x) : WP isa (.block [.mov32 .r8 (.imm 0)]) x (AtBit base st.i) :=
+  · have wp (x : State) (h : F2 x) : WP isa (.block [.alu32 .xor .r8 (.reg .r8)]) x (AtBit base st.i) :=
       WP.mono (recodePos_ok x) fun u ⟨_, _, ku⟩ =>
         ⟨h.2.1.1.of_keeps ku (by decide), by rw [ku.1 _ (by decide)]; exact h.2.1.2⟩
     exact ((VG.RelCT.wp (noMem_ct _ ⟨_, by taint_decide⟩) fun x y h => ⟨wp x h.1.1, wp y h.1.2⟩).mono
@@ -270,7 +270,7 @@ theorem recode_ct {P : State → Prop} {base : Addr} {src nb X w dst : Nat} {bou
     (hP : ∀ x, P x → RecStart base src nb X dst bound x ∧ ∀ j < 528, dig x.mem base dst j = 0)
     (hbct : RelCT isa (fun x y => x.gpr .rdi = y.gpr .rdi) (.block bound) (fun _ _ => True)) :
     RelCT isa (fun x y => P x ∧ P y) (recode src w dst bound) (fun _ _ => True) := by
-  have w0 (x : State) (h : P x) : WP isa (.block [.mov32 .rsi (.imm 0), .mov32 .r8 (.imm 0)]) x
+  have w0 (x : State) (h : P x) : WP isa (.block [.alu32 .xor .rsi (.reg .rsi), .alu32 .xor .r8 (.reg .r8)]) x
       (RecRun base src nb X w dst bound init) := by
     obtain ⟨h₀, hz⟩ := hP x h
     refine WP.mono (recodeStart_ok x) fun a ⟨arsi, ar8, ka⟩ => ⟨x, h₀, ?_⟩
@@ -365,7 +365,7 @@ theorem recodeCopy_ct {P : State → Prop} {base kp sp : Addr}
         [.mov .rax (.mem (at_ .rsi (0 + 8 * j))), .store (sc (3104 + 8 * j)) .rax]) ++
       ([.mov .rsi (.mem (sc 7944))] ++ (((List.range 4).flatMap fun j =>
         [.mov .rax (.mem (at_ .rsi (32 + 8 * j))), .store (sc (3176 + 8 * j)) .rax]) ++
-      [.mov32 .rax (.imm 0), .store (sc 3168) .rax, .store (sc 3208) .rax]))) by
+      [.alu32 .xor .rax (.reg .rax), .store (sc 3168) .rax, .store (sc 3208) .rax]))) by
     simp only [copyScalars, Nat.zero_add, List.append_assoc, List.cons_append, List.nil_append]]
   -- Up to `k`'s pointer.
   let Q1 : State → Prop := fun u => AtPtr base kp u ∧ u.mem.readW (off base 7944) 64 = sp ∧

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.GhashSsse3Layout
 public import Rind.X86_64.GhashSsse3Loop
 import VerifiedGarbage.Proof.Gcm.X86_64.Rev
 import Std.Tactic.BVDecide
@@ -121,7 +122,8 @@ private theorem block_spec {s : State} {c : Cursor} {y h b : Quad32}
   intro w hw
   have clear : w.vg.xmm .xmm3 = 0 := by simpa using hw.bound
   have prod : w.vg.xmm .xmm2 = VG.Spec.Gcm.mul (y ^^^ b) h := by
-    rw [← product_spec _ _ _ hr, ← show folded _ _ = rows _ 16 from hw.val, clear, folded_zero]
+    apply toPoly_inj
+    rw [vg.toPoly_mul, ← product_spec _ _ _ hr, ← show folded _ _ = rows _ 16 from hw.val, clear, folded_zero]
   iterate 4 refine WP.block_cons_iff.mpr ⟨_, rfl, ?_⟩
   refine WP.block_nil ⟨⟨Eq.trans ?_ hw.keep, ?_, ?_, ?_, hw.reverse, hw.mask, prod, clear⟩, ?_⟩
   · simp only [frame, VG.X86_64.State.setReg, VG.X86_64.State.setXmm, XOp.exec,
@@ -136,11 +138,6 @@ private theorem block_spec {s : State} {c : Cursor} {y h b : Quad32}
     exact rewind _
   · change some (w.vg.gpr .rcx - 16 == 0) = some (c.len - 16 == 0)
     rw [hw.len]
-
-/-- The successive unaligned input loads, in SP 800-38D byte order. -/
-def Reads (s : State) (p : Addr) : List Quad32 → Prop
-  | [] => True
-  | b :: bs => s.vg.load128 p = some (reverseBytesQuad32 b) ∧ Reads s (p + 16) bs
 
 private theorem blocks_spec {s : State} {c : Cursor} {y h : Quad32} {bs : List Quad32}
     (hs : Ready c y s) (ht : c.Readable) (hr : TableRows h c.table)
@@ -174,22 +171,6 @@ private theorem blocks_spec {s : State} {c : Cursor} {y h : Quad32} {bs : List Q
       obtain ⟨tr', u, run', hu⟩ := ih hl ht hr hb.2 hl' empty
       exact ⟨_, _, .loopNext run cond run', hu⟩
 
-/-- The inputs to the byte-checked SysV entry. The table and static rows
-are aligned. The input and output need only be readable and writable. -/
-structure Call (s : State) (table : Nat → Quad32) (y : Quad32) (bs : List Quad32) : Prop where
-  xi : s.vg.load128 (s.vg.gpr .rdi) = some (reverseBytesQuad32 y)
-  write : InRegions s.vg.wr (s.vg.gpr .rdi) 16
-  tab : Cursor.Readable ⟨s, table, s.vg.gpr .rdx, s.vg.gpr .rcx⟩
-  input : Reads s (s.vg.gpr .rdx) bs
-  len : (s.vg.gpr .rcx).toNat = 16 * bs.length
-  nonempty : bs ≠ []
-  reverse : ReadRow s (s.vg.syms reverseName) rev
-  lowMask : ReadRow s (s.vg.syms maskName) mask
-
-/-- The one permitted write is the updated GHASH state in GCM byte order. -/
-def store (s : State) (value : Quad32) : State :=
-  { s with vg := { s.vg with mem := s.vg.mem.writeW (s.vg.gpr .rdi) (reverseBytesQuad32 value) } }
-
 private theorem load_mask {s : State} {sym : String} {v : Quad32} {d : VG.X86_64.XReg}
     (h : ReadRow s (s.vg.syms sym) v) :
     isa.exec (.xload .movdqa d (.sym ⟨sym, 0⟩)) s =
@@ -217,7 +198,8 @@ private theorem round_len (len : Addr) (n : Nat) (hl : len.toNat = 16 * n) :
 GHASH continued from y, preserving memory elsewhere and the callee-saved registers. -/
 theorem ghash_spec {s : State} {table : Nat → Quad32} {y h : Quad32} {bs : List Quad32}
     (hc : Call s table y bs) (hr : TableRows h table) :
-    WP isa prog s fun t => frame t = frame (store s (VG.Spec.Gcm.ghashFrom h y bs)) := by
+    WP isa prog s fun t => ∃ value, frame t = frame (store s value) ∧
+      toPoly value = ghashPoly (toPoly h) (toPoly y) (bs.map toPoly) := by
   unfold prog x
   apply WP.seq
   refine WP.block_cons_iff.mpr ⟨_, read_input hc.xi, ?_⟩
@@ -249,6 +231,7 @@ theorem ghash_spec {s : State} {table : Nat → Quad32} {y h : Quad32} {bs : Lis
   apply WP.of_runBlock
   simp only [run_vector, run_nil]
   refine ⟨_, rfl, ?_⟩
+  refine ⟨_, ?_, vg.toPoly_ghashFrom h bs y⟩
   refine Eq.trans ?_ (congrArg (fun t => store t (VG.Spec.Gcm.ghashFrom h y bs)) hu)
   simp only [frame, store, XOp.exec, ite_true, hy, hm, reverse_eq,
     VG.X86_64.State.setXmm]

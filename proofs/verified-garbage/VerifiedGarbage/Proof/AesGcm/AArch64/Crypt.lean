@@ -1223,13 +1223,6 @@ theorem cryptAlG_ok (v : GcmImpl) (to : Bool) {k : Reg → BitVec 64} {R P : Nat
     WP.seq (WP.mono (crSeg2_ok L h₂ hlt) fun s₃ h₃ =>
     WP.seq (WP.mono (ctrCall2_ok L v h₃ (hc h₃.frame)) fun s₄ h₄ => crTailG_ok to h₄))))
 
-/-- `cryptAl`: `crypt` from the start of a keystream block. -/
-theorem cryptAl_ok (v : GcmImpl) {k : Reg → BitVec 64} {R P : Nat} {icb : Block} {D : Addr} {n : Nat}
-    {s : State} (h : CrIn Wn Ctx St W SP k R P D n s) (hP : P % 16 = 0) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    WP isa (cryptAl v.callees) s (CrOut Wn Ctx St W SP k R icb P D n s.mem) := by
-  rw [← cryptAlG_false]
-  exact cryptAlG_ok L v false h hP
-
 /-- `crypt`. -/
 theorem crypt_ok (v : GcmImpl) {k : Reg → BitVec 64} {R P : Nat} {icb : Block} {D : Addr} {n : Nat} {s : State}
     (h : CrIn Wn Ctx St W SP k R P D n s) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :

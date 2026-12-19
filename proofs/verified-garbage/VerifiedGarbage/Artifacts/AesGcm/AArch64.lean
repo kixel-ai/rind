@@ -5,10 +5,15 @@ public import VerifiedGarbage.TCB.Registration
 public import VerifiedGarbage.Spec.Gcm.Contract
 public import VerifiedGarbage.Spec.Gcm.OutOfPlace
 public import VerifiedGarbage.Spec.Gcm.Contiguous
-public import VerifiedGarbage.Spec.Gcm.Powers8
+public import VerifiedGarbage.Spec.Gcm.Prepared
 import VerifiedGarbage.Proof.AesGcm.AArch64.Contiguous.Public
 import VerifiedGarbage.Impl.AesGcm.AArch64.Fn
 import VerifiedGarbage.Impl.Gcm.AArch64.Fn
+import VerifiedGarbage.Impl.AesGcm.AArch64.Prepare
+import VerifiedGarbage.Proof.AesGcm.AArch64.Prepare
+import VerifiedGarbage.Proof.AesGcm.AArch64.PreparedPw
+import VerifiedGarbage.Impl.AesGcm.AArch64.GatherCopy
+import VerifiedGarbage.Proof.AesGcm.AArch64.GatherCopy.Scrubbed
 import VerifiedGarbage.Proof.AesGcm.AArch64.GhashImpls
 import VerifiedGarbage.Proof.Framework.Registration
 import VerifiedGarbage.Proof.Variants.AesGcm.AArch64
@@ -86,52 +91,42 @@ def artifactsDS (g : GcmVariant) : List (Artifact AArch64.target) := [
 
 /-- Contiguous seal over identical or separate buffers, using the same code for each layout. -/
 def contiguousArtifact (g : GcmVariant) : Artifact AArch64.target :=
-  Spec.Gcm.sealContiguousWithPowersApi.artifact AArch64.target {
+  (Spec.Gcm.sealContiguousPreparedApi .narrow).artifact AArch64.target {
     suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.Contiguous.select g.calls GhashWithImpl.aes.fn
-    verified := Proof.AesGcm.AArch64.Contiguous.public_verified
-      (Proof.AesGcm.AArch64.Contiguous.backendFacts g.impl GhashWithImpl.aes) }
+    code := Impl.AesGcm.AArch64.Prepare.sealContiguousPrepared g.calls GhashWithImpl.aes.fn
+    verified := Proof.AesGcm.AArch64.PreparedPw.sealContiguousPrepared_scrubbed g }
 
-/-- The gather implementation consumes the original input slices on each backend. -/
+/-- `vg_aes_gcm_seal_gather_prepared` of the variant `g`, calling its
+`vg_aes_gcm_seal_contiguous_prepared`. -/
 def gatherArtifact (g : GcmVariant) : Artifact AArch64.target :=
-  Spec.Gcm.sealGatherApi.artifact AArch64.target {
+  (Spec.Gcm.sealGatherPreparedApi .narrow).artifact AArch64.target {
     suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.DirectGather.sealGather g.calls
-    verified := Proof.AesGcm.AArch64.DirectGather.sealGather_scrubbed g.impl }
+    code := Impl.AesGcm.AArch64.GatherCopy.sealGatherPrepared g.calls GhashWithImpl.aes.fn
+    verified := Proof.AesGcm.AArch64.GatherCopy.sealGatherPrepared_scrubbed g }
 
-/-- `vg_aes_gcm_seal_with_powers`, `vg_aes_gcm_open_with_powers` and
-`vg_aes_gcm_open_to_with_powers` of the variant `g`, calling `w` on the path
-for TLS records. -/
+/-- `vg_aes_gcm_open_prepared` and `vg_aes_gcm_open_to_prepared` of the
+variant `g`, calling `w` on the path for TLS records. -/
 def withPowersArtifacts (g : GcmVariant) (w : GhashWithImpl) : List (Artifact AArch64.target) := [
-  Spec.Gcm.sealWithPowersApi.artifact AArch64.target {
+  (Spec.Gcm.openPreparedApi .narrow).artifact AArch64.target {
     suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.Fn.sealWithPowers g.calls w.fn
-    verified := Proof.AesGcm.AArch64.sealWithPowers_scrubbed g w },
-  Spec.Gcm.openWithPowersApi.artifact AArch64.target {
+    code := Impl.AesGcm.AArch64.Prepare.openPrepared g.calls w.fn
+    verified := Proof.AesGcm.AArch64.PreparedPw.openPrepared_scrubbed g w },
+  (Spec.Gcm.openToPreparedApi .narrow).artifact AArch64.target {
     suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.Fn.openWithPowers g.calls w.fn
-    verified := Proof.AesGcm.AArch64.openWithPowers_scrubbed g w },
-  Spec.Gcm.openToWithPowersApi.artifact AArch64.target {
-    suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.Fn.openToWithPowers g.calls w.fn
-    verified := Proof.AesGcm.AArch64.openToWithPowers_scrubbed g w }]
+    code := Impl.AesGcm.AArch64.Prepare.openToPrepared g.calls w.fn
+    verified := Proof.AesGcm.AArch64.PreparedPw.openToPrepared_scrubbed g w }]
 
-/-- `vg_aes_gcm_seal_with_powers`, `vg_aes_gcm_open_with_powers` and
-`vg_aes_gcm_open_to_with_powers` of a variant without code that reads the
-powers: its `seal`, `open` and `open_to`. -/
+/-- `vg_aes_gcm_open_prepared` and `vg_aes_gcm_open_to_prepared` of a variant
+without code that reads the powers: its `open` and `open_to`. -/
 def basePwArtifacts (g : GcmVariant) : List (Artifact AArch64.target) := [
-  Spec.Gcm.sealWithPowersApi.artifact AArch64.target {
+  (Spec.Gcm.openPreparedApi .narrow).artifact AArch64.target {
     suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.Fn.sealWithPowersBase g.calls
-    verified := Proof.AesGcm.AArch64.sealWithPowersBase_scrubbed g },
-  Spec.Gcm.openWithPowersApi.artifact AArch64.target {
+    code := Impl.AesGcm.AArch64.Prepare.openPreparedBase g.calls
+    verified := Proof.AesGcm.AArch64.PreparedPw.openPreparedBase_scrubbed g },
+  (Spec.Gcm.openToPreparedApi .narrow).artifact AArch64.target {
     suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.Fn.openWithPowersBase g.calls
-    verified := Proof.AesGcm.AArch64.openWithPowersBase_scrubbed g },
-  Spec.Gcm.openToWithPowersApi.artifact AArch64.target {
-    suffix := g.impl.suffix
-    code := Impl.AesGcm.AArch64.Fn.openToWithPowersBase g.calls
-    verified := Proof.AesGcm.AArch64.openToWithPowersBase_scrubbed g }]
+    code := Impl.AesGcm.AArch64.Prepare.openToPreparedBase g.calls
+    verified := Proof.AesGcm.AArch64.PreparedPw.openToPreparedBase_scrubbed g }]
 
 /-- The artifacts of a variant: the functions it has (`GcmVariant.whole`,
 `withPowers`, `basePowers`), calling its implementations directly or by
@@ -143,13 +138,13 @@ def artifactsFor (g : GcmVariant) : List (Artifact AArch64.target) :=
 
 public def artifacts : List (Artifact AArch64.target) :=
   VG.Proof.Variants.AesGcm.AArch64.variants.flatMap artifactsFor ++ [
-    Spec.Gcm.storePowersApi.artifact AArch64.target {
-      code := Impl.AesGcm.AArch64.Fn.storePowers
-      verified := Proof.AesGcm.AArch64.storePowers_scrubbed },
-    Spec.Gcm.storePowersApi.artifact AArch64.target {
+    (Spec.Gcm.prepareApi .narrow).artifact AArch64.target {
+      code := Impl.AesGcm.AArch64.Prepare.prepareBase
+      verified := Proof.AesGcm.AArch64.Prepare.prepareBase_scrubbed },
+    (Spec.Gcm.prepareApi .narrow).artifact AArch64.target {
       suffix := "_aes"
-      code := Impl.Gcm.AArch64.Fn.keyPowers
-      verified := Proof.AesGcm.AArch64.storePowersAes_scrubbed }]
+      code := Impl.AesGcm.AArch64.Prepare.prepareAes
+      verified := Proof.AesGcm.AArch64.Prepare.prepareAes_scrubbed }]
 
 spec_apis artifacts
 

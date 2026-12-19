@@ -27,26 +27,6 @@ namespace VG.Proof.AesGcm.AArch64
 open VG VG.AArch64 VG.Impl.AesGcm.AArch64
 open VG.Proof.Gcm.AArch64.Stitch (Gh8Ok)
 
-theorem stitchSealWithS_keepsV (v : GcmImpl) {k : Nat} (hk : k = 8 ∨ k = 16) {tb : List Instr}
-    (htb : (Code.block tb : Prog isa).allInstrs keepsV = true) {cl : Prog isa} (hcl : cl.allInstrs keepsV = true)
-    {sh : Bool} : (Impl.AesGcm.AArch64.Stitch.sealWithS v.callees k tb cl sh).allInstrs keepsV = true := by
-  simp only [Code.allInstrs] at htb
-  rcases hk with rfl | rfl <;> cases sh <;>
-  simp only [Impl.AesGcm.AArch64.Stitch.sealWithS, Impl.AesGcm.AArch64.Stitch.runWithS,
-    Impl.AesGcm.AArch64.Stitch.thr, Impl.AesGcm.AArch64.Fast.runWithP,
-    Impl.AesGcm.AArch64.Stitch.sealShort, Impl.AesGcm.AArch64.Stitch.textOut, Impl.AesGcm.AArch64.Stitch.shortThr, Impl.AesGcm.AArch64.Stitch.shortMin,
-    Impl.AesGcm.AArch64.Stitch.shortPre, Impl.AesGcm.AArch64.Stitch.textIn, Impl.AesGcm.AArch64.Stitch.copyQ,
-    Impl.AesGcm.AArch64.Stitch.ctToB2, Impl.AesGcm.AArch64.Stitch.aadIn, Impl.AesGcm.AArch64.Stitch.shortAes,
-    Impl.AesGcm.AArch64.SealGather.copyBlocks, Impl.Gcm.AArch64.Stitch.byRounds, Bool.false_eq_true, ite_true, ite_false,
-    Impl.AesGcm.AArch64.Stitch.stitched, Impl.AesGcm.AArch64.Fast.front, Impl.AesGcm.AArch64.Fast.cond,
-    Impl.AesGcm.AArch64.Fast.padMul, Impl.AesGcm.AArch64.Fast.padMulT, Impl.AesGcm.AArch64.Tail.cryptAlT,
-    Impl.AesGcm.AArch64.Tail.crSeg2T, Impl.AesGcm.AArch64.Tail.crTailT, crSeg2, crTail, sealRest, j0, j0hash, oneAad, absorbAl, encBody, fo,
-    textAbs, finBody, tag, crypt, crSeg1, ctrCall, ghCall, absorb, absSeg1, absTail, minK, copy,
-    Impl.AesGcm.AArch64.xor, padSeg, flush, lens, GcmImpl.callees, Code.allInstrs, List.nil_append,
-    v.ctr.keepsV, v.gh.keepsV, htb, hcl, Bool.and_true, Bool.true_and]
-  -- The four cases in one kernel evaluation: they are mostly the same instructions.
-  taint_decide_all
-
 theorem stitchOpenWithS_keepsV (v : GcmImpl) {to : Bool} {w : Nat} (hw : (to = false ∧ w = 3) ∨ (to = true ∧ w = 5))
     {tb : List Instr} (htb : (Code.block tb : Prog isa).allInstrs keepsV = true) {cl : Prog isa}
     (hcl : cl.allInstrs keepsV = true) {sh : Bool} :

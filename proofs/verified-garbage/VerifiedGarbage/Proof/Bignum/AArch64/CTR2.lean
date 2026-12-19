@@ -694,10 +694,9 @@ theorem setWord_eq (o : Nat) : setWord o =
     .seq (.block [ldh .x8 (sArr o), movi .x7 0]) (.seq zeroAcc
       (.block [.lsl .x .x16 .x13 3, .add .x .x16 .x8 .x16, st .x9 .x16])) := rfl
 
-/-- `r2StepsOld` leaks the same in runs that agree on `m`. -/
-theorem r2Old_ct (M : Mont) : RelCT isa (Two R2Pre) (seqs (r2StepsOld M.mm)) fun _ _ => True := by
-  rw [r2StepsOld_eq]
-  refine RelCT.seqs_append (by simp) (by simp) (RelCT.seq (R := Two SqPre) ?_ (sqs_ct M))
+/-- `r2Start` leaks the same in runs that agree on `m`. -/
+theorem r2Start_ct : RelCT isa (Two R2Pre) r2Start (Two SqPre) := by
+  show RelCT isa (Two R2Pre) (seqs [_, _, _, _, _, _]) _
   -- `w` and `m`'s base.
   refine RelCT.seq (RelCT.block_append (l₁ := ([ldh .x12 sW, ldh .x8 (sArr aN)] : List Instr))
     (l₂ := ([.subImm .x .x4 .x12 1, .lsl .x .x4 .x4 3, .add .x .x4 .x8 .x4, ld .x3 .x4] : List Instr))
@@ -828,6 +827,22 @@ theorem r2Old_ct (M : Mont) : RelCT isa (Two R2Pre) (seqs (r2StepsOld M.mm)) fun
     rw [hv', hf'.r2_wv hn' (by decide) (by decide) (by decide) (by decide), hN]
     exact Nat.mod_lt _ hN0
 
+/-- `r2StepsOld` leaks the same in runs that agree on `m`. -/
+theorem r2Old_ct (M : Mont) : RelCT isa (Two R2Pre) (seqs (r2StepsOld M.mm)) fun _ _ => True := by
+  refine RelCT.seq (R := Two SqPre) ?_ (sqs_ct M)
+  refine RelCT.mono (two_post (Ψ := fun (p : R2Pub) s => SqPre p.L s) (RelCT.of_inlK lanes r2StartCall_inl
+    r2StartCall_ok (r2Start_ct.mono (fun _ _ h => h) fun _ _ _ => trivial)) fun p s h => ?_) (fun _ _ h => h)
+    fun _ _ ⟨p, h₁, h₂, hsp⟩ => ⟨p.L, h₁, h₂, hsp⟩
+  obtain ⟨hg, hw, hw', hN, hinv, hodd, hlo⟩ := h
+  obtain hn' : p.L.B.toNat + slot p.L.w 8 ≤ 2 ^ 64 := by have := hg.1.scr.nowrap; have := hg.2; omega_arith
+  refine WP.mono (wp_called r2StartCall_inl r2StartCall_ok (by decide) (by decide)
+    (P := fun m => wv m p.L.B (slot p.L.w aR2) p.L.w = 2 ^ p.L.w * 2 ^ (64 * p.L.w) % p.N ∧
+      Frm p.L.B (r2Ranges p.L.w) s.mem m)
+    (r2Start_ok hg.1 hg.2 hw hw' hN hodd hlo)) fun t ⟨hgt, ⟨hv, hf⟩, hk⟩ => ?_
+  exact ⟨⟨hgt, hg.2⟩, hw, by omega_arith,
+    by rw [hf.r2_word hn' (by decide) (by decide) (by decide) (by decide)]; exact hinv,
+    by rw [hv, hf.r2_wv hn' (by decide) (by decide) (by decide) (by decide), hN]; exact Nat.mod_lt _ (by omega_arith)⟩
+
 /-- `fastTest`'s loads of `w` and `m`'s base. -/
 def R2t (p : R2Pub) (s : State) : Prop :=
   R2Pre p s ∧ s.gpr .x12 = BitVec.ofNat 64 p.L.w ∧ s.gpr .x9 = off p.L.B (slot p.L.w aN)
@@ -889,7 +904,7 @@ theorem r2_ct (M : Mont) : RelCT isa (Two R2Pre) (seqs (r2Steps M.mm)) fun _ _ =
     (two_piece (Ψ := R2u) _ pins_r2t (by taint_decide) fun _ _ h => r2u_ok h))) ?_
   refine two_ite (fun p s₁ s₂ h₁ h₂ => by rw [eval_zero, eval_zero, h₁.2, h₂.2]) ?_ ?_
   · exact (r2Old_ct M).mono (fun _ _ h => two_mono (fun _ _ h => h.1.1) h) fun _ _ h => h
-  · refine two_map (fun p => p.L.ws) (fun p s ⟨⟨h, h3⟩, he⟩ => h.fpre ?_) r2dFast_ct
+  · refine two_map (fun p => p.L.ws) (fun p s ⟨⟨h, h3⟩, he⟩ => h.fpre ?_) (RelCT.of_inlK lanes fastCall_inl fastCall_ok r2dFast_ct)
     rw [eval_zero, h3] at he
     by_contra hlt
     rw [decide_eq_false hlt] at he

@@ -21,15 +21,6 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64
 
-/-- The token proving the CPU has VAES and AVX2 for pyca/verified-garbage's
-AES-CTR. -/
-opaque low.x86_64.cpu.HaveVaesForVgAesCtr : Type
-
-/-- The token proving the CPU has VAES and AVX2 for rind's AES-CBC decryption. -/
-opaque low.x86_64.cpu.HaveVaesForAesCbc : Type
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey : Type
-
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
@@ -84,10 +75,6 @@ inductive high.agreement.Algorithm where
   | ECDH_P384
   | ECDH_P521
 deriving DecidableEq
-
-/-- The X448 ladder lies outside the translated agreement proofs. -/
-opaque mid.x448.PrivateKey : Type
-opaque high.agreement.X448Curve : Type
 
 /-- A curve's key agreement functions, as `Rind.X86_64.Dispatch` models them:
 nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve

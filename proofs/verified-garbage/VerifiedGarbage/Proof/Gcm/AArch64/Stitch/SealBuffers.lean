@@ -291,7 +291,7 @@ theorem encToBody_values {s₀ : State} (hp : SealToPre s₀) (gh : Gh8Ok) {c h 
     (hc : c < nb s₀) (hh : h < nb s₀) (hho : 128 * h + o = 128 * c) (ho : o = 0 ∨ o = 128)
     {s : State} (hI : SealInv s₀ c h s)
     (hhb : ∀ j < 8, blockAt s.mem (dp s₀ + BitVec.ofNat 64 (16 * (8 * h + j))) = cipherBlock s₀ (8 * h + j)) :
-    WP isa (.block (parts (rounds s₀) o .x15 ++ stores o ++ adv true)) s
+    WP isa (.block (parts (rounds s₀) o .x15 ++ stores o ++ adv)) s
       (fun t => SealInv s₀ (c + 1) (h + 1) t ∧ EncValues s₀ c t) := by
   have ho' : o ≤ 128 := by omega_using [ho]
   have ho16 : o % 16 = 0 := by omega_using [hho]
@@ -313,12 +313,11 @@ theorem encToBody_values {s₀ : State} (hp : SealToPre s₀) (gh : Gh8Ok) {c h 
     (fun j hj tt htt => by rw [ou.v _ (by unfold breg; split <;> decide)]; exact hv j hj tt htt))
     fun u₁ ⟨d₁, f₁, g₁, v₁, sp₁, rd₁, wr₁⟩ => ?_
   rw [adv, WP.block_append_iff]
-  refine WP.mono (advO_ok («to» := true) u₁) fun u₂ ⟨x15₂, g₂, v₂, m₂, sp₂, rd₂, wr₂⟩ => ?_
-  have g₂' : ∀ r, r ≠ .x15 → u₂.gpr r = u₁.gpr r := fun r h => g₂ r fun _ => h
-  refine WP.mono (adv_ok (h := h) hc (by rw [g₂' _ (by decide), g₁, gu _ (by decide) (by decide), hI.x9])
-    (by rw [g₂' _ (by decide), g₁, gu _ (by decide) (by decide), hI.x11]))
+  refine WP.mono (advO_ok u₁) fun u₂ ⟨x15₂, g₂, v₂, m₂, sp₂, rd₂, wr₂⟩ => ?_
+  refine WP.mono (adv_ok (h := h) hc (by rw [g₂ _ (by decide), g₁, gu _ (by decide) (by decide), hI.x9])
+    (by rw [g₂ _ (by decide), g₁, gu _ (by decide) (by decide), hI.x11]))
     fun u' ⟨x9', x11', g', v', m', sp', rd', wr'⟩ => ?_
-  have gall : ∀ r, r ≠ .x9 → r ≠ .x11 → (true = true → r ≠ .x15) → u'.gpr r = u.gpr r :=
+  have gall : ∀ r, r ≠ .x9 → r ≠ .x11 → r ≠ .x15 → u'.gpr r = u.gpr r :=
     fun r h9 h11 h15 => by rw [g' r h9 h11, g₂ r h15, g₁]
   refine ⟨?_, fun j hj tt htt => ?_⟩
   swap
@@ -326,12 +325,12 @@ theorem encToBody_values {s₀ : State} (hp : SealToPre s₀) (gh : Gh8Ok) {c h 
     exact hv j hj tt htt
   refine ⟨by omega_using [hc], x9', ?_, x11', ?_, fun r hr => ?_, ?_, ?_, by rw [m', m₂]; exact d₁, ?_, ?_, ?_, ?_⟩
   · simp only [State.read] at x10t ⊢
-    rw [gall _ (by decide) (by decide) (fun _ => by decide), ou.gpr]; exact x10t
-  · rw [g' _ (by decide) (by decide), x15₂ rfl, g₁, gu _ (by decide) (by decide), hI.x15,
+    rw [gall _ (by decide) (by decide) (by decide), ou.gpr]; exact x10t
+  · rw [g' _ (by decide) (by decide), x15₂, g₁, gu _ (by decide) (by decide), hI.x15,
       Offset.add_add_eq _ (show 128 * h + 128 = 128 * (h + 1) by omega_using [])]
   · obtain ⟨hrk, hr15⟩ := kRegsT_not hr
     simp only [kRegs, List.mem_cons, List.not_mem_nil, or_false, not_or] at hrk
-    rw [gall r hrk.1 hrk.2.2.1 hr15, gu r hrk.2.1 hrk.2.2.2.1, hI.gpr r hr]
+    rw [gall r hrk.1 hrk.2.2.1 (hr15 rfl), gu r hrk.2.1 hrk.2.2.2.1, hI.gpr r hr]
   · rw [v', v₂, v₁, hy]
   · rw [v', v₂, v₁, ou.v C (by decide), frt.v C (by decide), hI.cr]
   · rw [m', m₂]
@@ -345,7 +344,7 @@ theorem encToBody_ok {s₀ : State} (hp : SealToPre s₀) (gh : Gh8Ok) {c h o : 
     (hc : c < nb s₀) (hh : h < nb s₀) (hho : 128 * h + o = 128 * c) (ho : o = 0 ∨ o = 128)
     {s : State} (hI : SealInv s₀ c h s)
     (hhb : ∀ j < 8, blockAt s.mem (dp s₀ + BitVec.ofNat 64 (16 * (8 * h + j))) = cipherBlock s₀ (8 * h + j)) :
-    WP isa (.block (parts (rounds s₀) o .x15 ++ stores o ++ adv true)) s
+    WP isa (.block (parts (rounds s₀) o .x15 ++ stores o ++ adv)) s
       (SealInv s₀ (c + 1) (h + 1)) := WP.mono (encToBody_values hp gh hc hh hho ho hI hhb) fun _ p => p.1
 
 end VG.Proof.Gcm.AArch64.Stitch
@@ -450,7 +449,7 @@ theorem encToLoop_ok {s₀ : State} (hp : SealToPre s₀) (gh : Gh8Ok) {s : Stat
       ∀ j < 8, blockAt s.mem (dp s₀ + BitVec.ofNat 64 (16 * (8 * h + j))) = cipherBlock s₀ (8 * h + j) :=
     fun hI hhc j hj => ciphertext_of_dataInvM hI.data (by omega_arith) (by have := hI.le; omega_arith)
   have step_eq (xs : List Instr) : xs ++ [.addImm .x .x15 .x15 128, .addImm .x .x9 .x9 128] ++
-      [.subImm .x .x11 .x11 1] = xs ++ adv true := by rw [List.append_assoc]; rfl
+      [.subImm .x .x11 .x11 1] = xs ++ adv := by rw [List.append_assoc]; rfl
   simp only [encToLoop, step_eq]
   refine WP.seq ?_
   refine WP.mono (firstTo_values hp hI) fun _ ⟨hI₁, _⟩ => ?_
@@ -461,7 +460,7 @@ theorem encToLoop_ok {s₀ : State} (hp : SealToPre s₀) (gh : Gh8Ok) {s : Stat
       exact WP.block_nil (by rw [this]; exact hI₁)
     · let I : Nat → State → Prop := fun m s => ∃ h, m = nb s₀ - (h + 1) ∧ h + 1 < nb s₀ ∧
           SealInv s₀ (h + 1) h s
-      have hstep : ∀ m s, I m s → WP isa (.block (parts (rounds s₀) 128 .x15 ++ stores 128 ++ adv true)) s (fun s' =>
+      have hstep : ∀ m s, I m s → WP isa (.block (parts (rounds s₀) 128 .x15 ++ stores 128 ++ adv)) s (fun s' =>
           (AArch64.eval (.nonzero .x .x11) s' = some false ∧ SealInv s₀ (nb s₀) (nb s₀ - 1) s') ∨
           (AArch64.eval (.nonzero .x .x11) s' = some true ∧ ∃ m' < m, I m' s')) := by
         rintro m s ⟨h, rfl, hh, hI⟩

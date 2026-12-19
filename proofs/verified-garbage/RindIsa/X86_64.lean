@@ -38,6 +38,10 @@ last partial vector through the opmask registers, which VG's model leaves
 out: `bzhi` computes a mask, `kmovq` moves it to `k1` or `k2`, and `vmovdqu8`
 loads, stores, and moves under it. mlkem-native's AVX2 compression uses
 `vmovd`, `vpextrw`, `vpackuswb`, `vpmaddubsw`, and `vpblendvb`.
+aws-lc's dual RSAZ gathers load a static to `ymm16`–`ymm31` by `vmovdqa64`,
+broadcast a general-purpose register by `vpbroadcastq`, and select a table
+row by comparing quadwords into an opmask register (`vpcmpq`) and blending
+under it (`vpblendmq`).
 ML-DSA adds ENDBR64, MOVD, the AVX2 integer products VPMULDQ and VPMULLD,
 VMOVSHDUP and VMOVSLDUP, and the memory forms of VPBROADCASTD and VPERMQ.
 This model adds those instructions to VG's. Its state extends VG's with the
@@ -50,7 +54,7 @@ address. A masked access also leaks its mask, as VG's `kLoad8` does.
 The opmask registers: VG's model treats each masked move as one instruction
 with the `kmovq` before it, but these kernels set `k1` and `k2` once, far
 from the moves, and keep `k1` for three of them. So the state holds `k1`–`k7`,
-64 bits each (SDM Vol. 1 §15.6.1); `kmovq` alone writes them. VG's own
+64 bits each (SDM Vol. 1 §15.6.1). Only `kmovq` and `vpcmpq` write them. VG's own
 masked moves, which write `k1` on the CPU though not in VG's state, are in no
 program of rind's, and no other instruction of VG's reads or writes them. A
 masked access, as VG's, reads or writes only the bytes its mask enables,
@@ -61,10 +65,10 @@ function has claimed, from `rsp` up. A push or a `lea` that lowers `rsp`
 grows it down to the new `rsp`, faulting below `lo`; a `lea` that raises
 `rsp` shrinks it, and the bytes it releases are below the stack pointer,
 where the system may change them, so they take values the model does not
-know, as VG's `lose` gives them for a frame VG's model pops. So the
-function reaches its stack only at or above `rsp`, as the System V ABI
-lets it rely on, and only above `lo`, which its theorem states the stack
-holds: a guard page below the stack is the system's, beyond the model.
+know, as VG's `lose` gives them for a frame VG's model pops. The leaf Rust copy
+instead has an explicit 128-byte System V red zone in its write regions.
+The caller supplies the available stack above `lo`. Guard pages are outside
+the model.
 
 A RIP-relative operand of aws-lc's code (`SymOp`) is the static's address
 in the state (`syms`, which VG's `leaSym` reads) plus its displacement, and
@@ -73,12 +77,13 @@ the distance to it in the instruction's 32-bit displacement, which `layout`
 leaves 0 with a relocation (`Reloc`) naming the static, as the object file
 does.
 
-A static BoringSSL's code reads (`rip`): as for VG's table instructions
+An immutable static (`rip`): as for VG's table instructions
 (`aluTbl`, `vmovdquTbl`), an immutable object of the words the instruction
 names, which no writable memory overlaps, so a read of it gives those words
 and leaks only its offset in the static, here 0. `admin/prove lean` checks
 that the static rind's build emits begins with those words and that the
-instruction's relocation reaches its start.
+instruction's relocation reaches its start. For Rust's constant pool it
+checks the referenced local symbol by index and the bytes at that offset.
 
 A call: rind's `bn_sqrx8x_mont` calls `bn_sqrx8x_internal`, a function of
 its own, by `call rel32`, which VG's code never makes. It is VG's
@@ -169,9 +174,11 @@ def Mem.ea (g : VG.X86_64.State) : Mem → Addr
   | .op m => g.ea m
   | .sym s => g.syms s.name + BitVec.ofInt 64 s.disp
 
-/-- An AVX instruction whose memory operand is the start of a static,
+/-- A vector instruction whose memory operand is the start of a static,
 `[rip + name]`. -/
 inductive RipOp
+  /-- Legacy SSE2 MOVDQA from an aligned static. -/
+  | movdqa (dst : XReg)
   /-- `op xmm1, xmm2, XMMWORD PTR [rip + name]` or `op ymm1, ymm2, YMMWORD PTR
   [rip + name]`: VG's `vbinLoad op len dst src1` with the static as `src2`. -/
   | vbin (op : VBinOp) (len : VLen) (dst src1 : XReg)
@@ -194,6 +201,9 @@ inductive RipOp
   broadcast): `zbinLoad op dst src1` with the static's first 64 bytes as
   `src2`. -/
   | zbin (op : ZBinOp) (dst src1 : XReg)
+  /-- `vmovdqa64 ymm, YMMWORD PTR [rip + name]` (`EVEX.256.66.0F.W1 6F /r`),
+  unmasked, of any of `ymm0`–`ymm31`: VG's `evLoad` of the static. -/
+  | vmovdqa64 (dst : VReg)
   deriving DecidableEq, Repr
 
 /-- The bytes a `RipOp` encodes after its `disp32`: its immediate's. -/
@@ -243,6 +253,12 @@ enables byte `j`. -/
 def byteMask (k : BitVec 64) : BitVec 512 :=
   (List.range 64).foldl (fun m j => if k.getLsbD j then m ||| (0xFF : BitVec 512) <<< (8 * j) else m) 0
 
+/-- Quadword `j` of `b` where bit `j` of `k` is set, else of `a`, for each of
+the four. -/
+def blendQ (k : BitVec 64) (a b : BitVec 256) : BitVec 256 :=
+  let q (j : Nat) := if k.getLsbD j then qword256 b j else qword256 a j
+  q 3 ++ q 2 ++ q 1 ++ q 0
+
 /-- VEX vector loads used by s2n-bignum. The memory operand is always
 one quadword or one full YMM register (Intel SDM Vol. 2). -/
 inductive VLoad
@@ -277,6 +293,11 @@ def MulD.eval (op : MulD) (x y : BitVec 128) : BitVec 128 :=
     ofDwords (p 0) (p 1) (p 2) (p 3)
 
 inductive Instr
+  | sub8Mem (d : Reg) (m : MemOp)
+  | movzx8Reg (d r : Reg)
+  | punpcklbw (d r : XReg)
+  | pshuflw (d r : XReg) (order : BitVec 8)
+  | movdMem (d : XReg) (m : MemOp)
   /-- ENDBR64 affects only the CET tracker, outside the model. -/
   | endbr64
   /-- MOV r64, [rip + disp32] from a static. -/
@@ -419,6 +440,15 @@ inductive Instr
   | bzhi (d s n : Reg)
   /-- `vpxord xmm1, xmm2, xmm3` (`EVEX.128.66.0F.W0 EF /r`) -/
   | vpxordX (d a b : XReg)
+  /-- `vpbroadcastq ymm1, r64` (`EVEX.256.66.0F38.W1 7C /r`), unmasked, of
+  any of `ymm0`–`ymm31` -/
+  | vpbroadcastqR (d : VReg) (r : Reg)
+  /-- `vpcmpq k1, ymm2, ymm3, 0` (`EVEX.256.66.0F3A.W1 1F /r ib`, `imm8 = 0`,
+  EQ), unmasked: AT&T's `vpcmpq $0, ymm3, ymm2, k1` -/
+  | vpcmpqEq (k : KReg) (a b : VReg)
+  /-- `vpblendmq ymm1 {k1}, ymm2, ymm3` (`EVEX.256.66.0F38.W1 64 /r`),
+  merging: AT&T's `vpblendmq ymm3, ymm2, ymm1{k1}` -/
+  | vpblendmq (d : VReg) (k : KReg) (a b : VReg)
   /-- `op`, its memory operand the start of the static `name`, whose words
   are `words`, by RIP-relative addressing. -/
   | rip (op : RipOp) (name : String) (words : List (BitVec 64))
@@ -629,10 +659,25 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
 * "VPXORD" (EVEX.128 encoded version, no write mask): `DEST[i+31:i] :=
   SRC1[i+31:i] BITWISE XOR SRC2[i+31:i]`, `DEST[MAXVL-1:VL] := 0`: VG's
   VEX.128 `vpxor`, which computes the same.
+* "VPBROADCASTQ" (`EVEX.256.66.0F38.W1 7C /r`, from a general-purpose
+  register, no write mask): `DEST[i+63:i] := SRC[63:0]` for each quadword
+  `j` from 0 to 3, `DEST[MAXVL-1:VL] := 0` (`setVy`).
+* "VPCMPQ/VPCMPUQ", VPCMPQ with `(KL, VL) = (4, 256)`, no write mask, a
+  register `SRC2`, and `imm8 = 0` (`CMP_OPERATOR := EQ`): `CMP := SRC1[i+63:i]
+  OP5 SRC2[i+63:i]; DEST[j] := CMP` for each quadword `j` from 0 to 3, and
+  `DEST[MAX_KL-1:KL] := 0`; equality is the same signed or not, so it is
+  VG's `cmpUqMask false`, zero-extended. No flags are affected.
+* "VPBLENDMD/VPBLENDMQ", VPBLENDMQ with `(KL, VL) = (4, 256)` and a register
+  `SRC2`: `IF k1[j] OR *no writemask* THEN DEST[i+63:i] := SRC2[i+63:i] ELSE IF
+  *merging-masking* THEN DEST[i+63:i] := SRC1[i+63:i]` for each quadword `j`
+  from 0 to 3 (`blendQ`), and `DEST[MAXVL-1:VL] := 0` (`setVy`).
 * `rip`: VG's `vbinLoad`, `vbroadcasti128`, `vpternlogd`,
-  `vbroadcasti32x4`, `vbroadcasti32x4H`, and `vmovdquLoad`, and `zbinLoad`,
-  their memory operand the first 16, 32, or 64 bytes of the
-  static (`static128`, `static256`, `static512`); it faults if the static has fewer. An
+  `vbroadcasti32x4`, `vbroadcasti32x4H`, `vmovdquLoad`, and `evLoad`, and
+  `zbinLoad`, their memory operand the first 16, 32, or 64 bytes of the
+  static (`static128`, `static256`, `static512`); it faults if the static has fewer.
+  VMOVDQA64's operand "must be aligned on a 16 (EVEX.128)/32 (EVEX.256)/64
+  (EVEX.512)-byte boundary", which `admin/prove lean` checks of the static
+  rind's build emits, as for MOVDQA's. An
   immediate follows the displacement (`RipOp.tail`), and RIP is the address
   of the instruction's end, past it. In 64-bit mode ModR/M `mod = 00`, `r/m = 101`
   addresses `RIP + disp32` (SDM Vol. 2 §2.2.1.6, "RIP-Relative Addressing":
@@ -647,6 +692,27 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   operation” as one instruction"), and the jump's target is the end of the
   padding. -/
 def exec : Instr → State → Option State
+  -- SDM Vol. 2, SUB r8,r/m8 writes only the low byte. MOVZX r32,r/m8
+  -- clears the high 32 bits too. REX selects low instead of high bytes.
+  | .sub8Mem d m, s =>
+    if d = .rsp then none else
+    (s.vg.load8 (s.vg.ea m)).map fun b =>
+      let x := s.vg.gpr d
+      let a := x.setWidth 8
+      let v := a - b
+      let y := x.extractLsb' 8 56 ++ v
+      { s with vg := (arithFlags s.vg v (decide (a < b)) (subOverflow a b v)).setReg d y }
+  | .movzx8Reg d r, s =>
+    if d = .rsp then none else some { s with vg := s.vg.setReg d (((s.vg.gpr r).setWidth 8).setWidth 64) }
+  | .punpcklbw d r, s =>
+    some { s with vg := s.vg.setXmm d (ofBytes fun i =>
+      byte (s.vg.xmm (if i % 2 = 0 then d else r)) (i / 2)) }
+  | .pshuflw d r order, s =>
+    some { s with vg := s.vg.setXmm d (ofWords fun i =>
+      word (s.vg.xmm r) (if i < 4 then (order.extractLsb' (2*i) 2).toNat else i)) }
+  | .movdMem d m, s =>
+    (s.vg.load32 (s.vg.ea m)).map fun w => { s with vg := s.vg.setXmm d (w.setWidth 128) }
+  | .rip (.movdqa d) _ ws, s => (static128 ws).map fun v => { s with vg := s.vg.setXmm d v }
   | .endbr64, s => some s
   | .movSym d m, s =>
     if d ≠ .rsp then
@@ -859,6 +925,14 @@ def exec : Instr → State → Option State
     let v := if i < 64 then s.vg.gpr r &&& BitVec.allOnes 64 >>> (64 - i) else s.vg.gpr r
     some { s with vg := (s.vg.setFlags (some (63 < i)) (some false) (some (v == 0)) (some v.msb)).setReg d v }
   | .vpxordX d a b, s => (VG.X86_64.exec (.vop (.vbin .vpxor .l128 d a b)) s.vg).map fun g => { s with vg := g }
+  | .rip (.vmovdqa64 d) _ ws, s => (static256 ws).map fun v => { s with vg := s.vg.setVy d v }
+  | .vpbroadcastqR d r, s =>
+    let q := s.vg.gpr r
+    some { s with vg := s.vg.setVy d (q ++ q ++ q ++ q) }
+  | .vpcmpqEq k a b, s =>
+    let m := (cmpUqMask false (s.vg.vy a) (s.vg.vy b)).setWidth 64
+    some { s with k := fun k' => if k' = k then m else s.k k' }
+  | .vpblendmq d k a b, s => some { s with vg := s.vg.setVy d (blendQ (s.k k) (s.vg.vy a) (s.vg.vy b)) }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others the quadword a push stores, a pop loads or a `not` complements,
@@ -869,6 +943,8 @@ the bytes a `movdqa`, `vmovdqa`, `vmovdqu8`, `vmovq`, `vmovhpd`, `vpshufd`,
 VG's, and with a masked access its mask, as VG's `kLoad8` leaks; and a `rip` static's offset, 0, as VG's table instructions leak: the
 static's address does not depend on the data. -/
 def addrs : Instr → State → List Addr
+  | .sub8Mem _ m, s | .movdMem _ m, s => [s.vg.ea m]
+  | .movzx8Reg .., _ | .punpcklbw .., _ | .pshuflw .., _ => []
   | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
   | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _
   | .vmovdqu .., _ | .movhlps .., _ => []
@@ -890,7 +966,7 @@ def addrs : Instr → State → List Addr
   | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
-  | .bzhi .., _ | .vpxordX .., _ => []
+  | .bzhi .., _ | .vpxordX .., _ | .vpbroadcastqR .., _ | .vpcmpqEq .., _ | .vpblendmq .., _ => []
 
 /-- The CPU features beyond the baseline: VG's for its own and for the
 forms of VG's instructions here and those `rip` reads a static by, SSE4.1
@@ -903,7 +979,9 @@ registers, F for `vshufi64x2`, BW for `vmovdqu8` to memory, `ZOp.zbin`'s for
 `zbinLoad` and its `rip` form, `ZOp`'s for `ZVOp`'s forms, F and BW for the
 other forms of `vmovdqu8` and for `kmovq` (SDM Vol. 2, "KMOVW/KMOVB/KMOVQ/KMOVD",
 `VEX.L0.F2.0F.W1 92 /r`: AVX512BW, which needs F, as `Instr.requires` in VG's
-model says), BMI2 for `bzhi`, and none for the others, which are
+model says), BMI2 for `bzhi`, AVX-512 F and VL for `vmovdqa64`, `vpbroadcastq`
+from a general-purpose register, `vpcmpq`, and `vpblendmq` of `ymm` registers,
+and none for the others, which are
 x86-64 and SSE baseline instructions. -/
 def Instr.requires : Instr → List String
   | .vg i => i.requires
@@ -934,6 +1012,7 @@ def Instr.requires : Instr → List String
     ["avx512f", "avx512bw"]
   | .bzhi .. => ["bmi2"]
   | .vpxordX .. => ["avx512f", "avx512vl"]
+  | .rip (.vmovdqa64 _) .. | .vpbroadcastqR .. | .vpcmpqEq .. | .vpblendmq .. => ["avx512f", "avx512vl"]
   | _ => []
 
 /-- SDM Vol. 2, "CALL", near call: `RSP := RSP − 8; Memory[RSP] := RIP`
@@ -1099,10 +1178,21 @@ displacement scaled by 64; `kmovq`, `bzhi`, and the masked forms of
 `vmovdqu8` as their docs give, in VG's encoder's forms (`Enc.vex`, and
 `Enc.evex`'s `aaa` and `z` for a write mask); `rip`'s
 `vbroadcasti32x4H` and `zbin` forms as VG's `vbroadcasti32x4H` and `zbinLoad`
-with a RIP-relative operand; and the
+with a RIP-relative operand; `rip`'s `vmovdqa64`, `vpbroadcastq` from a
+general-purpose register, `vpcmpq` (its opmask in `ModRM.reg`), and
+`vpblendmq` as their docs give, in VG's encoder's forms; and the
 padding, `none` unless `n` is a power of two up to 64 and the jump's reach
 (`EB cb`, at most 127) covers it. -/
 def Instr.encode (o : Nat) : Instr → Option (List Nat)
+  | .sub8Mem d m =>
+    if d = .rsp then none else Enc.legacy [] false [0x2a] (Enc.reg d) (.mem m) (rex := Enc.reg d ≥ 4)
+  | .movzx8Reg d r =>
+    if d = .rsp then none else
+    Enc.legacy [] false [0x0f, 0xb6] (Enc.reg d) (.reg (Enc.reg r)) (rex := Enc.reg r ≥ 4)
+  | .punpcklbw d r => Enc.sse 1 1 0x60 (Enc.xreg d) (.reg (Enc.xreg r))
+  | .pshuflw d r order => Enc.sse 3 1 0x70 (Enc.xreg d) (.reg (Enc.xreg r)) [order.toNat]
+  | .movdMem d m => Enc.sse 1 1 0x6e (Enc.xreg d) (.mem m)
+  | .rip (.movdqa d) .. => some (ripLegacy [0x66] false [0x0f, 0x6f] (Enc.xreg d))
   | .movRsp r => Enc.legacy [] true [0x89] (Enc.reg r) (.reg (Enc.reg .rsp))
   | .notReg d => if d ≠ .rsp then Enc.legacy [] true [0xf7] 2 (.reg (Enc.reg d)) else none
   | .notMem m => Enc.legacy [] true [0xf7] 2 (.mem m)
@@ -1198,6 +1288,10 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .kmovq k r => Enc.vex 3 1 true 0 0 0x92 k.idx (.reg (Enc.reg r))
   | .bzhi d r n => Enc.vex 0 2 true 0 (Enc.reg n) 0xF5 (Enc.reg d) (.reg (Enc.reg r))
   | .vpxordX d a b => Enc.evex 1 1 false 0 (Enc.xreg a) 0xEF (Enc.xreg d) (.reg (Enc.xreg b))
+  | .rip (.vmovdqa64 d) .. => some (ripEvex 1 1 true 1 0 0x6F (Enc.vreg d))
+  | .vpbroadcastqR d r => Enc.evex 1 2 true 1 0 0x7C (Enc.vreg d) (.reg (Enc.reg r))
+  | .vpcmpqEq k a b => Enc.evex 1 3 true 1 (Enc.vreg a) 0x1F k.idx (.reg (Enc.vreg b)) (imm := [0])
+  | .vpblendmq d k a b => Enc.evex 1 2 true 1 (Enc.vreg a) 0x64 (Enc.vreg d) (.reg (Enc.vreg b)) (aaa := k.idx)
   | .imulMem d m => Enc.legacy [] true [0x0F, 0xAF] (Enc.reg d) (Enc.RM.mem m)
   | .movPad n d r => (Enc.legacy [] true [0x89] (Enc.reg r) (Enc.RM.reg (Enc.reg d))).map (List.replicate n 0x67 ++ ·)
   | .mulxD32 hi lo m => mulxD32Bytes hi lo m
@@ -1281,7 +1375,9 @@ mutual
 /-- The machine code of a program from byte offset `o` on, and its
 relocations, as rind's build emits aws-lc's and BoringSSL's text and rind's
 own copies of aws-lc's: each instruction's bytes; a do-while loop as its
-body then the `Jcc` that branches back to its entry; `if c then t else e` as
+body then the `Jcc` that branches back to its entry; a loop that tests
+the same register against zero at entry and at its tail as a shared
+`cmp`/`je` header with a back `jmp`; `if c then t else e` as
 a `Jcc` to `t`'s entry, `e`, a `jmp` past `t`, then `t`;
 `if c then (nothing) else e` as a `Jcc` past `e`, then `e`. For
 `enter; if c then (do head; enter while c)`, share the two identical
@@ -1310,6 +1406,18 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let (be, re) ← layoutBlock enter q
       let back ← jcc c (q + be.length) (p + entry (.block head) p)
       return (j ++ bh ++ be ++ back, rh ++ re)
+  | .seq (.block [.vg (.alu .cmp r (.imm ⟨⟨0, _⟩⟩))]) (.ite (.vg .e) (.block [])
+      (.loop (.seq body (.block [.vg (.alu .cmp r' (.imm ⟨⟨0, _⟩⟩))])) (.vg .ne))), o => do
+    guard (r == r')
+    let test ← Instr.encode o (.vg (.alu .cmp r (.imm 0)))
+    let p := o + test.length
+    [2, 6].firstM fun jc => do
+      let (bb, rb) ← layout body (p + jc)
+      let q := p + jc + bb.length
+      let back := jmp q o
+      let exit ← jcc (.vg .e) p (q + back.length)
+      guard (exit.length == jc)
+      return (test ++ exit ++ bb ++ back, rb)
   | .seq a b, o => do
     if let .block [.align n] := b then
       let shared := (layoutArms a o).firstM (m := Option) fun arm => do
@@ -1448,6 +1556,18 @@ def statics : Prog isa → List (String × List (BitVec 64))
   | .seq a b => statics a ++ statics b
   | .loop b _ | .call _ b => statics b
   | .ite _ t e => statics t ++ statics e
+  | _ => []
+
+/-- The statics `prog` reads with an aligned load, each with the alignment it
+needs: 16 bytes for MOVDQA, 32 for VMOVDQA64's `ymm` form. -/
+def alignedStatics : Prog isa → List (String × Nat)
+  | .block is => is.filterMap fun
+    | .rip (.movdqa _) name _ => some (name, 16)
+    | .rip (.vmovdqa64 _) name _ => some (name, 32)
+    | _ => none
+  | .seq a b => alignedStatics a ++ alignedStatics b
+  | .loop b _ | .call _ b => alignedStatics b
+  | .ite _ t e => alignedStatics t ++ alignedStatics e
   | _ => []
 
 end Rind.X86_64

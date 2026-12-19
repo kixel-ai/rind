@@ -1,4 +1,5 @@
 module
+public import VerifiedGarbage.Spec.Gcm
 import all Rind.FunsExternal
 public import Rind.BvAxioms
 public import Rind.Core
@@ -57,13 +58,10 @@ theorem existentialInput (_ : ∃ s : Slice U8, ∃ p, getrandom.fillBorrowed s 
 #guard_msgs in
 #check_witness noArguments using noArguments with [propext]
 
-set_option rind.requireWitness true
-
+set_option rind.requireWitness true in
 /-- error: missing hypothesis witness for rind.witness.test.incompatible -/
 #guard_msgs in
 #print axioms incompatible
-
-set_option rind.requireBvWitness true
 
 /-- error: missing hypothesis witness for rind.witness.noArguments -/
 #guard_msgs in
@@ -80,3 +78,23 @@ set_option rind.requireWitness true in
 /-- error: missing hypothesis witness for rind.witness.noArguments -/
 #guard_msgs in
 #print axioms rind.witness.noArguments
+
+-- The reference occurs only in a structure field, not in the type of Post.
+namespace rind.witness.test
+structure Post : Prop where
+  output : VG.Spec.Gcm.Block = VG.Spec.Gcm.Block
+
+theorem indirect : Post := ⟨rfl⟩
+
+/-- error: rind.witness.test.indirect depends on VG specification VG.Spec.Gcm.Block -/
+#guard_msgs in
+#check_witness indirect using rind.witness.noArguments
+
+/-- error: rind.witness.test.indirect depends on VG specification VG.Spec.Gcm.Block -/
+#guard_msgs in
+#check_spec_boundary indirect
+
+/-- error: rind.witness.test.indirect depends on VG specification VG.Spec.Gcm.Block -/
+#guard_msgs in
+#print axioms indirect
+end rind.witness.test

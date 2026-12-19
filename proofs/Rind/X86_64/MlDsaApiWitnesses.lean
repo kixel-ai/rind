@@ -6,7 +6,7 @@ public import Rind.MlDsaSeed87
 public import Rind.X86_64.PanicFree
 @[expose] public section
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 namespace rind.x86_64.witness.dsa
 open rind.x86_64.mldsa MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeyPair MlDsaLoad MlDsaSignApi
 
@@ -91,7 +91,7 @@ private theorem sign (p : Dict n m s) (scr : Usize) (hb : IsBytes p.utilByteArra
 private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 
 private theorem hash64 (msg : List Byte) : ∃ d : Bytes 64#usize, bv d.val = H msg 64 := by
-  have hl : (H msg 64).length = 64 := by rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+  have hl : (H msg 64).length = 64 := by rw [H, MlDsaExpandS.length_shake256]
   refine ⟨Array.from ((H msg 64).map (@UScalar.mk UScalarTy.U8)) (by simp [hl]), ?_⟩
   simp [bv, List.map_map, Function.comp_def]
 
@@ -179,6 +179,11 @@ theorem verifyReturns44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hm : Mcdt
   obtain ⟨key, hk, ho⟩ := publicKey p44
   exact ⟨havx, h, hm, he, Unit, _, _, alg44, set44, impl44, key, hk.2.1, ho, empty, empty, empty, trivial⟩
 
+theorem streamSafe44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
+    hypotheses_of% mldsa44_stream_verify_panic_free := by
+  obtain ⟨key, hk, ho⟩ := publicKey p44
+  exact ⟨havx, h, hm, he, Unit, _, _, alg44, set44, impl44, key, hk.2.1, ho, empty, [], empty, trivial⟩
+
 private abbrev p65 := methods (constants 1952#usize 4032#usize 3309#usize 6#usize 5#usize 49#usize 55#usize 48#usize
   4#i32 261888#i32 19#u32) 22#usize
 
@@ -244,6 +249,11 @@ theorem verifyReturns65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hm : Mcdt
     hypotheses_of% MlDsaApi.verify_65_returns := by
   obtain ⟨key, hk, ho⟩ := publicKey p65
   exact ⟨havx, h, hm, he, Unit, _, _, alg65, set65, impl65, key, hk.2.1, ho, empty, empty, empty, trivial⟩
+
+theorem streamSafe65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
+    hypotheses_of% mldsa65_stream_verify_panic_free := by
+  obtain ⟨key, hk, ho⟩ := publicKey p65
+  exact ⟨havx, h, hm, he, Unit, _, _, alg65, set65, impl65, key, hk.2.1, ho, empty, [], empty, trivial⟩
 
 private abbrev p87 := methods (constants 2592#usize 4896#usize 4627#usize 8#usize 7#usize 60#usize 75#usize 64#usize
   2#i32 261888#i32 19#u32) 30#usize
@@ -311,6 +321,11 @@ theorem verifyReturns87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hm : Mcdt
   obtain ⟨key, hk, ho⟩ := publicKey p87
   exact ⟨havx, h, hm, he, Unit, _, _, alg87, set87, impl87, key, hk.2.1, ho, empty, empty, empty, trivial⟩
 
+theorem streamSafe87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hm : Mcdt) (he : PublicEntry) :
+    hypotheses_of% mldsa87_stream_verify_panic_free := by
+  obtain ⟨key, hk, ho⟩ := publicKey p87
+  exact ⟨havx, h, hm, he, Unit, _, _, alg87, set87, impl87, key, hk.2.1, ho, empty, [], empty, trivial⟩
+
 theorem newKey (h : RunsSha3) (he : PublicEntry) : hypotheses_of% MlDsaApi.new_spec :=
   ⟨h, he, Unit, _, _, _, alg44, impl44.pk, empty, trivial⟩
 
@@ -368,8 +383,8 @@ private theorem seedEq : bv seed.val = rind.witness.mlDsa.seed := by
   simp [bv, seed, rind.witness.mlDsa.seed]
 
 private abbrev longCtx := (Array.repeat 256#usize 0#u8).to_slice
-private theorem invalidContext : formatMessage (bv longCtx.val) (bv empty.val) = none := by
-  simp [formatMessage, bv, longCtx]
+private theorem invalidContext : formatPure (bv longCtx.val) (bv empty.val) = none := by
+  simp [formatPure, bv, longCtx]
 
 private theorem seed44 : ∃ pk sk, keyGenInternal mlDsa44 minBounds (bv seed.val) = some (pk, sk) := by
   rw [seedEq]

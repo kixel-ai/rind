@@ -363,6 +363,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "boring-sys"
+version = "5.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3be6e18ffdb4eb2bed4ecafb8cea7bdce3eae02350814035ba62c560ddb959f"
+dependencies = [
+ "bindgen 0.72.1",
+ "cmake",
+ "fs_extra",
+ "fslock",
+]
+
+[[package]]
 name = "borsh"
 version = "1.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -747,7 +759,7 @@ dependencies = [
  "cpufeatures 0.3.2",
  "curve25519-dalek-derive",
  "digest 0.11.3",
- "fiat-crypto 0.3.0",
+ "fiat-crypto",
  "rand_core 0.10.1",
  "rustc_version",
  "subtle",
@@ -933,14 +945,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "ed448-goldilocks"
-version = "0.9.0"
+name = "ed448"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88322282bccdc6fa7ab65b0c30cb877fba541547653436d08bb775fa4a4307b4"
+checksum = "ae112a25f86ae3598d4e8533ed1e65149cec6eb21918e7a6f4c06dddec370263"
 dependencies = [
- "fiat-crypto 0.1.20",
- "hex",
- "rand_core 0.6.4",
+ "pkcs8",
+ "signature",
+]
+
+[[package]]
+name = "ed448-goldilocks"
+version = "0.14.0-pre.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b805154de2e68f59874ec217ca36790dcffe500cd872c60fe509d28d0814a74d"
+dependencies = [
+ "ed448",
+ "elliptic-curve",
+ "hash2curve",
+ "rand_core 0.10.1",
+ "serdect",
+ "shake",
+ "signature",
  "subtle",
 ]
 
@@ -1029,12 +1055,6 @@ dependencies = [
 
 [[package]]
 name = "fiat-crypto"
-version = "0.1.20"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e825f6987101665dea6ec934c09ec6d721de7bc1bf92248e1d5810c8cd636b77"
-
-[[package]]
-name = "fiat-crypto"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
@@ -1108,6 +1128,16 @@ name = "fs_extra"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c"
+
+[[package]]
+name = "fslock"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "04412b8935272e3a9bae6f48c7bfff74c2911f60525404edfdd28e49884c3bfb"
+dependencies = [
+ "libc",
+ "winapi",
+]
 
 [[package]]
 name = "futures-channel"
@@ -1264,6 +1294,16 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "hash2curve"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1eaf40612d7d854743e7189228a6d528f0f6e8502cf6a0cb831d28a218b7f3f6"
+dependencies = [
+ "digest 0.11.3",
+ "elliptic-curve",
 ]
 
 [[package]]
@@ -2752,7 +2792,7 @@ checksum = "d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f"
 dependencies = [
  "ecdsa",
  "elliptic-curve",
- "fiat-crypto 0.3.0",
+ "fiat-crypto",
  "primefield",
  "primeorder",
  "sha2 0.11.3",
@@ -3221,54 +3261,25 @@ dependencies = [
 name = "rind"
 version = "0.6.0"
 dependencies = [
- "aes",
- "aes-gcm",
- "aes-kw",
  "argon2",
  "aws-lc-rs",
- "aws-lc-sys",
  "blake2",
- "cbc",
  "cfg-if",
  "chacha20",
- "chacha20poly1305",
  "crabgrind 0.4.0",
- "ctr",
  "curve25519-dalek",
- "fips205",
  "flate2",
  "getrandom 0.4.3",
- "ghash",
  "hex",
- "hkdf",
- "hmac",
- "hpke-rs",
- "hpke-rs-crypto",
  "libc",
- "libcrux-curve25519 0.0.10",
- "libcrux-ed25519 0.0.11",
  "libcrux-hacl-rs 0.0.7",
- "libcrux-kem 0.0.10",
  "libcrux-macros",
- "libcrux-p256 0.0.10",
- "md-5",
- "ml-dsa",
- "ml-kem",
  "num-bigint 0.5.1",
- "p256",
- "p384",
- "p521",
- "pbkdf2",
- "pkcs8",
  "proptest",
- "rsa",
+ "ruzstd",
  "serde",
  "serde_json",
- "sha1",
  "sha2 0.11.3",
- "sha3 0.12.0",
- "slh-dsa",
- "x-wing",
  "zeroize",
 ]
 
@@ -3286,6 +3297,7 @@ dependencies = [
  "p521",
  "proptest",
  "rind",
+ "ruzstd",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3300,7 +3312,6 @@ dependencies = [
  "aes-gcm",
  "argon2",
  "aws-lc-rs",
- "aws-lc-sys",
  "chacha20poly1305",
  "ed25519-dalek",
  "ed448-goldilocks",
@@ -3337,6 +3348,7 @@ dependencies = [
  "p521",
  "proptest",
  "rind",
+ "rind-bench-common",
  "rind-jsonwebtoken",
  "rind-rustls",
  "ring",
@@ -3358,6 +3370,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rind-bench-boring"
+version = "0.1.0"
+dependencies = [
+ "boring-sys",
+ "rind",
+ "rind-bench-common",
+ "swole",
+]
+
+[[package]]
+name = "rind-bench-common"
+version = "0.1.0"
+dependencies = [
+ "rind",
+]
+
+[[package]]
 name = "rind-cpuid"
 version = "0.1.0"
 
@@ -3374,6 +3403,7 @@ dependencies = [
  "pem-rfc7468",
  "rcgen",
  "rind",
+ "ruzstd",
  "serde_json",
  "x509-cert",
  "zeroize",
@@ -3484,6 +3514,7 @@ dependencies = [
  "proptest",
  "rind",
  "ring",
+ "ruzstd",
  "serde",
  "serde_json",
  "untrusted 0.9.0",
@@ -3526,6 +3557,55 @@ dependencies = [
  "str0m-aws-lc-rs",
  "time",
  "x509-parser",
+]
+
+[[package]]
+name = "rind-tests"
+version = "0.0.0"
+dependencies = [
+ "aes",
+ "aes-gcm",
+ "aes-kw",
+ "aws-lc-rs",
+ "aws-lc-sys",
+ "cbc",
+ "chacha20",
+ "chacha20poly1305",
+ "crabgrind 0.4.0",
+ "ctr",
+ "fips205",
+ "getrandom 0.4.3",
+ "ghash",
+ "hex",
+ "hkdf",
+ "hmac",
+ "hpke-rs",
+ "hpke-rs-crypto",
+ "libcrux-curve25519 0.0.10",
+ "libcrux-ed25519 0.0.11",
+ "libcrux-kem 0.0.10",
+ "libcrux-p256 0.0.10",
+ "md-5",
+ "ml-dsa",
+ "ml-kem",
+ "num-bigint 0.5.1",
+ "p256",
+ "p384",
+ "p521",
+ "pbkdf2",
+ "pkcs8",
+ "proptest",
+ "rind",
+ "rsa",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.3",
+ "sha3 0.12.0",
+ "slh-dsa",
+ "x-wing",
+ "zeroize",
 ]
 
 [[package]]
@@ -3697,6 +3777,15 @@ dependencies = [
  "quick-error",
  "tempfile",
  "wait-timeout",
+]
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+dependencies = [
+ "twox-hash",
 ]
 
 [[package]]
@@ -3988,11 +4077,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-fuzz"
+version = "0.0.0"
+dependencies = [
+ "libfuzzer-sys",
+ "spec-tests",
+]
+
+[[package]]
 name = "spec-tests"
 version = "0.0.0"
 dependencies = [
  "rfc6979",
  "rind",
+ "ruzstd",
  "serde_json",
  "sha2 0.11.3",
  "shake",
@@ -4373,6 +4471,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4464,8 +4568,8 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "verified-garbage"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 dependencies = [
  "getrandom 0.4.3",
  "verified-garbage-asm-aarch64",
@@ -4479,56 +4583,56 @@ dependencies = [
 
 [[package]]
 name = "verified-garbage-asm-aarch64"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 dependencies = [
  "verified-garbage-cpu",
 ]
 
 [[package]]
 name = "verified-garbage-asm-arm"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 dependencies = [
  "verified-garbage-cpu",
 ]
 
 [[package]]
 name = "verified-garbage-asm-powerpc64le"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 dependencies = [
  "verified-garbage-cpu",
 ]
 
 [[package]]
 name = "verified-garbage-asm-riscv64"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 dependencies = [
  "verified-garbage-cpu",
 ]
 
 [[package]]
 name = "verified-garbage-asm-x86"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 dependencies = [
  "verified-garbage-cpu",
 ]
 
 [[package]]
 name = "verified-garbage-asm-x86_64"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 dependencies = [
  "verified-garbage-cpu",
 ]
 
 [[package]]
 name = "verified-garbage-cpu"
-version = "0.0.0"
-source = "git+https://github.com/pyca/verified-garbage?rev=7768cb5e97290ca61f29e75e8f22f4b267023554#7768cb5e97290ca61f29e75e8f22f4b267023554"
+version = "0.1.0"
+source = "git+https://github.com/pyca/verified-garbage?rev=c692639e134fb199aac147ef6883c4f064390d62#c692639e134fb199aac147ef6883c4f064390d62"
 
 [[package]]
 name = "version_check"
@@ -4692,6 +4796,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "winapi"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419"
+dependencies = [
+ "winapi-i686-pc-windows-gnu",
+ "winapi-x86_64-pc-windows-gnu",
+]
+
+[[package]]
+name = "winapi-i686-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6"
+
+[[package]]
 name = "winapi-util"
 version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4699,6 +4819,12 @@ checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "winapi-x86_64-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windows-core"

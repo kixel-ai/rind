@@ -1,6 +1,8 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_ec;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 use std::hint::black_box;
 
 use common::{Dit, dit};
@@ -50,10 +52,7 @@ fn rind_signed() -> Dit<(Vec<u8>, Vec<u8>)> {
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_curve() -> ossl_ec::Curve {
-    ossl_ec::Curve::new(
-        openssl::nid::Nid::SECP521R1,
-        openssl::hash::MessageDigest::sha512(),
-    )
+    ossl_ec::Curve::new(openssl::nid::Nid::SECP521R1, c"secp521r1", c"SHA512")
 }
 
 fn aws_rng() -> aws_lc_rs::rand::SystemRandom {
@@ -205,13 +204,15 @@ mod p521_ecdh {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
-        (openssl_curve(), public_key())
+        let mut curve = openssl_curve();
+        curve.verify_ecdh_against_rind::<133, 66>(&rind::agreement::ECDH_P521);
+        (curve, public_key())
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(setup = openssl_input)]
     fn openssl((curve, public_key): &mut (ossl_ec::Curve, Vec<u8>)) {
-        curve.ecdh(public_key)
+        curve.ecdh::<133, 66>(public_key)
     }
 }
 
@@ -349,11 +350,11 @@ mod p521_ecdsa_verify_der {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>, Vec<u8>) {
-        (
-            openssl_curve(),
-            public_key(),
-            ossl_ec::Curve::der(&signature()),
-        )
+        let mut curve = openssl_curve();
+        let pub_key = public_key();
+        let sig = ossl_ec::Curve::der(&signature());
+        curve.verify_checked(&pub_key, MESSAGE, &sig);
+        (curve, pub_key, sig)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -510,18 +511,17 @@ mod p521_ecdsa_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> (ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>) {
-        let curve = openssl_curve();
-        let signing_key = curve.generate();
-        (curve, signing_key)
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let mut curve = openssl_curve();
+        curve.signer::<133, 144>(&rind::ecdsa::verify::P521_SHA512_ASN1, MESSAGE)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(
-        (curve, signing_key): &(ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>),
-    ) {
-        black_box(curve.sign(signing_key, MESSAGE));
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) {
+        let mut sig = [0u8; 144];
+        let len = signer.sign_into(MESSAGE, &mut sig);
+        black_box(&sig[..len]);
     }
 }
 

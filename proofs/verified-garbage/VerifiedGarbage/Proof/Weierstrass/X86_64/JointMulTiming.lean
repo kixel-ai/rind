@@ -196,9 +196,9 @@ theorem jointPair_digits {j : Nat} {A : Point C} (hA : onCurve C A=true) (hj : j
 include hdouble
 
 omit hm hC hd hOne hOneVal hG hQ in
-/-- The doubling but where `R` is `O`, in the first iteration (`j = 64 n`). -/
+/-- The doubling but where `R` is `O`, in the first iteration (`j = Joint.sbits c`). -/
 theorem jointPair_guard {j : Nat} {A : Point C} (hA : onCurve C A=true) (hj : j<Joint.top c)
-    (h0 : j=64*c.K.M.n → add A A=A) :
+    (h0 : j=Joint.sbits c → add A A=A) :
     RelCT isa (JointPair c C base size (JointCore c C base size Q u v (JointGenerator c C base T size row)) A j)
       (Joint.guardDouble c double).inline
       (JointPair c C base size (JointCore c C base size Q u v (JointGenerator c C base T size row)) (add A A) j) := by
@@ -212,7 +212,7 @@ theorem jointPair_guard {j : Nat} {A : Point C} (hA : onCurve C A=true) (hj : j<
   · exact (jointPair_stage (fun s hs _ => hdouble _ s hA hs) (ht.double _ j)).mono
       (fun _ _ h => h) (fun _ _ h => h)
   simp only [Code.inline]
-  apply RelCT.seq (jointPair_cmp (k:=64*c.K.M.n) (hk [] (by simp)) (by omega_arith) (by omega_arith))
+  apply RelCT.seq (jointPair_cmp (k:=Joint.sbits c) (hk [] (by simp)) (by omega_arith) (by omega_arith))
   refine RelCT.ite (fun s t h => by show s.zf=t.zf; rw [h.2.1,h.2.2]) ?_ ?_
   · refine relCT_nil fun s t ⟨⟨p,zs,_⟩,he⟩ => ?_
     have hz : s.zf=some true := he
@@ -222,7 +222,7 @@ theorem jointPair_guard {j : Nat} {A : Point C} (hA : onCurve C A=true) (hj : j<
   · exact (jointPair_stage (fun s hs _ => hdouble _ s hA hs) (ht.double _ j)).mono
       (fun _ _ h => h.1.1) (fun _ _ h => h)
 
-theorem jointPair_step (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {j : Nat} (hj : j<Joint.top c) :
+theorem jointPair_step (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c)) {j : Nat} (hj : j<Joint.top c) :
     RelCT isa (JointPair c C base size (JointCore c C base size Q u v (JointGenerator c C base T size row)) (jointPoint G Q u v (j+1) c.gw) (j+1))
       (Joint.step c double).inline (fun s t => JointPair c C base size (JointCore c C base size Q u v (JointGenerator c C base T size row)) (jointPoint G Q u v j c.gw) j s t ∧
         s.zf=some (decide (j=0)) ∧ t.zf=some (decide (j=0))) := by
@@ -241,13 +241,13 @@ theorem jointPair_step (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {j : Nat}
         (by omega_using [hj, this] : j<64*c.K.M.n+1)
   · exact jointPair_test (j:=j) (hk [] (by simp)) (by omega_arith)
 
-theorem jointPair_run (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) :
+theorem jointPair_run (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c)) :
     RelCT isa (JointPair c C base size (JointCore c C base size Q u v (JointGenerator c C base T size row))
       .infinity (Joint.top c)) (Joint.run c double).inline
       (JointPair c C base size (JointCore c C base size Q u v (JointGenerator c C base T size row)) (add (mul u G) (mul v Q)) 0) := by
   have := hL.lookup.layout.n
   have he := jointPoint_step hC hG hQ u v (64*c.K.M.n) c.gw
-  rw [jointPoint_topB G Q hu hv c.gw] at he
+  rw [jointPoint_topB G Q (joint_sbits_lt hu) (joint_sbits_lt hv) c.gw] at he
   change add (add .infinity (FastNaf.point C Q 5 v (64*c.K.M.n)))
     (FastNaf.point C G c.gw u (64*c.K.M.n))=jointPoint G Q u v (64*c.K.M.n) c.gw at he
   have out := jointRun_relCT (c:=c) (double:=double) (by omega_using [this])
@@ -308,7 +308,7 @@ theorem jointMulRun_relCT {c : Joint.Cfg} {C : Curve} {double : Prog isa} {base 
     (hOne : c.K.one<C.p) (hOneVal : toM C.p (2^(64*c.K.M.n)) c.K.one=1)
     (hG : onCurve C G=true) (hQ : onCurve C Q=true)
     (hc : JointCachedChecks c) (hf : JointFixedChecks c)
-    (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) :
+    (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c)) :
     RelCT isa (JointPair c C base size
       (JointCore c C base size Q u v (JointGenerator c C base T size row)) .infinity (Joint.top c))
       (Joint.run c double).inline
@@ -329,7 +329,7 @@ theorem jointMulWindow_relCT {c : Joint.Cfg} {C : Curve} {double : Prog isa} {ba
     (ht : JointTableChecks c) (hcache : ScratchCT (Joint.cacheCode c).inline)
     (hseed : ScratchCT (.block (Jacobian.infinity c.K c.K.R)))
     (hctr : ScratchCT (.block [.mov32 .rbx (.imm (BitVec.ofNat 32 (Joint.top c)))]))
-    (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) :
+    (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c)) :
     RelCT isa (fun s t => FieldPair c.K.M base size C.p (·∈nafSlots c.K) (winRo c.K) E s t ∧
       JointWindowInput c C base T size u v Q row s ∧ JointWindowInput c C base T size u v Q row t)
       (Joint.window c double).inline
@@ -427,7 +427,7 @@ theorem jointMul_relCT {C : Curve} {c : Joint.Cfg} {double : Prog isa} {base T :
     (hG : onCurve C G=true) (hQ : onCurve C Q=true)
     (hp : InvJ C (E c.K.P.x) (E c.K.P.y) (E c.K.P.z) Q) (hp1 : E c.K.P.z=1) (hz : E c.K.zero=0)
     (hZ : c.coZ=true → PrimeOrder C ∧ 17≤C.n ∧ AM3 C)
-    (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n))
+    (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c))
     (hc : JointCachedChecks c) (hf : JointFixedChecks c)
     (ht : JointTableChecks c) (hcache : ScratchCT (Joint.cacheCode c).inline)
     (hseed : ScratchCT (.block (Jacobian.infinity c.K c.K.R)))

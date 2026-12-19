@@ -212,7 +212,12 @@ theorem init (s : State) (n : Nat) :
       t.rd = s.rd ∧ t.wr = s.wr ∧ t.sp = s.sp ∧ t.mem = s.mem ∧ t.gpr .x0 = s.gpr .x0 ∧
       t.gpr .x11 = (BitVec.ofNat 16 n).setWidth 64 ∧ t.v .v16 = decMask ∧ t.v .v17 = mask12 ∧
       t.v .v18 = qvec ∧ t.v .v19 = 0 := by
-  dsimp [maskVec, VG.Impl.MlKem.AArch64.movImm]
+  rw [
+    (show maskVec .v16 [0,1,2,255,3,4,5,255,6,7,8,255,9,10,11,255] =
+      [.movz .x .x9 0x100 0, .movk .x .x9 0xff02 1, .movk .x .x9 0x403 2, .movk .x .x9 0xff05 3, .vop
+      (.dup .d2 .v16 .x9), .movz .x .x9 0x706 0, .movk .x .x9 0xff08 1, .movk .x .x9 0xa09 2, .movk .x .x9
+      0xff0b 3, .vop (.ins .d2 .v16 1 .x9)] from by decide +kernel)]
+  simp only [List.cons_append, List.nil_append]
   rrun [RegUpd.sp_write, RegUpd.sp_setV]
 
 theorem fin (s : State) :

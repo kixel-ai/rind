@@ -4,7 +4,7 @@ import VerifiedGarbage.Proof.Ecdsa.X86_64.Scalar
 public import VerifiedGarbage.Impl.EcKey.X86_64
 public import VerifiedGarbage.Proof.Ecdsa.X86_64.MulFn
 public import VerifiedGarbage.Spec.EcKey
-import VerifiedGarbage.Proof.Ecdsa.X86_64.Main
+public import VerifiedGarbage.Proof.Ecdsa.X86_64.Main
 import VerifiedGarbage.Proof.EcKey.PublicKey
 import VerifiedGarbage.Proof.Ecdsa.X86_64.SharedSlots
 import VerifiedGarbage.Proof.Framework.Offset
@@ -205,15 +205,21 @@ open VG.Impl.EcKey.X86_64 (YM Y)
 
 variable {c : Cfg}
 
-theorem middle_eq (c : Cfg) {s : State} {Q : State → Prop} : WP isa (Impl.EcKey.X86_64.Cfg.middle c).inline s Q ↔
-    WP isa (.seq ((c.mulPF (c.sl XM) (c.sl RX) (c.sl ACC)).inline)
-    (.seq ((c.mulPF (c.sl X) (c.sl XM) (c.sl ONE)).inline)
-    (.seq ((c.mulPF (c.sl YM) (c.sl RY) (c.sl ACC)).inline)
-    (.seq ((c.mulPF (c.sl Y) (c.sl YM) (c.sl ONE)).inline)
+theorem middle_eq (hc : BaseCfgOk c) {s : State} {Q : State → Prop} : WP isa (Impl.EcKey.X86_64.Cfg.middle c).inline s Q ↔
+    WP isa (.seq ((c.mulPK (c.sl XM) (c.sl RX) (c.sl ACC)).inline)
+    (.seq ((c.mulPK (c.sl X) (c.sl XM) (c.sl ONE)).inline)
+    (.seq ((c.mulPK (c.sl YM) (c.sl RY) (c.sl ACC)).inline)
+    (.seq ((c.mulPK (c.sl Y) (c.sl YM) (c.sl ONE)).inline)
     (.block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ Impl.EcKey.X86_64.Cfg.finish c)))))) s Q := by
   unfold Impl.EcKey.X86_64.Cfg.middle
   split
-  · next h => exact affineX_wp h
+  · next h =>
+    have h9 : c.n ≠ 9 := by
+      simp only [Cfg.affineOn, Bool.and_eq_true, bne_iff_ne, ne_eq] at h; exact h.1.2
+    have e : ∀ o a b, c.mulPK o a b = c.mulPF o a b := fun o a b => by
+      simp only [Cfg.mulPK, Cfg.mulPF, h9, ite_false]
+    simp only [e]
+    exact affineX_wp hc h
   · exact Iff.rfl
 
 /-- What `middle`'s field operations leave. -/
@@ -233,23 +239,23 @@ structure OpsPost (c : Cfg) (base : Addr) (s s' : State) : Prop where
 theorem pkOps_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
     (hMP : ModOkW c.MP' size c.C.p s.mem base) (hacc : sv c base s ACC < c.C.p) (hone : sv c base s ONE = 1)
     {rest : Prog isa} {Q : State → Prop} (h : ∀ s', OpsPost c base s s' → WP isa rest s' Q) :
-    WP isa (.seq ((c.mulPF (c.sl XM) (c.sl RX) (c.sl ACC)).inline)
-      (.seq ((c.mulPF (c.sl X) (c.sl XM) (c.sl ONE)).inline)
-      (.seq ((c.mulPF (c.sl YM) (c.sl RY) (c.sl ACC)).inline)
-      (.seq ((c.mulPF (c.sl Y) (c.sl YM) (c.sl ONE)).inline) rest)))) s Q := by
+    WP isa (.seq ((c.mulPK (c.sl XM) (c.sl RX) (c.sl ACC)).inline)
+      (.seq ((c.mulPK (c.sl X) (c.sl XM) (c.sl ONE)).inline)
+      (.seq ((c.mulPK (c.sl YM) (c.sl RY) (c.sl ACC)).inline)
+      (.seq ((c.mulPK (c.sl Y) (c.sl YM) (c.sl ONE)).inline) rest)))) s Q := by
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
   have hp3 := hc.p_ge
   -- `XM = X · ACC`.
-  refine WP.seq (WP.mono (slMulPF_ok h7 hs hMP (o := XM) (a := RX) (b := ACC) (by decide)
+  refine WP.seq (WP.mono (slMulPK_ok h7 hs hMP (o := XM) (a := RX) (b := ACC) (by decide)
     (by decide) (by decide) (by decide) hacc) fun s₁ ⟨k₁, _, e₁⟩ => ?_)
   obtain hs₁ := k₁.scr hs
   obtain kP₁ := hMP.keep (j := MP) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
   obtain v₁ : ∀ {i}, i < 45 → i ≠ XM → i ≠ TMP → sv c base s₁ i = sv c base s i := fun hi h₁ h₂ =>
     sv_keep (MP'_n c) rfl h7 hn k₁ hi h₁ h₂
   -- `X = XM · 1`.
-  refine WP.seq (WP.mono (slMulPF_ok h7 hs₁ kP₁ (o := X) (a := XM) (b := ONE) (by decide)
+  refine WP.seq (WP.mono (slMulPK_ok h7 hs₁ kP₁ (o := X) (a := XM) (b := ONE) (by decide)
     (by decide) (by decide) (by decide) (by rw [v₁ (by decide) (by decide) (by decide), hone]; omega_arith))
     fun s₂ ⟨k₂, lt₂, e₂⟩ => ?_)
   obtain hs₂ := k₂.scr hs₁
@@ -261,7 +267,7 @@ theorem pkOps_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base s
     rw [toM_one_mul hpR (by rw [e₂, v₁ (i := ONE) (by decide) (by decide) (by decide), hone]),
       toM_mul hpR e₁]
   -- `YM = Y · ACC`.
-  refine WP.seq (WP.mono (slMulPF_ok h7 hs₂ kP₂ (o := YM) (a := RY) (b := ACC) (by decide)
+  refine WP.seq (WP.mono (slMulPK_ok h7 hs₂ kP₂ (o := YM) (a := RY) (b := ACC) (by decide)
     (by decide) (by decide) (by decide) (by rw [v₂ (by decide) (by decide) (by decide) (by decide)]; exact hacc))
     fun s₃ ⟨k₃, _, e₃⟩ => ?_)
   obtain hs₃ := k₃.scr hs₂
@@ -269,7 +275,7 @@ theorem pkOps_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base s
   obtain v₃ : ∀ {i}, i < 45 → i ≠ XM → i ≠ X → i ≠ YM → i ≠ TMP → sv c base s₃ i = sv c base s i :=
     fun hi h₁ h₂ h₃ h₄ => (sv_keep (MP'_n c) rfl h7 hn k₃ hi h₃ h₄).trans (v₂ hi h₁ h₂ h₄)
   -- `Y = YM · 1`.
-  refine WP.seq (WP.mono (slMulPF_ok h7 hs₃ kP₃ (o := Y) (a := YM) (b := ONE) (by decide)
+  refine WP.seq (WP.mono (slMulPK_ok h7 hs₃ kP₃ (o := Y) (a := YM) (b := ONE) (by decide)
     (by decide) (by decide) (by decide) (by rw [v₃ (by decide) (by decide) (by decide) (by decide) (by decide), hone]; omega_arith))
     fun s₄ ⟨k₄, lt₄, e₄⟩ => h s₄ ?_)
   obtain X₄ : sv c base s₄ X = sv c base s₂ X := by
@@ -316,7 +322,7 @@ theorem middle_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base 
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hf : c.sl FLAG + 8 ≤ size := by have := sl_le c h7 (i := FLAG) (by decide); omega_arith
-  rw [middle_eq]
+  rw [middle_eq hc]
   refine pkOps_ok hc hs (modP_of hc F.mp) hacc F.one fun s₄ Op => ?_
   obtain F₄ := F.unch h7 hn (fixedOk_slW (l := [XM, X, YM, Y, TMP]) (by decide)) Op.unch
   obtain e₄ : ∀ {i}, i < 45 → i ∉ [XM, X, YM, Y, TMP] → sv c base s₄ i = sv c base s i := fun hi hl =>
@@ -410,34 +416,34 @@ theorem args_ok (s : State) :
 /-- The public key inlined: only `[k]G` and the inversion call functions. -/
 theorem publicKey_inline (c : Cfg) : (Impl.EcKey.X86_64.Cfg.publicKey c).inline =
     .seq (.block Impl.EcKey.X86_64.Cfg.args) (.seq (.seq (.block (c.setupWith none))
-      (.seq c.kBits (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n))
-      (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) (.seq c.gMulKC.inline (.seq c.pPow.inline (.block [])))))))
+      (.seq c.kBits (.seq c.gMulKC.inline (.seq c.pPow.inline (.block [])))))
       (Impl.EcKey.X86_64.Cfg.middle c).inline) := by
-  show Code.seq _ (Code.seq (Code.seq _ (Code.seq c.kBits.inline (Code.seq _ (Code.seq _ (Code.seq _
-    (Code.seq c.pPow.inline _)))))) (Impl.EcKey.X86_64.Cfg.middle c).inline) = _
+  show Code.seq _ (Code.seq (Code.seq _ (Code.seq c.kBits.inline (Code.seq _
+    (Code.seq c.pPow.inline _)))) (Impl.EcKey.X86_64.Cfg.middle c).inline) = _
   rw [Cfg.kBits, kBitsIf_inline]
   rfl
 
-/-- The public key as the proofs run it: inlined, with `[k]G` as `gMulKCI`. -/
-def publicKeyI (c : Cfg) : Prog isa :=
+/-- The public key as the proofs run it: inlined, with `[k]G` as `P`. -/
+def publicKeyP (c : Cfg) (P : Prog isa) : Prog isa :=
   .seq (.block Impl.EcKey.X86_64.Cfg.args) (.seq (.seq (.block (c.setupWith none))
-    (.seq c.kBits (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n))
-    (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) (.seq (gMulKCI c) (.seq c.pPow.inline (.block [])))))))
+    (.seq c.kBits (.seq P (.seq c.pPow.inline (.block [])))))
     (Impl.EcKey.X86_64.Cfg.middle c).inline)
+
+/-- The public key as the proofs run it: inlined, with `[k]G` as `gMulKCI`. -/
+def publicKeyI (c : Cfg) : Prog isa := publicKeyP c (gMulKCI c)
 
 /-- Where `vg_<curve>_mul_base` calls nothing, the public key inlined is `publicKeyI`. -/
 theorem publicKey_inline_I {c : Cfg} (hmb : MulBaseOk c) :
     (Impl.EcKey.X86_64.Cfg.publicKey c).inline = publicKeyI c := by
   rw [publicKey_inline, gMulKC_inline hmb]; rfl
 
-/-- `publicKey_ok`, for the code as the proofs run it (`publicKeyI`). -/
-theorem publicKey_okI (hc : BaseCfgOk c) (hC : Law c.C) (hT : CombTbls c) {s₀ : State} (hp : PkPre c s₀)
-    (hmb : MulBaseOkI c) :
-    WP isa (publicKeyI c) s₀ fun s' =>
+/-- The public key, with `[k]G` by `P`. -/
+theorem publicKey_okP (hc : BaseCfgOk c) (hC : Law c.C) {P : Prog isa} {W : List (Nat × Nat)} (hP : GMul c c.callsMul P W)
+    {s₀ : State} (hp : PkPre c s₀) :
+    WP isa (publicKeyP c P) s₀ fun s' =>
       (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ PkPost c s₀ s' := by
   show WP isa (.seq (.block Impl.EcKey.X86_64.Cfg.args) (.seq (.seq (.block (c.setupWith none))
-    (.seq c.kBits (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n))
-    (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) (.seq (gMulKCI c) (.seq c.pPow.inline (.block [])))))))
+    (.seq c.kBits (.seq P (.seq c.pPow.inline (.block [])))))
     (Impl.EcKey.X86_64.Cfg.middle c).inline)) s₀ _
   have h0 := hc.n0
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
@@ -482,8 +488,8 @@ theorem publicKey_okI (hc : BaseCfgOk c) (hC : Law c.C) (hT : CombTbls c) {s₀ 
       · exact f2 _ (by rw [hp.wr]; simp)
   obtain hb : sN.gpr .r8 = s₀.gpr .rdx := by rw [g, r8₁]
   obtain ⟨t, s₂N, ex, S₂⟩ := stage₁ hc (hs := none) (Or.inl rfl) hpN.setup
-    (rest := .seq (gMulKCI c) (.seq c.pPow.inline (.block [])))
-    (Q := St₂ c none sN (sN.gpr .r8)) fun _ S₁ => stage₂ hc hmb hC hT hpN rfl S₁ fun _ S₂ => WP.block_nil S₂
+    (rest := .seq P (.seq c.pPow.inline (.block [])))
+    (Q := St₂ c none sN (sN.gpr .r8)) fun _ S₁ => stage₂ hc hP hpN rfl S₁ fun _ S₂ => WP.block_nil S₂
   rw [hb] at S₂
   -- The same run, with the public key's regions.
   obtain hrd₁ : s₁.rd = [⟨s₀.gpr .rsi, c.C.len⟩] ++ Abi.constRegions (fun n => s₀.syms n) c.combConsts := by
@@ -544,7 +550,7 @@ theorem publicKey_okI (hc : BaseCfgOk c) (hC : Law c.C) (hT : CombTbls c) {s₀ 
       toM c.C.p (2 ^ (64 * c.n)) (sv c (s₀.gpr .rdx) s₂ RZ) ^ (c.C.p - 2) := by rw [hy, acc]
   obtain hz := toM_eq_zero_iff hpR (x := sv c (s₀.gpr .rdx) s₂ RZ) (by rw [sv₂]; exact S₂.rz_lt)
   unfold PkPost
-  rw [publicKey_eq hC hR hxl hxX hyl hyY]
+  rw [publicKey_eq_of_pos hC hR hxl hxX hyl hyY]
   by_cases hd : 1 ≤ dk c s₀ ∧ dk c s₀ < c.C.n
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hd)]
     by_cases h0 : sv c (s₀.gpr .rdx) s₂ RZ = 0
@@ -559,6 +565,12 @@ theorem publicKey_okI (hc : BaseCfgOk c) (hC : Law c.C) (hT : CombTbls c) {s₀ 
   · have hok : ok c (s₀.gpr .rdx) s₂ = false := decide_eq_false (by rw [hD]; omega_arith)
     rw [ite_eq_right_of_eq_false _ _ (eq_false hd)]
     exact ⟨by rw [rax, hok]; rfl, by rw [bytes, hok]; rfl⟩
+
+/-- `publicKey_ok`, for the code as the proofs run it (`publicKeyI`). -/
+theorem publicKey_okI (hc : BaseCfgOk c) (hC : Law c.C) (hT : CombTbls c) {s₀ : State} (hp : PkPre c s₀)
+    (hmb : MulBaseOkI c) :
+    WP isa (publicKeyI c) s₀ fun s' => (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ PkPost c s₀ s' :=
+  publicKey_okP hc hC (gMulKCI_gMul hc hmb hC hT) hp
 
 /-- `vg_ec_<curve>_public_key` computes the specification's public key and
 restores the callee-saved registers. -/

@@ -163,7 +163,7 @@ def S3 (a : MPub) (t : State) : Prop :=
     WP isa (setWord aOne .rcx) t (S4 a)
 
 /-- Before the constants. -/
-def S2 (a : MPub) (t : State) : Prop := WP isa (.block [.mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)]) t (S3 a)
+def S2 (a : MPub) (t : State) : Prop := WP isa (.block [.mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)]) t (S3 a)
 
 /-- Before `n`'s load. -/
 def S1 (a : MPub) (t : State) : Prop :=
@@ -311,7 +311,7 @@ theorem pins_regsAre {α : Type} {Φ : α → State → Prop} (vs : α → List 
 
 /-- The setup is constant time from `M0`, and leaves `KK`. -/
 theorem setupK_ct : RelCT isa (Two M0) (seqs [.block VG.Impl.Rsa.X86_64.head, loadBE,
-    .block [.mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)], setWord aOne .rcx, .block maskInit])
+    .block [.mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)], setWord aOne .rcx, .block maskInit])
     (Two fun (a : MPub) t => KK a.kp t) := by
   simp only [seqs]
   refine RelCT.seq (two_piece (Ψ := S1) [.rdi] (pins_of (fun (a : MPub) _ => a.kp.B) fun a s h r hr => by
@@ -551,12 +551,12 @@ theorem fastK_ct : RelCT isa (Two KK) (.seq (.block Impl.Rsa.X86_64.WordDivide.n
 
 theorem eqAK_ct {a b : Nat} (ha : a < 16) (hb : b < 16) {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (Impl.Rsa.X86_64.Keys.base a .rbx ++
-      (Impl.Rsa.X86_64.Keys.base b .r10 ++ ([.mov32 .rbp (.imm 0)] : List Instr))))
+      (Impl.Rsa.X86_64.Keys.base b .r10 ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr))))
       (wordLoop 0 Impl.Rsa.X86_64.Keys.xorBody)) hc).isSome = true) :
     RelCT isa (Two KK) (seqs (Impl.Rsa.X86_64.Keys.eqA a b)) (Two KK) := by
   have e : seqs (Impl.Rsa.X86_64.Keys.eqA a b) = .seq (.block (Impl.Rsa.X86_64.Keys.ws ++
       (Impl.Rsa.X86_64.Keys.base a .rbx ++ (Impl.Rsa.X86_64.Keys.base b .r10 ++
-      ([.mov32 .rbp (.imm 0)] : List Instr))))) (wordLoop 0 Impl.Rsa.X86_64.Keys.xorBody) := by
+      ([.alu32 .xor .rbp (.reg .rbp)] : List Instr))))) (wordLoop 0 Impl.Rsa.X86_64.Keys.xorBody) := by
     simp only [Impl.Rsa.X86_64.Keys.eqA, seqs, List.append_assoc]
   rw [e]
   exact ws_ct KPub.B KPub.Z KPub.w (fun _ _ h => h.ws) ht fun p s h => by

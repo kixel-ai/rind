@@ -15,7 +15,3 @@ Count `Compiling` lines and measure writes with `admin/queue-writes.py` against 
 ## Waiting
 
 - kixel-ai/dotfiles: [the runner change](https://github.com/kixel-ai/dotfiles/pull/1161) must reach the public slots. Verify the runner creates the empty rind workspace after setup and before taking jobs.
-
-## Related
-
-- [Enable local mbx caching for the aarch64 merge queue build](/quest/m1/queue-mbx-remote-cache.md) - separate ARM64 rollout

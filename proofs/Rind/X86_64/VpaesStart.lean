@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesLayout
 public import Rind.X86_64.VpaesLoops
 @[expose] public section
 
@@ -14,13 +15,8 @@ open VG Rind.X86_64.Ssse3
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
 
-def bits (a : Algorithm) := BitVec.ofNat 32 (32 * nk a)
-
 def firstMask (a : Algorithm) (dec : Bool) :=
   if dec then shiftIndex (nr a % 4) else shiftIndex 3
-
-def Source (s : State) (dest : List Region) (addr : Addr) (v : Quad32) :=
-  Read s addr v ∧ ∀ r ∈ dest, Region.Disjoint ⟨addr, 16⟩ r
 
 structure Input (s : State) (dest : List Region) (a : Algorithm) (key : List (BitVec 32)) : Prop where
   first : Source s dest (s.vg.gpr .rdi) (roundKey a key 0)

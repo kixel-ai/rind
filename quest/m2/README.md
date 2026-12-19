@@ -5,9 +5,7 @@
 Finish proving every remaining hot-tier operation on x86_64 and aarch64
 ([verified](/quest/m2/verified/README.md)), harden the proof TCB past
 functional correctness ([tcb](/quest/m2/tcb/README.md)), run the remaining
-assurance checks and proof-speed groundwork
-([confidence](/quest/m2/confidence/README.md),
-[split-aeneas-extractions](/quest/m2/split-aeneas-extractions.md)), and publish
+[assurance checks](/quest/m2/confidence/README.md), and publish
 [the correctness announcement](/quest/m2/correctness-announcement.md).
 
 ## Plan
@@ -16,6 +14,6 @@ Holds all non-PQ/non-TLS hot-tier verification
 (`axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
 hardening (`x86-flag-definedness`, `elf-lifting`,
 `leakage-contracts-remaining`, `panic-freedom`), and remaining confidence work
-(`lean-spec-fuzzer`, `oss-fuzz`, `ct-loongarch64`).
+(`oss-fuzz`).
 Adoption, repository layout, external waits, and
 performance work sit in later milestones so verification stays first.

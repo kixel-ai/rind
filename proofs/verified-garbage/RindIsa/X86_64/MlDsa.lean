@@ -187,50 +187,62 @@ def montgomery (pairs : List (XReg × XReg)) : List Instr :=
   (pairs.map fun (_, b) => mul b .xmm1 b) ++
   (pairs.map fun (a, b) => bin .vpsubq a a b)
 
-/-- Ten iterations of 24 coefficients, then the last 16. -/
-def pointwise : Prog isa :=
-  let pairs : List (XReg × XReg) :=
-    [(.xmm2, .xmm10), (.xmm3, .xmm11), (.xmm4, .xmm12), (.xmm5, .xmm13), (.xmm6, .xmm14), (.xmm7, .xmm15)]
-  let products := fun (ps : List (XReg × XReg)) =>
-    (ps.map fun (a, b) => mul a a b) ++ montgomery ps
-  let body : List Instr :=
+def pointPairs : List (XReg × XReg) :=
+  [(.xmm2, .xmm10), (.xmm3, .xmm11), (.xmm4, .xmm12), (.xmm5, .xmm13), (.xmm6, .xmm14), (.xmm7, .xmm15)]
+
+def pointProducts (ps : List (XReg × XReg)) : List Instr :=
+  ps.map (fun (a, b) => mul a a b)
+
+def pointBody : List Instr :=
     [load .xmm2 .rsi 0, load .xmm4 .rsi 32, load .xmm6 .rsi 64,
      load .xmm10 .rdx 0, load .xmm12 .rdx 32, load .xmm14 .rdx 64,
      shr .xmm3 .xmm2, shr .xmm5 .xmm4, dupHi .xmm7 .xmm6,
-     shr .xmm11 .xmm10, shr .xmm13 .xmm12, dupHi .xmm15 .xmm14] ++ products pairs ++
+     shr .xmm11 .xmm10, shr .xmm13 .xmm12, dupHi .xmm15 .xmm14] ++ pointProducts pointPairs ++ montgomery pointPairs ++
     [shr .xmm2 .xmm2, shr .xmm4 .xmm4, dupHi .xmm6 .xmm6,
      blend .xmm2 .xmm2 .xmm3, blend .xmm4 .xmm4 .xmm5, blend .xmm6 .xmm6 .xmm7,
      store 0 .xmm2, store 32 .xmm4, store 64 .xmm6,
      .vg (.alu .add .rdi (.imm 96)), .vg (.alu .add .rsi (.imm 96)), .vg (.alu .add .rdx (.imm 96)),
      .vg (.alu32 .add .rax (.imm 1)), .vg (.alu32 .cmp .rax (.imm 10))]
-  let tail : List Instr :=
+
+def pointTail : List Instr :=
     [load .xmm2 .rsi 0, load .xmm4 .rsi 32, load .xmm10 .rdx 0, load .xmm12 .rdx 32,
      shr .xmm3 .xmm2, shr .xmm5 .xmm4, dupHi .xmm11 .xmm10, dupHi .xmm13 .xmm12] ++
-    products (pairs.take 4) ++
+    pointProducts (pointPairs.take 4) ++ montgomery (pointPairs.take 4) ++
     [shr .xmm2 .xmm2, dupHi .xmm4 .xmm4,
      v (.vpblendd .l256 .xmm2 .xmm3 .xmm2 0x55), v (.vpblendd .l256 .xmm4 .xmm5 .xmm4 0x55),
      store 0 .xmm2, store 32 .xmm4, v .vzeroupper]
-  .seq (init 0 32) (.seq (.loop (.block body) (.vg .b)) (.block tail))
+
+/-- Ten iterations of 24 coefficients, then the last 16. -/
+def pointwise : Prog isa :=
+  .seq (init 0 32) (.seq (.loop (.block pointBody) (.vg .b)) (.block pointTail))
 
 def row (off : Nat) : List Instr :=
   [load .xmm6 .rsi off, load .xmm8 .rsi (off + 32), load .xmm10 .rdx off, load .xmm12 .rdx (off + 32),
    shr .xmm7 .xmm6, shr .xmm9 .xmm8, dupHi .xmm11 .xmm10, dupHi .xmm13 .xmm12,
    mul .xmm6 .xmm6 .xmm10, mul .xmm7 .xmm7 .xmm11, mul .xmm8 .xmm8 .xmm12, mul .xmm9 .xmm9 .xmm13]
 
-/-- The inline block of `mldsa_pointwise_acc_l{4,5,7}`. Each iteration
-sums 16 products across the rows before Montgomery reduction. -/
-def pointwiseAcc (rows : Nat) : Prog isa :=
-  let pairs : List (XReg × XReg) :=
-    [(.xmm2, .xmm6), (.xmm3, .xmm7), (.xmm4, .xmm8), (.xmm5, .xmm9)]
-  let body : List Instr :=
-    row 0 ++ (pairs.map fun (a, b) => v (.vmovdqa .l256 a b)) ++
-    ((List.range (rows - 1)).flatMap fun i =>
-      row (1024 * (i + 1)) ++ pairs.map fun (a, b) => bin .vpaddq a b a) ++
-    montgomery pairs ++
+def accPairs : List (XReg × XReg) :=
+  [(.xmm2, .xmm6), (.xmm3, .xmm7), (.xmm4, .xmm8), (.xmm5, .xmm9)]
+
+def firstRow : List Instr :=
+  row 0 ++ (accPairs.map fun (a, b) => v (.vmovdqa .l256 a b))
+
+def nextRow (i : Nat) : List Instr :=
+  row (1024 * (i + 1)) ++ accPairs.map fun (a, b) => bin .vpaddq a b a
+
+def accumulate (extra : Nat) : List Instr :=
+  firstRow ++ (List.range extra).flatMap nextRow
+
+def accBody (rows : Nat) : List Instr :=
+  accumulate (rows - 1) ++ montgomery accPairs ++
     [shr .xmm2 .xmm2, dupHi .xmm4 .xmm4, blend .xmm2 .xmm2 .xmm3, blend .xmm4 .xmm4 .xmm5,
      store 0 .xmm2, store 32 .xmm4,
      .vg (.alu .add .rsi (.imm 64)), .vg (.alu .add .rdx (.imm 64)), .vg (.alu .add .rdi (.imm 64)),
      .vg (.alu32 .add .rax (.imm 1)), .vg (.alu32 .cmp .rax (.imm 16))]
-  .seq (init 32 0) (.seq (.loop (.block body) (.vg .b)) (.block [v .vzeroupper]))
+
+/-- The inline block of `mldsa_pointwise_acc_l{4,5,7}`. Each iteration
+sums 16 products across the rows before Montgomery reduction. -/
+def pointwiseAcc (rows : Nat) : Prog isa :=
+  .seq (init 32 0) (.seq (.loop (.block (accBody rows)) (.vg .b)) (.block [v .vzeroupper]))
 
 end Rind.X86_64.MlDsa

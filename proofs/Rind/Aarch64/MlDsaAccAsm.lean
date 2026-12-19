@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.MlDsaAccLayout
 public import Rind.Aarch64.MlDsaAccBlocks
 public import Rind.Aarch64.MlDsaCt
 @[expose] public section
@@ -8,8 +9,6 @@ open rind.aarch64.asm rind.spec.s2n.mldsa
 
 namespace rind.aarch64.acc
 
-def coeff (m : Mem) (a : Addr) (i : Nat) := (m.read (a + BitVec.ofNat 64 (4*i)) 4).toInt
-def input (s : S) (r : Reg) := coeff s.vg.mem (s.vg.gpr r)
 def src (s : S) (n : Nat) (r : Reg) : Region := ⟨s.vg.gpr r, 1024*n⟩
 def out (s : S) : Region := ⟨s.vg.gpr .x0, 1024⟩
 

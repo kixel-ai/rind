@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.FastNaf
 public import VerifiedGarbage.Proof.Weierstrass.FastNaf
 import VerifiedGarbage.Proof.Weierstrass.X86_64.Bits
@@ -215,11 +216,11 @@ theorem initN_four (src : Nat) : Naf.initN 4 src=Naf.init src := rfl
 
 theorem initN_six (src : Nat) : Naf.initN 6 src=
     loads [.r8,.r9,.r10,.r11,.r12,.r13] src++
-      ([.mov32 .r14 (.imm 0),.mov32 .rbx (.imm 0)] : List Instr) := rfl
+      ([.alu32 .xor .r14 (.reg .r14),.alu32 .xor .rbx (.reg .rbx)] : List Instr) := rfl
 
 theorem initN_nine (src : Nat) : Naf.initN 9 src=
     loads [.r8,.r9,.r10,.r11,.r12,.r13,.r14,.r15,.rbp] src++
-      ([.mov32 .rsi (.imm 0),.mov32 .rbx (.imm 0)] : List Instr) := rfl
+      ([.alu32 .xor .rsi (.reg .rsi),.alu32 .xor .rbx (.reg .rbx)] : List Instr) := rfl
 
 /-- Load a scalar of `n` words, a zero top word and a zero index. -/
 theorem nafPrepInitN_ok {s : State} {base : Addr} {size n src : Nat} (hn : n=4 ∨ n=6 ∨ n=9)
@@ -232,34 +233,34 @@ theorem nafPrepInitN_ok {s : State} {base : Addr} {size n src : Nat} (hn : n=4 �
     refine WP.mono (loads_ok [.r8,.r9,.r10,.r11] hs hsrc (by simp [Fresh])) fun a ⟨va,ka⟩ => ?_
     have sa := hs.of_keeps ka (by decide)
     apply WP.of_runBlock
-    simp only [runBlock_cons,runStep_some,runBlock_nil,exec,readSrc32,State.setReg32,
-      Option.map_some,Option.some.injEq,exists_eq_left']
+    simp only [runBlock_cons,runStep_some,runBlock_nil,exec,execAlu32_xor_self,
+      Option.some.injEq,exists_eq_left']
     refine ⟨?_,rfl,?_,ka.2.1,⟨sa.rdi,sa.wr,sa.nowrap⟩⟩
-    · simp only [nafValN_four,nafVal5,RegUpd.gpr_setReg,ite_true,ite_false,reduceCtorEq]
+    · simp only [nafValN_four,nafVal5,RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,ite_true,ite_false,reduceCtorEq]
       change _+2^256*0=wordsVal s.mem base src 4
       simp only [regsVal,List.length_cons,List.length_nil,Nat.reduceAdd] at va
       omega_arith
     · refine ⟨fun r hr => ?_,ka.2.2.1,ka.2.2.2⟩
       have h12 : r≠.r12 := fun h => hr (h ▸ (by decide))
       have hbx : r≠.rbx := fun h => hr (h ▸ (by decide))
-      simp only [RegUpd.gpr_setReg,h12,hbx,ite_false]
+      simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,h12,hbx,ite_false]
       exact ka.1 r (fun h => hr ((by decide : ∀ q∈[Reg.r8,.r9,.r10,.r11],q∈nafPrepClobN 4) r h))
   · rw [initN_six,WP.block_append_iff]
     refine WP.mono (loads_ok [.r8,.r9,.r10,.r11,.r12,.r13] hs hsrc (by simp [Fresh]))
       fun a ⟨va,ka⟩ => ?_
     have sa := hs.of_keeps ka (by decide)
     apply WP.of_runBlock
-    simp only [runBlock_cons,runStep_some,runBlock_nil,exec,readSrc32,State.setReg32,
-      Option.map_some,Option.some.injEq,exists_eq_left']
+    simp only [runBlock_cons,runStep_some,runBlock_nil,exec,execAlu32_xor_self,
+      Option.some.injEq,exists_eq_left']
     refine ⟨?_,rfl,?_,ka.2.1,⟨sa.rdi,sa.wr,sa.nowrap⟩⟩
-    · simp only [nafValN_six,nafVal7,RegUpd.gpr_setReg,ite_true,ite_false,reduceCtorEq]
+    · simp only [nafValN_six,nafVal7,RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,ite_true,ite_false,reduceCtorEq]
       change _+2^64*(_+2^64*(_+2^64*(_+2^64*(_+2^64*(_+2^64*0)))))=wordsVal s.mem base src 6
       simp only [regsVal,List.length_cons,List.length_nil,Nat.reduceAdd] at va
       omega_arith
     · refine ⟨fun r hr => ?_,ka.2.2.1,ka.2.2.2⟩
       have h14 : r≠.r14 := fun h => hr (h ▸ (by decide))
       have hbx : r≠.rbx := fun h => hr (h ▸ (by decide))
-      simp only [RegUpd.gpr_setReg,h14,hbx,ite_false]
+      simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,h14,hbx,ite_false]
       exact ka.1 r (fun h => hr ((by decide : ∀ q∈[Reg.r8,.r9,.r10,.r11,.r12,.r13],
         q∈nafPrepClobN 6) r h))
   · rw [initN_nine,WP.block_append_iff]
@@ -268,21 +269,21 @@ theorem nafPrepInitN_ok {s : State} {base : Addr} {size n src : Nat} (hn : n=4 �
       fun a ⟨va,ka⟩ => ?_
     have sa := hs.of_keeps ka (by decide)
     apply WP.of_runBlock
-    simp only [runBlock_cons,runStep_some,runBlock_nil,exec,readSrc32,State.setReg32,
-      Option.map_some,Option.some.injEq,exists_eq_left']
+    simp only [runBlock_cons,runStep_some,runBlock_nil,exec,execAlu32_xor_self,
+      Option.some.injEq,exists_eq_left']
     refine ⟨?_,rfl,?_,ka.2.1,⟨sa.rdi,sa.wr,sa.nowrap⟩⟩
     · -- Not through `nafVal10`: `simp` takes seconds on its nested sum.
       have hne : ∀ r∈[Reg.r8,.r9,.r10,.r11,.r12,.r13,.r14,.r15,.rbp],r≠.rbx ∧ r≠.rsi := by decide
       rw [nafValN,show Naf.sregs 9=[Reg.r8,.r9,.r10,.r11,.r12,.r13,.r14,.r15,.rbp]++[.rsi] from rfl,
         regsVal_append,regsVal_congr (s:=a) fun r hr => by
-          simp only [RegUpd.gpr_setReg,(hne r hr).1,(hne r hr).2,ite_false],va]
+          simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,(hne r hr).1,(hne r hr).2,ite_false],va]
       refine Nat.add_eq_left.mpr (Nat.mul_eq_zero.mpr (.inr ?_))
-      simp only [regsVal,RegUpd.gpr_setReg,ite_true,ite_false,reduceCtorEq]
+      simp only [regsVal,RegUpd.gpr_setReg,ite_false,reduceCtorEq]
       rfl
     · refine ⟨fun r hr => ?_,ka.2.2.1,ka.2.2.2⟩
       have hsi : r≠.rsi := fun h => hr (h ▸ (by decide))
       have hbx : r≠.rbx := fun h => hr (h ▸ (by decide))
-      simp only [RegUpd.gpr_setReg,hsi,hbx,ite_false]
+      simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,hsi,hbx,ite_false]
       exact ka.1 r (fun h => hr ((by decide : ∀ q∈[Reg.r8,.r9,.r10,.r11,.r12,.r13,.r14,.r15,.rbp],
         q∈nafPrepClobN 9) r h))
 

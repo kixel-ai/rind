@@ -36,12 +36,12 @@ meta import VerifiedGarbage.Proof.Framework.Offset
 
 Untrusted: everything here is checked by Lean. As on RISC-V
 (`Proof/Xdh/RISCV64.lean`): for any callee `c` that never writes `rsp`,
-whose calls nest at most one deep, and whose contract `k` its proof gives
+whose calls use at most `S` bytes of stack, and whose contract `k` its proof gives
 (`Callee`), `Impl.Xdh.X86_64.exchange` pushes `out` at `E - 8` (`E` the stack
 pointer on entry), calls `c` with its arguments as they came (`called_wp`),
 which writes neither, pops `out` into `rdx` (`Popped`), ORs the `n` bytes
 there into `rcx` (`orBytes_wp`) and returns the result in `rax`
-(`checked_wp`). Its frame, its call and the callee's calls use the 24 bytes
+(`checked_wp`). Its frame, its call and the callee's calls use the `S + 16` bytes
 below `E`. Two runs whose pointers agree (`Pub`) leak the same trace
 (`exchange_ct`).
 -/
@@ -165,32 +165,38 @@ def Pub (s₁ s₂ : State) : Prop :=
     s₁.gpr .rdx = s₂.gpr .rdx ∧ s₁.gpr .rcx = s₂.gpr .rcx ∧ s₁.mxcsr = s₂.mxcsr
 
 /-- The exchange function's contract on x86-64. -/
-def exContract (n w : Nat) (f : List Byte → List Byte → List Byte) : Contract isa where
-  pre := Pre n w 24
+def exContract (n w S : Nat) (f : List Byte → List Byte → List Byte) : Contract isa where
+  pre := Pre n w (S + 16)
   post := ExPost n f
   pub := Pub
 
 /-- The callee, by its contract `k`. -/
-structure Callee (n w : Nat) (f : List Byte → List Byte → List Byte) (c : Prog isa) (k : Contract isa) :
+structure Callee (n w S : Nat) (f : List Byte → List Byte → List Byte) (c : Prog isa) (k : Contract isa) :
     Prop where
   hv : ∀ s, k.pre s → ∃ t s', Exec isa c s t s' ∧ abiPreserved s s' ∧ k.post s s'
   hct : ConstantTime isa k.pre k.pub c
-  pre : ∀ s, Pre n w 8 s → k.pre s
+  pre : ∀ s, Pre n w S s → k.pre s
   post : ∀ s s', k.post s s' →
     bytesAt s'.mem (s.gpr .rdi) n = f (bytesAt s.mem (s.gpr .rsi) n) (bytesAt s.mem (s.gpr .rdx) n)
   pub : ∀ s₁ s₂, Pub s₁ s₂ → k.pub s₁ s₂
   noSp : NoSp c
-  depth : c.depth ≤ 1
+  depth : 8 * c.depth ≤ S
+  small : S < 2 ^ 32
 
 theorem covers_mem {rs rs' : List Region} (h : ∀ r ∈ rs, r ∈ rs') : Covers rs rs' := Covers.of_mem h
+
+/-- No instruction of `c` writes `rsp`, by a check of each. -/
+theorem NoSp.of_all {c : Prog isa} (h : c.allInstrs (fun i => !Taint.clobbers i .rsp) = true) : NoSp c := by
+  rw [Code.allInstrs_eq] at h
+  intro i hi; simpa using List.all_eq_true.mp h i hi
 
 /-- No instruction of `c` writes `rsp` if its inlining is checked (`Code.InlineOk`). -/
 theorem NoSp.of_inlineOk {c : Prog isa} (h : c.InlineOk = true) : NoSp c := by
   have h' : c.inline.allInstrs (fun i => !Taint.clobbers i .rsp) = true := by
     rw [Code.allInstrs_eq, List.all_eq_true]
     intro i hi; simp [Code.clobbers_rsp_of_inlineOk h i hi]
-  rw [Code.allInstrs_inline, Code.allInstrs_eq] at h'
-  intro i hi; simpa using List.all_eq_true.mp h' i hi
+  rw [Code.allInstrs_inline] at h'
+  exact NoSp.of_all h'
 
 /-! ## Regions by their bounds -/
 
@@ -213,20 +219,21 @@ theorem sub_toNat' {a : Addr} {k : Nat} (h : k ≤ a.toNat) : (a - BitVec.ofNat 
   toNat_sub_ofNat h
 
 section
-variable {n w : Nat} {s : State}
+variable {n w S : Nat} {s : State}
 
-theorem stk_toNat (h : Pre n w 24 s) : (stkR s 24).base.toNat = (s.gpr .rsp).toNat - 24 :=
+theorem stk_toNat (h : Pre n w (S + 16) s) : (stkR s (S + 16)).base.toNat = (s.gpr .rsp).toNat - (S + 16) :=
   sub_toNat' h.stk
 
-/-- A region of the 24 bytes below `E`, by its bounds. -/
-theorem in_stk (h : Pre n w 24 s) {r : Region} (h1 : (s.gpr .rsp).toNat - 24 ≤ r.base.toNat)
-    (h2 : r.base.toNat + r.len ≤ (s.gpr .rsp).toNat) : r.Sub (stkR s 24) := by
+/-- A region of the `S + 16` bytes below `E`, by its bounds. -/
+theorem in_stk (h : Pre n w (S + 16) s) {r : Region} (h1 : (s.gpr .rsp).toNat - (S + 16) ≤ r.base.toNat)
+    (h2 : r.base.toNat + r.len ≤ (s.gpr .rsp).toNat) : r.Sub (stkR s (S + 16)) := by
   have := h.stk
   have := (s.gpr .rsp).isLt
-  refine sub_of_toNat (by rw [stk_toNat h]; exact h1) (by rw [stk_toNat h]; show _ ≤ _ - 24 + 24; omega_using [h2])
-    (by rw [stk_toNat h]; show _ - 24 + 24 ≤ _; omega_using [])
+  refine sub_of_toNat (by rw [stk_toNat h]; exact h1)
+    (by rw [stk_toNat h]; show _ ≤ _ - (S + 16) + (S + 16); have := h.stk; omega_using [h2, this])
+    (by rw [stk_toNat h]; show _ - (S + 16) + (S + 16) ≤ _; have := h.stk; omega_using [this])
 
-theorem slot_toNat (h : Pre n w 24 s) : (s.gpr .rsp - BitVec.ofNat 64 8).toNat = (s.gpr .rsp).toNat - 8 :=
+theorem slot_toNat (h : Pre n w (S + 16) s) : (s.gpr .rsp - BitVec.ofNat 64 8).toNat = (s.gpr .rsp).toNat - 8 :=
   sub_toNat' (by have := h.stk; omega_using [this])
 
 end
@@ -247,17 +254,17 @@ abbrev cEntry (s : State) : State := (pushed [.rdi] s).callEntry.withRegions s.r
 theorem cEntry_gpr (s : State) {r : Reg} (h : r ≠ .rsp) : (cEntry s).gpr r = s.gpr r := by
   rw [State.withRegions_gpr, State.callEntry_gpr _ h, pushed_gpr _ _ h]
 
-theorem cEntry_rsp {n w : Nat} {s : State} (h : Pre n w 24 s) :
+theorem cEntry_rsp {n w S : Nat} {s : State} (h : Pre n w (S + 16) s) :
     ((cEntry s).gpr .rsp).toNat = (s.gpr .rsp).toNat - 16 := by
   rw [State.withRegions_gpr, State.callEntry_rsp, pushed_rsp', show (8 : Addr) = BitVec.ofNat 64 8 from rfl,
     sub_toNat' (by rw [slot_toNat h]; have := h.stk; omega_using [this]), slot_toNat h]
   omega_using []
 
-theorem cEntry_pre {n w : Nat} {s : State} (h : Pre n w 24 s) : Pre n w 8 (cEntry s) := by
+theorem cEntry_pre {n w S : Nat} {s : State} (h : Pre n w (S + 16) s) : Pre n w S (cEntry s) := by
   have hstk := h.stk
   have hE := cEntry_rsp h
   obtain ⟨rd, wr, d1, d2, d3, d4, d5, r1, r2, r3, r4, k1, k2, k3, k4, b0, b1, b2, b3, -⟩ := h
-  have h' : Pre n w 24 s := ⟨rd, wr, d1, d2, d3, d4, d5, r1, r2, r3, r4, k1, k2, k3, k4, b0, b1, b2, b3, hstk⟩
+  have h' : Pre n w (S + 16) s := ⟨rd, wr, d1, d2, d3, d4, d5, r1, r2, r3, r4, k1, k2, k3, k4, b0, b1, b2, b3, hstk⟩
   have g0 := cEntry_gpr s (r := .rdi) (by decide)
   have g1 := cEntry_gpr s (r := .rsi) (by decide)
   have g2 := cEntry_gpr s (r := .rdx) (by decide)
@@ -266,14 +273,14 @@ theorem cEntry_pre {n w : Nat} {s : State} (h : Pre n w 24 s) : Pre n w 8 (cEntr
   have eS : scR n (cEntry s) = scR n s := by rw [scR, g1]
   have eP : ptR n (cEntry s) = ptR n s := by rw [ptR, g2]
   have eW : wsR w (cEntry s) = wsR w s := by rw [wsR, g3]
-  have hK : ((cEntry s).gpr .rsp - BitVec.ofNat 64 8).toNat = (s.gpr .rsp).toNat - 24 := by
+  have hK : ((cEntry s).gpr .rsp - BitVec.ofNat 64 S).toNat = (s.gpr .rsp).toNat - (S + 16) := by
     rw [sub_toNat' (by rw [hE]; omega_using [hstk]), hE]; omega_using []
-  have sR : (retR (cEntry s)).Sub (stkR s 24) :=
+  have sR : (retR (cEntry s)).Sub (stkR s (S + 16)) :=
     in_stk h' (show _ ≤ ((cEntry s).gpr .rsp).toNat by rw [hE]; omega_using [])
       (show ((cEntry s).gpr .rsp).toNat + 8 ≤ _ by rw [hE]; omega_using [hstk])
-  have sK : (stkR (cEntry s) 8).Sub (stkR s 24) :=
-    in_stk h' (show _ ≤ ((cEntry s).gpr .rsp - BitVec.ofNat 64 8).toNat by rw [hK])
-      (show ((cEntry s).gpr .rsp - BitVec.ofNat 64 8).toNat + 8 ≤ _ by rw [hK]; omega_using [hstk])
+  have sK : (stkR (cEntry s) S).Sub (stkR s (S + 16)) :=
+    in_stk h' (show _ ≤ ((cEntry s).gpr .rsp - BitVec.ofNat 64 S).toNat by rw [hK])
+      (show ((cEntry s).gpr .rsp - BitVec.ofNat 64 S).toNat + S ≤ _ by rw [hK]; omega_using [hstk])
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [eS, eP]; exact rd
   · rw [eO, eW]; exact wr
@@ -316,15 +323,16 @@ structure Called (n : Nat) (f : List Byte → List Byte → List Byte) (s z : St
   wr : z.wr = ⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩ :: s.wr
   mxcsr : z.mxcsr.extractLsb' 6 10 = s.mxcsr.extractLsb' 6 10
 
-theorem called_wp {n w : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
-    (hk : Callee n w f c k) {name : String} {s : State} (h : Pre n w 24 s) :
+theorem called_wp {n w S : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
+    (hk : Callee n w S f c k) {name : String} {s : State} (h : Pre n w (S + 16) s) :
     WP isa (.call name c) (pushed [.rdi] s) (Called n f s) := by
   have hstk := h.stk
   have hcp := cEntry_pre h
   have hS := slot_toNat h
   have hdep := hk.depth
+  have hsm := hk.small
   obtain ⟨rd, wr, d1, d2, d3, d4, d5, r1, r2, r3, r4, k1, k2, k3, k4, b0, b1, b2, b3, -⟩ := h
-  have h' : Pre n w 24 s := ⟨rd, wr, d1, d2, d3, d4, d5, r1, r2, r3, r4, k1, k2, k3, k4, b0, b1, b2, b3, hstk⟩
+  have h' : Pre n w (S + 16) s := ⟨rd, wr, d1, d2, d3, d4, d5, r1, r2, r3, r4, k1, k2, k3, k4, b0, b1, b2, b3, hstk⟩
   have hcov : Covers (s.rd ++ s.wr) ((pushed [.rdi] s).rd ++ (pushed [.rdi] s).wr) := covers_mem fun r hr => by
     rw [pushed_rd, pushed_wr]
     rcases List.mem_append.mp hr with hr | hr
@@ -332,31 +340,31 @@ theorem called_wp {n w : Nat} {f : List Byte → List Byte → List Byte} {c : P
     · exact List.mem_append_right _ (List.mem_cons_of_mem _ hr)
   have hw : Covers s.wr (pushed [.rdi] s).wr := covers_mem fun r hr => by
     rw [pushed_wr]; exact List.mem_cons_of_mem _ hr
-  refine WP.call_mx hk.hv hk.noSp (by omega_using [hdep]) (hk.pre _ hcp) hcov hw
+  refine WP.call_mx hk.hv hk.noSp (by omega_using [hdep, hsm]) (hk.pre _ hcp) hcov hw
     fun z rd' wr' cs' fr' _ ⟨s₂, m₂, _, post₂⟩ mx' => ?_
   have hpost := hk.post _ _ post₂
   rw [m₂, cEntry_gpr s (by decide), cEntry_gpr s (by decide), cEntry_gpr s (by decide)] at hpost
   -- The push and the return address left the scalar and the point.
-  have sP : (⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩ : Region).Sub (stkR s 24) :=
+  have sP : (⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩ : Region).Sub (stkR s (S + 16)) :=
     in_stk h' (show _ ≤ (s.gpr .rsp - BitVec.ofNat 64 8).toNat by rw [hS]; omega_using [])
       (show (s.gpr .rsp - BitVec.ofNat 64 8).toNat + 8 ≤ _ by rw [hS]; omega_using [hstk])
   have hE := cEntry_rsp h'
-  have fc : Frame [stkR s 24] s.mem (cEntry s).mem := by
+  have fc : Frame [stkR s (S + 16)] s.mem (cEntry s).mem := by
     show Frame _ s.mem (pushed [.rdi] s).callEntry.mem
     rw [State.callEntry_mem, pushed_mem, pushed_rsp']
     refine ((Frame.refl _ _).writeW (List.mem_singleton_self _) _ (contains_of_toNat ?_ ?_)).writeW
       (List.mem_singleton_self _) _ (contains_of_toNat ?_ ?_)
     · rw [stk_toNat h', show (8 : Addr) = BitVec.ofNat 64 8 from rfl, hS]; omega_using []
-    · show (s.gpr .rsp - 8).toNat + 64 / 8 ≤ (stkR s 24).base.toNat + 24
+    · show (s.gpr .rsp - 8).toNat + 64 / 8 ≤ (stkR s (S + 16)).base.toNat + (S + 16)
       rw [stk_toNat h', show (8 : Addr) = BitVec.ofNat 64 8 from rfl, hS]; omega_using []
     · have := hE; simp only [State.withRegions_gpr, State.callEntry_rsp, pushed_rsp'] at this
       rw [stk_toNat h', this]; omega_using []
     · have := hE; simp only [State.withRegions_gpr, State.callEntry_rsp, pushed_rsp'] at this
-      show (s.gpr .rsp - BitVec.ofNat 64 8 - 8).toNat + 64 / 8 ≤ (stkR s 24).base.toNat + 24
+      show (s.gpr .rsp - BitVec.ofNat 64 8 - 8).toNat + 64 / 8 ≤ (stkR s (S + 16)).base.toNat + (S + 16)
       rw [stk_toNat h', this]; omega_using []
   rw [bytes_keep fc k2 b1, bytes_keep fc k3 b2] at hpost
   -- The stack the call used.
-  have sB : (below ((pushed [.rdi] s).gpr .rsp) (8 * (c.depth + 1))).Sub (stkR s 24) := by
+  have sB : (below ((pushed [.rdi] s).gpr .rsp) (8 * (c.depth + 1))).Sub (stkR s (S + 16)) := by
     have e₁ : (below ((pushed [.rdi] s).gpr .rsp) (8 * (c.depth + 1))).base.toNat =
         (s.gpr .rsp).toNat - 8 - 8 * (c.depth + 1) := by
       show ((pushed [.rdi] s).gpr .rsp - BitVec.ofNat 64 (8 * (c.depth + 1))).toNat = _
@@ -370,14 +378,14 @@ theorem called_wp {n w : Nat} {f : List Byte → List Byte → List Byte} {c : P
       rw [pushed_rsp', sub_toNat' (by rw [hS]; omega_using [hstk, hdep]), hS]; omega_using [hstk, hdep]
     · show (s.gpr .rsp - BitVec.ofNat 64 8).toNat + 8 ≤ 2 ^ 64
       rw [hS]; have := (s.gpr .rsp).isLt; omega_using []
-  have retB : (retR s).Disjoint (stkR s 24) := Offset.base_disjoint_below _ (by decide)
-  have fp : Frame [stkR s 24] s.mem (pushed [.rdi] s).mem := by
+  have retB : (retR s).Disjoint (stkR s (S + 16)) := Offset.base_disjoint_below _ (by omega_using [hsm])
+  have fp : Frame [stkR s (S + 16)] s.mem (pushed [.rdi] s).mem := by
     rw [pushed_mem]
     refine (Frame.refl _ _).writeW (List.mem_singleton_self _) _ (contains_of_toNat ?_ ?_)
     · rw [stk_toNat h', show (8 : Addr) = BitVec.ofNat 64 8 from rfl, hS]; omega_using []
-    · show (s.gpr .rsp - 8).toNat + 64 / 8 ≤ (stkR s 24).base.toNat + 24
+    · show (s.gpr .rsp - 8).toNat + 64 / 8 ≤ (stkR s (S + 16)).base.toNat + (S + 16)
       rw [stk_toNat h', show (8 : Addr) = BitVec.ofNat 64 8 from rfl, hS]; omega_using []
-  have keep {R : Region} (hR : R.Disjoint (stkR s 24)) (ho : R.Disjoint (outR n s))
+  have keep {R : Region} (hR : R.Disjoint (stkR s (S + 16))) (ho : R.Disjoint (outR n s))
       (hw' : R.Disjoint (wsR w s)) {a : Addr} (ha : R.Contains a 8) :
       z.mem.readW a 64 = s.mem.readW a 64 := by
     rw [Frame.readW fr' ha (fun r hr => by
@@ -414,7 +422,8 @@ structure Popped (n : Nat) (f : List Byte → List Byte → List Byte) (s u : St
   mxcsr : u.mxcsr.extractLsb' 6 10 = s.mxcsr.extractLsb' 6 10
   rdx : u.gpr .rdx = s.gpr .rdi
 
-theorem popped_of {n w : Nat} {f : List Byte → List Byte → List Byte} {s z : State} (h : Pre n w 24 s)
+theorem popped_of {n w S : Nat} {f : List Byte → List Byte → List Byte} {s z : State} (hsm : S < 2 ^ 32)
+    (h : Pre n w (S + 16) s)
     (hz : Called n f s z) {m : Mem} {u : Nat → BitVec 64}
     (fm : Frame [⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩] z.mem m) :
     Popped n f s { popped .rdx 1 z with mem := m, unknowns := u } := by
@@ -422,11 +431,11 @@ theorem popped_of {n w : Nat} {f : List Byte → List Byte → List Byte} {s z :
   have hstk := h.stk
   -- The released slot is in the stack below `rsp`, apart from `out` and the
   -- return address.
-  have sP : (⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩ : Region).Sub (stkR s 24) :=
+  have sP : (⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩ : Region).Sub (stkR s (S + 16)) :=
     in_stk h (show _ ≤ (s.gpr .rsp - BitVec.ofNat 64 8).toNat by rw [hS]; omega_using [])
       (show (s.gpr .rsp - BitVec.ofNat 64 8).toNat + 8 ≤ _ by rw [hS]; omega_using [hstk])
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, k1, -, -, -, b0, -⟩ := h
-  have retB : (retR s).Disjoint (stkR s 24) := Offset.base_disjoint_below _ (by decide)
+  have retB : (retR s).Disjoint (stkR s (S + 16)) := Offset.base_disjoint_below _ (by omega_using [hsm])
   refine ⟨?_, ?_, fun r hr => ?_, by dsimp only; rw [popped_rd, hz.rd], by dsimp only; rw [popped_wr, hz.wr]; rfl,
     by dsimp only; rw [popped_mxcsr]; exact hz.mxcsr, ?_⟩
   · rw [bytes_keep fm (k1.sub_left sP) b0, ← hz.out]
@@ -476,7 +485,7 @@ structure Checked (n : Nat) (f : List Byte → List Byte → List Byte) (s v : S
   popped : Popped n f s v
   rax : (v.gpr .rax).setWidth 32 = if orAll v.mem (s.gpr .rdi) n = 0 then 0 else 1
 
-theorem checked_wp {n w : Nat} {f : List Byte → List Byte → List Byte} {s u : State} (h : Pre n w 24 s)
+theorem checked_wp {n w S : Nat} {f : List Byte → List Byte → List Byte} {s u : State} (h : Pre n w (S + 16) s)
     (hn : n < 2 ^ 31) (hu : Popped n f s u) : WP isa (.block (check n)) u (Checked n f s) := by
   obtain ⟨rd, wr, -, -, -, -, -, -, -, -, -, -, -, -, -, b0, -, -, -, -⟩ := h
   unfold check
@@ -506,16 +515,16 @@ theorem checked_wp {n w : Nat} {f : List Byte → List Byte → List Byte} {s u 
 
 /-! ## The whole function -/
 
-theorem frame_wp {n w : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
-    (hk : Callee n w f c k) {name : String} {s : State} (h : Pre n w 24 s) :
+theorem frame_wp {n w S : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
+    (hk : Callee n w S f c k) {name : String} {s : State} (h : Pre n w (S + 16) s) :
     WP isa (.frame (.push [.rdi]) (.call name c) (.pop .rdx 1)) s (Popped n f s) := by
   have hstk := h.stk
   refine WP.frame (by simp) (by decide) (by decide) (by simp only [List.length_singleton]; omega_using [hstk]) ?_
   exact WP.mono (called_wp hk h) fun z hz =>
-    ⟨by rw [hz.rsp, pushed_rsp'], by rw [hz.wr, pushed_wr]; rfl, fun _ _ fm => popped_of h hz fm⟩
+    ⟨by rw [hz.rsp, pushed_rsp'], by rw [hz.wr, pushed_wr]; rfl, fun _ _ fm => popped_of hk.small h hz fm⟩
 
-theorem exchange_wp {n w : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
-    (hk : Callee n w f c k) {name : String} (hn : n < 2 ^ 31) {s : State} (h : Pre n w 24 s) :
+theorem exchange_wp {n w S : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
+    (hk : Callee n w S f c k) {name : String} (hn : n < 2 ^ 31) {s : State} (h : Pre n w (S + 16) s) :
     WP isa (exchange name c n) s fun z => abiPreserved s z ∧ ExPost n f s z := by
   refine WP.seq (WP.mono (frame_wp hk h) fun u hu => ?_)
   refine WP.mono (checked_wp h hn hu) fun v hv => ?_
@@ -534,10 +543,10 @@ theorem rel_taint {c : Prog isa} {σ₁ σ₂ : State} (rs : List Reg)
     obtain ⟨rfl, rfl⟩ := hab
     exact Taint.agree_ofRegs hr) h
 
-theorem exchange_ct {n w : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
-    (hk : Callee n w f c k) {name : String}
+theorem exchange_ct {n w S : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
+    (hk : Callee n w S f c k) {name : String}
     (ht : ∃ hc, (taint.check (Taint.ofRegs [.rdx]) (.block (check n)) hc).isSome = true) :
-    ConstantTime isa (Pre n w 24) Pub (exchange name c n) := by
+    ConstantTime isa (Pre n w (S + 16)) Pub (exchange name c n) := by
   obtain ⟨_, ht⟩ := ht
   refine ct_of fun σ₁ σ₂ p₁ p₂ hq => ?_
   obtain ⟨qsp, q0, q1, q2, q3, q4⟩ := hq
@@ -577,10 +586,10 @@ theorem exchange_ct {n w : Nat} {f : List Byte → List Byte → List Byte} {c :
 
 /-! ## `Verified` -/
 
-theorem exchange_correct {n w : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
-    (hk : Callee n w f c k) {name : String} (hn : n < 2 ^ 31) :
-    ∀ s, (exContract n w f).pre s →
-      ∃ t s', Exec isa (exchange name c n) s t s' ∧ abiPreserved s s' ∧ (exContract n w f).post s s' :=
+theorem exchange_correct {n w S : Nat} {f : List Byte → List Byte → List Byte} {c : Prog isa} {k : Contract isa}
+    (hk : Callee n w S f c k) {name : String} (hn : n < 2 ^ 31) :
+    ∀ s, (exContract n w S f).pre s →
+      ∃ t s', Exec isa (exchange name c n) s t s' ∧ abiPreserved s s' ∧ (exContract n w S f).post s s' :=
   fun _ h => by
     obtain ⟨t, s', he, ha, hp⟩ := exchange_wp hk (name := name) hn h
     exact ⟨t, s', he, ha, hp⟩

@@ -2273,13 +2273,13 @@ let NOHW_OUTER_BODY_SAFE = prove
   ASM_CASES_TAC `m + 2 = k` THEN ASM_REWRITE_TAC[] THEN DISCH_TAC THEN
   AARCH32_STEPS_TAC BN_MUL_MONT_NOHW_EXEC (28--29) THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
-  FIRST (map (fun d ->
-    SUBGOAL_THEN (subst [d,`d:num`]
-      `EventJump (word(pc + 0x15c):int32,word(pc + d)) =
-       EventJump (word(pc + 0x15c),word(if m + 2 < k then pc + 0xb8 else pc + 0x160))`)
+  FIRST (map (fun (d,b) ->
+    SUBGOAL_THEN (subst [d,`d:num`; b,`b:bool`]
+      `EventJump (word(pc + 0x15c):int32,word(pc + d),b) =
+       EventJump (word(pc + 0x15c),word(if m + 2 < k then pc + 0xb8 else pc + 0x160),(m + 2 < k))`)
     (fun th -> ONCE_REWRITE_TAC[th]) THENL
-     [AP_TERM_TAC THEN AP_TERM_TAC THEN AP_TERM_TAC THEN ASM_ARITH_TAC; ALL_TAC])
-   [`0xb8`; `0x160`]) THEN
+     [ASM_SIMP_TAC[ARITH_RULE `m + 1 < k ==> (m + 2 < k <=> ~(m + 2 = k))`] THEN NO_TAC; ALL_TAC])
+   [`0xb8`,`T`; `0x160`,`F`]) THEN
   NOHW_BODY_POST_TAC);;
 
 (* The outer loop over words 1 to k - 1 of y. *)

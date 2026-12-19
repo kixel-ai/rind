@@ -211,7 +211,7 @@ theorem openToPrepared16_verified (w : Width) (F : OpenFn CtxMode.prepared16) :
 
 theorem toPre_flagged {t : Nat} {s : State} (h : (Proof.AesGcm.Flag.openToFlaggedRoundsContract t X86_64.abi 2728).pre s) :
     ToPre (CtxMode.flaggedT t) s := by
-  sig_pre [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Spec.Gcm.openToPreparedSig, Proof.AesGcm.Flag.openToFlaggedPre, X86_64.abi, X86_64.argRegs,
+  sig_pre [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Proof.Gcm.wide_words, Proof.AesGcm.Flag.openToFlaggedPre, X86_64.abi, X86_64.argRegs,
     stackArgs_six, List.append_eq] at h
   rw [Sig.pairFacts, Sig.pairFacts, Sig.pairFacts, pairFacts_ro _ (by simp)] at h
   simp only [List.map_append, List.filter_append, List.filter_map, List.map_map, List.filterMap_append,
@@ -224,17 +224,17 @@ theorem toPre_flagged {t : Nat} {s : State} (h : (Proof.AesGcm.Flag.openToFlagge
     wk, wn, wa, ws, wd, wt, ro, dl, hpw⟩ := h
   rw [dl] at wr kd nd ad sd dt da rdd bd wd
   exact ⟨rd, wr, kd, nd, ad, sd, dt, da, rk, rn, ra, rs, rdd, rt, rarg, bk, bn, ba, bs, bd, bt, barg, wk, wn, wa,
-    ws, wd, wt, w₁, w₂, ro, dl, hpw⟩
+    ws, wd, wt, w₁, w₂, ro, dl, ⟨hpw.1, hpw.2.1, hpw.2.2.1, hpw.2.2.2.1⟩⟩
 
 theorem toPost_flagged {t : Nat} {s s' : State} (h : toPost s s') :
     (Proof.AesGcm.Flag.openToFlaggedRoundsContract t X86_64.abi 2728).post s s' := by
-  sig_post [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Spec.Gcm.openToPreparedSig, Proof.AesGcm.openToRoundsPost, X86_64.abi, X86_64.argRegs,
+  sig_post [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Proof.Gcm.wide_words, Proof.AesGcm.openToRoundsPost, X86_64.abi, X86_64.argRegs,
     stackArgs_six, List.append_eq]
   exact fun _ => h
 
 theorem toPub_flagged {t : Nat} {s₁ s₂ : State} (hp : (Proof.AesGcm.Flag.openToFlaggedRoundsContract t X86_64.abi 2728).pub s₁ s₂) :
     toPub s₁ s₂ := by
-  sig_pub_keep [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Spec.Gcm.openToPreparedSig, Spec.Gcm.openToLeak, X86_64.abi, X86_64.argRegs,
+  sig_pub_keep [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Proof.Gcm.wide_words, Spec.Gcm.openToLeak, X86_64.abi, X86_64.argRegs,
     stackArgs_six, List.append_eq] at hp
   simp only [List.getD_cons_succ, List.getD_cons_zero, Sig.descRegion] at hp
   obtain ⟨q₇, hm, hl, q₁, q₂, q₃, q₄, q₅, q₆, a₀, a₁, a₂, a₃, a₄, a₅⟩ := hp
@@ -261,7 +261,7 @@ def toSatF : State :=
 
 theorem toSatF_pre {t : Nat} (ht : t ≤ 48) : ∃ s, (Proof.AesGcm.Flag.openToFlaggedRoundsContract t X86_64.abi 2728).pre s := by
   refine ⟨toSatF, ?_⟩
-  sig_pre [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Spec.Gcm.openToPreparedSig,
+  sig_pre [Proof.AesGcm.Flag.openToFlaggedRoundsContract, Spec.Gcm.openToPreparedSig, Proof.Gcm.wide_words,
     Proof.AesGcm.Flag.openToFlaggedPre, X86_64.abi, X86_64.argRegs, stackArgs_six, List.append_eq, toSatF, toSat, stackArg,
     stackArgAddr, Mem.readW, Mem.read]
   sig_and_intros

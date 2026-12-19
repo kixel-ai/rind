@@ -336,6 +336,32 @@ fn twin_multiply_exceptional() {
     }
 }
 
+/// An inclusive tight bound can set the bit above every limb's width.
+/// Compare the shift-based packing with fiat-crypto's byte encoding there.
+#[test]
+fn tight_endpoints() {
+    for n in 0..=FE_LIMBS {
+        for fill in [false, true] {
+            let x = Fe(core::array::from_fn(|i| {
+                let radix = 1 << (offset(i + 1) - offset(i));
+                if i < n {
+                    radix
+                } else if fill {
+                    radix - 1
+                } else {
+                    0
+                }
+            }));
+            let mut bytes = [0; 66];
+            fp::fiat_p521_to_bytes(&mut bytes, &x);
+            let out = into_public(words(&into_secret(x)));
+            let packed = out.map(u64::to_le_bytes);
+            assert_eq!(&packed.as_flattened()[..66], &bytes);
+            assert_eq!(&packed.as_flattened()[66..], &[0; 6]);
+        }
+    }
+}
+
 #[test]
 fn montifier() {
     let (mut ours, mut theirs) = ([0; 9], [0; 9]);
@@ -352,8 +378,6 @@ fn nonzero_at_the_top_bit() {
     assert_eq!(nonzero(&fe(&[1 << 63, 0, 0, 0, 0, 0, 0, 0, 0])), 1);
     assert_eq!(nonzero(&fe(&[1, 1, 0, 0, 0, 0, 0, 0, 0])), 1);
     assert_eq!((nonzero_u8(0), nonzero_u8(1), nonzero_u8(0x80)), (0, 1, 1));
-    assert_eq!(mask_nonzero(0), 0);
-    assert_eq!(mask_nonzero(1 << 63), u64::MAX);
 }
 
 #[test]

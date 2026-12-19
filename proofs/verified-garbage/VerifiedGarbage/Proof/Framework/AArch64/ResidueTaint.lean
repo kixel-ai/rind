@@ -71,6 +71,7 @@ def vopStep (τ : VectorTaint.T) : VOp → Option VectorTaint.T
 def vstep (τ : VectorTaint.T) : Instr → Option VectorTaint.T
   | .vop op => vopStep τ op
   | .ldrq t n off => (Taint.step τ.1 (.ldrq t n off)).map fun g => (g, τ.2.erase t)
+  | .ldpq t1 t2 n off => (Taint.step τ.1 (.ldpq t1 t2 n off)).map fun g => (g, (τ.2.erase t1).erase t2)
   | i => VectorTaint.step τ i
 
 /-- The instructions that write the flags. -/
@@ -106,6 +107,8 @@ theorem exec_flags {i : Instr} {s s' : State} (hi : setsFlags i = false) (he : e
   cases i <;> simp only [setsFlags, Bool.true_eq_false] at hi
   case ldp => obtain ⟨_, _, rfl⟩ := exec_ldp_eq he; exact ⟨rfl, rfl, rfl, rfl⟩
   case stp => obtain ⟨_, rfl⟩ := exec_stp_eq he; exact ⟨rfl, rfl, rfl, rfl⟩
+  case ldpq => obtain ⟨_, _, rfl⟩ := exec_ldpq_eq he; exact ⟨rfl, rfl, rfl, rfl⟩
+  case stpq => obtain ⟨_, rfl⟩ := exec_stpq_eq he; exact ⟨rfl, rfl, rfl, rfl⟩
   all_goals
     simp only [reduceExec, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
   all_goals
@@ -128,6 +131,8 @@ theorem exec_ud {i : Instr} {s s' : State} (he : exec i s = some s') :
   cases i
   case ldp => obtain ⟨_, _, rfl⟩ := exec_ldp_eq he; exact ⟨rfl, .inl rfl⟩
   case stp => obtain ⟨_, rfl⟩ := exec_stp_eq he; exact ⟨rfl, .inl rfl⟩
+  case ldpq => obtain ⟨_, _, rfl⟩ := exec_ldpq_eq he; exact ⟨rfl, .inl rfl⟩
+  case stpq => obtain ⟨_, rfl⟩ := exec_stpq_eq he; exact ⟨rfl, .inl rfl⟩
   case msrDitImm on =>
     simp only [reduceExec, Option.some.injEq] at he
     subst he; exact ⟨rfl, .inr ⟨on, rfl, rfl⟩⟩
@@ -318,6 +323,17 @@ theorem step_sound {τ τ' : T} {i : Instr} {s₁ s₂ s₁' s₂' : State} (ha 
       obtain ⟨_, -, _, -, rfl⟩ := e₂
       rw [RegUpd.v_setV_of_ne _ _ hw.1, RegUpd.v_setV_of_ne _ _ hw.1]
       exact ha.1.2 w hw.2
+    case ldpq t1 t2 n off =>
+      simp only [vstep] at hv
+      obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hv
+      have ht := Taint.step_sound ha.1.1 hg e₁ e₂
+      refine ⟨ht.1, ht.2, fun w hw => ?_⟩
+      rw [RegSet.mem_erase, RegSet.mem_erase] at hw
+      obtain ⟨_, _, rfl⟩ := exec_ldpq_eq e₁
+      obtain ⟨_, _, rfl⟩ := exec_ldpq_eq e₂
+      rw [RegUpd.v_setV_of_ne _ _ hw.1, RegUpd.v_setV_of_ne _ _ hw.2.1, RegUpd.v_setV_of_ne _ _ hw.1,
+        RegUpd.v_setV_of_ne _ _ hw.2.1]
+      exact ha.1.2 w hw.2.2
     all_goals exact VectorTaint.step_sound ha.1 hv e₁ e₂
   exact ⟨hvs.1, hvs.2, flags_step ha e₁ e₂, x0_step ha hvs.2 e₁ e₂, rest_step ha.2.2.2 e₁ e₂⟩
 
@@ -459,9 +475,11 @@ def lstep (τ : RTaint.T) (q : Part) (i : Instr) : Part :=
   match insD2 i with
   | some (d, k, n) =>
     put (if τ.1.2.mem d then both q d true else q) (k == 1) d (Taint.pub τ.1.1 n)
-  | none => match vdstOf i with
-    | some d => both q d false
-    | none => q
+  | none => match i with
+    | .ldpq d e _ _ => both (both q d false) e false
+    | _ => match vdstOf i with
+      | some d => both q d false
+      | none => q
 
 def step (τ : T) (i : Instr) : Option T :=
   (RTaint.step τ.1 i).map fun τ' => (τ', lstep τ.1 τ.2 i)
@@ -541,16 +559,32 @@ theorem lstep_sound {τ : RTaint.T} {q : Part} {i : Instr} {s₁ s₂ s₁' s₂
     (ha : RTaint.Agree τ s₁ s₂) (hq : AgreeV q s₁ s₂) (e₁ : exec i s₁ = some s₁')
     (e₂ : exec i s₂ = some s₂') : AgreeV (lstep τ q i) s₁' s₂' := by
   have gen : ∀ (i : Instr), exec i s₁ = some s₁' → exec i s₂ = some s₂' →
-      AgreeV (match vdstOf i with | some d => both q d false | none => q) s₁' s₂' := by
+      AgreeV (match i with
+        | .ldpq d e _ _ => both (both q d false) e false
+        | _ => match vdstOf i with | some d => both q d false | none => q) s₁' s₂' := by
     intro i e₁ e₂
-    cases hd : vdstOf i with
-    | some d =>
-      exact agreeV_other hq (fun v hv => exec_vec (by rw [hd]; simpa using Ne.symm hv) e₁)
-        (fun v hv => exec_vec (by rw [hd]; simpa using Ne.symm hv) e₂)
-    | none =>
-      intro b v hv
-      rw [exec_vec (by rw [hd]; simp) e₁, exec_vec (by rw [hd]; simp) e₂]
-      exact hq b v hv
+    split
+    · rename_i d e n off
+      obtain ⟨x₁, y₁, rfl⟩ := exec_ldpq_eq e₁
+      obtain ⟨x₂, y₂, rfl⟩ := exec_ldpq_eq e₂
+      exact agreeV_other (agreeV_other hq (d := d) (s₁' := s₁.setV d x₁) (s₂' := s₂.setV d x₂)
+          (fun v hv => by simp only [RegUpd.v_setV, hv, ite_false])
+          (fun v hv => by simp only [RegUpd.v_setV, hv, ite_false]))
+        (fun v hv => by simp only [RegUpd.v_setV, hv, ite_false])
+        (fun v hv => by simp only [RegUpd.v_setV, hv, ite_false])
+    · rename_i hp
+      cases hd : vdstOf i with
+      | some d =>
+        have hc (v : VReg) (hv : v ≠ d) : vclobbers i v = false := by
+          unfold vclobbers
+          split
+          · exact absurd rfl (hp _ _ _ _)
+          · rw [hd]; simpa using Ne.symm hv
+        exact agreeV_other hq (fun v hv => exec_vec (hc v hv) e₁) (fun v hv => exec_vec (hc v hv) e₂)
+      | none =>
+        intro b v hv
+        rw [exec_vec (vclobbers_of_none hd v) e₁, exec_vec (vclobbers_of_none hd v) e₂]
+        exact hq b v hv
   unfold lstep
   cases hi : insD2 i with
   | none => exact gen i e₁ e₂
