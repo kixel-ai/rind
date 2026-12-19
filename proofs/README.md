@@ -1753,10 +1753,13 @@ and decides per word whether its encoding is refined (`supportedCode`).
 certificates, including shared entries and exits, for supported programs.
 A call-free program reads no environment inputs, so
 [RindSail.lean](Rind/Aarch64/RindSail.lean) lifts each of its model runs,
-and any model constant-time theorem, to Sail through an optional final RET.
+and any model constant-time theorem, to Sail through an optional final RET,
+with the x30-preservation precondition carried through the boundary.
 [RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
-call-free registered function and supported block, assuming function runs
-preserve x30. It decides that only VPAES's
+call-free registered function and supported block by passing a checked model
+x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
+instance derives that theorem from `Post.abi` and execution determinism, and
+also instantiates the preconditioned `Returned` lift. It decides that only VPAES's
 calling functions and four bignum blocks (MOV zero and register-offset
 loads, pending the Montgomery refinement) remain outside the lift.
 
