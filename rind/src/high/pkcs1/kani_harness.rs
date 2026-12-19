@@ -81,6 +81,8 @@ impl Hash for AnyHash {
 #[derive(Clone)]
 struct AnyOutput;
 
+crate::zeroable!(AnyOutput {});
+
 impl HashContext for AnyOutput {
     fn update(&mut self, _: &[u8]) {}
 

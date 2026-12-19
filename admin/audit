@@ -250,7 +250,7 @@ UNSAFE = [
     (
         "rind-low/src/low/x86_64/",
         "`asm!`, naked functions, and intrinsics",
-        f"[`rind::doc::inline_assembly_safety`]({PAGE_TO_ROOT}/rind-low/src/low/inline_assembly_safety.rs), "
+        f"[`rind::doc::inline_assembly_safety`]({PAGE_TO_ROOT}/rind/src/doc/inline_assembly_safety.rs), "
         "with the calling-convention, bounds, and `admin/prove bytes` checks above",
     ),
     ("rind-low/src/low/aarch64/", "the same", "the same"),

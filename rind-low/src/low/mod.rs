@@ -76,9 +76,8 @@ pub mod ct_qemu;
 #[cfg(rind_vartime_planted)]
 mod vartime_planted;
 
-// Only documentation, which rind re-exports as `rind::doc`. Not `cfg(doc)`:
-// rustdoc documenting rind builds this crate without it.
-pub mod inline_assembly_safety;
+/// See [rind's assembly safety notes](https://docs.rs/rind/latest/rind/doc/inline_assembly_safety/).
+pub mod inline_assembly_safety {}
 
 mod generic {
     pub mod argon2;
