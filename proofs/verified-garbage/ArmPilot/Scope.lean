@@ -92,8 +92,7 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .strQRegShl .. | .ld1S .. | .subhnS ..
   | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
   | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..
-  | .ldrRegShl .. | .strRegShl .. | .strReg .. => true
-  | .ldrReg .. | .movZero .. => true
+  | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop

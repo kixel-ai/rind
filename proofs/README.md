@@ -1702,7 +1702,8 @@ ADRP on the target page to satisfy the signed displacement bound.
   loads with a register offset, SP offset or pre-decrement, byte stores
   with post-increment, SP-relative S loads, D loads, post-indexed
   Q transfers, scaled register-offset LDR X and STR Q, scaled and
-  unscaled register-offset STR X, LD1 into any S lane,
+  unscaled register-offset STR X, unscaled register-offset LDR X from a register or SP base,
+  LD1 into any S lane,
   SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
   and paired transfers through SP or x29, SP adjustments, paired saves
@@ -1756,12 +1757,11 @@ A call-free program reads no environment inputs, so
 and any model constant-time theorem, to Sail through an optional final RET,
 with the x30-preservation precondition carried through the boundary.
 [RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
-call-free registered function and supported block by passing a checked model
+call-free registered function and every registered block by passing a checked model
 x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It decides that only VPAES's
-calling functions and four bignum blocks (MOV zero and register-offset
-loads, pending the Montgomery refinement) remain outside the lift.
+calling functions remain outside the lift.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.

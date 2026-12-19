@@ -41,8 +41,8 @@ example : (proven.filter (!callFree ·.prog)).map (·.path) =
 /-- Every registered block is call-free. -/
 theorem provenBlocks_callFree : provenBlocks.all (callFree ·.2) := by decide +kernel
 
-/-- Every registered block now uses only refined instruction forms. -/
-example : (provenBlocks.filter (!supportedCode ·.2)).map (·.1) = [] := by
+/-- Every registered block uses only instructions refined against Sail. -/
+theorem provenBlocks_supported : provenBlocks.all (supportedCode ·.2) := by
   decide +kernel
 
 variable {im : Image} {p r : Addr}
@@ -59,8 +59,9 @@ theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) 
   exact (layout.lifted ok flat).returned preserve ret
 
 theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)
-    (ok : supportedCode x.2) (layout : Layout im x.2 p r) : Lifted im x.2 p r :=
-  layout.lifted ok (List.all_eq_true.mp provenBlocks_callFree x hx)
+    (layout : Layout im x.2 p r) : Lifted im x.2 p r :=
+  layout.lifted (List.all_eq_true.mp provenBlocks_supported x hx)
+    (List.all_eq_true.mp provenBlocks_callFree x hx)
 
 private theorem sha256Scalar_preservesX30 :
     PreservesX30 Sha256Scalar.prog rind.aarch64.sha256Scalar.Pre := by

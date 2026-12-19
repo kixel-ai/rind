@@ -446,34 +446,26 @@ private theorem direct_register_word (t : Reg) (b : Rind.AArch64.Base) (m : Reg)
     RindDecodes (.ldrReg t b m) (.ldrReg (reg t) n 0 3 (reg m) 1 3) := by
   have := reg_lt t
   have := reg_lt m
-  cases b with
-  | sp =>
-    have hb : (31 : Nat) < 2^5 := by decide
-    simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm, Rind.AArch64.Base.index]
-    apply pack
-    all_goals first
-      | solve | repeat' first | apply Nat.or_lt_two_pow | omega
-      | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr]
-        simp [dispatch, ite_eq_iff, reg]
-        bv_decide
-  | reg n =>
-    have hn := reg_lt n
-    simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm, Rind.AArch64.Base.index]
-    apply pack
-    all_goals first
-      | solve | repeat' first | apply Nat.or_lt_two_pow | omega
-      | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr]
-        simp [dispatch, ite_eq_iff, reg]
-        bv_decide
+  have hb : b.index < 2^5 := by
+    cases b with
+    | sp => decide
+    | reg n => exact Nat.lt_trans (reg_lt n) (by decide)
+  simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
+  apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen (k := 5) hb]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
 
 theorem direct_register_transfer (t : Reg) (b : Rind.AArch64.Base) (m : Reg) :
     RindRefines execute (.ldrReg t b m) := by
+  apply (direct_register_word t b m).refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
   cases b with
   | sp =>
-    apply (direct_register_word t .sp m).refines rfl
-    intro s a u h ok
-    simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
-      Option.ite_none_right_eq_some, Option.some.injEq] at ok
     simp only [Rind.AArch64.Base.aligned, beq_self_eq_true, Bool.true_or] at ok
     obtain ⟨halign, val, ⟨_, hread⟩, hu⟩ := ok
     subst u
@@ -489,16 +481,11 @@ theorem direct_register_transfer (t : Reg) (b : Rind.AArch64.Base) (m : Reg) :
     simp [StateT.run_bind, sp_ok aligned_a, Rind.AArch64.Base.index]
     simp only [StateT.run, CheckSPAlignment, SP_read, Option.bind_some, Function.comp_apply, h.sp,
       Mem_read, Machine.writeX, h.mem, hread, p, Rind.AArch64.Base.index]
-    have same : readLE s.vg.mem (s.vg.sp + s.vg.gpr m) 8 = s.vg.mem.read (s.vg.sp + s.vg.gpr m) 8 := by
-      rfl
-    simp [aligned, h.sp, h.mem, h.gpr, Option.bind, Option.map]
+    have same : readLE s.vg.mem (s.vg.sp + s.vg.gpr m) 8 = s.vg.mem.read (s.vg.sp + s.vg.gpr m) 8 := by rfl
+    simp [unscaledIndex, aligned, h.sp, h.mem, h.gpr, Option.bind, Option.map]
     funext i
     by_cases hi : i = t.index <;> simp [hi, same, aligned, h.sp, h.mem, h.gpr, Option.bind, Option.map]
   | reg n =>
-    apply (direct_register_word t (.reg n) m).refines rfl
-    intro s a u h ok
-    simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
-      Option.ite_none_right_eq_some, Option.some.injEq] at ok
     simp only [Rind.AArch64.Base.aligned, Bool.true_or] at ok
     obtain ⟨halign, val, ⟨_, hread⟩, hu⟩ := ok
     subst u
@@ -518,7 +505,8 @@ theorem direct_register_transfer (t : Reg) (b : Rind.AArch64.Base) (m : Reg) :
     simp [StateT.run_bind, hne, hn, Rind.AArch64.Base.index, Nat.mod_eq_of_lt hn]
     simp only [StateT.run, CheckSPAlignment, SP_read, Option.bind_some, Function.comp_apply,
       Mem_read, Machine.writeX, h.mem, hread, p, Rind.AArch64.Base.index, Nat.mod_eq_of_lt hn]
-    simp [hne, hn32, hindex, hn, Nat.mod_eq_of_lt hn, same, h.mem, h.gpr, Option.bind, Option.map]
+    simp [unscaledIndex, hne, hn32, hindex, hn, Nat.mod_eq_of_lt hn, same, h.mem, h.gpr,
+      Option.bind, Option.map]
     have same' : readLE s.vg.mem (s.vg.gpr n + s.vg.gpr m) 8 =
         s.vg.mem.read (s.vg.gpr n + s.vg.gpr m) 8 := by rfl
     funext i
