@@ -150,6 +150,7 @@ impl low::generic::zeroise::Zeroable for AesDecKey {}
 /// Round keys for `aesd` in the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveCryptoExt` token builds: the encryption round
 /// keys reversed, all but the outer two through InvMixColumns.
+#[repr(C, align(16))]
 pub(crate) enum HwDecKey {
     Aes128([RoundKey; 10 + 1]),
     Aes192([RoundKey; 12 + 1]),
@@ -280,9 +281,11 @@ fn aes128_expand(key: &[u8; 16], out: &mut [RoundKey; 11]) {
         t = veorq_u8(xor_prefix(t), sub_rot_word(t, RCON[i]));
         rk[i + 1] = t;
     }
+    let mut round_keys = [[0; 16]; 11];
     for i in 0..11 {
-        out[i] = store(rk[i]);
+        round_keys[i] = store(rk[i]);
     }
+    *out = round_keys;
 }
 
 #[allow(
@@ -315,9 +318,11 @@ fn aes256_expand(key: &[u8; 32], out: &mut [RoundKey; 15]) {
         b = veorq_u8(xor_prefix(b), vaeseq_u8(w3, zero()));
         rk[2 * i + 3] = b;
     }
+    let mut round_keys = [[0; 16]; 15];
     for i in 0..15 {
-        out[i] = store(rk[i]);
+        round_keys[i] = store(rk[i]);
     }
+    *out = round_keys;
 }
 
 /// AES-192's schedule six words at a time: `a` holds each step's first four

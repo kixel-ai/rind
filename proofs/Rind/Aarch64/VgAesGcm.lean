@@ -85,17 +85,20 @@ zero block's encryption at bytes 240 to 255, little endian as
         Self { ctx, token }
     }
 
-fn words_of(round_key: uint8x16_t) -> [u64; 2] {
-    // SAFETY: every bit pattern of a `uint8x16_t` is two valid words, and
-    // both are little endian.
-    unsafe { core::mem::transmute(round_key) }
+fn words_of(round_key: [u8; 16]) -> [u64; 2] {
+    // The assembly context stores each round key as two little-endian words.
+    let mut lo = [0; 8];
+    let mut hi = [0; 8];
+    lo.copy_from_slice(&round_key[..8]);
+    hi.copy_from_slice(&round_key[8..]);
+    [u64::from_le_bytes(lo), u64::from_le_bytes(hi)]
 }
 
 ```
 -/
 def VgCtxOf (k : low.aarch64.aes.AesKey192) (ctx : List VG.Byte) : Prop :=
   ∃ h, low.aarch64.aes.AesKey192.encrypt_block k (Std.Array.repeat 16#usize 0#u8) = ok h ∧
-    ctx = leSeqQuad32ToBytes k.round_keys.val ++ List.replicate 32 0 ++ bvs h.val
+    ctx = (k.round_keys.val.map (fun rk => rk.val.map (·.bv))).flatten ++ List.replicate 32 0 ++ bvs h.val
 
 /-- What VG's `*_prepared_aes` routines need of a `VgKey` for the AES key
 bytes `key`: its context is that key's for AES-192's 12 rounds
@@ -235,7 +238,7 @@ theorem vgKeyRepr_of (vk : low.aarch64.aes_gcm_vg.VgKey) (k : low.aarch64.aes.Ae
   · have hd := bytesAt_drop (vgMem vk) 240 16
     rw [hc, List.drop_append_of_le_length (by simp [hl]), List.drop_eq_nil_of_le (by simp [hl]),
       List.nil_append] at hd
-    rw [VG.Spec.Gcm.ctxH, VG.Spec.Gcm.blockAt, show (0 : VG.Addr) + 240 = 0 + BitVec.ofNat 64 240 from rfl,
+  rw [VG.Spec.Gcm.ctxH, VG.Spec.Gcm.blockAt, show (0 : VG.Addr) + 240 = 0 + BitVec.ofNat 64 240 from rfl,
       ← hd, ← hh, vg.ofBytes_eq _ (by simp [bvs, storeBytes, leQuad32ToBytes])]
     have hs : leBytesToQuad32 (bvs (storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val)
         k.round_keys.val)).val) = evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val)

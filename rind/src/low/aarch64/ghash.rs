@@ -588,14 +588,13 @@ fn from_u128(u: u128) -> uint64x2_t {
 
 #[inline]
 fn from_words(words: [u64; 2]) -> uint64x2_t {
-    // SAFETY: a vector has exactly two 64-bit lanes.
-    unsafe { mem::transmute(words) }
+    from_u128((words[0] as u128) | ((words[1] as u128) << 64))
 }
 
 #[inline]
 fn to_words(v: uint64x2_t) -> [u64; 2] {
-    // SAFETY: this function is called only from NEON-enabled code.
-    unsafe { [vgetq_lane_u64::<0>(v), vgetq_lane_u64::<1>(v)] }
+    let u = to_u128(v);
+    [u as u64, (u >> 64) as u64]
 }
 
 #[inline]
