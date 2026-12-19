@@ -5670,9 +5670,12 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
-# X448 needs the portable comb, without x86_64's Ed448 dispatch contracts.
-for file in Curve448/FunsExternal Curve448Points; do
-    sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+# Ed448 calls the portable point routines directly on aarch64.
+for file in Curve448/FunsExternal Curve448Points Ed448Keys; do
+    sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d
+        s/ (h[Dd] : IfmaDispatchValid)//; s/hD\.ed448_/ed448_/
+        s/_spec hd /_spec /; s/_panic_free hd /_panic_free /
+        s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # aarch64 takes the shared DER, component loader and public key fixtures, over

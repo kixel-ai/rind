@@ -11,6 +11,7 @@ public import Rind.Aarch64.GcmWitnesses
 public import Rind.Aarch64.AgreementWitnesses
 public import Rind.Aarch64.ChaChaDispatchWitnesses
 public import Rind.Aarch64.Ed25519Witnesses
+public import Rind.Aarch64.Ed448Witnesses
 public import Rind.Aarch64.KwWitnesses
 public import Rind.Aarch64.Pbkdf2Witnesses
 public import Rind.Aarch64.MlKemPolyWitnesses
@@ -389,6 +390,141 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.x448_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x448_shared_secret
+
+/-- info: rind.aarch64.curve448.witness.fromSeed witnesses rind.aarch64.curve448.Points.SigningKey.from_seed_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.Points.SigningKey.from_seed_spec using curve448.witness.fromSeed
+
+/-- info: 'rind.aarch64.curve448.Points.SigningKey.from_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms curve448.Points.SigningKey.from_seed_spec
+
+/-- info: rind.aarch64.curve448.witness.sign witnesses rind.aarch64.curve448.Points.SigningKey.sign_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.Points.SigningKey.sign_spec using curve448.witness.sign
+
+/-- info: 'rind.aarch64.curve448.Points.SigningKey.sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms curve448.Points.SigningKey.sign_spec
+
+/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.Points.VerifyingKey.from_bytes_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.Points.VerifyingKey.from_bytes_spec using curve448.witness.fromBytes
+
+/-- info: 'rind.aarch64.curve448.Points.VerifyingKey.from_bytes_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ ct_compare_bytes_spec_generated,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms curve448.Points.VerifyingKey.from_bytes_spec
+
+/-- info: rind.aarch64.curve448.witness.verify witnesses rind.aarch64.curve448.Points.VerifyingKey.verify_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.Points.VerifyingKey.verify_spec using curve448.witness.verify
+
+/-- info: 'rind.aarch64.curve448.Points.VerifyingKey.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ ct_compare_bytes_spec_generated,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms curve448.Points.VerifyingKey.verify_spec
+
+/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.ed448_pkcs8_panic_free; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.ed448_pkcs8_panic_free using curve448.witness.fromBytes
+
+/-- info: 'rind.aarch64.curve448.ed448_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms curve448.ed448_pkcs8_panic_free
+
+/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.ed448_spki_panic_free; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.ed448_spki_panic_free using curve448.witness.fromBytes
+
+/-- info: 'rind.aarch64.curve448.ed448_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ ct_compare_bytes_spec_generated,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms curve448.ed448_spki_panic_free
+
+/-- info: rind.aarch64.curve448.witness.wrongLength witnesses rind.aarch64.curve448.ed448_verify_wrong_length; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.ed448_verify_wrong_length using curve448.witness.wrongLength
+
+/-- info: 'rind.aarch64.curve448.ed448_verify_wrong_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms curve448.ed448_verify_wrong_length
+
+/-- info: rind.aarch64.curve448.witness.fromBytes witnesses rind.aarch64.curve448.ed448_verify_panic_free; outside facts: [] -/
+#guard_msgs in
+#check_witness curve448.ed448_verify_panic_free using curve448.witness.fromBytes
+
+/-- info: 'rind.aarch64.curve448.ed448_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ ct_compare_bytes_spec_generated,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms curve448.ed448_verify_panic_free
 
 /-- info: rind.aarch64.witness.hpke.x448_parse witnesses rind.aarch64.setup.x448_parse; outside facts: [] -/
 #guard_msgs in

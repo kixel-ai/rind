@@ -71,6 +71,7 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
   | .vg (.vop (.vbin .vpshufb l d a b)) => some ⟨_, (vpshufb l d a b).lift⟩
   | .vg (.vop (.vpternlogd l d a b n)) => some ⟨_, (vpternlogd l d a b n).lift⟩
   | .vg (.vop (.vmovq d r)) => some ⟨_, (vmovq d r).lift⟩
+  | .vg (.eop (.vmovdqa64 d r)) => some ⟨_, (vmovdqa64 d r).lift⟩
   | .vg (.zop (.zbin .vpaddd d a b)) => some ⟨_, (zpaddd d a b).lift⟩
   | .vg (.zop (.zbin .vpshufb d a b)) => some ⟨_, (zpshufb d a b).lift⟩
   | .vg (.zop (.vpternlogd d a b n)) => some ⟨_, (zpternlogd d a b n).lift⟩

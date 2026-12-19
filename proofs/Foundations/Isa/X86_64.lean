@@ -82,6 +82,9 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
+  for d in vregs do
+    for r in vregs do
+      is := is.push (.vg (.eop (.vmovdqa64 d r)))
   return is
 
 /-- RIP-relative forms have no position-free witness. Each encodes a zero
@@ -99,7 +102,17 @@ example (op d a b) : translate (.vg (.zop (.zbinH op d a b))) = none := by rfl
 example (d a b n) : translate (.vg (.zop (.vpclmulqdq d a b n))) = none := by rfl
 example (h d a b) : translate (.vg (.zop (.vpmadd52 h d a b))) = none := by rfl
 example (d r n) : translate (.vg (.zop (.vprold d r n))) = none := by rfl
-example (op : VG.X86_64.EOp) : translate (.vg (.eop op)) = none := by rfl
+example (op d a b) : translate (.vg (.eop (.bin op d a b))) = none := by rfl
+example (op d r n) : translate (.vg (.eop (.shift op d r n))) = none := by rfl
+example (d r n) : translate (.vg (.eop (.vpermq d r n))) = none := by rfl
+example (d a b n) : translate (.vg (.eop (.valignq d a b n))) = none := by rfl
+example (d r) : translate (.vg (.eop (.vpbroadcastq d r))) = none := by rfl
+example (d r) : translate (.vg (.eop (.vmovq d r))) = none := by rfl
+example (d r) : translate (.vg (.eop (.vmovqx d r))) = none := by rfl
+example (h d a b) : translate (.vg (.eop (.vpmadd52 h d a b))) = none := by rfl
+example (d a b n) : translate (.vg (.eop (.vpternlogq d a b n))) = none := by rfl
+example (d r n) : translate (.vg (.eop (.vprorq d r n))) = none := by rfl
+example (d r n) : translate (.vg (.eop (.vpsraq d r n))) = none := by rfl
 example (op : VG.X86_64.E5Op) : translate (.vg (.e5op op)) = none := by rfl
 example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl
 example (d k m) : translate (.vmovdqu8LoadZ d k m) = none := by rfl

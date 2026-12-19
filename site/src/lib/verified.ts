@@ -30,6 +30,7 @@ export interface Proof {
 }
 
 export const { rule, marks } = report;
+export const statusLabels = { full: "Proven", assumed: "Unaudited", partial: "Partial", unproven: "No proof" } as const;
 
 const measured: ReportHost[] = report.hosts;
 export const hosts: Host[] = measured.map((h) => ({ name: h.name, cpu: h.cpu, arch: h.arch, os: h.os_kind }));
@@ -107,18 +108,29 @@ const shown = sections.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c, i) =
 
 // Overall proof progress across every timed operation × CPU cell.
 export const progress = (() => {
-	let full = 0;
-	let assumed = 0;
-	let partial = 0;
+	const counts = { full: 0, assumed: 0, partial: 0, unproven: 0 };
 	let total = 0;
 	for (const cell of shown) {
 		if (cell.kind === "untimed" || cell.kind === "refused") continue;
 		total++;
-		if (cell.kind === "full") full++;
-		else if (cell.kind === "assumed") assumed++;
-		else if (cell.kind === "partial") partial++;
+		if (cell.kind === "full") counts.full++;
+		else if (cell.kind === "assumed") counts.assumed++;
+		else if (cell.kind === "partial") counts.partial++;
+		else if (cell.kind === "unproven" || cell.kind === "other-os") counts.unproven++;
 	}
-	return { full, assumed, partial, total, hosts: hosts.length };
+	const percentage = (count: number) => (total ? `${((count / total) * 100).toFixed(1)}%` : "0.0%");
+	const rows = (Object.keys(statusLabels) as (keyof typeof statusLabels)[]).map((kind) => ({
+		kind,
+		glyph: kind === "unproven" ? "" : marks[kind].glyph,
+		label: statusLabels[kind],
+		count: counts[kind],
+		percentage: percentage(counts[kind]),
+	}));
+	return {
+		total,
+		hosts: hosts.length,
+		rows,
+	};
 })();
 
 // How many operations each kind of cell covers on a host.
@@ -131,10 +143,10 @@ export function counts(host: number): Record<Shown["kind"], number> {
 // The summary's columns: each kind of cell, where some host has one.
 export const summaryColumns = (
 	[
-		["full", `${marks.full.glyph} Complete`],
-		["assumed", `${marks.assumed.glyph} Unaudited`],
-		["partial", `${marks.partial.glyph} Partial`],
-		["unproven", "No proof"],
+		["full", `${marks.full.glyph} ${statusLabels.full}`],
+		["assumed", `${marks.assumed.glyph} ${statusLabels.assumed}`],
+		["partial", `${marks.partial.glyph} ${statusLabels.partial}`],
+		["unproven", statusLabels.unproven],
 	] as const
 ).filter(([kind]) => shown.some((c) => c.kind === kind));
 

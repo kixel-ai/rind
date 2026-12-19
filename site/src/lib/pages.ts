@@ -38,7 +38,7 @@ export const home: Page = {
 			landing.disclosure,
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
-			`Progress across ${verified.progress.hosts} benchmark CPUs: **${verified.progress.full}/${verified.progress.total}** ✓ audited · **${verified.progress.assumed}/${verified.progress.total}** ? unaudited ([coverage](/verified)).`,
+			`Progress across ${verified.progress.hosts} benchmark CPUs ([coverage](/verified)):\n\n${verified.progress.rows.map((row) => `- **${row.count}/${verified.progress.total} (${row.percentage})** ${row.glyph ? `${row.glyph} ` : ""}${row.label}`).join("\n")}`,
 			"[Coverage](/verified) · [Foundations](/foundations)",
 			"## Benchmarks",
 			blocks(landing.comparison),

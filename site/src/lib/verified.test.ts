@@ -18,5 +18,7 @@ test("a proof's cell shows its status's mark", () => {
 test("progress counts every timed operation cell across benchmark hosts", () => {
 	expect(progress.total).toBeGreaterThan(0);
 	expect(progress.hosts).toBe(hosts.length);
-	expect(progress.full + progress.assumed + progress.partial).toBeLessThanOrEqual(progress.total);
+	expect(progress.rows.reduce((sum, row) => sum + row.count, 0)).toBe(progress.total);
+	expect(progress.rows).toHaveLength(4);
+	for (const row of progress.rows) expect(row.percentage).toMatch(/^\d+\.\d%$/);
 });

@@ -48,6 +48,7 @@ proofs/Rind/Aarch64/Curve448/*External.lean
 proofs/Rind/Aarch64/Curve448Scalar.lean
 proofs/Rind/Aarch64/Curve448Tables.lean
 proofs/Rind/Aarch64/Curve448Points.lean
+proofs/Rind/Aarch64/Ed448Keys.lean
 proofs/Rind/Aarch64/X448.lean
 proofs/Rind/*/Curve448/Types.lean
 proofs/Rind/*/Curve448/Funs.lean
