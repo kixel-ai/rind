@@ -15,7 +15,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # The bench and fuzz crates compare against other libraries, not backends,
 # so these are rind and its adapters (sh/crates.sh).
-list=$(sh/crates.sh --except rind-aws-lc-rs --except rind-str0m)
+list=$(sh/crates.sh)
 read -ra packages <<<"$list"
 
 # The explicit target keeps these builds apart from the host's, whose flags

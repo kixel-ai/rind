@@ -81,13 +81,10 @@ cargo llvm-cov clean --workspace
 # profile per test: thousands per run, from show-env's `%p` pattern. Bound each
 # invocation separately, including each emulated run.
 tests=(--workspace --exclude rind-bench --exclude rind-bench-boring --exclude rind-bench-common --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
-# The adapters sh/portable.sh and sh/armv7.sh test on those backends.
-list=$(sh/crates.sh --except rind-aws-lc-rs --except rind-str0m)
-read -ra portable <<<"$list"
-portable+=(-p rind-tests)
+# Both backend runs cover the published crates and the integration tests.
 list=$(sh/crates.sh)
-read -ra armv7 <<<"$list"
-armv7+=(-p rind-tests)
+read -ra packages <<<"$list"
+packages+=(-p rind-tests)
 
 case $tier in
     native)
@@ -161,12 +158,12 @@ case $tier in
         esac
         ;;
     portable)
-        env SLOW_TESTS=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${portable[@]}"
+        env SLOW_TESTS=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${packages[@]}"
         ;;
     armv7)
         # shellcheck source=sh/armv7-tiers.sh
         source sh/armv7-tiers.sh
-        "${crypto[@]}" timeout 2h cargo test --locked "${cargo_args[@]}" "${armv7[@]}"
+        "${crypto[@]}" timeout 2h cargo test --locked "${cargo_args[@]}" "${packages[@]}"
         # Both fallbacks lose the crypto extension (AES, GHASH, SHA-1
         # and SHA-256). Exercise rustls and dimpl's cipher preference
         # and str0m's DTLS handshakes with that preference, too.
