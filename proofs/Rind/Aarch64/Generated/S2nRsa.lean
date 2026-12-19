@@ -18,4 +18,27 @@ axiom bignum_negmodinv_unchecked_spec_generated (z x : Slice U64) :
       r.length = z.length ∧
       (((rind.spec.wordsNat x.val) % 2 = 1) → ((Nat.ModEq (2 ^ (64 * z.length))) (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat r.val)) + 1) 0)) ⦄
 
+/-- `BIGNUM_COPY_ROW_FROM_TABLE_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_copy_row_from_table.ml#L115.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_copy_row_from_table_unchecked_spec_generated (z table : Slice U64) (height width index : U64) :
+    table.val.length = height.val * width.val →
+    z.val.length = width.val →
+    index.val < height.val →
+    low.aarch64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked z table height width index ⦃ r =>
+      r.length = z.length ∧
+      ((rind.spec.wordsNat r.val) = (rind.spec.wordsNat ((table.val.drop ((8 * (index.val * width.val)) / 8)).take width.val))) ⦄
+
+/-- `BIGNUM_COPY_ROW_FROM_TABLE_8N_SUBROUTINE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_copy_row_from_table_8n.ml#L259.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_copy_row_from_table_8n_unchecked_spec_generated (z table : Slice U64) (height width index : U64) :
+    table.val.length = height.val * width.val →
+    z.val.length = width.val →
+    (width.val % 8) = 0 →
+    index.val < height.val →
+    low.aarch64.bignum_copy_row_from_table_8n.bignum_copy_row_from_table_8n_unchecked z table height width index ⦃ r =>
+      r.length = z.length ∧
+      ((rind.spec.wordsNat r.val) = (rind.spec.wordsNat ((table.val.drop ((8 * (index.val * width.val)) / 8)).take width.val))) ⦄
+
 end rind.aarch64

@@ -55,21 +55,32 @@ variable {im : Image} {p r : Addr}
 /-- The RET a lifted function ends in. -/
 abbrev Ret (im : Image) (r : Addr) : Prop := im.fetch r = some (.ofNat 32 AArch64.retWord)
 
-theorem proven_returned {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
-    (layout : Layout im x.prog p r) (ret : Ret im r) :
-    Returned im x.prog p := by
+theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
+    (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
+    (ret : Ret im r) :
+    Returned im x.prog p Pre := by
   have ok := List.all_eq_true.mp proven_supported x hx
   simp only [flat, Bool.not_true, Bool.false_or] at ok
-  exact (layout.lifted ok flat).returned ret
+  exact (layout.lifted ok flat).returned preserve ret
 
 theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)
     (ok : supportedCode x.2) (layout : Layout im x.2 p r) : Lifted im x.2 p r :=
   layout.lifted ok (List.all_eq_true.mp provenBlocks_callFree x hx)
 
+private theorem sha256Scalar_preservesX30 :
+    PreservesX30 Sha256Scalar.prog rind.aarch64.sha256Scalar.Pre := by
+    intro s t u pre run
+    obtain ⟨v, correct, post⟩ := rind.aarch64.sha256Scalar.correct s pre
+    rw [(run.det correct).2]
+    exact post.abi.1 .x30 (by decide)
+
+theorem sha256Scalar_returned (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
+    Returned im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre :=
+  (layout.lifted (by decide +kernel) (by decide +kernel)).returned sha256Scalar_preservesX30 ret
+
 theorem sha256Scalar (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
     ReturnedConstant im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre rind.aarch64.sha256hw.Pub :=
-  ((layout.lifted (by decide +kernel) (by decide +kernel)).returned ret).constant
-    rind.aarch64.sha256Scalar.constant_time
+  (sha256Scalar_returned layout ret).constant rind.aarch64.sha256Scalar.constant_time
 
 theorem mlDsaPointwise (n : Nat) (h : n = 4 ∨ n = 5 ∨ n = 7) (layout : Layout im (MlDsa.pointwiseAcc n) p r) :
     LiftedConstant im (MlDsa.pointwiseAcc n) p r (fun _ => True) rind.aarch64.MlDsaCt.PointwisePublic := by
