@@ -7,8 +7,8 @@
 //! s2n-bignum's routines share. mldsa-native's CBMC proofs of its C do not
 //! cover this port: rind's tests check it against s2n-bignum's AVX2 and Neon
 //! routines, and `proofs/Rind/X86_64/MlDsaPortable.lean` proves its routines
-//! but the NTTs against the AVX2 routines' contracts. Its loops count indices,
-//! with no iterator adapters, so that Aeneas translates them.
+//! except for the forward and inverse NTTs against the AVX2 routines' contracts.
+//! The translated loops count indices. The two opaque NTTs use iterators.
 //!
 //! Coefficient arithmetic wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.

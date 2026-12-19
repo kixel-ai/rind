@@ -2964,8 +2964,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `signature::rsa::PublicKey` and `KeyPair` above it.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
-# On x86_64, the portable ML-DSA routines a CPU without AVX2 runs are opaque:
-# its theorems take AVX2 as a hypothesis.
+# The x86_64 ML-DSA translation includes the portable polynomial routines
+# except for the forward and inverse NTTs, which remain opaque.
 # ML-KEM's construction is translated, in a family of its own on each
 # assembly target (`mlkem` below), from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to

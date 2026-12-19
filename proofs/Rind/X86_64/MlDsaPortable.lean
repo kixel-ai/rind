@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.MlDsa.Funs
-public import Rind.X86_64.MlKemCoding
+public import Rind.Loop
 public import Rind.MlDsaRounding
 public import Rind.Spec
 @[expose] public section
@@ -14,7 +14,7 @@ translation. Each states what the AVX2 wrapper specs in
 `Rind.X86_64.MlDsaRoutines` state, in natural coefficient order.
 -/
 
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaPortable
 
@@ -248,7 +248,7 @@ theorem map_loop (P : ℕ → I32 → I32 → Prop)
     (a : Coeffs) :
     loop body ({ start := 0#usize, «end» := 256#usize }, a) ⦃ r =>
       ∀ i < 256, P i (a.val[i]!) (r.val[i]!) ⦄ := by
-  apply MlKemCoding.range_loop' (σ := Coeffs) 256
+  apply rind.Loop.range_loop' (σ := Coeffs) 256
     (fun t (g : Coeffs) => (∀ i < t, P i (a.val[i]!) (g.val[i]!)) ∧ ∀ i, t ≤ i → g.val[i]! = a.val[i]!)
     _ body _ { start := 0#usize, «end» := 256#usize } a (by simp) (by simp)
     ⟨fun i hi => by simp at hi, fun _ _ => rfl⟩
@@ -371,7 +371,7 @@ theorem mldsa_chknorm_spec (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 
   have hbv : b32.val = bound.val := by
     rw [hb32, UScalar.hcast_val_eq]
     exact bmod32 _ (by omega) (by push_cast; omega)
-  apply WP.spec_bind (MlKemCoding.range_loop' (σ := Coeffs × I32) (τ := I32) 256
+  apply WP.spec_bind (rind.Loop.range_loop' (σ := Coeffs × I32) (τ := I32) 256
     (fun k s => s.1 = a ∧ s.2.val = if ∃ i < k, (bound.val : ℤ) ≤ |(a.val[i]!).val| then -1 else 0)
     (fun t => t.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then -1 else 0)
     (fun x => mldsa_chknorm_loop.body b32 x.1 x.2.1 x.2.2) ?_
@@ -520,7 +520,7 @@ theorem decompose_loop_spec (G : I32) (hG : G.val = 261888 ∨ G.val = 95232) (a
         (((holDecompose (2 * G.val.toNat) (a0.val[i]!).val.toNat).1 : ℤ),
           (holDecompose (2 * G.val.toNat) (a0.val[i]!).val.toNat).2) ⦄ := by
   unfold decompose decompose_loop
-  apply MlKemCoding.range_loop' (σ := Coeffs × Coeffs) 256
+  apply rind.Loop.range_loop' (σ := Coeffs × Coeffs) 256
     (fun t s => (∀ i < t, ((s.1.val[i]!).val, (s.2.val[i]!).val) =
         (((holDecompose (2 * G.val.toNat) (a0.val[i]!).val.toNat).1 : ℤ),
           (holDecompose (2 * G.val.toNat) (a0.val[i]!).val.toNat).2)) ∧
@@ -949,7 +949,7 @@ theorem leNat_chunk (l : List U8) (s m : ℕ) :
     leNat l / 2 ^ (8 * s) % 2 ^ (8 * m) = leNat ((l.drop s).take m) := by
   apply Nat.eq_of_testBit_eq
   intro t
-  rw [Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow, MlKemCoding.leNat_testBit, MlKemCoding.leNat_testBit]
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_div_two_pow, rind.Loop.leNat_testBit, rind.Loop.leNat_testBit]
   by_cases ht : t < 8 * m
   · simp only [ht, decide_true, Bool.true_and]
     rw [show (t + 8 * s) / 8 = s + t / 8 by omega, show (t + 8 * s) % 8 = t % 8 by omega,
@@ -1047,7 +1047,7 @@ theorem mldsa_polyz_unpack_17_spec (r : Coeffs) (b : Std.Array U8 576#usize) :
       (r'.val[i]!).val = 2 ^ 17 - ((leNat b.val / 2 ^ (18 * i) % 2 ^ 18 : ℕ) : ℤ) ⦄ := by
   unfold mldsa_polyz_unpack_17 mldsa_polyz_unpack_17_loop
   have hbl : b.val.length = 576 := b.property
-  apply MlKemCoding.range_loop' (σ := Coeffs) 64
+  apply rind.Loop.range_loop' (σ := Coeffs) 64
     (fun t (g : Coeffs) => ∀ p < 4 * t,
       (g.val[p]!).val = 2 ^ 17 - ((leNat b.val / 2 ^ (18 * p) % 2 ^ 18 : ℕ) : ℤ))
     _ (fun x => mldsa_polyz_unpack_17_loop.body b x.1 x.2) _
@@ -1138,23 +1138,23 @@ theorem mldsa_polyz_unpack_17_spec (r : Coeffs) (b : Std.Array U8 576#usize) :
     rw [e26, e34, e42, e50]
     by_cases h3 : p = 4 * it.start.val + 3
     · subst h3
-      rw [MlKemCoding.getElem!_set_self _ _ _ (by simp; omega), v3]
+      rw [rind.Loop.getElem!_set_self _ _ _ (by simp; omega), v3]
       congr 3
-    rw [MlKemCoding.getElem!_set_ne _ _ _ _ (Ne.symm h3)]
+    rw [rind.Loop.getElem!_set_ne _ _ _ _ (Ne.symm h3)]
     by_cases h2 : p = 4 * it.start.val + 2
     · subst h2
-      rw [MlKemCoding.getElem!_set_self _ _ _ (by simp; omega), v2]
+      rw [rind.Loop.getElem!_set_self _ _ _ (by simp; omega), v2]
       congr 3
-    rw [MlKemCoding.getElem!_set_ne _ _ _ _ (Ne.symm h2)]
+    rw [rind.Loop.getElem!_set_ne _ _ _ _ (Ne.symm h2)]
     by_cases h1 : p = 4 * it.start.val + 1
     · subst h1
-      rw [MlKemCoding.getElem!_set_self _ _ _ (by simp; omega), v1]
+      rw [rind.Loop.getElem!_set_self _ _ _ (by simp; omega), v1]
       congr 3
-    rw [MlKemCoding.getElem!_set_ne _ _ _ _ (Ne.symm h1)]
+    rw [rind.Loop.getElem!_set_ne _ _ _ _ (Ne.symm h1)]
     by_cases h0 : p = 4 * it.start.val
     · subst h0
-      rw [MlKemCoding.getElem!_set_self _ _ _ (by simp; omega), v0, add_zero]
-    rw [MlKemCoding.getElem!_set_ne _ _ _ _ (Ne.symm h0)]
+      rw [rind.Loop.getElem!_set_self _ _ _ (by simp; omega), v0, add_zero]
+    rw [rind.Loop.getElem!_set_ne _ _ _ _ (Ne.symm h0)]
     exact hinv p (by omega)
   · obtain ⟨rfl, -⟩ := ho
     simp only [WP.spec_ok]
@@ -1168,7 +1168,7 @@ theorem mldsa_polyz_unpack_19_spec (r : Coeffs) (b : Std.Array U8 640#usize) :
       (r'.val[i]!).val = 2 ^ 19 - ((leNat b.val / 2 ^ (20 * i) % 2 ^ 20 : ℕ) : ℤ) ⦄ := by
   unfold mldsa_polyz_unpack_19 mldsa_polyz_unpack_19_loop
   have hbl : b.val.length = 640 := b.property
-  apply MlKemCoding.range_loop' (σ := Coeffs) 128
+  apply rind.Loop.range_loop' (σ := Coeffs) 128
     (fun t (g : Coeffs) => ∀ p < 2 * t,
       (g.val[p]!).val = 2 ^ 19 - ((leNat b.val / 2 ^ (20 * p) % 2 ^ 20 : ℕ) : ℤ))
     _ (fun x => mldsa_polyz_unpack_19_loop.body b x.1 x.2) _
@@ -1242,13 +1242,13 @@ theorem mldsa_polyz_unpack_19_spec (r : Coeffs) (b : Std.Array U8 640#usize) :
     rw [e18, e25]
     by_cases h1 : p = 2 * it.start.val + 1
     · subst h1
-      rw [MlKemCoding.getElem!_set_self _ _ _ (by simp; omega), v1]
+      rw [rind.Loop.getElem!_set_self _ _ _ (by simp; omega), v1]
       congr 3
-    rw [MlKemCoding.getElem!_set_ne _ _ _ _ (Ne.symm h1)]
+    rw [rind.Loop.getElem!_set_ne _ _ _ _ (Ne.symm h1)]
     by_cases h0 : p = 2 * it.start.val
     · subst h0
-      rw [MlKemCoding.getElem!_set_self _ _ _ (by simp; omega), v0, add_zero]
-    rw [MlKemCoding.getElem!_set_ne _ _ _ _ (Ne.symm h0)]
+      rw [rind.Loop.getElem!_set_self _ _ _ (by simp; omega), v0, add_zero]
+    rw [rind.Loop.getElem!_set_ne _ _ _ _ (Ne.symm h0)]
     exact hinv p (by omega)
   · obtain ⟨rfl, -⟩ := ho
     simp only [WP.spec_ok]
@@ -1273,7 +1273,7 @@ theorem mldsa_pointwise_spec (c a b : Coeffs)
   unfold mldsa_pointwise mldsa_pointwise_loop
   have hal : a.val.length = 256 := a.property
   have hbl : b.val.length = 256 := b.property
-  apply MlKemCoding.range_loop' (σ := Coeffs × Coeffs × Coeffs) 256
+  apply rind.Loop.range_loop' (σ := Coeffs × Coeffs × Coeffs) 256
     (fun t s => s.2.1 = a ∧ s.2.2 = b ∧
       (∀ i < t, (s.1.val[i]!).val * 2 ^ 32 ≡ (a.val[i]!).val * (b.val[i]!).val [ZMOD 8380417] ∧
         |(s.1.val[i]!).val| ≤ 8380416))
@@ -1357,7 +1357,7 @@ theorem acc_inner_spec (a b : Slice MldsaPoly) (j : Usize) (hj : j.val < 256)
     rw [abs_mul]
     exact mul_le_mul (ha k hk) (hb k (by omega)) (abs_nonneg _) (by norm_num)
   have hsum := accSum_bound a b j.val ha (fun k hk => hb k (by omega))
-  apply MlKemCoding.range_loop' (σ := I64) a.length (fun t s => s.val = accSum a b j.val t) _
+  apply rind.Loop.range_loop' (σ := I64) a.length (fun t s => s.val = accSum a b j.val t) _
     (fun x => mldsa_pointwise_acc_loop0_loop0.body a b j x.1 x.2) _
     { start := 0#usize, «end» := Slice.len a } 0#i64 (by simp) (by simp) (by simp [accSum])
   rintro it t he hs ht
@@ -1418,7 +1418,7 @@ theorem mldsa_pointwise_acc_spec (c : Coeffs) (a b : Slice MldsaPoly)
   simp only [massert, hlen, ite_true, bind_ok]
   unfold mldsa_pointwise_acc_loop0
   have hL7 : a.length ≤ 7 := by omega
-  apply MlKemCoding.range_loop' (σ := Coeffs) 256
+  apply rind.Loop.range_loop' (σ := Coeffs) 256
     (fun t (g : Coeffs) => ∀ i < t, (g.val[i]!).val * 2 ^ 32 ≡ accSum a b i a.length [ZMOD 8380417] ∧
       |(g.val[i]!).val| ≤ 8380416)
     _ (fun x => mldsa_pointwise_acc_loop0.body a b x.1 x.2) _
