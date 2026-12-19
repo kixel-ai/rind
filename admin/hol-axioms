@@ -1133,6 +1133,7 @@ class Axiom:
         # Hypotheses relating one slice argument's length to another's,
         # which a read or range of one at the other's length needs.
         self.cross = []
+        self.cross.extend(entry.get("assertions", []))
         self.fork = False
         file = entry["file"]
         self.inline = False
@@ -1489,6 +1490,21 @@ class Axiom:
         if (n := numeral(t)) is not None:
             return None, n
         if self.arch == "aarch64":
+            # The table gather routines express their table allocation as
+            # height * width.  Both factors are runtime words, while the
+            # checked wrapper already asserts the table's exact extent.
+            if self.name.startswith("bignum_copy_row_from_table"):
+                if (a := app(t, "*", 2)) and {
+                    v[0][1]
+                    for x in a
+                    if (v := app(x, "val", 1)) and v[0][0] == "V"
+                } == {"height", "width"}:
+                    if "table" in self.wrapper.args:
+                        return "table", 1
+                if (a := app(t, "*", 2)) and any(numeral(x) == 8 for x in a):
+                    other = a[1] if numeral(a[0]) == 8 else a[0]
+                    if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "width":
+                        return "table", 1
             if t in env["counts"]:
                 return env["counts"][t].split(".")[0], 1
             if (v := app(t, "val", 1)) and v[0] in env["lengths"]:
@@ -1544,6 +1560,12 @@ class Axiom:
             return alloc, off, None
         elif alloc == "table" and "tabulation" in env and a[1] == env["tabulation"][1]:
             n = self.size(alloc)
+        elif self.arch == "aarch64" and self.name.startswith("bignum_copy_row_from_table") and alloc == "z" and off == 0:
+            words = app(a[1], "*", 2)
+            if words and any(numeral(x) == 8 for x in words):
+                other = words[1] if numeral(words[0]) == 8 else words[0]
+                if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "width":
+                    return alloc, off, None
         elif self.arch == "aarch64":
             name, n = self.extent(a[1], env)
             if alloc in self.wrapper.args and self.wrapper.args[alloc][2] is None:
@@ -1743,10 +1765,27 @@ class Axiom:
         addr, start = r[0], None
         if self.arch == "x86_64" and (offset := app(addr, "word_add", 2)) and (w := app(offset[1], "word", 1)) and numeral(w[0]) is None:
             addr, start = offset[0], self.span(w[0], env, ELEMENTS[elem])
+        elif self.arch == "aarch64" and self.name.startswith("bignum_copy_row_from_table"):
+            # The AArch64 gather proofs address the table at
+            # 8 * (index * width) bytes. Keep that symbolic row offset so
+            # `arm_read` can state the selected slice directly.
+            offset = app(addr, "word_add", 2)
+            word = offset and app(offset[1], "word", 1)
+            product = word and app(word[0], "*", 2)
+            is_table = offset and offset[0][0] == "V" and offset[0][1] == "table"
+            if is_table and product and numeral(product[0]) == 8:
+                row = app(product[1], "*", 2)
+                if row and {
+                    v[0][1]
+                    for x in row
+                    if (v := app(x, "val", 1)) and v[0][0] == "V"
+                } == {"idx", "width"}:
+                    addr = offset[0]
+                    start = "((8 * (index.val * width.val)) / 8)"
         alloc, off = self.resolve(addr, env)
         if start is not None and (off or alloc not in self.wrapper.args or self.size(alloc) is not None or parts != 1):
             self.fail(f"cannot read {show(t)} at a variable offset")
-        if (self.arch == "aarch64" or self.wrapper.prepared) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number)) is not None:
+        if (self.arch == "aarch64" or self.wrapper.prepared) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number, start)) is not None:
             return read
         k = numeral(r[1])
         if number == "(rind.spec.leNat {})" and alloc in self.wrapper.args and (have := self.wrapper.args[alloc][1]) != "u8":
@@ -1799,12 +1838,22 @@ class Axiom:
                 out.append(number.format(f"(({name}.val.drop {start}).take {k})"))
         return out[0] if parts == 1 else "(" + ", ".join(out) + ")"
 
-    def arm_read(self, t, count, alloc, off, env, result, parts, elem, number):
+    def arm_read(self, t, count, alloc, off, env, result, parts, elem, number, start=None):
         """AArch64 reads of prefixes, slice spans, or named tuples."""
         if alloc not in self.wrapper.args:
             return None
         name = self.post_arg(alloc) if result else alloc
         _, have, n = self.wrapper.args[alloc]
+        if self.name.startswith("bignum_copy_row_from_table") and number == "(rind.spec.wordsNat {})":
+            width = app(count, "val", 1)
+            product = app(count, "*", 2)
+            if alloc == "table" and start is None and off == 0 and product and all(app(x, "val", 1) for x in product):
+                return number.format(f"{name}.val")
+            if width and width[0][0] == "V" and width[0][1] == "width":
+                if alloc == "table" and start is not None and off == 0:
+                    return number.format(f"(({name}.val.drop {start}).take width.val)")
+                if alloc == "z" and start is None and off == 0:
+                    return number.format(f"{name}.val")
         if number == "(rind.spec.leNat {})":
             length = app(count, "val", 1)
             if length and length[0] in env["prefix_lengths"]:

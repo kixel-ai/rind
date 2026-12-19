@@ -13,6 +13,8 @@
 ["rind","aarch64","bignum_add_p384_spec_generated"]
 ["rind","aarch64","bignum_add_p521_spec_generated"]
 ["rind","aarch64","bignum_cmp_lt_spec_generated"]
+["rind","aarch64","bignum_copy_row_from_table_8n_unchecked_spec_generated"]
+["rind","aarch64","bignum_copy_row_from_table_unchecked_spec_generated"]
 ["rind","aarch64","bignum_demont_p256_spec_generated"]
 ["rind","aarch64","bignum_demont_p384_spec_generated"]
 ["rind","aarch64","bignum_demont_unchecked_spec_generated"]
