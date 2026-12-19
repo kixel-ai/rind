@@ -35,7 +35,7 @@ core::arch::global_asm!(
     vpaddq \u, \u, \u
     vpaddq \u, \a, \a
     vpxor \a, \d, \d
-    vpshufd $0xb1, \d, \d
+    vpshufd $177, \d, \d
     vmovdqa \c, \t
     vpaddq \d, \c, \c
     vpmuludq \d, \t, \u
@@ -65,25 +65,25 @@ core::arch::global_asm!(
 .macro blamka_round_rows
     blamka_g %ymm0,%ymm1,%ymm2,%ymm3,%ymm8,%ymm9
     blamka_g %ymm4,%ymm5,%ymm6,%ymm7,%ymm8,%ymm9
-    vpermq $0x39, %ymm1, %ymm1
-    vpermq $0x4e, %ymm2, %ymm2
-    vpermq $0x93, %ymm3, %ymm3
-    vpermq $0x39, %ymm5, %ymm5
-    vpermq $0x4e, %ymm6, %ymm6
-    vpermq $0x93, %ymm7, %ymm7
+    vpermq $57, %ymm1, %ymm1
+    vpermq $78, %ymm2, %ymm2
+    vpermq $147, %ymm3, %ymm3
+    vpermq $57, %ymm5, %ymm5
+    vpermq $78, %ymm6, %ymm6
+    vpermq $147, %ymm7, %ymm7
     blamka_g %ymm0,%ymm1,%ymm2,%ymm3,%ymm8,%ymm9
     blamka_g %ymm4,%ymm5,%ymm6,%ymm7,%ymm8,%ymm9
-    vpermq $0x93, %ymm1, %ymm1
-    vpermq $0x4e, %ymm2, %ymm2
-    vpermq $0x39, %ymm3, %ymm3
-    vpermq $0x93, %ymm5, %ymm5
-    vpermq $0x4e, %ymm6, %ymm6
-    vpermq $0x39, %ymm7, %ymm7
+    vpermq $147, %ymm1, %ymm1
+    vpermq $78, %ymm2, %ymm2
+    vpermq $57, %ymm3, %ymm3
+    vpermq $147, %ymm5, %ymm5
+    vpermq $78, %ymm6, %ymm6
+    vpermq $57, %ymm7, %ymm7
 .endm
 
 .macro blend_swap x,y,mask,out,t
     vpblendd $\mask, \y, \x, \out
-    vpermq $0xb1, \out, \out
+    vpermq $177, \out, \out
 .endm
 
 .macro blamka_round_columns
