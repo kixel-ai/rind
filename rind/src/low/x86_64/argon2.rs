@@ -3,24 +3,249 @@
 // CC0-1.0.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Argon2's compression function on x86_64: AVX-512F where the CPU has it
-//! (`argon2_avx512`), then AVX2, here, then SSSE3 (`argon2_ssse3`), then the
-//! portable G.
+//! Argon2's compression function on x86_64.
 //!
-//! The AVX2 fill is a port of the Argon2 reference implementation's `blamka-round-opt.h`,
-//! whose layout holds a block's 128 words in 32 vectors
-//! of four: one row's step of P is one call on four vectors, and so is two
-//! columns', after their words are moved into place. It runs adds,
-//! 32-by-32-bit multiplies, xors, shuffles, and blends, none of which take
-//! time that depends on their values.
-
-use core::arch::x86_64::*;
+//! The AVX2 kernel is written as one fixed-schedule assembly routine. It keeps
+//! the 32 vectors of the working block and the pre-permutation value on a
+//! 32-byte-aligned stack, so the Rust side contains no secret-dependent SIMD
+//! code and the ABI boundary is small enough to audit directly.
 
 use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as portable};
 use super::cpu::{HaveAvx2, HaveAvx512ForArgon2, HaveSsse3};
 
-/// Argon2's compression function, as `low::generic::argon2` defines it, on
-/// the fastest code this CPU runs.
+unsafe extern "C" {
+    #[link_name = "rind_argon2_compress_avx2"]
+    fn compress_avx2_asm(
+        dst: *mut [u64; 128],
+        a: *const [u64; 128],
+        b: *const [u64; 128],
+        xor_dst: bool,
+    );
+    #[link_name = "rind_argon2_prefetch"]
+    fn prefetch_asm(block: *const Argon2Block);
+}
+
+core::arch::global_asm!(
+    r#"
+.text
+.macro blamka_g a,b,c,d,t,u
+    vmovdqa \a, \t
+    vpaddq \b, \a, \a
+    vpmuludq \b, \t, \u
+    vpaddq \u, \u, \u
+    vpaddq \u, \a, \a
+    vpxor \a, \d, \d
+    vpshufd $0xb1, \d, \d
+    vmovdqa \c, \t
+    vpaddq \d, \c, \c
+    vpmuludq \d, \t, \u
+    vpaddq \u, \u, \u
+    vpaddq \u, \c, \c
+    vpxor \c, \b, \b
+    vpshufb .Lrot24(%rip), \b, \b
+    vmovdqa \a, \t
+    vpaddq \b, \a, \a
+    vpmuludq \b, \t, \u
+    vpaddq \u, \u, \u
+    vpaddq \u, \a, \a
+    vpxor \a, \d, \d
+    vpshufb .Lrot16(%rip), \d, \d
+    vmovdqa \c, \t
+    vpaddq \d, \c, \c
+    vpmuludq \d, \t, \u
+    vpaddq \u, \u, \u
+    vpaddq \u, \c, \c
+    vpxor \c, \b, \b
+    vmovdqa \b, \t
+    vpaddq \b, \b, \b
+    vpsrlq $63, \t, \t
+    vpxor \t, \b, \b
+.endm
+
+.macro blamka_round_rows
+    blamka_g %ymm0,%ymm1,%ymm2,%ymm3,%ymm8,%ymm9
+    blamka_g %ymm4,%ymm5,%ymm6,%ymm7,%ymm8,%ymm9
+    vpermq $0x39, %ymm1, %ymm1
+    vpermq $0x4e, %ymm2, %ymm2
+    vpermq $0x93, %ymm3, %ymm3
+    vpermq $0x39, %ymm5, %ymm5
+    vpermq $0x4e, %ymm6, %ymm6
+    vpermq $0x93, %ymm7, %ymm7
+    blamka_g %ymm0,%ymm1,%ymm2,%ymm3,%ymm8,%ymm9
+    blamka_g %ymm4,%ymm5,%ymm6,%ymm7,%ymm8,%ymm9
+    vpermq $0x93, %ymm1, %ymm1
+    vpermq $0x4e, %ymm2, %ymm2
+    vpermq $0x39, %ymm3, %ymm3
+    vpermq $0x93, %ymm5, %ymm5
+    vpermq $0x4e, %ymm6, %ymm6
+    vpermq $0x39, %ymm7, %ymm7
+.endm
+
+.macro blend_swap x,y,mask,out,t
+    vpblendd $\mask, \y, \x, \out
+    vpermq $0xb1, \out, \out
+.endm
+
+.macro blamka_round_columns
+    blamka_g %ymm0,%ymm2,%ymm4,%ymm6,%ymm8,%ymm9
+    blamka_g %ymm1,%ymm3,%ymm5,%ymm7,%ymm8,%ymm9
+    vmovdqa %ymm2, %ymm8
+    vmovdqa %ymm3, %ymm9
+    blend_swap %ymm8,%ymm9,0x33,%ymm2,%ymm8
+    blend_swap %ymm8,%ymm9,0xcc,%ymm3,%ymm8
+    vmovdqa %ymm4, %ymm8
+    vmovdqa %ymm5, %ymm4
+    vmovdqa %ymm8, %ymm5
+    vmovdqa %ymm6, %ymm8
+    vmovdqa %ymm7, %ymm9
+    blend_swap %ymm8,%ymm9,0xcc,%ymm6,%ymm8
+    blend_swap %ymm8,%ymm9,0x33,%ymm7,%ymm8
+    blamka_g %ymm0,%ymm2,%ymm4,%ymm6,%ymm8,%ymm9
+    blamka_g %ymm1,%ymm3,%ymm5,%ymm7,%ymm8,%ymm9
+    vmovdqa %ymm2, %ymm8
+    vmovdqa %ymm3, %ymm9
+    blend_swap %ymm8,%ymm9,0xcc,%ymm2,%ymm8
+    blend_swap %ymm8,%ymm9,0x33,%ymm3,%ymm8
+    vmovdqa %ymm4, %ymm8
+    vmovdqa %ymm5, %ymm4
+    vmovdqa %ymm8, %ymm5
+    vmovdqa %ymm6, %ymm8
+    vmovdqa %ymm7, %ymm9
+    blend_swap %ymm8,%ymm9,0x33,%ymm6,%ymm8
+    blend_swap %ymm8,%ymm9,0xcc,%ymm7,%ymm8
+.endm
+
+
+.p2align 4
+.globl rind_argon2_compress_avx2
+rind_argon2_compress_avx2:
+    pushq %rbp
+    movq %rsp, %rbp
+    andq $-32, %rsp
+    subq $2368, %rsp
+    vmovdqa %ymm6, 2048(%rsp)
+    vmovdqa %ymm7, 2080(%rsp)
+    vmovdqa %ymm8, 2112(%rsp)
+    vmovdqa %ymm9, 2144(%rsp)
+    vmovdqa %ymm10, 2176(%rsp)
+    vmovdqa %ymm11, 2208(%rsp)
+    vmovdqa %ymm12, 2240(%rsp)
+    vmovdqa %ymm13, 2272(%rsp)
+    vmovdqa %ymm14, 2304(%rsp)
+    vmovdqa %ymm15, 2336(%rsp)
+
+    # state = a ^ b, and r = state ^ dst when xor_dst is set.
+    xorl %eax, %eax
+.Linit:
+    vmovdqa (%rsi,%rax), %ymm0
+    vpxor (%rdx,%rax), %ymm0, %ymm0
+    vmovdqa %ymm0, (%rsp,%rax)
+    testb %cl, %cl
+    jz .Linit_no_xor
+    vpxor (%rdi,%rax), %ymm0, %ymm0
+.Linit_no_xor:
+    vmovdqa %ymm0, 1024(%rsp,%rax)
+    addq $32, %rax
+    cmpq $1024, %rax
+    jne .Linit
+
+    # P over each pair of rows. Each group is eight contiguous vectors.
+    xorl %eax, %eax
+.Lrows:
+    vmovdqa   0(%rsp,%rax), %ymm0
+    vmovdqa  32(%rsp,%rax), %ymm1
+    vmovdqa  64(%rsp,%rax), %ymm2
+    vmovdqa  96(%rsp,%rax), %ymm3
+    vmovdqa 128(%rsp,%rax), %ymm4
+    vmovdqa 160(%rsp,%rax), %ymm5
+    vmovdqa 192(%rsp,%rax), %ymm6
+    vmovdqa 224(%rsp,%rax), %ymm7
+    blamka_round_rows
+    vmovdqa %ymm0,   0(%rsp,%rax)
+    vmovdqa %ymm1,  32(%rsp,%rax)
+    vmovdqa %ymm2,  64(%rsp,%rax)
+    vmovdqa %ymm3,  96(%rsp,%rax)
+    vmovdqa %ymm4, 128(%rsp,%rax)
+    vmovdqa %ymm5, 160(%rsp,%rax)
+    vmovdqa %ymm6, 192(%rsp,%rax)
+    vmovdqa %ymm7, 224(%rsp,%rax)
+    addq $256, %rax
+    cmpq $1024, %rax
+    jne .Lrows
+
+    # P over each pair of columns. The four groups are strided by four
+    # vectors, so the eight loads below are contiguous in each column pair.
+    xorl %eax, %eax
+.Lcolumns:
+    vmovdqa   0(%rsp,%rax), %ymm0
+    vmovdqa 128(%rsp,%rax), %ymm1
+    vmovdqa 256(%rsp,%rax), %ymm2
+    vmovdqa 384(%rsp,%rax), %ymm3
+    vmovdqa 512(%rsp,%rax), %ymm4
+    vmovdqa 640(%rsp,%rax), %ymm5
+    vmovdqa 768(%rsp,%rax), %ymm6
+    vmovdqa 896(%rsp,%rax), %ymm7
+    blamka_round_columns
+    vmovdqa %ymm0,   0(%rsp,%rax)
+    vmovdqa %ymm1, 128(%rsp,%rax)
+    vmovdqa %ymm2, 256(%rsp,%rax)
+    vmovdqa %ymm3, 384(%rsp,%rax)
+    vmovdqa %ymm4, 512(%rsp,%rax)
+    vmovdqa %ymm5, 640(%rsp,%rax)
+    vmovdqa %ymm6, 768(%rsp,%rax)
+    vmovdqa %ymm7, 896(%rsp,%rax)
+    addq $32, %rax
+    cmpq $128, %rax
+    jne .Lcolumns
+
+    # dst = state ^ r.
+    xorl %eax, %eax
+.Loutput:
+    vmovdqa (%rsp,%rax), %ymm0
+    vpxor 1024(%rsp,%rax), %ymm0, %ymm0
+    vmovdqa %ymm0, (%rdi,%rax)
+    addq $32, %rax
+    cmpq $1024, %rax
+    jne .Loutput
+    vmovdqa 2048(%rsp), %ymm6
+    vmovdqa 2080(%rsp), %ymm7
+    vmovdqa 2112(%rsp), %ymm8
+    vmovdqa 2144(%rsp), %ymm9
+    vmovdqa 2176(%rsp), %ymm10
+    vmovdqa 2208(%rsp), %ymm11
+    vmovdqa 2240(%rsp), %ymm12
+    vmovdqa 2272(%rsp), %ymm13
+    vmovdqa 2304(%rsp), %ymm14
+    vmovdqa 2336(%rsp), %ymm15
+    vzeroupper
+    movq %rbp, %rsp
+    popq %rbp
+    ret
+
+.p2align 5
+.Lrot24:
+.byte 3,4,5,6,7,0,1,2,11,12,13,14,15,8,9,10
+.byte 3,4,5,6,7,0,1,2,11,12,13,14,15,8,9,10
+.Lrot16:
+.byte 2,3,4,5,6,7,0,1,10,11,12,13,14,15,8,9
+.byte 2,3,4,5,6,7,0,1,10,11,12,13,14,15,8,9
+
+.text
+.p2align 4
+.globl rind_argon2_prefetch
+rind_argon2_prefetch:
+    xorl %eax, %eax
+.Lprefetch:
+    prefetcht0 (%rdi,%rax)
+    addq $64, %rax
+    cmpq $1024, %rax
+    jne .Lprefetch
+    ret
+"#,
+    options(att_syntax)
+);
+
+/// Argon2's compression function, as `low::generic::argon2` defines it, on the fastest code this CPU runs.
 #[derive(Clone, Copy)]
 pub(crate) enum Argon2Kernel {
     Avx512(HaveAvx512ForArgon2),
@@ -30,12 +255,6 @@ pub(crate) enum Argon2Kernel {
 }
 
 impl Argon2Kernel {
-    /// The fastest G this CPU runs, picked once so no block checks again.
-    ///
-    /// AVX-512F measured 1.56x and 1.14x AVX2 on a Ryzen 9 9950X (Zen 5) at
-    /// 16 MiB and 64 MiB, and 1.29x and 1.22x on a Xeon 6975P-C (Granite
-    /// Rapids). SSSE3 measured 1.12x to 1.22x the portable G with AVX2
-    /// denied.
     pub(crate) fn new() -> Self {
         if let Some(token) = HaveAvx512ForArgon2::check() {
             Self::Avx512(token)
@@ -48,194 +267,30 @@ impl Argon2Kernel {
         }
     }
 
-    /// Writes G(`x`, `y`) to `out`.
     #[inline(always)]
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         match self {
-            // SAFETY: the token proves AVX-512F
             Self::Avx512(_) => unsafe { super::argon2_avx512::compress(x, y, out) },
-            // SAFETY: the token proves AVX2
-            Self::Avx2(_) => unsafe { compress_avx2(x, y, out) },
-            // SAFETY: the token proves SSSE3
+            Self::Avx2(_) => {
+                let (dst, xor_dst) = match out {
+                    Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), false),
+                    Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), true),
+                };
+                // SAFETY: the dispatch token proves AVX2 and all pointers name full blocks.
+                unsafe {
+                    compress_avx2_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst)
+                };
+            }
             Self::Ssse3(_) => unsafe { super::argon2_ssse3::compress(x, y, out) },
             Self::Portable => portable(x, y, out),
         }
     }
 
-    /// Fetches `block`'s 16 cache lines toward L1, whatever its kernel.
     #[inline(always)]
     pub(in crate::low) fn prefetch(self, block: *const Argon2Block) {
-        for offset in (0..size_of::<Argon2Block>()).step_by(64) {
-            #[allow(
-                unused_unsafe,
-                reason = "`_mm_prefetch` is safe on newer Rust but `unsafe` on the 1.90 MSRV"
-            )]
-            // SAFETY: a prefetch never faults and is not architecturally
-            // visible, whatever the address.
-            unsafe {
-                _mm_prefetch(block.cast::<i8>().wrapping_add(offset), _MM_HINT_T0)
-            };
-        }
+        // SAFETY: prefetch has no architecturally visible result and never faults.
+        unsafe { prefetch_asm(block) };
     }
-}
-
-#[target_feature(enable = "avx2")]
-fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
-    // SAFETY: `i` is below 32, so the 32 bytes read lie in the block, whose
-    // 64-byte alignment aligns them.
-    let load = |block: *const Argon2Block, i: usize| unsafe {
-        _mm256_load_si256(block.cast::<__m256i>().add(i))
-    };
-    let (out, xor) = match out {
-        Argon2Out::Set(out) => (out.as_mut_ptr(), false),
-        Argon2Out::Xor(out) => (core::ptr::from_mut(out), true),
-    };
-
-    // Built without zeroing first: every vector is written before it is read.
-    let mut state: [__m256i; 32] =
-        core::array::from_fn(|i| _mm256_xor_si256(load(x, i), load(y, i)));
-    // Only an `Xor` block is read, and it holds a whole initialized block.
-    #[expect(clippy::indexing_slicing, reason = "from_fn's i < 32 = state.len()")]
-    let r: [__m256i; 32] = core::array::from_fn(|i| match xor {
-        true => _mm256_xor_si256(state[i], load(out, i)),
-        false => state[i],
-    });
-
-    // Each eight vectors hold two rows.
-    for rows in state.as_chunks_mut::<8>().0 {
-        let [a0, b0, c0, d0, a1, b1, c1, d1] = rows.each_mut();
-        round_rows(a0, a1, b0, b1, c0, c1, d0, d1);
-    }
-    for i in 0..4 {
-        let [a0, a1, b0, b1, c0, c1, d0, d1] = columns(&mut state, i);
-        round_columns(a0, a1, b0, b1, c0, c1, d0, d1);
-    }
-
-    for (i, (state, r)) in state.iter().zip(r).enumerate() {
-        let word = _mm256_xor_si256(*state, r);
-        // SAFETY: as `load`, writing.
-        unsafe { _mm256_store_si256(out.cast::<__m256i>().add(i), word) };
-    }
-}
-
-// Columns `2 * i` and `2 * i + 1`: the vector at `i` of each row, in place.
-fn columns(state: &mut [__m256i; 32], i: usize) -> [&mut __m256i; 8] {
-    let mut picked = state.iter_mut().skip(i).step_by(4);
-    core::array::from_fn(|_| {
-        picked
-            .next()
-            .expect("every fourth of 32 vectors from i < 4 is eight")
-    })
-}
-
-// P over two rows: GB down their columns, then their diagonals, which
-// rotating each row's B, C, and D by one, two, and three words lines up.
-#[target_feature(enable = "avx2")]
-#[inline]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Aeneas needs a separate borrow per register"
-)]
-fn round_rows(
-    a0: &mut __m256i,
-    a1: &mut __m256i,
-    b0: &mut __m256i,
-    b1: &mut __m256i,
-    c0: &mut __m256i,
-    c1: &mut __m256i,
-    d0: &mut __m256i,
-    d1: &mut __m256i,
-) {
-    gb(a0, b0, c0, d0);
-    gb(a1, b1, c1, d1);
-    *b0 = _mm256_permute4x64_epi64(*b0, 0b00_11_10_01);
-    *c0 = _mm256_permute4x64_epi64(*c0, 0b01_00_11_10);
-    *d0 = _mm256_permute4x64_epi64(*d0, 0b10_01_00_11);
-    *b1 = _mm256_permute4x64_epi64(*b1, 0b00_11_10_01);
-    *c1 = _mm256_permute4x64_epi64(*c1, 0b01_00_11_10);
-    *d1 = _mm256_permute4x64_epi64(*d1, 0b10_01_00_11);
-    gb(a0, b0, c0, d0);
-    gb(a1, b1, c1, d1);
-    *b0 = _mm256_permute4x64_epi64(*b0, 0b10_01_00_11);
-    *c0 = _mm256_permute4x64_epi64(*c0, 0b01_00_11_10);
-    *d0 = _mm256_permute4x64_epi64(*d0, 0b00_11_10_01);
-    *b1 = _mm256_permute4x64_epi64(*b1, 0b10_01_00_11);
-    *c1 = _mm256_permute4x64_epi64(*c1, 0b01_00_11_10);
-    *d1 = _mm256_permute4x64_epi64(*d1, 0b00_11_10_01);
-}
-
-// P over two columns, each of whose pair of words in a row is half a vector.
-// The diagonals need words from both vectors of each of B and D, which blends
-// gather and a swap of each 128-bit half's words puts in place.
-#[target_feature(enable = "avx2")]
-#[inline]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Aeneas needs a separate borrow per register"
-)]
-fn round_columns(
-    a0: &mut __m256i,
-    a1: &mut __m256i,
-    b0: &mut __m256i,
-    b1: &mut __m256i,
-    c0: &mut __m256i,
-    c1: &mut __m256i,
-    d0: &mut __m256i,
-    d1: &mut __m256i,
-) {
-    let swap = |x: __m256i| _mm256_permute4x64_epi64(x, 0b10_11_00_01);
-    gb(a0, b0, c0, d0);
-    gb(a1, b1, c1, d1);
-    (*b0, *b1) = (
-        swap(_mm256_blend_epi32(*b0, *b1, 0x33)),
-        swap(_mm256_blend_epi32(*b0, *b1, 0xcc)),
-    );
-    core::mem::swap(c0, c1);
-    (*d0, *d1) = (
-        swap(_mm256_blend_epi32(*d0, *d1, 0xcc)),
-        swap(_mm256_blend_epi32(*d0, *d1, 0x33)),
-    );
-    gb(a0, b0, c0, d0);
-    gb(a1, b1, c1, d1);
-    (*b0, *b1) = (
-        swap(_mm256_blend_epi32(*b0, *b1, 0xcc)),
-        swap(_mm256_blend_epi32(*b0, *b1, 0x33)),
-    );
-    core::mem::swap(c0, c1);
-    (*d0, *d1) = (
-        swap(_mm256_blend_epi32(*d0, *d1, 0x33)),
-        swap(_mm256_blend_epi32(*d0, *d1, 0xcc)),
-    );
-}
-
-// RFC 9106's GB on each of four lanes.
-#[target_feature(enable = "avx2")]
-#[inline]
-fn gb(a: &mut __m256i, b: &mut __m256i, c: &mut __m256i, d: &mut __m256i) {
-    let rotr24 = _mm256_setr_epi8(
-        3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14, 15, 8, 9, 10, 3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13,
-        14, 15, 8, 9, 10,
-    );
-    let rotr16 = _mm256_setr_epi8(
-        2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13, 14, 15, 8, 9, 2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12,
-        13, 14, 15, 8, 9,
-    );
-    *a = fbla(*a, *b);
-    *d = _mm256_shuffle_epi32(_mm256_xor_si256(*d, *a), 0b10_11_00_01);
-    *c = fbla(*c, *d);
-    *b = _mm256_shuffle_epi8(_mm256_xor_si256(*b, *c), rotr24);
-    *a = fbla(*a, *b);
-    *d = _mm256_shuffle_epi8(_mm256_xor_si256(*d, *a), rotr16);
-    *c = fbla(*c, *d);
-    let x = _mm256_xor_si256(*b, *c);
-    *b = _mm256_xor_si256(_mm256_srli_epi64(x, 63), _mm256_add_epi64(x, x));
-}
-
-#[target_feature(enable = "avx2")]
-#[inline]
-fn fbla(x: __m256i, y: __m256i) -> __m256i {
-    let product = _mm256_mul_epu32(x, y);
-    _mm256_add_epi64(_mm256_add_epi64(x, y), _mm256_add_epi64(product, product))
 }
 
 #[cfg(test)]
@@ -247,7 +302,13 @@ mod tests {
     #[test]
     fn matches_portable() {
         let Some(_) = HaveAvx2::check() else { return };
-        // SAFETY: AVX2 checked above.
-        assert_matches_portable(|x, y, out| unsafe { compress_avx2(x, y, out) });
+        assert_matches_portable(|x, y, out| {
+            let (dst, xor_dst) = match out {
+                Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), false),
+                Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), true),
+            };
+            // SAFETY: AVX2 was checked above and the test owns complete blocks.
+            unsafe { compress_avx2_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst) };
+        });
     }
 }
