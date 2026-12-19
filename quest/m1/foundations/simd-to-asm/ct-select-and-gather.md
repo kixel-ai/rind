@@ -19,7 +19,7 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds x86_64 Lean ISA semantics for `✓`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 Lean ISA semantics for `✓`
 
-## x86_64 slice status
+## Waiting
 
 The x86_64 slice is complete. P-256, P-384, and P-521 point selection and the RSA fixed-window gather now call s2n-bignum's audited `bignum_copy_row_from_table` routine. The x86 Lean contracts use the vendored row-copy theorem, and the former x86 SIMD hand models are retired.
 
