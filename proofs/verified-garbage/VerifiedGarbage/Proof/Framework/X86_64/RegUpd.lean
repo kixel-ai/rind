@@ -81,6 +81,15 @@ theorem zf_arithFlags {w : Nat} (x : BitVec w) (c o : Bool) :
 theorem cf_arithFlags {w : Nat} (x : BitVec w) (c o : Bool) :
     (arithFlags s x c o).cf = some c := rfl
 
+/-! ## `xor d, d`
+
+It zeroes `d`, as `mov d, 0` does, and sets the flags. `simp` rewrites with
+`↓execAlu32_xor_self` before it unfolds `execAlu32`. -/
+
+theorem execAlu32_xor_self (d : Reg) :
+    execAlu32 .xor d (.reg d) s = some ((arithFlags s (0#32) false false).setReg32 d 0#32) := by
+  simp only [execAlu32, readSrc32, Option.bind_some, BitVec.xor_self]
+
 /-! ## `setXmm` and `setV` -/
 
 theorem xmm_setXmm_self (r : XReg) (v : BitVec 128) : (s.setXmm r v).xmm r = v := by

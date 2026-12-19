@@ -2,6 +2,8 @@
 
 //! `abi`'s armv7 registers and trampoline.
 
+use alloc::{string::String, vec::Vec};
+
 use super::{Convention, STATE, Word, canary, compare, offset_of};
 use crate::low::arm::cpu::HaveNeon;
 

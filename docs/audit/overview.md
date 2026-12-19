@@ -94,7 +94,7 @@ Outside the model:
 ## Provenance
 
 rind began as a copy of [Graviola](https://github.com/ctz/graviola) and no
-longer tracks it. [ALGORITHMS.md's Sources table](../../ALGORITHMS.md#sources)
+longer tracks it. [ALGORITHMS.md's Sources section](../../ALGORITHMS.md#sources)
 names every source of rind's code, Graviola and rind itself among them, and
 says what rind takes from each, under which license, and what of it is
 formally verified. Each file under `rind/src` names its license in an SPDX
@@ -107,34 +107,30 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc | `3368c472b359` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
-| BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
-| OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
+| BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
+| BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
+| OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
-| pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
+| pyca/verified-garbage | `c692639e134f` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
 | fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |
-| mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
-| s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
+| mlkem-native | `e03f864b922a` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
+| s2n-bignum | `aa59eba476b9` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
-| ACVP-Server | `975de31eb83d` | `admin/sync-acvp` | test vectors |
-| aws-lc | `d313cb9ce001` | `admin/sync-vectors` | test vectors |
-| BoringSSL | `a003590712db` | `admin/sync-vectors` | test vectors |
-| Wycheproof | `65ca494727a5` | `admin/sync-vectors` | test vectors |
+| ACVP-Server | `c719d09ba78c` | `admin/sync-acvp` | test vectors |
+| aws-lc | `aadfbaa4c5d9` | `admin/sync-vectors` | test vectors |
+| BoringSSL | `a6b31b98e6b8` | `admin/sync-vectors` | test vectors |
+| Wycheproof | `c0cfeee06548` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
-| RFC 9380 | `664b13592116` | `admin/sync-vectors` | hash-to-curve test vectors |
-| blind-rsa-signatures | `910a4d905ba2` | `admin/sync-vectors` | RFC 9474 test vectors |
-| RFC 9497 | `5d7d94c8dc75` | `admin/sync-vectors` | OPRF test vectors |
-| RFC 9591 | `127452b93acb` | `admin/sync-vectors` | FROST test vectors |
-| RFC 9807 | `78597fc81b79` | `admin/sync-vectors` | OPAQUE test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
-| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, ristretto255, and ECVRF's and FROST's edwards25519 arithmetic on armv7 and the portable backend |
+| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519 and Ed25519 arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the random source: the operating system's by default |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
@@ -199,10 +195,14 @@ establishes, and what it does not:
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
-  replayed on every tier and against the portable backend. The ECVRF, OPRF,
-  and blind RSA targets compare rind with itself, so they find panics and
-  hangs, not wrong answers. Coverage does not measure what fuzzing reaches.
+  replayed on every tier and against the portable backend. Coverage does
+  not measure what fuzzing reaches.
   [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
+- **Lean spec fuzzing** runs the compiled specs and rind on the same
+  generated cases, independently of assembly that rind shares with
+  aws-lc-rs. A disagreement can expose a bug in either implementation.
+  The weekly job runs the native x86_64 backend and checks results and
+  refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
 - **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
   included) runs the unit tests under valgrind, failing on a branch or address
   that depends on a marked secret. It sees only the paths the tests take,
@@ -218,11 +218,11 @@ establishes, and what it does not:
   AVX-512, or aarch64's crypto extension and SHA3, it
   does not run on armv7, and its lifter misses a secret branch whose two
   sides are empty.
-- **`admin/ct-vartime`**, in the nightly `just ci --all`, scans the release builds of every
+- **`admin/ct-vartime`**, in the nightly check, scans the release builds of every
   Linux target rind builds, and `thumbv6m-none-eabi`, for divisions and
   floating point, against an allowlist of public operands; on `thumbv6m`
   it also reads the 64-bit multiply routine
-  ([TESTING.md](TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
+  ([TESTING.md](../../TESTING.md#running-the-tools) has each row). On the x86_64 backend it also fails on a
   multiply whose timing depends on MXCSR that an export reaches on a path
   that has not entered `rind::low::Mcdt`, the mitigation, or has left it; on
   32-bit x86 and the portable backend,
@@ -230,33 +230,66 @@ establishes, and what it does not:
   run in constant time, and on x86 it refuses `vsha512*`.
 - **s2n-bignum's `_SAFE` theorems** prove the routines
   [ALGORITHMS.md](../../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
-  constant time for every input, variable-time instructions included, but
-  not the Rust that calls them.
+  constant time under their hypotheses, except for the `_VARIABLE_TIME`
+  rejection samplers, whose theorems prove only memory bounds. The theorems
+  do not cover the Rust callers.
+- **Post-quantum assembly** on the hot x86_64 and aarch64 tiers has
+  constant-time proofs for every assembly routine used by ML-KEM, ML-DSA,
+  X-Wing and SHA-3 except those variable-time samplers. Where the `_SAFE`
+  theorems are absent or require disjoint
+  inputs that rind allows to overlap, verified-garbage's or rind's Lean
+  proofs cover the branch and memory-address traces. Inferring constant
+  time from the traces requires data-independent instruction timing.
+  [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
+  of the Rust wrappers by primitive.
 - **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
   hardware, and times nothing else: rind runs no dudect, whose noise on
   shared runners outweighed what the constant-time checks above leave.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
-  proofs in [`proofs/`](../../proofs/README.md), checked nightly by `admin/prove`.
+  proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
+  declarations in a fresh kernel and checks their transitive axioms. It and
+  the ArmPilot replay check every `bv_decide` LRAT certificate of `Rind` and
+  `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
+  regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
+  but its LRAT checker does not
+  ([`bv_decide` certificates](../../proofs/README.md#bv_decide-certificates)). Weekly,
+  nanoda independently checks Rind roots outside the VG registration audits
+  and their importers. Con-leche also checks each export that uses only
+  standard Lean axioms.
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
   `benchmarks/verified.toml`, marks the operations whose whole computation a
-  proof covers. Lean's proofs are about Charon and Aeneas's translation of
+  proof covers. [Release Rust proofs](../../proofs/README.md#release-rust)
+  check the output and branch and address traces of the 32-byte conditional
+  copy and ML-KEM message decoding, including its inlined select, on Linux
+  x86_64 and aarch64. Coverage ends at the standalone release symbols.
+  Copies inlined elsewhere in the crate are outside the proof.
+  The proofs use the shared ISA models and check stack and
+  callee-saved register restoration. They assume ELF binding, linking,
+  and the ABI. The [calibration](../../proofs/README.md#calibration)
+  measured 9.94 s wall time and 2,133,672 KiB peak RSS with warm imports
+  for 89 lines of programs and 885 lines of Lean proofs. The source proofs use
+  Charon and Aeneas's translation of
   the Rust and rest on hand models of what the Rust quotes and on
   restatements of the imported proofs as axioms, which
   [the trust base](../../proofs/README.md#trust-base) lists; libcrux's Rust is
   compiled from HACL\*'s verified C by an unverified step.
-- **Zeroing**: `rind/tests/zeroing.rs` drops each value holding a secret and
-  fails on any byte left nonzero, and `rind/tests/heap_scratch.rs` fails on a
+- **Zeroing**: `rind-tests/tests/zeroing.rs` drops each value holding a secret and
+  fails on any byte left nonzero, and `rind-tests/tests/heap_scratch.rs` fails on a
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
-  itself and the heap blocks it frees.
+  itself and the heap blocks it frees. [Release ELF proofs](../../proofs/README.md#release-drop-glue)
+  cover one optimized Linux x86_64 and aarch64 instantiation (aborting
+  panics, no LTO) of
+  `drop_in_place` for `agreement::PrivateKey`, `agreement::SharedSecret`,
+  `hmac::Key` and `ed25519::KeyPair`, including field drops and padding.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
   valgrind cannot run, since AddressSanitizer, nightly in `sanitizers`, does not
   instrument assembly.
-- **Calling convention**: `low::abi` calls every assembly routine through a
+- **Calling convention**: In `abi-check`, `low::abi` calls every assembly routine through a
   trampoline that fails when a register its ABI preserves, the stack
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what
@@ -264,6 +297,16 @@ establishes, and what it does not:
 - **Miri**, weekly, runs the portable backend's unit tests on x86_64,
   big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
   no assembly, and skips the slow tests `sh/miri.sh` lists.
+- **Kani**, daily in `kani` on x86_64 Linux, model-checks the `#[kani::proof]`
+  harnesses beside the ASN.1 reader, PKCS#1, PKCS#8, SEC 1, SPKI, the
+  RSA, X25519, X448, Ed25519, Ed448, HPKE, and ECDSA key loaders, ECDSA's
+  DER signatures, and the ML-KEM and X-Wing ciphertexts HPKE takes, on the
+  portable backend:
+  no panic, overflow, or out-of-bounds index on any input up to each
+  harness's stated bound, which stops short of the curve and RSA arithmetic.
+  Planted bugs check that it catches each kind. Bounded, it supplements the
+  Lean `PanicFree` theorems, which stay the requirement, and proves nothing
+  past its bounds.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
@@ -292,7 +335,7 @@ Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as RSAZ, the exponentiation's
-  `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
+  `bn_power5` and `bn_powerx5`, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
   `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
@@ -309,13 +352,21 @@ Hand-written arithmetic no proof covers, by where it came from:
   shown in Lean to be FIPS 197's equivalent inverse cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
-  routine. rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
+  routine. For the Linux aarch64 fallback, [NeonModel](../../proofs/Rind/Aarch64/NeonModel.lean)
+  quotes the VPAES and NEON GHASH wrappers. [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
+  relates the modeled results to the assembly stores. The proofs trust
+  the wrappers to pass the modeled pointers and lengths. CTR takes a
+  block count, while CBC and GHASH take byte counts.
+  rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too, through the trusted
-  restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that
-  the wrappers meet the proofs' `Pre` is the point to read. Its
-  copies of aws-lc's x86_64 seal and open are proven constant-time but not
-  correct, and aws-lc-rs's originals check them. Its copies of BoringSSL's AVX2
+  `admin/apple-bytes` checks Apple's build holds too. Read the `ManualLinked.aead`
+  constructor in `Rind/Aarch64/Abi.lean` against the Rust entry layout
+  and returned bytes. The wrapper theorems apply `aapcs64_call` to
+  `seal_correct` and `open_correct` within Rust's object bounds. Its
+  copies of aws-lc's x86_64 seal and open have functional and constant-time
+  proofs for SSE4.1 and AVX2. Compare `ManualLinked.aead` in `Rind/X86_64/Abi.lean`
+  with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
+  check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
   the Linux build's bytes, which `admin/apple-bytes` also checks in Apple's build.
   The trusted restatements `avx2_update_spec` and `avx512_update_spec`
@@ -324,49 +375,34 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
-- **rind's own**, which ALGORITHMS.md marks ⚡, such as its parts of P-384 and
-  P-521, x86_64 SHA-256, and the portable RSA multiplication but its Montgomery
-  products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
+- **rind's own** unverified code includes parts of portable P-384 and
+  P-521, and portable RSA multiplication except for its
+  Montgomery products on 64-bit limbs and, as the MCU translation runs them,
+  on 32-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; curve25519-dalek's AVX2 backend, for edwards25519's constant-time
-  multiplication on x86_64 without ADX and on Zen 3 (`proofs/` proves the
-  port's multi-scalar multiplication, which Ed25519 verification runs there
-  and on Coffee Lake U0); and aws-lc's
-  constant-time SSE2 AES and integer GHASH. armv7's no-NEON ports of the
-  integer AES and GHASH have functional proofs in Lean but still lack a
+  proofs; curve25519-dalek's AVX2 backend, whose multi-scalar
+  multiplication Ed25519 verification runs on x86_64 without ADX, on Zen 3,
+  and on Coffee Lake U0 (`proofs/` proves the port); and aws-lc's
+  constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
+  armv7's no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **curve25519-dalek's serial backend**, ristretto255 and ECVRF's and
-  FROST's edwards25519 arithmetic on armv7 and the portable backend, and
-  X25519 and Ed25519 on the portable backend; armv7's
-  X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
-  earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
-  restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
-  and armv7's Ed25519, whose proof covers every armv7 CPU, earns its ✓. Nothing
-  checks that the portable backend's 64-bit build is the code those proofs
-  are about. On both, ristretto255's differential test compares dalek with
-  itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
-  reference in `rind/src/test/reference.rs` checks it.
+- **curve25519-dalek's serial backend**, X25519 and Ed25519 on armv7 and the portable backend.
+  rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
+  Beneficial AI Foundation's Lean proofs for X25519 and Ed25519 on armv7
+  and the portable backend. The [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean)
+  uses those X25519 contracts with portable ML-KEM-768, SHAKE256 and SHA3-256
+  for key generation, encapsulation and decapsulation. rind compares the translated definitions with
+  the crates.io release at both word widths. A HOL Light proof covers
+  armv7's NEON ladder.
 
-Primitives whose reference is weak: ECVRF, OPRF, VOPRF, blind RSA, SPAKE2+,
-FROST, OPAQUE, and HPKE have no aws-lc-rs counterpart, so their differential
-tests and fuzz targets compare with other Rust crates, HPKE's fuzz target with
-rustls's aws-lc-rs provider: `akd_core` and `vrf-rfc9381` for ECVRF, `voprf`,
-`blind-rsa-signatures`, `pakery-spake2plus` for RFC 9383's SPAKE2+ suite only
-(Matter's differs in its key schedule, which its vectors check), the Zcash
-Foundation's `frost-*`, which share no code with rind on x86_64 and aarch64,
-and `opaque-ke`. Where such a crate runs rind's own arithmetic, as `voprf`'s
-group operations do on armv7 and the portable backend, only the textbook
-reference in `rind/src/test/reference.rs` checks it. The OPAQUE fuzz target
-runs rind's client with the identity function in place of Argon2id, as the
-shipped suites' 2 GiB makes a call take seconds (`rind::opaque::fuzzing_suite`,
-built only under `cfg(fuzzing)`), so its Argon2id is checked by
-`high::opaque::tests::matches_opaque_ke`'s small one and the Argon2id row's
-own fuzz target.
+Primitives whose reference is weak: HPKE has no aws-lc-rs counterpart, so its
+differential tests compare with `hpke-rs`, another Rust crate, and its fuzz
+target with rustls's aws-lc-rs provider and `hpke-rs`.
 
 Constant time is checked by no tool on:
 
@@ -401,10 +437,8 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
-| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
-| `rind/src/mid` | a test's call into aws-lc | test code |
-| `rind/src/high/opaque` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
-| `rind/src/test.rs` | a test helper | `SAFETY:` comments |
+| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 <!-- admin/audit unsafe: end -->
 

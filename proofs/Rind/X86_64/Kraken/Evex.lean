@@ -1,0 +1,176 @@
+module
+public import Rind.X86_64.Kraken.Vex
+
+/-!
+# Unmasked EVEX.512 forms Kraken models
+
+VG applies each 512-bit operation to the four 128-bit lanes of the
+register. Kraken applies it to the whole register.
+-/
+
+@[expose] public section
+namespace Rind.X86_64.Ground
+
+open VG.X86_64 (VReg)
+
+/-- An EVEX register in Kraken's numbering. -/
+def vreg : VReg → RegMm
+  | .lo r => vec r
+  | .hi r => high r
+
+variable {s : Cpu} {k : MachineData}
+
+theorem Related.readVy (h : Related s k) (r : VReg) :
+    k.zmms.get (.ymm (vreg r)) = s.vy r := by
+  cases r with
+  | lo r => exact h.readY r
+  | hi r =>
+    change BitVec.extractLsb' 0 256 (k.zmms.get512 (high r)) = _
+    rw [h.upper]
+    change BitVec.extractLsb' 0 256 (s.zmmHiH r ++ s.ymmH r) = s.ymmH r
+    exact BitVec.extractLsb'_append_eq_right
+
+set_option exponentiation.threshold 512 in
+theorem Related.setVy (h : Related s k) (r : VReg) (v : BitVec 256) :
+    Related (s.setVy r v) (k.setAvxReg (.ymm (vreg r)) v) := by
+  cases r with
+  | lo r =>
+    have w := h.writeV r (v.extractLsb' 0 128) (v.extractLsb' 128 128) .l256
+    dsimp only at w
+    rw [BitVec.extractLsb'_append_extractLsb'] at w
+    exact w
+  | hi r =>
+    have low (a : Xmm) (v : BitVec 512) :
+        (k.zmms.set512 (high r) v).get512 (vec a) = k.zmms.get512 (vec a) := by
+      cases r <;> cases a <;> rfl
+    have upper (a : VG.X86_64.HReg) (v : BitVec 512) :
+        (k.zmms.set512 (high r) v).get512 (high a) =
+          if a = r then v else k.zmms.get512 (high a) := by
+      cases r <;> cases a <;> rfl
+    refine { h with zmm := fun a => ?_, upper := fun a => ?_ }
+    · change (k.zmms.set512 (high r) _).get512 (vec a) = _
+      rw [low, h.zmm]
+      rfl
+    · change (k.zmms.set512 (high r) _).get512 (high a) = _
+      rw [upper, h.upper]
+      simp only [VG.X86_64.State.setVy]
+      split
+      · exact BitVec.setWidth_eq_append (by decide)
+      · rfl
+
+theorem vmovdqa64 (d r : VReg) : Refines (.eop (.vmovdqa64 d r))
+    (.avx .W64 .W256 (.vmovdqa (.avx (.ymm (vreg d))) (.avx (.ymm (vreg r))))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> cases r <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readVy]
+  exact ⟨trivial, rfl, rfl, h.setVy d _⟩
+
+abbrev z (r : Xmm) := AvxReg.zmm (vec r)
+
+/-- A 512-bit value from its four 128-bit lanes, lowest first. -/
+abbrev quad (l0 l1 l2 l3 : BitVec 128) : BitVec 512 := (l3 ++ l2) ++ (l1 ++ l0)
+
+variable {s : Cpu} {k : MachineData}
+
+theorem Related.readZ (h : Related s k) (r : Xmm) : k.zmms.get (z r) = s.zmm r := by
+  simp [RegZmms.get, AvxReg.base, h.zmm, BitVec.take]
+
+theorem zmm_quad (s : Cpu) (r : Xmm) :
+    s.zmm r = quad (s.zlane r 0) (s.zlane r 1) (s.zlane r 2) (s.zlane r 3) := by
+  simp only [VG.X86_64.State.zmm, VG.X86_64.State.ymm, VG.X86_64.State.zlane,
+    VG.X86_64.State.lane, ↓reduceIte, Nat.reduceLT, Nat.reduceSub, Nat.reduceMul, Nat.one_ne_zero, quad]
+  rw [BitVec.extractLsb'_append_extractLsb' (w := 128) (len := 128)]
+
+theorem quad_extract (v : BitVec 512) :
+    quad (v.extractLsb' 0 128) (v.extractLsb' 128 128) (v.extractLsb' 256 128)
+      (v.extractLsb' 384 128) = v := by
+  rw [quad, BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide)]
+  simp
+
+theorem Related.setZ (h : Related s k) (r : Xmm) (l0 l1 l2 l3 : BitVec 128) :
+    Related (s.setZ r l0 l1 l2 l3) (k.setAvxReg (z r) (quad l0 l1 l2 l3)) := by
+  have low (a : Xmm) (v : BitVec 512) :
+      (k.zmms.set512 (vec r) v).get512 (vec a) =
+        if a = r then v else k.zmms.get512 (vec a) := by
+    cases r <;> cases a <;> rfl
+  have upper (a : VG.X86_64.HReg) (v : BitVec 512) :
+      (k.zmms.set512 (vec r) v).get512 (high a) = k.zmms.get512 (high a) := by
+    cases r <;> cases a <;> rfl
+  refine { h with zmm := fun a => ?_, upper := fun a => ?_ }
+  · change (k.zmms.set512 (vec r) _).get512 (vec a) = _
+    simp only [low, h.zmm, VG.X86_64.State.zmm, VG.X86_64.State.ymm, VG.X86_64.State.setZ]
+    split <;> rfl
+  · change (k.zmms.set512 (vec r) _).get512 (high a) = _
+    simp only [upper, h.upper, VG.X86_64.State.setZ]
+
+theorem quad_packed {lw : LaneWidth} (op : BitVec lw.bits → BitVec lw.bits → BitVec lw.bits)
+    (h₁ : lw.bits < AvxWidth.W512.bits) (h₂ : lw.bits < AvxWidth.W256.bits)
+    (h₃ : lw.bits < AvxWidth.W128.bits) (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 128) :
+    BitVec.packedBinOp lw op (quad a0 a1 a2 a3) (quad b0 b1 b2 b3) h₁ =
+      quad (BitVec.packedBinOp lw op a0 b0 h₃) (BitVec.packedBinOp lw op a1 b1 h₃)
+        (BitVec.packedBinOp lw op a2 b2 h₃) (BitVec.packedBinOp lw op a3 b3 h₃) := by
+  have half := packed_append (sw := .W512) (sw' := .W256) rfl op h₁ h₂
+    (a3 ++ a2) (a1 ++ a0) (b3 ++ b2) (b1 ++ b0)
+  have hi := packed_append (sw := .W256) (sw' := .W128) rfl op h₂ h₃ a3 a2 b3 b2
+  have lo := packed_append (sw := .W256) (sw' := .W128) rfl op h₂ h₃ a1 a0 b1 b0
+  simp only [BitVec.cast_eq] at half hi lo
+  rw [half, hi, lo]
+
+theorem quad_shuffle (a0 a1 a2 a3 m0 m1 m2 m3 : BitVec 128) :
+    (quad a0 a1 a2 a3).shuffleBytes (quad m0 m1 m2 m3) =
+      quad (a0.shuffleBytes m0) (a1.shuffleBytes m1) (a2.shuffleBytes m2) (a3.shuffleBytes m3) := by
+  rw [quad, quad, shuffle_append _ _ _ _ rfl, shuffle_append _ _ _ _ rfl,
+    shuffle_append _ _ _ _ rfl]
+
+theorem quad_ternary (a0 a1 a2 a3 b0 b1 b2 b3 c0 c1 c2 c3 : BitVec 128) (imm : BitVec 8) :
+    BitVec.ternaryLogic (quad a0 a1 a2 a3) (quad b0 b1 b2 b3) (quad c0 c1 c2 c3) imm =
+      quad (BitVec.ternaryLogic a0 b0 c0 imm) (BitVec.ternaryLogic a1 b1 c1 imm)
+        (BitVec.ternaryLogic a2 b2 c2 imm) (BitVec.ternaryLogic a3 b3 c3 imm) := by
+  rw [quad, quad, quad, ternary_append, ternary_append, ternary_append]
+
+/-- `vpaddd zmm, zmm, zmm` (EVEX.512.66.0F.W0 FE). -/
+theorem zpaddd (d a b : Xmm) : Refines (.zop (.zbin .vpaddd d a b))
+    (.avx .W64 .W512 (.vpaddd (.avx (z d)) (.avx (z a)) (.avx (z b)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readZ, zmm_quad]
+  rw [quad_packed _ _ (by decide) (by decide), packedAdd, packedAdd, packedAdd, packedAdd]
+  exact ⟨trivial, rfl, rfl, h.setZ d _ _ _ _⟩
+
+/-- `vpshufb zmm, zmm, zmm` (EVEX.512.66.0F38.WIG 00, AVX512BW). -/
+theorem zpshufb (d a b : Xmm) : Refines (.zop (.zbin .vpshufb d a b))
+    (.avx .W64 .W512 (.vpshufb (.avx (z d)) (.avx (z a)) (.avx (z b)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readZ, zmm_quad, quad_shuffle, shuffledBytes]
+  exact ⟨trivial, rfl, rfl, h.setZ d _ _ _ _⟩
+
+/-- `vpternlogd zmm, zmm, zmm, imm8` (EVEX.512.66.0F3A.W0 25). -/
+theorem zpternlogd (d a b : Xmm) (n : BitVec 8) : Refines (.zop (.vpternlogd d a b n))
+    (.avx .W64 .W512 (.vpternlogd (.avx (z d)) (.avx (z a)) (.avx (z b)) (imm8 n))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.ZOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readZ, zmm_quad, imm8_bits, quad_ternary, ternlog_eq]
+  exact ⟨trivial, rfl, rfl, h.setZ d _ _ _ _⟩
+
+end Rind.X86_64.Ground

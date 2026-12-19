@@ -3,8 +3,8 @@
 // Originally from cifra
 
 //! ChaCha20. pyca/verified-garbage's SVE2 and NEON routines, imported by
-//! `admin/import-vg`, at the lengths where they took less time than rind's
-//! NEON code (see `cipher`); elsewhere, rind's NEON code, four blocks at a
+//! `admin/import-vg`, at the lengths selected in `cipher`.
+//! Elsewhere, rind's NEON code, four blocks at a
 //! time, then cifra's one block at a time in general-purpose registers;
 //! HACL*'s rounds in its place took 1.07x its time at 32 bytes on Neoverse
 //! N2. Both of VG's routines set up a 768-byte streaming state, which loses
@@ -14,9 +14,9 @@
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
-//! cosimulates. `proofs/Rind/Aarch64/VgChaCha20.lean` restates VG's theorems
-//! as axioms and proves the bytes `cipher` writes from them where it runs
-//! VG's routines, and `proofs/Rind/Aarch64/ChaCha20Neon.lean` proves rind's
+//! cosimulates. `proofs/Rind/Aarch64/VgChaCha20.lean` carries VG's theorems
+//! to these wrappers through the shared `aapcs64_call` rule and proves the
+//! bytes `cipher` writes from them where it runs VG's routines, and `proofs/Rind/Aarch64/ChaCha20Neon.lean` proves rind's
 //! code against RFC 8439 through Aeneas, the NEON code over models of the
 //! intrinsics it calls that `admin/neon-vectors.rs` tests against the CPU, so
 //! `cipher` is proven at every length.
@@ -78,16 +78,13 @@ impl ChaCha20 {
     /// The 32-bit counter must not pass 2^32 - 1, which callers rule out
     /// with `mid::chacha20::check_counter`.
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
-        // VG's routines run at the lengths where they took less time than
-        // rind's code at VG `7768cb5e`, in an interleaved sweep of every
-        // length to 2112 bytes: its SVE2 routine where it did on a Neoverse
-        // N2 (0.53-0.997 of rind's time; up to 2.3x slower below 192 bytes,
-        // 1.22x from 256 to 383, and 1.02x from 416 to 447), and its NEON routine where it did on
-        // both an Apple M5 Pro and the N2 with SVE2 unused (0.57-0.998; on
-        // the N2 up to 2.3x slower below 512 bytes and 1.07x between the
-        // ranges).
+        // On Neoverse N2, VG's SVE2 code lost by up to 2.3x below 192
+        // bytes and 1.22x at 256..=383. Keep 416..=447 in the second
+        // range: at most 2% slower on N2 and 28–29% faster on V3.
+        // Without SVE2, keep the ranges where VG won on both Apple M5
+        // Pro and N2. It lost by up to 7% between them on N2.
         match (self.sve2, buffer.len()) {
-            (Some(_), 192..=255 | 384..=415 | 448..)
+            (Some(_), 192..=255 | 384..)
             | (None, 512..=543 | 640..=655 | 704..=815 | 896..=927 | 960..) => {
                 cipher_vg(self.sve2, &self.key, &self.counter_nonce, buffer)
             }
@@ -622,7 +619,7 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_chacha20() {
-        use crate::low::aarch64::ct_qemu;
+        use crate::low::ct_qemu;
 
         let sve2 = HaveSve2::check().expect("SVE2");
         let seed = ct_qemu::seed().to_le_bytes();

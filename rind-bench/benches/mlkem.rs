@@ -1,4 +1,6 @@
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -14,6 +16,9 @@ mod ossl {
     use openssl::pkey::{HasPrivate, HasPublic, PKey, Private};
     use openssl::pkey_ctx::PkeyCtx;
 
+    use super::ossl_evp;
+
+    pub const PUBLIC_KEY_LEN: usize = 1184;
     pub const CIPHERTEXT_LEN: usize = 1088;
     pub const SECRET_LEN: usize = 32;
 
@@ -27,18 +32,9 @@ mod ossl {
         );
     }
 
-    pub fn keygen() -> PKey<Private> {
-        unsafe {
-            let ctx = openssl_sys::EVP_PKEY_CTX_new_from_name(
-                ptr::null_mut(),
-                c"ML-KEM-768".as_ptr(),
-                ptr::null(),
-            );
-            assert!(!ctx.is_null());
-            let mut ctx = PkeyCtx::<()>::from_ptr(ctx);
-            ctx.keygen_init().unwrap();
-            ctx.keygen().unwrap()
-        }
+    pub fn keygen_ctx() -> ossl_evp::Keygen {
+        require();
+        ossl_evp::Keygen::new(c"ML-KEM-768")
     }
 
     pub fn encaps<T: HasPublic>(key: &PKey<T>) -> ([u8; CIPHERTEXT_LEN], [u8; SECRET_LEN]) {
@@ -48,11 +44,11 @@ mod ossl {
         let mut ciphertext_len = ciphertext.len();
         let mut secret_len = secret.len();
         unsafe {
-            assert_eq!(
+            ossl_evp::check(
                 openssl_sys::EVP_PKEY_encapsulate_init(ctx.as_ptr(), ptr::null()),
-                1
+                "EVP_PKEY_encapsulate_init",
             );
-            assert_eq!(
+            ossl_evp::check(
                 openssl_sys::EVP_PKEY_encapsulate(
                     ctx.as_ptr(),
                     ciphertext.as_mut_ptr(),
@@ -60,7 +56,7 @@ mod ossl {
                     secret.as_mut_ptr(),
                     &mut secret_len,
                 ),
-                1
+                "EVP_PKEY_encapsulate",
             );
         }
         assert_eq!(ciphertext_len, CIPHERTEXT_LEN);
@@ -68,16 +64,65 @@ mod ossl {
         (ciphertext, secret)
     }
 
+    /// A pre-initialized `EVP_PKEY_CTX` for repeated ML-KEM-768 decapsulation.
+    pub struct DecapsCtx {
+        _key: PKey<Private>,
+        ctx: *mut openssl_sys::EVP_PKEY_CTX,
+    }
+
+    impl DecapsCtx {
+        pub fn new(key: PKey<Private>) -> Self {
+            unsafe {
+                let ctx = ossl_evp::check_ptr(
+                    openssl_sys::EVP_PKEY_CTX_new(key.as_ptr(), ptr::null_mut()),
+                    "EVP_PKEY_CTX_new",
+                );
+                ossl_evp::check(
+                    openssl_sys::EVP_PKEY_decapsulate_init(ctx, ptr::null()),
+                    "EVP_PKEY_decapsulate_init",
+                );
+                Self { _key: key, ctx }
+            }
+        }
+
+        pub fn decaps(&mut self, ciphertext: &[u8]) -> [u8; SECRET_LEN] {
+            let mut secret = [0u8; SECRET_LEN];
+            let mut secret_len = secret.len();
+            unsafe {
+                ossl_evp::check(
+                    openssl_sys::EVP_PKEY_decapsulate(
+                        self.ctx,
+                        secret.as_mut_ptr(),
+                        &mut secret_len,
+                        ciphertext.as_ptr(),
+                        ciphertext.len(),
+                    ),
+                    "EVP_PKEY_decapsulate",
+                );
+            }
+            assert_eq!(secret_len, SECRET_LEN);
+            secret
+        }
+    }
+
+    impl Drop for DecapsCtx {
+        fn drop(&mut self) {
+            unsafe {
+                openssl_sys::EVP_PKEY_CTX_free(self.ctx);
+            }
+        }
+    }
+
     pub fn decaps<T: HasPrivate>(key: &PKey<T>, ciphertext: &[u8]) -> [u8; SECRET_LEN] {
         let ctx = PkeyCtx::new(key).unwrap();
         let mut secret = [0u8; SECRET_LEN];
         let mut secret_len = secret.len();
         unsafe {
-            assert_eq!(
+            ossl_evp::check(
                 openssl_sys::EVP_PKEY_decapsulate_init(ctx.as_ptr(), ptr::null()),
-                1
+                "EVP_PKEY_decapsulate_init",
             );
-            assert_eq!(
+            ossl_evp::check(
                 openssl_sys::EVP_PKEY_decapsulate(
                     ctx.as_ptr(),
                     secret.as_mut_ptr(),
@@ -85,7 +130,7 @@ mod ossl {
                     ciphertext.as_ptr(),
                     ciphertext.len(),
                 ),
-                1
+                "EVP_PKEY_decapsulate",
             );
         }
         assert_eq!(secret_len, SECRET_LEN);
@@ -213,7 +258,7 @@ macro_rules! encaps_rows {
 /// A set's decapsulation against aws-lc-rs, libcrux, and rind, decoding the
 /// encoded ciphertext each time.
 macro_rules! decaps_rows {
-    ($set:ident, $aws:ident, $libcrux:ident, $private:ident, $ciphertext:ident) => {
+    ($set:ident, $aws:ident, $libcrux:ident, $private:ident, $ciphertext:ident $(, before = $before:ident)?) => {
         fn aws_pair() -> (aws_lc_rs::kem::DecapsulationKey, Vec<u8>) {
             use aws_lc_rs::kem;
             let decaps = kem::DecapsulationKey::generate(&kem::$aws).unwrap();
@@ -221,7 +266,7 @@ macro_rules! decaps_rows {
             (decaps, ciphertext.as_ref().to_vec())
         }
 
-        #[bench(setup = aws_pair)]
+        #[bench(setup = aws_pair $(, before = $before)?)]
         fn aws_lc_rs((decaps, ciphertext): &(aws_lc_rs::kem::DecapsulationKey, Vec<u8>)) {
             let ciphertext = aws_lc_rs::kem::Ciphertext::from(ciphertext.as_slice());
             black_box(decaps.decapsulate(ciphertext).unwrap());
@@ -239,7 +284,7 @@ macro_rules! decaps_rows {
             (decaps, ciphertext.as_slice().to_vec())
         }
 
-        #[bench(setup = libcrux_pair)]
+        #[bench(setup = libcrux_pair $(, before = $before)?)]
         fn libcrux_ml_kem((decaps, ciphertext): &(libcrux_ml_kem::$libcrux::$private, Vec<u8>)) {
             use libcrux_ml_kem::$libcrux;
             let ciphertext = $libcrux::$ciphertext::try_from(ciphertext.as_slice()).unwrap();
@@ -256,7 +301,7 @@ macro_rules! decaps_rows {
             Dit::hold((decaps, ciphertext))
         }
 
-        #[bench(setup = rind_pair)]
+        #[bench(setup = rind_pair $(, before = $before)?)]
         fn rind(
             pair: &Dit<(
                 rind::kem::DecapsulationKey<rind::kem::$set>,
@@ -340,10 +385,23 @@ mod mlkem768_keygen {
     keygen_rows!(MlKem768, ML_KEM_768, mlkem768);
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = ossl::require)]
-    fn openssl(_: &()) {
-        let decaps = ossl::keygen();
-        black_box(decaps.raw_public_key().unwrap());
+    fn openssl_keygen() -> ossl_evp::Keygen {
+        let mut keygen = ossl::keygen_ctx();
+        let decaps = keygen.generate();
+        let pub_bytes = ossl_evp::raw_public_key::<{ ossl::PUBLIC_KEY_LEN }, _>(&decaps);
+        let rind_pub = rind::kem::EncapsulationKey::<rind::kem::MlKem768>::new(&pub_bytes).unwrap();
+        let (ct, expected) = rind_pub.encapsulate().unwrap();
+        assert_eq!(ossl::decaps(&decaps, ct.as_ref()), expected.as_ref());
+        keygen
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_keygen)]
+    fn openssl(keygen: &mut ossl_evp::Keygen) {
+        let decaps = keygen.generate();
+        black_box(ossl_evp::raw_public_key::<{ ossl::PUBLIC_KEY_LEN }, _>(
+            &decaps,
+        ));
     }
 
     #[bench]
@@ -374,14 +432,24 @@ mod mlkem768_encaps {
     encaps_rows!(MlKem768, ML_KEM_768, mlkem768, MlKem768PublicKey);
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> Vec<u8> {
+    fn openssl_key() -> [u8; ossl::PUBLIC_KEY_LEN] {
+        use openssl::pkey::{KeyType, PKey};
         ossl::require();
-        ossl::keygen().raw_public_key().unwrap()
+        let rind_decaps = rind::kem::DecapsulationKey::<rind::kem::MlKem768>::generate().unwrap();
+        let encaps_bytes: [u8; ossl::PUBLIC_KEY_LEN] =
+            rind_decaps.public_key().as_ref().try_into().unwrap();
+        let ossl_pub =
+            PKey::public_key_from_raw_bytes_ex(None, KeyType::ML_KEM_768, None, &encaps_bytes)
+                .unwrap();
+        let (ct, secret) = ossl::encaps(&ossl_pub);
+        let ct = rind::kem::Ciphertext::<rind::kem::MlKem768>::new(&ct).unwrap();
+        assert_eq!(rind_decaps.decapsulate(&ct).as_ref(), &secret);
+        encaps_bytes
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(setup = openssl_key)]
-    fn openssl(encaps_bytes: &[u8]) {
+    fn openssl(encaps_bytes: &[u8; ossl::PUBLIC_KEY_LEN]) {
         use openssl::pkey::{KeyType, PKey};
         let encaps =
             PKey::public_key_from_raw_bytes_ex(None, KeyType::ML_KEM_768, None, encaps_bytes)
@@ -431,6 +499,7 @@ mod mlkem768_encaps {
 
 // client second operation
 mod mlkem768_decaps {
+    use rind_bench_common::per_call;
     use swole::bench;
 
     use super::*;
@@ -440,29 +509,28 @@ mod mlkem768_decaps {
         ML_KEM_768,
         mlkem768,
         MlKem768PrivateKey,
-        MlKem768Ciphertext
+        MlKem768Ciphertext,
+        before = per_call
     );
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_pair() -> (
-        openssl::pkey::PKey<openssl::pkey::Private>,
-        [u8; ossl::CIPHERTEXT_LEN],
-    ) {
-        ossl::require();
-        let decaps = ossl::keygen();
-        let (ciphertext, _secret) = ossl::encaps(&decaps);
-        (decaps, ciphertext)
+    fn openssl_pair() -> (ossl::DecapsCtx, [u8; ossl::CIPHERTEXT_LEN]) {
+        let mut keygen = ossl::keygen_ctx();
+        let decaps = keygen.generate();
+        let pub_bytes = ossl_evp::raw_public_key::<{ ossl::PUBLIC_KEY_LEN }, _>(&decaps);
+        let rind_pub = rind::kem::EncapsulationKey::<rind::kem::MlKem768>::new(&pub_bytes).unwrap();
+        let (ct, expected) = rind_pub.encapsulate().unwrap();
+        let ciphertext: [u8; ossl::CIPHERTEXT_LEN] = ct.as_ref().try_into().unwrap();
+        let mut ctx = ossl::DecapsCtx::new(decaps);
+        assert_eq!(ctx.decaps(&ciphertext), expected.as_ref());
+        assert_eq!(ctx.decaps(&ciphertext), expected.as_ref());
+        (ctx, ciphertext)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_pair)]
-    fn openssl(
-        (decaps, ciphertext): &(
-            openssl::pkey::PKey<openssl::pkey::Private>,
-            [u8; ossl::CIPHERTEXT_LEN],
-        ),
-    ) {
-        black_box(ossl::decaps(decaps, ciphertext));
+    #[bench(setup = openssl_pair, before = per_call)]
+    fn openssl((ctx, ciphertext): &mut (ossl::DecapsCtx, [u8; ossl::CIPHERTEXT_LEN])) {
+        black_box(ctx.decaps(ciphertext));
     }
 
     fn rustcrypto_pair() -> (ml_kem::ml_kem_768::DecapsulationKey, Vec<u8>) {
@@ -472,7 +540,7 @@ mod mlkem768_decaps {
         (decaps, ciphertext.as_slice().to_vec())
     }
 
-    #[bench(setup = rustcrypto_pair)]
+    #[bench(setup = rustcrypto_pair, before = per_call)]
     fn rustcrypto((decaps, ciphertext): &(ml_kem::ml_kem_768::DecapsulationKey, Vec<u8>)) {
         use ml_kem::Decapsulate;
         black_box(decaps.decapsulate_slice(ciphertext).unwrap());
@@ -485,7 +553,7 @@ mod mlkem768_decaps {
         (decaps, ciphertext)
     }
 
-    #[bench(setup = vg_pair)]
+    #[bench(setup = vg_pair, before = per_call)]
     fn verified_garbage(
         (decaps, ciphertext): &(verified_garbage::mlkem768::DecapsulationKey768, [u8; 1088]),
     ) {
@@ -524,11 +592,11 @@ mod mlkem768_combined {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = ossl::require)]
-    fn openssl(_: &()) {
+    #[bench(setup = ossl::keygen_ctx)]
+    fn openssl(keygen: &mut ossl_evp::Keygen) {
         use openssl::pkey::{KeyType, PKey};
-        let decaps = ossl::keygen();
-        let encaps_encoded = decaps.raw_public_key().unwrap();
+        let decaps = keygen.generate();
+        let encaps_encoded = ossl_evp::raw_public_key::<{ ossl::PUBLIC_KEY_LEN }, _>(&decaps);
         let encaps =
             PKey::public_key_from_raw_bytes_ex(None, KeyType::ML_KEM_768, None, &encaps_encoded)
                 .unwrap();

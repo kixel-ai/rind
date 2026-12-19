@@ -2043,4 +2043,74 @@ mod tests {
             check::<MlDsa87>();
         }
     }
+
+    // The portable backend's ML-DSA on loongarch64, which valgrind has no
+    // port for, for `admin/ct-qemu`. Signing rejects attempts by their
+    // secret-dependent norms, which FIPS 204 lets it reveal, so the runs'
+    // traces part at the first verdict they differ on: this traces the
+    // constant-time steps instead. Recomputing a public key from a private
+    // key fixed but for its secret vectors, which the other run takes from
+    // another key, so the key checks out in one run and not the other: its
+    // `rho`, and so the public matrix the key expands, stays fixed. Then an
+    // attempt's arithmetic on its secret mask, up to the norm check, which
+    // runs but whose verdict is left unread.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_mldsa() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>() {
+            let (key, _) = KeyPair::<P>::from_seed(&[0x5a; SEED_LEN]);
+            let mut sk = key.secret_key().clone();
+            // Built in both runs, so each lays out the heap alike.
+            let seed = ct_qemu::seed().to_le_bytes();
+            let (other, _) = KeyPair::<P>::from_seed(&core::array::from_fn(|i| seed[i % 8]));
+            if !ct_qemu::extreme() {
+                sk.as_mut()[SK_S..].copy_from_slice(&other.secret_key().as_ref()[SK_S..]);
+            }
+            let rho_prime: [u8; 64] = ct_qemu::bytes();
+            let c = sample_in_ball::<P>(&[7; 64][..P::CTILDE_LEN]);
+
+            let mut pk = P::PublicKey::zeroed();
+            let mut expanded = Polys::new(secret_expansion_len::<P>());
+            ct_qemu::traced(|| {
+                public_key_from_secret::<P>(sk.as_ref(), pk.as_mut(), expanded.polys_mut())
+            });
+
+            let (k, l) = (P::K, P::L);
+            let expanded = expanded.polys();
+            let mut scratch = [Poly::ZERO; 2 * MAX_L + 1];
+            let mut packed = [0u8; 640];
+            let norm = ct_qemu::traced(|| {
+                let (y, rest) = scratch.split_at_mut(MAX_L);
+                let (y_hat, tmp) = rest.split_at_mut(MAX_L);
+                let tmp = &mut tmp[0];
+                expand_mask::<P>(&rho_prime, 0, y);
+                let mut norm = 0;
+                for i in 0..l {
+                    y_hat[i] = y[i];
+                    low::mldsa_ntt(&mut y_hat[i]);
+                    low::mldsa_pointwise(tmp, &c, &expanded[k * l + i]);
+                    low::mldsa_intt(tmp);
+                    add(tmp, &y[i]);
+                    low::mldsa_reduce(tmp);
+                    norm |= low::mldsa_chknorm(tmp, const { P::GAMMA1 - P::BETA } as u64);
+                    pack_z::<P>(&mut packed[..P::Z_PACKED], tmp);
+                }
+                let (mut w1, mut w0) = (Poly::ZERO, Poly::ZERO);
+                low::mldsa_pointwise_acc(&mut w0, &expanded[..l], &y_hat[..l]);
+                low::mldsa_intt(&mut w0);
+                low::mldsa_caddq(&mut w0);
+                decompose::<P>(&mut w1, &mut w0);
+                pack_w1::<P>(&mut packed[..P::W1_PACKED], &w1);
+                norm
+            });
+            core::hint::black_box((norm, packed));
+        }
+
+        check::<MlDsa44>();
+        check::<MlDsa65>();
+        check::<MlDsa87>();
+    }
 }

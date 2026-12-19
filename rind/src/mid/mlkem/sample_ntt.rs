@@ -117,8 +117,10 @@ fn sample_ntt_8x(rho: &[u8; 32], transposed: bool, out: &mut [Poly]) {
     }
 }
 
-/// [`sample_poly_ntt_4x`] of eight polynomials, on the eight-way sampler where the
-/// CPU has it, which hands back the tails, and otherwise four at a time.
+/// [`sample_poly_ntt_4x`] of eight polynomials: on the fused eight-way
+/// AVX-512 sampler where the CPU has it (which hands back the tails),
+/// squeezing eight SHAKE128 sponges together before rejection sampling where
+/// the CPU has AVX-512 F+VL without VBMI/VBMI2, and otherwise four at a time.
 #[cfg(rind_backend = "x86_64")]
 #[expect(
     clippy::indexing_slicing,
@@ -137,12 +139,20 @@ fn sample_poly_ntt_8x(inputs: &[[u8; 40]; 8], outputs: &mut [Poly; 8]) {
             }
         }
         None => {
-            let inputs: (&[[u8; 40]; 4], &[[u8; 40]; 4]) = (
-                inputs[..4].try_into().unwrap(),
-                inputs[4..].try_into().unwrap(),
-            );
-            sample_poly_ntt_4x(inputs.0, (&mut outputs[..4]).try_into().unwrap());
-            sample_poly_ntt_4x(inputs.1, (&mut outputs[4..]).try_into().unwrap());
+            if low::mlkem_sample_8x_keccak() {
+                let mut samples = [[0; sha3::SHAKE_128_R_BYTES * 3]; 8];
+                let mut tail_sponges = sha3::shake128_8x_squeeze(inputs, &mut samples);
+                for poly in 0..8 {
+                    sample_from(&samples[poly], &mut tail_sponges[poly], &mut outputs[poly]);
+                }
+            } else {
+                let inputs: (&[[u8; 40]; 4], &[[u8; 40]; 4]) = (
+                    inputs[..4].try_into().unwrap(),
+                    inputs[4..].try_into().unwrap(),
+                );
+                sample_poly_ntt_4x(inputs.0, (&mut outputs[..4]).try_into().unwrap());
+                sample_poly_ntt_4x(inputs.1, (&mut outputs[4..]).try_into().unwrap());
+            }
         }
     }
 }
@@ -161,7 +171,7 @@ fn sample_poly_ntt_4x(inputs: &[[u8; 40]; 4], outputs: &mut [Poly; 4]) {
 
 /// Sample and unpack row `row` of ML-KEM-768's matrix, sharing its
 /// permutations with keygen's two remaining noise samples of `seed`.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(super) fn keygen_row_noise(
     rho: &[u8; 32],
     row: u8,
@@ -177,7 +187,7 @@ pub(super) fn keygen_row_noise(
 
 /// Sample and unpack row `row` of ML-KEM-768's matrix, sharing its
 /// permutations with `hash` absorbing `blocks` of the public key.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(super) fn keygen_row_hash(
     rho: &[u8; 32],
     row: u8,
@@ -192,7 +202,7 @@ pub(super) fn keygen_row_hash(
 }
 
 /// The SHAKE128 inputs of row `row` of ML-KEM-768's matrix.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 fn keygen_inputs(rho: &[u8; 32], row: u8) -> [[u8; 40]; 3] {
     [
         shake_input(rho, false, row, 0),
@@ -203,7 +213,7 @@ fn keygen_inputs(rho: &[u8; 32], row: u8) -> [[u8; 40]; 3] {
 
 /// Sample each of a keygen row's polynomials from its sponge's first three
 /// blocks, `samples`, and its tail, then unpack it.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[expect(
     clippy::indexing_slicing,
     reason = "col is below the length of each three-element array"

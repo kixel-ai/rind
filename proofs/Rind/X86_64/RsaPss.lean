@@ -114,7 +114,8 @@ def Mgf1Inv (H : List Byte → List Byte) (L : Nat) (seed : List Byte) (out o : 
       if p < c.val * L then (out.val[p]!).bv ^^^ (mgfStream H seed c.val)[p]! else (out.val[p]!).bv
 
 theorem mgf1_xor_loop_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
-    (hL : 0 < L) (seed : Slice U8) (hseed : seed.length + 4 ≤ max) (h_len : Usize) (hh : h_len.val = L)
+    (hL : 0 < L) (seed : Slice U8) (hseed : seed.length + 4 ≤ max) /- armv7: (hs32 : seed.length < 2 ^ 32) -/
+    (h_len : Usize) (hh : h_len.val = L)
     (out : Slice U8) (hout : out.length ≤ 1024) (o : Slice U8) (c : U32) (done : Usize)
     (hinv : Mgf1Inv H L (bv seed.val) out o c done) :
     high.pkcs1.mgf1_xor_loop0 inst seed h_len o c done ⦃ o' =>
@@ -136,11 +137,11 @@ theorem mgf1_xor_loop_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
       have hlt' : dx.val < out.length := by scalar_tac
       have hdc : dx.val = cx.val * L := by omega
       step with hnew as ⟨ctx, hctx⟩
-      step with hs.update [] ctx seed hctx (by simp; omega) as ⟨ctx1, hctx1⟩
+      step with hs.update [] ctx seed hctx (by simp; omega) /- armv7: (by omega) -/ as ⟨ctx1, hctx1⟩
       step as ⟨a, ha⟩
       step as ⟨sa, hsa⟩
       have hsal : sa.length = 4 := by simp [Slice.length, hsa, ha]
-      step with hs.update _ ctx1 sa hctx1 (by simp [hsal]; omega) as ⟨ctx2, hctx2⟩
+      step with hs.update _ ctx1 sa hctx1 (by simp [hsal]; omega) /- armv7: (by omega) -/ as ⟨ctx2, hctx2⟩
       step with hs.finish _ ctx2 hctx2 (by simp [hsal]; omega) as ⟨d, hdl, hdv⟩
       step with digest_as_ref_spec d as ⟨term, htl, htv⟩
       rw [hdl] at htl
@@ -202,13 +203,14 @@ theorem mgfStream_agree (H : List Byte → List Byte) (L : Nat) (hH : ∀ m, (H 
 
 /-- MGF1: `mgf1_xor` XORs MGF1's output, as long as `out`, into it. -/
 theorem mgf1_xor_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
-    (hL : 0 < L) (seed : Slice U8) (hseed : seed.length + 4 ≤ max) (h_len : Usize) (hh : h_len.val = L)
+    (hL : 0 < L) (seed : Slice U8) (hseed : seed.length + 4 ≤ max) /- armv7: (hs32 : seed.length < 2 ^ 32) -/
+    (h_len : Usize) (hh : h_len.val = L)
     (out : Slice U8) (hout : out.length ≤ 1024) :
     high.pkcs1.mgf1_xor inst seed h_len out ⦃ o => o.length = out.length ∧
       bv o.val = List.zipWith (· ^^^ ·) (bv out.val) (mgf1 H L (bv seed.val) out.length) ⦄ := by
   have hHL := hs.out.2.2.2.2
   unfold high.pkcs1.mgf1_xor
-  step with mgf1_xor_loop_spec hs hnew hL seed hseed h_len hh out hout out 0#u32 0#usize
+  step with mgf1_xor_loop_spec hs hnew hL seed hseed /- armv7: hs32 -/ h_len hh out hout out 0#u32 0#usize
     ⟨by simp, rfl, fun p hp => by simp⟩ as ⟨o, c', hc', hol, ho⟩
   refine ⟨hol, ?_⟩
   have hc''L : out.length ≤ (out.length + L - 1) / L * L := by
@@ -524,7 +526,7 @@ theorem verify_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
       · rename_i hz
         have hz' : i9.val < 2 ^ (8 - i1.val) := by
           rw [← hmask]; simpa using hz
-        step with mgf1_xor_spec hs hnew hL h (by omega) m_hash.len hmn md (by omega) as ⟨md1, hmd1l, hmd1v⟩
+        step with mgf1_xor_spec hs hnew hL h (by omega) /- armv7: (by omega) -/ m_hash.len hmn md (by omega) as ⟨md1, hmd1l, hmd1v⟩
         step as ⟨i12, hi12⟩
         step as ⟨i13, hi13⟩
         step as ⟨u, back2, hu, hback2⟩
@@ -652,11 +654,12 @@ theorem verify_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
                   show s1.val.length = 8; rw [hs1v, List.length_replicate]
                 have hsaltL : salt.length = salt.val.length := rfl
                 have hmhL : m_hash.length = m_hash.val.length := rfl
-                step with hs.update [] ctx s1 hctx (by simp only [List.length_nil]; omega) as ⟨ctx1, hctx1⟩
-                step with hs.update _ ctx1 m_hash hctx1 (by simp only [List.nil_append, hs1v, List.length_replicate]; omega)
+                step with hs.update [] ctx s1 hctx (by simp only [List.length_nil]; omega) /- armv7: (by omega) -/ as ⟨ctx1, hctx1⟩
+                step with hs.update _ ctx1 m_hash hctx1 (by simp only [List.nil_append, hs1v, List.length_replicate]; omega) /- armv7: (by omega) -/
                   as ⟨ctx2, hctx2⟩
                 step with hs.update _ ctx2 salt hctx2
-                  (by simp only [List.nil_append, List.length_append, hs1v, List.length_replicate]; omega) as ⟨ctx3, hctx3⟩
+                  (by simp only [List.nil_append, List.length_append, hs1v, List.length_replicate]; omega)
+                  /- armv7: (by omega) -/ as ⟨ctx3, hctx3⟩
                 step with hs.finish _ ctx3 hctx3
                   (by simp only [List.nil_append, List.length_append, hs1v, List.length_replicate]; omega) as ⟨d, hdl, hdv⟩
                 step with digest_ct_equal_spec hheld d h as ⟨b, hb⟩
@@ -909,13 +912,13 @@ for `None`, with any. -/
 theorem verify_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) (hheld : low.entry.Entry.assert_held = ok ())
     (key : high.rsa.VerifyingKey) (hinv : PubKeyInv key) (hP : MontProducts key.nInt.used.val) (hifma : IfmaCheckReturns)
-    (salt : Option high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ max) :
+    (salt : Option high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ max) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.rsa.VerifyingKey._verify_pss inst key salt signature message ⦃ r =>
       r = .Ok () ↔ RsassaPss (wordsNat (lowWords key.nInt key.nInt.used)) key.e.val H L (bv message.val)
         (bv signature.val)
         (salt.map (pssSaltLen (((wordsNat (lowWords key.nInt key.nInt.used)).size - 1 + 7) / 8) L)) ⦄ := by
   unfold high.rsa.VerifyingKey._verify_pss
-  step with hs.hash_spec message hm as ⟨d, _, hdv⟩
+  step with hs.hash_spec message hm /- armv7: hm32 -/ as ⟨d, _, hdv⟩
   step with digest_as_ref_spec d as ⟨sh, _, hshv⟩
   exact verify_pss_digest_spec hs hnew hL hmax hheld key hinv hP hifma salt signature sh _ (by rw [hshv, hdv])
 
@@ -951,7 +954,7 @@ theorem sha512_ctx_new_spec :
 /-- RSASSA-PSS-VERIFY with SHA-256 and MGF1 with SHA-256. -/
 theorem verify_pss_sha256_spec (h : Runs) (hb : Sha256Blocks) (key : high.rsa.VerifyingKey)
     (hinv : PubKeyInv key) (hP : MontProducts key.nInt.used.val) (hifma : IfmaCheckReturns) (salt : Option high.rsa.PssSalt)
-    (signature message : Slice U8) (hm : message.length ≤ maxInput) :
+    (signature message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.rsa.VerifyingKey.verify_pss_sha256 key salt signature message ⦃ r =>
       r = .Ok () ↔ RsassaPss (wordsNat (lowWords key.nInt key.nInt.used)) key.e.val sha256.hash 32
         (bv message.val) (bv signature.val)
@@ -959,12 +962,12 @@ theorem verify_pss_sha256_spec (h : Runs) (hb : Sha256Blocks) (key : high.rsa.Ve
   unfold high.rsa.VerifyingKey.verify_pss_sha256
   step with new_public_spec h
   exact verify_pss_core_spec (sha256_hashSpec hb) sha256_ctx_new_spec (by decide) maxInput_ge hb.held key
-    hinv hP hifma salt signature message hm
+    hinv hP hifma salt signature message hm /- armv7: hm32 -/
 
 /-- RSASSA-PSS-VERIFY with SHA-384 and MGF1 with SHA-384. -/
 theorem verify_pss_sha384_spec (h : Runs) (hs : RunsSha512) (key : high.rsa.VerifyingKey)
     (hinv : PubKeyInv key) (hP : MontProducts key.nInt.used.val) (hifma : IfmaCheckReturns) (salt : Option high.rsa.PssSalt)
-    (signature message : Slice U8) (hm : message.length ≤ maxInput) :
+    (signature message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.rsa.VerifyingKey.verify_pss_sha384 key salt signature message ⦃ r =>
       r = .Ok () ↔ RsassaPss (wordsNat (lowWords key.nInt key.nInt.used)) key.e.val sha384Bytes 48
         (bv message.val) (bv signature.val)
@@ -972,12 +975,12 @@ theorem verify_pss_sha384_spec (h : Runs) (hs : RunsSha512) (key : high.rsa.Veri
   unfold high.rsa.VerifyingKey.verify_pss_sha384
   step with new_public_spec h
   exact verify_pss_core_spec (sha384_hashSpec hs) sha384_ctx_new_spec (by decide) maxInput_ge hs.held key
-    hinv hP hifma salt signature message hm
+    hinv hP hifma salt signature message hm /- armv7: hm32 -/
 
 /-- RSASSA-PSS-VERIFY with SHA-512 and MGF1 with SHA-512. -/
 theorem verify_pss_sha512_spec (h : Runs) (hs : RunsSha512) (key : high.rsa.VerifyingKey)
     (hinv : PubKeyInv key) (hP : MontProducts key.nInt.used.val) (hifma : IfmaCheckReturns) (salt : Option high.rsa.PssSalt)
-    (signature message : Slice U8) (hm : message.length ≤ maxInput) :
+    (signature message : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.rsa.VerifyingKey.verify_pss_sha512 key salt signature message ⦃ r =>
       r = .Ok () ↔ RsassaPss (wordsNat (lowWords key.nInt key.nInt.used)) key.e.val sha512Bytes 64
         (bv message.val) (bv signature.val)
@@ -985,6 +988,6 @@ theorem verify_pss_sha512_spec (h : Runs) (hs : RunsSha512) (key : high.rsa.Veri
   unfold high.rsa.VerifyingKey.verify_pss_sha512
   step with new_public_spec h
   exact verify_pss_core_spec (sha512_hashSpec hs) sha512_ctx_new_spec (by decide) maxInput_ge hs.held key
-    hinv hP hifma salt signature message hm
+    hinv hP hifma salt signature message hm /- armv7: hm32 -/
 
 end rind.x86_64

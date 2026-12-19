@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Sha3.X86_64
+public import VerifiedGarbage.Impl.Scrub.X86_64
 
 /-!
 # The SHA-3 sponge: x86-64 implementation
@@ -22,8 +23,9 @@ bytes of a partial block XORed into it as they arrive (see
   byte at a time likewise, permuting it whenever a block has been used up
   and more output is needed, and returns the position after them.
 
-The permutation is called (`vg_keccak_f1600`, `Impl.Sha3.X86_64.permute`)
-with the first 512 bytes of `scratch` as its scratch space. It preserves
+The permutation is called (`Callee`: `vg_keccak_f1600`,
+`Impl.Sha3.X86_64.permute`, or another implementation of it, with the same
+interface; the functions are named with its suffix) with the first 512 bytes of `scratch` as its scratch space. It preserves
 `rbx, rbp, r12–r15`, so `absorb` and `squeeze` keep their variables there
 across it (`rbx` = `state`, `r15` = `scratch`), and save their caller's
 values of those registers in `scratch[512..560)`. The call stores its return
@@ -37,6 +39,24 @@ namespace VG.Impl.Sha3.X86_64.Stream
 
 open VG.X86_64
 open VG.Impl.Sha3.X86_64 (at_ permute)
+
+/-- An implementation of the permutation, `permute(state = rdi, scratch =
+rsi)`, which preserves `rdi`, `rsi` and the registers the calling convention
+does, and the suffix of the functions that call it. -/
+structure Callee where
+  name : String
+  code : Prog isa
+  suffix : String
+  /-- The vector registers it writes: what a function that calls it clears
+  before returning (`Impl.Scrub.X86_64.VecLevel`). -/
+  vec : Impl.Scrub.X86_64.VecLevel
+
+/-- `vg_keccak_f1600`, in general registers. -/
+def Callee.scalar : Callee where
+  name := "vg_keccak_f1600"
+  code := permute
+  suffix := ""
+  vec := .sse
 
 /-- The callee-saved registers, and where they are saved in `scratch`. -/
 def saved : List (Reg × Nat) :=
@@ -56,9 +76,9 @@ are copied back from `rdi` and `rsi`, which the permutation returns
 unchanged, only for the constant-time analysis, which tracks which registers
 hold the base address of a region through registers but not through
 memory.) -/
-def permuteAt : Prog isa :=
+def permuteAt (c : Callee) : Prog isa :=
   .seq (.block [.mov .rdi (.reg .rbx), .mov .rsi (.reg .r15)])
-    (.seq (.call "vg_keccak_f1600" permute) (.block [.mov .rbx (.reg .rdi), .mov .r15 (.reg .rsi)]))
+    (.seq (.call c.name c.code) (.block [.mov .rbx (.reg .rdi), .mov .r15 (.reg .rsi)]))
 
 /-! ## `absorb`
 
@@ -83,27 +103,27 @@ def absorbByte : List Instr :=
     .store8 stByte .rax, .alu .add .r13 (.imm 1), .alu .add .r12 (.imm 1),
     .alu .sub .r14 (.imm 1), .alu .cmp .r12 (.reg .rbp)]
 
-def absorbBody : Prog isa :=
+def absorbBody (c : Callee) : Prog isa :=
   .seq (.block wordTest)
   (.seq (.ite .e (.block absorbWord) (.block absorbByte))
-    (.seq (.ite .e (.seq (.block [.mov32 .r12 (.imm 0)]) permuteAt) (.block []))
+    (.seq (.ite .e (.seq (.block [.alu32 .xor .r12 (.reg .r12)]) (permuteAt c)) (.block []))
       (.block [.alu .test .r14 (.reg .r14)])))
 
-def absorb : Prog isa :=
+def absorbWith (c : Callee) : Prog isa :=
   .seq (.block (save .r9 ++ ([.mov .rbx (.reg .rdi), .mov .rbp (.reg .rsi), .mov .r12 (.reg .rdx),
       .mov .r13 (.reg .rcx), .mov .r14 (.reg .r8), .mov .r15 (.reg .r9), .alu .test .r14 (.reg .r14)] : List Instr)))
-  (.seq (.ite .e (.block []) (.loop absorbBody .ne))
+  (.seq (.ite .e (.block []) (.loop (absorbBody c) .ne))
     (.block (.mov .rax (.reg .r12) :: restore)))
 
 /-! ## `pad` -/
 
-def pad : Prog isa :=
+def padWith (c : Callee) : Prog isa :=
   .seq (.block [.movzx8 .rax { base := .rdi, index := some .rdx, scale := 1 },
       .alu .xor .rax (.reg .rcx), .store8 { base := .rdi, index := some .rdx, scale := 1 } .rax,
       .movzx8 .rax { base := .rdi, index := some .rsi, scale := 1, disp := -1 },
       .alu .xor .rax (.imm 0x80), .store8 { base := .rdi, index := some .rsi, scale := 1, disp := -1 } .rax,
       .mov .rsi (.reg .r8)])
-    (.call "vg_keccak_f1600" permute)
+    (.call c.name c.code)
 
 /-! ## `squeeze`
 
@@ -120,15 +140,29 @@ def squeezeByte : List Instr :=
   [.movzx8 .rax stByte, .store8 { base := .r13 } .rax, .alu .add .r13 (.imm 1),
     .alu .add .r12 (.imm 1), .alu .sub .r14 (.imm 1)]
 
-def squeezeBody : Prog isa :=
+def squeezeBody (c : Callee) : Prog isa :=
   .seq (.block [.alu .cmp .r12 (.reg .rbp)])
-  (.seq (.ite .e (.seq (.block [.mov32 .r12 (.imm 0)]) permuteAt) (.block []))
+  (.seq (.ite .e (.seq (.block [.alu32 .xor .r12 (.reg .r12)]) (permuteAt c)) (.block []))
     (.seq (.block wordTest) (.ite .e (.block squeezeWord) (.block squeezeByte))))
 
-def squeeze : Prog isa :=
+def squeezeWith (c : Callee) : Prog isa :=
   .seq (.block (save .r9 ++ ([.mov .rbx (.reg .rdi), .mov .rbp (.reg .rsi), .mov .r12 (.reg .rdx),
       .mov .r13 (.reg .rcx), .mov .r14 (.reg .r8), .mov .r15 (.reg .r9), .alu .test .r14 (.reg .r14)] : List Instr)))
-  (.seq (.ite .e (.block []) (.loop squeezeBody .ne))
+  (.seq (.ite .e (.block []) (.loop (squeezeBody c) .ne))
     (.block (.mov .rax (.reg .r12) :: restore)))
+
+/-! ## With `vg_keccak_f1600` -/
+
+abbrev absorb : Prog isa := absorbWith .scalar
+abbrev pad : Prog isa := padWith .scalar
+abbrev squeeze : Prog isa := squeezeWith .scalar
+
+/-! ## Calls
+
+The calls of the sponge's functions with `c`, named with its suffix. -/
+
+abbrev absorbCall (c : Callee) : Prog isa := .call ("vg_keccak_absorb_scratch" ++ c.suffix) (absorbWith c)
+abbrev padCall (c : Callee) : Prog isa := .call ("vg_keccak_pad_scratch" ++ c.suffix) (padWith c)
+abbrev squeezeCall (c : Callee) : Prog isa := .call ("vg_keccak_squeeze_scratch" ++ c.suffix) (squeezeWith c)
 
 end VG.Impl.Sha3.X86_64.Stream

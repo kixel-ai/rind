@@ -4,11 +4,11 @@ public import Mathlib.Data.Nat.Size
 @[expose] public section
 
 /-!
-# RSA signatures
+# RSA signatures and OAEP
 
-RFC 8017's RSASSA-PKCS1-v1_5 and RSASSA-PSS signing and verification over
-any hash, transliterated from its sections 4, 5.2, 8, 9, and B.2.1, with its
-signature primitive by the CRT, from section 5.2.1. A hash is a
+RFC 8017's RSASSA-PKCS1-v1_5 and RSASSA-PSS signing and verification, and
+RSAES-OAEP encryption and decryption, over any hash, transliterated from its
+sections 4, 5, 7.1, 8, 9, and B.2.1, with the private operations by the CRT. A hash is a
 function of the message's octets, as `Rind.HashSpec` defines SHA-1 and
 SHA-256, and the other proofs SHA-384 and SHA-512. The RFC bounds each
 hash's input, which the theorems that use these state.
@@ -165,5 +165,74 @@ def rsassaPssVerify (n e : Nat) (H : List Byte → List Byte) (hLen : Nat) (M S 
   let emLen := (modBits - 1 + 7) / 8
   S.length = octetLen n ∧ ∃ m, rsavp1 n e (os2ip S) = some m ∧
     ∃ EM, i2osp m emLen = some EM ∧ emsaPssVerify H hLen M EM (modBits - 1) sLen
+
+/-- EME-OAEP encoding, section 7.1.1, step 2, with MGF1 over the same hash
+and the seed given, as randomness is outside a functional spec: `EM`, of
+`k` octets, or `none` ("message too long", step 1b) where `M` is longer than
+`k - 2hLen - 2`, or `k` is under `2hLen + 2`, which leaves no room for it.
+Step 1a's label limit is the caller's. -/
+def emeOaepEncode (H : List Byte → List Byte) (hLen : Nat) (L M seed : List Byte) (k : Nat) :
+    Option (List Byte) :=
+  if k < 2 * hLen + 2 ∨ k - 2 * hLen - 2 < M.length then none
+  else
+    -- Steps 2a to 2c.
+    let lHash := H L
+    let PS := List.replicate (k - M.length - 2 * hLen - 2) 0x00
+    let DB := lHash ++ PS ++ [0x01] ++ M
+    -- Steps 2e and 2f.
+    let dbMask := mgf1 H hLen seed (k - hLen - 1)
+    let maskedDB := List.zipWith (· ^^^ ·) DB dbMask
+    -- Steps 2g and 2h.
+    let seedMask := mgf1 H hLen maskedDB hLen
+    let maskedSeed := List.zipWith (· ^^^ ·) seed seedMask
+    -- Step 2i.
+    some ([0x00] ++ maskedSeed ++ maskedDB)
+
+/-- EME-OAEP decoding, section 7.1.2, step 3, with step 1c's length check,
+for an `EM` of `k` octets: `M`, or `none` ("decryption error"). Step 1a's
+label limit is the caller's. -/
+def emeOaepDecode (H : List Byte → List Byte) (hLen : Nat) (L EM : List Byte) :
+    Option (List Byte) :=
+  let k := EM.length
+  -- Step 1c.
+  if k < 2 * hLen + 2 then none
+  else
+    -- Step 3a.
+    let lHash := H L
+    -- Step 3b.
+    let Y := EM.headD 0
+    let maskedSeed := (EM.drop 1).take hLen
+    let maskedDB := EM.drop (hLen + 1)
+    -- Steps 3c and 3d.
+    let seedMask := mgf1 H hLen maskedDB hLen
+    let seed := List.zipWith (· ^^^ ·) maskedSeed seedMask
+    -- Steps 3e and 3f.
+    let dbMask := mgf1 H hLen seed (k - hLen - 1)
+    let DB := List.zipWith (· ^^^ ·) maskedDB dbMask
+    -- Step 3g: `DB = lHash' || PS || 0x01 || M`, where `PS` is the zero
+    -- octets before the first nonzero one, which must be `0x01`.
+    let lHash' := DB.take hLen
+    match (DB.drop hLen).dropWhile (· == 0x00) with
+    | b :: M => if b = 0x01 ∧ lHash' = lHash ∧ Y = 0x00 then some M else none
+    | [] => none
+
+/-- RSAES-OAEP-DECRYPT, section 7.1.2, with RSADP by the CRT, whose second
+form computes what RSASP1's does: the message, or `none` ("decryption
+error"). Step 1a's label limit is the caller's. -/
+def rsaesOaepDecrypt (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat) (L C : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  if C.length = k ∧ os2ip C < n then
+    (i2osp (rsasp1Crt p q dP dQ qInv (os2ip C)) k).bind (emeOaepDecode H hLen L)
+  else none
+
+/-- RSAES-OAEP-ENCRYPT, section 7.1.1, with the seed given and RSAEP, which
+computes what `rsavp1` does: the ciphertext, or `none` ("message too
+long"). Step 1a's label limit is the caller's. -/
+def rsaesOaepEncrypt (n e : Nat) (H : List Byte → List Byte) (hLen : Nat) (L M seed : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  (emeOaepEncode H hLen L M seed k).bind fun EM =>
+    (rsavp1 n e (os2ip EM)).bind fun c => i2osp c k
 
 end rind.spec.rsa

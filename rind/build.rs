@@ -73,7 +73,7 @@
 
 use std::env;
 
-fn main() {
+pub fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!(
         r#"cargo::rustc-check-cfg=cfg(rind_backend, values("x86_64", "aarch64", "arm", "portable"))"#
@@ -252,7 +252,8 @@ fn armv7_or_later() -> bool {
     version[..digits].parse::<u32>().is_ok_and(|v| v >= 7)
 }
 
-/// Whether the target has compare-and-swap on a byte, which `WaitOnce` needs.
+/// Whether the target has compare-and-swap on a 32-bit word, which `WaitOnce`
+/// needs.
 fn target_has_cas() -> bool {
-    env::var("CARGO_CFG_TARGET_HAS_ATOMIC").is_ok_and(|widths| widths.split(',').any(|w| w == "8"))
+    env::var("CARGO_CFG_TARGET_HAS_ATOMIC").is_ok_and(|widths| widths.split(',').any(|w| w == "32"))
 }

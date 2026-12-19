@@ -2,7 +2,8 @@
 
 NIST [CAVP][cavp] sample responses for SHA-1, which the
 [ctz/cavp](https://github.com/ctz/cavp) mirror `thirdparty/vectors/cavp/`
-copies from omits. The files are unmodified.
+copies from omits. The files are unmodified payloads stored zstd-compressed
+(`.rsp.zst`, `zstd -19 -T1`), preserving NIST's `\r\n` line endings.
 
 Source (retrieved 2026-10-27):
 <https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/shs/shabytetestvectors.zip>
