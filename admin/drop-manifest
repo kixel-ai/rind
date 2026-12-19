@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail unless admin/drop-glue.rs proves every type rind-tests/tests/zeroing.rs checks.
+"""Fail unless admin/drop-glue.rs instantiates every type rind-tests/tests/zeroing.rs checks.
 
 With rind's `zeroize` feature, which `just ci` and the merge queue test
 zeroing.rs under, every type it checks must implement `ZeroizeOnDrop`, and

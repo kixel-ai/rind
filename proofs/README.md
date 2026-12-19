@@ -1023,10 +1023,14 @@ on x86_64 measured increases of 3.22%, 2.69% and 2.02% at ML-KEM-512,
 For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
-and no LTO. The helper exports each target's `size_of::<T>()`. The proof
-covers these release objects and the heap blocks their drops free. Other
-code generation, including copies inlined into downstream callers, and
-stack scratch are outside it.
+and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
+[certificates](verified-garbage/RindIsa/Drop.lean) list four entries on
+each target (`ed25519`, `hmac`, `private` and `secret`). The manifest names
+69 entries. The release check requires an exact match for the full list,
+so it remains incomplete until the lifter can produce both certificates
+and Lean checks them. A successful manifest check alone establishes only
+that the helper declares the required types. Copies inlined into downstream
+callers and stack scratch are outside the proof.
 
 The helper is the manifest. [`admin/drop-manifest`](../admin/drop-manifest),
 which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs`,

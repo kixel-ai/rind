@@ -158,8 +158,7 @@ tier = "pr"
 paths = ["admin/ct-sde", "admin/ct-sde-test"]
 run = "sh/dispatch.sh task ct-sde"
 
-# admin/prove's drop-glue proofs name every type zeroing.rs checks, and the
-# lifter's self-test, which needs no release build.
+# Check the drop-glue manifest and lifter without building release objects.
 [tests.drops]
 tier = "pr"
 paths = ["admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "rind/src/zeroize_on_drop.rs", "rind/src/high/signature/any.rs", "rind-tests/tests/zeroing.rs"]
