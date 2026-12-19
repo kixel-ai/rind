@@ -661,9 +661,13 @@ class Wrapper:
             if not cast or fields.pop(cast[1], None) != cast[3]:
                 raise Untranslatable(f"unexpected projection {arm}")
             record = aes["records"].get(cast[3])
-            layout = record and re.fullmatch(r"round_keys:\[__m128i;(\d+)\+1\],(?:unused:\[__m128i;(\d+)\],)?rounds:u32",
-                                              ",".join(f"{field}:{ty}" for field, ty in record["fields"]))
-            if not layout or record["repr"] != ["repr(C)"] or int(layout[1]) + 1 + int(layout[2] or 0) != 15:
+            layout = record and re.fullmatch(
+                r"round_keys:\[\[u8;16\];(\d+)\+1\],(?:unused:\[u8;(\d+)\],)?rounds:u32",
+                ",".join(f"{field}:{ty}" for field, ty in record["fields"]),
+            )
+            aligned = record and record["repr"] == ["repr(C,align(16))"]
+            unused_blocks = int(layout[2] or 0) // 16 if layout else 0
+            if not layout or not aligned or int(layout[1]) + 1 + unused_blocks != 15:
                 raise Untranslatable(f"unknown schedule layout for {cast[3]}")
         if fields:
             raise Untranslatable(f"not all {ty} variants pass their schedules")

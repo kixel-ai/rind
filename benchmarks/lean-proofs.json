@@ -418,7 +418,7 @@
     "rind.x86_64.hmac_sha256_sign": "Rind.X86_64.Generated.S2nBignum",
     "rind.x86_64.kdf.hkdf_fill": "Rind.X86_64.VgHmac",
     "rind.x86_64.kdf.prk_fill_spec": "Rind.X86_64.Generated.S2nBignum",
-    "rind.x86_64.kdf.recipient_open_spec": "Rind.X86_64.VaesKeyModel",
+    "rind.x86_64.kdf.recipient_open_spec": "Rind.X86_64.VgAesGcm",
     "rind.x86_64.kdf.salt_extract_spec": "Rind.X86_64.VgHmac",
     "rind.x86_64.kdf.sender_seal_spec": "Rind.X86_64.AesGcmModel",
     "rind.x86_64.key_new_spec": "Rind.X86_64.VgHmac",

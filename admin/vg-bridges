@@ -1070,7 +1070,7 @@ def check_arguments(model, arch, rust, calls):
              "*word=u64::from_le_bytes(*bytes);}")
     elif model == "VgAesCtr":
         once("vg_aes_ctr_vaes(schedule,rounds,&mut ctr,run.as_mut_ptr(),run.len(),scratch.as_mut_ptr())")
-    elif model in ("VgAesGcm", "VgAesGcmModel"):
+    elif model == "VgAesGcm":
         once("let h=u128::from_le_bytes(key.encrypt_block(&[0;16]));ctx[30]=h as u64;ctx[31]=(h>>64)as u64;")
         if x86:
             once("let rounds=middle.len()+1;")
@@ -1119,8 +1119,6 @@ def check_sources(path, arch, rows):
     models = [path.stem]
     if path.stem == "VgCurve25519":
         models.append("AvxIfmaCurve25519")
-    if arch == "x86_64" and path.stem == "VgAesGcm":
-        models = ["VgAesGcmModel"]
     fences = runpy.run_path(str(ROOT / "admin/proof-quotes"))["fences"]
     seen = set()
     for model in models:

@@ -11,7 +11,7 @@ use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vg::VgKey;
 use super::cpu::HaveAvx512ForAesGcm;
-use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512};
+use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512, u128_to_m128i};
 use crate::low::ct_equal;
 
 /// Encrypts `cipher_inout` in place under `nonce`, and returns its tag.
@@ -160,16 +160,19 @@ fn short<const ENC: bool>(
     msg: &mut [u8],
 ) -> [u8; 16] {
     let (first, rounds, last) = key.round_keys();
+    let first = u128_to_m128i(u128::from_le_bytes(first));
     let mut counter = Counter::new(y0);
     // SAFETY: y0 holds one complete counter block.
     let mut mask = _mm_xor_si128(unsafe { _mm_loadu_si128(y0.as_ptr().cast()) }, first);
     let mut stream: [__m128i; 4] = core::array::from_fn(|_| _mm_xor_si128(counter.next(), first));
     for rk in rounds {
-        mask = _mm_aesenc_si128(mask, *rk);
+        let rk = u128_to_m128i(u128::from_le_bytes(*rk));
+        mask = _mm_aesenc_si128(mask, rk);
         for block in &mut stream {
-            *block = _mm_aesenc_si128(*block, *rk);
+            *block = _mm_aesenc_si128(*block, rk);
         }
     }
+    let last = u128_to_m128i(u128::from_le_bytes(last));
     let mask = _mm_aesenclast_si128(mask, last);
 
     let mut auth = [[0u8; 16]; 8];
@@ -341,6 +344,8 @@ fn by8<const ENC: bool>(
     ghash.add(aad);
 
     let (rk_first, rks, rk_last) = key.round_keys();
+    let rk_first = u128_to_m128i(u128::from_le_bytes(rk_first));
+    let rk_last = u128_to_m128i(u128::from_le_bytes(rk_last));
 
     let mut counter = Counter::new(initial_counter);
     let (by8_iter, remainder) = cipher_inout.as_chunks_mut::<128>();
@@ -368,14 +373,15 @@ fn by8<const ENC: bool>(
         let mut c8 = _mm_xor_si128(c8, rk_first);
 
         for rk in rks {
-            c1 = _mm_aesenc_si128(c1, *rk);
-            c2 = _mm_aesenc_si128(c2, *rk);
-            c3 = _mm_aesenc_si128(c3, *rk);
-            c4 = _mm_aesenc_si128(c4, *rk);
-            c5 = _mm_aesenc_si128(c5, *rk);
-            c6 = _mm_aesenc_si128(c6, *rk);
-            c7 = _mm_aesenc_si128(c7, *rk);
-            c8 = _mm_aesenc_si128(c8, *rk);
+            let rk = u128_to_m128i(u128::from_le_bytes(*rk));
+            c1 = _mm_aesenc_si128(c1, rk);
+            c2 = _mm_aesenc_si128(c2, rk);
+            c3 = _mm_aesenc_si128(c3, rk);
+            c4 = _mm_aesenc_si128(c4, rk);
+            c5 = _mm_aesenc_si128(c5, rk);
+            c6 = _mm_aesenc_si128(c6, rk);
+            c7 = _mm_aesenc_si128(c7, rk);
+            c8 = _mm_aesenc_si128(c8, rk);
         }
 
         let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -455,7 +461,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, u128_to_m128i(u128::from_le_bytes(*rk)));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);
@@ -474,7 +480,7 @@ fn by8<const ENC: bool>(
             let mut c1 = _mm_xor_si128(c1, rk_first);
 
             for rk in rks {
-                c1 = _mm_aesenc_si128(c1, *rk);
+                c1 = _mm_aesenc_si128(c1, u128_to_m128i(u128::from_le_bytes(*rk)));
             }
 
             let c1 = _mm_aesenclast_si128(c1, rk_last);

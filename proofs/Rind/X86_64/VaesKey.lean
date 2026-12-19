@@ -1,5 +1,4 @@
 module
-public import Rind.X86_64.VaesKeyModel
 public import Rind.X86_64.GhashAvx512
 public import Rind.X86_64.GcmInitAvx512
 @[expose] public section

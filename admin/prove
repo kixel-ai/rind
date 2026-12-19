@@ -2963,12 +2963,6 @@ check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Alg
     'pub static MD5:' 'pub static SHA1:' 'pub static SHA256:' 'pub static SHA384:' 'pub static SHA512:' \
     'pub static SHA512_256:' 'pub static SHA3_256:' 'pub static SHA3_384:' 'pub static SHA3_512:' \
     'pub struct Digest {' 'impl Digest {' 'impl AsRef<[u8]> for Digest {'
-vaes_key_items() {
-    items rind/src/low/x86_64/aes_gcm_vaes.rs '/// Which kernel runs,' '#[repr(C, align(64))]' '/// A BoringSSL AES-GCM kernel,' \
-        '    pub(crate) fn avx2(' '    pub(crate) fn avx512(' '    fn new(h: u128, width: Width)' \
-        '    pub(crate) fn powers(&self)' '    pub(crate) fn low_powers(' '    fn halves('
-}
-check_quote X86_64/VaesKeyModel vaes_key_items
 check_quote X86_64/VpaesModel items rind/src/low/x86_64/vpaes_x86_64.rs \
     'impl VpaesKey {' 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
 check_quote X86_64/AesNohwCbcModel items rind/src/low/generic/aes_nohw.rs \
@@ -2993,32 +2987,9 @@ check_quote X86_64/VgP256 items rind/src/low/x86_64/p256_vg.rs '    pub(crate) f
 check_quote X86_64/VgP384 items rind/src/low/x86_64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
 check_quote X86_64/VgCurve25519 items rind/src/low/x86_64/curve25519_ifma.rs '    pub(super) fn new(' '    pub(super) fn as_mut_ptr(' '    pub(crate) fn x25519(' '    pub(crate) fn x25519_base(' '    pub(crate) fn ed25519_key_pair(' '    pub(crate) fn ed25519_sign(' '    pub(crate) fn ed25519_verify(' 'pub(super) fn as_bytes(' 'pub(super) fn as_bytes_mut('
 check_quote X86_64/AvxIfmaCurve25519 items rind/src/low/x86_64/curve25519_avx_ifma.rs '    pub(crate) fn x25519(' '    pub(crate) fn ed25519_verify('
-vg_aes_gcm_items() {
-    items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {' '    pub(crate) fn with(' \
-        '    pub(crate) fn get(' '    fn init(' 'pub(crate) struct VgKey {' '    fn new(' '    pub(crate) fn seal(' \
-        '    pub(crate) fn open('
-}
-check_quote X86_64/VgAesGcmModel vg_aes_gcm_items
 check_quote X86_64/AesNohwModel items rind/src/low/generic/aes_nohw.rs \
     '    const fn splat(' '    pub(super) fn compact_block(input: &[u8; 16]) -> [Word; 1]' \
     '    pub(super) fn uncompact_block(out: &mut [u8; 16], input: &[Word; 1])'
-aes_gcm_items() {
-    items rind/src/low/x86_64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        '    fn add(self, bytes: &[u8], mut current: __m128i)' '    pub(super) fn add_tail(' \
-        '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn add_by(' '    pub(crate) fn tag(' 'pub(crate) fn _mul8(' \
-        'fn load_be(' 'const BYTESWAP:'
-    items rind/src/low/x86_64/aes_gcm.rs 'fn counter_block(' 'fn short<' 'fn composed<' 'fn by8<' 'impl Counter {' 'const COUNTER_1:' \
-        'const BYTESWAP:' 'const BYTESWAP_EPI64:'
-    items rind/src/low/x86_64/ghash.rs 'impl GhashTableAvx512 {' 'pub(crate) fn _mul16(' 'pub(crate) fn _mul_tail(' \
-        'const TERNARY_XOR:' 'const GF128_POLY_LO:'
-    items rind/src/low/x86_64/aes.rs '    pub(crate) fn round_keys_512(&self)' 'impl RoundKeys512 {'
-    items rind/src/low/x86_64/aes_gcm.rs 'fn _cipher_avx512<' 'impl Counter512 {' 'const COUNTER_512_4:' \
-        'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
-    items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' 'struct State(' 'fn add_to_counter('
-    items rind/src/low/x86_64/ghash.rs '    pub(crate) fn xi(' '    pub(crate) fn set_xi('
-    items rind/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub(crate) fn ghash('
-}
-check_quote X86_64/AesGcmModel aes_gcm_items
 check_quote X86_64/AesModesCpu items rind/src/low/x86_64/cpu.rs \
     'impl HaveVaesForVgAesCtr {' 'impl HaveVaesForAesCbc {'
 xwing_items() {

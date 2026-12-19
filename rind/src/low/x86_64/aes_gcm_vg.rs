@@ -155,10 +155,8 @@ impl VgKey {
         // At most 15 round keys, in the first 30 of the context's words.
         let round_keys = core::iter::once(&first).chain(middle).chain([&last]);
         for (words, rk) in ctx.as_chunks_mut::<2>().0.iter_mut().zip(round_keys) {
-            // SAFETY: every bit pattern of an `__m128i` is two valid words,
-            // in the order x86_64 stores them.
-            let rk: [u64; 2] = unsafe { core::mem::transmute(*rk) };
-            *words = rk;
+            let rk = u128::from_le_bytes(*rk);
+            *words = [rk as u64, (rk >> 64) as u64];
         }
         let h = u128::from_le_bytes(key.encrypt_block(&[0; 16]));
         ctx[30] = h as u64;
