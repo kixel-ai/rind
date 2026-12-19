@@ -720,8 +720,7 @@ A change here is a change to the trust base.
 /-- info: rind.portable.witness.rsaSha1VerifySafe witnesses rind.portable.rsa_sha1_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness rsa_sha1_verify_panic_free using witness.rsaSha1VerifySafe
 
