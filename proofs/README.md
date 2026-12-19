@@ -1702,7 +1702,8 @@ ADRP on the target page to satisfy the signed displacement bound.
   loads with a register offset, SP offset or pre-decrement, byte stores
   with post-increment, SP-relative S loads, D loads, post-indexed
   Q transfers, scaled register-offset LDR X and STR Q, scaled and
-  unscaled register-offset STR X, LD1 into any S lane,
+  unscaled register-offset STR X, unscaled register-offset LDR X from a register or SP base,
+  LD1 into any S lane,
   SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
   and paired transfers through SP or x29, SP adjustments, paired saves
@@ -1753,12 +1754,14 @@ and decides per word whether its encoding is refined (`supportedCode`).
 certificates, including shared entries and exits, for supported programs.
 A call-free program reads no environment inputs, so
 [RindSail.lean](Rind/Aarch64/RindSail.lean) lifts each of its model runs,
-and any model constant-time theorem, to Sail through an optional final RET.
+and any model constant-time theorem, to Sail through an optional final RET,
+with the x30-preservation precondition carried through the boundary.
 [RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
-call-free registered function and supported block, assuming function runs
-preserve x30. It decides that only VPAES's
-calling functions and four bignum blocks (MOV zero and register-offset
-loads, pending the Montgomery refinement) remain outside the lift.
+call-free registered function and every registered block by passing a checked model
+x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
+instance derives that theorem from `Post.abi` and execution determinism, and
+also instantiates the preconditioned `Returned` lift. It decides that only VPAES's
+calling functions remain outside the lift.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1887,6 +1890,12 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
+The generated AArch64 inventory currently has 305 instruction-form rows.
+286 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
+wrappers now have checked model x30-preservation theorems and a linked Sail
+run, but emitted-layout certificates and the remaining VPAES callers are
+still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
+
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
 change, inspect the output of `admin/sail-snapshot` with `--write`, including
@@ -1980,8 +1989,11 @@ setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 32-bit `dec`; for its AVX-512 update kernels EVEX.512 forms of all 32 vector
 registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
-`kmovq` alone writes, a masked access leaking its mask with its address,
-`bzhi`, and `vpxord` of `xmm` registers. For mlkem-native it adds `vmovd`,
+`kmovq` writes, a masked access leaking its mask with its address,
+`bzhi`, and `vpxord` of `xmm` registers. For aws-lc's dual RSAZ gathers it
+adds `vpcmpq` with the equality predicate, which also writes an opmask
+register, `vpblendmq` under one, `vpbroadcastq` from a general register, and
+a RIP-relative `vmovdqa64` of a static. For mlkem-native it adds `vmovd`,
 `vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. For s2n-bignum's ML-KEM
 and Keccak it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`,
 `vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
@@ -2176,6 +2188,26 @@ none, do not.
   general register but `rax` and `r8`; its trace is a function of its two
   pointers.
 
+- `Rind/X86_64/RsazGatherX2.lean`: `extract_multiplier_2x30_win5_correct`
+  and `extract_multiplier_2x40_win5_correct`, that
+  `low::x86_64::rsaz_avx512::extract_multiplier_2x30_win5` and
+  `extract_multiplier_2x40_win5`, aws-lc's dual RSAZ window gathers, run
+  from a state their `Pre` holds of (indices below 32, the table's 32
+  entries readable, the output writable, the return address outside it, and
+  for the 4k gather the table apart from the output), copy the first value of
+  entry `i` and the second of entry `j` to the output, and change no other
+  memory and no general register but `rax`, `rsi` and `r10`; that their
+  traces are functions of their pointers, not the indices (`ConstantTime`);
+  and that some state meets `Pre`. They remain `?` until every EVEX form they
+  execute is grounded in Kraken. This includes their `vpcmpq` into an opmask,
+  `vpblendmq` under one and `vpbroadcastq` from a general register, as well as
+  the currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, and
+  `evLoad`/`evStore` (`vmovdqu64`) into `ymm20`/`ymm26`. Unmasked EVEX.256
+  register-to-register `vmovdqa64` across `ymm0`–`ymm31` has a Kraken witness,
+  but is not yet bound to these routines. Memory-source, masked and other EVEX
+  forms remain ungrounded. Their RIP-relative `vmovdqa64` has a Kraken
+  refinement (`Kraken/Static.lean`) not yet bound to these routines.
+
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor
   theorems prove `VaesKernel::low_powers` (the table's H^8 down to H^1, read
@@ -2214,8 +2246,8 @@ none, do not.
   BoringSSL's AVX-512 update kernels, `RindIsa/X86_64/AesGcmAvx512.lean`'s
   `encUpdate` and `decUpdate`, which mask their last partial vector's load
   and store: they take the same branches, addresses, and masks. `check`
-  follows the opmask registers, which only `kmovq` writes, as it does the
-  general registers.
+  follows the opmask registers, which only `kmovq` and `vpcmpq` write, as it
+  does the general registers.
 
 - `Rind/Aarch64/CompareAsm.lean` proves both fixed-register comparison
   blocks in `low::aarch64::cpu`. The 16-byte comparison reads only registers,
@@ -2924,6 +2956,13 @@ models leave X448 opaque.
   contracts. Equal encoding lengths make the compared prefix the whole
   encoding, and only a zero result means equality.
 
+On x86_64 and aarch64, `Curve448Points.lean` proves Ed448 seed expansion
+and public key derivation, signing, public key decoding and verification.
+The aarch64 translation calls the portable point routines directly.
+Only x86_64 needs `IfmaDispatchValid` for base multiplication and
+verification. Both targets pin the mid-level proofs separately from the
+[public entry points](#panic-freedom).
+
 On armv7, `Rind/Armv7/Nist/` proves the P-256 operations on eight
 32-bit limbs. `Pack` and `Coordinates` connect them to the 64-bit words of
 the shared point representation. `Wide` and `Square` prove the exact
@@ -3091,6 +3130,8 @@ with the generator multiplication's Jacobian result, without encoding it:
   public key for `P256_SHA256_ASN1` is refused the same way, and otherwise
   its `verify` accepts exactly DER's `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
   INTEGER in its fewest bytes (`derSig`).
+
+The ECDSA signing dispatch is modeled for all 18 exported `sign::*` descriptors in `Rind/X86_64/EcdsaDispatch.lean`. `Rind/X86_64/KeyLoad.lean` and the curve signature modules factor the PKCS#8, SEC 1, and scalar-plus-public-key loaders once per curve. `Rind/X86_64/EcdsaPanicFree.lean` instantiates those facts for every ASN.1 and fixed-width descriptor. `admin/prove` mirrors these modules to aarch64 and armv7 and quote-checks the complete signing matrix.
 
 DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`
 parser below it, is the same Rust on every target, generic over no curve, so
@@ -5499,8 +5540,15 @@ bridge `Rind/Aarch64/VgRsa.lean` uses, and `-n⁻¹ mod 2⁶⁴` with s2n-bignum
 `bignum_negmodinv`, whose HOL Light theorem `Rind/Aarch64/S2nRsa.lean`
 restates. `Rind/Aarch64/Rsa.lean` composes them with `mont_products` into
 the signature API's PKCS#1 v1.5 and PSS SHA-256 verification theorems and
-panic freedom of public key loading and verification. aarch64 RSA signing,
-OAEP, and generation remain tracked by the `rsa-aarch64-end-to-end` quest.
+panic freedom of public key loading and verification.
+
+On x86_64 and aarch64, `RsaPadding.lean` proves that `encode_pss_sig`
+implements RFC 8017's EMSA-PSS-ENCODE for the salt drawn by the random
+source. It covers a short output buffer and a failed draw. Both targets
+pin SHA-256 witnesses for PSS encoding and OAEP encoding and decoding
+in `Axioms.lean`. The encoders use a 32-byte system draw in these witnesses.
+The `rsa-aarch64-end-to-end` quest still tracks private key loading,
+signing and the OAEP API on aarch64.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -5604,7 +5652,7 @@ the product and constructor. Only the coefficient words from `mod_inverse`
 are arbitrary. The constructor validates their CRT relation. The claims
 exclude randomness, probabilistic primality, retry behavior and termination.
 
-OAEP's encoding and decoding on x86_64, in `Rind/X86_64/RsaOaep.lean`,
+OAEP's encoding and decoding on x86_64 and aarch64, in `RsaOaep.lean`,
 against `Rind/Rsa.lean`'s `emeOaepEncode` and `emeOaepDecode`, RFC 8017's
 EME-OAEP (section 7.1.1 step 2 and section 7.1.2 step 3), over any hash
 meeting `HashSpec`, for buffers of at most 1024 bytes:
@@ -5732,9 +5780,14 @@ The following proofs also cover the outer key encodings and dispatch.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
 - `X448.lean` covers scalar and PKCS#8 loading and agreement on x86_64
   and aarch64. The translated PKCS#8 loader also checks a supplied
-  public key. On x86_64, `Ed448Keys.lean` covers raw public keys, SPKI
-  and verification with any message and signature under a key returned
-  by `PublicKey::new`, given the point proof's IFMA dispatch contract.
+  public key.
+- On x86_64 and aarch64, `Ed448Keys.lean` covers the Ed448-specific
+  PKCS#8 loader, raw public keys, SPKI and verification with any message
+  and signature under a key returned by `PublicKey::new`. Only x86_64
+  assumes the point proof's IFMA dispatch contract. On both targets,
+  `ed448_verify_wrong_length` proves that every signature length other
+  than 114 bytes returns `BadSignature` for any key, without a point
+  invariant or dispatch assumption.
 - On x86_64, `RsaOaepLoad.lean` covers all five RSA-OAEP loaders,
   encryption and decryption. The operations inherit the hash bound on
   the label, the key and Montgomery product hypotheses and, for decryption,
@@ -5764,9 +5817,18 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-The aarch64 RSA signing and OAEP corollaries and signing-key dispatcher
+The aarch64 RSA signing and OAEP API corollaries and signing-key dispatcher
 await the aarch64 RSA private key proofs and the dispatcher's other
 constituent loaders.
+
+Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
+reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key
+documents and loaders, run by `sh/kani.sh`) are a supplemental bounded check,
+not part of these proofs. They cover selected entry points and shared parsing
+helpers, with inputs only up to each comment's bound, on the portable backend's
+MIR. They reach some loaders before curve or RSA arithmetic, while a harness
+never stands in for a `PanicFree` theorem, which every entry point still needs,
+unbounded.
 
 ## The portable backend
 
@@ -5963,7 +6025,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - [Foundations/Isa/](Foundations/Isa/README.md) holds the unaudited x86_64
   leakage observer and the Linux x86_64 encoding check.
 - [Rind/X86_64/Kraken/](Rind/X86_64/Kraken/) holds the refinement proofs,
-  including SIMD steps and both inline comparisons.
+  including SIMD steps, RIP-relative static loads and both inline comparisons.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.

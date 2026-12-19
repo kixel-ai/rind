@@ -10,7 +10,7 @@ Kraken AST as the proof. GNU objdump supplies instruction boundaries and
 AT&T syntax, Kraken's parser resolves operand widths and register numbers.
 -/
 
-open Cosim.X86_64 (regs xregs)
+open Cosim.X86_64 (regs xregs vregs)
 open Rind.X86_64.Ground
 
 open Rind.X86_64 in
@@ -29,11 +29,15 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       let m : MemOp := { base, disp }
       is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
         .vg (.vmovdqu32Store m .xmm12)]
+      for d in vregs do
+        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d)]
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
         .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8)]
+      for d in vregs do
+        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d)]
       for op in Cosim.X86_64.aluOps do
         is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m))]
   for n in [1:64] do
@@ -82,7 +86,18 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
+  for d in vregs do
+    is := is ++ #[.vg (.evLoad d { base := .rax, disp := 0 }),
+      .vg (.evStore { base := .rax, disp := 0 } d)]
+  for d in vregs do
+    for r in vregs do
+      is := is.push (.vg (.eop (.vmovdqa64 d r)))
   return is
+
+/-- RIP-relative forms have no position-free witness. Each encodes a zero
+displacement here, so its Kraken AST is the refinement's at `disp = 0`. -/
+private def statics : List (Rind.X86_64.Instr × _root_.Instr) :=
+  vregs.map fun d => (.rip (.vmovdqa64 d) "static" [], vmovdqa64Rip.ast d 0)
 
 /-- The extension families with no Kraken proof must stay outside the
 translator even when their operands fit in the low sixteen registers. -/
@@ -94,7 +109,17 @@ example (op d a b) : translate (.vg (.zop (.zbinH op d a b))) = none := by rfl
 example (d a b n) : translate (.vg (.zop (.vpclmulqdq d a b n))) = none := by rfl
 example (h d a b) : translate (.vg (.zop (.vpmadd52 h d a b))) = none := by rfl
 example (d r n) : translate (.vg (.zop (.vprold d r n))) = none := by rfl
-example (op : VG.X86_64.EOp) : translate (.vg (.eop op)) = none := by rfl
+example (op d a b) : translate (.vg (.eop (.bin op d a b))) = none := by rfl
+example (op d r n) : translate (.vg (.eop (.shift op d r n))) = none := by rfl
+example (d r n) : translate (.vg (.eop (.vpermq d r n))) = none := by rfl
+example (d a b n) : translate (.vg (.eop (.valignq d a b n))) = none := by rfl
+example (d r) : translate (.vg (.eop (.vpbroadcastq d r))) = none := by rfl
+example (d r) : translate (.vg (.eop (.vmovq d r))) = none := by rfl
+example (d r) : translate (.vg (.eop (.vmovqx d r))) = none := by rfl
+example (h d a b) : translate (.vg (.eop (.vpmadd52 h d a b))) = none := by rfl
+example (d a b n) : translate (.vg (.eop (.vpternlogq d a b n))) = none := by rfl
+example (d r n) : translate (.vg (.eop (.vprorq d r n))) = none := by rfl
+example (d r n) : translate (.vg (.eop (.vpsraq d r n))) = none := by rfl
 example (op : VG.X86_64.E5Op) : translate (.vg (.e5op op)) = none := by rfl
 example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl
 example (d k m) : translate (.vmovdqu8LoadZ d k m) = none := by rfl
@@ -130,10 +155,13 @@ def main : IO Unit := do
   IO.println s!"Kraken covers {covered} program instructions ({included.size} encodings), {unseen} unproved"
   let mut code := ByteArray.empty
   let mut expected := #[]
+  let mut proved := #[]
   for i in included ++ instructions do
-    let some bytes := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     let some j := translate i | throw (.userError s!"missing proof for {repr i}")
-    expected := expected.push (bytes.length, j.val)
+    proved := proved.push (i, j.val)
+  for (i, j) in proved ++ statics.toArray do
+    let some bytes := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
+    expected := expected.push (bytes.length, j)
     for b in bytes do
       if b > 255 then throw (.userError s!"invalid byte {b}")
       code := code.push b.toUInt8

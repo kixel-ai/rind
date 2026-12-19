@@ -29,12 +29,27 @@ VG applies them to each 128-bit lane. [Wide](../../Rind/X86_64/Kraken/Wide.lean)
 splits Kraken's packed, byte-shuffle and ternary-logic results at lane
 boundaries. With it, the unmasked register forms of VPADDD, VPSHUFB and
 VPTERNLOGD on registers 0–15 have witnesses at every width, as do ordinary
-VMOVDQU32 loads and stores. Memory sources and forms that can name
-registers 16–31 do not.
+VMOVDQU32 loads and stores. Unmasked EVEX.256 register-to-register VMOVDQA64
+across `ymm0`–`ymm31` also has a witness, and unmasked EVEX.256 VMOVDQU64
+memory loads and stores have witnesses for `ymm0`–`ymm15`. Memory-source,
+masked and other EVEX forms remain ungrounded.
+
+The corpus check covers 794,024 program instructions through 16,962 distinct
+encodings. It leaves 172,909 instructions unproved and validates 65,240
+encodings against objdump and Kraken's parser.
 
 [Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked
 disp32 to reach the symbol from the end of the instruction. Table offsets
 determine absolute addresses only for a shared public base.
+
+[Static](../../Rind/X86_64/Kraken/Static.lean) refines RindIsa's RIP-relative
+`vmovdqa64` of a `ymm` from a static, for all 32 registers, to Kraken's
+aligned `vmovdqa`, which is how Kraken's parser reads `vmovdqa64`. RindIsa
+reads the static as a constant. Kraken reads memory and faults on a
+misaligned address. The linked address, the static's 32 bytes in Kraken's
+memory there and its alignment are premises. The encoding check covers the
+32 encodings with a zero displacement. Path and the observer do not take
+this form yet.
 
 [Compare](../../Rind/X86_64/Kraken/Compare.lean) connects both inline
 comparisons to their source contracts. The loop shares a header in the
@@ -61,7 +76,11 @@ bytes and wrapper obligations grounded independently.
 
 An instruction without a witness stays ungrounded. This includes unproved
 scalar and SIMD forms and extensions such as opmasks, VPCOMPRESSW, IFMA,
-VAES and vector carry-less multiply. The translator rejects these forms.
+VAES and vector carry-less multiply. The pinned Kraken and its `main` (as of
+2026-12-17) have no opmask registers, no masked or mask-writing syntax
+(AeneasVerif/kraken#323) and no VPBROADCASTQ, so RSAZ's `vpcmpq` into an
+opmask, `vpblendmq` under one and `vpbroadcastq` from a general register
+have no witness. The translator rejects these forms.
 Their executable models remain in the VG and RindIsa source trees.
 `admin/prove vg` exercises emitted forms on hardware or Intel SDE with
 random inputs and [directed cases](../../verified-garbage/Cosim/X86_64.lean)

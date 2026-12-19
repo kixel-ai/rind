@@ -22,6 +22,7 @@ on:
       - coverage
       - ctgrind
       - fuzz
+      - kani
       - miri
       - nanoda
       - nix-cache

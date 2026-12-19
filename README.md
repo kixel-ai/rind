@@ -20,12 +20,11 @@
 
 ## What does Lean prove?
 
-We use formal verification to prove that Rind is correct and safe for every possible input.
-Each proven assembly routine is modeled instruction by instruction in [Lean][lean], and the models are tested against real CPUs and emulators.
-[Charon][charon] and [Aeneas][aeneas] translate the Rust wrappers into Lean.
+Lean proofs cover selected routines and CPU/operating-system paths. Where a routine is covered, we use formal verification to prove that it is correct and safe for every possible input.
 
-Lean can then prove certain properties for every input, *without* running the code.
-For example, some of our x86-64 proofs for AES-GCM and ML-KEM-768:
+Each covered assembly routine is modeled instruction by instruction in [Lean][lean], and the models are tested against real CPUs and emulators.
+[Charon][charon] and [Aeneas][aeneas] translate the Rust wrappers into Lean.
+For example, some of our x86-64 proofs for AES-GCM cover these properties. This example is currently **unaudited** (`?`) because some paths rely on an unaudited foundation.
 
 - **[Correctness][theorem]** For every valid input, the result matches the specification.
 - **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
@@ -33,8 +32,9 @@ For example, some of our x86-64 proofs for AES-GCM and ML-KEM-768:
 - **[Memory safety][bounds-proof]** All reads and writes stay within the allowed memory regions.
 - **[Zeroing][wipe-proof]** On return, the routine’s scratch space and temporary registers hold no secret-derived data.
 
-Not everything is proven in Lean yet, and some routines use the proofs from [s2n-bignum][s2n] in HOL Light instead.
-Every routine includes many layers of additional validation; see [Rigor][rigor].
+A **proven** result rests only on [trusted foundations][trust], such as [s2n-bignum][s2n], [mlkem-native][mlkem-native], and [HACL* and Vale][hacl]. Some trusted proofs are checked in HOL Light rather than Lean.
+
+An **unaudited** result still has a machine-checked proof, but includes an unaudited foundation such as an LLM-generated model or axiom. We still use traditional testing, including fuzzing, as an extra layer of defense. See [Rigor][rigor].
 
 [Browse proofs by operation and CPU][coverage] · [Check the foundations][trust] · [Run the proofs][proofs]
 
@@ -216,6 +216,8 @@ code retains its original licenses, listed in [LICENSE].
 
 [lean]: https://lean-lang.org/
 [s2n]: https://github.com/awslabs/s2n-bignum
+[mlkem-native]: https://github.com/pq-code-package/mlkem-native
+[hacl]: https://github.com/hacl-star/hacl-star
 [charon]: https://github.com/AeneasVerif/charon
 [aeneas]: https://github.com/AeneasVerif/aeneas
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean

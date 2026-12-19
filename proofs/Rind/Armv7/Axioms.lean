@@ -38,12 +38,60 @@ public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.EcdsaPanicFree
 public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
 set_option rind.requireWitness true
 open rind.armv7
+
+private abbrev ecdsaSigningEmptyBytes : Aeneas.Std.Slice Aeneas.Std.U8 :=
+  (Aeneas.Std.Array.repeat 0#usize 0#u8).to_slice
+
+namespace rind.armv7.witness
+
+theorem p256SigningPkcs8 (h : Runs) (held : Held) :
+    hypotheses_of% p256_signing_pkcs8_panic_free :=
+  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem p256SigningSec1 (h : Runs) (held : Held) :
+    hypotheses_of% p256_signing_sec1_panic_free :=
+  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem p256SigningScalar (h : Runs) (held : Held) :
+    hypotheses_of% p256_signing_scalar_panic_free :=
+  ⟨(fun signing => .P256Sha256Fixed signing), (fun key => .P256Sha256Fixed key), h, held,
+    ecdsaSigningEmptyBytes, ecdsaSigningEmptyBytes, trivial⟩
+theorem p384SigningPkcs8 (h : Runs) (held : Held) :
+    hypotheses_of% p384_signing_pkcs8_panic_free :=
+  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem p384SigningSec1 (h : Runs) (held : Held) :
+    hypotheses_of% p384_signing_sec1_panic_free :=
+  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem p384SigningScalar (h : Runs) (held : Held) :
+    hypotheses_of% p384_signing_scalar_panic_free :=
+  ⟨(fun signing => .P384Sha384Fixed signing), (fun key => .P384Sha384Fixed key), h, held,
+    ecdsaSigningEmptyBytes, ecdsaSigningEmptyBytes, trivial⟩
+theorem p521SigningPkcs8 (h : Runs) (held : Held) :
+    hypotheses_of% p521_signing_pkcs8_panic_free :=
+  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem p521SigningSec1 (h : Runs) (held : Held) :
+    hypotheses_of% p521_signing_sec1_panic_free :=
+  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem p521SigningScalar (h : Runs) (held : Held) :
+    hypotheses_of% p521_signing_scalar_panic_free :=
+  ⟨(fun signing => .P521Sha512Fixed signing), (fun key => .P521Sha512Fixed key), h, held,
+    ecdsaSigningEmptyBytes, ecdsaSigningEmptyBytes, trivial⟩
+theorem ecdsaSigningPkcs8 (h : Runs) (held : Held) :
+    hypotheses_of% ecdsa_signing_pkcs8_panic_free :=
+  ⟨h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem ecdsaSigningSec1 (h : Runs) (held : Held) :
+    hypotheses_of% ecdsa_signing_sec1_panic_free :=
+  ⟨h, held, ecdsaSigningEmptyBytes, trivial⟩
+theorem ecdsaSigningScalar (h : Runs) (held : Held) :
+    hypotheses_of% ecdsa_signing_scalar_panic_free :=
+  ⟨h, held, ecdsaSigningEmptyBytes, ecdsaSigningEmptyBytes, trivial⟩
+
+end rind.armv7.witness
 
 -- Keep the private names in the #print axioms pins fully qualified.
 set_option pp.privateNames true
@@ -2092,3 +2140,275 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
+
+/- ECDSA signing loader panic-freedom pins. -/
+/-- info: rind.armv7.witness.p256SigningPkcs8 witnesses rind.armv7.p256_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_pkcs8_panic_free using witness.p256SigningPkcs8
+/-- info: 'rind.armv7.p256_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.fiat_p256_add_spec,
+ nist.fiat_p256_from_montgomery_spec,
+ nist.fiat_p256_nonzero_spec,
+ nist.fiat_p256_opp_spec,
+ nist.fiat_p256_selectznz_spec,
+ nist.fiat_p256_set_one_spec,
+ nist.fiat_p256_sub_spec,
+ nist.fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms p256_signing_pkcs8_panic_free
+/-- info: rind.armv7.witness.p256SigningSec1 witnesses rind.armv7.p256_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_sec1_panic_free using witness.p256SigningSec1
+/-- info: 'rind.armv7.p256_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.fiat_p256_add_spec,
+ nist.fiat_p256_from_montgomery_spec,
+ nist.fiat_p256_nonzero_spec,
+ nist.fiat_p256_opp_spec,
+ nist.fiat_p256_selectznz_spec,
+ nist.fiat_p256_set_one_spec,
+ nist.fiat_p256_sub_spec,
+ nist.fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms p256_signing_sec1_panic_free
+/-- info: rind.armv7.witness.p256SigningScalar witnesses rind.armv7.p256_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_scalar_panic_free using witness.p256SigningScalar
+/-- info: 'rind.armv7.p256_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.fiat_p256_add_spec,
+ nist.fiat_p256_from_montgomery_spec,
+ nist.fiat_p256_nonzero_spec,
+ nist.fiat_p256_opp_spec,
+ nist.fiat_p256_selectznz_spec,
+ nist.fiat_p256_set_one_spec,
+ nist.fiat_p256_sub_spec,
+ nist.fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms p256_signing_scalar_panic_free
+/-- info: rind.armv7.witness.p384SigningPkcs8 witnesses rind.armv7.p384_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_pkcs8_panic_free using witness.p384SigningPkcs8
+/-- info: 'rind.armv7.p384_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.P384.fiat_p384_add_spec,
+ nist.P384.fiat_p384_from_montgomery_spec,
+ nist.P384.fiat_p384_nonzero_spec,
+ nist.P384.fiat_p384_opp_spec,
+ nist.P384.fiat_p384_selectznz_spec,
+ nist.P384.fiat_p384_set_one_spec,
+ nist.P384.fiat_p384_sub_spec,
+ nist.P384.fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms p384_signing_pkcs8_panic_free
+/-- info: rind.armv7.witness.p384SigningSec1 witnesses rind.armv7.p384_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_sec1_panic_free using witness.p384SigningSec1
+/-- info: 'rind.armv7.p384_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.P384.fiat_p384_add_spec,
+ nist.P384.fiat_p384_from_montgomery_spec,
+ nist.P384.fiat_p384_nonzero_spec,
+ nist.P384.fiat_p384_opp_spec,
+ nist.P384.fiat_p384_selectznz_spec,
+ nist.P384.fiat_p384_set_one_spec,
+ nist.P384.fiat_p384_sub_spec,
+ nist.P384.fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms p384_signing_sec1_panic_free
+/-- info: rind.armv7.witness.p384SigningScalar witnesses rind.armv7.p384_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_scalar_panic_free using witness.p384SigningScalar
+/-- info: 'rind.armv7.p384_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.P384.fiat_p384_add_spec,
+ nist.P384.fiat_p384_from_montgomery_spec,
+ nist.P384.fiat_p384_nonzero_spec,
+ nist.P384.fiat_p384_opp_spec,
+ nist.P384.fiat_p384_selectznz_spec,
+ nist.P384.fiat_p384_set_one_spec,
+ nist.P384.fiat_p384_sub_spec,
+ nist.P384.fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms p384_signing_scalar_panic_free
+/-- info: rind.armv7.witness.p521SigningPkcs8 witnesses rind.armv7.p521_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_pkcs8_panic_free using witness.p521SigningPkcs8
+/-- info: 'rind.armv7.p521_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.P521.fiat_p521_add_spec,
+ nist.P521.fiat_p521_carry_mul_spec,
+ nist.P521.fiat_p521_carry_spec,
+ nist.P521.fiat_p521_carry_square_spec,
+ nist.P521.fiat_p521_opp_spec,
+ nist.P521.fiat_p521_relax_spec,
+ nist.P521.fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms p521_signing_pkcs8_panic_free
+/-- info: rind.armv7.witness.p521SigningSec1 witnesses rind.armv7.p521_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_sec1_panic_free using witness.p521SigningSec1
+/-- info: 'rind.armv7.p521_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.P521.fiat_p521_add_spec,
+ nist.P521.fiat_p521_carry_mul_spec,
+ nist.P521.fiat_p521_carry_spec,
+ nist.P521.fiat_p521_carry_square_spec,
+ nist.P521.fiat_p521_opp_spec,
+ nist.P521.fiat_p521_relax_spec,
+ nist.P521.fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms p521_signing_sec1_panic_free
+/-- info: rind.armv7.witness.p521SigningScalar witnesses rind.armv7.p521_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_scalar_panic_free using witness.p521SigningScalar
+/-- info: 'rind.armv7.p521_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.P521.fiat_p521_add_spec,
+ nist.P521.fiat_p521_carry_mul_spec,
+ nist.P521.fiat_p521_carry_spec,
+ nist.P521.fiat_p521_carry_square_spec,
+ nist.P521.fiat_p521_opp_spec,
+ nist.P521.fiat_p521_relax_spec,
+ nist.P521.fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms p521_signing_scalar_panic_free
+/-- info: rind.armv7.witness.ecdsaSigningPkcs8 witnesses rind.armv7.ecdsa_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_pkcs8_panic_free using witness.ecdsaSigningPkcs8
+/-- info: 'rind.armv7.ecdsa_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.fiat_p256_add_spec,
+ nist.fiat_p256_from_montgomery_spec,
+ nist.fiat_p256_nonzero_spec,
+ nist.fiat_p256_opp_spec,
+ nist.fiat_p256_selectznz_spec,
+ nist.fiat_p256_set_one_spec,
+ nist.fiat_p256_sub_spec,
+ nist.fiat_p256_to_montgomery_spec,
+ nist.P384.fiat_p384_add_spec,
+ nist.P384.fiat_p384_from_montgomery_spec,
+ nist.P384.fiat_p384_nonzero_spec,
+ nist.P384.fiat_p384_opp_spec,
+ nist.P384.fiat_p384_selectznz_spec,
+ nist.P384.fiat_p384_set_one_spec,
+ nist.P384.fiat_p384_sub_spec,
+ nist.P384.fiat_p384_to_montgomery_spec,
+ nist.P521.fiat_p521_add_spec,
+ nist.P521.fiat_p521_carry_mul_spec,
+ nist.P521.fiat_p521_carry_spec,
+ nist.P521.fiat_p521_carry_square_spec,
+ nist.P521.fiat_p521_opp_spec,
+ nist.P521.fiat_p521_relax_spec,
+ nist.P521.fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms ecdsa_signing_pkcs8_panic_free
+/-- info: rind.armv7.witness.ecdsaSigningSec1 witnesses rind.armv7.ecdsa_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_sec1_panic_free using witness.ecdsaSigningSec1
+/-- info: 'rind.armv7.ecdsa_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.fiat_p256_add_spec,
+ nist.fiat_p256_from_montgomery_spec,
+ nist.fiat_p256_nonzero_spec,
+ nist.fiat_p256_opp_spec,
+ nist.fiat_p256_selectznz_spec,
+ nist.fiat_p256_set_one_spec,
+ nist.fiat_p256_sub_spec,
+ nist.fiat_p256_to_montgomery_spec,
+ nist.P384.fiat_p384_add_spec,
+ nist.P384.fiat_p384_from_montgomery_spec,
+ nist.P384.fiat_p384_nonzero_spec,
+ nist.P384.fiat_p384_opp_spec,
+ nist.P384.fiat_p384_selectznz_spec,
+ nist.P384.fiat_p384_set_one_spec,
+ nist.P384.fiat_p384_sub_spec,
+ nist.P384.fiat_p384_to_montgomery_spec,
+ nist.P521.fiat_p521_add_spec,
+ nist.P521.fiat_p521_carry_mul_spec,
+ nist.P521.fiat_p521_carry_spec,
+ nist.P521.fiat_p521_carry_square_spec,
+ nist.P521.fiat_p521_opp_spec,
+ nist.P521.fiat_p521_relax_spec,
+ nist.P521.fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms ecdsa_signing_sec1_panic_free
+/-- info: rind.armv7.witness.ecdsaSigningScalar witnesses rind.armv7.ecdsa_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_scalar_panic_free using witness.ecdsaSigningScalar
+/-- info: 'rind.armv7.ecdsa_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ nist.fiat_p256_add_spec,
+ nist.fiat_p256_from_montgomery_spec,
+ nist.fiat_p256_nonzero_spec,
+ nist.fiat_p256_opp_spec,
+ nist.fiat_p256_selectznz_spec,
+ nist.fiat_p256_set_one_spec,
+ nist.fiat_p256_sub_spec,
+ nist.fiat_p256_to_montgomery_spec,
+ nist.P384.fiat_p384_add_spec,
+ nist.P384.fiat_p384_from_montgomery_spec,
+ nist.P384.fiat_p384_nonzero_spec,
+ nist.P384.fiat_p384_opp_spec,
+ nist.P384.fiat_p384_selectznz_spec,
+ nist.P384.fiat_p384_set_one_spec,
+ nist.P384.fiat_p384_sub_spec,
+ nist.P384.fiat_p384_to_montgomery_spec,
+ nist.P521.fiat_p521_add_spec,
+ nist.P521.fiat_p521_carry_mul_spec,
+ nist.P521.fiat_p521_carry_spec,
+ nist.P521.fiat_p521_carry_square_spec,
+ nist.P521.fiat_p521_opp_spec,
+ nist.P521.fiat_p521_relax_spec,
+ nist.P521.fiat_p521_sub_spec] -/
+#guard_msgs in
+#print axioms ecdsa_signing_scalar_panic_free

@@ -233,14 +233,23 @@ def input_digest(roots):
     return checksum(inputs)
 
 
-def read_summary(roots):
-    """Fail closed on a stale, missing or malformed summary in offline reports."""
+def read_summary(roots, *, check_inputs=True):
+    """Fail closed on a missing, malformed, or tampered summary in offline reports.
+
+    When `check_inputs` is True, also require the whole-tree `input_digest(roots)`
+    to match (used for report refreshes and `--strict-lean`). PR-tier `just ci`
+    checks pass `check_inputs=False` so ordinary Rust/proof/script PRs validate
+    structure, checksum, root set, and marks without running a full Lean replay.
+    """
     summary = json.loads(SUMMARY.read_text())
     reasons = summary.get("theorems") if isinstance(summary, dict) else None
+    inputs = summary.get("inputs") if isinstance(summary, dict) else None
     if (
         not isinstance(reasons, dict)
-        or summary.get("inputs") != input_digest(roots)
-        or summary.get("checksum") != checksum([summary["inputs"], reasons])
+        or not isinstance(inputs, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", inputs)
+        or (check_inputs and inputs != input_digest(roots))
+        or summary.get("checksum") != checksum([inputs, reasons])
         or reasons.keys() != roots
         or any(r is not None and (not isinstance(r, str) or not r.strip()) for r in reasons.values())
     ):
@@ -290,7 +299,12 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--roots"]:
         print(*sorted(roots), sep="\n")
         sys.exit()
-    directory, expected = sys.argv[1:]
+    strict_inputs = False
+    argv = sys.argv[1:]
+    if argv and argv[0] == "--strict-inputs":
+        strict_inputs = True
+        argv = argv[1:]
+    directory, expected = argv
     reasons = summarize(Path(directory), roots)
     if input_digest(roots) != expected:
         sys.exit("Lean proof inputs changed during replay, rerun admin/prove lean")
@@ -300,7 +314,21 @@ if __name__ == "__main__":
         receipt.replace(receipt.with_name("checked"))
     summary = {"inputs": expected, "theorems": reasons, "checksum": checksum([expected, reasons])}
     body = json.dumps(summary, indent=2, sort_keys=True) + "\n"
-    if not SUMMARY.exists() or SUMMARY.read_text() != body:
+    existing_reasons = None
+    if SUMMARY.exists():
+        try:
+            existing_reasons = read_summary(roots, check_inputs=strict_inputs)
+        except (ValueError, OSError):
+            existing_reasons = None
+    if existing_reasons != reasons or (strict_inputs and SUMMARY.read_text() != body):
         output = Path(directory).parent / SUMMARY.name
         output.write_text(body)
         sys.exit(f"{SUMMARY} differs from replay, review and copy {output} into benchmarks/")
+    if SUMMARY.read_text() != body:
+        output = Path(directory).parent / SUMMARY.name
+        output.write_text(body)
+        print(
+            f"lean_dependencies: all {len(reasons)} theorem verdicts match {SUMMARY} "
+            f"(inputs digest moved; updated copy written to {output})",
+            file=sys.stderr,
+        )

@@ -11,6 +11,66 @@ register. Kraken applies it to the whole register.
 @[expose] public section
 namespace Rind.X86_64.Ground
 
+open VG.X86_64 (VReg)
+
+/-- An EVEX register in Kraken's numbering. -/
+def vreg : VReg → RegMm
+  | .lo r => vec r
+  | .hi r => high r
+
+variable {s : Cpu} {k : MachineData}
+
+theorem Related.readVy (h : Related s k) (r : VReg) :
+    k.zmms.get (.ymm (vreg r)) = s.vy r := by
+  cases r with
+  | lo r => exact h.readY r
+  | hi r =>
+    change BitVec.extractLsb' 0 256 (k.zmms.get512 (high r)) = _
+    rw [h.upper]
+    change BitVec.extractLsb' 0 256 (s.zmmHiH r ++ s.ymmH r) = s.ymmH r
+    exact BitVec.extractLsb'_append_eq_right
+
+set_option exponentiation.threshold 512 in
+theorem Related.setVy (h : Related s k) (r : VReg) (v : BitVec 256) :
+    Related (s.setVy r v) (k.setAvxReg (.ymm (vreg r)) v) := by
+  cases r with
+  | lo r =>
+    have w := h.writeV r (v.extractLsb' 0 128) (v.extractLsb' 128 128) .l256
+    dsimp only at w
+    rw [BitVec.extractLsb'_append_extractLsb'] at w
+    exact w
+  | hi r =>
+    have low (a : Xmm) (v : BitVec 512) :
+        (k.zmms.set512 (high r) v).get512 (vec a) = k.zmms.get512 (vec a) := by
+      cases r <;> cases a <;> rfl
+    have upper (a : VG.X86_64.HReg) (v : BitVec 512) :
+        (k.zmms.set512 (high r) v).get512 (high a) =
+          if a = r then v else k.zmms.get512 (high a) := by
+      cases r <;> cases a <;> rfl
+    refine { h with zmm := fun a => ?_, upper := fun a => ?_ }
+    · change (k.zmms.set512 (high r) _).get512 (vec a) = _
+      rw [low, h.zmm]
+      rfl
+    · change (k.zmms.set512 (high r) _).get512 (high a) = _
+      rw [upper, h.upper]
+      simp only [VG.X86_64.State.setVy]
+      split
+      · exact BitVec.setWidth_eq_append (by decide)
+      · rfl
+
+theorem vmovdqa64 (d r : VReg) : Refines (.eop (.vmovdqa64 d r))
+    (.avx .W64 .W256 (.vmovdqa (.avx (.ymm (vreg d))) (.avx (.ymm (vreg r))))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> cases r <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readVy]
+  exact ⟨trivial, rfl, rfl, h.setVy d _⟩
+
 abbrev z (r : Xmm) := AvxReg.zmm (vec r)
 
 /-- A 512-bit value from its four 128-bit lanes, lowest first. -/

@@ -97,4 +97,90 @@ theorem Move.access {m : MemOp} {w : Width} {i j}
     rw [quad_extract] at wr
     exact wr
 
+open VG.X86_64 (VReg)
+
+inductive EvMove (m : MemOp) (a : AddrExpr) : VG.X86_64.Instr → _root_.Instr → Prop
+  | load (d : VReg) : EvMove m a (.evLoad d m)
+      (.avx .W64 .W256 (.vmovdqu (.avx (.ymm (vreg d))) (.mem a)))
+  | store (r : VReg) : EvMove m a (.evStore m r)
+      (.avx .W64 .W256 (.vmovdqu (.mem a) (.avx (.ymm (vreg r)))))
+
+theorem EvMove.access {m : MemOp} {w : Width} {i j}
+    (move : EvMove m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
+  cases move with
+  | load d =>
+    cases d with
+    | lo d =>
+      intro s t k h e _ p
+      simp only [VG.X86_64.exec, VG.X86_64.State.load256, VG.X86_64.State.setVy,
+        VG.X86_64.State.setV] at e
+      split at e <;> cases e
+      rename_i r hr
+      have b := h.regions _ _ hr
+      refine ⟨s.ea m, rfl, ?_⟩
+      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
+        AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx, MachineData.setAvx,
+        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
+        MachineData.load, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
+        h.bytes.load b, readBits]
+      apply transfer (.inl rfl) b.bound
+      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+      simpa [VG.Mem.readW, VG.X86_64.State.setVy, VG.X86_64.State.setV] using
+        h.toRelated.setVy (.lo d) _
+    | hi d =>
+      intro s t k h e _ p
+      simp only [VG.X86_64.exec, VG.X86_64.State.load256, VG.X86_64.State.setVy,
+        VG.X86_64.State.setV] at e
+      split at e <;> cases e
+      rename_i r hr
+      have b := h.regions _ _ hr
+      refine ⟨s.ea m, rfl, ?_⟩
+      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
+        AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx, MachineData.setAvx,
+        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
+        MachineData.load, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
+        h.bytes.load b, readBits]
+      apply transfer (.inl rfl) b.bound
+      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+      simpa [VG.Mem.readW, VG.X86_64.State.setVy, VG.X86_64.State.setV] using
+        h.toRelated.setVy (.hi d) _
+  | store r =>
+    cases r with
+    | lo r =>
+      intro s t k h e _ p
+      simp only [VG.X86_64.exec, VG.X86_64.State.store256, VG.X86_64.State.vy,
+        VG.X86_64.State.ymm] at e
+      split at e <;> cases e
+      rename_i hr
+      have b := h.regions.write hr
+      refine ⟨s.ea m, rfl, ?_⟩
+      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
+        AvxOperation.interp, AvxRegOrMem.interp, MachineData.storeAvx, MachineData.setAvx,
+        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
+        MachineData.store, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq]
+      rw [h.bytes.load b]
+      apply transfer (.inr rfl) b.bound
+      refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
+        h.regions.mono (Extends.store _ _ _ _)⟩
+      apply h.bytes.store
+      decide
+    | hi r =>
+      intro s t k h e _ p
+      simp only [VG.X86_64.exec, VG.X86_64.State.store256, VG.X86_64.State.vy,
+        VG.X86_64.State.ymm] at e
+      split at e <;> cases e
+      rename_i hr
+      have b := h.regions.write hr
+      refine ⟨s.ea m, rfl, ?_⟩
+      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
+        AvxOperation.interp, AvxRegOrMem.interp, MachineData.storeAvx, MachineData.setAvx,
+        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
+        MachineData.store, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq]
+      rw [h.bytes.load b]
+      apply transfer (.inr rfl) b.bound
+      refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
+        h.regions.mono (Extends.store _ _ _ _)⟩
+      apply h.bytes.store
+      decide
+
 end Rind.X86_64.Ground

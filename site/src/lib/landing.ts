@@ -32,23 +32,28 @@ export const adapters = ["ring", "aws-lc-rs", "rustls", "rcgen"].map((name) => {
 });
 
 export const proofTitle = "What does Lean prove?";
-const [translation, scope, properties, imported] = section(readme, proofTitle).filter((t) => t.type !== "space");
+const proofBlocks = section(readme, proofTitle).filter((t) => t.type !== "space");
+const [scope, model, properties, ...proofTail] = proofBlocks;
+const links = proofTail.at(-1);
+const caveatBlocks = proofTail.slice(0, -1);
 if (
-	translation?.type !== "paragraph" ||
 	scope?.type !== "paragraph" ||
+	model?.type !== "paragraph" ||
 	properties?.type !== "list" ||
-	imported?.type !== "paragraph"
+	links?.type !== "paragraph" ||
+	!links.text.startsWith("[Browse proofs by operation and CPU]") ||
+	!caveatBlocks.length ||
+	caveatBlocks.some((t) => t.type !== "paragraph")
 ) {
-	throw new Error("expected the proof overview, list of properties, and imported proofs in the README");
+	throw new Error("expected the proof overview, scope, list of properties, caveats, and links in the README");
 }
-export const explanation = [translation, scope];
+export const explanation = [scope, model];
 export const guarantees = [properties];
-// What the guarantees leave out, after the list the scope's colon introduces.
-export const caveat = [imported];
-export const proofText = [translation, scope, properties, imported];
+export const caveat = caveatBlocks;
+export const proofText = [scope, model, properties, ...caveatBlocks];
 
 // The homepage says up front how Rind was made and where it is checked.
-export const disclosure = "**LLM Generated**; see [proofs](/verified), [foundations](/foundations), and [rigor](/rigor).";
+export const disclosure = "**LLM Generated**. See [coverage](/verified), [foundations](/foundations), and [rigor](/rigor).";
 
 // The Markdown homepage includes the worked comparison. The detailed tables
 // for all processors have their own page at /benchmarks.md.
@@ -60,7 +65,7 @@ export const comparison = benchmarks
 // The same measured speedups, and why Rind is faster, appear above both comparisons.
 export const performance = comparison.slice(0, 2);
 if (performance.length !== 2 || performance.some((t) => t.type !== "paragraph")) {
-	throw new Error("expected the benchmark headline and why Rind is faster in the README");
+	throw new Error("expected the benchmark headline and performance explanation in the README");
 }
 
 export const footer = [

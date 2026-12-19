@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.P256AgreementKeyLoad
 public import Rind.X86_64.P384AgreementKeyLoad
 public import Rind.X86_64.P521AgreementKeyLoad
+public import Rind.X86_64.P521Signature
 public import Rind.PanicFree
 public import Rind.X86_64.EcdsaPublicKey
 @[expose] public section
@@ -362,4 +363,181 @@ theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     exact .of_spec (p521_agree h key k hk peer P hP)
   · exact .of_spec (p521_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
 
-end rind.x86_64
+/-- Any modeled P-256 signing descriptor's PKCS#8 loader is panic-free. -/
+theorem p256_signing_pkcs8_panic_free
+    (wrapSigning : P256SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P256VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hvg : RunsP256) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8
+      ⟨high.signature.ecdsa.KeyPair.load P256C wrapSigning wrapVerifying⟩ der) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_pkcs8] using
+    (P256.load_from_pkcs8_spec h hvg hheld wrapSigning wrapVerifying der)
+
+/-- Any modeled P-256 signing descriptor's SEC 1 loader is panic-free. -/
+theorem p256_signing_sec1_panic_free
+    (wrapSigning : P256SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P256VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hvg : RunsP256) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1
+      ⟨high.signature.ecdsa.KeyPair.load P256C wrapSigning wrapVerifying⟩ der) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_sec1] using
+    (P256.load_from_sec1_spec h hvg hheld wrapSigning wrapVerifying der)
+
+/-- Any modeled P-256 signing descriptor's scalar loader is panic-free. -/
+theorem p256_signing_scalar_panic_free
+    (wrapSigning : P256SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P256VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hvg : RunsP256) (hheld : Held) (sk pk : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key
+      ⟨high.signature.ecdsa.KeyPair.load P256C wrapSigning wrapVerifying⟩ sk pk) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_scalar_and_public_key] using
+    (P256.load_from_scalar_spec h hvg hheld wrapSigning wrapVerifying sk pk)
+
+/-- Any modeled P-384 signing descriptor's PKCS#8 loader is panic-free. -/
+theorem p384_signing_pkcs8_panic_free
+    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8
+      ⟨high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying⟩ der) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_pkcs8] using
+    (P384.load_from_pkcs8_spec h hvg hheld wrapSigning wrapVerifying der)
+
+/-- Any modeled P-384 signing descriptor's SEC 1 loader is panic-free. -/
+theorem p384_signing_sec1_panic_free
+    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hvg : RunsP384) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1
+      ⟨high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying⟩ der) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_sec1] using
+    (P384.load_from_sec1_spec h hvg hheld wrapSigning wrapVerifying der)
+
+/-- Any modeled P-384 signing descriptor's scalar loader is panic-free. -/
+theorem p384_signing_scalar_panic_free
+    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hvg : RunsP384) (hheld : Held) (sk pk : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key
+      ⟨high.signature.ecdsa.KeyPair.load P384C wrapSigning wrapVerifying⟩ sk pk) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_scalar_and_public_key] using
+    (P384.load_from_scalar_spec h hvg hheld wrapSigning wrapVerifying sk pk)
+
+/-- Any modeled P-521 signing descriptor's PKCS#8 loader is panic-free. -/
+theorem p521_signing_pkcs8_panic_free
+    (wrapSigning : P521SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P521VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8
+      ⟨high.signature.ecdsa.KeyPair.load P521C wrapSigning wrapVerifying⟩ der) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_pkcs8] using
+    (P521.load_from_pkcs8_spec h hheld wrapSigning wrapVerifying der)
+
+/-- Any modeled P-521 signing descriptor's SEC 1 loader is panic-free. -/
+theorem p521_signing_sec1_panic_free
+    (wrapSigning : P521SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P521VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1
+      ⟨high.signature.ecdsa.KeyPair.load P521C wrapSigning wrapVerifying⟩ der) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_sec1] using
+    (P521.load_from_sec1_spec h hheld wrapSigning wrapVerifying der)
+
+/-- Any modeled P-521 signing descriptor's scalar loader is panic-free. -/
+theorem p521_signing_scalar_panic_free
+    (wrapSigning : P521SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P521VerifyingKey → high.signature.ecdsa.Key)
+    (h : Runs) (hheld : Held) (sk pk : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key
+      ⟨high.signature.ecdsa.KeyPair.load P521C wrapSigning wrapVerifying⟩ sk pk) := by
+  apply PanicFree.of_spec
+  simpa [high.signature.ecdsa.KeyPair.from_scalar_and_public_key] using
+    (P521.load_from_scalar_spec h hheld wrapSigning wrapVerifying sk pk)
+
+/-- All eighteen signing descriptors have panic-free PKCS#8 loaders. -/
+theorem ecdsa_signing_pkcs8_panic_free
+    (h : Runs) (hvg256 : RunsP256) (hvg384 : RunsP384) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA256_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA384_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA512_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA512_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA256_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA384_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA512_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA512_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA256_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA384_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA512_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA512_FIXED der) := by
+  repeat' constructor
+  all_goals first
+  | exact p256_signing_pkcs8_panic_free _ _ h hvg256 hheld der
+  | exact p384_signing_pkcs8_panic_free _ _ h hvg384 hheld der
+  | exact p521_signing_pkcs8_panic_free _ _ h hheld der
+
+/-- All eighteen signing descriptors have panic-free sec1 loaders. -/
+theorem ecdsa_signing_sec1_panic_free
+    (h : Runs) (hvg256 : RunsP256) (hvg384 : RunsP384) (hheld : Held) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA256_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA384_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA512_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P256_SHA512_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA256_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA384_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA512_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P384_SHA512_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA256_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA384_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA512_ASN1 der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA512_FIXED der) := by
+  repeat' constructor
+  all_goals first
+  | exact p256_signing_sec1_panic_free _ _ h hvg256 hheld der
+  | exact p384_signing_sec1_panic_free _ _ h hvg384 hheld der
+  | exact p521_signing_sec1_panic_free _ _ h hheld der
+/-- All eighteen signing descriptors have panic-free scalar loaders. -/
+theorem ecdsa_signing_scalar_panic_free
+    (h : Runs) (hvg256 : RunsP256) (hvg384 : RunsP384) (hheld : Held) (sk pk : Slice U8) :
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA256_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA384_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA512_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA256_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA384_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA512_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA256_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA384_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA512_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA256_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA384_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA512_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA256_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA384_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA512_ASN1 sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA256_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA384_FIXED sk pk) ∧
+    PanicFree (high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA512_FIXED sk pk) := by
+  repeat' constructor
+  all_goals first
+  | exact p256_signing_scalar_panic_free _ _ h hvg256 hheld sk pk
+  | exact p384_signing_scalar_panic_free _ _ h hvg384 hheld sk pk
+  | exact p521_signing_scalar_panic_free _ _ h hheld sk pk
