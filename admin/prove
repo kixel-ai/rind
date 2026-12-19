@@ -3092,7 +3092,6 @@ check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
-check_quote Aarch64/Sha256x4Model items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
 # ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
 # `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
 # `GAMMA2`s divide.
@@ -3132,14 +3131,6 @@ slhdsa_glue_x86_64_items() {
         'pub(crate) fn sha256_finish_x8('
 }
 check_quote X86_64/SlhDsaGlue slhdsa_glue_x86_64_items
-slhdsa_glue_aarch64_items() {
-    items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<' \
-        'pub(crate) fn sha3_keccak8x_shake256<'
-    items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
-    items rind/src/low/aarch64/sha256x8.rs 'fn finish_neon(' 'fn finish_group(' 'const WIDTH:' \
-        'const SERIAL:' 'fn finish(' 'pub(crate) fn sha256_finish_x8('
-}
-check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
 aarch64_neon_items() {
@@ -4822,7 +4813,6 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4886,7 +4876,6 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
 fi
 
 # The NEON kernel uses the generic SHA-256 table, separate from AVX2's.
-translating extract aarch64 Sha256x4Ops --start-from crate::low::generic::sha256_k::K
 
 # The AVX2 compression model calls the translated transpose and arithmetic.
 # Extract them separately so FunsExternal can import the compression model

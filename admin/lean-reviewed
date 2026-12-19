@@ -31,7 +31,7 @@ Rind.Aarch64 P384Keygen P384Select P384Signature P384Table P521 P521Agreement P5
 Rind.Aarch64 P521Keygen P521Msm P521Select P521Signature P521Table PointSelect Poly1305Choice Poly1305Finish
 Rind.Aarch64 Poly1305Fold Poly1305Init Poly1305Kernel Poly1305Powers Poly1305Setup Poly1305Unbounded
 Rind.Aarch64 Poly1305Update QuicDispatch Rejection Rng S2nAesGcm S2nBignum S2nCurve25519 S2nNist S2nSha3 Sha
-Rind.Aarch64 Sha256Hw Sha256x4 Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
+Rind.Aarch64 Sha256Hw Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
 Rind.Aarch64 SlhDsaChains SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes
 Rind.Aarch64 SlhDsaMessage SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Types TypesExternal
 Rind.Aarch64 VgHmac X25519 X25519Agreement X25519Bytes X448 XWing XWingApi

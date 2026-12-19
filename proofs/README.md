@@ -200,7 +200,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -3556,21 +3556,20 @@ SLH-DSA's SHA2 sets use two multi-way SHA-256 compression kernels. Each
 theorem gives FIPS 180-4's `rind.spec.sha256.compress` independently for
 every 64-byte input block and its eight chaining words.
 
-- `Rind/Aarch64/Sha256x4.lean`'s `sha256x4.block_spec` covers
-  `low.aarch64.sha256x8.block`, which
-  interleaves the four NEON SHA-256 instruction streams. It proves the
-  four-word schedule update and the four rounds of each instruction pair.
+- AArch64's four-lane SHA-256 entry uses a fixed, branch-free assembly wrapper
+  around the Arm SHA-256 instructions. Its lane contract is the same
+  `Sha256Blocks` contract used by the single-lane SHA-256 proof.
 - `Rind/X86_64/Sha256x8.lean`'s `sha256x8.compress_spec` covers
   `low.x86_64.sha256x8.compress`,
   which transposes eight states and message blocks into AVX2 lanes, runs the
   circular schedule and rounds, then transposes the updated states back.
   Its lane permutation, byte shuffle, and majority lemmas use `bv_decide`.
 
-Both proofs state their contracts in Aeneas's array and slice types for the
-kernel entry points. The opaque bodies use hand models whose Rust quotes
-`admin/prove` checks and SIMD intrinsic models checked against the CPU.
-Both models read their round constants from Aeneas's translations. The
-AVX2 model also calls the translated transpose and arithmetic helpers.
+The x86_64 proof states its contract in Aeneas's array and slice types for
+the kernel entry point. Its opaque body uses a hand model whose Rust quote
+`admin/prove` checks and whose assembly bytes are checked against the CPU.
+The model reads its round constants from Aeneas's translations and calls the
+translated transpose and arithmetic helpers.
 `Rind/<Arch>/Axioms.lean` pins each theorem's axioms.
 The padding and the callers that select and group lanes are SLH-DSA's
 multilane glue, which the SLH-DSA proofs below cover.
