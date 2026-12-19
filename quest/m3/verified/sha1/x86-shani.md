@@ -11,4 +11,4 @@
 
 ## Required
 
-- [SHA-1 on aarch64 with the crypto extension](/quest/m3/verified/sha1/aarch64-crypto.md) - lands first, per the decided order
+- [x86_64 SHA-1 per-path contract](/quest/m3/verified/sha1/x86-routine.md) - defines the dispatch cases this proof discharges

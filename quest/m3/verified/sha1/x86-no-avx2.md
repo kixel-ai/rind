@@ -2,7 +2,7 @@
 
 ## Goal
 
-aws-lc's `sha1_block_data_order_avx` (Intel), `_ssse3` (elsewhere), and `_nohw` (without SSSE3) are proven against FIPS 180-4, discharging `Sha1Routine`'s `Avx`, `Ssse3`, and `Nohw` cases and retiring the last of x86_64's SHA-1 hypothesis.
+aws-lc's `sha1_block_data_order_avx` (Intel), `_ssse3` (elsewhere), and `_nohw` (without SSSE3) are proven against FIPS 180-4, discharging `Sha1Routine`'s `Avx`, `Ssse3`, and `Nohw` cases.
 
 ## Plan
 
@@ -11,7 +11,7 @@ aws-lc's `sha1_block_data_order_avx` (Intel), `_ssse3` (elsewhere), and `_nohw` 
 
 ## Required
 
-- [SHA-1 on aarch64 without the crypto extension](/quest/m3/verified/sha1/aarch64-nohw.md) - lands first, per the decided order
+- [x86_64 SHA-1 per-path contract](/quest/m3/verified/sha1/x86-routine.md) - defines the dispatch cases this proof discharges
 
 ## Related
 

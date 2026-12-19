@@ -2,11 +2,11 @@
 
 ## Goal
 
-SHA-1, and HMAC and HKDF over it, earn the ✓ on every x86_64 and aarch64 tier, for the legacy APIs that still take it (RSA verification, OAEP, and HMAC). The portable backend and 32-bit microcontrollers already have it: `Rind/Portable/Sha1Compress.lean` proves `low/generic/sha1.rs` ([kixel-ai/rind#1853](https://github.com/kixel-ai/rind/pull/1853)). PBKDF2-SHA1 is out of scope; it belongs to whichever quest adds `pbkdf2-*` rows to `benchmarks/verified.toml`.
+SHA-1, and HMAC and HKDF over it, earn the ✓ on every x86_64 and aarch64 tier, for the legacy APIs that still take it (RSA verification, OAEP, and HMAC). The merged report marks portable SHA-1 and HMAC-SHA1 as verified. Both the portable and microcontroller translations use the compression proof for full blocks and padding. `Rind/Portable/Sha1Compress.lean` proves `low/generic/sha1.rs` ([kixel-ai/rind#1853](https://github.com/kixel-ai/rind/pull/1853)). PBKDF2-SHA1 is out of scope; it belongs to whichever quest adds `pbkdf2-*` rows to `benchmarks/verified.toml`.
 
 ## Plan
 
-Maintainer decisions (2026-12-13, [kixel-ai/rind#1853](https://github.com/kixel-ai/rind/pull/1853)): split per tier, one PR per child quest in the order of their `Required` chain (rejected: one XL plan); cut PBKDF2 from the Goal (rejected: keeping it with partial coverage, since on aarch64 with the crypto extension `Pbkdf2::sha1()` runs verified-garbage's routine under `Rind/Aarch64/VgPbkdf2.lean`'s axioms).
+Maintainer decisions (2026-12-13, [kixel-ai/rind#1853](https://github.com/kixel-ai/rind/pull/1853)): split per tier, one PR per child quest (rejected: one XL plan); cut PBKDF2 from the Goal (rejected: keeping it with partial coverage, since on aarch64 with the crypto extension `Pbkdf2::sha1()` runs verified-garbage's routine under `Rind/Aarch64/VgPbkdf2.lean`'s axioms).
 
 Rules shared by every child:
 
