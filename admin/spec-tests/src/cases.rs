@@ -1351,7 +1351,7 @@ fn gcm_stream_case(
     };
     let expanded = aead::Key::new(algorithm, key).unwrap();
     let mut sealer =
-        aead::Sealer::new(&expanded, aead::Nonce::assume_unique_for_key(iv), aad).unwrap();
+        aead::Sealer::new(&expanded, aead::Nonce::assume_unique_for_key(iv), &[aad]).unwrap();
     let mut ciphertext = [a, b].concat();
     let (first, second) = ciphertext.split_at_mut(a.len());
     sealer.update(first).unwrap();
