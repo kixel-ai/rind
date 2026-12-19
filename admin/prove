@@ -3102,10 +3102,17 @@ check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress('
-check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
-    'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
-    'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
-    'pub(crate) fn ed448_base_mul_keypair(' 'pub(crate) fn ed448_verify_vartime('
+# The lane model assumes the assembly implements its formulas. Bind the
+# source alongside the dispatch to flag arithmetic edits for model review.
+curve448_items() {
+    local src=rind/src/low/x86_64/curve448_ifma
+    sha256sum "$src.s" | sed 's|^|// |'
+    items "$src.rs" 'static MASK52:' 'static TD_FACTOR:' 'static P_LIMBS:' \
+        'enum Multiplication' 'unsafe extern "sysv64" fn curve448_mul(' 'fn multiply(' \
+        'pub(crate) fn ed448_base_mul_compress(' 'pub(crate) fn ed448_base_mul_keypair(' \
+        'pub(crate) fn ed448_verify_vartime('
+}
+check_quote X86_64/Curve448Ifma curve448_items
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
 # `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
 slhdsa_params_items() {

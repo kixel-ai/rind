@@ -1405,11 +1405,13 @@ using a constant-time signed 9×5 comb for base-point multiplication and
 half-GCD 4-point Straus verification (`[S']B - [c0]A - [c1]R = O` with ~224-bit
 scalars) for signature verification, refusing small-order public keys.
 On x86_64 CPUs with AVX-512 IFMA, base-point multiplication and verification
-dispatch to four-lane IFMA kernels with ten 44- or 45-bit limbs (`low::x86_64::curve448_ifma`).
+dispatch to a shared four-lane assembly kernel with ten 44- or 45-bit limbs
+(`low::x86_64::curve448_ifma`). Only verification indexes tables by public digits.
 [`proofs/`](proofs/README.md) proves `low::p448::openssl::{mul, square}`, the
 precomputed tables, the portable Ed448 signing and verification path over
 fiat-crypto's quote-checked 64-bit Solinas contracts, and the IFMA limb
-conversions and kernel models. The proof assumes the IFMA intrinsics implement those models.
+conversions and arithmetic models. The proof assumes the IFMA assembly implements
+those models. `admin/apple-bytes` compares its Linux and macOS machine code.
 
 On x86_64 and aarch64, X25519 directly uses the s2n-bignum implementation,
 but on x86_64 CPUs with AVX-512 IFMA, which run verified-garbage's (see above).
