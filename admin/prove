@@ -5111,6 +5111,10 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
 translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
+    --start-from crate::low::aarch64::bignum_copy_row_from_table::bignum_copy_row_from_table \
+    --start-from crate::low::aarch64::bignum_copy_row_from_table_8n::bignum_copy_row_from_table_8n \
+    --start-from crate::low::aarch64::bignum_copy_row_from_table_16::bignum_copy_row_from_table_16 \
+    --start-from crate::low::aarch64::bignum_copy_row_from_table_32::bignum_copy_row_from_table_32 \
     --start-from crate::high::pkcs1::encode_pss_sig \
     --start-from crate::high::pkcs1::encode_oaep \
     --start-from crate::high::pkcs1::decode_oaep \
