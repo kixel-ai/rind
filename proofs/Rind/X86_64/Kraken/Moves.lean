@@ -97,4 +97,30 @@ theorem Move.access {m : MemOp} {w : Width} {i j}
     rw [quad_extract] at wr
     exact wr
 
+inductive EvMove (m : MemOp) (a : AddrExpr) : VG.X86_64.Instr → _root_.Instr → Prop
+  | load (d : Xmm) : EvMove m a (.evLoad (.lo d) m)
+      (.avx .W64 .W256 (.vmovdqu (.avx (.ymm (vreg (.lo d)))) (.mem a)))
+  | store (r : Xmm) : EvMove m a (.evStore m (.lo r))
+      (.avx .W64 .W256 (.vmovdqu (.mem a) (.avx (.ymm (vreg (.lo r))))))
+
+theorem EvMove.access {m : MemOp} {w : Width} {i j}
+    (move : EvMove m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
+  cases move with
+  | load d =>
+    intro s t k h e _ p
+    have e' : VG.X86_64.exec (.vmovdquLoad .l256 d m) s = some t := by
+      simpa [VG.X86_64.exec, VG.X86_64.State.load256, VG.X86_64.State.setVy,
+        VG.X86_64.State.setV] using e
+    simpa [Access, VG.X86_64.addrs, vreg, y] using
+      (Move.access (.loadY d : Move m (address m w)
+        (.vmovdquLoad .l256 d m) (.avx .W64 .W256 (.vmovdqu (.avx (y d)) (.mem (address m w))))) hw h e' p)
+  | store r =>
+    intro s t k h e _ p
+    have e' : VG.X86_64.exec (.vmovdquStore .l256 m r) s = some t := by
+      simpa [VG.X86_64.exec, VG.X86_64.State.store256, VG.X86_64.State.setVy,
+        VG.X86_64.State.setV, VG.X86_64.State.vy, VG.X86_64.State.ymm] using e
+    simpa [Access, VG.X86_64.addrs, vreg, y] using
+      (Move.access (.storeY r : Move m (address m w)
+        (.vmovdquStore .l256 m r) (.avx .W64 .W256 (.vmovdqu (.mem (address m w)) (.avx (y r))))) hw h e' p)
+
 end Rind.X86_64.Ground

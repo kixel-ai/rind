@@ -82,12 +82,14 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
 
 inductive MemoryForm (m : MemOp) (a : AddrExpr) (i : VG.X86_64.Instr) (j : _root_.Instr) : Prop
   | move (form : Move m a i j)
+  | evMove (form : EvMove m a i j)
   | read (form : Read m a i j)
 
 theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
     (form : MemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
   cases form with
   | move f => exact f.access hw
+  | evMove f => exact f.access hw
   | read f => exact f.access hw
 
 inductive Witness : Instr → _root_.Instr → Prop
@@ -129,6 +131,8 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.vmovdquStore .l256 m r) => memory m fun _ => ⟨_, .move (.storeY r)⟩
     | .vg (.vmovdqu32Load d m) => memory m fun _ => ⟨_, .move (.loadZ d)⟩
     | .vg (.vmovdqu32Store m r) => memory m fun _ => ⟨_, .move (.storeZ r)⟩
+    | .vg (.evLoad (.lo d) m) => memory m fun _ => ⟨_, .evMove (.load d)⟩
+    | .vg (.evStore m (.lo r)) => memory m fun _ => ⟨_, .evMove (.store r)⟩
     | _ => none
 
 /-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
