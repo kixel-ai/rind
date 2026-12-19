@@ -151,6 +151,7 @@ rind VG.AArch64.Instr.logic sail
 rind VG.AArch64.Instr.logicRor sail
 rind VG.AArch64.Instr.lsl sail
 rind VG.AArch64.Instr.lsr sail
+rind VG.AArch64.Instr.madd sail
 rind VG.AArch64.Instr.movk sail
 rind VG.AArch64.Instr.movz sail
 rind VG.AArch64.Instr.mul sail

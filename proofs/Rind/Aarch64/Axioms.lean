@@ -9635,3 +9635,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  ct_compare_bytes_spec_generated] -/
 #guard_msgs in
 #print axioms Rind.Argon2.Aarch64.verify_spec
+
+/-- info: rind.aarch64.witness.assembly.bignum_demont_constant_time witnesses rind.aarch64.bignumDemont.constant_time; outside facts: [] -/
+#guard_msgs in
+#check_witness bignumDemont.constant_time using witness.assembly.bignum_demont_constant_time
+
+/-- info: 'rind.aarch64.bignumDemont.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignumDemont.constant_time
+
+/-- info: rind.aarch64.witness.assembly.bignum_montmul_constant_time witnesses rind.aarch64.bignumMontmul.constant_time; outside facts: [] -/
+#guard_msgs in
+#check_witness bignumMontmul.constant_time using witness.assembly.bignum_montmul_constant_time
+
+/-- info: 'rind.aarch64.bignumMontmul.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignumMontmul.constant_time

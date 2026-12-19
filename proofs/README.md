@@ -2179,6 +2179,13 @@ none, do not.
   memory and the vector registers as secret, and fails at an address or
   branch condition it cannot show agrees or an instruction it does not know.
 
+- `Rind/Aarch64/BignumDemontCt.lean` and `BignumMontmulCt.lean` prove
+  branch and memory-address trace equality for the generic s2n-bignum
+  Montgomery reduction and multiplication blocks. Their public lengths and
+  pointers drive all loop bounds and indexed addresses, while limb loads stay
+  secret. `BignumDemont` and `BignumMontmul` are registered in
+  `RindIsa.Proven.provenBlocks` for byte and cosimulation coverage.
+
 - `Rind/Aarch64/GhashNeonInit.lean` proves that `gcm_init_neon` loads
   the two little-endian words of H, high word first as `NeonTable::new`
   passes them, and writes s2n-bignum's `ghashTwist H` to the table.
