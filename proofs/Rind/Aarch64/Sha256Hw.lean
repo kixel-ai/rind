@@ -50,7 +50,7 @@ theorem sha256_block_data_order_hw_spec (c : low.aarch64.cpu.HaveCryptoExt)
       words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
         (words state.val) (blocks.length / 64) ⦄ :=
   WP.spec_mono (sha256_block_data_order_hw_spec_generated c state blocks hm (by omega)) fun _ hr =>
-    hr.trans (sha256hw.hashBlocks_congr _ (by intro i hi; simp [hi, bv]))
+    hr.trans (s2n.hashBlocks_congr _ (by intro i hi; simp [hi, bv]))
 
 /-- The dispatch, on a CPU with the crypto extension, compresses every whole
 block, and returns the state for none. -/
