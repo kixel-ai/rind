@@ -525,10 +525,10 @@ theorem tabBuild_ct (M : Mont) (n : Nat) (hn3 : 3 ≤ n) (hn32 : n ≤ 32) {hc :
 /-- `expLoop`'s start: the load of the link, then the rest. -/
 theorem crtExpInit_eq (sp sl : Nat) : ([.mov .rax (.mem (hdr Crt.sLink)), .mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx] : List Instr) =
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx] : List Instr) =
     ([.mov .rax (.mem (hdr Crt.sLink))] : List Instr) ++
     ([.mov .rdx (.mem (Crt.ws .rax sp)), .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)),
-      .store (hdr Crt.sExpLen) .rdx, .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx] : List Instr) := rfl
+      .store (hdr Crt.sExpLen) .rdx, .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx] : List Instr) := rfl
 
 theorem pins_ePre (sp sl : Nat) : Pins (EPre sp sl) [.rdi] :=
   fun _ _ _ ⟨_, _, _, _, _, h₁, _⟩ ⟨_, _, _, _, _, h₂, _⟩ r hr => by
@@ -552,7 +552,7 @@ theorem crtLink_ok {sp sl : Nat} {a : BPub} {s : State} (h : EPre sp sl a s) :
 theorem crtExpInit_tpre {sp sl : Nat} {a : BPub} {s : State} (h : EPre sp sl a s) :
     WP isa (.block [.mov .rax (.mem (hdr Crt.sLink)), .mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]) s (TPre 16 a.x) := by
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]) s (TPre 16 a.x) := by
   obtain ⟨minv, X, x, y, eb, hc, hw2, hwx, hw30, hn, hinv, hodd, hxl, -, hyl, -, hsp, hsl, hep, hel, -⟩ := h
   have hPn := hc.scrT.nowrap
   obtain hY0 := slot_le (w := a.x.wx) (show Public.aY < 8 by decide)
@@ -582,7 +582,7 @@ theorem crtExpLoopS_ct (M : Mont) (Sq : MontS) (S : CrtSel) (hS : S.CT) {sp sl :
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (hT : (taint.check (Taint.ofRegs [.rdi, .rax]) (.block [.mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
     ExpCTS M Sq S sp sl := by
   unfold ExpCTS
   rw [expLoop_eq, ← List.cons_append]
@@ -631,7 +631,7 @@ theorem crtExpLoopS_ct (M : Mont) (Sq : MontS) (S : CrtSel) (hS : S.CT) {sp sl :
 theorem crtExpLoop_ct (M : Mont) (S : CrtSel) (hS : S.CT) {sp sl : Nat} {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (hT : (taint.check (Taint.ofRegs [.rdi, .rax]) (.block [.mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
     ExpCT M S sp sl :=
   crtExpLoopS_ct M M.toS S hS hT
 

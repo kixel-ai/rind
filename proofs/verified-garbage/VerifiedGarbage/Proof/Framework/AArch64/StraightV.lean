@@ -464,7 +464,7 @@ theorem step_ok (hD : ∀ q < 2, D.Sound (R q)) {e e' : Env α} {s : State} (hok
 theorem run (hD : ∀ q < 2, D.Sound (R q)) {is : List Instr} {e e' : Env α} {s : State}
     (hok : Ok c s) (hrel : Rel R c e s) (h : eval D c is e = some e') :
     ∃ s', runBlock isa is s = some s' ∧
-      Post R c e' s s' (fun r => (is.all fun i => vdstOf i != some r) = false)
+      Post R c e' s s' (fun r => (is.all fun i => !vclobbers i r) = false)
         (fun r => (is.all fun i => !clobbers i r) = false) := by
   induction is generalizing e s with
   | nil =>
@@ -481,8 +481,8 @@ theorem run (hD : ∀ q < 2, D.Sound (R q)) {is : List Instr} {e e' : Env α} {s
       p.wr.trans p₁.wr, fun r hr => ?_, ?_⟩
     · simp only [List.all_cons, Bool.and_eq_false_iff, Bool.not_eq_false', not_or] at hr
       exact (p.gpr r hr.2).trans (p₁.gpr r fun h => hr.1 (clobbers_of_dstOf h))
-    · simp only [List.all_cons, Bool.and_eq_false_iff, bne_eq_false_iff_eq, not_or] at hr
-      exact (p.other r hr.2).trans (p₁.other r hr.1)
+    · simp only [List.all_cons, Bool.and_eq_false_iff, Bool.not_eq_false', not_or] at hr
+      exact (p.other r hr.2).trans (p₁.other r fun h => hr.1 (vclobbers_of_vdstOf h))
     · refine p₁.frame.trans ?_
       have := p.frame
       simp only [slotRegion, p₁.base] at this

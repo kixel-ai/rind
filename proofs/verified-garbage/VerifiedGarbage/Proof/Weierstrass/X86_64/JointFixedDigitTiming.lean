@@ -21,6 +21,7 @@ public import VerifiedGarbage.Proof.Weierstrass.X86_64.NafState
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.RegFieldTiming
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedEntry
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedEntryW
+public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedLoad
 public import VerifiedGarbage.Proof.Framework.X86_64.TaintSym
 import VerifiedGarbage.Proof.Weierstrass.PointContract
 
@@ -83,19 +84,19 @@ theorem jointFixedEntry_relCT {K : WinCfg} {base T : Addr} {size x y m : Nat} [N
 theorem jointFixedEntryW_relCT {K : WinCfg} {base T : Addr} {size x y m : Nat} [NeZero m]
     {tsym : String} {Sl : Nat → Prop} {V : List Nat} {E : Nat → Fin m} {d : BitVec 16}
     (hL : Lay K.M size Sl) (hn : K.M.n=4 ∨ K.M.n=6 ∨ K.M.n=9) (hm : UnitMod m (2^(64*K.M.n)))
-    (ha : 1≤nafMagnitudeW d) (hy : K.E.y=K.E.x+8*K.M.n) (hz : K.E.z=K.E.x+16*K.M.n)
+    (ha : 1≤nafMagnitudeW d) (hodd : nafMagnitudeW d%2=1) (hy : K.E.y=K.E.x+8*K.M.n) (hz : K.E.z=K.E.x+16*K.M.n)
     (hD : ∀ v∈jacCoords K.E,Sl v) (hx : x<m) (hyy : y<m) (hOne : K.one<m)
     (hZero : K.zero∈V) (heZero : E K.zero=0) (hApart : K.zero∉jacCoords K.E)
     (hc : FixedEntryCTW K tsym) :
     RelCT isa (fun s t => FieldPair K.M base size m Sl V E s t ∧
-      FixedSource K.M.n base T tsym size (nafMagnitudeW d) x y s ∧
-      FixedSource K.M.n base T tsym size (nafMagnitudeW d) x y t ∧
+      FixedSource K.M.n base T tsym size (gIdx true (nafMagnitudeW d)) x y s ∧
+      FixedSource K.M.n base T tsym size (gIdx true (nafMagnitudeW d)) x y t ∧
       s.gpr .r8=d.setWidth 64 ∧ t.gpr .r8=d.setWidth 64)
       (Joint.fixedEntryW K tsym)
       (FieldPair K.M base size m Sl (jacCoords K.E++V) (fixedEntryEnvW K m E d x y)) := by
   let P := fun s t => FieldPair K.M base size m Sl V E s t ∧
-    FixedSource K.M.n base T tsym size (nafMagnitudeW d) x y s ∧
-    FixedSource K.M.n base T tsym size (nafMagnitudeW d) x y t ∧
+    FixedSource K.M.n base T tsym size (gIdx true (nafMagnitudeW d)) x y s ∧
+    FixedSource K.M.n base T tsym size (gIdx true (nafMagnitudeW d)) x y t ∧
     s.gpr .r8=d.setWidth 64 ∧ t.gpr .r8=d.setWidth 64
   have hct : RelCT isa P (Joint.fixedEntryW K tsym) (fun _ _ => True) := by
     intro s t _ _ _ _ ⟨p,ss,st,ds,dt⟩ es et
@@ -109,9 +110,9 @@ theorem jointFixedEntryW_relCT {K : WinCfg} {base T : Addr} {size x y m : Nat} [
       rw [List.mem_singleton.mp hn]
       exact ss.symbol.trans st.symbol.symm
   exact (hct.wp (fun s t ⟨p,ss,st,ds,dt⟩ =>
-    ⟨WP.mono (jointFixedEntryW_fields_ok hL hn hm p.1 ha ds ss hy hz hD hx hyy hOne hZero heZero hApart)
+    ⟨WP.mono (jointFixedEntryW_fields_ok hL hn hm p.1 ha hodd ds ss hy hz hD hx hyy hOne hZero heZero hApart)
        (fun _ h => h.2),
-     WP.mono (jointFixedEntryW_fields_ok hL hn hm p.2 ha dt st hy hz hD hx hyy hOne hZero heZero hApart)
+     WP.mono (jointFixedEntryW_fields_ok hL hn hm p.2 ha hodd dt st hy hz hD hx hyy hOne hZero heZero hApart)
        (fun _ h => h.2)⟩)).mono (fun _ _ h => h) (fun _ _ h => h.2)
 
 end VG.Proof.Weierstrass.X86_64
@@ -207,20 +208,28 @@ theorem jointFixedDigit_relCT {c : Joint.Cfg} {C : Curve} {base T : Addr} {size 
       have hmw := word_magnitudeW u j
       rw [h9] at ha hbound ho
       rw [← hmw] at ha hbound ho
+      have exs := cs.external _ ha hbound ho
+      have ext := ct.external _ ha hbound ho
+      have e9 : (c.gw==9)=true := by rw [h9]; rfl
+      rw [e9] at exs ext
       have e := jointFixedEntryW_relCT (base:=base) (T:=T) (E:=E) (V:=jointLive c)
         (d:=FastNaf.word u j) hL.lookup.layout.lay hL.lookup.layout.n hm
-        ha hL.lookup.exy hL.lookup.exz ds
+        ha ho hL.lookup.exy hL.lookup.exz ds
         (row.canonical _ ha hbound ho).1 (row.canonical _ ha hbound ho).2 hOne
         (by simp [jointLive,winRo]) zero hzero hce
       exact (e.mono (Q':=fun s t => ∃ E',FieldPair c.K.M base size C.p (·∈jointSlots c)
         (jacCoords c.K.E++jointLive c) E' s t) (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)) _ _ _ _ _ _
-        ⟨hp,cs.external _ ha hbound ho,ct.external _ ha hbound ho,s8,t8⟩ es et
+        ⟨hp,exs,ext,s8,t8⟩ es et
     · have h7 : c.gw=7 := hL.lookup.layout.gw.resolve_right h9
       rw [ite_eq_right h9] at es et hce
       rw [jointGCell,ite_eq_right h9] at s8 t8
       have hmb : nafMagnitude (FastNaf.byte 7 u j)=FastNaf.magnitude 7 u j := FastNaf.byte_magnitude 7 u j
       rw [h7] at ha hbound ho
       rw [← hmb] at ha hbound ho
+      have exs := cs.external _ ha hbound ho
+      have ext := ct.external _ ha hbound ho
+      have e7 : (c.gw==9)=false := by rw [h7]; rfl
+      rw [e7,gIdx_false] at exs ext
       have e := jointFixedEntry_relCT (base:=base) (T:=T) (E:=E) (V:=jointLive c)
         (b:=FastNaf.byte 7 u j) hL.lookup.layout.lay hL.lookup.layout.n hm
         ha hL.lookup.exy hL.lookup.exz ds
@@ -228,7 +237,7 @@ theorem jointFixedDigit_relCT {c : Joint.Cfg} {C : Curve} {base T : Addr} {size 
         (by simp [jointLive,winRo]) zero hzero hce
       exact (e.mono (Q':=fun s t => ∃ E',FieldPair c.K.M base size C.p (·∈jointSlots c)
         (jacCoords c.K.E++jointLive c) E' s t) (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)) _ _ _ _ _ _
-        ⟨hp,cs.external _ ha hbound ho,ct.external _ ha hbound ho,s8,t8⟩ es et
+        ⟨hp,exs,ext,s8,t8⟩ es et
   exact RelCT.seq entry (RelCT.exists_ fun E' => jointFixedSum_relCT (E:=E') hL hm hOne hc hds)
 
 end VG.Proof.Weierstrass.X86_64

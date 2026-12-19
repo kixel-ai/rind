@@ -99,6 +99,103 @@ theorem storesL_run {W : Nat} (hW : W < 2 ^ 16) (b : Addr) :
     rw [zeroG_cons hk hW]
     simp [storesTraceL]
 
+/-- One granule's store. -/
+theorem store1_run {b : Addr} {k : Nat} (hk : 16 * k < 2 ^ 16) (u : State) (hb : u.gpr .x9 = b) (hv : u.v .v31 = 0)
+    (hin : InRegions u.wr (b + BitVec.ofNat 64 (16 * k)) 16) :
+    execBlock isa [.strq .v31 .x9 (16 * k)] u =
+      some ({ u with mem := u.mem.write (b + BitVec.ofNat 64 (16 * k)) 16 0 },
+        [.addr (b + BitVec.ofNat 64 (16 * k))]) := by
+  have hoff : 16 * k % 16 = 0 ∧ 16 * k < 4096 * 16 := ⟨by omega, by omega⟩
+  have hex : exec (.strq .v31 .x9 (16 * k)) u =
+      some { u with mem := u.mem.write (b + BitVec.ofNat 64 (16 * k)) 16 0 } := by
+    simp only [reduceExec, addr, hoff, and_self, ↓reduceIte, Option.bind_some, State.store, hb, hin, hv]
+  simp only [execBlock, isa]
+  rw [hex]
+  simp [addrs, hb]
+
+/-- Two granules' store, as the two stores of one. -/
+theorem store2_run {b : Addr} {k : Nat} (hk : k < 64) (u : State) (hb : u.gpr .x9 = b) (hv : u.v .v31 = 0)
+    (hin : InRegions u.wr (b + BitVec.ofNat 64 (16 * k)) 16)
+    (hin' : InRegions u.wr (b + BitVec.ofNat 64 (16 * (k + 1))) 16) :
+    execBlock isa [.stpq .v31 .v31 .x9 (16 * k)] u =
+      some ({ u with mem := (u.mem.write (b + BitVec.ofNat 64 (16 * k)) 16 0).write (b + BitVec.ofNat 64 (16 * (k + 1))) 16 0 },
+        [.addr (b + BitVec.ofNat 64 (16 * k)), .addr (b + BitVec.ofNat 64 (16 * (k + 1)))]) := by
+  have hoff : 16 * k % 16 = 0 ∧ 16 * k ≤ 1008 := ⟨by omega, by omega⟩
+  have ha : b + BitVec.ofNat 64 (16 * k) + 16 = b + BitVec.ofNat 64 (16 * (k + 1)) := by
+    rw [BitVec.add_assoc, Nat.mul_succ, BitVec.ofNat_add]; rfl
+  have hex : exec (.stpq .v31 .v31 .x9 (16 * k)) u =
+      some { u with mem := (u.mem.write (b + BitVec.ofNat 64 (16 * k)) 16 0).write (b + BitVec.ofNat 64 (16 * (k + 1))) 16 0 } := by
+    simp only [reduceExec, hoff, and_self, ↓reduceIte, Option.bind_some, State.store, hb, hin, hv, ha, hin']
+  simp only [execBlock, isa]
+  rw [hex]
+  simp [addrs, hb]
+  exact ha
+
+theorem pairsL_run {W : Nat} (hW : W < 2 ^ 16) (b : Addr) (ks : List Nat) (u : State) (hb : u.gpr .x9 = b)
+    (hv : u.v .v31 = 0) (hR : GranulesIn u.wr b ks) (hks : ∀ k ∈ ks, 16 * k + 16 ≤ W) :
+    execBlock isa (scrubPairsL ks) u = some ({ u with mem := zeroG b ks u.mem }, storesTraceL b ks) := by
+  induction ks using scrubPairsL.induct generalizing u with
+  | case1 =>
+    simp only [scrubPairsL, List.map_nil, execBlock, storesTraceL]
+    congr 2
+  | case2 k =>
+    have hk := hks k (List.mem_cons_self ..)
+    rw [scrubPairsL, store1_run (by omega) u hb hv (hR k (List.mem_cons_self ..)), ← zeroG_cons hk hW]
+    rfl
+  | case3 k j ks hc ih =>
+    obtain ⟨rfl, hk64⟩ := hc
+    have hk := hks k (List.mem_cons_self ..)
+    have hj := hks (k + 1) (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+    have hi := ih (u := { u with mem := (u.mem.write (b + BitVec.ofNat 64 (16 * k)) 16 0).write (b + BitVec.ofNat 64 (16 * (k + 1))) 16 0 }) hb hv
+      (fun k' h => hR k' (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)))
+      (fun k' h => hks k' (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)))
+    rw [scrubPairsL, ite_eq_left ⟨rfl, hk64⟩,
+      show ∀ (i : Instr) (is : List Instr), i :: is = [i] ++ is from fun _ _ => rfl, execBlock_append,
+      store2_run hk64 u hb hv (hR k (List.mem_cons_self ..))
+        (hR (k + 1) (List.mem_cons_of_mem _ (List.mem_cons_self ..))), Option.bind_some, hi]
+    rw [zeroG_cons hj hW, zeroG_cons hk hW]
+    simp [storesTraceL]
+  | case4 k j ks hc ih =>
+    have hk := hks k (List.mem_cons_self ..)
+    have hi := ih (u := { u with mem := u.mem.write (b + BitVec.ofNat 64 (16 * k)) 16 0 }) hb hv
+      (fun k' h => hR k' (List.mem_cons_of_mem _ h)) (fun k' h => hks k' (List.mem_cons_of_mem _ h))
+    rw [scrubPairsL, ite_eq_right hc,
+      show ∀ (i : Instr) (is : List Instr), i :: is = [i] ++ is from fun _ _ => rfl, execBlock_append,
+      store1_run (by omega) u hb hv (hR k (List.mem_cons_self ..)), Option.bind_some, hi]
+    rw [zeroG_cons hk hW]
+    simp [storesTraceL]
+
+theorem fillL_run {W : Nat} (hW : W < 2 ^ 16) (b : Addr) (ks : List Nat) (u : State) (hb : u.gpr .x9 = b)
+    (hv : u.v .v31 = 0) (hR : GranulesIn u.wr b ks) (hks : ∀ k ∈ ks, 16 * k + 16 ≤ W) :
+    execBlock isa (scrubFillL W ks) u = some ({ u with mem := zeroG b ks u.mem }, storesTraceL b ks) := by
+  unfold scrubFillL
+  split
+  · exact pairsL_run hW b ks u hb hv hR hks
+  · exact storesL_run hW b ks u hb hv hR hks
+
+/-- A property of a store and of a pair's store is one of every instruction of `scrubPairsL`. -/
+theorem scrubPairsL_all {p : Instr → Prop} (h₁ : ∀ k, p (.strq .v31 .x9 k)) (h₂ : ∀ k, p (.stpq .v31 .v31 .x9 k))
+    (ks : List Nat) : ∀ i ∈ scrubPairsL ks, p i := by
+  induction ks using scrubPairsL.induct with
+  | case1 => exact fun _ h => (List.not_mem_nil h).elim
+  | case2 k => exact fun i h => by rw [List.mem_singleton.mp h]; exact h₁ _
+  | case3 k j ks hc ih =>
+    rw [scrubPairsL, ite_eq_left hc]
+    exact fun i h => (List.mem_cons.mp h).elim (fun e => e ▸ h₂ _) (ih i)
+  | case4 k j ks hc ih =>
+    rw [scrubPairsL, ite_eq_right hc]
+    exact fun i h => (List.mem_cons.mp h).elim (fun e => e ▸ h₁ _) (ih i)
+
+/-- As `scrubPairsL_all`, for `scrubFillL`. -/
+theorem scrubFillL_all {p : Instr → Prop} (h₁ : ∀ k, p (.strq .v31 .x9 k)) (h₂ : ∀ k, p (.stpq .v31 .v31 .x9 k))
+    (W : Nat) (ks : List Nat) : ∀ i ∈ scrubFillL W ks, p i := by
+  unfold scrubFillL
+  split
+  · exact scrubPairsL_all h₁ h₂ ks
+  · intro i hi
+    obtain ⟨k, -, rfl⟩ := List.mem_map.mp hi
+    exact h₁ _
+
 /-- The trace of `scrubTailG W ks` from the stack pointer `sp`. -/
 def tailTraceG (sp : Addr) (W : Nat) (ks : List Nat) : List Leak :=
   storesTraceL (sp - BitVec.ofNat 64 W) ks
@@ -131,11 +228,11 @@ theorem tailG_run {W : Nat} (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0) {ks : List 
   have hb₂ : u₂.gpr .x9 = b := by simp [u₂, u₁, b, State.write]
   have hv₂ : u₂.v .v31 = 0 := by simp [u₂, State.write, State.setV]
   have hR : (⟨b, W⟩ : Region) ∈ u₂.wr := by simp [u₂, u₁, State.write, State.setV]
-  have hs := storesL_run (by omega) b ks u₂ hb₂ hv₂ (granulesIn_of (by omega) hR hks) hks
-  have hblk : execBlock isa (.vop (.movi0 .v31) :: .addSp .x9 0 :: scrubStoresL ks) u₁ =
+  have hs := fillL_run (by omega) b ks u₂ hb₂ hv₂ (granulesIn_of (by omega) hR hks) hks
+  have hblk : execBlock isa (.vop (.movi0 .v31) :: .addSp .x9 0 :: scrubFillL W ks) u₁ =
       some ({ u₂ with mem := zeroG b ks u₂.mem }, storesTraceL b ks) := by
-    rw [show (.vop (.movi0 .v31) :: .addSp .x9 0 :: scrubStoresL ks : List Instr) =
-        [.vop (.movi0 .v31), .addSp .x9 0] ++ scrubStoresL ks from rfl,
+    rw [show (.vop (.movi0 .v31) :: .addSp .x9 0 :: scrubFillL W ks : List Instr) =
+        [.vop (.movi0 .v31), .addSp .x9 0] ++ scrubFillL W ks from rfl,
       execBlock_append, h₂, Option.bind_some, hs]
     rfl
   let u₃ : State := { u₂ with mem := zeroG b ks u₂.mem }

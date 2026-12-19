@@ -143,9 +143,7 @@ pub(crate) fn encode<'a>(
         publicKey: asn1::BitString::new(public_key).into(),
     };
 
-    let used = ecpk
-        .encode(&mut asn1::Encoder::new(output))
-        .map_err(|_| Error::WrongLength)?;
+    let used = ecpk.encode(output, 0).map_err(|_| Error::WrongLength)?;
 
     // The caller owns the encoding, as with the key's `as_bytes`.
     let output = output.get_mut(..used).ok_or(Error::WrongLength)?;

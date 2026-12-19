@@ -35,7 +35,7 @@ open VG.Proof.MlKem.X86_64 VG.Proof.Bignum VG.Proof.Bignum.X86_64 VG.Proof.Rsa.X
 theorem testXHd_ok {s : State} {B : Addr} {Z W h : Nat} (hw : Ws s B Z W) (hwh : W = 2 * h + 4) {c : Nat}
     (hc : c ≤ 2 * h) (hc128 : c ≤ 128) :
     WP isa (.block (ws ++ base sqZ .rbx ++ ([.mov .rax (.reg .r12), .alu .sub .rax (.imm (BitVec.ofNat 32 (c + 4))),
-      .shift .shl .rax 3, .alu .add .rbx (.reg .rax), .mov32 .rbp (.imm 0),
+      .shift .shl .rax 3, .alu .add .rbx (.reg .rax), .alu32 .xor .rbp (.reg .rbp),
       .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))) s
       fun t => t.gpr .rbx = off B (slot W sqZ + 8 * (2 * h - c)) ∧ t.gpr .rbp = 0 ∧ t.gpr .r12 = BitVec.ofNat 64 c ∧
         t.mem = s.mem ∧ Keep [.r12, .r9, .rbx, .rbp, .rax] s t := by
@@ -304,7 +304,7 @@ theorem topX_ok {s : State} {B : Addr} {Z W h : Nat} (hw : Ws s B Z W) (hwh : W 
 
 /-- The zero test's setup: `rbx := [sqZ]`, `rbp := 0`, `r12 := W`. -/
 theorem orXHd_ok {s : State} {B : Addr} {Z W : Nat} (hw : Ws s B Z W) :
-    WP isa (.block (ws ++ base sqZ .rbx ++ ([.mov32 .rbp (.imm 0)] : List Instr))) s fun t =>
+    WP isa (.block (ws ++ base sqZ .rbx ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr))) s fun t =>
       t.gpr .rbx = off B (slot W sqZ) ∧ t.gpr .rbp = 0 ∧ t.gpr .r12 = BitVec.ofNat 64 W ∧ t.mem = s.mem ∧
         Keep [.r12, .r9, .rbx, .rbp] s t := by
   rw [List.append_assoc, WP.block_append_iff]
@@ -368,10 +368,10 @@ theorem clzX_ok {s : State} {B : Addr} {Z W : Nat} (h : Ws s B Z W) (hW : 6 ≤ 
   obtain sj := h.sl (j := sqZ) (by decide)
   have hw2 := h.w2
   unfold clzX
-  rw [show ws ++ base sqZ .rbx ++ ([.mov .rdx (.mem (ix .rbx .r12 (-40))), .mov32 .r11 (.imm 0)] : List Instr) ++
+  rw [show ws ++ base sqZ .rbx ++ ([.mov .rdx (.mem (ix .rbx .r12 (-40))), .alu32 .xor .r11 (.reg .r11)] : List Instr) ++
       ([32, 16, 8, 4, 2, 1].map clzStage).flatten ++
       ([.alu .and .r11 (.imm (BitVec.ofInt 32 (-2))), .store (hdr sC) .r11] : List Instr) =
-    ws ++ (base sqZ .rbx ++ (([.mov .rdx (.mem (ix .rbx .r12 (-40))), .mov32 .r11 (.imm 0)] : List Instr) ++
+    ws ++ (base sqZ .rbx ++ (([.mov .rdx (.mem (ix .rbx .r12 (-40))), .alu32 .xor .r11 (.reg .r11)] : List Instr) ++
       (([32, 16, 8, 4, 2, 1].map clzStage).flatten ++
         ([.alu .and .r11 (.imm (BitVec.ofInt 32 (-2))), .store (hdr sC) .r11] : List Instr)))) by
     simp only [List.append_assoc], WP.block_append_iff]

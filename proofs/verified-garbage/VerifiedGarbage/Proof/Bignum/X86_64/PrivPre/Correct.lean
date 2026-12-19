@@ -569,9 +569,6 @@ theorem os2ip_replicate_zero (n : Nat) : Spec.Rsa.os2ip (List.replicate n 0) = 0
   | zero => rfl
   | succ n ih => rw [List.replicate_succ', List.foldl_append, ih]; rfl
 
-theorem readW_add (m : Mem) (p : Addr) (i : Nat) :
-    m.readW (p + BitVec.ofNat 64 (8 * i)) 64 = word m p (8 * i) := rfl
-
 /-- `pre` all zeros, from its bytes. -/
 theorem wordsAt_zero {m : Mem} {D : Addr} {L : Nat} (h : ∀ j < L * 8, m (D + BitVec.ofNat 64 j) = 0) :
     Spec.Rsa.wordsAt m D L = List.replicate L 0 := by

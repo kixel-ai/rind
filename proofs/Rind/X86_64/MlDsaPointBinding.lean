@@ -1,8 +1,7 @@
 module
 public import Rind.AssemblyAxiom
 public import Rind.X86_64.MlDsa.AssemblyExternal
-public import Rind.X86_64.MlDsaPointAsm
-public import Rind.X86_64.MlDsaTables
+public import Rind.X86_64.MlDsaPointLayout
 @[expose] public section
 
 open Aeneas Aeneas.Std VG VG.X86_64 Rind.AssemblyAxiom
@@ -32,7 +31,8 @@ def binding (cReg aReg bReg qReg : Reg) (n : Nat) (a b : Nat → Int) (q : List 
   let x := src s aReg n
   let y := src s bReg n
   let t : Region := ⟨s.vg.gpr qReg, 64⟩
-  { entry := [s.vg.rd = [x, y, t], s.vg.wr = [c], x.Disjoint c, y.Disjoint c, t.Disjoint c,
+  { rows := some n
+    entry := [s.vg.rd = [x, y, t], s.vg.wr = [c], x.Disjoint c, y.Disjoint c, t.Disjoint c,
       (s.vg.gpr cReg).toNat % 32 = 0, (s.vg.gpr aReg).toNat % 32 = 0,
       (s.vg.gpr bReg).toNat % 32 = 0, (s.vg.gpr qReg).toNat % 32 = 0]
     frame := [∀ i, i ∉ [.rax, cReg, aReg, bReg] → u.vg.gpr i = s.vg.gpr i,
@@ -52,16 +52,5 @@ def accBinding (cReg aReg bReg qReg : Reg) (n : Usize) (_c : Coeffs) (a b : Rows
 
 def pointBinding (cReg aReg bReg qReg : Reg) (_c a b : Coeffs) (qdata : Std.Array I32 16#usize) :=
   binding cReg aReg bReg qReg 1 (fun i => (a.val[i]!).val) (fun i => (b.val[i]!).val) (qdata.val.map (·.bv))
-
-/-- The two table prefixes printed by rind-asm are exactly the words read
-by the proofs and the tables extracted from s2n-bignum. -/
-theorem registered_tables :
-    (Rind.X86_64.inlineStatics.any fun t => t.staticPath == "rind::low::x86_64::mldsa::POINTWISE_QDATA" &&
-      t.words == qwords 1) = true ∧
-    (Rind.X86_64.inlineStatics.any fun t => t.staticPath == "rind::low::x86_64::mldsa::qdata::QDATA" &&
-      t.words == qwords 4) = true ∧
-    qwords 1 = MlDsaTables.pointwiseConsts.map (BitVec.ofInt 32) ∧
-    qwords 4 = MlDsaTables.pointwiseAccConsts.map (BitVec.ofInt 32) := by
-  decide +kernel
 
 end rind.x86_64.point

@@ -231,7 +231,7 @@ def ptrsG : List Instr := [.add .x roG .x0 .x1, .add .x raG .x0 .x2, .add .x rbG
 
 /-- The modulus's words into the working space at `moAt n`, through `x1`. -/
 def setMod (n m : Nat) : List Instr :=
-  (List.range n).flatMap fun j => const64 .x1 (BitVec.ofNat 64 (m >>> (64 * j))) ++ [st .x1 (moAt n + 8 * j)]
+  (List.range n).flatMap (constStep (moAt n) m)
 
 /-- The general form: the registers saved, the pointers, the modulus, the
 inline product, the registers restored. -/
@@ -285,21 +285,15 @@ def callOf (M : Mod) : Option (String × Nat) :=
   else none
 
 open Impl.Weierstrass.Mont in
-/-- The moduli whose products are functions for the square root of public-key
-decompression alone (`Impl.EcKey.Compressed.AArch64.rootMod`), which runs
-once a key: there a call costs little beside the product, while the curves'
-other code keeps their products inline. -/
-def rootFns : List Modulus := [brainpoolp320r1p, brainpoolp256r1p, secp256k1p, p224p]
+/-- The four-word curves' moduli, whose products that run once are calls of a function
+that takes its operands through registers (`mulRegsCall`), since it costs little more
+than the product. -/
+def regsFns : List Modulus :=
+  [p192p, p192n, p224p, p224n, p256p, p256n, secp256k1p, secp256k1n, brainpoolp224r1p, brainpoolp224r1n,
+    brainpoolp256r1p, brainpoolp256r1n]
 
-/-- The function computing the root's products of `M`: `callOf`'s, else one
-of `rootFns`, on the same terms. -/
-def rootCallOf (M : Mod) : Option (String × Nat) :=
-  match callOf M with
-  | some f => some f
-  | none =>
-    if M.tmp = moAt M.n then
-      (rootFns.find? fun S => S.k == M.n && BitVec.ofNat 64 (minv S.m) == M.minv).map
-        fun S => (S.fn "mul", S.m)
-    else none
+/-- The name of the function for products modulo `m` of `n` words, if any. -/
+def regsName (n m : Nat) : Option String :=
+  if n = 4 then (regsFns.find? fun S => S.m == m).map (·.fn "mul4") else none
 
 end VG.Impl.Weierstrass.AArch64.Mont

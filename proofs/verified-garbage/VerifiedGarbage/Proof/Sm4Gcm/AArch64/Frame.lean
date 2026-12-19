@@ -843,37 +843,37 @@ def GcmImpl.features (v : GcmImpl) : List String := v.gh.features
 /-! ## v8–v15 -/
 
 theorem init_keepsV (v : GcmImpl) : (init v.callees).allInstrs keepsV = true := by
-  simp only [init, ctrCall, GcmImpl.callees, Code.allInstrs, v.ctr.keepsV, v.ctr.key.keepsV]; lit_decide
+  simp only [init, ctrCall, Impl.Sha3.AArch64.callAs, GcmImpl.callees, Code.allInstrs, v.ctr.keepsV, v.ctr.key.keepsV]; lit_decide
 
 theorem streamEncrypt_keepsV (v : GcmImpl) : (streamEncrypt v.callees).allInstrs keepsV = true := by
-  simp only [streamEncrypt, encBody, fo, textAbs, crypt, crSeg1, crSeg2, crTail, ctrCall, ghCall, absorb,
+  simp only [streamEncrypt, encBody, fo, textAbs, crypt, crSeg1, crSeg2, crTail, ctrCall, Impl.Sha3.AArch64.callAs, ghCall, absorb,
     absSeg1, absTail, minK, copy, copyB, xorB, Impl.AesGcm.AArch64.xor, padSeg, flush, lens, GcmImpl.callees,
     Code.allInstrs, v.ctr.keepsV, v.gh.keepsV]; lit_decide
 
 theorem streamDecrypt_keepsV (v : GcmImpl) : (streamDecrypt v.callees).allInstrs keepsV = true := by
-  simp only [streamDecrypt, decBody, decAbs, fo, textAbs, crypt, crSeg1, crSeg2, crTail, ctrCall, ghCall,
+  simp only [streamDecrypt, decBody, decAbs, fo, textAbs, crypt, crSeg1, crSeg2, crTail, ctrCall, Impl.Sha3.AArch64.callAs, ghCall,
     absorb, absSeg1, absTail, minK, copy, copyB, xorB, Impl.AesGcm.AArch64.xor, padSeg, flush, lens,
     GcmImpl.callees, Code.allInstrs, v.ctr.keepsV, v.gh.keepsV]; lit_decide
 
 theorem streamFinish_keepsV (v : GcmImpl) : (streamFinish v.callees).allInstrs keepsV = true := by
-  simp only [streamFinish, finBody, tag, ctrCall, ghCall, absorb, absSeg1, absTail, minK, copy, copyB, xorB,
+  simp only [streamFinish, finBody, tag, ctrCall, Impl.Sha3.AArch64.callAs, ghCall, absorb, absSeg1, absTail, minK, copy, copyB, xorB,
     Impl.AesGcm.AArch64.xor, padSeg, flush, lens, GcmImpl.callees, Code.allInstrs, v.ctr.keepsV,
     v.gh.keepsV]; lit_decide
 
 theorem streamVerify_keepsV (v : GcmImpl) : (streamVerify v.callees).allInstrs keepsV = true := by
-  simp only [streamVerify, tagLenOk, tagIn, cmpSeg, cmp, cmp16, finBody, tag, ctrCall, ghCall, absorb,
+  simp only [streamVerify, tagLenOk, tagIn, cmpSeg, cmp, cmp16, finBody, tag, ctrCall, Impl.Sha3.AArch64.callAs, ghCall, absorb,
     absSeg1, absTail, minK, copy, copyB, xorB, Impl.AesGcm.AArch64.xor, padSeg, flush, lens, GcmImpl.callees,
     Code.allInstrs, v.ctr.keepsV, v.gh.keepsV]; lit_decide
 
 theorem seal_keepsV (v : GcmImpl) : («seal» v.callees).allInstrs keepsV = true := by
   simp only [«seal», sealRest, j0, j0hash, oneAad, absorbAl, encBody, fo, textAbs, finBody, tag, crypt, crSeg1,
-    crSeg2, crTail, ctrCall, ghCall, absorb, absSeg1, absTail, minK, copy, copyB, xorB, Impl.AesGcm.AArch64.xor,
+    crSeg2, crTail, ctrCall, Impl.Sha3.AArch64.callAs, ghCall, absorb, absSeg1, absTail, minK, copy, copyB, xorB, Impl.AesGcm.AArch64.xor,
     padSeg, flush, lens, GcmImpl.callees, Code.allInstrs, v.ctr.keepsV, v.gh.keepsV]; lit_decide
 
 theorem open_keepsV (v : GcmImpl) : («open» v.callees).allInstrs keepsV = true := by
   simp only [«open», openEntry, openRest, openMain, oneCrypt, cryptAl, crArgs, tagLenOk, tagIn, cmpSeg, cmp,
     cmp16, j0, j0hash, oneAad, absorbAl, decAbs, fo, textAbs, finBody, tag, crypt, crSeg1, crSeg2, crTail,
-    ctrCall, ghCall, absorb, absSeg1, absTail, minK, copy, copyB, xorB, Impl.AesGcm.AArch64.xor, padSeg, flush,
+    ctrCall, Impl.Sha3.AArch64.callAs, ghCall, absorb, absSeg1, absTail, minK, copy, copyB, xorB, Impl.AesGcm.AArch64.xor, padSeg, flush,
     lens, GcmImpl.callees, Code.allInstrs, v.ctr.keepsV, v.gh.keepsV]
   lit_decide
 
@@ -1103,11 +1103,11 @@ theorem streamEncryptFrameSat_pre992 : ∃ s, (Spec.Sm4.Gcm.streamEncryptContrac
   implies_sat [Spec.Sm4.Gcm.streamEncryptContract, Spec.Sm4.Gcm.streamCryptSig, Spec.Sm4.Gcm.streamEncryptPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamEncryptFrameSat, streamCryptSat] using streamEncryptFrameSat
 
-theorem streamEncryptFrameSat_pre4048 : ∃ s, (Spec.Sm4.Gcm.streamEncryptContract AArch64.abi 4048).pre s := by
+theorem streamEncryptFrameSat_pre4064 : ∃ s, (Spec.Sm4.Gcm.streamEncryptContract AArch64.abi 4064).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamEncryptContract, Spec.Sm4.Gcm.streamCryptSig, Spec.Sm4.Gcm.streamEncryptPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamEncryptFrameSat, streamCryptSat] using streamEncryptFrameSat
 
-theorem streamEncryptFrameSat_pre1008 : ∃ s, (Spec.Sm4.Gcm.streamEncryptContract AArch64.abi 1008).pre s := by
+theorem streamEncryptFrameSat_pre1024 : ∃ s, (Spec.Sm4.Gcm.streamEncryptContract AArch64.abi 1024).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamEncryptContract, Spec.Sm4.Gcm.streamCryptSig, Spec.Sm4.Gcm.streamEncryptPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamEncryptFrameSat, streamCryptSat] using streamEncryptFrameSat
 
@@ -1137,11 +1137,11 @@ theorem streamDecryptFrameSat_pre992 : ∃ s, (Spec.Sm4.Gcm.streamDecryptContrac
   implies_sat [Spec.Sm4.Gcm.streamDecryptContract, Spec.Sm4.Gcm.streamCryptSig, Spec.Sm4.Gcm.streamDecryptPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamDecryptFrameSat, streamCryptSat] using streamDecryptFrameSat
 
-theorem streamDecryptFrameSat_pre4048 : ∃ s, (Spec.Sm4.Gcm.streamDecryptContract AArch64.abi 4048).pre s := by
+theorem streamDecryptFrameSat_pre4064 : ∃ s, (Spec.Sm4.Gcm.streamDecryptContract AArch64.abi 4064).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamDecryptContract, Spec.Sm4.Gcm.streamCryptSig, Spec.Sm4.Gcm.streamDecryptPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamDecryptFrameSat, streamCryptSat] using streamDecryptFrameSat
 
-theorem streamDecryptFrameSat_pre1008 : ∃ s, (Spec.Sm4.Gcm.streamDecryptContract AArch64.abi 1008).pre s := by
+theorem streamDecryptFrameSat_pre1024 : ∃ s, (Spec.Sm4.Gcm.streamDecryptContract AArch64.abi 1024).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamDecryptContract, Spec.Sm4.Gcm.streamCryptSig, Spec.Sm4.Gcm.streamDecryptPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamDecryptFrameSat, streamCryptSat] using streamDecryptFrameSat
 
@@ -1171,11 +1171,11 @@ theorem streamFinishFrameSat_pre992 : ∃ s, (Spec.Sm4.Gcm.streamFinishContract 
   implies_sat [Spec.Sm4.Gcm.streamFinishContract, Spec.Sm4.Gcm.streamFinishSig, Spec.Sm4.Gcm.streamFinishPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamFinishFrameSat, finSat] using streamFinishFrameSat
 
-theorem streamFinishFrameSat_pre4048 : ∃ s, (Spec.Sm4.Gcm.streamFinishContract AArch64.abi 4048).pre s := by
+theorem streamFinishFrameSat_pre4064 : ∃ s, (Spec.Sm4.Gcm.streamFinishContract AArch64.abi 4064).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamFinishContract, Spec.Sm4.Gcm.streamFinishSig, Spec.Sm4.Gcm.streamFinishPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamFinishFrameSat, finSat] using streamFinishFrameSat
 
-theorem streamFinishFrameSat_pre1008 : ∃ s, (Spec.Sm4.Gcm.streamFinishContract AArch64.abi 1008).pre s := by
+theorem streamFinishFrameSat_pre1024 : ∃ s, (Spec.Sm4.Gcm.streamFinishContract AArch64.abi 1024).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamFinishContract, Spec.Sm4.Gcm.streamFinishSig, Spec.Sm4.Gcm.streamFinishPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamFinishFrameSat, finSat] using streamFinishFrameSat
 
@@ -1205,11 +1205,11 @@ theorem streamVerifyFrameSat_pre992 : ∃ s, (Spec.Sm4.Gcm.streamVerifyContract 
   implies_sat [Spec.Sm4.Gcm.streamVerifyContract, Spec.Sm4.Gcm.streamVerifySig, Spec.Sm4.Gcm.streamVerifyPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamVerifyFrameSat, verSat] using streamVerifyFrameSat
 
-theorem streamVerifyFrameSat_pre4048 : ∃ s, (Spec.Sm4.Gcm.streamVerifyContract AArch64.abi 4048).pre s := by
+theorem streamVerifyFrameSat_pre4064 : ∃ s, (Spec.Sm4.Gcm.streamVerifyContract AArch64.abi 4064).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamVerifyContract, Spec.Sm4.Gcm.streamVerifySig, Spec.Sm4.Gcm.streamVerifyPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamVerifyFrameSat, verSat] using streamVerifyFrameSat
 
-theorem streamVerifyFrameSat_pre1008 : ∃ s, (Spec.Sm4.Gcm.streamVerifyContract AArch64.abi 1008).pre s := by
+theorem streamVerifyFrameSat_pre1024 : ∃ s, (Spec.Sm4.Gcm.streamVerifyContract AArch64.abi 1024).pre s := by
   implies_sat [Spec.Sm4.Gcm.streamVerifyContract, Spec.Sm4.Gcm.streamVerifySig, Spec.Sm4.Gcm.streamVerifyPost, AArch64.abi,
     AArch64.argRegs, stackBelow] [streamVerifyFrameSat, verSat] using streamVerifyFrameSat
 
@@ -1244,13 +1244,13 @@ theorem sealFrameSat_pre1008 : ∃ s, (Spec.Sm4.Gcm.sealContract AArch64.abi 100
     List.range.loop, stackBelow] [sealFrameSat, sealSat, stackArg, stackArgAddr, Mem.readW, Mem.read]
     using sealFrameSat
 
-theorem sealFrameSat_pre1024 : ∃ s, (Spec.Sm4.Gcm.sealContract AArch64.abi 1024).pre s := by
+theorem sealFrameSat_pre1040 : ∃ s, (Spec.Sm4.Gcm.sealContract AArch64.abi 1040).pre s := by
   implies_sat [Spec.Sm4.Gcm.sealContract, Spec.Sm4.Gcm.sealSig, Spec.Sm4.Gcm.sealPost,
     AArch64.abi, AArch64.argRegs, AArch64.stackArg, AArch64.stackArgAddr, List.getD, List.range,
     List.range.loop, stackBelow] [sealFrameSat, sealSat, stackArg, stackArgAddr, Mem.readW, Mem.read]
     using sealFrameSat
 
-theorem sealFrameSat_pre4064 : ∃ s, (Spec.Sm4.Gcm.sealContract AArch64.abi 4064).pre s := by
+theorem sealFrameSat_pre4080 : ∃ s, (Spec.Sm4.Gcm.sealContract AArch64.abi 4080).pre s := by
   implies_sat [Spec.Sm4.Gcm.sealContract, Spec.Sm4.Gcm.sealSig, Spec.Sm4.Gcm.sealPost,
     AArch64.abi, AArch64.argRegs, AArch64.stackArg, AArch64.stackArgAddr, List.getD, List.range,
     List.range.loop, stackBelow] [sealFrameSat, sealSat, stackArg, stackArgAddr, Mem.readW, Mem.read]

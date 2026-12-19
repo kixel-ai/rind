@@ -247,4 +247,20 @@ example : vectors 0x4ea2b420 0x80000000 0x80000000 = none := by decide +kernel
 example : vectors 0x4ea2b420 0x80000000 0x80000001 = some (0x7fffffff, 68, []) := by decide +kernel
 example : vectors 0x4f72d820 0x8000 (0x8000 <<< 112) = none := by decide +kernel
 
+-- GNU as boundary encodings. Both SP loads use the last scaled offset.
+example : observe 0x4b0103e0 = some (0xffffffef, 68, []) := by decide +kernel
+example : observe 0x397fffe0 = some (15, 68, [4111]) := by decide +kernel
+example : vectors 0xbd7fffe0 0 0 = some (0x0f0e0d0c, 68, [16396]) := by decide +kernel
+example : observe 0xad1f8020 = some (0, 68, [1025, 1041]) := by decide +kernel
+example : observe 0x53041020 = some (1, 68, []) := by decide +kernel
+example : observe 0x12007820 = some (17, 68, []) := by decide +kernel
+example : observe 0x12007c20 = none := by decide +kernel
+
+-- LD1 into the last lane preserves the low lanes. STR scales X1 by 16.
+example : vectors 0x4d409020 0 0 = some ((0x14131211#2048 <<< 96) + 0xbbaa, 68, [17]) := by decide +kernel
+example : observe 0x3ca17820 = some (0, 68, [289]) := by decide +kernel
+-- A borrow fills the narrowed lane. SUBHN2 preserves the lower half.
+example : vectors 0x0e626020 0 1 = some (0xffff, 68, []) := by decide +kernel
+example : vectors 0x4e626020 0 1 = some ((0xffff#2048 <<< 64) + 0xbbaa, 68, []) := by decide +kernel
+
 end ArmPilot

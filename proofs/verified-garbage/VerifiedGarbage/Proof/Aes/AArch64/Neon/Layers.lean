@@ -345,7 +345,7 @@ theorem step_ok (hD : ∀ i < 16, D.Sound (R i)) {e e' : Env α} {s : State} (hr
 theorem run (hD : ∀ i < 16, D.Sound (R i)) {is : List Instr} {e e' : Env α} {s : State}
     (hrel : Rel R e s) (h : eval D is e = some e') :
     ∃ s', runBlock isa is s = some s' ∧
-      Post R e' s s' (fun r => (is.all fun i => vdstOf i != some r) = false) := by
+      Post R e' s s' (fun r => (is.all fun i => !vclobbers i r) = false) := by
   induction is generalizing e s with
   | nil =>
     cases h
@@ -358,8 +358,8 @@ theorem run (hD : ∀ i < 16, D.Sound (R i)) {is : List Instr} {e e' : Env α} {
     refine ⟨s', by rw [runBlock_cons, hs₁, runStep_some]; exact hs', p.rel, fun r hr => ?_,
       fun r hr => (p.gpr r hr).trans (p₁.gpr r hr), p.mem.trans p₁.mem, p.rd.trans p₁.rd,
       p.wr.trans p₁.wr, p.sp.trans p₁.sp⟩
-    simp only [List.all_cons, Bool.and_eq_false_iff, bne_eq_false_iff_eq, not_or] at hr
-    exact (p.other r hr.2).trans (p₁.other r hr.1)
+    simp only [List.all_cons, Bool.and_eq_false_iff, Bool.not_eq_false', not_or] at hr
+    exact (p.other r hr.2).trans (p₁.other r fun h => hr.1 (vclobbers_of_vdstOf h))
 
 end ByteEval
 
@@ -493,7 +493,7 @@ theorem circuit_ok {is : List Instr} {T : List Nat} {g : Byte → Byte}
   -- The run, on the input formed by the bits `p` of the slices.
   have key : ∀ t < 64, ∃ s', runBlock isa is s = some s' ∧
       StraightV.Post (fun q a (x : BitVec 64) => TableRel t (c (64 * q + t)).toNat a x) sCfg e' s s'
-        (fun r => (is.all fun i => vdstOf i != some r) = false)
+        (fun r => (is.all fun i => !vclobbers i r) = false)
         (fun r => (is.all fun i => !clobbers i r) = false) := fun t ht => by
     refine StraightV.run (fun q _ => table_sound ht (c (64 * q + t)).isLt) (sCfg_ok hscr)
       ⟨fun r a h q hq => ?_, (fun _ _ _ h => by cases h), fun _ _ h => by cases h⟩ he

@@ -13,7 +13,20 @@ namespace rind.x86_64.sha2asm
 
 def groups (p : Path) := if p = .scalar512 then 41 else 19
 
-def constants (p : Path) := if p = .scalar512 then table512 else table256
+/-- FIPS round constants in the two-lane layout, followed by the byte-swap
+and shuffle masks. The registration checks the whole table against the ELF. -/
+def constants (p : Path) : List (BitVec 64) :=
+  if p = .scalar512 then
+    duplicate (spec.fips512.K ++ [0x0001020304050607, 0x08090a0b0c0d0e0f])
+  else
+    duplicate (((List.range 32).map fun i =>
+      spec.sha256.K.getD (2*i+1) 0 ++ spec.sha256.K.getD (2*i) 0) ++
+      [0x0405060700010203, 0x0c0d0e0f08090a0b, 0x0b0a090803020100, 0xffffffffffffffff,
+       0xffffffffffffffff, 0x0b0a090803020100])
+
+theorem constants_registered (p : Path) :
+    constants p = if p = .scalar512 then table512 else table256 := by
+  cases p <;> rfl
 
 def pair (p : Path) (j : Nat) := (constants p)[4*j+1]! ++ (constants p)[4*j]!
 

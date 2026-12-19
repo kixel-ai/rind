@@ -291,12 +291,6 @@ theorem remainingText_ok {wn R n : Nat} {Ctx W D O P : Addr} {s u : State} {aad 
     (body.kept _ (by decide)).trans ((targs.others _ (by decide)).trans h.x28),z.1,z.2,
     fu.trans (remainder_writes hp body.frame),rd.trans h.rd,wr.trans h.wr⟩
 
-theorem encPart_ok {wn R n : Nat} {Ctx W D O P : Addr} {s : State} {aad nonce : List Byte}
-    (v : GcmImpl) (fused : Bool) (gh : Gh8Ok) (L : Lay wn Ctx (word W 16) W)
-    (q : Ready wn R n Ctx W D O P aad nonce s) (hn : fused = true → 128 ≤ n) (hv : v.ctr.scratch ≤ wn-512) :
-    WP isa (encPart v.callees fused (!v.stitch)) s (Text wn R n (done fused n) Ctx W D O aad nonce s) := by
-  exact WP.seq ((recordPrefix_ok v fused gh L q hn).mono fun _ h => remainingText_ok v fused L q h hv)
-
 end VG.Proof.AesGcm.AArch64.Contiguous.Prepared
 
 /-! ## The cached powers continue GHASH over exactly the ciphertext written

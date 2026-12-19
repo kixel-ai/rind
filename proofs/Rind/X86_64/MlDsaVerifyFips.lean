@@ -5,13 +5,13 @@ public import Rind.X86_64.MlDsaVerify
 /-!
 # ML-DSA's verification on x86_64, against FIPS 204
 
-`verify_internal` against VG's `verifyMu` (Algorithm 8 from `μ` on): the
+`verify_internal` against `verifyMu` (Algorithm 8 from `μ` on): the
 decoders' closed forms, `‖z‖∞`'s, and `w'₁`'s, then the theorem for any
 parameter set whose constants satisfy `verify_internal_spec`'s hypotheses,
 and for ML-DSA-44, -65, and -87.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -256,7 +256,7 @@ theorem verify_mu_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
     simp only [Option.some.injEq] at hv
     obtain ⟨hAk, -⟩ := expandA_shape p b _ Ahat hA
     rw [hpk] at hAk
-    rw [w1_eq p.γ₂ K.val _ Ahat hAk, w1Encode, List.flatMap_map, H, vgSha3.shake256_eq_vg] at hv
+    rw [w1_eq p.γ₂ K.val _ Ahat hAk, w1Encode, List.flatMap_map, H] at hv
     have hbt : ∀ (l : List U8) (n : ℕ), List.take n (bv l) = bv (l.take n) := fun l n => by
       simp [bv, List.map_take]
     rw [hbt] at hv hc hA
@@ -398,7 +398,7 @@ theorem verifyMu_cases (K L ZP CT OM TAU : Usize) (G B : I32) (bits : U32)
     simp only [Option.some.injEq] at hv
     obtain ⟨hAk, -⟩ := expandA_shape p b _ Ahat hA
     rw [hpk] at hAk
-    rw [w1_eq p.γ₂ K.val _ Ahat hAk, w1Encode, List.flatMap_map, H, vgSha3.shake256_eq_vg] at hv
+    rw [w1_eq p.γ₂ K.val _ Ahat hAk, w1Encode, List.flatMap_map, H] at hv
     rw [hbt] at hv hc hA
     refine ⟨Ahat, c, hA, hc, ?_⟩
     rw [hy] at hv

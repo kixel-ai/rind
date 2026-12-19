@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.MixLayout
 public import Rind.Aarch64.MixCore
 public import Rind.Aarch64.MixFrame
 @[expose] public section
@@ -9,12 +10,6 @@ This lets us apply ordinary mixed addition to a different y with the same x. -/
 
 open VG VG.AArch64 Rind.AArch64.MixAdd rind.aarch64.asm
 namespace rind.aarch64.mix
-
-def observe (m : Mem) (a : Addr) (i n : Nat) : List Pair :=
-  (List.range n).map fun j => get m (shift a (i+j))
-
-def limbs (m : Mem) (a : Addr) (i n : Nat) : List Addr :=
-  (observe m a i n).flatMap fun p => [p.1, p.2]
 
 def Seen (c : Curve) (jac x : List Pair) (z : List Addr) : Prop :=
   ∃ s u, Pre c s ∧ Run c (args c s) (core c) (start c s) u ∧

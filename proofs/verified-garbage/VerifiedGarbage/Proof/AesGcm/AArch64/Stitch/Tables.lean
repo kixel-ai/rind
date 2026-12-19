@@ -12,7 +12,7 @@ import VerifiedGarbage.Proof.Framework.AArch64.Exec
 
 Untrusted: everything here is checked by Lean. `pwTbl k` writes the table
 of keys of `H` at `W + 512` (`TblPost`) from the powers in the buffer at
-`[sp + k]` (`Spec.Gcm.Powers8Repr`).
+`[sp + k]` (`Proof.Gcm.Powers8Repr`).
 -/
 
 @[expose] public section
@@ -43,7 +43,7 @@ theorem pwTbl_ok {Wn : Nat} {Ctx St W SP : Addr} {H : Block} {pw : Addr} {k : Na
     {u : State} (he : Env Wn Ctx St W SP u) (hpw : u.mem.readW (u.sp + BitVec.ofNat 64 k) 64 = pw)
     (hsl : InRegions (u.rd ++ u.wr) (u.sp + BitVec.ofNat 64 k) 8)
     (hin : Covers [⟨pw, 128⟩] (u.rd ++ u.wr))
-    (hrep : Spec.Gcm.Powers8Repr u.mem pw H) :
+    (hrep : Proof.Gcm.Powers8Repr u.mem pw H) :
     WP isa (.block (Impl.AesGcm.AArch64.Stitch.pwTbl k)) u (TblPost W H u) := by
   obtain hWn := he.perm.hWn
   unfold Impl.AesGcm.AArch64.Stitch.pwTbl

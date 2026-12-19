@@ -42,3 +42,15 @@ def programB (M : Mod) (ops : List FOp) : Prog isa :=
   if M.adx ∧ M.n=4 then program M [] ops else progs (ops.map fun op => (opCall? M op).getD (.block (code M op)))
 
 end VG.Impl.Weierstrass.X86_64.ForwardField
+
+namespace VG.Impl.Weierstrass.X86_64
+open VG VG.X86_64 VG.Impl.Mont
+
+/-- A field program that runs once: its products calls of the function `fn`,
+in general arithmetic (`coldMod`), if there is one, else written out. -/
+def coldB (fn : Option String) (M : Mod) (ops : List FOp) : Prog isa :=
+  match fn with
+  | none => ForwardField.programB M ops
+  | some f => fprogB (coldMod f M) ops
+
+end VG.Impl.Weierstrass.X86_64

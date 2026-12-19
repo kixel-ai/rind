@@ -29,7 +29,7 @@ open VG VG.Impl
 def pbkdf2 (hash family suffix : String) (p : MdStream.AArch64.Params)
     (d w : Nat) (init compress : Prog AArch64.isa) : Prog AArch64.isa :=
   let comp := "vg_" ++ family ++ "_compress" ++ suffix
-  Pbkdf2.Md.AArch64.Fn.pbkdf2 {
+  Pbkdf2.Md.AArch64.Fn.pbkdf2Shared hash {
     P := Pbkdf2.AArch64.ofMd p
     D := d
     W := w
@@ -47,9 +47,9 @@ def pbkdf2 (hash family suffix : String) (p : MdStream.AArch64.Params)
     hmacInitAnyN := "vg_hmac_" ++ hash ++ "_init_any_scratch" ++ suffix }
 
 def aarch64Routines : List (String × Prog AArch64.isa) :=
-  [("vg_aes_gcm_seal_with_powers_aes", aesGcmSealWithPowers),
-   ("vg_aes_gcm_open_with_powers_aes", aesGcmOpenWithPowers),
-   ("vg_aes_gcm_store_powers_aes", aesGcmStorePowers),
+  [("vg_aes_gcm_seal_contiguous_prepared_aes", aesGcmSealPrepared),
+   ("vg_aes_gcm_open_prepared_aes", aesGcmOpenPrepared),
+   ("vg_aes_gcm_prepare_aes", aesGcmPrepare),
    ("vg_chacha20_init", ChaCha20.AArch64.Fn.init),
    ("vg_chacha20_apply_neon", ChaCha20.AArch64.Fn.apply .neon),
    ("vg_chacha20_apply_sve2", ChaCha20.AArch64.Fn.apply .sve2),
@@ -64,13 +64,13 @@ def aarch64Routines : List (String × Prog AArch64.isa) :=
    ("vg_ecdsa_p384_verify", Ecdsa.Verify.AArch64.Fn.verifyHashP384),
    ("vg_mlkem768_check_ek", MlKem.AArch64.Fn.checkEk),
    ("vg_mlkem768_encaps_x2_sha3",
-    MlKem.AArch64.Fn.encaps "_x2_sha3" "_x2_sha3" true Sha3.AArch64.Scalar.callee),
+    MlKem.AArch64.Fn.encaps "_x2_sha3" true Sha3.AArch64.Scalar.callee),
    ("vg_mlkem768_encaps_h_x2_sha3",
-    MlKem.AArch64.Fn.encapsH "_x2_sha3" "_x2_sha3" true Sha3.AArch64.Scalar.callee),
+    MlKem.AArch64.Fn.encapsH "_x2_sha3" true Sha3.AArch64.Scalar.callee),
    ("vg_mlkem768_encaps_x2_sha3_keccak_sha3",
-    MlKem.AArch64.Fn.encaps "_x2_sha3_keccak_sha3" "_x2_sha3" true Sha3.AArch64.Sha3.Vector.callee),
+    MlKem.AArch64.Fn.encaps "_x2_sha3_keccak_sha3" true Sha3.AArch64.Sha3.Vector.callee),
    ("vg_mlkem768_encaps_h_x2_sha3_keccak_sha3",
-    MlKem.AArch64.Fn.encapsH "_x2_sha3_keccak_sha3" "_x2_sha3" true Sha3.AArch64.Sha3.Vector.callee),
+    MlKem.AArch64.Fn.encapsH "_x2_sha3_keccak_sha3" true Sha3.AArch64.Sha3.Vector.callee),
    ("vg_pbkdf2_hmac_sha1_sha2", pbkdf2 "sha1" "sha1" "_sha2" Sha1.AArch64.Stream.params
     20 56 Sha1.AArch64.Stream.init Sha1.AArch64.Sha2.compress),
    ("vg_pbkdf2_hmac_sha256_sha2", pbkdf2 "sha256" "sha256" "_sha2" Sha256.AArch64.Stream.params

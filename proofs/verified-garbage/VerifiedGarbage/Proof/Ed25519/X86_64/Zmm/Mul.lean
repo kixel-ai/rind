@@ -2001,7 +2001,7 @@ theorem zcomb_ok {s : State} {base T : Addr} (hs : Scratch s base) {S : Nat}
       bits := fun q hq => by rw [b₁ q hq]; exact hb q hq
       tbl := ht.keep hfar keep₃ (by rw [sy₁])
       far := hfar }
-  refine WP.seq (WP.mono_syms (zscal rfl (mov32_wp s₃ .rbx 0))
+  refine WP.seq (WP.mono_syms (zscal rfl (zero32_wp s₃ .rbx))
     fun s₄ ⟨⟨r₄, g₄, m₄, rd₄, wr₄, _⟩, zl₄⟩ sy₄ => ?_)
   obtain zl : ∀ r i, i < 4 → s₄.zlane r i = s₃.zlane r i := fun r i _ => by rw [zl₄]
   obtain i₄ : ZInv s₃ base 0 (zvA S 0) (zvB S 0) s₄ := by

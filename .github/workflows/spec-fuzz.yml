@@ -23,6 +23,7 @@ jobs:
     env:
       CORPUS: admin/spec-fuzz/corpus/lean_oracle
       ARTIFACTS: admin/spec-fuzz/artifacts/lean_oracle
+      SPEC_FUZZ_MODELS: ${{ github.workspace }}/proofs/.lake/build/bin/model-check
       SPEC_FUZZ_SERVER: ${{ github.workspace }}/proofs/.lake/build/bin/spec-server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,12 +35,15 @@ jobs:
       - name: Link spec-server
         run: nix develop .#prove --command admin/prove spec-server
 
+      - name: Build and check translated models
+        run: nix develop .#prove --command admin/prove model-check
+
       - name: Install nightly toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: nightly
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest@0.9.149
 
@@ -49,7 +53,7 @@ jobs:
         run: cargo nextest run --release --locked -p spec-fuzz --lib --run-ignored all
 
       - name: Install cargo fuzz
-        run: cargo install cargo-fuzz --locked
+        run: cargo install --locked cargo-fuzz --version 0.13.2
 
       - name: Restore the corpus
         run: sh/fuzz-corpus.sh lean-oracle-corpus "$CORPUS" spec-fuzz.yml

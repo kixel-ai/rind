@@ -17,10 +17,10 @@ public import Rind.Spec
 /-!
 # AVX2 ML-DSA routines
 
-The generated axioms describe the opaque Rust calls the translated wrappers
+The generated contracts describe the opaque Rust calls the translated wrappers
 in `low::x86_64::mldsa` make once `HaveAvx2::check` finds AVX2 (`HasAvx2`).
 The pointwise product and multiply-accumulates come from rind's Lean proofs
-of the emitted blocks, including overlapping inputs. The other contracts
+of the emitted blocks through `sysv_x86_64_call`, including overlapping inputs. The other contracts
 come from s2n-bignum's HOL Light theorems at aa59eba4.
 A `&mut` result cannot overlap an input, the routine's code, or its table, the
 routine's stack lies below the caller's frame, and total correctness
@@ -48,7 +48,7 @@ the rejection samplers, whose portable loops finish what a routine leaves: each
 spec takes AVX2 as a hypothesis.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa
+open Aeneas Aeneas.Std Result rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaRoutines
 

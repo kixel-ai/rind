@@ -145,9 +145,10 @@ theorem reverse_refines (d n : Reg) : Refines execute (.rev32 d n) ∧ Refines e
     rfl
 
 theorem wide_refines (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (hl : 16 * hw < sz.bits) :
-    Refines execute (.movk sz d imm hw) ∧ Refines execute (.movz sz d imm hw) := by
-  obtain ⟨k, z⟩ := wide_words sz d imm hw hl
-  refine ⟨k.refines rfl ?_, z.refines rfl ?_⟩
+    Refines execute (.movk sz d imm hw) ∧ Refines execute (.movz sz d imm hw) ∧
+    Refines execute (.movn sz d imm hw) := by
+  obtain ⟨k, z, n⟩ := wide_words sz d imm hw hl
+  refine ⟨k.refines rfl ?_, z.refines rfl ?_, n.refines rfl ?_⟩
   all_goals
     intro s a t h _ ok
     simp only [exec, ite_eq_left hl, Option.some.injEq] at ok
@@ -159,7 +160,10 @@ theorem wide_refines (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (hl : 16
     cases sz <;> simp only [Size.bits] at hl <;>
       have : hw = 0 ∨ hw = 1 ∨ hw = 2 ∨ hw = 3 := by omega
     all_goals rcases this with rfl | rfl | rfl | rfl <;> first | rfl | omega
-  · refine ⟨_, ?_, h.write sz d (imm.setWidth sz.bits <<< (16 * hw))⟩
+  all_goals first
+    | refine ⟨_, ?_, h.write sz d (imm.setWidth sz.bits <<< (16 * hw))⟩
+    | refine ⟨_, ?_, h.write sz d (~~~(imm.setWidth sz.bits <<< (16 * hw)))⟩
+  all_goals
     have clear (v : BitVec sz.bits) :
         (0#sz.bits &&& ~~~((0xffff : BitVec sz.bits) <<< (16 * hw))) ||| v = v := by simp
     rw [← clear (imm.setWidth sz.bits <<< (16 * hw))]
@@ -311,5 +315,15 @@ theorem rind_logic (d n m : Reg) : RindRefines execute (.lsrv d n m) ∧
   · simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
       execute_aarch64_instrs_integer_logical_shiftedreg, reg_nat, X_set, normal]
     rfl
+
+theorem movZero_refines (d : Reg) : RindRefines execute (.movZero d) := by
+  apply (movZero_word d).refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, liftResult h (h.write .x d 0)⟩
+  simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
+    execute_aarch64_instrs_integer_logical_shiftedreg, reg_nat, X_set, normal]
+  rfl
 
 end ArmPilot

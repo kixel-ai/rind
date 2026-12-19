@@ -1,11 +1,12 @@
 import Cosim.X86_64
 import RindIsa.Proven
+import RindIsa.Rust
 
 /-!
 # Cosimulating rind's extension of VG's x86_64 model
 
 Each distinct instruction and branch of the x86_64 functions and inline
-blocks in `RindIsa/Proven.lean`, as its machine code
+blocks in `RindIsa/Proven.lean` and `RindIsa/Rust.lean`, as its machine code
 (`Instr.encode`), run in the model from random and directed states and on the CPU from
 the same ones, as `Cosim/X86_64.lean` runs VG's: VG's own instructions
 through its cases, the others through `extCase`. A RIP-relative operand,
@@ -20,7 +21,7 @@ namespace Cosim.RindX86_64
 open VG VG.X86_64 Cosim.X86_64
 
 /-- The straight-line instructions and branch conditions of `c`. -/
-def parts : VG.Code Rind.X86_64.Instr Rind.X86_64.Cond → List Rind.X86_64.Instr × List Rind.X86_64.Cond
+def parts {I C : Type} : VG.Code I C → List I × List C
   | .block is => (is, [])
   | .seq a b | .icall _ _ a b =>
     let (i, c) := parts a
@@ -64,6 +65,11 @@ private theorem storeSpan_preserves {i : Rind.X86_64.Instr} {s t : Rind.X86_64.S
     all_goals split at hstore <;> cases hstore
     all_goals simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
 
+/-- The index of an EVEX register in `Img.zmm`. -/
+private def vIdx : VReg → Nat
+  | .lo r => r.idx
+  | .hi r => 16 + r.idx
+
 /-- One of rind's own instructions. The stack's claimed region runs from
 `rsp` to the window's end, and `lo` is 0. Bit 4 compares opmasks. -/
 def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
@@ -74,7 +80,7 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .pop _ => img := img.setReg .rsp (← stackPointer offset 8 false)
   | .aluRsp .add _ => img := img.setReg .rsp (windowBase + 8 * (← below 4))
   | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
-  | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
+  | .movdMem _ m | .sub8Mem _ m | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
   | .vpbroadcastdLoad _ m | .vpermqLoad _ m _
   | .cmpByteZero m | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
   | .vmovdStore m _ | .vpextrw m _ _
@@ -84,6 +90,16 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .movdqaLoad _ m | .movdqaStore m _ | .xload _ _ (.op m) | .vmovdqaLoad .l128 _ (.op m)
   | .vmovdqaStore .l128 m _ => img ← placeMem img m offset 16
   | .vmovdqaLoad .l256 _ (.op m) | .vmovdqaStore .l256 m _ => img ← placeMem img m offset 32
+  | .vpcmpqEq _ a b =>
+    -- Independent sources almost never share a quadword. Copy a random
+    -- subset of `a`'s four into `b`, so cases set and clear each mask bit.
+    let same ← below 16
+    let x := img.zmm[vIdx a]!
+    let y := img.zmm[vIdx b]!
+    let z := (List.range 4).foldl (init := y) fun v j =>
+      let q := BitVec.ofNat 512 (2 ^ 64 - 1) <<< (64 * j)
+      if same.testBit j then v &&& ~~~q ||| x &&& q else v
+    img := { img with zmm := img.zmm.set! (vIdx b) z }
   | _ => pure ()
   let g := img.state
   let g := match i.sym with
@@ -99,15 +115,17 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 
 /-- The machine code of `i` at `insnAddr`: a RIP-relative operand of aws-lc's
 code with its displacement, its last four bytes, the distance from its end
-to `symTarget`; `rip` with its `disp32` 2, then any immediate after it,
+to `symTarget`; `rip` with its `disp32` past the jump and padding, then any immediate after it,
 then `jmp` (`EB cb`) over the static's words, so it reads them. -/
 def code (i : Rind.X86_64.Instr) : Option ByteArray :=
   (i.encode 0).map fun bs =>
     let bs : List Nat := match i, i.sym with
       | .rip op _ ws, _ =>
         let tbl := ws.flatMap fun (w : BitVec 64) => Enc.le 8 w.toNat
-        bs.take (bs.length - 4 - op.tail) ++ [2, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
-          [0xEB, tbl.length] ++ tbl
+        -- Align the inline constant for MOVDQA and VMOVDQA64 of a `ymm`.
+        let pad := Rind.X86_64.padLen 32 (insnAddr + bs.length + 2)
+        bs.take (bs.length - 4 - op.tail) ++ [2 + pad, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
+          [0xEB, pad + tbl.length] ++ List.replicate pad 0 ++ tbl
       | _, some _ => bs.take (bs.length - 4) ++ Enc.le 4 (((symTarget : Int) - (insnAddr + bs.length)) % 2 ^ 32).toNat
       | _, none => bs
     ⟨(bs.map (·.toUInt8)).toArray⟩
@@ -135,12 +153,16 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
     return some (img, { o with k := img.k }, mask ||| 16)
   | _ => extCase i img offset
 
+/-- The RindIsa functions and blocks used by both cosimulation and the Kraken check. -/
+def programs : List (VG.Prog Rind.X86_64.isa) :=
+  Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces ++
+    [Rind.Rust.x86Copy, Rind.Rust.x86Message]
+
 /-- Emit each block separately so only one instruction's cases need
 to fit in memory. -/
 def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) := Id.run do
-  let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces
-  let (is, cs) := progs.foldl
+  let (is, cs) := programs.foldl
     (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out : Array (Gen (Except String (List (Block × List String)))) := #[]
   for i in is.eraseDups do

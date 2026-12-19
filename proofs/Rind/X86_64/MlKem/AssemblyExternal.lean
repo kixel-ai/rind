@@ -166,4 +166,22 @@ def low.mlkem_keygen_interleaves : Result Bool := do
     ok b.isNone
   else ok false
 
+/-- Whether x86_64 runs the eight-way AVX-512 Keccak-f permutation, a check
+of the CPU that reads no input, modelled by hand, since the translation
+leaves `crate::low` opaque. `admin/prove` fails unless this quote is still
+that Rust:
+
+```rust
+pub(crate) fn mlkem_sample_8x_keccak() -> bool {
+    use x86_64::cpu::HaveAvx512Vl;
+
+    HaveAvx512Vl::check().is_some()
+}
+
+```
+-/
+def low.mlkem_sample_8x_keccak : Result Bool := do
+  let a ← low.x86_64.cpu.HaveAvx512Vl.check
+  ok a.isSome
+
 end rind.x86_64

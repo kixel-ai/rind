@@ -30,55 +30,6 @@ theorem preparedPowers16Repr_of_zero {m : Mem} {p : Addr} (h : ∀ i < 128 * 8, 
     Spec.Gcm.PreparedPowers16Repr m p :=
   Proof.AesGcm.preparedPowers16Repr_congr (m₁ := fun _ => 0) h (preparedPowers16Repr_zero p)
 
-/-- `sealX86_64M` for sixteen prepared powers, from the scratch contract. -/
-theorem sealPrepared16_implies :
-    (Proof.AesGcm.sealX86_64M CtxMode.prepared16).Implies
-      (Proof.AesGcm.sealPrepared16ScratchContract X86_64.abi 24) :=
-    { pre := by
-        sig_implies_pre [Proof.AesGcm.sealPrepared16ScratchContract, Proof.AesGcm.sealPreparedScratchSig, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrepared16Pre, Proof.AesGcm.sealRoundsPost, Proof.AesGcm.sealX86_64M, Proof.AesGcm.sealX86_64,
-          Proof.AesGcm.sealPre, Proof.AesGcm.oneLay, Proof.AesGcm.onePub, CtxMode.prepared16, CtxMode.preparedN, VG.Proof.Gcm.X86_64.Stitch.PowersN, Spec.Gcm.PreparedPowers16Repr, X86_64.abi,
-          Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.stk24, Proof.AesGcm.ret, Proof.AesGcm.rounds,
-          X86_64.stackArg, X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below,
-          X86_64.argRegs]
-      post := by
-        sig_implies_post [Proof.AesGcm.sealPrepared16ScratchContract, Proof.AesGcm.sealPreparedScratchSig, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrepared16Pre, Proof.AesGcm.sealRoundsPost, Proof.AesGcm.sealX86_64M, Proof.AesGcm.sealX86_64,
-          Proof.AesGcm.sealPre, Proof.AesGcm.oneLay, Proof.AesGcm.onePub, CtxMode.prepared16, CtxMode.preparedN, VG.Proof.Gcm.X86_64.Stitch.PowersN, Spec.Gcm.PreparedPowers16Repr, X86_64.abi,
-          Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.stk24, Proof.AesGcm.ret, Proof.AesGcm.rounds,
-          X86_64.stackArg, X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below,
-          X86_64.argRegs]
-      pub := by
-        sig_implies_pub [Proof.AesGcm.sealPrepared16ScratchContract, Proof.AesGcm.sealPreparedScratchSig, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrepared16Pre, Proof.AesGcm.sealRoundsPost, Proof.AesGcm.sealX86_64M, Proof.AesGcm.sealX86_64,
-          Proof.AesGcm.sealPre, Proof.AesGcm.oneLay, Proof.AesGcm.onePub, CtxMode.prepared16, CtxMode.preparedN, VG.Proof.Gcm.X86_64.Stitch.PowersN, Spec.Gcm.PreparedPowers16Repr, X86_64.abi,
-          Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.stk24, Proof.AesGcm.ret, Proof.AesGcm.rounds,
-          X86_64.stackArg, X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below,
-          X86_64.argRegs]
-      sat := ⟨sealSatP, by
-        sig_pre [Proof.AesGcm.sealPrepared16ScratchContract, Proof.AesGcm.sealPreparedScratchSig, Proof.AesGcm.sealPrecomputedScratchSig,
-          Proof.Gcm.sealPrepared16Pre, X86_64.abi, X86_64.argRegs, sealSatP, sealSat]
-        sig_and_intros
-        all_goals first
-          | rfl
-          | decide
-          | exact Region.disjoint_of_sep (by decide)
-          | (refine preparedPowers16Repr_of_zero fun i hi => ?_
-             split
-             · next h => exfalso; bv_omega
-             · rfl)⟩ }
-
-theorem sealPrepared16Code_verified {c : Prog isa}
-    (hc : ∀ s, (Proof.AesGcm.sealX86_64M CtxMode.prepared16).pre s →
-      ∃ t s', Exec isa c s t s' ∧ abiPreserved s s' ∧ Proof.AesGcm.sealX86_64.post s s')
-    (hct : ConstantTime isa (Proof.AesGcm.sealX86_64M CtxMode.prepared16).pre Proof.AesGcm.sealX86_64.pub c) :
-    Verified X86_64.target c (Proof.AesGcm.sealPrepared16ScratchContract X86_64.abi 24) :=
-  Verified.of_correct hc hct sealPrepared16_implies
-
-theorem sealPrepared16_verified (v : GcmImpl) (B : BlkFn CtxMode.prepared16) :
-    Verified X86_64.target («seal» (v.withBlk B)) (Proof.AesGcm.sealPrepared16ScratchContract X86_64.abi 24) :=
-  sealPrepared16Code_verified (sealM_correct v B) (sealM_ct v B)
-
 theorem openPrepared16Code_verified {c : Prog isa}
     (hc : ∀ s, (Proof.AesGcm.openX86_64M CtxMode.prepared16).pre s →
       ∃ t s', Exec isa c s t s' ∧ abiPreserved s s' ∧ Proof.AesGcm.openX86_64.post s s')
@@ -196,38 +147,6 @@ theorem streamDecryptPrepared16_verified (v : GcmImpl) (B : BlkFn CtxMode.prepar
           | exact preparedPowers16Repr_of_zero fun _ _ => rfl⟩ }
 
 /-! ### With their working space on the stack -/
-
-theorem sealFrameSatPrepared16_pre : ∃ s, (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624).pre s := by
-  refine ⟨sealFrameSatP, ?_⟩
-  sig_pre [Proof.AesGcm.sealPrepared16RoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrepared16Pre,
-    Proof.AesGcm.sealRoundsPost, X86_64.abi, X86_64.argRegs, sealFrameSatP, sealFrameSat, sealSat]
-  sig_and_intros
-  all_goals first
-    | rfl
-    | decide
-    | exact Region.disjoint_of_sep (by decide)
-    | (refine preparedPowers16Repr_of_zero fun i hi => ?_
-       split
-       · next h => exfalso; bv_omega
-       · rfl)
-
-theorem sealPrepared16Code_framed {c : Prog isa}
-    (hv : Verified X86_64.target c (Proof.AesGcm.sealPrepared16ScratchContract X86_64.abi 24))
-    (hsp : c.all (fun i => !X86_64.isa.writesSp i) = true) (hxd : c.x86_64Depth ≤ 24) :
-    Verified X86_64.target (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 c)
-      (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624) :=
-  X86_64.Verified.stackArgScratch (hpostOut := Proof.AesGcm.sealPrecomputedPostOut_local _) (sig := Proof.Gcm.sealPrecomputedSig) (nm := "work") (e := .u64)
-    (n := 320) (pre := Proof.Gcm.sealPrepared16Pre X86_64.abi.ptrBits)
-    (post := Proof.AesGcm.sealRoundsPost X86_64.abi.ptrBits) (wa := true) (stack := 24)
-    (bytes := 2600) hv (by decide) (by decide) (by decide)
-    hsp hxd (Proof.AesGcm.sealPrepared16Pre_local _)
-    (Proof.AesGcm.sealPrecomputedPost_local _) sealFrameSatPrepared16_pre
-
-theorem sealPrepared16_framed (v : GcmImpl) (B : BlkFn CtxMode.prepared16) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 («seal» (v.withBlk B)))
-      (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624) :=
-  sealPrepared16Code_framed (sealPrepared16_verified v B) (sealM_spSafe v B) (sealM_xdepth v B)
 
 theorem openFrameSatPrepared16_pre : ∃ s, (Proof.AesGcm.openPrepared16RoundsContract X86_64.abi 2632).pre s := by
   refine ⟨openFrameSatP, ?_⟩

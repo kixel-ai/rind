@@ -1185,23 +1185,6 @@ impl Scalar {
         r
     }
 
-    /// A uniformly random scalar from 1 to n - 1, from the system's random
-    /// source.
-    #[cfg(all(test, any(rind_backend = "x86_64", rind_backend = "aarch64")))]
-    pub(crate) fn random() -> Result<Self, Error> {
-        let _entry = low::Entry::new_secret();
-        for _ in 0..64 {
-            let mut r = [0u8; Self::BYTES];
-            SystemRandom.fill(&mut r)?;
-            low::ct::secret_slice(&mut r);
-            if let Ok(scalar) = Self::from_bytes_checked(&r) {
-                return Ok(low::ct::into_secret(scalar));
-            }
-        }
-
-        Err(Error::RngFailed)
-    }
-
     fn into_range_check(self) -> Result<Self, Error> {
         let reduced = self.reduce_mod_n();
 

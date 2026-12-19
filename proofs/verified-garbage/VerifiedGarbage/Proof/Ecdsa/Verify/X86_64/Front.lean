@@ -1,6 +1,6 @@
 module
 
-import VerifiedGarbage.Proof.Ecdh.X86_64.Check
+public import VerifiedGarbage.Proof.Ecdh.X86_64.Check
 public import VerifiedGarbage.Impl.Ecdsa.Verify.X86_64
 public import VerifiedGarbage.Proof.Ecdh.X86_64.Validate
 import VerifiedGarbage.Proof.Ecdsa.X86_64.Scalar
@@ -39,7 +39,9 @@ writable as the contract says and apart from `scratch`. -/
 structure VPre (c : Cfg) (s : State) : Prop where
   rd : s.rd = [⟨s.gpr .rdi, 1 + 2 * c.C.len⟩, ⟨s.gpr .rsi, c.C.len⟩, ⟨s.gpr .rdx, 2 * c.C.len⟩] ++
     Abi.constRegions (fun n => s.syms n) c.combConsts
-  wr : s.wr = [⟨s.gpr .rcx, size⟩]
+  /-- The working space is writable: the regions may list it more than once,
+  as for a proof that also sees a longer working space at `rcx`. -/
+  wr : (⟨s.gpr .rcx, size⟩ : Region) ∈ s.wr
   pk_sc : Region.Disjoint ⟨s.gpr .rdi, 1 + 2 * c.C.len⟩ ⟨s.gpr .rcx, size⟩
   dg_sc : Region.Disjoint ⟨s.gpr .rsi, c.C.len⟩ ⟨s.gpr .rcx, size⟩
   sig_sc : Region.Disjoint ⟨s.gpr .rdx, 2 * c.C.len⟩ ⟨s.gpr .rcx, size⟩
@@ -76,11 +78,6 @@ structure Front (c : Cfg) (s₀ : State) (base : Addr) (g : Reg → BitVec 64) (
   rx : sv c base s RX = 0
   ry : sv c base s RY = c.mont 1
   rz : sv c base s RZ = 0
-  /-- The bits of `p - 2`, which only the power for more than nine words reads
-  (for nine, the second table holds the products' temporary area). -/
-  t₁ : ¬ c.n ≤ 9 → ∀ t < 64 * c.n, s.mem (off base (bitsAt c.n 1 + t)) =
-    if (c.C.p - 2).testBit t then 1 else 0
-  t₂ : ∀ t < 64 * c.n, s.mem (off base (bitsAt c.n 2 + t)) = if (c.C.n - 2).testBit t then 1 else 0
   flag : word s.mem base (c.sl FLAG) = mask (KeyOk c s₀)
   px_lt : sv c base s PX < c.C.p
   py_lt : sv c base s PY < c.C.p
@@ -128,15 +125,14 @@ theorem flag_le (h0 : 0 < c.n) (h7 : c.n < 10) : ∀ w ∈ [(c.sl FLAG, 8)], w.1
   have := sl_le c h7 (i := FLAG) (by decide)
   dsimp only; omega_arith
 
-/-- `args`, the signature's setup and tables, `s`, and the checks of the key. -/
+/-- `args`, the signature's setup, `s`, and the checks of the key. -/
 theorem front_ok (hc : BaseCfgOk c) {s₀ : State} (hp : VPre c s₀) {rest : Prog isa} {Q : State → Prop}
     (h : ∀ g s, (∀ r ∈ Cfg.saved.map Prod.fst, g r = s₀.gpr r) → Front c s₀ (s₀.gpr .rcx) g s →
-      WP isa rest s Q) :
+      WP isa rest s Q) {flat : Bool} (hci : CheckInl c flat) :
     WP isa (.seq (.block (Impl.Ecdsa.Verify.X86_64.Cfg.args c)) (.seq (.seq (.block (c.setupWith (some D)))
-      (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n))
-      (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) (.block [])))))
+      (.seq (c.kBitsIf true) (.block [])))
       (.seq (.block (Impl.Ecdsa.Verify.X86_64.Cfg.loadS c)) (.seq (.block (Impl.Ecdh.X86_64.Cfg.peer c))
-      (.seq (Impl.Ecdh.X86_64.Cfg.check c).inline rest))))) s₀ Q := by
+      (.seq (Impl.Ecdh.X86_64.Cfg.check c flat).inline rest))))) s₀ Q := by
   have h0 := hc.n0
   have h7 := hc.n10
   have := hc.len8; have := hc.len_lo; have := hc.len_hi
@@ -145,7 +141,7 @@ theorem front_ok (hc : BaseCfgOk c) {s₀ : State} (hp : VPre c s₀) {rest : Pr
   obtain rsi₁ : s₁.gpr .rsi = s₀.gpr .rsi := k₁.1 _ (by decide)
   obtain hrd₁ : s₁.rd ++ s₁.wr = s₀.rd ++ s₀.wr := by rw [k₁.2.2.1, k₁.2.2.2]
   obtain hsp : SetupPre c s₁ := by
-    refine ⟨by rw [k₁.2.2.2, hp.wr, r8₁]; simp, fun e he => ?_, fun e he => ?_, fun e he => ?_, ?_, ?_, ?_,
+    refine ⟨by rw [k₁.2.2.2, r8₁]; exact hp.wr, fun e he => ?_, fun e he => ?_, fun e he => ?_, ?_, ?_, ?_,
       by rw [r8₁]; exact hp.sc_fit⟩
     · rw [rcx₁, hrd₁, hp.rd]
       exact ⟨⟨s₀.gpr .rdx, 2 * c.C.len⟩, by simp, Offset.contains_base _ (by omega_arith) (by omega_arith)⟩
@@ -157,7 +153,7 @@ theorem front_ok (hc : BaseCfgOk c) {s₀ : State} (hp : VPre c s₀) {rest : Pr
     · rw [rdx₁, r8₁]; exact hp.pk_sc.sub_left (Offset.sub_base _ (by omega_arith))
     · rw [rcx₁, r8₁]; exact hp.sig_sc.sub_left (Region.sub_prefix (by omega_arith))
   refine WP.seq (WP.mono (stage₁ hc (hs := some D) (Or.inr (Or.inl rfl)) hsp (rest := .block [])
-    (Q := St₁ c (some D) s₁ (s₁.gpr .r8))
+    (Q := fun s => St₁ c (some D) s₁ (s₁.gpr .r8) s true)
     fun _ S => WP.block_nil S) fun s₂ S₂ => ?_)
   rw [r8₁] at S₂
   have hn := S₂.scr.nowrap
@@ -207,7 +203,7 @@ theorem front_ok (hc : BaseCfgOk c) {s₀ : State} (hp : VPre c s₀) {rest : Pr
     rw [y₄, bytesAt_keep W₃ (hp.pk_sc.sub_left (Offset.sub_base _ (by omega_arith))) (by omega_arith) (by omega_arith)]
   obtain hf₄ : word s₄.mem (s₀.gpr .rcx) (c.sl FLAG) = mask (s₀.mem (s₀.gpr .rdi) = 4) := by
     rw [f₄, flag_unch U₃ h7 h0 hn (by decide), S₂.flag, BitVec.allOnes_and, hq0]
-  refine WP.seq (WP.mono_syms (check_ok hc hs₄ F₄.mp F₄.ap r2₄ bp₄ hf₄)
+  refine WP.seq (WP.mono_syms (check_ok hc hs₄ F₄.mp F₄.ap r2₄ bp₄ hf₄ hci)
     fun s₅ C₅ sy₅ => h s₁.gpr s₅ (fun r hr => k₁.1 r (by revert r; decide)) ?_)
   obtain ⟨px_lt, py_lt, px, py⟩ := C₅.point hc F₄
   have hs₅ := C₅.scr
@@ -223,14 +219,6 @@ theorem front_ok (hc : BaseCfgOk c) {s₀ : State} (hp : VPre c s₀) {rest : Pr
   obtain a₅ : ∀ {i}, i < 45 → i ∉ [QXM, QYM, TMP, W0, W1, W2, W3, PY] → i ∉ [R2P, BP, QY] → i ≠ FLAG →
       i ≠ PT → sv c (s₀.gpr .rcx) s₅ i = sv c (s₀.gpr .rcx) s₂ i := fun hi h₁ h₂ hf hp =>
     ((e₅ hi h₁ hf).trans (e₄ hi h₂ hf)).trans (v₃ hi hp)
-  obtain t₅ : ∀ {j}, j < 3 → j ≠ 1 ∨ c.n ≠ 9 → ∀ t < 64 * c.n,
-      s₅.mem (off (s₀.gpr .rcx) (bitsAt c.n j + t)) = s₂.mem (off (s₀.gpr .rcx) (bitsAt c.n j + t)) :=
-    fun hj hj1 t ht => by
-      rw [tbl_unch U₅ h7 hn hj ht (apart_append (tbl_apart_slW (by decide) _ t ht (.inr hj1))
-          (tbl_apart_flag h0 _ t)),
-        tbl_unch U₄ h7 hn hj ht (apart_append (tbl_apart_slW (by decide) _ t ht (.inr hj1))
-          (tbl_apart_flag h0 _ t)),
-        tbl_unch U₃ h7 hn hj ht (tbl_apart_slW (by decide) _ t ht (.inr hj1))]
   obtain hok : PeerOk c (s₀.gpr .rcx) s₄ ((s₀.mem (s₀.gpr .rdi) = 4 ∧ sv c (s₀.gpr .rcx) s₄ E < c.C.p) ∧
       sv c (s₀.gpr .rcx) s₄ QY < c.C.p) = KeyOk c s₀ := by
     rw [PeerOk, e₄ (i := E) (by decide) (by decide) (by decide), x₄, y₄']
@@ -246,8 +234,7 @@ theorem front_ok (hc : BaseCfgOk c) {s₀ : State} (hp : VPre c s₀) {rest : Pr
     by rw [a₅ (i := RX) (by decide) (by decide) (by decide) (by decide) (by decide), S₂.rx],
     by rw [a₅ (i := RY) (by decide) (by decide) (by decide) (by decide) (by decide), S₂.ry],
     by rw [a₅ (i := RZ) (by decide) (by decide) (by decide) (by decide) (by decide), S₂.rz],
-    fun h9 t ht => by rw [t₅ (j := 1) (by decide) (.inr (by omega_arith)) t ht, S₂.t₁ h9 t ht],
-    fun t ht => by rw [t₅ (j := 2) (by decide) (.inl (by decide)) t ht, S₂.t₂ t ht], f₅, px_lt, py_lt, px, py, ?_,
+    f₅, px_lt, py_lt, px, py, ?_,
     by rw [sy₅, sy₄, sy₃, S₂.syms, sy₁]⟩
   obtain U := ((S₂.unch.trans U₃).trans U₄).trans U₅
   rw [k₁.2.1] at U

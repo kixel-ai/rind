@@ -1,4 +1,5 @@
 module
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
 
 public import VerifiedGarbage.Proof.Weierstrass.PrimeOrder
 public import VerifiedGarbage.Proof.Framework.X86_64.Abi
@@ -7,6 +8,7 @@ public import VerifiedGarbage.Proof.Weierstrass.X86_64.InvSpec
 public import VerifiedGarbage.Proof.Weierstrass.CombW
 public import VerifiedGarbage.Proof.Framework.X86_64.CallInline
 public import VerifiedGarbage.Proof.Framework.X86_64.Mxcsr
+import VerifiedGarbage.Proof.Ecdsa.Verify.X86_64.Hash
 import VerifiedGarbage.Proof.Ecdsa.Verify.X86_64.JointErased
 import VerifiedGarbage.Proof.Weierstrass.X86_64.CallVerified
 import VerifiedGarbage.Proof.Ecdsa.Verify.X86_64.JointLit
@@ -197,15 +199,16 @@ def TblHeldG (s : State) (wr : List Region) : Prop :=
   (s.syms "VG_P256_GTAB").toNat + 8 * p256GW.length ≤ 2 ^ 64 ∧
   ∀ r ∈ wr, Region.Disjoint ⟨s.syms "VG_P256_GTAB", 8 * p256GW.length⟩ r
 
-/-- `p256GW` has `256 · 8` words. -/
-theorem p256GW_length : p256GW.length = 2048 :=
+/-- `p256GW` has `128 · 8` words, the odd multiples'. -/
+theorem p256GW_length : p256GW.length = 1024 :=
   (Proof.Weierstrass.tcombWords_length (n := p256v.n) (R := p256v.R) (p := p256v.C.p)
-    (H := 256) (tbl := Impl.P256.p256G9) Proof.P256.p256G9_length Proof.P256.p256G9_rows).trans rfl
+    (J := 1) (tbl := VG.Impl.Weierstrass.oddRows Impl.P256.p256G9) rfl
+    (Proof.Weierstrass.oddRows_rows Proof.P256.p256G9_length Proof.P256.p256G9_rows (by decide))).trans rfl
 
-/-- The table's region, `8 · 2048` bytes at the static's address (see
+/-- The table's region, `8 · 1024` bytes at the static's address (see
 `p256_constRegions`). -/
 theorem p256G_constRegions (f : String → BitVec 64) :
-    Abi.constRegions f [("VG_P256_GTAB", p256GW)] = [⟨f "VG_P256_GTAB", 16384⟩] := by
+    Abi.constRegions f [("VG_P256_GTAB", p256GW)] = [⟨f "VG_P256_GTAB", 8192⟩] := by
   rw [Proof.Ecdsa.X86_64.constRegions_single, p256GW_length]
 
 /-- The memory of the contract's witness: the table at `0x100000`
@@ -254,7 +257,7 @@ def satStateG : State where
   sf := none
   of := none
   mem := satMemG
-  rd := [⟨0x1000, 65⟩, ⟨0x2000, 32⟩, ⟨0x3000, 64⟩, ⟨0x100000, 16384⟩]
+  rd := [⟨0x1000, 65⟩, ⟨0x2000, 32⟩, ⟨0x3000, 64⟩, ⟨0x100000, 8192⟩]
   wr := [⟨0x8000, 8192⟩]
   syms _ := 0x100000
 
@@ -328,8 +331,8 @@ def verifyGK₀ : Contract isa :=
     post := verifyGX86_64.post
     pub := (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts)).pub }
 
-theorem satG_spec8 :
-    (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 8).pre satStateG := by
+theorem satG_spec16 :
+    (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 16).pre satStateG := by
   have held : ∀ i < p256GW.length, satStateG.mem.readW (satStateG.syms "VG_P256_GTAB" +
       BitVec.ofNat 64 (8 * i)) 64 = p256GW.getD i 0 := satMemG_held
   sig_pre [Spec.Ecdsa.P256.inst, Proof.Ecdsa.verifyContract, Proof.Ecdsa.verifySig,
@@ -338,11 +341,27 @@ theorem satG_spec8 :
   sig_and_intros
   all_goals first | exact Region.disjoint_of_sep (by decide) | rfl | exact held | decide
 
-/-- The contract with 8 bytes of stack, for the calls' return address. -/
-theorem impliesG8 :
-    verifyGK₀.Implies (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 8) :=
-  ⟨fun _ hs => Sig.pre_stack0 hs, fun s s' hs hp => impliesG.post s s' (Sig.pre_stack0 hs) hp,
-    fun _ _ _ _ hp => hp, ⟨satStateG, satG_spec8⟩⟩
+theorem satG_spec24 :
+    (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 24).pre satStateG := by
+  have held : ∀ i < p256GW.length, satStateG.mem.readW (satStateG.syms "VG_P256_GTAB" +
+      BitVec.ofNat 64 (8 * i)) 64 = p256GW.getD i 0 := satMemG_held
+  sig_pre [Spec.Ecdsa.P256.inst, Proof.Ecdsa.verifyContract, Proof.Ecdsa.verifySig,
+    Spec.P256.curve, Spec.Ecdsa.scratchWords, X86_64.abi, X86_64.argRegs, p256v_combConsts,
+    Abi.withConsts, p256G_constRegions, Abi.constsHeld, stackBelow]
+  sig_and_intros
+  all_goals first | exact Region.disjoint_of_sep (by decide) | rfl | exact held | decide
+
+/-- The contract with 16 bytes of stack, for the return addresses of calls nested two deep. -/
+theorem impliesG16 :
+    verifyGK₀.Implies (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 16) :=
+  ⟨fun _ hs => Sig.pre_stack0_16 hs, fun s s' hs hp => impliesG.post s s' (Sig.pre_stack0_16 hs) hp,
+    fun _ _ _ _ hp => hp, ⟨satStateG, satG_spec16⟩⟩
+
+/-- The contract with 24 bytes of stack, for the return addresses of calls nested three deep. -/
+theorem impliesG24 :
+    verifyGK₀.Implies (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 24) :=
+  ⟨fun _ hs => Sig.pre_stack0_le hs, fun s s' hs hp => impliesG.post s s' (Sig.pre_stack0_le hs) hp,
+    fun _ _ _ _ hp => hp, ⟨satStateG, satG_spec24⟩⟩
 
 end VG.Proof.Ecdsa.Verify.X86_64
 
@@ -365,14 +384,10 @@ theorem p256v_ok (hI : InvSounds) : CfgOk p256v := cfgOk_gtab (p256_ok hI) _
 theorem p256vx_ok (hI : InvSounds) : CfgOk p256vx :=
   { p256x_ok hI with comb := fun _ hd => (by cases hd), comb_am3 := fun _ hd => (by cases hd) }
 
-/-- The parts of `p256vx`'s verification its functions share call nothing (`SharedOk`). -/
-theorem p256vx_shared : SharedOk p256vx := fun _ =>
-  ⟨by kernel_rfl, by kernel_rfl, by kernel_rfl⟩
-
 theorem preG_of {s : State} (h : verifyGX86_64.pre s) : VPre p256v s := by
   obtain ⟨h1, h2, h3, h4, h5, -, h7, held, fit, hdw⟩ := h
   refine ⟨by rw [h1, p256v_combConsts, show p256v.C.len = 32 from rfl]; simp only [Abi.constRegions_cons,
-    Abi.constRegions_nil, List.cons_append, List.nil_append], h2, h3, h4, h5, h7, ?_⟩
+    Abi.constRegions_nil, List.cons_append, List.nil_append], (by rw [h2]; simp), h3, h4, h5, h7, ?_⟩
   rw [TblsHeld, p256v_combConsts, Abi.constRegions_cons, Abi.constRegions_nil, Sig.forall_mem_const_single]
   refine ⟨fun c hc => ?_, fit, fun r hr => hdw r ?_⟩
   · simp only [List.mem_singleton] at hc; subst hc; exact held
@@ -473,18 +488,19 @@ theorem jointVerify_p256_ok {s : State} (hp : VPre p256v s) :
   have hc := p256v_ok hI
   refine jointVerify_ok hc.toBaseCfgOk hL rfl (by decide +kernel) (by decide +kernel) hp ?_
   intro a g hM Q hQ hRep
-  exact jointPoints_ok hc.toBaseCfgOk hL (.ofGTab rfl hT (by decide) (by decide) rfl) rfl (hc.jdbl hL)
+  exact jointPoints_ok hc.toBaseCfgOk hL (.ofGTab rfl hT (by decide) (by decide) rfl rfl rfl) rfl (hc.jdbl hL)
     (by decide +kernel)
     joint_add_layout joint_init_layout joint_prep_layout joint_frame_layout (joint_doubler hc hL)
     (fun _ => ⟨hO,by decide,hc.am3⟩) hp hM hQ hRep
 
 theorem jointVerify_p256_adx_ok {s : State} (hp : VPre p256vx s) :
-    WP isa (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerify p256vx publicJointAdx (jointDouble publicJointAdx.K)).inline s fun t =>
+    WP isa (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerifyU p256vx
+      (Impl.Ecdsa.Verify.X86_64.Cfg.jointPoints p256vx publicJointAdx (jointDouble publicJointAdx.K))).inline s fun t =>
       (∀ r∈Cfg.saved.map Prod.fst,t.gpr r=s.gpr r) ∧ VPost p256vx s t := by
   have hc := p256vx_ok hI
-  refine jointVerify_ok hc.toBaseCfgOk hL rfl (by decide +kernel) (by decide +kernel) hp ?_ (hw := p256vx_shared)
+  refine jointVerify_ok hc.toBaseCfgOk hL rfl (by decide +kernel) (by decide +kernel) hp ?_
   intro a g hM Q hQ hRep
-  exact jointPoints_ok hc.toBaseCfgOk hL (.ofGTab rfl hT (by decide) (by decide) rfl) rfl (hc.jdbl hL)
+  exact jointPoints_ok hc.toBaseCfgOk hL (.ofGTab rfl hT (by decide) (by decide) rfl rfl rfl) rfl (hc.jdbl hL)
     (by decide +kernel)
     joint_adx_add_layout joint_adx_init_layout joint_adx_prep_layout joint_adx_frame_layout
     (joint_adx_doubler hc hL) (fun _ => ⟨hO,by decide,hc.am3⟩) hp hM hQ hRep
@@ -556,16 +572,20 @@ theorem jointVerify_x86 (hL : Weierstrass.Law Spec.P256.curve)
     (hT : Weierstrass.CombOkW Spec.P256.curve 9 1 Impl.P256.p256G9 Impl.P256.p256G9Start)
     (hI : Weierstrass.X86_64.InvSounds) (hO : Weierstrass.PrimeOrder Spec.P256.curve)
     (s : State) (hs : verifyGX86_64.pre s) :
-    ∃ t s',Exec isa jointVerifyP256.inline s t s' ∧ abiPreserved s s' ∧ verifyGX86_64.post s s' :=
-  verify_abi_of_wp hs (jointVerify_p256_ok hL hT hI hO (preG_of hs))
-    (by rw [Code.allInstrs_inline]; exact jointVerifyP256_rspMxcsr) (Code.noCalls_inline jointVerifyP256_inlineOk)
+    ∃ t s',Exec isa jointVerifyP256.inlineAll s t s' ∧ abiPreserved s s' ∧ verifyGX86_64.post s s' := by
+  rw [jointVerifyP256_inlineAll]
+  exact verify_abi_of_wp hs (jointVerify_p256_ok hL hT hI hO (preG_of hs))
+    (by rw [← jointVerifyP256_inlineAll]; exact Code.allInstrs_inlineAll jointVerifyP256_rspMxcsr)
+    (by rw [← jointVerifyP256_inlineAll]; exact Code.noCalls_inlineAll jointVerifyP256_inlineOk)
 
 theorem jointVerify_x86_adx (hL : Weierstrass.Law Spec.P256.curve)
     (hT : Weierstrass.CombOkW Spec.P256.curve 9 1 Impl.P256.p256G9 Impl.P256.p256G9Start)
     (hI : Weierstrass.X86_64.InvSounds) (hO : Weierstrass.PrimeOrder Spec.P256.curve)
     (s : State) (hs : verifyGX86_64.pre s) :
-    ∃ t s',Exec isa jointVerifyP256Adx.inline s t s' ∧ abiPreserved s s' ∧ verifyGX86_64.post s s' :=
-  verify_abi_of_wp hs (jointVerify_p256_adx_ok hL hT hI hO (preG_of_x hs))
-    (by rw [Code.allInstrs_inline]; exact jointVerifyP256Adx_rspMxcsr) (Code.noCalls_inline jointVerifyP256Adx_inlineOk)
+    ∃ t s',Exec isa jointVerifyP256Adx.inlineAll s t s' ∧ abiPreserved s s' ∧ verifyGX86_64.post s s' := by
+  rw [jointVerifyP256Adx_inlineAll]
+  exact verify_abi_of_wp hs (jointVerify_p256_adx_ok hL hT hI hO (preG_of_x hs))
+    (by rw [← jointVerifyP256Adx_inlineAll]; exact Code.allInstrs_inlineAll jointVerifyP256Adx_rspMxcsr)
+    (by rw [← jointVerifyP256Adx_inlineAll]; exact Code.noCalls_inlineAll jointVerifyP256Adx_inlineOk)
 
 end VG.Proof.Ecdsa.Verify.X86_64

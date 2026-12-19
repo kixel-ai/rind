@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.NistKeyWitnesses
+public import Rind.Armv7.EcdsaPanicFree
 public import Rind.Armv7.AgreementKeyWitnesses
 public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.Rfc6979
@@ -161,6 +162,12 @@ open agreementKeys in
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, empty, by decide, trivial⟩
 
+theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free := by
+  let k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey := ⟨⟨scalarOne 9#usize⟩, ()⟩
+  let pk : high.agreement.PublicKey :=
+    ⟨high.agreement.ECDH_P521, Array.from (encode 66 p521G) (by decide), 133#usize⟩
+  exact ⟨h, ⟨.P521 k, pk⟩, k, rfl, empty, trivial⟩
+
 theorem p256Secret : hypotheses_of% p256_shared_secret := ⟨Array.repeat 32#usize 0#u8, trivial⟩
 theorem p384Secret : hypotheses_of% p384_shared_secret := ⟨Array.repeat 48#usize 0#u8, trivial⟩
 
@@ -211,6 +218,18 @@ theorem p256New (h : Runs) (hs : HashChecks) : hypotheses_of% p256_ecdsa_public_
   ⟨h, hs.2.1, blocks hs, empty, trivial⟩
 
 theorem p384New (h : Runs) (hs : RunsSha512) : hypotheses_of% p384_ecdsa_public_key_new :=
+  ⟨h, hs.2.1, hs, empty, trivial⟩
+
+theorem p256Sha512Safe (h : Runs) (hs : RunsSha512) : hypotheses_of% p256_ecdsa_sha512_verify_panic_free :=
+  ⟨h, hs.2.1, hs, empty, trivial⟩
+
+theorem p384Sha256Safe (h : Runs) (hs : HashChecks) : hypotheses_of% p384_ecdsa_sha256_verify_panic_free :=
+  ⟨h, hs.2.1, blocks hs, empty, trivial⟩
+
+theorem p521Sha256Safe (h : Runs) (hs : HashChecks) : hypotheses_of% p521_ecdsa_sha256_verify_panic_free :=
+  ⟨h, hs.2.1, blocks hs, empty, trivial⟩
+
+theorem p521Sha384Safe (h : Runs) (hs : RunsSha512) : hypotheses_of% p521_ecdsa_sha384_verify_panic_free :=
   ⟨h, hs.2.1, hs, empty, trivial⟩
 
 theorem p256Sign (h : Runs) (hs : HashChecks) (hf : getrandom.Returns 16#usize) :

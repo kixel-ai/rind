@@ -52,8 +52,8 @@ impl<const N: usize> Buffer<N> {
 
 `write` is a Lean function that returns its result and its argument's final
 bytes, as the translation returns those of a function taking `&mut [u8]`.
-`Buffer::new` is translated, and `encode`, which no theorem here is about, is
-quoted only because it shares the `impl`. `?` is a `match`, since the error it
+`Buffer::new` is translated, and `RsaOaepLoad` models `encode` by
+checking that `write` succeeds. `?` is a `match`, since the error it
 passes on is already an `Error`.
 -/
 

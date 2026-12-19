@@ -11,12 +11,12 @@ namespace VG.Impl.Bignum.X86_64.AdxTiledSquare
 open VG.X86_64
 
 def rowInit : List Instr :=
-  [.mov32 .rax (.imm 0),.store (hdr (sFn 14)) .rax,
+  [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 14)) .rax,
    .mov .rax (.mem (hdr (sFn 12))),.alu .add .rax (.imm 8),.store (hdr (sFn 13)) .rax]
 
 def nextRow : List Instr :=
   [.mov .rax (.mem (hdr (sFn 12))),.alu .add .rax (.imm 8),.store (hdr (sFn 12)) .rax,
-   .mov .rcx (.mem (hdr sW)),.alu .sub .rcx (.imm 8),.alu .cmp .rax (.reg .rcx)]
+   .alu .add .rax (.imm 8),.alu .cmp .rax (.mem (hdr sW))]
 
 /-- ZF set for the last row. -/
 def lastTest : List Instr :=
@@ -31,7 +31,7 @@ def row (a : Nat) : Prog isa := .seq (.block rowInit)
   (.seq (AdxRect8.rowS a a) (.seq tail (.block nextRow)))
 
 def rows (a : Nat) : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax,.store (hdr (sFn 15)) .rax]) (.loop (row a) .ne)
+  .seq (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax,.store (hdr (sFn 15)) .rax]) (.loop (row a) .ne)
 
 /-- A row of a square of one row (16 words), which has no carry to hand on:
 its carry through the words above. -/
@@ -39,7 +39,7 @@ def row1 (a : Nat) : Prog isa := .seq (.block rowInit)
   (.seq (AdxRect8.row a a) (.seq AdxTiledProduct.tail (.block nextRow)))
 
 def rows1 (a : Nat) : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax]) (.loop (row1 a) .ne)
+  .seq (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax]) (.loop (row1 a) .ne)
 
 /-- No rows for 8 words, the row without hand-off for 16, the rows with it
 otherwise. -/

@@ -359,8 +359,8 @@ theorem neg_ok {s : State} {B : Addr} {Z w ex em : Nat} (hs : Scr s B Z)
     WP isa (wordLoop 0 negBody) s fun t =>
       wv t.mem B ex w = 2 ^ (64 * w) - wv s.mem B em w ∧ Outside B ex (8 * w) s.mem t.mem ∧
       Keep [.rax, .rbp, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      NegInv s B Z ex em 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      NegInv s B Z ex em 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by simp [wv]⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_using [hw]) hw' (NegInv s B Z ex em) h0
@@ -385,7 +385,7 @@ theorem sub_mul_mod {R N k : Nat} (h : N ≤ R) : (R - N) * k % N = R * k % N :=
 
 theorem fast_eq (mul : Nat → Nat → Nat → Prog isa) : fast mul = .seq (.block [.mov .rbx (.mem (hdr (sArr aR2))),
       .mov .r10 (.mem (hdr (sArr aN))), .mov .r12 (.mem (hdr sW)), .mov .r8 (.mem (hdr (sArr aTmp))),
-      .mov32 .rbp (.imm 0)])
+      .alu32 .xor .rbp (.reg .rbp)])
     (.seq (wordLoop 0 negBody) (.seq recip (.seq (.block [.mov .rcx (.mem (hdr sW)), .shift .shr .rcx 2])
       (.seq steps (R2Squares.run mul 1))))) := rfl
 

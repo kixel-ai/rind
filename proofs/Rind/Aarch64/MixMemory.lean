@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.MixLayout
 public import Rind.Aarch64.Asm
 public import RindIsa.AArch64.MixAdd
 @[expose] public section
@@ -10,9 +11,6 @@ the checker forgets input cells on the first output store. -/
 open VG VG.AArch64 Rind.AArch64.MixAdd rind.aarch64.asm
 namespace rind.aarch64.mix
 
-abbrev Pair := Addr × Addr
-
-def get (m : Mem) (a : Addr) : Pair := (m.read a 8, m.read (a + 8) 8)
 def put (m : Mem) (a : Addr) (v : Pair) : Mem := (m.write a 8 v.1).write (a + 8) 8 v.2
 
 def cell (a : Addr) : Region := ⟨a, 16⟩
@@ -37,8 +35,6 @@ theorem get_eq {m m' : Mem} {a : Addr} (h : ∀ b, (cell a).Contains b 1 → m' 
   exact Prod.ext (rind.asm.read_in (r := cell a) (by simp [cell, Region.Contains]) h)
     (rind.asm.read_in (r := cell a) (by simp [cell, Region.Contains]) h)
 
-def shift (a : Addr) (i : Nat) := a + BitVec.ofNat 64 (16 * i)
-
 theorem in_cell {a b : Addr} {i : Nat} (hi : i < 32) (h : (cell (shift a i)).Contains b 1) :
     16 * i ≤ (b - a).toNat ∧ (b - a).toNat < 16 * i + 16 := by
   simp only [cell, Region.Contains, shift] at h
@@ -49,31 +45,6 @@ theorem in_cell {a b : Addr} {i : Nat} (hi : i < 32) (h : (cell (shift a i)).Con
 theorem get_other (m : Mem) (a b : Addr) (v : Pair) (h : (cell b).Disjoint (cell a)) :
     get (put m a v) b = get m b :=
   get_eq fun x hx => put_other _ _ _ _ (h x hx)
-
-def size (c : Curve) : Nat := match c with | .p256 => 192 | .p384 => 352
-
-structure Args where
-  dst : Addr
-  jac : Addr
-  aff : Addr
-  stack : Addr
-
-def args (c : Curve) (s : S) : Args :=
-  ⟨s.vg.gpr .x0, s.vg.gpr .x1, s.vg.gpr .x2, s.vg.sp - BitVec.ofNat 64 (size c)⟩
-
-def Args.base (a : Args) : Space → Addr
-  | .jac => a.jac
-  | .aff => a.aff
-  | .tmp => a.stack
-  | .out => a.dst
-
-def count (c : Curve) : Space → Nat
-  | .jac | .out => 3 * c.width
-  | .aff => 2 * c.width
-  | .tmp => 6 * c.width
-
-def region (c : Curve) (a : Args) (k : Space) : Region :=
-  ⟨a.base k, if k = .tmp then size c else 16 * count c k⟩
 
 def address (a : Args) (l : Loc) := shift (a.base l.space) l.index
 

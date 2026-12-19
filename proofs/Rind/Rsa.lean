@@ -7,9 +7,8 @@ public import Mathlib.Data.Nat.Size
 # RSA signatures and OAEP
 
 RFC 8017's RSASSA-PKCS1-v1_5 and RSASSA-PSS signing and verification, and
-EME-OAEP's encoding and decoding, over any hash, transliterated from its
-sections 4, 5.2, 7.1, 8, 9, and B.2.1, with its
-signature primitive by the CRT, from section 5.2.1. A hash is a
+RSAES-OAEP encryption and decryption, over any hash, transliterated from its
+sections 4, 5, 7.1, 8, 9, and B.2.1, with the private operations by the CRT. A hash is a
 function of the message's octets, as `Rind.HashSpec` defines SHA-1 and
 SHA-256, and the other proofs SHA-384 and SHA-512. The RFC bounds each
 hash's input, which the theorems that use these state.
@@ -216,5 +215,24 @@ def emeOaepDecode (H : List Byte → List Byte) (hLen : Nat) (L EM : List Byte) 
     match (DB.drop hLen).dropWhile (· == 0x00) with
     | b :: M => if b = 0x01 ∧ lHash' = lHash ∧ Y = 0x00 then some M else none
     | [] => none
+
+/-- RSAES-OAEP-DECRYPT, section 7.1.2, with RSADP by the CRT, whose second
+form computes what RSASP1's does: the message, or `none` ("decryption
+error"). Step 1a's label limit is the caller's. -/
+def rsaesOaepDecrypt (n p q dP dQ qInv : Nat) (H : List Byte → List Byte) (hLen : Nat) (L C : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  if C.length = k ∧ os2ip C < n then
+    (i2osp (rsasp1Crt p q dP dQ qInv (os2ip C)) k).bind (emeOaepDecode H hLen L)
+  else none
+
+/-- RSAES-OAEP-ENCRYPT, section 7.1.1, with the seed given and RSAEP, which
+computes what `rsavp1` does: the ciphertext, or `none` ("message too
+long"). Step 1a's label limit is the caller's. -/
+def rsaesOaepEncrypt (n e : Nat) (H : List Byte → List Byte) (hLen : Nat) (L M seed : List Byte) :
+    Option (List Byte) :=
+  let k := octetLen n
+  (emeOaepEncode H hLen L M seed k).bind fun EM =>
+    (rsavp1 n e (os2ip EM)).bind fun c => i2osp c k
 
 end rind.spec.rsa

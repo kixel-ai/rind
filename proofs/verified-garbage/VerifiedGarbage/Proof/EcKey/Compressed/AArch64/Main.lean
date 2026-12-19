@@ -94,10 +94,9 @@ theorem finish_eq (c : Cfg) : Impl.EcKey.Compressed.AArch64.compressFinish c =
     ([ld .x3 (c.sl FLAG)] : List Instr) ++
     (Impl.EcKey.Compressed.AArch64.compressTag c ++
     (storeBytes c.C.len c.n .x20 1 (c.sl E) ++
-    (Spill.restoreCode .x0 Cfg.saved ++
+    (Cfg.restores ++
     ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr)))) := by
   simp only [Impl.EcKey.Compressed.AArch64.compressFinish, List.append_assoc]
-  rfl
 
 theorem finish_ok {c : Cfg} (hc : BaseCfgOk c) {base out : Addr} {s : State}
     (hs : Scr s base size) (hrsi : s.gpr .x20 = out)
@@ -176,7 +175,7 @@ theorem finish_ok {c : Cfg} (hc : BaseCfgOk c) {base out : Addr} {s : State}
       obtain rfl := List.mem_singleton.mp hw
       decide
     exact Saved.unch (Saved.unch (k₁.mem ▸ hsv) h64 U₂) h64 U₃
-  refine Spill.restore_ok hs₃.x0 (by decide) (by decide) (fun p hp => ?_) hsv₃
+  refine restores_ok hs₃.x0 (fun p hp => ?_) hsv₃
     fun s₄ R₄ => ?_
   · have := saved_lt p hp
     exact ⟨_, List.mem_append_right _ hs₃.wr, hs₃.contains (by omega_using [hsz, this]) (by decide)⟩

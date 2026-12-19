@@ -389,7 +389,7 @@ theorem kLoop_ok {s : State} {w wx : Nat} (hwx : 1 ≤ wx) (hw : 1 ≤ w) (hw' :
 /-- `gPow`'s first steps: `D` into slot `sD` and `rax`. -/
 def gHead (slotWs : Nat) : List (Prog isa) := [
   .block [.mov .rax (.mem (hdr slotWs)), .mov .rax (.mem (Crt.ws .rax sW)), .mov .r12 (.mem (hdr sW)),
-    .mov32 .rcx (.imm 0)],
+    .alu32 .xor .rcx (.reg .rcx)],
   .loop (.block [.alu .add .rcx (.reg .rax), .alu .cmp .rcx (.reg .r12)]) .b,
   .block [.alu .add .rcx (.reg .rax), .alu .sub .rcx (.reg .r12), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx),
     .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx),

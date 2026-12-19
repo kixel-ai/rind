@@ -1,6 +1,9 @@
 module
 public import Rind.X86_64.X25519
 public import Rind.X86_64.Dispatch
+public import Rind.Der.Keys
+public import Rind.PanicFree
+import all Aeneas.Std.Core.Cmp
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519 rind.x86_64.curves
 
@@ -98,6 +101,29 @@ theorem load_scalar_spec (h : Runs) (hi : CurveIfma o) (algorithm : high.agreeme
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
+/-- RFC 8410, including the optional RFC 5958 public-key check. -/
+private theorem load_pkcs8_spec (h : Runs) (hi : CurveIfma o) (der : Slice U8) :
+    high.agreement.x25519_from_pkcs8 .X25519 der ⦃ _ => True ⦄ := by
+  unfold high.agreement.x25519_from_pkcs8 high.asn1.oid.id_X25519 high.pkcs8.decode_curve
+  step with new_secret_spec h
+  step with rind.der.id_X25519_spec as ⟨o, _⟩
+  step with rind.der.decode_curve_spec der _ as ⟨r⟩
+  rcases r with ⟨scalar, pub⟩ | e
+  · simp only [resultOfDer, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, uncurry_apply_pair]
+    step with from_bytes_spec h scalar as ⟨r, _⟩
+    rcases r with k | e
+    · simp only [bind_ok]
+      step with encode_public_spec h hi k .X25519 as ⟨pk, hpk⟩
+      cases pub with
+      | none => simp
+      | some bytes =>
+        step with hpk as ⟨s, _⟩
+        step with public_bytes_ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) rfl rfl bytes s as ⟨b, _⟩
+        cases b <;> simp [error.Error.Insts.CoreConvertFromKeyFormatError.from]
+    · simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · simp [resultOfDer, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 /-! ## The agreement API, `high::agreement`, through the modelled dispatch -/
 
 /-- `key` is an X25519 key whose scalar is `d`, holding its public key: the
@@ -158,6 +184,20 @@ theorem x25519_from_scalar (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
     exact ⟨key', rfl, hk ▸ hkey'⟩
   · subst hr
     simp
+
+theorem x25519_from_scalar_panic_free (h : Runs) (hi : CurveIfma o) (b : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_scalar high.agreement.X25519 b) :=
+  .of_spec (x25519_from_scalar h hi b)
+
+theorem x25519_pkcs8_panic_free (h : Runs) (hi : CurveIfma o) (der : Slice U8) :
+    PanicFree (high.agreement.PrivateKey.from_pkcs8 high.agreement.X25519 der) := by
+  apply PanicFree.of_spec (P := fun _ => True)
+  unfold high.agreement.PrivateKey.from_pkcs8 high.agreement.X25519 high.agreement.Algorithm.load
+    high.agreement.Keyed.load
+  apply WP.spec_bind (load_pkcs8_spec h hi der)
+  intro r _
+  rcases r with ⟨k, pk⟩ | e <;> simp [high.agreement.Keyed.private_key,
+    high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.wrap]
 
 /-- An X25519 key's public key: the u-coordinate of its scalar times the base
 point, as RFC 7748's 32 little-endian bytes, which `x25519_generate` and

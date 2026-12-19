@@ -1,4 +1,5 @@
 module
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Impl.Weierstrass.X86_64
 public import VerifiedGarbage.Proof.Framework.Bswap
 public import VerifiedGarbage.Proof.Mont.X86_64.Csub
@@ -43,7 +44,7 @@ def ldStepL (len o : Nat) (src : Reg) (j : Nat) : List Instr :=
     [.mov .rax (.mem { base := src, disp := ((len - 8 * (j + 1) : Nat) : Int) }), .bswap .rax,
       .store (sc (o + 8 * j)) .rax]
   else if len ≤ 8 * j then
-    [.mov .rax (.imm 0), .store (sc (o + 8 * j)) .rax]
+    [.alu32 .xor .rax (.reg .rax), .store (sc (o + 8 * j)) .rax]
   else
     [.mov .rax (.mem { base := src, disp := ((0 : Nat) : Int) }), .bswap .rax,
       .shift .shr .rax (8 * (8 * (j + 1) - len)), .store (sc (o + 8 * j)) .rax]
@@ -108,12 +109,13 @@ theorem ldStepsL_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size
               KeepRegs [.rax] s₁ s₂) by
           apply WP.of_runBlock
           simp only [ldStepL, hc, hz, ite_false, ite_true, runBlock_cons, runStep_some,
-            runBlock_nil, exec, readSrc, Option.map_some, State.store64, ea_sc,
-            RegUpd.gpr_setReg, RegUpd.wr_setReg, RegUpd.mem_setReg, reduceCtorEq, hs₁.rdi, hst,
+            runBlock_nil, exec, execAlu32_xor_self, State.store64, ea_sc,
+            RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.wr_setReg, RegUpd.wr_arithFlags, RegUpd.mem_setReg,
+            RegUpd.mem_arithFlags, reduceCtorEq, hs₁.rdi, hst,
             Option.some.injEq, exists_eq_left']
-          refine ⟨rfl, ⟨fun r hr => ?_, rfl, rfl⟩⟩
+          refine ⟨trivial, ⟨fun r hr => ?_, rfl, rfl⟩⟩
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-          simp only [RegUpd.gpr_setReg, hr, ite_false]) fun s₂ ⟨m₂, k₂⟩ => ?_
+          simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]) fun s₂ ⟨m₂, k₂⟩ => ?_
         have O₂ : Outside base (o + 8 * k) 8 s₁.mem s₂.mem := by
           rw [m₂]; exact writeW_outside _ _ _ (by omega_using [ho, hk, hn])
         refine ⟨fun j hj => ?_, k₁.trans k₂,

@@ -85,7 +85,7 @@ def signResult (x y : Spec.X25519.Fe) (b : Bool) : Option Spec.Ed25519.Point :=
 
 theorem recoverInvalid_ok (s : State) (base : Addr) :
     WP isa recoverInvalid s fun t => Keep base s t ∧ DecodeResult base none t :=
-  WP.mono (returnFlag_ok s false) fun _ ⟨tr, kt⟩ => ⟨Keep.of_keeps kt (by decide), tr⟩
+  WP.mono (VG.Proof.X25519.X86_64.movZero_ok s .rax) fun _ ⟨tr, kt⟩ => ⟨Keep.of_keeps kt (by decide), tr⟩
 
 theorem recoverSign_ok {s : State} {base : Addr} (hs : Scratch s base)
     (b : Bool) (hb : s.gpr .rsi = signWord b) :

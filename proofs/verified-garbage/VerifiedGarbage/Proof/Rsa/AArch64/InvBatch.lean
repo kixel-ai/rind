@@ -2,6 +2,10 @@ module
 
 import VerifiedGarbage.Proof.Framework.Omega
 meta import VerifiedGarbage.Proof.Framework.Omega
+import VerifiedGarbage.Proof.Framework.AArch64.CallInline
+import VerifiedGarbage.Proof.Framework.KernelRfl
+public import VerifiedGarbage.Proof.Weierstrass.AArch64.InvPacked
+public import VerifiedGarbage.Proof.Ed25519.AArch64.Step
 public import VerifiedGarbage.Proof.Divstep.SignedWords
 public import VerifiedGarbage.Proof.Divstep.Tc
 public import VerifiedGarbage.Proof.Divstep.TcS
@@ -34,6 +38,7 @@ import VerifiedGarbage.Proof.Rsa.Divstep.OddInput
 import Mathlib.Tactic.Ring
 import VerifiedGarbage.Proof.Divstep.RowWord
 import VerifiedGarbage.Proof.Rsa.AArch64.Inv
+import VerifiedGarbage.Proof.Bignum.AArch64.Called
 import VerifiedGarbage.Proof.Rsa.AArch64.KeyLoops
 import VerifiedGarbage.Proof.Bignum.AArch64.Row
 import VerifiedGarbage.Proof.Framework.AArch64.Call
@@ -470,26 +475,16 @@ theorem WP.vfix {c : Prog isa} {s : State} {Q : State → Prop} (h : WP isa c s 
     (hc : c.allInstrs (fun i => (vdstOf i).isNone) = true) :
     WP isa c s fun t => Q t ∧ t.v = s.v := by
   obtain ⟨tr, t, he, hq⟩ := h
-  refine ⟨tr, t, he, hq, funext fun r => Exec.vec (fun i hi e => ?_) he⟩
+  refine ⟨tr, t, he, hq, funext fun r => Exec.vec (fun i hi => ?_) he⟩
   rw [Code.allInstrs_eq, List.all_eq_true] at hc
-  have := hc i hi
-  rw [e] at this
-  exact absurd this (by simp)
+  exact vclobbers_of_isNone (hc i hi) r
 
-
-theorem mulBitsF_vnone (r : Reg) : ∀ f j, (mulBitsF r f j).all (fun i => (vdstOf i).isNone) = true
-  | 0, _ => rfl
-  | f + 1, j => by
-    rw [mulBitsF]; split
-    · rfl
-    · simp only [List.all_append, mulBitsF_vnone r f (j / 2)]
-      split <;> rfl
 
 theorem base_vnone (j : Nat) (r : Reg) : (base j r).all (fun i => (vdstOf i).isNone) = true := by
-  unfold base baseRep mulBits
+  unfold base baseRep
   split
+  · rfl
   · simp only [List.all_append, List.all_replicate]; simp [vdstOf]
-  · simp only [List.all_append, mulBitsF_vnone]; rfl
 
 theorem exec_madd_x {s : State} {d n m a : Reg} :
     exec (.madd .x d n m a) s = some (s.write .x d (s.gpr a + s.gpr n * s.gpr m)) := rfl
@@ -1717,16 +1712,48 @@ theorem headTail_ok' (s : State) {S N : Nat} (hS : S < 2 ^ 32) (hN : N < 2 ^ 32)
   intro r h1 h2 h3
   simp only [h1, h2, h3, ite_false]
 
+private theorem divsteps_inl : divsteps.inl.nrm = (.block VG.Impl.Weierstrass.AArch64.pwords : Prog isa).nrm := by kernel_rfl
+private theorem divsteps_dirty : Dirty.okK [(.v17, 1)] divsteps = true := by kernel_rfl
+
+/-- The divsteps `D`, as `Weierstrass.AArch64.pwords`, but for `v17`. -/
+def DivOk (D : Prog isa) : Prop := ∀ (s : State) {d f g : Int}, |d| ≤ 2 ^ 30 → f % 2 = 1 →
+  s.gpr .x1 = BitVec.ofInt 64 d → ((s.gpr .x2).toNat : Int) % 2 ^ 64 = f % 2 ^ 64 →
+  ((s.gpr .x3).toNat : Int) % 2 ^ 64 = g % 2 ^ 64 →
+  WP isa D s fun t =>
+    (t.gpr .x1 = BitVec.ofInt 64 (Divstep.msteps 59 (Divstep.MSt.init d f g)).d ∧
+      t.gpr .x4 = BitVec.ofInt 64 (Divstep.msteps 59 (Divstep.MSt.init d f g)).u ∧
+      t.gpr .x5 = BitVec.ofInt 64 (Divstep.msteps 59 (Divstep.MSt.init d f g)).v ∧
+      t.gpr .x6 = BitVec.ofInt 64 (Divstep.msteps 59 (Divstep.MSt.init d f g)).q ∧
+      t.gpr .x7 = BitVec.ofInt 64 (Divstep.msteps 59 (Divstep.MSt.init d f g)).r ∧
+      VG.Proof.Ed25519.AArch64.Keeps Weierstrass.AArch64.chunkRegs s t) ∧ ∀ r, r ≠ .v17 → t.v r = s.v r
+
+theorem pwords_divOk : DivOk (.block VG.Impl.Weierstrass.AArch64.pwords) := fun s _ _ _ hd hf h1 h2 h3 =>
+  WP.mono (WP.vfix (Weierstrass.AArch64.pwords_ok s hd hf h1 h2 h3) (by decide +kernel))
+    fun _ ⟨h, hv⟩ => ⟨h, fun _ _ => by rw [hv]⟩
+
+theorem divsteps_divOk : DivOk divsteps := fun s _ _ _ hd hf h1 h2 h3 => by
+  refine WP.mono (WP.of_inlK _ divsteps_inl divsteps_dirty (pwords_divOk s hd hf h1 h2 h3))
+    fun t ⟨s', ⟨⟨d₆, u₆, v₆, q₆, r₆, k'⟩, vv'⟩, he, hx⟩ => ?_
+  rw [← he.gpr _ (by decide) (by decide) (by decide)] at d₆ u₆ v₆ q₆ r₆
+  exact ⟨⟨d₆, u₆, v₆, q₆, r₆,
+    ⟨fun r hr => by
+      by_cases h30 : r = .x30
+      · rw [h30]; exact hx
+      · rw [he.gpr r (fun e => hr (e ▸ by decide)) (fun e => hr (e ▸ by decide)) h30]; exact k'.gpr r hr,
+     he.mem.trans k'.mem, he.rd.trans k'.rd, he.wr.trans k'.wr, he.sp.trans k'.sp⟩⟩,
+    fun r hr => by
+      rw [Dirty.halves (he.v r 0 (by decide) (by simp)) (he.v r 1 (by decide) (by simp [hr])), vv' r hr]⟩
+
 /-- A batch's start: `59` divsteps from `d` (lane 0 of `v18`) and the low
 words of `f` and `g` (arrays `iF`, `iG`), and `d` and the matrix into the
 lanes of `v18`, `v16` and `v17`. -/
-theorem batchHead_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z) (h0 : s.gpr .x0 = B)
+theorem batchHead_ok {D : Prog isa} (hD : DivOk D) {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z) (h0 : s.gpr .x0 = B)
     (h11 : s.gpr .x11 = BitVec.ofNat 64 (8 * (w + 2))) (h12 : s.gpr .x12 = BitVec.ofNat 64 n)
     (hn : n ≤ w) (hw : w < 2 ^ 24) (hZ : slot w 16 ≤ Z) {iF iG : Nat} (hF : iF < 16) (hG : iG < 16)
     {d f g : Int} (hd : |d| ≤ 2 ^ 30) (hf : f % 2 = 1) (hv : laneOf s .v18 0 = BitVec.ofInt 64 d)
     (hfw : ((word s.mem B (slot w iF)).toNat : Int) % 2 ^ 64 = f % 2 ^ 64)
     (hgw : ((word s.mem B (slot w iG)).toNat : Int) % 2 ^ 64 = g % 2 ^ 64) :
-    WP isa (.block (batchHead iF iG)) s fun t =>
+    WP isa (batchHead D iF iG) s fun t =>
       laneOf t .v18 0 = BitVec.ofInt 64 (Divstep.msteps 59 (Divstep.MSt.init d f g)).d ∧
       laneOf t .v18 1 = laneOf s .v18 1 ∧
       laneOf t .v16 0 = BitVec.ofInt 64 (Divstep.msteps 59 (Divstep.MSt.init d f g)).u ∧
@@ -1740,6 +1767,7 @@ theorem batchHead_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z) (h0 :
   obtain sF := Nat.le_trans (slot_lt (w := w) hF) hZ
   obtain sG := Nat.le_trans (slot_lt (w := w) hG) hZ
   unfold batchHead
+  refine WP.seq ?_
   simp only [List.append_assoc]
   obtain bv : ∀ j r, (Code.block (base j r) : Prog isa).allInstrs (fun i => (vdstOf i).isNone) = true := fun j r => by
     simp only [Code.allInstrs_eq, instrs, base_vnone]
@@ -1757,23 +1785,22 @@ theorem batchHead_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z) (h0 :
   obtain k14 := k13.trans k₄
   obtain e11 : s₄.gpr .x11 = BitVec.ofNat 64 (8 * (w + 2)) := (k14.gpr .x11 (by decide)).trans h11
   obtain e12 : s₄.gpr .x12 = BitVec.ofNat 64 n := (k14.gpr .x12 (by decide)).trans h12
-  refine WP.block_append_iff.mpr (WP.mono (WP.keep [.x14] (Q := fun t =>
+  refine WP.mono (WP.keep [.x14] (Q := fun t =>
       t.gpr .x14 = BitVec.ofNat 64 (8 * (w + 2)) <<< 32 + BitVec.ofNat 64 n ∧ t.mem = s₄.mem ∧ t.v = s₄.v)
       (by unfold packW; brun [e11, e12, RegUpd.v_write]) (by decide) (by decide) (by decide +kernel))
-    fun s₅ ⟨⟨h14, m₅, v₅⟩, k₅⟩ => ?_)
+    fun s₅ ⟨⟨h14, m₅, v₅⟩, k₅⟩ => ?_
   obtain e2 : s₅.gpr .x2 = word s.mem B (slot w iF) := (k₅.gpr .x2 (by decide)).trans ((k₄.gpr .x2 (by decide)).trans
     ((k₃.gpr .x2 (by decide)).trans h2'))
-  refine WP.block_append_iff.mpr (WP.mono (WP.vfix (Weierstrass.AArch64.pwords_ok s₅ (g := g) hd hf
-    (by rw [k₅.gpr .x1 (by decide), h1', hv]) (by rw [e2]; exact hfw)
-    (by rw [k₅.gpr .x3 (by decide), h3']; exact hgw)) (by decide +kernel)) fun s₆ ⟨⟨d₆, u₆, v₆, q₆, r₆, k₆⟩, vv₆⟩ => ?_)
+  refine WP.seq (WP.mono (hD s₅ (g := g) hd hf (by rw [k₅.gpr .x1 (by decide), h1', hv]) (by rw [e2]; exact hfw)
+    (by rw [k₅.gpr .x3 (by decide), h3']; exact hgw)) fun s₆ ⟨⟨d₆, u₆, v₆, q₆, r₆, k₆⟩, vv₆⟩ => ?_)
   refine WP.mono (headTail_ok' s₆ (S := 8 * (w + 2)) (N := n) (by omega_arith) (by omega_arith)
     (by rw [k₆.gpr .x14 (by decide)]; exact h14)) fun t ⟨⟨l1, l2, l3, l4, l5, l6, lv, t11, t12, t15, tm⟩, kt⟩ => ?_
-  obtain v06 : s₆.v = s.v := by rw [vv₆, v₅, v₄, v₃, v₂, v₁]
-  refine ⟨by rw [l1, d₆], by rw [l2, laneOf, laneOf, v06], by rw [l3, u₆], by rw [l4, v₆], by rw [l5, q₆],
-    by rw [l6, r₆], fun r a b c => by rw [lv r a b c, v06], by rw [t11, h11], by rw [t12, h12], ?_, ?_, ?_⟩
+  obtain v06 : ∀ r, r ≠ .v17 → s₆.v r = s.v r := fun r hr => by rw [vv₆ r hr, v₅, v₄, v₃, v₂, v₁]
+  refine ⟨by rw [l1, d₆], by rw [l2, laneOf, laneOf, v06 _ (by decide)], by rw [l3, u₆], by rw [l4, v₆], by rw [l5, q₆],
+    by rw [l6, r₆], fun r a b c => by rw [lv r a b c, v06 r b], by rw [t11, h11], by rw [t12, h12], ?_, ?_, ?_⟩
   · rw [t15, k₆.gpr .x15 (by decide), k₅.gpr .x15 (by decide), k14.gpr .x15 (by decide)]
   · rw [tm, k₆.mem, m₅, m₄, m₃, m₂, m₁]
-  · have k6 : Keep Weierstrass.AArch64.chunkRegs s₅ s₆ := ⟨k₆.gpr, k₆.rd, k₆.wr, k₆.sp, fun r _ => by rw [vv₆]⟩
+  · have k6 : Keep Weierstrass.AArch64.chunkRegs s₅ s₆ := ⟨k₆.gpr, k₆.rd, k₆.wr, k₆.sp, fun r hr => by rw [vv₆ r (by rintro rfl; exact absurd hr (by decide))]⟩
     exact (((k14.trans k₅).trans k6).trans kt).mono (by decide)
 end VG.Proof.Rsa.AArch64
 
@@ -2065,15 +2092,11 @@ def hiKs : List (Reg × VReg × Nat) :=
   [(.x19, .v20, 0), (.x20, .v20, 1), (.x21, .v21, 0), (.x22, .v21, 1), (.x23, .v22, 0), (.x24, .v22, 1),
     (.x25, .v23, 0), (.x26, .v23, 1), (.x27, .v24, 0), (.x28, .v24, 1)]
 
-theorem saveHi_eq : saveHi = insOf hiKs := rfl
-
 /-- The lanes `hiKs` leaves alone. -/
 theorem hiKs_other (v : VReg) (l : Nat) (hl : l < 2) (hv : v ∉ [VReg.v20, .v21, .v22, .v23, .v24]) :
     (v, l) ∉ hiKs.map (fun k => (k.2.1, k.2.2)) := by
   revert hv
   rcases (show l = 0 ∨ l = 1 by omega_using [hl]) with rfl | rfl <;> cases v <;> decide
-theorem restoreHi_eq : restoreHi = umovOf hiKs := rfl
-
 /-- `hiKs`' lanes are below 2 and none of the batch's own. -/
 theorem hiKs_lane : ∀ k ∈ hiKs, k.2.2 < 2 ∧ k.2.1 ≠ .v16 ∧ k.2.1 ≠ .v17 ∧ k.2.1 ≠ .v18 ∧ k.2.1 ≠ .v25 ∧
     k.2.1 ≠ .v26 := by decide
@@ -2322,12 +2345,12 @@ theorem batch_ok {C : ICfg} (hC : C.Ok) {s₀ s : State} {k : Nat} (hk : k < 3 *
   obtain lo₁ : ∀ v l, l < 2 → v ∉ [VReg.v20, .v21, .v22, .v23, .v24] → laneOf s₁ v l = laneOf s v l :=
     fun v l hl hv => o₁ v l hl (hiKs_other v l hl hv)
   obtain I1 : Scr s₁ C.B C.Z := hI.scr.congr k₁.wr
-  refine WP.seq (WP.block_append_iff.mpr (WP.mono (batchHead_ok I1 ((e₁ _).trans hI.x0) ((e₁ _).trans hI.x11)
+  refine WP.seq (WP.mono (batchHead_ok divsteps_divOk I1 ((e₁ _).trans hI.x0) ((e₁ _).trans hI.x11)
     ((e₁ _).trans hI.x12) hC.nw hC.w24 hC.hZ hC.hV hC.hU (d := (C.st k).d) (f := (C.st k).f) (g := (C.st k).g)
     dbnd fodd
     (by rw [lo₁ _ _ (by decide) (by decide)]; exact hI.d) (by rw [m₁]; exact low hI.f) (by rw [m₁]; exact low hI.g))
     fun s₂ ⟨l1, l2, l3, l4, l5, l6, lv, h11, h12, h15, hm₂, k₂⟩ =>
-      WP.mono (coefMasks4_ok s₂) fun s₃ ⟨⟨c4, c5, c6, c7, n9, n10, n19, n20, hm₃, v₃⟩, k₃⟩ => ?_))
+      WP.seq (WP.mono (coefMasks4_ok s₂) fun s₃ ⟨⟨c4, c5, c6, c7, n9, n10, n19, n20, hm₃, v₃⟩, k₃⟩ => ?_))
   obtain mem₃ : s₃.mem = s.mem := hm₃.trans (hm₂.trans m₁)
   obtain k13 := k₂.trans k₃
   obtain x0₃ : s₃.gpr .x0 = C.B := (k13.gpr .x0 (by decide)).trans ((e₁ _).trans hI.x0)
@@ -4007,6 +4030,83 @@ theorem minv_exists {q : Nat} (hq : q % 2 = 1) : ∃ mi : BitVec 64, ((q : Int) 
     linarith
   rw [e]; exact Int.mul_emod_right _ _
 
+theorem batchesRaw_ok {C : ICfg} (hC : C.Ok) {s : State} {a : Nat} (hs : Scr s C.B C.Z) (h0 : s.gpr .x0 = C.B)
+    (h11 : s.gpr .x11 = BitVec.ofNat 64 (8 * (C.w + 2))) (h12 : s.gpr .x12 = BitVec.ofNat 64 C.n)
+    (hV : wv s.mem C.B (slot C.w C.iV) C.n = C.p) (hM : wv s.mem C.B (slot C.w C.iM) C.n = C.p)
+    (hU : wv s.mem C.B (slot C.w C.iU) C.n = a) (hx : C.x = Rsa.Divstep.oddInput C.p a) :
+    WP isa (batchesRaw C.iU C.iV C.iX₁ C.iX₂ C.iM) s (LInv C s (3 * C.n + 2)) := by
+  unfold batchesRaw
+  refine wp_seqs_append (by simp [batchInit]) (by simp) (WP.mono (batchInit_ok hC hs h0 h11 h12 hV hM hU hx)
+    fun s₁ ⟨hI₁, h15⟩ => batches_ok hC hI₁ h15)
+
+theorem batchesC_ok {C : ICfg} (hC : C.Ok) {s : State} {a : Nat} (hs : Scr s C.B C.Z) (h0 : s.gpr .x0 = C.B)
+    (h11 : s.gpr .x11 = BitVec.ofNat 64 (8 * (C.w + 2))) (h12 : s.gpr .x12 = BitVec.ofNat 64 C.n)
+    (hV : wv s.mem C.B (slot C.w C.iV) C.n = C.p) (hM : wv s.mem C.B (slot C.w C.iM) C.n = C.p)
+    (hU : wv s.mem C.B (slot C.w C.iU) C.n = a) (hx : C.x = Rsa.Divstep.oddInput C.p a) :
+    WP isa (batches C.iU C.iV C.iX₁ C.iX₂ C.iM) s (LInv C s (3 * C.n + 2)) := by
+  unfold batches
+  split
+  · rename_i heq
+    obtain ⟨e1, e2, e3, e4, e5⟩ := heq
+    let a := s.setV .v31 (setLane (s.v .v31) 64 1 (s.gpr .x30))
+    let e := a.callEntry
+    have save : runBlock isa [.vop (.ins .d2 .v31 1 .x30)] s = some a := by
+      rw [runBlock_cons, exec_ins (by decide), runStep_some, runBlock_nil]
+    have eg (r : Reg) (hr : r ∉ linkRegs) : e.gpr r = s.gpr r :=
+      (State.callEntry_gpr a hr).trans rfl
+    have raw := batchesRaw_ok (C := C) (s := e) hC (hs.congr rfl) ((eg .x0 (by decide)).trans h0)
+      ((eg .x11 (by decide)).trans h11) ((eg .x12 (by decide)).trans h12) hV hM hU hx
+    rw [e1, e2, e3, e4, e5] at raw
+    obtain ⟨tr, u, eu, hu⟩ := raw
+    have nov31 : (batchesRaw 2 3 6 7 1).allInstrs (fun i => !vclobbers i .v31) = true := by decide +kernel
+    have uv : u.v .v31 = e.v .v31 := Exec.vec (fun i hi => by
+      have cert : (instrs (batchesRaw 2 3 6 7 1)).all
+          (fun (i : Instr) => !vclobbers i VReg.v31) = true := by
+        rw [← Code.allInstrs_eq]; exact nov31
+      have h := List.all_eq_true.mp cert i hi
+      simpa only [Bool.not_eq_true'] using h) eu
+    have ulr : u.gpr .x30 = e.gpr .x30 := hu.keep.gpr _ (by decide)
+    have call : WP isa (.call "vg_rsa_inverse_batches" (batchesRaw 2 3 6 7 1)) a (fun t => t = u) := by
+      refine ⟨_, u, Exec.call (call_callEntry a) eu ?_, rfl⟩
+      simp only [isa, ret, ulr, e, ite_true]
+    have saved : laneOf u .v31 1 = s.gpr .x30 := by
+      rw [laneOf, uv]
+      change (setLane (s.v .v31) 64 1 (s.gpr .x30)).extractLsb' (64 * 1) 64 = _
+      rw [extract_setLane64 _ _ (by decide) (by decide), ite_eq_left rfl]
+    let t := (u.write .x .x30 (laneOf u .v31 1)).setV .v31 0
+    have finish : runBlock isa [.umov .x .x30 .v31 1, .vop (.movi0 .v31)] u = some t := by
+      rw [runBlock_cons, exec_umov (by decide), runStep_some, runBlock_cons]
+      rfl
+    have tg (r : Reg) (hr : r ≠ .x30) : t.gpr r = u.gpr r := by
+      change (u.write .x .x30 (laneOf u .v31 1)).gpr r = _
+      exact RegUpd.gpr_write_of_ne _ _ _ hr
+    have tv (r : VReg) (hr : r ≠ .v31) : t.v r = u.v r := by
+      change ((u.write .x .x30 (laneOf u .v31 1)).setV .v31 0).v r = _
+      simp only [RegUpd.v_setV, RegUpd.v_write, hr, ite_false]
+    have kt : Keep [.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13,
+        .x14, .x15, .x16, .x17] s t := by
+      refine ⟨fun r hr => ?_, hu.keep.rd, hu.keep.wr, hu.keep.sp, fun r hr => ?_⟩
+      · by_cases h30 : r = .x30
+        · subst r
+          change (u.write .x .x30 (laneOf u .v31 1)).gpr .x30 = _
+          rw [RegUpd.gpr_write_self, saved, BitVec.setWidth_eq]
+        · rw [tg r h30, hu.keep.gpr r hr, eg r (by
+            simp only [linkRegs, List.mem_cons, List.not_mem_nil, or_false, not_or]
+            exact ⟨fun h => hr (by simp [h]), fun h => hr (by simp [h]), h30⟩)]
+      · have hr31 : r ≠ .v31 := by intro h; subst r; simp [preservedV] at hr
+        rw [tv r hr31]
+        simpa only [e, State.callEntry_v, a, RegUpd.v_setV, hr31, ite_false] using hu.keep.vcs r hr
+    refine WP.seq (WP.of_runBlock ⟨a, save, ?_⟩)
+    refine WP.seq (WP.mono call fun v hv => ?_)
+    subst v
+    exact WP.of_runBlock ⟨t, finish, hu.scr.congr rfl, (tg _ (by decide)).trans hu.x0,
+      (tg _ (by decide)).trans hu.x11, (tg _ (by decide)).trans hu.x12, hu.f, hu.g, hu.a, hu.b,
+      (congrArg (BitVec.extractLsb' _ _) (tv .v18 (by decide))).trans hu.d,
+      (congrArg (BitVec.extractLsb' _ _) (tv .v18 (by decide))).trans hu.mi, hu.m, hu.frm, kt,
+      ((congrArg (BitVec.extractLsb' _ _) (tv .v19 (by decide))).trans hu.x1s).trans (eg .x1 (by decide)),
+      ((congrArg (BitVec.extractLsb' _ _) (tv .v19 (by decide))).trans hu.x2s).trans (eg .x2 (by decide))⟩
+  · exact batchesRaw_ok hC hs h0 h11 h12 hV hM hU hx
+
 /-- The batched inverse at the width `n` in `x12` (`x11` the stride of
 arrays of `w` words), for `[v] = [m] = p` and `[u] = a`: `x1`, `x2` kept,
 only the arrays `u`, `v`, `x₁`, `x₂` and `t` changed, and for an odd
@@ -4044,16 +4144,12 @@ theorem inverseBRaw_ok {s : State} {B : Addr} {Z w n : Nat} {iU iV iX₁ iX₂ i
       rw [Nat.pow_succ]; omega_arith,
     by exact_mod_cast hmi⟩
   unfold inverseBRaw
-  rw [List.append_assoc]
-  refine wp_seqs_append (by simp [batchInit]) (by simp) (WP.mono (batchInit_ok (C := C) hC hs h0 h11 h12 hVM rfl rfl rfl)
-    fun s₁ ⟨hI₁, h15⟩ => ?_)
-  rw [List.singleton_append]
   obtain hf : batchFinish iV iU iX₂ iM iT ≠ [] := by simp [batchFinish]
   obtain ⟨c, cs, hcs⟩ := List.exists_cons_of_ne_nil hf
   rw [hcs]
   simp only [seqs]
   rw [← hcs]
-  refine WP.seq (WP.mono (batches_ok hC hI₁ h15) fun s₂ hI₂ => WP.mono (finish_ok hC hI₂) fun t ⟨sc, t0, t1, t2, t11,
+  refine WP.seq (WP.mono (batchesC_ok (C := C) hC hs h0 h11 h12 hVM rfl rfl rfl) fun s₂ hI₂ => WP.mono (finish_ok hC hI₂) fun t ⟨sc, t0, t1, t2, t11,
     t12, fr, kt, val⟩ => ⟨sc, t0, t1, t2, t11, t12, fr, kt, fun h1 h2 => ?_⟩)
   obtain ⟨v1, v2, v3⟩ := val ⟨h1, h2⟩ a aC rfl
   exact ⟨v1, v2, v3⟩
@@ -4093,13 +4189,13 @@ theorem inverseB_ok {s : State} {B : Addr} {Z w n : Nat} {iU iV iX₁ iX₂ iM i
       ((eg .x12 (by decide)).trans h12) hn1 hnw hw hn21 hZ
       hU hV hX₁ hX₂ hM hT dUV dUX₁ dUX₂ dUM dUT dVX₁ dVX₂ dVM dVT dX dX₁M dX₁T dX₂M dX₂T dMT hVM
     obtain ⟨tr, u, eu, su, u0, u1, u2, u11, u12, fu, ku, vu⟩ := raw
-    have nov31 : (inverseBRaw 2 3 6 7 9 8).allInstrs (fun i => vdstOf i != some .v31) = true := by decide +kernel
+    have nov31 : (inverseBRaw 2 3 6 7 9 8).allInstrs (fun i => !vclobbers i .v31) = true := by decide +kernel
     have uv : u.v .v31 = e.v .v31 := Exec.vec (fun i hi => by
       have cert : (instrs (inverseBRaw 2 3 6 7 9 8)).all
-          (fun (i : Instr) => vdstOf i != some VReg.v31) = true := by
+          (fun (i : Instr) => !vclobbers i VReg.v31) = true := by
         rw [← Code.allInstrs_eq]; exact nov31
       have h := List.all_eq_true.mp cert i hi
-      simpa only [bne_iff_ne] using h) eu
+      simpa only [Bool.not_eq_true'] using h) eu
     have ulr : u.gpr .x30 = e.gpr .x30 := ku.gpr _ (by decide)
     have call : WP isa (.call "vg_rsa_keygen_inverse" (inverseBRaw 2 3 6 7 9 8)) a
         (fun t => t = u) := by
@@ -4174,16 +4270,12 @@ theorem inverseBS_ok {s : State} {B : Addr} {Z w n : Nat} {iU iV iX₁ iX₂ iM 
       rw [Nat.pow_succ]; omega_arith,
     by exact_mod_cast hmi⟩
   unfold inverseBS
-  rw [List.append_assoc]
-  refine wp_seqs_append (by simp [batchInit]) (by simp) (WP.mono (batchInit_ok (C := C) hC hs h0 h11 h12 hVM rfl rfl rfl)
-    fun s₁ ⟨hI₁, h15⟩ => ?_)
-  rw [List.singleton_append]
   obtain hf : batchFinishS iV iX₂ iM iT ≠ [] := by simp [batchFinishS]
   obtain ⟨c, cs, hcs⟩ := List.exists_cons_of_ne_nil hf
   rw [hcs]
   simp only [seqs]
   rw [← hcs]
-  refine WP.seq (WP.mono (batches_ok hC hI₁ h15) fun s₂ hI₂ => WP.mono (finishS_ok hC hI₂) fun t ⟨sc, t0, t1, t2, t11,
+  refine WP.seq (WP.mono (batchesC_ok (C := C) hC hs h0 h11 h12 hVM rfl rfl rfl) fun s₂ hI₂ => WP.mono (finishS_ok hC hI₂) fun t ⟨sc, t0, t1, t2, t11,
     t12, fr, kt, val⟩ => ⟨sc, t0, t1, t2, t11, t12, fr, kt, fun h1 h2 => ?_⟩)
   obtain ⟨v1, v2, v3⟩ := val ⟨h1, h2⟩ a aC rfl
   exact ⟨v1, v2, v3⟩
@@ -4199,6 +4291,22 @@ theorem keep_restore {s t : State} (k : Keep [.x1, .x2, .x3, .x4, .x5, .x6, .x7,
     by_cases e2 : r = .x2
     · subst e2; exact h2
     exact k.gpr r (by revert hr e1 e2; cases r <;> decide), k.rd, k.wr, k.sp, k.vcs⟩
+
+/-- `inverseBitsC`: what `inverseBits` does. -/
+theorem inverseBitsC_ok {iU iV iX₁ iX₂ iM iT : Nat} {s : State} {B : Addr} {P : State → Prop}
+    (h : WP isa (inverseBits iU iV iX₁ iX₂ iM iT) s P)
+    (hP : ∀ t, P t → t.gpr .x0 = B ∧ Keep (.x11 :: .x12 :: stepRegs) s t) :
+    WP isa (inverseBitsC iU iV iX₁ iX₂ iM iT) s fun t => ∃ t', P t' ∧ t.mem = t'.mem ∧ t.gpr .x0 = B ∧
+      Keep (.x11 :: .x12 :: stepRegs) s t := by
+  unfold inverseBitsC
+  split
+  · rename_i heq
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := heq
+    exact WP.mono (WP.of_inlK lanes (b := inverseBits 2 3 6 7 9 8) (by kernel_rfl) (by kernel_rfl) h)
+      fun t ⟨t', hp, he, hx⟩ => ⟨t', hp, he.mem,
+        (he.gpr .x0 (by decide) (by decide) (by decide)).trans (hP t' hp).1,
+        keep_of_end he hx lanes_free (by decide) (by decide) (hP t' hp).2⟩
+  · exact WP.mono h fun t ht => ⟨t, ht, rfl, hP t ht⟩
 
 /-- `inverse u v x₁ x₂ m t`, at the header's width `w`: by batches of
 divsteps (`inverseB_ok`) for `w < 2^21`, else bit by bit (`inverseBits_ok`):
@@ -4264,10 +4372,11 @@ theorem inverse_ok {s : State} {B : Addr} {Z w : Nat} {iU iV iX₁ iX₂ iM iT :
       exact ⟨v1, by rw [v1]; exact v2, v3⟩
   · -- Bit by bit.
     obtain h₂ : Ws s₂ B Z w := h.congr (rs := []) (by rw [hm₂]; exact Frm.refl _ _ _) (by simp) k12 (by decide)
-    refine WP.mono (inverseBits_ok h₂ hU hV hX₁ hX₂ hM hT dUV dUX₁ dUX₂ dUM dUT dVX₁ dVX₂ dVM dVT dX dX₁M dX₁T
+    refine WP.mono (inverseBitsC_ok (inverseBits_ok h₂ hU hV hX₁ hX₂ hM hT dUV dUX₁ dUX₂ dUM dUT dVX₁ dVX₂ dVM dVT dX dX₁M dX₁T
       dX₂M dX₂T dMT (by rw [hm₂]; exact hU0) (by rw [hm₂]; exact hVM) (by rw [hm₂]; exact hX1)
-      (by rw [hm₂]; exact hX2) ((k₂.gpr .x12 (by decide)).trans h12₁) ((k₂.gpr .x11 (by decide)).trans h11₁))
-      fun t ⟨t0, fr, kt, val⟩ => ?_
+      (by rw [hm₂]; exact hX2) ((k₂.gpr .x12 (by decide)).trans h12₁) ((k₂.gpr .x11 (by decide)).trans h11₁)) fun t h => ⟨h.1, h.2.2.1⟩)
+      fun t ⟨t', ⟨_, fr, _, val⟩, hm', t0, kt⟩ => ?_
+    rw [← hm'] at fr val
     rw [hm₂] at fr val
     refine ⟨t0, Frm.widen fr fun r hr => ?_, (k12.trans kt).mono (by decide), val⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -4574,12 +4683,12 @@ theorem batchG_ok {C : ICfg} (hC : C.Ok) {s₀ s : State} {k : Nat} (hk : k < 3 
   obtain lo₁ : ∀ v l, l < 2 → v ∉ [VReg.v20, .v21, .v22, .v23, .v24] → laneOf s₁ v l = laneOf s v l :=
     fun v l hl hv => o₁ v l hl (hiKs_other v l hl hv)
   obtain I1 : Scr s₁ C.B C.Z := hI.scr.congr k₁.wr
-  refine WP.seq (WP.block_append_iff.mpr (WP.mono (batchHead_ok I1 ((e₁ _).trans hI.x0) ((e₁ _).trans hI.x11)
+  refine WP.seq (WP.mono (batchHead_ok pwords_divOk I1 ((e₁ _).trans hI.x0) ((e₁ _).trans hI.x11)
     ((e₁ _).trans hI.x12) hC.nw hC.w24 hC.hZ hC.hV hC.hU (d := (C.st k).d) (f := (C.st k).f) (g := (C.st k).g)
     dbnd fodd
     (by rw [lo₁ _ _ (by decide) (by decide)]; exact hI.d) (by rw [m₁]; exact low hI.f) (by rw [m₁]; exact low hI.g))
     fun s₂ ⟨l1, _, l3, l4, l5, l6, lv, h11, h12, h15, hm₂, k₂⟩ =>
-      WP.mono (coefMasks4_ok s₂) fun s₃ ⟨⟨c4, c5, c6, c7, n9, n10, n19, n20, hm₃, v₃⟩, k₃⟩ => ?_))
+      WP.seq (WP.mono (coefMasks4_ok s₂) fun s₃ ⟨⟨c4, c5, c6, c7, n9, n10, n19, n20, hm₃, v₃⟩, k₃⟩ => ?_))
   obtain mem₃ : s₃.mem = s.mem := hm₃.trans (hm₂.trans m₁)
   obtain k13 := k₂.trans k₃
   obtain x0₃ : s₃.gpr .x0 = C.B := (k13.gpr .x0 (by decide)).trans ((e₁ _).trans hI.x0)

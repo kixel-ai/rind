@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.TCombJ
 import VerifiedGarbage.Proof.Weierstrass.X86_64.TCombSelect
 public import VerifiedGarbage.Proof.Weierstrass.Booth
@@ -39,7 +40,7 @@ theorem bmagTail_ok (K : TCombCfg) {s : State} {base : Addr} {i m sb : Nat} (hw 
     (hc : s.gpr .rcx = BitVec.ofNat 64 i) (hx : s.gpr .rax = BitVec.ofNat 64 m)
     (hr : InRegions (s.rd ++ s.wr) (off base (K.bits + K.w - 1 + i)) 1)
     (hm : s.mem (off base (K.bits + K.w - 1 + i)) = BitVec.ofNat 8 sb) :
-    WP isa (.block [.movzx8 .rdx (winByte (K.bits + K.w - 1)), .mov32 .r8 (.imm 0), .alu .sub .r8 (.reg .rdx),
+    WP isa (.block [.movzx8 .rdx (winByte (K.bits + K.w - 1)), .alu32 .xor .r8 (.reg .r8), .alu .sub .r8 (.reg .rdx),
     .alu .xor .rax (.reg .r8), .alu .sub .rax (.reg .r8),
     .alu .and .r8 (.imm (BitVec.ofNat 32 (2 ^ K.w))), .alu .add .rax (.reg .r8), .mov .r8 (.reg .rax)]) s
       fun t => t.gpr .rax = BitVec.ofNat 64 (if sb = 1 then 2 ^ K.w - m else m) ∧
@@ -47,17 +48,16 @@ theorem bmagTail_ok (K : TCombCfg) {s : State} {base : Addr} {i m sb : Nat} (hw 
   have hea : s.ea (winByte (K.bits + K.w - 1)) = off base (K.bits + K.w - 1 + i) := ea_winByte hb hc _
   have hW : 2 ^ K.w < 2 ^ 31 := Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide)
     (show K.w ≤ 8 by omega_arith)) (by decide)
-  have e0 : (0 : BitVec 32).setWidth 64 = 0 := rfl
   have es : BitVec.setWidth 64 (BitVec.ofNat 8 sb) = BitVec.ofNat 64 sb := by
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
     rw [Nat.mod_eq_of_lt (by omega_arith : sb < 2 ^ 8), Nat.mod_eq_of_lt (by omega_arith : sb < 2 ^ 64)]
   apply WP.of_runBlock
   set_option linter.unusedSimpArgs false in
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu, State.load8, hea, hr,
-    hm, ite_true, Option.map_some, Option.bind_some, State.setReg32, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu32_xor_self, execAlu, State.load8, hea, hr,
+    hm, ite_true, Option.map_some, Option.bind_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags,
     reduceCtorEq, ite_false, Option.some.injEq, exists_eq_left', hx, RegUpd.mem_setReg, RegUpd.rd_setReg,
-    RegUpd.wr_setReg, RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags, e0, es,
+    RegUpd.wr_setReg, RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags, es,
     imm32_sext hW]
   rw [bmag_fact K.w hw m hm2 sb hs2]
   refine ⟨rfl, rfl, fun r hr' => ?_, rfl, rfl, rfl⟩
@@ -266,15 +266,12 @@ theorem nzMask_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) 
     rw [orAll_eq_zero, wordsVal_eq_zero_iff]
   apply WP.of_runBlock
   set_option linter.unusedSimpArgs false in
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu, State.setReg32,
-    Option.map_some, Option.bind_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.cf_arithFlags,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu32_xor_self, execAlu, Option.map_some, Option.bind_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.cf_arithFlags,
     RegUpd.cf_setReg, reduceCtorEq, ite_true, ite_false, Option.some.injEq, exists_eq_left', e₂,
     RegUpd.mem_setReg, RegUpd.mem_arithFlags, RegUpd.rd_setReg, RegUpd.rd_arithFlags, RegUpd.wr_setReg,
     RegUpd.wr_arithFlags]
   refine ⟨?_, fun r hr => ?_, ?_, ?_, ?_⟩
-  · have e0 : (0 : BitVec 32).setWidth 64 = 0 := rfl
-    rw [e0]
-    by_cases h0 : wordsVal s.mem base z n = 0
+  · by_cases h0 : wordsVal s.mem base z n = 0
     · have h1 := hz'.mpr h0
       rw [h1]; simp [h0]; rfl
     · have h1 : orAll (fun i => word s.mem base (z + 8 * i)) n ≠ 0 := fun h => h0 (hz'.mp h)
@@ -314,8 +311,8 @@ theorem bsignMask_ok (K : TCombCfg) {s : State} {base : Addr} {size : Nat} (hs :
   have hb := bcar_le K.w k (j + 1)
   apply WP.of_runBlock
   set_option linter.unusedSimpArgs false in
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu, State.load8, hea,
-    hr, hm, ite_true, Option.map_some, Option.bind_some, State.setReg32, RegUpd.gpr_setReg,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu32_xor_self, execAlu, State.load8, hea,
+    hr, hm, ite_true, Option.map_some, Option.bind_some, RegUpd.gpr_setReg,
     RegUpd.gpr_arithFlags, reduceCtorEq, ite_false, Option.some.injEq, exists_eq_left',
     RegUpd.mem_setReg, RegUpd.mem_arithFlags, RegUpd.rd_setReg, RegUpd.rd_arithFlags, RegUpd.wr_setReg,
     RegUpd.wr_arithFlags]

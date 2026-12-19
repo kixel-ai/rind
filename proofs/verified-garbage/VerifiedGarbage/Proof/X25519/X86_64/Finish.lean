@@ -22,12 +22,12 @@ theorem mask_of : ∀ a < 2, BitVec.setWidth 64 (0 : BitVec 32) - BitVec.ofNat 6
 
 theorem swapMask_ok {s : State} {base : Addr} (hs : Scr s base) {sw : Nat} (hsw : sw < 2)
     (hw : word s.mem base SWAP = BitVec.ofNat 64 sw) :
-    WP isa (.block ([.mov .rdx (.mem (sc SWAP)), .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rdx)] :
+    WP isa (.block ([.mov .rdx (.mem (sc SWAP)), .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rdx)] :
       List Instr)) s fun s' => s'.gpr .rcx = mask (decide (sw = 1)) ∧ Keeps [.rdx, .rcx] s s' := by
   have hr : InRegions (s.rd ++ s.wr) (off base SWAP) 8 :=
     ⟨_, List.mem_append_right _ hs.wr, contains_sc (by decide)⟩
   apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, RegUpd.execAlu32_xor_self, execAlu,
     State.load64, ea_sc, hs.rdi, hr, State.setReg32, RegUpd.gpr_setReg,
     RegUpd.gpr_arithFlags, hw, ite_true, ite_false, reduceCtorEq, Option.map_some, Option.bind_some,
     Option.some.injEq, exists_eq_left']
@@ -35,7 +35,7 @@ theorem swapMask_ok {s : State} {base : Addr} (hs : Scr s base) {sw : Nat} (hsw 
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
   simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.1, hr.2, ite_false]
 
-theorem lastSwap_eq : lastSwap = ([.mov .rdx (.mem (sc SWAP)), .mov32 .rcx (.imm 0),
+theorem lastSwap_eq : lastSwap = ([.mov .rdx (.mem (sc SWAP)), .alu32 .xor .rcx (.reg .rcx),
     .alu .sub .rcx (.reg .rdx)] : List Instr) ++ (cswap X2 X3 ++ cswap Z2 Z3) := by
   simp only [lastSwap, List.append_assoc]
 

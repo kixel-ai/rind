@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Mont.X86_64.Words
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Mont.X86_64.Round
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
@@ -179,17 +180,16 @@ theorem rowX_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {L
       (k₄.mono (by sub_regs))
 
 /-- `rdx = t₀ m' mod 2⁶⁴`. -/
-theorem uRdx_ok (s : State) (t0 : Reg) (minv : BitVec 64) :
-    WP isa (.block [.mov .rax (.reg t0), .movImm64 .rcx minv, .mul .rcx, .mov .rdx (.reg .rax)]) s
+theorem uRdx_ok (s : State) {t0 : Reg} (ht : t0 ≠ .rdx) (minv : BitVec 64) :
+    WP isa (.block [.movImm64 .rdx minv, .imul .rdx t0]) s
       fun s' => (s'.gpr .rdx).toNat = (s.gpr t0).toNat * minv.toNat % 2 ^ 64 ∧
         Keeps [.rax, .rcx, .rdx] s s' := by
   apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execMul, Option.map_some,
-    RegUpd.gpr_setReg, RegUpd.gpr_setFlags, ite_true, ite_false, reduceCtorEq, Option.some.injEq,
-    exists_eq_left']
-  refine ⟨BitVec.toNat_ofNat _ _, fun r hr => ?_, rfl, rfl, rfl⟩
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execImul, RegUpd.gpr_setReg, RegUpd.gpr_setFlags,
+    ite_true, ht, ite_false, Option.some.injEq, exists_eq_left']
+  refine ⟨redImul_toNat _ _, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-  simp only [RegUpd.gpr_setReg, RegUpd.gpr_setFlags, hr.1, hr.2.1, hr.2.2, ite_false]
+  simp only [RegUpd.gpr_setReg, RegUpd.gpr_setFlags, hr.2.2, ite_false]
 
 /-- A row over the window of round `i`, as `rowX_ok` takes it. -/
 theorem rowX_wins (n i d : Nat) : rowX n (wins n i) d =
@@ -202,8 +202,7 @@ theorem redGenX_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size)
     (hn : M.n < 7) {i m : Nat} (hmo : M.mo + 8 * M.n ≤ size) (hm : wordsVal s.mem base M.mo M.n = m)
     (hinv : (m * M.minv.toNat + 1) % 2 ^ 64 = 0)
     (hT : regsVal s (wins M.n i) < 2 * m + (2 ^ 64 - 1) * m) :
-    WP isa (.block (([.mov .rax (.reg (win M.n i 0)), .movImm64 .rcx M.minv, .mul .rcx, .mov .rdx (.reg .rax)] :
-          List Instr) ++ rowX M.n (wins M.n i) M.mo)) s fun s' =>
+    WP isa (.block (([.movImm64 .rdx M.minv, .imul .rdx (win M.n i 0)] : List Instr) ++ rowX M.n (wins M.n i) M.mo)) s fun s' =>
       (∃ u, u < 2 ^ 64 ∧ 2 ^ 64 * regsVal s' (wins M.n (i + 1)) = regsVal s (wins M.n i) + u * m) ∧
       Keeps (.rax :: .rcx :: .rdx :: .rbp :: wins M.n i) s s' := by
   have hW := wins_split M.n i
@@ -212,7 +211,7 @@ theorem redGenX_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size)
   have hl : ((List.range M.n).map (win M.n i)).length = M.n := by simp
   have hm' : m < 2 ^ (64 * M.n) := hm ▸ wordsVal_lt _ _ _ _
   rw [WP.block_append_iff]
-  refine WP.mono (uRdx_ok s (win M.n i 0) M.minv) fun s₃ ⟨u₃, k₃⟩ => ?_
+  refine WP.mono (uRdx_ok s ((fresh_wins hn i).2 _ (by rw [wins_cons]; exact List.mem_cons_self ..)).2.2.1 M.minv) fun s₃ ⟨u₃, k₃⟩ => ?_
   have hs₃ := hs.of_keeps k₃ (by decide)
   have hT₃ : regsVal s₃ (wins M.n i) = regsVal s (wins M.n i) := regsVal_congr fun q hq =>
     k₃.1 q (by
@@ -366,14 +365,7 @@ theorem zeros_ok (s : State) : ∀ ts : List Reg,
   | [] => WP.block_nil ⟨fun _ h => absurd h (List.not_mem_nil), fun _ _ => rfl, rfl, rfl, rfl⟩
   | t :: ts => by
     rw [zeros, List.map_cons, ← List.singleton_append, WP.block_append_iff]
-    refine WP.mono (show WP isa (.block [.mov32 t (.imm 0)]) s
-        (fun s₁ => s₁.gpr t = 0 ∧ Keeps [t] s s₁) by
-      apply WP.of_runBlock
-      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-        State.setReg32, RegUpd.gpr_setReg, ite_true, Option.some.injEq, exists_eq_left']
-      refine ⟨rfl, fun r hr => ?_, rfl, rfl, rfl⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      simp only [RegUpd.gpr_setReg, hr, ite_false]) fun s₁ ⟨z₁, k₁⟩ => ?_
+    refine WP.mono (xorzero_ok s t) fun s₁ ⟨z₁, k₁⟩ => ?_
     refine WP.mono (zeros_ok s₁ ts) fun s₂ ⟨z₂, k₂⟩ => ⟨fun q hq => ?_, (k₁.mono (by sub_regs)).trans
       (k₂.mono (by sub_regs))⟩
     by_cases hqt : q ∈ ts

@@ -1,16 +1,14 @@
 module
+public import Rind.Abi
 public import Rind.AssemblyAxiom
 public import Rind.Spec
 public import Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.LinuxBuild
-public import Rind.X86_64.MontNohwProof
-public import Rind.X86_64.Mulx4xProof
-public import Rind.X86_64.Sqr8xInternal
-public import Rind.X86_64.Sqrx8xInternal
+public import Rind.X86_64.MontLayout
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64
-open rind.spec rind.x86_64.asm rind.x86_64.mul4x
+open rind.spec rind.mont rind.x86_64.asm rind.x86_64.mul4x
 
 namespace rind.x86_64.montBinding
 

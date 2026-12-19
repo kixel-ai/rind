@@ -48,4 +48,17 @@ theorem publicKey_eq (hC : Law C) {d : Nat} {X Y Z : Fe C} (hR : Rep C X Y Z (mu
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hZ), affine_of_rep hC hR hZ hx hxX hy hyY]
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hd), ite_eq_right_of_eq_false _ _ (eq_false hd)]
 
+/-- `publicKey_eq` with a representative of `[d]G` only where `d < n`: the rest
+have no public key. -/
+theorem publicKey_eq_of_pos (hC : Law C) {d : Nat} {X Y Z : Fe C}
+    (hR : 0 < d → d < C.n → Rep C X Y Z (mul d (G C)))
+    {x y : Nat} (hx : x < C.p) (hxX : Fin.ofNat C.p x = X * Z ^ (C.p - 2))
+    (hy : y < C.p) (hyY : Fin.ofNat C.p y = Y * Z ^ (C.p - 2)) :
+    publicKey C d = if 1 ≤ d ∧ d < C.n then
+      (if Z = 0 then some .infinity else some (.affine ⟨x, hx⟩ ⟨y, hy⟩)) else none := by
+  by_cases hd : 1 ≤ d ∧ d < C.n
+  · exact publicKey_eq hC (hR hd.1 hd.2) hx hxX hy hyY
+  · unfold publicKey
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hd), ite_eq_right_of_eq_false _ _ (eq_false hd)]
+
 end VG.Proof.EcKey

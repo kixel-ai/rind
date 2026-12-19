@@ -4,6 +4,11 @@ import VerifiedGarbage.Proof.ChaCha20.AArch64.Mixed8.Xor
 public import VerifiedGarbage.Proof.ChaCha20.AArch64.Mixed8.Save
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
+import VerifiedGarbage.Proof.Framework.AArch64.LaneSave
+import VerifiedGarbage.Proof.Framework.AArch64.Call
+import VerifiedGarbage.Proof.Framework.Lit
+import VerifiedGarbage.Proof.ChaCha20.AArch64.Mixed8.Lit
+import VerifiedGarbage.Proof.ChaCha20Poly1305.AArch64.Stitch.Lit
 import VerifiedGarbage.Proof.Framework.Offset
 public import VerifiedGarbage.Proof.ChaCha20.AArch64.Mixed8.Check
 import VerifiedGarbage.Proof.Framework.AddrArith
@@ -16,6 +21,72 @@ public import VerifiedGarbage.Proof.Framework.AArch64.VecPreserved
 import VerifiedGarbage.Proof.ChaCha20.AArch64.Mixed5.Scalar
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Taint
+
+/-! ## Calls of internal functions that use `x30` -/
+
+@[expose] public section
+
+namespace VG.Proof.ChaCha20Poly1305.AArch64
+
+open VG VG.AArch64 VG.Impl.ChaCha20Poly1305.AArch64
+
+/-- What `Stitch.linkCall` runs its code from: the state before the call, but
+for the registers a call writes and the high lane of `v`. -/
+structure Linked (v : VReg) (w t : State) : Prop where
+  gpr : ∀ r, r ∉ linkRegs → t.gpr r = w.gpr r
+  mem : t.mem = w.mem
+  rd : t.rd = w.rd
+  wr : t.wr = w.wr
+  sp : t.sp = w.sp
+  low : ∀ r, (t.v r).extractLsb' 0 64 = (w.v r).extractLsb' 0 64
+  vec : ∀ r, r ≠ v → t.v r = w.v r
+
+/-- `Stitch.linkCall`, from the run of the code it calls, which does not write
+`v`, and whose postcondition is then used of a state whose `x30` is another. -/
+theorem wp_linkCall {v : VReg} {n : String} {c : Prog isa} {w : State} {P : State → State → Prop}
+    {Q : State → Prop} (hn : c.allInstrs (fun i => !vclobbers i v) = true)
+    (h : ∀ t, Linked v w t → WP isa c t (P t))
+    (hQ : ∀ t u x, Linked v w t → P t u → Q (u.write .x .x30 x)) : WP isa (Stitch.linkCall v n c) w Q := by
+  suffices h : WP isa (.seq (.block [.vop (.ins .d2 v 1 .x30)]) (.seq c (.block [.umov .x .x30 v 1]))) w.callEntry
+      (fun z => isa.ret w.callEntry z = some z ∧ Q z) by
+    obtain ⟨tr, z, run, ret, ok⟩ := h
+    exact ⟨_, z, Exec.call (call_callEntry w) run ret, ok⟩
+  refine WP.seq (WP.block_cons_iff.mpr ⟨_, exec_ins (l := 1) (by decide), WP.block_nil ?_⟩)
+  let t := w.callEntry.setV v (setLane (w.callEntry.v v) 64 1 (w.callEntry.gpr .x30))
+  have lane (u : VReg) (l : Nat) (hl : l < 2) (hu : u ≠ v ∨ l ≠ 1) : laneOf t u l = laneOf w u l := by
+    rw [laneOf_setV]
+    split
+    · rename_i e
+      subst e
+      rw [extract_setLane64 _ _ (by decide) hl]
+      simp only [(hu.resolve_left (fun h => h rfl)).symm, ↓reduceIte]
+      rfl
+    · rfl
+  have link : Linked v w t := by
+    refine ⟨fun r hr => ?_, ?_, ?_, ?_, ?_, fun r => lane r 0 (by decide) (.inr (by decide)), fun r hr => ?_⟩
+    · exact (congrFun (RegUpd.gpr_setV ..) r).trans (State.callEntry_gpr w hr)
+    · exact RegUpd.mem_setV ..
+    · exact RegUpd.rd_setV ..
+    · exact RegUpd.wr_setV ..
+    · exact RegUpd.sp_setV ..
+    · exact (RegUpd.v_setV ..).trans (ite_eq_right hr)
+  obtain ⟨tr, u, run, hu⟩ := h t link
+  rw [Code.allInstrs_eq] at hn
+  have hv : u.v v = t.v v := Exec.vec (fun i hi => by simpa using List.all_eq_true.mp hn i hi) run
+  have e : laneOf u v 1 = w.callEntry.gpr .x30 := by
+    show (u.v v).extractLsb' (64 * 1) 64 = _
+    rw [hv, RegUpd.v_setV_self]
+    exact (extract_setLane64 (i := 1) (j := 1) _ _ (by decide) (by decide)).trans rfl
+  have back : WP isa (.block [.umov .x .x30 v 1]) u (fun z => isa.ret w.callEntry z = some z ∧ Q z) :=
+    WP.block_cons_iff.mpr ⟨_, exec_umov (l := 1) (by decide), WP.block_nil
+      ⟨by simp only [isa, VG.AArch64.ret, RegUpd.gpr_write_self, e, BitVec.setWidth_eq,
+        ↓reduceIte], hQ t u _ link hu⟩⟩
+  obtain ⟨_, z, e', hz⟩ := back
+  exact ⟨_, z, Exec.seq run e', hz⟩
+
+end VG.Proof.ChaCha20Poly1305.AArch64
+
+end
 
 /-! ### `ChaCha20Poly1305.AArch64.Stitch.Phase`, which this module and modules that import it used -/
 
@@ -223,130 +294,219 @@ structure Done (blocks : Nat → VG.Spec.ChaCha20.State) (v : VG.Spec.ChaCha20.S
   x27 : u.gpr .x27 = X
   acc : Acc R (absorbAll R a (bytesAt s.mem W n)) u
 
-theorem phaseWith_ok {blocks : Nat → VG.Spec.ChaCha20.State} {v : VG.Spec.ChaCha20.State}
+theorem pre_congr {s t : State} (h : VG.Proof.ChaCha20.AArch64.Pre s) (x0 : t.gpr .x0 = s.gpr .x0)
+    (x1 : t.gpr .x1 = s.gpr .x1) (rd : t.rd = s.rd) (wr : t.wr = s.wr) : VG.Proof.ChaCha20.AArch64.Pre t := by
+  obtain ⟨h₁, h₂, h₃⟩ := h
+  simp only [VG.Proof.ChaCha20.AArch64.st, VG.Proof.ChaCha20.AArch64.buf, VG.Proof.ChaCha20.AArch64.bufR,
+    VG.Proof.ChaCha20.AArch64.stR] at h₁ h₂ h₃
+  refine ⟨?_, ?_, ?_⟩ <;> simp only [VG.Proof.ChaCha20.AArch64.st, VG.Proof.ChaCha20.AArch64.buf,
+    VG.Proof.ChaCha20.AArch64.bufR, VG.Proof.ChaCha20.AArch64.stR, x0, x1, rd, wr] <;> with_reducible assumption
+
+/-- The rounds, from where `x20` is at the first block. -/
+theorem rounds_ok {blocks : Nat → VG.Spec.ChaCha20.State} {v : VG.Spec.ChaCha20.State}
+    {R a : Nat} {W : Addr} {lead k len : Nat} {t : State}
+    (hlen : 16 * (lead + 5 * k) ≤ len)
+    (hn : N (VG.Proof.ChaCha20.AArch64.Rows6.pack blocks) t) (hpre : VG.Proof.ChaCha20.AArch64.Pre t)
+    (hv : VG.Spec.ChaCha20.stateAt t.mem (t.gpr .x0) = v)
+    (ht : t.v .v30 = VG.Impl.ChaCha20.AArch64.Neon4.rol8Table)
+    (hx20 : t.gpr .x20 = W) (ha : Acc R a t) (hr : Readable W len t) :
+    WP isa (rounds sve lead k) t (fun u => PI blocks v R a W lead k t u 5) := by
+  refine WP.seq ((VG.Proof.ChaCha20.AArch64.Mixed5.keeps_vectors VG.Proof.ChaCha20.AArch64.Mixed8.load_vdst
+    (VG.Proof.ChaCha20.AArch64.Mixed5.scalarLoad_ok t hpre)).mono
+      fun s₁ ⟨⟨hc₁, hm₁, hrd₁, hwr₁, hk₁⟩, hv₁, hsp₁, _, _⟩ => ?_)
+  replace hc₁ : C v s₁ := hv ▸ hc₁
+  have nw (r : Reg) (hr' : r ∈ Poly.regs) : ¬ Words r := fun hw => words_not_poly hw hr'
+  have ha₁ : Acc R (absorbAll R a (bytesAt s₁.mem W (16 * 0))) s₁ := by
+    have e : bytesAt s₁.mem W (16 * 0) = [] := rfl
+    rw [e, Poly1305.absorbAll_nil]
+    refine ha.of (fun r hr' => hk₁ r ?_) hm₁
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr'
+    rcases hr' with rfl | rfl | rfl | rfl
+    · exact not_words_x0
+    all_goals exact nw _ (by decide)
+  have hr₁ : Readable W len s₁ := hr.of hrd₁ hwr₁ (hk₁ _ not_words_x0)
+  have hp₁ : s₁.gpr .x20 = W + BitVec.ofNat 64 (16 * 0) := by
+    rw [hk₁ _ (nw _ (by decide)), hx20]; simp
+  refine WP.seq (WP.block_append ((VG.Proof.ChaCha20.AArch64.Mixed5.keeps_vectors (absorbN_vdst lead)
+    (absorbN_ok lead (n := 0) (by omega_using [hlen]) ha₁ hp₁ hr₁)).mono
+      fun s₂ ⟨⟨a₂, p₂, k₂⟩, v₂, sp₂, rd₂, wr₂⟩ => WP.block_cons_iff.mpr
+        ⟨s₂.write .x .x1 ((5 : BitVec 16).setWidth 64), ?_, WP.block_nil ?_⟩))
+  · simp only [exec, Size.bits, Nat.mul_zero, BitVec.shiftLeft_zero, show 0 < 64 from by decide, ite_true]
+  let s₃ := s₂.write .x .x1 5#64
+  have g₂ : ∀ r, ¬ Words r → r ∉ Poly.regs → s₂.gpr r = t.gpr r := fun r hw h =>
+    (k₂.gpr' (r := r) h).trans (hk₁ r hw)
+  have hm₂ : s₂.mem = t.mem := k₂.2.1.trans hm₁
+  have h0 : PI blocks v R a W lead k t s₃ 0 := by
+    refine ⟨?_, ?_, hm₂, rd₂.trans hrd₁, wr₂.trans hwr₁, ?_, sp₂.trans hsp₁, ?_, ?_, ?_⟩
+    · intro k j hj; rw [write_v, v₂, hv₁]; exact hn k j hj
+    · intro k hk
+      rw [RegUpd.gpr_write_of_ne s₂ .x _ (by intro he; exact not_words_x1 ⟨k, hk, he.symm⟩),
+        k₂.gpr' (r := VG.Impl.ChaCha20.AArch64.wreg k) (words_not_poly ⟨k, hk, rfl⟩)]
+      exact hc₁ k hk
+    · intro r hw h1 hp; rw [RegUpd.gpr_write_of_ne s₂ .x _ h1, g₂ r hw hp]
+    · rw [write_v, v₂, hv₁]; exact ht
+    · rw [RegUpd.gpr_write_of_ne s₂ .x _ (by decide), p₂]; simp
+    · rw [hm₁] at a₂
+      simp only [Nat.zero_add, Nat.mul_zero, Nat.add_zero] at a₂ ⊢
+      exact a₂.of (fun r hr' => RegUpd.gpr_write_of_ne s₂ .x _ (by
+        intro he; rw [he] at hr'; exact absurd hr' (by decide))) rfl
+  let Inv : Nat → State → Prop := fun n u =>
+    ∃ i, i < 5 ∧ n = 5 - i ∧ PI blocks v R a W lead k t u i ∧ u.gpr .x1 = BitVec.ofNat 64 (5 - i)
+  have hstep : ∀ n u, Inv n u → WP isa
+      (.seq (VG.Impl.ChaCha20.AArch64.Mixed8.parallelRound sve)
+        (.block (absorbN k ++ [.subImm .x .x1 .x1 1]))) u (fun w =>
+      (eval (.nonzero .x .x1) w = some false ∧ PI blocks v R a W lead k t w 5) ∨
+      (eval (.nonzero .x .x1) w = some true ∧ ∃ m < n, Inv m w)) := by
+    rintro n u ⟨i, hi, rfl, hu, hcount⟩
+    refine (iter_ok hi hlen hr hu).mono fun w ⟨hw, hx⟩ => ?_
+    have hwc : w.gpr .x1 = BitVec.ofNat 64 (5 - (i + 1)) := by
+      rw [hx, hcount, Offset.ofNat_sub_ofNat (by omega_using [hi] : 1 ≤ 5 - i)]
+      simp only [Nat.sub_sub]
+    have he : eval (.nonzero .x .x1) w = some (BitVec.ofNat 64 (5 - (i + 1)) != 0) := by
+      simp only [eval, State.read, Size.bits, BitVec.setWidth_eq, hwc]
+    by_cases hl : i + 1 = 5
+    · exact .inl ⟨by rw [he, hl]; rfl, hl ▸ hw⟩
+    · have hn0 : BitVec.ofNat 64 (5 - (i + 1)) ≠ 0 := by
+        intro hz
+        have hz' := congrArg BitVec.toNat hz
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega_using [] : 5 - (i + 1) < 2 ^ 64)] at hz'
+        change 5 - (i + 1) = 0 at hz'
+        omega_using [hi, hl, hz']
+      exact .inr ⟨by rw [he]; simpa using hn0, 5 - (i + 1), by omega_using [hi], i + 1, by omega_using [hi, hl], rfl, hw, hwc⟩
+  exact WP.loop (M := isa) Inv hstep 5 s₃ ⟨0, by decide, rfl, h0, rfl⟩
+
+theorem write_x30_self (u : State) : u.write .x .x30 (u.gpr .x30) = u := by
+  have e : (u.write .x .x30 (u.gpr .x30)).gpr = u.gpr := by
+    funext r
+    by_cases h : r = .x30
+    · subst h; rw [RegUpd.gpr_write_self, BitVec.setWidth_eq]
+    · exact RegUpd.gpr_write_of_ne u .x _ h
+  calc u.write .x .x30 (u.gpr .x30) = { u with gpr := (u.write .x .x30 (u.gpr .x30)).gpr } := rfl
+    _ = u := by rw [e]
+
+/-- `PI` relative to the state before a call's code, whatever `x30` is. -/
+theorem PI.link {blocks v R a W lead k} {x : VReg} {s t u : State} {i : Nat} (ht : Linked x s t)
+    (h : PI blocks v R a W lead k t u i) (y : BitVec 64) : PI blocks v R a W lead k s (u.write .x .x30 y) i := by
+  have g (r : Reg) (hr : r ≠ .x30) : (u.write .x .x30 y).gpr r = u.gpr r := RegUpd.gpr_write_of_ne _ _ _ hr
+  have hl : ∀ r, ¬ Words r → r ∉ Poly.regs → r ∉ linkRegs := by
+    intro r hw hp hr
+    simp only [linkRegs, List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl
+    · first | exact hw ⟨14, by decide, rfl⟩ | exact hw ⟨15, by decide, rfl⟩ | exact hp (by decide)
+    · first | exact hw ⟨14, by decide, rfl⟩ | exact hw ⟨15, by decide, rfl⟩ | exact hp (by decide)
+    · first | exact hw ⟨14, by decide, rfl⟩ | exact hw ⟨15, by decide, rfl⟩ | exact hp (by decide)
+  refine ⟨h.vec, fun j hj => ?_, h.mem.trans ht.mem, h.rd.trans ht.rd, h.wr.trans ht.wr, fun r hw h1 hp => ?_,
+    h.sp.trans ht.sp, h.table, (g _ (by decide)).trans h.ptr, ?_⟩
+  · rw [g _ (by intro he; exact words_not_poly ⟨j, hj, rfl⟩ (he ▸ by decide))]
+    exact h.scalar j hj
+  · rw [g r (by rintro rfl; exact hp (by decide)), h.keep r hw h1 hp]
+    exact ht.gpr r (hl r hw hp)
+  · have e := h.acc
+    rw [ht.mem] at e
+    exact e.of (fun r hr => g r (by rintro rfl; exact absurd hr (by decide))) rfl
+
+/-- The rounds write no `v14`. -/
+theorem rounds_vdst (sve : Bool) (lead k : Nat) :
+    (rounds sve lead k).allInstrs (fun i => !vclobbers i .v14) = true := by
+  have h₀ : ∀ n, (absorbN n).all (fun i => !vclobbers i .v14) = true := fun n =>
+    List.all_eq_true.mpr fun i hi => by rw [vclobbers_of_none (absorbN_vdst n i hi)]; rfl
+  have h₁ : (VG.Impl.ChaCha20.AArch64.Mixed8.parallelRound sve).allInstrs (fun i => !vclobbers i .v14) = true := by
+    cases sve <;> lit_decide
+  have h₂ : VG.Impl.ChaCha20.AArch64.load.all (fun i => !vclobbers i .v14) = true := by decide +kernel
+  rw [Code.allInstrs_eq] at h₁ ⊢
+  simp only [rounds, instrs, List.all_append, h₀, h₁, h₂, List.all_cons, List.all_nil, Bool.true_and, Bool.and_true]
+  decide
+
+/-- The rounds as `chunkWith` runs them. -/
+theorem roundsCall_ok {call : Bool} {blocks : Nat → VG.Spec.ChaCha20.State} {v : VG.Spec.ChaCha20.State}
+    {R a : Nat} {W : Addr} {lead k len : Nat} {s : State}
+    (hlen : 16 * (lead + 5 * k) ≤ len)
+    (hn : N (VG.Proof.ChaCha20.AArch64.Rows6.pack blocks) s) (hpre : VG.Proof.ChaCha20.AArch64.Pre s)
+    (hv : VG.Spec.ChaCha20.stateAt s.mem (s.gpr .x0) = v)
+    (ht : s.v .v30 = VG.Impl.ChaCha20.AArch64.Neon4.rol8Table)
+    (hx20 : s.gpr .x20 = W) (ha : Acc R a s) (hr : Readable W len s) :
+    WP isa (roundsCall sve call lead k) s (fun u => PI blocks v R a W lead k s u 5) := by
+  cases call
+  · exact rounds_ok hlen hn hpre hv ht hx20 ha hr
+  · refine wp_linkCall (P := fun t u => PI blocks v R a W lead k t u 5) (rounds_vdst sve lead k) (fun t ht' => ?_)
+      (fun t u x ht' h => h.link ht' x)
+    obtain ⟨x0, x1⟩ : t.gpr .x0 = s.gpr .x0 ∧ t.gpr .x1 = s.gpr .x1 :=
+      ⟨ht'.gpr _ (by decide), ht'.gpr _ (by decide)⟩
+    refine rounds_ok hlen (fun j l hj => ?_) ?_ (by rw [ht'.mem, x0]; exact hv)
+      ((ht'.vec _ (by decide)).trans ht) ((ht'.gpr _ (by decide)).trans hx20)
+      (ha.of (fun r hr' => ht'.gpr r (by revert r; decide)) ht'.mem) (hr.of ht'.rd ht'.wr x0)
+    · rw [ht'.vec _ ((show ∀ j : Fin 24, VG.Impl.ChaCha20.AArch64.Rows6.vreg j ≠ .v14 by decide) j)]
+      exact hn j l hj
+    · exact pre_congr hpre x0 x1 ht'.rd ht'.wr
+
+theorem phaseWith_ok {call : Bool} {blocks : Nat → VG.Spec.ChaCha20.State} {v : VG.Spec.ChaCha20.State}
     {R a : Nat} {W : Addr} {start back : Instr} {restore : Reg} {lead k len : Nat} {X : Addr} {s : State}
     (hlen : 16 * (lead + 5 * k) ≤ len)
-    (hn : N (VG.Proof.ChaCha20.AArch64.Rows6.pack blocks) s) (hc : C v s)
+    (hn : N (VG.Proof.ChaCha20.AArch64.Rows6.pack blocks) s) (hpre : VG.Proof.ChaCha20.AArch64.Pre s)
+    (hv : VG.Spec.ChaCha20.stateAt s.mem (s.gpr .x0) = v)
     (ht : s.v .v30 = VG.Impl.ChaCha20.AArch64.Neon4.rol8Table)
     (hstart : exec start s = some (s.write .x .x20 W))
     (hback : ∀ w : State, w.gpr .x20 = W + BitVec.ofNat 64 (16 * (lead + 5 * k)) →
       w.gpr .x26 = s.gpr .x26 → exec back w = some (w.write .x .x27 X))
     (ha : Acc R a s) (hr : Readable W len s) :
-    WP isa (phaseWith sve start restore lead k back) s
+    WP isa (phaseWith sve call start restore lead k back) s
       (Done blocks v R a W (16 * (lead + 5 * k)) restore X s) := by
-  unfold phaseWith
-  apply WP.seq
-  -- `x20` set, the first blocks, and the counter.
   let s₁ := s.write .x .x20 W
-  have ha₁ : Acc R (absorbAll R a (bytesAt s₁.mem W (16 * 0))) s₁ := by
-    have e : bytesAt s₁.mem W (16 * 0) = [] := rfl
-    rw [e, Poly1305.absorbAll_nil]
-    exact ha.of (fun r hr' => RegUpd.gpr_write_of_ne s .x _ (by
-      intro he; rw [he] at hr'; exact absurd hr' (by decide))) rfl
-  have hr₁ : Readable W len s₁ := hr.of rfl rfl (RegUpd.gpr_write_of_ne s .x _ (by decide))
-  have hp₁ : s₁.gpr .x20 = W + BitVec.ofNat 64 (16 * 0) := by
-    simp only [s₁, RegUpd.gpr_write_self, BitVec.setWidth_eq, Nat.mul_zero, BitVec.add_zero]
+  refine WP.seq (WP.block_cons_iff.mpr ⟨s₁, hstart, WP.block_nil ?_⟩)
+  have gs (r : Reg) (h : r ≠ .x20) : s₁.gpr r = s.gpr r := RegUpd.gpr_write_of_ne s .x _ h
+  have nx20 : ∀ r, r ∉ Poly.regs → r ≠ .x20 := fun r h he => h (he ▸ by decide)
+  refine WP.seq ((roundsCall_ok (v := v) hlen (s := s₁) (fun j l hj => hn j l hj) ?_
+    (by rw [gs _ (by decide)]; exact hv) ht (by rw [RegUpd.gpr_write_self, BitVec.setWidth_eq])
+    (ha.of (fun r hr' => gs r (by intro he; rw [he] at hr'; exact absurd hr' (by decide))) rfl)
+    (hr.of rfl rfl (gs _ (by decide)))).mono fun w hw => ?_)
+  · exact pre_congr hpre (gs _ (by decide)) (gs _ (by decide)) rfl rfl
+  -- `x27` set back, and `x20` and `x1` restored.
+  have hx0 : w.gpr .x0 = s.gpr .x0 := (hw.keep _ not_words_x0 (by decide) (by decide)).trans (gs _ (by decide))
+  have hx20 : w.gpr .x20 = W + BitVec.ofNat 64 (16 * (lead + 5 * k)) := by
+    rw [hw.ptr, Nat.mul_comm k 5]
+  have hx26 : w.gpr .x26 = s.gpr .x26 :=
+    (hw.keep _ (VG.Proof.ChaCha20.AArch64.not_words_preserved (by decide)) (by decide) (by decide)).trans
+      (gs _ (by decide))
+  let w' := w.write .x .x27 X
   apply WP.block_cons_iff.mpr
-  refine ⟨s₁, hstart, ?_⟩
-  apply WP.block_append
-  refine (VG.Proof.ChaCha20.AArch64.Mixed5.keeps_vectors (absorbN_vdst lead)
-    (absorbN_ok lead (n := 0) (by omega_using [hlen]) ha₁ hp₁ hr₁)).mono
-      fun s₂ ⟨⟨a₂, p₂, k₂⟩, v₂, sp₂, rd₂, wr₂⟩ => ?_
+  refine ⟨w', hback w hx20 hx26, ?_⟩
+  let t := w'.write .x .x20 (w'.gpr .x0 + BitVec.ofNat 64 64)
   apply WP.block_cons_iff.mpr
-  refine ⟨s₂.write .x .x1 ((5 : BitVec 16).setWidth 64), ?_, WP.block_nil ?_⟩
-  · simp only [exec, Size.bits, Nat.mul_zero, BitVec.shiftLeft_zero, show 0 < 64 from by decide, ite_true]
-  -- The loop.
-  · let s₃ := s₂.write .x .x1 5#64
-    have nx20 : ∀ r, r ∉ Poly.regs → r ≠ .x20 := fun r h he => h (he ▸ by decide)
-    have g₂ : ∀ r, r ∉ Poly.regs → s₂.gpr r = s.gpr r := fun r h =>
-      (k₂.gpr' (r := r) h).trans (RegUpd.gpr_write_of_ne s .x _ (nx20 r h))
-    have hm₁ : s₁.mem = s.mem := rfl
-    have hm₂ : s₂.mem = s.mem := k₂.2.1.trans hm₁
-    have h0 : PI blocks v R a W lead k s s₃ 0 := by
-      refine ⟨?_, ?_, hm₂, rd₂, wr₂, ?_, sp₂, ?_, ?_, ?_⟩
-      · intro k j hj; rw [write_v, v₂]; exact hn k j hj
-      · intro k hk
-        rw [RegUpd.gpr_write_of_ne s₂ .x _ (by intro he; exact not_words_x1 ⟨k, hk, he.symm⟩),
-          g₂ _ (words_not_poly ⟨k, hk, rfl⟩)]
-        exact hc k hk
-      · intro r _ h1 hp; rw [RegUpd.gpr_write_of_ne s₂ .x _ h1, g₂ r hp]
-      · rw [write_v, v₂]; exact ht
-      · rw [RegUpd.gpr_write_of_ne s₂ .x _ (by decide), p₂]; simp
-      · rw [hm₁] at a₂
-        simp only [Nat.zero_add, Nat.mul_zero, Nat.add_zero] at a₂ ⊢
-        exact a₂.of (fun r hr' => RegUpd.gpr_write_of_ne s₂ .x _ (by
-          intro he; rw [he] at hr'; exact absurd hr' (by decide))) rfl
-    apply WP.seq
-    let Inv : Nat → State → Prop := fun n u =>
-      ∃ i, i < 5 ∧ n = 5 - i ∧ PI blocks v R a W lead k s u i ∧ u.gpr .x1 = BitVec.ofNat 64 (5 - i)
-    have hstep : ∀ n u, Inv n u → WP isa
-        (.seq (VG.Impl.ChaCha20.AArch64.Mixed8.parallelRound sve)
-          (.block (absorbN k ++ [.subImm .x .x1 .x1 1]))) u (fun w =>
-        (eval (.nonzero .x .x1) w = some false ∧ PI blocks v R a W lead k s w 5) ∨
-        (eval (.nonzero .x .x1) w = some true ∧ ∃ m < n, Inv m w)) := by
-      rintro n u ⟨i, hi, rfl, hu, hcount⟩
-      refine (iter_ok hi hlen hr hu).mono fun w ⟨hw, hx⟩ => ?_
-      have hwc : w.gpr .x1 = BitVec.ofNat 64 (5 - (i + 1)) := by
-        rw [hx, hcount, Offset.ofNat_sub_ofNat (by omega_using [hi] : 1 ≤ 5 - i)]
-        simp only [Nat.sub_sub]
-      have he : eval (.nonzero .x .x1) w = some (BitVec.ofNat 64 (5 - (i + 1)) != 0) := by
-        simp only [eval, State.read, Size.bits, BitVec.setWidth_eq, hwc]
-      by_cases hl : i + 1 = 5
-      · exact .inl ⟨by rw [he, hl]; rfl, hl ▸ hw⟩
-      · have hn0 : BitVec.ofNat 64 (5 - (i + 1)) ≠ 0 := by
-          intro hz
-          have hz' := congrArg BitVec.toNat hz
-          rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega_using [] : 5 - (i + 1) < 2 ^ 64)] at hz'
-          change 5 - (i + 1) = 0 at hz'
-          omega_using [hi, hl, hz']
-        exact .inr ⟨by rw [he]; simpa using hn0, 5 - (i + 1), by omega_using [hi], i + 1, by omega_using [hi, hl], rfl, hw, hwc⟩
-    refine (WP.loop (M := isa) Inv hstep 5 s₃ ⟨0, by decide, rfl, h0, rfl⟩).mono fun w hw => ?_
-    -- `x27` set back, and `x20` and `x1` restored.
-    have hx0 : w.gpr .x0 = s.gpr .x0 := hw.keep _ not_words_x0 (by decide) (by decide)
-    have hx20 : w.gpr .x20 = W + BitVec.ofNat 64 (16 * (lead + 5 * k)) := by
-      rw [hw.ptr, Nat.mul_comm k 5]
-    have hx26 : w.gpr .x26 = s.gpr .x26 :=
-      hw.keep _ (VG.Proof.ChaCha20.AArch64.not_words_preserved (by decide)) (by decide) (by decide)
-    let w' := w.write .x .x27 X
-    apply WP.block_cons_iff.mpr
-    refine ⟨w', hback w hx20 hx26, ?_⟩
-    let t := w'.write .x .x20 (w'.gpr .x0 + BitVec.ofNat 64 64)
-    apply WP.block_cons_iff.mpr
-    refine ⟨t, ?_, ?_⟩
-    · simpa only [State.read, BitVec.setWidth_eq] using
-        exec_addImm_x (s := w') (d := .x20) (n := .x0) (imm := 64) (by decide)
-    apply WP.block_cons_iff.mpr
-    refine ⟨t.write .x .x1 (t.gpr restore), ?_, WP.block_nil ?_⟩
-    · simpa only [State.read, BitVec.setWidth_eq, BitVec.add_zero] using
-        exec_addImm_x (s := t) (d := .x1) (n := restore) (imm := 0) (by decide)
-    have g (r : Reg) (h1 : r ≠ .x1) (h20 : r ≠ .x20) (h27 : r ≠ .x27) :
-        (t.write .x .x1 (t.gpr restore)).gpr r = w.gpr r := by
-      rw [RegUpd.gpr_write_of_ne t .x _ h1, RegUpd.gpr_write_of_ne w' .x _ h20,
-        RegUpd.gpr_write_of_ne w .x _ h27]
-    have nx27 : ∀ r, r ∉ Poly.regs → r ≠ .x27 := fun r h he => h (he ▸ by decide)
-    refine ⟨fun k j hj => hw.vec k j hj, ?_, hw.mem, hw.rd, hw.wr, hw.sp, hw.table, ?_, ?_, ?_, ?_, ?_⟩
-    · intro k hk
-      rw [g _ (by intro he; exact not_words_x1 ⟨k, hk, he.symm⟩)
-        (nx20 _ (words_not_poly ⟨k, hk, rfl⟩)) (nx27 _ (words_not_poly ⟨k, hk, rfl⟩))]
-      have he (f : VG.Spec.ChaCha20.State → VG.Spec.ChaCha20.State) (x : VG.Spec.ChaCha20.State) :
-          Nat.repeat (fun x => f (f x)) 5 x = Nat.repeat f 10 x := rfl
-      have hs := hw.scalar k hk
-      rw [he innerBlock v] at hs
-      exact hs
-    · intro r hw' h1 hp; rw [g r h1 (nx20 r hp) (nx27 r hp)]; exact hw.keep r hw' h1 hp
-    · rw [RegUpd.gpr_write_of_ne t .x _ (by decide), RegUpd.gpr_write_self, BitVec.setWidth_eq,
-        RegUpd.gpr_write_of_ne w .x _ (by decide), hx0]
-    · rw [RegUpd.gpr_write_self, BitVec.setWidth_eq]
-      by_cases h1 : restore = .x1
-      · subst h1; rw [RegUpd.gpr_write_self, BitVec.setWidth_eq]
-      · rw [RegUpd.gpr_write_of_ne t .x _ h1]
-    · rw [RegUpd.gpr_write_of_ne t .x _ (by decide), RegUpd.gpr_write_of_ne w' .x _ (by decide),
-        RegUpd.gpr_write_self, BitVec.setWidth_eq]
-    · have ha' := hw.acc
-      rw [Nat.mul_comm k 5] at ha'
-      exact ha'.of (fun r hr' => g r (by intro he; rw [he] at hr'; exact absurd hr' (by decide))
-        (by intro he; rw [he] at hr'; exact absurd hr' (by decide))
-        (by intro he; rw [he] at hr'; exact absurd hr' (by decide))) rfl
+  refine ⟨t, ?_, ?_⟩
+  · simpa only [State.read, BitVec.setWidth_eq] using
+      exec_addImm_x (s := w') (d := .x20) (n := .x0) (imm := 64) (by decide)
+  apply WP.block_cons_iff.mpr
+  refine ⟨t.write .x .x1 (t.gpr restore), ?_, WP.block_nil ?_⟩
+  · simpa only [State.read, BitVec.setWidth_eq, BitVec.add_zero] using
+      exec_addImm_x (s := t) (d := .x1) (n := restore) (imm := 0) (by decide)
+  have g (r : Reg) (h1 : r ≠ .x1) (h20 : r ≠ .x20) (h27 : r ≠ .x27) :
+      (t.write .x .x1 (t.gpr restore)).gpr r = w.gpr r := by
+    rw [RegUpd.gpr_write_of_ne t .x _ h1, RegUpd.gpr_write_of_ne w' .x _ h20,
+      RegUpd.gpr_write_of_ne w .x _ h27]
+  have nx27 : ∀ r, r ∉ Poly.regs → r ≠ .x27 := fun r h he => h (he ▸ by decide)
+  refine ⟨fun k j hj => hw.vec k j hj, ?_, hw.mem, hw.rd, hw.wr, hw.sp, hw.table, ?_, ?_, ?_, ?_, ?_⟩
+  · intro k hk
+    rw [g _ (by intro he; exact not_words_x1 ⟨k, hk, he.symm⟩)
+      (nx20 _ (words_not_poly ⟨k, hk, rfl⟩)) (nx27 _ (words_not_poly ⟨k, hk, rfl⟩))]
+    have he (f : VG.Spec.ChaCha20.State → VG.Spec.ChaCha20.State) (x : VG.Spec.ChaCha20.State) :
+        Nat.repeat (fun x => f (f x)) 5 x = Nat.repeat f 10 x := rfl
+    have hs := hw.scalar k hk
+    rw [he innerBlock v] at hs
+    exact hs
+  · intro r hw' h1 hp; rw [g r h1 (nx20 r hp) (nx27 r hp)]; exact (hw.keep r hw' h1 hp).trans (gs r (nx20 r hp))
+  · rw [RegUpd.gpr_write_of_ne t .x _ (by decide), RegUpd.gpr_write_self, BitVec.setWidth_eq,
+      RegUpd.gpr_write_of_ne w .x _ (by decide), hx0]
+  · rw [RegUpd.gpr_write_self, BitVec.setWidth_eq]
+    by_cases h1 : restore = .x1
+    · subst h1; rw [RegUpd.gpr_write_self, BitVec.setWidth_eq]
+    · rw [RegUpd.gpr_write_of_ne t .x _ h1]
+  · rw [RegUpd.gpr_write_of_ne t .x _ (by decide), RegUpd.gpr_write_of_ne w' .x _ (by decide),
+      RegUpd.gpr_write_self, BitVec.setWidth_eq]
+  · have ha' := hw.acc
+    rw [Nat.mul_comm k 5] at ha'
+    exact ha'.of (fun r hr' => g r (by intro he; rw [he] at hr'; exact absurd hr' (by decide))
+      (by intro he; rw [he] at hr'; exact absurd hr' (by decide))
+      (by intro he; rw [he] at hr'; exact absurd hr' (by decide))) rfl
 
 end VG.Proof.ChaCha20Poly1305.AArch64.Stitch
 
@@ -384,7 +544,7 @@ namespace VG.Proof.ChaCha20Poly1305.AArch64.Stitch
 
 open VG VG.AArch64 VG.Impl.ChaCha20Poly1305.AArch64.Stitch VG.Impl.ChaCha20Poly1305.AArch64
 open VG.Proof.ChaCha20.AArch64 (Words not_words_x1 not_words_x0 not_words_preserved)
-open VG.Proof.ChaCha20.AArch64.Mixed8 (CP Prepared Second Spilled2 FinishedFrom ChunkedFrom SrcOK source sr
+open VG.Proof.ChaCha20.AArch64.Mixed8 (CP Prepared Second PreparedVec SecondVec prepareVec_ok secondVec_ok Spilled2 FinishedFrom ChunkedFrom SrcOK source sr
   br dr lowBuf scalarBuf prepare_ok second_ok spill2_ok finishFrom_ok lastFrom_ok)
 open VG.Proof.ChaCha20 (ctr)
 open VG.Spec.ChaCha20 (innerBlock)
@@ -480,9 +640,9 @@ theorem not_poly {r : Reg} (ha : r ∉ accRegs) (h20 : r ≠ .x20) (h27 : r ≠ 
 /-- After the first phase. -/
 theorem prepared_rebase {blocks : Nat → VG.Spec.ChaCha20.State} {v : VG.Spec.ChaCha20.State}
     {R a : Nat} {W : Addr} {n : Nat} {s₀ s u : State}
-    (hx : s₀.gpr .x20 = s₀.gpr .x0 + 64#64) (h : Prepared s₀ s)
-    (hb : blocks = fun j => Nat.repeat innerBlock 0 (ctr (source s₀) j))
-    (hv : v = Nat.repeat innerBlock (2 * 0) (ctr (source s₀) 6))
+    (hx : s₀.gpr .x20 = s₀.gpr .x0 + 64#64) (h : PreparedVec s₀ s)
+    (hb : blocks = ctr (source s₀))
+    (hv : v = ctr (source s₀) 6)
     (hd : Done blocks v R a W n .x26 (s₀.gpr .x27) s u) : Prepared (rebase s₀ u) u 5 := by
   subst hb hv
   obtain hx0 : s.gpr .x0 = s₀.gpr .x0 := h.keep _ not_words_x0 (by decide) (by decide)
@@ -518,9 +678,9 @@ theorem prepared_rebase {blocks : Nat → VG.Spec.ChaCha20.State} {v : VG.Spec.C
 /-- After the second phase. -/
 theorem second_rebase {blocks : Nat → VG.Spec.ChaCha20.State} {v : VG.Spec.ChaCha20.State}
     {R a : Nat} {W : Addr} {n : Nat} {s₀ s u : State} (hp : CP s₀)
-    (hx : s₀.gpr .x20 = s₀.gpr .x0 + 64#64) (h : Second s₀ s)
+    (hx : s₀.gpr .x20 = s₀.gpr .x0 + 64#64) (h : SecondVec s₀ s)
     (hb : blocks = fun j => Nat.repeat innerBlock 5 (ctr (source s₀) j))
-    (hv : v = Nat.repeat innerBlock (2 * 0) (ctr (source s₀) 7))
+    (hv : v = ctr (source s₀) 7)
     (hd : Done blocks v R a W n .x20 (s₀.gpr .x27) s u) : Second (rebase s₀ u) u 5 := by
   subst hb hv
   obtain hx0 : s.gpr .x0 = s₀.gpr .x0 := h.keep _ not_words_x0 (by decide) (by decide) (by decide)
@@ -654,10 +814,71 @@ theorem acc_regs_keep {s u : State} (h : ∀ r ∈ accRegs, u.gpr r = s.gpr r) :
     ∀ r ∈ [Reg.x21, .x22, .x23], u.gpr r = s.gpr r := fun r hr =>
   h r ((show ∀ r ∈ [Reg.x21, .x22, .x23], r ∈ accRegs by decide) r hr)
 
-theorem chunkWith_ok {st₀ st₁ bk₀ bk₁ : Instr} {r : Reg} {l₀ k₀ l₁ k₁ : Nat} {R a : Nat} {B₀ B₁ : Addr}
+theorem spilled2_rebase {s₀ u s t : State} (h : Spilled2 (rebase s₀ u) s)
+    (hg : ∀ r, r ∉ linkRegs → t.gpr r = s.gpr r) (hm : t.mem = s.mem) (hrd : t.rd = s.rd) (hwr : t.wr = s.wr)
+    (hsp : t.sp = s.sp) (hv : t.v = s.v) : Spilled2 (rebase s₀ t) t := by
+  have e (r : Reg) (hr : r ∉ accRegs) : (rebase s₀ t).gpr r = (rebase s₀ u).gpr r :=
+    (rebase_of hr).trans (rebase_of hr).symm
+  have hs : source (rebase s₀ t) = source (rebase s₀ u) := by rw [source_rebase, source_rebase]
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, ?_, fun r hw h1 h19 h26 => ?_, hrd.trans h₇, hwr.trans h₈, hsp.trans h₉, ?_⟩
+  · rw [hs]; simpa only [VG.Proof.ChaCha20.AArch64.Rows6.Holds, hv] using h₁
+  · rw [hs, ← h₂, source, source, hm, hg _ (by decide)]
+  · exact ⟨by rw [hg _ (by decide), e _ (by decide)]; exact h₃.len,
+      by rw [hg _ (by decide), e _ (by decide)]; exact h₃.data⟩
+  · rw [hs, hm, e _ (by decide)]; exact h₄
+  · rw [hs, hm, e _ (by decide)]; exact h₅
+  · by_cases ha : r ∈ accRegs
+    · exact (rebase_acc ha).symm
+    · rw [e r ha, hg r ?_]
+      · exact h₆ r hw h1 h19 h26
+      · intro hl
+        simp only [linkRegs, List.mem_cons, List.not_mem_nil, or_false] at hl
+        rcases hl with rfl | rfl | rfl <;>
+          first | exact hw ⟨14, by decide, rfl⟩ | exact hw ⟨15, by decide, rfl⟩ | exact ha (by decide)
+  · rw [hm]
+    simpa only [sr, scalarBuf, rebase_mem, rebase_of (show Reg.x0 ∉ accRegs by decide),
+      rebase_of (show Reg.x3 ∉ accRegs by decide)] using h₁₀
+
+/-- The output, by its function from `x27`. -/
+theorem finishCall_ok (r : Reg) {s₀ u s : State} (hp : CP s₀) (hsr : SrcOK r s₀) (h : Spilled2 (rebase s₀ u) s) :
+    WP isa (finishCall r) s fun g => ChunkedFrom r (rebase s₀ g) g ∧
+      ∀ r ∈ [Reg.x21, .x22, .x23], g.gpr r = (rebase s₀ u).gpr r := by
+  -- From `t`, whose `x30` (an accumulator's register) may differ.
+  have run (t : State) (hg : ∀ r, r ∉ linkRegs → t.gpr r = s.gpr r) (hm : t.mem = s.mem) (hrd : t.rd = s.rd)
+      (hwr : t.wr = s.wr) (hsp : t.sp = s.sp) (hv : t.v = s.v) :
+      WP isa (VG.Impl.ChaCha20.AArch64.Mixed8.finishFrom r) t fun g => ChunkedFrom r (rebase s₀ g) g ∧
+        ∀ r ∈ [Reg.x21, .x22, .x23], g.gpr r = (rebase s₀ u).gpr r := by
+    have ht := spilled2_rebase h hg hm hrd hwr hsp hv
+    have hp' := rebase_cp t hp
+    have hsr' := srcOK_rebase hsr t
+    refine WP.seq ((finishFrom_ok r hp' hsr' ht).mono fun pf hpf =>
+      (lastFrom_ok r hp' hsr' hpf).mono fun pg hpg => ?_)
+    have hacc : ∀ r ∈ accRegs, pg.gpr r = t.gpr r := fun r hr =>
+      (hpg.cs r (acc_preserved r hr).1 (acc_preserved r hr).2.1 (acc_preserved r hr).2.2.1).trans (rebase_acc hr)
+    rw [rebase_congr s₀ hacc]
+    refine ⟨hpg, fun r hr => ?_⟩
+    have ha : r ∈ accRegs := (show ∀ r ∈ [Reg.x21, .x22, .x23], r ∈ accRegs by decide) r hr
+    rw [hacc r ha, hg r ((show ∀ r ∈ [Reg.x21, .x22, .x23], r ∉ linkRegs by decide) r hr)]
+    exact h.keep r (not_words_preserved (acc_preserved r ha).1) (by rintro rfl; exact absurd ha (by decide))
+      (acc_preserved r ha).2.1 (acc_preserved r ha).2.2.1
+  unfold finishCall
+  split
+  · rename_i hr
+    subst hr
+    obtain ⟨tr, g, he, hq⟩ := run s.callEntry (fun _ hr => State.callEntry_gpr s hr) rfl rfl rfl rfl rfl
+    have hn : (VG.Impl.ChaCha20.AArch64.Mixed8.finishFrom .x27).allInstrs (fun i => !clobbers i .x30) = true := by
+      decide +kernel
+    rw [Code.allInstrs_eq] at hn
+    have lr : g.gpr .x30 = s.callEntry.gpr .x30 :=
+      Exec.gpr (fun i hi => by simpa using List.all_eq_true.mp hn i hi) he (.inl rfl)
+    exact ⟨_, g, Exec.call (call_callEntry s) he (by simp only [isa, VG.AArch64.ret, lr, ↓reduceIte]), hq⟩
+  · exact run s (fun _ _ => rfl) rfl rfl rfl rfl rfl
+
+theorem chunkWith_ok {c₀ c₁ : Bool} {st₀ st₁ bk₀ bk₁ : Instr} {r : Reg} {l₀ k₀ l₁ k₁ : Nat} {R a : Nat} {B₀ B₁ : Addr}
     (s : State) (hp : ChunkPreW st₀ st₁ bk₀ bk₁ r B₀ B₁ (16 * (l₀ + 5 * k₀)) (16 * (l₁ + 5 * k₁)) s)
     (ha : Acc R a s) :
-    WP isa (chunkWith sve st₀ st₁ l₀ k₀ l₁ k₁ bk₀ bk₁ r) s fun g =>
+    WP isa (chunkWith sve c₀ c₁ st₀ st₁ l₀ k₀ l₁ k₁ bk₀ bk₁ r) s fun g =>
       ChunkedFrom r (rebase s g) g ∧ Acc R (absorbAll R a (bytesAt s.mem B₀ (16 * (l₀ + 5 * k₀)) ++
         bytesAt s.mem B₁ (16 * (l₁ + 5 * k₁)))) g := by
   have hcp := hp.cp
@@ -666,7 +887,7 @@ theorem chunkWith_ok {st₀ st₁ bk₀ bk₁ : Instr} {r : Reg} {l₀ k₀ l₁
   obtain hlow : (lowBuf s).Sub (scalarBuf s) := Region.sub_prefix (by decide : 64 ≤ 128)
   unfold chunkWith
   apply WP.seq
-  refine (prepare_ok s hcp).mono fun pa hpa => ?_
+  refine (prepareVec_ok s hcp).mono fun pa hpa => ?_
   obtain x0a : pa.gpr .x0 = s.gpr .x0 := hpa.keep _ not_words_x0 (by decide) (by decide)
   obtain rwa := rword_of hpa.frame x0a (hkey _ (by simp))
   obtain accA : Acc R a pa := ha.frame (acc_regs_keep fun r hr =>
@@ -676,16 +897,26 @@ theorem chunkWith_ok {st₀ st₁ bk₀ bk₁ : Instr} {r : Reg} {l₀ k₀ l₁
     readable_of hp.blk₀ hp.k0 hp.k1 hpa.rd hpa.wr x0a
   -- The first phase.
   apply WP.seq
+  obtain preA : VG.Proof.ChaCha20.AArch64.Pre pa := by
+    have e0 := x0a
+    have e1 : pa.gpr .x1 = s.gpr .x1 := hpa.keep _ not_words_x1 (by decide) (by decide)
+    refine ⟨fun k hk => ?_, fun k hk => ?_, ?_⟩
+    · change InRegions (pa.rd ++ pa.wr) (pa.gpr .x0 + BitVec.ofNat 64 (4 * k)) 4
+      rw [hpa.rd, hpa.wr, e0]; exact hcp.read ⟨k, hk⟩
+    · change InRegions pa.wr (pa.gpr .x1 + BitVec.ofNat 64 (4 * k)) 4
+      rw [hpa.wr, e1]; exact hcp.data _ _ (by omega_using [hk])
+    · change (⟨pa.gpr .x1, 256⟩ : Region).Disjoint ⟨pa.gpr .x0, 64⟩
+      rw [e1, e0]; exact hcp.st_d.symm.sub_left (Region.sub_prefix (by decide : 256 ≤ 512))
   obtain x27a : pa.gpr .x27 = s.gpr .x27 :=
     hpa.keep _ (not_words_preserved (by decide)) (by decide) (by decide)
-  refine (phaseWith_ok (W := B₀) (len := 16 * (l₀ + 5 * k₀)) (Nat.le_refl _) hpa.vec hpa.scalar
+  refine (phaseWith_ok (W := B₀) (len := 16 * (l₀ + 5 * k₀)) (Nat.le_refl _) hpa.vec preA hpa.cnt
     hpa.table (hp.st₀ pa hpa.saved.len hpa.saved.data x27a)
     (fun w h20 h26 => hp.bk₀ w h20 (h26.trans hpa.saved.data)) accA rdA).mono fun pb hpb => ?_
   obtain prB := prepared_rebase hp.x20 hpa rfl rfl hpb
   obtain hcp₁ := rebase_cp pb hcp
   -- The second block.
   apply WP.seq
-  refine (second_ok hcp₁ prB).mono fun pc hpc => ?_
+  refine (secondVec_ok hcp₁ prB).mono fun pc hpc => ?_
   obtain x0c : pc.gpr .x0 = s.gpr .x0 :=
     (hpc.keep _ not_words_x0 (by decide) (by decide) (by decide)).trans (rebase_of (by decide))
   obtain x19c : pc.gpr .x19 = s.gpr .x2 := by rw [hpc.saved.len, rebase_of (by decide)]
@@ -711,10 +942,19 @@ theorem chunkWith_ok {st₀ st₁ bk₀ bk₁ : Instr} {r : Reg} {l₀ k₀ l₁
     readable_of hp.blk₁ hp.k0 hp.k1 (hpc.rd.trans (rebase_rd _ _)) (hpc.wr.trans (rebase_wr _ _)) x0c
   -- The second phase.
   apply WP.seq
+  obtain preC : VG.Proof.ChaCha20.AArch64.Pre pc := by
+    have e1 : pc.gpr .x1 = s.gpr .x3 := hpc.x1.trans (rebase_of (by decide))
+    refine ⟨fun k hk => ?_, fun k hk => ?_, ?_⟩
+    · change InRegions (pc.rd ++ pc.wr) (pc.gpr .x0 + BitVec.ofNat 64 (4 * k)) 4
+      rw [hpc.rd, hpc.wr, x0c]; exact hcp.read ⟨k, hk⟩
+    · change InRegions pc.wr (pc.gpr .x1 + BitVec.ofNat 64 (4 * k)) 4
+      rw [hpc.wr, e1]; exact hcp.buffer _ _ (by omega_using [hk])
+    · change (⟨pc.gpr .x1, 256⟩ : Region).Disjoint ⟨pc.gpr .x0, 64⟩
+      rw [e1, x0c]; exact hcp.st_b.symm.sub_left (Region.sub_prefix (by decide : 256 ≤ 320))
   obtain x27c : pc.gpr .x27 = s.gpr .x27 :=
     (hpc.keep _ (not_words_preserved (by decide)) (by decide) (by decide) (by decide)).trans
       (rebase_of (by decide))
-  refine (phaseWith_ok (W := B₁) (len := 16 * (l₁ + 5 * k₁)) (Nat.le_refl _) hpc.vec hpc.scalar
+  refine (phaseWith_ok (W := B₁) (len := 16 * (l₁ + 5 * k₁)) (Nat.le_refl _) hpc.vec preC hpc.cnt
     hpc.table (hp.st₁ pc x19c x26c x27c) (fun w h20 h26 => hp.bk₁ w h20 (h26.trans x26c)) accC rdC).mono
     fun pd hpd => ?_
   obtain hcp₂ := rebase_cp pd hcp₁
@@ -723,17 +963,12 @@ theorem chunkWith_ok {st₀ st₁ bk₀ bk₁ : Instr} {r : Reg} {l₀ k₀ l₁
   obtain seD := second_rebase hcp₁ hx₁ hpc (by rw [source_rebase]) (by rw [source_rebase])
     (by rw [rebase_of (show Reg.x27 ∉ accRegs by decide)]; exact hpd)
   rw [rebase_rebase] at seD hcp₂
-  obtain hsr₂ : SrcOK r (rebase s pd) := srcOK_rebase hp.src pd
   -- The rest of the kernel's chunk.
   apply WP.seq
   refine (spill2_ok hcp₂ seD).mono fun pe hpe => ?_
-  apply WP.seq
-  refine (finishFrom_ok r hcp₂ hsr₂ hpe).mono fun pf hpf => ?_
-  refine (lastFrom_ok r hcp₂ hsr₂ hpf).mono fun pg hpg => ?_
-  obtain hacc : ∀ r ∈ accRegs, pg.gpr r = pd.gpr r := fun r hr =>
-    (hpg.cs r (acc_preserved r hr).1 (acc_preserved r hr).2.1 (acc_preserved r hr).2.2.1).trans
-      (rebase_acc hr)
-  rw [rebase_congr s hacc]
+  refine (finishCall_ok r hcp hp.src hpe).mono fun pg ⟨hpg, hacc⟩ => ?_
+  replace hacc : ∀ r ∈ [Reg.x21, .x22, .x23], pg.gpr r = pd.gpr r := fun r hr =>
+    (hacc r hr).trans (rebase_acc (by revert r; decide))
   refine ⟨hpg, ?_⟩
   -- The accumulator.
   obtain x0g : pg.gpr .x0 = s.gpr .x0 := hpg.x0.trans (rebase_of (by decide))
@@ -746,7 +981,7 @@ theorem chunkWith_ok {st₀ st₁ bk₀ bk₁ : Instr} {r : Reg} {l₀ k₀ l₁
     intro d hd
     rw [← rwc d hd]
     simp only [Poly.rword, hpd.mem, hpd.keep _ not_words_x0 (by decide) x0_not_poly]
-  obtain accG := hpd.acc.frame (acc_regs_keep hacc) (fun d hd => (rwg d hd).trans (rwd d hd).symm)
+  obtain accG := hpd.acc.frame hacc (fun d hd => (rwg d hd).trans (rwd d hd).symm)
   -- The bytes absorbed.
   obtain bA : bytesAt pa.mem B₀ (16 * (l₀ + 5 * k₀)) = bytesAt s.mem B₀ (16 * (l₀ + 5 * k₀)) :=
     bytesAt_frame hpa.frame (fun r hr => by
@@ -1197,6 +1432,14 @@ theorem rebase_self {s₀ u : State} (h : ∀ r ∈ accRegs, u.gpr r = s₀.gpr 
   funext r
   by_cases hr : r ∈ accRegs <;> simp only [hr, ite_true, ite_false, h r]
 
+theorem rebase_link (s₀ u : State) (x : BitVec 64) :
+    rebase (VG.Proof.ChaCha20.AArch64.Mixed8.link s₀ x) u = rebase s₀ u := by
+  refine congrArg (fun g => { s₀ with gpr := g }) (funext fun r => ?_)
+  by_cases hr : r ∈ accRegs
+  · simp only [hr, ite_true]
+  · simp only [hr, ite_false]
+    exact VG.Proof.ChaCha20.AArch64.Mixed8.link_gpr _ _ (by rintro rfl; exact hr (by decide))
+
 /-- What the bulk leaves: `T` chunks done, and the bytes absorbed. -/
 structure Bulked (enc : Bool) (R a : Nat) (s₀ : State) (T : Nat) (u : State) : Prop where
   pos : 1 ≤ T
@@ -1261,36 +1504,34 @@ theorem bulk_ok (enc : Bool) {s₀ : State} (hp : BPre s₀) (hin : enc = true �
     simp only [ite_true]
     apply WP.seq
     obtain ⟨hcp, hsrc⟩ := tcp_of_inv hp.toTPre h₁ (by omega_arith)
-    have hbody : WP isa (VG.Impl.ChaCha20.AArch64.Mixed8.bodyFrom sve) s₁ fun v => ∃ g,
-        ChunkedFrom .x27 s₁ g ∧ TInv s₀ (0 + 1) v ∧
-        v.gpr .x5 = BitVec.ofNat 64 (if L s₀ - 512 * (0 + 1) < 512 then 1 else 0) ∧
-        Frame [stR s₀] g.mem v.mem :=
-      WP.seq ((VG.Proof.ChaCha20.AArch64.Mixed8.chunkFrom_ok .x27 s₁ hcp hsrc).mono fun g hg =>
-        (tnext_ok hp.toTPre (t := 0) (by omega_arith) h₁ hg).mono fun v ⟨hv, h5, hf⟩ => ⟨g, hg, hv, h5, hf⟩)
-    refine hbody.mono fun v ⟨g, hg, hv, h5, hf⟩ => ?_
-    have accv : ∀ r ∈ accRegs, v.gpr r = s₀.gpr r := fun r hr =>
-      hv.cs r (acc_preserved r hr).1 (acc_preserved r hr).2.1 (acc_preserved r hr).2.2.2
-        (by intro he; rw [he] at hr; exact absurd hr (by decide)) (acc_preserved r hr).2.2.1
-    have hfv : Frame (enterR s₀ ++ [sr s₁, scalarBuf s₁, dr s₁] ++ [stR s₀]) s₀.mem v.mem :=
-      ((f₁.mono (by simp)).trans (hg.frame.mono (by simp))).trans (hf.mono (by simp))
+    refine (VG.Proof.ChaCha20.AArch64.Mixed8.tbody_ok hp.toTPre (t := 0) (by omega_arith) h₁).mono
+      fun v ⟨hv, h5, hf⟩ => ?_
+    -- The chunk's calls replace `x30`, one of the stitched chunks' temporaries.
+    have accv : ∀ r ∈ [Reg.x21, .x22, .x23], v.gpr r = s₀.gpr r := fun r hr => by
+      have h := (show ∀ r ∈ [Reg.x21, .x22, .x23], r ∈ accRegs ∧ r ≠ .x27 ∧ r ≠ .x30 by decide) r hr
+      exact (hv.cs r (acc_preserved r h.1).1 (acc_preserved r h.1).2.1 (acc_preserved r h.1).2.2.2 h.2.1
+        (acc_preserved r h.1).2.2.1).trans (VG.Proof.ChaCha20.AArch64.Mixed8.link_gpr _ _ h.2.2)
+    have hfv : Frame (enterR s₀ ++ ([stR s₀, sr s₁, scalarBuf s₁, dr s₁] : List Region)) s₀.mem v.mem :=
+      (f₁.mono (by simp)).trans (hf.mono (by simp))
     have hx0v : v.gpr .x0 = s₀.gpr .x0 := hv.x0
     have rwv := rword_eq hfv hx0v (by
       intro r hr
       rcases List.mem_append.mp hr with hr | hr
-      · rcases List.mem_append.mp hr with hr | hr
-        · exact key_enter hp r hr
-        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-          rcases hr with rfl | rfl | rfl
-          · simpa only [sr, h₁.x0] using hp.st_b.symm.sub_left hp.key_sub
-          · simp only [keyR, scalarBuf, h₁.x3, hp.bp]
-            exact Offset.disjoint (st s₀) (d := 224) (n := 16) (e := 64) (k := 128) (by decide)
-              (by decide) (by decide)
-          · simp only [dr, h₁.x1]
-            exact (hp.t_b.symm.sub_left hp.key_sub).sub_right (twin_sub (by omega_arith))
-      · rw [List.mem_singleton.mp hr]; exact (hp.st_b.symm.sub_left hp.key_sub))
+      · exact key_enter hp r hr
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        rcases hr with rfl | rfl | rfl | rfl
+        · exact hp.st_b.symm.sub_left hp.key_sub
+        · simpa only [sr, h₁.x0] using hp.st_b.symm.sub_left hp.key_sub
+        · simp only [keyR, scalarBuf, h₁.x3, hp.bp]
+          exact Offset.disjoint (st s₀) (d := 224) (n := 16) (e := 64) (k := 128) (by decide)
+            (by decide) (by decide)
+        · simp only [dr, h₁.x1]
+          exact (hp.t_b.symm.sub_left hp.key_sub).sub_right (twin_sub (by omega_arith)))
     have hav : Acc R (absorbAll R a (bytesAt v.mem (dp s₀) (512 * (1 - 1)))) v := by
-      rw [nil _ _ rfl]; exact ha.frame (acc_regs_keep accv) rwv
-    have hbv : TInv (rebase s₀ v) 1 v := by rw [rebase_self accv]; exact hv
+      rw [nil _ _ rfl]; exact ha.frame accv rwv
+    have hbv : TInv (rebase s₀ v) 1 v := by
+      have h := tinv_rebase hv v
+      rwa [rebase_self (s₀ := v) (u := v) fun _ _ => rfl, rebase_link] at h
     apply WP.ite (decide (L s₀ - 512 * (0 + 1) < 512))
       (VG.Proof.ChaCha20.AArch64.Mixed8.nonzero_short h5)
     · intro hs

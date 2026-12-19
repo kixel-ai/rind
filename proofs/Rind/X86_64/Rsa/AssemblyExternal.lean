@@ -211,12 +211,16 @@ opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
   : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
     Result ((low.posint.PosInt N) × (low.posint.PosInt N))
 
-/-! RSA's PKCS#1 encoding, which a key keeps and no theorem reads. -/
+/-- The coefficient words are arbitrary. The quoted `mod_inverse` only
+writes the used prefix of a zeroed array. The translated constructor
+checks the resulting coefficient independently. -/
+opaque low.posint.PosInt.inverseWords {N : Std.Usize} (x n : low.posint.PosInt N) : Std.Array Std.U64 N
 
-opaque high.rsa.VerifyingKey.to_pkcs1_der
-  :
-  high.rsa.VerifyingKey → Slice Std.U8 → Result ((core.result.Result (Slice
-    Std.U8) error.Error) × (Slice Std.U8))
+def low.posint.PosInt.mod_inverse {N : Std.Usize} (x n : low.posint.PosInt N) :
+    Result (low.posint.PosInt N) :=
+  let w := low.posint.PosInt.inverseWords x n
+  ok ⟨Array.make N (w.val.take n.used.val ++ List.replicate (N.val - n.used.val) 0#u64)
+    (by rw [List.length_append, List.length_take, List.length_replicate, Array.property]; omega), n.used⟩
 
 /-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
 result: the same slices. -/

@@ -46,9 +46,6 @@ def key : List Instr :=
 /-- `H'` and its halves swapped kept at `W + hO`, and `Y = 0`. -/
 def keep : List Instr := [.strq (tReg 1) .x19 hO, .strq (sReg 1) .x19 (hO + 16), .vop (.movi0 Y)]
 
-/-- `key` from `H` at `ctx + 240`, then `keep`. -/
-def hPrime : List Instr := ([ptr .x0 .x21 240] : List Instr) ++ key ++ keep
-
 /-- `H'`, its halves swapped and the reduction constant again, after the call. -/
 def hReload : List Instr :=
   [.ldrq (tReg 1) .x19 hO, .ldrq (sReg 1) .x19 (hO + 16), .movz .x .x5 0xc200 3, .vop (.dup .d2 C .x5)]

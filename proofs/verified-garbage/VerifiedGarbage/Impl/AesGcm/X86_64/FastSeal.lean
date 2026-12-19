@@ -27,14 +27,4 @@ open VG.Impl.AesGcm.X86_64 (Callees oneBlocks)
 
 variable (c : Callees)
 
-/-- After the entry: `Short.sealLong` with `Fast.aad` and `Short.finishP`, the
-keystream of `J₀` and of the counter block from `ks` (`Short.finKs` on
-512-bit registers, `Short.finKsA` on 128-bit ones). -/
-def run (ks : Prog isa := Short.finKs) : Prog isa :=
-  .seq Fast.aad (.seq (oneBlocks c.enc) (Short.finishP ks))
-
-/-- `Fast.cond any`, then this path, or `other`. -/
-def sel (other : Prog isa) (ks : Prog isa := Short.finKs) (any : Bool := false) : Prog isa :=
-  .seq (Fast.cond any) (.ite .e other (run c ks))
-
 end VG.Impl.AesGcm.X86_64.FastSeal

@@ -35,7 +35,7 @@ const CURVE_GENERATOR: AffineMontPoint = AffineMontPoint {
 fn vg_public_key_matches_comb() {
     let n_minus_1 = Scalar::small_u64(1).neg();
     let mut scalars = vec![Scalar::small_u64(1), Scalar::small_u64(2), n_minus_1];
-    scalars.extend((0..64).map(|_| Scalar::random().unwrap()));
+    scalars.extend((0..64).map(|_| PrivateKey::new_random().unwrap().scalar));
     for scalar in scalars {
         let key = StaticPrivateKey::from_bytes(&scalar.as_bytes()).unwrap();
         let comb = key.0.public_point();
@@ -61,11 +61,11 @@ fn vg_verify_matches_rind() {
         let d = StaticPrivateKey::new_random().unwrap();
         let key = VerifyingKey::from_x962_uncompressed(&d.public_key_uncompressed()).unwrap();
         // Public, as rind's verification takes them.
-        let e = low::ct::into_public(Scalar::random().unwrap());
+        let e = low::ct::into_public(PrivateKey::new_random().unwrap().scalar);
         let k = StaticPrivateKey::new_random().unwrap();
         let r = k.public_key_x_scalar();
         let s = d.raw_ecdsa_sign(&k, &e, &r);
-        let other = low::ct::into_public(Scalar::random().unwrap());
+        let other = low::ct::into_public(PrivateKey::new_random().unwrap().scalar);
         for (r, s, e) in [
             (&r, &s, &e),
             (&other, &s, &e),
@@ -340,4 +340,36 @@ fn decompress_needs_room_for_the_point() {
         PublicKey::decompress(&compressed, &mut output).unwrap(),
         public
     );
+}
+
+#[test]
+fn decompress_rejects_missing_or_wrong_tag() {
+    let mut out = [0; PublicKey::BYTES];
+    assert_eq!(
+        PublicKey::decompress(&[], &mut out),
+        Err(KeyFormatError::WrongLength.into())
+    );
+    assert_eq!(
+        PublicKey::decompress(&[4; Scalar::BYTES + 1], &mut out),
+        Err(KeyFormatError::PointEncoding.into())
+    );
+}
+
+#[test]
+fn scalar_accepts_only_zero_extension() {
+    let mut bytes = [0; 49];
+    *bytes.last_mut().unwrap() = 1;
+    assert_eq!(
+        Scalar::from_bytes_checked(&bytes).unwrap().as_bytes(),
+        Scalar::small_u64(1).as_bytes()
+    );
+    bytes[0] = 1;
+    assert_eq!(
+        Scalar::from_bytes_checked(&bytes).err(),
+        Some(KeyFormatError::ScalarOutOfRange.into())
+    );
+    assert!(matches!(
+        Scalar::from_bytes_reduced(&bytes),
+        Err(Error::WrongLength)
+    ));
 }

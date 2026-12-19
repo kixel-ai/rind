@@ -14,7 +14,10 @@ import VerifiedGarbage.Proof.Aes.X86_64.CodeLit
 import VerifiedGarbage.Proof.Aes.X86_64.Lit
 import VerifiedGarbage.Proof.Framework.TacticTemplate
 import VerifiedGarbage.Proof.Framework.TaintBatch
+import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
+import VerifiedGarbage.Proof.Framework.X86_64.Reduce
+import VerifiedGarbage.Proof.Framework.X86_64.InlineCalls
 
 /-! ### `ChaCha20.X86_64.Avx512.LastSel`, which only this module used -/
 
@@ -37,7 +40,7 @@ loading the block as `T.inp`, and `sel_ok` proves either branch agrees.
 namespace VG.Proof.ChaCha20.X86_64.Avx512Tail
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word)
 open VG.Proof.ChaCha20.X86_64.Avx512 (T Sym Sym.setReg zw zw_split xidx div4_lt pick4_ext dword_read512
   add_ofNat' ofInt_ofNat inpW srcR cmpR10_ok inp_block)
@@ -172,7 +175,7 @@ within one, from `dst`, where the input's bytes from `C` on are.
 namespace VG.Proof.ChaCha20.X86_64.Avx512Split
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word stateAt keystream serialize)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx512 (T Sym Sym.init xidx xidx_lt zw ZH Incs outT srcR inpW inpW_byte byte_dword)
@@ -504,7 +507,7 @@ theorem condsSel_ok {s₀ : State} (hp : APre s₀) {C : Nat} (hC : COk s₀ C) 
 /-! ## The whole pass -/
 
 theorem last16Sel_eq : last16Sel = .seq (.block (([.mov .r9 (.reg .rcx)] : List Instr) ++ setupB .r9))
-    (.seq (rounds 10) (.seq (pieces finishPSel) (.seq (.block (adv512 ++
+    (.seq (tenTimes (.block doubleRound)) (.seq (pieces finishPSel) (.seq (.block (adv512 ++
       (([.alu .add .r8 (.imm (BitVec.ofNat 32 512))] : List Instr) ++ subSat 512)))
     (.seq (condsSel 8) (.seq (.block adv)
       (.seq (Impl.ChaCha20.X86_64.XorBuf.xorBuf .rsi .r9) (.block [.vop .vzeroupper, .mov .rsi (.reg .r9)]))))))) := rfl
@@ -535,17 +538,18 @@ theorem last16Sel_ok {s₀ : State} (hp : APre s₀) {C : Nat} (hC : COk s₀ C)
   obtain hi₁ : Incs s₁.mem (s₁.gpr .r9) := by rw [m₁, r9₁']; exact h.incs
   refine WP.mono (Avx512Last.setup_ok hc₁ hi₁) fun s₂ ⟨hz₂, m₂, g₂, rd₂, wr₂⟩ => ?_
   -- The rounds.
-  refine WP.seq (WP.mono (Avx512.rounds_ok hz₂ 10) fun s₃ ⟨hz₃, sm₃⟩ => ?_)
-  obtain g₃ : s₃.gpr = s₁.gpr := sm₃.gpr.trans g₂
+  refine WP.seq (WP.mono (Avx512.rounds_ok hz₂) fun s₃ ⟨hz₃, x, sm₃⟩ => ?_)
+  obtain g₃ : ∀ r, r ≠ .rax → s₃.gpr r = s₁.gpr r := fun r hr => by
+    rw [sm₃.gpr, RegUpd.gpr_setReg_of_ne _ _ hr, g₂]
   obtain m₃ : s₃.mem = s.mem := sm₃.mem.trans (m₂.trans m₁)
   obtain rd₃ : s₃.rd = s₀.rd := sm₃.rd.trans (rd₂.trans (rd₁.trans h.rd))
   obtain wr₃ : s₃.wr = s₀.wr := sm₃.wr.trans (wr₂.trans (wr₁.trans h.wr))
-  obtain rdi₃ : s₃.gpr .rdi = sst s₀ := by rw [g₃, gk₁ _ (by decide)]; exact h.rdi
-  obtain rsi₃ : s₃.gpr .rsi = sdp s₀ + BitVec.ofNat 64 (1024 * t) := by rw [g₃, gk₁ _ (by decide)]; exact h.rsi
-  obtain rdx₃ : s₃.gpr .rdx = BitVec.ofNat 64 (sL s₀ - 1024 * t) := by rw [g₃, gk₁ _ (by decide)]; exact h.rdx
-  obtain r8₃ : s₃.gpr .r8 = ssp s₀ + BitVec.ofNat 64 (1024 * t) := by rw [g₃, gk₁ _ (by decide)]; exact h.r8
-  obtain r10₃ : s₃.gpr .r10 = BitVec.ofNat 64 (C - 1024 * t) := by rw [g₃, gk₁ _ (by decide)]; exact h.r10
-  obtain r9₃ : s₃.gpr .r9 = sbp s₀ := by rw [g₃]; exact r9₁'
+  obtain rdi₃ : s₃.gpr .rdi = sst s₀ := by rw [g₃ _ (by decide), gk₁ _ (by decide)]; exact h.rdi
+  obtain rsi₃ : s₃.gpr .rsi = sdp s₀ + BitVec.ofNat 64 (1024 * t) := by rw [g₃ _ (by decide), gk₁ _ (by decide)]; exact h.rsi
+  obtain rdx₃ : s₃.gpr .rdx = BitVec.ofNat 64 (sL s₀ - 1024 * t) := by rw [g₃ _ (by decide), gk₁ _ (by decide)]; exact h.rdx
+  obtain r8₃ : s₃.gpr .r8 = ssp s₀ + BitVec.ofNat 64 (1024 * t) := by rw [g₃ _ (by decide), gk₁ _ (by decide)]; exact h.r8
+  obtain r10₃ : s₃.gpr .r10 = BitVec.ofNat 64 (C - 1024 * t) := by rw [g₃ _ (by decide), gk₁ _ (by decide)]; exact h.r10
+  obtain r9₃ : s₃.gpr .r9 = sbp s₀ := by rw [g₃ _ (by decide)]; exact r9₁'
   obtain hS₁ : S0 s₁ = ctr (stateAt s₀.mem (sst s₀)) (16 * t) := by
     simp only [S0, m₁, gk₁ _ (by decide : Reg.rdi ≠ .r9), h.rdi]; exact h.cnt
   obtain hS₃ : S0 s₃ = ctr (stateAt s₀.mem (sst s₀)) (16 * t) := by simp only [S0, m₃, rdi₃]; exact h.cnt
@@ -622,7 +626,7 @@ theorem last16Sel_ok {s₀ : State} (hp : APre s₀) {C : Nat} (hC : COk s₀ C)
   obtain keep₇ : ∀ r ∈ calleeSaved, s₇.gpr r = (V s₀).gpr r := fun r hr => by
     obtain ⟨_, a, b, c⟩ := Avx2Tail.r9_not_calleeSaved hr
     obtain ⟨a', b', c', d', e'⟩ := calleeSaved_ne hr
-    rw [g₇ r a' b' c', C₆.gpr, gk₅ r b' c' a' d' e', g₃, gk₁ r (Avx512Last.r9_ne hr), V_keep s₀ hr]
+    rw [g₇ r a' b' c', C₆.gpr, gk₅ r b' c' a' d' e', g₃ r a', gk₁ r (Avx512Last.r9_ne hr), V_keep s₀ hr]
     exact h.keep r hr
   obtain hB : ∀ k, 1024 * t + 512 ≤ k → k < sL s₀ →
       (serialize (B ((k - (1024 * t + 512)) / 64))).getD ((k - (1024 * t + 512)) % 64) 0 =
@@ -695,7 +699,7 @@ the postcondition.
 namespace VG.Proof.ChaCha20.X86_64.Avx512Split
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word stateAt keystream serialize bytesAt)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx2 (add_ofNat)
@@ -1033,11 +1037,6 @@ theorem SInv.of_eq {s₀ : State} {C t : Nat} {s s' : State} (h : SInv s₀ C t 
 
 /-! ## Fewer than 513 bytes left: the call -/
 
-/-- The return address a call stores. -/
-theorem callEntry_frame (s : State) : Frame [below (s.gpr .rsp) 8] s.mem s.callEntry.mem := by
-  rw [State.callEntry_mem]
-  exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _ (below_call _ (by lit_omega) (by lit_omega))
-
 theorem bytesAt_frame {rs : List Region} {m m' : Mem} (hf : Frame rs m m') {p : Addr} {n : Nat}
     (hd : ∀ r ∈ rs, (⟨p, n⟩ : Region).Disjoint r) (hn : n ≤ 2 ^ 64) : bytesAt m' p n = bytesAt m p n := by
   simp only [bytesAt]
@@ -1045,56 +1044,57 @@ theorem bytesAt_frame {rs : List Region} {m m' : Mem} (hf : Frame rs m m') {p : 
   intro i hi
   exact hf.bytes (R := ⟨p, n⟩) hd hn (List.mem_range.mp hi)
 
-/-- A call of the implementation `v` of `vg_chacha20_xor`, with 24 bytes of stack below `rsp`:
-8 for its return address, 16 for its calls. -/
-theorem xor_call (v : XorImpl) {s : State} {S D B : Addr} {n : Nat}
+theorem xor_depth : xor.depth = 0 := by lit_decide
+
+/-- The code of `vg_chacha20_xor_avx512` in place, inline. -/
+theorem xor_inl {s : State} {S D B : Addr} {n : Nat}
     (hrdi : s.gpr .rdi = S) (hrsi : s.gpr .rsi = D)
     (hrdx : s.gpr .rdx = BitVec.ofNat 64 n) (hrcx : s.gpr .rcx = B) (hn : n < 2 ^ 64)
     (hSD : (⟨S, 64⟩ : Region).Disjoint ⟨D, n⟩) (hSB : (⟨S, 64⟩ : Region).Disjoint ⟨B, 320⟩)
     (hDB : (⟨D, n⟩ : Region).Disjoint ⟨B, 320⟩) (hwrap : D.toNat + n ≤ 2 ^ 64)
+    (hrS : (⟨s.gpr .rsp, 8⟩ : Region).Disjoint ⟨S, 64⟩) (hrD : (⟨s.gpr .rsp, 8⟩ : Region).Disjoint ⟨D, n⟩)
+    (hrB : (⟨s.gpr .rsp, 8⟩ : Region).Disjoint ⟨B, 320⟩)
     (hsS : (below (s.gpr .rsp) 24).Disjoint ⟨S, 64⟩) (hsD : (below (s.gpr .rsp) 24).Disjoint ⟨D, n⟩)
     (hsB : (below (s.gpr .rsp) 24).Disjoint ⟨B, 320⟩)
-    (hc : Covers ([] ++ [⟨S, 64⟩, ⟨D, n⟩, ⟨B, 320⟩]) (s.rd ++ s.wr))
     (hw : Covers [⟨S, 64⟩, ⟨D, n⟩, ⟨B, 320⟩] s.wr)
     {Q : State → Prop}
     (hQ : ∀ s', s'.rd = s.rd → s'.wr = s.wr → (∀ r ∈ calleeSaved, s'.gpr r = s.gpr r) →
-      Frame [⟨S, 64⟩, ⟨D, n⟩, ⟨B, 320⟩, below (s.gpr .rsp) 24] s.mem s'.mem →
+      Frame [⟨S, 64⟩, ⟨D, n⟩, ⟨B, 320⟩] s.mem s'.mem →
       bytesAt s'.mem D n = List.zipWith (· ^^^ ·) (bytesAt s.mem D n) (keystream (stateAt s.mem S) n) → Q s') :
-    WP isa v.callee.inPlace s Q := by
+    WP isa (.seq (.block [.mov .r8 (.reg .rsi)]) xor) s Q := by
   obtain hn' : (BitVec.ofNat 64 n).toNat = n := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hn
-  have hd := v.depth_le
-  obtain h8 : Region.Sub (below (s.gpr .rsp) 8) (below (s.gpr .rsp) 24) := below_sub (by lit_omega) (by lit_omega)
-  have hk := v.stack_le
-  obtain hk' : Region.Sub ⟨s.gpr .rsp - 8 - BitVec.ofNat 64 v.stack, v.stack⟩ (below (s.gpr .rsp) 24) := by
-    rw [show s.gpr .rsp - 8 - BitVec.ofNat 64 v.stack = s.gpr .rsp - BitVec.ofNat 64 (8 + v.stack) by
-      rw [BitVec.sub_sub, BitVec.ofNat_add]; rfl]
-    exact Offset.sub_below _ (by lit_omega) (by lit_omega)
-  obtain hpre : (xorStack v.stack).pre (s.callEntry.withRegions [] [⟨S, 64⟩, ⟨D, n⟩, ⟨B, 320⟩]) := by
-    simp only [xorStack, State.withRegions_gpr, State.withRegions_rd,
-      State.withRegions_wr, State.callEntry_rsp, State.callEntry_gpr _ (by decide : Reg.rdi ≠ .rsp),
-      State.callEntry_gpr _ (by decide : Reg.rsi ≠ .rsp), State.callEntry_gpr _ (by decide : Reg.rdx ≠ .rsp),
-      State.callEntry_gpr _ (by decide : Reg.rcx ≠ .rsp), hrdi, hrsi, hrdx, hrcx, hn']
-    exact ⟨trivial, trivial, hSD, hSB, hDB, hsS.sub_left h8, hsD.sub_left h8, hsB.sub_left h8,
-      hsS.sub_left hk', hsD.sub_left hk', hsB.sub_left hk', hwrap⟩
-  refine v.wpIn hpre hc hw ?_
-  intro s' hrd hwr hcs hf _ ⟨s₂, hm₂, _, hpost, _⟩
-  obtain hf' : Frame [⟨S, 64⟩, ⟨D, n⟩, ⟨B, 320⟩, below (s.gpr .rsp) 24] s.mem s'.mem := by
-    refine hf.sub fun r hr => ?_
-    simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl
-    · exact ⟨_, by simp, fun _ h => h⟩
-    · exact ⟨_, by simp, fun _ h => h⟩
-    · exact ⟨_, by simp, fun _ h => h⟩
-    · exact ⟨below (s.gpr .rsp) 24, by simp, below_sub (by lit_omega) (by lit_omega)⟩
-  refine hQ s' hrd hwr hcs hf' ?_
-  simp only [xorX86_64, State.withRegions_gpr, State.withRegions_mem,
-    State.callEntry_gpr _ (by decide : Reg.rdi ≠ .rsp), State.callEntry_gpr _ (by decide : Reg.rsi ≠ .rsp),
-    State.callEntry_gpr _ (by decide : Reg.rdx ≠ .rsp), hrdi, hrsi, hrdx, hn', hm₂] at hpost
-  rw [hpost, bytesAt_frame (callEntry_frame s) (fun r hr => by
-      simp only [List.mem_singleton] at hr; subst hr; exact (hsD.sub_left h8).symm) (by lit_omega),
-    Xor.stateAt_frame (callEntry_frame s) (fun r hr => by
-      simp only [List.mem_singleton] at hr; subst hr; exact (hsS.sub_left h8).symm)]
+  obtain h16 : Region.Sub (below (s.gpr .rsp) 16) (below (s.gpr .rsp) 24) := below_sub (by lit_omega) (by lit_omega)
+  have hb : WP isa (.block [.mov .r8 (.reg .rsi)]) s fun t => (∀ r, r ≠ .r8 → t.gpr r = s.gpr r) ∧
+      t.gpr .r8 = s.gpr .rsi ∧ t.mem = s.mem ∧ t.rd = s.rd ∧ t.wr = s.wr := by
+    apply WP.of_runBlock
+    simp only [runBlock_cons, runStep_some, runBlock_nil, reduceExec, readSrc, Option.map_some,
+      Option.some.injEq, exists_eq_left']
+    exact ⟨fun r hr => by simp [RegUpd.gpr_setReg, hr], RegUpd.gpr_setReg_self .., rfl, rfl, rfl⟩
+  refine WP.seq (WP.mono hb fun t ⟨g, g8, mt, rdt, wrt⟩ => ?_)
+  obtain hpre : (xorIn 16).pre (t.withRegions [] [⟨S, 64⟩, ⟨D, n⟩, ⟨B, 320⟩]) := by
+    refine ⟨?_, by rw [State.withRegions_gpr, g8, g .rsi (by decide)]⟩
+    simp only [xorStack, State.withRegions_gpr, State.withRegions_rd, State.withRegions_wr,
+      g .rdi (by decide), g .rsi (by decide), g .rdx (by decide), g .rcx (by decide), g .rsp (by decide),
+      hrdi, hrsi, hrdx, hrcx, hn']
+    exact ⟨trivial, trivial, hSD, hSB, hDB, hrS, hrD, hrB, hsS.sub_left h16, hsD.sub_left h16, hsB.sub_left h16, hwrap⟩
+  refine WP.inlineSp (okIn_of_okTo Avx512.xor_to) XorImpl.avx512_nosp (by rw [xor_depth]; decide) hpre
+    (Covers.right (by rw [wrt]; exact hw)) (by rw [wrt]; exact hw)
+    fun s' rd wr abi f _ post => hQ s' (rd.trans rdt) (wr.trans wrt) (fun r hr => ?_) ?_ ?_
+  · rw [abi.1 r hr, g r (by rintro rfl; simp [calleeSaved] at hr)]
+  · rw [xor_depth, mt] at f
+    refine f.sub fun r hr => ?_
+    rcases List.mem_append.mp hr with hr | hr
+    · exact ⟨r, hr, fun _ h => h⟩
+    · simp only [List.mem_singleton] at hr; subst hr
+      refine ⟨⟨S, 64⟩, by simp, fun x hx => ?_⟩
+      rw [Region.Contains] at hx
+      have hx : _ + 1 ≤ 8 * 0 := hx
+      omega_using [hx]
+  · have post : xorX86_64.post _ _ := post.1
+    simp only [xorX86_64, State.withRegions_gpr, State.withRegions_mem, g .rdi (by decide), g .rsi (by decide),
+      g .rdx (by decide), hrdi, hrsi, hrdx, hn', mt] at post
+    exact post
 
 /-- The output, pointwise the input XORed with `ks`. -/
 theorem bytesAt_xor {m m' : Mem} {D : Addr} {n : Nat} {ks : List Byte} (hks : ks.length = n)
@@ -1107,31 +1107,19 @@ theorem bytesAt_xor {m m' : Mem} {D : Addr} {n : Nat} {ks : List Byte} (hks : ks
     simp only [bytesAt, List.getElem_map, List.getElem_range, List.getElem_zipWith]
     rw [h k h₁, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega_arith), Option.getD_some]
 
-theorem ret_stk24 (s₀ : State) : (sret s₀).Disjoint (sstk s₀) := by
-  have := Offset.disjoint_base (s₀.gpr .rsp - BitVec.ofNat 64 24) (d := 24) (n := 8) (k := 24) (by decide) (by decide)
-  rwa [BitVec.sub_add_cancel] at this
-
 theorem tailCall_ok {s₀ : State} (hp : APre s₀) {C t : Nat} (hC : C ≤ 1024 * t) (ht : sL s₀ - 1024 * t < 1024)
     {s : State} (h : SInv s₀ C t s) :
-    WP isa (.seq (.block [.mov .r8 (.reg .rsi)]) (.call "vg_chacha20_xor_avx512" xor)) s fun s' => gprPreserved s₀ s' ∧ xorSplitX86_64.post s₀ s' := by
+    WP isa (.seq (.block [.mov .r8 (.reg .rsi)]) xor) s fun s' => gprPreserved s₀ s' ∧ xorSplitX86_64.post s₀ s' := by
   obtain hL := sL_lt s₀
   have hle := h.le
   obtain hsp : s.gpr .rsp = s₀.gpr .rsp := h.keep .rsp (by simp [calleeSaved])
   obtain hw' : 1024 * t + (sL s₀ - 1024 * t) ≤ sL s₀ := by omega_arith
   obtain sD : Region.Sub ⟨sdp s₀ + BitVec.ofNat 64 (1024 * t), sL s₀ - 1024 * t⟩ (sdR s₀) :=
     Offset.sub_base _ hw'
-  show WP isa XorImpl.avx512.callee.inPlace s _
-  refine xor_call XorImpl.avx512 h.rdi h.rsi h.rdx h.rcx (by omega_arith) (hp.st_d.sub_right sD) hp.st_b (hp.d_b.sub_left sD)
-    (by have := hp.wrap_d; bv_omega) (by rw [hsp]; exact hp.stk_st) (by rw [hsp]; exact hp.stk_d.sub_right sD)
+  refine xor_inl h.rdi h.rsi h.rdx h.rcx (by omega_arith) (hp.st_d.sub_right sD) hp.st_b (hp.d_b.sub_left sD)
+    (by have := hp.wrap_d; bv_omega) (by rw [hsp]; exact hp.ret_st) (by rw [hsp]; exact hp.ret_d.sub_right sD)
+    (by rw [hsp]; exact hp.ret_b) (by rw [hsp]; exact hp.stk_st) (by rw [hsp]; exact hp.stk_d.sub_right sD)
     (by rw [hsp]; exact hp.stk_b)
-    (by
-      rw [h.rd, h.wr, hp.wr]
-      refine Covers.of_sub fun r hr => ?_
-      simp only [List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl
-      · exact ⟨stR s₀, by simp, 0, by simp, show 0 + 64 ≤ 64 by omega_arith⟩
-      · exact ⟨sdR s₀, by simp, 1024 * t, rfl, hw'⟩
-      · exact ⟨bufR s₀, by simp, 0, by simp, show 0 + 320 ≤ 320 by omega_arith⟩)
     (by
       rw [h.wr, hp.wr]
       refine Covers.of_sub fun r hr => ?_
@@ -1141,17 +1129,15 @@ theorem tailCall_ok {s₀ : State} (hp : APre s₀) {C t : Nat} (hC : C ≤ 1024
       · exact ⟨sdR s₀, by simp, 1024 * t, rfl, hw'⟩
       · exact ⟨bufR s₀, by simp, 0, by simp, show 0 + 320 ≤ 320 by omega_arith⟩)
     fun s' _ _ hcs hf hpost => ?_
-  rw [hsp] at hf
   refine post_of_V hp ⟨⟨fun r hr => by rw [hcs r hr, h.keep r hr, V_keep s₀ hr], ?_⟩, ?_⟩
   · show s'.mem.readW (s₀.gpr .rsp) 64 = (vmem s₀).readW (s₀.gpr .rsp) 64
     refine (hf.readW (r := sret s₀) (Region.contains_self _ _) ?_ (by decide)).trans ?_
     · intro r hr
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl | rfl
+      rcases hr with rfl | rfl | rfl
       · exact hp.ret_st
       · exact hp.ret_d.sub_right sD
       · exact hp.ret_b
-      · exact ret_stk24 s₀
     · refine (h.frame.readW (r := sret s₀) (Region.contains_self _ _) ?_ (by decide)).trans ?_
       · intro r hr
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -1173,11 +1159,10 @@ theorem tailCall_ok {s₀ : State} (hp : APre s₀) {C t : Nat} (hC : C ≤ 1024
       rw [hf _ (by
           intro r hr
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-          rcases hr with rfl | rfl | rfl | rfl
+          rcases hr with rfl | rfl | rfl
           · exact fun hc => hp.st_d _ hc (Avx2.in_dR (s₀ := V s₀) hk)
           · exact n_w
-          · exact fun hc => hp.d_b _ (Avx2.in_dR (s₀ := V s₀) hk) hc
-          · exact fun hc => hp.stk_d _ hc (Avx2.in_dR (s₀ := V s₀) hk)), h.done k hk']
+          · exact fun hc => hp.d_b _ (Avx2.in_dR (s₀ := V s₀) hk) hc), h.done k hk']
     · have ea : sdp s₀ + BitVec.ofNat 64 k =
           sdp s₀ + BitVec.ofNat 64 (1024 * t) + BitVec.ofNat 64 (k - 1024 * t) := by
         rw [add_ofNat, Nat.add_sub_cancel' (by omega_arith)]
@@ -1188,7 +1173,7 @@ theorem tailCall_ok {s₀ : State} (hp : APre s₀) {C t : Nat} (hC : C ≤ 1024
 
 theorem rest_ok {s₀ : State} (hp : APre s₀) {t : Nat} (ht : sL s₀ - 1024 * t < 1024) {s : State}
     (h : SInv s₀ (Cof s₀) t s) :
-    WP isa (.seq (.block [.alu .cmp .rdx (.imm 513)]) (.ite .b (.seq (.block [.mov .r8 (.reg .rsi)]) (.call "vg_chacha20_xor_avx512" xor)) last16Sel)) s
+    WP isa (.seq (.block [.alu .cmp .rdx (.imm 513)]) (.ite .b (.seq (.block [.mov .r8 (.reg .rsi)]) xor) last16Sel)) s
       fun s' => gprPreserved s₀ s' ∧ xorSplitX86_64.post s₀ s' := by
   obtain hL := sL_lt s₀
   have hle := h.le
@@ -1206,15 +1191,15 @@ theorem rest_ok {s₀ : State} (hp : APre s₀) {t : Nat} (ht : sL s₀ - 1024 *
 
 /-! ## The whole function -/
 
-theorem xorSplit_eq : xorSplit =
+theorem xorSplit_eq : xorSplitWith xor =
     .seq entryC (.seq (.block copyArgs) (.seq (Impl.ChaCha20Poly1305.X86_64.SealGather.copyBytes .z64)
     (.seq (.block (loopArgs ++ Impl.ChaCha20.X86_64.Avx512Tail.consts ++ consts ++
       ([.alu .cmp .rdx (.imm 1024)] : List Instr)))
     (.seq (.ite .b (.block []) (.loop bodySel .ae))
-    (.seq (.block [.alu .cmp .rdx (.imm 513)]) (.ite .b (.seq (.block [.mov .r8 (.reg .rsi)]) (.call "vg_chacha20_xor_avx512" xor)) last16Sel)))))) := rfl
+    (.seq (.block [.alu .cmp .rdx (.imm 513)]) (.ite .b (.seq (.block [.mov .r8 (.reg .rsi)]) xor) last16Sel)))))) := rfl
 
 theorem correct {s₀ : State} (hp : APre s₀) :
-    WP isa xorSplit s₀ fun s' => gprPreserved s₀ s' ∧ xorSplitX86_64.post s₀ s' := by
+    WP isa (xorSplitWith xor) s₀ fun s' => gprPreserved s₀ s' ∧ xorSplitX86_64.post s₀ s' := by
   rw [xorSplit_eq]
   refine prologue_ok hp fun s₁ h₁ hc => ?_
   exact WP.seq (WP.mono (loop_ok hp (Cof_ok hp) h₁ hc) fun s₂ ⟨t, ht, h₂⟩ => rest_ok hp ht h₂)

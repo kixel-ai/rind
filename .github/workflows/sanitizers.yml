@@ -27,6 +27,7 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm]
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     env:
       # Rust's own ASan runtime, not the system's: Ubuntu 24.04's takes no
       # lock across fork, so a forked test child can deadlock in its
@@ -52,7 +53,7 @@ jobs:
         with:
           toolchain: nightly
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest@0.9.149
 
@@ -76,6 +77,7 @@ jobs:
   # start no thread.
   tsan:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       RUSTFLAGS: -Zsanitizer=thread
       CARGO_UNSTABLE_BUILD_STD: std panic_abort
@@ -90,7 +92,7 @@ jobs:
           toolchain: nightly
           components: rust-src
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest@0.9.149
 

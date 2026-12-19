@@ -25,7 +25,6 @@ public import VerifiedGarbage.Proof.ChaCha20Poly1305.Scratch
 public import VerifiedGarbage.Proof.ChaCha20Poly1305.OpenToScratch
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.OutOfPlace
 import VerifiedGarbage.Proof.Framework.AArch64.StackArgScratch
-import VerifiedGarbage.Proof.Framework.AArch64.StackScratchWipe
 public import VerifiedGarbage.Proof.Framework.RelCT
 public import VerifiedGarbage.Impl.StackScratch.AArch64
 public import VerifiedGarbage.Proof.ChaCha20Poly1305.AArch64.Stitch.Bulk
@@ -48,7 +47,6 @@ meta import VerifiedGarbage.Proof.ChaCha20Poly1305.Scratch
 meta import VerifiedGarbage.Proof.ChaCha20Poly1305.OpenToScratch
 meta import VerifiedGarbage.Spec.ChaCha20Poly1305.OutOfPlace
 meta import VerifiedGarbage.Proof.Framework.AArch64.StackArgScratch
-meta import VerifiedGarbage.Proof.Framework.AArch64.StackScratchWipe
 meta import VerifiedGarbage.Proof.Framework.RelCT
 meta import VerifiedGarbage.Proof.ChaCha20Poly1305.AArch64.Correct
 meta import VerifiedGarbage.Impl.StackScratch.AArch64
@@ -652,7 +650,7 @@ structure PadPre (s : State) : Prop where
   win : ∀ r ∈ [sr s, br s], (⟨s.gpr .x27, 448⟩ : Region).Disjoint r
 
 /-- The registers `Mixed8.enter` saves, and where in the working space. -/
-abbrev gpSlots : List (Reg × Nat) := [(.x20, 256), (.x19, 264), (.x26, 272)]
+abbrev gpSlots : List (Reg × Nat) := [(.x20, 256), (.x19, 264), (.x26, 272), (.x30, 280)]
 
 theorem enter_eq : VG.Impl.ChaCha20.AArch64.Mixed8.enter =
     Spill.saveCode .x3 gpSlots ++ (([.addImm .x .x20 .x3 0] : List Instr) ++
@@ -680,7 +678,7 @@ theorem enter_ok (s : State)
   rw [enter_eq]
   refine Spill.save_ok (by decide) (fun p hp => ?_) ?_
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl <;> exact hb _ 8 (by decide)
+    rcases hp with rfl | rfl | rfl | rfl <;> exact hb _ 8 (by decide)
   let s₁ : State := { s with mem := Spill.saveMem s.mem (s.gpr .x3) s.gpr gpSlots }
   let a : State := s₁.write .x .x20 (s₁.gpr .x3 + BitVec.ofNat 64 0)
   apply WP.block_cons_iff.mpr
@@ -695,12 +693,12 @@ theorem enter_ok (s : State)
   obtain f₁ : Frame [⟨s.gpr .x3 + BitVec.ofNat 64 256, 32⟩] s.mem a.mem :=
     Spill.saveMem_frame (lo := 256) (n := 32) (fun p hp => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl | rfl <;> decide) (by decide) _ _ _
+      rcases hp with rfl | rfl | rfl | rfl <;> decide) (by decide) _ _ _
   obtain hsv : Spill.Saved (s.gpr .x3) s.gpr gpSlots u.mem :=
     (Spill.saveMem_saved (by decide) s.mem (s.gpr .x3) s.gpr).frame hf (fun p hp r hr => by
       simp only [List.mem_singleton] at hr; subst hr
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl | rfl <;>
+      rcases hp with rfl | rfl | rfl | rfl <;>
         exact Offset.disjoint _ (by decide) (by decide) (by decide))
   refine ⟨?_, fun r hr => ?_, by rw [hv]; rfl, by rw [hr]; rfl, by rw [hw]; rfl, by rw [hsp]; rfl,
     ?_, hsv, h8, h9⟩
@@ -734,7 +732,7 @@ theorem x3_off {s : State} (h : s.gpr .x3 = s.gpr .x0 + 64#64) (d : Nat) :
   rw [h, BitVec.add_assoc, ← BitVec.ofNat_add]
 
 theorem bulkPad_ok {R a : Nat} (s : State) (hp : PadPre s) (ha : Acc R a s) :
-    WP isa (bulkPad sve) s (Padded R a s) := by
+    WP isa (bulkPad sve) s fun u => Padded R a s u ∧ u.gpr .x30 = s.gpr .x30 := by
   obtain hx3 := x3_off hp.x3
   -- Regions, as offsets of the state.
   obtain hbr : br s = ⟨s.gpr .x0 + BitVec.ofNat 64 64, 320⟩ := by
@@ -853,12 +851,12 @@ theorem bulkPad_ok {R a : Nat} (s : State) (hp : PadPre s) (ha : Acc R a s) :
     he.saved.frame gfr fun p hp' r hr => by
       obtain hs : (⟨s.gpr .x3 + BitVec.ofNat 64 p.2, 8⟩ : Region).Sub (br s) := by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp'
-        rcases hp' with rfl | rfl | rfl <;> exact Offset.sub_base _ (by decide)
+        rcases hp' with rfl | rfl | rfl | rfl <;> exact Offset.sub_base _ (by decide)
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl
       · exact hp.st_b.symm.sub_left hs
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at hp'
-        rcases hp' with rfl | rfl | rfl <;> exact Offset.disjoint_base _ (by decide) (by decide)
+        rcases hp' with rfl | rfl | rfl | rfl <;> exact Offset.disjoint_base _ (by decide) (by decide)
       · exact hp.d_b.symm.sub_left hs
   have hvr (d : Nat) (hd : d = 128 ∨ d = 144) :
       g.mem.read (s.gpr .x3 + BitVec.ofNat 64 d) 16 = e.mem.read (s.gpr .x3 + BitVec.ofNat 64 d) 16 := by
@@ -885,9 +883,10 @@ theorem bulkPad_ok {R a : Nat} (s : State) (hp : PadPre s) (ha : Acc R a s) :
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hp'
     have := hin
     rw [g3, ← wrd, ← wwr] at this
-    rcases hp' with rfl | rfl | rfl <;> exact this _ 8 (by decide)
-  have u_of (r : Reg) (h20 : r ≠ .x20) (h19 : r ≠ .x19) (h26 : r ≠ .x26) : u.gpr r = g.gpr r := by
-    rw [hu.other r (by simp [h20, h19, h26]), wg]
+    rcases hp' with rfl | rfl | rfl | rfl <;> exact this _ 8 (by decide)
+  have u_of (r : Reg) (h20 : r ≠ .x20) (h19 : r ≠ .x19) (h26 : r ≠ .x26)
+      (h30 : r ≠ .x30) : u.gpr r = g.gpr r := by
+    rw [hu.other r (by simp [h20, h19, h26, h30]), wg]
   obtain um : u.mem = g.mem := by rw [hu.mem, wm]
   obtain hdis_enter : ∀ (R : Region), R.Disjoint (br s) → ∀ r ∈ enterR s, R.Disjoint r :=
     fun R hR r hr => hR.sub_right (henter r hr)
@@ -897,20 +896,20 @@ theorem bulkPad_ok {R a : Nat} (s : State) (hp : PadPre s) (ha : Acc R a s) :
   obtain hsrcg : source (rebase e g) = source s := by
     simp only [source, rebase_mem, rebase_of (show Reg.x0 ∉ accRegs by decide)]
     exact hsrc
-  refine ⟨by rw [u_of _ (by decide) (by decide) (by decide), g0],
-    by rw [u_of _ (by decide) (by decide) (by decide), g1],
-    by rw [u_of _ (by decide) (by decide) (by decide), g2],
-    by rw [u_of _ (by decide) (by decide) (by decide), g3], fun r hr hna => ?_,
+  refine ⟨⟨by rw [u_of _ (by decide) (by decide) (by decide) (by decide), g0],
+    by rw [u_of _ (by decide) (by decide) (by decide) (by decide), g1],
+    by rw [u_of _ (by decide) (by decide) (by decide) (by decide), g2],
+    by rw [u_of _ (by decide) (by decide) (by decide) (by decide), g3], fun r hr hna => ?_,
     by rw [hu.v, w8], by rw [hu.v, w9], by rw [hu.rd, wrd, grd], by rw [hu.wr, wwr, gwr],
-    by rw [hu.sp, wsp, hg.sp, rebase_sp, he.sp], ?_, fun k hk => ?_, ?_, ?_⟩
+    by rw [hu.sp, wsp, hg.sp, rebase_sp, he.sp], ?_, fun k hk => ?_, ?_, ?_⟩, hu.gpr (.x30, 280) (by simp)⟩
   · by_cases h20 : r = .x20
     · subst h20; exact hu.gpr (.x20, 256) (by simp)
     by_cases h19 : r = .x19
     · subst h19; exact hu.gpr (.x19, 264) (by simp)
     by_cases h26 : r = .x26
     · subst h26; exact hu.gpr (.x26, 272) (by simp)
-    rw [u_of r h20 h19 h26, hg.cs r hr h19 h26, rebase_of hna, he.gpr r h20]
-  · simp only [source, um, u_of _ (show Reg.x0 ≠ .x20 by decide) (by decide) (by decide), g0]
+    rw [u_of r h20 h19 h26 (by rintro rfl; exact hna (by decide)), hg.cs r hr h19 h26, rebase_of hna, he.gpr r h20]
+  · simp only [source, um, u_of _ (show Reg.x0 ≠ .x20 by decide) (by decide) (by decide) (by decide), g0]
     have hcn := hg.cnt
     simp only [source, rebase_mem, rebase_of (show Reg.x0 ∉ accRegs by decide), g0, e0] at hcn
     rw [hcn]
@@ -935,8 +934,8 @@ theorem bulkPad_ok {R a : Nat} (s : State) (hp : PadPre s) (ha : Acc R a s) :
       hwe 256 192 (by decide), ← Poly1305.bytesAt_add] at hga
     refine hga.frame (fun r hr => ?_) (fun d _ => ?_)
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl <;> exact u_of _ (by decide) (by decide) (by decide)
-    · simp only [Poly.rword, um, u_of _ (show Reg.x0 ≠ .x20 by decide) (by decide) (by decide)]
+      rcases hr with rfl | rfl | rfl <;> exact u_of _ (by decide) (by decide) (by decide) (by decide)
+    · simp only [Poly.rword, um, u_of _ (show Reg.x0 ≠ .x20 by decide) (by decide) (by decide) (by decide)]
 
 end VG.Proof.ChaCha20Poly1305.AArch64.Stitch
 
@@ -980,7 +979,7 @@ theorem zero_ok {s₀ s : State} (hp : APre e s₀) (hx21 : s.gpr .x21 = cx s₀
       ZeroedAt (cx s₀) 704 36 s.mem s'.mem ∧
       ∀ r ∈ preservedV, (s'.v r).extractLsb' 0 64 = (s.v r).extractLsb' 0 64 := by
   obtain hv0 : ∀ r ∈ preservedV, r ≠ .v0 := by decide
-  refine WP.mono (zeroAt_ok (b := 704) (J := 36) (by decide) (by decide) hx21 fun a ha => by
+  refine WP.mono (zeroAt_ok (b := 704) (J := 36) (by decide) (by decide) (by rfl) hx21 fun a ha => by
     rw [hwr]; exact hp.in_ctx (a := 704 + a) (by omega_arith)) fun s' ⟨g, rd, wr, sp, v, z⟩ =>
       ⟨Kept.of (fun r _ => by rw [g]) sp rd wr (z.frame (by decide)), z,
         fun r hr => by rw [v r (hv0 r hr)]⟩
@@ -1142,10 +1141,64 @@ theorem out_ok {s₀ : State} (hp : APre e s₀) {s : State} (hx0 : s.gpr .x0 = 
       g₂ r (fun h => hr (by subst h; simp)) (fun h => hr (by subst h; simp))]
 
 theorem bulkPad_otherV (sve : Bool) :
-    (Stitch.bulkPad sve).allInstrs VG.Proof.ChaCha20.AArch64.Rows6.keepsOtherV = true := by
+    (Stitch.bulkPad sve).allInstrs keepsOtherLow = true := by
   cases sve
   · show Stitch.bulkPadNeon.allInstrs _ = true; lit_decide
   · show Stitch.bulkPadSve.allInstrs _ = true; lit_decide
+
+/-- `PadPre` holds where a call's code starts. -/
+theorem padPre_callEntry {w : State} (h : Stitch.PadPre w) : Stitch.PadPre w.callEntry := by
+  have g (r : Reg) (hr : r ∉ linkRegs) : w.callEntry.gpr r = w.gpr r := State.callEntry_gpr w hr
+  obtain ⟨x0, x1, x3, x27⟩ : w.callEntry.gpr .x0 = w.gpr .x0 ∧ w.callEntry.gpr .x1 = w.gpr .x1 ∧
+      w.callEntry.gpr .x3 = w.gpr .x3 ∧ w.callEntry.gpr .x27 = w.gpr .x27 :=
+    ⟨g _ (by decide), g _ (by decide), g _ (by decide), g _ (by decide)⟩
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁⟩ := h
+  simp only [VG.Proof.ChaCha20.AArch64.Mixed8.sr, VG.Proof.ChaCha20.AArch64.Mixed8.br,
+    VG.Proof.ChaCha20.AArch64.Mixed8.dr] at h₆ h₇ h₈ h₁₁
+  constructor <;> simp only [VG.Proof.ChaCha20.AArch64.Mixed8.sr, VG.Proof.ChaCha20.AArch64.Mixed8.br,
+    VG.Proof.ChaCha20.AArch64.Mixed8.dr, x0, x1, x3, x27, State.callEntry_rd, State.callEntry_wr] <;> with_reducible assumption
+
+/-- `Padded` from a state before a call. -/
+theorem padded_link {R a : Nat} {w u : State} (h : Stitch.Padded R a w.callEntry u) :
+    Stitch.Padded R a w u := by
+  have g (r : Reg) (hr : r ∉ linkRegs) : w.callEntry.gpr r = w.gpr r := State.callEntry_gpr w hr
+  obtain ⟨x0, x1, x3, x27⟩ : w.callEntry.gpr .x0 = w.gpr .x0 ∧ w.callEntry.gpr .x1 = w.gpr .x1 ∧
+      w.callEntry.gpr .x3 = w.gpr .x3 ∧ w.callEntry.gpr .x27 = w.gpr .x27 :=
+    ⟨g _ (by decide), g _ (by decide), g _ (by decide), g _ (by decide)⟩
+  have hs : VG.Proof.ChaCha20.AArch64.Mixed8.source w.callEntry = VG.Proof.ChaCha20.AArch64.Mixed8.source w := by
+    simp only [VG.Proof.ChaCha20.AArch64.Mixed8.source, x0, State.callEntry_mem]
+  exact {
+    x0 := h.x0.trans x0
+    x1 := h.x1.trans x1
+    x2 := h.x2.trans (g _ (by decide))
+    x3 := h.x3.trans x3
+    cs := fun r hr hn => (h.cs r hr hn).trans
+      (g r (preserved_not_link r hr (by rintro rfl; exact hn (by decide))))
+    v8 := h.v8
+    v9 := h.v9
+    rd := h.rd
+    wr := h.wr
+    sp := h.sp
+    cnt := by rw [h.cnt, hs]
+    data := by have e := h.data; rw [hs] at e; simp only [x1, State.callEntry_mem] at e; exact e
+    frame := by
+      have e := h.frame
+      simp only [VG.Proof.ChaCha20.AArch64.Mixed8.sr, VG.Proof.ChaCha20.AArch64.Mixed8.br,
+        VG.Proof.ChaCha20.AArch64.Mixed8.dr, x0, x1, x3, State.callEntry_mem] at e ⊢
+      exact e
+    acc := by
+      have e := h.acc
+      simp only [x27, State.callEntry_mem] at e
+      exact e }
+
+/-- `bulkPad_ok` of the call, with the vector registers it keeps. -/
+theorem bulkPadCall_ok {sve : Bool} {R a : Nat} {w : State} (hp : Stitch.PadPre w) (ha : Stitch.Acc R a w) :
+    WP isa (Stitch.bulkPadCall sve) w fun u => Stitch.Padded R a w u ∧
+      ∀ r ∈ preservedV, r ≠ .v8 → r ≠ .v9 → (u.v r).extractLsb' 0 64 = (w.v r).extractLsb' 0 64 := by
+  obtain ⟨t, u, run, ⟨⟨hu, lr⟩, hv⟩⟩ := WP.otherV (Stitch.bulkPad_ok (sve := sve) w.callEntry (padPre_callEntry hp)
+    (ha.of (fun r hr => State.callEntry_gpr w (by revert r; decide)) rfl)) (bulkPad_otherV sve)
+  exact ⟨_, u, Exec.call (call_callEntry w) run (by simp only [isa, VG.AArch64.ret, lr, ↓reduceIte]),
+    padded_link hu, hv⟩
 
 /-- `bulkPad`'s precondition, after `args` and `polyIn`. -/
 theorem padPre_of {s₀ s : State} (hp : APre false s₀) (h449 : 449 ≤ L s₀) (h511 : L s₀ ≤ 511)
@@ -1198,7 +1251,7 @@ theorem crypt_ok (sve : Bool) {s₀ : State} (hp : APre false s₀) (h449 : 449 
     (hst : stateAt s.mem (off (cx s₀) 64) = initState (K s₀) 0 (N s₀))
     {key msg : List Byte} (hr : Repr s.mem (off (cx s₀) 448) key msg)
     {rest : Prog isa} {Q : State → Prop} (k : ∀ u, Crypted s₀ s key msg u → WP isa rest u Q) :
-    WP isa (.seq (.block (zero ++ args ++ polyIn ++ [mov .x27 .x2, .add .x .x2 .x2 .x28])) (.seq (Stitch.bulkPad sve)
+    WP isa (.seq (.block (zero ++ args ++ polyIn ++ [mov .x27 .x2, .add .x .x2 .x2 .x28])) (.seq (Stitch.bulkPadCall sve)
       (.seq (.block (out ++ recover)) rest))) s Q := by
   obtain hL' : L s₀ ≤ 2 ^ 64 := Nat.le_of_lt (s₀.gpr .x5).isLt
   refine WP.seq (WP.block_append (WP.block_append (WP.block_append (WP.mono (zero_ok hp h.x21 h.wr)
@@ -1235,7 +1288,7 @@ theorem crypt_ok (sve : Bool) {s₀ : State} (hp : APre false s₀) (h449 : 449 
   obtain pre : Stitch.PadPre s₆ := padPre_of hp h449 h511 x0₆ x1₆ x27₆ x3₆ (rd₆.trans i₅.rd)
     (wr₆.trans i₅.wr)
   -- The chunk.
-  refine WP.seq ((WP.otherV (Stitch.bulkPad_ok (sve := sve) s₆ pre ha) (bulkPad_otherV sve)).mono
+  refine WP.seq ((bulkPadCall_ok (sve := sve) pre ha).mono
     fun s₇ ⟨hB, ov₇⟩ => ?_)
   -- `polyOut` and `recover`.
   obtain x27₇ : s₇.gpr .x27 = dp s₀ := by rw [hB.cs _ (by decide) (by decide), x27₆]
@@ -1377,11 +1430,11 @@ theorem crypt_ok (sve : Bool) {s₀ : State} (hp : APre false s₀) (h449 : 449 
         simp only [List.mem_singleton] at hr; subst hr; exact data_ctx hp (by lit_omega)) (by omega_arith),
       prefix_frame k₄.frame (fun r hr => by
         simp only [List.mem_singleton] at hr; subst hr; exact data_ctx hp (by lit_omega)) (by omega_arith)]
-  · have e7 : s₇.v r = s₆.v r := by
+  · have e7 : (s₇.v r).extractLsb' 0 64 = (s₆.v r).extractLsb' 0 64 := by
       by_cases h8 : r = .v8
-      · subst h8; exact hB.v8
+      · subst h8; rw [hB.v8]
       by_cases h9 : r = .v9
-      · subst h9; exact hB.v9
+      · subst h9; rw [hB.v9]
       exact ov₇ r hr h8 h9
     rw [v₉ r hr, vv₈, e7, v₆]
     exact (v₅ r hr).trans (v₄ r hr)
@@ -1545,8 +1598,8 @@ last argument (`sealScratchContract`, `openZeroScratchContract`,
 `openToScratchContract`), and then of the functions, which allocate it in a
 frame of 1280 bytes (`seal`) or 1312 (`open` and `open_to`, which also save
 the destination, `len` and our caller's `x28` after the context) on the stack
-and wipe its first 768 after the code (`Verified.stackScratchWiped`,
-`Verified.stackArgScratchWipedPre`). `open`'s and `open_to`'s code is proven
+(`Verified.stackScratch`, `Verified.stackArgScratch`); their cleanup zeroes it
+(`Impl.Scrub.AArch64.scrubAll`). `open`'s and `open_to`'s code is proven
 with permission to write only the destination, the context and those 32
 bytes, which their working space covers (`RegionModel.verified_narrowTo`).
 
@@ -1627,17 +1680,15 @@ theorem sealMainCode_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
   · split
     · refine WP.seq (WP.mono (OpenKey.routeKey_ok v.callee.sve true s₁) fun s₂ ⟨ag₂, x9₂, x10₂⟩ => ?_)
       obtain hp₂ := Short.APre.agree ag₂ hp₁
-      refine WP.ite (decide (Short.inRoute v.callee.sve true (L s₁))) (Short.route_eval x9₂)
-        (fun h => ?_) (fun _ => ?_)
-      rotate_left
-      · have hL₂ : L s₂ = L s₁ := by rw [L, L, ag₂.gpr .x5 (by decide) (by decide)]
-        refine WP.iteCold_iff.mpr (WP.ite (decide (keyLo v.callee.sve true ≤ L s₁ ∧ L s₁ ≤ 704))
-          (OpenKey.key_eval x10₂) (fun hk => ?_) (fun _ => ?_))
-        · have hk' := of_decide_eq_true hk
-          obtain h513 : 513 ≤ keyLo v.callee.sve true := by cases v.callee.sve <;> decide
-          exact WP.mono (SealKey.sealMain_ok v hp₂ (by omega_using [hL₂, hk', h513]) (by omega_using [hL₂, hk']))
-            fun _ h => Short.MainS.agree ag (Short.MainS.agree ag₂ h)
-        · exact WP.mono (sealStitchedMain_ok v hp₂) fun _ h => Short.MainS.agree ag (Short.MainS.agree ag₂ h)
+      have hL₂ : L s₂ = L s₁ := by rw [L, L, ag₂.gpr .x5 (by decide) (by decide)]
+      refine WP.iteCold_iff.mpr (WP.ite (decide (keyLo v.callee.sve true ≤ L s₁ ∧ L s₁ ≤ 704))
+        (OpenKey.key_eval x10₂) (fun hk => ?_) (fun _ => ?_))
+      · have hk' := of_decide_eq_true hk
+        obtain h513 : 513 ≤ keyLo v.callee.sve true := by cases v.callee.sve <;> decide
+        exact WP.mono (SealKey.sealMain_ok v hp₂ (by omega_using [hL₂, hk', h513]) (by omega_using [hL₂, hk']))
+          fun _ h => Short.MainS.agree ag (Short.MainS.agree ag₂ h)
+      refine WP.seq (WP.mono (Q := SealTo s₂) (WP.ite (decide (Short.inRoute v.callee.sve true (L s₁)))
+        (Short.route_eval x9₂) (fun h => ?_) (fun _ => sealStitchedHead_ok hp₂)) fun w h => ?_)
       · have hr := of_decide_eq_true h
         obtain hL : 512 ≤ L s₂ := by
           obtain hlo : 256 ≤ wideLo v.callee.sve true := by cases v.callee.sve <;> decide
@@ -1648,7 +1699,8 @@ theorem sealMainCode_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
           obtain e2 := ag₂.gpr .x5 (by decide) (by decide)
           simp only [L, e1, e2] at hr hn' ⊢
           omega_using [hlo, hs, hn', hr]
-        exact WP.mono (sealWideMain_ok v hp₂ hL) fun _ h => Short.MainS.agree ag (Short.MainS.agree ag₂ h)
+        exact sealWideHead_ok v hp₂ hL
+      · exact WP.mono (sealLong_ok v hp₂ h) fun _ h => Short.MainS.agree ag (Short.MainS.agree ag₂ h)
     · exact WP.mono (sealMain_ok v hp₁) fun _ h => Short.MainS.agree ag h
 
 theorem openMainCode_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp : APre false s₀) :
@@ -1668,17 +1720,15 @@ theorem openMainCode_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
   · split
     · refine WP.seq (WP.mono (OpenKey.routeKey_ok v.callee.sve false s₁) fun s₂ ⟨ag₂, x9₂, x10₂⟩ => ?_)
       obtain hp₂ := Short.APre.agree ag₂ hp₁
-      refine WP.ite (decide (Short.inRoute v.callee.sve false (L s₁))) (Short.route_eval x9₂)
-        (fun h => ?_) (fun _ => ?_)
-      rotate_left
-      · have hL₂ : L s₂ = L s₁ := by rw [L, L, ag₂.gpr .x5 (by decide) (by decide)]
-        refine WP.iteCold_iff.mpr (WP.ite (decide (keyLo v.callee.sve false ≤ L s₁ ∧ L s₁ ≤ 704)) (OpenKey.key_eval x10₂)
-          (fun hk => ?_) (fun _ => ?_))
-        · have hk' := of_decide_eq_true hk
-          obtain h513 : 513 ≤ keyLo v.callee.sve false := by cases v.callee.sve <;> decide
-          exact WP.mono (OpenKey.openMain_ok v hp₂ (by omega_using [hL₂, hk', h513]) (by omega_using [hL₂, hk']))
-            fun _ h => Short.MainO.agree ag (Short.MainO.agree ag₂ h)
-        · exact WP.mono (openStitchedMain_ok v hp₂) fun _ h => Short.MainO.agree ag (Short.MainO.agree ag₂ h)
+      have hL₂ : L s₂ = L s₁ := by rw [L, L, ag₂.gpr .x5 (by decide) (by decide)]
+      refine WP.iteCold_iff.mpr (WP.ite (decide (keyLo v.callee.sve false ≤ L s₁ ∧ L s₁ ≤ 704)) (OpenKey.key_eval x10₂)
+        (fun hk => ?_) (fun _ => ?_))
+      · have hk' := of_decide_eq_true hk
+        obtain h513 : 513 ≤ keyLo v.callee.sve false := by cases v.callee.sve <;> decide
+        exact WP.mono (OpenKey.openMain_ok v hp₂ (by omega_using [hL₂, hk', h513]) (by omega_using [hL₂, hk']))
+          fun _ h => Short.MainO.agree ag (Short.MainO.agree ag₂ h)
+      refine WP.seq (WP.mono (Q := OpenTo s₂) (WP.ite (decide (Short.inRoute v.callee.sve false (L s₁)))
+        (Short.route_eval x9₂) (fun h => ?_) (fun _ => openStitchedHead_ok hp₂)) fun w h => ?_)
       · have hr := of_decide_eq_true h
         obtain hL : 512 ≤ L s₂ := by
           obtain hlo : 256 ≤ wideLo v.callee.sve false := by cases v.callee.sve <;> decide
@@ -1689,7 +1739,8 @@ theorem openMainCode_ok (v : Proof.ChaCha20.AArch64.XorImpl) {s₀ : State} (hp 
           obtain e2 := ag₂.gpr .x5 (by decide) (by decide)
           simp only [L, e1, e2] at hr hn' ⊢
           omega_using [hlo, hs, hn', hr]
-        exact WP.mono (openWideMain_ok v hp₂ hL) fun _ h => Short.MainO.agree ag (Short.MainO.agree ag₂ h)
+        exact openWideHead_ok v hp₂ hL
+      · exact WP.mono (openLong_ok v hp₂ h) fun _ h => Short.MainO.agree ag (Short.MainO.agree ag₂ h)
     · exact WP.mono (openMain_ok v hp₁) fun _ h => Short.MainO.agree ag h
 
 theorem seal_ok (v : Proof.ChaCha20.AArch64.XorImpl) (s : State) (hs : sealAArch64.pre s) :
@@ -2117,7 +2168,7 @@ private theorem openRestore_ok (s : State) : WP isa (.block openRestore) s fun t
   refine ⟨tr, t, he, m, sp, funext (fun r => Exec.vec ?_ he), ?_, fun r hr => other r (by simpa using hr)⟩
   · intro i hi
     simp only [umovOf, List.map_cons, List.map_nil, instrs, List.mem_singleton] at hi
-    subst hi; simp only [vdstOf, reduceCtorEq, ne_eq, not_false_eq_true]
+    subst hi; rfl
   · simpa only [laneOf, Nat.mul_one] using lane (.x30, .v15, 1) (by simp)
 
 /-- The outlined body, with the return address kept in the unused upper
@@ -2784,12 +2835,12 @@ theorem sealFrameSat_pre : ∃ s, (Spec.ChaCha20Poly1305.sealContract AArch64.ab
 
 theorem seal_framed (v : Proof.ChaCha20.AArch64.XorImpl) :
     Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratchWiped 1280 .x7 96 (sealCode v.callee v.stitched))
+      (Impl.StackScratch.AArch64.withStackScratch 1280 .x7 (sealCode v.callee v.stitched))
       (Spec.ChaCha20Poly1305.sealContract AArch64.abi 1280) :=
-  AArch64.Verified.stackScratchWiped (sig := Spec.ChaCha20Poly1305.sealSig) (nm := "work") (e := .u64)
+  AArch64.Verified.stackScratch (sig := Spec.ChaCha20Poly1305.sealSig) (nm := "work") (e := .u64)
     (n := 160) (post := Spec.ChaCha20Poly1305.sealPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
-    (bytes := 1280) (words := 96) (seal_verified v) (by decide) (by decide) (by decide)
-    (sealPost_out _) sealFrameSat_pre
+    (bytes := 1280) (seal_verified v) (by decide) (by decide)
+    (fun vs m m₁ m₂ r hl _ => sealPost_out _ vs m m₁ m₂ r hl) sealFrameSat_pre
 
 /-- A state satisfying `open`'s precondition, without the working space. -/
 def openFrameSat : State := { openSat with wr := [⟨0x2100, 0⟩] }
@@ -2801,13 +2852,13 @@ theorem openFrameSat_pre : ∃ s, (Spec.ChaCha20Poly1305.openZeroContract AArch6
 
 theorem open_framed (v : Proof.ChaCha20.AArch64.XorImpl) :
     Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratchWiped 1312 .x7 96 (openInPlace v.callee v.stitched))
+      (Impl.StackScratch.AArch64.withStackScratch 1312 .x7 (openInPlace v.callee v.stitched))
       (Spec.ChaCha20Poly1305.openZeroContract AArch64.abi 1312) :=
-  AArch64.Verified.stackScratchWiped (sig := Spec.ChaCha20Poly1305.openSig) (nm := "work") (e := .u64)
+  AArch64.Verified.stackScratch (sig := Spec.ChaCha20Poly1305.openSig) (nm := "work") (e := .u64)
     (n := 164) (post := Spec.ChaCha20Poly1305.openZeroPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
     (leak := some (Spec.ChaCha20Poly1305.openLeak AArch64.abi.ptrBits))
-    (bytes := 1312) (words := 96) (open_verified v) (by decide) (by decide) (by decide)
-    (openZeroPost_out _) openFrameSat_pre
+    (bytes := 1312) (open_verified v) (by decide) (by decide)
+    (fun vs m m₁ m₂ r hl _ => openZeroPost_out _ vs m m₁ m₂ r hl) openFrameSat_pre
 
 /-- A state satisfying `open_to`'s precondition, without the working space:
 the stack argument `tag` (`0x3000`) at `0x9000`. -/
@@ -2826,13 +2877,13 @@ theorem openToFrameSat_pre : ∃ s, (Spec.ChaCha20Poly1305.openToContract AArch6
 
 theorem openTo_framed (v : Proof.ChaCha20.AArch64.XorImpl) :
     Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackArgScratchWiped 1328 1 96 (openTo v.callee v.stitched))
+      (Impl.StackScratch.AArch64.withStackArgScratch 1328 1 (openTo v.callee v.stitched))
       (Spec.ChaCha20Poly1305.openToContract AArch64.abi 1328) :=
-  AArch64.Verified.stackArgScratchWipedPre (sig := Spec.ChaCha20Poly1305.openToSig) (nm := "work")
+  AArch64.Verified.stackArgScratch (sig := Spec.ChaCha20Poly1305.openToSig) (nm := "work")
     (e := .u64) (n := 164) (pre := Spec.ChaCha20Poly1305.openToPre AArch64.abi.ptrBits)
     (post := Spec.ChaCha20Poly1305.openToPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
     (leak := some (Spec.ChaCha20Poly1305.openToLeak AArch64.abi.ptrBits))
-    (bytes := 1328) (words := 96) (openTo_verified v) (by decide) (by decide) (by decide)
+    (bytes := 1328) (openTo_verified v) (by decide) (by decide)
     (openToPre_local _) (openToPost_local _) (openToPost_out _) openToFrameSat_pre
     (hleak := openToLeak_local _)
 

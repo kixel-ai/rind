@@ -42,7 +42,7 @@ open VG VG.AArch64 VG.Impl.Sha3.AArch64
 /-! ## The registers along a run -/
 
 /-- Instruction `i` writes none of the registers `L` gives. -/
-def NoVW (L : List (String × VReg)) (i : Instr) : Prop := ∀ p ∈ L, vdstOf i ≠ some p.2
+def NoVW (L : List (String × VReg)) (i : Instr) : Prop := ∀ p ∈ L, vclobbers i p.2 = false
 
 /-- Each register `L` gives holds, in its low 64 bits, the address of the
 function `L` pairs it with. -/
@@ -587,7 +587,7 @@ theorem Verified.viaDAt {L : List (String × VReg)} {c : Prog isa} {k : Contract
 /-- `Verified.viaDAt` of one function, by `d8`. -/
 theorem Verified.viaD8At {n : String} {c : Prog isa} {k : Contract isa}
     (h : Verified target c k) (hc : Code.icallFree c = true)
-    (hv : ∀ i ∈ instrs c, vdstOf i ≠ some .v8) (hsat : ∃ s, (Contract.d8 n k).pre s) :
+    (hv : ∀ i ∈ instrs c, vclobbers i .v8 = false) (hsat : ∃ s, (Contract.d8 n k).pre s) :
     Verified target (Code.viaD8At n c) (Contract.d8 n k) := by
   obtain ⟨hok, hct, hs⟩ := Verified.viaDAt (L := [(n, .v8)]) h hc
     (fun i hi p hp => by rw [List.mem_singleton.mp hp]; exact hv i hi)
@@ -663,14 +663,6 @@ theorem depth_viaDAt (L : List (String × VReg)) (c : Prog isa) :
 theorem depth_viaD8At (n : String) (c : Prog isa) : (Code.viaD8At n c).aarch64Depth = c.aarch64Depth :=
   depth_viaDAt _ c
 
-theorem noCalls_viaDAt (L : List (String × VReg)) (c : Prog isa) :
-    (Code.viaDAt L c).noCalls = c.noCalls := by
-  induction c with
-  | call m b ih =>
-    simp only [Code.viaDAt]
-    split <;> rfl
-  | _ => simp only [Code.viaDAt, Code.noCalls, *]
-
 theorem inames_viaDAt {L : List (String × VReg)} {c : Prog isa} (hc : Code.icallFree c = true) :
     ∀ m ∈ AArch64.Scrub.inames (Code.viaDAt L c), m ∈ L.map (·.1) := by
   induction c with
@@ -727,18 +719,18 @@ open VG.AArch64.Scrub VG.Impl.Scrub.AArch64 in
 /-- Code the cleanup clearing `⟨allGprs, allVecs, []⟩` is for calls nothing
 indirectly and writes no `v8`, which that cleanup leaves. -/
 theorem of_side {F : Prog isa} {W rb : Nat} (hs : scrubSide F W rb ⟨allGprs, allVecs, []⟩ [] = true)
-    (hW : 0 < W) : Code.icallFree F = true ∧ ∀ i ∈ instrs F, vdstOf i ≠ some .v8 := by
+    (hW : 0 < W) : Code.icallFree F = true ∧ ∀ i ∈ instrs F, vclobbers i .v8 = false := by
   simp only [scrubSide, Nat.pos_iff_ne_zero.mp hW, ↓reduceIte, Bool.and_eq_true] at hs
   obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, -⟩, ht⟩, -⟩, -⟩, hi⟩, -⟩ := hs
-  refine ⟨icallFree_of_inames ?_, fun i hi' hv => ?_⟩
+  refine ⟨icallFree_of_inames ?_, fun i hi' => ?_⟩
   · unfold tablesCall at ht
     cases hn : inames F with
     | nil => rfl
     | cons m ms => rw [hn, List.all_cons] at ht; simp [tableFns] at ht
   · rw [Code.allInstrs_eq, List.all_eq_true] at hi
     have := hi i hi'
-    simp only [sideI_eq, vkeeps, hv, Bool.and_eq_true] at this
-    exact absurd this.2 (by decide)
+    simp only [sideI_eq, vkeeps_ofList, Bool.and_eq_true, List.all_eq_true] at this
+    simpa using this.2 .v8 (by decide)
 
 open VG.AArch64.Scrub VG.Impl.Scrub.AArch64 in
 /-- `scrubSide` of a function that calls `F`, made to call `n` by `d8`, by

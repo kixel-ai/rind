@@ -1,8 +1,9 @@
 module
 public import Rind.Curve448
 public import Rind.Bytes
-public import Rind.X86_64.Curve448.Funs
+public import Rind.X86_64.P448.Funs
 @[expose] public section
+open rind.x86_64.p448
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

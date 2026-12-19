@@ -1,0 +1,105 @@
+module
+public import Rind.Aarch64.RindSail
+public import RindIsa.Proven
+public import Rind.Aarch64.MlDsaCt
+public import Rind.Aarch64.Sha256ScalarAsm
+public import Rind.Aarch64.VpaesSail
+import all ArmPilot.Scope
+
+/-!
+# Proven AArch64 routines in Sail
+
+Every call-free function in rind's AArch64 registry (`Rind.AArch64.proven`),
+and every inline block (`provenBlocks`), uses only instructions
+refined against Sail. A placement certificate (`Layout`) for its image then
+lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
+`.constant` lifts any model constant-time theorem about it to identical Sail
+fetches and data addresses. Functions continue through the RET they end in.
+`sha256Scalar` and `mlDsaPointwise` show the composition.
+
+Still open: the VPAES functions that call helpers need per-stream runs.
+-/
+
+@[expose] public section
+namespace ArmPilot.Routine
+open VG Rind.AArch64
+
+/-- Every call-free registered function uses only supported words. -/
+theorem proven_supported : proven.all (fun x => !callFree x.prog || supportedCode x.prog) := by
+  decide +kernel
+
+/-- The functions still outside the lift are exactly VPAES's callers. -/
+example : (proven.filter (!callFree ·.prog)).map (·.path) =
+    ["rind::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key",
+     "rind::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key",
+     "rind::low::aarch64::vpaes_armv8::vpaes_schedule_core",
+     "rind::low::aarch64::vpaes_armv8::vpaes_ctr32_encrypt_blocks",
+     "rind::low::aarch64::vpaes_armv8::vpaes_cbc_encrypt",
+     "rind::low::aarch64::vpaes_armv8::vpaes_encrypt",
+     "rind::low::aarch64::vpaes_armv8::vpaes_decrypt"] := by
+  decide +kernel
+
+/-- Every registered block is call-free. -/
+theorem provenBlocks_callFree : provenBlocks.all (callFree ·.2) := by decide +kernel
+
+/-- Every registered block uses only instructions refined against Sail. -/
+theorem provenBlocks_supported : provenBlocks.all (supportedCode ·.2) := by
+  decide +kernel
+
+variable {im : Image} {p r : Addr}
+
+/-- The RET a lifted function ends in. -/
+abbrev Ret (im : Image) (r : Addr) : Prop := im.fetch r = some (.ofNat 32 AArch64.retWord)
+
+theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
+    (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
+    (ret : Ret im r) :
+    Returned im x.prog p Pre := by
+  have ok := List.all_eq_true.mp proven_supported x hx
+  simp only [flat, Bool.not_true, Bool.false_or] at ok
+  exact (layout.lifted ok flat).returned preserve ret
+
+theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)
+    (layout : Layout im x.2 p r) : Lifted im x.2 p r :=
+  layout.lifted (List.all_eq_true.mp provenBlocks_supported x hx)
+    (List.all_eq_true.mp provenBlocks_callFree x hx)
+
+private theorem sha256Scalar_preservesX30 :
+    PreservesX30 Sha256Scalar.prog rind.aarch64.sha256Scalar.Pre := by
+    intro s t u pre run
+    obtain ⟨v, correct, post⟩ := rind.aarch64.sha256Scalar.correct s pre
+    rw [(run.det correct).2]
+    exact post.abi.1 .x30 (by decide)
+
+theorem sha256Scalar_returned (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
+    Returned im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre :=
+  (layout.lifted (by decide +kernel) (by decide +kernel)).returned sha256Scalar_preservesX30 ret
+
+theorem sha256Scalar (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
+    ReturnedConstant im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre rind.aarch64.sha256hw.Pub :=
+  (sha256Scalar_returned layout ret).constant rind.aarch64.sha256Scalar.constant_time
+
+theorem mlDsaPointwise (n : Nat) (h : n = 4 ∨ n = 5 ∨ n = 7) (layout : Layout im (MlDsa.pointwiseAcc n) p r) :
+    LiftedConstant im (MlDsa.pointwiseAcc n) p r (fun _ => True) rind.aarch64.MlDsaCt.PointwisePublic := by
+  rcases h with rfl | rfl | rfl
+  · exact (layout.lifted (by decide +kernel) (by decide +kernel)).constant
+      rind.aarch64.MlDsaCt.pointwise_acc_l4_ct
+  · exact (layout.lifted (by decide +kernel) (by decide +kernel)).constant
+      rind.aarch64.MlDsaCt.pointwise_acc_l5_ct
+  · exact (layout.lifted (by decide +kernel) (by decide +kernel)).constant
+      rind.aarch64.MlDsaCt.pointwise_acc_l7_ct
+
+/-! The one-block VPAES wrappers now expose the checked model link-register
+preservation consumed by their linked Sail execution theorem. -/
+theorem vpaesBlockPreservesX30 (dec : Bool) (alg : rind.vale.Algorithm)
+    (ks : List rind.vale.Quad32) :
+    PreservesX30 (rind.aarch64.vpaes.blockCode dec)
+      (fun s => rind.aarch64.vpaes.BlockPre dec alg ks s) :=
+  rind.aarch64.vpaes.block_preserves_x30 dec alg ks
+
+end ArmPilot.Routine
+
+/-! Keep the axiom boundary explicit for the VPAES block lift. -/
+/-- info: 'ArmPilot.Routine.vpaesBlockPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesBlockPreservesX30

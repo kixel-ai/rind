@@ -4,6 +4,8 @@ public import VerifiedGarbage.Proof.Ffdh.Lead
 public import VerifiedGarbage.Proof.Ffdh.AArch64.Front
 public import VerifiedGarbage.Proof.Bignum.AArch64.CrtCTDefs
 import VerifiedGarbage.Proof.Bignum.AArch64.CrtChecks
+import VerifiedGarbage.Proof.Bignum.AArch64.Called
+import VerifiedGarbage.Proof.Framework.AArch64.Call
 import VerifiedGarbage.Proof.Bignum.AArch64.Bytes
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
@@ -325,6 +327,56 @@ theorem ps0_of {s : State} {B : Addr} {Z o w : Nat} {mi : BitVec 64} {X : Nat} (
     hc.r2l, hc.r2⟩, ⟨mi, bb, hc.sub, hw2, Nat.le_refl _, show w < 2 ^ 30 by omega_arith, by decide, hbp, hbl, hpb, hlb, rfl, hsb, hb1,
     by omega_arith, hb2⟩⟩
 
+/-- Code called with the link register in the inner header leaks the same. -/
+theorem two_linkedMem {α : Type} {Φ : α → State → Prop} {G : α → Addr} {n : String} {b : Prog isa}
+    (h0 : ∀ a s, Φ a s → s.gpr .x0 = G a) (hw : ∀ a s, Φ a s → InRegions s.wr (off (G a) (8 * sLr)) 8)
+    (hΦ : ∀ a s u, Φ a s → Keep [.x16, .x17, .x30] s u → Frm (G a) [(8 * sLr, 8)] s.mem u.mem → Φ a u)
+    (hpost : ∀ a s, Φ a s → WP isa b s fun t => Keep mmRegs s t)
+    (hct : RelCT isa (Two Φ) b fun _ _ => True) :
+    RelCT isa (Two Φ) (linkedMem (.call n b)) fun _ _ => True := by
+  have pin : ∀ {Ψ : α → State → Prop}, (∀ a s, Ψ a s → s.gpr .x0 = G a) → Pins Ψ [.x0] :=
+    fun h a s₁ s₂ h₁ h₂ r hr => by rw [List.mem_singleton.mp hr, h a s₁ h₁, h a s₂ h₂]
+  refine RelCT.seq (R := Two Φ) ?_ (RelCT.seq (R := Two fun a t => t.gpr .x0 = G a) (two_post ?_ fun a s h => ?_) ?_)
+  · refine two_piece (Ψ := Φ) [.x0] (pin h0) (by taint_decide) fun a s h => ?_
+    exact VG.Proof.MlKem.AArch64.wp_strx (by decide) (by rw [h0 a s h]) (hw a s h) fun u m =>
+      VG.Proof.MlKem.AArch64.wp_nil (hΦ a s u h (m.keep.mono (by simp)) (frm_lr m.mem))
+  · intro s t ts tt s' t' hp es et
+    obtain ⟨a, h₁, h₂, hsp⟩ := hp
+    have e : ∀ s, Φ a s → Φ a s.callEntry := fun s h => hΦ a s _ h (keep_callEntry s) (Frm.refl _ _ _)
+    cases es with
+    | call hs eb hr =>
+      cases et with
+      | call ht eb' hr' =>
+        rw [call_callEntry, Option.some.injEq] at hs ht
+        subst hs ht
+        obtain ⟨he, _⟩ := hct _ _ _ _ _ _ ⟨a, e s h₁, e t h₂, hsp⟩ eb eb'
+        exact ⟨by simpa only [isa, List.map_nil, List.nil_append, List.append_nil] using he, trivial⟩
+  · have h' := hΦ a s _ h (keep_callEntry s) (Frm.refl _ _ _)
+    obtain ⟨tr, v, he, kv⟩ := hpost a _ h'
+    have hret : isa.ret s.callEntry v = some v := by
+      simp only [isa, VG.AArch64.ret, kv.gpr .x30 (by decide), ite_true]
+    exact ⟨_, _, Exec.call (name := n) (call_callEntry s) he hret, (kv.gpr .x0 (by decide)).trans (h0 a _ h')⟩
+  · exact two_taint [.x0] (pin fun _ _ h => h) (by taint_decide)
+
+/-- `PS1` keeps what a change of the link register's slot keeps. -/
+theorem PS1.link {ep el : Nat} {a : PowPub} {s u : State} (h : PS1 ep el a s) (k : Keep [.x16, .x17, .x30] s u)
+    (hf : Frm (off a.x.B a.x.o) [(8 * sLr, 8)] s.mem u.mem) : PS1 ep el a u := by
+  obtain ⟨mi, X, hb, hR⟩ := h
+  obtain ⟨hw2, hw28, hGn⟩ := pb_consts hb
+  have l := fun j => hdr_lt_slot a.x.w j (i := sLr) (by decide)
+  have e : wv u.mem (off a.x.B a.x.o) (slot a.x.w aR2) a.x.w = wv s.mem (off a.x.B a.x.o) (slot a.x.w aR2) a.x.w :=
+    hf.wv_eq (fun r hr => by rw [List.mem_singleton.mp hr]; exact .inr (l _))
+      (by have := slot_le (w := a.x.w) (show aR2 < 8 by decide); omega_arith)
+  exact ⟨mi, X, hb.step hf (fun r hr => by
+    rw [List.mem_singleton.mp hr]; exact ⟨by decide, l 8, .inl (l _), .inl (l _)⟩) k.rd k.wr (k.gpr .x0 (by decide)),
+    by rw [e]; exact hR.1, by rw [e]; exact hR.2⟩
+
+theorem PS1.body (W : Window) (M : Mont) (S : Selector) {ep el : Nat} {a : PowPub} {s : State} (h : PS1 ep el a s) :
+    WP isa (seqs (powBody W.code S.code M.mm ep el)) s fun t => Keep mmRegs s t := by
+  obtain ⟨mi, X, ⟨hc, hv, hX1, hodd, hwx, hwide, hw2, hw28, eb, hep, hel, hpe, hle, hl, hl1, hl2, hse⟩, hR⟩ := h
+  exact WP.mono (powBody_ok W M S ⟨hc, hv, hR.1, hR.2, hodd, hX1, hwide, hw2, hw28⟩ hep hel rfl hpe hle hse hl1 hl2)
+    fun t h => h.2.2.2
+
 /-- `pow` leaks the same in runs that agree on the public data, given that the
 taint analysis checks the copies' header loads. -/
 theorem pow_ct (W : Window) (M : Mont) (S : Selector) {bp bl ep el : Nat} (hL : LoadCT aXm bp bl)
@@ -339,9 +391,13 @@ theorem pow_ct (W : Window) (M : Mont) (S : Selector) {bp bl ep el : Nat} (hL : 
       hc₃).isSome = true) :
     RelCT isa (Two (PS0 bp bl ep el)) (seqs (pow W.code S.code M.mm bp bl ep el)) fun _ _ => True := by
   unfold pow
-  simp only [List.append_assoc, List.cons_append, List.nil_append]
   refine RelCT.seqs_append (by simp [loadArr]) (by simp) (RelCT.seq (R := Two (PS1 ep el))
     (two_post (two_map (fun a : PowPub => (⟨a.x, a.pb, a.lb⟩ : BPub)) (fun _ _ h => h.2) hL) ps0_ps1) ?_)
+  refine two_linkedMem (G := fun a : PowPub => off a.x.B a.x.o) (fun _ _ h => h.goodW.choose_spec.1.x0)
+    (fun a _ h => h.goodW.choose_spec.1.scr.st (hdr_lt_slot a.x.w 8 (i := sLr) (by decide)))
+    (fun _ _ _ h k f => h.link k f) (fun _ _ h => h.body W M S) ?_
+  unfold powBody
+  simp only [List.append_assoc, List.cons_append, List.nil_append]
   refine seqs_cons_ct (by simp) (RelCT.seq (R := Two (PS2 ep el))
     (two_post (two_map PowPub.ws (fun _ _ h => PS1.goodW h) (M.ct (by unfold MmUse; decide))) (ps1_ps2 M)) ?_)
   refine seqs_cons_ct (by simp [copyArr]) (RelCT.seq (R := Two (PS3 ep el))
@@ -1004,8 +1060,8 @@ theorem scan_ok {s : State} {B : Addr} {Z w : Nat} (h : Outer s B Z w) {sp : Nat
   have hs₂ : Scr s₂ B Z := h.scr.congr (k₂.wr.trans k₁.wr)
   have hld : InRegions (s₂.rd ++ s₂.wr) (off p (lead bs)) 1 := by
     rw [k₂.rd, k₂.wr, k₁.rd, k₁.wr]; exact hsrc.rd _ hL
-  have eEp : sEp = 23 := rfl
-  have eEl : sEl = 24 := rfl
+  have eEp : sEp = 20 := rfl
+  have eEl : sEl = 21 := rfl
   have hEp := hdr_lt_slot w 8 (show sEp < 32 by decide)
   have hEl := hdr_lt_slot w 8 (show sEl < 32 by decide)
   refine WP.mono (WP.keep [.x3] (Q := fun t => t.mem = (s₂.mem.writeW (off B (8 * sEp)) (off p (lead bs))).writeW

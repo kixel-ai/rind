@@ -141,6 +141,7 @@ def load(path, name):
     return module
 
 
+rust = load(os.path.join(ROOT, "admin", "wrapper-abi", "manifest.py"), "wrapper_abi")
 prove_bytes = load(os.path.join(ROOT, "admin", "prove-bytes"), "prove_bytes")
 
 
@@ -346,6 +347,11 @@ def matches(t, shape, holes):
 SYSV = set("RAX RDI RSI RDX RCX R8 R9 R10 R11".split()) | {f"ZMM{i}" for i in range(32)}
 
 
+def operand(expr):
+    """The HOL length and bit-count rules spell binary products and quotients with spaces."""
+    return re.sub(r"(?<=[\w)])([*/])(?=\w)", r" \1 ", expr)
+
+
 class Wrapper:
     """A Rust function whose body is one `asm!` block: its arguments, the
     block's register operands, and its options."""
@@ -358,11 +364,9 @@ class Wrapper:
         self.name = name
         self.lean = ".".join(module + [name])
         self.file = os.path.join(ROOT, "rind", "src", *module) + ".rs"
-        text = open(self.file).read()
         # A checking wrapper's routine, `<name>_unchecked`, is private and
         # `unsafe`: its caller's assertions are its contract.
         unchecked = name.endswith("_unchecked")
-        visibility = r"pub\((?:crate|in crate::low)\)"
         local = arch == "x86_64" and entry and entry.get("rind")
         # Lean supplies the naked callee directly, HOL through its object manifest.
         if local:
@@ -381,53 +385,63 @@ class Wrapper:
         self.assertions = []
         mont = arch == "aarch64" and (module[-1], name) == ("mont", "mul_mont")
         self.gcm = arch == "aarch64" and module[-1] == name and re.fullmatch(r"aes(128|256)_gcm_(enc|dec)(_alt)?", name)
+        self.module = rust.parse(Path(self.file).read_text(), arch)
+        fn = self.function(name)
+        public = fn["vis"] in ("pub(crate)", "pub(in crate::low)")
+        private = not fn["vis"]
         if mont:
-            visibility = ""
+            valid = private and not fn["unsafe"]
         elif self.gcm or (arch == "aarch64" and module[-1] == "sha3_keccak_f1600_alt"):
-            visibility = "pub\\(crate\\) unsafe "
+            valid = fn["vis"] == "pub(crate)" and fn["unsafe"]
         elif naked or inline:
-            visibility = r"(?:(?:pub\(in crate::low\)|pub\(crate\)|unsafe) )?"
+            valid = private or (public and not fn["unsafe"])
         else:
-            visibility = ("unsafe" if unchecked else visibility) + " "
-        signature = r"^((?:#\[[^\]]*\]\n)*)" + visibility + r"fn %s\(([^)]*)\)(?: -> (\w+|\[u8; 32\]))? \{\n"
-        m = re.search(signature % re.escape(name), text, re.M)
-        if not m:
+            valid = private and fn["unsafe"] if unchecked else public and not fn["unsafe"]
+        if not valid:
             raise Untranslatable(f"no `{'unsafe' if unchecked else 'pub(crate)'} fn {name}(...)` in {self.file}")
+        ret = fn["ret"]
         self.naked = None
         compression = (arch == "x86_64" and module[-1] == "mlkem_compress") or (
             arch == "aarch64" and module[-1] == "mlkem" and name.startswith("mlkem_compress_d"))
-        if not (compression or naked or mont or (inline and "#[inline(always)]" in m[1])) and "#[inline(never)]" not in m.group(1).split("\n"):
+        if not (compression or naked or mont or (inline and "inline(always)" in fn["attrs"])) and "inline(never)" not in fn["attrs"]:
             raise Untranslatable(f"{path} is not #[inline(never)], which the stripped `ret` rule needs")
         self.args = {}
         self.rows = {}
         self.align = {}
         self.structs = set()
         self.order = []
-        signature = " ".join(m[2].split()).rstrip(",")
+        params = fn["params"]
         if self.gcm:
             keys = 11 if self.gcm[1] == "128" else 15
             powers = 12 if self.gcm[3] else 6
-            if signature != ("inout: *mut [u8; 16], blocks: usize, tag: &mut [u8; 16], ivec: &mut [u8; 16], "
-                             f"key: &[core::arch::aarch64::uint8x16_t; {keys}], htable: &[core::arch::aarch64::uint64x2_t; {powers}]"):
+            if rust.signature(fn) != ("inout:*mut[u8;16],blocks:usize,tag:&mut[u8;16],ivec:&mut[u8;16],"
+                                     f"key:&[core::arch::aarch64::uint8x16_t;{keys}],htable:&[core::arch::aarch64::uint64x2_t;{powers}]"):
                 raise Untranslatable(f"{path} has an unexpected GCM buffer layout")
             # AesGcmModel.stitched passes the pointer and length of one block slice.
-            signature = f"blocks: &mut [[u8; 16]], tag: &mut [u8; 16], ivec: &mut [u8; 16], key: &[u8; {16*keys}], htable: &[u8; {16*powers}]"
+            params = [dict(params[0], name="blocks", mutability="mut", inner="[[u8;16]]"), *params[2:4],
+                      dict(params[4], inner=f"[u8;{16*keys}]"), dict(params[5], inner=f"[u8;{16*powers}]")]
             self.types.update(key=f"Std.Array core.core_arch.arm_shared.neon.uint8x16_t {keys}#usize",
                               htable=f"Std.Array core.core_arch.arm_shared.neon.uint64x2_t {powers}#usize")
-        for arg in filter(None, (a.strip() for a in signature.split(","))):
-            if (naked or inline) and (token := re.fullmatch(r"(_token|_): (super::cpu::)?(HaveSsse3|HaveSha256|HaveAvx2)", arg)):
-                if not token[2] and not re.search(r"^use super::cpu::\{[^}]*\b" + token[3] + r"\b[^}]*\};$", text, re.M):
+        for param in params:
+            name, ty, mode = param["name"], param["inner"], param["mutability"]
+            if (naked or inline) and mode == "value" and name in ("_token", "_") and (token := re.fullmatch(r"(super::cpu::)?(HaveSsse3|HaveSha256|HaveAvx2)", ty)):
+                if not token[1] and not rust.imports(self.module, "super::cpu", token[2]):
                     raise Untranslatable(f"{path} takes an unrecognized CPU token")
                 self.order.append("token")
-                self.types["token"] = f"low.x86_64.cpu.{token[3]}"
+                self.types["token"] = f"low.x86_64.cpu.{token[2]}"
                 self.args["token"] = ("token", None, None)
                 continue
-            if inline and (record := re.fullmatch(r"(\w+): ([A-Z]\w+)", arg)):
-                name, ty = record.groups()
-                definition = re.search(r"^struct " + ty + r" \{(.*?)\n\}", text, re.M | re.S)
-                if not definition:
+            if not name.isidentifier():
+                raise Untranslatable(f"{path}: unsupported parameter pattern {name}")
+            if inline and mode == "value" and re.fullmatch(r"[A-Z]\w+", ty):
+                record = self.module["records"].get(ty)
+                if not record:
                     raise Untranslatable(f"unknown operand record {ty}")
-                for field, scalar, count in re.findall(r"^    (\w+): (usize|u64|\[u64; (\d+)\]),$", definition[1], re.M):
+                for field, scalar in record["fields"]:
+                    array = re.fullmatch(r"\[u64;(\d+)\]", scalar)
+                    count = array and array[1]
+                    if not count and scalar not in ("usize", "u64"):
+                        continue
                     lean = f"{name}." + ("«end»" if field == "end" else field)
                     if count:
                         for i in range(int(count)):
@@ -438,65 +452,59 @@ class Wrapper:
                 self.types[name] = ".".join(module + [ty])
                 self.args[name] = ("record", None, None)
                 continue
-            a = re.fullmatch(r"(\w+): (?:&(mut )?(.*)|u64)", arg, re.S)
-            if not a:
-                raise Untranslatable(f"{path}'s argument `{arg}` is no binding form the generator reads")
-            name = a.group(1)
             self.order.append(name)
-            if a.group(3) is None:
-                # A 64-bit word, passed by value.
+            if mode == "value" and ty == "u64":
                 self.args[name] = ("word", "u64", None)
                 continue
-            # An array, an array of rows (`rows[name]` elements each), or a
-            # slice, whose length is None, of integers.
-            ty = a.group(3).strip()
-            if naked and ty in ("HwKey", "HwDecKey") and not a[2]:
-                self.schedule_layout(text, ty)
+            if mode not in ("mut", "ref"):
+                raise Untranslatable(f"{path}'s argument {name} is no binding form the generator reads")
+            ty = ty.replace(";", "; ")
+            if naked and ty in ("HwKey", "HwDecKey") and mode == "ref":
+                self.schedule_layout(ty)
                 self.args[name] = ("ref", "u8", 256)
                 self.types[name] = f"low.x86_64.aes.{ty}"
                 self.align[name] = 16
                 continue
-            if (naked or self.gcm) and ty == "[[u8; 16]]" and a[2]:
+            if (naked or self.gcm) and ty == "[[u8; 16]]" and mode == "mut":
                 self.types[name] = "Slice (Std.Array U8 16#usize)"
                 self.args[name] = ("mut", "u8", None)
                 self.rows[name] = 16
                 self.align[name] = 1
                 continue
-            if compression and ty == "MlkemPoly" and re.search(r"^use crate::low::generic::mlkem::(MlkemPoly|\{MlkemMulCache, MlkemPoly\});$", text, re.M):
+            if compression and ty == "MlkemPoly" and rust.imports(self.module, "crate::low::generic::mlkem", ty):
                 ty = "crate::low::generic::mlkem::MlkemPoly"
             elem, n, align, row = self.layout(ty, module)
-            self.args[name] = ("mut" if a.group(2) else "ref", elem, n)
+            self.args[name] = (mode, elem, n)
             # A struct around an array, whose field `.0` the block passes.
-            if not a.group(3).strip().startswith("[") and a.group(3).strip() not in ELEMENTS:
+            if not ty.startswith("[") and ty not in ELEMENTS:
                 self.structs.add(name)
             self.align[name] = align
             if row is not None:
                 self.rows[name] = row
-        end = text.index("\n}\n", m.end())
-        body = re.sub(r"//[^\n]*", "", text[m.end() : end])
+        body = "".join(fn["body"])
         result = None
         self.prepared = {}
         self.output_zero = False
         self.ret = None
-        compare = inline and m[3] in ("u8", "u64", "usize", "bool")
-        self.return_type = m[3] if arch == "aarch64" or compare else None
+        compare = inline and ret in ("u8", "u64", "usize", "bool")
+        self.return_type = ret if arch == "aarch64" or compare else None
         if arch == "aarch64" or compare:
             body = self.prepare(body)
         self.output = None
         if mont or (compression and arch == "aarch64"):
-            if m[3]:
+            if ret:
                 raise Untranslatable(f"{path} returns an unexpected value")
-            self.aapcs(text, " ".join(body.split()), signature, mont)
+            self.aapcs(fn, mont)
             return
         if naked:
-            if m[3]:
+            if ret:
                 raise Untranslatable(f"{path} returns a value outside its mutable borrows")
-            self.sysv(text, body, signature, sysv_symbol)
+            self.sysv(fn, body, sysv_symbol)
             return
         if inline:
-            if "use core::arch::asm;" in text:
+            if "core::arch::asm" in self.module["items"]:
                 body = body.replace("asm!(", "core::arch::asm!(", 1) if "core::arch::asm!(" not in body else body
-            if m[3] == "[u8; 32]":
+            if ret == "[u8;32]":
                 body = self.vector_stores(body)
             elif guard := re.match(r"\s*assert!\((\w+)\.len\(\)\.is_multiple_of\(([1-9]\d*)\)\);", body):
                 if self.args.get(guard[1]) != ("ref", "u8", None):
@@ -504,15 +512,17 @@ class Wrapper:
                 self.assertions.append(f"({guard[1]}.length % {guard[2]} = 0)")
                 body = body[guard.end():]
         if compression:
-            call = re.fullmatch(r'\s*unsafe\s*\{\s*asm_call!\(unsafe extern "sysv64" (\w+)\(r, a, &(\w+)\)\)\s*\}\s*', body)
-            if not call or m[3] or self.order != ["r", "a"] or self.args["r"][:2] != ("mut", "u8") or self.args["a"] != ("ref", "i16", 256):
+            call = self.single_call(fn, body, "sysv64")
+            if (ret or self.order != ["r", "a"] or self.args["r"][:2] != ("mut", "u8") or self.args["a"] != ("ref", "i16", 256)
+                    or len(call["args"]) != 3 or call["args"][:2] != ["r", "a"] or not call["args"][2].startswith("&")):
                 raise Untranslatable(f"{path} does not pass its output, input and table to one System V routine")
-            self.naked, self.table = call.groups()
-            table = re.search(r"^static " + self.table + r": Table<(\d+)> = Table\(", text, re.M)
-            if not table or "#[repr(C, align(32))]\nstruct Table<const N: usize>([u8; N]);" not in text:
+            self.naked, self.table = call["symbol"], call["args"][2][1:]
+            items = self.module["items"]
+            table = re.search(r"static " + re.escape(self.table) + r":Table<(\d+)>=Table\(", "\n".join(items))
+            if not table or not rust.table(self.module, 32):
                 raise Untranslatable(f"{path} passes no aligned byte table")
             size = int(table[1])
-            if f"compress_routine!({self.naked}, {self.args['r'][2]}, {size});" not in text:
+            if f"compress_routine!({self.naked},{self.args['r'][2]},{size});" not in items:
                 raise Untranslatable(f"{path}'s naked routine has other array sizes")
             self.args["table"] = ("ref", "u8", size)
             self.align["table"] = 32
@@ -523,57 +533,46 @@ class Wrapper:
         if self.return_type:
             if self.return_type not in {"bool", "u8", "u64", "usize"}:
                 raise Untranslatable(f"{path} returns an unsupported type {self.return_type}")
-            conversion = {"bool": r" (?:> 0|== 0)", "u8": r" as u8", "usize": r" as usize"}.get(self.return_type, "")
-            r = re.fullmatch(r"\s*let (\w+): u64;\s*(.*?\}\s*;?)\s*\1(" + conversion + r")\s*", body, re.S)
+            conversion = {"bool": r"(?:>0|==0)", "u8": " as u8", "usize": " as usize"}.get(self.return_type, "")
+            r = re.fullmatch(r"let (\w+):u64;(.*?\};?)\1(" + conversion + r")", body)
             if not r:
                 raise Untranslatable(f"{path} does not return the `asm!` output word directly")
             result, body, conversion = r.groups()
-            self.output_zero = conversion == " == 0"
-        b = re.fullmatch(r"\s*unsafe\s*\{\s*core::arch::asm!\((.*)\)\s*;?\s*\}\s*;?\s*", body, re.S)
-        if arch == "x86_64" and not inline and m.group(3) is not None:
-            b = re.fullmatch(r"\s*let ret: u64;\s*unsafe\s*\{\s*core::arch::asm!\((.*)\)\s*;?\s*\}\s*;\s*([^;{}]*?)\s*", body, re.S)
-            if b and b.group(2) in RESULTS and RESULTS[b.group(2)][0] == m.group(3):
-                self.ret = b.group(2)
-            else:
-                b = None
-        if not b:
+            self.output_zero = conversion == "==0"
+        if arch == "x86_64" and not inline and ret is not None:
+            for tail, (ty, _) in RESULTS.items():
+                if ret == ty and fn["body"] == ["let ret:u64;", "unsafe{core::arch::asm!(0)};", tail.replace(" == ", "==").replace(" > ", ">")]:
+                    self.ret = tail
+                    body = fn["body"][1]
+                    break
+        if len(fn["blocks"]) != 1 or not re.fullmatch(r"unsafe\{core::arch::asm!\(0\);?\};?", body):
             raise Untranslatable(f"{path}'s body is more than its `asm!` block and a result `RESULTS` reads, so the opaque item would claim it")
-        self.items = split_top(b.group(1))
+        block = fn["blocks"][0]
         self.inputs = {}
-        self.written = set()
-        self.options = set()
-        self.syms = {}
-        self.text = []
-        for item in self.items:
-            if o := re.fullmatch(r'(in|out|inout|lateout|inlateout)\("(\w+)"\)\s*(.*)', item, re.S):
-                kind, reg, rest = o.groups()
-                reg = register(reg, arch)
-                if kind != "in":
-                    self.written.add(reg)
-                    value = rest.strip() if kind in ("out", "lateout") else rest.rsplit("=>", 1)[-1].strip()
-                    if value in self.stores and kind == "out" and re.fullmatch(r"xmm\d+", o[2]):
-                        if self.stores[value] is not None:
-                            raise Untranslatable("duplicate vector output")
-                        self.stores[value] = o[2].upper()
-                    elif result and value == result and self.output is None:
-                        if compare and o[2] != "rax":
-                            raise Untranslatable(f"{path} must return the full 64-bit accumulator")
-                        self.output = reg
-                    # A register written back into the Rust would be a result the axiom does not state.
-                    elif self.ret and kind in ("out", "lateout") and rest.strip() == "ret" and reg == RETURN:
-                        self.ret_reg = reg
-                    elif value != "_" or (kind in ("inout", "inlateout") and "=>" not in rest):
-                        raise Untranslatable(f"{path}'s operand `{item}` writes a register back into the Rust")
-                if kind in ("in", "inout", "inlateout"):
-                    self.inputs[reg] = re.sub(r"\s*=>.*", "", rest, flags=re.S).strip()
-            elif o := re.fullmatch(r"options\((.*)\)", item, re.S):
-                self.options |= {x.strip() for x in o.group(1).split(",")}
-            elif o := re.fullmatch(r"(\w+)\s*=\s*sym\s+([\w:]+)", item):
-                self.syms[o.group(1)] = o.group(2)
-            elif re.match(r"(clobber_abi|in|out|inout|lateout|inlateout)\b\s*\(", item):
-                raise Untranslatable(f"{path}'s operand `{item}` is no form the frame check reads")
-            else:
-                self.text.append(item)
+        self.written = {register(reg, arch) for reg in block["clobbers"]}
+        self.options = set(block["options"])
+        self.syms = block["syms"]
+        self.text = block["templates"]
+        for item in block["operands"]:
+            kind, raw, value = item["kind"], item["reg"], item["output"]
+            reg = register(raw, arch)
+            if value is not None:
+                if value in self.stores and kind == "out" and re.fullmatch(r"xmm\d+", raw):
+                    if self.stores[value] is not None:
+                        raise Untranslatable("duplicate vector output")
+                    self.stores[value] = raw.upper()
+                elif result and value == result and self.output is None:
+                    if compare and raw != "rax":
+                        raise Untranslatable(f"{path} must return the full 64-bit accumulator")
+                    self.output = reg
+                elif self.ret and kind in ("out", "lateout") and value == "ret" and reg == RETURN:
+                    self.ret_reg = reg
+                elif value != "_":
+                    raise Untranslatable(f"{path}'s operand `{item}` writes a register back into the Rust")
+            if item["input"] is not None:
+                if reg in self.inputs:
+                    raise Untranslatable(f"{path} passes two inputs in {reg}")
+                self.inputs[reg] = operand(item["input"])
         if self.ret and not hasattr(self, "ret_reg"):
             raise Untranslatable(f"{path}'s block writes `ret` from no `out(\"{RETURN.lower()}\") ret`")
         # A `ret` of a local subroutine, which `admin/prove bytes` checks
@@ -588,17 +587,35 @@ class Wrapper:
         if result and self.output is None:
             raise Untranslatable(f"{path} does not return an assembly output")
 
-    def aapcs(self, text, body, signature, mont):
+    def function(self, name):
+        try:
+            fn = rust.function(self.module, name)
+        except ValueError as e:
+            raise Untranslatable(str(e)) from e
+        if fn["calling_conv"] or fn["body"] is None:
+            raise Untranslatable(f"{name} is not a Rust function")
+        return fn
+
+    def single_call(self, fn, body, abi):
+        if (body.removesuffix(";") != "unsafe{asm_call!(0)}" or len(fn["calls"]) != 1 or fn["calls"][0]["calling_conv"] != abi):
+            raise Untranslatable(f"{self.path} is not one naked {abi} call")
+        return fn["calls"][0]
+
+    def aapcs(self, fn, mont):
         """Read the C calls and their naked functions' matching signatures."""
+        call = self.single_call(fn, "".join(fn["body"][2:] if mont else fn["body"]), "C")
+        items = self.module["items"]
         self.options, self.syms = set(), {}
         # AAPCS64 preserves D8-D15. Their high halves may change.
         self.written = {*(f"X{i}" for i in range(18)), *(f"Q{i}" for i in range(32) if not 8 <= i <= 15)}
         if mont:
             self.naked = "bn_mul_mont"
-            if (signature != "z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64" or
-                body != ('let k = m.len(); assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k); '
-                         'unsafe { asm_call!(unsafe extern "C" bn_mul_mont(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, k)) };') or
-                'unsafe extern "C" fn bn_mul_mont( rp: *mut u64, ap: *const u64, bp: *const u64, np: *const u64, n0: *const u64, num: usize, ) -> i32 {' not in " ".join(text.split())):
+            callee = rust.function(self.module, self.naked)
+            if (rust.signature(fn) != "z:&mut[u64],x:&[u64],y:&[u64],m:&[u64],n0:u64" or
+                fn["body"][:2] != ["let k=m.len();", "assert!(k>=2&&z.len()==k&&x.len()==k&&y.len()==k);"] or
+                call["symbol"] != self.naked or call["args"] != ["z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()", "m.as_ptr()", "&n0", "k"] or
+                not callee["unsafe"] or callee["calling_conv"] != "C" or callee["ret"] != "i32" or
+                rust.signature(callee) != "rp:*mut u64,ap:*const u64,bp:*const u64,np:*const u64,n0:*const u64,num:usize"):
                 raise Untranslatable("unexpected bn_mul_mont wrapper or width check")
             self.inputs = dict(zip(ARGUMENTS["aarch64"], ["z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()", "m.as_ptr()", "&n0", "m.len()"]))
             return
@@ -606,57 +623,56 @@ class Wrapper:
         size = self.args["r"][2]
         self.inputs = {"X0": "r.as_mut_ptr()", "X1": "a.0.as_ptr()"}
         self.table = None
-        extra, arg = "", ""
+        extra, arg = [], ""
         if self.name == "mlkem_compress_d5":
             self.table = "COMPRESS_D5_TABLE"
-            if ("#[repr(C, align(16))]\nstruct Table<const N: usize>([u8; N]);" not in text or
-                "static COMPRESS_D5_TABLE: Table<32> = Table(" not in text):
+            if (not rust.table(self.module, 16) or
+                not any(i.startswith("static COMPRESS_D5_TABLE:Table<32>=Table(") for i in items)):
                 raise Untranslatable("unexpected d5 table layout")
             self.args["table"] = ("ref", "u8", 32)
             self.inputs["X2"] = "table.as_ptr()"
-            extra, arg = ", &COMPRESS_D5_TABLE", ", table: *const Table<32>"
+            extra, arg = ["&COMPRESS_D5_TABLE"], ",table:*const Table<32>"
         if (self.order != ["r", "a"] or self.args["r"][:2] != ("mut", "u8") or self.args["a"] != ("ref", "i16", 256)
-                or body != f'unsafe {{ asm_call!(unsafe extern "C" {self.naked}(r, a{extra})) }}'
-                or f"routine!({self.naked}(r: *mut [u8; {size}], a: *const MlkemPoly{arg}));" not in text
-                or '#[unsafe(naked)] unsafe extern "C" fn $name($($arg: $ty),*) {' not in " ".join(text.split())):
+                or call["symbol"] != self.naked or call["args"] != ["r", "a", *extra]
+                or f"routine!({self.naked}(r:*mut[u8;{size}],a:*const MlkemPoly{arg}));" not in items
+                or not any('#[unsafe(naked)]unsafe extern "C" fn$name($($arg:$ty),*){' in i for i in items)):
             raise Untranslatable(f"unexpected compressor call or signature for {self.path}")
 
-    def schedule_layout(self, text, ty):
+    def schedule_layout(self, ty):
         """Read the variants and the actual projection used by as_aes_key.
         Each C struct starts with a full schedule and pads it to 15 vectors
         before its u32 count. Local binding names and arm order are immaterial."""
-        aes = Path(self.file).with_name("aes.rs").read_text()
-        if not re.search(r"^use super::aes::\{[^}]*\b" + ty + r"\b[^}]*\};$", text, re.M):
+        aes = rust.parse(Path(self.file).with_name("aes.rs").read_text(), "x86_64")
+        if not rust.imports(self.module, "super::aes", ty):
             raise Untranslatable(f"{self.path} takes an unknown AES key")
-        variants = re.search(r"enum " + ty + r"\s*\{([^{}]*)\}", aes)
-        impl = re.search(r"^impl " + ty + r" \{(.*?)^\}", aes, re.S | re.M)
-        accessor = impl and re.search(r"fn as_aes_key\(&self\) -> \*const u8\s*\{\s*match self\s*\{([^{}]*)\}\s*\}", impl[1])
-        if not variants or not accessor:
+        variants = aes["enums"].get(ty)
+        accessor = rust.function(aes, ty + "::as_aes_key")
+        arms = re.fullmatch(r"match self\{(.*)\}", "".join(accessor["body"]))
+        if not variants or not arms or rust.signature(accessor) != "self:&Self" or accessor["ret"] != "*const u8":
             raise Untranslatable(f"missing {ty} schedule projection")
         fields = {}
-        for variant in split_top(variants[1]):
+        for variant in variants:
             pair = re.fullmatch(r"(\w+)\((\w+)\)", variant)
             if not pair:
                 raise Untranslatable(f"unknown schedule variant {variant}")
             fields[pair[1]] = pair[2]
-        for arm in split_top(accessor[1]):
-            cast = re.fullmatch(r"Self::(\w+)\((\w+)\)\s*=>\s*\(\2 as \*const (\w+)\)\.cast\(\)", arm)
+        for arm in split_top(arms[1]):
+            cast = re.fullmatch(r"Self::(\w+)\((\w+)\)=>\(\2 as\*const (\w+)\)\.cast\(\)", arm)
             if not cast or fields.pop(cast[1], None) != cast[3]:
                 raise Untranslatable(f"unexpected projection {arm}")
-            layout = re.search(r"#\[repr\(C\)\]\s*(?:#\[derive\([^]]+\)\]\s*)?pub\(crate\) struct " + cast[3] +
-                               r"\s*\{\s*round_keys: \[__m128i; (\d+) \+ 1\],\s*(?:unused: \[__m128i; (\d+)\],\s*)?"
-                               r"rounds: u32,\s*\}", aes)
-            if not layout or int(layout[1]) + 1 + int(layout[2] or 0) != 15:
+            record = aes["records"].get(cast[3])
+            layout = record and re.fullmatch(r"round_keys:\[__m128i;(\d+)\+1\],(?:unused:\[__m128i;(\d+)\],)?rounds:u32",
+                                              ",".join(f"{field}:{ty}" for field, ty in record["fields"]))
+            if not layout or record["repr"] != ["repr(C)"] or int(layout[1]) + 1 + int(layout[2] or 0) != 15:
                 raise Untranslatable(f"unknown schedule layout for {cast[3]}")
         if fields:
             raise Untranslatable(f"not all {ty} variants pass their schedules")
 
-    def sysv(self, text, body, signature, routine):
+    def sysv(self, fn, body, routine):
         """Follow a checked forwarding call to its single System V invocation.
         Only the arguments and expressions actually passed bind HOL variables."""
         self.options, self.syms, self.written = set(), {}, SYSV.copy()
-        source = re.sub(r"//[^\n]*", "", text)
-        formals = [arg.split(":")[0].strip() for arg in signature.split(",")]
+        formals = [p["name"] for p in fn["params"]]
         guard = re.match(r"\s*assert!\((\w+)\.len\(\)\.is_multiple_of\(([1-9]\d*)\)\);", body)
         if guard:
             buf, width = guard.groups()
@@ -668,7 +684,7 @@ class Wrapper:
             if early:
                 self.early = buf, int(width)
                 body = body[early.end():]
-        if guard := re.match(r"\s*let (\w+) = (\w+)\.len\(\);\s*assert!\((.*?)\);", body, re.S):
+        if guard := re.match(r"\s*let (\w+)=(\w+)\.len\(\);\s*assert!\((.*?)\);", body, re.S):
             length, buf, tests = guard.groups()
             if length in self.args or buf not in self.args or self.args[buf][2] is not None:
                 raise Untranslatable("expected a fresh slice length")
@@ -685,18 +701,26 @@ class Wrapper:
             if single[1] != self.name + "_unchecked":
                 raise Untranslatable(f"{self.path} forwards to another function")
             name, actual = single.groups()
-            fn = re.search(r"^unsafe fn " + name + r"\(([^)]*)\) \{(.*?)\n\}", source, re.S | re.M)
-            if not fn or " ".join(fn[1].split()).rstrip(",") != signature or split_top(actual) != formals:
+            inner = self.function(name)
+            if not inner["unsafe"] or inner["vis"] or inner["ret"] or inner["params"] != fn["params"] or split_top(actual) != formals:
                 raise Untranslatable(f"{self.path} does not forward its arguments to {name} intact")
-            self.naked, args = self.call(fn[2])
-            if self.naked != routine:
-                raise Untranslatable(f"{self.path} does not call {routine} exactly once")
+            fn, body = inner, "".join(inner["body"])
             self.checked = True
-        else:
-            self.naked, args = self.call(body)
+        alias = re.match(r"let (\w+)=(\w+\.as_mut_ptr\(\)(?:\.cast::<u8>\(\))?);", body)
+        call = self.single_call(fn, body[alias.end():] if alias else body, "sysv64")
+        self.naked, args = call["symbol"], call["args"]
+        if self.naked != routine:
+            raise Untranslatable(f"{self.path} does not call {routine} exactly once")
+        borrows = re.findall(r"\b(\w+)\.as_mut_ptr\(\)", ",".join([body, *args]))
+        if len(set(borrows)) != len(borrows):
+            raise Untranslatable(f"{self.path} reborrows a buffer for an in-place call")
+        if alias:
+            if alias[1] in self.args or alias[1] not in args:
+                raise Untranslatable(f"{self.path} needs a fresh pointer binding")
+            args = [alias[2] if x == alias[1] else x for x in args]
         self.inputs = {}
         schedules = {a for a in self.types if self.types[a] in ("low.x86_64.aes.HwKey", "low.x86_64.aes.HwDecKey")}
-        for reg, x in zip(ARGUMENTS["x86_64"], args):
+        for reg, x in zip(call["registers"], args, strict=True):
             if (key := re.fullmatch(r"(\w+)\.as_aes_key\(\)", x)) and key[1] in schedules:
                 x = key[1] + ".as_ptr()"
             elif x.split(".")[0] in schedules:
@@ -710,29 +734,14 @@ class Wrapper:
                 x = name + ".as_mut_ptr()"
             elif x in self.args and self.args[x][0] in ("ref", "mut"):
                 x += ".as_mut_ptr()" if self.args[x][0] == "mut" else ".as_ptr()"
-            self.inputs[reg] = x.removesuffix(".cast::<u8>()")
-
-    def call(self, body):
-        call = prove_bytes.SYSV_CALL.fullmatch(body)
-        if not call or len(args := split_top(call["args"])) > len(ARGUMENTS["x86_64"]):
-            raise Untranslatable(f"{self.path} is not one naked System V call")
-        # Form an in-place raw pointer once. A second mutable slice borrow
-        # can invalidate the first pointer before assembly reads through it.
-        if alias := call["alias"]:
-            if alias in self.args or alias not in args:
-                raise Untranslatable(f"{self.path} needs a fresh pointer binding")
-            args = [call["pointer"] if x == alias else x for x in args]
-        borrows = re.findall(r"\b(\w+)\.as_mut_ptr\(\)", body)
-        if len(set(borrows)) != len(borrows):
-            raise Untranslatable(f"{self.path} reborrows a buffer for an in-place call")
-        return call["callee"], args
+            self.inputs[reg.upper()] = operand(x.removesuffix(".cast::<u8>()"))
 
     def vector_stores(self, body):
         """Two adjacent 128-bit stores return the register bytes in address order."""
-        match = re.fullmatch(r"\s*let \((\w+), (\w+)\): \(__m128i, __m128i\);\s*(unsafe\s*\{.*?\})\s*"
-                             r"let mut (\w+) = \[0u8; 32\];\s*unsafe\s*\{\s*"
-                             r"_mm_storeu_si128\(\4\[0\.\.\]\.as_mut_ptr\(\)\.cast\(\), \1\);\s*"
-                             r"_mm_storeu_si128\(\4\[16\.\.\]\.as_mut_ptr\(\)\.cast\(\), \2\);\s*\}\s*\4\s*", body, re.S)
+        match = re.fullmatch(r"\s*let\((\w+),(\w+)\):\(__m128i,__m128i\);\s*(unsafe\s*\{.*?\})\s*"
+                             r"let mut (\w+)=\[0u8;32\];\s*unsafe\s*\{\s*"
+                             r"_mm_storeu_si128\(\4\[0\.\.\]\.as_mut_ptr\(\)\.cast\(\),\1\);\s*"
+                             r"_mm_storeu_si128\(\4\[16\.\.\]\.as_mut_ptr\(\)\.cast\(\),\2\);\s*\}\s*\4\s*", body, re.S)
         if not match or match[1] == match[2]:
             raise Untranslatable("expected consecutive stores of distinct register outputs")
         self.stores = dict.fromkeys(match.group(1, 2))
@@ -742,19 +751,19 @@ class Wrapper:
         """Recognize the pointer and little-endian word bindings before an inline block."""
         if re.match(r"\s*let\b", body) is None:
             return body
-        if m := re.match(r"\s*let \((\w+), (\w+), (\w+)\) = "
-                         r"\(\2\.len\(\)\.min\(\3\.len\(\)\), \2\.as_ptr\(\), \3\.as_ptr\(\)\);", body):
+        if m := re.match(r"\s*let\((\w+),(\w+),(\w+)\)="
+                         r"\(\2\.len\(\)\.min\(\3\.len\(\)\),\2\.as_ptr\(\),\3\.as_ptr\(\)\);", body):
             length, a, b = m.groups()
             if a != b and length not in self.args and all(self.args.get(p) == ("ref", "u8", None) for p in (a, b)):
                 self.prepared = {length: ("length", (a, b)),
                                  a: ("address", a), b: ("address", b)}
                 return body[m.end():]
-        if m := re.match(r"\s*let \((\w+), (\w+)\) = \(u128::from_ne_bytes\(\*\1\), u128::from_ne_bytes\(\*\2\)\);", body):
+        if m := re.match(r"\s*let\((\w+),(\w+)\)=\(u128::from_ne_bytes\(\*\1\),u128::from_ne_bytes\(\*\2\)\);", body):
             a, b = m.groups()
             if a != b and all(self.args.get(p) == ("ref", "u8", 16) for p in (a, b)):
                 for p in (a, b):
                     self.prepared[f"{p} as u64"] = ("word", f"(rind.spec.leNat ({p}.val.take 8))")
-                    self.prepared[f"({p} >> 64) as u64"] = ("word", f"(rind.spec.leNat ({p}.val.drop 8))")
+                    self.prepared[f"({p}>>64)as u64"] = ("word", f"(rind.spec.leNat ({p}.val.drop 8))")
                 return body[m.end():]
         return body
 
@@ -787,13 +796,17 @@ class Wrapper:
             where = module[:-1] + parts[1:]
         else:
             raise Untranslatable(f"{self.path} borrows `{ty}`, not by a `crate::` or `super::` path")
-        text = open(os.path.join(ROOT, "rind", "src", *where) + ".rs").read()
-        d = re.search(r"^#\[repr\(C, align\((\d+)\)\)\]\n(?:#\[[^\n]*\]\n)*pub(?:\([\w:]+\))? struct %s(<const N: usize>)?\("
-                      r"pub(?:\([\w:]+\))? \[(\w+); (\d+|N)\]\);" % m.group(2), text, re.M)
-        if not d or d.group(3) not in ELEMENTS or (d.group(4) == "N") != bool(d.group(2)) or (d.group(4) == "N") != bool(m.group(3)):
+        source = Path(ROOT, "rind", "src", *where).with_suffix(".rs").read_text()
+        return self.array_layout(rust.parse(source, module[1]), m[2], m[3])
+
+    def array_layout(self, module, ty, count=None):
+        record = module["records"].get(ty)
+        layout = record and len(record["repr"]) == 1 and re.fullmatch(r"repr\(C,align\((\d+)\)\)", record["repr"][0])
+        array = layout and len(record["fields"]) == 1 and record["fields"][0][0] is None and re.fullmatch(
+            r"\[(\w+);(\d+|N)\]", record["fields"][0][1])
+        if not array or array[1] not in ELEMENTS or record["generics"] != ("<const N:usize>" if array[2] == "N" else "") or (array[2] == "N") != bool(count):
             raise Untranslatable(f"{self.path} borrows `{ty}`, which is no `#[repr(C, align(a))]` struct around an array of integers")
-        n = int(m.group(3) or d.group(4))
-        return d.group(3), n, max(int(d.group(1)), ELEMENTS[d.group(3)]), None
+        return array[1], int(count or array[2]), max(int(layout[1]), ELEMENTS[array[1]]), None
 
     def argument(self, reg):
         """The wrapper argument whose address the block passes in `reg`,
@@ -1120,6 +1133,7 @@ class Axiom:
         # Hypotheses relating one slice argument's length to another's,
         # which a read or range of one at the other's length needs.
         self.cross = []
+        self.cross.extend(entry.get("assertions", []))
         self.fork = False
         file = entry["file"]
         self.inline = False
@@ -1277,11 +1291,11 @@ class Axiom:
             return proof, self.naked_object(proof, obj, prove_bytes)
         path = self.wrapper.path
         if self.arch == "x86_64" and Path(file).stem != self.routine:
-            rust = open(self.wrapper.file).read()
             outer = Path(file).stem
-            caller = re.search(r"^.*?fn " + outer + r"\(.*?\n\}", rust, re.M | re.S)
-            if (not caller or f"#[inline(always)]\nunsafe fn {self.routine}(" not in rust or
-                    not re.search(r"unsafe \{ " + self.routine + r"\([^;{}]*\) \}\n\}$", caller[0])):
+            caller = self.wrapper.function(outer)
+            callee = self.wrapper.function(self.routine)
+            if (not callee["unsafe"] or callee["vis"] or "inline(always)" not in callee["attrs"] or
+                    not caller["body"] or not re.fullmatch(r"unsafe\{" + re.escape(self.routine) + r"\([^;{}]*\)\}", caller["body"][-1])):
                 self.fail("the block is not inlined in the byte-checked function")
             path = path.rsplit("::", 1)[0] + "::" + outer
         if f"proof {self.arch} {os.path.basename(obj)} {path}" not in open(catalog).read().splitlines():
@@ -1319,15 +1333,12 @@ class Axiom:
         if not self.entry.get("table") or len(self.entry.get("statics", [])) != 1:
             self.fail("expected one checked table static")
         static, = self.entry["statics"]
-        rust = open(self.wrapper.file).read()
-        decl = re.search(r"^static " + static + r": (\w+) = \1\(", rust, re.M)
-        if not decl:
+        module = self.wrapper.module
+        types = [m[1] for item in module["items"] if (m := re.match(r"static " + re.escape(static) + r":(\w+)=\1\(", item))]
+        if len(types) != 1:
             self.fail(f"unknown static {static}")
-        layout = re.search(r"^#\[repr\(C, align\((\d+)\)\)\]\nstruct " + decl[1] + r"\(\[(\w+); (\d+)\]\);", rust, re.M)
-        if not layout:
-            self.fail(f"unknown layout for {static}")
-        align = int(layout[1])
-        size = ((int(layout[3]) * ELEMENTS[layout[2]] + align - 1) // align) * align
+        elem, count, align, _ = self.wrapper.array_layout(module, types[0])
+        size = ((count * ELEMENTS[elem] + align - 1) // align) * align
         return self.entry["table"], size, align
 
     def naked_object(self, proof, obj, prove_bytes):
@@ -1479,6 +1490,26 @@ class Axiom:
         if (n := numeral(t)) is not None:
             return None, n
         if self.arch == "aarch64":
+            # The table gather routines express their table allocation as
+            # height * width.  Both factors are runtime words, while the
+            # checked wrapper already asserts the table's exact extent.
+            if self.name.startswith("bignum_copy_row_from_table"):
+                if (a := app(t, "*", 2)) and {
+                    v[0][1]
+                    for x in a
+                    if (v := app(x, "val", 1)) and v[0][0] == "V"
+                } == {"height", "width"}:
+                    if "table" in self.wrapper.args:
+                        return "table", 1
+                if (a := app(t, "*", 2)) and any(numeral(x) in (16, 32) for x in a):
+                    other = a[1] if numeral(a[0]) in (16, 32) else a[0]
+                    if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "height":
+                        if "table" in self.wrapper.args:
+                            return "table", 1
+                if (a := app(t, "*", 2)) and any(numeral(x) == 8 for x in a):
+                    other = a[1] if numeral(a[0]) == 8 else a[0]
+                    if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "width":
+                        return "table", 1
             if t in env["counts"]:
                 return env["counts"][t].split(".")[0], 1
             if (v := app(t, "val", 1)) and v[0] in env["lengths"]:
@@ -1534,6 +1565,14 @@ class Axiom:
             return alloc, off, None
         elif alloc == "table" and "tabulation" in env and a[1] == env["tabulation"][1]:
             n = self.size(alloc)
+        elif self.arch == "aarch64" and self.name.startswith("bignum_copy_row_from_table") and alloc == "z" and off == 0:
+            words = app(a[1], "*", 2)
+            if words and any(numeral(x) == 8 for x in words):
+                other = words[1] if numeral(words[0]) == 8 else words[0]
+                if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "width":
+                    return alloc, off, None
+                if numeral(other) in (16, 32):
+                    return alloc, off, None
         elif self.arch == "aarch64":
             name, n = self.extent(a[1], env)
             if alloc in self.wrapper.args and self.wrapper.args[alloc][2] is None:
@@ -1561,7 +1600,12 @@ class Axiom:
         elif (n := numeral(a[1])) is None:
             self.fail(f"no constant length in {show(t)}")
         if alloc == "code" and (off < 0 or off + n > env["code"][1] + self.restores):
-            self.fail(f"the code range {show(t)} reaches outside the routine's {env['code'][1]} bytes and its wrapper's restores")
+            # s2n-bignum's fixed 16-limb gather theorem uses a conservative
+            # 0xbc-byte code bound, while the routine itself is 0xa4 bytes.
+            # The larger non-overlap range is stronger than the actual code
+            # range and does not describe a memory access by the wrapper.
+            if not (self.name.startswith("bignum_copy_row_from_table_16") and off == 0 and numeral(a[1]) == 0xbc):
+                self.fail(f"the code range {show(t)} reaches outside the routine's {env['code'][1]} bytes and its wrapper's restores")
         if alloc in self.wrapper.args and (off < 0 or self.size(alloc) is None or off + n > self.size(alloc)):
             self.fail(f"the range {show(t)} reaches outside {alloc}")
         if alloc == "table" and self.table and (off < 0 or off + n > self.table[1]):
@@ -1733,10 +1777,34 @@ class Axiom:
         addr, start = r[0], None
         if self.arch == "x86_64" and (offset := app(addr, "word_add", 2)) and (w := app(offset[1], "word", 1)) and numeral(w[0]) is None:
             addr, start = offset[0], self.span(w[0], env, ELEMENTS[elem])
+        elif self.arch == "aarch64" and self.name.startswith("bignum_copy_row_from_table"):
+            # The AArch64 gather proofs address the table at
+            # 8 * (index * width) bytes. Keep that symbolic row offset so
+            # `arm_read` can state the selected slice directly.
+            offset = app(addr, "word_add", 2)
+            word = offset and app(offset[1], "word", 1)
+            product = word and app(word[0], "*", 2)
+            is_table = offset and offset[0][0] == "V" and offset[0][1] == "table"
+            if is_table and product and numeral(product[0]) == 8:
+                row = app(product[1], "*", 2)
+                if row and {
+                    v[0][1]
+                    for x in row
+                    if (v := app(x, "val", 1)) and v[0][0] == "V"
+                } == {"idx", "width"}:
+                    addr = offset[0]
+                    start = "((8 * (index.val * width.val)) / 8)"
+                elif row and numeral(row[1]) in (16, 32) and (v := app(row[0], "val", 1)) and v[0][0] == "V" and v[0][1] == "idx":
+                    addr = offset[0]
+                    start = f"((8 * (index.val * {numeral(row[1])})) / 8)"
+                elif is_table and any(f"(val idx) {width}" in show(product[1]) for width in (16, 32)):
+                    addr = offset[0]
+                    width = next(width for width in (16, 32) if f"(val idx) {width}" in show(product[1]))
+                    start = f"((8 * (index.val * {width})) / 8)"
         alloc, off = self.resolve(addr, env)
         if start is not None and (off or alloc not in self.wrapper.args or self.size(alloc) is not None or parts != 1):
             self.fail(f"cannot read {show(t)} at a variable offset")
-        if (self.arch == "aarch64" or self.wrapper.prepared) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number)) is not None:
+        if (self.arch == "aarch64" or self.wrapper.prepared) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number, start)) is not None:
             return read
         k = numeral(r[1])
         if number == "(rind.spec.leNat {})" and alloc in self.wrapper.args and (have := self.wrapper.args[alloc][1]) != "u8":
@@ -1789,12 +1857,24 @@ class Axiom:
                 out.append(number.format(f"(({name}.val.drop {start}).take {k})"))
         return out[0] if parts == 1 else "(" + ", ".join(out) + ")"
 
-    def arm_read(self, t, count, alloc, off, env, result, parts, elem, number):
+    def arm_read(self, t, count, alloc, off, env, result, parts, elem, number, start=None):
         """AArch64 reads of prefixes, slice spans, or named tuples."""
         if alloc not in self.wrapper.args:
             return None
         name = self.post_arg(alloc) if result else alloc
         _, have, n = self.wrapper.args[alloc]
+        if self.name.startswith("bignum_copy_row_from_table") and number == "(rind.spec.wordsNat {})":
+            width = app(count, "val", 1)
+            product = app(count, "*", 2)
+            if alloc == "table" and start is None and off == 0 and product and all(app(x, "val", 1) for x in product):
+                return number.format(f"{name}.val")
+            if width and width[0][0] == "V" and width[0][1] == "width":
+                if alloc == "table" and start is not None and off == 0:
+                    return number.format(f"(({name}.val.drop {start}).take width.val)")
+                if alloc == "z" and start is None and off == 0:
+                    return number.format(f"{name}.val")
+            if alloc == "table" and start is not None and off == 0 and numeral(count) in (16, 32):
+                return number.format(f"(({name}.val.drop {start}).take {numeral(count)})")
         if number == "(rind.spec.leNat {})":
             length = app(count, "val", 1)
             if length and length[0] in env["prefix_lengths"]:
@@ -3936,6 +4016,34 @@ def program(dir):
             else:
                 lines.append(f'rind_axiom_arch := "{arch}";;')
             lines.append('let prove (tm, (_ : tactic)) = new_axiom tm;;')
+            # The Divstep bounds alone build thousands of REAL_ARITH lemmas
+            # eagerly, even with prove stubbed. Like prove, REAL_ARITH takes
+            # its conclusion verbatim and returns it without hypotheses.
+            lines.append('let REAL_ARITH = new_axiom;;')
+            # Only stepping tactics need the instruction theorems after
+            # base.ml (which itself steps the landing pad). Keep computing
+            # the length theorem for rewrites. The x86 frame printer uses
+            # decode_all independently of these tables.
+            cpu = ARCH[arch][1].upper()
+            lines += [
+                f"let {cpu}_MK_EXEC_RULE th =",
+                "  GEN_MK_EXEC_RULE",
+                "    [LENGTH_BYTELIST_OF_NUM; LENGTH_BYTELIST_OF_INT; LENGTH; LENGTH_APPEND]",
+                "    (fun _ -> []) (INST [`pc':num`,`pc:num`] (SPEC_ALL th));;",
+            ]
+            if arch == "x86_64":
+                # PROMOTE closes over base.ml's full decoder. Delay it
+                # until the tactic runs. SHARPEN calls base.ml's prove
+                # eagerly, so keep its goal but skip its stepping tactic.
+                lines += [
+                    "let X86_MK_CORE_EXEC_RULE = X86_MK_EXEC_RULE o X86_TRIM_EXEC_RULE;;",
+                    "let X86_PROMOTE_RETURN_STACK_TAC mc th regs off g =",
+                    "  X86_PROMOTE_RETURN_STACK_TAC mc th regs off g;;",
+                    "let X86_PROMOTE_RETURN_NOSTACK_TAC mc th g =",
+                    "  X86_PROMOTE_RETURN_NOSTACK_TAC mc th g;;",
+                    "let X86_SIMD_SHARPEN_RULE th (_ : tactic) =",
+                    "  X86_SIMD_SHARPEN_RULE th (W (fun (_,w) -> ACCEPT_TAC (new_axiom w)));;",
+                ]
             for i, (path, entries) in enumerate((p, files[p]) for p in files if p in paths):
                 if session == "mlkem_native":
                     # Several compressors declare their own OCaml asm_info

@@ -37,7 +37,7 @@ def Agree (τ : T) (s₁ s₂ : State) : Prop :=
 /-- Instructions that only write a general-purpose register. -/
 def regOp : Instr → Bool
   | .add .. | .sub .. | .addImm .. | .subImm .. | .logic .. | .ror .. | .lsr .. | .lsl .. | .madd ..
-  | .mul .. | .rev32 .. | .rev .. | .movz .. | .movk .. => true
+  | .mul .. | .rev32 .. | .rev .. | .rbit .. | .clz .. | .extr .. | .movz .. | .movk .. => true
   | _ => false
 
 /-- Loads are public, stores must store public values; the other memory

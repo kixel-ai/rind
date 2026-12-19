@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.AffineLayout
 public import Rind.X86_64.AffineField
 public import Rind.X86_64.Mul4xRun
 public import Rind.X86_64.Mulx4xModel
@@ -11,18 +12,7 @@ the low four words of a subtraction, adding back P-256 on a borrow. -/
 namespace rind.x86_64.affine
 open VG VG.X86_64 Rind.X86_64.Affine rind.spec rind.x86_64.asm
 
-abbrev W := BitVec 64
-
-structure Words where
-  a : W
-  b : W
-  c : W
-  d : W
-
 namespace Words
-
-def val (x : Words) : Nat :=
-  x.a.toNat + 2^64 * x.b.toNat + 2^128 * x.c.toNat + 2^192 * x.d.toNat
 
 theorem lt (x : Words) : x.val < 2^256 := by
   unfold val
@@ -149,9 +139,6 @@ theorem sub_ok (adx : Bool) (s : S)
       maskZero, maskBit, Bool.not_not, Nat.reduceLT, minusOne]
 
 open rind.x86_64.mul4x (wa)
-
-def load (m : VG.Mem) (p : Addr) : Words :=
-  ⟨m.readW p 64, m.readW (wa p 1) 64, m.readW (wa p 2) 64, m.readW (wa p 3) 64⟩
 
 def store (m : VG.Mem) (p : Addr) (w : Words) : VG.Mem :=
   (((m.writeW p w.a).writeW (wa p 1) w.b).writeW (wa p 2) w.c).writeW (wa p 3) w.d

@@ -578,42 +578,6 @@ theorem rinv_keep {E : REnv} {i : Nat} {t t' : State} (hI : RInv E i t) (g : t'.
     prod := by simp only [Pclmul.prod, State.proj_xmm, l]; exact hI.prod
     y := by rw [l]; exact hI.y, m0 := by rw [l]; exact hI.m0, m1 := by rw [l]; exact hI.m1 }
 
-/-- The first block alone if `r` is odd, then the pairs and their lanes
-added: what `remE` does between clearing the products and reducing them. -/
-theorem remMidE_ok {E : REnv} (hE : E.Ok) (h2 : Ok2 E) {t : State} (hI : RInv E 0 t)
-    (h8 : t.lane .xmm8 1 = 0) (h9 : t.lane .xmm9 1 = 0) (h10 : t.lane .xmm10 1 = 0) (y1 : t.lane .xmm2 1 = 0)
-    (m0 : t.lane .xmm0 1 = revMask) {X : Prog isa} {Q : State → Prop} (hX : ∀ s, RInv E E.r s → WP isa X s Q) :
-    WP isa (.block [.alu .test .r9 (.imm 1)]) t fun s =>
-      WP isa (.seq (.ite .e (.block [.alu .cmp .r9 (.imm 16)]) (.block (remBody E.src ++ remNext)))
-        (.seq (.ite .e (.block []) (.seq (.loop (.block (remPairE E.src ++ remNextPair)) .ne) (.block foldLanes)))
-          X)) s Q := by
-  have r1 := hE.r1
-  have r15 := hE.r15
-  -- After the first ite: `i` blocks done, `i ≤ 1`, an even number left, and `zf` whether none are.
-  obtain hlast : ∀ s, (∃ i, i ≤ 1 ∧ (E.r - i) % 2 = 0 ∧ RInvPE E i s ∧ (E.r = i → RInv E i s) ∧
-      s.zf = some (decide (E.r = i))) →
-      WP isa (.seq (.ite .e (.block []) (.seq (.loop (.block (remPairE E.src ++ remNextPair)) .ne)
-        (.block foldLanes))) X) s Q := by
-    rintro s ⟨i, hi1, hev, hIs, hD, hz⟩
-    refine WP.seq (WP.ite (decide (E.r = i)) (by simp only [eval, hz]) (fun h => ?_) (fun h => ?_))
-    · have h' : E.r = i := by simpa using h
-      refine WP.block_nil (hX s ?_)
-      rw [h']; exact hD h'
-    · exact WP.seq (WP.mono (pairLoopE_ok hE h2 (by simp at h; omega_using [r1, hi1, hev, h]) hev hIs) fun s' hP =>
-        WP.mono (foldLanesE_ok hP) hX)
-  refine WP.mono (test91_ok t) fun t₁ ⟨z₁, g₁, l₁, m₁, rd₁, wr₁⟩ => ?_
-  obtain hI₁ := rinv_keep hI g₁ m₁ rd₁ wr₁ l₁
-  rw [hI.r9, Nat.sub_zero, parity16 _ (by omega_using [r15])] at z₁
-  refine WP.seq (WP.ite (decide (E.r % 2 = 0)) (by simp only [eval, z₁]) (fun h => ?_) (fun h => ?_))
-  · refine WP.mono (cmp916_ok t₁) fun t₂ ⟨z₂, g₂, l₂, m₂, rd₂, wr₂⟩ =>
-      hlast t₂ ⟨0, by omega_using [], by simpa using h, ?_, fun h0 => absurd h0 (by omega_using [r1]), ?_⟩
-    · exact RInvPE.of_R (rinv_keep hI₁ g₂ m₂ rd₂ wr₂ l₂) (by rw [l₂, l₁]; exact h8) (by rw [l₂, l₁]; exact h9)
-        (by rw [l₂, l₁]; exact h10) (by rw [l₂, l₁]; exact y1) (by rw [l₂, l₁]; exact m0)
-    · rw [z₂, g₁, hI.r9, Nat.sub_zero, zero16 _ (by omega_using [r15])]
-  · exact WP.mono (oddStepE_ok (E := E) hE hI₁ (by rw [l₁]; exact h8) (by rw [l₁]; exact h9)
-      (by rw [l₁]; exact h10) (by rw [l₁]; exact y1) (by rw [l₁]; exact m0))
-      fun t₂ ⟨hP₂, hD₂, z₂⟩ => hlast t₂ ⟨1, Nat.le_refl _, by simp at h; omega_using [h], hP₂, fun _ => hD₂, z₂⟩
-
 /-! ## The powers read from the key context
 
 `StitchR.remE` reads the power of block `j` of the `r` at `REnv.aC j`:

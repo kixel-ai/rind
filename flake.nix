@@ -570,6 +570,49 @@
             installPhase = "cp -r . $out";
           };
 
+          # Kani's release bundle, which `devShells.kani` holds for sh/kani.sh:
+          # kani-driver, kani-compiler, CBMC and its goto tools, built against
+          # the nightly the bundle's `rust-toolchain-version` names, which
+          # `rust-kani` pins and the install checks. The driver finds the
+          # bundle from its own path and the toolchain at `toolchain/` in it.
+          # Bump the version, the nightly, and the hash together.
+          kani-version = "0.67.0";
+          rust-kani = pkgs.rust-bin.nightly."2025-11-21".minimal.override {
+            extensions = [
+              "rustc-dev"
+              "rust-src"
+              "llvm-tools"
+            ];
+          };
+          kani = pkgs.stdenv.mkDerivation {
+            pname = "kani";
+            version = kani-version;
+            src = pkgs.fetchurl {
+              url = "https://github.com/model-checking/kani/releases/download/kani-${kani-version}/kani-${kani-version}-x86_64-unknown-linux-gnu.tar.gz";
+              hash = "sha256-O196/TtRYD7nINt7wbxP5GtaT1022q2ZOcS0xli1GsA=";
+            };
+            nativeBuildInputs = [
+              pkgs.autoPatchelfHook
+              pkgs.makeWrapper
+            ];
+            buildInputs = [
+              rust-kani
+              pkgs.stdenv.cc.cc.lib
+              pkgs.zlib
+            ];
+            # Stripping would rewrite the bundle's prebuilt Kani library rlibs.
+            dontStrip = true;
+            installPhase = ''
+              test "$(cat rust-toolchain-version)" = nightly-2025-11-21-x86_64-unknown-linux-gnu
+              mkdir -p $out/libexec $out/bin
+              cp -r . $out/libexec/kani
+              ln -s ${rust-kani} $out/libexec/kani/toolchain
+              makeWrapper $out/libexec/kani/bin/kani-driver $out/bin/cargo-kani \
+                --argv0 cargo-kani \
+                --prefix PATH : $out/libexec/kani/bin:${rust-kani}/bin
+            '';
+          };
+
           # HOL Light at the commit s2n-bignum's CI checks the fork's base
           # with, `HOLLIGHT_COMMIT` in its `tools/hol-light-version.env`: the
           # fork's GHASH and POLYVAL specs need the algebra libraries it
@@ -727,8 +770,8 @@
           # of different propositions. See UPSTREAM.md, "nanoda". Bump the
           # revision and both hashes together. Built with the same Rust as the
           # prove shell, since a nixpkgs `cargo` can be older than the
-          # lockfile's crates. A `let` binding, so `prove` below can name it;
-          # an attribute of `devShells` would not be in scope.
+          # lockfile's crates. The weekly job builds `packages.nanoda`
+          # on demand so entering the prove shell needs no external kernel.
           nanoda =
             let
               rustPlatform = pkgs.makeRustPlatform {
@@ -747,7 +790,7 @@
                 hash = "sha256-bE2qRZ/3BtzVQ/Vo0xZMSvfFMaqrGgurQNKhMUye+k4=";
               };
               cargoHash = "sha256-CMH2WOvzBCl3nNLiwlZoO5ISkhE0c7EXHYS+civFlo8=";
-              # Upstream's CI runs its tests; every prove-shell job would rerun them.
+              # Upstream's CI runs its tests.
               doCheck = false;
               meta = {
                 description = "Independent Lean 4 type checker, rind's fork of nanoda";
@@ -755,43 +798,41 @@
               };
             };
 
-          # con-ron at upstream's master plus rind's changes, the head of the
-          # `rind/<base>` branch of rind's fork, whose `RIND.md` lists them.
-          # The Lean toolchain's bundled `con-ron` predates upstream's 2^62
-          # loop fuel and exhausts its fuel on a rind declaration, and declines
-          # rind's pinned axioms. See UPSTREAM.md, "con-ron". Bump the
-          # revision and both hashes together. Built like `nanoda`, with its
-          # default allocator; only the `con-ron` crate's binaries, and no
-          # tests, which upstream's CI runs and whose harness reads the Aeneas
-          # submodule this source leaves out.
-          con-ron =
-            let
-              rustPlatform = pkgs.makeRustPlatform {
-                cargo = rust-stable.minimal;
-                rustc = rust-stable.minimal;
-              };
-            in
-            rustPlatform.buildRustPackage {
-              pname = "con-ron";
-              version = "0.1.0";
-              src = pkgs.fetchFromGitHub {
-                owner = "kixel-ai";
-                repo = "con-ron";
-                # `rind/27711c4`.
-                rev = "5029846f05020c9a7efd1eb7fb624b4999397db5";
-                hash = "sha256-8yKTmfQyNsy6m23A04CycpZPRtjzMhvNUQp+Yg/yBSg=";
-              };
-              cargoHash = "sha256-cxUCIOZDmZ1F2YoNQ2+C5XRUxPowGHZdVJ7ZPhnOjUc=";
-              cargoBuildFlags = [
-                "-p"
-                "con-ron"
-              ];
-              doCheck = false;
-              meta = {
-                description = "Lean 4 checker in Rust verified against con-leche, rind's fork of con-ron";
-                license = pkgs.lib.licenses.asl20;
-              };
+          # cake_lpr, the LRAT and LPR proof checker that CakeML's verified
+          # compiler built from a checker proved sound in HOL4, which
+          # `admin/check-bv-lrat` runs on each `bv_decide` certificate. The
+          # repository ships the compiler's x86_64 and ARMv8 assembly with
+          # CakeML's C FFI shim, and its Makefile assembles the host's and
+          # links it with the shim, so this needs no HOL4 or CakeML; the C
+          # compiler, assembler, linker and `basis_ffi.c` join what the check
+          # trusts. Linux only, which the shells and packages below guard.
+          cake-lpr = pkgs.stdenv.mkDerivation {
+            pname = "cake_lpr";
+            version = "0-unstable-2026-12-15";
+            src = pkgs.fetchFromGitHub {
+              owner = "tanyongkiam";
+              repo = "cake_lpr";
+              rev = "2f20b1486c7c22d9e78417c6e956004b3f0bf1f2";
+              hash = "sha256-Jf7pEWpANxXIGo1NwhHCVqYbTSTF5Dz0k80VQHNpod0=";
             };
+            # The default target also builds cake_lsr, which takes only binary
+            # proofs; `admin/check-bv-lrat` writes textual LRAT.
+            buildFlags = [ "cake_lpr" ];
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 cake_lpr "$out/bin/cake_lpr"
+              runHook postInstall
+            '';
+            meta = {
+              description = "CakeML-verified LRAT and LPR proof checker";
+              license = pkgs.lib.licenses.bsd3;
+              platforms = [
+                "x86_64-linux"
+                "aarch64-linux"
+              ];
+            };
+          };
+
         in
         {
           devShells = {
@@ -968,10 +1009,7 @@
               shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
 
-            # `just ci` runs `sh/site.sh` in it, which builds site/, the
-            # landing page, with Bun, and loads it in headless Chromium. Its own
-            # shell, since Chromium would add hundreds of MB to the closure
-            # every CI job downloads.
+            # `just ci` builds and checks the landing page with Bun.
             site =
               assert pkgs.lib.assertMsg
                 (
@@ -984,34 +1022,25 @@
                   pkgs.bun
                   pkgs.git
                 ];
-                # Bun.WebView takes this browser over any on $PATH. nixpkgs has
-                # no Chromium for Darwin, where Bun finds an installed Chrome.
-                env = pkgs.lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
-                  BUN_CHROME_PATH = pkgs.lib.getExe pkgs.chromium;
-                };
               };
 
             # `admin/prove` and the prove workflow run in it. Lake fetches the
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
             # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
-            # `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` are rind's forks of
-            # `nanoda_bin` and `con-ron`, which `admin/external-kernels` runs in
-            # place of the toolchain's copies and requires.
             # On macOS it translates and builds the Lean proofs but runs no
-            # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
+            # HOL Light, `vg`, cosimulation, or cake_lpr; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and
             # `sha256sum`.
             prove = mkDevShell {
               inputsFrom = [ hol-light ];
               packages = [
                 aeneas
-                nanoda
-                con-ron
                 pkgs.elan
                 pkgs.git
                 pkgs.curl
               ]
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ cake-lpr ]
               ++ pkgs.lib.optionals isDarwin [
                 pkgs.bash
                 pkgs.coreutils
@@ -1021,8 +1050,6 @@
                 pkgs.gnused
                 pkgs.gnutar
               ];
-              RIND_NANODA_BIN = "${nanoda}/bin/nanoda_bin";
-              RIND_CON_RON_BIN = "${con-ron}/bin/con-ron";
             };
 
             # `just ci` runs `admin/ct-vartime` in it: llvm-objdump, and the
@@ -1059,10 +1086,12 @@
             # assembles VG's text with an assembler other than rustc's; elan,
             # for the Lean that `proofs/lean-toolchain` names, which builds
             # VG's models; and the emulator that runs the instructions this
-            # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64.
+            # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64; and
+            # cake_lpr, for the pilot's `bv_decide` certificates.
             # On x86_64 GNU time reports peak RSS for the VG job.
             vg = mkDevShell {
               packages = [
+                cake-lpr
                 (rust-stable.minimal.override {
                   extensions = [ "llvm-tools" ];
                   targets = [
@@ -1271,6 +1300,16 @@
               };
             };
 
+            # The daily kani workflow uses the x86_64 Linux release bundle.
+            # `cargo kani` needs the bundle's nightly Cargo on PATH before
+            # the `cargo-kani` wrapper adds it.
+            kani = mkDevShell {
+              packages = [
+                rust-kani
+                kani
+              ];
+            };
+
             sde = mkDevShell {
               packages = with pkgs; [
                 rust-stable.minimal
@@ -1317,9 +1356,26 @@
           }
           // msrv-shells;
 
-          # The swole the bench shell counts with, which times anywhere: the
-          # weekly bench's native rows and `admin/bench-report` build it.
-          packages.swole = swole.packages.${system}.default;
+          packages = {
+            # Built on demand for the weekly check and published in the Linux cache.
+            nanoda = nanoda;
+
+            # Build with the proof shell's elan toolchain, matching leanexport.
+            con-leche-src = pkgs.fetchFromGitHub {
+              owner = "leanprover";
+              repo = "con-leche";
+              rev = "442df7edad19516790536bd8b7d495c2ad08b884";
+              hash = "sha256-ZC5f9dI+Ep48QAKdveeXaKZPLffDDYW3G1sPT/SHO9g=";
+            };
+
+            # The swole the bench shell counts with, which times anywhere: the
+            # weekly bench's native rows and `admin/bench-report` build it.
+            swole = swole.packages.${system}.default;
+          }
+          # In the prove shell, so the Linux cache publishes it with that shell.
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            inherit cake-lpr;
+          };
 
           formatter = pkgs.nixfmt-tree;
         }

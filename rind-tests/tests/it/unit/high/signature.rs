@@ -566,3 +566,45 @@ fn ml_dsa_streams_as<P: ParameterSet>(name: &str) {
         Error::BadSignature
     );
 }
+
+#[test]
+fn ecdsa_cloned_public_key_outlives_signer() {
+    for signing in ECDSA_SIGNING {
+        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+        let signature = pair.sign(b"message").unwrap();
+        let original = pair.public_key();
+        original.verify(b"message", signature.as_ref()).unwrap();
+        let cloned = original.clone();
+        assert_eq!(cloned.as_ref(), original.as_ref());
+        drop(pair);
+        cloned.verify(b"message", signature.as_ref()).unwrap();
+        assert_eq!(
+            cloned.verify(b"changed", signature.as_ref()),
+            Err(Error::BadSignature)
+        );
+    }
+}
+
+#[cfg(feature = "slh-dsa")]
+#[test]
+fn slh_dsa_small_signature_encodings() {
+    // The small-signature sets build large trees even for key generation.
+    if std::env::var_os("SLOW_TESTS").is_none() {
+        return;
+    }
+    use slh_dsa::*;
+    fn check<P: ParameterSet>() {
+        let pair = KeyPair::<P>::generate().unwrap();
+        let der = pair.to_pkcs8();
+        let loaded = KeyPair::<P>::from_pkcs8(der.as_ref()).unwrap();
+        let spki = pair.public_key().to_spki();
+        let public = PublicKey::<P>::from_spki(spki.as_ref()).unwrap();
+        assert_eq!(loaded.public_key().as_ref(), public.as_ref());
+    }
+    check::<SlhDsaSha2_128s>();
+    check::<SlhDsaSha2_192s>();
+    check::<SlhDsaSha2_256s>();
+    check::<SlhDsaShake128s>();
+    check::<SlhDsaShake192s>();
+    check::<SlhDsaShake256s>();
+}

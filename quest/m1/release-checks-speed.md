@@ -19,30 +19,30 @@ Decided 2026-12-01 and 2026-12-02 by the maintainer (the cross-repo release mode
 - ✅ `i686-windows` runs on the self-hosted Windows class with `mbx` caching (kixel-ai/dotfiles' `quest/m0/runner-classes/windows.md`), or is cut to a fast subset.
 - ✅ x86_64 macOS has left CI (already removed from `.github/workflows/`).
 
-Measured job times: median and maximum minutes over successful scheduled runs on `main`, 2026-11-24 to 2026-12-01, from `gh api .../actions/runs/<id>/jobs`. These are today's runners, all GitHub-hosted. Each leg's plan:
+Measured job times: median and maximum minutes over successful scheduled runs on `main`, 2026-11-24 to 2026-12-01, from `gh api .../actions/runs/<id>/jobs`. All runners are GitHub-hosted. Arrows show whole-job minutes from one [2026-12-15 dispatch with test-fast](https://github.com/kixel-ai/rind/actions/runs/49573107794), rounded to the nearest minute. The [paired main run](https://github.com/kixel-ai/rind/actions/runs/49573165289) used the same test suites.
 
 | Leg (workflow) | Runner today | Median / max | Emulated | Plan |
 | --- | --- | --- | --- | --- |
-| `i686-windows` (build) | windows-latest | 121 / 182 | no | `public-windows` with `mbx`; shard debug, doc and release passes, or cut to a fast subset |
+| `i686-windows` (build) | windows-latest | 121 / 182 → 46 | no | `public-windows` with `mbx`; shard debug, doc and release passes, or cut to a fast subset |
 | `android (i686-linux-android)` (build) | ubuntu-latest | 75 to 93 / 132 | `cross` image | native on `public` x86_64 against a bionic userspace, or signal |
 | `qemu (powerpc)` (build) | ubuntu-latest | 80 / 98 | qemu | signal |
-| `build (windows-latest)` (build) | windows-latest | 70 / 84 | no | `public-windows`; shard by tier (`sh/cpu-tiers.sh`) |
-| `build (ubuntu-latest, stable)` (build) | ubuntu-latest | 60 / 64 | no | `public`; shard by tier and by debug and release |
+| `build (windows-latest)` (build) | windows-latest | 70 / 84 → 39 | no | `public-windows`; shard by tier (`sh/cpu-tiers.sh`) |
+| `build (ubuntu-latest, stable)` (build) | ubuntu-latest | 60 / 64 → 27 | no | `public`; shard by tier and by debug and release |
 | `android (arm-linux-androideabi)` (build) | ubuntu-latest | 45 to 57 / 63 | qemu-user | `public-aarch32` |
-| `ios` (build) | macos-latest | 46 / 74 | simulator | hosted macOS; shard, or leave device builds to signal |
+| `ios` (build) | macos-latest | 46 / 74 → 44 | simulator | hosted macOS; shard, or leave device builds to signal |
 | `android (armv7-linux-androideabi)` (build) | ubuntu-latest | 37 to 41 / 56 | qemu-user | `public-aarch32` |
 | `asan (ubuntu-24.04-arm)` (sanitizers) | ubuntu-24.04-arm | 39 / 41 | no | `public` aarch64 (Mac mini VM) or hosted arm; shard by tier |
-| `build (windows-11-arm)` (build) | windows-11-arm | 36 / 37 | no | hosted (no self-hosted Windows on Arm); shard |
-| `build (ubuntu-latest, nightly)` (build) | ubuntu-latest | 36 / 40 | no | `public`; shard |
-| `build (macos-latest)` (build) | macos-latest | 34 / 36 | no | hosted macOS; shard |
+| `build (windows-11-arm)` (build) | windows-11-arm | 36 / 37 → 29 | no | hosted (no self-hosted Windows on Arm); shard |
+| `build (ubuntu-latest, nightly)` (build) | ubuntu-latest | 36 / 40 → 20 | no | `public`; shard |
+| `build (macos-latest)` (build) | macos-latest | 34 / 36 → 35 | no | hosted macOS; shard |
 | `armv7` (build) | ubuntu-24.04-arm | 27 / 30 | partly (qemu tiers) | `public-aarch32`, every tier native |
 | `qemu (riscv64)` (build) | ubuntu-latest | 25 / 43 or less | qemu | signal |
 | `android (aarch64-linux-android)` (build) | ubuntu-latest | 20 to 24 / 25 | qemu-user | `public-aarch32` |
-| `build (ubuntu-24.04-arm)` (build) | ubuntu-24.04-arm | 23 / 28 | no | `public` aarch64 or hosted arm |
+| `build (ubuntu-24.04-arm)` (build) | ubuntu-24.04-arm | 23 / 28 → 12 | no | `public` aarch64 or hosted arm |
 | `qemu (s390x)` (build) | ubuntu-latest | 22 / 27 | qemu | IBM actionspz s390x, native |
 | `Check` (check) | ubuntu-24.04 | 22 / 45 | no | `public`; `mbx` and task cache |
 | `asan (ubuntu-latest)` (sanitizers) | ubuntu-latest | 22 / 26 | no | `public` |
-| `musl (x86_64)`, `musl (aarch64)` (build) | ubuntu-latest, -arm | 15, 12 / 19 | no | `public` |
+| `musl (x86_64)`, `musl (aarch64)` (build) | ubuntu-latest, -arm | 15, 12 / 19 → 18, 8 | no | `public` |
 | `wasm` (build) | ubuntu-latest | 13 / 19 | wasmtime and Node, not CPU emulation | `public` |
 | `portable` (build) | ubuntu-latest | 12 / 18 | no | `public` |
 | `android (x86_64-linux-android)` (build) | ubuntu-latest | 10 to 11 / 11 | `cross` image | native on `public` x86_64 |
@@ -51,7 +51,7 @@ Measured job times: median and maximum minutes over successful scheduled runs on
 | `prove` keyed checks | ubuntu-24.04 | `hol-light-aarch64` 80 / 109, `hol-light-x86_64` 60 / 110, `lean` 39 / 63, `cosim` 38 / 43, `hol-light-armv7` 20 / 33 | `cosim` runs s2n-bignum's simulator | Quest's task cache, so a candidate reruns only a check whose inputs changed since a batch passed it |
 | `coverage`, `spec-tests`, `vg`, `neon` | ubuntu-24.04, -arm | `measure (native)` 136 / 153, `spec-tests` rows 27 to 34 | no | signal |
 
-Today the release checks' critical path is `i686-windows` at about two hours. After the moves above, the long poles are the Windows and native Linux builds' tier loops, which sharding by tier (`sh/cpu-tiers.sh`'s tiers) and by profile splits across slots, and any `prove` check whose inputs a `main -> stable` promotion or backport changed (bump-only `release-plz` PRs on `stable` take [release-gate](/quest/m0/release-checks/release-gate.md)'s fast path instead of rerunning `release-checks.yml`).
+The historical two-hour critical path, `i686-windows`, took 46 minutes with `test-fast`. Both `qemu (powerpc)` and `android (arm-linux-androideabi)` ran longer on that dispatch. After the moves above, the long poles are the Windows and native Linux builds' tier loops, which sharding by tier (`sh/cpu-tiers.sh`'s tiers) and by profile splits across slots, and any `prove` check whose inputs a `main -> stable` promotion or backport changed (bump-only `release-plz` PRs on `stable` take [release-gate](/quest/m0/release-checks/release-gate.md)'s fast path instead of rerunning `release-checks.yml`).
 
 - Every leg in the release checks takes a runner-class input (`runs-on`), so the same reusable suite runs on our classes from `release-checks.yml` and on GitHub-hosted runners from the scheduled batches, which public async work stays on (kixel-ai/dotfiles' runner-class epic).
 - Caching: build through `mbx` everywhere, as the merge queue does, with the remote cache the self-hosted classes share. Record each suite's task-cache key inputs in `quest.toml` so a candidate skips a leg whose inputs a batch already passed. A key covers more than files: the target, the test configuration (profile, features, `RIND_CPU_DISABLE_*` tier), and the runner capabilities the leg exercises, such as native versus emulated execution and the CPU features `admin/prove`'s `cosim` key already records (SHA extensions, AVX-512). So a hosted qemu pass never stands in for a native Pi leg, and an AVX-512 runner's pass never stands in for one without it. Pull Nix closures from the binary cache instead of building dev shells per job.

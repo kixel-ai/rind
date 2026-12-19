@@ -26,7 +26,7 @@ technical scope to attach.
   ([LICENSE](../../LICENSE)).
 - Where it is used, and downstream consumers (maintainer to fill in; MoQ is
   [moq-dev/moq](https://github.com/moq-dev/moq)).
-- Prior audits of the alternatives, for context: [README.md's comparison](../../README.md#compared-with-the-alternatives).
+- Prior audits of the alternatives, for context: [Comparison](#compared-with-the-alternatives).
 
 ## OSTIF
 
@@ -84,3 +84,16 @@ infrastructure, funded by donors, rustls among them.
   which Prossimo already supports.
 - Open: whether to write to them at all, or to start through
   rustls's maintainers; and what initiative, if any, rind would be.
+
+## Compared with the alternatives
+
+For FIPS deployments, check [AWS-LC’s certificates][aws-lc-fips] or
+[OpenSSL’s validated provider][openssl-fips]. Independent audits have covered
+[ring as part of rustls][rustls-audit] and RustCrypto’s
+[AES-GCM][rustcrypto-aes-gcm] and [ChaCha20-Poly1305][rustcrypto-chacha].
+
+[aws-lc-fips]: https://github.com/aws/aws-lc/blob/main/crypto/fipsmodule/FIPS.md#validations
+[openssl-fips]: https://openssl-library.org/source/
+[rustls-audit]: https://github.com/rustls/rustls/blob/main/audit/TLS-01-report.pdf
+[rustcrypto-aes-gcm]: https://github.com/RustCrypto/AEADs/tree/master/aes-gcm#security-notes
+[rustcrypto-chacha]: https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305#security-notes

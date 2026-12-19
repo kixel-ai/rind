@@ -42,7 +42,7 @@ def mac1Store : List Instr := mac1 ++
 row length and `rdx` the scalar. -/
 def rowStart : List Instr :=
   [.mov .rbx (.reg .rbp), .shift .shr .rbx 2, .alu .add .rbx (.reg .rbx), .alu .add .rbx (.reg .rbx),
-    .mov32 .rcx (.imm 0), .mov32 .r14 (.imm 0), .alu .cmp .rbx (.imm 0)]
+    .alu32 .xor .rcx (.reg .rcx), .alu32 .xor .r14 (.reg .r14), .alu .cmp .rbx (.imm 0)]
 
 /-- Restore the exact row length for the remaining words. -/
 def rowRemainder : List Instr :=

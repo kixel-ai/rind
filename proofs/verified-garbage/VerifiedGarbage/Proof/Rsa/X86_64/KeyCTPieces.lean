@@ -263,7 +263,7 @@ theorem loadNumK_ct {j sp sl : Nat} (hj : j < 8) (hjN : j ≠ aN) (hj1 : j ≠ a
 
 theorem ltMaskK_ct {a b : Nat} (ha : a < 8) (hb : b < 8) {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (hT : (taint.check (Taint.ofRegs [.rdi]) (.block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr a))),
-      .mov .r10 (.mem (hdr (sArr b))), .mov32 .rbp (.imm 0)]) hc).isSome = true) :
+      .mov .r10 (.mem (hdr (sArr b))), .alu32 .xor .rbp (.reg .rbp)]) hc).isSome = true) :
     RelCT isa (Two KK) (seqs (ltMask a b)) (Two KK) := by
   refine kk_ct ?_ fun p s h => ?_
   · simp only [ltMask, seqs]

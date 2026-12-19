@@ -91,10 +91,9 @@ theorem stepB_ok {initial s : State} {p R B₀ : Addr} {A : Spec.Sha3.State} {N�
   obtain u20 : u.gpr .x20 = blockAt (p + 400) k := (ku.get .x20).trans h.pa
   obtain u21 : u.gpr .x21 = bufAt B₀ k := (ku.get .x21).trans h.pb
   have uwr : u.wr = s.wr := ku.wr
-  obtain hc := Paired.squeezeBlock_ok (sha3 := sha3) (rp := .x19) (ra := .x20) (rb := .x21) u19 u20 u21
-    (by rw [u19])
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) pu
+  have dca : (callR (p + 1536)).Disjoint (rateR21 (blockAt (p + 400) k)) := by
+    rw [ea]; exact Offset.disjoint p (d := 1536) (n := 136) (by omega_arith) (by omega_arith) (by omega_arith)
+  refine WP.mono (Paired.plainStep_ok (sha3 := sha3) u19 u20 u21 pu
     (fun i hi => by
       rw [ku.rd, uwr]
       exact Covers.right (cov_scratch hls.scratch (o := 16 * i) (n := 16) (by omega_arith)) _ _
@@ -108,23 +107,15 @@ theorem stepB_ok {initial s : State} {p R B₀ : Addr} {A : Spec.Sha3.State} {N�
     (by rw [ea]; exact (hl.dPF.sub_left (sub (by omega_arith))).sub_right bs)
     (by rw [ea]; exact Offset.base_disjoint p (by omega_arith) (by omega_arith))
     ((hl.dPF.sub_left subP).sub_right bs)
-    (Offset.base_disjoint p (e := 1536) (n := 136) (by decide) (by decide))
+    (Offset.base_disjoint p (e := 1536) (n := 136) (by decide) (by decide)) dca
+    ((hl.dPF.sub_left (sub (o := 1536) (n := 136) (by decide))).sub_right bs)
     (by
       rw [uwr]
       exact Covers.cons cP (Covers.cons (cov_scratch (o := 1536) (n := 136) hls.scratch (by decide))
-        Covers.nil))
-  unfold Impl.MlKem.AArch64.Hybrid.plainStep Impl.MlKem.AArch64.Hybrid.squeezeTail
-  apply WP.seq
-  refine WP.mono (WP.seq_iff.mp hc) fun v hv => ?_
-  rw [WP.block_append_iff]
-  refine WP.mono hv fun w ⟨kw, pw, aw, bw, fw, vw⟩ => ?_
-  refine wp_addImm (by decide) fun w1 h1 e1 => wp_addImm (by decide) fun t h2 e2 => wp_nil ?_
-  obtain hw : Keep Paired.blockRegs u w := ⟨kw.gpr, kw.rd, kw.wr, kw.sp, vw⟩
-  obtain ot : Only [.x20, .x21] w t := (h1.trans h2).mono (by simp)
-  have hm : t.mem = w.mem := ot.mem
+        Covers.nil))) fun t ⟨kt, pt, at', bt, ft, t20, t21⟩ => ?_
   -- What the step wrote.
   obtain fstep : Frame [pairR p, rateR21 (blockAt (p + 400) k), rateR21 (bufAt B₀ k), callR (p + 1536)]
-      s.mem t.mem := by rw [hm]; exact (fu.mono (by simp)).trans fw
+      s.mem t.mem := (fu.mono (by simp)).trans ft
   obtain fst : Frame (lastWrites p B₀) s.mem t.mem := fstep.sub fun r hr => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl
@@ -139,20 +130,20 @@ theorem stepB_ok {initial s : State} {p R B₀ : Addr} {A : Spec.Sha3.State} {N�
     · exact (hl.dPR.sub_left (sub (o := 400) (n := 504) (by decide))).symm
     · exact (hl.dPR.sub_left (sub (o := 1536) (n := 136) (by decide))).symm
     · exact hl.dRF
-  refine ⟨(h.keep.trans ((ku.trans hw).trans ot.keep)).mono
+  refine ⟨(h.keep.trans (ku.trans kt)).mono
       (by simp [stepRegs, Hybrid.clobbered, Paired.blockRegs, VG.Proof.Sha3.AArch64.Neon.X2.volatile]),
     ⟨keccakF (Noise.seedState s.mem R (N₀ + k)), ?_⟩, ?_, ?_, ?_, h.frame.trans fst, ?_, fun j hj => ?_⟩
-  · rw [hm]; simpa only [iterF_succ] using pw
-  · rw [ot.get .x19 (by decide), kw.gpr .x19 (by decide), u19]
-  · rw [h2.get .x20 (by decide), e1, kw.gpr .x20 (by decide), u20]
+  · simpa only [iterF_succ] using pt
+  · rw [kt.get .x19 (by decide), u19]
+  · rw [t20]
     show (p + 400 + BitVec.ofNat 64 (168 * k)) + BitVec.ofNat 64 168 = p + 400 + BitVec.ofNat 64 (168 * (k + 1))
     rw [BitVec.add_assoc, ← BitVec.ofNat_add, show 168 * k + 168 = 168 * (k + 1) by omega_arith]
-  · rw [e2, h1.get .x21 (by decide), kw.gpr .x21 (by decide), u21]
+  · rw [t21]
     show (B₀ + BitVec.ofNat 64 (168 * k)) + BitVec.ofNat 64 168 = B₀ + BitVec.ofNat 64 (168 * (k + 1))
     rw [BitVec.add_assoc, ← BitVec.ofNat_add, show 168 * k + 168 = 168 * (k + 1) by omega_arith]
   · intro j hj
     by_cases he : j = k
-    · subst j; rw [hm]; simpa only [iterF_succ] using aw
+    · subst j; simpa only [iterF_succ] using at'
     · have hjk : j < k := by omega_arith
       intro i hi
       obtain hc : (rateR21 (blockAt (p + 400) j)).Contains (outAddr (blockAt (p + 400) j) i) 8 :=
@@ -172,8 +163,8 @@ theorem stepB_ok {initial s : State} {p R B₀ : Addr} {A : Spec.Sha3.State} {N�
     · subst j
       obtain e := seedState_frame (N := N₀ + k) h.frame dW
       intro i hi
-      rw [hm, ← e]
-      exact bw i (by omega_arith)
+      rw [← e]
+      exact bt i (by omega_arith)
     · have hjk : j < k := by omega_arith
       obtain bj := buf_sub B₀ (k := j) (by omega_arith)
       refine rate128_frame (h.prf j hjk) fstep fun r hr => ?_

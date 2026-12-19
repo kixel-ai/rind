@@ -39,7 +39,7 @@ theorem pairM_iff (sb ss off : Nat) (L : KemLay) (S : Impl.MlKem.AArch64.Hybrid.
     (s : State) (Q : State → Prop) :
     WP isa (Impl.MlKem.AArch64.Hybrid.pairM sha3 sb ss off L S a j m w16) s Q ↔
     WP isa (.seq (beginMCode sha3 L S sb ss a (a+1) j m (off+1024*a) (off+1024*(a+1)) w16) (finishCode sha3 w16)) s Q := by
-  simp only [Impl.MlKem.AArch64.Hybrid.pairM, beginMCode, Paired.initialCode, finishCode, seqs]
+  simp only [Impl.MlKem.AArch64.Hybrid.pairM, beginMCode, finishCode, seqs]
   simp only [WP.seq_iff (M := isa)]
 
 structure PairMPostW (w16 : Bool) (S : Impl.MlKem.AArch64.Hybrid.HSrc) (A B : Spec.Sha3.State) (p a b e st : Addr) (E : List Byte) (j m : Nat)
@@ -57,7 +57,7 @@ structure PairMPostW (w16 : Bool) (S : Impl.MlKem.AArch64.Hybrid.HSrc) (A B : Sp
 
 theorem pairMCode_ok {w16 : Bool} (L : KemLay) (S : Impl.MlKem.AArch64.Hybrid.HSrc) {s : State}
     {p seed outA outB table e st : Addr} {E : List Byte} {sb ss a j m oa ob : Nat} (hS : SrcOk S)
-    (hss : ss < 65536) (hsb : sb + 32 ≤ 32768) (h8b : sb % 8 = 0) (hoa : oa < 65536) (hob : ob < 65536)
+    (hss : ss < 65536) (hsb : sb + 32 ≤ 32768) (hoa : oa < 65536) (hob : ob < 65536)
     (h : Paired.BeginInput sb ss oa ob p seed outA outB table s)
     (hh : HashInput S p outA outB table e st s)
     (hb : ∀ k < m, k < 3 → 136 * (j + k) < S.len)
@@ -65,7 +65,7 @@ theorem pairMCode_ok {w16 : Bool} (L : KemLay) (S : Impl.MlKem.AArch64.Hybrid.HS
     (h24 : s.gpr .x24 = 0 ∨ s.gpr .x24 = 1) :
     WP isa (.seq (beginMCode sha3 L S sb ss a (a+1) j m oa ob w16) (finishCode sha3 w16)) s
       (PairMPostW w16 S (seedState s.mem seed a L.k) (seedState s.mem seed (a+1) L.k) p outA outB e st E j m s) := by
-  refine WP.seq (WP.mono_syms (beginM_ok (sha3 := sha3) L S hS hss hsb h8b hoa hob h hh hb hash hE)
+  refine WP.seq (WP.mono_syms (beginM_ok (sha3 := sha3) L S hS hss hsb hoa hob h hh hb hash hE)
     fun u hu sy => ?_)
   let initial : State := { s with mem := u.mem }
   have hk : Keep pairWorkingRegs initial u :=
@@ -330,8 +330,7 @@ theorem paired_step3 {w16 : Bool} {M : Msg} {s₀ s : State} (hp : Pre P L s₀)
   have hk2 : P.k ≤ 256 := by omega_using [hf.2.1]
   have pin := pair_input (L := L) hp he h.b.kb tb.t
   have hin := hash_input hp hk hM he h.b.kb tb
-  refine WP.mono_syms (pairMCode_ok (sha3 := sha3) P M.S (a := 2*i) (j := 3*i) (m := 3) hM.src (by decide) (by decide)
-    (by decide) hoa hob pin hin (fun k hk _ => by omega_using [hb, hk]) h.hash h.ek
+  refine WP.mono_syms (pairMCode_ok (sha3 := sha3) P M.S (a := 2*i) (j := 3*i) (m := 3) hM.src (by decide) (by decide) hoa hob pin hin (fun k hk _ => by omega_using [hb, hk]) h.hash h.ek
     (x24_bit h.b)) fun t ht sy => ?_
   have post := ht.outcome (p := sA L s₀ SS) hk1 hk2
   have seed {j : Nat} : Paired.seedBytes s.mem (sA L s₀ SB) j P.k=matSeed ρ (j/P.k) (j%P.k) := by

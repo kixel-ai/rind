@@ -42,6 +42,18 @@ def subs (first : Bool) : List Reg → List Reg → List Reg → List Instr
     (if first then .subs .x d n m else .sbcs .x d n m) :: subs false ds ns ms
   | _, _, _ => []
 
+/-- The words above a word `b` of a number shifted left by `k`, high ones first:
+`ds` may be `ss`. The words past the end of `ss` are the bits shifted out. -/
+def shlUp (k : Nat) : Reg → List Reg → List Reg → List Instr
+  | b, d :: ds, s :: ss => shlUp k s ds ss ++ [.extr .x d s b (64 - k)]
+  | b, d :: _, [] => [.lsr .x d b (64 - k)]
+  | _, [], _ => []
+
+/-- `ds = 2^k ss`. -/
+def shl (k : Nat) : List Reg → List Reg → List Instr
+  | d :: ds, s :: ss => shlUp k s ds ss ++ [.lsl .x d s k]
+  | _, _ => []
+
 /-- The low words of `x bs` (the high ones for `hi`) added to `ds`, through `x2`. -/
 def muls (hi : Bool) (x : Reg) (first : Bool) : List Reg → List Reg → List Instr
   | d :: ds, b :: bs =>
@@ -76,15 +88,17 @@ abbrev th : List Reg := [.x14, .x15, .x21, .x4, .x5, .x6]
 def mulRow (ra : Reg) (d : Nat) (q : Reg) (qs : List Reg) (l : Reg) : List Instr :=
   Instr.ldr .x .x1 ra d :: rowAdd .x1 q qs l [.x8, .x9, .x10, .x16, .x24] .x25
 
-/-- `T = [ra + a] [rb + b]`: the low half in `tl`, the high one in `th`. -/
-def prod (ra rb : Reg) (a b : Nat) : List Instr :=
-  loadsR rb bs b ++
+/-- `T = [ra + a] bs`: the low half in `tl`, the high one in `th`. -/
+def rows (ra : Reg) (a : Nat) : List Instr :=
   Instr.ldr .x .x1 ra a :: row0 .x1 .x17 [.x22, .x23, .x11, .x12, .x13] .x14 [.x8, .x9, .x10, .x16, .x24] .x25 ++
   mulRow ra (a + 8) .x22 [.x23, .x11, .x12, .x13, .x14] .x15 ++
   mulRow ra (a + 16) .x23 [.x11, .x12, .x13, .x14, .x15] .x21 ++
   mulRow ra (a + 24) .x11 [.x12, .x13, .x14, .x15, .x21] .x4 ++
   mulRow ra (a + 32) .x12 [.x13, .x14, .x15, .x21, .x4] .x5 ++
   mulRow ra (a + 40) .x13 [.x14, .x15, .x21, .x4, .x5] .x6
+
+/-- `T = [ra + a] [rb + b]`. -/
+def prod (ra rb : Reg) (a b : Nat) : List Instr := loadsR rb bs b ++ rows ra a
 
 /-! ## The square -/
 
@@ -102,15 +116,18 @@ def diag : List Reg → List Reg → List Instr
     [.mul .x .x2 x x, .adcs .x d d .x2, .umulh .x2 x x, .adcs .x e e .x2] ++ diag ds xs
   | _, _ => []
 
-/-- `T = [ra + a]²`. -/
-def sqr (ra : Reg) (a : Nat) : List Instr :=
-  loadsR ra bs a ++ cross ++
+/-- `T = bs²`. -/
+def square : List Instr :=
+  cross ++
   adds true [.x22, .x23, .x11, .x12, .x13, .x14, .x15, .x21, .x4, .x5]
     [.x22, .x23, .x11, .x12, .x13, .x14, .x15, .x21, .x4, .x5]
     [.x22, .x23, .x11, .x12, .x13, .x14, .x15, .x21, .x4, .x5] ++
   ([.adc .x .x6 .x7 .x7, .mul .x .x17 .x8 .x8, .umulh .x2 .x8 .x8, .adds .x .x22 .x22 .x2] : List Instr) ++
   diag [.x23, .x11, .x12, .x13, .x14, .x15, .x21, .x4] [.x9, .x10, .x16, .x24] ++
   ([.mul .x .x2 .x25 .x25, .adcs .x .x5 .x5 .x2, .umulh .x2 .x25 .x25, .adc .x .x6 .x6 .x2] : List Instr)
+
+/-- `T = [ra + a]²`. -/
+def sqr (ra : Reg) (a : Nat) : List Instr := loadsR ra bs a ++ square
 
 /-! ## The reduction -/
 

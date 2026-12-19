@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Mont.AArch64.P256Square
+public import VerifiedGarbage.Impl.Mont.AArch64.RegMod
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.Mont
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.P521
 public import VerifiedGarbage.Impl.Weierstrass.Rcb0
@@ -40,61 +41,115 @@ def opCode (M : Mod) : FOp → List Instr
   | .add o a b => if P521.supported M then Mont.AArch64.P521.add o a b else Mont.AArch64.add M o a b
   | .sub o a b => if P521.supported M then Mont.AArch64.P521.sub o a b else Mont.AArch64.sub M o a b
 
-/-- The general Brainpool ladders' existing inline Montgomery layouts. -/
-def ladderFieldParams : List (Nat × Nat × Nat) :=
-  [(8, 192, 9483228555485245381), (4, 128, 14314504021056784825),
-   (5, 144, 4404128606415658601), (6, 4048, 11128018014536910885)]
+/-! ## The shared product of a Brainpool field
 
-def ladderFieldMod (p : Nat) : Mod :=
-  let args := ladderFieldParams.getD p (0, 0, 0)
-  { n := args.1, mo := 64, tmp := args.2.1, minv := BitVec.ofNat 64 args.2.2, tight := true }
+The Brainpool curves' field programs (`fprogB` with `share`) call one
+product for each field, through three pointers, which their caller
+computes: a call is then three additions, a `bl` and a `ret` beside the
+product. The program keeps the link and the pointers' registers in lanes,
+once for all of its calls. -/
 
-def ladderFieldArgs (p : Nat) : List (Nat × Nat × Nat) :=
-  let sl := fun k => 64 + 8 * (ladderFieldMod p).n * k
-  [(sl 26, sl 26, sl 27), (sl 27, sl 27, sl 28), (sl 25, sl 6, sl 25),
-   (sl 27, sl 7, sl 27), (sl 23, sl 24, sl 27), (sl 23, sl 28, sl 27), (sl 23, sl 26, sl 24)]
+/-- A modulus whose programs share a product: its words, `-m⁻¹ mod 2⁶⁴`, where it is
+and the product's name. -/
+structure ProdField where
+  n : Nat
+  minv : Nat
+  mo : Nat
+  name : String
 
-def ladderFieldOp (p i : Nat) : FOp :=
-  let args := (ladderFieldArgs p).getD i (0, 0, 0)
-  .mul args.1 args.2.1 args.2.2
+/-- The moduli whose programs share a product. -/
+def prodFields : List ProdField :=
+  [⟨4, 16306726568708391169, 64, "vg_brainpoolp224r1_prod"⟩, ⟨4, 14314504021056784825, 64, "vg_brainpoolp256r1_prod"⟩,
+   ⟨5, 4404128606415658601, 64, "vg_brainpoolp320r1_prod"⟩, ⟨6, 11128018014536910885, 64, "vg_brainpoolp384r1_prod"⟩,
+   ⟨8, 9483228555485245381, 64, "vg_brainpoolp512r1_prod"⟩, ⟨5, 7873107118627373583, 104, "vg_brainpoolp320r1_prod_n"⟩]
 
-def ladderFieldBody (p i : Nat) : Prog isa := .block (opCode (ladderFieldMod p) (ladderFieldOp p i))
+/-- The modulus of the product (no product reads the temporary area). -/
+def prodMod (P : ProdField) (tmp : Nat) : Mod :=
+  { n := P.n, mo := P.mo, tmp := tmp, minv := BitVec.ofNat 64 P.minv, tight := true }
 
-def ladderFieldName (p i : Nat) : String :=
-  let names :=
-    [["vg_brainpoolp512r1_ladder_field_0", "vg_brainpoolp512r1_ladder_field_1", "vg_brainpoolp512r1_ladder_field_2", "vg_brainpoolp512r1_ladder_field_3", "vg_brainpoolp512r1_ladder_field_4", "vg_brainpoolp512r1_ladder_field_5", "vg_brainpoolp512r1_ladder_field_6"],
-     ["vg_brainpoolp256r1_ladder_field_0", "vg_brainpoolp256r1_ladder_field_1", "vg_brainpoolp256r1_ladder_field_2", "vg_brainpoolp256r1_ladder_field_3", "vg_brainpoolp256r1_ladder_field_4", "vg_brainpoolp256r1_ladder_field_5", "vg_brainpoolp256r1_ladder_field_6"],
-     ["vg_brainpoolp320r1_ladder_field_0", "vg_brainpoolp320r1_ladder_field_1", "vg_brainpoolp320r1_ladder_field_2", "vg_brainpoolp320r1_ladder_field_3", "vg_brainpoolp320r1_ladder_field_4", "vg_brainpoolp320r1_ladder_field_5", "vg_brainpoolp320r1_ladder_field_6"],
-     ["vg_brainpoolp384r1_ladder_field_0", "vg_brainpoolp384r1_ladder_field_1", "vg_brainpoolp384r1_ladder_field_2", "vg_brainpoolp384r1_ladder_field_3", "vg_brainpoolp384r1_ladder_field_4", "vg_brainpoolp384r1_ladder_field_5", "vg_brainpoolp384r1_ladder_field_6"]]
-  (names.getD p []).getD i "vg_brainpoolp512r1_ladder_field_0"
-
-/-- The caller's link register is kept above the low lane used by field calls. -/
-def ladderFieldCall (p i : Nat) : Prog isa :=
-  .seq (.block [.vop (.ins .d2 .v31 1 .x30)]) <|
-    .seq (.call (ladderFieldName p i) (ladderFieldBody p i))
-      (.block [.umov .x .x30 .v31 1])
-
-/-- A computational layout check; every field affecting the inline kernel is fixed. -/
-def ladderFieldLayout (M : Mod) (p : Nat) : Bool :=
-  let N := ladderFieldMod p
-  M.n == N.n && M.mo == 64 && M.tmp == N.tmp && M.minv == N.minv &&
+/-- Whether the modulus is the field's; every field affecting the product is fixed. -/
+def prodLayout (M : Mod) (P : ProdField) : Bool :=
+  M.n == P.n && M.mo == P.mo && M.minv == BitVec.ofNat 64 P.minv &&
   (match M.red with | .general => true | .friendly _ => false) &&
-  M.tight && !M.adx && !M.sparse && !M.inl && !M.fnN && M.fnMod.isNone
+  M.tight && !M.adx && !M.sparse && !M.inl && !M.fnN && M.fnMod.isNone && M.fn.isNone
 
-def ladderProfile? (M : Mod) : Option Nat := (List.range 4).find? (ladderFieldLayout M)
+/-- The field whose product a modulus' programs share, if any. -/
+def prodField? (M : Mod) : Option (ProdField) := prodFields.find? (prodLayout M)
 
-def sameLadderField (op : FOp) (p i : Nat) : Bool :=
-  let args := (ladderFieldArgs p).getD i (0, 0, 0)
-  match op with
-  | .mul o a b => o == args.1 && a == args.2.1 && b == args.2.2
-  | _ => false
+/-- The pointers to a product's result and factors: registers the product of
+`n` words does not write (but `x24`, once it has read the second factor). -/
+def prodO (n : Nat) : Reg := if n ≤ 6 then .x21 else .x23
+def prodA (n : Nat) : Reg := if n ≤ 6 then .x22 else .x25
+def prodB (n : Nat) : Reg := if n ≤ 6 then .x23 else .x24
 
-def ladderField? (M : Mod) (op : FOp) : Option (Nat × Nat) :=
-  match ladderProfile? M with
-  | none => none
-  | some p => match (List.range 7).find? (sameLadderField op p) with
-    | none => none
-    | some i => some (p, i)
+/-- The registers of the modulus's first words, as many as the product of `n`
+words leaves. -/
+def prodM (n : Nat) : List Reg :=
+  if n = 4 then [.x14, .x15, .x24, .x25] else if n = 5 then [.x15, .x24, .x25] else if n = 6 then [.x24, .x25] else []
+
+/-- `vg_<curve>_prod`: `[o] = [a] [b] R⁻¹ mod p`, through the pointers; of four words, with the
+modulus and its constant in registers (`prodLoad`). -/
+def prodBody (P : ProdField) : Prog isa :=
+  .block (if P.n = 4 then mulHeld (prodMod P 0) (prodA P.n) (prodB P.n) (prodO P.n) (prodM P.n) 0 0 0
+    else mulKeep (prodMod P 0) (prodA P.n) (prodB P.n) (prodO P.n) (prodM P.n) 0 0 0)
+
+/-- What a program loads once for its products of four words: the modulus's words, and its constant.
+Its sums and differences write none of these registers. -/
+def prodLoad (P : ProdField) : List Instr :=
+  if P.n = 4 then loadsR .x0 (prodM P.n) P.mo ++ const64 .x6 (BitVec.ofNat 64 P.minv) else []
+
+/-- The registers of `prodLoad`. -/
+def prodHeld (n : Nat) : List Reg := if n = 4 then .x6 :: prodM n else []
+
+/-- A call of the product. -/
+def prodCall (P : ProdField) (o a b : Nat) : Prog isa :=
+  .seq (.block [.addImm .x (prodO P.n) .x0 o, .addImm .x (prodA P.n) .x0 a, .addImm .x (prodB P.n) .x0 b])
+    (.call P.name (prodBody P))
+
+/-- `vg_add<n>_mod`: `[o] = [a] + [b] mod m`, through the pointers (of no one field: the modulus
+is read from its slot). -/
+def sumBody (P : ProdField) : Prog isa := .block (addR (prodMod P 0) (prodO P.n) (prodA P.n) (prodB P.n))
+
+/-- `vg_sub<n>_mod`: `[o] = [a] - [b] mod m`, as `sumBody`. -/
+def diffBody (P : ProdField) : Prog isa := .block (subR (prodMod P 0) (prodO P.n) (prodA P.n) (prodB P.n))
+
+/-- The names of `sumBody` and `diffBody`. -/
+def sumName (P : ProdField) : String :=
+  if P.mo = 64 then
+    if P.n = 4 then "vg_add4_mod" else if P.n = 5 then "vg_add5_mod" else if P.n = 6 then "vg_add6_mod" else "vg_add8_mod"
+  else "vg_add5_mod_n"
+def diffName (P : ProdField) : String :=
+  if P.mo = 64 then
+    if P.n = 4 then "vg_sub4_mod" else if P.n = 5 then "vg_sub5_mod" else if P.n = 6 then "vg_sub6_mod" else "vg_sub8_mod"
+  else "vg_sub5_mod_n"
+
+/-- A call of `sumBody` or `diffBody`. -/
+def sumCall (P : ProdField) (o a b : Nat) : Prog isa :=
+  .seq (.block [.addImm .x (prodO P.n) .x0 o, .addImm .x (prodA P.n) .x0 a, .addImm .x (prodB P.n) .x0 b])
+    (.call (sumName P) (sumBody P))
+def diffCall (P : ProdField) (o a b : Nat) : Prog isa :=
+  .seq (.block [.addImm .x (prodO P.n) .x0 o, .addImm .x (prodA P.n) .x0 a, .addImm .x (prodB P.n) .x0 b])
+    (.call (diffName P) (diffBody P))
+
+/-- Whether a sum's offsets are immediates of additions. -/
+def sumFits (o a b : Nat) : Bool := decide (o < 4096) && decide (a < 4096) && decide (b < 4096)
+
+/-- A field operation, a call for a product, and for a sum or difference at offsets a call can take. -/
+def opShared (P : ProdField) (M : Mod) : FOp → Prog isa
+  | .mul o a b => prodCall P o a b
+  | .add o a b => if sumFits o a b then sumCall P o a b else .block (opCode M (.add o a b))
+  | .sub o a b => if sumFits o a b then diffCall P o a b else .block (opCode M (.sub o a b))
+
+/-- Whether the offsets of a program's products are immediates of additions. -/
+def prodSlots (ops : List FOp) : Bool := ops.all fun
+  | .mul o a b => decide (o < 4096) && decide (a < 4096) && decide (b < 4096)
+  | _ => true
+
+/-- The registers a shared program's calls change that its other operations
+do not, and the lanes it keeps them in. -/
+def prodKept (n : Nat) : List (Reg × VReg × Nat) :=
+  [(.x30, .v31, 1), (prodO n, .v31, 0), (prodA n, .v30, 0), (prodB n, .v30, 1)] ++
+    if n ≤ 6 then [(.x24, .v27, 0), (.x25, .v27, 1)] else []
 
 /-- A straight-line sequence of field operations. -/
 def fprog (M : Mod) (ops : List FOp) : List Instr := ops.flatMap (opCode M)
@@ -112,6 +167,23 @@ def callProg (f : String) (code : Prog isa) (o a b : Nat) : Prog isa :=
 `Mont.mulFn n m`. -/
 def mulCall (f : String) (n m o a b : Nat) : Prog isa := callProg f (Mont.mulFn n m) o a b
 
+/-- The product of four words through `x14` and `x15`, left in registers. -/
+def mulRegsFn (M : Mod) : Prog isa := .block (Mont.AArch64.mulRegs M .x14 .x15 0 0)
+
+/-- `[o] = [a] [b] R⁻¹ mod m` by a call of the function `f`, whose code is `mulRegsFn M`:
+`x30`, which the call changes, is kept in `v29`, which the function does not write, the
+operands' addresses are its arguments, and its result is stored here. -/
+def mulRegsCall (f : String) (M : Mod) (o a b : Nat) : Prog isa :=
+  .seq (.block [.vop (.ins .d2 .v29 0 .x30), .addImm .x .x14 .x0 a, .addImm .x .x15 .x0 b]) <|
+    .seq (.call f (mulRegsFn M))
+      (.block (.umov .x .x30 .v29 0 :: Mont.AArch64.storesR .x0 ((List.range M.n).map (win M.n M.n)) o))
+
+/-- `mulRegsCall` that does not keep `x30`, for code that keeps it around several. -/
+def mulRegsBare (f : String) (M : Mod) (o a b : Nat) : Prog isa :=
+  .seq (.block [.addImm .x .x14 .x0 a, .addImm .x .x15 .x0 b])
+    (.seq (.call f (mulRegsFn M))
+      (.block (Mont.AArch64.storesR .x0 ((List.range M.n).map (win M.n M.n)) o)))
+
 /-- `[o] = [a]^2 R⁻¹ mod p` by a call of `vg_p384_sqr_mod_p`. -/
 def sqrCall (o a : Nat) : Prog isa :=
   callProg (Impl.Weierstrass.Mont.p384p.fn "sqr") Mont.sqrFn384 o a a
@@ -126,19 +198,11 @@ def fieldCall521 (o a b : Nat) : Prog isa :=
 whose products are functions (`Mont.callOf`), using the dedicated square for
 P-384's field prime when both input slots agree, and P-521's field functions,
 else `opCode`. -/
-def opProgRaw (M : Mod) (op : FOp) : Prog isa :=
+def opProg (M : Mod) (op : FOp) : Prog isa :=
   match op, Mont.callOf M with
   | .mul o a b, some (f, m) => if a == b && sparseOk M.n m then sqrCall o a
       else if P521.isField M.n m then fieldCall521 o a b else mulCall f M.n m o a b
   | op, _ => .block (opCode M op)
-
-/-- Share only the repeated closed ladder products; other field code retains its layout. -/
-def opProg (M : Mod) (op : FOp) (share : Bool := false) : Prog isa :=
-  if share then
-    match ladderField? M op with
-    | some (p, i) => ladderFieldCall p i
-    | none => opProgRaw M op
-  else opProgRaw M op
 
 /-- Programs one after the other. -/
 def progs : List (Prog isa) → Prog isa
@@ -153,9 +217,69 @@ def blocks : List (List Instr) → Prog isa
   | [b] => .block b
   | b :: bs => .seq (.block b) (blocks bs)
 
-/-- `fprog`, a block per operation, or a call for a product. -/
+/-- A field program whose products are calls of the field's shared product. -/
+def fprogShared (P : ProdField) (M : Mod) (ops : List FOp) : Prog isa :=
+  .seq (.block (((prodKept P.n).map fun k => .vop (.ins .d2 k.2.1 k.2.2 k.1)) ++ prodLoad P)) <|
+  .seq (progs (ops.map (opShared P M)))
+    (.block ((prodKept P.n).map fun k => .umov .x k.1 k.2.1 k.2.2))
+
+/-- `fprog`, a block per operation, or a call for a product: of the field's
+shared product, if the modulus has one, with `share`. -/
 def fprogB (M : Mod) (ops : List FOp) (share : Bool := false) : Prog isa :=
-  progs (ops.map (fun op => opProg M op share))
+  match share with
+  | false => progs (ops.map (opProg M))
+  | true => match prodField? M with
+    | some P => if prodSlots ops then fprogShared P M ops else progs (ops.map (opProg M))
+    | none => progs (ops.map (opProg M))
+
+/-- A field program of code that runs once: by calls of the field's shared
+product if the modulus has one, else inline. -/
+def fprogOnce (M : Mod) (ops : List FOp) : Prog isa :=
+  match prodField? M with
+  | some P => if prodSlots ops then fprogShared P M ops else blocks (ops.map (opCode M))
+  | none => blocks (ops.map (opCode M))
+
+/-- `[o] = [a] [b] R⁻¹ mod m` in code that runs once (`fprogOnce`). -/
+def mulOnce (M : Mod) (o a b : Nat) : Prog isa :=
+  match prodField? M with
+  | some P => if prodSlots [.mul o a b] then fprogShared P M [.mul o a b] else .block (Mont.AArch64.mul M o a b)
+  | none => .block (Mont.AArch64.mul M o a b)
+
+/-- A field operation, its product a call of `f`, which does not keep the link (`mulRegsBare`). -/
+def opProgL (f : String) (M : Mod) : FOp → Prog isa
+  | .mul o a b => mulRegsBare f M o a b
+  | op => .block (opCode M op)
+
+/-- The operands of `mulRegsBare`'s products are four words, at immediate offsets. -/
+def regsFit (M : Mod) (ops : List FOp) : Bool :=
+  M.n == 4 && ops.all fun
+    | .mul _ a b => a < 4096 && b < 4096
+    | _ => true
+
+/-- `fprogB`, or, where the function `f` for products of four words is given, with calls for its
+products: of the field's shared product (`prodField?`), if it has one, else of `f`, around which the
+link is kept in lane `l` of `v` once. -/
+def fprogL (f : Option String) (M : Mod) (ops : List FOp) (v : VReg := .v29) (l : Nat := 0) : Prog isa :=
+  match f with
+  | some f => match prodField? M with
+    | some _ => fprogB M ops true
+    | none =>
+      if regsFit M ops then
+        .seq (.block [.vop (.ins .d2 v l .x30)])
+          (.seq (progs (ops.map (opProgL f M))) (.block [.umov .x .x30 v l]))
+      else fprogB M ops
+  | none => fprogB M ops
+
+/-- `fprogOnce`, its products calls of the function `f` for products of four words, where it is
+given and the field has no shared product, around which the link is kept in `v29` once. -/
+def fprogOnceL (f : Option String) (M : Mod) (ops : List FOp) : Prog isa :=
+  match f, prodField? M with
+  | some f, none =>
+    if regsFit M ops then
+      .seq (.block [.vop (.ins .d2 .v29 0 .x30)])
+        (.seq (progs (ops.map (opProgL f M))) (.block [.umov .x .x30 .v29 0]))
+    else fprogOnce M ops
+  | _, _ => fprogOnce M ops
 
 /-- `[o] = [a]` if the mask `x3` is zero, `[b]` if it is all ones, `n`
 words, through `x1` and `x2`. -/
@@ -181,18 +305,25 @@ def bitMask (d : Nat) : List Instr :=
 /-- `x19 -= 1`. -/
 def decCounter : Instr := .subImm .x .x19 .x19 1
 
+/-- A formula of the ladder: its products calls of `f`, if it is given, the link above the lane
+that the ladder's callers keep theirs in. -/
+def ladProg (f : Option String) (M : Mod) (ops : List FOp) : Prog isa :=
+  match f with
+  | some f => fprogL (some f) M ops .v31 1
+  | none => fprogB M ops true
+
 /-- One iteration of the ladder, for the bit `t = x19 - 1`: `D = R + R`,
 `T = D + G` (for `a0`, by the formulas for `a = 0` and an affine `G`,
 `ladDblOps`), then `R = T` if bit `t` is set, else `D`. -/
-def ladderBody (L : LadderCfg) (a0 : Bool := false) : Prog isa :=
-  .seq (.block [decCounter]) <| .seq (fprogB L.M (ladDblOps L a0) true) <|
-    .seq (fprogB L.M (ladAddOps L a0) true) <|
+def ladderBody (L : LadderCfg) (a0 : Bool := false) (f : Option String := none) : Prog isa :=
+  .seq (.block [decCounter]) <| .seq (ladProg f L.M (ladDblOps L a0)) <|
+    .seq (ladProg f L.M (ladAddOps L a0)) <|
     .block (bitMask L.bits ++ selPt L.M.n L.R L.D L.T)
 
 /-- The ladder over the bits `nbits - 1` down to 0, from `R` as set up by the
 caller (the point at infinity). -/
-def ladder (L : LadderCfg) (a0 : Bool := false) : Prog isa :=
-  .seq (.block [.movz .x .x19 (BitVec.ofNat 16 L.nbits) 0]) (.loop (ladderBody L a0) (.nonzero .x .x19))
+def ladder (L : LadderCfg) (a0 : Bool := false) (f : Option String := none) : Prog isa :=
+  .seq (.block [.movz .x .x19 (BitVec.ofNat 16 L.nbits) 0]) (.loop (ladderBody L a0 f) (.nonzero .x .x19))
 
 /-- `x2` all ones iff `x1 = 0` (below 1), with `x7 = 0`, through `x5` and `x16`. -/
 def isZeroMask : List Instr := [.movz .x .x5 1 0, .subs .x .x16 .x1 .x5, .sbc .x .x2 .x7 .x7]
@@ -262,6 +393,6 @@ def storeBytes (len n : Nat) (dst : Reg) (d a : Nat) : List Instr :=
 
 /-- `[x0 + o] = x`, `n` words, through `x1`. -/
 def setConst (n : Nat) (o x : Nat) : List Instr :=
-  (List.range n).flatMap fun j => const64 .x1 (BitVec.ofNat 64 (x >>> (64 * j))) ++ [st .x1 (o + 8 * j)]
+  (List.range n).flatMap (constStep o x)
 
 end VG.Impl.Weierstrass.AArch64

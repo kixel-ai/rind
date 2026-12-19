@@ -287,7 +287,7 @@ theorem prefixArgs_ok {t : State} (hc : Ctx L g mx m₀ t) :
   have hin := hc.inFr (d := 216) (by omega_using []) (by omega_using [])
   apply WP.of_runBlock
   simp only [prefixArgs, framePtr, scrPtr, shaScratch, fScratch, List.cons_append, List.nil_append,
-    runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, readSrc, readSrc32, State.load64,
+    runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, RegUpd.execAlu32_xor_self, readSrc, readSrc32, State.load64,
     State.setReg32, ea_stk, RegUpd.gpr_setReg, RegUpd.rd_setReg, RegUpd.wr_setReg, RegUpd.mem_setReg,
     RegUpd.gpr_arithFlags, RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags,
     Option.map_some, Option.bind_some, reduceCtorEq, ite_false, ite_true, hc.rsp, add_add,

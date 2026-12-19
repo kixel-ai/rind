@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.Sha256Witnesses
-public import Rind.X86_64.SlhDsaSign
+public import Rind.X86_64.SlhDsaKeys
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
@@ -82,6 +82,17 @@ theorem load (h : Checks) (h5 : RunsSha512) (h3 : RunsSha3) :
     hypotheses_of% SlhDsaSign.from_secret_key_spec :=
   ⟨blocks h, h5, h3, (blocks h).entry, Unit, _, _, params, sha2_128s, member, constants, glue h, sk, rfl,
     (Array.repeat 64#usize 0#u8).to_slice, trivial⟩
+
+theorem newKey : hypotheses_of% SlhDsaSign.new_panic_free :=
+  ⟨Unit, Bytes 64#usize, _, alg, pk, empty, trivial⟩
+
+theorem spki : hypotheses_of% SlhDsaSign.spki_panic_free :=
+  ⟨Unit, Bytes 64#usize, _, alg, pk, ⟨_, rfl⟩, empty, trivial⟩
+
+theorem pkcs8 (h : Checks) (h5 : RunsSha512) (h3 : RunsSha3) :
+    hypotheses_of% SlhDsaSign.pkcs8_panic_free :=
+  ⟨blocks h, h5, h3, (blocks h).entry, Unit, _, _, alg, sha2_128s, member, constants, glue h, pk, rfl,
+    sk, rfl, ⟨_, rfl⟩, empty, trivial⟩
 
 theorem generate (h : Checks) (h5 : RunsSha512) (h3 : RunsSha3) (hf : getrandom.Returns 48#usize) :
     hypotheses_of% SlhDsaSign.api_generate_spec := by

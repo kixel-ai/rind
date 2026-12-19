@@ -89,12 +89,6 @@ impl<T> ZeroableBox<T> {
     }
 }
 
-impl<T: Clone> Clone for ZeroableBox<T> {
-    fn clone(&self) -> Self {
-        Self(self.0.clone())
-    }
-}
-
 // `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
 // optimization guarantees.
 impl<T> Zeroable for ZeroableBox<T> {}

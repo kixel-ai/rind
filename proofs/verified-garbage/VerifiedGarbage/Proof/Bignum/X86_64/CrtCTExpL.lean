@@ -347,7 +347,7 @@ theorem pins_ePre5 (sp sl : Nat) : Pins (EPre5 sp sl) [.rdi] :=
 theorem crtExpInit_tpre5 {sp sl : Nat} {a : BPub} {s : State} (h : EPre5 sp sl a s) :
     WP isa (.block [.mov .rax (.mem (hdr Crt.sLink)), .mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]) s (TPre 32 a.x) := by
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]) s (TPre 32 a.x) := by
   obtain ⟨⟨minv, X, x, y, eb, hc, hw2, hwx, hw30, hn, hinv, hodd, hxl, -, hyl, -, hsp, hsl, hep, hel, -⟩, hT⟩ := h
   have hs32 := hc.scr32 hT
   have hPn := hs32.nowrap
@@ -379,7 +379,7 @@ link's load. -/
 theorem crtExpHead5_ct (M : Mont) {sp sl : Nat} {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (hT : (taint.check (Taint.ofRegs [.rdi, .rax]) (.block [.mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
     RelCT isa (Two (EPre5 sp sl)) (seqs ((expInit sp sl :: Crt.tabBuildN M.mm 30) ++ ([.block Crt.padInit] : List (Prog isa))))
       fun _ _ => True := by
   refine RelCT.seqs_append (by simp) (by simp) (RelCT.seq (two_post
@@ -413,7 +413,7 @@ theorem crtExpLoop5S_ct (M : Mont) (Sq : MontS) (S : CrtSel 32) (hS : S.CT) {sp 
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (hT : (taint.check (Taint.ofRegs [.rdi, .rax]) (.block [.mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]) hc).isSome = true) :
     ExpCT5S M Sq S sp sl := by
   unfold ExpCT5S
   rw [expLoop5_eq]

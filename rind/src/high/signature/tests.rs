@@ -304,9 +304,7 @@ fn ml_dsa_pkcs8(
     public_key: Option<&[u8]>,
 ) -> Vec<u8> {
     let mut inner = vec![0; 10_000];
-    let len = private_key
-        .encode(&mut asn1::Encoder::new(&mut inner))
-        .unwrap();
+    let len = private_key.encode(&mut inner, 0).unwrap();
     assert_eq!(private_key.encoded_len(), len);
     let mut out = vec![0; 20_000];
     let der = pkcs8::Key::construct(&inner[..len], public_key, oid.clone(), None)
@@ -840,4 +838,14 @@ fn encodings_fit_the_largest_keys() {
         parsed.subjectPublicKey.as_octets(),
         ed448.public_key().as_ref()
     );
+}
+
+#[test]
+fn ed448_encodings_need_room_for_the_key() {
+    let key = Ed448SigningKey::from_bytes(&[7; 57]).unwrap();
+    assert_eq!(
+        key.public_key().to_spki_der(&mut []),
+        Err(Error::WrongLength)
+    );
+    assert_eq!(key.to_pkcs8_der(true, &mut []), Err(Error::WrongLength));
 }

@@ -1176,19 +1176,19 @@ open VG.Proof.Rc4.AArch64
 
 /-- Code that writes none of `preservedV` keeps their low halves. -/
 theorem WP.vcs {c : Prog isa} {s : State} {Q : State → Prop}
-    (hc : (instrs c).all (fun i => preservedV.all fun r => vdstOf i != some r) = true)
+    (hc : (instrs c).all (fun i => preservedV.all fun r => !vclobbers i r) = true)
     (h : WP isa c s Q) :
     WP isa c s fun s' => Q s' ∧ ∀ r ∈ preservedV, (s'.v r).extractLsb' 0 64 = (s.v r).extractLsb' 0 64 := by
   obtain ⟨t, s', he, hq⟩ := h
   refine ⟨t, s', he, hq, fun r hr => ?_⟩
-  rw [Exec.vec (r := r) (fun i hi h' => ?_) he]
+  rw [Exec.vec (r := r) (fun i hi => ?_) he]
   have := List.all_eq_true.mp hc i hi
   have := List.all_eq_true.mp this r hr
-  simp [h'] at this
+  simpa using this
 
 /-- Code that writes no lane of `r` keeps it. -/
 theorem WP.keepVR {c : Prog isa} {s : State} {Q : State → Prop} {r : VReg}
-    (hc : ∀ i ∈ instrs c, vdstOf i ≠ some r) (h : WP isa c s Q) :
+    (hc : ∀ i ∈ instrs c, vclobbers i r = false) (h : WP isa c s Q) :
     WP isa c s fun s' => Q s' ∧ s'.v r = s.v r := by
   obtain ⟨t, s', he, hq⟩ := h
   exact ⟨t, s', he, hq, Exec.vec hc he⟩
@@ -1321,7 +1321,12 @@ theorem enc_step {s₀ : State} {p o : Addr} {P : Poly} (hd : EncData s₀ p o P
 theorem enc_init {s : State} {p o : Addr} (P : Poly) (h0 : s.gpr .x0 = p) (h1 : s.gpr .x1 = o) :
     WP isa (.block (maskVec .v16 [0,1,2,4,5,6,8,9,10,12,13,14] ++
       ([.vop (.movi0 .v17), .movz .x .x11 32 0] : List Instr))) s (EncInv s p o P 0) := by
-  dsimp [maskVec, VG.Impl.MlKem.AArch64.movImm]
+  rw [
+    (show maskVec .v16 [0,1,2,4,5,6,8,9,10,12,13,14] =
+      [.movz .x .x9 0x100 0, .movk .x .x9 0x402 1, .movk .x .x9 0x605 2, .movk .x .x9 0x908 3, .vop (.dup
+      .d2 .v16 .x9), .movz .x .x9 0xc0a 0, .movk .x .x9 0xe0d 1, .movk .x .x9 0xffff 2, .movk .x .x9
+      0xffff 3, .vop (.ins .d2 .v16 1 .x9)] from by decide +kernel)]
+  simp only [List.cons_append, List.nil_append]
   rrun [RegUpd.sp_write, RegUpd.sp_setV]
   refine ⟨fun r hr => ?_, rfl, rfl, rfl, ?_, ?_, rfl, ?_, rfl, ?_, ?_⟩
   · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
@@ -1538,7 +1543,7 @@ theorem acc_init (F : Nat → Nat → Nat) (s : State) :
 theorem accW_ok {op : List Instr} {F : Nat → Nat → Nat} (hop : HOpSpec op F)
     (hF : ∀ a < 3329, ∀ b < 3329, F a b < 3329) {G : Poly → Poly → Poly}
     (hG : ∀ P R : Poly, ∀ i < 256, ((G P R)[i]!).val = F (P[i]!).val (R[i]!).val)
-    (hv : (instrs (accW op)).all (fun i => preservedV.all fun r => vdstOf i != some r) = true)
+    (hv : (instrs (accW op)).all (fun i => preservedV.all fun r => !vclobbers i r) = true)
     {s : State} (hd : AccData s) :
     WP isa (accW op) s fun s' => Keep accClob s s' ∧ Frame [⟨s.gpr .x0, 512⟩] s.mem s'.mem ∧
       PolyIsW 16 s'.mem (s.gpr .x0) (G (polyAtW 16 s.mem (s.gpr .x0)) (polyAtW 16 s.mem (s.gpr .x1))) := by

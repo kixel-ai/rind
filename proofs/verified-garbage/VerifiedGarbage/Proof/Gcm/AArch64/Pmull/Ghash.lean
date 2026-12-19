@@ -46,7 +46,7 @@ import VerifiedGarbage.Proof.Framework.AArch64.ResidueTaint
 meta import VerifiedGarbage.Proof.Framework.AArch64.ResidueTaint
 import VerifiedGarbage.Proof.Framework.AArch64.Lit
 meta import VerifiedGarbage.Proof.Framework.AArch64.Lit
-public import VerifiedGarbage.Spec.Gcm.Powers8
+public import VerifiedGarbage.Proof.Gcm.Powers8
 
 @[expose] public section
 
@@ -1027,7 +1027,7 @@ theorem pwOff_mod (k : Nat) : pwOff k % 16 = 0 := by
   unfold pwOff; split <;> omega_using []
 
 /-- The power `H'ᵏ` at `pw + pwOff k`, as `tReg k` holds it. -/
-theorem read_pwOff {s₀ : State} (hr : Spec.Gcm.Powers8Repr s₀.mem (s₀.gpr .x5) (H₀ s₀)) {k : Nat} (hk1 : 1 ≤ k)
+theorem read_pwOff {s₀ : State} (hr : Proof.Gcm.Powers8Repr s₀.mem (s₀.gpr .x5) (H₀ s₀)) {k : Nat} (hk1 : 1 ≤ k)
     (hk : k ≤ 8) :
     x * φ (s₀.mem.read (s₀.gpr .x5 + BitVec.ofNat 64 (pwOff k)) 16) = φ (H₀ s₀) ^ k := by
   rcases Nat.even_or_odd' k with ⟨j, rfl | rfl⟩
@@ -1079,7 +1079,7 @@ structure PW (s₀ : State) (K : Nat) (s : State) : Prop where
 
 /-- `H'ᴷ⁺¹` loaded. -/
 theorem loadPwI_ok {s₀ : State} (table : (⟨s₀.gpr .x5,128⟩ : Region) ∈ s₀.rd)
-    (repr : Spec.Gcm.Powers8Repr s₀.mem (s₀.gpr .x5) (H₀ s₀)) {K : Nat} (hK8 : K + 1 ≤ 8)
+    (repr : Proof.Gcm.Powers8Repr s₀.mem (s₀.gpr .x5) (H₀ s₀)) {K : Nat} (hK8 : K + 1 ≤ 8)
     {s : State} (hP : PW s₀ K s) :
     WP isa (.block (Impl.Gcm.AArch64.Pmull.loadPw (K + 1))) s (PW s₀ (K + 1)) := by
   obtain hin : InRegions (s.rd ++ s.wr) (s.gpr .x5 + BitVec.ofNat 64 (pwOff (K + 1))) 16 := by
@@ -1102,7 +1102,7 @@ theorem loadPwI_ok {s₀ : State} (table : (⟨s₀.gpr .x5,128⟩ : Region) ∈
         hP.sw k hk hkK']
 
 theorem prologueW_at {s₀ : State} (hp : Pm s₀) (table : (⟨s₀.gpr .x5,128⟩ : Region) ∈ s₀.rd)
-    (repr : Spec.Gcm.Powers8Repr s₀.mem (s₀.gpr .x5) (H₀ s₀)) :
+    (repr : Proof.Gcm.Powers8Repr s₀.mem (s₀.gpr .x5) (H₀ s₀)) :
     WP isa (.block Impl.Gcm.AArch64.Pmull.prologueW) s₀ (Inv s₀ 8 0) := by
   simp only [Impl.Gcm.AArch64.Pmull.prologueW, List.append_assoc]
   obtain h₀ : PW s₀ 0 s₀ := ⟨fun _ _ h => absurd h (by omega_arith), fun _ _ h => absurd h (by omega_arith),
@@ -1206,7 +1206,7 @@ end VG.Proof.Gcm.AArch64.Pmull
 # The powers of the hash subkey from a key context, with PMULL
 
 `keyPowers_verified` proves `Impl.Gcm.AArch64.Pmull.keyPowers`
-(`vg_aes_gcm_store_powers_aes`) against `Spec.Gcm.storePowersContract`: it
+(`vg_aes_gcm_store_powers_aes`) against `Proof.Gcm.storePowersContract`: it
 loads `H` from byte 240 of the key context, and computes its powers as
 `vg_ghash_aes` does and stores them at `pwOff`, keeping them, as `Inv` does, in `tReg k` with `x · Tₖ = Hᵏ` and in `sReg k` with
 their halves swapped (`KP`).
@@ -1226,7 +1226,7 @@ def keyPowersAArch64 : Contract AArch64.isa where
     let ctx : Region := ⟨s.gpr .x0, 256⟩
     let pw : Region := ⟨s.gpr .x1, 128⟩
     s.rd = [ctx] ∧ s.wr = [pw] ∧ ctx.Disjoint pw
-  post s s' := Spec.Gcm.Powers8Repr s'.mem (s.gpr .x1) (Spec.Gcm.ctxH s.mem (s.gpr .x0))
+  post s s' := Proof.Gcm.Powers8Repr s'.mem (s.gpr .x1) (Spec.Gcm.ctxH s.mem (s.gpr .x0))
   pub s₁ s₂ := s₁.gpr .x0 = s₂.gpr .x0 ∧ s₁.gpr .x1 = s₂.gpr .x1 ∧ s₁.sp = s₂.sp
 
 /-! ## The powers -/
@@ -1403,7 +1403,7 @@ theorem storeKey_ok {s₀ : State} (hp : keyPowersAArch64.pre s₀) {H : Block} 
 theorem keyStores_ok {s₀ : State} (hp : keyPowersAArch64.pre s₀) {H : Block} {s : State}
     (hS : KS s₀ H 0 s) :
     WP isa (.block Impl.Gcm.AArch64.Pmull.keyStores) s fun s' =>
-      Spec.Gcm.Powers8Repr s'.mem (s₀.gpr .x1) H := by
+      Proof.Gcm.Powers8Repr s'.mem (s₀.gpr .x1) H := by
   simp only [Impl.Gcm.AArch64.Pmull.keyStores, List.append_assoc]
   rw [WP.block_append_iff]
   refine WP.mono (storeKey_ok hp (K := 0) (by decide) hS) fun s₁ h₁ => ?_
@@ -1470,10 +1470,10 @@ def satStateK : State :=
     wr := [⟨0x2000, 128⟩] }
 
 theorem keyPowers_verified :
-    Verified AArch64.target Impl.Gcm.AArch64.Pmull.keyPowers (Spec.Gcm.storePowersContract AArch64.abi) :=
+    Verified AArch64.target Impl.Gcm.AArch64.Pmull.keyPowers (Proof.Gcm.storePowersContract AArch64.abi) :=
   Verified.of_correct keyPowers_correct keyPowers_ct (by
-    sig_implies [Spec.Gcm.storePowersContract, Spec.Gcm.storePowersSig, Spec.Gcm.storePowersParam,
-      Spec.Gcm.storePowersPost, keyPowersAArch64, AArch64.abi, AArch64.argRegs]
+    sig_implies [Proof.Gcm.storePowersContract, Proof.Gcm.storePowersSig, Proof.Gcm.storePowersParam,
+      Proof.Gcm.storePowersPost, keyPowersAArch64, AArch64.abi, AArch64.argRegs]
       [satStateK, Proof.Gcm.AArch64.satState] using satStateK)
 
 /-- `keyPowers`, then the powers of the hash key it leaves in `v3`–`v7` and
@@ -1481,7 +1481,7 @@ theorem keyPowers_verified :
 abbrev keyPowersCleared : Prog isa := Impl.Gcm.AArch64.Fn.keyPowers
 
 theorem keyPowersCleared_verified :
-    Verified AArch64.target keyPowersCleared (Spec.Gcm.storePowersContract AArch64.abi) :=
+    Verified AArch64.target keyPowersCleared (Proof.Gcm.storePowersContract AArch64.abi) :=
   Clears.Verified.withClears keyPowers_verified (by decide)
 
 theorem keyPowersCleared_noResidue (k : Contract isa) : NoResidue keyPowersCleared k 0 :=
@@ -1538,7 +1538,7 @@ theorem hashEight_at (s : State) (hn : nb s = 8)
 theorem hashEightWith_at (s : State) (hn : nb s = 8)
     (hc : Covers ([hR s,dR s,⟨s.gpr .x5,128⟩] ++ [yR s]) (s.rd ++ s.wr))
     (hw : Covers [yR s] s.wr) (hd : (yR s).Disjoint (dR s))
-    (repr : Spec.Gcm.Powers8Repr s.mem (s.gpr .x5) (H₀ s)) :
+    (repr : Proof.Gcm.Powers8Repr s.mem (s.gpr .x5) (H₀ s)) :
     WP isa (.block (Impl.Gcm.AArch64.Pmull.prologueW ++ body 8)) s fun t =>
       t.v .v0 = ext8 (Ys s 8) (Ys s 8) ∧ t.mem = s.mem ∧
       t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr ∧ t.gpr .x19 = s.gpr .x19 := by

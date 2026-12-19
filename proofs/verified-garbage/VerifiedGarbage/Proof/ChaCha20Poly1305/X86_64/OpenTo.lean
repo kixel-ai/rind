@@ -11,7 +11,6 @@ public import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Gather.LoopCT
 import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Gather.CT
 import VerifiedGarbage.Proof.Framework.X86_64.InlineCalls
 import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
-import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratchWipe
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.Offset
@@ -28,7 +27,6 @@ meta import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Gather.LoopCT
 meta import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Gather.CT
 meta import VerifiedGarbage.Proof.Framework.X86_64.InlineCalls
 meta import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
-meta import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratchWipe
 meta import VerifiedGarbage.Proof.Framework.X86_64.Exec
 meta import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 meta import VerifiedGarbage.Proof.Framework.Offset
@@ -45,7 +43,7 @@ space gives (`TPre`), the state after the loads satisfies what the call needs
 (`cpre_of`: `CallOpen.CPre`), and what the call does (`CallOpen.callOpen_ok`,
 `CallOpen.callOpen_rel`, from the body's contract, proven once) is
 `open_to`'s postcondition (`toPost`). Then `work` in a frame of its own
-(`Verified.stackArgScratchWipedXPre`: the postcondition reads the
+(`Verified.stackArgScratchPre`: the postcondition reads the
 destination's `len` bytes, which the precondition makes `dst_len`), and the
 AVX-512 instances' choice of the AVX2 code by the length, as `open`'s
 (`Shared.chooseK`).
@@ -449,17 +447,17 @@ with its working space in a frame of its own. -/
 theorem scratched_verified (v : XorImpl) :
     Verified X86_64.target (scratched (body v.callee v.poly))
       (Spec.ChaCha20Poly1305.openToContract X86_64.abi 1800) :=
-  X86_64.Verified.stackArgScratchWipedXPre (sig := Spec.ChaCha20Poly1305.openToSig) (nm := "work") (e := .u64)
+  X86_64.Verified.stackArgScratchPre (sig := Spec.ChaCha20Poly1305.openToSig) (nm := "work") (e := .u64)
     (n := 212) (pre := Spec.ChaCha20Poly1305.openToPre X86_64.abi.ptrBits)
     (post := Spec.ChaCha20Poly1305.openToPost X86_64.abi.ptrBits) (wa := true) (stack := 56)
     (leak := some (Spec.ChaCha20Poly1305.openToLeak X86_64.abi.ptrBits))
-    (bytes := 1744) (k := 42) (body_verified v) (by decide) (by decide) (by decide)
-    (body_spSafe v) (body_xdepth v) (by decide) (openToPre_local _) (openToPost_local _) (openToPost_out _)
+    (bytes := 1744) (body_verified v) (by decide) (by decide) (by decide)
+    (body_spSafe v) (body_xdepth v) (openToPre_local _) (openToPost_local _) (openToPost_out _)
     toFrameSat_pre (hleak := openToLeak_local _)
 
 theorem scratched_spSafe (v : XorImpl) :
     (scratched (body v.callee v.poly)).all (fun i => !isa.writesSp i) = true :=
-  withStackArgScratchWipedX_spSafe (body_spSafe v)
+  withStackArgScratch_spSafe (body_spSafe v)
 
 /-! ## The instances
 

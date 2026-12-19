@@ -350,82 +350,6 @@ theorem splitTest_mx (t : Nat) : (splitTest t : Prog isa).allInstrs (fun i => !l
 theorem splitTest_spAll (t : Nat) : (splitTest t : Prog isa).all (fun i => !X86_64.isa.writesSp i) = true := rfl
 theorem splitTest_xdepth (t : Nat) : (splitTest t : Prog isa).x86_64Depth = 0 := rfl
 
-/-- The short path, for a text shorter than `t` bytes or whose first slice
-holds all its whole blocks: sealed from its first slice by `Sp`
-(`vg_aes_gcm_seal_split`) if that slice holds all the whole blocks and at
-least `ts` bytes, and otherwise copied whole to the output and sealed there
-by `Se` (`vg_aes_gcm_seal`). -/
-def ShortFn.ofBoth {M : CtxMode} (Se : SealFn M) (Sp : SplitFn M) {t ts : Nat} (ht : t < 2 ^ 31) (hts : 1 ≤ ts)
-    (htt : ts + 16 ≤ t) : ShortFn M where
-  q := ts
-  quick := .block (quickTest ts)
-  quickWp := fun hp _ h => w_quick hp (by omega_using [ht, htt]) h
-  quickRel := fun hp hp' pb => quick_rel hp hp' pb (by omega_using [ht, htt])
-  quickMx := rfl
-  quickSp := rfl
-  quickXd := Nat.zero_le _
-  fast := copySeal Se.fn
-  fastWp := fun hp e st E r11 => sealShort_wp hp Se ht (by simp only [decide_eq_true_eq]; omega_using [htt, e]) st E r11
-  fastRel := fun hp hp' pb e _ _ E₁ r₁ E₂ r₂ => sealShort_rel Se hp hp' pb
-    (by simp only [decide_eq_true_eq]; omega_using [htt, e]) ht E₁ r₁ E₂ r₂
-  fastMx := by
-    simp only [copySeal, gatherCopy, copy, Code.allInstrs, Se.mx, Bool.true_and, Bool.and_true]
-    rfl
-  fastSp := by
-    simp only [copySeal, gatherCopy, copy, Code.all, Se.spAll, Bool.true_and, Bool.and_true]
-    rfl
-  fastXd := by
-    have s₀ := Se.xd
-    simp only [copySeal, gatherCopy, copy, Code.x86_64Depth, X86_64.Instr.frameBytes, List.length_cons,
-      List.length_nil, Nat.max_le]
-    omega_using [s₀]
-  test := splitTest t
-  code := copyShort ts Se.fn Sp.fn
-  go s := decide (shortLen s < t)
-  hgo := fun _ _ pb => by simp only [shortLen, pb.eL, pb.eFl]
-  testWp := fun hp _ h => splitTest_wp hp ht h
-  testRel := fun hp hp' pb => splitTest_rel hp hp' pb ht
-  wp := fun {s} hp e st E r11 => by
-    have hs : shortLen s < t := by simpa using e
-    unfold copyShort
-    refine WP.seq (WP.mono (selTest_wp hp (ts := ts) (by omega_using [ht, htt]) E) fun st' ⟨E', r11', cf'⟩ => ?_)
-    refine WP.ite (decide (selLen s < ts)) (by simp only [eval, cf']) (fun h => ?_) (fun h => ?_)
-    · exact sealShort_wp hp Se ht (by simpa using lt_of_sel hp htt hs (by simpa using h)) st' E' r11'
-    · exact copySplit_wp hp Sp (sub_lt_of_sel hp hts (by simpa using h)) E'.1 r11' E'.2.2.1 E'.2.2.2.1
-  rel := fun {s₀ s₀'} hp hp' pb e σ₁ σ₂ E₁ r₁ E₂ r₂ => by
-    have hs : shortLen s₀ < t := by simpa using e
-    have esel : selLen s₀' = selLen s₀ := by simp only [selLen, pb.eL, pb.eFl]
-    unfold copyShort
-    refine RelCT.seq (R := fun (a b : State) => (E2 s₀ a ∧ a.gpr .r11 = W s₀ ∧ a.cf = some (decide (selLen s₀ < ts))) ∧
-        (E2 s₀' b ∧ b.gpr .r11 = W s₀' ∧ b.cf = some (decide (selLen s₀' < ts))))
-      ((selTest_rel hp hp' pb (ts := ts) (by omega_using [ht, htt])).mono (fun a b h => by rw [h.1, h.2]; exact ⟨E₁, E₂⟩)
-        fun _ _ h => h)
-      (RelCT.ite (fun _ _ g => by simp only [eval, g.1.2.2, g.2.2.2, esel]) ?_ ?_)
-    · refine StreamTo.RelCT.of_imp (selLen s₀ < ts) (fun _ _ g => by
-        have c := g.2; simp only [eval, g.1.1.2.2] at c; simpa using c) fun h => ?_
-      exact rel_of_eq2 fun _ _ g => sealShort_rel Se hp hp' pb (by simpa using lt_of_sel hp htt hs h) ht g.1.1.1
-        g.1.1.2.1 g.1.2.1 g.1.2.2.1
-    · refine StreamTo.RelCT.of_imp (¬selLen s₀ < ts) (fun _ _ g => by
-        have c := g.2; simp only [eval, g.1.1.2.2] at c; simpa using c) fun h => ?_
-      exact rel_of_eq2 fun _ _ g => splitShort_rel Sp hp hp' pb e ht g.1.1.1 g.1.1.2.1 g.1.2.1 g.1.2.2.1
-  testMx := splitTest_mx t
-  codeMx := by
-    simp only [copyShort, selTest, lenTest, selLast, copySeal, copySplit, gatherCopy, copy, Code.allInstrs, Se.mx,
-      Sp.mx, Bool.true_and, Bool.and_true]
-    rfl
-  testSp := splitTest_spAll t
-  codeSp := by
-    simp only [copyShort, selTest, lenTest, selLast, copySeal, copySplit, gatherCopy, copy, Code.all, Se.spAll,
-      Sp.spAll, Bool.true_and, Bool.and_true]
-    rfl
-  testXd := by rw [splitTest_xdepth]; decide
-  codeXd := by
-    have s₀ := Se.xd
-    have s₁ := Sp.xd
-    simp only [copyShort, selTest, lenTest, selLast, copySeal, copySplit, gatherCopy, copy, Code.x86_64Depth,
-      X86_64.Instr.frameBytes, List.length_cons, List.length_nil, Nat.max_le]
-    omega_using [s₀, s₁]
-
 section
 variable {M : CtxMode} (Sh : ShortFn M) (I : InitFn) (A : AadFn) (T : ToFn M) (F : FinFn)
 
@@ -731,17 +655,5 @@ theorem gatherFrameSatP_pre : ∃ s, (Proof.AesGcm.sealGatherPrecomputedRoundsCo
     | decide
     | exact Region.disjoint_of_sep (by decide)
     | exact powersRepr_of_zero fun _ hi => by simp only [ctx_low hi, ite_false]
-
-theorem sealGatherP_framed (Sh : ShortFn CtxMode.powers) (I : InitFn) (A : AadFn)
-    (T : ToFn CtxMode.powers) (F : FinFn) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 240 5 (sealGather Sh.quick Sh.fast Sh.test Sh.code I.fn A.fn T.fn F.fn))
-      (Proof.AesGcm.sealGatherPrecomputedRoundsContract X86_64.abi 5128) :=
-  X86_64.Verified.stackArgScratchL (hpostOut := fun vs m m₁ m₂ r hl _ hb _ => (Proof.AesGcm.sealGatherPrecomputedPostOut_local _) vs m m₁ m₂ r hl hb) (sig := Proof.Gcm.sealGatherPrecomputedSig) (nm := "scratch") (e := .u64)
-    (n := 23) (pre := Proof.Gcm.sealGatherPrecomputedPre X86_64.abi.ptrBits)
-    (post := Proof.AesGcm.sealGatherRoundsPost X86_64.abi.ptrBits) (wa := true) (stack := 4888) (bytes := 240)
-    (sealGatherP_core Sh I A T F) (by decide) (by decide) (by decide) (sealGather_spAll Sh I A T F)
-    (sealGather_xdepth Sh I A T F) (Proof.AesGcm.sealGatherPrecomputedPre_local _)
-    (Proof.AesGcm.sealGatherPrecomputedPost_local _) gatherFrameSatP_pre
 
 end VG.Proof.AesGcm.X86_64.Gather

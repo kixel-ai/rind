@@ -5,6 +5,10 @@ public import VerifiedGarbage.Proof.Framework.Contract
 public import VerifiedGarbage.Impl.Rsa.AArch64.RecoverDet
 public import VerifiedGarbage.Spec.Rsa.RecoverDet
 import VerifiedGarbage.Proof.Bignum.Octets
+import VerifiedGarbage.Proof.Framework.AArch64.CallInline
+import VerifiedGarbage.Proof.Framework.KernelRfl
+import VerifiedGarbage.Proof.Rsa.AArch64.CodeLit
+import VerifiedGarbage.Proof.Framework.Lit
 
 /-!
 # `vg_rsa_recover_primes_det` on AArch64: verified against the shared contract
@@ -70,5 +74,10 @@ theorem rd_implies : rdA.Implies (Spec.Rsa.recoverPrimesDetContract abi) where
 theorem rd_verified [GcdLaw VG.Impl.Rsa.AArch64.RecoverDet.gcdB] :
     Verified target VG.Impl.Rsa.AArch64.RecoverDet.code (Spec.Rsa.recoverPrimesDetContract abi) :=
   Verified.of_correct rdCode_correct rdCode_constantTime rd_implies
+
+/-- `vg_rsa_recover_primes_det` as emitted, its pieces called. -/
+theorem rd_call_verified [GcdLaw VG.Impl.Rsa.AArch64.RecoverDet.gcdB] :
+    Verified target VG.Impl.Rsa.AArch64.RecoverDet.codeCall (Spec.Rsa.recoverPrimesDetContract abi) :=
+  Verified.of_inl [(.v27, 0)] rd_verified (by kernel_rfl) (by lit_decide) Dirty.postOk_sig
 
 end VG.Proof.Rsa.AArch64.Rd

@@ -31,10 +31,10 @@ theorem exec_ctx {i : Instr} {s s' : State} (h : exec i s = some s') :
     split at h <;> cases h; exact ⟨rfl, rfl, rfl, rfl⟩
   | vmovdquStore len m r =>
     cases len <;> simp only [reduceExec, State.store128, State.store256] at h <;> split at h <;> cases h <;> exact ⟨rfl, rfl, rfl, rfl⟩
-  | vmovdqu32Store m r =>
+  | vmovdqu32Store m r | e5Store m r =>
     simp only [reduceExec, State.store512] at h; split at h <;> cases h; exact ⟨rfl, rfl, rfl, rfl⟩
-  | mov _ _ | mov32 _ _ | movzx8 _ _ | movzx16 _ _ | movdquLoad _ _ | vbroadcasti128 _ _ | vmovdqu32Load _ _
-  | vbroadcasti32x4 _ _ | vbroadcasti32x4H _ _ | zbcst _ _ _ _ | vpbroadcastdZ _ _ | zbcstd _ _ _ _ | vpmadd52Load _ _ _ _ =>
+  | mov _ _ | mov32 _ _ | movzx8 _ _ | movzx16 _ _ | movdquLoad _ _ | vbroadcasti128 _ _ | vmovqLoad _ _ | vpbroadcastqLoad _ _ | vmovdqu32Load _ _
+  | vbroadcasti32x4 _ _ | vbroadcasti32x4H _ _ | zbcst _ _ _ _ | vpbroadcastdZ _ _ | vmovshdupLoad _ _ | zbcstd _ _ _ _ | vpmadd52Load _ _ _ _ =>
     simp only [reduceExec, Option.map_eq_some_iff] at h; obtain ⟨_, _, rfl⟩ := h; exact ⟨rfl, rfl, rfl, rfl⟩
   | vmovdquLoad len d m | vbinLoad _ len d _ m =>
     cases len <;> simp only [reduceExec, Option.map_eq_some_iff] at h <;> obtain ⟨_, _, rfl⟩ := h <;> exact ⟨rfl, rfl, rfl, rfl⟩
@@ -70,7 +70,7 @@ theorem exec_ctx {i : Instr} {s s' : State} (h : exec i s = some s') :
     simp only [reduceExec, Option.some.injEq] at h; subst h; cases d <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | eop op => simp only [reduceExec, Option.some.injEq] at h; subst h; rw [Taint.EOp.exec_eq op s]; exact ⟨rfl, rfl, rfl, rfl⟩
   | e5op op => simp only [reduceExec, Option.some.injEq] at h; subst h; rw [Taint.E5Op.exec_eq op s]; exact ⟨rfl, rfl, rfl, rfl⟩
-  | evLoad d m | evMadd52Load _ d _ m | evBroadcastLoad d m | e5InsertLoad d _ m _ =>
+  | evLoad d m | evMadd52Load _ d _ m | evBroadcastLoad d m | e5InsertLoad d _ m _ | e5Load d m | e5Broadcast d m =>
     simp only [reduceExec, Option.map_eq_some_iff] at h; obtain ⟨_, _, rfl⟩ := h; cases d <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | evStore m r | e5ExtractStore m r _ =>
     simp only [reduceExec, State.store256] at h; split at h <;> cases h; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -92,7 +92,7 @@ theorem exec_ctx {i : Instr} {s s' : State} (h : exec i s = some s') :
     split at h <;> [skip; cases h]
     simp only [Taint.execAluW_eq, Option.map_eq_some_iff] at h
     obtain ⟨_, _, rfl⟩ := h; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
-  | vmovdquTbl d m n ws | movdquTbl d m n ws => simp only [reduceExec] at h; split at h <;> cases h; exact ⟨rfl, rfl, rfl, rfl⟩
+  | vmovdquTbl d m n ws | vmovdqu32Tbl d m n ws | movdquTbl d m n ws => simp only [reduceExec] at h; split at h <;> cases h; exact ⟨rfl, rfl, rfl, rfl⟩
   | push | pop | alloc | free | callr | callm => simp only [reduceExec, reduceCtorEq] at h
   | _ => simp only [reduceExec, Option.some.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, rfl⟩
 

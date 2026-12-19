@@ -381,8 +381,7 @@ theorem prfPair_relCT_inline {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) 
     rw [Paired.seedState_eq _ _ (by lom) (by lom), Paired.seedState_eq _ _ (by lom) (by lom)]
     unfold Paired.seedBytes
     rw [h₁.b.rho, ba SB, h₂.b.rho]
-  have ct := pairPCode_relCT (sha3 := sha3) (w16 := true) P RB (TP P) (a := 2 * i) (m := m) (by omega_arith) hbo h4 (by decide) (by decide)
-    (by decide) hoa hob ps hs pu hu rfl (by decide) (by decide) rfl (by rw [h₁.b.kb.sp, h₂.b.kb.sp, sm.sp]) (seeds _) (seeds _)
+  have ct := pairPCode_relCT (sha3 := sha3) (w16 := true) P RB (TP P) (a := 2 * i) (m := m) (by omega_arith) hbo h4 (by decide) (by decide) hoa hob ps hs pu hu rfl (by decide) rfl (by rw [h₁.b.kb.sp, h₂.b.kb.sp, sm.sp]) (seeds _) (seeds _)
   have ht := exec_post (paired_stepP (sha3 := sha3) hp hk he hN hm h₁ t₁) et
   have hv := exec_post (paired_stepP (sha3 := sha3) hq hk' he hN hm h₂ t₂) eu
   exact ⟨(ct _ _ _ _ _ _ ⟨rfl, rfl⟩ (pairP_exec (sha3 := sha3) et) (pairP_exec (sha3 := sha3) eu)).1, ⟨_, ht.1⟩, ⟨_, hv.1⟩, ht.2, hv.2,
@@ -411,7 +410,7 @@ theorem prfPair_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : P
     (call_exec et) (call_exec eu)
 
 /-- A pair computing no PRF output after `G`. -/
-theorem plainPairP_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre P L τ)
+theorem plainPairP_relCT_inline {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre P L τ)
     (sm : Same L M σ τ) {ρ : List Byte} {e c : Nat} (he : e + 1 < P.k * P.k) (hc : c ≤ 12) :
     RelCT isa (PRel P L σ τ ρ e c) (Impl.MlKem.AArch64.Paired.pair sha3 P false e true) (PRel P L σ τ ρ (e + 2) c) := by
   intro s u tr ur t v h et eu
@@ -432,8 +431,18 @@ theorem plainPairP_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq 
     (by rw [h₁.b.kb.sp, h₂.b.kb.sp, sm.sp]) (by rw [h₁.b.kb.x28, h₂.b.kb.x28, sm.base]) (seeds e) (seeds (e + 1))
   have ht := exec_post (paired_stepQ (sha3 := sha3) hp he hc h₁ t₁) et
   have hv := exec_post (paired_stepQ (sha3 := sha3) hq he hc h₂ t₂) eu
-  exact ⟨(ct _ _ _ _ _ _ ⟨rfl, rfl⟩ et eu).1, ⟨_, ht.1⟩, ⟨_, hv.1⟩, ht.2, hv.2,
+  exact ⟨(ct _ _ _ _ _ _ ⟨rfl, rfl⟩ et eu).1, ⟨_, ht.1⟩, ⟨_, hv.1⟩, ht.2.1, hv.2.1,
     by rw [Exec.syms et, Exec.syms eu]; exact sh⟩
+
+/-- The same, called. -/
+theorem plainPairP_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre P L τ)
+    (sm : Same L M σ τ) {ρ : List Byte} {e c : Nat} (he : e + 1 < P.k * P.k) (hc : c ≤ 12) :
+    RelCT isa (PRel P L σ τ ρ e c) (Impl.MlKem.AArch64.Kem16P.plainPairCall sha3 P e) (PRel P L σ τ ρ (e + 2) c) := by
+  intro s u tr ur t v h et eu
+  obtain ⟨⟨mσ, hs⟩, ⟨mτ, hu⟩, ts, tu, sym⟩ := h
+  exact plainPairP_relCT_inline (sha3 := sha3) hp hq sm he hc _ _ _ _ _ _
+    ⟨⟨mσ, hs.callEntry⟩, ⟨mτ, hu.callEntry⟩, ts.callEntry, tu.callEntry, sym⟩
+    (call_exec et) (call_exec eu)
 
 /-- The singleton computing no PRF output after `G`. -/
 theorem lastQ_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre P L τ)
@@ -460,7 +469,7 @@ theorem lastQ_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre
     by rw [Exec.syms et, Exec.syms eu]; exact sh⟩
 
 /-- The singleton computing PRF outputs `N₀`, `N₀ + 1`, `N₀ + 2` after `G`. -/
-theorem lastPP_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre P L τ)
+theorem lastPP_relCT_inline {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre P L τ)
     (hk : Stk128 P L σ) (hk' : Stk128 P L τ) (sm : Same L M σ τ) {ρ : List Byte} {N₀ : Nat}
     (hN : N₀ + 3 ≤ 12) :
     RelCT isa (PRel P L σ τ ρ (P.k * P.k - 1) N₀) (Impl.MlKem.AArch64.Kem16P.lastP sha3 P N₀)
@@ -498,8 +507,20 @@ theorem lastPP_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pr
     ls lu (apart_of hp hN t₁) (e28 h₁.b.kb RB) (e28 h₁.b.kb _)
     (by rw [h₁.b.kb.sp, h₂.b.kb.sp, sm.sp]) (by rw [h₁.b.kb.x28, h₂.b.kb.x28, sm.base]) seed
   rw [lastP_eq] at et eu
-  exact ⟨(ct _ _ _ _ _ _ ⟨rfl, rfl⟩ et eu).1, ⟨_, ht.1⟩, ⟨_, hv.1⟩, ht.2, hv.2,
+  exact ⟨(ct _ _ _ _ _ _ ⟨rfl, rfl⟩ et eu).1, ⟨_, ht.1⟩, ⟨_, hv.1⟩, ht.2.1, hv.2.1,
     by rw [Exec.syms et, Exec.syms eu]; exact sh⟩
+
+/-- The same, called. -/
+theorem lastPP_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : Pre P L τ)
+    (hk : Stk128 P L σ) (hk' : Stk128 P L τ) (sm : Same L M σ τ) {ρ : List Byte} {N₀ : Nat}
+    (hN : N₀ + 3 ≤ 12) :
+    RelCT isa (PRel P L σ τ ρ (P.k * P.k - 1) N₀) (Impl.MlKem.AArch64.Kem16P.lastPCall sha3 P N₀)
+      (PRel P L σ τ ρ (P.k * P.k - 1 + 1) (N₀ + 3)) := by
+  intro s u tr ur t v h et eu
+  obtain ⟨⟨mσ, hs⟩, ⟨mτ, hu⟩, ts, tu, sym⟩ := h
+  exact lastPP_relCT_inline (sha3 := sha3) hp hq hk hk' sm hN _ _ _ _ _ _
+    ⟨⟨mσ, hs.callEntry⟩, ⟨mτ, hu.callEntry⟩, ts.callEntry, tu.callEntry, sym⟩
+    (call_exec et) (call_exec eu)
 
 /-- A relation that also keeps each run's symbols. -/
 theorem relCT_syms {c : Prog isa} {Pr Q : State → State → Prop} {s₀ u₀ : State} (h : RelCT isa Pr c Q) :
@@ -552,7 +573,7 @@ theorem matrixP_relCT {M : Hybrid.Msg} {σ τ : State} (hp : Pre P L σ) (hq : P
   -- The pairs computing PRF outputs.
   · have r := RelCTs.range (n := Impl.MlKem.AArch64.Kem16P.pairs P - H)
       (I := fun j => PRel P L σ τ ρ (2 * (j + H)) (min (Impl.MlKem.AArch64.Kem16P.placed P H) (3 * j)))
-      (f := (fun i => if Impl.MlKem.AArch64.Kem16P.pairCount P H i = 0 then Paired.pair sha3 P false (2 * i) true
+      (f := (fun i => if Impl.MlKem.AArch64.Kem16P.pairCount P H i = 0 then Impl.MlKem.AArch64.Kem16P.plainPairCall sha3 P (2 * i)
         else Impl.MlKem.AArch64.Kem16P.pairPCall sha3 SB SS AH RB (TP P) P (2 * i) (3 * (i - H)) (Impl.MlKem.AArch64.Kem16P.pairCount P H i)) ∘
           (· + H))
       fun j hj => by

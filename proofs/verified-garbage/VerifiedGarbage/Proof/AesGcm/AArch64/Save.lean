@@ -13,6 +13,7 @@ public import VerifiedGarbage.Proof.Framework.Mem
 import VerifiedGarbage.Proof.Aes.AArch64.CodeLit
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Lit
+import VerifiedGarbage.Proof.Framework.AArch64.InterleavePairs
 
 /-!
 # AES-GCM on AArch64: saving and restoring our caller's registers
@@ -41,13 +42,26 @@ abbrev savedR (W : Addr) : Region := ⟨W + BitVec.ofNat 64 128, 88⟩
 def SavedAt (m : Mem) (W : Addr) (s₀ : State) : Prop :=
   ∀ p ∈ saved, m.readW (W + BitVec.ofNat 64 p.2) 64 = s₀.gpr p.1
 
+/-- `save`, as the stores of one register each. -/
+theorem save_run (b : Reg) (s : State) :
+    runBlock isa (save b) s = runBlock isa (saved.map fun (r, d) => .str .x r b d) s := by
+  rw [← Interleave.runBlock_expand (save b)]
+  rfl
+
+/-- `restore`, as the loads of one register each. -/
+theorem restore_run (s : State) :
+    runBlock isa restore s = runBlock isa (saved.map fun (r, d) => .ldr .x r .x19 d) s := by
+  rw [← Interleave.runBlock_expand restore]
+  rfl
+
 /-- `save` writes only the first 256 bytes at `W`. -/
 theorem save_ok256 (s : State) (b : Reg) {W : Addr} (hb : s.gpr b = W) (hw : Covers [⟨W, 256⟩] s.wr) :
     ∃ s', runBlock isa (save b) s = some s' ∧ s'.gpr = s.gpr ∧ s'.sp = s.sp ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧
       s'.mem = savedMem s.mem W s.gpr := by
   have w (d : Nat) (h : d + 8 ≤ 256) : InRegions s.wr (W + BitVec.ofNat 64 d) 8 := in_off hw h (by decide)
+  rw [save_run]
   refine ⟨_, by
-    simp only [reduceCtorEq, ↓reduceIte, ↓reduceDIte, Nat.reduceLT, Nat.reduceGT, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul, Nat.reduceDiv, Nat.reduceMod, Nat.reducePow, BitVec.reduceEq, not_false_eq_true, not_true_eq_false, Bool.not_true, Bool.not_false, and_self, false_implies, implies_true, Nat.reduceBEq, Nat.reduceBNe, decide_true, decide_false, BitVec.reduceSignExtend, save, saved, List.map, List.cons_append,
+    simp only [reduceCtorEq, ↓reduceIte, ↓reduceDIte, Nat.reduceLT, Nat.reduceGT, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul, Nat.reduceDiv, Nat.reduceMod, Nat.reducePow, BitVec.reduceEq, not_false_eq_true, not_true_eq_false, Bool.not_true, Bool.not_false, and_self, false_implies, implies_true, Nat.reduceBEq, Nat.reduceBNe, decide_true, decide_false, BitVec.reduceSignExtend, saved, List.map, List.cons_append,
       List.nil_append, runBlock_cons, runStep_some, runBlock_nil, exec, addr, State.store, Size.bytes,
       Size.bits, State.read, gpr_write, ite_true, ite_false, Option.bind_some, hb,
       w 128 (by decide), w 136 (by decide), w 144 (by decide), w 152 (by decide), w 160 (by decide),
@@ -127,8 +141,9 @@ theorem restore_ok (s : State) {W : Addr} (h19 : s.gpr .x19 = W) {k : Nat} (hr :
       s'.wr = s.wr := by
   have r (d : Nat) (h : d + 8 ≤ 256) : InRegions (s.rd ++ s.wr) (W + BitVec.ofNat 64 d) 8 :=
     in_off (covers_prefix hr hk) h (by decide)
+  rw [restore_run]
   refine ⟨_, by
-    simp only [reduceCtorEq, ↓reduceIte, ↓reduceDIte, Nat.reduceLT, Nat.reduceGT, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul, Nat.reduceDiv, Nat.reduceMod, Nat.reducePow, BitVec.reduceEq, not_false_eq_true, not_true_eq_false, Bool.not_true, Bool.not_false, and_self, false_implies, implies_true, Nat.reduceBEq, Nat.reduceBNe, decide_true, decide_false, BitVec.reduceSignExtend, restore, saved, List.map, runBlock_cons, runStep_some,
+    simp only [reduceCtorEq, ↓reduceIte, ↓reduceDIte, Nat.reduceLT, Nat.reduceGT, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul, Nat.reduceDiv, Nat.reduceMod, Nat.reducePow, BitVec.reduceEq, not_false_eq_true, not_true_eq_false, Bool.not_true, Bool.not_false, and_self, false_implies, implies_true, Nat.reduceBEq, Nat.reduceBNe, decide_true, decide_false, BitVec.reduceSignExtend, saved, List.map, runBlock_cons, runStep_some,
       runBlock_nil, exec, addr, State.load, Size.bytes, Size.bits, gpr_write, mem_write, rd_write,
       wr_write, ite_true, ite_false, Option.bind_some, Option.map_some, h19,
       r 128 (by decide), r 136 (by decide), r 144 (by decide), r 152 (by decide), r 160 (by decide),

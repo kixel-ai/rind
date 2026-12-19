@@ -60,10 +60,10 @@ open VG.Proof.Ecdsa.X86_64
 
 theorem mulQJP256x_ok (hI : Weierstrass.X86_64.InvSounds) (hL : Weierstrass.Law Spec.P256.curve)
     (hO : Weierstrass.PrimeOrder Spec.P256.curve) (hK : Weierstrass.KilledByN Spec.P256.curve) :
-    MulOk p256x (Impl.Ecdh.X86_64.Cfg.mulQJO p256x (Impl.P256.X86_64.doubleHalfPublic p256x.MP' p256x.rcbSlots))
+    MulOk p256x (Impl.Ecdh.X86_64.Cfg.mulQJO p256x (Impl.P256.X86_64.doubleHalfCall p256x.MP' p256x.rcbSlots))
       (mulQJW p256x) :=
-  mulQJO_ok (p256x_ok hI) (Or.inl rfl) hL hO hK (Proof.P256.X86_64.doubleHalfPublic_dblOk rfl
-    (Weierstrass.unitMod_pow_two (p256x_ok hI).p_odd _) hL (p256x_ok hI).am3) (by decide) (by decide) (by decide)
+  mulQJO_ok (p256x_ok hI) (Or.inl rfl) hL hO hK (Proof.P256.X86_64.doubleHalfCall_dblOk rfl
+    (Weierstrass.unitMod_pow_two (p256x_ok hI).p_odd _) hL (p256x_ok hI).am3 (fun _ => by kernel_rfl)) (by decide) (by decide) (by decide)
     (by decide) (by kernel_rfl)
 
 theorem ecdh_x86_adx (hL : Weierstrass.Law Spec.P256.curve) (hI : Weierstrass.X86_64.InvSounds)

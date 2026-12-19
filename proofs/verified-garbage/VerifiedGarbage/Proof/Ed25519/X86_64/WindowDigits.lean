@@ -264,15 +264,15 @@ theorem recodeNeg_ok (s : State) {w W : Nat} (hw : w ≤ 8) (hW : W ≤ 2 ^ w + 
 
 /-- A positive digit: the carry cleared. -/
 theorem recodePos_ok (s : State) :
-    WP isa (.block [.mov32 .r8 (.imm 0)]) s fun t =>
+    WP isa (.block [.alu32 .xor .r8 (.reg .r8)]) s fun t =>
       t.gpr .r8 = BitVec.ofNat 64 0 ∧ t.gpr .rbx = s.gpr .rbx ∧ Keeps [.r8] s t := by
   apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self, State.setReg32,
     RegUpd.gpr_setReg, reduceCtorEq, ite_true, ite_false,
-    Option.map_some, Option.some.injEq, exists_eq_left']
-  refine ⟨rfl, trivial, fun r hr => ?_, rfl, rfl, rfl⟩
+    Option.some.injEq, exists_eq_left']
+  refine ⟨rfl, rfl, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-  simp only [RegUpd.gpr_setReg, hr, ite_false]
+  simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]
 
 /-! ## The digit's byte -/
 

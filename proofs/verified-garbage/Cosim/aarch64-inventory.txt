@@ -1,29 +1,39 @@
 rind Rind.AArch64.Instr.adcZero sail
 rind Rind.AArch64.Instr.adcZr sail
+rind Rind.AArch64.Instr.adcsZeroLeft
 rind Rind.AArch64.Instr.adcsZr sail
+rind Rind.AArch64.Instr.addFromSp
 rind Rind.AArch64.Instr.addLsl sail
 rind Rind.AArch64.Instr.addLsr sail
 rind Rind.AArch64.Instr.addSp sail
 rind Rind.AArch64.Instr.addSp16 sail
 rind Rind.AArch64.Instr.addsImm sail
 rind Rind.AArch64.Instr.addsLsl sail
+rind Rind.AArch64.Instr.addsZeros sail
+rind Rind.AArch64.Instr.addsZr sail
 rind Rind.AArch64.Instr.adrOffset sail
 rind Rind.AArch64.Instr.andImm sail
+rind Rind.AArch64.Instr.andImmW sail
 rind Rind.AArch64.Instr.bicW sail
+rind Rind.AArch64.Instr.cmpFp
 rind Rind.AArch64.Instr.cmpImm sail
 rind Rind.AArch64.Instr.cmpImmW sail
 rind Rind.AArch64.Instr.cmpReg sail
 rind Rind.AArch64.Instr.cmpZr sail
 rind Rind.AArch64.Instr.cselZeroLeft sail
 rind Rind.AArch64.Instr.cselZr sail
+rind Rind.AArch64.Instr.csetCc sail
 rind Rind.AArch64.Instr.csetCs sail
+rind Rind.AArch64.Instr.csetEq sail
 rind Rind.AArch64.Instr.csetmCc sail
 rind Rind.AArch64.Instr.eor8 sail
 rind Rind.AArch64.Instr.eorImm sail
 rind Rind.AArch64.Instr.eorLsrW sail
 rind Rind.AArch64.Instr.ext8 sail
+rind Rind.AArch64.Instr.extrZeroLeft
 rind Rind.AArch64.Instr.ld1 sail
 rind Rind.AArch64.Instr.ld1D sail
+rind Rind.AArch64.Instr.ld1S sail
 rind Rind.AArch64.Instr.ld2Post sail
 rind Rind.AArch64.Instr.ld4r sail
 rind Rind.AArch64.Instr.ldpD sail
@@ -38,46 +48,77 @@ rind Rind.AArch64.Instr.ldpWPost sail
 rind Rind.AArch64.Instr.ldrD sail
 rind Rind.AArch64.Instr.ldrFp sail
 rind Rind.AArch64.Instr.ldrFrame sail
+rind Rind.AArch64.Instr.ldrPost
+rind Rind.AArch64.Instr.ldrPre
 rind Rind.AArch64.Instr.ldrQPost sail
+rind Rind.AArch64.Instr.ldrReg sail
+rind Rind.AArch64.Instr.ldrRegShl sail
+rind Rind.AArch64.Instr.ldrSSp sail
 rind Rind.AArch64.Instr.ldrWPost sail
 rind Rind.AArch64.Instr.ldrbPreDec sail
 rind Rind.AArch64.Instr.ldrbReg sail
+rind Rind.AArch64.Instr.ldrbSp sail
+rind Rind.AArch64.Instr.ldur
+rind Rind.AArch64.Instr.loadFp
 rind Rind.AArch64.Instr.lsrv sail
 rind Rind.AArch64.Instr.movFp sail
 rind Rind.AArch64.Instr.movMask sail
 rind Rind.AArch64.Instr.movReg sail
+rind Rind.AArch64.Instr.movSp
+rind Rind.AArch64.Instr.movZero sail
 rind Rind.AArch64.Instr.moviB sail
 rind Rind.AArch64.Instr.moviZero8 sail
 rind Rind.AArch64.Instr.movn sail
+rind Rind.AArch64.Instr.mvnReg sail
 rind Rind.AArch64.Instr.mvnZr sail
 rind Rind.AArch64.Instr.neg sail
+rind Rind.AArch64.Instr.negW sail
+rind Rind.AArch64.Instr.nop
 rind Rind.AArch64.Instr.restoreFrame128 sail
 rind Rind.AArch64.Instr.restoreFrame16 sail
 rind Rind.AArch64.Instr.restorePair sail
+rind Rind.AArch64.Instr.saveFp
 rind Rind.AArch64.Instr.saveFrame128 sail
 rind Rind.AArch64.Instr.savePair sail
 rind Rind.AArch64.Instr.sbcZr sail
+rind Rind.AArch64.Instr.sbcsCmp sail
+rind Rind.AArch64.Instr.sbcsCmpZeroLeft sail
 rind Rind.AArch64.Instr.sbcsFlags sail
 rind Rind.AArch64.Instr.sbcsZr sail
 rind Rind.AArch64.Instr.smulLong sail
 rind Rind.AArch64.Instr.sqrdmulhS sail
 rind Rind.AArch64.Instr.st1 sail
 rind Rind.AArch64.Instr.st1B8Post sail
+rind Rind.AArch64.Instr.stpBack
 rind Rind.AArch64.Instr.stpD sail
 rind Rind.AArch64.Instr.stpDPre sail
 rind Rind.AArch64.Instr.stpFrame sail
 rind Rind.AArch64.Instr.stpFrameAt sail
+rind Rind.AArch64.Instr.stpPost
+rind Rind.AArch64.Instr.stpQ sail
 rind Rind.AArch64.Instr.stpQPost sail
 rind Rind.AArch64.Instr.stpSp sail
 rind Rind.AArch64.Instr.stpW sail
+rind Rind.AArch64.Instr.stpZeros
 rind Rind.AArch64.Instr.stpZr sail
 rind Rind.AArch64.Instr.strFrame sail
+rind Rind.AArch64.Instr.strPost
 rind Rind.AArch64.Instr.strQPost sail
+rind Rind.AArch64.Instr.strQRegShl sail
+rind Rind.AArch64.Instr.strReg sail
+rind Rind.AArch64.Instr.strRegShl sail
 rind Rind.AArch64.Instr.strbPostInc sail
+rind Rind.AArch64.Instr.stur
+rind Rind.AArch64.Instr.subFromSp
 rind Rind.AArch64.Instr.subSp sail
 rind Rind.AArch64.Instr.subSp16 sail
+rind Rind.AArch64.Instr.subToSp
+rind Rind.AArch64.Instr.subhnS sail
 rind Rind.AArch64.Instr.subsImm sail
+rind Rind.AArch64.Instr.subsZeros sail
 rind Rind.AArch64.Instr.tstBit sail
+rind Rind.AArch64.Instr.tstLow
+rind Rind.AArch64.Instr.ubfxW sail
 rind Rind.AArch64.Instr.umovB sail
 rind VG.AArch64.Cond.nonzero sail
 rind VG.AArch64.Cond.zero sail
@@ -187,6 +228,7 @@ vg VG.AArch64.Instr.lsl sail
 vg VG.AArch64.Instr.lsr sail
 vg VG.AArch64.Instr.madd sail
 vg VG.AArch64.Instr.movk sail
+vg VG.AArch64.Instr.movn sail
 vg VG.AArch64.Instr.movz sail
 vg VG.AArch64.Instr.mul sail
 vg VG.AArch64.Instr.pop sail
@@ -197,6 +239,7 @@ vg VG.AArch64.Instr.ror sail
 vg VG.AArch64.Instr.sbc sail
 vg VG.AArch64.Instr.sbcs sail
 vg VG.AArch64.Instr.stp sail
+vg VG.AArch64.Instr.stpq sail
 vg VG.AArch64.Instr.str sail
 vg VG.AArch64.Instr.strSp sail
 vg VG.AArch64.Instr.strb sail
@@ -221,6 +264,7 @@ vg VG.AArch64.VOp.dupS sail
 vg VG.AArch64.VOp.eor3 sail
 vg VG.AArch64.VOp.ext sail
 vg VG.AArch64.VOp.ins sail
+vg VG.AArch64.VOp.insE sail
 vg VG.AArch64.VOp.logic sail
 vg VG.AArch64.VOp.mla sail
 vg VG.AArch64.VOp.mls sail

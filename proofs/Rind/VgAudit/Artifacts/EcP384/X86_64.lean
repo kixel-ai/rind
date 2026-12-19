@@ -15,16 +15,16 @@ public def rind.vg.x86_64.vg_ec_p384_public_key :
   rind.vg.ofVerified rind.vg.x86_64.vg_ec_p384_public_key.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_ec_p384_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_ec_p384_public_key
 
-@[expose] public def rind.vg.x86_64.vg_ec_p384_public_key_adx.artifact :=
-  rind.vg.artifact VG.Artifacts.EcP384.X86_64.artifacts "vg_ec_p384_public_key_adx" (by decide +kernel)
+@[expose] public def rind.vg.x86_64.vg_ec_p384_public_key_avx2.artifact :=
+  rind.vg.artifact VG.Artifacts.EcP384.X86_64.artifacts "vg_ec_p384_public_key_avx2" (by decide +kernel)
 
-public def rind.vg.x86_64.vg_ec_p384_public_key_adx :
-    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_ec_p384_public_key_adx" :=
-  rind.vg.ofVerified rind.vg.x86_64.vg_ec_p384_public_key_adx.artifact.verified.verified rfl
+public def rind.vg.x86_64.vg_ec_p384_public_key_avx2 :
+    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_ec_p384_public_key_avx2" :=
+  rind.vg.ofVerified rind.vg.x86_64.vg_ec_p384_public_key_avx2.artifact.verified.verified rfl
 
-/-- info: 'rind.vg.x86_64.vg_ec_p384_public_key_adx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.vg.x86_64.vg_ec_p384_public_key_adx
+/-- info: 'rind.vg.x86_64.vg_ec_p384_public_key_avx2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.vg.x86_64.vg_ec_p384_public_key_avx2

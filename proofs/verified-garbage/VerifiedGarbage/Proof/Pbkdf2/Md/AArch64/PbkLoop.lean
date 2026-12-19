@@ -717,14 +717,6 @@ theorem PSizes.o_B_mod_4_eq_0 (hz : PSizes H) : H.P.B % 4 = 0 := by
   have := hz.B4; omega_using [this]
 theorem PSizes.o_4mSd4_eq_S (hz : PSizes H) : 4 * (H.S / 4) = H.S := by
   have : H.S = H.P.N + H.P.B := rfl; have := hz.B4; have := hz.z.N4; omega_arith
-theorem PSizes.o_stSO_mod_4_eq_0 (hz : PSizes H) : H.stSO % 4 = 0 := by
-  simp only [Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.B4; have := hz.z.N4; omega_arith
-theorem PSizes.o_stSO_4mSd4_le_4096m4 (hz : PSizes H) : H.stSO + 4 * (H.S / 4) ≤ 4096 * 4 := by
-  simp only [Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.z.DN; have := hz.N.2; have := hz.B_le; have := hz.W; have := hz.B4; have := hz.z.N4; omega_arith
-theorem PSizes.o_stWO_mod_4_eq_0 (hz : PSizes H) : H.stWO % 4 = 0 := by
-  simp only [Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.B4; have := hz.z.N4; omega_arith
-theorem PSizes.o_stWO_4mSd4_le_4096m4 (hz : PSizes H) : H.stWO + 4 * (H.S / 4) ≤ 4096 * 4 := by
-  simp only [Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.z.DN; have := hz.N.2; have := hz.B_le; have := hz.W; have := hz.B4; have := hz.z.N4; omega_arith
 theorem PSizes.o_intO_mod_4_eq_0 (hz : PSizes H) : H.intO % 4 = 0 := by
   simp only [Hash.intO, Hash.hkO, Hash.tO, Hash.uO, Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.B4; have := hz.z.D4; have := hz.z.N4; omega_arith
 theorem PSizes.o_intO_lt_4096m4 (hz : PSizes H) : H.intO < 4096 * 4 := by
@@ -733,14 +725,6 @@ theorem PSizes.o_stWO_le_uO (hz : PSizes H) : H.stWO ≤ H.uO := by
   simp only [Hash.uO, Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.z.DN; omega_using []
 theorem PSizes.o_4mDd4_eq_D (hz : PSizes H) : 4 * (H.D / 4) = H.D := by
   have := hz.z.D4; omega_using [this]
-theorem PSizes.o_uO_mod_4_eq_0 (hz : PSizes H) : H.uO % 4 = 0 := by
-  simp only [Hash.uO, Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.B4; have := hz.z.N4; omega_using []
-theorem PSizes.o_uO_4mDd4_le_4096m4 (hz : PSizes H) : H.uO + 4 * (H.D / 4) ≤ 4096 * 4 := by
-  simp only [Hash.uO, Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.z.DN; have := hz.N.2; have := hz.B_le; have := hz.W; have := hz.B4; have := hz.z.D4; have := hz.z.N4; omega_arith
-theorem PSizes.o_tO_mod_4_eq_0 (hz : PSizes H) : H.tO % 4 = 0 := by
-  simp only [Hash.tO, Hash.uO, Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.B4; have := hz.z.D4; have := hz.z.N4; omega_arith
-theorem PSizes.o_tO_4mDd4_le_4096m4 (hz : PSizes H) : H.tO + 4 * (H.D / 4) ≤ 4096 * 4 := by
-  simp only [Hash.tO, Hash.uO, Hash.stWO, Hash.stSO, Hash.st1O, Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.z.DN; have := hz.N.2; have := hz.B_le; have := hz.W; have := hz.B4; have := hz.z.D4; have := hz.z.N4; omega_arith
 theorem PSizes.o_cO_mod_8_eq_0 (_hz : PSizes H) : H.cO % 8 = 0 := by
   simp only [Hash.cO, Hash.sv]; omega_using []
 theorem PSizes.o_cO_lt_4096m8 (hz : PSizes H) : H.cO < 4096 * 8 := by
@@ -756,10 +740,6 @@ theorem PSizes.o_D_le_hsF (hz : PSizes H) : H.D ≤ H.stream.F := by
   have := hz.z.DN; have : H.stream.F = H.P.N := rfl; omega_arith
 theorem PSizes.o_D_le_B (hz : PSizes H) : H.D ≤ H.P.B := by
   have := hz.z.DN; have := hz.N.2; have := hz.B_le; have := hz.W; have := hz.N.1; have := hz.B_ge; have := hz.z.D0; omega_arith
-theorem PSizes.o_st0O_mod_4_eq_0 (_hz : PSizes H) : H.st0O % 4 = 0 := by
-  simp only [Hash.st0O, Hash.sv]; omega_using []
-theorem PSizes.o_st0O_4mSd4_le_4096m4 (hz : PSizes H) : H.st0O + 4 * (H.S / 4) ≤ 4096 * 4 := by
-  simp only [Hash.st0O, Hash.sv]; have : H.S = H.P.N + H.P.B := rfl; have := hz.z.DN; have := hz.N.2; have := hz.B_le; have := hz.W; have := hz.B4; have := hz.z.N4; omega_arith
 theorem PSizes.o_B_lt_p16 (hz : PSizes H) : H.P.B < 2 ^ 16 := by
   have := hz.z.DN; have := hz.N.2; have := hz.B_le; have := hz.W; omega_arith
 theorem PSizes.o_sv_80_le_stWO (hz : PSizes H) : H.sv + 80 ≤ H.stWO := by
@@ -795,7 +775,7 @@ open VG.Proof.MdStream.AArch64 (Upd Mupd wp_mov wp_addImm wp_subImm wp_movz wp_l
   toNat_ofNat_lt add_ofNat)
 open VG.Impl.Pbkdf2.Md.AArch64 (Hash)
 open VG.Proof.Pbkdf2.Md.AArch64 (HashOK)
-open VG.Proof.Pbkdf2.AArch64 (copy32_ok)
+open VG.Proof.Pbkdf2.AArch64 (copyB_ok)
 open VG.Proof.Pbkdf2.Md.AArch64.Calls (initG After SavedRegs SavedRegs.frame save_ok saveR UpdArgs)
 open VG.Proof.Pbkdf2.Md.AArch64.Calls (untouched)
 open VG.Proof.Hmac.Generic.Common (bytes_keep readW_writeW_ne bytesAt_take covers_one)
@@ -1350,18 +1330,19 @@ theorem su3_ok (hH : HashOK H) {s₄ : State} (h : KE (H := H) s₀ s₄)
   obtain hB4 : H.P.B % 4 = 0 := by rcases hz.z.B with h | h <;> exact hz.o_B_mod_4_eq_0
   have hSS : H.stream.S = H.P.N + H.P.B := rfl
   obtain eS : 4 * (H.S / 4) = H.S := by exact hz.o_4mSd4_eq_S
-  simp only [Hash.saltArgs, Hash.copy32]
-  refine copy32_ok (src := .x23) (dst := .x23) (by decide) (by decide) H.st0O H.stSO (H.S / 4)
-    ⟨by exact hz.o_st0O_mod_4_eq_0, by exact hz.o_st0O_4mSd4_le_4096m4⟩ ⟨by exact hz.o_stSO_mod_4_eq_0, by exact hz.o_stSO_4mSd4_le_4096m4⟩ _ s₄ _
-    (fun j hj => by rw [h.kr.x23, add_ofNat]; exact in_rw hp hz h.kr (by omega_using [hj, hz.o_st0O_S_le_L]))
-    (fun j hj => by rw [h.kr.x23, add_ofNat]; exact in_sc hp hz h.kr.wr (by omega_using [hj, hz.o_stSO_S_le_L]))
-    (by rw [h.kr.x23, eS]; exact (part_disj hz (Or.inl (by exact hz.o_st0O_S_le_stSO)) (by exact hz.o_st0O_S_le_L) (by exact hz.o_stSO_S_le_L)).sep
+  simp only [Hash.saltArgs]
+  refine copyB_ok (src := .x23) (dst := .x23) (by decide) H.st0O H.stSO H.S
+    ⟨by omega_using [eS], by show H.P.N + H.P.B ≤ 4096; omega_using [hB, hH.N_le]⟩ (by exact hz.o_st0O_lt_4096) (by exact hz.o_stSO_lt_4096) _ s₄ _
+    (fun j w _ hj => by rw [h.kr.x23, add_ofNat]; exact in_rw hp hz h.kr (by omega_using [hj, hz.o_st0O_S_le_L]))
+    (fun j w _ hj => by rw [h.kr.x23, add_ofNat]; exact in_sc hp hz h.kr.wr (by omega_using [hj, hz.o_stSO_S_le_L]))
+    (by rw [h.kr.x23]; exact (part_disj hz (Or.inl (by exact hz.o_st0O_S_le_stSO)) (by exact hz.o_st0O_S_le_L) (by exact hz.o_stSO_S_le_L)).sep
           (Region.contains_self _ _) (Region.contains_self _ _))
     fun s₅ g₅ rd₅ wr₅ sp₅ m₅ => ?_
-  rw [h.kr.x23, eS] at m₅
+  rw [h.kr.x23] at m₅
   obtain f₅ : Frame [sR s₀ H.stSO H.S] s₄.mem s₅.mem := by
     rw [m₅]; exact writeBytes_frame _ _ _ (by rw [bytesAt_length]; exact Region.contains_self _ _)
-  obtain g : ∀ r ∈ eregs, s₅.gpr r = s₄.gpr r := fun r hr => g₅ r (by rintro rfl; revert hr; decide)
+  obtain g : ∀ r ∈ eregs, s₅.gpr r = s₄.gpr r := fun r hr => g₅ r (by rintro rfl; revert hr; decide) (by rintro rfl; revert hr; decide)
+      (by rintro rfl; revert hr; decide) (by rintro rfl; revert hr; decide)
   obtain k₅ : KE (H := H) s₀ s₅ := ⟨h.kr.write hz rd₅ wr₅ sp₅ (fun r hr => g r (kregs_eregs r hr))
       (o := H.stSO) (n := H.S) (by exact hz.o_st0O_le_stSO) (by exact hz.o_stSO_S_le_L) f₅,
     by rw [g _ (by simp), h.x19], by rw [g _ (by simp), h.x20], by rw [g _ (by simp), h.x21],
@@ -1473,7 +1454,7 @@ open VG.Proof.MdStream.AArch64 (Upd Mupd wp_mov wp_addImm wp_subImm wp_movz wp_l
   setWidth32)
 open VG.Impl.Pbkdf2.Md.AArch64 (Hash)
 open VG.Proof.Pbkdf2.Md.AArch64 (HashOK pbkG)
-open VG.Proof.Pbkdf2.AArch64 (copy32_ok iterK)
+open VG.Proof.Pbkdf2.AArch64 (copyB_ok iterK)
 open VG.Proof.Pbkdf2.Md.AArch64.Calls (initG finG After UpdArgs restore_ok savedRegs CopyInv clob nm count_loop
   movz_ofNat ofNat_ne_zero)
 open VG.Proof.Pbkdf2.Md.AArch64.Calls (untouched)
@@ -1788,18 +1769,19 @@ theorem pieceA_ok (hH : HashOK H) {k : Nat} (hk : k < nb H s₀) {s : State} (h 
   obtain hk' := Nat.le_of_lt hkD
   obtain hk32 : k + 1 < 2 ^ 32 := by have := nb_lt hD hp.olD; omega_using [hk, this]
   -- The salted inner state, copied.
-  simp only [Hash.intArgs, Hash.copy32]
-  refine copy32_ok (src := .x23) (dst := .x23) (by decide) (by decide) H.stSO H.stWO (H.S / 4)
-    ⟨by exact hz.o_stSO_mod_4_eq_0, by exact hz.o_stSO_4mSd4_le_4096m4⟩ ⟨by exact hz.o_stWO_mod_4_eq_0, by exact hz.o_stWO_4mSd4_le_4096m4⟩ _ s _
-    (fun j hj => by rw [h.kr.x23, add_ofNat]; exact in_rw hp hz h.kr (by omega_using [hj, hz.o_stSO_S_le_L]))
-    (fun j hj => by rw [h.kr.x23, add_ofNat]; exact in_sc hp hz h.kr.wr (by omega_using [hj, hz.o_stWO_S_le_L]))
-    (by rw [h.kr.x23, eS]; exact (part_disj hz (Or.inl (by exact hz.o_stSO_S_le_stWO)) (by exact hz.o_stSO_S_le_L) (by exact hz.o_stWO_S_le_L)).sep
+  simp only [Hash.intArgs]
+  refine copyB_ok (src := .x23) (dst := .x23) (by decide) H.stSO H.stWO H.S
+    ⟨by omega_using [eS], by show H.P.N + H.P.B ≤ 4096; omega_using [hB, hH.N_le]⟩ (by exact hz.o_stSO_lt_4096) (by exact hz.o_stWO_lt_4096) _ s _
+    (fun j w _ hj => by rw [h.kr.x23, add_ofNat]; exact in_rw hp hz h.kr (by omega_using [hj, hz.o_stSO_S_le_L]))
+    (fun j w _ hj => by rw [h.kr.x23, add_ofNat]; exact in_sc hp hz h.kr.wr (by omega_using [hj, hz.o_stWO_S_le_L]))
+    (by rw [h.kr.x23]; exact (part_disj hz (Or.inl (by exact hz.o_stSO_S_le_stWO)) (by exact hz.o_stSO_S_le_L) (by exact hz.o_stWO_S_le_L)).sep
           (Region.contains_self _ _) (Region.contains_self _ _))
     fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
-  rw [h.kr.x23, eS] at m₁
+  rw [h.kr.x23] at m₁
   obtain f₁ : Frame [sR s₀ H.stWO H.S] s.mem s₁.mem := by
     rw [m₁]; exact writeBytes_frame _ _ _ (by rw [bytesAt_length]; exact Region.contains_self _ _)
-  obtain md₁ := h.write hp hz hH hk' rd₁ wr₁ sp₁ (fun r hr => g₁ r (by rintro rfl; revert hr; decide))
+  obtain md₁ := h.write hp hz hH hk' rd₁ wr₁ sp₁ (fun r hr => g₁ r (by rintro rfl; revert hr; decide) (by rintro rfl; revert hr; decide)
+      (by rintro rfl; revert hr; decide) (by rintro rfl; revert hr; decide))
     (o := H.stWO) (n := H.S) (Nat.le_refl _) (by exact hz.o_stWO_S_le_L) f₁
   obtain rs₁ : hH.SH.Repr s₁.mem (A s₀ H.stWO) (xorPad (K0 hH s₀) ipad ++ saltB s₀) := by
     rw [m₁]; exact repr_copy hH h.st.s
@@ -1960,18 +1942,19 @@ theorem pieceC_ok (hH : HashOK H) {k : Nat} (hk : k < nb H s₀) {s₇ : State} 
   obtain hkD : k * H.D < ol s₀ := (lt_nb hD).1 hk
   obtain hk' := Nat.le_of_lt hkD
   -- `U` copied to `T`.
-  simp only [Hash.iterArgs, Hash.copy32]
-  refine copy32_ok (src := .x23) (dst := .x23) (by decide) (by decide) H.uO H.tO (H.D / 4)
-    ⟨by exact hz.o_uO_mod_4_eq_0, by exact hz.o_uO_4mDd4_le_4096m4⟩ ⟨by exact hz.o_tO_mod_4_eq_0, by exact hz.o_tO_4mDd4_le_4096m4⟩ _ s₇ _
-    (fun j hj => by rw [m₇.kr.x23, add_ofNat]; exact in_rw hp hz m₇.kr (by omega_using [hj, hz.o_uO_D_le_L]))
-    (fun j hj => by rw [m₇.kr.x23, add_ofNat]; exact in_sc hp hz m₇.kr.wr (by omega_using [hj, hz.o_tO_D_le_L]))
-    (by rw [m₇.kr.x23, eD]; exact (part_disj hz (Or.inl (by exact hz.o_uO_D_le_tO)) (by exact hz.o_uO_D_le_L) (by exact hz.o_tO_D_le_L)).sep
+  simp only [Hash.iterArgs]
+  refine copyB_ok (src := .x23) (dst := .x23) (by decide) H.uO H.tO H.D
+    ⟨by omega_using [eD], by omega_using [hDN, hN]⟩ (by exact hz.o_uO_lt_4096) (by exact hz.o_tO_lt_4096) _ s₇ _
+    (fun j w _ hj => by rw [m₇.kr.x23, add_ofNat]; exact in_rw hp hz m₇.kr (by omega_using [hj, hz.o_uO_D_le_L]))
+    (fun j w _ hj => by rw [m₇.kr.x23, add_ofNat]; exact in_sc hp hz m₇.kr.wr (by omega_using [hj, hz.o_tO_D_le_L]))
+    (by rw [m₇.kr.x23]; exact (part_disj hz (Or.inl (by exact hz.o_uO_D_le_tO)) (by exact hz.o_uO_D_le_L) (by exact hz.o_tO_D_le_L)).sep
           (Region.contains_self _ _) (Region.contains_self _ _))
     fun s₈ g₈ rd₈ wr₈ sp₈ c₈ => ?_
-  rw [m₇.kr.x23, eD] at c₈
+  rw [m₇.kr.x23] at c₈
   obtain f₈ : Frame [sR s₀ H.tO H.D] s₇.mem s₈.mem := by
     rw [c₈]; exact writeBytes_frame _ _ _ (by rw [bytesAt_length]; exact Region.contains_self _ _)
-  obtain m₈ := m₇.write hp hz hH hk' rd₈ wr₈ sp₈ (fun r hr => g₈ r (by rintro rfl; revert hr; decide))
+  obtain m₈ := m₇.write hp hz hH hk' rd₈ wr₈ sp₈ (fun r hr => g₈ r (by rintro rfl; revert hr; decide) (by rintro rfl; revert hr; decide)
+      (by rintro rfl; revert hr; decide) (by rintro rfl; revert hr; decide))
     (o := H.tO) (n := H.D) (by exact hz.o_stWO_le_tO) (by exact hz.o_tO_D_le_L) f₈
   obtain hU₈ : bytesAt s₈.mem (A s₀ H.uO) H.D = bytesAt s₇.mem (A s₀ H.uO) H.D :=
     bytes_keep f₈ (fun r hr => by

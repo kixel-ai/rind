@@ -31,7 +31,20 @@ theorem gatherIndex_value : gatherIndex=0x0b0a0a09080707060504040302010100#128 :
 
 theorem vectorConsts_ok (s : State) : WP isa (.block vectorConsts) s fun u =>
     Keep [.x9] s u ∧ u.mem=s.mem ∧ Constants u := by
-  dsimp [vectorConsts,maskVec,VG.Impl.MlKem.AArch64.movImm]
+  unfold vectorConsts
+  rw [
+    (show maskVec .v16 [0,1,1,2,3,4,4,5,6,7,7,8,9,10,10,11] =
+      [.movz .x .x9 0x100 0, .movk .x .x9 0x201 1, .movk .x .x9 0x403 2, .movk .x .x9 0x504 3, .vop (.dup
+      .d2 .v16 .x9), .movz .x .x9 0x706 0, .movk .x .x9 0x807 1, .movk .x .x9 0xa09 2, .movk .x .x9 0xb0a
+      3, .vop (.ins .d2 .v16 1 .x9)] from by decide +kernel),
+    (show maskVec .v17 [255,15,0,0,255,15,0,0,255,15,0,0,255,15,0,0] =
+      [.movz .x .x9 0xfff 0, .movk .x .x9 0xfff 2, .vop (.dup .d2 .v17 .x9), .movz .x .x9 0xfff 0, .movk
+      .x .x9 0xfff 2, .vop (.ins .d2 .v17 1 .x9)] from by decide +kernel),
+    (show maskVec .v20 [1,1,2,1,4,1,8,1,16,1,32,1,64,1,128,1] =
+      [.movz .x .x9 0x101 0, .movk .x .x9 0x102 1, .movk .x .x9 0x104 2, .movk .x .x9 0x108 3, .vop (.dup
+      .d2 .v20 .x9), .movz .x .x9 0x110 0, .movk .x .x9 0x120 1, .movk .x .x9 0x140 2, .movk .x .x9 0x180
+      3, .vop (.ins .d2 .v20 1 .x9)] from by decide +kernel)]
+  simp only [List.cons_append, List.nil_append]
   rrun [RegUpd.sp_write,RegUpd.sp_setV]
   refine ⟨?_,?_,?_,?_,?_,?_⟩
   · refine ⟨?_,rfl,rfl,rfl,?_⟩
