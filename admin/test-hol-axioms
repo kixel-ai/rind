@@ -668,6 +668,11 @@ ARMV7_WRAPPERS = [
 CASES = [
     (
         "a state result omitting the last word",
+        change("x86_64", "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS", 7, 6),
+        "expected consecutive projections",
+    ),
+    (
+        "an AVX2 state result omitting the last word",
         omit_last_sha256_word,
         "expected consecutive projections",
     ),

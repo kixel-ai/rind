@@ -3,7 +3,7 @@ module
 public import Rind.X86_64.Sha256ShaextBinding
 @[expose] public section
 
-axiom rind.x86_64.sha256_compress_blocks_shaext_generated :
+theorem rind.x86_64.sha256_compress_blocks_shaext_lean :
   ∀ (state : Aeneas.Std.Array Aeneas.Std.U32 8#usize) (blocks : Aeneas.Std.Slice Aeneas.Std.U8)
     (token : rind.x86_64.low.x86_64.cpu.HaveSha256),
     blocks.length % 64 = 0 →
@@ -21,4 +21,5 @@ axiom rind.x86_64.sha256_compress_blocks_shaext_generated :
                             (List.map (fun (x : Aeneas.Std.U8) => x.bv) (↑blocks : List Aeneas.Std.U8)))))
                     (List.map (fun (x : Aeneas.Std.U32) => x.bv) (↑state : List Aeneas.Std.U32))
                     (blocks.length / 64))[i]!)
-              (List.range 8)
+              (List.range 8) :=
+  rind.x86_64.sha256_compress_blocks_shaext_generated

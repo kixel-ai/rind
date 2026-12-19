@@ -14,8 +14,8 @@
    the block's 16 words, byte-swapped, in xmm14, xmm15, xmm1, and xmm12, the
    byte-swap mask in xmm4, K at rcx, and a state as the SHA extensions hold
    it, ABEF in xmm11 and CDGH in xmm10, it leaves there s2n-bignum's FIPS
-   180-4 sha256_block of them. Only the HOL Light finish proof relies on this
-   theorem. It checks the round bytes and applies the theorem where they run.
+   180-4 sha256_block of them. Each block's proof checks that its bytes hold
+   these and applies the theorem where they run.
 
    The proof steps the 148 instructions symbolically, as awslabs/s2n-bignum
    pull request #450 does aws-lc's routine on the same instructions, on the

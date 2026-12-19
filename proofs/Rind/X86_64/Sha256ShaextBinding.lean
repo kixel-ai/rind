@@ -1,6 +1,7 @@
 module
 public import Rind.AssemblyAxiom
 public import Rind.X86_64.FunsExternal
+public import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.Sha256ShaextAsm
 @[expose] public section
 

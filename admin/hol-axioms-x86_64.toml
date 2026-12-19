@@ -386,6 +386,16 @@ shared = "sha256_shaext_rounds"
 theorem = "SHA256_FINISH_SHAEXT_CORRECT_WORDS"
 rind = true
 
+[[axiom]]
+name = "sha256_compress_blocks_shaext_generated"
+wrapper = "rind::low::x86_64::sha256::sha256_compress_blocks_shaext"
+file = "x86_64/sha256_compress_blocks_shaext.ml"
+table = "sha256_shaext_k"
+statics = ["K"]
+shared = "sha256_shaext_rounds"
+theorem = "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS"
+rind = true
+
 [[vocab]]
 hol = "permute_list"
 type = "((16)word)list->((16)word)list"

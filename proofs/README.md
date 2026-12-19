@@ -192,7 +192,7 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | unaudited | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
 | unaudited | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | unaudited | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3, AVX and SHA-NI SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `Aarch64/Generated/VgSha512`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Shaext`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
+| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `Aarch64/Generated/VgSha512`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
 
 BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) `RustAx.alloc` is a theorem over Aeneas's slice iterator. `Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.
 
@@ -426,20 +426,27 @@ those inputs, in any worktree, restores in under a second.
   wrapper `low::aarch64::mont::mul_mont` and proves rind's `mont_mul` and
   `mont_sqr` return their products for inputs in `MontArgs`.
   The function has no relocations.
-- `x86_64/sha256_finish_shaext.ml` proves that SHA-NI finalization leaves
-  the digest in xmm2 and xmm1. It builds the padded block from the tail's
-  whole lanes in memory, the end lane in r10 and r11, and the length in r8.
-  It imports `x86_64/sha256_shaext_rounds.ml`, which proves the shared rounds
-  against s2n-bignum's FIPS 180-4 spec and checks the constants and byte-swap
-  mask at `low::x86_64::sha256::K`. The compression block uses the same
-  round instructions and table. `Rind/X86_64/Sha256ShaextAsm.lean` proves its
-  round body, counted loop, register and memory frame, and branch and address
-  trace on VG's x86 model. That model is unaudited, so the ledger marks
-  the SHA-NI compression contract unaudited. The shared rounds and finish
-  proofs still use s2n-bignum's model. The Lean byte check covers the
-  compression block and the static it receives in RCX.
-  `Rind/X86_64/Sha256Shaext.lean` derives both wrapper contracts and proves
-  that the Rust padding matches FIPS 180-4.
+- `x86_64/sha256_compress_blocks_shaext.ml` and
+  `x86_64/sha256_finish_shaext.ml`: `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`
+  and `SHA256_FINISH_SHAEXT_CORRECT`, rind's proofs that the blocks in
+  `low::x86_64::sha256::sha256_compress_blocks_shaext` and
+  `sha256_finish_shaext`, its routines for the SHA extensions, compute
+  s2n-bignum's FIPS 180-4 spec, `sha256_hash_blocks`. The first stores it to
+  the state over its blocks, any number of them. The second leaves the
+  digest's bytes in xmm2 and xmm1, over its blocks and then the padded block,
+  or two, that it builds from the tail's whole 16-byte lanes in memory, the
+  lane where the message ends as r10 and r11, and the length's word in r8.
+  Both run one round body, which `x86_64/sha256_shaext_rounds.ml` proves
+  once, `SHA256_SHAEXT_ROUNDS_CORRECT`. They read the round constants and
+  the byte-swap mask through rcx from the static `low::x86_64::sha256::K`,
+  whose bytes `admin/prove` extracts and the proof checks against FIPS
+  180-4's. `Rind/X86_64/Sha256Shaext.lean` derives both wrapper contracts and
+  proves that the finish's padding, plain Rust above its block, builds the
+  block, or two, that FIPS 180-4 pads.
+  `Rind/X86_64/Sha256ShaextAsm.lean` independently proves the compression
+  loop, its frame and its branch and address trace on the unaudited VG x86
+  model. The wrapper generator checks that the resulting functional contract
+  matches the one from HOL Light without introducing another axiom.
 - `armv7/ct_compare_16.ml` and `armv7/ct_compare_bytes.ml`: `CT_COMPARE_16_CORRECT` and `CT_COMPARE_BYTES_CORRECT`,
   that the blocks in `low::arm::cpu::ct_compare_16` and `ct_compare_bytes` return zero exactly when their inputs are equal,
   and `CT_COMPARE_16_SAFE` and `CT_COMPARE_BYTES_SAFE`, in s2n-bignum's style,

@@ -12,12 +12,11 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # SHA-256 on x86_64's SHA extensions
 
-The SHA-NI compression wrapper contract comes from `Sha256ShaextAsm.lean`,
-which proves the emitted block on the vendored VG x86 model. The finish
-wrapper contract comes from `SHA256_FINISH_SHAEXT_CORRECT_WORDS` in
-`proofs/hol-light/x86_64/sha256_finish_shaext.ml`. Both compute s2n-bignum's
-`sha256_hash_blocks`. The byte checks cover the inline blocks and the
-constants and shuffle mask they load through RCX.
+HOL Light proves both assembly blocks against s2n-bignum's `sha256_hash_blocks`.
+`Sha256ShaextAsm.lean` independently proves compression on the unaudited VG x86
+model. The wrapper generator checks the contract derived from that proof
+against the HOL Light compression axiom. The byte checks cover the inline
+blocks and the constants and shuffle mask they load through RCX.
 
 The theorems' hypotheses hold for every call the functions allow: `K`'s type aligns it to
 16 bytes; the state is an allocation of its own, apart from the code; a slice's fewer than
@@ -448,7 +447,7 @@ theorem sha256_compress_blocks_shaext_spec (t : low.x86_64.cpu.HaveSha256)
     low.x86_64.sha256.sha256_compress_blocks_shaext state blocks t ⦃ r =>
       words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
         (words state.val) (blocks.length / 64) ⦄ := by
-  apply WP.spec_mono (sha256_compress_blocks_shaext_generated state blocks t hm
+  apply WP.spec_mono (sha256_compress_blocks_shaext_lean state blocks t hm
     (by have := length_lt_word blocks; omega))
   intro r h
   rw [shaStateWords _ (s2n.length_hashBlocks _ _ (by simp) _)] at h

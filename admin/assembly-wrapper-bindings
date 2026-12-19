@@ -168,9 +168,8 @@ class Linkage:
 
 
 def declaration(folder, arch, stem, module, label, rust_path, source, call, output_arg, binding, *,
-                link=None, bounds="", external=False):
+                link=None, bounds="", external=False, proof=""):
     output = json.dumps(str(folder / arch / (stem + ".lean")))
-    proof = ""
     if link:
         table, name, args, hypotheses, evidence, body = link
         table.add(name, args, rust_path, call, output_arg, binding, bounds=bounds, external=external)
@@ -598,9 +597,11 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
     shaext_ns = "rind.x86_64.sha256shaext"
     operand_map = " ".join("." + reg for reg in regs)
     x86_drivers.append(declaration(
-        folder, "X86_64", "Sha256Shaext", shaext_module, f"rind.x86_64.{name}_generated", path,
+        folder, "X86_64", "Sha256Shaext", shaext_module, f"rind.x86_64.{name}_lean", path,
         f"{shaext_ns}.{name}_correct", f"{shaext_ns}.wrapperCall",
         "state", f"{shaext_ns}.binding {operand_map} 64",
+        # Check that the Lean-derived contract matches the existing HOL Light axiom.
+        proof=f" := rind.x86_64.{name}_generated",
     ))
     arm.write(folder)
     sysv.write(folder)
