@@ -78,6 +78,9 @@ theorem sign (h : Portable) : hypotheses_of% SigningKey.sign_spec := by
   obtain ⟨sk, hs⟩ := WP.spec_exists (SigningKey.from_seed_spec (valid h) bytes)
   exact ⟨valid h, sk, bytes, hs, bytes.to_slice, trivial⟩
 
+theorem wrongLength : hypotheses_of% ed448_verify_wrong_length :=
+  ⟨⟨bytes, ⟨zero, zero, zero, zero⟩⟩, bytes.to_slice, bytes.to_slice, by decide, trivial⟩
+
 theorem fromBytes : hypotheses_of% VerifyingKey.from_bytes_spec := ⟨bytes.to_slice, trivial⟩
 
 theorem verify (h : Portable) : hypotheses_of% VerifyingKey.verify_spec := by

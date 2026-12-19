@@ -2936,6 +2936,13 @@ models leave X448 opaque.
   contracts. Equal encoding lengths make the compared prefix the whole
   encoding, and only a zero result means equality.
 
+On x86_64 and aarch64, `Curve448Points.lean` proves Ed448 seed expansion
+and public key derivation, signing, public key decoding and verification.
+The aarch64 translation calls the portable point routines directly.
+Only x86_64 needs `IfmaDispatchValid` for base multiplication and
+verification. Both targets pin the mid-level proofs separately from the
+[public entry points](#panic-freedom).
+
 On armv7, `Rind/Armv7/Nist/` proves the P-256 operations on eight
 32-bit limbs. `Pack` and `Coordinates` connect them to the 64-bit words of
 the shared point representation. `Wide` and `Square` prove the exact
@@ -5737,9 +5744,14 @@ The following proofs also cover the outer key encodings and dispatch.
   Portable also covers X25519 agreement and X-Wing ciphertext parsing.
 - `X448.lean` covers scalar and PKCS#8 loading and agreement on x86_64
   and aarch64. The translated PKCS#8 loader also checks a supplied
-  public key. On x86_64, `Ed448Keys.lean` covers raw public keys, SPKI
-  and verification with any message and signature under a key returned
-  by `PublicKey::new`, given the point proof's IFMA dispatch contract.
+  public key.
+- On x86_64 and aarch64, `Ed448Keys.lean` covers the Ed448-specific
+  PKCS#8 loader, raw public keys, SPKI and verification with any message
+  and signature under a key returned by `PublicKey::new`. Only x86_64
+  assumes the point proof's IFMA dispatch contract. On both targets,
+  `ed448_verify_wrong_length` proves that every signature length other
+  than 114 bytes returns `BadSignature` for any key, without a point
+  invariant or dispatch assumption.
 - On x86_64, `RsaOaepLoad.lean` covers all five RSA-OAEP loaders,
   encryption and decryption. The operations inherit the hash bound on
   the label, the key and Montgomery product hypotheses and, for decryption,

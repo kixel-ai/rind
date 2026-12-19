@@ -88,6 +88,14 @@ private theorem small_order_spec (bytes : Slice U8) :
       split_ifs <;> simp
   · simp
 
+/-- A length mismatch rejects before verification, even without a point invariant. -/
+theorem ed448_verify_wrong_length (pk : high.signature.ed448.PublicKey) (msg sig : Slice U8)
+    (h : sig.len ≠ 114#usize) :
+    high.signature.ed448.PublicKey.verify pk msg sig = ok (.Err .BadSignature) := by
+  simp [high.signature.ed448.PublicKey.verify, high.ed448.Ed448VerifyingKey.verify,
+    core.array.TryFromSharedArraySlice.try_from, h, core.result.Result.map_err,
+    high.ed448.Ed448VerifyingKey.verify.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once]
+
 /-- Every accepted encoding supplies the point representation needed by
 verification. The signature slice is checked before the 114-byte read. -/
 theorem ed448_verify_panic_free (hd : IfmaDispatchValid) (bytes : Slice U8) :
@@ -108,14 +116,14 @@ theorem ed448_verify_panic_free (hd : IfmaDispatchValid) (bytes : Slice U8) :
       intro pk eq msg sig
       injection eq with hpk
       subst pk
-      unfold high.signature.ed448.PublicKey.verify high.ed448.Ed448VerifyingKey.verify
-      simp only [low.entry.Entry.new_public, bind_ok, core.array.TryFromSharedArraySlice.try_from]
-      split
-      · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+      by_cases h : sig.len = 114#usize
+      · simp only [high.signature.ed448.PublicKey.verify, high.ed448.Ed448VerifyingKey.verify,
+          low.entry.Entry.new_public, bind_ok, core.array.TryFromSharedArraySlice.try_from, dite_eq_left h,
+          core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch]
         exact .of_spec (VerifyingKey.verify_spec hd vk A hA _ msg)
-      · intro e
-        simp [core.result.Result.map_err,
-          high.ed448.Ed448VerifyingKey.verify.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromSliceErrorError.call_once]
+      · rw [ed448_verify_wrong_length _ _ _ h]
+        intro e
+        simp
     · simp [core.result.Result.map]
   · simp [core.result.Result.map]
 
