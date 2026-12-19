@@ -67,8 +67,8 @@ theorem blockAt_zero (p : Addr) : blockAt p 0 = p := by simp [blockAt]
 section
 variable (g : VG.X86_64.State) (b : Reg)
 theorem ea_at0 : g.ea (at_ b 0) = g.gpr b := by simp [at_, VG.X86_64.State.ea]
-theorem ea_at16 : g.ea (at_ b 16) = g.gpr b + 16 := by simp [at_, VG.X86_64.State.ea]; rfl
-theorem ea_at32 : g.ea (at_ b 32) = g.gpr b + 32 := by simp [at_, VG.X86_64.State.ea]; rfl
+theorem ea_at16 : g.ea (at_ b 16) = g.gpr b + 16 := by simp [at_, VG.X86_64.State.ea]
+theorem ea_at32 : g.ea (at_ b 32) = g.gpr b + 32 := by simp [at_, VG.X86_64.State.ea]
 end
 
 /-! ## Folded updates -/
@@ -161,14 +161,13 @@ theorem round_step (t : S) (a : Addr) (hrcx : t.vg.gpr .rcx = a)
       u.vg.gpr .rax = ((t.vg.gpr .rax).setWidth 32 - 1).setWidth 64 ∧
       u.vg.zf = some ((t.vg.gpr .rax).setWidth 32 - 1 == 0) ∧
       u.vg.mem = t.vg.mem ∧ Keeps t u [.rax, .rcx] [.xmm1, .xmm2] := by
-  have hl := load128_of t.vg a hin
   apply ex_of_eq
   · rw [execBlock_acc]
-    cbc_run [round, hrcx, hl]
+    cbc_run [Rind.X86_64.AesHwCbc.round, hrcx, VG.X86_64.State.load128, hin]
     rfl
   · rfl
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨fun r hr => ?_, fun x hx => ?_, rfl, rfl, rfl, rfl⟩⟩
-    all_goals try simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr hx
+    all_goals simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at *
     all_goals simp_all [aesenc_eq, arithFlags]
 
 /-- `head`: load the block at `rdi` and round keys 0 and 1 at `rcx`, XOR
@@ -182,16 +181,13 @@ theorem head_step (t : S) (b k : Addr) (hrdi : t.vg.gpr .rdi = b) (hrcx : t.vg.g
       u.vg.xmm .xmm1 = t.vg.mem.readW (k + 16) 128 ∧
       u.vg.gpr .rdi = b + 16 ∧ u.vg.gpr .rcx = k + 32 ∧
       u.vg.mem = t.vg.mem ∧ u.vg.cf = t.vg.cf ∧ Keeps t u [.rcx, .rdi] loopXmms := by
-  have l0 := load128_of t.vg b hb
-  have l1 := load128_of t.vg k hk0
-  have l2 := load128_of t.vg (k + 16) hk1
   apply ex_of_eq
   · rw [execBlock_acc]
-    cbc_run [head, hrdi, hrcx, l0, l1, l2]
+    cbc_run [head, hrdi, hrcx, VG.X86_64.State.load128, hb, hk0, hk1]
     rfl
   · rfl
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨fun r hr => ?_, fun x hx => ?_, rfl, rfl, rfl, rfl⟩⟩
-    all_goals try simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr hx
+    all_goals simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at *
     all_goals simp_all [XBinOp.eval]
 
 /-- `store`: the last round with the key in `xmm1`, `eax` from `r10d`, `rcx`
@@ -207,16 +203,14 @@ theorem store_step (t : S) (b : Addr) (hrsi : t.vg.gpr .rsi = b) (hb : InRegions
       u.vg.cf = some (decide ((t.vg.gpr .rdx).toNat < 16)) ∧
       u.vg.mem = t.vg.mem.writeW b c ∧ Keeps t u [.rax, .rcx, .rdx, .rsi] [.xmm2] := by
   intro c
-  have st := store128_of t.vg b c
   apply ex_of_eq
   · rw [execBlock_acc]
-    cbc_run [store, hrsi, aesenclast_eq, store128_of _ _ _ hb]
+    cbc_run [store, hrsi, aesenclast_eq, VG.X86_64.State.store128, hb]
     rfl
   · rfl
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨fun r hr => ?_, fun x hx => ?_, rfl, rfl, rfl, rfl⟩⟩
-    all_goals try simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr hx
+    all_goals simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at *
     all_goals simp_all [arithFlags, c]
-    all_goals rfl
 
 /-! ## The rounds -/
 
@@ -227,7 +221,7 @@ theorem partial_succ (ks : List Quad32) (x : Quad32) {j : Nat} (hj : j + 1 < ks.
     partial_ ks x (j + 1) = evalRound (partial_ ks x j) ks[j + 1]! := by
   simp only [partial_, List.take_add_one, List.foldl_append]
   rw [List.getElem?_drop, List.getElem?_eq_getElem (by omega)]
-  simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (show j + 1 < ks.length by omega)]
+  simp [Nat.add_comm 1 j, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (show j + 1 < ks.length by omega)]
 
 /-- The key schedule at `key`, readable, in the state `t`. -/
 structure Keys (t : S) (key : Addr) (ks : List Quad32) : Prop where
@@ -261,16 +255,16 @@ theorem rounds_iteration (t₀ : S) (key : Addr) (ks : List Quad32) (x : Quad32)
   have cnt : (t.vg.gpr .rax).setWidth 32 - 1 = BitVec.ofNat 32 (r - (j + 1)) := by
     rw [inv.rax]
     apply BitVec.eq_of_toNat_eq
-    simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+    simp only [BitVec.toNat_sub, show (1 : BitVec 32).toNat = 1 by decide, BitVec.toNat_setWidth, BitVec.toNat_ofNat]
     omega
   refine ⟨u, .block e, ?_, ⟨?_, ?_, ?_, ?_, ?_, inv.keeps.trans keeps⟩⟩
   · change (u.vg.zf.map fun z => !z) = _
     rw [zf, cnt]
     simp only [Option.map_some, Option.some.injEq]
     have : (BitVec.ofNat 32 (r - (j + 1)) == 0) = decide (r - (j + 1) = 0) := by
-      simp only [beq_iff_eq, ← BitVec.toNat_inj, BitVec.toNat_ofNat, BitVec.toNat_zero]
-      rw [Nat.mod_eq_of_lt (by omega)]
-      simp
+      apply Bool.eq_iff_iff.mpr
+      rw [beq_iff_eq, decide_eq_true_eq, ← BitVec.toNat_inj, BitVec.toNat_ofNat,
+        show (0 : BitVec 32).toNat = 0 by decide, Nat.mod_eq_of_lt (by omega)]
     rw [this]
     by_cases h : j + 1 < r <;> simp [h] <;> omega
   · rw [rax, cnt]
@@ -295,14 +289,14 @@ theorem rounds_run (t : S) (key : Addr) (ks : List Quad32) (r : Nat) (hks : ks.l
     ⟨by simpa using hrax, by simpa using hrcx, by simpa using hx1, by simp [partial_], rfl,
       Keeps.refl _ _ _⟩
     (fun i hi => by omega) (fun i hi => by simp; omega) (by simp; omega)
-  simpa [rounds, show 0 + 1 * (r - 1 + 1) = r by omega] using this
+  simpa [rounds, show r - 1 + 1 = r by omega] using this
 
 /-- `aesHwEncrypt` as the loop computes it: round key 0 XORed in, the
 rounds `partial_` gives, and the last round with round key `r + 1`. -/
 theorem aesHwEncrypt_eq (ks : List Quad32) (r : Nat) (hks : ks.length = r + 2) (b : Quad32) :
     aesHwEncrypt ks b = shiftRows (subBytes (partial_ ks (b ^^^ ks[0]!) r)) ^^^ ks[r + 1]! := by
   have htl : ks.tail.dropLast = (ks.drop 1).take r := by
-    rw [List.dropLast_eq_take, List.tail_eq_drop]
+    rw [List.dropLast_eq_take, ← List.drop_one]
     simp [hks]
   have hhd : ks.head! = ks[0]! := by
     cases ks with
@@ -379,12 +373,12 @@ theorem block_iteration (s : S) (key buf : Addr) (ks : List Quad32) (r n : Nat) 
   rw [hk1] at k1
   have bt : InRegions t.vg.wr (blockAt buf i) 16 := by rw [inv.keeps.wr]; exact hbuf i hi
   have bt' : InRegions (t.vg.rd ++ t.vg.wr) (blockAt buf i) 16 :=
-    inRegions_append_right bt
+    by obtain ⟨reg, hreg, h⟩ := bt; exact ⟨reg, List.mem_append_right _ hreg, h⟩
   obtain ⟨u₁, e₁, h2, h1, hdi, hcx, hm₁, hcf₁, kp₁⟩ :=
     head_step t (blockAt buf i) key inv.rdi inv.rcx bt' k0 k1
   have keyu : Keys u₁ key ks := keyt.of_keeps kp₁ hm₁
   obtain ⟨u₂, e₂, ri⟩ := rounds_run u₁ key ks r hks hr0 hr keyu
-    (by rw [kp₁.gpr _ (by decide), inv.rax]) (by rw [hcx]; simp [blockAt]; rfl)
+    (by rw [kp₁.gpr _ (by decide), inv.rax]) (by rw [hcx]; simp [blockAt])
     (by rw [h1, ← hk1, keyt.val 1 (by omega)])
   have bu : InRegions u₂.vg.wr (blockAt buf i) 16 := by
     rw [ri.keeps.wr, kp₁.wr]; exact bt
@@ -392,7 +386,9 @@ theorem block_iteration (s : S) (key buf : Addr) (ks : List Quad32) (r n : Nat) 
     store_step u₂ (blockAt buf i) (by rw [ri.keeps.gpr _ (by decide), kp₁.gpr _ (by decide), inv.rsi]) bu
   -- The ciphertext block.
   have hc : shiftRows (subBytes (u₂.vg.xmm .xmm2)) ^^^ u₂.vg.xmm .xmm1 = cbcEnc ks iv inp i := by
-    rw [ri.x2, ri.x1, h2, inv.x2, inv.todo i hi (le_refl _), keyt.val 0 (by omega), blockAt_zero]
+    have key0 := keyt.val 0 (by omega)
+    rw [blockAt_zero] at key0
+    rw [ri.x2, ri.x1, h2, inv.x2, inv.todo i hi (le_refl _), key0]
     have hx : chain ks iv inp i ^^^ (inp i ^^^ ks[0]!) = (inp i ^^^ chain ks iv inp i) ^^^ ks[0]! := by
       ac_rfl
     rw [hx, ← aesHwEncrypt_eq ks r hks]
@@ -403,7 +399,8 @@ theorem block_iteration (s : S) (key buf : Addr) (ks : List Quad32) (r n : Nat) 
       ((ri.keeps.mono (by decide) (by decide)).trans (kp₃.mono (by decide) (by decide)))
   have rdx₂ : u₂.vg.gpr .rdx = t.vg.gpr .rdx := by
     rw [ri.keeps.gpr _ (by decide), kp₁.gpr _ (by decide)]
-  refine ⟨u, .seq (.block e₁) (.seq e₂ (.block e₃)), ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  have run := Exec.seq (Exec.block e₁) (Exec.seq e₂ (Exec.block e₃))
+  refine ⟨u, by simpa only [blockTrace, block, List.append_assoc] using run, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     inv.keeps.trans kp⟩⟩
   · change (u.vg.cf.map fun c => !c) = _
     rw [ccf, rdx₂, inv.rdx]
@@ -419,9 +416,8 @@ theorem block_iteration (s : S) (key buf : Addr) (ks : List Quad32) (r n : Nat) 
   · rw [csi, blockAt_succ]
   · rw [cdx, rdx₂, inv.rdx, BitVec.sub_sub]
     congr 1
-    simp only [← BitVec.ofNat_add]
-    congr 1
-    ring
+    rw [Nat.mul_add 16 (i + 1) 1, Nat.mul_one, BitVec.ofNat_add]
+    rfl
   · rw [ccx, ri.keeps.gpr _ (by decide), kp₁.gpr _ (by decide), inv.r11]
   · rw [kp₃.gpr _ (by decide), ri.keeps.gpr _ (by decide), kp₁.gpr _ (by decide), inv.r11]
   · rw [cax, ri.keeps.gpr _ (by decide), kp₁.gpr _ (by decide), inv.r10]
@@ -435,7 +431,7 @@ theorem block_iteration (s : S) (key buf : Addr) (ks : List Quad32) (r n : Nat) 
     by_cases hji : j = i
     · subst hji
       exact Mem.readW_writeW_self _ _ 16 _ (by decide)
-    · rw [Mem.readW_writeW_sep (blocks_sep buf hn hi (by omega) hji) (by decide)]
+    · rw [Mem.readW_writeW_sep (blocks_sep buf hn hi (show j < n by omega) (Ne.symm hji)) (by decide)]
       exact inv.done j (by omega)
   · intro j hj hij
     rw [cm, mem₂, Mem.readW_writeW_sep (blocks_sep buf hn hi hj (by omega)) (by decide)]
@@ -444,7 +440,8 @@ theorem block_iteration (s : S) (key buf : Addr) (ks : List Quad32) (r n : Nat) 
     rw [cm, mem₂]
     have := outside_sep buf a hn hi ha
     rw [← inv.outside a ha]
-    simpa using Mem.readW_writeW_sep (m := t.vg.mem) (w := 8) (v := cbcEnc ks iv inp i) this (by decide)
+    unfold Mem.writeW
+    exact Mem.write_apply (this a (by simp))
 
 /-- `ENC_LOOP`: the loop encrypts the `n` blocks at `buf` in place. -/
 theorem encLoop_run (s : S) (key buf : Addr) (ks : List Quad32) (r n : Nat) (iv : Quad32)
