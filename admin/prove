@@ -5962,8 +5962,15 @@ sed 's/Portable/Mcu/g; s/portable/mcu/g' proofs/Rind/Portable/Bignum.lean >proof
 sed 's/Armv7/Mcu/g; s/armv7/mcu/g' proofs/Rind/Armv7/Rsa/Borrow.lean >proofs/Rind/Mcu/Rsa/Borrow.lean
 admin/limb32-proof proofs/Rind/Portable/Mont.lean proofs/Rind/Mcu/Mont.lean
 for dir in Portable Mcu; do
-    sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+    if [[ $dir == Mcu ]]; then
+        sed -e 's/^\( *\)-- mcu: /\1/' \
+            -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+            proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+    else
+        sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+    fi
 done
+sed "s/X86_64/Mcu/g; s/x86_64/mcu/g" proofs/Rind/X86_64/RsaDer.lean >proofs/Rind/Mcu/RsaDer.lean
 for dir in Portable Armv7 Mcu; do
     extra=() der=()
     if [[ $dir != Armv7 ]]; then
