@@ -7,7 +7,10 @@ public import VerifiedGarbage.Spec.Sha512
 open Aeneas Aeneas.Std Result
 namespace rind.aarch64
 
--- rind.vg.aarch64.vg_sha512_compress_sha512
+example : sha512_compress_sig = rind.aarch64.sha512_compress_sig := rfl
+example : VG.AArch64.abi.args ((sha512_compress_sig.words 64).map (·.bits 64)) =
+    some (fun s => [s.gpr .x0, s.gpr .x1, s.gpr .x2, s.gpr .x3]) := rfl
+
 def sha512_compress_post (statePtr input : VG.Addr) (count : BitVec 64)
     (m m' : VG.Mem) (_ : BitVec 32) : Prop :=
   VG.Spec.Sha512.stateAt m' statePtr =
@@ -27,9 +30,9 @@ theorem vg_sha512_compress_sha512_ffi (run : sha512_compress_exec)
     low.aarch64.sha512.compress_hw c state blocks ⦃ r =>
       ∃ (statePtr input : VG.Addr) (count : BitVec 64) (m m' : VG.Mem),
         count.toNat = blocks.length / 128 ∧
-        (sha512_stateAt m statePtr).toList = state.val.map (·.bv) ∧
-        sha512_bytesAt m input blocks.length = blocks.val.map (·.bv) ∧
-        (sha512_stateAt m' statePtr).toList = r.val.map (·.bv) ∧
+        (VG.Spec.Sha512.stateAt m statePtr).toList = state.val.map (·.bv) ∧
+        VG.Spec.Sha512.bytesAt m input blocks.length = blocks.val.map (·.bv) ∧
+        (VG.Spec.Sha512.stateAt m' statePtr).toList = r.val.map (·.bv) ∧
         sha512_compress_post statePtr input count m m' 0 ⦄ := by
   refine call _ ?_
   rintro s ⟨hp, hc, hs, hb⟩

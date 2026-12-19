@@ -117,6 +117,17 @@ def sha512_linkage(rows):
 def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
   {pre}
 
+def sha512_stateAt (m : VG.Mem) (p : VG.Addr) : List (BitVec 64) :=
+  (Vector.ofFn (n := 8) fun j =>
+    m.readW (p + BitVec.ofNat 64 (8 * j)) 64).toList
+
+def sha512_bytesAt (m : VG.Mem) (p : VG.Addr) (n : Nat) : List (BitVec 8) :=
+  (List.range n).map fun i => m (p + BitVec.ofNat 64 i)
+
+def sha512_compress_sig : VG.Sig where
+  params := [("state", .array true .u64 8), ("blocks", .array false .u8 0),
+    ("count", .int .u64 true), ("scratch", .array true .u8 640)]
+
 def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
@@ -149,6 +160,7 @@ def sha512_audit():
     return f"""module
 {HEADER}
 public import Rind.Aarch64.Generated.VgLinked
+public import Rind.Aarch64.Generated.VgSha512
 import all Rind.VgAudit.Proof.Sha512.AArch64.Sha3Backend
 public section
 
@@ -161,8 +173,10 @@ theorem sha512Runs : sha512_compress_exec := by
   have code := Option.some.inj
     (rind.vg.aarch64.vg_sha512_compress_sha512.printed.symm.trans printed)
   rw [← code]
-  simpa [sha512_compress_post] using
+  obtain ⟨tr, u, e, frame, post⟩ :=
     rind.vg.aarch64.vg_sha512_compress_sha512.functional s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  exact post
 
 end rind.aarch64
 """
@@ -189,7 +203,7 @@ def sha512(rows):
         core::arch::naked_asm!("b {f}",
           f = sym vg::vg_sha512_compress_sha512::vg_sha512_compress_sha512);
         """), "SHA-512 branch or arguments changed")
-    require(row["sig"] == "VG.Spec.Sha512.compressSig", "wrong SHA-512 signature")
+    require(row["sig"] == "rind.aarch64.sha512_compress_sig", "wrong SHA-512 signature")
     post = row["post"].removeprefix("fun s s' =>").strip()
     for i, arg in enumerate(["statePtr", "input", "count"]):
         post = post.replace(f"(s.gpr VG.AArch64.Reg.x{i})", arg)
@@ -204,7 +218,10 @@ public import VerifiedGarbage.Spec.Sha512
 open Aeneas Aeneas.Std Result
 namespace rind.aarch64
 
--- {row['source']}
+example : sha512_compress_sig = {row['sig']} := rfl
+example : VG.AArch64.abi.args ((sha512_compress_sig.words 64).map (·.bits 64)) =
+    some (fun s => [s.gpr .x0, s.gpr .x1, s.gpr .x2, s.gpr .x3]) := rfl
+
 def sha512_compress_post (statePtr input : VG.Addr) (count : BitVec 64)
     (m m' : VG.Mem) (_ : BitVec 32) : Prop :=
   {post.replace(chr(10), chr(10) + '  ')}

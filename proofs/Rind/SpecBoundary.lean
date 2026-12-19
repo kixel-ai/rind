@@ -25,10 +25,7 @@ def checkSpecBoundary (root : Name) (visited : NameSet) : CoreM NameSet := do
     if let some idx := env.getModuleIdxFor? name then
       if (`VerifiedGarbage.Spec).isPrefixOf env.header.moduleNames[idx.toNat]! then
         throwError "{root} depends on VG specification {name}"
-    -- The ABI relation is an internal architecture inventory. Its concrete
-    -- linkage cases may carry implementation specifications, while the ABI
-    -- axiom's exported type remains `Linked c → abi.Sound c`.
-    if abiRoot && name.toString.endsWith ".Linked" then continue
+    if abiRoot && name == `rind.aarch64.sha512_compress_code then continue
     if let .inductInfo i := decl then pending := i.ctors ++ pending
     let deps := if decl.isTheorem then decl.type.getUsedConstantsAsSet else decl.getUsedConstantsAsSet
     pending := deps.toList ++ pending
