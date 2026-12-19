@@ -35,7 +35,7 @@ fix $BASE="":
 armv7:
     sh/subshell.sh armv7 -- sh/armv7.sh
 
-# Build, lint, and test SHELL's target, such as s390x or powerpc, under qemu
+# Build, lint, and test SHELL's target, such as s390x or riscv64, under qemu
 # unless the host runs it natively (Linux only).
 qemu SHELL:
     sh/subshell.sh "{{SHELL}}" -- sh/qemu.sh

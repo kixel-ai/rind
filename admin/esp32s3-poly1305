@@ -7,7 +7,7 @@
 # `admin/ct-vartime` cannot scan Xtensa: rustc's LLVM has no Xtensa backend,
 # so this builds rind's release rlib for `xtensa-esp32s3-none-elf` and for
 # `xtensa-esp32s3-espidf`, the target firmware ships and the boards timed
-# (it adds `rind_std` and `rind_sha256_iram` and has a target spec of its own),
+# (it adds `rind_std` and has a target spec of its own),
 # with the esp toolchain at opt-level 3, s, and z, as firmware may, and
 # disassembles each with the esp binutils. For `Poly1305::blocks`,
 # `Poly1305::finish`, and `poly1305_32::tag`, all never inlined, it fails on
@@ -50,9 +50,8 @@
 # Needs the esp rustc the board image uses (1.97.0.0, 8ea53bcd7) and the
 # xtensa-esp-elf binutils, which flake.nix pins: run it in
 # `nix develop .#esp32s3` (x86_64 Linux), as the weekly
-# .github/workflows/esp32s3-sha256-layout.yml does, and admin/esp32s3-sha256-layout
-# uses them too. A pull request that changes the Poly1305 or this script runs
-# the scan as quest.toml's `esp32s3-poly1305`.
+# .github/workflows/esp32s3-poly1305.yml does. A pull request that changes the
+# Poly1305 or this script runs the scan as quest.toml's `esp32s3-poly1305`.
 
 import json, os, re, subprocess, sys, tempfile
 

@@ -1,16 +1,17 @@
 module
 public import Rind.Mcu.Blockwise
-public import Rind.Mcu.Sha256Iram
+public import Rind.Mcu.Sha256Compress
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
 # SHA-1 and SHA-256's block functions on 32-bit microcontrollers
 
-`Rind.Mcu.Sha256Iram` proves SHA-256's block function as ESP-IDF Xtensa
-selects it, `low/portable/sha256_iram.rs`, so `Sha256Blocks` holds only its
-entry checks. No proof covers SHA-1's, `low::generic::sha1`, so the SHA-1
-theorems take `Sha1Blocks`, its contract, as on the other targets.
+`Rind.Mcu.Sha256Compress`, which `admin/prove` copies from the portable
+backend's, proves SHA-256's block function, `low::generic::sha256`, so
+`Sha256Blocks` holds only its entry checks. No proof covers SHA-1's,
+`low::generic::sha1`, so the SHA-1 theorems take `Sha1Blocks`, its contract,
+as on the other targets.
 `Rind.Portable.ShaBlocks` states the same names for the portable backend
 elsewhere.
 -/
@@ -31,14 +32,13 @@ structure Sha256Blocks : Prop where
   entry : ∃ e, low.entry.Entry.new_secret = ok e
   held : low.entry.Entry.assert_held = ok ()
 
-/-- SHA-256's block function as the backend exports it, which checks the
-length is whole blocks and calls the IRAM body's. -/
+/-- SHA-256's block function as the backend exports it, which calls
+`low::generic::sha256`'s. -/
 theorem sha256_compress_blocks_spec (_ : Sha256Blocks) :
     Compresses sha256.compress low.portable.sha.sha256_compress_blocks := by
-  intro h0 bs hl
+  intro h b hl
   unfold low.portable.sha.sha256_compress_blocks
-  step*
-  exact iram_sha256_compress_blocks_spec h0 bs hl
+  exact generic_sha256_compress_blocks_spec h b hl
 
 /-- SHA-256's block function as `Sha256State` calls it. -/
 theorem sha256_block_spec (hb : Sha256Blocks) : Compresses sha256.compress mid.sha2.Sha256State.compress := by

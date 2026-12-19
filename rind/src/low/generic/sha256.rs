@@ -4,8 +4,7 @@
 //! SHA-256's block function: aws-lc's `sha256_block_data_order_nohw`, from
 //! `crypto/fipsmodule/sha/sha256.c` at commit
 //! 5ed12cce0fd4453f2f63300d44325ed14f845d6f, in Rust. The portable backend
-//! runs it everywhere but ESP-IDF Xtensa; armv7 and x86_64 tests check their
-//! assembly against it.
+//! runs it; armv7 and x86_64 tests check their assembly against it.
 //!
 //! As in aws-lc, the first sixteen rounds read the block and the other
 //! forty-eight run in a loop, unrolled so the eight working variables

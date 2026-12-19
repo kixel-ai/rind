@@ -42,7 +42,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/ChaChaSealerModel.lean",
         "proofs/Rind/GcmStreamModel.lean",
         "proofs/Rind/Mcu/Poly1305Model.lean",
-        "proofs/Rind/Mcu/Sha256IramModel.lean",
         "proofs/Rind/Poly1305Drivers.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",

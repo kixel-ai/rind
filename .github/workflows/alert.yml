@@ -17,7 +17,7 @@ on:
     workflows:
       - bench
       - build
-      - ESP32-S3 SHA-256 layout and Poly1305
+      - ESP32-S3 Poly1305
       - Check
       - coverage
       - ctgrind

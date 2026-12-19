@@ -5,19 +5,8 @@
 
 //! SHA-256's sixty-four round constants.
 //!
-//! One table, shared by `sha256`'s test compressor, aarch64's interleaved
-//! SLH-DSA lanes, and the ESP-IDF Xtensa body in `portable::sha`. On that target the table is
-//! `.dram1.rind_sha256_k`: an IRAM instruction address is not a data
-//! address, so the constants cannot live in the block's literal pool.
-//! Every other build leaves the section attribute off. The layout check
-//! is what shows the attribute survived the link.
+//! One table, shared by `sha256` and aarch64's interleaved SLH-DSA lanes.
 
-// SAFETY: the attribute only names the output section. The bytes are
-// these constants. ESP-IDF collects `.dram1.*` into internal DRAM.
-#[cfg_attr(
-    all(target_arch = "xtensa", target_os = "espidf"),
-    unsafe(link_section = ".dram1.rind_sha256_k")
-)]
 pub(crate) static K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,

@@ -194,7 +194,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ? + HACL* ✓ | verified-garbage ? + aws-lc ✓ + HACL* ✓ | aws-lc ✓ + HACL* ✓ | HACL* ✓ + Graviola, except the ESP32-S3, where rind's Poly1305 ? runs |
 | MD5 | rind ? |  |  |  |
 | SHA-1 | rind | aws-lc | aws-lc ✓ | rind |
-| SHA-256 | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ | aws-lc ✓, except ESP-IDF Xtensa, where rind's 16-round body ? runs from IRAM |
+| SHA-256 | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ | aws-lc ✓ |
 | SHA-384, SHA-512, SHA-512/256 | verified-garbage ? | aws-lc ✓ | aws-lc ✓ | aws-lc ✓, except rind's rolled loop ? on 32-bit microcontrollers |
 | SHA3-256, SHA3-384, SHA3-512 | s2n-bignum ✓ + Graviola |  | OpenSSL ⚡ + Graviola | rind + Graviola |
 | HMAC | Graviola ⚡ |  |  |  |
@@ -238,17 +238,12 @@ with portable Rust in place of the assembly armv7 runs regardless.
   0.033 of HACL*'s time, whose unrolled body, about 47 KiB in 32-bit
   codegen, missed that cache. [`proofs/`](proofs/README.md) proves it in
   Lean against FIPS 180-4.
-- portable, ESP-IDF Xtensa: SHA-256 is rind's own FIPS 180-4 compression
-  in `low/portable/sha256_iram.rs`, sixteen rounds unrolled and the
-  schedule body run three times, placed in IRAM with `K` in `.dram1`.
-  Its window follows Graviola's portable SHA-256, and its rotates and
-  block load are Xtensa `asm!`. [`proofs/`](proofs/README.md) proves it in
-  Lean against FIPS 180-4 through the Rust each `asm!` block stands in for,
-  so the ✓ trusts those few instructions to compute what that Rust does. On that board it took
-  about 0.65-0.74 of HACL*'s time from flash from 1200 B to 16 KB, and
-  0.76 of HACL* placed in IRAM, for 4,516 more bytes of IRAM. Host tests
-  check its Rust fallbacks against FIPS 180-4, `generic::sha256`, and
-  aws-lc, and `admin/esp32s3-sha256-layout` checks the linked placement.
+- portable, ESP-IDF Xtensa: SHA-256 runs the same proven `generic::sha256`
+  as every other portable target. rind dropped a hand-written body for it,
+  placed in IRAM, which on that board took about 0.65-0.74 of HACL*'s time
+  from flash from 1200 B to 16 KB: the maintainer accepted the slower hash
+  there to shed its assembly, hand models, and layout check.
+  `generic::sha256` itself has not been timed on that board.
 - portable: ChaCha20-Poly1305's Poly1305 is Graviola's on 64-bit targets
   and HACL*'s ✓ on 32-bit ones, whose streaming state counts its input in a
   32-bit length that a 64-bit AEAD can overflow, but on the ESP32-S3. There
@@ -305,8 +300,8 @@ including the proof and test inputs that differ from the shipped code.
 
 - **License** Apache-2.0 OR ISC OR MIT-0
 - **Use** copied: rind began as a copy of it, and rind-rustls of its rustls-graviola; its aarch64
-  ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 window and round
-  constants follow its portable SHA-256
+  ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the SHA-256 round constants follow its
+  portable SHA-256
 - **Verification** rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two- and six-block
   AVX2 kernels and aarch64's four-block NEON code, through Aeneas over rind's models of the
   intrinsics they call, which `admin/prove` tests against the CPU, and aarch64's one-block code in
@@ -327,25 +322,23 @@ including the proof and test inputs that differ from the shipped code.
 - **License** Apache-2.0 OR ISC OR MIT-0
 - **Use** its own code
 - **Verification** [`proofs/`](proofs/README.md) proves its rolled SHA-384/512 block function for
-  32-bit microcontrollers and its ESP-IDF Xtensa SHA-256 against FIPS 180-4 in Lean, the latter
-  through the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts; its
-  Ed25519 signing and half-size verification glue on aarch64 (with the SHA-3 instructions, and on
-  Linux without them; `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which
-  `admin/prove` also writes for aarch64) and on x86_64 (over s2n-bignum's routines and
-  curve25519-dalek's AVX2 verification port); its Ed25519 on armv7 and the portable backend, from
-  its signature API down to [curve25519-dalek] and either [aws-lc]'s SHA-384/512 on armv7 or the
-  ordinary and rolled Rust SHA-512 on the portable backend; and its P-384 and P-521 ECDH and ECDSA
-  glue, generator combs, and twin multiplications on x86_64 and aarch64
-  (`proofs/Rind/X86_64/P384Agreement.lean`, `P384Keygen.lean`, `P384Signature.lean`,
-  `P521Agreement.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their aarch64 copies), over
-  s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2, SSE2, and NEON comb table
-  select models tested against the CPU. On armv7, the [P-384](proofs/Rind/Armv7/Nist/P384/) and
-  [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key generation, ECDH and ECDSA through the
-  public APIs, including SEC 1 decompression and cached verification, assuming the 32-bit
-  fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves streaming Poly1305 and
-  incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. The proof trusts
-  that the hand-written four-lane model matches the quoted AVX2 and NEON kernels. The sealer also
-  inherits ChaCha20’s unaudited verified-garbage assumptions.
+  32-bit microcontrollers against FIPS 180-4 in Lean; its Ed25519 signing and half-size verification
+  glue on aarch64 (with the SHA-3 instructions, and on Linux without them;
+  `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which `admin/prove` also writes for
+  aarch64) and on x86_64 (over s2n-bignum's routines and curve25519-dalek's AVX2 verification port);
+  its Ed25519 on armv7 and the portable backend, from its signature API down to [curve25519-dalek]
+  and either [aws-lc]'s SHA-384/512 on armv7 or the ordinary and rolled Rust SHA-512 on the portable
+  backend; and its P-384 and P-521 ECDH and ECDSA glue, generator combs, and twin multiplications on
+  x86_64 and aarch64 (`proofs/Rind/X86_64/P384Agreement.lean`, `P384Keygen.lean`,
+  `P384Signature.lean`, `P521Agreement.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their
+  aarch64 copies), over s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2,
+  SSE2, and NEON comb table select models tested against the CPU. On armv7, the
+  [P-384](proofs/Rind/Armv7/Nist/P384/) and [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key
+  generation, ECDH and ECDSA through the public APIs, including SEC 1 decompression and cached
+  verification, assuming the 32-bit fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64,
+  Lean proves streaming Poly1305 and incremental ChaCha20-Poly1305 sealing against RFC 8439 across
+  arbitrary splits. The proof trusts that the hand-written four-lane model matches the quoted AVX2
+  and NEON kernels. The sealer also inherits ChaCha20’s unaudited verified-garbage assumptions.
 
 ### [Argon2's reference]
 

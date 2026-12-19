@@ -61,7 +61,6 @@ const MODELS: &[&str] = &[
     "point-row",
     "rsa-row",
     "argon-block",
-    "iram",
     "poly-words",
     "pshufb",
     "vpshufb256",

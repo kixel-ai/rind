@@ -213,7 +213,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Argon2Ssse3`: `DriverModel`
 - `Armv7`: `FunsExternal`
 - `Armv7/Rsa`: `FunsExternal`
-- `Mcu`: `Poly1305Model`, `Sha256IramModel`
+- `Mcu`: `Poly1305Model`
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
@@ -5814,8 +5814,8 @@ routines and Montgomery products, X25519 down to dalek, and X-Wing over ML-KEM a
 the SHA-3 sponge down to the Keccak-f above. None of that Rust picks by CPU, and Aeneas's `usize` is either width, so the
 theorems hold on every target the backend builds for, but RSA's on 32-bit
 limbs, which most 32-bit targets run and the translation, on x86_64, leaves
-out, and the two SHA-2 bodies 32-bit microcontrollers run instead, which
-[the next section](#32-bit-microcontrollers) proves on a 32-bit target. The
+out, and the rolled SHA-384/512 32-bit microcontrollers run instead, which
+[the next section](#32-bit-microcontrollers) proves. The
 x86_64 proofs of SHA-256's padding, the SHA-512 family, HMAC's keyed states,
 the digest, HMAC, HKDF, and PBKDF2 APIs, ChaCha20 header protection, the
 SHA-3 sponge, ML-KEM, and RSA verification are written for it with the target
@@ -5894,21 +5894,17 @@ proof after those.
 
 ## 32-bit microcontrollers
 
-On 32-bit microcontrollers, ESP-IDF or no OS, the portable backend runs two
-SHA-2 bodies of its own for their small instruction caches: SHA-384/512's
-rolled loop, `low::generic::sha512_rolled`, and on ESP-IDF Xtensa SHA-256's
-sixteen-round body in IRAM, `low/portable/sha256_iram.rs`. `admin/prove`
-translates them into `Rind/Mcu/` from a second portable build, for
-`armv7a-none-eabi`, a 32-bit no-OS target, so the cfgs pick the rolled
-SHA-512 as they do on every such target. Charon cannot build an Xtensa
-target without Espressif's toolchain, so that build forces the IRAM
-SHA-256's cfg, `rind_sha256_iram`, which `build.rs` sets on ESP-IDF Xtensa
-alone: the dispatch the translation reads is the one that target compiles.
-The same build selects `rind_poly1305_32` and `rind_poly1305_split` to
-translate the ESP32-S3 path. Xtensa splits each Poly1305 column into two
-32-bit sums and loads aligned blocks as words. Other targets use 64-bit
-sums when they force `rind_poly1305_32`. The shared portable proofs run
-on this translation with their namespace renamed.
+On 32-bit microcontrollers, ESP-IDF or no OS, the portable backend runs
+SHA-384/512 as a rolled loop for their small instruction caches,
+`low::generic::sha512_rolled`. `admin/prove` translates it into `Rind/Mcu/`
+from a second portable build, for `armv7a-none-eabi`, a 32-bit no-OS target,
+so the cfgs pick the rolled SHA-512 as they do on every such target. Charon
+cannot build an Xtensa target without Espressif's toolchain, so that build
+also forces `rind_poly1305_32` and `rind_poly1305_split` to translate the
+ESP32-S3 path. Xtensa splits each Poly1305 column into two 32-bit sums and
+loads aligned blocks as words. Other targets use 64-bit sums when they force
+`rind_poly1305_32`. The shared portable proofs run on this translation with
+their namespace renamed, SHA-256's block function among them.
 
 - `Rind/Mcu/ChaCha20Cipher.lean` proves the portable cipher for any slice
   length, including the counter update after a partial block. It uses the
@@ -5945,21 +5941,11 @@ on this translation with their namespace renamed.
   FIPS 180-4's compression of each whole block in turn. `Last16` says the
   sixteen-word window holds the sixteen schedule words before the round,
   wherever the loop is.
-- `Rind/Mcu/Sha256Iram.lean`: the IRAM body computes FIPS 180-4's
-  compression of each whole block in turn, with the same window invariant
-  over its sixteen unrolled rounds and three passes of its schedule body.
-  Its rotates and block load are Xtensa `asm!`, which Aeneas does not read:
-  the translation, like the host tests, takes the Rust each block stands in
-  for, so the proof trusts those few instructions to compute what that Rust
-  does. `admin/esp32s3-sha256-layout` checks the body's placement and the
-  instruction pattern of each block, not that a block computes what its
-  Rust does, which stays an assumption.
-- `Rind/Mcu/Sha256IramModel.lean`: the hand model of the body's raw-pointer
-  cursors over the round constants and the blocks, and of its window of
-  uninitialised words. Each model fails where the Rust would be undefined,
-  so the proof that the body succeeds shows it keeps their safety contracts.
+- `Rind/Mcu/Sha256Compress.lean`: the portable backend's proof of
+  `low::generic::sha256`, which `admin/prove` copies with the namespace
+  renamed, on the 32-bit translation.
 - `Rind/Mcu/ShaBlocks.lean` and `Rind/Mcu/Sha512Entry.lean`: the portable
-  files of those names over these bodies' theorems.
+  files of those names over these theorems.
 - RSA verification and public key loading on 32-bit limbs, which wasm32
   without wide arithmetic runs too. The same build translates
   `low::generic::limb32`, its Montgomery products over 32-bit limbs, and
@@ -6267,15 +6253,14 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - `Rind/Portable/{TypesExternal,FunsExternal,Compare,Sha256Compress,Sha512Compress,Sha512Entry,ShaBlocks,CtEqual,Mont,RsaMont,Bignum}.lean`:
   the portable backend's opaque items, its compares' hand model, and its own
   proofs, which [the portable backend](#the-portable-backend) describes.
-- `admin/prove` copies the portable backend's hash, HMAC, and
+- `admin/prove` copies the portable backend's SHA-256 block, hash, HMAC, and
   header-protection files to `Rind/Mcu/` with the namespace renamed. It
   also shares x86_64's single-block ChaCha20 proof, AEAD dispatch (with
   AES keys excluded) and `Vec` model. The `ChaCha20*`, `HChaCha20` and
   `Poly1305*` files cover the ESP32-S3 AEADs.
-  `Rind/Mcu/{TypesExternal,FunsExternal,Sha256IramModel,Sha256Iram,Sha512Rolled,Sha512Entry,ShaBlocks,HashAxioms,Axioms}.lean`:
-  the microcontroller build's opaque items, the IRAM SHA-256's hand model,
-  and its own proofs, which [32-bit microcontrollers](#32-bit-microcontrollers)
-  describes, over `Rind/Sha2Rounds.lean`'s lemmas.
+  `Rind/Mcu/{TypesExternal,FunsExternal,Sha512Rolled,Sha512Entry,ShaBlocks,HashAxioms,Axioms}.lean`:
+  the microcontroller build's opaque items and its own proofs, which
+  [32-bit microcontrollers](#32-bit-microcontrollers) describes, over `Rind/Sha2Rounds.lean`'s lemmas.
 - `Rind/NistGroup.lean`: that the NIST curves' `nist.add` is the addition of
   Mathlib's group of points on the curve; `Rind/NistOrder.lean`: that every
   finite point has order n, by counting the curve's points;
@@ -6371,9 +6356,6 @@ Beyond Lean's kernel:
   the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.
 - That each hand model computes what the Rust it quotes does. They add no
   axiom.
-- That each Xtensa `asm!` block in `low/portable/sha256_iram.rs`, two
-  rotate instructions or a load and byte swap, computes what the Rust that
-  stands in for it on other targets does, which `Rind/Mcu/` translates.
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
   Lean's compiler: each call adds an axiom that the compiled LRAT checker
   accepted a SAT solver's certificate. cake_lpr rechecks each certificate

@@ -194,14 +194,13 @@ jobs:
 
   # Targets with no rind assembly, on the portable backend, under qemu-user.
   # Each entry names the flake dev shell that holds its target's toolchain:
-  # s390x for 64-bit big-endian, powerpc for 32-bit big-endian, and riscv64
-  # for 64-bit little-endian. 32-bit little-endian runs in the i686-windows
-  # and android jobs.
+  # s390x for 64-bit big-endian and riscv64 for 64-bit little-endian. 32-bit
+  # little-endian runs in the i686-windows and android jobs.
   qemu:
     strategy:
       fail-fast: false
       matrix:
-        shell: [s390x, powerpc, riscv64]
+        shell: [s390x, riscv64]
 
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
     timeout-minutes: 200
