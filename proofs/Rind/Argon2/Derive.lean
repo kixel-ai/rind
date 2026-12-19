@@ -134,10 +134,16 @@ theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
     (hk : low.Argon2Kernel.new = ok g) (password salt expected : Slice U8)
     (hcmp : ∀ x y : Slice U8, low.generic.ct_equal.ct_equal x y ⦃ b => b = decide (x.val = y.val) ⦄) :
     high.argon2.Secret.verify (some password) params salt expected ⦃ status =>
-      status = if ¬ ValidLengths password salt expected.length then .Err .WrongLength
+      status = if expected.length < 16 then .Err .WrongLength
+        else if ¬ ValidLengths password salt expected.length then .Err .WrongLength
         else if reserveSucceeds 0 expected.length = false ∨ ¬ Allocates params then .Err .OutOfMemory
         else if tag (low.argon2G g) params password.val salt.val [] [] expected.length = expected.val
           then .Ok () else .Err .BadSignature ⦄ := by
+  have hs : Slice.len expected < high.argon2.MIN_STORED_LEN ↔ expected.length < 16 := by
+    simp [UScalar.lt_equiv, high.argon2.MIN_STORED_LEN]
+  by_cases hshort : expected.length < 16
+  · simp [high.argon2.Secret.verify, low.entry.Entry.new_secret, hs, hshort]
+  simp only [hshort, ite_false]
   by_cases h : ValidLengths password salt expected.length
   case neg =>
     rw [(wrong_length_spec params password salt expected h).2]
@@ -145,10 +151,10 @@ theorem verify_spec (hp : Legal params) (hfit : 2 * params.memory_kib.val ≤ Us
   by_cases hr : reserveSucceeds 0 expected.length = true
   case neg =>
     have hf := Bool.eq_false_iff.mpr hr
-    rw [reserve_failure_spec _ _ _ _ h hf]
+    rw [reserve_failure_spec _ _ _ _ h (Nat.le_of_not_lt hshort) hf]
     simp [h, hf]
   have hlen : (alloc.vec.Vec.new U8).val.length = 0 := by rfl
-  simp only [high.argon2.Secret.verify, low.entry.Entry.new_secret, bind_ok, check_lengths_spec,
+  simp only [high.argon2.Secret.verify, hs, hshort, ite_false, low.entry.Entry.new_secret, bind_ok, check_lengths_spec,
     Slice.len_val, ite_eq_left h, ite_eq_right (not_not.mpr h), core.result.Result.Insts.CoreOpsTry.branch,
     alloc.vec.Vec.try_reserve_exact, hlen, hr, core.result.Result.is_err,
     high.argon2.Params.cost, password_eq, lift, alloc.vec.Vec.deref_mut]

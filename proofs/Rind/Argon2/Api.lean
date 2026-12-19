@@ -49,7 +49,8 @@ theorem wrong_length_spec (params : high.argon2.Params) (password salt out : Sli
     (h : ¬ ValidLengths password salt out.length) :
     high.argon2.Secret.derive (some password) params salt out = ok (.Err .WrongLength, out) ∧
     high.argon2.Secret.verify (some password) params salt out = ok (.Err .WrongLength) := by
-  simp [high.argon2.Secret.derive, high.argon2.Secret.verify, low.entry.Entry.new_secret,
+  by_cases hs : Slice.len out < high.argon2.MIN_STORED_LEN <;>
+    simp [hs, high.argon2.Secret.derive, high.argon2.Secret.verify, low.entry.Entry.new_secret,
     check_lengths_spec, h, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
@@ -57,10 +58,13 @@ theorem wrong_length_spec (params : high.argon2.Params) (password salt out : Sli
 /-- Verification reports a refused key reservation before starting Argon2. -/
 theorem reserve_failure_spec (params : high.argon2.Params) (password salt tag : Slice U8)
     (h : ValidLengths password salt tag.length)
+    (hl : 16 ≤ tag.length)
     (ha : reserveSucceeds 0 tag.length = false) :
     high.argon2.Secret.verify (some password) params salt tag = ok (.Err .OutOfMemory) := by
+  have hs : ¬ Slice.len tag < high.argon2.MIN_STORED_LEN := by
+    simpa [UScalar.lt_equiv, Slice.len_val, high.argon2.MIN_STORED_LEN] using hl
   have hlen : (alloc.vec.Vec.new U8).val.length = 0 := by rfl
-  simp only [high.argon2.Secret.verify, low.entry.Entry.new_secret, bind_ok,
+  simp only [high.argon2.Secret.verify, hs, low.entry.Entry.new_secret, bind_ok,
     check_lengths_spec, Slice.len_val, ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch,
     alloc.vec.Vec.try_reserve_exact, hlen, ha,
     Bool.false_eq_true, ite_false, core.result.Result.is_err]
