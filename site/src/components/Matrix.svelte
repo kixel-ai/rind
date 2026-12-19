@@ -3,7 +3,8 @@
 	import type { Status } from "../lib/benchmarks";
 	import type { matrix } from "../lib/matrix";
 
-	const { groups, names, hosts, proofs, marks, bins }: typeof matrix = $props();
+	const { groups, names, hosts, proofs, marks, statusLabels, bins }: typeof matrix = $props();
+	const legendStatuses = ["full", "assumed", "partial"] as const;
 	let ready = $state(false);
 	onMount(() => { ready = true; });
 
@@ -39,8 +40,6 @@
 			operations: f.operations.filter((op) => op.id in host.times),
 		})).filter((f) => f.operations.length),
 	})).filter((g) => g.families.length));
-	const labels = $derived(sections.flatMap((g) => g.families.map((f) => f.label)));
-	const all = $derived(labels.every((label) => expanded.includes(label)));
 </script>
 
 {#snippet mark(status: Status | null)}
@@ -67,14 +66,11 @@
 			over 8×
 		</div>
 		<span>Lower is better</span>
-		<span>{@render mark("full")} Proven</span>
-		<span>{@render mark("assumed")} Conditional</span>
-		<span>{@render mark("partial")} Partial</span>
-		<span>– Untimed</span>
 		<span class="hint">Scroll for more libraries →</span>
-		<button type="button" disabled={!ready} onclick={() => expanded = all ? [] : labels}>
-			{all ? "Collapse all" : "Expand all"}
-		</button>
+		<div class="legend">
+			{#each legendStatuses as status}<span>{@render mark(status)} {statusLabels[status]}</span>{/each}
+		</div>
+		<span>– No measurement</span>
 	</figcaption>
 
 	<div class="scroll">
@@ -226,6 +222,12 @@
 		cursor: pointer;
 		padding: 0;
 		border: 0;
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.7rem 1.5rem;
 		margin-left: auto;
 	}
 	button:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -315,6 +317,7 @@
 	@media (max-width: 48rem) {
 		label { font-size: 0.82rem; padding-inline: 0.38rem; }
 		figcaption { gap: 0.5rem 1rem; font-size: 0.8rem; }
+		.legend { margin-left: 0; gap: 0.5rem 1rem; }
 		th:first-child { width: 8rem; }
 		.family button { font-size: 0.8rem; overflow-wrap: anywhere; gap: 0.1rem; }
 		.operation th { padding-left: 0.25rem; overflow-wrap: anywhere; }

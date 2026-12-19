@@ -84,8 +84,16 @@ mod digest_shavs {
     // rind-aws-lc-rs: read when the test runs rather than built in, since
     // the vectors are not part of the published crate.
     fn vectors(name: &'static str) -> test::File<'static> {
-        let path = format!("{}/../thirdparty/{name}", env!("CARGO_MANIFEST_DIR"));
-        let contents = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        use std::io::Read;
+
+        let path = format!("{}/../thirdparty/{name}.zst", env!("CARGO_MANIFEST_DIR"));
+        let file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let mut decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
+        let mut contents = String::new();
+        decoder
+            .read_to_string(&mut contents)
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
         test::File {
             file_name: name,
             contents: Box::leak(contents.into_boxed_str()),

@@ -130,13 +130,13 @@ impl PrivateKey {
     /// does, with its public key.
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
-        Pkcs8(Buffer::encode(|output| match &self.private {
+        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| match &self.private {
             Private::X25519(key) => key.to_pkcs8(public, output),
             Private::X448(key) => key.to_pkcs8(public, output),
             Private::P256(key) => key.to_pkcs8(public, output),
             Private::P384(key) => key.to_pkcs8(public, output),
             Private::P521(key) => key.to_pkcs8(public, output),
-        }))
+        })
     }
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.
@@ -222,17 +222,16 @@ impl<T> ZeroableRef<T> {
 
 ```
 
-The model departs from the Rust in seven ways, and adds no axiom:
+The model departs from the Rust as follows, and adds no axiom:
 
 - `&'static Algorithm` is which of the five statics it is, and its `generate`
   and `load` are `Algorithm.generate` and `Algorithm.load`, each a match on
   that static giving the function the static names: `Algorithm`'s fields are
   private to `high::agreement`, which builds no other. `admin/prove` checks
-  that the quote holds every `= Algorithm {` there. `parse_public`, which only
-  `PublicKey::new` and `from_spki` read, is left out: no theorem is about
-  loading a peer's key, and `agree` takes the peer's bytes.
-- X448's `Agree` implementation is opaque. No theorem here claims
-  anything about X448.
+  that the quote holds every `= Algorithm {` there. The separate HPKE setup
+  translation models `parse_public` for `PublicKey::new` and `from_spki`.
+  Agreement takes the peer's bytes directly.
+/- armv7: - X448's `Agree` implementation is opaque. -/
 - P-256's `random` is `p256::PrivateKey::generate`, which
   `Rind.X86_64.P256Dispatch` models by its draws.
 - `Ops<K::Key>` holds nothing, and `Keyed::agree` calls `K::agree` directly: `Ops`
@@ -307,9 +306,12 @@ def high.agreement.p384Agree : high.agreement.Agree high.curve.P384 mid.p384.Pri
 def high.agreement.p521Agree : high.agreement.Agree high.curve.P521 mid.p521.PrivateKey :=
   { high.curve.P521.Insts.RindHighAgreementAgreePrivateKey with random := mid.p521.PrivateKey.generate }
 
-/-- Opaque boundary for X448, which none of the other curves' theorems use. -/
-opaque high.agreement.x448Agree : high.agreement.Agree high.agreement.X448Curve mid.x448.PrivateKey := by
-  constructor <;> exact default
+-- BEGIN x86_64
+abbrev high.agreement.x448Agree := high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey
+-- END x86_64
+-- armv7: /-- Opaque boundary for X448, which none of the other curves' theorems use. -/
+-- armv7: opaque high.agreement.x448Agree : high.agreement.Agree high.agreement.X448Curve mid.x448.PrivateKey := by
+-- armv7:   constructor <;> exact default
 
 /-- An `Algorithm`'s `generate`, given the static itself, as `PrivateKey::generate`
 passes it. -/

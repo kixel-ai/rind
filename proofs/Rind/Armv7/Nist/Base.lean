@@ -10,8 +10,8 @@ open low.generic.limb32
 private theorem affine (a : XYZ) (hc : p256OnCurve a.point) :
     p256AffineZ ((a.x * a.z⁻¹ ^ 2).val, (a.y * (a.z⁻¹ ^ 2 * a.z⁻¹)).val) a.point := by
   by_cases hz : a.z = 0
-  · simp [XYZ.point, hz, p256AffineZ]
-  rw [XYZ.point, ite_eq_right hz] at hc ⊢
+  · simp [rind.spec.nist.Jacobian.point, hz, p256AffineZ]
+  rw [rind.spec.nist.Jacobian.point, ite_eq_right hz] at hc ⊢
   rw [p256AffineZ, ← pow_succ, inv_pow, inv_pow, ← div_eq_mul_inv, ← div_eq_mul_inv]
   split
   · rename_i h

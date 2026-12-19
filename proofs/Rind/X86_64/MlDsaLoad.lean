@@ -27,7 +27,7 @@ hand models, whose quote check covers `public_key_from_secret` too: `IsLoad`
 states it.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -873,7 +873,7 @@ theorem public_key_from_secret_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3
       rw [hs21, hi9, hi10, List.slice]
       simp [bv, List.map_take, List.map_drop]
     rw [decide_eq_true_iff, hs19v, ← bv_eq_iff, hs19, List.drop_zero, Nat.zero_add, hl64, List.nil_append,
-      hpkv, hs21v, hdectr, H, vgSha3.shake256_eq_vg, eq_comm]
+      hpkv, hs21v, hdectr, H, eq_comm]
     rfl
   have hinr' : inr.val = if oor = 0#u64 then 1 else 0 := by
     rw [hinr]
@@ -1146,8 +1146,8 @@ theorem keyGen_loads (p : Params) (b : Bounds) (hη : p.η = 2 ∨ p.η = 4) (ξ
   obtain ⟨hAl, -⟩ := expandA_lengths p b _ Ahat hA
   obtain ⟨hs1l, hs2l, hs1b, hs2b⟩ := expandS_facts p b hη _ s1 s2 hS
   have hHsl : (seedH p ξ).length = 128 := by
-    rw [seedH, H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
-  have hHl : (H pkS 64).length = 64 := by rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rw [seedH, H, MlDsaExpandS.length_shake256]
+  have hHl : (H pkS 64).length = 64 := by rw [H, MlDsaExpandS.length_shake256]
   obtain ⟨t0v, ht0v⟩ : ∃ x : List IPoly, x = (tVec Ahat s1 s2).map fun ti => ti.map fun c => (power2Round c).2 :=
     ⟨_, rfl⟩
   rw [← ht0v] at hskS

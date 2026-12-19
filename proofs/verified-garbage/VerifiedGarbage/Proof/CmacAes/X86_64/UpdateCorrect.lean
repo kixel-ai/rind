@@ -950,7 +950,7 @@ theorem chainIn_ok (s : State) {C P Q : Addr} (hc : s.gpr .r15 + BitVec.ofNat 64
   refine ⟨_, by
     simp only [reduceCtorEq, ↓reduceIte, Nat.reduceAdd, Nat.reducePow, BitVec.reduceSignExtend, chainIn, updArgs, ctrArgs, cOff, List.cons_append,
       List.nil_append, runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, readSrc32,
-      State.load64, State.store64, State.ea, offset_nat, execAlu, Option.bind_some, Option.map_some,
+      State.load64, State.store64, State.ea, offset_nat, execAlu, execAlu32_xor_self, Option.bind_some, Option.map_some,
       gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg,
       wr_arithFlags, State.setReg32, hc, hc', hp, hq, BitVec.add_zero,
       rp, rp8, rq, rq8, wc, wc8, wp, wp8]

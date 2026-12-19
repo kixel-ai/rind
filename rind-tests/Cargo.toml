@@ -1,0 +1,114 @@
+[package]
+name = "rind-tests"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["ml-dsa", "slh-dsa"]
+ml-dsa = ["rind/ml-dsa"]
+slh-dsa = ["rind/slh-dsa"]
+zeroize = ["rind/zeroize"]
+__ctgrind = ["rind/__ctgrind"]
+
+[dev-dependencies]
+ruzstd.workspace = true
+rind = { path = "../rind", default-features = false }
+crabgrind = { version = "0.4", default-features = false }
+zeroize = { version = "1.9", default-features = false }
+hex = { version = "0.4", features = ["serde"] }
+# The textbook curve arithmetic in `rind-tests/tests/oracle/reference.rs`, the independent
+# oracle where every crate covering a curve shares code with rind's path.
+num-bigint = "0.5"
+# The curves' independent oracle on x86_64 and aarch64.
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
+p521 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
+# Without `fork` and `timeout`, which spawn processes wasm cannot.
+proptest = { version = "1.5.0", default-features = false, features = ["std", "bit-set"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The differential tests' reference. Miri cannot run C, and aws-lc does not
+# build for wasm, so those builds leave it out, along with every test that
+# calls it.
+[target.'cfg(not(any(miri, target_family = "wasm")))'.dev-dependencies]
+aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "prebuilt-nasm", "non-fips"] }
+# aws-lc's XChaCha20-Poly1305, which aws-lc-rs does not expose.
+aws-lc-sys = { version = "0.47", default-features = false }
+# The differential tests' second oracle beside aws-lc-rs, which shares no
+# code with rind: RustCrypto's symmetric primitives.
+aes = "0.9"
+aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
+aes-kw = "0.3"
+cbc = { version = "0.2", features = ["alloc"] }
+chacha20 = "0.10"
+chacha20poly1305 = { version = "0.11", default-features = false }
+ctr = "0.10"
+ghash = "0.6"
+hkdf = "0.13"
+hmac = "0.13"
+md-5 = { version = "0.11", default-features = false }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+sha1 = { version = "0.11", default-features = false, features = ["oid"] }
+sha2 = { version = "0.11", default-features = false }
+sha3 = { version = "0.12", default-features = false }
+# ML-DSA's.
+ml-dsa = { version = "0.1", default-features = false }
+ml-kem = { version = "0.3", default-features = false, features = ["hazmat"] }
+# RSA's, over crypto-bigint, with its PKCS#1 v1.5 signatures; `getrandom`'s
+# `SysRng` draws its OAEP seeds.
+getrandom = { version = "0.4", features = ["sys_rng"] }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+# HACL*'s curves, which rind runs nowhere: the X25519 oracle on every tier,
+# Ed25519's, and P-256's on armv7 and the portable backend, where rind and
+# aws-lc-rs both run fiat-crypto's field arithmetic.
+libcrux-curve25519 = "0.0.10"
+libcrux-ed25519 = "0.0.11"
+libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
+# HPKE, which aws-lc-rs does not expose either; `hazmat` reads its private keys.
+# Its libcrux backend runs draft-ietf-hpke-pq's KEMs; `hpke-rs-crypto` names
+# the backend trait.
+hpke-rs = { version = "0.8", default-features = false, features = ["draft-ietf-hpke-pq", "hazmat", "libcrux", "rustcrypto", "std"] }
+hpke-rs-crypto = "0.8"
+# X-Wing, which aws-lc-rs lacks: libcrux's, whose crate follows draft 06, and
+# RustCrypto's. Neither draws the randomness a test fixes, so the tests call
+# their deterministic forms; `x-wing`'s is a public function that its
+# `hazmat` feature only documents.
+libcrux-kem = { version = "0.0.10", default-features = false }
+x-wing = { version = "0.1.1", default-features = false }
+# SLH-DSA, which aws-lc-rs lacks: RustCrypto's, whose stable 0.1 predates the
+# digest 0.11 stack the other dependencies share, and integritychain's.
+fips205 = "0.5"
+# Encodes RustCrypto's SLH-DSA keys.
+pkcs8 = { version = "0.11", default-features = false, features = ["alloc"] }
+slh-dsa = "=0.2.0"
+
+# These cover every algorithm, so a build that leaves one out skips them.
+[[test]]
+name = "crosschecks_curves"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_pq"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_hpke"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_rsa"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "crosschecks_symmetric"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "heap_scratch"
+required-features = ["ml-dsa", "slh-dsa"]
+
+[[test]]
+name = "zeroing"
+required-features = ["ml-dsa", "slh-dsa"]

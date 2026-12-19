@@ -55,3 +55,39 @@ fn products_match_fiat() {
         }
     }
 }
+
+#[test]
+fn ladder_sum_matches_fiat() {
+    use super::*;
+    let radix = 1 << (448 / LIMBS);
+    for aa in [Field::ZERO, Field([radix; LIMBS])] {
+        for e in [
+            Loose([0; LIMBS]),
+            Loose([3 * radix; LIMBS]),
+            Loose([3 * radix - 1; LIMBS]),
+            Loose(core::array::from_fn(|i| {
+                if i % 2 == 0 { radix - 1 } else { 3 * radix }
+            })),
+        ] {
+            let sum = aa.add_a24(e);
+            assert!(sum.0.iter().all(|&x| x <= 3 * radix));
+            let mut scaled = Field::ZERO;
+            fiat_p448_carry_mul(&mut scaled, &e, &Field::small(39081).loose());
+            let reduce = |x: Loose| {
+                let mut y = Field::ZERO;
+                fiat_p448_carry(&mut y, &x);
+                y.encode()
+            };
+            assert_eq!(reduce(sum), reduce(aa.add(scaled)));
+        }
+    }
+}
+
+#[test]
+fn limbs_encode_little_endian() {
+    let limbs = core::array::from_fn(|i| (1u64 << 55) + (i as u64 + 1) * 0x0102_0304_0506);
+    let encoded = Field::from_u56_limbs(limbs).encode();
+    for (chunk, limb) in encoded.as_chunks::<7>().0.iter().zip(limbs) {
+        assert_eq!(chunk, &limb.to_le_bytes()[..7]);
+    }
+}

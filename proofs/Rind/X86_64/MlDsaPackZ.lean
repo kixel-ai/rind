@@ -12,7 +12,7 @@ Algorithm 26's `sigEncode`): `γ₁ - zᵢ` in 18 bits each for ML-DSA-44 and 20
 for ML-DSA-65 and -87.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 

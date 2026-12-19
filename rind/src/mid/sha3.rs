@@ -5,7 +5,7 @@
 //!
 //! See <https://nvlpubs.nist.gov/nistpubs/fips/nist.fips.202.pdf>
 
-#[cfg(any(feature = "slh-dsa", rind_backend = "x86_64"))]
+#[cfg(any(feature = "slh-dsa", rind_backend = "x86_64", rind_backend = "aarch64"))]
 use crate::low::sha3_keccak_nof4_f1600;
 #[cfg(feature = "slh-dsa")]
 use crate::low::sha3_keccak4_f1600;
@@ -240,10 +240,50 @@ impl SqueezingSponge4xShake128 {
     }
 }
 
+/// Squeezes three blocks per sponge of eight SHAKE128 inputs, returning the
+/// sponges, which then owe a Keccak-f as a `SqueezingSponge` expects.
+#[cfg(rind_backend = "x86_64")]
+#[allow(
+    clippy::needless_range_loop,
+    reason = "indexed rather than zipped, which Aeneas cannot translate"
+)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "block < 3 and j < 8, so start + SHAKE_128_R_BYTES <= 3 * SHAKE_128_R_BYTES, and byte 34 is inside each 40-byte input"
+)]
+pub(crate) fn shake128_8x_squeeze(
+    inputs: &[[u8; 40]; 8],
+    output: &mut [[u8; SHAKE_128_R_BYTES * 3]; 8],
+) -> [Shake128SqueezingSponge; 8] {
+    let mut states = [[0; 25]; 8];
+    for j in 0..8 {
+        debug_assert!(inputs[j][34] == SHAKE_PAD_BYTE);
+        states[j] = padded_block::<SHAKE_128_R_BYTES>(&inputs[j]);
+    }
+    for block in 0..3 {
+        sha3_keccak_nof8_f1600(&mut states, 8, &RC);
+        for j in 0..8 {
+            let start = block * SHAKE_128_R_BYTES;
+            store_bytes(&states[j], &mut output[j][start..start + SHAKE_128_R_BYTES]);
+        }
+    }
+    [
+        SqueezingSponge::new(states[0]),
+        SqueezingSponge::new(states[1]),
+        SqueezingSponge::new(states[2]),
+        SqueezingSponge::new(states[3]),
+        SqueezingSponge::new(states[4]),
+        SqueezingSponge::new(states[5]),
+        SqueezingSponge::new(states[6]),
+        SqueezingSponge::new(states[7]),
+    ]
+}
+
 /// Squeeze three blocks per sponge of a row of the ML-KEM-768 matrix,
 /// sharing their first two permutations with keygen's two remaining
 /// SHAKE256 noise samples of `seed`, with nonces 0 and 1, into `samples`.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[allow(
     clippy::needless_range_loop,
     reason = "indexed rather than zipped, which Aeneas cannot translate"
@@ -275,7 +315,7 @@ pub(crate) fn shake128_keygen_row_noise(
 /// Squeeze three blocks per sponge of a row of the ML-KEM-768 matrix,
 /// sharing their permutations with `hash`, which absorbs `blocks`, up to
 /// three complete SHA3-256 blocks, from a block boundary.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
@@ -303,7 +343,7 @@ pub(crate) fn shake128_keygen_row_hash(
 
 /// The three SHAKE128 sponges of a matrix row, absorbed and owing a
 /// Keccak-f, then the fourth lane `lane`.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 fn keygen_row_states(inputs: &[[u8; 40]; 3], lane: [u64; 25]) -> [[u64; 25]; 4] {
     [
         padded_block::<SHAKE_128_R_BYTES>(&inputs[0]),
@@ -315,7 +355,7 @@ fn keygen_row_states(inputs: &[[u8; 40]; 3], lane: [u64; 25]) -> [[u64; 25]; 4] 
 
 /// Permutes the four states, then stores output block `block`, below 3, of
 /// each of the first three.
-#[cfg(rind_backend = "x86_64")]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
@@ -808,6 +848,33 @@ mod tests {
             assert_eq!(&batched[n][..], &single[..SHAKE_128_R_BYTES * 3]);
 
             // and squeezing on must continue the same stream
+            let mut tail = [0u8; TAIL];
+            sponge.squeeze(&mut tail);
+            assert_eq!(&tail[..], &single[SHAKE_128_R_BYTES * 3..]);
+        }
+    }
+
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    fn shake128_8x_squeeze_matches_single() {
+        let _entry = Entry::new_secret();
+        let mut inputs = [[0u8; 40]; 8];
+        for (n, inp) in inputs.iter_mut().enumerate() {
+            inp[..32].copy_from_slice(SEED);
+            inp[32] = n as u8;
+            inp[33] = (n as u8) ^ 0x5a;
+            inp[34] = SHAKE_PAD_BYTE;
+        }
+
+        let mut batched = [[0u8; SHAKE_128_R_BYTES * 3]; 8];
+        let sponges = shake128_8x_squeeze(&inputs, &mut batched);
+
+        const TAIL: usize = SHAKE_128_R_BYTES * 2;
+        for (n, (input, mut sponge)) in inputs.iter().zip(sponges).enumerate() {
+            let mut single = [0u8; SHAKE_128_R_BYTES * 3 + TAIL];
+            shake::<SHAKE_128_R_BYTES>(&input[..34]).read(&mut single);
+            assert_eq!(&batched[n][..], &single[..SHAKE_128_R_BYTES * 3]);
+
             let mut tail = [0u8; TAIL];
             sponge.squeeze(&mut tail);
             assert_eq!(&tail[..], &single[SHAKE_128_R_BYTES * 3..]);

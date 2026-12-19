@@ -50,7 +50,7 @@ theorem paddd_W (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 32) :
 
 theorem pxor_W (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 32) :
     XBinOp.eval .pxor (W a0 a1 a2 a3) (W b0 b1 b2 b3) = W (a0 ^^^ b0) (a1 ^^^ b1) (a2 ^^^ b2) (a3 ^^^ b3) := by
-  simp only [XBinOp.eval, ofDwords]; bv_decide
+  simp only [XBinOp.eval, ofDwords, ← BitVec.xor_append]
 
 theorem palignr4_W (a b c d : BitVec 32) : alignRight (W a b c d) (W a b c d) 4 = W b c d a := by
   simp only [alignRight, ofDwords]; bv_decide
@@ -74,13 +74,20 @@ def rot16 : BitVec 128 := 0x0d0c0f0e09080b0a0504070601000302#128
 /-- `consts`' `pshufb` mask at byte 32, which rotates each 32-bit word left by 8. -/
 def rot8 : BitVec 128 := 0x0e0d0c0f0a09080b0605040702010003#128
 
+-- Splitting on the output bit avoids a native SAT axiom in the assembly theorem.
+set_option maxHeartbeats 4000000 in
 theorem pshufb16 (x : BitVec 128) : XBinOp.eval .pshufb x rot16 = rotV 16 x := by
-  simp only [XBinOp.eval, ofBytes, byte, rot16, rotV, ofDwords, dword]
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [XBinOp.eval, ofBytes, byte, rot16, rotV, ofDwords, dword, BitVec.getLsbD_append,
+    BitVec.getLsbD_rotateLeft, BitVec.getLsbD_extractLsb']
+  interval_cases i <;> simp [BitVec.msb]
 
+set_option maxHeartbeats 4000000 in
 theorem pshufb8 (x : BitVec 128) : XBinOp.eval .pshufb x rot8 = rotV 8 x := by
-  simp only [XBinOp.eval, ofBytes, byte, rot8, rotV, ofDwords, dword]
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq; intro i hi
+  simp only [XBinOp.eval, ofBytes, byte, rot8, rotV, ofDwords, dword, BitVec.getLsbD_append,
+    BitVec.getLsbD_rotateLeft, BitVec.getLsbD_extractLsb']
+  interval_cases i <;> simp [BitVec.msb]
 
 theorem pslld12 (x : BitVec 128) :
     XShiftOp.eval .pslld x 12 = W (dword x 0 <<< 12) (dword x 1 <<< 12) (dword x 2 <<< 12) (dword x 3 <<< 12) :=

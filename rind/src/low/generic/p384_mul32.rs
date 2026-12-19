@@ -7,8 +7,8 @@
 //! keeps in the one carry flag on armv7, saving and restoring it between
 //! them, so rind multiplies with 64-bit accumulators instead (`umaal`), as
 //! Montgomery's method in the textbook form, with no secret-dependent branch
-//! or index either.  It is not proven: the tests check it against
-//! fiat-crypto and s2n-bignum.
+//! or index either. `Rind.Armv7.Nist.P384` proves both reductions and the
+//! wide product and square. The tests compare with fiat-crypto and s2n-bignum.
 //!
 //! Arithmetic on secrets wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.
@@ -59,14 +59,25 @@ fn mul_wide(x: &[u32; 12], y: &[u32; 12]) -> [u32; 24] {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "I < 12 and j < 12, so I + j < I + 12 < 24 = t.len()"
+    reason = "I < 12, so I + 12 < 24 = t.len()"
 )]
 fn mul_row<const I: usize>(t: &mut [u32; 24], x: &[u32; 12], yi: u32) {
+    t[I + 12] = add_multiple(t, I, x, yi);
+}
+
+/// Adds `x * y` at word `i`, returning the carry into word `i + 12`.
+#[inline(always)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "i < 12 and j < 12, so i + j < 24 = t.len()"
+)]
+fn add_multiple(t: &mut [u32; 24], i: usize, x: &[u32; 12], y: u32) -> u32 {
     let mut carry = 0;
     for (j, x) in x.iter().enumerate() {
-        (t[I + j], carry) = mul_add(*x, yi, t[I + j], carry);
+        (t[i + j], carry) = mul_add(*x, y, t[i + j], carry);
     }
-    t[I + 12] = carry;
+    carry
 }
 
 /// The 768-bit `x^2`: each product of two different words once, doubled,
@@ -133,10 +144,13 @@ fn sqr_row<const I: usize>(t: &mut [u32; 24], x: &[u32; 12]) {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "i < 12, so i + 12 < 24 = col.len()"
+    reason = "initialization spans both 24-word arrays, then i < 12, so i + 12 < 24 = col.len()"
 )]
 fn reduce_p(t: &[u32; 24]) -> [u32; 12] {
-    let mut col = t.map(i64::from);
+    let mut col = [0i64; 24];
+    for i in 0..24 {
+        col[i] = i64::from(t[i]);
+    }
     for i in 0..12 {
         let m = i64::from(col[i] as u32);
         col[i + 1] = col[i + 1].wrapping_add(col[i] >> 32).wrapping_add(m);
@@ -147,9 +161,9 @@ fn reduce_p(t: &[u32; 24]) -> [u32; 12] {
 
     let mut r = [0; 12];
     let mut carry = 0i64;
-    for (r, col) in r.iter_mut().zip(&col[12..]) {
-        let s = col.wrapping_add(carry);
-        *r = s as u32;
+    for i in 0..12 {
+        let s = col[i + 12].wrapping_add(carry);
+        r[i] = s as u32;
         carry = s >> 32;
     }
     subtract_if_above(&r, carry as u32, &split(&P))
@@ -162,7 +176,7 @@ fn reduce_p(t: &[u32; 24]) -> [u32; 12] {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "i < 12 and j < 12, so i + j < i + 12 < 24 = t.len()"
+    reason = "i < 12, so i + 12 < 24 = t.len()"
 )]
 fn reduce_n(t: &[u32; 24]) -> [u32; 12] {
     let n = split(&N);
@@ -170,10 +184,7 @@ fn reduce_n(t: &[u32; 24]) -> [u32; 12] {
     let mut top = 0;
     for i in 0..12 {
         let m = t[i].wrapping_mul(N_INV_NEG);
-        let (_, mut carry) = mul_add(m, n[0], t[i], 0);
-        for j in 1..12 {
-            (t[i + j], carry) = mul_add(m, n[j], t[i + j], carry);
-        }
+        let carry = add_multiple(&mut t, i, &n, m);
         (t[i + 12], top) = add(t[i + 12], carry, top);
     }
     let (_, hi) = t.split_at(12);

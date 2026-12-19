@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use core::fmt;
 use core::marker::PhantomData;
 
-use super::{Buffer, Pkcs8, Spki};
+use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1;
 use crate::high::{pkcs8, spki};
@@ -19,9 +19,31 @@ use crate::mid::slhdsa::{
 };
 use crate::mid::util::ByteArray;
 
-/// Pure SLH-DSA's message prefix with the empty context, as X.509 signs:
-/// `0 || len(context)`.
-const PREFIX: [u8; 2] = [0, 0];
+/// Builds pure SLH-DSA's `0 || len(context) || context` prefix in a stack buffer.
+#[expect(clippy::indexing_slicing, reason = "the context is at most 255 bytes")]
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "the context is at most 255 bytes"
+)]
+fn pure_prefix(context: &[u8]) -> Option<([u8; 257], usize)> {
+    let len = context.len();
+    let Ok(context_len) = u8::try_from(len) else {
+        return None;
+    };
+    let mut prefix = [0; 257];
+    let end = 2 + len;
+    prefix[1] = context_len;
+    prefix[2..end].copy_from_slice(context);
+    Some((prefix, end))
+}
+
+/// The longest `SubjectPublicKeyInfo`: an n = 32 public key, `2n` bytes,
+/// after its algorithm identifier.
+const MAX_SPKI_LEN: usize = 2 * SlhDsaShake256s::N + 32;
+
+/// The longest PKCS#8 private key: an n = 32 private key, `4n` bytes, after
+/// its version and algorithm identifier.
+const MAX_PKCS8_LEN: usize = 4 * SlhDsaShake256s::N + 32;
 
 /// An SLH-DSA parameter set, as FIPS 205 standardises them, such as
 /// [`SlhDsaSha2_128s`] or [`SlhDsaShake256f`], which fixes its hash and the
@@ -90,15 +112,24 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming its
     /// parameter set.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| {
+        Spki::encode::<MAX_SPKI_LEN>(|output| {
             spki::encode(self.as_ref(), P::ALGORITHM.oid, None, output)
-        }))
+        })
     }
 
-    /// Verifies `signature` over `message`: pure SLH-DSA with the empty
-    /// context, as X.509 signs.
-    pub fn verify(&self, message: &[u8], signature: &[u8]) -> Result<(), Error> {
-        slhdsa::verify::<P>(self.as_ref(), &PREFIX, message, signature)
+    /// Verifies `signature` over `message` and `context`, using pure SLH-DSA
+    /// (FIPS 205's `slh_verify`). X.509 signs with the empty context.
+    ///
+    /// A `context` over 255 bytes is [`Error::BadSignature`].
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "pure_prefix bounds the prefix length"
+    )]
+    pub fn verify(&self, context: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
+        let Some((prefix, end)) = pure_prefix(context) else {
+            return Err(Error::BadSignature);
+        };
+        slhdsa::verify::<P>(self.as_ref(), &prefix[..end], message, signature)
     }
 }
 
@@ -128,9 +159,8 @@ impl<P: ParameterSet> low::Zeroable for PublicKey<P> {}
 
 /// An SLH-DSA private key and its public key, of parameter set `P`.
 ///
-/// It signs pure SLH-DSA (FIPS 205) with the empty context, as X.509 uses
-/// it (RFC 9909), randomized with fresh randomness as FIPS 205 recommends,
-/// as [`PublicKey::verify`] verifies.
+/// It signs pure SLH-DSA (FIPS 205) under a context, randomized with fresh
+/// randomness as FIPS 205 recommends, as [`PublicKey::verify`] verifies.
 ///
 /// It wipes its whole value on drop.
 pub struct KeyPair<P: ParameterSet> {
@@ -164,9 +194,9 @@ impl<P: ParameterSet> KeyPair<P> {
     /// make, which costs as much as generating the key.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let p8 = pkcs8::Key::decode(der, &[P::ALGORITHM.oid], None)?;
-        let key = Self::from_pair(slhdsa::KeyPair::from_secret_key(p8.private_key())?);
-        match p8.public_key() {
+        let (private, public) = pkcs8::Key::decode(der, &[P::ALGORITHM.oid], None)?.into_parts();
+        let key = Self::from_pair(slhdsa::KeyPair::from_secret_key(private)?);
+        match public {
             Some(public_key) if public_key != key.public.as_ref() => {
                 Err(KeyFormatError::MismatchedPkcs8PublicKey.into())
             }
@@ -177,7 +207,7 @@ impl<P: ParameterSet> KeyPair<P> {
     /// Encodes the private key as PKCS#8 v1 (RFC 9909).
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let _entry = low::Entry::new_secret();
-        Pkcs8(Buffer::encode(|output| {
+        Pkcs8::encode::<MAX_PKCS8_LEN>(|output| {
             let bytes = pkcs8::Key::construct(
                 self.pair.secret_key().as_ref(),
                 None,
@@ -187,7 +217,7 @@ impl<P: ParameterSet> KeyPair<P> {
             .encode(output)?;
             low::ct::public_slice(bytes);
             Ok(bytes)
-        }))
+        })
     }
 
     /// Returns the public key, which verifies what this key pair signs.
@@ -195,10 +225,20 @@ impl<P: ParameterSet> KeyPair<P> {
         &self.public
     }
 
-    /// Signs `message`, with fresh randomness from the system random source.
-    pub fn sign(&self, message: &[u8]) -> Result<Signature<P>, Error> {
+    /// Signs `message` under `context`, with fresh randomness from the
+    /// system random source. X.509 signs with the empty context.
+    ///
+    /// A `context` over 255 bytes is [`Error::WrongLength`].
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "pure_prefix bounds the prefix length"
+    )]
+    pub fn sign(&self, context: &[u8], message: &[u8]) -> Result<Signature<P>, Error> {
+        let Some((prefix, end)) = pure_prefix(context) else {
+            return Err(Error::WrongLength);
+        };
         self.pair
-            .sign(&PREFIX, message)
+            .sign(&prefix[..end], message)
             .map(|signature| Signature(signature, PhantomData))
     }
 }

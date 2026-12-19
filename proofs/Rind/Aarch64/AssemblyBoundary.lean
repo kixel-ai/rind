@@ -1,0 +1,64 @@
+module
+import Rind.SpecBoundary
+import all Rind.Aarch64.Abi
+import all Rind.Aarch64.AesGcm8x192Asm
+import all Rind.Aarch64.AesGcm8x192Kernel
+import all Rind.Aarch64.BignumCmpLtCt
+import all Rind.Aarch64.BignumEqCt
+import all Rind.Aarch64.BignumModAddCt
+import all Rind.Aarch64.BignumModSubCt
+import all Rind.Aarch64.BignumMuxCt
+import all Rind.Aarch64.BnMul4xMont
+import all Rind.Aarch64.BnMulMont
+import all Rind.Aarch64.ChaCha20Poly1305Asm
+import all Rind.Aarch64.ChaCha20Poly1305Open
+import all Rind.Aarch64.ChaCha20Poly1305Seal
+import all Rind.Aarch64.GhashNeon
+import all Rind.Aarch64.GhashNeonCt
+import all Rind.Aarch64.GhashNeonInit
+import all Rind.Aarch64.Sha256HwAsm
+import all Rind.Aarch64.Sha256ScalarAsm
+import all Rind.Aarch64.VpaesBlock
+import all Rind.Aarch64.VpaesCt
+import all Rind.Aarch64.VpaesModes
+import all Rind.Aarch64.VpaesSetKey
+import all Rind.Aarch64.VpaesBinding
+
+-- Standalone assembly contracts pinned outside the Rust witness inventories.
+#check_spec_boundary rind.aarch64.aapcs64_call
+#check_spec_boundary rind.aarch64.gcm8x192.enc_constant_time
+#check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
+#check_spec_boundary rind.aarch64.gcm8x192.enc_correct
+#check_spec_boundary rind.aarch64.gcm8x192.dec_correct
+#check_spec_boundary rind.aarch64.bignumCmpLt.constant_time
+#check_spec_boundary rind.aarch64.bignumEq.constant_time
+#check_spec_boundary rind.aarch64.bignumModAdd.constant_time
+#check_spec_boundary rind.aarch64.bignumModSub.constant_time
+#check_spec_boundary rind.aarch64.bignumMux.constant_time
+#check_spec_boundary rind.aarch64.bn.bn_mul4x_mont_correct
+#check_spec_boundary rind.aarch64.bn.bn_mul_mont_generic_correct
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_constant_time
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.open_constant_time
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.open_correct
+#check_spec_boundary rind.aarch64.chacha20poly1305asm.seal_correct
+#check_spec_boundary rind.aarch64.ghashNeon.gcm_ghash_neon_correct
+#check_spec_boundary rind.aarch64.ghashNeon.init_constant_time
+#check_spec_boundary rind.aarch64.ghashNeon.constant_time
+#check_spec_boundary rind.aarch64.ghashNeon.init_correct
+#check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
+#check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
+#check_spec_boundary rind.aarch64.vpaes.block_correct
+#check_spec_boundary rind.aarch64.vpaes.setKey_constant_time
+#check_spec_boundary rind.aarch64.vpaes.core_constant_time
+#check_spec_boundary rind.aarch64.vpaes.encrypt_constant_time
+#check_spec_boundary rind.aarch64.vpaes.decrypt_constant_time
+#check_spec_boundary rind.aarch64.vpaes.mode_constant_time
+#check_spec_boundary rind.aarch64.vpaes.empty_constant_time
+#check_spec_boundary rind.aarch64.vpaes.setKey_correct
+#check_spec_boundary rind.aarch64.vpaes.expand_run
+#check_spec_boundary rind.aarch64.vpaes.crypt_run
+#check_spec_boundary rind.aarch64.vpaes.applyMode_run
+#check_spec_boundary rind.aarch64.ghashNeon.table_run
+#check_spec_boundary rind.aarch64.ghashNeon.ghash_run
+#check_spec_boundary rind.aarch64.vpaes.ModePre.run
+#check_spec_boundary rind.aarch64.vpaes.empty_run

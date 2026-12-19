@@ -30,18 +30,15 @@ opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
 
-opaque high.hmac_drbg.Rfc6979.new
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
+/-- P-384's ECDSA key generation takes a `dyn RandomSource` in Rust. -/
+opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
-opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
-    Clause0_Context Clause0_State) × (Slice Std.U8))
+/-- P-521's ECDSA key generation takes a `dyn RandomSource` in Rust. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
 
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
@@ -73,9 +70,53 @@ opaque fiat_p256_scalar.fiat_p256_scalar_add : Limbs → Limbs → Limbs → Res
 opaque fiat_p256_scalar.fiat_p256_scalar_to_montgomery : Limbs → Limbs → Result Limbs
 opaque fiat_p256_scalar.fiat_p256_scalar_from_montgomery : Limbs → Limbs → Result Limbs
 
+/-- Twelve little-endian 32-bit limbs in the generated P-384 APIs. -/
+abbrev Limbs384 := Std.Array U32 12#usize
+
+/- The derived trait instances are emitted for these Copy types. No P-384
+operation calls either clone method. -/
+opaque fiat_p384.fiat_p384_montgomery_domain_field_element.Insts.CoreCloneClone.clone :
+  Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_montgomery_domain_field_element.Insts.CoreCloneClone.clone :
+  Limbs384 → Result Limbs384
+
+opaque fiat_p384.fiat_p384_add : Limbs384 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_sub : Limbs384 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_opp : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_to_montgomery : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_from_montgomery : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_nonzero : U32 → Limbs384 → Result U32
+opaque fiat_p384.fiat_p384_selectznz : Limbs384 → U8 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_set_one : Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_add : Limbs384 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_to_montgomery : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_from_montgomery : Limbs384 → Limbs384 → Result Limbs384
+
+opaque fiat_p384_scalar.fiat_p384_scalar_set_one : Limbs384 → Result Limbs384
+
+/-- Nineteen unsaturated limbs, shared by the loose and tight P-521 types. -/
+abbrev Fe521 := Std.Array U32 19#usize
+
+namespace fiat_p521
+
+-- The generated Copy instances mention Clone. Arithmetic never calls it.
+opaque fiat_p521_tight_field_element.Insts.CoreCloneClone.clone : Fe521 → Result Fe521
+opaque fiat_p521_loose_field_element.Insts.CoreCloneClone.clone : Fe521 → Result Fe521
+
+opaque fiat_p521_carry_mul : Fe521 → Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_carry_square : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_carry : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_add : Fe521 → Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_sub : Fe521 → Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_opp : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_relax : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_selectznz : Fe521 → U8 → Fe521 → Fe521 → Result Fe521
+
+end fiat_p521
+
 end low.generic.limb32
 
-/-! Other arms of the order dispatch. None is reachable for n_256. -/
+/-! The generic fallback for moduli other than the NIST group orders. -/
 
 namespace low.generic
 
@@ -83,18 +124,6 @@ opaque bignum.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U6
 
 namespace limb32
 
-opaque p384.N : Result (Std.Array U64 6#usize)
-opaque p521.N : Result (Std.Array U64 9#usize)
-opaque p384.bignum_montmul : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p521.bignum_montmul : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p384.bignum_demont : Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p521.bignum_demont : Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p384.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p521.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p384.bignum_modinv :
-  Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64 × Slice U64)
-opaque p521.bignum_modinv :
-  Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64 × Slice U64)
 opaque safegcd.bignum_modinv :
   Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64 × Slice U64)
 
