@@ -537,10 +537,23 @@ jobs:
           key=$(nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
 
+      # A cached verdict skips replay. Never upload a previous run's file.
+      - name: Clear the previous Lean summary
+        run: rm -f .tmp/prove/kernel-replay/lean-proofs.json
+
       - uses: ./.github/actions/prove
         with:
           check: lean
           key: ${{ steps.key.outputs.key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs.json') != ''
+        with:
+          name: lean-proofs
+          path: .tmp/prove/kernel-replay/lean-proofs.json
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
 
   # Links `spec-server` once for the spec tests' rows below, which each take
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
