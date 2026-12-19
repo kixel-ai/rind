@@ -3,16 +3,16 @@ public import Aeneas
 public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
 public import Rind.CoreLittleEndian
+public import Rind.Spec
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.MlKem.TypesExternal
-public import Rind.X86_64.PointSelectModel
+public import Rind.RowSelect
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.PointSelectModel` model, and the
+The rind functions the x86_64 translation leaves opaque, and the
 eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
@@ -368,32 +368,31 @@ opaque low.x86_64.cpu.HaveAvx2.check_edwards25519 : Result (Option low.x86_64.cp
 
 opaque low.x86_64.cpu.HaveAvx2.check_ed25519_verify : Result (Option low.x86_64.cpu.HaveAvx2)
 
-/-! The table selects, over `Rind.X86_64.PointSelectModel`'s model of
-`select_avx2` and `select_sse2`, which quotes them. -/
+/-! The point selects call s2n-bignum's constant-time row-copy routine. -/
+
+def low.x86_64.bignum_point_select.select (N : Std.Usize) (z : Array Std.U64 N)
+    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 N) :=
+  ok (Std.Array.from (rind.select.tableRow N.val table.val index.val) (by
+    by_cases h : 1 ≤ index.val ∧ index.val ≤ table.val.length / N.val
+    · have hr := rind.select.row_length N.val table.val (r := index.val - 1) (by omega)
+      simp only [rind.select.row, List.length_take, List.length_drop] at hr
+      simp [rind.select.tableRow, h, hr]
+    · simp [rind.select.tableRow, h]))
 
 /-- `bignum_aff_point_select_p256`. -/
 def low.x86_64.bignum_point_select.bignum_aff_point_select_p256 (z : Array Std.U64 8#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 8#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 8#usize 2 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 8#usize 4 z table index
+    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 8#usize) :=
+  low.x86_64.bignum_point_select.select 8#usize z table index
 
 /-- `bignum_aff_point_select_p384`. -/
 def low.x86_64.bignum_point_select.bignum_aff_point_select_p384 (z : Array Std.U64 12#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 12#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 12#usize 3 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 12#usize 6 z table index
+    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 12#usize) :=
+  low.x86_64.bignum_point_select.select 12#usize z table index
 
 /-- `bignum_aff_point_select_p521`. -/
 def low.x86_64.bignum_point_select.bignum_aff_point_select_p521 (z : Array Std.U64 18#usize)
-    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 18#usize) := do
-  let o ← low.x86_64.cpu.HaveAvx2.check
-  match o with
-  | some token => low.x86_64.bignum_point_select.select_avx2 18#usize 4 z table index token
-  | none => low.x86_64.bignum_point_select.select_sse2 18#usize 9 z table index
+    (table : Slice Std.U64) (index : Std.U8) : Result (Array Std.U64 18#usize) :=
+  low.x86_64.bignum_point_select.select 18#usize z table index
 
 opaque low.x86_64.cpu.HaveSsse3.check : Result (Option low.x86_64.cpu.HaveSsse3)
 

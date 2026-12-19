@@ -218,7 +218,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -3357,16 +3357,15 @@ x86_64 with P-256's and P-521's in `Rind/X86_64/PointSelect.lean`, and on
 aarch64 in `Rind/Aarch64/PointSelect.lean`, over the lemmas both share in
 `Rind/RowSelect.lean`:
 
-- `bignum_aff_point_select_p256_spec`, `_p384_spec`, `_p521_spec`: the select
-  returns row `index` of a table of 8-, 12-, or 18-word affine points,
-  counting from 1, or zeros for an index of 0 or past the last row, on
-  x86_64's AVX2 and SSE2 paths and aarch64's NEON one (P-384's alone), for a
-  table of fewer than 2^32 rows;
+- `bignum_aff_point_select_p256_spec`, `_p384_spec`, `_p521_spec`: the translated
+  x86_64 wrappers call s2n-bignum's constant-time row-copy assembly and return
+  row `index` of a table of 8-, 12-, or 18-word affine points, counting from
+  1, or zeros for an index of 0 or past the last row;
 - `bignum_aff_point_select_p384_rows16`: the same on P-384's 16-row comb
   tables, as P-384's key generation takes it.
 
-On x86_64 they assume `RunsSelect`: `HaveAvx2::check` returns, as `Runs`
-assumes of `HaveBmi2Adx::check`. aarch64's select assumes nothing.
+On x86_64 they assume the row-copy wrapper's fixed height and slice-length
+preconditions. Aarch64's select assumes nothing.
 
 ChaCha20 QUIC header protection on x86_64, aarch64, armv7, and the portable
 backend, from `HeaderProtectionKey` to HACL*'s rounds, in
@@ -3487,8 +3486,8 @@ below n (`base_multiply_spec`, and `jac_base_multiply_spec` before its affine
 conversion): `Rind/P256Booth.lean` proves the recoded digits sum to k and that
 no addition doubles, and `Rind/X86_64/P256Table.lean` that its 37-row table
 holds j·2⁷ⁱ·G. Its table select is rind's Rust, which
-`Rind/X86_64/PointSelect.lean` proves on both the AVX2 and SSE2 paths, under
-`RunsSelect`, that `HaveAvx2::check` returns, which `Runs` includes. `Runs` also supplies
+`Rind/X86_64/PointSelect.lean` proves through the audited row-copy wrapper.
+`Runs` also supplies
 the result of `HaveBmi2Adx::check` to `p256_point_add_affine_spec` in
 `Rind/X86_64/S2nNist.lean`. The two generated bindings connect its in-place
 calls to `Rind/X86_64/AffineProof.lean`. For both aws-lc routines (mulq and
@@ -5544,7 +5543,7 @@ key without VG precomputation has no IFMA token. This rules out the dual
 RSAZ path for those keys. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
-picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
+picks, over the audited s2n-bignum row-copy routine.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
 `RsaPrivateKey::new` accepts exactly `PrivKeyOk` and returns a key meeting
 `PrivKeyInv` that holds the supplied components (`PrivKeyLoaded`).
@@ -6064,11 +6063,9 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
-  `Rind/X86_64/PointSelectModel.lean`, of its AVX2 and SSE2 point selects,
-  whose raw-pointer loads and `as_chunks` Aeneas cannot translate, and
-  `Rind/X86_64/PointSelect.lean`, their proofs; `Rind/X86_64/GatherModel.lean`,
-  of RSA's AVX2 table gather, whose raw-pointer loads, `chunks_mut`, and
-  const generic picked by each block's length Aeneas cannot translate;
+  `Rind/X86_64/PointSelect.lean` and `Rind/X86_64/RsaGather.lean`, whose
+  contracts bind the translated Rust wrappers to the audited s2n-bignum
+  row-copy assembly and preserve the fixed table heights and slice lengths;
   `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's AES, point
   select, and ChaCha20 call, `Rind/Aarch64/ChaCha20NeonModel.lean`, of the
   transmutes its NEON ChaCha20 builds and stores vectors with, which Aeneas

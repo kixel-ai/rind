@@ -59,7 +59,6 @@ const MODELS: &[&str] = &[
     "aes-layout",
     "nohw-cbc",
     "point-row",
-    "rsa-row",
     "argon-block",
     "iram",
     "poly-words",

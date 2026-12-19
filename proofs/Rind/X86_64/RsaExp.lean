@@ -386,7 +386,7 @@ theorem mont_exp_by_loop2_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok
       have h5v : (5#usize : Usize).val = 5 := rfl
       step with bits_spec e lsb1 5#usize (by simp) (by simp) (by rw [h5v]; omega) as ⟨b, hb⟩
       have hb32 : b.val < 32 := by rw [hb]; exact Nat.mod_lt _ (by norm_num)
-      step with gather_spec havx tm powers b (by rw [ht]; exact hk4) (by rw [ht]; exact hpl) hb32
+      step with rind.x86_64.rsa.gather_spec havx tm powers b (by rw [ht]; exact hk4) (by rw [ht]; exact hpl) hb32
         (by rw [ht]; omega) as ⟨tm1, htm1⟩
       have htm1l : tm1.val.length = k.val := by
         rw [htm1, List.length_take, List.length_drop, ht]
@@ -566,7 +566,7 @@ theorem mont_exp_by_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
         _ ≤ 2 ^ 5 := Nat.pow_le_pow_right (by norm_num) (by omega)
         _ = 32 := by norm_num
     have htl : term.length = m.len.val := by rw [hs2, hscl, hk']; omega
-    step with gather_spec havx term powers3 i12 (by rw [htl, hk']; omega) (by rw [htl]; exact hp3l)
+    step with rind.x86_64.rsa.gather_spec havx term powers3 i12 (by rw [htl, hk']; omega) (by rw [htl]; exact hp3l)
       hi12b (by rw [htl, hk']; omega) as ⟨term1, ht1⟩
     have ht1r : term1.val = rowOf powers3.val m.len.val i12.val := by rw [ht1, htl]; rfl
     have ht1l : term1.length = m.len.val := by
