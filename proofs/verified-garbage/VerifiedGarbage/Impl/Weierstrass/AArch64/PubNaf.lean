@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.Naf
+public import VerifiedGarbage.Impl.Weierstrass.AArch64.WindowJ
 public import VerifiedGarbage.Impl.Weierstrass.CoZ
 public import VerifiedGarbage.Impl.Weierstrass.CachedJac
 
@@ -11,14 +12,13 @@ public import VerifiedGarbage.Impl.Weierstrass.CachedJac
 fields whose products may be calls (`Mont.callOf`): the signed digits of `k`
 (width five, `64 n + 1` bytes, `prep`), a table of the eight odd multiples
 `[1]P, [3]P, …, [15]P` (`table`), and one doubling per digit, adding the
-table's entry for each nonzero digit (`step`, `stepD`). The table holds no operand
+table's entry for each nonzero digit (`digitR`). The table holds no operand
 of a product: `2P` is kept in `E` while the table is built, and an entry is
 copied to `E` before it is added, so the table may lie above the products'
 offsets. The table is built by co-Z arithmetic, for a `P` whose `z` is one,
 and each entry's `Z²` and `Z³` are kept after it (`cache`), so that an
 addition of an entry does not compute them (`addC`).
-The loop alternates between `R` and `D` rather than copying the
-result of each doubling and addition back. Every branch and address depends
+Every branch and address depends
 on the digits of `k` and on the points, so only on public values.
 -/
 
@@ -100,38 +100,47 @@ def dbluσ (K : WinCfg) (i : Nat) : Nat :=
 def dbluOps (K : WinCfg) : List FOp := CoZ.dblu.map (CoZ.rename (dbluσ K))
 def zadduOps (K : WinCfg) : List FOp := CoZ.zaddu.map (CoZ.rename (coZσ K))
 
-/-- `R = R + 2P` by ZADDU, `E = 2P` at the new `Z`, stored in the next entry. -/
-def tableStep (K : WinCfg) : Prog isa :=
-  .seq (fprogB K.M (zadduOps K)) <|
+/-- `R = R + 2P` by ZADDU, `E = 2P` at the new `Z`, stored in the next entry; the sums and
+differences are calls of `F`'s functions (`WinCfg.linProg`). -/
+def tableStep (K : WinCfg) (F : Option WinCfg.LinFns) : Prog isa :=
+  .seq (WinCfg.linProg F K.M (zadduOps K)) <|
     .block (store K ++ [.addImm .x .x20 .x20 (stride K), decCounter])
 
 /-- `R = P` (affine) into the first entry, then by co-Z arithmetic `2P` and
 `P` at one `Z`, and the seven other entries, each adding `2P`. -/
-def table (K : WinCfg) : Prog isa :=
+def table (K : WinCfg) (F : Option WinCfg.LinFns) : Prog isa :=
   .seq (.block (copyPt K.M.n K.R K.P ++ [.addImm .x .x20 .x0 0] ++ store K ++
     [.addImm .x .x20 .x20 (stride K), .movz .x .x19 7 0])) <|
-  .seq (fprogB K.M (dbluOps K)) <|
-  .loop (tableStep K) (.nonzero .x .x19)
+  .seq (WinCfg.linProg F K.M (dbluOps K)) <|
+  .loop (tableStep K F) (.nonzero .x .x19)
 
 /-! ## The multiplication -/
 
 /-- Entry `a`'s `Z²` and `Z³`, after the table. -/
 def cacheAt (K : WinCfg) (a : Nat) : Nat := K.tbl + 8 * stride K + 16 * K.M.n * (a - 1)
 
-/-- Entry `a`'s `Z²` and `Z³` into the cache, from its `z` copied to `t2`
-(products read no slot of the table) and through `t0` and `t1`. -/
-def cacheOne (K : WinCfg) (a : Nat) : Prog isa :=
-  .seq (.block (copy K.M.n K.S.t2 (K.tblPt a).z)) <|
-  .seq (fprogB K.M [.mul K.S.t0 K.S.t2 K.S.t2, .mul K.S.t1 K.S.t2 K.S.t0]) <|
-    .block (copy K.M.n (cacheAt K a) K.S.t0 ++ copy K.M.n (cacheAt K a + 8 * K.M.n) K.S.t1)
+/-- Entry `a = 9 - x19`'s `z` to `t2`, which products may read. -/
+def cacheLoad (K : WinCfg) : List Instr :=
+  ([.movz .x .x2 8 0, .sub .x .x2 .x2 .x19, .movz .x .x17 (BitVec.ofNat 16 (stride K)) 0,
+    .mul .x .x2 .x2 .x17, .add .x .x16 .x0 .x2] : List Instr) ++
+  ((List.range K.M.n).flatMap fun i => [.ldr .x .x4 .x16 (K.tbl + 16 * K.M.n + 8 * i), st .x4 (K.S.t2 + 8 * i)])
 
-/-- The cache of entries `1 … a`. -/
-def cacheTo (K : WinCfg) : Nat → Prog isa
-  | 0 => .block []
-  | a + 1 => .seq (cacheTo K a) (cacheOne K (a + 1))
+/-- `t0` and `t1` into the cache at `x20`, and the next entry. -/
+def cacheStore (K : WinCfg) : List Instr :=
+  ((List.range K.M.n).flatMap fun i => [ld .x4 (K.S.t0 + 8 * i), .str .x .x4 .x20 (cacheAt K 1 + 8 * i)]) ++
+  (((List.range K.M.n).flatMap fun i =>
+    [ld .x4 (K.S.t1 + 8 * i), .str .x .x4 .x20 (cacheAt K 1 + 8 * K.M.n + 8 * i)]) ++
+  [.addImm .x .x20 .x20 (16 * K.M.n), decCounter])
+
+/-- Entry `a = 9 - x19`'s `Z²` and `Z³` into the cache, whose entry `a` is at `x20`, through `t2`
+(its `z`), `t0` and `t1`. -/
+def cacheStep (K : WinCfg) : Prog isa :=
+  .seq (.block (cacheLoad K)) <|
+  .seq (fprogB K.M [.mul K.S.t0 K.S.t2 K.S.t2, .mul K.S.t1 K.S.t2 K.S.t0]) <| .block (cacheStore K)
 
 /-- The cache of the eight entries. -/
-def cache (K : WinCfg) : Prog isa := cacheTo K 8
+def cache (K : WinCfg) : Prog isa :=
+  .seq (.block [.addImm .x .x20 .x0 0, .movz .x .x19 8 0]) (.loop (cacheStep K) (.nonzero .x .x19))
 
 /-- Entry `x2` (`1 … 8`, of `[2 x2 - 1]P`), into `E`, and first its `Z²` and
 `Z³` into `R.y` and `R.z`, which the addition writes only after reading them. -/
@@ -148,8 +157,9 @@ def signedEntry (K : WinCfg) : Prog isa :=
     .seq (.block (Naf.signRead K)) <|
       .ite (.nonzero .x .x3) (.block (Mont.AArch64.sub K.M K.E.y K.zero K.E.y)) (.block [])
 
-/-- `o = p + q`, as `jacAdd`, with `q`'s `Z²` and `Z³` in `o.y` and `o.z`. -/
-def addC (K : WinCfg) (p q o : Pt) : Prog isa :=
+/-- `o = p + q`, as `jacAdd`, with `q`'s `Z²` and `Z³` in `o.y` and `o.z`; `o = 2p` by `p` copied
+to `o`, and `dbl`, which doubles `o` in place. -/
+def addC (K : WinCfg) (dbl : Prog isa) (p q o : Pt) : Prog isa :=
   .seq (.block (zeroMask K.M.n p.z)) <|
   .ite (.nonzero .x .x2) (.block (copyPt K.M.n o q)) <|
   .seq (.block (zeroMask K.M.n q.z)) <|
@@ -158,21 +168,15 @@ def addC (K : WinCfg) (p q o : Pt) : Prog isa :=
   .seq (.block (zeroMask K.M.n K.S.t3)) <|
   .ite (.nonzero .x .x2)
     (.seq (.block (zeroMask K.M.n K.S.t5)) <|
-      .ite (.nonzero .x .x2) (VG.Impl.P256.VerifyDouble.double K.M K.S p o) (.block (infinity K o)))
+      .ite (.nonzero .x .x2) (.seq (.block (copyPt K.M.n o p)) dbl) (.block (infinity K o)))
     (fprogB K.M (jacTail K.S p q o))
 
-/-- `R = D + [d]P` for the digit `d` at `x19`. -/
-def digit (K : WinCfg) : Prog isa :=
+/-- `R = R + [d]P` for the digit `d` at `x19`, through `D`; `dbl` is `R = 2R`. -/
+def digitR (K : WinCfg) (dbl : Prog isa) : Prog isa :=
   .seq (.block (Naf.digitRead K)) <|
-    .ite (.nonzero .x .x2) (.seq (signedEntry K) (addC K K.D K.E K.R)) (.block (copyPt K.M.n K.R K.D))
-
-/-- `D = 2R`, then `R = D + [d]P` for the next digit. -/
-def step (K : WinCfg) : Prog isa :=
-  .seq (.block [decCounter]) <| .seq (fprogB K.M (dblJ K.S K.R K.D)) (digit K)
-
-/-- `step`, with the doubling `d` in place of the field program's. -/
-def stepD (K : WinCfg) (d : Prog isa) : Prog isa :=
-  .seq (.block [decCounter]) <| .seq d (digit K)
+    .ite (.nonzero .x .x2)
+      (.seq (.block (copyPt K.M.n K.D K.R)) (.seq (signedEntry K) (addC K dbl K.D K.E K.R)))
+      (.block [])
 
 /-- `R` to projective coordinates, through `E`: `(XZ : Y : Z³)`, and
 `(0 : 1 : 0)` for the point at infinity. -/

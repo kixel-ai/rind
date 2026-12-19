@@ -44,7 +44,7 @@ theorem good_callEntry {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64}
 /-- Outlining does not require any stronger arithmetic precondition. -/
 theorem call_ok (M : Mont) {name : String} {s : State} {B : Addr} {Z w : Nat}
     {minv : BitVec 64} {o a b : Nat}
-    (hv : ∀ i ∈ instrs (M.mm o a b), vdstOf i ≠ some .v31)
+    (hv : ∀ i ∈ instrs (M.mm o a b), vclobbers i .v31 = false)
     (hg : Good s B Z w minv) (hz : slot w 8 ≤ Z) (hw : 2 ≤ w) (hw' : w < 2 ^ 31)
     (ho : o < 8) (ha : a < 8) (hb : b < 8)
     (d1 : o ≠ Public.aAcc) (d2 : o ≠ Public.aTmp)

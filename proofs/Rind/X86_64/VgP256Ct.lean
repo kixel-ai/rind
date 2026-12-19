@@ -1,10 +1,12 @@
 module
+import Rind.Program
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Ecdh.P256
 public import VerifiedGarbage.Spec.EcKey.P256
 public import VerifiedGarbage.Spec.Ecdsa.P256
 public import VerifiedGarbage.Spec.Ecdsa.Verify.Generic
+public import Rind.Leakage
 public import VerifiedGarbage.TCB.X86_64.Target
 import all Rind.VgAudit.Artifacts.EcdhP256.X86_64
 import all VerifiedGarbage.Artifacts.EcdhP256.X86_64
@@ -23,12 +25,17 @@ These results cover the assembly alone.
 -/
 
 namespace rind.x86_64
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 8192
 
-open VG VG.Spec.Ecdh.Instance
+open VG rind.leakage
+
+@[expose] noncomputable def ecdhP256IfmaProgram :=
+  specialize_program% whnf Cosim.ProgsX86_64.ecdhP256Ifma
 
 theorem vg_ecdh_p256_ifma_ct :
-    ConstantTime X86_64.isa (exchangeContract Spec.EcKey.P256.inst X86_64.abi 16).pre
-      (exchangeContract Spec.EcKey.P256.inst X86_64.abi 16).pub Cosim.ProgsX86_64.ecdhP256Ifma :=
+    ConstantTime X86_64.isa (exchangeContract X86_64.abi 16).pre
+      (exchangeContract X86_64.abi 16).pub ecdhP256IfmaProgram :=
   rind.vg.x86_64.vg_ecdh_p256_ifma.ct
 
 theorem vg_ecdh_p256_ifma_ct.witness : hypotheses_of% vg_ecdh_p256_ifma_ct :=

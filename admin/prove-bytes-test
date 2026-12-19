@@ -44,14 +44,48 @@ class AffineBindingTests(unittest.TestCase):
                     affine(changed)
 
 
+class InlineBindingTests(unittest.TestCase):
+    def test_mix_add_abi(self):
+        bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
+        hol = bindings["hol"]
+        root = ROOT / "rind/src/low/x86_64"
+        source = (root / "p256_montjmixadd.rs").read_text()
+        expected = bindings["x86_mix_adds"](hol)
+        with tempfile.TemporaryDirectory() as tmp:
+            low = Path(tmp) / "rind/src/low/x86_64"
+            low.mkdir(parents=True)
+            for src in root.glob("p*_montjmixadd*.rs"):
+                if src.name != "p256_montjmixadd.rs":
+                    (low / src.name).symlink_to(src)
+            edited = low / "p256_montjmixadd.rs"
+            with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
+                edited.write_text(source.replace("pub(crate) fn p256_montjmixadd(",
+                                                 "/// wrapper\npub(crate) fn p256_montjmixadd(\n")
+                                  .replace('inout("rsi")', 'inout( /* input */ "rsi" )\n'))
+                self.assertNotEqual(edited.read_text(), source)
+                self.assertEqual(bindings["x86_mix_adds"](hol), expected)
+                for old, new in [
+                    ("p1: &[u64; 12]", "p1: &mut [u64; 12]"),
+                    ("p1: &[u64; 12]", "p1: &[u32; 12]"),
+                    ("p1: &[u64; 12]", "p1: &[u64; 11]"),
+                    ('inout("rsi") p1.as_ptr() => _,\n        inout("rdx") p2.as_ptr()',
+                     'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr()'),
+                ]:
+                    with self.subTest(change=old):
+                        self.assertIn(old, source)
+                        edited.write_text(source.replace(old, new, 1))
+                        with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                            bindings["x86_mix_adds"](hol)
+
+
 class LeanKeyWrapperTests(unittest.TestCase):
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
         prove = (ROOT / "admin/prove").read_text()
-        key_call = prove.index("result_shell=prove result_key lean ")
+        key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ')
         emit_call = prove.index('--emit "../$out/assembly-axioms"')
         self.assertEqual(prove.count('--emit "../$out/assembly-axioms"'), 1)
-        self.assertLess(emit_call, key_call, "admin/prove must emit assembly-axioms before result_key lean")
-        key_end = prove.index("\nfi\n", key_call)
+        self.assertLess(emit_call, key_call, "admin/prove must emit assembly-axioms before hashing translations")
+        key_end = prove.index('files_hash "$out/lean-normalized" benchmarks/lean-proofs.json', key_call)
         self.assertIn('"$out/assembly-axioms"', prove[key_call:key_end])
 
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))

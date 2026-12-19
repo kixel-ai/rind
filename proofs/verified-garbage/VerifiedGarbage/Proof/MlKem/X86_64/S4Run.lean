@@ -3,6 +3,7 @@ public import VerifiedGarbage.Proof.MlKem.X86_64.S4SqT
 public import VerifiedGarbage.Proof.MlKem.X86_64.S4Parse
 
 import VerifiedGarbage.Proof.MlKem.X86_64.S4Loop
+import VerifiedGarbage.Proof.MlKem.X86_64.S4Cmp
 import VerifiedGarbage.Proof.MlKem.X86_64.S4Tab
 import VerifiedGarbage.Proof.MlKem.X86_64.WritesOnly
 import VerifiedGarbage.Proof.Framework.X86_64.Lit
@@ -232,9 +233,12 @@ theorem run1End_ok {K : Nat} (hK : K < 4) {s s₂ : State} (h : P1W w16 σ K s) 
     · exact st_poly hK (by omega_arith) e h₂.lb.fr (h.st k (by omega_arith)) (hL _ _)
 
 /-- The first 168 iterations on seed `K`, and its count kept. -/
-theorem run1_ok {K : Nat} (hK : K < 4) {z : Bool} {s : State} (h : P1W w16 σ K s) :
-    WP isa (run1 K w16 z) s (P1W w16 σ (K + 1)) := by
+theorem run1_ok {K : Nat} (hK : K < 4) {z c : Bool} {s : State} (h : P1W w16 σ K s) :
+    WP isa (run1 K w16 z c) s (P1W w16 σ (K + 1)) := by
   unfold run1
+  split
+  · rename_i hz
+    exact run1C_ok hp hz.2 hK (lb1 hK h) fun _ h₂ => run1End_ok hp hK h h₂
   split
   · rename_i hz
     exact WP.seq (WP.mono (setupZ_ok hp hK (lb1 hK h)) fun s₁ ⟨h₁, h10⟩ =>
@@ -377,13 +381,16 @@ theorem run2End_ok {K : Nat} (hK : K < 4) {s s₂ : State} (h : P2W w16 σ K s) 
       · rw [ite_eq_right hk'] at this; rwa [ite_eq_right (by omega_arith)]
 
 /-- 112 more iterations on seed `K`, and its count kept. -/
-theorem run2_ok {K : Nat} (hK : K < 4) {z : Bool} {s : State} (h : P2W w16 σ K s) :
-    WP isa (run2 K w16 z) s (P2W w16 σ (K + 1)) := by
+theorem run2_ok {K : Nat} (hK : K < 4) {z c : Bool} {s : State} (h : P2W w16 σ K s) :
+    WP isa (run2 K w16 z c) s (P2W w16 σ (K + 1)) := by
   have hj : s.mem.readW (at' σ (oCnt + 8 * K)) 64 = BitVec.ofNat 64 (Lt σ K 168).length := by
     rw [h.j K hK, ite_eq_right (by omega_arith)]
   have hst : Stored w16 s.mem (poly4W w16 (aP σ) K) (Lt σ K 168) := by
     have := h.st K hK; rwa [ite_eq_right (by omega_arith)] at this
   unfold run2
+  split
+  · rename_i hz
+    exact run2C_ok hp hz.2 hK (lb2 hK h) hj hst fun _ h₂ => run2End_ok hp hK h h₂
   split
   · rename_i hz
     exact WP.seq (WP.mono (contSetupZ_ok hp hK (lb2 hK h) hj hst) fun s₁ ⟨h₁, h10⟩ =>
@@ -402,7 +409,7 @@ theorem last_ok {s : State} (h : P2W w16 σ 4 s) : WP isa (.block cntFlags) s (D
   rw [hm]; simpa only [ite_eq_left hk'] using h.st k hk'
 
 /-- The two more squeezes and the second runs, after the check. -/
-theorem more4_ok {fast : Bool} {s : State} (h : CheckedW w16 σ s) : WP isa (more4 fast w16) s (DoneW w16 σ) := by
+theorem more4_ok {fast c : Bool} {s : State} (h : CheckedW w16 σ s) : WP isa (more4 fast w16 (c := c)) s (DoneW w16 σ) := by
   unfold more4
   exact WP.seq (WP.mono (reset_ok h) fun _ m => WP.seq (WP.mono (sqM_ok hp m) fun _ q =>
     WP.seq (WP.mono (tab2_ok q) fun _ q₀ => WP.seq (WP.mono (run2_ok hp (by decide) q₀) fun _ q₁ =>
@@ -410,8 +417,8 @@ theorem more4_ok {fast : Bool} {s : State} (h : CheckedW w16 σ s) : WP isa (mor
       WP.seq (WP.mono (run2_ok hp (by decide) q₃) fun _ q₄ => last_ok hp q₄)))))))
 
 /-- The branch on the check. -/
-theorem branch_ok {fast : Bool} {s : State} (h : CheckedW w16 σ s) :
-    WP isa (.ite .e (more4 fast w16) (.block [])) s (DoneW w16 σ) := by
+theorem branch_ok {fast c : Bool} {s : State} (h : CheckedW w16 σ s) :
+    WP isa (.ite .e (more4 fast w16 (c := c)) (.block [])) s (DoneW w16 σ) := by
   cases hf : allFull σ 168 with
   | false =>
     have hz : s.zf = some true := by rw [h.zf, hf]; rfl

@@ -83,6 +83,16 @@ theorem phase_loop_ok {blocks : Nat → CState} {v : CState} {s₀ s : State}
           5 - (i + 1),by omega_using [hi],i + 1,by omega_using [hi, hl],rfl,hu,huc⟩
   exact WP.loop (M := isa) Inv hstep 5 s ⟨0,by decide,rfl,h,hx⟩
 
+theorem lead_ok {blocks : Nat → CState} {v : CState} {s₀ s : State} {k : Nat}
+    (h : PhaseInv blocks v s₀ s k) : WP isa (.block (lead sve)) s (PhaseInv blocks v s₀ · k) := by
+  cases sve
+  · exact WP.block_nil h
+  · refine WP.block_cons_iff.mpr ⟨s, rfl, ?_⟩
+    refine WP.block_cons_iff.mpr ⟨s.write .x .x1 5, rfl, ?_⟩
+    refine WP.block_cons_iff.mpr ⟨(s.write .x .x1 5).write .x .x1 5, rfl, ?_⟩
+    exact WP.block_cons_iff.mpr ⟨((s.write .x .x1 5).write .x .x1 5).write .x .x1 5, rfl,
+      WP.block_nil (((h.writeCounter 5).writeCounter 5).writeCounter 5)⟩
+
 theorem counted_phase_ok {blocks : Nat → CState} {v : CState} {s : State} {restore : Reg}
     (hn : N (VG.Proof.ChaCha20.AArch64.Rows6.pack blocks) s) (hc : C v s)
     (ht : s.v .v30 = VG.Impl.ChaCha20.AArch64.Neon4.rol8Table)
@@ -96,11 +106,12 @@ theorem counted_phase_ok {blocks : Nat → CState} {v : CState} {s : State} {res
   unfold phase
   apply WP.seq
   have hi : PhaseInv blocks v s s 0 := ⟨hn,hc,rfl,rfl,rfl,fun _ _ _ => rfl,rfl,ht⟩
+  refine WP.block_append_iff.mpr ((lead_ok hi).mono fun b hb => ?_)
   apply WP.block_cons_iff.mpr
-  refine ⟨s.write .x .x1 5,?_,WP.block_nil ?_⟩
+  refine ⟨b.write .x .x1 5,?_,WP.block_nil ?_⟩
   · rfl
   · apply WP.seq
-    refine (phase_loop_ok (hi.writeCounter 5) (by rw [RegUpd.gpr_write_self,BitVec.setWidth_eq])).mono
+    refine (phase_loop_ok (hb.writeCounter 5) (by rw [RegUpd.gpr_write_self,BitVec.setWidth_eq])).mono
       fun a ha => ?_
     apply WP.block_cons_iff.mpr
     refine ⟨a.write .x .x1 (a.gpr restore),?_,WP.block_nil ?_⟩

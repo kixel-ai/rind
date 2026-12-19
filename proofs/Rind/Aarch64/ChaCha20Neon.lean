@@ -809,7 +809,7 @@ open rind.aarch64.chacha20
 the buffer under the key, the block counter, and the nonce, if the counter
 covers it before it wraps; otherwise `WrongLength`, with the buffer
 unchanged. -/
-theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
+theorem chacha20_apply_keystream_of_runs (runs : StreamRuns) (h : RunsCipher) (k : mid.chacha20.ChaCha20)
     (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
     k.apply_keystream nonce counter inout ⦃ r inout' =>
       if counter.val + (inout.length + 63) / 64 ≤ 2 ^ 32 then
@@ -817,6 +817,6 @@ theorem chacha20_apply_keystream (h : RunsCipher) (k : mid.chacha20.ChaCha20)
           bvs inout'.val = chacha20.encrypt (bvs k.key.val) counter.bv (bvs nonce.val) (bvs inout.val)
       else r = .Err .WrongLength ∧ inout' = inout ⦄ :=
   let ⟨he, hu, s, hs⟩ := h
-  apply_keystream_spec he hu s hs k neon.contract nonce counter inout
+  apply_keystream_spec runs he hu s hs k neon.contract nonce counter inout
 
 end rind.aarch64

@@ -69,7 +69,7 @@ def maskXor : Prog isa :=
     (.seq (.block ([.mov .rdi (.reg .r12), .mov .rcx (.reg .rbp)] ++ ptr .rsi .r15 272)) (xorLoopG true)))
 
 def authReload : List Instr :=
-  [.mov .r12 (.mem (at_ .r15 dataO)), .mov .rbp (.mem (at_ .r15 lenO)), .mov32 .rbx (imm 0)]
+  [.mov .r12 (.mem (at_ .r15 dataO)), .mov .rbp (.mem (at_ .r15 lenO)), .alu32 .xor .rbx (.reg .rbx)]
 
 def authLens : List Instr :=
   [.mov .rbx (.mem (at_ .r15 alenO)), .mov .rbp (.mem (at_ .r15 tlenO))]
@@ -106,7 +106,7 @@ def maskIndex (base index : Reg) (disp : Nat := 0) : MemOp :=
 
 def startMasks : List Instr :=
   [.movdquLoad .xmm0 (at_ .r14 0), .movdquStore (at_ .r15 256) .xmm0,
-   .mov32 .r11 (.mem (at_ .r14 12)), .bswap32 .r11, .mov32 .r10 (imm 0),
+   .mov32 .r11 (.mem (at_ .r14 12)), .bswap32 .r11, .alu32 .xor .r10 (.reg .r10),
    .mov .rbp (.mem (at_ .r15 lenO)), .store (at_ .r15 tlenO) .rbp]
 
 def packOne : List Instr :=
@@ -120,7 +120,7 @@ def batchAESArgs : List Instr :=
   ptr .rdx .r15 256 ++ [.mov .rcx (.reg .rbp),.shift .shr .rcx 4,.alu .add .rcx (imm 1)] ++ ptr .r8 .r15 scrO
 
 def maskPtrs : List Instr :=
-  [.mov .rdi (.mem (at_ .rsp 8)), .mov .rsi (.mem (at_ .r15 dataO)), .mov32 .r10 (imm 0)]
+  [.mov .rdi (.mem (at_ .rsp 8)), .mov .rsi (.mem (at_ .r15 dataO)), .alu32 .xor .r10 (.reg .r10)]
 
 def xorOne : List Instr :=
   [.movdquLoad .xmm0 (maskIndex .rdi .r10), .movdquLoad .xmm1 (maskIndex .r15 .r10 272),
@@ -151,7 +151,7 @@ whole and partial blocks have reached their destination. -/
 def deferredBody (c : Callees) (ctr : Fn) : Prog isa :=
   let crypt := bulk (.seq (.block ctrArgs) (call ctr))
   let tail := regs .rbx ++ [.mov .r12 (.mem (at_ .r15 dataO)),.mov .rbp (.mem (at_ .r15 lenO))]
-  let full := [.mov .r12 (.mem (at_ .rsp 16)),.mov .rbp (.mem (at_ .r15 tlenO)),.mov32 .rbx (imm 0)]
+  let full := [.mov .r12 (.mem (at_ .rsp 16)),.mov .rbp (.mem (at_ .r15 tlenO)),.alu32 .xor .rbx (.reg .rbx)]
   .seq (oneAad c) (.seq crypt (.seq (.block tail) (.seq (cryptTailG c true)
     (.seq (.block full) (tagCiphertext c 0)))))
 

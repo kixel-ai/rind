@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Ssse3Layout
 public import Rind.X86_64.ChaCha20Poly1305Rounds4
 public import VerifiedGarbage.Proof.Framework.Mem
 public import RindIsa.X86_64.ChaCha20Ssse3
@@ -13,8 +14,6 @@ open Rind.X86_64.ChaCha20Ssse3 hiding rot16
 
 namespace rind.x86_64.chacha20ssse3
 
-abbrev V := BitVec 128
-abbrev Words := List chacha20.Word
 abbrev Four := Nat → Words
 
 /-- Pack word i of each of four consecutive states. -/
@@ -182,7 +181,6 @@ theorem doubleRound_eq (s : S) (p : Nat → V) (tmp : V)
   · simp only [ymmHi_setXmm, ymmHi_withMem]
   · simp only [zmmHi_setXmm, zmmHi_withMem]
   · simp only [novec_setXmm, roundMem, save4, rounds, vqr, qrV, Nat.reduceEqDiff, ↓reduceIte]
-
 
 /-- The two spilled words and the fourteen register words are one state. -/
 structure Working (g : State) (p : Nat → V) : Prop where

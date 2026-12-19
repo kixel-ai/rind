@@ -1005,11 +1005,11 @@ theorem mulConst_ok (M : Mod) (s : State) :
 
 theorem constOk_of_nil {M : Mod} (h : mulConst M = []) (s : State) : ConstOk M s := by
   cases hr : M.red with
-  | general => simp only [mulConst, hr, const64] at h; exact absurd h (by simp)
+  | general => simp only [mulConst, hr] at h; exact absurd h (const64_ne_nil _ _)
   | friendly ws =>
     cases hg : firstGen ws with
     | none => simp only [ConstOk, hr]; intro v hv; rw [hg] at hv; exact absurd hv (by simp)
-    | some v => simp only [mulConst, hr, hg, const64] at h; exact absurd h (by simp)
+    | some v => simp only [mulConst, hr, hg] at h; exact absurd h (const64_ne_nil _ _)
 
 theorem mem_bodyW_fixed {n : Nat} : ∀ r ∈ [Reg.x1, .x2, .x3, .x6, .x7, .x23], r ∈ bodyW n := by
   intro r hr; simp only [bodyW, List.mem_append]; exact Or.inl (Or.inl (Or.inl (Or.inl hr)))

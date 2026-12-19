@@ -29,12 +29,12 @@ def finish (c : Cfg) : List Instr :=
   ([.mov .rcx (.mem (sc (c.sl FLAG))), .mov .rax (.reg .rcx), .alu .and .rax (.imm 1)] : List Instr) ++
     Cfg.saved.map (fun (r, d) => .mov r (.mem (sc d)))
 
-/-- Validate the entire uncompressed encoding. -/
-def validate (c : Cfg) : Prog isa :=
+/-- Validate the entire uncompressed encoding (`flat`: `Ecdh.X86_64.Cfg.check`'s). -/
+def validate (c : Cfg) (flat : Bool := false) : Prog isa :=
   .seq (.block args) <|
-  .seq (.block (c.setupWith none)) <|
-  .seq (.block (Impl.Ecdh.X86_64.Cfg.peer c)) <|
-  .seq (Impl.Ecdh.X86_64.Cfg.check c) (.block (finish c))
+  .seq (c.setupC none) <|
+  .seq (Impl.Ecdh.X86_64.Cfg.peerC c) <|
+  .seq (Impl.Ecdh.X86_64.Cfg.check c flat) (.block (finish c))
 
 end VG.Impl.EcKey.Validate.X86_64
 
@@ -45,5 +45,9 @@ open VG.Impl.Scrub.X86_64 (scrubAll)
 
 /-- `vg_ec_<curve>_validate_public_key` as emitted, with the configuration `c`: its code, then its cleanup. -/
 def validate (c : VG.Impl.Ecdsa.X86_64.Cfg) : Prog isa := scrubAll .sse 32 8 (_root_.VG.Impl.EcKey.Validate.X86_64.validate c)
+
+/-- `validate`, for a configuration whose functions call others (`Cfg.fns`). -/
+def validateF (c : VG.Impl.Ecdsa.X86_64.Cfg) : Prog isa :=
+  scrubAll .sse 32 16 (_root_.VG.Impl.EcKey.Validate.X86_64.validate c)
 
 end VG.Impl.EcKey.Validate.X86_64.Fn

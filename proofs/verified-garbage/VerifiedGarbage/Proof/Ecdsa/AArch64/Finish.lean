@@ -5,6 +5,7 @@ import VerifiedGarbage.Proof.Weierstrass.AArch64.BytesLen
 import VerifiedGarbage.Proof.Weierstrass.Words
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
+public import VerifiedGarbage.Proof.Framework.AArch64.InterleavePairs
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.Taint
@@ -52,15 +53,26 @@ theorem retBit_ok (s : State) :
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
   simp only [RegUpd.gpr_write, hr.1, hr.2, ite_false]
 
+theorem restores_expand : Cfg.restores.flatMap Interleave.expand = Spill.restoreCode .x0 Cfg.saved := rfl
+
+/-- The restores, as those of one register each. -/
+theorem restores_ok {rest : List Instr} {s : State} {B : Addr} {Q : State → Prop} (hb : s.gpr .x0 = B)
+    (hin : ∀ p ∈ Cfg.saved, InRegions (s.rd ++ s.wr) (B + BitVec.ofNat 64 p.2) 8)
+    {g : Reg → BitVec 64} (hsv : Spill.Saved B g Cfg.saved s.mem)
+    (k : ∀ s', Spill.Restored g Cfg.saved s s' → WP isa (.block rest) s' Q) :
+    WP isa (.block (Cfg.restores ++ rest)) s Q :=
+  WP.block_append_iff.mpr (Interleave.WP.of_expand (restores_expand ▸
+    WP.mono (Spill.restore_wp (l := Cfg.saved) hb (by decide) (by decide) hin hsv) k))
+
 theorem mask_bit (b : Bool) :
     ((if b then BitVec.allOnes 64 else 0) &&& 1 : BitVec 64).setWidth 32 = if b then 1 else 0 := by
   cases b <;> decide
 
 theorem finish_eq (c : Cfg) : c.finish = ([ld .x3 (c.sl FLAG)] : List Instr) ++
     (storeBytes c.C.len c.n .x20 0 (c.sl RR) ++ (storeBytes c.C.len c.n .x20 c.C.len (c.sl SS) ++
-    (Spill.restoreCode .x0 Cfg.saved ++
+    (Cfg.restores ++
     ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr)))) := by
-  simp only [Cfg.finish, List.append_assoc]; rfl
+  simp only [Cfg.finish, List.append_assoc]
 
 theorem saved_lt : ∀ p ∈ Cfg.saved, p.2 + 8 ≤ 64 := by decide
 
@@ -148,7 +160,7 @@ theorem finish_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base 
     obtain h16 : ∀ w ∈ [(size, 2 ^ 64)], 64 ≤ w.1 := fun w hw => by
       simp only [List.mem_singleton] at hw; subst hw; decide
     exact Saved.unch (Saved.unch (hm₁ ▸ hsv) h16 U₂) h16 U₃
-  refine Spill.restore_ok hs₃.x0 (by decide) (by decide) (fun p hp => ?_) hsv₃ fun s₄ R₄ => ?_
+  refine restores_ok hs₃.x0 (fun p hp => ?_) hsv₃ fun s₄ R₄ => ?_
   · have := saved_lt p hp
     exact ⟨_, List.mem_append_right _ hs₃.wr, hs₃.contains (by have : size = 8192 := rfl; omega_arith) (by decide)⟩
   refine WP.mono (retBit_ok s₄) fun s₅ ⟨e₅, k₅⟩ => ?_

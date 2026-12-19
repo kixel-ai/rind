@@ -1,5 +1,9 @@
 module
 
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+meta import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+import VerifiedGarbage.Proof.Framework.KernelRfl
+meta import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Proof.Framework.X86_64.TaintErase
 import VerifiedGarbage.Proof.Weierstrass.X86_64.CallVerified
 import VerifiedGarbage.Proof.P256.Prime
@@ -43,22 +47,28 @@ open VG.Proof.Mont.X86_64 VG.Proof.Mont VG.Proof.Weierstrass.X86_64 VG.Proof.Wei
 theorem p256x_ok (hI : InvSounds) : CfgOk p256x :=
   have h := p256_ok hI
   { h with
-    comb := fun d h => by cases h; exact ⟨by decide, by decide, by decide⟩
+    comb := fun d h => by cases h; exact ⟨by decide, by decide, by decide, by decide +kernel, by decide⟩
     inv := fun _ => ⟨by decide, @hI _ p256.C.p_ne_zero Proof.P256.p_prime,
       InvOk.ofMod (by decide +kernel) (by decide)⟩
-    inv_n := fun _ _ => ⟨@hI _ p256.C.n_ne_zero Proof.P256.n_prime, InvOk.ofMod (by decide +kernel) (by decide)⟩ }
+    inv_n := fun _ => ⟨@hI _ p256.C.n_ne_zero Proof.P256.n_prime, InvOk.ofMod (by decide +kernel) (by decide)⟩ }
 
-/-- `[k]G` is a call of `vg_p256_mul_base_adx`, which calls no other function. -/
-theorem p256x_mulBase : MulBaseOk p256x :=
-  ⟨fun _ => ⟨_, rfl, by decide, by lit_decide⟩, fun h => absurd h (by decide)⟩
+/-- `[k]G` is a call of `vg_p256_mul_base_adx`, which calls the products
+of its last addition. -/
+theorem p256x_mulBase : MulBaseOkI p256x :=
+  ⟨fun _ => ⟨_, rfl, by decide⟩, fun h => absurd h (by decide)⟩
+
+theorem sign_inlineOk_adx : signP256Adx.InlineOkN 2 = true := by lit_decide
+
+/-- The signature inlined at every depth is the code the proofs run. -/
+theorem sign_inlineAll_adx : signP256Adx.inlineAll = signI p256x := by kernel_rfl
 
 theorem sign_x86_adx (hL : Law Spec.P256.curve)
     (hT : CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start)
     (hI : InvSounds) (s : State)
     (hs : signX86_64.pre s) :
-    ∃ t s', Exec isa signP256Adx.inline s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' :=
-  sign_x86_of (p256x_ok hI) hL (p256_tbls hL hT) p256x_mulBase (fun _ h => { pre_of h with }) (fun _ _ => id) rfl
-    (by lit_decide) (by lit_decide) (by lit_decide) s hs
+    ∃ t s', Exec isa signP256Adx.inlineAll s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' :=
+  sign_x86_of (p256x_ok hI) hL (p256_tbls hL hT) p256x_mulBase (fun _ h => { pre_of h with }) (fun _ _ => id) sign_inlineAll_adx
+    sign_inlineOk_adx (by lit_decide) s hs
 
 /-- `signP256Adx` without its displacements, as a literal of shared blocks
 (`materialize_shared`): what its constant-time check analyses
@@ -82,12 +92,12 @@ theorem sign_ct_adx : ConstantTime isa signX86_64.pre signX86_64.pub signP256Adx
     rfl (by taint_decide)
 
 /-- The function with its calls, for a caller (RFC 6979's) that keeps its
-buffers off the 8 bytes below `rsp`. -/
+buffers off the 16 bytes below `rsp`. -/
 theorem sign_call_x86_adx (hL : Law Spec.P256.curve)
     (hT : CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start)
-    (hI : InvSounds) (s : State) (hs : signX86_64.pre s) (hc : Clear (hole (s.gpr .rsp)) s) :
+    (hI : InvSounds) (s : State) (hs : signX86_64.pre s) (hc : Clear (holeN (s.gpr .rsp) 2) s) :
     ∃ t s', Exec isa signP256Adx s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' :=
-  ok_of_inline (k := signX86_64) (by lit_decide) (sign_x86_adx hL hT hI)
+  ok_of_inlineAll (k := signX86_64) sign_inlineOk_adx (by decide) (sign_x86_adx hL hT hI)
     (fun s b hv u hs hc hp => post_patch s b hv u hs hc hp) s ⟨hs, hc⟩
 
 end VG.Proof.Ecdsa.X86_64

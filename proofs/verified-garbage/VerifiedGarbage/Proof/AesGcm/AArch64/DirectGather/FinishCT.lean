@@ -93,14 +93,4 @@ theorem shortFinishUsing_rel {cached : Bool} {tagOff : Nat} (off : tagOff = 376 
   intro u v ⟨u10,u19,us⟩ ⟨v10,v19,vs⟩
   exact rel_taint [.x10,.x19] (us.trans vs.symm) (by agree_tac [u10,v10,u19,v19,tag]) ⟨_,by taint_decide⟩
 
-theorem shortFinishAt_rel {tagOff : Nat} (off : tagOff = 376 ∨ tagOff = 384) {da db : ShortOutput} (hash : HashEightOk) {a b s t : State} {W : Addr} {i j : Nat}
-    (p : ShortFinishPreFor a s W i da tagOff) (q : ShortFinishPreFor b t W j db tagOff) (k : K a = K b) (tag : da.tag = db.tag) :
-    RelCT isa (Eq2 s t) (.block (shortLengths ++ shortHash authO ++ shortTagAt tagOff ++ Impl.AesGcm.AArch64.restore)) TT :=
-  shortFinishUsing_rel (cached := false) off hash p q k tag (by intro e; cases e) (by intro e; cases e) (by intro e; cases e)
-
-theorem shortFinish_rel (hash : HashEightOk) {a b s t : State} {W : Addr} {i j : Nat}
-    (p : ShortFinishPre a s W i) (q : ShortFinishPre b t W j) (k : K a = K b) (tag : Tg a = Tg b) :
-    RelCT isa (Eq2 s t) (.block (shortLengths ++ shortHash authO ++ shortTagOut ++ Impl.AesGcm.AArch64.restore)) TT :=
-  shortFinishAt_rel (.inr rfl) hash p q k tag
-
 end VG.Proof.AesGcm.AArch64.DirectGather

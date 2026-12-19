@@ -359,7 +359,7 @@ theorem mixedAddInline_ok (raw : RawCorrect) (hC : Law C) (ha : AM3 C)
           · exact hSl x (List.mem_append_left _ hx)
           · exact hSl x (List.mem_append_right _ (rcbR_self_mem _ _ _ hx))
         rw [←hpq]
-        refine WP.mono (Forward.double_ok Forward.Production.cases hL hAl (callOf_small (by decide)) hm hC ha hdA hdSl ie hv hP jp) fun t ⟨kt,it,jt⟩ => ?_
+        refine WP.mono (Forward.double_ok hL hAl (callOf_small (by decide)) hm hC ha hdA hdSl ie hv hP jp) fun t ⟨kt,it,jt⟩ => ?_
         exact (PointPost.sub ⟨_,liftProg kt (by decide +kernel),it,jt⟩ oldV).prefix
           (hkeep.trans ((liftProg kd (by simp)).trans (liftProg ke (by simp))))
       · intro e ie ke hrz
@@ -400,7 +400,7 @@ theorem mixedAdd_ok (raw : RawCorrect) (hC : Law C) (ha : AM3 C)
       (PointPost base V K.D (add P Q) s) := by
   let post := fun t => ∃ E', Inv K.M base 8192 C.p Sl ([K.D.x,K.D.y,K.D.z]++V) E' t ∧
     InvJ C (E' K.D.x) (E' K.D.y) (E' K.D.z) (add P Q)
-  have hw := AllocatedCall.call_wp (P := Inv K.M base 8192 C.p Sl V E) (Q := post)
+  have hw := AllocatedCall.call_wp (v := .v31) (P := Inv K.M base 8192 C.p Sl V E) (Q := post)
     (name := "vg_p256_verify_mixed_add") (body := VG.Impl.Ecdsa.Verify.AArch64.P256Allocated.mixedAddInline)
     (fun hk _ hi => hi.of_keeps hk allocatedRegs_x0)
     (by intro s t hk _ ⟨E',hi,hj⟩; exact ⟨E',hi.of_keeps hk allocatedRegs_x0,hj⟩)
@@ -584,7 +584,7 @@ theorem ops_ok (raw : RawCorrect) (hC : Law C) (ha : AM3 C)
               outside := hs.external.outside
               bounds := by simpa only [hk.mem] using hs.external.bounds
               point := by simpa only [hk.mem] using hs.external.point }
-    apply AllocatedCall.call_wp (P := fun t =>
+    apply AllocatedCall.call_wp (v := .v31) (P := fun t =>
       JointCore cfg C base 8192 Q u v (JointGenerator cfg C base 8192 P T) A t ∧
       t.gpr .x19=BitVec.ofNat 64 j)
     · intro s t hk hsym ⟨hs,h19⟩

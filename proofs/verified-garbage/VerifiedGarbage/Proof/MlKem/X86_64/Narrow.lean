@@ -34,17 +34,16 @@ abbrev narrowK (K : Kem16) (n : Nat) : Kem16 := { K with L := narrowL K.L n }
 
 /-- The K-PKE functions do not depend on the length of `scratch`. -/
 theorem KpkeOk.narrow {L : Kem} (h : KpkeOk L) (n : Nat) : KpkeOk (narrowL L n) where
-  kg := by
+  kg := fun {M} => by
     rw [show kpkeKgK (narrowL L n) = kpkeKgK L from rfl,
-      show kpkeKg (narrowL L n) .avx2 keygenMul16Y = kpkeKg L .avx2 keygenMul16Y from rfl]
+      show M.kg (narrowL L n) = M.kg L by cases M <;> rfl]
     exact h.kg
-  enc := by
+  enc := fun {M} => by
     rw [show kpkeEncK (narrowL L n) = kpkeEncK L from rfl,
-      show kpkeEnc (narrowL L n) .avx2 encryptMul16Y = kpkeEnc L .avx2 encryptMul16Y from rfl]
+      show M.enc (narrowL L n) = M.enc L by cases M <;> rfl]
     exact h.enc
-  dec := by
-    rw [show kpkeDecK (narrowL L n) = kpkeDecK L from rfl,
-      show kpkeDec (narrowL L n) .avx2 Kpke16.dmInnerY = kpkeDec L .avx2 Kpke16.dmInnerY from rfl]
+  dec := fun {M} => by
+    rw [show kpkeDecK (narrowL L n) = kpkeDecK L from rfl, show M.dec (narrowL L n) = M.dec L by cases M <;> rfl]
     exact h.dec
 
 /-! ## Narrowing a precondition -/

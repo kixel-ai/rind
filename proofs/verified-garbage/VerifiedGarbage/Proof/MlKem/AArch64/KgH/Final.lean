@@ -158,7 +158,7 @@ theorem pairH_relCT {σ τ : State} (hp : Pre P σ) (hq : Pre P τ) (hk : Stk128
   have hash₂ := H.2.1.hash
   rw [← sm.ptr 3, ← sm.ptr 1] at hash₂
   have ct := Hybrid.pairMCode_relCT (sha3 := sha3) (w16 := true) (a := 2*p) (j := h) (m := m) P (Kem16.kgSrc P) (srcOkK hw)
-    (by decide) (by decide) (by decide) hoa hob ps hs pu hu (fun k hk _ => hb k hk) H.1.hash rfl hash₂ rfl
+    (by decide) (by decide) hoa hob ps hs pu hu (fun k hk _ => hb k hk) H.1.hash rfl hash₂ rfl
     (by rw [ks.sp, ku.sp, sm.sp]) (seeds_eq hw sm H.1 H.2.1 (2*p)) (seeds_eq hw sm H.1 H.2.1 (2*p+1)) habs
   exact ⟨(ct _ _ _ _ _ _ ⟨rfl, rfl⟩ (Hybrid.pairM_exec (sha3 := sha3) et) (Hybrid.pairM_exec (sha3 := sha3) eu)).1,
     H.syms et eu (Paired.exec_post (pair_step (sha3 := sha3) hp hk hr he hm hb hhr H.1) et)
@@ -339,7 +339,7 @@ theorem firstK_relCT {σ τ : State} (hp : Pre P σ) (hq : Pre P τ) (hk : Stk12
     unfold Paired.seedBytes
     rw [H.1.b.rho, sm.ptr 3, H.2.1.b.rho, sm.rho]
   have ct := Kem16P.pairPCode_relCT (sha3 := sha3) (w16 := true) P SG (TP P) (a := 2 * p) (N₀ := 3 * p) (m := 3) (by omega_arith)
-    hbo h4 (by decide) (by decide) (by decide) hoa hob ps hs pu hu rfl (by decide) (by decide) rfl
+    hbo h4 (by decide) (by decide) hoa hob ps hs pu hu rfl (by decide) rfl
     (by rw [ks.sp, ku.sp, sm.sp]) (seeds _) (seeds _)
   have ht := Paired.exec_post (first_step (sha3 := sha3) hp hk hp2 hk3 H.1) et
   have hv := Paired.exec_post (first_step (sha3 := sha3) hq hk' hp2 hk3 H.2.1) eu

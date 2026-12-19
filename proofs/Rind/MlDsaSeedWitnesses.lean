@@ -1,9 +1,8 @@
 module
 public import Rind.MlDsaSample
-public import Rind.VgSha3
 @[expose] public section
 
-open VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open rind.spec rind.spec.mldsa
 namespace rind.witness.mlDsa
 
 /-! Prove the rejection bounds for the zero seed once per parameter set.

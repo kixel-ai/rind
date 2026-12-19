@@ -905,7 +905,7 @@ theorem combTopMask_ok {s : State} {base : Addr} (hs : Scratch s base) {S : Nat}
     rcases Nat.mod_two_eq_zero_or_one (S / 2 ^ 255) with h | h <;> simp only [h] <;> decide
   apply WP.of_runBlock
   simp only [combTopMask, runBlock_cons, runStep_some, runBlock_nil, exec, State.load8,
-    VG.Proof.X25519.X86_64.ea_sc, hs.rdi, hr, ite_true, Option.map_some, readSrc, readSrc32,
+    VG.Proof.X25519.X86_64.ea_sc, hs.rdi, hr, ite_true, Option.map_some, readSrc, RegUpd.execAlu32_xor_self,
     State.setReg32, execAlu, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, reduceCtorEq, ite_false,
     Option.bind_some, Option.some.injEq, exists_eq_left']
   refine ⟨hv, fun r hr => ?_, rfl, rfl, rfl⟩
@@ -978,7 +978,7 @@ theorem combMultiplyWith_ok {sel : List Instr} (hsel : SelOk sel) {s : State} {b
   apply WP.seq
   rw [WP.block_append_iff]
   refine WP.mono_syms (combStartSel_ok (fld := fld) hs hb) fun a ⟨ka, va, vh⟩ asy => ?_
-  refine WP.mono_syms (rbxSet_ok a 0 (by decide)) fun b ⟨bc, kb⟩ bsy => ?_
+  refine WP.mono_syms (VG.Proof.X25519.X86_64.movZero_ok a .rbx) fun b ⟨bc, kb⟩ bsy => ?_
   obtain init : CombInv s base T S 0 b := by
     refine ⟨by decide, (hs.of_keep ka).of_keeps kb (by decide), bc, ?_, fun q hq => ?_, ?_,
       (PowersKeep.of_keep ka).trans (PowersKeep.of_keeps kb (by decide)),

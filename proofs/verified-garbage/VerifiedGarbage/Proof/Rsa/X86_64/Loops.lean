@@ -227,8 +227,8 @@ theorem shl_ok {s : State} {B : Addr} {Z N e : Nat} {c₀ : Bool} (hs : Scr s B 
     WP isa (wordLoop 0 shlBody) s fun t => ∃ c : Bool, t.gpr .rbp = mask c ∧
       wv t.mem B e N + 2 ^ (64 * N) * c.toNat = 2 * wv s.mem B e N + c₀.toNat ∧
       Outside B e (8 * N) s.mem t.mem ∧ Keep [.rax, .rbp, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      ShlInv s B Z e c₀ 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      ShlInv s B Z e c₀ 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨c₀, (k.gpr (by decide)).trans hbp, by simp [wv]⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_using [hN]) hN' (ShlInv s B Z e c₀) h0
@@ -284,8 +284,8 @@ theorem sel_ok {s : State} {B : Addr} {Z N eA eT : Nat} {lt : Bool} (hs : Scr s 
     WP isa (wordLoop 0 selBody) s fun t =>
       wv t.mem B eA N = (if lt then wv s.mem B eA N else wv s.mem B eT N) ∧
       Outside B eA (8 * N) s.mem t.mem ∧ Keep [.rax, .rdx, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      SelInv s B Z eA eT lt 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      SelInv s B Z eA eT lt 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _, by cases lt <;> rfl⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_using [hN]) hN' (SelInv s B Z eA eT lt) h0
     (fun j _ hj t hI => selStep_ok h8 hsi hbp h12 (by omega_using [hN']) hA hT sT hj hI)) fun t hI => ⟨hI.val, hI.out, hI.keep⟩
@@ -357,8 +357,8 @@ theorem subM_ok {s : State} {B : Addr} {Z N eo eA eB : Nat} {c : Bool} (hs : Scr
     WP isa (wordLoop 0 subMBody) s fun t => ∃ b : Bool, t.gpr .rbp = mask b ∧
       wv t.mem B eo N + (if c then wv s.mem B eB N else 0) = wv s.mem B eA N + 2 ^ (64 * N) * b.toNat ∧
       Outside B eo (8 * N) s.mem t.mem ∧ Keep [.rax, .rdx, .rbp, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      SubMInv s B Z eo eA eB c 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      SubMInv s B Z eo eA eB c 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by cases c <;> simp [wv]⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_using [hN]) hN' (SubMInv s B Z eo eA eB c) h0
@@ -446,8 +446,8 @@ theorem shr_ok {s : State} {B : Addr} {Z N eo eA : Nat} (hs : Scr s B Z)
       wv t.mem B eo N * 2 + (word s.mem B eA).toNat % 2 =
         wv s.mem B eA N + 2 ^ (64 * N) * ((word s.mem B (eA + 8 * N)).toNat % 2) ∧
       Outside B eo (8 * N) s.mem t.mem ∧ Keep [.rax, .rdx, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      ShrInv s B Z eo eA 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      ShrInv s B Z eo eA 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _, by simp [wv]⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_using [hN]) hN' (ShrInv s B Z eo eA) h0
     (fun j _ hj t hI => shrStep_ok hsi h8 h12 (by omega_using [hN']) ho hA sA hj hI)) fun t hI => ⟨hI.val, hI.out, hI.keep⟩
@@ -540,8 +540,8 @@ theorem cswap_ok {s : State} {B : Addr} {Z N eX eY : Nat} {c : Bool} (hs : Scr s
       wv t.mem B eX N = (if c then wv s.mem B eY N else wv s.mem B eX N) ∧
       wv t.mem B eY N = (if c then wv s.mem B eX N else wv s.mem B eY N) ∧
       Frm B [(eX, 8 * N), (eY, 8 * N)] s.mem t.mem ∧ Keep [.rax, .rdx, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      CsInv s B Z eX eY c 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      CsInv s B Z eX eY c 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, fun x _ _ => by rw [hm], fun i hi => absurd hi (by omega_using []),
       fun i hi => absurd hi (by omega_using [])⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_using [hN]) hN' (CsInv s B Z eX eY c) h0
@@ -566,8 +566,8 @@ theorem sub_ok {s : State} {B : Addr} {Z N eA eN eT : Nat} (hs : Scr s B Z)
     WP isa (wordLoop 0 subBody) s fun t => ∃ c : Bool, t.gpr .rbp = mask c ∧
       wv t.mem B eT N + wv s.mem B eN N = wv s.mem B eA N + 2 ^ (64 * N) * c.toNat ∧
       Outside B eT (8 * N) s.mem t.mem ∧ Keep [.rax, .rbp, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      SubInv s B Z eA eN eT 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      SubInv s B Z eA eN eT 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by simp [wv]⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_using [hN]) hN' (SubInv s B Z eA eN eT) h0
@@ -585,8 +585,8 @@ theorem addM_ok {s : State} {B : Addr} {Z N eo eN eA : Nat} {c : Bool} (hs : Scr
     WP isa (wordLoop 0 addMBody) s fun t => ∃ c' : Bool, t.gpr .rbp = mask c' ∧
       wv t.mem B eo N + 2 ^ (64 * N) * c'.toNat = (if c then wv s.mem B eN N else 0) + wv s.mem B eA N ∧
       Outside B eo (8 * N) s.mem t.mem ∧ Keep [.rax, .rbp, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      MaInv s B Z eo eN eA c 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      MaInv s B Z eo eN eA c 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by cases c <;> simp [wv]⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_using [hN]) hN' (MaInv s B Z eo eN eA c) h0

@@ -1,5 +1,7 @@
 module
 
+import VerifiedGarbage.Proof.Weierstrass.X86_64.Copy
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Proof.P256.X86_64.Ifma.VLoop
 public import VerifiedGarbage.Proof.P256.X86_64.Ifma.ConvOk
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.TCombLay
@@ -66,9 +68,9 @@ theorem kwords_length : kwords.length = 220 := by decide +kernel
 
 /-- The blocks' constants in the working space are apart from the vectors' slots. -/
 theorem sep_pool {base : Addr} {d : Nat} (hd : d + 32 ≤ 1760) :
-    Mem.Sep (base + BitVec.ofNat 64 KB + BitVec.ofNat 64 d) 32 (base + BitVec.ofNat 64 par.lo) (par.win - par.lo) := by
+    Mem.Sep (base + BitVec.ofNat 64 KB + BitVec.ofNat 64 d) 32 (base + BitVec.ofNat 64 slo) (par.win - slo) := by
   intro x hx hy
-  have hlo : par.lo = 5056 := rfl
+  have hlo : slo = 5056 := rfl
   have hwin : par.win = 5920 := rfl
   rw [Offset.add_add, Offset.lt_iff x base (by simp only [KB]; omega_using [hd])] at hx
   rw [Offset.lt_iff x base (by omega_using [hy, hwin])] at hy
@@ -86,16 +88,10 @@ theorem fill_ok {size : Nat} : ∀ (ws : List (BitVec 64)) {s : State} {base : A
   | w :: ws, s, base, o, hs, ho => by
     have hn := hs.nowrap
     simp only [List.length_cons] at ho
-    show WP isa (.block ([.movImm64 .rax w] ++ ([.store (sc o) .rax] ++ fill ws (o + 8)))) s _
+    show WP isa (.block ([Impl.Mont.X86_64.wordLoad w.toNat] ++ ([.store (sc o) .rax] ++ fill ws (o + 8)))) s _
     rw [WP.block_append_iff]
-    refine WP.mono (show WP isa (.block [.movImm64 .rax w]) s
-        (fun a => a.gpr .rax = w ∧ VG.Proof.X25519.X86_64.Keeps [.rax] s a) by
-      apply WP.of_runBlock
-      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.gpr_setReg, ite_true, Option.some.injEq,
-        exists_eq_left']
-      refine ⟨trivial, fun r hr => ?_, rfl, rfl, rfl⟩
-      simp only [List.mem_singleton] at hr
-      simp only [RegUpd.gpr_setReg, hr, ite_false]) fun a ⟨ha, ka⟩ => ?_
+    refine WP.mono (Weierstrass.X86_64.wordLoad_ok s w.toNat) fun a ⟨ha, ka⟩ => ?_
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq] at ha
     obtain hsa := hs.of_keeps ka (by decide)
     rw [WP.block_append_iff]
     refine WP.mono (stores_ok [.rax] hsa (o := o) (by simp only [List.length]; omega_using [ho]) (by decide))
@@ -134,11 +130,11 @@ theorem vregs_ok (s : State) (n : Nat) :
         t.gpr .rdx = s.gpr .rdi + BitVec.ofNat 64 KB ∧ t.gpr .r9 = s.gpr .rdi + BitVec.ofNat 64 KB) ∧
       VG.Proof.X25519.X86_64.Keeps [.r10, .r11, .rbx, .rcx, .rdx, .r9] s t := by
   apply WP.of_runBlock
-  simp only [vregs, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, readSrc, readSrc32, State.setReg32,
+  simp only [vregs, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, execAlu32_xor_self, readSrc, readSrc32, State.setReg32,
     RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, Option.map_some, Option.bind_some, ite_true, ite_false, reduceCtorEq,
     Option.some.injEq, exists_eq_left']
   obtain e : (BitVec.ofNat 32 KB).signExtend 64 = BitVec.ofNat 64 KB := by decide
-  refine ⟨⟨?_, rfl, trivial, ?_, ?_, ?_⟩, fun r hr => ?_, rfl, rfl, rfl⟩
+  refine ⟨⟨?_, trivial, trivial, ?_, ?_, ?_⟩, fun r hr => ?_, rfl, rfl, rfl⟩
   · rw [e]
   · rw [e]
   · rw [e]
@@ -227,7 +223,7 @@ theorem vinit_ok {c : Joint.Cfg} {base T : Addr} {size u v : Nat} {G Q : Point C
     exact ⟨⟨base, size⟩, List.mem_append_right _ hsf.wr,
       Region.contains_off (Region.contains_self base size) (by simp only [KB]; omega_using [hpool, hd])⟩
   obtain hca : Ctx par a := by
-    refine ⟨fun d hd => ?_, by decide, fun b d _ _ hd => ?_, fun b d _ _ hd => ?_, fun d hd => ?_, fun d hd => ?_,
+    refine ⟨fun d hd => ?_, by decide, fun b d _ _ hd => ?_, fun b d _ _ hd => all1 ?_, fun d hd => ?_, fun d hd => all1 ?_,
       fun i hi => ?_, by decide⟩
     · rw [ka.wr, ka.gpr .rdi (by decide), hsf.rdi]
       have hwin : par.win = 5920 := rfl
@@ -952,7 +948,7 @@ theorem vwindow_ok (hC : Law Cv) (hO : PrimeOrder Cv) (ha : AM3 Cv) {c : Joint.C
     (hm : UnitMod Cv.p (2 ^ (64 * c.K.M.n))) (hd : JDblOk Cv c.dbl) (hD : JointDoubler c Cv size double)
     (hOne : c.K.one < Cv.p) (hOneVal : toM Cv.p (2 ^ (64 * c.K.M.n)) c.K.one = 1)
     (hG : onCurve Cv G = true) (hQ : onCurve Cv Q = true) (hZ : c.coZ = true → PrimeOrder Cv ∧ 17 ≤ Cv.n ∧ AM3 Cv)
-    (hu : u < 2 ^ (64 * c.K.M.n)) (hv : v < 2 ^ (64 * c.K.M.n))
+    (hu : u < 2 ^ Joint.sbits c) (hv : v < 2 ^ Joint.sbits c)
     (hi : Inv c.K.M base size Cv.p (· ∈ nafSlots c.K) (winRo c.K) (tmv Cv c.K.M.n base s) s)
     (hw : JointWindowInput c Cv base T size u v Q row s) (hT : GTab base T size s) :
     WP isa (vwindow c double).inline s fun t =>
@@ -966,8 +962,8 @@ theorem vwindow_ok (hC : Law Cv) (hO : PrimeOrder Cv) (ha : AM3 Cv) {c : Joint.C
   apply WP.seq
   refine WP.mono (vseed_ok hC hLl hN hOne hi hw hT) fun b ⟨hb, rdb, wrb, ub⟩ => ?_
   apply WP.seq
-  refine WP.mono (vmain_ok hC hO ha hV hLl hN h9 hG hQ hb (by rw [hn] at hu; exact hu)
-    (by rw [hn] at hv; exact hv)) fun d ⟨fd, kd⟩ => ?_
+  refine WP.mono (vmain_ok hC hO ha hV hLl hN h9 hG hQ hb (by have := joint_sbits_lt hu; rwa [hn] at this)
+    (by have := joint_sbits_lt hv; rwa [hn] at this)) fun d ⟨fd, kd⟩ => ?_
   obtain ud : Unch base (vRanges c) b.mem d.mem := kd.mem.mono (by
     intro w hw
     rcases List.mem_append.mp hw with hw | hw
@@ -995,7 +991,7 @@ theorem vwindow_ok (hC : Law Cv) (hO : PrimeOrder Cv) (ha : AM3 Cv) {c : Joint.C
   · -- `Z` is not zero: `R` is the sum
     obtain hnz' : ¬tmv Cv c.K.M.n base d c.K.R.z = 0 := of_decide_eq_false hnz
     obtain hp := fd.point (by rw [← fd.z]; exact hnz')
-    refine WP.mono (jointCounter_ok e (n := 0) (by decide)) fun t ⟨tb, kt⟩ => ?_
+    refine WP.mono (Mont.X86_64.xorzero_ok e .rbx) fun t ⟨tb, kt⟩ => ?_
     have tv (y : Nat) (hy : y ∈ winRo c.K ++ jacCoords c.K.R) :
         tmv Cv c.K.M.n base t y = tmv Cv c.K.M.n base d y := by
       unfold tmv; rw [kt.2.1]; exact ie.val y hy

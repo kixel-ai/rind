@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Bignum.AArch64.Core
+public import VerifiedGarbage.Impl.AArch64Sh
 
 /-!
 # `R² mod m` by word steps of long division (AArch64)
@@ -227,12 +228,18 @@ def fastTest : List Instr :=
   [ldh .x12 sW, ldh .x9 (sArr aN), .lsl .x .x13 .x12 3, .subImm .x .x13 .x13 8, .add .x .x13 .x9 .x13,
     ld .x3 .x13, .lsr .x .x3 .x3 63]
 
+/-- `fast`, called, the link register kept in the high half of `v30`. -/
+def fastCall : Prog isa := linked .v30 (.call "vg_mont_r2" fast) 1
+
+/-- `fastPub`, called, as `fastCall`. -/
+def fastPubCall : Prog isa := linked .v30 (.call "vg_mont_r2_pub" fastPub) 1
+
 /-- `R² mod m` by `fast` when the top bit of `m` is set, by `old` (the
 doublings and squarings) otherwise. -/
-def choice (old : Prog isa) : Prog isa := .seq (.block fastTest) (.ite (.zero .x .x3) old fast)
+def choice (old : Prog isa) : Prog isa := .seq (.block fastTest) (.ite (.zero .x .x3) old fastCall)
 
 /-- `choice` by `fastPub`: for a public `m`. -/
-def choicePub (old : Prog isa) : Prog isa := .seq (.block fastTest) (.ite (.zero .x .x3) old fastPub)
+def choicePub (old : Prog isa) : Prog isa := .seq (.block fastTest) (.ite (.zero .x .x3) old fastPubCall)
 
 /-! ## Any top word, for a public `m`
 
@@ -313,6 +320,9 @@ def fastN : Prog isa := seqs [
   setTop,
   .block [.addImm .x .x13 .x12 1],
   stepsN]
+
+/-- `fastN`, called, as `fastCall`. -/
+def fastNCall : Prog isa := linked .v30 (.call "vg_mont_r2_norm" fastN) 1
 
 /-- `old` for `w = 2`, whose `x` has no third word for `quotN`, and `f`
 otherwise (`w ≥ 2`, public). -/

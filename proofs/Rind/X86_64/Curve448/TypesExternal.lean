@@ -1,12 +1,12 @@
 module
-public import Aeneas
+public import Rind.X86_64.P448.Types
+public import Rind.X86_64.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The external types left opaque by `Rind.X86_64.Curve448`:
-- `high.asn1.Error`: referenced only by `error.Error`'s `Asn1` variant.
 - `low.entry.Entry`: the FPU/AVX state guard.
 - `mid.sha3.Sponge` and `mid.sha3.SqueezingSponge`: modeled functionally by the
   absorbed byte stream (whose implementation is proven against `rind.spec.sponge`
@@ -14,8 +14,6 @@ The external types left opaque by `Rind.X86_64.Curve448`:
 -/
 
 namespace rind.x86_64.curve448
-
-opaque high.asn1.Error : Type
 
 structure low.entry.Entry where
 

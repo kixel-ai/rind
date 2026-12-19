@@ -199,8 +199,6 @@ theorem ifma_di : ∀ i ∈ instrs Impl.Poly1305.X86_64.Ifma.blocksIfma, Taint.c
   fun i hi => by simpa using List.all_eq_true.mp ifma_di' i hi
 
 theorem below8_24' (sp : Addr) : Region.Sub (below sp 8) (below sp 24) := below_sub (by lit_omega) (by lit_omega)
-theorem below16_24 (sp : Addr) : Region.Sub (below sp 16) (below sp 24) := below_sub (by lit_omega) (by lit_omega)
-
 /-- What a call of an implementation of `vg_poly1305_blocks` leaves. -/
 def BlocksPost (s : State) (P p : Addr) (n : Nat) (s' : State) : Prop :=
   s'.rd = s.rd ∧ s'.wr = s.wr ∧ (∀ r ∈ calleeSaved, s'.gpr r = s.gpr r) ∧

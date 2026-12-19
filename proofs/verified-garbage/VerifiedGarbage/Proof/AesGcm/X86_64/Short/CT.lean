@@ -117,13 +117,13 @@ theorem CondS.keep {W : Addr} {nl al n : Nat} {s t : State} (h : CondS W nl al n
 
 /-- `cond`'s first block: `rax := 0`, and the nonce's length compared with 12. -/
 theorem condB1_ok {W : Addr} {nl al n : Nat} {s : State} (h : CondS W nl al n s) (hnl : nl < 2 ^ 64) :
-    WP isa (.block [.mov32 .rax (imm 0), .alu .cmp .rbp (imm 12)]) s fun t =>
+    WP isa (.block [.alu32 .xor .rax (.reg .rax), .alu .cmp .rbp (imm 12)]) s fun t =>
       t.zf = some (decide (nl = 12)) ∧ t.gpr .rax = 0 ∧ CondKeep s t := by
-  obtain ⟨s₁, run₁, ax₁, k₁⟩ : ∃ s₁, runBlock isa [.mov32 .rax (imm 0)] s = some s₁ ∧
+  obtain ⟨s₁, run₁, ax₁, k₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .rax (.reg .rax)] s = some s₁ ∧
       s₁.gpr .rax = 0 ∧ CondKeep s s₁ := by
     refine ⟨_, by xrun [], ?_, ?_, ?_, ?_, ?_⟩
-    · simp [gpr_setReg]
-    · intro r hr _ _; simp [gpr_setReg, hr]
+    · simp [gpr_setReg, gpr_arithFlags]
+    · intro r hr _ _; simp [gpr_setReg, gpr_arithFlags, hr]
     all_goals rfl
   obtain ⟨s₂, run₂, zf₂, -, g₂, m₂, rd₂, wr₂⟩ :=
     cmpImm_ok s₁ .rbp (by rw [k₁.gpr _ (by decide) (by decide) (by decide), h.rbp]) hnl (show 12 < 2 ^ 31 by decide)
@@ -877,7 +877,7 @@ theorem cond_rel {W : Addr} {nl al n : Nat} {F₁ F₂ : State → Prop}
     (hnl : nl < 2 ^ 64) (hal : al < 2 ^ 64) (hn : n < 2 ^ 64) (gather : Bool := false) :
     RelCT isa (fun s₁ s₂ => F₁ s₁ ∧ F₂ s₂) (condWith gather) fun _ _ => True := by
   have w₁ : ∀ {F : State → Prop}, (∀ s, F s → CondS W nl al n s) → ∀ s, F s →
-      WP isa (.block [.mov32 .rax (imm 0), .alu .cmp .rbp (imm 12)]) s fun t =>
+      WP isa (.block [.alu32 .xor .rax (.reg .rax), .alu .cmp .rbp (imm 12)]) s fun t =>
         t.zf = some (decide (nl = 12)) ∧ CondS W nl al n t := fun hF s h =>
     WP.mono (condB1_ok (hF s h) hnl) fun _ ⟨z, _, k⟩ => ⟨z, (hF s h).keep k⟩
   have b1 := rel_next (rel_taint (P := fun s₁ s₂ => F₁ s₁ ∧ F₂ s₂) [.rbp] (fun _ _ h r hr => by
@@ -1490,18 +1490,6 @@ theorem sealM_rel (hF : ShortFacts) (v : GcmImpl) {M : Gcm.X86_64.Stitch.CtxMode
       fun _ _ => True :=
   sealMW_rel hF v B (powOk_powers hF) (powers_ct hF) (sealLongOk_sealLong hF v B) (sealLongRel_sealLong hF v B)
     hp hp' hq
-
-theorem sealMW_ct (hF : ShortFacts) (v : GcmImpl) {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M)
-    {pw gh lng : Prog isa} (hpw : PowOk M pw gh) (hpc : PowCT pw gh) (hlng : SealLongOk M lng)
-    (hlr : SealLongRel M lng) :
-    ConstantTime isa (Proof.AesGcm.sealX86_64M M).pre Proof.AesGcm.sealX86_64.pub
-      (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B) pw gh lng) :=
-  ct_of_rel fun _ _ hp hp' hq => sealMW_rel hF v B hpw hpc hlng hlr hp hp' hq
-
-theorem sealM_ct (hF : ShortFacts) (v : GcmImpl) {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    ConstantTime isa (Proof.AesGcm.sealX86_64M M).pre Proof.AesGcm.sealX86_64.pub
-      (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B)) :=
-  sealMW_ct hF v B (powOk_powers hF) (powers_ct hF) (sealLongOk_sealLong hF v B) (sealLongRel_sealLong hF v B)
 
 /-- What `open` needs of the code `lng` it runs when the short path does not
 apply, in two runs: what `openOk_rel` gives. -/

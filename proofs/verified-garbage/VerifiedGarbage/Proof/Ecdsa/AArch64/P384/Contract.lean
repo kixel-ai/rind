@@ -41,11 +41,19 @@ def TblHeld (s : State) (wr : List Region) : Prop :=
 
 theorem p384_combConsts : p384.combConsts = [(p384.tsym, p384.combWords)] := rfl
 
-theorem p384_tbl_len : Impl.P384.p384Comb7.length = 55 :=
-  Proof.P384.p384Comb7_length
+theorem p384_tbl_len : p384.tbl.length = 55 :=
+  (List.length_map ..).trans Proof.P384.p384Comb7_length
 
-theorem p384_tbl_lenH : ∀ j < 55, (Impl.P384.p384Comb7.getD j []).length = 64 :=
-  Proof.P384.p384Comb7_rows
+theorem getD_map {α β : Type} (f : α → β) (l : List α) (i : Nat) (d : α) {e : β} (h : f d = e) : (l.map f).getD i e = f (l.getD i d) := by
+  rw [← h, List.getD_eq_getElem?_getD, List.getElem?_map, Option.getD_map, List.getD_eq_getElem?_getD]
+
+theorem p384_tbl_row (j : Nat) : p384.tbl.getD j [] = (Impl.P384.p384Comb7.getD j []).map fun P =>
+    (P.1 * Impl.Ecdsa.AArch64.p384RInv % Spec.P384.curve.p, P.2 * Impl.Ecdsa.AArch64.p384RInv % Spec.P384.curve.p) :=
+  getD_map _ _ _ _ List.map_nil
+
+theorem p384_tbl_lenH (j : Nat) (hj : j < 55) : (p384.tbl.getD j []).length = 64 := by
+  rw [p384_tbl_row, List.length_map]
+  exact Proof.P384.p384Comb7_rows j hj
 
 /-- `p384.combWords` has `55 · 64 · 12` words. -/
 theorem p384_combWords_length : p384.combWords.length = 42240 :=

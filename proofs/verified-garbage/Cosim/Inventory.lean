@@ -125,6 +125,7 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(vgForm (.vop (.uaddlv .d2 .v0 .v1))).isOk
 #guard !(vgForm (.vop (.shift .sli .b16 .v0 .v1 8))).isOk
 #guard !(vgForm (.vop (.shift .sshr .h8 .v0 .v1 0))).isOk
+#guard !(vgForm (.vop (.shift .usra .s4 .v0 .v1 1))).isOk
 #guard !(vgForm (.vop (.shift .ushr .s4 .v0 .v1 33))).isOk
 #guard !(vgForm (.vop (.tblN true 0 .v0 .v1 .v2))).isOk
 #guard !(vgForm (.vop (.tblN false 5 .v0 .v1 .v2))).isOk
@@ -132,6 +133,10 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(vgForm (.vop (.mulHE .sqdmulh .v0 .v1 .v15 8))).isOk
 #guard !(vgForm (.ldp .x0 .x0 .x1 0)).isOk
 #guard !(vgForm (.stp .x0 .x0 .x1 512)).isOk
+#guard !(vgForm (.stpq .v0 .v1 .x2 8)).isOk
+#guard !(vgForm (.stpq .v0 .v1 .x2 1024)).isOk
+#guard !(vgForm (.movn .w .x0 0 2)).isOk
+#guard !(vgForm (.movn .x .x0 0 4)).isOk
 #guard !(rindForm (.ldpPost .x0 .x1 .x1 8)).isOk
 #guard !(rindForm (.ldpD .v0 .v0 0)).isOk
 #guard !(rindForm (.ldpDPost .v0 .v1 8)).isOk
@@ -201,6 +206,10 @@ def printForms (path : System.FilePath) : IO Unit := do
   -- Inspect the actual function layout, including shared exits and padding.
   -- Inline blocks have no implicit return.
   let mut layouts := #[]
+  let some mont := Rind.AArch64.BnMulMont.code
+    | throw (IO.userError "cannot lay out bn_mul_mont")
+  unless mont.getLast? == some retWord do throw (IO.userError "bn_mul_mont: missing return")
+  layouts := layouts.push (Rind.AArch64.BnMulMont.path, mont)
   for p in Rind.AArch64.proven do
     let some (words, _) := Rind.AArch64.function p.prog
       | throw (IO.userError s!"{p.path}: cannot emit AArch64 function")

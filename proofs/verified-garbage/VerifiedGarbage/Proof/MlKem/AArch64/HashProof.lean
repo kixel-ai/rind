@@ -10,6 +10,7 @@ import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.RegionsSub
 import VerifiedGarbage.Proof.Framework.TacticTemplate
+import VerifiedGarbage.Proof.Framework.AArch64.InterleavePairs
 
 /-!
 # ML-KEM-768 on AArch64: the hash routine
@@ -410,8 +411,8 @@ theorem zeroState_ok {sc : Reg} {st wk rate : Nat} {s₀ : State} (hS : HSetup s
       obtain ⟨r, hr, hc⟩ := Covers.head hS.cov (s₀.gpr sc + BitVec.ofNat 64 st + BitVec.ofNat 64 (8 * k)) 8
         ⟨_, List.mem_singleton_self _, contains_off (by omega_arith) (by decide)⟩
       exact ⟨r, hr, hc⟩
-  refine WP.mono (WP.preservedV (zstores_ok _ 25 (by decide) (by rw [e₂]; rfl)
-    (by rw [h₂.get .x0, e₁, hg.cs sc hS.hsc.1 hS.hsc.2]) hin) (hc := by lit_decide)) fun s' ⟨⟨g', r', w', p', z', f'⟩, hv⟩ => ?_
+  refine WP.mono (WP.preservedV (Interleave.WP.of_expand (zstores_ok _ 25 (by decide) (by rw [e₂]; rfl)
+    (by rw [h₂.get .x0, e₁, hg.cs sc hS.hsc.1 hS.hsc.2]) hin)) (hc := by lit_decide)) fun s' ⟨⟨g', r', w', p', z', f'⟩, hv⟩ => ?_
   obtain k₂ := (h₁.trans h₂).keep
   refine ⟨⟨fun r hr h30 => ?_, by rw [p', k₂.sp], by rw [r', k₂.rd], by rw [w', k₂.wr], ?_, fun r hr => (hv r hr).trans (k₂.vcs r hr)⟩,
     stateAt_zero' fun k hk => z' k hk⟩
@@ -424,23 +425,23 @@ theorem sfx8 {sfx : Nat} (h : sfx < 256) :
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_setWidth, imm16 (by omega_arith), BitVec.toNat_ofNat]
 
-/-- `hash`: the sponge of the pieces `ins`, output into the pieces `outs`. -/
-theorem hashWith_ok (v : Proof.Sha3.AArch64.Permutation) {sc : Reg} {st wk rate : Nat} {s₀ : State} (hS : HSetup sc st wk rate s₀) {sfx : Nat}
+/-- The rest of a hash of the message `msg` and the pieces `ins`, output into
+the pieces `outs`, from the state that has absorbed `msg`, whole blocks. -/
+theorem hashFromWith_ok (v : Proof.Sha3.AArch64.Permutation) {sc : Reg} {st wk rate : Nat} {s₀ : State} (hS : HSetup sc st wk rate s₀) {sfx : Nat}
     (hsfx : sfx < 256) {ins outs : List Piece} (hne : ins ≠ [])
     (hin : ∀ p ∈ ins, PieceOk sc st wk s₀ false p) (hout : ∀ p ∈ outs, PieceOk sc st wk s₀ true p)
-    (hpw : outs.Pairwise (fun p q => (preg s₀ p).Disjoint (preg s₀ q))) :
-    WP isa (hashWith v.callee sc st wk rate sfx ins outs) s₀ fun s' =>
+    (hpw : outs.Pairwise (fun p q => (preg s₀ p).Disjoint (preg s₀ q))) {s₁ : State} {msg : List Byte}
+    (k₁ : Kept [STr sc st s₀] s₀ s₁) (r₁ : Repr s₁.mem (s₀.gpr sc + BitVec.ofNat 64 st) rate msg)
+    (hl : msg.length % rate = 0) :
+    WP isa (hashFromWith v.callee sc st wk rate sfx ins outs) s₁ fun s' =>
       Kept (STr sc st s₀ :: WKr sc wk s₀ :: below s₀.sp 16 :: outs.map (preg s₀)) s₀ s' ∧
-      Outs s₀ s'.mem rate (absorb rate (pad rate (BitVec.ofNat 8 sfx) (ins.map (pbytes s₀)).flatten)) 0 outs := by
+      Outs s₀ s'.mem rate (absorb rate (pad rate (BitVec.ofNat 8 sfx) (msg ++ (ins.map (pbytes s₀)).flatten))) 0 outs := by
   have ⟨rpos, rle⟩ := rate_bounds hS.hrate
   obtain nsc := pres_not hS.hsc.1
-  obtain g0 : Rg s₀ s₀ := ⟨rfl, rfl, rfl, fun _ _ _ => rfl⟩
-  refine WP.seq (WP.mono (zeroState_ok hS g0) fun s₁ ⟨k₁, z₁⟩ => ?_)
-  refine WP.seq (WP.mono ((absorbsWith_ok v) hS ins true s₁ [] hin (k₁.mono (by simp)) (repr_nil z₁)
-    (by rfl)) fun s₂ ⟨k₂, r₂, p₂⟩ => ?_)
+  refine WP.seq (WP.mono ((absorbsWith_ok v) hS ins true s₁ msg hin (k₁.mono (by simp)) r₁
+    hl.symm) fun s₂ ⟨k₂, r₂, p₂⟩ => ?_)
   obtain hie : ins.isEmpty = false := by cases ins; exact absurd rfl hne; rfl
-  rw [hie, Bool.and_false, List.nil_append] at p₂
-  rw [List.nil_append] at r₂
+  rw [hie, Bool.and_false] at p₂
   refine WP.seq ?_
   rw [keccakArgs, List.append_assoc, List.append_assoc]
   refine wp_pos false fun s₃ h₃ e₃ => wp_ptrTo (Ne.symm nsc.1) hS.hst fun s₄ h₄ e₄ =>
@@ -466,10 +467,24 @@ theorem hashWith_ok (v : Proof.Sha3.AArch64.Permutation) {sc : Reg} {st wk rate 
   obtain st₈ := r₈ _ (by rw [m₇]; exact r₂) p₂
   rw [show (s₇.gpr .x3).setWidth 8 = BitVec.ofNat 8 sfx by rw [e₇]; exact sfx8 hsfx] at st₈
   obtain hg₈ := hg₇.kept k₈
-  refine WP.mono ((squeezesWith_ok v) hS (P := absorb rate (pad rate (BitVec.ofNat 8 sfx) (ins.map (pbytes s₀)).flatten))
+  refine WP.mono ((squeezesWith_ok v) hS (P := absorb rate (pad rate (BitVec.ofNat 8 sfx) (msg ++ (ins.map (pbytes s₀)).flatten)))
     outs true s₈ 0 hout hpw hg₈ (Nat.zero_le _) (fun d => by rw [st₈]; rfl)) fun s' ⟨k', o', _⟩ => ⟨?_, o'⟩
   refine (k₂.mono fun r hr => ?_).trans ((kk₇.mono (by simp)).trans ((k₈.mono fun r hr => ?_).trans k'))
   · rcases mem3 hr with rfl | rfl | rfl <;> simp
   · rcases mem3 hr with rfl | rfl | rfl <;> simp
+
+/-- `hash`: the sponge of the pieces `ins`, output into the pieces `outs`. -/
+theorem hashWith_ok (v : Proof.Sha3.AArch64.Permutation) {sc : Reg} {st wk rate : Nat} {s₀ : State} (hS : HSetup sc st wk rate s₀) {sfx : Nat}
+    (hsfx : sfx < 256) {ins outs : List Piece} (hne : ins ≠ [])
+    (hin : ∀ p ∈ ins, PieceOk sc st wk s₀ false p) (hout : ∀ p ∈ outs, PieceOk sc st wk s₀ true p)
+    (hpw : outs.Pairwise (fun p q => (preg s₀ p).Disjoint (preg s₀ q))) :
+    WP isa (hashWith v.callee sc st wk rate sfx ins outs) s₀ fun s' =>
+      Kept (STr sc st s₀ :: WKr sc wk s₀ :: below s₀.sp 16 :: outs.map (preg s₀)) s₀ s' ∧
+      Outs s₀ s'.mem rate (absorb rate (pad rate (BitVec.ofNat 8 sfx) (ins.map (pbytes s₀)).flatten)) 0 outs := by
+  unfold hashWith
+  refine WP.seq (WP.mono (zeroState_ok hS ⟨rfl, rfl, rfl, fun _ _ _ => rfl⟩) fun s₁ ⟨k₁, z₁⟩ => ?_)
+  have h := hashFromWith_ok v hS hsfx hne hin hout hpw (msg := []) k₁ (repr_nil z₁) (Nat.zero_mod _)
+  rw [List.nil_append] at h
+  exact h
 
 end VG.Proof.MlKem.AArch64

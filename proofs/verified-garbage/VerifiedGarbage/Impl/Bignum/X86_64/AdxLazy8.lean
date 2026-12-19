@@ -27,7 +27,7 @@ def lazyLoads (o : Nat) : List Instr :=
 
 /-- The mask `-T_w` in `r13`; no borrow; `r14 = 0`. -/
 def lazyMask : List Instr :=
-  [.mov32 .r13 (.imm 0), .alu .sub .r13 (.mem (ix .r8 .r12)), .mov32 .rbp (.imm 0), .mov .r14 (.imm 0)]
+  [.alu32 .xor .r13 (.reg .r13), .alu .sub .r13 (.mem (ix .r8 .r12)), .alu32 .xor .rbp (.reg .rbp), .alu32 .xor .r14 (.reg .r14)]
 
 /-- The registers holding the masked words of a group. -/
 def lazyReg : Nat → Reg

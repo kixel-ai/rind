@@ -1,7 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Argon2Avx2.Funs
-public import Rind.X86_64.Ed25519Avx2Vec
+public import Rind.X86_64.Avx2Vec
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.x86_64.Avx2Vec
 open rind.argon2avx2.low.x86_64.argon2

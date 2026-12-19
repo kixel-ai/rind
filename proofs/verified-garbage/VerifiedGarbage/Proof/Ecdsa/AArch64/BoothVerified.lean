@@ -35,14 +35,15 @@ theorem booth_checks : JPChecks Impl.P256.CombArithmetic.K 8192 Impl.P256.Booth.
 theorem booth_body_correct (hL : Law Spec.P256.curve) (hI : InvSounds)
     (hT : CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start) :
     CombCorrect p256 Impl.P256.Booth.combBody := by
-  intro base k T s hs hm hf
+  intro base k T s hs hm hf _
   have hc := p256_ok hI
   exact WP.mono (tcombJP_ok (tcombLay hc.toBaseCfgOk) (combA hc.toBaseCfgOk)
     ((Forward.CombArithmetic.compiler_correct (by decide)).on _ _)
     (fun _ h => absurd h List.not_mem_nil) (by decide) hL hc.am3 hc.onG
     (tcombVals hc.toBaseCfgOk hL hT) hc.p_lt (by decide) (Proof.P256.booth hL) hf.k_lt
     Impl.P256.Booth.program_mixed booth_checks hs hm hf)
-    fun _ ⟨K, U, M, L, R⟩ => ⟨K, U.mono fun w hw => List.mem_append_left _ hw, M, L, R⟩
+    fun _ ⟨K, U, M, L, R⟩ =>
+      ⟨K, U.mono fun w hw => List.mem_append_left _ (List.mem_append_left _ hw), M, L, fun _ _ => R⟩
 
 /-- So does a call of `vg_p256_comb` (`combCorrect_call`). -/
 theorem booth_comb_correct (hL : Law Spec.P256.curve) (hI : InvSounds)

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesLayout
 public import Rind.X86_64.VpaesCore
 public import VerifiedGarbage.Proof.Framework.Mem
 @[expose] public section
@@ -16,23 +17,6 @@ namespace Rind.X86_64.Vpaes
 open VG Rind.X86_64.Ssse3
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
-
-/-- The caller's claimed stack and non-stack write permissions. -/
-structure Stack where
-  sp : Addr
-  size : Nat
-  wr : List Region
-
-def Stack.slot (p : Stack) : Region := ⟨p.sp - 8, 8⟩
-def Stack.down (p : Stack) : Stack := ⟨p.sp - 8, p.size + 8, p.wr⟩
-def Stack.writes (p : Stack) : List Region := ⟨p.sp, p.size⟩ :: p.wr
-
-structure Stack.At (p : Stack) (s : State) : Prop where
-  sp : s.vg.gpr .rsp = p.sp
-  wr : s.vg.wr = p.writes
-
-structure Stack.Ready (p : Stack) (s : State) : Prop extends p.At s where
-  room : s.lo.toNat + 8 ≤ p.sp.toNat
 
 def Stack.enter (p : Stack) (s : State) : State :=
   { s with vg := { s.vg.setReg .rsp p.down.sp with
@@ -94,10 +78,6 @@ theorem Stack.pop_frame (p : Stack) (s : State) :
   have h : ¬ (x - p.down.sp).toNat < 8 := fun he => hx _ List.mem_cons_self he
   exact ite_eq_right h
 
-/-- A word whose read permission is independent of a call's stack depth. -/
-def Read (s : State) (a : Addr) (v : Quad32) : Prop :=
-  InRegions s.vg.rd a 16 ∧ s.vg.mem.readW a 128 = v
-
 theorem Read.load {a : Addr} {v : Quad32} (h : Read s a v) : s.vg.load128 a = some v := by
   obtain ⟨⟨r, hr, hc⟩, he⟩ := h
   rw [VG.X86_64.State.load128, ite_eq_left ⟨r, List.mem_append_left _ hr, hc⟩, he]
@@ -107,16 +87,8 @@ theorem Read.frame {a : Addr} {v : Quad32} {rs : List Region} (h : Read s a v)
     (hd : ∀ r ∈ rs, Region.Disjoint ⟨a, 16⟩ r) : Read t a v :=
   ⟨hr ▸ h.1, (hf.readW (Region.contains_self a 16) hd (by decide)).trans h.2⟩
 
-/-- Aligned, read-only VPAES_CONSTS in the caller's memory. -/
-def Tables (s : State) : Prop :=
-  ∀ i < 52, let a := s.vg.syms constsName + shiftIndex i
-            a.toNat % 16 = 0 ∧ Read s a (row i)
-
 theorem Tables.constants (h : Tables s) : Constants s :=
   fun i hi => ⟨(h i hi).1, (h i hi).2.load⟩
-
-def Apart (base : Addr) (r : Region) : Prop :=
-  ∀ i < 52, Region.Disjoint ⟨base + shiftIndex i, 16⟩ r
 
 theorem Tables.frame {rs : List Region} (h : Tables s) (hr : t.vg.rd = s.vg.rd)
     (he : t.vg.syms = s.vg.syms) (hf : Frame rs s.vg.mem t.vg.mem)
@@ -128,21 +100,6 @@ theorem Tables.frame {rs : List Region} (h : Tables s) (hr : t.vg.rd = s.vg.rd)
 theorem Tables.push (h : Tables s) (hd : Apart (s.vg.syms constsName) p.slot) :
     Constants (p.enter s) :=
   (h.frame (t := p.enter s) rfl rfl (p.push_frame s) (by simpa)).constants
-
-/-- State that a System V caller can rely on across any vpaes routine.
-The stack pointer and write permissions are tracked separately by Stack.At. -/
-def saved (s : State) : State :=
-  { s with vg := { s.vg with
-    gpr := fun r => match r with
-      | .rbx => s.vg.gpr .rbx
-      | .rbp => s.vg.gpr .rbp
-      | .r12 => s.vg.gpr .r12
-      | .r13 => s.vg.gpr .r13
-      | .r14 => s.vg.gpr .r14
-      | .r15 => s.vg.gpr .r15
-      | _ => 0
-    cf := none, zf := none, of := none, sf := none, xmm := fun _ => 0
-    wr := [], mem := fun _ => 0, unknowns := fun _ => 0 } }
 
 theorem saved_enter (p : Stack) (s : State) : saved (p.enter s) = saved s := rfl
 

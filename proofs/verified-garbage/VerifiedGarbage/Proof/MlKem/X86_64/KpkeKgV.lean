@@ -4,6 +4,10 @@ import VerifiedGarbage.Proof.MlKem.X86_64.NttR.Lit
 meta import VerifiedGarbage.Proof.MlKem.X86_64.NttR.Lit
 public import VerifiedGarbage.Proof.MlKem.X86_64.KpkeKg
 import VerifiedGarbage.Proof.MlKem.X86_64.KpkeEncV
+import VerifiedGarbage.Proof.MlKem.X86_64.Kg512
+import VerifiedGarbage.Proof.MlKem.X86_64.Lit
+meta import VerifiedGarbage.Proof.MlKem.X86_64.Kg512
+meta import VerifiedGarbage.Proof.MlKem.X86_64.Lit
 import VerifiedGarbage.Proof.Framework.X86_64.RelCT
 import VerifiedGarbage.Proof.Framework.KernelRfl
 import VerifiedGarbage.Proof.Framework.Offset
@@ -50,9 +54,12 @@ theorem kpkeKg_mid {L : Kem} {s₁ s₂ σ₁ σ₂ : State} (hp : (kpkeKgK L).p
   · rw [e₁.kt.r15, e₂.kt.r15, hp.1]
   · rw [e₁.kt.rsp, e₂.kt.rsp, hp.2.2.2.2.2]
 
-theorem kpkeKg768Y_ct :
-    ConstantTime isa (kpkeKgK kem768).pre (kpkeKgK kem768).pub (kpkeKg kem768 .avx2 keygenMul16Y) := by
-  unfold kpkeKg
+theorem kpkeKg768_ct (M : KMul) :
+    ConstantTime isa (kpkeKgK kem768).pre (kpkeKgK kem768).pub (M.kg kem768) := by
+  cases M with
+  | avx512 => exact VG.Taint.constantTime (A := taint) _ (kpkeKg_agree kem768) (by taint_decide)
+  | avx2 =>
+  rw [KMul.kg, kpkeKg]
   refine RelCT.constantTime (Q := fun _ _ => True) (RelCT.seq
     (R := fun (s₁ s₂ : State) => ∀ r ∈ [Reg.rbx, .rbp, .r12, .r13, .r15, .rsp], s₁.gpr r = s₂.gpr r) ?_ ?_)
   · refine ((RelCT.taintRegs (τ := X86_64.Taint.ofRegs [.rdi, .rsi, .rdx, .rcx, .r8, .rsp])
@@ -64,8 +71,14 @@ theorem kpkeKg768Y_ct :
   · exact RelCT.mono (RelCT.taintRegs (τ := X86_64.Taint.ofRegs [.rbx, .rbp, .r12, .r13, .r15, .rsp])
       (fun x y h => X86_64.Taint.agree_ofRegs h) [] (by taint_decide)) (fun _ _ h => h) fun _ _ _ => trivial
 
-theorem kpkeKg768Y_correct : ∀ s, (kpkeKgK kem768).pre s →
-    ∃ t s', Exec isa (kpkeKg kem768 .avx2 keygenMul16Y) s t s' ∧ abiPreserved s s' ∧ (kpkeKgK kem768).post s s' :=
-  KpkeKg.kpkeKg_correct PrimsOk.avx2 keWf768 kgMul16Y3_correct (by lit_decide) (by lit_decide) (by lit_decide)
+theorem kpkeKg768_ctl : ctlOk (kpkeKg kem768 .avx2 keygenMul16Y) = true ∧ ctlOk (KMul.avx512.kg kem768) = true := by lit_decide
+
+theorem kpkeKg768_correct (M : KMul) (s : State) (hs : (kpkeKgK kem768).pre s) :
+    ∃ t s', Exec isa (M.kg kem768) s t s' ∧ abiPreserved s s' ∧ (kpkeKgK kem768).post s s' := by
+  cases M with
+  | avx2 => exact KpkeKg.kpkeKg_correct PrimsOk.avx2 keWf768 kgMul16Y3_correct (by lit_decide) (by lit_decide) kpkeKg768_ctl.1 s hs
+  | avx512 =>
+    obtain ⟨t, s', he, hg, hq⟩ := Z.wp_keygen (KpkeKg.ep hs) (by decide) (by decide)
+    exact ⟨t, s', he, abiPreserved_of_ctl kpkeKg768_ctl.2 he hg, hq⟩
 
 end VG.Proof.MlKem.X86_64

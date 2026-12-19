@@ -313,6 +313,12 @@ theorem same_setZv (g : VG.X86_64.State) (r : VReg) (v : BitVec 512) : Same g (s
 theorem same_zvop (g : VG.X86_64.State) (o : ZVOp) : Same g (o.exec g) := by
   cases o <;> exact same_setVz _ _ _ _ _ _
 
+theorem same_setVy (g : VG.X86_64.State) (r : VReg) (v : BitVec 256) : Same g (g.setVy r v) := by
+  cases r <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem same_eop (g : VG.X86_64.State) (o : EOp) : Same g (o.exec g) := by
+  cases o <;> exact same_setVy _ _ _
+
 /-- `moveSp` moves `rsp` to `v` and changes no other register, flag, or
 static. -/
 theorem moveSp_vg {s s' : Rind.X86_64.State} {v : Addr} (h : moveSp s v = some s') :
@@ -537,6 +543,8 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
   | .movdquLoad _ m, a | .movdquStore m _, a | .vmovdquLoad _ _ m, a | .vmovdquStore _ m _, a
   | .vbroadcasti128 _ m, a | .vbinLoad _ _ _ _ m, a | .vbroadcasti32x4 _ m, a
   | .vbroadcasti32x4H _ m, a => if memPub a m then some a else none
+  | .eop _, a => some a
+  | .evLoad _ m, a | .evStore m _, a => if memPub a m then some a else none
   | _, _ => none
 
 /-- What an instruction leaves the runs agreeing on, from `a`; `none` if
@@ -582,6 +590,8 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
     let p := a.pub r && a.pub n
     some ((a.flags p p).set d p)
   | .rip .., a | .align _, a | .jmpAlign _, a | .zv _, a | .vmovdqu8MovZ .., a | .vpxordX .., a => some a
+  | .vpbroadcastqR .., a | .vpblendmq .., a => some a
+  | .vpcmpqEq k .., a => some (a.setK k false)
   | _, _ => none
 
 /-- A loop invariant: from `inv`, meet it with what the body `f` leaves
@@ -972,6 +982,19 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
     obtain ⟨v₁, -, rfl⟩ := h₁; obtain ⟨v₂, -, rfl⟩ := h₂
     exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm],
       hA.same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  case eop o =>
+    simp only [vgStep, Option.some.injEq] at h; subst h
+    simp only [VG.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.same (same_eop _ _) (same_eop _ _)⟩
+  case evLoad d m =>
+    simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [VG.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨v₁, -, rfl⟩ := h₁; obtain ⟨v₂, -, rfl⟩ := h₂
+    exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm], hA.same (same_setVy _ _ _) (same_setVy _ _ _)⟩
+  case evStore m r =>
+    simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [VG.X86_64.exec] at h₁ h₂
+    exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm], hA.same (same_store256 h₁) (same_store256 h₂)⟩
   all_goals simp [vgStep] at h
 
 end
@@ -1238,6 +1261,9 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
       | vbin o l d x | vmovdqu l d =>
         cases l <;> simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h <;>
           obtain ⟨v, -, rfl⟩ := h <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | vmovdqa64 d =>
+        simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h
+        obtain ⟨v, -, rfl⟩ := h; exact same_setVy _ _ _
       | _ =>
         simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h
         obtain ⟨v, -, rfl⟩ := h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -1312,6 +1338,14 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     simp only [Rind.X86_64.exec, VG.X86_64.exec, Option.map_some, Option.some.injEq] at h₁ h₂
     subst h₁ h₂
     exact ⟨rfl, hA.same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  case vpbroadcastqR | vpblendmq =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.same (same_setVy _ _ _) (same_setVy _ _ _)⟩
+  case vpcmpqEq k x y =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.setK⟩
   all_goals simp [step] at h
 
 theorem moveSp_k {s s' : Rind.X86_64.State} {v : Addr} (h : moveSp s v = some s') : s'.k = s.k := by
@@ -1323,14 +1357,15 @@ theorem moveSp_k {s s' : Rind.X86_64.State} {v : Addr} (h : moveSp s v = some s'
     · simp only [Option.some.injEq] at h; subst h; rfl
     · simp at h
 
-/-- Only `kmovq` writes an opmask register. -/
+/-- Only `kmovq` and `vpcmpq` write an opmask register. -/
 theorem exec_k {i : Rind.X86_64.Instr} {s s' : Rind.X86_64.State} (h : Rind.X86_64.exec i s = some s')
-    (hi : ∀ k r, i ≠ .kmovq k r) : s'.k = s.k := by
+    (hi : ∀ k r, i ≠ .kmovq k r) (hc : ∀ k a b, i ≠ .vpcmpqEq k a b) : s'.k = s.k := by
   unfold Rind.X86_64.exec at h
   split at h
   -- `split` would unfold `moveSp`, so the forms that move `rsp` go first.
   all_goals first
     | exact absurd rfl (hi _ _)
+    | exact absurd rfl (hc _ _ _)
     | (have := moveSp_k h; exact this)
     | (split at h
        · simp at h
@@ -1359,9 +1394,10 @@ theorem exec_k {i : Rind.X86_64.Instr} {s s' : Rind.X86_64.State} (h : Rind.X86_
     | (obtain ⟨_, _, rfl⟩ := h; split <;> rfl)
 
 /-- `step` changes what the runs agree on of the opmask registers only at a
-`kmovq`. -/
+`kmovq` or a `vpcmpq`. -/
 theorem step_ks {names : List String} {i : Rind.X86_64.Instr} {a a' : Taint}
-    (h : step names i a = some a') (hi : ∀ k r, i ≠ .kmovq k r) : a'.ks = a.ks := by
+    (h : step names i a = some a') (hi : ∀ k r, i ≠ .kmovq k r) (hc : ∀ k x y, i ≠ .vpcmpqEq k x y) :
+    a'.ks = a.ks := by
   unfold step at h
   split at h
   · unfold vgStep at h
@@ -1375,6 +1411,7 @@ theorem step_ks {names : List String} {i : Rind.X86_64.Instr} {a a' : Taint}
       | simp at h
   all_goals first
     | exact absurd rfl (hi _ _)
+    | exact absurd rfl (hc _ _ _)
     | (obtain ⟨-, rfl⟩ := ite_some h; simp <;> done)
     | (simp only [Option.some.injEq] at h; subst h; simp <;> done)
     | simp at h
@@ -1394,9 +1431,19 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     split
     · rename_i e; subst e; simp only [ite_true] at hk; exact hA.1.gpr hk
     · rename_i e; simp only [e, ite_false] at hk; exact hA.2 k hk
-  · have hi' : ∀ k r, i ≠ .kmovq k r := fun k r e => hi ⟨k, r, e⟩
-    rw [exec_k h₁ hi', exec_k h₂ hi']
-    exact hA.2 k (by simpa only [Taint.kpub, step_ks h hi'] using hk)
+  have hi' : ∀ k r, i ≠ .kmovq k r := fun k r e => hi ⟨k, r, e⟩
+  by_cases hc : ∃ k x y, i = .vpcmpqEq k x y
+  · obtain ⟨k', x, y, rfl⟩ := hc
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    rw [Taint.kpub_setK] at hk
+    dsimp only
+    split
+    · rename_i e; subst e; simp at hk
+    · rename_i e; simp only [e, ite_false] at hk; exact hA.2 k hk
+  · have hc' : ∀ k x y, i ≠ .vpcmpqEq k x y := fun k x y e => hc ⟨k, x, y, e⟩
+    rw [exec_k h₁ hi' hc', exec_k h₂ hi' hc']
+    exact hA.2 k (by simpa only [Taint.kpub, step_ks h hi' hc'] using hk)
 
 theorem eval_eq {names : List String} {a : Taint} {c : Rind.X86_64.Cond} {s₁ s₂ : Rind.X86_64.State}
     (hc : condPub a c = true) (hA : Agree names a s₁ s₂) :

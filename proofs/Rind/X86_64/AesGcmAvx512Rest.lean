@@ -6,7 +6,7 @@ open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init
 open Rind.X86_64.AesGcmAvx512
 open rind.vale
 open rind.simd
-open rind.x86_64.aesgcmavx2asm (roundAddr readW_writeW_apart inRegions_wr inRegions_sub loop_run cmp_eq foldLane
+open rind.x86_64.aesgcmavx2asm (roundAddr inRegions_wr cmp_eq foldLane
   foldLane_xor)
 
 /-!

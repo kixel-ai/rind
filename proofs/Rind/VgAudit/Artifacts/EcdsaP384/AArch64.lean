@@ -15,5 +15,5 @@ public def rind.vg.aarch64.vg_ecdsa_p384_verify :
   rind.vg.ofVerified rind.vg.aarch64.vg_ecdsa_p384_verify.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_ecdsa_p384_verify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_ecdsa_p384_verify

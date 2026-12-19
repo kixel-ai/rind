@@ -306,12 +306,29 @@ theorem copyT3 : (taint.check (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 3)) (
     (Taint.hintOf taint (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 3)) (sc oSB) 32))).isSome = true := by
   taint_decide
 
-theorem copyT {k : Nat} (hk : k < 4) : (taint.check (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * k)) (sc oSB) 32)
-    (Taint.hintOf taint (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * k)) (sc oSB) 32))).isSome = true := by
-  rcases (by omega_using [hk] : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl
-  exacts [copyT0, copyT1, copyT2, copyT3]
+theorem copyT4 : (taint.check (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 4)) (sc oSB) 32)
+    (Taint.hintOf taint (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 4)) (sc oSB) 32))).isSome = true := by
+  taint_decide
 
-theorem setT : ∀ k < 4, ∀ i < 4, ∀ j < 4, (taint.check (X86_64.Taint.ofRegs [.rbx])
+theorem copyT5 : (taint.check (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 5)) (sc oSB) 32)
+    (Taint.hintOf taint (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 5)) (sc oSB) 32))).isSome = true := by
+  taint_decide
+
+theorem copyT6 : (taint.check (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 6)) (sc oSB) 32)
+    (Taint.hintOf taint (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 6)) (sc oSB) 32))).isSome = true := by
+  taint_decide
+
+theorem copyT7 : (taint.check (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 7)) (sc oSB) 32)
+    (Taint.hintOf taint (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * 7)) (sc oSB) 32))).isSome = true := by
+  taint_decide
+
+theorem copyT {k : Nat} (hk : k < 8) : (taint.check (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * k)) (sc oSB) 32)
+    (Taint.hintOf taint (X86_64.Taint.ofRegs [.rbx]) (copy (sc (34 * k)) (sc oSB) 32))).isSome = true := by
+  rcases (by omega_using [hk] : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  exacts [copyT0, copyT1, copyT2, copyT3, copyT4, copyT5, copyT6, copyT7]
+
+theorem setT : ∀ k < 8, ∀ i < 4, ∀ j < 4, (taint.check (X86_64.Taint.ofRegs [.rbx])
     (.block (setB (sc (34 * k + 32)) j ++ setB (sc (34 * k + 33)) i)) (.block [])).isSome = true := by
   decide +kernel
 
@@ -325,7 +342,7 @@ theorem copyChk_dst {bs wbs : List (Reg × Nat)} {dst src : Ptr} {n : Nat} (hc :
   exact hc.1.1.1.1.1.1.2
 
 theorem seed_tr (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {ρ : List Byte} {n e₀ K : Nat} (he : e₀ + K < 256)
-    (hK : K < 4) (hi : (e₀ + K) / n < 4) (hj : (e₀ + K) % n < 4) (hc : seedsChk (rbs ++ wbs) wbs K = true) :
+    (hK : K < 8) (hi : (e₀ + K) / n < 4) (hj : (e₀ + K) % n < 4) (hc : seedsChk (rbs ++ wbs) wbs K = true) :
     RelCT isa (RQ rbs wbs ρ n e₀ K) (seedAt K ((e₀ + K) / n) ((e₀ + K) % n)) (RQ rbs wbs ρ n e₀ (K + 1)) := by
   have hs : seedChk (rbs ++ wbs) wbs K = true := by
     simp only [seedsChk, Bool.and_eq_true] at hc; exact hc.1.1

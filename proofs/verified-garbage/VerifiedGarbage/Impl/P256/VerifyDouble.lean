@@ -17,15 +17,9 @@ def R := p256.pt RX RY RZ
 def D := p256.pt DX DY DZ
 def E := p256.pt TX TY TZ
 
-/-- Restrict forwarding to the three measured verification layouts. -/
-def selected (m : Mod) (slots : RcbSlots) (p o : Pt) : Prop :=
-  m=M ∧ slots=S ∧ ((p=R ∧ o=D) ∨ (p=D ∧ o=R) ∨ (p=E ∧ o=D))
-
-instance (m : Mod) (slots : RcbSlots) (p o : Pt) : Decidable (selected m slots p o) := by
-  unfold selected; infer_instance
-
+/-- The doubling of the exceptional additions, which a verification rarely runs: P-256's products
+are calls. -/
 def double (m : Mod) (slots : RcbSlots) (p o : Pt) : Prog isa :=
-  if selected m slots p o then Forward.double m slots p o
-  else fprogB m (dblJMul slots p o)
+  fprogL (if m = M then Mont.regsName M.n p256.C.p else none) m (dblJMul slots p o)
 
 end VG.Impl.P256.VerifyDouble

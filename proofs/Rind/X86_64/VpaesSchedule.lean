@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesScheduleLayout
 public import Rind.X86_64.VpaesCipher
 @[expose] public section
 
@@ -14,19 +15,6 @@ at each step, so the same forward recurrence applies to both lanes.
 
 namespace Rind.X86_64.Vpaes
 open rind.vale
-
-/-- The encryption schedule rotates the layout backward with each store. -/
-def encKey (alg : Algorithm) (key : List (BitVec 32)) (i : Nat) : Quad32 :=
-  let k := roundKey alg key i
-  let j := opposite (i % 4)
-  if i = 0 then encode k else if i = nr alg then outputKey j k
-  else permute j (forwardKey (encode k))
-
-/-- The last store of the decryption schedule becomes the first load. -/
-def decKey (alg : Algorithm) (key : List (BitVec 32)) (i : Nat) : Quad32 :=
-  let k := roundKey alg key (nr alg - i)
-  if i = 0 then inverseBasis k else if i = nr alg then permute (i % 4) k
-  else permute (i % 4) (backwardKey (encode k))
 
 /-- The forward state just before the inversion circuit, after i middle rounds. -/
 def encryptState (keys : Nat → Quad32) (v : Quad32) : Nat → Quad32

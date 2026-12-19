@@ -82,3 +82,12 @@ fn ladder_sum_matches_fiat() {
         }
     }
 }
+
+#[test]
+fn limbs_encode_little_endian() {
+    let limbs = core::array::from_fn(|i| (1u64 << 55) + (i as u64 + 1) * 0x0102_0304_0506);
+    let encoded = Field::from_u56_limbs(limbs).encode();
+    for (chunk, limb) in encoded.as_chunks::<7>().0.iter().zip(limbs) {
+        assert_eq!(chunk, &limb.to_le_bytes()[..7]);
+    }
+}

@@ -58,4 +58,17 @@ theorem Clear.miss_wr {H : Region} {s : State} (hc : Clear H s) {p : Addr} {n : 
 theorem patch_mem (b : State) (H : Region) (hv : Mem) (u : Nat → BitVec 64) :
     (b.patch H hv u).mem = overlay H hv b.mem := rfl
 
+theorem bytesAt_patch {H : Region} {s b : State} {hv : Mem} {u : Nat → BitVec 64} (hc : Clear H s) {p : Addr} {n : Nat}
+    (hr : (⟨p, n⟩ : Region) ∈ s.wr) (hn : n ≤ 2 ^ 64) :
+    Spec.Rsa.bytesAt (b.patch H hv u).mem p n = Spec.Rsa.bytesAt b.mem p n :=
+  bytesAt_overlay fun _ hi => Clear.wr_miss hc hr hn hi
+
+theorem writtenAll_patch {H : Region} {s b : State} {hv : Mem} {u : Nat → BitVec 64} (hc : Clear H s)
+    {outs : List (Addr × Nat)} (ho : ∀ o ∈ outs, (⟨o.1, o.2⟩ : Region) ∈ s.wr ∧ o.2 ≤ 2 ^ 64) {r : BitVec 32}
+    {v : Option (List (List Byte))} (h : Spec.Rsa.writtenAll b.mem outs r v) :
+    Spec.Rsa.writtenAll (b.patch H hv u).mem outs r v := by
+  cases v with
+  | none => exact ⟨h.1, fun o h' => (bytesAt_patch hc (ho o h').1 (ho o h').2).trans (h.2 o h')⟩
+  | some ys => exact ⟨h.1, (List.map_congr_left fun o h' => bytesAt_patch hc (ho o h').1 (ho o h').2).trans h.2⟩
+
 end VG.Proof.Bignum.X86_64

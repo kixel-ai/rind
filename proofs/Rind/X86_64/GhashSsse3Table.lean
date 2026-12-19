@@ -2,7 +2,6 @@ module
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.GhashFold
 import Rind.Aes
-public import VerifiedGarbage.Spec.Gcm
 @[expose] public section
 
 /-!
@@ -24,7 +23,7 @@ def block (v : Pair) : BitVec 128 := v.val[1]!.bv ++ v.val[0]!.bv
 
 /-- One step of Algorithm 1's recurrence for V. -/
 def next (v : BitVec 128) : BitVec 128 :=
-  if v.getLsbD 0 then (v >>> 1) ^^^ VG.Spec.Gcm.R else v >>> 1
+  if v.getLsbD 0 then (v >>> 1) ^^^ (0xE1 <<< 120) else v >>> 1
 
 @[step]
 theorem times_x_spec (v : Pair) : times_x v ⦃ r => block r = next (block v) ⦄ := by
@@ -36,7 +35,7 @@ theorem times_x_spec (v : Pair) : times_x v ⦃ r => block r = next (block v) �
   rw [List.getElem?_eq_getElem (by simp), List.getElem?_eq_getElem (by simp), ← hi_post, ← lo_post]
   change ((lo.bv >>> 1 ^^^ (0xe100000000000000#64 &&& (0#64 - (hi.bv &&& 1#64)))) ++
     (lo.bv <<< 63 ||| hi.bv >>> 1)) = next (lo.bv ++ hi.bv)
-  unfold next VG.Spec.Gcm.R
+  unfold next
   bv_decide
 
 @[step]

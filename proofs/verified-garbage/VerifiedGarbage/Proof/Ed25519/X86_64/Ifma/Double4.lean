@@ -542,6 +542,15 @@ theorem mov32_wp (s : State) (r : Reg) (n : BitVec 32) :
     RegUpd.gpr_setReg, ite_true, Option.map_some, Option.some.injEq, exists_eq_left']
   exact ⟨trivial, fun q hq => by simp only [hq, ite_false], rfl, rfl, rfl, fun _ _ => rfl⟩
 
+theorem zero32_wp (s : State) (r : Reg) :
+    WP isa (.block [.alu32 .xor r (.reg r)]) s fun t => t.gpr r = (0 : BitVec 32).setWidth 64 ∧
+      (∀ q, q ≠ r → t.gpr q = s.gpr q) ∧ t.mem = s.mem ∧ t.rd = s.rd ∧ t.wr = s.wr ∧
+      ∀ x l, qw t x l = qw s x l := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self, State.setReg32,
+    RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, ite_true, Option.some.injEq, exists_eq_left']
+  exact ⟨rfl, fun q hq => by simp only [hq, ite_false], rfl, rfl, rfl, fun _ _ => rfl⟩
+
 theorem dec_wp (s : State) (n : Nat) (hn : n < 16) (hc : s.gpr .rsi = BitVec.ofNat 64 (n + 1)) :
     WP isa (.block [.alu .sub .rsi (.imm 1)]) s fun t =>
       t.gpr .rsi = BitVec.ofNat 64 n ∧ t.zf = some (decide (n = 0)) ∧ Keeps [.rsi] s t ∧

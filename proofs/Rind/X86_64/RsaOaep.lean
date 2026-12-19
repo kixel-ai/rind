@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.RsaSign
+public import Rind.X86_64.RsaPadding
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -20,48 +20,27 @@ namespace rind.x86_64
 
 open rind.x86_64.rsa
 
+/-- The system source on a fresh seed region, including its failure case. -/
+theorem oaep_seed_draw {L : Usize} (hf : getrandom.Returns L) (src : Slice U8)
+    (hz : src.val = List.replicate L.val 0#u8) :
+    ∃ r rng' seed, mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill () src = ok (r, rng', seed) ∧
+      seed.length = L.val ∧ ∀ e, r = .Err e → e = .RngFailed := by
+  have heq : src = (Array.repeat L 0#u8).to_slice := by
+    apply Slice.ext
+    rw [hz, Array.val_to_slice, Array.repeat_val]
+  subst src
+  obtain ⟨r, seed, hr⟩ := getrandom.fill_returns hf
+  have hl : seed.length = L.val := by
+    rw [getrandom.fill_length hr, Slice.length, Array.val_to_slice, Array.repeat_val, List.length_replicate]
+  rcases r with _ | e
+  · exact ⟨.Ok (), (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill, hr,
+      core.result.Result.map_err], hl, by simp⟩
+  · exact ⟨.Err .RngFailed, (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill,
+      hr, core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
+      hl, by simp⟩
+
 /-! ## Slices -/
-
-private theorem get_mut_range_spec (s : Slice U8) (i j : Usize) (hij : i.val ≤ j.val) (hj : j.val ≤ s.length) :
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s ⟨i, j⟩
-      ⦃ r back => ∃ p, r = some p ∧ p.length = j.val - i.val ∧ p.val = s.val.slice i.val j.val ∧
-        ∀ p', (back (some p')).val =
-          if p'.length = j.val - i.val then s.val.setSlice! i.val p'.val else s.val ⦄ := by
-  have hij' : i ≤ j := by scalar_tac
-  unfold core.slice.Slice.get_mut
-  simp only [core.slice.index.SliceIndexRangeUsizeSlice.get_mut, hij', hj, and_self, ite_true, WP.spec_ok,
-    WP.uncurry'_pair]
-  refine ⟨_, rfl, ?_, by simp, ?_⟩
-  · simp only [Slice.length, Slice.from_val, List.slice, List.length_take, List.length_drop]
-    exact Nat.min_eq_left (by unfold Slice.length at hj; omega)
-  · intro p'
-    split <;> simp
-
-private theorem get_mut_prefix_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s ⟨n⟩
-      ⦃ r back => ∃ p, r = some p ∧ p.length = n.val ∧
-        p.val = s.val.take n.val ∧
-        ∀ p', p'.length = n.val → (back (some p')).val = s.val.setSlice! 0 p'.val ⦄ := by
-  unfold core.slice.Slice.get_mut
-  simp only [core.slice.index.SliceIndexRangeToUsizeSlice.get_mut, hn, ite_true, WP.spec_ok, WP.uncurry'_pair]
-  refine ⟨_, rfl, ?_, ?_, ?_⟩
-  · simp [Slice.length, List.slice, Nat.min_eq_left hn]
-  · simp [List.slice]
-  · intro p' hp'
-    simp [hp']
-
-private theorem get_mut_byte_spec (s : Slice U8) (n : Usize) (hn : n.val < s.length) :
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice U8) s n
-      ⦃ r back => r = some s.val[n.val]! ∧ ∀ b, (back (some b)).val = s.val.set n.val b ⦄ := by
-  have setSome (values : List U8) (i : Nat) (b : U8) : values.set_opt i (some b) = values.set i b := by
-    induction values generalizing i with
-    | nil => simp
-    | cons _ _ ih =>
-      cases i with
-      | zero => simp
-      | succ i => rw [List.set_opt_cons_nzero' _ _ _ _ (Nat.succ_pos _)]; simp [ih]
-  unfold core.slice.Slice.get_mut
-  simp [hn, WP.uncurry'_pair, setSome]
 
 private theorem get_to_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :
     core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8) s ⟨n⟩

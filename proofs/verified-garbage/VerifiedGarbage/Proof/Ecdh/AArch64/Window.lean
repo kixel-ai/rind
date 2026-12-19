@@ -220,7 +220,7 @@ theorem combClob_sub {n : Nat} : ∀ r ∈ [Reg.x1, .x2, .x5, .x16, .x17, .x19],
 
 /-- `k + 8 Σ_{j<J} 16^j` and its bits, from the slot `ks`, then the window
 method on `P`: `[k]P`. -/
-theorem winMulWith_ok {pa : Option (String × Nat)} (window : Prog isa)
+theorem winMulWith_ok {pa : Option AddFn} (window : Prog isa)
     (hwindow : WindowOk (winQ c) pa window) (hc : CfgOk c) (hC : Law c.C) {base : Addr} {s : State} (hs : Scr s base size)
     {g : Reg → BitVec 64} (F : Fixed c base g s.mem) {P : Point c.C} (hP : onCurve c.C P = true)
     (hpx : sv c base s PX < c.C.p) (hpy : sv c base s PY < c.C.p)
@@ -322,7 +322,7 @@ theorem winMul_ok (hc : CfgOk c) (hC : Law c.C) {base : Addr} {s : State} (hs : 
     (hrep : Rep c.C (tmv c.C c.n base s (c.sl PX)) (tmv c.C c.n base s (c.sl PY))
       (tmv c.C c.n base s (c.sl ONEP)) P) {ks : Nat} (hks : ks < 45)
     {rest : Prog isa} {R : State → Prop}
-    (h : ∀ s', WinMulPost c base P (sv c base s ks) s s' → WP isa rest s' R) {pa : Option (String × Nat)}
+    (h : ∀ s', WinMulPost c base P (sv c base s ks) s s' → WP isa rest s' R) {pa : Option AddFn}
     (hpa : AddOk (winQ c).M size (· ∈ winSlots (winQ c)) (winQ c).S (winQ c).R (winQ c).E (winQ c).D pa)
     (hr : AddReady base (winQ c).M s.mem (winQ c).S pa)
     (hfar : AddFar (winQ c).M (winQ c).S (winX c ++ winW (winQ c)) pa)
@@ -358,15 +358,15 @@ theorem winPowWith_ok (window : Prog isa) (hwindow : WindowOk (winQ c) c.padd wi
     cases h : c.padd with
     | none => trivial
     | some f =>
-      obtain ⟨name, bAt⟩ := f
-      obtain rfl := padd_bAt h
+      obtain ⟨name, bAt, mulf⟩ := f
+      obtain rfl : bAt = c.sl EM := padd_bAt h
       exact hbp
   obtain hfar : AddFar (winQ c).M (winQ c).S (winX c ++ winW (winQ c)) c.padd := by
     cases h : c.padd with
     | none => trivial
     | some f =>
-      obtain ⟨name, bAt⟩ := f
-      obtain rfl := padd_bAt h
+      obtain ⟨name, bAt, mulf⟩ := f
+      obtain rfl : bAt = c.sl EM := padd_bAt h
       intro w hw
       rw [winW_eq] at hw
       exact ⟨apart_append (apart_winX (i := EM) (by decide)) (apart_slW (i := EM) (by decide)) w hw,

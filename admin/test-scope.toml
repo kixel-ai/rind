@@ -56,6 +56,7 @@ argon2 = ['argon2\w*', 'blake2b']
 hpke = ['hpke']
 
 [units]
+"high::hpke::test::post_quantum_public_key_outlives_detached_private_key" = ["mlkem", "curve25519", "sha3"]
 "high::hpke::tests::every_suite_round_trips" = ["aes", "chacha", "hash", "curve25519", "curve448", "p256", "p384", "p521", "mlkem", "sha3"]
 "high::hpke::tests::refuses_malformed_keys" = ["curve448"]
 "high::hpke::tests::derives_from_any_length" = ["curve448"]

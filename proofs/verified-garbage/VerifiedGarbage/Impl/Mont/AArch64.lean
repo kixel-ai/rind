@@ -56,10 +56,46 @@ def ld (t : Reg) (d : Nat) : Instr := .ldr .x t .x0 d
 /-- `[x0 + d] = t`. -/
 def st (t : Reg) (d : Nat) : Instr := .str .x t .x0 d
 
-/-- `r = v`, by `movz` and three `movk`s. -/
+/-- The `movk` of `v`'s halfword `k` into `r`, unless it is zero. -/
+def movkNz (r : Reg) (v : BitVec 64) (k : Nat) : List Instr :=
+  if v.extractLsb' (16 * k) 16 = 0 then [] else [.movk .x r (v.extractLsb' (16 * k) 16) k]
+
+/-- `r = v`, by a `movz` of its lowest halfword that is not zero (its highest
+if there is none) and `movk`s of the others that are not. -/
 def const64 (r : Reg) (v : BitVec 64) : List Instr :=
-  [.movz .x r (v.extractLsb' 0 16) 0, .movk .x r (v.extractLsb' 16 16) 1,
-    .movk .x r (v.extractLsb' 32 16) 2, .movk .x r (v.extractLsb' 48 16) 3]
+  if v.extractLsb' 0 16 ≠ 0 then
+    .movz .x r (v.extractLsb' 0 16) 0 :: (movkNz r v 1 ++ movkNz r v 2 ++ movkNz r v 3)
+  else if v.extractLsb' 16 16 ≠ 0 then
+    .movz .x r (v.extractLsb' 16 16) 1 :: (movkNz r v 2 ++ movkNz r v 3)
+  else if v.extractLsb' 32 16 ≠ 0 then .movz .x r (v.extractLsb' 32 16) 2 :: movkNz r v 3
+  else [.movz .x r (v.extractLsb' 48 16) 3]
+
+/-- Sets halfword `k` of `r` to `v`'s, if it is not all ones. -/
+def movkNo (r : Reg) (v : BitVec 64) (k : Nat) : List Instr :=
+  if (~~~v).extractLsb' (16 * k) 16 = 0 then [] else [.movk .x r (v.extractLsb' (16 * k) 16) k]
+
+/-- `r = v`, by a `movn` of its lowest halfword that is not all ones (its
+highest if there is none) and `movk`s of the others that are not. -/
+def constN (r : Reg) (v : BitVec 64) : List Instr :=
+  if (~~~v).extractLsb' 0 16 ≠ 0 then
+    .movn .x r ((~~~v).extractLsb' 0 16) 0 :: (movkNo r v 1 ++ movkNo r v 2 ++ movkNo r v 3)
+  else if (~~~v).extractLsb' 16 16 ≠ 0 then
+    .movn .x r ((~~~v).extractLsb' 16 16) 1 :: (movkNo r v 2 ++ movkNo r v 3)
+  else if (~~~v).extractLsb' 32 16 ≠ 0 then .movn .x r ((~~~v).extractLsb' 32 16) 2 :: movkNo r v 3
+  else [.movn .x r ((~~~v).extractLsb' 48 16) 3]
+
+/-- `r = v`, by the shorter of `const64` and `constN`. -/
+def constShort (r : Reg) (v : BitVec 64) : List Instr :=
+  if (constN r v).length < (const64 r v).length then constN r v else const64 r v
+
+/-- Word `j` of `x`. -/
+def constWord (x j : Nat) : BitVec 64 := BitVec.ofNat 64 (x >>> (64 * j))
+
+/-- `[x0 + o + 8 j]` = word `j` of `x`, through `x1`, which holds the word
+before it: built only where it differs. -/
+def constStep (o x j : Nat) : List Instr :=
+  (if j ≠ 0 ∧ constWord x j = constWord x (j - 1) then [] else constShort .x1 (constWord x j)) ++
+    [st .x1 (o + 8 * j)]
 
 /-- `x7 = 0`, for the carries. -/
 def zero7 : Instr := .movz .x .x7 0 0
@@ -302,6 +338,25 @@ def prodRow (M : Mod) (ra rb : Reg) (a b i : Nat) : List Instr :=
     if i = 0 ∧ M.n ≤ 4 then rowInit .x0 .x1 ((wins M.n 0).take (M.n + 1)) (bRegs.take M.n)
     else row rb .x1 (prodWins M i) (bWords b 0 M.n)
 
+/-- For a named modulus `2²⁵⁶ - c` of four words (secp256k1's `p`), the two pieces `lo` and `hi` of
+`c = lo + 2³² hi`. -/
+def nearC (M : Mod) : Option (BitVec 16 × BitVec 16) :=
+  match M.fnMod with
+  | some m =>
+    let lo := BitVec.ofNat 16 (2 ^ 256 - m)
+    let hi := BitVec.ofNat 16 ((2 ^ 256 - m) / 2 ^ 32)
+    if M.n = 4 ∧ m + (lo.toNat + 2 ^ 32 * hi.toNat) = 2 ^ 256 then some (lo, hi) else none
+  | none => none
+
+/-- `T += u (2²⁵⁶ - c)` with `u = t₀ m' mod 2⁶⁴`, after which `t₀ = 0`: the low word of `u c` is
+`t₀`, so the words above lose the high word of `u c` and gain `u` at `2²⁵⁶`. -/
+def redNear (lo hi : BitVec 16) : List Reg → List Instr
+  | [w0, w1, w2, w3, w4, w5] =>
+    [.mul .x .x1 w0 .x6, .movz .x .x3 lo 0, .movk .x .x3 hi 2, .umulh .x2 .x1 .x3,
+      .adds .x w4 w4 .x1, .adcs .x w5 w5 .x7, .subs .x w1 w1 .x2, .sbcs .x w2 w2 .x7, .sbcs .x w3 w3 .x7,
+      .sbcs .x w4 w4 .x7, .sbcs .x w5 w5 .x7, .movz .x w0 0 0]
+  | _ => []
+
 /-- Round `i` of `mul o a b`: `T += a_i [b]`, then `T += u m` with
 `u = t₀ m' mod 2⁶⁴`, after which `t₀ = 0`; or, for a friendly modulus,
 `T = ⌊T / 2⁶⁴⌋ + t₀ m'` in the words above `t₀`, and `t₀ = 0`. `[a]` is at
@@ -309,7 +364,9 @@ def prodRow (M : Mod) (ra rb : Reg) (a b i : Nat) : List Instr :=
 def round (M : Mod) (ra rb : Reg) (a b i : Nat) : List Instr :=
   prodRow M ra rb a b i ++
     match M.red with
-    | .general => .mul .x .x1 (win M.n i 0) .x6 :: row .x0 .x1 (wins M.n i) (mWords M.mo 0 M.n)
+    | .general => match nearC M with
+      | some (lo, hi) => redNear lo hi (wins M.n i)
+      | none => .mul .x .x1 (win M.n i 0) .x6 :: row .x0 .x1 (wins M.n i) (mWords M.mo 0 M.n)
     | .friendly ws =>
       row .x0 (win M.n i 0) (wins M.n i).tail (ws.map (fWord (firstGen ws))) ++
         ([.movz .x (win M.n i 0) 0 0] : List Instr)
@@ -323,6 +380,11 @@ def accClear (n : Nat) : List Reg := if n ≤ 4 then (acc n).drop n else acc n
 def mulSetup (M : Mod) (rb : Reg) (b : Nat) : List Instr :=
   zero7 :: loadsR rb (bRegs.take M.n) b ++ mulConst M ++ zeros (accClear M.n)
 
+/-- `[ra + a] [rb + b] R⁻¹ mod m` into the registers `win n n`; the modulus is at `x0 + M.mo`. -/
+def mulRegs (M : Mod) (ra rb : Reg) (a b : Nat) : List Instr :=
+  mulSetup M rb b ++ (List.range M.n).flatMap (round M ra rb a b) ++
+    csubR M ((List.range M.n).map (win M.n M.n)) (win M.n M.n M.n)
+
 /-- `[ro + o] = [ra + a] [rb + b] R⁻¹ mod m` (`o` may be `a` or `b`); the
 modulus is at `x0 + M.mo`. -/
 def mulR (M : Mod) (ra rb ro : Reg) (o a b : Nat) : List Instr :=
@@ -332,6 +394,11 @@ def mulR (M : Mod) (ra rb ro : Reg) (o a b : Nat) : List Instr :=
 
 /-- `[o] = [a] [b] R⁻¹ mod m` (`o` may be `a` or `b`). -/
 def mul (M : Mod) (o a b : Nat) : List Instr := mulR M .x0 .x0 .x0 o a b
+
+/-- `chain` with the operand at `[rn + b]`. -/
+def chainR (rn : Reg) (op op' : Reg → Reg → Reg → Instr) : List Reg → Nat → List Instr
+  | [], _ => []
+  | t :: ts, b => [.ldr .x .x2 rn b, op t t .x2] ++ chainR rn op' op' ts (b + 8)
 
 /-- `ts op= [b]`, word by word through `x2`, with `op` on the first word and
 `op'` on the others (`adds` and `adcs`, `subs` and `sbcs`). -/
@@ -359,5 +426,15 @@ def addMasked (first : Bool) : List Reg → Nat → List Instr
 def sub (M : Mod) (o a b : Nat) : List Instr :=
   zero7 :: loads (low M.n) a ++ chain (.subs .x) (.sbcs .x) (low M.n) b ++
     ([.sbc .x .x17 .x7 .x7] : List Instr) ++ addMasked true (low M.n) M.mo ++ stores (low M.n) o
+
+/-- `[ro] = [ra] + [rb] mod m`, through pointers. -/
+def addR (M : Mod) (ro ra rb : Reg) : List Instr :=
+  zero7 :: loadsR ra (low M.n) 0 ++ chainR rb (.adds .x) (.adcs .x) (low M.n) 0 ++
+    ([.adc .x (top M.n) .x7 .x7] : List Instr) ++ csubR M (low M.n) (top M.n) ++ storesR ro (low M.n) 0
+
+/-- `[ro] = [ra] - [rb] mod m`, through pointers. -/
+def subR (M : Mod) (ro ra rb : Reg) : List Instr :=
+  zero7 :: loadsR ra (low M.n) 0 ++ chainR rb (.subs .x) (.sbcs .x) (low M.n) 0 ++
+    ([.sbc .x .x17 .x7 .x7] : List Instr) ++ addMasked true (low M.n) M.mo ++ storesR ro (low M.n) 0
 
 end VG.Impl.Mont.AArch64

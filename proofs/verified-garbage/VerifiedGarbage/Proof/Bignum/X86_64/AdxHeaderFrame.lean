@@ -23,10 +23,10 @@ theorem clearHigh_ok {s : State} {B : Addr} {Z e : Nat}
       (∀ q < 2, word t.mem B (e+8*q) = 0) ∧ Outside B e 16 s.mem t.mem ∧ Keep [.rax] s t := by
   have nowrap := hs.nowrap
   unfold AdxHeader.clearHigh
-  rw [show ([.mov32 .rax (.imm 0),.store (at_ .r9 0) .rax,.store (at_ .r9 8) .rax] : List Instr) =
-    [.mov32 .rax (.imm 0)] ++ ([.store (at_ .r9 0) .rax] ++ [.store (at_ .r9 8) .rax]) from rfl,
+  rw [show ([.alu32 .xor .rax (.reg .rax),.store (at_ .r9 0) .rax,.store (at_ .r9 8) .rax] : List Instr) =
+    [.alu32 .xor .rax (.reg .rax)] ++ ([.store (at_ .r9 0) .rax] ++ [.store (at_ .r9 8) .rax]) from rfl,
     WP.block_append_iff]
-  refine WP.mono (movZero_ok s .rax) fun a ⟨za,_,_,ka⟩ => ?_
+  refine WP.mono (xorZero_ok s .rax) fun a ⟨za,ka⟩ => ?_
   rw [WP.block_append_iff]
   refine WP.mono (storeAt_ok (hs.congr ka.2.2.2) ((ka.gpr (by decide)).trans hp) (by omega_using [he] : e+0+8 ≤ Z))
     fun b ⟨vb,ob,kb⟩ => ?_

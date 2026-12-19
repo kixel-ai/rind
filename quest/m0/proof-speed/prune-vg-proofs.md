@@ -14,7 +14,7 @@ Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mi
   - Measure every VG root in `admin/import-vg`'s `ROOTS` against `rind`'s existing non-VG `s2n-bignum`/`aws-lc`/`BoringSSL`/`mlkem-native` implementation across its dispatched sizes using `swole`.
   - Drop VG routines whose non-VG alternative ties within noise or loses by <3% across dispatched sizes (per `AGENTS.md`'s amended speed-vs-simplicity rule), removing their `.byte` files under `rind/src/low/{x86_64,aarch64}/vg/`, dispatch branches, and proof axioms; keep clear material winners (>3%, e.g., AVX-512 IFMA curves/RSA, standout ML-KEM-768 / ChaCha20-Poly1305 / AES-GCM / P-256 / P-384 wins).
 - **Sever the raw mirror and prune `proofs/verified-garbage/`:**
-  - Retire `admin/import-vg-models --check` enforcement against VG's full `Artifacts.*` closure (preserving upstream copyright/SPDX attribution in `admin/upstream-licenses.toml` and `proofs/verified-garbage/RIND.md`).
+  - Retire `admin/import-vg-models --check` enforcement against VG's full `Artifacts.*` closure (preserving upstream copyright/SPDX attribution in `admin/upstream-licenses.toml` and `LICENSE`).
   - Update `admin/import-vg-models` to replace barrel `VerifiedGarbage.Artifacts.*` imports in `proofs/Rind/VgAudit/` and [the checked bridges](/proofs/README.md#verified-garbages-models) with direct imports of only the kept routines' own `Verified`/`VerifiedScrubbed` theorems.
   - Inline or extract the tiny shared helpers that currently drag in unrelated algorithm families (`Proof.Blowfish.AArch64.Lanes`, `Proof.Rc4.AArch64.Rows`, `Proof.Sm4Gcm.*`, `Impl.Ecdsa.Rfc6979.AArch64.Fn`'s Brainpool/P-224 tables, `Proof.Ffdh.*`, `Proof.Camellia.*`, `Proof.Rc2.*`), then delete every unreachable file from `proofs/verified-garbage/VerifiedGarbage/`.
   - Update `proofs/README.md`, `docs/audit/overview.md`, `ALGORITHMS.md`, and `benchmarks/verified.toml` to describe the retained subset and its checked bridges. Preserve the binding between checked programs and printed assembly, ISA cosimulation, and the ledger checks against handwritten VG axioms outside the FFI seam and any axioms in `Vg*Ct.lean`.
@@ -22,6 +22,4 @@ Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mi
 
 ## Related
 
-- [Drop con-ron and move nanoda to a weekly Rind-only check](/quest/m0/nightly-green/drop-con-ron-weekly-nanoda.md) - removes external-kernel overhead from VG
 - [Cache per-module kernel-replay verdicts via main-only actions/cache](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) - provides the single unified per-module replay cache covering unchanged VG modules
-- [Simplify x86_64 and aarch64 runtime CPU dispatch to clean monotonic tiers](/quest/m1/simplify-cpu-dispatch.md) - coordinates which VG tiers remain

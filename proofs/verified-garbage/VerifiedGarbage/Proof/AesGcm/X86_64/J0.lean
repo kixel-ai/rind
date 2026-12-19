@@ -171,7 +171,7 @@ theorem initState_okL {H : Block} {iv : List Byte} {m₀ : Mem} {s : State} (h :
       [.mov32 .rax (.mem (at_ .r14 0)), .mov32 .rcx (.mem (at_ .r14 4)), .mov32 .rdx (.mem (at_ .r14 8)),
         .mov32 .rsi (.mem (at_ .r14 12)), .bswap32 .rsi, .alu32 .add .rsi (imm 1), .bswap32 .rsi] ++
       [.store32 (at_ .r14 48) .rax, .store32 (at_ .r14 52) .rcx, .store32 (at_ .r14 56) .rdx,
-        .store32 (at_ .r14 60) .rsi, .mov32 .rax (imm 0), .store (at_ .r14 16) .rax, .store (at_ .r14 24) .rax] := rfl
+        .store32 (at_ .r14 60) .rsi, .alu32 .xor .rax (.reg .rax), .store (at_ .r14 16) .rax, .store (at_ .r14 24) .rax] := rfl
   obtain ⟨s₁, run₁, ax, cx, dx, si, hg₁, hm₁, hrd₁, hwr₁⟩ : ∃ s₁, runBlock isa
       [.mov32 .rax (.mem (at_ .r14 0)), .mov32 .rcx (.mem (at_ .r14 4)), .mov32 .rdx (.mem (at_ .r14 8)),
         .mov32 .rsi (.mem (at_ .r14 12)), .bswap32 .rsi, .alu32 .add .rsi (imm 1), .bswap32 .rsi] s = some s₁ ∧
@@ -191,7 +191,7 @@ theorem initState_okL {H : Block} {iv : List Byte} {m₀ : Mem} {s : State} (h :
   obtain h14' : s₁.gpr .r14 = St := by rw [hg₁ _ (by decide) (by decide) (by decide) (by decide), h14]
   obtain ⟨s', run, hm, hg, hrd, hwr⟩ : ∃ s', runBlock isa
       [.store32 (at_ .r14 48) .rax, .store32 (at_ .r14 52) .rcx, .store32 (at_ .r14 56) .rdx,
-        .store32 (at_ .r14 60) .rsi, .mov32 .rax (imm 0), .store (at_ .r14 16) .rax, .store (at_ .r14 24) .rax] s₁ =
+        .store32 (at_ .r14 60) .rsi, .alu32 .xor .rax (.reg .rax), .store (at_ .r14 16) .rax, .store (at_ .r14 24) .rax] s₁ =
         some s' ∧
       s'.mem = ((store4 s.mem (St + BitVec.ofNat 64 48) (s.mem.readW St 32) (s.mem.readW (St + BitVec.ofNat 64 4) 32)
         (s.mem.readW (St + BitVec.ofNat 64 8) 32) (byteRev32 (byteRev32 w + 1))).writeW (St + BitVec.ofNat 64 16)
@@ -199,12 +199,12 @@ theorem initState_okL {H : Block} {iv : List Byte} {m₀ : Mem} {s : State} (h :
       (∀ r, r ≠ .rax → r ≠ .rcx → r ≠ .rdx → r ≠ .rsi → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
     rw [← hwr₁] at w₀ w₁ w₂ w₃ z₀ z₁
     refine ⟨_, by xrun [h14', w₀, w₁, w₂, w₃, z₀, z₁], ?_, ?_, ?_, ?_⟩
-    · simp only [mem_setReg, gpr_setReg, ite_true, ite_false, reduceCtorEq, ww32, store4, ax, cx, dx, si, hm₁,
+    · simp only [mem_setReg, mem_arithFlags, gpr_setReg, gpr_arithFlags, ite_true, ite_false, reduceCtorEq, ww32, store4, ax, cx, dx, si, hm₁,
         add_ofNat_assoc]
       rfl
-    · intro r a b c d; simp [gpr_setReg, a, b, c, d, hg₁]
-    · simp [rd_setReg, hrd₁]
-    · simp [wr_setReg, hwr₁]
+    · intro r a b c d; simp [gpr_setReg, gpr_arithFlags, a, b, c, d, hg₁]
+    · simp [rd_setReg, rd_arithFlags, hrd₁]
+    · simp [wr_setReg, wr_arithFlags, hwr₁]
   rw [split]
   refine WP.block_append (WP.of_runBlock ⟨s₁, run₁, WP.of_runBlock ⟨s', run, ?_⟩⟩)
   obtain f₄ := Cmac.frame_store4 (m := s.mem) (St + BitVec.ofNat 64 48) (s.mem.readW St 32)
@@ -304,17 +304,17 @@ theorem j0hash_okL {H : Block} {Np : Addr} {n : Nat} {s : State} (h : J0In Ctx S
   obtain z₀ := he.perm.stW (show 0 + 8 ≤ 80 by decide)
   obtain z₁ := he.perm.stW (show 8 + 8 ≤ 80 by decide)
   obtain wa := he.perm.wW (show 216 + 8 ≤ N from (Lay.leN hN)) L.nlt
-  obtain ⟨s₁, run₁, hm₁, hbx₁, hg₁, hrd₁, hwr₁⟩ : ∃ s₁, runBlock isa [.mov32 .rax (imm 0), .store (at_ .r14 0) .rax,
-      .store (at_ .r14 8) .rax, .store (at_ .r15 auxO) .rbp, .mov32 .rbx (imm 0)] s = some s₁ ∧
+  obtain ⟨s₁, run₁, hm₁, hbx₁, hg₁, hrd₁, hwr₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .rax (.reg .rax), .store (at_ .r14 0) .rax,
+      .store (at_ .r14 8) .rax, .store (at_ .r15 auxO) .rbp, .alu32 .xor .rbx (.reg .rbx)] s = some s₁ ∧
       s₁.mem = ((s.mem.writeW (St + BitVec.ofNat 64 0) (0 : BitVec 64)).writeW
         (St + BitVec.ofNat 64 0 + BitVec.ofNat 64 8) (0 : BitVec 64)).writeW (W + BitVec.ofNat 64 216)
         (BitVec.ofNat 64 n) ∧
       s₁.gpr .rbx = BitVec.ofNat 64 0 ∧ (∀ r, r ≠ .rax → r ≠ .rbx → s₁.gpr r = s.gpr r) ∧
       s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     refine ⟨_, by xrun [h14, h15, z₀, z₁, wa], ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [mem_setReg, gpr_setReg, ite_true, ite_false, reduceCtorEq, h.rbp, add_ofNat_assoc]; rfl
-    · simp [gpr_setReg]
-    · intro r a b; simp [gpr_setReg, a, b]
+    · simp only [mem_setReg, mem_arithFlags, gpr_setReg, gpr_arithFlags, ite_true, ite_false, reduceCtorEq, h.rbp, add_ofNat_assoc]; rfl
+    · simp [gpr_setReg, gpr_arithFlags]
+    · intro r a b; simp [gpr_setReg, gpr_arithFlags, a, b]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   obtain he₁ : Env Ctx St W SP s₁ N := he.keep (fun r hr => by
@@ -362,14 +362,14 @@ theorem j0hash_okL {H : Block} {Np : Addr} {n : Nat} {s : State} (h : J0In Ctx S
       fa.readW (r := ⟨W + BitVec.ofNat 64 216, 8⟩) (Region.contains_self _ _) (aux_absFrame L hN G.fit) (by decide),
       hm₁, Mem.readW_writeW_self64]
   obtain ra₄ := he₄.perm.wR (show 216 + 8 ≤ N from (Lay.leN hN)) L.nlt
-  obtain ⟨s₅, run₅, hbx₅, hbp₅, hg₅, hm₅, hrd₅, hwr₅⟩ : ∃ s₅, runBlock isa [.mov32 .rbx (imm 0),
+  obtain ⟨s₅, run₅, hbx₅, hbp₅, hg₅, hm₅, hrd₅, hwr₅⟩ : ∃ s₅, runBlock isa [.alu32 .xor .rbx (.reg .rbx),
       .mov .rbp (.mem (at_ .r15 auxO))] s₄ = some s₅ ∧
       s₅.gpr .rbx = BitVec.ofNat 64 0 ∧ s₅.gpr .rbp = BitVec.ofNat 64 n ∧
       (∀ r, r ≠ .rbx → r ≠ .rbp → s₅.gpr r = s₄.gpr r) ∧ s₅.mem = s₄.mem ∧ s₅.rd = s₄.rd ∧ s₅.wr = s₄.wr := by
     refine ⟨_, by xrun [he₄.r15, ra₄], ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [gpr_setReg]
-    · simp [gpr_setReg, hn₄]
-    · intro r a b; simp [gpr_setReg, a, b]
+    · simp [gpr_setReg, gpr_arithFlags]
+    · simp [gpr_setReg, gpr_arithFlags, hn₄]
+    · intro r a b; simp [gpr_setReg, gpr_arithFlags, a, b]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨s₅, run₅, ?_⟩)
   obtain he₅ : Env Ctx St W SP s₅ N := he₄.keep (fun r hr => by

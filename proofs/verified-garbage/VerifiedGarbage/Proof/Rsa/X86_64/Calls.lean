@@ -2,8 +2,9 @@ module
 
 public import VerifiedGarbage.Proof.Rsa.X86_64.InvLaw
 public import VerifiedGarbage.Proof.Bignum.X86_64.CrtContract
-public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineSig
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
 public import VerifiedGarbage.Proof.Bignum.X86_64.PcCode
+import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Rsa.X86_64.CallMont
 import VerifiedGarbage.Proof.Bignum.Amm52
 import VerifiedGarbage.Proof.Bignum.X86_64.PcCT
@@ -123,15 +124,23 @@ theorem pc_patch (s b : State) (hv : Mem) (u : Nat → BitVec 64) (hs : pcContra
   rw [patch_mem, wordsAt_overlay fun i hi => hm i (by omega_using [hi])]
   exact hp
 
-theorem crtP_patch (s b : State) (hv : Mem) (u : Nat → BitVec 64) (hs : crtContractP.pre s)
-    (hc : Clear (hole (s.gpr .rsp)) s) (hp : crtContractP.post s b) :
-    crtContractP.post s (b.patch (hole (s.gpr .rsp)) hv u) := by
+theorem crtP_patchR {H : Region} (s b : State) (hv : Mem) (u : Nat → BitVec 64) (hs : crtContractP.pre s)
+    (hc : Clear H s) (hp : crtContractP.post s b) :
+    crtContractP.post s (b.patch H hv u) := by
   have hn : (s.gpr .rdi).toNat + (s.gpr .rsi).toNat ≤ 2 ^ 64 := hs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨-, -, hwr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hl, -⟩ := hs
   have hm := Clear.miss_wr hc (by rw [hwr]; simp) hn (Nat.le_of_eq hl.symm)
   simp only [crtContractP, crtContract, State.patch_gpr] at hp ⊢
   rw [patch_mem, written_overlay hm]
   exact hp
+
+theorem crtP_patch (s b : State) (hv : Mem) (u : Nat → BitVec 64) (hs : crtContractP.pre s)
+    (hc : Clear (hole (s.gpr .rsp)) s) (hp : crtContractP.post s b) :
+    crtContractP.post s (b.patch (hole (s.gpr .rsp)) hv u) := crtP_patchR s b hv u hs hc hp
+
+theorem crtP_patchN (s b : State) (hv : Mem) (u : Nat → BitVec 64) (hs : crtContractP.pre s)
+    (hc : Clear (holeN (s.gpr .rsp) 2) s) (hp : crtContractP.post s b) :
+    crtContractP.post s (b.patch (holeN (s.gpr .rsp) 2) hv u) := crtP_patchR s b hv u hs hc hp
 
 end VG.Proof.Bignum.X86_64
 
@@ -183,5 +192,35 @@ theorem crtP_call_ct {c : Prog isa} (hc : c.InlineOk = true)
     (hct : ConstantTime isa crtContractP.pre crtContractP.pub c.inline) :
     ConstantTime isa crtContractP.clear.pre crtContractP.pub c :=
   ct_of_inline hc (fun s h => let ⟨t, s', e, _⟩ := hcor s h; ⟨t, s', e⟩) (fun _ _ h => h.1.1 .rsp (by simp)) hct
+
+/-- For a caller that keeps the buffers off two return addresses. -/
+theorem clear_of_clearN {s : State} (h : Clear (holeN (s.gpr .rsp) 2) s) : Clear (hole (s.gpr .rsp)) s :=
+  fun r hr => (h r hr).sub_right (by
+    rw [show hole (s.gpr .rsp) = ⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩ from rfl]
+    exact Offset.sub_below (s.gpr .rsp) (a := 8) (n := 8) (b := 16) (m := 16) (by decide) (by decide))
+
+theorem crtP_call_ok2 {c : Prog isa} (hc : c.InlineOk = true)
+    (hcor : ∀ s, crtContractP.pre s → ∃ t s', Exec isa c.inline s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s') :
+    ∀ s, (crtContractP.clearN 2).pre s → ∃ t s', Exec isa c s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s' :=
+  fun s h => crtP_call_ok hc hcor s ⟨h.1, clear_of_clearN h.2⟩
+
+theorem crtP_call_ct2 {c : Prog isa} (hc : c.InlineOk = true)
+    (hcor : ∀ s, crtContractP.pre s → ∃ t s', Exec isa c.inline s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s')
+    (hct : ConstantTime isa crtContractP.pre crtContractP.pub c.inline) :
+    ConstantTime isa (crtContractP.clearN 2).pre crtContractP.pub c :=
+  fun _ _ _ _ _ _ h₁ h₂ => crtP_call_ct hc hcor hct _ _ _ _ _ _ ⟨h₁.1, clear_of_clearN h₁.2⟩
+    ⟨h₂.1, clear_of_clearN h₂.2⟩
+
+theorem crtP_callN_ok {c : Prog isa} (hc : c.InlineOkN 2 = true)
+    (hcor : ∀ s, crtContractP.pre s → ∃ t s', Exec isa c.inlineAll s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s') :
+    ∀ s, (crtContractP.clearN 2).pre s → ∃ t s', Exec isa c s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s' :=
+  ok_of_inlineAll hc (by decide) hcor crtP_patchN
+
+theorem crtP_callN_ct {c : Prog isa} (hc : c.InlineOkN 2 = true)
+    (hcor : ∀ s, crtContractP.pre s → ∃ t s', Exec isa c.inlineAll s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s')
+    (hct : ConstantTime isa crtContractP.pre crtContractP.pub c.inlineAll) :
+    ConstantTime isa (crtContractP.clearN 2).pre crtContractP.pub c :=
+  ct_of_inlineAll hc (by decide) (fun s h => let ⟨t, s', e, _⟩ := hcor s h; ⟨t, s', e⟩)
+    (fun _ _ h => h.1.1 .rsp (by simp)) hct
 
 end VG.Proof.Rsa.X86_64

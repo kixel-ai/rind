@@ -3,7 +3,7 @@ module
 public import VerifiedGarbage.Impl.P256.Booth
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.CombMixed
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.CombOut
-import VerifiedGarbage.Proof.Weierstrass.AArch64.P256Literals
+public import VerifiedGarbage.Proof.Weierstrass.AArch64.P256Literals
 import VerifiedGarbage.Proof.EcKey.AArch64.Lit
 import VerifiedGarbage.Proof.Ecdsa.AArch64.Lit
 import VerifiedGarbage.Proof.Ed25519.AArch64.RowAcc

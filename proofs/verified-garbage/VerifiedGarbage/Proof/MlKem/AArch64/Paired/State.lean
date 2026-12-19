@@ -49,6 +49,24 @@ theorem tailWords_ok {s : State} {p : Addr} {a b k : Nat}
       h6.mem,h5.mem,h4.mem,h3.mem,h2.mem,h1.mem,setLane_pair_hi]
     rfl
 
+/-- `tailWords` from the indices in `x9` and `x10`. -/
+theorem tailCallWords_ok {s : State} {p : Addr} {a b : BitVec 16}
+    (hp : s.gpr .x19 = p) (ha : s.gpr .x9=a.setWidth 64) (hb : s.gpr .x10=b.setWidth 64)
+    (hw : InRegions s.wr (p+64) 16) :
+    WP isa (.block ([.movk .x .x9 31 1,.movk .x .x10 31 1,
+      .vop (.dup .d2 .v0 .x9),.vop (.ins .d2 .v0 1 .x10),.strq .v0 .x19 64] : List Instr)) s fun t =>
+      RegKeep [.x9,.x10] s t ∧ t.mem = s.mem.write (p+64) 16 (ofVDwords (suffix a) (suffix b)) := by
+  refine wp_movk1 fun s2 h2 e2 => wp_movk1 fun s4 h4 e4 => ?_
+  refine wp_vop (d := .v0) rfl fun s5 h5 => wp_vop (d := .v0) rfl fun s6 h6 => ?_
+  refine wp_strq (a := p+64) (by decide)
+    (by rw [h6.gpr,h5.gpr,h4.get .x19,h2.get .x19,hp]; rfl)
+    (by rw [h6.wr,h5.wr,h4.wr,h2.wr]; exact hw) fun t h7 => WP.block_nil_iff.mpr ⟨?_,?_⟩
+  · exact (((((RegKeep.only h2).trans (RegKeep.only h4)).trans
+      (RegKeep.vupd h5)).trans (RegKeep.vupd h6)).trans (RegKeep.vmem h7)) |>.mono (by simp)
+  · rw [h7.mem,h6.v,h5.v,h5.gpr,e4,h2.get .x10,h4.get .x9,e2,ha,hb,
+      h6.mem,h5.mem,h4.mem,h2.mem,setLane_pair_hi]
+    rfl
+
 end VG.Proof.MlKem.AArch64.Paired
 end
 

@@ -29,7 +29,7 @@ if fewer (`body4`), as `vg_chacha20_xor` does on x86 (32-bit):
   goes through `xmm15`: its rotations by 16 and 8 bits are `pshufb` with the
   controls the prologue stores in `buf[272, 304)` (`masks`), which nothing
   else writes, loaded into `xmm15`; those by 12 and 7 two shifts and a `por`.
-  The ten double rounds are unrolled.
+  The ten double rounds are a loop, counted in `rax`.
 * At the end, each row of the four states is loaded, the input states are
   added (their rows broadcast again from `state`, through `xmm4` and
   `xmm5`, and the counters reloaded from `buf[256, 272)`), the four
@@ -58,7 +58,7 @@ constant or a count, so only the pointers and the length can affect timing.
 namespace VG.Impl.ChaCha20.X86_64.Ssse3
 
 open VG.X86_64
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 
 /-- `op dst, src` on XMM registers. -/
 def xb (op : XBinOp) (d r : XReg) : Instr := .xop (.bin op d r)
@@ -155,16 +155,11 @@ def doubleRound4 : Prog isa :=
   .seq (quarter4 0) <| .seq (quarter4 1) <| .seq (quarter4 2) <| .seq (quarter4 3) <|
   .seq (quarter4 4) <| .seq (quarter4 5) <| .seq (quarter4 6) (quarter4 7)
 
-/-- `n` double rounds on each of the four states. -/
-def rounds4 : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (rounds4 n) doubleRound4
-
 /-- The rounds: the cached words loaded, ten double rounds, and the cached
 words stored back. -/
 def rounds10 : Prog isa :=
   .seq (.block (cached.map fun p => ld p.2 p.1))
-  (.seq (rounds4 10) (.block (cached.map fun p => st p.1 p.2)))
+  (.seq (tenTimes doubleRound4) (.block (cached.map fun p => st p.1 p.2)))
 
 /-! ## The setup -/
 

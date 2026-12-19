@@ -295,6 +295,167 @@ theorem storeEntry_ok {K : WinCfg} {size : Nat} (hL : WinLay K size) {base : Add
         fun u ⟨e1, e2, e3, k, U⟩ => ⟨by rw [e1, mt], by rw [e2, mt], by rw [e3, mt], kt'.trans k,
           by rw [← mt]; exact U⟩
 
+/-- The end of an entry of the table, with `[m + 1]P` in `D`: `E = D`, and `D`
+into entry `m + 1`. -/
+theorem buildTail_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : WinLay K size) {P : Point C}
+    {s₀ : State} {m : Nat} (h1 : 1 ≤ m) (h7 : m ≤ 7) {s : State} (hI : BuildInvE K C base size P s₀ m s)
+    {s₂ : State} (hs₂ : Scr s₂ base size) (b₂ : s₂.gpr .rbx = BitVec.ofNat 64 (7 - m))
+    (K₂ : KeepRegs (powClob K.M.n) s s₂) {W₂ : List (Nat × Nat)} (U₂ : Unch base W₂ s.mem s₂.mem)
+    (L2 : ∀ w ∈ W₂, w = (K.M.tmp, 8 * K.M.n) ∨ ∃ y ∈ winOther K, w = (y, 8 * K.M.n))
+    (dlt : ∀ x ∈ [K.D.x, K.D.y, K.D.z], wordsVal s₂.mem base x K.M.n < C.p)
+    (dRep : Rep C (tmv C K.M.n base s₂ K.D.x) (tmv C K.M.n base s₂ K.D.y) (tmv C K.M.n base s₂ K.D.z)
+      (mul (m + 1) P)) :
+    WP isa (.seq (.block (copyPt K.M.n K.E K.D)) (.seq (WinCfg.storeEntry K 6) (.block [.alu .test .rbx (.reg .rbx)]))) s₂
+      fun s' => BuildInvE K C base size P s₀ (m + 1) s' ∧ s'.zf = some (decide (8 - (m + 1) = 0)) := by
+  have hn := hI.inv.scr.nowrap
+  -- `E = D`.
+  obtain eO : ∀ y ∈ [K.E.x, K.E.y, K.E.z, K.D.x, K.D.y, K.D.z], y ∈ winOther K := by
+    intro y hy; simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
+    rcases hy with rfl | rfl | rfl | rfl | rfl | rfl <;> win_mem
+  obtain ⟨-, -, -, -, exy, exz, eyz, hED, -, -⟩ := hL.other_ne
+  obtain hEd : ∀ x ∈ [K.E.x, K.E.y, K.E.z], x ∉ [K.D.x, K.D.y, K.D.z] := by
+    intro x hx hd
+    refine hED x hx (List.mem_cons_of_mem _ ?_)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl | rfl <;> simp [rcbW]
+  refine WP.seq (WP.mono (copyPt_ok hs₂ (o := K.E) (a := K.D) (n := K.M.n)
+    (fun x hx => hL.lay.le x (winOther_mem (eO x hx)))
+    (fun x hx y hy hxy => hL.apart₂ (winOther_ws K x (eO x (List.mem_append_left [K.D.x, K.D.y, K.D.z] hx)))
+      (winOther_ws K y (eO y hy)) hxy) hEd ⟨exy, exz, eyz⟩) fun s₃ ⟨e1, e2, e3, k₃, U₃⟩ => ?_)
+  obtain hs₃ := hs₂.of_keepRegs k₃ (by decide)
+  obtain x₃ : s₃.gpr .rbx = BitVec.ofNat 64 (7 - m) := by
+    rw [k₃.gpr _ (by decide), b₂]
+  -- `D` into entry `m + 1`.
+  refine WP.seq (WP.mono (storeEntry_ok hL (i := 7 - m) 6 (by omega_using [h1, h7]) (Nat.le_refl _) hs₃ x₃)
+    fun s₄ ⟨f1, f2, f3, k₄, U₄⟩ => ?_)
+  rw [show 8 - (7 - m) = m + 1 by omega_using [h1, h7]] at f1 f2 f3 U₄
+  obtain hs₄ := hs₃.of_keepRegs k₄ (by decide)
+  obtain x₄ : s₄.gpr .rbx = BitVec.ofNat 64 (7 - m) := by rw [k₄.gpr _ (by decide), x₃]
+  refine WP.mono (testRbx_ok s₄ (j := 7 - m) (by omega_using [h1, h7]) x₄) fun s₅ ⟨z₅, k₅⟩ => ?_
+  have m₅ : s₅.mem = s₄.mem := k₅.2.1
+  obtain b64 : ∀ x ∈ winSlots K, x + 8 * K.M.n ≤ 2 ^ 64 := fun x hx => by
+    have := hL.lay.le x hx; omega_using [this, hn]
+  obtain sT := tblPt_slots K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7])
+  -- `D` is kept by the copy into `E`, and `E` by the store.
+  obtain dE : ∀ x ∈ [K.D.x, K.D.y, K.D.z], wordsVal s₃.mem base x K.M.n = wordsVal s₂.mem base x K.M.n := by
+    intro x hx
+    refine U₃.wordsVal (fun w hw => ?_) (b64 x (winOther_mem (eO x (List.mem_append_right [K.E.x, K.E.y, K.E.z] hx))))
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    obtain hxE : ∀ y ∈ [K.E.x, K.E.y, K.E.z], x ≠ y := fun y hy hxy => hEd y hy (hxy ▸ hx)
+    rcases hw with rfl | rfl | rfl <;> dsimp only <;>
+      exact hL.apart₂ (winOther_ws K x (eO x (List.mem_append_right [K.E.x, K.E.y, K.E.z] hx)))
+        (winOther_ws K _ (eO _ (by simp))) (hxE _ (by simp))
+  obtain tE : ∀ x ∈ [K.E.x, K.E.y, K.E.z], wordsVal s₄.mem base x K.M.n = wordsVal s₃.mem base x K.M.n := by
+    intro x hx
+    refine U₄.wordsVal (fun w hw => ?_) (b64 x (winOther_mem (eO x (List.mem_append_left [K.D.x, K.D.y, K.D.z] hx))))
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    obtain hxo : x ∈ winRo K ++ winOther K := List.mem_append_right _ (eO x (List.mem_append_left [K.D.x, K.D.y, K.D.z] hx))
+    rcases hw with rfl | rfl | rfl <;> dsimp only
+    · obtain ⟨i, hi, e, -, -⟩ := tblPt_mem K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7]) _ (by simp : (K.tblPt (m + 1)).x ∈ _)
+      rw [e]; exact hL.tbl_apart hxo hi
+    · obtain ⟨i, hi, e, -, -⟩ := tblPt_mem K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7]) _ (by simp : (K.tblPt (m + 1)).y ∈ _)
+      rw [e]; exact hL.tbl_apart hxo hi
+    · obtain ⟨i, hi, e, -, -⟩ := tblPt_mem K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7]) _ (by simp : (K.tblPt (m + 1)).z ∈ _)
+      rw [e]; exact hL.tbl_apart hxo hi
+  obtain vEx : wordsVal s₅.mem base K.E.x K.M.n = wordsVal s₂.mem base K.D.x K.M.n := by
+    rw [m₅, tE _ (by simp), e1]
+  obtain vEy : wordsVal s₅.mem base K.E.y K.M.n = wordsVal s₂.mem base K.D.y K.M.n := by
+    rw [m₅, tE _ (by simp), e2]
+  obtain vEz : wordsVal s₅.mem base K.E.z K.M.n = wordsVal s₂.mem base K.D.z K.M.n := by
+    rw [m₅, tE _ (by simp), e3]
+  obtain vTx : wordsVal s₅.mem base (K.tblPt (m + 1)).x K.M.n = wordsVal s₂.mem base K.D.x K.M.n := by
+    rw [m₅, f1, dE _ (by simp)]
+  obtain vTy : wordsVal s₅.mem base (K.tblPt (m + 1)).y K.M.n = wordsVal s₂.mem base K.D.y K.M.n := by
+    rw [m₅, f2, dE _ (by simp)]
+  obtain vTz : wordsVal s₅.mem base (K.tblPt (m + 1)).z K.M.n = wordsVal s₂.mem base K.D.z K.M.n := by
+    rw [m₅, f3, dE _ (by simp)]
+  -- What the step writes: the addition's slots and temporary area, `E` and the entry.
+  obtain UU := U₂.trans (U₃.trans U₄)
+  obtain L3 : ∀ w ∈ [(K.E.x, 8 * K.M.n), (K.E.y, 8 * K.M.n), (K.E.z, 8 * K.M.n)],
+      ∃ y ∈ winOther K, w = (y, 8 * K.M.n) := by
+    intro w hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl | rfl
+    · exact ⟨_, by win_mem, rfl⟩
+    · exact ⟨_, by win_mem, rfl⟩
+    · exact ⟨_, by win_mem, rfl⟩
+  obtain L4 : ∀ w ∈ [((K.tblPt (m + 1)).x, 8 * K.M.n), ((K.tblPt (m + 1)).y, 8 * K.M.n),
+      ((K.tblPt (m + 1)).z, 8 * K.M.n)], ∃ y ∈ [(K.tblPt (m + 1)).x, (K.tblPt (m + 1)).y,
+        (K.tblPt (m + 1)).z], w = (y, 8 * K.M.n) := by
+    intro w hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl | rfl
+    · exact ⟨_, by simp, rfl⟩
+    · exact ⟨_, by simp, rfl⟩
+    · exact ⟨_, by simp, rfl⟩
+  obtain split : ∀ {Q : Nat × Nat → Prop}, (w : Nat × Nat) →
+      w ∈ W₂ ++
+        ([(K.E.x, 8 * K.M.n), (K.E.y, 8 * K.M.n), (K.E.z, 8 * K.M.n)] ++
+          [((K.tblPt (m + 1)).x, 8 * K.M.n), ((K.tblPt (m + 1)).y, 8 * K.M.n),
+            ((K.tblPt (m + 1)).z, 8 * K.M.n)]) →
+      Q (K.M.tmp, 8 * K.M.n) → (∀ y ∈ winOther K, Q (y, 8 * K.M.n)) →
+      (∀ y ∈ [(K.tblPt (m + 1)).x, (K.tblPt (m + 1)).y, (K.tblPt (m + 1)).z], Q (y, 8 * K.M.n)) → Q w := by
+    intro Q w hw qt qo qT
+    rcases List.mem_append.mp hw with h | h
+    · rcases L2 w h with rfl | ⟨y, hy, rfl⟩
+      · exact qt
+      · exact qo y hy
+    · rcases List.mem_append.mp h with h | h
+      · obtain ⟨y, hy, rfl⟩ := L3 w h; exact qo y hy
+      · obtain ⟨y, hy, rfl⟩ := L4 w h; exact qT y hy
+  obtain U : Unch base (winW K) s.mem s₅.mem := by
+    rw [m₅]
+    refine UU.mono fun w hw => split w hw (by simp [winW])
+      (fun y hy => by simp only [winW, List.mem_append, List.mem_map]; exact Or.inl ⟨y, winOther_ws K y hy, rfl⟩)
+      (fun y hy => by simp only [winW, List.mem_append, List.mem_map]; exact Or.inl ⟨y, (sT y hy).2, rfl⟩)
+  obtain keep : KeepRegs (powClob K.M.n) s s₅ := by
+    obtain c1 : ∀ r ∈ [Reg.rax], r ∈ powClob K.M.n := by intro r hr; simp at hr; subst hr; simp [powClob, clob]
+    exact K₂.trans ((k₃.mono c1).trans ((k₄.mono c1).trans ((Keeps.regs k₅).mono fun r hr => by simp at hr)))
+  refine ⟨⟨⟨hs₄.of_keeps k₅ (by decide), hI.inv.keep.trans keep,
+    (hI.inv.unch.trans U).mono fun w hw => by rcases List.mem_append.mp hw with h | h <;> exact h,
+    hI.inv.mod.unch U (winW_mo hL hI.inv.mod) hn, fun j hj1 hjm => ?_⟩, ?_, ?_, ?_⟩, ?_⟩
+  · rcases Nat.lt_or_ge j (m + 1) with hj | hj
+    · -- An entry built before keeps its numbers.
+      obtain Tj := hI.inv.tbl j hj1 (by omega_using [h1, h7, hj1, hjm, hj])
+      obtain sj := tblPt_slots K (m := j) hj1 (by omega_using [h1, h7, hj1, hjm, hj])
+      obtain e : ∀ x ∈ [(K.tblPt j).x, (K.tblPt j).y, (K.tblPt j).z],
+          wordsVal s₅.mem base x K.M.n = wordsVal s.mem base x K.M.n := by
+        intro x hx
+        rw [m₅]
+        obtain ⟨i, hi, hxi, -, -⟩ := tblPt_mem K hj1 (by omega_using [h1, h7, hj1, hjm, hj]) x hx
+        refine UU.wordsVal (fun w hw => split (Q := fun w =>
+            x + 8 * K.M.n ≤ w.1 ∨ w.1 + w.2 ≤ x) w hw
+          (by rw [hxi]; exact hL.lay.tmp _ (by
+            simp only [winSlots, List.mem_append]; exact Or.inr (winTbl_mem K hi)))
+          (fun y hy => by rw [hxi]; exact (hL.tbl_apart (List.mem_append_right _ hy) hi).symm)
+          (fun y hy => tbl_apart_entry (K := K) hj1 (by omega_using [h1, h7, hj1, hjm, hj]) (by omega_using [h1, h7, hj1, hjm, hj]) (by omega_using [h1, h7, hj1, hjm, hj]) (by omega_using [h1, h7, hj1, hjm, hj]) x hx
+            y hy)) (b64 _ (sj _ hx).1)
+      refine ⟨fun x hx => by rw [e x hx]; exact Tj.1 x hx, ?_⟩
+      obtain ex : ∀ x ∈ [(K.tblPt j).x, (K.tblPt j).y, (K.tblPt j).z],
+          tmv C K.M.n base s₅ x = tmv C K.M.n base s x := fun x hx => by
+        show toM _ _ _ = toM _ _ _; rw [e x hx]
+      rw [ex _ (by simp), ex _ (by simp), ex _ (by simp)]
+      exact Tj.2
+    · obtain rfl : j = m + 1 := by omega_using [hjm, hj]
+      refine ⟨fun x hx => ?_, ?_⟩
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+        rcases hx with rfl | rfl | rfl
+        · rw [vTx]; exact dlt _ (by simp)
+        · rw [vTy]; exact dlt _ (by simp)
+        · rw [vTz]; exact dlt _ (by simp)
+      · show Rep C (toM _ _ _) (toM _ _ _) (toM _ _ _) _
+        rw [vTx, vTy, vTz]; exact dRep
+  · intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl
+    · rw [vEx]; exact dlt _ (by simp)
+    · rw [vEy]; exact dlt _ (by simp)
+    · rw [vEz]; exact dlt _ (by simp)
+  · show Rep C (toM _ _ _) (toM _ _ _) (toM _ _ _) _
+    rw [vEx, vEy, vEz]; exact dRep
+  · rw [k₅.1 _ (by decide), x₄]; congr 1; omega_using [h1, h7]
+  · rw [z₅]; congr 1; simp only [decide_eq_decide]; omega_using [h1, h7]
+
 /-- An entry of the table: `D = E + P` (`[m + 1]P`), `E = D`, and `D` into
 entry `m + 1`. -/
 theorem buildStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
@@ -368,172 +529,171 @@ theorem buildStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL :
     obtain hR := hC.add3 hM3 (hC.onCurve_mul hP m) (hC.onCurve_mul hP 1) hE hPr hS.symm
     rw [hC.add_mul_mul hP] at hR
     exact hR
-  obtain hs₂ := k₂.scr hs₁
-  have U₂ := k₂.unch
-  -- `E = D`.
-  obtain eO : ∀ y ∈ [K.E.x, K.E.y, K.E.z, K.D.x, K.D.y, K.D.z], y ∈ winOther K := by
-    intro y hy; simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-    rcases hy with rfl | rfl | rfl | rfl | rfl | rfl <;> win_mem
-  obtain ⟨-, -, -, -, exy, exz, eyz, hED, -, -⟩ := hL.other_ne
-  obtain hEd : ∀ x ∈ [K.E.x, K.E.y, K.E.z], x ∉ [K.D.x, K.D.y, K.D.z] := by
-    intro x hx hd
-    refine hED x hx (List.mem_cons_of_mem _ ?_)
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
-    rcases hd with rfl | rfl | rfl <;> simp [rcbW]
-  refine WP.seq (WP.mono (copyPt_ok hs₂ (o := K.E) (a := K.D) (n := K.M.n)
-    (fun x hx => hL.lay.le x (winOther_mem (eO x hx)))
-    (fun x hx y hy hxy => hL.apart₂ (winOther_ws K x (eO x (List.mem_append_left [K.D.x, K.D.y, K.D.z] hx)))
-      (winOther_ws K y (eO y hy)) hxy) hEd ⟨exy, exz, eyz⟩) fun s₃ ⟨e1, e2, e3, k₃, U₃⟩ => ?_)
-  obtain hs₃ := hs₂.of_keepRegs k₃ (by decide)
-  obtain x₃ : s₃.gpr .rbx = BitVec.ofNat 64 (7 - m) := by
-    rw [k₃.gpr _ (by decide), k₂.gpr _ (rbx_not_clob _), x₁]; congr 1; omega_using [h1, h7]
-  -- `D` into entry `m + 1`.
-  refine WP.seq (WP.mono (storeEntry_ok hL (i := 7 - m) 6 (by omega_using [h1, h7]) (Nat.le_refl _) hs₃ x₃)
-    fun s₄ ⟨f1, f2, f3, k₄, U₄⟩ => ?_)
-  rw [show 8 - (7 - m) = m + 1 by omega_using [h1, h7]] at f1 f2 f3 U₄
-  obtain hs₄ := hs₃.of_keepRegs k₄ (by decide)
-  obtain x₄ : s₄.gpr .rbx = BitVec.ofNat 64 (7 - m) := by rw [k₄.gpr _ (by decide), x₃]
-  refine WP.mono (testRbx_ok s₄ (j := 7 - m) (by omega_using [h1, h7]) x₄) fun s₅ ⟨z₅, k₅⟩ => ?_
-  have m₅ : s₅.mem = s₄.mem := k₅.2.1
-  obtain b64 : ∀ x ∈ winSlots K, x + 8 * K.M.n ≤ 2 ^ 64 := fun x hx => by
-    have := hL.lay.le x hx; omega_using [this, hn]
-  obtain sT := tblPt_slots K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7])
-  -- `D` is kept by the copy into `E`, and `E` by the store.
-  obtain dE : ∀ x ∈ [K.D.x, K.D.y, K.D.z], wordsVal s₃.mem base x K.M.n = wordsVal s₂.mem base x K.M.n := by
+  refine buildTail_ok hL h1 h7 hI (k₂.scr hs₁)
+    (by rw [k₂.gpr _ (rbx_not_clob _), x₁]; congr 1; omega_using [h1, h7])
+    (((Keeps.regs k₁).mono fun r hr => by simp at hr; simp [hr, powClob]).trans
+      ⟨fun r hr => k₂.gpr r fun h => hr (mem_powClob_of_clob h), k₂.rd, k₂.wr⟩)
+    (by rw [← m₁]; exact k₂.unch) (fun w hw => ?_) dlt dRep
+  rcases List.mem_append.mp hw with h | h
+  · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp h
+    exact Or.inr ⟨y, List.mem_append_right _ hy, rfl⟩
+  · exact Or.inl (List.mem_singleton.mp h)
+
+/-- The addition of `window` inlined, a call or not. -/
+theorem addRE_inline (K : WinCfg) (fn : String) :
+    (WinCfg.addRE K fn).inline = (fprogB K.M (rcb3 K.S K.R K.E K.D)).inline := by
+  rw [WinCfg.addRE]
+  split
+  · rename_i h
+    exact (Code.inline_of_noCalls (fprogB_noCalls (Option.isNone_iff_eq_none.mp h.1) (Option.isNone_iff_eq_none.mp h.2) _)).symm
+  · rfl
+
+/-- An entry of `window`'s table, as `buildStep_ok`. -/
+theorem buildStepF_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+    (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
+    (hP : onCurve C P = true) {s₀ : State} (hF : WinFixed K C base s₀ P k) {m : Nat} (h1 : 1 ≤ m)
+    (h7 : m ≤ 7) {s : State} (hI : BuildInvE K C base size P s₀ m s) (fn : String) :
+    WP isa (WinCfg.buildStepF K fn).inline s fun s' =>
+      BuildInvE K C base size P s₀ (m + 1) s' ∧ s'.zf = some (decide (8 - (m + 1) = 0)) := by
+  have hn := hI.inv.scr.nowrap
+  rw [WinCfg.buildStepF]
+  simp only [Code.inline]
+  rw [addRE_inline]
+  refine WP.seq (WP.mono (decRbx_ok s (j := 8 - m) (by omega_using [h1, h7]) (by omega_using [h1, h7]) hI.rbx) fun s₁ ⟨x₁, k₁⟩ => ?_)
+  obtain hs₁ := hI.inv.scr.of_keeps k₁ (by decide)
+  have m₁ : s₁.mem = s.mem := k₁.2.1
+  -- `P` copied to `R`.
+  obtain ⟨rxy, rxz, ryz, hRo, -, -, -, hEo, -, -⟩ := hL.other_ne
+  obtain wR : ∀ x ∈ [K.R.x, K.R.y, K.R.z], x ∈ winOther K := by
+    intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl <;> win_mem
+  obtain wP : ∀ x ∈ [K.P.x, K.P.y, K.P.z], x ∈ winRo K := by
+    intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl <;> simp [winRo]
+  obtain slR : ∀ x ∈ [K.R.x, K.R.y, K.R.z, K.P.x, K.P.y, K.P.z], x ∈ winSlots K := by
     intro x hx
-    refine U₃.wordsVal (fun w hw => ?_) (b64 x (winOther_mem (eO x (List.mem_append_right [K.E.x, K.E.y, K.E.z] hx))))
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    obtain hxE : ∀ y ∈ [K.E.x, K.E.y, K.E.z], x ≠ y := fun y hy hxy => hEd y hy (hxy ▸ hx)
-    rcases hw with rfl | rfl | rfl <;> dsimp only <;>
-      exact hL.apart₂ (winOther_ws K x (eO x (List.mem_append_right [K.E.x, K.E.y, K.E.z] hx)))
-        (winOther_ws K _ (eO _ (by simp))) (hxE _ (by simp))
-  obtain tE : ∀ x ∈ [K.E.x, K.E.y, K.E.z], wordsVal s₄.mem base x K.M.n = wordsVal s₃.mem base x K.M.n := by
-    intro x hx
-    refine U₄.wordsVal (fun w hw => ?_) (b64 x (winOther_mem (eO x (List.mem_append_left [K.D.x, K.D.y, K.D.z] hx))))
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    obtain hxo : x ∈ winRo K ++ winOther K := List.mem_append_right _ (eO x (List.mem_append_left [K.D.x, K.D.y, K.D.z] hx))
-    rcases hw with rfl | rfl | rfl <;> dsimp only
-    · obtain ⟨i, hi, e, -, -⟩ := tblPt_mem K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7]) _ (by simp : (K.tblPt (m + 1)).x ∈ _)
-      rw [e]; exact hL.tbl_apart hxo hi
-    · obtain ⟨i, hi, e, -, -⟩ := tblPt_mem K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7]) _ (by simp : (K.tblPt (m + 1)).y ∈ _)
-      rw [e]; exact hL.tbl_apart hxo hi
-    · obtain ⟨i, hi, e, -, -⟩ := tblPt_mem K (m := m + 1) (by omega_using [h1, h7]) (by omega_using [h1, h7]) _ (by simp : (K.tblPt (m + 1)).z ∈ _)
-      rw [e]; exact hL.tbl_apart hxo hi
-  obtain vEx : wordsVal s₅.mem base K.E.x K.M.n = wordsVal s₂.mem base K.D.x K.M.n := by
-    rw [m₅, tE _ (by simp), e1]
-  obtain vEy : wordsVal s₅.mem base K.E.y K.M.n = wordsVal s₂.mem base K.D.y K.M.n := by
-    rw [m₅, tE _ (by simp), e2]
-  obtain vEz : wordsVal s₅.mem base K.E.z K.M.n = wordsVal s₂.mem base K.D.z K.M.n := by
-    rw [m₅, tE _ (by simp), e3]
-  obtain vTx : wordsVal s₅.mem base (K.tblPt (m + 1)).x K.M.n = wordsVal s₂.mem base K.D.x K.M.n := by
-    rw [m₅, f1, dE _ (by simp)]
-  obtain vTy : wordsVal s₅.mem base (K.tblPt (m + 1)).y K.M.n = wordsVal s₂.mem base K.D.y K.M.n := by
-    rw [m₅, f2, dE _ (by simp)]
-  obtain vTz : wordsVal s₅.mem base (K.tblPt (m + 1)).z K.M.n = wordsVal s₂.mem base K.D.z K.M.n := by
-    rw [m₅, f3, dE _ (by simp)]
-  -- What the step writes: the addition's slots and temporary area, `E` and the entry.
-  obtain UU := U₂.trans (U₃.trans U₄)
-  obtain L2 : ∀ w ∈ (rcbW K.S K.D).map (·, 8 * K.M.n) ++ [(K.M.tmp, 8 * K.M.n)],
-      w = (K.M.tmp, 8 * K.M.n) ∨ ∃ y ∈ winOther K, w = (y, 8 * K.M.n) := by
+    rcases List.mem_append.mp (show x ∈ [K.R.x, K.R.y, K.R.z] ++ [K.P.x, K.P.y, K.P.z] from hx) with h | h
+    · exact winOther_mem (wR x h)
+    · exact winRo_slots K x (wP x h)
+  refine WP.seq (WP.mono (copyPt_ok hs₁ (o := K.R) (a := K.P) (n := K.M.n)
+    (fun x hx => hL.lay.le x (slR x hx))
+    (fun x hx y hy hxy => hL.lay.apart x y (slR x (List.mem_append_left [K.P.x, K.P.y, K.P.z] hx)) (slR y hy) hxy)
+    (fun x hx h => hL.ro x (wP x h) (wR x hx)) ⟨rxy, rxz, ryz⟩) fun s₂ ⟨r1, r2, r3, kb, Ub⟩ => ?_)
+  obtain hs₂ := hs₁.of_keepRegs kb (by decide)
+  obtain hpreW : ∀ w ∈ [(K.R.x, 8 * K.M.n), (K.R.y, 8 * K.M.n), (K.R.z, 8 * K.M.n)], ∃ y ∈ winOther K,
+      w = (y, 8 * K.M.n) := by
     intro w hw
-    rcases List.mem_append.mp hw with h | h
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl | rfl
+    · exact ⟨_, wR _ (by simp), rfl⟩
+    · exact ⟨_, wR _ (by simp), rfl⟩
+    · exact ⟨_, wR _ (by simp), rfl⟩
+  obtain Us : Unch base (winW K) s.mem s₂.mem := by
+    rw [← m₁]
+    refine Ub.mono fun w hw => ?_
+    obtain ⟨y, hy, rfl⟩ := hpreW w hw
+    simp only [winW, List.mem_append, List.mem_map]
+    exact Or.inl ⟨y, winOther_ws K y hy, rfl⟩
+  obtain U₀ : Unch base (winW K) s₀.mem s₂.mem := (hI.inv.unch.trans Us).mono fun w hw => by
+    rcases List.mem_append.mp hw with h | h <;> exact h
+  obtain tb : tmv C K.M.n base s₂ K.S.b3 = Fin.ofNat C.p C.b := by
+    rw [winRo_tmv hL U₀ hn (by simp [winRo])]; exact hF.b
+  obtain ro_lt : ∀ x ∈ winRo K, wordsVal s₂.mem base x K.M.n < C.p := fun x hx => by
+    rw [winRo_val hL U₀ hn hx]; exact hF.ro_lt x hx
+  obtain eR : ∀ x ∈ [(K.R.x, K.P.x), (K.R.y, K.P.y), (K.R.z, K.P.z)],
+      wordsVal s₂.mem base x.1 K.M.n = wordsVal s₀.mem base x.2 K.M.n := by
+    intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl
+    · rw [r1, m₁, winRo_val hL hI.inv.unch hn (wP _ (by simp))]
+    · rw [r2, m₁, winRo_val hL hI.inv.unch hn (wP _ (by simp))]
+    · rw [r3, m₁, winRo_val hL hI.inv.unch hn (wP _ (by simp))]
+  obtain eE : ∀ x ∈ [K.E.x, K.E.y, K.E.z], wordsVal s₂.mem base x K.M.n = wordsVal s.mem base x K.M.n := by
+    intro x hx
+    obtain hxo : x ∈ winOther K := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl | rfl <;> win_mem
+    rw [← m₁]
+    refine Ub.wordsVal (fun w hw => ?_) (by have := hL.lay.le x (winOther_mem hxo); omega_using [hn, this])
+    obtain hxE : x ∈ [K.E.x, K.E.y, K.E.z, K.neg] := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx ⊢
+      rcases hx with h' | h' | h' <;> simp [h']
+    obtain hne : ∀ y ∈ [K.R.x, K.R.y, K.R.z], x ≠ y := fun y hy e =>
+      hRo y hy (List.mem_append_left _ (e ▸ hxE))
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl | rfl <;>
+      exact hL.lay.apart _ _ (winOther_mem hxo) (winOther_mem (wR _ (by simp))) (hne _ (by simp))
+  obtain hO : ∀ x ∈ rcbW K.S K.D ++ rcbR K.S K.R K.E, x ∈ winSlots K := by
+    intro x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact winOther_mem (List.mem_append_right _ hx)
+    simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> win_mem
+  obtain hlt : ∀ x ∈ rcbR K.S K.R K.E, wordsVal s₂.mem base x K.M.n < C.p := by
+    intro x hx
+    simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact ro_lt _ (by simp [winRo])
+    · exact ro_lt _ (by simp [winRo])
+    · rw [eR (K.R.x, K.P.x) (by simp)]; exact hF.ro_lt _ (by simp [winRo])
+    · rw [eR (K.R.y, K.P.y) (by simp)]; exact hF.ro_lt _ (by simp [winRo])
+    · rw [eR (K.R.z, K.P.z) (by simp)]; exact hF.ro_lt _ (by simp [winRo])
+    · rw [eE _ (by simp)]; exact hI.lt _ (by simp)
+    · rw [eE _ (by simp)]; exact hI.lt _ (by simp)
+    · rw [eE _ (by simp)]; exact hI.lt _ (by simp)
+  obtain hI₂ : Inv K.M base size C.p (· ∈ winSlots K) (rcbR K.S K.R K.E) (tmv C K.M.n base s₂) s₂ :=
+    ⟨hs₂, hI.inv.mod.unch Us (winW_mo hL hI.inv.mod) hn, fun x hx => hO x (List.mem_append_right _ hx), hlt,
+      fun _ _ => rfl⟩
+  refine WP.seq (WP.mono (rcb3_ok hL.lay hp (hL.rcbApart_D (Or.inr rfl)) hO hI₂ (fun x hx => hx))
+    fun s₃ ⟨k₃, I₃, v₃⟩ => ?_)
+  obtain hox : K.D.x ∈ [K.D.x, K.D.y, K.D.z] ++ rcbR K.S K.R K.E := by simp
+  obtain hoy : K.D.y ∈ [K.D.x, K.D.y, K.D.z] ++ rcbR K.S K.R K.E := by simp
+  obtain hoz : K.D.z ∈ [K.D.x, K.D.y, K.D.z] ++ rcbR K.S K.R K.E := by simp
+  refine buildTail_ok hL h1 h7 hI (k₃.scr hs₂)
+    (by rw [k₃.gpr _ (rbx_not_clob _), kb.gpr _ (by decide), x₁]; congr 1; omega_using [h1, h7])
+    ((((Keeps.regs k₁).mono fun r hr => by simp at hr; simp [hr, powClob]).trans
+      (kb.mono fun r hr => by simp at hr; subst hr; simp [powClob, clob])).trans
+      ⟨fun r hr => k₃.gpr r fun h => hr (mem_powClob_of_clob h), k₃.rd, k₃.wr⟩)
+    (by rw [← m₁]; exact Ub.trans k₃.unch) (fun w hw => ?_) (fun x hx => ?_) ?_
+  · rcases List.mem_append.mp hw with h | h
+    · exact Or.inr (hpreW w h)
+    rcases List.mem_append.mp h with h | h
     · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp h
       exact Or.inr ⟨y, List.mem_append_right _ hy, rfl⟩
     · exact Or.inl (List.mem_singleton.mp h)
-  obtain L3 : ∀ w ∈ [(K.E.x, 8 * K.M.n), (K.E.y, 8 * K.M.n), (K.E.z, 8 * K.M.n)],
-      ∃ y ∈ winOther K, w = (y, 8 * K.M.n) := by
-    intro w hw
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    rcases hw with rfl | rfl | rfl
-    · exact ⟨_, by win_mem, rfl⟩
-    · exact ⟨_, by win_mem, rfl⟩
-    · exact ⟨_, by win_mem, rfl⟩
-  obtain L4 : ∀ w ∈ [((K.tblPt (m + 1)).x, 8 * K.M.n), ((K.tblPt (m + 1)).y, 8 * K.M.n),
-      ((K.tblPt (m + 1)).z, 8 * K.M.n)], ∃ y ∈ [(K.tblPt (m + 1)).x, (K.tblPt (m + 1)).y,
-        (K.tblPt (m + 1)).z], w = (y, 8 * K.M.n) := by
-    intro w hw
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-    rcases hw with rfl | rfl | rfl
-    · exact ⟨_, by simp, rfl⟩
-    · exact ⟨_, by simp, rfl⟩
-    · exact ⟨_, by simp, rfl⟩
-  obtain split : ∀ {Q : Nat × Nat → Prop}, (w : Nat × Nat) →
-      w ∈ (rcbW K.S K.D).map (·, 8 * K.M.n) ++ [(K.M.tmp, 8 * K.M.n)] ++
-        ([(K.E.x, 8 * K.M.n), (K.E.y, 8 * K.M.n), (K.E.z, 8 * K.M.n)] ++
-          [((K.tblPt (m + 1)).x, 8 * K.M.n), ((K.tblPt (m + 1)).y, 8 * K.M.n),
-            ((K.tblPt (m + 1)).z, 8 * K.M.n)]) →
-      Q (K.M.tmp, 8 * K.M.n) → (∀ y ∈ winOther K, Q (y, 8 * K.M.n)) →
-      (∀ y ∈ [(K.tblPt (m + 1)).x, (K.tblPt (m + 1)).y, (K.tblPt (m + 1)).z], Q (y, 8 * K.M.n)) → Q w := by
-    intro Q w hw qt qo qT
-    rcases List.mem_append.mp hw with h | h
-    · rcases L2 w h with rfl | ⟨y, hy, rfl⟩
-      · exact qt
-      · exact qo y hy
-    · rcases List.mem_append.mp h with h | h
-      · obtain ⟨y, hy, rfl⟩ := L3 w h; exact qo y hy
-      · obtain ⟨y, hy, rfl⟩ := L4 w h; exact qT y hy
-  obtain U : Unch base (winW K) s.mem s₅.mem := by
-    rw [← m₁, m₅]
-    refine UU.mono fun w hw => split w hw (by simp [winW])
-      (fun y hy => by simp only [winW, List.mem_append, List.mem_map]; exact Or.inl ⟨y, winOther_ws K y hy, rfl⟩)
-      (fun y hy => by simp only [winW, List.mem_append, List.mem_map]; exact Or.inl ⟨y, (sT y hy).2, rfl⟩)
-  obtain keep : KeepRegs (powClob K.M.n) s s₅ := by
-    obtain c1 : ∀ r ∈ [Reg.rax], r ∈ powClob K.M.n := by intro r hr; simp at hr; subst hr; simp [powClob, clob]
-    exact (((Keeps.regs k₁).mono fun r hr => by simp at hr; simp [hr, powClob]).trans
-      ((⟨fun r hr => k₂.gpr r fun h => hr (mem_powClob_of_clob h), k₂.rd, k₂.wr⟩ :
-        KeepRegs (powClob K.M.n) s₁ s₂).trans ((k₃.mono c1).trans ((k₄.mono c1).trans
-          ((Keeps.regs k₅).mono fun r hr => by simp at hr)))))
-  refine ⟨⟨⟨hs₄.of_keeps k₅ (by decide), hI.inv.keep.trans keep,
-    (hI.inv.unch.trans U).mono fun w hw => by rcases List.mem_append.mp hw with h | h <;> exact h,
-    hI.inv.mod.unch U (winW_mo hL hI.inv.mod) hn, fun j hj1 hjm => ?_⟩, ?_, ?_, ?_⟩, ?_⟩
-  · rcases Nat.lt_or_ge j (m + 1) with hj | hj
-    · -- An entry built before keeps its numbers.
-      obtain Tj := hI.inv.tbl j hj1 (by omega_using [h1, h7, hj1, hjm, hj])
-      obtain sj := tblPt_slots K (m := j) hj1 (by omega_using [h1, h7, hj1, hjm, hj])
-      obtain e : ∀ x ∈ [(K.tblPt j).x, (K.tblPt j).y, (K.tblPt j).z],
-          wordsVal s₅.mem base x K.M.n = wordsVal s.mem base x K.M.n := by
-        intro x hx
-        rw [← m₁, m₅]
-        obtain ⟨i, hi, hxi, -, -⟩ := tblPt_mem K hj1 (by omega_using [h1, h7, hj1, hjm, hj]) x hx
-        refine UU.wordsVal (fun w hw => split (Q := fun w =>
-            x + 8 * K.M.n ≤ w.1 ∨ w.1 + w.2 ≤ x) w hw
-          (by rw [hxi]; exact hL.lay.tmp _ (by
-            simp only [winSlots, List.mem_append]; exact Or.inr (winTbl_mem K hi)))
-          (fun y hy => by rw [hxi]; exact (hL.tbl_apart (List.mem_append_right _ hy) hi).symm)
-          (fun y hy => tbl_apart_entry (K := K) hj1 (by omega_using [h1, h7, hj1, hjm, hj]) (by omega_using [h1, h7, hj1, hjm, hj]) (by omega_using [h1, h7, hj1, hjm, hj]) (by omega_using [h1, h7, hj1, hjm, hj]) x hx
-            y hy)) (b64 _ (sj _ hx).1)
-      refine ⟨fun x hx => by rw [e x hx]; exact Tj.1 x hx, ?_⟩
-      obtain ex : ∀ x ∈ [(K.tblPt j).x, (K.tblPt j).y, (K.tblPt j).z],
-          tmv C K.M.n base s₅ x = tmv C K.M.n base s x := fun x hx => by
-        show toM _ _ _ = toM _ _ _; rw [e x hx]
-      rw [ex _ (by simp), ex _ (by simp), ex _ (by simp)]
-      exact Tj.2
-    · obtain rfl : j = m + 1 := by omega_using [hjm, hj]
-      refine ⟨fun x hx => ?_, ?_⟩
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-        rcases hx with rfl | rfl | rfl
-        · rw [vTx]; exact dlt _ (by simp)
-        · rw [vTy]; exact dlt _ (by simp)
-        · rw [vTz]; exact dlt _ (by simp)
-      · show Rep C (toM _ _ _) (toM _ _ _) (toM _ _ _) _
-        rw [vTx, vTy, vTz]; exact dRep
-  · intro x hx
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl
-    · rw [vEx]; exact dlt _ (by simp)
-    · rw [vEy]; exact dlt _ (by simp)
-    · rw [vEz]; exact dlt _ (by simp)
-  · show Rep C (toM _ _ _) (toM _ _ _) (toM _ _ _) _
-    rw [vEx, vEy, vEz]; exact dRep
-  · rw [k₅.1 _ (by decide), x₄]; congr 1; omega_using [h1, h7]
-  · rw [z₅]; congr 1; simp only [decide_eq_decide]; omega_using [h1, h7]
+    · exact I₃.lt _ hox
+    · exact I₃.lt _ hoy
+    · exact I₃.lt _ hoz
+  · obtain hS : (tmv C K.M.n base s₃ K.D.x, tmv C K.M.n base s₃ K.D.y, tmv C K.M.n base s₃ K.D.z) =
+        VG.Proof.Weierstrass.rcbAdd3 (tmv C K.M.n base s₂ K.S.b3)
+          (tmv C K.M.n base s₂ K.R.x) (tmv C K.M.n base s₂ K.R.y) (tmv C K.M.n base s₂ K.R.z)
+          (tmv C K.M.n base s₂ K.E.x) (tmv C K.M.n base s₂ K.E.y) (tmv C K.M.n base s₂ K.E.z) := by
+      rw [← v₃]
+      show (toM _ _ _, toM _ _ _, toM _ _ _) = _
+      rw [I₃.val _ hox, I₃.val _ hoy, I₃.val _ hoz]
+    obtain tR : ∀ x ∈ [(K.R.x, K.P.x), (K.R.y, K.P.y), (K.R.z, K.P.z)],
+        tmv C K.M.n base s₂ x.1 = tmv C K.M.n base s₀ x.2 := fun x hx => by
+      show toM _ _ _ = toM _ _ _; rw [eR x hx]
+    obtain tE : ∀ x ∈ [K.E.x, K.E.y, K.E.z], tmv C K.M.n base s₂ x = tmv C K.M.n base s x := fun x hx => by
+      show toM _ _ _ = toM _ _ _; rw [eE x hx]
+    rw [tb, tR (K.R.x, K.P.x) (by simp), tR (K.R.y, K.P.y) (by simp), tR (K.R.z, K.P.z) (by simp), tE _ (by simp),
+      tE _ (by simp), tE _ (by simp)] at hS
+    obtain hPr : Rep C (tmv C K.M.n base s₀ K.P.x) (tmv C K.M.n base s₀ K.P.y)
+        (tmv C K.M.n base s₀ K.P.z) (mul 1 P) := by rw [mul_one_pt]; exact hF.pt
+    obtain hR := hC.add3 hM3 (hC.onCurve_mul hP 1) (hC.onCurve_mul hP m) hPr hI.rep hS.symm
+    rw [hC.add_mul_mul hP, Nat.add_comm] at hR
+    exact hR
 
-/-- The table `[1 … 8]P`. -/
-theorem build_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
-    (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
-    (hP : onCurve C P = true) {s : State} (hs : Scr s base size) (hM : ModOkW K.M size C.p s.mem base)
-    (hF : WinFixed K C base s P k) :
-    WP isa (WinCfg.build K).inline s (BuildInv K C base size P s 8) := by
+/-- The table `[1 … 8]P`, for a step `body`. -/
+theorem buildWith_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+    {P : Point C} {s : State} (hs : Scr s base size) (hM : ModOkW K.M size C.p s.mem base)
+    (hF : WinFixed K C base s P k) {body : Prog isa}
+    (hb : ∀ {m : Nat} {t : State}, 1 ≤ m → m ≤ 7 → BuildInvE K C base size P s m t →
+      WP isa body.inline t fun u => BuildInvE K C base size P s (m + 1) u ∧ u.zf = some (decide (8 - (m + 1) = 0))) :
+    WP isa (Code.seq (.block (copyPt K.M.n (K.tblPt 1) K.P ++ copyPt K.M.n K.E K.P ++ ([.mov32 .rbx (.imm 7)] : List Instr)))
+      (.loop body .ne)).inline s (BuildInv K C base size P s 8) := by
   have hn := hs.nowrap
   obtain s1 := tblPt_slots K (m := 1) (Nat.le_refl _) (by omega_arith)
   obtain pRo : ∀ x ∈ [K.P.x, K.P.y, K.P.z], x ∈ winRo K := by
@@ -560,7 +720,6 @@ theorem build_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : Win
       [K.P.x, K.P.y, K.P.z] by simpa using hx) with h | h
     · exact (s1 x h).1
     · exact winRo_slots K x (pRo x h)
-  rw [WinCfg.build]
   simp only [Code.inline]
   refine WP.seq ?_
   rw [List.append_assoc, WP.block_append_iff]
@@ -650,10 +809,26 @@ theorem build_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : Win
       rw [m₃, c1, c2, c3, kP _ (by simp), kP _ (by simp), kP _ (by simp), mul_one_pt]
       exact hF.pt
   exact countLoop_ok (Inv := fun j t => BuildInvE K C base size P s (8 - j) t) (n := 7)
-    (fun j t h1 h2 hi => WP.mono (buildStep_ok hL hp hC hM3 hP hF (m := 8 - j) (by omega_arith) (by omega_arith) hi)
+    (fun j t h1 h2 hi => WP.mono (hb (m := 8 - j) (by omega_arith) (by omega_arith) hi)
       fun u ⟨I, z⟩ => ⟨by rw [show 8 - (j - 1) = 8 - j + 1 by omega_arith]; exact I,
         by rw [z]; congr 1; simp only [decide_eq_decide]; omega_arith⟩)
     (fun t hi => hi.inv) (by decide) I₁
+
+/-- The table `[1 … 8]P`. -/
+theorem build_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+    (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
+    (hP : onCurve C P = true) {s : State} (hs : Scr s base size) (hM : ModOkW K.M size C.p s.mem base)
+    (hF : WinFixed K C base s P k) :
+    WP isa (WinCfg.build K).inline s (BuildInv K C base size P s 8) :=
+  buildWith_ok hL hs hM hF fun h1 h7 hI => buildStep_ok hL hp hC hM3 hP hF h1 h7 hI
+
+/-- `window`'s table `[1 … 8]P`. -/
+theorem buildF_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+    (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
+    (hP : onCurve C P = true) {s : State} (hs : Scr s base size) (hM : ModOkW K.M size C.p s.mem base)
+    (hF : WinFixed K C base s P k) (fn : String) :
+    WP isa (WinCfg.buildF K fn).inline s (BuildInv K C base size P s 8) :=
+  buildWith_ok hL hs hM hF fun h1 h7 hI => buildStepF_ok hL hp hC hM3 hP hF h1 h7 hI fn
 
 end VG.Proof.Weierstrass.X86_64
 

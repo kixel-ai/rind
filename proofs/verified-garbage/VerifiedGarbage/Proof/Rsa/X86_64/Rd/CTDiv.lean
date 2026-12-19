@@ -148,7 +148,7 @@ theorem zeroOutR_ct {sPtr : Nat} (hP : sPtr < 32) (ptr : RpP → Addr)
       (∀ i < p.k, p.Z ≤ ofs p.B (ptr p + BitVec.ofNat 64 i)))
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi]) (.block [.mov .rsi (.mem (hdr sPtr)),
-      .mov .rcx (.mem (hdr Impl.Bignum.X86_64.Public.sK)), .mov32 .rax (.imm 0)]) hc).isSome = true) :
+      .mov .rcx (.mem (hdr Impl.Bignum.X86_64.Public.sK)), .alu32 .xor .rax (.reg .rax)]) hc).isSome = true) :
     RelCT isa (Two GFr) (zeroOut sPtr Impl.Bignum.X86_64.Public.sK) (Two GFr) :=
   pin_ct [.rdi] [.rsi, .rcx] (fun p => zoVal (ptr p) p.k) pins_GFr ht
     (fun p s h => by
@@ -358,13 +358,13 @@ theorem subA_gd {t a b : Nat} (ht : t < 16) (ha : a < 16) (hb : b < 16) (hta : t
   WP.mono (subA_ok h.ws ht ha hb hta htb) fun _ ⟨hbp, _, o, k⟩ =>
     ⟨h.out o (slot_256 _ _) (by have := slot_Z h ht; omega_arith) k (by decide) hF, _, hbp⟩
 
-theorem subA_eq (t a b : Nat) : subA t a b = .seq (.block (ws ++ (([.mov32 .rbp (.imm 0)] : List Instr) ++
+theorem subA_eq (t a b : Nat) : subA t a b = .seq (.block (ws ++ (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++
     base a .r8 ++ base b .r10 ++ base t .rsi))) (wordLoop 0 subBody) := by
   simp only [subA, List.append_assoc]
 
 theorem subA_ct {t a b : Nat} (ht' : t < 16) (ha : a < 16) (hb : b < 16) (hta : t ≠ a) (htb : t ≠ b) (hF : Arr F)
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
-    (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (([.mov32 .rbp (.imm 0)] : List Instr) ++
+    (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++
       base a .r8 ++ base b .r10 ++ base t .rsi)) (wordLoop 0 subBody)) hc).isSome = true) :
     RelCT isa (Two (GD w F)) (subA t a b) (Two (GR w F)) := by
   rw [subA_eq]
@@ -377,13 +377,13 @@ theorem addA_gd {o a b : Nat} (ho : o < 16) (ha : a < 16) (hb : b < 16) (hoa : o
     h.out o' (slot_256 _ _) (by have := slot_Z h ho; omega_arith) k (by decide) hF
 
 theorem addA_eq (o a b : Nat) : addA o a b = .seq (.block (ws ++ (([.mov .r15 (.imm (BitVec.ofInt 32 (-1))),
-    .mov32 .rbp (.imm 0)] : List Instr) ++ base b .r10 ++ base a .r8 ++ base o .rbx))) (wordLoop 0 addMBody) := by
+    .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base b .r10 ++ base a .r8 ++ base o .rbx))) (wordLoop 0 addMBody) := by
   simp only [addA, List.append_assoc]
 
 theorem addA_ct {o a b : Nat} (ho : o < 16) (ha : a < 16) (hb : b < 16) (hoa : o ≠ a) (hob : o ≠ b) (hF : Arr F)
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (([.mov .r15 (.imm (BitVec.ofInt 32 (-1))),
-      .mov32 .rbp (.imm 0)] : List Instr) ++ base b .r10 ++ base a .r8 ++ base o .rbx)) (wordLoop 0 addMBody))
+      .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base b .r10 ++ base a .r8 ++ base o .rbx)) (wordLoop 0 addMBody))
       hc).isSome = true) :
     RelCT isa (Two (GD w F)) (addA o a b) (Two (GD w F)) := by
   rw [addA_eq]
@@ -451,7 +451,7 @@ def ShlPre (pre : List Instr) (c₀ : Bool) (s : State) : Prop :=
   ∀ t : State, t.mem = s.mem → t.gpr .rbp = s.gpr .rbp → t.gpr .rdi = s.gpr .rdi → t.rd = s.rd →
     t.wr = s.wr → WP isa (.block pre) t fun t' => (t'.gpr .rbp = mask c₀ ∧ t'.mem = t.mem) ∧ Keep [.rbp] t t'
 
-theorem shlPre_zero (s : State) : ShlPre [.mov32 .rbp (.imm 0)] false s := fun _ _ _ _ _ _ =>
+theorem shlPre_zero (s : State) : ShlPre [.alu32 .xor .rbp (.reg .rbp)] false s := fun _ _ _ _ _ _ =>
   WP.keep [.rbp] (Q := fun t' => t'.gpr .rbp = mask false ∧ _) (by xrun) rfl
 
 theorem shlA_eq (wide : Bool) (j : Nat) (pre : List Instr) : shlA wide j pre =
@@ -498,10 +498,10 @@ theorem eqA_gd {a b : Nat} (ha : a < 16) (hb : b < 16) (hF : Arr F) (p : RpP) (s
 
 theorem eqA_ct {a b : Nat} (ha : a < 16) (hb : b < 16) (hF : Arr F) {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base a .rbx ++ (base b .r10 ++
-      ([.mov32 .rbp (.imm 0)] : List Instr)))) (wordLoop 0 xorBody)) hc).isSome = true) :
+      ([.alu32 .xor .rbp (.reg .rbp)] : List Instr)))) (wordLoop 0 xorBody)) hc).isSome = true) :
     RelCT isa (Two (GD w F)) (seqs (eqA a b)) (Two (GD w F)) := by
   have e : seqs (eqA a b) = .seq (.block (ws ++ (base a .rbx ++ (base b .r10 ++
-      ([.mov32 .rbp (.imm 0)] : List Instr))))) (wordLoop 0 xorBody) := by
+      ([.alu32 .xor .rbp (.reg .rbp)] : List Instr))))) (wordLoop 0 xorBody) := by
     simp only [eqA, seqs, List.append_assoc]
   rw [e]
   exact wsG_ct (fun _ _ h => h) ht fun p s h => by rw [← e]; exact eqA_gd ha hb hF p s h
@@ -1226,11 +1226,11 @@ theorem shlCl_ct (wd : Bool) {j t : Nat} {pre : List Instr} (hj : j + (if wd the
 theorem testW_ct (both : Bool) {c : Nat} (hc1 : 1 ≤ c) (hFb : Stab F fun y => 8 * sB2 ≤ y ∧ y < 8 * sB2 + 8)
     (hw : ∀ p s, GD w F p s → c ≤ w p.k) {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base 7 .rbx ++ (base 6 .r10 ++
-      ([.mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
+      ([.alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
       (.seq (wordLoop 0 (if both then or2Body else or1Body)) (.block keepOf))) hc).isSome = true) :
     RelCT isa (Two (GD w F)) (seqs (testW both c)) (Two (GD w fun I s => F I s ∧ MB I s)) := by
   have e : seqs (testW both c) = .seq (.seq (.block (ws ++ (base 7 .rbx ++ (base 6 .r10 ++
-      ([.mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))))
+      ([.alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))))
       (wordLoop 0 (if both then or2Body else or1Body))) (.block keepOf) := by
     simp only [testW, seqs, List.append_assoc]
   rw [e]
@@ -1357,7 +1357,7 @@ theorem stageW_ct (both : Bool) {c : Nat} (hc1 : 1 ≤ c) (hc64 : c ≤ 64) (hF 
     (t₀ : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.block ([.alu .cmp .r12 (.imm (BitVec.ofNat 32 (c + 2)))] :
       List Instr)) h₀).isSome = true)
     (t₁ : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base 7 .rbx ++ (base 6 .r10 ++
-      ([.mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
+      ([.alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
       (.seq (wordLoop 0 (if both then or2Body else or1Body)) (.block keepOf))) h₁).isSome = true)
     (t₂ : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (([.alu .sub .r12 (.imm (BitVec.ofNat 32 c))] :
       List Instr) ++ (base 7 .rsi ++ (([.alu .add .rsi (.imm (BitVec.ofNat 32 (8 * c)))] : List Instr) ++ base 14 .rbx))))
@@ -1548,10 +1548,10 @@ theorem GD.mc {G : RpIn → State → Prop} {p : RpP} {s : State} (h : GD w (fun
 theorem clzTop_ct {j : Nat} (hj : j < 16) (hFc : Stab F fun y => 8 * sC ≤ y ∧ y < 8 * sC + 8)
     (hw6 : ∀ p s, GD w F p s → 6 ≤ w p.k) {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.block (base j .rbx ++ (hOf ++
-      (([.mov .rdx (.mem (ix .rbx .r12 (-8))), .mov32 .r11 (.imm 0)] : List Instr) ++
+      (([.mov .rdx (.mem (ix .rbx .r12 (-8))), .alu32 .xor .r11 (.reg .r11)] : List Instr) ++
       (([32, 16, 8, 4, 2, 1].map clzStage).flatten ++ ([.store (hdr sC) .r11] : List Instr)))))) hc).isSome = true) :
     RelCT isa (Two (GD w F)) (.block (clzTop j)) (Two (GD w fun I s => F I s ∧ MC I s)) := by
-  have e : clzTop j = ws ++ (base j .rbx ++ (hOf ++ (([.mov .rdx (.mem (ix .rbx .r12 (-8))), .mov32 .r11 (.imm 0)] :
+  have e : clzTop j = ws ++ (base j .rbx ++ (hOf ++ (([.mov .rdx (.mem (ix .rbx .r12 (-8))), .alu32 .xor .r11 (.reg .r11)] :
       List Instr) ++ (([32, 16, 8, 4, 2, 1].map clzStage).flatten ++ ([.store (hdr sC) .r11] : List Instr))))) := by
     simp only [clzTop, List.append_assoc]
   rw [e]
@@ -1613,12 +1613,12 @@ theorem testTop_ct {j c : Nat} (hj : j < 16) (hc1 : 1 ≤ c) (hc64 : c ≤ 64)
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base j .rbx ++ (hOf ++
       ([.alu .sub .r12 (.imm (BitVec.ofNat 32 c)), .shift .shl .r12 3, .alu .add .rbx (.reg .r12),
-        .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
+        .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
       (.seq (wordLoop 0 or1Body) (.block keepOf))) hc).isSome = true) :
     RelCT isa (Two (GD wW F)) (seqs (testTop j c)) (Two (GD wW fun I s => F I s ∧ MB I s)) := by
   have e : seqs (testTop j c) = .seq (.seq (.block (ws ++ (base j .rbx ++ (hOf ++
       ([.alu .sub .r12 (.imm (BitVec.ofNat 32 c)), .shift .shl .r12 3, .alu .add .rbx (.reg .r12),
-        .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))))
+        .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))))
       (wordLoop 0 or1Body)) (.block keepOf) := by
     simp only [testTop, seqs, List.append_assoc]
   rw [e]
@@ -1633,7 +1633,7 @@ theorem stageD_ct {c : Nat} (hc1 : 1 ≤ c) (hc64 : c ≤ 64) (hF : Arr F)
       ([.alu .cmp .r12 (.imm (BitVec.ofNat 32 (c + 1)))] : List Instr))) h₀).isSome = true)
     (t₁ : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base 2 .rbx ++ (hOf ++
       ([.alu .sub .r12 (.imm (BitVec.ofNat 32 c)), .shift .shl .r12 3, .alu .add .rbx (.reg .r12),
-        .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
+        .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
       (.seq (wordLoop 0 or1Body) (.block keepOf))) h₁).isSome = true)
     (t₂ : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block ((if false then wideR else []) ++
       (([.alu .sub .r12 (.imm (BitVec.ofNat 32 c))] : List Instr) ++ (base 2 .rsi ++ (base 3 .rbx ++

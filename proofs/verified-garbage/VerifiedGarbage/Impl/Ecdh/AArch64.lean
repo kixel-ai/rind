@@ -75,7 +75,7 @@ def args : List Instr :=
 
 /-- The signature's setup (shifting the slot `hs`) and table of bits. -/
 def prefixWith (hs : Option Nat) : Prog isa :=
-  .seq (.block (c.setupWith hs)) <|
+  .seq (c.setupP hs) <|
   .seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.block [])
 
 /-- The signature's setup, shifting nothing, and table of bits. -/
@@ -129,12 +129,26 @@ def select : List Instr :=
   [ld .x3 (c.sl FLAG)] ++
   sel c.n (c.sl PX) (c.sl GX) (c.sl QXM) ++ sel c.n (c.sl PY) (c.sl GY) (c.sl QYM)
 
+/-- The function of P-192's products, which the check of a point calls: the calls would slow the
+other curves' key compression, P-256's because its inline squares are cheaper than products. -/
+def checkMul : Option String := if c.C.p = Impl.Weierstrass.Mont.p192p.m then Mont.regsName c.n c.C.p else none
+
+/-- P-384's and P-521's products, which the check of a point calls: their squares are faster than
+the products. The others are calls of the field's shared product or of its function for products of
+four words, or inline, since the check runs few of them (`fprogOnceL`). -/
+def checkCalls : Bool := sparseOk c.n c.C.p || P521.isField c.n c.C.p
+
+/-- `x` and `y` into Montgomery's form, and the curve's operations. -/
+def checkProg : Prog isa :=
+  if checkCalls c then
+    .seq (c.mulPP (c.sl QXM) (c.sl E) (c.sl R2P)) <| .seq (c.mulPP (c.sl QYM) (c.sl QY) (c.sl R2P)) <|
+      progs ((curveOps c).map (opProg c.MP'))
+  else
+    fprogOnceL (checkMul c) c.MP' (.mul (c.sl QXM) (c.sl E) (c.sl R2P) :: .mul (c.sl QYM) (c.sl QY) (c.sl R2P) :: curveOps c)
+
 /-- `x` and `y` into Montgomery's form, the check that the point is on the
 curve, and the point the window method multiplies. -/
-def onCurve : Prog isa :=
-  blocks ([Mont.AArch64.mul c.MP' (c.sl QXM) (c.sl E) (c.sl R2P),
-    Mont.AArch64.mul c.MP' (c.sl QYM) (c.sl QY) (c.sl R2P)] ++
-    (curveOps c).map (opCode c.MP') ++ [checkZero c (c.sl W1) ++ select c])
+def onCurve : Prog isa := .seq (checkProg c) (.block (checkZero c (c.sl W1) ++ select c))
 
 /-- The checks of `x < p` and `y < p`, then `onCurve`: what
 `vg_<curve>_check_point` runs (`Proof/Weierstrass/CheckPointContract.lean`). -/
@@ -173,13 +187,13 @@ def validate : Prog isa :=
 flag's low bit to `x0`. -/
 def finish : List Instr :=
   [ld .x3 (c.sl FLAG)] ++ storeBytes c.C.len c.n .x20 0 (c.sl X) ++
-  Impl.Ecdsa.AArch64.Cfg.saved.map (fun (r, d) => ld r d) ++
+  Impl.Ecdsa.AArch64.Cfg.restores ++
   ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr)
 
 /-- `x = X Z⁻¹`, with `Z⁻¹ R` in `ACC`, out of Montgomery form, the checks
 of `d` and `Z`, and the result. -/
 def middle : Prog isa :=
-  .seq (c.mulPP (c.sl XM) (c.sl RX) (c.sl ACC)) <| .seq (c.mulPP (c.sl X) (c.sl XM) (c.sl ONE)) <|
+  .seq (c.mulPPC (c.sl XM) (c.sl RX) (c.sl ACC)) <| .seq (c.mulPPC (c.sl X) (c.sl XM) (c.sl ONE)) <|
     .block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ finish c)
 
 /-- `vg_ecdh_<curve>`. -/

@@ -1,6 +1,5 @@
 module
 public import Aeneas
-public import Rind.Aarch64.Types
 public import Rind.Aarch64.Neon
 public import Rind.RowSelect
 @[expose] public section

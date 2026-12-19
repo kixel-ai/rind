@@ -27,6 +27,27 @@ open Spec.Weierstrass
 /-! ## Four doublings in Jacobian coordinates -/
 
 /-- A field program on numbered slots, writing slots of `winOther`: the loop's frame. -/
+theorem winNP_ok {pa : Option AddFn} {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : WinLay K size)
+    (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {N : List FOp} (hN : NumOk N) {p q o : Pt}
+    (hAp : RcbApart K.S p q o) (hSl : ∀ x ∈ rcbW K.S o ++ rcbR K.S p q, x ∈ winSlots K)
+    (hW : ∀ x ∈ rcbW K.S o, x ∈ winOther K) (hLo : ∀ x ∈ rcbW K.S o ++ rcbR K.S p q, x ∈ winRo K ++ winOther K)
+    {V : List Nat} {E : Nat → Fe C} {s : State}
+    (hI : Inv K.M base size C.p (· ∈ winSlots K) V E s) (hV : ∀ x ∈ rcbR K.S p q, x ∈ V) :
+    WP isa (WinCfg.winProg pa K.M (ofN N K.S p q o)) s fun s' => KeepRegs (clob K.M.n) s s' ∧
+      Unch base (loopW K) s.mem s'.mem ∧ ∃ E' : Nat → Fe C,
+      Inv K.M base size C.p (· ∈ winSlots K) ([o.x, o.y, o.z] ++ V) E' s' ∧
+      (∀ x, x ∉ rcbW K.S o → E' x = E x) ∧
+      (E' o.x, E' o.y, E' o.z) = (runOps N (fun y => E (rcbσ K.S p q o y)) 6,
+        runOps N (fun y => E (rcbσ K.S p q o y)) 7, runOps N (fun y => E (rcbσ K.S p q o y)) 8) := by
+  refine (WP.mono (ofN_progs_ok (fun ops {_ _ _} hI hS hLo hR => fprogL_ok (by decide) hL.lay hA.al hp ops hI hS hLo hR) hN hAp hSl (hA.low hLo) hI hV)
+    fun s' ⟨k, I, v⟩ => ⟨⟨k.gpr, k.rd, k.wr, k.sp⟩, k.unch.mono fun w hw => ?_, _, I,
+      fun x hx => runOps_of_not_out _ _ fun op hop h => hx (h ▸ ofN_out hN op hop), v⟩)
+  simp only [loopW, List.mem_append, List.mem_map, List.mem_singleton] at hw ⊢
+  rcases hw with ⟨y, hy, rfl⟩ | rfl
+  · exact Or.inl ⟨y, hW y hy, rfl⟩
+  · exact Or.inr rfl
+
+/-- `winNP_ok` inline, or with the products' own calls. -/
 theorem winN_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : WinLay K size)
     (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {N : List FOp} (hN : NumOk N) {p q o : Pt}
     (hAp : RcbApart K.S p q o) (hSl : ∀ x ∈ rcbW K.S o ++ rcbR K.S p q, x ∈ winSlots K)
@@ -38,14 +59,8 @@ theorem winN_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : WinLay
       Inv K.M base size C.p (· ∈ winSlots K) ([o.x, o.y, o.z] ++ V) E' s' ∧
       (∀ x, x ∉ rcbW K.S o → E' x = E x) ∧
       (E' o.x, E' o.y, E' o.z) = (runOps N (fun y => E (rcbσ K.S p q o y)) 6,
-        runOps N (fun y => E (rcbσ K.S p q o y)) 7, runOps N (fun y => E (rcbσ K.S p q o y)) 8) := by
-  refine (WP.mono (ofN_ok hL.lay hA.al hp hN hAp hSl (hA.low hLo) hI hV)
-    fun s' ⟨k, I, v⟩ => ⟨⟨k.gpr, k.rd, k.wr, k.sp⟩, k.unch.mono fun w hw => ?_, _, I,
-      fun x hx => runOps_of_not_out _ _ fun op hop h => hx (h ▸ ofN_out hN op hop), v⟩)
-  simp only [loopW, List.mem_append, List.mem_map, List.mem_singleton] at hw ⊢
-  rcases hw with ⟨y, hy, rfl⟩ | rfl
-  · exact Or.inl ⟨y, hW y hy, rfl⟩
-  · exact Or.inr rfl
+        runOps N (fun y => E (rcbσ K.S p q o y)) 7, runOps N (fun y => E (rcbσ K.S p q o y)) 8) :=
+  winNP_ok (pa := none) hL hA hp hN hAp hSl hW hLo hI hV
 
 /-- The slots of a numbered program from `p` and `q` into `o`, a point written. -/
 theorem winJ_sl {K : WinCfg} {o p q : Pt} (ho : ∀ x ∈ [o.x, o.y, o.z], x ∈ winOther K)
@@ -135,14 +150,14 @@ theorem dblCnt_ok (s : State) {j c : Nat} (hj : j < 2 ^ 32) (hc : c < 2)
 def dblV (K : WinCfg) : List Nat := [K.E.x, K.E.y, K.E.z, K.S.a, K.S.b3, K.zero]
 
 /-- Two doublings, `E` to `D` and back, and one less to count. -/
-theorem dbl2_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+theorem dbl2_ok {pa : Option AddFn} {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
     (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
     (hP : onCurve C P = true) {s₀ s : State} (hF : WinFixed K C base s₀ P k)
     (hS : WinSt K C base size P s₀ s) {j c e : Nat} (hj : j < 2 ^ 32) (hc : 1 ≤ c) (hc2 : c ≤ 2)
     (hx : s.gpr .x19 = BitVec.ofNat 64 (j + 2 ^ 32 * c)) {E : Nat → Fe C}
     (hI : Inv K.M base size C.p (· ∈ winSlots K) (dblV K) E s)
     (hJ : InvJ C (E K.E.x) (E K.E.y) (E K.E.z) (mul e P)) :
-    WP isa (WinCfg.dbl2 K) s fun s' =>
+    WP isa (WinCfg.dbl2 K pa) s fun s' =>
       WinSt K C base size P s₀ s' ∧ s'.gpr .x19 = BitVec.ofNat 64 (j + 2 ^ 32 * (c - 1)) ∧
       s'.gpr .x2 = BitVec.ofNat 64 (c - 1) ∧ ∃ E' : Nat → Fe C,
       Inv K.M base size C.p (· ∈ winSlots K) (dblV K) E' s' ∧
@@ -168,14 +183,14 @@ theorem dbl2_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinL
   obtain w3 := winJ_sl oE (sl _ oD) (sl _ oD)
   obtain hQ := fun (a : Nat) => hC.onCurve_mul hP a
   simp only [WinCfg.dbl2, WinCfg.double, dblJChoice_eq]
-  refine WP.seq (WP.mono (winN_ok hL hA hp (dblJChoiceN_ok (K.M.n == 4)) a2 w2.1 w2.2.1 w2.2.2 hI
+  refine WP.seq (WP.mono (winNP_ok hL hA hp (dblJChoiceN_ok (K.M.n == 4)) a2 w2.1 w2.2.1 w2.2.2 hI
     (by intro x hx; simp only [rcbR, dblV, List.mem_cons, List.not_mem_nil, or_false] at hx ⊢
         rcases hx with h | h | h | h | h | h | h | h <;> simp only [h, true_or, or_true]))
     fun s₂ ⟨k₂, U₂, E₂, I₂, _, v₂⟩ => ?_)
   obtain S₂ := hS.next hL I₂.scr (k₂.mono clob_combClob) U₂
   obtain J₂ := InvJ.dbl' hC hM3 (hQ e) hJ (v₂.trans (dblJChoiceN_run (K.M.n == 4) _))
   rw [hC.double hP] at J₂
-  refine WP.seq (WP.mono (winN_ok hL hA hp (dblJChoiceN_ok (K.M.n == 4)) a3 w3.1 w3.2.1 w3.2.2 I₂
+  refine WP.seq (WP.mono (winNP_ok hL hA hp (dblJChoiceN_ok (K.M.n == 4)) a3 w3.1 w3.2.1 w3.2.2 I₂
     (by intro x hx; simp only [rcbR, dblV, List.cons_append, List.nil_append, List.mem_cons,
           List.not_mem_nil, or_false] at hx ⊢
         rcases hx with h | h | h | h | h | h | h | h <;> simp only [h, true_or, or_true]))
@@ -200,7 +215,7 @@ theorem dbl2_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinL
 
 /-- `R = 16 R` in Jacobian coordinates, but `Y`: the triple `(X : Y : Z)` stands for
 `[16 e]P` (or `Z = 0`), `R` is `(XZ : Y : Z³)` and `E.z` is `Z`. -/
-theorem jac_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+theorem jac_ok {pa : Option AddFn} {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
     (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
     (hP : onCurve C P = true) {s₀ s : State} (hF : WinFixed K C base s₀ P k)
     (hS : WinSt K C base size P s₀ s) {e j : Nat} (hj : j < 2 ^ 32)
@@ -208,7 +223,7 @@ theorem jac_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLa
     (hlt : ∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s.mem base x K.M.n < C.p)
     (hR : Rep C (tmv C K.M.n base s K.R.x) (tmv C K.M.n base s K.R.y) (tmv C K.M.n base s K.R.z)
       (mul e P)) :
-    WP isa (WinCfg.jac K) s fun s' =>
+    WP isa (WinCfg.jac K pa) s fun s' =>
       WinSt K C base size P s₀ s' ∧ s'.gpr .x19 = s.gpr .x19 ∧
       (∀ x ∈ [K.R.x, K.R.y, K.R.z, K.E.z], wordsVal s'.mem base x K.M.n < C.p) ∧
       ∃ X Y Z : Fe C, InvJ C X Y Z (mul (16 * e) P) ∧ tmv C K.M.n base s' K.R.x = X * Z ∧
@@ -252,7 +267,7 @@ theorem jac_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLa
   rw [WinCfg.jac]
   simp only [toJ_eq, fromJ_eq]
   -- Into Jacobian coordinates, in `E`.
-  refine WP.seq (WP.mono (winN_ok hL hA hp toJN_ok a1 w1.1 w1.2.1 w1.2.2 I₀ (by rcb_sub))
+  refine WP.seq (WP.mono (winNP_ok hL hA hp toJN_ok a1 w1.1 w1.2.1 w1.2.2 I₀ (by rcb_sub))
     fun s₁ ⟨k₁, U₁, E₁, I₁, _, v₁⟩ => ?_)
   obtain S₁ := hS.next hL I₁.scr (k₁.mono clob_combClob) U₁
   obtain J₁ : InvJ C (E₁ K.E.x) (E₁ K.E.y) (E₁ K.E.z) (mul e P) :=
@@ -264,7 +279,7 @@ theorem jac_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLa
   obtain hs₂ := S₁.scr.of_keeps k₂ (by decide)
   obtain S₂ := S₁.next hL hs₂ ((Keeps.regs k₂).mono cc) (by rw [k₂.mem]; exact Unch.refl _ _ _)
   -- Twice two doublings.
-  obtain hloop : WP isa (.loop (WinCfg.dbl2 K) (.nonzero .x .x2)) s₂ fun t =>
+  obtain hloop : WP isa (.loop (WinCfg.dbl2 K pa) (.nonzero .x .x2)) s₂ fun t =>
       WinSt K C base size P s₀ t ∧ t.gpr .x19 = BitVec.ofNat 64 j ∧ ∃ E' : Nat → Fe C,
         Inv K.M base size C.p (· ∈ winSlots K) (dblV K) E' t ∧
         InvJ C (E' K.E.x) (E' K.E.y) (E' K.E.z) (mul (16 * e) P) := by
@@ -291,7 +306,7 @@ theorem jac_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLa
     · refine Or.inr ⟨ev, 1, by decide, Nat.le_refl _, by decide, St', xt', E', It', by simpa using Jt'⟩
   refine WP.seq (WP.mono hloop fun s₅ ⟨S₅, x₅, E₅, I₅, J₅⟩ => ?_)
   -- Back to projective coordinates, in `R`.
-  refine WP.mono (winN_ok hL hA hp fromJN_ok a4 w4.1 w4.2.1 w4.2.2 I₅
+  refine WP.mono (winNP_ok hL hA hp fromJN_ok a4 w4.1 w4.2.1 w4.2.2 I₅
     (by intro x hx; simp only [rcbR, dblV, List.mem_cons, List.not_mem_nil, or_false] at hx ⊢
         rcases hx with h | h | h | h | h | h | h | h <;> simp only [h, true_or, or_true]))
     fun s₆ ⟨k₆, U₆, E₆, I₆, o₆, v₆⟩ => ?_
@@ -423,7 +438,7 @@ theorem ySel_ok {K : WinCfg} {base : Addr} {size : Nat} (hL : WinLay K size) (hA
   · rw [← k₁.mem]; exact O.unch.mono (by simp)
 
 /-- `R = 16 R`: `[e]P` to `[16 e]P`. -/
-theorem quad_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+theorem quad_ok {pa : Option AddFn} {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
     (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
     (hP : onCurve C P = true) (hpn : C.p < 2 ^ (64 * K.M.n)) (hone_lt : K.one < C.p)
     (hone : toM C.p (2 ^ (64 * K.M.n)) K.one = 1) {s₀ s : State} (hF : WinFixed K C base s₀ P k)
@@ -432,7 +447,7 @@ theorem quad_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinL
     (hlt : ∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s.mem base x K.M.n < C.p)
     (hR : Rep C (tmv C K.M.n base s K.R.x) (tmv C K.M.n base s K.R.y) (tmv C K.M.n base s K.R.z)
       (mul e P)) :
-    WP isa (WinCfg.quad K) s fun s' =>
+    WP isa (WinCfg.quad K pa) s fun s' =>
       WinSt K C base size P s₀ s' ∧ s'.gpr .x19 = s.gpr .x19 ∧
       (∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s'.mem base x K.M.n < C.p) ∧
       Rep C (tmv C K.M.n base s' K.R.x) (tmv C K.M.n base s' K.R.y) (tmv C K.M.n base s' K.R.z)

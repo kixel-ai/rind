@@ -28,7 +28,7 @@ four-word row, including its exact remainder handling. -/
 def row : Prog isa :=
   .seq (.block [.mov .rbx (.reg .rbp), .alu .and .rbx (.imm 15), .alu .cmp .rbx (.imm 0)])
     (.ite .e
-      (.seq (.block [.mov .rbx (.reg .rbp), .mov32 .rcx (.imm 0), .mov32 .r14 (.imm 0)])
+      (.seq (.block [.mov .rbx (.reg .rbp), .alu32 .xor .rcx (.reg .rcx), .alu32 .xor .r14 (.reg .r14)])
         (.loop (.block block) .ne)) AdxSquare.macRow)
 /-- Limits for the sixteen-word and four-word prefixes of a general row. -/
 def limit16 : List Instr :=
@@ -43,7 +43,7 @@ def limit4 : List Instr :=
 /-- Longer carry chains for full blocks, followed by four-word blocks and
 at most three scalar words. No arithmetic is added for padding words. -/
 def generalRow : Prog isa :=
-  .seq (.block [.mov32 .rcx (.imm 0), .mov32 .r14 (.imm 0)])
+  .seq (.block [.alu32 .xor .rcx (.reg .rcx), .alu32 .xor .r14 (.reg .r14)])
     (.seq (.block limit16) (.seq (.ite .ne (.loop (.block block) .ne) (.block []))
       (.seq (.block limit4) (.seq (.ite .ne (.loop (.block AdxSquare.mac4Store) .ne) (.block []))
         (.seq (.block AdxSquare.rowRemainder)

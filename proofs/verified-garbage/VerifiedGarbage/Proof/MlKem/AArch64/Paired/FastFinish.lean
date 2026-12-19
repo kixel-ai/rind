@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.MlKem.AArch64.Paired.Resume
+import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Sha3.AArch64.Sha3.Boundary
 public import VerifiedGarbage.Proof.MlKem.AArch64.Noise.Saved
 import VerifiedGarbage.Proof.MlKem.AArch64.Noise.Cover
@@ -79,20 +80,69 @@ theorem fast_finish {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s : S
   · rw [ea,eb,ite_eq_left hf]
     rcases hs with hs|hs <;> rw [hs] <;> rfl
 
+/-- A call changes nothing `ProgressW` reads. -/
+theorem ProgressW.callEntry {w16 : Bool} {A B : Spec.Sha3.State} {n : Nat} {p a b c : Addr} {s : State}
+    (h : ProgressW w16 A B n p a b c s) : ProgressW w16 A B n p a b c s.callEntry :=
+  ⟨h.context.frame rfl rfl (Frame.refl _ _),(State.callEntry_gpr s (by decide)).trans h.ptr,h.pair,h.left,h.right,
+    h.saveLeft,h.saveRight⟩
+
+/-- `ResumePostW` after the call, but that `x30` is unknown. -/
+structure CalledPostW (w16 : Bool) (A B : Spec.Sha3.State) (p a b : Addr) (s u : State) : Prop where
+  keep : Keep (.x30::.x24::resumeRegs) s u
+  frame : Frame (resumeWrites p a b) s.mem u.mem
+  left : CoeffsUpToW w16 u.mem a (accepted A 5).length (Sample.cvW w16 (accepted A 5)) (fun _=>0)
+  reducedLeft : ReducedW (cw w16) u.mem a
+  right : CoeffsUpToW w16 u.mem b (accepted B 5).length (Sample.cvW w16 (accepted B 5)) (fun _=>0)
+  reducedRight : ReducedW (cw w16) u.mem b
+  status : u.gpr .x24=s.gpr .x24 &&& BitVec.ofNat 64 (if (accepted A 5).length=256 ∧ (accepted B 5).length=256 then 1 else 0)
+
+theorem ResumePostW.called {w16 : Bool} {A B : Spec.Sha3.State} {p a b : Addr} {s u : State}
+    (h : ResumePostW w16 A B p a b s u) : CalledPostW w16 A B p a b s u :=
+  ⟨h.keep.mono (by decide),h.frame,h.left,h.reducedLeft,h.right,h.reducedRight,h.status⟩
+
+theorem ResumePostW.ofCall {w16 : Bool} {A B : Spec.Sha3.State} {p a b : Addr} {s u : State}
+    (h : ResumePostW w16 A B p a b s.callEntry u) : CalledPostW w16 A B p a b s u := by
+  have k : Keep linkRegs s s.callEntry :=
+    ⟨fun r hr=>State.callEntry_gpr s hr,rfl,rfl,rfl,fun _ _=>rfl⟩
+  exact ⟨(k.trans h.keep).mono (by decide),h.frame,h.left,h.reducedLeft,h.right,h.reducedRight,
+    h.status.trans (by rw [State.callEntry_gpr s (by decide)])⟩
+
+theorem CalledPostW.saved {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s₀ s u : State}
+    (h : CalledPostW w16 A B p a b s u) (ctx : Context p a b c s)
+    (hs : Noise.Saved p s₀ s.mem) : Noise.Saved p s₀ u.mem := by
+  apply hs.frame h.frame
+  intro r hr
+  simp only [resumeWrites,List.mem_cons,List.not_mem_nil,or_false] at hr
+  rcases hr with rfl|rfl|rfl
+  · exact Offset.disjoint_base p (by decide) (by decide)
+  · exact ctx.farA.sub_left (Offset.sub_base p (by decide))
+  · exact ctx.farB.sub_left (Offset.sub_base p (by decide))
+
+/-- The call of `extraPair`, which keeps its return address. -/
+theorem extraPairCall_ok {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s : State}
+    (step : ∀{t : State}{n : Nat}, n=3 ∨ n=4 → ProgressW w16 A B n p a b c t →
+      t.syms "VG_MLKEM_REJ_SHUFFLE"=c → WP isa (Impl.MlKem.AArch64.Paired.extraStep sha3 w16) t (AdvancedW w16 A B (n+1) p a b c t))
+    (h : ProgressW w16 A B 3 p a b c s) (sy : s.syms "VG_MLKEM_REJ_SHUFFLE"=c) :
+    WP isa (Impl.MlKem.AArch64.Paired.extraPairCall sha3 w16) s (CalledPostW w16 A B p a b s) := by
+  obtain ⟨tr,t,he,ht⟩ := resume_ok (sha3 := sha3) step h.callEntry sy
+  have hr : isa.ret s.callEntry t=some t := by
+    simp only [isa,ret,ht.keep.get .x30,ite_true]
+  exact ⟨_,t,Exec.call (call_callEntry s) he hr,ht.ofCall⟩
+
 theorem finish_branch {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s : State}
     (step : ∀{t : State}{n : Nat}, n=3 ∨ n=4 → ProgressW w16 A B n p a b c t →
       t.syms "VG_MLKEM_REJ_SHUFFLE"=c → WP isa (Impl.MlKem.AArch64.Paired.extraStep sha3 w16) t (AdvancedW w16 A B (n+1) p a b c t))
     (h : ProgressW w16 A B 3 p a b c s) (sy : s.syms "VG_MLKEM_REJ_SHUFFLE"=c)
     (hf : (s.gpr .x6).toNat=if (accepted A 3).length=256 ∧ (accepted B 3).length=256 then 1 else 0)
     (hs : s.gpr .x24=0 ∨ s.gpr .x24=1) :
-    WP isa (.ite (.zero .x .x6) (Impl.MlKem.AArch64.Paired.extraPair sha3 w16) (.block [])) s
-      (ResumePostW w16 A B p a b s) := by
-  refine WP.ite (s.gpr .x6 == 0) (eval_zero _ _) (fun _=>resume_ok (sha3 := sha3) step h sy) (fun hz=>?_)
+    WP isa (.ite (.zero .x .x6) (Impl.MlKem.AArch64.Paired.extraPairCall sha3 w16) (.block [])) s
+      (CalledPostW w16 A B p a b s) := by
+  refine WP.ite (s.gpr .x6 == 0) (eval_zero _ _) (fun _=>extraPairCall_ok (sha3 := sha3) step h sy) (fun hz=>?_)
   have full : (accepted A 3).length=256 ∧ (accepted B 3).length=256 := by
     by_contra hh
     have he : s.gpr .x6=0 := BitVec.eq_of_toNat_eq (by rw [hf,ite_eq_right hh]; rfl)
     rw [he] at hz
     contradiction
-  exact wp_nil (fast_finish h full hs)
+  exact wp_nil (fast_finish h full hs).called
 
 end VG.Proof.MlKem.AArch64.Paired

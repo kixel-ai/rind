@@ -123,17 +123,6 @@ class Ty:
                 "struct": lambda: self.name}[self.kind]()
 
 
-def matching(src, i):
-    """The index just past the bracket closing the one at `src[i]`."""
-    depth = 0
-    for j in range(i, len(src)):
-        depth += src[j] in "([{"
-        depth -= src[j] in ")]}"
-        if depth == 0:
-            return j + 1
-    raise ValueError("unbalanced brackets")
-
-
 def split_level(text, sep):
     """`text` split at `sep` outside brackets."""
     out, depth, cur = [], 0, ""
@@ -146,12 +135,6 @@ def split_level(text, sep):
         else:
             cur += c
     return out + [cur]
-
-
-def compact(source):
-    """`source` without whitespace, but for one space after the keyword
-    `mut`, so `let mut x` and `let mutex` stay apart."""
-    return re.sub(r"\s+", "", re.sub(r"\bmut\s+", "mut\x00", source)).replace("\x00", " ")
 
 
 class Place:
@@ -210,29 +193,23 @@ class Binding:
         if (crate, layer, arch) != ("rind", "low", "arm") or len(rest) not in (1, 2):
             raise hol.Untranslatable("the wrapper is not a function or method in low::arm")
         self.file = Path(hol.ROOT, "rind/src/low/arm", module + ".rs")
-        self.text = re.sub(r"//[^\n]*", "", self.file.read_text())
+        self.abi = hol.rust.parse(self.file.read_text(), arch)
         self.module = module
         self.structs = {}
         self.self_ty = None
         if len(rest) == 2:
             self.self_ty = self.struct_ty(rest[0])
-            m = re.search(r"^impl " + re.escape(rest[0]) + r" \{", self.text, re.M)
-            if not m:
-                raise hol.Untranslatable(f"no `impl {rest[0]}` in {self.file.name}")
-            scope = self.text[m.end() - 1 : matching(self.text, m.end() - 1)]
-        else:
-            scope = self.text
-        name = rest[-1]
         self.lean = ".".join(["low", "arm", module, *rest])
-        self.unsafe, params, ret, body = self.function(scope, name)
+        fn = self.function("::".join(rest))
+        self.unsafe = fn["unsafe"]
         self.binders, self.args, self.locals = [], {}, {}
-        for p in split_level(params, ","):
-            self.param(p.strip())
+        for p in fn["params"]:
+            self.param(p)
         self.calls = []
         self.asserted = set()
         env = dict(self.args)
-        tail = self.statements(body, env)
-        self.result = self.returned(tail, ret, env)
+        tail = self.statements(fn, env)
+        self.result = self.returned(tail, fn["ret"], env)
         if len(self.calls) != 1:
             raise hol.Untranslatable("the wrapper makes no call or more than one")
         self.call = self.calls[0]
@@ -243,36 +220,27 @@ class Binding:
     def fail(self, msg):
         raise self.hol.Untranslatable(f"{self.lean}: {msg}")
 
-    def function(self, scope, name):
-        m = re.search(r"(?m)^\s*(?:pub(?:\([^)]*\))? )?(unsafe )?fn " + re.escape(name) + r"\(", scope)
-        if not m:
-            self.fail(f"no `fn {name}` in {self.file.name}")
-        close = matching(scope, m.end() - 1)
-        params = scope[m.end() : close - 1]
-        rest = re.match(r"\s*(?:->\s*([^{]+?))?\s*\{", scope[close:])
-        if not rest:
-            self.fail(f"cannot read `fn {name}`'s signature")
-        open_ = close + rest.end() - 1
-        return bool(m[1]), params, rest[1] and rest[1].strip(), scope[open_ + 1 : matching(scope, open_) - 1]
+    def function(self, name):
+        try:
+            fn = self.hol.rust.function(self.abi, name)
+        except ValueError as e:
+            self.fail(str(e))
+        if fn["calling_conv"] or fn["body"] is None:
+            self.fail(f"{name} is not a Rust function")
+        return fn
 
     # --- Types.
 
     def struct_ty(self, name):
         if name not in self.structs:
-            m = re.search(r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))? )?struct " + re.escape(name) + r" \{([^{}]*)\}", self.text)
-            if not m:
-                self.fail(f"no struct {name} in {self.file.name}")
-            repr_ = re.search(r"#\[repr\(([^)\]]*(?:\(\d+\))?[^)\]]*)\)\]", m[1])
-            parts = [p.strip() for p in repr_[1].split(",")] if repr_ else []
-            if not parts or parts[0] != "C" or any(not re.fullmatch(r"align\(\d+\)", p) for p in parts[1:]):
+            record = self.abi["records"].get(name)
+            if not record or record["generics"] or len(record["repr"]) != 1:
+                self.fail(f"no unambiguous C struct {name} in {self.file.name}")
+            layout = re.fullmatch(r"repr\(C(?:,align\((\d+)\))?\)", record["repr"][0])
+            if not layout:
                 self.fail(f"{name} is not #[repr(C)] or #[repr(C, align(n))]")
-            align = max([1] + [int(p[6:-1]) for p in parts[1:]])
-            fields = []
-            for f in filter(None, (x.strip() for x in m[2].split(","))):
-                fm = re.fullmatch(r"(?:pub(?:\([^)]*\))? )?(\w+): (.+)", f)
-                if not fm:
-                    self.fail(f"cannot read {name}'s field `{f}`")
-                fields.append((fm[1], self.ty(fm[2])))
+            align = int(layout[1] or 1)
+            fields = [(field, self.ty(ty)) for field, ty in record["fields"]]
             self.structs[name] = Ty("struct", name, struct=Struct(name, align, fields))
         return self.structs[name]
 
@@ -298,30 +266,28 @@ class Binding:
     # --- Arguments.
 
     def param(self, p):
-        if p == "&self":
+        name, ty = p["name"], p["ty"]
+        if name == "self" and ty == "&Self":
             if not self.self_ty:
                 self.fail("`&self` outside an impl")
             self.args["self"] = Root("self", "struct", self.self_ty, "ref")
             self.binders.append(("self", self.lean_ty(self.self_ty)))
             return
-        m = re.fullmatch(r"(\w+): (.+)", p)
-        if not m:
-            self.fail(f"cannot read the argument `{p}`")
-        name, ty = m.groups()
+        if not name.isidentifier():
+            self.fail(f"unsupported parameter pattern {name}")
         if token := re.fullmatch(r"(Have\w+)", ty):
-            if not re.search(r"^use super::cpu::(?:\{[^}]*\b" + token[1] + r"\b[^}]*\}|" + token[1] + r");$", self.text, re.M):
+            if not self.hol.rust.imports(self.abi, "super::cpu", ty):
                 self.fail(f"takes an unknown CPU token {ty}")
             lean = "token" if name == "_" else name
             self.args[lean] = Root(lean, "token", None, "ref")
             self.binders.append((lean, f"low.arm.cpu.{token[1]}"))
             return
-        r = re.fullmatch(r"&(mut )?(.+)", ty)
-        if not r or name == "_":
-            self.fail(f"takes `{p}`, no borrow the generator reads")
-        mode = "mut" if r[1] else "ref"
-        if s := re.fullmatch(r"\[(.+)\]", r[2]):
-            if ";" in s[1] and not s[1].startswith("["):
-                t = self.ty(r[2])
+        mode, inner = p["mutability"], p["inner"]
+        if mode not in ("mut", "ref") or name == "_":
+            self.fail(f"takes {name}: {ty}, no borrow the generator reads")
+        if s := re.fullmatch(r"\[(.+)\]", inner):
+            if p["len_expr"] != f"{name}.len()":
+                t = self.ty(inner)
                 self.args[name] = Root(name, "array", t, mode)
                 self.binders.append((name, self.lean_ty(t)))
                 return
@@ -329,16 +295,19 @@ class Binding:
             self.args[name] = Root(name, "slice", None, mode, elem=elem)
             self.binders.append((name, f"(Slice {self.lean_ty(elem)})"))
             return
-        t = self.ty(r[2])
+        t = self.ty(inner)
         self.args[name] = Root(name, "struct" if t.kind == "struct" else "array", t, mode)
         self.binders.append((name, self.lean_ty(t)))
 
     # --- Statements and expressions.
 
-    def statements(self, body, env):
-        parts = [compact(s) for s in split_level(body.strip(), ";")]
-        for s in parts[:-1]:
-            if m := re.fullmatch(r"let(mut )?(\w+)=(.+)", s):
+    def statements(self, fn, env):
+        self.invocations = fn["calls"]
+        parts = fn["body"]
+        tail = "" if not parts or parts[-1].endswith(";") else parts[-1]
+        for stmt in parts[:-1] if tail else parts:
+            s = stmt.removesuffix(";")
+            if m := re.fullmatch(r"let (mut )?(\w+)=(.+)", s):
                 env[m[2]] = self.local(m[2], bool(m[1]), m[3], env)
             elif m := re.fullmatch(r"assert_eq!\((\w+),0\)", s):
                 v = env.get(m[1])
@@ -347,7 +316,7 @@ class Binding:
                 self.asserted.add(v)
             elif s:
                 self.expr(s, env, statement=True)
-        return parts[-1]
+        return tail
 
     def local(self, name, mutable, init, env):
         if mutable:
@@ -374,9 +343,12 @@ class Binding:
     def expr(self, e, env, statement=False):
         if m := re.fullmatch(r"unsafe\{(.*)\}", e):
             return self.expr(m[1], env, statement)
-        if m := re.fullmatch(r'asm_call!\(unsafeextern"C"(\w+)\((.*)\)\)', e):
-            return self.asm_call(m[1], m[2], env)
-        if m := re.fullmatch(r"(.*)as(u8|usize|u32)", e):
+        if e == "asm_call!(0)" and len(self.invocations) == 1:
+            call = self.invocations[0]
+            if call["calling_conv"] != "C":
+                self.fail("expected a C call")
+            return self.asm_call(call["symbol"], call["args"], env)
+        if m := re.fullmatch(r"(.*?) ?as (u8|usize|u32)", e):
             if m[1].count("(") == m[1].count(")"):
                 v = self.expr(m[1], env)
                 if not isinstance(v, Call):
@@ -387,7 +359,7 @@ class Binding:
             if not isinstance(v, Ptr):
                 self.fail(f"casts `{m[1]}`, no pointer")
             return Ptr(v.place, v.mutable)
-        if e == "(selfas*constSelf)":
+        if e == "(self as*const Self)":
             return Ptr(Place(env["self"], env["self"].ty), False)
         if m := re.fullmatch(r"(\w+)\.(as_ptr|as_mut_ptr)\(\)", e):
             root = self.root(m[1], env)
@@ -450,13 +422,13 @@ class Binding:
     def helper(self, name, args, env, statement):
         """A call of a function in the same file: an `unsafe fn` the wrapper
         delegates to, read the same way, or a length's integer table."""
-        unsafe, params, ret, body = self.function(self.text, name)
-        params = [p.strip() for p in split_level(params, ",") if p.strip()]
+        fn = self.function(name)
+        unsafe, params, ret, body = fn["unsafe"], fn["params"], fn["ret"], fn["body"]
         if len(params) != len(args):
             self.fail(f"calls {name} with the wrong arity")
         if not unsafe and ret in INTS:
-            p = re.fullmatch(r"(\w+): &\[u8\]", params[0]) if len(params) == 1 else None
-            m = p and re.fullmatch(r"match" + p[1] + r"\.len\(\)\{(.*),_=>unreachable!\([^()]*\),?\}", compact(body))
+            p = params[0] if len(params) == 1 and params[0]["ty"] == "&[u8]" else None
+            m = p and re.fullmatch(r"match " + p["name"] + r"\.len\(\)\{(.*),_=>unreachable!\([^()]*\),?\}", "".join(body))
             if not m:
                 self.fail(f"{name} is no table of a slice's length")
             table = {}
@@ -473,44 +445,37 @@ class Binding:
             self.fail(f"calls {name}, which is neither an unsafe helper nor a length table")
         inner = dict(self.args)
         for p, a in zip(params, args):
-            pm = re.fullmatch(r"(\w+): (.+)", p)
-            if not pm:
-                self.fail(f"{name} takes `{p}`")
-            want = compact(pm[2])
+            want = p["ty"]
             # A reference parameter takes a reference argument as it is.
-            ref = re.fullmatch(r"&(mut )?(.+)", want)
+            ref = p["mutability"] in ("ref", "mut")
             v = env.get(a) if ref and a in env else self.expr(a, env)
             if isinstance(v, Root):
-                sl = ref and not re.fullmatch(r"\[(.+);\s*(\d+)\]", ref[2]) and re.fullmatch(r"\[(.+)\]", ref[2])
+                sl = ref and not re.fullmatch(r"\[(.+);\s*(\d+)\]", p["inner"]) and re.fullmatch(r"\[(.+)\]", p["inner"])
                 same = sl and v.kind == "slice" and self.ty(sl[1]) == v.elem or \
-                    not sl and ref and v.kind != "slice" and self.ty(ref[2]) == v.ty
-                if not same or bool(ref[1]) != (v.mode in ("mut", "local")):
-                    self.fail(f"passes `{a}` as `{pm[2]}`")
+                    not sl and ref and v.kind != "slice" and self.ty(p["inner"]) == v.ty
+                if not same or (p["mutability"] == "mut") != (v.mode in ("mut", "local")):
+                    self.fail(f"passes `{a}` as `{want}`")
             elif isinstance(v, Ptr):
-                if not re.fullmatch(r"\*constu8|\*mut u8", want):
+                if not re.fullmatch(r"\*const u8|\*mut u8", want):
                     self.fail(f"passes `{a}` as `{want}`")
                 v = Ptr(v.place, want == "*mut u8" and v.mutable)
             elif isinstance(v, Int):
                 if want not in INTS:
                     self.fail(f"passes `{a}` as `{want}`")
-            inner[pm[1]] = v
-        tail = self.statements(body, inner)
+            inner[p["name"]] = v
+        tail = self.statements(fn, inner)
         if tail:
             self.expr(tail, inner, statement=True)
         self.locals.update({k: v for k, v in inner.items() if isinstance(v, Root) and v.mode == "local"})
         return None
 
     def asm_call(self, fn, args, env):
-        decl = re.search(r'#\[link_name\s*=\s*aws_lc_symbol!\("(\w+)"\)\]\s*fn ' + re.escape(fn) + r"\(([^()]*)\)\s*(?:->\s*(\w+))?;", self.text)
-        if decl is None or not re.search(r'unsafe extern "C"\s*\{[^}]*' + re.escape(decl[0]), self.text):
+        decl = self.hol.rust.function(self.abi, fn)
+        links = [m[1] for attr in decl["attrs"] if (m := re.fullmatch(r'link_name=aws_lc_symbol!\("(\w+)"\)', attr))]
+        if decl["calling_conv"] != "C" or decl["body"] is not None or len(links) != 1:
             self.fail(f"no C declaration of {fn}")
-        params = []
-        for p in filter(None, (x.strip() for x in split_level(decl[2], ","))):
-            m = re.fullmatch(r"(\w+): (.+)", p)
-            if not m:
-                self.fail(f"cannot read {fn}'s parameter `{p}`")
-            params.append(compact(m[2]))
-        args = [self.expr(a, env) for a in split_level(args, ",") if a.strip()]
+        params = [p["ty"] for p in decl["params"]]
+        args = [self.expr(a, env) for a in args]
         if len(args) != len(params):
             self.fail(f"calls {fn} with the wrong arity")
         for a, p in zip(args, params):
@@ -532,7 +497,7 @@ class Binding:
                                                                            or a.place.ty.elem == Ty("int", "u8")))):
                 if not (a.place.ty is None and a.place.root.elem in (target, Ty("int", "u8"))):
                     self.fail(f"passes a pointer to {a.place.ty and a.place.ty.rust()} as `{p}`")
-        call = Call(decl[1], params, args, decl[3])
+        call = Call(links[0], params, args, decl["ret"])
         self.calls.append(call)
         return call
 

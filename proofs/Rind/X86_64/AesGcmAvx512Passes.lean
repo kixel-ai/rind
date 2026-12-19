@@ -6,7 +6,7 @@ public import Rind.X86_64.AesGcmAvx512Rest
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512
 open Rind.X86_64.AesGcmAvx512
 open rind.vale rind.simd
-open rind.x86_64.aesgcmavx2asm (roundAddr inRegions_sub loop_run lag)
+open rind.x86_64.aesgcmavx2asm (roundAddr lag)
 
 /-!
 # The AVX-512 kernels' main loop, all passes

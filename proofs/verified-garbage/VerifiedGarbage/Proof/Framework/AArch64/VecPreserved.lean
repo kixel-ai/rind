@@ -30,8 +30,29 @@ theorem VOp.eval_dst {op : VOp} {s : State} {d : VReg} {v : BitVec 128}
     exact (Prod.mk.inj (Option.some.inj (Option.ite_none_right_eq_some.mp h).2)).1.symm
   all_goals exact (Prod.mk.inj (Option.some.inj h)).1.symm
 
+theorem vclobbers_of_vdstOf {i : Instr} {r : VReg} (h : vdstOf i = some r) : vclobbers i r = true := by
+  unfold vclobbers
+  split
+  · simp only [vdstOf, Option.some.injEq] at h
+    simp [h]
+  · simp [h]
+
+theorem vclobbers_of_none {i : Instr} (h : vdstOf i = none) (r : VReg) : vclobbers i r = false := by
+  unfold vclobbers
+  split
+  · cases h
+  · rw [h]; rfl
+
+theorem vclobbers_of_isNone {i : Instr} (h : (vdstOf i).isNone = true) (r : VReg) : vclobbers i r = false :=
+  vclobbers_of_none (Option.isNone_iff_eq_none.mp h) r
+
+theorem vdstOf_ne_of_vclobbers {i : Instr} {r : VReg} (h : vclobbers i r = false) : vdstOf i ≠ some r :=
+  fun e => by rw [vclobbers_of_vdstOf e] at h; cases h
+
 theorem exec_vec {i : Instr} {r : VReg} {s s' : State}
-    (hi : vdstOf i ≠ some r) (h : exec i s = some s') : s'.v r = s.v r := by
+    (hi : vclobbers i r = false) (h : exec i s = some s') : s'.v r = s.v r := by
+  have hcl := hi
+  replace hi := vdstOf_ne_of_vclobbers hi
   cases i with
   | str sz t n off | strb t n off | strq t n off =>
     simp only [reduceExec, Option.bind_eq_some_iff, State.store] at h
@@ -75,14 +96,19 @@ theorem exec_vec {i : Instr} {r : VReg} {s s' : State}
   | push _ | pop _ | alloc _ | free _ | blr _ => simp only [reduceExec, reduceCtorEq] at h
   | ldp t1 t2 n off => obtain ⟨_, _, rfl⟩ := exec_ldp_eq h; rfl
   | stp t1 t2 n off => obtain ⟨_, rfl⟩ := exec_stp_eq h; rfl
+  | ldpq t1 t2 n off =>
+    obtain ⟨_, _, rfl⟩ := exec_ldpq_eq h
+    simp only [vclobbers, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at hcl
+    simp only [State.setV, hcl.1, hcl.2, ite_false]
+  | stpq t1 t2 n off => obtain ⟨_, rfl⟩ := exec_stpq_eq h; rfl
   | logicRor _ _ _ _ _ _ | bicRor _ _ _ _ _ | extr _ _ _ _ _ | addSp _ _ | addImm _ _ _ _
-  | subImm _ _ _ _ | ror _ _ _ _ | lsr _ _ _ _ | lsl _ _ _ _ | movz _ _ _ _ | movk _ _ _ _
+  | subImm _ _ _ _ | ror _ _ _ _ | lsr _ _ _ _ | lsl _ _ _ _ | movz _ _ _ _ | movn _ _ _ _ | movk _ _ _ _
   | umov _ _ _ _ | ldrTbl _ _ _ _ _ _ =>
     obtain ⟨-, h⟩ := Option.ite_none_right_eq_some.mp h; obtain rfl := Option.some.inj h; rfl
   | _ => obtain rfl := Option.some.inj h; rfl
 
 theorem execBlock_vec {is : List Instr} {r : VReg} {s s' : State} {t : List Leak}
-    (hc : ∀ i ∈ is, vdstOf i ≠ some r) (h : execBlock isa is s = some (s', t)) :
+    (hc : ∀ i ∈ is, vclobbers i r = false) (h : execBlock isa is s = some (s', t)) :
     s'.v r = s.v r := by
   induction is generalizing s t with
   | nil => simp only [execBlock, Option.some.injEq, Prod.mk.injEq] at h; rw [h.1]
@@ -114,7 +140,7 @@ theorem pop_vec {i : Instr} {s₁ s₂ s' : State} (h : isa.pop i s₁ s₂ = so
   all_goals rfl
 
 /-- An unwritten vector register keeps its entire value through all control flow. -/
-theorem Exec.vec {c : Prog isa} {r : VReg} (hc : ∀ i ∈ instrs c, vdstOf i ≠ some r)
+theorem Exec.vec {c : Prog isa} {r : VReg} (hc : ∀ i ∈ instrs c, vclobbers i r = false)
     {s s' : State} {t : List Leak} (h : Exec isa c s t s') : s'.v r = s.v r := by
   induction h with
   | icall _ hc₁ _ hr ih => rw [ret_eq hr, ih (fun i hi => hc i (List.mem_cons_of_mem _ (List.mem_append_left _ hi))), call_vec hc₁]
@@ -131,19 +157,43 @@ theorem Exec.vec {c : Prog isa} {r : VReg} (hc : ∀ i ∈ instrs c, vdstOf i �
   | frame hp _ hq ih =>
     rw [pop_vec hq, ih (fun i hi => hc i (by simp [instrs, hi])), push_vec hp]
 
-/-- Fast syntactic check: the instruction does not write a callee-saved vector. -/
-def keepsV (i : Instr) : Bool :=
-  match vdstOf i with
-  | some .v8 | some .v9 | some .v10 | some .v11
-  | some .v12 | some .v13 | some .v14 | some .v15 => false
+/-- Whether the calling convention preserves nothing of `v`. -/
+def callerV : VReg → Bool
+  | .v8 | .v9 | .v10 | .v11 | .v12 | .v13 | .v14 | .v15 => false
   | _ => true
 
+/-- Fast syntactic check: the instruction does not write a callee-saved vector. -/
+def keepsV (i : Instr) : Bool :=
+  match i with
+  | .ldpq t1 t2 _ _ => callerV t1 && callerV t2
+  | _ =>
+    match vdstOf i with
+    | some .v8 | some .v9 | some .v10 | some .v11
+    | some .v12 | some .v13 | some .v14 | some .v15 => false
+    | _ => true
+
+theorem keepsV_of_none {i : Instr} (h : vdstOf i = none) : keepsV i = true := by
+  unfold keepsV
+  split
+  · cases h
+  · rw [h]
+
 theorem keepsV_ne {i : Instr} (h : keepsV i = true) {r : VReg} (hr : r ∈ preservedV) :
-    vdstOf i ≠ some r := by
-  intro e
+    vclobbers i r = false := by
   unfold keepsV at h
-  rw [e] at h
-  cases r <;> simp_all [preservedV]
+  unfold vclobbers
+  split at h
+  · rename_i t1 t2 _ _
+    simp only [Bool.and_eq_true] at h
+    simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+    constructor <;> rintro rfl <;> cases r <;> simp_all [preservedV, callerV]
+  · rename_i hp
+    split
+    · exact absurd rfl (hp _ _ _ _)
+    rw [beq_eq_false_iff_ne]
+    intro e
+    rw [e] at h
+    cases r <;> simp_all [preservedV]
 
 /-- Existing code that never writes v8–v15 preserves their low 64 bits.
 The certificate checks all instructions, including callees and frames. -/

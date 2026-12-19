@@ -557,7 +557,7 @@ open VG.Proof.MlKem.X86_64
 def phases (M : Mont) : List (Prog isa) := [M.mm aXm aX aR2, Folded.exp M.mm, M.mm aY aX aY]
 
 theorem rest_eq (M : Mont) :
-    Folded.rest M.mm = seqs ((wordIn ++ restStepsWith VG.Impl.Rsa.X86_64.Compare8.code) ++ (phases M ++ wordOutStepsArr aY)) := rfl
+    Folded.rest M.mm = seqs ((wordIn ++ restStepsWith VG.Impl.Rsa.X86_64.Compare8.code) ++ ([seqs (phases M)] ++ wordOutStepsArr aY)) := rfl
 
 /-- What an exponentiation leaves, from the setup's state `a`: the result `y`
 at `aY`, `input^e mod N` for an input `X` below `N` when `R` is `R² mod N`;
@@ -722,7 +722,7 @@ theorem rest_ok (M : Mont) {s : State} {B : Addr} {Z k : Nat} {op ep ip : Addr}
       MainPost s t B Z k op (if Spec.Rsa.os2ip xb < N then y else 0)
         (decide (Spec.Rsa.os2ip xb < N)) := by
   rw [rest_eq]
-  exact WP.mono (restWith_ok (phases M) (by simp [phases]) h fun a mi so fa ka rra => phases_ok M h a mi so fa ka rra hmx)
+  exact WP.mono (restWith_ok [seqs (phases M)] (by simp) h fun a mi so fa ka rra => phases_ok M h a mi so fa ka rra hmx)
     fun t ⟨y, hy, hp, _⟩ => ⟨y, hy, hp⟩
 
 end VG.Proof.Bignum.X86_64.FoldedPublic
@@ -1224,8 +1224,8 @@ theorem rest_ct (M : Mont)
     (hfinal : RelCT isa (Two GoodL) (M.mm aY aX aY) (fun _ _ => True)) :
     RelCT isa (Two DRel) (Folded.rest M.mm) (fun _ _ => True) := by
   rw [rest_eq]
-  refine RelCT.seqs_append (by simp [wordIn]) (by simp [phases]) (RelCT.seq wordSetup_ct ?_)
-  refine RelCT.seqs_append (by simp [phases]) (by simp [wordOutStepsArr])
+  refine RelCT.seqs_append (by simp [wordIn]) (by simp) (RelCT.seq wordSetup_ct ?_)
+  refine RelCT.seqs_append (by simp) (by simp [wordOutStepsArr])
     (RelCT.seq (R := Two DD) ?_ ?_)
   · exact RelCT.seq pdMm_ct (RelCT.seq (exp_ct M) (pdFinal_ct hfinal))
   · exact two_map (fun q => (⟨DPub.L q,q.1.k,q.1.op⟩ : OPub))
@@ -1457,8 +1457,8 @@ theorem code_correct (M : Mont)
   have hmxp : (seqs (phases M)).allInstrs (fun i => !loadsMxcsr i) = true := by
     have h'' := hr
     rw [rest_eq, allInstrs_seqs_append _ (a := wordIn ++ restStepsWith VG.Impl.Rsa.X86_64.Compare8.code)
-        (b := phases M ++ wordOutStepsArr aY) (by simp [wordIn]) (by simp [phases]),
-      allInstrs_seqs_append _ (a := phases M) (b := wordOutStepsArr aY) (by simp [phases])
+        (b := [seqs (phases M)] ++ wordOutStepsArr aY) (by simp [wordIn]) (by simp),
+      allInstrs_seqs_append _ (a := [seqs (phases M)]) (b := wordOutStepsArr aY) (by simp)
         (by simp [wordOutStepsArr]), Bool.and_eq_true, Bool.and_eq_true] at h''
     exact h''.2.1
   exact codeWith_correct (Folded.rest M.mm) (fun hp => WP.mono_mx hr (rest_ok M hp hmxp)

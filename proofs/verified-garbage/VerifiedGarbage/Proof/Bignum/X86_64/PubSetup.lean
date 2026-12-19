@@ -159,10 +159,10 @@ def loadSteps : List (Prog isa) := [.block ([.mov .rcx (.mem (hdr sK)), .mov .r1
 
 /-- The mask of `input < m`, `-m⁻¹` and the number 1. -/
 def restStepsWith (cmp : Prog isa) : List (Prog isa) := [.block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aX))),
-        .mov .r10 (.mem (hdr (sArr aN))), .mov32 .rbp (.imm 0)],
+        .mov .r10 (.mem (hdr (sArr aN))), .alu32 .xor .rbp (.reg .rbp)],
       cmp,
       .block ([.store (hdr sMask) .rbp, .mov .rbx (.mem (at0 .r10))] ++ minv ++
-        [.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)]),
+        [.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)]),
       setWord aOne .rcx]
 
 def restSteps : List (Prog isa) := restStepsWith (wordLoop 0 cmpBody)

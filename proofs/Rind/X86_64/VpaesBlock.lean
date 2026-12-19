@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesLayout
 public import Rind.X86_64.VpaesSetKey
 public import Rind.X86_64.VpaesDecrypt
 public import Rind.X86_64.VpaesPair
@@ -17,29 +18,7 @@ open VG Rind.X86_64.Ssse3
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
 
-structure Cipher where
-  start : State
-  stack : Stack
-  alg : Algorithm
-  key : List (BitVec 32)
-  ptr : Addr
-
-def Cipher.changes (c : Cipher) := c.stack.slot :: c.stack.wr
-def Cipher.atKey (c : Cipher) (i : Nat) := c.ptr + shiftIndex i
-def Cipher.keys (c : Cipher) (dec : Bool) := if dec then decKey c.alg c.key else encKey c.alg c.key
 def Cipher.apply (c : Cipher) (dec : Bool) := if dec then aesDecrypt c.alg c.key else aesEncrypt c.alg c.key
-
-/-- The Rust caller lends a read-only schedule and the object containing VPAES_CONSTS. -/
-structure Cipher.Valid (c : Cipher) (dec : Bool) : Prop where
-  stack : c.stack.Ready c.start
-  tables : Tables c.start
-  apart : ∀ r ∈ c.changes, Apart (c.start.vg.syms constsName) r
-  staticFits : (c.start.vg.syms constsName).toNat + 832 ≤ 2 ^ 64
-  keyFits : c.ptr.toNat + 244 ≤ 2 ^ 64
-  count : InRegions c.start.vg.rd (c.ptr + 240) 4
-  rounds : c.start.vg.mem.readW (c.ptr + 240) 32 = BitVec.ofNat 32 (nr c.alg - 1)
-  separate : ∀ r ∈ c.changes, Region.Disjoint ⟨c.ptr + 240, 4⟩ r
-  keysAt : ∀ i ≤ nr c.alg, Source c.start c.changes (c.atKey i) (c.keys dec i)
 
 structure Live (c : Cipher) (dec : Bool) (s : State) : Prop where
   valid : c.Valid dec
@@ -151,11 +130,6 @@ theorem single_call (h : Live c dec s) (hw : Warm s) :
   exact ⟨a, hr, ret, ⟨⟨x9.trans hw.mask, x10.trans hw.inv, x11.trans hw.inva,
     x12.trans hw.sbhi, x13.trans hw.sblo⟩, x14.trans hw.hi, x15.trans hw.lo⟩,
     v, congrFun x .xmm6, congrFun x .xmm7, congrFun x .xmm8⟩
-
-structure Cipher.Block (c : Cipher) (dec : Bool) (v : Quad32) : Prop extends c.Valid dec where
-  ptr : c.start.vg.gpr .rdx = c.ptr
-  src : c.start.vg.load128 (c.start.vg.gpr .rdi) = some v
-  dst : InRegions c.stack.wr (c.start.vg.gpr .rsi) 16
 
 structure Cipher.Output (c : Cipher) (v : Quad32) (t : State) : Prop where
   keep : saved t = saved c.start

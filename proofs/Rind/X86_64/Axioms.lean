@@ -1,8 +1,13 @@
 module
+import Rind.HypothesisWitness
+public import Rind.X86_64.ChaCha20Poly1305Audit
+public import Rind.X86_64.ChaCha20Audit
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
+import all Rind.X86_64.Curve448.FunsExternal
 public import Rind.X86_64.AssemblyWitnesses
+public import Rind.X86_64.AnyKeyWitness
 public import Rind.X86_64.ChaChaApiWitnesses
 public import Rind.X86_64.MlDsaWitnesses
 public import Rind.X86_64.MlDsaApiWitnesses
@@ -178,7 +183,7 @@ rind's HOL Light proofs of its routines for the SHA extensions in
 `Rind.X86_64.ValeAesGcm` for AES-GCM, with, on CPUs with VAES, rind's Lean
 proofs of its copies of BoringSSL's update kernels in `Rind.X86_64.VaesUpdate`
 and, on Zen 5, pyca/verified-garbage's of its routines in
-`Rind.X86_64.VgAesGcm`, the generated axioms in `Rind.X86_64.Generated`
+`Rind.X86_64.VgAesGcm`, the generated applications of `sysv_x86_64_call` in `Rind.X86_64.Generated`
 from rind's Lean proofs of `bn_mul_mont_nohw` for scalar RSA Montgomery products,
 `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of
 `bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, the generated contracts
@@ -191,8 +196,9 @@ in `Rind.X86_64.AesModesLow` for AES-CTR and AES-CBC; for RSA's public
 operation on AVX-512 IFMA, which
 verification and the private operation's fault check run,
 pyca/verified-garbage's Lean proof of its routine, which
-`Rind.X86_64.VgRsa` uses; pyca/verified-garbage's for ChaCha20's
-`apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's Lean proof of
+`Rind.X86_64.VgRsa` uses; for ChaCha20's `apply_keystream`, the registered
+executions of pyca/verified-garbage's routines, which
+`Rind.X86_64.ChaCha20Audit` applies through `sysv_x86_64_call`, with rind's Lean proof of
 aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Ssse3Proof` through its
 generated binding in `Rind.X86_64.Generated.ChaCha20Ssse3`, for X25519 and Ed25519 on
 AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and with AVX-IFMA alone, for
@@ -200,36 +206,33 @@ X25519's ladder and Ed25519 verification of a loaded key, rind's re-encoding
 of those in `Rind.X86_64.AvxIfmaCurve25519`, and for P-256's public key, ECDH,
 and ECDSA verification in `Rind.X86_64.VgP256`, and for P-384's `d·G`,
 which key generation and each ECDSA signature's nonce point take, and its
-ECDSA verification, in `Rind.X86_64.VgP384`, and for ChaCha20-Poly1305's
-and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
-`Rind.X86_64.VgChaCha20Poly1305`; for
+ECDSA verification, in `Rind.X86_64.VgP384`; for
 ML-KEM's AVX2 polynomial routines, s2n-bignum's and mlkem-native's contracts
 in `Rind.X86_64.MlKemRoutines`; for
 ML-DSA's AVX2 NTTs, reduction, decomposition, hint use, norm check,
 `z` unpacking, and rejection sampling, s2n-bignum's contracts, and for its
-pointwise product and multiply-accumulates rind's Lean proofs, in
-`Rind.X86_64.MlDsaRoutines`.
+pointwise product and multiply-accumulates `sysv_x86_64_call` for rind's
+Lean proofs in `Rind.X86_64.MlDsaRoutines`.
 The assembly leakage theorems in the `Vg*Ct` modules cover every VG routine
 rind runs and follow directly from VG's checked proofs. No theorem about
 rind's wrappers uses them.
 Eight-way SHA-256 compression uses the `bv_decide` compiled-checker axioms
 pinned below.
-Ed25519 verification takes the hypothesis
-`MsmRuns`, that `HaveAvx2::check_ed25519_verify` answers and `Mcdt::enter`
-returns, which no axiom states: its multi-scalar multiplication is proven on
-curve25519-dalek's AVX2 port and on s2n-bignum's point routines alike, in
-`Rind.X86_64.Ed25519MsmDispatch`.
+Ed25519 verification uses the generic Straus multi-scalar multiplication over
+s2n-bignum's point routines, proven in `Rind.X86_64.Ed25519Msm`.
 ChaCha20-Poly1305's one pass takes the feature and entry checks in
-`RunsSeal` and `RunsOpen`. Where `check_seal` or `check_open` declines IFMA
-and SSE4.1 is available, `one_pass_abi` restates the selected SysV call
-using the corresponding machine-code theorem from
+`RunsSeal` and `RunsOpen`. For AVX-512 IFMA,
+`Rind.X86_64.ChaCha20Poly1305Audit` applies the registered executions
+through `sysv_x86_64_call`. Where `check_seal` or `check_open` declines IFMA
+and SSE4.1 is available, `one_pass_abi` applies `sysv_x86_64_call`
+with the AAD object bound and the message counter limit to the selected theorem from
 `Rind.X86_64.ChaCha20Poly1305Correct`. Its lane identities use the
 `bv_decide` certificates below. The AEAD API takes `Seals` and `Opens`,
 which `seals` and `opens` discharge for this dispatch.
 The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
 `RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
-run. Both depend on the ChaCha20 cipher's axioms, and open also on
+run. Both depend on the ChaCha20 cipher's ABI rule, and open also on
 the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since the Lean proof
@@ -387,13 +390,13 @@ calls to checked assembly and expose only their buffers and return values. -/
    low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
 #guard_msgs in
 #check_witness ssse3.new_hashes using witness.ssse3.new_hashes
-#bv_axioms ssse3.new_hashes ssse3.ghash_ffi
+#bv_axioms ssse3.new_hashes sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.ssse3.hashes witnesses rind.x86_64.ssse3_hashes; outside facts: [∃ ss,
    low.x86_64.cpu.HaveSsse3.check =
      Aeneas.Std.Result.ok
        (some
-         ss)]; additional axioms: [rind.x86_64.ssse3.ghash_ffi,
+         ss)]; additional axioms: [rind.x86_64.sysv_x86_64_call,
  _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
@@ -414,7 +417,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17] -/
 #guard_msgs in
 #check_witness ssse3_hashes using witness.ssse3.hashes with [
-  ssse3.ghash_ffi,
   rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
   rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
   rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
@@ -432,7 +434,8 @@ calls to checked assembly and expose only their buffers and return values. -/
   rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
   rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
   rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
-  rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17]
+  rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17,
+  sysv_x86_64_call]
 #bv_axioms ssse3_hashes
 
 /-- info: rind.x86_64.witness.ssse3.preheat_spec witnesses Rind.X86_64.Vpaes.preheat_spec; outside facts: [] -/
@@ -609,20 +612,19 @@ calls to checked assembly and expose only their buffers and return values. -/
    low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
 #guard_msgs in
 #check_witness vpaes.new_spec using witness.ssse3.new_spec
-#bv_axioms vpaes.new_spec vpaes.set_encrypt_ffi
+#bv_axioms vpaes.new_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.ssse3.dec_new_spec witnesses rind.x86_64.vpaes.dec_new_spec; outside facts: [∃ ss,
    low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
 #guard_msgs in
 #check_witness vpaes.dec_new_spec using witness.ssse3.dec_new_spec
-#bv_axioms vpaes.dec_new_spec vpaes.set_decrypt_ffi
+#bv_axioms vpaes.dec_new_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.ssse3.encrypt witnesses rind.x86_64.vpaes.KeyIs.encrypt; outside facts: [∃ ss,
    low.x86_64.cpu.HaveSsse3.check =
      Aeneas.Std.Result.ok
        (some
-         ss)]; additional axioms: [rind.x86_64.vpaes.set_encrypt_ffi,
- _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+         ss)]; additional axioms: [_private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
@@ -634,7 +636,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
 #guard_msgs in
 #check_witness vpaes.KeyIs.encrypt using witness.ssse3.encrypt with [
-  vpaes.set_encrypt_ffi,
   Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
   Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
   Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
@@ -645,14 +646,13 @@ calls to checked assembly and expose only their buffers and return values. -/
   Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
-#bv_axioms vpaes.KeyIs.encrypt vpaes.encrypt_ffi
+#bv_axioms vpaes.KeyIs.encrypt sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.ssse3.decrypt witnesses rind.x86_64.vpaes.DecKeyIs.decrypt; outside facts: [∃ ss,
    low.x86_64.cpu.HaveSsse3.check =
      Aeneas.Std.Result.ok
        (some
-         ss)]; additional axioms: [rind.x86_64.vpaes.set_decrypt_ffi,
- _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+         ss)]; additional axioms: [_private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
@@ -664,7 +664,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
 #guard_msgs in
 #check_witness vpaes.DecKeyIs.decrypt using witness.ssse3.decrypt with [
-  vpaes.set_decrypt_ffi,
   Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
   Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
   Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
@@ -675,14 +674,13 @@ calls to checked assembly and expose only their buffers and return values. -/
   Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
-#bv_axioms vpaes.DecKeyIs.decrypt vpaes.decrypt_ffi
+#bv_axioms vpaes.DecKeyIs.decrypt sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.ssse3.cbc_encrypt witnesses rind.x86_64.vpaes.KeyIs.cbc_encrypt; outside facts: [∃ ss,
    low.x86_64.cpu.HaveSsse3.check =
      Aeneas.Std.Result.ok
        (some
-         ss)]; additional axioms: [rind.x86_64.vpaes.set_encrypt_ffi,
- _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+         ss)]; additional axioms: [_private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
@@ -694,7 +692,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
 #guard_msgs in
 #check_witness vpaes.KeyIs.cbc_encrypt using witness.ssse3.cbc_encrypt with [
-  vpaes.set_encrypt_ffi,
   Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
   Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
   Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
@@ -705,14 +702,13 @@ calls to checked assembly and expose only their buffers and return values. -/
   Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
-#bv_axioms vpaes.KeyIs.cbc_encrypt vpaes.cbc_ffi
+#bv_axioms vpaes.KeyIs.cbc_encrypt sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.ssse3.cbc_decrypt witnesses rind.x86_64.vpaes.DecKeyIs.cbc_decrypt; outside facts: [∃ ss,
    low.x86_64.cpu.HaveSsse3.check =
      Aeneas.Std.Result.ok
        (some
-         ss)]; additional axioms: [rind.x86_64.vpaes.set_decrypt_ffi,
- _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+         ss)]; additional axioms: [_private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
@@ -724,7 +720,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
 #guard_msgs in
 #check_witness vpaes.DecKeyIs.cbc_decrypt using witness.ssse3.cbc_decrypt with [
-  vpaes.set_decrypt_ffi,
   Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
   Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
   Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
@@ -735,14 +730,13 @@ calls to checked assembly and expose only their buffers and return values. -/
   Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
-#bv_axioms vpaes.DecKeyIs.cbc_decrypt vpaes.cbc_ffi
+#bv_axioms vpaes.DecKeyIs.cbc_decrypt sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.ssse3.ctr32 witnesses rind.x86_64.vpaes.KeyIs.ctr32; outside facts: [∃ ss,
    low.x86_64.cpu.HaveSsse3.check =
      Aeneas.Std.Result.ok
        (some
-         ss)]; additional axioms: [rind.x86_64.vpaes.set_encrypt_ffi,
- _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+         ss)]; additional axioms: [_private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
@@ -754,7 +748,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
 #guard_msgs in
 #check_witness vpaes.KeyIs.ctr32 using witness.ssse3.ctr32 with [
-  vpaes.set_encrypt_ffi,
   Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
   Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
   Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
@@ -765,7 +758,7 @@ calls to checked assembly and expose only their buffers and return values. -/
   Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
   Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
-#bv_axioms vpaes.KeyIs.ctr32 vpaes.ctr_ffi
+#bv_axioms vpaes.KeyIs.ctr32 sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmNewSsse3 witnesses rind.x86_64.aes_gcm_new_ssse3; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
@@ -773,7 +766,7 @@ calls to checked assembly and expose only their buffers and return values. -/
    ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
 #guard_msgs in
 #check_witness aes_gcm_new_ssse3 using witness.aesGcmNewSsse3
-#bv_axioms aes_gcm_new_ssse3 vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
+#bv_axioms aes_gcm_new_ssse3 sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.composedTagged witnesses rind.x86_64.composed_tagged_from; outside facts: []; additional axioms: [_private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
@@ -793,7 +786,7 @@ calls to checked assembly and expose only their buffers and return values. -/
   rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
   rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
   rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5]
-#bv_axioms composed_tagged_from vpaes.encrypt_ffi vpaes.ctr_ffi
+#bv_axioms composed_tagged_from sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmNewSse2 witnesses rind.x86_64.aes_gcm_new_sse2; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
@@ -820,6 +813,284 @@ calls to checked assembly and expose only their buffers and return values. -/
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms rind.x86_64.sha256x8.compress_spec
+
+/-- info: rind.x86_64.witness.x448Generate witnesses rind.x86_64.x448_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 56#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness x448_generate using witness.x448Generate
+
+/-- info: 'rind.x86_64.x448_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_generate
+
+/-- info: rind.x86_64.witness.x448FromScalar witnesses rind.x86_64.x448_from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness x448_from_scalar using witness.x448FromScalar
+
+/-- info: 'rind.x86_64.x448_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_from_scalar
+
+/-- info: rind.x86_64.witness.x448FromScalar witnesses rind.x86_64.x448_from_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x448_from_scalar_panic_free using witness.x448FromScalar
+
+/-- info: 'rind.x86_64.x448_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x448_from_scalar_panic_free
+
+/-- info: rind.x86_64.witness.x448FromScalar witnesses rind.x86_64.x448_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x448_pkcs8_panic_free using witness.x448FromScalar
+
+/-- info: 'rind.x86_64.x448_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x448_pkcs8_panic_free
+
+/-- info: rind.x86_64.witness.x448Public witnesses rind.x86_64.x448_public_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t,
+         low.x86_64.cpu.HaveAvx2.check =
+           Aeneas.Std.Result.ok
+             t]; additional axioms: [rind.x86_64.curve448.fiat_p448_add_spec,
+ rind.x86_64.curve448.fiat_p448_carry_spec,
+ rind.x86_64.curve448.fiat_p448_opp_spec,
+ rind.x86_64.curve448.fiat_p448_relax_spec,
+ rind.x86_64.curve448.fiat_p448_selectznz_spec,
+ rind.x86_64.curve448.fiat_p448_sub_spec,
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_carry_spec, curve448.fiat_p448_opp_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
+
+/-- info: 'rind.x86_64.x448_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x448_public_key
+
+/-- info: rind.x86_64.witness.x448Agree witnesses rind.x86_64.x448_agree; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness x448_agree using witness.x448Agree
+
+/-- info: 'rind.x86_64.x448_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_bytes_generated,
+ sysv_x86_64_call,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_agree
+
+/-- info: rind.x86_64.witness.x448Agree witnesses rind.x86_64.x448_agree_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x448_agree_panic_free using witness.x448Agree
+
+/-- info: 'rind.x86_64.x448_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_bytes_generated,
+ sysv_x86_64_call,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x448_agree_panic_free
+
+/-- info: rind.x86_64.witness.x448Secret witnesses rind.x86_64.x448_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness x448_shared_secret using witness.x448Secret
+
+/-- info: 'rind.x86_64.x448_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x448_shared_secret
+
+/-- info: rind.x86_64.witness.hpke.x448_parse witnesses rind.x86_64.setup.x448_parse; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.x448_parse using witness.hpke.x448_parse
+
+/-- info: 'rind.x86_64.setup.x448_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.x448_parse
+
+/-- info: rind.x86_64.witness.hpke.dh_derive_x448 witnesses rind.x86_64.setup.dh_derive_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.dh_derive_x448 using witness.hpke.dh_derive_x448
+
+/-- info: 'rind.x86_64.setup.dh_derive_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_ffi,
+ vg_hmac_sha512_init_avx512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_x448
+
+/-- info: rind.x86_64.witness.hpke.load_x448 witnesses rind.x86_64.constructors.load_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness constructors.load_x448 using witness.hpke.load_x448
+
+/-- info: 'rind.x86_64.constructors.load_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms constructors.load_x448
+
+/-- info: rind.x86_64.witness.hpke.load_x448 witnesses rind.x86_64.constructors.load_x448_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.load_x448_panic_free using witness.hpke.load_x448
+
+/-- info: 'rind.x86_64.constructors.load_x448_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms constructors.load_x448_panic_free
+
+/-- info: rind.x86_64.witness.hpke.derive_x448 witnesses rind.x86_64.constructors.derive_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.derive_x448 using witness.hpke.derive_x448
+
+/-- info: 'rind.x86_64.constructors.derive_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_ffi,
+ vg_hmac_sha512_init_avx512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_x448
 
 /-- info: rind.x86_64.witness.x25519Generate witnesses rind.x86_64.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -857,6 +1128,42 @@ calls to checked assembly and expose only their buffers and return values. -/
  vg_x25519_base_ffi] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
+
+/-- info: rind.x86_64.witness.x25519FromScalar witnesses rind.x86_64.x25519_from_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x25519_from_scalar_panic_free using witness.x25519FromScalar
+
+/-- info: 'rind.x86_64.x25519_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ vg_x25519_base_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x25519_from_scalar_panic_free
+
+/-- info: rind.x86_64.witness.x25519FromScalar witnesses rind.x86_64.x25519_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x25519_pkcs8_panic_free using witness.x25519FromScalar
+
+/-- info: 'rind.x86_64.x25519_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ vg_x25519_base_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x25519_pkcs8_panic_free
 
 /-- info: rind.x86_64.witness.x25519Public witnesses rind.x86_64.x25519_public_key; outside facts: [∃ t,
    low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok (some t)] -/
@@ -910,8 +1217,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.p256_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -926,6 +1231,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_generate
@@ -943,8 +1249,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.p256_from_scalar' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -959,9 +1263,42 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_scalar
+
+/-- info: rind.x86_64.witness.p256FromScalar witnesses rind.x86_64.p256_from_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p256_from_scalar_panic_free using witness.p256FromScalar
+
+/-- info: 'rind.x86_64.p256_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p256_from_scalar_panic_free
 
 /-- info: rind.x86_64.witness.p256FromScalar witnesses rind.x86_64.p256_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -976,8 +1313,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.p256_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -992,6 +1327,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8
@@ -1009,8 +1345,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.p256_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1025,6 +1359,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_sec1
@@ -1105,9 +1440,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_generate
@@ -1142,12 +1476,47 @@ calls to checked assembly and expose only their buffers and return values. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_scalar
+
+/-- info: rind.x86_64.witness.p384FromScalar witnesses rind.x86_64.p384_from_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p384_from_scalar_panic_free using witness.p384FromScalar
+
+/-- info: 'rind.x86_64.p384_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_public_key_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p384_from_scalar_panic_free
 
 /-- info: rind.x86_64.witness.p384FromScalar witnesses rind.x86_64.p384_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1179,9 +1548,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_pkcs8
@@ -1216,9 +1584,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_sec1
@@ -1350,7 +1717,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
@@ -1359,7 +1725,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -1555,8 +1922,7 @@ calls to checked assembly and expose only their buffers and return values. -/
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
-  sha512_block_data_order_nohw_spec_generated
-  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
+  sha512_block_data_order_nohw_spec_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.hkdfChaCha witnesses rind.x86_64.kdf.expand_chacha20_poly1305_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1610,7 +1976,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
@@ -1619,7 +1984,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
 
@@ -1737,11 +2103,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sha512_block_data_order_nohw_spec_generated,
- rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi,
  rind.x86_64.vg_hmac_sha384_init_avx512_ffi,
  rind.x86_64.vg_hmac_sha512_init_avx512_ffi,
- rind.x86_64.ssse3.ghash_ffi,
- rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -1798,11 +2161,8 @@ calls to checked assembly and expose only their buffers and return values. -/
   sha256_finish_shaext_generated,
   sha512_block_data_order_avx2_generated,
   sha512_block_data_order_nohw_spec_generated,
-  vg_chacha20_poly1305_seal_ifma_ffi,
   vg_hmac_sha384_init_avx512_ffi,
   vg_hmac_sha512_init_avx512_ffi,
-  ssse3.ghash_ffi,
-  vpaes.set_encrypt_ffi,
   join_masked._native.bv_decide.ax_1_5,
   integer.join_halves._native.bv_decide.ax_1_5,
   integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -1850,7 +2210,7 @@ calls to checked assembly and expose only their buffers and return values. -/
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
 #bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.hpke.recipient_open_spec witnesses rind.x86_64.kdf.recipient_open_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1870,11 +2230,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sha512_block_data_order_nohw_spec_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi,
  rind.x86_64.vg_hmac_sha384_init_avx512_ffi,
  rind.x86_64.vg_hmac_sha512_init_avx512_ffi,
- rind.x86_64.ssse3.ghash_ffi,
- rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -1931,11 +2288,8 @@ calls to checked assembly and expose only their buffers and return values. -/
   sha256_finish_shaext_generated,
   sha512_block_data_order_avx2_generated,
   sha512_block_data_order_nohw_spec_generated,
-  vg_chacha20_poly1305_open_ifma_ffi,
   vg_hmac_sha384_init_avx512_ffi,
   vg_hmac_sha512_init_avx512_ffi,
-  ssse3.ghash_ffi,
-  vpaes.set_encrypt_ffi,
   join_masked._native.bv_decide.ax_1_5,
   integer.join_halves._native.bv_decide.ax_1_5,
   integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -1981,10 +2335,136 @@ calls to checked assembly and expose only their buffers and return values. -/
   low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
-#bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
-  gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi
-  vg_aes_gcm_prepare_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+#bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
+
+/-- info: rind.x86_64.witness.hpke.recipient_open_spec witnesses rind.x86_64.kdf.recipient_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.x86_64.compress_avx_spec,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sha512_block_data_order_avx2_generated,
+ rind.x86_64.sha512_block_data_order_nohw_spec_generated,
+ rind.x86_64.vg_hmac_sha384_init_avx512_ffi,
+ rind.x86_64.vg_hmac_sha512_init_avx512_ffi,
+ _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.rows_top._native.bv_decide.ax_1_14,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_eight._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_low._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.fold_row._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.high_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.reduce_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_15,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_25,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_30,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
+#guard_msgs (whitespace := lax) in
+#check_witness kdf.recipient_open_panic_free using witness.hpke.recipient_open_spec with [
+  compress_avx_spec,
+  sha256_block_data_order_avx2_generated,
+  sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated,
+  sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated,
+  sha512_block_data_order_avx2_generated,
+  sha512_block_data_order_nohw_spec_generated,
+  vg_hmac_sha384_init_avx512_ffi,
+  vg_hmac_sha512_init_avx512_ffi,
+  join_masked._native.bv_decide.ax_1_5,
+  integer.join_halves._native.bv_decide.ax_1_5,
+  integer.reduce_bv._native.bv_decide.ax_1_6,
+  integer.skBV_halves._native.bv_decide.ax_1_5,
+  integer.xor_halves._native.bv_decide.ax_1_5,
+  ssse3.mask_high._native.bv_decide.ax_1_7,
+  ssse3.round_len._native.bv_decide.ax_1_5,
+  ssse3.advance_xor._native.bv_decide.ax_1_5,
+  ssse3.rows_top._native.bv_decide.ax_1_14,
+  ssse3.advance_eight._native.bv_decide.ax_1_5,
+  ssse3.advance_low._native.bv_decide.ax_1_5,
+  ssse3.fold_row._native.bv_decide.ax_1_5,
+  ssse3.high_eq._native.bv_decide.ax_1_17,
+  ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  ssse3.spill_bound._native.bv_decide.ax_1_10,
+  ssse3.spill_bound._native.bv_decide.ax_1_15,
+  ssse3.spill_bound._native.bv_decide.ax_1_20,
+  ssse3.spill_bound._native.bv_decide.ax_1_25,
+  ssse3.spill_bound._native.bv_decide.ax_1_30,
+  ssse3.spill_bound._native.bv_decide.ax_1_5,
+  ssse3.spill_eq._native.bv_decide.ax_1_17,
+  ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  ssse3.xor_spec._native.bv_decide.ax_1_17,
+  wide.distribute._native.bv_decide.ax_1_5,
+  wide.extra_eq._native.bv_decide.ax_1_7,
+  wide.mul_spec._native.bv_decide.ax_1_10,
+  wide.mul_spec._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+  low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+  low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+#bv_axioms kdf.recipient_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  sysv_x86_64_call ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
 
 /-- info: rind.x86_64.witness.hpkeExporterSchedule witnesses rind.x86_64.kdf.exporter_schedule_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2018,9 +2498,8 @@ calls to checked assembly and expose only their buffers and return values. -/
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
-  sha512_block_data_order_nohw_spec_generated
-  vg_hmac_sha384_init_avx512_ffi vg_hmac_sha512_init_avx512_ffi
-  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_ffi
+  vg_hmac_sha512_init_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.hpke.sender_result witnesses rind.x86_64.setup.sender_result; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2079,8 +2558,7 @@ calls to checked assembly and expose only their buffers and return values. -/
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_ffi
-  vg_hmac_sha512_init_avx512_ffi
-  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
+  vg_hmac_sha512_init_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.hpke.recipient_result witnesses rind.x86_64.setup.recipient_result; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2096,8 +2574,7 @@ calls to checked assembly and expose only their buffers and return values. -/
      ∃ p,
        low.x86_64.sha512.path =
          Aeneas.Std.Result.ok
-           p]; additional axioms: [rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
+           p]; additional axioms: [rind.x86_64.ct_compare_bytes_generated,
  rind.x86_64.mlkem_basemul_k2_generated,
  rind.x86_64.mlkem_basemul_k3_generated,
  rind.x86_64.mlkem_basemul_k4_generated,
@@ -2117,32 +2594,89 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.vg_mlkem768_decaps_ffi] -/
 #guard_msgs in
 #check_witness setup.recipient_result using witness.hpke.recipient_result with [
-    ct_compare_16_generated,
-    ct_compare_bytes_generated,
-    mlkem_basemul_k2_generated,
-    mlkem_basemul_k3_generated,
-    mlkem_basemul_k4_generated,
-    mlkem_compress_d10_generated,
-    mlkem_compress_d11_generated,
-    mlkem_compress_d4_generated,
-    mlkem_compress_d5_generated,
-    mlkem_frombytes_generated,
-    mlkem_intt_generated,
-    mlkem_mulcache_compute_generated,
-    mlkem_ntt_generated,
-    mlkem_reduce_generated,
-    mlkem_rej_uniform_vartime_unchecked_generated,
-    mlkem_unpack_generated,
-    sha3_keccak4_f1600_spec_generated,
-    sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_decaps_ffi]
+  ct_compare_bytes_generated,
+  mlkem_basemul_k2_generated,
+  mlkem_basemul_k3_generated,
+  mlkem_basemul_k4_generated,
+  mlkem_compress_d10_generated,
+  mlkem_compress_d11_generated,
+  mlkem_compress_d4_generated,
+  mlkem_compress_d5_generated,
+  mlkem_frombytes_generated,
+  mlkem_intt_generated,
+  mlkem_mulcache_compute_generated,
+  mlkem_ntt_generated,
+  mlkem_reduce_generated,
+  mlkem_rej_uniform_vartime_unchecked_generated,
+  mlkem_unpack_generated,
+  sha3_keccak4_f1600_spec_generated,
+  sha3_keccak_f1600_spec_generated,
+  vg_mlkem768_decaps_ffi]
 #bv_axioms setup.recipient_result compress_avx_spec sha256_block_data_order_avx2_generated
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_ffi
-  vg_hmac_sha512_init_avx512_ffi
-  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
+  vg_hmac_sha512_init_avx512_ffi sysv_x86_64_call
+
+/-- info: rind.x86_64.witness.hpke.recipient_result witnesses rind.x86_64.setup.recipient_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.mlkem_basemul_k2_generated,
+ rind.x86_64.mlkem_basemul_k3_generated,
+ rind.x86_64.mlkem_basemul_k4_generated,
+ rind.x86_64.mlkem_compress_d10_generated,
+ rind.x86_64.mlkem_compress_d11_generated,
+ rind.x86_64.mlkem_compress_d4_generated,
+ rind.x86_64.mlkem_compress_d5_generated,
+ rind.x86_64.mlkem_frombytes_generated,
+ rind.x86_64.mlkem_intt_generated,
+ rind.x86_64.mlkem_mulcache_compute_generated,
+ rind.x86_64.mlkem_ntt_generated,
+ rind.x86_64.mlkem_reduce_generated,
+ rind.x86_64.mlkem_rej_uniform_vartime_unchecked_generated,
+ rind.x86_64.mlkem_unpack_generated,
+ rind.x86_64.sha3_keccak4_f1600_spec_generated,
+ rind.x86_64.sha3_keccak_f1600_spec_generated,
+ rind.x86_64.vg_mlkem768_decaps_ffi] -/
+#guard_msgs (whitespace := lax) in
+#check_witness setup.recipient_panic_free using witness.hpke.recipient_result with [
+  ct_compare_bytes_generated,
+  mlkem_basemul_k2_generated,
+  mlkem_basemul_k3_generated,
+  mlkem_basemul_k4_generated,
+  mlkem_compress_d10_generated,
+  mlkem_compress_d11_generated,
+  mlkem_compress_d4_generated,
+  mlkem_compress_d5_generated,
+  mlkem_frombytes_generated,
+  mlkem_intt_generated,
+  mlkem_mulcache_compute_generated,
+  mlkem_ntt_generated,
+  mlkem_reduce_generated,
+  mlkem_rej_uniform_vartime_unchecked_generated,
+  mlkem_unpack_generated,
+  sha3_keccak4_f1600_spec_generated,
+  sha3_keccak_f1600_spec_generated,
+  vg_mlkem768_decaps_ffi]
+#bv_axioms setup.recipient_panic_free compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_ffi
+  vg_hmac_sha512_init_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.hpke.x25519_parse witnesses rind.x86_64.setup.x25519_parse; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2182,6 +2716,51 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms setup.p256_parse
+
+/-- info: rind.x86_64.witness.hpke.agreementSpki witnesses rind.x86_64.setup.agreement_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness setup.agreement_spki_panic_free using witness.hpke.agreementSpki
+
+/-- info: 'rind.x86_64.setup.agreement_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms setup.agreement_spki_panic_free
 
 /-- info: rind.x86_64.witness.hpke.x25519_parse witnesses rind.x86_64.setup.p384_parse; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2303,8 +2882,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.setup.dh_derive_p256' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2328,6 +2905,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi,
  vg_p256_public_key_ffi] -/
@@ -2367,9 +2945,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
@@ -2378,6 +2954,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi,
  vg_p384_public_key_ffi] -/
@@ -2633,11 +3210,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sha512_block_data_order_nohw_spec_generated,
- rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi,
  rind.x86_64.vg_hmac_sha384_init_avx512_ffi,
  rind.x86_64.vg_hmac_sha512_init_avx512_ffi,
- rind.x86_64.ssse3.ghash_ffi,
- rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -2694,11 +3268,8 @@ calls to checked assembly and expose only their buffers and return values. -/
   sha256_finish_shaext_generated,
   sha512_block_data_order_avx2_generated,
   sha512_block_data_order_nohw_spec_generated,
-  vg_chacha20_poly1305_seal_ifma_ffi,
   vg_hmac_sha384_init_avx512_ffi,
   vg_hmac_sha512_init_avx512_ffi,
-  ssse3.ghash_ffi,
-  vpaes.set_encrypt_ffi,
   join_masked._native.bv_decide.ax_1_5,
   integer.join_halves._native.bv_decide.ax_1_5,
   integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -2744,10 +3315,9 @@ calls to checked assembly and expose only their buffers and return values. -/
   low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
-#bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec
-  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
+#bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
+  gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.hpke.first_open witnesses rind.x86_64.setup.first_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2767,11 +3337,8 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.sha256_finish_shaext_generated,
  rind.x86_64.sha512_block_data_order_avx2_generated,
  rind.x86_64.sha512_block_data_order_nohw_spec_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi,
  rind.x86_64.vg_hmac_sha384_init_avx512_ffi,
  rind.x86_64.vg_hmac_sha512_init_avx512_ffi,
- rind.x86_64.ssse3.ghash_ffi,
- rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -2828,11 +3395,8 @@ calls to checked assembly and expose only their buffers and return values. -/
   sha256_finish_shaext_generated,
   sha512_block_data_order_avx2_generated,
   sha512_block_data_order_nohw_spec_generated,
-  vg_chacha20_poly1305_open_ifma_ffi,
   vg_hmac_sha384_init_avx512_ffi,
   vg_hmac_sha512_init_avx512_ffi,
-  ssse3.ghash_ffi,
-  vpaes.set_encrypt_ffi,
   join_masked._native.bv_decide.ax_1_5,
   integer.join_halves._native.bv_decide.ax_1_5,
   integer.reduce_bv._native.bv_decide.ax_1_6,
@@ -2878,11 +3442,9 @@ calls to checked assembly and expose only their buffers and return values. -/
   low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
-#bv_axioms setup.first_open avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
-  gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi
-  vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
+#bv_axioms setup.first_open avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
 
 /-- info: rind.x86_64.witness.hpke.export_context witnesses rind.x86_64.setup.export_context; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2941,6 +3503,222 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.constructors.generate_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms constructors.generate_result
+
+/-- info: rind.x86_64.witness.hpke.parseDh witnesses rind.x86_64.constructors.parse_dh_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.parse_dh_panic_free using witness.hpke.parseDh
+/-- info: 'rind.x86_64.constructors.parse_dh_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms constructors.parse_dh_panic_free
+
+/-- info: rind.x86_64.witness.hpke.mlkemKeys witnesses rind.x86_64.constructors.mlkem_keys_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.mlkem_keys_panic_free using witness.hpke.mlkemKeys
+/-- info: 'rind.x86_64.constructors.mlkem_keys_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_ffi,
+ vg_mlkem768_keygen_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms constructors.mlkem_keys_panic_free
+
+/-- info: rind.x86_64.witness.hpke.xwingKeys witnesses rind.x86_64.constructors.xwing_keys_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ ∃ o, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.xwing_keys_panic_free using witness.hpke.xwingKeys
+/-- info: 'rind.x86_64.constructors.xwing_keys_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_check_ek_ffi,
+ vg_mlkem768_keygen_ffi,
+ vg_x25519_base_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms constructors.xwing_keys_panic_free
+
+/-- info: rind.x86_64.witness.hpke.decapDh witnesses rind.x86_64.constructors.decap_dh_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.decap_dh_panic_free using witness.hpke.decapDh
+#bv_axioms constructors.decap_dh_panic_free avx_ifma_x25519_ffi bignum_add_p256_spec_generated
+  bignum_add_p384_spec_generated bignum_add_p521_spec_generated bignum_demont_p256_alt_spec_generated
+  bignum_demont_p256_spec_generated bignum_demont_p384_alt_spec_generated
+  bignum_demont_p384_spec_generated bignum_eq_spec_generated bignum_inv_p384_spec_generated
+  bignum_inv_p521_spec_generated bignum_montmul_p256_alt_spec_generated bignum_montmul_p256_spec_generated
+  bignum_montmul_p384_alt_spec_generated bignum_montmul_p384_spec_generated
+  bignum_montsqr_p256_alt_spec_generated bignum_montsqr_p256_spec_generated
+  bignum_montsqr_p384_alt_spec_generated bignum_montsqr_p384_spec_generated
+  bignum_mul_p521_alt_spec_generated bignum_mul_p521_hol bignum_mul_p521_models
+  bignum_mul_p521_spec_generated bignum_mux_unchecked_spec_generated bignum_neg_p256_spec_generated
+  bignum_neg_p384_spec_generated bignum_neg_p521_spec_generated bignum_sqr_p521_alt_spec_generated
+  bignum_sqr_p521_spec_generated bignum_tomont_p256_alt_spec_generated bignum_tomont_p256_spec_generated
+  bignum_tomont_p384_alt_spec_generated bignum_tomont_p384_spec_generated compress_avx_spec
+  sysv_x86_64_call ct_compare_bytes_generated curve25519_x25519_alt_spec_generated
+  curve25519_x25519_spec_generated p256_scalarmul_alt_spec_generated p256_scalarmul_spec_generated
+  p384_montjscalarmul_alt_spec_generated p384_montjscalarmul_spec_generated
+  p521_jscalarmul_alt_spec_generated p521_jscalarmul_spec_generated sha256_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_ffi
+  vg_hmac_sha512_init_avx512_ffi vg_p256_ecdh_ffi vg_x25519_exchange_ffi curve448.fiat_p448_add_spec
+  curve448.fiat_p448_from_bytes_spec curve448.fiat_p448_relax_spec curve448.fiat_p448_selectznz_spec
+  curve448.fiat_p448_sub_spec curve448.fiat_p448_to_bytes_spec
+
+/-- info: rind.x86_64.witness.hpke.mlkem_decap_panic_free witnesses rind.x86_64.constructors.mlkem_decap_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.mlkem_decap_panic_free using witness.hpke.mlkem_decap_panic_free
+#bv_axioms constructors.mlkem_decap_panic_free compress_avx_spec sysv_x86_64_call
+  ct_compare_bytes_generated mlkem_basemul_k2_generated mlkem_basemul_k3_generated
+  mlkem_basemul_k4_generated mlkem_compress_d10_generated mlkem_compress_d11_generated
+  mlkem_compress_d4_generated mlkem_compress_d5_generated mlkem_frombytes_generated mlkem_intt_generated
+  mlkem_mulcache_compute_generated mlkem_ntt_generated mlkem_reduce_generated
+  mlkem_rej_uniform_vartime_unchecked_generated mlkem_unpack_generated
+  sha256_block_data_order_avx2_generated sha256_block_data_order_avx_spec_generated
+  sha256_block_data_order_nohw_spec_generated sha256_block_data_order_ssse3_spec_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha3_keccak4_f1600_spec_generated
+  sha3_keccak_f1600_spec_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_ffi
+  vg_hmac_sha512_init_avx512_ffi vg_mlkem768_decaps_ffi
+
+/-- info: rind.x86_64.witness.hpke.xwing_decap_panic_free witnesses rind.x86_64.constructors.xwing_decap_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
+ ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
+ ∃ o,
+   low.x86_64.mlkem768_vg.Encaps.check =
+     Aeneas.Std.Result.ok
+       o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
+ rind.x86_64.curve25519_x25519base_spec_generated,
+ rind.x86_64.mlkem_tobytes_generated,
+ rind.x86_64.mlkem_tomont_generated,
+ rind.x86_64.vg_mlkem768_keygen_ffi,
+ rind.x86_64.vg_x25519_base_ffi] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.xwing_decap_panic_free using witness.hpke.xwing_decap_panic_free with [
+  curve25519_x25519base_alt_spec_generated,
+  curve25519_x25519base_spec_generated,
+  mlkem_tobytes_generated,
+  mlkem_tomont_generated,
+  vg_mlkem768_keygen_ffi,
+  vg_x25519_base_ffi]
+#bv_axioms constructors.xwing_decap_panic_free avx_ifma_x25519_ffi compress_avx_spec sysv_x86_64_call
+  ct_compare_bytes_generated curve25519_x25519_alt_spec_generated curve25519_x25519_spec_generated
+  mlkem_basemul_k2_generated mlkem_basemul_k3_generated mlkem_basemul_k4_generated
+  mlkem_compress_d10_generated mlkem_compress_d11_generated mlkem_compress_d4_generated
+  mlkem_compress_d5_generated mlkem_frombytes_generated mlkem_intt_generated
+  mlkem_mulcache_compute_generated mlkem_ntt_generated mlkem_reduce_generated
+  mlkem_rej_uniform_vartime_unchecked_generated mlkem_unpack_generated
+  sha256_block_data_order_avx2_generated sha256_block_data_order_avx_spec_generated
+  sha256_block_data_order_nohw_spec_generated sha256_block_data_order_ssse3_spec_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha3_keccak4_f1600_spec_generated
+  sha3_keccak_f1600_spec_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_ffi
+  vg_hmac_sha512_init_avx512_ffi vg_mlkem768_decaps_ffi vg_x25519_exchange_ffi
 
 /-- info: rind.x86_64.witness.hpke.parse witnesses rind.x86_64.constructors.parse; outside facts: [] -/
 #guard_msgs in
@@ -3016,6 +3794,24 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms constructors.load_x25519
 
+/-- info: rind.x86_64.witness.hpke.load_x25519 witnesses rind.x86_64.constructors.load_x25519_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.load_x25519_panic_free using witness.hpke.load_x25519
+
+/-- info: 'rind.x86_64.constructors.load_x25519_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ vg_x25519_base_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms constructors.load_x25519_panic_free
+
 /-- info: rind.x86_64.witness.hpke.load_nist witnesses rind.x86_64.constructors.load_nist; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -3063,6 +3859,54 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.constructors.load_nist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms constructors.load_nist
+
+/-- info: rind.x86_64.witness.hpke.load_nist witnesses rind.x86_64.constructors.load_nist_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t,
+         low.x86_64.cpu.HaveAvx2.check =
+           Aeneas.Std.Result.ok
+             t]; additional axioms: [rind.x86_64.bignum_add_p521_spec_generated,
+ rind.x86_64.bignum_eq_spec_generated,
+ rind.x86_64.bignum_inv_p521_spec_generated,
+ rind.x86_64.bignum_mod_n521_alt_spec_generated,
+ rind.x86_64.bignum_mod_n521_spec_generated,
+ rind.x86_64.bignum_mul_p521_alt_spec_generated,
+ rind.x86_64.bignum_mul_p521_hol,
+ rind.x86_64.bignum_mul_p521_models,
+ rind.x86_64.bignum_mul_p521_spec_generated,
+ rind.x86_64.bignum_mux_unchecked_spec_generated,
+ rind.x86_64.bignum_neg_p521_spec_generated,
+ rind.x86_64.bignum_sqr_p521_alt_spec_generated,
+ rind.x86_64.bignum_sqr_p521_spec_generated,
+ rind.x86_64.p521_jdouble_alt_spec_generated,
+ rind.x86_64.p521_jdouble_spec_generated,
+ rind.x86_64.p521_jmixadd_alt_spec_generated,
+ rind.x86_64.p521_jmixadd_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#check_witness constructors.load_nist_panic_free using witness.hpke.load_nist with [
+    bignum_add_p521_spec_generated,
+    bignum_eq_spec_generated,
+    bignum_inv_p521_spec_generated,
+    bignum_mod_n521_alt_spec_generated,
+    bignum_mod_n521_spec_generated,
+    bignum_mul_p521_alt_spec_generated,
+    bignum_mul_p521_hol,
+    bignum_mul_p521_models,
+    bignum_mul_p521_spec_generated,
+    bignum_mux_unchecked_spec_generated,
+    bignum_neg_p521_spec_generated,
+    bignum_sqr_p521_alt_spec_generated,
+    bignum_sqr_p521_spec_generated,
+    p521_jdouble_alt_spec_generated,
+    p521_jdouble_spec_generated,
+    p521_jmixadd_alt_spec_generated,
+    p521_jmixadd_spec_generated]
+
+/-- info: 'rind.x86_64.constructors.load_nist_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms constructors.load_nist_panic_free
 
 /-- info: rind.x86_64.witness.hpke.load_pq_result witnesses rind.x86_64.constructors.load_pq_result; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
@@ -3127,8 +3971,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.constructors.derive_p256' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3152,6 +3994,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi,
  vg_p256_public_key_ffi] -/
@@ -3191,9 +4034,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
@@ -3202,6 +4043,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi,
  vg_p384_public_key_ffi] -/
@@ -3338,8 +4180,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.constructors.encap_dh' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  avx_ifma_x25519_ffi,
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
@@ -3379,6 +4219,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_tomont_p384_alt_spec_generated,
  bignum_tomont_p384_spec_generated,
  compress_avx_spec,
+ ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
  curve25519_x25519base_alt_spec_generated,
@@ -3388,9 +4229,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
  p521_jdouble_alt_spec_generated,
@@ -3407,13 +4246,22 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi,
  vg_p256_ecdh_ffi,
  vg_p256_public_key_ffi,
  vg_p384_public_key_ffi,
  vg_x25519_base_ffi,
- vg_x25519_exchange_ffi] -/
+ vg_x25519_exchange_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_opp_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
 #print axioms constructors.encap_dh
 
@@ -3465,6 +4313,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_tomont_p384_alt_spec_generated,
  bignum_tomont_p384_spec_generated,
  compress_avx_spec,
+ ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
  p256_scalarmul_alt_spec_generated,
@@ -3481,10 +4330,17 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi,
  vg_p256_ecdh_ffi,
- vg_x25519_exchange_ffi] -/
+ vg_x25519_exchange_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
 #print axioms constructors.decap_dh
 
@@ -3540,7 +4396,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.constructors.mlkem_decap_result' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
@@ -3558,6 +4413,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi] -/
 #guard_msgs in
 #print axioms constructors.mlkem_decap_result
@@ -3652,7 +4508,6 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  avx_ifma_x25519_ffi,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
@@ -3672,6 +4527,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi,
  vg_x25519_exchange_ffi] -/
 #guard_msgs in
@@ -3703,15 +4559,31 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #check_witness chacha20_apply_keystream using witness.chachaCipher
 
-/-- info: 'rind.x86_64.chacha20_apply_keystream' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- chacha20_ctr32_ssse3_4x_generated,
- vg_chacha20_apply_avx2_ffi,
- vg_chacha20_apply_avx512vl_ffi,
- vg_chacha20_init_ffi] -/
+/-- info: 'rind.x86_64.chacha20_apply_keystream' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
+
+/-- info: rind.x86_64.witness.polyUnbounded witnesses rind.x86_64.poly_simd.Unbounded.mac_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness poly_simd.Unbounded.mac_spec using witness.polyUnbounded
+
+/-- info: 'rind.x86_64.poly_simd.Unbounded.mac_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly_simd.Unbounded.mac_spec
+
+/-- info: rind.x86_64.witness.chachaSealer witnesses rind.x86_64.chacha20_poly1305_sealer; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ s, chacha20.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s,
+ ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a,
+ ∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some b),
+ ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_sealer using witness.chachaSealer
+
+/-- info: 'rind.x86_64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_sealer
 
 /-- info: rind.x86_64.witness.assembly.kernel witnesses rind.x86_64.avx2.kernel; outside facts: [] -/
 #guard_msgs in
@@ -3742,10 +4614,10 @@ calls to checked assembly and expose only their buffers and return values. -/
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal using witness.chachaSeal
-  with [vg_chacha20_poly1305_seal_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_seal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3756,10 +4628,10 @@ calls to checked assembly and expose only their buffers and return values. -/
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag using witness.chachaSealAppendTag
-  with [vg_chacha20_poly1305_seal_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_seal_append_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3770,10 +4642,10 @@ calls to checked assembly and expose only their buffers and return values. -/
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag_vec using witness.chachaSealVec
-  with [vg_chacha20_poly1305_seal_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_seal_append_tag_vec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3784,10 +4656,10 @@ calls to checked assembly and expose only their buffers and return values. -/
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
-  with [vg_chacha20_poly1305_open_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open_separate_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3798,10 +4670,10 @@ calls to checked assembly and expose only their buffers and return values. -/
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open using witness.chachaOpen
-  with [vg_chacha20_poly1305_open_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3834,10 +4706,10 @@ theorem rind.x86_64.witness.randomNonceSeal
  ∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok p]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
+     Aeneas.Std.Result.ok p]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_seal_append_tag_vec using witness.randomNonceSeal
-  with [vg_chacha20_poly1305_seal_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.randomized_nonce_key_seal_append_tag_vec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3848,10 +4720,10 @@ theorem rind.x86_64.witness.randomNonceSeal
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open using witness.randomNonceOpen
-  with [vg_chacha20_poly1305_open_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.randomized_nonce_key_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3865,16 +4737,34 @@ theorem rind.x86_64.witness.randomNonceSeal
 /-- info: 'rind.x86_64.one_pass' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- one_pass_abi,
+ sysv_x86_64_call,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_47] -/
 #guard_msgs in
 #print axioms one_pass
+
+/-- info: rind.x86_64.witness.sealIfma witnesses rind.x86_64.seal_ifma_spec; outside facts: [∃ t,
+   chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs (whitespace := lax) in
+#check_witness seal_ifma_spec using witness.sealIfma
+
+/-- info: 'rind.x86_64.seal_ifma_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
+#guard_msgs (whitespace := lax) in
+#print axioms seal_ifma_spec
+
+/-- info: rind.x86_64.witness.openIfma witnesses rind.x86_64.open_ifma_spec; outside facts: [∃ t,
+   chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs (whitespace := lax) in
+#check_witness open_ifma_spec using witness.openIfma
+
+/-- info: 'rind.x86_64.open_ifma_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
+#guard_msgs (whitespace := lax) in
+#print axioms open_ifma_spec
 
 /-- info: rind.x86_64.witness.sealsDispatch witnesses rind.x86_64.seals; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
@@ -3887,15 +4777,14 @@ theorem rind.x86_64.witness.randomNonceSeal
 /-- info: 'rind.x86_64.seals' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- one_pass_abi,
- vg_chacha20_poly1305_seal_ifma_ffi,
+ sysv_x86_64_call,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_47] -/
 #guard_msgs in
 #print axioms seals
 
@@ -3910,17 +4799,15 @@ theorem rind.x86_64.witness.randomNonceSeal
 /-- info: 'rind.x86_64.opens' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
- one_pass_abi,
- vg_chacha20_poly1305_open_ifma_ffi,
+ sysv_x86_64_call,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_47] -/
 #guard_msgs in
 #print axioms opens
 
@@ -3935,13 +4822,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness seals_separate using witness.sealSeparate
 
-/-- info: 'rind.x86_64.seals_separate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- chacha20_ctr32_ssse3_4x_generated,
- vg_chacha20_apply_avx2_ffi,
- vg_chacha20_apply_avx512vl_ffi,
- vg_chacha20_init_ffi] -/
+/-- info: 'rind.x86_64.seals_separate' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms seals_separate
 
@@ -3960,12 +4841,8 @@ theorem rind.x86_64.witness.randomNonceSeal
 /-- info: 'rind.x86_64.opens_separate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- chacha20_ctr32_ssse3_4x_generated,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
- vg_chacha20_apply_avx2_ffi,
- vg_chacha20_apply_avx512vl_ffi,
- vg_chacha20_init_ffi] -/
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms opens_separate
 
@@ -3979,13 +4856,13 @@ theorem rind.x86_64.witness.randomNonceSeal
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_new using witness.aesNew
-#bv_axioms aes_new vpaes.set_encrypt_ffi
+#bv_axioms aes_new sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesEncrypt witnesses rind.x86_64.aes_encrypt_block; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_encrypt_block using witness.aesEncrypt
-#bv_axioms aes_encrypt_block vpaes.encrypt_ffi
+#bv_axioms aes_encrypt_block sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesHeaderNew witnesses rind.x86_64.aes_header_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3997,13 +4874,13 @@ theorem rind.x86_64.witness.randomNonceSeal
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_header_new using witness.aesHeaderNew
-#bv_axioms aes_header_new vpaes.set_encrypt_ffi
+#bv_axioms aes_header_new sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesHeaderMask witnesses rind.x86_64.aes_header_mask; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_header_mask using witness.aesHeaderMask
-#bv_axioms aes_header_mask vpaes.encrypt_ffi
+#bv_axioms aes_header_mask sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.hkdfAesHeader witnesses rind.x86_64.kdf.expand_aes_header_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4021,8 +4898,7 @@ theorem rind.x86_64.witness.randomNonceSeal
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
-  sha512_block_data_order_nohw_spec_generated
-  vpaes.set_encrypt_ffi
+  sha512_block_data_order_nohw_spec_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmNew witnesses rind.x86_64.aes_gcm_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4034,7 +4910,7 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
-#bv_axioms aes_gcm_new vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
+#bv_axioms aes_gcm_new sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmSealer witnesses rind.x86_64.aes_gcm_sealer; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4046,8 +4922,7 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_sealer using witness.aesGcmSealer
-#bv_axioms aes_gcm_sealer aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi
-  vpaes.set_encrypt_ffi vpaes.encrypt_ffi vpaes.ctr_ffi ssse3.ghash_ffi
+#bv_axioms aes_gcm_sealer aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmSeal witnesses rind.x86_64.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4061,7 +4936,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal using witness.aesGcmSeal
 #bv_axioms aes_gcm_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmAppend witnesses rind.x86_64.aes_gcm_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4075,7 +4950,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
 #bv_axioms aes_gcm_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmSealVec witnesses rind.x86_64.aes_gcm_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4089,7 +4964,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal_append_tag_vec using witness.aesGcmSealVec
 #bv_axioms aes_gcm_seal_append_tag_vec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4102,9 +4977,8 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag using witness.aesGcmOpenTag
 #bv_axioms aes_gcm_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  sysv_x86_64_call ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4116,10 +4990,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open using witness.aesGcmOpen
-#bv_axioms aes_gcm_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
+#bv_axioms aes_gcm_open avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call
   ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmNew witnesses rind.x86_64.gcm_key_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4131,7 +5004,7 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
-#bv_axioms gcm_key_new vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
+#bv_axioms gcm_key_new sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.gcmSeal witnesses rind.x86_64.gcm_key_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4145,7 +5018,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness gcm_key_seal using witness.gcmSeal
 #bv_axioms gcm_key_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.gcmAppend witnesses rind.x86_64.gcm_key_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4159,7 +5032,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
 #bv_axioms gcm_key_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4172,9 +5045,8 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag using witness.gcmOpenTag
 #bv_axioms gcm_key_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  sysv_x86_64_call ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4186,10 +5058,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open using witness.gcmOpen
-#bv_axioms gcm_key_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
+#bv_axioms gcm_key_open avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call
   ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.ed25519Generate witnesses rind.x86_64.ed25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4236,6 +5107,28 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
+/-- info: rind.x86_64.witness.ed25519Pkcs8 witnesses rind.x86_64.ed25519_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_pkcs8_panic_free using witness.ed25519Pkcs8
+
+/-- info: 'rind.x86_64.ed25519_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_pkcs8_panic_free
+
 /-- info: rind.x86_64.witness.edSign witnesses rind.x86_64.ed25519_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -4273,8 +5166,6 @@ theorem rind.x86_64.witness.randomNonceSeal
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-   ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
@@ -4309,8 +5200,6 @@ theorem rind.x86_64.witness.randomNonceSeal
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-   ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
@@ -4342,6 +5231,43 @@ theorem rind.x86_64.witness.randomNonceSeal
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
+
+/-- info: rind.x86_64.witness.ed25519Parse witnesses rind.x86_64.ed25519_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_spki_panic_free using witness.ed25519Parse
+
+/-- info: 'rind.x86_64.ed25519_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_madd_n25519_alt_spec_generated,
+ bignum_madd_n25519_spec_generated,
+ bignum_mod_n25519_spec_generated,
+ bignum_mul_p25519_alt_spec_generated,
+ bignum_mul_p25519_spec_generated,
+ bignum_neg_p25519_spec_generated,
+ compress_avx_spec,
+ edwards25519_decode_alt_spec_generated,
+ edwards25519_decode_spec_generated,
+ edwards25519_epadd_alt_spec_generated,
+ edwards25519_epadd_spec_generated,
+ edwards25519_epdouble_alt_spec_generated,
+ edwards25519_epdouble_spec_generated,
+ edwards25519_pdouble_alt_spec_generated,
+ edwards25519_pdouble_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_spki_panic_free
 
 open Aeneas Aeneas.Std in
 theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfma (some t))
@@ -4379,6 +5305,22 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  vg_ed25519_key_pair_ffi] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key_ifma
+
+/-- info: rind.x86_64.witness.ed25519Pkcs8Ifma witnesses rind.x86_64.ed25519_pkcs8_ifma_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_pkcs8_ifma_panic_free using witness.ed25519Pkcs8Ifma
+
+/-- info: 'rind.x86_64.ed25519_pkcs8_ifma_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_ed25519_key_pair_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_pkcs8_ifma_panic_free
 
 /-- info: rind.x86_64.witness.edSignIfma witnesses rind.x86_64.ed25519_sign_ifma; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4438,6 +5380,26 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms ed25519_public_key_new_ifma
 
+/-- info: rind.x86_64.witness.ed25519ParseIfma witnesses rind.x86_64.ed25519_spki_ifma_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_spki_ifma_panic_free using witness.ed25519ParseIfma
+
+/-- info: 'rind.x86_64.ed25519_spki_ifma_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_eq_spec_generated,
+ edwards25519_decode_alt_spec_generated,
+ edwards25519_decode_spec_generated,
+ vg_ed25519_verify_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_spki_ifma_panic_free
+
 /-- info: rind.x86_64.witness.ed25519ParseAvxIfma witnesses rind.x86_64.ed25519_public_key_new_avx_ifma; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -4459,6 +5421,27 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms ed25519_public_key_new_avx_ifma
 
+/-- info: rind.x86_64.witness.ed25519ParseAvxIfma witnesses rind.x86_64.ed25519_spki_avx_ifma_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ ∃ t, low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_spki_avx_ifma_panic_free using witness.ed25519ParseAvxIfma
+
+/-- info: 'rind.x86_64.ed25519_spki_avx_ifma_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_ed25519_verify_ffi,
+ bignum_eq_spec_generated,
+ edwards25519_decode_alt_spec_generated,
+ edwards25519_decode_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_spki_avx_ifma_panic_free
+
 /-- info: rind.x86_64.witness.p256EcdsaGenerate witnesses rind.x86_64.p256_ecdsa_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -4474,8 +5457,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.p256_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -4490,6 +5471,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_generate
@@ -4508,8 +5490,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.p256_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -4524,9 +5504,43 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_scalar_and_public_key
+
+/-- info: rind.x86_64.witness.p256EcdsaFromScalar witnesses rind.x86_64.p256_ecdsa_from_scalar_and_public_key_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p256_ecdsa_from_scalar_and_public_key_panic_free using witness.p256EcdsaFromScalar
+
+/-- info: 'rind.x86_64.p256_ecdsa_from_scalar_and_public_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p256_ecdsa_from_scalar_and_public_key_panic_free
 
 /-- info: rind.x86_64.witness.p256EcdsaLoad witnesses rind.x86_64.p256_ecdsa_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4542,8 +5556,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.p256_ecdsa_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -4558,6 +5570,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8
@@ -4576,8 +5589,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.p256_ecdsa_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -4592,6 +5603,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1
@@ -4612,8 +5624,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.p256_ecdsa_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -4638,6 +5648,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_sign
@@ -4685,15 +5696,14 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call,
  vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_verify
@@ -4735,18 +5745,66 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call,
  vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
+
+/-- info: rind.x86_64.witness.p256EcdsaNew witnesses rind.x86_64.p256_ecdsa_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p256_ecdsa_spki_panic_free using witness.p256EcdsaNew
+
+/-- info: 'rind.x86_64.p256_ecdsa_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_montjadd_alt_spec_generated,
+ p256_montjadd_spec_generated,
+ p256_montjdouble_alt_spec_generated,
+ p256_montjdouble_spec_generated,
+ p256_montjmixadd_alt_spec_generated,
+ p256_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call,
+ vg_p256_verify_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p256_ecdsa_spki_panic_free
 
 /-- info: rind.witness.derToFixed witnesses rind.der.der_to_fixed_correct; outside facts: [] -/
 #guard_msgs in
@@ -4841,15 +5899,14 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call,
  vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new_asn1
@@ -4886,9 +5943,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_generate
@@ -4924,12 +5980,48 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_scalar_and_public_key
+
+/-- info: rind.x86_64.witness.p384EcdsaFromScalar witnesses rind.x86_64.p384_ecdsa_from_scalar_and_public_key_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p384_ecdsa_from_scalar_and_public_key_panic_free using witness.p384EcdsaFromScalar
+
+/-- info: 'rind.x86_64.p384_ecdsa_from_scalar_and_public_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_public_key_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p384_ecdsa_from_scalar_and_public_key_panic_free
 
 /-- info: rind.x86_64.witness.p384EcdsaLoad witnesses rind.x86_64.p384_ecdsa_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4962,9 +6054,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_pkcs8
@@ -5000,9 +6091,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_sec1
@@ -5047,11 +6137,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_sign
@@ -5100,11 +6189,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_p384_verify_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_key_pair_verify
@@ -5147,14 +6235,59 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_p384_verify_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new
+
+/-- info: rind.x86_64.witness.p384EcdsaNew witnesses rind.x86_64.p384_ecdsa_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p384_ecdsa_spki_panic_free using witness.p384EcdsaNew
+
+/-- info: 'rind.x86_64.p384_ecdsa_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjadd_alt_spec_generated,
+ p384_montjadd_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_verify_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p384_ecdsa_spki_panic_free
 
 /-- info: rind.x86_64.witness.p384EcdsaNewAsn1 witnesses rind.x86_64.p384_ecdsa_public_key_new_asn1; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5194,11 +6327,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_p384_verify_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
@@ -5287,6 +6419,38 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_scalar_and_public_key
+
+/-- info: rind.x86_64.witness.p521EcdsaFromScalar witnesses rind.x86_64.p521_ecdsa_from_scalar_and_public_key_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p521_ecdsa_from_scalar_and_public_key_panic_free using witness.p521EcdsaFromScalar
+
+/-- info: 'rind.x86_64.p521_ecdsa_from_scalar_and_public_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p521_ecdsa_from_scalar_and_public_key_panic_free
 
 /-- info: rind.x86_64.witness.p521EcdsaLoad witnesses rind.x86_64.p521_ecdsa_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5483,6 +6647,47 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new
 
+/-- info: rind.x86_64.witness.p521EcdsaNew witnesses rind.x86_64.p521_ecdsa_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p521_ecdsa_spki_panic_free using witness.p521EcdsaNew
+
+/-- info: 'rind.x86_64.p521_ecdsa_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jadd_alt_spec_generated,
+ p521_jadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p521_ecdsa_spki_panic_free
+
 /-- info: rind.x86_64.witness.p521EcdsaNew witnesses rind.x86_64.p521_ecdsa_public_key_new_asn1; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -5609,6 +6814,23 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms rsa_signature_from_components_spec
 
+/-- info: rind.x86_64.witness.rsaComponentsSafe witnesses rind.x86_64.rsa_signature_from_components_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_signature_from_components_panic_free using witness.rsaComponentsSafe
+
+/-- info: 'rind.x86_64.rsa_signature_from_components_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_signature_from_components_panic_free
+
 /-- info: rind.x86_64.witness.rsaPkcs1 witnesses rind.x86_64.rsa_pkcs1_sha256_verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -5671,7 +6893,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Quot.sound,
  bignum_cmp_lt_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
@@ -5679,7 +6900,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_verify_spec
 
@@ -5717,11 +6939,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
- sqr8x_spec_generated,
- sqrx8x_spec_generated] -/
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mont_products
 
@@ -5791,6 +7009,57 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms rsa_private_key_new_spec
 
+/-- info: rind.x86_64.witness.signGeneric witnesses rind.x86_64.rsa_pkcs1_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t,
+   low.x86_64.cpu.HaveAvx512ForRsa.check =
+     Aeneas.Std.Result.ok
+       t]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sign_spec using witness.signGeneric with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated,
+  sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated]
+
+/-- info: 'rind.x86_64.rsa_pkcs1_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sign_spec
+
 /-- info: rind.x86_64.witness.rsaSign witnesses rind.x86_64.rsa_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -5809,9 +7078,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pkcs1_sha256_sign_spec using witness.rsaSign with [
-  rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated, rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
-  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated, rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
-  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated, rind.x86_64.bignum_optsub_unchecked_spec_generated]
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pkcs1_sha256_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -5836,6 +7105,148 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms rsa_pkcs1_sha256_sign_spec
 
+/-- info: rind.x86_64.witness.signLong witnesses rind.x86_64.rsa_pkcs1_sha384_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha384_sign_spec using witness.signLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pkcs1_sha384_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sha384_sign_spec
+
+/-- info: rind.x86_64.witness.signLong witnesses rind.x86_64.rsa_pkcs1_sha512_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha512_sign_spec using witness.signLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pkcs1_sha512_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sha512_sign_spec
+
+/-- info: rind.x86_64.witness.signGenericPss witnesses rind.x86_64.rsa_pss_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs in
+#check_witness rsa_pss_sign_spec using witness.signGenericPss with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated,
+  sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated,
+  sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated]
+
+/-- info: 'rind.x86_64.rsa_pss_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi] -/
+#guard_msgs in
+#print axioms rsa_pss_sign_spec
+
 /-- info: rind.x86_64.witness.rsaSignPss witnesses rind.x86_64.rsa_pss_sha256_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -5855,9 +7266,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pss_sha256_sign_spec using witness.rsaSignPss with [
-  rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated, rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
-  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated, rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
-  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated, rind.x86_64.bignum_optsub_unchecked_spec_generated]
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pss_sha256_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -5881,6 +7292,118 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_sign_spec
+
+/-- info: rind.x86_64.witness.signPssSha384 witnesses rind.x86_64.rsa_pss_sha384_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pss_sha384_sign_spec using witness.signPssSha384 with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pss_sha384_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_pss_sha384_sign_spec
+
+/-- info: rind.x86_64.witness.signPssSha512 witnesses rind.x86_64.rsa_pss_sha512_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pss_sha512_sign_spec using witness.signPssSha512 with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pss_sha512_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_pss_sha512_sign_spec
+
+/-- info: rind.x86_64.witness.pssEncode witnesses rind.x86_64.encode_pss_sig_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs in
+#check_witness encode_pss_sig_spec using witness.pssEncode with [
+  sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+
+/-- info: 'rind.x86_64.encode_pss_sig_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms encode_pss_sig_spec
 
 /-- info: rind.x86_64.witness.oaepEncode witnesses rind.x86_64.encode_oaep_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5925,10 +7448,192 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.decode_oaep_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
+ ct_compare_bytes_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms decode_oaep_spec
+
+/-- info: rind.x86_64.witness.oaepEncrypt witnesses rind.x86_64.rsa_oaep_encrypt_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs in
+#check_witness rsa_oaep_encrypt_spec using witness.oaepEncrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_ifma_public_ffi] -/
+#guard_msgs in
+#print axioms rsa_oaep_encrypt_spec
+
+/-- info: rind.x86_64.witness.oaepEncrypt witnesses rind.x86_64.rsa_oaep_encrypt_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_oaep_encrypt_panic_free using witness.oaepEncrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypt_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_ifma_public_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_oaep_encrypt_panic_free
+
+/-- info: rind.x86_64.witness.oaepDecrypt witnesses rind.x86_64.rsa_oaep_decrypt_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t,
+   low.x86_64.cpu.HaveAvx512ForRsa.check =
+     Aeneas.Std.Result.ok
+       t]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs in
+#check_witness rsa_oaep_decrypt_spec using witness.oaepDecrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+
+/-- info: 'rind.x86_64.rsa_oaep_decrypt_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ ct_compare_bytes_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa_oaep_decrypt_spec
+
+/-- info: rind.x86_64.witness.oaepDecrypt witnesses rind.x86_64.rsa_oaep_decrypt_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t,
+   low.x86_64.cpu.HaveAvx512ForRsa.check =
+     Aeneas.Std.Result.ok
+       t]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_oaep_decrypt_panic_free using witness.oaepDecrypt with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+
+/-- info: 'rind.x86_64.rsa_oaep_decrypt_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ ct_compare_bytes_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_oaep_decrypt_panic_free
 
 /-- info: rind.x86_64.witness.sign2048 witnesses rind.x86_64.rsa2048_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5970,6 +7675,84 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms rsa2048_pkcs1_sha256_sign_spec
 
+/-- info: rind.x86_64.witness.signLong2048 witnesses rind.x86_64.rsa2048_pkcs1_sha384_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa2048_pkcs1_sha384_sign_spec using witness.signLong2048
+
+/-- info: 'rind.x86_64.rsa2048_pkcs1_sha384_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_pkcs1_sha384_sign_spec
+
+/-- info: rind.x86_64.witness.signLong2048 witnesses rind.x86_64.rsa2048_pkcs1_sha512_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa2048_pkcs1_sha512_sign_spec using witness.signLong2048
+
+/-- info: 'rind.x86_64.rsa2048_pkcs1_sha512_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_pkcs1_sha512_sign_spec
+
 /-- info: rind.x86_64.witness.signPss2048 witnesses rind.x86_64.rsa2048_pss_sha256_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -6010,6 +7793,857 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_finish_shaext_generated] -/
 #guard_msgs in
 #print axioms rsa2048_pss_sha256_sign_spec
+
+/-- info: rind.x86_64.witness.signPss2048Sha384 witnesses rind.x86_64.rsa2048_pss_sha384_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa2048_pss_sha384_sign_spec using witness.signPss2048Sha384
+
+/-- info: 'rind.x86_64.rsa2048_pss_sha384_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_pss_sha384_sign_spec
+
+/-- info: rind.x86_64.witness.signPss2048Sha512 witnesses rind.x86_64.rsa2048_pss_sha512_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa2048_pss_sha512_sign_spec using witness.signPss2048Sha512
+
+/-- info: 'rind.x86_64.rsa2048_pss_sha512_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa2048_pss_sha512_sign_spec
+
+/-- info: rind.x86_64.witness.rsaVerifyLong witnesses rind.x86_64.rsa_pkcs1_sha384_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha384_verify_spec using witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pkcs1_sha384_verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sha384_verify_spec
+
+/-- info: rind.x86_64.witness.rsaVerifyLong witnesses rind.x86_64.rsa_pkcs1_sha512_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha512_verify_spec using witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pkcs1_sha512_verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sha512_verify_spec
+
+/-- info: rind.x86_64.witness.rsaVerifyLong witnesses rind.x86_64.rsa_pss_sha384_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pss_sha384_verify_spec using witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pss_sha384_verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ ct_compare_bytes_generated,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa_pss_sha384_verify_spec
+
+/-- info: rind.x86_64.witness.rsaVerifyLong witnesses rind.x86_64.rsa_pss_sha512_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.bignum_emontredc_8n_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
+ rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+#guard_msgs in
+#check_witness rsa_pss_sha512_verify_spec using witness.rsaVerifyLong with [
+  bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
+  bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+
+/-- info: 'rind.x86_64.rsa_pss_sha512_verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ compress_avx_spec,
+ ct_compare_bytes_generated,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa_pss_sha512_verify_spec
+
+/-- info: rind.x86_64.witness.rsa4096Private witnesses rind.x86_64.private_op_rsa4096_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o,
+ ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness private_op_rsa4096_spec using witness.rsa4096Private
+
+/-- info: 'rind.x86_64.private_op_rsa4096_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms private_op_rsa4096_spec
+
+/-- info: rind.x86_64.witness.sign4096 witnesses rind.x86_64.rsa4096_pkcs1_sha256_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness rsa4096_pkcs1_sha256_sign_spec using witness.sign4096
+
+/-- info: 'rind.x86_64.rsa4096_pkcs1_sha256_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa4096_pkcs1_sha256_sign_spec
+
+/-- info: rind.x86_64.witness.signLong4096 witnesses rind.x86_64.rsa4096_pkcs1_sha384_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok none,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa4096_pkcs1_sha384_sign_spec using witness.signLong4096
+
+/-- info: 'rind.x86_64.rsa4096_pkcs1_sha384_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa4096_pkcs1_sha384_sign_spec
+
+/-- info: rind.x86_64.witness.signLong4096 witnesses rind.x86_64.rsa4096_pkcs1_sha512_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok none,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa4096_pkcs1_sha512_sign_spec using witness.signLong4096
+
+/-- info: 'rind.x86_64.rsa4096_pkcs1_sha512_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa4096_pkcs1_sha512_sign_spec
+
+/-- info: rind.x86_64.witness.signPss4096Sha256 witnesses rind.x86_64.rsa4096_pss_sha256_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok none,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa4096_pss_sha256_sign_spec using witness.signPss4096Sha256
+
+/-- info: 'rind.x86_64.rsa4096_pss_sha256_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa4096_pss_sha256_sign_spec
+
+/-- info: rind.x86_64.witness.signPss4096Sha384 witnesses rind.x86_64.rsa4096_pss_sha384_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok none,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa4096_pss_sha384_sign_spec using witness.signPss4096Sha384
+
+/-- info: 'rind.x86_64.rsa4096_pss_sha384_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa4096_pss_sha384_sign_spec
+
+/-- info: rind.x86_64.witness.signPss4096Sha512 witnesses rind.x86_64.rsa4096_pss_sha512_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok none,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness rsa4096_pss_sha512_sign_spec using witness.signPss4096Sha512
+
+/-- info: 'rind.x86_64.rsa4096_pss_sha512_sign_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa4096_pss_sha512_sign_spec
+
+/-- info: rind.x86_64.witness.oaepLoadPublic witnesses rind.x86_64.rsa_oaep_encrypting_from_pkcs1_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_oaep_encrypting_from_pkcs1_spec using witness.oaepLoadPublic
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypting_from_pkcs1_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_ffi] -/
+#guard_msgs in
+#print axioms rsa_oaep_encrypting_from_pkcs1_spec
+
+/-- info: rind.x86_64.witness.oaepLoadPublic witnesses rind.x86_64.rsa_oaep_encrypting_from_pkcs1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_oaep_encrypting_from_pkcs1_panic_free using witness.oaepLoadPublic
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypting_from_pkcs1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_oaep_encrypting_from_pkcs1_panic_free
+
+/-- info: rind.x86_64.witness.oaepLoadPublic witnesses rind.x86_64.rsa_oaep_encrypting_from_spki_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_oaep_encrypting_from_spki_spec using witness.oaepLoadPublic
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypting_from_spki_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_ffi] -/
+#guard_msgs in
+#print axioms rsa_oaep_encrypting_from_spki_spec
+
+/-- info: rind.x86_64.witness.oaepLoadPublic witnesses rind.x86_64.rsa_oaep_encrypting_from_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_oaep_encrypting_from_spki_panic_free using witness.oaepLoadPublic
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypting_from_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_oaep_encrypting_from_spki_panic_free
+
+/-- info: rind.x86_64.witness.oaepLoadComponents witnesses rind.x86_64.rsa_oaep_encrypting_from_components_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_oaep_encrypting_from_components_spec using witness.oaepLoadComponents
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypting_from_components_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_ffi] -/
+#guard_msgs in
+#print axioms rsa_oaep_encrypting_from_components_spec
+
+/-- info: rind.x86_64.witness.oaepLoadComponents witnesses rind.x86_64.rsa_oaep_encrypting_from_components_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_oaep_encrypting_from_components_panic_free using witness.oaepLoadComponents
+
+/-- info: 'rind.x86_64.rsa_oaep_encrypting_from_components_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_negmodinv_unchecked_spec_generated,
+ rsa_vg_precompute_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_oaep_encrypting_from_components_panic_free
+
+/-- info: rind.x86_64.witness.oaepLoadPrivate witnesses rind.x86_64.rsa_oaep_decrypting_from_pkcs1_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_oaep_decrypting_from_pkcs1_spec using witness.oaepLoadPrivate
+
+/-- info: 'rind.x86_64.rsa_oaep_decrypting_from_pkcs1_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_ffi,
+ sysv_x86_64_call,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_oaep_decrypting_from_pkcs1_spec
+
+/-- info: rind.x86_64.witness.oaepLoadPrivate witnesses rind.x86_64.rsa_oaep_decrypting_from_pkcs1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_oaep_decrypting_from_pkcs1_panic_free using witness.oaepLoadPrivate
+
+/-- info: 'rind.x86_64.rsa_oaep_decrypting_from_pkcs1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_ffi,
+ sysv_x86_64_call,
+ word_recip_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_oaep_decrypting_from_pkcs1_panic_free
+
+/-- info: rind.x86_64.witness.oaepLoadPrivate witnesses rind.x86_64.rsa_oaep_decrypting_from_pkcs8_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_oaep_decrypting_from_pkcs8_spec using witness.oaepLoadPrivate
+
+/-- info: 'rind.x86_64.rsa_oaep_decrypting_from_pkcs8_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_ffi,
+ sysv_x86_64_call,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_oaep_decrypting_from_pkcs8_spec
+
+/-- info: rind.x86_64.witness.oaepLoadPrivate witnesses rind.x86_64.rsa_oaep_decrypting_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rsa_oaep_decrypting_from_pkcs8_panic_free using witness.oaepLoadPrivate
+
+/-- info: 'rind.x86_64.rsa_oaep_decrypting_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_ffi,
+ sysv_x86_64_call,
+ word_recip_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rsa_oaep_decrypting_from_pkcs8_panic_free
+
+/-- info: rind.x86_64.witness.rsaGenerate witnesses rind.x86_64.rsa_generate_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_generate_spec using witness.rsaGenerate
+
+/-- info: 'rind.x86_64.rsa_generate_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_ffi,
+ sysv_x86_64_call,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_generate_spec
+
+/-- info: rind.x86_64.witness.rsaGenerate witnesses rind.x86_64.rsa_key_pair_generate_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_key_pair_generate_spec using witness.rsaGenerate
+
+/-- info: 'rind.x86_64.rsa_key_pair_generate_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_ffi,
+ sysv_x86_64_call,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_key_pair_generate_spec
+
+/-- info: rind.x86_64.witness.oaepGenerate witnesses rind.x86_64.rsa_oaep_generate_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_oaep_generate_spec using witness.oaepGenerate
+
+/-- info: 'rind.x86_64.rsa_oaep_generate_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_vg_precompute_ffi,
+ sysv_x86_64_call,
+ word_recip_spec_generated] -/
+#guard_msgs in
+#print axioms rsa_oaep_generate_spec
 
 /-- info: rind.x86_64.witness.rsaLoadComponents witnesses rind.x86_64.rsa_key_pair_from_components_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6076,12 +8710,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
  rsa_vg_precompute_ffi,
- sqr8x_spec_generated,
- sqrx8x_spec_generated,
+ sysv_x86_64_call,
  word_recip_spec_generated] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs1_spec
@@ -6113,12 +8743,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
  rsa_vg_precompute_ffi,
- sqr8x_spec_generated,
- sqrx8x_spec_generated,
+ sysv_x86_64_call,
  word_recip_spec_generated] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs8_spec
@@ -6216,6 +8842,21 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
 #print axioms sha3_family_context
+
+/-- info: rind.x86_64.witness.sha3FinishReset witnesses rind.x86_64.sha3_family_finish_reset; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha3_family_finish_reset using witness.sha3FinishReset
+
+/-- info: 'rind.x86_64.sha3_family_finish_reset' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms sha3_family_finish_reset
 
 /-- info: rind.witness.noArguments witnesses rind.x86_64.sha3Family_fips202; outside facts: [] -/
 #guard_msgs in
@@ -6368,7 +9009,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
-#bv_axioms kek_wrap_spec vpaes.set_encrypt_ffi vpaes.encrypt_ffi
+#bv_axioms kek_wrap_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.kekUnwrap witnesses rind.x86_64.kek_unwrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6381,8 +9022,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_spec using witness.kekUnwrap
-#bv_axioms kek_unwrap_spec ct_compare_16_generated ct_compare_bytes_generated
-  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
+#bv_axioms kek_unwrap_spec sysv_x86_64_call ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.kekWrapPadded witnesses rind.x86_64.kek_wrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6394,7 +9034,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
-#bv_axioms kek_wrap_padded_spec vpaes.set_encrypt_ffi vpaes.encrypt_ffi
+#bv_axioms kek_wrap_padded_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.kekUnwrapPadded witnesses rind.x86_64.kek_unwrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6407,8 +9047,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_padded_spec using witness.kekUnwrapPadded
-#bv_axioms kek_unwrap_padded_spec ct_compare_16_generated ct_compare_bytes_generated
-  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
+#bv_axioms kek_unwrap_padded_spec sysv_x86_64_call ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.kekWrapKey witnesses rind.x86_64.kek_wrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6420,7 +9059,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
-#bv_axioms kek_wrap_key_spec vpaes.set_encrypt_ffi vpaes.encrypt_ffi
+#bv_axioms kek_wrap_key_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6433,8 +9072,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_key_spec using witness.kekUnwrapKey
-#bv_axioms kek_unwrap_key_spec ct_compare_16_generated ct_compare_bytes_generated
-  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
+#bv_axioms kek_unwrap_key_spec sysv_x86_64_call ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.aesModeNew witnesses rind.x86_64.expand_key_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6446,7 +9084,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
-#bv_axioms expand_key_mode_spec vpaes.set_encrypt_ffi
+#bv_axioms expand_key_mode_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesModeDecNew witnesses rind.x86_64.dec_key_new_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6458,22 +9096,22 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
-#bv_axioms dec_key_new_mode_spec vpaes.set_decrypt_ffi
+#bv_axioms dec_key_new_mode_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCtr witnesses rind.x86_64.aes_ctr_apply_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_spec using witness.aesCtr
-#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi vpaes.ctr_ffi
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCbcEncrypt witnesses rind.x86_64.aes_cbc_encrypt_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_spec using witness.aesCbcEncrypt
-#bv_axioms aes_cbc_encrypt_spec hw_encrypt_generated vpaes.cbc_ffi
+#bv_axioms aes_cbc_encrypt_spec hw_encrypt_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCbcDecrypt witnesses rind.x86_64.aes_cbc_decrypt_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_spec using witness.aesCbcDecrypt
-#bv_axioms aes_cbc_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi vpaes.cbc_ffi
+#bv_axioms aes_cbc_decrypt_spec hw_decrypt_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCtrNew witnesses rind.x86_64.aes_ctr_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6485,7 +9123,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
-#bv_axioms aes_ctr_new_spec vpaes.set_encrypt_ffi
+#bv_axioms aes_ctr_new_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCtrApi witnesses rind.x86_64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6498,7 +9136,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
 #bv_axioms aes_ctr_apply_keystream_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_ffi
-  vpaes.ctr_ffi
+  sysv_x86_64_call
 
 /-- info: rind.x86_64.vg_aes_ctr_vaes_ct.witness witnesses rind.x86_64.vg_aes_ctr_vaes_ct; outside facts: [] -/
 #guard_msgs in
@@ -6517,7 +9155,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
-#bv_axioms aes_cbc_encrypting_key_new_spec vpaes.set_encrypt_ffi
+#bv_axioms aes_cbc_encrypting_key_new_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCbcDecNew witnesses rind.x86_64.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6529,7 +9167,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
-#bv_axioms aes_cbc_decrypting_key_new_spec vpaes.set_decrypt_ffi
+#bv_axioms aes_cbc_decrypting_key_new_spec sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCbcEncryptBlocks witnesses rind.x86_64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6541,7 +9179,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
-#bv_axioms aes_cbc_encrypt_blocks_spec hw_encrypt_generated vpaes.cbc_ffi
+#bv_axioms aes_cbc_encrypt_blocks_spec hw_encrypt_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCbcDecryptBlocks witnesses rind.x86_64.aes_cbc_decrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6553,7 +9191,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
-#bv_axioms aes_cbc_decrypt_blocks_spec hw_decrypt_generated vaes_cbc_decrypt_ffi vpaes.cbc_ffi
+#bv_axioms aes_cbc_decrypt_blocks_spec hw_decrypt_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCbcEncryptVec witnesses rind.x86_64.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6565,7 +9203,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
-#bv_axioms aes_cbc_encrypt_vec_spec hw_encrypt_generated vpaes.cbc_ffi
+#bv_axioms aes_cbc_encrypt_vec_spec hw_encrypt_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.aesCbcDecryptApi witnesses rind.x86_64.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6577,7 +9215,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
-#bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi vpaes.cbc_ffi
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated sysv_x86_64_call
 
 /-- info: rind.x86_64.witness.p256Select witnesses rind.x86_64.bignum_aff_point_select_p256_spec; outside facts: [∃ t,
    low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
@@ -6642,10 +9280,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.P256Base.jac_base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated] -/
+ bignum_neg_p256_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms P256Base.jac_base_multiply_spec
 
@@ -6660,8 +9297,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.P256Base.base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_inv_p256_spec_generated,
@@ -6672,7 +9307,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated] -/
+ bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms P256Base.base_multiply_spec
 
@@ -7699,7 +10335,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemKem.decaps_rind_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
@@ -7714,7 +10349,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_ntt_generated,
  mlkem_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlKemKem.decaps_rind_fips
 
@@ -7734,7 +10370,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemKem.decaps_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
@@ -7749,7 +10384,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_ntt_generated,
  mlkem_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlKemKem.decaps_mitigated_fips
 
@@ -7838,7 +10474,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemDecapKey.parse_mitigated_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
@@ -7846,7 +10481,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_tobytes_generated,
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.parse_mitigated_fips
 
@@ -7889,7 +10525,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemDecapKey.decaps_undecoded_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
@@ -7907,6 +10542,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_undecoded_fips
@@ -7922,7 +10558,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemDecapKey.decaps_parsed_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
@@ -7940,6 +10575,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi] -/
 #guard_msgs in
 #print axioms MlKemDecapKey.decaps_parsed_fips
@@ -8032,7 +10668,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemApi.decapsulate_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
@@ -8050,6 +10685,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi] -/
 #guard_msgs in
 #print axioms MlKemApi.decapsulate_fips
@@ -8069,7 +10705,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.MlKemApi.new_fips' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
@@ -8077,7 +10712,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  mlkem_tobytes_generated,
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlKemApi.new_fips
 
@@ -8312,6 +10948,37 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms p521_from_scalar
+
+/-- info: rind.x86_64.witness.p521FromScalar witnesses rind.x86_64.p521_from_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p521_from_scalar_panic_free using witness.p521FromScalar
+
+/-- info: 'rind.x86_64.p521_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p521_from_scalar_panic_free
 
 /-- info: rind.x86_64.witness.p521FromScalar witnesses rind.x86_64.p521_from_pkcs8; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -8683,7 +11350,6 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Classical.choice,
  Quot.sound,
  avx_ifma_x25519_ffi,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
@@ -8703,6 +11369,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi,
  vg_x25519_exchange_ffi] -/
 #guard_msgs in
@@ -8869,7 +11536,6 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Classical.choice,
  Quot.sound,
  avx_ifma_x25519_ffi,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  curve25519_x25519_alt_spec_generated,
  curve25519_x25519_spec_generated,
@@ -8889,6 +11555,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi,
  vg_x25519_exchange_ffi] -/
 #guard_msgs in
@@ -9006,9 +11673,7 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaRoutines.pointwiseAcc_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated] -/
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaRoutines.pointwiseAcc_spec
 
@@ -9037,15 +11702,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_44
 
@@ -9066,15 +11729,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_65
 
@@ -9095,15 +11756,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_87
 
@@ -9125,15 +11784,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44
 
@@ -9155,15 +11812,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65
 
@@ -9185,15 +11840,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87
 
@@ -9216,15 +11869,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44
 
@@ -9247,15 +11898,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65
 
@@ -9278,15 +11927,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87
 
@@ -9308,15 +11955,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44_returns
 
@@ -9338,15 +11983,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65_returns
 
@@ -9368,15 +12011,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87_returns
 
@@ -9399,15 +12040,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44_returns
 
@@ -9430,15 +12069,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65_returns
 
@@ -9461,15 +12098,13 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87_returns
 
@@ -9492,20 +12127,17 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44
 
@@ -9528,20 +12160,17 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65
 
@@ -9564,20 +12193,17 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87
 
@@ -9595,20 +12221,17 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44_returns
 
@@ -9626,20 +12249,17 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65_returns
 
@@ -9657,20 +12277,17 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaLoad.from_secret_key_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87_returns
 
@@ -9727,22 +12344,24 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  rind.x86_64.mldsa_intt_generated,
  rind.x86_64.mldsa_ntt_generated,
  rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_pointwise_acc_l4_generated,
- rind.x86_64.mldsa_pointwise_acc_l5_generated,
- rind.x86_64.mldsa_pointwise_acc_l7_generated,
  rind.x86_64.mldsa_reduce_generated,
  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
  rind.x86_64.mldsa_rej_uniform_vartime_generated,
- rind.x86_64.sha3_keccak4_f1600_spec_generated] -/
+ rind.x86_64.sha3_keccak4_f1600_spec_generated,
+ rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness MlDsaStream.sign_mu using witness.dsa.streamSign with [
-  rind.x86_64.mldsa_caddq_generated, rind.x86_64.mldsa_intt_generated, rind.x86_64.mldsa_ntt_generated,
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_pointwise_acc_l4_generated,
-  rind.x86_64.mldsa_pointwise_acc_l5_generated, rind.x86_64.mldsa_pointwise_acc_l7_generated,
-  rind.x86_64.mldsa_reduce_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated,
-  rind.x86_64.sha3_keccak4_f1600_spec_generated]
+  rind.x86_64.mldsa_caddq_generated,
+  rind.x86_64.mldsa_intt_generated,
+  rind.x86_64.mldsa_ntt_generated,
+  rind.x86_64.mldsa_nttunpack_generated,
+  rind.x86_64.mldsa_reduce_generated,
+  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
+  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
+  rind.x86_64.mldsa_rej_uniform_vartime_generated,
+  rind.x86_64.sha3_keccak4_f1600_spec_generated,
+  sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.MlDsaStream.sign_mu' depends on axioms: [propext,
  Classical.choice,
@@ -9781,22 +12400,24 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  rind.x86_64.mldsa_intt_generated,
  rind.x86_64.mldsa_ntt_generated,
  rind.x86_64.mldsa_nttunpack_generated,
- rind.x86_64.mldsa_pointwise_acc_l4_generated,
- rind.x86_64.mldsa_pointwise_acc_l5_generated,
- rind.x86_64.mldsa_pointwise_acc_l7_generated,
  rind.x86_64.mldsa_reduce_generated,
  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
  rind.x86_64.mldsa_rej_uniform_vartime_generated,
- rind.x86_64.sha3_keccak4_f1600_spec_generated] -/
+ rind.x86_64.sha3_keccak4_f1600_spec_generated,
+ rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq with [
-  rind.x86_64.mldsa_caddq_generated, rind.x86_64.mldsa_intt_generated, rind.x86_64.mldsa_ntt_generated,
-  rind.x86_64.mldsa_nttunpack_generated, rind.x86_64.mldsa_pointwise_acc_l4_generated,
-  rind.x86_64.mldsa_pointwise_acc_l5_generated, rind.x86_64.mldsa_pointwise_acc_l7_generated,
-  rind.x86_64.mldsa_reduce_generated, rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
-  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated, rind.x86_64.mldsa_rej_uniform_vartime_generated,
-  rind.x86_64.sha3_keccak4_f1600_spec_generated]
+  rind.x86_64.mldsa_caddq_generated,
+  rind.x86_64.mldsa_intt_generated,
+  rind.x86_64.mldsa_ntt_generated,
+  rind.x86_64.mldsa_nttunpack_generated,
+  rind.x86_64.mldsa_reduce_generated,
+  rind.x86_64.mldsa_rej_uniform_eta2_vartime_generated,
+  rind.x86_64.mldsa_rej_uniform_eta4_vartime_generated,
+  rind.x86_64.mldsa_rej_uniform_vartime_generated,
+  rind.x86_64.sha3_keccak4_f1600_spec_generated,
+  sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.MlDsaStream.sign_eq' depends on axioms: [propext,
  Classical.choice,
@@ -9835,22 +12456,19 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaPkcs8.from_pkcs8_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_44
 
@@ -9868,22 +12486,19 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaPkcs8.from_pkcs8_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_65
 
@@ -9901,22 +12516,19 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaPkcs8.from_pkcs8_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_87
 
@@ -10028,15 +12640,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44
 
@@ -10068,15 +12677,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65
 
@@ -10108,15 +12714,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87
 
@@ -10148,15 +12751,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44_returns
 
@@ -10188,15 +12788,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65_returns
 
@@ -10228,15 +12825,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87_returns
 
@@ -10269,15 +12863,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44
 
@@ -10310,15 +12901,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65
 
@@ -10351,15 +12939,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87
 
@@ -10392,15 +12977,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44_returns
 
@@ -10433,15 +13015,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65_returns
 
@@ -10474,15 +13053,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_decompose_88_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_polyz_unpack_17_generated,
  mldsa_polyz_unpack_19_generated,
  mldsa_reduce_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87_returns
 
@@ -10499,17 +13075,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_mu_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10517,7 +13088,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_44
 
@@ -10534,17 +13106,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_mu_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10552,7 +13119,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_65
 
@@ -10569,17 +13137,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_mu_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10587,7 +13150,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_87
 
@@ -10604,17 +13168,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10622,7 +13181,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44
 
@@ -10639,17 +13199,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10657,7 +13212,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44_returns
 
@@ -10674,17 +13230,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10692,7 +13243,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65
 
@@ -10709,17 +13261,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10727,7 +13274,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65_returns
 
@@ -10744,17 +13292,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10762,7 +13305,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87
 
@@ -10779,17 +13323,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaVerifyFips.verify_internal_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10797,7 +13336,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87_returns
 
@@ -10815,17 +13355,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaApi.verify_44' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10833,7 +13368,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44
 
@@ -10851,17 +13387,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaApi.verify_44_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10869,7 +13400,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_44_returns
 
@@ -10887,17 +13419,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaApi.verify_65' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10905,7 +13432,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_65
 
@@ -10923,17 +13451,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaApi.verify_65_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10941,7 +13464,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_65_returns
 
@@ -10959,17 +13483,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaApi.verify_87' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -10977,7 +13496,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87
 
@@ -10995,17 +13515,12 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: 'rind.x86_64.MlDsaApi.verify_87_returns' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -11013,7 +13528,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms MlDsaApi.verify_87_returns
 
@@ -11188,6 +13704,60 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
 
+/-- info: rind.x86_64.witness.slh.pkcs8 witnesses rind.x86_64.SlhDsaSign.pkcs8_panic_free; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
+   ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness SlhDsaSign.pkcs8_panic_free using witness.slh.pkcs8
+
+/-- info: 'rind.x86_64.SlhDsaSign.pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlhDsaSign.pkcs8_panic_free
+
+/-- info: rind.x86_64.witness.slh.spki witnesses rind.x86_64.SlhDsaSign.spki_panic_free; outside facts: [] -/
+#guard_msgs in
+#check_witness SlhDsaSign.spki_panic_free using witness.slh.spki
+
+/-- info: 'rind.x86_64.SlhDsaSign.spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlhDsaSign.spki_panic_free
+
+/-- info: rind.x86_64.witness.slh.newKey witnesses rind.x86_64.SlhDsaSign.new_panic_free; outside facts: [] -/
+#guard_msgs (whitespace := lax) in
+#check_witness SlhDsaSign.new_panic_free using witness.slh.newKey
+
+/-- info: 'rind.x86_64.SlhDsaSign.new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms SlhDsaSign.new_panic_free
+
 /-! Panic freedom: each hostile-input entry point's `PanicFree` corollary,
 which rests on its total-correctness theorem's axioms and nothing more. -/
 
@@ -11204,8 +13774,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -11220,6 +13788,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8_panic_free
@@ -11237,8 +13806,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -11253,6 +13820,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_sec1_panic_free
@@ -11287,9 +13855,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_pkcs8_panic_free
@@ -11324,9 +13891,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_sec1_panic_free
@@ -11393,6 +13959,154 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms p521_from_sec1_panic_free
 
+/-- info: rind.x86_64.witness.anyKeyLoad witnesses rind.x86_64.anyKey.from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress = curve448.low.generic.curve448.ed448_base_mul_compress ∧
+   curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair = curve448.low.generic.curve448.ed448_base_mul_keypair ∧
+     curve448.low.x86_64.curve448_ifma.ed448_verify_vartime = curve448.low.generic.curve448.ed448_verify_vartime,
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
+   ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.curve448.fiat_p448_add_spec,
+ rind.x86_64.curve448.fiat_p448_carry_spec,
+ rind.x86_64.curve448.fiat_p448_from_bytes_spec,
+ rind.x86_64.curve448.fiat_p448_opp_spec,
+ rind.x86_64.curve448.fiat_p448_relax_spec,
+ rind.x86_64.curve448.fiat_p448_selectznz_spec,
+ rind.x86_64.curve448.fiat_p448_sub_spec,
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs (whitespace := lax) in
+#check_witness anyKey.from_pkcs8_panic_free using witness.anyKeyLoad with [
+  curve448.fiat_p448_add_spec,
+  curve448.fiat_p448_carry_spec,
+  curve448.fiat_p448_from_bytes_spec,
+  curve448.fiat_p448_opp_spec,
+  curve448.fiat_p448_relax_spec,
+  curve448.fiat_p448_selectznz_spec,
+  curve448.fiat_p448_sub_spec,
+  curve448.fiat_p448_to_bytes_spec]
+
+/-- info: 'rind.x86_64.anyKey.from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_bitsize_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montifier_unchecked_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ ct_compare_bytes_generated,
+ edwards25519_scalarmulbase_alt_spec_generated,
+ edwards25519_scalarmulbase_spec_generated,
+ mldsa_caddq_generated,
+ mldsa_chknorm_generated,
+ mldsa_intt_generated,
+ mldsa_ntt_generated,
+ mldsa_nttunpack_generated,
+ mldsa_reduce_generated,
+ mldsa_rej_uniform_eta2_vartime_generated,
+ mldsa_rej_uniform_eta4_vartime_generated,
+ mldsa_rej_uniform_vartime_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ rsa_vg_precompute_ffi,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
+ vg_ed25519_key_pair_ffi,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi,
+ word_recip_spec_generated,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.shuffle_spec._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpackhi64_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo32_V._native.bv_decide.ax_1_8,
+ _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.unpacklo64_V._native.bv_decide.ax_1_8] -/
+#guard_msgs (whitespace := lax) in
+#print axioms anyKey.from_pkcs8_panic_free
+
 /-- info: rind.x86_64.witness.p256EcdsaLoad witnesses rind.x86_64.p256_ecdsa_from_pkcs8_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -11407,8 +14121,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -11423,6 +14135,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8_panic_free
@@ -11441,8 +14154,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -11457,6 +14168,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
  vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1_panic_free
@@ -11492,9 +14204,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_pkcs8_panic_free
@@ -11530,9 +14241,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
+ sysv_x86_64_call,
  vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_sec1_panic_free
@@ -11638,15 +14348,14 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call,
  vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_verify_panic_free
@@ -11688,15 +14397,14 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
+ sysv_x86_64_call,
  vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_verify_asn1_panic_free
@@ -11739,11 +14447,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_p384_verify_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_panic_free
@@ -11786,11 +14493,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_p384_verify_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_asn1_panic_free
@@ -11877,13 +14583,463 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_asn1_panic_free
 
+/-- info: rind.x86_64.witness.p256EcdsaSha512Safe witnesses rind.x86_64.p256_ecdsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness p256_ecdsa_sha512_verify_panic_free using witness.p256EcdsaSha512Safe
+
+/-- info: 'rind.x86_64.p256_ecdsa_sha512_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ p256_montjadd_alt_spec_generated,
+ p256_montjadd_spec_generated,
+ p256_montjdouble_alt_spec_generated,
+ p256_montjdouble_spec_generated,
+ p256_montjmixadd_alt_spec_generated,
+ p256_montjmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_verify_ffi] -/
+#guard_msgs in
+#print axioms p256_ecdsa_sha512_verify_panic_free
+
+/-- info: rind.x86_64.witness.p256EcdsaSha512Safe witnesses rind.x86_64.p256_ecdsa_sha512_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p256_ecdsa_sha512_spki_panic_free using witness.p256EcdsaSha512Safe
+
+/-- info: 'rind.x86_64.p256_ecdsa_sha512_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ p256_montjadd_alt_spec_generated,
+ p256_montjadd_spec_generated,
+ p256_montjdouble_alt_spec_generated,
+ p256_montjdouble_spec_generated,
+ p256_montjmixadd_alt_spec_generated,
+ p256_montjmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_verify_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p256_ecdsa_sha512_spki_panic_free
+
+/-- info: rind.x86_64.witness.p384EcdsaSha256Safe witnesses rind.x86_64.p384_ecdsa_sha256_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness p384_ecdsa_sha256_verify_panic_free using witness.p384EcdsaSha256Safe
+
+/-- info: 'rind.x86_64.p384_ecdsa_sha256_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjadd_alt_spec_generated,
+ p384_montjadd_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call,
+ vg_p384_verify_ffi] -/
+#guard_msgs in
+#print axioms p384_ecdsa_sha256_verify_panic_free
+
+/-- info: rind.x86_64.witness.p384EcdsaSha256Safe witnesses rind.x86_64.p384_ecdsa_sha256_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p384_ecdsa_sha256_spki_panic_free using witness.p384EcdsaSha256Safe
+
+/-- info: 'rind.x86_64.p384_ecdsa_sha256_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjadd_alt_spec_generated,
+ p384_montjadd_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call,
+ vg_p384_verify_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p384_ecdsa_sha256_spki_panic_free
+
+/-- info: rind.x86_64.witness.p384EcdsaNew witnesses rind.x86_64.p384_ecdsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness p384_ecdsa_sha512_verify_panic_free using witness.p384EcdsaNew
+
+/-- info: 'rind.x86_64.p384_ecdsa_sha512_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjadd_alt_spec_generated,
+ p384_montjadd_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_verify_ffi] -/
+#guard_msgs in
+#print axioms p384_ecdsa_sha512_verify_panic_free
+
+/-- info: rind.x86_64.witness.p384EcdsaNew witnesses rind.x86_64.p384_ecdsa_sha512_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p384_ecdsa_sha512_spki_panic_free using witness.p384EcdsaNew
+
+/-- info: 'rind.x86_64.p384_ecdsa_sha512_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjadd_alt_spec_generated,
+ p384_montjadd_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_verify_ffi] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p384_ecdsa_sha512_spki_panic_free
+
+/-- info: rind.x86_64.witness.p521EcdsaSha256Safe witnesses rind.x86_64.p521_ecdsa_sha256_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness p521_ecdsa_sha256_verify_panic_free using witness.p521EcdsaSha256Safe
+
+/-- info: 'rind.x86_64.p521_ecdsa_sha256_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jadd_alt_spec_generated,
+ p521_jadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_sha256_verify_panic_free
+
+/-- info: rind.x86_64.witness.p521EcdsaSha256Safe witnesses rind.x86_64.p521_ecdsa_sha256_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p521_ecdsa_sha256_spki_panic_free using witness.p521EcdsaSha256Safe
+
+/-- info: 'rind.x86_64.p521_ecdsa_sha256_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jadd_alt_spec_generated,
+ p521_jadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p521_ecdsa_sha256_spki_panic_free
+
+/-- info: rind.x86_64.witness.p521EcdsaNew witnesses rind.x86_64.p521_ecdsa_sha384_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness p521_ecdsa_sha384_verify_panic_free using witness.p521EcdsaNew
+
+/-- info: 'rind.x86_64.p521_ecdsa_sha384_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jadd_alt_spec_generated,
+ p521_jadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms p521_ecdsa_sha384_verify_panic_free
+
+/-- info: rind.x86_64.witness.p521EcdsaNew witnesses rind.x86_64.p521_ecdsa_sha384_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs (whitespace := lax) in
+#check_witness p521_ecdsa_sha384_spki_panic_free using witness.p521EcdsaNew
+
+/-- info: 'rind.x86_64.p521_ecdsa_sha384_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_demont_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_modinv_unchecked_spec_generated,
+ bignum_montmul_unchecked_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jadd_alt_spec_generated,
+ p521_jadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms p521_ecdsa_sha384_spki_panic_free
+
 /-- info: rind.x86_64.witness.ed25519Parse witnesses rind.x86_64.ed25519_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-   ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
@@ -12120,12 +15276,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
  rsa_vg_precompute_ffi,
- sqr8x_spec_generated,
- sqrx8x_spec_generated,
+ sysv_x86_64_call,
  word_recip_spec_generated] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs8_panic_free
@@ -12157,12 +15309,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
  rsa_vg_precompute_ffi,
- sqr8x_spec_generated,
- sqrx8x_spec_generated,
+ sysv_x86_64_call,
  word_recip_spec_generated] -/
 #guard_msgs in
 #print axioms rsa_key_pair_from_pkcs1_panic_free
@@ -12190,11 +15338,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
  sha256_block_data_order_avx_spec_generated,
@@ -12202,10 +15346,107 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sqr8x_spec_generated,
- sqrx8x_spec_generated] -/
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_sha256_verify_panic_free
+
+/-- info: rind.x86_64.witness.rsaVerifySafe witnesses rind.x86_64.rsa_sha256_any_salt_1024_verify_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t)) ∧
+       (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+           ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_sha256_any_salt_1024_verify_panic_free using witness.rsaVerifySafe
+
+/-- info: 'rind.x86_64.rsa_sha256_any_salt_1024_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ct_compare_bytes_generated,
+ rsa_ifma_public_ffi,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa_sha256_any_salt_1024_verify_panic_free
+
+/-- info: rind.x86_64.witness.rsaSha1VerifySafe witnesses rind.x86_64.rsa_sha1_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ p, low.x86_64.sha1_mux.path = Aeneas.Std.Result.ok p) ∧
+       low.x86_64.sha1.sha1_compress_padded_shaext = witness.sha1PaddedModel ∧
+         low.x86_64.sha1_mux.sha1_compress_blocks = witness.sha1Model,
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_sha1_verify_panic_free using witness.rsaSha1VerifySafe
+
+/-- info: 'rind.x86_64.rsa_sha1_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa_sha1_verify_panic_free
+
+/-- info: rind.x86_64.witness.rsaSha512VerifySafe witnesses rind.x86_64.rsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
+ build.isLinuxGnu = Aeneas.Std.Result.ok true] -/
+#guard_msgs in
+#check_witness rsa_sha512_verify_panic_free using witness.rsaSha512VerifySafe
+
+/-- info: 'rind.x86_64.rsa_sha512_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_cmp_lt_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ compress_avx_spec,
+ ct_compare_bytes_generated,
+ rsa_ifma_public_ffi,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
+#guard_msgs in
+#print axioms rsa_sha512_verify_panic_free
 
 /-- info: rind.x86_64.witness.rsaLoadVerifySafe witnesses rind.x86_64.rsa_spki_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -12230,11 +15471,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
  rsa_ifma_public_ffi,
  rsa_vg_precompute_ffi,
  sha256_block_data_order_avx2_generated,
@@ -12243,8 +15480,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sqr8x_spec_generated,
- sqrx8x_spec_generated] -/
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_spki_verify_panic_free
 
@@ -12271,11 +15507,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
- mul4x_spec_generated,
- mulx4x_spec_generated,
- nohw_spec_generated,
  rsa_ifma_public_ffi,
  rsa_vg_precompute_ffi,
  sha256_block_data_order_avx2_generated,
@@ -12284,8 +15516,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sqr8x_spec_generated,
- sqrx8x_spec_generated] -/
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_verify_panic_free
 
@@ -12299,10 +15530,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open_panic_free using witness.aesGcmOpen
-#bv_axioms aes_gcm_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+#bv_axioms aes_gcm_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -12315,9 +15545,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag_panic_free using witness.aesGcmOpenTag
 #bv_axioms aes_gcm_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  sysv_x86_64_call ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -12329,10 +15558,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open_panic_free using witness.gcmOpen
-#bv_axioms gcm_key_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+#bv_axioms gcm_key_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec sysv_x86_64_call
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -12345,19 +15573,18 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag_panic_free using witness.gcmOpenTag
 #bv_axioms gcm_key_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
-  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  sysv_x86_64_call ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
-  with [vg_chacha20_poly1305_open_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -12368,10 +15595,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
-  with [vg_chacha20_poly1305_open_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -12382,10 +15609,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
        chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open_panic_free using witness.randomNonceOpen
-  with [vg_chacha20_poly1305_open_ifma_ffi]
+  with [sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.randomized_nonce_key_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -12402,8 +15629,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_panic_free using witness.kekUnwrapKey
-#bv_axioms kek_unwrap_panic_free ct_compare_16_generated ct_compare_bytes_generated
-  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
+#bv_axioms kek_unwrap_panic_free sysv_x86_64_call ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.kem.ciphertextNew witnesses rind.x86_64.mlkem_ciphertext_new_panic_free; outside facts: [] -/
 #guard_msgs in
@@ -12454,7 +15680,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mlkem_decapsulation_key_new_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_frombytes_generated,
  mlkem_reduce_generated,
@@ -12462,7 +15687,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mlkem_tobytes_generated,
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mlkem_decapsulation_key_new_panic_free
 
@@ -12481,7 +15707,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mlkem_decapsulate_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mlkem_basemul_k2_generated,
  mlkem_basemul_k3_generated,
@@ -12499,6 +15724,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mlkem_unpack_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call,
  vg_mlkem768_decaps_ffi] -/
 #guard_msgs in
 #print axioms mlkem_decapsulate_panic_free
@@ -12594,17 +15820,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa44_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -12612,7 +15833,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa44_verify_panic_free
 
@@ -12630,17 +15852,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa65_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -12648,7 +15865,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa65_verify_panic_free
 
@@ -12666,17 +15884,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa87_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -12684,7 +15897,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa87_verify_panic_free
 
@@ -12702,17 +15916,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa44_stream_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -12720,7 +15929,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa44_stream_verify_panic_free
 
@@ -12738,17 +15948,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa65_stream_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -12756,7 +15961,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa65_stream_verify_panic_free
 
@@ -12774,17 +15980,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa87_stream_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
- mldsa_pointwise_generated,
  mldsa_poly_use_hint_32_generated,
  mldsa_poly_use_hint_88_generated,
  mldsa_polyz_unpack_17_generated,
@@ -12792,7 +15993,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa87_stream_verify_panic_free
 
@@ -12810,20 +16012,17 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa44_from_secret_key_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa44_from_secret_key_panic_free
 
@@ -12841,20 +16040,17 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa65_from_secret_key_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa65_from_secret_key_panic_free
 
@@ -12872,20 +16068,17 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa87_from_secret_key_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa87_from_secret_key_panic_free
 
@@ -12903,22 +16096,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa44_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa44_from_pkcs8_panic_free
 
@@ -12936,22 +16126,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa65_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa65_from_pkcs8_panic_free
 
@@ -12969,22 +16156,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.mldsa87_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
  ct_compare_bytes_generated,
  mldsa_caddq_generated,
  mldsa_chknorm_generated,
  mldsa_intt_generated,
  mldsa_ntt_generated,
  mldsa_nttunpack_generated,
- mldsa_pointwise_acc_l4_generated,
- mldsa_pointwise_acc_l5_generated,
- mldsa_pointwise_acc_l7_generated,
  mldsa_reduce_generated,
  mldsa_rej_uniform_eta2_vartime_generated,
  mldsa_rej_uniform_eta4_vartime_generated,
  mldsa_rej_uniform_vartime_generated,
  sha3_keccak4_f1600_spec_generated,
- sha3_keccak_f1600_spec_generated] -/
+ sha3_keccak_f1600_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms mldsa87_from_pkcs8_panic_free
 
@@ -13158,7 +16342,492 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'Rind.Argon2.X86_64.verify_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
+ ct_compare_bytes_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms Rind.Argon2.X86_64.verify_spec
+
+/- ECDSA signing loader panic-freedom pins. -/
+/-- info: rind.x86_64.witness.p256SigningPkcs8 witnesses rind.x86_64.p256_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_pkcs8_panic_free using witness.p256SigningPkcs8
+/-- info: 'rind.x86_64.p256_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi] -/
+#guard_msgs in
+#print axioms p256_signing_pkcs8_panic_free
+/-- info: rind.x86_64.witness.p256SigningSec1 witnesses rind.x86_64.p256_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_sec1_panic_free using witness.p256SigningSec1
+/-- info: 'rind.x86_64.p256_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi] -/
+#guard_msgs in
+#print axioms p256_signing_sec1_panic_free
+/-- info: rind.x86_64.witness.p256SigningScalar witnesses rind.x86_64.p256_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_scalar_panic_free using witness.p256SigningScalar
+/-- info: 'rind.x86_64.p256_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi] -/
+#guard_msgs in
+#print axioms p256_signing_scalar_panic_free
+/-- info: rind.x86_64.witness.p384SigningPkcs8 witnesses rind.x86_64.p384_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_pkcs8_panic_free using witness.p384SigningPkcs8
+/-- info: 'rind.x86_64.p384_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms p384_signing_pkcs8_panic_free
+/-- info: rind.x86_64.witness.p384SigningSec1 witnesses rind.x86_64.p384_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_sec1_panic_free using witness.p384SigningSec1
+/-- info: 'rind.x86_64.p384_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms p384_signing_sec1_panic_free
+/-- info: rind.x86_64.witness.p384SigningScalar witnesses rind.x86_64.p384_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_scalar_panic_free using witness.p384SigningScalar
+/-- info: 'rind.x86_64.p384_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms p384_signing_scalar_panic_free
+/-- info: rind.x86_64.witness.p521SigningPkcs8 witnesses rind.x86_64.p521_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_pkcs8_panic_free using witness.p521SigningPkcs8
+/-- info: 'rind.x86_64.p521_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_signing_pkcs8_panic_free
+/-- info: rind.x86_64.witness.p521SigningSec1 witnesses rind.x86_64.p521_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_sec1_panic_free using witness.p521SigningSec1
+/-- info: 'rind.x86_64.p521_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_signing_sec1_panic_free
+/-- info: rind.x86_64.witness.p521SigningScalar witnesses rind.x86_64.p521_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_scalar_panic_free using witness.p521SigningScalar
+/-- info: 'rind.x86_64.p521_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_signing_scalar_panic_free
+/-- info: rind.x86_64.witness.ecdsaSigningPkcs8 witnesses rind.x86_64.ecdsa_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_pkcs8_panic_free using witness.ecdsaSigningPkcs8
+/-- info: 'rind.x86_64.ecdsa_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms ecdsa_signing_pkcs8_panic_free
+/-- info: rind.x86_64.witness.ecdsaSigningSec1 witnesses rind.x86_64.ecdsa_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_sec1_panic_free using witness.ecdsaSigningSec1
+/-- info: 'rind.x86_64.ecdsa_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms ecdsa_signing_sec1_panic_free
+/-- info: rind.x86_64.witness.ecdsaSigningScalar witnesses rind.x86_64.ecdsa_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_scalar_panic_free using witness.ecdsaSigningScalar
+/-- info: 'rind.x86_64.ecdsa_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms ecdsa_signing_scalar_panic_free

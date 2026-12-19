@@ -22,6 +22,7 @@ the selections), and keeps the regions.
 namespace VG.Proof.Weierstrass.X86_64
 
 open VG VG.X86_64 VG.Impl.Mont.X86_64 VG.Impl.Mont VG.Impl.Weierstrass.X86_64 VG.Impl.Weierstrass VG.Proof.Mont.X86_64 VG.Proof.Mont
+open VG.Proof.X25519.X86_64 (Keeps)
 
 /-- `[o] = [a]`, for `o` at or below `a` or apart from it. -/
 theorem copy_ok {size : Nat} : ∀ (n : Nat) {s : State} {base : Addr} {o a : Nat},
@@ -179,42 +180,85 @@ theorem selPtKeep_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base siz
 
 /-! ## Constants -/
 
+theorem storeRax_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {d : Nat}
+    (hd : d + 8 ≤ size) :
+    WP isa (.block [.store (sc d) .rax]) s fun s' =>
+      s'.mem = s.mem.writeW (off base d) (s.gpr .rax) ∧ s'.gpr = s.gpr ∧ KeepRegs [.rax] s s' := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, store_sc hs hd, Option.some.injEq,
+    exists_eq_left']
+  exact ⟨trivial, trivial, ⟨fun _ _ => rfl, rfl, rfl⟩⟩
+
 /-- One word of `setConst`. -/
-def constStep (o x j : Nat) : List Instr :=
-  [.movImm64 .rax (BitVec.ofNat 64 (x >>> (64 * j))), .store (sc (o + 8 * j)) .rax]
+def constStep (o x j : Nat) : List Instr := constLoad x j ++ ([.store (sc (o + 8 * j)) .rax] : List Instr)
 
 theorem setConst_eq (n o x : Nat) : setConst n o x = (List.range n).flatMap (constStep o x) := rfl
+
+theorem wordLoad_ok (s : State) (w : Nat) :
+    WP isa (.block [wordLoad w]) s fun s' => s'.gpr .rax = BitVec.ofNat 64 w ∧ Keeps [.rax] s s' := by
+  apply WP.of_runBlock
+  unfold wordLoad
+  by_cases h0 : w = 0
+  · simp only [h0, ite_true, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32, readSrc32,
+      Option.bind_some, State.setReg32, Option.some.injEq, exists_eq_left', RegUpd.gpr_setReg_self,
+      BitVec.xor_self]
+    refine ⟨rfl, fun r hr => ?_, rfl, rfl, rfl⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    simp only [RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
+  · by_cases h32 : w < 2 ^ 32
+    · simp only [h0, h32, ite_true, ite_false, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32,
+        Option.map_some, State.setReg32, Option.some.injEq, exists_eq_left', RegUpd.gpr_setReg_self]
+      refine ⟨BitVec.eq_of_toNat_eq ?_, fun r hr => ?_, rfl, rfl, rfl⟩
+      · rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h32]
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        simp only [RegUpd.gpr_setReg_of_ne _ _ hr]
+    · simp only [h0, h32, ite_false, runBlock_cons, runStep_some, runBlock_nil, exec,
+        Option.some.injEq, exists_eq_left', RegUpd.gpr_setReg_self]
+      refine ⟨trivial, fun r hr => ?_, rfl, rfl, rfl⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      simp only [RegUpd.gpr_setReg_of_ne _ _ hr]
+
+theorem constLoad_ok (s : State) (x j : Nat)
+    (h : j ≠ 0 → s.gpr .rax = BitVec.ofNat 64 (x >>> (64 * (j - 1)))) :
+    WP isa (.block (constLoad x j)) s fun s' =>
+      s'.gpr .rax = BitVec.ofNat 64 (x >>> (64 * j)) ∧ Keeps [.rax] s s' := by
+  have hm (a : Nat) : BitVec.ofNat 64 (a % 2 ^ 64) = BitVec.ofNat 64 a :=
+    BitVec.eq_of_toNat_eq (by simp only [BitVec.toNat_ofNat, Nat.mod_mod])
+  by_cases hc : j ≠ 0 ∧ x >>> (64 * j) % 2 ^ 64 = x >>> (64 * (j - 1)) % 2 ^ 64
+  · rw [constLoad, ite_eq_left hc]
+    refine WP.block_nil ⟨?_, fun _ _ => rfl, rfl, rfl, rfl⟩
+    rw [h hc.1, ← hm, ← hc.2, hm]
+  · rw [constLoad, ite_eq_right hc]
+    refine WP.mono (wordLoad_ok s _) fun s' ⟨e, k⟩ => ⟨?_, k⟩
+    rw [e, hm]
 
 theorem constSteps_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {o x : Nat} :
     ∀ k, o + 8 * k ≤ size →
     WP isa (.block ((List.range k).flatMap (constStep o x))) s fun s' =>
-      (∀ j < k, word s'.mem base (o + 8 * j) = BitVec.ofNat 64 (x >>> (64 * j))) ∧
+      ((∀ j < k, word s'.mem base (o + 8 * j) = BitVec.ofNat 64 (x >>> (64 * j))) ∧
+        (k ≠ 0 → s'.gpr .rax = BitVec.ofNat 64 (x >>> (64 * (k - 1))))) ∧
       KeepRegs [.rax] s s' ∧ Outside base o (8 * k) s.mem s'.mem
-  | 0, _ => WP.block_nil ⟨fun _ h => absurd h (Nat.not_lt_zero _), ⟨fun _ _ => rfl, rfl, rfl⟩,
-      Outside.refl _ _ _ _⟩
+  | 0, _ => WP.block_nil ⟨⟨fun _ h => absurd h (Nat.not_lt_zero _), fun h => absurd rfl h⟩,
+      ⟨fun _ _ => rfl, rfl, rfl⟩, Outside.refl _ _ _ _⟩
   | k + 1, hk => by
     have hn := hs.nowrap
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, WP.block_append_iff]
-    refine WP.mono (constSteps_ok hs k (by omega_arith)) fun s₁ ⟨e₁, k₁, O₁⟩ => ?_
+    refine WP.mono (constSteps_ok hs k (by omega_arith)) fun s₁ ⟨⟨e₁, r₁⟩, k₁, O₁⟩ => ?_
     have hs₁ := hs.of_keepRegs k₁ (by decide)
-    refine WP.mono (show WP isa (.block (constStep o x k)) s₁ (fun s₂ =>
-        s₂.mem = s₁.mem.writeW (off base (o + 8 * k)) (BitVec.ofNat 64 (x >>> (64 * k))) ∧
-          KeepRegs [.rax] s₁ s₂) by
-      apply WP.of_runBlock
-      simp only [constStep, runBlock_cons, runStep_some, runBlock_nil, exec, State.store64, ea_sc,
-        RegUpd.gpr_setReg, RegUpd.wr_setReg, RegUpd.mem_setReg, reduceCtorEq, ite_true, ite_false,
-        hs₁.rdi, st_sc hs₁ (d := o + 8 * k) (by omega_arith), Option.some.injEq, exists_eq_left']
-      refine ⟨trivial, ⟨fun r hr => ?_, rfl, rfl⟩⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      simp only [RegUpd.gpr_setReg, hr, ite_false]) fun s₂ ⟨m₂, k₂⟩ => ?_
-    have O₂ : Outside base (o + 8 * k) 8 s₁.mem s₂.mem := by
-      rw [m₂]; exact writeW_outside _ _ _ (by omega_arith)
-    refine ⟨fun j hj => ?_, k₁.trans k₂,
-      (O₁.mono (Nat.le_refl _) (by omega_arith)).trans (O₂.mono (by omega_arith) (by omega_arith))⟩
-    rcases Nat.lt_or_ge j k with h | h
-    · rw [O₂.word (by omega_arith) (by omega_arith), e₁ j h]
-    · obtain rfl : j = k := by omega_arith
-      rw [m₂, word_writeW_self]
+    rw [constStep, WP.block_append_iff]
+    refine WP.mono (constLoad_ok s₁ x k r₁) fun s₂ ⟨r₂, k₂⟩ => ?_
+    have hs₂ := hs₁.of_keeps k₂ (by decide)
+    refine WP.mono (storeRax_ok hs₂ (d := o + 8 * k) (by omega_arith)) fun s₃ ⟨m₃, g₃, k₃⟩ => ?_
+    rw [r₂, k₂.2.1] at m₃
+    have O₃ : Outside base (o + 8 * k) 8 s₁.mem s₃.mem := by
+      rw [m₃]; exact writeW_outside _ _ _ (by omega_arith)
+    refine ⟨⟨fun j hj => ?_, fun _ => ?_⟩, (k₁.trans (Keeps.regs k₂)).trans k₃,
+      (O₁.mono (Nat.le_refl _) (by omega_arith)).trans (O₃.mono (by omega_arith) (by omega_arith))⟩
+    · rcases Nat.lt_or_ge j k with h | h
+      · rw [O₃.word (by omega_arith) (by omega_arith), e₁ j h]
+      · obtain rfl : j = k := by omega_arith
+        rw [m₃, word_writeW_self]
+    · rw [g₃, r₂, Nat.add_sub_cancel]
 
 /-- `[o] = x`. -/
 theorem setConst_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {n o x : Nat}
@@ -222,7 +266,7 @@ theorem setConst_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size
     WP isa (.block (setConst n o x)) s fun s' =>
       wordsVal s'.mem base o n = x ∧ KeepRegs [.rax] s s' ∧ Outside base o (8 * n) s.mem s'.mem := by
   rw [setConst_eq]
-  exact WP.mono (constSteps_ok hs n ho) fun s' ⟨e, k, O⟩ =>
+  exact WP.mono (constSteps_ok hs n ho) fun s' ⟨⟨e, _⟩, k, O⟩ =>
     ⟨wordsVal_of_shifts _ _ o n x hx e, k, O⟩
 
 end VG.Proof.Weierstrass.X86_64

@@ -6,6 +6,17 @@ public import VerifiedGarbage.Impl.P256.VerifyDouble
 
 @[expose] public section
 
+namespace VG.Impl.P256
+open VG VG.AArch64
+
+/-- The allocated arithmetic uses x30 as data; keep the helper's link in lane 0 of `v`, which a
+helper that calls another keeps elsewhere than that. -/
+def pointFn (body : Prog isa) (v : VReg := .v31) : Prog isa :=
+  .seq (.block [.vop (.ins .d2 v 0 .x30)])
+    (.seq body (.block [.umov .x .x30 v 0]))
+
+end VG.Impl.P256
+
 namespace VG.Impl.P256.VerifySparse
 open VG.AArch64 VG.Impl.Mont VG.Impl.Mont.AArch64 VG.Impl.Weierstrass
 open VG.Impl.Weierstrass.AArch64

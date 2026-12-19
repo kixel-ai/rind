@@ -37,14 +37,14 @@ theorem GFr.of_only {s t : State} (h : Only [.x9] s t) : GFr s t :=
 theorem GFr.of_upd {s t : State} {d : VReg} {x : BitVec 128} (h : VUpd s t d x) : GFr s t :=
   ⟨fun r _ => by rw [h.gpr], h.mem, h.rd, h.wr, h.sp⟩
 
-theorem movImm_noV (d : Reg) (v : BitVec 64) : ((movImm d v).all fun i => !writesV i) = true := by
-  simp [movImm, writesV]
+theorem movImm_noV (d : Reg) (v : BitVec 64) : ((movImm d v).all fun i => !writesV i) = true :=
+  List.all_eq_true.mpr (movImm_forall (fun _ => rfl) (fun _ _ => rfl) v)
 
 /-- `movImm x9 c` and what follows it. -/
 theorem wp_movImm9 {s : State} {c : BitVec 64} {is : List Instr} {Q : State → Prop}
     (k : ∀ t, GFr s t → t.v = s.v → t.gpr .x9 = c → WP isa (.block is) t Q) :
     WP isa (.block (movImm .x9 c ++ is)) s Q :=
-  wp_scalar (movImm_noV _ _) (wp_movImm (is := []) fun _ h e => wp_nil (Q := fun t => Only [.x9] s t ∧ t.gpr .x9 = c)
+  wp_scalar (movImm_noV _ _) (List.append_nil (movImm .x9 c) ▸ wp_movImm (is := []) fun _ h e => wp_nil (Q := fun t => Only [.x9] s t ∧ t.gpr .x9 = c)
     ⟨h, e⟩) fun t ⟨h, e⟩ v => k t (.of_only h) v e
 
 /-- `c` in every word of `v`. -/
@@ -93,7 +93,7 @@ theorem vloop_ok {w : Width} (hw : WOk w) {G n : Nat} {K : State → Prop} {setu
   rw [WP.block_append_iff]
   refine WP.mono (hset s3) fun s4 ⟨g4, v4, k4⟩ => ?_
   rw [← List.append_nil (movImm .x11 _)]
-  refine wp_scalar (movImm_noV _ _) (wp_movImm (is := []) fun t h e =>
+  refine wp_scalar (movImm_noV _ _) (List.append_nil (movImm .x11 _) ▸ wp_movImm (is := []) fun t h e =>
     wp_nil (Q := fun t => Only [.x11] s4 t ∧ t.gpr .x11 = BitVec.ofNat 64 n) ⟨h, e⟩) fun s5 ⟨h5, e5⟩ v5 => wp_nil ?_
   have g : ∀ r, r ≠ .x9 → r ≠ .x11 → s5.gpr r = s₀.gpr r := fun r h9 h11 => by
     rw [h5.gpr r (by simpa using h11), g4.gpr r h9, g3.gpr r h9, g2.gpr r h9, g1.gpr r h9]

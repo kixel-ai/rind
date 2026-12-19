@@ -301,13 +301,8 @@ OpenSSL <https://github.com/openssl/openssl>
 
 curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
 
-  What: rind/src/low/x86_64/edwards25519_msm_avx2.rs, a port of
-  curve25519-dalek 5.0.0's AVX2 backend (its field arithmetic, point
-  formulas, and table of the base point's odd multiples), for Ed25519
-  verification on x86_64 CPUs with AVX2 but without ADX, on Zen 3, and on
-  Coffee Lake U0. Builds for armv7 and the portable backend also link
-  curve25519-dalek 5.1 itself, whose license adds the Beneficial AI
-  Foundation's line below.
+  What: the curve25519-dalek 5.1 dependency used by armv7 and the portable
+  backend. Its license adds the Beneficial AI Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
@@ -339,8 +334,8 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   which admin/import-vg takes from the Rust that verified-garbage
   generates from its Lean sources (admin/avx-ifma/generate then
   re-encodes the four X25519 and Ed25519 files in avx_ifma from AVX-512
-  IFMA to VEX AVX-IFMA), at commit 7768cb5e97290ca61f29e75e8f22f4b267023554:
-  ChaCha20-Poly1305 on aarch64 with SVE2 and on x86_64 with AVX-512
+  IFMA to VEX AVX-IFMA), at commit c692639e134fb199aac147ef6883c4f064390d62:
+  ChaCha20-Poly1305 on aarch64 with NEON or SVE2 and on x86_64 with AVX-512
   IFMA, and the ChaCha20 and Poly1305 routines it calls; ChaCha20 on x86_64 with AVX2 and with
   AVX-512 VL, and on aarch64 with NEON and with SVE2; X25519 and
   Ed25519 on x86_64 with AVX-512 IFMA, and the
@@ -355,11 +350,11 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   instructions; P-256's public key derivation, ECDH, and ECDSA
   verification on x86_64 with BMI2 and ADX, ECDH and verification
   also with AVX-512 IFMA, and on aarch64; P-384's d·G on x86_64 and
-  aarch64, and its ECDSA verification on x86_64 with BMI2 and ADX and
+  aarch64, and its ECDSA verification on x86_64 with AVX2, BMI2 and ADX and
   on aarch64; AES-GCM's seal and open on x86_64 with AVX-512, VAES,
   and VPCLMULQDQ, over the key context its preparation routine makes,
-  and on aarch64 with the crypto extension, over the key context and
-  powers their routines make; AES-CTR on x86_64 with AVX2 and VAES;
+  and on aarch64 with the crypto extension, over the prepared key
+  context including the powers of H; AES-CTR on x86_64 with AVX2 and VAES;
   and the Keccak, hash, arithmetic, field, scalar, AES, GHASH, and
   point routines and tables they call.
   Copyright (c) Individual contributors.
@@ -379,9 +374,8 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   What: the Lean ISA models, specifications, implementations, artifact
   registrations and proofs under proofs/verified-garbage/VerifiedGarbage,
   including their transitive imports, from the same commit. admin/import-vg-models
-  changes proofs in Proof/AesCtr/X86_64/Body.lean, Proof/Bignum/AArch64/CrtWs.lean
-  and Proof/Ed25519/X86_64/DecodePowers.lean as described in
-  proofs/verified-garbage/RIND.md and copies the other modules byte for byte.
+  copies the modules byte for byte. proofs/Rind/MlDsaSpec.lean adapts
+  VerifiedGarbage/Spec/MlDsa.lean to use Rind’s SHAKE functions.
   admin/import-vg-models --tables generates P-256's
   Impl/P256/CombTable7.lean and GTable9.lean byte for byte. The modules
   carry no SPDX comment, so this entry names their license.

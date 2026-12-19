@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Ssse3Layout
 public import Rind.X86_64.ChaCha20Ssse3Dispatch
 public import Rind.X86_64.ChaCha20Ssse3Init
 
@@ -16,10 +17,7 @@ set_option pp.deepTerms false
 /-! One invocation may visit the shared core repeatedly. Only the first
 visit skips the reload. Each back edge consumes 256 bytes. -/
 
-def sp (s : S) := s.vg.gpr .rsp
-def buf (s : S) := s.vg.gpr .rdi
 def area (s : S) : Region := ⟨sp s,320⟩
-def dataR (s : S) (n : Nat) : Region := ⟨buf s,n⟩
 def tableR (s : S) (r : Reg) : Region := ⟨s.vg.gpr r,16⟩
 def incR (s : S) : Region := ⟨s.vg.syms zeroName + 48,16⟩
 
@@ -288,7 +286,6 @@ theorem Complete.append (a : Context s n) (hn : 256 < n) (h : Change s u 256)
       · exact outside
       obtain rfl := List.mem_singleton.mp hr
       simp only [dataR,Region.Contains,add_sub_left,BitVec.toNat_ofNat]; omega
-
 
 /-- From any visit to the core through the final output store. -/
 theorem loop_run (a : Context s n) (hn : 0 < n) (hx : x.length = 16)

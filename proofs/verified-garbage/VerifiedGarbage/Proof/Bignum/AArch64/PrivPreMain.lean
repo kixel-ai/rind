@@ -51,11 +51,6 @@ theorem pfrm_word {m m' : Mem} {B op : Addr} {rs : List (Nat × Nat)} {Z c l d :
     obtain ho : ofs B (off B d + BitVec.ofNat 64 b) = d + b := ofs_off B (by omega_arith)
     exact hf _ (fun r hr => by have := hd r hr; rw [ho]; omega_using [hb, this]) (hsep _ (by rw [ho]; omega_using [hdZ, hb]))
 
-theorem pfrm_wv {m m' : Mem} {B op : Addr} {rs : List (Nat × Nat)} {Z c l d k : Nat} (hf : PFrm B rs op c l m m')
-    (hd : ∀ r ∈ rs, d + 8 * k ≤ r.1 ∨ r.1 + r.2 ≤ d) (hdZ : d + 8 * k ≤ Z) (hB : B.toNat + Z ≤ 2 ^ 64)
-    (hsep : ∀ x, ofs B x < Z → ofs op x < c ∨ c + 8 * l ≤ ofs op x) : wv m' B d k = wv m B d k :=
-  wv_congr fun i hi => pfrm_word hf (fun r hr => by have := hd r hr; omega_using [hi, this]) (by omega_using [hdZ, hi]) hB hsep
-
 /-- `pre`'s words outside the part a phase writes are kept. -/
 theorem pfrm_pre {m m' : Mem} {B op : Addr} {rs : List (Nat × Nat)} {Z c l e k L : Nat}
     (hf : PFrm B rs op c l m m') (hrZ : ∀ r ∈ rs, r.1 + r.2 ≤ Z) (he : e + 8 * k ≤ c ∨ c + 8 * l ≤ e)

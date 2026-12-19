@@ -825,7 +825,7 @@ theorem product_ok {s : State} {B : Addr} {Z k : Nat} {minv : BitVec 64}
     rw [hv1m]
     exact hv0
   have hv1H : Hdr v1.mem B (8 * k) minv := by rw [hv1m]; exact hHv
-  refine WP.seq (WP.mono (productRows_ok (hs.congr kpre.wr)
+  refine WP.seq (WP.mono (productRows_ok false (hs.congr kpre.wr)
     ((kpre.gpr .x0 (by decide)).trans h0)
     ((kstart.gpr .x7 (by decide)).trans ((kv.gpr .x7 (by decide)).trans hu7)) hv1H hZ hv18 hv112 ha hb hk hk'
     (sep a ha ha1 ha2) (sep b hb hb1 hb2) hv1zero)

@@ -104,37 +104,36 @@ theorem addc_ok (s : State) (d n m : Reg) (first : Bool) {c : Bool}
     simp only [RegUpd.gpr_addWithCarry, hr, ite_false]
 
 /-- `t += [b] + c`: one word of a chain. -/
-theorem addStep_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) (t : Reg)
+theorem addStepR_ok {s : State} {base : Addr} {size : Nat} {rn : Reg} (hs : Ptr s rn base size) (t : Reg)
     (ht2 : t ≠ .x2) (first : Bool) {c : Bool} (hc : (if first then false else s.c) = c) {b : Nat}
     (hb : b + 8 ≤ size) (hb8 : b % 8 = 0) :
-    WP isa (.block [ld .x2 b, if first then .adds .x t t .x2 else .adcs .x t t .x2]) s fun s' =>
+    WP isa (.block [.ldr .x .x2 rn b, if first then .adds .x t t .x2 else .adcs .x t t .x2]) s fun s' =>
       (s'.gpr t).toNat + 2 ^ 64 * s'.c.toNat = (s.gpr t).toNat + (word s.mem base b).toNat + c.toNat ∧
       Keeps [.x2, t] s s' := by
   rw [← List.singleton_append, WP.block_append_iff]
-  refine WP.mono (ld_ok hs hb hb8 .x2) fun s₁ ⟨l₁, k₁, c₁⟩ => ?_
+  refine WP.mono (ldR_ok hs hb hb8 .x2) fun s₁ ⟨l₁, k₁, c₁⟩ => ?_
   refine WP.mono (addc_ok s₁ t t .x2 first (c := c) (by rw [c₁, hc])) fun s₂ ⟨d₂, c₂, k₂⟩ => ?_
   rw [l₁, k₁.gpr t (by simpa using ht2)] at d₂ c₂
   refine ⟨by rw [d₂, c₂]; exact Word64.addCarry_value _ _ c, (k₁.mono (by sub_regs)).trans
     (k₂.mono (by sub_regs))⟩
 
 /-- `ts += [b] + c`, `adcs` throughout, with the carry `c` in and out. -/
-theorem chainAdcs_ok {size : Nat} : ∀ (ts : List Reg) {s : State} {base : Addr} {b : Nat},
-    Scr s base size → b + 8 * ts.length ≤ size → b % 8 = 0 → Fresh ts →
-    WP isa (.block (chain (.adcs .x) (.adcs .x) ts b)) s fun s' =>
+theorem chainAdcsR_ok {size : Nat} {rn : Reg} : ∀ (ts : List Reg) {s : State} {base : Addr} {b : Nat},
+    Ptr s rn base size → b + 8 * ts.length ≤ size → b % 8 = 0 → Fresh ts → rn ∉ Reg.x2 :: ts →
+    WP isa (.block (chainR rn (.adcs .x) (.adcs .x) ts b)) s fun s' =>
       regsVal s' ts + 2 ^ (64 * ts.length) * s'.c.toNat =
         regsVal s ts + wordsVal s.mem base b ts.length + s.c.toNat ∧ Keeps (.x2 :: ts) s s'
-  | [], s, _, _, _, _, _, _ => WP.block_nil ⟨by simp [regsVal, wordsVal],
+  | [], s, _, _, _, _, _, _, _ => WP.block_nil ⟨by simp [regsVal, wordsVal],
       fun _ _ => rfl, rfl, rfl, rfl, rfl⟩
-  | t :: ts, s, base, b, hs, hb, hb8, hf => by
+  | t :: ts, s, base, b, hs, hb, hb8, hf, hr => by
     simp only [List.length_cons] at hb
     have ht2 : t ≠ .x2 := fun h => hf.head.2 (by simp [h])
-    rw [chain, WP.block_append_iff]
-    refine WP.mono (addStep_ok hs t ht2 false (c := s.c) rfl (b := b) (by omega_arith) hb8)
+    rw [chainR, WP.block_append_iff]
+    refine WP.mono (addStepR_ok hs t ht2 false (c := s.c) rfl (b := b) (by omega_arith) hb8)
       fun s₁ ⟨e₁, k₁⟩ => ?_
-    have hs₁ := hs.of_keeps k₁ (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      exact fun h => by rcases h with h | h <;> [exact absurd h (by decide); exact hf.head.2 (by simp [← h])])
-    refine WP.mono (chainAdcs_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail)
+    have hr' : rn ≠ .x2 ∧ rn ≠ t ∧ rn ∉ ts := by simpa using hr
+    have hs₁ := hs.of_keeps k₁ (by simp [hr'.1, hr'.2.1])
+    refine WP.mono (chainAdcsR_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail (by simp [hr'.1, hr'.2.2]))
       fun s₂ ⟨e₂, k₂⟩ => ?_
     have ht : s₂.gpr t = s₁.gpr t := k₂.gpr t (by
       simp only [List.mem_cons, not_or]; exact ⟨ht2, hf.head.1⟩)
@@ -149,21 +148,20 @@ theorem chainAdcs_ok {size : Nat} : ∀ (ts : List Reg) {s : State} {base : Addr
     omega_arith
 
 /-- `ts += [b]`, with the carry out. -/
-theorem chainAdds_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {t : Reg}
+theorem chainAddsR_ok {s : State} {base : Addr} {size : Nat} {rn : Reg} (hs : Ptr s rn base size) {t : Reg}
     {ts : List Reg} {b : Nat} (hb : b + 8 * (t :: ts).length ≤ size) (hb8 : b % 8 = 0)
-    (hf : Fresh (t :: ts)) :
-    WP isa (.block (chain (.adds .x) (.adcs .x) (t :: ts) b)) s fun s' =>
+    (hf : Fresh (t :: ts)) (hr : rn ∉ Reg.x2 :: t :: ts) :
+    WP isa (.block (chainR rn (.adds .x) (.adcs .x) (t :: ts) b)) s fun s' =>
       regsVal s' (t :: ts) + 2 ^ (64 * (t :: ts).length) * s'.c.toNat =
         regsVal s (t :: ts) + wordsVal s.mem base b (t :: ts).length ∧ Keeps (.x2 :: t :: ts) s s' := by
   simp only [List.length_cons] at hb ⊢
   have ht2 : t ≠ .x2 := fun h => hf.head.2 (by simp [h])
-  rw [chain, WP.block_append_iff]
-  refine WP.mono (addStep_ok hs t ht2 true (c := false) rfl (b := b) (by omega_arith) hb8)
+  rw [chainR, WP.block_append_iff]
+  refine WP.mono (addStepR_ok hs t ht2 true (c := false) rfl (b := b) (by omega_arith) hb8)
     fun s₁ ⟨e₁, k₁⟩ => ?_
-  have hs₁ := hs.of_keeps k₁ (by
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    exact fun h => by rcases h with h | h <;> [exact absurd h (by decide); exact hf.head.2 (by simp [← h])])
-  refine WP.mono (chainAdcs_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail)
+  have hr' : rn ≠ .x2 ∧ rn ≠ t ∧ rn ∉ ts := by simpa using hr
+  have hs₁ := hs.of_keeps k₁ (by simp [hr'.1, hr'.2.1])
+  refine WP.mono (chainAdcsR_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail (by simp [hr'.1, hr'.2.2]))
     fun s₂ ⟨e₂, k₂⟩ => ?_
   have ht : s₂.gpr t = s₁.gpr t := k₂.gpr t (by
     simp only [List.mem_cons, not_or]; exact ⟨ht2, hf.head.1⟩)
@@ -178,39 +176,38 @@ theorem chainAdds_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base siz
   rw [Nat.mul_assoc]
   omega_arith
 
-/-- `t -= [b] + !c`: one word of a chain (`c` the carry flag in, `subs` with
+/-- `t -= [b] + !c`: one word of a chainR rn (`c` the carry flag in, `subs` with
 `c` true). -/
-theorem subStep_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) (t : Reg)
+theorem subStepR_ok {s : State} {base : Addr} {size : Nat} {rn : Reg} (hs : Ptr s rn base size) (t : Reg)
     (ht2 : t ≠ .x2) (first : Bool) {c : Bool} (hc : (if first then true else s.c) = c) {b : Nat}
     (hb : b + 8 ≤ size) (hb8 : b % 8 = 0) :
-    WP isa (.block [ld .x2 b, if first then .subs .x t t .x2 else .sbcs .x t t .x2]) s fun s' =>
+    WP isa (.block [.ldr .x .x2 rn b, if first then .subs .x t t .x2 else .sbcs .x t t .x2]) s fun s' =>
       (s'.gpr t).toNat + (word s.mem base b).toNat + (!c).toNat =
         (s.gpr t).toNat + 2 ^ 64 * (!s'.c).toNat ∧ Keeps [.x2, t] s s' := by
   rw [← List.singleton_append, WP.block_append_iff]
-  refine WP.mono (ld_ok hs hb hb8 .x2) fun s₁ ⟨l₁, k₁, c₁⟩ => ?_
+  refine WP.mono (ldR_ok hs hb hb8 .x2) fun s₁ ⟨l₁, k₁, c₁⟩ => ?_
   refine WP.mono (subc_ok s₁ t t .x2 first (c := c) (by rw [c₁, hc])) fun s₂ ⟨d₂, c₂, k₂⟩ => ?_
   rw [l₁, k₁.gpr t (by simpa using ht2)] at d₂ c₂
   refine ⟨by rw [d₂, c₂]; exact sub_borrow _ _ c, (k₁.mono (by sub_regs)).trans
     (k₂.mono (by sub_regs))⟩
 
 /-- `ts -= [b] + !c`, `sbcs` throughout, with the borrow `!c` in and out. -/
-theorem chainSbcs_ok {size : Nat} : ∀ (ts : List Reg) {s : State} {base : Addr} {b : Nat},
-    Scr s base size → b + 8 * ts.length ≤ size → b % 8 = 0 → Fresh ts →
-    WP isa (.block (chain (.sbcs .x) (.sbcs .x) ts b)) s fun s' =>
+theorem chainSbcsR_ok {size : Nat} {rn : Reg} : ∀ (ts : List Reg) {s : State} {base : Addr} {b : Nat},
+    Ptr s rn base size → b + 8 * ts.length ≤ size → b % 8 = 0 → Fresh ts → rn ∉ Reg.x2 :: ts →
+    WP isa (.block (chainR rn (.sbcs .x) (.sbcs .x) ts b)) s fun s' =>
       regsVal s' ts + wordsVal s.mem base b ts.length + (!s.c).toNat =
         regsVal s ts + 2 ^ (64 * ts.length) * (!s'.c).toNat ∧ Keeps (.x2 :: ts) s s'
-  | [], s, _, _, _, _, _, _ => WP.block_nil ⟨by simp [regsVal, wordsVal],
+  | [], s, _, _, _, _, _, _, _ => WP.block_nil ⟨by simp [regsVal, wordsVal],
       fun _ _ => rfl, rfl, rfl, rfl, rfl⟩
-  | t :: ts, s, base, b, hs, hb, hb8, hf => by
+  | t :: ts, s, base, b, hs, hb, hb8, hf, hr => by
     simp only [List.length_cons] at hb
     have ht2 : t ≠ .x2 := fun h => hf.head.2 (by simp [h])
-    rw [chain, WP.block_append_iff]
-    refine WP.mono (subStep_ok hs t ht2 false (c := s.c) rfl (b := b) (by omega_arith) hb8)
+    rw [chainR, WP.block_append_iff]
+    refine WP.mono (subStepR_ok hs t ht2 false (c := s.c) rfl (b := b) (by omega_arith) hb8)
       fun s₁ ⟨e₁, k₁⟩ => ?_
-    have hs₁ := hs.of_keeps k₁ (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      exact fun h => by rcases h with h | h <;> [exact absurd h (by decide); exact hf.head.2 (by simp [← h])])
-    refine WP.mono (chainSbcs_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail)
+    have hr' : rn ≠ .x2 ∧ rn ≠ t ∧ rn ∉ ts := by simpa using hr
+    have hs₁ := hs.of_keeps k₁ (by simp [hr'.1, hr'.2.1])
+    refine WP.mono (chainSbcsR_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail (by simp [hr'.1, hr'.2.2]))
       fun s₂ ⟨e₂, k₂⟩ => ?_
     have ht : s₂.gpr t = s₁.gpr t := k₂.gpr t (by
       simp only [List.mem_cons, not_or]; exact ⟨ht2, hf.head.1⟩)
@@ -225,22 +222,21 @@ theorem chainSbcs_ok {size : Nat} : ∀ (ts : List Reg) {s : State} {base : Addr
     omega_arith
 
 /-- `ts -= [b]`, with the borrow `!c` out. -/
-theorem chainSubs_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {t : Reg}
+theorem chainSubsR_ok {s : State} {base : Addr} {size : Nat} {rn : Reg} (hs : Ptr s rn base size) {t : Reg}
     {ts : List Reg} {b : Nat} (hb : b + 8 * (t :: ts).length ≤ size) (hb8 : b % 8 = 0)
-    (hf : Fresh (t :: ts)) :
-    WP isa (.block (chain (.subs .x) (.sbcs .x) (t :: ts) b)) s fun s' =>
+    (hf : Fresh (t :: ts)) (hr : rn ∉ Reg.x2 :: t :: ts) :
+    WP isa (.block (chainR rn (.subs .x) (.sbcs .x) (t :: ts) b)) s fun s' =>
       regsVal s' (t :: ts) + wordsVal s.mem base b (t :: ts).length =
         regsVal s (t :: ts) + 2 ^ (64 * (t :: ts).length) * (!s'.c).toNat ∧
       Keeps (.x2 :: t :: ts) s s' := by
   simp only [List.length_cons] at hb ⊢
   have ht2 : t ≠ .x2 := fun h => hf.head.2 (by simp [h])
-  rw [chain, WP.block_append_iff]
-  refine WP.mono (subStep_ok hs t ht2 true (c := true) rfl (b := b) (by omega_arith) hb8)
+  rw [chainR, WP.block_append_iff]
+  refine WP.mono (subStepR_ok hs t ht2 true (c := true) rfl (b := b) (by omega_arith) hb8)
     fun s₁ ⟨e₁, k₁⟩ => ?_
-  have hs₁ := hs.of_keeps k₁ (by
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    exact fun h => by rcases h with h | h <;> [exact absurd h (by decide); exact hf.head.2 (by simp [← h])])
-  refine WP.mono (chainSbcs_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail)
+  have hr' : rn ≠ .x2 ∧ rn ≠ t ∧ rn ∉ ts := by simpa using hr
+  have hs₁ := hs.of_keeps k₁ (by simp [hr'.1, hr'.2.1])
+  refine WP.mono (chainSbcsR_ok ts hs₁ (b := b + 8) (by omega_arith) (by omega_arith) hf.tail (by simp [hr'.1, hr'.2.2]))
     fun s₂ ⟨e₂, k₂⟩ => ?_
   have ht : s₂.gpr t = s₁.gpr t := k₂.gpr t (by
     simp only [List.mem_cons, not_or]; exact ⟨ht2, hf.head.1⟩)
@@ -254,5 +250,67 @@ theorem chainSubs_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base siz
   simp only [Bool.not_true, Bool.toNat_false, Nat.add_zero] at e₁
   rw [Nat.mul_assoc]
   omega_arith
+
+theorem chain_eq (op op' : Reg → Reg → Reg → Instr) : ∀ (ts : List Reg) (b : Nat),
+    chain op op' ts b = chainR .x0 op op' ts b
+  | [], _ => rfl
+  | t :: ts, b => by rw [chain, chainR, chain_eq op' op' ts (b + 8)]; rfl
+
+theorem x0_fresh {ts : List Reg} (hf : Fresh ts) : Reg.x0 ∉ Reg.x2 :: ts := fun h =>
+  (List.mem_cons.mp h).elim (fun h => absurd h (by decide)) fun h => hf.2 _ h (by simp)
+
+/-- `t += [b] + c`: one word of a chain. -/
+theorem addStep_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) (t : Reg)
+    (ht2 : t ≠ .x2) (first : Bool) {c : Bool} (hc : (if first then false else s.c) = c) {b : Nat}
+    (hb : b + 8 ≤ size) (hb8 : b % 8 = 0) :
+    WP isa (.block [ld .x2 b, if first then .adds .x t t .x2 else .adcs .x t t .x2]) s fun s' =>
+      (s'.gpr t).toNat + 2 ^ 64 * s'.c.toNat = (s.gpr t).toNat + (word s.mem base b).toNat + c.toNat ∧
+      Keeps [.x2, t] s s' :=
+  addStepR_ok hs.ptr t ht2 first hc hb hb8
+
+/-- `ts += [b] + c`, `adcs` throughout, with the carry `c` in and out. -/
+theorem chainAdcs_ok {size : Nat} (ts : List Reg) {s : State} {base : Addr} {b : Nat}
+    (hs : Scr s base size) (hb : b + 8 * ts.length ≤ size) (hb8 : b % 8 = 0) (hf : Fresh ts) :
+    WP isa (.block (chain (.adcs .x) (.adcs .x) ts b)) s fun s' =>
+      regsVal s' ts + 2 ^ (64 * ts.length) * s'.c.toNat =
+        regsVal s ts + wordsVal s.mem base b ts.length + s.c.toNat ∧ Keeps (.x2 :: ts) s s' :=
+  chain_eq _ _ ts b ▸ chainAdcsR_ok ts hs.ptr hb hb8 hf (x0_fresh hf)
+
+/-- `ts += [b]`, with the carry out. -/
+theorem chainAdds_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {t : Reg}
+    {ts : List Reg} {b : Nat} (hb : b + 8 * (t :: ts).length ≤ size) (hb8 : b % 8 = 0)
+    (hf : Fresh (t :: ts)) :
+    WP isa (.block (chain (.adds .x) (.adcs .x) (t :: ts) b)) s fun s' =>
+      regsVal s' (t :: ts) + 2 ^ (64 * (t :: ts).length) * s'.c.toNat =
+        regsVal s (t :: ts) + wordsVal s.mem base b (t :: ts).length ∧ Keeps (.x2 :: t :: ts) s s' :=
+  chain_eq _ _ (t :: ts) b ▸ chainAddsR_ok hs.ptr hb hb8 hf (x0_fresh hf)
+
+/-- `t -= [b] + !c`: one word of a chain (`c` the carry flag in, `subs` with
+`c` true). -/
+theorem subStep_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) (t : Reg)
+    (ht2 : t ≠ .x2) (first : Bool) {c : Bool} (hc : (if first then true else s.c) = c) {b : Nat}
+    (hb : b + 8 ≤ size) (hb8 : b % 8 = 0) :
+    WP isa (.block [ld .x2 b, if first then .subs .x t t .x2 else .sbcs .x t t .x2]) s fun s' =>
+      (s'.gpr t).toNat + (word s.mem base b).toNat + (!c).toNat =
+        (s.gpr t).toNat + 2 ^ 64 * (!s'.c).toNat ∧ Keeps [.x2, t] s s' :=
+  subStepR_ok hs.ptr t ht2 first hc hb hb8
+
+/-- `ts -= [b] + !c`, `sbcs` throughout, with the borrow `!c` in and out. -/
+theorem chainSbcs_ok {size : Nat} (ts : List Reg) {s : State} {base : Addr} {b : Nat}
+    (hs : Scr s base size) (hb : b + 8 * ts.length ≤ size) (hb8 : b % 8 = 0) (hf : Fresh ts) :
+    WP isa (.block (chain (.sbcs .x) (.sbcs .x) ts b)) s fun s' =>
+      regsVal s' ts + wordsVal s.mem base b ts.length + (!s.c).toNat =
+        regsVal s ts + 2 ^ (64 * ts.length) * (!s'.c).toNat ∧ Keeps (.x2 :: ts) s s' :=
+  chain_eq _ _ ts b ▸ chainSbcsR_ok ts hs.ptr hb hb8 hf (x0_fresh hf)
+
+/-- `ts -= [b]`, with the borrow `!c` out. -/
+theorem chainSubs_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {t : Reg}
+    {ts : List Reg} {b : Nat} (hb : b + 8 * (t :: ts).length ≤ size) (hb8 : b % 8 = 0)
+    (hf : Fresh (t :: ts)) :
+    WP isa (.block (chain (.subs .x) (.sbcs .x) (t :: ts) b)) s fun s' =>
+      regsVal s' (t :: ts) + wordsVal s.mem base b (t :: ts).length =
+        regsVal s (t :: ts) + 2 ^ (64 * (t :: ts).length) * (!s'.c).toNat ∧
+      Keeps (.x2 :: t :: ts) s s' :=
+  chain_eq _ _ (t :: ts) b ▸ chainSubsR_ok hs.ptr hb hb8 hf (x0_fresh hf)
 
 end VG.Proof.Mont.AArch64

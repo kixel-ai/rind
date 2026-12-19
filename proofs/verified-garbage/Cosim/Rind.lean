@@ -1,11 +1,12 @@
 import Cosim.AArch64
 import RindIsa.Proven
+import RindIsa.Rust
 
 /-!
 # Cosimulating rind's extension of VG's AArch64 model
 
 Each distinct instruction and branch of the functions and inline
-blocks in `RindIsa/Proven.lean`, as its machine code
+blocks in `RindIsa/Proven.lean` and `RindIsa/Rust.lean`, as its machine code
 (`Instr.encode`), the words `admin/prove lean` checks rind's build emits,
 run in the model from
 random states and on the CPU from the same ones, as `Cosim/AArch64.lean`
@@ -37,7 +38,9 @@ def parts : VG.Code Rind.AArch64.Instr Rind.AArch64.Cond →
 
 /-- All the functions and inline blocks whose bytes rind checks. -/
 def programs : List (String × VG.Prog Rind.AArch64.isa) :=
-  proven.map (fun p => (p.path, p.prog)) ++ provenBlocks
+  BnMulMont.pieces ++
+  proven.map (fun p => (p.path, p.prog)) ++ provenBlocks ++
+  [("ct_copy", Rind.Rust.armCopy), ("from_message_bits", Rind.Rust.armMessage)]
 
 /-- The same concrete inputs for the inventory and the CPU cases. -/
 def inputs : List Rind.AArch64.Instr × List Rind.AArch64.Cond :=
@@ -52,7 +55,33 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
   for _ in [0:32] do
     let mut img ← randomImg
     match i with
-    | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
+    | .ld1S _ n _ | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
+    | .saveFp k =>
+      img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + 16 * k.val) (windowBase + windowLen)) }
+    | .loadFp _ =>
+      img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 8)) }
+    | .movSp (some n) | .subToSp n _ => img := img.setReg n (← spIn windowBase (windowBase + windowLen))
+    | .movSp none =>
+      let fp ← spIn windowBase (windowBase + windowLen)
+      img := { img with gpr := img.gpr.set! 29 (BitVec.ofNat 64 fp) }
+    | .ldrPost _ n _ | .strPost _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 7)))
+    | .ldrPre _ n k => img := img.setReg n (windowBase + (← below (windowLen - 7)) - k.val)
+    | .ldur _ n k | .stur _ n k => img := img.setReg n (windowBase + (← below (windowLen - 7)) + k.val)
+    | .ldrReg _ b m =>
+      let a := windowBase + (← below (windowLen - 7))
+      let base := match b with
+        | .sp => img.sp
+        | .reg n => img.gpr[n.index]!
+      img := img.setReg m (BitVec.ofNat 64 a - base).toNat
+    | .strReg _ n m =>
+      let a := windowBase + (← below (windowLen - 7))
+      img := img.setReg m (BitVec.ofNat 64 a - img.gpr[n.index]!).toNat
+    | .stpPost _ _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 15)))
+    | .stpBack _ _ n k => img := img.setReg n (windowBase + (← below (windowLen - 15)) + 8 * k.val)
+    | .stpZeros (.reg n) k => img := img.setReg n (windowBase + (← below (windowLen - 15)) - 8 * k.val)
+    | .stpZeros .sp k =>
+      let off := 8 * k.val
+      img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
     | .ldpWPost _ _ n => img := img.setReg n (windowBase + (← below (windowLen - 7)))
     | .ldpW _ _ n off | .stpW _ _ n off =>
       img := img.setReg n (windowBase + (← below (windowLen - 7)) - 4 * off.val)
@@ -85,6 +114,14 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
     | .ldpDPost .. | .restoreFrame16 | .restorePair .. =>
       img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 16)) }
+    | .stpQ _ _ n k =>
+      img := img.setReg n (windowBase + (← below (windowLen - 31)) - 16 * k.val)
+    | .strQRegShl _ n m =>
+      let a := windowBase + (← below (windowLen - 15))
+      img := img.setReg n (((a : Int) - 16 * (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
+    | .ldrRegShl _ n m | .strRegShl _ n m =>
+      let a := windowBase + (← below (windowLen - 7))
+      img := img.setReg n (((a : Int) - 8 * (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
     | .ldpQ _ _ n off =>
       let addr := windowBase + (← below (windowLen - 32 + 1))
       img := img.setReg n (((addr : Int) - off) % 2 ^ 64).toNat

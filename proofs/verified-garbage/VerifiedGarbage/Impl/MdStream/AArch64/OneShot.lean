@@ -22,8 +22,8 @@ block in the frame: it zeroes it (`zeroBuf`), copies the bytes left sixteen at
 a time, then the 16 bytes holding the last of them and the `0x80` byte, built
 in registers (`copyTail`), compresses it and zeroes it again if the length
 field does not fit after them, stores the length field (`P.len`, then
-`lenStore`) and compresses it. It writes the digest (`P.out`), zeroes the
-hash value and the block, and restores the registers.
+`lenStore`) and compresses it. It writes the digest (`P.out`) and
+restores the registers; the function's cleanup zeroes the frame.
 
 Every 16 bytes the compression function loads from the frame (16 at a time)
 are written there by one 16-byte store, so that the load can take them from
@@ -154,14 +154,8 @@ def tail (name : String) (code : Prog isa) : Prog isa :=
   (.seq (.block ([.addSp .x19 0, mov .x22 .x25] ++ P.len ++ lenStore P))
     (compressBuf P name code)))))
 
-/-- Zero the hash value and the block, through `x16` (`sp`) and `x17` (zero). -/
-def wipe : List Instr :=
-  [.addSp .x16 0, .movz .x .x17 0 0] ++
-    (List.range ((P.N + P.B + 15) / 16)).map fun k => .stp .x17 .x17 .x16 (16 * k)
-
-/-- Write the digest to `out`, zero the frame's hash value and block and
-restore the registers. -/
-def finish : List Instr := [.addSp .x19 0, mov .x21 .x26] ++ P.out ++ wipe P ++ restore P
+/-- Write the digest to `out` and restore the registers. -/
+def finish : List Instr := [.addSp .x19 0, mov .x21 .x26] ++ P.out ++ restore P
 
 /-- The body, inside the frame. -/
 def body (init : Prog isa) (name : String) (code : Prog isa) : Prog isa :=

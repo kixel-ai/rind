@@ -2,6 +2,7 @@ module
 public import VerifiedGarbage.Impl.AesCtr.X86_64.Fn
 public import VerifiedGarbage.Impl.MlKem.X86_64.Fn
 public import VerifiedGarbage.Impl.Zeroize.X86_64
+public import VerifiedGarbage.Impl.Sha3.X86_64.Zmm
 public import VerifiedGarbage.TCB.X86_64.Target
 public import VerifiedGarbage.Impl.Xdh.X86_64
 public import VerifiedGarbage.Impl.X25519.X86_64.Ifma
@@ -33,21 +34,27 @@ open VG VG.Impl.MlKem.X86_64
 def aesCtrVaes : Prog VG.X86_64.isa :=
   Impl.AesCtr.X86_64.Fn.ctr .avx .vaes
 
+/-- The first Keccak implementation supported by the sampler's CPU features. -/
+def samplerAvx512 : Callee4 :=
+  { Callee4.avx512 with keccak := {
+      name := "vg_keccak_f1600_avx512", code := Impl.Sha3.X86_64.Zmm.permute,
+      suffix := "_avx512", vec := .avx } }
+
 /-- `vg_mlkem768_keygen_avx512`, whose contract is `Spec.MlKem.keyGenContract X86_64.abi 56`. -/
 def keygenAvx512 : Prog VG.X86_64.isa :=
-  Fn.keyGen .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+  Fn.keyGen .evex samplerAvx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-- `vg_mlkem768_encaps_h_avx512`, whose contract is `Spec.MlKem.encapsHContract`. -/
 def encapsHAvx512 : Prog VG.X86_64.isa :=
-  Fn.encapsH .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+  Fn.encapsH .evex samplerAvx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-- `vg_mlkem768_encaps_avx512`, whose contract is `Spec.MlKem.encapsContract`. -/
 def encapsAvx512 : Prog VG.X86_64.isa :=
-  Fn.encaps .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+  Fn.encaps .evex samplerAvx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-- `vg_mlkem768_decaps_avx512`, whose contract is `Spec.MlKem.decapsContract`. -/
 def decapsAvx512 : Prog VG.X86_64.isa :=
-  Fn.decaps .evex Callee4.avx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
+  Fn.decaps .evex samplerAvx512 "_avx512" "vg_zeroize_avx_core" Impl.Zeroize.X86_64.zeroizeAvx
 
 /-! ## Encapsulation with the narrower implementations
 
