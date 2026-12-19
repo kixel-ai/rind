@@ -23,4 +23,3 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ upload `lean-proofs.json` fr
 ## Related
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof speed epic
-- [Move scheduled prove.yml runs to Sunday-only](/quest/m0/proof-speed/weekly-prove-schedule.md) - companion weekly Lean artifact producer
