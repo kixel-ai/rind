@@ -17,3 +17,7 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ replace `low/{x86_64,aarch64
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds x86_64 Lean ISA semantics for `✓`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 Lean ISA semantics for `✓`
+
+### Progress
+
+The x86_64 AVX2 Argon2id kernel has landed as fixed-schedule assembly. SSSE3, AVX-512, and aarch64 remain open.
