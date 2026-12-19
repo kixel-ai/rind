@@ -350,7 +350,6 @@ unsafe impl Plain for core::arch::aarch64::uint8x16_t {}
 // SAFETY: vector registers hold any bits.
 #[cfg(all(test, target_arch = "aarch64"))]
 unsafe impl Plain for core::arch::aarch64::uint64x2_t {}
-
 static LOCK: Mutex<()> = Mutex::new(());
 
 struct Shared(UnsafeCell<State>);

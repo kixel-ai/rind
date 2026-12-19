@@ -18,3 +18,6 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds the AArch64 Lean ISA semantics for `✓`
 - [Unroll aarch64 AES-GCM short() four blocks at a time](/quest/m5/speed/aarch64-aes-gcm-short-4x.md) - coordinates the short-message aarch64 AES-GCM hot path
+
+
+The first ABI slice is landed. AES-128/192/256 encryption and decryption key schedules now store round keys as aligned byte arrays, and the intrinsic kernels load vectors only at their local boundary. CBC, CTR, and short AES-GCM wrappers consume the byte-array round-key representation. PMULL GHASH tables now store aligned `[u64; 2]` entries, with local vector conversion in the PMULL kernels. Stitched AES-GCM and AES-192 assembly entry points consume array pointers. The VG AES-192 context expands byte-array round keys without a `uint8x16_t` wrapper. The remaining work is the intrinsic-kernel replacement with ArmPilot/Sail-grounded assembly proofs, deletion of `AesGcmModel.lean`, proof-byte registration, ctgrind/QEMU validation, and paired AArch64 benchmarks.

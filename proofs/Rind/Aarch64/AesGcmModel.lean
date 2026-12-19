@@ -114,15 +114,13 @@ impl<'a> Aggregate<'a> {
         }
         self.power -= 1;
         let (hs, m) = POWERS[self.power];
-        // SAFETY: a `uint64x2_t` is two `u64`s, low lane first.
-        let words: &[u64; 24] = unsafe { mem::transmute(&self.table.htable) };
         mul!(
             lo,
             mi,
             hi,
             x,
-            self.table.htable[hs],
-            vdupq_n_u64(words[m]),
+            from_words(self.table.htable[hs]),
+            vdupq_n_u64(self.table.htable[m / 2][m % 2]),
             vmull_p64_fix
         );
         (self.lo, self.mi, self.hi) = (lo, mi, hi);
@@ -194,7 +192,7 @@ const GF128_POLY_CARRY_MASK: uint64x2_t =
     unsafe { mem::transmute(0xc2000000_00000001_00000000_00000001u128) };
 
 fn short<const ENC: bool, const ROUND_KEYS: usize>(
-    round_keys: &[uint8x16_t; ROUND_KEYS],
+    round_keys: &[RoundKey; ROUND_KEYS],
     table: &PmullTable,
     y0: [u8; 16],
     aad: &[u8],
@@ -242,14 +240,17 @@ static KEEP: [u8; 32] = {
     keep
 };
 
-fn encrypt<const N: usize>(round_keys: &[uint8x16_t; N], mut block: uint8x16_t) -> uint8x16_t {
+fn encrypt<const N: usize>(round_keys: &[RoundKey; N], mut block: uint8x16_t) -> uint8x16_t {
     let [rounds @ .., penultimate, last] = round_keys.as_slice() else {
         unreachable!()
     };
     for rk in rounds {
-        block = vaesmcq_u8(vaeseq_u8(block, *rk));
+        block = vaesmcq_u8(vaeseq_u8(block, super::aes::load(rk)));
     }
-    veorq_u8(vaeseq_u8(block, *penultimate), *last)
+    veorq_u8(
+        vaeseq_u8(block, super::aes::load(penultimate)),
+        super::aes::load(last),
+    )
 }
 
 fn load(bytes: &[u8]) -> uint8x16_t {
@@ -370,6 +371,12 @@ open rind.vale rind.simd core.core_arch.arm_shared.neon.generated core.core_arch
 
 local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 
+def bytesOf (v : BitVec 128) : Std.Array U8 16#usize :=
+  Std.Array.make 16#usize (storeBytes v) (by simp [storeBytes, leQuad32ToBytes])
+
+def wordsOf (v : BitVec 128) : Std.Array U64 2#usize :=
+  Std.Array.make 2#usize [⟨lo v⟩, ⟨hi v⟩] (by simp)
+
 /-! ## Transmutes and constants -/
 
 /-- `zero`. -/
@@ -476,7 +483,11 @@ def low.aarch64.ghash.Aggregate.POWERS : List (Nat × Nat) :=
 
 /-- Word `m` of `htable` transmuted to `[u64; 24]`: lane `m % 2` of entry
 `m / 2`, the low lane first. -/
-def low.aarch64.ghash.word (htable : List V) (m : Nat) : Std.U64 := ⟨lane64 htable[m / 2]! (m % 2)⟩
+def low.aarch64.ghash.word (htable : List (Std.Array U64 2#usize)) (m : Nat) : Std.U64 :=
+  htable[m / 2]!.val[m % 2]!
+
+def low.aarch64.ghash.wordsToV (words : Std.Array U64 2#usize) : V :=
+  ⟨(words.val[1]!.bv ++ words.val[0]!.bv).toFin⟩
 
 /-- `Aggregate::add`. -/
 def low.aarch64.ghash.Aggregate.add (self : low.aarch64.ghash.Aggregate)
@@ -492,7 +503,7 @@ def low.aarch64.ghash.Aggregate.add (self : low.aarch64.ghash.Aggregate)
   let (hs, m) := low.aarch64.ghash.Aggregate.POWERS[power]!
   let t := self.table.htable.val
   let md ← vdupq_n_u64 (low.aarch64.ghash.word t m)
-  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi x t[hs]! md false
+  let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi x (low.aarch64.ghash.wordsToV t[hs]!) md false
   ok { self with power, lo, mi, hi }
 
 /-- `Aggregate::finish`. -/
@@ -596,20 +607,21 @@ def low.aarch64.aes_gcm.short_loop (ENC : Bool) (round_keys : List core.core_arc
 /-- `short`. Its block count is `usize` arithmetic in Rust, which cannot
 wrap for slices that fit in memory. -/
 def low.aarch64.aes_gcm.short (ENC : Bool) {ROUND_KEYS : Std.Usize}
-    (round_keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t ROUND_KEYS)
+    (round_keys : Std.Array (Std.Array U8 16#usize) ROUND_KEYS)
     (table : low.aarch64.ghash.PmullTable) (y0 : Std.Array U8 16#usize) (aad cipher_inout : Slice U8) :
     Result (Std.Array U8 16#usize × Slice U8) := do
   let blocks := (aad.length + 15) / 16 + (cipher_inout.length + 15) / 16 + 1
   let ghash ← low.aarch64.ghash.Aggregate.new table blocks
   let y0_block ← low.aarch64.aes_gcm.load y0.val
-  let tag_mask ← low.aarch64.aes_gcm.encrypt round_keys.val y0_block
+  let round_keys_v := round_keys.val.map (fun k => loadBytes k.val)
+  let tag_mask ← low.aarch64.aes_gcm.encrypt round_keys_v y0_block
   let ghash ← (chunksUpTo 16 aad.val).foldlM (fun (g : low.aarch64.ghash.Aggregate) chunk => do
     let b ← low.aarch64.aes_gcm.load chunk
     g.add b) ghash
   -- `u32::from_be_bytes`: the first byte most significant.
   let y0_ctr : Std.U32 := ⟨y0.val[12]!.bv ++ y0.val[13]!.bv ++ y0.val[14]!.bv ++ y0.val[15]!.bv⟩
   let y0_words ← vreinterpretq_u32_u8 y0_block
-  let (ghash, out) ← low.aarch64.aes_gcm.short_loop ENC round_keys.val y0_ctr y0_words
+  let (ghash, out) ← low.aarch64.aes_gcm.short_loop ENC round_keys_v y0_ctr y0_words
     (chunksUpTo 16 cipher_inout.val) 1 ghash
   let lb ← low.aarch64.aes_gcm.load (low.aarch64.aes_gcm.lengthsBytes aad.length cipher_inout.length)
   let ghash ← ghash.add lb
@@ -636,43 +648,43 @@ abbrev low.aarch64.aes_gcm.KernelOut := Slice (Std.Array U8 16#usize) × Std.Arr
 
 /-- `aes128_gcm_enc`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_enc.aes128_gcm_enc : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes128_gcm_dec`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_dec.aes128_gcm_dec : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes128_gcm_enc_alt`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_enc_alt.aes128_gcm_enc_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes128_gcm_dec_alt`'s wrapper. -/
 opaque low.aarch64.aes128_gcm_dec_alt.aes128_gcm_dec_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 11#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_enc`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_enc.aes256_gcm_enc : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_dec`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_dec.aes256_gcm_dec : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 6#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 6#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_enc_alt`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- `aes256_gcm_dec_alt`'s wrapper. -/
 opaque low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 15#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- rind's copy of aws-lc's `aesv8_gcm_8x_enc_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_enc_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 13#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 /-- rind's copy of aws-lc's `aesv8_gcm_8x_dec_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_dec_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
-  Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
+  Std.Array U8 16#usize → Std.Array (Std.Array U8 16#usize) 13#usize → Std.Array (Std.Array U64 2#usize) 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
 
 /-- `low` in `stitched`: whether the blocks' address plus their length in
@@ -692,7 +704,7 @@ def low.aarch64.aes_gcm.stitched (ENC : Bool) (key : low.aarch64.aes.HwKey) (tab
     Result (Std.Array U8 16#usize × Std.Array U8 16#usize × Slice (Std.Array U8 16#usize)) := do
   if blocks.length = 0 then ok (tag, counter, blocks)
   else
-    let htable4 : Std.Array V 6#usize := Std.Array.make 6#usize (table.htable.val.take 6) (by simp)
+    let htable4 : Std.Array (Std.Array U64 2#usize) 6#usize := Std.Array.make 6#usize (table.htable.val.take 6) (by simp)
     let r ← match key, ENC, table.eight_way, low.aarch64.aes_gcm.KernelBuffersLow blocks with
       | .Aes128 k, true, some _, true =>
         low.aarch64.aes128_gcm_enc_alt.aes128_gcm_enc_alt blocks tag counter k.round_keys table.htable

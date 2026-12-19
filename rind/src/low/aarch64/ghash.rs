@@ -32,6 +32,7 @@ impl GhashTable {
 
 /// Powers of a GHASH key for PMULL, which only a `HaveCryptoExt` token builds.
 #[derive(Clone)]
+#[repr(C, align(16))]
 pub(crate) struct PmullTable {
     /// H to H^8 in the layout `gcm_init_v8` writes, which s2n-bignum's
     /// AES-GCM kernels read and `mul!` multiplies by: H, m(H, H^2), H^2,
@@ -39,7 +40,7 @@ pub(crate) struct PmullTable {
     /// halves swapped and m(A, B) holding the Karatsuba middle terms of A and
     /// B in its low and high halves. The four-way kernels read only the first
     /// six entries.
-    pub(crate) htable: [uint64x2_t; 12],
+    pub(crate) htable: [[u64; 2]; 12],
     /// Whether AES-GCM runs the eight-way kernels, which need SHA3's `EOR3`.
     pub(crate) eight_way: Option<HaveSha3>,
     /// pyca/verified-garbage's AES-GCM key context, made on first use, for the
@@ -66,15 +67,19 @@ impl PmullTable {
 /// tree, so the longest chain of dependent multiplies is three rather than
 /// seven. One function, so the multiplies inline and the independent ones
 /// interleave, and each operand's halves are swapped and XORed once.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the fixed table has exactly 12 entries"
+)]
 #[target_feature(enable = "neon,aes")]
-fn htable(h: uint64x2_t) -> [uint64x2_t; 12] {
+fn htable(h: uint64x2_t) -> [[u64; 2]; 12] {
     let h = gf128_big_endian(h);
     let h2 = _mul(h, h);
     let (h3, h4) = (_mul(h2, h), _mul(h2, h2));
     let (h5, h6, h7, h8) = (_mul(h4, h), _mul(h4, h2), _mul(h4, h3), _mul(h4, h4));
 
     let m = |a, b| vzip1q_u64(xor_halves(a), xor_halves(b));
-    [
+    let vectors = [
         vextq_u64(h, h, 1),
         m(h, h2),
         vextq_u64(h2, h2, 1),
@@ -87,7 +92,12 @@ fn htable(h: uint64x2_t) -> [uint64x2_t; 12] {
         vextq_u64(h7, h7, 1),
         m(h7, h8),
         vextq_u64(h8, h8, 1),
-    ]
+    ];
+    let mut out = [[0; 2]; 12];
+    for i in 0..12 {
+        out[i] = to_words(vectors[i]);
+    }
+    out
 }
 
 impl GhashTable {
@@ -100,6 +110,8 @@ impl GhashTable {
         }
     }
 }
+
+impl low::generic::zeroise::Zeroable for [u64; 2] {}
 
 impl Drop for PmullTable {
     fn drop(&mut self) {
@@ -294,7 +306,15 @@ fn _mul(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
 fn _mul_h(table: &PmullTable, a: uint64x2_t) -> uint64x2_t {
     let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
     let t = &table.htable;
-    mul!(lo, mi, hi, a, t[0], t[1], vmull_p64_fix);
+    mul!(
+        lo,
+        mi,
+        hi,
+        a,
+        from_words(t[0]),
+        from_words(t[1]),
+        vmull_p64_fix
+    );
     reduce!(lo, mi, hi)
 }
 
@@ -313,14 +333,78 @@ fn _mul8(
 ) -> uint64x2_t {
     let (mut lo, mut mi, mut hi) = (zero(), zero(), zero());
     let t = &table.htable;
-    mul!(lo, mi, hi, a, t[11], t[10], vmull_high_p64_fix);
-    mul!(lo, mi, hi, b, t[9], t[10], vmull_p64_fix);
-    mul!(lo, mi, hi, c, t[8], t[7], vmull_high_p64_fix);
-    mul!(lo, mi, hi, d, t[6], t[7], vmull_p64_fix);
-    mul!(lo, mi, hi, e, t[5], t[4], vmull_high_p64_fix);
-    mul!(lo, mi, hi, f, t[3], t[4], vmull_p64_fix);
-    mul!(lo, mi, hi, g, t[2], t[1], vmull_high_p64_fix);
-    mul!(lo, mi, hi, h, t[0], t[1], vmull_p64_fix);
+    mul!(
+        lo,
+        mi,
+        hi,
+        a,
+        from_words(t[11]),
+        from_words(t[10]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        b,
+        from_words(t[9]),
+        from_words(t[10]),
+        vmull_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        c,
+        from_words(t[8]),
+        from_words(t[7]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        d,
+        from_words(t[6]),
+        from_words(t[7]),
+        vmull_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        e,
+        from_words(t[5]),
+        from_words(t[4]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        f,
+        from_words(t[3]),
+        from_words(t[4]),
+        vmull_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        g,
+        from_words(t[2]),
+        from_words(t[1]),
+        vmull_high_p64_fix
+    );
+    mul!(
+        lo,
+        mi,
+        hi,
+        h,
+        from_words(t[0]),
+        from_words(t[1]),
+        vmull_p64_fix
+    );
     reduce!(lo, mi, hi)
 }
 
@@ -386,15 +470,13 @@ impl<'a> Aggregate<'a> {
         }
         self.power -= 1;
         let (hs, m) = POWERS[self.power];
-        // SAFETY: a `uint64x2_t` is two `u64`s, low lane first.
-        let words: &[u64; 24] = unsafe { mem::transmute(&self.table.htable) };
         mul!(
             lo,
             mi,
             hi,
             x,
-            self.table.htable[hs],
-            vdupq_n_u64(words[m]),
+            from_words(self.table.htable[hs]),
+            vdupq_n_u64(self.table.htable[m / 2][m % 2]),
             vmull_p64_fix
         );
         (self.lo, self.mi, self.hi) = (lo, mi, hi);
@@ -502,6 +584,17 @@ fn zero() -> uint64x2_t {
 fn from_u128(u: u128) -> uint64x2_t {
     // SAFETY: u128 and uint64x2_t have the same size and meaning of bits
     unsafe { mem::transmute(u) }
+}
+
+#[inline]
+fn from_words(words: [u64; 2]) -> uint64x2_t {
+    from_u128((words[0] as u128) | ((words[1] as u128) << 64))
+}
+
+#[inline]
+fn to_words(v: uint64x2_t) -> [u64; 2] {
+    let u = to_u128(v);
+    [u as u64, (u >> 64) as u64]
 }
 
 #[inline]
