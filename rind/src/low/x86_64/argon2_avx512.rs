@@ -23,6 +23,48 @@ use crate::low::generic::argon2::{Argon2Block, Argon2Out};
 #[target_feature(enable = "avx512f")]
 #[expect(clippy::indexing_slicing, reason = "i < 16 = state.len() = r.len()")]
 pub(crate) unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+    let (out, xor) = match out {
+        Argon2Out::Set(out) => (out.as_mut_ptr().cast(), false),
+        Argon2Out::Xor(out) => (core::ptr::from_mut(out).cast(), true),
+    };
+    // SAFETY: the dispatch token proves AVX-512F and all pointers name
+    // complete blocks.
+    unsafe { compress_asm(x, y, out, xor) }
+}
+
+unsafe extern "C" {
+    #[link_name = "rind_argon2_avx512"]
+    fn compress_asm(x: *const Argon2Block, y: *const Argon2Block, out: *mut u8, xor: bool);
+}
+
+core::arch::global_asm!(
+    ".text",
+    ".globl rind_argon2_avx512",
+    "rind_argon2_avx512:",
+    "jmp {implementation}",
+    implementation = sym compress_impl,
+);
+
+#[target_feature(enable = "avx512f")]
+unsafe extern "C" fn compress_impl(
+    x: *const Argon2Block,
+    y: *const Argon2Block,
+    out: *mut u8,
+    xor: bool,
+) {
+    let out = unsafe {
+        if xor {
+            Argon2Out::Xor(&mut *out.cast())
+        } else {
+            Argon2Out::Set(&mut *out.cast())
+        }
+    };
+    // SAFETY: the assembly wrapper supplies complete blocks.
+    unsafe { compress_inner(&*x, &*y, out) }
+}
+
+#[target_feature(enable = "avx512f")]
+unsafe fn compress_inner(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 16, so the 64 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
     let load = |block: *const Argon2Block, i: usize| unsafe {

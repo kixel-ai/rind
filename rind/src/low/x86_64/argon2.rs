@@ -80,7 +80,27 @@ impl Argon2Kernel {
 }
 
 #[target_feature(enable = "avx2")]
-fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+unsafe extern "C" fn compress_avx2_impl(
+    x: *const Argon2Block,
+    y: *const Argon2Block,
+    out: *mut u8,
+    xor: bool,
+) {
+    // SAFETY: the dispatch wrapper supplies valid block pointers and a whole
+    // writable output block.
+    let out = unsafe {
+        if xor {
+            Argon2Out::Xor(&mut *out.cast())
+        } else {
+            Argon2Out::Set(&mut *out.cast())
+        }
+    };
+    // SAFETY: the assembly wrapper preserves these pointers.
+    unsafe { compress_avx2_inner(&*x, &*y, out) }
+}
+
+#[target_feature(enable = "avx2")]
+unsafe fn compress_avx2_inner(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // SAFETY: `i` is below 32, so the 32 bytes read lie in the block, whose
     // 64-byte alignment aligns them.
     let load = |block: *const Argon2Block, i: usize| unsafe {
@@ -116,6 +136,31 @@ fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         // SAFETY: as `load`, writing.
         unsafe { _mm256_store_si256(out.cast::<__m256i>().add(i), word) };
     }
+}
+
+unsafe extern "C" {
+    #[link_name = "rind_argon2_avx2"]
+    fn compress_avx2_asm(x: *const Argon2Block, y: *const Argon2Block, out: *mut u8, xor: bool);
+}
+
+core::arch::global_asm!(
+    ".text",
+    ".globl rind_argon2_avx2",
+    "rind_argon2_avx2:",
+    "jmp {implementation}",
+    implementation = sym compress_avx2_impl,
+);
+
+/// Calls the AVX2 kernel through its stable assembly entry point.
+#[target_feature(enable = "avx2")]
+unsafe fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+    let (out, xor) = match out {
+        Argon2Out::Set(out) => (out.as_mut_ptr().cast(), false),
+        Argon2Out::Xor(out) => (core::ptr::from_mut(out).cast(), true),
+    };
+    // SAFETY: the caller holds the AVX2 dispatch token and all pointers name
+    // complete blocks.
+    unsafe { compress_avx2_asm(x, y, out, xor) }
 }
 
 // Columns `2 * i` and `2 * i + 1`: the vector at `i` of each row, in place.
