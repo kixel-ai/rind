@@ -200,7 +200,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -218,7 +218,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -5539,7 +5539,7 @@ key without VG precomputation has no IFMA token. This rules out the dual
 RSAZ path for those keys. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
-picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
+picks, over the audited s2n-bignum row-copy routine.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
 `RsaPrivateKey::new` accepts exactly `PrivKeyOk` and returns a key meeting
 `PrivKeyInv` that holds the supplied components (`PrivKeyLoaded`).
@@ -6059,11 +6059,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
-  `Rind/X86_64/PointSelectModel.lean`, of its AVX2 and SSE2 point selects,
-  whose raw-pointer loads and `as_chunks` Aeneas cannot translate, and
-  `Rind/X86_64/PointSelect.lean`, their proofs; `Rind/X86_64/GatherModel.lean`,
-  of RSA's AVX2 table gather, whose raw-pointer loads, `chunks_mut`, and
-  const generic picked by each block's length Aeneas cannot translate;
+  `Rind/X86_64/PointSelect.lean` and `Rind/X86_64/RsaGather.lean`, whose
+  contracts use the audited s2n-bignum row-copy assembly;
   `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's AES, point
   select, and ChaCha20 call, `Rind/Aarch64/ChaCha20NeonModel.lean`, of the
   transmutes its NEON ChaCha20 builds and stores vectors with, which Aeneas

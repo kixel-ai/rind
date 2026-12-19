@@ -441,7 +441,7 @@
     "rind.x86_64.p256_generate": "Rind.VgNist",
     "rind.x86_64.p256_public_key": null,
     "rind.x86_64.p256_shared_secret": null,
-    "rind.x86_64.p384_agree": "Rind.X86_64.PointSelectModel",
+    "rind.x86_64.p384_agree": "Rind.X86_64.PointSelect",
     "rind.x86_64.p384_ecdsa_from_pkcs8": "Rind.VgNist",
     "rind.x86_64.p384_ecdsa_from_sec1": "Rind.VgNist",
     "rind.x86_64.p384_ecdsa_generate": "Rind.VgNist",

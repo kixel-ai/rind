@@ -8,8 +8,6 @@ public import Rind.Argon2Avx512.DriverModel
 public import Rind.Argon2Ssse3.DriverModel
 public import Rind.Argon2Neon.DriverModel
 public import Rind.X86_64.Aes.Funs
-public import Rind.X86_64.GatherModel
-public import Rind.Aarch64.PointSelectModel
 public import Rind.X86_64.Simd
 public import Rind.X86_64.Sha256x8Model
 public import Rind.Aarch64.Neon
@@ -88,17 +86,6 @@ def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2
   let words ← tableWords arg
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
-
-open rind.x86_64.low.x86_64.bignum_point_select in
-/-- Compare each selector independently with Rust's one-based row lookup. -/
-def pointRow (n : Usize) (table : Slice U64) (i : U8) : Std.Result String := do
-  let z := Std.Array.repeat n 0#u64
-  let s ← select_sse2 n (n.val / 2) z table i
-  let a ← select_avx2Body n (n.val / 4) z table i
-  let x := tableHex s.val ++ " " ++ tableHex a.val
-  if n.val = 8 then Std.Result.ok x else do
-    let v ← rind.aarch64.low.aarch64.bignum_point_select.select n (n.val / 2) z table i
-    Std.Result.ok (x ++ " " ++ tableHex v.val)
 
 open rind.x86_64.aes.low.x86_64.aes_nohw in
 /-- Run both SSE2 chaining loops independently on whole blocks supplied by Rust. -/
@@ -215,13 +202,6 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
     let i ← nat index
     unless [8, 12, 18].contains n && i < 256 do throw "invalid point row"
     modelOutput id (pointRow ⟨BitVec.ofNat _ n⟩ (← tableWords data) ⟨BitVec.ofNat 8 i⟩)
-  | [.text "rsa-row", index, data] =>
-    let i ← nat index
-    let powers ← tableWords data
-    if i ≥ 32 ∨ powers.val.length % 128 ≠ 0 then throw "invalid RSA row"
-    let z ← coreModel.asSlice (List.replicate (powers.val.length / 32) 0#u64)
-    modelOutput (fun r => tableHex r.val)
-      (rind.x86_64.low.x86_64.mont_exp.gather_avx2Body z powers ⟨BitVec.ofNat 64 i⟩)
   | [.text "nohw-cbc", key, iv, m, c] =>
     modelOutput id (nohwCbc (← coreModel.asSlice (toU8 (← bytes key)))
       (coreModel.array 16#usize (toU8 (← bytesN 16 iv))) (← cbcBlocks m) (← cbcBlocks c))

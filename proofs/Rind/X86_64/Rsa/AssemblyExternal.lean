@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Rsa.Types
-public import Rind.X86_64.GatherModel
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.x86_64.rsa
 set_option linter.dupNamespace false

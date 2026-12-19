@@ -254,9 +254,7 @@ models, and `Rind.X86_64.FunsExternal`'s hand models of its load and stores,
 and its tails on s2n-bignum's Keccak-f; it returns FIPS 203's matrix when
 `SampleNTT` finishes on every input and diverges without failing or panicking
 otherwise. The generator tables' point selects rest on
-no axiom, only on the hand model in
-`Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
-`Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
+the audited s2n-bignum row-copy routine, as does RSA's table gather;
 `bignum_copy_row_from_table`. P-256's generator multiplication also rests
 on `p256_point_add_affine_spec` in `Rind.X86_64.S2nNist`, which dispatches
 between the two Lean-proved mixed additions in `Rind.X86_64.AffineProof`.
