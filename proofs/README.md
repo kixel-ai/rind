@@ -200,7 +200,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`

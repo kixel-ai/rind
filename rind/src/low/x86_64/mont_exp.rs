@@ -42,11 +42,12 @@
 //! `R`. So the last product, by `R mod m`, is below `2m`, and one
 //! subtraction reduces it.
 
+use alloc::vec::Vec;
+
 use super::bignum_copy_row_from_table::bignum_copy_row_from_table;
 use super::cpu::HaveBmi2Adx;
 use super::mont::{mont_mul, mont_sqr};
 use crate::low;
-use alloc::vec::Vec;
 
 /// Word `j` of each of the 32 powers, as `bn_scatter5` lays out the table, so
 /// a gather reads the same rows whichever power it takes.
