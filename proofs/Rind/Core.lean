@@ -347,9 +347,9 @@ def core.num.Usize.next_multiple_of (a b : Std.Usize) : Result Std.Usize := do
     let d ← b - r
     a + d
 
-/-- `MaybeUninit`, which the translation reaches only where `zeroable!`'s
-checks hold a zero value in one so that it never drops, so only initialised. -/
-@[reducible] def core.mem.maybe_uninit.MaybeUninit (T : Type _) : Type _ := T
+/-- Write-only storage starts with arbitrary contents. The caller must prove
+every word is written before reading the result. -/
+abbrev core.mem.maybe_uninit.MaybeUninit (T : Type _) : Type _ := T
 
 /-- `MaybeUninit::new`. -/
 def core.mem.maybe_uninit.MaybeUninit.new {T : Type _} (x : T) :
