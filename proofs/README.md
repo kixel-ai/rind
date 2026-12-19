@@ -434,9 +434,12 @@ those inputs, in any worktree, restores in under a second.
   mask at `low::x86_64::sha256::K`. The compression block uses the same
   round instructions and table. `Rind/X86_64/Sha256ShaextAsm.lean` proves its
   round body, counted loop, register and memory frame, and branch and address
-  trace on VG's x86 model. The Lean byte check covers the compression block
-  and the static it receives in RCX. `Rind/X86_64/Sha256Shaext.lean` derives
-  both wrapper contracts and proves that the Rust padding matches FIPS 180-4.
+  trace on VG's x86 model. That model is unaudited, so the ledger marks
+  the SHA-NI compression contract unaudited. The shared rounds and finish
+  proofs still use s2n-bignum's model. The Lean byte check covers the
+  compression block and the static it receives in RCX.
+  `Rind/X86_64/Sha256Shaext.lean` derives both wrapper contracts and proves
+  that the Rust padding matches FIPS 180-4.
 - `armv7/ct_compare_16.ml` and `armv7/ct_compare_bytes.ml`: `CT_COMPARE_16_CORRECT` and `CT_COMPARE_BYTES_CORRECT`,
   that the blocks in `low::arm::cpu::ct_compare_16` and `ct_compare_bytes` return zero exactly when their inputs are equal,
   and `CT_COMPARE_16_SAFE` and `CT_COMPARE_BYTES_SAFE`, in s2n-bignum's style,
