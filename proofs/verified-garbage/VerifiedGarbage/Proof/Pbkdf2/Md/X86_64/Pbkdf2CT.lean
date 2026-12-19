@@ -47,7 +47,7 @@ structure Checks (H : Hash) : Prop where
   hk1 : ∃ hc, (Taint.check taint (Taint.ofRegs eregs)
     (.block (VG.Impl.Pbkdf2.Md.X86_64.scr .rdi H.stWO)) hc).isSome = true
   hk3 : ∃ hc, (Taint.check taint (Taint.ofRegs eregs)
-    (.block (VG.Impl.Pbkdf2.Md.X86_64.scr .rdi H.stWO ++ ([.mov32 .rsi (.imm 0), .mov .rdx (.reg .rbx),
+    (.block (VG.Impl.Pbkdf2.Md.X86_64.scr .rdi H.stWO ++ ([.alu32 .xor .rsi (.reg .rsi), .mov .rdx (.reg .rbx),
       .mov .rcx (.reg .rbp), .mov .r8 (.reg .r15)] : List Instr))) hc).isSome = true
   hk5 : ∃ hc, (Taint.check taint (Taint.ofRegs eregs)
     (.block (VG.Impl.Pbkdf2.Md.X86_64.scr .rdi H.stWO ++ ([.mov .rsi (.reg .rbp)] : List Instr) ++

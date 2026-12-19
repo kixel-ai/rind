@@ -23,12 +23,15 @@ with TemporaryDirectory(dir=scratch) as directory:
     for script in ("prove", "lean-modules", "lean_source.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
 
+    # This fixture stops before translation and has no theorem inventory.
+    write(root / "admin/lean_dependencies.py", "import sys\nassert sys.argv[1:] == ['--inputs']\nprint('fixture')\n")
+
     # Stub the upstream quote checks and P-256 table generation.
     for script in ("import-fiat", "import-proof-quotes", "proof-quotes", "import-vg-models"):
         write(root / "admin" / script, "#!/bin/sh\nexit 0\n")
         (root / "admin" / script).chmod(0o755)
 
-    for tool in ("rustc", "lake"):
+    for tool in ("rustc", "lake", "cake_lpr"):
         stub = root / tool
         write(stub, f"#!/bin/sh\necho 'reached {tool}' >&2\nexit 42\n")
         stub.chmod(0o755)

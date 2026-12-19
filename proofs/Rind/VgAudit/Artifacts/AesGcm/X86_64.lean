@@ -15,19 +15,19 @@ public def rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512 :
   rind.vg.ofVerified rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512
 
-@[expose] public def rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512.artifact :=
-  rind.vg.artifact VG.Artifacts.AesGcm.X86_64.artifacts "vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512" (by decide +kernel)
+@[expose] public def rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.artifact :=
+  rind.vg.artifact VG.Artifacts.AesGcm.X86_64.artifacts "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512" (by decide +kernel)
 
-public def rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512 :
-    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512" :=
-  rind.vg.ofVerified rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512.artifact.verified.verified rfl
+public def rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512 :
+    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512" :=
+  rind.vg.ofVerified rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.artifact.verified.verified rfl
 
-/-- info: 'rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512
+/-- info: 'rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512
 
 @[expose] public def rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.artifact :=
   rind.vg.artifact VG.Artifacts.AesGcm.X86_64.artifacts "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512" (by decide +kernel)
@@ -37,5 +37,5 @@ public def rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512 :
   rind.vg.ofVerified rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512

@@ -550,15 +550,15 @@ theorem oneAad_ok {D Np A : Addr} {nl al n : Nat} {H : Block} {s : State} (he : 
   obtain q₁ := he₁.perm.wR (show 232 + 8 ≤ 2560 by decide)
   obtain q₂ := he₁.perm.wR (show 184 + 8 ≤ 2560 by decide)
   obtain ⟨s₂, run₂, h12₂, hbp₂, hbx₂, hg₂, hm₂, hrd₂, hwr₂⟩ : ∃ s₂, runBlock isa [.mov .r12 (.mem (at_ .r15 aadO)),
-      .mov .rbp (.mem (at_ .r15 alenO)), .mov32 .rbx (imm 0)] s₁ = some s₂ ∧
+      .mov .rbp (.mem (at_ .r15 alenO)), .alu32 .xor .rbx (.reg .rbx)] s₁ = some s₂ ∧
       s₂.gpr .r12 = A ∧ s₂.gpr .rbp = BitVec.ofNat 64 al ∧ s₂.gpr .rbx = BitVec.ofNat 64 0 ∧
       (∀ r, r ≠ .r12 → r ≠ .rbp → r ≠ .rbx → s₂.gpr r = s₁.gpr r) ∧ s₂.mem = s₁.mem ∧ s₂.rd = s₁.rd ∧
       s₂.wr = s₁.wr := by
     refine ⟨_, by xrun [he₁.r15, q₁, q₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [gpr_setReg, kp f₁ 232 (.inr ⟨by decide, by decide⟩), haad]
-    · simp [gpr_setReg, kp f₁ 184 (.inl ⟨by decide, by decide⟩), hal]
-    · simp [gpr_setReg]
-    · intro r a b c; simp [gpr_setReg, a, b, c]
+    · simp [gpr_setReg, gpr_arithFlags, kp f₁ 232 (.inr ⟨by decide, by decide⟩), haad]
+    · simp [gpr_setReg, gpr_arithFlags, kp f₁ 184 (.inl ⟨by decide, by decide⟩), hal]
+    · simp [gpr_setReg, gpr_arithFlags]
+    · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨s₂, run₂, ?_⟩)
   obtain he₂ : Env Ctx (W + BitVec.ofNat 64 16) W SP s₂ := he₁.keep (fun r hr => by
@@ -671,10 +671,10 @@ theorem oneCryptBlkTo_ok {R : Nat} {icb : Block} {P : Nat} (hP : P % 16 = 0) {D 
       (∀ r, r ≠ .r12 → r ≠ .rbp → r ≠ .rbx → r ≠ .rax → s₁.gpr r = s.gpr r) ∧ s₁.mem = s.mem ∧ s₁.rd = s.rd ∧
       s₁.wr = s.wr := by
     refine ⟨_, by xrun [he.r15, he.rsp, q₁, q₂, q₃, q₄], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [gpr_setReg, hlen, ← hD]
-    · simp [gpr_setReg, hlen]
-    · simp [gpr_setReg, hdat]
-    · intro r a b c d; simp [gpr_setReg, a, b, c, d]
+    · simp [gpr_setReg, gpr_arithFlags, hlen, ← hD]
+    · simp [gpr_setReg, gpr_arithFlags, hlen]
+    · simp [gpr_setReg, gpr_arithFlags, hdat]
+    · intro r a b c d; simp [gpr_setReg, gpr_arithFlags, a, b, c, d]
     all_goals rfl
   simp only [oneCryptBlk, ↓reduceIte]
   refine WP.of_runBlock ⟨s₁, run₁, ?_⟩
@@ -703,15 +703,15 @@ theorem oneCryptG_ok (to : Bool) {R : Nat} {icb : Block} {P : Nat} (hP : P % 16 
     subst hsrc
     simp only [oneCryptG, oneCryptBlk, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨s₁, run₁, h12, hbp, hbx, hg₁, hm₁, hrd₁, hwr₁⟩ : ∃ s₁, runBlock isa [.mov .r12 (.mem (at_ .r15 dataO)),
-        .mov .rbp (.mem (at_ .r15 lenO)), .mov32 .rbx (imm 0)] s = some s₁ ∧
+        .mov .rbp (.mem (at_ .r15 lenO)), .alu32 .xor .rbx (.reg .rbx)] s = some s₁ ∧
         s₁.gpr .r12 = Q ∧ s₁.gpr .rbp = BitVec.ofNat 64 n ∧ s₁.gpr .rbx = BitVec.ofNat 64 (P % 16) ∧
         (∀ r, r ≠ .r12 → r ≠ .rbp → r ≠ .rbx → s₁.gpr r = s.gpr r) ∧ s₁.mem = s.mem ∧ s₁.rd = s.rd ∧
         s₁.wr = s.wr := by
       refine ⟨_, by xrun [he.r15, q₁, q₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [gpr_setReg, hdat]
-      · simp [gpr_setReg, hlen]
-      · simp [gpr_setReg, hP]
-      · intro r a b c; simp [gpr_setReg, a, b, c]
+      · simp [gpr_setReg, gpr_arithFlags, hdat]
+      · simp [gpr_setReg, gpr_arithFlags, hlen]
+      · simp [gpr_setReg, gpr_arithFlags, hP]
+      · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
       all_goals rfl
     refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
     obtain he₁ : Env Ctx (W + BitVec.ofNat 64 16) W SP s₁ := he.keep (fun r hr => by
@@ -893,15 +893,15 @@ theorem oneTag_ok {o R : Nat} (ho : o = 0 ∨ o = 112) {D : Addr} {n N al : Nat}
   obtain q₁ := he.perm.wR (show 200 + 8 ≤ 2560 by decide)
   obtain q₂ := he.perm.wR (show 208 + 8 ≤ 2560 by decide)
   obtain ⟨s₁, run₁, h12, hbp, hbx, hg₁, hm₁, hrd₁, hwr₁⟩ : ∃ s₁, runBlock isa [.mov .r12 (.mem (at_ .r15 dataO)),
-      .mov .rbp (.mem (at_ .r15 lenO)), .mov32 .rbx (imm 0)] s = some s₁ ∧
+      .mov .rbp (.mem (at_ .r15 lenO)), .alu32 .xor .rbx (.reg .rbx)] s = some s₁ ∧
       s₁.gpr .r12 = D ∧ s₁.gpr .rbp = BitVec.ofNat 64 n ∧ s₁.gpr .rbx = BitVec.ofNat 64 (x.length % 16) ∧
       (∀ r, r ≠ .r12 → r ≠ .rbp → r ≠ .rbx → s₁.gpr r = s.gpr r) ∧ s₁.mem = s.mem ∧ s₁.rd = s.rd ∧
       s₁.wr = s.wr := by
     refine ⟨_, by xrun [he.r15, q₁, q₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [gpr_setReg, hdat]
-    · simp [gpr_setReg, hlen]
-    · simp [gpr_setReg, hx16]
-    · intro r a b c; simp [gpr_setReg, a, b, c]
+    · simp [gpr_setReg, gpr_arithFlags, hdat]
+    · simp [gpr_setReg, gpr_arithFlags, hlen]
+    · simp [gpr_setReg, gpr_arithFlags, hx16]
+    · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   obtain he₁ : Env Ctx (W + BitVec.ofNat 64 16) W SP s₁ := he.keep (fun r hr => by

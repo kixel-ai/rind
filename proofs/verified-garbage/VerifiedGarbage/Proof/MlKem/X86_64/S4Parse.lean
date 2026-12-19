@@ -149,13 +149,20 @@ theorem LAtW.same' {s₀ : State} {K b t : Nat} {s s' : State} (h : LAtW w16 σ 
     by rw [k.gpr hrs'.2.2]; exact h.rbp, by rw [m]; exact h.stored⟩
 
 omit hp in
-theorem out_byte {s₀ : State} {K b t : Nat} {s : State} (h : LAtW w16 σ s₀ K b t s) {j : Nat} (hj : 3 * t + j < 504)
+theorem LBW.out_byte {s₀ : State} {K b t : Nat} {s : State} (h : LBW w16 σ s₀ K b s)
+    (hr : s.gpr .rsi = at' σ (oBuf + 504 * K) + BitVec.ofNat 64 (3 * t)) {j : Nat} (hj : 3 * t + j < 504)
     (hj' : 3 * (b + t) + j < 840) :
     s.mem (s.gpr .rsi + BitVec.ofNat 64 j) = xofByte (B σ K) (3 * (b + t) + j) := by
-  have e := h.lb.out (3 * t + j) hj (by omega_arith)
+  have e := h.out (3 * t + j) hj (by omega_arith)
   rw [at'] at e
-  rw [h.rsi, at', Offset.add_add, Offset.add_add, e]
+  rw [hr, at', Offset.add_add, Offset.add_add, e]
   exact congrArg _ (by omega_arith)
+
+omit hp in
+theorem out_byte {s₀ : State} {K b t : Nat} {s : State} (h : LAtW w16 σ s₀ K b t s) {j : Nat} (hj : 3 * t + j < 504)
+    (hj' : 3 * (b + t) + j < 840) :
+    s.mem (s.gpr .rsi + BitVec.ofNat 64 j) = xofByte (B σ K) (3 * (b + t) + j) :=
+  h.lb.out_byte h.rsi hj hj'
 
 theorem lat_regions {s₀ : State} {K b t : Nat} (hK : K < 4) {s : State} (h : LAtW w16 σ s₀ K b t s) {j : Nat}
     (hj : 3 * t + j < 504) : InRegions (s.rd ++ s.wr) (s.gpr .rsi + BitVec.ofNat 64 j) 1 := by

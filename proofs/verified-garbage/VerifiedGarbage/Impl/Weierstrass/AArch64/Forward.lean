@@ -127,9 +127,4 @@ superseded before a read, and propagate one-use register copies. -/
 def optimize (is : List Instr) : List Instr :=
   deadStores (foldMoves (forward is))
 
-/-- This entry point is used only for the measured P-256 verification doublings.
-Other field programs retain the ordinary field-operation compiler. -/
-def double (M : Mod) (S : RcbSlots) (p o : Pt) : Prog isa :=
-  .block (optimize (fprog M (dblJMul S p o)))
-
 end VG.Impl.Weierstrass.AArch64.Forward

@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "1.95"
 publish = false
 
+# boring-sys emits link paths its build lacks; see UPSTREAM.md "boring-sys emits link search paths its build does not create".
+[lints.rust]
+linker_messages = "allow"
+
 [target.'cfg(target_family = "unix")'.dev-dependencies]
 boring-sys = "5.6.1"
 rind = { path = "../rind" }

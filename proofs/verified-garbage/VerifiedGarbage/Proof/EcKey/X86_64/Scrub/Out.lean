@@ -120,9 +120,9 @@ theorem validateOut :
     obtain rfl := List.eq_nil_of_length_eq_zero (Nat.succ.inj hlen)
     exact h
 
-theorem exchangeOut :
-    PostOut (Spec.Ecdh.Instance.exchangeContract I X86_64.abi stack)
-      ((Spec.Ecdh.Instance.exchangeSig I).retBits 64) :=
+theorem exchangeOut (words : Nat := Spec.EcKey.scratchWords) :
+    PostOut (Spec.Ecdh.Instance.exchangeContract I X86_64.abi stack words)
+      ((Spec.Ecdh.Instance.exchangeSig I words).retBits 64) :=
   postOut_of_local ScrubAbi.plain fun vs m m₁ m₂ r hlen hb h => by
     obtain ⟨out, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 3) hlen
     replace hlen := Nat.succ.inj hlen
@@ -142,8 +142,8 @@ theorem exchangeOut :
     rw [e]
     exact h
 
-theorem verifyHashOut (J : Spec.Ecdsa.Instance) :
-    PostOut (J.verifyHashContract X86_64.abi stack) (J.verifyHashSig.retBits 64) :=
+theorem verifyHashOut (J : Spec.Ecdsa.Instance) (words : Nat := Spec.Ecdsa.scratchWords) :
+    PostOut (J.verifyHashContract X86_64.abi stack words) ((J.verifyHashSig words).retBits 64) :=
   postOut_of_local ScrubAbi.plain fun vs m m₁ m₂ r hlen _ h => by
     obtain ⟨pk, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 4) hlen
     replace hlen := Nat.succ.inj hlen
@@ -158,8 +158,9 @@ theorem verifyHashOut (J : Spec.Ecdsa.Instance) :
     exact h
 
 /-- `verifyHashOut` for code that takes tables of constants `cs` (`Impl.Scrub.X86_64.scrubAll`). -/
-theorem verifyHashOut_consts (J : Spec.Ecdsa.Instance) (cs : List (String × List (BitVec 64))) :
-    PostOut (J.verifyHashContract (X86_64.abi.withConsts cs) stack) (J.verifyHashSig.retBits 64) :=
+theorem verifyHashOut_consts (J : Spec.Ecdsa.Instance) (cs : List (String × List (BitVec 64)))
+    (words : Nat := Spec.Ecdsa.scratchWords) :
+    PostOut (J.verifyHashContract (X86_64.abi.withConsts cs) stack words) ((J.verifyHashSig words).retBits 64) :=
   postOut_of_local (ScrubAbi.consts cs) fun vs m m₁ m₂ r hlen _ h => by
     obtain ⟨pk, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 4) hlen
     replace hlen := Nat.succ.inj hlen

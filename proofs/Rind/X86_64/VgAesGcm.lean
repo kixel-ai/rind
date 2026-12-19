@@ -37,11 +37,11 @@ theorem vg_aes_gcm_prepare_vpclmul_avx512_spec (c : low.x86_64.aes_gcm_vg.LazyVg
       rw [hempty]
     · rw [hit, made]
   rw [get]
-  obtain ⟨h, hh⟩ : ∃ h, low.x86_64.aes_gcm.encrypt 0 key.round_keys.1 key.round_keys.2.1 key.round_keys.2.2 = ok h := by
+  obtain ⟨h, hh⟩ : ∃ h, low.x86_64.aes_gcm.encrypt 0 key.splitKeys.1 key.splitKeys.2.1 key.splitKeys.2.2 = ok h := by
     simp only [low.x86_64.aes_gcm.encrypt, core.core_arch.x86.sse2._mm_xor_si128,
       bind_ok, foldlM_aesenc, core.core_arch.x86.aes._mm_aesenclast_si128]
     exact ⟨_, rfl⟩
-  simp only [low.x86_64.aes_gcm_vg.VgKey.make, hh, bind_ok]
+  simp only [low.x86_64.aes_gcm_vg.VgKey.make, readKeys_eq, hh, bind_ok]
   apply WP.spec_bind (vg_aes_gcm_prepare_vpclmul_avx512_ffi _)
   intro ctx post
   rw [WP.spec_ok]
@@ -52,7 +52,7 @@ private theorem rounds_fit {vk : low.x86_64.aes_gcm_vg.VgKey} {key : List (BitVe
   rw [hk.2.1]
   rcases hk.1 with h | h | h <;> rw [h] <;> decide
 
-theorem vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
     (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
@@ -60,7 +60,7 @@ theorem vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
         VG.Spec.Gcm.aesGcmEncrypt key 16 (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
-  apply WP.spec_mono (vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout (rounds_fit hk) (by
+  apply WP.spec_mono (vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout (rounds_fit hk) (by
     intro rounds iv a an d n t he
     refine ⟨?_, hp⟩
     change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
@@ -136,21 +136,21 @@ theorem vg_get_context (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
       vk.rounds = nr alg ∧ PreparedRepr vk.ctx 0 ∧
       VG.Spec.Aes.bytesAt vk.ctx 0 256 =
         VG.Spec.Aes.bytesAt (vgInitialContext (keyToRoundKeys alg kw) (aesEncrypt alg kw 0)) 0 256 ⦄ := by
-  have hkeys : key.round_keys.1 :: key.round_keys.2.1 ++ [key.round_keys.2.2] =
-      keyToRoundKeys alg kw ∧ key.round_keys.2.1.length + 1 = nr alg := by
+  have hkeys : key.splitKeys.1 :: key.splitKeys.2.1 ++ [key.splitKeys.2.2] =
+      keyToRoundKeys alg kw ∧ key.splitKeys.2.1.length + 1 = nr alg := by
     cases key with
     | Aes128 k =>
       obtain ⟨rfl, h⟩ := hk
       rw [← h]
-      exact ⟨split_round_keys _ 10 (by simp) (by decide), by simp [low.x86_64.aes.HwKey.round_keys, nr]⟩
+      exact ⟨split_round_keys _ 10 (by simp [vgSchedule]) (by decide), by simp [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds, nr]⟩
     | Aes192 k =>
       obtain ⟨rfl, h⟩ := hk
       rw [← h]
-      exact ⟨split_round_keys _ 12 (by simp) (by decide), by simp [low.x86_64.aes.HwKey.round_keys, nr]⟩
+      exact ⟨split_round_keys _ 12 (by simp [vgSchedule]) (by decide), by simp [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds, nr]⟩
     | Aes256 k =>
       obtain ⟨rfl, h⟩ := hk
       rw [← h]
-      exact ⟨split_round_keys _ 14 (by simp) (by decide), by simp [low.x86_64.aes.HwKey.round_keys, nr]⟩
+      exact ⟨split_round_keys _ 14 (by simp [vgSchedule]) (by decide), by simp [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds, nr]⟩
   apply WP.spec_mono (vg_aes_gcm_prepare_vpclmul_avx512_spec cell key hc)
   rintro vk ⟨⟨hr, h, he, hctx⟩, hp⟩
   rw [encrypt_eq key alg kw hk, ok.injEq] at he
@@ -238,7 +238,7 @@ theorem vg_seal_spec (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
         gcmEncrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   apply WP.spec_bind (vg_get_key_rounds cell key alg raw hw hlen hc)
   rintro vk ⟨hk, hp⟩
-  apply WP.spec_mono (vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vk raw hk hp nonce aad inout)
+  apply WP.spec_mono (vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_spec vk raw hk hp nonce aad inout)
   intro r hr
   rw [VG.Spec.Gcm.aesGcmEncrypt, VG.Spec.Gcm.encrypt_eq,
     vg.encryptWith_eq alg raw _ _ _ hlen (by simp [bvs])] at hr

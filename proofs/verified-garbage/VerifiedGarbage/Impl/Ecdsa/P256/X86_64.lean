@@ -16,11 +16,13 @@ def p256 : Cfg where
   n := 4
   C := Spec.P256.curve
   comb := some ⟨7, Impl.P256.p256Comb7, Impl.P256.p256Comb7Start, "VG_P256_COMB", true, true⟩
-  fastN := true
   pubVerify := true
   inverse := some Impl.Weierstrass.Inverse.p256
+  invShared := true
   checkPoint := some Impl.Weierstrass.CheckPoint.p256
   mulBase := some Impl.Weierstrass.MulBase.p256
+  coldFn := some "vg_p256_mul_p"
+  decFn := some "vg_p256_mul_p"
 
 /-- P-256, multiplying with BMI2 and ADX: `[k]G` for the signature and the
 public key is a call of `vg_p256_mul_base_adx` (`Cfg.mulBase`), as without

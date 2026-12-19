@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Impl.Ecdsa.X86_64
 public import VerifiedGarbage.Proof.Mont.X86_64.Csub
 public import VerifiedGarbage.Proof.Weierstrass.Words
@@ -92,11 +93,11 @@ theorem nonzero_ok (c : Cfg) {s : State} {base : Addr} {size : Nat} (hs : Scr s 
     · intro h
       exact ⟨by simpa using h 0 hn, fun j hj => h (j + 1) (by omega_using [hj])⟩
   apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, readSrc, readSrc32, State.setReg32,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, execAlu32_xor_self, readSrc,
     Option.map_some, Option.bind_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.cf_arithFlags,
     RegUpd.cf_setReg, ite_true, ite_false, reduceCtorEq, Option.some.injEq, exists_eq_left', sbb_self]
   refine ⟨?_, fun r hr => ?_, ?_, ?_, ?_⟩
-  · have h0 : (BitVec.setWidth 64 (0 : BitVec 32)).toNat = 0 := rfl
+  · have h0 : (0 : BitVec 64).toNat = 0 := rfl
     rw [h0]
     by_cases h : wordsVal s.mem base a c.n = 0
     · have := hz.mpr h
@@ -108,7 +109,7 @@ theorem nonzero_ok (c : Cfg) {s : State} {base : Addr} {size : Nat} (hs : Scr s 
       simp only [this, decide_true, ite_true, mask, ne_eq, h, not_false_eq_true]
   · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
     rw [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, ite_eq_right hr.2, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags,
-      ite_eq_right hr.1, RegUpd.gpr_setReg, ite_eq_right hr.1, k₂.1 r (by simpa using hr.2),
+      ite_eq_right hr.1, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, ite_eq_right hr.1, k₂.1 r (by simpa using hr.2),
       k₁.1 r (by simpa using hr.2)]
   · simp only [RegUpd.mem_setReg, RegUpd.mem_arithFlags, k₂.2.1, k₁.2.1]
   · simp only [RegUpd.rd_setReg, RegUpd.rd_arithFlags, k₂.2.2.1, k₁.2.2.1]

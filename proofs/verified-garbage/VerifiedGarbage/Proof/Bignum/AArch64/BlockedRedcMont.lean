@@ -8,6 +8,7 @@ meta import VerifiedGarbage.Proof.Bignum.AArch64.BlockedRedcSquare
 meta import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 meta import VerifiedGarbage.Proof.Framework.TaintBatch
+import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Impl.Bignum.AArch64.BlockedRedc
 public import VerifiedGarbage.Proof.Bignum.AArch64.MontCore
 import VerifiedGarbage.Proof.Bignum.AArch64.BlockedRedcCtSquare
@@ -114,6 +115,7 @@ open VG VG.AArch64 VG.Impl.Bignum VG.Impl.Bignum.AArch64 VG.Impl.Bignum.Public V
 
 def Mont.square : Mont where
   mm := VG.Impl.Bignum.AArch64.Square.montMul
+  noV28 o a b := by unfold VG.Impl.Bignum.AArch64.Square.montMul; split <;> kernel_rfl
   ok := by
     intro s B Z w minv hg hz hw hw' o a b ho ha hb d1 d2 d3 d4 d5 d6 hinv hB
     by_cases heq : a = b
@@ -295,6 +297,9 @@ open VG VG.AArch64 VG.Impl.Bignum VG.Impl.Bignum.AArch64 VG.Impl.Bignum.Public V
 
 def Mont.blocked : Mont where
   mm := VG.Impl.Bignum.AArch64.BlockedRedc.mm
+  noV28 o a b := by
+    unfold VG.Impl.Bignum.AArch64.BlockedRedc.mm VG.Impl.Bignum.AArch64.Square.montMul
+    split <;> split <;> kernel_rfl
   ok := by
     intro s B Z w minv hg hz hw hw' o a b ho ha hb d1 d2 d3 d4 d5 d6 hinv hB
     by_cases heq : a = b ∧ o ≠ aN

@@ -11,6 +11,7 @@ meta import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512.Last
 meta import VerifiedGarbage.Proof.Framework.Contract
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
+import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 meta import VerifiedGarbage.Proof.Framework.X86_64.Exec
 public import VerifiedGarbage.Spec.ChaCha20
 public import VerifiedGarbage.TCB.Artifact
@@ -32,7 +33,7 @@ does not use. The in-place facts the sixteen blocks of
 namespace VG.Proof.ChaCha20.X86_64.Avx512
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word stateAt keystream serialize bytesAt)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx2 (TPre est edp edq eL ebp edR eqR eret estk S0 D0 Q0 KS frT eL_lt
@@ -59,6 +60,13 @@ structure LInv (s₀ : State) (t : Nat) (s : State) : Prop where
   incs : Incs s.mem (ebp s₀)
   tincs : Avx512Tail.Incs s.mem (ebp s₀)
   frame : Frame (frT s₀) s₀.mem s.mem
+
+/-- The invariant does not say what is in `rax`. -/
+theorem LInv.rax {s₀ : State} {t : Nat} {s : State} (h : LInv s₀ t s) (x : BitVec 64) : LInv s₀ t (s.setReg .rax x) :=
+  have g : ∀ r, r ≠ .rax → (s.setReg .rax x).gpr r = s.gpr r := fun _ hr => RegUpd.gpr_setReg_of_ne _ _ hr
+  ⟨by rw [g _ (by decide), h.rdi], by rw [g _ (by decide), h.rcx],
+    by rw [g _ (by decide), h.rsi], by rw [g _ (by decide), h.r11], by rw [g _ (by decide), h.rdx], h.le,
+    fun r hr => by rw [g r (by rintro rfl; revert hr; decide), h.keep r hr], h.rd, h.wr, h.cnt, h.data, h.incs, h.tincs, h.frame⟩
 
 theorem LInv.src {s₀ : State} (hp : TPre s₀) {t : Nat} {s : State} (h : LInv s₀ t s) {k : Nat}
     (hpk : 1024 * t ≤ k) (hk : k < eL s₀) : s.mem (edp s₀ + BitVec.ofNat 64 k) = D0 s₀ k :=
@@ -211,7 +219,7 @@ theorem incs_frame {s₀ : State} {m m' : Mem} {rs : List Region} (h : Incs m (e
 theorem calleeSaved_ne {r : Reg} (hr : r ∈ calleeSaved) : r ≠ .rax ∧ r ≠ .rsi ∧ r ≠ .rdx :=
   Avx2.calleeSaved_ne hr
 
-theorem body_eq : body = .seq (.block setup) (.seq (rounds 10) (.block (finish ++ next))) := rfl
+theorem body_eq : body = .seq (.block setup) (.seq (tenTimes (.block doubleRound)) (.block (finish ++ next))) := rfl
 
 theorem body_ok {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 1024 ≤ eL s₀ - 1024 * t) {s : State}
     (h : LInv s₀ t s) :
@@ -223,26 +231,27 @@ theorem body_ok {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 1024 ≤ eL s�
   rw [body_eq]
   refine WP.seq (WP.mono (setup_ok (ctxT_of hp hw h.rdi h.rcx h.rsi h.r11 h.rd h.wr) hi)
     fun s₁ ⟨hz₁, m₁, g₁, rd₁, wr₁⟩ => ?_)
-  refine WP.seq (WP.mono (rounds_ok hz₁ 10) fun s₂ ⟨hz₂, sm₂⟩ => ?_)
-  obtain g₂ : s₂.gpr = s.gpr := sm₂.gpr.trans g₁
+  refine WP.seq (WP.mono (rounds_ok hz₁) fun s₂ ⟨hz₂, x, sm₂⟩ => ?_)
+  have h' := h.rax x
+  obtain g₂ : s₂.gpr = (s.setReg .rax x).gpr := sm₂.gpr.trans (gprRax' g₁ x)
   obtain m₂ : s₂.mem = s.mem := sm₂.mem.trans m₁
   obtain rd₂ : s₂.rd = s.rd := sm₂.rd.trans rd₁
   obtain wr₂ : s₂.wr = s.wr := sm₂.wr.trans wr₁
-  obtain hc₂ : CtxT true s₂ := ctxT_of hp hw (by rw [g₂]; exact h.rdi) (by rw [g₂]; exact h.rcx)
-    (by rw [g₂]; exact h.rsi) (by rw [g₂]; exact h.r11) (by rw [rd₂]; exact h.rd) (by rw [wr₂]; exact h.wr)
+  obtain hc₂ : CtxT true s₂ := ctxT_of hp hw (by rw [g₂]; exact h'.rdi) (by rw [g₂]; exact h'.rcx)
+    (by rw [g₂]; exact h'.rsi) (by rw [g₂]; exact h'.r11) (by rw [rd₂]; exact h.rd) (by rw [wr₂]; exact h.wr)
   obtain hi₂ : Incs s₂.mem (s₂.gpr .rcx) := by rw [m₂, g₂]; exact hi
   refine WP.block_append (WP.mono (finish_ok hc₂ hi₂ hz₂) fun s₃ ⟨d₃, f₃, g₃, rd₃, wr₃⟩ => ?_)
   obtain hd3 : (dstR 256 s₂).base = edq s₀ + BitVec.ofNat 64 (1024 * t) := by
-    simp only [dstR, g₂, h.rsi, h.r11]; rw [BitVec.add_comm, XorBuf.sub_add_add]
+    simp only [dstR, g₂, h'.rsi, h'.r11]; rw [BitVec.add_comm, XorBuf.sub_add_add]
   obtain ws : wregsT true s₂ = [saveR s₀, winQ s₀ (1024 * t) (4 * 256)] := by
-    simp only [wregsT, g₂, h.rcx, List.cons.injEq, and_true, true_and]
+    simp only [wregsT, g₂, h'.rcx, List.cons.injEq, and_true, true_and]
     exact congrArg (fun a => (⟨a, 4 * 256⟩ : Region)) hd3
   rw [ws, m₂] at f₃
   rw [hd3] at d₃
-  simp only [g₂, m₂, h.rsi, h.rdi] at d₃
-  obtain g₃' : s₃.gpr = s.gpr := g₃.trans g₂
-  refine WP.mono (next_ok hp.w_st hge (by rw [g₃']; exact h.rdi) (by rw [g₃']; exact h.rsi)
-    (by rw [g₃']; exact h.rdx) (by rw [rd₃, rd₂, h.rd]) (by rw [wr₃, wr₂, h.wr]))
+  simp only [g₂, m₂, h'.rsi, h'.rdi, h.rdi] at d₃
+  obtain g₃' : s₃.gpr = (s.setReg .rax x).gpr := g₃.trans g₂
+  refine WP.mono (next_ok hp.w_st hge (by rw [g₃']; exact h'.rdi) (by rw [g₃']; exact h'.rsi)
+    (by rw [g₃']; exact h'.rdx) (by rw [rd₃, rd₂, h.rd]) (by rw [wr₃, wr₂, h.wr]))
     fun s₄ ⟨e₁, e₂, e₃, e₄, f₄, rd₄, wr₄, cf₄⟩ => ⟨?_, cf₄⟩
   obtain sQ := winQ_sub (s₀ := s₀) hw
   obtain dss : (Avx2.stR (est s₀)).Disjoint (saveR s₀) := hp.st_b.sub_right (save_sub _)
@@ -255,15 +264,15 @@ theorem body_ok {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 1024 ≤ eL s�
       rcases hr with rfl | rfl
       · exact dss
       · exact hp.st_q.sub_right sQ)
-  obtain gk : ∀ r, r ≠ .rax → r ≠ .rsi → r ≠ .rdx → s₄.gpr r = s.gpr r := fun r a b c => by
+  obtain gk : ∀ r, r ≠ .rax → r ≠ .rsi → r ≠ .rdx → s₄.gpr r = (s.setReg .rax x).gpr r := fun r a b c => by
     rw [e₃ r a b c, g₃']
-  refine ⟨by rw [gk _ (by decide) (by decide) (by decide)]; exact h.rdi,
-    by rw [gk _ (by decide) (by decide) (by decide)]; exact h.rcx, e₁,
-    by rw [gk _ (by decide) (by decide) (by decide)]; exact h.r11, e₂, by omega_arith,
+  refine ⟨by rw [gk _ (by decide) (by decide) (by decide)]; exact h'.rdi,
+    by rw [gk _ (by decide) (by decide) (by decide)]; exact h'.rcx, e₁,
+    by rw [gk _ (by decide) (by decide) (by decide)]; exact h'.r11, e₂, by omega_arith,
     fun r hr => ?_, by rw [rd₄, rd₃, rd₂, h.rd], by rw [wr₄, wr₃, wr₂, h.wr], ?_,
     fun k hk => ?_, ?_, ?_, ?_⟩
   · obtain ⟨a, b, c⟩ := calleeSaved_ne hr
-    rw [gk r a b c]; exact h.keep r hr
+    rw [gk r a b c]; exact h'.keep r hr
   · rw [e₄, hS₃, h.cnt, show 16 * (t + 1) = 16 * t + 16 by omega_arith]
     exact Avx2.ctr_add _ _ 16
   · have n_st : ¬ (Avx2.stR (est s₀)).Contains (edq s₀ + BitVec.ofNat 64 k) 1 := fun hc =>

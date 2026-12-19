@@ -2,7 +2,7 @@ import Lean
 import Rind.BvAxioms
 
 /-! `admin/external-kernels --fixtures`'s inputs, beside
-`KernelReplayFixture`: a clean private theorem nanoda must
+`KernelReplayFixture`: a clean private theorem both nanoda and con-leche must
 accept, an axiom standing in for one of rind's pins with a proof from it,
 which nanoda must refuse unless allowed the axiom and accept once
 allowed it, and a theorem of `False` over it the kernel never saw, which

@@ -377,9 +377,8 @@ namespace VG.Proof.P256.X86_64.Ifma
 ## Integers as field elements
 
 The limbs of the vector code are signed, and the numbers they stand for may
-be negative or above the modulus: `ofI` is an integer modulo `m`, a ring
-homomorphism, and `dec` what it stands for in Montgomery's form with
-`R = 2²⁶⁰`.
+be negative or above the modulus: `dec` is what an integer stands for in
+Montgomery's form with `R = 2²⁶⁰`.
 -/
 
 section
@@ -388,53 +387,6 @@ open VG.Proof.Weierstrass
 
 section
 variable {m : Nat} [NeZero m]
-
-/-- The residue of an integer modulo `m`, as a natural number. -/
-def res (m : Nat) (v : Int) : Nat := (v % (m : Int)).toNat
-
-theorem res_cast (v : Int) : (res m v : Int) = v % (m : Int) := by
-  obtain hm : (0 : Int) < m := Int.natCast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne m))
-  have := Int.emod_nonneg v (Int.ne_of_gt hm)
-  unfold res; omega_using [this]
-
-theorem res_add (a b : Int) : res m (a + b) = (res m a + res m b) % m := by
-  apply Int.ofNat.inj
-  show ((res m (a + b) : Nat) : Int) = ((res m a + res m b) % m : Nat)
-  rw [res_cast]; push_cast; rw [res_cast, res_cast, ← Int.add_emod]
-
-theorem res_mul (a b : Int) : res m (a * b) = (res m a * res m b) % m := by
-  apply Int.ofNat.inj
-  show ((res m (a * b) : Nat) : Int) = ((res m a * res m b) % m : Nat)
-  rw [res_cast]; push_cast; rw [res_cast, res_cast, ← Int.mul_emod]
-
-theorem res_natCast (n : Nat) : res m (n : Int) = n % m := by
-  apply Int.ofNat.inj
-  show ((res m (n : Int) : Nat) : Int) = ((n % m : Nat) : Int)
-  rw [res_cast]; push_cast; rfl
-
-/-- An integer modulo `m`. -/
-def ofI (m : Nat) [NeZero m] (v : Int) : Fin m := Fin.ofNat m (res m v)
-
-theorem ofI_add (a b : Int) : ofI m (a + b) = ofI m a + ofI m b := by
-  unfold ofI; rw [res_add, ofNat_mod, ofNat_add']
-
-theorem ofI_mul (a b : Int) : ofI m (a * b) = ofI m a * ofI m b := by
-  unfold ofI; rw [res_mul, ofNat_mod, ofNat_mul']
-
-theorem ofI_natCast (n : Nat) : ofI m (n : Int) = Fin.ofNat m n := by
-  unfold ofI; rw [res_natCast, ofNat_mod]
-
-theorem ofI_self : ofI m (m : Int) = 0 := by
-  rw [ofI_natCast]; apply Fin.ext; rw [Fin.val_ofNat, Nat.mod_self]; rfl
-
-theorem ofI_sub (a b : Int) : ofI m (a - b) = ofI m a - ofI m b := by
-  have := ofI_add (m := m) (a - b) b
-  rw [show a - b + b = a by omega_using []] at this
-  grind
-
-/-- A multiple of `m` more is the same. -/
-theorem ofI_add_mul (a q : Int) : ofI m (a + q * (m : Int)) = ofI m a := by
-  rw [ofI_add, ofI_mul, ofI_self]; grind
 
 /-- What an integer stands for in Montgomery's form with `R = 2²⁶⁰`. -/
 def dec (m : Nat) [NeZero m] (v : Int) : Fin m := ofI m v * rinv m (2 ^ 260)
@@ -564,8 +516,6 @@ theorem unitR : UnitMod pN (2 ^ 260) := unitMod_pow_two (by decide) 260
 
 /-- What a number stands for. -/
 abbrev D (v : Int) : Fin pN := dec pN v
-
-theorem ofI_lit (n : Nat) : ofI pN (no_index (OfNat.ofNat n : Int)) = (OfNat.ofNat n : Fin pN) := ofI_natCast n
 
 theorem ofI_pI : ofI pN pI = 0 := by rw [← pN_eq]; exact ofI_self
 

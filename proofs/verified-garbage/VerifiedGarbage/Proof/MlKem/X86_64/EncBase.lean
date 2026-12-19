@@ -46,7 +46,6 @@ meta import VerifiedGarbage.Proof.MlKem.X86_64.KgMulV
 meta import VerifiedGarbage.Proof.MlKem.X86_64.MulAvx2
 meta import VerifiedGarbage.Proof.MlKem.X86_64.S4Tab
 meta import VerifiedGarbage.Proof.MlKem.X86_64.S4Top
-meta import VerifiedGarbage.Proof.MlKem.X86_64.S4Verified
 meta import VerifiedGarbage.Proof.MlKem.X86_64.VLay42
 meta import VerifiedGarbage.Proof.MlKem.X86_64.VMxcsr
 meta import VerifiedGarbage.Proof.MlKem.X86_64.VPack
@@ -1204,15 +1203,17 @@ structure KA (L : Kem) (σ s : State) : Prop where
   sig : bytesAt s.mem (pa s sigP) 32 = KPke.kgSigma L.p (kgD σ)
   sb : bytesAt s.mem (pa s (sc oSB)) 32 = KPke.kgRho L.p (kgD σ)
 
-theorem gRho_ok {L : Kem} (W : KgWfB L) {σ : State} (hp : (keyGenK L).pre σ) {s : State} (h : KC σ s)
-    (h15 : s.gpr .r15 = 1) : WP isa (gRho L) s fun s' => KA L σ s' ∧ s'.gpr .r15 = 1 := by
+theorem gRho_ok {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K)
+    {L : Kem} (W : KgWfB L) {σ : State} (hp : (keyGenK L).pre σ) {s : State} (h : KC σ s)
+    (h15 : s.gpr .r15 = 1) : WP isa (gRho L K) s fun s' => KA L σ s' ∧ s'.gpr .r15 = 1 := by
+  subst hP
   have L₀ := h.lay W hp
   unfold gRho
   refine WP.seq (WP.mono (setB_okL L₀ (by decide) (by have := W.k; omega_using [this]) (p := sc oNB) (v := L.k) W.nb)
     fun s₁ ⟨hP₁, hb₁⟩ => ?_)
   have h₁ := h.step W hp hP₁.b W.nbK
   have L₁ := h₁.lay W hp
-  refine WP.seq (WP.mono (hash_ok (kgB_bases L) (ps := [((.rbp, 0), 32), (sc oNB, 1)]) (rate := 72) (out := sc oG)
+  refine WP.seq (WP.mono (hashWith_ok P (kgB_bases L) (ps := [((.rbp, 0), 32), (sc oNB, 1)]) (rate := 72) (out := sc oG)
     (len := 64) W.gH (show 6 < 256 by decide) L₁) fun s₂ ⟨hP₂, ho₂⟩ => ?_)
   have h₂ := h₁.step W hp hP₂.b W.gK
   have L₂ := h₂.lay W hp

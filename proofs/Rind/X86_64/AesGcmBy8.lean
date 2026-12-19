@@ -106,13 +106,13 @@ theorem counter_next (q : Quad32) :
 /-- `HwKey::round_keys`' first key, middle keys, and last key encrypt as Vale's AES. -/
 theorem encrypt_eq (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (h : HwKeyIs alg kw hk) (c : BitVec 128) :
-    low.x86_64.aes_gcm.encrypt c hk.round_keys.1 hk.round_keys.2.1 hk.round_keys.2.2 = ok (aesEncrypt alg kw c) := by
+    low.x86_64.aes_gcm.encrypt c hk.splitKeys.1 hk.splitKeys.2.1 hk.splitKeys.2.2 = ok (aesEncrypt alg kw c) := by
   cases hk with
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := h
     have hl := k.round_keys.property
     rw [aesEncrypt, ← hrk]
-    simp only [low.x86_64.aes.HwKey.round_keys]
+    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
     generalize k.round_keys.val = l at hl ⊢
     match l, hl with
     | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10], _ =>
@@ -122,7 +122,7 @@ theorem encrypt_eq (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (Bit
     obtain ⟨rfl, hrk⟩ := h
     have hl := k.round_keys.property
     rw [aesEncrypt, ← hrk]
-    simp only [low.x86_64.aes.HwKey.round_keys]
+    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
     generalize k.round_keys.val = l at hl ⊢
     match l, hl with
     | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12], _ =>
@@ -132,7 +132,7 @@ theorem encrypt_eq (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (Bit
     obtain ⟨rfl, hrk⟩ := h
     have hl := k.round_keys.property
     rw [aesEncrypt, ← hrk]
-    simp only [low.x86_64.aes.HwKey.round_keys]
+    simp only [low.x86_64.aes.HwKey.splitKeys, vgSchedule, vgCtrRounds]
     generalize k.round_keys.val = l at hl ⊢
     match l, hl with
     | [k0, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14], _ =>
@@ -396,7 +396,7 @@ theorem by8_spec_of (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (
       ok { ghash with current := F b c } := fun c b => hF b c
   have hadd0 : ∀ b, low.x86_64.ghash.Ghash.addBytes ghash b = ok { ghash with current := F b ghash.current } :=
     fun b => hadd ghash.current b
-  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
   have henc : ∀ c, low.x86_64.aes_gcm.encrypt c f rks l = ok (aesEncrypt alg kw c) := by
     intro c; have := encrypt_eq hk alg kw hkey c; rw [hrk] at this; exact this
   have hcn : low.x86_64.aes_gcm.Counter.new y0 = ok (swap (inc32 (inc32 j0 1) 0)) := by
@@ -427,7 +427,7 @@ theorem by8_spec_of (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (
     omega
   unfold low.x86_64.aes_gcm.by8
   cases ENC <;>
-  simp only [hadd0, hadd, bind_ok, uncurry_apply_pair, hrk, hcn, by8_loop_eq henc _ H t ht _ _ hch,
+  simp only [hadd0, hadd, bind_ok, uncurry_apply_pair, readKeys_eq, hrk, hcn, by8_loop_eq henc _ H t ht _ _ hch,
     ctr_blocks_eq henc, ctr_block_eq henc, ite_ok, Bool.false_eq_true, ite_false, ite_true] <;>
   rw [dite_eq_left (by rw [hlen_out]; exact inout.property)] <;>
   refine ⟨_, _, rfl, rfl, ?_, ?_⟩

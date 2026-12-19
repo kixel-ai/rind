@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Checks the LRAT certificate behind each `bv_decide` axiom of the Lean modules
+# the file `<modules>` names, one per line, with cake_lpr, the LRAT checker
+# CakeML's verified compiler built from a checker proved sound in HOL4, which
+# flake.nix pins for the prove and vg shells. `admin/check-bv-lrat.lean` finds
+# every such axiom, failing on one that mentions `bv_decide` in another shape,
+# and writes the CNF Lean's `verifyBVExpr` checks the certificate against,
+# regenerated with Lean's bit-blaster, and the certificate as textual LRAT;
+# its header says what stays trusted. Run from a Lake workspace after its
+# build, so `lake env` finds the modules.
+#
+# Usage: admin/check-bv-lrat [-j <jobs>] <dir> <modules>
+#
+# `<dir>` must be new or one an earlier run made, which each run empties. `-j`
+# caps the modules extracted at once, each of which imports that module's
+# closure, as its build did, and then the cake_lpr runs at once, each of which
+# takes at most about 3 GiB; it defaults to one per CPU, so a caller short of memory
+# passes fewer. First it checks fixtures under `<dir>/fixtures`:
+# two real certificates must pass, and must fail once one's LRAT is emptied or
+# its CNF is the other's, and the whole check must fail on a forged axiom
+# pairing one's expression with the other's certificate, and on an axiom named
+# for `bv_decide` that states something else. A pass is cached in
+# `~/.cache/rind/bv-lrat/` under the hash of the CNF, the certificate and the
+# checker, so a rerun checks only what changed; the fixtures read no cache.
+set -euo pipefail
+
+jobs=$(nproc)
+if [[ ${1:-} == -j && $# -ge 2 ]]; then
+    jobs=$2
+    shift 2
+fi
+if [[ $# -ne 2 || ! $jobs =~ ^[1-9][0-9]*$ ]]; then
+    echo "usage: admin/check-bv-lrat [-j <jobs>] <dir> <modules>" >&2
+    exit 2
+fi
+extractor=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check-bv-lrat.lean
+dir=$(realpath -m "$1")
+modules=$(realpath -e "$2")
+if ! checker=$(command -v cake_lpr); then
+    echo "check-bv-lrat: no cake_lpr on PATH; run in the flake's prove or vg shell, which pin it" >&2
+    exit 1
+fi
+checker=$(realpath -e "$checker")
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/rind/bv-lrat
+mkdir -p "$cache"
+find "$cache" -type f -mtime +14 -delete
+checker_hash=$(sha256sum "$checker" | cut -d' ' -f1)
+export checker checker_hash cache
+
+# Checks `$1.cnf` against `$1.lrat` and prints `$1` with how: `checked`, or
+# `cached` where a pass under the same key is in the cache, which `nocache`
+# set skips. cake_lpr's exit status alone says nothing, so it passes only on
+# its verdict line. By default cake_lpr reserves 4 GiB of heap and 4 of stack,
+# and it can fill its heap before it collects garbage, so this gives it 2 GiB
+# and 1, which `admin/prove`'s 3 GiB per job covers. No run has measured what
+# the certificates need, but one that needs more fails the check, since
+# cake_lpr then exits without a verdict, naming what ran out; raise the sizes
+# and that budget together.
+check_one() {
+    local stem=$1 key result
+    key=$(printf '%s %s %s\n' "$checker_hash" "$(sha256sum <"$stem.cnf")" "$(sha256sum <"$stem.lrat")" |
+        sha256sum | cut -d' ' -f1)
+    if [[ -z ${nocache:-} && -e $cache/$key ]]; then
+        touch "$cache/$key"
+        echo "$stem cached"
+        return
+    fi
+    if ! result=$("$checker" --CML_HEAP_SIZE=2048 --CML_STACK_SIZE=1024 "$stem.cnf" "$stem.lrat" 2>&1) || ! grep -qx 's VERIFIED UNSAT' <<<"$result"; then
+        echo "check-bv-lrat: cake_lpr rejected the certificate of $(<"$stem.name"): $(tail -n 3 <<<"$result")" >&2
+        return 1
+    fi
+    [[ -n ${nocache:-} ]] || : >"$cache/$key"
+    echo "$stem checked"
+}
+export -f check_one
+
+# Extracts and checks the certificates of the modules the file `$2` names, in
+# `$1`, and prints how many passed and how many of them came from the cache.
+# Each step's failure returns at once, since a caller testing for failure
+# turns `set -e` off.
+run_check() {
+    local work=$1 list=$2 expected found cached
+    rm -rf "$work"
+    mkdir -p "$work/out" || return
+    lake env lean --run "$extractor" --scan "@$list" >"$work/scan.tsv" || return
+    expected=$(awk -F'\t' '{ n += $2 } END { print n + 0 }' "$work/scan.tsv") || return
+    cut -f1 "$work/scan.tsv" |
+        xargs -r -P "$jobs" -I{} lake env lean --run "$extractor" "--extract=$work/out/{}" {} || return
+    find "$work/out" -name '*.cnf' -print0 | sed -z 's/\.cnf$//' |
+        xargs -0r -P "$jobs" -n 1 bash -c 'check_one "$1"' _ >"$work/results" || return
+    found=$(wc -l <"$work/results") || return
+    if ((found != expected)); then
+        echo "check-bv-lrat: cake_lpr verified $found of $expected certificates" >&2
+        return 1
+    fi
+    cached=$(grep -c ' cached$' "$work/results") || true
+    echo "$found $cached"
+}
+
+# Expects `$2...` to fail with the message `$1`, from check-bv-lrat.
+expect_failure() {
+    local message=$1
+    shift
+    if "$@" >/dev/null 2>"$dir/fixtures/log" || ! grep -qF "check-bv-lrat: $message" "$dir/fixtures/log"; then
+        cat "$dir/fixtures/log" >&2
+        echo "check-bv-lrat: the fixture did not fail with: $message" >&2
+        exit 1
+    fi
+}
+
+fixtures() {
+    local fx=$dir/fixtures m stems
+    mkdir -p "$fx/tampered"
+    # Two widths, so neither certificate can refute the other's CNF by chance.
+    cat >"$fx/BvLratGood.lean" <<'LEAN'
+import Std.Tactic.BVDecide
+theorem good (x : BitVec 4) : (x + 1) * (x + 1) = x * x + 2 * x + 1 := by bv_decide
+theorem other (x y : BitVec 8) : (x &&& y) + (x ||| y) = x + y := by bv_decide
+LEAN
+    cat >"$fx/BvLratForged.lean" <<'LEAN'
+import Lean
+import BvLratGood
+open Lean Std.Tactic.BVDecide
+
+/-- The expression and certificate of the certificate axiom `thm` uses. -/
+def certOf (thm : Name) : MetaM (Expr × Expr) := do
+  let some ax := (← collectAxioms thm).find? (fun n : Name => (n.toString.splitOn "._native.bv_decide.ax_").length == 2)
+    | throwError "no certificate axiom under {thm}"
+  let some (.axiomInfo info) := (← getEnv).find? ax | throwError "{ax} is no axiom"
+  let .app (.app (.app _ _) (.app (.app _ expr) cert)) _ := info.type | throwError "{ax} has another shape"
+  return (expr, cert)
+
+run_meta do
+  let (expr, _) ← certOf ``good
+  let (_, cert) ← certOf ``other
+  addDecl <| .axiomDecl {
+    name := `mismatch._native.bv_decide.ax_1, levelParams := [], isUnsafe := false
+    type := mkApp3 (mkConst ``Eq [.succ .zero]) (mkConst ``Bool)
+      (mkApp2 (mkConst ``Reflect.verifyBVExpr) expr cert) (mkConst ``Bool.true) }
+LEAN
+    cat >"$fx/BvLratShape.lean" <<'LEAN'
+import Lean
+open Lean in
+run_meta addDecl <| .axiomDecl {
+  name := `fake._native.bv_decide.ax_1_5, levelParams := [], isUnsafe := false
+  type := mkApp3 (mkConst ``Eq [.succ .zero]) (mkConst ``Bool) (mkConst ``Bool.false) (mkConst ``Bool.true) }
+LEAN
+    for m in BvLratGood BvLratForged BvLratShape; do
+        LEAN_PATH=$fx lake env lean --root="$fx" -o "$fx/$m.olean" "$fx/$m.lean"
+        echo "$m" >"$fx/$m.modules"
+    done
+    export LEAN_PATH=$fx nocache=1
+    if [[ $(run_check "$fx/good" "$fx/BvLratGood.modules") != "2 0" ]]; then
+        echo "check-bv-lrat: cake_lpr did not verify both real fixture certificates" >&2
+        exit 1
+    fi
+    stems=("$fx/good/out/BvLratGood/"{0,1})
+    : >"$fx/tampered/empty.lrat"
+    cp "${stems[0]}.cnf" "$fx/tampered/empty.cnf"
+    echo "an emptied certificate" >"$fx/tampered/empty.name"
+    cp "${stems[1]}.cnf" "$fx/tampered/swapped.cnf"
+    cp "${stems[0]}.lrat" "$fx/tampered/swapped.lrat"
+    echo "a certificate against another CNF" >"$fx/tampered/swapped.name"
+    expect_failure "cake_lpr rejected the certificate of an emptied certificate" check_one "$fx/tampered/empty"
+    expect_failure "cake_lpr rejected the certificate of a certificate against another CNF" check_one "$fx/tampered/swapped"
+    expect_failure "cake_lpr rejected the certificate of mismatch._native.bv_decide.ax_1" \
+        run_check "$fx/forged" "$fx/BvLratForged.modules"
+    expect_failure "fake._native.bv_decide.ax_1_5 in BvLratShape is not a bv_decide certificate axiom" \
+        run_check "$fx/shape" "$fx/BvLratShape.modules"
+}
+
+# Each run starts from an empty `<dir>`, so it deletes only one an earlier run
+# made, which the marker file names, never a directory of the caller's.
+if [[ -e $dir && ! -e $dir/.check-bv-lrat ]]; then
+    echo "check-bv-lrat: $dir exists and no earlier check made it; name a new directory" >&2
+    exit 2
+fi
+rm -rf "$dir"
+mkdir -p "$dir"
+: >"$dir/.check-bv-lrat"
+# In a subshell, which keeps the fixtures' LEAN_PATH and `nocache` from the real check.
+(fixtures)
+start=$SECONDS
+result=$(run_check "$dir/check" "$modules") || exit 1
+read -r found cached <<<"$result"
+if ((found == 0)); then
+    echo "check-bv-lrat: found no bv_decide certificate in $modules, which every manifest it checks holds" >&2
+    exit 1
+fi
+echo "check-bv-lrat: cake_lpr verified $found certificates, $cached from the cache, in $((SECONDS - start)) s" >&2
+# The CNFs and certificates take disk in proportion to the proofs; a failure keeps them.
+rm -rf "$dir/check/out"

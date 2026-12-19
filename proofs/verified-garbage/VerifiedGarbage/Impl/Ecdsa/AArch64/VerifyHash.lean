@@ -14,14 +14,15 @@ frame of `bufBytes` bytes on the stack (`withStackScratch`, its address in
 with them in place of the hash (`hashed`):
 
 1. whether `digest_len ≥ len`, in `x11`, which `cbnz` tests: the model has
-   no flags the taint analysis tracks, so a shift and a mask (`test`);
-2. if so, the hash's leftmost `len` bytes copied to the buffer (`long`);
-3. otherwise 72 zero bytes stored, and the hash copied to the `len -
-   digest_len` bytes after the buffer's start (`copy`, which does nothing if
-   `digest_len` is zero); for a curve whose `n` has 7 bits fewer than
-   `8 len` (`wide`, P-521), the `len + 1` bytes then shifted right by one
+   no flags the taint analysis tracks, so a shift and a mask (`test`); if so,
+   `x2` is `len`, the bytes of the hash to take;
+2. 72 zero bytes stored, and the hash's leftmost `x2` bytes copied to the
+   `len - x2` bytes after the buffer's start (`copy`, which does nothing if
+   `x2` is zero) (`fill`);
+3. for a curve whose `n` has 7 bits fewer than `8 len` (`wide`, P-521) and a
+   hash shorter than `len` bytes, the `len + 1` bytes then shifted right by one
    bit, byte `i` becoming the low bit of byte `i` and the seven high bits of
-   byte `i + 1` (`shiftBytes`), so that the `len` bytes are the hash's
+   byte `i + 1` (`shift`), so that the `len` bytes are the hash's
    integer shifted left by 7 bits;
 4. `core`'s arguments: `public` stays in `x0`, the buffer goes to `x1`, `sig`
    to `x2` and `scratch` to `x3`.
@@ -51,33 +52,32 @@ def test (len : Nat) : List Instr :=
   [.lsr .x .x10 .x2 7, .movz .x .x11 127 0, .logic .and .x .x12 .x2 .x11,
     .addImm .x .x12 .x12 (128 - len), .lsr .x .x12 .x12 7, .logic .orr .x .x11 .x10 .x12]
 
-/-- The hash's leftmost `len` bytes (from `x1`) to the buffer (`x5`), through
-`x9`. -/
-def long (len : Nat) : List Instr :=
-  (List.range len).flatMap fun i => [.ldrb .x9 .x1 i, .strb .x9 .x5 i]
-
 /-- 72 zero bytes at the buffer (`x5`), from `x12`. -/
 def zeroBytes : List Instr :=
-  (List.range 72).flatMap fun j => [.strb .x12 .x5 j]
+  (List.range 9).flatMap fun j => [.str .x .x12 .x5 (8 * j)]
+
+/-- Zeros, the hash's leftmost `x2` bytes after `len - x2` of them (`x13`). -/
+def fill (len : Nat) : Prog isa :=
+  .seq (.block (.movz .x .x12 0 0 :: zeroBytes ++ [.addImm .x .x13 .x5 len, .sub .x .x13 .x13 .x2]))
+    (Impl.Rc2.AArch64.Stream.copy .x1 0 .x13 0 .x2)
 
 /-- Byte `i` of the `len` bytes becomes the low bit of byte `i` and the seven
-high bits of byte `i + 1`, through `x9` and `x10`. -/
-def shiftBytes (len : Nat) : List Instr :=
-  (List.range len).flatMap fun i =>
-    [.ldrb .x9 .x5 i, .ldrb .x10 .x5 (i + 1), .lsl .x .x9 .x9 7, .lsr .x .x10 .x10 1,
-      .add .x .x9 .x9 .x10, .strb .x9 .x5 i]
+high bits of byte `i + 1`, through `x9` and `x10`: the byte at `x13`, with `x2` to go. -/
+def shiftBody : List Instr :=
+  [.ldrb .x9 .x13 0, .ldrb .x10 .x13 1, .lsl .x .x9 .x9 7, .lsr .x .x10 .x10 1,
+    .add .x .x9 .x9 .x10, .strb .x9 .x13 0, .addImm .x .x13 .x13 1, .subImm .x .x2 .x2 1]
 
-/-- A hash shorter than `len` bytes: zeros, the hash after `len - digest_len`
-of them (`x13`), and, if `wide`, the shift. -/
-def short (len : Nat) (wide : Bool) : Prog isa :=
-  .seq (.block (.movz .x .x12 0 0 :: zeroBytes ++ [.addImm .x .x13 .x5 len, .sub .x .x13 .x13 .x2])) <|
-  .seq (Impl.Rc2.AArch64.Stream.copy .x1 0 .x13 0 .x2) <|
-  .block (if wide then shiftBytes len else [])
+/-- Every byte's `shiftBody`. -/
+def shift (len : Nat) : Prog isa :=
+  .seq (.block [mov .x13 .x5, .movz .x .x2 (BitVec.ofNat 16 len) 0])
+    (.loop (.block shiftBody) (.nonzero .x .x2))
 
 /-- The `len` bytes of the hash at `x1` (`x2` bytes) in the buffer at `x5`. -/
 def convert (len : Nat) (wide : Bool) : Prog isa :=
   .seq (.block (test len)) <|
-  .ite (.nonzero .x .x11) (.block (long len)) (short len wide)
+  .seq (.ite (.nonzero .x .x11) (.block [.movz .x .x2 (BitVec.ofNat 16 len) 0]) (.block [])) <|
+  .seq (fill len) <|
+  if wide then .ite (.nonzero .x .x11) (.block []) (shift len) else .block []
 
 /-- The arguments of `core`: the buffer in `x1`, `sig` in `x2`, `scratch` in `x3`. -/
 def args : List Instr := [mov .x1 .x5, mov .x2 .x3, mov .x3 .x4]

@@ -21,7 +21,7 @@ which `Rind.VgPbkdf2` proves rind's: `vg_derive_spec` states the four as RFC
 The bridge assumes the wrapper passes the routine the
 password's, the salt's, and the output's pointers and lengths and the
 iteration count. VG's contract (`VG.Spec.Hmac.Instance.pbkdf2Contract`, at
-[`Spec/Pbkdf2/Generic.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Pbkdf2/Generic.lean))
+[`Spec/Pbkdf2/Generic.lean`](https://github.com/pyca/verified-garbage/blob/c692639e134fb199aac147ef6883c4f064390d62/lean/VerifiedGarbage/Spec/Pbkdf2/Generic.lean))
 takes a positive iteration count, which the wrapper's `NonZeroU32` holds and
 the translation's `U32` forgets, so each axiom takes it back as `hc`; and an
 output of at most `2^32 - 1` digests, which the wrapper asserts and each axiom

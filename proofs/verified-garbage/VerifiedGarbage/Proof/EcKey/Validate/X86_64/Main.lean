@@ -1,5 +1,6 @@
 module
 
+public import VerifiedGarbage.Proof.Ecdh.X86_64.Check
 public import VerifiedGarbage.Proof.EcKey.Validate.X86_64.Front
 import VerifiedGarbage.Proof.Ecdsa.X86_64.Scalar
 import VerifiedGarbage.Proof.Framework.Offset
@@ -42,22 +43,28 @@ def keyContract (C : Spec.Weierstrass.Curve) : Contract isa where
 /-- The exported contract requires all of these facts and nothing about
 initial workspace contents or caller-provided curve constants. -/
 theorem implies (I : Spec.EcKey.Instance)
-    (hsat : ∃ s, (I.validatePublicKeyContract abi 8).pre s) :
-    (keyContract I.curve).Implies (I.validatePublicKeyContract abi 8) where
+    {st : Nat} (hsat : ∃ s, (I.validatePublicKeyContract abi st).pre s) (hst : st = 8 ∨ st = 16 := by decide) :
+    (keyContract I.curve).Implies (I.validatePublicKeyContract abi st) where
   pre := by
-    sig_implies_pre [Spec.EcKey.Instance.validatePublicKeyContract,
-      Spec.EcKey.Instance.validatePublicKeySig, Spec.EcKey.scratchWords,
-      abi, argRegs, keyContract]
+    rcases hst with rfl | rfl
+    all_goals
+      sig_implies_pre [Spec.EcKey.Instance.validatePublicKeyContract,
+        Spec.EcKey.Instance.validatePublicKeySig, Spec.EcKey.scratchWords,
+        abi, argRegs, keyContract]
   post := by
-    intro s s' _ h
-    sig_post [Spec.EcKey.Instance.validatePublicKeyContract,
-      Spec.EcKey.Instance.validatePublicKeySig, Spec.EcKey.scratchWords,
-      abi, argRegs, keyContract]
-    exact h
+    rcases hst with rfl | rfl
+    all_goals
+      intro s s' _ h
+      sig_post [Spec.EcKey.Instance.validatePublicKeyContract,
+        Spec.EcKey.Instance.validatePublicKeySig, Spec.EcKey.scratchWords,
+        abi, argRegs, keyContract]
+      exact h
   pub := by
-    sig_implies_pub [Spec.EcKey.Instance.validatePublicKeyContract,
-      Spec.EcKey.Instance.validatePublicKeySig, Spec.EcKey.scratchWords,
-      abi, argRegs, keyContract]
+    rcases hst with rfl | rfl
+    all_goals
+      sig_implies_pub [Spec.EcKey.Instance.validatePublicKeyContract,
+        Spec.EcKey.Instance.validatePublicKeySig, Spec.EcKey.scratchWords,
+        abi, argRegs, keyContract]
   sat := hsat
 
 /-- A witness used to check each curve's exported precondition. -/
@@ -181,18 +188,19 @@ theorem decode_key (c : Cfg) (s : State) :
     exact (decide_eq_false_iff_not.mpr hk).symm
 
 /-- Correctness of the inlined code, with the ABI's register restores. -/
-theorem correct (c : Cfg) (hc : BaseCfgOk c)
-    (hi : (Impl.EcKey.Validate.X86_64.validate c).InlineOk = true)
-    (hmx : (Impl.EcKey.Validate.X86_64.validate c).allInstrs (fun i => !loadsMxcsr i) = true)
+theorem correct (c : Cfg) (hc : BaseCfgOk c) {flat : Bool}
+    (hi : (Impl.EcKey.Validate.X86_64.validate c flat).InlineOk = true)
+    (hmx : (Impl.EcKey.Validate.X86_64.validate c flat).allInstrs (fun i => !loadsMxcsr i) = true)
+    (hci : CheckInl c flat := by first | rfl | decide | (cases ‹Bool› <;> decide))
     (s : State) (hs : (keyContract c.C).pre s) :
-    ∃ t s', Exec isa (Impl.EcKey.Validate.X86_64.validate c).inline s t s' ∧
+    ∃ t s', Exec isa (Impl.EcKey.Validate.X86_64.validate c flat).inline s t s' ∧
       abiPreserved s s' ∧ (keyContract c.C).post s s' := by
   obtain ⟨hrd, hwr, hd, hret, hfit⟩ := hs
   have hp : Pre c s :=
     ⟨by rw [hrd, show 1 + 2 * c.C.len = 2 * c.C.len + 1 from Nat.add_comm _ _]; simp,
       by rw [hwr]; simp, by simpa only [Nat.add_comm] using hd, hfit⟩
-  obtain ⟨t, s', he, hpost, saved⟩ := front_ok hc hp (fun g t F => finish_ok hc F)
-  have he' : Exec isa (Impl.EcKey.Validate.X86_64.validate c).inline s t s' := he
+  obtain ⟨t, s', he, hpost, saved⟩ := front_ok hc hp (fun g t F => finish_ok hc F) hci
+  have he' : Exec isa (Impl.EcKey.Validate.X86_64.validate c flat).inline s t s' := he
   have hsp := Code.clobbers_rsp_of_inlineOk hi
   have F := (Exec.regions he' (Code.noCalls_inline hi)).2.2
   refine ⟨t, s', he', abiPreserved_of_exec (by rw [Code.allInstrs_inline]; exact hmx) he'

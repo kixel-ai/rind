@@ -202,32 +202,32 @@ open VG.Proof.Mont.X86_64 VG.Proof.Mont VG.Proof.Weierstrass.X86_64 VG.Proof.Wei
 variable {c : Cfg}
 
 /-- With `affineOn`, the products of `x = X Z⁻¹` are blocks, calling nothing. -/
-theorem mulPF_of_affineOn (h : c.affineOn = true) (o a b : Nat) :
+theorem mulPF_of_affineOn (hc : BaseCfgOk c) (h : c.affineOn = true) (o a b : Nat) :
     c.mulPF o a b = .block (opCode c.MP' (.mul o a b)) := by
   simp only [Cfg.affineOn, Bool.and_eq_true, bne_iff_ne, ne_eq, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨⟨-, -⟩, h9⟩, hcall⟩ := h
-  simp only [Cfg.mulPF, h9, ite_false, opProg, opCall?, hcall, Option.getD_none]
+  simp only [Cfg.mulPF, h9, ite_false, opProg_eq hc.mp_fn, opCall?, hcall, Option.getD_none]
 
 /-- A call of `vg_<curve>_affine_x`, inlined, runs as its two products do. -/
-theorem affineX_wp (h : c.affineOn = true) {rest : Prog isa} {s : State} {Q : State → Prop} :
+theorem affineX_wp (hc : BaseCfgOk c) (h : c.affineOn = true) {rest : Prog isa} {s : State} {Q : State → Prop} :
     WP isa (.seq c.affineX.inline rest) s Q ↔
       WP isa (.seq (c.mulPF (c.sl XM) (c.sl RX) (c.sl ACC)).inline
         (.seq (c.mulPF (c.sl X) (c.sl XM) (c.sl ONE)).inline rest)) s Q := by
-  simp only [Cfg.affineX, Code.inline, mulPF_of_affineOn h]
+  simp only [Cfg.affineX, Code.inline, mulPF_of_affineOn hc h]
   rw [WP.seq_iff, WP.seq_iff, WP.seq_iff]
   exact ⟨fun h => WP.mono h fun _ h' => WP.seq_iff.mpr h', fun h => WP.mono h fun _ h' => WP.seq_iff.mp h'⟩
 
 /-- `middle`, inlined, runs as its operations one after the other, with or
 without the call of `vg_<curve>_affine_x`. -/
-theorem middle_eq (c : Cfg) {s : State} {Q : State → Prop} : WP isa c.middle.inline s Q ↔
+theorem middle_eq (hc : BaseCfgOk c) {s : State} {Q : State → Prop} : WP isa c.middle.inline s Q ↔
     WP isa (.seq ((c.mulPF (c.sl XM) (c.sl RX) (c.sl ACC)).inline)
     (.seq ((c.mulPF (c.sl X) (c.sl XM) (c.sl ONE)).inline)
     (.seq (.block (add c.MN' (c.sl RR) (c.sl X) (c.sl ZERO)))
-    (.seq (opProg c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N))).inline
+    (.seq (opProgN c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N))).inline
     (.block (c.checkRange (c.sl D) ++ c.checkRange (c.sl K) ++ c.checkNonzero (c.sl RR))))))) s Q := by
   unfold Cfg.middle
   split
-  · next h => exact affineX_wp h
+  · next h => exact affineX_wp hc h
   · exact Iff.rfl
 
 /-- What `middle`'s field operations leave. -/
@@ -264,7 +264,7 @@ theorem midOps_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base 
     WP isa (.seq ((c.mulPF (c.sl XM) (c.sl RX) (c.sl ACC)).inline)
       (.seq ((c.mulPF (c.sl X) (c.sl XM) (c.sl ONE)).inline)
       (.seq (.block (add c.MN' (c.sl RR) (c.sl X) (c.sl ZERO)))
-      (.seq (opProg c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N))).inline rest)))) s Q := by
+      (.seq (opProgN c.MN' (.mul (c.sl KM) (c.sl K) (c.sl R2N))).inline rest)))) s Q := by
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
@@ -390,13 +390,13 @@ theorem checks_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base 
     e₁ MN (by decide) (by decide), hMN', hMN]
 
 theorem scalar_eq (c : Cfg) : c.scalar.inline =
-    .seq (opProg c.MNS (.mul (c.sl RM) (c.sl RR) (c.sl R2N))).inline
-    (.seq (opProg c.MNS (.mul (c.sl DM) (c.sl D) (c.sl R2N))).inline
-    (.seq (opProg c.MNS (.mul (c.sl EM) (c.sl E) (c.sl R2N))).inline
-    (.seq (opProg c.MNS (.mul (c.sl TT) (c.sl RM) (c.sl DM))).inline
+    .seq (opProgN c.MN' (.mul (c.sl RM) (c.sl RR) (c.sl R2N))).inline
+    (.seq (opProgN c.MN' (.mul (c.sl DM) (c.sl D) (c.sl R2N))).inline
+    (.seq (opProgN c.MN' (.mul (c.sl EM) (c.sl E) (c.sl R2N))).inline
+    (.seq (opProgN c.MN' (.mul (c.sl TT) (c.sl RM) (c.sl DM))).inline
     (.seq (.block (add c.MN' (c.sl TT) (c.sl TT) (c.sl EM)))
-    (.seq (opProg c.MNS (.mul (c.sl SM) (c.sl ACC) (c.sl TT))).inline
-    (.seq (opProg c.MNS (.mul (c.sl SS) (c.sl SM) (c.sl ONE))).inline
+    (.seq (opProgN c.MN' (.mul (c.sl SM) (c.sl ACC) (c.sl TT))).inline
+    (.seq (opProgN c.MN' (.mul (c.sl SS) (c.sl SM) (c.sl ONE))).inline
     (.block (c.checkNonzero (c.sl SS) ++ c.finish)))))))) := rfl
 
 /-- The first three multiplications by `R² mod n`. -/
@@ -406,50 +406,50 @@ theorem scalarIn_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s bas
     {Q : State → Prop}
     (h : ∀ s', Scr s' base size → ModOkW c.MN' size c.C.n s'.mem base →
       (∀ r, r ∉ clob c.n → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr →
-      Unch base ([62, RM, DM, EM, TT, SM, SS, TMP].map fun i => (c.sl i, 8 * c.n)) s.mem s'.mem →
+      Unch base ([RM, DM, EM, TT, SM, SS, TMP].map fun i => (c.sl i, 8 * c.n)) s.mem s'.mem →
       sv c base s' RM < c.C.n → sv c base s' DM < c.C.n → sv c base s' EM < c.C.n →
       toM c.C.n (2 ^ (64 * c.n)) (sv c base s' RM) = Fin.ofNat c.C.n (sv c base s RR) →
       toM c.C.n (2 ^ (64 * c.n)) (sv c base s' DM) = Fin.ofNat c.C.n (sv c base s D) →
       toM c.C.n (2 ^ (64 * c.n)) (sv c base s' EM) = Fin.ofNat c.C.n (sv c base s E) →
       WP isa rest s' Q) :
-    WP isa (.seq (opProg c.MNS (.mul (c.sl RM) (c.sl RR) (c.sl R2N))).inline
-      (.seq (opProg c.MNS (.mul (c.sl DM) (c.sl D) (c.sl R2N))).inline
-      (.seq (opProg c.MNS (.mul (c.sl EM) (c.sl E) (c.sl R2N))).inline rest))) s Q := by
+    WP isa (.seq (opProgN c.MN' (.mul (c.sl RM) (c.sl RR) (c.sl R2N))).inline
+      (.seq (opProgN c.MN' (.mul (c.sl DM) (c.sl D) (c.sl R2N))).inline
+      (.seq (opProgN c.MN' (.mul (c.sl EM) (c.sl E) (c.sl R2N))).inline rest))) s Q := by
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hnR := unitMod_pow_two hc.n_odd (64 * c.n)
   have hn3 := hc.n_ge
   obtain hr2lt : sv c base s R2N < c.C.n := by rw [hr2]; exact Nat.mod_lt _ (by omega_arith)
-  refine WP.seq (WP.mono (slMulNS_ok h7 hs hMN (o := RM) (a := RR) (b := R2N) (by decide)
+  refine WP.seq (WP.mono (slMulN_ok h7 hs hMN (o := RM) (a := RR) (b := R2N) (by decide)
     (by decide) (by decide) (by decide) hr2lt) fun s₁ ⟨k₁, lt₁, e₁⟩ => ?_)
   obtain hs₁ := k₁.scr hs
-  obtain kN₁ := hMN.keepShared (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
-  obtain r₁ : sv c base s₁ R2N = sv c base s R2N := sv_shared_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
-  obtain d₁ : sv c base s₁ D = sv c base s D := sv_shared_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
-  obtain E₁ : sv c base s₁ E = sv c base s E := sv_shared_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
-  refine WP.seq (WP.mono (slMulNS_ok h7 hs₁ kN₁ (o := DM) (a := D) (b := R2N) (by decide)
+  obtain kN₁ := hMN.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
+  obtain r₁ : sv c base s₁ R2N = sv c base s R2N := sv_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
+  obtain d₁ : sv c base s₁ D = sv c base s D := sv_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
+  obtain E₁ : sv c base s₁ E = sv c base s E := sv_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
+  refine WP.seq (WP.mono (slMulN_ok h7 hs₁ kN₁ (o := DM) (a := D) (b := R2N) (by decide)
     (by decide) (by decide) (by decide) (by rw [r₁]; exact hr2lt)) fun s₂ ⟨k₂, lt₂, e₂⟩ => ?_)
   obtain hs₂ := k₂.scr hs₁
-  obtain kN₂ := kN₁.keepShared (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₂ (by decide) (by decide)
+  obtain kN₂ := kN₁.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₂ (by decide) (by decide)
   obtain r₂ : sv c base s₂ R2N = sv c base s R2N :=
-    (sv_shared_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide)).trans r₁
+    (sv_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide)).trans r₁
   obtain E₂ : sv c base s₂ E = sv c base s E :=
-    (sv_shared_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide)).trans E₁
-  obtain rm₂ : sv c base s₂ RM = sv c base s₁ RM := sv_shared_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide)
-  refine WP.seq (WP.mono (slMulNS_ok h7 hs₂ kN₂ (o := EM) (a := E) (b := R2N) (by decide)
+    (sv_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide)).trans E₁
+  obtain rm₂ : sv c base s₂ RM = sv c base s₁ RM := sv_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide)
+  refine WP.seq (WP.mono (slMulN_ok h7 hs₂ kN₂ (o := EM) (a := E) (b := R2N) (by decide)
     (by decide) (by decide) (by decide) (by rw [r₂]; exact hr2lt)) fun s₃ ⟨k₃, lt₃, e₃⟩ => ?_)
   obtain rm₃ : sv c base s₃ RM = sv c base s₁ RM :=
-    (sv_shared_keep (MN'_n c) rfl h7 hn k₃ (by decide) (by decide) (by decide)).trans rm₂
-  obtain dm₃ : sv c base s₃ DM = sv c base s₂ DM := sv_shared_keep (MN'_n c) rfl h7 hn k₃ (by decide) (by decide) (by decide)
-  refine h s₃ (k₃.scr hs₂) (kN₂.keepShared (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₃ (by decide) (by decide))
+    (sv_keep (MN'_n c) rfl h7 hn k₃ (by decide) (by decide) (by decide)).trans rm₂
+  obtain dm₃ : sv c base s₃ DM = sv c base s₂ DM := sv_keep (MN'_n c) rfl h7 hn k₃ (by decide) (by decide) (by decide)
+  refine h s₃ (k₃.scr hs₂) (kN₂.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₃ (by decide) (by decide))
     (fun r hr => by rw [k₃.gpr r hr, k₂.gpr r hr, k₁.gpr r hr]) (by rw [k₃.rd, k₂.rd, k₁.rd])
     (by rw [k₃.wr, k₂.wr, k₁.wr]) ?_ (by rw [rm₃]; exact lt₁) (by rw [dm₃]; exact lt₂) lt₃
     (by rw [rm₃, toM_r2 hnR (by rw [e₁, hr2])])
     (by rw [dm₃, toM_r2 hnR (by rw [e₂, r₁, hr2]), d₁])
     (by rw [toM_r2 hnR (by rw [e₃, r₂, hr2]), E₂])
-  exact ((unch_shared_slots (MN'_n c) rfl k₁.unch (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp) (by simp)).trans
-    ((unch_shared_slots (MN'_n c) rfl k₂.unch (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp) (by simp)).trans
-    (unch_shared_slots (MN'_n c) rfl k₃.unch (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp) (by simp)))).mono fun w hw => by
+  exact ((unch_slots (MN'_n c) rfl k₁.unch (l := [RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp)).trans
+    ((unch_slots (MN'_n c) rfl k₂.unch (l := [RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp)).trans
+    (unch_slots (MN'_n c) rfl k₃.unch (l := [RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp)))).mono fun w hw => by
       simp only [List.mem_append, or_self] at hw
       exact hw
 
@@ -460,54 +460,54 @@ theorem scalarOut_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s ba
     {rest : Prog isa} {Q : State → Prop}
     (h : ∀ s', Scr s' base size → (∀ r, r ∉ clob c.n → s'.gpr r = s.gpr r) → s'.rd = s.rd →
       s'.wr = s.wr →
-      Unch base ([62, RM, DM, EM, TT, SM, SS, TMP].map fun i => (c.sl i, 8 * c.n)) s.mem s'.mem →
+      Unch base ([RM, DM, EM, TT, SM, SS, TMP].map fun i => (c.sl i, 8 * c.n)) s.mem s'.mem →
       sv c base s' SS < c.C.n →
       Fin.ofNat c.C.n (sv c base s' SS) = toM c.C.n (2 ^ (64 * c.n)) (sv c base s ACC) *
         (toM c.C.n (2 ^ (64 * c.n)) (sv c base s RM) * toM c.C.n (2 ^ (64 * c.n)) (sv c base s DM) +
           toM c.C.n (2 ^ (64 * c.n)) (sv c base s EM)) →
       WP isa rest s' Q) :
-    WP isa (.seq (opProg c.MNS (.mul (c.sl TT) (c.sl RM) (c.sl DM))).inline
+    WP isa (.seq (opProgN c.MN' (.mul (c.sl TT) (c.sl RM) (c.sl DM))).inline
       (.seq (.block (add c.MN' (c.sl TT) (c.sl TT) (c.sl EM)))
-      (.seq (opProg c.MNS (.mul (c.sl SM) (c.sl ACC) (c.sl TT))).inline
-      (.seq (opProg c.MNS (.mul (c.sl SS) (c.sl SM) (c.sl ONE))).inline rest)))) s Q := by
+      (.seq (opProgN c.MN' (.mul (c.sl SM) (c.sl ACC) (c.sl TT))).inline
+      (.seq (opProgN c.MN' (.mul (c.sl SS) (c.sl SM) (c.sl ONE))).inline rest)))) s Q := by
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hnR := unitMod_pow_two hc.n_odd (64 * c.n)
   have hn3 := hc.n_ge
-  refine WP.seq (WP.mono (slMulNS_ok h7 hs hMN (o := TT) (a := RM) (b := DM) (by decide)
+  refine WP.seq (WP.mono (slMulN_ok h7 hs hMN (o := TT) (a := RM) (b := DM) (by decide)
     (by decide) (by decide) (by decide) hdm) fun s₁ ⟨k₁, lt₁, e₁⟩ => ?_)
   obtain hs₁ := k₁.scr hs
-  obtain kN₁ := hMN.keepShared (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
-  obtain em₁ : sv c base s₁ EM = sv c base s EM := sv_shared_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
+  obtain kN₁ := hMN.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
+  obtain em₁ : sv c base s₁ EM = sv c base s EM := sv_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
   refine WP.seq (WP.mono (slAdd_ok (MN'_n c) (MN'_tmp c) (MN'_mo c) h7 hs₁ kN₁ (o := TT) (a := TT) (b := EM) (by decide)
     (by decide) (by decide) (by decide) (by rw [em₁]; omega_arith)) fun s₂ ⟨k₂, e₂⟩ => ?_)
   obtain hs₂ := k₂.scr hs₁
   obtain kN₂ := kN₁.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₂ (by decide) (by decide)
   obtain acc₂ : sv c base s₂ ACC = sv c base s ACC := by
     rw [sv_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide),
-      sv_shared_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)]
+      sv_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)]
   obtain one₂ : sv c base s₂ ONE = 1 := by
     rw [sv_keep (MN'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide),
-      sv_shared_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide), hone]
+      sv_keep (MN'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide), hone]
   obtain tt₂ : toM c.C.n (2 ^ (64 * c.n)) (sv c base s₂ TT) =
       toM c.C.n (2 ^ (64 * c.n)) (sv c base s RM) * toM c.C.n (2 ^ (64 * c.n)) (sv c base s DM) +
         toM c.C.n (2 ^ (64 * c.n)) (sv c base s EM) := by
     rw [e₂, toM_add, toM_mul hnR e₁, em₁]
   obtain ttlt : sv c base s₂ TT < c.C.n := by rw [e₂]; exact Nat.mod_lt _ (by omega_arith)
-  refine WP.seq (WP.mono (slMulNS_ok h7 hs₂ kN₂ (o := SM) (a := ACC) (b := TT) (by decide)
+  refine WP.seq (WP.mono (slMulN_ok h7 hs₂ kN₂ (o := SM) (a := ACC) (b := TT) (by decide)
     (by decide) (by decide) (by decide) ttlt) fun s₃ ⟨k₃, _, e₃⟩ => ?_)
   obtain hs₃ := k₃.scr hs₂
-  obtain kN₃ := kN₂.keepShared (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₃ (by decide) (by decide)
+  obtain kN₃ := kN₂.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k₃ (by decide) (by decide)
   obtain one₃ : sv c base s₃ ONE = 1 :=
-    (sv_shared_keep (MN'_n c) rfl h7 hn k₃ (by decide) (by decide) (by decide)).trans one₂
-  refine WP.seq (WP.mono (slMulNS_ok h7 hs₃ kN₃ (o := SS) (a := SM) (b := ONE) (by decide)
+    (sv_keep (MN'_n c) rfl h7 hn k₃ (by decide) (by decide) (by decide)).trans one₂
+  refine WP.seq (WP.mono (slMulN_ok h7 hs₃ kN₃ (o := SS) (a := SM) (b := ONE) (by decide)
     (by decide) (by decide) (by decide) (by omega_arith)) fun s₄ ⟨k₄, lt₄, e₄⟩ => ?_)
   refine h s₄ (k₄.scr hs₃) (fun r hr => by rw [k₄.gpr r hr, k₃.gpr r hr, k₂.gpr r hr, k₁.gpr r hr])
     (by rw [k₄.rd, k₃.rd, k₂.rd, k₁.rd]) (by rw [k₄.wr, k₃.wr, k₂.wr, k₁.wr]) ?_ lt₄ ?_
-  · exact (((unch_shared_slots (MN'_n c) rfl k₁.unch (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp) (by simp)).trans
-      (unch_slots (MN'_n c) rfl k₂.unch (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp))).trans
-      ((unch_shared_slots (MN'_n c) rfl k₃.unch (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp) (by simp)).trans
-      (unch_shared_slots (MN'_n c) rfl k₄.unch (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp) (by simp)))).mono fun w hw => by
+  · exact (((unch_slots (MN'_n c) rfl k₁.unch (l := [RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp)).trans
+      (unch_slots (MN'_n c) rfl k₂.unch (l := [RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp))).trans
+      ((unch_slots (MN'_n c) rfl k₃.unch (l := [RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp)).trans
+      (unch_slots (MN'_n c) rfl k₄.unch (l := [RM, DM, EM, TT, SM, SS, TMP]) (by simp) (by simp)))).mono fun w hw => by
         simp only [List.mem_append, or_self] at hw
         exact hw
   · rw [toM_one_mul hnR (by rw [e₄, one₃]), toM_mul hnR e₃, acc₂, tt₂]

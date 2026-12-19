@@ -159,32 +159,36 @@ def lin : Lin → Nat → List Instr
   | .enc => linL
   | .key => linK
 
+/-- A call of the one copy of the S-box, which loses `x30`. -/
+def sboxCall : Prog isa := .call "vg_sm4_sbox" (.block sboxCode)
+
 /-- A round: `X_a ⊕= T(X_b ⊕ X_c ⊕ X_d ⊕ rk)`, the round key at entry `e` of `kp`. -/
-def round (l : Lin) (e a b c d : Nat) : List Instr := preX e b c d ++ sboxCode ++ lin l a
+def round (l : Lin) (e a b c d : Nat) : Prog isa :=
+  .seq (.block (preX e b c d)) (.seq sboxCall (.block (lin l a)))
 
 /-- Four rounds, whose new words replace `X₀ … X₃` in turn. -/
-def rounds4 (l : Lin) : List Instr :=
-  round l 0 0 1 2 3 ++ round l 1 1 2 3 0 ++ round l 2 2 3 0 1 ++ round l 3 3 0 1 2
+def rounds4 (l : Lin) : Prog isa :=
+  .seq (round l 0 0 1 2 3) (.seq (round l 1 1 2 3 0) (.seq (round l 2 2 3 0 1) (round l 3 3 0 1 2)))
 
 /-! ## The round keys' planes -/
 
-/-- Plane `j` of a round key's planes, from the planes of the eight copies of
-the 64-bit word holding it (`h = 0`) and the next one (`h = 1`), in the
-bytes of parity `h`: those bytes copied to the others, and the 16-bit groups
-reversed (the word is little-endian, the state's bytes big-endian). -/
-def keySel (h j : Nat) : List Instr :=
-  (if h = 0 then [ldS t2 evenSlot, andR (q j) (q j) t2, rorI t0 (q j) 56]
-   else [ldS t2 oddSlot, andR (q j) (q j) t2, rorI t0 (q j) 8]) ++
-  [eorR (q j) (q j) t0, rorI (q j) (q j) 32, ldS t2 grpSlot] ++ swapIn (q j) t0 t2 16
-
-/-- The planes of round key `2 m + h`, from the word at `x0`. -/
-def keyLoad (h : Nat) : List Instr :=
-  [.ldr .x (q 0) .x0 0] ++ ((List.range 7).map fun i => movR (q (i + 1)) (q 0)) ++
-  setMasks bsMasks ++ zip1 ++ zip2 ++ ortho ++ (List.range 8).flatMap (keySel h)
+/-- The planes of the round key in `q 0`, a little-endian word, the same for
+every block. Its bytes go to the four 16-bit groups, the most significant to
+the lowest (the state's bytes are big-endian); plane `j` is the bits `j` of
+those bytes, each copied to the sixteen bits of its group. -/
+def keyLoad : List Instr :=
+  [.movz .x t1 0xFF 0, .logicRor .and .x t0 t1 (q 0) 24, .movz .x t1 0xFF 1, .logicRor .and .x t2 t1 (q 0) 0,
+   eorR t0 t0 t2, .movz .x t1 0xFF 2, .logicRor .and .x t2 t1 (q 0) 40, eorR t0 t0 t2,
+   .movz .x t1 0xFF 3, .logicRor .and .x t2 t1 (q 0) 16, eorR (q 7) t0 t2] ++
+  imm t1 0x0001000100010001 ++
+  (List.range 8).flatMap fun j =>
+    [.logicRor .and .x (q j) t1 (q 7) j, .logicRor .eor .x (q j) (q j) (q j) 63,
+     .logicRor .eor .x (q j) (q j) (q j) 62, .logicRor .eor .x (q j) (q j) (q j) 60,
+     .logicRor .eor .x (q j) (q j) (q j) 56]
 
 /-- Store the planes to the entry at `kp`. -/
 def keyStore : List Instr := (List.range 8).map fun j => .str .x (q j) kp (8 * j)
 
-def keyOne (h : Nat) : List Instr := keyLoad h ++ keyStore
+def keyOne : List Instr := keyLoad ++ keyStore
 
 end VG.Impl.Sm4.AArch64

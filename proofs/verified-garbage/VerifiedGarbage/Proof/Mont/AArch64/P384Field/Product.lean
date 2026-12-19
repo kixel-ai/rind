@@ -62,19 +62,15 @@ theorem mulRow_ok {s : State} {ra : Reg} {pa : Addr} {sa d : Nat} (hp : Ptr s ra
     rw [regsVal_append, e₂, regsVal_append s, regsVal_keep k hl, Nat.mul_add]
     omega_using []
 
-/-- `T = [ra + a] [rb + b]`. -/
-theorem prod_ok {s : State} {ra rb : Reg} {pa pb : Addr} {sa sb a b : Nat} (hpa : Ptr s ra pa sa)
-    (hpb : Ptr s rb pb sb) (ha : a + 48 ≤ sa) (hb : b + 48 ≤ sb) (ha8 : a % 8 = 0) (hb8 : b % 8 = 0)
-    (hra : ra ∉ prodW) (hrb : rb ∉ bs) (hz : s.gpr .x7 = 0) :
-    WP isa (.block (prod ra rb a b)) s fun t =>
-      regsVal t (tl ++ th) = wordsVal s.mem pa a 6 * wordsVal s.mem pb b 6 ∧ Keeps prodW s t := by
-  simp only [prod, List.append_assoc, List.cons_append]
-  rw [WP.block_append_iff]
-  refine WP.mono (loadsR_ok bs hpb (by simpa using hb) hb8 (by decide) hrb) fun s₁ ⟨e₁, k₁, _⟩ => ?_
-  have K₁ : Keeps prodW s s₁ := k₁.mono (by decide)
+/-- `T = [ra + a] bs`. -/
+theorem rows_ok {s : State} {ra : Reg} {pa : Addr} {sa a : Nat} (hpa : Ptr s ra pa sa) (ha : a + 48 ≤ sa)
+    (ha8 : a % 8 = 0) (hra : ra ∉ prodW) (hz : s.gpr .x7 = 0) :
+    WP isa (.block (rows ra a)) s fun t =>
+      regsVal t (tl ++ th) = wordsVal s.mem pa a 6 * regsVal s bs ∧ Keeps prodW s t := by
+  simp only [rows, List.append_assoc, List.cons_append]
   rw [← List.singleton_append, WP.block_append_iff]
-  refine WP.mono (ldR_ok (hpa.of_keeps K₁ hra) (d := a) (by omega_using [ha]) ha8 .x1) fun s₂ ⟨e₂, k₂, _⟩ => ?_
-  have K₂ : Keeps prodW s s₂ := K₁.trans (k₂.mono (by decide))
+  refine WP.mono (ldR_ok hpa (d := a) (by omega_using [ha]) ha8 .x1) fun s₂ ⟨e₂, k₂, _⟩ => ?_
+  have K₂ : Keeps prodW s s₂ := k₂.mono (by decide)
   rw [WP.block_append_iff]
   have z : ∀ {u}, Keeps prodW s u → u.gpr .x7 = 0 := fun k => by rw [k.gpr _ (by decide), hz]
   refine WP.mono (row0_ok (by decide) (z K₂)) fun s₃ ⟨e₃, k₃⟩ => ?_
@@ -98,19 +94,18 @@ theorem prod_ok {s : State} {ra rb : Reg} {pa pb : Addr} {sa sb a b : Nat} (hpa 
   refine WP.mono (mulRow_ok (hpa.of_keeps K₇ hra) (d := a + 40) (by omega_using [ha]) (by omega_using [ha8]) (z K₇)
     [.x17, .x22, .x23, .x11, .x12] (by decide) (by decide) (by decide) (by decide)) fun t ⟨e₈, k₈⟩ => ?_
   refine ⟨?_, K₇.trans (k₈.mono (by decide))⟩
-  have B₂ : regsVal s₂ bs = wordsVal s.mem pb b 6 := by
-    rw [regsVal_keep k₂ (by decide)]; exact e₁
-  have B₃ : regsVal s₃ bs = wordsVal s.mem pb b 6 := (regsVal_keep k₃ (by decide)).trans B₂
-  have B₄ : regsVal s₄ bs = wordsVal s.mem pb b 6 := (regsVal_keep k₄ (by decide)).trans B₃
-  have B₅ : regsVal s₅ bs = wordsVal s.mem pb b 6 := (regsVal_keep k₅ (by decide)).trans B₄
-  have B₆ : regsVal s₆ bs = wordsVal s.mem pb b 6 := (regsVal_keep k₆ (by decide)).trans B₅
-  have B₇ : regsVal s₇ bs = wordsVal s.mem pb b 6 := (regsVal_keep k₇ (by decide)).trans B₆
+  have B₂ : regsVal s₂ bs = regsVal s bs := regsVal_keep k₂ (by decide)
+  have B₃ : regsVal s₃ bs = regsVal s bs := (regsVal_keep k₃ (by decide)).trans B₂
+  have B₄ : regsVal s₄ bs = regsVal s bs := (regsVal_keep k₄ (by decide)).trans B₃
+  have B₅ : regsVal s₅ bs = regsVal s bs := (regsVal_keep k₅ (by decide)).trans B₄
+  have B₆ : regsVal s₆ bs = regsVal s bs := (regsVal_keep k₆ (by decide)).trans B₅
+  have B₇ : regsVal s₇ bs = regsVal s bs := (regsVal_keep k₇ (by decide)).trans B₆
   rw [B₇, K₇.mem] at e₈
   rw [B₆, K₆.mem] at e₇
   rw [B₅, K₅.mem] at e₆
   rw [B₄, K₄.mem] at e₅
   rw [B₃, K₃.mem] at e₄
-  rw [e₂, K₁.mem, show regsVal s₂ ([.x8, .x9, .x10, .x16, .x24] ++ [.x25]) = wordsVal s.mem pb b 6 from B₂] at e₃
+  rw [e₂, show regsVal s₂ ([.x8, .x9, .x10, .x16, .x24] ++ [.x25]) = regsVal s bs from B₂] at e₃
   refine e₈.trans ?_
   rw [show ([.x17, .x22, .x23, .x11, .x12] ++ Reg.x13 :: [.x14, .x15, .x21, .x4, .x5] : List Reg) =
     [.x17, .x22, .x23, .x11] ++ (.x12 :: [.x13, .x14, .x15, .x21, .x4] ++ [.x5]) from rfl, e₇,
@@ -122,10 +117,23 @@ theorem prod_ok {s : State} {ra rb : Reg} {pa pb : Addr} {sa sb a b : Nat} (hpa 
     [.x17] ++ (.x22 :: [.x23, .x11, .x12, .x13, .x14] ++ [.x15]) from rfl, e₄,
     show ([.x17] ++ Reg.x22 :: [.x23, .x11, .x12, .x13, .x14] : List Reg) =
     .x17 :: [.x22, .x23, .x11, .x12, .x13] ++ [.x14] from rfl, e₃]
-  generalize wordsVal s.mem pb b 6 = B
+  generalize regsVal s bs = B
   simp only [wordsVal, List.length_cons, List.length_nil, Nat.add_mul, Nat.mul_assoc, Nat.mul_zero, Nat.zero_add,
     Nat.add_zero, Nat.reduceAdd, Nat.reduceMul, Nat.add_assoc]
   omega_using []
+
+/-- `T = [ra + a] [rb + b]`. -/
+theorem prod_ok {s : State} {ra rb : Reg} {pa pb : Addr} {sa sb a b : Nat} (hpa : Ptr s ra pa sa)
+    (hpb : Ptr s rb pb sb) (ha : a + 48 ≤ sa) (hb : b + 48 ≤ sb) (ha8 : a % 8 = 0) (hb8 : b % 8 = 0)
+    (hra : ra ∉ prodW) (hrb : rb ∉ bs) (hz : s.gpr .x7 = 0) :
+    WP isa (.block (prod ra rb a b)) s fun t =>
+      regsVal t (tl ++ th) = wordsVal s.mem pa a 6 * wordsVal s.mem pb b 6 ∧ Keeps prodW s t := by
+  rw [prod, WP.block_append_iff]
+  refine WP.mono (loadsR_ok bs hpb (by simpa using hb) hb8 (by decide) hrb) fun s₁ ⟨e₁, k₁, _⟩ => ?_
+  have K₁ : Keeps prodW s s₁ := k₁.mono (by decide)
+  refine WP.mono (rows_ok (hpa.of_keeps K₁ hra) ha ha8 hra (by rw [k₁.gpr _ (by decide), hz])) fun t ⟨e, k⟩ =>
+    ⟨?_, K₁.trans k⟩
+  rw [e, K₁.mem, e₁]; rfl
 
 /-! ## The square -/
 
@@ -325,15 +333,10 @@ theorem sqr_end {A X S' x1 D x10 x11 l0 h0 l5 h5 y1 D' y10 c1 c8 c10 : Nat}
   rw [Nat.mod_eq_of_lt, hs]
   omega_using [hs, hAA]
 
-/-- `T = [ra + a]²`. -/
-theorem sqr_ok {s : State} {ra : Reg} {pa : Addr} {sa a : Nat} (hpa : Ptr s ra pa sa) (ha : a + 48 ≤ sa)
-    (ha8 : a % 8 = 0) (hra : ra ∉ bs) (hz : s.gpr .x7 = 0) :
-    WP isa (.block (sqr ra a)) s fun t =>
-      regsVal t (tl ++ th) = wordsVal s.mem pa a 6 * wordsVal s.mem pa a 6 ∧ Keeps prodW s t := by
-  simp only [sqr, List.append_assoc]
-  rw [WP.block_append_iff]
-  refine WP.mono (loadsR_ok bs hpa (by simpa using ha) ha8 (by decide) hra) fun s₁ ⟨e₁, k₁, _⟩ => ?_
-  have z₁ : s₁.gpr .x7 = 0 := by rw [k₁.gpr _ (by decide), hz]
+/-- `T = bs²`. -/
+theorem square_ok {s₁ : State} (z₁ : s₁.gpr .x7 = 0) :
+    WP isa (.block square) s₁ fun t => regsVal t (tl ++ th) = regsVal s₁ bs * regsVal s₁ bs ∧ Keeps prodW s₁ t := by
+  simp only [square, List.append_assoc]
   rw [WP.block_append_iff]
   refine WP.mono (cross_ok z₁) fun s₂ ⟨e₂, k₂⟩ => ?_
   have z₂ : s₂.gpr .x7 = 0 := by rw [k₂.gpr _ (by decide), z₁]
@@ -357,13 +360,13 @@ theorem sqr_ok {s : State} {ra : Reg} {pa : Addr} {sa a : Nat} (hpa : Ptr s ra p
   rw [← List.singleton_append, WP.block_append_iff]
   refine WP.mono (mulh_ok s₁₀ true .x2 .x25 .x25) fun s₁₁ ⟨e₁₁, k₁₁, c₁₁⟩ => ?_
   refine WP.mono (adc_ok s₁₁ .x6 .x6 .x2) fun t ⟨e₁₂, k₁₂, _⟩ => ?_
-  have K₂ : Keeps prodW s s₂ := (k₁.mono (by decide)).trans (k₂.mono (by decide))
-  have K₃ : Keeps prodW s s₃ := K₂.trans (k₃.mono (by decide))
-  have K₄ : Keeps prodW s s₄ := K₃.trans (k₄.mono (by decide))
-  have K₆ : Keeps prodW s s₆ := K₄.trans ((k₅.mono (by decide)).trans (k₆.mono (by decide)))
-  have K₈ : Keeps prodW s s₈ := K₆.trans ((k₇.mono (by decide)).trans (k₈.mono (by decide)))
-  have K₁₀ : Keeps prodW s s₁₀ := K₈.trans ((k₉.mono (by decide)).trans (k₁₀.mono (by decide)))
-  have K : Keeps prodW s t := K₁₀.trans ((k₁₁.mono (by decide)).trans (k₁₂.mono (by decide)))
+  have K₂ : Keeps prodW s₁ s₂ := k₂.mono (by decide)
+  have K₃ : Keeps prodW s₁ s₃ := K₂.trans (k₃.mono (by decide))
+  have K₄ : Keeps prodW s₁ s₄ := K₃.trans (k₄.mono (by decide))
+  have K₆ : Keeps prodW s₁ s₆ := K₄.trans ((k₅.mono (by decide)).trans (k₆.mono (by decide)))
+  have K₈ : Keeps prodW s₁ s₈ := K₆.trans ((k₇.mono (by decide)).trans (k₈.mono (by decide)))
+  have K₁₀ : Keeps prodW s₁ s₁₀ := K₈.trans ((k₉.mono (by decide)).trans (k₁₀.mono (by decide)))
+  have K : Keeps prodW s₁ t := K₁₀.trans ((k₁₁.mono (by decide)).trans (k₁₂.mono (by decide)))
   refine ⟨?_, K⟩
   have J₂ : Keeps ([.x2, .x6, .x17] ++ crossRegs) s₁ s₂ := k₂.mono (by decide)
   have J₃ := J₂.trans (k₃.mono (by decide))
@@ -375,8 +378,8 @@ theorem sqr_ok {s : State} {ra : Reg} {pa : Addr} {sa a : Nat} (hpa : Ptr s ra p
   have J₁₀ := J₈.trans ((k₉.mono (by decide)).trans (k₁₀.mono (by decide)))
   -- The values.
   have hlt := regsVal_lt s₁ bs
-  rw [e₁] at hlt
-  have hA := (e₁ : regsVal s₁ bs = wordsVal s.mem pa a 6).symm
+  obtain ⟨A, hA⟩ : ∃ A, A = regsVal s₁ bs := ⟨_, rfl⟩
+  rw [← hA] at hlt ⊢
   simp only [regsVal, Nat.mul_zero, Nat.add_zero] at hA
   obtain ⟨X, hX⟩ : ∃ X, X = regsVal s₂ crossRegs := ⟨_, rfl⟩
   rw [← hX] at e₂ e₃
@@ -436,5 +439,15 @@ theorem sqr_ok {s : State} {ra : Reg} {pa : Addr} {sa a : Nat} (hpa : Ptr s ra p
   rw [h0, h5]
   refine Eq.trans ?_ hsq
   simp only [Nat.mul_add, ← Nat.mul_assoc, Nat.reduceMul, Nat.reducePow, Nat.add_assoc]
+
+/-- `T = [ra + a]²`. -/
+theorem sqr_ok {s : State} {ra : Reg} {pa : Addr} {sa a : Nat} (hpa : Ptr s ra pa sa) (ha : a + 48 ≤ sa)
+    (ha8 : a % 8 = 0) (hra : ra ∉ bs) (hz : s.gpr .x7 = 0) :
+    WP isa (.block (sqr ra a)) s fun t =>
+      regsVal t (tl ++ th) = wordsVal s.mem pa a 6 * wordsVal s.mem pa a 6 ∧ Keeps prodW s t := by
+  rw [sqr, WP.block_append_iff]
+  refine WP.mono (loadsR_ok bs hpa (by simpa using ha) ha8 (by decide) hra) fun s₁ ⟨e₁, k₁, _⟩ => ?_
+  refine WP.mono (square_ok (by rw [k₁.gpr _ (by decide), hz])) fun t ⟨e, k⟩ => ⟨?_, (k₁.mono (by decide)).trans k⟩
+  rw [e, e₁]; rfl
 
 end VG.Proof.Mont.AArch64.P384Field

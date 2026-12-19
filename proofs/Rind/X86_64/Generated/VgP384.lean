@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result
 namespace rind.x86_64
 
 -- rind.vg.x86_64.vg_ec_p384_public_key
--- rind.vg.x86_64.vg_ec_p384_public_key_adx
+-- rind.vg.x86_64.vg_ec_p384_public_key_avx2
 def vg_p384_public_key_post : (VG.Spec.EcKey.P384.inst.publicKeySig).Post 64 :=
   fun out d _scratch m m' r =>
     VG.Spec.EcKey.Instance.publicKeyContract.match_1 VG.Spec.EcKey.P384.inst (fun _x => Prop)
@@ -31,7 +31,7 @@ axiom vg_p384_public_key_ffi (self : low.x86_64.p384_vg.MulBase) (d : Std.Array 
         VG.Spec.EcKey.bytesAt m' o (2 * VG.Spec.EcKey.P384.inst.curve.len + 1) = out.val.map (·.bv) ∧
         r = (if v = 1 then some out else none) ∧ vg_p384_public_key_post o k tmp m m' v ⦄
 
--- rind.vg.x86_64.vg_ecdsa_p384_verify_adx
+-- rind.vg.x86_64.vg_ecdsa_p384_verify_avx2
 def vg_p384_verify_post : (VG.Spec.Ecdsa.P384.inst.verifyHashSig).Post 64 :=
   fun pk digest digestLen sig _scratch m _m' r =>
     r =

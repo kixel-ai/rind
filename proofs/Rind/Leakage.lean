@@ -1,0 +1,108 @@
+module
+public import Rind.Spec
+public import Rind.MemoryBytes
+public import VerifiedGarbage.TCB.Artifact
+public import Rind.Sha3
+@[expose] public section
+
+/-! # Assembly leakage contracts
+
+Only the input domain and the public observations belong to a constant-time
+statement. Use the ISA's ABI rules for argument placement and separation
+without importing functional postconditions from the routine registration.
+-/
+
+namespace rind.leakage
+open VG
+
+structure Inputs (M : ISA) where
+  pre : M.State → Prop
+  pub : M.State → M.State → Prop
+
+def inputs {M : ISA} (A : Abi M) (stack : Nat) (sig : Sig)
+    (pre : Curry (sig.words A.ptrBits) (Mem → Prop) := Curry.const (fun _ => True) _)
+    (leak : Option (Curry (sig.words A.ptrBits) (Mem → List Nat)) := none)
+    (writeArgs := true) : Inputs M :=
+  let c := sig.contract A pre (Curry.const (fun _ _ _ => True) _) writeArgs stack leak
+  ⟨c.pre, c.pub⟩
+
+abbrev bytes := rind.memoryBytes
+
+def aesContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack { params := [("schedule", .array false .u8 240), ("rounds", .int .usize true),
+    ("ctr", .array true .u8 16), ("data", .slice true (.array .u8 16) "n"),
+    ("scratch", .array true .u64 272)] }
+    (fun _ r _ _ _ _ _ => r.toNat = 10 ∨ r.toNat = 12 ∨ r.toNat = 14)
+    (some fun _ _ ctr _ _ _ m => ((bytes m ctr 16).drop 12).map (·.toNat)) false
+
+def exchangeContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack { params := [("out", .array true .u8 32), ("d", .array false .u8 32),
+    ("peer", .array false .u8 65), ("scratch", .array true .u64 1024)], ret := some .u32 }
+    (leak := some fun _ _ peer _ m => (bytes m peer 65).map (·.toNat))
+
+/-- FIPS 203 Algorithm 13 releases the first half of G(d ‖ k) as ρ. -/
+def keyGenContract {M : ISA} (A : Abi M) (stack : Nat)
+    (hash := spec.sha3_512) : Inputs M :=
+  inputs A stack { params := [("seed", .array false .u8 64), ("ek", .array true .u8 1184),
+    ("dk", .array true .u8 2400), ("scratch", .array true .u64 4096)], ret := some .u32 }
+    (leak := some fun seed _ _ _ m => ((hash (bytes m seed 32 ++ [3])).take 32).map (·.toNat))
+
+def encapsContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack { params := [("ek", .array false .u8 1184), ("m", .array false .u8 32),
+    ("key", .array true .u8 32), ("ct", .array true .u8 1088),
+    ("scratch", .array true .u64 4096)], ret := some .u32 }
+    (leak := some fun ek _ _ _ _ m => (((bytes m ek 1184).drop 1152).take 32).map (·.toNat))
+
+def encapsHContract {M : ISA} (A : Abi M) (stack : Nat)
+    (hash := spec.sha3_256) : Inputs M :=
+  inputs A stack { params := [("ek", .array false .u8 1184), ("h", .array false .u8 32),
+    ("m", .array false .u8 32), ("key", .array true .u8 32), ("ct", .array true .u8 1088),
+    ("scratch", .array true .u64 4096)], ret := some .u32 }
+    (fun ek h _ _ _ _ m => bytes m h 32 = hash (bytes m ek 1184))
+    (some fun ek _ _ _ _ _ m => (((bytes m ek 1184).drop 1152).take 32).map (·.toNat))
+
+def decapsContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack { params := [("dk", .array false .u8 2400), ("ct", .array false .u8 1088),
+    ("key", .array true .u8 32), ("scratch", .array true .u64 4096)], ret := some .u32 }
+    (leak := some fun dk _ _ _ m => (((bytes m dk 2400).drop 2304).take 32).map (·.toNat))
+
+def sealSig : Sig where
+  params := [("key", .array false .u8 32), ("nonce", .array false .u8 12),
+    ("aad", .slice false .u8 "aad_len"), ("data", .slice true .u8 "len"),
+    ("tag", .array true .u8 16)]
+
+def sealContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack sealSig
+
+def openSig : Sig where
+  params := [("key", .array false .u8 32), ("nonce", .array false .u8 12),
+    ("aad", .slice false .u8 "aad_len"), ("data", .slice true .u8 "len"),
+    ("tag", .array false .u8 16)]
+  ret := some .u32
+
+def openLeak (pb : Nat) : Curry (openSig.words pb) (Mem → List Nat) :=
+  fun key nonce aad al data len tag m =>
+    [if (spec.chacha20poly1305.open (bytes m key 32) (bytes m nonce 12) (bytes m aad al.toNat)
+        (bytes m data len.toNat) (bytes m tag 16)).2 then 1 else 0]
+
+def openZeroContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack openSig (leak := some (openLeak A.ptrBits))
+
+def chacha20InitSig : Sig where
+  params := [("state", .array true .u64 96), ("key", .array false .u8 32),
+    ("nonce", .array false .u8 16)]
+
+def chacha20InitContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack chacha20InitSig (writeArgs := false)
+
+def chacha20ApplySig : Sig where
+  params := [("state", .array true .u64 96), ("data", .slice true .u8 "len")]
+  ret := some .u32
+
+/-- The streaming state stores the count of keystream bytes left at offset 128;
+`Rind.VgLeakage` checks this against VG's contract. -/
+def chacha20ApplyContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack chacha20ApplySig
+    (leak := some fun state _ _ m => [(m.readW (state + 128) 64).toNat]) (writeArgs := true)
+
+end rind.leakage

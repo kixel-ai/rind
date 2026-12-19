@@ -371,7 +371,7 @@ theorem fl_le : fl s ≤ L s := gl_le hp (k0_le s)
 
 /-- `work` in `r11`, no first slice yet, and `ZF` if there is no slice. -/
 theorem splitT1_ok {st : State} (h : Base s (AL s) 0 st) :
-    WP isa (.block [.mov .r11 (.mem (at_ .rsp 48)), .mov32 .r10 (imm 0), .mov .rax (.mem (at_ .r11 gLeft)),
+    WP isa (.block [.mov .r11 (.mem (at_ .rsp 48)), .alu32 .xor .r10 (.reg .r10), .mov .rax (.mem (at_ .r11 gLeft)),
       .alu .test .rax (.reg .rax)]) st fun st' =>
       st'.gpr .r11 = W s ∧ st'.gpr .r10 = 0 ∧ st'.zf = some (decide (Cnt s = 0)) ∧
       (∀ r, r ≠ .rax → r ≠ .r10 → r ≠ .r11 → st'.gpr r = st.gpr r) ∧ st'.mem = st.mem ∧ st'.rd = st.rd ∧
@@ -386,7 +386,7 @@ theorem splitT1_ok {st : State} (h : Base s (AL s) 0 st) :
   refine ⟨_, by simp only [gLeft]; xrun [a₅, e₅, r₈, hleft], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [gpr_setReg, gpr_arithFlags]
   · simp [gpr_setReg, gpr_arithFlags, imm]
-  · simp only [zf_arithFlags, gpr_setReg, ite_true, hz]
+  · simp only [zf_arithFlags, gpr_setReg, gpr_arithFlags, ite_true, hz]
   · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
   all_goals simp [mem_arithFlags, mem_setReg, rd_arithFlags, rd_setReg, wr_arithFlags, wr_setReg]
 
@@ -461,7 +461,7 @@ def G1 (s st : State) : Prop :=
 def G2 (s st : State) : Prop := E2 s st ∧ st.gpr .r11 = W s ∧ st.gpr .r10 = BitVec.ofNat 64 (fl s)
 
 theorem w_splitT1 {st : State} (h : E2 s st) :
-    WP isa (.block [.mov .r11 (.mem (at_ .rsp 48)), .mov32 .r10 (imm 0), .mov .rax (.mem (at_ .r11 gLeft)),
+    WP isa (.block [.mov .r11 (.mem (at_ .rsp 48)), .alu32 .xor .r10 (.reg .r10), .mov .rax (.mem (at_ .r11 gLeft)),
       .alu .test .rax (.reg .rax)]) st (G1 s) := by
   obtain ⟨B, di, si, dx, cx⟩ := h
   refine WP.mono_mx (by decide) (splitT1_ok hp B) fun s₁ ⟨r11₁, r10₁, zf₁, g₁, m₁, rd₁, wr₁⟩ mxw => ?_
@@ -684,7 +684,7 @@ theorem splitEntry_ok {st : State} (h : Base s (AL s) 0 st) (h11 : st.gpr .r11 =
       (List.mem_singleton_self _) _ (cs 112 (by decide) (by decide))
   refine ⟨by simp [gpr_setReg, gpr_arithFlags], by simp [gpr_setReg, gpr_arithFlags],
     by simp [gpr_setReg, gpr_arithFlags], by simp [gpr_setReg, gpr_arithFlags, imm],
-    by simp [gpr_setReg, gpr_arithFlags, imm], by simp only [zf_arithFlags, gpr_setReg, ite_true, hz, reduceCtorEq,
+    by simp [gpr_setReg, gpr_arithFlags, imm], by simp only [zf_arithFlags, gpr_setReg, gpr_arithFlags, ite_true, hz, reduceCtorEq,
       ↓reduceIte], by simp [gpr_setReg, gpr_arithFlags, h11], fun r hr => ?_,
     ⟨⟨?_, fun r hr => ?_, by simp [rd_arithFlags, rd_setReg, h.rd], by simp [wr_arithFlags, wr_setReg, h.wr], ?_, ?_,
       h.mx⟩,
@@ -954,11 +954,11 @@ theorem splitArgs_ok {st : State} (h : SPBase s st) :
     xrun [a₅, e₅, r₂, r₃, r₄, r₅, r₆, r₁₃, r₁₄, r₁₅, r₁₆, n₀, n₁, n₂, n₃, B.kept.aad,
       B.kept.alen, B.kept.tag, B.kept.len, B.kept.dst], ?_⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals try (simp [gpr_setReg]; done)
+  all_goals try (simp [gpr_setReg, gpr_arithFlags]; done)
   · intro r hr
     simp only [calleeSaved, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [gpr_setReg]
-  all_goals simp [mem_setReg, rd_setReg, wr_setReg]
+    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [gpr_setReg, gpr_arithFlags]
+  all_goals simp [mem_setReg, mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags]
 
 end
 
@@ -1461,7 +1461,7 @@ theorem ldW88_ok {s : State} (hr : InRegions (s.rd ++ s.wr) (s.gpr .rsp + BitVec
   all_goals simp [mem_setReg, rd_setReg, wr_setReg]
 
 theorem splitT1_check : ∃ hc, (taint.check (Taint.ofRegs [.r11, .rsp])
-    (.block [.mov32 .r10 (imm 0), .mov .rax (.mem (at_ .r11 gLeft)), .alu .test .rax (.reg .rax)]) hc).isSome =
+    (.block [.alu32 .xor .r10 (.reg .r10), .mov .rax (.mem (at_ .r11 gLeft)), .alu .test .rax (.reg .rax)]) hc).isSome =
       true := ⟨_, by simp only [gLeft]; taint_decide⟩
 
 theorem quickT_check : ∃ hc, (taint.check (Taint.ofRegs [.r11, .rsp])
@@ -1472,7 +1472,7 @@ theorem splitT2_check :
   ⟨_, by taint_decide⟩
 
 theorem selT3_check : ∃ hc, (taint.check (Taint.ofRegs [.r11])
-    (.block [.mov .rax (.mem (at_ .r11 gLen)), .shift .shr .rax 4, .shift .shl .rax 4, .mov32 .r8 (imm 0),
+    (.block [.mov .rax (.mem (at_ .r11 gLen)), .shift .shr .rax 4, .shift .shl .rax 4, .alu32 .xor .r8 (.reg .r8),
       .alu .cmp .r10 (.reg .rax), .cmov .b .r10 (.reg .r8)]) hc).isSome = true :=
   ⟨_, by simp only [gLen, imm]; taint_decide⟩
 
@@ -1604,7 +1604,7 @@ theorem selLast_eq2 {ts : Nat} {υ₁ υ₂ : State} (H₁ : G2 s₀ υ₁) (H�
   have w₁ : υ₁.gpr .r11 = W s₀ := H₁.2.1
   have w₂ : υ₂.gpr .r11 = W s₀ := by rw [H₂.2.1, pb.w]
   refine rel_block_split (l₁ := [.mov .rax (.mem (at_ .r11 gLen)), .shift .shr .rax 4, .shift .shl .rax 4,
-      .mov32 .r8 (imm 0), .alu .cmp .r10 (.reg .rax), .cmov .b .r10 (.reg .r8)])
+      .alu32 .xor .r8 (.reg .r8), .alu .cmp .r10 (.reg .rax), .cmov .b .r10 (.reg .r8)])
     (l₂ := [.alu .cmp .r10 (imm ts)]) (RelCT.seq (R := fun _ _ => True) ?_ (rel_cmpImm .r10 ts))
   exact ChaCha20Poly1305.X86_64.Gather.rel_regs [.r11] (by simp [w₁, w₂]) selT3_check
 

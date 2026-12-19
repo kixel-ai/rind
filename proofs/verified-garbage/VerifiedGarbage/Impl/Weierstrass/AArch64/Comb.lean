@@ -83,17 +83,27 @@ def negY (M : Mod) (neg z y bits : Nat) : List Instr :=
 /-- `[o] = [a]`, a point. -/
 def copyPt (n : Nat) (o a : Pt) : List Instr := copy n o.x a.x ++ copy n o.y a.y ++ copy n o.z a.z
 
-/-- `o = p + q` by Algorithm 4 (`rcb3`): inline, or for `fn = some (name, bAt)`
-a call of the function `name`, whose code is Algorithm 4 reading `b` (and
-`a`, which it does not read) at `bAt`, where the caller keeps `b` (the
-number at `S.b3`). `x30`, which the call changes, is kept in lane 0 of
-`v29`: the function writes no vector register, and the memory it changes is
+/-- A function of complete additions: its name, where it reads `b`, and the function that its
+products of four words are calls of, if any. -/
+structure AddFn where
+  name : String
+  bAt : Nat
+  mul : Option String := none
+
+/-- The code of the function `f`: Algorithm 4 reading `b` (and `a`, which it does not read) at
+`f.bAt`. -/
+def AddFn.code (f : AddFn) (M : Mod) (S : RcbSlots) (p q o : Pt) : Prog isa :=
+  fprogL f.mul M (rcb3 { S with a := f.bAt, b3 := f.bAt } p q o) .v31
+
+/-- `o = p + q` by Algorithm 4 (`rcb3`): inline, or a call of the function, where the caller
+keeps `b` (the number at `S.b3`) at `bAt`. `x30`, which the call changes, is kept in lane 0 of
+`v29`, which the function does not write, and the memory it changes is
 the inline code's. -/
-def addP (M : Mod) (S : RcbSlots) (p q o : Pt) : Option (String × Nat) → Prog isa
+def addP (M : Mod) (S : RcbSlots) (p q o : Pt) : Option AddFn → Prog isa
   | none => fprogB M (rcb3 S p q o)
-  | some (name, bAt) =>
+  | some f =>
     .seq (.block [.vop (.ins .d2 .v29 0 .x30)]) <|
-    .seq (.call name (fprogB M (rcb3 { S with a := bAt, b3 := bAt } p q o)))
+    .seq (.call f.name (f.code M S p q o))
       (.block [.umov .x .x30 .v29 0])
 
 end VG.Impl.Weierstrass.AArch64

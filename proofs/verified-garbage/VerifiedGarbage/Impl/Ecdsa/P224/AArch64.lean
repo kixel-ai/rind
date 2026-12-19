@@ -20,8 +20,9 @@ def p224 : Cfg := ⟨4, Spec.P224.curve, Impl.P224.p224Comb7, Impl.P224.p224Comb
 public keys call. -/
 def combP224 : Prog isa := p224.combP
 
-/-- `[k]G`, by a call of `vg_p224_comb`: `x30` kept in `x14`, which the comb does not write. -/
-def gMulP224 : Prog isa := combCall "vg_p224_comb" (.gpr .x14) combP224
+/-- `[k]G`, by a call of `vg_p224_comb`: `x30` kept in lane 1 of `v29`, whose lane 0 its
+additions' calls write. -/
+def gMulP224 : Prog isa := combCall "vg_p224_comb" (.lane .v29) combP224
 
 /-- `vg_ecdsa_p224_sign`. -/
 def signP224 : Prog isa := p224.signWith gMulP224

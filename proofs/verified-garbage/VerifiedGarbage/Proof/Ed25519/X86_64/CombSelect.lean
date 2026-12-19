@@ -156,7 +156,7 @@ tactic_template "erun" : tactic => `(tactic| (
                        apply WP.of_runBlock
                        set_option linter.unusedSimpArgs false in
                        simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
-                         execShift, execMul, State.setReg32, State.load8, State.ea, Option.bind_some,
+                         ↓RegUpd.execAlu32_xor_self, execShift, execMul, State.setReg32, State.load8, State.ea, Option.bind_some,
                          Option.map_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags,
                          RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags, RegUpd.cf_arithFlags,
                          RegUpd.mem_setReg, RegUpd.rd_setReg, RegUpd.wr_setReg, RegUpd.mem_setFlags,
@@ -169,7 +169,7 @@ tactic_template "erun" " [" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(
                        apply WP.of_runBlock
                        set_option linter.unusedSimpArgs false in
                        simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
-                         execShift, execMul, State.setReg32, State.load8, State.ea, Option.bind_some,
+                         ↓RegUpd.execAlu32_xor_self, execShift, execMul, State.setReg32, State.load8, State.ea, Option.bind_some,
                          Option.map_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags,
                          RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags, RegUpd.cf_arithFlags,
                          RegUpd.mem_setReg, RegUpd.rd_setReg, RegUpd.wr_setReg, RegUpd.mem_setFlags,

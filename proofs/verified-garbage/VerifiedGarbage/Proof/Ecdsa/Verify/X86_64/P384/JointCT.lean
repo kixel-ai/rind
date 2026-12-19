@@ -102,15 +102,16 @@ def TblHeldG (s : State) (wr : List Region) : Prop :=
   (s.syms "VG_P384_GTAB").toNat + 8 * p384GW.length ≤ 2 ^ 64 ∧
   ∀ r ∈ wr, Region.Disjoint ⟨s.syms "VG_P384_GTAB", 8 * p384GW.length⟩ r
 
-/-- `p384GW` has `256 · 12` words. -/
-theorem p384GW_length : p384GW.length = 3072 :=
+/-- `p384GW` has `128 · 12` words, the odd multiples'. -/
+theorem p384GW_length : p384GW.length = 1536 :=
   (Proof.Weierstrass.tcombWords_length (n := p384v.n) (R := p384v.R) (p := p384v.C.p)
-    (H := 256) (tbl := Impl.P384.p384G9) Proof.P384.p384G9_length Proof.P384.p384G9_rows).trans rfl
+    (J := 1) (tbl := VG.Impl.Weierstrass.oddRows Impl.P384.p384G9) rfl
+    (Proof.Weierstrass.oddRows_rows Proof.P384.p384G9_length Proof.P384.p384G9_rows (by decide))).trans rfl
 
-/-- The table's region, `8 · 3072` bytes at the static's address (see
+/-- The table's region, `8 · 1536` bytes at the static's address (see
 `p384_constRegions`). -/
 theorem p384G_constRegions (f : String → BitVec 64) :
-    Abi.constRegions f [("VG_P384_GTAB", p384GW)] = [⟨f "VG_P384_GTAB", 24576⟩] := by
+    Abi.constRegions f [("VG_P384_GTAB", p384GW)] = [⟨f "VG_P384_GTAB", 12288⟩] := by
   rw [Proof.Ecdsa.X86_64.constRegions_single, p384GW_length]
 
 /-- The memory of the contract's witness: the table at `0x100000`
@@ -164,7 +165,7 @@ def satState : State where
   sf := none
   of := none
   mem := satMemG
-  rd := [⟨0x1000, 97⟩, ⟨0x2000, 48⟩, ⟨0x3000, 96⟩, ⟨0x100000, 24576⟩]
+  rd := [⟨0x1000, 97⟩, ⟨0x2000, 48⟩, ⟨0x3000, 96⟩, ⟨0x100000, 12288⟩]
   wr := [⟨0x8000, 8192⟩]
   syms _ := 0x100000
 
@@ -261,12 +262,12 @@ compared by unfolding (which would evaluate the order's bits). -/
 
 theorem p384v_ok (hI : InvSounds) : CfgOk p384v := cfgOk_gtab (cfgOk_pubVerify (p384_ok hI) true) _
 
-theorem p384vx_ok (hI : InvSounds) : CfgOk p384vx := cfgOk_gtab (cfgOk_pubVerify (p384x_ok hI) true) _
+theorem p384vx_ok (hI : InvSounds) : CfgOk p384vx := cfgOk_gtab (cfgOk_pubVerify (p384x_ok hI) true) _ true
 
 theorem pre_of {s : State} (h : verifyX86_64.pre s) : VPre p384v s := by
   obtain ⟨h1, h2, h3, h4, h5, -, h7, held, fit, hdw⟩ := h
   refine ⟨by rw [h1, p384v_combConsts, show p384v.C.len = 48 from rfl]; simp only [Abi.constRegions_cons,
-    Abi.constRegions_nil, List.cons_append, List.nil_append], h2, h3, h4, h5, h7, ?_⟩
+    Abi.constRegions_nil, List.cons_append, List.nil_append], (by rw [h2]; simp), h3, h4, h5, h7, ?_⟩
   rw [TblsHeld, p384v_combConsts, Abi.constRegions_cons, Abi.constRegions_nil, Sig.forall_mem_const_single]
   refine ⟨fun c hc => ?_, fit, fun r hr => hdw r ?_⟩
   · simp only [List.mem_singleton] at hc; subst hc; exact held
@@ -277,7 +278,7 @@ theorem pre_of {s : State} (h : verifyX86_64.pre s) : VPre p384v s := by
 theorem pre_of_x {s : State} (h : verifyX86_64.pre s) : VPre p384vx s := by
   obtain ⟨h1, h2, h3, h4, h5, -, h7, held, fit, hdw⟩ := h
   refine ⟨by rw [h1, p384vx_combConsts, show p384vx.C.len = 48 from rfl]; simp only [Abi.constRegions_cons,
-    Abi.constRegions_nil, List.cons_append, List.nil_append], h2, h3, h4, h5, h7, ?_⟩
+    Abi.constRegions_nil, List.cons_append, List.nil_append], (by rw [h2]; simp), h3, h4, h5, h7, ?_⟩
   rw [TblsHeld, p384vx_combConsts, Abi.constRegions_cons, Abi.constRegions_nil, Sig.forall_mem_const_single]
   refine ⟨fun c hc => ?_, fit, fun r hr => hdw r ?_⟩
   · simp only [List.mem_singleton] at hc; subst hc; exact held
@@ -339,43 +340,24 @@ include hL hT hI hO
 
 theorem jointVerify_p384_public_ct :
     ConstantTime isa (VPre p384v) (JointPublic p384v p384GTab)
-      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerify p384v publicJointF (jointDouble publicJointF.K)).inline := by
+      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerify p384v publicJointF (jointDouble publicJointF.K)
+        (flat := true)).inline := by
   have hc := p384v_ok hI
   refine jointVerify_ct_of_points hc joint_before_ct ?_ joint_after_ct
   intro s₀ t₀ ps pt pub
-  exact jointPoints_relCT hc.toBaseCfgOk hL (hc.jdbl hL) (.ofGTab rfl hT (by decide) (by decide) rfl) rfl (by decide +kernel)
+  exact jointPoints_relCT hc.toBaseCfgOk hL (hc.jdbl hL) (.ofGTab rfl hT (by decide) (by decide) rfl rfl rfl) rfl (by decide +kernel)
     joint_add_layout joint_init_layout joint_prep_layout (joint_doubler hc hL) joint_mul_checks
     (fun _ => ⟨hO,by decide,hc.am3⟩) ps pt pub
-
-theorem jointVerify_p384_adx_public_ct :
-    ConstantTime isa (VPre p384vx) (JointPublic p384vx p384GTab)
-      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerify p384vx publicJointAdxF
-        (jointDoubleAdx publicJointAdxF.K)).inline := by
-  have hc := p384vx_ok hI
-  refine jointVerify_ct_of_points hc joint_adx_before_ct ?_ joint_adx_after_ct
-  intro s₀ t₀ ps pt pub
-  exact jointPoints_relCT hc.toBaseCfgOk hL (hc.jdbl hL) (.ofGTab rfl hT (by decide) (by decide) rfl) rfl (by decide +kernel)
-    joint_adx_add_layout joint_adx_init_layout joint_adx_prep_layout (joint_adx_doubler hc hL)
-    joint_adx_mul_checks (fun _ => ⟨hO,by decide,hc.am3⟩) ps pt pub
 
 theorem jointVerify_ct :
     ConstantTime isa
       (Proof.Ecdsa.verifyContract Spec.Ecdsa.P384.inst (X86_64.abi.withConsts p384v.combConsts)).pre
       (Proof.Ecdsa.verifyContract Spec.Ecdsa.P384.inst (X86_64.abi.withConsts p384v.combConsts)).pub
-      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerify p384v publicJointF (jointDouble publicJointF.K)).inline := by
+      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerify p384v publicJointF (jointDouble publicJointF.K)
+        (flat := true)).inline := by
   intro s₁ s₂ t₁ t₂ s₁' s₂' pre₁ pre₂ pub e₁ e₂
   exact jointVerify_p384_public_ct hL hT hI hO _ _ _ _ _ _ (pre_of (implies.pre _ pre₁))
     (pre_of (implies.pre _ pre₂)) (jointPublic_of_spec pub) e₁ e₂
-
-theorem jointVerify_adx_ct :
-    ConstantTime isa
-      (Proof.Ecdsa.verifyContract Spec.Ecdsa.P384.inst (X86_64.abi.withConsts p384v.combConsts)).pre
-      (Proof.Ecdsa.verifyContract Spec.Ecdsa.P384.inst (X86_64.abi.withConsts p384v.combConsts)).pub
-      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerify p384vx publicJointAdxF (jointDoubleAdx publicJointAdxF.K)).inline := by
-  intro s₁ s₂ t₁ t₂ s₁' s₂' pre₁ pre₂ pub e₁ e₂
-  exact jointVerify_p384_adx_public_ct hL hT hI hO _ _ _ _ _ _
-    (pre_of_x (implies.pre _ pre₁)) (pre_of_x (implies.pre _ pre₂))
-    (show JointPublic p384vx p384GTab s₁ s₂ from { jointPublic_of_spec pub with }) e₁ e₂
 
 end
 end VG.Proof.Ecdsa.Verify.X86_64.P384

@@ -88,7 +88,7 @@ theorem generalRow_ok {s : State} {B : Addr} {Z e eb w : Nat} (hs : Scr s B Z)
       Outside B e (8 * w) s.mem t.mem ∧ t.gpr .r14 = BitVec.ofNat 64 w ∧
       Keep [.rsi, .rax, .r11, .r12, .r13, .r15, .rcx, .r14, .rbx] s t := by
   unfold AdxSquareWide.generalRow
-  have init : WP isa (.block [.mov32 .rcx (.imm 0), .mov32 .r14 (.imm 0)]) s fun t =>
+  have init : WP isa (.block [.alu32 .xor .rcx (.reg .rcx), .alu32 .xor .r14 (.reg .r14)]) s fun t =>
       t.gpr .rcx = 0 ∧ t.gpr .r14 = 0 ∧ t.mem = s.mem ∧ Keep [.rcx, .r14] s t := by
     refine WP.mono (WP.keep [.rcx, .r14] (Q := fun t => t.gpr .rcx = 0 ∧
       t.gpr .r14 = 0 ∧ t.mem = s.mem) ?_ rfl) fun t ⟨h, k⟩ => ⟨h.1, h.2.1, h.2.2, k⟩

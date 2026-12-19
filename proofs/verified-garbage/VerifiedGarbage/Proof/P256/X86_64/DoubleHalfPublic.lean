@@ -29,7 +29,7 @@ theorem doubleHalfPublic_fields_ok {M : Mod} {base : Addr} {size : Nat} {Sl : Na
       Inv M base size Spec.P256.p Sl ([p.x,p.y,p.z]++V) (doubleHalfEnv S p E) t := by
   rw [doubleHalfPublic]
   split
-  · exact doubleHalfForward_fields_ok hn hL hm hSl hI hV
+  · exact doubleHalfForward_fields_ok hn (by assumption) hL hm hSl hI hV
   · apply WP.seq
     refine WP.mono (ForwardField.programB_ok hL hm _ hI (doubleHalf_before_slots hSl)
       (readsOk_mono (doubleHalf_before_reads S p) hV))

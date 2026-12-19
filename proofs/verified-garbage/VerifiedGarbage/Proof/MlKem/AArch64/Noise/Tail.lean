@@ -27,12 +27,12 @@ open VG.Proof.Sha3.AArch64 (wp_ldr)
 open VG.Proof.MlKem.AArch64 (wp_vop wp_strq)
 
 /-- Duplicate one seed word into the two interleaved sponge states. -/
-theorem seedWord_ok {s : State} {p a : Addr} {sb j : Nat} (hj : j < 4)
+theorem seedWord_ok {s : State} {p a : Addr} {rb : Reg} {sb j : Nat} (hj : j < 4)
     (hoff : sb + 8*j < 32768) (halign : (sb + 8*j) % 8 = 0)
-    (hp : s.gpr .x19 = p) (ha : s.gpr .x28 + BitVec.ofNat 64 (sb+8*j) = a)
+    (hp : s.gpr .x19 = p) (ha : s.gpr rb + BitVec.ofNat 64 (sb+8*j) = a)
     (hin : InRegions (s.rd++s.wr) a 8)
     (hw : InRegions s.wr (wordAddr p j) 16) :
-    WP isa (.block ([.ldr .x .x6 .x28 (sb+8*j), .vop (.dup .d2 .v0 .x6),
+    WP isa (.block ([.ldr .x .x6 rb (sb+8*j), .vop (.dup .d2 .v0 .x6),
       .strq .v0 .x19 (16*j)] : List Instr)) s fun t => RegKeep [.x6] s t ∧
       t.mem = s.mem.write (wordAddr p j) 16 (ofVDwords (s.mem.readW a 64) (s.mem.readW a 64)) := by
   refine wp_ldr ⟨halign,hoff⟩ ha hin fun s1 h1 => ?_
@@ -53,14 +53,14 @@ namespace VG.Proof.MlKem.AArch64.Noise
 open VG VG.AArch64
 open VG.Proof.Sha3.AArch64.Neon
 
-theorem seedWords_ok {s : State} {p a : Addr} {sb : Nat}
+theorem seedWords_ok {s : State} {p a : Addr} {rb : Reg} {sb : Nat} (hrb : rb ∉ [Reg.x6])
     (hoff : sb + 32 ≤ 32768) (halign : sb % 8 = 0)
-    (hp : s.gpr .x19 = p) (ha : s.gpr .x28 + BitVec.ofNat 64 sb = a)
+    (hp : s.gpr .x19 = p) (ha : s.gpr rb + BitVec.ofNat 64 sb = a)
     (hin : ∀ j < 4, InRegions (s.rd++s.wr) (a+BitVec.ofNat 64 (8*j)) 8)
     (hw : ∀ j < 4, InRegions s.wr (wordAddr p j) 16)
     (hsep : (Region.mk a 32).Disjoint ⟨p,64⟩) :
     WP isa (.block ((List.range 4).flatMap fun j =>
-      [.ldr .x .x6 .x28 (sb+8*j), .vop (.dup .d2 .v0 .x6), .strq .v0 .x19 (16*j)])) s fun t =>
+      [.ldr .x .x6 rb (sb+8*j), .vop (.dup .d2 .v0 .x6), .strq .v0 .x19 (16*j)])) s fun t =>
       RegKeep [.x6] s t ∧ Frame [⟨p,64⟩] s.mem t.mem ∧
       ∀ j < 4, t.mem.read (wordAddr p j) 16 =
         ofVDwords (s.mem.readW (a+BitVec.ofNat 64 (8*j)) 64)
@@ -74,7 +74,7 @@ theorem seedWords_ok {s : State} {p a : Addr} {sb : Nat}
     ⟨RegKeep.refl _ _,Frame.refl _ _,fun _ h => False.elim (Nat.not_lt_zero _ h)⟩
   refine WP.mono (seedWord_ok (a := a+BitVec.ofNat 64 (8*k)) hk (by omega_using [hoff, hk]) (by omega_using [halign])
     ((ht.gpr .x19 (by simp)).trans hp)
-    (by rw [ht.gpr .x28 (by simp),← ha,BitVec.add_assoc,← BitVec.ofNat_add])
+    (by rw [ht.gpr rb hrb,← ha,BitVec.add_assoc,← BitVec.ofNat_add])
     (by rw [ht.rd,ht.wr]; exact hin k hk)
     (by rw [ht.wr]; exact hw k hk)) fun u ⟨hu,hm⟩ => ?_
   have hs : t.mem.readW (a+BitVec.ofNat 64 (8*k)) 64 =

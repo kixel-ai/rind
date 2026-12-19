@@ -29,7 +29,7 @@ theorem half_forward_ok {M : Mod} {base : Addr} {size : Nat} {Sl : Nat → Prop}
     (by change o+8*4≤size; have h := hL.le o ho; simpa only [hn] using h) (by decide)
 
 theorem doubleHalfForward_fields_ok {M : Mod} {base : Addr} {size : Nat} {Sl : Nat → Prop}
-    (hn : M.n=4) (hL : Lay M size Sl) (hm : UnitMod Spec.P256.p (2^(64*M.n)))
+    (hn : M.n=4) (hx : M.adx = true) (hL : Lay M size Sl) (hm : UnitMod Spec.P256.p (2^(64*M.n)))
     {S : RcbSlots} {p : Pt}
     (hSl : ∀ x∈doubleSlots S p,Sl x)
     {V : List Nat} {E : Nat → Fin Spec.P256.p} {s : State}
@@ -40,7 +40,7 @@ theorem doubleHalfForward_fields_ok {M : Mod} {base : Addr} {size : Nat} {Sl : N
       Inv M base size Spec.P256.p Sl ([p.x,p.y,p.z]++V) (doubleHalfEnv S p E) t := by
   rw [doubleHalfForward]
   apply WP.seq
-  refine WP.mono (ForwardField.program_ok hn hL hm _ hI (doubleHalf_before_slots hSl)
+  refine WP.mono (ForwardField.program_ok hn hx hL hm _ hI (doubleHalf_before_slots hSl)
     (readsOk_mono (doubleHalf_before_reads S p) hV) (fun _ h => by cases h))
     fun u ⟨ku,hu,hcu⟩ => ?_
   apply WP.seq
@@ -48,7 +48,7 @@ theorem doubleHalfForward_fields_ok {M : Mod} {base : Addr} {size : Nat} {Sl : N
   have hv1 : S.t1∈validAfter (DoubleHalf.before S p) V := by
     simp [DoubleHalf.before,validAfter,FOp.out]
   refine WP.mono (half_forward_ok hn hL hu hs1 hv1 hcu) fun v ⟨⟨kv,hv⟩,hcv⟩ => ?_
-  refine WP.mono (ForwardField.program_ok hn hL hm _ hv (doubleHalf_after_slots hSl)
+  refine WP.mono (ForwardField.program_ok hn hx hL hm _ hv (doubleHalf_after_slots hSl)
     (doubleHalf_after_reads S p V) hcv) fun t ⟨kt,ht,_⟩ => ?_
   have kb : ProgKeep M base (doubleSlots S p) s u := ku.mono (by
     intro x hx

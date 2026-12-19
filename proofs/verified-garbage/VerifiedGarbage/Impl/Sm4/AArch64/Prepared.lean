@@ -34,11 +34,14 @@ open VG.AArch64 VG.Impl.Aes.AArch64
 /-- `vg_sm4_prepare_keys`: the table of the direction `x1` selects. -/
 def prepareKeys : Prog isa :=
   .seq (.block ([movR sb .x2] ++ saveRegs ++ setSlots keyMasks))
-    (.seq (.ite (.zero .x .x1) (keys .encrypt) (keys .decrypt)) (.block restoreRegs))
+    (.seq (.ite (.zero .x .x1) (.block (keyStart .encrypt)) (.block (keyStart .decrypt)))
+      (.seq keyLoop (.block restoreRegs)))
 
-/-- `vg_sm4_crypt_prepared`: the sixteen blocks of the tail buffer. -/
+/-- `vg_sm4_crypt_prepared`: the sixteen blocks of the tail buffer. The return
+address is kept in `x1` meanwhile. -/
 def cryptPrepared : Prog isa :=
-  .seq (.block ([movR sb .x0] ++ saveRegs ++ slotAddr .x3 tableEnd)) (.seq crypt16 (.block restoreRegs))
+  .seq (.block ([movR sb .x0] ++ saveRegs ++ slotAddr .x3 tableEnd))
+    (.seq (.block [movR .x1 .x30]) (.seq crypt16 (.seq (.block [movR .x30 .x1]) (.block restoreRegs))))
 
 /-! ## The layout -/
 

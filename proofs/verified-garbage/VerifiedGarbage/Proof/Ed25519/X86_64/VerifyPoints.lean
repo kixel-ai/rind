@@ -177,15 +177,15 @@ theorem recodeLoop_ok {s₀ s : State} {base : Addr} (hs : Scratch s₀ base) {s
   · exact ⟨st, h, hi, rfl⟩
 
 theorem recodeStart_ok (s : State) :
-    WP isa (.block [.mov32 .rsi (.imm 0), .mov32 .r8 (.imm 0)]) s fun t =>
+    WP isa (.block [.alu32 .xor .rsi (.reg .rsi), .alu32 .xor .r8 (.reg .r8)]) s fun t =>
       t.gpr .rsi = BitVec.ofNat 64 0 ∧ t.gpr .r8 = BitVec.ofNat 64 0 ∧ Keeps [.rsi, .r8] s t := by
   apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32,
-    RegUpd.gpr_setReg, reduceCtorEq, ite_true, ite_false, Option.map_some, Option.some.injEq,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self, State.setReg32,
+    RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, reduceCtorEq, ite_true, ite_false, Option.some.injEq,
     exists_eq_left']
   refine ⟨rfl, rfl, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-  simp only [RegUpd.gpr_setReg, hr.1, hr.2, ite_false]
+  simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.1, hr.2, ite_false]
 
 /-- The digit 1 at the bit `i`, for the last carry. -/
 theorem recodeLast_ok {s : State} {base : Addr} (hs : Scratch s base) {i dst : Nat}
@@ -761,14 +761,14 @@ theorem zeroDigits_ok {s : State} {base : Addr} (hs : Scratch s base) :
       Holds base 2048 1056 (fun _ => 0) s.mem t.mem ∧ (∀ r, r ≠ .rax → t.gpr r = s.gpr r) ∧
         t.gpr .rax = 0 ∧ t.rd = s.rd ∧ t.wr = s.wr := by
   rw [zeroDigits, WP.block_append_iff]
-  refine WP.mono (show WP isa (.block [.mov32 .rax (.imm 0)]) s fun t =>
+  refine WP.mono (show WP isa (.block [.alu32 .xor .rax (.reg .rax)]) s fun t =>
       t.gpr .rax = 0 ∧ Keeps [.rax] s t by
     apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32,
-      RegUpd.gpr_setReg, ite_true, Option.map_some, Option.some.injEq, exists_eq_left']
+    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self, State.setReg32,
+      RegUpd.gpr_setReg, ite_true, Option.some.injEq, exists_eq_left']
     refine ⟨rfl, fun r hr => ?_, rfl, rfl, rfl⟩
     simp only [List.mem_singleton] at hr
-    simp only [RegUpd.gpr_setReg, hr, ite_false]) fun a ⟨az, ka⟩ => ?_
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]) fun a ⟨az, ka⟩ => ?_
   refine WP.mono (zeroPrefix_ok (hs.of_keeps ka (by decide)) az 132 (Nat.le_refl _))
     fun t ⟨th, tg, tr, tw⟩ => ?_
   refine ⟨⟨th.1, fun x hx => by rw [th.2 x hx, ka.2.1]⟩, fun r hr => by rw [tg, ka.1 r (by simpa using hr)],
@@ -901,7 +901,7 @@ theorem copyScalars_ok {s : State} {base kp sp : Addr} (hs : Scratch s base)
       [.mov .rax (.mem (at_ .rsi (0 + 8 * j))), .store (sc (3104 + 8 * j)) .rax]) ++
       ([.mov .rsi (.mem (sc 7944))] ++ (((List.range 4).flatMap fun j =>
       [.mov .rax (.mem (at_ .rsi (32 + 8 * j))), .store (sc (3176 + 8 * j)) .rax]) ++
-      ([.mov32 .rax (.imm 0)] ++ ([.store (sc 3168) .rax] ++ [.store (sc 3208) .rax]))))) by
+      ([.alu32 .xor .rax (.reg .rax)] ++ ([.store (sc 3168) .rax] ++ [.store (sc 3208) .rax]))))) by
     simp only [copyScalars, Nat.zero_add, List.append_assoc, List.cons_append, List.nil_append]]
   rw [WP.block_append_iff]
   refine WP.mono (loadSc_ok hs .rsi 7952 (by decide)) fun a ⟨ap, ka⟩ => ?_
@@ -928,14 +928,14 @@ theorem copyScalars_ok {s : State} {base kp sp : Addr} (hs : Scratch s base)
     ⟨by rw [dg _ (by decide), kc.1 _ (by decide), bg _ (by decide), ka.1 _ (by decide)]; exact hs.rdi,
       dw ▸ hc.wr, hb⟩
   rw [WP.block_append_iff]
-  refine WP.mono (show WP isa (.block [.mov32 .rax (.imm 0)]) d fun t =>
+  refine WP.mono (show WP isa (.block [.alu32 .xor .rax (.reg .rax)]) d fun t =>
       t.gpr .rax = 0 ∧ Keeps [.rax] d t by
     apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32,
-      RegUpd.gpr_setReg, ite_true, Option.map_some, Option.some.injEq, exists_eq_left']
+    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self, State.setReg32,
+      RegUpd.gpr_setReg, ite_true, Option.some.injEq, exists_eq_left']
     refine ⟨rfl, fun r hr => ?_, rfl, rfl, rfl⟩
     simp only [List.mem_singleton] at hr
-    simp only [RegUpd.gpr_setReg, hr, ite_false]) fun e ⟨ez, ke⟩ => ?_
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]) fun e ⟨ez, ke⟩ => ?_
   obtain he := hsd.of_keeps ke (by decide)
   rw [WP.block_append_iff]
   refine WP.mono (storeSc_ok he 3168 (by decide) .rax) fun f ⟨fm, fg, fr, fw⟩ => ?_

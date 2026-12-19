@@ -192,8 +192,8 @@ theorem satP : ∃ s, (Proof.Pbkdf2.Instance.pbkdf2ScratchContract Spec.Hmac.sha
     AArch64.argRegs] using pbkSat 200
 
 theorem satPF :
-    ∃ s, (Spec.Hmac.sha256I.pbkdf2Contract AArch64.abi (16 + pbkdf2Frame Spec.Hmac.sha256I)).pre s := by
-  inst_sat [Spec.Hmac.Instance.pbkdf2Contract, pbkdf2Frame, Spec.Hmac.Instance.pbkdf2Scratch, Spec.Hmac.sha256I,
+    ∃ s, (Spec.Hmac.sha256I.pbkdf2Contract AArch64.abi (16 + pbkdf2Frame Spec.Hmac.sha256I + callFrame)).pre s := by
+  inst_sat [Spec.Hmac.Instance.pbkdf2Contract, pbkdf2Frame, callFrame, Impl.Sha3.AArch64.frameDS, Impl.Sha3.AArch64.saveOff, Spec.Hmac.Instance.pbkdf2Scratch, Spec.Hmac.sha256I,
     Spec.Pbkdf2.pbkdf2Contract, Spec.Pbkdf2.pbkdf2Sig, Spec.Pbkdf2.pbkdf2Pre, Spec.Pbkdf2.pbkdf2Post, Spec.Hmac.sha256S, Spec.Hmac.sha256, AArch64.abi,
     AArch64.argRegs, pbkFrameSat, pbkSat] using pbkFrameSat
 

@@ -186,7 +186,7 @@ def ghashP : Prog isa := ghashWith prologueP powersP
 /-! ## With the powers in their own buffer
 
 `vg_ghash_with_powers_aes`, whose sixth argument `pw` (`x5`) is a 128-byte
-buffer of the powers (`Spec.Gcm.Powers8Repr`): `H'²ʲ⁺²` at `pw + 32 j`,
+buffer of the powers (`Proof.Gcm.Powers8Repr`): `H'²ʲ⁺²` at `pw + 32 j`,
 `H'²ʲ⁺¹` 16 bytes after, each as `tReg` holds it. It loads all eight powers
 into their registers before the loops, whatever the number of blocks. -/
 

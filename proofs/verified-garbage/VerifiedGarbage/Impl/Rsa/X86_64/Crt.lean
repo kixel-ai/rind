@@ -81,11 +81,11 @@ def nSetup (mul : Nat → Nat → Nat → Prog isa) : List (Prog isa) := [
   .block [.mov .rsi (.mem (hdr sIn)), .mov .rcx (.mem (hdr sK)), .mov .rbx (.mem (hdr (sArr aX)))],
   loadBE,
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aX))),
-    .mov .r10 (.mem (hdr (sArr aN))), .mov32 .rbp (.imm 0)],
+    .mov .r10 (.mem (hdr (sArr aN))), .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)),
     cfToRbp],
   .block (([.store (hdr sMask) .rbp, .mov .rbx (.mem (at0 .r10))] : List Instr) ++ minv ++
-    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)] : List Instr)),
+    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)] : List Instr)),
   setWord aOne .rcx,
   R2Words.choice mul,
   mul aXm aX aR2]
@@ -116,11 +116,11 @@ def nSetupP (mul : Nat → Nat → Nat → Prog isa) : List (Prog isa) := [
   .block [.mov .rsi (.mem (hdr sIn)), .mov .rcx (.mem (hdr sK)), .mov .rbx (.mem (hdr (sArr aX)))],
   loadBE,
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aX))),
-    .mov .r10 (.mem (hdr (sArr aN))), .mov32 .rbp (.imm 0)],
+    .mov .r10 (.mem (hdr (sArr aN))), .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)),
     cfToRbp],
   .block (([.store (hdr sMask) .rbp, .mov .rbx (.mem (at0 .r10))] : List Instr) ++ minv ++
-    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)] : List Instr)),
+    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)] : List Instr)),
   setWord aOne .rcx,
   r2Pre,
   mul aXm aX aR2]
@@ -182,7 +182,7 @@ def zeroAccs : List (Prog isa) :=
 /-- `acc += [r11] [r9]`: rows `acc[r13 ..] += [r11]_{r13} [r9]` (`r12` words) for
 `r13` from 0 to `r10 - 1`, `r8` the row's base. -/
 def mulRows : Prog isa :=
-  .seq (.block [.mov32 .r13 (.imm 0)])
+  .seq (.block [.alu32 .xor .r13 (.reg .r13)])
     (.loop (.seq (.block [.mov .rcx (.mem (ix .r11 .r13))])
       (.seq mulAddRow (.block [.alu .add .r8 (.imm 8), .alu .add .r13 (.imm 1), .alu .cmp .r13 (.reg .r10)]))) .ne)
 
@@ -198,7 +198,7 @@ product's `XOR` with `n` over `w` words and of its words `w` to `2 w + 1`,
 then all ones if it is zero. -/
 def eqCheck : List (Prog isa) := [
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aAcc))), .mov .r10 (.mem (hdr (sArr aN))),
-    .mov32 .rbp (.imm 0)],
+    .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 [.mov .rax (.mem (ix .rbx .r14)), .alu .xor .rax (.mem (ix .r10 .r14)), .alu .or .rbp (.reg .rax)],
   .block [.mov .rax (.reg .r12), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax),
     .alu .add .rbx (.reg .rax), .alu .add .r12 (.imm 2)],
@@ -209,7 +209,7 @@ def eqCheck : List (Prog isa) := [
 /-- In `p`'s workspace: the mask of `qInv < p`, and'ed into `n`'s `sMask`. -/
 def qinvCheck : List (Prog isa) := [
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aChunk))), .mov .r10 (.mem (hdr (sArr aN))),
-    .mov32 .rbp (.imm 0)],
+    .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)), cfToRbp],
   .block [.mov .rax (.mem (hdr sLink)), .alu .and .rbp (.mem (ws .rax sMask)), .store (ws .rax sMask) .rbp]]
 
@@ -225,7 +225,7 @@ def primeFix : List (Prog isa) :=
   maskArr aN ++
   [.block (([.mov .rax (.reg .r15), .alu .xor .rax (.imm (BitVec.ofInt 32 (-1))), .alu .and .rax (.imm 3),
       .alu .or .rax (.mem (at0 .rbx)), .store (at0 .rbx) .rax, .mov .rbx (.reg .rax)] : List Instr) ++ minv ++
-      ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)] : List Instr)),
+      ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)] : List Instr)),
     setWord aOne .rcx]
 
 /-- The checks and the fixes. -/
@@ -246,10 +246,10 @@ accumulator (`w + 1` words), then the subtraction of `m` selected as in
 def addMod (o a b : Nat) : Prog isa :=
   .seq (.block [.mov .rbx (.mem (hdr (sArr a))), .mov .r9 (.mem (hdr (sArr b))), .mov .r10 (.mem (hdr (sArr aN))),
       .mov .r8 (.mem (hdr (sArr aAcc))), .mov .r12 (.mem (hdr sW)), .mov .rsi (.mem (hdr (sArr aTmp))),
-      .mov32 .rbp (.imm 0)])
+      .alu32 .xor .rbp (.reg .rbp)])
     (.seq (wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .adc .rax (.mem (ix .r9 .r14)),
       .store (ix .r8 .r14) .rax, cfToRbp])
-    (.seq (.block [.mov32 .rax (.imm 0), cfFromRbp, .alu .adc .rax (.imm 0), .store (ix .r8 .r12) .rax,
+    (.seq (.block [.alu32 .xor .rax (.reg .rax), cfFromRbp, .alu .adc .rax (.imm 0), .store (ix .r8 .r12) .rax,
       .mov .rbx (.mem (hdr (sArr o)))])
     (.seq subMod selectAcc)))
 
@@ -258,10 +258,10 @@ accumulator (as `subMod`'s loop), then `m` added under the mask of its
 borrow. -/
 def subModArr (o a b : Nat) : List (Prog isa) := [
   .block [.mov .r8 (.mem (hdr (sArr a))), .mov .r10 (.mem (hdr (sArr b))), .mov .rsi (.mem (hdr (sArr aAcc))),
-    .mov .r12 (.mem (hdr sW)), .mov32 .rbp (.imm 0)],
+    .mov .r12 (.mem (hdr sW)), .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .r8 .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)),
     .store (ix .rsi .r14) .rax, cfToRbp],
-  .block [.mov .r15 (.reg .rbp), .mov32 .rbp (.imm 0), .mov .r10 (.mem (hdr (sArr aN))),
+  .block [.mov .r15 (.reg .rbp), .alu32 .xor .rbp (.reg .rbp), .mov .r10 (.mem (hdr (sArr aN))),
     .mov .r8 (.mem (hdr (sArr aAcc))), .mov .rbx (.mem (hdr (sArr o)))],
   wordLoop 0 [.mov .rax (.mem (ix .r10 .r14)), .alu .and .rax (.reg .r15), cfFromRbp,
     .alu .adc .rax (.mem (ix .r8 .r14)), .store (ix .rbx .r14) .rax, cfToRbp]]
@@ -317,7 +317,7 @@ holds when `n`'s top word is not 0 and `D < 64 (w - 1)` (as it is for
 primes of half `n`'s length), and by `gSlow` otherwise. -/
 def gPow (mul : Nat → Nat → Nat → Prog isa) (slotWs : Nat) : List (Prog isa) := [
   .block [.mov .rax (.mem (hdr slotWs)), .mov .rax (.mem (ws .rax sW)), .mov .r12 (.mem (hdr sW)),
-    .mov32 .rcx (.imm 0)],
+    .alu32 .xor .rcx (.reg .rcx)],
   .loop (.block [.alu .add .rcx (.reg .rax), .alu .cmp .rcx (.reg .r12)]) .b,
   .block [.alu .add .rcx (.reg .rax), .alu .sub .rcx (.reg .r12), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx),
     .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx), .alu .add .rcx (.reg .rcx),
@@ -380,7 +380,7 @@ def gatherBases : List Instr :=
   [.mov .rdx (.reg .rcx), .alu .add .rdx (.reg .r11), .mov .rsi (.reg .rdx), .alu .add .rsi (.reg .r11),
     .mov .rbp (.reg .rsi), .alu .add .rbp (.reg .r11), .mov .r8 (.reg .rbp), .alu .add .r8 (.reg .r11),
     .mov .r9 (.reg .r8), .alu .add .r9 (.reg .r11), .mov .r10 (.reg .r9), .alu .add .r10 (.reg .r11),
-    .mov .rax (.reg .r10), .alu .add .rax (.reg .r11), .mov32 .r14 (.imm 0)]
+    .mov .rax (.reg .r10), .alu .add .rax (.reg .r11), .alu32 .xor .r14 (.reg .r14)]
 
 /-- `xmm0 |= [b + 8 r14] & x`, a pair of words. -/
 def gatherOr (b : Reg) (x : XReg) : List Instr :=
@@ -425,8 +425,13 @@ def gatherPass : List (Prog isa) :=
 
 /-- `[aT] := T_v`, `v` in `sNib`: two passes of `gatherPass`. -/
 def tabSelect : List (Prog isa) :=
-  [.block [.mov .rax (.mem (hdr sTab)), .store (hdr sEnt) .rax, .mov32 .rax (.imm 0), .store (hdr sJ) .rax],
+  [.block [.mov .rax (.mem (hdr sTab)), .store (hdr sEnt) .rax, .alu32 .xor .rax (.reg .rax), .store (hdr sJ) .rax],
     .loop (seqs gatherPass) .ne]
+
+/-- `tabSelect`, its passes included by `sh`. -/
+def tabSelectS (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [.block [.mov .rax (.mem (hdr sTab)), .store (hdr sEnt) .rax, .alu32 .xor .rax (.reg .rax), .store (hdr sJ) .rax],
+    sh "vg_bignum_tab_select" (.loop (seqs gatherPass) .ne)]
 
 /-! ### The selection with AVX2
 
@@ -442,7 +447,7 @@ def selMaskV (j : BitVec 32) (src : Src) (x : XReg) : List Instr :=
 
 /-- `ymm7 := ` the mask of `p ≠ 0` (`r15 = 8 p`), by `r14`. -/
 def keepMaskV : List Instr :=
-  [.mov32 .r14 (.imm 0), .alu .cmp .r14 (.reg .r15), .alu .sbb .r14 (.reg .r14), .vop (.vmovq .xmm7 .r14),
+  [.alu32 .xor .r14 (.reg .r14), .alu .cmp .r14 (.reg .r15), .alu .sbb .r14 (.reg .r14), .vop (.vmovq .xmm7 .r14),
     .vop (.vpbroadcastq .l256 .xmm7 .xmm7)]
 
 /-- `gatherRegs`, and `r12 := 4 ⌊r13 / 4⌋`. -/
@@ -490,7 +495,7 @@ def gatherPassV : List (Prog isa) :=
 /-- `[aT] := T_v` for a table of 32 entries, `v` in `sNib`: four passes of
 `gatherPassV`, then `vzeroupper`. -/
 def tabSelectV : List (Prog isa) :=
-  [.block [.mov .rax (.mem (hdr sTab)), .store (hdr sEnt) .rax, .mov32 .rax (.imm 0), .store (hdr sJ) .rax],
+  [.block [.mov .rax (.mem (hdr sTab)), .store (hdr sEnt) .rax, .alu32 .xor .rax (.reg .rax), .store (hdr sJ) .rax],
     .loop (seqs gatherPassV) .ne, .block [.vop .vzeroupper]]
 
 /-- One window: `Y := Y¹⁶ T_v R⁻¹` for `v` the top 4 bits of the byte in
@@ -511,7 +516,7 @@ bytes most significant first, two windows a byte, its squarings by `sq`. -/
 def expLoopS (sq : Prog isa) (mul : Nat → Nat → Nat → Prog isa) (sel : List (Prog isa)) (slotPtr slotLen : Nat) :
     List (Prog isa) := [
   .block [.mov .rax (.mem (hdr sLink)), .mov .rdx (.mem (ws .rax slotPtr)), .store (hdr sExp) .rdx,
-    .mov .rdx (.mem (ws .rax slotLen)), .store (hdr sExpLen) .rdx, .mov32 .rdx (.imm 0), .store (hdr sI) .rdx]] ++
+    .mov .rdx (.mem (ws .rax slotLen)), .store (hdr sExpLen) .rdx, .alu32 .xor .rdx (.reg .rdx), .store (hdr sI) .rdx]] ++
   tabBuild mul ++ [
   .loop (seqs [
     .block [.mov .rax (.mem (hdr sExp)), .mov .rcx (.mem (hdr sI)), .movzx8 .rax { base := .rax, index := some .rcx },
@@ -545,7 +550,7 @@ def padInit : List Instr :=
   [.mov .rcx (.mem (hdr sExpLen)), .movImm64 .rax 0xCCCCCCCCCCCCCCCD, .mul .rcx, .shift .shr .rdx 2,
     .mov .rax (.reg .rdx), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rdx),
     .alu .sub .rcx (.reg .rax), .alu .add .rcx (.reg .rcx), .mov .rax (.reg .rcx), .alu .sub .rax (.imm 5),
-    .cmov .b .rax (.reg .rcx), .store (hdr sBit) .rax, .mov32 .rcx (.imm 0), .store (hdr sV) .rcx,
+    .cmov .b .rax (.reg .rcx), .store (hdr sBit) .rax, .alu32 .xor .rcx (.reg .rcx), .store (hdr sV) .rcx,
     .movImm64 .rcx (BitVec.ofNat 64 (2 ^ 56)),
     .mov .rdx (.reg .rcx), .shift .shr .rdx 1, .alu .cmp .rax (.imm 1), .cmov .ae .rcx (.reg .rdx),
     .mov .rdx (.reg .rcx), .shift .shr .rdx 1, .alu .cmp .rax (.imm 2), .cmov .ae .rcx (.reg .rdx),
@@ -585,7 +590,7 @@ def expWin5 (sq : Prog isa) (mul : Nat → Nat → Nat → Prog isa) (sel : List
 def expLoop5S (sq : Prog isa) (mul : Nat → Nat → Nat → Prog isa) (sel : List (Prog isa)) (slotPtr slotLen : Nat) :
     List (Prog isa) := [
   .block [.mov .rax (.mem (hdr sLink)), .mov .rdx (.mem (ws .rax slotPtr)), .store (hdr sExp) .rdx,
-    .mov .rdx (.mem (ws .rax slotLen)), .store (hdr sExpLen) .rdx, .mov32 .rdx (.imm 0), .store (hdr sI) .rdx]] ++
+    .mov .rdx (.mem (ws .rax slotLen)), .store (hdr sExpLen) .rdx, .alu32 .xor .rdx (.reg .rdx), .store (hdr sI) .rdx]] ++
   tabBuildN mul 30 ++ [.block padInit, .loop (seqs (expWin5 sq mul sel)) .ne]
 
 /-! ## The primes -/

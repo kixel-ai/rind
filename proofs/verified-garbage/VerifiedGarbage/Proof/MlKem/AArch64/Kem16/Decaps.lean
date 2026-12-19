@@ -312,8 +312,9 @@ theorem fused_m_ok {s₀ s : State} (hp : Pre P (deL P) s₀) (hc : Calls P) (ht
       (fun j => ntt (KPke.dcU P.params (cD P s₀) j)) 1 0 t :=
     ⟨dt.kb,dt.x24,fun _ hj => by omega,dt.u,Frame.refl _ _⟩
   apply WPs.append
-  obtain dec := WPs.range (fun _ hj _ h => decode_stepW hp (kE := 0) (eo := 0) (by decide) (by change 0<2; decide)
-    (by dek) hj hT h) d0
+  obtain dec := WPs.range (fun j hj _ h => decode_stepW hp (kE := 0) (eo := 0) (by decide) (by change 0<2; decide)
+    (by dek) hj hT h (r := slotReg 0) (c := 0+384*j) (by decide)
+    (by have := hw.facts; omega_arith) (by rw [h.kb.ptr 0 (by decide)])) d0
   simp only [Nat.zero_add] at dec
   refine WPs.mono_syms dec fun u du hsu => ?_
   obtain gu : Dot.GammaArtifact u.mem (u.syms "VG_MLKEM_GAMMA") := by

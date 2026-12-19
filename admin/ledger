@@ -36,6 +36,7 @@
 import bisect, collections, os, pathlib, re, shutil, subprocess, sys
 
 from lean_axioms import load_allowed
+from lean_foundations import NON_TRIVIAL_HAND_MODELS, X86_OBSERVER
 from lean_source import strip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -48,74 +49,51 @@ HEADINGS = ["## TCB & Axiom Ledger", "## Trust base", "## curve25519-dalek's pro
 # As the audit page links the ledger, relative to where it sits.
 LINK = f"{pathlib.Path(os.path.relpath(PAGE, AUDIT.parent)).as_posix()}#tcb--axiom-ledger"
 
-# Each source an axiom restates: what it is, and how far it is checked, over
-# the files that hold its axioms (a regex on the path under `proofs/Rind/`).
-# The first group that matches a file takes it.
+# Each source an axiom restates: regex on the path under `proofs/Rind/`,
+# foundation provenance (`audited`, `mixed`, or `unaudited`), what it is, and
+# how far it is checked. The first group that matches a file takes it.
 GROUPS = [
     (
         r"Aarch64/Generated/(S2n[A-Za-z0-9]*|MlKemRoutines|MlDsaRoutines|RsaMont)\.lean",
+        "mixed",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements",
         "published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables",
     ),
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
+        "mixed",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements",
         "published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks",
     ),
     (
         r"X86_64/MulP521\.lean",
+        "unaudited",
         "s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa",
         "Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer",
     ),
     (
         r"Armv7/Generated/HolLight\.lean",
+        "unaudited",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
         "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
-        r"X86_64/Vpaes(Modes)?Ffi\.lean",
-        "the six Rust calls to x86_64 vpaes",
-        "The System V bindings supply the register arguments, stack space, statics, buffer permissions, key layout and returned bytes. Lean checks the assembly's schedule, block, CTR32 and CBC results and memory effects. The byte checks cover the Linux routines, relocations and statics and compare Apple's copies.",
-    ),
-    (
-        r"X86_64/GhashSsse3Ffi\.lean",
-        "the Rust call to x86_64 SSSE3 GHASH",
-        "`ghash_ffi` binds the nonempty call to the System V arguments, aligned table and statics, input, writable state and returned bytes. `X86_64/GhashSsse3` proves the assembly computes SP 800-38D and preserves the rest of memory. `X86_64/GhashSsse3Table` proves the Rust constructor. The byte checks cover the Linux routine, relocations and statics and compare Apple's copy.",
-    ),
-    (
-        r"X86_64/AesCbcVaesFfi\.lean",
-        "the Rust call to rind's VAES AES-CBC decryption",
-        "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
-    ),
-    (
         r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm)\.lean",
+        "unaudited",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
     (
         r"X86_64/VaesUpdate\.lean",
+        "unaudited",
         "rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64)",
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|CompareFixed|MixAddP(256|384)|MlDsaAccL[457]|Sha256Hw|Sha256Scalar)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|CompareBytes|CompareFixed|MixAddP(256|384)(Alt)?|MlDsaAccL[457]|MlDsaPointwise|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
-        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, both SHA-256 routines, x86_64 constant-time comparisons, ML-DSA pointwise multiplication and accumulation, SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring",
+        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|Sha256Hw|Sha256Scalar)|X86_64/Generated/(CompareBytes|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
+        "unaudited",
+        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA",
-    ),
-    (
-        r"X86_64/ChaCha20Poly1305\.lean",
-        "the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64)",
-        "`one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies",
-    ),
-    (
-        r"Aarch64/ChaCha20Poly1305\.lean",
-        "rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64)",
-        "rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits",
-    ),
-    (
-        r"Aarch64/AesGcm192\.lean",
-        "rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64)",
-        "rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits",
     ),
 ]
 QUOTED = {
@@ -373,7 +351,8 @@ def tcb_check(files, allow):
     pinned = collections.Counter((k, f, d) for k, f, d, _ in allow)
     found = collections.Counter()
     for file, masked in files:
-        if file.startswith(TCB_PATHS):
+        # Foundations are scanned but have no allowlist exceptions.
+        if file.startswith(("proofs/Foundations/", *TCB_PATHS)):
             found.update((k, file, d) for k, d in tcb_findings(file, masked))
     if unlisted := found - pinned:
         sys.exit(
@@ -398,7 +377,7 @@ def tcb_inventory(allow):
         "",
         "**Compiled-code trust**",
         "",
-        "`admin/ledger` checks the listed constructs in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. "
+        "`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. "
         "`admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. "
         "Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. "
         "The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.",
@@ -413,6 +392,9 @@ def tcb_inventory(allow):
             lines.append(f"- {titles[kind]}:")
             lines += [f"  - `{f.removeprefix('proofs/')}`: " + ", ".join(dict.fromkeys(ds)) for f, ds in sorted(by_file.items())]
     return lines
+
+
+ABI = {"Aarch64/Abi.lean": "aapcs64_call", "X86_64/Abi.lean": "sysv_x86_64_call"}
 
 
 # The iterator contract RustAx.alloc is proved. Only these two contracts
@@ -471,21 +453,33 @@ def render():
                        "Trust the Rust printer, the edits' semantics and the Lean restatements.")
         else:
             checked = "`admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code."
-        rows.append(f"| {what} | {listed} | {checked} |")
+        rows.append(f"| audited | {what} | {listed} | {checked} |")
     for crate, (name, contract) in DALEK.items():
         file = f"proofs/curve25519-dalek/ForHumans/Specs/External/{crate}/Contract.lean"
         if not named(file, name):
             sys.exit(f"error: the ledger expects `{file}:{name}`")
-        rows.append(f"| BAIF's [{crate} contract]({file.removeprefix('proofs/')}) | `{name}` | "
+        rows.append(f"| unaudited | BAIF's [{crate} contract]({file.removeprefix('proofs/')}) | `{name}` | "
                     f"Trust {contract}. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |")
+    for file, name in ABI.items():
+        if not named(file, name):
+            sys.exit(f"error: the ledger expects `{file}:{name}`")
+        rows.append(f"| unaudited | Rust calls to Lean-verified assembly | `{file.removesuffix('.lean')}::{name}` | "
+                    "Trust the closed `Linked` table, entry layouts, permitted changes and readback. "
+                    "Review each `ManualLinked` extern mapping against Rust. `admin/prove lean` regenerates "
+                    "`AssemblyLinked` from checked Rust operands and program registrations and checks `VgLinked` "
+                    "against Rust calls, VG signatures and argument placement. "
+                    "Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly "
+                    "and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |")
     unplaced = {f for f, _ in axioms}
-    for pattern, what, status in GROUPS:
+    for pattern, foundation, what, status in GROUPS:
+        if foundation not in ("audited", "mixed", "unaudited"):
+            sys.exit(f"error: admin/ledger's group for {what!r} has unknown foundation {foundation!r}")
         mine = {f for f in unplaced if re.fullmatch(pattern, f)}
         if not mine:
             sys.exit(f"error: admin/ledger's group for {what!r} matches no file with an axiom; remove it")
         unplaced -= mine
         listed = ", ".join(f"`{f.removesuffix('.lean')}`" for f in sorted(mine))
-        rows.append(f"| {what} | {listed} | {status} |")
+        rows.append(f"| {foundation} | {what} | {listed} | {status} |")
     if unplaced:
         sys.exit(
             "error: axioms in a file no group of admin/ledger describes: "
@@ -494,10 +488,10 @@ def render():
         )
 
     lines = [
-        "Lean axioms grouped by source. Each quoted upstream axiom is listed by declaration.",
+        "Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `unaudited`). Each quoted upstream axiom is listed by declaration.",
         "",
-        "| Restates | Under `proofs/Rind/` unless linked | Checked |",
-        "|---|---|---|",
+        "| Foundation | Restates | Under `proofs/Rind/` unless linked | Checked |",
+        "|---|---|---|---|",
         *rows,
         "",
         "BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) "
@@ -507,6 +501,10 @@ def render():
 
     by_dir = hand_models()
     lines += [
+        "",
+        f"The [x86_64 leakage observer]({X86_OBSERVER.removeprefix('proofs/')}) is unaudited. "
+        "Secret independence relying on it stays at `?`. The functional refinements do not import the observer, "
+        "but still import the unaudited source models under `verified-garbage/`.",
         "",
         "Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:",
         "",
@@ -525,10 +523,24 @@ def replace(text, body):
     return f"{before}{BEGIN}\n{body}\n{END}{after}"
 
 
+def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
+    """Fail if admin/lean_foundations.py lists a hand-model that no longer exists."""
+    missing = sorted(p for p in models if not (root / p).is_file())
+    if missing:
+        sys.exit(
+            "error: admin/lean_foundations.py lists hand-model(s) that do not exist: "
+            + ", ".join(missing)
+            + "; remove retired entries"
+        )
+
+
 def main():
     match sys.argv[1:]:
         case ["check"]:
             load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
+            check_non_trivial_hand_models()
+            if not (ROOT / X86_OBSERVER).is_file():
+                sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")
             text = PAGE.read_text()
             lines = set(text.splitlines())
             for heading in HEADINGS:

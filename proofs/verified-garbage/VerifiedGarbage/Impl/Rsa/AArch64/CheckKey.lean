@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Rsa.AArch64.CheckCrtKey
+public import VerifiedGarbage.Impl.AArch64Sh
 
 /-! # Full RSA key checks with bounded reductions on AArch64 -/
 
@@ -22,15 +23,20 @@ and `w_m` (`x12`): `[aA]` is the array below, `8 (W + 2) = 32 w_m + 32`
 bytes down. -/
 def aBase : List Instr := [.lsl .x .x16 .x12 5, .addImm .x .x16 .x16 40, .sub .x .x16 .x11 .x16]
 
+/-- `L = W / 2` words of `e d`. -/
+def lenD : List Instr := [.lsr .x .x13 .x12 1]
+
+/-- The division by words, of `e d` by a function if `sh`. -/
+def wd (sh : Bool) (lenL : List Instr) : Prog isa :=
+  if sh then linked .v30 (.call "vg_rsa_check_wdiv" (wdiv aA aM aRem aT wM lenD aBase)) 1
+  else wdiv aA aM aRem aT wM lenL aBase
+
 /-- `sMask &=` the mask of `[aA] mod [aM] = 1`, `[aA]` of `L` words
 (`lenL` into `x13` from `W` in `x12`): by `wdiv` if `wordGuard` passes, by
 `modOne` (`top`) otherwise. -/
-def wmodOne (top lenL : List Instr) : List (Prog isa) :=
-  [.seq (.block (wordGuard sPlen sQlen)) (.ite (.zero .x .x9) (wdiv aA aM aRem aT wM lenL aBase)
+def wmodOne (top lenL : List Instr) (sh : Bool := false) : List (Prog isa) :=
+  [.seq (.block (wordGuard sPlen sQlen)) (.ite (.zero .x .x9) (wd sh lenL)
     (seqs (CheckCrtKey.reduceTop top)))] ++ eqA aRem aOne ++ [.block andZero]
-
-/-- `L = W / 2` words of `e d`. -/
-def lenD : List Instr := [.lsr .x .x13 .x12 1]
 
 /-- `L = w_m + 1` words of `e dX`. -/
 def lenE : List Instr := [.subImm .x .x13 .x12 2, .lsr .x .x13 .x13 2, .addImm .x .x13 .x13 1]
@@ -38,14 +44,17 @@ def lenE : List Instr := [.subImm .x .x13 .x12 2, .lsr .x .x13 .x13 2, .addImm .
 /-- `L = 2 w_m` words of `q qInv`. -/
 def lenQ : List Instr := [.subImm .x .x13 .x12 2, .lsr .x .x13 .x13 1]
 
+/-- The check of `e dX`, a function. -/
+def modE : Prog isa := linked .v30 (.call "vg_rsa_check_dx" (seqs (wmodOne CheckCrtKey.topE lenE))) 1
+
 /-- The checks modulo `X - 1` for the prime `X` (pointer and length in
 slots `sX` and `sXlen`) and its exponent `dX` (pointer in `sDX`):
 `dX < X - 1`, `d e ≡ 1` and `e dX ≡ 1`. -/
 def modChecks (sX sXlen sDX sYlen : Nat) : List (Prog isa) :=
   loadA aM sX sXlen ++ [.block (decA aM)] ++
   loadA aX sDX sXlen ++ ltA aX aM ++
-  loadA aX sD sDlen ++ mulE ++ wmodOne (topD sYlen) lenD ++
-  loadA aX sDX sXlen ++ mulE ++ wmodOne CheckCrtKey.topE lenE
+  loadA aX sD sDlen ++ mulE ++ wmodOne (topD sYlen) lenD true ++
+  loadA aX sDX sXlen ++ mulE ++ [modE]
 
 /-- The computation, once `n` and `e` are known valid. -/
 def main : Prog isa := seqs (

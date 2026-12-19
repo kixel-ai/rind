@@ -224,7 +224,7 @@ open VG VG.X86_64 VG.Impl.X25519.X86_64 VG.Proof.X25519
 abbrev dinitB : List Instr :=
   ((List.range 4).flatMap fun i =>
     [.movImm64 .rax (BitVec.ofNat 64 (pNat >>> (64 * i))), .store (sc (dsF + 8 * i)) .rax]) ++
-  [.mov32 .rax (.imm 0)] ++ stores dsA .rax .rax .rax .rax ++ stores dsB .rax .rax .rax .rax ++
+  [.alu32 .xor .rax (.reg .rax)] ++ stores dsA .rax .rax .rax .rax ++ stores dsB .rax .rax .rax .rax ++
   [.mov32 .rax (.imm 1), .store (sc dsB) .rax, .store (sc dsD) .rax, .mov32 .rbp (.imm 2560)]
 
 theorem dinit_eq : dinit = freeze Z2 ++ (store4 dsG ++ dinitB) := by

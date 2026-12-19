@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedEntry
 public import VerifiedGarbage.Proof.Weierstrass.FastNaf
+public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedLoad
 import VerifiedGarbage.Proof.Weierstrass.X86_64.JacZero
 import VerifiedGarbage.Proof.Framework.X86_64.Syms
 import VerifiedGarbage.Proof.Weierstrass.X86_64.TCombDigit
@@ -65,8 +66,8 @@ theorem jointFixedEntryW_fields_ok {K : WinCfg} {s : State} {base T : Addr} {siz
     [NeZero m] {tsym : String} {Sl : Nat → Prop} {V : List Nat} {E : Nat → Fin m}
     (hL : Lay K.M size Sl) (hn : K.M.n=4 ∨ K.M.n=6 ∨ K.M.n=9) (hm : UnitMod m (2^(64*K.M.n)))
     (hi : Inv K.M base size m Sl V E s) {d : BitVec 16}
-    (ha : 1≤nafMagnitudeW d) (h8 : s.gpr .r8=d.setWidth 64)
-    (hS : FixedSource K.M.n base T tsym size (nafMagnitudeW d) x y s)
+    (ha : 1≤nafMagnitudeW d) (hodd : nafMagnitudeW d%2=1) (h8 : s.gpr .r8=d.setWidth 64)
+    (hS : FixedSource K.M.n base T tsym size (gIdx true (nafMagnitudeW d)) x y s)
     (hy : K.E.y=K.E.x+8*K.M.n) (hz : K.E.z=K.E.x+16*K.M.n)
     (hD : ∀ v∈jacCoords K.E,Sl v) (hx : x<m) (hyy : y<m) (hOne : K.one<m)
     (hZero : K.zero∈V) (heZero : E K.zero=0) (hApart : K.zero∉jacCoords K.E) :
@@ -90,7 +91,7 @@ theorem jointFixedEntryW_fields_ok {K : WinCfg} {s : State} {base T : Addr} {siz
       rw [hu8,nafMagnitudeW,ite_eq_left hp]
       apply BitVec.eq_of_toNat_eq
       simp only [BitVec.toNat_setWidth,BitVec.toNat_ofNat]
-    refine WP.mono (jointFixedFields_ok hL hn iu ha ha' hmag us hy hz hD hx hyy hOne)
+    refine WP.mono (jointFixedFields_ok hL hn iu ha ha' (fun _ => hodd) hmag us hy hz hD hx hyy hOne)
       fun t ⟨kt,it⟩ => ⟨pu.trans kt,?_⟩
     simpa only [fixedEntryEnvW,ite_eq_left hp] using it
   · have hp := of_decide_eq_false hb
@@ -102,7 +103,7 @@ theorem jointFixedEntryW_fields_ok {K : WinCfg} {s : State} {base T : Addr} {siz
       simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
       rcases hr with rfl|rfl <;> simp [clob,acc])
     rw [WP.block_append_iff]
-    refine WP.mono (jointFixedFields_ok hL hn iv ha ha'
+    refine WP.mono (jointFixedFields_ok hL hn iv ha ha' (fun _ => hodd)
       (by rw [nafMagnitudeW,ite_eq_right hp]; exact hv) (us.of_keeps kv sv) hy hz hD hx hyy hOne)
       fun w ⟨kw,iw⟩ => ?_
     have hz0 : fixedLoadEnv K m E x y K.zero=0 := by
@@ -164,7 +165,7 @@ theorem jointFixedFastW_ok {K : WinCfg} {s : State} {base T : Addr} {size x y u 
     (hL : Lay K.M size Sl) (hn : K.M.n=4 ∨ K.M.n=6 ∨ K.M.n=9) (hm : UnitMod C.p (2^(64*K.M.n)))
     (hi : Inv K.M base size C.p Sl V E s) (hmag : FastNaf.magnitude 9 u j≠0)
     (h8 : s.gpr .r8=(FastNaf.word u j).setWidth 64)
-    (hS : FixedSource K.M.n base T tsym size (FastNaf.magnitude 9 u j) x y s)
+    (hS : FixedSource K.M.n base T tsym size (gIdx true (FastNaf.magnitude 9 u j)) x y s)
     (hy : K.E.y=K.E.x+8*K.M.n) (hz : K.E.z=K.E.x+16*K.M.n)
     (hD : ∀ v∈jacCoords K.E,Sl v) (hx : x<C.p) (hyy : y<C.p) (hOne : K.one<C.p)
     (hOneVal : toM C.p (2^(64*K.M.n)) K.one=1)
@@ -178,7 +179,8 @@ theorem jointFixedFastW_ok {K : WinCfg} {s : State} {base T : Addr} {size x y u 
         (fixedEntryEnvW K C.p E (FastNaf.word u j) x y K.E.z) (FastNaf.point C G 9 u j) ∧
       fixedEntryEnvW K C.p E (FastNaf.word u j) x y K.E.z=1 := by
   have he := word_magnitudeW u j
-  refine WP.mono (jointFixedEntryW_fields_ok hL hn hm hi (by rw [he]; omega_using [hmag]) h8
+  have ho := (FastNaf.magnitude_odd_or_zero 9 u j).resolve_left hmag
+  refine WP.mono (jointFixedEntryW_fields_ok hL hn hm hi (by rw [he]; omega_using [hmag]) (by rw [he]; exact ho) h8
     (by rw [he]; exact hS) hy hz hD hx hyy hOne hZero heZero hApart) fun t ⟨kt,it⟩ => ?_
   have hp := fixedEntryEnvW_point (E:=E) (d:=FastNaf.word u j) (by omega_using [hn]) hy hz hOneVal hPoint
   have ep : (if (FastNaf.word u j).toNat<256 then mul (FastNaf.magnitude 9 u j) G

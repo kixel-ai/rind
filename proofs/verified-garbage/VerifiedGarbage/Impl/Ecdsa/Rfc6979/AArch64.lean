@@ -60,8 +60,8 @@ above them, `D`, `B`, a word below `h` (`reduce` stores the zero bytes of a
 short top word there), `h`, `X` and `core`'s digest if `big` (72 bytes
 each), and `T` (136 bytes); then the table's address. The calls use only
 `scratch`, which `core` overwrites entirely, and the 16 bytes below the
-frame (HMAC's functions); `K`, `V` and the words above the pointers but `D`
-and `B` are cleared before the frame is freed. In `scratch`: the message,
+frame (HMAC's functions). The frame's secrets are left to the function's
+cleanup, which zeroes its whole stack (`Fn.sign`). In `scratch`: the message,
 the words of a shift, the copy of the states for `K`, then HMAC's inner and
 outer streaming states (192 bytes each) and the working space of the
 table's functions.
@@ -447,12 +447,6 @@ def tryOne : Prog isa :=
   (.seq (.block goOn)
     (.ite (.nonzero .x .x12) (.seq c.rekey (.block again)) (.block stop)))))
 
-/-- `K` and `V` cleared, and the words above the pointers but `D` and `B`
-(`x0`, the result, kept). -/
-def wipe : List Instr :=
-  ([.addSp .x15 0, .movz .x .x14 0 0] : List Instr) ++ (List.range 16).map (fun j => .str .x .x14 .x15 (8 * j)) ++
-    (List.range (extra - 2)).map fun j => .str .x .x14 .x15 (fBl + 8 + 8 * j)
-
 /-- The frame's body. -/
 def body : Prog isa :=
   .seq (.block saveArgs)
@@ -462,8 +456,7 @@ def body : Prog isa :=
   (.seq (c.rekeyFull 0)
   (.seq (c.rekeyFull 1)
   (.seq (.block c.initCnt)
-  (.seq (.loop c.tryOne (.nonzero .x .x12))
-    (.block wipe))))))))
+  (.loop c.tryOne (.nonzero .x .x12))))))))
 
 /-- The frame. -/
 def sign : Prog isa :=

@@ -7,6 +7,7 @@ import VerifiedGarbage.Proof.MdStream.AArch64.Words
 import VerifiedGarbage.Proof.Hmac.Generic.Common
 public import VerifiedGarbage.Impl.Pbkdf2.AArch64
 public import VerifiedGarbage.Proof.MdStream.AArch64.Common
+public import VerifiedGarbage.Proof.MdStream.AArch64.OneShot
 import VerifiedGarbage.Proof.Framework.Block
 import VerifiedGarbage.Proof.Hmac.Common
 public import VerifiedGarbage.Proof.Framework.Semantics
@@ -215,7 +216,9 @@ section
 /-!
 # PBKDF2-HMAC's iteration on AArch64: copying words
 
-What `n` copies of a 32-bit word (`cp32`, `Impl/Pbkdf2/AArch64.lean`) write.
+What the copies of `Impl/Pbkdf2/AArch64.lean` write: of 32-bit words (`cp32`),
+of 16 bytes at a time through `x9` and `x10` (`copyW`), and those through
+bases of their own (`copyB`).
 -/
 
 @[expose] public section
@@ -223,8 +226,9 @@ What `n` copies of a 32-bit word (`cp32`, `Impl/Pbkdf2/AArch64.lean`) write.
 namespace VG.Proof.Pbkdf2.AArch64
 
 open VG VG.AArch64
-open VG.Impl.Pbkdf2.AArch64 (cp32)
-open VG.Proof.MdStream.AArch64 (wp_ldr32 wp_str32 add_ofNat)
+open VG.Impl.Pbkdf2.AArch64 (cp32 cp128 copy32 copyW copyB)
+open VG.Proof.MdStream.AArch64 (wp_ldr wp_str wp_ldr32 wp_str32 wp_addImm add_ofNat Upd Mupd)
+open VG.Proof.MdStream.AArch64.OneShot (wp_ldp wp_stp ofNat_add8 Upd2)
 open VG.Proof.Sha256.Stream (writeBytes writeBytes_nil)
 open VG.Proof.Hmac.Common (copy_mem bytesAt_zero)
 open VG.Spec.Sha256 (bytesAt)
@@ -262,6 +266,219 @@ theorem copy32_ok {src dst : Reg} (hs : src ≠ .x9) (hd : dst ≠ .x9) (o₁ o�
       Nat.mul_succ]
     exact copy_mem s.mem _ _ n 4 (by rwa [← Nat.mul_succ]) hlt
 
+/-- A 64-bit read is unchanged by a 64-bit write elsewhere. -/
+theorem readW_writeW_sep {m : Mem} {a b : Addr} (v : BitVec 64) (h : Mem.Sep a 8 b 8) :
+    (m.writeW b v).readW a 64 = m.readW a 64 := by
+  simp only [Mem.readW, Mem.writeW]
+  exact congrArg _ (Mem.read_write_sep h (by decide))
+
+/-- One more 16-byte word copied from `A` to `B`, as two 64-bit words both
+read before either is written. -/
+theorem copy16_mem (m : Mem) (A B : Addr) (o : Nat) (h8 : o % 8 = 0)
+    (hsep : Mem.Sep A (o + 16) B (o + 16)) (hlt : o + 16 < 2 ^ 64) :
+    ((writeBytes m B (bytesAt m A o)).writeW (B + BitVec.ofNat 64 o)
+        ((writeBytes m B (bytesAt m A o)).readW (A + BitVec.ofNat 64 o) 64)).writeW
+      (B + BitVec.ofNat 64 o + 8) ((writeBytes m B (bytesAt m A o)).readW (A + BitVec.ofNat 64 o + 8) 64) =
+      writeBytes m B (bytesAt m A (o + 16)) := by
+  obtain ⟨q, rfl⟩ : ∃ q, o = 8 * q := ⟨o / 8, by omega_arith⟩
+  obtain e1 := copy_mem m A B q 8 (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) (by omega_arith)
+  obtain e2 := copy_mem m A B (q + 1) 8 (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) (by omega_arith)
+  simp only [Nat.reduceMul] at e1 e2
+  rw [show 8 * q + 8 = 8 * (q + 1) by omega_arith] at e1
+  rw [show 8 * (q + 1) + 8 = 8 * q + 16 by omega_arith] at e2
+  obtain sep : Mem.Sep (A + BitVec.ofNat 64 (8 * (q + 1))) 8 (B + BitVec.ofNat 64 (8 * q)) 8 := by
+    intro x hx hy
+    apply hsep x (by
+      rw [show x - A = (x - (A + BitVec.ofNat 64 (8 * (q + 1)))) + BitVec.ofNat 64 (8 * (q + 1)) by
+        rw [← BitVec.sub_sub, BitVec.sub_add_cancel], BitVec.toNat_add, BitVec.toNat_ofNat,
+        Nat.mod_eq_of_lt (show 8 * (q + 1) < 2 ^ 64 by omega_arith)]
+      have := Nat.mod_le ((x - (A + BitVec.ofNat 64 (8 * (q + 1)))).toNat + 8 * (q + 1)) (2 ^ 64)
+      omega_arith)
+    rw [show x - B = (x - (B + BitVec.ofNat 64 (8 * q))) + BitVec.ofNat 64 (8 * q) by
+      rw [← BitVec.sub_sub, BitVec.sub_add_cancel], BitVec.toNat_add, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (show 8 * q < 2 ^ 64 by omega_arith)]
+    have := Nat.mod_le ((x - (B + BitVec.ofNat 64 (8 * q))).toNat + 8 * q) (2 ^ 64)
+    omega_arith
+  obtain e3 : (writeBytes m B (bytesAt m A (8 * q))).readW (A + BitVec.ofNat 64 (8 * q) + 8) 64 =
+      (writeBytes m B (bytesAt m A (8 * (q + 1)))).readW (A + BitVec.ofNat 64 (8 * (q + 1))) 64 := by
+    rw [← e1, ofNat_add8, show 8 * q + 8 = 8 * (q + 1) by omega_arith, readW_writeW_sep _ sep]
+  rw [e3, e1, ofNat_add8, show 8 * q + 8 = 8 * (q + 1) by omega_arith, e2]
+
+section
+variable {is : List Instr} {s : State} {Q : State → Prop}
+
+/-- The load half of `cp128`: 16 bytes at `a` into `x9` and `x10`. -/
+theorem ld16_ok {src : Reg} {o : Nat} {a : Addr} (hs : src ≠ .x9) (ho : o % 8 = 0 ∧ o + 16 ≤ 32768)
+    (ha : s.gpr src + BitVec.ofNat 64 o = a) (h₁ : InRegions (s.rd ++ s.wr) a 8)
+    (h₂ : InRegions (s.rd ++ s.wr) (a + 8) 8)
+    (k : ∀ s', Upd2 s s' .x9 .x10 (s.mem.readW a 64) (s.mem.readW (a + 8) 64) → WP isa (.block is) s' Q) :
+    WP isa (.block ((if o ≤ 496 then ([.ldp .x9 .x10 src o] : List Instr)
+      else [.ldr .x .x9 src o, .ldr .x .x10 src (o + 8)]) ++ is)) s Q := by
+  split
+  · exact wp_ldp (by decide) ⟨ho.1, by omega_arith⟩ ha h₁ h₂ k
+  · simp only [List.cons_append, List.nil_append]
+    refine wp_ldr ⟨ho.1, by omega_arith⟩ ha h₁ fun s₁ u₁ => ?_
+    refine wp_ldr (a := a + 8) ⟨by omega_arith, by omega_arith⟩ (by rw [u₁.other _ hs, ← ha, ofNat_add8])
+      (by rw [u₁.rd, u₁.wr]; exact h₂) fun s₂ u₂ => ?_
+    exact k s₂ ⟨by rw [u₂.other _ (by decide), u₁.gpr], by rw [u₂.gpr, u₁.mem],
+      fun r h1 h2 => by rw [u₂.other r h2, u₁.other r h1], by rw [u₂.mem, u₁.mem],
+      by rw [u₂.rd, u₁.rd], by rw [u₂.wr, u₁.wr], by rw [u₂.sp, u₁.sp]⟩
+
+/-- The store half of `cp128`: `x9` and `x10` to the 16 bytes at `a`. -/
+theorem st16_ok {dst : Reg} {o : Nat} {a : Addr} (ho : o % 8 = 0 ∧ o + 16 ≤ 32768)
+    (ha : s.gpr dst + BitVec.ofNat 64 o = a) (h₁ : InRegions s.wr a 8) (h₂ : InRegions s.wr (a + 8) 8)
+    (k : ∀ s', Mupd s s' ((s.mem.writeW a (s.gpr .x9)).writeW (a + 8) (s.gpr .x10)) →
+      WP isa (.block is) s' Q) :
+    WP isa (.block ((if o ≤ 496 then ([.stp .x9 .x10 dst o] : List Instr)
+      else [.str .x .x9 dst o, .str .x .x10 dst (o + 8)]) ++ is)) s Q := by
+  split
+  · exact wp_stp ⟨ho.1, by omega_arith⟩ ha h₁ h₂ k
+  · simp only [List.cons_append, List.nil_append]
+    refine wp_str ⟨ho.1, by omega_arith⟩ ha h₁ fun s₁ u₁ => ?_
+    refine wp_str (a := a + 8) ⟨by omega_arith, by omega_arith⟩ (by rw [u₁.gpr, ← ha, ofNat_add8])
+      (by rw [u₁.wr]; exact h₂) fun s₂ u₂ => ?_
+    exact k s₂ ⟨by rw [u₂.gpr, u₁.gpr], by rw [u₂.mem, u₁.gpr, u₁.mem], by rw [u₂.rd, u₁.rd],
+      by rw [u₂.wr, u₁.wr], by rw [u₂.sp, u₁.sp]⟩
+
+end
+
+/-- `c` 16-byte words from `src + o₁` to `dst + o₂`. -/
+theorem copy128_ok {src dst : Reg} (hs : src ≠ .x9 ∧ src ≠ .x10) (hd : dst ≠ .x9 ∧ dst ≠ .x10)
+    (o₁ o₂ : Nat) (c : Nat) (h₁ : o₁ % 8 = 0 ∧ o₁ + 16 * c ≤ 32768) (h₂ : o₂ % 8 = 0 ∧ o₂ + 16 * c ≤ 32768) :
+    ∀ (rest : List Instr) (s : State) (Q : State → Prop),
+    (∀ k < c, ∀ j < 2, InRegions (s.rd ++ s.wr)
+      (s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 (16 * k + 8 * j)) 8) →
+    (∀ k < c, ∀ j < 2, InRegions s.wr (s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 (16 * k + 8 * j)) 8) →
+    Mem.Sep (s.gpr src + BitVec.ofNat 64 o₁) (16 * c) (s.gpr dst + BitVec.ofNat 64 o₂) (16 * c) →
+    (∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
+        (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) (16 * c)) → WP isa (.block rest) s' Q) →
+    WP isa (.block ((List.range c).flatMap (cp128 src dst o₁ o₂) ++ rest)) s Q := by
+  induction c with
+  | zero =>
+    intro rest s Q _ _ _ k
+    exact k s (fun _ _ _ => rfl) rfl rfl rfl (by rw [Nat.mul_zero, bytesAt_zero, writeBytes_nil])
+  | succ c ih =>
+    intro rest s Q hin hout hsep k
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.append_assoc]
+    refine ih ⟨h₁.1, by omega_arith⟩ ⟨h₂.1, by omega_arith⟩ _ s Q (fun j hj => hin j (by omega_arith))
+      (fun j hj => hout j (by omega_arith)) (fun x hx hy => hsep x (by omega_arith) (by omega_arith))
+      fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+    simp only [cp128, List.append_assoc]
+    obtain i0 := hin c (by omega_arith) 0 (by omega_arith)
+    obtain i1 := hin c (by omega_arith) 1 (by omega_arith)
+    obtain o0 := hout c (by omega_arith) 0 (by omega_arith)
+    obtain o1 := hout c (by omega_arith) 1 (by omega_arith)
+    simp only [Nat.mul_zero, Nat.add_zero, Nat.mul_one] at i0 i1 o0 o1
+    rw [add_ofNat] at i0 i1 o0 o1
+    rw [← Nat.add_assoc, ← ofNat_add8] at i1 o1
+    refine ld16_ok (a := s.gpr src + BitVec.ofNat 64 (o₁ + 16 * c)) hs.1 ⟨by omega_arith, by omega_arith⟩
+      (by rw [g₁ _ hs.1 hs.2]) (by rw [rd₁, wr₁]; exact i0) (by rw [rd₁, wr₁]; exact i1) fun s₂ u₂ => ?_
+    refine st16_ok (a := s.gpr dst + BitVec.ofNat 64 (o₂ + 16 * c)) ⟨by omega_arith, by omega_arith⟩
+      (by rw [u₂.other _ hd.1 hd.2, g₁ _ hd.1 hd.2]) (by rw [u₂.wr, wr₁]; exact o0)
+      (by rw [u₂.wr, wr₁]; exact o1) fun s₃ g₃ => k s₃
+        (fun r h9 h10 => by rw [g₃.gpr, u₂.other r h9 h10, g₁ r h9 h10])
+        (by rw [g₃.rd, u₂.rd, rd₁]) (by rw [g₃.wr, u₂.wr, wr₁]) (by rw [g₃.sp, u₂.sp, sp₁]) ?_
+    rw [g₃.mem, u₂.gpr₁, u₂.gpr₂, u₂.mem, m₁, ← add_ofNat, ← add_ofNat, Nat.mul_succ]
+    exact copy16_mem s.mem _ _ (16 * c) (by omega_arith) (by rwa [← Nat.mul_succ]) (by omega_arith)
+
+/-- `copyW src so dst d n` writes the `n` bytes (a multiple of 4) at `src + so` to `dst + d`. -/
+theorem copyW_ok {src dst : Reg} (hs : src ≠ .x9 ∧ src ≠ .x10) (hd : dst ≠ .x9 ∧ dst ≠ .x10)
+    (wide : Bool) (o₁ o₂ n : Nat) (hn : n % 4 = 0) (h₁ : o₁ % 4 = 0 ∧ o₁ + n ≤ 4096 * 4) (h₂ : o₂ % 4 = 0 ∧ o₂ + n ≤ 4096 * 4)
+    (rest : List Instr) (s : State) (Q : State → Prop)
+    (hin : ∀ a w, 0 < w → a + w ≤ n → InRegions (s.rd ++ s.wr) (s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 a) w)
+    (hout : ∀ a w, 0 < w → a + w ≤ n → InRegions s.wr (s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 a) w)
+    (hsep : Mem.Sep (s.gpr src + BitVec.ofNat 64 o₁) n (s.gpr dst + BitVec.ofNat 64 o₂) n)
+    (k : ∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
+        (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) n) → WP isa (.block rest) s' Q) :
+    WP isa (.block (copyW wide src o₁ dst o₂ n ++ rest)) s Q := by
+  unfold copyW
+  split
+  · rename_i h8
+    simp only [List.append_assoc]
+    refine copy128_ok hs hd o₁ o₂ (n / 16) ⟨h8.2.1, by omega_arith⟩ ⟨h8.2.2, by omega_arith⟩ _ s Q
+      (fun j hj i hi => hin _ _ (by omega_arith) (by omega_arith)) (fun j hj i hi => hout _ _ (by omega_arith) (by omega_arith))
+      (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+    -- The 8 bytes after the 16-byte words, if any.
+    obtain step8 : ∀ (rest' : List Instr) (t : State), (∀ r, r ≠ .x9 → r ≠ .x10 → t.gpr r = s.gpr r) →
+        t.rd = s.rd → t.wr = s.wr → t.sp = s.sp →
+        t.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
+          (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) (16 * (n / 16))) →
+        (∀ t', (∀ r, r ≠ .x9 → r ≠ .x10 → t'.gpr r = s.gpr r) → t'.rd = s.rd → t'.wr = s.wr → t'.sp = s.sp →
+          t'.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
+            (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) (n / 8 * 8)) → WP isa (.block rest') t' Q) →
+        WP isa (.block ((if n % 16 ≥ 8 then ([.ldr .x .x9 src (o₁ + 16 * (n / 16)),
+          .str .x .x9 dst (o₂ + 16 * (n / 16))] : List Instr) else []) ++ rest')) t Q := by
+      intro rest' t g rd wr sp m k'
+      split
+      · rename_i h8'
+        simp only [List.cons_append, List.nil_append]
+        refine wp_ldr (a := s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 (16 * (n / 16))) ⟨by omega, by omega_using [h₁]⟩
+          (by rw [g _ hs.1 hs.2, add_ofNat]) (by rw [rd, wr]; exact hin _ _ (by omega_arith) (by omega_arith)) fun t₁ u₁ => ?_
+        refine wp_str (a := s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 (16 * (n / 16))) ⟨by omega, by omega_using [h₂]⟩
+          (by rw [u₁.other _ hd.1, g _ hd.1 hd.2, add_ofNat]) (by rw [u₁.wr, wr]; exact hout _ _ (by omega_arith) (by omega_arith))
+          fun t₂ g₂ => k' t₂ (fun r h9 h10 => by rw [g₂.gpr, u₁.other r h9, g r h9 h10]) (by rw [g₂.rd, u₁.rd, rd])
+            (by rw [g₂.wr, u₁.wr, wr]) (by rw [g₂.sp, u₁.sp, sp]) ?_
+        rw [g₂.mem, u₁.gpr, u₁.mem, m, show 16 * (n / 16) = 8 * (2 * (n / 16)) by omega_arith,
+          show n / 8 * 8 = 8 * (2 * (n / 16)) + 8 by omega_arith]
+        exact copy_mem s.mem _ _ (2 * (n / 16)) 8 (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) (by omega_arith)
+      · exact k' t g rd wr sp (by rw [m, show n / 8 * 8 = 16 * (n / 16) by omega_arith])
+    refine step8 _ s₁ g₁ rd₁ wr₁ sp₁ m₁ fun s₂ g₂ rd₂ wr₂ sp₂ m₂ => ?_
+    split
+    · rename_i h4
+      obtain ⟨q, rfl⟩ : ∃ q, n = 4 * q + 4 := ⟨(n - 4) / 4, by omega_arith⟩
+      obtain e8 : (4 * q + 4) / 8 * 8 = 4 * q := by omega_arith
+      obtain e4 : 4 * q + 4 - 4 = 4 * q := by omega_arith
+      rw [e4]
+      rw [e8] at m₂
+      simp only [cp32, List.cons_append, Nat.mul_zero, Nat.add_zero, List.nil_append]
+      refine wp_ldr32 (a := s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 (4 * q)) ⟨by omega_arith, by omega_arith⟩
+        (by rw [g₂ _ hs.1 hs.2, add_ofNat]) (by rw [rd₂, wr₂]; exact hin _ _ (by omega_arith) (by omega_arith)) fun s₃ u₃ => ?_
+      refine wp_str32 (a := s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 (4 * q)) ⟨by omega_arith, by omega_arith⟩
+        (by rw [u₃.other _ hd.1, g₂ _ hd.1 hd.2, add_ofNat]) (by rw [u₃.wr, wr₂]; exact hout _ _ (by omega_arith) (by omega_arith))
+        fun s₄ g₄ => k s₄ (fun r h9 h10 => by rw [g₄.gpr, u₃.other r h9, g₂ r h9 h10]) (by rw [g₄.rd, u₃.rd, rd₂])
+          (by rw [g₄.wr, u₃.wr, wr₂]) (by rw [g₄.sp, u₃.sp, sp₂]) ?_
+      rw [g₄.mem, u₃.gpr, u₃.mem, m₂, BitVec.setWidth_setWidth_of_le _ (by decide), BitVec.setWidth_eq]
+      exact copy_mem s.mem _ _ q 4 hsep (by omega_arith)
+    · rename_i h4
+      simp only [List.nil_append]
+      exact k s₂ g₂ rd₂ wr₂ sp₂ (by rw [m₂, show n / 8 * 8 = n by omega_arith])
+  · rename_i h8
+    simp only [copy32]
+    refine copy32_ok hs.1 hd.1 o₁ o₂ (n / 4) ⟨h₁.1, by omega_arith⟩ ⟨h₂.1, by omega_arith⟩ rest s Q
+      (fun j hj => hin _ _ (by omega_arith) (by omega_arith)) (fun j hj => hout _ _ (by omega_arith) (by omega_arith))
+      (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) fun s' g rd wr sp m => k s' (fun r h9 _ => g r h9) rd wr sp
+        (by rw [m, show 4 * (n / 4) = n by omega_arith])
+
+/-- `copyB src so dst d n` writes the `n` bytes (a multiple of 4) at `src + so` to `dst + d`. -/
+theorem copyB_ok {src dst : Reg} (hd : dst ≠ .x12)
+    (o₁ o₂ n : Nat) (hn : n % 4 = 0 ∧ n ≤ 4096) (h₁ : o₁ < 4096) (h₂ : o₂ < 4096)
+    (rest : List Instr) (s : State) (Q : State → Prop)
+    (hin : ∀ a w, 0 < w → a + w ≤ n → InRegions (s.rd ++ s.wr) (s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 a) w)
+    (hout : ∀ a w, 0 < w → a + w ≤ n → InRegions s.wr (s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 a) w)
+    (hsep : Mem.Sep (s.gpr src + BitVec.ofNat 64 o₁) n (s.gpr dst + BitVec.ofNat 64 o₂) n)
+    (k : ∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → r ≠ .x12 → r ≠ .x13 → s'.gpr r = s.gpr r) →
+      s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
+        (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) n) → WP isa (.block rest) s' Q) :
+    WP isa (.block (copyB src o₁ dst o₂ n ++ rest)) s Q := by
+  simp only [copyB, List.cons_append, List.nil_append]
+  refine wp_addImm h₁ fun s₁ u₁ => wp_addImm h₂ fun s₂ u₂ => ?_
+  have e₁ : s₂.gpr .x12 + BitVec.ofNat 64 0 = s.gpr src + BitVec.ofNat 64 o₁ := by
+    rw [u₂.other _ (by decide), u₁.gpr, BitVec.add_zero]
+  have e₂ : s₂.gpr .x13 + BitVec.ofNat 64 0 = s.gpr dst + BitVec.ofNat 64 o₂ := by
+    rw [u₂.gpr, u₁.other _ hd, BitVec.add_zero]
+  have rd₂ : s₂.rd = s.rd := u₂.rd.trans u₁.rd
+  have wr₂ : s₂.wr = s.wr := u₂.wr.trans u₁.wr
+  have m₂ : s₂.mem = s.mem := u₂.mem.trans u₁.mem
+  refine copyW_ok ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ true 0 0 n hn.1 ⟨rfl, by omega_using [hn]⟩
+    ⟨rfl, by omega_using [hn]⟩ rest s₂ Q
+    (fun a w h h' => by rw [e₁, rd₂, wr₂]; exact hin a w h h') (fun a w h h' => by rw [e₂, wr₂]; exact hout a w h h')
+    (by rw [e₁, e₂]; exact hsep) fun s' g rd wr sp m => k s' (fun r h9 h10 h12 h13 => by
+      rw [g r h9 h10, u₂.other r h13, u₁.other r h12]) (rd.trans rd₂) (wr.trans wr₂)
+      (by rw [sp, u₂.sp, u₁.sp]) (by rw [m, e₁, e₂, m₂])
+
 end VG.Proof.Pbkdf2.AArch64
 
 end
@@ -288,7 +505,7 @@ state, `zext s₀`, and the lemmas describe it in terms of the entry state
 namespace VG.Proof.Pbkdf2.AArch64
 
 open VG VG.AArch64
-open VG.Impl.Pbkdf2.AArch64 (Params raO hvO blkO loadKey padFrom xorW compressBlock body prologue epilogue
+open VG.Impl.Pbkdf2.AArch64 (Params raO hvO blkO loadKey padFrom xorW xorX xorD compressBlock body prologue epilogue
   main iterate)
 open VG.Impl.MdStream.AArch64 (mov save restore saved)
 open VG.Proof.MdStream (Md)
@@ -538,24 +755,23 @@ theorem in_scr' {s : State} (hwr : s.wr = s₀.wr) {a n : Nat} (h : a + n ≤ 8 
 /-- The hash value at `key + o` into the scratch space. -/
 theorem load_ok {H : Md P.B P.N P.L} (hR : H.Reloc) {s : State} (h : Regs P D W s₀ s) {o : Nat}
     (ho : o + P.N ≤ 2 * (P.N + P.B)) (ho4 : o % 4 = 0) {rest : List Instr} {Q : State → Prop}
-    (k : ∀ s', (∀ r, r ≠ .x9 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+    (k : ∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
       Frame [⟨hv P s₀, P.N⟩] s.mem s'.mem →
       H.stateAt s'.mem (hv P s₀) = H.stateAt s₀.mem (key s₀ + BitVec.ofNat 64 o) →
       WP isa (.block rest) s' Q) :
     WP isa (.block (loadKey P o ++ rest)) s Q := by
   have := so_le hz; have := N_le hz; have := B_le hz; have := hz.dims.N; have hz_N4 := hz.N4; have hz_fits := hz.fits
-  obtain hn : 4 * (P.N / 4) = P.N := by omega_arith
   unfold loadKey
-  refine copy32_ok (by decide) (by decide) o 0 (P.N / 4) ⟨by omega_arith, by omega_arith⟩ ⟨by omega_arith, by omega_arith⟩ rest s Q
-    (fun j hj => ?_) (fun j hj => ?_) ?_ fun s' g' rd' wr' sp' m' => ?_
+  refine copyW_ok ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ _ o 0 P.N hz_N4 ⟨by omega_arith, by omega_arith⟩ ⟨by omega_arith, by omega_arith⟩ rest s Q
+    (fun j w _ hj => ?_) (fun j w _ hj => ?_) ?_ fun s' g' rd' wr' sp' m' => ?_
   · rw [h.x22, h.rd, hp.rd, add_ofNat]
     exact ⟨keyR P s₀, by simp, Offset.contains_base _ (by omega_using [hj, ho]) (by omega_arith)⟩
   · rw [h.x19, h.wr, hp.wr, add_ofNat, add_ofNat]
     exact ⟨scR W s₀, by simp, Offset.contains_base _ (by omega_arith) (by omega_arith)⟩
-  · rw [h.x22, h.x19, hn, add_ofNat, Nat.add_zero]
+  · rw [h.x22, h.x19, add_ofNat, Nat.add_zero]
     exact hp.k_s.sep (Offset.contains_base _ (by omega_arith) (by omega_arith))
       (Offset.contains_base _ (hz.hvN_W) (by omega_arith))
-  rw [h.x19, h.x22, hn, add_ofNat, Nat.add_zero] at m'
+  rw [h.x19, h.x22, add_ofNat, Nat.add_zero] at m'
   refine k s' g' rd' wr' sp' (by rw [m']; exact writeBytes_frame _ _ _ (by
     rw [bytesAt_length]; exact Region.contains_self _ _)) ?_
   refine hR _ _ _ _ fun i hi => ?_
@@ -640,8 +856,147 @@ theorem writeW_xor32 (m m' : Mem) (d a b : Addr) :
   simp only [Spec.Pbkdf2.xorBytes, bytesAt, List.getElem_map, List.getElem_range, List.getElem_zipWith]
   rw [BitVec.extractLsb'_xor, Mem.extractLsb'_read _ _ h₁, Mem.extractLsb'_read _ _ h₁, BitVec.xor_comm]
 
+theorem writeW_xor64 (m m' : Mem) (d a b : Addr) :
+    m.writeW d (m'.readW a 64 ^^^ m'.readW b 64) =
+      writeBytes m d (Spec.Pbkdf2.xorBytes (bytesAt m' b 8) (bytesAt m' a 8)) := by
+  simp only [Mem.writeW, Mem.readW]
+  rw [show (64 : Nat) / 8 = 8 from rfl, BitVec.setWidth_eq, BitVec.setWidth_eq, BitVec.setWidth_eq,
+    VG.WriteBytes.write_eq_writeBytes]
+  congr 1
+  apply List.ext_getElem (by simp [Spec.Pbkdf2.xorBytes, bytesAt])
+  intro j h₁ h₂
+  simp only [List.length_map, List.length_range] at h₁
+  simp only [Spec.Pbkdf2.xorBytes, bytesAt, List.getElem_map, List.getElem_range, List.getElem_zipWith]
+  rw [BitVec.extractLsb'_xor, Mem.extractLsb'_read _ _ h₁, Mem.extractLsb'_read _ _ h₁, BitVec.xor_comm]
+
+/-- One more 32-bit word of `T ← T ⊕ U`, after the first `m` bytes. -/
+theorem xorW_step {tp bp : Addr} {D : Nat} (hd : Region.Disjoint ⟨tp, D⟩ ⟨bp, D⟩) (hD : D ≤ 4096)
+    {m : Nat} (hm : m % 4 = 0) (hn : m + 4 ≤ D) {rest : List Instr} {s s₁ : State} {Q : State → Prop}
+    (hbp : s.gpr .x21 = bp) (h23 : s.gpr .x23 = tp)
+    (hin : InRegions (s.rd ++ s.wr) (bp + BitVec.ofNat 64 m) 4)
+    (hw : InRegions s.wr (tp + BitVec.ofNat 64 m) 4)
+    (g₁ : ∀ r, r ≠ .x9 → r ≠ .x10 → s₁.gpr r = s.gpr r) (rd₁ : s₁.rd = s.rd) (wr₁ : s₁.wr = s.wr) (sp₁ : s₁.sp = s.sp)
+    (m₁ : s₁.mem = writeBytes s.mem tp (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp m) (bytesAt s.mem bp m)))
+    (k : ∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem tp
+        (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp (m + 4)) (bytesAt s.mem bp (m + 4))) →
+      WP isa (.block rest) s' Q) :
+    WP isa (.block (xorW (m / 4) ++ rest)) s₁ Q := by
+  obtain hmm : 4 * (m / 4) = m := by omega_using [hm]
+  simp only [xorW, List.cons_append, List.nil_append, hmm]
+  refine wp_ldr32 (a := bp + BitVec.ofNat 64 m) ⟨by omega_using [hm], by omega_using [hn, hD]⟩
+    (by rw [g₁ _ (by decide) (by decide), hbp]) (by rw [rd₁, wr₁]; exact hin) fun s₂ u₂ => ?_
+  refine wp_ldr32 (a := tp + BitVec.ofNat 64 m) ⟨by omega_using [hm], by omega_using [hn, hD]⟩
+    (by rw [u₂.other _ (by decide), g₁ _ (by decide) (by decide), h23])
+    (by rw [u₂.rd, u₂.wr, rd₁, wr₁]; obtain ⟨r, hr, hc⟩ := hw; exact ⟨r, List.mem_append_right _ hr, hc⟩)
+    fun s₃ u₃ => ?_
+  refine wp_eor fun s₄ u₄ => ?_
+  refine wp_str32 (a := tp + BitVec.ofNat 64 m) ⟨by omega_using [hm], by omega_using [hn, hD]⟩
+    (by rw [u₄.other _ (by decide), u₃.other _ (by decide), u₂.other _ (by decide),
+      g₁ _ (by decide) (by decide), h23])
+    (by rw [u₄.wr, u₃.wr, u₂.wr, wr₁]; exact hw)
+    fun s₅ g₅ => k s₅ (fun r h9 h10 => by
+        rw [g₅.gpr, u₄.other r h9, u₃.other r h10, u₂.other r h9, g₁ r h9 h10])
+      (by rw [g₅.rd, u₄.rd, u₃.rd, u₂.rd, rd₁]) (by rw [g₅.wr, u₄.wr, u₃.wr, u₂.wr, wr₁])
+      (by rw [g₅.sp, u₄.sp, u₃.sp, u₂.sp, sp₁]) ?_
+  obtain hl : (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp m) (bytesAt s.mem bp m)).length = m := by
+    rw [Memory.xorBytes_length _ _ (by simp [bytesAt]), bytesAt_length]
+  rw [g₅.mem, u₄.gpr, u₄.mem, u₃.gpr, u₃.other _ (by decide), u₃.mem, u₂.gpr, u₂.mem, xor_setWidth, 
+    writeW_xor32, m₁,
+    bytesAt_writeBytes_sep (p := tp + BitVec.ofNat 64 m),
+    bytesAt_writeBytes_sep (p := bp + BitVec.ofNat 64 m)]
+  · have e := writeBytes_append s.mem tp _ (Spec.Pbkdf2.xorBytes (bytesAt s.mem (tp + BitVec.ofNat 64 m) 4)
+      (bytesAt s.mem (bp + BitVec.ofNat 64 m) 4))
+      (by rw [hl, Memory.xorBytes_length _ _ (by simp [bytesAt]), bytesAt_length]; omega_using [hn, hD])
+    rw [hl] at e
+    rw [e, bytesAt_add, bytesAt_add, Spec.Pbkdf2.xorBytes, Spec.Pbkdf2.xorBytes,
+      Spec.Pbkdf2.xorBytes, List.zipWith_append (by simp [bytesAt])]
+  · intro x h₁ h₂
+    rw [hl] at h₂
+    exact hd x (by simp only [Region.Contains]; omega_arith) (Memory.off_contains h₁ (by omega_arith) (by omega_arith))
+  · omega_arith
+  · intro x h₁ h₂
+    rw [hl] at h₂
+    exact Memory.sep_after h₁ h₂ (by omega_arith)
+  · omega_arith
+
+/-- One more 64-bit word of `T ← T ⊕ U`, after the first `m` bytes. -/
+theorem xorX_step {tp bp : Addr} {D : Nat} (hd : Region.Disjoint ⟨tp, D⟩ ⟨bp, D⟩) (hD : D ≤ 4096)
+    {m : Nat} (hm : m % 8 = 0) (hn : m + 8 ≤ D) {rest : List Instr} {s s₁ : State} {Q : State → Prop}
+    (hbp : s.gpr .x21 = bp) (h23 : s.gpr .x23 = tp)
+    (hin : InRegions (s.rd ++ s.wr) (bp + BitVec.ofNat 64 m) 8)
+    (hw : InRegions s.wr (tp + BitVec.ofNat 64 m) 8)
+    (g₁ : ∀ r, r ≠ .x9 → r ≠ .x10 → s₁.gpr r = s.gpr r) (rd₁ : s₁.rd = s.rd) (wr₁ : s₁.wr = s.wr) (sp₁ : s₁.sp = s.sp)
+    (m₁ : s₁.mem = writeBytes s.mem tp (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp m) (bytesAt s.mem bp m)))
+    (k : ∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem tp
+        (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp (m + 8)) (bytesAt s.mem bp (m + 8))) →
+      WP isa (.block rest) s' Q) :
+    WP isa (.block (xorX (m / 8) ++ rest)) s₁ Q := by
+  obtain hmm : 8 * (m / 8) = m := by omega_using [hm]
+  simp only [xorX, List.cons_append, List.nil_append, hmm]
+  refine wp_ldr (a := bp + BitVec.ofNat 64 m) ⟨by omega_using [hm], by omega_using [hn, hD]⟩
+    (by rw [g₁ _ (by decide) (by decide), hbp]) (by rw [rd₁, wr₁]; exact hin) fun s₂ u₂ => ?_
+  refine wp_ldr (a := tp + BitVec.ofNat 64 m) ⟨by omega_using [hm], by omega_using [hn, hD]⟩
+    (by rw [u₂.other _ (by decide), g₁ _ (by decide) (by decide), h23])
+    (by rw [u₂.rd, u₂.wr, rd₁, wr₁]; obtain ⟨r, hr, hc⟩ := hw; exact ⟨r, List.mem_append_right _ hr, hc⟩)
+    fun s₃ u₃ => ?_
+  refine wp_eor fun s₄ u₄ => ?_
+  refine wp_str (a := tp + BitVec.ofNat 64 m) ⟨by omega_using [hm], by omega_using [hn, hD]⟩
+    (by rw [u₄.other _ (by decide), u₃.other _ (by decide), u₂.other _ (by decide),
+      g₁ _ (by decide) (by decide), h23])
+    (by rw [u₄.wr, u₃.wr, u₂.wr, wr₁]; exact hw)
+    fun s₅ g₅ => k s₅ (fun r h9 h10 => by
+        rw [g₅.gpr, u₄.other r h9, u₃.other r h10, u₂.other r h9, g₁ r h9 h10])
+      (by rw [g₅.rd, u₄.rd, u₃.rd, u₂.rd, rd₁]) (by rw [g₅.wr, u₄.wr, u₃.wr, u₂.wr, wr₁])
+      (by rw [g₅.sp, u₄.sp, u₃.sp, u₂.sp, sp₁]) ?_
+  obtain hl : (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp m) (bytesAt s.mem bp m)).length = m := by
+    rw [Memory.xorBytes_length _ _ (by simp [bytesAt]), bytesAt_length]
+  rw [g₅.mem, u₄.gpr, u₄.mem, u₃.gpr, u₃.other _ (by decide), u₃.mem, u₂.gpr, u₂.mem, 
+    writeW_xor64, m₁,
+    bytesAt_writeBytes_sep (p := tp + BitVec.ofNat 64 m),
+    bytesAt_writeBytes_sep (p := bp + BitVec.ofNat 64 m)]
+  · have e := writeBytes_append s.mem tp _ (Spec.Pbkdf2.xorBytes (bytesAt s.mem (tp + BitVec.ofNat 64 m) 8)
+      (bytesAt s.mem (bp + BitVec.ofNat 64 m) 8))
+      (by rw [hl, Memory.xorBytes_length _ _ (by simp [bytesAt]), bytesAt_length]; omega_using [hn, hD])
+    rw [hl] at e
+    rw [e, bytesAt_add, bytesAt_add, Spec.Pbkdf2.xorBytes, Spec.Pbkdf2.xorBytes,
+      Spec.Pbkdf2.xorBytes, List.zipWith_append (by simp [bytesAt])]
+  · intro x h₁ h₂
+    rw [hl] at h₂
+    exact hd x (by simp only [Region.Contains]; omega_arith) (Memory.off_contains h₁ (by omega_arith) (by omega_arith))
+  · omega_arith
+  · intro x h₁ h₂
+    rw [hl] at h₂
+    exact Memory.sep_after h₁ h₂ (by omega_arith)
+  · omega_arith
+
+/-- `T ← T ⊕ U` for the first `n` 64-bit words of `T` at `tp` and `U` at `bp`. -/
+theorem xorX_ok {tp bp : Addr} {D : Nat} (hd : Region.Disjoint ⟨tp, D⟩ ⟨bp, D⟩) (hD : D ≤ 4096) :
+    ∀ n, 8 * n ≤ D → ∀ (rest : List Instr) (s : State) (Q : State → Prop), s.gpr .x21 = bp → s.gpr .x23 = tp →
+    (∀ k < n, InRegions (s.rd ++ s.wr) (bp + BitVec.ofNat 64 (8 * k)) 8) →
+    (∀ k < n, InRegions s.wr (tp + BitVec.ofNat 64 (8 * k)) 8) →
+    (∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem tp
+        (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp (8 * n)) (bytesAt s.mem bp (8 * n))) →
+      WP isa (.block rest) s' Q) →
+    WP isa (.block ((List.range n).flatMap xorX ++ rest)) s Q := by
+  intro n
+  induction n with
+  | zero =>
+    intro _ rest s Q _ _ _ _ k
+    exact k s (fun _ _ _ => rfl) rfl rfl rfl (by simp [bytesAt, Spec.Pbkdf2.xorBytes, writeBytes_nil])
+  | succ n ih =>
+    intro hn rest s Q hbp h23 hin hout k
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.append_assoc]
+    refine ih (by omega_using [hn]) _ s Q hbp h23 (fun j hj => hin j (by omega_using [hj]))
+      (fun j hj => hout j (by omega_using [hj])) fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+    have := xorX_step (m := 8 * n) hd hD (Nat.mul_mod_right 8 n) (by omega_using [hn]) (rest := rest) (Q := Q) hbp h23
+      (hin n (Nat.lt_succ_self _)) (hout n (Nat.lt_succ_self _)) g₁ rd₁ wr₁ sp₁ m₁ k
+    rwa [Nat.mul_div_cancel_left n (by decide)] at this
+
 /-- `T ← T ⊕ U` for the first `n` 32-bit words of `T` at `tp` and `U` at `bp`. -/
-theorem xor_ok {tp bp : Addr} {D : Nat} (hd : Region.Disjoint ⟨tp, D⟩ ⟨bp, D⟩) (hD : D ≤ 4096) :
+theorem xorW_ok {tp bp : Addr} {D : Nat} (hd : Region.Disjoint ⟨tp, D⟩ ⟨bp, D⟩) (hD : D ≤ 4096) :
     ∀ n, 4 * n ≤ D → ∀ (rest : List Instr) (s : State) (Q : State → Prop), s.gpr .x21 = bp → s.gpr .x23 = tp →
     (∀ k < n, InRegions (s.rd ++ s.wr) (bp + BitVec.ofNat 64 (4 * k)) 4) →
     (∀ k < n, InRegions s.wr (tp + BitVec.ofNat 64 (4 * k)) 4) →
@@ -658,45 +1013,43 @@ theorem xor_ok {tp bp : Addr} {D : Nat} (hd : Region.Disjoint ⟨tp, D⟩ ⟨bp,
   | succ n ih =>
     intro hn rest s Q hbp h23 hin hout k
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.append_assoc]
-    refine ih (by omega_arith) _ s Q hbp h23 (fun j hj => hin j (by omega_arith)) (fun j hj => hout j (by omega_arith))
+    refine ih (by omega_using [hn]) _ s Q hbp h23 (fun j hj => hin j (by omega_using [hj]))
+      (fun j hj => hout j (by omega_using [hj])) fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+    have := xorW_step (m := 4 * n) hd hD (Nat.mul_mod_right 4 n) (by omega_using [hn]) (rest := rest) (Q := Q) hbp h23
+      (hin n (Nat.lt_succ_self _)) (hout n (Nat.lt_succ_self _)) g₁ rd₁ wr₁ sp₁ m₁ k
+    rwa [Nat.mul_div_cancel_left n (by decide)] at this
+
+/-- `T ← T ⊕ U`, `xorD`. -/
+theorem xor_ok {tp bp : Addr} {D : Nat} (hd : Region.Disjoint ⟨tp, D⟩ ⟨bp, D⟩) (hD : D ≤ 4096) (hD4 : D % 4 = 0)
+    (rest : List Instr) (s : State) (Q : State → Prop) (hbp : s.gpr .x21 = bp) (h23 : s.gpr .x23 = tp)
+    (hin : ∀ a w, 0 < w → a + w ≤ D → InRegions (s.rd ++ s.wr) (bp + BitVec.ofNat 64 a) w)
+    (hout : ∀ a w, 0 < w → a + w ≤ D → InRegions s.wr (tp + BitVec.ofNat 64 a) w)
+    (k : ∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
+      s'.mem = writeBytes s.mem tp (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp D) (bytesAt s.mem bp D)) →
+      WP isa (.block rest) s' Q) :
+    WP isa (.block (xorD D ++ rest)) s Q := by
+  unfold xorD
+  split
+  swap
+  · refine xorW_ok hd hD (D / 4) (by omega_using []) _ s Q hbp h23
+      (fun j hj => hin _ _ (by decide) (by omega_using [hj])) (fun j hj => hout _ _ (by decide) (by omega_using [hj]))
       fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
-    simp only [xorW, List.cons_append, List.nil_append]
-    obtain hw := hout n (Nat.lt_succ_self _)
-    refine wp_ldr32 (a := bp + BitVec.ofNat 64 (4 * n)) ⟨by omega_arith, by omega_arith⟩
-      (by rw [g₁ _ (by decide) (by decide), hbp]) (by rw [rd₁, wr₁]; exact hin n (Nat.lt_succ_self _)) fun s₂ u₂ => ?_
-    refine wp_ldr32 (a := tp + BitVec.ofNat 64 (4 * n)) ⟨by omega_arith, by omega_arith⟩
-      (by rw [u₂.other _ (by decide), g₁ _ (by decide) (by decide), h23])
-      (by rw [u₂.rd, u₂.wr, rd₁, wr₁]; obtain ⟨r, hr, hc⟩ := hw; exact ⟨r, List.mem_append_right _ hr, hc⟩)
-      fun s₃ u₃ => ?_
-    refine wp_eor fun s₄ u₄ => ?_
-    refine wp_str32 (a := tp + BitVec.ofNat 64 (4 * n)) ⟨by omega_arith, by omega_arith⟩
-      (by rw [u₄.other _ (by decide), u₃.other _ (by decide), u₂.other _ (by decide),
-        g₁ _ (by decide) (by decide), h23])
-      (by rw [u₄.wr, u₃.wr, u₂.wr, wr₁]; exact hw)
-      fun s₅ g₅ => k s₅ (fun r h9 h10 => by
-          rw [g₅.gpr, u₄.other r h9, u₃.other r h10, u₂.other r h9, g₁ r h9 h10])
-        (by rw [g₅.rd, u₄.rd, u₃.rd, u₂.rd, rd₁]) (by rw [g₅.wr, u₄.wr, u₃.wr, u₂.wr, wr₁])
-        (by rw [g₅.sp, u₄.sp, u₃.sp, u₂.sp, sp₁]) ?_
-    obtain hl : (Spec.Pbkdf2.xorBytes (bytesAt s.mem tp (4 * n)) (bytesAt s.mem bp (4 * n))).length = 4 * n := by
-      rw [Memory.xorBytes_length _ _ (by simp [bytesAt]), bytesAt_length]
-    rw [g₅.mem, u₄.gpr, u₄.mem, u₃.gpr, u₃.other _ (by decide), u₃.mem, u₂.gpr, u₂.mem, xor_setWidth,
-      writeW_xor32, m₁,
-      bytesAt_writeBytes_sep (p := tp + BitVec.ofNat 64 (4 * n)),
-      bytesAt_writeBytes_sep (p := bp + BitVec.ofNat 64 (4 * n))]
-    · have e := writeBytes_append s.mem tp _ (Spec.Pbkdf2.xorBytes (bytesAt s.mem (tp + BitVec.ofNat 64 (4 * n)) 4)
-        (bytesAt s.mem (bp + BitVec.ofNat 64 (4 * n)) 4))
-        (by rw [hl, Memory.xorBytes_length _ _ (by simp [bytesAt]), bytesAt_length]; omega_arith)
-      rw [hl] at e
-      rw [e, Nat.mul_succ, bytesAt_add, bytesAt_add, Spec.Pbkdf2.xorBytes, Spec.Pbkdf2.xorBytes,
-        Spec.Pbkdf2.xorBytes, List.zipWith_append (by simp [bytesAt])]
-    · intro x h₁ h₂
-      rw [hl] at h₂
-      exact hd x (by simp only [Region.Contains]; omega_arith) (Memory.off_contains h₁ (by omega_arith) (by omega_arith))
-    · omega_arith
-    · intro x h₁ h₂
-      rw [hl] at h₂
-      exact Memory.sep_after h₁ h₂ (by omega_arith)
-    · omega_arith
+    rw [show 4 * (D / 4) = D by omega_using [hD4]] at m₁
+    exact k s₁ g₁ rd₁ wr₁ sp₁ m₁
+  rw [List.append_assoc]
+  refine xorX_ok hd hD (D / 8) (by omega_using []) _ s Q hbp h23
+    (fun j hj => hin _ _ (by decide) (by omega_using [hj])) (fun j hj => hout _ _ (by decide) (by omega_using [hj]))
+    fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+  split
+  · rename_i h4
+    obtain e : 8 * (D / 8) + 4 = D := by omega_using [h4]
+    have := xorW_step (m := 8 * (D / 8)) hd hD (by omega_using []) (by omega_using [e]) (rest := rest) (Q := Q) hbp h23
+      (hin _ _ (by decide) (by omega_using [e])) (hout _ _ (by decide) (by omega_using [e])) g₁ rd₁ wr₁ sp₁ m₁
+      (by rw [e]; exact k)
+    rwa [show 8 * (D / 8) / 4 = 2 * (D / 8) by omega_using []] at this
+  · rename_i h4
+    rw [show 8 * (D / 8) = D by omega_using [h4, hD4]] at m₁
+    exact k s₁ g₁ rd₁ wr₁ sp₁ m₁
 
 /-- Stores of zero (the low 32 bits of `x9`) at `x21 + a + 4 + 4 k`, for `k < n`. -/
 theorem zeros_ok {a : Nat} {p : Addr} (ha4 : a % 4 = 0) : ∀ n, a + 4 + 4 * n ≤ 4096 * 4 →
@@ -973,7 +1326,7 @@ theorem lc_ok {H : Md P.B P.N P.L} (hR : H.Reloc) {name : String} {code : Prog i
   have hz_NL := hz.NL
   rw [← List.append_nil (loadKey P o)]
   refine load_ok hz hp hR h (o := o) ho ho4 fun s₁ g₁ rd₁ wr₁ sp₁ f₁ e₁ => WP.block_nil ?_
-  obtain h₁ := h.write (fun r hr => g₁ r (ne9 r hr)) rd₁ wr₁ sp₁ (frame_scr (a := P.so + 56) (hz.hvN_W) f₁)
+  obtain h₁ := h.write (fun r hr => g₁ r (ne9 r hr) (ne10 r hr)) rd₁ wr₁ sp₁ (frame_scr (a := P.so + 56) (hz.hvN_W) f₁)
   refine WP.seq (cmp_ok hz hp hf h₁ fun s₂ h₂ x24₂ f₂ e₂ => ?_)
   obtain fh₁ : ∀ {a n : Nat}, a + n ≤ P.B → ∀ r ∈ [(⟨hv P s₀, P.N⟩ : Region)],
       Region.Disjoint ⟨blk P s₀ + BitVec.ofNat 64 a, n⟩ r :=
@@ -988,7 +1341,7 @@ theorem lc_ok {H : Md P.B P.N P.L} (hR : H.Reloc) {name : String} {code : Prog i
   obtain f : Frame [⟨scr s₀, P.so⟩, ⟨hv P s₀, P.N⟩] s.mem s₂.mem :=
     (f₁.mono (by simp)).trans (f₂.mono fun r hr => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢; rcases hr with rfl | rfl <;> simp)
-  refine k s₂ h₂ (x24₂.trans (g₁ _ (by decide))) (f.sub fun r hr => ?_) f
+  refine k s₂ h₂ (x24₂.trans (g₁ _ (by decide) (by decide))) (f.sub fun r hr => ?_) f
     ((Memory.frame_bytesAt f₂ (blk_disj hz (hz.D_BD)) (hz.B_sub_D_64)).trans p₁) (u₂.trans u₁) e₂
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl
@@ -1004,7 +1357,7 @@ theorem tail_ok {H : Md P.B P.N P.L} (hs : Shape H) {s : State} (h : Regs P D W 
       bytesAt s'.mem (blk P s₀) D = (H.digest (H.stateAt s.mem (hv P s₀))).take D →
       bytesAt s'.mem (tp s₀) D =
         Spec.Pbkdf2.xorBytes (bytesAt s.mem (tp s₀) D) ((H.digest (H.stateAt s.mem (hv P s₀))).take D) → Q s') :
-    WP isa (.block (Impl.Pbkdf2.AArch64.digest P D ++ (List.range (D / 4)).flatMap xorW ++
+    WP isa (.block (Impl.Pbkdf2.AArch64.digest P D ++ Impl.Pbkdf2.AArch64.xorD D ++
       ([.subImm .x .x24 .x24 1] : List Instr))) s Q := by
   have := so_le hz; have := N_le hz; have := B_le hz; have hz_fits := hz.fits; have hz_DN := hz.DN; have hz_D4 := hz.D4; have hz_W := hz.W
   obtain hz_pad := hz.pad; have hz_NL := hz.NL
@@ -1012,14 +1365,12 @@ theorem tail_ok {H : Md P.B P.N P.L} (hs : Shape H) {s : State} (h : Regs P D W 
   refine digest_ok hz hp hs h hpad fun s₆ g₆ rd₆ wr₆ sp₆ f₆ b₆ p₆ => ?_
   obtain h₆ := h.write (fun r hr => g₆ r (ne9 r hr)) rd₆ wr₆ sp₆ (frame_scr (a := P.so + 56 + P.N) (hz.hvNN_W) f₆)
   obtain hd : Region.Disjoint (tR D s₀) ⟨blk P s₀, D⟩ := hp.t_s.sub_right (scr_sub s₀ (hz.hvND_W))
-  obtain hD4 : 4 * (D / 4) = D := by omega_arith
-  refine xor_ok hd (by omega_using [hz_pad, this]) (D / 4) (by omega_using []) _ s₆ _ h₆.x21 h₆.x23
-    (fun j hj => by
-      obtain ⟨r, hr, hc⟩ := in_blk hz hp h₆.wr (a := 4 * j) (n := 4) (by omega_arith)
+  refine xor_ok hd (by omega_using [hz_pad, this]) hz_D4 _ s₆ _ h₆.x21 h₆.x23
+    (fun j w _ hj => by
+      obtain ⟨r, hr, hc⟩ := in_blk hz hp h₆.wr (a := j) (n := w) (by omega_arith)
       exact ⟨r, List.mem_append_right _ hr, hc⟩)
-    (fun j hj => ⟨tR D s₀, by simp [h₆.wr, hp.wr], Offset.contains_base _ (by omega_arith) (by omega_arith)⟩)
+    (fun j w _ hj => ⟨tR D s₀, by simp [h₆.wr, hp.wr], Offset.contains_base _ (by omega_arith) (by omega_arith)⟩)
     fun s₇ g₇ rd₇ wr₇ sp₇ m₇ => ?_
-  rw [hD4] at m₇
   obtain hxl : (Spec.Pbkdf2.xorBytes (bytesAt s₆.mem (tp s₀) D) (bytesAt s₆.mem (blk P s₀) D)).length = D := by
     rw [Memory.xorBytes_length _ _ (by simp [bytesAt]), bytesAt_length]
   obtain f₇ : Frame [tR D s₀] s₆.mem s₇.mem := by
@@ -1213,29 +1564,28 @@ theorem saveAll_saved : SavedAll P s₀ (saveAll P s₀) := by
 /-- Writing `U`, the padding and the length field into the block. -/
 theorem fill_ok {H : Md P.B P.N P.L} (hs : Shape H) (hok : H.lenOk (P.B + D)) {s : State}
     (h : Setup P s₀ s) :
-    WP isa (.block ((List.range (D / 4)).flatMap (Impl.Pbkdf2.AArch64.cp32 .x1 .x21 0 0) ++
+    WP isa (.block (Impl.Pbkdf2.AArch64.copyW true .x1 0 .x21 0 D ++
       Impl.Pbkdf2.AArch64.padLen P D ++ ([mov .x22 .x0] : List Instr))) s (Inv P D W H s₀ (nn s₀)) := by
   have := so_le hz; have := N_le hz; have := B_le hz; have hz_fits := hz.fits; have hz_DN := hz.DN; have hz_pad := hz.pad
   obtain hz_NL := hz.NL; have hz_D4 := hz.D4; have hz_L4 := hz.L4; have hz_W := hz.W; have := B_ge hz
   have : P.B % 4 = 0 := by rcases hz.B with h | h <;> omega_arith
-  obtain hD4 : 4 * (D / 4) = D := by omega_arith
   simp only [List.append_assoc]
-  refine copy32_ok (by decide) (by decide) 0 0 (D / 4) ⟨rfl, by omega_arith⟩ ⟨rfl, by omega_arith⟩ _ s _
-    (fun j hj => ?_) (fun j hj => ?_) ?_ fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
+  refine copyW_ok ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ true 0 0 D hz_D4 ⟨rfl, by omega_arith⟩ ⟨rfl, by omega_arith⟩ _ s _
+    (fun j w _ hj => ?_) (fun j w _ hj => ?_) ?_ fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
   · rw [h.x1, h.rd, hp.rd, add0]
     exact ⟨uR D s₀, by simp, Offset.contains_base _ (by omega_arith) (by omega_arith)⟩
   · rw [h.x21, blk0]; exact in_blk hz hp h.wr (by omega_using [hj, hz_pad])
-  · rw [h.x1, h.x21, blk0, add0, hD4]
+  · rw [h.x1, h.x21, blk0, add0]
     exact hp.u_s.sep (Region.contains_self _ _) (Offset.contains_base _ (hz.hvND_W) (Nat.lt_of_le_of_lt hz.hvN_W (Nat.lt_of_le_of_lt hz.W8 (by decide))))
-  rw [h.x21, h.x1, blk0, add0, hD4] at m₁
+  rw [h.x21, h.x1, blk0, add0] at m₁
   refine padLen_ok hs hok hz.D4 hz.L4 this (hz.pad) (B_le hz) (s := s₁) (p := blk P s₀)
-    (by rw [g₁ _ (by decide), h.x21])
-    (by rw [g₁ _ (by decide), h.x19, add_ofNat, add_ofNat,
+    (by rw [g₁ _ (by decide) (by decide), h.x21])
+    (by rw [g₁ _ (by decide) (by decide), h.x19, add_ofNat, add_ofNat,
       show P.so + 56 + (P.N + P.B - P.L) = P.so + 56 + P.N + (P.B - P.L) by omega_using [hz_pad]])
     (fun a n h' => in_blk hz hp (wr₁.trans h.wr) h') fun s₄ g₄ rd₄ wr₄ sp₄ f₄ p₄ u₄ => ?_
   refine wp_mov fun s₅ u₅ => WP.block_nil ?_
   obtain hG : ∀ r ∈ kept, r ≠ .x22 → s₅.gpr r = s.gpr r := fun r hr h2 => by
-    rw [u₅.other r h2, g₄ r (ne9 r hr) (ne12 r hr) h2, g₁ r (ne9 r hr)]
+    rw [u₅.other r h2, g₄ r (ne9 r hr) (ne12 r hr) h2, g₁ r (ne9 r hr) (ne10 r hr)]
   obtain f₁ : Frame [⟨blk P s₀, P.B⟩] s.mem s₁.mem := by
     rw [m₁]; refine writeBytes_frame _ _ _ ?_
     rw [bytesAt_length]
@@ -1252,12 +1602,12 @@ theorem fill_ok {H : Md P.B P.N P.L} (hs : Shape H) (hok : H.lenOk (P.B + D)) {s
   refine ⟨⟨by rw [u₅.rd, rd₄, rd₁, h.rd], by rw [u₅.wr, wr₄, wr₁, h.wr],
     by rw [hG _ (by decide) (by decide), h.x19], by rw [hG _ (by decide) (by decide), h.x20],
     by rw [hG _ (by decide) (by decide), h.x21],
-    by rw [u₅.gpr, g₄ _ (by decide) (by decide) (by decide), g₁ _ (by decide), h.x0],
+    by rw [u₅.gpr, g₄ _ (by decide) (by decide) (by decide), g₁ _ (by decide) (by decide), h.x0],
     by rw [hG _ (by decide) (by decide), h.x23],
     fun r hr => by rw [hG _ (untouched_kept r hr) (untouched_ne22 r hr), h.cs r hr],
     by rw [u₅.sp, sp₄, sp₁, h.sp],
     fS.trans (frame_scr (a := P.so + 56 + P.N) (hz.fits) fM)⟩,
-    by rw [u₅.other _ (by decide), g₄ _ (by decide) (by decide) (by decide), g₁ _ (by decide), h.x24],
+    by rw [u₅.other _ (by decide), g₄ _ (by decide) (by decide) (by decide), g₁ _ (by decide) (by decide), h.x24],
     saved_frame hz hp (h.mem ▸ saveAll_saved hz) fB, by rw [u₅.mem]; exact p₄, Nat.le_refl _, ?_⟩
   · -- `U` and `T`.
     obtain hU : bytesAt s₅.mem (blk P s₀) D = bytesAt s₀.mem (up s₀) D := by
@@ -1277,7 +1627,7 @@ theorem fill_ok {H : Md P.B P.N P.L} (hs : Shape H) (hok : H.lenOk (P.B + D)) {s
 
 theorem prologue_ok {H : Md P.B P.N P.L} (hs : Shape H) (hok : H.lenOk (P.B + D)) :
     WP isa (.block (prologue P D)) (zext s₀) (Inv P D W H s₀ (nn s₀)) := by
-  have := setup_ok hz hp (rest := (List.range (D / 4)).flatMap (Impl.Pbkdf2.AArch64.cp32 .x1 .x21 0 0) ++
+  have := setup_ok hz hp (rest := Impl.Pbkdf2.AArch64.copyW true .x1 0 .x21 0 D ++
     Impl.Pbkdf2.AArch64.padLen P D ++ [mov .x22 .x0]) fun s h => fill_ok hz hp hs hok h
   unfold prologue
   simpa only [List.append_assoc] using this
@@ -1352,6 +1702,32 @@ theorem padLen_keepsV {P : Params} {D : Nat} {H : Md P.B P.N P.L} (hs : Shape H)
     (Impl.Pbkdf2.AArch64.padLen P D).all keepsV = true := by
   simp [Impl.Pbkdf2.AArch64.padLen, padFrom, keepsV, vdstOf, hs.lenKeepsV]
 
+/-- `copyW` writes no SIMD register. -/
+theorem copyW_keepsV (wide : Bool) (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) :
+    (Impl.Pbkdf2.AArch64.copyW wide src so dst d n).all keepsV = true := by
+  have h2 : ∀ (c : Prop) [Decidable c] (a b : List Instr), a.all keepsV = true → b.all keepsV = true →
+      (if c then a else b).all keepsV = true := fun c _ a b ha hb => by
+    split
+    · exact ha
+    · exact hb
+  unfold Impl.Pbkdf2.AArch64.copyW
+  refine h2 _ _ _ ?_ ?_
+  · simp only [List.all_append, List.all_flatMap, Impl.Pbkdf2.AArch64.cp128]
+    refine Bool.and_eq_true_iff.mpr ⟨List.all_eq_true.mpr fun k _ => ?_,
+      Bool.and_eq_true_iff.mpr ⟨h2 _ _ _ rfl rfl, h2 _ _ _ rfl rfl⟩⟩
+    exact Bool.and_eq_true_iff.mpr ⟨h2 _ _ _ rfl rfl, h2 _ _ _ rfl rfl⟩
+  · simp [Impl.Pbkdf2.AArch64.copy32, Impl.Pbkdf2.AArch64.cp32, keepsV, vdstOf]
+
+/-- `xorD` writes no SIMD register. -/
+theorem xorD_keepsV (D : Nat) : (xorD D).all keepsV = true := by
+  have h : ∀ k, (xorX k).all keepsV = true := fun _ => rfl
+  have h' : ∀ k, (xorW k).all keepsV = true := fun _ => rfl
+  unfold xorD
+  split
+  swap
+  · simp only [List.all_flatMap, h', List.all_eq_true, implies_true]
+  split <;> simp only [List.all_append, List.all_flatMap, h, h', List.all_nil, Bool.and_true, List.all_eq_true, implies_true]
+
 /-- The wrapper adds scalar instructions and checked length/digest code. -/
 theorem iterate_keepsV {P : Params} {D : Nat} {H : Md P.B P.N P.L}
     (hs : Shape H) {name : String} {code : Prog isa} (hc : code.allInstrs keepsV = true) :
@@ -1359,7 +1735,7 @@ theorem iterate_keepsV {P : Params} {D : Nat} {H : Md P.B P.N P.L}
   rw [Code.allInstrs_eq] at hc ⊢
   by_cases hDN : D < P.N <;>
   simp [iterate, main, prologue, epilogue, body, loadKey, compressBlock,
-    Impl.Pbkdf2.AArch64.digest, padFrom, Impl.Pbkdf2.AArch64.cp32, xorW, Impl.MdStream.AArch64.compressAt,
+    Impl.Pbkdf2.AArch64.compressAs, Impl.Pbkdf2.AArch64.digest, padFrom, copyW_keepsV, xorD_keepsV, Impl.MdStream.AArch64.compressAt,
     Impl.MdStream.AArch64.compressWith, Impl.MdStream.AArch64.save,
     Impl.MdStream.AArch64.saved, Impl.MdStream.AArch64.restore, Impl.MdStream.AArch64.mov,
     instrs, keepsV, vdstOf, hc, padLen_keepsV hs, hs.outKeepsV, hDN]

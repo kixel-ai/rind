@@ -84,7 +84,7 @@ fn persistent_server() {
 #[ignore = "requires the compiled Lean server"]
 fn every_operation() {
     spec_tests::init_fuzz();
-    let mut server = Server::start(Path::new(&server_path())).unwrap();
+    let mut server = Oracles::start();
     for selector in 0..spec_tests::FUZZ_OPERATIONS {
         let input: Vec<u8> = std::iter::once(selector)
             .chain((0..512u32).map(|i| (i * 31 + u32::from(selector)) as u8))
@@ -95,7 +95,8 @@ fn every_operation() {
             &mut |words| server.ask(words),
         );
     }
-    server.finish().unwrap();
+    server.models.finish().unwrap();
+    server.specs.finish().unwrap();
 }
 
 fn field(kind: u8, data: &[u8]) -> Vec<u8> {
@@ -142,28 +143,47 @@ fn malformed_frames() {
         ),
     ];
     for (label, request) in cases {
-        let mut child = Command::new(server_path())
-            .arg("--binary")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut input = child.stdin.take().unwrap();
-        // The server may stop reading once it has answered.
-        let _ = input.write_all(&request);
-        drop(input);
-        let mut output = Vec::new();
-        child
-            .stdout
-            .take()
-            .unwrap()
-            .read_to_end(&mut output)
-            .unwrap();
-        let status = child.wait().unwrap();
-        assert!(!status.success(), "{label}: exited {status}");
-        assert!(output.len() > 5, "{label}: replied {output:?}");
-        let len = u32::from_le_bytes(output[..4].try_into().unwrap()) as usize;
-        assert_eq!(output.len(), 4 + len, "{label}: replied {output:?}");
-        assert_eq!(output[4], 2, "{label}: replied {output:?}");
+        expect_error(&server_path(), label, &request);
     }
+}
+
+#[test]
+#[ignore = "requires the compiled model server"]
+fn invalid_gcm_key_is_a_protocol_error() {
+    let path = std::env::var_os("SPEC_FUZZ_MODELS").unwrap();
+    let request = encode(&[
+        "gcm-kernels",
+        &"ab".repeat(15),
+        &"cd".repeat(12),
+        "-",
+        "-",
+        "-",
+    ]);
+    expect_error(&path, "invalid GCM key", &request);
+}
+
+fn expect_error(path: &std::ffi::OsStr, label: &str, request: &[u8]) {
+    let mut child = Command::new(path)
+        .arg("--binary")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    // The server may stop reading once it has answered.
+    let _ = input.write_all(request);
+    drop(input);
+    let mut output = Vec::new();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_end(&mut output)
+        .unwrap();
+    let status = child.wait().unwrap();
+    assert!(!status.success(), "{label}: exited {status}");
+    assert!(output.len() > 5, "{label}: replied {output:?}");
+    let len = u32::from_le_bytes(output[..4].try_into().unwrap()) as usize;
+    assert_eq!(output.len(), 4 + len, "{label}: replied {output:?}");
+    assert_eq!(output[4], 2, "{label}: replied {output:?}");
 }

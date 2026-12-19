@@ -19,5 +19,7 @@ def raw (doubling : Bool) : List Instr := (operations doubling).flatMap VerifySp
 def code (doubling : Bool) : List Instr :=
   if doubling then EcdhAllocatedCode.dblu else EcdhAllocatedCode.zaddu
 
-def program (doubling : Bool) : Prog isa := .block (code doubling)
+/-- The kernels are functions, which ECDH and verification share. -/
+def program (doubling : Bool) : Prog isa :=
+  .call (if doubling then "vg_p256_dblu" else "vg_p256_zaddu") (pointFn (.block (code doubling)))
 end VG.Impl.P256.EcdhTable

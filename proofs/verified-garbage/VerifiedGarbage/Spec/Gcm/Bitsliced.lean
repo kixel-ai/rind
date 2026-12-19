@@ -27,11 +27,10 @@ the same definitions, and the latter's results against the unchanged GCM
 postconditions, whatever the layout is.
 
 `vg_aes_gcm_bitslice` computes the buffer from a key context alone, when the
-key is set up. The `*_bitsliced` functions are `vg_aes_gcm_seal`,
-`vg_aes_gcm_open`, `vg_aes_gcm_open_to`, `vg_aes_gcm_seal_gather` and the
-streaming functions that also read the buffer, the key context and the
-buffer through two pointers, as the `*_with_powers` functions do
-(`Spec/Gcm/Powers8.lean`). They keep the existing GCM postconditions, memory
+key is set up. The `*_bitsliced` functions are `vg_aes_gcm_open`,
+`vg_aes_gcm_open_to`, `vg_aes_gcm_seal_gather` and the streaming functions
+that also read the buffer, the key context and the buffer through two
+pointers. They keep the existing GCM postconditions, memory
 bounds, disjointness, leakage (`openLeak`, `openToLeak`) and secrecy
 guarantees. The buffer is secret, as the key context is. They require the
 buffer of the key context passed with them (`SlicedRepr`), so they have
@@ -131,8 +130,7 @@ def bitsliceSig : Sig where
 def bitslicePost (pb : Nat) : bitsliceSig.Post pb := fun ctx bk m m' _ =>
   SlicedRepr m' bk (Aes.bytesAt m ctx 240) (ctxH m ctx)
 
-/-- No precondition: the buffer is that of whatever the context holds, as
-for `storePowersContract`. -/
+/-- No precondition: the buffer is that of whatever the context holds. -/
 def bitsliceContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
   bitsliceSig.contract A (post := bitslicePost A.ptrBits) (stack := stack)
 
@@ -154,8 +152,7 @@ def bitsliceApi : Api where
 
 /-! ## One shot -/
 
-/-- `vg_aes_gcm_seal_bitsliced(ctx: *const [u64; 32], rounds: usize, nonce: *const u8, nonce_len: usize, aad: *const u8, aad_len: usize, data: *mut u8, len: usize, tag: *mut [u8; 16], bk: *const [u64; 156])`:
-`sealSig` and the buffer. -/
+/-- `sealSig` and the buffer, the arguments `sealBitslicedPre` is about. -/
 def sealBitslicedSig : Sig where
   params := sealSig.params ++ [bitslicedParam]
 
@@ -163,26 +160,6 @@ def sealBitslicedSig : Sig where
 def sealBitslicedPre (pb : Nat) : Curry (sealBitslicedSig.words pb) (Mem → Prop) :=
   fun ctx rounds nonce nonceLen aad aadLen data len tag bk m =>
     sealPre pb ctx rounds nonce nonceLen aad aadLen data len tag m ∧ CtxSlicedRepr m bk ctx
-
-/-- `sealPost`, which does not depend on `bk`. -/
-def sealBitslicedPost (pb : Nat) : sealBitslicedSig.Post pb :=
-  fun ctx rounds nonce nonceLen aad aadLen data len tag _bk m m' r =>
-    sealPost pb ctx rounds nonce nonceLen aad aadLen data len tag m m' r
-
-/-- `sealBitslicedPre` and `sealBitslicedPost`. -/
-def sealBitslicedContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  sealBitslicedSig.contract A (pre := sealBitslicedPre A.ptrBits)
-    (post := sealBitslicedPost A.ptrBits) (writeArgs := true) (stack := stack)
-
-/-- `vg_aes_gcm_seal_bitsliced` on every target. -/
-def sealBitslicedApi : Api where
-  module := "gcm"
-  name := "vg_aes_gcm_seal_bitsliced"
-  sig := sealBitslicedSig
-  writeArgs := true
-  contracts := some fun A stack => sealBitslicedContract A stack
-  summary := bitslicedSummary "vg_aes_gcm_seal" "sealBitslicedContract"
-  safety := sealApi.safety ++ [bitslicedSafety]
 
 /-- `vg_aes_gcm_open_bitsliced(ctx: *const [u64; 32], rounds: usize, nonce: *const u8, nonce_len: usize, aad: *const u8, aad_len: usize, data: *mut u8, len: usize, tag: *const u8, tag_len: usize, bk: *const [u64; 156]) -> u32`:
 `openSig` and the buffer. -/
@@ -293,64 +270,6 @@ def sealGatherBitslicedApi : Api where
   safety := sealGatherApi.safety ++ [bitslicedSafety]
 
 /-! ## Streaming -/
-
-/-- `vg_aes_gcm_stream_init_bitsliced(ctx: *const [u64; 32], nonce: *const u8, nonce_len: usize, state: *mut [u64; 10], bk: *const [u64; 156])`:
-`streamInitSig` and the buffer. -/
-def streamInitBitslicedSig : Sig where
-  params := streamInitSig.params ++ [bitslicedParam]
-
-/-- The bitsliced form of the key context at `bk` (`streamInit` has no
-other precondition). -/
-def streamInitBitslicedPre (pb : Nat) : Curry (streamInitBitslicedSig.words pb) (Mem → Prop) :=
-  fun ctx _nonce _nonceLen _state bk m => CtxSlicedRepr m bk ctx
-
-/-- `streamInitPost`, which does not depend on `bk`. -/
-def streamInitBitslicedPost (pb : Nat) : streamInitBitslicedSig.Post pb :=
-  fun ctx nonce nonceLen state _bk m m' r => streamInitPost pb ctx nonce nonceLen state m m' r
-
-/-- `streamInitBitslicedPre` and `streamInitBitslicedPost`. -/
-def streamInitBitslicedContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  streamInitBitslicedSig.contract A (pre := streamInitBitslicedPre A.ptrBits)
-    (post := streamInitBitslicedPost A.ptrBits) (writeArgs := true) (stack := stack)
-
-/-- `vg_aes_gcm_stream_init_bitsliced` on every target. -/
-def streamInitBitslicedApi : Api where
-  module := "gcm"
-  name := "vg_aes_gcm_stream_init_bitsliced"
-  sig := streamInitBitslicedSig
-  writeArgs := true
-  contracts := some fun A stack => streamInitBitslicedContract A stack
-  summary := bitslicedSummary "vg_aes_gcm_stream_init" "streamInitBitslicedContract"
-  safety := streamInitApi.safety ++ [bitslicedSafety]
-
-/-- `vg_aes_gcm_stream_aad_bitsliced(ctx: *const [u64; 32], state: *mut [u64; 10], aad_len: u64, data: *const u8, len: usize, bk: *const [u64; 156])`:
-`streamAadSig` and the buffer. -/
-def streamAadBitslicedSig : Sig where
-  params := streamAadSig.params ++ [bitslicedParam]
-
-/-- The bitsliced form of the key context at `bk` (`streamAad` has no other
-precondition). -/
-def streamAadBitslicedPre (pb : Nat) : Curry (streamAadBitslicedSig.words pb) (Mem → Prop) :=
-  fun ctx _state _aadLen _data _len bk m => CtxSlicedRepr m bk ctx
-
-/-- `streamAadPost`, which does not depend on `bk`. -/
-def streamAadBitslicedPost (pb : Nat) : streamAadBitslicedSig.Post pb :=
-  fun ctx state aadLen data len _bk m m' r => streamAadPost pb ctx state aadLen data len m m' r
-
-/-- `streamAadBitslicedPre` and `streamAadBitslicedPost`. -/
-def streamAadBitslicedContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  streamAadBitslicedSig.contract A (pre := streamAadBitslicedPre A.ptrBits)
-    (post := streamAadBitslicedPost A.ptrBits) (writeArgs := true) (stack := stack)
-
-/-- `vg_aes_gcm_stream_aad_bitsliced` on every target. -/
-def streamAadBitslicedApi : Api where
-  module := "gcm"
-  name := "vg_aes_gcm_stream_aad_bitsliced"
-  sig := streamAadBitslicedSig
-  writeArgs := true
-  contracts := some fun A stack => streamAadBitslicedContract A stack
-  summary := bitslicedSummary "vg_aes_gcm_stream_aad" "streamAadBitslicedContract"
-  safety := streamAadApi.safety ++ [bitslicedSafety]
 
 /-- `vg_aes_gcm_stream_encrypt_bitsliced(ctx: *const [u64; 32], rounds: usize, state: *mut [u64; 10], aad_len: u64, text_len: u64, data: *mut u8, len: usize, bk: *const [u64; 156])`,
 and `vg_aes_gcm_stream_decrypt_bitsliced` with the same signature:

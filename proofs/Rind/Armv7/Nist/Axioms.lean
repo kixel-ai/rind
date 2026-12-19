@@ -1,6 +1,6 @@
 module
 public import Rind.Armv7.P256AgreementKeyLoad
-public import Rind.Armv7.EcdsaPublicKey
+public import Rind.Armv7.EcdsaPanicFree
 public import Rind.Armv7.Nist.OrderOps
 public import Rind.Armv7.Nist.P384.Axioms
 public import Rind.Armv7.DerDecode
@@ -417,6 +417,25 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 #guard_msgs in
 #print axioms rind.armv7.p256_agree
 
+/-- info: rind.armv7.witness.p256Agree witnesses rind.armv7.p256_agree_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_agree_panic_free using rind.armv7.witness.p256Agree
+
+/-- info: 'rind.armv7.p256_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_agree_panic_free
+
 /-- info: rind.armv7.witness.p256Secret witnesses rind.armv7.p256_shared_secret; outside facts: [] -/
 #guard_msgs in
 #check_witness rind.armv7.p256_shared_secret using rind.armv7.witness.p256Secret
@@ -491,6 +510,26 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 #guard_msgs in
 #print axioms rind.armv7.p256_from_scalar
 
+/-- info: rind.armv7.witness.load witnesses rind.armv7.p256_from_scalar_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_from_scalar_panic_free using rind.armv7.witness.load
+
+/-- info: 'rind.armv7.p256_from_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_from_scalar_panic_free
+
 /-- info: rind.armv7.witness.load witnesses rind.armv7.p256_from_pkcs8; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
@@ -511,6 +550,26 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 #guard_msgs in
 #print axioms rind.armv7.p256_from_pkcs8
 
+/-- info: rind.armv7.witness.load witnesses rind.armv7.p256_from_pkcs8_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_from_pkcs8_panic_free using rind.armv7.witness.load
+
+/-- info: 'rind.armv7.p256_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_from_pkcs8_panic_free
+
 /-- info: rind.armv7.witness.load witnesses rind.armv7.p256_from_sec1; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
@@ -530,6 +589,26 @@ The field operations additionally use the specified fiat-crypto contracts. -/
  fiat_p256_to_montgomery_spec] -/
 #guard_msgs in
 #print axioms rind.armv7.p256_from_sec1
+
+/-- info: rind.armv7.witness.load witnesses rind.armv7.p256_from_sec1_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_from_sec1_panic_free using rind.armv7.witness.load
+
+/-- info: 'rind.armv7.p256_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_from_sec1_panic_free
 
 /-- info: rind.armv7.witness.p256Public witnesses rind.armv7.p256_public_key; outside facts: [] -/
 #guard_msgs in
@@ -582,6 +661,27 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 #guard_msgs in
 #print axioms rind.armv7.p256_ecdsa_from_scalar_and_public_key
 
+/-- info: rind.armv7.witness.ecdsaFromScalar witnesses rind.armv7.p256_ecdsa_from_scalar_and_public_key_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_ecdsa_from_scalar_and_public_key_panic_free using rind.armv7.witness.ecdsaFromScalar
+
+/-- info: 'rind.armv7.p256_ecdsa_from_scalar_and_public_key_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_ecdsa_from_scalar_and_public_key_panic_free
+
 /-- info: rind.armv7.witness.ecdsaLoad witnesses rind.armv7.p256_ecdsa_from_pkcs8; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -603,6 +703,27 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 #guard_msgs in
 #print axioms rind.armv7.p256_ecdsa_from_pkcs8
 
+/-- info: rind.armv7.witness.ecdsaLoad witnesses rind.armv7.p256_ecdsa_from_pkcs8_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_ecdsa_from_pkcs8_panic_free using rind.armv7.witness.ecdsaLoad
+
+/-- info: 'rind.armv7.p256_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_ecdsa_from_pkcs8_panic_free
+
 /-- info: rind.armv7.witness.ecdsaLoad witnesses rind.armv7.p256_ecdsa_from_sec1; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -623,6 +744,27 @@ The field operations additionally use the specified fiat-crypto contracts. -/
  fiat_p256_to_montgomery_spec] -/
 #guard_msgs in
 #print axioms rind.armv7.p256_ecdsa_from_sec1
+
+/-- info: rind.armv7.witness.ecdsaLoad witnesses rind.armv7.p256_ecdsa_from_sec1_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_ecdsa_from_sec1_panic_free using rind.armv7.witness.ecdsaLoad
+
+/-- info: 'rind.armv7.p256_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_ecdsa_from_sec1_panic_free
 
 /-- info: rind.armv7.witness.p256Sign witnesses rind.armv7.p256_ecdsa_sign; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -721,6 +863,64 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 #guard_msgs in
 #print axioms rind.armv7.p256_ecdsa_public_key_new
 
+/-- info: rind.armv7.witness.p256New witnesses rind.armv7.p256_ecdsa_verify_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, rind.armv7.low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_ecdsa_verify_panic_free using rind.armv7.witness.p256New
+
+/-- info: 'rind.armv7.p256_ecdsa_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_ecdsa_verify_panic_free
+
+/-- info: rind.armv7.witness.p256New witnesses rind.armv7.p256_ecdsa_spki_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, rind.armv7.low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_ecdsa_spki_panic_free using rind.armv7.witness.p256New
+
+/-- info: 'rind.armv7.p256_ecdsa_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_ecdsa_spki_panic_free
+
 /-- info: rind.armv7.witness.p256New witnesses rind.armv7.p256_ecdsa_public_key_new_asn1; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -749,3 +949,86 @@ The field operations additionally use the specified fiat-crypto contracts. -/
  fiat_p256_to_montgomery_spec] -/
 #guard_msgs in
 #print axioms rind.armv7.p256_ecdsa_public_key_new_asn1
+
+/-- info: rind.armv7.witness.p256New witnesses rind.armv7.p256_ecdsa_verify_asn1_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, rind.armv7.low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p256_ecdsa_verify_asn1_panic_free using rind.armv7.witness.p256New
+
+/-- info: 'rind.armv7.p256_ecdsa_verify_asn1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p256_ecdsa_verify_asn1_panic_free
+
+/-- info: rind.armv7.witness.p256Sha512Safe witnesses rind.armv7.p256_ecdsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness rind.armv7.p256_ecdsa_sha512_verify_panic_free using rind.armv7.witness.p256Sha512Safe
+
+/-- info: 'rind.armv7.p256_ecdsa_sha512_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec_generated,
+ rind.armv7.sha512_block_data_order_nohw_spec_generated,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_sha512_verify_panic_free
+
+/-- info: rind.armv7.witness.p256Sha512Safe witnesses rind.armv7.p256_ecdsa_sha512_spki_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness rind.armv7.p256_ecdsa_sha512_spki_panic_free using rind.armv7.witness.p256Sha512Safe
+
+/-- info: 'rind.armv7.p256_ecdsa_sha512_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec_generated,
+ rind.armv7.sha512_block_data_order_nohw_spec_generated,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_sha512_spki_panic_free

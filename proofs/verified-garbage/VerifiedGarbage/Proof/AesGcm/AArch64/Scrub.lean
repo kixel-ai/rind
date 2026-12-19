@@ -3,7 +3,7 @@ module
 public import VerifiedGarbage.Spec.Gcm.Contract
 public import VerifiedGarbage.Spec.Gcm.OutOfPlace
 public import VerifiedGarbage.Proof.AesGcm.Rounds
-public import VerifiedGarbage.Spec.Gcm.Powers8
+public import VerifiedGarbage.Proof.Gcm.Powers8
 public import VerifiedGarbage.Proof.Framework.AArch64.ScrubAll
 public import VerifiedGarbage.Impl.Scrub.AArch64.Scrub
 import VerifiedGarbage.Proof.AesGcm.ScratchPowers8
@@ -67,107 +67,47 @@ theorem initOk (stack : Nat) (hW : 0 < stack) :
           bytesAt_of hb.2 (d := 240) (n := 16) (by decide)]
         exact h₂
 
-theorem sealRoundsOk (stack : Nat) :
-    ScrubAllOk (Proof.AesGcm.sealRoundsContract abi stack) stack (Spec.Gcm.sealSig.retBits abi.ptrBits) := by
-  refine scrubAllOk_args_any (sig := Spec.Gcm.sealSig) ?_
-  intro vs m m₁ m₂ r hlen hb h
-  match vs, hlen with
-  | [ctx, rounds, nonce, nonceLen, aad, aadLen, data, len, tag], _ =>
-    simp only [Spec.Gcm.sealSig, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
-    change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
-        ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr]
-      (Proof.AesGcm.sealRoundsPost 64) _ m m₁ r at h
-    change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
-        ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr]
-      (Proof.AesGcm.sealRoundsPost 64) _ m m₂ r
-    dsimp only [Curry.apply, Proof.AesGcm.sealRoundsPost, ArgWord.ofRaw, IntTy.bits] at h ⊢
-    simp only [BitVec.setWidth_eq] at h ⊢
-    rw [bytesAt_of0 hb.2.2.2.1 (Nat.le_refl _), bytesAt_of0 hb.2.2.2.2 (by omega)]
-    exact h
-
-theorem sealGatherOk (stack : Nat) :
-    ScrubAllOk (Spec.Gcm.sealGatherContract abi stack) stack (Spec.Gcm.sealGatherSig.retBits abi.ptrBits) := by
-  refine scrubAllOk_args_any (sig := Spec.Gcm.sealGatherSig) ?_
-  intro vs m m₁ m₂ r hlen hb h
-  match vs, hlen with
-  | [ctx, rounds, nonce, nonceLen, aad, aadLen, src, srcCount, dst, len, tag], _ =>
-    simp only [Spec.Gcm.sealGatherSig, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
-    change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
-        ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr]
-      (Spec.Gcm.sealGatherPost 64) _ m m₁ r at h
-    change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
-        ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr]
-      (Spec.Gcm.sealGatherPost 64) _ m m₂ r
-    dsimp only [Curry.apply, Spec.Gcm.sealGatherPost, ArgWord.ofRaw, IntTy.bits] at h ⊢
-    simp only [BitVec.setWidth_eq] at h ⊢
-    intro key hk hl
-    rw [bytesAt_of0 hb.2.2.2.1 (Nat.le_refl _), bytesAt_of0 hb.2.2.2.2 (by omega)]
-    exact h key hk hl
-
-theorem sealWithPowersOk (stack : Nat) :
-    ScrubAllOk (Spec.Gcm.sealWithPowersContract abi stack) stack (Spec.Gcm.sealWithPowersSig.retBits abi.ptrBits) := by
-  refine scrubAllOk_args_any (sig := Spec.Gcm.sealWithPowersSig) ?_
-  intro vs m m₁ m₂ r hlen hb h
-  match vs, hlen with
-  | [ctx, rounds, nonce, nonceLen, aad, aadLen, data, len, tag, pw], _ =>
-    simp only [Spec.Gcm.sealWithPowersSig, Spec.Gcm.sealSig, Spec.Gcm.withPowersParam, List.cons_append,
-      List.nil_append, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
-    change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
-        ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.addr]
-      (Spec.Gcm.sealWithPowersPost 64) _ m m₁ r at h
-    change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
-        ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.addr]
-      (Spec.Gcm.sealWithPowersPost 64) _ m m₂ r
-    dsimp only [Curry.apply, Spec.Gcm.sealWithPowersPost, Spec.Gcm.sealPost, ArgWord.ofRaw, IntTy.bits] at h ⊢
-    simp only [BitVec.setWidth_eq] at h ⊢
-    intro key hk
-    rw [bytesAt_of0 hb.2.2.2.1 (Nat.le_refl _), bytesAt_of0 hb.2.2.2.2.1 (by omega)]
-    exact h key hk
-
 theorem openWithPowersOk (stack : Nat) :
-    ScrubAllOk (Spec.Gcm.openWithPowersContract abi stack) stack (Spec.Gcm.openWithPowersSig.retBits abi.ptrBits) := by
-  refine scrubAllOk_args_any (sig := Spec.Gcm.openWithPowersSig) ?_
+    ScrubAllOk (Proof.Gcm.openWithPowersContract abi stack) stack (Proof.Gcm.openWithPowersSig.retBits abi.ptrBits) := by
+  refine scrubAllOk_args_any (sig := Proof.Gcm.openWithPowersSig) ?_
   intro vs m m₁ m₂ r hlen hb h
   match vs, hlen with
   | [ctx, rounds, nonce, nonceLen, aad, aadLen, data, len, tag, tagLen, pw], _ =>
-    simp only [Spec.Gcm.openWithPowersSig, Spec.Gcm.openSig, Spec.Gcm.withPowersParam, List.cons_append,
+    simp only [Proof.Gcm.openWithPowersSig, Spec.Gcm.openSig, Proof.Gcm.withPowersParam, List.cons_append,
       List.nil_append, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
     change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
         ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr]
-      (Spec.Gcm.openWithPowersPost 64) _ m m₁ r at h
+      (Proof.Gcm.openWithPowersPost 64) _ m m₁ r at h
     change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
         ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr]
-      (Spec.Gcm.openWithPowersPost 64) _ m m₂ r
-    dsimp only [Curry.apply, Spec.Gcm.openWithPowersPost, Spec.Gcm.openPost, ArgWord.ofRaw, IntTy.bits] at h ⊢
+      (Proof.Gcm.openWithPowersPost 64) _ m m₂ r
+    dsimp only [Curry.apply, Proof.Gcm.openWithPowersPost, Spec.Gcm.openPost, ArgWord.ofRaw, IntTy.bits] at h ⊢
     simp only [BitVec.setWidth_eq] at h ⊢
     intro key hk
     rw [bytesAt_of0 hb.2.2.2.1 (Nat.le_refl _)]
     exact h key hk
 
 theorem openToWithPowersOk (stack : Nat) :
-    ScrubAllOk (Spec.Gcm.openToWithPowersContract abi stack) stack
-      (Spec.Gcm.openToWithPowersSig.retBits abi.ptrBits) := by
-  refine scrubAllOk_args_pre_any (sig := Spec.Gcm.openToWithPowersSig) ?_
+    ScrubAllOk (Proof.Gcm.openToWithPowersContract abi stack) stack
+      (Proof.Gcm.openToWithPowersSig.retBits abi.ptrBits) := by
+  refine scrubAllOk_args_pre_any (sig := Proof.Gcm.openToWithPowersSig) ?_
   intro vs m m₁ m₂ r hlen hp hb h
   match vs, hlen with
   | [ctx, rounds, nonce, nonceLen, aad, aadLen, src, len, dst, dstLen, tag, tagLen, pw], _ =>
-    simp only [Spec.Gcm.openToWithPowersSig, Spec.Gcm.openToSig, Spec.Gcm.withPowersParam, List.cons_append,
+    simp only [Proof.Gcm.openToWithPowersSig, Spec.Gcm.openToSig, Proof.Gcm.withPowersParam, List.cons_append,
       List.nil_append, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
     change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
         ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64,
-        ArgWord.addr] (Spec.Gcm.openToWithPowersPre 64) _ m at hp
+        ArgWord.addr] (Proof.Gcm.openToWithPowersPre 64) _ m at hp
     change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
         ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64,
-        ArgWord.addr] (Spec.Gcm.openToWithPowersPost 64) _ m m₁ r at h
+        ArgWord.addr] (Proof.Gcm.openToWithPowersPost 64) _ m m₁ r at h
     change Curry.apply [ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr,
         ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64, ArgWord.addr, ArgWord.int 64,
-        ArgWord.addr] (Spec.Gcm.openToWithPowersPost 64) _ m m₂ r
-    dsimp only [Curry.apply, Spec.Gcm.openToWithPowersPre, Spec.Gcm.openToPre, Spec.Gcm.openToWithPowersPost,
+        ArgWord.addr] (Proof.Gcm.openToWithPowersPost 64) _ m m₂ r
+    dsimp only [Curry.apply, Proof.Gcm.openToWithPowersPre, Spec.Gcm.openToPre, Proof.Gcm.openToWithPowersPost,
       Spec.Gcm.openToPost, ArgWord.ofRaw, IntTy.bits] at hp h ⊢
     simp only [BitVec.setWidth_eq] at hp h ⊢
     intro key hk

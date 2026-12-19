@@ -28,16 +28,16 @@ that it returns without secret residue. -/
 
 namespace Fn
 
-open VG.Impl.Scrub.AArch64 (scrubAll withClears)
+open VG.Impl.Scrub.AArch64 (scrubAll)
 
 /-- `vg_ec_p256_public_key`: its code, then the registers it writes cleared, but its
 result. -/
 def publicKeyP256 : Prog VG.AArch64.isa :=
   scrubAll 0 32
-    ⟨[.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16,
-      .x17],
-     [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23,
-      .v24, .v25, .v26, .v27, .v28, .v30, .v31],
+    ⟨[.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15,
+      .x16, .x17],
+     [.v0, .v1, .v2, .v3, .v4, .v5, .v6, .v7, .v16, .v17, .v18, .v19, .v20, .v21, .v22,
+      .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31],
      []⟩
     Impl.P256.Booth.publicKey
 
@@ -54,7 +54,11 @@ def compressP256 : Prog VG.AArch64.isa :=
 /-- `vg_ec_p256_decompress_public_key`: its code, then the registers that held the
 field elements, and the flags, cleared. -/
 def decompressP256 : Prog VG.AArch64.isa :=
-  withClears [.x2, .x3, .x4, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17] [] (some .x2)
+  scrubAll 0 32
+    ⟨[.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16,
+      .x17],
+     [.v16, .v17, .v29],
+     []⟩
     (Compressed.AArch64.decompress Ecdsa.AArch64.p256)
 
 end Fn

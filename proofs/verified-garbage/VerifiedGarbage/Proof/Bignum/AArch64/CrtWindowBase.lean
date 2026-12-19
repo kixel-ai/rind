@@ -116,6 +116,9 @@ meta import VerifiedGarbage.Proof.Bignum.AArch64.SquareMath
 meta import VerifiedGarbage.Impl.Bignum.AArch64.WindowSparse
 meta import VerifiedGarbage.Proof.Bignum.AArch64.ProductEightRows
 meta import VerifiedGarbage.Proof.Bignum.AArch64.BlockedRedcCtLoop
+public import VerifiedGarbage.Proof.Bignum.AArch64.ProductCalls
+public import VerifiedGarbage.Proof.Framework.AArch64.CallInline
+import VerifiedGarbage.Proof.Framework.KernelRfl
 
 /-! ### `Bignum.AArch64.WindowSparseCtContext`, which only this module used -/
 
@@ -233,12 +236,12 @@ theorem saved_lane_exists : ∀ r ∈ BlockedRedc.saved, ∃ v, (r,v,0) ∈ save
     | exact ⟨.v29, by decide⟩
     | exact ⟨.v30, by decide⟩
 
-theorem work_keeps_vectors : ∀ k ∈ savedLanes, ∀ i ∈ instrs work, vdstOf i ≠ some k.2.1 := by
-  have h : work.allInstrs (fun i => savedLanes.all fun k => vdstOf i != some k.2.1) = true := by
+theorem work_keeps_vectors : ∀ k ∈ savedLanes, ∀ i ∈ instrs work, vclobbers i k.2.1 = false := by
+  have h : work.allInstrs (fun i => savedLanes.all fun k => !vclobbers i k.2.1) = true := by
     decide +kernel
   rw [Code.allInstrs_eq,List.all_eq_true] at h
   intro k hk i hi
-  exact bne_iff_ne.mp ((List.all_eq_true.mp (h i hi)) k hk)
+  simpa using (List.all_eq_true.mp (h i hi)) k hk
 
 end VG.Proof.Bignum.AArch64.WindowShared
 
@@ -626,7 +629,7 @@ theorem product_ct : RelCT isa (Two FastW)
   apply RelCT.assoc
   exact RelCT.seq (two_piece _ WindowSetup.pins_start (by taint_decide)
     (preparation_ctx (b := 5) (by decide)))
-    (RelCT.seq (ProductEight.rows_ct (by decide) (by decide) (by decide)
+    (RelCT.seq (ProductEight.rows_ct false (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by taint_decide))
       (two_piece _ (ProductEight.pins_final 6 5) (by taint_decide) product_finish_ctx))
 
@@ -911,6 +914,20 @@ def Post (s : State) (P : Addr) (w : Nat) (mi : BitVec 64) (X Xc v : Nat) (t : S
   word t.mem P (8*Crt.sNib) = 0 ∧ word t.mem P (8*Crt.sBit) = 0 ∧
   Frm P (rawWindowRanges w) s.mem t.mem ∧ Keep mmRegs s t
 
+theorem fastC_inl : VG.Impl.Rsa.AArch64.WindowShared.fastC.inl.nrm = VG.Impl.Rsa.AArch64.WindowShared.fast.nrm := by
+  kernel_rfl
+
+theorem fastC_ok : Dirty.okK lanes VG.Impl.Rsa.AArch64.WindowShared.fastC = true := by kernel_rfl
+
+/-- `fastC`, as `fast`. -/
+theorem fastC_post {s : State} {P : Addr} {w v : Nat} {mi : BitVec 64} {X Xc : Nat}
+    (h : WP isa VG.Impl.Rsa.AArch64.WindowShared.fast s (Post s P w mi X Xc v)) :
+    WP isa VG.Impl.Rsa.AArch64.WindowShared.fastC s (Post s P w mi X Xc v) :=
+  WP.mono (WP.of_inlK _ fastC_inl fastC_ok h) fun t ⟨t', ⟨ct, yt, vt, nt, bt, ft, kt⟩, he, hx⟩ =>
+    ⟨ct.of_win (by rw [he.mem]; exact Frm.refl _ _ _) he.wr (he.gpr .x0 (by decide) (by decide) (by decide)),
+      he.mem ▸ yt, he.mem ▸ vt, he.mem ▸ nt, he.mem ▸ bt, he.mem ▸ ft,
+      keep_of_end he hx lanes_free (by decide) (by decide) kt⟩
+
 theorem guarded_ok {s : State} {P : Addr} {w v : Nat} {mi : BitVec 64} {X Xc : Nat}
     (hc : TableCtx s P w mi X Xc) (ht : CrtWindowFive.CTab s.mem P w X False 0)
     (hw : 2 ≤ w) (hw' : w < 2^30) (hy : wv s.mem P (slot w aY) w < X)
@@ -933,7 +950,7 @@ theorem guarded_ok {s : State} {P : Addr} {w v : Nat} {mi : BitVec 64} {X Xc : N
       (fun _ => ?_) (by simp)
     by_cases hd : w % 8 = 0
     · exact WP.ite true (by rw [eval_zero,h4,hd]; rfl)
-        (fun _ => lift (fast_ok cu (hm ▸ ht) hfast hw' hd hv (hm ▸ hnib))) (by simp)
+        (fun _ => lift (fastC_post (fast_ok cu (hm ▸ ht) hfast hw' hd hv (hm ▸ hnib)))) (by simp)
     · exact WP.ite false (by rw [eval_zero,h4,eq_zero_iff,BitVec.toNat_ofNat,
         Nat.mod_eq_of_lt (show w%8 < 2^64 by omega_using []),decide_eq_false hd]) (by simp) (fun _ => slow)
   · exact WP.ite false (by rw [eval_nonzero,h3,show w/16 = 0 by omega_using [hfast]]; rfl) (by simp) (fun _ => slow)
@@ -986,7 +1003,8 @@ theorem code_ct : RelCT isa (Two RawWindowPre) code (fun _ _ => True) := by
   · refine two_ite ?_ ?_ ?_
     · intro p s t hs ht
       rw [eval_zero,eval_zero,hs.1.rem,ht.1.rem]
-    · exact two_map id (fun _ _ h => guard_fast h.1.1 h.1.2 h.2) fast_ct
+    · exact two_map id (fun _ _ h => guard_fast h.1.1 h.1.2 h.2)
+        (RelCT.of_inlK _ fastC_inl fastC_ok fast_ct)
     · exact two_map id (fun _ _ h => h.1.1.raw)
         (WindowFive.windowBody_raw_ct Mont.productEight WindowVector.selector)
   · exact two_map id (fun _ _ h => h.1.raw)
@@ -1043,7 +1061,7 @@ theorem context_callEntry {s : State} {P : Addr} {w : Nat} {mi : BitVec 64} {X X
 
 theorem call_ok (W : Window) {name : String} {s : State} {P : Addr} {w : Nat}
     {mi : BitVec 64} {X Xc x E v : Nat} {Q : Prop}
-    (hv : ∀ i ∈ instrs W.code, vdstOf i ≠ some .v7)
+    (hv : ∀ i ∈ instrs W.code, vclobbers i .v7 = false)
     (hc : TableCtx s P w mi X Xc) (ht : CrtWindowFive.CTab s.mem P w X Q x)
     (hw : 2 ≤ w) (hw' : w < 2 ^ 30) (hR : Nat.Coprime (2 ^ (64 * w)) X)
     (hy : wv s.mem P (slot w Public.aY) w < X)
@@ -1153,7 +1171,7 @@ theorem wrapper_ct {body : Prog isa} {name : String}
 
 /-- The caller's link register is separate from the nested square's link lane. -/
 def outlined (W : Window) (name : String)
-    (hv : ∀ i ∈ instrs W.code, vdstOf i ≠ some .v7) : Window :=
+    (hv : ∀ i ∈ instrs W.code, vclobbers i .v7 = false) : Window :=
   ⟨VG.Impl.Rsa.AArch64.WindowCall.call name W.code,call_ok W hv,wrapper_ct W.ct⟩
 
 end VG.Proof.Bignum.AArch64.WindowCall
@@ -1409,11 +1427,11 @@ open VG VG.AArch64
 
 def body : Window := WindowShared.window
 
-theorem body_keeps_link : ∀ i ∈ instrs body.code, vdstOf i ≠ some .v7 := by
-  have hb : body.code.allInstrs (fun i => vdstOf i != some .v7) = true := by decide +kernel
+theorem body_keeps_link : ∀ i ∈ instrs body.code, vclobbers i .v7 = false := by
+  have hb : body.code.allInstrs (fun i => !vclobbers i .v7) = true := by decide +kernel
   rw [Code.allInstrs_eq,List.all_eq_true] at hb
   intro i hi
-  exact bne_iff_ne.mp (hb i hi)
+  simpa using hb i hi
 
 def called : Window := WindowCall.outlined body "vg_rsa_square_window5" body_keeps_link
 

@@ -41,10 +41,14 @@ namespace VG.Impl.MlKem.AArch64
 
 open VG.AArch64
 
-/-- `mov d, #v` for a 64-bit constant: a `movz` and three `movk`s. -/
+/-- `movk d, #x, lsl #(16 h)`, or nothing where `x` is zero. -/
+def movkNz (d : Reg) (x : BitVec 16) (h : Nat) : List Instr := if x = 0 then [] else [.movk .x d x h]
+
+/-- `mov d, #v` for a 64-bit constant: a `movz` of its low 16 bits, and a
+`movk` of each of the other halfwords that is not zero. -/
 def movImm (d : Reg) (v : BitVec 64) : List Instr :=
-  [.movz .x d (v.extractLsb' 0 16) 0, .movk .x d (v.extractLsb' 16 16) 1,
-   .movk .x d (v.extractLsb' 32 16) 2, .movk .x d (v.extractLsb' 48 16) 3]
+  .movz .x d (v.extractLsb' 0 16) 0 :: (movkNz d (v.extractLsb' 16 16) 1 ++
+    (movkNz d (v.extractLsb' 32 16) 2 ++ movkNz d (v.extractLsb' 48 16) 3))
 
 /-- A width: `c` coefficients of `d` bits per group of `nb` bytes. -/
 structure Width where

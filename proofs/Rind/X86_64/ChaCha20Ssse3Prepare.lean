@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Ssse3Layout
 public import Rind.X86_64.ChaCha20Ssse3Output
 public import Rind.X86_64.ChaCha20Ssse3Bytes
 
@@ -105,13 +106,6 @@ theorem prepare_block (s : S) (f : Four) (i : Nat) (hi : i < 4)
   exact prepare_run_eq s _ _ _ _ _ _ l.keep.1 l.keep.2.1.1 l.keep.2.2.1 hs
     (hs.aligned _ (by rw [off,BitVec.toNat_ofNat]; omega))
     (hs.read _ (by rw [off,BitVec.toNat_ofNat]; omega))
-
-/-- Execution up to the destination label, retaining the concrete state
-before stack release so the frame can distinguish writes from deallocation. -/
-inductive Path : Label → Label → S → S → Prop
-  | edge {l dst s u t b} : Exec I (piece l).1 s t u →
-      (piece l).2.next u = some (b, some dst) → Path l dst s u
-  | trans {l j dst s u v} : Path l j s u → Path j dst u v → Path l dst s v
 
 export Path (edge)
 
@@ -238,7 +232,6 @@ theorem partial_run {s u v : S} {f : Four} {n k : Nat} {di step : Addr}
       intro r hr
       obtain rfl := List.mem_singleton.mp hr
       simp only [Region.Contains,add_sub_left,BitVec.toNat_ofNat]; omega
-
 
 end rind.x86_64.chacha20ssse3
 

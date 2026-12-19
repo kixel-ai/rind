@@ -37,12 +37,12 @@ def macStep : List Instr := macR ++ ([.alu .add .r14 (.imm 1), .alu .cmp .r14 (.
 /-- `[r8] += rdx · [r9]` over `rbp > 0` words, the carry word into `rcx`
 (`AdxSquare.RowOk`): the multiplier is kept in `r13`, as `mul` writes `rdx`. -/
 def row : Prog isa :=
-  .seq (.block [.mov .r13 (.reg .rdx), .mov32 .rcx (.imm 0), .mov32 .r14 (.imm 0)])
+  .seq (.block [.mov .r13 (.reg .rdx), .alu32 .xor .rcx (.reg .rcx), .alu32 .xor .r14 (.reg .r14)])
     (.seq (.loop (.block macStep) .ne) (.block [.mov .rdx (.reg .r13)]))
 
 /-- `rbx:r12:r11 = 2 (r11 + 2⁶⁴ r12) + rdx² + r15` (`AdxSquare.CoreOk`). -/
 def core : List Instr :=
-  [.mov .rax (.reg .rdx), .mov .rsi (.reg .rdx), .mul .rsi, .mov32 .rbx (.imm 0),
+  [.mov .rax (.reg .rdx), .mov .rsi (.reg .rdx), .mul .rsi, .alu32 .xor .rbx (.reg .rbx),
     .alu .add .r11 (.reg .r11), .alu .adc .r12 (.reg .r12), .alu .adc .rbx (.imm 0),
     .alu .add .r11 (.reg .rax), .alu .adc .r12 (.reg .rdx), .alu .adc .rbx (.imm 0),
     .alu .add .r11 (.reg .r15), .alu .adc .r12 (.imm 0), .alu .adc .rbx (.imm 0),
@@ -61,7 +61,7 @@ def redcRow : Prog isa :=
 /-- The square at `aAcc + 16` (`r8`, left there by the diagonal) reduced into
 `aTmp`, with its pending carry and a zero word above. -/
 def redc : Prog isa :=
-  .seq (.block [.movqR .r9 .xmm2, .movqR .rbp .xmm0, .mov32 .r10 (.imm 0)])
+  .seq (.block [.movqR .r9 .xmm2, .movqR .rbp .xmm0, .alu32 .xor .r10 (.reg .r10)])
     (.seq (.loop redcRow .ne) (.block AdxSquare.redcFinish))
 
 /-- The bases (`rbx`, `r8`, `rsi`, `r10`), `w` (`r12`) and `-m⁻¹` (`r15`)

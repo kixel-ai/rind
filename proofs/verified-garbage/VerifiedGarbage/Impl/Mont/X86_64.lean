@@ -97,6 +97,17 @@ open VG.X86_64
 /-- `[rdi + d]`: byte `d` of the working space. -/
 def sc (d : Nat) : MemOp := { base := .rdi, disp := d }
 
+/-- `rax = w`, for a word `w`, in the shortest way. -/
+def wordLoad (w : Nat) : Instr :=
+  if w = 0 then .alu32 .xor .rax (.reg .rax)
+  else if w < 2 ^ 32 then .mov32 .rax (.imm (BitVec.ofNat 32 w))
+  else .movImm64 .rax (BitVec.ofNat 64 w)
+
+/-- `rax`, which holds word `j - 1` of `x` if there is one, is word `j`. -/
+def constLoad (x j : Nat) : List Instr :=
+  let w := x >>> (64 * j) % 2 ^ 64
+  if j ≠ 0 ∧ w = x >>> (64 * (j - 1)) % 2 ^ 64 then [] else [wordLoad w]
+
 /-- The accumulator's registers: `n + 2` of `r8`–`r15`. -/
 def acc (n : Nat) : List Reg := [.r8, .r9, .r10, .r11, .r12, .r13, .r14, .r15].take (n + 2)
 
@@ -117,7 +128,7 @@ def mulSteps : List Reg → Nat → List Instr
   | t :: ts, d => mulStep t .rbp .rcx (.mem (sc d)) ++ mulSteps ts (d + 8)
 
 /-- `ts += rcx · [d]`, its carry word in `rbp`. -/
-def mulRow (ts : List Reg) (d : Nat) : List Instr := .mov32 .rbp (.imm 0) :: mulSteps ts d
+def mulRow (ts : List Reg) (d : Nat) : List Instr := .alu32 .xor .rbp (.reg .rbp) :: mulSteps ts d
 
 /-- `mulStep` with the carry word added last: `t += lo`, then `t += c`, so
 that the carry from one step to the next passes through one addition (`add`,
@@ -131,13 +142,19 @@ def mulStepsL : List Reg → Nat → List Instr
   | [], _ => []
   | t :: ts, d => mulStepL t .rbp .rcx (.mem (sc d)) ++ mulStepsL ts (d + 8)
 
-/-- `mulRow` by `mulStepL`. -/
-def mulRowL (ts : List Reg) (d : Nat) : List Instr := .mov32 .rbp (.imm 0) :: mulStepsL ts d
+/-- `mulStepL` without a carry word to add: the first of a row. -/
+def mulStepL0 (t c ai : Reg) (src : Src) : List Instr :=
+  [.mov .rax src, .mul ai, .alu .add t (.reg .rax), .alu .adc .rdx (.imm 0), .mov c (.reg .rdx)]
+
+/-- `mulRow` by `mulStepL`, the first word's by `mulStepL0`. -/
+def mulRowL : List Reg → Nat → List Instr
+  | [], _ => [.mov32 .rbp (.imm 0)]
+  | t :: ts, d => mulStepL0 t .rbp .rcx (.mem (sc d)) ++ mulStepsL ts (d + 8)
 
 /-- `mulRowL` if `late`, else `mulRow`. -/
 def mulRowB (late : Bool) (ts : List Reg) (d : Nat) : List Instr := if late then mulRowL ts d else mulRow ts d
 
-/-- Whether `mul`'s rows add the carry last: for a general modulus. A sparse
+/-- Whether `mul`'s rows add the carry last (and the first word none): for a general modulus. A sparse
 or friendly modulus (`p` of P-384, P-256, P-521, …) keeps `mulRow`, whose
 order measured faster there. -/
 def lateRow (M : Mod) : Bool := decide (M.red = .general) && !M.sparse
@@ -205,8 +222,8 @@ def uSparse (t0 : Reg) : List Instr := [.mov .rcx (.reg t0), .shift .shl .rcx 32
 /-- `rbp + 2⁶⁴ rdx + 2¹²⁸ t₀ = ⌊u c / 2⁶⁴⌋` for `u` in `rcx` (kept), whose low
 word the reduction does not need. -/
 def prodSparse (t0 : Reg) : List Instr :=
-  [.movImm64 .rax sparseC0, .mul .rcx, .mov .rbp (.reg .rdx), .mov32 .rax (.imm sparseC1), .mul .rcx,
-    .alu .add .rbp (.reg .rax), .alu .adc .rdx (.reg .rcx), .mov32 t0 (.imm 0), .alu .adc t0 (.imm 0)]
+  [.alu32 .xor t0 (.reg t0), .movImm64 .rax sparseC0, .mul .rcx, .mov .rbp (.reg .rdx), .mov32 .rax (.imm sparseC1),
+    .mul .rcx, .alu .add .rbp (.reg .rax), .alu .adc .rdx (.reg .rcx), .alu .adc t0 (.imm 0)]
 
 /-- `t₁ … t₇ += 2³²⁰ u - (rbp + 2⁶⁴ rdx + 2¹²⁸ t₀)`: the subtraction from
 `t₁ … t₅`, its borrow taken from `u`, which is added at `t₆`. -/
@@ -220,7 +237,7 @@ low word is `t₀`: the words above `t₀` get `2³²⁰ u - ⌊u c / 2⁶⁴⌋
 `t₀ = 0`. -/
 def redSparse : List Reg → List Instr
   | [t0, t1, t2, t3, t4, t5, t6, t7] =>
-    uSparse t0 ++ prodSparse t0 ++ subSparse t0 t1 t2 t3 t4 t5 t6 t7 ++ ([.mov32 t0 (.imm 0)] : List Instr)
+    uSparse t0 ++ prodSparse t0 ++ subSparse t0 t1 t2 t3 t4 t5 t6 t7 ++ ([.alu32 .xor t0 (.reg t0)] : List Instr)
   | _ => []
 
 /-! ### P-384's reduction with BMI2 -/
@@ -237,7 +254,7 @@ def uSparseX (t0 : Reg) : List Instr := [.movImm64 .rdx sparseK, .imul .rdx t0]
 `mulx`, through `t₀`: the two products' halves added in one carry chain. -/
 def prodSparseX (t0 : Reg) : List Instr :=
   [.movImm64 .rax sparseC0, .mulx .rax .rcx (.reg .rax), .mov32 .rcx (.imm sparseC1), .mulx .rcx t0 (.reg .rcx),
-    .alu .add .rax (.reg t0), .alu .adc .rcx (.reg .rdx), .mov32 .rbp (.imm 0), .alu .adc .rbp (.reg .rbp)]
+    .alu32 .xor .rbp (.reg .rbp), .alu .add .rax (.reg t0), .alu .adc .rcx (.reg .rdx), .alu .adc .rbp (.reg .rbp)]
 
 /-- `t₁ … t₇ += 2³²⁰ u - C` for `C = rax + 2⁶⁴ rcx + 2¹²⁸ rbp` and `u` in
 `rdx`: the subtraction from `t₁ … t₅`, its borrow taken from `u`, which is
@@ -250,7 +267,7 @@ def subSparseX (t1 t2 t3 t4 t5 t6 t7 : Reg) : List Instr :=
 `prodSparseX`). -/
 def redSparseX : List Reg → List Instr
   | [t0, t1, t2, t3, t4, t5, t6, t7] =>
-    uSparseX t0 ++ prodSparseX t0 ++ subSparseX t1 t2 t3 t4 t5 t6 t7 ++ ([.mov32 t0 (.imm 0)] : List Instr)
+    uSparseX t0 ++ prodSparseX t0 ++ subSparseX t1 t2 t3 t4 t5 t6 t7 ++ ([.alu32 .xor t0 (.reg t0)] : List Instr)
   | _ => []
 
 /-- A round of P-384's reduction on six words `d₀ … d₅` holding `T < 2³⁸⁴`,
@@ -283,9 +300,9 @@ def redRound (M : Mod) (i : Nat) : List Instr :=
   let t := win M.n i
   if M.sparse then redSparse (wins M.n i) else
   match M.red with
-  | .general => ([.mov .rax (.reg (t 0)), .movImm64 .rcx M.minv, .mul .rcx, .mov .rcx (.reg .rax)] : List Instr) ++
+  | .general => ([.movImm64 .rcx M.minv, .imul .rcx (t 0)] : List Instr) ++
       mulRowB (lateRow M) ((List.range M.n).map t) M.mo ++ carryUp (t M.n) (t (M.n + 1))
-  | .friendly ws => redFriendly false (t 0) ws (wins M.n i).tail ++ ([.mov32 (t 0) (.imm 0)] : List Instr)
+  | .friendly ws => redFriendly false (t 0) ws (wins M.n i).tail ++ ([.alu32 .xor (t 0) (.reg (t 0))] : List Instr)
 
 /-- Round `i` of `mul o a b` by `mul`: `t += a_i [b]`, then the reduction. -/
 def roundM (M : Mod) (a b i : Nat) : List Instr :=
@@ -327,31 +344,34 @@ def roundX (M : Mod) (a b i : Nat) : List Instr :=
   ([.mov .rdx (.mem (sc (a + 8 * i)))] : List Instr) ++ rowX M.n (wins M.n i) b ++
   if M.sparse then redSparseX (wins M.n i) else
   match M.red with
-  | .general => ([.mov .rax (.reg (t 0)), .movImm64 .rcx M.minv, .mul .rcx, .mov .rdx (.reg .rax)] : List Instr) ++
+  | .general => ([.movImm64 .rdx M.minv, .imul .rdx (t 0)] : List Instr) ++
       rowX M.n (wins M.n i) M.mo
-  | .friendly ws => redFriendly true (t 0) ws (wins M.n i).tail ++ ([.mov32 (t 0) (.imm 0)] : List Instr)
+  | .friendly ws => redFriendly true (t 0) ws (wins M.n i).tail ++ ([.alu32 .xor (t 0) (.reg (t 0))] : List Instr)
 
 /-- Round `i` of `mul o a b`. -/
 def round (M : Mod) (a b i : Nat) : List Instr := if M.adx then roundX M a b i else roundM M a b i
 
-/-- `[tmp + d] = ts - [mo + d]`, word by word, with `op` (`sub`, then
-`sbb`) on the first word, through `rax`. -/
-def diffs (op : AluOp) : List Reg → Nat → Nat → List Instr
-  | [], _, _ => []
-  | t :: ts, mo, tmp => ([.mov .rax (.reg t), .alu op .rax (.mem (sc mo)), .store (sc tmp) .rax] : List Instr) ++
-    diffs .sbb ts (mo + 8) (tmp + 8)
+/-- `ts op= [b]`, word by word, with `op` on the first word and `op'` on the
+others (`add` and `adc`, `sub` and `sbb`). -/
+def chain (op op' : AluOp) : List Reg → Nat → List Instr
+  | [], _ => []
+  | t :: ts, b => .alu op t (.mem (sc b)) :: chain op' op' ts (b + 8)
 
-/-- Replace `ts` by `[tmp]` when the subtraction did not borrow, preserving
+/-- `[o] = ts`. -/
+def stores : List Reg → Nat → List Instr
+  | [], _ => []
+  | t :: ts, o => .store (sc o) t :: stores ts (o + 8)
+
+/-- Replace `ts` by `[tmp]` when the subtraction borrowed, preserving
 its carry flag across all words. -/
 def selects : List Reg → Nat → List Instr
   | [], _ => []
-  | t :: ts, tmp => ([.cmov .ae t (.mem (sc tmp))] : List Instr) ++ selects ts (tmp + 8)
+  | t :: ts, tmp => ([.cmov .b t (.mem (sc tmp))] : List Instr) ++ selects ts (tmp + 8)
 
-/-- `ts` (and the top word `top`), below `2m`, reduced modulo `m`: the
-difference with `m` is computed into `[tmp]`; its final borrow selects it. -/
+/-- `ts` (and the top word `top`), below `2m`, reduced modulo `m`: kept in
+`[tmp]`, `m` subtracted in registers, and moved back if that borrowed. -/
 def csubM (M : Mod) (ts : List Reg) (top : Reg) : List Instr :=
-  diffs .sub ts M.mo M.tmp ++
-  ([.mov .rax (.reg top), .alu .sbb .rax (.imm 0)] : List Instr) ++ selects ts M.tmp
+  stores ts M.tmp ++ chain .sub .sbb ts M.mo ++ ([.alu .sbb top (.imm 0)] : List Instr) ++ selects ts M.tmp
 
 /-- The registers `csubC` computes the difference in. -/
 def cregs : List Reg := [.rax, .rcx, .rdx, .rbp]
@@ -372,12 +392,6 @@ def cmovs : List Reg → List Reg → List Instr
 borrow. -/
 def csubC (M : Mod) (ts : List Reg) (top : Reg) : List Instr :=
   diffsC .sub ts cregs M.mo ++ ([.alu .sbb top (.imm 0)] : List Instr) ++ cmovs ts cregs
-
-/-- `ts op= [b]`, word by word, with `op` on the first word and `op'` on the
-others (`add` and `adc`, `sub` and `sbb`). -/
-def chain (op op' : AluOp) : List Reg → Nat → List Instr
-  | [], _ => []
-  | t :: ts, b => .alu op t (.mem (sc b)) :: chain op' op' ts (b + 8)
 
 /-- P-384's `p` masked by `rax` (all ones or zero): its words but the three
 all-ones ones, which are `rax`, in `rcx` (`2³² - 1`), `rdx` (`2⁶⁴ - 2³²`) and
@@ -416,18 +430,13 @@ for at most four words, by `csubS` for P-384's `p`, else by `csubM`. -/
 def csub (M : Mod) (ts : List Reg) (top : Reg) : List Instr :=
   if ts.length ≤ 4 then csubC M ts top else if M.sparse then csubS M ts top else csubM M ts top
 
-/-- `[o] = ts`. -/
-def stores : List Reg → Nat → List Instr
-  | [], _ => []
-  | t :: ts, o => .store (sc o) t :: stores ts (o + 8)
-
 /-- `ts = [a]`. -/
 def loads : List Reg → Nat → List Instr
   | [], _ => []
   | t :: ts, a => .mov t (.mem (sc a)) :: loads ts (a + 8)
 
 /-- `ts := 0`. -/
-def zeros (ts : List Reg) : List Instr := ts.map fun t => .mov32 t (.imm 0)
+def zeros (ts : List Reg) : List Instr := ts.map fun t => .alu32 .xor t (.reg t)
 
 /-- The words of `redRX`'s result, `(t + U m) / 2²⁵⁶`, but its top one, `r8`. -/
 def sqLow : List Reg := [.r12, .r13, .r14, .r15]
@@ -626,7 +635,7 @@ the low half reduced by six rounds of `redShort` and the high half added, into
 `sqWin6` and its carry into `r8`. -/
 def sqrSA (M : Mod) (o a : Nat) : List Instr :=
   sqrRow0' M.adx a ++ stores [.r8, .r9] (M.tmp + 8) ++ sqrRows M.adx a ++ sqrDbl' M.adx M.tmp a ++
-    stores sqHigh6 o ++ loads [.r13, .r14, .r15] M.tmp ++ redsShort M.adx 6 ++ ([.mov32 .r8 (.imm 0)] : List Instr) ++
+    stores sqHigh6 o ++ loads [.r13, .r14, .r15] M.tmp ++ redsShort M.adx 6 ++ ([.alu32 .xor .r8 (.reg .r8)] : List Instr) ++
     chain .add .adc sqWin6 o ++ ([.alu .adc .r8 (.imm 0)] : List Instr)
 
 /-- `[o] = [a]² R⁻¹ mod p` for P-384's `p`, with BMI2 and ADX or without (the
@@ -641,7 +650,7 @@ def sqrS (M : Mod) (o a : Nat) : List Instr :=
 accumulator to clear or add to. -/
 def rowS0 (b : Nat) : List Instr :=
   [Impl.X25519.X86_64.clear, .mulx .r9 .r8 (.mem (sc b))] ++
-    accRow [.r9, .r10, .r11, .r12, .r13, .r14] (b + 8) ++ ([.adcx .r14 (.reg .rbp), .mov32 .r15 (.imm 0)] : List Instr)
+    accRow [.r9, .r10, .r11, .r12, .r13, .r14] (b + 8) ++ ([.adcx .r14 (.reg .rbp), .alu32 .xor .r15 (.reg .r15)] : List Instr)
 
 /-- Row 0 of P-384's multiplication with BMI2 and ADX: `r8 … r14 = a₀ [b]`
 by `rowS0`. -/
@@ -673,11 +682,11 @@ def mulR (M : Mod) (o a b : Nat) : List Instr :=
 
 /-- The low words and the top word of the sums and differences. -/
 def low (n : Nat) : List Reg := (acc n).take n
-def top (n : Nat) : Reg := (acc n).getD n .r8
+def top (n : Nat) : Reg := (acc n).getD n .rcx
 
 /-- `[o] = [a] + [b] mod m`, in registers. -/
 def addR (M : Mod) (o a b : Nat) : List Instr :=
-  loads (low M.n) a ++ ([.mov32 (top M.n) (.imm 0)] : List Instr) ++ chain .add .adc (low M.n) b ++
+  loads (low M.n) a ++ ([.alu32 .xor (top M.n) (.reg (top M.n))] : List Instr) ++ chain .add .adc (low M.n) b ++
     ([.alu .adc (top M.n) (.imm 0)] : List Instr) ++ csub M (low M.n) (top M.n) ++ stores (low M.n) o
 
 /-- `[tmp] = [mo]` masked with `rax`, `n` words. -/
@@ -724,7 +733,7 @@ def memSteps : Nat → Nat → Nat → List Instr
   | k + 1, t, d => memStep t (.mem (sc d)) ++ memSteps k (t + 8) (d + 8)
 
 /-- `[t] += rcx · [d]` (`k` words), its carry word in `rbp`. -/
-def memRow (k t d : Nat) : List Instr := .mov32 .rbp (.imm 0) :: memSteps k t d
+def memRow (k t d : Nat) : List Instr := .alu32 .xor .rbp (.reg .rbp) :: memSteps k t d
 
 /-- `[t] = [t + 8]`, …: `k` words moved down by one word, through `r8`. -/
 def moveDown : Nat → Nat → List Instr
@@ -735,19 +744,18 @@ def moveDown : Nat → Nat → List Instr
 down, `r9` stored on top, and `r10` moved into `r9`. -/
 def shiftDown (M : Mod) : List Instr :=
   moveDown (M.n - 1) M.tmp ++ ([.store (sc (M.tmp + 8 * (M.n - 1))) .r9, .mov .r9 (.reg .r10),
-    .mov32 .r10 (.imm 0)] : List Instr)
+    .alu32 .xor .r10 (.reg .r10)] : List Instr)
 
 /-- Round `i` of `mulW o a b`: `T += a_i [b]`, then `T += u m` with
 `u = t₀ m' mod 2⁶⁴`, after which `t₀ = 0`, and `T /= 2⁶⁴`. -/
 def roundW (M : Mod) (a b i : Nat) : List Instr :=
   ([.mov .rcx (.mem (sc (a + 8 * i)))] : List Instr) ++ memRow M.n M.tmp b ++ carryUp .r9 .r10 ++
-  ([.mov .r8 (.mem (sc M.tmp)), .mov .rax (.reg .r8), .movImm64 .rcx M.minv, .mul .rcx,
-    .mov .rcx (.reg .rax)] : List Instr) ++
+  ([.mov .r8 (.mem (sc M.tmp)), .movImm64 .rcx M.minv, .imul .rcx .r8] : List Instr) ++
     memRow M.n M.tmp M.mo ++ carryUp .r9 .r10 ++ shiftDown M
 
 /-- `k` words of zeros at `t`, through `r8`. -/
 def zeroWords (k t : Nat) : List Instr :=
-  .mov32 .r8 (.imm 0) :: (List.range k).map fun j => .store (sc (t + 8 * j)) .r8
+  .alu32 .xor .r8 (.reg .r8) :: (List.range k).map fun j => .store (sc (t + 8 * j)) .r8
 
 /-- `[t] = [a] op [b]`, word by word, with `op` on the first word and `op'`
 on the others, through `r8`. -/
@@ -775,12 +783,12 @@ def csubW (M : Mod) (o : Nat) : List Instr :=
 /-- `[o] = [a] [b] R⁻¹ mod m` (`o` may be `a` or `b`), the accumulator in
 `[tmp]`, `r9` and `r10`. -/
 def mulW (M : Mod) (o a b : Nat) : List Instr :=
-  zeroWords M.n M.tmp ++ ([.mov32 .r9 (.imm 0), .mov32 .r10 (.imm 0)] : List Instr) ++
+  zeroWords M.n M.tmp ++ ([.alu32 .xor .r9 (.reg .r9), .alu32 .xor .r10 (.reg .r10)] : List Instr) ++
     (List.range M.n).flatMap (roundW M a b) ++ csubW M o
 
 /-- `[o] = [a] + [b] mod m`, the sum in `[tmp]` and `r9`. -/
 def addW (M : Mod) (o a b : Nat) : List Instr :=
-  ([.mov32 .r9 (.imm 0)] : List Instr) ++ chainW .add .adc M.n M.tmp a b ++ ([.alu .adc .r9 (.imm 0)] : List Instr) ++ csubW M o
+  ([.alu32 .xor .r9 (.reg .r9)] : List Instr) ++ chainW .add .adc M.n M.tmp a b ++ ([.alu .adc .r9 (.imm 0)] : List Instr) ++ csubW M o
 
 /-- `[o] = [a] - [b] mod m`: the difference in `[tmp]`, then `m` masked with
 the borrow into `[o]`, and their sum into `[o]`. -/
@@ -821,12 +829,12 @@ def pTerms (M : Mod) (a b c : Nat) : List (Nat × Option Nat) :=
 `[tmp + 8 (c mod 9)]` and cleared. -/
 def pCol (M : Mod) (a b c : Nat) : List Instr :=
   (pTerms M a b c).flatMap (fun t => pTerm c t.1 t.2) ++
-    ([.store (sc (M.tmp + 8 * (c % 9))) (pAcc c 0), .mov32 (pAcc c 0) (.imm 0)] : List Instr)
+    ([.store (sc (M.tmp + 8 * (c % 9))) (pAcc c 0), .alu32 .xor (pAcc c 0) (.reg (pAcc c 0))] : List Instr)
 
 /-- A Montgomery multiplication by columns into `[o]`: the accumulator
 `r9`–`r11` cleared, the eighteen columns `col c`, then `csubW`. -/
 def prodCols (M : Mod) (o : Nat) (col : Nat → List Instr) : List Instr :=
-  ([.mov32 .r9 (.imm 0), .mov32 .r10 (.imm 0), .mov32 .r11 (.imm 0)] : List Instr) ++ (List.range 18).flatMap col ++ csubW M o
+  ([.alu32 .xor .r9 (.reg .r9), .alu32 .xor .r10 (.reg .r10), .alu32 .xor .r11 (.reg .r11)] : List Instr) ++ (List.range 18).flatMap col ++ csubW M o
 
 /-- `[o] = [a] [b] R⁻¹ mod p` for P-521's `p = 2⁵²¹ - 1` (`o` may be `a` or
 `b`), by Montgomery multiplication in product scanning: column `c` sums the
@@ -857,7 +865,7 @@ def sTerms (M : Mod) (a c : Nat) : List (Nat × Option Nat × Bool) :=
 `[tmp + 8 (c mod 9)]` and cleared. -/
 def sCol (M : Mod) (a c : Nat) : List Instr :=
   (sTerms M a c).flatMap (fun t => sTerm c t.1 t.2.1 t.2.2) ++
-    ([.store (sc (M.tmp + 8 * (c % 9))) (pAcc c 0), .mov32 (pAcc c 0) (.imm 0)] : List Instr)
+    ([.store (sc (M.tmp + 8 * (c % 9))) (pAcc c 0), .alu32 .xor (pAcc c 0) (.reg (pAcc c 0))] : List Instr)
 
 /-- `[o] = [a]² R⁻¹ mod p` for P-521's `p`: `mulP o a a`, but each product
 of two different words computed once and added twice (`sTerm`), 45
@@ -1010,7 +1018,7 @@ stored at `[tmp + 8i]` and its register cleared for word `i + 9`; `rdx = a_i`,
 both carries cleared, `t += a_i [a + 8 (i + 1)]` (`8 - i` products into words
 `2i + 1 … i + 9`), and the carry OF into word `i + 9`. -/
 def sRow (M : Mod) (ra : Reg) (c a i : Nat) : List Instr :=
-  ([.store (rc c (M.tmp + 8 * i)) (xAcc i), .mov32 (xAcc i) (.imm 0), .mov .rdx (.mem (rcR ra c (a + 8 * i))),
+  ([.store (rc c (M.tmp + 8 * i)) (xAcc i), .alu32 .xor (xAcc i) (.reg (xAcc i)), .mov .rdx (.mem (rcR ra c (a + 8 * i))),
     .alu32 .xor .rax (.reg .rax)] : List Instr) ++ maddStepsC ra c (8 - i) (sWin i) (a + 8 * (i + 1)) ++ xTail (xAcc (i + 9))
 
 /-- Row 0 of `sqrPX`'s products of two different words, before the
@@ -1042,7 +1050,7 @@ def sDiagK (M : Mod) (ra : Reg) (c a k : Nat) : List Instr :=
 /-- Word 8 stored and its register cleared for word 17, both carries cleared,
 then the squares. -/
 def sDiag (M : Mod) (ra : Reg) (c a : Nat) : List Instr :=
-  ([.store (rc c (M.tmp + 64)) (xAcc 8), .mov32 (xAcc 17) (.imm 0), .alu32 .xor .rax (.reg .rax)] : List Instr) ++
+  ([.store (rc c (M.tmp + 64)) (xAcc 8), .alu32 .xor (xAcc 17) (.reg (xAcc 17)), .alu32 .xor .rax (.reg .rax)] : List Instr) ++
     (List.range 9).flatMap (sDiagK M ra c a)
 
 /-- `[o] = [a]² R⁻¹ mod p` for P-521's `p`, with BMI2 and ADX: the products
@@ -1099,7 +1107,7 @@ def fTerms (M : Mod) (a b c : Nat) : List (Nat × Option Nat) :=
 /-- The end of column `c < n` of `mulF`: `u_c = t₀ m' mod 2⁶⁴` into `rcx` and
 `[tmp + 8c]`, and `u_c [mo]` added, which clears the low word. -/
 def fRed (M : Mod) (c : Nat) : List Instr :=
-  [.mov .rax (.reg (pAcc (c + M.n) 0)), .movImm64 .rcx M.minv, .mul .rcx, .mov .rcx (.reg .rax),
+  [.movImm64 .rcx M.minv, .imul .rcx (pAcc (c + M.n) 0),
     .store (sc (M.tmp + 8 * c)) .rcx, .mov .rax (.mem (sc M.mo)), .mul .rcx,
     .alu .add (pAcc (c + M.n) 0) (.reg .rax), .alu .adc (pAcc (c + M.n) 1) (.reg .rdx),
     .alu .adc (pAcc (c + M.n) 2) (.imm 0)]
@@ -1110,7 +1118,7 @@ stored at `[tmp + 8 (c - n)]` and cleared. -/
 def fCol (M : Mod) (a b c : Nat) : List Instr :=
   (fTerms M a b c).flatMap (fun t => pTerm (c + M.n) t.1 t.2) ++
     if c < M.n then fRed M c
-    else [.store (sc (M.tmp + 8 * (c - M.n))) (pAcc (c + M.n) 0), .mov32 (pAcc (c + M.n) 0) (.imm 0)]
+    else [.store (sc (M.tmp + 8 * (c - M.n))) (pAcc (c + M.n) 0), .alu32 .xor (pAcc (c + M.n) 0) (.reg (pAcc (c + M.n) 0))]
 
 /-- `[o] = [a] [b] R⁻¹ mod m` (`o` may be `a` or `b`) for a modulus of eight or nine
 words, by Montgomery multiplication in product scanning (Koç, Acar and
@@ -1121,14 +1129,171 @@ clears the low word. Columns `n` to `2n - 1` are `(a b + U m) / R < 2m`,
 stored over the `u`s no longer needed (column `c` at `[tmp + 8 (c - n)]`),
 with its top word in `r9`; `csubW` reduces it into `[o]`. -/
 def mulF (M : Mod) (o a b : Nat) : List Instr :=
-  ([.mov32 .r9 (.imm 0), .mov32 .r10 (.imm 0), .mov32 .r11 (.imm 0)] : List Instr) ++
+  ([.alu32 .xor .r9 (.reg .r9), .alu32 .xor .r10 (.reg .r10), .alu32 .xor .r11 (.reg .r11)] : List Instr) ++
     (List.range (2 * M.n)).flatMap (fCol M a b) ++ csubW M o
+
+/-! ## Operands read through other registers -/
+
+/-- The memory operand with `f` applied to its memory operand, if any. -/
+def _root_.VG.X86_64.Src.mapMem (f : MemOp → MemOp) : Src → Src
+  | .mem m => .mem (f m)
+  | s => s
+
+/-- The instruction with `f` applied to its memory operand (those of the
+integer instructions). -/
+def _root_.VG.X86_64.Instr.mapMem (f : MemOp → MemOp) : Instr → Instr
+  | .mov d s => .mov d (s.mapMem f)
+  | .mov32 d s => .mov32 d (s.mapMem f)
+  | .store m r => .store (f m) r
+  | .store32 m r => .store32 (f m) r
+  | .store8 m r => .store8 (f m) r
+  | .alu op d s => .alu op d (s.mapMem f)
+  | .alu32 op d s => .alu32 op d (s.mapMem f)
+  | .movzx8 d m => .movzx8 d (f m)
+  | .mulx hi lo s => .mulx hi lo (s.mapMem f)
+  | .adcx d s => .adcx d (s.mapMem f)
+  | .adox d s => .adox d (s.mapMem f)
+  | .cmov c d s => .cmov c d (s.mapMem f)
+  | i => i
+
+/-- The markers: where the inline code the function runs has `[a]`, `[b]`
+and `[o]`. -/
+def mA : Nat := 1048576
+def mB : Nat := 2097152
+def mO : Nat := 4194304
+
+/-- An operand `[rdi + d]` with `d` within 4096 bytes past a marker `V`
+of `ps`, through that marker's register instead: `[r + d - V]`. -/
+def relocTo (ps : List (Nat × Reg)) (m : MemOp) : MemOp :=
+  match m.index, ps.find? (fun p => decide ((p.1 : Int) ≤ m.disp ∧ m.disp < p.1 + 4096)) with
+  | none, some p => if m.base = .rdi then { m with base := p.2, disp := m.disp - p.1 } else m
+  | _, _ => m
+
+/-- Code with its operands at the markers `ps` relocated. -/
+def reloc (ps : List (Nat × Reg)) (is : List Instr) : List Instr := is.map (Instr.mapMem (relocTo ps))
+
+/-! ## Products whose operands are offsets in registers
+
+A product by `mulG` or `mulF` is the same code for every operand but for its
+displacements. `mulPtr M o a b` puts the operands' offsets in registers, for
+code that does not depend on them (`ptrBody`), so that it can be a function
+(`Mod.fn`): the inline code, made at the markers `mA`, `mB` and `mO`,
+with the operands at a marker indexed by a register that the arithmetic does
+not use (`relocIdx`). For eight words they are `r12`–`r14`. For four, `a`'s
+and `b`'s are in `r14` and `r15`; for five and six, which leave only `rbx`,
+`rsi`, `rdi` and `rsp`, in `rbx` and `rsi`, kept in `xmm6` and `xmm7`; and
+the result, in registers, is stored after (`mulPtr`). The first row of these
+adds to nothing (`round0`), where an inline product's adds to a cleared
+accumulator. -/
+
+/-- An operand `[rdi + d]` with `d` within 4096 bytes past a marker `V`
+of `ps`, at that marker's register instead: `[rdi + r + d - V]`. -/
+def relocIdxTo (ps : List (Nat × Reg)) (m : MemOp) : MemOp :=
+  match m.index, ps.find? (fun p => decide ((p.1 : Int) ≤ m.disp ∧ m.disp < p.1 + 4096)) with
+  | none, some p => if m.base = .rdi then { base := .rdi, index := some p.2, disp := m.disp - p.1 } else m
+  | _, _ => m
+
+/-- Code with its operands at the markers `ps` indexed. -/
+def relocIdx (ps : List (Nat × Reg)) (is : List Instr) : List Instr := is.map (Instr.mapMem (relocIdxTo ps))
+
+/-- `t = rbp + rcx · [d]`, its carry word in `rbp`. -/
+def row0Step (t : Reg) (d : Nat) : List Instr :=
+  [.mov .rax (.mem (sc d)), .mul .rcx, .alu .add .rax (.reg .rbp), .alu .adc .rdx (.imm 0), .mov t (.reg .rax),
+    .mov .rbp (.reg .rdx)]
+
+/-- `ts = rbp + rcx · [d]`, its carry word in `rbp`. -/
+def row0Steps : List Reg → Nat → List Instr
+  | [], _ => []
+  | t :: ts, d => row0Step t d ++ row0Steps ts (d + 8)
+
+/-- `ts = rcx · [d]`, its carry word in `rbp`. -/
+def row0 : List Reg → Nat → List Instr
+  | [], _ => [.mov32 .rbp (.imm 0)]
+  | t :: ts, d => [.mov .rax (.mem (sc d)), .mul .rcx, .mov t (.reg .rax), .mov .rbp (.reg .rdx)] ++
+      row0Steps ts (d + 8)
+
+/-- The first round of a product by a general modulus, from any accumulator. -/
+def round0 (M : Mod) (a b : Nat) : List Instr :=
+  [.mov .rcx (.mem (sc a))] ++ row0 ((List.range M.n).map (win M.n 0)) b ++
+    [.mov (win M.n 0 M.n) (.reg .rbp), .alu32 .xor (win M.n 0 (M.n + 1)) (.reg (win M.n 0 (M.n + 1)))] ++ redRound M 0
+
+/-- The product of up to six words, in registers: as `mulG` without its
+stores, but for the first row. -/
+def mulCore (M : Mod) (a b : Nat) : List Instr :=
+  round0 M a b ++ (List.range (M.n - 1)).flatMap (fun i => round M a b (i + 1)) ++
+    csub M ((List.range M.n).map (win M.n M.n)) (win M.n M.n M.n)
+
+/-- The offsets of `o`, `a` and `b` in the registers that `ptrBody` takes
+them in. -/
+def ptrArgs (n o a b : Nat) : List Instr :=
+  if n = 8 then [.movImm64 .r12 (BitVec.ofNat 64 a), .movImm64 .r13 (BitVec.ofNat 64 b),
+    .movImm64 .r14 (BitVec.ofNat 64 o)]
+  else if n = 4 then [.movImm64 .r14 (BitVec.ofNat 64 a), .movImm64 .r15 (BitVec.ofNat 64 b)]
+  else [.movImm64 .r8 (BitVec.ofNat 64 a), .movImm64 .r9 (BitVec.ofNat 64 b)]
+
+/-- The product of eight words. -/
+def ptrBody8 (M : Mod) : List Instr := relocIdx [(mA, .r12), (mB, .r13), (mO, .r14)] (mulF M mO mA mB)
+
+/-- The product of four words, in registers. -/
+def ptrBody4 (M : Mod) : List Instr := relocIdx [(mA, .r14), (mB, .r15)] (mulCore M mA mB)
+
+/-- The offsets of five or six words in `rbx` and `rsi`, which are kept. -/
+def ptrIn6 : List Instr :=
+  [.xop (.movq .xmm6 .rbx), .xop (.movq .xmm7 .rsi), .mov .rbx (.reg .r8), .mov .rsi (.reg .r9)]
+
+/-- The product of five or six words, in registers. -/
+def ptrBody6 (M : Mod) : List Instr :=
+  ptrIn6 ++ relocIdx [(mA, .rbx), (mB, .rsi)] (mulCore M mA mB) ++ [.movqR .rbx .xmm6, .movqR .rsi .xmm7]
+
+/-- The code of a product that does not depend on its operands. -/
+def ptrBody (M : Mod) : List Instr := if M.n = 8 then ptrBody8 M else if M.n = 4 then ptrBody4 M else ptrBody6 M
+
+/-- `[o] = [a] [b] R⁻¹ mod m` by `ptrBody`. -/
+def mulPtr (M : Mod) (o a b : Nat) : List Instr :=
+  ptrArgs M.n o a b ++ ptrBody M ++ if M.n = 8 then [] else stores ((List.range M.n).map (win M.n M.n)) o
+
+/-- `-n⁻¹ mod 2⁶⁴` for the orders `n` of P-192, P-224, P-256 and secp256k1. -/
+def minvP192 : BitVec 64 := BitVec.ofNat 64 9810654212896050991
+def minvP224 : BitVec 64 := BitVec.ofNat 64 15484011519437423339
+def minvP256 : BitVec 64 := BitVec.ofNat 64 14758798090332847183
+def minvSecp256k1 : BitVec 64 := BitVec.ofNat 64 5408259542528602431
+
+/-- The moduli whose products are by `mulPtr`, at the addresses that code has
+them: the Brainpool curves' field primes and orders, the other four-word
+curves' orders, and the field primes of P-256 and P-192, of P-224 and of secp256k1
+for code that runs once (`Weierstrass.X86_64.coldMod`). -/
+def ptrMods : List Mod :=
+  [{ n := 4, mo := 64, tmp := 128, minv := BitVec.ofNat 64 14314504021056784825 },
+    { n := 4, mo := 96, tmp := 128, minv := BitVec.ofNat 64 18158441944956800745 },
+    { n := 4, mo := 64, tmp := 128, minv := BitVec.ofNat 64 16306726568708391169 },
+    { n := 4, mo := 96, tmp := 128, minv := BitVec.ofNat 64 6900790575549331361 },
+    { n := 4, mo := 64, tmp := 128, minv := 1, inl := true },
+    { n := 4, mo := 64, tmp := 128, minv := BitVec.ofNat 64 18446744073709551615, inl := true },
+    { n := 4, mo := 64, tmp := 128, minv := BitVec.ofNat 64 15580212934572586289, inl := true },
+    { n := 4, mo := 96, tmp := 128, minv := minvP192 },
+    { n := 4, mo := 96, tmp := 128, minv := minvP224 },
+    { n := 4, mo := 96, tmp := 128, minv := minvP256 },
+    { n := 4, mo := 96, tmp := 128, minv := minvSecp256k1 },
+    { n := 5, mo := 64, tmp := 144, minv := BitVec.ofNat 64 4404128606415658601 },
+    { n := 5, mo := 104, tmp := 144, minv := BitVec.ofNat 64 7873107118627373583 },
+    { n := 6, mo := 64, tmp := 4048, minv := BitVec.ofNat 64 11128018014536910885 },
+    { n := 6, mo := 112, tmp := 4048, minv := BitVec.ofNat 64 6701036469587655571 },
+    { n := 8, mo := 64, tmp := 192, minv := BitVec.ofNat 64 9483228555485245381 },
+    { n := 8, mo := 128, tmp := 192, minv := BitVec.ofNat 64 12486603934235586599 }]
+
+/-- The modulus of `ptrMods` that `M` is, if any (for those of code that runs
+once, only with `inl`, which `coldMod` sets). -/
+def ptrOf (M : Mod) : Option Mod :=
+  if M.red = .general ∧ M.adx = false ∧ M.sparse = false then
+    ptrMods.find? fun P => P.n == M.n && P.mo == M.mo && P.tmp == M.tmp && P.minv == M.minv && (!P.inl || M.inl)
+  else none
 
 /-! ## The operations -/
 
 /-- `[o] = [a] [b] R⁻¹ mod m` (`o` may be `a` or `b`). -/
 def mul (M : Mod) (o a b : Nat) : List Instr :=
-  if M.n < 7 then mulR M o a b
+  if let some P := ptrOf M then mulPtr P o a b
+  else if M.n < 7 then mulR M o a b
   else if M.red = .friendly p521Ws then
     (if M.adx then (if a = b then sqrPX M o a else mulPX M o a b)
       else if a = b then sqrP M o a else mulP M o a b)
@@ -1136,7 +1301,7 @@ def mul (M : Mod) (o a b : Nat) : List Instr :=
 
 /-- `[o] = [a] + [b] mod m`. -/
 def add (M : Mod) (o a b : Nat) : List Instr :=
-  if M.n < 7 then addR M o a b
+  if M.n ≤ 8 then addR M o a b
   else if M.red = .friendly p521Ws then (if a = b then dblMer o a else addMer o a b)
   else addW M o a b
 
@@ -1150,6 +1315,6 @@ register-only masked modulus; other backends retain their existing subtraction. 
 def sub (M : Mod) (o a b : Nat) : List Instr :=
   if M.adx ∧ M.red = .friendly p256Ws then sub256 o a b
   else if M.sparse ∧ M.n = 6 then sub384 o a b
-  else if M.n < 7 then subR M o a b else if M.red = .friendly p521Ws then subMer o a b else subW M o a b
+  else if M.n ≤ 8 then subR M o a b else if M.red = .friendly p521Ws then subMer o a b else subW M o a b
 
 end VG.Impl.Mont.X86_64

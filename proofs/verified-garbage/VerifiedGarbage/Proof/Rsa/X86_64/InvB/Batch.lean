@@ -610,7 +610,7 @@ theorem first_ok {s : State} {B : Addr} {Z w n p mi : Nat} (L : Lay B Z w n) {I 
 theorem batch_eq : batch = seqs (([.block ((bStart ++ bWords ++ bSave) ++
     (absS oU oMu ++ absS oV oMv ++ absS oQ oMq ++ absS oR oMr))] : List (Prog isa)) ++ fgRow ++ abRow ++
     ([.block ([.alu .sub .rsi (.imm 1)] : List Instr)] : List (Prog isa))) := by
-  simp only [batch, List.append_assoc]
+  simp only [batch, divs, List.append_assoc]
 
 /-- The window after a batch's first block, for the matrix `u v q r`. -/
 structure Win (B : Addr) (w : Nat) (u v q r : Int) (s : State) : Prop where
@@ -861,7 +861,7 @@ theorem batch_ok {s : State} {B : Addr} {Z w n p mi c : Nat} (L : Lay B Z w n) {
 theorem batchG_eq : batchG = seqs (([.block ((bStart ++ bWords ++ bSave) ++
     (absS oU oMu ++ absS oV oMv ++ absS oQ oMq ++ absS oR oMr))] : List (Prog isa)) ++ fgRow ++
     ([.block ([.alu .sub .rsi (.imm 1)] : List Instr)] : List (Prog isa))) := by
-  simp only [batchG, List.append_assoc]
+  simp only [batchG, divs, List.append_assoc]
 
 /-- A batch of the GCD alone: `Divstep.batchS 59`'s `d`, `f` and `g` on the window and arrays (`BSg`). -/
 theorem batchG_ok {s : State} {B : Addr} {Z w n p mi c : Nat} (L : Lay B Z w n) {I : Divstep.IState}

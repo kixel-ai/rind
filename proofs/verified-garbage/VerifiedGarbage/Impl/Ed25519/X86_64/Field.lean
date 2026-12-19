@@ -25,11 +25,15 @@ abbrev Arith := VG.Impl.X25519.X86_64.Field
 
 def offset (s : Slot) : Nat := 64 + 32 * s.val
 
+/-- `r = v`, flags not kept: `xor` for a zero. -/
+def constWord (r : Reg) (v : BitVec 64) : Instr :=
+  if v = 0 then .alu32 .xor r (.reg r) else .movImm64 r v
+
 def constWords (v : Spec.X25519.Fe) : List Instr :=
-  [.movImm64 .r8 (BitVec.ofNat 64 v.val),
-    .movImm64 .r9 (BitVec.ofNat 64 (v.val / 2 ^ 64)),
-    .movImm64 .r10 (BitVec.ofNat 64 (v.val / 2 ^ 128)),
-    .movImm64 .r11 (BitVec.ofNat 64 (v.val / 2 ^ 192))]
+  [constWord .r8 (BitVec.ofNat 64 v.val),
+    constWord .r9 (BitVec.ofNat 64 (v.val / 2 ^ 64)),
+    constWord .r10 (BitVec.ofNat 64 (v.val / 2 ^ 128)),
+    constWord .r11 (BitVec.ofNat 64 (v.val / 2 ^ 192))]
 
 def constField (o : Slot) (v : Spec.X25519.Fe) : List Instr := constWords v ++ store4 (offset o)
 

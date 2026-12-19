@@ -304,9 +304,7 @@ fn ml_dsa_pkcs8(
     public_key: Option<&[u8]>,
 ) -> Vec<u8> {
     let mut inner = vec![0; 10_000];
-    let len = private_key
-        .encode(&mut asn1::Encoder::new(&mut inner))
-        .unwrap();
+    let len = private_key.encode(&mut inner, 0).unwrap();
     assert_eq!(private_key.encoded_len(), len);
     let mut out = vec![0; 20_000];
     let der = pkcs8::Key::construct(&inner[..len], public_key, oid.clone(), None)

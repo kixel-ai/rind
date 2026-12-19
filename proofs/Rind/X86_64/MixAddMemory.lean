@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.MixAddLayout
 public import Rind.X86_64.MixAddValues
 @[expose] public section
 
@@ -13,12 +14,6 @@ the stack keeps them and the two saved P-384 pointers.
 namespace rind.x86_64.mixAdd
 
 open VG VG.X86_64 Rind.X86_64.MixAdd taint
-
-def base (s : S) (r : Reg) : Addr :=
-  if r = .rbp ∨ r = .rcx then s.vg.gpr .rdx else s.vg.gpr r
-
-def addr (s : S) (p : MemOp) := base s p.base + BitVec.ofNat 64 p.disp.toNat
-def get (s u : S) (p : MemOp) := u.vg.mem.readW (addr s p) 64
 
 def fits (w : Bool) (p : MemOp) : Bool := decide (
   p.index = none ∧ 0 ≤ p.disp ∧ (

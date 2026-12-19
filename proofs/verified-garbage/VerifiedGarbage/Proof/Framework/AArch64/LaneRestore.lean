@@ -29,6 +29,7 @@ def keepsReg (r : Reg) (i : Instr) : Bool := !clobbers i r
 register, or another lane of `v` by `ins`. -/
 def keepsLane (v : VReg) (l : Nat) : Instr → Bool
   | .vop (.ins .d2 d l' _) => d != v || l' != l
+  | .ldpq t1 t2 _ _ => t1 != v && t2 != v
   | i => (vdstOf i).all (· != v)
 
 /-- After the save of `r` in lane `l` of `v`: the lane is kept until `r` is
@@ -122,8 +123,17 @@ theorem keepsLane_ok {v : VReg} {l : Nat} (hl : l < 2) {i : Instr} (h : keepsLan
         rw [extract_setLane64 _ _ hl' hl]; simp [hll]
       · simp only [laneOf, RegUpd.v_setV, Ne.symm hd, ite_false]
     · simp at he
-  · rename_i hne
-    have : vdstOf i ≠ some v := fun hd => by simp [hd] at h
+  · simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+    obtain ⟨_, _, rfl⟩ := exec_ldpq_eq he
+    simp only [laneOf, RegUpd.v_setV, Ne.symm h.1, Ne.symm h.2, ite_false]
+  · rename_i hne hp
+    have : vclobbers i v = false := by
+      unfold vclobbers
+      split
+      · exact absurd rfl (hp _ _ _ _)
+      · cases hd : vdstOf i with
+        | none => rfl
+        | some d => simpa [hd] using h
     simp only [laneOf, exec_vec this he]
 
 /-- Instructions preserving a lane preserve it through calls, loops and frames. -/

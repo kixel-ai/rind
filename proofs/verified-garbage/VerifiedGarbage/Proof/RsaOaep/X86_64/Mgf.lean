@@ -435,7 +435,7 @@ theorem cs_disj (rs : List Reg) (h : rs.all (fun r => !calleeSaved.contains r) =
 /-- The counter and `done` set to 0: the loop's invariant for counter 0. -/
 theorem mgfHead_ok {u : State} {F S : Addr} (L : Lay u F S) {V : Nat → Byte} {W : Nat → BitVec 64}
     (R : Rep u.mem F S V W) (mk : List Byte) (dst dstLen : Nat) :
-    WP isa (.block [.mov32 .rax (.imm 0), .store (sp lay.sCtr) .rax, .store (sp lay.sDone) .rax]) u
+    WP isa (.block [.alu32 .xor .rax (.reg .rax), .store (sp lay.sCtr) .rax, .store (sp lay.sDone) .rax]) u
       (MgfI u F S V W mk dst dstLen G.D 0) := by
   have G' := L.geo
   have R2 := (R.wf G' (k := 19) (by decide) 0#64).wf G' (k := 20) (by decide) 0#64

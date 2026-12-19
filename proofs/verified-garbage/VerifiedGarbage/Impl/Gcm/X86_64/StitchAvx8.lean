@@ -252,7 +252,7 @@ the `t` blocks, `r10 = 0`, the mask and the reduction constant loaded, and
 def tailSetup : List Instr :=
   [.mov .r10 (.reg .r9), .alu .sub .r10 (.imm 16), .alu32 .add .r8 (.reg .r10), .shift .shl .r10 4,
    .mov .rax (.reg .r11), .alu .add .rax (.imm 256), .alu .sub .rax (.reg .r10),
-   .alu .add .rdx (.imm 256), .mov32 .r10 (.imm 0),
+   .alu .add .rdx (.imm 256), .alu32 .xor .r10 (.reg .r10),
    .vmovdquLoad .l128 .xmm0 (at_ .r11 768), .vmovdquLoad .l128 .xmm1 (at_ .r11 784),
    .alu .add .r11 (.imm 64)]
 
@@ -328,7 +328,7 @@ reads it. -/
 def smallSetup : List Instr :=
   [.mov .r10 (.reg .r9), .alu32 .add .r8 (.reg .r10), .shift .shl .r10 4,
    .mov .rax (.reg .r11), .alu .add .rax (.imm 256), .alu .sub .rax (.reg .r10),
-   .alu .add .r9 (.imm 16), .mov32 .r10 (.imm 0),
+   .alu .add .r9 (.imm 16), .alu32 .xor .r10 (.reg .r10),
    .vmovdquLoad .l128 .xmm0 (at_ .r11 768), .vmovdquLoad .l128 .xmm1 (at_ .r11 784),
    .alu .sub .r11 (.imm 384)]
 

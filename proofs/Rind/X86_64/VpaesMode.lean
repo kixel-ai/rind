@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesLayout
 public import Rind.X86_64.VpaesBlock
 @[expose] public section
 
@@ -14,23 +15,6 @@ namespace Rind.X86_64.Vpaes
 open VG Rind.X86_64.Ssse3
 open VG.X86_64 hiding byte ofBytes
 open rind.vale
-
-structure Mode extends Cipher where
-  n : Nat
-  input : Nat → Quad32
-  iv : Quad32
-
-def Mode.buf (m : Mode) (i : Nat) := m.start.vg.gpr .rdi + shiftIndex i
-def Mode.ivPtr (m : Mode) := m.start.vg.gpr .r8
-
-structure Mode.Valid (m : Mode) (dec : Bool) : Prop extends m.toCipher.Valid dec where
-  inplace : m.start.vg.gpr .rsi = m.start.vg.gpr .rdi
-  keyPtr : m.start.vg.gpr .rcx = m.ptr
-  bound : 16 * m.n < 2 ^ 63
-  read : ∀ i < m.n, m.start.vg.mem.readW (m.buf i) 128 = m.input i
-  write : ∀ i < m.n, InRegions m.stack.wr (m.buf i) 16
-  sep : ∀ i < m.n, Region.Disjoint ⟨m.buf i, 16⟩ m.stack.slot
-  ivRead : m.start.vg.load128 m.ivPtr = some m.iv
 
 structure Mode.Output (m : Mode) (out : Nat → Quad32) (s : State) : Prop where
   keep : saved s = saved m.start

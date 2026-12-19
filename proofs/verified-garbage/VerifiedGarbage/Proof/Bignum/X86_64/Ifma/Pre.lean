@@ -316,8 +316,8 @@ theorem r2X_ok {s : State} {B : Addr} {Z o w wx : Nat} {minv : BitVec 64} {V : N
       hl (sArr j) (by unfold sArr; omega_arith), hl sW (by decide), g₂.hdr.harr j hj, g₂.hdr.hw]) rfl)
     fun t₃ ⟨⟨h15, h12', hbx', hm₃⟩, k₃⟩ => ?_)
   obtain hs₃ := g₂.scr.congr k₃.2.2
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = t₃.mem → Keep [.r14] t₃ t → t.cf = t₃.cf →
-      MaskInv t₃ (off B o) (slot wx 8) (slot wx j) c 0 t := fun t h14 hm' k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = t₃.mem → Keep [.r14] t₃ t →
+      MaskInv t₃ (off B o) (slot wx 8) (slot wx j) c 0 t := fun t h14 hm' k =>
     ⟨hs₃.congr k.2.2, k.mono (by decide), h14, by rw [hm']; exact Outside.refl _ _ _ _,
       fun i hi' => absurd hi' (Nat.not_lt_zero _)⟩
   refine WP.seq (WP.mono (wordLoop_ok (start := 0) (N := wx) (by omega_arith) (by omega_arith)

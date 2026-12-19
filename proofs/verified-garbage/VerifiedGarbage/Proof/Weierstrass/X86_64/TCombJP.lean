@@ -642,7 +642,8 @@ theorem combJP_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k : Nat} {T : A
           rw [z]; congr 1; exact decide_eq_decide.mpr (by omega_arith)⟩)
     (fun s' hi => by rw [Nat.sub_zero] at hi; exact hi) (by omega_arith)
     (by rw [show K.J - 1 - (K.J - 2) = 1 by omega_arith]; exact ⟨I₃, E₃.self rfl E₃.scr⟩)) fun s₄ ⟨I₄, E₄⟩ => ?_)
-  refine WP.seq (WP.mono (stepJTail_ok hL hC hM3 hG hV hb1 hB hk hF (j := K.J - 1) (by omega_arith) (by omega_arith) I₄ E₄ rfl)
+  refine WP.seq (WP.mono (stepJTail_ok hL hC hM3 hG hV hb1 hB hk hF (j := K.J - 1) (by omega_arith) (by omega_arith) I₄ E₄ rfl
+    fun hSl hI₃ hV₃ => coldMaddJ_ok hL.comb.lay hV.unit hL.comb.add hSl hI₃ hV₃)
     fun s₅ ⟨I₅, _⟩ => ?_)
   rw [show K.J - 1 + 1 = K.J by omega_arith] at I₅
   exact outJ_ok hL hC hV hpn hB hk hs hM hF I₅
