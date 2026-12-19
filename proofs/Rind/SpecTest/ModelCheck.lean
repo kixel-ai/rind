@@ -2,7 +2,7 @@ module
 public import Rind.SpecTest.Framing
 public import Rind.Mcu.Sha256IramModel
 public import Rind.Mcu.Poly1305Model
-public import Rind.Argon2.ScalarModel
+public import Rind.Argon2.Block
 public import Rind.Argon2Avx2.DriverModel
 public import Rind.Argon2Avx512.DriverModel
 public import Rind.Argon2Ssse3.DriverModel
@@ -80,7 +80,7 @@ def tableHex (words : List U64) := hex (words.flatMap fun w => w.bv.toLEBytes)
 open rind.argon2.low.generic.argon2 Rind.Argon2 in
 /-- Run every Argon2 compression driver with the same destination mode. -/
 def argonBlock (x y : Argon2Block) (old : Option Argon2Block) : Std.Result String := do
-  let results ← [scalarCompress, Avx2.compress, Avx512.compress, Ssse3.compress, Neon.compress .neon,
+  let results ← [Rind.Argon2.portableCompress, Avx2.compress, Avx512.compress, Ssse3.compress, Neon.compress .neon,
     Neon.compress .sha3].mapM fun f => f x y old
   Std.Result.ok (String.intercalate " " (results.map fun b => tableHex b.val))
 

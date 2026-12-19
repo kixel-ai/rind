@@ -206,7 +206,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
-- `Argon2`: `FunsExternal`, `ScalarModel`, `Wipe`
+- `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx2`: `DriverModel`
 - `Argon2Avx512`: `DriverModel`
 - `Argon2Neon`: `DriverModel`, `FunsExternal`
@@ -3779,9 +3779,12 @@ The 16-word permutation and BLAKE2b round use the same column and diagonal
 schedule, with any in-bounds message indices for BLAKE2b.
 `Block.lean` applies the permutation to the eight rows and then the eight
 columns of word pairs. It proves the scalar G, including both Set and Xor,
-against `BlockSpec.lean`. The quote-checked `ScalarModel.lean` calls the
-extracted xor and permutation and models the output writes word by word
-because Set writes through a raw pointer into `MaybeUninit`.
+against `BlockSpec.lean`. Aeneas translates `compress_block`, including
+`xor_blocks` and `permute_block`, and both output loops, `compress_set`
+and `compress_xor`. The quote in `Block.lean` covers the dispatch on the
+borrowed destination. `FunsExternal.lean` models the quoted `write_word`
+as a bounds-checked array update. The Set proof works for arbitrary
+initial contents because every word is overwritten before use.
 `Rind/Argon2Avx2/` extracts the two AVX2 rounds separately from the raw
 pointer loads and stores. It proves four-lane BlaMka against the same
 scalar specification, GB's four word rotations including both byte
@@ -6016,7 +6019,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the
-  scalar output writes in `ScalarModel.lean`. `Wipe.lean` models the scratch
+  scalar destination dispatch in `Block.lean`. `Wipe.lean` models the scratch
   wipe. `Backend.lean` ties the API to the target implementations in
   `Rind/<Arch>/Argon2.lean`. The trusted specifications
   are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
