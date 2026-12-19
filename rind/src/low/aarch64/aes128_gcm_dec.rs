@@ -138,8 +138,8 @@ pub(crate) unsafe fn aes128_gcm_dec(
     blocks: usize,
     tag: &mut [u8; 16],
     ivec: &mut [u8; 16],
-    key: &[core::arch::aarch64::uint8x16_t; 11],
-    htable: &[core::arch::aarch64::uint64x2_t; 6],
+    key: &[[u8; 16]; 11],
+    htable: &[[u64; 2]; 6],
 ) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
