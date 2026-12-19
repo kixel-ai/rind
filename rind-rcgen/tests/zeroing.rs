@@ -7,7 +7,7 @@
 //! rind-aws-lc-rs's `tests/zeroing.rs` does, and looks in them for the key's
 //! bytes.
 
-#[path = "../../rind/tests/freed/mod.rs"]
+#[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
 use rcgen::{PKCS_ED25519, PKCS_RSA_SHA256, SignatureAlgorithm};

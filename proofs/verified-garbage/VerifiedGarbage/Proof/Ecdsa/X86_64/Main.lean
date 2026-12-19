@@ -12,7 +12,7 @@ import VerifiedGarbage.Proof.Ecdsa.X86_64.Scalar
 with `d` and `k`, for any curve the proof of the code supports (`CfgOk`)
 whose group law the proofs support (`Law`), with its comb's tables, if
 any, right (`CombTbls`), and restores the callee-saved registers. Four
-stages, each a lemma: the setup and the tables of bits (`stage₁`, in
+stages, each a lemma: the setup and the table of `k`'s bits (`stage₁`, in
 `Stages.lean`), `[k]G` (`gMulK_ok`) and `Z^(p-2)` (`stage₂`, `pPow_ok`), `x`,
 `r`, the checks and `k^(n-2)` (`stage₃`, `nPow_ok`), and `s`, its check and the result
 (`stage₄`); `signWith_eq` connects what they compute to the specification.
@@ -35,57 +35,72 @@ structure St₂ (c : Cfg) (hs : Option Nat) (s₀ : State) (base : Addr) (s : St
   d : sv c base s D = dv c s₀ >>> shAt c hs D
   e : sv c base s E = ofBytes (Spec.Ecdsa.bytesAt s₀.mem (s₀.gpr .rdx) c.C.len) >>> shAt c hs E
   flag : word s.mem base (c.sl FLAG) = BitVec.allOnes 64
-  t₂ : ∀ t < 64 * c.n, s.mem (off base (bitsAt c.n 2 + t)) = if (c.C.n - 2).testBit t then 1 else 0
-  rep : Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
+  rep : 0 < kv c s₀ → kv c s₀ < c.C.n → Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
     (tmv c.C c.n base s (c.sl RZ)) (mul (kv c s₀) (G c.C))
   acc_lt : sv c base s ACC < c.C.p
   acc : toM c.C.p (2 ^ (64 * c.n)) (sv c base s ACC) = tmv c.C c.n base s (c.sl RZ) ^ (c.C.p - 2)
   rz_lt : sv c base s RZ < c.C.p
 
+/-- The program `P` computes `R = [k]G` for a secret `k` after the setup and
+(unless `skip`) the table of its bits, and writes only `W`, which misses what
+the later steps read. -/
+structure GMul (c : Cfg) (skip : Bool) (P : Prog isa) (W : List (Nat × Nat)) : Prop where
+  fixed : FixedOk c W
+  apart : ∀ i ∈ [K, D, E, FLAG], ∀ w ∈ W, c.sl i + 8 * c.n ≤ w.1 ∨ w.1 + w.2 ≤ c.sl i
+  run : ∀ {hs : Option Nat} {s₀ : State}, Pre c s₀ → ∀ {s : State}, St₁ c hs s₀ (s₀.gpr .r8) s skip →
+    WP isa P s fun s' => KeepRegs (powClob c.n) s s' ∧ Unch (s₀.gpr .r8) W s.mem s'.mem ∧
+      ModOkW c.MP' size c.C.p s'.mem (s₀.gpr .r8) ∧
+      (∀ x ∈ [c.sl RX, c.sl RY, c.sl RZ], wordsVal s'.mem (s₀.gpr .r8) x c.n < c.C.p) ∧
+      (0 < kv c s₀ → kv c s₀ < c.C.n → Rep c.C (tmv c.C c.n (s₀.gpr .r8) s' (c.sl RX)) (tmv c.C c.n (s₀.gpr .r8) s' (c.sl RY))
+        (tmv c.C c.n (s₀.gpr .r8) s' (c.sl RZ)) (mul (kv c s₀) (G c.C)))
+
+theorem apart_gWA4 : ∀ i ∈ [K, D, E, FLAG], ∀ w ∈ gWA c, c.sl i + 8 * c.n ≤ w.1 ∨ w.1 + w.2 ≤ c.sl i := fun i hi => by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
+  rcases hi with rfl | rfl | rfl | rfl <;> exact apart_gWA (by decide) (by decide) (by decide)
+
+/-- `gMulKCI_ok`, as a `GMul`. -/
+theorem gMulKCI_gMul (hc : BaseCfgOk c) (hmb : MulBaseOkI c) (hC : Law c.C) (hT : CombTbls c) :
+    GMul c c.callsMul (gMulKCI c) (gWA c) :=
+  ⟨fixedOk_gWA, apart_gWA4, fun hp _ hS =>
+    WP.mono (gMulKCI_ok hc hmb hC hT hp hS) fun _ ⟨K', U', M', L', R'⟩ => ⟨K', U', M', L', fun _ => R'⟩⟩
+
 /-- `[k]G`, then `Z^(p-2)`. -/
-theorem stage₂ (hc : BaseCfgOk c) (hmb : MulBaseOkI c) (hC : Law c.C) (hT : CombTbls c) {hs : Option Nat} {s₀ : State} (hp : Pre c s₀) {base : Addr}
-    (hb : base = s₀.gpr .r8) {s : State} (hS : St₁ c hs s₀ base s c.callsMul)
+theorem stage₂ (hc : BaseCfgOk c) {skip : Bool} {P : Prog isa} {W : List (Nat × Nat)} (hP : GMul c skip P W)
+    {hs : Option Nat} {s₀ : State} (hp : Pre c s₀) {base : Addr}
+    (hb : base = s₀.gpr .r8) {s : State} (hS : St₁ c hs s₀ base s skip)
     {rest : Prog isa} {Q : State → Prop} (h : ∀ s', St₂ c hs s₀ base s' → WP isa rest s' Q) :
-    WP isa (.seq (gMulKCI c) (.seq c.pPow.inline rest)) s Q := by
+    WP isa (.seq P (.seq c.pPow.inline rest)) s Q := by
   subst hb
   have h0 := hc.n0
   have h7 := hc.n10
   have hn := hS.scr.nowrap
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
   have F := hS.fixed
-  refine WP.seq (WP.mono (gMulKCI_ok hc hmb hC hT hp hS) fun s₅ ⟨K₅, U₅, M₅, L₅, R₅⟩ => ?_)
+  refine WP.seq (WP.mono (hP.run hp hS) fun s₅ ⟨K₅, U₅, M₅, L₅, R₅⟩ => ?_)
   obtain hs₅ := hS.scr.of_keepRegs K₅ (rdi_not_powClob _)
-  obtain F₅ := F.unch h7 hn fixedOk_gWA U₅
+  obtain F₅ := F.unch h7 hn hP.fixed U₅
   refine WP.seq (WP.mono (pPow_ok hc hs₅ M₅
-    (L₅ (c.sl RZ) (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))) F₅.onep
-    (fun h9 t ht => by
-      show s₅.mem (off (s₀.gpr .r8) (bitsAt c.n 1 + t)) = _
-      rw [tbl_unch U₅ h7 hn (j := 1) (by decide) ht (tbl_apart_gWA (Or.inl rfl) ht)]
-      exact hS.t₁ h9 t ht)) fun s₆ ⟨K₆, U₆, lt₆, v₆⟩ => h s₆ ?_)
-  obtain e₆ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP] → i ≠ TT →
-      i ∉ [RX, RY, RZ, TX, TY, TZ, PT, T0, T1, T2, T3, T4, T5, DX, DY, DZ, TMP, EM] →
-      sv c (s₀.gpr .r8) s₆ i = sv c (s₀.gpr .r8) s i := fun hi h₁ h₃ h₂ =>
-    (sv_unch U₆ h7 hn hi (apart_pwW hi h₁)).trans
-      (sv_unch U₅ h7 hn hi (apart_gWA hi h₂ fun h => by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with rfl | rfl
-        · exact h₁ (by decide)
-        · exact h₃ rfl))
-  obtain r₆ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP] → sv c (s₀.gpr .r8) s₆ i = sv c (s₀.gpr .r8) s₅ i := fun hi h₁ =>
+    (L₅ (c.sl RZ) (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))))) fun s₆ ⟨K₆, U₆, lt₆, v₆⟩ => h s₆ ?_)
+  obtain e₆ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP, DX, DY] → i ∈ [K, D, E, FLAG] →
+      sv c (s₀.gpr .r8) s₆ i = sv c (s₀.gpr .r8) s i := fun hi h₁ h₂ =>
+    (sv_unch U₆ h7 hn hi (apart_pwW hi h₁)).trans (sv_unch U₅ h7 hn hi (hP.apart _ h₂))
+  obtain r₆ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP, DX, DY] → sv c (s₀.gpr .r8) s₆ i = sv c (s₀.gpr .r8) s₅ i := fun hi h₁ =>
     sv_unch U₆ h7 hn hi (apart_pwW hi h₁)
+  have hF₅ : word s₅.mem (s₀.gpr .r8) (c.sl FLAG) = word s.mem (s₀.gpr .r8) (c.sl FLAG) := by
+    have hF := sl_le c h7 (i := FLAG) (by decide)
+    refine U₅.word (fun w hw => ?_) (by omega_using [h0, hn, hF])
+    rcases hP.apart FLAG (by decide) w hw with h | h
+    · exact Or.inl (by omega_using [h0, h])
+    · exact Or.inr h
   refine ⟨⟨hs₅.of_keepRegs K₆ (rdi_not_invClob _), ?_, by rw [K₆.wr, K₅.wr, hS.wr],
     F₅.unch h7 hn fixedOk_pwW U₆⟩,
-    by rw [e₆ (by decide) (by decide) (by decide) (by decide), hS.k],
-    by rw [e₆ (by decide) (by decide) (by decide) (by decide), hS.d],
-    by rw [e₆ (by decide) (by decide) (by decide) (by decide), hS.e],
-    by rw [flag_unch_pwW U₆ h7 h0 hn, flag_unch_gWA U₅ h7 h0 hn, hS.flag], ?_, ?_, lt₆, ?_,
+    by rw [e₆ (by decide) (by decide) (by decide), hS.k],
+    by rw [e₆ (by decide) (by decide) (by decide), hS.d],
+    by rw [e₆ (by decide) (by decide) (by decide), hS.e],
+    by rw [flag_unch_pwW U₆ h7 h0 hn, hF₅, hS.flag], ?_, lt₆, ?_,
     ?_⟩
   · rw [K₆.gpr _ (rsi_not_invClob _), K₅.gpr _ (rsi_not_powClob _), hS.rsi]
-  · intro t ht
-    rw [tbl_unch U₆ h7 hn (j := 2) (by decide) ht (tbl_apart_pwW (by decide) ht),
-      tbl_unch U₅ h7 hn (j := 2) (by decide) ht (tbl_apart_gWA (Or.inr rfl) ht)]
-    exact hS.t₂ t ht
-  · show Rep c.C (toM _ _ (sv c (s₀.gpr .r8) s₆ RX)) (toM _ _ (sv c (s₀.gpr .r8) s₆ RY)) (toM _ _ (sv c (s₀.gpr .r8) s₆ RZ)) _
+  · show _ → _ → Rep c.C (toM _ _ (sv c (s₀.gpr .r8) s₆ RX)) (toM _ _ (sv c (s₀.gpr .r8) s₆ RY)) (toM _ _ (sv c (s₀.gpr .r8) s₆ RZ)) _
     rw [r₆ (i := RX) (by decide) (by decide), r₆ (i := RY) (by decide) (by decide),
       r₆ (i := RZ) (by decide) (by decide)]
     exact R₅
@@ -99,7 +114,7 @@ theorem stage₂ (hc : BaseCfgOk c) (hmb : MulBaseOkI c) (hC : Law c.C) (hT : Co
 structure St₃ (c : Cfg) (s₀ : State) (base : Addr) (s : State) : Prop extends Keep c s₀ base s where
   d : sv c base s D = dv c s₀
   e : sv c base s E = ev c s₀
-  rep : Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
+  rep : 0 < kv c s₀ → kv c s₀ < c.C.n → Rep c.C (tmv c.C c.n base s (c.sl RX)) (tmv c.C c.n base s (c.sl RY))
     (tmv c.C c.n base s (c.sl RZ)) (mul (kv c s₀) (G c.C))
   x_lt : sv c base s X < c.C.p
   x : Fin.ofNat c.C.p (sv c base s X) =
@@ -122,7 +137,7 @@ theorem stage₃ (hc : BaseCfgOk c) {s₀ : State} {base : Addr} {s : State} (hS
   obtain hnR := unitMod_pow_two hc.n_odd (64 * c.n)
   have F := hS.fixed
   refine WP.seq ?_
-  rw [middle_eq]
+  rw [middle_eq hc]
   refine midOps_ok hc hS.scr (modP_of hc F.mp) (modN_of hc F.mn) hS.acc_lt F.one F.zero F.r2n
     fun s₇ Mp => ?_
   obtain F₇ := F.unch h7 hn (fixedOk_slW (l := [XM, X, RR, KM, TMP]) (by decide)) Mp.unch
@@ -134,16 +149,11 @@ theorem stage₃ (hc : BaseCfgOk c) {s₀ : State} {base : Addr} {s : State} (hS
   obtain e₇ : ∀ {i}, i < 45 → i ∉ [XM, X, RR, KM, TMP] → sv c base s₇ i = sv c base s i := fun hi hl =>
     sv_unch Mp.unch h7 hn hi (apart_slW hl)
   refine WP.seq (WP.mono (nPow_ok hc hs₈ (modN_of hc F₈.mn)
-    (lt_of_eq_of_lt (e₈ (i := KM) (by decide) (by decide)) Mp.km_lt) F₈.onen
-    (fun t ht => by
-      show s₈.mem (off base (bitsAt c.n 2 + t)) = _
-      rw [tbl_unch O₈.unch h7 hn (j := 2) (by decide) ht (tbl_apart_flag h0 2 t),
-        tbl_unch Mp.unch h7 hn (j := 2) (by decide) ht (tbl_apart_slW (by decide) 2 t ht)]
-      exact hS.t₂ t ht)) fun s₉ ⟨K₉, U₉, lt₉, v₉⟩ => h s₉ ?_)
-  obtain e₉ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP] → sv c base s₉ i = sv c base s₈ i := fun hi hl =>
+    (lt_of_eq_of_lt (e₈ (i := KM) (by decide) (by decide)) Mp.km_lt)) fun s₉ ⟨K₉, U₉, lt₉, v₉⟩ => h s₉ ?_)
+  obtain e₉ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP, DX, DY] → sv c base s₉ i = sv c base s₈ i := fun hi hl =>
     sv_unch U₉ h7 hn hi (apart_pwW hi hl)
   -- The slots `middle` and the power do not write.
-  obtain a₉ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP] → i ≠ FLAG → i ∉ [XM, X, RR, KM, TMP] →
+  obtain a₉ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP, DX, DY] → i ≠ FLAG → i ∉ [XM, X, RR, KM, TMP] →
       sv c base s₉ i = sv c base s i := fun hi h₁ h₂ h₃ =>
     ((e₉ hi h₁).trans (e₈ hi h₂)).trans (e₇ hi h₃)
   obtain x₉ : sv c base s₉ X = sv c base s₇ X :=
@@ -192,7 +202,7 @@ theorem stage₄ (hc : BaseCfgOk c) (hC : Law c.C) {s₀ : State} (hp : Pre c s�
   rw [scalar_eq]
   refine scalarIn_ok hc hS.scr (modN_of hc F.mn) F.r2n
     fun s₁₀ hs₁₀ hM₁₀ g₁₀ _ wr₁₀ U₁₀ _ dm em trm tdm tem => ?_
-  obtain F₁₀ := F.unch h7 hn (fixedOk_slW (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by decide)) U₁₀
+  obtain F₁₀ := F.unch h7 hn (fixedOk_slW (l := [RM, DM, EM, TT, SM, SS, TMP]) (by decide)) U₁₀
   refine scalarOut_ok hc hs₁₀ hM₁₀ F₁₀.one dm em
     fun s₁₁ hs₁₁ g₁₁ _ wr₁₁ U₁₁ ss_lt ss => ?_
   obtain hF := sl_le c h7 (i := FLAG) (by decide)
@@ -200,7 +210,7 @@ theorem stage₄ (hc : BaseCfgOk c) (hC : Law c.C) {s₀ : State} (hp : Pre c s�
   refine WP.mono (checkNonzero_ok c hs₁₁ h0 (sl_le c h7 (i := SS) (by decide)) (by omega_using [h0, hF]))
     fun s₁₂ ⟨f₁₂, k₁₂, O₁₂⟩ => ?_
   obtain hs₁₂ := hs₁₁.of_keepRegs k₁₂ (by decide)
-  obtain F₁₂ := (F₁₀.unch h7 hn (fixedOk_slW (l := [62, RM, DM, EM, TT, SM, SS, TMP]) (by decide)) U₁₁).unch
+  obtain F₁₂ := (F₁₀.unch h7 hn (fixedOk_slW (l := [RM, DM, EM, TT, SM, SS, TMP]) (by decide)) U₁₁).unch
     h7 hn fixedOk_flag O₁₂.unch
   obtain acc₁₀ : sv c base s₁₀ ACC = sv c base s ACC := sv_unch U₁₀ h7 hn (by decide) (apart_slW (by decide))
   obtain rr₁₂ : sv c base s₁₂ RR = sv c base s RR :=
@@ -222,7 +232,7 @@ theorem stage₄ (hc : BaseCfgOk c) (hC : Law c.C) {s₀ : State} (hp : Pre c s�
   refine WP.mono (finish_ok hc hs₁₂ hrsi hw (hb ▸ hp.out_sc) hp.out_fit F₁₂.saved _ hflag)
     fun s' ⟨bytes, rax, saved, _⟩ => ⟨saved, ?_⟩
   -- The specification.
-  obtain hsig := signWith_eq hC (C := c.C) (d := dv c s₀) (e := ev c s₀) (k := kv c s₀) hS.rep hS.x_lt hS.x
+  obtain hsig := signWith_eq_of_pos hC (C := c.C) (d := dv c s₀) (e := ev c s₀) (k := kv c s₀) hS.rep hS.x_lt hS.x
     (s := wordsVal s₁₁.mem base (c.sl SS) c.n) ss_lt (by
       rw [ss, trm, tdm, tem, acc₁₀, hS.acc, hS.rr, hS.d, hS.e, Lean.Grind.AddCommMonoid.add_comm])
   unfold SignPost
@@ -243,37 +253,39 @@ theorem stage₄ (hc : BaseCfgOk c) (hC : Law c.C) {s₀ : State} (hp : Pre c s�
     refine ⟨by rw [rax, hd]; rfl, ?_⟩
     rw [bytes, hd]; rfl
 
-theorem sign_eq (c : Cfg) : c.sign = .seq (.block c.setup) (.seq c.kBits
-    (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n)) (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n))
-    (.seq c.gMulKC (.seq c.pPow (.seq c.middle (.seq c.nPow c.scalar))))))) := rfl
-
 theorem kBitsIf_inline (c : Cfg) (b : Bool) : (c.kBitsIf b).inline = c.kBitsIf b := by
   cases b <;> rfl
 
 /-- The signature inlined: only `[k]G` and the inversions call functions. -/
 theorem sign_inline (c : Cfg) : c.sign.inline = .seq (.block c.setup) (.seq c.kBits
-    (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n)) (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n))
-    (.seq c.gMulKC.inline (.seq c.pPow.inline (.seq c.middle.inline (.seq c.nPow.inline c.scalar.inline))))))) := by
-  rw [sign_eq]
-  show Code.seq _ (Code.seq c.kBits.inline (Code.seq _ (Code.seq _ (Code.seq _
-    (Code.seq c.pPow.inline (Code.seq c.middle.inline (Code.seq c.nPow.inline c.scalar.inline))))))) = _
+    (.seq c.gMulKC.inline (.seq c.pPow.inline (.seq c.middle.inline (.seq c.nPow.inline c.scalar.inline))))) := by
+  show Code.seq _ (Code.seq c.kBits.inline (Code.seq _
+    (Code.seq c.pPow.inline (Code.seq c.middle.inline (Code.seq c.nPow.inline c.scalar.inline))))) = _
   rw [Cfg.kBits, kBitsIf_inline]
   rfl
 
+/-- The signature as the proofs run it: inlined, with `[k]G` as `P`. -/
+def signP (c : Cfg) (P : Prog isa) : Prog isa := .seq (.block c.setup) (.seq c.kBits
+    (.seq P (.seq c.pPow.inline (.seq c.middle.inline (.seq c.nPow.inline c.scalar.inline)))))
+
 /-- The signature as the proofs run it: inlined, with `[k]G` as `gMulKCI`. -/
-def signI (c : Cfg) : Prog isa := .seq (.block c.setup) (.seq c.kBits
-    (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n)) (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n))
-    (.seq (gMulKCI c) (.seq c.pPow.inline (.seq c.middle.inline (.seq c.nPow.inline c.scalar.inline)))))))
+def signI (c : Cfg) : Prog isa := signP c (gMulKCI c)
 
 /-- Where `vg_<curve>_mul_base` calls nothing, the signature inlined is `signI`. -/
 theorem sign_inline_signI {c : Cfg} (hmb : MulBaseOk c) : c.sign.inline = signI c := by
   rw [sign_inline, gMulKC_inline hmb]; rfl
 
+/-- The signature, with `[k]G` by `P`. -/
+theorem sign_okP (hc : BaseCfgOk c) (hC : Law c.C) {P : Prog isa} {W : List (Nat × Nat)} (hP : GMul c c.callsMul P W)
+    {s₀ : State} (hp : Pre c s₀) :
+    WP isa (signP c P) s₀ fun s' => (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ SignPost c s₀ s' :=
+  stage₁ hc (Or.inr (Or.inr rfl)) hp.setup fun _ S₁ => stage₂ hc hP hp rfl S₁ fun _ S₂ => stage₃ hc S₂ fun _ S₃ =>
+    stage₄ hc hC hp rfl S₃
+
 theorem sign_okI (hc : BaseCfgOk c) (hC : Law c.C) (hT : CombTbls c) {s₀ : State} (hp : Pre c s₀)
     (hmb : MulBaseOkI c) :
     WP isa (signI c) s₀ fun s' => (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ SignPost c s₀ s' :=
-  stage₁ hc (Or.inr (Or.inr rfl)) hp.setup fun _ S₁ => stage₂ hc hmb hC hT hp rfl S₁ fun _ S₂ => stage₃ hc S₂ fun _ S₃ =>
-    stage₄ hc hC hp rfl S₃
+  sign_okP hc hC (gMulKCI_gMul hc hmb hC hT) hp
 
 theorem sign_ok (hc : BaseCfgOk c) (hC : Law c.C) (hT : CombTbls c) {s₀ : State} (hp : Pre c s₀)
     (hmb : MulBaseOk c := by exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩) :

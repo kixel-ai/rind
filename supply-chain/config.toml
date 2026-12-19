@@ -30,6 +30,14 @@ dev-criteria = []
 criteria = []
 dev-criteria = []
 
+[policy.rind-bench-boring]
+criteria = []
+dev-criteria = []
+
+[policy.rind-bench-common]
+criteria = []
+dev-criteria = []
+
 [policy.rind-cpuid]
 criteria = []
 dev-criteria = []
@@ -73,7 +81,15 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
+[policy.rind-tests]
+criteria = []
+dev-criteria = []
+
 [policy.rind-timing]
+criteria = []
+dev-criteria = []
+
+[policy.spec-fuzz]
 criteria = []
 dev-criteria = []
 

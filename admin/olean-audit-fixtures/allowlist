@@ -1,0 +1,4 @@
+implemented_by proofs/OleanAuditFixture/Pinned.lean slow slow_eq_fast
+partial proofs/OleanAuditFixture/Pinned.lean loop
+partial proofs/OleanAuditFixture/Pinned.lean nested.go
+implemented_by proofs/OleanAuditFixture/Module.lean identitySlow specialized

@@ -17,6 +17,9 @@ meta import VerifiedGarbage.Proof.Framework.Contract
 meta import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 import VerifiedGarbage.Proof.Framework.X86_64.Reduce
+public import VerifiedGarbage.Proof.Framework.CallErase
+import VerifiedGarbage.Proof.Framework.KernelRfl
+meta import VerifiedGarbage.Proof.Framework.KernelRfl
 
 /-! ### `Sha3.X86_64.Stream.Word`, which this module and modules that import it used -/
 
@@ -140,7 +143,7 @@ namespace VG.Proof.Sha3.X86_64.Stream.Squeeze
 
 open VG VG.X86_64
 open VG.Impl.Sha3.X86_64 (at_)
-open VG.Impl.Sha3.X86_64.Stream (squeeze squeezeBody squeezeWord squeezeByte wordTest permuteAt save restore stByte)
+open VG.Impl.Sha3.X86_64.Stream (squeezeWith squeezeBody squeezeWord squeezeByte wordTest permuteAt save restore stByte)
 open VG.Spec.Sha3 (stateAt keccakF bytesAt rates)
 open VG.Proof.Sha3 (byteOf byteOf_stateAt iterF iterF_succ length_squeezeFrom squeezeFrom_getElem
   squeezeFrom_iterF)
@@ -303,13 +306,13 @@ theorem prologue_ok {s₀ : State} (hp : SPre s₀) :
 
 /-! ## One iteration -/
 
-theorem permute_ok {s₀ : State} (hp : SPre s₀) {i k : Nat} {s : State} (hI : Inv s₀ i k (rate s₀) s) :
-    WP isa (.seq (.block [.mov32 .r12 (.imm 0)]) permuteAt) s (Inv s₀ i (k + 1) 0) := by
-  refine WP.seq (wp_mov32i fun s₁ u₁ => wp_nil ?_)
+theorem permute_ok (P : Permutation) {s₀ : State} (hp : SPre s₀) {i k : Nat} {s : State} (hI : Inv s₀ i k (rate s₀) s) :
+    WP isa (.seq (.block [.alu32 .xor .r12 (.reg .r12)]) (permuteAt P.callee)) s (Inv s₀ i (k + 1) 0) := by
+  refine WP.seq (wp_zero32 fun s₁ u₁ => wp_nil ?_)
   obtain hsp : s₁.gpr .rsp = s₀.gpr .rsp := by rw [u₁.other _ (by decide), hI.rsp]
   obtain e200 : Region.Sub ⟨stp s₀, 200⟩ (SR s₀) := fun _ h => h
   obtain e512 : Region.Sub ⟨scrp s₀, 512⟩ (CR s₀) := sub_prefix' (by omega_arith)
-  refine permuteAt_ok (st := stp s₀) (scr := scrp s₀) (by rw [u₁.other _ (by decide), hI.rbx])
+  refine permuteAt_ok P (st := stp s₀) (scr := scrp s₀) (by rw [u₁.other _ (by decide), hI.rbx])
     (by rw [u₁.other _ (by decide), hI.r15]) (hp.st_c.sub_right e512) (by rw [hsp]; exact hp.stk_st)
     (by rw [hsp]; exact hp.stk_c.sub_right e512) ?_ fun s' rd' wr' cs' hf hst => ?_
   · rw [u₁.wr, hI.wr, hp.wr]
@@ -465,9 +468,9 @@ theorem storeW_ok {s₀ : State} (hp : SPre s₀) {i k pos : Nat} {s : State} (h
   · rw [hz₅, u₄.other _ (by decide), u₃.other _ (by decide), g₂, u₁.other _ (by decide), hI.r14, sx8,
       sub_ofNat (by omega_arith), beq_zero, toNat_ofNat_lt (by omega_arith), Nat.sub_sub]
 
-theorem body_ok {s₀ : State} (hp : SPre s₀) {i k pos : Nat} {s : State} (hI : Inv s₀ i k pos s)
+theorem body_ok (P : Permutation) {s₀ : State} (hp : SPre s₀) {i k pos : Nat} {s : State} (hI : Inv s₀ i k pos s)
     (hi : i < outn s₀) :
-    WP isa squeezeBody s fun s' => ∃ i' k' pos', i < i' ∧ i' ≤ outn s₀ ∧ Inv s₀ i' k' pos' s' ∧
+    WP isa (squeezeBody P.callee) s fun s' => ∃ i' k' pos', i < i' ∧ i' ≤ outn s₀ ∧ Inv s₀ i' k' pos' s' ∧
       s'.zf = some (decide (outn s₀ - i' = 0)) := by
   have ⟨hr0, _⟩ := hp.rate_pos
   obtain h8 := rate_mod8 hp.rate_mem
@@ -482,7 +485,7 @@ theorem body_ok {s₀ : State} (hp : SPre s₀) {i k pos : Nat} {s : State} (hI 
       (fun hb => ?_) (fun hb => ?_)
     · simp only [decide_eq_true_eq] at hb
       subst hb
-      exact WP.mono (permute_ok hp hI₁) fun s' h => ⟨k + 1, 0, h, hr0⟩
+      exact WP.mono (permute_ok P hp hI₁) fun s' h => ⟨k + 1, 0, h, hr0⟩
     · simp only [decide_eq_false_iff_not] at hb
       exact wp_nil ⟨k, pos, hI₁, by have := hI.pos_le; omega_arith⟩
   -- a lane or a byte
@@ -537,9 +540,9 @@ theorem epilogue_ok {s₀ : State} (hp : SPre s₀) {k pos : Nat} {s : State} (h
 
 /-! ## The whole function -/
 
-theorem correct {s₀ : State} (hp : SPre s₀) :
-    WP isa squeeze s₀ fun s' => gprPreserved s₀ s' ∧ Proof.Sha3.squeezeX86_64.post s₀ s' := by
-  unfold squeeze
+theorem correct (P : Permutation) {s₀ : State} (hp : SPre s₀) :
+    WP isa (squeezeWith P.callee) s₀ fun s' => gprPreserved s₀ s' ∧ Proof.Sha3.squeezeX86_64.post s₀ s' := by
+  unfold squeezeWith
   refine WP.seq (WP.mono (prologue_ok hp) fun s₁ ⟨hI, hz⟩ => ?_)
   refine WP.seq (WP.mono (Q := fun s => ∃ k pos, Inv s₀ (outn s₀) k pos s) ?_
     fun s₂ ⟨k, pos, hI₂⟩ => epilogue_ok hp hI₂)
@@ -551,7 +554,7 @@ theorem correct {s₀ : State} (hp : SPre s₀) :
     refine WP.loop (M := isa) (fun n s => ∃ i k pos, n = outn s₀ - i ∧ i < outn s₀ ∧ Inv s₀ i k pos s) ?_
       (outn s₀) s₁ ⟨0, 0, pos₀ s₀, by omega_arith, by omega_arith, hI⟩
     rintro n s ⟨i, k, pos, rfl, hi, hI⟩
-    refine WP.mono (body_ok hp hI hi) fun s' ⟨i', k', pos', hii, hi', hI', hz'⟩ => ?_
+    refine WP.mono (body_ok P hp hI hi) fun s' ⟨i', k', pos', hii, hi', hI', hz'⟩ => ?_
     by_cases hl : outn s₀ - i' = 0
     · exact .inl ⟨by simp [eval, hz', hl], k', pos', by rwa [show i' = outn s₀ by omega_arith] at hI'⟩
     · exact .inr ⟨by simp [eval, hz', hl], _, by omega_arith, i', k', pos', rfl, by omega_arith, hI'⟩
@@ -595,13 +598,19 @@ def sat : State where
   rd := []
   wr := [⟨0x1000, 200⟩, ⟨0x2000, 16⟩, ⟨0x3000, 640⟩]
 
-theorem squeeze_correct (s : State) (hs : Proof.Sha3.squeezeX86_64.pre s) :
-    ∃ t s', Exec isa squeeze s t s' ∧ abiPreserved s s' ∧ Proof.Sha3.squeezeX86_64.post s s' := by
-  obtain ⟨t, s', he, h⟩ := correct (pre_of hs)
-  exact ⟨t, s', he, abiPreserved_of_exec (by decide +kernel) he h.1, h.2⟩
+theorem squeeze_fill (c : Impl.Sha3.X86_64.Stream.Callee) :
+    (squeezeWith c).eraseNames = Code.fillDeep c.code.eraseNames (squeezeWith hole).eraseNames := by kernel_rfl
 
+theorem squeezeWith_correct (P : Permutation) (s : State) (hs : Proof.Sha3.squeezeX86_64.pre s) :
+    ∃ t s', Exec isa (squeezeWith P.callee) s t s' ∧ abiPreserved s s' ∧
+      Proof.Sha3.squeezeX86_64.post s s' := by
+  obtain ⟨t, s', he, h⟩ := correct P (pre_of hs)
+  refine ⟨t, s', he, abiPreserved_of_exec ?_ he h.1, h.2⟩
+  exact Code.allInstrs_of_fillDeep (squeeze_fill _) P.noMx (by decide +kernel)
+
+/-- With `vg_keccak_f1600`. -/
 theorem squeeze_ct : ConstantTime isa Proof.Sha3.squeezeX86_64.pre Proof.Sha3.squeezeX86_64.pub
-    squeeze := by
+    Impl.Sha3.X86_64.Stream.squeeze := by
   exact VG.Taint.constantTime (A := taint) τ₀ (fun _ _ h₁ h₂ hp => agree₀ h₁ h₂ hp)
     (by taint_decide_weak VG.Proof.Sha3.X86_64.dropRC)
 
@@ -974,9 +983,9 @@ structure After (s₀ : State) (s : State) (c n : Nat) (s' : State) : Prop where
     (bytesAt s₀.mem (dp s₀ + BitVec.ofNat 64 c) n)
 
 /-- The permutation if the block is complete. -/
-theorem after_ok {s₀ : State} (hp : Pre s₀) {c n : Nat} (hn : 0 < n)
+theorem after_ok (P : Permutation) {s₀ : State} (hp : Pre s₀) {c n : Nat} (hn : 0 < n)
     (hfit : (pos s₀ + c) % rt s₀ + n ≤ rt s₀) {s s₁ : State} (hI : Inv s₀ c s) (h : After s₀ s c n s₁) :
-    WP isa (.ite .e (.seq (.block [.mov32 .r12 (.imm 0)]) permuteAt) (.block [])) s₁
+    WP isa (.ite .e (.seq (.block [.alu32 .xor .r12 (.reg .r12)]) (permuteAt P.callee)) (.block [])) s₁
       (Inv s₀ (c + n)) := by
   have ⟨hr₀, hr₁⟩ := hp.rt_pos
   have hC := h.common
@@ -1000,12 +1009,12 @@ theorem after_ok {s₀ : State} (hp : Pre s₀) {c n : Nat} (hn : 0 < n)
     · rw [Nat.add_assoc, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega_arith)]
   refine WP.ite (decide ((pos s₀ + c) % rt s₀ + n = rt s₀)) h.z (fun hb => ?_) (fun hb => ?_)
   · simp only [decide_eq_true_eq] at hb
-    refine WP.seq (wp_mov32i fun s₂ u₂ => wp_nil ?_)
+    refine WP.seq (wp_zero32 fun s₂ u₂ => wp_nil ?_)
     obtain hC₂ := hC.of_gpr (fun r hr => u₂.other r (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) u₂.mem u₂.rd u₂.wr
     have hsp := hC₂.rsp
-    refine permuteAt_ok hC₂.rbx hC₂.r15 (hp.st_scr.sub_right (Region.sub_prefix (by omega_arith)))
+    refine permuteAt_ok P hC₂.rbx hC₂.r15 (hp.st_scr.sub_right (Region.sub_prefix (by omega_arith)))
       (by rw [hsp]; exact hp.stk_st) (by rw [hsp]; exact hp.stk_scr.sub_right (Region.sub_prefix (by omega_arith)))
       ?_ fun s₃ rd₃ wr₃ cs₃ f₃ e₃ => ?_
     · rw [hC₂.wr, hp.wr]
@@ -1025,8 +1034,8 @@ theorem after_ok {s₀ : State} (hp : Pre s₀) {c n : Nat} (hn : 0 < n)
     · rw [hrep msg hm, ite_eq_right_of_eq_false _ _ (eq_false hb)]
 
 /-- The whole body: a lane or a byte of data, and the test of the bytes left. -/
-theorem body_ok {s₀ : State} (hp : Pre s₀) {c : Nat} (hc : c < len s₀) {s : State} (hI : Inv s₀ c s) :
-    WP isa absorbBody s fun s' => ∃ c', c < c' ∧ c' ≤ len s₀ ∧
+theorem body_ok (P : Permutation) {s₀ : State} (hp : Pre s₀) {c : Nat} (hc : c < len s₀) {s : State} (hI : Inv s₀ c s) :
+    WP isa (absorbBody P.callee) s fun s' => ∃ c', c < c' ∧ c' ≤ len s₀ ∧
       ((isa.eval .ne s' = some false ∧ c' = len s₀ ∧ Inv s₀ (len s₀) s') ∨
         (isa.eval .ne s' = some true ∧ c' < len s₀ ∧ Inv s₀ c' s')) := by
   have ⟨hr₀, hr₁⟩ := hp.rt_pos
@@ -1062,7 +1071,7 @@ theorem body_ok {s₀ : State} (hp : Pre s₀) {c : Nat} (hc : c < len s₀) {s 
     · exact ⟨c', hcc, hcl, .inr ⟨by rw [hz]; simp; omega_arith, by omega_arith, ht'⟩⟩
   refine WP.seq (WP.mono (Q := fun s₁ => ∃ n, 0 < n ∧ (pos s₀ + c) % rt s₀ + n ≤ rt s₀ ∧
       c + n ≤ len s₀ ∧ After s₀ s₇ c n s₁) ?_
-    fun s₁ ⟨n, hn, hfit, hcn, hA⟩ => WP.seq (WP.mono (after_ok hp hn hfit hI₇ hA)
+    fun s₁ ⟨n, hn, hfit, hcn, hA⟩ => WP.seq (WP.mono (after_ok P hp hn hfit hI₇ hA)
       fun s' h => tail (c + n) (by omega_arith) hcn s' h))
   refine WP.ite b (by rw [show isa.eval .e s₇ = s₇.zf from rfl, z₇]) (fun hb => ?_) (fun _ => ?_)
   · obtain ⟨m8, l8⟩ := hb₇ hb
@@ -1098,9 +1107,9 @@ theorem epilogue_ok {s₀ : State} (hp : Pre s₀) {s : State} (hI : Inv s₀ (l
 
 /-! ## The whole function -/
 
-theorem correct {s₀ : State} (hp : Pre s₀) :
-    WP isa absorb s₀ fun s' => gprPreserved s₀ s' ∧ Proof.Sha3.absorbX86_64.post s₀ s' := by
-  unfold absorb
+theorem correct (P : Permutation) {s₀ : State} (hp : Pre s₀) :
+    WP isa (absorbWith P.callee) s₀ fun s' => gprPreserved s₀ s' ∧ Proof.Sha3.absorbX86_64.post s₀ s' := by
+  unfold absorbWith
   refine WP.seq (WP.mono (prologue_ok hp) fun s₁ ⟨hI, hz⟩ => ?_)
   refine WP.seq (WP.mono (Q := Inv s₀ (len s₀)) ?_ fun s₂ hI₂ => epilogue_ok hp hI₂)
   refine WP.ite (decide (len s₀ = 0)) hz (fun hb => ?_) (fun hb => ?_)
@@ -1110,7 +1119,7 @@ theorem correct {s₀ : State} (hp : Pre s₀) :
     refine WP.loop (M := isa) (fun n s => ∃ c, n = len s₀ - c ∧ c < len s₀ ∧ Inv s₀ c s) ?_ (len s₀) s₁
       ⟨0, rfl, by omega_arith, hI⟩
     rintro n s ⟨c, rfl, hc, hI⟩
-    refine WP.mono (body_ok hp hc hI) fun s' ⟨c', hcc, hcl, h⟩ => ?_
+    refine WP.mono (body_ok P hp hc hI) fun s' ⟨c', hcc, hcl, h⟩ => ?_
     rcases h with ⟨he, _, hI'⟩ | ⟨he, hc', hI'⟩
     · exact .inl ⟨he, hI'⟩
     · exact .inr ⟨he, len s₀ - c', by omega_arith, c', rfl, hc', hI'⟩
@@ -1153,13 +1162,19 @@ def sat : State where
   rd := [⟨0x2000, 0⟩]
   wr := [⟨0x1000, 200⟩, ⟨0x3000, 640⟩]
 
-theorem absorb_correct (s : State) (hs : Proof.Sha3.absorbX86_64.pre s) :
-    ∃ t s', Exec isa absorb s t s' ∧ abiPreserved s s' ∧ Proof.Sha3.absorbX86_64.post s s' := by
-  obtain ⟨t, s', he, h⟩ := correct (pre_of hs)
-  exact ⟨t, s', he, abiPreserved_of_exec (by decide +kernel) he h.1, h.2⟩
+theorem absorb_fill (c : Impl.Sha3.X86_64.Stream.Callee) :
+    (absorbWith c).eraseNames = Code.fillDeep c.code.eraseNames (absorbWith hole).eraseNames := by kernel_rfl
 
-theorem absorb_ct : ConstantTime isa Proof.Sha3.absorbX86_64.pre Proof.Sha3.absorbX86_64.pub absorb
-    := by
+theorem absorbWith_correct (P : Permutation) (s : State) (hs : Proof.Sha3.absorbX86_64.pre s) :
+    ∃ t s', Exec isa (absorbWith P.callee) s t s' ∧ abiPreserved s s' ∧
+      Proof.Sha3.absorbX86_64.post s s' := by
+  obtain ⟨t, s', he, h⟩ := correct P (pre_of hs)
+  refine ⟨t, s', he, abiPreserved_of_exec ?_ he h.1, h.2⟩
+  exact Code.allInstrs_of_fillDeep (absorb_fill _) P.noMx (by decide +kernel)
+
+/-- With `vg_keccak_f1600`. -/
+theorem absorb_ct : ConstantTime isa Proof.Sha3.absorbX86_64.pre Proof.Sha3.absorbX86_64.pub
+    Impl.Sha3.X86_64.Stream.absorb := by
   exact VG.Taint.constantTime (A := taint) τ₀ (fun _ _ h₁ h₂ hp => agree₀ h₁ h₂ hp)
     (by taint_decide_weak VG.Proof.Sha3.X86_64.dropRC)
 
@@ -1188,8 +1203,8 @@ theorem xor_0x80 (b : BitVec 8) :
 theorem ret_below (sp : Addr) : Region.Disjoint ⟨sp, 8⟩ (below sp 8) := by
   intro x h₁ h₂; simp only [Region.Contains] at h₁ h₂; bv_omega
 
-theorem correct {s₀ : State} (hp : Proof.Sha3.padX86_64.pre s₀) :
-    WP isa Impl.Sha3.X86_64.Stream.pad s₀ fun s' => gprPreserved s₀ s' ∧ Proof.Sha3.padX86_64.post s₀ s' := by
+theorem correct (P : Permutation) {s₀ : State} (hp : Proof.Sha3.padX86_64.pre s₀) :
+    WP isa (Impl.Sha3.X86_64.Stream.padWith P.callee) s₀ fun s' => gprPreserved s₀ s' ∧ Proof.Sha3.padX86_64.post s₀ s' := by
   obtain ⟨hrd, hwr, d_ss, d_rs, d_rc, d_ks, d_kc, hrate, hpos⟩ := hp
   have hr := rate_bounds hrate
   let st := s₀.gpr .rdi
@@ -1217,7 +1232,7 @@ theorem correct {s₀ : State} (hp : Proof.Sha3.padX86_64.pre s₀) :
       st + BitVec.ofNat 64 (rate - 1) := by
     simp only [State.ea, BitVec.mul_one, ← hst]
     exact Offset.add_ofInt_neg_one _ _ (by omega)
-  unfold Impl.Sha3.X86_64.Stream.pad
+  unfold Impl.Sha3.X86_64.Stream.padWith
   refine WP.seq (wp_movzx8 e₁ (hw' _ (by omega_using [hr, hpos])) fun s₁ u₁ => wp_xor fun s₂ u₂ =>
     wp_store8 (a := st + BitVec.ofNat 64 pos) ?_ ?_ fun s₃ g₃ m₃ rd₃ wr₃ => ?_)
   · rw [← e₁]; simp only [State.ea, u₂.other _ (by decide : Reg.rdi ≠ .rax),
@@ -1258,7 +1273,7 @@ theorem correct {s₀ : State} (hp : Proof.Sha3.padX86_64.pre s₀) :
   have d₁ : Region.Disjoint ⟨st, 200⟩ ⟨scr, 512⟩ := d_ss.sub_right (Region.sub_prefix (base := scr) (len := 512) (len' := 640) (by omega_using []))
   have hsp₇ : s₇.gpr .rsp = s₀.gpr .rsp := k₇ _ (by decide) (by decide)
   have hbl : below (s₀.gpr .rsp) 8 = ⟨s₀.gpr .rsp - 8, 8⟩ := rfl
-  refine call_ok (st := st) (scr := scr) (by rw [k₇ _ (by decide) (by decide)])
+  refine call_ok P (st := st) (scr := scr) (by rw [k₇ _ (by decide) (by decide)])
     (by rw [u₇.gpr, g₆, u₅.other _ (by decide), u₄.other _ (by decide), k₃ _ (by decide)]) d₁
     (by rw [hsp₇, hbl]; exact d_ks) (by rw [hsp₇, hbl]; exact d_kc.sub_right (Region.sub_prefix (base := scr) (len := 512) (len' := 640) (by omega_using [])))
     (fun a n h => by
@@ -1292,12 +1307,17 @@ def sat : State where
   rd := []
   wr := [⟨0x1000, 200⟩, ⟨0x3000, 640⟩]
 
-theorem pad_correct (s : State) (hs : Proof.Sha3.padX86_64.pre s) :
-    ∃ t s', Exec isa Impl.Sha3.X86_64.Stream.pad s t s' ∧ abiPreserved s s' ∧
-      Proof.Sha3.padX86_64.post s s' := by
-  obtain ⟨t, s', he, h⟩ := correct hs
-  exact ⟨t, s', he, abiPreserved_of_exec (by decide +kernel) he h.1, h.2⟩
+theorem pad_fill (c : Impl.Sha3.X86_64.Stream.Callee) :
+    (padWith c).eraseNames = Code.fillDeep c.code.eraseNames (padWith hole).eraseNames := by kernel_rfl
 
+theorem padWith_correct (P : Permutation) (s : State) (hs : Proof.Sha3.padX86_64.pre s) :
+    ∃ t s', Exec isa (padWith P.callee) s t s' ∧ abiPreserved s s' ∧
+      Proof.Sha3.padX86_64.post s s' := by
+  obtain ⟨t, s', he, h⟩ := correct P hs
+  refine ⟨t, s', he, abiPreserved_of_exec ?_ he h.1, h.2⟩
+  exact Code.allInstrs_of_fillDeep (pad_fill _) P.noMx (by decide +kernel)
+
+/-- With `vg_keccak_f1600`. -/
 theorem pad_ct : ConstantTime isa Proof.Sha3.padX86_64.pre Proof.Sha3.padX86_64.pub
     Impl.Sha3.X86_64.Stream.pad := by
   refine VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi, .rsi, .rdx, .r8, .rsp]) ?_
@@ -1306,5 +1326,56 @@ theorem pad_ct : ConstantTime isa Proof.Sha3.padX86_64.pre Proof.Sha3.padX86_64.
   refine Taint.agree_ofRegs fun r hr => ?_
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl | rfl | rfl | rfl <;> with_reducible assumption
+
+end VG.Proof.Sha3.X86_64.Stream.Pad
+
+namespace VG.Proof.Sha3.X86_64
+
+/-- `vg_keccak_f1600`, in general registers. -/
+def Permutation.scalar : Permutation where
+  callee := .scalar
+  ok := permute_correct
+  nosp := permute_nosp
+  depth := permute_depth
+  noStack := by decide +kernel
+  noMx := by decide +kernel
+  spSafe := Code.all_of_spTest (by decide +kernel)
+  keepsRdi := by decide +kernel
+  absorbCt := Stream.Absorb.absorb_ct
+  padCt := Stream.Pad.pad_ct
+  squeezeCt := Stream.Squeeze.squeeze_ct
+
+end VG.Proof.Sha3.X86_64
+
+namespace VG.Proof.Sha3.X86_64.Stream.Squeeze
+
+open VG VG.X86_64
+
+/-- With `vg_keccak_f1600`. -/
+theorem squeeze_correct (s : State) (hs : Proof.Sha3.squeezeX86_64.pre s) :
+    ∃ t s', Exec isa Impl.Sha3.X86_64.Stream.squeeze s t s' ∧ abiPreserved s s' ∧ Proof.Sha3.squeezeX86_64.post s s' :=
+  squeezeWith_correct Permutation.scalar s hs
+
+end VG.Proof.Sha3.X86_64.Stream.Squeeze
+
+namespace VG.Proof.Sha3.X86_64.Stream.Absorb
+
+open VG VG.X86_64
+
+/-- With `vg_keccak_f1600`. -/
+theorem absorb_correct (s : State) (hs : Proof.Sha3.absorbX86_64.pre s) :
+    ∃ t s', Exec isa Impl.Sha3.X86_64.Stream.absorb s t s' ∧ abiPreserved s s' ∧ Proof.Sha3.absorbX86_64.post s s' :=
+  absorbWith_correct Permutation.scalar s hs
+
+end VG.Proof.Sha3.X86_64.Stream.Absorb
+
+namespace VG.Proof.Sha3.X86_64.Stream.Pad
+
+open VG VG.X86_64
+
+/-- With `vg_keccak_f1600`. -/
+theorem pad_correct (s : State) (hs : Proof.Sha3.padX86_64.pre s) :
+    ∃ t s', Exec isa Impl.Sha3.X86_64.Stream.pad s t s' ∧ abiPreserved s s' ∧ Proof.Sha3.padX86_64.post s s' :=
+  padWith_correct Permutation.scalar s hs
 
 end VG.Proof.Sha3.X86_64.Stream.Pad

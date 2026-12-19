@@ -31,15 +31,6 @@ theorem initFrameSat_pre : ∃ s, (Spec.Gcm.initContract AArch64.abi 2560).pre s
   implies_sat [Spec.Gcm.initContract, Spec.Gcm.initSig, Spec.Gcm.initPre, Spec.Gcm.initPost,
     AArch64.abi, AArch64.argRegs] [initFrameSat, initSat] using initFrameSat
 
-theorem init_framed (v : GcmImpl) :
-    Verified AArch64.target (Impl.StackScratch.AArch64.withStackScratch 2560 .x3 (init v.callees))
-      (Spec.Gcm.initContract AArch64.abi 2560) :=
-  AArch64.Verified.stackScratch (sig := Spec.Gcm.initSig) (nm := "scratch") (e := .u64) (n := 320)
-    (pre := Spec.Gcm.initPre AArch64.abi.ptrBits) (post := Spec.Gcm.initPost AArch64.abi.ptrBits)
-    (wa := true) (stack := 0) (bytes := 2560) (init_verified v) (by decide) (by decide)
-    (Proof.AesGcm.initPostOut_local _)
-    initFrameSat_pre
-
 theorem initFrameSat_pre1024 : ∃ s, (Spec.Gcm.initContract AArch64.abi 1024).pre s := by
   implies_sat [Spec.Gcm.initContract, Spec.Gcm.initSig, Spec.Gcm.initPre, Spec.Gcm.initPost,
     AArch64.abi, AArch64.argRegs] [initFrameSat, initSat] using initFrameSat
@@ -68,15 +59,6 @@ theorem streamInitFrameSat_pre : ∃ s, (Spec.Gcm.streamInitContract AArch64.abi
   implies_sat [Spec.Gcm.streamInitContract, Spec.Gcm.streamInitSig, Spec.Gcm.streamInitPost,
     AArch64.abi, AArch64.argRegs] [streamInitFrameSat, streamInitSat] using streamInitFrameSat
 
-theorem streamInit_framed (v : GcmImpl) :
-    Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratch 2560 .x4 (streamInit v.callees))
-      (Spec.Gcm.streamInitContract AArch64.abi 2560) :=
-  AArch64.Verified.stackScratch (sig := Spec.Gcm.streamInitSig) (nm := "scratch") (e := .u64)
-    (n := 320) (post := Spec.Gcm.streamInitPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
-    (bytes := 2560) (streamInit_verified v) (by decide) (by decide)
-    (fun vs m m₁ m₂ r hl _ => Proof.AesGcm.streamInitPostOut_local _ vs m m₁ m₂ r hl) streamInitFrameSat_pre
-
 /-- A state satisfying `vg_aes_gcm_stream_aad`'s precondition, without the
 working space. -/
 def streamAadFrameSat : State := { streamAadSat with wr := [⟨0x3000, 80⟩] }
@@ -84,15 +66,6 @@ def streamAadFrameSat : State := { streamAadSat with wr := [⟨0x3000, 80⟩] }
 theorem streamAadFrameSat_pre : ∃ s, (Spec.Gcm.streamAadContract AArch64.abi 2560).pre s := by
   implies_sat [Spec.Gcm.streamAadContract, Spec.Gcm.streamAadSig, Spec.Gcm.streamAadPost,
     AArch64.abi, AArch64.argRegs] [streamAadFrameSat, streamAadSat] using streamAadFrameSat
-
-theorem streamAad_framed (v : GcmImpl) :
-    Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratch 2560 .x5 (streamAad v.callees))
-      (Spec.Gcm.streamAadContract AArch64.abi 2560) :=
-  AArch64.Verified.stackScratch (sig := Spec.Gcm.streamAadSig) (nm := "scratch") (e := .u64)
-    (n := 320) (post := Spec.Gcm.streamAadPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
-    (bytes := 2560) (streamAad_verified v) (by decide) (by decide)
-    (fun vs m m₁ m₂ r hl _ => Proof.AesGcm.streamAadPostOut_local _ vs m m₁ m₂ r hl) streamAadFrameSat_pre
 
 /-- A state satisfying the preconditions of `vg_aes_gcm_stream_encrypt` and
 `vg_aes_gcm_stream_decrypt`, without the working space. -/
@@ -108,26 +81,6 @@ theorem streamDecryptFrameSat_pre : ∃ s, (Proof.AesGcm.streamDecryptRoundsCont
     Proof.AesGcm.streamDecryptRoundsPost, AArch64.abi, AArch64.argRegs] [streamCryptFrameSat, streamCryptSat]
     using streamCryptFrameSat
 
-theorem streamEncrypt_framed (v : GcmImpl) :
-    Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratch 2560 .x7 (streamEncrypt v.callees))
-      (Proof.AesGcm.streamEncryptRoundsContract AArch64.abi 2560) :=
-  AArch64.Verified.stackScratch (sig := Spec.Gcm.streamCryptSig) (nm := "scratch") (e := .u64)
-    (n := 320) (pre := Spec.Gcm.streamTextPre AArch64.abi.ptrBits)
-    (post := Proof.AesGcm.streamEncryptRoundsPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
-    (bytes := 2560) (streamEncrypt_verified v) (by decide) (by decide)
-    (fun vs m m₁ m₂ r hl _ => Proof.AesGcm.streamEncryptPostOut_local _ vs m m₁ m₂ r hl) streamEncryptFrameSat_pre
-
-theorem streamDecrypt_framed (v : GcmImpl) :
-    Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratch 2560 .x7 (streamDecrypt v.callees))
-      (Proof.AesGcm.streamDecryptRoundsContract AArch64.abi 2560) :=
-  AArch64.Verified.stackScratch (sig := Spec.Gcm.streamCryptSig) (nm := "scratch") (e := .u64)
-    (n := 320) (pre := Spec.Gcm.streamTextPre AArch64.abi.ptrBits)
-    (post := Proof.AesGcm.streamDecryptRoundsPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
-    (bytes := 2560) (streamDecrypt_verified v) (by decide) (by decide)
-    (fun vs m m₁ m₂ r hl _ => Proof.AesGcm.streamDecryptPostOut_local _ vs m m₁ m₂ r hl) streamDecryptFrameSat_pre
-
 /-- A state satisfying `vg_aes_gcm_stream_finish`'s precondition, without
 the working space. -/
 def finFrameSat : State := { finSat with wr := [⟨0x3000, 80⟩, ⟨0x5000, 16⟩] }
@@ -136,16 +89,6 @@ theorem finFrameSat_pre : ∃ s, (Proof.AesGcm.streamFinishRoundsContract AArch6
   implies_sat [Proof.AesGcm.streamFinishRoundsContract, Spec.Gcm.streamFinishSig, Spec.Gcm.streamFinishPre,
     Proof.AesGcm.streamFinishRoundsPost, AArch64.abi, AArch64.argRegs] [finFrameSat, finSat] using finFrameSat
 
-theorem streamFinish_framed (v : GcmImpl) :
-    Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratch 2560 .x6 (streamFinish v.callees))
-      (Proof.AesGcm.streamFinishRoundsContract AArch64.abi 2560) :=
-  AArch64.Verified.stackScratch (sig := Spec.Gcm.streamFinishSig) (nm := "work") (e := .u64)
-    (n := 320) (pre := Spec.Gcm.streamFinishPre AArch64.abi.ptrBits)
-    (post := Proof.AesGcm.streamFinishRoundsPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
-    (bytes := 2560) (streamFinish_verified v) (by decide) (by decide)
-    (fun vs m m₁ m₂ r hl _ => Proof.AesGcm.streamFinishPostOut_local _ vs m m₁ m₂ r hl) finFrameSat_pre
-
 /-- A state satisfying `vg_aes_gcm_stream_verify`'s precondition, without
 the working space. -/
 def verFrameSat : State := { verSat with wr := [⟨0x3000, 80⟩] }
@@ -153,16 +96,6 @@ def verFrameSat : State := { verSat with wr := [⟨0x3000, 80⟩] }
 theorem verFrameSat_pre : ∃ s, (Proof.AesGcm.streamVerifyRoundsContract AArch64.abi 2560).pre s := by
   implies_sat [Proof.AesGcm.streamVerifyRoundsContract, Spec.Gcm.streamVerifySig, Spec.Gcm.streamVerifyPre,
     Proof.AesGcm.streamVerifyRoundsPost, AArch64.abi, AArch64.argRegs] [verFrameSat, verSat] using verFrameSat
-
-theorem streamVerify_framed (v : GcmImpl) :
-    Verified AArch64.target
-      (Impl.StackScratch.AArch64.withStackScratch 2560 .x7 (streamVerify v.callees))
-      (Proof.AesGcm.streamVerifyRoundsContract AArch64.abi 2560) :=
-  AArch64.Verified.stackScratch (sig := Spec.Gcm.streamVerifySig) (nm := "work") (e := .u64)
-    (n := 320) (pre := Spec.Gcm.streamVerifyPre AArch64.abi.ptrBits)
-    (post := Proof.AesGcm.streamVerifyRoundsPost AArch64.abi.ptrBits) (wa := true) (stack := 0)
-    (bytes := 2560) (streamVerify_verified v) (by decide) (by decide)
-    (fun vs m m₁ m₂ r hl _ => Proof.AesGcm.streamVerifyPostOut_local _ vs m m₁ m₂ r hl) verFrameSat_pre
 
 /-- A state satisfying `vg_aes_gcm_seal`'s precondition, without the working
 space: `tag` at 0, its one stack argument. -/
@@ -176,12 +109,6 @@ theorem sealFrameSat_pre : ∃ s, (Proof.AesGcm.sealRoundsContract AArch64.abi 2
     List.range.loop] [sealFrameSat, sealSat, stackArg, stackArgAddr, Mem.readW, Mem.read]
     using sealFrameSat
 
-theorem sealFrameSat_pre784 : ∃ s, (Proof.AesGcm.sealRoundsContract AArch64.abi 784).pre s := by
-  implies_sat [Proof.AesGcm.sealRoundsContract, Spec.Gcm.sealSig, Spec.Gcm.sealPre, Proof.AesGcm.sealRoundsPost,
-    AArch64.abi, AArch64.argRegs, AArch64.stackArg, AArch64.stackArgAddr, List.getD, List.range,
-    List.range.loop] [sealFrameSat, sealSat, stackArg, stackArgAddr, Mem.readW, Mem.read]
-    using sealFrameSat
-
 /-- A state satisfying `vg_aes_gcm_open`'s precondition, without the working
 space: `tag` at 0 and `tag_len` 0, its two stack arguments. -/
 def openFrameSat : State :=
@@ -189,12 +116,6 @@ def openFrameSat : State :=
                  wr := [⟨0x4000, 0⟩] }
 
 theorem openFrameSat_pre : ∃ s, (Proof.AesGcm.openRoundsContract AArch64.abi 2592).pre s := by
-  implies_sat [Proof.AesGcm.openRoundsContract, Spec.Gcm.openSig, Spec.Gcm.openPre, Proof.AesGcm.openRoundsPost,
-    Spec.Gcm.openLeak, AArch64.abi, AArch64.argRegs, AArch64.stackArg, AArch64.stackArgAddr,
-    List.getD, List.range, List.range.loop] [openFrameSat, openSat, stackArg, stackArgAddr,
-    Mem.readW, Mem.read] using openFrameSat
-
-theorem openFrameSat_pre800 : ∃ s, (Proof.AesGcm.openRoundsContract AArch64.abi 800).pre s := by
   implies_sat [Proof.AesGcm.openRoundsContract, Spec.Gcm.openSig, Spec.Gcm.openPre, Proof.AesGcm.openRoundsPost,
     Spec.Gcm.openLeak, AArch64.abi, AArch64.argRegs, AArch64.stackArg, AArch64.stackArgAddr,
     List.getD, List.range, List.range.loop] [openFrameSat, openSat, stackArg, stackArgAddr,

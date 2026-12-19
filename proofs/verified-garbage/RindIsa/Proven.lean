@@ -1,7 +1,14 @@
 module
 public import RindIsa.AArch64.AesGcm8x192
+public import RindIsa.AArch64.BignumCmpLt
+public import RindIsa.AArch64.BignumEq
+public import RindIsa.AArch64.BignumModAdd
+public import RindIsa.AArch64.BignumModSub
+public import RindIsa.AArch64.BignumMux
+public import RindIsa.AArch64.BnMulMont
 public import RindIsa.AArch64.ChaCha20Poly1305
 public import RindIsa.AArch64.Compare
+public import RindIsa.Drop
 public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
@@ -9,12 +16,14 @@ public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
 public import RindIsa.AArch64.Sha256Scalar
 public import RindIsa.AArch64.Vpaes
+public import RindIsa.AArch64.Zero
 public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
+public import RindIsa.X86_64.Compare
 public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
@@ -33,7 +42,9 @@ public import RindIsa.X86_64.Sqr8x
 public import RindIsa.X86_64.Sqr8xMont
 public import RindIsa.X86_64.S2nKeccak
 public import RindIsa.X86_64.S2nKeccak4
+public import RindIsa.X86_64.RsazGatherX2
 public import RindIsa.X86_64.S2nMlKem
+public import RindIsa.X86_64.Zero
 @[expose] public section
 
 /-! The functions rind proves in its models of AArch64 and x86_64, which
@@ -50,7 +61,8 @@ structure Proven where
   statics : List (String × String × List (BitVec 32))
 
 def proven : List Proven :=
-  [{ path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d4_aarch64_asm",
+  [{ path := "rind::low::aarch64::cpu::zero_bytes", prog := Zero.prog, statics := [] },
+   { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d4_aarch64_asm",
      prog := MlKemCompress.d4, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d5_aarch64_asm",
      prog := MlKemCompress.d5, statics := [] },
@@ -116,11 +128,30 @@ def proven : List Proven :=
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::aarch64::bignum_eq::bignum_eq", BignumEq.prog),
+   ("rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt", BignumCmpLt.prog),
+   ("rind::low::aarch64::bignum_mux::bignum_mux_unchecked", BignumMux.prog),
+   ("rind::low::aarch64::bignum_modadd::bignum_modadd_unchecked", BignumModAdd.prog),
+   ("rind::low::aarch64::bignum_modsub::bignum_modsub_unchecked", BignumModSub.prog),
    ("rind::low::aarch64::p256_montjmixadd::p256_montjmixadd", MixAdd.program .p256),
    ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", MixAdd.program .p384),
    ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
    ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
+
+namespace BnMulMont
+
+def path := "rind::low::aarch64::mont::bn_mul_mont"
+
+/-- The same blocks and branch tests for inventory and hardware comparison. -/
+def pieces : List (String × VG.Prog isa) :=
+  order.map fun l =>
+    let (is, exit) := piece l
+    (path, match exit with
+      | .branch c .. => .seq (.block is) (.ite c (.block []) (.block []))
+      | _ => .block is)
+
+end BnMulMont
 
 end Rind.AArch64
 
@@ -141,7 +172,9 @@ def vpaesStatics : List (String × String × List (BitVec 64)) :=
   [(Vpaes.constsName, "rind::low::x86_64::vpaes_x86_64::VPAES_CONSTS", Vpaes.consts)]
 
 def proven : List Proven :=
-  [{ path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
+  [{ path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::cpu::zero_bytes_sse2", prog := Zero.prog false, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
      prog := Affine.prog false, ret := repRet, locals := Affine.locals,
      statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
    { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex",
@@ -233,6 +266,12 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::rsaz_avx512::extract_multiplier_2x30_win5", prog := RsazGatherX2.x30,
+     ret := repRet,
+     statics := [(RsazGatherX2.onesName, "rind::low::x86_64::rsaz_avx512::ONES", RsazGatherX2.ones)] },
+   { path := "rind::low::x86_64::rsaz_avx512::extract_multiplier_2x40_win5", prog := RsazGatherX2.x40,
+     ret := repRet,
+     statics := [(RsazGatherX2.onesName, "rind::low::x86_64::rsaz_avx512::ONES", RsazGatherX2.ones)] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
      ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_ssse3", prog := Sha2.prog .ssse3,
@@ -277,9 +316,22 @@ def rewrites : List Rewrite :=
   [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
      original := MulP521.original, rewritten := MulP521.rewritten }]
 
+/-- Table prefixes passed by address to inline blocks, without a relocation. -/
+structure InlineStatic where
+  staticPath : String
+  words : List (BitVec 32)
+
+def inlineStatics : List InlineStatic :=
+  [{ staticPath := "rind::low::x86_64::mldsa::POINTWISE_QDATA",
+     words := List.replicate 8 58728449 ++ List.replicate 8 8380417 },
+   { staticPath := "rind::low::x86_64::mldsa::qdata::QDATA",
+     words := List.replicate 8 8380417 ++ List.replicate 8 58728449 }]
+
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
+  [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
+   ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
    ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),
    ("rind::low::x86_64::mldsa_pointwise::mldsa_pointwise", MlDsa.pointwise),

@@ -96,7 +96,7 @@ theorem in_of_covers16 {rs : List Region} {p : Addr} {n i : Nat} (h : Covers [�
 
 /-- The setup: `r10 = 0` and `r8 = 16 ⌊n / 16⌋`. -/
 theorem copySetup_ok (s : State) {n : Nat} (hn : s.gpr .rcx = BitVec.ofNat 64 n) (hlt : n < 2 ^ 63) :
-    WP isa (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 4, .shift .shl .r8 4,
+    WP isa (.block [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 4, .shift .shl .r8 4,
         .alu .cmp .r8 (imm 0)]) s fun s' =>
       s'.gpr .r10 = BitVec.ofNat 64 0 ∧ s'.gpr .r8 = BitVec.ofNat 64 (16 * (n / 16)) ∧
       s'.zf = some (decide (16 * (n / 16) = 0)) ∧
@@ -164,7 +164,7 @@ theorem copy64Step_ok (s : State) {S D : Addr} {i k : Nat} (hs : s.gpr .rsi = S)
 
 /-- The setup: `r10 = 0` and `r8 = 64 ⌊n / 64⌋`. -/
 theorem copySetup64_ok (s : State) {n : Nat} (hn : s.gpr .rcx = BitVec.ofNat 64 n) (hlt : n < 2 ^ 63) :
-    WP isa (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
+    WP isa (.block [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
         .alu .cmp .r8 (imm 0)]) s fun s' =>
       s'.gpr .r10 = BitVec.ofNat 64 0 ∧ s'.gpr .r8 = BitVec.ofNat 64 (64 * (n / 64)) ∧
       s'.zf = some (decide (64 * (n / 64) = 0)) ∧

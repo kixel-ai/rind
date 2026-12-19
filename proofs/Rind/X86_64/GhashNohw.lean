@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.GhashWide
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial

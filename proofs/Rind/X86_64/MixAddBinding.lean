@@ -1,7 +1,8 @@
 module
 public import Rind.AssemblyAxiom
+public import Rind.Abi
 public import Rind.X86_64.FunsExternal
-public import Rind.X86_64.MixAddProof
+public import Rind.X86_64.MixAddLayout
 @[expose] public section
 
 open Aeneas Aeneas.Std VG VG.X86_64 Rind.AssemblyAxiom
@@ -38,7 +39,7 @@ def binding (w : Bool) (n m : Usize) (dst jac aff : Reg) (writes : List Reg)
       tmp.Disjoint x, tmp.Disjoint y, tmp.Disjoint out]
     frame := [∀ i ∉ writes, u.vg.gpr i = s.vg.gpr i,
       ∀ i ∈ saves, u.vg.gpr i = s.vg.gpr i, u.vg.rd = s.vg.rd, u.vg.wr = s.vg.wr,
-      preserved u = preserved s, Frame [tmp, out] s.vg.mem u.vg.mem]
+      preserved u = preserved s, abi.Outside [tmp, out] s.vg.mem u.vg.mem]
     reads := [
       ⟨List Addr, observe s s (left w), words s.vg.mem b 0 n.val, p1.val.map (·.bv)⟩,
       ⟨List Addr, observe s s (right w), words s.vg.mem c 0 (m.val/2), (p2.val.take (m.val/2)).map (·.bv)⟩,

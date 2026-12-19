@@ -1,12 +1,12 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Aarch64.AesCipher
+public import Rind.Aarch64.AesQuic
 public import Rind.Aarch64.AesModesApi
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.aarch64.witness
-open rind.aarch64.symmetric
+open rind.aarch64.aes rind.aarch64.symmetric
 
 private abbrev aesBytes := (Array.repeat 16#usize 0#u8).to_slice
 private abbrev keyBytes := bvs aesBytes.val

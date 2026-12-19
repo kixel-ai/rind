@@ -13,6 +13,8 @@ public import Rind.Mcu.Md5
 public import Rind.Mcu.Sha512
 public import Rind.Mcu.HmacApi
 public import Rind.Mcu.ChaCha20Poly1305Api
+public import Rind.Mcu.PanicFree
+public import Rind.Mcu.RsaWitnesses
 public import Rind.Mcu.Edwards.Ed25519Witnesses
 @[expose] public section
 set_option rind.requireWitness true
@@ -26,6 +28,13 @@ its entry checks.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
+RSA verification on 32-bit limbs rests on Lean's own, with its word routines
+and Montgomery products proven here, the last in `rsa2048_mont_products`.
+Its key loading theorems, and the panic freedom of verifying from DER, are
+pinned without a witness, because a witness would need `Pkcs1Encodes`, that
+loading's eager PKCS#1 encoder succeeds. That is no outside return fact, so
+no witness pins them until a proof of the encoder discharges it
+(https://github.com/kixel-ai/rind/issues/2191).
 Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
 A change here is a change to the trust base.
@@ -173,22 +182,125 @@ The opaque alignment choice has no specification axiom. Both loads must
 give the same answer.
 -/
 
+/-- info: rind.mcu.witness.mac witnesses rind.mcu.poly.mac_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness poly.mac_spec using witness.mac
 #bv_axioms poly.mac_spec
+
+/-- info: rind.mcu.witness.sealSpec witnesses rind.mcu.chacha20poly1305.seal_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.seal_spec using witness.sealSpec
 #bv_axioms chacha20poly1305.seal_spec
+
+/-- info: rind.mcu.witness.openTag witnesses rind.mcu.chacha20poly1305.open_spec; outside facts: [low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.open_spec using witness.openTag
 #bv_axioms chacha20poly1305.open_spec
+
+/-- info: rind.mcu.witness.encrypt witnesses rind.mcu.chacha20poly1305.encrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.encrypt_spec using witness.encrypt
 #bv_axioms chacha20poly1305.encrypt_spec
+
+/-- info: rind.mcu.witness.decrypt witnesses rind.mcu.chacha20poly1305.decrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.decrypt_spec using witness.decrypt
 #bv_axioms chacha20poly1305.decrypt_spec
+
+/-- info: rind.mcu.witness.xencrypt witnesses rind.mcu.chacha20poly1305.xencrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.xencrypt_spec using witness.xencrypt
 #bv_axioms chacha20poly1305.xencrypt_spec
+
+/-- info: rind.mcu.witness.xdecrypt witnesses rind.mcu.chacha20poly1305.xdecrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.xdecrypt_spec using witness.xdecrypt
 #bv_axioms chacha20poly1305.xdecrypt_spec
+
+/-- info: rind.mcu.witness.chachaKey witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_new using witness.chachaKey
 #bv_axioms chacha20poly1305.chacha20_poly1305_new
+
+/-- info: rind.mcu.witness.chachaSeal witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_seal; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_seal using witness.chachaSeal
 #bv_axioms chacha20poly1305.chacha20_poly1305_seal
+
+/-- info: rind.mcu.witness.chachaAppend witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_seal_append_tag; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_seal_append_tag using witness.chachaAppend
 #bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag
+
+/-- info: rind.mcu.witness.chachaOpenTag witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_open_separate_tag; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
 #bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag
+
+/-- info: rind.mcu.witness.chachaOpen witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_open; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_open using witness.chachaOpen
 #bv_axioms chacha20poly1305.chacha20_poly1305_open
+
+/-- info: rind.mcu.witness.bytes32 witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_new using witness.bytes32
 #bv_axioms chacha20poly1305.randomized_nonce_key_new
+
+/-- info: rind.mcu.witness.randomAppend witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_seal_append_tag; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag using witness.randomAppend
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag
+
+/-- info: rind.mcu.witness.randomAppendVec witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_seal_append_tag_vec; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag_vec using witness.randomAppendVec
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec
+
+/-- info: rind.mcu.witness.randomOpen witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_open; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_open using witness.randomOpen
 #bv_axioms chacha20poly1305.randomized_nonce_key_open
+
+/-- info: rind.mcu.witness.chachaOpen witnesses rind.mcu.chacha20_poly1305_open_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
+#bv_axioms chacha20_poly1305_open_panic_free
+
+/-- info: rind.mcu.witness.chachaOpenTag witnesses rind.mcu.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
+#bv_axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: rind.mcu.witness.randomOpen witnesses rind.mcu.randomized_nonce_key_open_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness randomized_nonce_key_open_panic_free using witness.randomOpen
+#bv_axioms randomized_nonce_key_open_panic_free
 
 /-- info: rind.mcu.witness.md5Digest witnesses rind.mcu.md5_digest_api_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -281,4 +393,199 @@ open rind.mcu.edwards
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
+/-- info: rind.mcu.edwards.witness.ed25519Parse witnesses rind.mcu.edwards.ed25519_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_pkcs8_panic_free using edwards.witness.ed25519Parse
+
+/-- info: 'rind.mcu.edwards.ed25519_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_pkcs8_panic_free
+
+/-- info: rind.mcu.edwards.witness.ed25519Parse witnesses rind.mcu.edwards.ed25519_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_spki_panic_free using edwards.witness.ed25519Parse
+
+/-- info: 'rind.mcu.edwards.ed25519_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_spki_panic_free
+
+/-- info: rind.mcu.edwards.witness.ed25519Parse witnesses rind.mcu.edwards.ed25519_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_verify_panic_free using edwards.witness.ed25519Parse
+
+/-- info: 'rind.mcu.edwards.ed25519_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_verify_panic_free
+
 end
+
+/-- info: rind.mcu.witness.rsaPkcs1 witnesses rind.mcu.rsa_pkcs1_sha256_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha256_verify_spec using witness.rsaPkcs1
+
+/-- info: 'rind.mcu.rsa_pkcs1_sha256_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sha256_verify_spec
+
+/-- info: rind.mcu.witness.rsaPss witnesses rind.mcu.rsa_pss_sha256_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pss_sha256_verify_spec using witness.rsaPss
+
+/-- info: 'rind.mcu.rsa_pss_sha256_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pss_sha256_verify_spec
+
+/-- info: rind.mcu.witness.rsaVerifyLong witnesses rind.mcu.rsa_pkcs1_sha384_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha384_verify_spec using witness.rsaVerifyLong
+
+/-- info: 'rind.mcu.rsa_pkcs1_sha384_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sha384_verify_spec
+
+/-- info: rind.mcu.witness.rsaVerifyLong witnesses rind.mcu.rsa_pkcs1_sha512_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pkcs1_sha512_verify_spec using witness.rsaVerifyLong
+
+/-- info: 'rind.mcu.rsa_pkcs1_sha512_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_sha512_verify_spec
+
+/-- info: rind.mcu.witness.rsaVerifyLong witnesses rind.mcu.rsa_pss_sha384_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pss_sha384_verify_spec using witness.rsaVerifyLong
+
+/-- info: 'rind.mcu.rsa_pss_sha384_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pss_sha384_verify_spec
+
+/-- info: rind.mcu.witness.rsaVerifyLong witnesses rind.mcu.rsa_pss_sha512_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_pss_sha512_verify_spec using witness.rsaVerifyLong
+
+/-- info: 'rind.mcu.rsa_pss_sha512_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pss_sha512_verify_spec
+
+/-- info: rind.mcu.witness.rsa2048Mont witnesses rind.mcu.rsa2048_mont_products; outside facts: [] -/
+#guard_msgs in
+#check_witness rsa2048_mont_products using witness.rsa2048Mont
+
+/-- info: 'rind.mcu.rsa2048_mont_products' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa2048_mont_products
+
+/-- info: rind.mcu.witness.rsaVerifySafe witnesses rind.mcu.rsa_sha256_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_sha256_verify_panic_free using witness.rsaVerifySafe
+
+/-- info: 'rind.mcu.rsa_sha256_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha256_verify_panic_free
+
+/-- info: rind.mcu.witness.rsaVerifySafe witnesses rind.mcu.rsa_sha256_any_salt_1024_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_sha256_any_salt_1024_verify_panic_free using witness.rsaVerifySafe
+
+/-- info: 'rind.mcu.rsa_sha256_any_salt_1024_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha256_any_salt_1024_verify_panic_free
+
+/-- info: rind.mcu.witness.rsaSha1VerifySafe witnesses rind.mcu.rsa_sha1_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ low.generic.sha1.sha1_compress_blocks = witness.sha1Model] -/
+#guard_msgs in
+#check_witness rsa_sha1_verify_panic_free using witness.rsaSha1VerifySafe
+
+/-- info: 'rind.mcu.rsa_sha1_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha1_verify_panic_free
+
+/-- info: rind.mcu.witness.rsaSha512VerifySafe witnesses rind.mcu.rsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_sha512_verify_panic_free using witness.rsaSha512VerifySafe
+
+/-- info: 'rind.mcu.rsa_sha512_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha512_verify_panic_free
+
+/-! RSA key loading on 32-bit limbs, whose witness would need `Pkcs1Encodes`:
+its axioms alone. -/
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_pkcs1_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_pkcs1_spec
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_spki_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_spec
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_components_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_components_spec
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_pkcs1_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_pkcs1_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_spki_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_signature_from_components_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_signature_from_components_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_spki_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_spki_verify_panic_free
+
+set_option rind.requireWitness false in
+/-- info: 'rind.mcu.rsa_pkcs1_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_pkcs1_verify_panic_free

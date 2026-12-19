@@ -50,7 +50,7 @@ constant, so only the pointers and the length can affect timing.
 namespace VG.Impl.ChaCha20.X86_64.Avx2
 
 open VG.X86_64
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 
 /-- Offsets in `buf`: the home slot of word `k` (8–11), the masks of the
 rotations by 16 and 8, and the counter increments `0, 1, …, 7`. -/
@@ -98,11 +98,6 @@ def doubleRound : Prog isa :=
   .seq (quarter 0 5 10 15) <| .seq (quarter 1 6 11 12) <| .seq (swap 10 8) <|
   .seq (quarter 2 7 8 13) (quarter 3 4 9 14)
 
-/-- `n` double rounds. -/
-def rounds : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (rounds n) doubleRound
-
 /-! ## The rounds with AVX-512VL
 
 With `vprold` (AVX-512F and AVX-512VL, on `ymm` registers) each rotation is
@@ -111,7 +106,7 @@ one instruction, which needs neither a mask nor a scratch register: words
 loaded from their slots before them and stored back after them, and the
 rounds swap nothing. -/
 
-/-- The register holding word `k` during `roundsV`. -/
+/-- The register holding word `k` during `roundsVL`. -/
 def vregV (k : Nat) : XReg :=
   match k with
   | 10 => .xmm14 | 11 => .xmm15 | k => vreg k
@@ -132,23 +127,19 @@ def doubleRoundV : Prog isa :=
   .seq (quarterV 0 5 10 15) <| .seq (quarterV 1 6 11 12) <|
   .seq (quarterV 2 7 8 13) (quarterV 3 4 9 14)
 
-def roundsV : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (roundsV n) doubleRoundV
-
-/-- `n` double rounds with `vprold`, from and to the registers and slots
-`rounds` keeps the words in (the mask of the rotation by 16 loaded into
+/-- Ten double rounds with `vprold`, from and to the registers and slots
+`doubleRound` keeps the words in (the mask of the rotation by 16 loaded into
 `ymm15` again). -/
-def roundsVL (n : Nat) : Prog isa :=
+def roundsVL : Prog isa :=
   .seq (.block [.vmovdquLoad .l256 .xmm14 (at_ .rcx (slotOff 10)),
     .vmovdquLoad .l256 .xmm15 (at_ .rcx (slotOff 11))])
-  (.seq (roundsV n) (.block [.vmovdquStore .l256 (at_ .rcx (slotOff 10)) .xmm14,
+  (.seq (tenTimes doubleRoundV) (.block [.vmovdquStore .l256 (at_ .rcx (slotOff 10)) .xmm14,
     .vmovdquStore .l256 (at_ .rcx (slotOff 11)) .xmm15, .vmovdquLoad .l256 .xmm15 (at_ .rcx rot16Off)]))
 
 /-- The kernel's ten double rounds, with `vprold` if `vl`. -/
 def roundsFor : Bool → Prog isa
-  | false => rounds 10
-  | true => roundsVL 10
+  | false => tenTimes doubleRound
+  | true => roundsVL
 
 /-- The `vpshufb` masks of the rotations left by 16 and by 8 of each
 doubleword, and the counter increments `0, 1, …, 7`, as the quadwords stored

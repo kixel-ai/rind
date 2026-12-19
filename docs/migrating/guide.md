@@ -18,7 +18,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
 | `error::Unspecified`, `error::KeyRejected` | `rind::Error`, by kind of call (see [error](#error)) |
-| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
+| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
 | aws-lc-rs wipes keys and keyed state on drop; ring doesn't | rind wipes them too, always, and its `zeroize` feature marks each such type `zeroize::ZeroizeOnDrop` |
 
 ## digest
@@ -26,7 +26,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | aws-lc-rs | rind |
 |---|---|
 | `digest(alg, data)`, `Context::{new, update}`, `Digest`'s bytes | the same |
-| `Context::finish(self)` | `Context::finish(&mut self)`, which leaves the context fresh to hash another message; bind the context `mut` |
+| `Context::finish(self)` | the same. Use `finish_reset(&mut self)` to start another message with the same algorithm |
 | `SHA256`, `SHA384`, `SHA512`, `SHA512_256` | the same |
 | `SHA1_FOR_LEGACY_USE_ONLY` | `legacy::SHA1` |
 | MD5 (in neither) | `legacy::MD5`, for hashing only: no HMAC, key derivation, or signature takes it |
@@ -45,7 +45,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | `Key::generate(alg, rng)` | `rand::fill` a `tag_len()`-byte key, then `Key::new` |
 | `Key::algorithm()` | the same, as `&'static` |
 | `Context::{with_key, update}`, `sign`, `Tag` | the same |
-| `Context::sign(self)` | `Context::sign(&mut self)`, which leaves the context keyed to sign another message; bind the context `mut` |
+| `Context::sign(self)` | the same. Use `sign_reset(&mut self)` to start another message with the same key |
 | `verify(key, data, tag)` | the same, failing with `Error::BadSignature` |
 | `HMAC_SHA256`, `HMAC_SHA384`, `HMAC_SHA512` | the same |
 | `HMAC_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HMAC_SHA1` |
@@ -57,15 +57,15 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 
 | aws-lc-rs | rind |
 |---|---|
-| `Salt::new(HKDF_SHA256, salt)`, `extract(secret)` | `Salt::new(&HKDF_SHA256, salt)`, `extract(secret)?`, which never fails |
+| `Salt::new(HKDF_SHA256, salt)`, `extract(secret)` | `Salt::new(&HKDF_SHA256, salt)`, `extract(secret)` |
 | `Salt::none(alg)` | `Salt::new(&alg, &[])`, which extracts the same key as RFC 5869's absent salt |
 | `HKDF_SHA256`, `HKDF_SHA384`, `HKDF_SHA512` | the same |
 | `HKDF_SHA1_FOR_LEGACY_USE_ONLY` | `legacy::HKDF_SHA1` |
 | `Prk::new_less_safe(HKDF_SHA256, prk)` | `Prk::new(&HKDF_SHA256, prk)` |
-| `prk.expand(info, alg)?`, for a key | the same, which never fails |
+| `prk.expand(info, alg)?`, for a key | `prk.expand(info, alg)` returns the key directly |
 | `prk.expand(info, len)?.fill(out)?`, with your own `KeyType` for `len` | `prk.fill(info, out)?`, failing with `Error::WrongLength` beyond 255 hash outputs |
 | your own `KeyType` | none: it is sealed, for an `aead`, `aead::quic`, `hmac`, or `hkdf` algorithm |
-| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `aead::Key::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` with `&HKDF_SHA256` |
+| `UnboundKey::from(okm)`, `HeaderProtectionKey::from(okm)`, `hmac::Key::from(okm)`, `Prk::from(okm)` | `prk.expand(info, alg)` with the corresponding AEAD, QUIC, HMAC, or HKDF algorithm reference |
 | `Salt::from(okm)` | none |
 | `Salt::algorithm()`, `Okm::len()`, `Algorithm::hmac_algorithm()` | none |
 
@@ -114,7 +114,7 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 
 | aws-lc-rs | rind |
 |---|---|
-| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | the same |
+| `HeaderProtectionKey::new(&alg, key)`, `HeaderProtectionKey::from(okm)` | `HeaderProtectionKey::new(&alg, key)`, `prk.expand(info, &alg)` |
 | `new_mask(sample)?` | `mask(&sample)`, which takes a `[u8; SAMPLE_LEN]` and cannot fail |
 | `Sample`, `Algorithm::sample_len()` | `[u8; SAMPLE_LEN]`, `SAMPLE_LEN` |
 | `Algorithm::key_len()`, `AES_128`, `AES_256`, `CHACHA20` | the same |
@@ -197,7 +197,7 @@ its bytes through `AsRef<[u8]>`.
 ## signature
 
 rind has no `signature` module: each algorithm is a module of its own,
-[ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa),
+[ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa), [rsa](#rsa),
 and [slh_dsa](#slh_dsa), each with a `KeyPair`, a `PublicKey`, and a
 `Signature`.
 A key's type names its algorithm, so a key of one cannot reach a call of
@@ -279,6 +279,13 @@ takes, and `from_spki` takes it. Both refuse a key of small order, as
 libsodium does, which aws-lc-rs and ring take: with the identity as the key,
 `R` the identity and `S = 0` verify any message. No honest key has small
 order.
+
+## ed448
+
+Neither aws-lc-rs nor ring has Ed448. `ed448` mirrors `ed25519` for pure Ed448
+(RFC 8032 with the empty context): 57-byte seeds and public keys, 114-byte
+signatures, RFC 8410 `id-Ed448` PKCS#8 (v1 and v2) and SPKI with absent
+parameters, and small-order public key rejection.
 
 ## ml_dsa
 

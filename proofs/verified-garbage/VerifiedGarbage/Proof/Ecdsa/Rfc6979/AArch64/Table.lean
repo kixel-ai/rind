@@ -153,7 +153,7 @@ theorem prepH_okP : OkP c.prepH := by
 theorem body_okP (hcore : OkP c.coreC) : OkP c.body :=
   okP_seq rfl (okP_seq (okP_seq (by exact hT.iXArgs) cpLoop_okP) (okP_seq (prepH_okP hT) (okP_seq rfl
     (okP_seq (rekeyFull_okP hT hf 0 (by decide)) (okP_seq (rekeyFull_okP hT hf 1 (by decide)) (okP_seq rfl
-      (okP_seq (okP_loop (tryOne_okP hT hf hcore)) rfl)))))))
+      (okP_loop (tryOne_okP hT hf hcore))))))))
 
 /-- The whole function: its entry, and the frames' pushes and pops. -/
 theorem sign_okP (hcore : OkP c.coreC) : OkP (signCode c) := by
@@ -905,23 +905,11 @@ theorem stageE_ok (hL : L.Ok) {u : State} (hc : Ctx L g m₀ u) (hq : QD P L m�
       exact hq.saved.frame hf' fun r hr => by
         simp only [List.mem_singleton] at hr; subst hr; exact (hL.stk_scr (by anums) (by anums)).symm⟩
 
-theorem stageG_ok (hL : L.Ok) (hk : HOk P L) {u : State} (hc : Ctx L g m₀ u) {i : Nat}
-    (hx : Exit P L m₀ i u) :
-    WP isa (.block Cfg.wipe) u fun u' => Ctx L g m₀ u' ∧ Exit P L m₀ i u' :=
-  WP.mono (wipe_ok hL hc) fun _ ⟨hc₇, ha₇, hf₇⟩ => ⟨hc₇, hx.lt, hx.fails, hx.last,
-    hx.res.keep ha₇ (bytesAt_frame hf₇ (fun r hr => by
-      have := L.he
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl
-      · exact (hL.stk_OUT (by omega_using [])).symm.sub_left (Region.sub_prefix (by rw [hk.1]))
-      · exact (hL.stk_OUT (d := 248) (n := 8 * L.e - 16) (by omega_using [])).symm.sub_left
-          (Region.sub_prefix (by rw [hk.1]))) (by anums))⟩
-
 /-- The frame's body after the pointers' stores. -/
 theorem rest_ok (hL : L.Ok) (hk : HOk P L) {t : State} (hc : Ctx L g m₀ t) :
     WP isa (.seq (cfgOf P).prepX (.seq (cfgOf P).prepH (.seq (.block Cfg.initKV) (.seq ((cfgOf P).rekeyFull 0)
       (.seq ((cfgOf P).rekeyFull 1) (.seq (.block (cfgOf P).initCnt)
-        (.seq (.loop (cfgOf P).tryOne (.nonzero .x .x12)) (.block Cfg.wipe)))))))) t
+        (.loop (cfgOf P).tryOne (.nonzero .x .x12)))))))) t
       fun t' => Ctx L g m₀ t' ∧ ∃ i, Exit P L m₀ i t' :=
   WP.seq (WP.mono (stageX_ok hL hk hc) fun _ ⟨h₀, q₀⟩ =>
     WP.seq (WP.mono (stageH_ok hL hk h₀ q₀) fun _ ⟨h₁, q₁⟩ =>
@@ -929,8 +917,7 @@ theorem rest_ok (hL : L.Ok) (hk : HOk P L) {t : State} (hc : Ctx L g m₀ t) :
       WP.seq (WP.mono (stageC_ok hL hk h₂ q₂) fun _ ⟨h₃, q₃⟩ =>
         WP.seq (WP.mono (stageD_ok hL hk h₃ q₃) fun _ ⟨h₄, q₄⟩ =>
           WP.seq (WP.mono (stageE_ok hL h₄ q₄) fun _ ⟨h₅, q₅⟩ =>
-            WP.seq (WP.mono (tries_ok hL hk h₅ q₅) fun _ ⟨h₆, i, q₆⟩ =>
-              WP.mono (stageG_ok hL hk h₆ q₆) fun _ ⟨h₇, q₇⟩ => ⟨h₇, i, q₇⟩)))))))
+            tries_ok hL hk h₅ q₅))))))
 
 /-! ## RFC 6979's result -/
 
@@ -1855,7 +1842,7 @@ theorem prepH_ct : RelCT isa (Two P (QX P)) (cfgOf P).prepH (Two P (QA P)) := by
 theorem rest_ct :
     RelCT isa (Two P (Tt P)) (.seq (cfgOf P).prepX (.seq (cfgOf P).prepH (.seq (.block Cfg.initKV)
       (.seq ((cfgOf P).rekeyFull 0) (.seq ((cfgOf P).rekeyFull 1) (.seq (.block (cfgOf P).initCnt)
-        (.seq (.loop (cfgOf P).tryOne (.nonzero .x .x12)) (.block Cfg.wipe))))))))
+        (.loop (cfgOf P).tryOne (.nonzero .x .x12))))))))
       (Two P fun L m₀ t => ∃ i, Exit P L m₀ i t) := by
   refine prepX_ct.seq (prepH_ct.seq ?_)
   refine (two_wp (Ψ := QB P) (two_blk [] spOnly ⟨_, by taint_decide⟩)
@@ -1866,9 +1853,7 @@ theorem rest_ct :
     fun _ _ _ _ hL hk hc h => stageD_ok (P := P) hL hk hc h).seq ?_
   refine (two_wp (Ψ := fun L m₀ t => LoopInv P L m₀ 0 t) (two_blk [] spOnly (initCnt_taint _))
     fun _ _ _ _ hL _ hc h => stageE_ok (P := P) hL hc h).seq ?_
-  refine tries_ct.seq ?_
-  exact two_wp (two_blk [] spOnly ⟨_, by taint_decide⟩) fun _ _ _ _ hL hk hc ⟨i, h⟩ =>
-    WP.mono (stageG_ok hL hk hc h) fun _ ⟨c, x⟩ => ⟨c, i, x⟩
+  exact tries_ct
 
 /-! ## The whole function -/
 

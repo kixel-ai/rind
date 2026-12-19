@@ -49,7 +49,7 @@ def diagonalStepWith (core : List Instr) : Prog isa :=
 `diagonalStepWith core`. `r10 = w > 0`, `r8` is the product buffer and `r9`
 the input. -/
 def diagonalWith (core : List Instr) : Prog isa :=
-  .seq (.block [.mov32 .r15 (.imm 0), .mov32 .rbp (.imm 0), .mov32 .r14 (.imm 0)])
+  .seq (.block [.alu32 .xor .r15 (.reg .r15), .alu32 .xor .rbp (.reg .rbp), .alu32 .xor .r14 (.reg .r14)])
     (.loop (diagonalStepWith core) .ne)
 
 /-- The unreduced square, at `aAcc + 16`, using the adjacent `aAcc` and
@@ -67,7 +67,7 @@ def redcHead : List Instr :=
 window's top word. The new high carry stays in `r10`, avoiding propagation
 through the still-unprocessed upper half of the square. -/
 def redcTail : List Instr :=
-  [.mov .rax (.mem (ix .r8 .r14)), .mov32 .rsi (.imm 0),
+  [.mov .rax (.mem (ix .r8 .r14)), .alu32 .xor .rsi (.reg .rsi),
     .alu .add .rax (.reg .rcx), .alu .adc .rsi (.imm 0),
     .alu .add .rax (.reg .r10), .alu .adc .rsi (.imm 0),
     .store (ix .r8 .r14) .rax, .mov .r10 (.reg .rsi), .alu .add .r8 (.imm 8)]
@@ -82,11 +82,11 @@ def redcRow : Prog isa := redcRowWith redcHead AdxSquareWide.row
 
 def redcSetup : List Instr :=
   [.mov .r8 (.mem (hdr (sArr Public.aAcc))), .alu .add .r8 (.imm 16),
-    .mov .r9 (.mem (hdr (sArr Public.aN))), .mov .rbp (.mem (hdr sW)), .mov32 .r10 (.imm 0)]
+    .mov .r9 (.mem (hdr (sArr Public.aN))), .mov .rbp (.mem (hdr sW)), .alu32 .xor .r10 (.reg .r10)]
 
 /-- Materialize the last row's high carry in the result's padding words. -/
 def redcFinish : List Instr :=
-  [.store (ix .r8 .rbp) .r10, .mov32 .rax (.imm 0), .store (ix .r8 .rbp 8) .rax]
+  [.store (ix .r8 .rbp) .r10, .alu32 .xor .rax (.reg .rax), .store (ix .r8 .rbp 8) .rax]
 
 /-- Montgomery reduction of the `2 w` words at `aAcc + 16`, by the rows
 `redcRowWith head row`. -/

@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import warnings
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECK = ROOT / "admin/prove-bytes"
@@ -41,6 +42,112 @@ class AffineBindingTests(unittest.TestCase):
                 self.assertNotEqual(changed, source)
                 with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
                     affine(changed)
+
+
+class InlineBindingTests(unittest.TestCase):
+    def test_mix_add_abi(self):
+        bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
+        hol = bindings["hol"]
+        root = ROOT / "rind/src/low/x86_64"
+        source = (root / "p256_montjmixadd.rs").read_text()
+        expected = bindings["x86_mix_adds"](hol)
+        with tempfile.TemporaryDirectory() as tmp:
+            low = Path(tmp) / "rind/src/low/x86_64"
+            low.mkdir(parents=True)
+            for src in root.glob("p*_montjmixadd*.rs"):
+                if src.name != "p256_montjmixadd.rs":
+                    (low / src.name).symlink_to(src)
+            edited = low / "p256_montjmixadd.rs"
+            with patch.dict(hol["Wrapper"].__init__.__globals__, ROOT=tmp):
+                edited.write_text(source.replace("pub(crate) fn p256_montjmixadd(",
+                                                 "/// wrapper\npub(crate) fn p256_montjmixadd(\n")
+                                  .replace('inout("rsi")', 'inout( /* input */ "rsi" )\n'))
+                self.assertNotEqual(edited.read_text(), source)
+                self.assertEqual(bindings["x86_mix_adds"](hol), expected)
+                for old, new in [
+                    ("p1: &[u64; 12]", "p1: &mut [u64; 12]"),
+                    ("p1: &[u64; 12]", "p1: &[u32; 12]"),
+                    ("p1: &[u64; 12]", "p1: &[u64; 11]"),
+                    ('inout("rsi") p1.as_ptr() => _,\n        inout("rdx") p2.as_ptr()',
+                     'inout("rsi") p2.as_ptr() => _,\n        inout("rdx") p1.as_ptr()'),
+                ]:
+                    with self.subTest(change=old):
+                        self.assertIn(old, source)
+                        edited.write_text(source.replace(old, new, 1))
+                        with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                            bindings["x86_mix_adds"](hol)
+
+
+class LeanKeyWrapperTests(unittest.TestCase):
+    def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
+        prove = (ROOT / "admin/prove").read_text()
+        key_call = prove.index('result_shell=prove result_hash "$out/lean-normalized" lean ')
+        emit_call = prove.index('--emit "../$out/assembly-axioms"')
+        self.assertEqual(prove.count('--emit "../$out/assembly-axioms"'), 1)
+        self.assertLess(emit_call, key_call, "admin/prove must emit assembly-axioms before hashing translations")
+        key_end = prove.index('files_hash "$out/lean-normalized" benchmarks/lean-proofs.json', key_call)
+        self.assertIn('"$out/assembly-axioms"', prove[key_call:key_end])
+
+        bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ResourceWarning)
+            hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+            affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
+            sha_calls = bindings["sha"]()
+            sha2_calls = bindings["sha2"]()
+            rsa_calls = bindings["rsa"]()
+            compare_blocks = {arch: bindings["compares"](hol, arch) for arch in ("aarch64", "x86_64")}
+            acc_blocks = bindings["accumulations"](hol)
+            arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
+            chacha_call = bindings["chacha"](hol)
+
+            def emit_and_hash(hol_mod, work):
+                out = work / "assembly-axioms"
+                (out / "Aarch64").mkdir(parents=True)
+                (out / "X86_64").mkdir(parents=True)
+                bindings["emit"](
+                    out, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks,
+                    bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call,
+                )
+                rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
+                digest = subprocess.check_output(
+                    ["bash", "-euo", "pipefail", "-c", f'{rooted_fn}\nrooted_hash "$1"', "_", "assembly-axioms"],
+                    cwd=work, text=True,
+                )
+                return (out / "generate-x86_64-axioms.lean").read_text().replace(str(work), "@WORK@"), digest
+
+            scratch = ROOT / ".tmp"
+            scratch.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=scratch) as base1, tempfile.TemporaryDirectory(dir=scratch) as base2:
+                x86_1, hash_1 = emit_and_hash(hol, Path(base1))
+                x86_2, hash_2 = emit_and_hash(hol, Path(base2))
+                self.assertEqual(x86_1, x86_2)
+                self.assertEqual(hash_1, hash_2)
+
+            for name in ("mldsa_pointwise", "mldsa_pointwise_acc_l4", "mldsa_pointwise_acc_l5", "mldsa_pointwise_acc_l7"):
+                with self.subTest(wrapper=name), tempfile.TemporaryDirectory(dir=scratch) as work:
+                    root = Path(work) / "repo"
+                    low = root / "rind/src/low/x86_64"
+                    low.mkdir(parents=True)
+                    (root / "rind/src/low/generic").symlink_to(ROOT / "rind/src/low/generic")
+                    (low / "mldsa.rs").symlink_to(ROOT / "rind/src/low/x86_64/mldsa.rs")
+                    for other in ("mldsa_pointwise", "mldsa_pointwise_acc_l4", "mldsa_pointwise_acc_l5", "mldsa_pointwise_acc_l7"):
+                        src = ROOT / f"rind/src/low/x86_64/{other}.rs"
+                        text = src.read_text()
+                        if other == name:
+                            old_c = 'inout("rdi") c.0.as_mut_ptr() => _,'
+                            old_q = 'inout("rcx") qdata.0.as_ptr() => _,'
+                            self.assertIn(old_c, text)
+                            self.assertIn(old_q, text)
+                            text = text.replace(old_c, 'inout("rcx") c.0.as_mut_ptr() => _,', 1)
+                            text = text.replace(old_q, 'inout("rdi") qdata.0.as_ptr() => _,', 1)
+                        (low / f"{other}.rs").write_text(text)
+                    mutated = dict(hol, ROOT=str(root))
+                    with patch.dict(hol["Wrapper"].__init__.__globals__, {"ROOT": str(root)}):
+                        x86_mut, hash_mut = emit_and_hash(mutated, Path(work))
+                    self.assertNotEqual(x86_mut, x86_1)
+                    self.assertIn(".rcx .rsi .rdx .rdi", x86_mut)
+                    self.assertNotEqual(hash_mut, hash_1)
 
 
 class BlockTests(unittest.TestCase):

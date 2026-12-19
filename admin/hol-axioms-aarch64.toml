@@ -608,8 +608,7 @@ why = "Ed25519's group order, checked equal to HOL Light's definition"
 [[axiom]]
 name = "bignum_eq_spec_generated"
 wrapper = "rind::low::aarch64::bignum_eq::bignum_eq"
-file = "aarch64/bignum_eq.ml"
-rind = true
+file = "arm/proofs/bignum_eq.ml"
 theorem = "BIGNUM_EQ_CORRECT"
 
 [[axiom]]
@@ -1160,3 +1159,42 @@ type = "((8)word)list->num"
 lean = "(rind.spec.s2n.numOfWords 8 ({0}.map (·.toNat)))"
 import = "Rind.MlKemPacking"
 why = "Both pack the byte values least significant first"
+
+[[axiom]]
+name = "bignum_negmodinv_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_negmodinv::bignum_negmodinv_unchecked"
+file = "arm/proofs/bignum_negmodinv.ml"
+theorem = "BIGNUM_NEGMODINV_CORRECT"
+
+[[axiom]]
+name = "bignum_copy_row_from_table_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table::bignum_copy_row_from_table_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * width.val)", "(z.val.length = width.val)"]
+
+[[axiom]]
+name = "bignum_copy_row_from_table_8n_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table_8n::bignum_copy_row_from_table_8n_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table_8n.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_8N_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * width.val)", "(z.val.length = width.val)"]
+
+[[axiom]]
+name = "bignum_copy_row_from_table_16_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table_16::bignum_copy_row_from_table_16_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table_16.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_16_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * 16)"]
+
+[[axiom]]
+name = "bignum_copy_row_from_table_32_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table_32::bignum_copy_row_from_table_32_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table_32.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_32_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * 32)"]

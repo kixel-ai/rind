@@ -46,11 +46,20 @@ private theorem blocks (h : HashChecks) : Sha256Blocks := sha256Blocks h.1 h.2.1
 private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
 private theorem blockBound : 64 ≤ maxInput := by unfold maxInput; scalar_tac
 
+theorem sha256Digest (h : HashChecks) : hypotheses_of% sha256_digest :=
+  ⟨blocks h, emptyBytes, by decide, by decide, trivial⟩
+
+theorem sha256Update (h : HashChecks) : hypotheses_of% sha256_context_update :=
+  ⟨blocks h, [], { algorithm := .SHA256, state := .Fresh }, ⟨rfl, rfl⟩, emptyBytes, by decide, by decide, trivial⟩
+
+theorem sha256Finish (h : HashChecks) : hypotheses_of% sha256_context_finish :=
+  ⟨blocks h, [], { algorithm := .SHA256, state := .Fresh }, ⟨rfl, rfl⟩, by decide, trivial⟩
+
 theorem digest (h : RunsSha512) : hypotheses_of% sha512_family_digest :=
-  ⟨h, .SHA512, _, rfl, emptyBytes, trivial⟩
+  ⟨h, .SHA512, _, rfl, emptyBytes, by decide, trivial⟩
 
 theorem digestContext (h : RunsSha512) : hypotheses_of% sha512_family_context :=
-  ⟨h, .SHA512, _, rfl, [], by decide, trivial⟩
+  ⟨h, .SHA512, _, rfl, [], by decide, by simp, trivial⟩
 
 theorem hmacHash (h : HashChecks) : hypotheses_of% hmac_sha256_sign :=
   ⟨blocks h, emptyBytes, emptyBytes, by decide, by decide, blockBound, by decide, trivial⟩

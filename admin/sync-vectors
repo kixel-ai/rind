@@ -7,15 +7,33 @@
 # those files rather than submodules. Bump a revision and rerun to update
 # them; each test opens its files by name and fails on a missing one, so a
 # file a test newly reads goes in its list here.
+#
+# JSON, RSP, and TXT vector payloads are stored zstd-compressed (`.zst`) at
+# fixed level 19, single-threaded (`zstd -19 -T1`) for deterministic output.
+# Pass `--check` to verify the committed files match the pinned upstream
+# revisions without modifying the working tree.
 set -euo pipefail
 
-AWS_LC=d313cb9ce0014174205d54dce2fbd70b694afb8f
-BORINGSSL=a003590712db258f80de823b660ee788589c98cf
+check=0
+case "${1:-}" in
+    "") ;;
+    --check) check=1 ;;
+    *) echo "usage: $0 [--check]" >&2; exit 2 ;;
+esac
+if (($# > 1)); then
+    echo "usage: $0 [--check]" >&2
+    exit 2
+fi
+
+command -v zstd >/dev/null || { echo "sync-vectors: zstd not found (try: nix shell nixpkgs#zstd)" >&2; exit 1; }
+
+AWS_LC=aadfbaa4c5d9ca44715cba9848157354c56c21bb
+BORINGSSL=a6b31b98e6b8b0760021cfbfc6a4518965346ee8
 # RFC 9180's repository. hpkewg/hpke's revision of it repeats these vectors
 # unchanged; its edge-case appendix, Markdown only, is copied by hand into
 # rind/src/high/hpke.rs's tests.
 HPKE=b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb
-WYCHEPROOF=65ca494727a52944c204441c860b039e6786b99b
+WYCHEPROOF=c0cfeee0654850a5f407628a00381e6e685227cd
 # ctz/cavp mirrors NIST's CAVP sample responses.
 CAVP=0220357e399badc6e9b87e237c428463a00d0992
 CCTV=b88c4b206254ac543df240097e0f1fcc6a664821
@@ -99,6 +117,7 @@ wycheproof_files=(
     testvectors_v1/ecdsa_secp521r1_sha512_p1363_test.json
     testvectors_v1/ecdsa_secp521r1_sha512_test.json
     testvectors_v1/ed25519_test.json
+    testvectors_v1/ed448_test.json
     testvectors_v1/hkdf_sha1_test.json
     testvectors_v1/hkdf_sha256_test.json
     testvectors_v1/hkdf_sha384_test.json
@@ -265,11 +284,75 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../thirdparty/vectors"
 
 # Each refresh writes into `<dir>.new` and swaps it in only once every file
 # arrived, so a failed one leaves the committed copy whole.
+staged=()
+cleanup() {
+    local d
+    for d in "${staged[@]}"; do
+        rm -rf "$d.new"
+    done
+}
+trap cleanup EXIT
+
 stage() {
     rm -rf "$1.new"
     mkdir "$1.new"
+    staged+=("$1")
 }
+
+is_compressed() {
+    case "$1" in
+        *.json | *.rsp | *.txt) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+verify_dir() {
+    local dir=$1 file rel committed expected_list actual_list
+    expected_list=$(mktemp)
+    actual_list=$(mktemp)
+    while IFS= read -r -d '' file; do
+        rel=${file#"$dir.new/"}
+        if is_compressed "$rel"; then
+            committed="$dir/$rel.zst"
+            printf '%s\n' "$rel.zst" >>"$expected_list"
+            if [[ ! -f "$committed" ]]; then
+                echo "sync-vectors: missing $committed" >&2
+                rm -f "$expected_list" "$actual_list"
+                exit 1
+            fi
+            if ! zstd -dc "$committed" | cmp -s "$file" -; then
+                echo "sync-vectors: mismatch in $committed" >&2
+                rm -f "$expected_list" "$actual_list"
+                exit 1
+            fi
+        else
+            committed="$dir/$rel"
+            printf '%s\n' "$rel" >>"$expected_list"
+            if ! cmp -s "$file" "$committed"; then
+                echo "sync-vectors: mismatch in $committed" >&2
+                rm -f "$expected_list" "$actual_list"
+                exit 1
+            fi
+        fi
+    done < <(find "$dir.new" -type f -print0 | sort -z)
+    (cd "$dir" && find . -type f | sed 's|^\./||' | sort) >"$actual_list"
+    sort -o "$expected_list" "$expected_list"
+    if ! diff -u "$expected_list" "$actual_list"; then
+        echo "sync-vectors: file list drift in $dir" >&2
+        rm -f "$expected_list" "$actual_list"
+        exit 1
+    fi
+    rm -f "$expected_list" "$actual_list"
+    rm -rf "$dir.new"
+}
+
 swap() {
+    if ((check)); then
+        verify_dir "$1"
+        return
+    fi
+    find "$1.new" -type f \( -name '*.json' -o -name '*.rsp' -o -name '*.txt' \) -print0 |
+        xargs -0 -r -n 1 zstd -19 -T1 --rm -q
     rm -rf "$1"
     mv "$1.new" "$1"
 }

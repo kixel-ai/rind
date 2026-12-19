@@ -66,6 +66,26 @@ fn ct_binsec_chacha20_poly1305() {
     });
 }
 
+// At 1024 bytes Poly1305 computes the powers, initializes four lanes,
+// takes seven eight-block steps and the four-block tail, then folds.
+// The next update reuses the powers and takes eight steps without that
+// tail. Its last byte stays buffered until finish pads the ciphertext.
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_poly1305_sealer() {
+    use crate::aead::*;
+
+    checked(|| {
+        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
+        let nonce = Nonce::assume_unique_for_key([2; 12]);
+        let mut sealer = Sealer::new(&key, nonce, &[4; 21]).unwrap();
+        sealer.update(&mut secret::<1024>(3)).unwrap();
+        sealer.update(&mut secret::<1089>(5)).unwrap();
+        black_box(sealer.finish());
+    });
+}
+
 // The Rust around pyca/verified-garbage's SVE2 seal and open, each stubbed
 // by its contract (`proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean`), at
 // every message length up to its bound. The AAD's length stays fixed: the
@@ -228,9 +248,7 @@ fn ct_binsec_hkdf() {
     use crate::hkdf::*;
 
     checked(|| {
-        let prk = Salt::new(&HKDF_SHA256, &[1; 32])
-            .extract(&secret::<32>(2))
-            .unwrap();
+        let prk = Salt::new(&HKDF_SHA256, &[1; 32]).extract(&secret::<32>(2));
         let mut okm = [0; 80];
         prk.fill(&[b"info"], &mut okm).unwrap();
         Prk::new(&HKDF_SHA256, &secret::<32>(3))

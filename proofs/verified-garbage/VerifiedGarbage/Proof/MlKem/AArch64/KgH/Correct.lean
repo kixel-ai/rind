@@ -220,7 +220,7 @@ theorem first_step {s₀ s : State} (hp : Pre P s₀) (hk : Stk128K P s₀) {p :
   unfold Impl.MlKem.AArch64.Kem16P.kgPairP
   rw [Kem16P.pairP_iff]
   refine WP.mono_syms (Kem16P.pairPCode_ok (sha3 := sha3) P SG (TP P) (a := 2 * p) (N₀ := 3 * p) (m := 3) (by omega_arith) hbo
-    (by decide) (by decide) (by decide) hoa hob pin hin rfl (by decide) (by decide) rfl
+    (by decide) (by decide) hoa hob pin hin rfl (by decide) rfl
     (by rw [H.b.acc]; split; exacts [Or.inr rfl, Or.inl rfl])) fun t ht sy => ?_
   have post := ht.outcome hk1 hk2
   simp only [Paired.seedBytes, H.b.rho] at post

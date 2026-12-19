@@ -6,8 +6,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The functions the DER translation, `Rind.Der.Funs`, leaves opaque: the
-encoding methods and encoded lengths of the `Type` impls it reaches, over the
-opaque encoder, and their `Debug` impls, which no decoding calls. `Rind.Core`
+encoding methods and encoded lengths of the `Type` impls it reaches, and their `Debug` impls, which no decoding calls. `Rind.Core`
 models the standard library the decoding calls. -/
 
 namespace rind.der
@@ -22,26 +21,24 @@ identity, as `is_zero_spec` proves of each target's translation of it. -/
 def low.ct.is_zero (x : Std.U64) : Result Std.U64 :=
   ok (if x.val = 0 then 1#u64 else 0#u64)
 
-/-- `Type::encode`'s default, `self.encode_with_tag(encoder, Self::TAG)`,
+/-- `Type::encode`'s default, `self.encode_with_tag(out, pos, Self::TAG)`,
 whose body `impl_def` unfolds to build each impl. -/
 @[trait_default]
 def high.asn1.Type.encode.default {Self : Type} (TypeInst : high.asn1.Type Self) (self : Self)
-    (encoder : high.asn1.Encoder) : Result ((core.result.Result Std.Usize high.asn1.Error) ×
-      high.asn1.Encoder × (high.asn1.Encoder → high.asn1.Encoder)) := do
+    (out : Slice Std.U8) (pos : Std.Usize) :
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8) := do
   let tag ← TypeInst.TAG
-  TypeInst.encode_with_tag self encoder tag
+  TypeInst.encode_with_tag self out pos tag
 
 /-- `EcdsaSigValue`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.EcdsaSigValue.Insts.RindHighAsn1Type.encode_with_tag :
-    high.asn1.pkix.EcdsaSigValue → high.asn1.Encoder → high.asn1.Tag →
-      Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-        (high.asn1.Encoder → high.asn1.Encoder))
+    high.asn1.pkix.EcdsaSigValue → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Integer`'s `Type::encode_with_tag`. -/
 opaque high.asn1.Integer.Insts.RindHighAsn1Type.encode_with_tag :
-    high.asn1.Integer → high.asn1.Encoder → high.asn1.Tag →
-      Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-        (high.asn1.Encoder → high.asn1.Encoder))
+    high.asn1.Integer → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Integer`'s derived `Debug`. -/
 opaque high.asn1.Integer.Insts.CoreFmtDebug.fmt :
@@ -66,9 +63,8 @@ opaque high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type.encoded_len
 /-- `RSAPublicKey`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.RSAPublicKey.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.RSAPublicKey → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.RSAPublicKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Integer`'s `Type::encoded_len`. -/
 opaque high.asn1.Integer.Insts.RindHighAsn1Type.encoded_len
@@ -87,9 +83,8 @@ opaque high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.encoded_len
 /-- `OneAsymmetricKey`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.OneAsymmetricKey.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.OneAsymmetricKey → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.OneAsymmetricKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `SetOf`'s `Type::encoded_len`. -/
 opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encoded_len
@@ -98,9 +93,8 @@ opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encoded_len
 /-- `SetOf`'s `Type::encode_with_tag`. -/
 opaque high.asn1.SetOf.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.SetOf → high.asn1.Encoder → high.asn1.Tag → Result
-    ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-    (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.SetOf → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `SetOf`'s derived `Debug`. -/
 opaque high.asn1.SetOf.Insts.CoreFmtDebug.fmt
@@ -115,9 +109,8 @@ opaque high.asn1.BitString.Insts.RindHighAsn1Type.encoded_len
 /-- `BitString`'s `Type::encode_with_tag`. -/
 opaque high.asn1.BitString.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.BitString → high.asn1.Encoder → high.asn1.Tag → Result
-    ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-    (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.BitString → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `BitString`'s derived `Debug`. -/
 opaque high.asn1.BitString.Insts.CoreFmtDebug.fmt
@@ -132,9 +125,8 @@ opaque high.asn1.OctetString.Insts.RindHighAsn1Type.encoded_len
 /-- `OctetString`'s `Type::encode_with_tag`. -/
 opaque high.asn1.OctetString.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.OctetString → high.asn1.Encoder → high.asn1.Tag → Result
-    ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-    (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.OctetString → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `OctetString`'s derived `Debug`. -/
 opaque high.asn1.OctetString.Insts.CoreFmtDebug.fmt
@@ -150,9 +142,8 @@ opaque high.asn1.Context.Insts.RindHighAsn1Type.encoded_len
 /-- `Context`'s `Type::encode_with_tag`. -/
 opaque high.asn1.Context.Insts.RindHighAsn1Type.encode_with_tag
   {T : Type} {ID : Std.U8} {EXPLICIT : Bool} (TypeInst : high.asn1.Type T) :
-  high.asn1.Context T ID EXPLICIT → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.Context T ID EXPLICIT → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Context`'s derived `Debug`. -/
 opaque high.asn1.Context.Insts.CoreFmtDebug.fmt
@@ -168,9 +159,8 @@ opaque high.asn1.pkix.AlgorithmIdentifier.Insts.RindHighAsn1Type.encoded_len
 /-- `AlgorithmIdentifier`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.AlgorithmIdentifier.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.AlgorithmIdentifier → high.asn1.Encoder → high.asn1.Tag
-    → Result ((core.result.Result Std.Usize high.asn1.Error) ×
-    high.asn1.Encoder × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.AlgorithmIdentifier → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `ObjectId`'s `Type::encoded_len`. -/
 opaque high.asn1.ObjectId.Insts.RindHighAsn1Type.encoded_len
@@ -179,9 +169,8 @@ opaque high.asn1.ObjectId.Insts.RindHighAsn1Type.encoded_len
 /-- `ObjectId`'s `Type::encode_with_tag`. -/
 opaque high.asn1.ObjectId.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.ObjectId → high.asn1.Encoder → high.asn1.Tag → Result
-    ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-    (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.ObjectId → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `ObjectId`'s derived `Debug`. -/
 opaque high.asn1.ObjectId.Insts.CoreFmtDebug.fmt
@@ -196,9 +185,8 @@ opaque core.option.Option.Insts.RindHighAsn1Type.encoded_len
 /-- `core::option::Option<T>`'s `Type::encode_with_tag`. -/
 opaque core.option.Option.Insts.RindHighAsn1Type.encode_with_tag
   {T : Type} (TypeInst : high.asn1.Type T) :
-  Option T → high.asn1.Encoder → high.asn1.Tag → Result
-    ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-    (high.asn1.Encoder → high.asn1.Encoder))
+  Option T → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Any`'s `Type::encoded_len`. -/
 opaque high.asn1.Any.Insts.RindHighAsn1Type.encoded_len
@@ -207,9 +195,8 @@ opaque high.asn1.Any.Insts.RindHighAsn1Type.encoded_len
 /-- `Any`'s `Type::encode_with_tag`. -/
 opaque high.asn1.Any.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.Any → high.asn1.Encoder → high.asn1.Tag → Result
-    ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-    (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.Any → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Null`'s `Type::encoded_len`. -/
 opaque high.asn1.Null.Insts.RindHighAsn1Type.encoded_len
@@ -218,9 +205,8 @@ opaque high.asn1.Null.Insts.RindHighAsn1Type.encoded_len
 /-- `Null`'s `Type::encode_with_tag`. -/
 opaque high.asn1.Null.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.Null → high.asn1.Encoder → high.asn1.Tag → Result
-    ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder ×
-    (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.Null → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Null`'s derived `Debug`. -/
 opaque high.asn1.Null.Insts.CoreFmtDebug.fmt
@@ -247,9 +233,8 @@ opaque high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.encoded_len
 /-- `Pkcs8Version`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.Pkcs8Version.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.Pkcs8Version → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.Pkcs8Version → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Pkcs8Version`'s derived `Debug`. -/
 opaque high.asn1.pkix.Pkcs8Version.Insts.CoreFmtDebug.fmt
@@ -270,9 +255,8 @@ opaque high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type.encoded_len
 /-- `EcPrivateKey`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.EcPrivateKey.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.EcPrivateKey → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.EcPrivateKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `EcPrivateKeyVer`'s `Type::encoded_len`. -/
 opaque high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type.encoded_len
@@ -281,9 +265,8 @@ opaque high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type.encoded_len
 /-- `EcPrivateKeyVer`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.EcPrivateKeyVer.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.EcPrivateKeyVer → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.EcPrivateKeyVer → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `EcPrivateKeyVer`'s derived `Debug`. -/
 opaque high.asn1.pkix.EcPrivateKeyVer.Insts.CoreFmtDebug.fmt
@@ -305,9 +288,8 @@ opaque high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type.encoded_len
 opaque
   high.asn1.pkix.SubjectPublicKeyInfo.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.SubjectPublicKeyInfo → high.asn1.Encoder → high.asn1.Tag
-    → Result ((core.result.Result Std.Usize high.asn1.Error) ×
-    high.asn1.Encoder × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.SubjectPublicKeyInfo → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `SubjectPublicKeyInfo`'s derived `Debug`. -/
 opaque high.asn1.pkix.SubjectPublicKeyInfo.Insts.CoreFmtDebug.fmt
@@ -322,9 +304,8 @@ opaque high.asn1.pkix.RSAPrivateKey.Insts.RindHighAsn1Type.encoded_len
 /-- `RSAPrivateKey`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.RSAPrivateKey.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.RSAPrivateKey → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.RSAPrivateKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `RSAPrivateKey`'s derived `Debug`. -/
 opaque high.asn1.pkix.RSAPrivateKey.Insts.CoreFmtDebug.fmt
@@ -339,9 +320,8 @@ opaque high.asn1.pkix.MlDsaSeedAndKey.Insts.RindHighAsn1Type.encoded_len
 /-- `MlDsaSeedAndKey`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.MlDsaSeedAndKey.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.MlDsaSeedAndKey → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.MlDsaSeedAndKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `MlDsaSeedAndKey`'s derived `Debug`. -/
 opaque high.asn1.pkix.MlDsaSeedAndKey.Insts.CoreFmtDebug.fmt
@@ -356,9 +336,8 @@ opaque high.asn1.pkix.MlDsaPrivateKey.Insts.RindHighAsn1Type.encoded_len
 /-- `MlDsaPrivateKey`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.MlDsaPrivateKey.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.MlDsaPrivateKey → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.MlDsaPrivateKey → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `MlDsaPrivateKey`'s derived `Debug`. -/
 opaque high.asn1.pkix.MlDsaPrivateKey.Insts.CoreFmtDebug.fmt
@@ -373,9 +352,8 @@ opaque high.asn1.pkix.Version.Insts.RindHighAsn1Type.encoded_len
 /-- `Version`'s `Type::encode_with_tag`. -/
 opaque high.asn1.pkix.Version.Insts.RindHighAsn1Type.encode_with_tag
   :
-  high.asn1.pkix.Version → high.asn1.Encoder → high.asn1.Tag →
-    Result ((core.result.Result Std.Usize high.asn1.Error) × high.asn1.Encoder
-    × (high.asn1.Encoder → high.asn1.Encoder))
+  high.asn1.pkix.Version → Slice Std.U8 → Std.Usize → high.asn1.Tag →
+    Result ((core.result.Result Std.Usize high.asn1.Error) × Slice Std.U8)
 
 /-- `Version`'s derived `Debug`. -/
 opaque high.asn1.pkix.Version.Insts.CoreFmtDebug.fmt

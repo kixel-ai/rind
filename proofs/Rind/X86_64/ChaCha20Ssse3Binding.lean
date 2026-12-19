@@ -1,17 +1,17 @@
 module
 public import Rind.AssemblyAxiom
-public import Rind.VgChaCha20Glue
-public import Rind.X86_64.ChaCha20Ssse3Proof
+public import Rind.Abi
+public import VerifiedGarbage.TCB.X86_64.Target
 public import Rind.X86_64.LinuxBuild
-public import Rind.X86_64.Symmetric.FunsExternal
+public import Rind.X86_64.ChaCha20.FunsExternal
+public import Rind.X86_64.ChaCha20Ssse3Layout
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64
 open rind.spec rind.x86_64.asm Rind.X86_64.ChaCha20Ssse3
-open VG.Spec.Poly1305 (bytesAt)
 
 namespace rind.x86_64.chacha20ssse3
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 /-- The two aliases of the mutable slice have distinct System V registers. -/
 def wrapperCall (token : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize)
@@ -46,16 +46,16 @@ def binding (dst src count keyReg ctrReg : Reg) (_token : low.x86_64.cpu.HaveSss
       literalAt s tables[0]! 0, literalAt s tables[0]! 2, literalAt s tables[0]! 4,
       literalAt s tables[1]! 4, literalAt s tables[1]! 6]
     frame := [(∃ w, Path .start .done s w ∧ Exec I (.block [.leaRsp (m .r9 0)]) w [] u ∧
-        VG.Frame [⟨addr .rsp - 328,320⟩,data] s.vg.mem w.vg.mem),
-      VG.Frame [⟨addr .rsp - 328,328⟩,data] s.vg.mem u.vg.mem,
+        abi.Outside [⟨addr .rsp - 328,320⟩,data] s.vg.mem w.vg.mem),
+      abi.Outside [⟨addr .rsp - 328,328⟩,data] s.vg.mem u.vg.mem,
       abiPreserved s.vg u.vg, u.vg.wr = s.vg.wr, u.vg.rd = s.vg.rd]
     reads := [⟨Nat,len s,n,buffer.length⟩,
       ⟨_,keyBytes s,(words a ++ words b).flatMap BitVec.toLEBytes,vg.wordBytes key.val⟩,
       ⟨_,counter s,dword c 0,counter_nonce.val[0]!.bv⟩,
       ⟨_,nonceBytes s,((words c).drop 1).flatMap BitVec.toLEBytes,vg.wordBytes (counter_nonce.val.drop 1)⟩,
-      ⟨_,bytesAt s.vg.mem (buf s) (len s),bytesAt s.vg.mem (addr dst) n,bvs buffer.val⟩,
-      ⟨_,bytesAt u.vg.mem (buf s) (len s),bytesAt u.vg.mem (addr dst) n,bvs r.val⟩]
-    premises := [LinuxBuild]
+      ⟨_,rind.memoryBytes s.vg.mem (buf s) (len s),rind.memoryBytes s.vg.mem (addr dst) n,bvs buffer.val⟩,
+      ⟨_,rind.memoryBytes u.vg.mem (buf s) (len s),rind.memoryBytes u.vg.mem (addr dst) n,bvs r.val⟩]
+    premises := [LinuxBuild, buffer.length < 2 ^ 63]
     pub := ([dst,src,count,keyReg,ctrReg,.rsp].map fun reg => ⟨_,addr reg⟩) ++
       [⟨_,s.vg.syms rotName⟩,⟨_,s.vg.syms zeroName⟩] }
 

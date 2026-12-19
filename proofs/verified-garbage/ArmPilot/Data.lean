@@ -145,9 +145,10 @@ theorem reverse_refines (d n : Reg) : Refines execute (.rev32 d n) ∧ Refines e
     rfl
 
 theorem wide_refines (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (hl : 16 * hw < sz.bits) :
-    Refines execute (.movk sz d imm hw) ∧ Refines execute (.movz sz d imm hw) := by
-  obtain ⟨k, z⟩ := wide_words sz d imm hw hl
-  refine ⟨k.refines rfl ?_, z.refines rfl ?_⟩
+    Refines execute (.movk sz d imm hw) ∧ Refines execute (.movz sz d imm hw) ∧
+    Refines execute (.movn sz d imm hw) := by
+  obtain ⟨k, z, n⟩ := wide_words sz d imm hw hl
+  refine ⟨k.refines rfl ?_, z.refines rfl ?_, n.refines rfl ?_⟩
   all_goals
     intro s a t h _ ok
     simp only [exec, ite_eq_left hl, Option.some.injEq] at ok
@@ -159,7 +160,10 @@ theorem wide_refines (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (hl : 16
     cases sz <;> simp only [Size.bits] at hl <;>
       have : hw = 0 ∨ hw = 1 ∨ hw = 2 ∨ hw = 3 := by omega
     all_goals rcases this with rfl | rfl | rfl | rfl <;> first | rfl | omega
-  · refine ⟨_, ?_, h.write sz d (imm.setWidth sz.bits <<< (16 * hw))⟩
+  all_goals first
+    | refine ⟨_, ?_, h.write sz d (imm.setWidth sz.bits <<< (16 * hw))⟩
+    | refine ⟨_, ?_, h.write sz d (~~~(imm.setWidth sz.bits <<< (16 * hw)))⟩
+  all_goals
     have clear (v : BitVec sz.bits) :
         (0#sz.bits &&& ~~~((0xffff : BitVec sz.bits) <<< (16 * hw))) ||| v = v := by simp
     rw [← clear (imm.setWidth sz.bits <<< (16 * hw))]
@@ -168,6 +172,15 @@ theorem wide_refines (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (hl : 16
     cases sz <;> simp only [Size.bits] at hl <;>
       have : hw = 0 ∨ hw = 1 ∨ hw = 2 ∨ hw = 3 := by omega
     all_goals rcases this with rfl | rfl | rfl | rfl <;> first | rfl | omega
+
+private theorem test_flags (s : State) (v : BitVec w) :
+    BitVec.ofBool v.msb ++ BitVec.ofBool (v == 0) ++ 0#2 =
+      flags { s with nf := v.msb, zf := decide (v = 0), c := false, vf := false } := by
+  have pack (n z : Bool) : BitVec.ofBool n ++ BitVec.ofBool z ++ 0#2 =
+        BitVec.ofBool n ++ BitVec.ofBool z ++ BitVec.ofBool false ++ BitVec.ofBool false := by
+      cases n <;> cases z <;> decide
+  rw [pack, show (v == 0) = decide (v = 0) by apply Bool.eq_iff_iff.mpr; simp]
+  rfl
 
 theorem tst_refines (sz : Size) (n m : Reg) : Refines execute (.tst sz n m) := by
   obtain ⟨_, _, _, _, _, _, words⟩ := arithmetic_words n n m n
@@ -183,11 +196,22 @@ theorem tst_refines (sz : Size) (n m : Reg) : Refines execute (.tst sz n m) := b
       execute_aarch64_instrs_integer_logical_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal,
       State.read, ← h.gpr]
     cases sz <;> rfl
-  · have pack (n z : Bool) : BitVec.ofBool n ++ BitVec.ofBool z ++ 0#2 =
-        BitVec.ofBool n ++ BitVec.ofBool z ++ BitVec.ofBool false ++ BitVec.ofBool false := by
-      cases n <;> cases z <;> decide
-    rw [pack, show (v == 0) = decide (v = 0) by apply Bool.eq_iff_iff.mpr; simp]
-    rfl
+  · exact test_flags s v
+
+theorem tstBit_refines (n : Reg) (bit : Fin 64) : RindRefines execute (.tstBit n bit) := by
+  apply (test_words n 0 bit).2.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  let v := s.vg.gpr n &&& (1#64 <<< bit.val)
+  refine ⟨_, ?_, liftResult h (set_flags h.toRelated _ _ (test_flags s.vg v))⟩
+  have mask : ∀ i : Fin 64,
+      ROR 1#64 ((BitVec.ofNat 6 ((64 - i.val) % 64)).toNat % 64) = 1#64 <<< i.val := by
+    decide +kernel
+  simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate,
+    execute_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks, X_read, X_set, normal,
+    v, ← h.gpr, ← mask bit]
+  rfl
 
 theorem reg_logic (op : LogicOp) (sz : Size) (d n m : Reg) : Refines execute (.logic op sz d n m) := by
   apply (logic_word op sz d n m).refines (by cases op <;> rfl)
@@ -205,6 +229,26 @@ private theorem sh_low (sh : Nat) (h : sh < 32) : (BitVec.ofNat 6 sh).extractLsb
   apply BitVec.eq_of_toNat_eq
   simp [Nat.shiftRight_eq_div_pow, BitVec.toNat_ofNat]
   omega
+
+theorem word_logic (d n m : Reg) (k : Fin 32) :
+    RindRefines execute (.bicW d n m) ∧ RindRefines execute (.eorLsrW d n m k) := by
+  obtain ⟨bic, eor, _⟩ := shifted_words d n m k 0
+  refine ⟨bic.refines rfl ?_, eor.refines rfl ?_⟩
+  all_goals
+    intro s a t h ok
+    simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+    subst t
+    refine ⟨_, ?_, liftResult h (h.write .w d _)⟩
+  · rw [← BitVec.shiftLeft_zero (s.vg.read .w m)]
+    simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
+      execute_aarch64_instrs_integer_logical_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal,
+      State.read, ← h.gpr]
+    rfl
+  · have lo : (BitVec.ofNat 6 k.val).toNat = k.val := Nat.mod_eq_of_lt (by omega)
+    simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
+      execute_aarch64_instrs_integer_logical_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal,
+      lo, sh_low _ k.isLt, State.read, ← h.gpr]
+    rfl
 
 private theorem extract_rotate {w} (v : BitVec w) (sh : Nat) (h : sh < w) :
     (v ++ v).extractLsb' sh w = v.rotateRight sh := by
@@ -271,5 +315,15 @@ theorem rind_logic (d n m : Reg) : RindRefines execute (.lsrv d n m) ∧
   · simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
       execute_aarch64_instrs_integer_logical_shiftedreg, reg_nat, X_set, normal]
     rfl
+
+theorem movZero_refines (d : Reg) : RindRefines execute (.movZero d) := by
+  apply (movZero_word d).refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, liftResult h (h.write .x d 0)⟩
+  simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
+    execute_aarch64_instrs_integer_logical_shiftedreg, reg_nat, X_set, normal]
+  rfl
 
 end ArmPilot

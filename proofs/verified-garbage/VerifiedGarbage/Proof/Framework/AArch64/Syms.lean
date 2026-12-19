@@ -25,11 +25,11 @@ namespace VG.AArch64
 
 theorem exec_syms {i : Instr} {s s' : State} (h : exec i s = some s') : s'.syms = s.syms := by
   cases i
-  case ldp =>
+  case ldp | ldpq =>
     obtain ⟨-, h⟩ := Option.ite_none_right_eq_some.mp h
     simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨_, -, _, -, rfl⟩ := h; rfl
-  case stp =>
+  case stp | stpq =>
     obtain ⟨-, h⟩ := Option.ite_none_right_eq_some.mp h
     simp only [Option.bind_eq_some_iff, State.store] at h
     obtain ⟨_, h₁, h₂⟩ := h
@@ -101,11 +101,11 @@ theorem exec_dit {i : Instr} {s s' : State} (hi : i.writesDit = false) (h : exec
     s'.dit = s.dit := by
   cases i
   case msrDitImm => cases hi
-  case ldp =>
+  case ldp | ldpq =>
     obtain ⟨-, h⟩ := Option.ite_none_right_eq_some.mp h
     simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
     obtain ⟨_, -, _, -, rfl⟩ := h; rfl
-  case stp =>
+  case stp | stpq =>
     obtain ⟨-, h⟩ := Option.ite_none_right_eq_some.mp h
     simp only [Option.bind_eq_some_iff, State.store] at h
     obtain ⟨_, h₁, h₂⟩ := h

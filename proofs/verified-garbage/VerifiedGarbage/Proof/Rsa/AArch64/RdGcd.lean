@@ -133,7 +133,7 @@ theorem gcd_ok [GcdLaw gcdB] {I : RpIn} {m₀ : Mem} {c : Bool} {s : State} (h :
       o₃.wv (rd_sep (by decide) (by omega_using []) (by omega_using [])) (by omega_using [hb32, s1]),
       o₂.wv (rd_sep (by decide) (by omega_using []) (by omega_using [])) (by omega_using [hb32, s1]),
       o₁.wv (rd_sep (by decide) (by omega_using []) (by omega_using [])) (by omega_using [hb32, s1]), one']
-  refine (WP.mono (GcdLaw.gcdW_ok g₄.ws (iU := nXn) (iV := nU) (iX₁ := gX₁) (iX₂ := gX₂) (iM := gM) (iT := gT)
+  refine (WP.mono (GcdLaw.gcdW_ok (gcdP := gcdB) g₄.ws (iU := nXn) (iV := nU) (iX₁ := gX₁) (iX₂ := gX₂) (iM := gM) (iT := gT)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) zX (by rw [uU, uM]) x1 x2) fun s₅ ⟨_, f₅, k₅, hinv⟩ => ?_)

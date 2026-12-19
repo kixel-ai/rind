@@ -1775,4 +1775,59 @@ mod tests {
             core::hint::black_box(signature);
         });
     }
+
+    // The portable backend's SLH-DSA on loongarch64, which valgrind has no
+    // port for, for `admin/ct-qemu`. A signature's FORS and hypertree
+    // indices come from the message's digest under the secret randomiser,
+    // and are public, as the signature carries them, but differ between
+    // runs whose secrets differ, so whole signing traces apart: this
+    // traces each step at fixed public indices instead. `SK.seed` and
+    // `SK.prf` come from the seed under a fixed `PK.seed`: the randomiser,
+    // the key pair's top tree, one FORS signature, and one XMSS layer, for
+    // a 128f set of each hash family, and the randomiser's HMAC-SHA-512 in
+    // the larger SHA-2 sets.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_slhdsa() {
+        use crate::low::ct_qemu;
+
+        fn check<P: Params>(trees: bool) {
+            let secret: [u8; 2 * MAX_N] = ct_qemu::bytes();
+            let (sk_seed, sk_prf) = (&secret[..P::N], &secret[MAX_N..MAX_N + P::N]);
+            let pk_seed = &[0x5a; MAX_N][..P::N];
+            let opt_rand = &[0x3c; MAX_N][..P::N];
+            ct_qemu::traced(|| prf_msg::<P>(sk_prf, opt_rand, b"prefix", b"message"));
+            if !trees {
+                return;
+            }
+            ct_qemu::traced(|| KeyPair::<P>::from_seeds(sk_seed, sk_prf, pk_seed));
+
+            let mut fors = vec![0u8; P::FORS_LEN];
+            let mut fors_addr = Address::new(FORS_TREE);
+            fors_addr.set_tree(3);
+            fors_addr.set_keypair(1);
+            ct_qemu::traced(|| {
+                let hasher = Hasher::<P>::new(pk_seed, sk_seed);
+                fors_sign::<P>(&hasher, &mut fors, &[0x96; 64], &fors_addr)
+            });
+
+            let mut xmss = vec![0u8; P::XMSS_LEN];
+            let mut root = [0x69; MAX_N];
+            let mut tree_addr = Address::new(TREE);
+            tree_addr.set_tree(3);
+            let mut wots_addr = Address::new(WOTS_HASH);
+            wots_addr.copy_subtree(&tree_addr);
+            wots_addr.set_keypair(1);
+            ct_qemu::traced(|| {
+                let hasher = Hasher::<P>::new(pk_seed, sk_seed);
+                merkle_sign::<P>(&hasher, &mut xmss, &mut root, &wots_addr, &tree_addr, 1);
+            });
+        }
+
+        check::<SlhDsaSha2_128f>(true);
+        check::<SlhDsaShake128f>(true);
+        check::<SlhDsaSha2_192f>(false);
+        check::<SlhDsaSha2_256f>(false);
+    }
 }

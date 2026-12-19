@@ -59,18 +59,20 @@ find the match again, since its alternatives hold the rest of the list.
 every later cell that holds the instruction. -/
 
 /-- What `restores` and `keepsLane` ask of an instruction: whether it is
-`umov r, v.d[l]` (64 bits), `ins v.d[l], r`, and the vector register it
-writes. -/
+`umov r, v.d[l]` (64 bits), `ins v.d[l], r`, and the vector registers it
+writes (two, `vd` and `vd2`, only for `ldpq`). -/
 structure LaneView where
   umov : Option (Reg × VReg × Nat)
   ins : Option (VReg × Nat × Reg)
   vd : Option VReg
+  vd2 : Option VReg := none
 
 /-- An instruction's `LaneView`. -/
 def laneViewFn : Instr → LaneView
-  | .umov .x r v l => ⟨some (r, v, l), none, none⟩
-  | .vop (.ins .d2 v l r) => ⟨none, some (v, l, r), some v⟩
-  | i => ⟨none, none, vdstOf i⟩
+  | .umov .x r v l => ⟨some (r, v, l), none, none, none⟩
+  | .vop (.ins .d2 v l r) => ⟨none, some (v, l, r), some v, none⟩
+  | .ldpq t1 t2 _ _ => ⟨none, none, some t1, some t2⟩
+  | i => ⟨none, none, vdstOf i, none⟩
 
 /-- `laneViewFn`, with its cases closed (`inline_match%`). -/
 def laneViewK : Instr → LaneView := inline_match% laneViewFn vdstOf VOp.dst
@@ -87,16 +89,17 @@ theorem laneViewK_eq (i : Instr) : laneViewK i = laneViewFn i := by
 def keepsLaneV (v : VReg) (l : Nat) (w : LaneView) : Bool :=
   match w.ins with
   | some (d, l', _) => d != v || l' != l
-  | none => w.vd.all (· != v)
+  | none => w.vd.all (· != v) && w.vd2.all (· != v)
 
 theorem keepsLaneV_eq (v : VReg) (l : Nat) (i : Instr) : keepsLaneV v l (laneViewK i) = keepsLane v l i := by
   rw [laneViewK_eq]
+  have b (x : Bool) : (x && true) = x := Bool.and_true x
   cases i with
   | vop op => cases op with
-    | ins a d k n => cases a <;> rfl
-    | _ => rfl
+    | ins a d k n => cases a <;> first | rfl | exact b _
+    | _ => exact b _
   | umov sz d n k => cases sz <;> rfl
-  | _ => rfl
+  | _ => first | rfl | exact b _
 
 /-- `restoresMid`, with `laneViewK`. -/
 def restoresMidK (r : Reg) (v : VReg) (l : Nat) : List Instr → Bool
@@ -427,5 +430,17 @@ theorem abiPreserved_ofK {c : Prog isa} {s s' : State} {t : List Leak} (he : Exe
     (hsv : ∀ r ∈ [Reg.x19, .x20, .x21, .x22, .x23, .x24, .x25, .x30], s'.gpr r = s.gpr r) :
     abiPreserved s s' :=
   abiPreserved_ofN he (abiK_callsKeep h) (abiK_untouched h) (abiK_keepsV h) hsv
+
+/-- A run that keeps the callee-saved registers preserves what the ABI asks. -/
+theorem abiPreserved_of_kept {c : Prog isa} {s s' : State} {t : List Leak} (he : Exec isa c s t s') (hv : c.allInstrs keepsV = true)
+    (hu : ∀ r ∈ untouched, s'.gpr r = s.gpr r) (hsv : ∀ r ∈ [Reg.x19, .x20, .x21, .x22, .x23, .x24, .x25, .x30], s'.gpr r = s.gpr r) : abiPreserved s s' := by
+  refine ⟨fun r hr => ?_, Exec.sp he, Exec.preservedV he hv⟩
+  by_cases h : r ∈ untouched
+  · exact hu r h
+  · exact hsv r (by revert h; revert r; decide)
+
+/-- Code that keeps `x26`–`x28`, as a check of its instructions shows. -/
+theorem keeps_of {c : Prog isa} (h : abiK c = true) {s s' : State} {t : List Leak} (he : Exec isa c s t s') : ∀ r ∈ untouched, s'.gpr r = s.gpr r :=
+  untouched_keepN he (abiK_callsKeep h) (abiK_untouched h)
 
 end VG.Proof.Ecdsa.AArch64

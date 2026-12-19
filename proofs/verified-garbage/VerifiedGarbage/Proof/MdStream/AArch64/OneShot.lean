@@ -1558,29 +1558,6 @@ theorem tail_ok {P : Params} (hF : Fits P) {H : Md P.B P.N P.L} (hd : Dims P) {D
 
 /-! ## The digest, zeroing the frame and restoring the registers -/
 
-/-- `n` pairs of zero doublewords at `p`, through the base register `b` and
-the zero register `z`: memory changes only there. -/
-theorem stps_ok {b z : Reg} {p : Addr} (n : Nat) {t : State} (hb : t.gpr b = p)
-    (hin : ∀ o, o + 8 ≤ 16 * n → InRegions t.wr (p + BitVec.ofNat 64 o) 8) (hn : 16 * n ≤ 512) :
-    WP isa (.block ((List.range n).map fun k => .stp z z b (16 * k))) t fun t' =>
-      t'.gpr = t.gpr ∧ t'.rd = t.rd ∧ t'.wr = t.wr ∧ t'.sp = t.sp ∧ Frame [⟨p, 16 * n⟩] t.mem t'.mem := by
-  induction n with
-  | zero => exact WP.block_nil ⟨rfl, rfl, rfl, rfl, Frame.refl _ _⟩
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, WP.block_append_iff]
-    refine WP.mono (ih (fun o ho => hin o (by omega_arith)) (by omega_arith)) fun t₁ ⟨g₁, rd₁, wr₁, sp₁, f₁⟩ => ?_
-    refine wp_stpB (by omega_arith) (by rw [g₁, hb]) (by rw [wr₁]; exact hin _ (by omega_arith))
-      (by rw [wr₁]; exact hin _ (by omega_arith)) fun t₂ m₂ => WP.block_nil ?_
-    have hc : ∀ o, o + 8 ≤ 16 * (n + 1) → (⟨p, 16 * (n + 1)⟩ : Region).Contains (p + BitVec.ofNat 64 o) (64 / 8) :=
-      fun o ho => Offset.contains_base _ ho (by omega_arith)
-    refine ⟨by rw [m₂.gpr, g₁], by rw [m₂.rd, rd₁], by rw [m₂.wr, wr₁], by rw [m₂.sp, sp₁], ?_⟩
-    rw [m₂.mem]
-    have f₁' : Frame [⟨p, 16 * (n + 1)⟩] t.mem t₁.mem := f₁.sub fun r hr => by
-      simp only [List.mem_singleton] at hr; subst hr
-      exact ⟨_, List.mem_singleton_self _, Region.sub_prefix (by omega_arith)⟩
-    exact (f₁'.writeW (List.mem_singleton_self _) _ (hc _ (by omega_arith))).writeW
-      (List.mem_singleton_self _) _ (hc _ (by omega_arith))
-
 theorem slot_rd {P : Params} (s : State) {t : State} (hwr : t.wr = fR P s :: s.wr) {j : Nat} (hj : j ≤ 56)
     (hlt : frameBytes P < 4096) :
     InRegions (t.rd ++ t.wr) (fb P s + BitVec.ofNat 64 (slO P) + BitVec.ofNat 64 j) 8 :=
@@ -1597,7 +1574,7 @@ theorem finish_ok {P : Params} (hF : Fits P) {H : Md P.B P.N P.L} (hd : Dims P) 
   have := hF.lt; have := sl_le P; have := sc_le P; have := st_le P; have := hd.B; have := hd.N
   have hDN := hs.le
   simp only [finish]
-  rw [WP.block_append_iff, WP.block_append_iff, WP.block_append_iff]
+  rw [WP.block_append_iff, WP.block_append_iff]
   refine wp_addSp (by omega_arith) fun t₁ u₁ => wp_mov fun t₂ u₂ => WP.block_nil ?_
   obtain h19 : t₂.gpr .x19 = fb P s := by rw [u₂.other _ (by decide), u₁.gpr, h.sp]; simp
   obtain h21 : t₂.gpr .x21 = out s := by rw [u₂.gpr, u₁.other _ (by decide), h.x26]
@@ -1609,35 +1586,23 @@ theorem finish_ok {P : Params} (hF : Fits P) {H : Md P.B P.N P.L} (hd : Dims P) 
     ⟨oR s D, by rw [wr₂, hp.wr]; simp, by rw [h21]; exact Region.contains_self _ _⟩
     (by rw [h19, h21]; exact hp.f_o.sub_left (h_sub s))) fun t₃ ⟨g₃, rd₃, wr₃, sp₃, m₃⟩ => ?_
   rw [h19, h21] at m₃
-  simp only [wipe, List.cons_append, List.nil_append]
-  refine wp_addSp (by omega_arith) fun t₄ u₄ => wp_movz fun t₅ u₅ => ?_
-  obtain h16 : t₅.gpr .x16 = fb P s := by rw [u₅.other _ (by decide), u₄.gpr, sp₃, u₂.sp, u₁.sp, h.sp]; simp
-  obtain wr₅ : t₅.wr = fR P s :: s.wr := by rw [u₅.wr, u₄.wr, wr₃, wr₂]
-  obtain hw16 : 16 * ((P.N + P.B + 15) / 16) = scO P := by simp only [scO]; omega_arith
-  refine WP.mono (stps_ok (b := .x16) (z := .x17) (p := fb P s) ((P.N + P.B + 15) / 16) h16
-      (fun o ho => ⟨fR P s, by rw [wr₅]; simp, Offset.contains_base _ (by omega_arith) (by omega_arith)⟩) (by omega_arith))
-    fun t₆ ⟨g₆, rd₆, wr₆, sp₆, f₆⟩ => ?_
-  -- What the digest and the wipe leave of `t`'s memory.
+  -- What the digest leaves of `t`'s memory.
   obtain hdl : ((H.digest (H.stateAt t₂.mem (fb P s))).take D).length = D := by
     rw [List.length_take, H.digest_length]; exact Nat.min_eq_left hDN
   obtain fo : Frame [oR s D] t.mem t₃.mem := by
     rw [m₃, u₂.mem, u₁.mem]
     exact writeBytes_frame _ _ _ (by
       rw [List.length_take, H.digest_length, Nat.min_eq_left hDN]; exact Region.contains_self _ _)
-  obtain fw : Frame [⟨fb P s, 16 * ((P.N + P.B + 15) / 16)⟩] t₃.mem t₆.mem := by rwa [u₅.mem, u₄.mem] at f₆
-  obtain hwsl : (slR P s).Disjoint ⟨fb P s, 16 * ((P.N + P.B + 15) / 16)⟩ := by
-    rw [hw16]; exact (Offset.base_disjoint (fb P s) (k := scO P) (e := slO P) (n := 64) (by have := sc_le P; omega_arith) (by omega_arith)).symm
-  obtain hsl : Slots P s t₆.mem := fun q hq => by
+  obtain hsl : Slots P s t₃.mem := fun q hq => by
     rw [← h.slots q hq]
     obtain hc := slot_contains (P := P) s (saves_le q hq)
-    rw [fw.readW hc (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; exact hwsl) (by decide)]
     exact fo.readW hc (fun r hr => by simp only [List.mem_singleton] at hr; subst hr
                                       exact hp.f_o.sub_left (sl_sub s)) (by decide)
   simp only [OneShot.restore]
   refine wp_addSp (by omega_arith) fun t₇ u₇ => ?_
   obtain h16₇ : t₇.gpr .x16 = fb P s + BitVec.ofNat 64 (slO P) := by
-    rw [u₇.gpr, sp₆, u₅.sp, u₄.sp, sp₃, u₂.sp, u₁.sp, h.sp]
-  obtain wr₇ : t₇.wr = fR P s :: s.wr := by rw [u₇.wr, wr₆, wr₅]
+    rw [u₇.gpr, sp₃, u₂.sp, u₁.sp, h.sp]
+  obtain wr₇ : t₇.wr = fR P s :: s.wr := by rw [u₇.wr, wr₃, wr₂]
   refine wp_ldpB (by decide) (by decide) h16₇ (slot_rd s wr₇ (by omega_arith) hF.lt) (slot_rd s wr₇ (by omega_arith) hF.lt)
     fun t₈ u₈ => ?_
   refine wp_ldpB (by decide) (by decide) (by rw [u₈.other _ (by decide) (by decide), h16₇])
@@ -1653,31 +1618,31 @@ theorem finish_ok {P : Params} (hF : Fits P) {H : Md P.B P.N P.L} (hd : Dims P) 
     (by rw [u₁₀.rd, u₁₀.wr, u₉.rd, u₉.wr, u₈.rd, u₈.wr]; exact slot_rd s wr₇ (by omega_arith) hF.lt)
     (by rw [u₁₀.rd, u₁₀.wr, u₉.rd, u₉.wr, u₈.rd, u₈.wr]; exact slot_rd s wr₇ (by omega_arith) hF.lt)
     fun t₁₁ u₁₁ => WP.block_nil ?_
-  obtain mem₁₁ : t₁₁.mem = t₆.mem := by rw [u₁₁.mem, u₁₀.mem, u₉.mem, u₈.mem, u₇.mem]
-  have sl : ∀ q ∈ saves, t₆.mem.readW (fb P s + BitVec.ofNat 64 (slO P) + BitVec.ofNat 64 q.2) 64 = s.gpr q.1 :=
+  obtain mem₁₁ : t₁₁.mem = t₃.mem := by rw [u₁₁.mem, u₁₀.mem, u₉.mem, u₈.mem, u₇.mem]
+  have sl : ∀ q ∈ saves, t₃.mem.readW (fb P s + BitVec.ofNat 64 (slO P) + BitVec.ofNat 64 q.2) 64 = s.gpr q.1 :=
     hsl
-  refine ⟨by rw [u₁₁.rd, u₁₀.rd, u₉.rd, u₈.rd, u₇.rd, rd₆, u₅.rd, u₄.rd, rd₃, rd₂],
+  refine ⟨by rw [u₁₁.rd, u₁₀.rd, u₉.rd, u₈.rd, u₇.rd, rd₃, rd₂],
     by rw [u₁₁.wr, u₁₀.wr, u₉.wr, u₈.wr, wr₇],
-    by rw [u₁₁.sp, u₁₀.sp, u₉.sp, u₈.sp, u₇.sp, sp₆, u₅.sp, u₄.sp, sp₃, u₂.sp, u₁.sp, h.sp], fun r hr => ?_, ?_⟩
+    by rw [u₁₁.sp, u₁₀.sp, u₉.sp, u₈.sp, u₇.sp, sp₃, u₂.sp, u₁.sp, h.sp], fun r hr => ?_, ?_⟩
   · simp only [preserved, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · rw [u₁₁.other _ (by decide) (by decide), u₁₀.other _ (by decide) (by decide),
         u₉.other _ (by decide) (by decide), u₈.gpr₁, u₇.mem, sl (.x19, 0) (by decide)]
     · rw [u₁₁.other _ (by decide) (by decide), u₁₀.other _ (by decide) (by decide),
-        u₉.other _ (by decide) (by decide), u₈.other _ (by decide) (by decide), u₇.other _ (by decide), g₆,
-        u₅.other _ (by decide), u₄.other _ (by decide), g₃ _ (by decide), u₂.other _ (by decide),
+        u₉.other _ (by decide) (by decide), u₈.other _ (by decide) (by decide), u₇.other _ (by decide),
+        g₃ _ (by decide), u₂.other _ (by decide),
         u₁.other _ (by decide), h.keep _ (by decide)]
     · rw [u₁₁.other _ (by decide) (by decide), u₁₀.other _ (by decide) (by decide),
         u₉.other _ (by decide) (by decide), u₈.gpr₂, u₇.mem, sl (.x21, 8) (by decide)]
     · rw [u₁₁.other _ (by decide) (by decide), u₁₀.other _ (by decide) (by decide),
         u₉.gpr₁, u₈.mem, u₇.mem, sl (.x22, 16) (by decide)]
     · rw [u₁₁.other _ (by decide) (by decide), u₁₀.other _ (by decide) (by decide),
-        u₉.other _ (by decide) (by decide), u₈.other _ (by decide) (by decide), u₇.other _ (by decide), g₆,
-        u₅.other _ (by decide), u₄.other _ (by decide), g₃ _ (by decide), u₂.other _ (by decide),
+        u₉.other _ (by decide) (by decide), u₈.other _ (by decide) (by decide), u₇.other _ (by decide),
+        g₃ _ (by decide), u₂.other _ (by decide),
         u₁.other _ (by decide), h.keep _ (by decide)]
     · rw [u₁₁.other _ (by decide) (by decide), u₁₀.other _ (by decide) (by decide),
-        u₉.other _ (by decide) (by decide), u₈.other _ (by decide) (by decide), u₇.other _ (by decide), g₆,
-        u₅.other _ (by decide), u₄.other _ (by decide), g₃ _ (by decide), u₂.other _ (by decide),
+        u₉.other _ (by decide) (by decide), u₈.other _ (by decide) (by decide), u₇.other _ (by decide),
+        g₃ _ (by decide), u₂.other _ (by decide),
         u₁.other _ (by decide), h.keep _ (by decide)]
     · rw [u₁₁.other _ (by decide) (by decide), u₁₀.other _ (by decide) (by decide),
         u₉.gpr₂, u₈.mem, u₇.mem, sl (.x25, 24) (by decide)]
@@ -1690,12 +1655,7 @@ theorem finish_ok {P : Params} (hF : Fits P) {H : Md P.B P.N P.L} (hd : Dims P) 
     obtain e := bytesAt_writeBytes t₂.mem (out s) 0 ((H.digest (H.stateAt t₂.mem (fb P s))).take D) (by omega_arith)
     rw [hdl, show out s + BitVec.ofNat 64 0 = out s by simp, Nat.zero_add,
       show bytesAt t₂.mem (out s) 0 = [] from rfl, List.nil_append] at e
-    obtain hout : bytesAt t₁₁.mem (out s) D = bytesAt t₃.mem (out s) D := by
-      rw [mem₁₁]
-      refine bytesAt_congr fun i hi => fw.bytes (R := oR s D) (fun r hr => by
-        simp only [List.mem_singleton] at hr; subst hr
-        exact (hp.f_o.sub_left (Region.sub_prefix (by omega_arith))).symm) (show D ≤ 2 ^ 64 by omega_arith) hi
-    rw [hout, m₃, e, hh hok, u₂.mem, u₁.mem]
+    rw [mem₁₁, m₃, e, hh hok, u₂.mem, u₁.mem]
 
 /-! ## The digest -/
 
@@ -1735,10 +1695,16 @@ theorem digest_keepsV {P : Params} {H : Md P.B P.N P.L} {D : Nat} (hs : ShapeD H
   obtain hst : ∀ (a b c : Reg) (n : Nat),
       (List.range n).all (VG.AArch64.keepsV ∘ fun k => Instr.stp a b c (16 * k)) = true :=
     fun _ _ _ _ => List.all_eq_true.mpr fun _ _ => rfl
+  obtain hk : ∀ r v k, (Impl.Mont.AArch64.movkNz r v k).all VG.AArch64.keepsV = true := fun r v k => by
+    unfold Impl.Mont.AArch64.movkNz; split <;> rfl
+  obtain hcst : ∀ r v, (Impl.Mont.AArch64.const64 r v).all VG.AArch64.keepsV = true := fun r v => by
+    unfold Impl.Mont.AArch64.const64
+    repeat' split
+    all_goals simp only [List.all_cons, List.all_append, List.all_nil, hk, VG.AArch64.keepsV, vdstOf, Bool.and_true]
   simp only [hb, hst, Code.allInstrs.eq_2, Code.allInstrs.eq_3, Code.allInstrs.eq_4, Code.allInstrs.eq_5,
     Code.allInstrs.eq_6, digest, body, setup, whole, tail, copyTail, copy16, copy1, zeroBuf,
     compressBuf, mark16, tail16, bytesTail, lenStore, Impl.Tbl.AArch64.const128,
-    Impl.Tbl.AArch64.const64, Impl.MdStream.AArch64.OneShot.compressWith, finish, wipe,
+    hcst, Impl.MdStream.AArch64.OneShot.compressWith, finish,
     OneShot.restore, mov, hi, h, hs.lenKeepsV, hs.outKeepsV, List.all_cons, List.all_append,
     List.all_nil, List.all_map, VG.AArch64.keepsV, vdstOf, VOp.dst, Bool.and_true]
 

@@ -9,12 +9,12 @@ Usage:
   admin/bench-report pair PREVIOUS NAMES [CARGO_ARGS...]
   admin/bench-report gate DIR [--previous DIR | --scheduled RUN_ID]
   admin/bench-report summary DIR
-  admin/bench-report names [--match REGEX] [CARGO_ARGS...]
+  admin/bench-report names [--package PACKAGE] [--match REGEX] [CARGO_ARGS...]
   admin/bench-report results METRICS
   admin/bench-report demote
 
 `collect` copies one commit to each host in turn, waits for room under
-`quest gate`, builds rind-bench there in the commit's Nix dev shell with
+`quest gate`, builds both benchmark packages there in the commit's Nix dev shell with
 its pinned toolchain, and times every operation in OPERATIONS for every
 library that offers it, then measures each library's build cost with
 admin/build-cost. On a host that CI runners and agent sessions share, it
@@ -55,7 +55,7 @@ Upload history.json alongside bench-results.json before running the gate.
 `summary` prints a Markdown table of a collection: rind's time per operation
 and host, against the fastest other library's.
 
-`names` prints the names of the rind-bench benchmarks CARGO_ARGS select, such
+`names` prints the names of the benchmarks CARGO_ARGS select, such
 as `--bench sha2`, a line each, using `swole list` and keeping those whose ID
 matches REGEX. `results` prints the IDs and times of a `swole bench --out`
 file as JSON. The weekly bench's native rows run both.
@@ -73,6 +73,7 @@ import collections
 import contextlib
 import ctypes
 import datetime
+import decimal
 import errno
 import fnmatch
 import functools
@@ -96,6 +97,11 @@ import tempfile
 import threading
 import time
 import tomllib
+
+_ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
+if _ADMIN_DIR not in sys.path:
+    sys.path.insert(0, _ADMIN_DIR)
+from lean_dependencies import read_summary, theorem_roots
 
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
 # destination where it isn't the name, and `note` describes the machine in the
@@ -195,6 +201,7 @@ TLS = {
     },
     "Signatures and certificates": {
         "Ed25519": ["ed25519-sign/{lib}", "ed25519-verify/{lib}"],
+        "Ed448": ["ed448-keygen/{lib}", "ed448-sign/{lib}", "ed448-verify/{lib}"],
         **{
             f"ECDSA P-{bits}": [f"p{bits}-ecdsa-{step}/{{lib}}" for step in ["sign", "verify", "verify-der"]]
             for bits in [256, 384, 521]
@@ -208,10 +215,10 @@ TLS = {
         "RSA key loading": ["rsa2048-load-spki/{lib}", "rsa2048-load-pkcs8/{lib}"],
     },
     "Post-quantum signatures": {
-        **{
-            f"ML-DSA-{level}": [f"mldsa{level}-{step}/{{lib}}" for step in ["keygen", "sign", "verify", "load-verify"]]
-            for level in [44, 65, 87]
-        },
+        "ML-DSA keygen & sign": [
+            f"mldsa{level}-{step}/{{lib}}" for level in [44, 65, 87] for step in ["keygen", "sign"]
+        ],
+        "ML-DSA load + verify": [f"mldsa{level}-load-verify/{{lib}}" for level in [44, 65, 87]],
         "SLH-DSA (draft)": [
             f"slhdsa-{variant}-{step}/{{lib}}"
             for variant in ["sha2-128s", "sha2-128f", "shake-128f"]
@@ -254,6 +261,10 @@ TLS = {
 
 # Benchmark IDs (see `bench_id`) with `{lib}` in the library's place.
 OTHER = {
+    "ML-DSA verify (cached key)": [f"mldsa{level}-verify/{{lib}}" for level in [44, 65, 87]],
+    "HMAC (reused key)": [
+        f"hmac-sha{bits}/{{lib}}/reused-key/{size}" for bits in [256, 384, 512] for size in ["64B", "1350B"]
+    ],
     "XChaCha20-Poly1305": [f"xchacha20poly1305/{{lib}}/{size}" for size in ["32B", "1350B", "16KB"]],
     "SHA-3": [f"sha3-{bits}/{{lib}}/{size}" for bits in [256, 512] for size in ["64B", "1350B", "16KB"]],
     "X-Wing": [f"xwing-{step}/{{lib}}" for step in ["keygen", "encaps", "decaps"]],
@@ -266,7 +277,11 @@ OTHER = {
         f"{DIT_PER_CALL}ed25519-verify/{{lib}}",
         f"{DIT_PER_CALL}p256-ecdsa-sign/{{lib}}",
         f"{DIT_PER_CALL}p256-ecdsa-verify/{{lib}}",
-        f"{DIT_PER_CALL}rustls-records/aes128-gcm/{{lib}}/64B",
+        *(
+            f"{DIT_PER_CALL}rustls-records/{suite}/{{lib}}/{size}"
+            for suite in ["aes128-gcm", "chacha20poly1305"] for size in ["64B", "1KB"]
+        ),
+        f"{DIT_PER_CALL}rustls-full-handshake-group/x25519/{{lib}}",
     ],
 }
 GROUPS = {**TLS, "Other algorithms": OTHER}
@@ -287,6 +302,7 @@ LIBRARIES = {
     "libcrux": "libcrux",
     "libcrux-kem": "libcrux",
     "libcrux-ml-kem": "libcrux",
+    "boringssl": "boringssl",
     "openssl": "openssl",
     "verified-garbage": "verified-garbage",
 }
@@ -345,6 +361,7 @@ CRATES = {
         "hpke-rs",
         "hpke-rs-libcrux",
     ],
+    "boringssl": ["boring-sys"],
     "openssl": ["openssl", "openssl-sys", "rustls-openssl"],
     "verified-garbage": ["verified-garbage"],
     "tls": ["rustls"],
@@ -366,7 +383,7 @@ def shown_path(path):
 
 
 def bench_id(name):
-    """The ID of a swole benchmark's name, as rind-bench/benches/common/mod.rs
+    """The ID of a swole benchmark's name, as rind-bench-common/src/lib.rs
     describes it: `rind-bench/benches/sha2.rs::sha256::rind[32B]` is
     `sha256/rind/32B`, the path after the file with `/` for `::` and `-` for
     `_`, then the argument."""
@@ -379,10 +396,13 @@ def bench_id(name):
     return f"{path}/{arg}" if arg else path
 
 
-def bench_names(swole_bin, env, args, match=None):
+BENCH_PACKAGES = {"rind-bench": ["--features", "__bench_openssl"], "rind-bench-boring": []}
+
+
+def bench_names(swole_bin, env, args, match=None, package="rind-bench"):
     """List the rind-bench benchmarks `args` selects whose ID `match` keeps."""
     out = subprocess.run(
-        [swole_bin, "list", "--", "-p", "rind-bench", *args],
+        [swole_bin, "list", "--", "-p", package, *args],
         env=env,
         check=True,
         stdout=subprocess.PIPE,
@@ -932,11 +952,11 @@ def os_name():
 
 
 def bench_versions(lock):
-    """Each package's version that rind-bench builds, from a Cargo.lock's
+    """Each package's version that either benchmark crate builds, from a Cargo.lock's
     text, with the commit of one from git, such as verified-garbage, whose
-    version never changes: the one rind-bench names, or every one it reaches.
+    version never changes: the one a benchmark crate names, or every one it reaches.
     A workspace crate's entry also lists its dev-dependencies, so the walk
-    passes through none but rind-bench."""
+    passes through none but the benchmark packages."""
     packages = tomllib.loads(lock)["package"]
     by_name = {}
     for p in packages:
@@ -955,8 +975,7 @@ def bench_versions(lock):
             return f"{p['version']} ({commit[1][:8]})"
         return p["version"]
 
-    (bench,) = by_name["rind-bench"]
-    direct = [resolve(d) for d in bench["dependencies"]]
+    direct = [resolve(d) for name in BENCH_PACKAGES for bench in by_name[name] for d in bench["dependencies"]]
     seen, stack, reached = set(), list(direct), {}
     while stack:
         p = stack.pop()
@@ -1041,22 +1060,20 @@ def run(args):
     if "graviola" in result["refused"]:
         env["RIND_BENCH_NO_GRAVIOLA"] = "1"
     # The report times and ranks only its own libraries.
-    bench_args = ["--features", "__bench_openssl"]
-    names = bench_names(
-        swole_bin,
-        env,
-        bench_args,
-        match=lambda i: operation_of(i)
-        and not (reserved and EVERY_CPU.match(i))
-        and not (args.match and not re.search(args.match, i)),
-    )
-    if not names:
+    def selected(i):
+        return operation_of(i) and not (reserved and EVERY_CPU.match(i)) and (not args.match or re.search(args.match, i))
+
+    directory = os.path.dirname(os.path.abspath(args.out))
+    runs = {}
+    for package, flags in BENCH_PACKAGES.items():
+        names = bench_names(swole_bin, env, flags, match=selected, package=package)
+        if names:
+            listed = os.path.join(directory, f"{package}.benchmarks")
+            with open(listed, "w") as f:
+                f.writelines(f"{n}\n" for n in names)
+            runs[package] = listed
+    if not runs:
         fail(f"{args.host}: no report row matches {args.match!r}")
-    # Beside the result, in this collection's own copy, since another may
-    # share the target directory.
-    listed = os.path.join(os.path.dirname(os.path.abspath(args.out)), "bench-report.benchmarks")
-    with open(listed, "w") as f:
-        f.writelines(f"{n}\n" for n in names)
 
     if reserved is None:
         try:
@@ -1065,14 +1082,24 @@ def run(args):
             finish("busy", reason=str(e))
             fail(f"{args.host}: {e}")
 
-    swole_args = ["bench", "--benchmarks", listed, "--out", None, "--", "-p", "rind-bench", *bench_args]
     lock = reserve_lock() if reserved else None
 
     def timed(cpus, out, launch):
         """Times the rows once with `launch(cmd)`, which returns the exit
         status and, on macOS, how many processes it moved, into the file
         `out`; returns the rows' results and the load during the run."""
-        cmd = [swole_bin, *(out if a is None else a for a in swole_args)]
+        # One launcher keeps both binaries under the same reservation and
+        # macOS demotion helper. A failed first run stops the pass.
+        commands = [
+            [swole_bin, "bench", "--benchmarks", listed, "--out", f"{out}.{package}.json",
+             "--", "-p", package, *BENCH_PACKAGES[package]]
+            for package, listed in runs.items()
+        ]
+        # run_reserved uses execve, which does not search PATH.
+        shell = shutil.which("sh", path=env["PATH"])
+        if not shell:
+            fail("sh not found on PATH")
+        cmd = [os.path.abspath(shell), "-ec", " && ".join(map(shlex.join, commands))]
         wall0 = time.monotonic()
         ticks0, cpus0 = cpu_times(), cpus and cpu_times(cpus)
         ours0 = children_seconds()
@@ -1105,15 +1132,16 @@ def run(args):
             if moved is not None:
                 load["background_processes"] = moved
         results = []
-        for t in swole_times(out):
-            op, lib = operation_of(t["id"])
-            results.append({"operation": op, "library": LIBRARIES[lib], **t})
+        for package in runs:
+            for t in swole_times(f"{out}.{package}.json"):
+                op, lib = operation_of(t["id"])
+                results.append({"operation": op, "library": LIBRARIES[lib], **t})
         order = {op: i for i, op in enumerate(OPERATIONS)}
         results.sort(key=lambda r: (order[r["operation"]], r["library"]))
         return {"load": load, "results": results}
 
     def times_file(i):
-        return os.path.join(os.path.dirname(listed), f"bench-report.times{i}.json")
+        return os.path.join(directory, f"bench-report.times{i}")
 
     if reserved is None:
         timings = [timed(None, times_file(0), lambda cmd: (subprocess.run(cmd, env=env, check=True).returncode, None))]
@@ -1134,7 +1162,8 @@ def run(args):
         "ok",
         finished=finished,
         # What timed the report's rows, less the files it read and wrote.
-        swole_args=[a for a in swole_args if a not in (listed, None, "--benchmarks", "--out")],
+        swole_args=["bench", "--", "-p", "rind-bench", *BENCH_PACKAGES["rind-bench"]],
+        **({"boringssl_args": ["bench", "--", "-p", "rind-bench-boring"]} if "rind-bench-boring" in runs else {}),
         load=load,
         results=results,
         # The efficiency cores' pass of a hybrid CPU, beside the performance
@@ -1346,6 +1375,7 @@ COLUMNS = {
     "rustcrypto": "RustCrypto + dalek",
     "graviola": "graviola",
     "libcrux": "libcrux",
+    "boringssl": "BoringSSL",
     "openssl": "OpenSSL",
 }
 
@@ -1383,6 +1413,9 @@ NAMES = {
     "p256-ecdh": "P-256 ECDH",
     "ed25519-sign": "Ed25519 sign",
     "ed25519-verify": "Ed25519 verify",
+    "ed448-keygen": "Ed448 key generation",
+    "ed448-sign": "Ed448 sign",
+    "ed448-verify": "Ed448 verify",
     "p256-ecdsa-sign": "P-256 ECDSA sign",
     "p256-ecdsa-verify": "P-256 ECDSA verify",
     "p256-ecdsa-verify-der": "P-256 ECDSA verify, DER signature",
@@ -1393,12 +1426,15 @@ NAMES = {
     "sha3-256": "SHA3-256",
     "sha3-512": "SHA3-512",
     "hmac-sha256": "HMAC-SHA256",
+    "hmac-sha256/reused-key": "HMAC-SHA256 (reused key)",
     "hkdf-sha256/extract-expand": "HKDF-SHA256 extract and expand",
     "hkdf-sha256/expand": "HKDF-SHA256 expand",
     "hmac-sha384": "HMAC-SHA384",
+    "hmac-sha384/reused-key": "HMAC-SHA384 (reused key)",
     "hkdf-sha384/extract-expand": "HKDF-SHA384 extract and expand",
     "hkdf-sha384/expand": "HKDF-SHA384 expand",
     "hmac-sha512": "HMAC-SHA512",
+    "hmac-sha512/reused-key": "HMAC-SHA512 (reused key)",
     "hkdf-sha512/extract-expand": "HKDF-SHA512 extract and expand",
     "hkdf-sha512/expand": "HKDF-SHA512 expand",
     "rsa2048-pkcs1-sha256-sign": "RSA-2048 PKCS#1 sign",
@@ -1421,15 +1457,15 @@ NAMES = {
     "xwing-decaps": "X-Wing decapsulate",
     "mldsa65-keygen": "ML-DSA-65 key generation",
     "mldsa65-sign": "ML-DSA-65 sign",
-    "mldsa65-verify": "ML-DSA-65 verify",
+    "mldsa65-verify": "ML-DSA-65 verify (cached key)",
     "mldsa65-load-verify": "ML-DSA-65 load and verify",
     "mldsa87-keygen": "ML-DSA-87 key generation",
     "mldsa87-sign": "ML-DSA-87 sign",
-    "mldsa87-verify": "ML-DSA-87 verify",
+    "mldsa87-verify": "ML-DSA-87 verify (cached key)",
     "mldsa87-load-verify": "ML-DSA-87 load and verify",
     "mldsa44-keygen": "ML-DSA-44 key generation",
     "mldsa44-sign": "ML-DSA-44 sign",
-    "mldsa44-verify": "ML-DSA-44 verify",
+    "mldsa44-verify": "ML-DSA-44 verify (cached key)",
     "mldsa44-load-verify": "ML-DSA-44 load and verify",
     "p384-ecdh": "P-384 ECDH",
     "p384-ecdsa-sign": "P-384 ECDSA sign",
@@ -1463,6 +1499,7 @@ BUILDS = {
     "graviola": "graviola",
     "libcrux": "libcrux",
     "verified-garbage": "verified-garbage",
+    "boringssl": "BoringSSL, vendored",
     "openssl": "OpenSSL, the system's, linked dynamically",
     "openssl-vendored": "OpenSSL, vendored",
     "rustls-rind": "rustls + rind-rustls",
@@ -1470,13 +1507,14 @@ BUILDS = {
     "rustls-ring": "rustls + ring",
 }
 
-# The libraries the README compares rind with, by library, each with the
+# The libraries the report compares rind with, by library, each with the
 # page a reader goes to.
 COMPARED = {
     "rind": "",
     "aws-lc-rs": "https://github.com/aws/aws-lc-rs",
     "ring": "https://github.com/briansmith/ring",
     "rustcrypto": "https://github.com/RustCrypto",
+    "boringssl": "https://boringssl.googlesource.com/boringssl/",
     "openssl": "https://github.com/sfackler/rust-openssl",
 }
 
@@ -1494,6 +1532,7 @@ ALGORITHMS = [
     ("X25519", r"x25519-"),
     ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
+    ("Ed448", r"ed448-"),
     ("P-256", r"p256-"),
     ("P-384", r"p384-"),
     ("P-521", r"p521-"),
@@ -1510,12 +1549,6 @@ ALGORITHMS = [
 # comparison leaves out: rind-bench times only some libraries through them,
 # or, setting DIT per call, rind alone.
 INTEGRATIONS = [r"rustls-", r"quic-header-protection/", re.escape(DIT_PER_CALL)]
-
-# Algorithms rind-bench times under a library's name through something other
-# than that library's API, by library and algorithm, with what it runs.
-OUTSIDE_API = {
-    ("aws-lc-rs", "XChaCha20-Poly1305"): "aws-lc has it, through aws-lc-sys",
-}
 
 # Why a library's column lacks an algorithm it has, by library and algorithm,
 # shown only while the results time none of its rows under that library.
@@ -1568,8 +1601,8 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, X448 and X-Wing, which neither of the others offers.
-BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
+# for Argon2id, SLH-DSA, Ed448, X448 and X-Wing, which aws-lc-rs and ring lack.
+BASELINES = ["aws-lc-rs", "boringssl", "ring", "rustcrypto"]
 
 # Keep research implementations in collections, local comparisons and
 # internal gap tracking. Exclude them from published rankings and the gate.
@@ -1595,6 +1628,7 @@ TIER_ROWS = [
     ("X25519", r"x25519-"),
     ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
+    ("Ed448", r"ed448-"),
     ("P-256 ECDH, ECDSA", r"p256-"),
     ("P-384 ECDH, ECDSA", r"p384-"),
     ("P-521 ECDH, ECDSA", r"p521-"),
@@ -1612,6 +1646,7 @@ TIER_ROWS = [
     ("SLH-DSA", r"slhdsa-"),
 ]
 
+RSA_PARSER = re.compile(r"rsa\d+-load-(spki|pkcs8)(?:/|$)")
 RSA_KEY_GENERATION = r"rsa\d+-key-generation"
 
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
@@ -1624,10 +1659,9 @@ UNRANKED = [
     ),
     (RSA_KEY_GENERATION, "RSA key generation: its time varies too much from run to run to rank"),
     (
-        r"rsa\d+-load-(spki|pkcs8)/",
-        "RSA SPKI and PKCS#8 key loading: only rind is timed, as no other library's load does its "
-        "work: aws-lc-rs and OpenSSL defer the Montgomery constants to the first use, ring and "
-        "RustCrypto check PKCS#8's CRT values differently, and OpenSSL's PKCS#8 decoding checks nothing",
+        RSA_PARSER.pattern,
+        "RSA SPKI and PKCS#8 key loading: rind prepares Montgomery constants during loading, "
+        "while BoringSSL can defer that work until first use",
     ),
     (
         r"jwt-[^/]+/\*/load$",
@@ -1703,7 +1737,7 @@ def host_os(host):
 # what it means in a few words, for tooltips and accessible labels.
 MARKS = {
     "full": ("✓", "fully proven"),
-    "assumed": ("?", "proven under an assumption"),
+    "assumed": ("?", "proven on unaudited foundations"),
     "partial": ("◐", "partly proven"),
 }
 
@@ -1723,12 +1757,14 @@ def mark_label(entry):
     return f"{glyph} {meaning}"
 
 
-def load_verified(path=VERIFIED):
+def load_verified(path=VERIFIED, *, check_inputs=False):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
     rows = [row_name(op) for op in OPERATIONS]
+    # The larger RSA signing sizes in rind-bench/benches/rsa_priv.rs run weekly.
+    rows.append("rsa4096-pkcs1-sha256-sign")
     # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs,
     # the SHA-1 and MD5 rows HASH_SIZES in rind-bench/benches/sha1.rs and
     # md5.rs, and the HMAC-SHA1 rows HASH_SIZES in rind-bench/benches/hmac.rs.
@@ -1743,8 +1779,14 @@ def load_verified(path=VERIFIED):
         for suffix in ["", "-open"]
         for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
     )
+    # The unranked sealers take PIECES in rind-bench/benches/aead_sealer.rs.
+    rows.extend(
+        f"{aead}-sealer/{size}"
+        for aead in ["aes128-gcm", "aes256-gcm", "chacha20poly1305"]
+        for size in ["16B", "64B", "256B", "1350B", "16KB"]
+    )
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems"}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{shown_path(path)}: entry {i}"
@@ -1807,6 +1849,21 @@ def load_verified(path=VERIFIED):
         dependencies.prepare()
     except graphlib.CycleError as error:
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
+    try:
+        reasons = read_summary(theorem_roots(entries), check_inputs=check_inputs)
+        tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        fail(f"{shown_path(path)}: {error}")
+    proof_url = f"https://github.com/{REPO}/blob/main/"
+    for i, e in enumerate(entries, 1):
+        if e["library"] == "rind" and e["link"].startswith(proof_url + "proofs/"):
+            source = e["link"].removeprefix(proof_url).partition("?")[0].partition("#")[0]
+            if source not in tracked or not os.path.isfile(os.path.join(ROOT, source)):
+                fail(f"{shown_path(path)}: entry {i}: untracked proof or missing source {source}")
+        if status_of(e) == "full":
+            for name in e.get("theorems", []):
+                if why := reasons[name]:
+                    fail(f"{shown_path(path)}: entry {i}: {name} reaches {why}, mark it assumed with a note")
     return entries
 
 
@@ -1965,10 +2022,21 @@ def site_places(entry, covered):
     ]
 
 
+def comparable(row, lib):
+    # Older results timed these through aws-lc-sys, outside the Rust API.
+    if lib == "aws-lc-rs" and row.startswith(("xchacha20poly1305/", "md5/")):
+        return False
+    # BoringSSL can defer Montgomery setup for all three RSA encodings.
+    # Keep the other libraries' existing PKCS#1 comparisons.
+    return not (lib == "boringssl" and re.match(r"rsa\d+-load(?:-spki|-pkcs8)?(?:/|$)", row))
+
+
 def times(host):
     """Each operation's time by library on a host, by row name."""
     out = {}
     for r in host["results"]:
+        if not comparable(r["operation"], r["library"]):
+            continue
         out.setdefault(row_name(r["operation"]), {})[r["library"]] = r["ns"]
     return out
 
@@ -1988,8 +2056,12 @@ def ranked_against(host_times, row):
 # run-to-run noise; a signature's noise alone outweighs it.
 DIT_COST_ROWS = [
     *(f"{aead}/{{lib}}/32B" for aead in ["aes128-gcm", "chacha20poly1305"]),
-    "rustls-records/aes128-gcm/{lib}/64B",
+    *(f"rustls-records/{suite}/{{lib}}/64B" for suite in ["aes128-gcm", "chacha20poly1305"]),
 ]
+
+
+def has_dit(host):
+    return host.get("rind_cpu", {}).get("cpuid", {}).get("dit") == 1
 
 
 def dit_cost(host):
@@ -1997,7 +2069,7 @@ def dit_cost(host):
     host that times both, as report lines. rind sets DIT only where the OS
     reports it, so elsewhere the two rows run the same code and differ only
     by noise."""
-    if not host.get("rind_cpu", {}).get("cpuid", {}).get("dit"):
+    if not has_dit(host):
         return []
     t = times(host)
     pairs = [(t.get(row_name(DIT_PER_CALL + op), {}), t.get(row_name(op), {})) for op in DIT_COST_ROWS]
@@ -2008,15 +2080,20 @@ def dit_cost(host):
     rows = "the row" if len(costs) == 1 else f"the {len(costs)} rows"
     return [
         f"Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, "
-        f"takes rind {spread} more a call than holding it, in {rows} timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.",
+        f"takes rind {spread} more a call than holding it, in {rows} timed both ways among 32 B AEAD calls and 64 B rustls records.",
         "",
     ]
+
+
+def tier_times(tier):
+    for key, libs in tier["benchmarks"].items():
+        yield key, {lib: ns for lib, ns in libs.items() if comparable(key, lib)}
 
 
 def tier_rows(tier, rivals):
     """rind's time over the fastest of `rivals`, per benchmark of a tier."""
     out = {}
-    for key, libs in tier["benchmarks"].items():
+    for key, libs in tier_times(tier):
         base = {lib: ns for lib, ns in libs.items() if lib in rivals}
         if "rind" in libs and base:
             best = min(base, key=base.get)
@@ -2225,7 +2302,7 @@ class Svg:
     def mark(self, x, y, size, fill, status, labelled=False):
         """A proof's mark drawn over a square of this fill, a shield: whole
         with a check for a full proof, whole with a question mark for one
-        under an assumption, and half filled for a partial one. It lets the
+        on unaudited assumptions, and half filled for a partial one. It lets the
         pointer through to the square's tooltip, which names the mark, so only
         the legend's, `labelled`, carry their meaning themselves."""
         ink = ink_on(fill)
@@ -2304,12 +2381,15 @@ TLS_ROWS = {row_name(op) for section, ops in SECTIONS if section in TLS for op i
 
 def measured_cases(hosts):
     """Keep full precision for the comparison, even when the displayed medians round to a tie."""
-    return [
-        (i, row, cells)
-        for i, host in enumerate(hosts)
-        for row, cells in times(host).items()
-        if row in FAMILY and "rind" in cells
-    ]
+    cases = []
+    for i, host in enumerate(hosts):
+        host_times = times(host)
+        for row, cells in host_times.items():
+            if row.startswith(DIT_PER_CALL) and not has_dit(host):
+                continue
+            if row in FAMILY and "rind" in cells:
+                cases.append((i, row, ranked_against(host_times, row)))
+    return cases
 
 
 def shared_tls(cases, libraries):
@@ -2319,7 +2399,10 @@ def shared_tls(cases, libraries):
 
 def relative_time(cases, library):
     """Time relative to rind, also rind's throughput relative to the library."""
-    return statistics.geometric_mean(c[library] / c["rind"] for _, _, c in cases)
+    ratios = collections.defaultdict(list)
+    for _, row, cells in cases:
+        ratios[FAMILY[row]].append(cells[library] / cells["rind"])
+    return statistics.geometric_mean(statistics.geometric_mean(group) for group in ratios.values())
 
 
 def columns(*hosts):
@@ -2483,8 +2566,10 @@ VERIFIED_RULE = (
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
     "and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the "
     "message hash a signature takes are left out, but not parsing a DER key container or decoding a DER "
-    "signature. A ? means such a proof rests on an assumption it states and no proof discharges, such as a "
-    "precondition of an imported theorem that no proof shows every call meets. A ◐ means a published proof "
+    "signature. A ? means such a proof is unaudited: it rests on unaudited foundations—such as ungrounded "
+    "LLM-generated instruction models, specifications, axioms, non-trivial hand-written Rust models, "
+    "externally unaudited proof dependencies, or a precondition no proof discharges. "
+    "A ◐ means a published proof "
     "covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or "
     "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
     "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage "
@@ -2533,13 +2618,18 @@ def host_table(host, verified, order):
     for op in filter(lambda op: applies(host, op), OPERATIONS):
         row = row_name(op)
         libs = host_times.get(row, {})
+        against = ranked_against(host_times, row)
+        winner = fastest(against) if len(against) > 1 else None
         cells = []
         for lib in libs_shown:
             if lib not in libs:
                 cells.append("-")
                 continue
             proof = proof_for(verified, lib, row, host)
-            cells.append(f"{human(libs[lib])}{f' {mark_of(proof)}' if proof else ''}")
+            time = human(libs[lib])
+            if lib == winner:
+                time = f"**{time}**"
+            cells.append(f"{time}{f' {mark_of(proof)}' if proof else ''}")
         lines.append(f"| {label(row)} | " + " | ".join(cells) + " |")
     return lines
 
@@ -2607,7 +2697,7 @@ def covers_every_cpu(entries, verified, arch):
 
 
 def comparison_table(hosts, verified):
-    """The README's table of rind against the libraries an adopter weighs it
+    """The report's table of rind against the libraries an adopter weighs it
     against, every cell drawn from the results, build costs, and verified
     code."""
     rows = [row_name(op) for op in OPERATIONS]
@@ -2618,9 +2708,6 @@ def comparison_table(hosts, verified):
             fail(f"{row} matches {len(names)} of the comparison's algorithms, not one")
         if len(names) == 1:
             algorithm[row] = names[0]
-    for (lib, name), why in OUTSIDE_API.items():
-        if lib not in COMPARED or name not in dict(ALGORITHMS):
-            fail(f"OUTSIDE_API names {lib} and {name}, which the comparison lacks")
     for (lib, name), why in UNTIMED.items():
         if lib not in COMPARED or name not in dict(ALGORITHMS):
             fail(f"UNTIMED names {lib} and {name}, which the comparison lacks")
@@ -2647,16 +2734,15 @@ def comparison_table(hosts, verified):
                 if b["name"] == lib:
                     tools.update(b["tools"])
                     built = True
-        notes = OUTSIDE_API | UNTIMED
         lacks = [
-            f"{name} ({notes[lib, name]})" if (lib, name) in notes else name
+            f"{name} ({UNTIMED[lib, name]})" if (lib, name) in UNTIMED else name
             for name in timed
-            if name not in offered[lib] or (lib, name) in OUTSIDE_API
+            if name not in offered[lib]
         ]
         # Each verified algorithm by architecture, marked when the CPU and OS
         # gates of one of its operations' proofs together leave out some of
         # that architecture's CPUs, or the proofs cover only some of its benchmarked ones,
-        # from its full proofs, or with a ? from those under an assumption
+        # from its full proofs, or with a ? from those on unaudited assumptions
         # where it has no full one. A partial proof verifies no algorithm.
         proven = {}
         for e in verified:
@@ -2688,7 +2774,6 @@ def comparison_table(hosts, verified):
             for arch in sorted(proven, key=lambda arch: (arch != "all", arch))
         ]
         name = COLUMNS[lib] if lib == "rind" else f"[{COLUMNS[lib]}]({link})"
-        # Absolute, since crates.io and docs.rs show the README too.
         benchmarks = f"https://github.com/{REPO}/blob/main/docs/benchmarks.md"
         lines.append(
             f"| {name} | [{(', '.join(sorted(tools)) or 'none') if built else UNMEASURED}]({benchmarks}#build-cost) "
@@ -2710,29 +2795,39 @@ def readme_with_comparison(lines, path=README):
     return head + start + "\n" + "\n".join(lines) + "\n" + end + tail
 
 
-def readme_benchmarks(data, hosts):
-    """Compare every family, then put all the raw times under each CPU."""
-    def row(host, op, title):
-        # Two times can tie after rounding. Use the winner the report ranked.
-        values = []
-        for lib, cell in zip(host["libraries"], host["times"][op], strict=True):
-            if not cell:
-                values.append("-")
-                continue
-            time = cell[0]
-            if host["fastest"].get(op) == lib:
-                time = f"**{time}**"
-            if (index := host["proofs"].get(op, {}).get(lib)) is not None:
-                time += " " + data["marks"][data["verified"][index]["status"]]["glyph"]
-            values.append(time)
-        return f"| {title} | " + " | ".join(values) + " |"
+HIGHLIGHTS = {
+    "AES-128-GCM", "AES-256-GCM", "ChaCha20-Poly1305", "X25519", "ECDH P-256",
+    "ML-KEM-768", "Ed25519", "ECDSA P-256", "RSA-PSS", "ML-DSA keygen & sign", "SHA-256",
+    "HPKE for ECH", "QUIC headers", "X25519MLKEM768",
+}
 
-    def cpu(host):
-        return re.sub(r"\((R|TM)\)| \d+-Core Processor$", "", host["cpu"])
+ML_DSA_CACHE = (
+    "ML-DSA load + verify includes loading a fresh public key. Cached verification reuses the same key. "
+    "On reuse, `rind::ml_dsa::PublicKey` lazily caches the expanded matrix Â and transformed public vector "
+    "(64 KiB or 65,536 B for ML-DSA-87)."
+)
 
+
+# Why Rind is faster, which the README says in place of the method. The
+# example's paths are rind/src/low/x86_64/aes_gcm.rs's: its short-record path,
+# and its AVX-512 and VAES-AVX2 kernels.
+README_WHY = (
+    "This is possible because formal proofs let LLMs hyper-optimize for specific architectures, "
+    "CPU features and input sizes. For example, AES-GCM runs different code for a 32-byte record "
+    "than for a 16 KB one, and on a Ryzen 9 than on an Intel Core Ultra."
+)
+
+
+def family_comparison(data, hosts, *, highlights=False):
+    """Use the same cases and proof marks for both views."""
     libs = columns(*hosts)
     cases = measured_cases(hosts)
     common = shared_tls(cases, libs)
+
+    def multiplier(ratio):
+        # 1.005 is just below the decimal halfway point as a float.
+        rounded = decimal.Decimal(str(ratio)).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP)
+        return f"{rounded:.2f}×"
 
     def score(lib, group):
         group = [case for case in group if lib in case[2]]
@@ -2750,7 +2845,7 @@ def readme_benchmarks(data, hosts):
             mark = " ?"
         elif statuses != {None}:
             mark = " ◐"
-        return f"{ratio:.2f}×{mark}"
+        return f"{multiplier(ratio)}{mark}"
 
     def scores(title, group):
         return f"| {title} | " + " | ".join(score(lib, group) for lib in libs) + " |"
@@ -2758,21 +2853,30 @@ def readme_benchmarks(data, hosts):
     lines = []
     if common:
         comparisons = []
-        for lib in ["aws-lc-rs", "openssl"]:
+        for lib in ["aws-lc-rs", "boringssl", "openssl"]:
             if lib in libs:
-                percent = round(100 * (relative_time(common, lib) - 1))
-                if percent:
-                    direction = "faster" if percent > 0 else "slower"
-                    comparisons.append(f"**{abs(percent)}% {direction} than {COLUMNS[lib]}**")
-                else:
+                ratio = relative_time(common, lib)
+                if 0.995 <= ratio < 1.005:
                     comparisons.append(f"within 1% of {COLUMNS[lib]}")
+                elif ratio < 0.995:
+                    comparisons.append(f"**{multiplier(1 / ratio)} slower than {COLUMNS[lib]}**")
+                else:
+                    comparisons.append(f"**{multiplier(ratio)} faster than {COLUMNS[lib]}**")
         if comparisons:
             count = len({i for i, _, _ in common})
+            families = len({FAMILY[row] for _, row, _ in common})
+            method = (
+                f"We take the geometric mean of throughput "
+                f"ratios within each TLS family, then give each family equal weight in the geometric mean across "
+                f"{families} {'families' if families != 1 else 'family'} ({len(common)} matched "
+                f"{'cases' if len(common) != 1 else 'case'} on {count} "
+                f"CPU{'s' if count != 1 else ''}). Only cases every library ran count toward the overall result."
+            )
             lines += [
                 f"Across TLS 1.3 primitives, Rind is {and_list(comparisons)}.",
                 "",
-                f"Geometric mean of throughput ratios across {len(common)} matched cases on {count} "
-                f"CPU{'s' if count != 1 else ''}. Only cases every library ran count toward the overall result.",
+                # The README says why Rind is faster instead, while it is.
+                README_WHY if highlights and all("faster" in c for c in comparisons) else method,
                 "",
             ]
     if cases:
@@ -2788,29 +2892,12 @@ def readme_benchmarks(data, hosts):
         for case in cases:
             by_family[FAMILY[case[1]]].append(case)
         for section, families in GROUPS.items():
-            if any(name in by_family for name in families):
+            names = [name for name in families if name in by_family and (not highlights or name in HIGHLIGHTS)]
+            if names and not highlights:
                 lines.append(f"| **{section}** |" + " |" * len(libs))
-                lines.extend(scores(name, by_family[name]) for name in families if name in by_family)
+            lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
-    lines += [
-        "✓ means fully proven, ? proven under an assumption, and ◐ partly proven.",
-        "",
-        "Expand a CPU for median times. **Bold** marks the fastest time. A dash means no measurement.",
-    ]
-    for h in data["hosts"]:
-        libs = h["libraries"]
-        lines.extend([
-            "",
-            "<details>",
-            f"<summary>{cpu(h)} · all operations</summary>",
-            "",
-            "| Operation | " + " | ".join(COLUMNS[lib] for lib in libs) + " |",
-            "|---|" + "---:|" * len(libs),
-            *(row(h, o["id"], o["label"]) for group in data["sections"]
-              for o in group["operations"] if o["id"] in h["times"]),
-            "",
-            "</details>",
-        ])
+    lines.append("✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
     return lines
 
 
@@ -2906,14 +2993,17 @@ def site_data(hosts, tiers, verified, gaps):
                 continue
             against = ranked_against(host_times, row)
             best = fastest(against)
-            out["times"][row] = cells(out["libraries"], libs, against[best])
+            # On DIT hosts show the same baseline rivals the per-call row ranks
+            # against. The verification grid still tracks actual harness rows.
+            compared = against if has_dit(h) else libs
+            out["times"][row] = cells(out["libraries"], compared, against[best])
             # One library alone has no rival, so no fastest.
             if len(against) > 1:
                 out["fastest"][row] = best
             proofs = {
                 lib: proof_index[id(p)]
-                for lib in libs
-                if (p := proof_for(verified, lib, row, h)) is not None
+                for lib in compared
+                if (p := proof_for(verified, lib, row if lib == "rind" else row.removeprefix(DIT_PER_CALL), h)) is not None
             }
             if proofs:
                 out["proofs"][row] = proofs
@@ -2973,7 +3063,7 @@ def site_data(hosts, tiers, verified, gaps):
             "fastest": {},
             "gaps": {},
         }
-        for key, libs in t["benchmarks"].items():
+        for key, libs in tier_times(t):
             rivals = {lib: ns for lib, ns in libs.items() if lib in out["rivals"]}
             if not rivals:
                 continue
@@ -3089,8 +3179,23 @@ def methodology(hosts, shown):
             else []
         ),
         "",
+        'The workspace sets `lto = "thin"` in `[profile.bench]` to reflect Rust release builds that use '
+        "ThinLTO. This lets the compiler inline pure Rust code across crate boundaries. Calls to separately "
+        "compiled C libraries cannot be inlined across the FFI boundary in these builds.",
+        "",
+        "RSA loading measures each library’s parser. Rind prepares Montgomery constants during loading, "
+        "while BoringSSL can defer that work until the first operation. Its PKCS#1, PKCS#8 and SPKI "
+        "load times stay in the raw results and are excluded from comparisons.",
+        "",
+        ML_DSA_CACHE,
+        "",
+        "The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. "
+        "Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message "
+        "`03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty "
+        "context. Each library loads its key before timing and verifies the same RFC signature.",
+        "",
         "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
-        "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. "
+        "(`Dit` in `rind-bench-common/src/lib.rs`) except in rows marked *without a DIT guard*. "
         "Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch "
         "instead of once per call. Elsewhere, including on x86_64, the guard does nothing. "
         "No other library sets DIT.",
@@ -3098,17 +3203,20 @@ def methodology(hosts, shown):
         "To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here "
         "AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, "
         "and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its "
-        "post-quantum rows.",
+        "post-quantum rows. On Unix, BoringSSL builds separately to keep its C symbols apart from OpenSSL. "
+        "It needs C and C++ compilers, CMake, make and libclang. The pinned bindings expose ML-KEM-768 "
+        "and ML-KEM-1024 and all three ML-DSA sets, but omit SLH-DSA. BoringSSL has no rustls rows.",
         "",
         "```sh",
         f"rustup toolchain install {toolchain}",
         f"cargo install --locked --git https://github.com/kixel-ai/swole --rev {pinned_swole()} cargo-swole",
         f"RUSTUP_TOOLCHAIN={toolchain} swole bench -- -p rind-bench --features __bench_openssl --bench aes_gcm",
+        f"RUSTUP_TOOLCHAIN={toolchain} swole bench -- -p rind-bench-boring --bench aes_gcm",
         "```",
         "",
         "### Versions",
         "",
-        "The versions of each library's crates that `rind-bench` built, from `Cargo.lock` at each host's "
+        "The versions of each library's crates that the benchmark packages built, from `Cargo.lock` at each host's "
         "measured commit, and the OpenSSL each host linked. A version some hosts did not build names the hosts that did.",
         "",
         "| Library | Crate | Version |",
@@ -3212,14 +3320,27 @@ def report(hosts, tiers, verified, gaps):
         "and the host times no every-logical-CPU rows and no builds.",
         "",
     ]
+    data = site_data(hosts, tiers, verified, gaps)
+    measured_hosts = [hosts[n] for n in shown]
     if shown:
         md += methodology(hosts, shown)
     if shown:
         md += [
+            "## Comparison by family",
+            "",
+            *family_comparison(data, measured_hosts),
+            "",
+            "### Build tools, algorithms and proof coverage",
+            "",
+            *comparison_table(hosts, verified),
+            "",
             "## Speed",
             "",
+            "The host tables show median times. **Bold** marks the fastest before rounding.",
+            "",
             "Libraries measured with rustls come first. Within each group, libraries with timings for more TLS 1.3 "
-            "families come first. Ties go to the lower geometric mean time on TLS cases all libraries share. "
+            "families come first. Ties go to the lower geometric mean of time relative to rind on shared TLS cases, "
+            "first within each family and then across families with equal weight. "
             "Each case pairs the same operation, message size and CPU. Each cell holds a square per host, colored "
             "by that library's time over the fastest library's on the same host, as the legend shows. A shield in "
             "a square marks a proof: whole with a check where it covers all the code (✓), with a question mark "
@@ -3336,9 +3457,9 @@ def report(hosts, tiers, verified, gaps):
             "backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no "
             "such build.",
             "",
-            "Each cell divides rind’s time by the lowest time among aws-lc-rs, ring and RustCrypto for that "
-            "benchmark. Ring sits out tiers that deny a CPU feature. RustCrypto runs on x86_64, aarch64 and "
-            "armv7 for algorithms the other two lack. A blank means the tier has no comparable result.",
+            "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
+            "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
+            "armv7 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.",
             "",
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
@@ -3374,17 +3495,18 @@ def report(hosts, tiers, verified, gaps):
         "",
         "## Verified code",
         "",
-        f"{VERIFIED_RULE} [Browse proof coverage and assumptions by CPU](https://rind.kixel.me/verified).",
+        f"{VERIFIED_RULE} [Browse Rind’s coverage](https://rind.kixel.me/verified) or "
+        "[read Rind’s foundations](https://rind.kixel.me/foundations).",
         "",
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",
     ]
-    for i, e in enumerate(verified, 1):
+    # The coverage page lists only Rind's proofs, numbered in this order.
+    rind = itertools.count(1)
+    for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
-        md.append(
-            f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} "
-            f"| [Source]({e['link']}) · [Coverage](https://rind.kixel.me/verified#proof-{i}) |"
-        )
+        coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
+        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
     md += [
         "",
         "## Updating this report",
@@ -3403,18 +3525,8 @@ def report(hosts, tiers, verified, gaps):
     ]
     files = {os.path.join(REPORT_DIR, k): v for k, v in files.items()}
     files[REPORT] = "\n".join(md)
-    data = site_data(hosts, tiers, verified, gaps)
     files[SITE_DATA] = json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
-    files[README] = readme_with_comparison([
-        *readme_benchmarks(data, [hosts[n] for n in shown]),
-        "",
-        "<details>",
-        "<summary>Compare build tools, algorithms and proof coverage</summary>",
-        "",
-        *comparison_table(hosts, verified),
-        "",
-        "</details>",
-    ])
+    files[README] = readme_with_comparison(family_comparison(data, measured_hosts, highlights=True))
     return files
 
 
@@ -3463,6 +3575,8 @@ def with_main(host):
 
 
 def render(args):
+    strict_lean = getattr(args, "strict_lean", False) is True or bool(args.collection)
+    verified = load_verified(check_inputs=strict_lean)
     if args.collection:
         import_hosts(args.collection)
     hosts = load_hosts(DATA_DIR)
@@ -3471,7 +3585,6 @@ def render(args):
     if os.path.exists(tiers_path):
         with open(tiers_path, encoding="utf-8") as f:
             tiers = json.load(f)
-    verified = load_verified()
     # Windows also matches `*.SVG`, which render never writes, so must not delete.
     generated = sorted(p for p in glob.glob(os.path.join(REPORT_DIR, "*.svg")) if p.endswith(".svg"))
     if os.path.exists(REPORT):
@@ -3685,7 +3798,7 @@ def gate(args):
         {
             f"{key} on {tier_column(t)}"
             for t in tiers["tiers"]
-            for key, libs in t["benchmarks"].items()
+            for key, libs in tier_times(t)
             if tier_row(key) and not set(libs) & set(BASELINES + TIMED)
         }
     )
@@ -3777,7 +3890,7 @@ def weekly(args):
 
 def names(args):
     match = re.compile(args.match).search if args.match else None
-    for name in bench_names("swole", os.environ, args.cargo_args, match=match):
+    for name in bench_names("swole", os.environ, args.cargo_args, match=match, package=args.package):
         print(name)
 
 
@@ -3804,6 +3917,11 @@ def main():
     p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
     p.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
+    p.add_argument(
+        "--strict-lean",
+        action="store_true",
+        help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
+    )
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")
@@ -3828,6 +3946,7 @@ def main():
     p.set_defaults(func=gate)
 
     p = sub.add_parser("names", help="list the benchmarks cargo bench arguments select")
+    p.add_argument("--package", choices=BENCH_PACKAGES, default="rind-bench")
     p.add_argument("--match", metavar="REGEX", help="keep only the benchmarks whose ID this matches")
     p.set_defaults(func=names)
 

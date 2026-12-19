@@ -105,6 +105,7 @@ portable models from this file by renaming the target.
 -/
 
 namespace rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.chacha20
 
 /-- `quic::Algorithm`. -/
 structure aead.quic.Algorithm where

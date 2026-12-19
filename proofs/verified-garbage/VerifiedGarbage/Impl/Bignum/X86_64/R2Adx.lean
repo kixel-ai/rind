@@ -78,8 +78,8 @@ def tiles : Prog isa :=
 
 /-- `q̂` into `rdx`, `mc` (the accumulator) into `rsi`, and no carries. -/
 def mulHead : List Instr :=
-  [.mov .rdx (.reg .rcx), .mov .rsi (.mem (hdr (sArr aAcc))), .mov32 .r8 (.imm 0), .mov32 .r9 (.imm 0),
-    .mov32 .r14 (.imm 0), .mov32 .r15 (.imm 0)]
+  [.mov .rdx (.reg .rcx), .mov .rsi (.mem (hdr (sArr aAcc))), .alu32 .xor .r8 (.reg .r8), .alu32 .xor .r9 (.reg .r9),
+    .alu32 .xor .r14 (.reg .r14), .alu32 .xor .r15 (.reg .r15)]
 
 /-- `t[w] = x[w - 1] + hi + CF - q̂`. -/
 def mulTop : List Instr :=
@@ -161,7 +161,7 @@ def recipN : Prog isa := seqs [.block recipGuess, .loop (.block recipDown) .ne, 
 /-- `x := R - m`, `mc := x`, `v`, and `w` steps. -/
 def fast : Prog isa := seqs [
   .block [.mov .rbx (.mem (hdr (sArr aR2))), .mov .r10 (.mem (hdr (sArr aN))), .mov .r12 (.mem (hdr sW)),
-    .mov .r8 (.mem (hdr (sArr aTmp))), .mov32 .rbp (.imm 0)],
+    .mov .r8 (.mem (hdr (sArr aTmp))), .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 negBody,
   .block [.mov .r8 (.reg .rbx), .mov .rbx (.mem (hdr (sArr aAcc)))],
   copyBack,

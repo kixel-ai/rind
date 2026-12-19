@@ -13,10 +13,10 @@ public import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.P256Bounds
 /-! # The forwarded field programs of P-256 verification on AArch64, as its code spells them
 
 The verifications inline their forwarded field programs
-(`VerifyArithmetic.program`, `VerifyDouble.double`), so the kernel, checking a
+(`VerifyArithmetic.program`), so the kernel, checking a
 verification's literal, would run the forwarding pass (`Forward.optimize`) on
 each of them again: most of that check. Their literals exist
-(`Forward/Arithmetic*.lean`, `Forward/P256Bounds.lean`, checked with the
+(`Forward/Arithmetic*.lean`, checked with the
 pass's twin for the kernel), but for the programs as the proofs name them
 (`Arithmetic.optimized k`), which the code does not mention. Here each has a
 literal under the term the verification's code unfolds to, which
@@ -76,18 +76,5 @@ theorem doubleRR.lit_eq :
     optimize (fprog P256Joint.cfg.K.M
       (dblJMul P256Joint.cfg.K.S P256Joint.cfg.K.R P256Joint.cfg.K.R)) = doubleRR.lit :=
   ArithmeticRR.rightCode.lit_eq
-
-noncomputable abbrev doubleRD.lit := P256Bounds.rightRD.lit
-theorem doubleRD.lit_eq :
-    optimize (fprog P256Joint.cfg.K.M
-      (dblJMul P256Joint.cfg.K.S P256Joint.cfg.K.R P256Joint.cfg.K.D)) = doubleRD.lit :=
-  P256Bounds.rightRD.lit_eq
-
-/-- `doubleRD`, as the verification with allocated registers spells it. -/
-noncomputable abbrev allocatedDoubleRD.lit := P256Bounds.rightRD.lit
-theorem allocatedDoubleRD.lit_eq :
-    optimize (fprog P256Allocated.K.M
-      (dblJMul P256Allocated.K.S P256Allocated.K.R P256Allocated.K.D)) = allocatedDoubleRD.lit :=
-  P256Bounds.rightRD.lit_eq
 
 end VG.Proof.Ecdsa.Verify.AArch64.ForwardLit

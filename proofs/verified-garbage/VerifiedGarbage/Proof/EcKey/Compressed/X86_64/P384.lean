@@ -16,6 +16,10 @@ import VerifiedGarbage.Proof.Framework.LitShare
 import VerifiedGarbage.Proof.Framework.X86_64.Lit
 import VerifiedGarbage.Proof.Weierstrass.X86_64.CallVerified
 import VerifiedGarbage.Proof.Framework.X86_64.CallInlineSig
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+meta import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+import VerifiedGarbage.Proof.Framework.KernelRfl
+meta import VerifiedGarbage.Proof.Framework.KernelRfl
 meta import VerifiedGarbage.Proof.Framework.LitShare
 meta import VerifiedGarbage.Proof.Framework.X86_64.Lit
 meta import VerifiedGarbage.Impl.EcKey.Compressed.X86_64
@@ -45,7 +49,17 @@ abbrev code (adx : Bool) : Prog isa := Impl.EcKey.Compressed.X86_64.compress (In
 materialize_shared baseline := code false
 materialize_shared accelerated := code true
 
-theorem inlineOk (adx : Bool) : (code adx).InlineOk = true := by
+/-- Calls two deep: the check of the point, and its products. -/
+theorem inlineOk (adx : Bool) : (code adx).InlineOkN 2 = true := by
+  cases adx <;> lit_decide
+
+/-- The code with every call inlined, the products' within the check too, is
+the code with the check's products written out, its calls inlined. -/
+theorem inlineAll (adx : Bool) :
+    (code adx).inlineAll = (Impl.EcKey.Compressed.X86_64.compress (Inverse.cfg adx) true).inline := by
+  cases adx <;> kernel_rfl
+
+theorem inlineOkF (adx : Bool) : (Impl.EcKey.Compressed.X86_64.compress (Inverse.cfg adx) true).InlineOk = true := by
   cases adx <;> lit_decide
 
 theorem hmx (adx : Bool) : (code adx).allInstrs (fun i => !loadsMxcsr i) = true := by
@@ -67,40 +81,44 @@ theorem ct (adx : Bool) : ConstantTime isa (compressContract Spec.P384.curve).pr
        exact hsp)
     | taint_decide
 
-theorem sat : ∃ s, (Spec.EcKey.P384.inst.compressPublicKeyContract abi 8).pre s := by
+theorem sat : ∃ s, (Spec.EcKey.P384.inst.compressPublicKeyContract abi 16).pre s := by
   sig_implies_sat [Spec.EcKey.P384.inst, Spec.EcKey.Instance.compressPublicKeyContract,
     Spec.EcKey.Instance.compressPublicKeySig, Spec.P384.curve, Spec.EcKey.scratchWords,
     abi, argRegs, satState] [satState] using (satState Spec.P384.curve.len)
 
 theorem verified (hI : InvSounds) (adx : Bool) :
-    Verified target (code adx) (Spec.EcKey.P384.inst.compressPublicKeyContract abi 8) := by
-  have hc := (Inverse.cfg_ok hI adx).toBaseCfgOk
-  refine Verified.of_inline_ct (inlineOk adx)
-    (by simpa only [Inverse.cfg_C] using (compress_correct (Inverse.cfg adx) hc (inlineOk adx) (hmx adx))) (ct adx)
-    (compress_implies Spec.EcKey.P384.inst sat) (fun _ hs => Sig.clear_of_pre hs) ?_
+    Verified target (code adx) (Spec.EcKey.P384.inst.compressPublicKeyContract abi 16) := by
+  obtain hc := Inverse.cfg_ok hI adx
+  obtain hmF : (Impl.EcKey.Compressed.X86_64.compress (Inverse.cfg adx) true).allInstrs (fun i => !loadsMxcsr i) = true := by
+    rw [← Code.allInstrs_inline, ← inlineAll]
+    exact Code.allInstrs_inlineAll (hmx adx)
+  refine Verified.of_inlineAll_ct (inlineOk adx) (by decide)
+    (by rw [inlineAll]; simpa only [Inverse.cfg_C] using (compress_correct (Inverse.cfg adx) hc.toBaseCfgOk (inlineOkF adx) hmF
+      (by simp only [Proof.Ecdh.X86_64.CheckInl, Bool.or_true, Bool.true_or])))
+    (ct adx) (compress_implies Spec.EcKey.P384.inst sat) (fun _ hs => Sig.clearN_of_pre (d := 1) hs) ?_
   intro s b hv u hs hp
   exact compress_post_patch _ s b hv u (compress_implies _ sat |>.pre s hs)
-    (Sig.clear_of_pre hs) hp
+    (Sig.clearN_of_pre (d := 1) hs) hp
 
 /-! ## Without secret residue -/
 
 theorem codeSp (adx : Bool) : (code adx).all (fun i => !VG.X86_64.isa.writesSp i) = true := by
   cases adx <;> sp_safe
 
-/-- `vg_ec_p384_compress_public_key`, or its `_adx` variant, as emitted (`Impl.EcKey.Compressed.X86_64.Fn.compress`), its cleanup
+/-- `vg_ec_p384_compress_public_key`, or its `_adx` variant, as emitted (`Impl.EcKey.Compressed.X86_64.Fn.compressF`), its cleanup
 included, meets its contract in constant time and returns without secret residue. -/
 theorem scrubbed (hI : InvSounds) (adx : Bool) :
-    VerifiedScrubbed target (Impl.EcKey.Compressed.X86_64.Fn.compress (Inverse.cfg adx))
-      (Spec.EcKey.P384.inst.compressPublicKeyApi.contract abi 8) 32 := by
+    VerifiedScrubbed target (Impl.EcKey.Compressed.X86_64.Fn.compressF (Inverse.cfg adx))
+      (Spec.EcKey.P384.inst.compressPublicKeyApi.contract abi 16) 32 := by
   cases adx <;>
   exact X86_64.Scrub.verifiedScrubbedAll (api := Spec.EcKey.P384.inst.compressPublicKeyApi)
     { code := code _
       verified := verified hI _
-      stack := 8
+      stack := 16
       spSafe := codeSp _ } .sse (EcKey.X86_64.Scrub.compressOut _ _)
 
 theorem spSafe (adx : Bool) :
-    (Impl.EcKey.Compressed.X86_64.Fn.compress (Inverse.cfg adx)).all (fun i => !VG.X86_64.isa.writesSp i) = true :=
+    (Impl.EcKey.Compressed.X86_64.Fn.compressF (Inverse.cfg adx)).all (fun i => !VG.X86_64.isa.writesSp i) = true :=
   X86_64.Scrub.scrubKs_spSafe (codeSp adx)
 
 end VG.Proof.EcKey.Compressed.X86_64.P384

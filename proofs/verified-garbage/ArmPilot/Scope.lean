@@ -11,7 +11,7 @@ def covered : Instr → Bool
   | .adc .. | .adcs .. | .sbc .. | .sbcs ..
   | .ldr .. | .str .. | .ldrSp .. | .strSp ..
   | .csel .. | .cselc .. | .csneg .. | .ccmp .. | .tst ..
-  | .mul .. | .madd .. | .umulh .. | .movk .. | .movz .. | .rev .. | .rev32 ..
+  | .mul .. | .madd .. | .umulh .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
   | .logic .. | .logicRor .. | .bicRor .. | .ror .. | .extr ..
   | .ldrb .. | .strb .. | .ldrq .. | .strq .. | .umov ..
   | .vop (.add ..) | .vop (.sub ..) | .vop (.mul ..) | .vop (.mla ..) | .vop (.mls ..)
@@ -19,7 +19,7 @@ def covered : Instr → Bool
   | .vop (.mov ..) | .vop (.logic ..) | .vop (.bsel ..)
   | .vop (.eor3 ..) | .vop (.bcax ..) | .vop (.rax1 ..) | .vop (.xar ..)
   | .vop (.aese ..) | .vop (.xarS ..)
-  | .ldp .. | .stp ..
+  | .ldp .. | .stp .. | .stpq ..
   | .vop (.sha1 ..) | .vop (.sha1h ..) | .vop (.sha1su0 ..) | .vop (.sha1su1 ..)
   | .vop (.sha256h ..) | .vop (.sha256h2 ..) | .vop (.sha256su0 ..) | .vop (.sha256su1 ..)
   | .vop (.sha512h ..) | .vop (.sha512h2 ..) | .vop (.sha512su0 ..) | .vop (.sha512su1 ..)
@@ -42,10 +42,11 @@ def Legal : Instr → Prop
   | .ldr sz _ _ off | .str sz _ _ off | .ldrTbl sz _ _ off .. => off % sz.bytes = 0 ∧ off / sz.bytes < 4096
   | .ldp t u _ off => t ≠ u ∧ off % 8 = 0 ∧ off ≤ 504
   | .stp _ _ _ off => off % 8 = 0 ∧ off ≤ 504
+  | .stpq _ _ _ off => off % 16 = 0 ∧ off ≤ 1008
   | .ldrSp _ off | .strSp _ off => off % 8 = 0 ∧ off / 8 < 4096
   | .alloc n | .free n => 0 < n ∧ n < 4096 ∧ n % 16 = 0
   | .ccmp _ _ imm nzcv _ => imm < 32 ∧ nzcv < 16
-  | .movk sz _ _ hw | .movz sz _ _ hw => 16 * hw < sz.bits
+  | .movk sz _ _ hw | .movz sz _ _ hw | .movn sz _ _ hw => 16 * hw < sz.bits
   | .lsl sz _ _ sh | .lsr sz _ _ sh
   | .logicRor _ sz _ _ _ sh | .bicRor sz _ _ _ sh | .ror sz _ _ sh | .extr sz _ _ _ sh => sh < sz.bits
   | .ldrb _ _ off | .strb _ _ off => off < 4096
@@ -56,7 +57,9 @@ def Legal : Instr → Prop
   | .vop (.insE a _ i _ j) => i < 128 / a.esize ∧ j < 128 / a.esize
   | .vop (.dupS _ _ i) => i < 4
   | .vop (.addv a ..) | .vop (.uaddlv a ..) => a ≠ .d2
-  | .vop (.shift op a _ _ sh) => op.ok a.esize sh
+  -- Only VG's unimported P-521 uses USRA. Reject any import of it
+  -- until the Sail slice includes accumulating right shifts.
+  | .vop (.shift op a _ _ sh) => op ≠ .usra ∧ op.ok a.esize sh
   | .vop (.tblN _ len ..) => 1 ≤ len ∧ len ≤ 4
   | .vop (.mulHE _ _ _ m i) => m.index < 16 ∧ i < 8
   | .vop (.ext _ _ _ i) => i < 16
@@ -77,11 +80,27 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
   | .ldpQ .. | .ldpQPost .. | .stpQPost ..
   | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r ..
-  | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS .. => true
+  | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS ..
+  | .bicW .. | .eorLsrW .. | .addLsl .. | .cmpImmW .. | .eorImm .. | .tstBit ..
+  | .ldrWPost .. | .ldpW .. | .ldpWPost .. | .stpW ..
+  | .ldrFrame .. | .strFrame .. | .ldpFrame .. | .stpFrameAt ..
+  | .saveFrame128 | .restoreFrame128 | .restoreFrame16 | .subSp16 | .addSp16
+  | .subSp .. | .addSp .. | .ldpSp .. | .stpSp .. | .savePair .. | .restorePair ..
+  | .addsLsl .. | .movMask .. | .movn .. | .csetCs .. | .adcZero .. | .csetmCc .. | .cselZeroLeft ..
+  | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr ..
+  | .stpQ .. | .negW .. | .ldrbSp .. | .ldrSSp .. | .ubfxW .. | .andImmW ..
+  | .strQRegShl .. | .ld1S .. | .subhnS ..
+  | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
+  | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..
+  | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
-  | .ldrbPreDec t n | .strbPostInc t n => t ≠ n
+  -- Elf64_Rela stores a signed 64-bit addend. RindIsa uses nonnegative offsets.
+  | .adrOffset _ _ off => off < 2^63
+  | .ldrbPreDec t n | .strbPostInc t n | .ldrWPost t n => t ≠ n
+  | .ldpW t u .. | .ldpFrame t u .. | .ldpSp t u .. | .restorePair t u => t ≠ u
+  | .ldpWPost t u n => t ≠ u ∧ t ≠ n ∧ u ≠ n
   | .ldpPost t u n off => t ≠ u ∧ t ≠ n ∧ u ≠ n ∧ off % 8 = 0 ∧ off < 512
   | .stpZr _ off | .stpD _ _ off => off % 8 = 0 ∧ off < 512
   | .ldpD t u off => t ≠ u ∧ off % 8 = 0 ∧ off < 512
@@ -92,7 +111,7 @@ def RindLegal : Rind.AArch64.Instr → Prop
   | .stpQPost _ _ _ off => off % 16 = 0 ∧ off < 1024
   | .ld1 k .. | .st1 k .. => 1 ≤ k ∧ k ≤ 4
   | .umovB _ _ i => i < 16
-  | .andImm _ _ ones rot => 0 < ones ∧ ones < 64 ∧ rot < 64
+  | .andImm _ _ ones rot | .eorImm _ _ ones rot => 0 < ones ∧ ones < 64 ∧ rot < 64
   | .cmpImm _ imm | .addsImm _ _ imm | .subsImm _ _ imm => imm < 4096
   | _ => True
 

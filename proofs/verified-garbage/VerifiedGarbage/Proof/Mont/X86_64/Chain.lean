@@ -208,4 +208,53 @@ theorem chainSub_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size
   rw [Nat.mul_assoc]
   omega_arith
 
+/-! ## The conditional subtraction -/
+
+/-- `csubM`: `ts + 2^(64 n) top < 2m` reduced modulo `m`. -/
+theorem csubM_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M : Mod}
+    {ts : List Reg} {top : Reg} (hlen : ts.length = M.n) (hn : 0 < M.n) (hft : Fresh ts)
+    (htop : top ∉ ts) (htop' : top ≠ .rdi)
+    (hmo : M.mo + 8 * M.n ≤ size) (htmp : M.tmp + 8 * M.n ≤ size)
+    (hsep : M.mo + 8 * M.n ≤ M.tmp ∨ M.tmp + 8 * M.n ≤ M.mo) {m : Nat}
+    (hm : wordsVal s.mem base M.mo M.n = m)
+    (hV : regsVal s ts + 2 ^ (64 * M.n) * (s.gpr top).toNat < 2 * m) :
+    WP isa (.block (csubM M ts top)) s fun s' =>
+      regsVal s' ts = (regsVal s ts + 2 ^ (64 * M.n) * (s.gpr top).toNat) % m ∧
+      KeepRegs (.rdx :: top :: ts) s s' ∧ Outside base M.tmp (8 * M.n) s.mem s'.mem := by
+  obtain ⟨t, ts', rfl⟩ : ∃ t ts', ts = t :: ts' := by
+    cases ts with
+    | nil => simp at hlen; omega_arith
+    | cons t ts' => exact ⟨t, ts', rfl⟩
+  have hnw := hs.nowrap
+  have hmX : m < 2 ^ (64 * M.n) := hm ▸ wordsVal_lt _ _ _ _
+  rw [csubM, List.append_assoc, List.append_assoc, WP.block_append_iff]
+  refine WP.mono (stores_ok _ hs (o := M.tmp) (by rw [hlen]; omega_arith) hft.1) fun s₁ ⟨e₁, k₁, O₁⟩ => ?_
+  have hs₁ := hs.of_keepRegs k₁ (by decide)
+  rw [hlen] at e₁ O₁
+  have hR₁ : regsVal s₁ (t :: ts') = regsVal s (t :: ts') := regsVal_congr fun q _ => k₁.gpr q (by simp)
+  rw [WP.block_append_iff]
+  refine WP.mono (chainSub_ok hs₁ (b := M.mo) (by rw [hlen]; omega_arith) hft) fun s₂ ⟨b, c₂, e₂, k₂⟩ => ?_
+  have hs₂ := hs₁.of_keeps k₂ (fun h => (hft.2 _ h).2.2.2.2 rfl)
+  rw [hlen, O₁.wordsVal hsep (by omega_arith), hm, hR₁] at e₂
+  have htop₂ : s₂.gpr top = s.gpr top := by rw [k₂.1 _ htop, k₁.gpr _ (by simp)]
+  rw [WP.block_append_iff]
+  refine WP.mono (topBorrow_ok s₂ top c₂) fun s₃ ⟨c₃, k₃⟩ => ?_
+  have hs₃ := hs₂.of_keeps k₃ (by simp [Ne.symm htop'])
+  rw [htop₂] at c₃
+  have hR₃ : regsVal s₃ (t :: ts') = regsVal s₂ (t :: ts') := regsVal_congr fun q hq => k₃.1 q (by
+    simp only [List.mem_singleton]; exact fun h => htop (h ▸ hq))
+  refine WP.mono (selects_ok _ _ hs₃ (tmp := M.tmp) (by rw [hlen]; omega_arith) hft c₃) fun s₄ ⟨e₄, k₄⟩ => ?_
+  rw [hlen, hR₃, k₃.2.1, k₂.2.1, e₁] at e₄
+  have hD := regsVal_lt s₂ (t :: ts')
+  rw [hlen] at hD
+  refine ⟨?_, ⟨fun r hr => ?_, by rw [k₄.2.2.1, k₃.2.2.1, k₂.2.2.1, k₁.rd],
+    by rw [k₄.2.2.2, k₃.2.2.2, k₂.2.2.2, k₁.wr]⟩, fun x hx => by rw [k₄.2.1, k₃.2.1, k₂.2.1, O₁ x hx]⟩
+  · rw [e₄]
+    simp only [decide_eq_true_eq]
+    exact csub_arith (b := b) hmX hD hV e₂
+  · simp only [List.mem_cons, not_or] at hr
+    rw [k₄.1 r (by simp only [List.mem_cons, not_or]; exact ⟨hr.1, hr.2.2⟩),
+      k₃.1 r (by simp only [List.mem_singleton]; exact hr.2.1), k₂.1 r (by simp only [List.mem_cons, not_or]; exact hr.2.2),
+      k₁.gpr r (by simp)]
+
 end VG.Proof.Mont.X86_64

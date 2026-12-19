@@ -10,8 +10,7 @@ models, and encodes it. `admin/prove vg` checks each instruction of VG's code
 that rind can run against the CPU through those models, so a proof of VG's
 about a routine rind vendors rests on a model this has checked. This copies
 the modules the cosimulation and those theorems need, `ROOTS`, the proof
-of each assembly root and every module they import at REV, with the
-proof-only patches in proofs/verified-garbage/RIND.md. It also writes the
+of each assembly root and every module they import at REV. It also writes the
 corresponding axiom pins in Rind/VgAudit/.
 `--tables` generates the two P-256 tables locally, and `--check` compares
 the generated text.
@@ -38,8 +37,6 @@ import runpy
 import subprocess
 import sys
 import tempfile
-import tomllib
-from hashlib import sha256
 from pathlib import Path
 
 ADMIN = Path(__file__).resolve().parent
@@ -60,20 +57,19 @@ ROOTS = [
 ] + [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
-    "VerifiedGarbage.Spec.Gcm.Powers8",
+    "VerifiedGarbage.Spec.Gcm.Contiguous",
     "VerifiedGarbage.Spec.Gcm.Prepared",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
     # The memory model's lemmas, which rind's proofs of its copies of
     # BoringSSL's AVX2 and AVX-512 AES-GCM update kernels use.
     "VerifiedGarbage.Proof.Framework.Mem",
-    # FIPS 204, which admin/spec-tests runs and rind's ML-DSA theorems are
-    # to state, though rind runs none of VG's ML-DSA routines.
+    # Rind.VgMlDsa checks agreement with Rind's vector-tested FIPS 204.
     "VerifiedGarbage.Spec.MlDsa",
-    # ChaCha20's contracts, which proofs/Rind/X86_64/VgChaCha20.lean's
-    # axioms restate over the spec they import: a pin that changes the
+    # ChaCha20's contracts, which Rind.Leakage's ChaCha20 stream contracts
+    # and the generated VgLinked entries restate: a pin that changes the
     # contracts shows the change in its diff, against which that re-pin must
-    # review the axioms.
+    # review the linkage.
     "VerifiedGarbage.Spec.ChaCha20.Contract",
     # X25519's and Ed25519's specs, which proofs/Rind/X86_64/VgCurve25519.lean
     # states its axioms in, and the contracts those axioms restate.
@@ -95,21 +91,20 @@ ROOTS = [
     "VerifiedGarbage.Spec.Pbkdf2.Generic",
     # aarch64 ChaCha20-Poly1305's seal and open: the code (`Prog`) of each
     # as VG registers it, the function as emitted with its cleanup, from
-    # VG's `Impl/` and not its proofs, and the contracts, which
-    # proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean states `ConstantTime` of.
+    # VG's `Impl/` and not its proofs, and the contracts checked
+    # against Rind's leakage inputs in Rind/VgLeakage.lean.
     "VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather",
     "VerifiedGarbage.Spec.ChaCha20Poly1305.Contract",
     # x86_64 ML-KEM-768's key generation, encapsulation, and decapsulation:
     # the code (`Prog`) of each as VG registers it, the function as emitted
     # with its cleanup, from VG's `Impl/`, the zeroizers it calls, and the
-    # contracts, which proofs/Rind/X86_64/VgMlKem768Ct.lean states
-    # `ConstantTime` of.
+    # contracts compared with Rind's inputs in Rind/VgLeakage.lean.
     "VerifiedGarbage.Impl.MlKem.X86_64.Fn",
     "VerifiedGarbage.Impl.Zeroize.X86_64",
     "VerifiedGarbage.Spec.MlKem.Contract",
     "VerifiedGarbage.Spec.MlKem.EncapsH",
     # x86_64 P-256 IFMA ECDH as emitted, including its cleanup.
-    # Rind.X86_64.VgP256Ct states its contract over this Prog.
+    # Rind.X86_64.VgP256Ct specializes this generator for the registered proof.
     "VerifiedGarbage.Impl.Ecdh.P256.X86_64.Ifma",
     # AES-CBC's contracts, whose decryption contract
     # proofs/verified-garbage/RindIsa/Spec/Cbc.lean restates for a key
@@ -126,10 +121,9 @@ ROOTS = [
     "VerifiedGarbage.Spec.Ctr.Contract",
     "VerifiedGarbage.Impl.AesCtr.X86_64.Fn",
     "VerifiedGarbage.Proof.AesCtr.Inc",
-    # aarch64 AES-GCM's seal and open with powers and its PMULL store of the
-    # powers: the functions as emitted with their cleanup, from VG's `Impl/`,
-    # which proofs/Rind/Aarch64/VgAesGcmCt.lean states `ConstantTime` of
-    # under Spec.Gcm.Powers8's contracts.
+    # AArch64 AES-GCM preparation, contiguous seal and prepared open,
+    # including cleanup. Rind/VgGcmLeakage.lean relates Rind's inputs
+    # to the contracts in Spec.Gcm.Contiguous and Spec.Gcm.Prepared.
     "VerifiedGarbage.Impl.AesGcm.AArch64.Fn",
     "VerifiedGarbage.Impl.Gcm.AArch64.Fn",
     # x86_64 X25519 and Ed25519 verification with AVX512_IFMA: the code
@@ -267,7 +261,7 @@ def path_of(module):
 
 def pin(name):
     return f"""/-- info: '{name}' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms {name}
 """
 
@@ -280,40 +274,81 @@ def internal_roots():
     crt = "Proof.Variants.RsaPrivateCrt.X86_64.Ifma"
     sha = "Proof.Sha512.AArch64.Sha3"
     return {
-        ("x86_64", "vg_rsa_public_precomputed_checked_ifma"): (pub, f"{pub}.variant", f"{pub}.variant.name"),
-        ("x86_64", "vg_rsa_private_crt_precomputed_ifma"): (crt, f"{crt}.variant", f"{crt}.variant.nameP"),
-        ("x86_64", "vg_rsa_private_crt_precomputed_ifma512"): (crt, f"{crt}.variant512", f"{crt}.variant512.nameP"),
-        ("aarch64", "vg_sha512_compress_sha512"): (sha + "Backend", f"{sha}.compress_verified", f"{sha}.backend.name"),
+        ("x86_64", "vg_rsa_public_precomputed_checked_ifma"):
+            # PublicImpl takes its pre and pub from pdContract and only
+            # the post from pdChkContract. Match those projections directly.
+            (pub, f"{pub}.variant", "", "{ VG.Proof.Bignum.X86_64.pdContract.clear with "
+             "post := VG.Proof.Rsa.X86_64.pdChkContract.post }"),
+        ("x86_64", "vg_rsa_private_crt_precomputed_ifma"):
+            (crt, f"{crt}.variant", "P", "VG.Proof.Bignum.X86_64.crtContractP.clearN 2"),
+        ("x86_64", "vg_rsa_private_crt_precomputed_ifma512"):
+            (crt, f"{crt}.variant512", "P", "VG.Proof.Bignum.X86_64.crtContractP.clearN 2"),
+        ("aarch64", "vg_sha512_compress_sha512"): (sha + "Backend", f"{sha}.backend", "", None),
     }
+
+
+# VG splits registrations by algorithm, including the hash for HMAC and
+# PBKDF2. The generated Lean lookup checks the full symbol in that module.
+REGISTRATIONS = {
+    "aes_ctr": "AesCtr",
+    "aes_gcm": "AesGcm",
+    "chacha20_init": "ChaCha20",
+    "chacha20_apply": "ChaCha20",
+    "chacha20_poly1305": "ChaCha20Poly1305",
+    "ec_p256": "EcP256",
+    "ec_p384": "EcP384",
+    "ecdh_p256": "EcdhP256",
+    "ecdsa_p256": "EcdsaP256",
+    "ecdsa_p384": "EcdsaP384",
+    "ed25519": "Ed25519",
+    "hmac_sha384": "HmacSha384",
+    "hmac_sha512": "HmacSha512",
+    "mlkem768": "MlKem",
+    "pbkdf2_hmac_sha1": "Pbkdf2Sha1",
+    "pbkdf2_hmac_sha256": "Pbkdf2Sha256",
+    "pbkdf2_hmac_sha384": "Pbkdf2Sha384",
+    "pbkdf2_hmac_sha512": "Pbkdf2Sha512",
+    "rsa_public_precompute": "Rsa",
+    "x25519": "X25519",
+}
 
 
 def proof_roots():
     """Group by registration module so a scoped build needs only its own proofs."""
-    with (ADMIN / "vg-citations.toml").open("rb") as f:
-        citations = tomllib.load(f)
     internals = internal_roots()
     groups = {}
     for arch, symbols in ASSEMBLY["ROOTS"].items():
-        registrations = citations.get(arch, {})
         for symbol in symbols:
+            name = f"rind.vg.{arch}.{symbol}"
+            target, progs = {
+                "x86_64": ("X86_64", "Cosim.ProgsX86_64.x86_64Routines"),
+                "aarch64": ("AArch64", "Cosim.Progs.aarch64Routines"),
+            }[arch]
+            source = f'rind.vg.Source VG.{target}.target {progs} "{symbol}"'
             if (arch, symbol) in internals:
-                module, proof, field = internals.pop((arch, symbol))
-                body = f'\nexample : VG.{field} = "{symbol}" := rfl\n\n' + pin(f"VG.{proof}")
+                module, backend, suffix, contract = internals.pop((arch, symbol))
+                variant = "VG." + backend
+                body = f'\nexample : {variant}.name{suffix} = "{symbol}" := rfl\n'
+                if contract:
+                    term = (f"⟨{variant}.code{suffix}, {contract}, rfl,\n"
+                            f"   {variant}.ok{suffix}, {variant}.ct{suffix}⟩")
+                else:
+                    term = f"rind.vg.ofVerified {variant}.verified rfl"
             else:
-                files = {s.partition(":")[0] for s in registrations.get(symbol, []) if s.startswith("Artifacts/")}
-                # No rind wrapper axiom yet (vg-binding's UNCOVERED).
-                if (arch, symbol) == ("aarch64", "vg_rsa_public_precompute"):
-                    files.add("Artifacts/Rsa/AArch64.lean")
-                if len(files) != 1:
-                    sys.exit(f"admin/import-vg-models: expected one registration for {arch} {symbol}, got {files}")
-                module = files.pop().removesuffix(".lean").replace("/", ".")
-                if module.split(".")[-1].lower() != arch:
-                    sys.exit(f"admin/import-vg-models: {module} is not for {arch} {symbol}")
-                name = f"rind.vg.{arch}.{symbol}"
+                families = [family for prefix, family in REGISTRATIONS.items()
+                            if symbol == f"vg_{prefix}" or symbol.startswith(f"vg_{prefix}_")]
+                if len(families) != 1:
+                    sys.exit(f"admin/import-vg-models: expected one registration for {arch} {symbol}, got {families}")
+                module = f"Artifacts.{families[0]}.{target}"
                 body = f"""
-public theorem {name} :
-    rind.vg.Registered VG.{module}.artifacts "{symbol}" :=
-  rind.vg.registered _ _ (by decide +kernel)
+@[expose] public def {name}.artifact :=
+  rind.vg.artifact VG.{module}.artifacts "{symbol}" (by decide +kernel)
+"""
+                term = f"rind.vg.ofVerified {name}.artifact.verified.verified rfl"
+            body += f"""
+public def {name} :
+    {source} :=
+  {term}
 
 """ + pin(name)
             groups.setdefault(module, []).append(body)
@@ -322,6 +357,8 @@ public theorem {name} :
     audits = {}
     for module, bodies in groups.items():
         src = "module\n-- Generated by admin/import-vg-models.\n"
+        progs = "ProgsX86_64Roots" if ".X86_64" in module else "ProgsAArch64"
+        src += f"public import Rind.VgAudit\npublic import Cosim.{progs}\n"
         if module.startswith("Artifacts."):
             # ML-KEM spells the parameter set with Nat.repr, and the
             # AArch64 variants join the Keccak suffixes with String.join.
@@ -332,84 +369,15 @@ public theorem {name} :
                     src += "import all Init.Data.String.Defs\n"
             # The public statement names the list. Its private body must also
             # reduce for the kernel to find the emitted name.
-            src += f"public import Rind.VgAudit\npublic import VerifiedGarbage.{module}\nimport all VerifiedGarbage.{module}\n"
+            src += f"public import VerifiedGarbage.{module}\nimport all VerifiedGarbage.{module}\n"
         else:
-            src += f"import VerifiedGarbage.{module}\n"
+            src += f"public import VerifiedGarbage.{module}\n"
+        if module == "Artifacts.MlKem.X86_64":
+            # Program equality reduces the sampler and Keccak variant list.
+            src += "\nset_option maxRecDepth 4096\n"
         src += "\nset_option format.width 200\n" + "".join(bodies)
         audits[AUDITS / path_of(module)] = src.encode()
     return ["VerifiedGarbage." + module for module in groups], audits
-
-
-def patch_carry(src):
-    """Keep store64's untouched fields folded, as VG does for store128."""
-    helper = "import VerifiedGarbage.Proof.Framework.X86_64.RegUpd"
-    start = "  refine ⟨_, by\n    simp only [reduceCtorEq, ↓reduceIte, carry,"
-    patched = src.decode().replace(helper, "import VerifiedGarbage.Proof.Framework.X86_64.Avx\n" + helper)
-    patched = patched.replace(start, """  -- Modified by rind to keep unrelated flags folded during external kernel replay.
-  have store (t : State) (a : Addr) (v : BitVec 64) :
-      t.store64 a v = if InRegions t.wr a 8 then some (t.setMem (t.mem.writeW a v)) else none := rfl
-""" + start)
-    patched = patched.replace("State.load64, State.store64, State.ea,",
-                              "State.load64, store, State.setMem_gpr, State.setMem_mem, State.setMem_wr,\n      State.ea,")
-    return patched.replace("rd_setReg, rd_arithFlags, wr_setReg,", "rd_setReg, wr_setReg,").encode()
-
-
-def patch_crt(src):
-    """Split wsNew before the final two stores, which do not use the carry."""
-    text = src.decode()
-    start = text.index("    (by brun [h0, h4, hdr_enc hws")
-    end = text.index(" rfl rfl rfl)", start)
-    return (text[:start] + """    (by
-      -- Modified by rind to keep the carry out of the two stores' state projections.
-      apply (WP.block_append_iff (M := isa) (l₁ := (wsNew slotWs slotLen).take 9)
-        (l₂ := [sth .x1 sLink, sth .x12 sW])).mpr
-      simp only [wsNew, List.cons_append, List.nil_append, List.take_succ_cons, List.take_zero]
-      refine WP.mono (M := isa) (Q := fun t => t.gpr .x0 = off B o ∧ t.gpr .x1 = B ∧
-        t.gpr .x12 = BitVec.ofNat 64 (wsWords len) ∧ t.wr = s.wr ∧
-        t.mem = s.mem.writeW (off B (8 * slotWs)) (off B o)) ?_ fun t ⟨t0, t1, t12, tw, tm⟩ => ?_
-      · brun [h0, h4, hdr_enc hws, hdr_enc hsl,
-          hs.st (d := 8 * slotWs) (by omega_arith), hs.ld (d := 8 * slotLen) (by omega_arith), hX, ofNat_add_ofNat,
-          shr_ofNat (show len + 7 < 2 ^ 64 by omega_arith), csel_max2 (show (len + 7) / 2 ^ 3 < 2 ^ 64 by omega_arith)]
-        unfold wsWords; rfl
-      · brun [t0, t1, t12, tw, tm, hdr_enc (show sLink < 32 by decide), hdr_enc (show sW < 32 by decide),
-          hst sLink (by decide), hst sW (by decide), off_off])""" + text[end:]).encode()
-
-
-def patch_decode(src):
-    """Rewrite the powers before reducing the field programs."""
-    proof = "congrArg (rootU (e 1) * ·) (pow_seven _)"
-    patched = src.decode().replace("""  refine ⟨rfl, rfl, rfl, ?_, rfl⟩
-  exact pow_three _""", """  -- Modified by rind to rewrite the power before reducing the field program.
-  rw [← pow_three]
-  exact ⟨rfl, rfl, rfl, rfl, rfl⟩""")
-    return patched.replace(
-        f":=\n  {proof}", """:= by
-  -- Modified by rind to rewrite the power before reducing the field program.
-  rw [← pow_seven]
-  rfl"""
-    ).replace(f":=\n  ⟨{proof}, rfl⟩", """:= by
-  rw [← pow_seven]
-  exact ⟨rfl, rfl⟩""").encode()
-
-
-# See UPSTREAM.md, con-ron. Review both sides before changing either digest.
-PATCHES = {
-    "VerifiedGarbage.Proof.AesCtr.X86_64.Body": (
-        "f4a5d3a5367d8b348ec180b71f72163eb928c980a37e5f583bbda7ac5c12bd90",
-        patch_carry,
-        "31a6b9dd23adc7ee19b9fcfcf959e92f827f9343bdadfe61c416bf56e557d3db",
-    ),
-    "VerifiedGarbage.Proof.Bignum.AArch64.CrtWs": (
-        "8feac31a6efc182e6bccdfcf31afdae3eef38fe3a661bf6e9eab9a7bba9568ce",
-        patch_crt,
-        "ff9a6c8c724b6050d75d5bd75f99abe6c41a5c77a2e7acd302da72fea9a99d4e",
-    ),
-    "VerifiedGarbage.Proof.Ed25519.X86_64.DecodePowers": (
-        "bb1a1a71c962f9618b533a945d9ffbecb372adc38a098f8352b65dd844fa2be4",
-        patch_decode,
-        "6b9b4c62047468637b7110cb42a586cf4d8693723cae652ec77e8478c46988f6",
-    ),
-}
 
 
 def closure(clone, roots):
@@ -431,18 +399,8 @@ def closure(clone, roots):
             want[module] = data.read(int(header[2]))
             if data.read(1) != b"\n":
                 sys.exit(f"admin/import-vg-models: truncated Git object for {module}")
-            # Follow the patched proof's imports too.
-            if module in PATCHES:
-                before, patch, after = PATCHES[module]
-                if sha256(want[module]).hexdigest() != before:
-                    sys.exit(f"admin/import-vg-models: review patch for changed {module} at {REV}")
-                want[module] = patch(want[module])
-                if sha256(want[module]).hexdigest() != after:
-                    sys.exit(f"admin/import-vg-models: unexpected patch output for {module}")
             todo.update(IMPORT.findall(want[module].decode()))
         todo.difference_update(want)
-    if unused := PATCHES.keys() - want.keys():
-        sys.exit(f"admin/import-vg-models: unused patches for {', '.join(sorted(unused))}")
     return want
 
 

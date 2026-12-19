@@ -88,7 +88,7 @@ def middle : Prog isa := .seq middleBody (.block nextBlock)
 def tileBegin : Prog isa :=
   .seq (.block [.mov .rsi (.reg .rcx), .mov .rbp (.mem (hdr (sArr Public.aN)))]) (.block loadCols)
 
-def clearCarry : List Instr := [.mov32 .rax (.imm 0), .store blockCarry .rax]
+def clearCarry : List Instr := [.alu32 .xor .rax (.reg .rax), .store blockCarry .rax]
 
 /-- The last input block: the block carry (a bit) by CF with the input block,
 and the tile carry (a word) by OF, from the first column. -/
@@ -118,13 +118,13 @@ def tile : Prog isa :=
 def setupBases : List Instr :=
   [.mov .rcx (.mem (hdr (sArr Public.aAcc))), .alu .add .rcx (.imm 16)]
 
-def setup : List Instr := setupBases ++ ([.mov32 .rax (.imm 0), .store tileCarry .rax] : List Instr)
+def setup : List Instr := setupBases ++ ([.alu32 .xor .rax (.reg .rax), .store tileCarry .rax] : List Instr)
 
 def finishSetup : List Instr :=
   [.mov .r8 (.reg .rcx), .mov .rbp (.mem (hdr sW)), .mov .r10 (.mem tileCarry)]
 
 def finish : List Instr := finishSetup ++
-  ([.store (ix .r8 .rbp) .r10, .mov32 .rax (.imm 0), .store (ix .r8 .rbp 8) .rax] : List Instr)
+  ([.store (ix .r8 .rbp) .r10, .alu32 .xor .rax (.reg .rax), .store (ix .r8 .rbp 8) .rax] : List Instr)
 
 /-- Register-tiled Montgomery reduction for a positive multiple of eight words. -/
 def redc : Prog isa := .seq (.block setup) (.seq (.loop tile .ne) (.block finish))

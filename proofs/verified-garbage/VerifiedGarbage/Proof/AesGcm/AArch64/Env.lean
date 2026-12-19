@@ -239,15 +239,8 @@ theorem stC {d n : Nat} (h : d + n ≤ 80) : Covers [⟨St + BitVec.ofNat 64 d, 
 theorem wCn {d n : Nat} (h : d + n ≤ Wn) : Covers [⟨W + BitVec.ofNat 64 d, n⟩] s.wr :=
   covers_off P.w h (by have := P.hWn; omega)
 
-theorem wCRn {d n : Nat} (h : d + n ≤ Wn) : Covers [⟨W + BitVec.ofNat 64 d, n⟩] (s.rd ++ s.wr) :=
-  covers_left (P.wCn h)
-
 theorem wC {d n : Nat} (h : d + n ≤ 512) : Covers [⟨W + BitVec.ofNat 64 d, n⟩] s.wr :=
   P.wCn (by have := P.hWn; omega)
-
-/-- The first 512 bytes of `W`, which hold everything but the callees'
-working space. -/
-theorem w512 : Covers [⟨W, 512⟩] s.wr := covers_prefix P.w (by have := P.hWn; omega)
 
 end Perm
 

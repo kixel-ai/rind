@@ -30,11 +30,11 @@ open VG VG.X86_64 VG.Impl.Bignum.X86_64 VG.Impl.Bignum.X86_64.Public VG.Impl.Rsa
 /-- The checks modulo `X - 1` for the prime `X` (pointer and length in
 slots `sX` and `sXlen`) and its exponent `dX` (pointer in `sDX`):
 `dX < X - 1`, `d e ≡ 1` and `e dX ≡ 1`. -/
-def modChecks (sX sXlen sDX sYlen : Nat) : List (Prog isa) :=
-  loadNum aM sX sXlen ++ decM ++
-  loadNum aX sDX sXlen ++ ltMask aX aM ++
-  loadNum aX sD sDlen ++ mulEWide ++ CheckCrtKey.reduceTop sXlen (topD sYlen) ++ eqOne ++
-  loadNum aX sDX sXlen ++ mulE ++ CheckCrtKey.reduceTop sXlen CheckCrtKey.topE ++ eqOne
+def modChecks (sX sXlen sDX sYlen : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  loadNum aM sX sXlen sh ++ decM sh ++
+  loadNum aX sDX sXlen sh ++ ltMask aX aM sh ++
+  loadNum aX sD sDlen sh ++ mulEWide sh ++ CheckCrtKey.reduceTop sXlen (topD sYlen) sh ++ eqOne sh ++
+  loadNum aX sDX sXlen sh ++ mulE sh ++ CheckCrtKey.reduceTop sXlen CheckCrtKey.topE sh ++ eqOne sh
 
 /-- `sMask` all ones, and the stride `8 (w + 2)` into the header, for the
 word-level divisions. -/
@@ -42,49 +42,49 @@ def strideInit : List Instr :=
   [.mov .rax (.mem (hdr sW)), .alu .add .rax (.imm 2), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax),
     .alu .add .rax (.reg .rax), .store (hdr Keys.sStride) .rax]
 
-def maskSet : List Instr := [.mov32 .rax (.imm 0), .alu .sub .rax (.imm 1), .store (hdr sMask) .rax]
+def maskSet : List Instr := [.alu32 .xor .rax (.reg .rax), .alu .sub .rax (.imm 1), .store (hdr sMask) .rax]
 
 def maskInit : List Instr := strideInit ++ maskSet
 
 /-- The checks with bit-serial remainders, for any shape of key. -/
-def bitChecks : List (Prog isa) :=
+def bitChecks (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
   -- modulo `p - 1` and `q - 1`
-  modChecks sP sPlen sDP sQlen ++ modChecks sQ sQlen sDQ sPlen ++
+  modChecks sP sPlen sDP sQlen sh ++ modChecks sQ sQlen sDQ sPlen sh ++
   -- `qInv < p` and `q qInv ≡ 1 (mod p)`
-  loadNum aM sP sPlen ++ loadNum aX sQI sPlen ++ ltMask aX aM ++
-  loadNum aR sQ sQlen ++ mulPQ ++ CheckCrtKey.reduceTop sPlen CheckCrtKey.topQ ++ eqOne
+  loadNum aM sP sPlen sh ++ loadNum aX sQI sPlen sh ++ ltMask aX aM sh ++
+  loadNum aR sQ sQlen sh ++ mulPQ sh ++ CheckCrtKey.reduceTop sPlen CheckCrtKey.topQ sh ++ eqOne sh
 
 /-- `sMask &= ` the mask of `d mod [aM] = [aX]`: `d` into `WordDivide`'s
 dividend, `[aM]` into its divisor, the remainder compared with `[aX]`. -/
-def wordRem : List (Prog isa) :=
-  [Keys.copyA WordDivide.aM aM] ++ loadNum aT sD sDlen ++
-  [.seq (.block WordDivide.normalize) WordDivide.code] ++ Keys.eqA WordDivide.aR aX ++
+def wordRem (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [Keys.copyA WordDivide.aM aM sh] ++ loadNum aT sD sDlen sh ++
+  [.seq (sh "vg_rsa_normalize" (.block WordDivide.normalize)) (WordDivide.code none sh)] ++ Keys.eqA WordDivide.aR aX sh ++
   [.block Keys.CrtValues.andZero]
 
 /-- `sMask &= ` the mask of `[aAcc] mod [aM] = 1`: the accumulator's low `w` words into
 `WordDivide`'s dividend, of the words `top` gives, `[aM]` into its divisor. -/
-def remOne (top : Option Nat) : List (Prog isa) :=
-  [Keys.copyA WordDivide.aD aAcc] ++ [Keys.copyA WordDivide.aM aM] ++
-    [.seq (.block WordDivide.normalize) (WordDivide.code top)] ++ Keys.eqA WordDivide.aR aOne ++
+def remOne (top : Option Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [Keys.copyA WordDivide.aD aAcc sh] ++ [Keys.copyA WordDivide.aM aM sh] ++
+    [.seq (sh "vg_rsa_normalize" (.block WordDivide.normalize)) (WordDivide.code top sh)] ++ Keys.eqA WordDivide.aR aOne sh ++
   [.block Keys.CrtValues.andZero]
 
 /-- `modChecks` with `d mod (X - 1) = dX` in place of `d e ≡ 1`, and `e dX mod (X - 1)` by
 `WordDivide` over the product's `w / 2 + 1` words. -/
-def wordMod (sX sXlen sDX : Nat) : List (Prog isa) :=
-  loadNum aM sX sXlen ++ decM ++
-  loadNum aX sDX sXlen ++ ltMask aX aM ++
-  wordRem ++
-  mulE ++ remOne (some 1)
+def wordMod (sX sXlen sDX : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  loadNum aM sX sXlen sh ++ decM sh ++
+  loadNum aX sDX sXlen sh ++ ltMask aX aM sh ++
+  wordRem sh ++
+  mulE sh ++ remOne (some 1) sh
 
 /-- `qInv < p` and `q qInv mod p = 1`: the product over the factors' lengths, divided by
 `WordDivide`. -/
-def wordQInv : List (Prog isa) :=
-  loadNum aM sP sPlen ++ loadNum aX sQI sPlen ++ ltMask aX aM ++
-  loadNum aR sQ sQlen ++ mulPQ ++ remOne none
+def wordQInv (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  loadNum aM sP sPlen sh ++ loadNum aX sQI sPlen sh ++ ltMask aX aM sh ++
+  loadNum aR sQ sQlen sh ++ mulPQ sh ++ remOne none sh
 
 /-- The checks with word-level remainders, under `guard`. -/
-def wordChecks : List (Prog isa) :=
-  wordMod sP sPlen sDP ++ wordMod sQ sQlen sDQ ++ wordQInv
+def wordChecks (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  wordMod sP sPlen sDP sh ++ wordMod sQ sQlen sDQ sh ++ wordQInv sh
 
 /-- `ZF` set iff `w` is even, `n_len = 8 w = 2 p_len`, `p_len = q_len` and
 `n`'s top bit is set (`vg_rsa_crt_values`'s guard, from this header's
@@ -101,22 +101,25 @@ def guardTail : List Instr :=
 def guard : List Instr := guardHead ++ guardTail
 
 /-- The computation, once `n` and `e` are known valid. -/
-def main : Prog isa := seqs (
-  [.block head, loadBE,
-    .block [.mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)], setWord aOne .rcx, .block maskInit] ++
+def main (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := seqs (
+  [.block head, sh "vg_rsa_load_be" loadBE,
+    .block [.mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)], setWord aOne .rcx, .block maskInit] ++
   -- `d < n`
-  loadNum aX sD sDlen ++ ltMask aX aN ++
+  loadNum aX sD sDlen sh ++ ltMask aX aN sh ++
   -- `p q = n`
-  loadNum aX sP sPlen ++ loadNum aR sQ sQlen ++ mulPQ ++ Crt.eqCheck ++
-  [.seq (.block guard) (.ite .e (seqs wordChecks) (seqs bitChecks)),
+  loadNum aX sP sPlen sh ++ loadNum aR sQ sQlen sh ++ mulPQ sh ++ Crt.eqCheck ++
+  [.seq (.block guard) (.ite .e (seqs (wordChecks sh)) (seqs (bitChecks sh))),
     .block (([.mov .rax (.mem (hdr sMask)), .alu .and .rax (.imm 1)] : List Instr) ++ exit)])
 
 /-- `vg_rsa_check_key`. -/
-def code : Prog isa := seqs [
+def code (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := seqs [
   .block entry,
   Checked.expCheck,
   .ite .ne (.block fail)
     (seqs [.block (([.store (hdr sEv) .r11, .mov .rdx (.mem (hdr sN)), .mov .rcx (.mem (hdr sK))] : List Instr) ++ invalid),
-      .ite .ne (.block fail) main])]
+      .ite .ne (.block fail) (main sh)])]
+
+/-- `vg_rsa_check_key` as emitted: the pieces that occur many times by calls. -/
+def codeCall : Prog isa := code .call
 
 end VG.Impl.Rsa.X86_64.CheckKey

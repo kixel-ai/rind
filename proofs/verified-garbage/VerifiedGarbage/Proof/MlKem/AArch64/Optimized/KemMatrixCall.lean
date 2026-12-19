@@ -26,7 +26,7 @@ theorem pair_iff {w16 : Bool} (L : KemLay) (kg : Bool) (a : Nat) (s : State) (Q 
     WP isa (.seq (beginCode sha3 (if kg then KG.SB else KEM.SB) (if kg then KG.SS else KEM.SS)
       a (a+1) L.k ((if kg then KG.AH else KEM.AH)+1024*a)
       ((if kg then KG.AH else KEM.AH)+1024*(a+1)) w16) (finishCode sha3 w16)) s Q := by
-  simp only [Impl.MlKem.AArch64.Paired.pair,beginCode,initialCode,finishCode,seqs]
+  simp only [Impl.MlKem.AArch64.Paired.pair,beginCode,finishCode,seqs]
   simp only [WP.seq_iff (M := isa)]
 
 theorem pairCode_ok {w16 : Bool} {s : State} {p seed outA outB table : Addr} {sb ss a b k oa ob : Nat}
@@ -333,7 +333,7 @@ theorem singleton_context {s₀ s : State} (hp : Pre P L s₀) {e : Nat} (he : e
 theorem paired_step {w16 : Bool} {s₀ s : State} (hp : Pre P L s₀) {mA : Mem} {ρ : List Byte} {e : Nat}
     (he : e+1<P.k*P.k) (h : BInvW w16 P L s₀ mA ρ e s) (tb : MatrixTable P L s₀ s) :
     WP isa (Impl.MlKem.AArch64.Paired.pair sha3 P false e w16) s fun t =>
-      BInvW w16 P L s₀ mA ρ (e+2) t ∧ MatrixTable P L s₀ t := by
+      BInvW w16 P L s₀ mA ρ (e+2) t ∧ MatrixTable P L s₀ t ∧ t.gpr .x30 = s.gpr .x30 := by
   have hw := hp.wf
   rw [Paired.pair_iff]
   refine WP.mono_syms (Paired.pairCode_ok (sha3 := sha3) (by decide) (by decide) (by decide)
@@ -350,7 +350,7 @@ theorem paired_step {w16 : Bool} {s₀ s : State} (hp : Pre P L s₀) {mA : Mem}
     have seed {i : Nat} : Paired.seedBytes s.mem (sA L s₀ SB) i P.k=matSeed ρ (i/P.k) (i%P.k) := by
       simp only [Paired.seedBytes,h.rho,matSeed]
     rw [seed,seed] at post
-    exact ⟨h.paired hp he post,tb.frame post.keep.rd post.keep.wr sy post.frame (pair_scratch hp he)⟩
+    exact ⟨h.paired hp he post,tb.frame post.keep.rd post.keep.wr sy post.frame (pair_scratch hp he),post.keep.get .x30⟩
 
 theorem singleton_step {w16 : Bool} {s₀ s : State} (hp : Pre P L s₀) {mA : Mem} {ρ : List Byte} {e : Nat}
     (he : e<P.k*P.k) (h : BInvW w16 P L s₀ mA ρ e s) (tb : MatrixTable P L s₀ s) :

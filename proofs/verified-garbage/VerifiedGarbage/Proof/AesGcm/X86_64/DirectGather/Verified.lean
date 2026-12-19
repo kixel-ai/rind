@@ -574,7 +574,7 @@ theorem ready_framed {t : Nat} (ht : t ≤ 48) {p : Prog isa}
     (frameSat_of_le (sig := Spec.Gcm.sealGatherPreparedSig) (by decide) (by decide) (by decide) (gatherFrameSatFlagged_pre ht))
   apply work_verified (words := 129) (P := readyCondition t) _ (ready_work_sat ht) body ct guard.mx
   intro s h
-  exact layout_of_work rfl (fun v => v) h
+  exact layout_of_work rfl (fun v => ⟨v.1, v.2.1, v.2.2.1, v.2.2.2.1, v.2.2.2.2.1, v.2.2.2.2.2.1⟩) h
 
 end VG.Proof.AesGcm.X86_64.DirectGather
 

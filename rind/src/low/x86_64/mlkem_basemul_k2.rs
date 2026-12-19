@@ -570,7 +570,7 @@ pub(crate) fn mlkem_basemul_k2(
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

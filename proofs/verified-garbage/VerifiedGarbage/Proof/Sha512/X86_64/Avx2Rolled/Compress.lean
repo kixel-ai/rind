@@ -216,10 +216,10 @@ theorem enter_ok (s : State) (hA : InRegions s.wr (spA (s.gpr .rcx)) 8)
       s'.mem = (s.mem.writeW (spA (s.gpr .rcx)) (s.gpr .rsi)).writeW (spB (s.gpr .rcx)) (s.gpr .rdx) ∧
       s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.xmm = s.xmm ∧ s'.ymmHi = s.ymmHi := by
   apply WP.of_runBlock
-  simp only [enter, at_, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, isa, State.store64,
-    Spill.ea_slot, hA, hB, ite_true, State.setReg, Option.map_some, Option.some.injEq,
-    exists_eq_left', ← idx_zero]
-  exact ⟨by simp, by simp, fun r h1 h2 => by simp [h1, h2], by simp, trivial, trivial, trivial, trivial⟩
+  simp only [enter, at_, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, execAlu32, isa, State.store64,
+    Spill.ea_slot, hA, hB, ite_true, State.setReg, State.setReg32, BitVec.xor_self, Option.bind_some, Option.some.injEq,
+    exists_eq_left']
+  exact ⟨by simp, by simp, fun r h1 h2 => by simp [h1, h2], rfl, rfl, rfl, rfl, rfl⟩
 
 theorem leave_ok (s : State) (hA : InRegions (s.rd ++ s.wr) (spA (s.gpr .rcx)) 8)
     (hB : InRegions (s.rd ++ s.wr) (spB (s.gpr .rcx)) 8) :

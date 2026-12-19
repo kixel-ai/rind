@@ -7,8 +7,8 @@ public import VerifiedGarbage.Proof.Framework.X86_64.CallWipe
 public import VerifiedGarbage.Proof.Zeroize.X86_64Impl
 public import VerifiedGarbage.Proof.Framework.X86_64.Depth
 public import VerifiedGarbage.Proof.Framework.X86_64.Scrub
-public import VerifiedGarbage.Proof.MlKem.X86_64.DjSel16
-meta import VerifiedGarbage.Proof.MlKem.X86_64.DjSel16
+public import VerifiedGarbage.Proof.MlKem.X86_64.DjP16
+meta import VerifiedGarbage.Proof.MlKem.X86_64.DjP16
 meta import VerifiedGarbage.Proof.MlKem.X86_64.Top768
 import VerifiedGarbage.Proof.MlKem.X86_64.Sample4Impl
 meta import VerifiedGarbage.Proof.MlKem.X86_64.Sample4Impl
@@ -65,7 +65,7 @@ theorem keyGen1024_written (v : Sample4Impl) (s : State) (t : List Leak) (s' : S
     intro i h1 h2
     exact keyGenSel_keep (K := kem1024w) (n := scr16) (by decide) kpke1024 v kg16Wf1024 hm
       (keyGen16_1024_ctl v m hS) (SpSafe.of_all (keyGen16_1024_sp v m hS))
-      (xdLe_spec (by s16_xd v c hS kpke1024)) (keyGenImp1024.pre s hs) he h1
+      (xdLe_spec (by s16_xd v c hS kpke1024; exact mat1024_xd v m hS)) (keyGenImp1024.pre s hs) he h1
       (by simp only [Elem.size] at h2; exact h2)
 
 theorem encapsH1024_written (v : Sample4Impl) (s : State) (t : List Leak) (s' : State)
@@ -81,7 +81,7 @@ theorem encapsH1024_written (v : Sample4Impl) (s : State) (t : List Leak) (s' : 
     intro i h1 h2
     exact encapsHSel_keep (K := kem1024w) (n := scr16) (by decide) kpke1024 v ec16Wf1024 hm
       (encapsH16_1024_ctl v m hS) (SpSafe.of_all (encapsH16_1024_sp v m hS))
-      (xdLe_spec (by s16_xd v c hS kpke1024)) (encapsHImp1024.pre s hs) he h1
+      (xdLe_spec (by s16_xd v c hS kpke1024; exact mat1024_xd v m hS)) (encapsHImp1024.pre s hs) he h1
       (by simp only [Elem.size] at h2; exact h2)
 
 theorem encaps1024_written (v : Sample4Impl) (s : State) (t : List Leak) (s' : State)
@@ -97,9 +97,9 @@ theorem encaps1024_written (v : Sample4Impl) (s : State) (t : List Leak) (s' : S
     simp [Sig.writtenWithin, X86_64.abi, VG.X86_64.argRegs, Abi.withConsts, Spec.MlKem1024.encapsSig, Sig.words,
       Param.words, ArgWord.bits, Sig.arrays]
     intro i h1 h2
-    exact encapsSel_keep (K := kem1024w) (n := scr16) (by decide) kpke1024 v ek16HWf1024 ekt16Wf1024 hm hb
-      (encaps16_1024_ctl v m hS hB) (SpSafe.of_all (encaps16_1024_sp v m hS hB))
-      (xdLe_spec (by ek16_xd v c b hS hB kpke1024)) (encapsImp1024.pre s hs) he h1
+    exact encapsSel_keep (K := kem1024w) (n := scr16) (by decide) kpke1024 v ek16HWf1024 ekt16Wf1024 (fun _ => e8Ok1024) hm hb
+      (encaps16_1024_ctl v m hS hB) (SpSafe.of_all (encapsE_1024_sp v m hS hB))
+      (xdLe_spec (encapsE_of (P := fun c => xdLe 32 c = true) (fun _ => by ek16_xd v b b hB hB kpke1024) (by ek16_xd v c b hS hB kpke1024))) (encapsImp1024.pre s hs) he h1
       (by simp only [Elem.size] at h2; exact h2)
 
 theorem decaps1024_written (v : Sample4Impl) (s : State) (t : List Leak) (s' : State)
@@ -115,9 +115,9 @@ theorem decaps1024_written (v : Sample4Impl) (s : State) (t : List Leak) (s' : S
     simp [Sig.writtenWithin, X86_64.abi, VG.X86_64.argRegs, Abi.withConsts, Spec.MlKem1024.decapsSig, Sig.words,
       Param.words, ArgWord.bits, Sig.arrays]
     intro i h1 h2
-    exact decapsSel_keep (K := kem1024w) (n := scr16) (by decide) kpke1024 v djHWf1024 djtWf1024 hm hb
+    exact decapsSel_keep (K := kem1024w) (n := scr16) (by decide) kpke1024 v djHWf1024 djtWf1024 d8Ok1024 hm hb
       (decaps16_1024_ctl v m hS hB) (SpSafe.of_all (decaps16_1024_sp v m hS hB))
-      (xdLe_spec (by ek16_xd v c b hS hB kpke1024)) (decapsImp1024.pre s hs) he h1
+      (xdLe_spec (decapsJ_of (P := fun c => xdLe 32 c = true) (by ek16_xd v b b hB hB kpke1024) (by ek16_xd v c b hS hB kpke1024))) (decapsImp1024.pre s hs) he h1
       (by simp only [Elem.size] at h2; exact h2)
 
 end VG.Proof.MlKem1024.X86_64
@@ -185,6 +185,8 @@ tactic_template "s4_xd " v:ident : tactic =>
   `(tactic| repeat' (first
     | (closed_in $v; decide +kernel)
     | with_reducible exact xdLe_block _
+    | with_reducible exact ($v).kabs_xd (by decide) | with_reducible exact ($v).kpad_xd (by decide)
+    | with_reducible exact ($v).ksqz_xd (by decide) | with_reducible exact ($v).kperm_xd _ (by decide)
     | with_reducible apply xdLe_seq | with_reducible apply xdLe_ite | with_reducible apply xdLe_call
     | with_reducible apply xdLe_s4 $v (by decide)
     | with_reducible apply xdLe_prfs $v _ _ _ _ (by decide)
@@ -200,35 +202,24 @@ tactic_template "s4_xd " v:ident : tactic =>
     | with_reducible apply ce1024_xd _ | with_reducible apply dd1024_xd _
     | with_reducible exact xdLe_seqR_zero _ _ | with_reducible apply xdLe_seqR_succ
     | (code_whnf; with_reducible apply xdLe_seq) | (code_whnf; with_reducible apply xdLe_ite)
-    | (code_whnf; with_reducible apply xdLe_call)))
+    | (code_whnf; with_reducible apply xdLe_call) | (code_whnf; with_reducible exact xdLe_block _)))
 
-theorem xdLe_batchHM {k m : Nat} {b : Prog isa} (B : BatchHMOk16 m b) : xdLe k b = true :=
-  xdLe_of_le (by rw [B.xd]; exact Nat.zero_le _)
-
-theorem xdLe_batchP {k N₀ m : Nat} {b : Prog isa} (B : BatchPOk16 N₀ m b) : xdLe k b = true :=
-  xdLe_of_le (by rw [B.xd]; exact Nat.zero_le _)
-
-/-- The shared hash leaf fits the caller's existing return-address budget. -/
-theorem xdLe_hashBlocks {k : Nat} (v : Sample4Impl) (b : Nat → Prog isa)
-    (B : ∀ m ≤ 3, BatchHMOk16 m (b m)) (m : Nat) (hm : m ≤ 3) (hk : 8 ≤ k) :
-    xdLe k (v.callee.hashBlocks b m) = true := by
-  by_cases h3 : m = 3
-  · subst m
-    cases hh : v.callee.batchH16 with
-    | none => simpa only [Callee4.hashBlocks, ↓ite_eq_left, hh] using (xdLe_batchHM (k := k) (B 3 hm))
-    | some h => simpa only [Callee4.hashBlocks, ↓ite_eq_left, hh] using
-        xdLe_batch_call (name := v.callee.hashName) (v.batchH16 h hh) hk
-  · simpa only [Callee4.hashBlocks, ite_eq_right h3] using (xdLe_batchHM (k := k) (B m hm))
+theorem xdLe_batchP {k : Nat} {name : String} {g : Bool} {b : Prog isa} (B : BatchPOk16 b g) (hk : 24 ≤ k) :
+    xdLe k (.call name b) = true := by
+  apply xdLe_of_le
+  simp only [Code.x86_64Depth]
+  exact Nat.le_trans (Nat.add_le_add_right B.xd 8) hk
 
 /-- As `s4_xd`, for key generation with the fragments `b` and `p` (`B`, `P`)
 and the halves of K-PKE key generation (`hR`). -/
 tactic_template "kgh_xd " v:ident b:ident p:ident B:ident P:ident hR:ident : tactic =>
   `(tactic| repeat' (first
     | (closedH_in $v $b $p; decide +kernel)
-    | with_reducible exact xdLe_block _
+    | with_reducible exact xdLe_block _ | with_reducible exact xdLe_batchP $P (by decide)
+    | with_reducible exact ($v).kabs_xd (by decide) | with_reducible exact ($v).kpad_xd (by decide)
+    | with_reducible exact ($v).ksqz_xd (by decide) | with_reducible exact ($v).kperm_xd _ (by decide)
+    | with_reducible exact xdLe_batch_call (hashBlocks_batch $v $B (by decide)) (by decide)
     | with_reducible apply xdLe_seq | with_reducible apply xdLe_ite | with_reducible apply xdLe_call
-    | with_reducible exact xdLe_hashBlocks $v $b $B _ (by decide) (by decide)
-    | with_reducible apply xdLe_batchHM ($B _ (by decide)) | with_reducible apply xdLe_batchP ($P (_, _) (by decide))
     | with_reducible apply xdLe_callee ($hR).ntt | with_reducible apply xdLe_callee ($hR).row
     | (code_whnf; closedH_in $v $b $p; decide +kernel)
     | with_reducible apply xdLe_prfs $v _ _ _ _ (by decide) | with_reducible apply xdLe_callee ($v).arith.cbd16
@@ -236,16 +227,20 @@ tactic_template "kgh_xd " v:ident b:ident p:ident B:ident P:ident hR:ident : tac
     | (code_whnf; with_reducible apply xdLe_seq) | (code_whnf; with_reducible apply xdLe_ite)
     | (code_whnf; with_reducible apply xdLe_call)))
 
-/-- As `s4_xd`, for encapsulation with the fragment `p` (`P`) and the K-PKE
+/-- As `s4_xd`, for encapsulation with the fragments `g` and `p` (`G`, `P`) and the K-PKE
 functions (`hK`). -/
-tactic_template "ecp_xd " v:ident p:ident P:ident hK:ident : tactic =>
+tactic_template "ecp_xd " v:ident g:ident p:ident G:ident P:ident hK:ident : tactic =>
   `(tactic| repeat' (first
-    | (closedP_in $v $p; decide +kernel)
-    | with_reducible exact xdLe_block _
+    | with_reducible apply rows_of (P := fun c => xdLe _ c = true)
+    | (closedP_in $v $g $p; decide +kernel)
+    | with_reducible exact xdLe_block _ | with_reducible exact xdLe_batchP $G (by decide) | with_reducible exact xdLe_batchP $P (by decide)
+    | with_reducible exact ($v).kabs_xd (by decide) | with_reducible exact ($v).kpad_xd (by decide)
+    | with_reducible exact ($v).ksqz_xd (by decide) | with_reducible exact ($v).kperm_xd _ (by decide)
     | with_reducible apply xdLe_seq | with_reducible apply xdLe_ite | with_reducible apply xdLe_call
-    | with_reducible apply xdLe_batchP ($P (_, _) (by decide)) | with_reducible apply xdLe_callee ($hK).enc
-    | (code_whnf; closedP_in $v $p; decide +kernel)
+    | with_reducible apply xdLe_callee ($hK).enc
+    | (code_whnf; closedP_in $v $g $p; decide +kernel)
     | with_reducible apply xdLe_callee ($v).arith.cbd16
+    | with_reducible apply xdLe_s8 (S8.fin_fn _) (by decide) | with_reducible apply xdLe_s8 (S8.fin3_fn _) (by decide)
     | with_reducible exact xdLe_seqR_zero _ _ | with_reducible apply xdLe_seqR_succ
     | (code_whnf; with_reducible apply xdLe_seq) | (code_whnf; with_reducible apply xdLe_ite)
     | (code_whnf; with_reducible apply xdLe_call)))
@@ -268,44 +263,14 @@ theorem encapsHSel_of {K : Kem16} (v : Sample4Impl) {P : Prog isa → Prop}
   | some (n, c) => exact h16 n c (v.s16 n c hs)
   | none => exact h
 
-theorem encapsSel_of {K : Kem16} (v : Sample4Impl) {P : Prog isa → Prop}
-    (h16 : ∀ n c b, S16Ok c → BatchHOk16 b → P (kemEncaps16 K v.callee (n, c) b))
-    (h : P (kemEncaps K.L v.callee)) : P (kemEncapsSel K v.callee) := by
-  unfold kemEncapsSel
-  split
-  · rename_i q b hs hb
-    obtain ⟨n, c⟩ := q
-    exact h16 n c b (v.s16 n c hs) (v.batchH16 b hb)
-  · exact h
-
-theorem decapsSel_of {K : Kem16} (v : Sample4Impl) {P : Prog isa → Prop}
-    (h16 : ∀ n c b, S16Ok c → BatchHOk16 b → P (kemDecapsJ16 K v.callee (n, c) b))
-    (h : P (kemDecaps K.L v.callee)) : P (kemDecapsSel K v.callee) := by
-  unfold kemDecapsSel
-  split
-  · rename_i q b hs hb
-    obtain ⟨n, c⟩ := q
-    exact h16 n c b (v.s16 n c hs) (v.batchH16 b hb)
-  · exact h
-
 theorem keyGenHSel_of (v : Sample4Impl) {P : Prog isa → Prop}
-    (hH : ∀ (b : Nat → Prog isa) (p : Nat → Nat → Prog isa), (∀ m ≤ 3, BatchHMOk16 m (b m)) →
-      (∀ q ∈ Impl.MlKem.X86_64.Sample4.pnUses, BatchPOk16 q.1 q.2 (p q.1 q.2)) →
+    (hH : ∀ (b : Nat → Prog isa) (p : Prog isa), (∀ m ≤ 3, BatchHMOk16 m (b m)) →
+      BatchPOk16 p →
       P (kemKeyGenH16 kem768w v.callee b p))
     (h : P (kemKeyGenSel kem768w v.callee)) : P (kemKeyGenHSel v.callee) := by
   unfold kemKeyGenHSel
   match hb : v.callee.batchHM16, hpb : v.callee.batchP16 with
   | some b, some p => exact hH b p (v.batchHM16 b hb) (v.batchP16 p hpb)
-  | none, _ => exact h
-  | some _, none => exact h
-
-theorem encapsHPSel_of (v : Sample4Impl) {P : Prog isa → Prop}
-    (hP : ∀ p : Nat → Nat → Prog isa, (∀ q ∈ Impl.MlKem.X86_64.Sample4.pnUses, BatchPOk16 q.1 q.2 (p q.1 q.2)) →
-      P (kemEncapsHP16 kem768w v.callee p))
-    (h : P (kemEncapsHSel kem768w v.callee)) : P (kemEncapsHPSel v.callee) := by
-  unfold kemEncapsHPSel
-  match hs : v.callee.s16, hpb : v.callee.batchP16 with
-  | some _, some p => exact hP p (v.batchP16 p hpb)
   | none, _ => exact h
   | some _, none => exact h
 
@@ -316,32 +281,32 @@ theorem keyGen_xd (v : Sample4Impl) : (keyGen v.callee).x86_64Depth ≤ 32 :=
     (keyGenSel_of (P := fun c => xdLe 32 c = true) v (fun _ c S => by s16_xd v c S kpke768) (by s4_xd v)))
 
 theorem encapsH_xd (v : Sample4Impl) : (encapsH v.callee).x86_64Depth ≤ 32 :=
-  xdLe_spec (encapsHPSel_of (P := fun c => xdLe 32 c = true) v (fun p P => by ecp_xd v p P kpke768)
+  xdLe_spec (encapsHPSel_of (P := fun c => xdLe 32 c = true) v (fun g p G P => by ecp_xd v g p G P kpke768)
     (encapsHSel_of (P := fun c => xdLe 32 c = true) v (fun _ c S => by s16_xd v c S kpke768) (by s4_xd v)))
 
 theorem encaps_xd (v : Sample4Impl) : (encaps v.callee).x86_64Depth ≤ 32 :=
   xdLe_spec (encapsSel_of (P := fun c => xdLe 32 c = true) v
-    (fun _ c b S B => by ek16_xd v c b S B kpke768) (by s4_xd v))
+    (fun h => absurd h (by decide)) (fun _ c b S B => by ek16_xd v c b S B kpke768) (by s4_xd v))
 
 theorem decaps_xd (v : Sample4Impl) : (decaps v.callee).x86_64Depth ≤ 32 :=
   xdLe_spec (decapsSel_of (P := fun c => xdLe 32 c = true) v
-    (fun _ c b S B => by ek16_xd v c b S B kpke768) (by s4_xd v))
+    (fun b B => by ek16_xd v b b B B kpke768) (fun _ c b S B => by ek16_xd v c b S B kpke768) (by s4_xd v))
 
 theorem keyGen1024_xd (v : Sample4Impl) : (keyGen1024 v.callee).x86_64Depth ≤ 32 :=
   xdLe_spec (keyGenSel_of (P := fun c => xdLe 32 c = true) v
-    (fun _ c S => by s16_xd v c S kpke1024) (by s4_xd v))
+    (fun m c S => by s16_xd v c S MlKem1024.X86_64.kpke1024; exact MlKem1024.X86_64.mat1024_xd v m S) (by s4_xd v))
 
 theorem encapsH1024_xd (v : Sample4Impl) : (encapsH1024 v.callee).x86_64Depth ≤ 32 :=
   xdLe_spec (encapsHSel_of (P := fun c => xdLe 32 c = true) v
-    (fun _ c S => by s16_xd v c S kpke1024) (by s4_xd v))
+    (fun m c S => by s16_xd v c S MlKem1024.X86_64.kpke1024; exact MlKem1024.X86_64.mat1024_xd v m S) (by s4_xd v))
 
 theorem encaps1024_xd (v : Sample4Impl) : (encaps1024 v.callee).x86_64Depth ≤ 32 :=
   xdLe_spec (encapsSel_of (P := fun c => xdLe 32 c = true) v
-    (fun _ c b S B => by ek16_xd v c b S B kpke1024) (by s4_xd v))
+    (fun _ b B => by ek16_xd v b b B B MlKem1024.X86_64.kpke1024) (fun _ c b S B => by ek16_xd v c b S B MlKem1024.X86_64.kpke1024) (by s4_xd v))
 
 theorem decaps1024_xd (v : Sample4Impl) : (decaps1024 v.callee).x86_64Depth ≤ 32 :=
   xdLe_spec (decapsSel_of (P := fun c => xdLe 32 c = true) v
-    (fun _ c b S B => by ek16_xd v c b S B kpke1024) (by s4_xd v))
+    (fun b B => by ek16_xd v b b B B MlKem1024.X86_64.kpke1024) (fun _ c b S B => by ek16_xd v c b S B MlKem1024.X86_64.kpke1024) (by s4_xd v))
 
 /-! ## What the contracts read of the memory -/
 

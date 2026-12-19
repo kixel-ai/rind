@@ -140,7 +140,7 @@ theorem cond_rel {W : Addr} {nl al n : Nat} {F₁ F₂ : State → Prop}
     (hnl : nl < 2 ^ 64) (hal : al < 2 ^ 64) (hn : n < 2 ^ 64) {any : Bool} :
     RelCT isa (fun s₁ s₂ => F₁ s₁ ∧ F₂ s₂) (cond any) fun _ _ => True := by
   have w₁ : ∀ {F : State → Prop}, (∀ s, F s → CondS W nl al n s) → ∀ s, F s →
-      WP isa (.block [.mov32 .rax (imm 0), .alu .cmp .rbp (imm 12)]) s fun t =>
+      WP isa (.block [.alu32 .xor .rax (.reg .rax), .alu .cmp .rbp (imm 12)]) s fun t =>
         t.zf = some (decide (nl = 12)) ∧ CondS W nl al n t := fun hF s h =>
     WP.mono (condB1_ok (hF s h) hnl) fun _ ⟨z, _, k⟩ => ⟨z, (hF s h).keep k⟩
   have b1 := rel_next (rel_taint (P := fun s₁ s₂ => F₁ s₁ ∧ F₂ s₂) [.rbp] (fun _ _ h r hr => by
@@ -297,22 +297,6 @@ theorem condE_ok {k : Nat} {s₀ s₁ : State} {Ctx W SP Np A D : Addr} {nl al n
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) K.rd K.wr (by rw [K.mem]; exact Frame.refl _ _)
 
-/-- `sel`: this path for the inputs it takes, `other` for the rest. -/
-theorem sel_ok (hF : ShortFacts) (v : GcmImpl) (B : BlkFn (CtxMode.preparedN np hpn)) {pre : Prog isa}
-    {qf : Nat → Nat → Nat} (hpre : PreOk (CtxMode.preparedN np hpn) pre qf)
-    {ks : Prog isa} (hks : KsOk ks) {fin : Prog isa} (hfin : FinOk (CtxMode.preparedN np hpn) fin) {other : Prog isa}
-    (ho : MidOk (CtxMode.preparedN np hpn) other) :
-    MidOk (CtxMode.preparedN np hpn) (Impl.AesGcm.X86_64.Fast.sel (v.withBlk B) pre ks fin other any) := by
-  intro s₀ s₁ Ctx W SP Np A D S T' nl al n sl C X kM E hNp hnl hal
-  unfold Impl.AesGcm.X86_64.Fast.sel
-  refine WP.seq (WP.mono (condE_ok C.toOneCtx E.toOneEntry hnl hal) fun s₂ ⟨hz, E₂, K⟩ => ?_)
-  have S₂ : SEntry s₀ Ctx W SP A D S n sl s₂ := ⟨E₂, by rw [K.mem]; exact E.src, by rw [K.mem]; exact E.slen⟩
-  refine WP.ite (decide ¬IsFast nl al n any) (eval_e hz) (fun _ => ho C X kM S₂ hNp hnl hal) fun h => ?_
-  obtain ⟨h12, h17, -⟩ : IsFast nl al n any := Decidable.not_not.mp (of_decide_eq_false h)
-  subst h12
-  exact splitRun_of_pre hpre (fbody_ok hF hks B hfin) C X kM S₂ hal
-    (aad_mid hF C.toOneCtx X S₂.toOneEntry hNp hnl hal (by omega_using [h17]))
-
 end VG.Proof.AesGcm.X86_64.Fast
 
 end
@@ -418,9 +402,9 @@ theorem aad_rel :
         s₃.gpr .rcx = BitVec.ofNat 64 al ∧ s₃.zf = some (decide (al = 0)) ∧
         (∀ r, r ≠ .rcx → s₃.gpr r = s.gpr r) ∧ s₃.mem = s.mem ∧ s₃.rd = s.rd ∧ s₃.wr = s.wr := by
       refine ⟨_, by xrun [h15, q₂], ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [gpr_setReg, hal]
-      · simp only [zf_arithFlags, gpr_setReg, ite_true, hal]; rw [and_self_beq (by omega_using [h16])]
-      · intro r h; simp [gpr_setReg, h]
+      · simp [gpr_setReg, gpr_arithFlags, hal]
+      · simp only [zf_arithFlags, gpr_setReg, gpr_arithFlags, ite_true, hal]; rw [and_self_beq (by omega_using [h16])]
+      · intro r h; simp [gpr_setReg, gpr_arithFlags, h]
       all_goals rfl
     have he₃ : Env Ctx (W + BitVec.ofNat 64 16) W SP s₃ := he.keep (fun r hr => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -455,7 +439,7 @@ theorem aad_rel :
       have ha := h.1.aad
       obtain ⟨t, run, ht⟩ : ∃ t, runBlock isa [.mov .rsi (.mem (at_ .r15 aadO))] s = some t ∧ t.gpr .rsi = A := by
         refine ⟨_, by xrun [h15, q], ?_⟩
-        simp [gpr_setReg, ha]
+        simp [gpr_setReg, gpr_arithFlags, ha]
       exact WP.of_runBlock ⟨t, run, ht⟩
     have reg := rel_piece (F₁ := A5 M Ctx W SP R A al D n) (F₂ := A5 M Ctx W SP R A al D n)
       (c := .block (aadReg ++ aadMulR)) [.rsi] (fun _ h => h.1.env) (fun _ h => h.1.env) (keepsEnv (by decide +kernel))
@@ -479,7 +463,7 @@ theorem aad_rel :
       have ha := h.1.aad
       obtain ⟨t, run, ht⟩ : ∃ t, runBlock isa [.mov .rsi (.mem (at_ .r15 aadO))] s = some t ∧ t.gpr .rsi = A := by
         refine ⟨_, by xrun [h15, q], ?_⟩
-        simp [gpr_setReg, ha]
+        simp [gpr_setReg, gpr_arithFlags, ha]
       exact WP.of_runBlock ⟨t, run, ht⟩
     have full := rel_piece (F₁ := A16 M Ctx W SP R A al D n) (F₂ := A16 M Ctx W SP R A al D n)
       (c := .block (aadFull ++ aadMulR)) [.rsi] (fun _ h => h.1.env) (fun _ h => h.1.env) (keepsEnv (by decide +kernel))
@@ -487,7 +471,7 @@ theorem aad_rel :
         simp only [List.mem_singleton] at hr; subst hr; rw [h₁, h₂]) ⟨_, by taint_decide⟩
     -- Any other length, padded in `T`, and multiplied.
     have hw : ∀ s, A16 M Ctx W SP R A al D n s →
-        WP isa (.block (([.mov32 .rax (imm 0), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] :
+        WP isa (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] :
           List Instr) ++ ptr .rdi .r15 tO ++ ([.mov .rsi (.mem (at_ .r15 aadO))] : List Instr))) s
           fun t => t.gpr .rsi = A ∧ t.gpr .rdi = W + BitVec.ofNat 64 96 ∧ t.gpr .rcx = BitVec.ofNat 64 al :=
       fun s h => WP.mono (aadPadHead_ok L h.1.env h.1.dA h1 h16 h.1.aad h.2.1) fun _ ⟨_, _, _, _, lp⟩ =>
@@ -516,43 +500,5 @@ theorem aad_rel :
   exact RelCT.seq r₁ (RelCT.seq r₂ (RelCT.seq r₃ r₄))
 
 end
-
-/-- `sel` in two runs: the same path, and on it the same addresses and
-branches. -/
-theorem sel_rel (v : GcmImpl) (B : BlkFn (CtxMode.preparedN np hpn)) {pre : Prog isa} {qf : Nat → Nat → Nat}
-    (hpre : PreOk (CtxMode.preparedN np hpn) pre qf) (hrel : PreRel (CtxMode.preparedN np hpn) pre)
-    (hq : ∀ n sl, sl ≤ n → 16 * qf n sl ≤ n) (hF : ShortFacts)
-    {ks : Prog isa} (hks : KsOk ks) (hkr : KsRel ks) {fin : Prog isa} (hfr : FinRel (CtxMode.preparedN np hpn) fin)
-    {other : Prog isa} (ho : MidRel (CtxMode.preparedN np hpn) other) :
-    MidRel (CtxMode.preparedN np hpn) (Impl.AesGcm.X86_64.Fast.sel (v.withBlk B) pre ks fin other any) := by
-  intro s₀ s₀' Ctx W SP Np A D S T' nl al n sl R C C' X X' kM hNp hnl hal hR hNp' hnl' hal' hR'
-  have hlt := C.data.ok.lt
-  unfold Impl.AesGcm.X86_64.Fast.sel
-  have hw : ∀ {s₀ : State} (C : SplitCtx s₀ Ctx W SP Np A D S T' nl al n sl), (s₀.gpr .rcx).toNat = nl →
-      (s₀.gpr .r9).toNat = al → ∀ s, SEntry s₀ Ctx W SP A D S n sl s →
-      WP isa (Impl.AesGcm.X86_64.Fast.cond any) s fun u => u.zf = some (decide ¬IsFast nl al n any) ∧
-        SEntry s₀ Ctx W SP A D S n sl u :=
-    fun C hnl hal s h => WP.mono (condE_ok C.toOneCtx h.toOneEntry hnl hal) fun _ ⟨z, E, K⟩ =>
-      ⟨z, E, by rw [K.mem]; exact h.src, by rw [K.mem]; exact h.slen⟩
-  have c := rel_next (cond_rel (F₁ := SEntry s₀ Ctx W SP A D S n sl) (F₂ := SEntry s₀' Ctx W SP A D S n sl)
-      (fun _ h => condS_of h.toOneEntry hnl hal) (fun _ h => condS_of h.toOneEntry hnl' hal')
-      (by rw [← hnl]; exact BitVec.isLt _) (by rw [← hal]; exact BitVec.isLt _) (by omega_using [hlt]))
-    (hw C hnl hal) (hw C' hnl' hal')
-  refine RelCT.seq c (rel_ite_e (fun _ _ h => by rw [h.1.1, h.2.1])
-    ((ho C C' X X' kM hNp hnl hal hR hNp' hnl' hal' hR').mono
-      (fun _ _ h => ⟨h.1.1.2, h.1.2.2⟩) fun _ _ h => h) ?_)
-  by_cases hs : IsFast nl al n any
-  · obtain ⟨h12, h17, -⟩ := hs
-    subst h12
-    have L := C.lay
-    have a := (aad_rel L C.dE (M := (CtxMode.preparedN np hpn)) (R := R) (Np := Np) (A := A) (al := al) (by omega_using [h17])).mono
-      (P' := fun (s₁ s₂ : State) => SEntry s₀ Ctx W SP A D S n sl s₁ ∧ SEntry s₀' Ctx W SP A D S n sl s₂)
-      (fun _ _ g => ⟨g.1.toOneEntry.aadPre C.toOneCtx X hNp hnl hal hR,
-        g.2.toOneEntry.aadPre C'.toOneCtx X' hNp' hnl' hal' hR'⟩) fun _ _ _ => trivial
-    exact (splitRun_rel_of_pre hpre hrel hq (fbody_rel hks hkr B hfr) C C' X X' kM hNp hnl hal hR hNp' hnl' hal' hR' a
-      (fun s E => aad_mid hF C.toOneCtx X E.toOneEntry hNp hnl hal (by omega_using [h17]))
-      (fun s E => aad_mid hF C'.toOneCtx X' E.toOneEntry hNp' hnl' hal' (by omega_using [h17]))).mono
-      (fun _ _ h => ⟨h.1.1.2, h.1.2.2⟩) fun _ _ h => h
-  · exact RelCT.of_false fun _ _ h => by have := h.1.1.1.symm.trans h.2; simp [hs] at this
 
 end VG.Proof.AesGcm.X86_64.Fast

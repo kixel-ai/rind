@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Poly1305Layout
 public import Rind.X86_64.ChaCha20Poly1305AvxShort
 public import Rind.X86_64.ChaCha20Poly1305Witness
 public import Rind.X86_64.ChaCha20Poly1305Asm
@@ -26,9 +27,6 @@ stack frame. Seal authenticates the output and open the input.
 The trace ends at the return instruction, before its stack read.
 -/
 
-def output (s t : S) := bytesAt t.vg.mem (s.vg.gpr .rdi) (s.vg.gpr .rdx).toNat
-def tag (t : S) := (t.vg.gpr .rdx ++ t.vg.gpr .rax).toLEBytes
-
 /-- Shared by the machine-code postcondition and the Rust wrapper. -/
 def Aead (isSeal : Bool) (key nonce aad msg out mac : List VG.Byte) : Prop :=
   if isSeal then (out,mac) = chacha20poly1305.seal key nonce aad msg
@@ -52,7 +50,7 @@ theorem post {isSeal : Bool} (h : Pre s) (f : Ready s t [buf s])
   have enc : (buffer s t).output = chacha20.encrypt (keyIn s) 1 (nonceIn s) (input s) := by
     simp only [Buffer.output,buffer,inEq]
     exact chacha20stream.ksOf_encrypt _ _ _ 0 (poly1305.bytesAt_length _ _ _) (poly1305.bytesAt_length _ _ _)
-      _ (by rw [input,poly1305.bytesAt_length]; omega)
+      _ (by simp [input,memoryBytes]; omega)
   have key : otk (initial s) = chacha20poly1305.otk (keyIn s) (nonceIn s) := by
     rw [otk,initial,chacha20stream.block_stateOf]; rfl
   have out : output s u = chacha20.encrypt (keyIn s) 1 (nonceIn s) (input s) := ret.bytes.trans enc
@@ -78,9 +76,6 @@ theorem post {isSeal : Bool} (h : Pre s) (f : Ready s t [buf s])
     · exact ret.saved.r15.trans f.saved.r15.symm
     · exact sp
 
-def program (isSeal avx2 : Bool) : Prog I :=
-  if avx2 then (if isSeal then sealAvx2 else openAvx2) else (if isSeal then sealSse else openSse)
-
 theorem ok (isSeal avx2 : Bool) (s : S) (h : Pre s) :
     ∃ w t, Exec I (program isSeal avx2) s w t ∧ Post isSeal s t := by
   obtain ⟨v,setup,f⟩ := prologue s h.space h.wr
@@ -96,7 +91,6 @@ theorem ok (isSeal avx2 : Bool) (s : S) (h : Pre s) :
     obtain ⟨_,e⟩ := setup.seq run
     rw [program,ite_eq_left rfl,avx_eq]
     exact ⟨_,t,e,post h f ret⟩
-
 
 def Correct (isSeal : Bool) (prog : Prog I) :=
   (∀ s, Pre s → ∃ w t, Exec I prog s w t ∧ Post isSeal s t) ∧
@@ -134,9 +128,9 @@ end rind.x86_64.chacha20poly1305asm
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_47] -/
 #guard_msgs in
 #print axioms rind.x86_64.chacha20poly1305asm.Entry.correct

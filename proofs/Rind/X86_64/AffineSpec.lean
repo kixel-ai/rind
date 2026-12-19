@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.AffineLayout
 public import Rind.X86_64.AffineBody
 @[expose] public section
 
@@ -11,9 +12,6 @@ open rind.x86_64.mul4x (wa)
 def one : Words := ⟨1,0xffffffff00000000,0xffffffffffffffff,0xfffffffe⟩
 
 theorem one_val : one.val = 2^256 % p256 := by decide +kernel
-
-def triple (m : Mem) (p : Addr) := (load m p, load m (wa p 4), load m (wa p 8))
-def pair (m : Mem) (q : Addr) := ((load m q).val, (load m (wa q 4)).val)
 
 def Outside (p : Addr) (n : Nat) (sp : Addr) :=
   p.toNat + n ≤ 2^64 ∧ (p.toNat + n ≤ sp.toNat - 544 ∨ sp.toNat + 8 ≤ p.toNat)

@@ -44,6 +44,7 @@ BUILDS = {
     "graviola": ("graviola", []),
     "libcrux": ("libcrux", []),
     "verified-garbage": ("verified-garbage", []),
+    "boringssl": ("boringssl", []),
     "openssl": ("openssl", []),
     "openssl-vendored": ("openssl", ["vendored"]),
     "rustls-rind": ("rustls", ["rind"]),
@@ -152,7 +153,11 @@ def make_shims(directory, record, deny, env):
     for tool, names in TOOLS.items():
         for name in names:
             real = shutil.which(name, path=path)
-            run = f'exec {shlex.quote(real)} "$@"' if real else "exit 127"
+            # CMake probes gmake before make. A shim for an absent binary
+            # would win that search and break an otherwise valid build.
+            if real is None:
+                continue
+            run = f'exec {shlex.quote(real)} "$@"'
             refuse = "exit 127" if tool == deny else run
             if tool == "cc":
                 # Record and deny only compiles, so linking still works.
@@ -207,8 +212,6 @@ def tools_needed(name, invoked, env, scratch):
     """Rebuild without each tool the traced build `invoked` to see if it needs it."""
     needed = []
     for tool in invoked:
-        if not any(shutil.which(n, path=env["PATH"]) for n in TOOLS[tool]):
-            continue  # Probed for but absent, and the build still succeeded.
         log(f"{name}: building without {tool}")
         denied = make_shims(scratch / f"deny-{tool}", scratch / "ignored", tool, env)
         _, _, result = cargo_build(name, denied, scratch / "target")

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.ChaCha20Poly1305Layout
 public import Rind.X86_64.ChaCha20Poly1305Entry
 @[expose] public section
 
@@ -22,8 +23,6 @@ variable {s t u : S} {b : Buffer} {st : Block} {n : Nat} {kp r0 r1 : Addr}
 Offsets count down from the return address at 368. Each push extends
 the writable region by eight bytes and leaves earlier saves intact.
 -/
-
-def stackBase (s : S) := s.vg.gpr .rsp - 368
 
 structure Claim (s : S) (rest : List Region) (i : Nat) (t : S) : Prop where
   space : s.lo.toNat + 368 ≤ (s.vg.gpr .rsp).toNat
@@ -103,7 +102,6 @@ private theorem push (h : Claim s rest i t) (hi : i ≤ 368) (low : 8 ≤ i)
         contradiction
       rw [show i-8+8*(j+1) = i+8*j by omega,readW_writeW_disj _ _ _ _ 64 (by bv_omega),mem]
       exact saved j q jq
-
 
 private theorem reserve (h : Claim s rest 320 t) :
     ∃ u, execBlock I [.aluRsp .sub 320] t = some (u,[]) ∧ Claim s rest 0 u ∧ u.vg.mem = t.vg.mem := by

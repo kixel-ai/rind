@@ -571,8 +571,8 @@ theorem fgSetup_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z)
     (hdi : s.gpr .rdi = off B (slot w 16)) (h9 : s.gpr .r9 = BitVec.ofNat 64 (8 * (w + 2)))
     (h15 : s.gpr .r15 = BitVec.ofNat 64 n) (hW : slot w 16 + 96 ≤ Z) :
     WP isa (.block (rowStart 3 ++ ([.mov .rcx (.mem (wm oU)), .mov .r14 (.mem (wm oV))] : List Instr) ++
-      ones oU oMu oV oMv .r10 ++ ([.mov32 .r11 (.imm 0)] : List Instr) ++
-      ones oQ oMq oR oMr .r12 ++ ([.mov32 .r13 (.imm 0)] : List Instr))) s fun t =>
+      ones oU oMu oV oMv .r10 ++ ([.alu32 .xor .r11 (.reg .r11)] : List Instr) ++
+      ones oQ oMq oR oMr .r12 ++ ([.alu32 .xor .r13 (.reg .r13)] : List Instr))) s fun t =>
       t.gpr .r8 = off B (slot w 19) ∧ t.gpr .r15 = off B (slot w 19 + 8 * (n + 1)) ∧
       t.gpr .rcx = (fgR B Z w n s.mem).c oU ∧ t.gpr .r14 = (fgR B Z w n s.mem).c oV ∧
       t.gpr .r10 = ((fgR B Z w n s.mem).c oU &&& (fgR B Z w n s.mem).c oMu) +
@@ -597,7 +597,7 @@ theorem fgSetup_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z)
   rw [WP.block_append_iff]
   refine WP.mono (ones_ok hs₂ di₂ hW (cu := oU) (mu := oMu) (cv := oV) (mv := oMv) (by decide) (by decide)
     (by decide) (by decide) (lo := .r10) (by decide) (by decide) rfl) fun s₃ ⟨a₃, m₃, k₃⟩ => ?_
-  rw [show ∀ l : List Instr, ([Instr.mov32 .r11 (.imm 0)] ++ l) = [Instr.mov32 .r11 (.imm 0)] ++ l from fun _ => rfl,
+  rw [show ∀ l : List Instr, ([Instr.alu32 .xor .r11 (.reg .r11)] ++ l) = [Instr.alu32 .xor .r11 (.reg .r11)] ++ l from fun _ => rfl,
     WP.block_append_iff]
   refine WP.mono (WP.keep [.r11] (Q := fun t => t.gpr .r11 = 0 ∧ t.mem = s₃.mem) (by xrun) rfl)
     fun s₄ ⟨⟨a₄, m₄⟩, k₄⟩ => ?_
@@ -632,10 +632,10 @@ theorem fgPre_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z)
     (huv : ((fgR B Z w n s.mem).c oU).toNat + ((fgR B Z w n s.mem).c oV).toNat ≤ 2 ^ 59)
     (hqr : ((fgR B Z w n s.mem).c oQ).toNat + ((fgR B Z w n s.mem).c oR).toNat ≤ 2 ^ 59) :
     WP isa (.block (rowStart 3 ++ ([.mov .rcx (.mem (wm oU)), .mov .r14 (.mem (wm oV))] : List Instr) ++
-      ones oU oMu oV oMv .r10 ++ ([.mov32 .r11 (.imm 0)] : List Instr) ++
-      ones oQ oMq oR oMr .r12 ++ ([.mov32 .r13 (.imm 0)] : List Instr) ++ fgCol ++
-      ([.mov .rbx (.reg .r10), .mov .r10 (.reg .r11), .mov32 .r11 (.imm 0), .mov .rbp (.reg .r12),
-        .mov .r12 (.reg .r13), .mov32 .r13 (.imm 0), .alu .add .r8 (.imm 8)] : List Instr))) s fun t =>
+      ones oU oMu oV oMv .r10 ++ ([.alu32 .xor .r11 (.reg .r11)] : List Instr) ++
+      ones oQ oMq oR oMr .r12 ++ ([.alu32 .xor .r13 (.reg .r13)] : List Instr) ++ fgCol ++
+      ([.mov .rbx (.reg .r10), .mov .r10 (.reg .r11), .alu32 .xor .r11 (.reg .r11), .mov .rbp (.reg .r12),
+        .mov .r12 (.reg .r13), .alu32 .xor .r13 (.reg .r13), .alu .add .r8 (.imm 8)] : List Instr))) s fun t =>
       RowStart (fgR B Z w n s.mem) t ∧ FgInv (fgR B Z w n s.mem) t 0 t ∧
       Keep [.rax, .rdx, .rcx, .rbx, .rbp, .r8, .r10, .r11, .r12, .r13, .r14, .r15] s t := by
   obtain hN := hR.nowrap; have hW := hR.win; have hL := hR.len; have hz := hR.z
@@ -750,8 +750,6 @@ theorem top_arith {n D V : Nat} {x : BitVec 64} (hV : V < 2 ^ (64 * (n + 1))) (h
 
 theorem top_word (X n : Nat) : X / 2 ^ (64 * n) % 2 ^ 64 = X % 2 ^ (64 * (n + 1)) / 2 ^ (64 * n) := by
   rw [pow64_succ, Nat.mod_mul_right_div_self]
-
-theorem low_eq (X n : Nat) : X % 2 ^ (64 * (n + 1)) % 2 ^ (64 * (n + 1)) = X % 2 ^ (64 * (n + 1)) := Nat.mod_mod _ _
 
 /-- `fgRow`: `(f, g)` replaced by the shifts of the two sums over their `n + 1` words. -/
 theorem fgRow_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z)
@@ -1008,7 +1006,7 @@ theorem shift3_ok {s : State} {lo mid top : Reg} (h1 : mid ≠ lo) (h2 : top ≠
     t.mem = s.mem) ?_ hk) fun t ⟨a, k⟩ => ⟨a.1, a.2, k⟩
   unfold shift3
   xrun [h1, h2, h3, Ne.symm h1, Ne.symm h2, Ne.symm h3]
-  simp only [n3, setReg_gpr, Ne.symm h1, Ne.symm h2, Ne.symm h3, ↓reduceIte]
+  simp only [n3, setReg_gpr, setFlags_gpr, Ne.symm h1, Ne.symm h2, Ne.symm h3, ↓reduceIte]
   have := (s.gpr lo).isLt; have := (s.gpr mid).isLt; have := (s.gpr top).isLt
   have z : (BitVec.setWidth 64 (0 : BitVec 32)).toNat = 0 := rfl
   omega_using [z]
@@ -1106,7 +1104,7 @@ theorem sgnTerm_ok {s : State} {B : Addr} {Z eW e : Nat} (hs : Scr s B Z) (hdi :
       n3 t lo mid top = n3 s lo mid top + (word s.mem B (eW + c)).toNat *
         ((BitVec.setWidth 64 (0 : BitVec 32) - word s.mem B e >>> 63) ^^^ word s.mem B (eW + m)).toNat ∧
       t.mem = s.mem) ?_ hk) fun t ⟨a, k⟩ => ⟨a.1, a.2, k⟩
-  have hb : signX x ++ termR c m lo mid top = ([.mov .rax (.mem x), .shift .shr .rax 63, .mov32 .rdx (.imm 0),
+  have hb : signX x ++ termR c m lo mid top = ([.mov .rax (.mem x), .shift .shr .rax 63, .alu32 .xor .rdx (.reg .rdx),
       .alu .sub .rdx (.reg .rax), .mov .rax (.reg .rdx), .alu .xor .rax (.mem (wm m)), .mov .rcx (.mem (wm c)),
       .mul .rcx] : List Instr) ++ [.alu .add lo (.reg .rax), .alu .adc mid (.reg .rdx), .alu .adc top (.imm 0)] := rfl
   rw [hb, WP.block_append_iff]
@@ -1321,13 +1319,13 @@ theorem abHalf_ok {s : State} {B : Addr} {Z eW e S : Nat} (E : AbEnv s B Z eW e 
     (r11 : lo ≠ .r8) (r12 : mid ≠ .r8) (r13 : top ≠ .r8) (r14 : lo ≠ .r9) (r15 : mid ≠ .r9) (r16 : top ≠ .r9)
     (r17 : mid ≠ .rdi) (r18 : top ≠ .rdi)
     (k1 : writesOnly [.rax, lo] (.block (ones cu mu cv mv lo)) = true)
-    (k2 : writesOnly [mid, top] (.block [.mov32 mid (.imm 0), .mov32 top (.imm 0)]) = true)
+    (k2 : writesOnly [mid, top] (.block [.alu32 .xor mid (.reg mid), .alu32 .xor top (.reg top)]) = true)
     (k3 : writesOnly [.rax, .rdx, lo, mid, top] (.block (term3 (px 0) c₁ mu lo mid top)) = true)
     (k4 : writesOnly [.rax, .rdx, lo, mid, top] (.block (term3 (py 0) c₂ mv lo mid top)) = true)
     (k5 : writesOnly [.rax, .rdx, lo, mid, top] (.block (kOf o lo mid top)) = true)
     (k6 : writesOnly [.rax, .rdx, lo, mid, top] (.block (termM (.slot o) lo mid top)) = true)
     (k7 : writesOnly [lo, mid, top] (.block (shift3 lo mid top)) = true) :
-    WP isa (.block (ones cu mu cv mv lo ++ ([.mov32 mid (.imm 0), .mov32 top (.imm 0)] : List Instr) ++
+    WP isa (.block (ones cu mu cv mv lo ++ ([.alu32 .xor mid (.reg mid), .alu32 .xor top (.reg top)] : List Instr) ++
       term3 (px 0) c₁ mu lo mid top ++ term3 (py 0) c₂ mv lo mid top ++ kOf o lo mid top ++ shift3 lo mid top)) s
       fun t =>
       n3 t lo mid top = (((word s.mem B (eW + cu) &&& word s.mem B (eW + mu)) +
@@ -1358,8 +1356,8 @@ theorem abHalf_ok {s : State} {B : Addr} {Z eW e S : Nat} (E : AbEnv s B Z eW e 
   rw [WP.block_append_iff]
   refine WP.mono (ones_ok E.scr E.rdi E.win h1 h2 h3 h4 r1 r10 k1) fun s₁ ⟨a₁, m₁, kk₁⟩ => ?_
   rw [hO] at a₁
-  rw [show ∀ l : List Instr, ([Instr.mov32 mid (.imm 0), .mov32 top (.imm 0)] ++ l) =
-    [Instr.mov32 mid (.imm 0), .mov32 top (.imm 0)] ++ l from fun _ => rfl, WP.block_append_iff]
+  rw [show ∀ l : List Instr, ([Instr.alu32 .xor mid (.reg mid), .alu32 .xor top (.reg top)] ++ l) =
+    [Instr.alu32 .xor mid (.reg mid), .alu32 .xor top (.reg top)] ++ l from fun _ => rfl, WP.block_append_iff]
   refine WP.mono (WP.keep [mid, top] (Q := fun t => t.gpr mid = 0 ∧ t.gpr top = 0 ∧ t.mem = s₁.mem)
     (by xrun [r9, Ne.symm r9]) k2) fun s₂ ⟨⟨a₂, b₂, m₂⟩, kk₂⟩ => ?_
   obtain K12 : Keep [.rax, .rdx, lo, mid, top] s s₂ := (kk₁.trans kk₂).mono (by simp)
@@ -1441,10 +1439,10 @@ theorem abPre_ok {s : State} {B : Addr} {Z w n : Nat} (hs : Scr s B Z)
     (huv : ((abR B Z w n s.mem).c oU).toNat + ((abR B Z w n s.mem).c oV).toNat ≤ 2 ^ 59)
     (hqr : ((abR B Z w n s.mem).c oQ).toNat + ((abR B Z w n s.mem).c oR).toNat ≤ 2 ^ 59) :
     WP isa (.block (rowStart 5 ++ ([.mov .rcx (.mem (wm oU)), .mov .rbp (.mem (wm oV))] : List Instr) ++
-      ones oU oMu oV oMv .r10 ++ ([.mov32 .r11 (.imm 0), .mov32 .r12 (.imm 0)] : List Instr) ++
+      ones oU oMu oV oMv .r10 ++ ([.alu32 .xor .r11 (.reg .r11), .alu32 .xor .r12 (.reg .r12)] : List Instr) ++
       term3 (px 0) (.reg .rcx) oMu .r10 .r11 .r12 ++ term3 (py 0) (.reg .rbp) oMv .r10 .r11 .r12 ++
       kOf oKd .r10 .r11 .r12 ++ shift3 .r10 .r11 .r12 ++
-      ones oQ oMq oR oMr .r13 ++ ([.mov32 .r14 (.imm 0), .mov32 .rbx (.imm 0)] : List Instr) ++
+      ones oQ oMq oR oMr .r13 ++ ([.alu32 .xor .r14 (.reg .r14), .alu32 .xor .rbx (.reg .rbx)] : List Instr) ++
       term3 (px 0) (.slot oQ) oMq .r13 .r14 .rbx ++ term3 (py 0) (.slot oR) oMr .r13 .r14 .rbx ++
       kOf oKe .r13 .r14 .rbx ++ shift3 .r13 .r14 .rbx ++ ([.alu .add .r8 (.imm 8)] : List Instr))) s fun t =>
       AbStart (abR B Z w n s.mem) t ∧ AbInv (abR B Z w n s.mem) t 0 t ∧

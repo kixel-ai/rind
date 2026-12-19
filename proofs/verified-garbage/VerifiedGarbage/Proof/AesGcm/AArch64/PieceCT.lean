@@ -186,13 +186,6 @@ theorem cryptAlG_rel (v : GcmImpl) (to : Bool) {k₁ k₂ : Reg → BitVec 64} {
     exact rel_taint [.x20, .x23, .x24, .x26] (by rw [d₁.env.sp, d₂.env.sp])
       (by agree_tac [d₁.env.x20, d₂.env.x20, d₁.x23, d₂.x23, d₁.x24, d₂.x24, x26₁, x26₂]) ⟨_, by taint_decide⟩
 
-/-- `cryptAl`: `crypt` from the start of a keystream block. -/
-theorem cryptAl_rel (v : GcmImpl) {k₁ k₂ : Reg → BitVec 64} {R P : Nat} {D : Addr} {n : Nat} {σ₁ σ₂ : State}
-    (h₁ : CrIn Wn Ctx St W SP k₁ R P D n σ₁) (h₂ : CrIn Wn Ctx St W SP k₂ R P D n σ₂) (hP : P % 16 = 0) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    RelCT isa (Eq2 σ₁ σ₂) (cryptAl v.callees) TT := by
-  rw [← cryptAlG_false]
-  exact cryptAlG_rel L v false h₁ h₂ hP
-
 /-- `lens yo ra rb`, run. -/
 theorem lens_ok (v : GcmImpl) {yo : Nat} (hyo : yo = 0 ∨ yo = 16) {ra rb : Reg} (hrb : rb ≠ .x9)
     {k : Reg → BitVec 64} {o : Nat} {s : State} (he : Env Wn Ctx St W SP s) (hk : Kept k s)

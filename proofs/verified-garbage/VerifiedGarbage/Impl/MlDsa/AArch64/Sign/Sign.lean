@@ -9,8 +9,7 @@ public import VerifiedGarbage.Impl.MlKem.AArch64.KeyGen
 
 The constants of a parameter set `p`, the layout of `scratch`, and pieces of
 code, as calls of the primitives `P` and the sponge functions (`Frag.lean`),
-from which the signing functions (`Optimized.signWith`,
-`Sign/OptimizedRest.lean`) are built: `ML-DSA.Sign_internal(sk, M′, rnd)`
+from which the signing functions (`PreparedKey/Sign.lean`) are built: `ML-DSA.Sign_internal(sk, M′, rnd)`
 (FIPS 204 Algorithm 7) with the message representative `μ` given
 (`Spec.MlDsa.signMu`). They keep `scratch` in `x28`, `sk` in `x25`, `mu` in
 `x26`, `rnd` in `x27` and `sig` in `x23`. Signing goes:
@@ -18,15 +17,15 @@ from which the signing functions (`Optimized.signWith`,
 1. `ρ` (the first 32 bytes of `sk`) to `RS`, the seed of `RejNTTPoly`, and
    `Â[r, s] = RejNTTPoly(ρ ‖ s ‖ r)` for the `kℓ` entries, with `w24` the
    AND of the results. If one failed (`w24 = 0`), it returns 0 at once.
-2. `ŝ₁`, `ŝ₂` and `t̂₀`: the `NTT` of the `BitUnpack` of their pieces of
-   `sk`; and `ρ″ = H(K ‖ rnd ‖ μ, 64)` to `MS`.
+2. The tables of `s₁` and `s₂` (`Windows.lean`); `t̂₀`, the `NTT` of the
+   `BitUnpack` of its pieces of `sk`, or copied from a prepared key; and
+   `ρ″ = H(K ‖ rnd ‖ μ, 64)` to `MS`.
 3. The rejection sampling loop, at most 814 iterations (`minBounds.sign`),
    with the counter `κ` at `KAP`: the commitment (`y ← ExpandMask(ρ″, κ)`,
    `ŷ = NTT(y)`, `w = NTT⁻¹(Â ŷ)`, and `c̃ = H(μ ‖ w1Encode(HighBits(w)), λ/4)`
-   at `CT`), then `c = SampleInBall(c̃)` and, if it succeeded, every validity
-   check of the iteration, combined without a branch into `w24`: the norms
-   of `z = y + NTT⁻¹(ĉ ŝ₁)`, of `r₀ = LowBits(w - NTT⁻¹(ĉ ŝ₂))` and of
-   `ct₀ = NTT⁻¹(ĉ t̂₀)`, and the number of 1s of the hint
+   at `CT`), then `c = SampleInBall(c̃)` and, if it succeeded, the validity
+   checks of the iteration, until one fails, into `w24`: the norms
+   of `z = y + c s₁`, of `r₀ = LowBits(w - c s₂)` and of `ct₀ = NTT⁻¹(ĉ t̂₀)`, and the number of 1s of the hint
    `h = MakeHint(-ct₀, w - cs₂ + ct₀)`. The loop ends when `SampleInBall`
    fails (with `w24 = 0`), when the checks pass (`w24 = 1`), or after 814
    iterations.
@@ -34,8 +33,9 @@ from which the signing functions (`Optimized.signWith`,
 
 Only the calls of `vg_mldsa_rej_ntt_poly` (whose seeds are `ρ` and two
 indices), and the branch on their results, depend on `ρ`; only the calls of
-`vg_mldsa_sample_in_ball`, and the branch on their results, on `c̃`; only
-the branch on the validity checks on whether they passed, and only the call
+`vg_mldsa_sample_in_ball`, and the branch on their results, and the windows
+read (`Optimized/Small.lean`), on `c̃`; only
+the branches on the validity checks on whether they passed, and only the call
 of `vg_mldsa_hint_bit_pack` on the hint of the signature. Every other
 address and branch depends only on the pointers.
 -/
@@ -77,13 +77,12 @@ abbrev sigH : Nat := cLen p + zLen p * p.ℓ
 /-! ## The polynomials of the working space
 
 `ĉ` (0), four temporaries (1–4), then `h` (`k`), `y` (`ℓ`), `ŷ` (`ℓ`),
-`w` (`k`), `ŝ₁` (`ℓ`), `ŝ₂` (`k`), `t̂₀` (`k`) and `Â` (`kℓ`, row by row). -/
+`w` (`k`), the tables of `s₁` (`ℓ`) and `s₂` (`k`), `t̂₀` (`k`) and `Â`
+(`kℓ`, row by row). -/
 
 abbrev pS (i : Nat) : Ptr := sc (oP i)
 abbrev cP : Ptr := pS 0
 abbrev t1P : Ptr := pS 1
-abbrev t2P : Ptr := pS 2
-abbrev t3P : Ptr := pS 3
 abbrev t4P : Ptr := pS 4
 abbrev hP (i : Nat) : Ptr := pS (5 + i)
 abbrev yP (r : Nat) : Ptr := pS (5 + p.k + r)
@@ -105,24 +104,27 @@ variable (P : Prims) (p : Params)
 def sampleE (e : Nat) : Prog isa :=
   .seq (.block (setB (sc (oRS + 32)) (e % p.ℓ) ++ setB (sc (oRS + 33)) (e / p.ℓ))) (rejAt P (aP p (e / p.ℓ) (e % p.ℓ)))
 
-/-- Scratch for the four simultaneous SHAKE streams, after the matrix. -/
+/-- Scratch for the simultaneous SHAKE streams, after the matrix. -/
 def oR4 : Nat := oP (5+4*p.k+3*p.ℓ+p.k*p.ℓ)
 
-def seedSlot4 (e j : Nat) : Prog isa :=
-  .seq (.block (lea .x10 .x28 (oRS4+34*j) ++ Impl.MlKem.AArch64.copy32 .x28 oRS .x10 0))
-    (.block (setB (sc (oRS4+34*j+32)) ((e+j)%p.ℓ) ++ setB (sc (oRS4+34*j+33)) ((e+j)/p.ℓ)))
+/-- `ρ` to seed slot `j`. -/
+def seedRho (j : Nat) : List Instr := lea .x10 .x28 (oRS4+34*j) ++ Impl.MlKem.AArch64.copy32 .x28 oRS .x10 0
 
-def sample4 (g : Nat) : Prog isa :=
-  .seq (seqR (seedSlot4 p (4*g)) 0 4)
-    (.seq (callAt ("vg_mldsa_rej_ntt_poly4"++P.suffix) P.rej4
-      [(.x0,.ptr (sc oRS4)),(.x1,.ptr (pS (5+4*p.k+3*p.ℓ+4*g))),(.x2,.ptr (sc (oR4 p)))]) (.block and24))
+/-- `ρ` to the three seed slots, which keep it through the calls. -/
+def rhoSlots : Prog isa := .block ((List.range 3).flatMap seedRho)
+
+/-- Entries `3g`, `3g + 1` and `3g + 2`. -/
+def sample3 (g : Nat) : Prog isa :=
+  .seq (setIdx3 p.ℓ (3*g))
+    (.seq (callAt ("vg_mldsa_rej_ntt_poly3"++P.pairSuffix) P.rej3
+      [(.x0,.ptr (sc oRS4)),(.x1,.ptr (pS (5+4*p.k+3*p.ℓ+3*g))),(.x2,.ptr (sc (oR4 p)))]) (.block and24))
 
 def sampleAll : Prog isa :=
-  .seq (seqR (sample4 P p) 0 (p.k*p.ℓ/4)) (seqR (sampleE P p) (4*(p.k*p.ℓ/4)) (p.k*p.ℓ%4))
+  .seq (seqR (sample3 P p) 0 (p.k*p.ℓ/3)) (seqR (sampleE P p) (3*(p.k*p.ℓ/3)) (p.k*p.ℓ%3))
 
-/-- `ρ` to four seed slots, and matrix expansion in batches of four. -/
+/-- `ρ` to the seed slots, and matrix expansion in batches of three. -/
 def expandA : Prog isa :=
-  .seq (.block (Impl.MlKem.AArch64.copy32 .x25 0 .x28 oRS)) (sampleAll P p)
+  .seq (.block (Impl.MlKem.AArch64.copy32 .x25 0 .x28 oRS)) (.seq rhoSlots (sampleAll P p))
 
 /-! ### An iteration -/
 
@@ -141,13 +143,15 @@ def oMP : Nat := 1632
 def maskSeedHalf (src dst : Nat) : List Instr :=
   lea .x10 .x28 dst ++ Impl.MlKem.AArch64.copy32 .x28 src .x10 0
 
-def maskPairNonce (r j : Nat) : List Instr :=
-  [.ldr .x .x9 .x28 oKAP,.addImm .x .x9 .x9 (r+j),
-    .strb .x9 .x28 (oMP+66*j+64),.lsr .x .x9 .x9 8,.strb .x9 .x28 (oMP+66*j+65)]
+/-- The two bytes of `κ + r` after the 64 bytes at `dst`, through `x9`. -/
+def maskNonce (dst r : Nat) : List Instr :=
+  [.ldr .x .x9 .x28 oKAP,.addImm .x .x9 .x9 r,
+    .strb .x9 .x28 (dst+64),.lsr .x .x9 .x9 8,.strb .x9 .x28 (dst+65)]
 
-def maskPairSeed (r j : Nat) : Prog isa :=
-  .seq (.block (maskSeedHalf oMS (oMP+66*j)))
-    (.seq (.block (maskSeedHalf (oMS+32) (oMP+66*j+32))) (.block (maskPairNonce r j)))
+/-- The 66-byte seed of mask `r` to `dst`. -/
+def maskSeedAt (dst r : Nat) : Prog isa :=
+  .seq (.block (maskSeedHalf oMS dst))
+    (.seq (.block (maskSeedHalf (oMS+32) (dst+32))) (.block (maskNonce dst r)))
 
 /-- Finish a mask whose canonical coefficients have already been sampled. -/
 def maskFinish (r : Nat) : Prog isa :=
@@ -156,7 +160,7 @@ def maskFinish (r : Nat) : Prog isa :=
 /-- Two independent standard mask samples share the paired SHAKE engine.
 The old matrix-sampler workspace is dead throughout this phase. -/
 def maskPairR (nm : String) (cd : Prog isa) (r : Nat) : Prog isa :=
-  .seq (maskPairSeed r 0) (.seq (maskPairSeed r 1)
+  .seq (maskSeedAt oMP r) (.seq (maskSeedAt (oMP+66) (r+1))
     (.seq (callAt nm cd [(.x0,.ptr (sc oMP)),(.x1,.imm p.γ₁),
       (.x2,.ptr (yP p r)),(.x3,.ptr (yP p (r+1))),(.x4,.ptr (sc (oR4 p)))])
       (.seq (maskFinish P p r) (maskFinish P p (r+1)))))

@@ -907,7 +907,7 @@ theorem aTableInit_ok {s : State} {base : Addr} {A : EPoint dZ} (hs : Scratch s 
   obtain c4d : env c4.mem base 16 = Spec.Ed25519.d := by
     rw [tableLoad_high kc4 16 (by decide), kc3.2.1, c2e, chi 16 (by decide), dh 16 (by decide), hbs, hd]
   rw [WP.block_append_iff]
-  refine WP.mono (rbxSet_ok c4 0 (by decide)) fun c5 ⟨c5c, kc5⟩ => ?_
+  refine WP.mono (VG.Proof.X25519.X86_64.movZero_ok c4 .rbx) fun c5 ⟨c5c, kc5⟩ => ?_
   obtain hc5 : Scratch c5 base := hc4.of_keeps kc5 (by decide)
   rw [WP.block_append_iff]
   refine WP.mono (aTableStore_ok (fld := fld) (m := 0) (a := A) hc5 (by rw [kc5.2.1]; exact c4d) (by decide) c5c

@@ -17,7 +17,7 @@ of 2^32 bytes: its counter block is `compute_iv_BE`'s, its length block
 local notation "P" => Polynomial (ZMod 2)
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- On a Rust slice the table hashes the zero-padded blocks. The byte-oriented
 kernels prove this on arbitrary lists, but the callbacks take actual slices. -/
@@ -299,7 +299,7 @@ private theorem shortCtr_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
     ∃ out ct, low.x86_64.aes_gcm.shortCtr ENC hk y0 b = ok (out, ct) ∧
       bvs out = gctrEncrypt (inc32 j0 1) (bvs b) alg kw ∧
       ct.map reverseBytesQuad32 = padBlocks (if ENC then out else b) := by
-  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
   have henc : ∀ c, low.x86_64.aes_gcm.encrypt c f rks l = ok (aesEncrypt alg kw c) := by
     intro c; have := encrypt_eq hk alg kw hkey c; rw [hrk] at this; exact this
   have hcn : low.x86_64.aes_gcm.Counter.new y0 = ok (swap (inc32 (inc32 j0 1) 0)) := by
@@ -308,7 +308,7 @@ private theorem shortCtr_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Al
   rw [chunksOf_of_lt (by omega : b.length < 128), chunksRest_of_lt (by omega : b.length < 128)] at hout
   have hr := chunksRest_length 16 b
   have ht : (chunksRest 16 b).length < 16 := by omega
-  simp only [low.x86_64.aes_gcm.shortCtr, hrk, hcn, bind_ok, uncurry_apply_pair, ctr_blocks_eq henc]
+  simp only [low.x86_64.aes_gcm.shortCtr, readKeys_eq, hrk, hcn, bind_ok, uncurry_apply_pair, ctr_blocks_eq henc]
   by_cases h : chunksRest 16 b = []
   · cases ENC <;>
       simp only [h, List.isEmpty_nil, ite_true, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ite_false,
@@ -368,11 +368,11 @@ theorem short_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (k
   have hhash := gcmHash_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) aad.val (if ENC then out else msg.val) hash (by
     rw [hc, ← lengths_eq _ _ (by omega)]
     exact hp)
-  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.round_keys = r := ⟨_, rfl⟩
+  obtain ⟨⟨f, rks, l⟩, hrk⟩ : ∃ r, hk.splitKeys = r := ⟨_, rfl⟩
   have hmask := encrypt_eq hk alg kw hkey (loadBytes y0.val)
   rw [hrk] at hmask
   dsimp only [auth, lengths] at hh
-  simp only [low.x86_64.aes_gcm.short, hrk, hmask, bind_ok, hrun, uncurry_apply_pair,
+  simp only [low.x86_64.aes_gcm.short, readKeys_eq, hrk, hmask, bind_ok, hrun, uncurry_apply_pair,
     hh, low.x86_64.aes_gcm.BYTESWAP, shuffle_byteswap, core.core_arch.x86.sse2._mm_xor_si128,
     dite_eq_left (show out.length ≤ Usize.max by rw [hl]; exact msg.property), WP.spec_ok]
   refine ⟨?_, ?_, ?_⟩
@@ -512,17 +512,6 @@ theorem tagged_from_spec (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorit
     (cipher_spec_of_by8 ENC hk alg kw hkey t ht table hg.clmulOf j0 y0 hy aad inout
       (cipher_by8 ENC hk ⟨table, 0⟩ t hg y0 aad inout))
 
-private theorem vaes_avx2_min :
-    low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN = ok 256#usize := by
-  have h : low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN ⦃ i => i.val = 256 ⦄ := by
-    unfold low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN
-    step*
-  revert h
-  generalize low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN = r
-  intro h
-  cases r <;> simp_all
-  exact UScalar.eq_of_val_eq (by assumption)
-
 /-- The AVX2 dispatcher uses its update wrapper from 256 bytes and by-8
 below. Only the long branch needs the wrapper contract. -/
 theorem cipher_avx2_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm)
@@ -537,9 +526,11 @@ theorem cipher_avx2_dispatch (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Alg
   have hc : ClmulOf (.VaesAvx2 vaes vale) t := .inr (.inr ⟨vaes, vale, rfl, hl⟩)
   by_cases h : 256#usize ≤ inout.len
   · apply cipher_spec_of_vaes ENC vaes hk alg kw _ j0 y0 aad inout (hc.ghashOf (small_toPoly _) ht) (hvaes h)
-    simp only [low.x86_64.aes_gcm.cipher, vaes_avx2_min, bind_ok, ite_eq_left h]
+    simp only [low.x86_64.aes_gcm.cipher,
+      low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN, ite_eq_left h]
   · apply cipher_spec_of_by8 ENC hk alg kw hkey t ht _ hc j0 y0 hy aad inout
-    simp only [low.x86_64.aes_gcm.cipher, vaes_avx2_min, bind_ok, ite_eq_right h,
+    simp only [low.x86_64.aes_gcm.cipher,
+      low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN, bind_ok, ite_eq_right h,
       low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, hl]
 
 /-- The AVX2 tier's short-message path through `tagged_from` is Vale's GCTR
@@ -659,8 +650,7 @@ theorem vale_avx2_select (enc : Bool) (hk : low.x86_64.aes.HwKey)
   unfold low.x86_64.aes_gcm.vale
   cases hk <;> cases enc <;> step*
   all_goals
-    simp only [low.x86_64.aes_gcm.VAES_AVX2_VALE_OPEN_BELOW,
-      low.x86_64.aes_gcm.VAES_AVX2_VALE_SEAL_BELOW] at *
+    simp only [low.x86_64.aes_gcm.VAES_AVX2_MINIMUM_CIPHER_LEN] at *
     first
     | rw [ite_eq_left] <;> scalar_tac
     | rw [ite_eq_right] <;> scalar_tac

@@ -29,14 +29,14 @@ open VG.Impl.Aes.AArch64 (sb)
 /-- Whether no instruction of `c` writes the vector register `v`, with no
 calls or frames. -/
 def vSafe (v : VReg) : Prog isa → Bool
-  | .block is => is.all fun i => vdstOf i != some v
+  | .block is => is.all fun i => !vclobbers i v
   | .seq a b => vSafe v a && vSafe v b
   | .ite _ a b => vSafe v a && vSafe v b
   | .loop b _ => vSafe v b
   | .call _ b => vSafe v b
   | _ => false
 
-theorem vSafe_instrs {v : VReg} : ∀ {c : Prog isa}, vSafe v c = true → ∀ i ∈ instrs c, vdstOf i ≠ some v
+theorem vSafe_instrs {v : VReg} : ∀ {c : Prog isa}, vSafe v c = true → ∀ i ∈ instrs c, vclobbers i v = false
   | .block is, hc, i, hi => by
     simp only [vSafe, List.all_eq_true] at hc; simpa using hc i hi
   | .seq a b, hc, i, hi => by

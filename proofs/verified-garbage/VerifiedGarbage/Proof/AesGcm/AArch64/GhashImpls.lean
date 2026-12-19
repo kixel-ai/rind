@@ -33,6 +33,8 @@ public import VerifiedGarbage.Proof.Sha3.AArch64.ViaD8At
 public import VerifiedGarbage.Proof.Sha3.AArch64.EntryDS
 public import VerifiedGarbage.Spec.Sm4.Gcm.Contract
 import VerifiedGarbage.Proof.Sm4Gcm.Scratch
+public import VerifiedGarbage.Proof.Sha3.AArch64.ViaS
+import VerifiedGarbage.Proof.Sha3.AArch64.EntryS
 import VerifiedGarbage.Proof.Sm4.AArch64.Lit
 import VerifiedGarbage.Proof.Sm4.AArch64.Ctr32Lit
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Callee
@@ -1364,10 +1366,10 @@ theorem keyPowers_ct : ConstantTime isa keyPowersAArch64.pre keyPowersAArch64.pu
   · exact h2
 
 theorem keyPowers_verified :
-    Verified AArch64.target Impl.Gcm.AArch64.Neon.keyPowers (Spec.Gcm.storePowersContract AArch64.abi) :=
+    Verified AArch64.target Impl.Gcm.AArch64.Neon.keyPowers (Proof.Gcm.storePowersContract AArch64.abi) :=
   Verified.of_correct keyPowers_correct keyPowers_ct (by
-    sig_implies [Spec.Gcm.storePowersContract, Spec.Gcm.storePowersSig, Spec.Gcm.storePowersParam,
-      Spec.Gcm.storePowersPost, keyPowersAArch64, AArch64.abi, AArch64.argRegs]
+    sig_implies [Proof.Gcm.storePowersContract, Proof.Gcm.storePowersSig, Proof.Gcm.storePowersParam,
+      Proof.Gcm.storePowersPost, keyPowersAArch64, AArch64.abi, AArch64.argRegs]
       [satStateK, Proof.Gcm.AArch64.satState] using satStateK)
 
 end VG.Proof.Gcm.AArch64.Neon
@@ -1577,7 +1579,7 @@ def hole : Nat → Prog isa
 
 /-- The implementations as holes: `vg_aes_ctr32` 0, `vg_aes_expand_key_scratch`
 1, `vg_ghash` 2 and `vg_aes_ctr32`'s out-of-place form 3. -/
-def holes : Callees := ⟨⟨"", hole 0⟩, ⟨"", hole 1⟩, ⟨"", hole 2⟩, ⟨"", hole 3⟩⟩
+def holes : Callees := { ctr := ⟨"", hole 0⟩, key := ⟨"", hole 1⟩, gh := ⟨"", hole 2⟩, ctrTo := ⟨"", hole 3⟩ }
 
 /-- What fills the holes of a function of `c`: the calls of its
 implementations, and, in hole 4, `w`. -/
@@ -1613,14 +1615,6 @@ theorem side_of_holes {c : Calls} (hc : CallsOk c) {w : Prog isa} (hw : FnOk w) 
   exact scrubSide_union (own := own) (cl := ⟨[], [], []⟩) hW
     (Nat.le_trans (Nat.mul_le_mul_left 16 hdx) (Nat.le_of_ble_eq_true hd)) hrb (sideAll_union_left hs)
     (by decide)
-
-/-- The stack `x` uses, as `side_of_holes`. -/
-theorem depth_of_holes {c : Calls} (hc : CallsOk c) {w : Prog isa} (hw : FnOk w) {x : Prog isa} {W : Nat}
-    (e : Prog isa) (hx : x = Code.fillN (fills c w) e := by kernel_rfl)
-    (he : calleeSide e own = true := by kernel_rfl)
-    (hd : (16 * Code.aarch64DepthN [0, 0, 0, 0, 0] e).ble W = true := by kernel_rfl) :
-    16 * x.aarch64Depth ≤ W :=
-  Nat.le_trans (Nat.mul_le_mul_left 16 (side_depth_of_holes hc hw hx he).2) (Nat.le_of_ble_eq_true hd)
 
 theorem wn_pos {c : Calls} (h : CallsOk c) : 0 < c.wn := by
   rcases wn_cases h with h | h <;> rw [h] <;> decide
@@ -1672,10 +1666,6 @@ theorem init_side {c : Calls} (hc : CallsOk c) :
   · exact side_of_holes hc fnOk_nil (withStackScratch 1024 .x3 (Impl.AesGcm.AArch64.init holes))
   · exact side_of_holes hc fnOk_nil (withStackScratch 2560 .x3 (Impl.AesGcm.AArch64.init holes))
 
-theorem sealCode_cases (c : Calls) :
-    Impl.AesGcm.AArch64.Fn.sealCode c = Impl.AesGcm.AArch64.Fast.«seal» c.callees ∨ Impl.AesGcm.AArch64.Fn.sealCode c = Impl.AesGcm.AArch64.«seal» c.callees := by
-  unfold Impl.AesGcm.AArch64.Fn.sealCode; split <;> simp
-
 theorem openCode_cases (c : Calls) :
     Impl.AesGcm.AArch64.Fn.openCode c = Impl.AesGcm.AArch64.Fast.«open» c.callees ∨ Impl.AesGcm.AArch64.Fn.openCode c = Impl.AesGcm.AArch64.«open» c.callees := by
   unfold Impl.AesGcm.AArch64.Fn.openCode; split <;> simp
@@ -1684,20 +1674,6 @@ theorem openToCode_cases (c : Calls) :
     Impl.AesGcm.AArch64.Fn.openToCode c = Impl.AesGcm.AArch64.Fast.openTo c.callees ∨
       Impl.AesGcm.AArch64.Fn.openToCode c = Impl.AesGcm.AArch64.openG c.callees true 4 := by
   unfold Impl.AesGcm.AArch64.Fn.openToCode; split <;> simp
-
-theorem seal_side {c : Calls} (hc : CallsOk c) :
-    scrubSide (withStackArgScratch (c.wn + 16) 1 (Impl.AesGcm.AArch64.Fn.sealCode c)) (c.wn + 16) 0 own [] = true := by
-  rcases wn_cases hc with h | h <;> rcases sealCode_cases c with hp | hp <;> rw [h, hp]
-  · exact side_of_holes hc fnOk_nil (withStackArgScratch (768 + 16) 1 (Impl.AesGcm.AArch64.Fast.«seal» holes))
-  · exact side_of_holes hc fnOk_nil (withStackArgScratch (768 + 16) 1 (Impl.AesGcm.AArch64.«seal» holes))
-  · exact side_of_holes hc fnOk_nil (withStackArgScratch (2560 + 16) 1 (Impl.AesGcm.AArch64.Fast.«seal» holes))
-  · exact side_of_holes hc fnOk_nil (withStackArgScratch (2560 + 16) 1 (Impl.AesGcm.AArch64.«seal» holes))
-
-theorem sealWithPowersBase_side {c : Calls} (hc : CallsOk c) :
-    scrubSide (withStackArgScratch 2576 1 (Impl.AesGcm.AArch64.Fn.sealCode c)) 2576 0 own [] = true := by
-  rcases sealCode_cases c with hp | hp <;> rw [hp]
-  · exact side_of_holes hc fnOk_nil (withStackArgScratch 2576 1 (Impl.AesGcm.AArch64.Fast.«seal» holes))
-  · exact side_of_holes hc fnOk_nil (withStackArgScratch 2576 1 (Impl.AesGcm.AArch64.«seal» holes))
 
 theorem openWithPowersBase_side {c : Calls} (hc : CallsOk c) :
     scrubSide (withStackArgScratch 2592 2 (Impl.AesGcm.AArch64.Fn.openCode c)) 2592 32 own [] = true := by
@@ -1735,21 +1711,6 @@ private theorem withPowersSides :
     calleeSide (withStackArgScratch (768 + 48) 5 (Impl.AesGcm.AArch64.Fast.openToWithPw holes holeW)) own = true ∧
     calleeSide (withStackArgScratch (2560 + 48) 5 (Impl.AesGcm.AArch64.Fast.openToWithPw holes holeW)) own = true := by
   lit_decide
-
-theorem sealWithPowers_side {c : Calls} (hc : CallsOk c) (w : GhashWithImpl) :
-    scrubSide (withStackArgScratch (c.pwWn + 32) 2 (Impl.AesGcm.AArch64.Fn.sealPwCode c w.fn)) (c.pwWn + 32) 0 own [] =
-      true := by
-  have hw : FnOk (.call w.fn.name w.fn.code) := ⟨w.fnOk.side, w.fnOk.depth⟩
-  rcases pw_cases hc with ⟨hs, h | h⟩ | ⟨hs, h | h⟩ <;>
-    simp only [Impl.AesGcm.AArch64.Fn.sealPwCode, hs, h, ↓reduceIte, Bool.false_eq_true]
-  · exact side_of_holes hc hw (withStackArgScratch (1024 + 32) 2 (Impl.AesGcm.AArch64.Stitch.sealWithPw holes holeW))
-      (he := withPowersSides.1)
-  · exact side_of_holes hc hw (withStackArgScratch (2560 + 32) 2 (Impl.AesGcm.AArch64.Stitch.sealWithPw holes holeW))
-      (he := withPowersSides.2.1)
-  · exact side_of_holes hc hw (withStackArgScratch (768 + 32) 2 (Impl.AesGcm.AArch64.Fast.sealWithPw holes holeW))
-      (he := withPowersSides.2.2.1)
-  · exact side_of_holes hc hw (withStackArgScratch (2560 + 32) 2 (Impl.AesGcm.AArch64.Fast.sealWithPw holes holeW))
-      (he := withPowersSides.2.2.2.1)
 
 theorem openWithPowers_side {c : Calls} (hc : CallsOk c) (w : GhashWithImpl) :
     scrubSide (withStackArgScratch (c.pwWn + 32) 3 (Impl.AesGcm.AArch64.Fn.openPwCode c w.fn)) (c.pwWn + 32) 32 own [] =
@@ -1858,77 +1819,57 @@ theorem init_scrubbed (g : GcmVariant) :
     (Scrub.initOk _ (initWn_pos g.impl.callsOk)) (init_side g.impl.callsOk)
 
 
-/-- `vg_aes_gcm_seal_with_powers` calling `w`, as emitted, cleanup included. -/
-theorem sealWithPowers_scrubbed (g : GcmVariant) (w : GhashWithImpl) :
-    VerifiedScrubbed AArch64.target (Impl.AesGcm.AArch64.Fn.sealWithPowers g.calls w.fn)
-      (Spec.Gcm.sealWithPowersContract AArch64.abi (g.calls.pwWn + 32)) 0 := by
-  have hv : Verified AArch64.target (withStackArgScratch (g.impl.calls.pwWn + 32) 2 (Impl.AesGcm.AArch64.Fn.sealPwCode g.impl.calls w.fn))
-      (Proof.AesGcm.sealWithPowersRoundsContract AArch64.abi (g.impl.calls.pwWn + 32)) := by
-    rw [pwWn_eq]; exact sealPwCode_framedW g.impl Proof.Gcm.AArch64.Pmull.mulV_keyV Proof.Gcm.AArch64.Stitch.gh8Ok w
-  exact verifiedScrubbedAll (api := Spec.Gcm.sealWithPowersApi) { code := _, verified := Proof.AesGcm.sealWithPowers_keyed hv } own
-    (Scrub.sealWithPowersOk _) (sealWithPowers_side g.impl.callsOk w)
-
 /-- `vg_aes_gcm_open_with_powers` calling `w`, as emitted, cleanup included. -/
 theorem openWithPowers_scrubbed (g : GcmVariant) (w : GhashWithImpl) :
     VerifiedScrubbed AArch64.target (Impl.AesGcm.AArch64.Fn.openWithPowers g.calls w.fn)
-      (Spec.Gcm.openWithPowersContract AArch64.abi (g.calls.pwWn + 32)) 32 := by
+      (Proof.Gcm.openWithPowersContract AArch64.abi (g.calls.pwWn + 32)) 32 := by
   have hv : Verified AArch64.target (withStackArgScratch (g.impl.calls.pwWn + 32) 3 (Impl.AesGcm.AArch64.Fn.openPwCode g.impl.calls w.fn))
       (Proof.AesGcm.openWithPowersRoundsContract AArch64.abi (g.impl.calls.pwWn + 32)) := by
     rw [pwWn_eq]; exact openPwCode_framedW g.impl Proof.Gcm.AArch64.Pmull.mulV_keyV Proof.Gcm.AArch64.Stitch.gh8Ok w
-  exact verifiedScrubbedAll (api := Spec.Gcm.openWithPowersApi) { code := _, verified := Proof.AesGcm.openWithPowers_keyed hv } own
+  exact verifiedScrubbedAll (api := Proof.Gcm.openWithPowersApi) { code := _, verified := Proof.AesGcm.openWithPowers_keyed hv } own
     (Scrub.openWithPowersOk _) (openWithPowers_side g.impl.callsOk w)
 
 /-- `vg_aes_gcm_open_to_with_powers` calling `w`, as emitted, cleanup included. -/
 theorem openToWithPowers_scrubbed (g : GcmVariant) (w : GhashWithImpl) :
     VerifiedScrubbed AArch64.target (Impl.AesGcm.AArch64.Fn.openToWithPowers g.calls w.fn)
-      (Spec.Gcm.openToWithPowersContract AArch64.abi (g.calls.pwWn + 48)) 32 := by
+      (Proof.Gcm.openToWithPowersContract AArch64.abi (g.calls.pwWn + 48)) 32 := by
   have hv : Verified AArch64.target (withStackArgScratch (g.impl.calls.pwWn + 48) 5 (Impl.AesGcm.AArch64.Fn.openToPwCode g.impl.calls w.fn))
       (Proof.AesGcm.openToWithPowersRoundsContract AArch64.abi (g.impl.calls.pwWn + 48)) := by
     rw [pwWn_eq]; exact openToPwCode_framedW g.impl Proof.Gcm.AArch64.Pmull.mulV_keyV Proof.Gcm.AArch64.Stitch.gh8Ok w
-  exact verifiedScrubbedAll (api := Spec.Gcm.openToWithPowersApi) { code := _, verified := Proof.AesGcm.openToWithPowers_keyed hv } own
+  exact verifiedScrubbedAll (api := Proof.Gcm.openToWithPowersApi) { code := _, verified := Proof.AesGcm.openToWithPowers_keyed hv } own
     (Scrub.openToWithPowersOk _) (openToWithPowers_side g.impl.callsOk w)
-
-/-- `vg_aes_gcm_seal_with_powers` of implementations without code that reads the powers, as emitted, cleanup included. -/
-theorem sealWithPowersBase_scrubbed (g : GcmVariant) :
-    VerifiedScrubbed AArch64.target (Impl.AesGcm.AArch64.Fn.sealWithPowersBase g.calls)
-      (Spec.Gcm.sealWithPowersContract AArch64.abi 2576) 0 := by
-  have hv : Verified AArch64.target (withStackArgScratch 2576 1 (Impl.AesGcm.AArch64.Fn.sealCode g.impl.calls))
-      (Spec.Gcm.sealWithPowersContract AArch64.abi 2576) := by
-    exact sealBasePw_verified g.impl Proof.Gcm.AArch64.Pmull.mulV_keyV
-  exact verifiedScrubbedAll (api := Spec.Gcm.sealWithPowersApi) { code := _, verified := hv } own
-    (Scrub.sealWithPowersOk _) (sealWithPowersBase_side g.impl.callsOk)
 
 /-- `vg_aes_gcm_open_with_powers` of implementations without code that reads the powers, as emitted, cleanup included. -/
 theorem openWithPowersBase_scrubbed (g : GcmVariant) :
     VerifiedScrubbed AArch64.target (Impl.AesGcm.AArch64.Fn.openWithPowersBase g.calls)
-      (Spec.Gcm.openWithPowersContract AArch64.abi 2592) 32 := by
+      (Proof.Gcm.openWithPowersContract AArch64.abi 2592) 32 := by
   have hv : Verified AArch64.target (withStackArgScratch 2592 2 (Impl.AesGcm.AArch64.Fn.openCode g.impl.calls))
-      (Spec.Gcm.openWithPowersContract AArch64.abi 2592) := by
+      (Proof.Gcm.openWithPowersContract AArch64.abi 2592) := by
     exact openBasePw_verified g.impl Proof.Gcm.AArch64.Pmull.mulV_keyV
-  exact verifiedScrubbedAll (api := Spec.Gcm.openWithPowersApi) { code := _, verified := hv } own
+  exact verifiedScrubbedAll (api := Proof.Gcm.openWithPowersApi) { code := _, verified := hv } own
     (Scrub.openWithPowersOk _) (openWithPowersBase_side g.impl.callsOk)
 
 /-- `vg_aes_gcm_open_to_with_powers` of implementations without code that reads the powers, as emitted, cleanup included. -/
 theorem openToWithPowersBase_scrubbed (g : GcmVariant) :
     VerifiedScrubbed AArch64.target (Impl.AesGcm.AArch64.Fn.openToWithPowersBase g.calls)
-      (Spec.Gcm.openToWithPowersContract AArch64.abi 2608) 32 := by
+      (Proof.Gcm.openToWithPowersContract AArch64.abi 2608) 32 := by
   have hv : Verified AArch64.target (withStackArgScratch 2608 4 (Impl.AesGcm.AArch64.Fn.openToCode g.impl.calls))
-      (Spec.Gcm.openToWithPowersContract AArch64.abi 2608) := by
+      (Proof.Gcm.openToWithPowersContract AArch64.abi 2608) := by
     exact openToBasePw_verified g.impl Proof.Gcm.AArch64.Pmull.mulV_keyV
-  exact verifiedScrubbedAll (api := Spec.Gcm.openToWithPowersApi) { code := _, verified := hv } own
+  exact verifiedScrubbedAll (api := Proof.Gcm.openToWithPowersApi) { code := _, verified := hv } own
     (Scrub.openToWithPowersOk _) (openToWithPowersBase_side g.impl.callsOk)
 
 /-- `vg_aes_gcm_store_powers` in the baseline ISA, as emitted: its code, then
 the key and the powers it leaves in vector registers cleared. -/
 theorem storePowers_scrubbed :
-    VerifiedScrubbed AArch64.target Impl.AesGcm.AArch64.Fn.storePowers (Spec.Gcm.storePowersContract AArch64.abi) 0 :=
+    VerifiedScrubbed AArch64.target Impl.AesGcm.AArch64.Fn.storePowers (Proof.Gcm.storePowersContract AArch64.abi) 0 :=
   ⟨VG.AArch64.Clears.Verified.withClears Proof.Gcm.AArch64.Neon.keyPowers_verified (by decide),
     VG.AArch64.RTaint.noResidue_of_check ⟨_, by taint_decide⟩ _, fun ty _ h => by cases ty <;> cases h⟩
 
 /-- `vg_aes_gcm_store_powers_aes`, with PMULL, as emitted: its code, then the
 powers of the hash key it leaves in vector registers cleared. -/
 theorem storePowersAes_scrubbed :
-    VerifiedScrubbed AArch64.target Impl.Gcm.AArch64.Fn.keyPowers (Spec.Gcm.storePowersContract AArch64.abi) 0 :=
+    VerifiedScrubbed AArch64.target Impl.Gcm.AArch64.Fn.keyPowers (Proof.Gcm.storePowersContract AArch64.abi) 0 :=
   ⟨Proof.Gcm.AArch64.Pmull.keyPowersCleared_verified, Proof.Gcm.AArch64.Pmull.keyPowersCleared_noResidue _, fun ty _ h => by cases ty <;> cases h⟩
 
 end VG.Proof.AesGcm.AArch64
@@ -2043,36 +1984,6 @@ theorem wrapGeneral {c : Calls} (h : CallsOk c) (raw : Verified target (framed c
   have bad := of_decide_eq_true (List.all_eq_true.mp side.1.1.1.1.2 n hn)
   exact False.elim (List.not_mem_nil bad)
 
-theorem mediumVerified_of {c : Calls} (callees : CallsOk c)
-    (correct : ∀ s, BoundedLay s → NL s = 12 → AL s ≤ 16 → L s ≤ 224 →
-      WP isa (Medium.body c.callees) (allocated Medium.work s) fun t => gatherPost s t ∧
-        (∀ r ∈ preserved, t.gpr r = s.gpr r) ∧ t.sp = s.sp - BitVec.ofNat 64 Medium.work)
-    (timing : ∀ {a b}, BoundedLay a → BoundedLay b →
-      recordWithin 224 a → recordWithin 224 b → gatherPub a b →
-      RelCT isa (Eq2 (allocated Medium.work a) (allocated Medium.work b)) (Medium.body c.callees) TT) :
-    VerifiedScrubbed target (Medium.leaf c.callees) (boundedRecordContract 224) 0 := by
-  apply BoundedLay.forGather
-  apply boundedLeaf_verified _ (by decide) _ correct timing
-  exact side_of_holes callees fnOk_nil (.frame (.alloc Medium.work) (Medium.body holes) (.free Medium.work))
-
-theorem registerGather {c : Calls} (h : CallsOk c)
-    (medium : c.ctr.scratch = 0 → VerifiedScrubbed target (Medium.leaf c.callees) (boundedRecordContract 224) 0)
-    (raw : Verified target (framed c) (gatherAArch64 .plain)) :
-    VerifiedScrubbed target (sealGather c) (Spec.Gcm.sealGatherContract abi 2592) 0 := by
-  have long := wrapGeneral h raw
-  have result : VerifiedScrubbed target (sealGather c) (gatherAArch64 .plain) 0 := by
-    unfold sealGather
-    split
-    next fast =>
-      simp only [Bool.and_eq_true,beq_iff_eq] at fast
-      have hzero := fast.2
-      exact chooseShort_scrubbed (shortLeaf_verified Proof.Gcm.AArch64.Pmull.hashEight_at)
-        (chooseRecord_scrubbed (.inr rfl) (medium hzero) long)
-    next => exact long
-  refine ⟨Proof.AesGcm.sealGather_keyed (result.verified.of_implies gather_implies),?_, fun ty _ h => by cases ty <;> cases h⟩
-  intro a b τ υ a' b' pa pb pub
-  exact result.noResidue a b τ υ a' b' ⟨gatherPre_of_spec pa,trivial⟩ ⟨gatherPre_of_spec pb,trivial⟩ (gatherPub_of pub)
-
 theorem generalGather_shared (v : GcmImpl) : Verified target (framed v.calls) sharedGatherContract := by
   have sz := generalSize v.callsOk
   have hx : v.ctr.scratch ≤ v.calls.pwWn - 512 := by
@@ -2097,16 +2008,6 @@ theorem generalGather_verified (v : GcmImpl) : Verified target (framed v.calls) 
     exact raw.2.1 a b τ υ a' b' (pre pa) (pre pb) pub
   · obtain ⟨s,hs⟩ := gatherSat_pre
     exact ⟨s,gatherPre_of_spec hs,trivial⟩
-
-/-- Each selected gather implementation, including its record guards and
-cleanup, satisfies the existing public keyed gather contract. -/
-theorem sealGather_scrubbed (v : GcmImpl) :
-    VerifiedScrubbed target (sealGather v.calls) (Spec.Gcm.sealGatherContract abi 2592) 0 := by
-  apply registerGather v.callsOk _ (generalGather_verified v)
-  intro scratch
-  have zero : v.ctr.scratch = 0 := v.ctr.scratch_eq.symm.trans scratch
-  exact mediumVerified_of v.callsOk (Mid.body_ok v zero Proof.Gcm.AArch64.Pmull.hash16_at)
-    (Mid.body_rel Proof.Gcm.AArch64.Pmull.hash16_at v zero)
 
 end VG.Proof.AesGcm.AArch64.DirectGather
 
@@ -2216,6 +2117,7 @@ structure CallsOk (c : Calls) : Prop where
   ctrDepth : 16 * c.callees.ctr.code.aarch64Depth ≤ c.stack
   key : calleeSide c.callees.key.code own = true
   keyDepth : 16 * c.callees.key.code.aarch64Depth ≤ c.stack
+  direct : c.callees.via = false
 
 theorem ctrCode_side : calleeSide Impl.Sm4Gcm.AArch64.ctrCode own = true := by lit_decide
 
@@ -2229,13 +2131,13 @@ theorem _root_.VG.Proof.Sm4Gcm.AArch64.GcmVariant.callsOk (v : GcmVariant) : Cal
   obtain ⟨c, g⟩ := v
   cases c
   · exact ⟨.inl rfl, g.impl.side, Proof.Aes.AArch64.depth_of_noFrames g.impl.noFrames, ctrCode_side,
-      CtrImpl.scalar.depth, keyCode_side, Nat.le_trans KeyImpl.scalar.depth CtrImpl.scalar.key_stack⟩
+      CtrImpl.scalar.depth, keyCode_side, Nat.le_trans KeyImpl.scalar.depth CtrImpl.scalar.key_stack, rfl⟩
   · exact ⟨.inr rfl, g.impl.side, Proof.Aes.AArch64.depth_of_noFrames g.impl.noFrames, ctrCodeSm4_side,
-      CtrImpl.sm4.depth, keyCodeSm4_side, Nat.le_trans KeyImpl.sm4.depth CtrImpl.sm4.key_stack⟩
+      CtrImpl.sm4.depth, keyCodeSm4_side, Nat.le_trans KeyImpl.sm4.depth CtrImpl.sm4.key_stack, rfl⟩
 
 /-- The implementations as holes: `vg_ghash` 0, `vg_sm4_ctr32` 1 and
 `vg_sm4_expand_key` 2. -/
-def holes : Callees := ⟨⟨"", hole 0⟩, ⟨"", hole 1⟩, ⟨"", hole 2⟩⟩
+def holes : Callees := { gh := ⟨"", hole 0⟩, ctr := ⟨"", hole 1⟩, key := ⟨"", hole 2⟩ }
 
 /-- What fills the holes of a function of `c`: the calls of its
 implementations. -/
@@ -2245,15 +2147,14 @@ def fills (c : Calls) : List (Prog isa) :=
 
 private theorem le_div {d s S : Nat} (hS : s = S) (h : 16 * d ≤ s) : d ≤ S / 16 := by omega
 
-/-- What the cleanup needs of `x` (`scrubSide`), which is the closed code `e`
+/-- What the cleanup needs of `x`, which is the closed code `e`
 with its holes filled by the implementations of `c`, whose frames are within
 `S` bytes: from `e`'s, which the kernel evaluates. -/
-theorem side_of_holes {c : Calls} (hc : CallsOk c) {S : Nat} (hS : c.stack = S) {x : Prog isa}
-    {W rb : Nat} (e : Prog isa) (hx : x = Code.fillN (fills c) e := by kernel_rfl)
+theorem callee_of_holes {c : Calls} (hc : CallsOk c) {S : Nat} (hS : c.stack = S) {x : Prog isa}
+    {W : Nat} (e : Prog isa) (hx : x = Code.fillN (fills c) e := by kernel_rfl)
     (he : calleeSide e own = true := by kernel_rfl)
-    (hd : (16 * Code.aarch64DepthN [0, S / 16, S / 16] e).ble W = true := by kernel_rfl)
-    (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0 := by decide) (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64 := by decide) :
-    scrubSide x W rb own [] = true := by
+    (hd : (16 * Code.aarch64DepthN [0, S / 16, S / 16] e).ble W = true := by kernel_rfl) :
+    calleeSide x own = true ∧ 16 * x.aarch64Depth ≤ W := by
   obtain ⟨hs, hdx⟩ := side_depth_of_fillN (ds := [0, S / 16, S / 16]) hx
     (by
       intro b hb
@@ -2262,51 +2163,73 @@ theorem side_of_holes {c : Calls} (hc : CallsOk c) {S : Nat} (hS : c.stack = S) 
       exacts [hc.gh, hc.ctr, hc.key])
     (.cons (Nat.le_of_eq hc.ghDepth) (.cons (le_div hS hc.ctrDepth) (.cons (le_div hS hc.keyDepth) .nil)))
     he (Nat.le_refl _)
-  exact scrubSide_union (own := own) (cl := ⟨[], [], []⟩) hW
-    (Nat.le_trans (Nat.mul_le_mul_left 16 hdx) (Nat.le_of_ble_eq_true hd)) hrb (sideAll_union_left hs)
-    (by decide)
+  exact ⟨hs, Nat.le_trans (Nat.mul_le_mul_left 16 hdx) (Nat.le_of_ble_eq_true hd)⟩
+
+/-- `callee_of_holes`, as the cleanup takes it (`scrubSide`). -/
+theorem side_of_holes {c : Calls} (hc : CallsOk c) {S : Nat} (hS : c.stack = S) {x : Prog isa}
+    {W rb : Nat} (e : Prog isa) (hx : x = Code.fillN (fills c) e := by kernel_rfl)
+    (he : calleeSide e own = true := by kernel_rfl)
+    (hd : (16 * Code.aarch64DepthN [0, S / 16, S / 16] e).ble W = true := by kernel_rfl)
+    (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0 := by decide) (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64 := by decide) :
+    scrubSide x W rb own [] = true := by
+  have h := callee_of_holes hc hS e hx he hd
+  exact scrubSide_union (own := own) (cl := ⟨[], [], []⟩) hW h.2 hrb (sideAll_union_left h.1) (by decide)
 
 theorem init_side {c : Calls} (hc : CallsOk c) :
     scrubSide (withStackScratch 768 .x2 (Impl.Sm4Gcm.AArch64.init c.callees)) (c.stack + 768) 0 own [] = true := by
+  obtain ⟨⟨_, _, _, _, _⟩, _⟩ := c
+  cases hc.direct
   rcases hc.stack with h | h <;> rw [h]
   · exact side_of_holes hc h (withStackScratch 768 .x2 (Impl.Sm4Gcm.AArch64.init holes))
   · exact side_of_holes hc h (withStackScratch 768 .x2 (Impl.Sm4Gcm.AArch64.init holes))
 
 theorem seal_side {c : Calls} (hc : CallsOk c) :
-    scrubSide (withStackArgScratch 784 0 (Impl.Sm4Gcm.AArch64.«seal» c.callees)) (c.stack + 784) 0 own [] = true := by
+    calleeSide (withStackArgScratch 784 0 (Impl.Sm4Gcm.AArch64.«seal» c.callees)) own = true ∧ 16 * (withStackArgScratch 784 0 (Impl.Sm4Gcm.AArch64.«seal» c.callees)).aarch64Depth ≤ c.stack + 784 := by
+  obtain ⟨⟨_, _, _, _, _⟩, _⟩ := c
+  cases hc.direct
   rcases hc.stack with h | h <;> rw [h]
-  · exact side_of_holes hc h (withStackArgScratch 784 0 (Impl.Sm4Gcm.AArch64.«seal» holes))
-  · exact side_of_holes hc h (withStackArgScratch 784 0 (Impl.Sm4Gcm.AArch64.«seal» holes))
+  · exact callee_of_holes hc h (withStackArgScratch 784 0 (Impl.Sm4Gcm.AArch64.«seal» holes))
+  · exact callee_of_holes hc h (withStackArgScratch 784 0 (Impl.Sm4Gcm.AArch64.«seal» holes))
 
 theorem open_side {c : Calls} (hc : CallsOk c) :
     scrubSide (withStackArgScratch 784 1 (Impl.Sm4Gcm.AArch64.«open» c.callees)) (c.stack + 784) 32 own [] = true := by
+  obtain ⟨⟨_, _, _, _, _⟩, _⟩ := c
+  cases hc.direct
   rcases hc.stack with h | h <;> rw [h]
   · exact side_of_holes hc h (withStackArgScratch 784 1 (Impl.Sm4Gcm.AArch64.«open» holes))
   · exact side_of_holes hc h (withStackArgScratch 784 1 (Impl.Sm4Gcm.AArch64.«open» holes))
 
 theorem streamEncrypt_side {c : Calls} (hc : CallsOk c) :
-    scrubSide (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamEncrypt c.callees)) (c.stack + 768) 0 own [] = true := by
+    calleeSide (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamEncrypt c.callees)) own = true ∧ 16 * (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamEncrypt c.callees)).aarch64Depth ≤ c.stack + 768 := by
+  obtain ⟨⟨_, _, _, _, _⟩, _⟩ := c
+  cases hc.direct
   rcases hc.stack with h | h <;> rw [h]
-  · exact side_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamEncrypt holes))
-  · exact side_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamEncrypt holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamEncrypt holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamEncrypt holes))
 
 theorem streamDecrypt_side {c : Calls} (hc : CallsOk c) :
-    scrubSide (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamDecrypt c.callees)) (c.stack + 768) 0 own [] = true := by
+    calleeSide (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamDecrypt c.callees)) own = true ∧ 16 * (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamDecrypt c.callees)).aarch64Depth ≤ c.stack + 768 := by
+  obtain ⟨⟨_, _, _, _, _⟩, _⟩ := c
+  cases hc.direct
   rcases hc.stack with h | h <;> rw [h]
-  · exact side_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamDecrypt holes))
-  · exact side_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamDecrypt holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamDecrypt holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamDecrypt holes))
 
 theorem streamFinish_side {c : Calls} (hc : CallsOk c) :
-    scrubSide (withStackScratch 768 .x5 (Impl.Sm4Gcm.AArch64.streamFinish c.callees)) (c.stack + 768) 0 own [] = true := by
+    calleeSide (withStackScratch 768 .x5 (Impl.Sm4Gcm.AArch64.streamFinish c.callees)) own = true ∧ 16 * (withStackScratch 768 .x5 (Impl.Sm4Gcm.AArch64.streamFinish c.callees)).aarch64Depth ≤ c.stack + 768 := by
+  obtain ⟨⟨_, _, _, _, _⟩, _⟩ := c
+  cases hc.direct
   rcases hc.stack with h | h <;> rw [h]
-  · exact side_of_holes hc h (withStackScratch 768 .x5 (Impl.Sm4Gcm.AArch64.streamFinish holes))
-  · exact side_of_holes hc h (withStackScratch 768 .x5 (Impl.Sm4Gcm.AArch64.streamFinish holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x5 (Impl.Sm4Gcm.AArch64.streamFinish holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x5 (Impl.Sm4Gcm.AArch64.streamFinish holes))
 
 theorem streamVerify_side {c : Calls} (hc : CallsOk c) :
-    scrubSide (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamVerify c.callees)) (c.stack + 768) 32 own [] = true := by
+    calleeSide (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamVerify c.callees)) own = true ∧ 16 * (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamVerify c.callees)).aarch64Depth ≤ c.stack + 768 := by
+  obtain ⟨⟨_, _, _, _, _⟩, _⟩ := c
+  cases hc.direct
   rcases hc.stack with h | h <;> rw [h]
-  · exact side_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamVerify holes))
-  · exact side_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamVerify holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamVerify holes))
+  · exact callee_of_holes hc h (withStackScratch 768 .x6 (Impl.Sm4Gcm.AArch64.streamVerify holes))
 
 end Scrubbed
 
@@ -2320,16 +2243,85 @@ theorem init_scrubbed (v : GcmVariant) :
     { code := _, verified := init_framed v.impl (CtrName.stack_cases v.ctr) } own
     (Scrub.initOk _ (Scrub.pos768 _)) (init_side v.callsOk)
 
+/-! The code that calls `vg_ghash` and `vg_sm4_ctr32` by their addresses is
+that which calls them by name, its calls made so (`Via`). -/
+
+section
+open VG.Proof.Sha3.AArch64 VG.Impl.Sm4Gcm.AArch64
+variable {c : Callees} {d : Nat}
+
+local notation "V" => Via [c.gh.name, c.ctr.name] d
+
+theorem ghCall_via (h : c.via = false) : V (ghCall c) (ghCall (c.byAddr d)) := by
+  rw [ghCall, h]; exact .byAddr (k := 0) rfl
+
+theorem ctrCall_via (h : c.via = false) : V (ctrCall c) (ctrCall (c.byAddr d)) := by
+  rw [ctrCall, h]; exact .byAddr (k := 1) rfl
+
+theorem absorb_via (h : c.via = false) (yo : Nat) : V (absorb c yo) (absorb (c.byAddr d) yo) :=
+  .seq .refl (.seq (ghCall_via h) (.seq .refl (.seq (ghCall_via h) .refl)))
+
+theorem absorbAl_via (h : c.via = false) (yo : Nat) : V (absorbAl c yo) (absorbAl (c.byAddr d) yo) :=
+  .seq .refl (.seq (ghCall_via h) .refl)
+
+theorem flush_via (h : c.via = false) (yo : Nat) : V (flush c yo) (flush (c.byAddr d) yo) :=
+  .seq .refl (ghCall_via h)
+
+theorem lens_via (h : c.via = false) (yo : Nat) (ra rb : Reg) : V (lens c yo ra rb) (lens (c.byAddr d) yo ra rb) :=
+  .seq .refl (ghCall_via h)
+
+theorem crypt_via (h : c.via = false) : V (crypt c) (crypt (c.byAddr d)) :=
+  .seq .refl (.seq (ctrCall_via h) (.seq .refl (.seq (ctrCall_via h) .refl)))
+
+theorem tag_via (h : c.via = false) (o : Nat) : V (tag c o) (tag (c.byAddr d) o) :=
+  .seq (lens_via h ..) (.seq .refl (ctrCall_via h))
+
+theorem j0_via (h : c.via = false) : V (j0 c) (j0 (c.byAddr d)) :=
+  .seq .refl (.seq (.ite .refl
+    (.seq .refl (.seq (ghCall_via h) (.seq .refl (.seq (ghCall_via h) (lens_via h ..)))))) .refl)
+
+theorem textAbs_via (h : c.via = false) : V (textAbs c) (textAbs (c.byAddr d)) := .ite .refl (absorb_via h _)
+
+theorem encBody_via (h : c.via = false) : V (encBody c) (encBody (c.byAddr d)) :=
+  .seq .refl (.seq (flush_via h _) (.seq .refl (.seq (crypt_via h) (.seq .refl (textAbs_via h)))))
+
+theorem decBody_via (h : c.via = false) : V (decBody c) (decBody (c.byAddr d)) :=
+  .seq (.seq .refl (.seq (flush_via h _) (.seq .refl (textAbs_via h)))) (.seq .refl (crypt_via h))
+
+theorem finBody_via (h : c.via = false) (o : Nat) : V (finBody c o) (finBody (c.byAddr d) o) :=
+  .seq .refl (.seq (flush_via h _) (tag_via h _))
+
+theorem streamEncrypt_via (h : c.via = false) : V (streamEncrypt c) (streamEncrypt (c.byAddr d)) :=
+  .seq .refl (.seq (encBody_via h) .refl)
+
+theorem streamDecrypt_via (h : c.via = false) : V (streamDecrypt c) (streamDecrypt (c.byAddr d)) :=
+  .seq .refl (.seq (decBody_via h) .refl)
+
+theorem streamFinish_via (h : c.via = false) : V (streamFinish c) (streamFinish (c.byAddr d)) :=
+  .seq .refl (.seq (finBody_via h _) .refl)
+
+theorem streamVerify_via (h : c.via = false) : V (streamVerify c) (streamVerify (c.byAddr d)) :=
+  .seq .refl (.seq .refl (.seq (.ite .refl (.seq .refl (.seq (finBody_via h _) .refl))) .refl))
+
+theorem seal_via (h : c.via = false) : V («seal» c) («seal» (c.byAddr d)) :=
+  .seq .refl (.seq (j0_via h) (.seq (.seq .refl (absorbAl_via h _)) (.seq .refl (.seq (encBody_via h)
+    (.seq .refl (.seq .refl (.seq (finBody_via h _) .refl)))))))
+
+end
+
 open VG.Proof.Sha3.AArch64 in
-/-- **A stream function as emitted** (`Fn.viaD8`): its code `F`, in its
-frame, made to call the implementation of `vg_ghash` by the address in `d8`,
-called by `entryD8` with that address there, then its cleanup, from what
-`F` meets (`hF`) and what the cleanup needs of it (`hs`, which the kernel
-evaluates on the code with holes). -/
-theorem viaD8_scrubbed {sig : Sig} {post : sig.Post AArch64.abi.ptrBits} {c : Calls} (hc : CallsOk c)
-    {core : String} {rb B W : Nat} {F : Prog isa} (hBW : B + 16 = W) (hB : 0 < B) (hBb : B ≤ 784)
-    (hF : Verified AArch64.target F (sig.contract AArch64.abi (Curry.const (fun _ => True) _) post true (c.stack + B)))
-    (hs : scrubSide F (c.stack + B) rb own [] = true)
+/-- **A function as emitted** (`Fn.viaS`): its code `F`, in its frame, made
+to call the implementations of `vg_ghash` and `vg_sm4_ctr32` by their
+addresses in the caller's frame, called by `entryS`, then its cleanup: from what `F` meets (`hF`), what the
+cleanup needs of it (`hs`, which the kernel evaluates on the code with holes), and that the form that calls them by
+their addresses is it made so (`hvia`). -/
+theorem viaS_scrubbed {sig : Sig} {post : sig.Post AArch64.abi.ptrBits} {c : Calls} (hc : CallsOk c)
+    {core : String} {rb B W d : Nat} {F : Callees → Prog isa} (hBW : B + 32 = W) (hB : 0 < B) (hBb : B ≤ 784)
+    (hB16 : B % 16 = 0) (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64)
+    (hF : Verified AArch64.target (F c.callees)
+      (sig.contract AArch64.abi (Curry.const (fun _ => True) _) post true (c.stack + B)))
+    (hs : calleeSide (F c.callees) own = true ∧ 16 * (F c.callees).aarch64Depth ≤ c.stack + B)
+    (hvia : Via [c.callees.gh.name, c.callees.ctr.name] 0 (F c.callees) (F (c.callees.byAddr d)))
     (hok : ScrubAllOk (sig.contract AArch64.abi (Curry.const (fun _ => True) _) post true (c.stack + W))
       (c.stack + W) rb)
     (hk : (sig.words AArch64.abi.ptrBits).length ≤ 8) (hl : Sig.noLists sig.params = true)
@@ -2341,29 +2333,35 @@ theorem viaD8_scrubbed {sig : Sig} {post : sig.Post AArch64.abi.ptrBits} {c : Ca
       (∀ b ∈ Sig.bufs sig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
       Curry.apply (sig.words AArch64.abi.ptrBits) post vs m m₁ x →
         Curry.apply (sig.words AArch64.abi.ptrBits) post vs m m₂ x)
-    (hsat : ∃ s, (sig.contract AArch64.abi (Curry.const (fun _ => True) _) post true (c.stack + B)).pre s)
-    (hsat' : ∃ s, (sig.contract AArch64.abi (Curry.const (fun _ => True) _) post true (c.stack + W)).pre s) :
-    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.viaD8 c W core rb F)
-      (sig.contract (AArch64.abi.withFns [c.callees.gh.name]) (Curry.const (fun _ => True) _) post true
-        (c.stack + W)) rb := by
-  have hW : 0 < c.stack + B := Nat.add_pos_right _ hB
-  have hb : c.stack + B + 16 < 4096 := by
-    subst hBW; rcases hc.stack with h | h <;> rw [h] <;> omega
-  obtain ⟨hic, hv8⟩ := of_side hs hW
-  have hd : 16 * F.aarch64Depth ≤ c.stack + B := by
-    have h := hs
-    simp only [scrubSide, Nat.pos_iff_ne_zero.mp hW, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact h.1.1.1.1.1.2
-  have hD := Verified.viaD8At (n := c.callees.gh.name) hF hic hv8 (Contract.d8_sat_of hsat)
-  have hE := Verified.entryD8 (name := core) hD hk hl (by rw [depth_viaD8At]; exact hd)
-    (Proof.Sm4Gcm.pre_local _ _) hpost (fun vs m m₁ m₂ x hlen _ hbf h => hpostR vs m m₁ m₂ x hlen hbf h)
-    (sat_withFns (by rw [show c.stack + B + 16 = c.stack + W by omega]; exact hsat'))
-  have hS := scrubSide_entryD8 (n := c.callees.gh.name) (core := core) hs hW hb
-  rw [show c.stack + B + 16 = c.stack + W by omega] at hE hS
-  exact verifiedScrubbed_ofSide hE (scrubAllOk_withFns hok) hS (by omega) fun s₁ s₂ hp m hm => by
-    simp only [Impl.Sha3.AArch64.entryD8, AArch64.Scrub.inames, List.nil_append, List.append_nil] at hm
-    rw [inames_viaD8At hic m hm]
-    exact (pub_fns hp).2
+    (hsat : ∃ s, (sig.contract AArch64.abi (Curry.const (fun _ => True) _) post true (c.stack + W)).pre s) :
+    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.viaS c W core rb d F)
+      (sig.contract (AArch64.abi.withFns [c.callees.gh.name, c.callees.ctr.name]) (Curry.const (fun _ => True) _) post
+        true (c.stack + W)) rb := by
+  subst hBW
+  have h32 : Impl.Sha3.AArch64.frameDS [c.callees.gh.name, c.callees.ctr.name].length
+      ([] : List (String × VReg)).length = 32 := by
+    show Impl.Sha3.AArch64.frameDS 2 0 = 32; decide
+  have hW : 0 < c.stack + (B + 32) ∧ c.stack + (B + 32) < 4096 ∧ (c.stack + (B + 32)) % 16 = 0 := by
+    rcases hc.stack with h | h <;> rw [h] <;> omega
+  have hside : sideAll (fun i => !i.writesDit) (F c.callees) = true :=
+    sideAll_mono (fun i h => by
+      rw [sideI_eq, Bool.and_eq_true, Bool.and_eq_true] at h; exact h.1.1) hs.1
+  have hdep : 16 * (F c.callees).aarch64Depth + 8 * 2 ≤ 32768 := by
+    have := hs.2; omega
+  have hr := Verified.via (Verified.dL_nil hF) hvia (okI_of_sideAll hside) hdep
+    (let ⟨s, hs⟩ := hsat
+     ⟨_, f_bodyPre0 (S := [c.callees.gh.name, c.callees.ctr.name]) (R := []) (by simp) hk hl (by rw [h32]; decide)
+      (Proof.Sm4Gcm.pre_local _ _) (s := s) (by rw [h32]; simpa only [Nat.add_assoc] using hs)⟩)
+  have he := Verified.entry0 (name := core) (R := []) (S := [c.callees.gh.name, c.callees.ctr.name]) rfl (by simp) hr
+    hk hl (by rw [h32]; decide) (by rw [hvia.depth]; exact hs.2) (Proof.Sm4Gcm.pre_local _ _) hpost
+    (fun vs m m₁ m₂ x hlen _ hbf h => hpostR vs m m₁ m₂ x hlen hbf h)
+    (sat_fnsA (by rw [h32]; simpa only [Nat.add_assoc] using hsat))
+  rw [h32, Nat.add_assoc] at he
+  exact verifiedScrubbedEntryS (Impl.Scrub.AArch64.Clear.of_wf _) (Impl.Scrub.AArch64.Clear.of_keeps _) hvia he
+    ⟨hok.sp, hok.post, fun _ _ hp => hok.pub _ _ (pub_fnsA hp).1⟩ hW
+    (by rw [show Impl.Sha3.AArch64.frameDS [c.callees.gh.name, c.callees.ctr.name].length 0 = 32 from h32]
+        have := hs.2; omega) hside hrb
+    (fun s₁ s₂ hp => (pub_fnsA hp).2)
 
 /-- The precondition of a contract of the stream functions is satisfiable on
 both depths of the stack the implementations of `vg_sm4_ctr32` use. -/
@@ -2374,68 +2372,63 @@ theorem stack_sat {K : Nat → Contract isa} {c : Calls} (hc : CallsOk c) {d : N
 
 /-- `vg_sm4_gcm_seal` as emitted, cleanup included. -/
 theorem seal_scrubbed (v : GcmVariant) :
-    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.«seal» v.calls v.impl.ctrSuffix)
-      (Spec.Sm4.Gcm.sealContract (AArch64.abi.withFns [v.calls.callees.gh.name]) (v.calls.stack + 800)) 0 :=
-  viaD8_scrubbed (post := Spec.Sm4.Gcm.sealPost AArch64.abi.ptrBits) v.callsOk (B := 784) rfl (by decide) (by decide)
+    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.«seal» v.calls)
+      (Spec.Sm4.Gcm.sealContract (AArch64.abi.withFns [v.calls.callees.gh.name, v.calls.callees.ctr.name]) (v.calls.stack + 816)) 0 :=
+  viaS_scrubbed (post := Spec.Sm4.Gcm.sealPost AArch64.abi.ptrBits) v.callsOk (B := 784) rfl (by decide) (by decide) (by decide) (by decide)
     (seal_framed v.impl (CtrName.stack_cases v.ctr)) (seal_side v.callsOk)
+    (.frame (.seq .refl (seal_via rfl)))
     (Scrub.sealOk _ (by omega)) (by decide) (by decide) (Proof.Sm4Gcm.sealPost_local (pb := AArch64.abi.ptrBits))
     (Proof.Sm4Gcm.sealPostOut_local _)
     (stack_sat (K := fun st => Spec.Sm4.Gcm.sealContract AArch64.abi st) v.callsOk
-      sealFrameSat_pre sealFrameSat_pre1008)
-    (stack_sat (K := fun st => Spec.Sm4.Gcm.sealContract AArch64.abi st) v.callsOk
-      sealFrameSat_pre4064 sealFrameSat_pre1024)
+      sealFrameSat_pre4080 sealFrameSat_pre1040)
 
 /-- `vg_sm4_gcm_stream_encrypt` as emitted, cleanup included. -/
 theorem streamEncrypt_scrubbed (v : GcmVariant) :
-    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamEncrypt v.calls v.impl.ctrSuffix)
-      (Spec.Sm4.Gcm.streamEncryptContract (AArch64.abi.withFns [v.calls.callees.gh.name]) (v.calls.stack + 784)) 0 :=
-  viaD8_scrubbed (post := Spec.Sm4.Gcm.streamEncryptPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide)
+    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamEncrypt v.calls)
+      (Spec.Sm4.Gcm.streamEncryptContract (AArch64.abi.withFns [v.calls.callees.gh.name, v.calls.callees.ctr.name]) (v.calls.stack + 800)) 0 :=
+  viaS_scrubbed (post := Spec.Sm4.Gcm.streamEncryptPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide) (by decide) (by decide)
     (streamEncrypt_framed v.impl (CtrName.stack_cases v.ctr)) (streamEncrypt_side v.callsOk)
+    (.frame (.seq .refl (streamEncrypt_via rfl)))
     (Scrub.streamEncryptOk _ (by omega)) (by decide) (by decide) (Proof.Sm4Gcm.streamEncryptPost_local _)
     (Proof.Sm4Gcm.streamEncryptPostOut_local _)
     (stack_sat (K := fun st => Spec.Sm4.Gcm.streamEncryptContract AArch64.abi st) v.callsOk
-      streamEncryptFrameSat_pre streamEncryptFrameSat_pre992)
-    (stack_sat (K := fun st => Spec.Sm4.Gcm.streamEncryptContract AArch64.abi st) v.callsOk
-      streamEncryptFrameSat_pre4048 streamEncryptFrameSat_pre1008)
+      streamEncryptFrameSat_pre4064 streamEncryptFrameSat_pre1024)
 
 /-- `vg_sm4_gcm_stream_decrypt` as emitted, cleanup included. -/
 theorem streamDecrypt_scrubbed (v : GcmVariant) :
-    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamDecrypt v.calls v.impl.ctrSuffix)
-      (Spec.Sm4.Gcm.streamDecryptContract (AArch64.abi.withFns [v.calls.callees.gh.name]) (v.calls.stack + 784)) 0 :=
-  viaD8_scrubbed (post := Spec.Sm4.Gcm.streamDecryptPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide)
+    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamDecrypt v.calls)
+      (Spec.Sm4.Gcm.streamDecryptContract (AArch64.abi.withFns [v.calls.callees.gh.name, v.calls.callees.ctr.name]) (v.calls.stack + 800)) 0 :=
+  viaS_scrubbed (post := Spec.Sm4.Gcm.streamDecryptPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide) (by decide) (by decide)
     (streamDecrypt_framed v.impl (CtrName.stack_cases v.ctr)) (streamDecrypt_side v.callsOk)
+    (.frame (.seq .refl (streamDecrypt_via rfl)))
     (Scrub.streamDecryptOk _ (by omega)) (by decide) (by decide) (Proof.Sm4Gcm.streamDecryptPost_local _)
     (Proof.Sm4Gcm.streamDecryptPostOut_local _)
     (stack_sat (K := fun st => Spec.Sm4.Gcm.streamDecryptContract AArch64.abi st) v.callsOk
-      streamDecryptFrameSat_pre streamDecryptFrameSat_pre992)
-    (stack_sat (K := fun st => Spec.Sm4.Gcm.streamDecryptContract AArch64.abi st) v.callsOk
-      streamDecryptFrameSat_pre4048 streamDecryptFrameSat_pre1008)
+      streamDecryptFrameSat_pre4064 streamDecryptFrameSat_pre1024)
 
 /-- `vg_sm4_gcm_stream_finish` as emitted, cleanup included. -/
 theorem streamFinish_scrubbed (v : GcmVariant) :
-    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamFinish v.calls v.impl.ctrSuffix)
-      (Spec.Sm4.Gcm.streamFinishContract (AArch64.abi.withFns [v.calls.callees.gh.name]) (v.calls.stack + 784)) 0 :=
-  viaD8_scrubbed (post := Spec.Sm4.Gcm.streamFinishPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide)
+    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamFinish v.calls)
+      (Spec.Sm4.Gcm.streamFinishContract (AArch64.abi.withFns [v.calls.callees.gh.name, v.calls.callees.ctr.name]) (v.calls.stack + 800)) 0 :=
+  viaS_scrubbed (post := Spec.Sm4.Gcm.streamFinishPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide) (by decide) (by decide)
     (streamFinish_framed v.impl (CtrName.stack_cases v.ctr)) (streamFinish_side v.callsOk)
+    (.frame (.seq .refl (streamFinish_via rfl)))
     (Scrub.streamFinishOk _ (by omega)) (by decide) (by decide) (Proof.Sm4Gcm.streamFinishPost_local _)
     (Proof.Sm4Gcm.streamFinishPostOut_local _)
     (stack_sat (K := fun st => Spec.Sm4.Gcm.streamFinishContract AArch64.abi st) v.callsOk
-      streamFinishFrameSat_pre streamFinishFrameSat_pre992)
-    (stack_sat (K := fun st => Spec.Sm4.Gcm.streamFinishContract AArch64.abi st) v.callsOk
-      streamFinishFrameSat_pre4048 streamFinishFrameSat_pre1008)
+      streamFinishFrameSat_pre4064 streamFinishFrameSat_pre1024)
 
 /-- `vg_sm4_gcm_stream_verify` as emitted, cleanup included. -/
 theorem streamVerify_scrubbed (v : GcmVariant) :
-    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamVerify v.calls v.impl.ctrSuffix)
-      (Spec.Sm4.Gcm.streamVerifyContract (AArch64.abi.withFns [v.calls.callees.gh.name]) (v.calls.stack + 784)) 32 :=
-  viaD8_scrubbed (post := Spec.Sm4.Gcm.streamVerifyPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide)
+    VerifiedScrubbed AArch64.target (Impl.Sm4Gcm.AArch64.Fn.streamVerify v.calls)
+      (Spec.Sm4.Gcm.streamVerifyContract (AArch64.abi.withFns [v.calls.callees.gh.name, v.calls.callees.ctr.name]) (v.calls.stack + 800)) 32 :=
+  viaS_scrubbed (post := Spec.Sm4.Gcm.streamVerifyPost AArch64.abi.ptrBits) v.callsOk (B := 768) rfl (by decide) (by decide) (by decide) (by decide)
     (streamVerify_framed v.impl (CtrName.stack_cases v.ctr)) (streamVerify_side v.callsOk)
+    (.frame (.seq .refl (streamVerify_via rfl)))
     (Scrub.streamVerifyOk _ (by omega)) (by decide) (by decide) (Proof.Sm4Gcm.streamVerifyPost_local _)
     (Proof.Sm4Gcm.streamVerifyPostOut_local _)
     (stack_sat (K := fun st => Spec.Sm4.Gcm.streamVerifyContract AArch64.abi st) v.callsOk
-      streamVerifyFrameSat_pre streamVerifyFrameSat_pre992)
-    (stack_sat (K := fun st => Spec.Sm4.Gcm.streamVerifyContract AArch64.abi st) v.callsOk
-      streamVerifyFrameSat_pre4048 streamVerifyFrameSat_pre1008)
+      streamVerifyFrameSat_pre4064 streamVerifyFrameSat_pre1024)
 
 open VG.Proof.Sha3.AArch64 in
 /-- `vg_sm4_gcm_open` as emitted, cleanup included: its framed code made to
@@ -2817,7 +2810,7 @@ private theorem belowThreshold {s : State} {addr : Addr} (z : TrimZeros s addr) 
 theorem trimmedHash_at (s : State) (hn : nb s=16) (z : TrimZeros s (dp s)) (init : Y₀ s = 0)
     (hc : Covers ([hR s,Proof.Gcm.AArch64.dR s,⟨s.gpr .x5,128⟩] ++ [yR s]) (s.rd ++ s.wr))
     (hw : Covers [yR s] s.wr) (hd : (yR s).Disjoint (Proof.Gcm.AArch64.dR s))
-    (repr : Spec.Gcm.Powers8Repr s.mem (s.gpr .x5) (H₀ s)) :
+    (repr : Proof.Gcm.Powers8Repr s.mem (s.gpr .x5) (H₀ s)) :
     WP isa hashTrimmed s fun t =>
       t.v .v16 = VRevOp.eval .rev64b (ext8 (Ys s 16) (Ys s 16)) ∧ t.mem = s.mem ∧
       t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr ∧ t.gpr .x19 = s.gpr .x19 := by

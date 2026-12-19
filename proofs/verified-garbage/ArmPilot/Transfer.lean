@@ -189,6 +189,12 @@ theorem byte_update (t n : Reg) (hne : t ≠ n) :
     refine ⟨_, ?_, liftResult h (update (save h.toRelated p 1 ((s.vg.gpr t).setWidth 8)) n (p+1))⟩
     simp only [post t n ne, p, ← h.gpr, ← h.mem]
 
+private theorem unscaledIndex (m : Reg) : ExtendReg m.index .ExtendType_UXTX 0 64 = X_read m.index 64 := by
+    funext b
+    simp only [ExtendReg, X_read, normal]
+    change some (extend ((b.x m.index).setWidth 64 ++ 0#0) 64, b) = some ((b.x m.index).setWidth 64, b)
+    simp [extend]
+
 theorem byte_register (t n m : Reg) : RindRefines execute (.ldrbReg t n m) := by
   have word : RindDecodes (.ldrbReg t n m) (.ldrbReg (reg t) (reg n) 0 3 (reg m) 1 0) := by
     have := reg_lt t
@@ -208,16 +214,302 @@ theorem byte_register (t n m : Reg) : RindRefines execute (.ldrbReg t n m) := by
   obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
   let p := s.vg.gpr n + s.vg.gpr m
   refine ⟨_, ?_, liftResult h (recorded (h.write .w t ((s.vg.mem.read p 1).setWidth 32)) p)⟩
-  have ext : ExtendReg m.index .ExtendType_UXTX 0 64 = X_read m.index 64 := by
-    funext b
-    simp only [ExtendReg, X_read, normal]
-    change some (extend ((b.x m.index).setWidth 64 ++ 0#0) 64, b) = some ((b.x m.index).setWidth 64, b)
-    simp [extend]
-  simp only [execute, run, decode_ldrb_reg_aarch64_instrs_memory_single_general_register,
+  simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
     execute_aarch64_instrs_memory_single_general_register, reg_nat,
     show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind,
     X_read, X_set, normal, p, ← h.gpr, ← h.mem]
-  simp [ext, X_read, normal, extend]
+  simp [unscaledIndex, X_read, normal, extend]
   rfl
+
+theorem load_word_post (t n : Reg) (hne : t ≠ n) : RindRefines execute (.ldrWPost t n) := by
+  apply (word_transfers t t n 0).1.refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, ite_eq_right hne, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  have ne : (n.index == t.index) = false := by simp [gpr_inj, Ne.symm hne]
+  let p := s.vg.gpr n
+  refine ⟨_, ?_, liftResult h (update (recorded (h.write .w t (s.vg.mem.read p 4)) p) n (p+4))⟩
+  simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, ne, X_read, X_set,
+    normal, p, ← h.gpr, ← h.mem]
+  rfl
+
+private theorem frame_disp (sz : Size) (off : Fin 4096) :
+    extend (BitVec.ofNat 12 off.val) 64 <<< (if sz == .x then 3 else 2 : Nat) =
+      BitVec.ofNat 64 (sz.bytes * off.val) := by
+  rw [show extend (BitVec.ofNat 12 off.val) 64 = BitVec.ofNat 64 off.val from
+    BitVec.setWidth_ofNat_of_le_of_lt (by decide) off.isLt]
+  apply BitVec.eq_of_toNat_eq
+  cases sz <;> simp [Size.bytes, BitVec.toNat_ofNat, Nat.shiftLeft_eq] <;> omega
+
+theorem frame_single (sz : Size) (t : Reg) (b : Rind.AArch64.FrameBase) (off : Fin 4096) :
+    RindRefines execute (.ldrFrame sz t b off) ∧ RindRefines execute (.strFrame sz t b off) := by
+  obtain ⟨load, store⟩ := frame_singles sz t b off
+  refine ⟨load.refines rfl ?_, store.refines rfl ?_⟩
+  all_goals
+    intro s a u h ok
+    simp only [Rind.AArch64.exec, State.load, State.store, Option.map_eq_some_iff,
+      Option.ite_none_right_eq_some, Option.some.injEq] at ok
+    obtain ⟨al, _, ⟨_, rfl⟩, rfl⟩ := ok
+    let p := b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)
+  · refine ⟨_, ?_, liftResult h (recorded (h.write sz t ((s.vg.mem.read p sz.bytes).setWidth sz.bits)) p)⟩
+    simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned,
+      execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_set, normal,
+      p, ← frame_disp sz off, ← h.mem]
+    cases b
+    · have align : a.sp.toNat % 16 = 0 := by rw [h.sp]; simpa [Rind.AArch64.FrameBase.aligned] using al
+      cases sz <;> simp [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.sp,
+        StateT.run_bind, sp_ok align] <;> rfl
+    · cases sz <;> simp only [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.fp] <;> rfl
+  · refine ⟨_, ?_, liftResult h (save h.toRelated p sz.bytes ((s.vg.read sz t).setWidth (8 * sz.bytes)))⟩
+    simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned,
+      execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, normal,
+      p, ← frame_disp sz off, ← h.mem, State.read, ← h.gpr]
+    cases b
+    · have align : a.sp.toNat % 16 = 0 := by rw [h.sp]; simpa [Rind.AArch64.FrameBase.aligned] using al
+      cases sz <;> simp [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.sp,
+        StateT.run_bind, sp_ok align] <;> rfl
+    · cases sz <;> simp only [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.fp] <;> rfl
+
+private theorem ldrSSp_word (t : VReg) (k : Fin 4096) :
+    RindDecodes (.ldrSSp t k) (.ldrV (vec t) 31 (.ofNat 12 k.val) 1 2) := by
+  have := vec_lt t
+  simp [RindDecodes, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq]
+  apply pack
+  · repeat' first | apply Nat.or_lt_two_pow | omega
+  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, widen (k := 12) k.isLt]
+    simp [dispatch, ite_eq_iff, vec]
+    bv_decide
+
+theorem ldrSSp_refines (t : VReg) (k : Fin 4096) : RindRefines execute (.ldrSSp t k) := by
+  apply (ldrSSp_word t k).refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, Option.ite_none_right_eq_some, State.load,
+    Option.map_eq_some_iff, Option.some.injEq] at ok
+  obtain ⟨al, _, ⟨_, rfl⟩, rfl⟩ := ok
+  have aligned : a.sp.toNat % 16 = 0 := h.sp ▸ al
+  let p := s.vg.sp + BitVec.ofNat 64 (4 * k.val)
+  refine ⟨_, ?_, liftResult h (readV h.toRelated p t ((s.vg.mem.read p 4).setWidth 128))⟩
+  have disp : extend (BitVec.ofNat 12 k.val) 64 <<< 2 = BitVec.ofNat 64 (4 * k.val) := frame_disp .w k
+  simp only [execute, run, decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned,
+    execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx, vec_nat,
+    p, ← h.sp, ← h.mem, ← disp]
+  simp [StateT.run_bind, sp_ok aligned]
+  rfl
+
+private theorem strQReg_word (t : VReg) (n m : Reg) :
+    RindDecodes (.strQRegShl t n m) (.strQReg (vec t) (reg n) 1 3 (reg m) 2 0) := by
+  have := vec_lt t
+  have := reg_lt n
+  have := reg_lt m
+  simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
+  apply pack
+  · repeat' first | apply Nat.or_lt_two_pow | omega
+  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, gpr]
+    simp [dispatch, ite_eq_iff, vec, reg]
+    bv_decide
+
+theorem strQReg_refines (t : VReg) (n m : Reg) : RindRefines execute (.strQRegShl t n m) := by
+  apply (strQReg_word t n m).refines rfl
+  intro s a b h ok
+  simp only [Rind.AArch64.exec, State.store, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  refine ⟨_, ?_, liftResult h (save h.toRelated (s.vg.gpr n + (s.vg.gpr m <<< 4)) 16 (s.vg.v t))⟩
+  have shift (v : BitVec 64) : v <<< 4 = v.setWidth 60 ++ 0#4 := by bv_decide
+  simp only [execute, run, decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register,
+    execute_aarch64_instrs_memory_single_simdfp_register, ExtendReg, reg_nat, vec_nat, X_read,
+    normal, ← h.gpr, ← h.mem, ← h.low, shift]
+  rfl
+
+private theorem ld1S_word (t : VReg) (n : Reg) (i : Fin 4) :
+    RindDecodes (.ld1S t n i) (.ld1S (vec t) (reg n) 0 (.ofNat 1 (i.val % 2)) 4 0 0 1
+      (.ofNat 1 (i.val / 2))) := by
+  have := vec_lt t
+  have := reg_lt n
+  have hi : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  rcases hi with rfl | rfl | rfl | rfl
+  all_goals
+    simp [RindDecodes, Rind.AArch64.Instr.encode, Nat.shiftLeft_eq]
+    apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, gpr]
+      simp [dispatch, ite_eq_iff, vec, reg]
+      bv_decide
+
+theorem ld1S_refines (t : VReg) (n : Reg) (i : Fin 4) : RindRefines execute (.ld1S t n i) := by
+  apply (ld1S_word t n i).refines rfl
+  intro s a b h ok
+  simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  refine ⟨_, ?_, liftResult h (readV h.toRelated (s.vg.gpr n) t
+    (setLane (s.vg.v t) 32 i.val (s.vg.mem.read (s.vg.gpr n) 4)))⟩
+  simp only [execute, run, decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb,
+    execute_aarch64_instrs_memory_vector_single_no_wb_lane, reg_nat, vec_nat, X_read,
+    normal, ← h.gpr, ← h.mem, ← h.low]
+  have hi : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  rcases hi with rfl | rfl | rfl | rfl <;> rfl
+
+private theorem subhn_word (high : Bool) (d n m : VReg) :
+    RindDecodes (.subhnS high d n m) (.subhn (vec d) (vec n) 1 (vec m) 1 0 (.ofBool high)) := by
+  have := vec_lt d
+  have := vec_lt n
+  have := vec_lt m
+  cases high
+  all_goals
+    simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
+    apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd]
+      simp [dispatch, ite_eq_iff, vec]
+      bv_decide
+
+private theorem narrow_lanes (f : Nat → BitVec 16) :
+    f 3 ++ f 2 ++ f 1 ++ f 0 = lanes f 3 := by
+  simp [lanes]
+  bv_decide
+
+theorem subhn_refines (high : Bool) (d n m : VReg) : RindRefines execute (.subhnS high d n m) := by
+  apply (subhn_word high d n m).refines rfl
+  intro s a b h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst b
+  let lane := fun i => (vword (s.vg.v n) i - vword (s.vg.v m) i).extractLsb' 16 16
+  rw [narrow_lanes lane]
+  let v := lanes lane 3
+  let z := if high then (v ++ Rind.AArch64.dreg s.vg d).setWidth 2048 else v.setWidth 2048
+  have r := h.setV d z
+  have low : z.setWidth 128 = if high then v ++ Rind.AArch64.dreg s.vg d else v.setWidth 128 := by
+    cases high <;> simp [z]
+  rw [low] at r
+  refine ⟨_, ?_, liftResult h r⟩
+  simp only [execute, run, decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow,
+    execute_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow, vec_nat, z, lane, v, vword,
+    Rind.AArch64.dreg, ← h.low, BitVec.setWidth_setWidth_of_le _ (show 64 ≤ 128 by decide)]
+  cases high <;> rfl
+
+private theorem register_words (t n m : Reg) :
+    RindDecodes (.ldrRegShl t n m) (.ldrReg (reg t) (reg n) 1 3 (reg m) 1 3) ∧
+    RindDecodes (.strRegShl t n m) (.strReg (reg t) (reg n) 1 3 (reg m) 0 3) ∧
+    RindDecodes (.strReg t n m) (.strReg (reg t) (reg n) 0 3 (reg m) 0 3) := by
+  have := reg_lt t
+  have := reg_lt n
+  have := reg_lt m
+  refine ⟨?_, ?_, ?_⟩
+  all_goals
+    simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
+    apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
+
+theorem register_transfers (t n m : Reg) :
+    RindRefines execute (.ldrRegShl t n m) ∧ RindRefines execute (.strRegShl t n m) ∧
+    RindRefines execute (.strReg t n m) := by
+  obtain ⟨ld, st, unscaled⟩ := register_words t n m
+  have shift (v : BitVec 64) : v <<< 3 = v.setWidth 61 ++ 0#3 := by bv_decide
+  refine ⟨ld.refines rfl ?_, st.refines rfl ?_, unscaled.refines rfl ?_⟩
+  all_goals
+    intro s a u h ok
+    simp only [Rind.AArch64.exec, State.load, State.store, Option.map_eq_some_iff,
+      Option.ite_none_right_eq_some, Option.some.injEq] at ok
+    obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  · let p := s.vg.gpr n + (s.vg.gpr m <<< 3)
+    refine ⟨_, ?_, liftResult h (recorded (h.write .x t (s.vg.mem.read p 8)) p)⟩
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+      X_read, X_set, normal, p, ← h.gpr, ← h.mem, shift]
+    rfl
+  · refine ⟨_, ?_, liftResult h (save h.toRelated (s.vg.gpr n + (s.vg.gpr m <<< 3)) 8 (s.vg.gpr t))⟩
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+      X_read, normal, ← h.gpr, ← h.mem, shift]
+    rfl
+  · refine ⟨_, ?_, liftResult h (save h.toRelated (s.vg.gpr n + s.vg.gpr m) 8 (s.vg.gpr t))⟩
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind,
+      X_read, normal, ← h.gpr, ← h.mem]
+    simp [unscaledIndex, X_read, normal, extend]
+    rfl
+
+private theorem direct_register_word (t : Reg) (b : Rind.AArch64.Base) (m : Reg) :
+    let n := BitVec.ofNat 5 b.index
+    RindDecodes (.ldrReg t b m) (.ldrReg (reg t) n 0 3 (reg m) 1 3) := by
+  have := reg_lt t
+  have := reg_lt m
+  have hb : b.index < 2^5 := by
+    cases b with
+    | sp => decide
+    | reg n => exact Nat.lt_trans (reg_lt n) (by decide)
+  simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
+  apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen (k := 5) hb]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
+
+theorem direct_register_transfer (t : Reg) (b : Rind.AArch64.Base) (m : Reg) :
+    RindRefines execute (.ldrReg t b m) := by
+  apply (direct_register_word t b m).refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  cases b with
+  | sp =>
+    simp only [Rind.AArch64.Base.aligned, beq_self_eq_true, Bool.true_or] at ok
+    obtain ⟨halign, val, ⟨_, hread⟩, hu⟩ := ok
+    subst u
+    rw [← hread]
+    have aligned : s.vg.sp.toNat % 16 = 0 := by simpa [Rind.AArch64.Base.aligned] using halign
+    let p := s.vg.sp + s.vg.gpr m
+    refine ⟨_, ?_, liftResult h (recorded (h.write .x t (s.vg.mem.read p 8)) p)⟩
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+      X_read, SP_read, X_set, normal, p, Rind.AArch64.Base.addr, ← h.gpr, ← h.sp, ← h.mem]
+    have aligned_a : a.sp.toNat % 16 = 0 := by rw [h.sp]; exact aligned
+    simp [StateT.run_bind, sp_ok aligned_a, Rind.AArch64.Base.index]
+    simp only [StateT.run, CheckSPAlignment, SP_read, Option.bind_some, Function.comp_apply, h.sp,
+      Mem_read, Machine.writeX, h.mem, hread, p, Rind.AArch64.Base.index]
+    have same : readLE s.vg.mem (s.vg.sp + s.vg.gpr m) 8 = s.vg.mem.read (s.vg.sp + s.vg.gpr m) 8 := by rfl
+    simp [unscaledIndex, aligned, h.sp, h.mem, h.gpr, Option.bind, Option.map]
+    funext i
+    by_cases hi : i = t.index <;> simp [hi, same, aligned, h.sp, h.mem, h.gpr, Option.bind, Option.map]
+  | reg n =>
+    simp only [Rind.AArch64.Base.aligned, Bool.true_or] at ok
+    obtain ⟨halign, val, ⟨_, hread⟩, hu⟩ := ok
+    subst u
+    rw [← hread]
+    let p := s.vg.gpr n + s.vg.gpr m
+    refine ⟨_, ?_, liftResult h (recorded (h.write .x t (s.vg.mem.read p 8)) p)⟩
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+      X_read, SP_read, X_set, normal, p, Rind.AArch64.Base.addr, ← h.gpr, ← h.sp, ← h.mem]
+    have hn := reg_lt n
+    have hn32 : n.index % 32 ≠ 31 := by omega
+    have hne : n.index ≠ 31 := by omega
+    have hindex : n.index % 32 = n.index := by omega
+    have same : readLE s.vg.mem (a.x n.index + s.vg.gpr m) 8 =
+        s.vg.mem.read (a.x n.index + s.vg.gpr m) 8 := by rfl
+    simp [StateT.run_bind, hne, hn, Rind.AArch64.Base.index, Nat.mod_eq_of_lt hn]
+    simp only [StateT.run, CheckSPAlignment, SP_read, Option.bind_some, Function.comp_apply,
+      Mem_read, Machine.writeX, h.mem, hread, p, Rind.AArch64.Base.index, Nat.mod_eq_of_lt hn]
+    simp [unscaledIndex, hne, hn32, hindex, hn, Nat.mod_eq_of_lt hn, same, h.mem, h.gpr,
+      Option.bind, Option.map]
+    have same' : readLE s.vg.mem (s.vg.gpr n + s.vg.gpr m) 8 =
+        s.vg.mem.read (s.vg.gpr n + s.vg.gpr m) 8 := by rfl
+    funext i
+    by_cases hi : i = t.index <;> simp [hi, same']
 
 end ArmPilot

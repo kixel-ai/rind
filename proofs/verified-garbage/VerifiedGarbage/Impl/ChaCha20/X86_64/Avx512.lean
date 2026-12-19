@@ -52,7 +52,7 @@ constant, so only the pointers and the length can affect timing.
 namespace VG.Impl.ChaCha20.X86_64.Avx512
 
 open VG.X86_64
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 
 /-- Offsets in `buf`: the two saved registers and the counter increments. -/
 def save0Off : Nat := 0
@@ -70,15 +70,13 @@ def zreg : Nat → XReg
 def z (op : ZBinOp) (d a b : XReg) : Instr := .zop (.zbin op d a b)
 
 /-- One half of the quarter round (RFC 8439 §2.1) on each doubleword of each of
-the four quadruples `qs`, interleaved: `a += b; d ^= a; d <<<= r₁; c += d;
+the four quadruples `qs`, one after the other (interleaved, the sixteen-block
+loop was 3% slower on Sapphire Rapids): `a += b; d ^= a; d <<<= r₁; c += d;
 b ^= c; b <<<= r₂`. -/
 def half (qs : List (XReg × XReg × XReg × XReg)) (r₁ r₂ : BitVec 8) : List Instr :=
-  qs.map (fun (a, b, _, _) => z .vpaddd a a b) ++
-  qs.map (fun (a, _, _, d) => z .vpxord d d a) ++
-  qs.map (fun (_, _, _, d) => .zop (.vprold d d r₁)) ++
-  qs.map (fun (_, _, c, d) => z .vpaddd c c d) ++
-  qs.map (fun (_, b, c, _) => z .vpxord b b c) ++
-  qs.map (fun (_, b, _, _) => .zop (.vprold b b r₂))
+  qs.flatMap fun (a, b, c, d) =>
+    [z .vpaddd a a b, z .vpxord d d a, .zop (.vprold d d r₁),
+     z .vpaddd c c d, z .vpxord b b c, .zop (.vprold b b r₂)]
 
 /-- `QUARTERROUND` (RFC 8439 §2.2) on the four quadruples of words `ws`, at once. -/
 def quarters (ws : List (Nat × Nat × Nat × Nat)) : List Instr :=
@@ -90,11 +88,6 @@ diagonal round. -/
 def doubleRound : List Instr :=
   quarters [(0, 4, 8, 12), (1, 5, 9, 13), (2, 6, 10, 14), (3, 7, 11, 15)] ++
   quarters [(0, 5, 10, 15), (1, 6, 11, 12), (2, 7, 8, 13), (3, 4, 9, 14)]
-
-/-- `n` double rounds. -/
-def rounds : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (rounds n) (.block doubleRound)
 
 /-- The counter increments `0, 1, …, 15`, as the quadwords stored in `buf`. -/
 def incQ : List (BitVec 64) :=
@@ -179,7 +172,7 @@ def next : List Instr :=
    .alu .add .rsi (.imm 1024), .alu .sub .rdx (.imm 1024), .alu .cmp .rdx (.imm 1024)]
 
 /-- Sixteen blocks. -/
-def body : Prog isa := .seq (.block setup) (.seq (rounds 10) (.block (finish ++ next)))
+def body : Prog isa := .seq (.block setup) (.seq (tenTimes (.block doubleRound)) (.block (finish ++ next)))
 
 /-! ## The last pass, of 513 to 1023 bytes -/
 
@@ -245,7 +238,7 @@ are XORed into the data, then those of the next eight that fit, and the
 rest of the data from `buf` (`Avx512Tail.fromBuf`); then `rsi` points at
 `buf`, as after `Avx512Tail.tail`. -/
 def last16 : Prog isa :=
-  .seq (.block (.mov .r9 (.reg .rcx) :: setupB .r9)) (.seq (rounds 10) (.seq (.block (finishP ++ adv512))
+  .seq (.block (.mov .r9 (.reg .rcx) :: setupB .r9)) (.seq (tenTimes (.block doubleRound)) (.seq (.block (finishP ++ adv512))
     (.seq (conds 8) (.seq (.block adv) (.seq Avx512Tail.fromBuf
       (.block [.vop .vzeroupper, .mov .rsi (.reg .r9)]))))))
 

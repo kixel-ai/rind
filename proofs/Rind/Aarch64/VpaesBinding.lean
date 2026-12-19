@@ -11,8 +11,8 @@ and table are indexed by their original keys. Relate every returned byte
 to the corresponding assembly store, including CBC's chaining across the
 pair loop. A zero count takes `empty_run`, or skips GHASH altogether. -/
 
-open Aeneas Aeneas.Std Result rind.vale rind.simd rind.aarch64.symmetric
-open rind.aarch64.symmetric.low.aarch64.vpaes_armv8
+open Aeneas Aeneas.Std Result rind.vale rind.simd rind.aarch64.aes
+open rind.aarch64.aes.low.aarch64.vpaes_armv8
 open rind.aarch64.asm VG Rind.AArch64.Vpaes
 
 namespace rind.aarch64.vpaes
@@ -31,7 +31,8 @@ the zero tested in both wrappers. -/
 theorem expand_run (d : Bool) (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a)
     (s : S) (pre : KeyPre a (seqNat8ToSeqNat32LE (key.val.map (·.bv))) s) :
     ∃ k t v, expand d key = ok k ∧ Exec I (setKey d) s t v ∧
-      v.vg.gpr .x0 = 0 ∧ KeyPost d k.alg k.kw s v := by
+      v.vg.gpr .x0 = 0 ∧
+      KeyPost d k.alg k.kw s v := by
   obtain ⟨t,v,e,h⟩ := setKey_run d pre
   refine ⟨⟨a,_⟩,t,v,?_,e,h.zero,h⟩
   cases a <;> simp [nk] at hk <;> simp only [expand,show key.length = _ from hk] <;> rfl
@@ -84,7 +85,7 @@ theorem applyMode_run (j : Job) (h : ModePre j) (kw : Words) (iv : Block) (bs : 
 end rind.aarch64.vpaes
 
 namespace rind.aarch64.ghashNeon
-open rind.aarch64.symmetric.low.aarch64.ghash_neon_armv8 Rind.AArch64.GhashNeon
+open rind.aarch64.aes.low.aarch64.ghash_neon_armv8 Rind.AArch64.GhashNeon
 
 theorem table_run (b : Block) (s : S) (h : InitPre s)
     (input : s.vg.mem.read (s.vg.gpr .x1) 16 = swap (blockBE b.val)) :

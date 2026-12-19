@@ -2,6 +2,10 @@
 //! rows sign with a long-lived key, such as a STUN or SRTP session's.
 
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
+
+use std::hint::black_box;
 
 use common::{Buf, Dit, HASH_SIZES, Size};
 
@@ -20,34 +24,37 @@ macro_rules! rows {
         const KEY: [u8; $len] = [0xff; $len];
 
         #[bench(args = HASH_SIZES, setup = input)]
-        fn ring(input: &[u8]) -> ::ring::hmac::Tag {
+        fn ring(input: &[u8]) {
             let mut ctx =
                 ::ring::hmac::Context::with_key(&::ring::hmac::Key::new(::ring::hmac::$ring, &KEY));
             ctx.update(input);
-            ctx.sign()
+            black_box(ctx.sign());
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
-        fn aws_lc_rs(input: &[u8]) -> ::aws_lc_rs::hmac::Tag {
+        fn aws_lc_rs(input: &[u8]) {
             let mut ctx = ::aws_lc_rs::hmac::Context::with_key(&::aws_lc_rs::hmac::Key::new(
                 ::aws_lc_rs::hmac::$ring,
                 &KEY,
             ));
             ctx.update(input);
-            ctx.sign()
+            black_box(ctx.sign());
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
-        fn rustcrypto(input: &[u8]) -> impl Sized + use<> {
+        fn rustcrypto(input: &[u8]) {
             use ::hmac::{KeyInit, Mac};
             let mut ctx = <$rustcrypto as KeyInit>::new_from_slice(&KEY).unwrap();
             ctx.update(input);
-            ctx.finalize()
+            black_box(ctx.finalize());
         }
 
         #[bench(args = HASH_SIZES, setup = rind_input)]
-        fn rind(input: &Dit<Buf>) -> ::rind::hmac::Tag {
-            ::rind::hmac::sign(&::rind::hmac::Key::new(&$rind, &KEY), input)
+        fn rind(input: &Dit<Buf>) {
+            black_box(::rind::hmac::sign(
+                &::rind::hmac::Key::new(&$rind, &KEY),
+                input,
+            ));
         }
 
         /// The message, after checking verified-garbage's MAC of it matches
@@ -62,10 +69,10 @@ macro_rules! rows {
         }
 
         #[bench(args = HASH_SIZES, setup = vg_input)]
-        fn verified_garbage(input: &[u8]) -> impl AsRef<[u8]> + use<> {
+        fn verified_garbage(input: &[u8]) {
             let mut ctx = ::verified_garbage::hmac::Hmac::<$vg>::new(&KEY);
             ctx.update(input);
-            ctx.finalize()
+            black_box(ctx.finalize());
         }
 
         mod ring {
@@ -81,8 +88,8 @@ macro_rules! rows {
             }
 
             #[bench(args = HASH_SIZES, setup = keyed)]
-            fn reused_key((key, input): &(::ring::hmac::Key, Buf)) -> ::ring::hmac::Tag {
-                ::ring::hmac::sign(key, input)
+            fn reused_key((key, input): &(::ring::hmac::Key, Buf)) {
+                black_box(::ring::hmac::sign(key, input));
             }
         }
 
@@ -99,8 +106,8 @@ macro_rules! rows {
             }
 
             #[bench(args = HASH_SIZES, setup = keyed)]
-            fn reused_key((key, input): &(::aws_lc_rs::hmac::Key, Buf)) -> ::aws_lc_rs::hmac::Tag {
-                ::aws_lc_rs::hmac::sign(key, input)
+            fn reused_key((key, input): &(::aws_lc_rs::hmac::Key, Buf)) {
+                black_box(::aws_lc_rs::hmac::sign(key, input));
             }
         }
 
@@ -109,14 +116,43 @@ macro_rules! rows {
 
             use super::*;
 
+            #[bench(args = HASH_SIZES, setup = rind_input)]
+            fn streaming(input: &Dit<Buf>) {
+                let key = ::rind::hmac::Key::new(&$rind, &KEY);
+                let mut ctx = ::rind::hmac::Context::with_key(&key);
+                ctx.update(input);
+                black_box(ctx.sign());
+            }
+
             fn keyed(size: Size) -> Dit<(::rind::hmac::Key, Buf)> {
                 Dit::hold((::rind::hmac::Key::new(&$rind, &KEY), size.zeros()))
             }
 
             #[bench(args = HASH_SIZES, setup = keyed)]
-            fn reused_key(keyed: &Dit<(::rind::hmac::Key, Buf)>) -> ::rind::hmac::Tag {
+            fn reused_key(keyed: &Dit<(::rind::hmac::Key, Buf)>) {
                 let (key, input) = &**keyed;
-                ::rind::hmac::sign(key, input)
+                black_box(::rind::hmac::sign(key, input));
+            }
+        }
+
+        mod rustcrypto {
+            use ::hmac::{KeyInit, Mac};
+            use swole::bench;
+
+            use super::*;
+
+            fn keyed(size: Size) -> ($rustcrypto, Buf) {
+                (
+                    <$rustcrypto as KeyInit>::new_from_slice(&KEY).unwrap(),
+                    size.zeros(),
+                )
+            }
+
+            #[bench(args = HASH_SIZES, setup = keyed)]
+            fn reused_key((key, input): &($rustcrypto, Buf)) {
+                let mut ctx = key.clone();
+                ctx.update(input);
+                black_box(ctx.finalize());
             }
         }
 
@@ -134,28 +170,53 @@ macro_rules! rows {
             }
 
             #[bench(args = HASH_SIZES, setup = keyed)]
-            fn reused_key(
-                (key, input): &(::verified_garbage::hmac::Hmac<$vg>, Buf),
-            ) -> impl AsRef<[u8]> + use<> {
+            fn reused_key((key, input): &(::verified_garbage::hmac::Hmac<$vg>, Buf)) {
                 let mut ctx = key.clone();
                 ctx.update(input);
-                ctx.finalize()
+                black_box(ctx.finalize());
             }
         }
     };
 }
 
-/// OpenSSL's row, keying an EVP signer per message.
+/// OpenSSL's one-shot and reused-key HMAC rows using a fetched `EVP_MAC` and
+/// reused `EVP_MAC_CTX`, verified against `rind` on two consecutive calls in
+/// setup.
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 macro_rules! openssl {
-    ($md:ident) => {
-        #[bench(args = HASH_SIZES, setup = input)]
-        fn openssl(input: &[u8]) {
-            let key = ::openssl::pkey::PKey::hmac(&KEY).unwrap();
-            let mut signer =
-                ::openssl::sign::Signer::new(::openssl::hash::MessageDigest::$md(), &key).unwrap();
-            signer.update(input).unwrap();
-            ::std::hint::black_box(signer.sign_to_vec().unwrap());
+    ($digest:literal, $rind:path, $len:literal) => {
+        fn openssl_oneshot(size: Size) -> (ossl_evp::Hmac, Buf) {
+            let mut hmac = ossl_evp::Hmac::new($digest);
+            let input = size.zeros();
+            let expected = ::rind::hmac::sign(&::rind::hmac::Key::new(&$rind, &KEY), &input);
+            assert_eq!(hmac.mac::<$len>(&KEY, &input), expected.as_ref());
+            assert_eq!(hmac.mac::<$len>(&KEY, &input), expected.as_ref());
+            (hmac, input)
+        }
+
+        #[bench(args = HASH_SIZES, setup = openssl_oneshot)]
+        fn openssl((hmac, input): &mut (ossl_evp::Hmac, Buf)) -> [u8; $len] {
+            hmac.mac::<$len>(&KEY, input)
+        }
+
+        mod openssl {
+            use swole::bench;
+
+            use super::*;
+
+            fn keyed(size: Size) -> (ossl_evp::Hmac, Buf) {
+                let mut hmac = ossl_evp::Hmac::new_keyed($digest, &KEY);
+                let input = size.zeros();
+                let expected = ::rind::hmac::sign(&::rind::hmac::Key::new(&$rind, &KEY), &input);
+                assert_eq!(hmac.mac_reused::<$len>(&input), expected.as_ref());
+                assert_eq!(hmac.mac_reused::<$len>(&input), expected.as_ref());
+                (hmac, input)
+            }
+
+            #[bench(args = HASH_SIZES, setup = keyed)]
+            fn reused_key((hmac, input): &mut (ossl_evp::Hmac, Buf)) -> [u8; $len] {
+                hmac.mac_reused::<$len>(input)
+            }
         }
     };
 }
@@ -165,10 +226,29 @@ macro_rules! openssl {
 macro_rules! graviola {
     ($hash:ident) => {
         #[bench(args = HASH_SIZES, setup = input)]
-        fn graviola(input: &[u8]) -> impl Sized + use<> {
+        fn graviola(input: &[u8]) {
             let mut ctx = ::graviola::hashing::hmac::Hmac::<::graviola::hashing::$hash>::new(&KEY);
             ctx.update(input);
-            ctx.finish()
+            black_box(ctx.finish());
+        }
+
+        mod graviola {
+            use swole::bench;
+
+            use super::*;
+
+            type Key = ::graviola::hashing::hmac::Hmac<::graviola::hashing::$hash>;
+
+            fn keyed(size: Size) -> (Key, Buf) {
+                (Key::new(&KEY), size.zeros())
+            }
+
+            #[bench(args = HASH_SIZES, setup = keyed)]
+            fn reused_key((key, input): &(Key, Buf)) {
+                let mut ctx = key.clone();
+                ctx.update(&input[..]);
+                black_box(ctx.finish());
+            }
         }
     };
 }
@@ -198,7 +278,7 @@ mod hmac_sha1 {
         20
     );
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    openssl!(sha1);
+    openssl!(c"SHA1", ::rind::hmac::legacy::HMAC_SHA1, 20);
 }
 
 mod hmac_sha256 {
@@ -217,7 +297,7 @@ mod hmac_sha256 {
     #[cfg(graviola)]
     graviola!(Sha256);
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    openssl!(sha256);
+    openssl!(c"SHA256", ::rind::hmac::HMAC_SHA256, 32);
 }
 
 mod hmac_sha384 {
@@ -236,7 +316,7 @@ mod hmac_sha384 {
     #[cfg(graviola)]
     graviola!(Sha384);
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    openssl!(sha384);
+    openssl!(c"SHA384", ::rind::hmac::HMAC_SHA384, 48);
 }
 
 mod hmac_sha512 {
@@ -255,7 +335,7 @@ mod hmac_sha512 {
     #[cfg(graviola)]
     graviola!(Sha512);
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    openssl!(sha512);
+    openssl!(c"SHA512", ::rind::hmac::HMAC_SHA512, 64);
 }
 
 fn main() {

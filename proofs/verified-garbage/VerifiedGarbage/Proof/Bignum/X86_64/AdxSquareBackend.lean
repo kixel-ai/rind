@@ -941,7 +941,7 @@ theorem row_loop_fw {ps : List (Nat × Nat)} {ca a : Nat} (pa : (ca, a) ∈ ps) 
   · simpa only [show 8*(k+1)=8*k+8 by omega_arith] using it
 
 theorem rows_init_fw {ps : List (Nat × Nat)} (L : Layout) (s : State) (h : StartGood ps L s) :
-    WP isa (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax,.store (hdr (sFn 15)) .rax]) s
+    WP isa (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax,.store (hdr (sFn 15)) .rax]) s
       (fun t => 0<L.n-1 ∧ LoopStateQ ps L 0 t) := by
   obtain ⟨h1,⟨mi,hg⟩,hv⟩ := h
   have hZ := L.hZ
@@ -1102,7 +1102,7 @@ theorem row1_loop_fw {ps : List (Nat × Nat)} {ca a : Nat} (pa : (ca, a) ∈ ps)
   · simpa only [show 8*(k+1)=8*k+8 by omega_arith] using it
 
 theorem rows1_init_fw {ps : List (Nat × Nat)} (L : Layout) (s : State) (h : StartGood ps L s) :
-    WP isa (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax]) s
+    WP isa (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax]) s
       (fun t => 0<L.n-1 ∧ LoopState ps L 0 t) :=
   WP.mono (AdxTiledProduct.rows_init_fw L s h.2) fun _ ht => ⟨by have := h.1; omega_arith,ht.2⟩
 
@@ -1359,7 +1359,7 @@ def Ready0 (L : CtLayout) (s : State) : Prop :=
 
 /-- The stores of `clearEnds`, at addresses from `rcx`. -/
 def EndStores : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0),.store (AdxRotate8.at_ .rcx 16) .rax])
+  .seq (.block [.alu32 .xor .rax (.reg .rax),.store (AdxRotate8.at_ .rcx 16) .rax])
     (.block [.store (AdxRotate8.at_ .rcx 136) .rax])
 
 theorem clearEnds_fw (L : CtLayout) (s : State) (h : CoreReady L s) :

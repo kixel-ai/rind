@@ -30,7 +30,7 @@ theorem mlkemCbd3 : hypotheses_of% MlKemCoding.sample_cbd3_spec :=
 
 theorem mlkemSample (h : RunsSha3) : hypotheses_of% MlKemCbd.sample_poly_cbd_spec :=
   ⟨h, 2#usize, η₂, 2, rfl, rfl, Array.repeat 32#usize 0#u8, 0#u8, (Array.repeat 1#usize zeroCoeffs).to_slice,
-    (Array.repeat 0#usize zeroCoeffs).to_slice, by decide, trivial⟩
+    (Array.repeat 0#usize zeroCoeffs).to_slice, (Array.repeat 0#usize zeroCoeffs).to_slice, by decide, trivial⟩
 
 -- BEGIN x86_64
 theorem mlkemCompress : hypotheses_of% MlKemGeneric.compress_spec :=

@@ -200,6 +200,18 @@ theorem init_ct (sb ss a b k : Nat) : ConstantTime isa (fun _ => True)
   split <;> exact VG.Taint.constantTime (A := taint) (Taint.ofRegs [.x28])
     (fun _ _ _ _ h => h) (hc := .block []) rfl
 
+theorem initCall_ct (sb ss a b k : Nat) : ConstantTime isa (fun _ => True)
+    (VG.AArch64.Taint.Agree (Taint.ofRegs [.x28])) (Impl.MlKem.AArch64.Paired.initCall sb ss a b k) := by
+  by_cases hs : ss<4096 <;> by_cases hb : sb<4096
+  · exact ct_eraseOff_eq [.x28] (d := Code.eraseOff (Impl.MlKem.AArch64.Paired.initCall 0 0 0 0 1))
+      (by simp only [Impl.MlKem.AArch64.Paired.initCall,ptrTo,ite_eq_left hs,ite_eq_left hb]; rfl) (by taint_decide)
+  · exact ct_eraseOff_eq [.x28] (d := Code.eraseOff (Impl.MlKem.AArch64.Paired.initCall 4096 0 0 0 1))
+      (by simp only [Impl.MlKem.AArch64.Paired.initCall,ptrTo,ite_eq_left hs,ite_eq_right hb]; rfl) (by taint_decide)
+  · exact ct_eraseOff_eq [.x28] (d := Code.eraseOff (Impl.MlKem.AArch64.Paired.initCall 0 4096 0 0 1))
+      (by simp only [Impl.MlKem.AArch64.Paired.initCall,ptrTo,ite_eq_right hs,ite_eq_left hb]; rfl) (by taint_decide)
+  · exact ct_eraseOff_eq [.x28] (d := Code.eraseOff (Impl.MlKem.AArch64.Paired.initCall 4096 4096 0 0 1))
+      (by simp only [Impl.MlKem.AArch64.Paired.initCall,ptrTo,ite_eq_right hs,ite_eq_right hb]; rfl) (by taint_decide)
+
 theorem nextBlock_ct : ConstantTime isa (fun _ => True)
     (VG.AArch64.Taint.Agree (Taint.ofRegs [.x19])) (nextBlock sha3) := by
   cases sha3
@@ -225,24 +237,22 @@ namespace VG.Proof.MlKem.AArch64.Paired
 open VG VG.AArch64 VG.Spec.MlKem VG.Proof.MlKem
 open VG.Impl.MlKem.AArch64
 
-structure OneReadyW (w16 : Bool) (B : Nat→Byte) (buf out slot : Nat) (s : State) : Prop where
-  env : Rej8.EnvW w16 168 B (s.gpr .x19+BitVec.ofNat 64 buf) (s.gpr .x28+BitVec.ofNat 64 out) s
-  constants : Rej8.Constants s
-  out0 : InRegions s.wr (s.gpr .x19+BitVec.ofNat 64 slot) 8
-  out1 : InRegions s.wr (s.gpr .x19+BitVec.ofNat 64 (slot+8)) 8
-  apart : (polyRegion (s.gpr .x28+BitVec.ofNat 64 out)).Disjoint ⟨s.gpr .x19+BitVec.ofNat 64 slot,16⟩
-
-structure InitialReadyW (w16 : Bool) (A B : Nat→Byte) (a b : Nat) (s : State) : Prop where
- left : OneReadyW w16 A 400 a 1680 s
- right : OneReadyW w16 B 904 b 1696 s
- far : (polyRegion (s.gpr .x28+BitVec.ofNat 64 a)).Disjoint ⟨s.gpr .x19,2048⟩
- table : ∀mask<256,(Region.mk (s.gpr .x16+BitVec.ofNat 64 (16*mask)) 16).Disjoint ⟨s.gpr .x19,2048⟩
-
-theorem initialStart_ct (a b : Nat) : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs []))
-    (.block (ptrTo .x21 .x28 a ++ ptrTo .x23 .x28 b ++
-      ([.addImm .x .x20 .x19 400,.addImm .x .x1 .x19 1680,.movz .x .x22 1 0] : List Instr))) := by
-  unfold ptrTo
+theorem rejectStart_ct (a b : Nat) : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs []))
+    (.block (Paired.rejectStart a b)) := by
+  unfold Paired.rejectStart ptrTo
   split <;> split <;> exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs []) (fun _ _ _ _ h=>h) (hc:=.block []) rfl
+
+theorem link_ct : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs [.x19]))
+    (.block [.str .x .x30 .x19 1664]) :=
+  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.x19]) (fun _ _ _ _ h=>h) (hc:=.block []) rfl
+
+theorem unlink_ct : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs [.x19]))
+    (.block [.ldr .x .x30 .x19 1664]) :=
+  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.x19]) (fun _ _ _ _ h=>h) (hc:=.block []) rfl
+
+theorem constants_ct : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs [.x19]))
+    (.block Rej8.rejConsts) :=
+  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.x19]) (fun _ _ _ _ h=>h) (by taint_decide)
 
 theorem oneEntry_ct : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs []))
     (.block oneEntry) :=
@@ -287,87 +297,176 @@ def InitialMid (w16 : Bool) (B : Nat→Byte) (p oB : Addr) (s t : State) : Prop 
   Keep initialRegs s t ∧ Rej8.Constants t ∧ t.gpr .x20=p+BitVec.ofNat 64 904 ∧ t.gpr .x21=oB ∧
     t.gpr .x1=p+BitVec.ofNat 64 1696 ∧ Rej8.EnvW w16 168 B (p+BitVec.ofNat 64 904) oB t
 
-theorem initialMid_of {w16 : Bool} {s t u : State} {A B : Nat→Byte} {a b : Nat}
-    (h : InitialReadyW w16 A B a b s)
-    (ht : InitialInv w16 A B (s.gpr .x19) (s.gpr .x28+BitVec.ofNat 64 a) (s.gpr .x28+BitVec.ofNat 64 b) s 0 t)
-    (hu : OnePostW w16 A t u) :
-    InitialMid w16 B (s.gpr .x19) (s.gpr .x28+BitVec.ofNat 64 b) s u := by
-  obtain ⟨kt,_,ct,t20,t21,t23,t1,_,ea,eb⟩ := ht
-  have sA : Region.Sub ⟨s.gpr .x19+BitVec.ofNat 64 1680,16⟩ ⟨s.gpr .x19,2048⟩ := Offset.sub_base _ (by decide)
-  have hf : Frame [polyRegion (s.gpr .x28+BitVec.ofNat 64 a),⟨s.gpr .x19+BitVec.ofNat 64 1680,16⟩] t.mem u.mem := by
+theorem initialMid_of {w16 : Bool} {s u : State} {A B : Spec.Sha3.State} {p oA oB table : Addr}
+    (h : LoopReady w16 A B p oA oB table s) (hu : OnePostW w16 (shakeStream A) s u) :
+    InitialMid w16 (shakeStream B) p oB s u := by
+  obtain ⟨kt,_,ct,t20,t21,t23,t1,_,ea,eb⟩ := h.inv
+  have sA : Region.Sub ⟨p+BitVec.ofNat 64 1680,16⟩ ⟨p,2048⟩ := Offset.sub_base _ (by decide)
+  have hf : Frame [polyRegion oA,⟨p+BitVec.ofNat 64 1680,16⟩] s.mem u.mem := by
     have := hu.frame; rw [t1,t21] at this; exact this
-  refine ⟨(kt.trans hu.keep).mono,hu.constants,by rw [hu.x20,t20,ptr_add],by rw [hu.x21,t23],
+  refine ⟨hu.keep.mono,hu.constants,by rw [hu.x20,t20,ptr_add],by rw [hu.x21,t23],
     by rw [hu.x1,t1,ptr_add],?_⟩
   refine eb.frame hu.keep.rd hu.keep.wr (hu.keep.get .x16) hf ?_ ?_
   · simp only [List.mem_cons,List.not_mem_nil,or_false,forall_eq_or_imp,forall_eq]
-    exact ⟨(h.far.sub_right (Offset.sub_base _ (by decide))).symm,
-      Offset.disjoint (s.gpr .x19) (d:=904) (n:=508) (e:=1680) (k:=16) (by decide) (by decide) (by decide)⟩
+    exact ⟨(h.pre.da.sub_right (Offset.sub_base _ (by decide))).symm,
+      Offset.disjoint p (d:=904) (n:=508) (e:=1680) (k:=16) (by decide) (by decide) (by decide)⟩
   · intro mask hm
     simp only [List.mem_cons,List.not_mem_nil,or_false,forall_eq_or_imp,forall_eq]
-    exact ⟨ea.tableDisj mask hm,by rw [kt.get .x16]; exact (h.table mask hm).sub_right sA⟩
+    exact ⟨ea.tableDisj mask hm,(h.pre.dt mask hm).sub_right sA⟩
 
-theorem initial_relCT {w16 : Bool} {s u : State} {A B : Nat→Byte} {a b : Nat}
- (ha : a<65536) (hb : b<65536) (hs : InitialReadyW w16 A B a b s) (hu : InitialReadyW w16 A B a b u)
- (sp : s.sp=u.sp) (h19 : s.gpr .x19=u.gpr .x19) (h28 : s.gpr .x28=u.gpr .x28)
- (h16 : s.gpr .x16=u.gpr .x16) :
- RelCT isa (fun x y=>x=s ∧ y=u) (initialCode a b w16) (fun _ _=>True) := by
-  let J := fun (r : State) => InitialInv w16 A B (r.gpr .x19) (r.gpr .x28+BitVec.ofNat 64 a)
-    (r.gpr .x28+BitVec.ofNat 64 b) r 0
-  let M := fun (r : State) => InitialMid w16 B (r.gpr .x19) (r.gpr .x28+BitVec.ofNat 64 b) r
+theorem initial_relCT {w16 : Bool} {s u : State} {A B : Spec.Sha3.State} {p oA oB table : Addr}
+ (hs : LoopReady w16 A B p oA oB table s) (hu : LoopReady w16 A B p oA oB table u) (sp : s.sp=u.sp) :
+ RelCT isa (fun x y=>x=s ∧ y=u) (initialCode w16) (fun _ _=>True) := by
+  let M := fun (r : State) => InitialMid w16 (shakeStream B) p oB r
   let I : Nat → State → State → Prop := fun n t v =>
-    (n=2 ∧ J s t ∧ J u v) ∨ (n=1 ∧ M s t ∧ M u v)
-  have ready0 {r t : State} (hr : InitialReadyW w16 A B a b r) (ht : J r t) : OneReadyR w16 A t := by
-    obtain ⟨kt,_,ct,t20,t21,_,t1,_,ea,_⟩ := ht
+    (n=2 ∧ t=s ∧ v=u) ∨ (n=1 ∧ M s t ∧ M u v)
+  have ready0 {r : State} (hr : LoopReady w16 A B p oA oB table r) : OneReadyR w16 (shakeStream A) r := by
+    obtain ⟨kt,_,ct,t20,t21,_,t1,_,ea,_⟩ := hr.inv
     refine ⟨by rw [t20,t21]; exact ea,ct,?_,?_,?_⟩
-    · rw [t1,kt.wr]; exact hr.left.out0
-    · rw [t1,kt.wr,BitVec.add_assoc]; exact hr.left.out1
-    · rw [t1,t21]; exact hr.left.apart
-  have ready1 {r t : State} (hr : InitialReadyW w16 A B a b r) (ht : M r t) : OneReadyR w16 B t := by
+    · rw [t1]; exact Noise.inScratch hr.pre.scratch (by decide) (by decide)
+    · rw [t1,BitVec.add_assoc]; exact Noise.inScratch (off:=1688) hr.pre.scratch (by decide) (by decide)
+    · rw [t1,t21]; exact hr.pre.da.sub_right (Offset.sub_base _ (by decide))
+  have ready1 {r t : State} (hr : LoopReady w16 A B p oA oB table r) (ht : M r t) : OneReadyR w16 (shakeStream B) t := by
     obtain ⟨kt,ct,t20,t21,t1,eb⟩ := ht
     refine ⟨by rw [t20,t21]; exact eb,ct,?_,?_,?_⟩
-    · rw [t1,kt.wr]; exact hr.right.out0
-    · rw [t1,kt.wr,BitVec.add_assoc]; exact hr.right.out1
-    · rw [t1,t21]; exact hr.right.apart
-  have start : RelCT isa (fun x y=>x=s ∧ y=u)
-      (.block (ptrTo .x21 .x28 a ++ ptrTo .x23 .x28 b ++
-        ([.addImm .x .x20 .x19 400,.addImm .x .x1 .x19 1680,.movz .x .x22 1 0] : List Instr))) (I 2) := by
-    intro x y tx ty x' y' h ex ey
-    rcases h with ⟨rfl,rfl⟩
-    exact ⟨initialStart_ct a b x y tx ty x' y' trivial trivial (agree_of sp (by simp)) ex ey,
-      .inl ⟨rfl,exec_post (initialStart_ok ha hb hs.left.env hs.right.env hs.left.constants) ex,
-        exec_post (initialStart_ok ha hb hu.left.env hu.right.env hu.left.constants) ey⟩⟩
+    · rw [t1,kt.wr]; exact Noise.inScratch hr.pre.scratch (by decide) (by decide)
+    · rw [t1,kt.wr,BitVec.add_assoc]; exact Noise.inScratch (off:=1704) hr.pre.scratch (by decide) (by decide)
+    · rw [t1,t21]; exact hr.pre.db.sub_right (Offset.sub_base _ (by decide))
   have loop : RelCT isa (I 2) (.loop (oneBody w16) (.nonzero .x .x6)) (fun t v=>t.sp=v.sp) := by
     refine RelCT.loop (M:=isa) I (fun n => ?_) 2
     intro t v tt tv t' v' hI et ev
-    rcases hI with ⟨rfl,it,iv⟩|⟨rfl,it,iv⟩
-    · have tq := oneBody_relCT (ready0 hs it) (ready0 hu iv) (it.1.sp.trans (sp.trans iv.1.sp.symm))
-        (by rw [it.2.2.2.1,iv.2.2.2.1,h19]) (by rw [it.2.2.2.2.1,iv.2.2.2.2.1,h28])
-        (by rw [it.2.2.2.2.2.2.1,iv.2.2.2.2.2.2.1,h19]) (by rw [it.1.get .x16,iv.1.get .x16,h16])
-        t v tt tv t' v' ⟨rfl,rfl⟩ et ev
-      have pt := exec_post (oneBody_ok (ready0 hs it)) et
-      have pv := exec_post (oneBody_ok (ready0 hu iv)) ev
-      have e6 : ∀ {r w w' : State}, J r w → OnePostW w16 A w w' →
+    rcases hI with ⟨rfl,rfl,rfl⟩|⟨rfl,it,iv⟩
+    · have hs' := hs.inv
+      have hu' := hu.inv
+      have tq := oneBody_relCT (ready0 hs) (ready0 hu) sp
+        (by rw [hs'.2.2.2.1,hu'.2.2.2.1]) (by rw [hs'.2.2.2.2.1,hu'.2.2.2.2.1])
+        (by rw [hs'.2.2.2.2.2.2.1,hu'.2.2.2.2.2.2.1]) (by rw [hs.tablePtr,hu.tablePtr])
+        _ _ tt tv t' v' ⟨rfl,rfl⟩ et ev
+      have pt := exec_post (oneBody_ok (ready0 hs)) et
+      have pv := exec_post (oneBody_ok (ready0 hu)) ev
+      have e6 : ∀ {r w' : State}, LoopReady w16 A B p oA oB table r → OnePostW w16 (shakeStream A) r w' →
           isa.eval (.nonzero .x .x6) w'=some true := by
-        intro r w w' hw hw'
-        rw [eval_nonzero,hw'.x6,hw.2.2.2.2.2.2.1,hw.1.get .x19,x6_after]; rfl
-      refine ⟨tq.1,by rw [e6 it pt,e6 iv pv],fun h => (by rw [e6 it pt] at h; cases h),
-        fun _ => ⟨1,by decide,.inr ⟨rfl,initialMid_of hs it pt,initialMid_of hu iv pv⟩⟩⟩
+        intro r w' hr hw'
+        rw [eval_nonzero,hw'.x6,hr.inv.2.2.2.2.2.2.1,hr.pre.ptr,x6_after]; rfl
+      refine ⟨tq.1,by rw [e6 hs pt,e6 hu pv],fun h => (by rw [e6 hs pt] at h; cases h),
+        fun _ => ⟨1,by decide,.inr ⟨rfl,initialMid_of hs pt,initialMid_of hu pv⟩⟩⟩
     · have tq := oneBody_relCT (ready1 hs it) (ready1 hu iv) (it.1.sp.trans (sp.trans iv.1.sp.symm))
-        (by rw [it.2.2.1,iv.2.2.1,h19]) (by rw [it.2.2.2.1,iv.2.2.2.1,h28])
-        (by rw [it.2.2.2.2.1,iv.2.2.2.2.1,h19]) (by rw [it.1.get .x16,iv.1.get .x16,h16])
+        (by rw [it.2.2.1,iv.2.2.1]) (by rw [it.2.2.2.1,iv.2.2.2.1])
+        (by rw [it.2.2.2.2.1,iv.2.2.2.2.1]) (by rw [it.1.get .x16,iv.1.get .x16,hs.tablePtr,hu.tablePtr])
         t v tt tv t' v' ⟨rfl,rfl⟩ et ev
       have pt := exec_post (oneBody_ok (ready1 hs it)) et
       have pv := exec_post (oneBody_ok (ready1 hu iv)) ev
-      have e6 : ∀ {r w w' : State}, M r w → OnePostW w16 B w w' →
-          isa.eval (.nonzero .x .x6) w'=some false := by
-        intro r w w' hw hw'
-        rw [eval_nonzero,hw'.x6,hw.2.2.2.2.1,hw.1.get .x19,x6_after]; rfl
-      refine ⟨tq.1,by rw [e6 it pt,e6 iv pv],
+      have e6 : ∀ {r w w' : State}, LoopReady w16 A B p oA oB table r → M r w →
+          OnePostW w16 (shakeStream B) w w' → isa.eval (.nonzero .x .x6) w'=some false := by
+        intro r w w' hr hw hw'
+        rw [eval_nonzero,hw'.x6,hw.2.2.2.2.1,hw.1.get .x19,hr.pre.ptr,x6_after]; rfl
+      refine ⟨tq.1,by rw [e6 hs it pt,e6 hu iv pv],
         fun _ => pt.keep.sp.trans (it.1.sp.trans (sp.trans (iv.1.sp.symm.trans pv.keep.sp.symm))),
-        fun h => (by rw [e6 it pt] at h; cases h)⟩
-  refine RelCT.seq start (RelCT.seq loop ?_)
+        fun h => (by rw [e6 hs it pt] at h; cases h)⟩
+  refine RelCT.seq (loop.mono (fun _ _ h => .inl ⟨rfl,h.1,h.2⟩) fun _ _ h => h) ?_
   intro t v tt tv t' v' h et ev
   exact ⟨initialEnd_ct t v tt tv t' v' trivial trivial (agree_of h (by simp)) et ev,trivial⟩
+
+/-- A call that keeps `x30` leaks what its code does, from its entry, and the address it is kept at. -/
+theorem linked_relCT {name : String} {c : Prog isa} {s u : State} {p : Addr} {P Q : State → Prop}
+    (s19 : s.gpr .x19=p) (u19 : u.gpr .x19=p) (sp : s.sp=u.sp)
+    (sw : InRegions s.wr (p+BitVec.ofNat 64 1664) 8) (uw : InRegions u.wr (p+BitVec.ofNat 64 1664) 8)
+    (hP : ∀ t, Keep linkRegs s t → t.mem=s.mem.writeW (p+BitVec.ofNat 64 1664) (s.gpr .x30) → t.syms=s.syms → P t)
+    (hQ : ∀ t, Keep linkRegs u t → t.mem=u.mem.writeW (p+BitVec.ofNat 64 1664) (u.gpr .x30) → t.syms=u.syms → Q t)
+    (wP : ∀ t, P t → WP isa c t fun v => v.gpr .x19=p ∧ v.sp=s.sp)
+    (wQ : ∀ t, Q t → WP isa c t fun v => v.gpr .x19=p ∧ v.sp=u.sp)
+    (hc : ∀ t v, P t → Q v → RelCT isa (fun x y=>x=t ∧ y=v) c (fun _ _=>True)) :
+    RelCT isa (fun x y=>x=s ∧ y=u) (Impl.MlKem.AArch64.Paired.linked name c) (fun _ _=>True) := by
+  have store : ∀ {r : State}, r.gpr .x19=p → InRegions r.wr (p+BitVec.ofNat 64 1664) 8 →
+      WP isa (.block [.str .x .x30 .x19 1664]) r fun t =>
+        Keep linkRegs r t.callEntry ∧ t.callEntry.mem=r.mem.writeW (p+BitVec.ofNat 64 1664) (r.gpr .x30) ∧
+          t.callEntry.syms=r.syms ∧ t.gpr .x19=p ∧ t.sp=r.sp := by
+    intro r r19 rw'
+    have save : WP isa (.block [.str .x .x30 .x19 1664]) r fun s₁ =>
+        MemTo r s₁ (r.mem.writeW (p+BitVec.ofNat 64 1664) (r.gpr .x30)) :=
+      wp_strx (a := p+BitVec.ofNat 64 1664) ⟨by decide,by decide⟩ (by rw [r19]) rw' fun s₁ h₁ => wp_nil h₁
+    refine WP.mono_syms save fun s₁ h₁ y₁ => ?_
+    have kl : Keep linkRegs s₁ s₁.callEntry :=
+      ⟨fun r hr => State.callEntry_gpr s₁ hr,rfl,rfl,rfl,fun _ _ => rfl⟩
+    exact ⟨(h₁.keep.trans kl).mono (by simp),h₁.mem,y₁,by rw [h₁.gpr,r19],h₁.sp⟩
+  refine RelCT.seq (R:=fun x y : State=>P x.callEntry ∧ Q y.callEntry) ?_ (RelCT.seq
+    (R:=fun x y : State=>x.sp=y.sp ∧ x.gpr .x19=y.gpr .x19) ?_ ?_)
+  · intro x y tx ty x' y' h ex ey
+    rcases h with ⟨rfl,rfl⟩
+    obtain ⟨kx,mx,sx,_⟩ := exec_post (store s19 sw) ex
+    obtain ⟨ky,my,sy,_⟩ := exec_post (store u19 uw) ey
+    exact ⟨link_ct x y tx ty x' y' trivial trivial
+      (agree_of sp (by intro r hr; rw [List.mem_singleton.mp hr,s19,u19])) ex ey,hP _ kx mx sx,hQ _ ky my sy⟩
+  · intro x y tx ty x' y' h ex ey
+    cases ex with
+    | call hx bx rx =>
+      cases ey with
+      | call hy bly ry =>
+        rw [call_callEntry] at hx hy
+        cases Option.some.inj hx
+        cases Option.some.inj hy
+        cases ret_eq rx
+        cases ret_eq ry
+        have px := exec_post (wP _ h.1) bx
+        have py := exec_post (wQ _ h.2) bly
+        exact ⟨by rw [(hc _ _ h.1 h.2 _ _ _ _ _ _ ⟨rfl,rfl⟩ bx bly).1],
+          by rw [px.2,py.2,sp],by rw [px.1,py.1]⟩
+  · intro x y tx ty x' y' h ex ey
+    exact ⟨unlink_ct x y tx ty x' y' trivial trivial
+      (agree_of h.1 (by intro r hr; rw [List.mem_singleton.mp hr]; exact h.2)) ex ey,trivial⟩
+
+/-- **The first three blocks' rejection** leaks only public pointers and the streams. -/
+theorem parse_relCT {w16 : Bool} {s u : State} {A B : Spec.Sha3.State} {oa ob : Nat} {p outA outB table : Addr}
+    (hoa : oa<65536) (hob : ob<65536) (hs : ParseReady A B oa ob p outA outB table s)
+    (hu : ParseReady A B oa ob p outA outB table u) (sp : s.sp=u.sp) :
+    RelCT isa (fun x y=>x=s ∧ y=u) (Paired.rejectBoth oa ob w16) (fun _ _=>True) := by
+  let R := fun (r t : State)=>Only [.x21,.x23,.x20,.x1,.x22] r t ∧ t.gpr .x20=r.gpr .x19+BitVec.ofNat 64 400 ∧
+        t.gpr .x21=r.gpr .x28+BitVec.ofNat 64 oa ∧ t.gpr .x23=r.gpr .x28+BitVec.ofNat 64 ob ∧
+        t.gpr .x1=r.gpr .x19+BitVec.ofNat 64 1680 ∧ t.gpr .x22=1 ∧ t.syms=r.syms
+  -- the function's entry: what the constants' block establishes from it
+  let E := fun (r e : State)=>e.gpr .x19=p ∧ e.sp=r.sp ∧ WP isa (.block Rej8.rejConsts) e fun v=>
+    Keep [.x9,.x16] e v ∧ LoopReady w16 A B p outA outB table v
+  have entry : ∀ {r t : State}, ParseReady A B oa ob p outA outB table r → R r t → ∀ e, Keep linkRegs t e →
+      e.mem=t.mem.writeW (p+BitVec.ofNat 64 1664) (t.gpr .x30) → e.syms=t.syms → E r e := by
+    intro r t hr ⟨kt,t20,t21,t23,t1,t22,sy⟩ e ke me se
+    exact ⟨(ke.get .x19).trans ((kt.get .x19).trans hr.ptr),ke.sp.trans kt.sp,
+      WP.mono (loopReady_ok (w16 := w16) hr kt t20 t21 t23 t1 t22 ke me (se.trans sy))
+        fun v ⟨kv,_,_,_,hv⟩ => ⟨kv,hv⟩⟩
+  have body : ∀ {r e : State}, E r e →
+      WP isa (.seq (.block Rej8.rejConsts) (initialCode w16)) e fun v => v.gpr .x19=p ∧ v.sp=r.sp := by
+    intro r e ⟨e19,es,he⟩
+    refine WP.seq (WP.mono he fun v ⟨kv,hv⟩ => WP.mono (initial_ok hv.pre hv.inv) fun t ht => ?_)
+    exact ⟨(ht.keep.get .x19).trans hv.pre.ptr,ht.keep.sp.trans (kv.sp.trans es)⟩
+  refine RelCT.seq (R:=fun x y : State=>R s x ∧ R u y) ?_ ?_
+  · intro x y tx ty x' y' h ex ey
+    rcases h with ⟨rfl,rfl⟩
+    obtain ⟨kx,x20,x21,x23,x1,x22,sx⟩ := exec_post (WP.mono_syms (R := R x) (rejectStart_ok hoa hob)
+      fun t ⟨k,a,b,c,d,e⟩ sy => ⟨k,a,b,c,d,e,sy⟩) ex
+    obtain ⟨ky,y20,y21,y23,y1,y22,sy⟩ := exec_post (WP.mono_syms (R := R y) (rejectStart_ok hoa hob)
+      fun t ⟨k,a,b,c,d,e⟩ sy => ⟨k,a,b,c,d,e,sy⟩) ey
+    exact ⟨rejectStart_ct oa ob x y tx ty x' y' trivial trivial (agree_of sp (by simp)) ex ey,
+      ⟨kx,x20,x21,x23,x1,x22,sx⟩,⟨ky,y20,y21,y23,y1,y22,sy⟩⟩
+  intro x y tx ty x' y' h ex ey
+  have hx := h.1
+  have hy := h.2
+  have rel : RelCT isa (fun a b=>a=x ∧ b=y) (Paired.linked ("vg_mlkem_reject_both" ++ if w16 then "_w16" else "")
+      (.seq (.block Rej8.rejConsts) (initialCode w16))) (fun _ _=>True) := by
+    refine linked_relCT (P := E s) (Q := E u) ((hx.1.get .x19).trans hs.ptr) ((hy.1.get .x19).trans hu.ptr)
+      (hx.1.sp.trans (sp.trans hy.1.sp.symm)) (by rw [hx.1.wr]; exact hs.slot) (by rw [hy.1.wr]; exact hu.slot)
+      (entry hs hx) (entry hu hy) (fun t ht => by rw [hx.1.sp]; exact body ht) (fun t ht => by rw [hy.1.sp]; exact body ht)
+      fun a b ha hb => ?_
+    refine RelCT.seq (R:=fun c d : State=>LoopReady w16 A B p outA outB table c ∧
+      LoopReady w16 A B p outA outB table d ∧ c.sp=d.sp) ?_ ?_
+    · intro c d tc td c' d' hcd ec ed
+      rcases hcd with ⟨rfl,rfl⟩
+      have pc := exec_post ha.2.2 ec
+      have pd := exec_post hb.2.2 ed
+      exact ⟨constants_ct c d tc td c' d' trivial trivial
+        (agree_of (by rw [ha.2.1,hb.2.1,sp]) (by intro r hr; rw [List.mem_singleton.mp hr,ha.1,hb.1])) ec ed,
+        pc.2,pd.2,by rw [pc.1.sp,pd.1.sp,ha.2.1,hb.2.1,sp]⟩
+    · intro c d tc td c' d' hcd ec ed
+      exact initial_relCT hcd.1 hcd.2.1 hcd.2.2 c d tc td c' d' ⟨rfl,rfl⟩ ec ed
+  exact rel x y tx ty x' y' ⟨rfl,rfl⟩ ex ey
 
 end VG.Proof.MlKem.AArch64.Paired
 
@@ -382,9 +481,7 @@ variable {sha3 : Bool}
 open VG VG.AArch64 VG.Proof.MlKem
 
 def prepareCode (sha3 : Bool) (sb ss a b k : Nat) : Prog isa :=
- .seq (.seq (.block (Impl.MlKem.AArch64.Paired.init sb ss a b k)) (Impl.MlKem.AArch64.Paired.squeeze sha3))
-   (.block Impl.MlKem.AArch64.Rej8.rejConsts)
-def prepareRegs : List Reg := startRegs++[.x9,.x16]
+ .seq (.block (Impl.MlKem.AArch64.Paired.init sb ss a b k)) (Impl.MlKem.AArch64.Paired.squeeze sha3)
 
 structure BeginInput (sb ss oa ob : Nat) (p seed outA outB table : Addr) (s : State) : Prop where
  ptr : s.gpr .x28+BitVec.ofNat 64 ss=p
@@ -396,58 +493,19 @@ structure BeginInput (sb ss oa ob : Nat) (p seed outA outB table : Addr) (s : St
  context : Context p outA outB table s
  symbol : s.syms "VG_MLKEM_REJ_SHUFFLE"=table
 
-structure PreparedW (w16 : Bool) (A B : Spec.Sha3.State) (oa ob : Nat) (p table : Addr) (s t : State) : Prop where
- keep : Keep prepareRegs s t
- ready : InitialReadyW w16 (shakeStream A) (shakeStream B) oa ob t
- pointer : t.gpr .x19=p
- tablePtr : t.gpr .x16=table
+structure Prepared (A B : Spec.Sha3.State) (oa ob : Nat) (p outA outB table : Addr) (s t : State) : Prop where
+ keep : Keep startRegs s t
+ ready : ParseReady A B oa ob p outA outB table t
 
-theorem prepare_ok {w16 : Bool} {s : State} {p seed outA outB table : Addr} {sb ss a b k oa ob : Nat}
+theorem prepare_ok {s : State} {p seed outA outB table : Addr} {sb ss a b k oa ob : Nat}
     (hss : ss<65536) (hsb : sb+32≤32768) (h8 : sb%8=0)
     (h : BeginInput sb ss oa ob p seed outA outB table s) :
     WP isa (prepareCode sha3 sb ss a b k) s
-      (PreparedW w16 (seedState s.mem seed a k) (seedState s.mem seed b k) oa ob p table s) := by
-  refine WP.seq (WP.mono_syms (start_ok (sha3 := sha3) (a:=a) (b:=b) (k:=k) hss hsb h8
-    h.ptr h.seedPtr h.readable h.context.scratch h.separate) fun u ⟨ku,fu,_,u19,_,_,buA,buB⟩ sy => ?_)
-  have cu : Context p outA outB table u := h.context.frame ku.rd ku.wr (fu.mono (by simp [stepWrites]))
-  refine WP.mono_syms (Rej8.constants_ok u (by
-    rw [u19]; exact Noise.inScratch cu.scratch (by decide) (by decide))) fun v ⟨kv,cv,mv,tv⟩ syv => ?_
-  have fv : Frame [⟨p+1408,8⟩] u.mem v.mem := by
-    rw [mv,u19]
-    exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _ (Region.contains_self _ 8)
-  have fvBig : Frame (stepWrites p outA outB) u.mem v.mem := fv.sub (by
-    intro r hr; rw [List.mem_singleton.mp hr]
-    exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩)
-  have ctv := cu.frame kv.rd kv.wr fvBig
-  have v19 : v.gpr .x19=p := (kv.get .x19).trans u19
-  have v28 : v.gpr .x28=s.gpr .x28 := (kv.get .x28).trans (ku.get .x28)
-  have v16 : v.gpr .x16=table := by rw [tv,syv,sy,h.symbol]
-  have streamA : ∀i<504,v.mem ((p+400)+BitVec.ofNat 64 i)=shakeStream (seedState s.mem seed a k) i := by
-    intro i hi
-    have hd : ∀r∈[Region.mk (p+1408) 8],(Region.mk (p+400) 504).Disjoint r := by
-      intro r hr; rw [List.mem_singleton.mp hr]
-      exact Offset.disjoint p (by decide) (by decide) (by decide)
-    exact (fv.bytes hd (by change 504≤2^64; decide) hi).trans (buA.byte hi)
-  have streamB : ∀i<504,v.mem ((p+904)+BitVec.ofNat 64 i)=shakeStream (seedState s.mem seed b k) i := by
-    intro i hi
-    have hd : ∀r∈[Region.mk (p+1408) 8],(Region.mk (p+904) 504).Disjoint r := by
-      intro r hr; rw [List.mem_singleton.mp hr]
-      exact Offset.disjoint p (by decide) (by decide) (by decide)
-    exact (fv.bytes hd (by change 504≤2^64; decide) hi).trans (buB.byte hi)
-  have ea := ctv.envW (w16 := w16) (N:=168) (off:=400) v16 (by decide) (by decide) (Or.inl rfl) streamA
-  have eb := ctv.envW (w16 := w16) (N:=168) (off:=904) v16 (by decide) (by decide) (Or.inr rfl) streamB
-  refine ⟨(ku.trans kv).mono (by simp [prepareRegs]),?_,v19,v16⟩
-  refine ⟨⟨?_,cv,?_,?_,?_⟩,⟨?_,cv,?_,?_,?_⟩,?_,?_⟩
-  · rw [v19,v28,h.outLeft]; exact ea
-  · rw [v19]; exact Noise.inScratch ctv.scratch (by decide) (by decide)
-  · rw [v19]; exact Noise.inScratch ctv.scratch (by decide) (by decide)
-  · rw [v19,v28,h.outLeft]; exact ctv.farA.symm.sub_right (Offset.sub_base p (by decide))
-  · rw [v19,v28,h.outRight]; exact eb
-  · rw [v19]; exact Noise.inScratch ctv.scratch (by decide) (by decide)
-  · rw [v19]; exact Noise.inScratch ctv.scratch (by decide) (by decide)
-  · rw [v19,v28,h.outRight]; exact ctv.farB.symm.sub_right (Offset.sub_base p (by decide))
-  · rw [v19,v28,h.outLeft]; exact ctv.farA.symm
-  · intro mask hm; rw [v19,v16]; exact ctv.tableScratch.sub_left (Rej8.table_sub table hm)
+      (Prepared (seedState s.mem seed a k) (seedState s.mem seed b k) oa ob p outA outB table s) :=
+  WP.mono_syms (start_ok (sha3 := sha3) (a:=a) (b:=b) (k:=k) hss hsb h8
+    h.ptr h.seedPtr h.readable h.context.scratch h.separate) fun u ⟨ku,fu,_,u19,_,_,buA,buB⟩ sy =>
+    ⟨ku,h.context.frame ku.rd ku.wr (fu.mono (by simp [stepWrites])),u19,by rw [ku.get .x28]; exact h.outLeft,
+      by rw [ku.get .x28]; exact h.outRight,by rw [sy]; exact h.symbol,fun i hi => buA.byte hi,fun i hi => buB.byte hi⟩
 
 theorem prepare_ct (sb ss a b k : Nat) : ConstantTime isa (fun _=>True)
     (VG.AArch64.Taint.Agree (Taint.ofRegs [.x28])) (prepareCode sha3 sb ss a b k) := by
@@ -483,8 +541,8 @@ theorem begin_relCT {w16 : Bool} {s u : State} {p seed outA outB table : Addr} {
     RelCT isa (fun t v=>t=s ∧ v=u) (beginCode sha3 sb ss a b k oa ob w16)
       (fun t v=>BeginPostW w16 (seedState s.mem seed a k) (seedState s.mem seed b k) p outA outB table s t ∧
         BeginPostW w16 (seedState u.mem seed a k) (seedState u.mem seed b k) p outA outB table u v) := by
-  let R := fun t v : State=>PreparedW w16 (seedState s.mem seed a k) (seedState s.mem seed b k) oa ob p table s t ∧
-    PreparedW w16 (seedState u.mem seed a k) (seedState u.mem seed b k) oa ob p table u v
+  let R := fun t v : State=>Prepared (seedState s.mem seed a k) (seedState s.mem seed b k) oa ob p outA outB table s t ∧
+    Prepared (seedState u.mem seed a k) (seedState u.mem seed b k) oa ob p outA outB table u v
   have start : RelCT isa (fun t v=>t=s ∧ v=u) (prepareCode sha3 sb ss a b k) R := by
     intro t v tr ur t' v' h et ev
     rcases h with ⟨ht,hv⟩; subst t; subst v
@@ -492,16 +550,13 @@ theorem begin_relCT {w16 : Bool} {s u : State} {p seed outA outB table : Addr} {
       (agree_of sp (by intro r hr; rw [List.mem_singleton.mp hr]; exact base)) et ev,
       exec_post (prepare_ok (sha3 := sha3) hss hsb h8 ps) et,exec_post (prepare_ok (sha3 := sha3) hss hsb h8 pu) ev⟩
   have grouped : RelCT isa (fun t v=>t=s ∧ v=u)
-      (.seq (prepareCode sha3 sb ss a b k) (initialCode oa ob w16)) (fun _ _=>True) := by
+      (.seq (prepareCode sha3 sb ss a b k) (Impl.MlKem.AArch64.Paired.rejectBoth oa ob w16)) (fun _ _=>True) := by
     refine RelCT.seq start ?_
     intro t v tr ur t' v' h et ev
-    exact initial_relCT hoa hob h.1.ready (by rw [seedA,seedB]; exact h.2.ready)
-      (h.1.keep.sp.trans (sp.trans h.2.keep.sp.symm))
-      (h.1.pointer.trans h.2.pointer.symm)
-      (by rw [h.1.keep.get .x28,h.2.keep.get .x28,base])
-      (h.1.tablePtr.trans h.2.tablePtr.symm) t v tr ur t' v' ⟨rfl,rfl⟩ et ev
+    exact parse_relCT hoa hob h.1.ready (by rw [seedA,seedB]; exact h.2.ready)
+      (h.1.keep.sp.trans (sp.trans h.2.keep.sp.symm)) t v tr ur t' v' ⟨rfl,rfl⟩ et ev
   have trace : RelCT isa (fun t v=>t=s ∧ v=u) (beginCode sha3 sb ss a b k oa ob w16) (fun _ _=>True) :=
-    RelCT.assoc (RelCT.assoc grouped)
+    RelCT.assoc grouped
   intro t v tr ur t' v' h et ev
   rcases h with ⟨ht,hv⟩; subst t; subst v
   exact ⟨(trace s u tr ur t' v' ⟨rfl,rfl⟩ et ev).1,

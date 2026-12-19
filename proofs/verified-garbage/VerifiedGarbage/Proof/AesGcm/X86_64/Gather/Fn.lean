@@ -1138,41 +1138,12 @@ theorem sealSpec_pre {s : State} (h : sealPreK CtxMode.base s) :
     | with_reducible assumption
     | omega
 
-theorem sealSpecP_pre {s : State} (h : sealPreK CtxMode.powers s) :
-    (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624).pre s := by
-  sig_split h
-  rename_i a₁ a₂ a₃ a₄ a₅ a₆ a₇ a₈ a₉ a₁₀ a₁₁ a₁₂ a₁₃ a₁₄ a₁₅ a₁₆ a₁₇ a₁₈ a₁₉ a₂₀ a₂₁ a₂₂ a₂₃ a₂₄ a₂₅ a₂₆ a₂₇
-    a₂₈ a₂₉ a₃₀ a₃₁
-  have a₃₂ := h
-  clear h
-  sig_pre [Proof.AesGcm.sealPrecomputedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedPre,
-    X86_64.abi, X86_64.argRegs]
-  sig_reduce [Proof.AesGcm.sealPrecomputedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedPre,
-    X86_64.abi, X86_64.argRegs, Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret, X86_64.stackArg,
-    X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below]
-  -- Once, before the goal is split: not every hypothesis again for each conjunct.
-  simp only [Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret, X86_64.stackArg,
-    X86_64.stackArgAddr, VG.X86_64.below, Nat.mul_one, Proof.AesGcm.rounds, CtxMode.powers] at *
-  sig_and_intros
-  all_goals first
-    | with_reducible assumption
-    | omega
-
 theorem sealSpec_post {s s' : State} (hR : rounds s) (h : (Proof.AesGcm.sealRoundsContract X86_64.abi 2624).post s s') :
     Proof.AesGcm.sealX86_64.post s s' := by
   sig_post [Proof.AesGcm.sealRoundsContract, Spec.Gcm.sealSig, Spec.Gcm.sealPre, X86_64.abi, X86_64.argRegs,
     Proof.AesGcm.sealRoundsPost] at h
   sig_reduce [Proof.AesGcm.sealRoundsContract, Spec.Gcm.sealSig, X86_64.abi, X86_64.argRegs, X86_64.stackArg,
     X86_64.stackArgAddr, List.range, List.range.loop] at h
-  exact h hR
-
-theorem sealSpecP_post {s s' : State} (hR : rounds s)
-    (h : (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624).post s s') :
-    Proof.AesGcm.sealX86_64.post s s' := by
-  sig_post [Proof.AesGcm.sealPrecomputedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedPre,
-    X86_64.abi, X86_64.argRegs, Proof.AesGcm.sealRoundsPost] at h
-  sig_reduce [Proof.AesGcm.sealPrecomputedRoundsContract, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs,
-    X86_64.stackArg, X86_64.stackArgAddr, List.range, List.range.loop] at h
   exact h hR
 
 theorem sealSpec_pub {s₁ s₂ : State} (h : sealPubK s₁ s₂) :
@@ -1185,36 +1156,9 @@ theorem sealSpec_pub {s₁ s₂ : State} (h : sealPubK s₁ s₂) :
   sig_and_intros
   all_goals first | with_reducible assumption | trivial
 
-theorem sealSpecP_pub {s₁ s₂ : State} (h : sealPubK s₁ s₂) :
-    (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624).pub s₁ s₂ := by
-  obtain ⟨a₁, a₂, a₃, a₄, a₅, a₆, a₇, a₈, a₉, a₁₀, aMd⟩ := h
-  sig_pub [Proof.AesGcm.sealPrecomputedRoundsContract, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs]
-  sig_reduce [Proof.AesGcm.sealPrecomputedRoundsContract, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs,
-    X86_64.stackArg, X86_64.stackArgAddr, List.range, List.range.loop, Proof.AesGcm.arg]
-  simp only [Proof.AesGcm.arg, X86_64.stackArg, X86_64.stackArgAddr] at a₈ a₉ a₁₀
-  sig_and_intros
-  all_goals first | with_reducible assumption | trivial
-
 /-! ## The function called -/
 
 abbrev SealFn (M : CtxMode) := CallFn (sealK M) 2624
-
-/-- `vg_aes_gcm_seal` from its shared contract. -/
-def SealFn.ofBase (f : Fn) (hv : Verified X86_64.target f.code (Proof.AesGcm.sealRoundsContract X86_64.abi 2624))
-    (sp : f.code.all (fun i => !X86_64.isa.writesSp i) = true) (xd : f.code.x86_64Depth ≤ 2624)
-    (mx : f.code.allInstrs (fun i => !loadsMxcsr i) = true) : SealFn CtxMode.base :=
-  CallFn.ofSpec f hv (fun _ h => sealSpec_pre h)
-    (fun _ _ h h' => sealSpec_post h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h')
-    (fun _ _ h => sealSpec_pub h) sp xd mx
-
-/-- `vg_aes_gcm_seal_precomputed` from its shared contract. -/
-def SealFn.ofPowers (f : Fn)
-    (hv : Verified X86_64.target f.code (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624))
-    (sp : f.code.all (fun i => !X86_64.isa.writesSp i) = true) (xd : f.code.x86_64Depth ≤ 2624)
-    (mx : f.code.allInstrs (fun i => !loadsMxcsr i) = true) : SealFn CtxMode.powers :=
-  CallFn.ofSpec f hv (fun _ h => sealSpecP_pre h)
-    (fun _ _ h h' => sealSpecP_post h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h')
-    (fun _ _ h => sealSpecP_pub h) sp xd mx
 
 end VG.Proof.AesGcm.X86_64.Gather
 
@@ -1581,93 +1525,6 @@ theorem sealEntry {st : State} (h : SBase s st) (g : SealRegs s st) :
         (covers_cons' (covers_of_mem (by simp)) (covers_cons' (covers_of_mem (by simp)) covers_nil')))))
   exact ⟨hpre, cr, cw, by rw [a0, g.r11], by rw [a1, g.r10], by rw [a2, g.rax]⟩
 
-/-- The call of `vg_aes_gcm_seal` on the text gathered in the output, with
-`dst`, `len` and `tag` pushed for it: what `vg_aes_gcm_seal_gather` must leave. -/
-theorem sealCall_ok (S : SealFn M) {st : State} (h : SBase s st) (g : SealRegs s st) :
-    WP isa (.frame (.push [.rax, .r10, .r11]) (.call S.fn.name S.fn.code) (.pop .rax 3)) st (Done s) := by
-  obtain hL : L s < 2 ^ 64 := (stackArg s 3).isLt
-  have wsp := hp.w_sp
-  have wsp' := hp.w_sp'
-  have hsp := h.rsp
-  obtain hn8 : 8 * [Reg.rax, .r10, .r11].length ≤ (st.gpr .rsp).toNat := by rw [hsp]; simp; omega_arith
-  obtain ⟨hpf, -⟩ := pushRegs_mem st [.rax, .r10, .r11] (by decide) hn8
-  obtain hP : (pushed [.rax, .r10, .r11] st).gpr .rsp = SP s - BitVec.ofNat 64 24 := by rw [pushed_rsp, hsp]; rfl
-  obtain hpf' : Frame [⟨SP s - BitVec.ofNat 64 24, 24⟩] st.mem (pushed [.rax, .r10, .r11] st).mem := by
-    rw [hsp] at hpf; exact hpf
-  obtain hE : Frame [⟨SP s - BitVec.ofNat 64 32, 8⟩] (pushed [.rax, .r10, .r11] st).mem
-      (pushed [.rax, .r10, .r11] st).callEntry.mem := by
-    have := callEntry_frame (pushed [.rax, .r10, .r11] st)
-    rw [hP] at this
-    simpa only [below, ← Offset.sub_add_eq, ← BitVec.ofNat_add] using this
-  obtain fS : Frame (wR s ++ [tR s]) st.mem (pushed [.rax, .r10, .r11] st).callEntry.mem :=
-    (frame_stk (s := s) (by decide) (by decide) hpf').trans (frame_stk (s := s) (by decide) (by decide) hE)
-  obtain fU : Frame (wR s ++ [tR s]) s.mem (pushed [.rax, .r10, .r11] st).callEntry.mem := h.frame.trans fS
-  obtain gU : ∀ r, r ≠ .rsp →
-      ((pushed [.rax, .r10, .r11] st).callEntry.withRegions (sealRd s M) (sealWr s)).gpr r = st.gpr r :=
-    fun r hr => by rw [State.withRegions_gpr, State.callEntry_gpr _ hr, pushed_gpr _ _ hr]
-  obtain ⟨hpre, cr, cw, a0, a1, a2⟩ := sealEntry hp h g
-  -- The text gathered, which the push and the return address leave as it was.
-  obtain fS2 : Frame [⟨SP s - BitVec.ofNat 64 24, 24⟩, ⟨SP s - BitVec.ofNat 64 32, 8⟩] st.mem
-      (pushed [.rax, .r10, .r11] st).callEntry.mem :=
-    (hpf'.sub fun r hr => ⟨r, by simp at hr ⊢; exact Or.inl hr, fun _ h => h⟩).trans
-      (hE.sub fun r hr => ⟨r, by simp at hr ⊢; exact Or.inr hr, fun _ h => h⟩)
-  obtain eD : bytesAt (pushed [.rax, .r10, .r11] st).callEntry.mem (Dst s) (L s) = pt s (Cnt s) := by
-    rw [← h.out]
-    refine bytesAt_frame fS2 (fun r hr => ?_) (Nat.le_of_lt hL)
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl
-    · exact hp.b_d.symm.sub_right (stk_sub (s := s) (by decide) (by decide))
-    · exact hp.b_d.symm.sub_right (stk_sub (s := s) (by decide) (by decide))
-  refine WP.frame (by simp) (by decide) (by decide) hn8 (WP.call_sp_mx (k := sealK M)
-    S.ok S.sp (by have := S.xd; omega_arith) hpre cr cw fun s' hrd' hwr' hcs hfr _ ⟨s₂, hm₂, _, hpost⟩ _ => ?_)
-  obtain r₃ := hcs _ (by decide : Reg.rsp ∈ calleeSaved)
-  simp only [sealK, Proof.AesGcm.sealX86_64, Proof.AesGcm.arg, a0, a1, a2, State.withRegions_mem,
-    gU _ (by decide : Reg.rdi ≠ .rsp), gU _ (by decide : Reg.rsi ≠ .rsp), gU _ (by decide : Reg.rdx ≠ .rsp),
-    gU _ (by decide : Reg.rcx ≠ .rsp), gU _ (by decide : Reg.r8 ≠ .rsp), gU _ (by decide : Reg.r9 ≠ .rsp),
-    g.rdi, g.rsi, g.rdx, g.rcx, g.r8, g.r9, hm₂, ciph_eq hp fU, hk_eq hp fU, iv_eq hp fU, ad_eq hp fU, eD]
-    at hpost
-  obtain b4888 : Region.Sub (below ((pushed [.rax, .r10, .r11] st).gpr .rsp) (S.fn.code.x86_64Depth + 8)) (tR s) := by
-    obtain h₁ := below_sub (sp := (pushed [.rax, .r10, .r11] st).gpr .rsp) (a := S.fn.code.x86_64Depth + 8)
-      (b := 4864) (by have := S.xd; omega_arith) (by decide)
-    obtain e : below (SP s - BitVec.ofNat 64 24) 4864 = ⟨SP s - BitVec.ofNat 64 4888, 4864⟩ := by
-      simp only [below, ← Offset.sub_add_eq, ← BitVec.ofNat_add]
-    rw [hP] at h₁ ⊢
-    rw [e] at h₁
-    exact fun a h => stk_sub (s := s) (by decide) (by decide) a (h₁ a h)
-  obtain fC : Frame (wR s ++ [tR s]) st.mem s'.mem := by
-    refine (hpf'.sub fun r hr => ?_).trans (hfr.sub fun r hr => ?_)
-    · simp only [List.mem_singleton] at hr; subst hr
-      exact ⟨tR s, by simp, stk_sub (s := s) (by decide) (by decide)⟩
-    · simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with (rfl | rfl) | rfl
-      · exact ⟨dR s, by simp, fun _ h => h⟩
-      · exact ⟨tgR s, by simp, fun _ h => h⟩
-      · exact ⟨tR s, by simp, b4888⟩
-  -- The `pop` loses the frame's 24 bytes, in the stack below `SP`, apart from
-  -- the outputs.
-  refine ⟨r₃, hwr', fun m u fm => ?_⟩
-  obtain fm' : Frame [tR s] s'.mem m := by
-    rw [hsp] at fm
-    exact fm.sub fun r hr => by
-      simp only [List.mem_singleton] at hr; subst hr
-      exact ⟨tR s, List.mem_singleton_self _, stk_sub (s := s) (by decide) (by decide)⟩
-  refine ⟨⟨fun r hr => ?_, ?_⟩, ?_⟩
-  · dsimp only
-    by_cases hr' : r = .rsp
-    · subst hr'; rw [popped_rsp, r₃, hP]
-      show SP s - BitVec.ofNat 64 24 + BitVec.ofNat 64 24 = SP s
-      exact BitVec.sub_add_cancel _ _
-    · rw [popped_gpr _ _ _ hr' (fun e => by subst e; simp [calleeSaved] at hr), hcs r hr, pushed_gpr _ _ hr',
-        h.saved r hr]
-  · exact ((h.frame.trans fC).trans (fm'.mono fun r hr => by simp at hr ⊢; simp [hr])).readW
-      (Region.contains_self _ _) (ret_disj hp) (by decide)
-  · show Spec.Gcm.encryptWith (ciph s) (hk s) 16 (iv s) (pt s (Cnt s)) (ad s) =
-      (bytesAt m (Dst s) (L s), bytesAt m (Tg s) 16)
-    rw [bytesAt_frame fm' (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; exact hp.b_d.symm)
-        (Nat.le_of_lt hL),
-      bytesAt_frame fm' (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; exact hp.b_t.symm) (by decide)]
-    exact hpost
-
 end
 
 /-- `SBase` through code that changes no memory, `rsp` or callee-saved register. -/
@@ -1679,19 +1536,6 @@ theorem SBase.regs {s st st' : State} (h : SBase s st) (hm : st'.mem = st.mem)
 section
 variable {M : CtxMode} {s : State} (hp : SG M s)
 include hp
-
-/-- The path of a short text, after the test: the slices copied to the
-output, and encrypted there by `vg_aes_gcm_seal`. -/
-theorem copySeal_wp (S : SealFn M) (hL : L s < 2 ^ 63) {st : State} (h : Base s (AL s) 0 st)
-    (h11 : st.gpr .r11 = W s) (hsi : st.gpr .rsi = Nn s) (hdx : st.gpr .rdx = s.gpr .rcx) :
-    WP isa (Impl.AesGcm.X86_64.SealGather.copySeal S.fn) st (Done s) := by
-  unfold Impl.AesGcm.X86_64.SealGather.copySeal
-  refine WP.seq (WP.mono (copyEntry_ok hp h h11 hsi hdx) fun s₁ ⟨r9₁, rdi₁, r11₁, _, C₁⟩ => ?_)
-  refine WP.seq (WP.mono_mx (by decide) (gatherCopy_wp s₁ (copyGatherPre hp hL C₁.toBase r9₁ rdi₁ r11₁))
-    fun s₂ ⟨m₂, k₂⟩ mx₂ => ?_)
-  obtain B₂ := gathered_after hp C₁ m₂ k₂ mx₂
-  refine WP.seq (WP.mono_mx (by decide) (sealArgs_ok hp B₂) fun s₃ ⟨di, si, dx, cx, r8, r9, ax, r10, r11, cs, m, rd, wr⟩ mxw => ?_)
-  exact sealCall_ok hp S (B₂.regs m cs rd wr mxw) ⟨di, si, dx, cx, r8, r9, ax, r10, r11⟩
 
 end
 
@@ -2039,13 +1883,6 @@ theorem sealGatherG_wp {q : Nat} {quick fast test short : Prog isa} {go : Bool}
   refine WP.ite (decide (L s < q)) (by simp only [eval, c₀]) (fun e => hfast (by simpa using e) σ E₀ r₀)
     (fun _ => WP.seq (WP.mono (htest _ E₀) fun st ⟨E, r11, cf⟩ => ?_))
   exact WP.ite go (by simp only [eval, cf]) (fun e => hshort e st E r11) (fun _ => stream_wp hp inl I A T F E)
-
-/-- The short path of `copySeal S` below `t` bytes. -/
-theorem sealShort_wp (S : SealFn M) {t : Nat} (ht : t < 2 ^ 31) :
-    decide (L s < t) = true → ∀ st, E2 s st → st.gpr .r11 = W s → WP isa (copySeal S.fn) st (Done s) :=
-  fun e st E r11 => by
-    have : L s < t := by simpa using e
-    exact copySeal_wp hp S (by omega_using [ht, this]) E.1 r11 E.2.2.1 E.2.2.2.1
 
 end
 

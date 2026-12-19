@@ -1,4 +1,5 @@
 module
+public import ArmPilot.Rust
 public import ArmPilot.Data
 public import ArmPilot.Pair
 public import ArmPilot.Group
@@ -7,6 +8,7 @@ public import ArmPilot.Compare
 public import ArmPilot.Copy
 public import ArmPilot.Masks
 public import ArmPilot.Mix
+public import ArmPilot.Bignum
 public import ArmPilot.Products
 public import ArmPilot.Shift
 public import ArmPilot.Symbol
@@ -47,7 +49,8 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (multiply _ _ _ _ _).2
   · exact high_refines _ _ _
   · exact (wide_refines _ _ _ _ hl).1
-  · exact (wide_refines _ _ _ _ hl).2
+  · exact (wide_refines _ _ _ _ hl).2.1
+  · exact (wide_refines _ _ _ _ hl).2.2
   · exact (reverse_refines _ _).2
   · exact (reverse_refines _ _).1
   · exact reg_logic _ _ _ _ _
@@ -78,6 +81,7 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact xar_refines _ _ _ hl
   · exact pair_load _ _ _ _ hl
   · exact pair_store _ _ _ _ hl
+  · exact quad_store _ _ _ _ hl
   · exact (sha1_ops _ _ _).1 _
   · exact (sha1_ops _ _ .v0).2.1
   · exact (sha1_ops _ _ _).2.2.1
@@ -143,7 +147,7 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact (flags_refine _ _ _ hl).1
   · exact (flags_refine _ _ _ hl).2
   · exact neg_refines _ _
-  · exact addLsr_refines _ _ _ _
+  · exact (shifted_add _ _ _ _).1
   · exact adcZr_refines _ _
   · exact eor8_refines _ _ _
   · exact cselZr_refines _ _ _
@@ -174,11 +178,70 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact store_bytes _ _
   · exact interleaved _ _ _
   · exact replicated _ _ _
-  · exact mask_refines _ _ _ _ hl
+  · exact (mask_refines _ _ _ _ hl).1
   · exact (movi_refines _).2.2 _
   · exact (movi_refines _).2.1
   · exact smulLong_refines _ _ _ _ _
   · exact sqrdmulhS_refines _ _ _
+  · exact (word_logic _ _ _ 0).1
+  · exact (word_logic _ _ _ _).2
+  · exact (shifted_add _ _ _ _).2
+  · exact cmpImmW_refines _ _
+  · exact (mask_refines _ _ _ _ hl).2
+  · exact tstBit_refines _ _
+  · exact load_word_post _ _ hl
+  · exact word_load _ _ _ _ hl
+  · exact word_post _ _ _ hl
+  · exact word_store _ _ _ _
+  · exact (frame_single _ _ _ _).1
+  · exact (frame_single _ _ _ _).2
+  · exact frame_load _ _ _ _ hl
+  · exact frame_store _ _ _ _
+  · exact save_frame
+  · exact restore_frame.1
+  · exact restore_frame.2
+  · exact (adjust_sp 16).1
+  · exact (adjust_sp 16).2
+  · exact (adjust_sp _).1
+  · exact (adjust_sp _).2
+  · exact stack_load _ _ _ hl
+  · exact stack_store _ _ _
+  · exact save_pair _ _
+  · exact restore_pair _ _ hl
+  · exact adds_lsl _ _ _ _
+  · exact (constants _ 0 _ _).2
+  · exact (constants _ _ 0 0).1
+  · exact (zero_select _ .x0 .eq).2.1
+  · exact (zero_carry _ .x0).1
+  · exact (zero_select _ .x0 .eq).2.2
+  · exact (zero_select _ _ _).1
+  · exact (zero_carry _ _).2.1
+  · exact (zero_carry _ _).2.2.1
+  · exact (zero_carry _ _).2.2.2.1
+  · exact (zero_carry .x0 _).2.2.2.2.1
+  · exact (zero_carry .x0 _).2.2.2.2.2
+  · exact stpQ_refines _ _ _ _
+  · exact negW_refines _ _
+  · exact ldrbSp_refines _ _
+  · exact ldrSSp_refines _ _
+  · exact ubfxW_refines _ _ _
+  · exact andImmW_refines _ _ _
+  · exact strQReg_refines _ _ _
+  · exact ld1S_refines _ _ _
+  · exact subhn_refines _ _ _ _
+  · exact (bignum_refines _ .x0 .x0).1
+  · exact (bignum_refines _ .x0 .x0).2.1
+  · exact (bignum_refines .x0 _ _).2.2.1
+  · exact (bignum_refines .x0 .x0 _).2.2.2.1
+  · exact (bignum_refines _ _ .x0).2.2.2.2.1
+  · exact (bignum_refines _ .x0 .x0).2.2.2.2.2.1
+  · exact (bignum_refines _ .x0 .x0).2.2.2.2.2.2.1
+  · exact (bignum_refines _ .x0 _).2.2.2.2.2.2.2
+  · exact (register_transfers _ _ _).1
+  · exact (register_transfers _ _ _).2.1
+  · exact (register_transfers _ _ _).2.2
+  · exact direct_register_transfer _ _ _
+  · exact movZero_refines _
   · contradiction
 
 end ArmPilot

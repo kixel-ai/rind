@@ -1,5 +1,5 @@
 //! Base-mode vectors, composing the server's KEM, schedule and AEAD requests.
-use super::{Run, Value, Vector, hex, jh, jn, js, label, unhex, wycheproof};
+use super::{Run, Value, Vector, hex, jh, jn, js, label, read_vector_string, unhex, wycheproof};
 
 pub(super) fn run(run: &mut Run) {
     for _ in 0..run.random {
@@ -7,15 +7,15 @@ pub(super) fn run(run: &mut Run) {
     }
     for file in ["rfc9180/test-vectors.json", "hpke-pq/test-vectors.json"] {
         run.source(file);
-        let text = std::fs::read_to_string(run.path(file)).unwrap();
+        let text = read_vector_string(&run.path(file));
         for (i, t) in serde_json::Deserializer::from_str(&text)
             .into_iter::<Value>()
             .enumerate()
         {
             let t = t.unwrap();
             let kem = jn(&t, "kem_id");
-            // X448 and the draft's SHAKE-based key schedules are outside this suite set.
-            if kem == 33 || matches!(jn(&t, "kdf_id"), 17 | 19) {
+            // The draft's SHAKE-based key schedules are outside this suite set.
+            if matches!(jn(&t, "kdf_id"), 17 | 19) {
                 continue;
             }
             assert_eq!(jn(&t, "mode"), 0);
@@ -31,6 +31,17 @@ pub(super) fn run(run: &mut Run) {
                 &["hpke", "derive", &suite[0], &jh(&t, "ikmR")],
                 &jh(&t, "skRm"),
             );
+            if kem == 33 {
+                let enc = jh(&t, "enc");
+                let pk = jh(&t, "pkRm");
+                let dh = run.ask(Vector, &["x448", &jh(&t, "skRm"), &enc]);
+                run.check(
+                    Vector,
+                    &label,
+                    &["hpke", "dh", "33", &dh, &enc, &pk],
+                    &jh(&t, "shared_secret"),
+                );
+            }
             let [k, d, a] = &suite;
             run.check(
                 Vector,
@@ -213,7 +224,7 @@ fn kem_secret(run: &mut Run, g: &Value, t: &Value, sender: bool) -> Option<(Stri
 }
 
 /// Have rind open the spec's first message and export from the resulting context.
-fn random(run: &mut Run) {
+pub(super) fn random(run: &mut Run) {
     use rind::hpke;
 
     use super::Rind;
@@ -243,6 +254,13 @@ fn random(run: &mut Run) {
             "aes-gcm",
         ),
         (
+            &hpke::DHKEM_X448_HKDF_SHA512,
+            "33",
+            &hpke::AES_128_GCM,
+            "1",
+            "aes-gcm",
+        ),
+        (
             &hpke::ML_KEM_512,
             "64",
             &hpke::CHACHA20_POLY1305,
@@ -255,8 +273,13 @@ fn random(run: &mut Run) {
         let seed = hex(sk.to_bytes().as_ref());
         run.check(Rind, "derive", &["hpke", "derive", id, &hex(&ikm)], &seed);
         let pk = hex(sk.public_key().as_ref());
-        let coins = hex(&run.rng.bytes(32));
-        let (ss, enc) = if id == "32" {
+        let coins = hex(&run.rng.bytes(if id == "33" { 56 } else { 32 }));
+        let (ss, enc) = if id == "33" {
+            let base = format!("05{}", "00".repeat(55));
+            let enc = run.ask(Rind, &["x448", &coins, &base]);
+            let dh = run.ask(Rind, &["x448", &coins, &pk]);
+            (run.ask(Rind, &["hpke", "dh", id, &dh, &enc, &pk]), enc)
+        } else if id == "32" {
             let enc = run.ask(Rind, &["x25519", &coins, "09"]);
             let dh = run.ask(Rind, &["x25519", &coins, &pk]);
             (run.ask(Rind, &["hpke", "dh", &dh, &enc, &pk]), enc)

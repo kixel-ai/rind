@@ -1,7 +1,9 @@
 module
-public import Rind.Aarch64.Symmetric.Funs
+public import Rind.Aarch64.Aes.Funs
 public import Rind.GhashSpec
+public import Rind.GcmSpec
 public import Rind.RowSelect
+public import ArmPilot.Generated.Execute
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 open core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
@@ -9,7 +11,7 @@ open core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.genera
 /-!
 # rind's PMULL GHASH
 
-`Rind.Aarch64.AesGcmModel`'s `Ghash::add` hashes blocks as Vale's
+`Ghash::add`, which Aeneas translates, hashes blocks as Vale's
 `ghash_LE` does, for the table `PmullTable::new` builds: its `mul!` is the
 x86 one's Karatsuba step with the key's halves stored swapped, so the
 argument of `Rind.X86_64.GhashClmul` carries over, each step's terms
@@ -22,7 +24,7 @@ local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 set_option maxRecDepth 20000
 
 namespace rind.aarch64.pmull
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 /-! ## The PMULL steps -/
 
@@ -43,11 +45,31 @@ theorem ext1_eq (x : V) : vextq_u64 1#i32 x x = ok (swap x) := by
   · simp [h, Nat.add_comm]
   · simp [h, show ¬ 64 + i < 128 by omega, show i - 64 < 64 by omega, show 64 + i - 128 = i - 64 by omega]
 
+/-- The Sail importer replaces ASL's loop by this fold. It scans the first
+operand, whereas the shared GHASH product scans the second. -/
+theorem polynomialMult_eq (x y : BitVec 64) : ArmPilot.PolynomialMult x y = clmul x y := by
+  have fold (n : Nat) :
+      (List.range n).foldl (fun (acc : BitVec 128) i =>
+        if x.getLsbD i then acc ^^^ (y.setWidth 128 <<< i) else acc) 0 = clmulAux y x n := by
+    induction n with
+    | zero => rfl
+    | succ k ih =>
+      rw [List.range_succ, List.foldl_append, ih, List.foldl_cons, List.foldl_nil, clmulAux]
+      by_cases h : x.getLsbD k <;> simp [h]
+  calc
+    _ = clmul y x := by rw [clmul]; exact fold 64
+    _ = clmul x y := toPoly_inj (by rw [toPoly_clmul, toPoly_clmul, mul_comm])
+
+/-- Agreement with the imported arithmetic, independent of register decoding. -/
+theorem vmull_sail (x y : Std.U64) :
+    vmull_p64 x y = ok ⟨ArmPilot.PolynomialMult x.bv y.bv⟩ := by
+  rw [polynomialMult_eq, vmull_p64]
+
 theorem p64_eq (a b : V) : low.aarch64.ghash.vmull_p64_fix a b = ok (clmul (lo a) (lo b)) := by
-  simp [low.aarch64.ghash.vmull_p64_fix, vgetq_lane_u64, vmull_p64, lane64_0]
+  simp [low.aarch64.ghash.vmull_p64_fix, vgetq_lane_u64, vmull_sail, polynomialMult_eq, lane64_0]
 
 theorem high_p64_eq (a b : V) : low.aarch64.ghash.vmull_high_p64_fix a b = ok (clmul (hi a) (hi b)) := by
-  simp [low.aarch64.ghash.vmull_high_p64_fix, vgetq_lane_u64, vmull_p64, lane64_1]
+  simp [low.aarch64.ghash.vmull_high_p64_fix, vgetq_lane_u64, vmull_sail, polynomialMult_eq, lane64_1]
 
 theorem lo_swap (x : BitVec 128) : lo (swap x) = hi x := by simp [swap, lo_append]
 theorem hi_swap (x : BitVec 128) : hi (swap x) = lo x := by simp [swap, hi_append]
@@ -229,11 +251,45 @@ theorem toPoly_reduceAll_powers (H : P) (hH : Small H) (p : List (BitVec 128))
     toPoly (reduceAll (xs.zip (powersDesc p xs.length))) = sumPow H (xs.map toPoly) := by
   rw [toPoly_reduceAll, sum_powersDesc H hH p hp xs hl]
 
+theorem idx (a : Std.Array V 12#usize) (i : Usize) (hi : i.val < 12) :
+    a.index_usize i = ok a.val[i.val]! := by
+  have h := Array.index_usize_spec a i (by simpa using hi)
+  rw [getElem!_pos a.val i.val (by simpa using hi)]
+  revert h; cases a.index_usize i <;> simp_all
+
+/-- The translated `_mul8` is `mul!` on each input and its power, then `reduce!`. -/
+theorem mul8_steps (t : low.aarch64.ghash.PmullTable) (a b c d e f g h : V) :
+    low.aarch64.ghash._mul8 t a b c d e f g h = (do
+      let w := t.htable.val
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep 0 0 0 a w[11]! w[10]! true
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi b w[9]! w[10]! false
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi c w[8]! w[7]! true
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi d w[6]! w[7]! false
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi e w[5]! w[4]! true
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi f w[3]! w[4]! false
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi g w[2]! w[1]! true
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi h w[0]! w[1]! false
+      low.aarch64.ghash.reduce lo mi hi) := by
+  simp (disch := decide) only [low.aarch64.ghash._mul8, low.aarch64.ghash.mulStep, low.aarch64.ghash.reduce,
+    idx, zero_eq, ext1_eq, p64_eq, high_p64_eq, veorq_u64, low.aarch64.ghash.GF128_POLY_HI, bind_ok,
+    Bool.false_eq_true, ite_true, ite_false, UScalar.ofNatCore_val_eq]
+  rfl
+
+/-- The translated `_mul_h` is one `mul!` by H, then `reduce!`. -/
+theorem mul_h_steps (t : low.aarch64.ghash.PmullTable) (a : V) :
+    low.aarch64.ghash._mul_h t a = (do
+      let (lo, mi, hi) ← low.aarch64.ghash.mulStep 0 0 0 a t.htable.val[0]! t.htable.val[1]! false
+      low.aarch64.ghash.reduce lo mi hi) := by
+  simp (disch := decide) only [low.aarch64.ghash._mul_h, low.aarch64.ghash.mulStep, low.aarch64.ghash.reduce,
+    idx, zero_eq, ext1_eq, p64_eq, high_p64_eq, veorq_u64, low.aarch64.ghash.GF128_POLY_HI, bind_ok,
+    Bool.false_eq_true, ite_false, UScalar.ofNatCore_val_eq]
+  rfl
+
 theorem mul8_eq (t : low.aarch64.ghash.PmullTable) (p : List (BitVec 128)) (ht : t.htable.val = htableOf p)
     (x1 x2 x3 x4 x5 x6 x7 x8 : BitVec 128) :
     low.aarch64.ghash._mul8 t x1 x2 x3 x4 x5 x6 x7 x8 =
       ok (reduceAll ([x1, x2, x3, x4, x5, x6, x7, x8].zip (powersDesc p 8))) := by
-  simp only [low.aarch64.ghash._mul8, zero_eq, bind_ok, ht, htableOf, List.getElem!_cons_succ,
+  simp only [mul8_steps, bind_ok, ht, htableOf, List.getElem!_cons_succ,
     List.getElem!_cons_zero, mulStep_lo, mulStep_hi, reduce_eq, reduceAll, accum, powersDesc,
     List.range_succ, List.range_zero, List.nil_append, List.reverse_cons, List.reverse_nil, List.map_cons,
     List.map_nil, List.cons_append, List.zip_cons_cons, List.zip_nil_right]
@@ -242,7 +298,7 @@ theorem mul8_eq (t : low.aarch64.ghash.PmullTable) (p : List (BitVec 128)) (ht :
 theorem mul_h_eq (t : low.aarch64.ghash.PmullTable) (p : List (BitVec 128)) (ht : t.htable.val = htableOf p)
     (x : BitVec 128) :
     low.aarch64.ghash._mul_h t x = ok (reduceAll ([x].zip (powersDesc p 1))) := by
-  simp only [low.aarch64.ghash._mul_h, zero_eq, bind_ok, ht, htableOf, List.getElem!_cons_succ,
+  simp only [mul_h_steps, bind_ok, ht, htableOf, List.getElem!_cons_succ,
     List.getElem!_cons_zero, mulStep_lo, reduce_eq, reduceAll, accum, powersDesc, List.range_one,
     List.reverse_singleton, List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_left]
   rfl
@@ -256,79 +312,202 @@ theorem toPoly_mul_h (H : P) (hH : Small H) (p : List (BitVec 128))
 
 /-! ## `Ghash::add` -/
 
-theorem fromBeBytes_eq (b : List U8) :
-    low.aarch64.ghash.from_u128 (low.aarch64.ghash.fromBeBytes b) = ok (blockBE b) := rfl
-
-/-- `one_block` is one step of GHASH. -/
+/-- `one_block` is one step of GHASH, and keeps the table. -/
 theorem one_block_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
-    (c : V) (b : List U8) :
-    ∃ y, low.aarch64.ghash.one_block t c (low.aarch64.ghash.fromBeBytes b) = ok y ∧
-      toPoly y = ghashPoly H (toPoly c) [toPoly (blockBE b)] := by
+    (g : low.aarch64.ghash.GhashTable) (c : V) (b : Std.U128) :
+    ∃ y, low.aarch64.ghash.Ghash.one_block ⟨g, c⟩ t b = ok ⟨g, y⟩ ∧
+      toPoly y = ghashPoly H (toPoly c) [toPoly b.bv] := by
   obtain ⟨p, hp, hv⟩ := ht
-  refine ⟨reduceAll ([c ^^^ blockBE b].zip (powersDesc p 1)), by
-    simp only [low.aarch64.ghash.one_block, fromBeBytes_eq, veorq_u64, bind_ok, mul_h_eq t p hv], ?_⟩
+  refine ⟨reduceAll ([c ^^^ b.bv].zip (powersDesc p 1)), by
+    simp only [low.aarch64.ghash.Ghash.one_block, low.aarch64.ghash.from_u128, veorq_u64, bind_ok,
+      mul_h_eq t p hv], ?_⟩
   rw [toPoly_mul_h H hH p hp, ghashPoly_cons, ghashPoly_nil, toPoly_xor]
 
-/-- `eight_blocks` hashes a 128-byte chunk's eight blocks. -/
+/-- `eight_blocks` hashes its eight blocks, and keeps the table. -/
 theorem eight_blocks_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
-    (c : V) (chunk : List U8) (hc : chunk.length = 128) :
-    ∃ y, low.aarch64.ghash.eight_blocks t c chunk = ok y ∧
-      toPoly y = ghashPoly H (toPoly c) ((padBlocks chunk).map toPoly) := by
+    (g : low.aarch64.ghash.GhashTable) (c : V) (b1 b2 b3 b4 b5 b6 b7 b8 : Std.U128) :
+    ∃ y, low.aarch64.ghash.Ghash.eight_blocks ⟨g, c⟩ t b1 b2 b3 b4 b5 b6 b7 b8 = ok ⟨g, y⟩ ∧
+      toPoly y = ghashPoly H (toPoly c)
+        ([b1.bv, b2.bv, b3.bv, b4.bv, b5.bv, b6.bv, b7.bv, b8.bv].map toPoly) := by
   obtain ⟨p, hp, hv⟩ := ht
-  have hpad : padBlocks chunk = tailInputs 0 ((List.range 8).map fun i => blockBE ((chunk.drop (16 * i)).take 16)) := by
-    rw [padBlocks_128 chunk hc, tailInputs_zero, chunksOf, hc, List.map_map]; rfl
-  refine ⟨reduceAll ((tailInputs c ((List.range 8).map fun i => blockBE ((chunk.drop (16 * i)).take 16))).zip
+  refine ⟨reduceAll ((tailInputs c [b1.bv, b2.bv, b3.bv, b4.bv, b5.bv, b6.bv, b7.bv, b8.bv]).zip
     (powersDesc p 8)), by
-    simp only [low.aarch64.ghash.eight_blocks, fromBeBytes_eq, veorq_u64, bind_ok, mul8_eq t p hv]; rfl, ?_⟩
-  have hl : (tailInputs c ((List.range 8).map fun i => blockBE ((chunk.drop (16 * i)).take 16))).length = 8 := by
-    simp [length_tailInputs]
-  have h := toPoly_reduceAll_powers H hH p hp _ (by rw [hl])
-  rw [hl] at h
-  have hne : ((List.range 8).map fun i => blockBE ((chunk.drop (16 * i)).take 16)) ≠ [] := by simp
-  rw [h, sumPow_tailInputs H c _ hne, hpad, tailInputs_zero]
+    simp only [low.aarch64.ghash.Ghash.eight_blocks, low.aarch64.ghash.from_u128, veorq_u64, bind_ok,
+      low.aarch64.ghash.mul8, mul8_eq t p hv]; rfl, ?_⟩
+  have h := toPoly_reduceAll_powers H hH p hp (tailInputs c [b1.bv, b2.bv, b3.bv, b4.bv, b5.bv, b6.bv, b7.bv, b8.bv])
+    (by simp [length_tailInputs])
+  simp only [length_tailInputs, List.length_cons, List.length_nil] at h
+  rw [h, sumPow_tailInputs H c _ (by simp)]
 
-theorem add_loop_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t) :
-    ∀ (chunks : List (List U8)) (x : V), (∀ c ∈ chunks, c.length = 128) →
-      ∃ y, chunks.foldlM (low.aarch64.ghash.eight_blocks t) x = ok y ∧
-        toPoly y = ghashPoly H (toPoly x) ((chunks.flatMap padBlocks).map toPoly)
-  | [], x, _ => ⟨x, rfl, by simp [ghashPoly_nil]⟩
-  | c :: chunks, x, hc => by
-    obtain ⟨y, hy, hyp⟩ := eight_blocks_spec H hH t ht x c (hc c (by simp))
-    obtain ⟨z, hz, hzp⟩ := add_loop_spec H hH t ht chunks y (fun c h => hc c (by simp [h]))
-    exact ⟨z, by rw [List.foldlM_cons, hy]; simpa using hz,
-      by rw [hzp, hyp, List.flatMap_cons, List.map_append, ghashPoly_append]⟩
+theorem exists_of_spec {α : Type} {x : Result α} {p : α → Prop} (h : x ⦃ p ⦄) : ∃ y, x = ok y ∧ p y := by
+  cases x with
+  | ret y => exact ⟨y, rfl, (WP.spec_ok y).1 h⟩
+  | vis e k => exact absurd h (by simp [WP.spec_vis])
+  | div => exact absurd h (by simp [WP.spec_div])
 
-theorem add_blocks_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t) :
-    ∀ (chunks : List (List U8)) (x : V),
-      ∃ y, chunks.foldlM (fun c chunk => low.aarch64.ghash.one_block t c (low.aarch64.ghash.fromBeBytes chunk)) x
-          = ok y ∧
-        toPoly y = ghashPoly H (toPoly x) ((chunks.map blockBE).map toPoly)
-  | [], x => ⟨x, rfl, by simp [ghashPoly_nil]⟩
-  | c :: chunks, x => by
-    obtain ⟨y, hy, hyp⟩ := one_block_spec H hH t ht x c
-    obtain ⟨z, hz, hzp⟩ := add_blocks_spec H hH t ht chunks y
-    exact ⟨z, by rw [List.foldlM_cons, hy]; simpa using hz,
-      by rw [hzp, hyp, List.map_cons, List.map_cons, ← ghashPoly_append, List.singleton_append]⟩
+/-- `be_block` reads its slice's first 16 bytes as `u128::from_be_bytes`. -/
+theorem be_block_spec (s : Slice U8) (h : 16 ≤ s.length) :
+    low.aarch64.ghash.be_block s ⦃ u => u.bv = blockBE (s.val.take 16) ⦄ := by
+  unfold low.aarch64.ghash.be_block
+  step*
+  have hl : s1.val.length = 16 := s1_post1
+  rw [from_be_blockBE, to_slice_mut_back_post, s2_post, Std.Array.from_slice_val _ s1 (by simpa using hl), s1_post]
+  simp [List.slice]
+
+/-- A 128-byte chunk's whole blocks are its eight 16-byte slices. -/
+theorem chunksOf_16_128 (c : List U8) (hc : c.length = 128) :
+    chunksOf 16 c = [(c.drop 0).take 16, (c.drop 16).take 16, (c.drop 32).take 16, (c.drop 48).take 16,
+      (c.drop 64).take 16, (c.drop 80).take 16, (c.drop 96).take 16, (c.drop 112).take 16] := by
+  rw [chunksOf, hc]
+  rfl
+
+/-- What the eight-block loop leaves: the bytes past its whole 128-byte
+chunks, and the hash of those chunks' blocks from `x`. -/
+theorem add_pmull_loop0_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
+    (g : low.aarch64.ghash.GhashTable) (x : V) (bytes : Slice U8) :
+    low.aarch64.ghash.Ghash.add_pmull_loop0 g x t bytes ⦃ r =>
+      r.1 = g ∧ r.2.2.val = chunksRest 128 bytes.val ∧
+      toPoly r.2.1 = ghashPoly H (toPoly x) (((chunksOf 128 bytes.val).flatMap padBlocks).map toPoly) ⦄ := by
+  unfold low.aarch64.ghash.Ghash.add_pmull_loop0
+  apply loop.spec_decr_nat (fun s => s.2.2.length)
+    (fun s => s.1 = g ∧ ∃ pre : List U8, bytes.val = pre ++ s.2.2.val ∧ pre.length % 128 = 0 ∧
+      toPoly s.2.1 = ghashPoly H (toPoly x) (((chunksOf 128 pre).flatMap padBlocks).map toPoly))
+  · rintro ⟨g', u, r⟩ ⟨hg, pre, hb, hpre, hu⟩
+    simp only at hg hb hu ⊢
+    subst hg
+    unfold low.aarch64.ghash.Ghash.add_pmull_loop0.body
+    dsimp only
+    split
+    · rename_i hge
+      have hr : 128 ≤ r.length := by simpa using hge
+      step with core.slice.Slice.split_at.spec as ⟨c, tl, hcl, htl, hcv, htv⟩
+      have hcl' : c.val.length = 128 := hcl
+      step with be_block_spec as ⟨b1, hb1⟩
+      step as ⟨s1, hs1, hs1l⟩
+      step with be_block_spec as ⟨b2, hb2⟩
+      step as ⟨s2, hs2, hs2l⟩
+      step with be_block_spec as ⟨b3, hb3⟩
+      step as ⟨s3, hs3, hs3l⟩
+      step with be_block_spec as ⟨b4, hb4⟩
+      step as ⟨s4, hs4, hs4l⟩
+      step with be_block_spec as ⟨b5, hb5⟩
+      step as ⟨s5, hs5, hs5l⟩
+      step with be_block_spec as ⟨b6, hb6⟩
+      step as ⟨s6, hs6, hs6l⟩
+      step with be_block_spec as ⟨b7, hb7⟩
+      step as ⟨s7, hs7, hs7l⟩
+      step with be_block_spec as ⟨b8, hb8⟩
+      obtain ⟨y, hy, hyp⟩ := eight_blocks_spec H hH t ht g' u b1 b2 b3 b4 b5 b6 b7 b8
+      rw [hy]
+      simp only [bind_ok, WP.spec_ok]
+      refine ⟨trivial, ⟨pre ++ c.val, by rw [hb, htv, hcv, List.append_assoc, List.take_append_drop], ?_, ?_⟩, ?_⟩
+      · rw [List.length_append, hcl']; omega
+      · have hc : chunksOf 128 (pre ++ c.val) = chunksOf 128 pre ++ [c.val] := by
+          rw [chunksOf_append (by decide) (pre.length / 128) _ _ (by omega), chunksOf_self _ (by decide) hcl']
+        rw [hyp, hu, hc, List.flatMap_append, List.map_append, ghashPoly_append, List.flatMap_singleton,
+          padBlocks_128 _ hcl', chunksOf_16_128 _ hcl', hb1, hb2, hs1, hb3, hs2, hb4, hs3, hb5, hs4, hb6, hs5,
+          hb7, hs6, hb8, hs7]
+        simp only [List.map_cons, List.map_nil, List.drop_zero]
+      · simp only [Slice.length] at htl hr ⊢; omega
+    · rename_i hlt
+      have hr : r.length < 128 := by simpa using hlt
+      simp only [WP.spec_ok]
+      have hj : pre.length = 128 * (pre.length / 128) := by omega
+      refine ⟨trivial, ?_, ?_⟩
+      · rw [hb, chunksRest_append (by decide) _ _ _ hj, chunksRest_of_lt hr]
+      · rw [hu, hb, chunksOf_append (by decide) _ _ _ hj, chunksOf_of_lt hr, List.append_nil]
+  · exact ⟨rfl, [], by simp, by simp, by simp [chunksOf, ghashPoly_nil]⟩
+
+/-- What the one-block loop leaves: the bytes past its whole blocks, and the
+hash of those blocks from `x`. -/
+theorem add_pmull_loop1_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
+    (g : low.aarch64.ghash.GhashTable) (x : V) (bytes : Slice U8) :
+    low.aarch64.ghash.Ghash.add_pmull_loop1 g x t bytes ⦃ r =>
+      r.1 = g ∧ r.2.2.val = chunksRest 16 bytes.val ∧
+      toPoly r.2.1 = ghashPoly H (toPoly x) (((chunksOf 16 bytes.val).map blockBE).map toPoly) ⦄ := by
+  unfold low.aarch64.ghash.Ghash.add_pmull_loop1
+  apply loop.spec_decr_nat (fun s => s.2.2.length)
+    (fun s => s.1 = g ∧ ∃ pre : List U8, bytes.val = pre ++ s.2.2.val ∧ pre.length % 16 = 0 ∧
+      toPoly s.2.1 = ghashPoly H (toPoly x) (((chunksOf 16 pre).map blockBE).map toPoly))
+  · rintro ⟨g', u, r⟩ ⟨hg, pre, hb, hpre, hu⟩
+    simp only at hg hb hu ⊢
+    subst hg
+    unfold low.aarch64.ghash.Ghash.add_pmull_loop1.body
+    dsimp only
+    split
+    · rename_i hge
+      have hr : 16 ≤ r.length := by simpa using hge
+      step with core.slice.Slice.split_at.spec as ⟨c, tl, hcl, htl, hcv, htv⟩
+      step with be_block_spec as ⟨blk, hblk⟩
+      obtain ⟨y, hy, hyp⟩ := one_block_spec H hH t ht g' u blk
+      rw [hy]
+      simp only [bind_ok, WP.spec_ok]
+      have hcl' : c.val.length = 16 := hcl
+      refine ⟨trivial, ⟨pre ++ c.val, by rw [hb, htv, hcv, List.append_assoc, List.take_append_drop], ?_, ?_⟩, ?_⟩
+      · rw [List.length_append, hcl']; omega
+      · have hc : chunksOf 16 (pre ++ c.val) = chunksOf 16 pre ++ [c.val] := by
+          rw [chunksOf_append (by decide) (pre.length / 16) _ _ (by omega), chunksOf_self _ (by decide) hcl']
+        have hb' : blk.bv = blockBE c.val := by rw [hblk, List.take_of_length_le (by omega)]
+        rw [hyp, hu, hc, List.map_append, List.map_append, ghashPoly_append, hb']
+        simp only [List.map_cons, List.map_nil]
+      · simp only [Slice.length] at htl hr ⊢; omega
+    · rename_i hlt
+      have hr : r.length < 16 := by simpa using hlt
+      simp only [WP.spec_ok]
+      have hj : pre.length = 16 * (pre.length / 16) := by omega
+      refine ⟨trivial, ?_, ?_⟩
+      · rw [hb, chunksRest_append (by decide) _ _ _ hj, chunksRest_of_lt hr]
+      · rw [hu, hb, chunksOf_append (by decide) _ _ _ hj, chunksOf_of_lt hr, List.append_nil]
+  · exact ⟨rfl, [], by simp, by simp, by simp [chunksOf, ghashPoly_nil]⟩
 
 /-- `Ghash::add` on a PMULL table hashes the padded blocks of the bytes from
 the state `x`, for a table of `H`'s powers. -/
-theorem addPmull_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
-    (x : V) (bytes : List U8) :
-    ∃ y, low.aarch64.ghash.Ghash.addPmull t x bytes = ok y ∧
-      toPoly y = ghashPoly H (toPoly x) ((padBlocks bytes).map toPoly) := by
-  obtain ⟨y, hy, hyp⟩ := add_loop_spec H hH t ht (chunksOf 128 bytes) x (fun c h => chunksOf_length_mem h)
-  obtain ⟨z, hz, hzp⟩ := add_blocks_spec H hH t ht (chunksOf 16 (chunksRest 128 bytes)) y
-  rw [padBlocks_split bytes, List.map_append, ghashPoly_append, ← hyp]
-  simp only [low.aarch64.ghash.Ghash.addPmull, hy, hz, bind_ok]
-  by_cases hr : chunksRest 16 (chunksRest 128 bytes) = []
-  · refine ⟨z, by simp [hr], ?_⟩
-    rw [hzp, padBlocks, hr]; simp
-  · obtain ⟨w, hw, hwp⟩ := one_block_spec H hH t ht z
-      (chunksRest 16 (chunksRest 128 bytes) ++
-        List.replicate (16 - (chunksRest 16 (chunksRest 128 bytes)).length) 0#u8)
-    refine ⟨w, by simp [hr, hw], ?_⟩
-    rw [hwp, hzp, padBlocks, if_neg hr, List.map_append, ghashPoly_append]
-    rfl
+theorem add_pmull_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
+    (g : low.aarch64.ghash.GhashTable) (x : V) (bytes : Slice U8) :
+    ∃ y, low.aarch64.ghash.Ghash.add_pmull ⟨g, x⟩ t bytes = ok ⟨g, y⟩ ∧
+      toPoly y = ghashPoly H (toPoly x) ((padBlocks bytes.val).map toPoly) := by
+  have hw : low.aarch64.ghash.Ghash.add_pmull ⟨g, x⟩ t bytes ⦃ r =>
+      r.table = g ∧ toPoly r.current = ghashPoly H (toPoly x) ((padBlocks bytes.val).map toPoly) ⦄ := by
+    unfold low.aarch64.ghash.Ghash.add_pmull
+    step with add_pmull_loop0_spec H hH t ht as ⟨g0, u0, r0, hg0, hr0, hu0⟩
+    step with add_pmull_loop1_spec H hH t ht as ⟨g1, u1, r1, hg1, hr1, hu1⟩
+    have hsplit : padBlocks bytes.val = (chunksOf 128 bytes.val).flatMap padBlocks ++
+        ((chunksOf 16 r0.val).map blockBE ++ if r1.val = [] then [] else [tailBlock r1.val]) := by
+      rw [padBlocks_split, ← hr0, padBlocks, hr1]
+    have hpoly : ∀ z : V, toPoly z = ghashPoly H (toPoly u1)
+        ((if r1.val = [] then [] else [tailBlock r1.val]).map toPoly) →
+        toPoly z = ghashPoly H (toPoly x) ((padBlocks bytes.val).map toPoly) := by
+      intro z hz
+      rw [hz, hu1, hu0, hsplit, List.map_append, List.map_append, ghashPoly_append, ghashPoly_append]
+    have hrl : r1.length < 16 := by
+      simp only [Slice.length, hr1, chunksRest_length]; omega
+    step as ⟨b, hbe⟩
+    split
+    · rename_i hb1
+      have he : r1.val = [] := by simpa [hb1, Slice.length] using hbe
+      simp only [WP.spec_ok]
+      exact ⟨by rw [hg1, hg0], hpoly u1 (by simp [he, ghashPoly_nil])⟩
+    · rename_i hb1
+      have he : r1.val ≠ [] := by intro h; apply hb1; simp [hbe, Slice.length, h]
+      step with Array.index_mut_SliceIndexRangeToUsizeSlice (Std.Array.repeat 16#usize 0#u8)
+        { «end» := r1.len } (by scalar_tac) as ⟨s, back, hs, hsl, hback⟩
+      step with core.slice.Slice.copy_from_slice.step_spec _ s r1 (by rw [hsl]; simp) as ⟨s1, hs1⟩
+      simp only [lift, bind_ok]
+      obtain ⟨y, hy, hyp⟩ := one_block_spec H hH t ht g1 u1 (core.num.U128.from_be_bytes (back s1))
+      rw [hy, WP.spec_ok]
+      refine ⟨by rw [hg1, hg0], hpoly y ?_⟩
+      have hlast : (back r1).val = r1.val ++ List.replicate (16 - r1.val.length) 0#u8 := by
+        have hrep : (Std.Array.repeat 16#usize 0#u8).val = List.replicate 16 0#u8 := rfl
+        simp only [Slice.length] at hrl
+        rw [hback, hrep, List.setSlice!]
+        simp only [List.take_zero, List.length_replicate, Nat.sub_zero, Nat.min_eq_left hrl.le,
+          List.take_of_length_le le_rfl, Nat.zero_add, List.drop_replicate, List.nil_append]
+      rw [hyp, from_be_blockBE, hs1, hlast, ite_eq_right he]
+      simp only [List.map_cons, List.map_nil, tailBlock]
+  obtain ⟨⟨g', y⟩, hy, hg, hyp⟩ := exists_of_spec hw
+  simp only at hg hyp
+  subst hg
+  exact ⟨y, hy, hyp⟩
 
 /-- `Ghash::add` on a PMULL table of `H`'s powers hashes the padded blocks of
 the bytes from the state `x`. -/
@@ -336,7 +515,7 @@ theorem ghash_add_spec (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable)
     (x : V) (bytes : Slice U8) :
     ∃ y, low.aarch64.ghash.Ghash.add ⟨.Pmull t, x⟩ bytes = ok ⟨.Pmull t, y⟩ ∧
       toPoly y = ghashPoly H (toPoly x) ((padBlocks bytes.val).map toPoly) := by
-  obtain ⟨y, hy, hyp⟩ := addPmull_spec H hH t ht x bytes.val
+  obtain ⟨y, hy, hyp⟩ := add_pmull_spec H hH t ht (.Pmull t) x bytes
   exact ⟨y, by simp [low.aarch64.ghash.Ghash.add, hy], hyp⟩
 
 /-- `GhashTable::new` on a CPU with the crypto extension builds a PMULL table

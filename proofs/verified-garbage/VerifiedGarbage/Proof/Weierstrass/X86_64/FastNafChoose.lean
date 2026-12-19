@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.FastNaf
 public import VerifiedGarbage.Proof.Weierstrass.FastNaf
 public import VerifiedGarbage.Proof.X25519.X86_64.Step
@@ -437,8 +438,8 @@ theorem digitB_ok (s : State) {w : Nat} (hw : w=5 ∨ w=9) :
     rcases hw with rfl|rfl <;> rfl
   have h1 : (1:BitVec 32).signExtend 64=1 := by decide
   apply WP.of_runBlock
-  simp only [Impl.Weierstrass.X86_64.FastNaf.digitB,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,
-    readSrc,readSrc32,State.setReg32,Option.map_some,Option.bind_some,RegUpd.gpr_setReg,
+  simp only [Impl.Weierstrass.X86_64.FastNaf.digitB,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execAlu32_xor_self,
+    readSrc,Option.map_some,Option.bind_some,RegUpd.gpr_setReg,
     RegUpd.gpr_arithFlags,hm,ht,h1,ite_true,ite_false,reduceCtorEq,Option.some.injEq,exists_eq_left']
   refine ⟨rfl,fun r hr => ?_,rfl,rfl,rfl⟩
   simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hr

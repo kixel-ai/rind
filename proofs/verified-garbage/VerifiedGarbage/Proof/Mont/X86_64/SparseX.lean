@@ -4,6 +4,7 @@ public import VerifiedGarbage.Proof.Mont.X86_64.Row
 import VerifiedGarbage.Proof.Mont.X86_64.Sparse
 import VerifiedGarbage.Proof.Mont.X86_64.Friendly
 import VerifiedGarbage.Proof.Mont.X86_64.Round
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.Mem
@@ -58,16 +59,16 @@ theorem prodSparseX_ok (s : State) {t0 : Reg} (h0 : t0 ≠ .rax ∧ t0 ≠ .rcx 
       Keeps [.rax, .rcx, .rbp, t0] s s' := by
   obtain ⟨ha, hc, hd, hb⟩ := h0
   apply WP.of_runBlock
-  simp only [prodSparseX, runBlock_cons, runStep_some, runBlock_nil, exec, execMulx, execAlu, readSrc,
+  simp only [prodSparseX, runBlock_cons, runStep_some, runBlock_nil, exec, execMulx, execAlu, execAlu32_xor_self, readSrc,
     readSrc32, Option.bind_some, Option.map_some, State.setReg32, RegUpd.gpr_setReg,
     RegUpd.gpr_arithFlags, RegUpd.cf_arithFlags, RegUpd.cf_setReg, ↓reduceIte, hc,
-    Ne.symm ha, Ne.symm hd, reduceCtorEq, Option.some.injEq, exists_eq_left']
+    Ne.symm ha, Ne.symm hd, hb, reduceCtorEq, Option.some.injEq, exists_eq_left']
   refine ⟨?_, fun r hr => ?_, rfl, rfl, rfl⟩
   · generalize s.gpr .rdx = u
     have hu := u.isLt
     have hc0 : sparseC0.toNat = 0xffffffff00000001 := rfl
     have hc1 : (BitVec.setWidth 64 sparseC1).toNat = 0xffffffff := rfl
-    have z : ∀ c : Bool, (BitVec.setWidth 64 (0 : BitVec 32) + BitVec.setWidth 64 (0 : BitVec 32) +
+    have z : ∀ c : Bool, ((0 : BitVec 64) + 0 +
         (BitVec.ofBool c).setWidth 64).toNat = c.toNat := by
       intro c; cases c <;> rfl
     rw [hc0, hc1]
@@ -315,7 +316,7 @@ theorem redSX_ok {s : State} {n i m : Nat} (hn : n = 6)
   have hU₂ : (s₂.gpr .rdx).toNat = U := by rw [hu₂, hU]
   refine WP.mono (subSparseX_ok s₂ hf.tail (by omega_using [e₂, hC, hU₂])
     (by omega_using [e₂, hT, hUlt, hL₂, hC, hU₂])) fun s₃ ⟨e₃, k₃⟩ => ?_
-  refine WP.mono (mov32zero_ok s₃ t0) fun s₄ ⟨z₄, _, k₄⟩ => ⟨⟨U, hUlt, ?_⟩, ?_⟩
+  refine WP.mono (xorzero_ok s₃ t0) fun s₄ ⟨z₄, k₄⟩ => ⟨⟨U, hUlt, ?_⟩, ?_⟩
   · have hL₄ : regsVal s₄ [t1, t2, t3, t4, t5, t6, t7] = regsVal s₃ [t1, t2, t3, t4, t5, t6, t7] :=
       regsVal_congr fun q hq => k₄.1 q (by
         simp only [List.mem_singleton]; exact (hR q hq).2.2.2.2)

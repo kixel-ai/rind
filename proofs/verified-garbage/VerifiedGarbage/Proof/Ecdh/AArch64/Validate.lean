@@ -1,4 +1,5 @@
 module
+public import VerifiedGarbage.Proof.Weierstrass.AArch64.Fprog
 public import VerifiedGarbage.Proof.Ecdsa.AArch64.Fixed
 public import VerifiedGarbage.Proof.Weierstrass.Words
 
@@ -78,24 +79,22 @@ structure MontPost (c : Cfg) (base : Addr) (s s' : State) : Prop where
   y_lt : sv c base s' QYM < c.C.p
   y : toM c.C.p (2 ^ (64 * c.n)) (sv c base s' QYM) = Fin.ofNat c.C.p (sv c base s QY)
 
-theorem mont_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
-    (hM : ModOkA c.MP' size c.C.p s.mem base) (hr2 : sv c base s R2P = c.R * c.R % c.C.p) :
-    WP isa (.block (Impl.Mont.AArch64.mul c.MP' (c.sl QXM) (c.sl E) (c.sl R2P) ++
-      Impl.Mont.AArch64.mul c.MP' (c.sl QYM) (c.sl QY) (c.sl R2P))) s (MontPost c base s) := by
+theorem mont_post (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
+    (hM : ModOkA c.MP' size c.C.p s.mem base) (hr2 : sv c base s R2P = c.R * c.R % c.C.p) {s₁ s₂ : State}
+    (k₁ : OpKeep c.MP' base (c.sl QXM) s s₁) (lt₁ : sv c base s₁ QXM < c.C.p)
+    (e₁ : sv c base s₁ QXM * 2 ^ (64 * c.n) % c.C.p = sv c base s E * sv c base s R2P % c.C.p)
+    (k₂ : OpKeep c.MP' base (c.sl QYM) s₁ s₂) (lt₂ : sv c base s₂ QYM < c.C.p)
+    (e₂ : sv c base s₂ QYM * 2 ^ (64 * c.n) % c.C.p = sv c base s₁ QY * sv c base s₁ R2P % c.C.p) :
+    MontPost c base s s₂ := by
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
   have hp3 := hc.p_ge
   have hr2' : sv c base s R2P = 2 ^ (64 * c.n) * 2 ^ (64 * c.n) % c.C.p := hr2
-  rw [WP.block_append_iff]
-  refine WP.mono (slMul_ok (MP'_n c) h7 hs hM (MP'_A c) (o := QXM) (a := E) (b := R2P) (by decide)
-    (by decide) (by decide) (by rw [hr2']; exact Nat.mod_lt _ (by omega_using [hp3]))) fun s₁ ⟨k₁, lt₁, e₁⟩ => ?_
   obtain hs₁ := k₁.scr hs
   obtain kP₁ := hM.keepA64 (j := MP) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
   obtain r2₁ : sv c base s₁ R2P = sv c base s R2P := sv_keep (MP'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
   obtain y₁ : sv c base s₁ QY = sv c base s QY := sv_keep (MP'_n c) rfl h7 hn k₁ (by decide) (by decide) (by decide)
-  refine WP.mono (slMul_ok (MP'_n c) h7 hs₁ kP₁ (MP'_A c) (o := QYM) (a := QY) (b := R2P) (by decide)
-    (by decide) (by decide) (by rw [r2₁, hr2']; exact Nat.mod_lt _ (by omega_using [hp3]))) fun s₂ ⟨k₂, lt₂, e₂⟩ => ?_
   obtain x₂ : sv c base s₂ QXM = sv c base s₁ QXM := sv_keep (MP'_n c) rfl h7 hn k₂ (by decide) (by decide) (by decide)
   refine ⟨k₂.scr hs₁, fun r hr => by rw [k₂.gpr r hr, k₁.gpr r hr], by rw [k₂.rd, k₁.rd],
     by rw [k₂.wr, k₁.wr], ?_, kP₁.keepA64 (j := MP) (by decide) rfl rfl rfl rfl h7 hn k₂ (by decide) (by decide),
@@ -112,48 +111,61 @@ theorem mont_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base si
 abbrev OnCurve (c : Cfg) (x y : Fe c.C) : Prop :=
   y * y - ((x * x * x + Fin.ofNat c.C.p c.C.a * x) + Fin.ofNat c.C.p c.C.b) = 0
 
-theorem curve_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
-    (hM : ModOkA c.MP' size c.C.p s.mem base) (hx : sv c base s QXM < c.C.p) (hy : sv c base s QYM < c.C.p)
-    (hap : sv c base s AP = c.mont c.C.a) (hbp : sv c base s BP = c.mont c.C.b) {P₀ : Prop} [Decidable P₀]
-    (hf : word s.mem base (c.sl FLAG) = mask P₀) :
-    WP isa (.block (fprog c.MP' (Impl.Ecdh.AArch64.Cfg.curveOps c) ++
-      Impl.Ecdh.AArch64.Cfg.checkZero c (c.sl W1))) s fun s' =>
-      Scr s' base size ∧ (∀ r, r ∉ clob c.n → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧
-      Unch base (slW c [W0, W1, W2, W3, TMP] ++ [(c.sl FLAG, 8)]) s.mem s'.mem ∧
-      word s'.mem base (c.sl FLAG) = mask (P₀ ∧ OnCurve c (toM c.C.p (2 ^ (64 * c.n)) (sv c base s QXM))
-        (toM c.C.p (2 ^ (64 * c.n)) (sv c base s QYM))) := by
-  have h0 := hc.n0
-  have h7 := hc.n10
-  have hn := hs.nowrap
-  obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
-  have hp3 := hc.p_ge
-  obtain hF : c.sl FLAG + 8 ≤ size := by have := sl_le c h7 (i := FLAG) (by decide); omega_using [h0, this]
-  obtain hL : Lay c.MP' size (· ∈ curveSl.map c.sl) := lay_map hc rfl rfl rfl (by decide)
-  obtain hAl : Aligned c.MP' (· ∈ curveSl.map c.sl) := ⟨fun x hx => by
+theorem curveLay (hc : BaseCfgOk c) : Lay c.MP' size (· ∈ curveSl.map c.sl) := lay_map hc rfl rfl rfl (by decide)
+
+theorem curveAl (hc : BaseCfgOk c) : Aligned c.MP' (· ∈ curveSl.map c.sl) := ⟨fun x hx => by
     obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx; exact sl_mod8 c i, MP'_A c,
     fun f m' h => (hc.call_p f m' h).2⟩
-  obtain hmont : ∀ x, c.mont x < c.C.p := fun x => Nat.mod_lt _ (by omega_using [hx])
-  obtain I : Inv c.MP' base size c.C.p (· ∈ curveSl.map c.sl) ([QXM, QYM, AP, BP].map c.sl)
+
+theorem curveOps_slots (c : Cfg) : ∀ op ∈ Impl.Ecdh.AArch64.Cfg.curveOps c, ∀ x ∈ op.out :: op.ins,
+    x ∈ curveSl.map c.sl := by
+  intro op hop x hx
+  rw [curveOps_eq] at hop
+  obtain ⟨op₀, h₀, rfl⟩ := List.mem_map.mp hop
+  obtain hx' : x ∈ (op₀.out :: op₀.ins).map c.sl := by
+    cases op₀ <;> simpa [FOp.rename, FOp.out, FOp.ins] using hx
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx'
+  exact List.mem_map_of_mem (curveN_slots op₀ h₀ i hi)
+
+/-- The curve's operations' reads, from `x` and `y` in Montgomery's form. -/
+theorem curve_inv {base : Addr} {s : State} (hs : Scr s base size)
+    (hM : ModOkA c.MP' size c.C.p s.mem base) (hx : sv c base s QXM < c.C.p) (hy : sv c base s QYM < c.C.p)
+    (hap : sv c base s AP = c.mont c.C.a) (hbp : sv c base s BP = c.mont c.C.b) :
+    Inv c.MP' base size c.C.p (· ∈ curveSl.map c.sl) ([QXM, QYM, AP, BP].map c.sl)
       (fun o => toM c.C.p (2 ^ (64 * c.n)) (wordsVal s.mem base o c.n)) s := by
-    refine ⟨hs, hM, fun x hx => ?_, fun x hx => ?_, fun _ _ => rfl⟩
-    · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
-      obtain sub : ∀ i ∈ [QXM, QYM, AP, BP], i ∈ curveSl := by decide
-      exact List.mem_map_of_mem (sub i hi)
-    · simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl | rfl | rfl
-      · exact hx
-      · exact hy
-      · show sv c base s AP < _; rw [hap]; exact hmont _
-      · show sv c base s BP < _; rw [hbp]; exact hmont _
-  rw [WP.block_append_iff]
-  refine WP.mono (fprog_ok hL hAl hpR (Impl.Ecdh.AArch64.Cfg.curveOps c) I (fun op hop x hx => ?_)
-    (by rw [curveOps_eq]; exact readsOk_rename c.sl curveN_reads)) fun s₃ ⟨PK, I₃⟩ => ?_
-  · rw [curveOps_eq] at hop
-    obtain ⟨op₀, h₀, rfl⟩ := List.mem_map.mp hop
-    obtain hx' : x ∈ (op₀.out :: op₀.ins).map c.sl := by
-      cases op₀ <;> simpa [FOp.rename, FOp.out, FOp.ins] using hx
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx'
-    exact List.mem_map_of_mem (curveN_slots op₀ h₀ i hi)
+  obtain hmont : ∀ x, c.mont x < c.C.p := fun x => Nat.mod_lt _ (by omega_using [hx])
+  refine ⟨hs, hM, fun x hx => ?_, fun x hx => ?_, fun _ _ => rfl⟩
+  · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+    obtain sub : ∀ i ∈ [QXM, QYM, AP, BP], i ∈ curveSl := by decide
+    exact List.mem_map_of_mem (sub i hi)
+  · simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl
+    · exact hx
+    · exact hy
+    · show sv c base s AP < _; rw [hap]; exact hmont _
+    · show sv c base s BP < _; rw [hbp]; exact hmont _
+
+/-- What the curve's operations leave. -/
+structure CurvePost (c : Cfg) (base : Addr) (s s' : State) : Prop where
+  gpr : ∀ r, r ∉ clob c.n → s'.gpr r = s.gpr r
+  rd : s'.rd = s.rd
+  wr : s'.wr = s.wr
+  unch : Unch base (slW c [W0, W1, W2, W3, TMP]) s.mem s'.mem
+  lt : sv c base s' W1 < c.C.p
+  val : toM c.C.p (2 ^ (64 * c.n)) (sv c base s' W1) =
+    toM c.C.p (2 ^ (64 * c.n)) (sv c base s QYM) * toM c.C.p (2 ^ (64 * c.n)) (sv c base s QYM) -
+      ((toM c.C.p (2 ^ (64 * c.n)) (sv c base s QXM) * toM c.C.p (2 ^ (64 * c.n)) (sv c base s QXM) *
+        toM c.C.p (2 ^ (64 * c.n)) (sv c base s QXM) + Fin.ofNat c.C.p c.C.a *
+        toM c.C.p (2 ^ (64 * c.n)) (sv c base s QXM)) + Fin.ofNat c.C.p c.C.b)
+
+theorem curve_post (hc : BaseCfgOk c) {base : Addr} {s s₃ : State}
+    (hap : sv c base s AP = c.mont c.C.a) (hbp : sv c base s BP = c.mont c.C.b)
+    (PK : ProgKeep c.MP' base ((Impl.Ecdh.AArch64.Cfg.curveOps c).map FOp.out) s s₃)
+    (I₃ : Inv c.MP' base size c.C.p (· ∈ curveSl.map c.sl)
+      (validAfter (Impl.Ecdh.AArch64.Cfg.curveOps c) ([QXM, QYM, AP, BP].map c.sl))
+      (runOps (Impl.Ecdh.AArch64.Cfg.curveOps c) fun o => toM c.C.p (2 ^ (64 * c.n)) (wordsVal s.mem base o c.n)) s₃) :
+    CurvePost c base s s₃ := by
+  have h0 := hc.n0
   obtain hW1 : c.sl W1 ∈ validAfter (Impl.Ecdh.AArch64.Cfg.curveOps c) ([QXM, QYM, AP, BP].map c.sl) :=
     (mem_validAfter _ _).mpr (Or.inr (by simp [Impl.Ecdh.AArch64.Cfg.curveOps, FOp.out]))
   obtain v₃ : toM c.C.p (2 ^ (64 * c.n)) (wordsVal s₃.mem base (c.sl W1) c.n) = _ := I₃.val _ hW1
@@ -168,20 +180,34 @@ theorem curve_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base s
     rcases hw with ⟨op, ⟨op₀, h₀, rfl⟩, rfl⟩ | rfl
     · exact List.mem_map.mpr ⟨op₀.out, curveN_out op₀ h₀, by rw [Function.comp_apply, FOp.out_rename]; rfl⟩
     · exact List.mem_map_of_mem (by decide)
-  obtain hs₃ := PK.scr hs
+  refine ⟨PK.gpr, PK.rd, PK.wr, U₃, lt₃, v₃.trans ?_⟩
+  show _ * _ - ((_ * _ * _ + toM _ _ (sv c base s AP) * _) + toM _ _ (sv c base s BP)) = _
+  rw [hap, hbp, toM_cmont hc, toM_cmont hc]
+
+/-- The check of the equation. -/
+theorem curve_ok (hc : BaseCfgOk c) {base : Addr} {s s₃ : State} (hs₃ : Scr s₃ base size)
+    (C : CurvePost c base s s₃) {P₀ : Prop} [Decidable P₀] (hf : word s.mem base (c.sl FLAG) = mask P₀) :
+    WP isa (.block (Impl.Ecdh.AArch64.Cfg.checkZero c (c.sl W1))) s₃ fun s' =>
+      Scr s' base size ∧ (∀ r, r ∉ clob c.n → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧
+      Unch base (slW c [W0, W1, W2, W3, TMP] ++ [(c.sl FLAG, 8)]) s.mem s'.mem ∧
+      word s'.mem base (c.sl FLAG) = mask (P₀ ∧ OnCurve c (toM c.C.p (2 ^ (64 * c.n)) (sv c base s QXM))
+        (toM c.C.p (2 ^ (64 * c.n)) (sv c base s QYM))) := by
+  have h0 := hc.n0
+  have h7 := hc.n10
+  have hn := hs₃.nowrap
+  obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
+  obtain hF : c.sl FLAG + 8 ≤ size := by have := sl_le c h7 (i := FLAG) (by decide); omega_using [h0, this]
   refine WP.mono (checkZero_ok c hs₃ h0 (sl_le c h7 (i := W1) (by decide)) hF (sl_mod8 c _)
     (sl_mod8 c FLAG)) fun s₄ ⟨f₄, k₄, O₄⟩ => ?_
-  refine ⟨hs₃.of_keepRegs k₄ (by decide), fun r hr => ?_, by rw [k₄.rd, PK.rd], by rw [k₄.wr, PK.wr],
-    U₃.trans O₄.unch, ?_⟩
+  refine ⟨hs₃.of_keepRegs k₄ (by decide), fun r hr => ?_, by rw [k₄.rd, C.rd], by rw [k₄.wr, C.wr],
+    C.unch.trans O₄.unch, ?_⟩
   · rw [k₄.gpr r (fun h => hr (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-      rcases h with rfl | rfl | rfl | rfl | rfl <;> simp [clob])), PK.gpr r hr]
+      rcases h with rfl | rfl | rfl | rfl | rfl <;> simp [clob])), C.gpr r hr]
   · have hz : wordsVal s₃.mem base (c.sl W1) c.n = 0 ↔
         OnCurve c (toM c.C.p (2 ^ (64 * c.n)) (sv c base s QXM)) (toM c.C.p (2 ^ (64 * c.n)) (sv c base s QYM)) := by
-      rw [← toM_eq_zero_iff hpR lt₃, v₃]
-      show _ * _ - ((_ * _ * _ + toM _ _ (sv c base s AP) * _) + toM _ _ (sv c base s BP)) = 0 ↔ _
-      rw [hap, hbp, toM_cmont hc, toM_cmont hc]
-    rw [f₄, flag_unch U₃ h7 h0 hn (by decide), hf, mask_and]
+      rw [← toM_eq_zero_iff hpR C.lt, C.val]
+    rw [f₄, flag_unch C.unch h7 h0 hn (by decide), hf, mask_and]
     simp only [mask, hz]
 
 /-! ## The point for the window method -/
@@ -237,20 +263,60 @@ theorem select_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base 
 
 /-! ## The whole validation -/
 
-theorem onCurve_wp (c : Cfg) {s : State} {Q : State → Prop} :
-    WP isa (Impl.Ecdh.AArch64.Cfg.onCurve c) s Q ↔
-      WP isa (.block ((Impl.Mont.AArch64.mul c.MP' (c.sl QXM) (c.sl E) (c.sl R2P) ++
-        Impl.Mont.AArch64.mul c.MP' (c.sl QYM) (c.sl QY) (c.sl R2P)) ++
-        ((fprog c.MP' (Impl.Ecdh.AArch64.Cfg.curveOps c) ++ Impl.Ecdh.AArch64.Cfg.checkZero c (c.sl W1)) ++
-          Impl.Ecdh.AArch64.Cfg.select c))) s Q := by
-  rw [Impl.Ecdh.AArch64.Cfg.onCurve, blocks_wp]
-  simp only [List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil, fprog,
-    List.flatMap_def, List.append_assoc]
-
 /-- The peer's point is valid as the code checks it: `P₀` (its first byte
 and the range of its coordinates) and the curve's equation. -/
 abbrev PeerOk (c : Cfg) (base : Addr) (s : State) (P₀ : Prop) : Prop :=
   P₀ ∧ OnCurve c (Fin.ofNat c.C.p (sv c base s E)) (Fin.ofNat c.C.p (sv c base s QY))
+
+/-- `x` and `y` into Montgomery's form, and the curve's operations. -/
+theorem checkProg_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
+    {g : Reg → BitVec 64} (F : Fixed c base g s.mem) (hr2 : sv c base s R2P = c.R * c.R % c.C.p)
+    (hbp : sv c base s BP = c.mont c.C.b) :
+    WP isa (Impl.Ecdh.AArch64.Cfg.checkProg c) s fun s₃ => ∃ s₂, MontPost c base s s₂ ∧ CurvePost c base s₂ s₃ := by
+  have h0 := hc.n0
+  have h7 := hc.n10
+  have hn := hs.nowrap
+  have hp3 := hc.p_ge
+  have hr2lt : sv c base s R2P < c.C.p := by rw [hr2]; exact Nat.mod_lt _ (by omega_using [hp3])
+  have hM := modP_of hc F.mp
+  have hbp₂ : ∀ {s₂ : State}, MontPost c base s s₂ → sv c base s₂ BP = c.mont c.C.b := fun Mp =>
+    (sv_unch Mp.unch h7 hn (i := BP) (by decide) (apart_slW (by decide))).trans hbp
+  have F₂ : ∀ {s₂ : State}, MontPost c base s s₂ → Fixed c base g s₂.mem := fun Mp =>
+    F.unch h7 hn (fixedOk_slW (l := [QXM, QYM, TMP]) (by decide)) Mp.unch
+  have hR : readsOk (Impl.Ecdh.AArch64.Cfg.curveOps c) ([QXM, QYM, AP, BP].map c.sl) = true := by
+    rw [curveOps_eq]; exact readsOk_rename c.sl curveN_reads
+  unfold Impl.Ecdh.AArch64.Cfg.checkProg
+  split
+  · refine WP.seq (WP.mono (slMulP_ok hc hs hM (o := QXM) (a := E) (b := R2P) (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) hr2lt) fun s₁ ⟨k₁, lt₁, e₁⟩ => ?_)
+    refine WP.seq (WP.mono (slMulP_ok hc (k₁.scr hs)
+      (hM.keepA64 (j := MP) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)) (o := QYM) (a := QY)
+      (b := R2P) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (lt_of_eq_of_lt (sv_keep (MP'_n c) rfl h7 hn k₁ (i := R2P) (by decide) (by decide) (by decide)) hr2lt))
+      fun s₂ ⟨k₂, lt₂, e₂⟩ => ?_)
+    have Mp := mont_post hc hs hM hr2 k₁ lt₁ e₁ k₂ lt₂ e₂
+    refine WP.mono (progs_ok (Ok := fun op => Low c.MP' (op.out :: op.ins))
+      (fun _ {_ _ _} hLow hI hS hR => opProg_ok (curveLay hc) (curveAl hc) (unitMod_pow_two hc.p_odd (64 * c.n)) hI hS hLow hR)
+      (Impl.Ecdh.AArch64.Cfg.curveOps c) (curve_inv Mp.scr Mp.mod Mp.x_lt Mp.y_lt (F₂ Mp).ap (hbp₂ Mp))
+      (curveOps_slots c) (fun op hop => Low.of_call fun _ _ _ x hx => by
+        obtain ⟨i, hi, rfl⟩ := List.mem_map.mp (curveOps_slots c op hop x hx)
+        have key : ∀ i ∈ curveSl, i < 45 ∧ i ≠ TMP := by decide
+        exact sl_own c h7 (key i hi).1 (key i hi).2) hR)
+      fun s₃ ⟨PK, I₃⟩ => ⟨s₂, Mp, curve_post hc (F₂ Mp).ap (hbp₂ Mp) PK I₃⟩
+  · refine fprogOnceL_conv (K := fun s₃ => ∃ s₂, MontPost c base s s₂ ∧ CurvePost c base s₂ s₃)
+      (curveLay hc) (curveAl hc) (unitMod_pow_two hc.p_odd (64 * c.n)) hs hM (fun x hx => ?_)
+      (fun t z hm' hg hr hw ⟨s₂, Mp, Cp⟩ => ⟨s₂, Mp, ⟨fun r h => (hg r h).trans (Cp.gpr r h), hr.trans Cp.rd,
+        hw.trans Cp.wr, hm' ▸ Cp.unch, by show wordsVal z.mem _ _ _ < _; rw [hm']; exact Cp.lt,
+        by show toM _ _ (wordsVal z.mem _ _ _) = _; rw [hm']; exact Cp.val⟩⟩)
+      hr2lt (fun s₁ k₁ => ⟨hM.keepA64 (j := MP) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide),
+        lt_of_eq_of_lt (sv_keep (MP'_n c) rfl h7 hn k₁ (i := R2P) (by decide) (by decide) (by decide)) hr2lt⟩)
+      (fun s₁ s₂ k₁ lt₁ e₁ k₂ lt₂ e₂ => ?_)
+    · have key : ∀ i ∈ [QXM, E, R2P, QYM, QY, R2P], i < 45 := by decide
+      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp (show x ∈ [QXM, E, R2P, QYM, QY, R2P].map c.sl from hx)
+      exact ⟨sl_le c h7 (key i hi), sl_mod8 c i⟩
+    · have Mp := mont_post hc hs hM hr2 k₁ lt₁ e₁ k₂ lt₂ e₂
+      exact ⟨_, _, curve_inv Mp.scr Mp.mod Mp.x_lt Mp.y_lt (F₂ Mp).ap (hbp₂ Mp), curveOps_slots c, hR,
+        fun s₃ k i => ⟨s₂, Mp, curve_post hc (F₂ Mp).ap (hbp₂ Mp) k i⟩⟩
 
 theorem onCurve_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
     {g : Reg → BitVec 64} (F : Fixed c base g s.mem) (hr2 : sv c base s R2P = c.R * c.R % c.C.p)
@@ -270,15 +336,12 @@ theorem onCurve_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base
   have hn := hs.nowrap
   have hp3 := hc.p_ge
   obtain hmont : ∀ x, c.mont x < c.C.p := fun x => Nat.mod_lt _ (by omega_using [hp3])
-  rw [onCurve_wp, WP.block_append_iff]
-  refine WP.mono (mont_ok hc hs (modP_of hc F.mp) hr2) fun s₂ Mp => ?_
+  refine WP.seq (WP.mono (checkProg_ok hc hs F hr2 hbp) fun s₃ ⟨s₂, Mp, Cp⟩ => ?_)
   obtain F₂ := F.unch h7 hn (fixedOk_slW (l := [QXM, QYM, TMP]) (by decide)) Mp.unch
-  obtain e₂ : ∀ {i}, i < 45 → i ∉ [QXM, QYM, TMP] → sv c base s₂ i = sv c base s i := fun hi hl =>
-    sv_unch Mp.unch h7 hn hi (apart_slW hl)
+  have hs₃ : Scr s₃ base size := ⟨(Cp.gpr _ (x0_not_clob' _)).trans Mp.scr.x0, Cp.wr ▸ Mp.scr.wr, hn, hs.enc⟩
   rw [WP.block_append_iff]
-  refine WP.mono (curve_ok hc Mp.scr Mp.mod Mp.x_lt Mp.y_lt F₂.ap (P₀ := P₀)
-    (by rw [e₂ (i := BP) (by decide) (by decide)]; exact hbp)
-    (by rw [flag_unch Mp.unch h7 h0 hn (by decide)]; exact hf)) fun s₄ ⟨hs₄, g₄, rd₄, wr₄, U₄, f₄⟩ => ?_
+  refine WP.mono (curve_ok hc hs₃ Cp (P₀ := P₀) (by rw [flag_unch Mp.unch h7 h0 hn (by decide)]; exact hf))
+    fun s₄ ⟨hs₄, g₄, rd₄, wr₄, U₄, f₄⟩ => ?_
   rw [Mp.x, Mp.y] at f₄
   obtain F₄ := F₂.unch h7 hn ((fixedOk_slW (l := [W0, W1, W2, W3, TMP]) (by decide)).append fixedOk_flag) U₄
   refine WP.mono (select_ok hc hs₄ f₄) fun s₆ ⟨hs₆, k₆, U₆, px, py⟩ => ?_
@@ -470,7 +533,7 @@ theorem crestores_ok : ∀ (rs : List Reg) (k : Nat) {s : State}, k + rs.length 
 
 /-- A program that writes none of a vector register keeps it. -/
 theorem WP.keepV {p : Prog isa} {s : State} {Q : State → Prop} {r : VReg}
-    (hc : ∀ i ∈ instrs p, vdstOf i ≠ some r) (h : WP isa p s Q) : WP isa p s fun s' => Q s' ∧ s'.v r = s.v r := by
+    (hc : ∀ i ∈ instrs p, vclobbers i r = false) (h : WP isa p s Q) : WP isa p s fun s' => Q s' ∧ s'.v r = s.v r := by
   obtain ⟨t, s', he, hq⟩ := h
   exact ⟨t, s', he, hq, Exec.vec hc he⟩
 
@@ -498,10 +561,14 @@ theorem checkFn_ok (hc : BaseCfgOk c) (hck : Impl.Ecdh.AArch64.Cfg.checkCurve c 
   obtain ⟨-, hv, -⟩ := hc.check_fn hck
   obtain hlen := checkKept_len c
   obtain hnv : ∀ j < 6, ∀ i ∈ instrs (Impl.Ecdh.AArch64.Cfg.checkBody c),
-      vdstOf i ≠ some (Impl.Ecdh.AArch64.Cfg.checkLane j).1 := by
-    intro j hj i hi e
+      vclobbers i (Impl.Ecdh.AArch64.Cfg.checkLane j).1 = false := by
+    intro j hj i hi
     have := List.all_eq_true.mp ((Code.allInstrs_eq _ _) ▸ hv) i hi
-    rcases checkLane_v j hj with h | h | h <;> rw [e, h] at this <;> simp at this
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
+    rcases checkLane_v j hj with h | h | h <;> rw [h]
+    · exact this.1.1
+    · exact this.1.2
+    · exact this.2
   rw [Impl.Ecdh.AArch64.Cfg.checkFn]
   refine WP.seq (WP.mono (csaves_ok (Impl.Ecdh.AArch64.Cfg.checkKept c) 0 (s := s) (by omega_using [hlen]))
     fun s₁ ⟨K₁, L₁, _⟩ => ?_)
@@ -564,10 +631,11 @@ theorem chkCall_ok (hc : BaseCfgOk c) (hck : Impl.Ecdh.AArch64.Cfg.checkCurve c 
       .seq (.call name (Impl.Ecdh.AArch64.Cfg.checkFn c)) (.block [.umov .x .x30 .v28 0])) s fun s' =>
       (∀ r, r ∉ clob c.n → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧ R s.mem s'.mem := by
   obtain ⟨hv, -, hnf⟩ := hc.check_fn hck
-  obtain hv28 : ∀ i ∈ instrs (Impl.Ecdh.AArch64.Cfg.checkFn c), vdstOf i ≠ some .v28 := by
-    intro i hi e
+  obtain hv28 : ∀ i ∈ instrs (Impl.Ecdh.AArch64.Cfg.checkFn c), vclobbers i .v28 = false := by
+    intro i hi
     have := List.all_eq_true.mp ((Code.allInstrs_eq _ _) ▸ hv) i hi
-    rw [e] at this; simp at this
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
+    exact this.1
   obtain hkv : (Impl.Ecdh.AArch64.Cfg.checkFn c).allInstrs keepsV = true := by
     rw [Code.allInstrs_eq]
     exact List.all_eq_true.mpr fun i hi => by

@@ -8,7 +8,7 @@ open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init
 open Rind.X86_64.AesGcmAvx512
 open rind.vale
 open rind.simd
-open rind.x86_64.aesgcmavx2asm (roundAddr readW_writeW_apart inRegions_wr loop_run)
+open rind.x86_64.aesgcmavx2asm (roundAddr inRegions_wr)
 
 /-!
 # A full AVX-512 tail vector
@@ -21,7 +21,7 @@ the first vector carrying the GHASH accumulator in.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- A register's 512 bits are its four lanes. -/
 theorem zmm_ofLanes (g : G) (r : XReg) : g.zmm r = ofLanes128 (g.zlane r) := by

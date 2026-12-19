@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.P256Ecdsa
-public import Rind.X86_64.Pbkdf2
+public import Rind.X86_64.Hmac
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
@@ -14,7 +14,7 @@ section
 variable {H C S : Type} {inst : high.hash.Hash H C S} {hash : List Byte → List Byte}
   {B L : Nat} {Abs : List U8 → S → Prop} {Ctx : List U8 → C → Prop}
   (hs : HashSpec inst hash B L maxInput Abs Ctx)
-  (keyed : ∀ key : Slice U8, key.length ≤ maxInput →
+  (keyed : ∀ key : Slice U8, key.length ≤ maxInput → /- armv7: key.length < 2 ^ 32 → -/
     high.hmac.HmacKey.with_key inst key ⦃ k => HmacKeyed Abs hash B (bv key.val) k ⦄)
 
 private theorem asRef (s : Slice U8) :
@@ -31,25 +31,26 @@ private theorem round_length (st : State H C S) (sep : U8) (a b c : Slice U8)
   have hl' : a.val.length + b.val.length + c.val.length ≤ 148 := hl
   unfold State.round
   step with digest_as_ref_spec st.k as ⟨s, hsl, _⟩
-  step with keyed s (by omega) as ⟨k, hkey⟩
+  step with keyed s (by omega) /- armv7: (by omega) -/ as ⟨k, hkey⟩
   step with hmac_start_spec hs _ k hkey as ⟨ctx, hctx⟩
   step with digest_as_ref_spec st.v as ⟨v, hvl, _⟩
   have hv' : v.val.length ≤ 64 := hvl.trans_le hv
   step with hmac_update_spec hs _ [] _ ctx hctx v v (asRef v)
-    (by simp [Slice.length]; omega) as ⟨ctx1, h1⟩
+    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx1, h1⟩
   step with hmac_update_spec hs _ ([] ++ v.val) (Array.Insts.CoreConvertAsRefSlice U8 1#usize) ctx1 h1
     (Array.make 1#usize [sep]) (Slice.from [sep] (by scalar_tac)) rfl
-    (by simp [Slice.length]; omega) as ⟨ctx2, h2⟩
+    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]) -/ as ⟨ctx2, h2⟩
   step with hmac_update_spec hs _ _ _ ctx2 h2 a a (asRef a)
-    (by simp [Slice.length]; omega) as ⟨ctx3, h3⟩
+    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx3, h3⟩
   step with hmac_update_spec hs _ _ _ ctx3 h3 b b (asRef b)
-    (by simp [Slice.length]; omega) as ⟨ctx4, h4⟩
+    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx4, h4⟩
   step with hmac_update_spec hs _ _ _ ctx4 h4 c c (asRef c)
-    (by simp [Slice.length]; omega) as ⟨ctx5, h5⟩
+    (by simp [Slice.length]; omega) /- armv7: (by simp [Slice.length]; omega) -/ as ⟨ctx5, h5⟩
   step with hmac_finish_spec hs _ _ ctx5 h5 (by simp; omega) as ⟨d, _, _⟩
   step with digest_as_ref_spec d as ⟨s2, hs2, _⟩
-  step with keyed s2 (by have := outLen_le d.algorithm; omega) as ⟨k1, hk1⟩
-  step with hmac_sign_spec hs _ k1 hk1 v (by omega) as ⟨d1, hd1, _⟩
+  step with keyed s2 (by have := outLen_le d.algorithm; omega)
+    /- armv7: (by have := outLen_le d.algorithm; omega) -/ as ⟨k1, hk1⟩
+  step with hmac_sign_spec hs _ k1 hk1 v (by omega) /- armv7: (by omega) -/ as ⟨d1, hd1, _⟩
   exact hd1
 
 include hs in
@@ -70,7 +71,7 @@ private theorem fill_loop_length (hL : 0 < L) (out : Slice U8) (d : high.digest.
     split
     · rename_i hi
       step with digest_as_ref_spec v as ⟨s, hsl, _⟩
-      step with hmac_sign_spec hs _ key hk s (by omega) as ⟨d', hd', _⟩
+      step with hmac_sign_spec hs _ key hk s (by omega) /- armv7: (by omega) -/ as ⟨d', hd', _⟩
       step as ⟨left, hl⟩
       have ht : (if left < hashlen then ok left else ok hashlen) ⦃ take =>
           0 < take.val ∧ take.val ≤ L ∧ i.val + take.val ≤ buf.length ⦄ := by
@@ -100,7 +101,7 @@ theorem drbg_spec (hL : 0 < L) (zero : ∃ d, inst.zeroed_output = ok d)
     unfold Rfc6979.new State.instantiate State.update
     obtain ⟨k, hk⟩ := zero
     rw [hk, bind_ok]
-    step with kdf.digest_as_mut_spec k as ⟨pair, _, _, _⟩
+    step with digest_as_mut_spec k as ⟨pair, _, _, _⟩
     obtain ⟨s, back⟩ := pair
     step with core.slice.Slice.fill.spec core.clone.CloneU8 s 1#u8 (by simp [WP.spec_ok]) as ⟨s1, _, _⟩
     step with round_length hs keyed _ 0#u8 a b c hl as ⟨st, _⟩
@@ -115,7 +116,8 @@ theorem drbg_spec (hL : 0 < L) (zero : ∃ d, inst.zeroed_output = ok d)
       · exact (WP.spec_ok _).mpr hg
     intro st hv
     step with digest_as_ref_spec st.k as ⟨s, hsl, _⟩
-    step with keyed s (by rw [hsl]; exact (outLen_le _).trans (by unfold maxInput; scalar_tac)) as ⟨key, hk⟩
+    step with keyed s (by rw [hsl]; exact (outLen_le _).trans (by unfold maxInput; scalar_tac))
+      /- armv7: (by have := outLen_le st.k.algorithm; omega) -/ as ⟨key, hk⟩
     step with digest_as_ref_spec st.v as ⟨v, hvl, _⟩
     step with fill_loop_length hs hL _ st.v hv key _ hk v.len (by rw [Slice.len_val, hvl, hv])
       as ⟨buf, d, _, hd⟩

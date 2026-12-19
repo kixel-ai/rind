@@ -1,5 +1,6 @@
 module
 public import Rind.Armv7.Blockwise
+public import Rind.Armv7.Generated.HolLight
 public import Rind.S2nSha256
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -17,7 +18,7 @@ routine where it has NEON, else the integer one.
 s2n-bignum's FIPS 180-4 block function. `admin/prove hol-light armv7` checks
 the theorems against the bytes in rind's release build.
 
-The restatements trust that each wrapper passes the state, data, and block
+The generated axioms check that each wrapper passes the state, data, and block
 count in the theorem's registers. The mutable state and message slice
 borrow live Rust objects, which do not wrap or overlap the code or each
 other, and the state, a `[u32; 8]`, is 4-byte aligned. A slice spans at most
@@ -37,33 +38,42 @@ namespace rind.armv7
 /-- The crypto-extension subroutine adds at least one whole block, reading
 message words big-endian and state words little-endian. -/
 @[step]
-axiom sha256_block_data_order_hw_spec (token : low.arm.cpu.HaveCryptoExt)
+theorem sha256_block_data_order_hw_spec (token : low.arm.cpu.HaveCryptoExt)
     (state : Std.Array U32 8#usize) (blocks : Slice U8)
     (hm : blocks.length % 64 = 0) (hn : blocks.length ≠ 0) (hlen : blocks.length < 2 ^ 32) :
     low.arm.sha_armv4.sha256_compress_hw token state blocks ⦃ r =>
       words r.val = s2n.hashBlocks
         (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
-        (words state.val) (blocks.length / 64) ⦄
+        (words state.val) (blocks.length / 64) ⦄ := by
+  apply WP.spec_mono (sha256_block_data_order_hw_spec_generated token state blocks hm hn hlen)
+  intro r hr
+  exact hr (s2n.length_hashBlocks _ _ (by simp) _)
 
 /-- The NEON subroutine, as the crypto extension's. -/
 @[step]
-axiom sha256_block_data_order_neon_spec (token : low.arm.cpu.HaveNeon)
+theorem sha256_block_data_order_neon_spec (token : low.arm.cpu.HaveNeon)
     (state : Std.Array U32 8#usize) (blocks : Slice U8)
     (hm : blocks.length % 64 = 0) (hn : blocks.length ≠ 0) (hlen : blocks.length < 2 ^ 32) :
     low.arm.sha_armv4.sha256_compress_neon token state blocks ⦃ r =>
       words r.val = s2n.hashBlocks
         (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
-        (words state.val) (blocks.length / 64) ⦄
+        (words state.val) (blocks.length / 64) ⦄ := by
+  apply WP.spec_mono (sha256_block_data_order_neon_spec_generated token state blocks hm hn hlen)
+  intro r hr
+  exact hr (s2n.length_hashBlocks _ _ (by simp) _)
 
 /-- The integer subroutine, as the crypto extension's. -/
 @[step]
-axiom sha256_block_data_order_nohw_spec
+theorem sha256_block_data_order_nohw_spec
     (state : Std.Array U32 8#usize) (blocks : Slice U8)
     (hm : blocks.length % 64 = 0) (hn : blocks.length ≠ 0) (hlen : blocks.length < 2 ^ 32) :
     low.arm.sha_armv4.sha256_compress_nohw state blocks ⦃ r =>
       words r.val = s2n.hashBlocks
         (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
-        (words state.val) (blocks.length / 64) ⦄
+        (words state.val) (blocks.length / 64) ⦄ := by
+  apply WP.spec_mono (sha256_block_data_order_nohw_spec_generated state blocks hm hn hlen)
+  intro r hr
+  exact hr (s2n.length_hashBlocks _ _ (by simp) _)
 
 /-- The SHA-256 dispatch compresses the blocks on every CPU, whichever
 routine its checks pick. -/

@@ -48,16 +48,6 @@ files = [
 ]
 
 [[source]]
-license = "Apache-2.0 OR ISC"
-copyright = [
-  "Copyright (c) The mldsa-native project authors",
-  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
-]
-files = [
-  "proofs/hol-light/common/mldsa_pointwise_acc.ml",
-]
-
-[[source]]
 # arm/aws_lc/aesv8-armx.s, generated from aesv8-armx.pl.
 license = "Apache-2.0"
 copyright = ["Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved."]
@@ -132,15 +122,6 @@ files = [
 ]
 
 [[source]]
-license = "Apache-2.0 OR ISC"
-copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
-files = [
-  "proofs/hol-light/x86_64/mldsa_pointwise.ml",
-  "proofs/hol-light/x86_64/mldsa_pointwise_acc_l[457].ml",
-  "proofs/hol-light/x86_64/mldsa_pointwise_acc_lib.ml",
-]
-
-[[source]]
 license = "Apache-2.0"
 copyright = ["Copyright 2005-2026 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
@@ -154,7 +135,11 @@ files = [
 [[source]]
 license = "MIT OR Apache-2.0 OR BSD-1-Clause"
 copyright = ["Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file)."]
-files = ["proofs/Rind/Armv7/Nist/Fiat.lean", "proofs/Rind/Armv7/Nist/P384/Fiat.lean"]
+files = [
+  "proofs/Rind/Armv7/Nist/Fiat.lean",
+  "proofs/Rind/Armv7/Nist/P384/Fiat.lean",
+  "proofs/Rind/Armv7/Nist/P521/Fiat.lean",
+]
 
 [[source]]
 license = "Apache-2.0"
@@ -232,6 +217,7 @@ files = [
 license = "Apache-2.0 OR BSD-3-Clause"
 copyright = ["Copyright (c) Individual contributors."]
 files = [
+  "proofs/Rind/MlDsaSpec.lean",
   "proofs/verified-garbage/RindIsa/X86_64/AesCbcVaes.lean",
   "rind/src/low/x86_64/aes_cbc_vaes.s",
 ]
@@ -526,6 +512,11 @@ license = "Apache-2.0 OR ISC OR MIT-0"
 copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
 files = [
   "rind/src/low/x86_64/sha3_keccak4_f1600_alt.rs",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumCmpLt.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumEq.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumModAdd.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumModSub.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumMux.lean",
   "proofs/verified-garbage/RindIsa/AArch64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/S2nKeccak4.lean",
 ]
@@ -560,6 +551,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/AArch64/BnMulMont.lean",
   "proofs/verified-garbage/RindIsa/AArch64/Vpaes.lean",
   "rind/src/low/aarch64/aws_lc/bn_mul_mont.*.s",
   "rind/src/low/aarch64/aws_lc/vpaes-armv8.vpaes_consts.rs",
@@ -746,6 +738,7 @@ copyright = [
   "Copyright 2020-2021 The OpenSSL Project Authors. All Rights Reserved.",
 ]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/RsazGatherX2.lean",
   "rind/src/low/x86_64/aws_lc/extract_multiplier_2x30_win5.*.s",
   "rind/src/low/x86_64/aws_lc/extract_multiplier_2x40_win5.*.s",
   "rind/src/low/x86_64/aws_lc/rsaz-3k-avx512.mask52x4.rs",

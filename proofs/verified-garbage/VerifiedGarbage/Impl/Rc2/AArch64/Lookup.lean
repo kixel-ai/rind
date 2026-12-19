@@ -7,8 +7,8 @@ public import VerifiedGarbage.Impl.Tbl.AArch64
 
 Both lookups select from a table in the table registers with `tbl`
 (`Impl/Tbl/AArch64.lean`), so that no secret is ever an address or a branch
-condition: PITABLE is built from immediates in `v16`–`v31` at each lookup,
-and a schedule word is read from the 128-byte schedule at `x0` into
+condition: PITABLE is built from immediates in `v16`–`v31`, once per key
+expansion, and a schedule word is read from the 128-byte schedule at `x0` into
 `v16`–`v23`. Only caller-saved vector registers are written (`v0`–`v5`,
 `v16`–`v31`).
 -/
@@ -36,15 +36,17 @@ def quarters (full : Bool) : List Instr :=
      .vop (.logic .eor .v3 .v1 .v5)]
   else []
 
-/-- PITABLE of the low byte of `x8`, returned in `x8`. -/
+/-- PITABLE into `v16`–`v31`. -/
+def loadPi : List Instr := loadTable (fun k => Spec.Rc2.piTable.getD k 0)
+
+/-- PITABLE (in `v16`–`v31`) of the low byte of `x8`, returned in `x8`. -/
 def piLookup : List Instr :=
-  loadTable (fun k => Spec.Rc2.piTable.getD k 0) ++ ([.vop (.dup .b16 .v0 .x8)] : List Instr) ++ quarters true ++
-    select true ++
+  ([.vop (.dup .b16 .v0 .x8)] : List Instr) ++ quarters true ++ select true ++
     ([.umov .w .x8 .v0 0] : List Instr) ++ mask .x8 8
 
-/-- Load schedule word `i` at `x0` into `x4`, using byte accesses. -/
+/-- Load the word `i` words from `x10` into `x4`, using byte accesses. -/
 def loadKey (i : Nat) : List Instr :=
-  [.ldrb .x4 .x0 (2 * i), .ldrb .x5 .x0 (2 * i + 1),
+  [.ldrb .x4 .x10 (2 * i), .ldrb .x5 .x10 (2 * i + 1),
    .ror .x .x5 .x5 56, .logic .orr .x .x4 .x4 .x5]
 
 /-- The schedule at `x0` into `v16`–`v23`. -/

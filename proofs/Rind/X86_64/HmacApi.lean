@@ -277,17 +277,29 @@ theorem stream_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List
       fun _ h => ⟨h.1, h.2.1, rfl, h.2.2⟩
 -- END other hashes
 
-/-- `Context::sign` is HMAC of what the context was given, and leaves the
-context under the same key with an empty message. -/
+/-- `Context::sign` returns HMAC of the entire message. -/
 theorem context_sign_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
     (p : List U8) (s : high.hmac.Context) (hs : StreamOf a key p s)
     (hm : hmacBlock a + p.length ≤ maxInput) :
-    high.hmac.Context.sign s ⦃ r =>
+    high.hmac.Context.sign s ⦃ d =>
+      outLen d.algorithm = tagLen a ∧ digestBytes d = hmacOf a key (bv p) ⦄ := by
+  have := stream_finish_spec a hr key p s hs hm
+  obtain ⟨⟨e, he⟩, -⟩ := hr
+  unfold high.hmac.Context.sign
+  rw [he, bind_ok]
+  exact this
+
+/-- `Context::sign_reset` is HMAC of what the context was given, and leaves the
+context under the same key with an empty message. -/
+theorem context_sign_reset_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (key : List Byte)
+    (p : List U8) (s : high.hmac.Context) (hs : StreamOf a key p s)
+    (hm : hmacBlock a + p.length ≤ maxInput) :
+    high.hmac.Context.sign_reset s ⦃ r =>
       outLen r.1.algorithm = tagLen a ∧ digestBytes r.1 = hmacOf a key (bv p) ∧
         StreamOf a key [] r.2 ⦄ := by
   have := stream_sign_spec a hr key p s hs hm
   obtain ⟨⟨e, he⟩, -⟩ := hr
-  unfold high.hmac.Context.sign
+  unfold high.hmac.Context.sign_reset
   rw [he, bind_ok]
   exact this
 

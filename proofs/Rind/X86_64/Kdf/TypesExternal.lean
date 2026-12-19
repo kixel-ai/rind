@@ -13,7 +13,7 @@ define them, in the namespace above its own. -/
 
 namespace rind.x86_64.kdf
 
--- BEGIN symmetric (x86_64 and aarch64 split symmetric ciphers into their own family)
+-- BEGIN symmetric (x86_64 and aarch64 share the Symmetric dispatch family)
 abbrev aead.quic.Algorithm := rind.x86_64.symmetric.aead.quic.Algorithm
 abbrev aead.quic.HeaderProtectionKey := rind.x86_64.symmetric.aead.quic.HeaderProtectionKey
 abbrev aead.Algorithm := rind.x86_64.symmetric.aead.Algorithm

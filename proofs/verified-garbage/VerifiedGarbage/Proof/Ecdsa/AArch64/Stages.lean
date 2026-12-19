@@ -59,7 +59,7 @@ structure St₁ (c : Cfg) (hs : Option Nat) (s₀ : State) (base : Addr) (s : St
 theorem stage₁ (hc : BaseCfgOk c) {hs : Option Nat} (hhs : ShiftOk hs) {s₀ : State} (hp : SetupPre c s₀)
     {rest : Prog isa} {Q : State → Prop}
     (h : ∀ s, St₁ c hs s₀ (s₀.gpr .x4) s → WP isa rest s Q) :
-    WP isa (.seq (.block (c.setupWith hs)) (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) rest)) s₀ Q := by
+    WP isa (.seq (c.setupP hs) (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) rest)) s₀ Q := by
   have h0 := hc.n0
   have h7 := hc.n10
   refine WP.seq (WP.mono_syms (setup_ok hc hhs hp) fun s₁ P sy₁ => ?_)

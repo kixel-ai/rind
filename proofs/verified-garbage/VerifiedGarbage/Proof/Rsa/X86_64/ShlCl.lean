@@ -141,8 +141,8 @@ theorem shlCl_ok {s : State} {B : Addr} {Z N eo eA c : Nat} (hc : c < 64) (hs : 
       word t.mem B eo = word s.mem B eo ∧
       Outside B (eo + 8) (8 * (N - 1)) s.mem t.mem ∧ Keep [.rax, .rdx, .r14] s t := by
   have hn := hs.nowrap
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 1 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      ShlClInv s B Z eo eA c 1 t := fun t h14 hm k _ => by
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 1 → t.mem = s.mem → Keep [.r14] s t →
+      ShlClInv s B Z eo eA c 1 t := fun t h14 hm k => by
     refine ⟨hs.congr k.2.2, k.mono (by decide), (k.gpr (by decide)).trans hcx, h14,
       by rw [hm]; exact Outside.refl _ _ _ _, ?_⟩
     rw [hm, show wv s.mem B eo 1 = (word s.mem B eo).toNat by simp [wv],

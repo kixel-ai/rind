@@ -302,30 +302,74 @@ theorem tnext_ok {s₀ : State} (hp : TPre s₀) {t : Nat}
       (fun r hr => (hns r hr).1) (by decide),hsavedV j]
   · rw [g _ (by decide),hv5,hlen,show L s₀ - 512 * t - 512 = L s₀ - 512 * (t + 1) by omega_arith]
 
+/-- The invariant, for a state that differs in the registers that a call
+replaces, relative to an entry state with its link. -/
+theorem TInv.link {s₀ s s' : State} {t : Nat} (h : TInv s₀ t s)
+    (hg : ∀ r, r ∉ linkRegs → s'.gpr r = s.gpr r) (hm : s'.mem = s.mem) (hrd : s'.rd = s.rd)
+    (hwr : s'.wr = s.wr) (hsp : s'.sp = s.sp) : TInv (link s₀ (s'.gpr .x30)) t s' := by
+  refine ⟨(hg _ (by decide)).trans h.x0, (hg _ (by decide)).trans h.x1, (hg _ (by decide)).trans h.x2,
+    (hg _ (by decide)).trans h.x3, (hg _ (by decide)).trans h.x20, (hg _ (by decide)).trans h.x27, h.le, ?_,
+    hrd.trans h.rd, hwr.trans h.wr, hsp.trans h.sp, by rw [hm]; exact h.cnt, by rw [hm]; exact h.data,
+    by rw [hm]; exact h.src, fun p hp => ?_, by rw [hm]; exact h.savedV⟩
+  · intro r hr h19 h20 h27 h26
+    by_cases h30 : r = .x30
+    · rw [h30, link_x30]
+    · rw [link_gpr _ _ h30, hg r ((show ∀ r ∈ preserved, r ≠ .x30 → r ∉ linkRegs by decide) r hr h30)]
+      exact h.cs r hr h19 h20 h27 h26
+  · rw [hm, link_gpr _ _ ((show ∀ p ∈ savedFrom, p.1 ≠ .x30 by decide) p hp)]
+    exact h.saved p hp
+
+theorem TPre.link {s₀ : State} (hp : TPre s₀) (x : BitVec 64) : TPre (link s₀ x) := by
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀⟩ := hp
+  exact ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀⟩
+
+/-- A chunk, relative to the entry state with the link it leaves (its calls replace ours). -/
 theorem tbody_ok {s₀ : State} (hp : TPre s₀) {t : Nat}
     (hge : 512 * t + 512 ≤ L s₀) {s : State} (h : TInv s₀ t s) :
-    WP isa (bodyFrom sve) s fun u => TInv s₀ (t + 1) u ∧
-      u.gpr .x5 = BitVec.ofNat 64 (if L s₀ - 512 * (t + 1) < 512 then 1 else 0) := by
+    WP isa (bodyFrom sve) s fun u => TInv (link s₀ (u.gpr .x30)) (t + 1) u ∧
+      u.gpr .x5 = BitVec.ofNat 64 (if L s₀ - 512 * (t + 1) < 512 then 1 else 0) ∧
+      Frame [stR s₀, sr s, scalarBuf s, dr s] s.mem u.mem := by
   obtain ⟨hcp,hsrc⟩ := tcp_of_inv hp h hge
-  exact WP.seq ((chunkFrom_ok .x27 s hcp hsrc).mono fun _ hu =>
-    (tnext_ok hp hge h hu).mono fun _ ⟨hi, h5, _⟩ => ⟨hi, h5⟩)
+  refine WP.seq ((chunk_ok s hcp hsrc).mono fun g hu => ?_)
+  obtain h' : TInv (link s₀ (g.gpr .x30)) t (link s (g.gpr .x30)) := by
+    obtain hl := h.link (s' := link s (g.gpr .x30))
+      (fun r hr => link_gpr _ _ (by rintro rfl; exact hr (by decide))) rfl rfl rfl rfl
+    rwa [link_x30] at hl
+  refine (tnext_ok (TPre.link hp _) hge h' hu).mono fun v ⟨hi, h5, hf⟩ => ⟨?_, h5, ?_⟩
+  · have e : v.gpr .x30 = g.gpr .x30 := by
+      rw [hi.cs .x30 (by decide) (by decide) (by decide) (by decide) (by decide), link_x30]
+    rw [e]; exact hi
+  · obtain f₁ : Frame [sr s, scalarBuf s, dr s] s.mem g.mem := hu.frame
+    have f₂ : Frame [stR s₀] g.mem v.mem := hf
+    exact (f₁.mono (by simp)).trans (f₂.mono (by simp))
 
-theorem tbulk_ok {s₀ : State} (hp : TPre s₀) {s : State} (h : TInv s₀ 0 s)
+/-- Our return address, saved. -/
+abbrev Ret (s₀ : State) (m : Mem) : Prop := Spill.Saved (bp s₀) s₀.gpr savedLink m
+
+theorem tbulk_ok {s₀ : State} (hp : TPre s₀) {s : State} (h : TInv s₀ 0 s) (hret : Ret s₀ s.mem)
     (hge : 512 ≤ L s₀) : WP isa (.loop (bodyFrom sve) (.zero .x .x5)) s fun u =>
-      ∃ t, L s₀ - 512 * t < 512 ∧ TInv s₀ t u := by
+      ∃ t, L s₀ - 512 * t < 512 ∧ TInv (link s₀ (u.gpr .x30)) t u ∧ Ret s₀ u.mem := by
   let Inv : Nat → State → Prop := fun n s =>
-    ∃ t, n = L s₀ - 512 * t ∧ 512 ≤ n ∧ TInv s₀ t s
-  refine WP.loop (M := isa) Inv ?_ (L s₀) s ⟨0,by omega_arith,hge,h⟩
-  intro n s ⟨t,hn,hge,hi⟩
-  refine (tbody_ok hp (by omega_arith) hi).mono fun u ⟨hu,h5⟩ => ?_
+    ∃ t, n = L s₀ - 512 * t ∧ 512 ≤ n ∧ TInv (link s₀ (s.gpr .x30)) t s ∧ Ret s₀ s.mem
+  refine WP.loop (M := isa) Inv ?_ (L s₀) s ⟨0,by omega_arith,hge,h.link (fun _ _ => rfl) rfl rfl rfl rfl,hret⟩
+  intro n s ⟨t,hn,hge,hi,hr⟩
+  have hge' : 512 * t + 512 ≤ L s₀ := by omega_arith
+  refine (tbody_ok (TPre.link hp _) hge' hi).mono fun u ⟨hu',h5,hf⟩ => ?_
+  rw [link_link] at hu'
+  obtain h5 : u.gpr .x5 = BitVec.ofNat 64 (if L s₀ - 512 * (t + 1) < 512 then 1 else 0) := h5
+  obtain hr' : Ret s₀ u.mem := by
+    refine Spill.Saved.frame_in hr (lo := 288) (n := 8) (by decide) hf fun r hm => ?_
+    rcases List.mem_cons.mp hm with rfl | hm
+    · exact hp.st_b.symm.sub_left (Offset.sub_base _ (by decide))
+    · exact tsaved_chunk (TPre.link hp _) hi hge' (by decide) (by decide) r hm
   obtain hc := zero_batches h5
   by_cases he : L s₀ - 512 * (t + 1) < 512
   · left
-    refine ⟨?_,t + 1,he,hu⟩
+    refine ⟨?_,t + 1,he,hu',hr'⟩
     obtain hne : ¬ 512 ≤ L s₀ - 512 * (t + 1) := by omega_arith
     simpa only [decide_eq_false hne] using hc
   · right
-    refine ⟨?_,L s₀ - 512 * (t + 1),by omega_arith,t + 1,rfl,by omega_arith,hu⟩
+    refine ⟨?_,L s₀ - 512 * (t + 1),by omega_arith,t + 1,rfl,by omega_arith,hu',hr'⟩
     obtain hne : 512 ≤ L s₀ - 512 * (t + 1) := by omega_arith
     simpa only [decide_eq_true hne] using hc
 

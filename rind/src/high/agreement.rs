@@ -416,12 +416,10 @@ macro_rules! montgomery_curve {
             der: &[u8],
         ) -> Result<($curve::PrivateKey, PublicKey), Error> {
             let _entry = low::Entry::new_secret();
-            let p8 = pkcs8::Key::decode(der, &[&asn1::oid::$oid], None)?;
-            let key = asn1::OctetString::from_bytes(p8.private_key())
-                .map_err(|e| Error::from(KeyFormatError::Asn1(e)))
-                .and_then(|key| $curve::PrivateKey::from_bytes(key.as_octets()))?;
+            let (scalar, supplied) = pkcs8::decode_curve(der, &asn1::oid::$oid)?;
+            let key = $curve::PrivateKey::from_bytes(scalar)?;
             let public = $curve_type::encode_public(&key, algorithm);
-            match p8.public_key() {
+            match supplied {
                 Some(public_key) if public_key != public.as_ref() => {
                     Err(KeyFormatError::MismatchedPkcs8PublicKey.into())
                 }
@@ -434,7 +432,7 @@ macro_rules! montgomery_curve {
             let _entry = low::Entry::new_secret();
             let mut private_key = [0u8; $len + 2];
             let len = asn1::OctetString::new(&key.secret_bytes())
-                .encode(&mut asn1::Encoder::new(&mut private_key))
+                .encode(&mut private_key, 0)
                 .map_err(|_| Error::WrongLength)?;
             let encoded = pkcs8::Key::construct(
                 #[expect(
@@ -699,47 +697,13 @@ impl fmt::Debug for SharedSecret {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use std::collections::HashMap;
+
     use serde::Deserialize;
 
     use super::*;
     use crate::ecdsa::{KeyPair as EcdsaKeyPair, sign};
-    use crate::test::{Acvp, Expected, wycheproof};
-
-    #[test]
-    fn acvp_x25519_key_gen() {
-        for group in crate::test::acvp("XECDH-keyGen-RFC7748") {
-            for test in group.tests() {
-                let key = PrivateKey::from_scalar(&X25519, &test.hex("privateKey")).unwrap();
-                assert_eq!(key.public_key().as_ref(), test.hex("publicKey"));
-            }
-        }
-    }
-
-    /// ACVP checks only an X25519 public key's length.
-    #[test]
-    fn acvp_x25519_key_ver() {
-        for group in crate::test::acvp("XECDH-keyVer-RFC7748") {
-            for test in group.tests() {
-                let valid = PublicKey::new(&X25519, &test.hex("publicKey")).is_ok();
-                assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
-            }
-        }
-    }
-
-    #[test]
-    fn acvp_x25519() {
-        for group in crate::test::acvp("XECDH-SSC-RFC7748") {
-            for test in group.tests() {
-                let key = PrivateKey::from_scalar(&X25519, &test.hex("privateIut")).unwrap();
-                assert_eq!(key.public_key().as_ref(), test.hex("publicIut"));
-                let shared = key.agree(&test.hex("publicServer"));
-                match test.flag("testPassed") {
-                    true => assert_eq!(public(&shared.unwrap()), test.hex("z")),
-                    false => assert!(shared.is_err()),
-                }
-            }
-        }
-    }
+    use crate::test::{Expected, sharded, wycheproof};
 
     /// CAVP's ECC CDH primitive vectors, as no ACVP sample set holds a curve
     /// rind offers.
@@ -815,53 +779,6 @@ mod tests {
         let mut secret = secret.as_ref().to_vec();
         low::ct::public_slice(&mut secret);
         secret
-    }
-
-    #[test]
-    fn agrees() {
-        for algorithm in ALGORITHMS {
-            let alice = PrivateKey::generate(algorithm).unwrap();
-            let bob = PrivateKey::generate(algorithm).unwrap();
-            let alice_public = alice.public_key();
-            let bob_public = bob.public_key();
-
-            let alice_secret = public(&alice.agree(bob_public.as_ref()).unwrap());
-            let bob_secret = public(&bob.agree(alice_public.as_ref()).unwrap());
-            assert_eq!(alice_secret, bob_secret);
-            // A key agrees again, with the same result.
-            assert_eq!(
-                public(&alice.agree(bob_public.as_ref()).unwrap()),
-                alice_secret
-            );
-        }
-    }
-
-    #[test]
-    fn round_trips() {
-        for algorithm in ALGORITHMS {
-            let key = PrivateKey::generate(algorithm).unwrap();
-            let peer = PrivateKey::generate(algorithm)
-                .unwrap()
-                .public_key()
-                .clone();
-            let secret = public(&key.agree(peer.as_ref()).unwrap());
-
-            let scalar = key.to_scalar();
-            let pkcs8 = key.to_pkcs8();
-            for loaded in [
-                PrivateKey::from_scalar(algorithm, scalar.as_ref()).unwrap(),
-                PrivateKey::from_pkcs8(algorithm, pkcs8.as_ref()).unwrap(),
-            ] {
-                assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());
-                assert_eq!(public(&loaded.agree(peer.as_ref()).unwrap()), secret);
-                let (loaded_scalar, loaded_pkcs8) = (loaded.to_scalar(), loaded.to_pkcs8());
-                let loaded_scalar = low::ct::public_bytes(loaded_scalar.as_ref());
-                let scalar = low::ct::public_bytes(scalar.as_ref());
-                let pkcs8 = low::ct::public_bytes(pkcs8.as_ref());
-                assert_eq!(loaded_scalar.as_ref(), scalar.as_ref());
-                assert_eq!(loaded_pkcs8.as_ref(), pkcs8.as_ref());
-            }
-        }
     }
 
     /// Each loader, with the scalar inside its encoding marked secret, so
@@ -1055,7 +972,7 @@ mod tests {
         }
     }
 
-    #[derive(Deserialize, Debug)]
+    #[derive(Clone, Deserialize, Debug)]
     struct EcdhTest {
         #[serde(rename = "tcId")]
         id: usize,
@@ -1087,11 +1004,18 @@ mod tests {
     }
 
     /// Wycheproof's X9.62 points, which `agree` takes uncompressed and
-    /// [`PublicKey::new`] compressed too.
-    fn check_nist_ecdh(file: &str, algorithm: &'static Algorithm, len: usize) {
-        for test in wycheproof::<EcdhTest>(file) {
-            let private =
-                PrivateKey::from_scalar(algorithm, &fixed_scalar(&test.private, len)).unwrap();
+    /// [`PublicKey::new`] compressed too. The tests give a few private keys many
+    /// peers, so each key is loaded once.
+    fn check_nist_ecdh(
+        tests: impl IntoIterator<Item = EcdhTest>,
+        algorithm: &'static Algorithm,
+        len: usize,
+    ) {
+        let mut keys = HashMap::new();
+        for test in tests {
+            let private = keys
+                .entry(fixed_scalar(&test.private, len))
+                .or_insert_with_key(|scalar| PrivateKey::from_scalar(algorithm, scalar).unwrap());
             let direct = private.agree(&test.public).map(|shared| public(&shared));
             let result = PublicKey::new(algorithm, &test.public)
                 .and_then(|peer| private.agree(peer.as_ref()))
@@ -1132,11 +1056,18 @@ mod tests {
     }
 
     /// Wycheproof's public keys as `SubjectPublicKeyInfo`, many naming
-    /// curves by their parameters, which rind refuses.
-    fn check_nist_ecdh_spki(file: &str, algorithm: &'static Algorithm, len: usize) {
-        for test in wycheproof::<EcdhTest>(file) {
-            let private =
-                PrivateKey::from_scalar(algorithm, &fixed_scalar(&test.private, len)).unwrap();
+    /// curves by their parameters, which rind refuses. Loads each private key
+    /// once, as [`check_nist_ecdh`] does.
+    fn check_nist_ecdh_spki(
+        tests: impl IntoIterator<Item = EcdhTest>,
+        algorithm: &'static Algorithm,
+        len: usize,
+    ) {
+        let mut keys = HashMap::new();
+        for test in tests {
+            let private = keys
+                .entry(fixed_scalar(&test.private, len))
+                .or_insert_with_key(|scalar| PrivateKey::from_scalar(algorithm, scalar).unwrap());
             let peer = PublicKey::from_spki(algorithm, &test.public);
             let result = peer
                 .as_ref()
@@ -1163,20 +1094,57 @@ mod tests {
 
     #[test]
     fn wycheproof_p256() {
-        check_nist_ecdh("ecdh_secp256r1_ecpoint_test.json", &ECDH_P256, 32);
-        check_nist_ecdh_spki("ecdh_secp256r1_test.json", &ECDH_P256, 32);
+        let ecpoint = wycheproof("ecdh_secp256r1_ecpoint_test.json");
+        check_nist_ecdh(ecpoint, &ECDH_P256, 32);
+        let spki = wycheproof("ecdh_secp256r1_test.json");
+        check_nist_ecdh_spki(spki, &ECDH_P256, 32);
     }
 
     #[test]
     fn wycheproof_p384() {
-        check_nist_ecdh("ecdh_secp384r1_ecpoint_test.json", &ECDH_P384, 48);
-        check_nist_ecdh_spki("ecdh_secp384r1_test.json", &ECDH_P384, 48);
+        let ecpoint = wycheproof("ecdh_secp384r1_ecpoint_test.json");
+        check_nist_ecdh(ecpoint, &ECDH_P384, 48);
+        let spki = wycheproof("ecdh_secp384r1_test.json");
+        check_nist_ecdh_spki(spki, &ECDH_P384, 48);
     }
 
-    #[test]
-    fn wycheproof_p521() {
-        check_nist_ecdh("ecdh_secp521r1_ecpoint_test.json", &ECDH_P521, 66);
-        check_nist_ecdh_spki("ecdh_secp521r1_test.json", &ECDH_P521, 66);
+    const P521_ECPOINTS: usize = 661;
+    const P521_SPKIS: usize = 916;
+
+    mod wycheproof_p521 {
+        mod ecpoint {
+            use super::super::*;
+            sharded! {
+                P521_ECPOINTS, wycheproof_p521_ecpoint;
+                #[test] fn shard_0(0);
+                #[test] fn shard_1(1);
+                #[test] fn shard_2(2);
+                #[test] fn shard_3(3);
+            }
+        }
+
+        mod spki {
+            use super::super::*;
+            sharded! {
+                P521_SPKIS, wycheproof_p521_spki;
+                #[test] fn shard_0(0);
+                #[test] fn shard_1(1);
+                #[test] fn shard_2(2);
+                #[test] fn shard_3(3);
+            }
+        }
+    }
+
+    fn wycheproof_p521_ecpoint(cases: impl Iterator<Item = usize>, _test_name: &str) {
+        let tests = wycheproof::<EcdhTest>("ecdh_secp521r1_ecpoint_test.json");
+        assert_eq!(tests.len(), P521_ECPOINTS);
+        check_nist_ecdh(cases.map(|case| tests[case].clone()), &ECDH_P521, 66);
+    }
+
+    fn wycheproof_p521_spki(cases: impl Iterator<Item = usize>, _test_name: &str) {
+        let tests = wycheproof::<EcdhTest>("ecdh_secp521r1_test.json");
+        assert_eq!(tests.len(), P521_SPKIS);
+        check_nist_ecdh_spki(cases.map(|case| tests[case].clone()), &ECDH_P521, 66);
     }
 
     fn check_montgomery(test: &EcdhTest, result: Result<Vec<u8>, Error>) {

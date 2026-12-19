@@ -57,16 +57,16 @@ theorem stB_ok {B : Addr} {v : BitVec 64} :
 theorem litLane_ok (hl : AmmOk l) {s : State} {B : Addr} {c j : Nat} {v : BitVec 64} (hB : s.gpr .rbx = B)
     (hc : c + l.NB < 2 ^ 31) (hwr : ∀ q < l.L, InRegions s.wr (B + BitVec.ofNat 64 (c + l.off q)) 8)
     (hj : j < l.L) :
-    WP isa (.block (([.mov32 .rax (.imm 0)] : List Instr) ++
+    WP isa (.block (([.alu32 .xor .rax (.reg .rax)] : List Instr) ++
       (List.range l.L).map (fun q => .store (at_ .rbx (c + l.off q)) .rax) ++
       ([.movImm64 .rax v, .store (at_ .rbx (c + l.off j)) .rax] : List Instr))) s fun s' =>
       (∀ q < l.L, word s'.mem B (c + l.off q) = if q = j then v else 0) ∧ Outside B c l.NB s.mem s'.mem ∧
       (∀ r, r ≠ .rax → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.mxcsr = s.mxcsr := by
   obtain hF' : ∀ q < l.L, c + l.off q + 8 ≤ c + l.NB := fun q hq => by have := off_ltN hl hq; omega_using [this]
   rw [List.append_assoc, List.singleton_append, WP.block_cons_iff]
-  refine ⟨s.setReg32 .rax 0, rfl, ?_⟩
-  obtain g₀ : ∀ r, r ≠ .rax → (s.setReg32 .rax 0).gpr r = s.gpr r := fun r hr => by
-    rw [State.setReg32, RegUpd.gpr_setReg_of_ne _ _ hr]
+  refine ⟨_, VG.Proof.MlKem.X86_64.exec_xor_self s .rax, ?_⟩
+  obtain g₀ : ∀ r, r ≠ .rax → ((arithFlags s (0 : BitVec 32) false false).setReg32 .rax 0).gpr r = s.gpr r := fun r hr => by
+    rw [State.setReg32, RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
   rw [WP.block_append_iff, show ((List.range l.L).map fun q => Instr.store (at_ .rbx (c + l.off q)) .rax) =
     ((List.range l.L).map fun q => c + l.off q).map (fun d => .store (at_ .rbx d) .rax) by
       simp only [List.map_map, Function.comp_def]]
@@ -77,8 +77,8 @@ theorem litLane_ok (hl : AmmOk l) {s : State} {B : Addr} {c j : Nat} {v : BitVec
   subst ht
   rw [WP.block_cons_iff]
   refine ⟨_, rfl, ?_⟩
-  generalize hS₁ : ({ (s.setReg32 .rax 0) with
-      mem := stMem (s.setReg32 .rax 0).mem B 0 ((List.range l.L).map fun q => c + l.off q) } : State).setReg .rax v = S₁
+  generalize hS₁ : ({ ((arithFlags s (0 : BitVec 32) false false).setReg32 .rax 0) with
+      mem := stMem ((arithFlags s (0 : BitVec 32) false false).setReg32 .rax 0).mem B 0 ((List.range l.L).map fun q => c + l.off q) } : State).setReg .rax v = S₁
   obtain bx₁ : S₁.gpr .rbx = B := by rw [← hS₁, RegUpd.gpr_setReg_of_ne _ _ (by decide)]; exact (g₀ _ (by decide)).trans hB
   obtain ax₁ : S₁.gpr .rax = v := by rw [← hS₁, RegUpd.gpr_setReg_self]
   obtain g₁ : ∀ r, r ≠ .rax → S₁.gpr r = s.gpr r := fun r hr => by

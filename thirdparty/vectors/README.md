@@ -3,7 +3,9 @@
 Copies of the vector files rind's tests read from [aws-lc], [BoringSSL],
 [Wycheproof], NIST's [CAVP] through the [ctz/cavp] mirror, and [CCTV].
 `admin/sync-vectors` fetches them, unmodified, from the revisions it pins,
-and lists every file. The tests read a small part of each repository, so
+and lists every file. JSON, RSP, and TXT vector payloads are stored
+zstd-compressed (`.zst`, `zstd -19 -T1`) and decompressed in memory by the
+tests. The tests read a small part of each repository, so
 rind keeps these copies rather than submodules, and a plain clone runs every
 test. Each test opens its files by name and fails on a missing one.
 

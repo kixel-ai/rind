@@ -33,10 +33,6 @@ Implementation guidance:
    - Run paired `nix run .#swole -- bench main` against `aws-lc-rs` on hot primitives (AES-GCM, ChaCha20-Poly1305, SHA-2, P-256, X25519, ML-KEM, RSA) to verify no cross-crate inlining regression (per `AGENTS.md`).
    - Record before/after `rind --lib` incremental edit wall time, CPU time, peak RSS, and benchmark deltas in the PR body.
 
-## Required
-
-- [Extract integration tests and differential oracles into rind-tests](/quest/m0/dev-speed/extract-rind-tests-and-oracles.md) - removes heavy dev-deps and `--lib --test` blowup before splitting `low`
-
 ## Related
 
 - [Publish rind-low on crates.io](/quest/m0/dev-speed/publish-internal-crates.md) - one-time manual crates.io creation immediately after this lands

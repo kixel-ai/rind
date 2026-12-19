@@ -53,7 +53,7 @@ def takeAllTo : List Instr :=
     .alu .add .rax (.reg .rax), .alu .add .rax (.reg .r8), .store (at_ .r11 argSrc) .rax,
     .mov .rax (.reg .r9), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax),
     .alu .add .rax (.reg .rax), .alu .add .rax (.reg .r10), .store (at_ .r11 argDst) .rax,
-    .mov32 .rax (imm 0), .store (at_ .r11 argN) .rax]
+    .alu32 .xor .rax (.reg .rax), .store (at_ .r11 argN) .rax]
 
 /-- The AES-NI short kernel starts at five blocks. Multiples of four below a full
 pipeline group use the separate counter and hash calls, as in the in-place entry. -/
@@ -86,7 +86,7 @@ def rest : List Instr :=
 /-- Copies the `rcx` (at least 1) blocks at `rsi` to `rdi`, one at a time
 through `xmm0`. -/
 def copyBlocks : Prog isa :=
-  .seq (.block [.mov32 .r10 (imm 0)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10)])
     (.loop (.block [.movdquLoad .xmm0 srcB, .movdquStore dstB .xmm0, .alu .add .r10 (imm 16),
       .alu .sub .rcx (imm 1)]) .ne)
 

@@ -667,15 +667,15 @@ private def encB (k9 : Nat) (os : List Op) : Bool :=
     | .lsl _ _ k | .lsr _ _ k | .extr _ _ _ k => Nat.blt k 64
     | _ => true
 
-private theorem encB_ok {k9 : Nat} {os : List Op} (h : encB k9 os = true) {ra rb : Reg} {a b : Nat} (hra : ra ∉ clob 9)
-    (hrb : rb ∉ clob 9) : (∀ o ∈ os, Enc (fun k => if k = 0 then (ra, a) else (rb, b)) (fun k i => k < k9 ∧ i < 9) o) ∧
+private theorem encB_ok {k9 : Nat} {os : List Op} (h : encB k9 os = true) {ra rb : Reg} {a b : Nat} (hra : ra ∉ dsts os)
+    (hrb : rb ∉ dsts os) : (∀ o ∈ os, Enc (fun k => if k = 0 then (ra, a) else (rb, b)) (fun k i => k < k9 ∧ i < 9) o) ∧
       ∀ r ∈ dsts os, r ∈ clob 9 := by
   have hp : ∀ o ∈ os, o.dst ∈ clob 9 := fun o ho => by
     have := List.all_eq_true.mp h o ho
     rw [Bool.and_eq_true] at this
     exact of_decide_eq_true this.1
   have hq : ∀ o ∈ os, ∀ q : Nat, (if q = 0 then (ra, a) else (rb, b)).1 ≠ o.dst := fun o ho q e => by
-    have hd := hp o ho
+    have hd : o.dst ∈ dsts os := List.mem_map_of_mem ho
     rw [← e] at hd
     split at hd
     · exact hra hd
@@ -697,9 +697,9 @@ private theorem encB_ok {k9 : Nat} {os : List Op} (h : encB k9 os = true) {ra rb
     exact hp o ho
 
 /-- A sequence on operands in memory, its result stored. -/
-private theorem op_ok {k9 : Nat} {os : List Op} {out : List Reg} (he : encB k9 os = true) (hk : k9 ≤ 2) (hl : out.length = 9)
+private theorem op_okD {k9 : Nat} {os : List Op} {out : List Reg} (he : encB k9 os = true) (hk : k9 ≤ 2) (hl : out.length = 9)
     (hn : out.Nodup) {s : State} {ra rb ro : Reg} {pa pb po : Addr} {sa sb so : Nat} (hpa : Ptr s ra pa sa)
-    (hpb : Ptr s rb pb sb) (hpo : PtrW s ro po so) (hra : ra ∉ clob 9) (hrb : rb ∉ clob 9) (hro : ro ∉ clob 9) {o a b : Nat}
+    (hpb : Ptr s rb pb sb) (hpo : PtrW s ro po so) (hra : ra ∉ dsts os) (hrb : rb ∉ dsts os) (hro : ro ∉ dsts os) {o a b : Nat}
     (ho : o + 72 ≤ so) (ha : a + 72 ≤ sa) (hb : b + 72 ≤ sb) (ho8 : o % 8 = 0) (ha8 : a % 8 = 0) (hb8 : b % 8 = 0) :
     WP isa (.block (code ra rb a b os ++ storesR ro out o)) s fun t => OpKeepR 9 po o s t ∧
       wordsVal t.mem po o 9 = num (fun k => (run (inps s.mem pa pb a b) os (ofState s)).g (out.getD k .x8)) 9 := by
@@ -717,15 +717,29 @@ private theorem op_ok {k9 : Nat} {os : List Op} {out : List Reg} (he : encB k9 o
       · rw [hpa.reg]
       · rw [hpb.reg]
   rw [WP.block_append_iff]
-  refine WP.mono (run_ok os hi e1) fun u ⟨hr, hku, _⟩ => ?_
-  have hku := hku.mono e2
-  refine WP.mono (storesR_ok out (hpo.of_keepRegs (Keeps.regs hku) hro) (o := o) (by rw [hl]; exact ho) ho8 hn)
+  refine WP.mono (run_ok os hi e1) fun u ⟨hr, hkd, _⟩ => ?_
+  have hku := hkd.mono e2
+  refine WP.mono (storesR_ok out (hpo.of_keepRegs (Keeps.regs hkd) hro) (o := o) (by rw [hl]; exact ho) ho8 hn)
     fun t ⟨v, kt, O⟩ => ?_
   rw [hl] at v O
   rw [hku.mem] at O
   refine ⟨⟨fun r h => (kt.gpr r (by simp)).trans (hku.gpr r h), kt.rd.trans hku.rd, kt.wr.trans hku.wr, kt.sp.trans hku.sp, O⟩, ?_⟩
   rw [v, regsVal_num, hl, ← hr]
   rfl
+
+/-- `op_okD`, for pointers that no operation writes. -/
+private theorem op_ok {k9 : Nat} {os : List Op} {out : List Reg} (he : encB k9 os = true) (hk : k9 ≤ 2) (hl : out.length = 9)
+    (hn : out.Nodup) {s : State} {ra rb ro : Reg} {pa pb po : Addr} {sa sb so : Nat} (hpa : Ptr s ra pa sa)
+    (hpb : Ptr s rb pb sb) (hpo : PtrW s ro po so) (hra : ra ∉ clob 9) (hrb : rb ∉ clob 9) (hro : ro ∉ clob 9) {o a b : Nat}
+    (ho : o + 72 ≤ so) (ha : a + 72 ≤ sa) (hb : b + 72 ≤ sb) (ho8 : o % 8 = 0) (ha8 : a % 8 = 0) (hb8 : b % 8 = 0) :
+    WP isa (.block (code ra rb a b os ++ storesR ro out o)) s fun t => OpKeepR 9 po o s t ∧
+      wordsVal t.mem po o 9 = num (fun k => (run (inps s.mem pa pb a b) os (ofState s)).g (out.getD k .x8)) 9 :=
+  have hd : ∀ r ∈ dsts os, r ∈ clob 9 := fun r hr => by
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hr
+    have h := List.all_eq_true.mp he o ho
+    rw [Bool.and_eq_true] at h
+    exact of_decide_eq_true h.1
+  op_okD he hk hl hn hpa hpb hpo (fun h => hra (hd _ h)) (fun h => hrb (hd _ h)) (fun h => hro (hd _ h)) ho ha hb ho8 ha8 hb8
 
 /-- `[ro + o] = [ra + a] [rb + b] R⁻¹ mod p`. -/
 theorem mulR_ok {s : State} {ra rb ro : Reg} {pa pb po : Addr} {sa sb so : Nat} (hpa : Ptr s ra pa sa)
@@ -781,6 +795,30 @@ theorem sub_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {o 
       wordsVal t.mem base o 9 = (wordsVal s.mem base a 9 + prime - wordsVal s.mem base b 9) % prime := by
   refine WP.mono (op_ok (k9 := 2) (by decide +kernel) (by decide) rfl (by decide) hs.ptr hs.ptr hs.ptrW (by decide) (by decide)
     (by decide) ho ha hb ho8 ha8 hb8) fun t ⟨k, v⟩ => ⟨k, ?_⟩
+  have h := sub_run (inps_ok hA hB) (ofState_ok s) (by rw [inps_num0]; exact hA) (by rw [inps_num1]; exact hB)
+  rw [← v, inps_num0, inps_num1] at h
+  exact h
+
+/-- `[ro] = [ra] + [rb] mod p`, through pointers. -/
+theorem addR_ok {s : State} {pa pb po : Addr} (hpa : Ptr s .x3 pa 72) (hpb : Ptr s .x4 pb 72) (hpo : PtrW s .x5 po 72)
+    (hA : wordsVal s.mem pa 0 9 < prime) (hB : wordsVal s.mem pb 0 9 < prime) :
+    WP isa (.block (addR .x5 .x3 .x4)) s fun t => OpKeepR 9 po 0 s t ∧
+      wordsVal t.mem po 0 9 = (wordsVal s.mem pa 0 9 + wordsVal s.mem pb 0 9) % prime := by
+  refine WP.mono (op_okD (k9 := 2) (by decide +kernel) (by decide) rfl (by decide) hpa hpb hpo (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) rfl rfl rfl)
+    fun t ⟨k, v⟩ => ⟨k, ?_⟩
+  have h := add_run (inps_ok hA hB) (ofState_ok s) (by rw [inps_num0, inps_num1]; omega_using [hA, hB])
+  rw [← v, inps_num0, inps_num1] at h
+  exact h
+
+/-- `[ro] = [ra] - [rb] mod p`, through pointers. -/
+theorem subR_ok {s : State} {pa pb po : Addr} (hpa : Ptr s .x3 pa 72) (hpb : Ptr s .x4 pb 72) (hpo : PtrW s .x5 po 72)
+    (hA : wordsVal s.mem pa 0 9 < prime) (hB : wordsVal s.mem pb 0 9 < prime) :
+    WP isa (.block (subR .x5 .x3 .x4)) s fun t => OpKeepR 9 po 0 s t ∧
+      wordsVal t.mem po 0 9 = (wordsVal s.mem pa 0 9 + prime - wordsVal s.mem pb 0 9) % prime := by
+  refine WP.mono (op_okD (k9 := 2) (by decide +kernel) (by decide) rfl (by decide) hpa hpb hpo (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (Nat.le_refl _) (Nat.le_refl _) (Nat.le_refl _) rfl rfl rfl)
+    fun t ⟨k, v⟩ => ⟨k, ?_⟩
   have h := sub_run (inps_ok hA hB) (ofState_ok s) (by rw [inps_num0]; exact hA) (by rw [inps_num1]; exact hB)
   rw [← v, inps_num0, inps_num1] at h
   exact h

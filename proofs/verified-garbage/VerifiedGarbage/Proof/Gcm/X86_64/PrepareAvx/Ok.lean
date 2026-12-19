@@ -281,17 +281,6 @@ theorem prepare16_ok {s₀ : State} (hw : InRegions s₀.wr (s₀.gpr .rdi) 1024
     WP isa Impl.Gcm.X86_64.PrepareAvx.prepare16 s₀ (Prepare16.PrepOk16W s₀) :=
   WP.mono (prepare16_ok' hw) fun _ h => h.1
 
-/-- It writes none of the context from byte 512 on. -/
-theorem prepare16_written (s : State) (t : List Leak) (s' : State)
-    (hs : (Proof.Gcm.prepare16Contract X86_64.abi).pre s)
-    (he : Exec isa Impl.Gcm.X86_64.PrepareAvx.prepare16 s t s') :
-    Sig.writtenWithin (X86_64.abi.withConsts []) Proof.Gcm.prepare16Sig [("ctx", 512)] s s' :=
-  Prepare16.written16 (fun _ hw _ => WP.mono (prepare16_ok' hw) fun _ h => h.2) s t s' hs he
-
-theorem prepare16_verified :
-    Verified X86_64.target Impl.Gcm.X86_64.PrepareAvx.prepare16 (Proof.Gcm.prepare16Contract X86_64.abi) :=
-  Prepare16.verified_ofW _ (fun _ hw _ => prepare16_ok hw) (by decide +kernel) Prepare16.prepare16Avx_ct
-
 /-- `prepare16` after setting the count to 16, on the prepared key context. -/
 theorem prepareFlagged_verified :
     Verified X86_64.target (Impl.Gcm.X86_64.Flag.prepareFlagged 16 Impl.Gcm.X86_64.PrepareAvx.prepare16)

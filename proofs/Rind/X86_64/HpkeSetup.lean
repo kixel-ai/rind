@@ -2,10 +2,11 @@ module
 public import Rind.Iter
 public import Rind.Bytes
 public import Rind.X86_64.Hpke
-public import Rind.X86_64.X25519
-public import Rind.X86_64.P256
-public import Rind.X86_64.P384Keygen
-public import Rind.X86_64.P521Keygen
+public import Rind.X86_64.X25519Agreement
+public import Rind.X86_64.P256Agreement
+public import Rind.X86_64.P384Agreement
+public import Rind.X86_64.P521Agreement
+public import Rind.X86_64.X448
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
 @[expose] public section
@@ -250,6 +251,23 @@ theorem x25519_parse (h : Runs) (b : Slice U8) :
   · obtain ⟨_, rfl, _⟩ := hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, ite_eq_left (show b.length = 32 by assumption)]
     apply WP.spec_bind (from_encoding .X25519 b (by omega))
+    exact fun pk hp => (WP.spec_ok _).mpr ⟨pk, rfl, hp⟩
+  · subst r
+    simp [*, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+theorem x448_parse (b : Slice U8) :
+    high.agreement.PublicKey.new .X448 b ⦃ r =>
+      if b.length = 56 then ∃ pk, r = .Ok pk ∧ pk.algorithm = .X448 ∧
+        high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ out => out = b ⦄
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.agreement.PublicKey.new high.agreement.x448_public_key
+  apply WP.spec_bind (X448.try_from_slice_spec b)
+  intro r hr
+  split at hr
+  · obtain ⟨_, rfl, _⟩ := hr
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, ite_eq_left (show b.length = 56 by assumption)]
+    apply WP.spec_bind (from_encoding .X448 b (by omega))
     exact fun pk hp => (WP.spec_ok _).mpr ⟨pk, rfl, hp⟩
   · subst r
     simp [*, core.result.Result.Insts.CoreOpsTry.branch,
@@ -738,18 +756,17 @@ theorem xwing_bad_length (key : high.kem.DecapsulationKey XWingApi.xwing)
   apply pq_bad_length (.xwing key)
   simpa only [ite_eq_right hn] using XWing.ciphertext_new XWingApi.mlkem wire
 
-/-- The serialized scalar is little-endian on X25519 and big-endian on NIST curves. -/
+/-- The serialized scalar is little-endian on X25519 and X448 and big-endian on NIST curves. -/
 def ScalarOf (k : high.agreement.Private) (b : List U8) : Prop :=
   match k with
   | .X25519 x => b.length = 32 ∧ leNat b = wordsNat x.key.val
   | .P256 x => b.length = 32 ∧ beNat b = wordsNat x.key.scalar.val
   | .P384 x => b.length = 48 ∧ beNat b = wordsNat x.key.scalar.val
   | .P521 x => b.length = 66 ∧ beNat b = P521.scNat x.key.scalar
-  | .X448 _ => False
+  | .X448 x => b = x.key.val
 
 def HpkeScalar (k : high.agreement.Private) : Prop :=
   match k with
-  | .X448 _ => False
   | .P521 x => P521.scNat x.key.scalar < n521
   | _ => True
 
@@ -793,14 +810,16 @@ theorem scalar_bytes (he : ∃ e, low.entry.Entry.new_secret = ok e)
     | .P256 x => high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
     | .P384 x => high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
     | .P521 x => high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
-    | .X448 _ => encodeX448 k) (Array.repeat 66#usize 0#u8).to_slice ⦃ r =>
+    | .X448 x => high.agreement.X448Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key) (Array.repeat 66#usize 0#u8).to_slice ⦃ r =>
       ∃ b, r.1 = .Ok b ∧ b.length ≤ 66 ∧ r.2.length = 66 ∧
         r.2.val.take b.length = b.val ∧ ScalarOf k.private b.val ⦄ := by
     cases hkey : k.private <;> rw [hkey] at hk
     · rename_i x
       exact copy_scalar (n := 32#usize) (by decide) _ _ (WP.spec_mono (u64x4_to_le_spec x.key)
         fun a ha => ⟨a.property, ha⟩)
-    · contradiction
+    · rename_i x
+      exact copy_scalar (n := 56#usize) (by decide) _ (ScalarOf (.X448 x))
+        ((WP.spec_ok _).mpr rfl)
     · rename_i x
       simp only [high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar, mid.p256.Scalar.BYTES]
       exact copy_scalar (n := 32#usize) (by decide) _ (ScalarOf (.P256 x)) (WP.spec_mono (P256.u64x4_to_be_spec x.key.scalar)
@@ -860,7 +879,7 @@ theorem first_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k buf.length Seals (encrypt key) (decrypt key) limit)
+    (hc : ∀ key k, holds key k → Cipher key k buf.length (Seals aad) (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Sender.seal_in_place_append_tag VecAsMut VecExtend s aad buf ⦃ r =>
       if limit aad.length then r = (.Err .WrongLength, s, buf)
@@ -880,7 +899,7 @@ theorem first_open (he : ∃ e, low.entry.Entry.new_secret = ok e) (held : Held)
     (aad buf : Slice U8) {encrypt : List Byte → List Byte → List Byte → List Byte → List Byte × List Byte}
     {decrypt : List Byte → List Byte → List Byte → List Byte → List Byte → List Byte × Bool}
     {limit : Nat → Prop}
-    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) Opens (encrypt key) (decrypt key) limit)
+    (hc : ∀ key k, holds key k → Cipher key k (buf.length - 16) (Opens aad) (encrypt key) (decrypt key) limit)
     [Decidable (limit aad.length)] :
     high.hpke.Recipient.open_in_place s aad buf ⦃ r =>
       if buf.length < 16 then r.1 = .Err .DecryptFailed ∧ r.2.2 = s else
@@ -1108,16 +1127,19 @@ theorem dh_derive_p521 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
   simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
     (by rw [hid, hm]; rfl) n521 p521Key load ikm hi
 
-/-- RFC 9180 §7.1.3 for X25519 loads all 32 expanded bytes without rejection. -/
-theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
-    (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs) (hi : CurveIfma o)
-    (ha : d.agreement = high.agreement.X25519)
-    (hn : d.scalar_len.val = 32) (hm : d.candidate_mask = none)
-    (hid : kem.id.val = 32) (ht : tagLen d.kdf = 32)
+/-- Montgomery curves load the expanded bytes directly, without a rejection loop. -/
+private theorem derive_montgomery (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
+    (hn : d.scalar_len.val ≤ 66) (hm : d.candidate_mask = none)
+    (holds : Nat → high.agreement.PrivateKey → Prop)
+    (load : ∀ b : Slice U8, high.agreement.PrivateKey.from_scalar d.agreement b ⦃ r =>
+      if b.length = d.scalar_len.val then ∃ k, r = .Ok k ∧ holds (leNat b.val) k
+      else r = .Err (.KeyRejected .WrongLength) ⦄)
     (ikm : Slice U8) (hlen : ikm.length ≤ 2 ^ 56) :
     high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
       ∃ key, r = .Ok (.Dh key d, .Dh key.public d) ∧
-        x25519Key o (leNat (ofBv (deriveX25519 (hmacOf d.kdf) (bv ikm.val)))) key ⦄ := by
+        holds (leNat (ofBv (labeledExpand (hmacOf d.kdf) (tagLen d.kdf) (kemSuiteId kem.id.val)
+          (labeledExtract (hmacOf d.kdf) (kemSuiteId kem.id.val) [] (ascii ['d','k','p','_','p','r','k']) (bv ikm.val))
+          (ascii ['s','k']) [] d.scalar_len.val))) key ⦄ := by
   unfold high.hpke.DhKem.derive_dh
   apply WP.spec_bind (labels_kem_spec kem d.kdf)
   intro l hl
@@ -1131,20 +1153,69 @@ theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
   intro bytes hv
   rw [Array.index_SliceIndexRangeToUsizeSlice]
   step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec as ⟨s, hs, hsl⟩
-  rw [ha]
-  apply WP.spec_bind (x25519_from_scalar h hi s)
+  apply WP.spec_bind (load s)
   intro r hr'
   rw [ite_eq_left (by omega)] at hr'
   obtain ⟨key, rfl, hkey⟩ := hr'
   have he : bv s.val = bv (bytes.val.take d.scalar_len.val) := by
     rw [hs]; simp [List.slice, Array.val_to_slice]
-  have heq : bv s.val = deriveX25519 (hmacOf d.kdf) (bv ikm.val) := by
-    rw [he, hv, hid, ht, hn]
+  have heq : bv s.val = labeledExpand (hmacOf d.kdf) (tagLen d.kdf) (kemSuiteId kem.id.val)
+      (labeledExtract (hmacOf d.kdf) (kemSuiteId kem.id.val) [] (ascii ['d','k','p','_','p','r','k']) (bv ikm.val))
+      (ascii ['s','k']) [] d.scalar_len.val := by
+    rw [he, hv]
     exact full_mask _
   rw [← heq, ofBv_bv]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.DhKem.pair,
     low.generic.zeroise.ZeroableRef.new, high.agreement.PrivateKey.public_key,
     high.agreement.PublicKey.Insts.CoreCloneClone.clone, Std.uncurry_apply_pair, WP.spec_ok]
   exact ⟨key, rfl, hkey⟩
+
+/-- RFC 9180 §7.1.3 for X25519 loads all 32 expanded bytes without rejection. -/
+theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
+    (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs) (hi : CurveIfma o)
+    (ha : d.agreement = high.agreement.X25519)
+    (hn : d.scalar_len.val = 32) (hm : d.candidate_mask = none)
+    (hid : kem.id.val = 32) (ht : tagLen d.kdf = 32)
+    (ikm : Slice U8) (hlen : ikm.length ≤ 2 ^ 56) :
+    high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
+      ∃ key, r = .Ok (.Dh key d, .Dh key.public d) ∧
+        x25519Key o (leNat (ofBv (deriveX25519 (hmacOf d.kdf) (bv ikm.val)))) key ⦄ := by
+  simpa only [hid, ht, hn, deriveX25519] using
+    derive_montgomery (kem := kem) d hr (by omega) hm (x25519Key o)
+      (by rw [ha, hn]; exact x25519_from_scalar h hi) ikm hlen
+
+/-- RFC 9180 §7.1.3 for X448 loads the unclamped 56-byte scalar. -/
+theorem dh_derive_x448 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs)
+    (ha : d.agreement = high.agreement.X448)
+    (hn : d.scalar_len.val = 56) (hm : d.candidate_mask = none)
+    (hid : kem.id.val = 33) (ht : tagLen d.kdf = 64)
+    (ikm : Slice U8) (hlen : ikm.length ≤ 2 ^ 56) :
+    high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
+      ∃ key, r = .Ok (.Dh key d, .Dh key.public d) ∧
+        x448Key (leNat (ofBv (deriveX448 (hmacOf d.kdf) (bv ikm.val)))) key ⦄ := by
+  simpa only [hid, ht, hn, deriveX448] using
+    derive_montgomery (kem := kem) d hr (by omega) hm x448Key
+      (by rw [ha, hn]; exact x448_from_scalar h) ikm hlen
+
+/-- `agreement::PublicKey::from_spki`, from the algorithm dispatch quoted
+in `Setup/FunsExternal`. NIST accepts both RFC 5480 algorithm identifiers. -/
+def high.agreement.PublicKey.from_spki (a : high.agreement.Algorithm) (der : Slice U8) :=
+  let ec := (Array.make 2#usize [rind.der.ecPublicKeyOid, rind.der.ecDHOid]).to_slice
+  let parse := high.agreement.PublicKey.new a
+  match a with
+  | .X25519 => spkiThen (Array.make 1#usize [rind.der.x25519Oid]).to_slice none parse der
+  | .X448 => spkiThen (Array.make 1#usize [rind.der.x448Oid]).to_slice none parse der
+  | .ECDH_P256 => spkiThen ec (some (.ObjectId rind.der.prime256v1Oid)) parse der
+  | .ECDH_P384 => spkiThen ec (some (.ObjectId rind.der.secp384r1Oid)) parse der
+  | .ECDH_P521 => spkiThen ec (some (.ObjectId rind.der.secp521r1Oid)) parse der
+
+theorem agreement_spki_panic_free (h : Runs) (held : Held) (a : high.agreement.Algorithm) (der : Slice U8) :
+    PanicFree (high.agreement.PublicKey.from_spki a der) := by
+  cases a <;> unfold high.agreement.PublicKey.from_spki <;> apply spkiThen_safe <;> intro b
+  · exact .of_spec (x25519_parse h b)
+  · exact .of_spec (x448_parse b)
+  · exact .of_spec (p256_parse h held b)
+  · exact .of_spec (p384_parse h b)
+  · exact .of_spec (p521_parse h b)
 
 end rind.x86_64.setup

@@ -1,5 +1,5 @@
 module
-import ArmPilot.Forward
+import ArmPilot.Symbol
 import ArmPilot.Generated.Execute
 
 namespace ArmPilot
@@ -15,6 +15,20 @@ private def sample : Machine := {
 private def observe (w : BitVec 32) := do
   let s ← step execute w sample
   return (s.x 0, s.pc, s.trace)
+
+-- CSET CS and CSETM CC read XZR, even with a poisoned backing slot.
+-- Inverting the encoded condition swaps the two outcomes.
+example : observe 0x9a9f37e0 = some (1, 68, []) := by decide +kernel
+example : observe 0x9a9f27e0 = some (0, 68, []) := by decide +kernel
+example : observe 0xda9f23e0 = some (0, 68, []) := by decide +kernel
+example : observe 0xda9f33e0 = some (~~~0, 68, []) := by decide +kernel
+
+-- ORR X0, XZR, #0x8000000000000001 and MOVN X0, #0x1234.
+-- Reject all-ones imms and a 32-bit MOVN with a 32-bit shift.
+example : observe 0xb24107e0 = some (0x8000000000000001, 68, []) := by decide +kernel
+example : observe 0xb241ffe0 = none := by decide +kernel
+example : observe 0x92824680 = some (0xffffffffffffedcb, 68, []) := by decide +kernel
+example : observe 0x12c24680 = none := by decide +kernel
 
 -- LDR X0, [X1, #8]. Exchanging the two operands
 -- is still a valid LDR, but X0 is untouched and the address changes.
@@ -115,6 +129,22 @@ private def address (hi lo : BitVec 32) := do
 example : address 0xf0ffffe0 0x91048c00 = some (0x2000, 0x2123, 0x4004, []) := by decide +kernel
 example : address 0x90000000 0x91048c00 ≠ address 0xf0ffffe0 0x91048c00 := by decide +kernel
 example : address 0xf0ffffe0 0x91049000 ≠ address 0xf0ffffe0 0x91048c00 := by decide +kernel
+
+-- S = 0x2ff0 and A = 0x34 carry into the ADRP page. Using the page
+-- of S alone or the low field of S alone gives the wrong address.
+example : address (adrpWord .x0 ((delta 0x3ffc (0x2ff0+0x34)).setWidth 21))
+    (loWord .x0 ((0x2ff0+0x34 : VG.Addr).setWidth 12)) = some (0x3000, 0x3024, 0x4004, []) := by
+  decide +kernel
+example : address 0xf0ffffe0 0x91009000 = some (0x2000, 0x2024, 0x4004, []) := by decide +kernel
+example : address 0x90000000 0x913fc000 = some (0x3000, 0x3ff0, 0x4004, []) := by decide +kernel
+
+-- EOR X0, X1, #0x30. The all-ones immediate is reserved. TST
+-- selects either bit 4 or bit 5, discarding the result and clearing C,V.
+example : observe 0xd27c0420 = some (33, 68, []) := by decide +kernel
+example : observe 0xd27cfc20 = none := by decide +kernel
+example : (step execute 0xf27c003f sample).map (·.nzcv) = some 0 := by decide +kernel
+example : (step execute 0xf27b003f sample).map (·.nzcv) = some 4 := by decide +kernel
+
 -- LDRB W0, [X1, X1]. An invalid extension option rejects the word.
 example : observe 0x38616820 = some (34, 68, [34]) := by decide +kernel
 example : observe 0x38612820 = none := by decide +kernel
@@ -129,6 +159,16 @@ example : pair [8] ≠ pair [8, 24] := by decide +kernel
 private def postPair (w : BitVec 32) := do
   let a ← step execute w sample
   return (a.x 0, a.x 2, a.x 1, a.trace)
+
+example : postPair 0x28c10820 = some (0x14131211, 0x18171615, 25, [17, 21]) := by decide +kernel
+example : postPair 0x28c10020 = none := by decide +kernel
+example : postPair 0x28c10821 = none := by decide +kernel
+example : postPair 0x28c10420 = none := by decide +kernel
+example : observe 0xb8404421 = none := by decide +kernel
+-- Only the SP base requires alignment. The frame pointer itself may be unaligned.
+example : (step execute 0xa9400be0 { sample with sp := 8 }).isNone := by decide +kernel
+example : (step execute 0xa9400ba0 { sample.writeX 29 9 with sp := 8 }).map (·.trace) =
+    some [9, 17] := by decide +kernel
 
 example : postPair 0xa8c10820 = some (0x1817161514131211, 0x201f1e1d1c1b1a19, 33, [17, 25]) := by decide +kernel
 example : postPair 0xa8c10020 = none := by decide +kernel
@@ -206,5 +246,21 @@ example : vectors 0x4e0233e0 0 0x2010 = some (0xbbaa, 68, []) := by decide +kern
 example : vectors 0x4ea2b420 0x80000000 0x80000000 = none := by decide +kernel
 example : vectors 0x4ea2b420 0x80000000 0x80000001 = some (0x7fffffff, 68, []) := by decide +kernel
 example : vectors 0x4f72d820 0x8000 (0x8000 <<< 112) = none := by decide +kernel
+
+-- GNU as boundary encodings. Both SP loads use the last scaled offset.
+example : observe 0x4b0103e0 = some (0xffffffef, 68, []) := by decide +kernel
+example : observe 0x397fffe0 = some (15, 68, [4111]) := by decide +kernel
+example : vectors 0xbd7fffe0 0 0 = some (0x0f0e0d0c, 68, [16396]) := by decide +kernel
+example : observe 0xad1f8020 = some (0, 68, [1025, 1041]) := by decide +kernel
+example : observe 0x53041020 = some (1, 68, []) := by decide +kernel
+example : observe 0x12007820 = some (17, 68, []) := by decide +kernel
+example : observe 0x12007c20 = none := by decide +kernel
+
+-- LD1 into the last lane preserves the low lanes. STR scales X1 by 16.
+example : vectors 0x4d409020 0 0 = some ((0x14131211#2048 <<< 96) + 0xbbaa, 68, [17]) := by decide +kernel
+example : observe 0x3ca17820 = some (0, 68, [289]) := by decide +kernel
+-- A borrow fills the narrowed lane. SUBHN2 preserves the lower half.
+example : vectors 0x0e626020 0 1 = some (0xffff, 68, []) := by decide +kernel
+example : vectors 0x4e626020 0 1 = some ((0xffff#2048 <<< 64) + 0xbbaa, 68, []) := by decide +kernel
 
 end ArmPilot
