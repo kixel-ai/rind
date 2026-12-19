@@ -21,7 +21,8 @@ through its final RET under its real precondition. The VPAES binding wrappers
 remain scoped to their model runs and do not claim to discharge linked
 calling-function lifts.
 
-This slice adds Sail-backed refinements for `movZero` and direct register-offset `LDR X`, then admits those forms in `supportedCode`. The four s2n-bignum blocks (`bignum_eq`, `bignum_cmp_lt`, `bignum_modadd_unchecked`, and `bignum_modsub_unchecked`) now pass the compiled support check and are included in the generic block lift. VPAES calling-function lifts and placement certificates remain open.
+This slice refines both `.reg` and `.sp` bases of `ldrReg`, along with `movZero`,
+against Sail and updates the generated AArch64 inventory with those refinements.
 
 **Remains**
 

@@ -9,7 +9,7 @@ import all ArmPilot.Scope
 # Proven AArch64 routines in Sail
 
 Every call-free function in rind's AArch64 registry (`Rind.AArch64.proven`),
-and every inline block (`provenBlocks`) but four, uses only instructions
+and every inline block (`provenBlocks`), uses only instructions
 refined against Sail. A placement certificate (`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
