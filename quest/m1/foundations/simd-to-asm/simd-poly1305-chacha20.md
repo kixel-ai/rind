@@ -22,3 +22,7 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds x86_64 Lean ISA semantics for `✓`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 Lean ISA semantics for `✓`
+
+## Waiting
+
+- Maintainer: the x86_64 ChaCha20 intrinsic removal reaches an existing proof boundary. The Rust dispatch can route every AVX2 request from 256 bytes to the already-proven VG assembly and the focused Rust tests pass, but `Rind.X86_64.ChaCha20Cipher` also proves the counter-update wrapper and currently depends on the removed `cipher_avx2`/`core_6x` symbols. Should the proof migration land as this quest's first slice, or should a separate proof-bridge quest land first? (Recommended) Land the proof bridge first, then remove the intrinsic kernels in this quest so every commit stays green.
