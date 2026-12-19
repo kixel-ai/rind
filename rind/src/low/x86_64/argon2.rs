@@ -104,11 +104,11 @@ fn compress_avx2(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
     // Each eight vectors hold two rows.
     for rows in state.as_chunks_mut::<8>().0 {
         let [a0, b0, c0, d0, a1, b1, c1, d1] = rows.each_mut();
-        round_rows([a0, a1, b0, b1, c0, c1, d0, d1]);
+        round_rows(a0, a1, b0, b1, c0, c1, d0, d1);
     }
     for i in 0..4 {
         let [a0, a1, b0, b1, c0, c1, d0, d1] = columns(&mut state, i);
-        round_columns([a0, a1, b0, b1, c0, c1, d0, d1]);
+        round_columns(a0, a1, b0, b1, c0, c1, d0, d1);
     }
 
     for (i, (state, r)) in state.iter().zip(r).enumerate() {
@@ -128,34 +128,40 @@ fn columns(state: &mut [__m256i; 32], i: usize) -> [&mut __m256i; 8] {
     })
 }
 
-type Vectors<'a> = [&'a mut __m256i; 8];
-
 // P over two rows: GB down their columns, then their diagonals, which
 // rotating each row's B, C, and D by one, two, and three words lines up.
 #[target_feature(enable = "avx2")]
 #[inline]
-fn round_rows(v: Vectors<'_>) {
-    let [a0, a1, b0, b1, c0, c1, d0, d1] = v;
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Aeneas needs a separate borrow per register"
+)]
+fn round_rows(
+    a0: &mut __m256i,
+    a1: &mut __m256i,
+    b0: &mut __m256i,
+    b1: &mut __m256i,
+    c0: &mut __m256i,
+    c1: &mut __m256i,
+    d0: &mut __m256i,
+    d1: &mut __m256i,
+) {
     gb(a0, b0, c0, d0);
     gb(a1, b1, c1, d1);
-    for (b, c, d) in [
-        (&mut *b0, &mut *c0, &mut *d0),
-        (&mut *b1, &mut *c1, &mut *d1),
-    ] {
-        *b = _mm256_permute4x64_epi64(*b, 0b00_11_10_01);
-        *c = _mm256_permute4x64_epi64(*c, 0b01_00_11_10);
-        *d = _mm256_permute4x64_epi64(*d, 0b10_01_00_11);
-    }
+    *b0 = _mm256_permute4x64_epi64(*b0, 0b00_11_10_01);
+    *c0 = _mm256_permute4x64_epi64(*c0, 0b01_00_11_10);
+    *d0 = _mm256_permute4x64_epi64(*d0, 0b10_01_00_11);
+    *b1 = _mm256_permute4x64_epi64(*b1, 0b00_11_10_01);
+    *c1 = _mm256_permute4x64_epi64(*c1, 0b01_00_11_10);
+    *d1 = _mm256_permute4x64_epi64(*d1, 0b10_01_00_11);
     gb(a0, b0, c0, d0);
     gb(a1, b1, c1, d1);
-    for (b, c, d) in [
-        (&mut *b0, &mut *c0, &mut *d0),
-        (&mut *b1, &mut *c1, &mut *d1),
-    ] {
-        *b = _mm256_permute4x64_epi64(*b, 0b10_01_00_11);
-        *c = _mm256_permute4x64_epi64(*c, 0b01_00_11_10);
-        *d = _mm256_permute4x64_epi64(*d, 0b00_11_10_01);
-    }
+    *b0 = _mm256_permute4x64_epi64(*b0, 0b10_01_00_11);
+    *c0 = _mm256_permute4x64_epi64(*c0, 0b01_00_11_10);
+    *d0 = _mm256_permute4x64_epi64(*d0, 0b00_11_10_01);
+    *b1 = _mm256_permute4x64_epi64(*b1, 0b10_01_00_11);
+    *c1 = _mm256_permute4x64_epi64(*c1, 0b01_00_11_10);
+    *d1 = _mm256_permute4x64_epi64(*d1, 0b00_11_10_01);
 }
 
 // P over two columns, each of whose pair of words in a row is half a vector.
@@ -163,8 +169,20 @@ fn round_rows(v: Vectors<'_>) {
 // gather and a swap of each 128-bit half's words puts in place.
 #[target_feature(enable = "avx2")]
 #[inline]
-fn round_columns(v: Vectors<'_>) {
-    let [a0, a1, b0, b1, c0, c1, d0, d1] = v;
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Aeneas needs a separate borrow per register"
+)]
+fn round_columns(
+    a0: &mut __m256i,
+    a1: &mut __m256i,
+    b0: &mut __m256i,
+    b1: &mut __m256i,
+    c0: &mut __m256i,
+    c1: &mut __m256i,
+    d0: &mut __m256i,
+    d1: &mut __m256i,
+) {
     let swap = |x: __m256i| _mm256_permute4x64_epi64(x, 0b10_11_00_01);
     gb(a0, b0, c0, d0);
     gb(a1, b1, c1, d1);

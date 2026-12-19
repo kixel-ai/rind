@@ -11,7 +11,7 @@ Non-goals: removing `VALGRIND_BUG_494162` from `admin/ctgrind` or `rind/src/low/
 The earlier local SwoleSim run counted all 1,866 non-threaded rows but failed to write `metrics.json`. The 1,091,862-byte report exceeded the 1 MiB limit tracked in [bench-metrics-size](/quest/m0/nightly-green/bench-metrics-size.md). The fork cannot dispatch upstream workflows. A writer still needs clearance and an approved takeover for the narrowed verification below.
 
 Settled decisions:
-- ✅ Fold `#2209` into this SwoleSim cutover for a single `swole` pin bump (rejected: separate follow-up quest, verdicts-only). Note open draft PR [kixel-ai/rind#1936](https://github.com/kixel-ai/rind/pull/1936) currently targets pre-`#408` rev `efa189299e` and should be updated directly to a post-`#408` commit (`>= f71ab4f569`, `swole` `0.2.0`).
+- ✅ Fold `#2209` into this SwoleSim cutover for a single `swole` pin bump (rejected: separate follow-up quest, verdicts-only). The original draft PR [kixel-ai/rind#1936](https://github.com/kixel-ai/rind/pull/1936) targeted pre-`#408` rev `efa189299e` and now targets a post-`#408` commit (`>= f71ab4f569`, `swole` `0.2.0`).
 - ✅ Warn and annotate cross-library timing-window mismatches visibly (with `reasons`) in the report and weekly summary while retaining raw timing evidence and independent instruction counts, without failing CI (rejected: fail CI).
 
 Upstream context:

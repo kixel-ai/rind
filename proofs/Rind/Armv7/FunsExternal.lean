@@ -1,7 +1,8 @@
 module
 public import Aeneas
+public import Curve25519Dalek.Funs
 public import Rind.Hide
-public import Rind.Armv7.Types
+public import Rind.Armv7.DerLink
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -13,6 +14,23 @@ explicit hypotheses and the restated contracts of the assembly they call.
 
 namespace rind.armv7
 
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p521.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block, or `core::hint::black_box` where rind has none, that
 hides its operand from the compiler and returns it unchanged, so the identity
@@ -106,50 +124,61 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
 
-/-! curve25519-dalek's X25519, whose Beneficial AI Foundation theorems
-`Rind.Armv7.Dalek` restates, and BoringSSL's NEON ladder, `ladder_neon` below,
-whose HOL Light theorem `Rind.Armv7.Curve25519` restates. -/
+/-! BAIF and rind translate `Scalar` and `CtOption` separately. Copy their
+fields across that boundary, preserving failure and divergence. The byte
+arrays and Edwards points already have the same type. -/
 
-opaque curve25519_dalek.montgomery.MontgomeryPoint.mul_clamped
-  : curve25519_dalek.montgomery.MontgomeryPoint → Array Std.U8 32#usize →
-    Result curve25519_dalek.montgomery.MontgomeryPoint
+namespace curve25519_dalek
+noncomputable section
 
-opaque curve25519_dalek.montgomery.MontgomeryPoint.mul_base_clamped
-  : Array Std.U8 32#usize → Result curve25519_dalek.montgomery.MontgomeryPoint
+def montgomery.MontgomeryPoint.mul_clamped :=
+  Curve25519Dalek.montgomery.MontgomeryPoint.mul_clamped
 
-/-! curve25519-dalek's Ed25519 arithmetic, whose Beneficial AI Foundation
-theorems `Rind.Armv7.Dalek` restates too. -/
+def montgomery.MontgomeryPoint.mul_base_clamped :=
+  Curve25519Dalek.montgomery.MontgomeryPoint.mul_base_clamped
 
-opaque curve25519_dalek.edwards.CompressedEdwardsY.decompress
-  : curve25519_dalek.edwards.CompressedEdwardsY → Result (Option curve25519_dalek.edwards.EdwardsPoint)
+def edwards.CompressedEdwardsY.decompress :=
+  Curve25519Dalek.edwards.CompressedEdwardsY.decompress.«32bit-tables»
 
-opaque curve25519_dalek.edwards.EdwardsPoint.compress
-  : curve25519_dalek.edwards.EdwardsPoint → Result curve25519_dalek.edwards.CompressedEdwardsY
+def edwards.EdwardsPoint.compress :=
+  Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».compress
 
-opaque curve25519_dalek.edwards.EdwardsPoint.Insts.CoreOpsArithNegEdwardsPoint.neg
-  : curve25519_dalek.edwards.EdwardsPoint → Result curve25519_dalek.edwards.EdwardsPoint
+def edwards.EdwardsPoint.Insts.CoreOpsArithNegEdwardsPoint.neg :=
+  Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables».Insts.«CoreOpsArithNegEdwardsPoint32bit-tables».neg
 
-opaque curve25519_dalek.edwards.EdwardsPoint.mul_base
-  : curve25519_dalek.scalar.Scalar → Result curve25519_dalek.edwards.EdwardsPoint
+def edwards.EdwardsPoint.mul_base (s : scalar.Scalar) :=
+  Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».mul_base ⟨s.bytes⟩
 
-opaque curve25519_dalek.edwards.EdwardsPoint.vartime_double_scalar_mul_basepoint
-  : curve25519_dalek.scalar.Scalar → curve25519_dalek.edwards.EdwardsPoint →
-    curve25519_dalek.scalar.Scalar → Result curve25519_dalek.edwards.EdwardsPoint
+def edwards.EdwardsPoint.vartime_double_scalar_mul_basepoint
+    (a : scalar.Scalar) (A : edwards.EdwardsPoint) (b : scalar.Scalar) :=
+  Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».vartime_double_scalar_mul_basepoint
+    ⟨a.bytes⟩ A ⟨b.bytes⟩
 
-opaque curve25519_dalek.scalar.Scalar.from_bytes_mod_order
-  : Array Std.U8 32#usize → Result curve25519_dalek.scalar.Scalar
+namespace scalar.Scalar
 
-opaque curve25519_dalek.scalar.Scalar.from_bytes_mod_order_wide
-  : Array Std.U8 64#usize → Result curve25519_dalek.scalar.Scalar
+def from_bytes_mod_order (bytes : Array Std.U8 32#usize) : Result Scalar := do
+  let s ← Curve25519Dalek.scalar.Scalar.from_bytes_mod_order bytes
+  ok ⟨s.bytes⟩
 
-opaque curve25519_dalek.scalar.Scalar.from_canonical_bytes
-  : Array Std.U8 32#usize → Result (subtle.CtOption curve25519_dalek.scalar.Scalar)
+def from_bytes_mod_order_wide (bytes : Array Std.U8 64#usize) : Result Scalar := do
+  let s ← Curve25519Dalek.scalar.Scalar.from_bytes_mod_order_wide bytes
+  ok ⟨s.bytes⟩
 
-opaque curve25519_dalek.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul
-  : curve25519_dalek.scalar.Scalar → curve25519_dalek.scalar.Scalar → Result curve25519_dalek.scalar.Scalar
+def from_canonical_bytes (bytes : Array Std.U8 32#usize) : Result (subtle.CtOption Scalar) := do
+  let r ← Curve25519Dalek.scalar.Scalar.from_canonical_bytes bytes
+  ok ⟨⟨r.value.bytes⟩, r.is_some⟩
 
-opaque curve25519_dalek.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add
-  : curve25519_dalek.scalar.Scalar → curve25519_dalek.scalar.Scalar → Result curve25519_dalek.scalar.Scalar
+def Insts.CoreOpsArithMulScalarScalar.mul (a b : Scalar) : Result Scalar := do
+  let s ← Curve25519Dalek.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul ⟨a.bytes⟩ ⟨b.bytes⟩
+  ok ⟨s.bytes⟩
+
+def Insts.CoreOpsArithAddScalarScalar.add (a b : Scalar) : Result Scalar := do
+  let s ← Curve25519Dalek.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add ⟨a.bytes⟩ ⟨b.bytes⟩
+  ok ⟨s.bytes⟩
+
+end scalar.Scalar
+end
+end curve25519_dalek
 
 /-! Three getters whose bodies the translation does not reach: subtle's two
 that its `From<CtOption<T>> for Option<T>`, which the translation reads from
@@ -188,18 +217,8 @@ opaque low.arm.curve25519.ladder_neon
   : low.arm.cpu.HaveNeon → Array Std.U8 32#usize → Array Std.U8 32#usize →
     Result (Array Std.U8 32#usize)
 
-/-! Agreement key encodings, and the NIST curves, whose fiat-crypto
-arithmetic and DER no armv7 proof covers. -/
-
-opaque high.agreement.x25519_from_pkcs8
-  : high.agreement.Algorithm → Slice Std.U8 →
-    Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
-
-opaque high.sec1.decode
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
-
-opaque high.sec1.decode_pkcs8
-  : Slice Std.U8 → high.asn1.ObjectId → Result (core.result.Result high.sec1.Decoded error.Error)
+/-! Agreement key encodings and operations outside the NIST translation.
+All three NIST dispatches model key generation above the translated scalar decoder. -/
 
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
@@ -233,60 +252,11 @@ opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
   : mid.p521.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.load
-  : high.agreement.Algorithm → high.agreement.Source →
-    Result (core.result.Result (mid.p521.PrivateKey × high.agreement.PublicKey) error.Error)
-
-opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
-
-opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.oid
-  : Result high.asn1.ObjectId
-
-opaque mid.p256.Scalar.BYTES : Result Std.Usize
-
-opaque mid.p256.PrivateKey.from_bytes
-  : Slice Std.U8 → Result (core.result.Result mid.p256.PrivateKey error.Error)
-
 opaque mid.p256.PrivateKey.new_random : Result (core.result.Result mid.p256.PrivateKey error.Error)
-
-opaque mid.p256.PrivateKey.public_key_uncompressed : mid.p256.PrivateKey → Result (Array Std.U8 65#usize)
-
-opaque mid.p256.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p256.PublicKey error.Error)
-
-opaque mid.p256.PrivateKey.diffie_hellman
-  : mid.p256.PrivateKey → mid.p256.PublicKey → Result (core.result.Result mid.p256.SharedSecret error.Error)
-
-opaque mid.p384.Scalar.BYTES : Result Std.Usize
-
-opaque mid.p384.PrivateKey.from_bytes
-  : Slice Std.U8 → Result (core.result.Result mid.p384.PrivateKey error.Error)
 
 opaque mid.p384.PrivateKey.new_random : Result (core.result.Result mid.p384.PrivateKey error.Error)
 
-opaque mid.p384.PrivateKey.public_key_uncompressed : mid.p384.PrivateKey → Result (Array Std.U8 97#usize)
-
-opaque mid.p384.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p384.PublicKey error.Error)
-
-opaque mid.p384.PrivateKey.diffie_hellman
-  : mid.p384.PrivateKey → mid.p384.PublicKey → Result (core.result.Result mid.p384.SharedSecret error.Error)
-
 opaque mid.p521.PrivateKey.new_random : Result (core.result.Result mid.p521.PrivateKey error.Error)
-
-/-- `p521::PrivateKey::from_draw`, which the agreement dispatch's key
-generation model, `Rind.Armv7.P521Dispatch`, names. -/
-opaque mid.p521.PrivateKey.from_draw
-  : Std.Array Std.U8 66#usize → Result (core.result.Result mid.p521.PrivateKey error.Error)
-
-opaque mid.p521.PrivateKey.public_key_uncompressed : mid.p521.PrivateKey → Result (Array Std.U8 133#usize)
-
-opaque mid.p521.PublicKey.from_x962_uncompressed
-  : Slice Std.U8 → Result (core.result.Result mid.p521.PublicKey error.Error)
-
-opaque mid.p521.PrivateKey.diffie_hellman
-  : mid.p521.PrivateKey → mid.p521.PublicKey → Result (core.result.Result mid.p521.SharedSecret error.Error)
 
 /-- `TryFromIntError`'s `Debug`, which only the message of a panic
 `Hacl::add_bytes` never takes reads. -/

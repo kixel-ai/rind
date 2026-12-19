@@ -1663,7 +1663,7 @@ let SHA1_HW_CORE = prove
 
 (* Saving D8-D15 uses the 64 bytes below SP. The two epilogue instructions
    restore the four callee-saved Q registers and interwork with the caller. *)
-let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT = prove
+let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_D = prove
  (`!state data n D m h pc stackpointer returnaddress.
      0 < n /\ 64*n < 2 EXP 32 /\ aligned 4 (word pc:int32) /\
      aarch32_nowrap (word pc) 0x13f4 /\ aarch32_nowrap state 20 /\
@@ -2066,7 +2066,7 @@ let SHA1_NOHW_INV =
 let sha1_armv4_loop_events = new_recursive_definition num_RECURSION
  `(sha1_armv4_loop_events head branch done_pc body n 0 = []) /\
   (sha1_armv4_loop_events head branch done_pc body n (SUC i) =
-   CONS (EventJump (word branch:int32,word (if SUC i = n then done_pc else head)))
+   CONS (EventJump (word branch:int32,word (if SUC i = n then done_pc else head),~(SUC i = n)))
      (APPEND (body i) (sha1_armv4_loop_events head branch done_pc body n i)))`;;
 
 (* The trace loop runs the branch in its iteration, so its head needs only
@@ -2158,7 +2158,7 @@ let sha1_nohw_trace =
   let loop = vsubst [`word_sub stackpointer (word 360):int32`,`sp:int32`]
                     (mk_comb(sha1_nohw_loop_events,`n:num`)) in
   vsubst [loop,`loop:aarch32_uarch_event list`]
-   `CONS (EventJump (word (pc + 0x4fc):int32,returnaddress))
+   `CONS (EventJump (word (pc + 0x4fc):int32,returnaddress,T))
      (CONS (EventLoad (word_sub stackpointer (word 40),40))
        (APPEND loop [EventLoad (state,20); EventStore (word_sub stackpointer (word 40),40)]))`;;
 
@@ -2191,7 +2191,7 @@ let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_TRACE = prove
   AARCH32_STEPS_TAC SHA1_ARMV4_EXEC [5] THEN
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[APPEND; GSYM APPEND_ASSOC]);;
 
-let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT = sha1_forget_trace SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_TRACE;;
+let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_D = sha1_forget_trace SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_TRACE;;
 
 (* ------------------------------------------------------------------------- *)
 (* The NEON routine, sha1_block_data_order_neon.                             *)
@@ -2826,7 +2826,7 @@ let SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_TRACE,SHA1_BLOCK_DATA_ORDER_NEON_SUBRO
     SHA1_TRACE_WITNESS_TAC;
     SHA1_NEON_SUBROUTINE_SAFE_TAC])));;
 
-let SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT =
+let SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_D =
   sha1_forget_trace SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_TRACE;;
 
 (* ------------------------------------------------------------------------- *)
@@ -2982,3 +2982,75 @@ let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_TRACE = new_specification ["sha1_hw_even
   ENSURES_FINAL_STATE_TAC THEN ASM_REWRITE_TAC[] THEN
   REWRITE_TAC[WORD_RULE `word_sub (word_add sp (word 64)) (word 64):int32 = sp`] THEN
   SHA1_TRACE_WITNESS_TAC));;
+
+(* The region's words are the blocks' byte-swapped message words. *)
+let SHA1_ARMV4_INPUT = prove
+ (`!(s:aarch32state) data n m.
+     (!i j. i < n /\ j < 16
+            ==> read (memory :> bytes32 (word_add data (word (64 * i + 4 * j)))) s =
+                word_bytereverse (EL j (m i)))
+     ==> sha1_armv4_input (read (memory :> bytes(data,64 * n)) s) n m`,
+  REPEAT STRIP_TAC THEN REWRITE_TAC[sha1_armv4_input] THEN
+  REPEAT STRIP_TAC THEN FIRST_X_ASSUM(MP_TAC o SPECL [`i:num`; `j:num`]) THEN
+  ASM_REWRITE_TAC[] THEN DISCH_THEN(SUBST1_TAC o SYM) THEN
+  MP_TAC(SPECL [`s:aarch32state`; `data:int32`; `64 * n`;
+                `read (memory :> bytes(data,64 * n)) s`; `64 * i + 4 * j`]
+               SHA1_DATA_WORD) THEN
+  ANTS_TAC THENL [REWRITE_TAC[] THEN ASM_ARITH_TAC; ALL_TAC] THEN
+  DISCH_THEN SUBST1_TAC THEN
+  REWRITE_TAC[ARITH_RULE `8 * (64 * i + 4 * j) = 32 * (16 * i + j)`]);;
+
+(* Bind the message in the initial state by its big-endian words, as for
+   SHA-256 and SHA-512, leaving the frame and subroutine entry intact. *)
+let sha1_from_region dth =
+  let d = `D:num` in
+  let vars, body = strip_forall (concl dth) in
+  let hyp, call = dest_imp body in
+  let ensures_const, args = strip_comb call in
+  let [step; pre; post; frame] = args in
+  let s, reads = dest_abs pre in
+  let input = vsubst [s,`s:aarch32state`]
+    `!i j. i < n /\ j < 16
+            ==> read (memory :> bytes32 (word_add data (word (64 * i + 4 * j)))) s =
+                word_bytereverse (EL j (m i))` in
+  let hyp' = list_mk_conj (filter (fun t -> not (vfree_in d t)) (striplist dest_conj hyp)) in
+  let reads' = list_mk_conj
+    (filter (fun t -> not (vfree_in d t)) (striplist dest_conj reads) @ [input]) in
+  let goal = list_mk_forall (filter ((<>) d) vars,
+    mk_imp (hyp',list_mk_comb (ensures_const,[step;mk_abs (s,reads');post;frame]))) in
+  prove (goal,
+    REPEAT GEN_TAC THEN STRIP_TAC THEN
+    REWRITE_TAC[ensures] THEN X_GEN_TAC `s:aarch32state` THEN STRIP_TAC THEN
+    MP_TAC(INST [`read (memory :> bytes(data,64 * n)) (s:aarch32state)`,d]
+                (SPEC_ALL dth)) THEN
+    ASM_SIMP_TAC[SHA1_ARMV4_INPUT; ALL] THEN
+    REWRITE_TAC[ensures] THEN DISCH_THEN(MP_TAC o SPEC `s:aarch32state`) THEN
+    ASM_REWRITE_TAC[]);;
+
+let SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT =
+  let dth = SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_D in
+  let split64 = prove
+   (`!(a:int32) (s:aarch32state) (hi:int32) (lo:int32).
+        read (memory :> bytes64 a) s = word_join hi lo <=>
+        read (memory :> bytes32 a) s = lo /\
+        read (memory :> bytes32 (word_add a (word 4))) s = hi`,
+    REPEAT GEN_TAC THEN EQ_TAC THENL
+     [MATCH_ACCEPT_TAC (SPECL [`a:int32`; `s:aarch32state`; `hi:int32`; `lo:int32`]
+                        SHA1_NEON_SPLIT64);
+      STRIP_TAC THEN ASM_REWRITE_TAC[el 2 (CONJUNCTS READ_MEMORY_BYTESIZED_SPLIT)]]) in
+  let hs = [`h0:int32`; `h1:int32`; `h2:int32`; `h3:int32`; `h4:int32`] in
+  let vars, _ = strip_forall (concl dth) in
+  let h = `h:int32 list` in
+  let th = INST [mk_list(hs,`:int32`),h] (SPECL vars dth) in
+  let th = REWRITE_RULE
+    [sha1_hw_state; split64;
+     WORD_RULE `!x:int32. word_add (word_add x (word 8)) (word 4) = word_add x (word 12)`]
+    th in
+  let th = CONV_RULE (DEPTH_CONV EL_CONV) th in
+  sha1_from_region (GENL (filter ((<>) h) vars @ hs) th);;
+
+let SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT =
+  sha1_from_region SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_D;;
+
+let SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT =
+  sha1_from_region SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_D;;

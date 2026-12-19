@@ -102,5 +102,7 @@ structure Mod where
   fnN : Bool := false
   /-- A named modulus for a shared arithmetic function; `Mod.ok` checks the name's value. -/
   fnMod : Option Nat := none
+  /-- The function that products by `mulPtr` are calls of (x86-64), if any. -/
+  fn : Option String := none
 
 end VG.Impl.Mont

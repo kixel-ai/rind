@@ -6,10 +6,10 @@
 //! the rest.
 //!
 //! fiat-crypto proves each operation correct, and emits it as straight-line
-//! code with no secret-dependent branch or index.  The rest composes those: the point formulas repeat s2n-bignum's operation
-//! sequences, so results match it word for word; inversion is Fermat's
-//! little theorem, raising to a public exponent by a fixed sequence of
-//! squarings and multiplications; and range reduction is one
+//! code with no secret-dependent branch or index. The point formulas repeat
+//! s2n-bignum's operation sequences. Inversion uses Fermat's little theorem,
+//! raising to a public exponent by a fixed sequence of squarings and
+//! multiplications. Range reduction is one
 //! conditional subtraction, as every input is below 2^384, which is less
 //! than twice either modulus.
 //!
@@ -79,13 +79,17 @@ pub(crate) fn bignum_jac_point_select_p384(z: &mut [u64; 18], table: &[u64], ind
     row_select(z, table, index);
 }
 
-fn row_select<const N: usize>(z: &mut [u64; N], table: &[u64], index: u8) {
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "N is 12 or 18, i < table.len() / N and j < N, so i * N + j < table.len()"
+)]
+pub(super) fn row_select<const N: usize>(z: &mut [u64; N], table: &[u64], index: u8) {
     *z = [0; N];
-    let (rows, _) = table.as_chunks::<N>();
-    for (i, row) in (1u64..).zip(rows) {
-        let mask = !mask_nonzero(i ^ u64::from(index));
-        for (z, w) in z.iter_mut().zip(row) {
-            *z |= w & mask;
+    for i in 0..table.len() / N {
+        let mask = !mask_nonzero((i + 1) as u64 ^ u64::from(index));
+        for j in 0..N {
+            z[j] |= table[i * N + j] & mask;
         }
     }
 }
@@ -95,15 +99,36 @@ fn row_select<const N: usize>(z: &mut [u64; N], table: &[u64], index: u8) {
 /// A point with a zero z is the point at infinity.  The result is
 /// unspecified when p1 and p2 are the same point.
 pub(crate) fn p384_montjadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 18]) {
-    let [x1, y1, z1] = coords(p1);
-    let [x2, y2, z2] = coords(p2);
+    *p3 = point(&jadd(&coords(p1), &coords(p2)));
+}
 
-    let z1sq = fe_sqr(&z1);
-    let z2sq = fe_sqr(&z2);
-    let y1a = fe_mul(&z2sq, &fe_mul(&z2, &y1));
-    let y2a = fe_mul(&z1sq, &fe_mul(&z1, &y2));
-    let x1a = fe_mul(&z2sq, &x1);
-    let x2a = fe_mul(&z1sq, &x2);
+/// p3 := p1 + p2, for a Jacobian p1 and an affine p2 (whose z is
+/// implicitly one), over p_384 with Montgomery coordinates.
+///
+/// A p1 with a zero z is the point at infinity; p2 cannot be.  When p1 and
+/// p2 are equal or opposite finite points, the result's z is zero, as
+/// `public_add_affine` relies on, and its x and y unspecified.
+pub(crate) fn p384_montjmixadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 12]) {
+    *p3 = point(&jmixadd(&coords(p1), &fes(p2)));
+}
+
+/// p3 := 2 * p1, as a Jacobian point over p_384 with Montgomery coordinates.
+pub(crate) fn p384_montjdouble(p3: &mut [u64; 18], p1: &[u64; 18]) {
+    *p3 = point(&jdouble(&coords(p1)));
+}
+
+/// The point formulas of s2n-bignum's `p384_montjadd`.
+#[inline(always)]
+fn jadd(p1: &[Fe; 3], p2: &[Fe; 3]) -> [Fe; 3] {
+    let [x1, y1, z1] = p1;
+    let [x2, y2, z2] = p2;
+
+    let z1sq = fe_sqr(z1);
+    let z2sq = fe_sqr(z2);
+    let y1a = fe_mul(&z2sq, &fe_mul(z2, y1));
+    let y2a = fe_mul(&z1sq, &fe_mul(z1, y2));
+    let x1a = fe_mul(&z2sq, x1);
+    let x2a = fe_mul(&z1sq, x2);
 
     let xd = fe_sub(&x2a, &x1a);
     let yd = fe_sub(&y2a, &y1a);
@@ -115,70 +140,63 @@ pub(crate) fn p384_montjadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 18]) 
     let x3 = fe_sub(&fe_sub(&ww, &zzx1), &zzx2);
     let t1 = fe_mul(&fe_sub(&zzx2, &zzx1), &y1a);
     let y3 = fe_sub(&fe_mul(&yd, &fe_sub(&zzx1, &x3)), &t1);
-    let z3 = fe_mul(&fe_mul(&xd, &z1), &z2);
+    let z3 = fe_mul(&fe_mul(&xd, z1), z2);
 
     // An input at infinity makes the result the other input.
-    let z1_nonzero = nonzero(&z1);
-    let z2_nonzero = nonzero(&z2);
+    let z1_nonzero = nonzero(z1);
+    let z2_nonzero = nonzero(z2);
     let pick = |p1: &Fe, p2: &Fe, sum: &Fe| {
         let if_z1_nonzero = select(z2_nonzero, p1, sum);
         let if_z1_zero = select(z2_nonzero, sum, p2);
         select(z1_nonzero, &if_z1_zero, &if_z1_nonzero)
     };
-    *p3 = point(
-        &pick(&x1, &x2, &x3),
-        &pick(&y1, &y2, &y3),
-        &pick(&z1, &z2, &z3),
-    );
+    [pick(x1, x2, &x3), pick(y1, y2, &y3), pick(z1, z2, &z3)]
 }
 
-/// p3 := p1 + p2, for a Jacobian p1 and an affine p2 (whose z is
-/// implicitly one), over p_384 with Montgomery coordinates.
-///
-/// A p1 with a zero z is the point at infinity; p2 cannot be.  When p1 and
-/// p2 are equal or opposite finite points, the result's z is zero, as
-/// `public_add_affine` relies on, and its x and y unspecified.
-pub(crate) fn p384_montjmixadd(p3: &mut [u64; 18], p1: &[u64; 18], p2: &[u64; 12]) {
-    let [x1, y1, z1] = coords(p1);
-    let [x2, y2] = fes(p2);
+/// The point formulas of s2n-bignum's `p384_montjmixadd`.
+#[inline(always)]
+fn jmixadd(p1: &[Fe; 3], p2: &[Fe; 2]) -> [Fe; 3] {
+    let [x1, y1, z1] = p1;
+    let [x2, y2] = p2;
 
-    let z1sq = fe_sqr(&z1);
-    let y2a = fe_mul(&z1sq, &fe_mul(&z1, &y2));
-    let x2a = fe_mul(&z1sq, &x2);
+    let z1sq = fe_sqr(z1);
+    let y2a = fe_mul(&z1sq, &fe_mul(z1, y2));
+    let x2a = fe_mul(&z1sq, x2);
 
-    let xd = fe_sub(&x2a, &x1);
-    let yd = fe_sub(&y2a, &y1);
+    let xd = fe_sub(&x2a, x1);
+    let yd = fe_sub(&y2a, y1);
     let zz = fe_sqr(&xd);
     let ww = fe_sqr(&yd);
-    let zzx1 = fe_mul(&zz, &x1);
+    let zzx1 = fe_mul(&zz, x1);
     let zzx2 = fe_mul(&zz, &x2a);
 
     let x3 = fe_sub(&fe_sub(&ww, &zzx1), &zzx2);
-    let t1 = fe_mul(&fe_sub(&zzx2, &zzx1), &y1);
+    let t1 = fe_mul(&fe_sub(&zzx2, &zzx1), y1);
     let y3 = fe_sub(&fe_mul(&yd, &fe_sub(&zzx1, &x3)), &t1);
-    let z3 = fe_mul(&xd, &z1);
+    let z3 = fe_mul(&xd, z1);
 
     // p1 at infinity makes the result p2, with a z of one.
     let mut one = Fe([0; LIMBS]);
     fp::fiat_p384_set_one(&mut one);
-    let z1_nonzero = nonzero(&z1);
-    *p3 = point(
-        &select(z1_nonzero, &x2, &x3),
-        &select(z1_nonzero, &y2, &y3),
-        &select(z1_nonzero, &one, &z3),
-    );
+    let z1_nonzero = nonzero(z1);
+    [
+        select(z1_nonzero, x2, &x3),
+        select(z1_nonzero, y2, &y3),
+        select(z1_nonzero, &one, &z3),
+    ]
 }
 
-/// p3 := 2 * p1, as a Jacobian point over p_384 with Montgomery coordinates.
-pub(crate) fn p384_montjdouble(p3: &mut [u64; 18], p1: &[u64; 18]) {
-    let [x, y, z] = coords(p1);
+/// The point formulas of s2n-bignum's `p384_montjdouble`.
+#[inline(always)]
+fn jdouble(p1: &[Fe; 3]) -> [Fe; 3] {
+    let [x, y, z] = p1;
 
-    let z2 = fe_sqr(&z);
-    let y2 = fe_sqr(&y);
+    let z2 = fe_sqr(z);
+    let y2 = fe_sqr(y);
     // x^2 - z^4, which is (x + z^2) * (x - z^2)
-    let x2p = fe_mul(&fe_add(&x, &z2), &fe_sub(&x, &z2));
+    let x2p = fe_mul(&fe_add(x, &z2), &fe_sub(x, &z2));
     let x4p = fe_sqr(&x2p);
-    let xy2 = fe_mul(&x, &y2);
+    let xy2 = fe_mul(x, &y2);
     let y4 = fe_sqr(&y2);
 
     // 12 * xy2 - 9 * x4p
@@ -187,13 +205,13 @@ pub(crate) fn p384_montjdouble(p3: &mut [u64; 18], p1: &[u64; 18]) {
     let d = fe_sub(&fe_add(&xy2_4, &fe_double(&xy2_4)), &fe_add(&x4p_8, &x4p));
 
     // (y + z)^2 - z^2 - y^2, which is 2 * y * z
-    let z3 = fe_sub(&fe_sub(&fe_sqr(&fe_add(&y, &z)), &z2), &y2);
+    let z3 = fe_sub(&fe_sub(&fe_sqr(&fe_add(y, z)), &z2), &y2);
     let x3 = fe_sub(&xy2_4, &d);
     let dx2 = fe_mul(&d, &x2p);
     let y4_8 = fe_double(&fe_double(&fe_double(&y4)));
     let y3 = fe_sub(&fe_add(&fe_double(&dx2), &dx2), &y4_8);
 
-    *p3 = point(&x3, &y3, &z3);
+    [x3, y3, z3]
 }
 
 /// z := x mod n_384
@@ -264,17 +282,27 @@ pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
 }
 
 /// z := x_if_p if p is nonzero, else y_if_not_p
+#[expect(
+    clippy::indexing_slicing,
+    reason = "The range ends at the shortest of the three slices"
+)]
 pub(crate) fn bignum_mux(p: u64, z: &mut [u64], x_if_p: &[u64], y_if_not_p: &[u64]) {
     let mask = mask_nonzero(p);
-    for ((z, x), y) in z.iter_mut().zip(x_if_p).zip(y_if_not_p) {
-        *z = (x & mask) | (y & !mask);
+    for i in 0..z.len().min(x_if_p.len()).min(y_if_not_p.len()) {
+        z[i] = (x_if_p[i] & mask) | (y_if_not_p[i] & !mask);
     }
 }
 
 /// `x^(p - 2)`, which is `x^-1` for a nonzero `x`, by an addition chain
 /// of 385 squarings and 14 multiplications.
 fn fe_invert(x: &Fe) -> Fe {
-    let sqr_n = |x: &Fe, n: usize| (0..n).fold(*x, |acc, _| fe_sqr(&acc));
+    fn sqr_n(x: &Fe, n: usize) -> Fe {
+        let mut r = *x;
+        for _ in 0..n {
+            r = fe_sqr(&r);
+        }
+        r
+    }
 
     // x_k is x^(2^k - 1), whose exponent is k one bits.
     let x2 = fe_mul(&fe_sqr(x), x);
@@ -313,7 +341,8 @@ fn fs_pow(x: &Fs, e: &[u64; 6]) -> Fs {
     }
 
     let mut acc = one;
-    for word in e.iter().rev() {
+    for i in (0..6).rev() {
+        let word = e[i];
         // Not `step_by(4).rev()`, which armv7 steps with an `ands` that keeps
         // the reduction's secret carry: see UPSTREAM.md, "Memcheck blames a
         // public flag on a secret carry".
@@ -379,13 +408,17 @@ pub(super) fn subtract_if_above(x: &[Limb; LIMBS], top: Limb, m: &[Limb; LIMBS])
 }
 
 /// `x - y` and its borrow out.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "all three arrays have LIMBS elements"
+)]
 fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], u8) {
     let mut diff = [0; LIMBS];
     let mut borrow: Limb = 0;
-    for ((d, &x), &y) in diff.iter_mut().zip(x).zip(y) {
+    for i in 0..LIMBS {
         // Not a double-width subtraction's top bit, which LLVM lowers with a
         // branch on s390x before z196 and on PowerPC without `isel`.
-        (*d, borrow) = sub_borrow(x, y, borrow);
+        (diff[i], borrow) = sub_borrow(x[i], y[i], borrow);
     }
     (diff, opaque(borrow) as u8)
 }
@@ -414,21 +447,31 @@ fn coords(p: &[u64; 18]) -> [Fe; 3] {
 }
 
 /// The `M` field elements of `words`, six words each.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "W = 6 * M, so i < M implies 6 * i + 5 < W"
+)]
 fn fes<const M: usize, const W: usize>(words: &[u64; W]) -> [Fe; M] {
     const { assert!(W == 6 * M) };
-    let mut r = [Fe([0; LIMBS]); M];
-    for (r, w) in r.iter_mut().zip(words.as_chunks::<6>().0) {
-        *r = fe(w);
-    }
-    r
+    core::array::from_fn(|i| {
+        let j = 6 * i;
+        fe(&[
+            words[j],
+            words[j + 1],
+            words[j + 2],
+            words[j + 3],
+            words[j + 4],
+            words[j + 5],
+        ])
+    })
 }
 
-fn point(x: &Fe, y: &Fe, z: &Fe) -> [u64; 18] {
+fn point(p: &[Fe; 3]) -> [u64; 18] {
     let mut r = [0u64; 18];
-    let (words, _) = r.as_chunks_mut::<6>();
-    for (w, c) in words.iter_mut().zip([x, y, z]) {
-        *w = join(&c.0);
-    }
+    r[..6].copy_from_slice(&join(&p[0].0));
+    r[6..12].copy_from_slice(&join(&p[1].0));
+    r[12..].copy_from_slice(&join(&p[2].0));
     r
 }
 

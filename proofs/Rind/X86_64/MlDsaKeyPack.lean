@@ -17,7 +17,7 @@ into `SimpleBitPack`'s bytes, and `bitPack_eq` reads `BitPack(w, a, b)` as
 
 set_option linter.unusedSimpArgs false
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 

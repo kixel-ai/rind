@@ -8,10 +8,12 @@
 //! - Otherwise, from eight words, aws-lc's `bn_mul4x_mont` for a multiple of
 //!   four, and rind's structured copies of its `bn_sqr8x_mont` for squaring a
 //!   multiple of eight; each runs its `mulx`, `adcx`, and `adox` variant with
-//!   BMI2 and ADX. rind's Lean proofs cover each, of the Linux build's
-//!   objects, and `proofs/Rind/X86_64/RsaMont.lean` composes them, with the
-//!   other routines' proofs, into the dispatch's.
+//!   BMI2 and ADX.
 //! - Otherwise, aws-lc's `bn_mul_mont_nohw`.
+//!
+//! rind's Lean proofs cover the scalar, 4x and 8x routines on the Linux
+//! build's objects. `proofs/Rind/X86_64/RsaMont.lean` composes them with
+//! the other routines' proofs to verify the dispatch.
 //!
 //! These are what aws-lc's `bn_mul_mont` picks, but for the Karatsuba
 //! routines, which multiply faster than `bn_mulx4x_mont` and square level
@@ -127,7 +129,7 @@ fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>)
 fn nohw(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     let k = m.len();
     assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k);
-    // SAFETY: `z`, `x`, `y`, and `m` are each `k` words, as
+    // SAFETY: `z`, `x`, `y`, and `m` are each `m.len()` words, as
     // `bn_mul_mont_nohw` reads and writes for such a `k`, and it reads `n0`
     // as one word.
     unsafe {

@@ -109,7 +109,7 @@ jobs:
           path: metrics.json
           if-no-files-found: error
 
-  # Each row reads rind's time relative to the fastest of aws-lc-rs and ring
+  # Each row reads rind's time relative to the fastest comparable baseline
   # in the same run, not as a device's: the arm64 runner's Neoverse core is
   # no phone or board, and it times the armv7 build natively too.
   #
@@ -225,10 +225,21 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
+      actions: read
+    env:
+      ARTIFACT: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Swole builds each reference commit in its own checkout.
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
+
+      - name: Download the previous scheduled results for this tier
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: admin/bench-report previous "$GITHUB_RUN_ID" "$RUNNER_TEMP/previous" "$ARTIFACT"
 
       - name: Install stable toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -237,9 +248,9 @@ jobs:
           targets: ${{ matrix.target }}
 
       # A dispatch that names bench targets runs those of the row's; a row
-      # timing none of them skips the rest. A portable row leaves out the
-      # protocols whose only baseline is RustCrypto: its CPU detection can't
-      # be denied a feature, so only the native rows time it.
+      # timing none of them skips the rest. A portable row leaves out the bench
+      # targets whose only baseline is RustCrypto: its CPU detection can't be
+      # denied a feature, so only the native rows time it.
       - name: Select benchmarks
         id: select
         run: |
@@ -256,13 +267,19 @@ jobs:
             [ -n "$args" ] || { echo "skip=true" >>"$GITHUB_OUTPUT"; echo "This row times none of: $BENCHES"; }
           fi
           echo "args=$args" >>"$GITHUB_OUTPUT"
+          if [[ $PORTABLE == false && $TARGET != armv7-* ]]; then
+            # BoringSSL has its own CPU detection. Only time native builds.
+            boring=$(sh/bench-select.sh "${names[*]}" rind-bench-boring)
+            echo "boring=$boring" >>"$GITHUB_OUTPUT"
+          fi
         env:
+          TARGET: ${{ matrix.target }}
           ROW: ${{ matrix.benches }}
           BENCHES: ${{ inputs.benches }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
           # The bench targets whose rustcrypto rows the native rows time, as
           # the filter in "Run benchmarks" names their groups: change both.
-          RUSTCRYPTO_ONLY: argon2|slhdsa|blind_rsa|oprf|vrf|spake2plus
+          RUSTCRYPTO_ONLY: argon2|slhdsa
 
       # The swole flake.nix pins, which times the rows, built for the runner.
       - name: Install swole
@@ -289,7 +306,7 @@ jobs:
 
       - name: Install OpenSSL
         if: steps.select.outputs.skip != 'true' && matrix.target != 'armv7-unknown-linux-gnueabihf'
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev libclang-dev cmake
 
       - name: Install armhf toolchain and OpenSSL
         if: steps.select.outputs.skip != 'true' && matrix.target == 'armv7-unknown-linux-gnueabihf'
@@ -307,7 +324,9 @@ jobs:
       # another every CPU with it has, such as ADX without AVX2. On armv7 it
       # detects no NEON or crypto extension, so those tiers name nothing.
       - name: Run benchmarks
+        id: measure
         if: steps.select.outputs.skip != 'true'
+        shell: bash
         run: |
           vg_deny() {
             local flags name flag names allowed=()
@@ -326,7 +345,7 @@ jobs:
             export VG_CPU_FEATURES
             echo "VG_CPU_FEATURES=$VG_CPU_FEATURES"
           }
-          libs='rind|aws-lc-rs|ring|verified-garbage'
+          libs='rind|aws-lc-rs|boringssl|ring|verified-garbage'
           config=()
           if [ "${{ matrix.portable }}" = true ]; then
             libs='rind|aws-lc-rs|verified-garbage'
@@ -413,52 +432,65 @@ jobs:
             esac
           fi
           filter="(^|/)($libs)(/|\$)"
-          # RustCrypto, where aws-lc-rs and ring offer nothing to time rind
-          # against: Argon2id, SLH-DSA, the protocols, X448 and X-Wing. All but
-          # X448 and X-Wing, whose bench targets also time rind, are the operations of
-          # the bench targets in RUSTCRYPTO_ONLY: change both.
+          # Time RustCrypto where aws-lc-rs and ring offer no baseline.
+          # RUSTCRYPTO_ONLY skips Argon2id and SLH-DSA on portable rows.
+          # Keep the portable rind rows for Ed448, X448 and X-Wing.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|blind-rsa\d+|v?oprf|vrf|spake2plus|x448|xwing)-[^/]+/rustcrypto$'
+            filter+='|^(argon2id|slhdsa|ed448|x448|xwing)-[^/]+/rustcrypto$'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})
           admin/bench-report names --match "$filter" "${cargo[@]}" >"$RUNNER_TEMP/benchmarks"
           swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/times.json" -- -p rind-bench "${cargo[@]}"
-        env:
-          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_INCLUDE_DIR: /usr/include
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_LIB_DIR: /usr/lib/arm-linux-gnueabihf
 
-      # Every benchmark's time by ID, which the gate job checks and
-      # `admin/bench-report weekly` saves for docs/benchmarks.md's CPU-tier table.
-      - name: Save results
-        if: steps.select.outputs.skip != 'true'
-        shell: bash
-        run: |
+          times=("$RUNNER_TEMP/times.json")
+          read -ra boring <<<"${{ steps.select.outputs.boring }}"
+          if ((${#boring[@]})); then
+            flags=(--target "$TARGET")
+            for name in "${boring[@]}"; do flags+=(--bench "$name"); done
+            admin/bench-report names --package rind-bench-boring --match "$filter" "${flags[@]}" >"$RUNNER_TEMP/benchmarks-boring"
+            swole bench --benchmarks "$RUNNER_TEMP/benchmarks-boring" --out "$RUNNER_TEMP/times-boring.json" -- -p rind-bench-boring "${flags[@]}"
+            times+=("$RUNNER_TEMP/times-boring.json")
+          fi
+
           # Whether the runner has the features rind's AVX-512 AES-GCM needs, so
           # the native x86_64 column names the tier it drew.
           avx512=true
           for f in avx512f avx512bw avx512vl vaes vpclmulqdq; do
             grep -m1 '^flags' /proc/cpuinfo | grep -qw "$f" || avx512=false
           done
-          admin/bench-report results "$RUNNER_TEMP/times.json" |
+          for file in "${times[@]}"; do admin/bench-report results "$file" || exit 1; done | jq -s add |
             jq --arg target "$TARGET" --argjson portable "$PORTABLE" --arg tier "$TIER" \
               --arg cpu "$(lscpu | sed -n 's/^Model name: *//p' | head -n1)" --arg commit "$GITHUB_SHA" \
               --argjson avx512 "$avx512" \
               '{schema: 1, target: $target, portable: $portable, tier: $tier, cpu: $cpu, avx512: $avx512, commit: $commit, results: .}' \
               >bench-results.json
+          echo "measured=true" >>"$GITHUB_OUTPUT"
+
+          # Remeasure both commits under this job's CPU masks and Cargo settings.
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            admin/bench-report pair "$RUNNER_TEMP/previous" "$RUNNER_TEMP/benchmarks" "${cargo[@]}"
+          fi
         env:
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_INCLUDE_DIR: /usr/include
+          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_LIB_DIR: /usr/lib/arm-linux-gnueabihf
           TARGET: ${{ matrix.target }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
           TIER: ${{ matrix.cpu }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.select.outputs.skip != 'true'
+        # A paired build can fail after the ordinary measurements succeeded.
+        if: "!cancelled() && steps.measure.outputs.measured == 'true'"
         with:
-          name: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
-          path: bench-results.json
+          name: ${{ env.ARTIFACT }}
+          path: |
+            bench-results.json
+            history.json
+          overwrite: true
+          if-no-files-found: error
 
       # One row per benchmark, with rind's time over the fastest baseline's,
       # and over verified-garbage's. RustCrypto is a baseline only
@@ -468,24 +500,28 @@ jobs:
         shell: bash
         run: |
           jq -c '.results[] | .ns as $ns | .id | split("/")
-                | {lib: map(select(. == "rind" or . == "aws-lc-rs" or . == "ring" or . == "rustcrypto" or . == "verified-garbage"))[0],
-                   key: map(if . == "rind" or . == "aws-lc-rs" or . == "ring" or . == "rustcrypto" or . == "verified-garbage" then "*" else . end) | join("/"),
+                | {lib: map(select(. == "rind" or . == "aws-lc-rs" or . == "boringssl" or . == "ring" or . == "rustcrypto" or . == "verified-garbage"))[0],
+                   key: map(if . == "rind" or . == "aws-lc-rs" or . == "boringssl" or . == "ring" or . == "rustcrypto" or . == "verified-garbage" then "*" else . end) | join("/"),
                    ns: $ns}' bench-results.json |
             jq -rs 'def time: if . == null then "-" elif . < 1e3 then "\(round) ns"
                       elif . < 1e6 then "\(. / 10 | round / 100) µs" else "\(. / 1e4 | round / 100) ms" end;
               reduce (.[] | select(.lib)) as $b ({}; .[$b.key][$b.lib] = $b.ns)
-              | "| benchmark | rind | aws-lc-rs | ring | RustCrypto | rind / fastest | verified-garbage | rind / verified-garbage |", "|---|---|---|---|---|---|---|---|",
-                (to_entries[] | .value as $v | ([$v["aws-lc-rs"], $v.ring, $v.rustcrypto] | map(select(.)) | min) as $best
-                  | "| \(.key) | \($v.rind | time) | \($v["aws-lc-rs"] | time) | \($v.ring | time) | \($v.rustcrypto | time) | \(if $v.rind and $best then $v.rind / $best * 100 | round / 100 else "-" end) | \($v["verified-garbage"] | time) | \(if $v.rind and $v["verified-garbage"] then $v.rind / $v["verified-garbage"] * 100 | round / 100 else "-" end) |")' |
+              | "| benchmark | rind | aws-lc-rs | BoringSSL | ring | RustCrypto | rind / fastest | verified-garbage | rind / verified-garbage |", "|---|---|---|---|---|---|---|---|---|",
+                (to_entries[] | .value as $v
+                  | (if .key | test("^rsa[0-9]+-load(-spki|-pkcs8)?/") then null else $v.boringssl end) as $boring
+                  | ([$v["aws-lc-rs"], $boring, $v.ring, $v.rustcrypto] | map(select(.)) | min) as $best
+                  | "| \(.key) | \($v.rind | time) | \($v["aws-lc-rs"] | time) | \($v.boringssl | time) | \($v.ring | time) | \($v.rustcrypto | time) | \(if $v.rind and $best then $v.rind / $best * 100 | round / 100 else "-" end) | \($v["verified-garbage"] | time) | \(if $v.rind and $v["verified-garbage"] then $v.rind / $v["verified-garbage"] * 100 | round / 100 else "-" end) |")' |
             tee -a "$GITHUB_STEP_SUMMARY"
 
   # Fails the scheduled run, and so alerts, on a gap over 10% that
   # benchmarks/gaps.toml holds no decision for and that the previous
   # scheduled run showed too: GitHub draws a different CPU each run, so one
-  # run's gap may be the runner's. A dispatched run is an experiment.
+  # run's gap may be the runner's. Also fail on two paired slowdowns
+  # against the same commit on one tier. Dispatches are experiments.
   gate:
     needs: native
-    if: github.event_name == 'schedule'
+    # A failed sibling must not hide a warning from a tier that uploaded.
+    if: "!cancelled() && github.event_name == 'schedule'"
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -500,14 +536,8 @@ jobs:
           pattern: bench-*
           path: .tmp/run
 
-      - name: Download the previous scheduled run's results
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow bench.yml --branch main --event schedule \
-            --status completed --limit 2 --json databaseId --jq "map(select(.databaseId != $GITHUB_RUN_ID))[0].databaseId")
-          gh run download "$previous" --repo "$GITHUB_REPOSITORY" --pattern 'bench-*' --dir .tmp/previous
-
       - name: Gate
         shell: bash
-        run: admin/bench-report gate .tmp/run --previous .tmp/previous | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: admin/bench-report gate .tmp/run --scheduled "$GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"

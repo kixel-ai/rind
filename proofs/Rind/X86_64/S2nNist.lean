@@ -2,7 +2,14 @@ module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.Generated.S2nNist
+public import Rind.X86_64.Generated.Affine
+public import Rind.X86_64.Generated.Affinex
 public import Rind.Nist
+import Rind.X86_64.MixAddSameX
+import Rind.X86_64.Generated.MixAddP256
+import Rind.X86_64.Generated.MixAddP256Alt
+import Rind.X86_64.Generated.MixAddP384
+import Rind.X86_64.Generated.MixAddP384Alt
 public import Rind.P256Group
 public import Rind.P384Group
 @[expose] public section
@@ -172,7 +179,7 @@ theorem p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
     (p521Represents_xyz _ _).2 (h P ((p521Represents_xyz _ _).1 h1))
 
 /-- `P521_JSCALARMUL_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul.ml#L7657 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jscalarmul.ml#L7657 -/
 @[step]
 theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
@@ -183,7 +190,7 @@ theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array 
     (p521Represents_xyz _ _).2 (h P ⟨h1, (p521Represents_xyz _ _).1 h2⟩)
 
 /-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
 @[step]
 theorem p521_jscalarmul_alt_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
@@ -352,15 +359,22 @@ theorem p256_montjdouble_alt_spec (p3 p1 : Std.Array U64 12#usize) :
       ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄ :=
   p256_montjdouble_alt_spec_generated p3 p1
 
-/-- rind's `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/p256_montjmixadd.ml`: for equal or opposite points, the sum's z is
-zero. -/
+/-- For equal or opposite points, the sum's z is zero. Changing affine y
+makes the unequal-point theorem applicable and leaves the output z unchanged. -/
 theorem p256_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
-        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
-  WP.spec_mono (p256_montjmixadd_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
-    h P1 P2 ⟨h1, h2, he⟩
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ := by
+  refine WP.spec_mono (p256_montjmixadd_z_generated p3 p1 p2) fun r seen P Q hp hq he => ?_
+  refine mixAdd.Seen.zero (a := p2) (n := 4) seen mixAdd.checked256 rfl (by decide)
+    (by unfold p256RInv; decide) p256RInv_spec.1 hq.2.2 he ?_
+  intro q R hx hy hR ne sum
+  obtain ⟨u, hu, hz⟩ := WP.spec_exists (WP.spec_and (p256_montjmixadd_spec_generated p3 p1 q)
+    (p256_montjmixadd_z_generated p3 p1 q))
+  have hr := hu P R ⟨hp, ⟨by rw [hx]; exact hq.1, hy, hR⟩, ne⟩
+  have h := hr.2.2.2
+  rw [show p256Add P R = none from sum] at h
+  exact ⟨(u.val.drop 8).take 4, hz, nist.infinity_z p256RInv_spec.2 hr.2.2.1 h⟩
 
 /-- `P256_MONTJMIXADD_SUBROUTINE_CORRECT` for unequal points, from `p256_montjmixadd_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and
@@ -374,15 +388,22 @@ theorem p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U
   WP.spec_mono (WP.spec_and (p256_montjmixadd_spec_generated p3 p1 p2) (p256_montjmixadd_same_x_spec p3 p1 p2))
     fun _ ⟨h, e⟩ P1 P2 h1 h2 => ⟨fun hne => h P1 P2 ⟨h1, h2, hne⟩, e P1 P2 h1 h2⟩
 
-/-- rind's `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/p256_montjmixadd_alt.ml`: for equal or opposite points, the sum's z is
-zero. -/
+/-- For equal or opposite points, the sum's z is zero. Changing affine y
+makes the unequal-point theorem applicable and leaves the output z unchanged. -/
 theorem p256_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
-        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
-  WP.spec_mono (p256_montjmixadd_alt_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
-    h P1 P2 ⟨h1, h2, he⟩
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ := by
+  refine WP.spec_mono (p256_montjmixadd_alt_z_generated p3 p1 p2) fun r seen P Q hp hq he => ?_
+  refine mixAdd.Seen.zero (a := p2) (n := 4) seen mixAdd.checked256Alt rfl (by decide)
+    (by unfold p256RInv; decide) p256RInv_spec.1 hq.2.2 he ?_
+  intro q R hx hy hR ne sum
+  obtain ⟨u, hu, hz⟩ := WP.spec_exists (WP.spec_and (p256_montjmixadd_alt_spec_generated p3 p1 q)
+    (p256_montjmixadd_alt_z_generated p3 p1 q))
+  have hr := hu P R ⟨hp, ⟨by rw [hx]; exact hq.1, hy, hR⟩, ne⟩
+  have h := hr.2.2.2
+  rw [show p256Add P R = none from sum] at h
+  exact ⟨(u.val.drop 8).take 4, hz, nist.infinity_z p256RInv_spec.2 hr.2.2.1 h⟩
 
 /-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT` for unequal points, from `p256_montjmixadd_alt_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and
@@ -398,28 +419,14 @@ theorem p256_montjmixadd_alt_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Arr
 
 /-! ### P-256's generator multiplication
 
-aws-lc's mixed addition, which rind imports rather than takes from s2n-bignum,
-is proven in HOL Light, of the bytes rind's Linux build emits, in
-`proofs/hol-light/x86_64/`. Each Apple routine starts a 32-byte aligned
-section, so its calls reach the helpers at the same offsets. `admin/apple-bytes`
-checks the bytes, relocations and constants. -/
+`Rind.X86_64.AffineProof` proves both aws-lc routines, including their local
+field helpers. The generated bindings supply their in-place System V ABI and
+the `POLY` table. -/
 
-/-- `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml`, and
-`ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/ecp_nistz256_point_add_affinex.ml`, for the routine
-the wrapper picks: what aws-lc's `ecp_nistz256_point_add_affine` and
-`_affinex` compute, in place, for coordinates below p: `p1` itself when `p2`
-is all zeros, the affine infinity; `p2` with a Montgomery-form z of one when
-`p1`'s z is zero, the Jacobian infinity; and otherwise the sum of the points
-they represent, unless those are equal, which it cannot double. The
-theorems also assume what the wrapper and the System V ABI give and Lean
-cannot state, which is trusted: the stack is 16-byte aligned at the call,
-and the `POLY` table is too, as its `align(16)` makes it;
-the routine's code, its 200-byte `POLY` table, `p1`, `p2`, and its 544-byte
-frame do not overlap; and the table's rip-relative displacements reach it. -/
+/-- Both dispatch paths preserve either input for the other's infinity and
+add unequal finite points, including inverses, for coordinates below p. -/
 @[step]
-theorem p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_point_add_affine_spec (h : Runs) (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.ecp_nistz256.p256_point_add_affine p1 p2 ⦃ r =>
       (tripleNat p1.val).1 < p256 → (tripleNat p1.val).2.1 < p256 → (tripleNat p1.val).2.2 < p256 →
       (pairNat p2.val).1 < p256 → (pairNat p2.val).2 < p256 →
@@ -429,13 +436,12 @@ theorem p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array
         (pairNat p2.val ≠ (0, 0) → (tripleNat p1.val).2.2 ≠ 0 →
           ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
             P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ⦄ := by
-  refine WP.spec_mono (p256_point_add_affine_generated p1 p2) ?_
-  intro r h hx hy hz hu hv
-  obtain ⟨zero, affine, add⟩ := h ⟨hx, hy, hz, hu, hv⟩
-  have hp : pairNat p2.val = (0, 0) ↔ (pairNat p2.val).1 = 0 ∧ (pairNat p2.val).2 = 0 :=
-    by simp [Prod.ext_iff]
-  refine ⟨fun h0 => zero (hp.mp h0), fun hn h0 => affine ⟨mt hp.mpr hn, h0⟩, ?_⟩
-  exact fun hn hne P Q hP hQ hPQ => add ⟨mt hp.mpr hn, hne⟩ P Q ⟨hP, hQ, hPQ⟩
+  obtain ⟨o, ho⟩ := h.2.2.1
+  unfold low.x86_64.ecp_nistz256.p256_point_add_affine
+  simp only [ho, bind_ok]
+  cases o with
+  | none => exact affine_spec_generated p1 p2
+  | some token => exact affinex_spec_generated p1 p2 token
 
 /-! ### P-384 -/
 
@@ -579,15 +585,22 @@ theorem p384_montjdouble_alt_spec (p3 p1 : Std.Array U64 18#usize) :
       ∀ P, p384Represents P (tripleNat6 p1.val) → p384Represents (p384Add P P) (tripleNat6 r.val) ⦄ :=
   p384_montjdouble_alt_spec_generated p3 p1
 
-/-- rind's `P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/p384_montjmixadd.ml`: for equal or opposite points, the sum's z is
-zero. -/
+/-- For equal or opposite points, the sum's z is zero. Changing affine y
+makes the unequal-point theorem applicable and leaves the output z unchanged. -/
 theorem p384_montjmixadd_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
-        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
-  WP.spec_mono (p384_montjmixadd_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
-    h P1 P2 ⟨h1, h2, he⟩
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ := by
+  refine WP.spec_mono (p384_montjmixadd_z_generated p3 p1 p2) fun r seen P Q hp hq he => ?_
+  refine mixAdd.Seen.zero (a := p2) (n := 6) seen mixAdd.checked384 rfl (by decide)
+    (by unfold p384RInv; decide) p384RInv_spec.1 hq.2.2 he ?_
+  intro q R hx hy hR ne sum
+  obtain ⟨u, hu, hz⟩ := WP.spec_exists (WP.spec_and (p384_montjmixadd_spec_generated p3 p1 q)
+    (p384_montjmixadd_z_generated p3 p1 q))
+  have hr := hu P R ⟨hp, ⟨by rw [hx]; exact hq.1, hy, hR⟩, ne⟩
+  have h := hr.2.2.2
+  rw [show p384Add P R = none from sum] at h
+  exact ⟨(u.val.drop 12).take 6, hz, nist.infinity_z p384RInv_spec.2 hr.2.2.1 h⟩
 
 /-- `P384_MONTJMIXADD_SUBROUTINE_CORRECT` for unequal points, from `p384_montjmixadd_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and
@@ -601,15 +614,22 @@ theorem p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U
   WP.spec_mono (WP.spec_and (p384_montjmixadd_spec_generated p3 p1 p2) (p384_montjmixadd_same_x_spec p3 p1 p2))
     fun _ ⟨h, e⟩ P1 P2 h1 h2 => ⟨fun hne => h P1 P2 ⟨h1, h2, hne⟩, e P1 P2 h1 h2⟩
 
-/-- rind's `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/p384_montjmixadd_alt.ml`: for equal or opposite points, the sum's z is
-zero. -/
+/-- For equal or opposite points, the sum's z is zero. Changing affine y
+makes the unequal-point theorem applicable and leaves the output z unchanged. -/
 theorem p384_montjmixadd_alt_same_x_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.x86_64.p384_montjmixadd_alt.p384_montjmixadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
-        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
-  WP.spec_mono (p384_montjmixadd_alt_same_x_generated p3 p1 p2) fun _ h P1 P2 h1 h2 he =>
-    h P1 P2 ⟨h1, h2, he⟩
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ := by
+  refine WP.spec_mono (p384_montjmixadd_alt_z_generated p3 p1 p2) fun r seen P Q hp hq he => ?_
+  refine mixAdd.Seen.zero (a := p2) (n := 6) seen mixAdd.checked384Alt rfl (by decide)
+    (by unfold p384RInv; decide) p384RInv_spec.1 hq.2.2 he ?_
+  intro q R hx hy hR ne sum
+  obtain ⟨u, hu, hz⟩ := WP.spec_exists (WP.spec_and (p384_montjmixadd_alt_spec_generated p3 p1 q)
+    (p384_montjmixadd_alt_z_generated p3 p1 q))
+  have hr := hu P R ⟨hp, ⟨by rw [hx]; exact hq.1, hy, hR⟩, ne⟩
+  have h := hr.2.2.2
+  rw [show p384Add P R = none from sum] at h
+  exact ⟨(u.val.drop 12).take 6, hz, nist.infinity_z p384RInv_spec.2 hr.2.2.1 h⟩
 
 /-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT` for unequal points, from `p384_montjmixadd_alt_spec_generated`,
 which `admin/hol-axioms` generates from its statement, and

@@ -57,10 +57,6 @@ wasm:
 miri TARGET="x86_64-unknown-linux-gnu":
     sh/subshell.sh miri -- sh/miri.sh {{TARGET}}
 
-# Run openmls's own test suite on rind-openmls, passing ARGS to cargo nextest run.
-openmls *ARGS:
-    nix develop --command sh/openmls.sh {{ARGS}}
-
 # Dispatch every scheduled workflow on the release PR (default: the open one), wait, and record the result on its head.
 release-check *ARGS:
     nix develop --command sh/release-check.sh {{ARGS}}

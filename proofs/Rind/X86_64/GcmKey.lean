@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.AesGcmAny
-public import Rind.X86_64.AeadDispatch
+public import Rind.X86_64.AesGcmApi
+public import Rind.GcmSlices
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale
 
@@ -223,7 +224,7 @@ The model departs from the Rust in these ways, and adds no axiom:
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.symmetric
 
 /-- `TagLength`. -/
 inductive aead.gcm.TagLength where

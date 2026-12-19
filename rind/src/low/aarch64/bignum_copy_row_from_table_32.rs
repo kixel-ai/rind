@@ -376,8 +376,16 @@ unsafe fn bignum_copy_row_from_table_32_unchecked(
         // clobbers
         out("v0") _,
         out("v1") _,
+        out("v10") _,
+        out("v11") _,
+        out("v12") _,
+        out("v13") _,
+        out("v14") _,
+        out("v15") _,
         out("v16") _,
         out("v17") _,
+        out("v18") _,
+        out("v19") _,
         out("v2") _,
         out("v20") _,
         out("v21") _,
@@ -392,13 +400,31 @@ unsafe fn bignum_copy_row_from_table_32_unchecked(
         out("v3") _,
         out("v30") _,
         out("v31") _,
+        out("v4") _,
+        out("v5") _,
+        out("v6") _,
+        out("v7") _,
+        out("v8") _,
+        out("v9") _,
+        out("x10") _,
+        out("x11") _,
+        out("x12") _,
+        out("x13") _,
+        out("x14") _,
+        out("x15") _,
+        out("x16") _,
+        out("x17") _,
+        out("x4") _,
         out("x5") _,
         out("x6") _,
+        out("x7") _,
+        out("x8") _,
+        out("x9") _,
             )
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

@@ -56,16 +56,37 @@ def storeEntry : Nat → Prog isa
       (.ite .e (.block (copyPt K.M.n (K.tblPt (7 - j)) K.D)) (storeEntry j))
 
 /-- An entry of the table, with `E = [m]P` and `rbx = 8 - m`: `D = E + P`
-(`[m + 1]P`), then `E = D`, and `D` into entry `m + 1`. -/
-def buildStep : Prog isa :=
-  .seq (.block [.alu .sub .rbx (.imm 1)]) <| .seq (fprogB K.M (rcb3 K.S K.E K.P K.D)) <|
+(`[m + 1]P`, by `add`, the complete addition written out unless a caller
+calls part of it), then `E = D`, and `D` into entry `m + 1`. -/
+def buildStep (add : Prog isa := fprogB K.M (rcb3 K.S K.E K.P K.D)) : Prog isa :=
+  .seq (.block [.alu .sub .rbx (.imm 1)]) <| .seq add <|
   .seq (.block (copyPt K.M.n K.E K.D)) <| .seq (storeEntry K 6) (.block [.alu .test .rbx (.reg .rbx)])
 
 /-- The table: `[1]P = P`, then `[m + 1]P = [m]P + P` by a loop of seven
-additions into `D`, each copied into its entry (`storeEntry`). -/
-def build : Prog isa :=
+additions into `D` (`add`, as `buildStep`), each copied into its entry
+(`storeEntry`). -/
+def build (add : Prog isa := fprogB K.M (rcb3 K.S K.E K.P K.D)) : Prog isa :=
   .seq (.block (copyPt K.M.n (K.tblPt 1) K.P ++ copyPt K.M.n K.E K.P ++ [.mov32 .rbx (.imm 7)]))
-    (.loop (buildStep K) .ne)
+    (.loop (buildStep K add) .ne)
+
+/-- `D = R + E` by the complete addition, the addition of `window` and of its
+table: a call of the function `fn` where its products are not calls
+themselves, so that the two share its code, else inline. -/
+def addRE (fn : String) : Prog isa :=
+  if K.M.fn.isNone ∧ (Mont.callOf K.M).isNone then .call fn (fprogB K.M (rcb3 K.S K.R K.E K.D))
+  else fprogB K.M (rcb3 K.S K.R K.E K.D)
+
+/-- An entry of `window`'s table, as `buildStep`, by `addRE`, with `P` copied to
+`R`, which the table does not use. -/
+def buildStepF (fn : String) : Prog isa :=
+  .seq (.block [.alu .sub .rbx (.imm 1)]) <| .seq (.block (copyPt K.M.n K.R K.P)) <|
+  .seq (addRE K fn) <|
+  .seq (.block (copyPt K.M.n K.E K.D)) <| .seq (storeEntry K 6) (.block [.alu .test .rbx (.reg .rbx)])
+
+/-- `window`'s table, as `build`, by `buildStepF`. -/
+def buildF (fn : String) : Prog isa :=
+  .seq (.block (copyPt K.M.n (K.tblPt 1) K.P ++ copyPt K.M.n K.E K.P ++ [.mov32 .rbx (.imm 7)]))
+    (.loop (buildStepF K fn) .ne)
 
 /-- The window method as the comb sees it, for the digits and their
 negation: windows of 4 bits at `bits`. -/
@@ -100,7 +121,7 @@ zero), through `rax` and `rcx`. -/
 def ySel0 : List Instr :=
   [.mov .rcx (.reg .r8), .alu .cmp .rcx (.imm 1), .alu .sbb .rcx (.reg .rcx)] ++
   (List.range K.M.n).flatMap fun i =>
-    [.movImm64 .rax (wordOf K.one i), .alu .and .rax (.reg .rcx), .alu .or .rax (.mem (sc (K.E.y + 8 * i))),
+    [Mont.X86_64.wordLoad (wordOf K.one i).toNat, .alu .and .rax (.reg .rcx), .alu .or .rax (.mem (sc (K.E.y + 8 * i))),
       .store (sc (K.E.y + 8 * i)) .rax]
 
 /-- The entry for the magnitude in `r8` into `E`: `(0 : 1 : 0)` for `0`. -/
@@ -118,8 +139,10 @@ def zeroMask : List Instr :=
 /-- `R.y` = Montgomery's one where the mask `rdx` is all ones, word `w`:
 through `rax` and `r8`. -/
 def ySelWord (w : Nat) : List Instr :=
-  [.mov .rax (.mem (sc (K.R.y + 8 * w))), .movImm64 .r8 (wordOf K.one w), .alu .xor .r8 (.reg .rax),
-    .alu .and .r8 (.reg .rdx), .alu .xor .rax (.reg .r8), .store (sc (K.R.y + 8 * w)) .rax]
+  [.mov .rax (.mem (sc (K.R.y + 8 * w)))] ++
+    (if wordOf K.one w = 0 then [.mov .r8 (.reg .rax)]
+      else [.movImm64 .r8 (wordOf K.one w), .alu .xor .r8 (.reg .rax)]) ++
+    [.alu .and .r8 (.reg .rdx), .alu .xor .rax (.reg .r8), .store (sc (K.R.y + 8 * w)) .rax]
 
 /-- `R = (0 : 1 : 0)` where `E.z` is zero: `R.x` and `R.z` are zero then already. -/
 def ySel : List Instr := zeroMask K ++ (List.range K.M.n).flatMap (ySelWord K)
@@ -150,26 +173,44 @@ def jacPair : Prog isa :=
   .seq (fprogB K.M (double K K.D K.E)) <|
   .block [.alu .sub .rbx (.imm 4096), .alu .cmp .rbx (.imm 4096)]
 
+/-- `D = 2R`, a call of the function `dfn`: the doubling that the joint
+verifier's functions share (`PointOps.dblCall`). -/
+def doubleRD (dfn : String) : Prog isa := .call dfn (fprogB K.M (double K K.R K.D))
+
+/-- `jacPair`, its doublings calls of `dfn` from `R` into `D`, with the points
+copied; `R` is free during the doublings. -/
+def jacPairC (dfn : String) : Prog isa :=
+  .seq (.block (copyPt K.M.n K.R K.E)) <| .seq (doubleRD K dfn) <|
+  .seq (.block (copyPt K.M.n K.R K.D)) <| .seq (doubleRD K dfn) <|
+  .seq (.block (copyPt K.M.n K.E K.D)) <|
+  .block [.alu .sub .rbx (.imm 4096), .alu .cmp .rbx (.imm 4096)]
+
+/-- `jacPair`, or for four words whose products are not calls themselves
+`jacPairC`, which shares the doublings' code. -/
+def jacPairF (dfn : String) : Prog isa :=
+  if K.M.n = 4 ∧ K.M.fn.isNone ∧ (Mont.callOf K.M).isNone then jacPairC K dfn else jacPair K
+
 /-- `R = 16 R` but where it is `O`: into Jacobian coordinates in `E`, two
-pairs of doublings between `E` and `D`, and back. The pair loop restores
+pairs of doublings between `E` and `D`, and back, the doublings calls of
+`dfn` where they can be (`jacPairF`). The pair loop restores
 `rbx` to the window index without an additional scratch slot. -/
-def jac : Prog isa :=
+def jac (dfn : String) : Prog isa :=
   .seq (fprogB K.M (toJ K.S K.R (zeroPt K) K.E)) <|
   .seq (.block [.alu .add .rbx (.imm 8192)]) <|
-  .seq (.loop (jacPair K) .ae) <|
+  .seq (.loop (jacPairF K dfn) .ae) <|
   fprogB K.M (fromJ K.S K.E (zeroPt K) K.R)
 
 /-- `R = 16 R`. -/
-def quad : Prog isa := .seq (jac K) (.block (ySel K))
+def quad (dfn : String) : Prog isa := .seq (jac K dfn) (.block (ySel K))
 
 /-- Iteration `j = rbx - 1` (with `rbx` counting down from `J`):
 `R = 16 R + [d_j]P`. -/
-def step : Prog isa :=
+def step (fn dfn : String) : Prog isa :=
   .seq (.block [.alu .sub .rbx (.imm 1)]) <|
-  .seq (quad K) <|
+  .seq (quad K dfn) <|
   .seq (.block ((tc K).digit ++ select K)) <|
   .seq (.block (tc K).negY) <|
-  .seq (.seq (fprogB K.M (rcb3 K.S K.R K.E K.D)) (.block (copyPt K.M.n K.R K.D))) <|
+  .seq (.seq (addRE K fn) (.block (copyPt K.M.n K.R K.D))) <|
   .block [.alu .test .rbx (.reg .rbx)]
 
 /-- `R = O` and the counter. -/
@@ -177,8 +218,9 @@ def init : List Instr :=
   setConst K.M.n K.R.x 0 ++ setConst K.M.n K.R.y K.one ++ setConst K.M.n K.R.z 0 ++
     [.mov32 .rbx (.imm (BitVec.ofNat 32 K.J))]
 
-/-- `[k]P` into `R`, for the table of the bits of `k + offset J` at `K.bits`. -/
-def window : Prog isa := .seq (build K) (.seq (.block (init K)) (.loop (step K) .ne))
+/-- `[k]P` into `R`, for the table of the bits of `k + offset J` at `K.bits`, its
+additions calls of `fn` (`addRE`), its doublings calls of `dfn` (`jacPairF`). -/
+def window (fn dfn : String) : Prog isa := .seq (buildF K fn) (.seq (.block (init K)) (.loop (step K fn dfn) .ne))
 
 end WinCfg
 

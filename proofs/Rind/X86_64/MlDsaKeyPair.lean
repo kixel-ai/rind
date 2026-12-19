@@ -19,7 +19,7 @@ The parameter sets' `Params` impls are the hand models `MlDsaApi` describes,
 whose quote check covers `keygen` too: `IsKeygen` states it.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -145,9 +145,9 @@ theorem stored_tr (p : Params) (b : Bounds) (ξ pkS skS : List Byte)
     (hgen : keyGenInternal p b ξ = some (pkS, skS)) : (skS.drop 64).take 64 = pkTr pkS := by
   obtain ⟨Ahat, s1, s2, -, -, -, hsk⟩ := keyGenInternal_some p b ξ pkS skS hgen
   have hHl : (seedH p ξ).length = 128 := by
-    rw [seedH, H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rw [seedH, H, MlDsaExpandS.length_shake256]
   have h3 : (H pkS 64).length = 64 := by
-    rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rw [H, MlDsaExpandS.length_shake256]
   rw [hsk, skEncode, pkTr]
   simp only [List.append_assoc]
   rw [← List.append_assoc ((seedH p ξ).take 32),
@@ -204,7 +204,7 @@ theorem pair_from_seed_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt :
 
 /-- What a key pair expanded from seed `ξ` holds: `ξ`, the private key `sk`,
 the public key `pk` with `tr = H(pk, 64)`, as `MlDsaApi`'s verification
-theorems take it, its expansion cache owning its build, and expanded
+theorems take it, a fresh expansion cache, and expanded
 polynomials satisfying `Q`. -/
 def Expanded {X Sig : Type} {n m : Usize}
     (kp : high.signature.ml_dsa.KeyPair X (Std.Array U8 n) (Std.Array U8 m) Sig) (ξ pkS skS : List Byte)
@@ -315,26 +315,6 @@ theorem from_seed_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ 
   api_from_seed_spec P seed pkS skS _ fun a ha =>
     pair_from_seed_87 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
-/-- ML-DSA-87's `KeyPair::generate` is FIPS 204's `ML-DSA.KeyGen` (Algorithm 1):
-`ML-DSA.KeyGen_internal` of the 32 bytes the system random source draws, for
-any bounds within which its `ExpandA` and `ExpandS` finish. A failed draw is
-refused. -/
-theorem generate_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
-    (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
-    (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa87 b (bv out.val) = some (pkS, skS)) :
-    high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
-      match (generalizing := false) r with
-      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa87 b skS)
-      | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
-    pair_from_seed_87 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
-
 /-- ML-DSA-65's, as `from_seed_87`. -/
 theorem from_seed_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -349,23 +329,6 @@ theorem from_seed_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ 
   api_from_seed_spec P seed pkS skS _ fun a ha =>
     pair_from_seed_65 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
-/-- ML-DSA-65's, as `generate_87`. -/
-theorem generate_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
-    (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
-    (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa65 b (bv out.val) = some (pkS, skS)) :
-    high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
-      match (generalizing := false) r with
-      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa65 b skS)
-      | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
-    pair_from_seed_65 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
-
 /-- ML-DSA-44's, as `from_seed_87`. -/
 theorem from_seed_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -378,23 +341,6 @@ theorem from_seed_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ 
       (seed.length = 32 → ∃ kp, r = .Ok kp ∧ Expanded kp (bv seed.val) pkS skS (Holds mlDsa44 b skS)) ∧
       (seed.length ≠ 32 → r = .Err (.KeyRejected .WrongLength)) ⦄ :=
   api_from_seed_spec P seed pkS skS _ fun a ha =>
-    pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
-
-/-- ML-DSA-44's, as `generate_87`. -/
-theorem generate_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
-    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
-    {X Sig : Type}
-    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
-    (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
-    (hI : IsKeygen P.midmldsaParamsInst)
-    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
-    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
-    (b : Bounds) (pkS skS : List Byte) (hgen : keyGenInternal mlDsa44 b (bv out.val) = some (pkS, skS)) :
-    high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
-      match (generalizing := false) r with
-      | .Ok _ => ∃ kp, res = core.result.Result.Ok kp ∧ Expanded kp (bv out.val) pkS skS (Holds mlDsa44 b skS)
-      | .Err _ => res = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  api_generate_spec hent P r out hout hfill pkS skS _ fun a ha =>
     pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen)
 
 /-! ## What a returned key pair holds, without termination
@@ -668,6 +614,146 @@ theorem generate_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt
       pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pkS skS (by rw [ha]; exact hgen))
     fun hno a ha => pair_from_seed_44_diverges havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a
       fun b pkS skS hg => hno b pkS skS (by rw [← ha]; exact hg)
+
+/-! ## Exact correspondence, including termination -/
+
+private theorem mapM_ext {α β : Type} {f g : α → Option β} {xs : List α} {ys zs : List β}
+    (hf : xs.mapM f = some ys) (hg : xs.mapM g = some zs)
+    (he : ∀ i y z, f i = some y → g i = some z → y = z) : ys = zs := by
+  induction xs generalizing ys zs with
+  | nil => simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at hf hg; exact hf.symm.trans hg
+  | cons a xs ih =>
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hf hg
+    obtain ⟨x, hx, l, hl, rfl⟩ := hf
+    obtain ⟨y, hy, r, hr, rfl⟩ := hg
+    rw [he a x y hx hy, ih hl hr]
+
+-- Both samplers take the first 256 accepted coefficients of a common
+-- SHAKE128 stream, even when one bound includes more of that stream.
+private theorem expandA_unique {p : Params} {b c : Bounds} {ρ : List Byte} {A B : List (List Poly)}
+    (ha : expandA p b ρ = some A) (hb : expandA p c ρ = some B) : A = B := by
+  unfold expandA at ha hb
+  refine mapM_ext ha hb fun i _ _ hi hi' => mapM_ext hi hi' fun j _ _ hj hj' => ?_
+  let M := ρ ++ integerToBytes j 1 ++ integerToBytes i 1
+  let L := b.rejNTT + c.rejNTT
+  have sample (m : ℕ) (hm : m ≤ L) (a : Poly) (h : rejNTTPoly m M = some a) :
+      a = Vector.ofFn fun k => ((accepted (rind.spec.shake128 M L)).take 256).getD k.val 0 := by
+    rw [rejNTTPoly, G, ← MlDsaExpand.shake_take M m L hm] at h
+    obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.mp h
+    rw [(rejNTTLoop_take _ _ _ hm _ hs).2, List.take_of_length_le (le_of_eq (MlDsaExpand.length_shake M L))]
+  exact (sample _ (Nat.le_add_right _ _) _ hj).trans (sample _ (Nat.le_add_left _ _) _ hj').symm
+
+private theorem holds_all {p : Params} {b : Bounds} {sk : List Byte} {ex : Slice Coeffs}
+    (h : Holds p b sk ex) (ha : ∃ A, expandA p b (sk.take 32) = some A) :
+    ∀ c, Holds p c sk ex := by
+  intro c ρ K tr s1 s2 t0 hd A hA
+  have he : sk.take 32 = ρ := congrArg Prod.fst hd
+  obtain ⟨B, hB⟩ := ha
+  rw [he] at hB
+  rw [expandA_unique hA hB]
+  exact h ρ K tr s1 s2 t0 hd B hB
+
+/-- A successful draw yields exactly the keys Algorithm 6 can produce within
+some bounds. The stored expansion works for every bound. A failed draw always
+returns RngFailed, even when no bounds suffice for the unused bytes. -/
+def Generates {X Sig : Type} {n m : Usize}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+    (p : Params) (pk sk : List Byte) : Prop :=
+  (r = .Ok () → ∃ b, keyGenInternal p b (bv out.val) = some (pk, sk)) ↔
+    high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
+      match (generalizing := false) r with
+      | .Ok _ => ∃ kp, res = .Ok kp ∧ Expanded kp (bv out.val) pk sk (fun ex => ∀ b, Holds p b sk ex)
+      | .Err _ => res = .Err .RngFailed ⦄
+
+private theorem generates_iff (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X Sig : Type} {n m : Usize}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) (Std.Array U8 m) Sig)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
+    (p : Params) (pk sk : List Byte)
+    (total : ∀ b, keyGenInternal p b (bv out.val) = some (pk, sk) →
+      high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
+        match (generalizing := false) r with
+        | .Ok _ => ∃ kp, res = .Ok kp ∧ Expanded kp (bv out.val) pk sk (Holds p b sk)
+        | .Err _ => res = .Err .RngFailed ⦄)
+    (returns : high.signature.ml_dsa.KeyPair.generate P ⦃ res =>
+      match (generalizing := false) r with
+      | .Ok _ => ∃ kp, res = .Ok kp ∧ ∃ b pk' sk', keyGenInternal p b (bv out.val) = some (pk', sk') ∧
+        Expanded kp (bv out.val) pk' sk' (Holds p b sk')
+      | .Err _ => res = .Err .RngFailed ⦄div) :
+    Generates P r out p pk sk := by
+  unfold Generates
+  rcases r with ⟨⟩ | err
+  · constructor
+    · intro h
+      obtain ⟨b, hg⟩ := h rfl
+      refine WP.spec_mono (total b hg) fun res hr => ?_
+      obtain ⟨kp, hr, u, v, w, x, y, ex, he, hh⟩ := hr
+      exact ⟨kp, hr, u, v, w, x, y, ex, he, holds_all hh (keyGen_expandA p b _ _ _ hg)⟩
+    · intro h _
+      obtain ⟨res, hr, kp, rfl, he⟩ := eq_ok_of_spec h
+      rw [hr, WP.dspec_ok] at returns
+      obtain ⟨kp', hk, b, pk', sk', hg, he'⟩ := returns
+      cases hk
+      rw [← he.2.1, ← he.2.2.1, he'.2.1, he'.2.2.1]
+      exact ⟨b, hg⟩
+  · constructor
+    · intro _
+      obtain ⟨e, he⟩ := hent
+      unfold high.signature.ml_dsa.KeyPair.generate mid.mldsa.KeyPair.generate
+        mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+      simp [he, lift, Std.Array.to_slice_mut, hfill, core.result.Result.map_err,
+        core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+    · intro _ he
+      cases he
+
+/-- ML-DSA-87 key generation and Algorithm 1 have the same outcomes. -/
+theorem generate_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X Sig : Type}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize) Sig)
+    (hP : Is87 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (hI : IsKeygen P.midmldsaParamsInst)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
+    (pk sk : List Byte) : Generates P r out mlDsa87 pk sk :=
+  generates_iff hent P r out hfill mlDsa87 pk sk
+    (fun b hg => api_generate_spec hent P r out hout hfill pk sk _ fun a ha =>
+      pair_from_seed_87 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pk sk (by rw [ha]; exact hg))
+    (generate_87_returns havx h hmcdt hent P hP hpk hI r out hout hfill)
+
+/-- ML-DSA-65 key generation and Algorithm 1 have the same outcomes. -/
+theorem generate_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X Sig : Type}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize) Sig)
+    (hP : Is65 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (hI : IsKeygen P.midmldsaParamsInst)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
+    (pk sk : List Byte) : Generates P r out mlDsa65 pk sk :=
+  generates_iff hent P r out hfill mlDsa65 pk sk
+    (fun b hg => api_generate_spec hent P r out hout hfill pk sk _ fun a ha =>
+      pair_from_seed_65 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pk sk (by rw [ha]; exact hg))
+    (generate_65_returns havx h hmcdt hent P hP hpk hI r out hout hfill)
+
+/-- ML-DSA-44 key generation and Algorithm 1 have the same outcomes. -/
+theorem generate_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (hent : ∃ e, low.entry.Entry.new_secret = ok e)
+    {X Sig : Type}
+    (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize) Sig)
+    (hP : Is44 P.midmldsaParamsInst) (hpk : IsBytes P.midmldsaParamsInst.utilByteArrayPublicKeyInst)
+    (hI : IsKeygen P.midmldsaParamsInst)
+    (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 32)
+    (hfill : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (r, out))
+    (pk sk : List Byte) : Generates P r out mlDsa44 pk sk :=
+  generates_iff hent P r out hfill mlDsa44 pk sk
+    (fun b hg => api_generate_spec hent P r out hout hfill pk sk _ fun a ha =>
+      pair_from_seed_44 havx h hmcdt hent P.midmldsaParamsInst hP hpk hI a b pk sk (by rw [ha]; exact hg))
+    (generate_44_returns havx h hmcdt hent P hP hpk hI r out hout hfill)
 
 end MlDsaKeyPair
 
