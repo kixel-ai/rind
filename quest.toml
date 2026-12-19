@@ -372,6 +372,16 @@ tier = "nightly"
 paths = ["rind/src/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
 run = "sh/dispatch.sh task cross"
 
+# Kani's bounded panic-freedom harnesses over the hostile-input parsers.
+# The dedicated daily workflow runs the uncached check. Pull requests compile
+# the harnesses in the same x86_64 Linux shell without running CBMC.
+[tests.kani]
+tier = "pr"
+os = ["linux"]
+paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "flake.nix", "flake.lock"]
+cache = false
+run = "sh/dispatch.sh task kani"
+
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
 [tests.wasm]
 tier = "nightly"

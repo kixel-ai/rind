@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Kraken.Leakage
 public import Rind.X86_64.Kraken.Compare
+public import Rind.X86_64.Kraken.Static
 
 @[expose] public section
 namespace Rind.X86_64.Ground.Comparison

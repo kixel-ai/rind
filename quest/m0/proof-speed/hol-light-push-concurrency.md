@@ -22,4 +22,4 @@ Decided 2026-12-14 (maintainer, `/quest-plan` + `/quest-advice`): ✅ close [#20
 
 ## Related
 
-- [Coordinate and resize kernel_replay memory admission across capped Linux cgroups](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - sibling cgroup memory sizing work
+- [Validate bounded kernel_replay memory and concurrency on Linux cgroup v2](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - sibling cgroup memory sizing validation

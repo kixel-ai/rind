@@ -49,7 +49,7 @@ discord() {
 
     local t3_url="${ALERT_T3_URL:-https://kixel.quest/alerts}"
     if [[ -n "${ALERT_TOKEN:-}" ]]; then
-        local t3_payload status reason
+        local t3_payload response body status reason
         t3_payload=$(jq -cn \
             --arg repo "${RUN_REPO:-kixel-ai/rind}" \
             --arg workflow "${RUN_NAME:-workflow}" \
@@ -72,18 +72,32 @@ discord() {
                 title: $title,
                 body: $body
             }')
-        # The receiver returns 201 for a new thread and 200 for an existing one.
-        # curl also exits successfully on redirects, which deliver no alert.
+        # The receiver returns 201 for a new thread and 200 for an existing one,
+        # with JSON containing string `action` and non-empty string `threadId`.
+        # Never follow redirects (--max-redirs 0); curl exits 0 on 3xx without -L.
         if [[ $t3_url != https://* ]]; then
             reason="non-HTTPS ALERT_T3_URL"
-        elif status=$(curl -s --proto '=https' --globoff -o /dev/null -w '%{http_code}' \
+        elif response=$(curl -s --proto '=https' --max-redirs 0 --globoff -w '\n%{http_code}' \
                 --connect-timeout 5 --max-time 30 \
                 -H "Content-Type: application/json" -H @- \
                 -d "$t3_payload" "$t3_url" <<<"Authorization: Bearer $ALERT_TOKEN" 2>/dev/null); then
-            if [[ $status =~ ^2[0-9][0-9]$ ]]; then
-                return 0
+            if [[ $response == *$'\n'* ]]; then
+                status=${response##*$'\n'}
+                body=${response%$'\n'*}
+            else
+                status=''
+                body=''
             fi
-            reason="HTTP $status"
+            if [[ $status == 200 || $status == 201 ]]; then
+                if jq -se 'length == 1 and (.[0] | type == "object" and (.action | type == "string") and (.threadId | type == "string" and length > 0))' >/dev/null 2>&1 <<<"$body"; then
+                    return 0
+                fi
+                reason="HTTP $status invalid ack"
+            elif [[ $status =~ ^[0-9]{3}$ ]]; then
+                reason="HTTP $status"
+            else
+                reason="invalid HTTP status"
+            fi
         else
             reason="curl exit $?"
         fi

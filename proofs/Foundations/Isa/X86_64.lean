@@ -10,7 +10,7 @@ Kraken AST as the proof. GNU objdump supplies instruction boundaries and
 AT&T syntax, Kraken's parser resolves operand widths and register numbers.
 -/
 
-open Cosim.X86_64 (regs xregs)
+open Cosim.X86_64 (regs xregs vregs)
 open Rind.X86_64.Ground
 
 open Rind.X86_64 in
@@ -84,6 +84,11 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
   return is
 
+/-- RIP-relative forms have no position-free witness. Each encodes a zero
+displacement here, so its Kraken AST is the refinement's at `disp = 0`. -/
+private def statics : List (Rind.X86_64.Instr × _root_.Instr) :=
+  vregs.map fun d => (.rip (.vmovdqa64 d) "static" [], vmovdqa64Rip.ast d 0)
+
 /-- The extension families with no Kraken proof must stay outside the
 translator even when their operands fit in the low sixteen registers. -/
 example [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) (a : AddrExpr) :
@@ -130,10 +135,13 @@ def main : IO Unit := do
   IO.println s!"Kraken covers {covered} program instructions ({included.size} encodings), {unseen} unproved"
   let mut code := ByteArray.empty
   let mut expected := #[]
+  let mut proved := #[]
   for i in included ++ instructions do
-    let some bytes := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     let some j := translate i | throw (.userError s!"missing proof for {repr i}")
-    expected := expected.push (bytes.length, j.val)
+    proved := proved.push (i, j.val)
+  for (i, j) in proved ++ statics.toArray do
+    let some bytes := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
+    expected := expected.push (bytes.length, j)
     for b in bytes do
       if b > 255 then throw (.userError s!"invalid byte {b}")
       code := code.push b.toUInt8

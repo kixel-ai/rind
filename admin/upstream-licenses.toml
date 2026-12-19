@@ -738,6 +738,7 @@ copyright = [
   "Copyright 2020-2021 The OpenSSL Project Authors. All Rights Reserved.",
 ]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/RsazGatherX2.lean",
   "rind/src/low/x86_64/aws_lc/extract_multiplier_2x30_win5.*.s",
   "rind/src/low/x86_64/aws_lc/extract_multiplier_2x40_win5.*.s",
   "rind/src/low/x86_64/aws_lc/rsaz-3k-avx512.mask52x4.rs",

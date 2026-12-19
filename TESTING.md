@@ -1154,6 +1154,10 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
+The daily `kani` workflow, or `sh/subshell.sh kani -- sh/kani.sh` locally,
+runs on x86_64 Linux: Kani's bounded panic-freedom harnesses over the hostile-input parsers,
+which supplement the Lean `PanicFree` theorems (proofs/README.md, "Panic
+freedom").
 For ARMv6, use [the armv6 job](.github/workflows/ctgrind.yml) on an arm64
 host that runs AArch32. It uses `ctgrind-armv6`'s patched armhf Valgrind
 natively and Ubuntu's armhf compiler and runtime because the Nix armhf
@@ -1307,13 +1311,13 @@ organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
 `build`, `sanitizers`, `coverage`, `lints`, `prove` (daily except `lean`, which runs weekly on Sunday),
-and `regenerate` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
+`regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
 x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
 `build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
 `public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
 runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
-tier, including `rs-extended`, and reuses matching public passes. This covers
+tier, including `rs-extended`, and reuses matching public passes. Kani runs in its own scheduled workflow because its uncached model checking can take about half an hour. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
@@ -1496,10 +1500,15 @@ ran on newer main. Both skipped push caches. Times are wait / wall time.
 exited 1 when the generated x86 S2nAes.lean differed from the checked-in file.
 [Updated imports](https://github.com/kixel-ai/rind/pull/2105) were on main for
 the [successful comparison](https://github.com/kixel-ai/rind/actions/runs/49752329917/job/153266523607).
-Keep 150 minutes for bytes because the interrupted dispatch ran longer than
-twice the successful nightly. The 60-minute spec build limit covers the
-33m22s dispatch with room for a cold build. Both spec rows keep 60 minutes
-on all runners. Queue waits do not count.
+The 60-minute spec build limit covers the 33m22s dispatch with room for a cold
+build. Both spec rows keep 60 minutes on all runners. Queue waits do not count.
+
+The uncached [Dec 17 public-async nightly](https://github.com/kixel-ai/rind/actions/runs/50165036128/job/154697868905)
+took 34m38s for bytes before the printer speedup. The uncached
+[Dec 18 hosted dispatch](https://github.com/kixel-ai/rind/actions/runs/50311225057/job/155189859737)
+took 50m25s after it, down from [88 minutes](https://github.com/kixel-ai/rind/actions/runs/49000651237).
+Printing took 40m59s and checking took 5m33s on the hosted runner.
+Twice the hosted job time rounds up to 105 minutes in five-minute increments.
 
 The other six public-async jobs also passed in that Dec 16 nightly.
 
