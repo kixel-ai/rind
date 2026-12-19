@@ -238,22 +238,22 @@ theorem compress_nohw_spec (state : Std.Array U64 8#usize) (blocks : Slice U8)
 failing, and its entry guard and the debug build's check that one is held
 pass. None reads an input. -/
 def RunsSha512 : Prop :=
-  ((∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
-    ∃ c, low.aarch64.cpu.HaveSha3.check = ok c) ∧ sha512_compress_exec
+  (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
+    (∃ c, low.aarch64.cpu.HaveSha3.check = ok c) ∧ sha512_compress_exec
 
 @[step]
 theorem sha512_new_secret_spec (h : RunsSha512) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
-  obtain ⟨⟨⟨e, he⟩, -, -⟩, -⟩ := h
+  obtain ⟨⟨e, he⟩, -, -, -⟩ := h
   simp [he]
 
 @[step]
 theorem assert_held_spec (h : RunsSha512) : low.entry.Entry.assert_held ⦃ _ => True ⦄ := by
-  obtain ⟨-, he, -⟩ := h.1
+  obtain ⟨-, he, -, -⟩ := h
   simp [he]
 
 /-- The entry guard is held, as `ct_equal` checks, which every target's
 `RunsSha512` states. -/
-theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () := h.1.2.1
+theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () := h.2.1
 
 /-- The dispatch runs either routine on a whole number of blocks, and returns
 the state for none. -/
@@ -262,8 +262,7 @@ theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#us
     (blocks : Slice U8) (hm : blocks.length % 128 = 0) :
     low.aarch64.sha512.sha512_compress_blocks state blocks ⦃ r =>
       r.val = compress state.val blocks.val ⦄ := by
-  obtain ⟨-, -, c, hc⟩ := h.1
-  let run := h.2
+  obtain ⟨-, -, ⟨c, hc⟩, run⟩ := h
   unfold low.aarch64.sha512.sha512_compress_blocks
   step*
   · simp_all [compress_short]
