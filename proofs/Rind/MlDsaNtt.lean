@@ -1,5 +1,5 @@
 module
-public import VerifiedGarbage.Spec.MlDsa
+public import Rind.MlDsaSpec
 public import Rind.SymCrypt.NatBit
 public import Mathlib.Algebra.Field.GeomSum
 public import Mathlib.GroupTheory.OrderOfElement
@@ -14,8 +14,8 @@ public import Mathlib.Data.ZMod.Basic
 # FIPS 204's NTT in closed form
 
 FIPS 204 defines the NTT of `w` as its values at the roots `ζ ^ (2 * BitRev₈ i + 1)`
-of `X ^ 256 + 1` (§2.5), and computes it with Algorithms 41 and 42, which VG's
-spec transliterates. `ntt_get` and `nttInv_get` prove the algorithms compute
+of `X ^ 256 + 1` (§2.5), and computes it with Algorithms 41 and 42, which
+`MlDsaSpec` transliterates. `ntt_get` and `nttInv_get` prove the algorithms compute
 those values and back:
 
 * `(ntt w)[i] = ∑ j < 256, w[j] * ζ ^ ((2 * BitRev₈ i + 1) * j)`, and
@@ -29,7 +29,7 @@ blocks and doubling the scale. s2n-bignum states its ML-DSA postconditions
 with these sums, so `Rind.S2nMlDsa` bridges to them.
 -/
 
-open VG.Spec.MlDsa Finset
+open Finset
 
 namespace rind.spec.mldsa
 

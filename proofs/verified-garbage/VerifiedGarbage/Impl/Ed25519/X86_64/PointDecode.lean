@@ -19,7 +19,7 @@ def canonicalY : List Instr :=
     .mov .r12 (.reg .r8), .alu .add .r12 (.imm 19), .mov .r13 (.reg .r9), .alu .adc .r13 (.imm 0),
     .mov .r14 (.reg .r10), .alu .adc .r14 (.imm 0), .mov .r15 (.reg .r11), .alu .adc .r15 (.imm 0),
     .mov .rax (.reg .r15), .shift .shr .rax 63, .alu .and .r15 (.reg .rdx),
-    .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rax), .alu .test .rcx (.reg .rcx)]
+    .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rax), .alu .test .rcx (.reg .rcx)]
 
 def pointDecodeLoad : List Instr := loadSign ++ loadU ++ store4 (offset 1) ++ canonicalY
 

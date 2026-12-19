@@ -22,20 +22,22 @@
 use core::cell::UnsafeCell;
 use core::fmt;
 use core::panic::{RefUnwindSafe, UnwindSafe};
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::zeroise::Zeroable;
 
-// Zero is a fresh cell, so a wiped one is too.
-const EMPTY: u8 = 0;
-const BUILDING: u8 = 1;
-const READY: u8 = 2;
+// Zero is a fresh cell, so a wiped one is too. A word, as `ReuseCache`'s is,
+// so no compare-and-swap reads uninitialised padding beside it (UPSTREAM.md,
+// "Memcheck flags a byte atomic's neighbours on riscv64 and s390x").
+const EMPTY: u32 = 0;
+const BUILDING: u32 = 1;
+const READY: u32 = 2;
 
 /// A value built by the first use that needs it, which later uses borrow.
 ///
 /// A use that finds another thread building it waits until it is built.
 pub(crate) struct WaitOnce<T> {
-    state: AtomicU8,
+    state: AtomicU32,
     value: UnsafeCell<T>,
 }
 
@@ -53,7 +55,7 @@ impl<T: RefUnwindSafe + UnwindSafe> RefUnwindSafe for WaitOnce<T> {}
 impl<T: Zeroable> Zeroable for WaitOnce<T> {}
 
 /// Returns a cell to `EMPTY` if its build unwinds.
-struct Unbuild<'a>(&'a AtomicU8);
+struct Unbuild<'a>(&'a AtomicU32);
 
 impl Drop for Unbuild<'_> {
     fn drop(&mut self) {
@@ -65,7 +67,7 @@ impl<T> WaitOnce<T> {
     /// An empty cell, holding `placeholder` until a use builds the value.
     pub(crate) const fn new(placeholder: T) -> Self {
         Self {
-            state: AtomicU8::new(EMPTY),
+            state: AtomicU32::new(EMPTY),
             value: UnsafeCell::new(placeholder),
         }
     }
@@ -127,7 +129,7 @@ impl<T: Clone + Default> Clone for WaitOnce<T> {
     fn clone(&self) -> Self {
         match self.get() {
             Some(value) => Self {
-                state: AtomicU8::new(READY),
+                state: AtomicU32::new(READY),
                 value: UnsafeCell::new(value.clone()),
             },
             None => Self::new(T::default()),

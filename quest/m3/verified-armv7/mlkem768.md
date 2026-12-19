@@ -10,7 +10,7 @@ Follow-up from [kixel-ai/rind#1308](https://github.com/kixel-ai/rind/pull/1308) 
 
 - Extend `admin/prove`'s armv7 Aeneas extraction to cover `mid::mlkem`, `low::generic::mlkem_poly`, and the public ML-KEM-512/768/1024 API entry points (key parsing, serialization, keygen, encapsulation, decapsulation).
 - Apply [ARMv7 Keccak](/quest/m3/verified-armv7/keccak.md)'s SHA-3 and SHAKE contracts to the shared ML-KEM construction proof (`proofs/Rind/X86_64/MlKem*.lean`) over the portable polynomial arithmetic proof (`proofs/Rind/X86_64/MlKemPortable*.lean`), covering rank-2, rank-3, and rank-4 parameter sets, composing the sampler lemmas that hold without `Halts` ([kixel-ai/rind#1740](https://github.com/kixel-ai/rind/pull/1740), `proofs/Rind/X86_64/MlKemSample.lean`) for strict `✓`.
-- Pin every axiom in `proofs/Rind/Armv7/Axioms.lean` (`#bv_axioms` and fresh Lean kernel replay), verify all armv7 CPU tiers (integer and NEON Keccak), update `proofs/README.md`, and record armv7 ML-KEM coverage in `benchmarks/verified.toml`.
+- Pin every axiom in `proofs/Rind/Armv7/Axioms.lean` (a guarded `#check_witness` before each `#bv_axioms` and fresh Lean kernel replay), verify all armv7 CPU tiers (integer and NEON Keccak), update `proofs/README.md`, and record armv7 ML-KEM coverage in `benchmarks/verified.toml`.
 
 ## Required
 

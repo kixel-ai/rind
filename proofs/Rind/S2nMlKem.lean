@@ -7,7 +7,7 @@ public import Rind.MlKem
 
 The functions s2n-bignum's ML-KEM postconditions name, from
 `common/mlkem_mldsa.ml`, `arm/proofs/mlkem_basemul_k{2,3,4}.ml`,
-`x86/proofs/mlkem_mulcache_compute.ml`, and `x86/proofs/mlkem_basemul_k{2,3,4}.ml` at ff331f43, which
+`x86/proofs/mlkem_mulcache_compute.ml`, and `x86/proofs/mlkem_basemul_k{2,3,4}.ml` at aa59eba4, which
 `thirdparty/s2n-bignum` holds, transliterated: HOL Light's `num->int` is
 `ℕ → ℤ`, `isum (0..127)` is `∑ j ∈ range 128`, `&a pow n` is `(a : ℤ) ^ n`, and
 `x rem &3329` is `x % 3329`, both the remainder in `[0, 3329)`. `bitreverse7`

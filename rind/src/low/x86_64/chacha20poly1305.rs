@@ -15,18 +15,17 @@
 //! branches and memory addresses whatever the key, nonce, and data, but for
 //! whether open authenticated, which its contract lets it reveal. Those
 //! proofs are over its models of the instructions, which `admin/prove vg`
-//! cosimulates. `proofs/Rind/X86_64/VgChaCha20Poly1305.lean` takes those
-//! theorems as axioms about `seal_ifma` and `open_ifma`, and
-//! `proofs/Rind/X86_64/ChaCha20Poly1305.lean` proves `seal` and `open`, and
-//! the AEAD API above them, from them where VG's routines run.
+//! cosimulates. `proofs/Rind/X86_64/ChaCha20Poly1305Audit.lean` supplies
+//! the registered executions to the `seal_ifma` and `open_ifma` proofs
+//! through the shared `sysv_x86_64_call` rule.
 //! `proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean` proves on rind's extension
 //! of VG's model that the four copies take the same branches and addresses
-//! whatever the key, nonce, and data, but not yet that they compute RFC
-//! 8439's seal and open. Their correctness rests on aws-lc's use and testing
-//! in BoringSSL and aws-lc, and on keeping aws-lc's instructions but for the
-//! deliberate changes ALGORITHMS.md lists, which `paths_match` checks
-//! against separate ChaCha20 and Poly1305 passes at every length to 1472
-//! bytes. The AAD hash each inlines is rind's restructured copy of aws-lc's
+//! whatever the key, nonce, and data. `ChaCha20Poly1305Correct.lean` proves
+//! all four compute RFC 8439's in-place output and tag. `one_pass_abi` in
+//! `ChaCha20Poly1305.lean` applies that same rule to the routine selected
+//! by the wrapper. `paths_match` compares each path with separate
+//! ChaCha20 and Poly1305 passes at every length to 1472 bytes.
+//! The AAD hash each inlines is rind's restructured copy of aws-lc's
 //! `poly_hash_ad_internal`, which `proofs/Rind/X86_64/PolyHashAdProof.lean`
 //! proves on that model hashes the AAD as RFC 8439 does, in constant time.
 //! rind tests every path against RFC 8439, Wycheproof, aws-lc-rs, and

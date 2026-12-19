@@ -165,7 +165,7 @@ theorem edwards25519_decode_spec (z : Std.Array U64 8#usize) (c : Std.Array U8 3
 /-- `EDWARDS25519_SCALARMULBASE_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase.ml#L5312 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase.ml#L5312 -/
 @[step]
 theorem edwards25519_scalarmulbase_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
@@ -195,7 +195,7 @@ theorem edwards25519_decode_alt_spec (z : Std.Array U64 8#usize) (c : Std.Array 
 /-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, whose `tables`
 preconditions hold because rind links s2n-bignum's constant table, which the
 routine addresses PC-relative,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418 -/
 @[step]
 theorem edwards25519_scalarmulbase_alt_spec (res : Std.Array U64 8#usize)
     (scalar : Std.Array U64 4#usize) :
@@ -218,40 +218,6 @@ theorem bignum_mod_n25519_spec (z : Std.Array U64 4#usize) (x : Slice U64) :
     low.x86_64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
       wordsNat r.val = wordsNat x.val % n25519 ⦄ :=
   bignum_mod_n25519_spec_generated z x
-
-/-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`, from `bignum_add_p25519_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_add_p25519_spec (z x y : Std.Array U64 4#usize) :
-    low.x86_64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
-      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % p25519 ⦄ :=
-  WP.spec_mono (bignum_add_p25519_spec_generated z x y) fun r h => by simp_all
-
-/-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`, from `bignum_sub_p25519_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_sub_p25519_spec (z x y : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
-      wordsNat x.val < p25519 → wordsNat y.val < p25519 →
-      (wordsNat r.val : Int) = ((wordsNat x.val : Int) - wordsNat y.val) % p25519 ⦄ :=
-  WP.spec_mono (bignum_sub_p25519_spec_generated z x y) fun r h => by simp_all
-
-/-- `BIGNUM_SQR_P25519_SUBROUTINE_CORRECT`, from `bignum_sqr_p25519_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_sqr_p25519_spec (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
-  bignum_sqr_p25519_spec_generated z x
-
-/-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`, from `bignum_sqr_p25519_alt_spec_generated`,
-which `admin/hol-axioms` generates from its statement. -/
-@[step]
-theorem bignum_sqr_p25519_alt_spec (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ :=
-  bignum_sqr_p25519_alt_spec_generated z x
 
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`, from `bignum_neg_p25519_spec_generated`,
 which `admin/hol-axioms` generates from its statement. -/
@@ -455,15 +421,6 @@ theorem bignum_madd_n25519_mux_spec (h : Runs) (z x y c : Std.Array U64 4#usize)
       wordsNat r.val = (wordsNat x.val * wordsNat y.val + wordsNat c.val) % n25519 ⦄ := by
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
   unfold low.x86_64.adx_mux.bignum_madd_n25519
-  rw [ht]
-  cases t <;> step*
-
-@[step]
-theorem bignum_sqr_p25519_mux_spec (h : Runs) (z x : Std.Array U64 4#usize) :
-    low.x86_64.adx_mux.bignum_sqr_p25519 z x ⦃ r =>
-      wordsNat r.val = wordsNat x.val ^ 2 % p25519 ⦄ := by
-  obtain ⟨-, -, ⟨t, ht⟩, -⟩ := h
-  unfold low.x86_64.adx_mux.bignum_sqr_p25519
   rw [ht]
   cases t <;> step*
 

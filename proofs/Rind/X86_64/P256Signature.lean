@@ -1,8 +1,9 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256KeyCheck
-public import Rind.X86_64.Ed25519
+public import Rind.Slice
 public import Rind.X86_64.Hmac
+public import Rind.X86_64.Sha512
 public import Rind.Der.EcdsaSig
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
@@ -23,13 +24,6 @@ namespace rind.x86_64
 
 open P256
 
-/-- A signing key whose private scalar is `d`, in [1, n). -/
-def SigningKeyOf (key : P256SigningKey) (d : Nat) : Prop :=
-  scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n256 ∧
-    rind.reuseCache.Owns key.public_key
-      (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-        P256C key ())
-
 namespace P256
 
 theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.StaticPrivateKey)
@@ -41,11 +35,10 @@ theorem static_public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid
   rw [hq, hxy]
 
 /-- The build of a signing key's cached public key: X9.62's uncompressed
-encoding of its scalar times G, in the first 65 bytes, and zeros after. -/
+encoding of its scalar times G, in the first 65 bytes. -/
 theorem point_build_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d : Nat) (hs : SigningKeyOf key d) :
     high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-      P256C key () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ∧
-        ep.bytes.val.drop 65 = List.replicate 68 0#u8 ⦄ := by
+      P256C key () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   obtain ⟨hsd, hd0, hd, -⟩ := hs
   unfold high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
     high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default
@@ -73,8 +66,7 @@ theorem point_build_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey) (d :
   have := take_setSlice! s.val a.val 0 (by omega)
   simp only [Nat.zero_add, List.take_zero, List.nil_append, ha65] at this
   rw [← hsd]
-  refine ⟨by simpa [this] using ha, ?_⟩
-  simp [List.setSlice!, s_post, Array.repeat, ha65]
+  simpa [this] using ha
 
 theorem signing_new_spec (k : mid.p256.StaticPrivateKey)
     (hk0 : 0 < scNat k.scalar) (hk : scNat k.scalar < n256) :
@@ -91,12 +83,9 @@ theorem public_key_bytes_spec (h : Runs) (hvg : RunsP256) (key : P256SigningKey)
     high.ecdsa.SigningKey.public_key_uncompressed P256C key ⦃ ep =>
       ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   unfold high.ecdsa.SigningKey.public_key_uncompressed
-  have hb : high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-      P256C key () ⦃ ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ :=
-    WP.spec_mono (point_build_spec h hvg key d hs) fun _ h => ⟨h.1, h.2.1⟩
   exact rind.reuseCache.get_or_build_now_spec
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P256C)
-    key.public_key key _ hs.2.2.2 _ hb hb
+    key.public_key key _ hs.2.2.2 (point_build_spec h hvg key d hs)
 
 /-- An encoded point's bytes. -/
 theorem encoded_point_as_ref_spec (ep : high.ecdsa.EncodedPoint) (h : ep.len.val ≤ 133) :
@@ -106,12 +95,12 @@ theorem encoded_point_as_ref_spec (ep : high.ecdsa.EncodedPoint) (h : ep.len.val
   step*
   simp [s_post, List.slice, Array.val_to_slice]
 
-theorem signing_generate_spec (h : Runs) (hfill : Fills) :
+theorem signing_generate_spec (h : Runs) (hfill : getrandom.Returns 32#usize) :
     high.ecdsa.SigningKey.generate P256C ⦃ r =>
       (∀ key, r = .Ok key → ∃ d, SigningKeyOf key d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.ecdsa.SigningKey.generate
   step with new_secret_spec h
-  step with static_generate_spec h _ (system_draws hfill) () as ⟨rr, hrr⟩
+  step with static_generate_spec h _ (system_draws_at hfill) () trivial as ⟨rr, hrr⟩
   obtain ⟨hok, herr⟩ := hrr
   rcases rr with k | e
   · obtain ⟨hk0, hk⟩ := hok k rfl
@@ -414,6 +403,31 @@ big-endian, mod n. -/
 def sha256E (msg : List U8) : Nat :=
   (BitVec.fromBEBytes (sha256.hash (bv msg))).toNat % n256
 
+/-- The integer ECDSA signs for `msg` with any hash `H`: its digest's first
+`k` bytes, `k` the length of a scalar, read big-endian, mod `n`. -/
+def digestE (H : List Byte → List Byte) (k n : Nat) (msg : List U8) : Nat :=
+  beNat ((ofBv (H (bv msg))).take k) % n
+
+/-- The digest the ECDSA layer hashes `msg` to, with any hash that meets
+`HashSpec`. -/
+theorem ecdsa_digest_spec {T C S : Type} {inst : high.hash.Hash T C S} {H : List Byte → List Byte}
+    {B L : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (hs : HashSpec inst H B L maxInput Abs CAbs) (msg : Slice U8) (hm : msg.length ≤ maxInput) :
+    ∃ d dg, inst.hash msg = ok d ∧
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+      dg.length = L ∧ dg.val = ofBv (H (bv msg.val)) := by
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, inst.hash msg = ok d ∧ outLen d.algorithm = L ∧
+      digestBytes d = H (bv msg.val) := by
+    have h1 := hs.hash_spec msg hm
+    generalize inst.hash msg = r at h1 ⊢
+    cases r <;> simp_all
+  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+      dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by
+    have h1 := digest_as_ref_spec d
+    generalize high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
+    cases r <;> simp_all
+  exact ⟨d, dg, hd, hdg, hdl.trans hL, by rw [← hdb, ← hdv, ofBv_bv]⟩
+
 /-- The digest the ECDSA layer hashes `msg` to, given the block functions'
 contracts, encodes `sha256E`'s integer. -/
 theorem ecdsa_sha256_spec (hsha : Sha256Blocks) (msg : Slice U8) (hm : msg.length ≤ maxInput) :
@@ -449,21 +463,23 @@ theorem verdict_of_outcome {Q : P256Point} {dg sig : List U8} {r : core.result.R
 `d`: a key pair holding it, and its public key, which parses as its own
 point. -/
 theorem load_tail_spec (h : Runs) (hvg : RunsP256) (hheld : Held) (signing : P256SigningKey) (d : Nat)
-    (hs : SigningKeyOf signing d) :
+    (hs : SigningKeyOf signing d)
+    (wrapSigning : P256SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P256VerifyingKey → high.signature.ecdsa.Key) :
     (do
       let point ← high.ecdsa.SigningKey.public_key_uncompressed P256C signing
       let s ← high.ecdsa.EncodedPoint.Insts.CoreConvertAsRefSliceU8.as_ref point
-      let r ← high.signature.ecdsa.EcdsaVerifier.parse_p256_sha256_fixed s
+      let r ← high.ecdsa.VerifyingKey.from_x962_uncompressed P256C s
       let key ← core.result.Result.expect error.Error.Insts.CoreFmtDebug r (toStr "its own point")
       ok (core.result.Result.Ok (E := error.Error)
-        { key := .P256Sha256Fixed signing, «public» := { key := .P256Sha256Fixed key, point } }
+        { key := wrapSigning signing, «public» := { key := wrapVerifying key, point } }
         : core.result.Result high.signature.ecdsa.KeyPair error.Error)) ⦃ r =>
-      ∃ kp, r = .Ok kp ∧ EcdsaKeyPairOf kp d ⦄ := by
+      ∃ vk ep, r = .Ok { key := wrapSigning signing, «public» := { key := wrapVerifying vk, point := ep } } ∧
+        VKey (p256Pow p256G d) vk.public_key ∧ ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65) ⦄ := by
   obtain ⟨-, hd0, hd, -⟩ := id hs
   step with public_key_bytes_spec h hvg signing d hs as ⟨ep, hl, hpk⟩
   step with encoded_point_as_ref_spec ep (by rw [hl]; decide) as ⟨sl, hsl⟩
   rw [hl] at hsl
-  unfold high.signature.ecdsa.EcdsaVerifier.parse_p256_sha256_fixed
   step with ecdsa_vk_from_x962_spec h hheld sl as ⟨vr, hvr⟩
   obtain ⟨hl65, h4, hq⟩ := id hpk
   obtain ⟨x, y, hxy, hon⟩ := g_mult d hd0 hd
@@ -474,7 +490,8 @@ theorem load_tail_spec (h : Runs) (hvg : RunsP256) (hheld : Held) (signing : P25
   simp only [↓reduceIte, hl65, hon] at hvr
   obtain ⟨vk, rfl, hvk⟩ := hvr
   simp only [core.result.Result.expect, bind_ok, WP.spec_ok]
-  exact ⟨_, rfl, ⟨signing, rfl, hs⟩, ⟨vk, by rw [hq]; exact hvk, rfl⟩, hl, hpk⟩
+  exact ⟨vk, _, rfl, by rw [hq]; exact hvk, hl, hpk⟩
+
 
 /-- ECDSA's verification holds only of an r and s below n, so each fits 32
 bytes. -/
@@ -531,19 +548,19 @@ end P256
 random source, and it holds its public key; generation is refused only if a
 draw fails or none of its 64 draws is in [1, n). The draws themselves are
 outside the functional spec. -/
-theorem p256_ecdsa_generate (h : Runs) (hvg : RunsP256) (hheld : Held) (hfill : Fills) :
+theorem p256_ecdsa_generate (h : Runs) (hvg : RunsP256) (hheld : Held) (hfill : getrandom.Returns 32#usize) :
     high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P256_SHA256_FIXED ⦃ r =>
       (∀ kp, r = .Ok kp → ∃ d, EcdsaKeyPairOf kp d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P256_SHA256_FIXED
-    high.signature.ecdsa.KeyPair.load_p256_sha256_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with signing_generate_spec h hfill as ⟨r, hok, herr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := hok signing rfl
     simp only
-    apply WP.spec_mono (load_tail_spec h hvg hheld signing d hd)
-    rintro r ⟨kp, rfl, hkp⟩
-    exact ⟨fun kp' h' => by cases h'; exact ⟨d, hkp⟩, fun e h => nomatch h⟩
+    apply WP.spec_mono (load_tail_spec h hvg hheld signing d hd (fun signing => .P256Sha256Fixed signing) (fun key => .P256Sha256Fixed key))
+    rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
+    exact ⟨fun kp' h' => by cases h'; exact ⟨d, ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩, fun e h => nomatch h⟩
   · simp only [WP.spec_ok]
     exact ⟨fun kp h => (nomatch h), fun e' h' => by cases h'; exact herr e rfl⟩
 
@@ -562,7 +579,7 @@ theorem p256_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP256) (hheld
           else r = .Err (.KeyRejected .MismatchedPublicKey)
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
   unfold high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P256_SHA256_FIXED
-    high.signature.ecdsa.KeyPair.load_p256_sha256_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with from_scalar_spec h hvg sk pk as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hin
@@ -572,9 +589,9 @@ theorem p256_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP256) (hheld
     · rw [ite_eq_left hm] at hr
       obtain ⟨key, rfl, hkey⟩ := hr
       simp only
-      apply WP.spec_mono (load_tail_spec h hvg hheld key _ hkey)
-      rintro r ⟨kp, rfl, hkp⟩
-      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨kp, rfl, hkp⟩⟩
+      apply WP.spec_mono (load_tail_spec h hvg hheld key _ hkey (fun signing => .P256Sha256Fixed signing) (fun key => .P256Sha256Fixed key))
+      rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
+      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨{ key := .P256Sha256Fixed key, «public» := { key := .P256Sha256Fixed vk, point := ep } }, rfl, ⟨⟨key, rfl, hkey⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩⟩
     · rw [ite_eq_right hm] at hr
       subst hr
       simp only [WP.spec_ok]
@@ -587,7 +604,7 @@ nonce in [1, n), neither zero. Signing is refused only if the nonce's random
 input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
-theorem p256_ecdsa_sign (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) (hfill : Fills)
+theorem p256_ecdsa_sign (h : Runs) (hvg : RunsP256) (hdrbg : Drbg Sha256Sig.HashInst 32#usize) (hfill : getrandom.Returns 16#usize)
     (hsha : Sha256Blocks) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -603,7 +620,7 @@ theorem p256_ecdsa_sign (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) (hfill : Fill
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
-  apply WP.dspec_bind (ecdsa_sign_spec h hvg hdrbg hfill Sha256Sig signing (by rw [hsd]; exact hd) msg _ dg dd
+  apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha256Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg' hdg)
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
   rw [hsd] at hok

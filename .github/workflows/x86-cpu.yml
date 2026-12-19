@@ -17,9 +17,10 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Every model in `admin/x86-cpu`'s MODELS, one job each.
+  # Every model in `admin/x86-cpu`'s MODELS, with its test filters.
   scope:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       models: ${{ steps.models.outputs.models }}
     steps:
@@ -33,7 +34,8 @@ jobs:
   # The release tests, built once for every model's job to run: a model
   # changes only which paths the same binaries take.
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,12 +45,13 @@ jobs:
 
       # SDE's bubblewrap sandbox needs unprivileged user namespaces.
       - name: Allow user namespaces
+        if: runner.environment != 'self-hosted'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Scan CPU models
         run: |
           nix develop .#sde --command admin/x86-cpu sde-scan
-          admin/x86-cpu markdown-table > docs/compatibility.md
+          nix develop .#sde --command admin/x86-cpu markdown-table > docs/compatibility.md
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -68,17 +71,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # One job per SDE model in `admin/x86-cpu`'s MODELS, each running the build
-  # job's tests and asserting the dispatch paths its model takes.
-  #
-  # A job each, not one job for all: SDE's speed depends on the host, and on
-  # GitHub's AMD EPYC 7763 runners a model with the SHA extensions runs the
-  # suite several times slower than on the other hosted runners, which took a
-  # single job for every model past four hours.
+  # Each model runs the build job's tests and asserts its dispatch paths.
+  # On AVX-512 VL models the matrix runs SHAKE signing in a separate job.
   check:
     name: check (${{ matrix.model }})
     needs: [scope, build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
+    timeout-minutes: 135
     strategy:
       fail-fast: false
       matrix:
@@ -95,6 +94,7 @@ jobs:
       # an unprofiled program.
       # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
       - name: Allow user namespaces
+        if: runner.environment != 'self-hosted'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # SDE's speed depends on the host CPU, so this names it.
@@ -109,4 +109,4 @@ jobs:
           path: target
 
       - name: Check ${{ matrix.model }}
-        run: nix develop .#sde --command admin/x86-cpu test -${{ matrix.sde }}
+        run: nix develop .#sde --command admin/x86-cpu test -${{ matrix.sde }} ${{ matrix.args }}

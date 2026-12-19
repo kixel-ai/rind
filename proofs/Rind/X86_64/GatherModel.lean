@@ -118,8 +118,8 @@ def low.x86_64.mont_exp.gather_vectors : Nat → Nat
   | _ => 1
 
 /-- `gather_avx2`, with `gather_columns`'s blocks joined into `z`. -/
-def low.x86_64.mont_exp.gather_avx2 (z powers : Slice U64) (i : U64)
-    (_token : low.x86_64.cpu.HaveAvx2) : Result (Slice U64) :=
+def low.x86_64.mont_exp.gather_avx2Body (z powers : Slice U64) (i : U64)
+    : Result (Slice U64) :=
   if z.length % 4 = 0 ∧ powers.length = 32 * z.length then do
     let blocks ← (List.range ((z.length + 15) / 16)).mapM fun b =>
       let block := (z.val.drop (16 * b)).take 16
@@ -128,5 +128,10 @@ def low.x86_64.mont_exp.gather_avx2 (z powers : Slice U64) (i : U64)
     let out := blocks.flatten
     if h : out.length = z.length then ok (Slice.from out (by rw [h]; exact z.property)) else fail .panic
   else fail .panic
+
+/-- The translated caller supplies the feature token before entering the vector loop. -/
+def low.x86_64.mont_exp.gather_avx2 (z powers : Slice U64) (i : U64)
+    (_token : low.x86_64.cpu.HaveAvx2) : Result (Slice U64) :=
+  low.x86_64.mont_exp.gather_avx2Body z powers i
 
 end rind.x86_64

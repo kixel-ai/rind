@@ -1302,7 +1302,7 @@ use crate::low::macros::*;
             features = self.arch.required_features(self.mnemonics)
             print(
                 """
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {""",

@@ -28,4 +28,8 @@ def csubQ (r m : Reg) : List Instr :=
   [.alu32 .sub r (.imm qImm), .alu32 .sbb m (.reg m), .alu32 .and m (.imm qImm),
     .alu32 .add r (.reg m)]
 
+/-- `r ← v`: `xor`, shorter, for 0 (which writes the flags). -/
+def loadImm (r : Reg) (v : BitVec 32) : Instr :=
+  if v = 0 then .alu32 .xor r (.reg r) else .mov32 r (.imm v)
+
 end VG.Impl.MlKem.X86_64

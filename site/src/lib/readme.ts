@@ -1,7 +1,8 @@
 // Which README an adapter's page quotes: the one its newest crates.io release
 // shipped, so the page's steps and dependency lines describe the same code, or
-// `main`'s, with the line that takes the crate from git, where that release
-// predates the structure a page needs or there is no release.
+// the `main` snapshot from when the site was built, with the line that takes
+// the crate from git, where that release predates the structure a page needs
+// or there is no release.
 import { type Tokens, type TokensList, walkTokens } from "marked";
 import { blocks, lex, link } from "./markdown";
 import type { Release } from "./registry";
@@ -111,8 +112,9 @@ export function choose(crate: string, main: Main, release: Release | null): { re
 	// The patch reaches the README's requirements only where `main`'s version meets them.
 	requireMet(crate, main.version, ours, "main's");
 	const fromGit = ["```toml", `${crate} = { git = "${main.repo}", rev = "${main.commit}" }`, "```"].join("\n");
+	const currentMain = link("current `main`", `${main.repo}/tree/main/${crate}`);
 	// A lockfile that already holds the release keeps it until the crate is updated.
-	const steps = `add this line under the \`[patch.crates-io]\` table of your workspace's root \`Cargo.toml\` (add the table if it has none), then run \`cargo update -p ${crate}\`:\n\n${fromGit}\n\nThat moves every crate in your tree that depends on ${crate}, and \`cargo tree -i ${crate}\` then shows it from \`git+${main.repo}\`.`;
+	const steps = `add this line under the \`[patch.crates-io]\` table of your workspace's root \`Cargo.toml\` (add the table if it has none), then run \`cargo update -p ${crate}\`:\n\n${fromGit}\n\nThat moves every crate in your tree that depends on ${crate}, and \`cargo tree -i ${crate}\` then shows it from \`git+${main.repo}\`. For newer commits, see ${currentMain}.`;
 
 	const published = release ? parse(release.readme, crate) : "there is no release";
 	if (release && typeof published !== "string") {
@@ -121,16 +123,16 @@ export function choose(crate: string, main: Main, release: Release | null): { re
 		// release-plz tags each crate's release `<crate>-v<version>`.
 		const ref = `${crate}-v${release.version}`;
 		if (blocks(published.body) === blocks(ours.body)) return { readme: published, ref, note };
-		const there = link("its README", `${main.repo}/blob/main/${crate}/README.md`);
+		const snapshotReadme = link("its README at that commit", `${main.repo}/blob/${main.commit}/${crate}/README.md`);
 		return {
 			readme: published,
 			ref,
-			note: `${note} \`main\` has changed it since. To build against \`main\`, as ${there} describes it, ${steps}`,
+			note: `${note} Its README had changed on \`main\` when this site was built. To build against that \`main\` snapshot, as ${snapshotReadme} describes it, ${steps}`,
 		};
 	}
 	const lead = release
-		? `This page describes ${crate} as \`main\` has it, ahead of ${link(`${crate} ${release.version}`, `https://crates.io/crates/${crate}/${release.version}`)} on crates.io. Until its next release, take it from git at the commit this page describes`
-		: `${crate} is unreleased: this page describes it as \`main\` has it. Until its first release, take it from git at the commit this page describes`;
+		? `This page describes ${crate} from the \`main\` snapshot when this site was built, ahead of ${link(`${crate} ${release.version}`, `https://crates.io/crates/${crate}/${release.version}`)} on crates.io. Until its next release, take it from git at that pinned commit`
+		: `${crate} is unreleased: this page describes it from the \`main\` snapshot when this site was built. Until its first release, take it from git at that pinned commit`;
 	// A release README that has the structure but is broken is said to be, so a
 	// page that falls back to `main` does not look as if it only predates it.
 	const flaw =

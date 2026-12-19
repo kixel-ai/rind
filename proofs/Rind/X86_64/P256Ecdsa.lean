@@ -1901,9 +1901,15 @@ end P256
 as every caller holds one; release builds compile it out. -/
 def Held : Prop := low.entry.Entry.assert_held = ok ()
 
-/-- The cache owns the build from the key's immutable point. -/
-def Caches (key : mid.p256.VerifyingKey) : Prop :=
-  rind.reuseCache.Owns key.slices (mid.p256.AffineMontPoint.build_slices key.point)
+/-- A signing key whose private scalar is `d`, in [1, n). -/
+def SigningKeyOf (key : P256SigningKey) (d : Nat) : Prop :=
+  P256.scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n256 ∧
+    rind.reuseCache.Owns key.public_key
+      (fun ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65))
+
+/-- A ready cache holds the four slices of `Q`. -/
+def Caches (key : mid.p256.VerifyingKey) (Q : P256Point) : Prop :=
+  rind.reuseCache.Owns key.slices (P256.Slices Q)
 
 /-- The default multiples a verifying key's cache starts from. -/
 theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
@@ -1913,7 +1919,7 @@ theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
     rfl⟩
 
 /-- `ReuseCache::new` of a verifying key's multiples returns a cache that
-owns every build. -/
+satisfies every invariant. -/
 theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.default.DefaultArray 16#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) = ok c ∧
     ∀ b, rind.reuseCache.Owns c b :=
@@ -1921,15 +1927,15 @@ theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
   rind.reuseCache.new_exists _ v hv
 
 /-- `ReuseCache::new` of a signing key's encoded public key returns a cache
-that owns every build. -/
+that satisfies every invariant. -/
 theorem encoded_point_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧ ∀ b, rind.reuseCache.Owns c b :=
   rind.reuseCache.new_exists _ _ (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
 
 /-- A clone of a verifying key owns its cache as the key does. -/
-theorem vk_clone_spec (key : mid.p256.VerifyingKey) (hc : Caches key) :
+theorem vk_clone_spec (key : mid.p256.VerifyingKey) (Q : P256Point) (hc : Caches key Q) :
     mid.p256.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
-      key'.point = key.point ∧ Caches key' ⦄ := by
+      key'.point = key.point ∧ Caches key' Q ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p256.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p256.AffineMontPoint.Insts.CoreCloneClone.clone, bind_ok]
@@ -1988,8 +1994,8 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p2
 -- END vg
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's. -/
-theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (hc : Caches key)
-    (Q : P256Point) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
+theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (Q : P256Point)
+    (hc : Caches key Q) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
     (r s e : mid.p256.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n256) (hs0 : 0 < scNat s)
     (hs : scNat s < n256) (he : scNat e < n256) :
     mid.p256.VerifyingKey.raw_ecdsa_verify key r s e ⦃ res =>
@@ -2000,7 +2006,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingK
   have hbuild := build_slices_spec _hr key.point Q hQ hQo hpt
   step with rind.reuseCache.get_or_build_spec
     mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
-    key.slices key _ hc _ hbuild hbuild as ⟨slices, hslices⟩
+    key.slices key _ hc hbuild as ⟨slices, hslices⟩
 -- BEGIN vg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
@@ -2100,7 +2106,7 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : P256Point) (key : mid.p256.VerifyingKey) : Prop :=
-  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val) ∧ Caches key
+  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val) ∧ Caches key Q
 
 theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p256.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
@@ -2223,7 +2229,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) {H Ctx St : Type}
         subst hr4
         simp only [bind_ok, mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
         obtain ⟨hQ, -, hpt, hc⟩ := hk
-        apply WP.spec_mono (raw_verify_spec h hvg key.public_key hc Q hQ hQo hpt scr scs e
+        apply WP.spec_mono (raw_verify_spec h hvg key.public_key Q hc hQ hQo hpt scr scs e
           (by unfold scNat; rw [hscr]; exact hra.1) (by unfold scNat; rw [hscr]; exact hra.2)
           (by unfold scNat; rw [hscs]; exact hsa.1) (by unfold scNat; rw [hscs]; exact hsa.2)
           (by rw [he]; exact Nat.mod_lt _ n256_pos))
@@ -2338,45 +2344,47 @@ def Keygen (res : core.result.Result mid.p256.PrivateKey error.Error) : Prop :=
   (∀ k, res = .Ok k → 0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n256) ∧
     ∀ e, res = .Err e → e = .RngFailed
 
-theorem generate_from_loop_spec {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst) (n : Nat)
-    (rng : T) : mid.p256.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ⦄ := by
+theorem generate_from_loop_spec {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 32#usize Inv) (n : Nat)
+    (rng : T) (hrng : Inv rng) : mid.p256.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   induction n generalizing rng with
-  | zero => simp [mid.p256.PrivateKey.generate_from_loop, Keygen]
+  | zero => simp [mid.p256.PrivateKey.generate_from_loop, Keygen, hrng]
   | succ n ih =>
     simp only [mid.p256.PrivateKey.generate_from_loop, Array.to_slice_mut, lift, bind_ok]
-    apply WP.spec_bind (hd rng _)
-    rintro ⟨r1, rng1, s1⟩ hr1
+    apply WP.spec_bind (hd rng hrng)
+    rintro ⟨r1, rng1, s1⟩ ⟨hr1, hn⟩
     rcases r1 with _ | e
     · step with from_bytes_spec _ as ⟨p, hp⟩
       split_ifs at hp with hin
       · obtain ⟨k, rfl, hk⟩ := hp
-        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
         simp only [WP.spec_ok, Keygen]
-        refine ⟨fun k' hk' => ?_, fun e h => nomatch h⟩
+        refine ⟨⟨fun k' hk' => ?_, fun e h => nomatch h⟩, hn⟩
         cases hk'
         rw [hk]; exact hin
       · subst hp
-        exact ih rng1
-    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        exact ih rng1 hn
+    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
       simp only [WP.spec_ok, Keygen]
-      exact ⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩
+      exact ⟨⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩, hn⟩
 
 /-- `p256::StaticPrivateKey::generate`, P-256's `generate_random_key`. -/
-theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst)
-    (rng : T) : mid.p256.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ⦄ := by
+theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 32#usize Inv)
+    (rng : T) (hrng : Inv rng) : mid.p256.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   unfold mid.p256.StaticPrivateKey.generate
   step
   step
-  exact generate_from_loop_spec inst hd 64 rng
+  exact generate_from_loop_spec inst hd 64 rng hrng
 
 /-- The nonce loop: if it returns a signature, it is (r, s) for some nonce in
 [1, n), with neither zero. -/
 theorem sign_nonces_spec (h : Runs) (hvg : RunsP256) {T : Type}
-    (inst : mid.rng.RandomSource T) (hdr : Draws inst)
+    (inst : mid.rng.RandomSource T) {Inv : T → Prop} (hdr : DrawsAt inst 32#usize Inv)
     (key : high.ecdsa.SigningKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (hd : scNat key.private_key.scalar < n256)
-    (e : mid.p256.Scalar) (he : scNat e < n256) (rng : T) :
-    high.ecdsa.SigningKey.sign_with_nonces_loop P256C inst key e rng ⦃ res =>
+    (e : mid.p256.Scalar) (he : scNat e < n256) (rng : {x // Inv x}) :
+    high.ecdsa.SigningKey.sign_with_nonces_loop P256C inst key e rng.val ⦃ res =>
       (∀ rs, res.1 = .Ok rs → ∃ k, 0 < k ∧ k < n256 ∧
         ecdsaP256Sign (scNat key.private_key.scalar) k (scNat e) = some (scNat rs.1, scNat rs.2) ∧
         scNat rs.1 ≠ 0 ∧ scNat rs.2 ≠ 0) ∧ ∀ err, res.1 = .Err err → err = .RngFailed ⦄div := by
@@ -2392,7 +2400,7 @@ theorem sign_nonces_spec (h : Runs) (hvg : RunsP256) {T : Type}
     mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.raw_ecdsa_sign,
     mid.p256.Scalar.Insts.RindHighCurveScalar.is_zero,
     ]
-  step with static_generate_spec h inst hdr x as ⟨res, hres⟩
+  step with static_generate_spec h inst hdr x.val x.property as ⟨res, hres, hn⟩
   obtain ⟨hok, herr⟩ := hres
   obtain ⟨rr, nx⟩ := res
   simp only at hok herr ⊢
@@ -2405,7 +2413,7 @@ theorem sign_nonces_spec (h : Runs) (hvg : RunsP256) {T : Type}
     split
     · rename_i hbt
       simp only [bind_ok]
-      exact ih nx
+      exact ih ⟨nx, hn⟩
     · rename_i hbf
       have hr0 : scNat r1 ≠ 0 := fun h0 => hbf (hb.mpr h0)
       step with raw_ecdsa_sign_spec key.private_key k e r1 hd hk0 hk he (by rw [hr1]; exact Nat.mod_lt _ n256_pos)
@@ -2413,7 +2421,7 @@ theorem sign_nonces_spec (h : Runs) (hvg : RunsP256) {T : Type}
       step as ⟨b1, hb1⟩
       split
       · simp only [bind_ok]
-        exact ih nx
+        exact ih ⟨nx, hn⟩
       · rename_i hb1f
         have hs0 : scNat s1 ≠ 0 := fun h0 => hb1f (hb1.mpr h0)
         simp only [bind_ok, WP.dspec_ok]
@@ -2440,7 +2448,7 @@ theorem write_bytes_spec (sc : mid.p256.Scalar) (target : Slice U8) (hl : target
 
 theorem encode_spec (k : mid.p256.StaticPrivateKey) (out : Slice U8) (hl : 32 ≤ out.length) :
     mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode k out ⦃ r =>
-      ∃ sl, r.1 = .Ok sl ⦄ := by
+      ∃ sl, r.1 = .Ok sl ∧ sl.length = 32 ⦄ := by
   unfold mid.p256.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode
   simp only [core.slice.Slice.get_mut, 
     core.slice.index.SliceIndexRangeUsizeSlice.get_mut]
@@ -2451,20 +2459,12 @@ theorem encode_spec (k : mid.p256.StaticPrivateKey) (out : Slice U8) (hl : 32 �
 
 end P256
 
-/-- The RFC 6979 generator an ECDSA signature draws its nonces from, which the
-translation leaves opaque, since the functional spec leaves randomness out:
-it is seeded, and draws, without panicking, and a draw never fails. -/
-structure Drbg : Prop where
-  seeds : ∀ {H C S : Type} (inst : high.hash.Hash H C S) (a b c : Slice U8),
-    ∃ g, high.hmac_drbg.Rfc6979.new inst a b c = ok g
-  draws : ∀ {H C S : Type} (inst : high.hash.Hash H C S) g (s : Slice U8),
-    ∃ g' s', high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill inst g s = ok (.Ok (), g', s')
-
-theorem Drbg.draws_spec (hdrbg : Drbg) {H C S : Type} (inst : high.hash.Hash H C S) :
-    Draws (high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource inst) := by
-  intro g s
-  obtain ⟨g', s', hf⟩ := hdrbg.draws inst g s
-  simp [hf]
+/-- RFC 6979 starts in a valid state for the signing inputs and preserves
+it over every scalar draw. No claim about an arbitrary generator state is needed. -/
+def Drbg {H C S : Type} (inst : high.hash.Hash H C S) (n : Usize) : Prop :=
+  ∃ Inv, (∀ a b c : Slice U8, a.length = n.val → b.length = n.val → c.length = 16 →
+    high.hmac_drbg.Rfc6979.new inst a b c ⦃ g => Inv g ⦄) ∧
+    DrawsAt (high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource inst) n Inv
 
 namespace P256
 
@@ -2489,11 +2489,11 @@ theorem get_mut_rangeTo (s : Slice U8) (r : core.ops.range.RangeTo Usize) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s r =
       core.slice.index.SliceIndexRangeToUsizeSlice.get_mut r s := rfl
 
-theorem rfc6979_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) {H Ctx St : Type}
-    (hinst : high.hash.Hash H Ctx St)
+theorem rfc6979_spec (h : Runs) (hvg : RunsP256) {H Ctx St : Type}
+    (hinst : high.hash.Hash H Ctx St) (hdrbg : Drbg hinst 32#usize)
     (key : high.ecdsa.SigningKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (hd : scNat key.private_key.scalar < n256)
-    (msg random sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
+    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
     (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 32 ≤ dg.length) :
     high.ecdsa.SigningKey.rfc6979_sign_with_random P256C hinst key msg random sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 32) % n256) sig.length r ⦄div := by
@@ -2515,7 +2515,7 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) {H Ctx St : Type
   rw [hhash]
   simp only [bind_ok]
   step as ⟨s, back, hs, hback⟩
-  step with encode_spec key.private_key s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl⟩
+  step with encode_spec key.private_key s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl, hslLen⟩
   rw [hsl]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   rw [hdg']
@@ -2526,10 +2526,10 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) {H Ctx St : Type
   step as ⟨s2, back2, hs2, hs2l, hback2⟩
   step with write_bytes_spec e s2 (by simp [Slice.length, hs2, Array.repeat, List.slice]) as ⟨s3, hs3l, hs3⟩
   step as ⟨s4, hs4, hs4l⟩
-  obtain ⟨g, hg⟩ := hdrbg.seeds hinst sl s4 random
-  rw [hg]
-  simp only [bind_ok, high.ecdsa.SigningKey.sign_with_nonces]
-  apply WP.dspec_bind (sign_nonces_spec h hvg _ (hdrbg.draws_spec hinst) key hd e (by rw [he]; exact Nat.mod_lt _ n256_pos) g)
+  obtain ⟨Inv, seed, draws⟩ := hdrbg
+  step with seed sl s4 random hslLen (by scalar_tac) hrnd as ⟨g, hg⟩
+  simp only [high.ecdsa.SigningKey.sign_with_nonces]
+  apply WP.dspec_bind (sign_nonces_spec h hvg _ draws key hd e (by rw [he]; exact Nat.mod_lt _ n256_pos) ⟨g, hg⟩)
   rintro ⟨r2, g2⟩ ⟨hr2ok, hr2err⟩
   simp only at hr2ok hr2err
   simp only [uncurry]
@@ -2537,6 +2537,7 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) {H Ctx St : Type
   · obtain ⟨k, hk0, hk, hsign, hr0, hs0⟩ := hr2ok _ rfl
     simp only [bind_ok]
     step as ⟨s6, back6, hs6, hs6l, hback6⟩
+    · simp [Slice.length, List.slice, hi1]; omega
     step with write_bytes_spec rr s6 (by rw [hs6l]) as ⟨s7, hs7l, hs7⟩
     set O := List.slice 0 i1.val sig.val with hOdef
     have hOl : O.length = 64 := by simp [hOdef, List.slice, hi1]; omega
@@ -2556,9 +2557,10 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) {H Ctx St : Type
       simp only [List.append_nil, hs7l'] at this
       exact this
     step as ⟨i2, hi2⟩
-    step as ⟨s10, hs10, hs10l⟩
-    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hs9l' : s9.val.length = 32 := hs9l
+    step as ⟨s10, hs10, hs10l⟩
+    · simp [Slice.length, h8, hi2, hs7l', hs9l']
+    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hv : s10.val = s7.val ++ s9.val := by
       rw [hs10, h8, hi2]; simp [List.slice, hs7l', hs9l']
     refine ⟨fun out hout => ?_, fun err h => nomatch h⟩
@@ -2584,8 +2586,8 @@ end P256
 namespace P256
 
 /-- `ecdsa::SigningKey::sign` at P-256. -/
-theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) (hfill : Fills)
-    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St)
+theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP256) (hfill : getrandom.Returns 16#usize)
+    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (hdrbg : Drbg hinst.HashInst 32#usize)
     (key : high.ecdsa.SigningKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (hd : scNat key.private_key.scalar < n256)
     (msg sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.HashInst.hash msg = ok d)
@@ -2594,15 +2596,15 @@ theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) (hfill : Fill
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 32) % n256) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   step
-  step as ⟨rs, back, hrs, hback⟩
-  obtain ⟨⟨fr, fs⟩, hf⟩ := hfill rs
+  simp only [Array.to_slice_mut, lift, bind_ok, uncurry]
+  obtain ⟨fr, fs, hf⟩ := getrandom.fill_returns hfill
   rw [hf]
-  simp only [bind_ok, uncurry]
+  simp only [bind_ok]
   rcases fr with _ | ferr
-  · simp only [core.result.Result.map_err, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    step as ⟨rnd, hrnd⟩
-    exact rfc6979_spec h hvg hdrbg hinst.HashInst key hd msg rnd sig dg d hhash hdg' hdg
-  · simp only [core.result.Result.map_err, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+  · simp only [core.result.Result.map_err, uncurry, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    exact rfc6979_spec h hvg hinst.HashInst hdrbg key hd msg ((Array.repeat 16#usize 0#u8).from_slice fs).to_slice sig dg
+      (by simp only [Slice.length, Array.val_to_slice]; exact ((Array.repeat 16#usize 0#u8).from_slice fs).property) d hhash hdg' hdg
+  · simp only [core.result.Result.map_err, uncurry, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, ecdsaSignOutcome]

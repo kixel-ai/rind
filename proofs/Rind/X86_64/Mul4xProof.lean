@@ -1,4 +1,6 @@
 module
+public import Rind.X86_64.MontLayout
+public import Rind.X86_64.MontFrame
 public import Rind.X86_64.Mul4xHead
 public import Rind.X86_64.Mul4xOuter
 public import Rind.X86_64.Mul4xFinal
@@ -33,12 +35,6 @@ last subtraction and selection reduce the result below the modulus
 -/
 
 namespace rind.x86_64.mul4x
-
-/-- Word `i` of the array at `p`. -/
-def words (M : Mem) (p : Addr) (i : Nat) : BitVec 64 := M.readW (wa p i) 64
-
-/-- The width, `num`, which the routine reads as 32 bits. -/
-def num (s : S) : Nat := (s.vg.gpr .r9).toNat
 
 /-- The bytes below the stack pointer the routine may use, for `k` words: its pushes and `tp`'s `k + 3` words,
 1024-byte aligned. -/
@@ -94,43 +90,6 @@ theorem others_rd {g g' : VG.X86_64.State} (h : others g' = others g) : g'.rd = 
 
 theorem val_congr {f g : Nat → BitVec 64} {m : Nat} (h : ∀ i < m, f i = g i) : val f m = val g m :=
   gsum_congr fun i hi => by rw [h i hi]
-
-theorem stack_off (x tp rp sp0 : Addr) (k c : Nat) (hc : c < 8) (h1 : tp.toNat + 8 * (k + 1) ≤ x.toNat)
-    (h2 : x.toNat + 8 ≤ sp0.toNat + 8) (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hp : rp.toNat + 8 * k ≤ 2 ^ 64)
-    (htp : sp0.toNat ≤ tp.toNat + 8 * k + 1103)
-    (hoff : rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 1104) ∨ sp0.toNat + 8 ≤ rp.toNat) :
-    8 * (k + 1) ≤ (x + BitVec.ofNat 64 c - tp).toNat ∧ 8 * k ≤ (x + BitVec.ofNat 64 c - rp).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
-  constructor <;> rcases hoff with h | h <;> omega
-
-theorem push_off (sp0 tp : Addr) (k c b : Nat) (hb : b < 8) (c1 : 8 ≤ c) (c2 : c ≤ 48)
-    (htp : tp.toNat + 8 * k + 80 ≤ sp0.toNat) (hsp : sp0.toNat + 8 ≤ 2 ^ 64) :
-    8 * (k + 3) ≤ (sp0 - BitVec.ofNat 64 c + BitVec.ofNat 64 b - tp).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
-  omega
-
-theorem rp_lose (rp tp sp0 : Addr) (k i c : Nat) (hi : i < k) (hc : c < 8) (hp : rp.toNat + 8 * k ≤ 2 ^ 64)
-    (hoff : rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 1104) ∨ sp0.toNat + 8 ≤ rp.toNat)
-    (htp1 : tp.toNat + 8 * k + 80 ≤ sp0.toNat) (htp2 : sp0.toNat ≤ tp.toNat + 8 * k + 1103)
-    (hsp : sp0.toNat + 8 ≤ 2 ^ 64) : sp0.toNat - tp.toNat ≤ (wa rp i + BitVec.ofNat 64 c - tp).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, wa_toNat hp hi, BitVec.toNat_ofNat]
-  rcases hoff with h | h <;> omega
-
-theorem frame_off (y tp sp0 : Addr) (k : Nat) (hF : 8 * k + 1104 ≤ sp0.toNat)
-    (htp1 : tp.toNat + 8 * k + 80 ≤ sp0.toNat) (htp2 : sp0.toNat ≤ tp.toNat + 8 * k + 1103)
-    (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hy : 8 * k + 1104 ≤ (y - (sp0 - BitVec.ofNat 64 (8 * k + 1104))).toNat) :
-    sp0.toNat - tp.toNat ≤ (y - tp).toNat ∧ 48 ≤ (y - (sp0 - BitVec.ofNat 64 48)).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_ofNat] at hy ⊢
-  have := y.isLt
-  constructor <;> omega
-
-theorem ret_off (rp sp0 : Addr) (k c : Nat) (hc : c < 8) (hF : 8 * k + 1104 ≤ sp0.toNat)
-    (hsp : sp0.toNat + 8 ≤ 2 ^ 64) (hp : rp.toNat + 8 * k ≤ 2 ^ 64)
-    (hoff : rp.toNat + 8 * k ≤ sp0.toNat - (8 * k + 1104) ∨ sp0.toNat + 8 ≤ rp.toNat) :
-    8 * k ≤ (sp0 + BitVec.ofNat 64 c - rp).toNat ∧
-      8 * k + 1104 ≤ (sp0 + BitVec.ofNat 64 c - (sp0 - BitVec.ofNat 64 (8 * k + 1104))).toNat := by
-  simp only [BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
-  constructor <;> rcases hoff with h | h <;> omega
 
 /-! ## The routine -/
 
@@ -222,10 +181,11 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   set n0' := s.vg.mem.readW n0p 64 with hn0'
   -- The prologue and the walk.
   obtain ⟨s₁, s₂, hx1, hx2, h_sp, h_ax, h_9, h_wr, h_mem, h_g, h_oth, h_mx, h_lo⟩ :=
-    head_ok s k sp0 rest k32 (by omega) hsp hsp0 hr9 hwr
-  have htp := tpOf_toNat sp0 k k32 (by omega)
-  simp only [traceOf]
-  generalize tpOf sp0 k = tp at *
+    head_ok s k 32 sp0 rest [] (fun _ => rfl) k32 (by omega) hsp hsp0 hr9 hwr
+  have htp := tpOf_toNat sp0 k (by omega)
+  simp only [traceOf, tpOf]
+  simp only [tpOf] at htp
+  generalize scratchOf sp0 k 32 = tp at *
   have t1 := Nat.div_add_mod (sp0.toNat - 8 * k - 80) 1024
   have t2 := Nat.mod_lt (sp0.toNat - 8 * k - 80) (show 1024 > 0 by norm_num)
   have T : tp.toNat + 8 * k + 80 ≤ sp0.toNat ∧ sp0.toNat ≤ tp.toNat + 8 * k + 1103 ∧ tp.toNat % 1024 = 0 := by
@@ -327,7 +287,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   have stackW : ∀ x : Addr, tp.toNat + 8 * (k + 1) ≤ x.toNat → x.toNat + 8 ≤ sp0.toNat + 8 →
       s₁₀.vg.mem.readW x 64 = s₅.vg.mem.readW x 64 := by
     intro x h1 h2
-    exact keepW x fun c hc => stack_off x tp rp sp0 k c hc h1 h2 hsp oP.1 T2 oP.2
+    exact keepW x fun c hc => montFrame.stack_off x tp rp sp0 k c (8 * k + 1104) hc h1 h2 hsp oP.1 (by omega) oP.2
   have hS10 : s₁₀.vg.mem.readW (wa tp (k + 1)) 64 = sp0 :=
     (stackW _ (by rw [wa_toNat (k := k + 3) ar2.htp (by omega)]) (by rw [wa_toNat (k := k + 3) ar2.htp (by omega)]; omega)).trans pS
   have hsave : ∀ c, 8 ≤ c → c ≤ 48 → c % 8 = 0 →
@@ -336,7 +296,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
     have e : (sp0 - BitVec.ofNat 64 c).toNat = sp0.toNat - c := by
       rw [BitVec.toNat_sub, BitVec.toNat_ofNat]; omega
     rw [stackW _ (by omega) (by omega)]
-    exact readW_agree pAg fun b hb => push_off sp0 tp k c b hb c1 c2 (by omega) hsp
+    exact readW_agree pAg fun b hb => montFrame.push_off sp0 tp (k + 3) c b hb c1 c2 (by omega) hsp
   obtain ⟨v15, v14, v13, v12, vbp, vbx⟩ := pushes_saved s.vg.mem sp0 s.vg.gpr hsp48
   rw [← hmem2] at v15 v14 v13 v12 vbp vbx
   have F610 := F9.trans (F10.mono (by decide))
@@ -353,13 +313,13 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   -- The result.
   have hR : ∀ i < k, words s₁₁.vg.mem rp i = select t n k i := fun i hi => by
     unfold words
-    rw [emem, lose_readW _ _ _ _ _ fun c hc => rp_lose rp tp sp0 k i c hi hc oP.1 oP.2 T1 T2 hsp]
+    rw [emem, lose_readW _ _ _ _ _ fun c hc => montFrame.out_byte rp tp sp0 (8 * k + 1104) k i c hc hi oP.1 oP.2 (by omega) (by omega) hsp]
     exact hC.words i hi
   have hRv : val (words s₁₁.vg.mem rp) k = val (select t n k) k := val_congr hR
   have hmemP : ∀ y, 8 * k ≤ (y - rp).toNat → 8 * k + 1104 ≤ (y - (sp0 - BitVec.ofNat 64 (8 * k + 1104))).toNat →
       s₁₁.vg.mem y = s.vg.mem y := by
     intro y h1 h2
-    obtain ⟨f1, f2⟩ := frame_off y tp sp0 k (by omega) T1 T2 hsp h2
+    obtain ⟨f1, f2⟩ := montFrame.pushes_off y tp sp0 (8 * k + 1104) (by omega) (by omega) (by omega) h2
     rw [emem, lose_byte _ _ _ _ _ f1, keep5 y (by omega) h1, pAg y (by omega), hmem2,
       pushes_byte _ _ _ _ hsp48 f2]
   refine ⟨s₁₁, Exec.seq hx1 (Exec.seq hx2 (Exec.seq hx3 (Exec.seq hx4 (Exec.seq hx5 (Exec.seq hx6
@@ -382,7 +342,7 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
     · exact e15
   · rw [hsp0]
     simp only [Mem.readW]; congr 1; apply read_congr; intro c hc
-    obtain ⟨r1, r2⟩ := ret_off rp sp0 k c hc (by omega) hsp oP.1 oP.2
+    obtain ⟨r1, r2⟩ := montFrame.ret_off rp sp0 k (8 * k + 1104) c hc (by omega) hsp oP.1 oP.2
     exact hmemP _ r1 r2
   · rw [emx, others_mxcsr F610.others, others_mxcsr F26.others, h_mx]
   · rw [erd, F610.rd, F26.rd, rd2]

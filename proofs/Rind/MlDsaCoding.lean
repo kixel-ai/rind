@@ -1,5 +1,5 @@
 module
-public import VerifiedGarbage.Spec.MlDsa
+public import Rind.MlDsaSpec
 public import Rind.MlKemPacking
 public import Rind.Spec
 @[expose] public section
@@ -24,8 +24,6 @@ For rind's bytes, `bitOf_bv` reads them as the number they encode little-endian,
 so `simpleBitUnpack_leNat` and `bitUnpack_leNat` state each coefficient as that
 number's digits, and `bv_eq_simpleBitPack` a packing as its bits.
 -/
-
-open VG.Spec.MlDsa
 
 namespace rind.spec.mldsa
 
