@@ -9651,53 +9651,105 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms MlKemPortable.mlkem_rej_uniform_vartime_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portableMontgomery witnesses rind.x86_64.MlDsaPortable.montgomery_reduce_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.montgomery_reduce_spec using witness.mlDsa.portableMontgomery
+
 /-- info: 'rind.x86_64.MlDsaPortable.montgomery_reduce_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.montgomery_reduce_spec
+
+/-- info: rind.x86_64.witness.mlDsa.portableCaddq witnesses rind.x86_64.MlDsaPortable.mldsa_caddq_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_caddq_spec using witness.mlDsa.portableCaddq
 
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_caddq_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_caddq_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portableReduce witnesses rind.x86_64.MlDsaPortable.mldsa_reduce_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_reduce_spec using witness.mlDsa.portableReduce
+
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_reduce_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_reduce_spec
+
+/-- info: rind.x86_64.witness.mlDsa.portableCheckNorm witnesses rind.x86_64.MlDsaPortable.mldsa_chknorm_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_chknorm_spec using witness.mlDsa.portableCheckNorm
 
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_chknorm_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_chknorm_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portableDecompose32 witnesses rind.x86_64.MlDsaPortable.mldsa_decompose_32_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_decompose_32_spec using witness.mlDsa.portableDecompose32
+
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_decompose_32_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_decompose_32_spec
+
+/-- info: rind.x86_64.witness.mlDsa.portableDecompose88 witnesses rind.x86_64.MlDsaPortable.mldsa_decompose_88_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_decompose_88_spec using witness.mlDsa.portableDecompose88
 
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_decompose_88_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_decompose_88_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portableUseHint32 witnesses rind.x86_64.MlDsaPortable.mldsa_poly_use_hint_32_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_poly_use_hint_32_spec using witness.mlDsa.portableUseHint32
+
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_poly_use_hint_32_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_poly_use_hint_32_spec
+
+/-- info: rind.x86_64.witness.mlDsa.portableUseHint88 witnesses rind.x86_64.MlDsaPortable.mldsa_poly_use_hint_88_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_poly_use_hint_88_spec using witness.mlDsa.portableUseHint88
 
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_poly_use_hint_88_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_poly_use_hint_88_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portableUnpack17 witnesses rind.x86_64.MlDsaPortable.mldsa_polyz_unpack_17_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_polyz_unpack_17_spec using witness.mlDsa.portableUnpack17
+
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_polyz_unpack_17_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_polyz_unpack_17_spec
+
+/-- info: rind.x86_64.witness.mlDsa.portableUnpack19 witnesses rind.x86_64.MlDsaPortable.mldsa_polyz_unpack_19_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_polyz_unpack_19_spec using witness.mlDsa.portableUnpack19
 
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_polyz_unpack_19_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_polyz_unpack_19_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portableNttUnpack witnesses rind.x86_64.MlDsaPortable.mldsa_nttunpack_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_nttunpack_spec using witness.mlDsa.portableNttUnpack
+
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_nttunpack_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_nttunpack_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portablePointwise witnesses rind.x86_64.MlDsaPortable.mldsa_pointwise_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_pointwise_spec using witness.mlDsa.portablePointwise
+
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_pointwise_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_pointwise_spec
+
+/-- info: rind.x86_64.witness.mlDsa.portablePointwiseAcc witnesses rind.x86_64.MlDsaPortable.mldsa_pointwise_acc_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_pointwise_acc_spec using witness.mlDsa.portablePointwiseAcc
 
 /-- info: 'rind.x86_64.MlDsaPortable.mldsa_pointwise_acc_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
