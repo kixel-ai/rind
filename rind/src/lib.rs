@@ -108,9 +108,7 @@ pub use high::signature::any::{Boxed, KeyPair};
 
 /// Non-API documentation
 #[cfg(doc)]
-pub mod doc {
-    pub mod inline_assembly_safety;
-}
+pub mod doc;
 
 /// Key agreement: X25519, X448, and ECDH on P-256, P-384, and P-521.
 ///

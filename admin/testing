@@ -77,7 +77,9 @@ def exports(path, prefix):
             mods.append((inline, depth))
         elif child:
             directory = SRC if path.name == "lib.rs" else path.parent / path.stem
-            found += exports(directory / f"{child}.rs", here + [child])
+            # A documentation-only module is itself the exported path.
+            child_path = here + [child]
+            found += exports(directory / f"{child}.rs", child_path) or ["::".join(child_path)]
         elif use:
             use = " ".join(use.split())
             names = use.split("{", 1)[1].rstrip("} ").split(",") if "{" in use else [use]
