@@ -14,7 +14,6 @@ public import Rind.X86_64.Simd
 public import Rind.X86_64.Sha256x8Model
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.ChaCha20NeonModel
-public import Rind.Aarch64.Sha256x4Model
 public import Rind.GcmStreamModel
 @[expose] public section
 
@@ -131,16 +130,6 @@ def chachaLayout (dst : Slice U8) (mask : List Byte) : Std.Result String := do
   let out ← core_x4.xor key dst
   Std.Result.ok (hex rotated.toLEBytes ++ " " ++ hex (ofU8 out.val))
 
-/-- Each lane holds a separate chaining value and one unpadded message block. -/
-def sha256x4 (states blocks : List Byte) : Std.Result String := do
-  let regs := fun (offset : Nat) => Std.Array.from (n := 4#usize) (List.ofFn fun j : Fin 4 =>
-    (BitVec.fromLEBytes ((states.drop (32*j.val + offset)).take 16)).setWidth 128) (by simp)
-  let data := List.ofFn fun j : Fin 4 =>
-    (coreModel.array 64#usize (toU8 ((blocks.drop (64*j.val)).take 64))).to_slice
-  let (lo, hi) ← rind.aarch64.low.aarch64.sha256x8.block (regs 0) (regs 16)
-    (Std.Array.from data (by simp [data]))
-  Std.Result.ok (hex ((lo.val.zip hi.val).flatMap fun (a,b) => a.toLEBytes ++ b.toLEBytes))
-
 /-- Run the AVX2 transpose, compression and inverse transpose on distinct lanes. -/
 def sha256x8 (states blocks : List Byte) : Std.Result String := do
   let rows := List.ofFn fun j : Fin 8 => wordsLE 8#usize (states.drop (32*j.val))
@@ -199,8 +188,6 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   match args with
   | [.text "sha256x8", states, blocks] =>
     modelOutput id (sha256x8 (← bytesN 256 states) (← bytesN 512 blocks))
-  | [.text "sha256x4", states, blocks] =>
-    modelOutput id (sha256x4 (← bytesN 128 states) (← bytesN 256 blocks))
   | [.text "chacha-layout", block, mask] =>
     modelOutput id (chachaLayout (← coreModel.asSlice (toU8 (← bytesN 16 block))) (← bytesN 16 mask))
   | [.text "iram", data] =>

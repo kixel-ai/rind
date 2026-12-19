@@ -18,3 +18,11 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - [SHA-1 is proven on every x86_64 and aarch64 tier and the portable backend](/quest/m3/verified/sha1.md) - proves the replaced SHA-1 assembly routines without needing `Simd.lean`/`Neon.lean`
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds x86_64 Lean ISA semantics for `✓`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 Lean ISA semantics for `✓`
+
+### Progress
+
+The AArch64 slice replaces the four-lane SHA-256 NEON intrinsic compressor
+with fixed Linux and Apple assembly using the Arm SHA-256 instructions. The
+former AArch64 SIMD hand model and its spec-test entry are removed. Remaining
+work covers x86_64 parallel SHA-256, multi-way Keccak, the eight-way ML-KEM
+sampler, SHA-256 tail handling, and SHA-1.
