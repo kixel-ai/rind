@@ -39,7 +39,7 @@ done
 [[ ${#roles[@]} -gt 0 ]] || roles=(core adapter)
 
 root=$(dirname "${BASH_SOURCE[0]}")/..
-list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$root/Cargo.toml" | jq -er \
+list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$root/Cargo.toml" | jq -ber \
     --arg roles "${roles[*]}" --arg except "${except[*]:-}" '
     .packages as $packages
     | ($packages | map(select(.metadata.rind.role == null) | .name)) as $missing
