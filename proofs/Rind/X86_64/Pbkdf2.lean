@@ -132,26 +132,6 @@ theorem xor_loop_spec (S N : Slice U8) (hN : N.length = S.length) :
       exact xorUpTo_end _ _ hN
   · exact ⟨rfl, hj, hs⟩
 
-theorem digest_as_mut_spec (d : high.digest.Digest) :
-    high.digest.Digest.as_mut d ⦃ s back =>
-      s.length = outLen d.algorithm ∧ bv s.val = digestBytes d ∧
-        ∀ s' : Slice U8, s'.length = outLen d.algorithm →
-          (back s').algorithm = d.algorithm ∧ digestBytes (back s') = bv s'.val ⦄ := by
-  obtain ⟨n, hn, hnv, hn64⟩ := output_len_eq d.algorithm
-  unfold high.digest.Digest.as_mut
-  simp only [hn, bind_ok]
-  step*
-  have hvl : (d.value.val).length = 64 := d.value.property
-  refine ⟨by rw [s_post1, hnv], ?_, ?_⟩
-  · rw [digestBytes, s_post, ← hnv]
-    simp [List.slice]
-  · intro s' hs'
-    simp only [digestBytes, s_post2]
-    have := take_setSlice! d.value.val s'.val 0 (by simp only [Slice.length] at hs'; omega)
-    simp only [List.take_zero, List.nil_append, Nat.zero_add] at this
-    simp only [Slice.length] at hs'
-    rw [← hs', this]
-
 section
 variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
   {B L max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}

@@ -14,7 +14,7 @@ routines' Montgomery factors, which cancel, `UseHint`, `w1Encode`, and the
 hash `c̃'` it compares with `c̃`.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 

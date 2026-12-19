@@ -13,10 +13,10 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The bench and fuzz crates need C libraries built for the target, so
-# these are rind and its adapters (sh/crates.sh).
+# The bench and fuzz crates need C libraries built for the target.
 list=$(sh/crates.sh)
 read -ra packages <<<"$list"
+packages+=(-p rind-tests)
 
 export CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
 export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true

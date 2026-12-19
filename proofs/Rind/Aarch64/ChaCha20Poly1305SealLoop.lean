@@ -27,38 +27,12 @@ local notation "W" => ofVWords
 
 /-! ## Memory the output has not reached -/
 
-/-- `M` holds what `Mb` did at the `n` bytes from `a`. -/
-def Agree (M Mb : Mem) (a : Addr) (n : Nat) : Prop :=
-  ∀ k < n, M (a + BitVec.ofNat 64 k) = Mb (a + BitVec.ofNat 64 k)
-
-theorem bytesAt_agree {M Mb : Mem} {a : Addr} {n : Nat} (h : Agree M Mb a n) :
-    bytesAt M a n = bytesAt Mb a n := by
-  simp only [bytesAt]
-  exact List.map_congr_left fun k hk => h k (List.mem_range.1 hk)
-
 theorem wordsAt_agree {M Mb : Mem} {a : Addr} {n : Nat} (h : Agree M Mb a (4 * n)) :
     wordsAt M a n = wordsAt Mb a n := by
   simp only [wordsAt]
   refine List.map_congr_left fun j hj => ?_
   have hj := List.mem_range.1 hj
   exact read_congr Mb M _ 4 fun k hk => by rw [add_ofNat]; exact h _ (by omega)
-
-/-- Memory past the output is as it was. -/
-theorem MemOut.agree {M Mb : Mem} {buf : Addr} {out : List (BitVec 8)} (h : MemOut M Mb buf out) (a : Addr)
-    (n : Nat) (ha : ∀ k < n, out.length ≤ (a + BitVec.ofNat 64 k - buf).toNat) : Agree M Mb a n :=
-  fun k hk => by rw [h, List.getElem?_eq_none (ha k hk), Option.getD_none]
-
-/-- The output's bytes, read back. -/
-theorem MemOut.bytes {M Mb : Mem} {buf : Addr} {out : List (BitVec 8)} (h : MemOut M Mb buf out) (i n : Nat)
-    (hi : i + n ≤ out.length) (hl : out.length < 2 ^ 64) :
-    bytesAt M (buf + BitVec.ofNat 64 i) n = (out.drop i).take n := by
-  apply List.ext_getElem
-  · simp only [bytesAt_length, List.length_take, List.length_drop]; omega
-  · intro k h1 h2
-    have hk : k < n := by rw [bytesAt_length] at h1; exact h1
-    simp only [bytesAt, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop]
-    rw [h, add_ofNat, add_sub_left, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
-      List.getElem?_eq_getElem (by omega), Option.getD_some]
 
 /-! ## What the frames keep -/
 
@@ -218,7 +192,7 @@ theorem LCtx.Ok.words {l : LCtx} {sR : S} (ok : l.Ok sR) (M : Mem) (o : List (Bi
     (hm : MemOut M l.c.Mb l.c.buf o) (ho : o.length ≤ l.c.len) : Words M l.K l.A l.x := by
   have aK := hm.agree l.K 64 fun k hk => le_trans ho (ok.dK k hk)
   have aA := hm.agree l.A (4 * 12) fun k hk => le_trans ho (ok.dA k (by omega))
-  have hc : ConstsAt M l.K := by unfold ConstsAt; rw [bytesAt_agree aK]; exact ok.consts
+  have hc : ConstsAt M l.K := (bytesAt_agree aK).trans ok.consts
   have hd : dataState M l.A = l.x := by rw [ok.data, dataState, dataState, wordsAt_agree aA]
   have := words_of M l.K l.A hc
   rwa [hd] at this

@@ -1,4 +1,6 @@
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -8,13 +10,6 @@ use common::{Dit, dit};
 mod ossl {
     //! The openssl crate does not yet wrap SLH-DSA key generation.
 
-    use std::ffi::CStr;
-    use std::ptr;
-
-    use foreign_types::ForeignType;
-    use openssl::pkey::{PKey, Private};
-    use openssl::pkey_ctx::PkeyCtx;
-
     /// SLH-DSA requires OpenSSL 3.5 or later at runtime: an older one fails
     /// the row rather than leave it out.
     pub fn require() {
@@ -23,20 +18,6 @@ mod ossl {
             "openssl's SLH-DSA rows need OpenSSL 3.5 or later, not {}",
             openssl::version::version()
         );
-    }
-
-    pub fn keygen(name: &CStr) -> PKey<Private> {
-        unsafe {
-            let ctx = openssl_sys::EVP_PKEY_CTX_new_from_name(
-                ptr::null_mut(),
-                name.as_ptr(),
-                ptr::null(),
-            );
-            assert!(!ctx.is_null());
-            let mut ctx = PkeyCtx::<()>::from_ptr(ctx);
-            ctx.keygen_init().unwrap();
-            ctx.keygen().unwrap()
-        }
     }
 }
 
@@ -60,7 +41,7 @@ macro_rules! slh_dsa {
         rind: $rind:ident,
         rustcrypto: $rustcrypto:ident,
         fips205: $fips205:ident,
-        openssl: $openssl:literal $(,)?
+        openssl: $openssl:literal, $pk_len:literal, $sig_len:literal $(,)?
     ) => {
         // Generate a key pair, and its public key.
         mod $keygen {
@@ -69,10 +50,20 @@ macro_rules! slh_dsa {
             use super::*;
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            #[bench(setup = ossl::require)]
-            fn openssl(_: &()) {
-                let key = ossl::keygen($openssl);
-                black_box(key.raw_public_key().unwrap());
+            fn openssl_keygen() -> ossl_evp::Keygen {
+                ossl::require();
+                let mut keygen = ossl_evp::Keygen::new($openssl);
+                let key = keygen.generate();
+                let pub_bytes = ossl_evp::raw_public_key::<$pk_len, _>(&key);
+                rind::slh_dsa::PublicKey::<rind::slh_dsa::$rind>::new(&pub_bytes).unwrap();
+                keygen
+            }
+
+            #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+            #[bench(setup = openssl_keygen)]
+            fn openssl(keygen: &mut ossl_evp::Keygen) {
+                let key = keygen.generate();
+                black_box(ossl_evp::raw_public_key::<$pk_len, _>(&key));
             }
 
             #[bench]
@@ -104,16 +95,30 @@ macro_rules! slh_dsa {
             use super::*;
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            fn openssl_key() -> openssl::pkey::PKey<openssl::pkey::Private> {
+            fn openssl_signer() -> (ossl_evp::DigestSigner<openssl::pkey::Private>, Vec<u8>) {
                 ossl::require();
-                ossl::keygen($openssl)
+                let key = ossl_evp::Keygen::new($openssl).generate();
+                let pub_bytes = ossl_evp::raw_public_key::<$pk_len, _>(&key);
+                let mut signer = ossl_evp::DigestSigner::new(key, None);
+                let mut sig = vec![0u8; $sig_len];
+                let verifier =
+                    rind::slh_dsa::PublicKey::<rind::slh_dsa::$rind>::new(&pub_bytes).unwrap();
+                for _ in 0..2 {
+                    let len = signer.sign_into(MESSAGE, &mut sig);
+                    assert_eq!(len, $sig_len);
+                    verifier.verify(&[], MESSAGE, &sig).unwrap();
+                }
+                (signer, sig)
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            #[bench(setup = openssl_key)]
-            fn openssl(key: &openssl::pkey::PKey<openssl::pkey::Private>) {
-                let mut signer = openssl::sign::Signer::new_without_digest(key).unwrap();
-                black_box(signer.sign_oneshot_to_vec(MESSAGE).unwrap());
+            #[bench(setup = openssl_signer)]
+            fn openssl(
+                (signer, sig): &mut (ossl_evp::DigestSigner<openssl::pkey::Private>, Vec<u8>),
+            ) {
+                let len = signer.sign_into(MESSAGE, sig);
+                assert_eq!(len, $sig_len);
+                black_box(sig.as_slice());
             }
 
             fn fips205_key() -> fips205::$fips205::PrivateKey {
@@ -144,7 +149,7 @@ macro_rules! slh_dsa {
 
             #[bench(setup = rind_key)]
             fn rind(key: &Dit<rind::slh_dsa::KeyPair<rind::slh_dsa::$rind>>) {
-                black_box(key.sign(MESSAGE).unwrap());
+                black_box(key.sign(&[], MESSAGE).unwrap());
             }
         }
 
@@ -166,7 +171,7 @@ macro_rules! slh_dsa {
             fn signed() -> Signed {
                 use rind::slh_dsa::{KeyPair, $rind};
                 let key = KeyPair::<$rind>::generate().unwrap();
-                let signature = key.sign(MESSAGE).unwrap();
+                let signature = key.sign(&[], MESSAGE).unwrap();
                 let public_key = key.public_key();
                 Signed {
                     public_key: public_key.as_ref().to_vec(),
@@ -176,20 +181,25 @@ macro_rules! slh_dsa {
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            fn openssl_key() -> (openssl::pkey::PKey<openssl::pkey::Public>, Vec<u8>) {
+            fn openssl_verifier() -> (ossl_evp::DigestVerifier<openssl::pkey::Public>, Vec<u8>) {
                 ossl::require();
                 let signed = signed();
-                (
-                    openssl::pkey::PKey::public_key_from_der(&signed.spki).unwrap(),
-                    signed.signature,
-                )
+                let key = openssl::pkey::PKey::public_key_from_der(&signed.spki).unwrap();
+                let mut verifier = ossl_evp::DigestVerifier::new(key, None);
+                verifier.verify(MESSAGE, &signed.signature);
+                verifier.verify(MESSAGE, &signed.signature);
+                (verifier, signed.signature)
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            #[bench(setup = openssl_key)]
-            fn openssl((key, signature): &(openssl::pkey::PKey<openssl::pkey::Public>, Vec<u8>)) {
-                let mut verifier = openssl::sign::Verifier::new_without_digest(key).unwrap();
-                assert!(verifier.verify_oneshot(signature, MESSAGE).unwrap());
+            #[bench(setup = openssl_verifier)]
+            fn openssl(
+                (verifier, signature): &mut (
+                    ossl_evp::DigestVerifier<openssl::pkey::Public>,
+                    Vec<u8>,
+                ),
+            ) {
+                verifier.verify(MESSAGE, signature);
             }
 
             fn fips205_key() -> (fips205::$fips205::PublicKey, Vec<u8>) {
@@ -238,7 +248,7 @@ macro_rules! slh_dsa {
             #[bench(setup = rind_key)]
             fn rind(fixture: &Dit<(rind::slh_dsa::PublicKey<rind::slh_dsa::$rind>, Vec<u8>)>) {
                 let (key, signature) = &**fixture;
-                key.verify(MESSAGE, signature).unwrap();
+                key.verify(&[], MESSAGE, signature).unwrap();
             }
         }
     };
@@ -249,7 +259,7 @@ slh_dsa!(
     rind: SlhDsaSha2_128s,
     rustcrypto: Sha2_128s,
     fips205: slh_dsa_sha2_128s,
-    openssl: c"SLH-DSA-SHA2-128s",
+    openssl: c"SLH-DSA-SHA2-128s", 32, 7856,
 );
 
 slh_dsa!(
@@ -257,7 +267,7 @@ slh_dsa!(
     rind: SlhDsaSha2_128f,
     rustcrypto: Sha2_128f,
     fips205: slh_dsa_sha2_128f,
-    openssl: c"SLH-DSA-SHA2-128f",
+    openssl: c"SLH-DSA-SHA2-128f", 32, 17088,
 );
 
 slh_dsa!(
@@ -265,7 +275,7 @@ slh_dsa!(
     rind: SlhDsaShake128s,
     rustcrypto: Shake128s,
     fips205: slh_dsa_shake_128s,
-    openssl: c"SLH-DSA-SHAKE-128s",
+    openssl: c"SLH-DSA-SHAKE-128s", 32, 7856,
 );
 
 slh_dsa!(
@@ -273,7 +283,7 @@ slh_dsa!(
     rind: SlhDsaShake128f,
     rustcrypto: Shake128f,
     fips205: slh_dsa_shake_128f,
-    openssl: c"SLH-DSA-SHAKE-128f",
+    openssl: c"SLH-DSA-SHAKE-128f", 32, 17088,
 );
 
 slh_dsa!(
@@ -281,7 +291,7 @@ slh_dsa!(
     rind: SlhDsaSha2_256f,
     rustcrypto: Sha2_256f,
     fips205: slh_dsa_sha2_256f,
-    openssl: c"SLH-DSA-SHA2-256f",
+    openssl: c"SLH-DSA-SHA2-256f", 64, 49856,
 );
 
 slh_dsa!(
@@ -289,7 +299,7 @@ slh_dsa!(
     rind: SlhDsaShake256f,
     rustcrypto: Shake256f,
     fips205: slh_dsa_shake_256f,
-    openssl: c"SLH-DSA-SHAKE-256f",
+    openssl: c"SLH-DSA-SHAKE-256f", 64, 49856,
 );
 
 fn main() {

@@ -384,13 +384,26 @@ theorem garner_h {P s1 s2 qInv d h : Nat} (hP : 0 < P)
     rw [h1]; exact (hd'.mul_right _).symm
   rw [h2, Int.toNat_natCast]
 
+/-- IFMA stores the modulus followed by the Montgomery constants R² modulo
+the modulus and each factor, in little-endian 64-bit words. -/
+def CrtTable (N P Q w : Nat) (table : List U64) : Prop :=
+  ∃ n nm pm qm : List U64, table = n ++ nm ++ pm ++ qm ∧ wordsNat n = N ∧
+    n.length = 2 * w ∧ nm.length = 2 * w ∧ pm.length = w ∧ qm.length = w ∧
+    N % 2 = 1 ∧ 2 ^ (64 * (2 * w - 1)) ≤ N ∧ P * Q = N ∧
+    P < 2 ^ (64 * w) ∧ Q < 2 ^ (64 * w) ∧
+    wordsNat nm = 2 ^ (128 * (2 * w)) % N ∧
+    wordsNat pm = 2 ^ (128 * w) % P ∧ wordsNat qm = 2 ^ (128 * w) % Q
+
 /-- pyca/verified-garbage's CRT values for `key`, which `IfmaCrt::new` sets:
-none, `w = 0`, or, on a CPU whose AVX-512 check passes, the primes' width `w`,
+none, `w = 0` (which for 32-word primes and a 64-word modulus means the
+CPU lacks IFMA), or, on a CPU whose AVX-512 check passes, the primes' width `w`,
 16, 24, or 32 words and half the modulus's; the modulus's and the primes'
 words; `dP` and `dQ`, which VG's CRT reads at that width, fitting it; and
-`VG.Spec.Rsa.privatePrecompute`'s words for the modulus and the primes. -/
+the Montgomery table for the modulus and the primes. -/
 def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
-  key.ifma.w = 0#usize ∨
+  (key.ifma.w = 0#usize ∧
+    (key.p.used.val = 32 → key.public.nInt.used.val = 64 →
+      low.x86_64.cpu.HaveAvx512ForRsa.check = ok none)) ∨
     (key.ifma.w = key.p.used ∧ (∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = ok (some t)) ∧
       (key.ifma.w.val = 16 ∨ key.ifma.w.val = 24 ∨ key.ifma.w.val = 32) ∧
       key.public.nInt.used.val = 2 * key.ifma.w.val ∧
@@ -400,12 +413,9 @@ def IfmaCrtInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
       wordsNat (key.ifma.q.val.take key.ifma.w.val) = wordsNat (lowWords key.q key.p.used) ∧
       wordsNat (lowWords key.dp key.p.used) = wordsNat (lowWords key.dp key.dp.used) ∧
       wordsNat (lowWords key.dq key.p.used) = wordsNat (lowWords key.dq key.dq.used) ∧
-      VG.Spec.Rsa.privatePrecompute
-          (VG.Spec.Rsa.i2osp (wordsNat (lowWords key.public.nInt key.public.nInt.used))
-            (octetLen (wordsNat (lowWords key.public.nInt key.public.nInt.used))))
-          (VG.Spec.Rsa.i2osp (wordsNat (lowWords key.p key.p.used)) (8 * key.ifma.w.val))
-          (VG.Spec.Rsa.i2osp (wordsNat (lowWords key.q key.p.used)) (8 * key.ifma.w.val)) =
-        some ((key.ifma.pre.val.take (6 * key.ifma.w.val)).map (·.bv)))
+      CrtTable (wordsNat (lowWords key.public.nInt key.public.nInt.used))
+        (wordsNat (lowWords key.p key.p.used)) (wordsNat (lowWords key.q key.p.used))
+        key.ifma.w.val (key.ifma.pre.val.take (6 * key.ifma.w.val)))
 
 /-- What `RsaPrivateKey::new` establishes about a key, as its private
 operation needs: its public key meets `PubKeyInv` with the modulus `n = p·q`;
@@ -608,6 +618,35 @@ theorem lt_256_octetLen (N : Nat) : N < 256 ^ octetLen N :=
     _ ≤ 2 ^ (8 * octetLen N) := Nat.pow_le_pow_right (by norm_num) (by unfold octetLen; omega)
     _ = 256 ^ octetLen N := by rw [pow_mul]; norm_num
 
+/-- The arithmetic table supplies the exact words the assembly contract reads. -/
+theorem CrtTable.toVg {N P Q w : Nat} {table : List U64} (h : CrtTable N P Q w table)
+    (hw : 16 ≤ w) (hw32 : w ≤ 32) :
+    VG.Spec.Rsa.privatePrecompute (VG.Spec.Rsa.i2osp N (octetLen N))
+        (VG.Spec.Rsa.i2osp P (8 * w)) (VG.Spec.Rsa.i2osp Q (8 * w)) =
+      some (table.map (·.bv)) := by
+  obtain ⟨n, nm, pm, qm, rfl, hN, hn, hnm, hpm, hqm, hodd, htop, hpq, hP, hQ, hnmv, hpmv, hqmv⟩ := h
+  have hNw : N < 2 ^ (64 * (2 * w)) := by have := wordsNat_lt' n; rwa [hn, hN] at this
+  have hsz1 := Nat.size_le.mpr hNw
+  have hsz2 : 64 * (2 * w - 1) < N.size := Nat.lt_size.mpr htop
+  have hk : (octetLen N + 7) / 8 = 2 * w := by unfold octetLen; omega
+  have h256 : ∀ x, x < 2 ^ (64 * w) → x < 256 ^ (8 * w) := fun x hx => by
+    rwa [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul, show 8 * (8 * w) = 64 * w by ring]
+  have hpw : VG.Spec.Rsa.primeWords (8 * w) = w := by
+    unfold VG.Spec.Rsa.primeWords VG.Spec.Rsa.modulusWords; omega
+  unfold VG.Spec.Rsa.privatePrecompute VG.Spec.Rsa.publicPrecompute VG.Spec.Rsa.primeR2
+  simp only [vg_os2ip_i2osp _ _ (lt_256_octetLen N), vg_os2ip_i2osp _ _ (h256 P hP),
+    vg_os2ip_i2osp _ _ (h256 Q hQ), vg_i2osp_length, hpq, vg_modulus_valid N hodd (by omega) (by omega),
+    ↓reduceIte, Option.map_some, hpw, VG.Spec.Rsa.modulusWords, hk, List.map_append, Option.some.injEq]
+  have e1 := vg_toWords_wordsNat n
+  have e2 := vg_toWords_wordsNat nm
+  have e3 := vg_toWords_wordsNat pm
+  have e4 := vg_toWords_wordsNat qm
+  rw [hN, hn] at e1
+  rw [hnmv, hnm] at e2
+  rw [hpmv, hpm] at e3
+  rw [hqmv, hqm] at e4
+  rw [e1, e2, e3, e4]
+
 /-- VG's RSADP and RSASP1 by the CRT, of octets that encode a key's
 components and an input below its modulus, is RFC 8017's `rsasp1Crt`. -/
 theorem vg_private_crt (N k P Q DP DQ QINV C w : Nat) (hmv : VG.Spec.Rsa.modulusValid N k = true)
@@ -647,7 +686,7 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
   have hpub := hinv.1
   obtain ⟨-, hqk, hk64, hk2, hpo, hqo, hp1, hq1, hn, hp0, hq0, hpm, hqm, hdp, hdq, hqi, hqim, hifma⟩ := hinv
   rcases hifma with hw0 | ⟨hwp, ⟨t, ht⟩, hw3, hnw, hpre, hpw, hqw, hdpw, hdqw, hvg⟩
-  · exact absurd hw0 hw
+  · exact absurd hw0.1 hw
   have hpub' := hpub
   obtain ⟨hnk2, hnk, hodd, -, -, -, -, hs1, hs2, htop, -⟩ := hpub'
   unfold mid.rsa_priv.RsaPrivateKey.crt_ifma mid.rsa_priv.RsaPrivateKey.modulus_len_bytes
@@ -723,7 +762,7 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
     rw [hpre, hs9l, hkv]; rfl
   step with ifma_crt_spec key.ifma s9 s10 s11 s12 s13 t ht hw' hk' hout (by rw [hs10l, hs9l])
     (by rw [hs9l, hwv]; omega) (by rw [hs11l, hpl, hwv]) (by rw [hs12l, hpl, hwv]) (by rw [hs13l, hpl, hwv])
-    (by rw [hpre, hpw, hqw, hs9l, hkv]; exact hvg) as ⟨b, s14, hW⟩
+    (by rw [hpre, hpw, hqw, hs9l, hkv]; exact hvg.toVg (by omega) (by omega)) as ⟨b, s14, hW⟩
   have hPw : wordsNat (lowWords key.p key.p.used) < 256 ^ (8 * key.ifma.w.val) := by
     rw [h256, hwv]; have := wordsNat_lt' (lowWords key.p key.p.used); rwa [lowWords_length _ (by omega)] at this
   have hQw : wordsNat (lowWords key.q key.p.used) < 256 ^ (8 * key.ifma.w.val) := by
@@ -909,5 +948,28 @@ theorem private_op_rsa2048_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = o
   private_op_spec havx t hadx hifma key hinv (karatsuba_products (some t) hadx rfl (Or.inr hn))
     (fun _ => ⟨karatsuba_products (some t) hadx rfl (Or.inl hk), Or.inl hk,
       Or.inl ⟨by omega, by omega, hifma⟩⟩) c hcu hcz
+
+/-- At full RSA-4096 width an IFMA CPU always selected VG in the constructor.
+Only CPUs without IFMA can reach the dual RSAZ check, where it fails. -/
+theorem rsa4096_crt (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 32) (hn : key.public.nInt.used.val = 64) (hw : key.ifma.w = 0#usize) :
+    NoRsazPair key.p.used.val := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hi⟩ := hinv
+  rcases hi with ⟨-, h⟩ | ⟨hw', -⟩
+  · exact Or.inr (h hk hn)
+  · rw [← hw', hw] at hk
+    contradiction
+
+/-- RSA-4096 with 32-word primes on BMI2 and ADX. The 64-word fault check
+uses the Linux Montgomery proofs. Either CRT avoids the dual RSAZ. -/
+theorem private_op_rsa4096_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
+    (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (hlinux : LinuxBuild) (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
+    (hk : key.p.used.val = 32) (hn : key.public.nInt.used.val = 64)
+    (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
+    mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
+  private_op_spec havx t hadx hifma key hinv (mont_products (some t) hadx (fun _ => hlinux))
+    (fun hw => ⟨karatsuba_products (some t) hadx rfl (Or.inr hk), Or.inr hk,
+      rsa4096_crt key hinv hk hn hw⟩) c hcu hcz
 
 end rind.x86_64

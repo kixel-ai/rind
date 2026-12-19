@@ -16,11 +16,12 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 upstream=.tmp/upstream
 
-for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm; do
+for name in aws-lc aws-lc-verification boringssl openssl hacl-star verified-garbage fiat-crypto mlkem-native s2n-bignum sail-arm curve25519-dalek; do
     admin/upstream "$name"
 done
 
 admin/import-sail
+admin/import-dalek --check "$upstream/curve25519-dalek"
 
 # The files of the fork or upstream that differ between them, or that one
 # lacks, and those the fork's `RIND.md` lists under "Changed files", one path
@@ -64,6 +65,7 @@ admin/aes-gcm-x86/generate
 admin/import-openssl "$upstream/openssl"
 admin/import-hacl "$upstream/hacl-star"
 admin/import-vg "$upstream/verified-garbage"
+admin/import-vg-models --check "$upstream/verified-garbage"
 admin/import-fiat "$upstream/fiat-crypto"
 admin/import-mlkem-native "$upstream/mlkem-native"
 # Re-encodes the VG routines just imported for AVX-IFMA; the check below then

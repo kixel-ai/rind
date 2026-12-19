@@ -3,14 +3,14 @@
 //!
 //! The heap check records the blocks an operation frees, as
 //! rind-aws-lc-rs's `tests/zeroing.rs` does, and looks in them for a raw copy
-//! of the pseudorandom key or OKM; `rind/tests/zeroing.rs` checks that the
+//! of the pseudorandom key or OKM; `rind-tests/tests/zeroing.rs` checks that the
 //! `hkdf::Prk` holding the key wipes its keyed state. `detects_a_leak` checks
 //! the search catches the copy rustls's `HkdfUsingHmac` frees unwiped.
 
 // aws-lc-rs and ring do not build for wasm.
 #![cfg(not(target_family = "wasm"))]
 
-#[path = "../../rind/tests/freed/mod.rs"]
+#[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
 use rustls::SupportedCipherSuite;

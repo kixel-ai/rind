@@ -1,4 +1,6 @@
-import VerifiedGarbage.TCB.X86_64.Isa
+module
+public import VerifiedGarbage.TCB.X86_64.Isa
+@[expose] public section
 
 /-!
 # Memory facts for the simulation

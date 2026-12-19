@@ -1,0 +1,15 @@
+[package]
+name = "rind-bench-common"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+publish = false
+
+[package.metadata.rind]
+role = "internal"
+
+[lib]
+bench = false
+
+[dependencies]
+rind = { path = "../rind" }

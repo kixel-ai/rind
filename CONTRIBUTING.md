@@ -38,8 +38,18 @@ Compare instruction counts only when their series labels match.
 
 [docs/benchmarks.md](docs/benchmarks.md#updating-this-report) says how to refresh the benchmark report.
 
-With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
-toolchain. `sh/subshell.sh <shell> -- <command>` runs a command in one of
+The local gate and self-hosted merge queue use [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
+from the host PATH. To match the locked version used by GitHub-hosted checks,
+install `jq` on the host and run this before entering `nix develop` or direnv:
+
+```shell
+rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock) &&
+  test -n "$rev" &&
+  nix shell "github:kixel-ai/quest/$rev"
+```
+
+[Nix](https://nixos.org) provides the rest of the toolchain.
+`sh/subshell.sh <shell> -- <command>` runs a command in one of
 `flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
 per checkout, where the maintainers' hosts have it, and as
 `nix develop .#<shell> --command <command>` otherwise. Neither collects
@@ -49,12 +59,14 @@ local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
 crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
-A change to rind's private code under `rind/src/low/` skips its dependents, and
-one to `rind/src/{low,mid,high}/` runs only rind's tests for the primitive
-families it touches, by the map in `admin/test-scope.toml`, and skips the
-dependents too unless it changes a public signature or a file other than Rust
-source; a test added to
-`rind/tests/`, or a primitive's new file, needs its entry there, which `just
+Private tests live in `rind`. Public-API tests and differential oracles live
+in the unpublished `rind-tests`, with public unit tests under `it::unit`.
+`just check` selects the affected primitive families across both packages
+for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
+An unmapped file runs both suites in full. Private changes skip downstream
+adapters. The dedicated `abi-check` task runs both suites through assembly
+trampolines on supported hosts (`sh/abi-check.sh`). A test added to
+`rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
 `just ci` runs the pre-PR gate over the same diff: the tasks in
@@ -67,7 +79,8 @@ unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure,
 patch, and `admin/build-cost` fixture tasks among them. The
-full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one task over the
+nightly run selects the same matrix and reuses public Quest passes, as does
+the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
 including scoped Lean builds for proof development.
@@ -81,8 +94,12 @@ dev builds stay unoptimized.
 Run Rust tests with `cargo nextest run`, never plain `cargo test`:
 `.config/nextest.toml` ends a test that runs past its profile's hang bound,
 about twice the slowest healthy test, so a deadlock fails the run instead of
-holding it until the job's timeout. nextest runs no doc tests, so run those as
-`timeout 5m cargo test --doc`.
+holding it until the job's timeout. nextest runs no doc tests, so from the workspace
+root run those with the same per-executable deadline as `rs-extended`:
+
+```bash
+CARGO_ENCODED_RUSTDOCFLAGS=$'--test-runtool\x1f'"$PWD/sh/doctest.sh" cargo test --doc --profile test-fast
+```
 
 Each crate's integration test files are modules of one binary,
 `tests/it/main.rs`, since every test binary compiles and links the crate's
@@ -102,6 +119,39 @@ recorded, and `cargo vet trust` renews a trust whose `end` date has passed.
 Otherwise review its code with `cargo vet diff` or `cargo vet inspect` and
 record the review with `cargo vet certify`. A new exemption needs the
 maintainer's approval.
+
+## Benchmark proof marks
+
+Pin the fully qualified Lean theorems for each Rind claim in
+`benchmarks/verified.toml`, including target-specific copies. Roots always refer to the current tree, even for historical links. Review the
+foundations of new modules before adding them to `admin/lean-reviewed`.
+Unknown sources block a ✓. Each line lists a module prefix followed by
+individual module names. Axioms require separate review.
+
+Stage any tracked file deletions before refreshing evidence so the Git index
+no longer lists the removed inputs. `just ci` checks the structure, checksum,
+exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
+`benchmarks/lean-proofs.json` without requiring a whole-tree `input_digest`
+match, so ordinary Rust, proof, and script PRs do not need a local full
+`admin/prove lean` run. Run `nix develop .#prove --command admin/prove lean`
+when changing theorem roots, `admin/lean-reviewed`, or proof provenance (or
+before refreshing the benchmark report with `admin/bench-report render --from`
+or `--strict-lean`). After successful kernel replay, certificate checks and
+compiler audit, the driver compares the per-theorem result with
+`benchmarks/lean-proofs.json` and fails if any verdict differs (when all
+verdicts match but `inputs` moved, it exits 0 and still writes the refreshed
+summary to `.tmp/prove/kernel-replay/lean-proofs.json`).
+On a difference—or before running `admin/bench-report render --from` /
+`--strict-lean`—review `.tmp/prove/kernel-replay/lean-proofs.json` and copy
+it into `benchmarks/`. Each theorem has either a blocking module or `null`
+for an audited closure. Other assumptions and partial coverage still limit
+the mark. Run `admin/bench-report render` and commit the updated files.
+For Rust edits that leave translations unchanged, run
+`PROVE_REFRESH_SUMMARY=1 nix develop .#prove --command admin/prove lean`
+in the checkout of a previous complete replay to refresh `inputs` strictly.
+This compares normalized translations and every saved dependency graph before
+reusing that replay. A mismatch requires the full command above. Keep inputs
+unchanged during either run. A partial run cannot produce a summary.
 
 ## Windows
 
@@ -126,6 +176,9 @@ In Git for Windows' bash, `admin/prove lean` runs itself through
 `admin/windows-shell`, which on first use installs the rest, the toolchains
 through rustup and Charon and Aeneas under `~/.cache/rind/`, as
 [TESTING.md](TESTING.md#running-the-tools) describes.
+It names the `bv_decide` certificate check as not run, since `flake.nix`
+builds its checker, cake_lpr, only for Linux, and exits nonzero after
+everything else passes.
 `admin/windows-shell <command>` runs any other command with the same tools,
 such as `cd proofs && ../admin/windows-shell lake build`, or, with
 [just](https://github.com/casey/just) installed,
@@ -157,13 +210,13 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` also runs on each push to main that reaches it, checking the bytes, and the HOL Light proofs and the cosimulation for inputs main has not passed. No workflow checks the Lean proofs until a self-hosted runner can: run `admin/prove lean` locally on a change that reaches them. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
-PRs land on `main` through GitHub's merge queue, one PR at a time, as squash commits.
+The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation for inputs main has not passed. It checks the Lean proofs weekly on Sunday, on manual dispatches, and on a push that lands a release PR. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
+PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
-`queue-pr.yml`'s `pull_request_target` run reports the required `Queue build / Build` check as a skipped job on each push to or edit of a pull request, a fork's included, running `main`'s copy with read access only, without checking out the PR or starting a runner; a head pushed with a `GITHUB_TOKEN` starts no run, so edit its PR's title or body to report it, and GitHub starts no `pull_request_target` run for a fork branch named like a SHA, so open that PR again from another branch. `queue.yml` runs only for the merge group, so no pull request's run can hide the group's checks. The merge group runs `just ci` against the merge group's base on the self-hosted runner, and that job's own result decides the group, unless a fork PR pushed at the group's public commit reports its skipped contexts there: accepted, since a group holds only picked PRs (see `queue-pr.yml`).
-It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the group changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
-Beside it, `Queue build / Build aarch64 Linux` runs the group's tests natively on aarch64, on the `public-linux-arm64` runner, a VM on the maintainer's Mac mini that kixel-ai's dotfiles sets up, and is reported as skipped on pull requests the same way; main's ruleset requires its context too, so it fails the group as `Build` does.
-These builds live in `.github/workflows/queue-build.yml`, which the merge group calls from `main`, so a PR's edit to it runs only after the PR lands.
+Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
+It runs `quest.toml`'s `pr` tier with no pass reused from the runner's disk (`CHECK_QUEUE` in `sh/ci.sh`): the host's Rust tests of every crate the candidate changes and their dependents, and the quick repository lints. Changes under `admin/wasm-fixture/` also lint the fixture and published adapters for `wasm32-unknown-unknown`, where the fixture's dependencies are enabled (`wasm-fixture`). A change to the ESP32-S3's 26-bit Poly1305 (`rind/src/low/generic/poly1305_32.rs` and the helpers it inlines) or its scan (`admin/esp32s3-poly1305`) also runs the scan on both ESP32-S3 targets (`esp32s3-poly1305`), in `nix develop .#esp32s3`, whose esp toolchain `flake.nix` pins by hash. The rest of `rs` (`rs-extended`: the other targets' builds, rind's feature sets, the doc tests, and the docs) and the slower nightly tasks run locally in `just ci` before the PR and again in `check.yml`'s nightly run, where a break two PRs make only together shows and alerts. The remaining checks, including the Intel SDE models, `regenerate`, and `prove`, run on schedule.
+Beside it, `Queue build / Build aarch64 Linux` runs the candidate's tests natively on aarch64, on the `public-linux-arm64` runner (`azure-arm`'s `kx-arm64` slot, which kixel-ai's dotfiles sets up); `main`'s ruleset requires its context too, so it fails the candidate as `Build` does.
+These builds live in `.github/workflows/queue-build.yml`, which `queue.yml` calls from `main`, so a PR's edit to it runs only after the PR lands.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
 
@@ -198,7 +251,7 @@ check those declarations.
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
-A tool rind runs rather than builds, such as Charon and Aeneas on Windows, is the exception: its fork lives in its own kixel-ai repository, which publishes release binaries that rind pins by hash.
+A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, either that branch's head revision, as for nanoda, or the release binaries the fork publishes, as for Charon and Aeneas on Windows.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.
@@ -222,12 +275,12 @@ If a crate published but its attestation failed transiently (an index timeout, a
 If the error says the crates.io checksum differs from the publisher's archive, crates.io holds bytes the release did not package: investigate before attesting anything.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
-It dispatches every scheduled workflow but `bench` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
+It dispatches every scheduled workflow except `bench`, `nanoda`, `nix-cache` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
 An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
 A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from the `bench-report-refresh` quest's last version in git history and run as [Updating this report](docs/benchmarks.md#updating-this-report) describes, so the report measures what ships.
 `just ci` fails a scheduled workflow that a dispatch would not run whole.
-Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every HOL Light proof of the released code that main had not passed on the same inputs. It checks no Lean proof (see [TESTING.md](TESTING.md#scheduled-workflows)), so until `prove.yml` has a strict Lean job again, on a self-hosted runner, `sh/release-proved.sh` fails every release instead of publishing it unchecked ([quest](quest/m0/nightly-green/prove-lean-time-limit.md)). A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
+Before a release PR's commit publishes, `release.yml`'s Proofs job waits for a `prove` run on `main` with the commit's inputs to pass (`sh/release-proved.sh`): that run checked the bytes, the cosimulation, and every Lean and HOL Light proof of the released code that main had not passed on the same inputs, and its `lean` job passed. The release push's `lean` job reuses Sunday's weekly verdict when no Lean input changed since then, and otherwise checks strictly for about two hours (four with a cold Lake build). If the matching run passed without `lean`, or the Proofs job timed out first, dispatch `prove` on `main` while its prove inputs are still the release's, then dispatch `Release` with `-f before=<the failed run's BEFORE>`. A rerun keeps the failed run's commit, so it never sees the new `prove` run. A failure there stops the release and alerts. After a flake, rerun that `prove` run's failed jobs, then the failed `Release` run; a real failure needs a fix on main and a new release PR.
 
 Each published `rind-<consumer>` adapter's version begins with the breaking part of the upstream version it adapts (major.minor below 1.0, major from 1.0 on), so rind-rustls 0.23.x adapts rustls 0.23; the rest of the version is the adapter's own.
 `sh/adapter-versions.sh`, in `just ci`, fails when the two drift.

@@ -45,7 +45,7 @@ use rcgen::{
 use rind::ecdsa::{KeyPair as EcdsaKeyPair, SigningAlgorithm as EcdsaSigningAlgorithm};
 use rind::ed25519::KeyPair as Ed25519KeyPair;
 use rind::rsa::{KeyPair as RsaKeyPair, SigningAlgorithm as RsaSigningAlgorithm};
-use rind::{ecdsa, rsa};
+use rind::{Boxed, ecdsa, rsa};
 use rustls_pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 
 #[cfg(feature = "pem")]
@@ -60,12 +60,12 @@ pub struct KeyPair {
 
 #[allow(
     clippy::large_enum_variant,
-    reason = "one key per `KeyPair`, so boxing the large ones would only add an allocation"
+    reason = "one key per `KeyPair`, so boxing ECDSA's would only add an allocation"
 )]
 enum Key {
     Ecdsa(EcdsaKeyPair),
     Ed25519(Ed25519KeyPair),
-    Rsa(RsaKeyPair, &'static RsaSigningAlgorithm),
+    Rsa(Boxed<RsaKeyPair>, &'static RsaSigningAlgorithm),
 }
 
 impl KeyPair {
@@ -80,9 +80,8 @@ impl KeyPair {
         let key = match signer(alg)? {
             Signer::Ecdsa(signing) => EcdsaKeyPair::generate(signing).map(Key::Ecdsa),
             Signer::Ed25519 => Ed25519KeyPair::generate().map(Key::Ed25519),
-            Signer::Rsa(padding) => {
-                RsaKeyPair::generate(rsa::KeySize::Rsa2048).map(|key| Key::Rsa(key, padding))
-            }
+            Signer::Rsa(padding) => RsaKeyPair::generate(rsa::KeySize::Rsa2048)
+                .map(|key| Key::Rsa(Boxed::new(key), padding)),
         };
         Self::generated(key, alg)
     }
@@ -101,7 +100,7 @@ impl KeyPair {
             RsaKeySize::_3072 => rsa::KeySize::Rsa3072,
             RsaKeySize::_4096 => rsa::KeySize::Rsa4096,
         };
-        let key = RsaKeyPair::generate(size).map(|key| Key::Rsa(key, padding));
+        let key = RsaKeyPair::generate(size).map(|key| Key::Rsa(Boxed::new(key), padding));
         Self::generated(key, alg)
     }
 
@@ -322,7 +321,7 @@ fn rsa_key(
     if !rsa_floor(&key) {
         return Err(Error::RingKeyRejected("TooSmall".into()));
     }
-    Ok(Key::Rsa(key, padding))
+    Ok(Key::Rsa(Boxed::new(key), padding))
 }
 
 /// Keeps rind's reason for refusing a key, as rcgen does for its backends.
@@ -421,7 +420,8 @@ impl TryFrom<&PrivateKeyDer<'_>> for KeyPair {
                 } else if let (false, Some(key)) =
                     (pkcs8, RsaKeyPair::from_pkcs1(der).ok().filter(rsa_floor))
                 {
-                    (Key::Rsa(key, &rsa::sign::PKCS1_SHA256), &PKCS_RSA_SHA256)
+                    let key = Key::Rsa(Boxed::new(key), &rsa::sign::PKCS1_SHA256);
+                    (key, &PKCS_RSA_SHA256)
                 } else {
                     return Err(Error::CouldNotParseKeyPair);
                 }

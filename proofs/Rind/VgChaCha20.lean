@@ -207,46 +207,49 @@ theorem bytesAt_mem (st : List VG.Byte) (h : st.length < 2 ^ 64) : bytesAt (mem 
   simp only [bytesAt, List.getElem_map, List.getElem_range, mem]
   rw [hi, getElem!_pos st i h2]
 
-/-- Memory that agrees on the 768 bytes at `p` agrees on each of them. -/
-theorem eq_of_bytesAt {m m' : VG.Mem} {p : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p 768) (k : Nat)
-    (hk : k < 768) : m (p + BitVec.ofNat 64 k) = m' (p + BitVec.ofNat 64 k) := by
+/-! The ABI rule places the state at whatever address the caller chose, so
+these compare states held at two addresses `p` and `p'`. -/
+
+/-- Memory holding the same 768 bytes at `p` and `p'` agrees on each of them. -/
+theorem eq_of_bytesAt {m m' : VG.Mem} {p p' : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p' 768) (k : Nat)
+    (hk : k < 768) : m (p + BitVec.ofNat 64 k) = m' (p' + BitVec.ofNat 64 k) := by
   have := congrArg (·[k]?) h
   simpa [bytesAt, hk] using this
 
-/-- Memory that agrees on the state's bytes reads the same value inside them. -/
-theorem read_congr {m m' : VG.Mem} {p : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p 768) (a n : Nat)
-    (ha : a + n ≤ 768) : m.read (p + BitVec.ofNat 64 a) n = m'.read (p + BitVec.ofNat 64 a) n := by
+/-- Memory holding the same state bytes reads the same value inside them. -/
+theorem read_congr {m m' : VG.Mem} {p p' : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p' 768) (a n : Nat)
+    (ha : a + n ≤ 768) : m.read (p + BitVec.ofNat 64 a) n = m'.read (p' + BitVec.ofNat 64 a) n := by
   induction n generalizing a with
   | zero => rfl
   | succ n ih =>
     simp only [VG.Mem.read]
     have h1 : BitVec.ofNat 64 a + 1 = BitVec.ofNat 64 (a + 1) := by rw [BitVec.ofNat_add]; rfl
-    rw [eq_of_bytesAt h a (by omega), BitVec.add_assoc, h1, ih (a + 1) (by omega)]
+    rw [eq_of_bytesAt h a (by omega), BitVec.add_assoc, BitVec.add_assoc, h1, ih (a + 1) (by omega)]
 
-/-- Memory that agrees on the state's bytes reads the same bytes inside them. -/
-theorem bytesAt_congr {m m' : VG.Mem} {p : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p 768) (a n : Nat)
-    (ha : a + n ≤ 768) : bytesAt m (p + BitVec.ofNat 64 a) n = bytesAt m' (p + BitVec.ofNat 64 a) n := by
+/-- Memory holding the same state bytes reads the same bytes inside them. -/
+theorem bytesAt_congr {m m' : VG.Mem} {p p' : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p' 768) (a n : Nat)
+    (ha : a + n ≤ 768) : bytesAt m (p + BitVec.ofNat 64 a) n = bytesAt m' (p' + BitVec.ofNat 64 a) n := by
   simp only [bytesAt]
   apply List.map_congr_left
   intro i hi
   rw [List.mem_range] at hi
-  rw [BitVec.add_assoc, ← BitVec.ofNat_add, eq_of_bytesAt h _ (by omega)]
+  rw [BitVec.add_assoc, BitVec.add_assoc, ← BitVec.ofNat_add, eq_of_bytesAt h _ (by omega)]
 
 /-- The key reads only the state's 768 bytes. -/
-theorem keyAt_congr {m m' : VG.Mem} {p : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p 768) :
-    keyAt m p = keyAt m' p :=
+theorem keyAt_congr {m m' : VG.Mem} {p p' : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p' 768) :
+    keyAt m p = keyAt m' p' :=
   bytesAt_congr h 16 32 (by omega)
 
 /-- The count of keystream bytes left reads only the state's 768 bytes. -/
-theorem leftAt_congr {m m' : VG.Mem} {p : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p 768) :
-    leftAt m p = leftAt m' p := by
+theorem leftAt_congr {m m' : VG.Mem} {p p' : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p' 768) :
+    leftAt m p = leftAt m' p' := by
   simp only [leftAt, VG.Mem.readW]
   rw [show (128 : VG.Addr) = BitVec.ofNat 64 128 from rfl, read_congr h 128 8 (by omega)]
 
 /-- The keystream left reads only the state's 768 bytes. -/
-theorem restAt_congr {m m' : VG.Mem} {p : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p 768) :
-    restAt m p = restAt m' p := by
-  have hs : stateAt m p = stateAt m' p := by
+theorem restAt_congr {m m' : VG.Mem} {p p' : VG.Addr} (h : bytesAt m p 768 = bytesAt m' p' 768) :
+    restAt m p = restAt m' p' := by
+  have hs : stateAt m p = stateAt m' p' := by
     apply Vector.ext
     intro j hj
     simp only [stateAt, VG.Mem.readW, Vector.getElem_ofFn]

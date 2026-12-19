@@ -1,104 +1,209 @@
 module
-public import Rind.X86_64.MlKem.AssemblyExternal
+public import Rind.X86_64.Generated.VgMlKem
 public import Rind.VgOutcome
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.MlKem
 
-/-!
-# pyca/verified-garbage's ML-KEM-768 contracts on x86_64
+/- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
-Each axiom restates the contract in VG's `Spec/MlKem/Contract.lean` (or
-`Spec/MlKem/EncapsH.lean`) that VG's theorems prove of the routines one of
-rind's wrappers in `low::x86_64::mlkem768_vg` calls, at the revision
-`admin/import-vg` pins (7768cb5e). The wrappers call VG's routines through
-raw pointers to a scratch buffer, which Aeneas cannot translate, so each axiom
-is about the opaque wrapper, and covers every routine it may call, which all
-state the one contract. Their preconditions on memory hold for every call
-from safe Rust: each array a routine writes is the wrapper's own, which
-overlaps no other argument nor the stack, and the arrays it only reads, which
-may alias one another, overlap neither. The CPU features are the wrapper's
-to prove: its `KeyPair` token for key generation and decapsulation, and the
-check it runs for the variant it picks otherwise, `Width` for encapsulation. What safe Rust cannot show, such as
-that a given `h` is `H(ek)`, is the axiom's hypothesis. The postcondition is VG's `Outcome` over the wrapper's arrays as
-VG's specs read them, `vgBytes`. VG's wipe of its scratch, which rind keeps
-as `AGENTS.md` allows, and what each routine may leak, are left out.
+```rust
+struct Scratch(MaybeUninit<[u64; 4096]>);
 
-Trusted: the restatement; that rind's `vg_*` routines are VG's at the pin,
-whose instructions and relocation targets `admin/prove vg` checks along with
-VG's models of the instructions they run; that the constant tables
-`admin/import-vg` generates beside them are VG's at the pin, which
-`admin/prove vg` checks for each table a routine reaches, byte for byte and
-relocation for relocation; and VG's proofs and models.
+    pub(crate) fn check_ek(self, ek: &[u8; 1184]) -> bool {
+        check_ek(HaveAvx2::check(), ek)
+    }
+
+    pub(crate) fn encaps(
+        self,
+        ek: &[u8; 1184],
+        h: Option<&[u8; 32]>,
+        m: &[u8; 32],
+    ) -> Option<([u8; 32], [u8; 1088])> {
+        encaps(Width::best(), ek, h, m)
+    }
+
+    fn new() -> Self {
+        Self(MaybeUninit::uninit())
+    }
+
+    fn as_mut_ptr(&mut self) -> *mut [u64; 4096] {
+        self.0.as_mut_ptr()
+    }
+
+    fn best() -> Self {
+        let all = Self::all();
+        all.into_iter().flatten().last().unwrap()
+    }
+
+    fn all() -> [Option<Self>; 4] {
+        [
+            Some(Self::Base),
+            HaveAvx::check().map(Self::Avx),
+            HaveAvx2::check().map(Self::Avx2),
+            HaveAvx512ForVgMlKem::check().map(Self::Avx512),
+        ]
+    }
+
+fn check_ek(avx2: Option<HaveAvx2>, ek: &[u8; 1184]) -> bool {
+    // SAFETY: `ek` is valid for reads of its size, and a Rust object, so it
+    // neither overlaps the stack nor wraps around the address space. The
+    // AVX2 variant runs only where the CPU has AVX and AVX2.
+    let ok = unsafe {
+        match avx2 {
+            Some(_) => vg::vg_mlkem768_check_ek_avx2::vg_mlkem768_check_ek_avx2(ek),
+            None => vg::vg_mlkem768_check_ek::vg_mlkem768_check_ek(ek),
+        }
+    };
+    ok == 1
+}
+
+fn encaps(
+    width: Width,
+    ek: &[u8; 1184],
+    h: Option<&[u8; 32]>,
+    m: &[u8; 32],
+) -> Option<([u8; 32], [u8; 1088])> {
+    use vg::*;
+    let mut key = [0u8; 32];
+    let mut ct = [0u8; 1088];
+    let mut scratch = Scratch::new();
+    let (k, c, s) = (&mut key, &mut ct, scratch.as_mut_ptr());
+    // SAFETY: every pointer is to a distinct Rust object valid for its size,
+    // so none overlaps another, the stack, or the end of the address space.
+    // The caller checked `ek` and that `h` is its hash. `width` proves the
+    // CPU has its variant's features: AVX-512 F, BW, and VL with AVX2 for
+    // the AVX-512 one, AVX and AVX2 for the AVX2 one, and AVX for the AVX one.
+    let ok = unsafe {
+        match (width, h) {
+            (Width::Base, None) => vg_mlkem768_encaps::vg_mlkem768_encaps(ek, m, k, c, s),
+            (Width::Avx(_), None) => vg_mlkem768_encaps_avx::vg_mlkem768_encaps_avx(ek, m, k, c, s),
+            (Width::Avx2(_), None) => {
+                vg_mlkem768_encaps_avx2::vg_mlkem768_encaps_avx2(ek, m, k, c, s)
+            }
+            (Width::Avx512(_), None) => {
+                vg_mlkem768_encaps_avx512::vg_mlkem768_encaps_avx512(ek, m, k, c, s)
+            }
+            (Width::Base, Some(h)) => vg_mlkem768_encaps_h::vg_mlkem768_encaps_h(ek, h, m, k, c, s),
+            (Width::Avx(_), Some(h)) => {
+                vg_mlkem768_encaps_h_avx::vg_mlkem768_encaps_h_avx(ek, h, m, k, c, s)
+            }
+            (Width::Avx2(_), Some(h)) => {
+                vg_mlkem768_encaps_h_avx2::vg_mlkem768_encaps_h_avx2(ek, h, m, k, c, s)
+            }
+            (Width::Avx512(_), Some(h)) => {
+                vg_mlkem768_encaps_h_avx512::vg_mlkem768_encaps_h_avx512(ek, h, m, k, c, s)
+            }
+        }
+    };
+    (ok == 1).then_some((key, ct))
+}
+
+    pub(crate) fn keygen(self, seed: &[u8; 64]) -> Option<[u8; 2400]> {
+        let mut ek = [0u8; 1184];
+        let mut dk = [0u8; 2400];
+        let mut scratch = Scratch::new();
+        // SAFETY: every pointer is to a distinct Rust object valid for its
+        // size, so none overlaps another, the stack, or the end of the
+        // address space; `self` proves the CPU has the routine's features.
+        let ok = unsafe {
+            vg::vg_mlkem768_keygen_avx512::vg_mlkem768_keygen_avx512(
+                seed,
+                &mut ek,
+                &mut dk,
+                scratch.as_mut_ptr(),
+            )
+        };
+        (ok == 1).then_some(dk)
+    }
+
+    pub(crate) fn decaps(self, dk: &[u8; 2400], ct: &[u8; 1088]) -> Option<[u8; 32]> {
+        let mut key = [0u8; 32];
+        let mut scratch = Scratch::new();
+        // SAFETY: as for `keygen`, and `keygen` wrote `dk`.
+        let ok = unsafe {
+            vg::vg_mlkem768_decaps_avx512::vg_mlkem768_decaps_avx512(
+                dk,
+                ct,
+                &mut key,
+                scratch.as_mut_ptr(),
+            )
+        };
+        (ok == 1).then_some(key)
+    }
+
+```
 -/
 
 namespace rind.x86_64
 
-/-- `vg_mlkem768_check_ek`'s and `vg_mlkem768_check_ek_avx2`'s
-`checkEkContract`, whose 1 the wrapper returns as `true`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkScrub.lean#L44 (`checkEk_scrubbed`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/CheckEkScrub.lean#L56 (`checkEkAvx2_scrubbed`),
-registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L20 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L21 (AVX2). -/
 @[step]
-axiom vg_mlkem768_check_ek_spec (self : low.x86_64.mlkem768_vg.Encaps)
+theorem vg_mlkem768_check_ek_spec (self : low.x86_64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) :
     low.x86_64.mlkem768_vg.Encaps.check_ek self ek ⦃ b =>
-      b = ekCheck mlKem768 (vgBytes ek) ⦄
+      b = ekCheck mlKem768 (vgBytes ek) ⦄ := by
+  apply WP.spec_mono (vg_mlkem768_check_ek_ffi self ek)
+  rintro r ⟨e, mem, mem', v, he, hr, post⟩
+  unfold vg_mlkem768_check_ek_post at post
+  rw [he] at post
+  rw [hr, post]
+  unfold vgBytes
+  cases ekCheck mlKem768 (ek.val.map (·.bv)) <;> rfl
 
-/-- `vg_mlkem768_encaps`'s `encapsContract` and, where the wrapper is given
-`h`, which must then be `H(ek)`, `vg_mlkem768_encaps_h`'s
-`encapsHContract`, each with its AVX, AVX2, and AVX-512 variants,
-`vg_mlkem768_encaps_avx`, `vg_mlkem768_encaps_avx2`,
-`vg_mlkem768_encaps_avx512`, `vg_mlkem768_encaps_h_avx`,
-`vg_mlkem768_encaps_h_avx2`, and `vg_mlkem768_encaps_h_avx512`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L145 (`encaps_scrubbed`) and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L117 (`encapsH_scrubbed`). Both hold
-for any `ek`.
-The wrapper's callers must still check `ek` first, as `Encaps::encaps`
-asks; this axiom neither assumes nor establishes that. A proof of the
-caller discharges it from `check_ek`'s axiom for a key it imports, and from
-the encoding for one it generated. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L43 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L49 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L11 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L15 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L13. -/
 @[step]
-axiom vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
+theorem vg_mlkem768_encaps_spec (self : low.x86_64.mlkem768_vg.Encaps)
     (ek : Std.Array U8 1184#usize) (h : Option (Std.Array U8 32#usize))
     (m : Std.Array U8 32#usize)
     (hh : ∀ h', h = some h' → vgBytes h' = H (vgBytes ek)) :
     low.x86_64.mlkem768_vg.Encaps.encaps self ek h m ⦃ r =>
       vgOutcome (fun iters => encapsInternal mlKem768 iters (vgBytes ek) (vgBytes m))
-        (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄
+        (fun kc => (vgBytes kc.1, vgBytes kc.2)) r ⦄ := by
+  cases h with
+  | none =>
+    apply WP.spec_mono (vg_mlkem768_encaps_ffi self ek m)
+    rintro r ⟨e, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+    unfold vg_mlkem768_encaps_post at post
+    rw [he, hb, hk, hc] at post
+    rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+    · exact ok
+    · exact fail
+  | some hash =>
+    apply WP.spec_mono (vg_mlkem768_encaps_h_ffi self ek hash m (by
+      intro e a b k ct s mem he ha
+      unfold vg_mlkem768_encaps_h_pre
+      rw [he, ha]
+      exact hh hash rfl))
+    rintro r ⟨e, a, b, k, ct, s, mem, mem', v, key, out, he, hb, hk, hc, hr, post⟩
+    unfold vg_mlkem768_encaps_h_post at post
+    rw [he, hb, hk, hc] at post
+    rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+    · exact ok
+    · exact fail
 
-/-- `vg_mlkem768_keygen_avx512`'s `keyGenContract`, of whose `ek` and `dk`
-the wrapper returns `dk`, which holds `ek`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L89 (`keyGen_scrubbed`). The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L37 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 @[step]
-axiom vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)
+theorem vg_mlkem768_keygen_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     (seed : Std.Array U8 64#usize) :
     low.x86_64.mlkem768_vg.KeyPair.keygen self seed ⦃ r =>
       vgOutcome (fun iters => (keyGenInternal mlKem768 iters ((vgBytes seed).take 32)
-          ((vgBytes seed).drop 32)).map Prod.snd) vgBytes r ⦄
+          ((vgBytes seed).drop 32)).map Prod.snd) vgBytes r ⦄ := by
+  apply WP.spec_mono (vg_mlkem768_keygen_ffi self seed)
+  rintro r ⟨p, e, d, s, mem, mem', v, dk, hp, hz, hd, hr, post⟩
+  unfold vg_mlkem768_keygen_post at post
+  rw [hp, hz, hd] at post
+  rcases post.1 with ⟨hv, iters, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+  · exact ⟨iters, congrArg (Option.map Prod.snd) ok⟩
+  · exact congrArg (Option.map Prod.snd) fail
 
-/-- `vg_mlkem768_decaps_avx512`'s `decapsContract`, which holds for any
-`dk`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/MlKem/X86_64/KemScrub.lean#L173 (`decaps_scrubbed`).
-The wrapper's callers must still pass a `dk` from `keygen`, as VG's API and
-`KeyPair::decaps` ask; this axiom neither assumes nor establishes that. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/MlKem/X86_64.lean#L55 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MlKemSample4/X86_64.lean#L13 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/Zeroize/X86_64.lean#L11. -/
 @[step]
-axiom vg_mlkem768_decaps_spec (self : low.x86_64.mlkem768_vg.KeyPair)
+theorem vg_mlkem768_decaps_spec (self : low.x86_64.mlkem768_vg.KeyPair)
     (dk : Std.Array U8 2400#usize) (c : Std.Array U8 1088#usize) :
     low.x86_64.mlkem768_vg.KeyPair.decaps self dk c ⦃ r =>
-      vgOutcome (fun iters => decapsInternal mlKem768 iters (vgBytes dk) (vgBytes c)) vgBytes r ⦄
+      vgOutcome (fun iters => decapsInternal mlKem768 iters (vgBytes dk) (vgBytes c)) vgBytes r ⦄ := by
+  apply WP.spec_mono (vg_mlkem768_decaps_ffi self dk c)
+  rintro r ⟨d, ct, k, s, mem, mem', v, key, hd, hc, hk, hr, post⟩
+  unfold vg_mlkem768_decaps_post at post
+  rw [hd, hc, hk] at post
+  rcases post.1 with ⟨hv, ok⟩ | ⟨hv, fail⟩ <;> rw [hr, hv]
+  · exact ok
+  · exact fail
 
 end rind.x86_64

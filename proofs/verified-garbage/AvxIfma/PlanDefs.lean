@@ -1,4 +1,6 @@
-import VerifiedGarbage.TCB.X86_64.Isa
+module
+public import VerifiedGarbage.TCB.X86_64.Isa
+@[expose] public section
 
 /-!
 # Applying `admin/avx-ifma/convert.py`'s plan to VG's code
@@ -56,7 +58,7 @@ def vexOf (ren : List (Nat × Nat)) : Instr → Instr
   | .eop (.bin op d a b) =>
     let op' : VBinOp := match op with
       | .vpaddq => .vpaddq | .vpsubq => .vpsubq | .vpxorq => .vpxor | .vpandq => .vpand
-      | .vporq => .vpor
+      | .vporq => .vpor | .vpshufb => .vpshufb
     .vop (.vbin op' .l256 (place ren d) (place ren a) (place ren b))
   | .eop (.shift op d a n) => .vop (.vshift op.sse .l256 (place ren d) (place ren a) n)
   | .eop (.vpmadd52 false d a b) => .vop (.vpmadd52luq .l256 (place ren d) (place ren a) (place ren b))

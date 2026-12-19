@@ -10,7 +10,7 @@ public import Rind.X86_64.MlDsaPack
 for ML-DSA-44.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 

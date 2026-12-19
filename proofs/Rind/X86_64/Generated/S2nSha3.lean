@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std
 namespace rind.x86_64
 
 /-- `SHA3_KECCAK_F1600_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/sha3_keccak_f1600.ml#L736.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/sha3_keccak_f1600.ml#L736.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom sha3_keccak_f1600_spec_generated (a : Std.Array U64 25#usize) (rc : Std.Array U64 24#usize) :
     (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →
@@ -19,7 +19,7 @@ axiom sha3_keccak_f1600_spec_generated (a : Std.Array U64 25#usize) (rc : Std.Ar
       (r.val.map (·.bv)) = (rind.spec.keccak 24 (a.val.map (·.bv))) ⦄
 
 /-- `SHA3_KECCAK4_F1600_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/sha3_keccak4_f1600_alt.ml#L1081.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/sha3_keccak4_f1600_alt.ml#L1081.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom sha3_keccak4_f1600_spec_generated (a : Std.Array (Std.Array U64 25#usize) 4#usize) (rc : Std.Array U64 24#usize) (rho8 rho56 : Std.Array U64 4#usize) :
     (rc.val.map (·.bv)).all (fun x => !(rho8.val.map (·.bv)).contains x) = true →

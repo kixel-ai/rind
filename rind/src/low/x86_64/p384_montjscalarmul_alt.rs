@@ -9450,7 +9450,7 @@ pub(crate) fn p384_montjscalarmul_alt(res: &mut [u64; 18], scalar: &[u64; 6], po
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

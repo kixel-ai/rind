@@ -6,14 +6,11 @@
 //!
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`. The addition
 //! selects its special cases with masks, so it neither branches on nor
-//! indexes by its inputs. Both routines are proven in HOL Light, of the
-//! object code rind's Linux build emits, in
-//! `proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml` and
-//! `ecp_nistz256_point_add_affinex.ml`: called in place, each adds the points
-//! for coordinates below p, as s2n-bignum's `p256_montjmixadd` states it, and
-//! returns either input for the other's infinity. The proofs assume the
-//! System V ABI's 16-byte stack alignment at the call, which the routines'
-//! `movdqa` spills need, and `POLY`'s, which two `pand`s that read it need.
+//! indexes by its inputs. `Rind.X86_64.AffineProof` proves both routines'
+//! in-place addition and public traces, including the field helpers. For
+//! coordinates below p they add unequal points and return either input
+//! when the other is infinity. Their System V ABI supplies 16-byte stack
+//! alignment at the call for `movdqa`, and `Poly` aligns the `pand` loads.
 //! Each Apple section starts with its routine, so the helpers' 32-byte
 //! alignment aligns the entry too. `admin/apple-bytes` checks both builds.
 
@@ -24,17 +21,25 @@ use super::cpu::HaveBmi2Adx;
 /// Either may be infinity: `p1` with a zero `z`, `p2` as all zeros. They must
 /// not be the same point, which this does not double.
 pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
-    let p1 = core::ptr::from_mut(p1);
-    // SAFETY: `p1` is one readable and writable Jacobian point, which the
-    // routines read in full before writing, as aws-lc's in-place calls rely
-    // on, and `p2` one readable affine point; the routines load them
-    // unaligned. The BMI2 and ADX routine runs only where the token proves
-    // both, and the other needs only SSE2.
+    match HaveBmi2Adx::check() {
+        Some(token) => affinex_call(p1, p2, token),
+        None => affine_call(p1, p2),
+    }
+}
+
+fn affinex_call(p1: &mut [u64; 12], p2: &[u64; 8], _: HaveBmi2Adx) {
+    // SAFETY: The token proves BMI2 and ADX. Both buffers have the required
+    // sizes and the routine copies them before writing through the first pointer.
     unsafe {
-        match HaveBmi2Adx::check() {
-            Some(_) => asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affinex(p1, p1, p2)),
-            None => asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affine(p1, p1, p2)),
-        }
+        asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affinex(&raw mut *p1, &raw mut *p1, p2))
+    }
+}
+
+fn affine_call(p1: &mut [u64; 12], p2: &[u64; 8]) {
+    // SAFETY: SSE2 is baseline. Both buffers have the required sizes and
+    // the routine copies them before writing through the first pointer.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" ecp_nistz256_point_add_affine(&raw mut *p1, &raw mut *p1, p2))
     }
 }
 
