@@ -102,8 +102,7 @@ def linked_modules(arch):
                f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
                f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
     if arch == "aarch64":
-        modules += ("Cosim.ProgsAArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3",
-                    "VerifiedGarbage.Spec.Sha512")
+        modules += ("Cosim.ProgsAArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3")
     return modules
 
 
@@ -121,13 +120,6 @@ def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
 def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
--- Keep the ABI linkage type independent of the trusted VG specification.
-def sha512_stateAt (m : VG.Mem) (p : VG.Addr) : Vector (BitVec 64) 8 :=
-  Vector.ofFn fun j => m.readW (p + BitVec.ofNat 64 (8 * j)) 64
-
-def sha512_bytesAt (m : VG.Mem) (p : VG.Addr) (n : Nat) : List (BitVec 8) :=
-  (List.range n).map fun i => m (p + BitVec.ofNat 64 i)
-
 def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
     (state : Std.Array U64 8#usize) (blocks : Slice U8) :
     abi.Call VG.AArch64.isa (Std.Array U64 8#usize) where
@@ -136,11 +128,11 @@ def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
   entry := fun s =>
     sha512_compress_pre s ∧
     (s.gpr .x2).toNat = blocks.length / 128 ∧
-    (sha512_stateAt s.mem (s.gpr .x0)).toList = state.val.map (·.bv) ∧
+    sha512_stateAt s.mem (s.gpr .x0) = state.val.map (·.bv) ∧
     sha512_bytesAt s.mem (s.gpr .x1) blocks.length = blocks.val.map (·.bv)
   frame := VG.AArch64.abiPreserved
   output := fun s u r =>
-    (sha512_stateAt u.mem (s.gpr .x0)).toList = r.val.map (·.bv)
+    sha512_stateAt u.mem (s.gpr .x0) = r.val.map (·.bv)
 """
 
 
@@ -169,10 +161,8 @@ theorem sha512Runs : sha512_compress_exec := by
   have code := Option.some.inj
     (rind.vg.aarch64.vg_sha512_compress_sha512.printed.symm.trans printed)
   rw [← code]
-  obtain ⟨tr, u, e, frame, post⟩ :=
+  simpa [sha512_compress_post] using
     rind.vg.aarch64.vg_sha512_compress_sha512.functional s hp
-  refine ⟨tr, u, e, frame, ?_⟩
-  exact post
 
 end rind.aarch64
 """
@@ -180,6 +170,26 @@ end rind.aarch64
 
 def sha512(rows):
     row = rows["aarch64", "vg_sha512_compress_sha512"]
+    require(" ".join(row["pre"].split()) == (
+        "fun s => have state := VG.Region.mk (s.gpr VG.AArch64.Reg.x0) 64; "
+        "have blocks := VG.Region.mk (s.gpr VG.AArch64.Reg.x1) (128 * (s.gpr VG.AArch64.Reg.x2).toNat); "
+        "have scratch := VG.Region.mk (s.gpr VG.AArch64.Reg.x3) VG.Impl.Sha512.AArch64.scratchBytes; "
+        "s.rd = [blocks] ∧ s.wr = [state, scratch] ∧ state.Disjoint scratch ∧ "
+        "blocks.Disjoint state ∧ blocks.Disjoint scratch"), "unknown SHA-512 frame or premise")
+    rust = (LOW / "aarch64/sha512.rs").read_text()
+    hw = rust.split("unsafe fn compress_hw(", 1)[1].split("\n}", 1)[0]
+    entry = rust.split('unsafe extern "C" fn compress_vg(', 1)[1].split("\n}", 1)[0]
+    require(signature(re.sub(r"//[^\n]*", "", hw)) == signature("""
+        _: HaveSha3, state: &mut [u64; 8], blocks: &[u8]) {
+        let mut scratch = MaybeUninit::<[u8; 640]>::uninit();
+        unsafe {asm_call!(unsafe extern "C" compress_vg(
+          state, blocks.as_ptr(), blocks.len()/128, scratch.as_mut_ptr().cast::<u8>()))}
+        """) and signature(entry) == signature("""
+        _state: *mut [u64; 8], _blocks: *const u8, _n: usize, _scratch: *mut u8) {
+        core::arch::naked_asm!("b {f}",
+          f = sym vg::vg_sha512_compress_sha512::vg_sha512_compress_sha512);
+        """), "SHA-512 branch or arguments changed")
+    require(row["sig"] == "VG.Spec.Sha512.compressSig", "wrong SHA-512 signature")
     post = row["post"].removeprefix("fun s s' =>").strip()
     for i, arg in enumerate(["statePtr", "input", "count"]):
         post = post.replace(f"(s.gpr VG.AArch64.Reg.x{i})", arg)
