@@ -106,27 +106,27 @@ module() {
 
 # sh/select.sh narrows this to the changed crates and their dependents.
 module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
-    tools='cargo jq rustfmt rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' check fix
+    tools='cargo jq rustfmt rustfmt-unstable python3' check-tools='cargo-nextest clippy-driver timeout' check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
 # test, or one adding or deleting a file under rind/src/{low,mid,high}/ (see
 # below), but not an edit there, which changes no mapping.
-module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
+module scope '^(admin/test-scope(\.toml)?$|rind-tests/)' \
     tools='python3 cargo cargo-nextest clippy-driver' check
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
-module prebuilt '^(Cargo\.lock|admin/prebuilt-deps)$' tools='cargo git python3 tar' check
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|AUDIT\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|import-(hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|x86_64)/)' \
+module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
     tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
-module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/((cryptography/)?LICENSE|Cargo\.toml)$|admin/((scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
+module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
-module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' tools='python3' check
-module audit '^(AUDIT\.md$|admin/(audit|import-[a-z-]+|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
+module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tools='python3' check
+module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
-module compat '^(COMPATIBILITY\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(BENCHMARKS\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$)' \
+module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
+module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|assembly-wrapper-bindings$|wrapper-abi/|drop-glue|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
@@ -234,13 +234,8 @@ names() {
     return 1
 }
 
-# Leaves out the crates depending on rind that a diff to its families'
-# private code does not reach (sh/select.sh --merge-base).
 rs_select() {
-    local select=()
-    [[ -n "$all" ]] || select=(--merge-base "$merge_base")
-    select+=(--no-dependents-on-low)
-    sh/select.sh "$changed" "$all" "${select[@]}"
+    sh/select.sh "$changed" "$all" --no-dependents-on-low
 }
 
 rs_scope() {
@@ -312,14 +307,13 @@ step() {
             # tests for the primitive families the diff touches
             # (admin/test-scope), leaving out the dependents then too; ci
             # runs every test.
-            local rind='' rest=() scoped=() filter='' i out
-            # A plain assignment, so a stale admin/test-scope.toml fails the
-            # module rather than reading as no packages, the workspace.
+            local rest=() scoped=() filter='' i out
+            # A plain assignment, so a failed selection fails the module
+            # rather than reading as no packages, the workspace.
             out=$(rs_select) || return 1
             mapfile -t packages < <(printf '%s' "$out")
             for ((i = 0; i < ${#packages[@]}; i++)); do
-                if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" == rind ]]; then
-                    rind=1
+                if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" =~ ^rind(-tests)?$ ]]; then
                     i=$((i + 1))
                 else
                     rest+=("${packages[i]}")
@@ -347,8 +341,8 @@ step() {
             # leaves out so it sees every unit test.
             if [[ -n "$filter" ]]; then
                 mapfile -t scoped <<<"$filter"
-                run python3 admin/test-scope units -p rind "${scoped[@]:0:${#scoped[@]}-2}"
-            elif [[ -n "$rind" || ${#packages[@]} -eq 0 || " ${packages[*]} " == *" --workspace "* ]]; then
+                run python3 admin/test-scope units -p rind -p rind-tests "${scoped[@]:0:${#scoped[@]}-2}"
+            elif names rind "${packages[@]}"; then
                 run python3 admin/test-scope units "${packages[@]}" --tests
             fi
             # nextest runs the test binaries in parallel but not doc tests. Like
@@ -356,13 +350,17 @@ step() {
             if [[ -n "$filter" ]]; then
                 # The other crates in a run of their own, so the filter never
                 # drops their tests.
-                run cargo nextest run -p rind "${scoped[@]}" --locked --no-tests=warn --cargo-profile test-fast
+                run cargo nextest run -p rind -p rind-tests "${scoped[@]}" --locked --no-tests=warn --cargo-profile test-fast
                 if ((${#rest[@]} > 0)); then
                     run cargo nextest run "${rest[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
                 fi
             else
                 run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
             fi
+            ;;
+        task:abi-check)
+            clippy_wrapper
+            run sh/abi-check.sh
             ;;
         task:format) rustfmt_changed --check ;;
         task:rs)
@@ -375,10 +373,6 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
-            # admin/test-scope.toml's [modules] against rind's root, and
-            # sh/select.sh's selections against the families derived for each
-            # crate depending on rind, which a crate edit can change.
-            run python3 admin/test-scope selections
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.
@@ -403,18 +397,18 @@ step() {
             # binaries that set `test = false`, such as the fuzz targets, and a
             # library no test links.
             run cargo build "${packages[@]}" --all-targets --locked --profile test-fast
-            if [[ "$units" == *" rind "* ]]; then
+            if [[ "$units" == *" rind "* || "$units" == *" rind-tests "* ]]; then
                 # rind's `zeroize` feature, whose impls the zeroing test holds
                 # to their claim: it requires `ZeroizeOnDrop` of every type it
                 # checks.
-                run cargo nextest run -p rind --features zeroize --test zeroing --locked --cargo-profile test-fast
+                run cargo nextest run -p rind-tests --features zeroize --test zeroing --locked --cargo-profile test-fast
                 # rind without the algorithms its features hold, as the
                 # adapters build it: no combination may leave dead code, a key
                 # of an algorithm left out is refused by its feature's name,
                 # and the other signature types' encodings fit its smaller
                 # buffers. rind has no bench or example, so --tests builds all
                 # its targets.
-                run cargo nextest run -p rind --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
+                run cargo nextest run -p rind -p rind-tests --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
                 for features in ml-dsa slh-dsa; do
                     run cargo clippy -p rind --no-default-features --features "$features" --lib --locked --profile test-fast -- --deny warnings
                 done
@@ -422,12 +416,12 @@ step() {
                 # dependency, which only ctgrind.yml otherwise builds. bindgen
                 # accepts syn and prettyplease releases that don't compile
                 # together, so a lockfile update can pair them. Its build
-                # script needs libclang: on Linux only the ctgrind shell has
-                # it, whose minimal toolchain has no clippy; macOS has Xcode's.
+                # script needs libclang. Use the workflow's minimal toolchain
+                # on Linux, which has no clippy. macOS has Xcode's libclang.
                 if [[ $(uname -s) == Linux ]]; then
-                    RUSTC_WORKSPACE_WRAPPER='' run nix develop .#ctgrind --command cargo check -p rind --features __ctgrind --lib --locked
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
                 else
-                    run cargo clippy -p rind --features __ctgrind --lib --locked --profile test-fast -- --deny warnings
+                    run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
             fi
             # Doc tests need a library.
@@ -439,10 +433,12 @@ step() {
             mapfile -t libs <<<"$out"
             [[ -n "$out" ]] || libs=()
             ((${#libs[@]})) || return 0
-            # nextest runs no doc tests, so this bounds theirs. timeout leads a
-            # process group of its own and kills all of it at the deadline, a
-            # deadlocked doctest included.
-            run timeout 5m cargo test "${libs[@]}" --locked --doc --profile test-fast
+            # Keep the all-targets package set for feature unification.
+            # Cargo skips non-libraries for --doc, but dropping them here
+            # rebuilds shared dependencies with fewer features. Time only
+            # the executables rustdoc launches, including their children.
+            CARGO_ENCODED_RUSTDOCFLAGS=$'--test-runtool\x1f'"$PWD/sh/doctest.sh" \
+                run cargo test "${packages[@]}" --locked --doc --profile test-fast
             # A broken or private intra-doc link renders as plain text on
             # docs.rs. Its dependencies build in check mode, which the tests'
             # build never shares, so clippy there would only cost.
@@ -453,15 +449,15 @@ step() {
             # so the two share one build.
             local filter out
             clippy_wrapper
-            packages=(-p rind)
+            packages=(-p rind -p rind-tests)
             if [[ " ${selected[*]} " == *" rs "* ]]; then
                 out=$(rs_select) || return 1
                 mapfile -t packages < <(printf '%s' "$out")
                 filter=$(rs_scope "${packages[@]}") || return 1
-                # A scoped rs run selects only rind. A run that selects
+                # A scoped rs run selects rind and rind-tests. A run that selects
                 # other crates cannot share rind's test build.
                 if [[ -n "$filter" ]] || ! names rind "${packages[@]}"; then
-                    packages=(-p rind)
+                    packages=(-p rind -p rind-tests)
                 fi
             fi
             run python3 admin/test-scope check "${packages[@]}"
@@ -491,19 +487,19 @@ step() {
             while read -r name version; do
                 [[ -z "$name" ]] || args+=(--exclude "$name")
             done <<<"$own"
-            run nix develop .#msrv --command cargo check "${args[@]}" --locked
+            run sh/subshell.sh msrv -- cargo check "${args[@]}" --locked
             # One check per declared version. cargo keys its outputs by rustc
             # version, so these share target/ with the check above without
             # rebuilding each other's.
             mapfile -t versions < <(awk 'NF == 2 && $2 != "-" { print $2 }' <<<"$own" | sort -u)
             for version in "${versions[@]}"; do
                 mapfile -t args < <(awk -v version="$version" '$2 == version { print "-p"; print $1 }' <<<"$own")
-                run nix develop ".#msrv-${version//./_}" --command cargo check "${args[@]}" --locked
+                run sh/subshell.sh "msrv-${version//./_}" -- cargo check "${args[@]}" --locked
             done
             # rind and rind-rustls on each other backend. i686 has only the
             # portable one.
             for target in aarch64-unknown-linux-gnu armv7-unknown-linux-gnueabihf i686-unknown-linux-gnu; do
-                run nix develop .#msrv --command cargo check -p rind -p rind-rustls --lib --locked --target "$target"
+                run sh/subshell.sh msrv -- cargo check -p rind -p rind-rustls --lib --locked --target "$target"
             done
             ;;
         check:cross)
@@ -513,9 +509,9 @@ step() {
             # sh/qemu.sh explains: nixpkgs' cross gcc fails aws-lc's -O0 probes.
             # Those shells are Linux-only, so elsewhere the library alone.
             if [[ $(uname -s) == Linux ]]; then
-                run nix develop .#aarch64 --command cargo clippy -p rind --all-targets --locked --release \
+                run sh/subshell.sh aarch64 -- cargo clippy -p rind -p rind-tests --all-targets --locked --release \
                     --target aarch64-unknown-linux-gnu -- --deny warnings
-                run nix develop .#armv7 --command cargo clippy -p rind --all-targets --locked \
+                run sh/subshell.sh armv7 -- cargo clippy -p rind -p rind-tests --all-targets --locked \
                     --target armv7-unknown-linux-gnueabihf -- --deny warnings
             else
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
@@ -535,7 +531,7 @@ step() {
             # wasm, whose `it` (its `cctv`) and `heap_scratch` carry
             # wasm-only code in place of aws-lc; the nightly `just wasm`
             # runs them.
-            run cargo clippy -p rind --test heap_scratch --test it --locked \
+            run cargo clippy -p rind-tests --test heap_scratch --test it --locked \
                 --target wasm32-wasip2 -- --deny warnings
             # A target with no `std` for each architecture rind has assembly
             # for; x86_64's, which disables SSE2, runs the portable backend.
@@ -577,59 +573,53 @@ step() {
             # rind-ring with and without `alloc`, which gates RSA, and
             # rind-rustls without `std`, which gates what it gates in rustls,
             # with and without `tls12`; rind-aws-lc-rs has no `std` to turn
-            # off, nor have the RustCrypto trait adapters, whose features
-            # only turn on their trait crates' (rind-aead's `alloc` the
-            # allocating `Aead`). x86_64-unknown-none builds rind's portable
-            # backend, as check:cross explains, and is built as well as
-            # linted for the same reason. rind-signature builds without its
-            # `rsa` feature: rsa's sha2 dependency fails LLVM codegen for its
-            # x86 backend on a target without SSE unless built with
-            # `--cfg sha2_backend="soft"`, as its README says.
+            # off. Build and lint x86_64-unknown-none for the same reasons
+            # as check:cross.
             local nostd='--cfg getrandom_backend="custom" --cfg curve25519_dalek_backend="serial"' args
             for args in 'rind-ring --no-default-features' 'rind-ring --features=alloc' \
                 'rind-rustls --no-default-features' 'rind-rustls --no-default-features --features=tls12' \
-                rind-aws-lc-rs 'rind-aead --no-default-features' \
-                'rind-kem --no-default-features' \
-                'rind-digest -p rind-aead -p rind-kem -p rind-signature --all-features'; do
+                rind-aws-lc-rs; do
                 # shellcheck disable=SC2086 # each row is a package and its flags
                 RUSTFLAGS="$nostd" run cargo clippy --lib --locked --target x86_64-unknown-none -p $args -- --deny warnings
             done
             RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
                 -p rind-ring -p rind-rustls -p rind-aws-lc-rs --no-default-features \
                 --features=rind-ring/alloc,rind-rustls/tls12,rind-aws-lc-rs/ring-io,rind-aws-lc-rs/ring-sig-verify
-            RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-digest -p rind-aead -p rind-kem --all-features
-            RUSTFLAGS="$nostd --deny warnings" run cargo build --lib --locked --target x86_64-unknown-none \
-                -p rind-signature --no-default-features --features=ed25519,p256,p384,p521,ml-dsa
             ;;
         check:vartime)
-            run nix develop .#ct-vartime --command admin/ct-vartime-test
+            run sh/subshell.sh ct-vartime -- admin/ct-vartime-test
             # The ESP32-S3's scan needs the esp toolchain, which the
             # esp32s3-poly1305 task's shell holds; its proofs of the scan's
             # own logic need only Python.
-            run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
+            run sh/subshell.sh ct-vartime -- admin/esp32s3-poly1305 --self-test
             # No target scans every one.
-            run nix develop .#ct-vartime --command admin/ct-vartime
+            run sh/subshell.sh ct-vartime -- admin/ct-vartime
             ;;
         check:esp32s3-poly1305)
             # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
-            # the esp toolchain flake.nix pins. Skipped in check.yml's nightly
-            # `just ci --all`, a nightly run with no base: the weekly
+            # the esp toolchain flake.nix pins. The shell exists only on x86_64
+            # Linux, so other hosts skip the scan. So does check.yml's nightly
+            # run with no base: the weekly
             # esp32s3-sha256-layout workflow scans main in the same shell, so
             # the nightly would only repeat it, from a cold Nix store.
-            if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "esp32s3-poly1305: skipped because the Nix shell requires x86_64 Linux; the x86_64 merge-queue Build job and the weekly esp32s3-sha256-layout workflow run the scan" >&2
+            elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
             else
-                run nix develop .#esp32s3 --command admin/esp32s3-poly1305
+                run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
+            fi
+            ;;
+        check:kani)
+            # The Kani shell is x86_64-only. Pull requests compile every
+            # harness; the daily workflow runs the uncached model checking.
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "kani: skipped because the Nix shell requires x86_64 Linux" >&2
+            else
+                run sh/subshell.sh kani -- sh/kani.sh --compile-only
             fi
             ;;
         check:structure) run admin/structure ;;
-        check:prebuilt)
-            # The guard compares against the branch base even when --all selects it.
-            local prebuilt_base
-            prebuilt_base=${merge_base:-$(sh/changed.sh --merge-base)} || return
-            run python3 admin/prebuilt-deps "$prebuilt_base"
-            ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
         check:versions) run sh/adapter-versions.sh ;;
@@ -652,17 +642,20 @@ step() {
             ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing) run python3 admin/testing ;;
-        check:audit) run python3 admin/audit check ;;
+        check:audit)
+            run python3 admin/audit check
+            run python3 admin/audit-test
+            ;;
         fix:audit) run python3 admin/audit fix ;;
         check:ledger)
             run python3 admin/lean-modules
             run python3 admin/ledger check
             # It compares two scans of every Lean file, which takes seconds and
             # which only a change to the scan can fail.
-            if [[ -n "$all" ]] || grep -qE '^admin/ledger(-test)?$' "$changed"; then
+            if [[ -n "$all" ]] || grep -qE '^admin/(ledger(-test)?|lean_source\.py)$' "$changed"; then
                 run python3 admin/ledger-test
             else
-                run python3 admin/ledger-test RenderTests
+                run python3 admin/ledger-test RenderTests TcbTests
             fi
             run bash admin/check-quote-test
             run bash admin/translation-cache-test
@@ -672,7 +665,7 @@ step() {
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
             # Each script's self-test on a change to what it reads: the first
-            # three build their fixtures from scratch, dalek-test stubs what
+            # four build their fixtures from scratch, dalek-test stubs what
             # admin/prove dalek calls, proof-quotes-test copies
             # an x86_64 wrapper and the Lean module quoting it, and
             # prove-fork-dependents-test reads the s2n-bignum fork.
@@ -680,6 +673,7 @@ step() {
                 run python3 admin/lean-modules-test
                 run python3 admin/lean-translations-test
                 run python3 admin/memory-budget-test
+                run python3 admin/external-kernels-test
                 run python3 admin/dalek-test
             fi
             if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind/src/low/x86_64/)' "$changed"; then
@@ -690,11 +684,12 @@ step() {
             fi
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
+        check:ct-sde) run python3 admin/ct-sde-test ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
-            run diff -u COMPATIBILITY.md "$logs/compat.md"
+            run diff -u docs/compatibility.md "$logs/compat.md"
             ;;
-        fix:compat) run python3 admin/x86-cpu markdown-table >COMPATIBILITY.md ;;
+        fix:compat) run python3 admin/x86-cpu markdown-table >docs/compatibility.md ;;
         check:bench)
             run python3 admin/bench-report-test
             run python3 admin/apple-bytes-test
@@ -708,8 +703,7 @@ step() {
             ;;
         check:patch) run sh/patch.sh ;;
         fix:patch) run cargo fmt --manifest-path patch/fixture/Cargo.toml ;;
-        check:py) run sh/python.sh test ;;
-        check:site) run nix develop .#site --command sh/site.sh ;;
+        check:site) run sh/subshell.sh site -- sh/site.sh ;;
         check:gh)
             run actionlint
             # See queue-build.yml: main's copy runs against every group's tree.
@@ -726,6 +720,8 @@ step() {
             files 'sh/*.sh'
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
+            run bash sh/test-subshell.sh
+            run bash sh/test-alert.sh
             ;;
         check:nix)
             files '*.nix'
@@ -748,7 +744,7 @@ if [[ "$action" == task ]]; then
     logs=$(mktemp -d)
     trap 'rm -rf "$logs" "$changed"' EXIT
     case "$base" in
-        format | rs | rs-extended | wasm-fixture) step task "$base" ;;
+        format | rs | rs-extended | abi-check | wasm-fixture) step task "$base" ;;
         *) step check "$base" ;;
     esac
     exit

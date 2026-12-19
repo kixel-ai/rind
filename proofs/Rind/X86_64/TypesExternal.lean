@@ -2,7 +2,7 @@ module
 public import Aeneas
 public import Rind.Core
 public import Rind.ReuseCache
--- `FunsExternal` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
+-- `DerLink` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
 -- this translation's types, since `@[discriminant]` names its instances
 -- outside any namespace, by the type's last component, and Lean numbers a
 -- name an import already holds, but not one two imports both define.
@@ -62,18 +62,15 @@ opaque low.x86_64.cpu.HaveSsse3 : Type
 translate: `Rind.ReuseCache`'s quoted model. -/
 abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
 
-/-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
-functional spec leaves out. -/
-opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
-
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
 /-- `&'static high::agreement::Algorithm`, as `Rind.X86_64.Dispatch` models it:
-which of the four statics, since `high::agreement` builds no other. -/
+which of the five statics, since `high::agreement` builds no other. -/
 inductive high.agreement.Algorithm where
   | X25519
+  | X448
   | ECDH_P256
   | ECDH_P384
   | ECDH_P521

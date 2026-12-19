@@ -1,5 +1,5 @@
 //! <h1 align="center">rind-jsonwebtoken</h1>
-//! <img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+//! <img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 //!
 //! This crate provides an integration between [jsonwebtoken](https://github.com/Keats/jsonwebtoken) and [rind](https://github.com/kixel-ai/rind/), a fork of [Graviola](https://github.com/ctz/graviola/).
 //!
@@ -132,7 +132,7 @@ fn new_verifier(algorithm: &Algorithm, key: &DecodingKey) -> Result<Box<dyn JwtV
         let key = match key.kind() {
             // PKCS#1 or SPKI, as aws-lc-rs's verifier takes either.
             DecodingKeyKind::SecretOrDer(der) => {
-                rsa::PublicKey::new(der).or_else(|_| rsa::PublicKey::from_spki(der))
+                rsa::PublicKey::from_pkcs1(der).or_else(|_| rsa::PublicKey::from_spki(der))
             }
             DecodingKeyKind::RsaModulusExponent { n, e } => {
                 rsa::PublicKey::from_components(&PublicKeyComponents { n, e })
@@ -278,7 +278,7 @@ fn rsa_pub_components_from_private_key(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>)>
 
 fn rsa_pub_components_from_public_key(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
     // Refuses the keys rind cannot parse.
-    rsa::PublicKey::new(der).map_err(invalid_rsa)?;
+    rsa::PublicKey::from_pkcs1(der).map_err(invalid_rsa)?;
     let key = pkcs1::RsaPublicKeyRef::from_der(der).map_err(invalid_rsa)?;
     Ok((
         key.modulus.as_bytes().to_vec(),

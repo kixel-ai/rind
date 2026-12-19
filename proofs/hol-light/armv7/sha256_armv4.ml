@@ -3011,7 +3011,7 @@ let SHA256_NOHW_INV =
 let sha256_armv4_loop_events = new_recursive_definition num_RECURSION
  `(sha256_armv4_loop_events head branch done_pc body n 0 = []) /\
   (sha256_armv4_loop_events head branch done_pc body n (SUC i) =
-   CONS (EventJump (word branch:int32,word (if SUC i = n then done_pc else head)))
+   CONS (EventJump (word branch:int32,word (if SUC i = n then done_pc else head),~(SUC i = n)))
      (APPEND (body i) (sha256_armv4_loop_events head branch done_pc body n i)))`;;
 
 (* A loop's branches access no memory, so its blocks' bounds bound it. *)
@@ -3126,7 +3126,7 @@ let sha256_nohw_trace =
   let loop = vsubst [`word_sub stackpointer (word 112):int32`,`sp:int32`]
                     (mk_comb(sha256_nohw_loop_events,`n:num`)) in
   vsubst [loop,`loop:aarch32_uarch_event list`]
-   `CONS (EventJump (word (pc + 0xedc):int32,returnaddress))
+   `CONS (EventJump (word (pc + 0xedc):int32,returnaddress,T))
      (CONS (EventLoad (word_sub stackpointer (word 36),36))
        (APPEND loop [EventLoad (state,32); EventStore (word_sub stackpointer (word 48),48)]))`;;
 
@@ -3742,7 +3742,7 @@ let SHA256_NEON_SUBROUTINE_D_GOAL =
    fills the aligned frame. Histories list the newest observation first. *)
 let sha256_neon_entry_events = new_definition
  `sha256_neon_entry_events pc (state:int32) data sp osp =
-    APPEND [EventJump (word (pc + 0xfa8),word (pc + 0xfb0));
+    APPEND [EventJump (word (pc + 0xfa8),word (pc + 0xfb0),T);
             EventLoad (sp,4); EventLoad (state,32)]
     (APPEND (MAP (\k. EventStore (word_add sp (word k),16)) [48;32;16;0])
     (APPEND (MAP (\k. EventStore (word_add sp (word k),4)) [76;72;68;64])
@@ -3755,7 +3755,7 @@ let sha256_neon_trace =
   and osp = `word_sub stackpointer (word 40):int32` in
   vsubst [sp,`sp:int32`; osp,`osp:int32`]
    (vsubst [mk_comb(sha256_neon_loop_events,`n:num`),`loop:aarch32_uarch_event list`]
-     `CONS (EventJump (word (pc + 0x1afc):int32,returnaddress))
+     `CONS (EventJump (word (pc + 0x1afc):int32,returnaddress,T))
        (CONS (EventLoad (osp,40))
          (APPEND loop (sha256_neon_entry_events pc state data sp osp)))`);;
 
@@ -3894,7 +3894,8 @@ let sha256_hw_loop_events = new_recursive_definition num_RECURSION
  `(sha256_hw_loop_events pc (data:int32) n 0 e = e) /\
   (sha256_hw_loop_events pc data n (SUC i) e =
    CONS (EventJump (word (pc + 0x1d10),
-                    word (if SUC i = n then pc + 0x1d14 else pc + 0x1b40)))
+                    word (if SUC i = n then pc + 0x1d14 else pc + 0x1b40),
+                    ~(SUC i = n)))
      (APPEND (sha256_hw_k_events pc)
        (CONS (EventLoad (word_add (word_add data (word (64 * i))) (word 32),32))
          (CONS (EventLoad (word_add data (word (64 * i)),32))
@@ -3914,7 +3915,7 @@ let SHA256_BLOCK_DATA_ORDER_HW_CORE_TRACE = prove
      (\s. read PC s = word (pc + 0x1d18) /\
           read events s = CONS (EventStore (state,32))
             (sha256_hw_loop_events pc data n n
-              (CONS (EventJump (word (pc + 0x1b30),word (pc + 0x1b40)))
+              (CONS (EventJump (word (pc + 0x1b30),word (pc + 0x1b40),T))
                 (CONS (EventLoad (state,32))
                   (CONS (EventLoad (word (pc + 0x1b00),4)) e)))))
      (MAYCHANGE [PC; R1; R2; R3] ,,
@@ -3923,7 +3924,7 @@ let SHA256_BLOCK_DATA_ORDER_HW_CORE_TRACE = prove
       MAYCHANGE [events])`,
   REWRITE_TAC[C_ARGUMENTS; SOME_FLAGS; fst SHA256_ARMV4_EXEC] THEN
   REPEAT GEN_TAC THEN STRIP_TAC THEN
-  ABBREV_TAC `entry = CONS (EventJump (word (pc + 0x1b30):int32,word (pc + 0x1b40)))
+  ABBREV_TAC `entry = CONS (EventJump (word (pc + 0x1b30):int32,word (pc + 0x1b40),T))
               (CONS (EventLoad (state,32)) (CONS (EventLoad (word (pc + 0x1b00),4)) e))` THEN
   ENSURES_WHILE_UP2_TAC `n:num` `pc + 0x1b40` `pc + 0x1d14`
    `\i s. read R0 s = state /\ read R1 s = word_add data (word (64 * i)) /\
@@ -3976,10 +3977,10 @@ let SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_TRACE = prove
           read PC s = word (pc + 0x1b20) /\ read LR s = returnaddress /\
           C_ARGUMENTS [state; data; word n] s /\ read events s = e)
      (\s. read PC s = returnaddress /\
-          read events s = CONS (EventJump (word (pc + 0x1d18),returnaddress))
+          read events s = CONS (EventJump (word (pc + 0x1d18),returnaddress,T))
             (CONS (EventStore (state,32))
               (sha256_hw_loop_events pc data n n
-                (CONS (EventJump (word (pc + 0x1b30),word (pc + 0x1b40)))
+                (CONS (EventJump (word (pc + 0x1b30),word (pc + 0x1b40),T))
                   (CONS (EventLoad (state,32))
                     (CONS (EventLoad (word (pc + 0x1b00),4)) e))))))
      (MAYCHANGE_REGS_AND_FLAGS_PERMITTED_BY_ABI ,,

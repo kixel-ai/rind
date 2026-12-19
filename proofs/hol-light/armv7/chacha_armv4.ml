@@ -921,7 +921,7 @@ let CHACHA_REWRITE_ZF_TAC ths =
 (* Nine taken back edges, then the fall-through on the tenth double round. *)
 let chacha_rounds_events = new_definition
  `chacha_rounds_events count (head:int32) branch exit stk =
-    ENUMERATEL count (\i. CONS (EventJump (branch,if i + 1 < 10 then head else exit))
+    ENUMERATEL count (\i. CONS (EventJump (branch,(if i + 1 < 10 then head else exit),(i + 1 < 10)))
                                 (chacha_round_events stk))`;;
 
 let CHACHA_ROUNDS_INBOUNDS = prove
@@ -982,7 +982,7 @@ let CHACHA_NEON_ROUNDS_SAFE = chacha_rounds_safe 0x4d0 0x834 CHACHA_NEON_ROUND_S
 let chacha_tail_events = new_definition
  `chacha_tail_events count r (head:int32) branch exit a stk =
     ENUMERATEL count
-     (\i. [EventJump (branch,if i + 1 < r then head else exit);
+     (\i. [EventJump (branch,(if i + 1 < r then head else exit),(i + 1 < r));
            EventStore (word_add a (word i),1);
            EventLoad (word_add a (word i),1);
            EventLoad (word_add stk (word i),1)])`;;

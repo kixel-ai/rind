@@ -123,57 +123,53 @@ impl<'a> Ghash<'a> {
     /// Input `bytes` to the computation.
     ///
     /// `bytes` is zero-padded, if required.
-    #[expect(
-        clippy::unwrap_used,
-        clippy::indexing_slicing,
-        reason = "each range of a 128-byte chunk is 16 bytes, and an as_chunks::<16> tail is under 16 bytes"
-    )]
     pub(crate) fn add(&mut self, bytes: &[u8]) {
-        let table = match self.table {
-            GhashTable::Pmull(table) => table,
+        match self.table {
+            GhashTable::Pmull(table) => self.add_pmull(table, bytes),
             GhashTable::Neon(table) => {
                 let mut xi = self.state();
-                let (blocks, tail) = bytes.as_chunks::<16>();
-                table.ghash(&mut xi, blocks);
-                if !tail.is_empty() {
-                    let mut last = [0u8; 16];
-                    last[..tail.len()].copy_from_slice(tail);
-                    table.ghash(&mut xi, &[last]);
-                }
-                return self.set_state(xi);
+                neon_add(table, &mut xi, bytes);
+                self.set_state(xi);
             }
-        };
+        }
+    }
 
-        let (by8_blocks, remainder) = bytes.as_chunks::<128>();
-
-        for chunk8 in by8_blocks {
+    /// [`Self::add`] on a PMULL table: eight blocks at a time, then one at a
+    /// time, then the zero-padded tail. Split by length, not `as_chunks`, so
+    /// that Aeneas translates it.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "each chunk8 is 128 bytes, so each of its ranges holds a 16-byte block, and the tail is under 16 \
+                  bytes"
+    )]
+    fn add_pmull(&mut self, table: &PmullTable, bytes: &[u8]) {
+        let mut rest = bytes;
+        while rest.len() >= 128 {
+            let (chunk8, tail) = rest.split_at(128);
             self.eight_blocks(
                 table,
-                u128::from_be_bytes(chunk8[0..16].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[16..32].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[32..48].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[48..64].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[64..80].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[80..96].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[96..112].try_into().unwrap()),
-                u128::from_be_bytes(chunk8[112..128].try_into().unwrap()),
+                be_block(chunk8),
+                be_block(&chunk8[16..]),
+                be_block(&chunk8[32..]),
+                be_block(&chunk8[48..]),
+                be_block(&chunk8[64..]),
+                be_block(&chunk8[80..]),
+                be_block(&chunk8[96..]),
+                be_block(&chunk8[112..]),
             );
+            rest = tail;
         }
 
-        let (whole_blocks, remainder) = remainder.as_chunks::<16>();
-
-        for chunk in whole_blocks {
-            let u = u128::from_be_bytes(*chunk);
-            self.one_block(table, u);
+        while rest.len() >= 16 {
+            let (chunk, tail) = rest.split_at(16);
+            self.one_block(table, be_block(chunk));
+            rest = tail;
         }
 
-        let bytes = remainder;
-        if !bytes.is_empty() {
+        if !rest.is_empty() {
             let mut block = [0u8; 16];
-            block[..bytes.len()].copy_from_slice(bytes);
-
-            let u = u128::from_be_bytes(block);
-            self.one_block(table, u);
+            block[..rest.len()].copy_from_slice(rest);
+            self.one_block(table, u128::from_be_bytes(block));
         }
     }
 
@@ -410,6 +406,31 @@ impl<'a> Aggregate<'a> {
     pub(crate) fn finish(self) -> uint8x16_t {
         let (lo, mi, hi) = (self.lo, self.mi, self.hi);
         vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
+    }
+}
+
+/// The first 16 bytes of `bytes`, read as `u128::from_be_bytes` does.
+#[expect(clippy::indexing_slicing, reason = "callers pass at least 16 bytes")]
+#[inline(always)]
+fn be_block(bytes: &[u8]) -> u128 {
+    let mut block = [0u8; 16];
+    block.copy_from_slice(&bytes[..16]);
+    u128::from_be_bytes(block)
+}
+
+/// [`Ghash::add`] on aws-lc's NEON table, which takes whole blocks: the
+/// `as_chunks` Aeneas cannot translate.
+fn neon_add(table: &NeonTable, xi: &mut [u8; 16], bytes: &[u8]) {
+    let (blocks, tail) = bytes.as_chunks::<16>();
+    table.ghash(xi, blocks);
+    if !tail.is_empty() {
+        let mut last = [0u8; 16];
+        #[expect(
+            clippy::indexing_slicing,
+            reason = "an as_chunks::<16> tail is under 16 bytes"
+        )]
+        last[..tail.len()].copy_from_slice(tail);
+        table.ghash(xi, &[last]);
     }
 }
 

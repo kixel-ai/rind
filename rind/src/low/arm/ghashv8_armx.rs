@@ -41,6 +41,7 @@ core::arch::global_asm!(
 
 /// Powers of a GHASH key: aws-lc's `u128 Htable[16]`.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct GhashTable {
     val: [[u64; 2]; 16],
     // A zero-sized CPU token leaves the assembly table at offset zero.
@@ -99,15 +100,6 @@ unsafe fn ghash_blocks(
     // SAFETY: the caller guarantees nonempty input and the token enables the instructions.
     unsafe {
         asm_call!(unsafe extern "C" gcm_ghash_v8(xi, table, input.as_ptr().cast(), size_of_val(input)))
-    }
-}
-
-impl Clone for GhashTable {
-    fn clone(&self) -> Self {
-        Self {
-            val: self.val,
-            token: self.token,
-        }
     }
 }
 

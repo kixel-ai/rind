@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use super::{Buffer, Pkcs8, Spki};
+use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1::{self, Type, pkix};
 use crate::high::{pkcs8, spki};
@@ -76,9 +76,9 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming its
     /// parameter set.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| {
+        Spki::encode::<MAX_SPKI_LEN>(|output| {
             spki::encode(self.as_ref(), P::ALGORITHM.oid, None, output)
-        }))
+        })
     }
 
     /// Verifies `signature` over `message` and `context`: pure ML-DSA (FIPS
@@ -125,7 +125,11 @@ impl<P: ParameterSet> fmt::Debug for PublicKey<P> {
 
 /// The longest ML-DSA private key, ML-DSA-87's expanded form in its
 /// `OCTET STRING`.
-pub(super) const MAX_PRIVATE_KEY_LEN: usize = mldsa::secret_key_len::<MlDsa87>() + 4;
+const MAX_PRIVATE_KEY_LEN: usize = mldsa::secret_key_len::<MlDsa87>() + 4;
+
+/// The longest `SubjectPublicKeyInfo`: ML-DSA-87's public key after its
+/// algorithm identifier.
+const MAX_SPKI_LEN: usize = mldsa::public_key_len::<MlDsa87>() + 32;
 
 /// An ML-DSA private key and its public key, of parameter set `P`.
 ///
@@ -239,19 +243,19 @@ impl<P: ParameterSet> KeyPair<P> {
         };
         let mut private_key_buf = [0u8; MAX_PRIVATE_KEY_LEN];
         let len = private_key
-            .encode(&mut asn1::Encoder::new(&mut private_key_buf))
+            .encode(&mut private_key_buf, 0)
             .expect("sized for the largest key");
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into private_key_buf"
         )]
         let private_key = &private_key_buf[..len];
-        Pkcs8(Buffer::encode(|output| {
+        Pkcs8::encode::<{ MAX_PRIVATE_KEY_LEN + 64 }>(|output| {
             let bytes = pkcs8::Key::construct(private_key, None, P::ALGORITHM.oid.clone(), None)
                 .encode(output)?;
             low::ct::public_slice(bytes);
             Ok(bytes)
-        }))
+        })
     }
 
     /// Returns the public key, which verifies what this key pair signs.

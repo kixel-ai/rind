@@ -539,10 +539,10 @@ def ammOps (o a b : Nat) : List Instr :=
     .alu .add .r9 (.imm (BitVec.ofNat 32 b)), .mov .r11 (.reg .rbx), .alu .add .r11 (.imm (BitVec.ofNat 32 o))]
 
 /-- `[o] := [a] [b] 2^(-52 S)`, the offsets in `p`'s region. -/
-def amm (o a b : Nat) : Prog isa := .seq (.block (ammOps o a b)) (ammMul l)
+def amm (o a b : Nat) (am : Prog isa := ammMul l) : Prog isa := .seq (.block (ammOps o a b)) am
 
 /-- `amm` modulo the prime at `oM`, by `ammCore`. -/
-def ammP (o a b : Nat) : Prog isa := .seq (.block (ammOps o a b)) (ammCore l)
+def ammP (o a b : Nat) (ac : Prog isa := ammCore l) : Prog isa := .seq (.block (ammOps o a b)) ac
 
 /-! ## Moving numbers between the layouts -/
 
@@ -557,7 +557,7 @@ def to52 : List Instr :=
     let b := 52 * j
     let w := b / 64
     let s := b % 64
-    if l.W ≤ w then [.mov32 .rax (.imm 0), .store (at_ .r11 (l.off j)) .rax] else
+    if l.W ≤ w then [.alu32 .xor .rax (.reg .rax), .store (at_ .r11 (l.off j)) .rax] else
     ([.mov .rax (.mem (at_ .rsi (8 * w)))] : List Instr) ++
     (if s = 0 then [] else [.shift .shr .rax s]) ++
     (if 12 < s ∧ w + 1 < l.W then
@@ -571,7 +571,7 @@ def to64 : List Instr :=
   (List.range (l.W + 1)).flatMap fun w =>
     let lo := 64 * w
     let js := (List.range l.L).filter fun j => 52 * j < lo + 64 ∧ lo < 52 * j + 52
-    (.mov32 .rax (.imm 0) :: js.flatMap fun j =>
+    (.alu32 .xor .rax (.reg .rax) :: js.flatMap fun j =>
       ([.mov .rcx (.mem (at_ .r11 (l.off j)))] : List Instr) ++
       (if lo ≤ 52 * j then (if 52 * j = lo then [] else shl .rcx (52 * j - lo))
         else [.shift .shr .rcx (lo - 52 * j)]) ++
@@ -621,7 +621,7 @@ def k0St (p : Nat) : List Instr :=
 
 /-- Zeros where the padded exponent goes. -/
 def eZero : List Instr :=
-  .mov32 .rax (.imm 0) :: (List.range ((l.P + 7) / 8)).map (fun i => .store (at_ .r11 (l.oE + 8 * i)) .rax)
+  .alu32 .xor .rax (.reg .rax) :: (List.range ((l.P + 7) / 8)).map (fun i => .store (at_ .r11 (l.oE + 8 * i)) .rax)
 
 /-- `q`'s last multiplier, 1 (`rax` is 0). -/
 def finOne : List Instr :=
@@ -640,7 +640,7 @@ def eCopy (slotPtr slotLen : Nat) : List (Prog isa) :=
 first) into its 8 digits of `w` bits at `r9`, a byte each; then the next
 group. -/
 def recodeBody : List Instr :=
-  ([.mov32 .rax (.imm 0)] : List Instr) ++
+  ([.alu32 .xor .rax (.reg .rax)] : List Instr) ++
   (List.range l.w).flatMap (fun j => [.shift .shl .rax 8, .movzx8 .rdx (at_ .r8 j), .alu .or .rax (.reg .rdx)]) ++
   (List.range 8).flatMap (fun t => [.mov .rdx (.reg .rax)] ++
     (if t = 7 then [] else [.shift .shr .rdx (l.w * (7 - t))]) ++
@@ -670,7 +670,7 @@ per register), in registers `0`–`R - 1`, with the mask in `R` and a
 temporary in `R + 1`. -/
 def select (p : Nat) : List (Prog isa) :=
   [.block (([.mov .r8 (.reg .rbx), .alu .add .r8 (.imm (BitVec.ofNat 32 (l.D * p + l.oTab))),
-      .mov .rdx (.mem (at_ .rbx (l.D * p + l.oV))), .mov32 .rcx (.imm 0)] : List Instr) ++ (List.range l.R).map fun k => .eop (.bin .vpxorq (vreg k) (vreg k) (vreg k))),
+      .mov .rdx (.mem (at_ .rbx (l.D * p + l.oV))), .alu32 .xor .rcx (.reg .rcx)] : List Instr) ++ (List.range l.R).map fun k => .eop (.bin .vpxorq (vreg k) (vreg k) (vreg k))),
     .loop (.block (([.mov .rax (.reg .rcx), .alu .xor .rax (.reg .rdx), .alu .cmp .rax (.imm 1),
         .alu .sbb .rax (.reg .rax), .eop (.vmovq (vreg l.R) .rax), .eop (.vpbroadcastq (vreg l.R) (vreg l.R))] : List Instr) ++
       ((List.range l.R).flatMap fun k => [.evLoad (vreg (l.R + 1)) (at_ .r8 (32 * k)),
@@ -700,10 +700,10 @@ def tabSetup : List Instr :=
 2, `Y` or `X` into Montgomery form; after `X`, the table's first entries
 `T_0 = Y` and `T_1 = X`; from 2, `T_i = T_(i-1) X 2^(-52 S)`. Then `r13`
 to the next entry, `ZF` after the last. -/
-def convTabBody : Prog isa :=
+def convTabBody (am : Prog isa := ammMul l) : Prog isa :=
   .seq (.block [.alu .cmp .r13 (.imm (BitVec.ofNat 32 (l.oTab + 2 * l.NB)))])
     (.seq (.ite .b (.block (convSetup l)) (.block (tabSetup l)))
-      (.seq (ammMul l)
+      (.seq am
         (.seq (.block [.alu .cmp .r13 (.imm (BitVec.ofNat 32 (l.oTab + l.NB)))])
           (.seq (.ite .e (.block (copyN l l.oTab l.oY ++ copyN l (l.oTab + l.NB) l.oX)) (.block []))
             (.block [.alu .add .r13 (.imm (BitVec.ofNat 32 l.NB)),
@@ -711,8 +711,8 @@ def convTabBody : Prog isa :=
 
 /-- `Y` and `X` into Montgomery form (times `[oK1] 2^(-52 S)`), and the
 table `T_0 = Y`, `T_1 = X`, `T_i = T_(i-1) X 2^(-52 S)`, in one loop. -/
-def convTab : List (Prog isa) :=
-  [.block [.mov32 .r13 (.imm (BitVec.ofNat 32 l.oTab))], .loop (convTabBody l) .ne]
+def convTab (am : Prog isa := ammMul l) : List (Prog isa) :=
+  [.block [.mov32 .r13 (.imm (BitVec.ofNat 32 l.oTab))], .loop (convTabBody l am) .ne]
 
 /-- The operands of a window's multiplication: `[oY] := [oY] [b]`. -/
 def winSetup (b : Nat) : List Instr :=
@@ -749,21 +749,22 @@ def digLoad : List Instr :=
 multiplications (`r15` counting them down): `w` squarings of `Y`, then
 `Y S`. After the last digit (`r13 = ND`), instead `S := Fin` and the one
 multiplication `Y S`. -/
-def window : List (Prog isa) :=
+def window (am : Prog isa := ammMul l) : List (Prog isa) :=
   [.seq (.block [.alu .cmp .r13 (.imm (BitVec.ofNat 32 l.ND))])
       (.ite .e (.block (copyN l l.oS l.oFin ++ [.mov32 .r15 (.imm 1)]))
         (seqs ([.block (digLoad l)] ++ (List.range l.nl).flatMap (select l) ++
           [.block [.mov32 .r15 (.imm (BitVec.ofNat 32 (l.w + 1)))]]))),
     .loop (.seq (.block [.alu .cmp .r15 (.imm 1)])
       (.seq (.ite .e (.block (winSetup l l.oS)) (.block (winSetup l l.oY)))
-        (.seq (ammMul l) (.block [.alu .sub .r15 (.imm 1)])))) .ne]
+        (.seq am (.block [.alu .sub .r15 (.imm 1)])))) .ne]
 
 /-- The exponentiations, a digit of each exponent (`r13`, from the first
 that holds a bit of it, `k0`) at a time, and after the last,
 `Y := Y Fin 2^(-52 S)` (`window`). -/
-def expLoop (start : List Instr := [.mov32 .r13 (.imm (BitVec.ofNat 32 l.k0))]) : List (Prog isa) :=
-  convTab l ++ [.block start,
-    .loop (seqs (window l ++ [.block [.alu .add .r13 (.imm 1), .alu .cmp .r13 (.imm (BitVec.ofNat 32 (l.ND + 1)))]])) .ne]
+def expLoop (start : List Instr := [.mov32 .r13 (.imm (BitVec.ofNat 32 l.k0))])
+    (am : Prog isa := ammMul l) : List (Prog isa) :=
+  convTab l am ++ [.block start,
+    .loop (seqs (window l am ++ [.block [.alu .add .r13 (.imm 1), .alu .cmp .r13 (.imm (BitVec.ofNat 32 (l.ND + 1)))]])) .ne]
 
 /-- `c`, then `vzeroupper`. The vector code sets no MXCSR of its own: the
 dispatcher of every function that runs it runs `vg_mcdt_enter` first, which
@@ -791,28 +792,28 @@ which `convTab` multiplies them by. -/
 every region (through `rax`). -/
 def litN (o j : Nat) (v : BitVec 64) : List Instr :=
   (List.range l.nl).flatMap fun p =>
-    ([.mov32 .rax (.imm 0)] : List Instr) ++
+    ([.alu32 .xor .rax (.reg .rax)] : List Instr) ++
     (List.range l.L).map (fun q => .store (at_ .rbx (l.D * p + o + l.off q)) .rax) ++
     [.movImm64 .rax v, .store (at_ .rbx (l.D * p + o + l.off j)) .rax]
 
 /-- Before the exponentiations: `m` at `oMs`; `[oK1]`, `Y` and the
 base times `2^(52 L - 1) 2^(-52 S)`; the last multiplier at `oF2`, and
 `Y [oK1] 2^(-52 S)`, 1 in Montgomery form, in its place. -/
-def zPre : List (Prog isa) :=
-  [.block (litN l l.oS l.zE 1), ammP l l.oMs l.oS l.oS,
+def zPre (am : Prog isa := ammMul l) (ac : Prog isa := ammCore l) : List (Prog isa) :=
+  [.block (litN l l.oS l.zE 1), ammP l l.oMs l.oS l.oS ac,
     .block (litN l l.oS (l.L - 1) (BitVec.ofNat 64 (2 ^ 51))),
-    amm l l.oK1 l.oS l.oK1, amm l l.oY l.oS l.oY, amm l l.oX l.oS l.oX,
-    .block (copyN l l.oF2 l.oFin), amm l l.oFin l.oY l.oK1]
+    amm l l.oK1 l.oS l.oK1 am, amm l l.oY l.oS l.oY am, amm l l.oX l.oS l.oX am,
+    .block (copyN l l.oF2 l.oFin), amm l l.oFin l.oY l.oK1 am]
 
 /-- After the exponentiations: `Y` times the last multiplier, modulo the
 prime. -/
-def zPost : Prog isa := ammP l l.oY l.oY l.oF2
+def zPost (ac : Prog isa := ammCore l) : Prog isa := ammP l l.oY l.oY l.oF2 ac
 
 /-- The vector code: the exponentiations (`Y` and `X` into Montgomery form
 with the table), the results multiplied by `oFin`. -/
-def vec : Prog isa :=
-  if l.z then withVzu (.seq (seqs (zPre l)) (.seq (seqs (expLoop l)) (zPost l)))
-  else withVzu (seqs (expLoop l))
+def vec (am : Prog isa := ammMul l) (ac : Prog isa := ammCore l) : Prog isa :=
+  if l.z then withVzu (.seq (seqs (zPre l am ac)) (.seq (seqs (expLoop l (am := am))) (zPost l ac)))
+  else withVzu (seqs (expLoop l (am := am)))
 
 /-- In a prime's workspace: the result into `aY`, reduced below `X`. -/
 def result (p : Nat) : List (Prog isa) :=
@@ -826,11 +827,11 @@ def result (p : Nat) : List (Prog isa) :=
 
 /-- The IFMA area after `q`'s workspace, its base into both prime
 workspaces; the regions; the vector code; the results. -/
-def ifma : List (Prog isa) :=
+def ifma (am : Prog isa := ammMul l) (ac : Prog isa := ammCore l) : List (Prog isa) :=
   [.block (([.mov .rdx (.mem (hdr sWsQ))] : List Instr) ++ wsEndT ++ ([.mov .rdx (.mem (hdr sWsP)), .store (ws .rdx sIfma) .rax,
       .mov .rdx (.mem (hdr sWsQ)), .store (ws .rdx sIfma) .rax, enterP] : List Instr))] ++
   region l 0 sDp sPlen ++ [.block [leave, enterQ]] ++ region l 1 sDq sQlen ++
-  [.block [.mov .rbx (.mem (hdr sIfma))], vec l] ++
+  [.block [.mov .rbx (.mem (hdr sIfma))], vec l am ac] ++
   result l 1 ++ [.block [leave, enterP]] ++ result l 0 ++ [.block [leave]]
 
 /-! ## With the key's precomputed values
@@ -907,30 +908,46 @@ def anySizes : Prog isa :=
 /-- The complete conversion, exponentiation and result for a large key. -/
 def widePhase (_name : String) (l : Lay) : Prog isa := seqs (ifma l)
 
-/-- Share each large-key phase between the IFMA implementations. -/
+/-- Share each large-key phase between the IFMA implementations, and its
+multiplications. -/
 def wideCall (name : String) (l : Lay) : Prog isa :=
-  .call name (widePhase name l)
+  .call name (seqs (ifma l (.call (name ++ "_amm") (ammMul l))))
+
+/-- `ammMul` and `ammCore`, by calls of functions named after the layout: they use no stack, so that
+calls of them run as their code inlined would. -/
+def ammCall (name : String) (l : Lay) : Prog isa := .call ("vg_rsa_amm_" ++ name) (ammMul l)
+def ammCoreCall (name : String) (l : Lay) : Prog isa := .call ("vg_rsa_amm_core_" ++ name) (ammCore l)
+
+/-- The 2048-bit phase of a layout, its multiplications by calls. -/
+def twoCall (l : Lay) : Prog isa :=
+  if l.z then seqs (ifma l (ammCall "ifma512" l) (ammCoreCall "ifma512" l)) else seqs (ifma l (ammCall "ifma" l))
+
+/-- The exponentiations of keys of other sizes, shared by the IFMA implementations. -/
+def restCall (c : Prog isa) : Prog isa := .call "vg_rsa_crt_ifma_rest" c
 
 /-- The vector code of the layout whose sizes the key has (one of them, by
 `anySizes`), with the layout `l2` for 2048-bit keys (`lay2048` or
 `lay2048z`, which have the same sizes). -/
-def ifmaAny (l2 : Lay) (wide : String → Lay → Prog isa := widePhase) : Prog isa :=
-  .seq (.block (sizes lay2048)) (.ite .e (seqs (ifma l2))
+def ifmaAny (l2 : Lay) (wide : String → Lay → Prog isa := widePhase)
+    (two : Lay → Prog isa := (seqs <| ifma ·)) : Prog isa :=
+  .seq (.block (sizes lay2048)) (.ite .e (two l2)
     (.seq (.block (sizes lay3072)) (.ite .e (wide "vg_rsa_crt_ifma_3072" lay3072) (wide "vg_rsa_crt_ifma_4096" lay4096))))
 
 /-- `main` with `R² mod n` from the key's precomputed values (`nSetupP`). -/
 def mainP (l2 : Lay) (mul : Nat → Nat → Nat → Prog isa)
-    (wide : String → Lay → Prog isa := widePhase) : Prog isa :=
+    (wide : String → Lay → Prog isa := widePhase) (two : Lay → Prog isa := (seqs <| ifma ·))
+    (rest : Prog isa → Prog isa := fun c => c) : Prog isa :=
   seqs (nSetupP mul ++ primesSetup ++ checksP ++
-    [.seq anySizes (.ite .e (seqs (preP mul ++ [ifmaAny l2 wide] ++ postP mul))
-      (seqs (qPhase mul (Crt.expLoop mul tabSelect) ++ pPhase mul (Crt.expLoop mul tabSelect))))] ++
+    [.seq anySizes (.ite .e (seqs (preP mul ++ [ifmaAny l2 wide two] ++ postP mul))
+      (rest (seqs (qPhase mul (Crt.expLoop mul tabSelect) ++ pPhase mul (Crt.expLoop mul tabSelect)))))] ++
     finish)
 
 /-- `vg_rsa_private_crt_ifma_precomputed` and
 `vg_rsa_private_crt_ifma512_precomputed`: `code` with `mainP`. -/
 def codeP (l2 : Lay) (mul : Nat → Nat → Nat → Prog isa)
-    (wide : String → Lay → Prog isa := widePhase) : Prog isa :=
+    (wide : String → Lay → Prog isa := widePhase) (two : Lay → Prog isa := (seqs <| ifma ·))
+    (rest : Prog isa → Prog isa := fun c => c) : Prog isa :=
   .seq (.block (Crt.entry ++ ([.mov .rdx (.mem (hdr sN)), .mov .rcx (.mem (hdr sK))] : List Instr) ++ invalid))
-    (.ite .ne fail (mainP l2 mul wide))
+    (.ite .ne fail (mainP l2 mul wide two rest))
 
 end VG.Impl.Rsa.X86_64.CrtIfma

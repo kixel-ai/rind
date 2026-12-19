@@ -73,14 +73,14 @@ def ctrCall (c : Ctr32) : Prog isa :=
 the arguments of `vg_aes_ctr32`. -/
 def subkeysPre : List Instr :=
   [.store (at_ .rcx 2064) .rbx, .store (at_ .rcx 2072) .rbp, .mov .rbx (.reg .rdx),
-   .mov .rbp (.reg .rcx), .mov32 .rax (.imm 0), .store (at_ .rcx cOff) .rax,
+   .mov .rbp (.reg .rcx), .alu32 .xor .rax (.reg .rax), .store (at_ .rcx cOff) .rax,
    .store (at_ .rcx (cOff + 8)) .rax, .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax] ++
   ctrArgs .rbp .rbx
 
 /-- The block at `rbx + src`, doubled (`VG.Spec.Cmac.dbl 16`), to `rbx + dst`. -/
 def dbl (src dst : Nat) : List Instr :=
   [.mov .rax (.mem (at_ .rbx src)), .bswap .rax, .mov .rdx (.mem (at_ .rbx (src + 8))), .bswap .rdx,
-   .mov .rcx (.reg .rax), .shift .shr .rcx 63, .mov32 .r8 (.imm 0), .alu .sub .r8 (.reg .rcx),
+   .mov .rcx (.reg .rax), .shift .shr .rcx 63, .alu32 .xor .r8 (.reg .r8), .alu .sub .r8 (.reg .rcx),
    .alu .and .r8 (.imm 0x87),
    .mov .rcx (.reg .rdx), .shift .shr .rcx 63, .alu .add .rax (.reg .rax), .alu .or .rax (.reg .rcx),
    .alu .add .rdx (.reg .rdx), .alu .xor .rdx (.reg .r8),
@@ -113,7 +113,7 @@ the state zeroed. -/
 def chainIn : List Instr :=
   [.mov .rax (.mem (at_ .r12 0)), .alu .xor .rax (.mem (at_ .r13 0)), .store (at_ .r15 cOff) .rax,
    .mov .rax (.mem (at_ .r12 8)), .alu .xor .rax (.mem (at_ .r13 8)), .store (at_ .r15 (cOff + 8)) .rax,
-   .mov32 .rax (.imm 0), .store (at_ .r12 0) .rax, .store (at_ .r12 8) .rax]
+   .alu32 .xor .rax (.reg .rax), .store (at_ .r12 0) .rax, .store (at_ .r12 8) .rax]
 
 /-- The arguments of `vg_aes_ctr32` for the block. -/
 def updArgs : List Instr := [.mov .rdi (.reg .rbx), .mov .rsi (.reg .rbp)] ++ ctrArgs .r15 .r12
@@ -142,12 +142,12 @@ def padByte : MemOp := { base := .r9, index := some .r10, disp := cOff }
 
 /-- The counter block zeroed; ZF is set if `last_len` is 0. -/
 def zero : List Instr :=
-  [.mov32 .rax (.imm 0), .store (at_ .r9 cOff) .rax, .store (at_ .r9 (cOff + 8)) .rax,
+  [.alu32 .xor .rax (.reg .rax), .store (at_ .r9 cOff) .rax, .store (at_ .r9 (cOff + 8)) .rax,
    .alu .test .r8 (.reg .r8)]
 
 /-- The `last_len` (1 to 15) bytes at `rcx` copied to the counter block. -/
 def copy : Prog isa :=
-  .seq (.block [.mov32 .r10 (.imm 0)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10)])
     (.loop (.block [.movzx8 .rax lastByte, .store8 padByte .rax, .alu .add .r10 (.imm 1),
       .alu .cmp .r10 (.reg .r8)]) .ne)
 
@@ -169,7 +169,7 @@ def finArgs : List Instr :=
   [.mov .rax (.mem (at_ .r9 cOff)), .alu .xor .rax (.mem (at_ .rdx 0)), .store (at_ .r9 cOff) .rax,
    .mov .rax (.mem (at_ .r9 (cOff + 8))), .alu .xor .rax (.mem (at_ .rdx 8)),
    .store (at_ .r9 (cOff + 8)) .rax,
-   .mov32 .rax (.imm 0), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
+   .alu32 .xor .rax (.reg .rax), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
    .mov .rcx (.reg .rdx), .mov .rdx (.reg .r9), .alu .add .rdx (.imm (BitVec.ofNat 32 cOff)),
    .mov32 .r8 (.imm 1)]
 

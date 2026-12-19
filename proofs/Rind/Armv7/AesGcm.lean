@@ -1,7 +1,7 @@
 module
 public import Rind.Slice
 public import Rind.Armv7.AesNohwCtr
-public import Rind.Armv7.GhashNohw
+public import Rind.Armv7.GhashFold
 public import Rind.Armv7.CtEqual
 public import Rind.Armv7.AesHw
 public import Rind.Armv7.GhashV8
@@ -15,7 +15,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 `mid/portable/aes_gcm.rs`'s `Portable`: aws-lc's bitsliced AES in 32-bit
 words, `Rind.Armv7.AesNohwCtr`'s counter mode, and its integer GHASH,
-`Rind.Armv7.GhashNohw`'s, composed by `Parts::tagged`. `tagged_spec` proves
+`Rind.Armv7.GhashFold`'s, composed by `Parts::tagged`. `tagged_spec` proves
 `tagged` for any `Parts` whose table hashes, whose `encrypt_block` is AES, whose
 `ctr` is GCTR, and whose `pass` is the trait's default; `Portable` is proven to
 be one, and so is any `Arm` whose block key encrypts and counts as AES and
@@ -839,9 +839,11 @@ theorem neon_new_ghashFor (h : Std.Array U8 16#usize) (token : low.arm.cpu.HaveN
       GhashFor (toPoly (blockBE h.val)) low.arm.ghash_armv4.NeonTable.Insts.RindMidAes_gcmGhash t ⦄ :=
   WP.spec_mono (neon_table_new_spec h token) fun t ht => neon_ghashFor _ t ht
 
-/-- `bsaes_blocks` picks no blocks or at least eight, and at most `n`. -/
+/-- bsaes takes at least one full batch or nothing. Only six- and
+seven-block tails stay with bsaes. -/
 theorem bsaes_blocks_spec (n : Usize) :
-    low.arm.vpaes_armv7.bsaes_blocks n ⦃ r => r.val ≤ n.val ∧ (r.val = 0 ∨ 8 ≤ r.val) ⦄ := by
+    low.arm.vpaes_armv7.bsaes_blocks n ⦃ r => r.val ≤ n.val ∧ (r.val = 0 ∨ 8 ≤ r.val) ∧
+      (r.val % 8 = 0 ∨ r.val % 8 = 6 ∨ r.val % 8 = 7) ⦄ := by
   unfold low.arm.vpaes_armv7.bsaes_blocks
   step as ⟨t, ht⟩
   split
@@ -874,7 +876,7 @@ theorem neon_ctr32_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low.arm.v
   unfold low.arm.vpaes_armv7.NeonKey.ctr32
   dsimp only
   apply WP.spec_bind (bsaes_blocks_spec _)
-  rintro m ⟨hmn, hm8⟩
+  rintro m ⟨hmn, hm8, -⟩
   rw [Slice.len_val] at hmn
   apply WP.spec_bind (core.slice.Slice.split_at_mut.spec blocks m hmn)
   rintro ⟨⟨bulk, rest⟩, back⟩ ⟨hbl, hrl, hbv, hrv, hback⟩

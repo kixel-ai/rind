@@ -42,6 +42,7 @@ core::arch::global_asm!(
 /// A GHASH key, twisted as the routines read it: the first entry of aws-lc's
 /// `u128 Htable[16]`. The routines only access this entry.
 #[repr(C, align(16))]
+#[derive(Clone)]
 pub(crate) struct NeonTable {
     val: [u64; 2],
     // A zero-sized CPU token leaves the assembly table at offset zero.
@@ -93,15 +94,6 @@ unsafe fn ghash_blocks(_: HaveNeon, xi: &mut [u8; 16], table: &NeonTable, input:
     // SAFETY: the caller guarantees nonempty input and the token enables the instructions.
     unsafe {
         asm_call!(unsafe extern "C" gcm_ghash_neon(xi, table, input.as_ptr().cast(), size_of_val(input)))
-    }
-}
-
-impl Clone for NeonTable {
-    fn clone(&self) -> Self {
-        Self {
-            val: self.val,
-            token: self.token,
-        }
     }
 }
 

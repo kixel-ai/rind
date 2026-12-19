@@ -133,6 +133,12 @@ def answer (hex : List (BitVec 8) → String)
         .ok (if x.val + y.val < 256 then some (byte (x.val + y.val)) else none)⟩
     encode (optional u8n) (core.option.Option.and_then f aBytes.head? y8)
   | "core.result.Result.ok" => encode (optional u8n) (core.result.Result.ok result)
+  | "core.result.Result.is_err" => encode flag (core.result.Result.is_err result)
+  | "alloc.vec.Vec.try_reserve_exact" =>
+    let n : Usize := if bit then ⟨BitVec.allOnes _⟩ else Slice.len b
+    let fits := fun (len extra : Nat) => decide (len + extra ≤ Usize.max / 2)
+    encode (fun (r, w) => pair (match r with | .Ok _ => "1" | .Err _ => "0") (bytes w.val))
+      (alloc.vec.Vec.try_reserve_exact fits Unit v n)
   | "core.result.Result.map" =>
     let f : core.ops.function.FnOnce U8 U8 U8 := ⟨fun y x => x + y⟩
     encode (renderResult u8n u8n) (core.result.Result.map f result y8)
@@ -141,12 +147,22 @@ def answer (hex : List (BitVec 8) → String)
     encode (optional u8n) (core.option.OptionShared0T.copied copy aBytes.head?)
   | "core.slice.Slice.split_first" => encode (optional split) (core.slice.Slice.split_first a)
   | "core.slice.Slice.split_last" => encode (optional split) (core.slice.Slice.split_last a)
+  | "core.option.Option.as_deref" =>
+    let value := if bit then some v else none
+    encode optionalBytes (core.option.Option.as_deref core.ops.deref.DerefVec value)
   | "core.option.Option.as_deref_mut" =>
     let value := if bit then some v else none
     encode (fun (view, put) => pair (optionalBytes view)
       (optional (fun (result : alloc.vec.Vec U8) => bytes result.val)
         (put (view.map changedSlice))))
       (core.option.Option.as_deref_mut core.ops.deref.DerefMutVec value)
+  | "Shared0Slice.Insts.CoreDefaultDefault.default" =>
+    encode (fun s => bytes s.val) (Shared0Slice.Insts.CoreDefaultDefault.default U8)
+  | "core.option.Option.unwrap_or_default_shared" =>
+    let default : core.default.Default (Slice U8) :=
+      ⟨Shared0Slice.Insts.CoreDefaultDefault.default U8⟩
+    let value := if bit then some a else none
+    encode (fun s => bytes s.val) (core.option.Option.unwrap_or_default_shared default value)
   | "Mut0Slice.Insts.CoreDefaultDefault.default" =>
     encode (fun s => bytes s.val) (Mut0Slice.Insts.CoreDefaultDefault.default U8)
   | "core.option.Option.unwrap_or_default" =>
@@ -192,7 +208,10 @@ def answer (hex : List (BitVec 8) → String)
     encode (fun u => number u.bv.toNat) (core.num.I16.wrapping_neg ⟨BitVec.ofNat 16 x⟩)
   | "core.num.I32.wrapping_neg" =>
     encode (fun u => number u.bv.toNat) (core.num.I32.wrapping_neg ⟨BitVec.ofNat 32 x⟩)
+  | "core.num.U8.wrapping_neg" => encode u8n (core.num.U8.wrapping_neg (byte x))
+  | "core.num.U32.wrapping_neg" => encode (fun u => number u.val) (core.num.U32.wrapping_neg x32)
   | "core.num.U64.wrapping_neg" => encode (fun u => number u.val) (core.num.U64.wrapping_neg x64)
+  | "core.num.Usize.wrapping_neg" => encode (fun u => number u.val) (core.num.Usize.wrapping_neg sx)
   | "core.num.I8.unsigned_abs" => encode u8n (core.num.I8.unsigned_abs ⟨BitVec.ofNat 8 x⟩)
   | "core.slice.Slice.as_chunks" => encode chunks (core.slice.Slice.as_chunks width a)
   | "core.slice.Slice.chunks" =>
@@ -231,6 +250,8 @@ def answer (hex : List (BitVec 8) → String)
   | "core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut" =>
     encode (fun (view, put) => pair (u8n view) (u8n (put (changed view))))
       (core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut (byte x))
+  | "BoxSlice.Insts.CoreConvertFromShared0Slice.from" =>
+    encode (fun s => bytes s.val) (BoxSlice.Insts.CoreConvertFromShared0Slice.from core.clone.CloneU8 a)
   | "core.slice.Slice.last" => encode (optional u8n) (core.slice.Slice.last a)
   | "Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr" =>
     encode (fun u => number u.val) (Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr x64 sy)
@@ -275,6 +296,8 @@ def answer (hex : List (BitVec 8) → String)
     encode u8n (core.convert.FromU8Bool.«from» bit)
   | "I32.Insts.CoreConvertFromU8.from" =>
     encode (fun u => toString u.val) (I32.Insts.CoreConvertFromU8.from y8)
+  | "I64.Insts.CoreConvertFromU32.from" =>
+    encode (fun u => toString u.val) (I64.Insts.CoreConvertFromU32.from y32)
   | "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from" =>
     encode (fun
       | .Ok u => u8n u
@@ -312,6 +335,13 @@ def answer (hex : List (BitVec 8) → String)
       let it ← Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
         (array 4#usize bBytes)
       drain core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next u8n 6 it)
+  | "core.iter.traits.iterator.Iterator.chain.default"
+  | "core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next" =>
+    encode id (do
+      let first ← iter.into_iter v
+      let it ← core.iter.traits.iterator.Iterator.chain.default iter.iteratorInst iter first (asVec b)
+      drain (core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next
+        iter.iteratorInst iter.iteratorInst) u8n (aBytes.length + bBytes.length + 2) it)
   | "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter" =>
     encode id (do
       let it ← SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter Unit v

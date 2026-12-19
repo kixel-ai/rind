@@ -651,7 +651,7 @@ impl<P: Params> DecapKey<P> {
         let rho: [u8; 32] = low::ct::into_public(rho.try_into().unwrap());
         let sigma = KpkeRandomness(sigma.try_into().unwrap());
 
-        #[cfg(rind_backend = "x86_64")]
+        #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
         if P::K == 3 && low::mlkem_keygen_interleaves() {
             return Self::kpke_keygen_interleaved(&rho, &sigma.0);
         }
@@ -664,7 +664,8 @@ impl<P: Params> DecapKey<P> {
         // 8. - 15.
         let mut s = Coeffs::<P::Vector, Normal>::zero();
         let mut e = Coeffs::<P::Vector, Normal>::zero();
-        sample_poly_cbd(P::ETA1, &sigma.0, 0, s.0.as_mut(), e.0.as_mut());
+        let mut none: [Poly; 0] = [];
+        sample_poly_cbd(P::ETA1, &sigma.0, 0, s.0.as_mut(), e.0.as_mut(), &mut none);
 
         // 16. ŝ <- NTT(s)
         let mut s_hat = s.ntt();
@@ -693,7 +694,7 @@ impl<P: Params> DecapKey<P> {
     /// ML-KEM-768 with matrix sampling and public-key hashing in the same
     /// batch of Keccak permutations, using the rows the previous batches
     /// have already encoded.
-    #[cfg(rind_backend = "x86_64")]
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     #[expect(
         clippy::indexing_slicing,
         clippy::unwrap_used,
@@ -709,15 +710,15 @@ impl<P: Params> DecapKey<P> {
         let mut noise = [[0; 128]; 2];
         sample_ntt::keygen_row_noise(rho, 0, sigma, &mut noise, &mut rows[0]);
 
-        // s_2, then e_0 to e_2, from nonces 2 to 5.
-        let polys = sample_poly_cbd_4x(2, sigma, 2, 4);
+        // s_0 and s_1 from the first row's spare lanes; s_2 and e_0 to e_2
+        // from nonces 2 to 5.
         let mut s = Coeffs::<P::Vector, Normal>::zero();
         let mut e = Coeffs::<P::Vector, Normal>::zero();
         let s_polys = s.0.as_mut();
         sample_cbd2(&noise[0], &mut s_polys[0]);
         sample_cbd2(&noise[1], &mut s_polys[1]);
-        s_polys[2] = polys[0];
-        e.0.as_mut().copy_from_slice(&polys[1..]);
+        let mut none: [Poly; 0] = [];
+        sample_poly_cbd(2, sigma, 2, &mut s_polys[2..3], e.0.as_mut(), &mut none);
         let mut s_hat = s.ntt();
         *t_hat_coeffs = e.ntt();
         let s_cache = s_hat.mul_cache();
@@ -781,7 +782,7 @@ impl<P: Params> DecapKey<P> {
         (encap, s_hat.to_bytes())
     }
 
-    #[cfg(rind_backend = "x86_64")]
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     #[expect(
         clippy::indexing_slicing,
         reason = "i < N, the length of each polynomial"
@@ -951,16 +952,19 @@ impl<P: Params> Decoded<P> {
         //  - only required for a_hat expansion
         // 4. - 8. rolled into self.transpose_a_hat.
 
-        // 9. - 12. y_i <- SamplePolyCBD_eta1(PRF(r, N))
+        // 9. - 17. y_i <- SamplePolyCBD_eta1(PRF(r, N)),
+        // e_1 <- SamplePolyCBD_eta2(PRF(r, N)), e_2 <- SamplePolyCBD_eta2(PRF(r, N))
         let mut y = Coeffs::<P::Vector, Normal>::zero();
-        let mut none: [Poly; 0] = [];
-        sample_poly_cbd(P::ETA1, &r.0, 0, y.0.as_mut(), &mut none);
-
-        // 13. - 16. e_1 <- SamplePolyCBD_eta2(PRF(r, N))
-        // 17. e_2 <- SamplePolyCBD_eta2(PRF(r, N))
         let mut e_1 = Coeffs::<P::Vector, Normal>::zero();
         let mut e_2 = [Poly::ZERO; 1];
-        sample_poly_cbd(ETA2, &r.0, P::K as u8, e_1.0.as_mut(), &mut e_2);
+        if P::ETA1 == ETA2 {
+            sample_poly_cbd(ETA2, &r.0, 0, y.0.as_mut(), e_1.0.as_mut(), &mut e_2);
+        } else {
+            let mut none: [Poly; 0] = [];
+            let mut none2: [Poly; 0] = [];
+            sample_poly_cbd(P::ETA1, &r.0, 0, y.0.as_mut(), &mut none, &mut none2);
+            sample_poly_cbd(ETA2, &r.0, P::K as u8, e_1.0.as_mut(), &mut e_2, &mut none);
+        }
 
         // 18. y^ <- NTT(y)
         let y_hat = y.ntt();
@@ -1610,7 +1614,11 @@ impl Coeffs<Poly, Normal> {
         reason = "i < 32, the message's length, and i * 8 + bit < N"
     )]
     fn from_message_bits(m: Message) -> Self {
-        let mut r = Self::zero();
+        // The loop overwrites every coefficient. A zero fill would compile
+        // to a call to the C library's `memset` on x86_64, outside the
+        // checked object; this fill is not one repeated byte, so it stays
+        // inline stores on every target.
+        let mut r = Self(Poly([Q_HALF; N]), PhantomData);
 
         for i in 0..32 {
             for bit in 0..8 {
@@ -1691,97 +1699,115 @@ impl<V: FixedArray<Poly>> Coeffs<V, Normal> {
 }
 
 /// `SamplePolyCBD_eta(PRF_eta(sigma, n))` into each polynomial of `a`, then
-/// of `b`, with `n` counting from `first`, four polynomials at a time.
+/// of `b`, then of `c`, with `n` counting from `first`, up to eight
+/// polynomials at a time.
 #[expect(
     clippy::arithmetic_side_effects,
-    reason = "a and b hold at most 2 * K + 1 <= 9 polynomials and first is 0 or K, so the counts and first + done stay below 18"
+    reason = "a, b, and c hold at most 2 * K + 1 <= 9 polynomials and first <= K (0, 2, or K), so the counts and first + done stay below 18"
 )]
 #[expect(
     clippy::indexing_slicing,
-    reason = "poly < a.len() picks a, and otherwise a.len() <= poly < a.len() + b.len()"
-)]
-fn sample_poly_cbd(eta: usize, sigma: &[u8; 32], first: u8, a: &mut [Poly], b: &mut [Poly]) {
-    let total = a.len() + b.len();
-    let mut done = 0;
-    while done < total {
-        let count = if total - done < 4 { total - done } else { 4 };
-        let polys = sample_poly_cbd_4x(eta, sigma, first + done as u8, count);
-        for t in 0..count {
-            let poly = done + t;
-            if poly < a.len() {
-                a[poly] = polys[t];
-            } else {
-                b[poly - a.len()] = polys[t];
-            }
-        }
-        done += count;
-    }
-}
-
-/// `SamplePolyCBD_eta(PRF_eta(sigma, n + t))` for each `t` below `count`,
-/// which is one to four, at once; the rest are zero.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "n <= 2 * K <= 8 and t < count <= 4, so n + t < 12"
-)]
-#[expect(
-    clippy::indexing_slicing,
-    reason = "t < count <= 4, each array's length, and sigma fills the first 32 bytes of each 33- or 40-byte input"
+    reason = "t < count <= 8, poly < a.len() picks a, poly < a.len() + b.len() picks b, and otherwise c"
 )]
 #[expect(
     clippy::unwrap_used,
     reason = "each arm's count is the length of the slices it takes, and each 272-byte sample holds 192"
 )]
-fn sample_poly_cbd_4x(eta: usize, sigma: &[u8; 32], n: u8, count: usize) -> [Poly; 4] {
-    let mut polys = [Poly::ZERO; 4];
-    match eta {
-        2 => {
-            let mut inputs = [[0; 40]; 4];
-            for t in 0..count {
-                inputs[t][..32].copy_from_slice(sigma);
-                inputs[t][32] = n + t as u8;
-                inputs[t][33] = sha3::SHAKE_PAD_BYTE;
-            }
+fn sample_poly_cbd(
+    eta: usize,
+    sigma: &[u8; 32],
+    first: u8,
+    a: &mut [Poly],
+    b: &mut [Poly],
+    c: &mut [Poly],
+) {
+    let total = a.len() + b.len() + c.len();
+    let mut done = 0;
+    while done < total {
+        let count = if total - done < 8 { total - done } else { 8 };
+        let n = first + done as u8;
+        match eta {
+            2 => {
+                let mut inputs = [[0; 40]; 8];
+                for t in 0..count {
+                    inputs[t][..32].copy_from_slice(sigma);
+                    inputs[t][32] = n + t as u8;
+                    inputs[t][33] = sha3::SHAKE_PAD_BYTE;
+                }
 
-            let mut samples = [[0; 128]; 4];
-            match count {
-                1 => sha3::shake256_batch::<1>(
-                    inputs[..1].try_into().unwrap(),
-                    (&mut samples[..1]).try_into().unwrap(),
-                ),
-                2 => sha3::shake256_batch::<2>(
-                    inputs[..2].try_into().unwrap(),
-                    (&mut samples[..2]).try_into().unwrap(),
-                ),
-                3 => sha3::shake256_batch::<3>(
-                    inputs[..3].try_into().unwrap(),
-                    (&mut samples[..3]).try_into().unwrap(),
-                ),
-                _ => sha3::shake256_batch(&inputs, &mut samples),
-            }
+                let mut samples = [[0; 128]; 8];
+                match count {
+                    1 => sha3::shake256_batch::<1>(
+                        inputs[..1].try_into().unwrap(),
+                        (&mut samples[..1]).try_into().unwrap(),
+                    ),
+                    2 => sha3::shake256_batch::<2>(
+                        inputs[..2].try_into().unwrap(),
+                        (&mut samples[..2]).try_into().unwrap(),
+                    ),
+                    3 => sha3::shake256_batch::<3>(
+                        inputs[..3].try_into().unwrap(),
+                        (&mut samples[..3]).try_into().unwrap(),
+                    ),
+                    4 => sha3::shake256_batch::<4>(
+                        inputs[..4].try_into().unwrap(),
+                        (&mut samples[..4]).try_into().unwrap(),
+                    ),
+                    5 => sha3::shake256_batch::<5>(
+                        inputs[..5].try_into().unwrap(),
+                        (&mut samples[..5]).try_into().unwrap(),
+                    ),
+                    6 => sha3::shake256_batch::<6>(
+                        inputs[..6].try_into().unwrap(),
+                        (&mut samples[..6]).try_into().unwrap(),
+                    ),
+                    7 => sha3::shake256_batch::<7>(
+                        inputs[..7].try_into().unwrap(),
+                        (&mut samples[..7]).try_into().unwrap(),
+                    ),
+                    _ => sha3::shake256_batch(&inputs, &mut samples),
+                }
 
-            for t in 0..count {
-                sample_cbd2(&samples[t], &mut polys[t]);
+                for t in 0..count {
+                    let poly = done + t;
+                    if poly < a.len() {
+                        sample_cbd2(&samples[t], &mut a[poly]);
+                    } else if poly < a.len() + b.len() {
+                        sample_cbd2(&samples[t], &mut b[poly - a.len()]);
+                    } else {
+                        sample_cbd2(&samples[t], &mut c[poly - a.len() - b.len()]);
+                    }
+                }
             }
+            3 => {
+                let mut inputs = [[0; 33]; 8];
+                for t in 0..count {
+                    inputs[t][..32].copy_from_slice(sigma);
+                    inputs[t][32] = n + t as u8;
+                }
+
+                // The 192 bytes each polynomial takes span two blocks.
+                let mut samples = [[0; 2 * sha3::SHAKE_256_R_BYTES]; 8];
+                sha3::Shake256x8::new(&inputs[..count]).squeeze(&mut samples);
+
+                for t in 0..count {
+                    let poly = done + t;
+                    if poly < a.len() {
+                        sample_cbd3(samples[t].first_chunk().unwrap(), &mut a[poly]);
+                    } else if poly < a.len() + b.len() {
+                        sample_cbd3(samples[t].first_chunk().unwrap(), &mut b[poly - a.len()]);
+                    } else {
+                        sample_cbd3(
+                            samples[t].first_chunk().unwrap(),
+                            &mut c[poly - a.len() - b.len()],
+                        );
+                    }
+                }
+            }
+            _ => unreachable!(),
         }
-        3 => {
-            let mut inputs = [[0; 33]; 4];
-            for t in 0..count {
-                inputs[t][..32].copy_from_slice(sigma);
-                inputs[t][32] = n + t as u8;
-            }
-
-            // The 192 bytes each polynomial takes span two blocks.
-            let mut samples = [[0; 2 * sha3::SHAKE_256_R_BYTES]; 8];
-            sha3::Shake256x8::new(&inputs[..count]).squeeze(&mut samples);
-
-            for t in 0..count {
-                sample_cbd3(samples[t].first_chunk().unwrap(), &mut polys[t]);
-            }
-        }
-        _ => unreachable!(),
+        done += count;
     }
-    polys
 }
 
 /// FIPS 203's SamplePolyCBD for η = 2 a byte at a time: adding a byte's even
@@ -1833,6 +1859,9 @@ const ETA2: usize = 2;
 const Q: i16 = 3329;
 const Q_HALF: i16 = (Q + 1) / 2;
 const N: usize = 256;
+
+#[cfg(all(test, rind_backend = "aarch64"))]
+mod test;
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -2131,16 +2160,22 @@ mod tests {
         }
     }
 
-    // Valgrind hides SHA3, so `admin/ctgrind` never reaches the Keccak
-    // kernels aarch64 runs with it; `admin/ct-qemu` traces them here instead,
-    // under qemu-aarch64's `max` CPU. Encapsulating a secret message takes
-    // the one-, two-, and four-way kernels, and decapsulation runs them on
-    // the secret key, for a ciphertext it accepts and one it rejects. The key
-    // is fixed between runs, so the public matrix is too. A second key then
-    // shares that public key but takes its implicit-rejection secret `z` from
-    // the seed, and decapsulates fixed ciphertexts, so only `z` varies. Every
-    // parameter set runs, for ML-KEM-512's two-block noise.
-    #[cfg(rind_backend = "aarch64")]
+    // What valgrind cannot run, for `admin/ct-qemu`: the Keccak kernels
+    // aarch64 runs with SHA3, which valgrind hides, under qemu-aarch64's
+    // `max` CPU, and the portable backend on loongarch64, which valgrind has
+    // no port for. Encapsulating a secret message takes the one-, two-, and
+    // four-way kernels, and decapsulation runs them on the secret key, for a
+    // ciphertext it accepts and one it rejects. Each key keeps one public
+    // key, so the public matrix is fixed between runs: the first is fixed
+    // whole, the second takes its implicit-rejection secret `z` from the
+    // seed, and the third, loaded from its encoding, also takes another
+    // key's secret vector but in the extreme run, so the ciphertext it
+    // decapsulates is accepted in one run and implicitly rejected in the
+    // other. Every parameter set runs, for ML-KEM-512's two-block noise. On
+    // aarch64, interleaved ML-KEM-768 key generation also runs traced with a
+    // fixed public `rho` and seed-dependent `sigma` so matrix rejection
+    // sampling traces identically while secret noise varies.
+    #[cfg(any(rind_backend = "aarch64", rind_backend = "portable"))]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_mlkem() {
@@ -2164,24 +2199,51 @@ mod tests {
             let mut c = c.0;
             c.as_mut()[0] ^= 1;
             ct_qemu::traced(|| dk.decaps(&Ciphertext(c.clone())));
+
+            let mut bytes = dk.as_bytes();
+            // Built in both runs, so each lays out the heap alike.
+            let other =
+                DecapKey::<P>::keygen_internal(&core::array::from_fn(|i| seed[i % seed.len()]));
+            if !ct_qemu::extreme() {
+                let dk_pke = P::K * 384;
+                bytes.as_mut()[..dk_pke].copy_from_slice(&other.as_bytes().as_ref()[..dk_pke]);
+            }
+            let (_, c) = dk.ek_pke.encaps_internal(Message([0xa5; 32]));
+            let dk = ct_qemu::traced(|| DecapKey::<P>::parse(&bytes).unwrap());
+            ct_qemu::traced(|| dk.decaps(&c));
         }
 
+        #[cfg(rind_backend = "aarch64")]
         assert!(std::arch::is_aarch64_feature_detected!("sha3"), "SHA3");
         let seed = ct_qemu::seed().to_le_bytes();
         check::<MlKem512>(&seed);
         check::<MlKem768>(&seed);
         check::<MlKem1024>(&seed);
 
+        // Interleaved ML-KEM-768 keygen on non-Apple aarch64 with SHA3:
+        // keep public `rho` fixed so matrix rejection sampling traces alike
+        // while secret `sigma` varies with the seed.
+        #[cfg(rind_backend = "aarch64")]
+        {
+            assert!(low::mlkem_keygen_interleaves());
+            let rho = [0x5a; 32];
+            let sigma = core::array::from_fn(|i| seed[i % seed.len()]);
+            ct_qemu::traced(|| DecapKey::<MlKem768>::kpke_keygen_interleaved(&rho, &sigma));
+        }
+
         // pyca/verified-garbage's ML-KEM-768 encapsulation, which runs with
         // SHA3, to a key pair's public key, with its hash, and to a parsed
         // one, without.
-        assert!(vg_encaps::<MlKem768>().is_some());
-        let dk = DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64]);
-        let m = || Message(core::array::from_fn(|i| seed[i % seed.len()]));
-        let ek = dk.encapsulation_key();
-        ct_qemu::traced(|| ek.encaps_internal(m()));
-        let ek = EncapKey::<MlKem768>::from_bytes(ek.as_bytes()).unwrap();
-        ct_qemu::traced(|| ek.encaps_internal(m()));
+        #[cfg(rind_backend = "aarch64")]
+        {
+            assert!(vg_encaps::<MlKem768>().is_some());
+            let dk = DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64]);
+            let m = || Message(core::array::from_fn(|i| seed[i % seed.len()]));
+            let ek = dk.encapsulation_key();
+            ct_qemu::traced(|| ek.encaps_internal(m()));
+            let ek = EncapKey::<MlKem768>::from_bytes(ek.as_bytes()).unwrap();
+            ct_qemu::traced(|| ek.encaps_internal(m()));
+        }
     }
 
     // Valgrind and BINSEC run no AVX-512, so neither reaches

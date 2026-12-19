@@ -46,11 +46,19 @@ impl core::fmt::Display for Test {
 /// Reads every test of the vector file at `path` under `thirdparty/vectors`,
 /// in BoringSSL's `FileTest` format.
 pub(crate) fn tests(path: &str) -> Vec<Test> {
+    use std::io::Read;
+
     let full = format!(
-        "{}/../thirdparty/vectors/{path}",
+        "{}/../thirdparty/vectors/{path}.zst",
         env!("CARGO_MANIFEST_DIR")
     );
-    let text = std::fs::read_to_string(&full).unwrap_or_else(|_| panic!("cannot open {full}"));
+    let file = std::fs::File::open(&full).unwrap_or_else(|e| panic!("cannot open {full}: {e}"));
+    let mut decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
+        .unwrap_or_else(|e| panic!("cannot decode {full}: {e}"));
+    let mut text = String::new();
+    decoder
+        .read_to_string(&mut text)
+        .unwrap_or_else(|e| panic!("cannot read {full}: {e}"));
 
     let mut tests = Vec::new();
     let mut instructions = Vec::new();

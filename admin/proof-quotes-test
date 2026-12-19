@@ -11,6 +11,11 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECK = runpy.run_path(str(ROOT / "admin/proof-quotes"))
 MODULE = Path("proofs/Rind/X86_64/ValeAesGcm.lean")
 WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
+FIAT = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
+FIAT384 = Path("proofs/Rind/Armv7/Nist/P384/Fiat.lean")
+FIAT521 = Path("proofs/Rind/Armv7/Nist/P521/Fiat.lean")
+FIAT_P448 = Path("proofs/Rind/X86_64/Curve448Fiat.lean")
+FIAT_SRC = Path("rind/src/low/generic/fiat")
 
 
 class QuoteTests(unittest.TestCase):
@@ -43,6 +48,69 @@ class QuoteTests(unittest.TestCase):
         self.replace(MODULE, "procedure Compute_iv_stdcall(", "procedure Changed(")
         with self.assertRaisesRegex(ValueError, "counter_block_spec: quote differs"):
             self.check(self.symbols)
+
+    def test_fiat_contracts(self):
+        for file in (
+            FIAT,
+            FIAT384,
+            FIAT521,
+            FIAT_P448,
+            Path("admin/import-fiat"),
+            *(FIAT_SRC / f"{filename}.rs" for _, filename, _, _ in CHECK["FIAT_SOLINAS"].values()),
+            *(FIAT_SRC / f"{curve}_32.rs" for curve in CHECK["FIAT_OPS"]),
+        ):
+            (self.root / file).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / file).write_bytes((ROOT / file).read_bytes())
+        check = CHECK["check_fiat"]
+        check()
+        for file, before, after, error in (
+            (FIAT, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
+            (FIAT, "0x0 ~> 0xffffffff", "0x0 ~> 0xfffffffe", "quote differs"),
+            (FIAT, "fiat_p256_add z x y", "fiat_p256_sub z x y", "Lean wrapper"),
+            (FIAT, "add_correct", "sub_correct", "missing citation"),
+            (FIAT, "one_correct", "set_one_correct", "missing citation"),
+            (FIAT384, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
+            (FIAT521, "0x0 ~> 0x18000000", "0x0 ~> 0x30000000", "quote differs"),
+            (FIAT521, "0x0 ~> 0x10000000", "0x0 ~> 0x8000000", "quote differs"),
+            (FIAT521, "fiat_p521_carry_mul z x y", "fiat_p521_add z x y", "Lean wrapper"),
+            (FIAT521, "carry_square_correct", "carry_correct", "missing citation"),
+            (FIAT384, "fiat_p384_scalar_set_one z", "fiat_p384_set_one z", "Lean wrapper"),
+        ):
+            with self.subTest(file=file, before=before):
+                self.replace(file, before, after)
+                with self.assertRaisesRegex(ValueError, error):
+                    check()
+                (self.root / file).write_bytes((ROOT / file).read_bytes())
+        for before, after, error in (
+            ("eval out1 mod m = (eval arg1 + eval arg2) mod m", "eval out1 mod m = (eval arg1 - eval arg2) mod m", "quote differs"),
+            ("fiat_p448_add z x y", "fiat_p448_sub z x y", "Lean wrapper"),
+            ("carry_correct", "mul_correct", "missing citation"),
+        ):
+            with self.subTest(before=before):
+                self.replace(FIAT_P448, before, after)
+                with self.assertRaisesRegex(ValueError, error):
+                    check()
+                (self.root / FIAT_P448).write_bytes((ROOT / FIAT_P448).read_bytes())
+
+    def test_fiat_import(self):
+        importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
+        check = importer["check_proofs"]
+        source = FIAT_SRC / "p256_32.rs"
+        (self.root / FIAT_SRC).mkdir(parents=True)
+        with patch.dict(check.__globals__, {"OUT": self.root / FIAT_SRC}):
+            for name in importer["PROVEN_SOURCES"]:
+                file = FIAT_SRC / f"{name}.rs"
+                (self.root / file).write_bytes((ROOT / file).read_bytes())
+            check()
+            self.replace(source, "wrapping_add(wrapping_add(", "wrapping_sub(wrapping_add(")
+            with self.assertRaisesRegex(SystemExit, "does not recover"):
+                check()
+            (self.root / source).write_bytes((ROOT / source).read_bytes())
+            # Undo still recovers the original attribute, but a fresh import
+            # catches the missing lint change.
+            self.replace(source, "#[allow(dead_code)]", "#[allow(unused)]")
+            with self.assertRaisesRegex(SystemExit, "differs from the importer's output"):
+                check()
 
     def test_quote_of_another_procedure_in_same_file(self):
         vale = CHECK["VALE"]

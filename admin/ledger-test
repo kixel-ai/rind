@@ -2,17 +2,21 @@
 """Check the ledger's scanner, rejected proofs, and published documentation.
 
 The comparison over every Lean file takes seconds, so `just check` runs
-StripTests only when admin/ledger or this file changes, or on everything.
+StripTests only when the scanner, admin/ledger or this file changes, or on everything.
 """
 
 from itertools import product
 from pathlib import Path
 import re
 import runpy
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from lean_source import INTERPOLATED
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER = runpy.run_path(str(ROOT / "admin/ledger"))
@@ -27,8 +31,11 @@ RAW = re.compile(r'r(#*)"')
 
 
 def reference(src):
-    """`strip` one character at a time, as it was before it was fast."""
+    """Scan one character at a time, independently of the fast span matches."""
     out = []
+    # Each open brace either resumes an interpolated literal or belongs to a term.
+    braces = []
+    since_quote = 0
     i = 0
     n = len(src)
     while i < n:
@@ -63,13 +70,27 @@ def reference(src):
         elif src[i] == "'" and CHAR.match(src, i) and not (out and (out[-1][-1].isalnum() or out[-1][-1] in "_'")):
             i = CHAR.match(src, i).end()
             out.append(" ")
-        elif src[i] == '"':
+        elif src[i] == '"' or (src[i] == "}" and braces and braces[-1]):
+            if src[i] == "}":
+                braces.pop()
+                out.append("}")
+                interpolate = True
+            else:
+                interpolate = INTERPOLATED.search("".join(out[since_quote:])) is not None
             i += 1
-            while i < n and src[i] != '"':
+            while i < n and src[i] != '"' and not (interpolate and src[i] == "{"):
                 i += 2 if src[i] == "\\" else 1
-            i += 1
             out.append('""')
+            since_quote = len(out)
+            if i < n and src[i] == "{":
+                braces.append(True)
+                out.append("{")
+            i += 1
         else:
+            if braces and src[i] == "{":
+                braces.append(False)
+            elif braces and src[i] == "}":
+                braces.pop()
             out.append(src[i])
             i += 1
     return "".join(out)
@@ -99,6 +120,14 @@ CASES = [
     ('a "b', 'a ""'),
     ('a "b\\', 'a ""'),
     ('a "', 'a ""'),
+    # Interpolation exposes the terms, including nested ones, but no literal text.
+    ('s!"a {x} b {y}"', 's!""{x}""{y}""'),
+    (r's!"\{sorry {s!"{"/-"}"}"', 's!""{s!""{""}""}""'),
+    ('m! /- " -/ "{ { x := "}" } /- } -/ }"', 'm!   ""{ { x := "" }   }""'),
+    ('f!"{\'}\'} {r#"}""#}"', 'f!""{ }""{ }""'),
+    ('throwError "{x}"', 'throwError ""{x}""'),
+    ('xs! "{sorry}"', 'xs! ""'),
+    ('"ordinary {sorry}"', '""'),
     # Raw strings.
     (r'a r"b\" c', "a   c"),
     ('a r#"b"c"# d', "a   d"),
@@ -109,6 +138,9 @@ CASES = [
     ('for"a"', 'for""'),
     ('h\'r"a"', 'h\'r""'),
     ('x.r#"a"#', 'x.r#""#'),
+    (r'«a».r"x\"" sorry', '«61».r"" sorry'),
+    (r'a.«b».«c».r"x\"" sorry', 'a.«62».«63».r"" sorry'),
+    (r'(x).r"x\"" sorry', '(x).r"" sorry'),
     # Character literals.
     ("a '\"' b", "a   b"),
     (r"a '\'' b", "a   b"),
@@ -160,7 +192,7 @@ class StripTests(unittest.TestCase):
 
     def test_every_lean_file(self):
         lean_files = LEDGER["lean_files"]
-        with patch.dict(lean_files.__globals__, {"strip": lambda src: src}):
+        with patch.dict(lean_files.__globals__, {"strip": lambda src, **kw: src}):
             sources = lean_files()
         self.assertTrue(sources)
         for file, src in sources:
@@ -169,16 +201,98 @@ class StripTests(unittest.TestCase):
 
 
 class RenderTests(unittest.TestCase):
+    def test_audit_scope(self):
+        # The scope report counts Lean declarations with the ledger's scanner.
+        scratch = ROOT / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        subprocess.run(["git", "init", "-q", root], check=True)
+        (root / "admin").mkdir()
+        for tool in ("ledger", "audit-scope", "lean_source.py", "lean_axioms.py", "lean_foundations.py"):
+            shutil.copy(ROOT / "admin" / tool, root / "admin")
+        for name, source in {
+            "thirdparty/s2n-bignum/RIND.md": "",
+            "rind/build.rs": "fn main() {}\n",
+            "rind/src/high/argon2.rs": "// Phase 2\n",
+            "proofs/Test.lean": "/- sorry -/\naxiom exampleFact : True\n",
+            LEDGER["X86_OBSERVER"]: "def observe := true\n",
+            "proofs/Rind/X86_64/Kraken/Compare.lean": "theorem ok : True := trivial\n",
+        }.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source)
+        subprocess.run(["git", "add", "."], cwd=root, check=True)
+        command = [sys.executable, root / "admin/audit-scope"]
+        table = subprocess.check_output([*command, "table"], text=True)
+        self.assertIn("Lean `axiom` declarations: 1 in 1 files. `sorry`: 0.", table)
+        files = subprocess.check_output([*command, "files", "1"], text=True)
+        self.assertRegex(files, r"Lean TCB: hand models[^\n]+Foundations/Isa/Observer\.lean")
+        self.assertRegex(files, r"Lean: proofs[^\n]+Kraken/Compare\.lean")
+        files = subprocess.check_output([*command, "files", "2"], text=True)
+        self.assertRegex(files, r"^2\t[^\t]+\t1\thand\trind/src/high/argon2\.rs\n$")
+
+    def test_vendored_proof(self):
+        # Exercise Git discovery too: dropping the dependency from the scan
+        # must fail this test even if the scanner still rejects both tokens.
+        scratch = ROOT / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        subprocess.run(["git", "init", "-q", root], check=True)
+        path = root / "proofs/verified-garbage/VerifiedGarbage/Proof/Planted.lean"
+        path.parent.mkdir(parents=True)
+        render = LEDGER["render"]
+        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], ABI={}, DALEK={}, tcb_allowlist=lambda: [],
+                                     QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch("subprocess.check_output", return_value=""))
+        for source, error in [("axiom extra : True", "axioms in a file no group"),
+                              ("theorem extra : True := by sorry", "sorry in")]:
+            with self.subTest(source=source):
+                path.write_text(source + "\n")
+                with self.assertRaisesRegex(SystemExit, error + ".*" + re.escape(path.relative_to(root).as_posix())):
+                    render()
+
     def test_unlisted_axiom(self):
         # An empty ledger needs no upstream statements or checked hand models.
         render = LEDGER["render"]
         prefix = '/- /- axiom -/ sorry -/\ndef «axiom» := r#"-- native_decide"#\n'
         text = LEDGER["strip"](prefix + "axiom /- why -/ extra : True")
         files = [("proofs/Rind/Unexpected.lean", text)]
-        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[],
-                                    OWN=set(), QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
+                                    DALEK={}, QUOTED={}, hand_models=lambda: {}))
         self.enterContext(patch("subprocess.check_output", return_value=""))
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
+            render()
+
+    def test_vg_leakage_axiom(self):
+        render = LEDGER["render"]
+        files = [("proofs/Rind/X86_64/VgAesCtr.lean", "axiom wrapper : True"),
+                 ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
+        groups = [g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")]
+        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=groups, tcb_allowlist=lambda: [],
+                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch("subprocess.check_output", return_value=""))
+        with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
+            render()
+
+    def test_per_routine_abi_axiom(self):
+        render = LEDGER["render"]
+        files = [(f"proofs/Rind/{file}", f"axiom {name} : True") for file, name in LEDGER["ABI"].items()]
+        files.append((files[0][0], "axiom extra : True"))
+        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=[], tcb_allowlist=lambda: [],
+                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch("subprocess.check_output", return_value=""))
+        with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*Abi.lean"):
+            render()
+
+    def test_extra_dalek_axiom_in_a_known_contract(self):
+        render = LEDGER["render"]
+        files = [(f"proofs/curve25519-dalek/ForHumans/Specs/External/{crate}/Contract.lean",
+                  f"axiom {name} : True") for crate, (name, _) in LEDGER["DALEK"].items()]
+        files.append((files[0][0], "axiom extra : True"))
+        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, ABI={}, GROUPS=[], tcb_allowlist=lambda: [],
+                                    QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch("subprocess.check_output", return_value=""))
+        with self.assertRaisesRegex(SystemExit, "axioms in a file no group.*curve25519-dalek"):
             render()
 
     def test_published_ledger(self):
@@ -190,17 +304,29 @@ class RenderTests(unittest.TestCase):
         self.enterContext(patch.dict(main.__globals__, PAGE=page, AUDIT=audit, render=lambda: "current"))
         self.enterContext(patch.object(sys, "argv", ["ledger", "check"]))
         self.enterContext(patch("subprocess.run"))  # admin/prove quotes has its own suite.
-        text = f'{LEDGER["HEADING"]}\n{LEDGER["BEGIN"]}\ncurrent\n{LEDGER["END"]}\n'
+        text = f'## TCB & Axiom Ledger\n{LEDGER["BEGIN"]}\ncurrent\n{LEDGER["END"]}\n'
+        headings = ["## Trust base", "## curve25519-dalek's proofs"]
+        text = "\n".join([*headings, text])
         page.write_text(text)
         audit.write_text(f'[ledger]({LEDGER["LINK"]})')
         main()
+        for heading in headings:
+            with self.subTest(heading=heading), self.assertRaisesRegex(SystemExit, "lacks the heading"):
+                page.write_text(text.replace(heading, heading + " renamed"))
+                main()
         page.write_text(text.replace("current", "stale"))
         with self.assertRaisesRegex(SystemExit, "Ledger is stale"):
             main()
         page.write_text(text)
         audit.write_text("[ledger](proofs/README.md)")
-        with self.assertRaisesRegex(SystemExit, r"AUDIT\.md does not link"):
+        with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
             main()
+
+    def test_stale_non_trivial_hand_model_fails(self):
+        check = LEDGER["check_non_trivial_hand_models"]
+        check()
+        with self.assertRaisesRegex(SystemExit, "hand-model\\(s\\) that do not exist"):
+            check(models={"proofs/Rind/RetiredModel.lean"})
 
     def test_rejects_unproven_steps(self):
         render = LEDGER["render"]
@@ -218,6 +344,127 @@ class RenderTests(unittest.TestCase):
                 with patch.dict(render.__globals__, {"lean_files": lambda: [("proofs/Rind/Unexpected.lean", text)]}):
                     with self.assertRaisesRegex(SystemExit, rf"{error} proofs/Rind/Unexpected\.lean"):
                         render()
+
+
+class TcbTests(unittest.TestCase):
+    """The compiled-code trust scan: every override pinned, nothing banned."""
+
+    def check(self, src, allow=(), file="proofs/Rind/Unexpected.lean"):
+        LEDGER["tcb_check"]([(file, LEDGER["strip"](src, elab=True))], list(allow))
+
+    def rejects(self, src, pattern, **kw):
+        with self.assertRaisesRegex(SystemExit, pattern):
+            self.check(src, **kw)
+
+    def test_unpinned_overrides(self):
+        for src, kind, name in [
+            ("@[implemented_by g] def f := 1", "implemented_by", "f"),
+            ("@[inline, implemented_by g] def f := 1", "implemented_by", "f"),
+            ("namespace N\n@[«implemented_by» g] private def f := 1\nend N", "implemented_by", "N.f"),
+            ("def f := 1\nattribute [implemented_by g] f", "implemented_by", "f"),
+            ("@[extern \"c\"] opaque f : Nat", "extern", "f"),
+            ("@[csimp] theorem f : @a = @b := rfl", "csimp", "f"),
+            ("@[export rind_f] def f := 1", "export", "f"),
+            ("initialize r : IO.Ref Nat ← IO.mkRef 0", "init", "r"),
+            ("builtin_initialize r : IO.Ref Nat ← IO.mkRef 0", "builtin_init", "r"),
+            ("register_option flag : Bool := { defValue := true }", "init", "flag"),
+            ("meta partial def f : Nat := f", "partial", "f"),
+            ("set_option pp.all true in partial def f : Nat := f", "partial", "f"),
+            ("set_option pp.all true in unsafe def f : Nat := 1", "unsafe", "f"),
+            ("unsafe def f : Nat := 1", "unsafe", "f"),
+            ("def f : Nat := unsafe g", "unsafe", "f"),
+        ]:
+            with self.subTest(src=src):
+                self.rejects(src, rf"does not pin: {kind} {re.escape(name)} in proofs/Rind/Unexpected\.lean")
+
+    def test_source_owners(self):
+        file = "proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X.lean"
+        src = """namespace VG
+namespace Lit
+public meta section
+mutual
+partial def visit := visit
+end
+end
+partial def betaAll := betaAll
+theorem previous : True := trivial
+elab "materialize_table " id:ident : command => unsafe go
+elab_rules : term
+  | `(keep_for% $x) => unsafe go
+end Lit
+end VG"""
+        pins = [(kind, file, "VG.Lit." + name, None) for kind, name in [
+            ("partial", "visit"), ("partial", "betaAll"),
+            ("unsafe", "elab.materialize_table"), ("unsafe", "elab.keep_for%"),
+        ]]
+        self.check(src, pins, file)
+        self.rejects(src.replace("materialize_table", "swap"), "unsafe VG.Lit.elab.swap", allow=pins, file=file)
+        self.rejects(src.replace("betaAll", "swap"), "partial VG.Lit.swap", allow=pins, file=file)
+
+    def test_observer_option_after_interpolation(self):
+        src = (
+            'def commentStart (doc : Bool) := s!"{if doc then "/--" else "/-"} "\n'
+            'set_option debug.skipKernelTC true\n'
+        )
+        self.rejects(src, "skip the kernel", file=LEDGER["X86_OBSERVER"])
+
+    def test_observer_interpolation_terms(self):
+        file = LEDGER["X86_OBSERVER"]
+        self.check('def msg := s!"debug.skipKernelTC {"Lean.trustCompiler"}"', file=file)
+        self.rejects('def msg := s!"{Lean.debug.skipKernelTC.name}"', "skip the kernel", file=file)
+
+    def test_banned(self):
+        self.rejects("set_option debug.skipKernelTC true", "skip the kernel", file=LEDGER["X86_OBSERVER"])
+        for src in [
+            "def helper.«_unsafe_rec» : Nat := 0",
+            "theorem t : True := Lean.trustCompiler",
+            "theorem t : True := _root_.Lean.trustCompiler",
+            "set_option debug.skipKernelTC true in\ntheorem t : True := trivial",
+            "run_meta withOptions (Lean.debug.skipKernelTC.set · true) do pure ()",
+            (ROOT / "proofs/KernelReplayFixture.lean").read_text(),
+        ]:
+            with self.subTest(src=src):
+                self.rejects(src, "trust its compiler or skip the kernel")
+
+    def test_comments_and_strings_hold_nothing(self):
+        self.check('/- @[implemented_by g] partial def -/ def f := "unsafe Lean.trustCompiler" -- @[csimp]')
+
+    def test_pinned_and_stale(self):
+        file = "proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X.lean"
+        pin = [("implemented_by", file, "f", None)]
+        self.check("@[implemented_by g] def f := 1", pin, file=file)
+        self.rejects("def f := 1", r"pins what no file holds: implemented_by f", allow=pin, file=file)
+
+    def test_fixture_and_other_trees_excluded(self):
+        self.check("set_option debug.skipKernelTC true", file="proofs/KernelReplayFixture.lean")
+        self.check("@[implemented_by g] def f := 1", file="proofs/hol-light/X.lean")
+
+    def test_allowlist_rules(self):
+        scratch = ROOT / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        for line, error in [
+            ("source partial proofs/Rind/A.lean f", "only VG proof helpers"),
+            ("compiled unsafe proofs/verified-garbage/Cosim/A.lean f", "only VG proof helpers"),
+            ("compiled init proofs/verified-garbage/VerifiedGarbage/Proof/A.lean f", "only VG proof helpers"),
+            ("implemented_by proofs/Rind/A.lean f", "needs the kernel-checked theorem"),
+            ("implemented_by proofs/verified-garbage/VerifiedGarbage/TCB/A.lean f", "needs the kernel-checked theorem"),
+            ("init proofs/Rind/A.lean f", "only proof metadata"),
+            ("unsafe proofs/Rind/A.lean f", "permits no unsafe"),
+            ("extern proofs/Rind/A.lean f", "want <implemented_by"),
+            ("csimp proofs/Rind/A.lean f t", "only an implemented_by"),
+            ("partial thirdparty/A.lean f", "is outside"),
+        ]:
+            with self.subTest(line=line):
+                (root / "allow").write_text(line + "\n")
+                with self.assertRaisesRegex(SystemExit, error):
+                    LEDGER["tcb_allowlist"](root / "allow")
+        witness = "proofs/Rind/HypothesisWitness.lean"
+        (root / "allow").write_text(f"init {witness} rind.witness.checked\n")
+        self.assertEqual(LEDGER["tcb_allowlist"](root / "allow"), [("init", witness, "rind.witness.checked", None)])
+
+    def test_published_allowlist_matches_sources(self):
+        LEDGER["tcb_check"](LEDGER["lean_files"](), LEDGER["tcb_allowlist"]())
 
 
 if __name__ == "__main__":

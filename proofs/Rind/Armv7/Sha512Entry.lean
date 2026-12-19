@@ -30,7 +30,7 @@ The NEON frame occupies 64 bytes below SP, the integer frame 752 bytes.
 The state is 8-byte aligned, AAPCS aligns SP to 4 bytes, and `.align 5`
 aligns K512 to 32 bytes. The return address comes from an A32 or T32 call.
 A nonempty input contains at least one whole block, and the slice length
-fits in 32 bits from `RunsSha512`'s bound on `Usize.max`.
+fits in 32 bits, a bound the caller supplies for each slice.
 `SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_SAFE` also proves that the integer
 routine's trace depends only on public values.
 The NEON routine's trace is unproven.
@@ -67,10 +67,10 @@ theorem sha512_block_data_order_nohw_spec
   intro r hr
   exact hr (s2n.sha512.length_hashBlocks _ _ (by simp) _)
 
-/-- The entry checks succeed, the CPU feature check returns, and lengths fit ARMv7 words. -/
+/-- The entry checks succeed and the CPU feature check returns. -/
 def RunsSha512 : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
-    (∃ o, low.arm.cpu.HaveNeon.check = ok o) ∧ Usize.max < 2 ^ 32
+    ∃ o, low.arm.cpu.HaveNeon.check = ok o
 
 @[step]
 theorem sha512_new_secret_spec (h : RunsSha512) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
@@ -78,9 +78,7 @@ theorem sha512_new_secret_spec (h : RunsSha512) : low.entry.Entry.new_secret ⦃
   simp [he]
 
 /-- The entry guard is held, as `ct_equal` checks. -/
-theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () := by
-  obtain ⟨-, held, -, -⟩ := h
-  exact held
+theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () := h.2.1
 
 @[step]
 theorem assert_held_spec (h : RunsSha512) : low.entry.Entry.assert_held ⦃ _ => True ⦄ := by
@@ -89,13 +87,10 @@ theorem assert_held_spec (h : RunsSha512) : low.entry.Entry.assert_held ⦃ _ =>
 /-- The dispatch compresses whole blocks on either CPU tier and returns the state for none. -/
 @[step]
 theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#usize)
-    (blocks : Slice U8) (hm : blocks.length % 128 = 0) :
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0) (hlen : blocks.length < 2 ^ 32) :
     low.arm.sha_armv4.sha512_compress_blocks state blocks ⦃ r =>
       r.val = compress state.val blocks.val ⦄ := by
-  obtain ⟨-, -, ⟨o, ho⟩, hword⟩ := h
-  have hlen : blocks.length < 2 ^ 32 := by
-    have h : blocks.len.val = blocks.length := by simp [Slice.len, Slice.length]
-    scalar_tac
+  obtain ⟨-, -, o, ho⟩ := h
   have done (r : Std.Array U64 8#usize)
       (hr : r.val.map (·.bv) = s2n.sha512.hashBlocks
         (fun i => (blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv))

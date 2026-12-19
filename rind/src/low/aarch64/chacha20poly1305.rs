@@ -17,25 +17,23 @@
 //! branches and memory addresses whatever the key, nonce, and data, but for
 //! whether open authenticated, which its contract lets it reveal. Those proofs
 //! are over its models of the instructions, which `admin/prove vg` cosimulates.
-//! `proofs/Rind/Aarch64/VgChaCha20Poly1305.lean` takes those theorems as
-//! axioms about `seal_sve2`, `open_sve2`, `seal_neon`, and `open_neon` and
-//! proves `seal` and `open` from them wherever those routines run. rind
+//! `proofs/Rind/Aarch64/ChaCha20Poly1305Audit.lean` supplies the checked
+//! SVE2 and NEON executions to the wrapper proofs using `aapcs64_call`. rind
 //! proves in Lean, over the same models with the instructions it adds, that
 //! its copy of aws-lc's meets RFC 8439
 //! (`proofs/Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 //! `ChaCha20Poly1305Open.lean`) and runs in constant time
 //! (`ChaCha20Poly1305Asm.lean`);
-//! `proofs/Rind/Aarch64/ChaCha20Poly1305.lean` takes the first as axioms
-//! about `seal_aws_lc` and `open_aws_lc` and proves `seal` and `open` from
-//! them at the other lengths. rind tests every path against RFC 8439,
+//! `proofs/Rind/Aarch64/ChaCha20Poly1305.lean` applies the same ABI rule
+//! to `seal_aws_lc` and `open_aws_lc` at the other lengths.
+//! rind tests every path against RFC 8439,
 //! Wycheproof, aws-lc-rs, and separate ChaCha20 and Poly1305 passes.
 //!
 //! VG's routines zero their stack scratch before returning, which AGENTS.md
 //! allows an imported proven routine: VG defines each routine with that
 //! wipe, offers none without it, and its proofs are of the instructions as
-//! emitted. The NEON routines run at the lengths where they outrun aws-lc's
-//! code with that cost included; the SVE2 ones at every length, as aws-lc's
-//! leads there are within 3% at scattered lengths.
+//! emitted. The NEON cutoffs include that cost. The SVE2 routines run
+//! at every length, as aws-lc's leads there are within 3% at scattered lengths.
 
 use super::cpu::HaveSve2;
 use super::vg::vg_chacha20_poly1305_open_neon::vg_chacha20_poly1305_open_neon;
@@ -79,28 +77,25 @@ pub(crate) fn open(
     }
 }
 
-// The message lengths at which CPUs without SVE2 run VG's NEON routines,
-// where they took less time than aws-lc's on both an Apple M5 Pro and a
-// Neoverse N2. Each code's cost steps at 64-byte blocks, and the two step at
-// different blocks, so aws-lc's stays faster at some lengths past VG's first
-// win: sealing up to 576 bytes and from 769 to 896, by up to 1.38x, and
-// opening up to 128 bytes and from 257 to 448, by up to 1.14x. At three more
-// ranges the M5 Pro measured VG's faster but the N2 level or slower, so
-// aws-lc's runs there too: sealing from 1025 to 1216 bytes (1.005-1.011x on
-// the N2), and opening from 577 to 640 (1.02-1.04x) and from 832 to 960
-// (1.007-1.13x). Where they run, VG's took 0.61 to 0.99 of aws-lc's time on
-// both chips.
+// The two implementations step at different 64-byte blocks. On Apple
+// M5 Pro and Neoverse N2, aws-lc led by up to 38% sealing at 769..=896
+// and by up to 14% opening at 257..=448. At 1025..=1216 the N2's seal
+// advantage was only 0.5–1.1%, so keep VG throughout the second range.
+// Keep the open gaps at 577..=640 and 832..=960: VG won on M5 Pro but
+// lost by up to 4% and 13% respectively on N2.
 
 /// Whether a seal of `len` bytes runs VG's NEON routine.
 fn seal_runs_vg(len: usize) -> bool {
-    matches!(len, 577..=768 | 897..=1024 | 1217..)
+    matches!(len, 577..=768 | 897..)
 }
 
 /// Whether an open of `len` bytes runs VG's NEON routine. Never in a
 /// ctgrind build: VG's open branches on whether the tag matched, which its
 /// contract allows and valgrind cannot tell from a leak, so ctgrind checks
-/// aws-lc's open at every length and `ct_qemu_chacha20poly1305` VG's, as
-/// valgrind hides SVE2 and AVX-512 IFMA and so VG's other opens.
+/// aws-lc's open at every length, `ct_qemu_chacha20poly1305` VG's NEON one,
+/// and `test::binsec::ct_binsec_chacha20_poly1305_vg` the Rust around its
+/// SVE2 one, whose leakage VG proves, as valgrind hides SVE2 and AVX-512
+/// IFMA and so VG's other opens.
 fn open_runs_vg(len: usize) -> bool {
     !cfg!(feature = "__ctgrind") && matches!(len, 129..=256 | 449..=576 | 641..=831 | 961..)
 }
@@ -309,8 +304,8 @@ mod tests {
     // VG's open branches on whether the tag matched, which its contract
     // allows and valgrind cannot tell from a leak, so a path that runs it
     // opens under a public copy of the key, and `ct_qemu_chacha20poly1305`
-    // checks VG's routines instead; a ctgrind build's dispatch never runs it
-    // (see `open_runs_vg`).
+    // and `test::binsec::ct_binsec_chacha20_poly1305_vg` check VG's routines
+    // instead; a ctgrind build's dispatch never runs it (see `open_runs_vg`).
     #[test]
     fn matches_separate_passes() {
         let public_key: [u8; 32] = core::array::from_fn(|i| i as u8);
@@ -354,29 +349,30 @@ mod tests {
         }
     }
 
-    // Valgrind hides SVE2, and cannot tell VG's open's branch on whether the
-    // tag matched from a leak, so `admin/ct-qemu` traces VG's SVE2 and NEON
-    // routines here instead, under qemu-aarch64's `max` CPU, with a secret
-    // key, nonce, AAD, message, and tag, opening under the right tag and a
-    // wrong one, which only the result may tell apart. The routines branch
-    // on the lengths into size-specialized kernels and tails. These lengths
-    // reach every basic block, of both SVE2 routines and their callees, that
-    // qemu's exec log saw in 3,471 sampled pairs of lengths (messages to
-    // 8 KiB, AAD to 600 bytes), sealed, opened, and forged. The NEON
-    // routines branch as the SVE2 ones do, but for one kernel the NEON open
-    // lacks, and call VG's NEON ChaCha20 where those call its SVE2 one. The
-    // NEON open takes one more route for a message of 192 bytes with 64 of
-    // AAD, and (63, 192) is its control. The last five lengths add the
-    // basic blocks of the NEON routines at VG's `7768cb5e` that the others
-    // miss: of the 704 that qemu's exec log saw in 3,717 sampled pairs
-    // (messages to 8 KiB, AAD to 600 bytes), 72 in `open_core_neon`,
-    // `xor_neon`, and `seal_neon`.
+    // Valgrind cannot tell VG's open's branch on whether the tag matched from
+    // a leak, so `admin/ct-qemu` traces VG's NEON routines here instead,
+    // under qemu-aarch64, with a secret key, nonce, AAD, message, and tag,
+    // opening under the right tag and a wrong one, which only the result
+    // may tell apart. Its SVE2 routines need no trace: VG proves their
+    // leakage (`proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean`), and
+    // `test::binsec::ct_binsec_chacha20_poly1305_vg` checks the Rust around
+    // them. The NEON routines branch on the lengths into size-specialized
+    // kernels and tails, as the SVE2 ones do, but for one kernel the NEON
+    // open lacks, and call VG's NEON ChaCha20 where those call its SVE2 one.
+    // These lengths were chosen to reach every basic block of both routines
+    // and their callees that qemu's exec log saw in 3,471 sampled pairs of
+    // lengths (messages to 8 KiB, AAD to 600 bytes), sealed, opened, and
+    // forged, and they carry over because the two branch alike. The NEON open
+    // takes one more route for a message of 192 bytes with 64 of AAD, and
+    // (63, 192) is its control. The last five lengths add the basic blocks of
+    // the NEON routines at VG's `7768cb5e` that the others miss: of the 704
+    // that qemu's exec log saw in 3,717 sampled pairs (messages to 8 KiB, AAD
+    // to 600 bytes), 72 in `open_core_neon`, `xor_neon`, and `seal_neon`.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_chacha20poly1305() {
-        use crate::low::aarch64::ct_qemu;
+        use crate::low::ct_qemu;
 
-        let sve2 = HaveSve2::check().expect("SVE2");
         let seed = ct_qemu::seed().to_le_bytes();
         let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
         let key = bytes(32).try_into().unwrap();
@@ -405,14 +401,6 @@ mod tests {
             (586, 1282),
         ] {
             let aad = bytes(aad_len);
-            let mut msg = bytes(msg_len);
-            let tag = ct_qemu::traced(|| seal_sve2(sve2, &key, &nonce, &aad, &mut msg));
-            assert!(ct_qemu::traced(|| open_sve2(
-                sve2, &key, &nonce, &aad, &mut msg, &tag
-            )));
-            assert!(!ct_qemu::traced(|| open_sve2(
-                sve2, &key, &nonce, &aad, &mut msg, &wrong
-            )));
             let mut msg = bytes(msg_len);
             let tag = ct_qemu::traced(|| seal_neon(&key, &nonce, &aad, &mut msg));
             assert!(ct_qemu::traced(|| open_neon(

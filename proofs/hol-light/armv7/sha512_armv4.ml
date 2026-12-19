@@ -3260,7 +3260,8 @@ let SHA512_SCALAR_BLOCK_SAFE = prove
 let sha512_scalar_block_events = new_definition
  `sha512_scalar_block_events pc n (body:num->aarch32_uarch_event list) i =
     CONS (EventJump (word (pc + 0x728):int32,
-                     word (if i + 1 < n then pc + 0x2a8 else pc + 0x72c)))
+                     word (if i + 1 < n then pc + 0x2a8 else pc + 0x72c),
+                     (i + 1 < n)))
          (body i)`;;
 
 let SHA512_TRACE_ENUMERATEL = prove
