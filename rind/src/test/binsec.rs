@@ -33,13 +33,13 @@ fn ct_binsec_aes_gcm() {
     checked(|| {
         for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM] {
             let key = Key::new(algorithm, &secret::<32>(1)[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([2; 12]);
+            let nonce = Nonce::assume_unique_for_key([2; 12]);
             let mut msg = secret::<MESSAGE>(3);
             let tag = key
-                .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
+                .seal_in_place_separate_tag(nonce, &[&[4; 21]], &mut msg)
                 .unwrap();
             black_box(
-                key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
+                key.open_in_place_separate_tag(&[2; 12], &[&[4; 21]], tag, &mut msg)
                     .is_ok(),
             );
         }
@@ -53,14 +53,14 @@ fn ct_binsec_chacha20_poly1305() {
 
     checked(|| {
         let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
+        let nonce = Nonce::assume_unique_for_key([2; 12]);
         let mut msg = secret::<MESSAGE>(3);
         let msg = &mut msg[..length(MESSAGE)];
         let tag = key
-            .seal_in_place_separate_tag(nonce(), &[4; 21], msg)
+            .seal_in_place_separate_tag(nonce, &[&[4; 21]], msg)
             .unwrap();
         black_box(
-            key.open_in_place_separate_tag(nonce(), &[4; 21], tag, msg)
+            key.open_in_place_separate_tag(&[2; 12], &[&[4; 21]], tag, msg)
                 .is_ok(),
         );
     });
@@ -79,7 +79,7 @@ fn ct_binsec_chacha20_poly1305_sealer() {
     checked(|| {
         let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
         let nonce = Nonce::assume_unique_for_key([2; 12]);
-        let mut sealer = Sealer::new(&key, nonce, &[4; 21]).unwrap();
+        let mut sealer = Sealer::new(&key, nonce, &[&[4; 21]]).unwrap();
         sealer.update(&mut secret::<1024>(3)).unwrap();
         sealer.update(&mut secret::<1089>(5)).unwrap();
         black_box(sealer.finish());
@@ -99,13 +99,14 @@ fn ct_binsec_chacha20_poly1305_vg() {
     crate::low::force_vg_contracts();
     checked(|| {
         let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
-        let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
-        let aad = &secret::<21>(4);
+        let nonce = secret::<12>(2);
+        let unique = Nonce::assume_unique_for_key(nonce);
+        let aad: &[&[u8]] = &[&secret::<21>(4)];
         let mut msg = secret::<MESSAGE>(3);
         let msg = &mut msg[..length(MESSAGE)];
-        let tag = key.seal_in_place_separate_tag(nonce(), aad, msg).unwrap();
+        let tag = key.seal_in_place_separate_tag(unique, aad, msg).unwrap();
         black_box(
-            key.open_in_place_separate_tag(nonce(), aad, tag, msg)
+            key.open_in_place_separate_tag(&nonce, aad, tag, msg)
                 .is_ok(),
         );
     });
@@ -119,8 +120,9 @@ fn ct_binsec_xchacha20_poly1305() {
     checked(|| {
         let key = RandomizedNonceKey::new(&secret::<32>(1));
         let mut msg = secret::<MESSAGE>(3).to_vec();
-        let nonce = key.seal_in_place_append_tag(&[4; 21], &mut msg).unwrap();
-        black_box(key.open_in_place(nonce, &[4; 21], &mut msg).is_ok());
+        let aad: &[&[u8]] = &[&[4; 21]];
+        let nonce = key.seal_in_place_append_tag(aad, &mut msg).unwrap();
+        black_box(key.open_in_place(nonce.as_bytes(), aad, &mut msg).is_ok());
     });
 }
 

@@ -8,7 +8,8 @@ suffix of block instead of its already-consumed prefix. The translated
 apply_keystream wrapper constructs the same counter and nonce. We model the
 second cipher call at the incremented counter, quoting both backends' updates
 below. Entry guards and public_slice do not change bytes. The replacement
-zero key is dead after the consuming public finish.
+zero key is dead after the consuming public finish. The target's AeadDispatch
+models the start, with joined_len and the loop over the AAD's pieces.
 
 ```rust
 const MAX_LEN: u64 = (1 << 38) - 64;
@@ -28,25 +29,36 @@ pub(crate) struct ChaCha20Poly1305Sealer<'a> {
 }
 
 impl<'a> ChaCha20Poly1305Sealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
-    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+    /// Starts sealing a message under `key` and `nonce`, after hashing
+    /// `aad`'s pieces joined.
+    ///
+    /// Fails with [`Error::WrongLength`] if the AAD's length overflows a
+    /// `u64`.
+    pub(crate) fn new(
+        key: &'a ChaCha20Poly1305,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+    ) -> Result<Self, Error> {
+        let aad_len = joined_len(aad)?;
         let _entry = Entry::new_secret();
         // Block 0's first half keys Poly1305.
         let mut poly_key = [0u8; 32];
         chacha20(key, nonce, 0).cipher(&mut poly_key);
         let mut poly = Poly1305::new(&poly_key);
-        poly.add_bytes(aad);
-        poly.add_bytes(padding(aad.len() as u64));
+        for piece in aad {
+            poly.add_bytes(piece);
+        }
+        poly.add_bytes(padding(aad_len));
 
-        Self {
+        Ok(Self {
             key: ZeroableBorrow::new(key),
             nonce: *nonce,
             counter: 1,
             poly,
             block: [0; 64],
-            aad_len: aad.len() as u64,
+            aad_len,
             len: 0,
-        }
+        })
     }
 
     /// Encrypts the next piece of the message in place.
@@ -97,15 +109,20 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
     /// Pads the message, hashes the lengths, and returns the tag.
     pub(crate) fn finish(&mut self) -> [u8; 16] {
         let _entry = Entry::new_secret();
+        let mut tag = self.tag();
+        low::ct::public_slice(&mut tag);
+        tag
+    }
+
+    /// [`Self::finish`]'s tag, secret until it is known to be the message's.
+    fn tag(&mut self) -> [u8; 16] {
         self.poly.add_bytes(padding(self.len));
         self.poly.add_bytes(&self.aad_len.to_le_bytes());
         self.poly.add_bytes(&self.len.to_le_bytes());
         // A placeholder takes the state's place, so the sealer can still wipe
         // what it holds.
         let poly = core::mem::replace(&mut self.poly, Poly1305::new(&[0; 32]));
-        let mut tag = poly.finish();
-        low::ct::public_slice(&mut tag);
-        tag
+        poly.finish()
     }
 }
 
@@ -119,6 +136,13 @@ fn chacha20(key: &ChaCha20Poly1305, nonce: &[u8; 12], counter: u32) -> ChaCha20 
 
 fn padding(len: u64) -> &'static [u8] {
     &[0u8; 16][..((16 - len % 16) % 16) as usize]
+}
+
+pub(super) fn joined_len(pieces: &[&[u8]]) -> Result<u64, Error> {
+    pieces
+        .iter()
+        .try_fold(0u64, |len, piece| len.checked_add(piece.len() as u64))
+        .ok_or(Error::WrongLength)
 }
 
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {

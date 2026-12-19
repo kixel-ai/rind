@@ -50,7 +50,7 @@ macro_rules! sealer {
             fn rind(s: &mut Dit<Seal>) {
                 let s = &mut **s;
                 let nonce = rind::aead::Nonce::assume_unique_for_key(*black_box(&NONCE));
-                let mut sealer = rind::aead::Sealer::new(&s.key, nonce, AAD).unwrap();
+                let mut sealer = rind::aead::Sealer::new(&s.key, nonce, &[AAD]).unwrap();
                 for piece in s.buf.chunks_mut(s.piece) {
                     sealer.update(piece).unwrap();
                 }

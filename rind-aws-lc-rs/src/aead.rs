@@ -314,7 +314,7 @@ impl LessSafeKey {
         let tag = rind::aead::Tag::try_from(tag).map_err(error::unspecified)?;
         // rind clears `opened` when the tag does not match.
         self.key
-            .open_in_place_separate_tag(nonce.into_rind(), aad, tag, opened)
+            .open_in_place_separate_tag(&nonce.0, &[aad], tag, opened)
             .map_err(error::unspecified)?;
         in_out.copy_within(start.., 0);
         in_out.get_mut(..len).ok_or(error::Unspecified)
@@ -417,7 +417,7 @@ impl LessSafeKey {
     {
         let tag = self
             .key
-            .seal_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), in_out)
+            .seal_in_place_separate_tag(nonce.into_rind(), &[aad.as_ref()], in_out)
             .map_err(error::unspecified)?;
         Ok(Tag(tag.as_ref().try_into()?))
     }

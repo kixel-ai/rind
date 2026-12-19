@@ -46,10 +46,8 @@ fn test_rc_aes256_gcm(key: &aes_gcm::Aes256Gcm, nonce: &[u8; 12], aad: &[u8], bu
 }
 
 fn test_rind_aes_gcm(key: &rind::aead::Key, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
-    let _ = black_box(
-        key.seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(*nonce), aad, buf)
-            .unwrap(),
-    );
+    let nonce = rind::aead::Nonce::assume_unique_for_key(*nonce);
+    let _ = black_box(key.seal_in_place_separate_tag(nonce, &[aad], buf).unwrap());
 }
 
 /// A key and the buffer it seals in place each call: the same buffer, so a
@@ -83,7 +81,7 @@ fn vg_seal(
         .unwrap()
         .seal_in_place_separate_tag(
             rind::aead::Nonce::assume_unique_for_key(NONCE),
-            row.aad,
+            &[row.aad],
             &mut expect,
         )
         .unwrap();
@@ -317,13 +315,8 @@ macro_rules! open {
         fn rind(open: &mut Dit<Open<(rind::aead::Key, rind::aead::Tag)>>) {
             let aad = open.aad;
             let ((key, tag), _, pt) = open.parts();
-            key.open_in_place_separate_tag(
-                rind::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
-                aad,
-                *tag,
-                pt,
-            )
-            .unwrap();
+            key.open_in_place_separate_tag(black_box(&NONCE), &[aad], *tag, pt)
+                .unwrap();
         }
 
         fn verified_garbage_setup(

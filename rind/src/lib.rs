@@ -668,11 +668,14 @@ pub mod argon2 {
 /// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
 ///
 /// let mut in_out = b"hello".to_vec();
-/// let nonce = || Nonce::assume_unique_for_key([0; 12]);
-/// key.seal_in_place_append_tag(nonce(), b"header", &mut in_out)
+/// let nonce = [0; 12];
+/// let unique = Nonce::assume_unique_for_key(nonce);
+/// key.seal_in_place_append_tag(unique, &[b"header"], &mut in_out)
 ///     .unwrap();
 ///
-/// let plaintext = key.open_in_place(nonce(), b"header", &mut in_out).unwrap();
+/// let plaintext = key
+///     .open_in_place(&nonce, &[b"header"], &mut in_out)
+///     .unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```
 pub mod aead;

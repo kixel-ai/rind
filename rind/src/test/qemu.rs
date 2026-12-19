@@ -69,13 +69,13 @@ fn ct_qemu_aes_gcm() {
     for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM] {
         traced(|| {
             let key = Key::new(algorithm, &s[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([2; 12]);
+            let nonce = Nonce::assume_unique_for_key([2; 12]);
             let mut msg = s[..MESSAGE].to_vec();
             let tag = key
-                .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
+                .seal_in_place_separate_tag(nonce, &[&[4; 21]], &mut msg)
                 .unwrap();
             black_box(
-                key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
+                key.open_in_place_separate_tag(&[2; 12], &[&[4; 21]], tag, &mut msg)
                     .is_ok(),
             );
         });
@@ -97,20 +97,21 @@ fn ct_qemu_chacha20_poly1305() {
             .unwrap();
 
         let key = Key::new(&CHACHA20_POLY1305, &s[..32]).unwrap();
-        let nonce = || Nonce::assume_unique_for_key([2; 12]);
+        let nonce = Nonce::assume_unique_for_key([2; 12]);
         let mut msg = s[..MESSAGE].to_vec();
         let tag = key
-            .seal_in_place_separate_tag(nonce(), &[4; 21], &mut msg)
+            .seal_in_place_separate_tag(nonce, &[&[4; 21]], &mut msg)
             .unwrap();
         black_box(
-            key.open_in_place_separate_tag(nonce(), &[4; 21], tag, &mut msg)
+            key.open_in_place_separate_tag(&[2; 12], &[&[4; 21]], tag, &mut msg)
                 .is_ok(),
         );
 
         let key = RandomizedNonceKey::new(&s[..32].try_into().unwrap());
         let mut msg = s[..MESSAGE].to_vec();
-        let nonce = key.seal_in_place_append_tag(&[4; 21], &mut msg).unwrap();
-        black_box(key.open_in_place(nonce, &[4; 21], &mut msg).is_ok());
+        let aad: &[&[u8]] = &[&[4; 21]];
+        let nonce = key.seal_in_place_append_tag(aad, &mut msg).unwrap();
+        black_box(key.open_in_place(nonce.as_bytes(), aad, &mut msg).is_ok());
 
         for algorithm in [&quic::AES_128, &quic::AES_256, &quic::CHACHA20] {
             let key = quic::HeaderProtectionKey::new(algorithm, &s[..algorithm.key_len()]);

@@ -97,18 +97,24 @@ fuzz_target!(|input: (Operation, edit::Edit)| {
     let left = {
         let mut cipher = plain.clone();
         let tag = k
-            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*nonce), aad, &mut cipher)
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*nonce), &[aad], &mut cipher)
             .unwrap();
 
-        let mut roundtrip = cipher.clone();
-        k.open_in_place_separate_tag(
-            Nonce::assume_unique_for_key(*nonce),
-            aad,
-            tag,
-            &mut roundtrip,
-        )
-        .unwrap();
-        assert_eq!(&roundtrip, plain);
+        // The AAD in pieces is the AAD whole.
+        let (a, rest) = aad.split_at(aad.len() / 3);
+        let (b, c) = rest.split_at(rest.len() / 2);
+        let mut pieces = plain.clone();
+        let unique = Nonce::assume_unique_for_key(*nonce);
+        let pieces_tag = k
+            .seal_in_place_separate_tag(unique, &[a, b, c], &mut pieces)
+            .unwrap();
+        assert_eq!((&pieces, pieces_tag.as_ref()), (&cipher, tag.as_ref()));
+        for aad in [&[&aad[..]][..], &[a, b, c][..]] {
+            let mut roundtrip = cipher.clone();
+            k.open_in_place_separate_tag(nonce, aad, tag, &mut roundtrip)
+                .unwrap();
+            assert_eq!(&roundtrip, plain);
+        }
         (cipher, tag.as_ref().try_into().unwrap())
     };
 
@@ -126,7 +132,7 @@ fuzz_target!(|input: (Operation, edit::Edit)| {
     let changed = edit.apply(&mut sealed);
     let mut ours_sealed = sealed.clone();
     let ours_result = k
-        .open_in_place(Nonce::assume_unique_for_key(*nonce), aad, &mut ours_sealed)
+        .open_in_place(nonce, &[aad], &mut ours_sealed)
         .map(|plain| plain.to_vec());
     let independent_result = independent(Op::Open, key, nonce, aad, &sealed);
     let theirs_result = baseline_decrypt(theirs, key, nonce, aad, sealed);
@@ -306,8 +312,14 @@ fn gcm_any(
     };
 
     let mut sealed = plain.to_vec();
-    ours.seal_in_place_append_tag(ours_iv, aad, &mut sealed)
+    ours.seal_in_place_append_tag(ours_iv, &[aad], &mut sealed)
         .unwrap();
+    let (a, b) = aad.split_at(aad.len() / 3);
+    let mut pieces = sealed.clone();
+    assert_eq!(
+        ours.open_in_place(iv, &[a, b], &mut pieces).as_deref(),
+        Ok(plain)
+    );
     let theirs = aws_lc_gcm(Op::Seal, key, ours.tag_len(), iv, aad, plain);
     assert_eq!(Some(&sealed), theirs.as_ref());
     assert_eq!(
@@ -324,11 +336,7 @@ fn gcm_any(
         theirs
     );
     let ours = ours
-        .open_in_place(
-            gcm::Iv::assume_unique_for_key(iv).unwrap(),
-            aad,
-            &mut sealed,
-        )
+        .open_in_place(iv, &[aad], &mut sealed)
         .map(|plain| plain.to_vec());
     assert_eq!(ours.as_ref().ok(), theirs.as_ref());
     match changed {

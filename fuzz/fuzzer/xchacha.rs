@@ -7,7 +7,7 @@
 use chacha20poly1305::XChaCha20Poly1305;
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use libfuzzer_sys::{arbitrary, arbitrary::Arbitrary, fuzz_target};
-use rind::aead::{RandomNonce, RandomizedNonceKey};
+use rind::aead::RandomizedNonceKey;
 
 mod edit;
 
@@ -37,9 +37,15 @@ fuzz_target!(|input: Input| {
 
     let theirs = aws_lc(Op::Open, &key, &nonce, &aad, &sealed);
     assert_eq!(theirs, rustcrypto(Op::Open, &key, &nonce, &aad, &sealed));
-    let ours = RandomizedNonceKey::new(&key)
-        .open_in_place(RandomNonce::from(nonce), &aad, &mut sealed)
+    let key = RandomizedNonceKey::new(&key);
+    let (a, b) = aad.split_at(aad.len() / 3);
+    let pieces = key
+        .open_in_place(&nonce, &[a, b], &mut sealed.clone())
         .map(|plain| plain.to_vec());
+    let ours = key
+        .open_in_place(&nonce, &[&aad], &mut sealed)
+        .map(|plain| plain.to_vec());
+    assert_eq!(ours, pieces);
     assert_eq!(ours.as_ref().ok(), theirs.as_ref());
     match changed {
         true => assert!(ours.is_err()),

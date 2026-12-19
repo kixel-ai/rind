@@ -46,6 +46,14 @@ impl AesGcm {
         low::aes_ctr::apply(&self.key, nonce, counter, inout);
     }
 
+    /// [`Self::ctr`], in constant time in `nonce` and `counter` too.
+    pub(crate) fn ctr_secret_counter(&self, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+        #[cfg(rind_backend = "x86_64")]
+        low::aes_ctr::apply_secret_counter(&self.key, nonce, counter, inout);
+        #[cfg(rind_backend = "aarch64")]
+        self.ctr(nonce, counter, inout);
+    }
+
     /// Folds `blocks` into the GHASH state `xi`, in GCM's byte order.
     pub(crate) fn ghash(&self, xi: &mut [u8; 16], blocks: &[[u8; 16]]) {
         let mut ghash = Ghash::new(&self.gh);

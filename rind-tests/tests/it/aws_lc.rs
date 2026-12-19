@@ -5,7 +5,7 @@
 
 use rind::Error;
 use rind::aead::{
-    AES_128_GCM, AES_192_GCM, AES_256_GCM, Algorithm, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
+    AES_128_GCM, AES_192_GCM, AES_256_GCM, Algorithm, CHACHA20_POLY1305, Key, Nonce,
     RandomizedNonceKey, Tag, gcm,
 };
 use rind::agreement::{self, ECDH_P256, ECDH_P384, ECDH_P521};
@@ -63,10 +63,9 @@ fn check_aes_gcm(
     };
 
     let ctx = gcm::Key::new(aes_algorithm(key), key, tag_length).unwrap();
-    let iv_ = || gcm::Iv::assume_unique_for_key(iv).unwrap();
     let mut got = ct.to_vec();
     let opened = ctx
-        .open_in_place_separate_tag(iv_(), aad, tag, &mut got)
+        .open_in_place_separate_tag(iv, &[aad], tag, &mut got)
         .map(|pt| pt.to_vec());
     match valid {
         true => assert_eq!(opened.as_deref(), Ok(pt), "{test}"),
@@ -74,8 +73,9 @@ fn check_aes_gcm(
     }
     if valid {
         let mut got = pt.to_vec();
+        let unique = gcm::Iv::assume_unique_for_key(iv).unwrap();
         let sealed = ctx
-            .seal_in_place_separate_tag(iv_(), aad, &mut got)
+            .seal_in_place_separate_tag(unique, &[aad], &mut got)
             .unwrap();
         assert_eq!((&got[..], sealed.as_ref()), (ct, tag), "{test}");
     }
@@ -111,10 +111,9 @@ fn check_aead(
         return;
     }
     let ctx = Key::new(algorithm, key).unwrap();
-    let nonce = || Nonce::assume_unique_for_key(nonce);
     let mut got = ct.to_vec();
     let opened = Tag::try_from(tag).and_then(|tag| {
-        ctx.open_in_place_separate_tag(nonce(), aad, tag, &mut got)
+        ctx.open_in_place_separate_tag(&nonce, &[aad], tag, &mut got)
             .map(|pt| pt.to_vec())
     });
     match valid {
@@ -126,8 +125,9 @@ fn check_aead(
     }
     if valid {
         let mut got = pt.to_vec();
+        let nonce = Nonce::assume_unique_for_key(nonce);
         let sealed = ctx
-            .seal_in_place_separate_tag(nonce(), aad, &mut got)
+            .seal_in_place_separate_tag(nonce, &[aad], &mut got)
             .unwrap();
         assert_eq!((&got[..], sealed.as_ref()), (ct, tag), "{test}");
     }
@@ -161,11 +161,11 @@ fn aead() {
                 let ctx = RandomizedNonceKey::new(&key.try_into().unwrap());
                 let nonce: [u8; 24] = nonce.try_into().unwrap();
                 let mut sealed = [&ct[..], &tag[..]].concat();
-                let opened = ctx.open_in_place(RandomNonce::from(nonce), &aad, &mut sealed);
+                let opened = ctx.open_in_place(&nonce, &[&aad], &mut sealed);
                 assert_eq!(opened.as_deref(), Ok(&pt[..]), "{test}");
                 let mut sealed = [&ct[..], &tag[..]].concat();
                 *sealed.last_mut().unwrap() ^= 1;
-                let opened = ctx.open_in_place(RandomNonce::from(nonce), &aad, &mut sealed);
+                let opened = ctx.open_in_place(&nonce, &[&aad], &mut sealed);
                 assert_eq!(opened, Err(Error::DecryptFailed), "{test}");
             } else {
                 let nonce: [u8; 12] = nonce.try_into().unwrap();

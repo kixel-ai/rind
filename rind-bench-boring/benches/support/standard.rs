@@ -15,7 +15,7 @@ macro_rules! standard {
                     .unwrap()
                     .seal_in_place_separate_tag(
                         rind::aead::Nonce::assume_unique_for_key(NONCE),
-                        row.aad,
+                        &[row.aad],
                         &mut expected,
                     )
                     .unwrap();

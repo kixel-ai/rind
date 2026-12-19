@@ -48,31 +48,19 @@ pub(crate) struct GcmSealer<'a> {
 }
 
 impl<'a> GcmSealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
+    /// Starts sealing a message under `key` and `nonce`, after hashing
+    /// `aad`'s pieces joined.
     ///
-    /// Fails with [`Error::WrongLength`] if `aad` is 2^61 bytes or longer.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "as_chunks leaves a tail under 16 bytes"
-    )]
-    pub(crate) fn new(key: &'a AesGcm, nonce: &[u8; 12], aad: &[u8]) -> Result<Self, Error> {
-        check_gcm_lengths(aad.len(), 0)?;
-        let _entry = Entry::new_secret();
-        let mut xi = [0u8; 16];
-        let (blocks, tail) = aad.as_chunks::<16>();
-        key.ghash(&mut xi, blocks);
-        if !tail.is_empty() {
-            let mut last = [0u8; 16];
-            last[..tail.len()].copy_from_slice(tail);
-            key.ghash(&mut xi, &[last]);
-        }
+    /// Fails with [`Error::WrongLength`] if the AAD is 2^61 bytes or longer.
+    pub(crate) fn new(key: &'a AesGcm, nonce: &[u8; 12], aad: &[&[u8]]) -> Result<Self, Error> {
+        let (xi, aad_len) = hash_aad(key, aad)?;
         Ok(Self {
             key: ZeroableBorrow::new(key),
             nonce: *nonce,
             counter: 2,
             xi,
             block: [0; 16],
-            aad_len: aad.len() as u64,
+            aad_len,
             len: 0,
         })
     }
@@ -156,6 +144,47 @@ impl<'a> GcmSealer<'a> {
     }
 }
 
+pub(super) fn hash_aad(key: &AesGcm, aad: &[&[u8]]) -> Result<([u8; 16], u64), Error> {
+    let len = joined_len(aad)?;
+    if len >= 1 << 61 {
+        return Err(Error::WrongLength);
+    }
+    let _entry = Entry::new_secret();
+    let mut xi = [0u8; 16];
+    // The block the AAD so far ends in, when it is not whole blocks: `pos`
+    // bytes, then zeroes.
+    let mut block = [0u8; 16];
+    let mut pos = 0;
+    for piece in aad {
+        let (head, rest) = piece.split_at(((16 - pos) % 16).min(piece.len()));
+        block[pos..pos + head.len()].copy_from_slice(head);
+        pos += head.len();
+        if pos == 16 {
+            key.ghash(&mut xi, &[block]);
+            pos = 0;
+        }
+
+        let (blocks, tail) = rest.as_chunks::<16>();
+        key.ghash(&mut xi, blocks);
+        if !tail.is_empty() {
+            block = [0; 16];
+            block[..tail.len()].copy_from_slice(tail);
+            pos = tail.len();
+        }
+    }
+    if pos != 0 {
+        key.ghash(&mut xi, &[block]);
+    }
+    Ok((xi, len))
+}
+
+pub(super) fn joined_len(pieces: &[&[u8]]) -> Result<u64, Error> {
+    pieces
+        .iter()
+        .try_fold(0u64, |len, piece| len.checked_add(piece.len() as u64))
+        .ok_or(Error::WrongLength)
+}
+
 ```
 -/
 
@@ -200,7 +229,8 @@ def zeros : Bytes := List.replicate 16 0#u8
 
 def pad (tail : Bytes) : Bytes := tail ++ List.replicate (16 - tail.length) 0#u8
 
-/-- Hash the complete AAD blocks, then its padded tail if present. -/
+/-- Hash the complete AAD blocks, then its padded tail if present: `hash_aad`
+of one piece. More than one is not modelled. -/
 def start (k : Methods) (aad : Bytes) : Result State := do
   let n := 16 * (aad.length / 16)
   let xi ← k.ghash (Std.Array.repeat 16#usize 0#u8) (aad.take n)

@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use super::chacha20::check_counter;
+use super::util::joined_len;
 use crate::Error;
 use crate::low::chacha20::ChaCha20;
 use crate::low::poly1305::Unbounded as Poly1305;
-use crate::low::{self, Entry, Zeroable, ZeroableBorrow, zeroise};
+use crate::low::{self, Entry, Zeroable, ZeroableBorrow, ct_equal, zeroise};
 
 /// A ChaCha20Poly1305 key.
 ///
@@ -84,6 +85,55 @@ impl ChaCha20Poly1305 {
             Err(Error::DecryptFailed)
         }
     }
+
+    /// Encrypts as [`Self::encrypt`] does, the AAD being `aad`'s pieces
+    /// joined.
+    ///
+    /// Also fails with [`Error::WrongLength`] if the AAD's length overflows
+    /// a `u64`.
+    pub(crate) fn encrypt_pieces(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag_out: &mut [u8; 16],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_secret();
+        let mut sealer = ChaCha20Poly1305Sealer::new(self, nonce, aad)?;
+        sealer.update(cipher_inout)?;
+        *tag_out = sealer.finish();
+        Ok(())
+    }
+
+    /// Decrypts and verifies as [`Self::decrypt`] does, the AAD being
+    /// `aad`'s pieces joined.
+    ///
+    /// Also fails with [`Error::WrongLength`], leaving `cipher_inout`
+    /// unchanged, if the AAD's length overflows a `u64`.
+    pub(crate) fn decrypt_pieces(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag: &[u8; 16],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_secret();
+        check_counter(1, cipher_inout.len())?;
+        let mut sealer = ChaCha20Poly1305Sealer::new(self, nonce, aad)?;
+        sealer.poly.add_bytes(cipher_inout);
+        sealer.len = cipher_inout.len() as u64;
+        let valid = ct_equal(&sealer.tag(), tag);
+
+        if low::ct::into_public(valid) {
+            chacha20(self, nonce, 1).cipher(cipher_inout);
+            low::ct::public_slice(cipher_inout);
+            Ok(())
+        } else {
+            // As `decrypt` does, though this ciphertext was never decrypted.
+            cipher_inout.fill(0x00);
+            Err(Error::DecryptFailed)
+        }
+    }
 }
 
 impl Drop for ChaCha20Poly1305 {
@@ -118,25 +168,36 @@ pub(crate) struct ChaCha20Poly1305Sealer<'a> {
 impl Zeroable for ChaCha20Poly1305Sealer<'_> {}
 
 impl<'a> ChaCha20Poly1305Sealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
-    pub(crate) fn new(key: &'a ChaCha20Poly1305, nonce: &[u8; 12], aad: &[u8]) -> Self {
+    /// Starts sealing a message under `key` and `nonce`, after hashing
+    /// `aad`'s pieces joined.
+    ///
+    /// Fails with [`Error::WrongLength`] if the AAD's length overflows a
+    /// `u64`.
+    pub(crate) fn new(
+        key: &'a ChaCha20Poly1305,
+        nonce: &[u8; 12],
+        aad: &[&[u8]],
+    ) -> Result<Self, Error> {
+        let aad_len = joined_len(aad)?;
         let _entry = Entry::new_secret();
         // Block 0's first half keys Poly1305.
         let mut poly_key = [0u8; 32];
         chacha20(key, nonce, 0).cipher(&mut poly_key);
         let mut poly = Poly1305::new(&poly_key);
-        poly.add_bytes(aad);
-        poly.add_bytes(padding(aad.len() as u64));
+        for piece in aad {
+            poly.add_bytes(piece);
+        }
+        poly.add_bytes(padding(aad_len));
 
-        Self {
+        Ok(Self {
             key: ZeroableBorrow::new(key),
             nonce: *nonce,
             counter: 1,
             poly,
             block: [0; 64],
-            aad_len: aad.len() as u64,
+            aad_len,
             len: 0,
-        }
+        })
     }
 
     /// Encrypts the next piece of the message in place.
@@ -187,15 +248,20 @@ impl<'a> ChaCha20Poly1305Sealer<'a> {
     /// Pads the message, hashes the lengths, and returns the tag.
     pub(crate) fn finish(&mut self) -> [u8; 16] {
         let _entry = Entry::new_secret();
+        let mut tag = self.tag();
+        low::ct::public_slice(&mut tag);
+        tag
+    }
+
+    /// [`Self::finish`]'s tag, secret until it is known to be the message's.
+    fn tag(&mut self) -> [u8; 16] {
         self.poly.add_bytes(padding(self.len));
         self.poly.add_bytes(&self.aad_len.to_le_bytes());
         self.poly.add_bytes(&self.len.to_le_bytes());
         // A placeholder takes the state's place, so the sealer can still wipe
         // what it holds.
         let poly = core::mem::replace(&mut self.poly, Poly1305::new(&[0; 32]));
-        let mut tag = poly.finish();
-        low::ct::public_slice(&mut tag);
-        tag
+        poly.finish()
     }
 }
 

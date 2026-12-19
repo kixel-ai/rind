@@ -33,7 +33,7 @@ mod xchacha20poly1305 {
         input.2.extend(tag);
         assert_eq!(
             rind::aead::RandomizedNonceKey::new(&[0; 32])
-                .open_in_place(nonce.into(), row.aad, &mut input.2)
+                .open_in_place(&nonce, &[row.aad], &mut input.2)
                 .unwrap(),
             vec![0; row.len()]
         );

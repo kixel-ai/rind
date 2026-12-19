@@ -24,7 +24,7 @@ fn pieces_match_one_shot() {
         for piece in [1, 7, 16, 33, 64, 100, 1050] {
             let mut got = msg[..len].to_vec();
             ct::secret_slice(&mut got);
-            let mut sealer = ChaCha20Poly1305Sealer::new(&key, &nonce, aad);
+            let mut sealer = ChaCha20Poly1305Sealer::new(&key, &nonce, &[aad]).unwrap();
             for chunk in got.chunks_mut(piece) {
                 sealer.update(chunk).unwrap();
                 sealer.update(&mut []).unwrap();
@@ -35,6 +35,40 @@ fn pieces_match_one_shot() {
                 (want.as_slice(), want_tag),
                 "{len} {piece}"
             );
+        }
+    }
+}
+
+// A secret message whose AAD is split before, at, and past a Poly1305
+// block's end and into empty pieces, against the AAD joined. Under
+// `admin/ctgrind`, it also checks both directions are constant time in the
+// key and message.
+#[test]
+fn aad_pieces_match_joined() {
+    let aad: Vec<u8> = (0..67).collect();
+    let nonce = [9; 12];
+    let key = ChaCha20Poly1305::new([0x5a; 32]);
+    for len in [0, 1, 16, 64, 1100] {
+        let msg = vec![0x33; len];
+        for (a, b) in [(0, 0), (1, 3), (13, 18), (16, 32), (15, 15), (33, 67)] {
+            let pieces = [&aad[..a], &aad[a..b], &aad[b..]];
+            let (mut want, mut want_tag) = (msg.clone(), [0; 16]);
+            key.encrypt(&nonce, &aad, &mut want, &mut want_tag).unwrap();
+
+            let (mut got, mut tag) = (msg.clone(), [0; 16]);
+            ct::secret_slice(&mut got);
+            key.encrypt_pieces(&nonce, &pieces, &mut got, &mut tag)
+                .unwrap();
+            assert_eq!((&got, tag), (&want, want_tag), "{len} {a} {b}");
+            key.decrypt_pieces(&nonce, &pieces, &mut got, &tag).unwrap();
+            assert_eq!(got, msg, "{len} {a} {b}");
+
+            tag[15] ^= 1;
+            assert_eq!(
+                key.decrypt_pieces(&nonce, &pieces, &mut want, &tag),
+                Err(Error::DecryptFailed)
+            );
+            assert_eq!(want, vec![0; len]);
         }
     }
 }
@@ -54,7 +88,7 @@ fn refuses_past_limit() {
     }
 
     let key = ChaCha20Poly1305::new([1; 32]);
-    let mut sealer = ChaCha20Poly1305Sealer::new(&key, &[0; 12], b"");
+    let mut sealer = ChaCha20Poly1305Sealer::new(&key, &[0; 12], &[]).unwrap();
     // As far as the message so far takes the counter: ceil(len / 64)
     // blocks from 1.
     sealer.len = MAX_LEN - 65;

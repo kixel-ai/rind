@@ -4853,6 +4853,17 @@ to armv7 without the `Vec<u8>` specialization.
   call succeeds exactly when Vale's `gcm_decrypt_LE` accepts the tag, leaving
   its plaintext in place, and otherwise fails, leaving zeros.
 
+On every target, the theorems about `aead::Key`, `aead::Sealer`,
+`aead::gcm::Key` and `aead::RandomizedNonceKey` take the AAD in one slice.
+`aead::single` hands that slice, or an empty one for AAD in no slice, to the
+proven one-slice paths. AAD in two or more slices runs `mid::gcm_pieces`,
+`encrypt_pieces` and `decrypt_pieces`, which have no proof yet:
+`AeadDispatch` and `GcmKey` declare them opaque, and only the tests and
+ctgrind cover them. `Sealer::new` does not call `single`: on two or more
+slices, or none, its start has no proof either. `AeadDispatch` declares
+AES-GCM's on two or more opaque, and models ChaCha20-Poly1305's loop over
+any number of them.
+
 The armv7 copy keeps the generic `aes_gcm_seal_append_tag` theorem, which
 requires the caller to prove that the buffer's `extend` succeeds. The
 `Vec<u8>` specialization is omitted because the model bounds the resulting
@@ -5239,7 +5250,8 @@ separate ChaCha20 and Poly1305 passes.
 For incremental sealing, `chacha20_poly1305_sealer` in each target's
 `ChaCha20Audit.lean` (from `chacha20_poly1305_sealer_of_runs` in
 `Rind/X86_64/ChaChaSealer.lean` and its aarch64 copy) proves the public API
-from key expansion through any list of updates and finish against RFC 8439.
+from key expansion through any list of updates and finish against RFC 8439,
+with the AAD in one slice.
 A piece that would exceed 2^38 − 64 bytes leaves the state and input unchanged.
 Later pieces can still succeed. `ChaChaCursor` proves how the unused suffix of
 a keystream block joins the next piece. The quoted model in `ChaChaSealerModel`

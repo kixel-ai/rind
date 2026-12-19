@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use super::chacha20::check_counter;
+use super::chacha20poly1305::ChaCha20Poly1305;
 use crate::Error;
 use crate::low::{self, Entry, zeroise};
 
 /// A XChaCha20Poly1305 key.
 ///
 /// See [RFC7539](https://datatracker.ietf.org/doc/html/rfc7539).
+#[derive(Clone)]
 pub(crate) struct XChaCha20Poly1305 {
     key: [u8; 32],
 }
@@ -82,6 +84,40 @@ impl XChaCha20Poly1305 {
             cipher_inout.fill(0x00);
             Err(Error::DecryptFailed)
         }
+    }
+
+    /// Encrypts as [`Self::encrypt`] does, the AAD being `aad`'s pieces
+    /// joined.
+    ///
+    /// Also fails with [`Error::WrongLength`] if the AAD's length overflows
+    /// a `u64`.
+    pub(crate) fn encrypt_pieces(
+        &self,
+        nonce: &[u8; 24],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag_out: &mut [u8; 16],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_secret();
+        let (key, nonce) = self.subkey(nonce);
+        ChaCha20Poly1305::new(key).encrypt_pieces(&nonce, aad, cipher_inout, tag_out)
+    }
+
+    /// Decrypts and verifies as [`Self::decrypt`] does, the AAD being
+    /// `aad`'s pieces joined.
+    ///
+    /// Also fails with [`Error::WrongLength`], leaving `cipher_inout`
+    /// unchanged, if the AAD's length overflows a `u64`.
+    pub(crate) fn decrypt_pieces(
+        &self,
+        nonce: &[u8; 24],
+        aad: &[&[u8]],
+        cipher_inout: &mut [u8],
+        tag: &[u8; 16],
+    ) -> Result<(), Error> {
+        let _entry = Entry::new_secret();
+        let (key, nonce) = self.subkey(nonce);
+        ChaCha20Poly1305::new(key).decrypt_pieces(&nonce, aad, cipher_inout, tag)
     }
 
     /// The ChaCha20-Poly1305 key and nonce that `nonce` picks under this key.

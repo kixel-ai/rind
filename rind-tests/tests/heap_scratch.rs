@@ -574,25 +574,30 @@ fn symmetric() {
         AES_128, AES_192, AES_256, Aes, AesCbcDecryptingKey, AesCbcEncryptingKey, AesCtr, CbcIv,
         ChaCha20,
     };
+    // Whole and in pieces, which take different code.
+    const AADS: [&[&[u8]]; 2] = [&[b"aad"], &[b"a", b"ad"]];
     let keys = [[0x11u8; 32], [0x22u8; 32]];
     for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
         assert_independent(&format!("{algorithm:?}"), keys, |key| {
             let key = aead::Key::new(algorithm, &key[..algorithm.key_len()]).unwrap();
-            let nonce = || Nonce::assume_unique_for_key([7; 12]);
-            let mut message = [0x33u8; 80];
-            let tag = key
-                .seal_in_place_separate_tag(nonce(), b"aad", &mut message)
-                .unwrap();
-            let mut forged = [0x44u8; 96];
-            let refused = key.open_in_place(nonce(), b"aad", &mut forged).is_err();
-            (message, tag, refused)
+            AADS.map(|aad| {
+                let nonce = Nonce::assume_unique_for_key([7; 12]);
+                let mut message = [0x33u8; 80];
+                let tag = key
+                    .seal_in_place_separate_tag(nonce, aad, &mut message)
+                    .unwrap();
+                let mut forged = [0x44u8; 96];
+                let refused = key.open_in_place(&[7; 12], aad, &mut forged).is_err();
+                (message, tag, refused)
+            })
         });
     }
     assert_independent("XChaCha20-Poly1305", keys, |key| {
         let key = RandomizedNonceKey::new(key);
-        let mut forged = [0x44u8; 96];
-        key.open_in_place([7; 24].into(), b"aad", &mut forged)
-            .is_err()
+        AADS.map(|aad| {
+            let mut forged = [0x44u8; 96];
+            key.open_in_place(&[7; 24], aad, &mut forged).is_err()
+        })
     });
     for (algorithm, len) in [(&AES_128, 16), (&AES_192, 24), (&AES_256, 32)] {
         use rind::aead::gcm::{Iv, Key, TagLength};
@@ -600,19 +605,16 @@ fn symmetric() {
         assert_independent("AES-GCM with a long IV", keys, |key| {
             let key = Key::new(algorithm, &key[..len], TagLength::Truncated32).unwrap();
             let iv = [7u8; 20];
-            let mut message = [0x33u8; 80];
-            let tag = key
-                .seal_in_place_separate_tag(
-                    Iv::assume_unique_for_key(&iv).unwrap(),
-                    b"aad",
-                    &mut message,
-                )
-                .unwrap();
-            let mut forged = [0x44u8; 96];
-            let refused = key
-                .open_in_place(Iv::assume_unique_for_key(&iv).unwrap(), b"aad", &mut forged)
-                .is_err();
-            (message, tag, refused)
+            AADS.map(|aad| {
+                let unique = Iv::assume_unique_for_key(&iv).unwrap();
+                let mut message = [0x33u8; 80];
+                let tag = key
+                    .seal_in_place_separate_tag(unique, aad, &mut message)
+                    .unwrap();
+                let mut forged = [0x44u8; 96];
+                let refused = key.open_in_place(&iv, aad, &mut forged).is_err();
+                (message, tag, refused)
+            })
         });
         assert_independent("AES", keys, |key| {
             let mut block = [0x33u8; 16];

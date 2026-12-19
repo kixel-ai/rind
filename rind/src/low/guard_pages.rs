@@ -111,14 +111,24 @@ fn aead() {
             // The reference seals unguarded copies.
             let (unguarded_aad, mut expect) = (aad.to_vec(), in_out.to_vec());
             let tag = key
-                .seal_in_place_separate_tag(nonce(), &unguarded_aad, &mut expect)
+                .seal_in_place_separate_tag(nonce(), &[&unguarded_aad], &mut expect)
                 .unwrap();
             let plain = in_out.to_vec();
             let got = key
-                .seal_in_place_separate_tag(nonce(), aad, in_out)
+                .seal_in_place_separate_tag(nonce(), &[aad], in_out)
                 .unwrap();
             assert_eq!((&*in_out, got.as_ref()), (&expect[..], tag.as_ref()));
-            key.open_in_place_separate_tag(nonce(), aad, tag, in_out)
+            key.open_in_place_separate_tag(&[9; 12], &[aad], tag, in_out)
+                .unwrap();
+            assert_eq!(in_out, plain);
+
+            // AAD in two pieces takes other code.
+            let (head, tail) = aad.split_at(aad.len().min(1));
+            let got = key
+                .seal_in_place_separate_tag(nonce(), &[head, tail], in_out)
+                .unwrap();
+            assert_eq!((&*in_out, got.as_ref()), (&expect[..], tag.as_ref()));
+            key.open_in_place_separate_tag(&[9; 12], &[head, tail], tag, in_out)
                 .unwrap();
             assert_eq!(in_out, plain);
         };
@@ -143,16 +153,19 @@ fn aes_gcm_any_iv_and_tag() {
             iv.each(&message(len), |iv| {
                 let seal = |in_out: &mut [u8]| {
                     let iv = gcm::Iv::assume_unique_for_key(iv).unwrap();
-                    key.seal_in_place_separate_tag(iv, b"aad", in_out).unwrap()
+                    key.seal_in_place_separate_tag(iv, &[b"aad"], in_out)
+                        .unwrap()
                 };
                 let mut expect = message(70);
                 let sealed = seal(&mut expect);
                 tag.each(sealed.as_ref(), |tag| {
-                    let iv = gcm::Iv::assume_unique_for_key(iv).unwrap();
-                    let mut in_out = expect.clone();
-                    key.open_in_place_separate_tag(iv, b"aad", tag, &mut in_out)
-                        .unwrap();
-                    assert_eq!(in_out, message(70));
+                    const AADS: [&[&[u8]]; 2] = [&[b"aad"], &[b"a", b"ad"]];
+                    for aad in AADS {
+                        let mut in_out = expect.clone();
+                        key.open_in_place_separate_tag(iv, aad, tag, &mut in_out)
+                            .unwrap();
+                        assert_eq!(in_out, message(70));
+                    }
                 });
             });
         }

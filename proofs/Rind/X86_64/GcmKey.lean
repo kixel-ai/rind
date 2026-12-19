@@ -93,11 +93,12 @@ impl Key {
     /// Encrypts `in_out` in place under `iv` and returns the tag.
     ///
     /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if
-    /// `aad` or `in_out` is past GCM's limit: 2^61 - 1 and 2^36 - 32 bytes.
+    /// `aad`'s pieces together or `in_out` are past GCM's limit: 2^61 - 1 and
+    /// 2^36 - 32 bytes.
     pub fn seal_in_place_separate_tag(
         &self,
         iv: Iv<'_>,
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut [u8],
     ) -> Result<Tag, Error> {
         let mut tag = Tag {
@@ -114,8 +115,12 @@ impl Key {
                 reason = "tag.len is a TagLength's byte count, at most 16 = tag.bytes.len()"
             )]
             Err(_) => {
-                self.aes_gcm()
-                    .encrypt_any(iv.0, aad, in_out, &mut tag.bytes[..tag.len])?;
+                let key = self.aes_gcm();
+                let bytes = &mut tag.bytes[..tag.len];
+                match single(aad) {
+                    Some(aad) => key.encrypt_any(iv.0, aad, in_out, bytes),
+                    None => gcm_pieces::encrypt(key, iv.0, aad, in_out, bytes),
+                }?;
             }
         }
         Ok(tag)
@@ -127,7 +132,7 @@ impl Key {
     pub fn seal_in_place_append_tag<InOut>(
         &self,
         iv: Iv<'_>,
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut InOut,
     ) -> Result<(), Error>
     where
@@ -141,15 +146,18 @@ impl Key {
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag of
     /// [`Self::tag_len`] bytes, and returns the plaintext at its front.
     ///
-    /// Fails with [`Error::DecryptFailed`] if `in_out` is shorter than a tag
-    /// or does not verify, clearing the ciphertext in the latter case, and
-    /// with [`Error::WrongLength`] past the sealing limits.
+    /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if `iv`
+    /// is one [`Iv::assume_unique_for_key`] refuses, whatever `in_out` holds,
+    /// or past the sealing limits, and with [`Error::DecryptFailed`] if
+    /// `in_out` is shorter than a tag or does not verify, clearing the
+    /// ciphertext in the latter case.
     pub fn open_in_place<'a>(
         &self,
-        iv: Iv<'_>,
-        aad: &[u8],
+        iv: &[u8],
+        aad: &[&[u8]],
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
+        check_gcm_iv(iv)?;
         let at = in_out
             .len()
             .checked_sub(self.tag_len())
@@ -163,32 +171,39 @@ impl Key {
     /// the plaintext.
     ///
     /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if
-    /// `tag` is not [`Self::tag_len`] bytes or past the sealing limits, and
-    /// with [`Error::DecryptFailed`], clearing `in_out`, if it does not
-    /// verify.
+    /// `tag` is not [`Self::tag_len`] bytes, past the sealing limits, or if
+    /// `iv` is one [`Iv::assume_unique_for_key`] refuses, and with
+    /// [`Error::DecryptFailed`], clearing `in_out`, if it does not verify.
     pub fn open_in_place_separate_tag<'a>(
         &self,
-        iv: Iv<'_>,
-        aad: &[u8],
+        iv: &[u8],
+        aad: &[&[u8]],
         tag: &[u8],
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
         if tag.len() != self.tag_len() {
             return Err(Error::WrongLength);
         }
+        check_gcm_iv(iv)?;
         self.open(iv, aad, tag, in_out)?;
         Ok(in_out)
     }
 
-    /// Opens `in_out` against `tag`, of this key's length.
-    fn open(&self, iv: Iv<'_>, aad: &[u8], tag: &[u8], in_out: &mut [u8]) -> Result<(), Error> {
-        match (iv.0.try_into(), tag.try_into()) {
+    /// Opens `in_out` against `tag`, of this key's length, under an `iv` that
+    /// [`check_gcm_iv`] accepts.
+    fn open(&self, iv: &[u8], aad: &[&[u8]], tag: &[u8], in_out: &mut [u8]) -> Result<(), Error> {
+        match (iv.try_into(), tag.try_into()) {
             (Ok(nonce), Ok(tag)) => {
-                let nonce = Nonce::assume_unique_for_key(nonce);
                 self.key
                     .open_in_place_separate_tag(nonce, aad, super::Tag(tag), in_out)?;
             }
-            _ => self.aes_gcm().decrypt_any(iv.0, aad, in_out, tag)?,
+            _ => {
+                let key = self.aes_gcm();
+                match single(aad) {
+                    Some(aad) => key.decrypt_any(iv, aad, in_out, tag),
+                    None => gcm_pieces::decrypt(key, iv, aad, in_out, tag),
+                }?;
+            }
         }
         Ok(())
     }
@@ -217,8 +232,13 @@ The model departs from the Rust in these ways, and adds no axiom:
   everywhere in the translation, and neither are the `Debug` and `Drop` impls.
 - `aes_gcm()` is inlined into its two callers, as the match on the key's
   `Inner`, its `unreachable!` a panic.
-- `Iv::assume_unique_for_key` is not modelled: its check is the caller's
-  precondition, so an `Iv` here is its bytes.
+- `Iv::assume_unique_for_key` is not modelled: its check is sealing's
+  precondition, so an `Iv` here is its bytes. Opening takes the bytes and
+  makes the same check itself, before it splits off an appended tag, which
+  the model does too.
+- AAD in two or more pieces takes `gcm_pieces`, whose two functions are opaque
+  here: the theorems state AAD in one piece, `aead.one`, and the `_of_single`
+  ones carry them to AAD in none.
 - `Tag::as_ref`'s `[..len]` is `take len`: a tag's `len` is one of the lengths
   `TagLength` names, all within its 16 bytes.
 -/
@@ -284,16 +304,26 @@ def aead.gcm.Key.new (algorithm : cipher.Algorithm) (key : Slice U8) (tag_len : 
     | .Err e => ok (.Err e)
     | .Ok k => ok (.Ok { key := k, tag_length := tag_len })
 
+/-- `gcm_pieces::encrypt`, of AAD in two or more pieces: unproven. -/
+opaque aead.gcm.encrypt_pieces : mid.aes_gcm.AesGcm → Slice U8 → Slice (Slice U8) → Slice U8 → Slice U8 →
+  Result ((core.result.Result Unit error.Error) × Slice U8 × Slice U8)
+
+/-- `gcm_pieces::decrypt`, of AAD in two or more pieces: unproven. -/
+opaque aead.gcm.decrypt_pieces : mid.aes_gcm.AesGcm → Slice U8 → Slice (Slice U8) → Slice U8 → Slice U8 →
+  Result ((core.result.Result Unit error.Error) × Slice U8)
+
 /-- The arm of `seal_in_place_separate_tag` for an IV that is not 12 bytes:
 `encrypt_any` writes the tag's first `len` bytes. -/
-def aead.gcm.Key.seal_other_iv (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad in_out : Slice U8) :
-    Result ((core.result.Result aead.gcm.Tag error.Error) × Slice U8) := do
+def aead.gcm.Key.seal_other_iv (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad : Slice (Slice U8))
+    (in_out : Slice U8) : Result ((core.result.Result aead.gcm.Tag error.Error) × Slice U8) := do
   let len := aead.gcm.Key.tag_len self
   match self.key with
   | .AesGcm g =>
     let (s, back) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice U8)) (Std.Array.repeat 16#usize 0#u8) { «end» := len }
-    let (r, in_out, s) ← mid.aes_gcm.AesGcm.encrypt_any g iv.bytes aad in_out s
+    let (r, in_out, s) ← match aead.single aad with
+      | some piece => mid.aes_gcm.AesGcm.encrypt_any g iv.bytes piece in_out s
+      | none => aead.gcm.encrypt_pieces g iv.bytes aad in_out s
     match r with
     | .Ok () => ok (.Ok ⟨back s, len⟩, in_out)
     | .Err e => ok (.Err e, in_out)
@@ -301,8 +331,8 @@ def aead.gcm.Key.seal_other_iv (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad in_
 
 /-- `Key::seal_in_place_separate_tag`: for a 12-byte IV, `aead::Key`'s seal
 under the IV as its nonce, with the tag of the key's length. -/
-def aead.gcm.Key.seal_in_place_separate_tag (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad in_out : Slice U8) :
-    Result ((core.result.Result aead.gcm.Tag error.Error) × Slice U8) := do
+def aead.gcm.Key.seal_in_place_separate_tag (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad : Slice (Slice U8))
+    (in_out : Slice U8) : Result ((core.result.Result aead.gcm.Tag error.Error) × Slice U8) := do
   let r ← core.array.TryFromSharedArraySlice.try_from 12#usize iv.bytes
   match r with
   | .Ok nonce =>
@@ -318,7 +348,7 @@ hands the tag to its `extend`. -/
 def aead.gcm.Key.seal_in_place_append_tag {InOut : Type}
     (AsMutInst : core.convert.AsMut InOut (Slice U8))
     (ExtendInst : core.iter.traits.collect.Extend InOut U8) (self : aead.gcm.Key) (iv : aead.gcm.Iv)
-    (aad : Slice U8) (in_out : InOut) : Result ((core.result.Result Unit error.Error) × InOut) := do
+    (aad : Slice (Slice U8)) (in_out : InOut) : Result ((core.result.Result Unit error.Error) × InOut) := do
   let (view, back) ← AsMutInst.as_mut in_out
   let (r, view) ← aead.gcm.Key.seal_in_place_separate_tag self iv aad view
   let in_out := back view
@@ -331,23 +361,26 @@ def aead.gcm.Key.seal_in_place_append_tag {InOut : Type}
 
 /-- The arm of `open` for an IV that is not 12 bytes or a tag that is not 16:
 `decrypt_any`. -/
-def aead.gcm.Key.open_other (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad tag in_out : Slice U8) :
-    Result ((core.result.Result Unit error.Error) × Slice U8) :=
+def aead.gcm.Key.open_other (self : aead.gcm.Key) (iv : Slice U8) (aad : Slice (Slice U8))
+    (tag in_out : Slice U8) : Result ((core.result.Result Unit error.Error) × Slice U8) :=
   match self.key with
-  | .AesGcm g => mid.aes_gcm.AesGcm.decrypt_any g iv.bytes aad in_out tag
+  | .AesGcm g =>
+    match aead.single aad with
+    | some aad => mid.aes_gcm.AesGcm.decrypt_any g iv aad in_out tag
+    | none => aead.gcm.decrypt_pieces g iv aad in_out tag
   | .ChaCha20Poly1305 _ => fail .panic
 
-/-- `Key::open`: for a 12-byte IV and a 16-byte tag, `aead::Key`'s open. -/
-def aead.gcm.Key.open (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad tag in_out : Slice U8) :
+/-- `Key::open`, whose callers have run `check_gcm_iv`: for a 12-byte IV and a
+16-byte tag, `aead::Key`'s open. -/
+def aead.gcm.Key.open (self : aead.gcm.Key) (iv : Slice U8) (aad : Slice (Slice U8)) (tag in_out : Slice U8) :
     Result ((core.result.Result Unit error.Error) × Slice U8) := do
-  let r ← core.array.TryFromSharedArraySlice.try_from 12#usize iv.bytes
+  let r ← core.array.TryFromSharedArraySlice.try_from 12#usize iv
   match r with
   | .Ok nonce =>
     let r ← core.array.TryFromSharedArraySlice.try_from 16#usize tag
     match r with
     | .Ok tag16 =>
-      let (r, in_out) ← aead.Key.open_in_place_separate_tag self.key
-        (aead.Nonce.assume_unique_for_key nonce) aad ⟨tag16⟩ in_out
+      let (r, in_out) ← aead.Key.open_in_place_separate_tag self.key nonce aad ⟨tag16⟩ in_out
       match r with
       | .Ok _ => ok (.Ok (), in_out)
       | .Err e => ok (.Err e, in_out)
@@ -355,34 +388,57 @@ def aead.gcm.Key.open (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad tag in_out :
   | .Err _ => aead.gcm.Key.open_other self iv aad tag in_out
 
 /-- `Key::open_in_place_separate_tag`: refused unless the tag is the key's
-length, and otherwise `open`. -/
-def aead.gcm.Key.open_in_place_separate_tag (self : aead.gcm.Key) (iv : aead.gcm.Iv)
-    (aad tag in_out : Slice U8) : Result ((core.result.Result (Slice U8) error.Error) × Slice U8) := do
+length and `check_gcm_iv` takes the IV, and otherwise `open`. -/
+def aead.gcm.Key.open_in_place_separate_tag (self : aead.gcm.Key) (iv : Slice U8) (aad : Slice (Slice U8))
+    (tag in_out : Slice U8) : Result ((core.result.Result (Slice U8) error.Error) × Slice U8) := do
   if tag.len ≠ aead.gcm.Key.tag_len self then ok (.Err .WrongLength, in_out)
   else
-    let (r, out) ← aead.gcm.Key.open self iv aad tag in_out
-    match r with
-    | .Ok () => ok (.Ok out, out)
-    | .Err e => ok (.Err e, out)
+    let checked ← mid.aes.check_gcm_iv iv
+    match checked with
+    | .Err e => ok (.Err e, in_out)
+    | .Ok () =>
+      let (r, out) ← aead.gcm.Key.open self iv aad tag in_out
+      match r with
+      | .Ok () => ok (.Ok out, out)
+      | .Err e => ok (.Err e, out)
 
-/-- `Key::open_in_place`: the tag is the key's length at the end of `in_out`,
-refused if `in_out` is shorter. Returns the bytes before the tag, which it opens
-in place. -/
-def aead.gcm.Key.open_in_place (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad in_out : Slice U8) :
-    Result ((core.result.Result (Slice U8) error.Error) × Slice U8) :=
-  if in_out.length < (aead.gcm.Key.tag_len self).val then ok (.Err .DecryptFailed, in_out)
-  else do
-    let split := in_out.length - (aead.gcm.Key.tag_len self).val
-    let body := Slice.from (in_out.val.take split) (by
-      have := in_out.property; simp only [List.length_take]; omega)
-    let tag := Slice.from (in_out.val.drop split) (by
-      have := in_out.property; simp only [List.length_drop]; omega)
-    let (r, body) ← aead.gcm.Key.open self iv aad tag body
-    match r with
-    | .Ok () => ok (.Ok body, body)
-    | .Err e => ok (.Err e, body)
+/-- `Key::open_in_place`: refuses an IV `check_gcm_iv` does, whatever `in_out`
+holds. The tag is the key's length at the end of `in_out`, refused if `in_out`
+is shorter. Returns the bytes before the tag, which it opens in place. -/
+def aead.gcm.Key.open_in_place (self : aead.gcm.Key) (iv : Slice U8) (aad : Slice (Slice U8))
+    (in_out : Slice U8) : Result ((core.result.Result (Slice U8) error.Error) × Slice U8) := do
+  let checked ← mid.aes.check_gcm_iv iv
+  match checked with
+  | .Err e => ok (.Err e, in_out)
+  | .Ok () =>
+    if in_out.length < (aead.gcm.Key.tag_len self).val then ok (.Err .DecryptFailed, in_out)
+    else do
+      let split := in_out.length - (aead.gcm.Key.tag_len self).val
+      let body := Slice.from (in_out.val.take split) (by
+        have := in_out.property; simp only [List.length_take]; omega)
+      let tag := Slice.from (in_out.val.drop split) (by
+        have := in_out.property; simp only [List.length_drop]; omega)
+      let (r, body) ← aead.gcm.Key.open self iv aad tag body
+      match r with
+      | .Ok () => ok (.Ok body, body)
+      | .Err e => ok (.Err e, body)
 
 /-! ## The glue -/
+
+/-- AAD in no piece seals as one empty piece does. -/
+theorem aead.gcm.Key.seal_in_place_separate_tag_of_single (self : aead.gcm.Key) (iv : aead.gcm.Iv)
+    {pieces : Slice (Slice U8)} {aad : Slice U8} (h : aead.single pieces = some aad) (in_out : Slice U8) :
+    self.seal_in_place_separate_tag iv pieces in_out =
+      self.seal_in_place_separate_tag iv (aead.one aad) in_out := by
+  unfold aead.gcm.Key.seal_in_place_separate_tag aead.gcm.Key.seal_other_iv
+  simp only [h, aead.single_one, aead.Key.seal_in_place_separate_tag_of_single _ _ h]
+
+/-- AAD in no piece opens as one empty piece does. -/
+theorem aead.gcm.Key.open_of_single (self : aead.gcm.Key) (iv : Slice U8)
+    {pieces : Slice (Slice U8)} {aad : Slice U8} (h : aead.single pieces = some aad) (tag in_out : Slice U8) :
+    self.open iv pieces tag in_out = self.open iv (aead.one aad) tag in_out := by
+  unfold aead.gcm.Key.open aead.gcm.Key.open_other
+  simp only [h, aead.single_one, aead.Key.open_in_place_separate_tag_of_single _ _ h]
 
 /-- `Key::new` for AES-128, AES-192, or AES-256: a key of the algorithm's
 length holds AES-GCM, and any other length is refused. -/
@@ -441,7 +497,7 @@ theorem gcm_key_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algo
     (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
     (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61)
     (aad in_out : Slice U8) :
-    k.seal_in_place_separate_tag iv aad in_out ⦃ r =>
+    k.seal_in_place_separate_tag iv (aead.one aad) in_out ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
         ∃ tag, r.1 = .Ok tag ∧ tag.len = k.tag_len ∧ r.2.length = in_out.length ∧
@@ -476,7 +532,7 @@ theorem gcm_key_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algo
     simp only at hg
     subst hg
     unfold aead.gcm.Key.seal_other_iv
-    simp only
+    simp only [aead.single_one]
     apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Std.Array.repeat 16#usize 0#u8) _
       (by scalar_tac))
     rintro ⟨s, back⟩ ⟨-, hs2, hback⟩
@@ -523,7 +579,7 @@ theorem gcm_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) 
       bvs tag.val = (gcmEncrypt alg key (bvs iv.bytes.val) (bvs view.val) (bvs aad.val)).2.take k.tag_len.val →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
         tag ⦃ out => Q (.Ok (), out) ⦄) :
-    k.seal_in_place_append_tag AsMutInst ExtendInst iv aad in_out ⦃ Q ⦄ := by
+    k.seal_in_place_append_tag AsMutInst ExtendInst iv (aead.one aad) in_out ⦃ Q ⦄ := by
   unfold aead.gcm.Key.seal_in_place_append_tag
   simp only [hview, bind_ok]
   apply WP.spec_bind (gcm_key_seal he alg key k hk iv hiv aad view)
@@ -545,13 +601,13 @@ theorem gcm_key_open_chain (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
     (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61) (aad tag in_out : Slice U8)
     (htl : tag.length ≤ 16) :
-    k.open iv aad tag in_out ⦃ r =>
+    k.open iv.bytes (aead.one aad) tag in_out ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
         let out := gcmDecryptTrunc alg key (bvs iv.bytes.val) (bvs in_out.val) (bvs aad.val) (bvs tag.val)
         if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8 ⦄ := by
-  have hother : aead.gcm.Key.open_other k iv aad tag in_out ⦃ r =>
+  have hother : aead.gcm.Key.open_other k iv.bytes (aead.one aad) tag in_out ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
         let out := gcmDecryptTrunc alg key (bvs iv.bytes.val) (bvs in_out.val) (bvs aad.val) (bvs tag.val)
@@ -559,7 +615,7 @@ theorem gcm_key_open_chain (he : ∃ e, low.entry.Entry.new_secret = ok e)
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8 ⦄ := by
     obtain ⟨hkl, g, hg, hgr⟩ := hk
     unfold aead.gcm.Key.open_other
-    rw [hg]
+    simp only [hg, aead.single_one]
     apply WP.spec_mono (aes_gcm_decrypt_any_spec he hheld alg _ g hgr iv.bytes aad in_out tag htl)
     intro r hr
     by_cases hl : 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length
@@ -613,7 +669,7 @@ theorem gcm_key_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e
     (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
     (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61)
     (aad tag in_out : Slice U8) :
-    k.open_in_place_separate_tag iv aad tag in_out ⦃ r =>
+    k.open_in_place_separate_tag iv.bytes (aead.one aad) tag in_out ⦃ r =>
       if tag.length ≠ k.tag_len.val then r.1 = .Err .WrongLength ∧ r.2 = in_out else
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out else
       let out := gcmDecryptTrunc alg key (bvs iv.bytes.val) (bvs in_out.val) (bvs aad.val) (bvs tag.val)
@@ -624,6 +680,10 @@ theorem gcm_key_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e
   by_cases hlen : tag.length = k.tag_len.val
   · have hne : ¬ tag.len ≠ aead.gcm.Key.tag_len k := by intro h; apply h; scalar_tac
     rw [ite_eq_right hne]
+    apply WP.spec_bind (check_gcm_iv_spec iv.bytes)
+    rintro _ rfl
+    rw [ite_eq_right (show ¬ (iv.bytes.length = 0 ∨ 2 ^ 61 ≤ iv.bytes.length) by omega)]
+    dsimp only
     apply WP.spec_bind (gcm_key_open_chain he hheld alg key k hk iv hiv aad tag in_out
       (by rw [hlen]; exact tag_len_le k))
     rintro ⟨r', out'⟩ hr'
@@ -658,7 +718,7 @@ theorem gcm_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (key : List (BitVec 8)) (k : aead.gcm.Key) (hk : KeyReady alg key k.key)
     (iv : aead.gcm.Iv) (hiv : 0 < iv.bytes.length ∧ iv.bytes.length < 2 ^ 61)
     (aad in_out : Slice U8) :
-    k.open_in_place iv aad in_out ⦃ r =>
+    k.open_in_place iv.bytes (aead.one aad) in_out ⦃ r =>
       if in_out.length < k.tag_len.val then r.1 = .Err .DecryptFailed else
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length - k.tag_len.val then
         r.1 = .Err .WrongLength ∧ r.2.val = in_out.val.take (in_out.length - k.tag_len.val)
@@ -670,6 +730,9 @@ theorem gcm_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
       else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate (in_out.length - k.tag_len.val) 0#u8 ⦄ := by
   have hle := tag_len_le k
   unfold aead.gcm.Key.open_in_place
+  apply WP.spec_bind (check_gcm_iv_spec iv.bytes)
+  rintro _ rfl
+  rw [ite_eq_right (show ¬ (iv.bytes.length = 0 ∨ 2 ^ 61 ≤ iv.bytes.length) by omega)]
   by_cases h' : in_out.length < (aead.gcm.Key.tag_len k).val
   · simp only [h', ↓reduceIte]
     exact (WP.spec_ok _).2 (by simp)

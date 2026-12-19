@@ -1103,8 +1103,16 @@ mod aead {
         })
     }
 
+    /// `aad` cut into three pieces, which AEADs authenticate as one.
+    fn thirds(aad: &[u8]) -> [&[u8]; 3] {
+        let (a, rest) = aad.split_at(aad.len() / 3);
+        let (b, c) = rest.split_at(rest.len() / 2);
+        [a, b, c]
+    }
+
     /// Seals on all three sides and compares, then opens aws-lc-rs's output,
     /// first with one bit of its ciphertext or tag flipped if `flip` is set.
+    /// rind does both again with its AAD in pieces.
     #[allow(clippy::too_many_arguments)]
     fn check(
         ours: &'static Algorithm,
@@ -1118,8 +1126,13 @@ mod aead {
     ) -> Result<(), TestCaseError> {
         let ours = Key::new(ours, key).unwrap();
         let mut ours_sealed = msg.to_vec();
-        ours.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), aad, &mut ours_sealed)
+        let unique = || Nonce::assume_unique_for_key(nonce);
+        ours.seal_in_place_append_tag(unique(), &[aad], &mut ours_sealed)
             .unwrap();
+        let mut pieces_sealed = msg.to_vec();
+        ours.seal_in_place_append_tag(unique(), &thirds(aad), &mut pieces_sealed)
+            .unwrap();
+        prop_assert_eq!(&pieces_sealed, &ours_sealed);
 
         let mut theirs_sealed = msg.to_vec();
         theirs::LessSafeKey::new(theirs::UnboundKey::new(theirs, key).unwrap())
@@ -1136,9 +1149,13 @@ mod aead {
             let index = flip.index(theirs_sealed.len());
             theirs_sealed[index] ^= 1;
         }
-        let result = ours
-            .open_in_place(Nonce::assume_unique_for_key(nonce), aad, &mut theirs_sealed)
+        let pieces_result = ours
+            .open_in_place(&nonce, &thirds(aad), &mut theirs_sealed.clone())
             .map(|plain| plain.to_vec());
+        let result = ours
+            .open_in_place(&nonce, &[aad], &mut theirs_sealed)
+            .map(|plain| plain.to_vec());
+        prop_assert_eq!(&pieces_result, &result);
         if flip.is_some() {
             prop_assert_eq!(result, Err(Error::DecryptFailed));
         } else {
@@ -1230,7 +1247,11 @@ mod aead {
             };
             let ours = gcm::Key::new(aes, &key, tag_len).unwrap();
             let mut ours_sealed = msg.clone();
-            ours.seal_in_place_append_tag(gcm::Iv::assume_unique_for_key(&iv).unwrap(), &aad, &mut ours_sealed).unwrap();
+            let unique = || gcm::Iv::assume_unique_for_key(&iv).unwrap();
+            ours.seal_in_place_append_tag(unique(), &[&aad], &mut ours_sealed).unwrap();
+            let mut pieces_sealed = msg.clone();
+            ours.seal_in_place_append_tag(unique(), &thirds(&aad), &mut pieces_sealed).unwrap();
+            prop_assert_eq!(&pieces_sealed, &ours_sealed);
 
             let mut theirs_sealed = msg.clone();
             theirs_sealed.extend([0; 16]);
@@ -1274,9 +1295,13 @@ mod aead {
                 let index = flip.index(theirs_sealed.len());
                 theirs_sealed[index] ^= 1;
             }
-            let result = ours
-                .open_in_place(gcm::Iv::assume_unique_for_key(&iv).unwrap(), &aad, &mut theirs_sealed)
+            let pieces_result = ours
+                .open_in_place(&iv, &thirds(&aad), &mut theirs_sealed.clone())
                 .map(|plain| plain.to_vec());
+            let result = ours
+                .open_in_place(&iv, &[&aad], &mut theirs_sealed)
+                .map(|plain| plain.to_vec());
+            prop_assert_eq!(&pieces_result, &result);
             if flip.is_some() {
                 prop_assert_eq!(result, Err(Error::DecryptFailed));
             } else {
@@ -1285,17 +1310,22 @@ mod aead {
         }
 
         // aws-lc-rs has no XChaCha20-Poly1305, so this seals with aws-lc's
-        // under the nonce rind picked, and opens that, as `check` does.
+        // under the nonce rind picked, and opens that, as `check` does. Each
+        // seal picks its own nonce, so `pieces` picks how this one's AAD
+        // comes.
         #[test]
         fn xchacha20_poly1305(
             key in prop_oneof![Just([0; 32]), Just([0xff; 32]), any::<[u8; 32]>()],
             aad in vec(any::<u8>(), 0..100),
             msg in vec(any::<u8>(), 0..1100),
+            pieces in any::<bool>(),
             flip in any::<Option<Index>>(),
         ) {
             let ours = RandomizedNonceKey::new(&key);
+            let (whole, cut) = ([&aad[..]], thirds(&aad));
+            let aads: &[&[u8]] = if pieces { &cut } else { &whole };
             let mut ours_sealed = msg.clone();
-            let nonce = ours.seal_in_place_append_tag(&aad, &mut ours_sealed).unwrap();
+            let nonce = ours.seal_in_place_append_tag(aads, &mut ours_sealed).unwrap();
 
             let mut theirs_sealed = msg.clone();
             theirs_sealed.extend([0; 16]);
@@ -1338,7 +1368,7 @@ mod aead {
                 theirs_sealed[index] ^= 1;
             }
             let result = ours
-                .open_in_place(nonce, &aad, &mut theirs_sealed)
+                .open_in_place(nonce.as_bytes(), aads, &mut theirs_sealed)
                 .map(|plain| plain.to_vec());
             if flip.is_some() {
                 prop_assert_eq!(result, Err(Error::DecryptFailed));
@@ -1361,7 +1391,8 @@ mod aead {
     ];
 
     /// Seals `msg` through a `Sealer`, in the pieces `cuts` (offsets into it,
-    /// in any order, repeats making empty pieces) split it into, then checks
+    /// in any order, repeats making empty pieces) split it into, and its AAD
+    /// in three, then checks
     /// that aws-lc-rs's and RustCrypto's one-shot seals match, and that the
     /// one-shot open opens it.
     fn check_sealer(
@@ -1377,7 +1408,8 @@ mod aead {
         let mut cuts = cuts.to_vec();
         cuts.sort_unstable();
         let mut sealed = msg.to_vec();
-        let mut sealer = Sealer::new(&ours, Nonce::assume_unique_for_key(nonce), aad).unwrap();
+        let unique = Nonce::assume_unique_for_key(nonce);
+        let mut sealer = Sealer::new(&ours, unique, &thirds(aad)).unwrap();
         let mut start = 0;
         for &cut in cuts.iter().chain(&[msg.len()]) {
             sealer.update(&mut sealed[start..cut]).unwrap();
@@ -1397,7 +1429,7 @@ mod aead {
         prop_assert_eq!(&sealed, &independent(key, &nonce, aad, msg));
 
         let opened = ours
-            .open_in_place(Nonce::assume_unique_for_key(nonce), aad, &mut sealed)
+            .open_in_place(&nonce, &[aad], &mut sealed)
             .map(|plain| plain.to_vec());
         prop_assert_eq!(opened, Ok(msg.to_vec()));
         Ok(())

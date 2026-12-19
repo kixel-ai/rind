@@ -20,6 +20,24 @@ pub(crate) fn apply(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u
     }
 }
 
+/// [`apply`], in constant time in `nonce` and `counter` too: never VG's
+/// routine, whose caller splits its input where the counter wraps.
+pub(crate) fn apply_secret_counter(key: &AesKey, nonce: &[u8; 12], counter: u32, inout: &mut [u8]) {
+    match key {
+        AesKey::Hw(key) => ctr::blocks(&AwsLc(key), nonce, counter, inout),
+        AesKey::Vpaes(_) | AesKey::Nohw(_) => apply(key, nonce, counter, inout),
+    }
+}
+
+/// A key for aws-lc's AES-NI routine, whichever the CPU would pick.
+struct AwsLc<'a>(&'a HwKey);
+
+impl Ctr32 for AwsLc<'_> {
+    fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
+        hw_ctr32(self.0, ivec, blocks)
+    }
+}
+
 /// The fewest blocks VG's VAES routine takes: below them aws-lc's AES-NI
 /// routine, with less to set up, is faster. On Arrow Lake, AES-128 over two
 /// blocks took 7.7 ns by aws-lc's and 10.8 ns by VG's, and over four 15.5 ns
@@ -159,15 +177,6 @@ unsafe extern "sysv64" fn aes_hw_ctr32_encrypt_blocks(
 mod tests {
     use super::*;
     use crate::low::x86_64::cpu::{HaveAesHardware, HaveSsse3};
-
-    /// aws-lc's AES-NI routine, whichever the CPU would pick.
-    struct AwsLc<'a>(&'a HwKey);
-
-    impl Ctr32 for AwsLc<'_> {
-        fn ctr32(&self, ivec: &[u8; 16], blocks: &mut [[u8; 16]]) {
-            hw_ctr32(self.0, ivec, blocks)
-        }
-    }
 
     /// VG's VAES routine.
     struct Vg<'a>(&'a HwKey, HaveVaesForVgAesCtr);

@@ -45,10 +45,8 @@ fn test_rc_chacha(
 }
 
 fn test_rind_chacha(key: &rind::aead::Key, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
-    let _ = black_box(
-        key.seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(*nonce), aad, buf)
-            .unwrap(),
-    );
+    let nonce = rind::aead::Nonce::assume_unique_for_key(*nonce);
+    let _ = black_box(key.seal_in_place_separate_tag(nonce, &[aad], buf).unwrap());
 }
 
 /// A key and the buffer it seals in place each call: the same buffer, so a
@@ -137,7 +135,7 @@ mod chacha20poly1305 {
             .unwrap()
             .seal_in_place_separate_tag(
                 ::rind::aead::Nonce::assume_unique_for_key(NONCE),
-                row.aad,
+                &[row.aad],
                 &mut expect,
             )
             .unwrap();
@@ -286,13 +284,8 @@ mod chacha20poly1305_open {
     fn rind(open: &mut Dit<Open<(rind::aead::Key, rind::aead::Tag)>>) {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();
-        key.open_in_place_separate_tag(
-            rind::aead::Nonce::assume_unique_for_key(*black_box(&NONCE)),
-            aad,
-            *tag,
-            pt,
-        )
-        .unwrap();
+        key.open_in_place_separate_tag(black_box(&NONCE), &[aad], *tag, pt)
+            .unwrap();
     }
 
     type Vg = verified_garbage::aead::chacha20poly1305::ChaCha20Poly1305;

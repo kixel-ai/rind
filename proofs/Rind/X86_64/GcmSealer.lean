@@ -94,10 +94,10 @@ theorem sealer_of_key (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Alg
     (key : List (BitVec 8)) (g : mid.aes_gcm.AesGcm)
     (hg : GcmReady alg (seqNat8ToSeqNat32LE key) g) (hk : AesIs alg key g.key)
     (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
-    aead.Sealer.new (.AesGcm g) nonce aad ⦃ started =>
+    aead.Sealer.new (.AesGcm g) nonce (aead.one aad) ⦃ started =>
       if 2^61 ≤ aad.length then started = .Err .WrongLength
       else ∃ s, started = .Ok s ∧ GcmSeals ⟨alg, key, nonce.bytes, aad.val⟩ s [] [] pieces ⦄ := by
-  simp only [aead.Sealer.new]
+  simp only [aead.Sealer.new, aead.single_one]
   apply WP.spec_bind (check_gcm_lengths_eq aad.len 0#usize)
   rintro _ rfl
   simp only [Slice.len_val, show (0#usize).val = 0 from rfl, show ¬ 2^36 - 32 < 0 by decide, or_false]
@@ -112,7 +112,7 @@ theorem sealer_of_key (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Alg
     rintro st ⟨ha, hl, hs⟩
     exact (WP.spec_ok _).2 ⟨_, rfl, updates hc ⟨e, he⟩ pieces st [] [] ha hl (by simp) ⟨rfl, by simp⟩ hs⟩
 
-/-- Starting with an AES-GCM key, a 96-bit nonce and any AAD, every sequence
+/-- Starting with an AES-GCM key, a 96-bit nonce and any AAD in one piece, every sequence
 of updates followed by finish gives Vale's one-shot ciphertext and tag.
 An oversized AAD is rejected before any sealer exists. -/
 theorem aes_gcm_sealer (h : RunsAesGcm) (alg : Algorithm) (algorithm : aead.Algorithm)
@@ -121,7 +121,7 @@ theorem aes_gcm_sealer (h : RunsAesGcm) (alg : Algorithm) (algorithm : aead.Algo
     (key : Slice U8) (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
     aead.Key.new algorithm key ⦃ r =>
       if key.length ≠ 4 * nk alg then r = .Err .WrongLength
-      else ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
+      else ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce (aead.one aad) ⦃ started =>
         if 2^61 ≤ aad.length then started = .Err .WrongLength
         else ∃ s, started = .Ok s ∧ GcmSeals ⟨alg, bvs key.val, nonce.bytes, aad.val⟩ s [] [] pieces ⦄ ⦄ := by
   have hlen : algorithm.key_len.val = 4 * nk alg := by

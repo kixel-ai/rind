@@ -1005,7 +1005,11 @@ fn chacha_random(run: &mut Run) {
             let mut c = m.clone();
             let key = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &k).unwrap();
             let t = key
-                .seal_in_place_separate_tag(rind::aead::Nonce::assume_unique_for_key(n), &a, &mut c)
+                .seal_in_place_separate_tag(
+                    rind::aead::Nonce::assume_unique_for_key(n),
+                    &[&a],
+                    &mut c,
+                )
                 .unwrap();
             aead_random(run, op, &k, &n, &a, &m, &c, t.as_ref());
         }
@@ -1026,12 +1030,12 @@ fn chacha_random(run: &mut Run) {
 /// input, has the spec seal, and checks rind opens the result to `msg`,
 /// which only rind's own seal under that nonce does.
 fn xchacha_seal(run: &mut Run, k: &[u8; 32], aad: &[u8], msg: &[u8]) -> ([u8; 24], Vec<u8>) {
-    use rind::aead::{RandomNonce, RandomizedNonceKey};
+    use rind::aead::RandomizedNonceKey;
     let key = RandomizedNonceKey::new(k);
     if !run.fuzzing() {
         let mut c = msg.to_vec();
-        let n = key.seal_in_place_append_tag(aad, &mut c).unwrap();
-        return (n.as_ref().try_into().unwrap(), c);
+        let n = key.seal_in_place_append_tag(&[aad], &mut c).unwrap();
+        return (*n.as_bytes(), c);
     }
     let n: [u8; 24] = run.rng.bytes(24).try_into().unwrap();
     let field = |w: &str| if w == "-" { Vec::new() } else { unhex(w) };
@@ -1049,7 +1053,7 @@ fn xchacha_seal(run: &mut Run, k: &[u8; 32], aad: &[u8], msg: &[u8]) -> ([u8; 24
         .unwrap_or_default();
     let mut opened = c.clone();
     let ok = key
-        .open_in_place(RandomNonce::from(n), aad, &mut opened)
+        .open_in_place(&n, &[aad], &mut opened)
         .is_ok_and(|m| *m == *msg);
     if !ok || c.len() < 16 {
         run.fail(format!(
@@ -1399,7 +1403,7 @@ fn gcm_random(run: &mut Run) {
         let t = key
             .seal_in_place_separate_tag(
                 rind::aead::gcm::Iv::assume_unique_for_key(&iv).unwrap(),
-                &a,
+                &[&a],
                 &mut c,
             )
             .unwrap();
@@ -4467,7 +4471,11 @@ fn chacha_parts_random(run: &mut Run) {
     let mut body = msg;
     let tag = Key::new(&CHACHA20_POLY1305, &unhex(&subkey))
         .unwrap()
-        .seal_in_place_separate_tag(Nonce::assume_unique_for_key(short_nonce), &aad, &mut body)
+        .seal_in_place_separate_tag(
+            Nonce::assume_unique_for_key(short_nonce),
+            &[&aad],
+            &mut body,
+        )
         .unwrap();
     assert_eq!([body.as_slice(), tag.as_ref()].concat(), ciphertext);
 
@@ -4479,7 +4487,7 @@ fn chacha_parts_random(run: &mut Run) {
         .unwrap();
     let tag = Key::new(&CHACHA20_POLY1305, &k)
         .unwrap()
-        .seal_in_place_separate_tag(Nonce::assume_unique_for_key(short_nonce), &aad, &mut [])
+        .seal_in_place_separate_tag(Nonce::assume_unique_for_key(short_nonce), &[&aad], &mut [])
         .unwrap();
     let mut transcript = aad.clone();
     transcript.resize(aad.len().next_multiple_of(16), 0);

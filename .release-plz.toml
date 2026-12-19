@@ -34,6 +34,13 @@ body = '''
 {% if package == "rind" and version == "0.5.0" %}
 x86_64 macOS builds are no longer tested. CI tests macOS on Apple silicon.
 {% endif -%}
+{% if package == "rind" and version == "0.7.0" %}
+`rind::aead` migration:
+
+- `Key`, `gcm::Key`, `Sealer`, and `RandomizedNonceKey` take the AAD in pieces: pass `&[aad]`, or `&[]` for none.
+- `open_*` takes the received nonce itself: `&[u8; 12]` for `Key`, the IV's `&[u8]` for `gcm::Key`, and `&[u8; 24]` for `RandomizedNonceKey`. `Nonce::assume_unique_for_key` and `gcm::Iv::assume_unique_for_key` are for sealing only.
+- `RandomNonce::as_bytes` and `Nonce::as_bytes` give the bytes `open_*` takes.
+{% endif -%}
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | upper_first }}
 

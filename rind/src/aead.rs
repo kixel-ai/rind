@@ -7,6 +7,7 @@ use crate::Error;
 use crate::low::{Entry, Zeroable, ZeroableRef, zeroise_value};
 use crate::mid::aes_gcm::AesGcm;
 use crate::mid::chacha20poly1305::{ChaCha20Poly1305, ChaCha20Poly1305Sealer};
+use crate::mid::gcm_pieces;
 use crate::mid::gcm_sealer::GcmSealer;
 use crate::mid::rng::{RandomSource, SystemRandom};
 use crate::mid::xchacha20poly1305::XChaCha20Poly1305;
@@ -42,12 +43,13 @@ pub mod quic;
 /// let key = Key::new(&AES_128, &[0x42; 16], TagLength::Truncated96).unwrap();
 ///
 /// let mut in_out = b"hello".to_vec();
-/// let iv = || Iv::assume_unique_for_key(&[7; 16]).unwrap();
-/// key.seal_in_place_append_tag(iv(), b"header", &mut in_out)
+/// let iv = [7; 16];
+/// let unique = Iv::assume_unique_for_key(&iv).unwrap();
+/// key.seal_in_place_append_tag(unique, &[b"header"], &mut in_out)
 ///     .unwrap();
 /// assert_eq!(in_out.len(), 5 + 12);
 ///
-/// let plaintext = key.open_in_place(iv(), b"header", &mut in_out).unwrap();
+/// let plaintext = key.open_in_place(&iv, &[b"header"], &mut in_out).unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```
 pub mod gcm;
@@ -129,8 +131,30 @@ pub static CHACHA20_POLY1305: Algorithm = Algorithm {
 /// from protocol state that never repeats, such as a record sequence number,
 /// or use [`RandomizedNonceKey`].
 ///
+/// Each call takes the additional authenticated data as pieces and
+/// authenticates them joined, so it need not be one buffer: `&[a, b]` and
+/// `&[ab]` give one tag, as do `&[]` and `&[b""]`. One piece is fastest, where
+/// the caller already has one.
+///
 /// A clone copies the expanded key, without expanding it again, and wipes its
 /// copy on its own drop.
+///
+/// ```
+/// use rind::aead::*;
+///
+/// let key = Key::new(&AES_128_GCM, &[0x42; 16]).unwrap();
+/// let nonce = [7; 12];
+///
+/// let mut in_out = b"hello".to_vec();
+/// let unique = Nonce::assume_unique_for_key(nonce);
+/// key.seal_in_place_append_tag(unique, &[b"head", b"er"], &mut in_out)
+///     .unwrap();
+///
+/// let plaintext = key
+///     .open_in_place(&nonce, &[b"header"], &mut in_out)
+///     .unwrap();
+/// assert_eq!(plaintext, b"hello");
+/// ```
 pub struct Key(Inner);
 
 impl Clone for Key {
@@ -156,13 +180,13 @@ impl Key {
     /// Encrypts `in_out` in place and returns the tag.
     ///
     /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if
-    /// `in_out` or `aad` is past the algorithm's limit: 2^36 - 32 and 2^61 - 1
-    /// bytes for AES-GCM, and 2^38 - 64 bytes of `in_out` for
-    /// ChaCha20-Poly1305.
+    /// `in_out` or `aad`'s pieces together are past the algorithm's limit:
+    /// 2^36 - 32 and 2^61 - 1 bytes for AES-GCM, and 2^38 - 64 and 2^64 - 1
+    /// bytes for ChaCha20-Poly1305.
     pub fn seal_in_place_separate_tag(
         &self,
         nonce: Nonce,
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut [u8],
     ) -> Result<Tag, Error> {
         let mut tag = [0u8; TAG_LEN];
@@ -179,7 +203,7 @@ impl Key {
     pub fn seal_in_place_append_tag<InOut>(
         &self,
         nonce: Nonce,
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut InOut,
     ) -> Result<(), Error>
     where
@@ -198,8 +222,8 @@ impl Key {
     /// [`Error::WrongLength`] past the sealing limits.
     pub fn open_in_place<'a>(
         &self,
-        nonce: Nonce,
-        aad: &[u8],
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
         let (in_out, tag) = in_out.split_last_chunk_mut().ok_or(Error::DecryptFailed)?;
@@ -213,14 +237,14 @@ impl Key {
     /// verify, and with [`Error::WrongLength`] past the sealing limits.
     pub fn open_in_place_separate_tag<'a>(
         &self,
-        nonce: Nonce,
-        aad: &[u8],
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
         tag: Tag,
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
         match &self.0 {
-            Inner::AesGcm(key) => key.open(&nonce.0, aad, in_out, &tag.0),
-            Inner::ChaCha20Poly1305(key) => key.open(&nonce.0, aad, in_out, &tag.0),
+            Inner::AesGcm(key) => key.open(nonce, aad, in_out, &tag.0),
+            Inner::ChaCha20Poly1305(key) => key.open(nonce, aad, in_out, &tag.0),
         }?;
         Ok(in_out)
     }
@@ -241,20 +265,22 @@ impl Key {
 /// use rind::aead::*;
 ///
 /// let key = Key::new(&AES_256_GCM, &[0x42; 32]).unwrap();
-/// let nonce = || Nonce::assume_unique_for_key([7; 12]);
+/// let nonce = [7; 12];
 ///
 /// let mut message = *b"hello, world";
 /// let (first, second) = message.split_at_mut(5);
-/// let mut sealer = Sealer::new(&key, nonce(), b"header").unwrap();
+/// let unique = Nonce::assume_unique_for_key(nonce);
+/// let mut sealer = Sealer::new(&key, unique, &[b"header"]).unwrap();
 /// sealer.update(first).unwrap();
 /// sealer.update(second).unwrap();
 /// let tag = sealer.finish();
 ///
 /// let plaintext = key
-///     .open_in_place_separate_tag(nonce(), b"header", tag, &mut message)
+///     .open_in_place_separate_tag(&nonce, &[b"header"], tag, &mut message)
 ///     .unwrap();
 /// assert_eq!(plaintext, b"hello, world");
 /// ```
+#[must_use = "call finish() to produce the authentication tag"]
 pub struct Sealer<'a>(SealerState<'a>);
 
 // All-zero is the `AesGcm` variant of an all-zero `GcmSealer`, which
@@ -270,17 +296,18 @@ enum SealerState<'a> {
 }
 
 impl<'a> Sealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, authenticating `aad`.
+    /// Starts sealing a message under `key` and `nonce`, authenticating
+    /// `aad`'s pieces joined.
     ///
-    /// Fails with [`Error::WrongLength`] if `aad` is past AES-GCM's limit of
-    /// 2^61 - 1 bytes.
-    pub fn new(key: &'a Key, nonce: Nonce, aad: &[u8]) -> Result<Self, Error> {
+    /// Fails with [`Error::WrongLength`] if they are past the algorithm's
+    /// limit: 2^61 - 1 bytes for AES-GCM, and 2^64 - 1 for ChaCha20-Poly1305.
+    pub fn new(key: &'a Key, nonce: Nonce, aad: &[&[u8]]) -> Result<Self, Error> {
         Ok(Self(match &key.0 {
             Inner::AesGcm(expanded) => {
                 SealerState::AesGcm(GcmSealer::new(&expanded.key, &nonce.0, aad)?)
             }
             Inner::ChaCha20Poly1305(expanded) => SealerState::ChaCha20Poly1305(
-                ChaCha20Poly1305Sealer::new(&expanded.key, &nonce.0, aad),
+                ChaCha20Poly1305Sealer::new(&expanded.key, &nonce.0, aad)?,
             ),
         }))
     }
@@ -363,9 +390,29 @@ type Seal<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &mut [u8; TAG_LEN]) ->
 /// Opens in place: `(key, nonce, aad, in_out, tag)`.
 type Open<C> = fn(&C, &[u8; NONCE_LEN], &[u8], &mut [u8], &[u8; TAG_LEN]) -> Result<(), Error>;
 
+/// [`Seal`], of AAD in pieces.
+type SealPieces<C> =
+    fn(&C, &[u8; NONCE_LEN], &[&[u8]], &mut [u8], &mut [u8; TAG_LEN]) -> Result<(), Error>;
+
+/// [`Open`], of AAD in pieces.
+type OpenPieces<C> =
+    fn(&C, &[u8; NONCE_LEN], &[&[u8]], &mut [u8], &[u8; TAG_LEN]) -> Result<(), Error>;
+
 struct Ops<C> {
     seal: Seal<C>,
     open: Open<C>,
+    seal_pieces: SealPieces<C>,
+    open_pieces: OpenPieces<C>,
+}
+
+/// The AAD as one piece, which the one-pass kernels take, or `None` if it
+/// comes in two or more.
+fn single<'a>(aad: &[&'a [u8]]) -> Option<&'a [u8]> {
+    match aad {
+        [] => Some(&[]),
+        [aad] => Some(aad),
+        _ => None,
+    }
 }
 
 /// A cipher's key, as an [`Inner`] variant holds it.
@@ -399,7 +446,27 @@ trait Cipher: Clone + 'static {
     ) -> Result<(), Error>;
 }
 
-impl<C: Cipher> Expanded<C> {
+/// A [`Cipher`] with its AAD in pieces, from separate cipher and hash passes.
+/// Apart from [`Cipher`], whose every method `proofs/` translates and proves.
+trait Pieces: Cipher {
+    fn seal_pieces(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+        tag: &mut [u8; TAG_LEN],
+    ) -> Result<(), Error>;
+
+    fn open_pieces(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+        tag: &[u8; TAG_LEN],
+    ) -> Result<(), Error>;
+}
+
+impl<C: Pieces> Expanded<C> {
     /// Expands `key` into an [`Inner`].
     ///
     /// Not inlined, so each function wraps a value in one layer, and LLVM
@@ -414,6 +481,8 @@ impl<C: Cipher> Expanded<C> {
                     &Ops {
                         seal: C::seal,
                         open: C::open,
+                        seal_pieces: C::seal_pieces,
+                        open_pieces: C::open_pieces,
                     }
                 },
             ),
@@ -423,21 +492,29 @@ impl<C: Cipher> Expanded<C> {
     fn seal(
         &self,
         nonce: &[u8; NONCE_LEN],
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut [u8],
         tag: &mut [u8; TAG_LEN],
     ) -> Result<(), Error> {
-        (self.ops.get().seal)(&self.key, nonce, aad, in_out, tag)
+        let ops = self.ops.get();
+        match single(aad) {
+            Some(aad) => (ops.seal)(&self.key, nonce, aad, in_out, tag),
+            None => (ops.seal_pieces)(&self.key, nonce, aad, in_out, tag),
+        }
     }
 
     fn open(
         &self,
         nonce: &[u8; NONCE_LEN],
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut [u8],
         tag: &[u8; TAG_LEN],
     ) -> Result<(), Error> {
-        (self.ops.get().open)(&self.key, nonce, aad, in_out, tag)
+        let ops = self.ops.get();
+        match single(aad) {
+            Some(aad) => (ops.open)(&self.key, nonce, aad, in_out, tag),
+            None => (ops.open_pieces)(&self.key, nonce, aad, in_out, tag),
+        }
     }
 }
 
@@ -507,6 +584,50 @@ impl Cipher for ChaCha20Poly1305 {
         tag: &[u8; TAG_LEN],
     ) -> Result<(), Error> {
         self.decrypt(nonce, aad, in_out, tag)
+    }
+}
+
+impl Pieces for AesGcm {
+    fn seal_pieces(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+        tag: &mut [u8; TAG_LEN],
+    ) -> Result<(), Error> {
+        gcm_pieces::encrypt(self, nonce, aad, in_out, tag)
+    }
+
+    fn open_pieces(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+        tag: &[u8; TAG_LEN],
+    ) -> Result<(), Error> {
+        gcm_pieces::decrypt(self, nonce, aad, in_out, tag)
+    }
+}
+
+impl Pieces for ChaCha20Poly1305 {
+    fn seal_pieces(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+        tag: &mut [u8; TAG_LEN],
+    ) -> Result<(), Error> {
+        self.encrypt_pieces(nonce, aad, in_out, tag)
+    }
+
+    fn open_pieces(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+        tag: &[u8; TAG_LEN],
+    ) -> Result<(), Error> {
+        self.decrypt_pieces(nonce, aad, in_out, tag)
     }
 }
 
@@ -587,6 +708,12 @@ impl Nonce {
         }
         Self(nonce)
     }
+
+    /// The nonce's bytes, which opening takes: those of
+    /// [`Self::from_sequence`], where the opener counts messages too.
+    pub fn as_bytes(&self) -> &[u8; NONCE_LEN] {
+        &self.0
+    }
 }
 
 impl fmt::Debug for Nonce {
@@ -617,8 +744,33 @@ impl TryFrom<&[u8]> for Tag {
 /// An XChaCha20-Poly1305 key that picks a random 192-bit nonce for every seal.
 ///
 /// A 192-bit nonce is long enough that random ones never collide in
-/// practice, so the caller tracks no nonce state.
+/// practice, so the caller tracks no nonce state. It takes additional
+/// authenticated data in pieces, as [`Key`] does, and is wiped on drop, each
+/// clone on its own.
+///
+/// ```
+/// use rind::aead::*;
+///
+/// let key = RandomizedNonceKey::new(&[0x42; 32]);
+/// let mut in_out = b"hello".to_vec();
+/// let nonce = key
+///     .seal_in_place_append_tag(&[b"header"], &mut in_out)
+///     .unwrap();
+///
+/// let plaintext = key
+///     .open_in_place(nonce.as_bytes(), &[b"header"], &mut in_out)
+///     .unwrap();
+/// assert_eq!(plaintext, b"hello");
+/// ```
 pub struct RandomizedNonceKey(XChaCha20Poly1305);
+
+impl Clone for RandomizedNonceKey {
+    fn clone(&self) -> Self {
+        // As `Key`'s clone does.
+        let _entry = Entry::new_secret();
+        Self(self.0.clone())
+    }
+}
 
 impl RandomizedNonceKey {
     /// Makes a key from 32 bytes of key material.
@@ -626,26 +778,60 @@ impl RandomizedNonceKey {
         Self(XChaCha20Poly1305::new(*key))
     }
 
-    /// Encrypts `in_out` in place under a fresh random nonce, appends the tag,
-    /// and returns the nonce, which the opener needs.
+    /// Encrypts `in_out` in place under a fresh random nonce, and returns the
+    /// nonce, which the opener needs, and the tag.
     ///
     /// Fails with [`Error::RngFailed`] if the system random source does, or
     /// with [`Error::WrongLength`], leaving `in_out` unchanged, if it is longer
-    /// than 2^38 - 64 bytes.
+    /// than 2^38 - 64 bytes or `aad`'s pieces together than 2^64 - 1.
+    pub fn seal_in_place_separate_tag(
+        &self,
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+    ) -> Result<(RandomNonce, Tag), Error> {
+        let nonce = Self::random_nonce()?;
+        let tag = self.seal_under(&nonce, aad, in_out)?;
+        Ok((nonce, tag))
+    }
+
+    /// Encrypts `in_out` in place under a fresh random nonce, appends the tag,
+    /// and returns the nonce, which the opener needs.
+    ///
+    /// Fails as [`Self::seal_in_place_separate_tag`] does.
     pub fn seal_in_place_append_tag<InOut>(
         &self,
-        aad: &[u8],
+        aad: &[&[u8]],
         in_out: &mut InOut,
     ) -> Result<RandomNonce, Error>
     where
         InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
     {
+        // Draw the nonce before taking the mutable view, so a failed draw
+        // leaves the caller's buffer untouched.
+        let nonce = Self::random_nonce()?;
+        let tag = self.seal_under(&nonce, aad, in_out.as_mut())?;
+        in_out.extend(tag.as_ref());
+        Ok(nonce)
+    }
+
+    fn random_nonce() -> Result<RandomNonce, Error> {
         let mut nonce = [0u8; 24];
         SystemRandom.fill(&mut nonce)?;
-        let mut tag = [0u8; TAG_LEN];
-        self.0.encrypt(&nonce, aad, in_out.as_mut(), &mut tag)?;
-        in_out.extend(&tag);
         Ok(RandomNonce(nonce))
+    }
+
+    fn seal_under(
+        &self,
+        nonce: &RandomNonce,
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+    ) -> Result<Tag, Error> {
+        let mut tag = [0u8; TAG_LEN];
+        match single(aad) {
+            Some(aad) => self.0.encrypt(&nonce.0, aad, in_out, &mut tag),
+            None => self.0.encrypt_pieces(&nonce.0, aad, in_out, &mut tag),
+        }?;
+        Ok(Tag(tag))
     }
 
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag,
@@ -654,15 +840,42 @@ impl RandomizedNonceKey {
     /// Fails as [`Key::open_in_place`] does.
     pub fn open_in_place<'a>(
         &self,
-        nonce: RandomNonce,
-        aad: &[u8],
+        nonce: &[u8; 24],
+        aad: &[&[u8]],
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
         let (in_out, tag) = in_out.split_last_chunk_mut().ok_or(Error::DecryptFailed)?;
-        self.0.decrypt(&nonce.0, aad, in_out, tag)?;
+        self.open_in_place_separate_tag(nonce, aad, Tag(*tag), in_out)
+    }
+
+    /// Decrypts and verifies `in_out`, sealed under `nonce`, against the
+    /// separate `tag`, and returns the plaintext.
+    ///
+    /// Fails as [`Key::open_in_place_separate_tag`] does.
+    pub fn open_in_place_separate_tag<'a>(
+        &self,
+        nonce: &[u8; 24],
+        aad: &[&[u8]],
+        tag: Tag,
+        in_out: &'a mut [u8],
+    ) -> Result<&'a mut [u8], Error> {
+        match single(aad) {
+            Some(aad) => self.0.decrypt(nonce, aad, in_out, &tag.0),
+            None => self.0.decrypt_pieces(nonce, aad, in_out, &tag.0),
+        }?;
         Ok(in_out)
     }
 }
+
+/// The algorithm of [`RandomizedNonceKey`], for [`Prk::expand`] to derive one.
+///
+/// [`Prk::expand`]: crate::hkdf::Prk::expand
+#[derive(Debug)]
+pub struct RandomizedNonceAlgorithm(());
+
+/// XChaCha20-Poly1305 under random nonces, with a 32-byte key: what
+/// [`RandomizedNonceKey`] runs.
+pub static XCHACHA20_POLY1305: RandomizedNonceAlgorithm = RandomizedNonceAlgorithm(());
 
 impl fmt::Debug for RandomizedNonceKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -674,6 +887,13 @@ impl fmt::Debug for RandomizedNonceKey {
 #[derive(Clone, Copy, Debug)]
 pub struct RandomNonce([u8; 24]);
 
+impl RandomNonce {
+    /// The nonce's bytes, which opening takes.
+    pub fn as_bytes(&self) -> &[u8; 24] {
+        &self.0
+    }
+}
+
 impl AsRef<[u8]> for RandomNonce {
     fn as_ref(&self) -> &[u8] {
         &self.0
@@ -683,6 +903,15 @@ impl AsRef<[u8]> for RandomNonce {
 impl From<[u8; 24]> for RandomNonce {
     fn from(nonce: [u8; 24]) -> Self {
         Self(nonce)
+    }
+}
+
+/// Fails with [`Error::WrongLength`] unless `nonce` is 24 bytes.
+impl TryFrom<&[u8]> for RandomNonce {
+    type Error = Error;
+
+    fn try_from(nonce: &[u8]) -> Result<Self, Error> {
+        nonce.try_into().map(Self).map_err(|_| Error::WrongLength)
     }
 }
 

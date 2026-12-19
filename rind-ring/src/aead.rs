@@ -244,7 +244,7 @@ impl LessSafeKey {
         let tag = rind::aead::Tag::try_from(&tag.0[..]).map_err(|_| error::Unspecified)?;
         let opened = self
             .key
-            .open_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), tag, opened)
+            .open_in_place_separate_tag(&nonce.0, &[aad.as_ref()], tag, opened)
             .is_ok();
         if !opened {
             // As ring does, so a caller never reads unauthenticated bytes.
@@ -316,7 +316,7 @@ impl LessSafeKey {
     {
         let tag = self
             .key
-            .seal_in_place_separate_tag(nonce.into_rind(), aad.as_ref(), in_out)
+            .seal_in_place_separate_tag(nonce.into_rind(), &[aad.as_ref()], in_out)
             .map_err(|_| error::Unspecified)?;
         Tag::try_from(tag.as_ref())
     }

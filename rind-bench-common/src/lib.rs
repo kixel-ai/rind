@@ -248,7 +248,7 @@ impl<K> Open<K> {
                 .unwrap()
                 .seal_in_place_separate_tag(
                     rind::aead::Nonce::assume_unique_for_key(NONCE),
-                    row.aad,
+                    &[row.aad],
                     buf,
                 )
                 .unwrap();
@@ -265,7 +265,7 @@ impl<K> Open<K> {
     ) -> Self {
         let key = rind::aead::RandomizedNonceKey::new(key);
         let mut msg = vec![0; row.len()];
-        let nonce = key.seal_in_place_append_tag(row.aad, &mut msg).unwrap();
+        let nonce = key.seal_in_place_append_tag(&[row.aad], &mut msg).unwrap();
         Self::sealed(msg.len(), row.aad, |buf| {
             buf.copy_from_slice(&msg);
             make(key, nonce)

@@ -147,7 +147,7 @@ impl Gcm {
         ciphertext.copy_from_slice(input);
         let tag = self
             .0
-            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*iv), aad, ciphertext)
+            .seal_in_place_separate_tag(Nonce::assume_unique_for_key(*iv), &[aad], ciphertext)
             .map_err(|e| CryptoError::Other(format!("AES-GCM failed: {e:?}")))?;
         tag_out.copy_from_slice(tag.as_ref());
         Ok(())
@@ -172,18 +172,8 @@ impl Gcm {
             .ok_or_else(|| CryptoError::Other("AES-GCM output too short".into()))?;
         plaintext.copy_from_slice(ciphertext);
 
-        // str0m splits the AAD only for unencrypted SRTCP.
-        let joined;
-        let aad = match aads {
-            [aad] => aad,
-            _ => {
-                joined = aads.concat();
-                joined.as_slice()
-            }
-        };
-
         self.0
-            .open_in_place_separate_tag(Nonce::assume_unique_for_key(*iv), aad, tag, plaintext)
+            .open_in_place_separate_tag(iv, aads, tag, plaintext)
             .map_err(|e| CryptoError::Other(format!("AES-GCM failed: {e:?}")))?;
         Ok(ciphertext.len())
     }

@@ -486,19 +486,21 @@ fn aead() {
         check_heap_wiped(|| {
             let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
             let nonce = Nonce::assume_unique_for_key([0; 12]);
-            key.seal_in_place_separate_tag(nonce, b"", &mut [0u8; 16384])
+            key.seal_in_place_separate_tag(nonce, &[], &mut [0u8; 16384])
                 .unwrap();
             check_zeroed_on_drop(Box::pin(key.clone()));
             check_zeroed_on_drop(Box::pin(key));
         });
     }
-    check_zeroed_on_drop(Box::pin(RandomizedNonceKey::new(&[0xffu8; 32])));
+    let key = RandomizedNonceKey::new(&[0xffu8; 32]);
+    check_zeroed_on_drop(Box::pin(key.clone()));
+    check_zeroed_on_drop(Box::pin(key));
 
     // A sealer mid-block, holding unused keystream and a partial block.
     for algorithm in [&AES_128_GCM, &CHACHA20_POLY1305] {
         let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
         let nonce = Nonce::assume_unique_for_key([0xff; 12]);
-        let mut sealer = Sealer::new(&key, nonce, &[0xff; 3]).unwrap();
+        let mut sealer = Sealer::new(&key, nonce, &[&[0xff; 3]]).unwrap();
         // 1045 bytes (= 16 * 64 + 21) populates the 4-way SIMD Poly1305 key
         // powers while still leaving unused keystream and a partial block.
         sealer.update(&mut [0xff; 1045]).unwrap();
@@ -519,7 +521,7 @@ fn aead() {
             let key = &[0xffu8; 32][..len];
             let key = gcm::Key::new(algorithm, key, TagLength::Truncated32).unwrap();
             let iv = gcm::Iv::assume_unique_for_key(&[0; 12]).unwrap();
-            key.seal_in_place_separate_tag(iv, b"", &mut [0u8; 16384])
+            key.seal_in_place_separate_tag(iv, &[], &mut [0u8; 16384])
                 .unwrap();
             check_zeroed_on_drop(Box::pin(key));
         });

@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.cursor rind.chacha_sealer
 namespace rind.x86_64
 open rind.x86_64.chacha20 rind.x86_64.symmetric
 open poly_simd (Unbounded)
-open aead.ChaChaState (feed cipher)
+open aead.ChaChaState (feed cipher joinedLen)
 
 private theorem sealer_cipher_spec (streams : StreamRuns) (h : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
     (n : aead.Nonce) :
@@ -97,15 +97,30 @@ private theorem updates (streams : StreamRuns) (runs : RunsCipher) (g : mid.chac
     have hstate := ih _ _ _ q hnext (by simpa only [List.append_assoc] using hq)
     simpa only [List.length_append,length_bvs,Slice.length] using hstate
 
+private theorem one_val (aad : Slice U8) : (aead.one aad).val = [aad] := by
+  simp [aead.one,Std.Array.to_slice,Std.Array.make]
+
+private theorem joined_one (aad : Slice U8) : joinedLen (aead.one aad) = aad.length := by
+  unfold joinedLen
+  rw [one_val]
+  simp
+
+/-- One slice never overflows `joined_len`'s `u64`. -/
+private theorem one_fits (aad : Slice U8) : aad.length < 2^64 := by
+  have h : aad.length ≤ Usize.max := by scalar_tac
+  apply lt_of_le_of_lt h
+  rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max_eq,U64.max_eq]
+
 private theorem begin_sealer (streams : StreamRuns) (runs : RunsCipher) (g : mid.chacha20poly1305.ChaCha20Poly1305)
     (n : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
-    aead.Sealer.new (.ChaCha20Poly1305 g) n aad ⦃ started =>
+    aead.Sealer.new (.ChaCha20Poly1305 g) n (aead.one aad) ⦃ started =>
       ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs g.key.val) (spec.bvs n.bytes.val)
         (spec.bvs aad.val) s [] [] pieces ⦄ := by
   have hk : (spec.bvs g.key.val).length = 32 := by rw [length_bvs]; exact g.key.property
   have hn : (spec.bvs n.bytes.val).length = 12 := by rw [length_bvs]; exact n.bytes.property
   obtain ⟨e,he⟩ := runs.1
-  simp only [aead.Sealer.new,aead.ChaChaState.new,he,bind_ok,Std.bind_assoc]
+  simp only [aead.Sealer.new,aead.ChaChaState.new,joined_one,ite_eq_left (one_fits aad),he,bind_ok,
+    Std.bind_assoc]
   apply WP.spec_bind (sealer_cipher_spec streams runs g n 0 (List.replicate 32 0) (by simp; scalar_tac) (by decide))
   intro key hkey
   rw [short _ _ _ _ (by simp),zeros] at hkey
@@ -115,8 +130,9 @@ private theorem begin_sealer (streams : StreamRuns) (runs : RunsCipher) (g : mid
   apply WP.spec_bind (Unbounded.new_spec (poly_simd.choose_spec runs) _)
   intro p hp
   simp only [Array.from_val,bvs_raw,hkey] at hp
-  apply WP.spec_bind (Unbounded.update_spec hp aad)
+  apply WP.spec_bind (Unbounded.updates_spec hp _)
   intro q hq
+  simp only [one_val,List.flatMap_cons,List.flatMap_nil,List.append_nil] at hq
   apply WP.spec_bind (feed_spec hq _ (pad_bound _))
   intro r hr
   simp only [bind_ok,WP.spec_ok]
@@ -127,11 +143,12 @@ private theorem begin_sealer (streams : StreamRuns) (runs : RunsCipher) (g : mid
   simpa only [length_bvs,Slice.length,List.length_nil] using init
 
 /-- The public API, from key expansion through any partition and consuming
-finish, computes RFC 8439's ciphertext and tag on the accepted pieces. -/
+finish, computes RFC 8439's ciphertext and tag on the accepted pieces, for
+any AAD in one piece. -/
 theorem chacha20_poly1305_sealer_of_runs (streams : StreamRuns) (runs : RunsCipher) (key : Slice U8)
     (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
     aead.Key.new aead.CHACHA20_POLY1305 key ⦃ r =>
-      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
+      if key.length = 32 then ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce (aead.one aad) ⦃ started =>
         ∃ s, started = .Ok s ∧ ChaChaSeals (spec.bvs key.val) (spec.bvs nonce.bytes.val)
           (spec.bvs aad.val) s [] [] pieces ⦄
       else r = .Err .WrongLength ⦄ := by

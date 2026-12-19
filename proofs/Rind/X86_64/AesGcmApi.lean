@@ -63,12 +63,14 @@ theorem key_bytes (alg : Algorithm) (key : List (BitVec 8)) (h : key.length = 4 
     seqNat32ToSeqNat8LE (seqNat8ToSeqNat32LE key) = key :=
   seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE key (by omega)
 
-/-- Sealing: AAD of 2^61 bytes or more, or a message past 2^36 - 32 bytes, is
+/-- Sealing, with the AAD in one piece, as in every theorem here
+(`aead.Key.seal_in_place_separate_tag_of_single` and its open counterpart
+carry them to none): AAD of 2^61 bytes or more, or a message past 2^36 - 32 bytes, is
 refused, the message left as it is; otherwise the ciphertext in place and the
 tag are Vale's `gcm_encrypt_LE` of the key, nonce, message, and AAD. -/
 theorem aes_gcm_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad in_out : Slice U8) :
-    k.seal_in_place_separate_tag nonce aad in_out ⦃ r =>
+    k.seal_in_place_separate_tag nonce (aead.one aad) in_out ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
         ∃ tag, r.1 = .Ok tag ∧ r.2.length = in_out.length ∧
@@ -76,7 +78,7 @@ theorem aes_gcm_seal (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algo
             gcmEncrypt alg key (bvs nonce.bytes.val) (bvs in_out.val) (bvs aad.val) ⦄ := by
   obtain ⟨hkl, g, rfl, hg⟩ := hk
   unfold aead.Key.seal_in_place_separate_tag aead.Expanded.seal
-  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.seal]
+  simp only [aead.single_one, mid.aes_gcm.AesGcm.Insts.RindAeadCipher.seal]
   apply WP.spec_bind (aes_gcm_encrypt_spec he alg _ g hg nonce.bytes aad in_out _)
   rintro ⟨r, out, tag⟩ hr
   dsimp only at hr
@@ -108,7 +110,7 @@ theorem aes_gcm_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e) 
       (bvs ct.val, bvs tag.val) = gcmEncrypt alg key (bvs nonce.bytes.val) (bvs view.val) (bvs aad.val) →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
         tag.to_slice ⦃ out => Q (.Ok (), out) ⦄) :
-    k.seal_in_place_append_tag AsMutInst ExtendInst nonce aad in_out ⦃ Q ⦄ := by
+    k.seal_in_place_append_tag AsMutInst ExtendInst nonce (aead.one aad) in_out ⦃ Q ⦄ := by
   unfold aead.Key.seal_in_place_append_tag
   simp only [hview, bind_ok]
   apply WP.spec_bind (aes_gcm_seal he alg key k hk nonce aad view)
@@ -128,7 +130,7 @@ vector left as it is. -/
 theorem aes_gcm_seal_append_tag_vec (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
     (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice U8)
     (in_out : alloc.vec.Vec U8) (hroom : in_out.length + 16 ≤ Usize.max) :
-    k.seal_in_place_append_tag VecAsMut VecExtend nonce aad in_out ⦃ r =>
+    k.seal_in_place_append_tag VecAsMut VecExtend nonce (aead.one aad) in_out ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
         r.1 = .Ok () ∧ r.2.length = in_out.length + 16 ∧
@@ -174,7 +176,7 @@ theorem aes_gcm_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad : Slice U8)
     (tag : aead.Tag) (in_out : Slice U8) :
-    k.open_in_place_separate_tag nonce aad tag in_out ⦃ r =>
+    k.open_in_place_separate_tag nonce.bytes (aead.one aad) tag in_out ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length then r.1 = .Err .WrongLength ∧ r.2 = in_out
       else
         let out := gcmDecrypt alg key (bvs nonce.bytes.val) (bvs in_out.val) (bvs aad.val) (bvs tag.bytes.val)
@@ -182,7 +184,7 @@ theorem aes_gcm_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8 ⦄ := by
   obtain ⟨hkl, g, rfl, hg⟩ := hk
   unfold aead.Key.open_in_place_separate_tag aead.Expanded.open
-  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.open]
+  simp only [aead.single_one, mid.aes_gcm.AesGcm.Insts.RindAeadCipher.open]
   apply WP.spec_bind (aes_gcm_decrypt_spec he hheld alg _ g hg nonce.bytes aad in_out tag.bytes)
   rintro ⟨r, out⟩ hr
   rw [key_bytes alg key hkl] at hr
@@ -205,7 +207,7 @@ and otherwise the call opens the bytes before the tag against it, as
 theorem aes_gcm_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ()) (alg : Algorithm)
     (key : List (BitVec 8)) (k : aead.Key) (hk : KeyReady alg key k) (nonce : aead.Nonce) (aad in_out : Slice U8) :
-    k.open_in_place nonce aad in_out ⦃ r =>
+    k.open_in_place nonce.bytes (aead.one aad) in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < in_out.length - 16 then
         r.1 = .Err .WrongLength ∧ r.2.val = in_out.val.take (in_out.length - 16)
