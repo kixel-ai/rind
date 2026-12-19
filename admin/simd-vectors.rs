@@ -1,4 +1,4 @@
-//! Runs each x86_64 intrinsic `Simd.lean` and `Argon2Simd.lean` model on this
+//! Runs each x86_64 intrinsic `Simd.lean` model on this
 //! CPU and prints Lean checks that each model computes what the
 //! instruction did: every immediate the instruction reads, zero and all-ones
 //! lanes, and random inputs from a fixed seed. `admin/prove` builds and
@@ -211,7 +211,7 @@ fn main() {
         .flat_map(|&a| [(a, 0), (a, u128::MAX), (a, rng.u128())])
         .collect();
     let mut out = String::from(
-        r#"import Rind.X86_64.Argon2Simd
+        r#"import Rind.X86_64.Simd
 open Aeneas Aeneas.Std Result
 
 private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do

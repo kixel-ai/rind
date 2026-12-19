@@ -8,7 +8,7 @@ public import Rind.X86_64.Ed25519Avx2Vec
 open Aeneas Aeneas.Std Result rind.simd rind.x86_64.Avx2Vec
 
 namespace Rind.Argon2
-open rind.argon2avx2.low.x86_64.argon2
+open rind.argon2avx2.low.x86_64.argon2_avx2_impl
 
 private theorem low32 (x : BitVec 256) (i : Nat) (hi : i < 4) :
     lane32x8 x (2 * i) = (lane64x4 x i).setWidth 32 := by

@@ -4,7 +4,7 @@ public import Rind.Argon2Ssse3.Mixing
 public import Rind.Argon2.Permutation
 @[expose] public section
 open Aeneas Aeneas.Std Result
-open rind.argon2ssse3.low.x86_64.argon2_ssse3
+open rind.argon2ssse3.low.x86_64.argon2_ssse3_impl
 
 namespace Rind.Argon2.Ssse3
 open Pairs

@@ -1,5 +1,5 @@
 //! Runs each AVX-512, VAES, and VPCLMULQDQ intrinsic
-//! `Simd.lean` and `Argon2Simd.lean` model on this CPU and prints a Lean file
+//! `Simd.lean` model on this CPU and prints a Lean file
 //! of `#guard`s that each model computes what the instruction did: every
 //! immediate the instruction reads, zero and all-ones lanes, and random
 //! inputs from a fixed seed. Its output is committed as
@@ -190,7 +190,7 @@ fn main() {
         .flat_map(|&a| [(a, [0; 4]), (a, [u128::MAX; 4]), (a, rng.u512())])
         .collect();
     let mut out = String::from(
-        "module\npublic import Rind.X86_64.Argon2Simd\nmeta import Rind.X86_64.Argon2Simd\n@[expose] public section\nopen Aeneas Aeneas.Std Result\n\n",
+        "module\npublic import Rind.X86_64.Simd\nmeta import Rind.X86_64.Simd\n@[expose] public section\nopen Aeneas Aeneas.Std Result\n\n",
     );
     let mut guard = |call: String, result: String| {
         writeln!(out, "#guard reducesTo (R := BitVec _) ( {call} ) {result}").unwrap()

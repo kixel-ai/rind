@@ -4,7 +4,7 @@ public import Rind.Argon2Avx2.Funs
 public import Rind.X86_64.Ed25519Avx2Vec
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.x86_64.Avx2Vec
-open rind.argon2avx2.low.x86_64.argon2
+open rind.argon2avx2.low.x86_64.argon2_avx2_impl
 namespace Rind.Argon2.Avx2
 
 local notation "V" => BitVec 256

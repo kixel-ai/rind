@@ -3286,9 +3286,9 @@ check_quote Argon2/Wipe argon2_wipe_items
 check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
 check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
 check_quote Argon2/ScalarModel items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
-check_quote Argon2Avx2/DriverModel items rind/src/low/x86_64/argon2.rs 'fn compress_avx2(' 'fn columns('
-check_quote Argon2Avx512/DriverModel items rind/src/low/x86_64/argon2_avx512.rs 'pub(crate) unsafe fn compress('
-check_quote Argon2Ssse3/DriverModel items rind/src/low/x86_64/argon2_ssse3.rs 'pub(crate) unsafe fn compress('
+check_quote Argon2Avx2/Block items rind/src/low/x86_64/argon2_avx2_impl.rs 'pub(crate) fn compress(' 'fn columns('
+check_quote Argon2Avx512/Block items rind/src/low/x86_64/argon2_avx512_impl.rs 'pub(crate) unsafe fn compress('
+check_quote Argon2Ssse3/Block items rind/src/low/x86_64/argon2_ssse3_impl.rs 'pub(crate) unsafe fn compress('
 check_quote Argon2Neon/DriverModel items rind/src/low/aarch64/argon2.rs \
     'macro_rules! round {' 'macro_rules! round_with_scalar {' 'macro_rules! fill {' \
     'mod neon {' 'mod sha3 {'
@@ -5266,11 +5266,11 @@ translating extract_argon2
 translating extract x86_64 Argon2Avx2 \
     --start-from crate::low::x86_64::argon2::Argon2Kernel::new \
     --opaque crate::low::x86_64::cpu::_ \
-    --start-from crate::low::x86_64::argon2::round_rows \
-    --start-from crate::low::x86_64::argon2::round_columns
+    --start-from crate::low::x86_64::argon2_avx2_impl::round_rows \
+    --start-from crate::low::x86_64::argon2_avx2_impl::round_columns
 translating extract x86_64 Argon2Avx512 \
-    --start-from crate::low::x86_64::argon2_avx512::round1 \
-    --start-from crate::low::x86_64::argon2_avx512::round2
+    --start-from crate::low::x86_64::argon2_avx512_impl::round1 \
+    --start-from crate::low::x86_64::argon2_avx512_impl::round2
 translating extract aarch64 Argon2Neon \
     --start-from crate::low::aarch64::argon2::Argon2Kernel::new \
     --opaque crate::low::aarch64::cpu::_ \
@@ -5287,7 +5287,7 @@ translating extract aarch64 Argon2Neon \
     --opaque crate::low::aarch64::argon2::neon::xor_rotr16 \
     --opaque crate::low::aarch64::argon2::neon::xor_rotr24
 translating extract x86_64 Argon2Ssse3 \
-    --start-from crate::low::x86_64::argon2_ssse3::ssse3_round
+    --start-from crate::low::x86_64::argon2_ssse3_impl::ssse3_round
 translating extract_family x86_64 X86_64 P448 "${p448[@]}"
 translating extract_family aarch64 Aarch64 P448 "${p448[@]}"
 translating extract_family x86_64 X86_64 Curve448 "${curve448[@]}" "${curve448_ifma[@]}"

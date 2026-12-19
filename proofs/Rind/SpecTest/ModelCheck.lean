@@ -3,9 +3,9 @@ public import Rind.SpecTest.Framing
 public import Rind.Mcu.Sha256IramModel
 public import Rind.Mcu.Poly1305Model
 public import Rind.Argon2.ScalarModel
-public import Rind.Argon2Avx2.DriverModel
-public import Rind.Argon2Avx512.DriverModel
-public import Rind.Argon2Ssse3.DriverModel
+public import Rind.Argon2Avx2.Block
+public import Rind.Argon2Avx512.Block
+public import Rind.Argon2Ssse3.Block
 public import Rind.Argon2Neon.DriverModel
 public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.GatherModel

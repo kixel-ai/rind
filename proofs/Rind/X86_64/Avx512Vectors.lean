@@ -1,6 +1,6 @@
 module
-public import Rind.X86_64.Argon2Simd
-meta import Rind.X86_64.Argon2Simd
+public import Rind.X86_64.Simd
+meta import Rind.X86_64.Simd
 @[expose] public section
 open Aeneas Aeneas.Std Result
 

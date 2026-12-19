@@ -3,7 +3,7 @@ module
 public import Rind.Argon2Avx512.Shuffles
 @[expose] public section
 open Aeneas Aeneas.Std Result
-open rind.argon2avx512.low.x86_64.argon2_avx512
+open rind.argon2avx512.low.x86_64.argon2_avx512_impl
 
 namespace Rind.Argon2.Avx512
 local notation "V" => BitVec 512

@@ -7,7 +7,7 @@ public import Rind.Argon2.Rotations
 public import Rind.ValeBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.vale
-open rind.argon2ssse3.low.x86_64.argon2_ssse3
+open rind.argon2ssse3.low.x86_64.argon2_ssse3_impl
 open core.core_arch.x86.sse2 core.core_arch.x86.ssse3
 
 namespace Rind.Argon2.Ssse3

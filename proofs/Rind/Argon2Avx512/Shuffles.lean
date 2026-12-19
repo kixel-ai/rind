@@ -3,7 +3,7 @@ module
 public import Rind.Argon2Avx512.Mixing
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd
-open rind.argon2avx512.low.x86_64.argon2_avx512 core.core_arch.x86.avx512f
+open rind.argon2avx512.low.x86_64.argon2_avx512_impl core.core_arch.x86.avx512f
 
 namespace Rind.Argon2.Avx512
 local notation "V" => BitVec 512
