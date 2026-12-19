@@ -2,8 +2,11 @@
 resolver = "2"
 members = [
   "rind",
+  "rind-tests",
   "rind-aws-lc-rs",
   "rind-bench",
+  "rind-bench-common",
+  "rind-bench-boring",
   "rind-cpuid",
   "rind-timing",
   "rind-dimpl",
@@ -15,13 +18,17 @@ members = [
   "rind-jsonwebtoken",
   "fuzz",
   "admin/spec-tests",
+  "admin/spec-fuzz",
   "admin/wasm-fixture"
 ]
-# Vendored upstream forks, which members take as path dependencies.
-exclude = ["thirdparty/blind-rsa-signatures"]
 
 [workspace.dependencies]
-ed448-goldilocks = "0.9"
+# The benchmark harness tracks the runner's swole pin in flake.lock so the
+# harness and runner move together.
+swole = { git = "https://github.com/kixel-ai/swole", rev = "123c9e7f25515c13e8a911a6f2648db0c7ef8a64" }
+ed448-goldilocks = "0.14.0-pre.15"
+# Pure-Rust zstd decoder for committed `.zst` test vector files.
+ruzstd = "0.9"
 
 [workspace.package]
 rust-version = "1.90"
@@ -76,3 +83,11 @@ opt-level = 3
 
 [profile.dev.package.subtle]
 debug-assertions = false
+
+# Decompressing committed `.zst` test vectors in unoptimized dev/ctgrind/emulated
+# runs is slow without optimization.
+[profile.dev.package.ruzstd]
+opt-level = 3
+
+[profile.dev.package.twox-hash]
+opt-level = 3

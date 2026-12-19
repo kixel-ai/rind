@@ -1,4 +1,4 @@
-import Rind.Aarch64.CompareBinding
+import Rind.Aarch64.CompareBridge
 import Rind.Aarch64.Sha256HwBinding
 
 open VG VG.AArch64 Rind.AArch64.Sha256Hw rind.spec
@@ -107,3 +107,9 @@ theorem vacuousPublic :
   "rind::low::aarch64::cpu::ct_compare_16"
   rind.aarch64.compare.ct_compare_16_correct rind.aarch64.low.aarch64.cpu.ct_compare_16 _
   (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x1)
+
+-- The closed linkage table must itself reject a swapped ABI register, even
+-- before the proof generator checks the wrapper against its source theorem.
+def wrongLinkage := assembly_call% "rind::low::aarch64::cpu::ct_compare_16"
+  rind.aarch64.low.aarch64.cpu.ct_compare_16 _
+  (rind.aarch64.compare.fixedBinding .x1 .x0 .x2 .x3 .x0)

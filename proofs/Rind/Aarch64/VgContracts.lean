@@ -1,0 +1,119 @@
+module
+public import Rind.Aarch64.VgImage
+public import Cosim.ProgsAArch64
+
+@[expose] public section
+namespace ArmPilot.Routine.Linked
+open VG VG.AArch64
+
+def Independent (k : Contract isa) :=
+  ∀ (s : State) (u : Inputs), k.pre s → k.pre { s with unknowns := u } ∧
+    k.pub s { s with unknowns := u } ∧ ∀ b, k.post { s with unknowns := u } b → k.post s b
+
+private theorem signature (A : Abi isa) (args : A.args = abi.args)
+    (wf : ∀ ws n (s : State) u, A.wf ws n s → A.wf ws n { s with unknowns := u })
+    (area : A.argArea = abi.argArea) (mem : A.mem = abi.mem)
+    (rd : ∀ (s : State) u, A.rd { s with unknowns := u } = A.rd s)
+    (wr : A.wr = abi.wr) (reserved : A.reserved = abi.reserved)
+    (pub : ∀ (s : State) u, A.pub s { s with unknowns := u })
+    (sig : Sig) (pre : Curry (sig.words A.ptrBits) (Mem → Prop)) (post : sig.Post A.ptrBits)
+    (writeArgs : Bool) (stack : Nat) (leak : Option (Curry (sig.words A.ptrBits) (Mem → List Nat))) :
+    Independent (sig.contract A pre post writeArgs stack leak) := by
+  intro s u h
+  simp only [Sig.contract, args, area, mem, rd, wr, reserved] at h ⊢
+  generalize (List.map _ (sig.words A.ptrBits)) = ws at h ⊢
+  cases e : abi.args ws with
+  | none => simp [e] at h
+  | some vals =>
+    simp only [e, args_inputs ws e s u] at h ⊢
+    refine ⟨⟨wf _ _ s u h.1, h.2⟩, ⟨?_, fun _ _ => trivial, fun _ _ _ _ => rfl⟩, fun _ h => h⟩
+    cases leak
+    · exact pub s u
+    · exact ⟨pub s u, rfl⟩
+
+/-- Registered constants and public function addresses strengthen the calling
+convention without exposing the stream to a signature contract. -/
+theorem artifactInputs (a : Artifact AArch64.target) (plain : a.tables = []) :
+    Independent a.contract := by
+  obtain ⟨pre, post, leak, eq⟩ := a.ofSig
+  rw [eq]
+  clear eq
+  revert pre post leak
+  generalize a.consts = cs
+  generalize a.fns = fns
+  rw [plain]
+  cases cs <;> cases fns <;> intro pre post leak
+  all_goals
+    apply signature
+    all_goals try rfl
+    all_goals try exact fun _ _ _ _ h => h
+    all_goals try exact fun _ _ => rfl
+    intro s u
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩
+  · exact ⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩
+  · exact ⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl⟩
+
+/-- Source is the same symbol-indexed registration that vg-print checks.
+The ABI restoration and the postcondition refer to the original caller. -/
+def Correct (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
+  ∃ D, UniqueTrace D ∧ ∀ {s a}, k.pre s → Related s a → Valid im tables s c.aarch64Depth → a.pc = p →
+    ∃ t pcs data z b, SailExec im a pcs z ∧ Related b z ∧ z.pc = a.x 30 ∧
+      abiPreserved s b ∧ k.post s b ∧ D t pcs data ∧ z.trace = a.trace ++ data ∧
+      ∃ f, Exec isa c s t f
+
+def Constant (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p : Addr) : Prop :=
+  ∀ {s u a b}, k.pre s → k.pre u → k.pub s u → Related s a → Related u b →
+    Valid im tables s c.aarch64Depth → Valid im tables u c.aarch64Depth → a.pc = p → b.pc = p →
+    ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧
+      x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30
+
+variable {im : Image} {tables : Tables} {name : String} {r : Addr}
+
+theorem source (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name)
+    (inputs : Independent src.contract)
+    (image : Placed im tables src.code (im.symbols name) r)
+    (stop : im.fetch r = some (.ofNat 32 retWord)) :
+    Correct im tables src.code src.contract (im.symbols name) ∧
+    Constant im tables src.code src.contract (im.symbols name) := by
+  obtain ⟨D, hd, go⟩ := image.lifts
+  have correct : Correct im tables src.code src.contract (im.symbols name) := by
+    refine ⟨Chain D (Fixed [r]), hd.chain (uniqueFixed _), ?_⟩
+    intro s a pre rel valid pc
+    obtain ⟨t, f, run, _⟩ := src.functional s pre
+    have total : Total src.code s t.length := by
+      intro u
+      obtain ⟨h, pub, _⟩ := inputs s u pre
+      obtain ⟨v, b, e, _⟩ := src.functional _ h
+      exact ⟨v, b, e, by rw [src.ct _ _ _ _ _ _ pre h pub run e]⟩
+    obtain ⟨v, b, xs, pcs, z, chosen, path, rb, pz, data, obs, log⟩ :=
+      go s a t.length rel valid pc total
+    obtain ⟨h, pub, post⟩ := inputs s (supply xs b.unknowns) pre
+    obtain ⟨_, out, e, saved, ok⟩ := src.functional _ h
+    have eq : out = b := (e.det (chosen b.unknowns)).2
+    subst out
+    have lr : b.gpr .x30 = s.gpr .x30 := saved.1 .x30 (by decide)
+    obtain ⟨y, stepOk, ef⟩ := returns s b b z rb (by simp [ret, lr])
+    refine ⟨t, _, data, y, b, .seq path (.word (pz ▸ stop) stepOk), ef.toRelated,
+      ef.pc.trans (rel.gpr .x30).symm, saved, post b ok, ?_, by simpa [log] using ef.trace, f, run⟩
+    rw [src.ct _ _ _ _ _ _ pre h pub run (chosen b.unknowns), pz]
+    simpa using (Chain.join (E := Fixed [r]) obs (u := []) (k := [r]) (y := []) ⟨rfl,rfl,rfl⟩)
+  refine ⟨correct, ?_⟩
+  obtain ⟨_, unique, lift⟩ := correct
+  intro s u a b pre other pub rel rel' v v' pc pc'
+  obtain ⟨t, _, _, _, _, path, _, lr, _, _, obs, log, _, run⟩ := lift pre rel v pc
+  obtain ⟨w, _, _, _, _, path', _, lr', _, _, obs', log', _, run'⟩ := lift other rel' v' pc'
+  have eq := src.ct _ _ _ _ _ _ pre other pub run run'
+  subst w
+  obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
+  exact ⟨_, _, _, _, path, path', log, log', lr, lr'⟩
+
+theorem artifact (a : Artifact AArch64.target) (plain : a.tables = [])
+    (printed : Cosim.Progs.aarch64Routines.lookup name = some a.code)
+    (image : Placed im tables a.code (im.symbols name) r)
+    (stop : im.fetch r = some (.ofNat 32 retWord)) :
+    Correct im tables a.code a.contract (im.symbols name) ∧
+    Constant im tables a.code a.contract (im.symbols name) :=
+  source (rind.vg.ofVerified a.verified.verified printed) (artifactInputs a plain) image stop
+
+end ArmPilot.Routine.Linked

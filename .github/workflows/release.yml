@@ -43,10 +43,8 @@ jobs:
     name: Proofs
     runs-on: ubuntu-latest
     if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
-    # GitHub's limit for a hosted job: prove's run may take 30 minutes for its
-    # keys and up to 150 for HOL Light x86_64, prove.yml's limits, after
-    # queueing for runners.
-    timeout-minutes: 210
+    # The hosted six-hour limit includes time waiting for prove to start.
+    timeout-minutes: 360
     permissions:
       contents: read
       # To read prove's runs.
@@ -71,6 +69,7 @@ jobs:
     name: Plz
     needs: proofs
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
     # The environment, which only `main` can deploy to, holds the App key, and
     # crates.io trusts only this workflow in it, so a workflow on another
@@ -82,6 +81,8 @@ jobs:
       # publish token (trusted publishing).
       id-token: write
       attestations: write
+      # Dispatch Site deploy on main after publishing.
+      actions: write
 
     steps:
       # A GitHub App token, since the repository does not let GITHUB_TOKEN open
@@ -145,3 +146,10 @@ jobs:
             echo "::error::One or more published crates lack verified attestation subjects"
             exit 1
           fi
+
+      # A partial release can also change the versions the site reads.
+      - name: Redeploy site
+        if: ${{ !cancelled() && steps.crate-subjects.outputs.present == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site-deploy.yml --ref main

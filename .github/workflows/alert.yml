@@ -1,8 +1,7 @@
 name: Alert
 
-# Posts scheduled, landing, release, and deploy failures to the Discord #alerts channel,
-# since those runs have no pull request to turn red. Reads the kixel-ai
-# organization's DISCORD_WEBHOOK secret.
+# Report failures without a pull request to T3. Fall back to Discord when
+# ALERT_TOKEN is unset or the receiver does not accept the alert.
 
 permissions:
   contents: read
@@ -23,13 +22,16 @@ on:
       - coverage
       - ctgrind
       - fuzz
+      - kani
       - miri
+      - nanoda
       - nix-cache
       - prove
       - quality lints
       - regenerate
       - sanitizers
       - Scorecard
+      - spec-fuzz
       - Site deploy
       - Release
       - timing
@@ -42,7 +44,7 @@ on:
 
 jobs:
   discord:
-    name: Discord
+    name: Workflow alert
     # A workflow alerts when a schedule, a push, or a branch-protection
     # change (Scorecard's) started it, whichever workflow it is, not a dispatch, since whoever dispatched one is already
     # watching it: prove's runs on a push to main, which gate no merge, name
@@ -64,8 +66,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Post to Discord
+      - name: Notify T3 or Discord
         env:
+          ALERT_TOKEN: ${{ secrets.ALERT_TOKEN }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}

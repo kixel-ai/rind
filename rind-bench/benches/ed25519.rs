@@ -1,4 +1,6 @@
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -117,9 +119,22 @@ mod ed25519_keygen {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        let key = openssl::pkey::PKey::generate_ed25519().unwrap();
+    fn openssl_keygen() -> ossl_evp::Keygen {
+        let mut keygen = ossl_evp::Keygen::new(c"ED25519");
+        let key = keygen.generate();
+        let pkcs8 = key.private_key_to_pkcs8().unwrap();
+        let rind_key = rind::ed25519::KeyPair::from_pkcs8(&pkcs8).unwrap();
+        assert_eq!(
+            ossl_evp::raw_public_key::<32, _>(&key),
+            *rind_key.public_key().as_ref()
+        );
+        keygen
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_keygen)]
+    fn openssl(keygen: &mut ossl_evp::Keygen) {
+        let key = keygen.generate();
         black_box(key.private_key_to_pkcs8().unwrap());
     }
 }
@@ -199,16 +214,19 @@ mod ed25519_verify {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> openssl::pkey::PKey<openssl::pkey::Public> {
+    fn openssl_verifier() -> ossl_evp::DigestVerifier<openssl::pkey::Public> {
         use openssl::pkey::{Id, PKey};
-        PKey::public_key_from_raw_bytes(PUBLIC_KEY, Id::ED25519).unwrap()
+        let key = PKey::public_key_from_raw_bytes(PUBLIC_KEY, Id::ED25519).unwrap();
+        let mut verifier = ossl_evp::DigestVerifier::new(key, None);
+        verifier.verify(MESSAGE, SIGNATURE);
+        verifier.verify(MESSAGE, SIGNATURE);
+        verifier
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(key: &openssl::pkey::PKey<openssl::pkey::Public>) {
-        let mut verifier = openssl::sign::Verifier::new_without_digest(key).unwrap();
-        assert!(verifier.verify_oneshot(SIGNATURE, MESSAGE).unwrap());
+    #[bench(setup = openssl_verifier)]
+    fn openssl(verifier: &mut ossl_evp::DigestVerifier<openssl::pkey::Public>) {
+        verifier.verify(MESSAGE, SIGNATURE);
     }
 }
 
@@ -307,15 +325,24 @@ mod ed25519_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> openssl::pkey::PKey<openssl::pkey::Private> {
-        openssl::pkey::PKey::generate_ed25519().unwrap()
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let key = ossl_evp::Keygen::new(c"ED25519").generate();
+        let mut signer = ossl_evp::DigestSigner::new(key, None);
+        let pub_key = ossl_evp::raw_public_key::<32, _>(signer.key());
+        let sig1 = signer.sign_array::<64>(SIGNED);
+        let sig2 = signer.sign_array::<64>(SIGNED);
+        assert_eq!(sig1, sig2);
+        rind::ed25519::PublicKey::new(&pub_key)
+            .unwrap()
+            .verify(SIGNED, &sig1)
+            .unwrap();
+        signer
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(signing_key: &openssl::pkey::PKey<openssl::pkey::Private>) {
-        let mut signer = openssl::sign::Signer::new_without_digest(signing_key).unwrap();
-        black_box(signer.sign_oneshot_to_vec(SIGNED).unwrap());
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) {
+        black_box(signer.sign_array::<64>(SIGNED));
     }
 }
 
@@ -346,4 +373,28 @@ mod dit_per_call {
 
 fn main() {
     swole::main();
+}
+
+// Each iteration consumes a fresh key. Swole runs key construction outside
+// the measurement, leaving both field drops in the measured operation.
+mod ed25519_drop {
+    use swole::bench;
+
+    fn rind_key() -> rind::ed25519::KeyPair {
+        rind::ed25519::KeyPair::from_seed(&[7; 32]).unwrap()
+    }
+
+    fn aws_key() -> aws_lc_rs::signature::Ed25519KeyPair {
+        aws_lc_rs::signature::Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap()
+    }
+
+    #[bench(setup = rind_key)]
+    fn rind(key: rind::ed25519::KeyPair) {
+        drop(key);
+    }
+
+    #[bench(setup = aws_key)]
+    fn aws_lc_rs(key: aws_lc_rs::signature::Ed25519KeyPair) {
+        drop(key);
+    }
 }

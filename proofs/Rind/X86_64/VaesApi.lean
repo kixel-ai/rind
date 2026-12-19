@@ -1,0 +1,236 @@
+module
+public import Rind.X86_64.VaesUpdate
+public import Rind.X86_64.AeadDispatch
+@[expose] public section
+
+open Aeneas Aeneas.Std Result rind.vale rind.simd
+
+/-! # Separate-tag AES-GCM through the AVX2 and AVX-512 kernels -/
+
+namespace rind.x86_64
+open rind.x86_64.aes rind.x86_64.symmetric
+open low.x86_64.aes_gcm_vaes
+
+/-- Separate-tag seal rejects invalid lengths and otherwise implements AES-GCM. -/
+abbrev AesGcmSealSpec (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
+    (nonce : aead.Nonce) (aad inout : Slice U8) : Prop :=
+    aead.Key.seal_in_place_separate_tag (.AesGcm g) nonce aad inout ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 = inout
+      else
+        ∃ tag, r.1 = .Ok tag ∧ r.2.length = inout.length ∧
+          (bvs r.2.val, bvs tag.bytes.val) =
+            gcmEncrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) ⦄
+
+/-- Lift the mid-level encryption contract to the separate-tag AEAD API. -/
+theorem aes_gcm_seal_of_encrypt (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
+    (nonce : aead.Nonce) (aad inout : Slice U8)
+    (hencrypt : ∀ tag, g.encrypt nonce.bytes aad inout tag ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
+        r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
+      else
+        r.1 = .Ok () ∧ r.2.1.length = inout.length ∧
+          (bvs r.2.1.val, bvs r.2.2.val) = gcmEncrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) ⦄) :
+    AesGcmSealSpec g alg raw nonce aad inout := by
+  unfold AesGcmSealSpec
+  unfold aead.Key.seal_in_place_separate_tag aead.Expanded.seal
+  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.seal]
+  apply WP.spec_bind (hencrypt _)
+  rintro ⟨r, out, tag⟩ hr
+  dsimp only at hr
+  split at hr
+  · obtain ⟨rfl, rfl, rfl⟩ := hr
+    exact (WP.spec_ok _).2 (by rw [ite_eq_left (by assumption)]; exact ⟨rfl, rfl⟩)
+  · obtain ⟨rfl, hl, henc⟩ := hr
+    exact (WP.spec_ok _).2 (by rw [ite_eq_right (by assumption)]; exact ⟨⟨tag⟩, rfl, hl, henc⟩)
+
+/-- Separate-tag open implements AES-GCM and clears the buffer on authentication failure. -/
+abbrev AesGcmOpenSpec (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
+    (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) : Prop :=
+    aead.Key.open_in_place_separate_tag (.AesGcm g) nonce aad tag inout ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 = inout
+      else
+        let o := gcmDecrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) (bvs tag.bytes.val)
+        if o.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = o.1
+        else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄
+
+/-- Lift the mid-level decryption contract to the separate-tag AEAD API. -/
+theorem aes_gcm_open_of_decrypt (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
+    (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8)
+    (hdecrypt : g.decrypt nonce.bytes aad inout tag.bytes ⦃ r =>
+      if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
+        r.1 = .Err .WrongLength ∧ r.2 = inout
+      else
+        let o := gcmDecrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) (bvs tag.bytes.val)
+        if o.2 then r.1 = .Ok () ∧ bvs r.2.val = o.1
+        else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄) :
+    AesGcmOpenSpec g alg raw nonce aad tag inout := by
+  unfold AesGcmOpenSpec
+  unfold aead.Key.open_in_place_separate_tag aead.Expanded.open
+  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.open]
+  apply WP.spec_bind hdecrypt
+  rintro ⟨r, out⟩ hr
+  dsimp only at hr
+  split at hr
+  · obtain ⟨rfl, rfl⟩ := hr
+    exact (WP.spec_ok _).2 (by simp_all)
+  · split at hr <;> obtain ⟨rfl, hout⟩ := hr <;>
+      exact (WP.spec_ok _).2 (by simp_all)
+
+/-- Separate-tag sealing on the AVX2 tier from the naked encrypt update contract. -/
+theorem aes_gcm_seal_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (vaes : VaesKernel) (vale : low.x86_64.aes_gcm_avx.AvxKernel)
+    (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) vaes.lowPowers)
+    (nonce : aead.Nonce) (aad inout : Slice U8)
+    (hbulk : ∀ j0, 256#usize ≤ inout.len → VaesBulkSpec true vaes hk alg (seqNat8ToSeqNat32LE raw) j0 inout) :
+    AesGcmSealSpec ⟨.Hw hk, .VaesAvx2 vaes vale⟩ alg raw nonce aad inout :=
+  aes_gcm_seal_of_encrypt ⟨.Hw hk, .VaesAvx2 vaes vale⟩ alg raw nonce aad inout fun tag => by
+    have hg : ClmulOf (.VaesAvx2 vaes vale) vaes.lowPowers := .inr (.inr ⟨vaes, vale, rfl, rfl⟩)
+    simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
+      aes_gcm_encrypt_avx2 he alg _ hk _ vaes vale rfl hw ht nonce.bytes aad inout tag
+        (fun j0 y0 hy h => vaes_cipher_of_bulk true vaes hk alg _ hw _ j0 y0 hy inout
+          (hbulk j0 h) (hg.ghashOf (small_toPoly _) ht))
+
+/-- Separate-tag opening on AVX2 from the naked decrypt update contract and
+Vale's prepared key for short opens. -/
+theorem aes_gcm_open_separate_tag_avx2_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (vaes : VaesKernel) (vale : low.x86_64.aes_gcm_avx.AvxKernel)
+    (hv : alg ≠ .AES_192 → KernelKeys alg hk (seqNat8ToSeqNat32LE raw) vale)
+    (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) vaes.lowPowers)
+    (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8)
+    (hbulk : ∀ j0, 256#usize ≤ inout.len → VaesBulkSpec false vaes hk alg (seqNat8ToSeqNat32LE raw) j0 inout) :
+    AesGcmOpenSpec ⟨.Hw hk, .VaesAvx2 vaes vale⟩ alg raw nonce aad tag inout :=
+  aes_gcm_open_of_decrypt ⟨.Hw hk, .VaesAvx2 vaes vale⟩ alg raw nonce aad tag inout (by
+    have hg : ClmulOf (.VaesAvx2 vaes vale) vaes.lowPowers := .inr (.inr ⟨vaes, vale, rfl, rfl⟩)
+    simpa only [seqNat32ToSeqNat8LE_seqNat8ToSeqNat32LE raw (by omega)] using
+      aes_gcm_decrypt_avx2 he hheld alg _ hk _ vaes vale rfl hw hv ht nonce.bytes aad inout tag.bytes
+        (fun j0 y0 hy h => vaes_cipher_of_bulk false vaes hk alg _ hw _ j0 y0 hy inout
+          (hbulk j0 h) (hg.ghashOf (small_toPoly _) ht)))
+
+/-- Separate-tag sealing on the AVX-512 tier from the naked encrypt update contract. -/
+theorem aes_gcm_seal_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (t : low.x86_64.ghash.GhashTableAvx512)
+    (ht : Avx512Powers (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t)
+    (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad inout : Slice U8)
+    (hbulk : ∀ j0, low.x86_64.aes_gcm.use_avx512_kernel true hk t.zen5 inout.len = ok true →
+      VaesBulkSpec true t.vaes hk alg (seqNat8ToSeqNat32LE raw) j0 inout) :
+    AesGcmSealSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout :=
+  aes_gcm_seal_of_encrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout fun tag =>
+    aes_gcm_encrypt_avx512 he hk alg raw hw hlen t ht htc hvgc nonce.bytes aad inout tag
+      (fun j0 y0 hy h => vaes_cipher_of_bulk true t.vaes hk alg _ hw _ j0 y0 hy inout
+        (hbulk j0 h) (avx512_ghashOf _ (small_toPoly _) t ht htc))
+
+/-- Separate-tag opening on the AVX-512 tier from the naked decrypt update contract. -/
+theorem aes_gcm_open_separate_tag_avx512_of_bulk (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (t : low.x86_64.ghash.GhashTableAvx512)
+    (ht : Avx512Powers (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t)
+    (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8)
+    (hbulk : ∀ j0, low.x86_64.aes_gcm.use_avx512_kernel false hk t.zen5 inout.len = ok true →
+      VaesBulkSpec false t.vaes hk alg (seqNat8ToSeqNat32LE raw) j0 inout) :
+    AesGcmOpenSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout :=
+  aes_gcm_open_of_decrypt ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout
+    (aes_gcm_decrypt_avx512 he hheld hk alg raw hw hlen t ht htc hvgc nonce.bytes aad inout tag.bytes
+      (fun j0 y0 hy h => vaes_cipher_of_bulk false t.vaes hk alg _ hw _ j0 y0 hy inout
+        (hbulk j0 h) (avx512_ghashOf _ (small_toPoly _) t ht htc)))
+
+/-- Separate-tag sealing on the AVX2 tier, whose VAES kernel's table is made
+from the hash key `h`. -/
+theorem aes_gcm_seal_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (h : U128) (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
+    (vale : low.x86_64.aes_gcm_avx.AvxKernel)
+    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
+    (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
+      (VaesKernel.new h (.Avx2 token)).lowPowers)
+    (nonce : aead.Nonce) (aad inout : Slice U8) :
+    AesGcmSealSpec ⟨.Hw hk, .VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale⟩ alg raw nonce aad inout :=
+  aes_gcm_seal_avx2_of_bulk he hk alg raw hw hlen _ vale ht nonce aad inout
+    fun j0 _ => avx2_bulk true h token hk alg _ hw hh j0 inout
+
+/-- Separate-tag opening on the AVX2 tier, whose VAES kernel's table is made
+from the hash key `h`, with Vale's prepared key for short opens. -/
+theorem aes_gcm_open_separate_tag_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (h : U128) (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
+    (vale : low.x86_64.aes_gcm_avx.AvxKernel)
+    (hv : alg ≠ .AES_192 → KernelKeys alg hk (seqNat8ToSeqNat32LE raw) vale)
+    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
+    (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
+      (VaesKernel.new h (.Avx2 token)).lowPowers)
+    (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
+    AesGcmOpenSpec ⟨.Hw hk, .VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale⟩ alg raw nonce aad tag inout :=
+  aes_gcm_open_separate_tag_avx2_of_bulk he hheld hk alg raw hw hlen _ vale hv ht nonce aad tag inout
+    fun j0 _ => avx2_bulk false h token hk alg _ hw hh j0 inout
+
+/-- Separate-tag sealing on the AVX-512 tier, whose VAES kernel's table is
+made from the hash key `h`. -/
+theorem aes_gcm_seal_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (t : low.x86_64.ghash.GhashTableAvx512) (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
+    (hv : t.vaes = VaesKernel.new h (.Avx512 token))
+    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
+    (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad inout : Slice U8) :
+    AesGcmSealSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout :=
+  aes_gcm_seal_avx512_of_bulk he hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc hvgc nonce aad inout
+    fun j0 _ => hv ▸ avx512_bulk true h token hk alg _ hw hh j0 inout
+
+/-- Separate-tag opening on the AVX-512 tier, whose VAES kernel's table is
+made from the hash key `h`. -/
+theorem aes_gcm_open_separate_tag_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ())
+    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
+    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
+    (t : low.x86_64.ghash.GhashTableAvx512) (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
+    (hv : t.vaes = VaesKernel.new h (.Avx512 token))
+    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
+    (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
+    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
+    AesGcmOpenSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout :=
+  aes_gcm_open_separate_tag_avx512_of_bulk he hheld hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc
+    hvgc nonce aad tag inout fun j0 _ => hv ▸ avx512_bulk false h token hk alg _ hw hh j0 inout
+
+/-- info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext, Classical.choice, Quot.sound, avx2_update_spec] -/
+#guard_msgs in
+#print axioms aes_gcm_seal_avx2
+
+/--
+info: 'rind.x86_64.aes_gcm_seal_avx512' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx512_update_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi]
+-/
+#guard_msgs in
+#print axioms aes_gcm_seal_avx512
+
+/--
+info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx512_update_spec,
+ rind.x86_64.ct_compare_bytes_generated,
+ sysv_x86_64_call,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi,
+ vg_aes_gcm_prepare_vpclmul_avx512_ffi]
+-/
+#guard_msgs in
+#print axioms aes_gcm_open_separate_tag_avx512
+
+end rind.x86_64

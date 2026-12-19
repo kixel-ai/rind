@@ -6,9 +6,10 @@
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`. Its S-box is
 //! Mike Hamburg's vector permutation AES, which computes with `tbl` lookups
 //! into registers, never memory, so its timing is independent of the key and
-//! data. It is not formally verified: its correctness rests on its use and
-//! testing in OpenSSL, BoringSSL, and aws-lc, and on rind's tests of it
-//! against the AES instructions, Wycheproof, and aws-lc-rs.
+//! data. The Lean proofs in `proofs/Rind/Aarch64/Vpaes*.lean` cover the
+//! Linux build's key setup, single blocks, CTR and CBC, including branch
+//! and address traces. `VpaesBinding.lean` relates the assembly stores to
+//! hand models of the raw-pointer calls.
 
 use crate::low;
 
