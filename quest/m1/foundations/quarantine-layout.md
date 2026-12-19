@@ -17,4 +17,5 @@ Every Rind-authored trusted definition—specifications, Rust hand-models, ungro
 
 ## Related
 
-- [Thin non-trivial LLM-written Rust hand-models](/quest/m1/foundations/thin-rust-hand-models.md) - shrinks `proofs/Foundations/RustModels/`
+- [Thin non-trivial LLM-written Rust hand-models](/quest/m1/foundations/thin-rust-hand-models.md) - shrinks non-SIMD models in `proofs/Foundations/RustModels/`
+- [Retire Rust SIMD intrinsic models and enforce asm-only low SIMD](/quest/m1/foundations/simd-to-asm/README.md) - eliminates SIMD intrinsic and kernel hand-models by moving `low/{x86_64,aarch64}` SIMD Rust to assembly
