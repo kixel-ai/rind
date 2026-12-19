@@ -4729,6 +4729,22 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms bignumModSub.constant_time
 
+/-- info: rind.aarch64.witness.assembly.bignum_demont_constant_time witnesses rind.aarch64.bignumDemont.constant_time; outside facts: [] -/
+#guard_msgs in
+#check_witness bignumDemont.constant_time using witness.assembly.bignum_demont_constant_time
+
+/-- info: 'rind.aarch64.bignumDemont.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignumDemont.constant_time
+
+/-- info: rind.aarch64.witness.assembly.bignum_montmul_constant_time witnesses rind.aarch64.bignumMontmul.constant_time; outside facts: [] -/
+#guard_msgs in
+#check_witness bignumMontmul.constant_time using witness.assembly.bignum_montmul_constant_time
+
+/-- info: 'rind.aarch64.bignumMontmul.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignumMontmul.constant_time
+
 /-- info: rind.aarch64.witness.mlkemDecompress witnesses rind.aarch64.MlKemCoding.decompress_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness MlKemCoding.decompress_spec using witness.mlkemDecompress
