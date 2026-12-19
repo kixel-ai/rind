@@ -303,6 +303,12 @@ def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .st1B8Post _ n, a | .ld2Post _ _ n, a
   | .ld1D _ n _, a | .ld1 _ _ _ n _, a | .st1 _ _ _ n _, a | .ld4r _ n _, a => if a.pub n then some a else none
   | .stpFrame, a | .movFp, a => some a
+  | .saveFp _, a | .loadFp _, a | .stpFrameAt _ _ .sp _, a | .stpZeros .sp _, a => some a
+  | .stpZeros (.reg n) _, a => if a.pub n then some a else none
+  | .vg (.ldp t u n _), a => if a.pub n then some ((a.set t false).set u false) else none
+  | .vg (.ldr _ t n _), a => if a.pub n then some (a.set t false) else none
+  | .movSp (some n), a => if a.pub n then some a else none
+  | .subFromSp d m _, a | .addFromSp d m, a => some (a.set d (a.pub m))
   | .restoreFrame16, a => some (a.set .x30 false)
   | .cmpImm n _, a | .cmpImmW n _, a | .tstBit n _, a => some { a with flags := a.pub n }
   | .subsImm d n _, a | .addsImm d n _, a => some { a.set d (a.pub n) with flags := a.pub n }
@@ -514,6 +520,21 @@ theorem vg_sound {names : List String} {a a' : Taint} {j : VG.AArch64.Instr}
     simp only [VG.AArch64.exec] at h₁ h₂
     obtain ⟨-, rfl⟩ := ite_some h₁; obtain ⟨-, rfl⟩ := ite_some h₂
     exact ⟨rfl, hA.write d fun hp => by simp at hp⟩
+  case ldp t u n off =>
+    simp only [step] at h
+    obtain ⟨hn, rfl⟩ := ite_some h
+    simp only [VG.AArch64.exec] at h₁ h₂
+    obtain ⟨-, h₁⟩ := ite_none h₁; obtain ⟨-, h₂⟩ := ite_none h₂
+    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨_, -, _, -, rfl⟩ := h₁; obtain ⟨_, -, _, -, rfl⟩ := h₂
+    exact ⟨by simp only [VG.AArch64.addrs, hA.gpr hn],
+      (hA.write t (by intro h; contradiction)).write u (by intro h; contradiction)⟩
+  case ldr sz t n off =>
+    simp only [step] at h
+    obtain ⟨hn, rfl⟩ := ite_some h
+    simp only [VG.AArch64.exec, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨_, -, _, -, rfl⟩ := h₁; obtain ⟨_, -, _, -, rfl⟩ := h₂
+    exact ⟨by simp only [VG.AArch64.addrs, hA.gpr hn], hA.write t (by intro h; contradiction)⟩
   case stp t1 t2 n off =>
     simp only [step] at h
     obtain ⟨hn, rfl⟩ := ite_some h
@@ -631,15 +652,59 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA⟩
-  case stpFrame =>
+  case saveFp | stpFrame =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec] at h₁ h₂
     obtain ⟨-, h₁⟩ := ite_none h₁; obtain ⟨-, h₂⟩ := ite_none h₂
     simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨_, hu₁, _, hv₁, rfl⟩ := h₁
+    obtain ⟨_, hu₂, _, hv₂, rfl⟩ := h₂
+    exact ⟨by simp only [Rind.AArch64.addrs, hA.2.2.1],
+      (hA.same ((same_store hu₁).trans (same_store hv₁))
+        ((same_store hu₂).trans (same_store hv₂))).setSp (by rw [hA.2.2.1])⟩
+  case movSp n =>
+    cases n with
+    | none => simp [step] at h
+    | some n =>
+      simp only [step] at h
+      obtain ⟨hn, rfl⟩ := ite_some h
+      simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+      exact ⟨rfl, hA.setSp (hA.gpr hn)⟩
+  case subFromSp dst src sh | addFromSp dst src =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.write dst fun hp => by rw [hA.2.2.1, hA.gpr hp]⟩
+  case loadFp =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec] at h₁ h₂
+    obtain ⟨-, h₁⟩ := ite_none h₁; obtain ⟨-, h₂⟩ := ite_none h₂
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h₁
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h₂
+    exact ⟨by simp only [Rind.AArch64.addrs, hA.2.2.1], hA.setSp (by rw [hA.2.2.1])⟩
+  case stpFrameAt t u b k =>
+    cases b <;> simp only [step, Option.some.injEq, reduceCtorEq] at h
+    subst h
+    simp only [Rind.AArch64.exec] at h₁ h₂
+    obtain ⟨-, h₁⟩ := ite_none h₁; obtain ⟨-, h₂⟩ := ite_none h₂
+    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨_, hu₁, _, hv₁, rfl⟩ := h₁; obtain ⟨_, hu₂, _, hv₂, rfl⟩ := h₂
-    refine ⟨by simp only [Rind.AArch64.addrs, hA.2.2.1], ?_⟩
-    exact (hA.same ((same_store hu₁).trans (same_store hv₁))
-      ((same_store hu₂).trans (same_store hv₂))).setSp (by rw [hA.2.2.1])
+    exact ⟨by simp only [Rind.AArch64.addrs, FrameBase.addr, hA.2.2.1],
+      hA.same ((same_store hu₁).trans (same_store hv₁)) ((same_store hu₂).trans (same_store hv₂))⟩
+  case stpZeros b k =>
+    have e : b.addr s₁ = b.addr s₂ ∧ a = a' := by
+      cases b with
+      | sp => exact ⟨hA.2.2.1, Option.some.inj h⟩
+      | reg n =>
+        simp only [step] at h
+        obtain ⟨hn, rfl⟩ := ite_some h
+        exact ⟨hA.gpr hn, rfl⟩
+    obtain ⟨he, rfl⟩ := e
+    simp only [Rind.AArch64.exec] at h₁ h₂
+    obtain ⟨-, h₁⟩ := ite_none h₁; obtain ⟨-, h₂⟩ := ite_none h₂
+    simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨_, hu₁, _, hv₁, rfl⟩ := h₁; obtain ⟨_, hu₂, _, hv₂, rfl⟩ := h₂
+    exact ⟨by simp only [Rind.AArch64.addrs, he],
+      hA.same ((same_store hu₁).trans (same_store hv₁)) ((same_store hu₂).trans (same_store hv₂))⟩
   case restoreFrame16 =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec] at h₁ h₂
