@@ -8,7 +8,7 @@ Non-goals: removing `VALGRIND_BUG_494162` from `admin/ctgrind` or `rind/src/low/
 
 ## Plan
 
-The earlier local SwoleSim run counted all 1,866 non-threaded rows but failed to write `metrics.json`. The 1,091,862-byte report exceeded the 1 MiB limit tracked in [bench-metrics-size](/quest/m0/nightly-green/bench-metrics-size.md). The fork cannot dispatch upstream workflows. A writer still needs clearance and an approved takeover for the narrowed verification below.
+On `3d4650700`, standalone SwoleSim counted all 1,915 non-threaded rows, including the 23 Graviola rustls rows, and wrote 1,120,364 bytes. Quest's [local reader](https://github.com/kixel-ai/quest/blob/171e7cc149a68f086e4b0986830ef347cd0435e7/packages/core/src/core/ci-reports.ts) accepted all 13,405 metrics. [Swole #394](https://github.com/kixel-ai/swole/pull/394) raised the output limit to 8 MiB, superseding the earlier local failure tracked in [bench-metrics-size](/quest/m0/nightly-green/bench-metrics-size.md). A writer still needs clearance and an approved takeover to verify the narrowed workflow and hosted ingestion below.
 
 Settled decisions:
 - ✅ Fold `#2209` into this SwoleSim cutover for a single `swole` pin bump (rejected: separate follow-up quest, verdicts-only). The original draft PR [kixel-ai/rind#1936](https://github.com/kixel-ai/rind/pull/1936) targeted pre-`#408` rev `efa189299e` and now targets a post-`#408` commit (`>= f71ab4f569`, `swole` `0.2.0`).
