@@ -4352,12 +4352,17 @@ translated() {
 # every target. HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
 # `Digest::ct_equal`, which `verify` compares tags with.
+# For integer Keccak-f, translate the two lane conversions on either side
+# of the OpenSSL call. The assembly and dispatch are still outside this proof.
 # The NIST curves' Agree impls live in Armv7.Nist. Their other operations
 # stay opaque here. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
     (cd rind && charon cargo --preset=aeneas \
+        --start-from crate::low::arm::keccak1600_armv4::interleave \
+        --start-from crate::low::arm::keccak1600_armv4::deinterleave \
+        --include crate::low::arm::keccak1600_armv4 \
         --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
         --include crate::low::arm::chacha20 \
         --include libcrux_hacl_rs::lowstar::endianness::load32_le \
