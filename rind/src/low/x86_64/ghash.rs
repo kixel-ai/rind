@@ -159,7 +159,10 @@ impl ClmulTable {
         let (h3, h4) = (_mul(h2, h), _mul(h2, h2));
         let (h5, h6, h7, h8) = (_mul(h4, h), _mul(h4, h2), _mul(h4, h3), _mul(h4, h4));
         [h8, h7, h6, h5, h4, h3, h2, h].map(|v| {
-            let (lo, hi) = (_mm_cvtsi128_si64(v) as u64, _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64);
+            let (lo, hi) = (
+                _mm_cvtsi128_si64(v) as u64,
+                _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64,
+            );
             (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
         })
     }
@@ -673,6 +676,10 @@ pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
     unsafe { _mm_set_epi64x(hi as i64, lo as i64) }
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the caller supplies fewer than one complete 16-byte block"
+)]
 pub(crate) fn load_partial_bytes(bytes: &[u8]) -> [u8; 16] {
     let n = bytes.len();
     let mut out = [0u8; 16];
@@ -719,6 +726,10 @@ pub(crate) fn store_partial(out: &mut [u8], block: __m128i) {
     }
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the destination is shorter than the complete 16-byte block"
+)]
 pub(crate) fn store_partial_bytes(out: &mut [u8], block: [u8; 16]) {
     out.copy_from_slice(&block[..out.len()]);
 }

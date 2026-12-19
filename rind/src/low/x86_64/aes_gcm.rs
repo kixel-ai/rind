@@ -11,7 +11,7 @@ use super::aes_ctr;
 use super::aes_gcm_avx::AvxKernel;
 use super::aes_gcm_vg::VgKey;
 use super::cpu::HaveAvx512ForAesGcm;
-use super::ghash::{self, u128_to_m128i, Clmul, Ghash, GhashTable, GhashTableAvx512};
+use super::ghash::{self, Clmul, Ghash, GhashTable, GhashTableAvx512, u128_to_m128i};
 use crate::low::ct_equal;
 
 /// Encrypts `cipher_inout` in place under `nonce`, and returns its tag.

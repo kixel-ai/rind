@@ -21,23 +21,26 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - Delete `proofs/Rind/X86_64/{AesGcmModel,AesNohwModel,AesNohwCbcModel,VgAesGcmModel,VaesKeyModel}.lean` and remove them from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
 - Run paired `swole` benchmarks across AES-GCM, AES-CTR, AES-CBC, and QUIC header protection on all x86_64 tiers to confirm no >3% regression.
 
-The first ABI-preserving slice is landed in the draft PR. `AesKey128` and
-`AesKey192` now store their opaque `AES_KEY` padding as byte arrays, with
-compile-time assertions keeping all three x86 key layouts at 256 bytes and
-keeping `rounds` at offset 240. Round-key SIMD fields, kernels, generated
-wrappers, proofs, and dispatch behavior are unchanged in this slice.
+The first substantive storage slice is landed in the draft PR. `AesKey128`,
+`AesKey192`, and `AesKey256` now store round keys and opaque `AES_KEY` padding
+as aligned byte arrays. GHASH, AVX, VAES, and VG tables use aligned byte or
+word arrays, with compile-time assertions keeping all x86 key layouts at 256
+bytes and keeping `rounds` at offset 240. The two hand models
+`VgAesGcmModel.lean` and `VaesKeyModel.lean` are deleted from the proof
+registry. `aes_gcm_vaes.rs` and `aes_gcm_vg.rs` have no SIMD intrinsic calls or
+`__m128i` storage fields.
 
-Validation for the slice passes focused Rust tests, ctgrind, Aeneas extraction
-and the touched Lean build, `admin/prove bytes`, `admin/apple-bytes check`, and
-paired AES-GCM `swole` benchmarks. The benchmark measured all 57 rind AES-GCM
-seal/open and key rows against `main`, with every change within noise and below
-the 3% budget.
+Validation for this slice passes the Rust suite, ctgrind, Aeneas extraction,
+`admin/prove bytes`, `admin/apple-bytes check`, `admin/ledger check`, and the
+full local CI gate. The paired `swole bench origin/main` run measured 98
+AES-GCM, AES-CTR, AES-CBC, and QUIC header-protection rows. The final paired
+run kept every operation-size row within 3%; the aligned byte schedule now
+loads round keys directly at the AES-NI use sites, avoiding a temporary SIMD
+schedule in QUIC's short single-block path.
 
-Remaining work is the substantive migration. It includes the round-key and
-GHASH table arrays, assembly replacements for the AES/GHASH and bitsliced
-kernels, generator and ABI updates, Lean functional and leakage proofs,
-retiring the SIMD model modules, and the wider operation benchmarks and
-cross-platform validation described above.
+AES-NI, PCLMULQDQ GHASH, and SSE2 bitsliced kernel replacements, their direct
+Lean functional and leakage proofs, and the wider operation benchmarks remain
+for follow-up PRs.
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`
 - [Split x86_64 AES operations](/quest/m2/split-x86-aes-ops.md) - keeps AES/CTR/GHASH leaves isolated from unrelated Lean rebuilds

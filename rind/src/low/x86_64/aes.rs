@@ -115,11 +115,17 @@ impl AesDecKey {
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
         match self {
             // SAFETY: only a `HaveAesHardware` token builds the round keys.
-            Self::Hw(HwDecKey::Aes128(key)) => unsafe { hw_decrypt_block_bytes(&key.round_keys, inout) },
+            Self::Hw(HwDecKey::Aes128(key)) => unsafe {
+                hw_decrypt_block_bytes(&key.round_keys, inout)
+            },
             // SAFETY: as above.
-            Self::Hw(HwDecKey::Aes192(key)) => unsafe { hw_decrypt_block_bytes(&key.round_keys, inout) },
+            Self::Hw(HwDecKey::Aes192(key)) => unsafe {
+                hw_decrypt_block_bytes(&key.round_keys, inout)
+            },
             // SAFETY: as above.
-            Self::Hw(HwDecKey::Aes256(key)) => unsafe { hw_decrypt_block_bytes(&key.round_keys, inout) },
+            Self::Hw(HwDecKey::Aes256(key)) => unsafe {
+                hw_decrypt_block_bytes(&key.round_keys, inout)
+            },
             Self::Vpaes(key) => key.decrypt_block(inout),
             Self::Nohw(key) => key.decrypt_block(inout),
         }
@@ -214,7 +220,6 @@ impl HwKey {
         }
     }
 
-
     /// This key as pyca/verified-garbage's AES routines take it: the 240
     /// bytes whose first `16 * (rounds + 1)` are the FIPS 197 key schedule,
     /// and the number of rounds, 10, 12, or 14.
@@ -243,10 +248,17 @@ impl HwKey {
                 round_keys: [a, b, c, d, e, f, g, h, i, j, k],
                 ..
             }) => RoundKeys512::Aes128([
-                broadcast_block(a), broadcast_block(b), broadcast_block(c),
-                broadcast_block(d), broadcast_block(e), broadcast_block(f),
-                broadcast_block(g), broadcast_block(h), broadcast_block(i),
-                broadcast_block(j), broadcast_block(k),
+                broadcast_block(a),
+                broadcast_block(b),
+                broadcast_block(c),
+                broadcast_block(d),
+                broadcast_block(e),
+                broadcast_block(f),
+                broadcast_block(g),
+                broadcast_block(h),
+                broadcast_block(i),
+                broadcast_block(j),
+                broadcast_block(k),
             ]),
             Self::Aes192(a192) => {
                 let mut rks = [_mm512_setzero_si512(); 13];
@@ -259,11 +271,21 @@ impl HwKey {
                 round_keys: [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o],
                 ..
             }) => RoundKeys512::Aes256([
-                broadcast_block(a), broadcast_block(b), broadcast_block(c),
-                broadcast_block(d), broadcast_block(e), broadcast_block(f),
-                broadcast_block(g), broadcast_block(h), broadcast_block(i),
-                broadcast_block(j), broadcast_block(k), broadcast_block(l),
-                broadcast_block(m), broadcast_block(n), broadcast_block(o),
+                broadcast_block(a),
+                broadcast_block(b),
+                broadcast_block(c),
+                broadcast_block(d),
+                broadcast_block(e),
+                broadcast_block(f),
+                broadcast_block(g),
+                broadcast_block(h),
+                broadcast_block(i),
+                broadcast_block(j),
+                broadcast_block(k),
+                broadcast_block(l),
+                broadcast_block(m),
+                broadcast_block(n),
+                broadcast_block(o),
             ]),
         }
     }
@@ -317,15 +339,15 @@ impl AesKey128 {
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveAesHardware` token builds `self`.
-        let round_keys = self.round_keys.map(|block| load(&block));
-        unsafe { aes128_block(&round_keys, block) }
+        unsafe { aes128_block_bytes(&self.round_keys, block) }
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
     fn inverse(&self) -> Self {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }.map(store),
+            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
+                .map(store),
             unused: [0; 64],
             rounds: self.rounds,
         }
@@ -358,15 +380,15 @@ impl AesKey192 {
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveAesHardware` token builds `self`.
-        let round_keys = self.round_keys.map(|block| load(&block));
-        unsafe { aes_block(&round_keys, block) }
+        unsafe { aes_block_bytes(&self.round_keys, block) }
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
     fn inverse(&self) -> Self {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }.map(store),
+            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
+                .map(store),
             unused: [0; 32],
             rounds: self.rounds,
         }
@@ -420,15 +442,15 @@ impl AesKey256 {
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         // SAFETY: only a `HaveAesHardware` token builds `self`.
-        let round_keys = self.round_keys.map(|block| load(&block));
-        unsafe { aes256_block(&round_keys, block) }
+        unsafe { aes256_block_bytes(&self.round_keys, block) }
     }
 
     /// The inverse cipher's key, as [`HwDecKey`] holds it.
     fn inverse(&self) -> Self {
         Self {
             // SAFETY: only a `HaveAesHardware` token builds `self`.
-            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }.map(store),
+            round_keys: unsafe { invert_round_keys(&self.round_keys.map(|block| load(&block))) }
+                .map(store),
             rounds: self.rounds,
         }
     }
@@ -564,6 +586,15 @@ fn load(block: &[u8; 16]) -> __m128i {
     u128_to_m128i(u128::from_le_bytes(*block))
 }
 
+/// Load a stored, 16-byte-aligned round key without copying the whole
+/// schedule. The key structs are aligned to 16 bytes and each array element
+/// is exactly one vector wide.
+#[inline]
+fn load_stored(block: &[u8; 16]) -> __m128i {
+    // SAFETY: callers pass an element of an aligned round-key array.
+    unsafe { _mm_load_si128(block.as_ptr().cast()) }
+}
+
 /// `v`'s bytes, the lowest first, as `_mm_storeu_si128` stores them.
 #[inline]
 fn store(v: __m128i) -> [u8; 16] {
@@ -578,19 +609,19 @@ fn store(v: __m128i) -> [u8; 16] {
 }
 
 #[target_feature(enable = "aes")]
-fn aes128_block(round_keys: &[__m128i; 11], block: &[u8; 16]) -> [u8; 16] {
+fn aes128_block_bytes(round_keys: &[[u8; 16]; 11], block: &[u8; 16]) -> [u8; 16] {
     let block = load(block);
-    let block = _mm_xor_si128(block, round_keys[0]);
-    let block = _mm_aesenc_si128(block, round_keys[1]);
-    let block = _mm_aesenc_si128(block, round_keys[2]);
-    let block = _mm_aesenc_si128(block, round_keys[3]);
-    let block = _mm_aesenc_si128(block, round_keys[4]);
-    let block = _mm_aesenc_si128(block, round_keys[5]);
-    let block = _mm_aesenc_si128(block, round_keys[6]);
-    let block = _mm_aesenc_si128(block, round_keys[7]);
-    let block = _mm_aesenc_si128(block, round_keys[8]);
-    let block = _mm_aesenc_si128(block, round_keys[9]);
-    let block = _mm_aesenclast_si128(block, round_keys[10]);
+    let block = _mm_xor_si128(block, load_stored(&round_keys[0]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[1]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[2]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[3]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[4]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[5]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[6]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[7]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[8]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[9]));
+    let block = _mm_aesenclast_si128(block, load_stored(&round_keys[10]));
     store(block)
 }
 
@@ -601,34 +632,34 @@ fn aes128_block(round_keys: &[__m128i; 11], block: &[u8; 16]) -> [u8; 16] {
     reason = "N is 13, AES-192's round keys, so N - 1 indexes the last"
 )]
 #[target_feature(enable = "aes")]
-fn aes_block<const N: usize>(round_keys: &[__m128i; N], block: &[u8; 16]) -> [u8; 16] {
+fn aes_block_bytes<const N: usize>(round_keys: &[[u8; 16]; N], block: &[u8; 16]) -> [u8; 16] {
     let mut block = load(block);
-    block = _mm_xor_si128(block, round_keys[0]);
+    block = _mm_xor_si128(block, load_stored(&round_keys[0]));
     for round_key in &round_keys[1..N - 1] {
-        block = _mm_aesenc_si128(block, *round_key);
+        block = _mm_aesenc_si128(block, load_stored(round_key));
     }
-    block = _mm_aesenclast_si128(block, round_keys[N - 1]);
+    block = _mm_aesenclast_si128(block, load_stored(&round_keys[N - 1]));
     store(block)
 }
 
 #[target_feature(enable = "aes")]
-fn aes256_block(round_keys: &[__m128i; 15], block: &[u8; 16]) -> [u8; 16] {
+fn aes256_block_bytes(round_keys: &[[u8; 16]; 15], block: &[u8; 16]) -> [u8; 16] {
     let block = load(block);
-    let block = _mm_xor_si128(block, round_keys[0]);
-    let block = _mm_aesenc_si128(block, round_keys[1]);
-    let block = _mm_aesenc_si128(block, round_keys[2]);
-    let block = _mm_aesenc_si128(block, round_keys[3]);
-    let block = _mm_aesenc_si128(block, round_keys[4]);
-    let block = _mm_aesenc_si128(block, round_keys[5]);
-    let block = _mm_aesenc_si128(block, round_keys[6]);
-    let block = _mm_aesenc_si128(block, round_keys[7]);
-    let block = _mm_aesenc_si128(block, round_keys[8]);
-    let block = _mm_aesenc_si128(block, round_keys[9]);
-    let block = _mm_aesenc_si128(block, round_keys[10]);
-    let block = _mm_aesenc_si128(block, round_keys[11]);
-    let block = _mm_aesenc_si128(block, round_keys[12]);
-    let block = _mm_aesenc_si128(block, round_keys[13]);
-    let block = _mm_aesenclast_si128(block, round_keys[14]);
+    let block = _mm_xor_si128(block, load_stored(&round_keys[0]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[1]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[2]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[3]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[4]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[5]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[6]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[7]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[8]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[9]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[10]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[11]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[12]));
+    let block = _mm_aesenc_si128(block, load_stored(&round_keys[13]));
+    let block = _mm_aesenclast_si128(block, load_stored(&round_keys[14]));
     store(block)
 }
 
