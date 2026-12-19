@@ -439,14 +439,6 @@ files = [
 ]
 
 [[source]]
-license = "BSD-3-Clause"
-copyright = [
-  "Copyright (c) 2016-2019 Henry de Valence",
-  "Copyright (c) 2016-2021 isis lovecruft",
-]
-files = ["rind/src/low/x86_64/edwards25519_msm_avx2.rs"]
-
-[[source]]
 license = "Apache-2.0"
 copyright = ["Copyright (c) 2008 The OpenSSL Project.  All rights reserved."]
 files = ["rind/src/low/x86_64/ghash_ssse3_x86_64.rs"]
