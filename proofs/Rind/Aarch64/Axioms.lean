@@ -11063,3 +11063,350 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  ct_compare_bytes_spec_generated] -/
 #guard_msgs in
 #print axioms Rind.Argon2.Aarch64.verify_spec
+
+/- ECDSA signing loader panic-freedom pins. -/
+/-- info: rind.aarch64.witness.p256SigningPkcs8 witnesses rind.aarch64.p256_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_pkcs8_panic_free using witness.p256SigningPkcs8
+/-- info: 'rind.aarch64.p256_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_scalarmulbase_spec_generated,
+ vg_p256_public_key_ffi] -/
+#guard_msgs in
+#print axioms p256_signing_pkcs8_panic_free
+/-- info: rind.aarch64.witness.p256SigningSec1 witnesses rind.aarch64.p256_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_sec1_panic_free using witness.p256SigningSec1
+/-- info: 'rind.aarch64.p256_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_scalarmulbase_spec_generated,
+ vg_p256_public_key_ffi] -/
+#guard_msgs in
+#print axioms p256_signing_sec1_panic_free
+/-- info: rind.aarch64.witness.p256SigningScalar witnesses rind.aarch64.p256_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p256_signing_scalar_panic_free using witness.p256SigningScalar
+/-- info: 'rind.aarch64.p256_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ p256_scalarmulbase_spec_generated,
+ vg_p256_public_key_ffi] -/
+#guard_msgs in
+#print axioms p256_signing_scalar_panic_free
+/-- info: rind.aarch64.witness.p384SigningPkcs8 witnesses rind.aarch64.p384_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_pkcs8_panic_free using witness.p384SigningPkcs8
+/-- info: 'rind.aarch64.p384_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_unequal_spec_generated,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms p384_signing_pkcs8_panic_free
+/-- info: rind.aarch64.witness.p384SigningSec1 witnesses rind.aarch64.p384_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_sec1_panic_free using witness.p384SigningSec1
+/-- info: 'rind.aarch64.p384_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_unequal_spec_generated,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms p384_signing_sec1_panic_free
+/-- info: rind.aarch64.witness.p384SigningScalar witnesses rind.aarch64.p384_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p384_signing_scalar_panic_free using witness.p384SigningScalar
+/-- info: 'rind.aarch64.p384_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_unequal_spec_generated,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms p384_signing_scalar_panic_free
+/-- info: rind.aarch64.witness.p521SigningPkcs8 witnesses rind.aarch64.p521_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_pkcs8_panic_free using witness.p521SigningPkcs8
+/-- info: 'rind.aarch64.p521_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_signing_pkcs8_panic_free
+/-- info: rind.aarch64.witness.p521SigningSec1 witnesses rind.aarch64.p521_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_sec1_panic_free using witness.p521SigningSec1
+/-- info: 'rind.aarch64.p521_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_signing_sec1_panic_free
+/-- info: rind.aarch64.witness.p521SigningScalar witnesses rind.aarch64.p521_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness p521_signing_scalar_panic_free using witness.p521SigningScalar
+/-- info: 'rind.aarch64.p521_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#print axioms p521_signing_scalar_panic_free
+/-- info: rind.aarch64.witness.ecdsaSigningPkcs8 witnesses rind.aarch64.ecdsa_signing_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_pkcs8_panic_free using witness.ecdsaSigningPkcs8
+/-- info: 'rind.aarch64.ecdsa_signing_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p256_scalarmulbase_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_unequal_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms ecdsa_signing_pkcs8_panic_free
+/-- info: rind.aarch64.witness.ecdsaSigningSec1 witnesses rind.aarch64.ecdsa_signing_sec1_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_sec1_panic_free using witness.ecdsaSigningSec1
+/-- info: 'rind.aarch64.ecdsa_signing_sec1_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p256_scalarmulbase_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_unequal_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms ecdsa_signing_sec1_panic_free
+/-- info: rind.aarch64.witness.ecdsaSigningScalar witnesses rind.aarch64.ecdsa_signing_scalar_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ t, low.aarch64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ t, low.aarch64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.aarch64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ecdsa_signing_scalar_panic_free using witness.ecdsaSigningScalar
+/-- info: 'rind.aarch64.ecdsa_signing_scalar_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ aapcs64_call,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ p256_scalarmulbase_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_unequal_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_spec_generated,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi] -/
+#guard_msgs in
+#print axioms ecdsa_signing_scalar_panic_free

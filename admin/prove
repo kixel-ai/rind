@@ -2937,10 +2937,7 @@ ecdsa_items() {
         'impl PublicKey {' 'impl AsRef<[u8]> for PublicKey {' 'pub struct Signature(' \
         'const SIGNATURE_MAX_LEN:' 'const fn ecdsa_signing(' 'pub struct SigningAlgorithm {' \
         'enum EcdsaSource<' 'pub struct KeyPair {' 'enum EcdsaKey {' 'struct EcdsaPair<' 'struct EcdsaOps<' \
-        'macro_rules! on_ecdsa {' 'impl KeyPair {' '    pub static P256_SHA256_FIXED: SigningAlgorithm' \
-        '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P521_SHA512_FIXED: SigningAlgorithm' \
-        '    pub static P256_SHA256_ASN1: SigningAlgorithm' '    pub static P384_SHA384_ASN1: SigningAlgorithm' \
-        '    pub static P521_SHA512_ASN1: SigningAlgorithm' 'fn curve_oid(' \
+        'macro_rules! on_ecdsa {' 'impl KeyPair {' 'pub(crate) mod sign {' 'fn curve_oid(' \
         '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
         '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P521_SHA512_ASN1: VerificationAlgorithm' \
         '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
@@ -6062,6 +6059,7 @@ for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement Ecds
         s/^  -- armv7: /  /
         s|/- armv7: \([^/]*\) -/|\1|g
         s/ (hvg : RunsP256)//g; s/ (hvg : RunsP384)//g; s/ hvg / /g
+        s/ (hvg256 : RunsP256)//g; s/ (hvg384 : RunsP384)//g; s/ hvg256 / /g; s/ hvg384 / /g
         s/X86_64/Armv7/g; s/x86_64/armv7/g
         s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
         s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert\npublic import Rind.Armv7.Curve25519/

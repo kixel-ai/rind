@@ -405,21 +405,23 @@ theorem verdict_of_outcome {Q : nist.Point} {dg sig : List U8} {r : core.result.
 is `d`: a key pair holding it, and its public key, which parses as its own
 point. -/
 theorem load_tail_spec (h : Runs) (hvg : RunsP384) (hheld : Held) (signing : P384SigningKey) (d : Nat)
-    (hs : SigningKeyOf384 signing d) :
+    (hs : SigningKeyOf384 signing d)
+    (wrapSigning : P384SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P384VerifyingKey → high.signature.ecdsa.Key) :
     (do
       let point ← high.ecdsa.SigningKey.public_key_uncompressed P384C signing
       let s ← high.ecdsa.EncodedPoint.Insts.CoreConvertAsRefSliceU8.as_ref point
-      let r ← high.signature.ecdsa.EcdsaVerifier.parse_p384_sha384_fixed s
+      let r ← high.ecdsa.VerifyingKey.from_x962_uncompressed P384C s
       let key ← core.result.Result.expect error.Error.Insts.CoreFmtDebug r (toStr "its own point")
       ok (core.result.Result.Ok (E := error.Error)
-        { key := .P384Sha384Fixed signing, «public» := { key := .P384Sha384Fixed key, point } }
+        { key := wrapSigning signing, «public» := { key := wrapVerifying key, point } }
         : core.result.Result high.signature.ecdsa.KeyPair error.Error)) ⦃ r =>
-      ∃ kp, r = .Ok kp ∧ EcdsaKeyPairOf384 kp d ⦄ := by
+      ∃ vk ep, r = .Ok { key := wrapSigning signing, «public» := { key := wrapVerifying vk, point := ep } } ∧
+        VKey (p384Pow p384G d) vk.public_key ∧ ep.len.val = 97 ∧ p384PublicKey d (ep.bytes.val.take 97) ⦄ := by
   obtain ⟨-, hd0, hd, -⟩ := id hs
   step with public_key_bytes_spec h hvg signing d hs as ⟨ep, hl, hpk⟩
   step with P256.encoded_point_as_ref_spec ep (by rw [hl]; decide) as ⟨sl, hsl⟩
   rw [hl] at hsl
-  unfold high.signature.ecdsa.EcdsaVerifier.parse_p384_sha384_fixed
   step with ecdsa_vk_from_x962_spec h hheld sl as ⟨vr, hvr⟩
   obtain ⟨hl97, h4, hq⟩ := id hpk
   obtain ⟨x, y, hxy, hon⟩ := p384_g_mult d hd0 hd
@@ -430,7 +432,7 @@ theorem load_tail_spec (h : Runs) (hvg : RunsP384) (hheld : Held) (signing : P38
   simp only [↓reduceIte, hl97, hon] at hvr
   obtain ⟨vk, rfl, hvk⟩ := hvr
   simp only [core.result.Result.expect, bind_ok, WP.spec_ok]
-  exact ⟨_, rfl, ⟨signing, rfl, hs⟩, ⟨vk, by rw [hq]; exact hvk, rfl⟩, hl, hpk⟩
+  exact ⟨vk, _, rfl, by rw [hq]; exact hvk, hl, hpk⟩
 
 end P384
 
@@ -444,15 +446,15 @@ theorem p384_ecdsa_generate (h : Runs) (hvg : RunsP384) (hheld : Held) (hfill : 
     high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P384_SHA384_FIXED ⦃ r =>
       (∀ kp, r = .Ok kp → ∃ d, EcdsaKeyPairOf384 kp d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P384_SHA384_FIXED
-    high.signature.ecdsa.KeyPair.load_p384_sha384_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with signing_generate_spec h hfill as ⟨r, hok, herr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := hok signing rfl
     simp only
-    apply WP.spec_mono (load_tail_spec h hvg hheld signing d hd)
-    rintro r ⟨kp, rfl, hkp⟩
-    exact ⟨fun kp' h' => by cases h'; exact ⟨d, hkp⟩, fun e h => nomatch h⟩
+    apply WP.spec_mono (load_tail_spec h hvg hheld signing d hd (fun signing => .P384Sha384Fixed signing) (fun key => .P384Sha384Fixed key))
+    rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
+    exact ⟨fun kp' h' => by cases h'; exact ⟨d, ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩, fun e h => nomatch h⟩
   · simp only [WP.spec_ok]
     exact ⟨fun kp h => (nomatch h), fun e' h' => by cases h'; exact herr e rfl⟩
 
@@ -473,7 +475,7 @@ theorem p384_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP384) (hheld
           else r = .Err (.KeyRejected .MismatchedPublicKey)
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
   unfold high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P384_SHA384_FIXED
-    high.signature.ecdsa.KeyPair.load_p384_sha384_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with from_scalar_spec h hvg sk pk as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hin
@@ -483,9 +485,9 @@ theorem p384_ecdsa_from_scalar_and_public_key (h : Runs) (hvg : RunsP384) (hheld
     · rw [ite_eq_left hm] at hr
       obtain ⟨key, rfl, hkey⟩ := hr
       simp only
-      apply WP.spec_mono (load_tail_spec h hvg hheld key _ hkey)
-      rintro r ⟨kp, rfl, hkp⟩
-      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨kp, rfl, hkp⟩⟩
+      apply WP.spec_mono (load_tail_spec h hvg hheld key _ hkey (fun signing => .P384Sha384Fixed signing) (fun key => .P384Sha384Fixed key))
+      rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
+      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨{ key := .P384Sha384Fixed key, «public» := { key := .P384Sha384Fixed vk, point := ep } }, rfl, ⟨⟨key, rfl, hkey⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩⟩
     · rw [ite_eq_right hm] at hr
       subst hr
       simp only [WP.spec_ok]

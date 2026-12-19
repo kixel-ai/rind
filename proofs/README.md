@@ -3109,6 +3109,8 @@ with the generator multiplication's Jacobian result, without encoding it:
   its `verify` accepts exactly DER's `Ecdsa-Sig-Value` of an r and s ECDSA verifies with that point, each
   INTEGER in its fewest bytes (`derSig`).
 
+The ECDSA signing dispatch is modeled for all 18 exported `sign::*` descriptors in `Rind/X86_64/EcdsaDispatch.lean`. `Rind/X86_64/KeyLoad.lean` and the curve signature modules factor the PKCS#8, SEC 1, and scalar-plus-public-key loaders once per curve. `Rind/X86_64/EcdsaPanicFree.lean` instantiates those facts for every ASN.1 and fixed-width descriptor. `admin/prove` mirrors these modules to aarch64 and armv7 and quote-checks the complete signing matrix.
+
 DER signatures' decoding, `high::ecdsa::der_to_fixed` and the `high::asn1`
 parser below it, is the same Rust on every target, generic over no curve, so
 `admin/prove` translates it once, into `Rind/Der/{Types,Funs}.lean`, which
