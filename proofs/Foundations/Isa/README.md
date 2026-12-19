@@ -35,7 +35,7 @@ memory loads and stores have witnesses for `ymm0`–`ymm15`. Memory-source,
 masked and other EVEX forms remain ungrounded.
 
 The corpus check covers 794,024 program instructions through 16,962 distinct
-encodings. It leaves 174,759 instructions unproved and validates 52,077
+encodings. It leaves 172,909 instructions unproved and validates 65,240
 encodings against objdump and Kraken's parser.
 
 [Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked

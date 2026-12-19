@@ -29,11 +29,15 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       let m : MemOp := { base, disp }
       is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
         .vg (.vmovdqu32Store m .xmm12)]
+      for d in vregs do
+        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d)]
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
         .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8)]
+      for d in vregs do
+        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d)]
       for op in Cosim.X86_64.aluOps do
         is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m))]
   for n in [1:64] do
@@ -81,8 +85,10 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
-        .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r,
-        .vg (.evLoad (.lo d) { base := .rax, disp := 0 }), .vg (.evStore { base := .rax, disp := 0 } (.lo d))]
+        .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
+  for d in vregs do
+    is := is ++ #[.vg (.evLoad d { base := .rax, disp := 0 }),
+      .vg (.evStore { base := .rax, disp := 0 } d)]
   for d in vregs do
     for r in vregs do
       is := is.push (.vg (.eop (.vmovdqa64 d r)))
@@ -114,8 +120,6 @@ example (h d a b) : translate (.vg (.eop (.vpmadd52 h d a b))) = none := by rfl
 example (d a b n) : translate (.vg (.eop (.vpternlogq d a b n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vprorq d r n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vpsraq d r n))) = none := by rfl
-example (d m) : translate (.vg (.evLoad (.hi d) m)) = none := by rfl
-example (m r) : translate (.vg (.evStore m (.hi r))) = none := by rfl
 example (op : VG.X86_64.E5Op) : translate (.vg (.e5op op)) = none := by rfl
 example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl
 example (d k m) : translate (.vmovdqu8LoadZ d k m) = none := by rfl
