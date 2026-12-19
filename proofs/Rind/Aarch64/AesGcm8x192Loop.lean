@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.AesGcm192Layout
 public import RindIsa.AArch64.AesGcm8x192
 public import Rind.Aarch64.Asm
 public import Rind.Aarch64.AesGcm8x192Ops
@@ -47,9 +48,6 @@ def write8 (m : Mem) (a : Addr) (o : Nat → BitVec 128) : Mem :=
   ((((((((m.write a 16 (o 0)).write (a + 16#64) 16 (o 1)).write (a + 32#64) 16 (o 2)).write (a + 48#64) 16
     (o 3)).write (a + 64#64) 16 (o 4)).write (a + 80#64) 16 (o 5)).write (a + 96#64) 16 (o 6)).write
     (a + 112#64) 16 (o 7))
-
-/-- Block `i` of the 128 bytes at `a`. -/
-def block (m : Mem) (a : Addr) (i : Nat) : BitVec 128 := m.read (a + BitVec.ofNat 64 (16 * i)) 16
 
 /-- The keystream for counter block `c + i`, under the lane round keys `k`. -/
 def keystream (nonce : BitVec 96) (c : Nat) (k : Nat → BitVec 128) (i : Nat) : BitVec 128 :=

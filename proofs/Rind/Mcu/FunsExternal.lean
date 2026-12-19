@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Mcu.Types
+public import Rind.Mcu.DerLink
 public import Rind.Mcu.Compare
 public import Rind.Mcu.Poly1305Model
 public import Rind.Mcu.Sha256IramModel
@@ -33,6 +33,7 @@ opaque low.generic.sha1.sha1_compress_blocks
 /-! The entry guard, which reads no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry
+opaque low.entry.Entry.new_public : Result low.entry.Entry
 
 /-- Whether an entry guard is held, which a debug build asserts. -/
 opaque low.entry.Entry.assert_held : Result Unit

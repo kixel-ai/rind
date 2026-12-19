@@ -17,7 +17,7 @@ the VAES tiers' seal and open need no hypothesis about the kernels.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 open low.x86_64.aes_gcm_vaes
 
@@ -142,38 +142,6 @@ theorem avx2_bulk (ENC : Bool) (h : U128) (t : low.x86_64.cpu.HaveVaesAvx2ForAes
     rw [← hh, hacc, reverseBytesQuad32_involutive, padBlocks_blockAt, hX,
       show (bulk.length + 15) / 16 = bulk.length / 16 by omega]
 
-/-- Separate-tag sealing on the AVX2 tier, whose VAES kernel's table is made
-from the hash key `h`. -/
-theorem aes_gcm_seal_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
-    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
-    (h : U128) (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
-    (vale : low.x86_64.aes_gcm_avx.AvxKernel)
-    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-    (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-      (VaesKernel.new h (.Avx2 token)).lowPowers)
-    (nonce : aead.Nonce) (aad inout : Slice U8) :
-    AesGcmSealSpec ⟨.Hw hk, .VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale⟩ alg raw nonce aad inout :=
-  aes_gcm_seal_avx2_of_bulk he hk alg raw hw hlen _ vale ht nonce aad inout
-    fun j0 _ => avx2_bulk true h token hk alg _ hw hh j0 inout
-
-/-- Separate-tag opening on the AVX2 tier, whose VAES kernel's table is made
-from the hash key `h`, with Vale's prepared key for short opens. -/
-theorem aes_gcm_open_separate_tag_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ())
-    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
-    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
-    (h : U128) (token : low.x86_64.cpu.HaveVaesAvx2ForAesGcm)
-    (vale : low.x86_64.aes_gcm_avx.AvxKernel)
-    (hv : alg ≠ .AES_192 → KernelKeys alg hk (seqNat8ToSeqNat32LE raw) vale)
-    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-    (ht : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-      (VaesKernel.new h (.Avx2 token)).lowPowers)
-    (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
-    AesGcmOpenSpec ⟨.Hw hk, .VaesAvx2 (VaesKernel.new h (.Avx2 token)) vale⟩ alg raw nonce aad tag inout :=
-  aes_gcm_open_separate_tag_avx2_of_bulk he hheld hk alg raw hw hlen _ vale hv ht nonce aad tag inout
-    fun j0 _ => avx2_bulk false h token hk alg _ hw hh j0 inout
-
 /-- `update`, rind's Lean theorem in `Rind/X86_64/AesGcmAvx512Update.lean`,
 which the same build checks: rind's copies of BoringSSL's
 `aes_gcm_enc_update_vaes_avx512` (`ENC`) and `aes_gcm_dec_update_vaes_avx512`,
@@ -231,62 +199,5 @@ theorem avx512Powers_of (t : low.x86_64.ghash.GhashTableAvx512) (h : U128)
     Avx512Powers (toPoly h.bv) t := by
   obtain ⟨s, hp, hs⟩ := avx512_powers h token
   exact ⟨s, hv ▸ hp, hs⟩
-
-/-- Separate-tag sealing on the AVX-512 tier, whose VAES kernel's table is
-made from the hash key `h`. -/
-theorem aes_gcm_seal_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
-    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
-    (t : low.x86_64.ghash.GhashTableAvx512) (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
-    (hv : t.vaes = VaesKernel.new h (.Avx512 token))
-    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-    (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
-    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad inout : Slice U8) :
-    AesGcmSealSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad inout :=
-  aes_gcm_seal_avx512_of_bulk he hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc hvgc nonce aad inout
-    fun j0 _ => hv ▸ avx512_bulk true h token hk alg _ hw hh j0 inout
-
-/-- Separate-tag opening on the AVX-512 tier, whose VAES kernel's table is
-made from the hash key `h`. -/
-theorem aes_gcm_open_separate_tag_avx512 (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (hheld : low.entry.Entry.assert_held = ok ())
-    (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (raw : List (BitVec 8))
-    (hw : HwKeyIs alg (seqNat8ToSeqNat32LE raw) hk) (hlen : raw.length = 4 * nk alg)
-    (t : low.x86_64.ghash.GhashTableAvx512) (h : U128) (token : low.x86_64.cpu.HaveAvx512ForAesGcm)
-    (hv : t.vaes = VaesKernel.new h (.Avx512 token))
-    (hh : toPoly h.bv = polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0)))
-    (htc : TableFor (polyLE (aesEncrypt alg (seqNat8ToSeqNat32LE raw) (mkfour 0 0 0 0))) t.vaes.lowPowers)
-    (hvgc : ∀ c, t.vg = some c → VgCellFor c hk) (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) :
-    AesGcmOpenSpec ⟨.Hw hk, .Avx512 t⟩ alg raw nonce aad tag inout :=
-  aes_gcm_open_separate_tag_avx512_of_bulk he hheld hk alg raw hw hlen t (hh ▸ avx512Powers_of t h token hv) htc
-    hvgc nonce aad tag inout fun j0 _ => hv ▸ avx512_bulk false h token hk alg _ hw hh j0 inout
-
-/-- info: 'rind.x86_64.aes_gcm_seal_avx2' depends on axioms: [propext, Classical.choice, Quot.sound, avx2_update_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_seal_avx2
-
-/--
-info: 'rind.x86_64.aes_gcm_seal_avx512' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx512_update_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec]
--/
-#guard_msgs in
-#print axioms aes_gcm_seal_avx512
-
-/--
-info: 'rind.x86_64.aes_gcm_open_separate_tag_avx512' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx512_update_spec,
- rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec]
--/
-#guard_msgs in
-#print axioms aes_gcm_open_separate_tag_avx512
 
 end rind.x86_64

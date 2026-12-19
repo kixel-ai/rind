@@ -1,40 +1,30 @@
 module
 public import Rind.Aarch64.Blockwise
 public import Rind.Aarch64.Generated.Sha256Hw
+public import Rind.Aarch64.Generated.Sha256Scalar
 public import Rind.S2nSha256
 public import Rind.Sha2Lemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
-# SHA-256's block function with the crypto extension on aarch64
+# SHA-256's block function on AArch64
 
-rind's Lean theorem
-`rind.aarch64.sha256hw.sha256_block_data_order_hw_correct`, in
-`Rind/Aarch64/Sha256HwAsm.lean`, which the same build checks, that rind's
-naked function `sha256_block_data_order_hw`, as rind's Linux build emits it, run in
-rind's extension of pyca/verified-garbage's AArch64 model, computes
-s2n-bignum's `sha256_hash_blocks`, whose generated axiom describes the Rust
-wrapper `compress_hw`. `admin/prove lean` checks that the program
-the theorem is about is the object code rind's Linux release build emits,
-its instructions, relocations, and the `K256` table they read.
-`admin/apple-bytes` checks that the Apple build matches. `admin/prove vg`
-cosimulates each distinct
-instruction and branch condition against the CPU, or qemu where the CPU lacks
-the extension, but for the `adrp` and `add` the linker fills and the final
-`ret`, as it does VG's.
+The two generated wrapper axioms come from the assembly theorems in
+`Sha256HwAsm` and `Sha256ScalarAsm`. Both compute s2n-bignum's
+`sha256_hash_blocks`, which `S2nSha256` proves implements FIPS 180-4.
+Each theorem also proves the trace depends only on the argument registers,
+stack pointer and table address. The scalar routine saves 144 bytes below
+the stack pointer, feeds forward after each block, and reads K256's final
+zero. The hardware routine saves 16 bytes, writes back once and reads
+only the constants. Rust's mutable borrow keeps the state distinct from
+the input and the table. The AAPCS64 stack is aligned and disjoint.
 
-The theorem's precondition holds for every call `compress_hw`'s safety
-contract allows: the routine may read `blocks` and the table and read and
-write `state` and the 16 bytes below the stack pointer it saves its frame to, which
-overlap none of the others; `blocks` is a whole number of blocks, at least
-one and, as a slice, fewer than 2^64; and the ABI keeps the stack pointer
-16-byte aligned. `admin/prove` checks the registers and slices the binding
-names against the Rust call; the binding assumes the regions, alignment, and
-table contents, which Rust's borrows, the ABI, and the byte check supply.
-
-`S2nSha256` proves s2n-bignum's spec FIPS 180-4's, as `Rind.HashSpec` states
-it, so the dispatch meets `Compresses` wherever the CPU has the extension.
+`admin/prove lean` checks each routine against the Linux release object,
+including relocations and the words read from K256, then checks the
+argument registers and stride against the Rust calls. `admin/apple-bytes`
+compares Apple's copy and `admin/prove vg` cosimulates the instructions
+and branch conditions except the linker-filled ADRP/ADD and final RET.
 -/
 
 namespace rind.aarch64
@@ -52,9 +42,21 @@ theorem sha256_block_data_order_hw_spec (c : low.aarch64.cpu.HaveCryptoExt)
   WP.spec_mono (sha256_block_data_order_hw_spec_generated c state blocks hm (by omega)) fun _ hr =>
     hr.trans (s2n.hashBlocks_congr _ (by intro i hi; simp [hi, bv]))
 
-/-- The dispatch, on a CPU with the crypto extension, compresses every whole
-block, and returns the state for none. -/
-theorem sha256_compress_blocks_hw_spec (hc : ∃ c, low.aarch64.cpu.HaveCryptoExt.check = ok (some c)) :
+/-- The byte-length bound comes from the slice. The scalar assembly
+compares the input pointer with its one-past-end address. -/
+@[step]
+theorem sha256_block_data_order_nohw_spec (state : Std.Array U32 8#usize) (blocks : Slice U8)
+    (hm : blocks.length % 64 = 0) (hn : blocks.length ≠ 0) :
+    low.aarch64.sha256.compress_nohw state blocks ⦃ r =>
+      words r.val = s2n.hashBlocks (fun i => rind.spec.words (((bv blocks.val).drop (64 * i)).take 64))
+        (words state.val) (blocks.length / 64) ⦄ := by
+  have := slice_length_lt blocks
+  exact WP.spec_mono (sha256_block_data_order_nohw_spec_generated state blocks hm (by omega) (by omega))
+    fun _ hr => hr.trans (s2n.hashBlocks_congr _ (by intro i hi; simp [hi, bv]))
+
+/-- Either CPU check result selects a verified routine. Empty input
+leaves the digest unchanged before the check. -/
+theorem sha256_compress_blocks_spec (hc : ∃ c, low.aarch64.cpu.HaveCryptoExt.check = ok c) :
     Compresses sha256.compress low.aarch64.sha256.sha256_compress_blocks := by
   intro h s hl
   obtain ⟨c, hc⟩ := hc
@@ -65,8 +67,12 @@ theorem sha256_compress_blocks_hw_spec (hc : ∃ c, low.aarch64.cpu.HaveCryptoEx
     rw [hs, show bv ([] : List U8) = [] from rfl, blocks]
     simp
   · rw [hc]
-    step with sha256_block_data_order_hw_spec as ⟨r, hr⟩
-    rw [hr]
-    simpa [bv] using s2n.hashBlocks_eq (words h.val) (by simp [words]) (bv s.val)
+    cases c
+    · step with sha256_block_data_order_nohw_spec as ⟨r, hr⟩
+      rw [hr]
+      simpa [bv] using s2n.hashBlocks_eq (words h.val) (by simp [words]) (bv s.val)
+    · step with sha256_block_data_order_hw_spec as ⟨r, hr⟩
+      rw [hr]
+      simpa [bv] using s2n.hashBlocks_eq (words h.val) (by simp [words]) (bv s.val)
 
 end rind.aarch64

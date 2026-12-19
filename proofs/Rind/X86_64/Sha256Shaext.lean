@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec
 
 The SHA-NI compression wrapper contract comes from `Sha256ShaextAsm.lean`,
 which proves the emitted block on the vendored VG x86 model. The finish
-wrapper contract comes from `SHA256_FINISH_SHAEXT_CORRECT` in
+wrapper contract comes from `SHA256_FINISH_SHAEXT_CORRECT_WORDS` in
 `proofs/hol-light/x86_64/sha256_finish_shaext.ml`. Both compute s2n-bignum's
 `sha256_hash_blocks`. The byte checks cover the inline blocks and the
 constants and shuffle mask they load through RCX.
@@ -454,7 +454,7 @@ theorem sha256_compress_blocks_shaext_spec (t : low.x86_64.cpu.HaveSha256)
   rw [shaStateWords _ (s2n.length_hashBlocks _ _ (by simp) _)] at h
   exact h
 
-/-- `SHA256_FINISH_SHAEXT_CORRECT`: for the message's `n` whole blocks, a lane count `r` of at
+/-- `SHA256_FINISH_SHAEXT_CORRECT_WORDS`: for the message's `n` whole blocks, a lane count `r` of at
 most 4 whose lanes the message holds after them, the end lane's words `x` and `y`, and the
 length's word `l`, xmm2 and xmm1 hold the big-endian bytes of `sha256_hash_blocks` of
 `sha256_shaext_finish_blocks`, over `n + 1` blocks, or `n + 2` when `r` is 4. -/

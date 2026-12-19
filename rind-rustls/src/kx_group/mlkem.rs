@@ -44,11 +44,8 @@ impl<A: kem::Algorithm> SupportedKxGroup for MlKem<A> {
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
         let decaps_key =
             kem::DecapsulationKey::<A>::generate().map_err(|_| Error::FailedToGetRandomBytes)?;
-        let encaps_key_bytes = decaps_key.public_key().as_ref().to_vec();
-
         Ok(Box::new(Active {
             decaps_key,
-            encaps_key_bytes,
             group: self.group,
         }))
     }
@@ -83,7 +80,6 @@ impl<A: kem::Algorithm> SupportedKxGroup for MlKem<A> {
 
 struct Active<A: kem::Algorithm> {
     decaps_key: kem::DecapsulationKey<A>,
-    encaps_key_bytes: Vec<u8>,
     group: NamedGroup,
 }
 
@@ -96,7 +92,7 @@ impl<A: kem::Algorithm> ActiveKeyExchange for Active<A> {
     }
 
     fn pub_key(&self) -> &[u8] {
-        &self.encaps_key_bytes
+        self.decaps_key.public_key().as_ref()
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {

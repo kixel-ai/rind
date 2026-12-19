@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.TCB.AArch64.Isa
+public import VerifiedGarbage.Impl.Mont.AArch64
 
 /-! # Table lookups with `tbl` on AArch64
 
@@ -45,7 +46,7 @@ def const64 (r : Reg) (v : BitVec 64) : List Instr :=
 
 /-- The 128-bit constant `v` into `d`, through `x6` and `x7`. -/
 def const128 (d : VReg) (v : BitVec 128) : List Instr :=
-  const64 .x6 (v.extractLsb' 0 64) ++ const64 .x7 (v.extractLsb' 64 64) ++
+  Mont.AArch64.const64 .x6 (v.extractLsb' 0 64) ++ Mont.AArch64.const64 .x7 (v.extractLsb' 64 64) ++
     [.vop (.ins .d2 d 0 .x6), .vop (.ins .d2 d 1 .x7)]
 
 /-- The table `t` (byte `k` is `t k`) into the table registers, through `x6` and `x7`. -/

@@ -6,7 +6,7 @@ public import Rind.X86_64.AesGcmAvx512Rest
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.gcm_init_avx2 rind.x86_64.gcm_init_avx512
 open Rind.X86_64.AesGcmAvx512
 open rind.vale rind.simd
-open rind.x86_64.aesgcmavx2asm (roundAddr inRegions_sub loop_run lag)
+open rind.x86_64.aesgcmavx2asm (roundAddr lag)
 
 /-!
 # The AVX-512 kernels' main loop, all passes
@@ -19,7 +19,7 @@ the next pass.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 theorem ea_vec (g : G) (r : Reg) (buf : Addr) (o v : Nat) (h : g.gpr r = buf + BitVec.ofNat 64 o) :
     g.ea (m r (vectorOffset v)) = buf + BitVec.ofNat 64 (o + 64 * v) := by

@@ -1,5 +1,5 @@
 module
-public import Aeneas.Std.WP
+public import Rind.Abi
 public import Aeneas.Std.Slice
 public import RindIsa.Proven
 public import Lean
@@ -41,6 +41,11 @@ structure Binding where
   reads : List Read
   premises : List Prop
   pub : List Public
+  /-- ML-DSA input rows occupy 256 coefficients each. Only one row is returned. -/
+  rows : Option Nat := none
+
+/-- Function-valued observations agree only on the borrow, never beyond its end. -/
+def coincide (count : Nat) (a b : Nat → Int) : Prop := ∀ i < count, a i = b i
 
 private meta def app (e : Expr) (head : Name) (arity : Nat) : MetaM (Array Expr) := do
   unless e.isAppOfArity head arity do
@@ -126,27 +131,86 @@ private meta def publicRelation (s : Expr) (observations : List Expr) : MetaM Ex
       | some last => equalities.pop.foldrM (fun p q => mkAppM ``And #[p, q]) last
     mkLambdaFVars #[s, s₂] body
 
+private inductive Program where
+  | vg (isa program : Expr)
+  | ssse3
+
 /-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
-private meta def registeredProgram (path : String) : MetaM (Expr × Expr) := do
-  let mut matching := []
+private meta def registeredProgram (path : String) : MetaM Program := do
+  let mut matching : List Program := []
+  if ← same (mkConst ``Rind.X86_64.ChaCha20Ssse3.path) (mkStrLit path) then
+    matching := [.ssse3]
   for (registry, ctor, arity, isa) in
       [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
        (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, ``Rind.AArch64.isa),
-       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 4, ``Rind.X86_64.isa),
+       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, ``Rind.X86_64.isa),
        (``Rind.X86_64.provenBlocks, ``Prod.mk, 4, ``Rind.X86_64.isa)] do
     for entry in ← elems (mkConst registry) do
       let fields ← app (← withTransparency .default <| whnf entry) ctor arity
       let first := if ctor == ``Prod.mk then 2 else 0
       if ← same fields[first]! (mkStrLit path) then
-        matching := (mkConst isa, fields[first + 1]!) :: matching
+        matching := .vg (mkConst isa) fields[first + 1]! :: matching
   match matching with
   | [program] => return program
   | [] => throwError "no byte-checked program registered for {path}"
   | _ => throwError "multiple byte-checked programs registered for {path}"
 
+private meta def conjunction (conditions : List Expr) : MetaM Expr := do
+  let last :: rest := conditions.reverse | throwError "empty ABI observation"
+  rest.foldlM (fun q p => mkAppM ``And #[p, q]) last
+
+/-- Elaborate a closed table entry from the very same operand map used to
+check the assembly theorem. Only observations of the initial state constrain
+entry. A read of the result must depend on the exit state, and vice versa. -/
+elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : term => do
+  let binding ← Term.elabTerm layout none
+  Term.synthesizeSyntheticMVarsNoPostponing
+  let binding ← instantiateMVars binding
+  let (isa, code, run) ← match ← registeredProgram path.getString with
+    | .vg isa program => pure (isa, program, mkApp (mkConst ``VG.Exec) isa)
+    | .ssse3 => do
+      let start ← mkAppM ``some #[mkConst ``Rind.X86_64.ChaCha20Ssse3.Label.start]
+      pure (mkConst ``Rind.X86_64.isa, start, mkConst ``Rind.X86_64.ChaCha20Ssse3.Run)
+  let callee ← Term.elabTerm call none
+  forallTelescope (← inferType callee) fun args result => do
+    let α := (← app result ``Aeneas.Std.Result 1)[0]!
+    let mapping := mkAppN binding args
+    forallTelescope (← inferType mapping) fun states _ => do
+      let #[s, u, r] := states | throwError "expected an entry, exit and result"
+      let fields ← withTransparency .default <| whnf (mkAppN mapping states)
+      let #[entry, frame, reads, _, _, rows] ← app fields ``Binding.mk 6
+        | throwError "expected an assembly binding"
+      let mut inputs ← elems entry
+      let mut outputs := []
+      if α.isAppOf ``Aeneas.Std.Slice then
+        let `(binderIdent| $id:ident) := output | throwError "missing output slice"
+        let some arg ← args.findM? (fun a => do return (← a.fvarId!.getDecl).userName == id.getId)
+          | throwError "unknown output slice"
+        outputs := [← mkEq (← mkAppM ``Aeneas.Std.Slice.length #[r]) (← mkAppM ``Aeneas.Std.Slice.length #[arg])]
+      for read in ← elems reads do
+        let #[ty, machine, expected, wrapper] ← app (← withTransparency .default <| whnf read) ``Read.mk 4
+          | throwError "expected a read binding"
+        unless ← same machine expected do throwError "machine observation changed: {machine} is not {expected}"
+        let machine ← Core.betaReduce (← zetaReduce machine)
+        let wrapper ← Core.betaReduce (← zetaReduce wrapper)
+        let exit := machine.containsFVar u.fvarId!
+        unless exit == wrapper.containsFVar r.fvarId! do throwError "unpaired result read"
+        let condition ← if ty.isForall then do
+          let #[_, n] ← app (← whnf rows) ``Option.some 2 | throwError "unbounded coefficient read"
+          let count ← if exit then pure (mkNatLit 256) else mkAppM ``Nat.mul #[mkNatLit 256, n]
+          mkAppM ``coincide #[count, machine, wrapper]
+        else mkEq machine wrapper
+        if exit then outputs := outputs ++ [condition] else inputs := inputs ++ [condition]
+      let entry ← mkLambdaFVars #[s] (← conjunction inputs)
+      let frame ← mkLambdaFVars #[s, u] (← conjunction (← elems frame))
+      let output ← mkLambdaFVars #[s, u, r] (← conjunction outputs)
+      let invocation := mkAppN (mkConst ``rind.abi.Invocation.mk)
+        #[isa, α, ← inferType code, run, mkAppN callee args, code, entry, frame, output]
+      mkLambdaFVars args invocation
+
 private meta def proposition (source call : Name) (outputName : Option Name) (path : String)
     (binding : Expr) : MetaM Expr := do
-  let (isa, program) ← registeredProgram path
+  let registered ← registeredProgram path
   let .thmInfo info ← getConstInfo source | throwError "expected a checked theorem, got {source}"
   unless (← collectAxioms source).all (#[``propext, ``Classical.choice, ``Quot.sound].contains ·) do
     throwError "{source} has an axiom beyond Lean's standard three"
@@ -168,12 +232,25 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
       lambdaTelescope exit fun exitArgs happens => do
         let #[s'] := exitArgs | throwError "expected the exit state"
         let #[execution, post] ← app happens ``And 2 | throwError "expected execution and postcondition"
-        let expected := mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s']
+        let expected ← match registered with
+          | .vg isa program => pure (mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s'])
+          | .ssse3 => do
+            let start ← mkAppM ``some #[mkConst ``Rind.X86_64.ChaCha20Ssse3.Label.start]
+            pure (mkAppN (mkConst ``Rind.X86_64.ChaCha20Ssse3.Run) #[start, s, trace, s'])
         unless ← same execution expected do
           throwError "{source} proves a different machine execution than the byte-checked program for {path}"
-        let #[ctIsa, ctPre, ctPub, ctProgram] ← app constantTime ``VG.ConstantTime 4
-          | throwError "expected a constant-time proof for {source}"
-        unless (← same ctIsa isa) && (← same ctPre precondition) && (← same ctProgram program) do
+        let (ctPre, ctPub) ← match registered with
+          | .vg isa program => do
+            let #[ctIsa, ctPre, ctPub, ctProgram] ← app constantTime ``VG.ConstantTime 4
+              | throwError "expected a constant-time proof for {source}"
+            unless (← same ctIsa isa) && (← same ctProgram program) do
+              throwError "{source}'s constant-time claim uses a different machine execution or precondition"
+            pure (ctPre, ctPub)
+          | .ssse3 => do
+            let #[ctPre, ctPub] ← app constantTime ``Rind.X86_64.ChaCha20Ssse3.GraphCT 2
+              | throwError "expected a graph constant-time proof for {source}"
+            pure (ctPre, ctPub)
+        unless ← same ctPre precondition do
           throwError "{source}'s constant-time claim uses a different machine execution or precondition"
         let pre ← conjuncts (← inferType hpre)
         let post ← conjuncts post
@@ -194,7 +271,7 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
           withLocalDeclD `r resultType fun r => do
             let mapping ← withTransparency .default <| whnf
               (mkAppN binding (args ++ #[s, s', r]))
-            let #[entry, frame, reads, premises, pub] ← app mapping ``Binding.mk 5
+            let #[entry, frame, reads, premises, pub, _] ← app mapping ``Binding.mk 6
               | throwError "expected a wrapper binding"
             let observations ← (← elems pub).mapM fun observation => do
               let observation ← withTransparency .default <| whnf observation
@@ -231,10 +308,13 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
             let goal ← mkAppM ``Aeneas.Std.WP.spec #[call, fullPost]
             mkForallFVars args (← mkArrowN (premises ++ pre).toArray goal)
 
+declare_syntax_cat wrapper_proof
+syntax " := " term : wrapper_proof
+
 /-- Render the generated declaration. `admin/prove` compares its bytes with
 the checked-in file after the proof build, including after a cache hit. -/
 elab "#assembly_axiom" out:str imports:str declared:str path:str source:ident call:ident
-    output:binderIdent binding:term : command => do
+    output:binderIdent binding:term proof:(wrapper_proof)? : command => do
   -- A named mutable output supplies the result length. A scalar return
   -- comes directly from the block's output register.
   let outputName := match output with
@@ -258,9 +338,19 @@ elab "#assembly_axiom" out:str imports:str declared:str path:str source:ident ca
     Term.synthesizeSyntheticMVarsNoPostponing
     unless ← same type (← instantiateMVars parsed) do
       throwError "the emitted proposition changed for {source}"
+  let (kind, body) ← match proof with
+    | none => pure ("axiom ", "")
+    | some body => do
+      let `(wrapper_proof| := $term:term) := body | throwUnsupportedSyntax
+      let some text := term.raw.reprint | throwError "cannot render the proof for {source}"
+      liftTermElabM do
+        let value ← Term.elabTermEnsuringType term (some type)
+        Term.synthesizeSyntheticMVarsNoPostponing
+        if (← instantiateMVars value).hasMVar then throwError "incomplete proof for {source}"
+      pure ("theorem ", " :=\n  " ++ text.trimAscii.toString)
   liftIO <| IO.FS.writeFile out.getString (
     "module\n-- Generated by admin/prove from the Lean assembly theorem " ++ source.getId.toString ++ ".\n" ++
     "public import " ++ imports.getString ++ "\n@[expose] public section\n\n" ++
-    "axiom " ++ declared.getString ++ " :\n  " ++ (toString rendered).replace "\n" "\n  " ++ "\n")
+    kind ++ declared.getString ++ " :\n  " ++ (toString rendered).replace "\n" "\n  " ++ body ++ "\n")
 
 end Rind.AssemblyAxiom

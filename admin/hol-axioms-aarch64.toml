@@ -15,13 +15,6 @@ file = "arm/proofs/bignum_mod_n25519.ml"
 theorem = "BIGNUM_MOD_N25519_CORRECT"
 
 [[axiom]]
-name = "bignum_sqr_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::aarch64::bignum_sqr_p25519::bignum_sqr_p25519"
-file = "arm/proofs/bignum_sqr_p25519_alt.ml"
-theorem = "BIGNUM_SQR_P25519_ALT_CORRECT"
-
-[[axiom]]
 name = "bignum_neg_p25519_spec_generated"
 module = "S2nCurve25519"
 wrapper = "rind::low::aarch64::bignum_neg_p25519::bignum_neg_p25519"
@@ -34,20 +27,6 @@ module = "S2nCurve25519"
 wrapper = "rind::low::aarch64::bignum_mul_p25519::bignum_mul_p25519"
 file = "arm/proofs/bignum_mul_p25519_alt.ml"
 theorem = "BIGNUM_MUL_P25519_ALT_CORRECT"
-
-[[axiom]]
-name = "bignum_add_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::aarch64::bignum_add_p25519::bignum_add_p25519"
-file = "arm/proofs/bignum_add_p25519.ml"
-theorem = "BIGNUM_ADD_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sub_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::aarch64::bignum_sub_p25519::bignum_sub_p25519"
-file = "arm/proofs/bignum_sub_p25519.ml"
-theorem = "BIGNUM_SUB_P25519_CORRECT"
 
 [[axiom]]
 name = "bignum_add_p521_spec_generated"
@@ -195,14 +174,6 @@ theorem = "BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT"
 core = "BIGNUM_MONTSQR_P384_ALT_CORRECT"
 
 [[axiom]]
-name = "bignum_invsqrt_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::aarch64::bignum_invsqrt_p25519::bignum_invsqrt_p25519"
-file = "arm/proofs/bignum_invsqrt_p25519_alt.ml"
-theorem = "BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT"
-core = "BIGNUM_INVSQRT_P25519_ALT_CORRECT"
-
-[[axiom]]
 name = "p256_scalarmul_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::aarch64::p256_scalarmul::p256_scalarmul"
@@ -224,30 +195,6 @@ module = "RsaMont"
 wrapper = "rind::low::aarch64::mont::mul_mont"
 file = "aarch64/bn_mul_mont.ml"
 theorem = "BN_MUL_MONT_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
-name = "mldsa_pointwise_acc_l4_generated"
-module = "MlDsaRoutines"
-wrapper = "rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
-file = "aarch64/mldsa_pointwise_acc_l4.ml"
-theorem = "MLDSA_POINTWISE_ACC_L4_CORRECT"
-rind = true
-
-[[axiom]]
-name = "mldsa_pointwise_acc_l5_generated"
-module = "MlDsaRoutines"
-wrapper = "rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
-file = "aarch64/mldsa_pointwise_acc_l5.ml"
-theorem = "MLDSA_POINTWISE_ACC_L5_CORRECT"
-rind = true
-
-[[axiom]]
-name = "mldsa_pointwise_acc_l7_generated"
-module = "MlDsaRoutines"
-wrapper = "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
-file = "aarch64/mldsa_pointwise_acc_l7.ml"
-theorem = "MLDSA_POINTWISE_ACC_L7_CORRECT"
 rind = true
 
 [[axiom]]
@@ -661,8 +608,7 @@ why = "Ed25519's group order, checked equal to HOL Light's definition"
 [[axiom]]
 name = "bignum_eq_spec_generated"
 wrapper = "rind::low::aarch64::bignum_eq::bignum_eq"
-file = "aarch64/bignum_eq.ml"
-rind = true
+file = "arm/proofs/bignum_eq.ml"
 theorem = "BIGNUM_EQ_CORRECT"
 
 [[axiom]]
@@ -903,24 +849,6 @@ hol = "NONE"
 type = "(int#int)option"
 lean = "none"
 why = "the point at infinity"
-
-[[axiom]]
-name = "p256_montjmixadd_same_x_spec_generated"
-module = "S2nNist"
-wrapper = "rind::low::aarch64::p256_montjmixadd::p256_montjmixadd"
-file = "aarch64/p256_montjmixadd.ml"
-rind = true
-theorem = "P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-core = "P256_MONTJMIXADD_ALT_SAME_X_CORRECT"
-
-[[axiom]]
-name = "p384_montjmixadd_same_x_spec_generated"
-module = "S2nNist"
-wrapper = "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
-file = "aarch64/p384_montjmixadd.ml"
-rind = true
-theorem = "P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-core = "P384_MONTJMIXADD_ALT_SAME_X_CORRECT"
 
 [[vocab]]
 hol = "val"
@@ -1231,3 +1159,42 @@ type = "((8)word)list->num"
 lean = "(rind.spec.s2n.numOfWords 8 ({0}.map (·.toNat)))"
 import = "Rind.MlKemPacking"
 why = "Both pack the byte values least significant first"
+
+[[axiom]]
+name = "bignum_negmodinv_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_negmodinv::bignum_negmodinv_unchecked"
+file = "arm/proofs/bignum_negmodinv.ml"
+theorem = "BIGNUM_NEGMODINV_CORRECT"
+
+[[axiom]]
+name = "bignum_copy_row_from_table_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table::bignum_copy_row_from_table_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * width.val)", "(z.val.length = width.val)"]
+
+[[axiom]]
+name = "bignum_copy_row_from_table_8n_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table_8n::bignum_copy_row_from_table_8n_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table_8n.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_8N_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * width.val)", "(z.val.length = width.val)"]
+
+[[axiom]]
+name = "bignum_copy_row_from_table_16_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table_16::bignum_copy_row_from_table_16_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table_16.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_16_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * 16)"]
+
+[[axiom]]
+name = "bignum_copy_row_from_table_32_unchecked_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_copy_row_from_table_32::bignum_copy_row_from_table_32_unchecked"
+file = "arm/proofs/bignum_copy_row_from_table_32.ml"
+theorem = "BIGNUM_COPY_ROW_FROM_TABLE_32_SUBROUTINE_CORRECT"
+assertions = ["(table.val.length = height.val * 32)"]

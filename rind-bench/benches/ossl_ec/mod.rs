@@ -1,62 +1,91 @@
 //! OpenSSL's ECDH and ECDSA on one curve, timing the same steps as the other
 //! libraries' rows: key generation and encoding for ECDH, and parsing the
-//! public key for each verification.
+//! public key for each verification, while reusing fetched OpenSSL 3 handles
+//! and contexts across calls.
 
+use std::ffi::CStr;
 use std::hint::black_box;
 
 use openssl::bn::{BigNum, BigNumContext};
 use openssl::derive::Deriver;
-use openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+use openssl::ec::{EcGroup, EcKey, EcPoint};
 use openssl::ecdsa::EcdsaSig;
-use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
-use openssl::pkey::{PKey, Private, Public};
-use openssl::sign::{Signer, Verifier};
+use openssl::pkey::{PKey, Private};
+
+use super::ossl_evp;
 
 pub struct Curve {
     group: EcGroup,
     ctx: BigNumContext,
-    digest: MessageDigest,
+    order: BigNum,
+    derived: EcPoint,
+    keygen: ossl_evp::Keygen,
+    pub_parser: ossl_evp::EcPublicParser,
+    verify_ctx: ossl_evp::ReusableVerifyCtx,
+    digest_name: &'static CStr,
 }
 
 impl Curve {
-    /// The curve `nid`, signing over `digest`.
-    pub fn new(nid: Nid, digest: MessageDigest) -> Self {
+    /// The curve `nid` / `group_name`, signing and verifying over `digest_name`.
+    pub fn new(nid: Nid, group_name: &'static CStr, digest_name: &'static CStr) -> Self {
+        let group = EcGroup::from_curve_name(nid).unwrap();
+        let mut ctx = BigNumContext::new().unwrap();
+        let mut order = BigNum::new().unwrap();
+        group.order(&mut order, &mut ctx).unwrap();
+        let derived = EcPoint::new(&group).unwrap();
         Self {
-            group: EcGroup::from_curve_name(nid).unwrap(),
-            ctx: BigNumContext::new().unwrap(),
-            digest,
+            group,
+            ctx,
+            order,
+            derived,
+            keygen: ossl_evp::Keygen::new_ec(group_name),
+            pub_parser: ossl_evp::EcPublicParser::new(group_name),
+            verify_ctx: ossl_evp::ReusableVerifyCtx::new(Some(digest_name)),
+            digest_name,
         }
     }
 
-    fn public_key(&mut self, encoded: &[u8]) -> PKey<Public> {
-        let point = EcPoint::from_bytes(&self.group, encoded, &mut self.ctx).unwrap();
-        PKey::from_ec_key(EcKey::from_public_key(&self.group, &point).unwrap()).unwrap()
+    pub fn generate(&mut self) -> PKey<Private> {
+        self.keygen.generate()
     }
 
-    pub fn generate(&self) -> PKey<Private> {
-        PKey::from_ec_key(EcKey::generate(&self.group).unwrap()).unwrap()
+    /// Generates an ephemeral key and exports its uncompressed SEC 1 public
+    /// point into a stack buffer.
+    #[allow(dead_code)]
+    pub fn keygen_public<const PUB: usize>(&mut self) -> [u8; PUB] {
+        let key = self.keygen.generate();
+        ossl_evp::ec_public_key::<PUB, _>(&key)
     }
 
     /// An ephemeral key agreement with the uncompressed point `peer`.
-    pub fn ecdh(&mut self, peer: &[u8]) {
-        let key = self.generate();
-        let ec_key = key.ec_key().unwrap();
-        black_box(
-            ec_key
-                .public_key()
-                .to_bytes(
-                    &self.group,
-                    PointConversionForm::UNCOMPRESSED,
-                    &mut self.ctx,
-                )
-                .unwrap(),
-        );
+    pub fn ecdh<const PUB: usize, const SEC: usize>(&mut self, peer: &[u8]) {
+        let key = self.keygen.generate();
+        black_box(ossl_evp::ec_public_key::<PUB, _>(&key));
 
-        let peer = self.public_key(peer);
+        let peer = self.pub_parser.parse(peer);
         let mut deriver = Deriver::new(&key).unwrap();
         deriver.set_peer(&peer).unwrap();
-        black_box(deriver.derive_to_vec().unwrap());
+        let mut secret = [0u8; SEC];
+        assert_eq!(deriver.derive(&mut secret).unwrap(), SEC);
+        black_box(secret);
+    }
+
+    /// Checks that an OpenSSL ephemeral key and `rind`'s `alg` agree on the
+    /// same shared secret.
+    pub fn verify_ecdh_against_rind<const PUB: usize, const SEC: usize>(
+        &mut self,
+        alg: &'static rind::agreement::Algorithm,
+    ) {
+        let ossl_key = self.keygen.generate();
+        let ossl_pub = ossl_evp::ec_public_key::<PUB, _>(&ossl_key);
+        let rind_key = rind::agreement::PrivateKey::generate(alg).unwrap();
+        let peer = self.pub_parser.parse(rind_key.public_key().as_ref());
+        let mut deriver = Deriver::new(&ossl_key).unwrap();
+        deriver.set_peer(&peer).unwrap();
+        let mut secret = [0u8; SEC];
+        assert_eq!(deriver.derive(&mut secret).unwrap(), SEC);
+        assert_eq!(secret, *rind_key.agree(&ossl_pub).unwrap().as_ref());
     }
 
     /// `signature`, fixed-length `r || s`, in the DER form OpenSSL takes.
@@ -73,14 +102,37 @@ impl Curve {
 
     /// Verifies the DER `signature` with the uncompressed point `public_key`.
     pub fn verify(&mut self, public_key: &[u8], message: &[u8], signature: &[u8]) {
-        let key = self.public_key(public_key);
-        let mut verifier = Verifier::new(self.digest, &key).unwrap();
-        assert!(verifier.verify_oneshot(signature, message).unwrap());
+        let key = self.pub_parser.parse(public_key);
+        self.verify_ctx.verify(&key, message, signature);
     }
 
-    pub fn sign(&self, key: &PKey<Private>, message: &[u8]) -> Vec<u8> {
-        let mut signer = Signer::new(self.digest, key).unwrap();
-        signer.sign_oneshot_to_vec(message).unwrap()
+    /// Checks that `verify` accepts `(public_key, signature)` on two calls and
+    /// rejects the same signature under a different newly parsed key, proving
+    /// `verify_ctx` binds each call's key rather than reusing the first.
+    pub fn verify_checked(&mut self, public_key: &[u8], message: &[u8], signature: &[u8]) {
+        self.verify(public_key, message, signature);
+        let other = self.keygen.generate();
+        assert!(!self.verify_ctx.try_verify(&other, message, signature));
+        self.verify(public_key, message, signature);
+    }
+
+    /// Creates a reusable ECDSA signer and checks two consecutive signatures
+    /// against `rind`'s verifier `alg`.
+    pub fn signer<const PUB: usize, const MAX_SIG: usize>(
+        &mut self,
+        alg: &'static rind::ecdsa::VerificationAlgorithm,
+        message: &[u8],
+    ) -> ossl_evp::DigestSigner<Private> {
+        let key = self.generate();
+        let pub_bytes = ossl_evp::ec_public_key::<PUB, _>(&key);
+        let mut signer = ossl_evp::DigestSigner::new(key, Some(self.digest_name));
+        let verifier = rind::ecdsa::PublicKey::new(alg, &pub_bytes).unwrap();
+        let mut sig = [0u8; MAX_SIG];
+        for _ in 0..2 {
+            let len = signer.sign_into(message, &mut sig);
+            verifier.verify(message, &sig[..len]).unwrap();
+        }
+        signer
     }
 }
 
@@ -108,16 +160,15 @@ impl Curve {
     /// OpenSSL's parsing does not. `EcKeyRef::check_key` would also multiply
     /// the public key by n, which no other library's load does.
     fn check_public_key(&mut self, key: &EcKey<Private>) {
-        let mut order = BigNum::new().unwrap();
-        self.group.order(&mut order, &mut self.ctx).unwrap();
         let d = key.private_key();
-        assert!(!d.is_negative() && d.num_bits() > 0 && d.ucmp(&order) == std::cmp::Ordering::Less);
-        let mut derived = EcPoint::new(&self.group).unwrap();
-        derived
-            .mul_generator2(&self.group, key.private_key(), &mut self.ctx)
+        assert!(
+            !d.is_negative() && d.num_bits() > 0 && d.ucmp(&self.order) == std::cmp::Ordering::Less
+        );
+        self.derived
+            .mul_generator2(&self.group, d, &mut self.ctx)
             .unwrap();
         assert!(
-            derived
+            self.derived
                 .eq(&self.group, key.public_key(), &mut self.ctx)
                 .unwrap()
         );

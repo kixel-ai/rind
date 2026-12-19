@@ -1,0 +1,17 @@
+# Memcheck findings on 32-bit PowerPC only, in compiled code that is not
+# rind's: admin/ctgrind adds this file for `powerpc-unknown-linux-gnu`.
+#
+# LLVM compiles subtle 2.6.1's `ct_eq` to a compare and branch where the
+# target has no conditional move, so curve25519-dalek 5.1.0's
+# `LookupTable::select`, `sqrt_ratio_i`, and scalar and point equality branch
+# on secrets there. docs/platforms.md states that residual, and UPSTREAM.md,
+# "subtle's comparisons branch on 32-bit PowerPC", tracks it. Match only
+# conditional branches with a dalek frame. That includes callees (such as
+# subtle) and callbacks (currently public multiscalar iterators), so keep
+# secret processing out of callbacks. Always report secret memory addresses.
+{
+   curve25519-dalek-ppc32-branch
+   Memcheck:Cond
+   ...
+   fun:*curve25519_dalek*
+}

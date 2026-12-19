@@ -315,8 +315,8 @@ if __name__ == "__main__":
             ],
             assertions=["t.len() >= 2 * core::cmp::max(x.len(), y.len())"],
             return_map=("out", "ret"),
-            return_value=("u64", "ret", "ret > 0"),
-            rust_decl="fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool",
+            return_value=("u64", "ret", "ret"),
+            rust_decl="fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> u64",
         )
         parse_file(input, d)
 
@@ -561,7 +561,7 @@ if __name__ == "__main__":
                 ("inout", "t.as_mut_ptr() => _"),
             ],
             assertions=["t.len() >= 2 * core::cmp::max(x.len(), y.len())"],
-            return_value=("u64", "ret", "ret > 0"),
-            rust_decl="fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> bool",
+            return_value=("u64", "ret", "ret"),
+            rust_decl="fn bignum_coprime(x: &[u64], y: &[u64], t: &mut [u64]) -> u64",
         )
         parse_file(input, d)

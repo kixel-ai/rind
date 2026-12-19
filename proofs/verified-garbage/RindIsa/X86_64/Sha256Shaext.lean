@@ -10,9 +10,6 @@ namespace Rind.X86_64.Sha256Shaext
 
 open VG VG.X86_64
 
-/-- The name of the table passed in RCX. -/
-def kName : String := "sha256_shaext_k"
-
 /-- The byte-swap mask at offset 256 in the table. -/
 def swapMask : BitVec 128 :=
   ofDwords 0x00010203 0x04050607 0x08090a0b 0x0c0d0e0f

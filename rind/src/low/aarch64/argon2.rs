@@ -498,9 +498,11 @@ mod sha3 {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    #[cfg(all(rind_abi_check, rind_std))]
     use crate::low::abi::call;
     use crate::low::generic::argon2::assert_matches_portable;
 
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         let block = Argon2Block::ZERO;
@@ -526,7 +528,7 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_argon2() {
-        use crate::low::aarch64::ct_qemu;
+        use crate::low::ct_qemu;
 
         let seed = ct_qemu::seed();
         let mut x = Argon2Block::ZERO;

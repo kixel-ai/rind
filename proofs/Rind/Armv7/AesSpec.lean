@@ -27,7 +27,7 @@ axioms name them through `admin/hol-axioms-armv7.toml`'s vocabulary, and
 namespace rind.armv7
 
 /-! ## The instructions, from s2n-bignum's `common/aes.ml` and
-`arm/proofs/utils/aes.ml` at rind's pin (ff331f43) -/
+`arm/proofs/utils/aes.ml` at rind's pin (aa59eba4) -/
 
 /-- `aes_shift_rows`. -/
 def aesShiftRows (op : BitVec 128) : BitVec 128 :=

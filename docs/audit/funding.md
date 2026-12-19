@@ -14,7 +14,9 @@ technical scope to attach.
   human-reviewed: [docs/audit/scope.md](scope.md); the threat model, provenance,
   and checks: [docs/audit/overview.md](overview.md).
 - No C toolchain required. CI checks where the crates use unsafe Rust.
-  [docs/audit/overview.md's `unsafe` table](overview.md#unsafe), [docs/benchmarks.md's build cost](../benchmarks.md#build-cost).
+  [docs/audit/overview.md's `unsafe` table](overview.md#unsafe), [docs/benchmarks.md's build cost](../benchmarks.md#build-cost),
+  which every host now measures; until a collection refreshes it, cite the
+  [December 7 build-tool measurements](https://github.com/kixel-ai/rind/blob/c6970dd994a50a0854262625c4f2cfd0aa791d59/docs/benchmarks.md#build-cost).
 - Formal proofs, and the trust base they rest on:
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code),
   [proofs/README.md](../../proofs/README.md#trust-base).
@@ -24,7 +26,7 @@ technical scope to attach.
   ([LICENSE](../../LICENSE)).
 - Where it is used, and downstream consumers (maintainer to fill in; MoQ is
   [moq-dev/moq](https://github.com/moq-dev/moq)).
-- Prior audits of the alternatives, for context: [README.md's comparison](../../README.md#compared-with-the-alternatives).
+- Prior audits of the alternatives, for context: [Comparison](#compared-with-the-alternatives).
 
 ## OSTIF
 
@@ -82,3 +84,16 @@ infrastructure, funded by donors, rustls among them.
   which Prossimo already supports.
 - Open: whether to write to them at all, or to start through
   rustls's maintainers; and what initiative, if any, rind would be.
+
+## Compared with the alternatives
+
+For FIPS deployments, check [AWS-LC’s certificates][aws-lc-fips] or
+[OpenSSL’s validated provider][openssl-fips]. Independent audits have covered
+[ring as part of rustls][rustls-audit] and RustCrypto’s
+[AES-GCM][rustcrypto-aes-gcm] and [ChaCha20-Poly1305][rustcrypto-chacha].
+
+[aws-lc-fips]: https://github.com/aws/aws-lc/blob/main/crypto/fipsmodule/FIPS.md#validations
+[openssl-fips]: https://openssl-library.org/source/
+[rustls-audit]: https://github.com/rustls/rustls/blob/main/audit/TLS-01-report.pdf
+[rustcrypto-aes-gcm]: https://github.com/RustCrypto/AEADs/tree/master/aes-gcm#security-notes
+[rustcrypto-chacha]: https://github.com/RustCrypto/AEADs/tree/master/chacha20poly1305#security-notes

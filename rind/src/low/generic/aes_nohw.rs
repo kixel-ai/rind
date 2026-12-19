@@ -12,9 +12,9 @@
 //! The S-box is a circuit of ANDs and XORs, so no branch or memory index
 //! depends on the key or data. In 32-bit words, its key schedule, rounds,
 //! and counter mode are proven in Lean, in `proofs/Rind/Armv7/AesNohw*.lean`;
-//! the wider words rest on its use and testing in BoringSSL and aws-lc, and
-//! on rind's tests of it against FIPS-197, Wycheproof, aws-lc-rs, and each
-//! CPU's faster AES.
+//! `proofs/Rind/X86_64/AesNohw*.lean` covers SSE2, including decryption and
+//! CBC. The portable 64-bit configuration rests on testing in BoringSSL,
+//! aws-lc and rind against FIPS 197, Wycheproof and other AES implementations.
 //! It follows <https://bearssl.org/constanttime.html#aes>,
 //! <https://eprint.iacr.org/2009/129.pdf>, and
 //! <https://eprint.iacr.org/2009/191.pdf>.
@@ -1120,7 +1120,7 @@ impl NohwKey {
     /// `iv`.
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
-            self.schedule().cbc_encrypt(iv, blocks);
+            self.schedule().cbc_encrypt_blocks(iv, blocks);
         }
     }
 
@@ -1128,7 +1128,7 @@ impl NohwKey {
     /// `iv`.
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
-            self.schedule().cbc_decrypt(iv, blocks);
+            self.schedule().cbc_decrypt_blocks(iv, blocks);
         }
     }
 }
@@ -1182,12 +1182,14 @@ impl Schedule {
 
     #[inline(always)]
     #[expect(
+        clippy::arithmetic_side_effects,
         clippy::indexing_slicing,
         clippy::unwrap_used,
         reason = "rounds <= 14 < 15 = keys.len(), so the rounds + 1 >= 11 keys have a first and a last"
     )]
     fn decrypt_batch(&self, batch: &mut Batch) {
-        let keys = &self.keys[..=self.rounds];
+        // Use the same exclusive end as schedule(), which Aeneas models.
+        let keys = &self.keys[..self.rounds + 1];
         let (first, rest) = keys.split_first().unwrap();
         let (last, middle) = rest.split_last().unwrap();
         add_round_key(batch, last);
@@ -1290,7 +1292,7 @@ impl Schedule {
         clippy::indexing_slicing,
         reason = "each block is one block, from slice::from_mut"
     )]
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub(crate) fn cbc_encrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for block in blocks {
             for (b, p) in block.iter_mut().zip(prev) {
@@ -1310,7 +1312,7 @@ impl Schedule {
         clippy::indexing_slicing,
         reason = "chunks_mut(BATCH_SIZE) gives chunk.len() <= BATCH_SIZE = copy.len()"
     )]
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub(crate) fn cbc_decrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
         for chunk in blocks.chunks_mut(BATCH_SIZE) {
             // Copy the ciphertext, which the next block chains from, before
@@ -1462,7 +1464,7 @@ mod tests {
             for blocks in [0, 1, BATCH_SIZE - 1, BATCH_SIZE, BATCH_SIZE + 1, 17] {
                 let pt: Vec<[u8; 16]> = bytes(16 * blocks, seed).as_chunks().0.to_vec();
                 let mut ct = pt.clone();
-                schedule.cbc_encrypt(&iv, &mut ct);
+                schedule.cbc_encrypt_blocks(&iv, &mut ct);
                 let mut prev = iv;
                 for (c, p) in ct.iter().zip(&pt) {
                     let mut x = *p;
@@ -1470,7 +1472,7 @@ mod tests {
                     assert_eq!(*c, schedule.encrypt_block(&x), "{key_len}-byte key");
                     prev = *c;
                 }
-                schedule.cbc_decrypt(&iv, &mut ct);
+                schedule.cbc_decrypt_blocks(&iv, &mut ct);
                 assert_eq!(ct, pt, "{key_len}-byte key, {blocks} blocks");
             }
         }
