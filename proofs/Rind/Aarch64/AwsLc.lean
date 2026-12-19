@@ -239,7 +239,7 @@ failing, and its entry guard and the debug build's check that one is held
 pass. None reads an input. -/
 def RunsSha512 : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧ low.entry.Entry.assert_held = ok () ∧
-    (∃ c, low.aarch64.cpu.HaveSha3.check = ok c) ∧ sha512_compress_exec
+    ∃ c, low.aarch64.cpu.HaveSha3.check = ok c
 
 @[step]
 theorem sha512_new_secret_spec (h : RunsSha512) : low.entry.Entry.new_secret ⦃ _ => True ⦄ := by
@@ -259,10 +259,10 @@ theorem RunsSha512.held (h : RunsSha512) : low.entry.Entry.assert_held = ok () :
 the state for none. -/
 @[step]
 theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#usize)
-    (blocks : Slice U8) (hm : blocks.length % 128 = 0) :
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0) (hw : RunsSha512Hw) :
     low.aarch64.sha512.sha512_compress_blocks state blocks ⦃ r =>
       r.val = compress state.val blocks.val ⦄ := by
-  obtain ⟨-, -, ⟨c, hc⟩, run⟩ := h
+  obtain ⟨-, -, ⟨c, hc⟩⟩ := h
   unfold low.aarch64.sha512.sha512_compress_blocks
   step*
   · simp_all [compress_short]
@@ -272,7 +272,7 @@ theorem sha512_compress_blocks_spec (h : RunsSha512) (state : Std.Array U64 8#us
       step with compress_nohw_spec
       simp_all
     | some c =>
-      step with compress_hw_spec run
+      step with hw c state blocks hm
       simp_all
 
 end rind.aarch64

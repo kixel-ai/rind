@@ -6,7 +6,7 @@ public import Rind.Leakage
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather
 public import VerifiedGarbage.Impl.ChaCha20.AArch64.Stream
-public import Cosim.ProgsAArch64
+public import VerifiedGarbage.Impl.Sha512.AArch64
 public import VerifiedGarbage.Impl.Sha512.AArch64.Sha3
 @[expose] public section
 

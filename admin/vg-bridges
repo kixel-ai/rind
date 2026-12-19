@@ -102,7 +102,7 @@ def linked_modules(arch):
                f"VerifiedGarbage.Impl.ChaCha20Poly1305.{isa}.{aead}",
                f"VerifiedGarbage.Impl.ChaCha20.{isa}.{stream}")
     if arch == "aarch64":
-        modules += ("Cosim.ProgsAArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3")
+        modules += ("VerifiedGarbage.Impl.Sha512.AArch64", "VerifiedGarbage.Impl.Sha512.AArch64.Sha3")
     return modules
 
 
@@ -161,6 +161,7 @@ def sha512_audit():
 {HEADER}
 public import Rind.Aarch64.Generated.VgLinked
 public import Rind.Aarch64.Generated.VgSha512
+public import Rind.Aarch64.VgSha512
 import all Rind.VgAudit.Proof.Sha512.AArch64.Sha3Backend
 public section
 
@@ -177,6 +178,10 @@ theorem sha512Runs : sha512_compress_exec := by
     rind.vg.aarch64.vg_sha512_compress_sha512.functional s hp
   refine ⟨tr, u, e, frame, ?_⟩
   exact post
+
+theorem sha512Hw : RunsSha512Hw := by
+  intro c state blocks hm
+  exact compress_hw_spec sha512Runs c state blocks hm
 
 end rind.aarch64
 """

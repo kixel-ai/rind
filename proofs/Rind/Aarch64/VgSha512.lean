@@ -2,10 +2,18 @@ module
 public import Rind.Aarch64.Generated.VgSha512
 public import Rind.Aarch64.Abi
 public import Rind.VgPbkdf2
+public import Rind.Sha2Lemmas
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.aarch64
+
+/-- The hardware path's Rust-level contract, independent of VG's memory spec. -/
+def RunsSha512Hw : Prop :=
+  ∀ (c : low.aarch64.cpu.HaveSha3) (state : Std.Array U64 8#usize)
+    (blocks : Slice U8) (hm : blocks.length % 128 = 0),
+    low.aarch64.sha512.compress_hw c state blocks ⦃ r =>
+      r.val = compress state.val blocks.val ⦄
 
 open VG.Spec.Sha512 in
 private theorem blocks_eq (m : VG.Mem) (p : VG.Addr) (len : Nat) (H : HashValue)
