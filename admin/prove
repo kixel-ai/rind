@@ -3269,7 +3269,7 @@ check_quote X86_64/HmacDispatch items rind/src/high/hmac.rs 'pub struct Algorith
     'struct TagOps<' 'impl<H: HmacHash> Clone for Tagging<H> {' 'impl<H: HmacHash> Tagging<H> {'
 check_quote X86_64/HkdfExpand items rind/src/high/hkdf.rs '    fn expand_into('
 argon2_items() {
-    items rind/src/low/generic/argon2.rs 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
+    items rind/src/low/generic/argon2.rs 'fn write_word(' 'impl Argon2Kernel {' 'pub(crate) struct Argon2Memory {' \
         '    pub(crate) fn new(lanes:' '    pub(crate) fn push(' '    pub(crate) fn block(' \
         '    pub(crate) fn prefetch(' '    pub(crate) fn compress('
     items rind/src/low/entry.rs '    pub(crate) fn new_secret(' '    pub(crate) fn assert_held('
@@ -3288,7 +3288,7 @@ argon2_wipe_items() {
 check_quote Argon2/Wipe argon2_wipe_items
 check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::super::generic::argon2::' '    pub(in crate::low) fn compress('
 check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
-check_quote Argon2/ScalarModel items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
+check_quote Argon2/Block items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
 check_quote Argon2Avx2/DriverModel items rind/src/low/x86_64/argon2.rs 'fn compress_avx2(' 'fn columns('
 check_quote Argon2Avx512/DriverModel items rind/src/low/x86_64/argon2_avx512.rs 'pub(crate) unsafe fn compress('
 check_quote Argon2Ssse3/DriverModel items rind/src/low/x86_64/argon2_ssse3.rs 'pub(crate) unsafe fn compress('
@@ -4688,8 +4688,11 @@ extract_argon2() {
             --start-from crate::high::argon2::Params::cost \
             --start-from crate::high::argon2::Secret::derive \
             --start-from crate::high::argon2::Secret::verify \
-            --start-from crate::low::generic::argon2::permute_block \
-            --start-from crate::low::generic::argon2::xor_blocks \
+            --start-from crate::low::generic::argon2::compress_block \
+            --start-from crate::low::generic::argon2::compress_set \
+            --opaque crate::low::generic::argon2::write_word \
+            --opaque core::mem::maybe_uninit::MaybeUninit \
+            --start-from crate::low::generic::argon2::compress_xor \
             --start-from crate::high::argon2::Params::FIRST_RECOMMENDED \
             --start-from crate::high::argon2::Params::SECOND_RECOMMENDED \
             --opaque "crate::low::$arch::argon2::_" \
