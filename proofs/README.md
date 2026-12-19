@@ -1761,7 +1761,10 @@ call-free registered function and every registered block by passing a checked mo
 x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It decides that only VPAES's
-calling functions remain outside the lift.
+calling functions remain outside the lift. The VPAES model also pins
+x30-preservation for the zero-count CTR/CBC `EmptyPre` path. Sail layout
+certificates and per-stream `Returned` lifts for the VPAES calling functions
+remain open.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1894,10 +1897,10 @@ The generated AArch64 inventory currently has 305 instruction-form rows.
 286 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup and the shared CTR/CBC mode callers now also have checked
-model x30-preservation under their model preconditions. Emitted-layout
-certificates, per-stream Sail runs for those callers, and the remaining
-schedule-core lift are still open. The 19 unmarked `bn_mul_mont` rows remain
-unchanged.
+model x30-preservation under their model preconditions, including the
+zero-count `EmptyPre` path. Emitted-layout certificates, per-stream Sail
+runs for those callers, and the remaining schedule-core preservation and
+lift are still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin

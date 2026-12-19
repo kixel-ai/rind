@@ -18,8 +18,9 @@ lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
 `sha256Scalar` and `mlDsaPointwise` show the composition. Checked model
-x30-preservation is now available for key setup and the shared CTR/CBC mode
-callers, while their linked Sail lifts still need layout and per-stream runs.
+x30-preservation is now available for key setup, the shared CTR/CBC mode
+callers, and the zero-count CTR/CBC path, while their linked Sail lifts still
+need layout and per-stream runs.
 
 Still open: the VPAES functions that call helpers need per-stream runs.
 -/
@@ -114,6 +115,16 @@ theorem vpaesSetKeyPreservesX30 (dec : Bool) (alg : rind.vale.Algorithm)
   obtain ⟨_, rfl⟩ := Exec.det canonical run
   exact post.abi.1 .x30 (by decide)
 
+theorem vpaesEmptyPreservesX30 (m : rind.aarch64.vpaes.Mode) :
+    PreservesX30 (rind.aarch64.vpaes.modeCode m)
+      (rind.aarch64.vpaes.EmptyPre m) := by
+  intro s t b pre run
+  obtain ⟨u, canonical, abi, _, _⟩ := rind.aarch64.vpaes.empty_run m pre
+  have same : rind.aarch64.vpaes.emptyTrace m s.vg.sp = t := (run.det canonical).1.symm
+  rw [same] at canonical
+  obtain ⟨_, rfl⟩ := Exec.det canonical run
+  exact abi.1 .x30 (by decide)
+
 theorem vpaesModePreservesX30 (m : rind.aarch64.vpaes.Mode) :
     PreservesX30 (rind.aarch64.vpaes.modeCode m)
       (fun s => ∃ j, j.start = s ∧ j.mode = m ∧ rind.aarch64.vpaes.ModePre j) := by
@@ -136,6 +147,10 @@ end ArmPilot.Routine
 /-- info: 'ArmPilot.Routine.vpaesSetKeyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesSetKeyPreservesX30
+
+/-- info: 'ArmPilot.Routine.vpaesEmptyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesEmptyPreservesX30
 
 /-- info: 'ArmPilot.Routine.vpaesModePreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
