@@ -39,6 +39,9 @@ theorem vg_sha512_compress_sha512_spec (c : low.aarch64.cpu.HaveSha3)
   apply WP.spec_mono (vg_sha512_compress_sha512_ffi sha512Runs c state blocks hm
     (aapcs64_call (.vg (.sha512_compress c state blocks hm))))
   rintro r ⟨s, p, n, m, m', hn, hs, hb, hr, post⟩
+  change (VG.Spec.Sha512.stateAt m s).toList = state.val.map (·.bv) at hs
+  change VG.Spec.Sha512.bytesAt m p blocks.length = blocks.val.map (·.bv) at hb
+  change (VG.Spec.Sha512.stateAt m' s).toList = r.val.map (·.bv) at hr
   have he := Vector.toList_inj.mp (hs.trans hH.symm)
   rw [← hr, post, hn, he, blocks_eq _ _ blocks.length _ _ (Nat.div_mul_le_self _ _), hb]
 

@@ -126,7 +126,6 @@
 ["rind","aarch64","vg_pbkdf2_hmac_sha256_sha2_ffi"]
 ["rind","aarch64","vg_pbkdf2_hmac_sha384_sha512_ffi"]
 ["rind","aarch64","vg_pbkdf2_hmac_sha512_sha512_ffi"]
-["rind","aarch64","vg_sha512_compress_sha512_ffi"]
 ["rind","armv7","aes_hw_cbc_decrypt_spec_generated"]
 ["rind","armv7","aes_hw_cbc_encrypt_spec_generated"]
 ["rind","armv7","aes_hw_ctr32_spec_generated"]

@@ -13,7 +13,9 @@ theorem sha512Runs : sha512_compress_exec := by
   have code := Option.some.inj
     (rind.vg.aarch64.vg_sha512_compress_sha512.printed.symm.trans printed)
   rw [← code]
-  simpa [sha512_compress_post, VG.Proof.Sha512.compressAArch64] using
+  obtain ⟨tr, u, e, frame, post⟩ :=
     rind.vg.aarch64.vg_sha512_compress_sha512.functional s hp
+  refine ⟨tr, u, e, frame, ?_⟩
+  exact post
 
 end rind.aarch64

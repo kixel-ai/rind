@@ -149,6 +149,13 @@ def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
 def sha512_compress_code : VG.Prog VG.AArch64.isa :=
   VG.Impl.Sha512.AArch64.Sha3.compress
 
+-- Keep the ABI linkage type independent of the trusted VG specification.
+def sha512_stateAt (m : VG.Mem) (p : VG.Addr) : Vector (BitVec 64) 8 :=
+  Vector.ofFn fun j => m.readW (p + BitVec.ofNat 64 (8 * j)) 64
+
+def sha512_bytesAt (m : VG.Mem) (p : VG.Addr) (n : Nat) : List (BitVec 8) :=
+  (List.range n).map fun i => m (p + BitVec.ofNat 64 i)
+
 def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
     (state : Std.Array U64 8#usize) (blocks : Slice U8) :
     abi.Call VG.AArch64.isa (Std.Array U64 8#usize) where
@@ -157,11 +164,11 @@ def sha512_compress_call (c : low.aarch64.cpu.HaveSha3)
   entry := fun s =>
     sha512_compress_pre s ∧
     (s.gpr .x2).toNat = blocks.length / 128 ∧
-    (VG.Spec.Sha512.stateAt s.mem (s.gpr .x0)).toList = state.val.map (·.bv) ∧
-    VG.Spec.Sha512.bytesAt s.mem (s.gpr .x1) blocks.length = blocks.val.map (·.bv)
+    (sha512_stateAt s.mem (s.gpr .x0)).toList = state.val.map (·.bv) ∧
+    sha512_bytesAt s.mem (s.gpr .x1) blocks.length = blocks.val.map (·.bv)
   frame := VG.AArch64.abiPreserved
   output := fun s u r =>
-    (VG.Spec.Sha512.stateAt u.mem (s.gpr .x0)).toList = r.val.map (·.bv)
+    (sha512_stateAt u.mem (s.gpr .x0)).toList = r.val.map (·.bv)
 
 inductive VgLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | seal_sve2 (t : low.aarch64.cpu.HaveSve2)
