@@ -30,8 +30,13 @@ splits Kraken's packed, byte-shuffle and ternary-logic results at lane
 boundaries. With it, the unmasked register forms of VPADDD, VPSHUFB and
 VPTERNLOGD on registers 0–15 have witnesses at every width, as do ordinary
 VMOVDQU32 loads and stores. Unmasked EVEX.256 register-to-register VMOVDQA64
-across `ymm0`–`ymm31` also has a witness, but is not yet bound to the gathers.
-Memory-source, masked and other EVEX forms remain ungrounded.
+across `ymm0`–`ymm31` also has a witness, and unmasked EVEX.256 VMOVDQU64
+memory loads and stores have witnesses for `ymm0`–`ymm15`. Memory-source,
+masked and other EVEX forms remain ungrounded.
+
+The corpus check covers 794,024 program instructions through 16,962 distinct
+encodings. It leaves 174,759 instructions unproved and validates 52,077
+encodings against objdump and Kraken's parser.
 
 [Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked
 disp32 to reach the symbol from the end of the instruction. Table offsets
