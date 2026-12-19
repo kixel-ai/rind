@@ -6,8 +6,8 @@ open Aeneas Aeneas.Std Result rind.spec Spec Spec.MLKEM rind.spec.mlkem rind.spe
 /-!
 # Interleaved ML-KEM-768 key generation: the rows
 
-On x86_64 with AVX2 but not AVX-512 VL (`HaveAvx512Vl`), and on non-Apple
-aarch64 with SHA3 (`HaveSha3::check` without `HaveSha3::check_fast`),
+On x86_64 with AVX2 but not AVX-512 VL (`HaveAvx512Vl`), and on
+aarch64 with SHA3 (`HaveSha3::check`),
 `kpke_keygen` runs `kpke_keygen_interleaved`, which squeezes each row of the
 matrix's three SHAKE128 sponges in a four-way Keccak-f whose fourth lane does
 other work: for row 0, keygen's two remaining SHAKE256 noise samples, and for

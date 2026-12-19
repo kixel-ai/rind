@@ -32,8 +32,8 @@ registers (`zmm0 … zmm3`, and `zmm4 … zmm7` for the second four): row `r`
 of the state of block `l` of a set in lane `l` of its `r`th register. Each
 instruction of a quarter round then acts on the four columns (or, after
 the rows are rotated with `vpshufd`, the four diagonals) of four blocks at
-once, and every rotation is one `vprold`; the two sets' instructions are
-interleaved. Each row of the state is broadcast to the four lanes with
+once, and every rotation is one `vprold`; each set's half of a double round
+is by itself. Each row of the state is broadcast to the four lanes with
 `vbroadcasti32x4`; word 12 gets `0, 1, 2, 3` (or `4, 5, 6, 7`) added, lane
 by lane, from `buf[256, 320)` (`buf[192, 256)`), written once by `consts`.
 At the end, the input state is added again, and eight `vshufi32x4` gather
@@ -50,7 +50,7 @@ so only the pointers and the length can affect timing.
 namespace VG.Impl.ChaCha20.X86_64.Avx512Tail
 
 open VG.X86_64
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 
 /-- Where the lane increments of the first and the second set are in `buf`. -/
 def incOff : Nat := 256
@@ -82,18 +82,15 @@ def half (a b c d : XReg) (r₁ r₂ : BitVec 8) : List Instr :=
 def rot (b c d : XReg) (o₁ o₂ o₃ : BitVec 8) : List Instr :=
   [.zop (.vpshufd b b o₁), .zop (.vpshufd c c o₂), .zop (.vpshufd d d o₃)]
 
+/-- A column round (or, on the rotated rows, a diagonal round) on `a, b, c, d`,
+then their rotation. -/
+def halfRound (a b c d : XReg) (o₁ o₂ o₃ : BitVec 8) : List Instr :=
+  half a b c d 16 12 ++ half a b c d 8 7 ++ rot b c d o₁ o₂ o₃
+
 /-- `inner_block` (RFC 8439 §2.3.1) in each lane of `zmm0 … zmm3`: a column
 round, then a diagonal round on the rotated rows. -/
 def doubleRound : List Instr :=
-  half .xmm0 .xmm1 .xmm2 .xmm3 16 12 ++ half .xmm0 .xmm1 .xmm2 .xmm3 8 7 ++
-  rot .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++
-  half .xmm0 .xmm1 .xmm2 .xmm3 16 12 ++ half .xmm0 .xmm1 .xmm2 .xmm3 8 7 ++
-  rot .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39
-
-/-- `n` double rounds. -/
-def rounds : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (rounds n) (.block doubleRound)
+  halfRound .xmm0 .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++ halfRound .xmm0 .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39
 
 /-- Rows 0–3 of the state (at `rdi`) broadcast into `zmm0 … zmm3`, with the
 lane increments added to row 3 (through `zmm4`). -/
@@ -127,25 +124,12 @@ def finish : List Instr :=
 
 /-! ## Eight blocks -/
 
-/-- `half` on both sets, interleaved. -/
-def half2 (r₁ r₂ : BitVec 8) : List Instr :=
-  [z .vpaddd .xmm0 .xmm0 .xmm1, z .vpaddd .xmm4 .xmm4 .xmm5,
-   z .vpxord .xmm3 .xmm3 .xmm0, z .vpxord .xmm7 .xmm7 .xmm4,
-   .zop (.vprold .xmm3 .xmm3 r₁), .zop (.vprold .xmm7 .xmm7 r₁),
-   z .vpaddd .xmm2 .xmm2 .xmm3, z .vpaddd .xmm6 .xmm6 .xmm7,
-   z .vpxord .xmm1 .xmm1 .xmm2, z .vpxord .xmm5 .xmm5 .xmm6,
-   .zop (.vprold .xmm1 .xmm1 r₂), .zop (.vprold .xmm5 .xmm5 r₂)]
-
-/-- `rot` on both sets. -/
-def rot2 (o₁ o₂ o₃ : BitVec 8) : List Instr :=
-  rot .xmm1 .xmm2 .xmm3 o₁ o₂ o₃ ++ rot .xmm5 .xmm6 .xmm7 o₁ o₂ o₃
-
+/-- `inner_block` on both sets: each set's column round, then each set's
+diagonal round (interleaved, the two sets' instructions were 8% slower on
+Sapphire Rapids). -/
 def doubleRound2 : List Instr :=
-  half2 16 12 ++ half2 8 7 ++ rot2 0x39 0x4e 0x93 ++ half2 16 12 ++ half2 8 7 ++ rot2 0x93 0x4e 0x39
-
-def rounds2 : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (rounds2 n) (.block doubleRound2)
+  halfRound .xmm0 .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++ halfRound .xmm4 .xmm5 .xmm6 .xmm7 0x39 0x4e 0x93 ++
+  halfRound .xmm0 .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39 ++ halfRound .xmm4 .xmm5 .xmm6 .xmm7 0x93 0x4e 0x39
 
 /-- The rows into both sets, with their lane increments (through `zmm8`,
 `zmm9`). -/
@@ -191,25 +175,12 @@ loop's saves use `buf[0, 128)`. -/
 def inc3Off : Nat := 0
 def inc3Q : List (BitVec 64) := [8, 0, 9, 0, 10, 0, 11, 0]
 
-/-- `half` on the three sets, interleaved. -/
-def half3 (r₁ r₂ : BitVec 8) : List Instr :=
-  [z .vpaddd .xmm0 .xmm0 .xmm1, z .vpaddd .xmm4 .xmm4 .xmm5, z .vpaddd .xmm8 .xmm8 .xmm9,
-   z .vpxord .xmm3 .xmm3 .xmm0, z .vpxord .xmm7 .xmm7 .xmm4, z .vpxord .xmm11 .xmm11 .xmm8,
-   .zop (.vprold .xmm3 .xmm3 r₁), .zop (.vprold .xmm7 .xmm7 r₁), .zop (.vprold .xmm11 .xmm11 r₁),
-   z .vpaddd .xmm2 .xmm2 .xmm3, z .vpaddd .xmm6 .xmm6 .xmm7, z .vpaddd .xmm10 .xmm10 .xmm11,
-   z .vpxord .xmm1 .xmm1 .xmm2, z .vpxord .xmm5 .xmm5 .xmm6, z .vpxord .xmm9 .xmm9 .xmm10,
-   .zop (.vprold .xmm1 .xmm1 r₂), .zop (.vprold .xmm5 .xmm5 r₂), .zop (.vprold .xmm9 .xmm9 r₂)]
-
-/-- `rot` on the three sets. -/
-def rot3 (o₁ o₂ o₃ : BitVec 8) : List Instr :=
-  rot .xmm1 .xmm2 .xmm3 o₁ o₂ o₃ ++ rot .xmm5 .xmm6 .xmm7 o₁ o₂ o₃ ++ rot .xmm9 .xmm10 .xmm11 o₁ o₂ o₃
-
+/-- `inner_block` on the three sets. -/
 def doubleRound3 : List Instr :=
-  half3 16 12 ++ half3 8 7 ++ rot3 0x39 0x4e 0x93 ++ half3 16 12 ++ half3 8 7 ++ rot3 0x93 0x4e 0x39
-
-def rounds3 : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (rounds3 n) (.block doubleRound3)
+  halfRound .xmm0 .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++ halfRound .xmm4 .xmm5 .xmm6 .xmm7 0x39 0x4e 0x93 ++
+  halfRound .xmm8 .xmm9 .xmm10 .xmm11 0x39 0x4e 0x93 ++
+  halfRound .xmm0 .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39 ++ halfRound .xmm4 .xmm5 .xmm6 .xmm7 0x93 0x4e 0x39 ++
+  halfRound .xmm8 .xmm9 .xmm10 .xmm11 0x93 0x4e 0x39
 
 /-- The rows into the three sets, with their lane increments (through
 `zmm12 … zmm14`). -/
@@ -260,7 +231,7 @@ def fromBuf : Prog isa := Avx2Tail.fromBuf true
 /-- Eight blocks into the next 512 bytes of data; the counter, the data and
 the length advanced. -/
 def full : Prog isa :=
-  .seq (.block setup2) (.seq (rounds2 10) (.block (finish2 ++
+  .seq (.block setup2) (.seq (tenTimes (.block doubleRound2)) (.block (finish2 ++
     xor256 .xmm0 .xmm1 .xmm2 .xmm3 0 ++ xor256 .xmm4 .xmm5 .xmm6 .xmm7 256 ++
     ([.mov32 .rax (.mem (at_ .rdi 48)), .alu32 .add .rax (.imm 8), .store32 (at_ .rdi 48) .rax,
      .alu .add .rsi (.imm 512), .alu .sub .rdx (.imm 512)] : List Instr))))
@@ -269,19 +240,19 @@ def full : Prog isa :=
 the next 256 bytes of data, the others into `buf` and the rest of the data
 from there. -/
 def part : Prog isa :=
-  .seq (.block setup2) (.seq (rounds2 10) (.seq (.block (finish2 ++
+  .seq (.block setup2) (.seq (tenTimes (.block doubleRound2)) (.seq (.block (finish2 ++
     xor256 .xmm0 .xmm1 .xmm2 .xmm3 0 ++ store .xmm4 .xmm5 .xmm6 .xmm7 ++
     ([.alu .add .rsi (.imm 256), .alu .sub .rdx (.imm 256)] : List Instr))) fromBuf))
 
 /-- 513 to 768 bytes: twelve blocks, the first eight into the next 512 bytes
 of data, the others into `buf` and the rest of the data from there. -/
 def part3 : Prog isa :=
-  .seq (.block (Avx2.storeQ inc3Off inc3Q ++ setup3)) (.seq (rounds3 10) (.seq (.block (finish3 ++
+  .seq (.block (Avx2.storeQ inc3Off inc3Q ++ setup3)) (.seq (tenTimes (.block doubleRound3)) (.seq (.block (finish3 ++
     ([.alu .add .rsi (.imm 512), .alu .sub .rdx (.imm 512)] : List Instr))) fromBuf))
 
 /-- At most 256 bytes: four blocks into `buf`, and the data from there. -/
 def last : Prog isa :=
-  .seq (.block setup) (.seq (rounds 10) (.seq (.block finish) fromBuf))
+  .seq (.block setup) (.seq (tenTimes (.block doubleRound)) (.seq (.block finish) fromBuf))
 
 /-- The last `rdx` bytes, from 1 to 256: four blocks, even for 64 bytes or
 fewer. A call of `vg_chacha20_xor` for one block cost about 85 ns on AMD

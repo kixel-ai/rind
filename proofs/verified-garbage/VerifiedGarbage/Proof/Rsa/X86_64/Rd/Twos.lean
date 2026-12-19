@@ -76,7 +76,7 @@ theorem maskLd {B : Addr} {Z : Nat} {m : Mem} {sl : Nat} {c : Bool} (hsl : sl < 
   WP.keep [.rbp] (Q := fun t' => t'.gpr .rbp = mask c ∧ t'.mem = t.mem) (by xrun [State.ea, hdr, hdi, hdrOff, ht.ld (d := 8 * sl) (by omega_arith), hh sl hsl, hm]) rfl
 
 /-- `rbp := 0`. -/
-theorem maskZero {B : Addr} {Z : Nat} {m : Mem} : MaskPre B Z m [.mov32 .rbp (.imm 0)] false := fun t _ _ _ =>
+theorem maskZero {B : Addr} {Z : Nat} {m : Mem} : MaskPre B Z m [.alu32 .xor .rbp (.reg .rbp)] false := fun t _ _ _ =>
   WP.keep [.rbp] (Q := fun t' => t'.gpr .rbp = mask false ∧ t'.mem = t.mem) (by xrun) rfl
 
 /-- `[o] := [j] / 2`, for a `[j]` whose word `w` is zero. -/

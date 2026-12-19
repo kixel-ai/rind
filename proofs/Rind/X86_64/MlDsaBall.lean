@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.MlDsaPack
 public import Rind.X86_64.Sha3
-public import Rind.VgSha3
 @[expose] public section
 
 /-!
@@ -12,7 +11,7 @@ finishes within the bytes of SHAKE256 output a bound allows, reading the same
 stream byte by byte.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -290,7 +289,6 @@ theorem sample_in_ball_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.P
     (hc : sampleInBall TAU.val bound (bv ct.val) = some c) :
     mid.mldsa.sample_in_ball P ct ⦃ r => ∀ k < 256, (r.val[k]!).val = c[k]! ⦄ := by
   unfold sampleInBall H at hc
-  rw [vgSha3.shake256_eq_vg] at hc
   simp only [shake256] at hc
   have hlen := length_sponge 136 shakePad (bv ct.val) bound
   simp only [hlen] at hc
@@ -519,7 +517,6 @@ theorem sample_in_ball_dspec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.
   rintro r ⟨K, cf, hK, hl, hr⟩
   refine ⟨K, cf, ?_, hr⟩
   unfold sampleInBall H
-  rw [vgSha3.shake256_eq_vg]
   simp only [shake256]
   have htake : (sponge 136 shakePad (bv ct.val) K).take 8 = sponge 136 shakePad (bv ct.val) 8 := by
     unfold sponge

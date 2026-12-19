@@ -17,7 +17,7 @@ public def rind.vg.aarch64.vg_mlkem768_check_ek :
   rind.vg.ofVerified rind.vg.aarch64.vg_mlkem768_check_ek.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_mlkem768_check_ek' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_mlkem768_check_ek
 
 @[expose] public def rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3.artifact :=
@@ -28,7 +28,7 @@ public def rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3 :
   rind.vg.ofVerified rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3
 
 @[expose] public def rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact :=
@@ -39,7 +39,7 @@ public def rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3 :
   rind.vg.ofVerified rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3
 
 @[expose] public def rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3.artifact :=
@@ -50,7 +50,7 @@ public def rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3 :
   rind.vg.ofVerified rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3
 
 @[expose] public def rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact :=
@@ -61,5 +61,5 @@ public def rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3 :
   rind.vg.ofVerified rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3

@@ -55,7 +55,7 @@ theorem dbl_ok (s : State) {K : Addr} (hb : s.gpr .rbx = K) {src dst : Nat}
       (∀ r, r ≠ .rax → r ≠ .rdx → r ≠ .rcx → r ≠ .r8 → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
   refine ⟨_, by
     simp only [reduceCtorEq, ↓reduceIte, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceSub, Nat.reducePow, and_self, BitVec.reduceSignExtend, dbl, runBlock_cons, runStep_some, runBlock_nil, at_, exec,
-      readSrc, readSrc32, execAlu, execShift, State.load64, State.store64, State.ea, State.setReg32, offset_nat,
+      readSrc, execAlu32_xor_self, execAlu, execShift, State.load64, State.store64, State.ea, State.setReg32, offset_nat,
       Option.bind_some, Option.map_some, gpr_setReg, gpr_arithFlags, gpr_setFlags, mem_setReg, mem_arithFlags,
       mem_setFlags, rd_setReg, rd_arithFlags, rd_setFlags, wr_setReg, wr_arithFlags, wr_setFlags,
       hb, r₀, r₁, w₀, w₁]
@@ -111,9 +111,9 @@ theorem subkeysPre_ok (s : State)
       s'.mem = preMem s ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
   refine ⟨_, by
     simp only [reduceCtorEq, ↓reduceIte, Nat.reduceAdd, Nat.reducePow, BitVec.reduceSignExtend, subkeysPre, ctrArgs, cOff, List.cons_append, List.nil_append,
-      runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, readSrc32, execAlu, State.store64,
+      runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, readSrc32, execAlu, execAlu32_xor_self, State.store64,
       State.ea, State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg, gpr_arithFlags,
-      mem_setReg, rd_setReg, wr_setReg, w₁, w₂, w₃, w₄, w₅, w₆]
+      mem_setReg, rd_setReg, wr_setReg, mem_arithFlags, rd_arithFlags, wr_arithFlags, w₁, w₂, w₃, w₄, w₅, w₆]
     rfl, ?_⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first

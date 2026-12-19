@@ -77,13 +77,6 @@ structure BoundedLay (s : State) (extraReads : List Region := []) : Prop where
   source : (∀ r ∈ lsR s, r.Disjoint (dR s)) ∨
     (Cnt s = 1 ∧ sb s.mem (Src s) 0 = Dst s)
 
-theorem BoundedLay.ofGather {s : State} (l : Gather.Lay .plain s) : BoundedLay s := by
-  obtain ⟨rd,wr,kd,_,_,_,_,_,dsDst,_,ls,dt,da,_,_,_,_,_,_,sa,_⟩ := l.pre
-  have sub : (boundedStack s).Sub (stkR s) := Offset.sub_below _ (by decide) (by decide)
-  exact ⟨rd,wr,kd,dsDst,dt,da,l.bk.sub_left sub,l.bn.sub_left sub,l.ba.sub_left sub,l.bds.sub_left sub,
-    fun r hr => (l.bl r hr).sub_left sub,sa.sub_left sub,l.bd.sub_left sub,l.bt.sub_left sub,
-    Nat.le_trans (by decide) l.w₁,l.hR,l.hgl,l.ods, Or.inl fun r hr => (ls r hr).1⟩
-
 theorem stackArg_contains (s : State) (i : Nat) (hi : i < 3) :
     (argR s).Contains (stackArgAddr s i) 8 := by
   change (⟨s.sp + BitVec.ofNat 64 (8*0),24⟩ : Region).Contains (s.sp + BitVec.ofNat 64 (8*i)) 8
@@ -115,13 +108,6 @@ theorem LocalMem.agree {size : Fin 753} {s t : State} (h : LocalMem size s t) {r
     simp only [List.mem_singleton] at hq
     exact hd x (scratch_sub size s _ (hq ▸ hy)) hx
 
-theorem LocalMem.descriptors {size : Fin 753} {s t : State} (h : LocalMem size s t) {extra : List Region} (l : BoundedLay s extra) :
-    ∀ r ∈ Sig.descRegion 64 (Src s) (Cnt s) :: lsR s, ∀ a, r.Contains a 1 → s.mem a = t.mem a := by
-  intro r hr a ha
-  rcases List.mem_cons.mp hr with rfl|hr
-  · exact (h.agree l.bds ha).symm
-  · exact (h.agree (l.bl r hr) ha).symm
-
 theorem LocalMem.read {size : Fin 753} {s t : State} (h : LocalMem size s t) :
     Covers (s.rd ++ s.wr) (t.rd ++ t.wr) := by
   rw [h.rd,h.wr]
@@ -140,14 +126,8 @@ theorem LocalMem.arg {size : Fin 753} {s t : State} (h : LocalMem size s t) {ext
     exact l.barg.symm
   · decide
 
-theorem LocalMem.argRead {size : Fin 753} {s t : State} (h : LocalMem size s t) {extra : List Region} (l : BoundedLay s extra) (i : Nat) (hi : i < 3) :
-    InRegions (t.rd ++ t.wr) (base size s + BitVec.ofNat 64 (size.val+8*i)) 8 := by
-  rw [scratchArg,h.rd]
-  exact ⟨argR s, List.mem_append_left _ (by rw [l.rd]; simp),stackArg_contains s i hi⟩
-
 theorem LocalMem.scratchWr {size : Fin 753} {s t : State} (h : LocalMem size s t) : Covers [scratch size s] t.wr :=
   Covers.of_mem fun r hr => by rw [h.wr]; exact List.mem_cons.mpr (.inl (List.mem_singleton.mp hr))
-
 
 end Compact
 
@@ -178,98 +158,6 @@ structure Cursors (s t : State) : Prop where
   ds : t.gpr .x6 = Src s
   n : t.gpr .x7 = s.gpr .x7
 
-/-- The same loop writes the caller's ciphertext and the padded GHASH slot for
-either bounded layout. Its proof only needs the ordered keystream and output offsets. -/
-theorem Compact.loopPre {size : Fin 753} {s t : State} {ko ao : Nat}
-    {extra : List Region} (l : BoundedLay s extra) (h : Compact.LocalMem size s t)
-    (dst : t.gpr .x2 = Dst s) (tagged : t.gpr .x3 = Compact.base size s + BitVec.ofNat 64 ao)
-    (keystream : t.gpr .x1 = Compact.base size s + BitVec.ofNat 64 ko)
-    (ds : t.gpr .x6 = Src s) (num : t.gpr .x7 = s.gpr .x7)
-    (split : ko + L s ≤ ao) (high : ao + L s ≤ size.val) : Fragment.LoopPre t := by
-  have ag := h.descriptors l
-  have listEq := (Proof.AesGcm.listed_congr_le (Nat.le_refl _) ag).1
-  have same := Proof.AesGcm.gatheredLen_congr_le (Nat.le_refl _) ag
-  have ht : Fragment.total t = L s := by
-    simpa only [Fragment.total,Fragment.gl,Fragment.ds,Fragment.num,ds,num] using same.trans l.hgl
-  let key : Region := ⟨Compact.base size s + BitVec.ofNat 64 ko,L s⟩
-  let auth : Region := ⟨Compact.base size s + BitVec.ofNat 64 ao,L s⟩
-  have keySub : key.Sub (Compact.scratch size s) := Offset.sub_base _ (by omega)
-  have authSub : auth.Sub (Compact.scratch size s) := Offset.sub_base _ high
-  have kApart : key.Disjoint auth :=
-    Offset.disjoint _ (.inl split) (by have := size.isLt; omega) (by have := size.isLt; omega)
-  have ed : Fragment.dout t = dR s := by simp only [Fragment.dout,dst,ht,dR]
-  have ea : Fragment.gout t = auth := by simp only [Fragment.gout,tagged,ht,auth]
-  have er : Fragment.readRegions t = dsR s :: key :: lsR s := by
-    simp only [Fragment.readRegions,Fragment.descR,Fragment.stream,Fragment.num,num,keystream,ht,
-      Fragment.ds,ds,listEq,dsR,Nat.mul_comm 16,key]
-  have eo : Fragment.outRegions t = [dR s,auth] := by rw [Fragment.outRegions,ed,ea]
-  have wr := l.wr
-  have rd := l.rd
-  have ro (r : Region) (hr : r ∈ dsR s :: lsR s) :
-      r ∈ s.rd ∧ (Compact.scratch size s).Disjoint r := by
-    rcases List.mem_cons.mp hr with rfl|hr
-    · exact ⟨by rw [rd]; simp,l.bds.sub_left (Compact.scratch_sub size s)⟩
-    · exact ⟨by rw [rd]; simp [hr],(l.bl _ hr).sub_left (Compact.scratch_sub size s)⟩
-  have sd := l.bd.sub_left (Compact.scratch_sub size s)
-  refine ⟨ht ▸ (by have := size.isLt; omega),by simpa [Fragment.num,num] using descriptors_lt l,?_,?_,?_,?_,?_⟩
-  · rw [er,h.rd,h.wr]
-    apply Covers.of_sub
-    intro a ha
-    by_cases e : a = key
-    · subst a; exact ⟨Compact.scratch size s,by simp,ko,rfl,by change ko+L s ≤ size.val; omega⟩
-    · have ra := (ro _ (by simpa [e] using ha)).1
-      exact ⟨a,List.mem_append_left _ ra,0,by simp,by simp⟩
-  · rw [eo,h.wr,wr]
-    apply Covers.of_sub
-    intro a ha
-    rcases List.mem_cons.mp ha with rfl|ha
-    · exact ⟨dR s,by simp,0,by simp,by simp⟩
-    · obtain rfl := List.mem_singleton.mp ha
-      exact ⟨Compact.scratch size s,by simp,ao,rfl,high⟩
-  · intro r hr q hq
-    rw [eo] at hq
-    rcases List.mem_cons.mp hr with rfl|hr
-    · change (⟨t.gpr .x6,16*Fragment.num t⟩ : Region).Disjoint q
-      rw [ds,Fragment.num,num,Nat.mul_comm 16]
-      rcases List.mem_cons.mp hq with rfl|hq
-      · exact l.dsDst
-      · obtain rfl := List.mem_singleton.mp hq
-        exact ((l.bds.sub_left (Compact.scratch_sub size s)).sub_left authSub).symm
-    · obtain rfl := List.mem_singleton.mp hr
-      rw [show Fragment.stream t = key by simp only [Fragment.stream,ht,keystream,key]]
-      rcases List.mem_cons.mp hq with rfl|hq
-      · exact sd.sub_left keySub
-      · simpa only [List.mem_singleton.mp hq] using kApart
-  · intro i hi
-    have mem : (Fragment.curBuf t i).reg (Fragment.curBuf t i).src ∈ lsR s := by
-      have ix : i < Cnt s := by simpa only [Fragment.num,num,Cnt] using hi
-      simpa only [Fragment.curBuf,Fragment.ds,Fragment.Buffers.reg,ds,listEq,lsR] using
-        Gather.slice_mem t.mem (Src s) ix
-    rcases l.source with apart | ⟨count,addr⟩
-    · exact Or.inr fun r hr => by
-        rw [eo] at hr
-        rcases List.mem_cons.mp hr with rfl|hr
-        · exact apart _ mem
-        · obtain rfl := List.mem_singleton.mp hr
-          exact (((l.bl _ mem).sub_left (Compact.scratch_sub size s)).sub_left authSub).symm
-    · have one : Fragment.num t = 1 := by simpa only [Fragment.num,num,Cnt] using count
-      have hz : i = 0 := by omega
-      subst i
-      refine Or.inl ⟨rfl,?_⟩
-      have descBytes : ∀ j < Cnt s*16, s.mem (Src s + BitVec.ofNat 64 j) = t.mem (Src s + BitVec.ofNat 64 j) := by
-        intro j hj
-        exact ag _ (List.mem_cons_self ..) _ (Offset.contains_base _ (by omega) (by have := l.ods; omega))
-      have samePtr := Gather.sb_agree (e₁ := s) (e₂ := t) descBytes (i := 0) (by omega)
-      simpa [Fragment.curBuf,Fragment.gl,Fragment.ds,ds,dst,Fragment.off,Spec.Gcm.gatheredLen,Sig.listed]
-        using samePtr.symm.trans addr
-  · rw [ed,ea]; exact (sd.sub_left authSub).symm
-
-theorem loopPre {s t : State} {extra : List Region} (l : BoundedLay s extra) (h : LocalMem s t) (p : Cursors s t)
-    (hn : L s ≤ 96) : Fragment.LoopPre t := by
-  apply Compact.loopPre (ko := 16) (ao := textOff s) l h p.d p.auth p.key p.ds p.n
-  · change 16 + L s ≤ 336-16*((L s+15)/16); omega
-  · change 336-16*((L s+15)/16)+L s ≤ 368; omega
-
 end VG.Proof.AesGcm.AArch64.DirectGather
 
 /-! Framing and scrubbing the short gather path. The caller selects this leaf
@@ -283,48 +171,17 @@ open VG.AArch64.Scrub VG.Impl.Scrub.AArch64
 
 abbrev recordWithin (limit : Nat) (s : State) := NL s = 12 ∧ AL s ≤ 16 ∧ L s ≤ limit
 
-abbrev shortRecord := recordWithin 96
-
 def layoutRecordContract (pre : State → Prop) (limit : Nat) : Contract isa where
   pre s := pre s ∧ recordWithin limit s
   post := gatherPost
   pub := gatherPub
 
 abbrev boundedRecordContract := layoutRecordContract (gatherPre .plain)
-abbrev sharedBoundedContract := layoutRecordContract BoundedLay
-abbrev shortContract := boundedRecordContract 96
 
 private def shortSat : State :=
   { gatherSat with
     gpr := fun r => if r = .x3 then 12 else gatherSat.gpr r
     rd := [⟨0x1000,256⟩,⟨0x2000,12⟩,⟨0x3000,0⟩,⟨0x4000,0⟩,⟨0x9000,24⟩] }
-
-theorem boundSat_pre (limit : Nat) : ∃ s, (boundedRecordContract limit).pre s := by
-  have h : ∃ s, (Proof.AesGcm.sealGatherRoundsContract AArch64.abi 2592).pre s ∧ s = shortSat := by
-    refine ⟨shortSat, ?_, rfl⟩
-    sig_pre [Proof.AesGcm.sealGatherRoundsContract, Spec.Gcm.sealGatherSig, Spec.Gcm.sealGatherPre,
-      AArch64.abi, AArch64.argRegs, Gather.stackArgs_three, List.append_eq]
-    simp [shortSat, gatherSat, stackArg, stackArgAddr, Mem.readW, Mem.read]
-    sig_and_intros <;> first | rfl | decide | exact Region.disjoint_of_sep (by decide)
-  obtain ⟨s,hp,rfl⟩ := h
-  exact ⟨shortSat, gatherPre_of_spec hp, by decide +kernel, by decide +kernel, Nat.zero_le _⟩
-
-abbrev rawLeaf : Prog isa := .frame (.alloc shortWork) shortBody (.free shortWork)
-
-abbrev leafFrame (bytes : Nat) (s : State) : Region := ⟨s.sp - BitVec.ofNat 64 bytes,bytes⟩
-
-theorem leafPost_frame {bytes : Nat} (hb : bytes ≤ 752) {s t : State} {extra : List Region} (l : BoundedLay s extra)
-    (hq : gatherPost s t) {m : Mem} (fr : Frame [leafFrame bytes s] t.mem m) {v : State} (hm : v.mem = m) :
-    gatherPost s v := by
-  have sub : (leafFrame bytes s).Sub (boundedStack s) := Offset.sub_below _ (b := 752) hb (by omega)
-  have d := bytesAt_frame fr (p := Dst s) (n := L s) (by
-    simpa only [List.mem_singleton,forall_eq] using (l.bd.sub_left sub).symm) (Nat.le_of_lt (stackArg s 1).isLt)
-  have tg := bytesAt_frame fr (p := Tg s) (n := 16) (by
-    simpa only [List.mem_singleton,forall_eq] using (l.bt.sub_left sub).symm) (by decide)
-  unfold gatherPost at hq ⊢
-  rwa [hm,d,tg]
-
-theorem shortSide : scrubSide rawLeaf shortWork 0 Impl.AesGcm.AArch64.Fn.own [] = true := by lit_decide
 
 theorem keepsV_of_gatherSide {c : Prog isa} {bytes : Nat}
     (side : scrubSide c bytes 0 Impl.AesGcm.AArch64.Fn.own [] = true) :
@@ -334,64 +191,7 @@ theorem keepsV_of_gatherSide {c : Prog isa} {bytes : Nat}
   intro i hi
   have hi := List.all_eq_true.mp ((Code.allInstrs_eq _ _).symm.trans side.1.2) i hi
   simp only [sideI_eq,Bool.and_eq_true] at hi
-  have vk := hi.2
-  unfold keepsV
-  cases v : vdstOf i with
-  | none => rfl
-  | some w =>
-    simp only [vkeeps,v] at vk
-    cases w <;> first | rfl | contradiction
-
-/-- The bounded direct paths share the public memory layout, stack allocation,
-    ABI, timing and cleanup obligations. Only their inner bodies differ. -/
-theorem boundedRaw_verified {limit bytes : Nat} (body : Prog isa)
-    (size : 0 < bytes ∧ bytes ≤ 752 ∧ bytes % 16 = 0)
-    (side : scrubSide (.frame (.alloc bytes) body (.free bytes)) bytes 0 Impl.AesGcm.AArch64.Fn.own [] = true)
-    (correct : ∀ s, BoundedLay s → NL s = 12 → AL s ≤ 16 → L s ≤ limit →
-      WP isa body (allocated bytes s) fun t => gatherPost s t ∧
-        (∀ r ∈ preserved, t.gpr r = s.gpr r) ∧ t.sp = s.sp - BitVec.ofNat 64 bytes)
-    (timing : ∀ {a b}, BoundedLay a → BoundedLay b →
-      recordWithin limit a → recordWithin limit b → gatherPub a b →
-      RelCT isa (Eq2 (allocated bytes a) (allocated bytes b)) body TT) :
-    Verified target (.frame (.alloc bytes) body (.free bytes)) (sharedBoundedContract limit) := by
-  obtain ⟨sat,hp,hr⟩ := boundSat_pre limit
-  refine ⟨?_,ct_of ?_,⟨sat,BoundedLay.ofGather (Gather.lay hp),hr⟩⟩
-  · intro s ⟨hp,hn,ha,hl⟩
-    have l := hp
-    apply WP.withPreservedV (hc := keepsV_of_gatherSide side)
-    refine WP.alloc ⟨size.1,by omega,size.2.2⟩ (by have := l.w₁; omega) ((correct s l hn ha hl).mono ?_)
-    intro t ⟨out,g,sp⟩ m u hf
-    exact ⟨⟨g,by change t.sp + BitVec.ofNat 64 bytes = s.sp; rw [sp,BitVec.sub_add_cancel]⟩,
-      leafPost_frame size.2.1 l out hf rfl⟩
-  · intro a b pa pb pub
-    apply RelCT.alloc (P := Eq2 a b) (R := TT)
-    exact (timing pa.1 pb.1 pa.2 pb.2 pub).mono
-      (by rintro x y ⟨_,_,⟨rfl,rfl⟩,rfl,rfl⟩; exact ⟨rfl,rfl⟩) (fun _ _ h => h)
-
-theorem boundedLeaf_verified {limit bytes : Nat} (body : Prog isa)
-    (size : 0 < bytes ∧ bytes ≤ 752 ∧ bytes % 16 = 0)
-    (side : scrubSide (.frame (.alloc bytes) body (.free bytes)) bytes 0 Impl.AesGcm.AArch64.Fn.own [] = true)
-    (correct : ∀ s, BoundedLay s → NL s = 12 → AL s ≤ 16 → L s ≤ limit →
-      WP isa body (allocated bytes s) fun t => gatherPost s t ∧
-        (∀ r ∈ preserved, t.gpr r = s.gpr r) ∧ t.sp = s.sp - BitVec.ofNat 64 bytes)
-    (timing : ∀ {a b}, BoundedLay a → BoundedLay b →
-      recordWithin limit a → recordWithin limit b → gatherPub a b →
-      RelCT isa (Eq2 (allocated bytes a) (allocated bytes b)) body TT) :
-    VerifiedScrubbed target (scrubAll bytes 0 Impl.AesGcm.AArch64.Fn.own
-       (.frame (.alloc bytes) body (.free bytes))) (sharedBoundedContract limit) 0 := by
-  let raw := Code.frame (.alloc bytes) body (.free bytes)
-  have h : Verified target raw (sharedBoundedContract limit) := boundedRaw_verified body size side correct timing
-  have hk : ScrubAllOk (sharedBoundedContract limit) bytes 0 := by
-    refine ⟨fun s hs => by have := hs.1.w₁; omega,fun s t v hs out hm _ =>
-      leafPost_frame size.2.1 hs.1 out (m := v.mem) ?_ rfl,fun _ _ hp => hp.2.2.2.2.2.2.2.2.1⟩
-    intro a h
-    exact hm a fun bad => h _ (List.mem_singleton_self _) (by change (a-(leafFrame bytes s).base).toNat+1 ≤ bytes; exact bad)
-  obtain ⟨wf,kp,dit,rb⟩ := keeps_of_side side
-  refine ⟨Verified.scrubAllOfV h hk side,?_, fun ty _ h => by cases ty <;> cases h⟩
-  simp only [scrubSide,Nat.ne_of_gt size.1,↓reduceIte,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at side
-  refine noResidue_scrubAll wf kp h ⟨size.1,by omega,size.2.2⟩ hk.sp side.1.1.1.1.1.2 dit ?_ rb
-  intro a b _ n hn
-  exact False.elim (List.not_mem_nil (of_decide_eq_true (List.all_eq_true.mp side.1.1.1.1.2 n hn)))
+  exact keepsV_of_vkeeps hi.2 (by decide)
 
 end VG.Proof.AesGcm.AArch64.DirectGather
 
@@ -407,7 +207,6 @@ open VG.WriteBytes
 
 abbrev aadBytes (s : State) := bytesAt s.mem (Ad s) (AL s)
 abbrev ghBase (s : State) := base s + BitVec.ofNat 64 authO
-abbrev aadOff (s : State) := authO+96-16*blocks s
 
 structure Header (s t : State) (len : Nat := L s) : Prop extends LocalMem s t where
   sp : t.sp = base s
@@ -422,24 +221,6 @@ structure Header (s t : State) (len : Nat := L s) : Prop extends LocalMem s t wh
   x6 : t.gpr .x6 = Src s
   x7 : t.gpr .x7 = s.gpr .x7
 
-theorem enteredShort {s : State} (l : BoundedLay s) (hn : L s ≤ 96) :
-    WP isa (.block shortSetup) (allocated shortWork s) fun t => Header s t ∧ t.gpr .x4 = Ad s := by
-  let a := allocated shortWork s
-  have localA : LocalMem s a := ⟨Frame.refl _ _,rfl,rfl⟩
-  refine WP.mono (shortSetup_ok a hn localA.scratchWr (localA.argRead l 1 (by decide))
-    (by simpa only [a,allocated,base,Nat.mul_one,L,BitVec.ofNat_toNat,BitVec.setWidth_eq] using localA.arg l 1 (by decide))) ?_
-  intro t ⟨b,k,r,n,al,len,ceil,other,saved,fr,sp,rd,wr⟩
-  have localT : LocalMem s t := ⟨fr.sub (fun q hq => by
-    obtain rfl := List.mem_singleton.mp hq
-    exact ⟨_,List.mem_singleton_self _, Offset.sub_base (base s) (by decide)⟩),rd,wr⟩
-  exact ⟨⟨localT,sp,saved,b,k,r,n,(by simpa only [a,allocated,AL,BitVec.ofNat_toNat,BitVec.setWidth_eq] using al),ceil,len,other _ (by decide),other _ (by decide)⟩,
-    other _ (by decide)⟩
-
-theorem aadInput {s : State} (hn : L s ≤ 96) :
-    aadOff s = authO + (96-16*blocks s) := by
-  unfold aadOff authO blocks
-  omega
-
 /-- The zeroed input after filling the AAD slot. The following bytes form
 the padded ciphertext slot, and the last 16 bytes will hold the lengths. -/
 theorem paddedAad {m : Mem} {G : Addr} {k b : Nat} (aad : List Byte)
@@ -453,20 +234,6 @@ theorem paddedAad {m : Mem} {G : Addr} {k b : Nat} (aad : List Byte)
   congr 2
   congr 1
   omega
-
-theorem zeroAad_layout {s : State} {m : Mem} (hn : L s ≤ 96) (hal : AL s ≤ 16)
-    (hz : bytesAt m (ghBase s) 128 = zeros 128) :
-    bytesAt (writeBytes m (base s + BitVec.ofNat 64 (aadOff s)) (aadBytes s)) (ghBase s) 128 =
-      zeros (16*(6-blocks s)) ++ aadBytes s ++ zeros (16-AL s) ++ zeros (16*blocks s) ++ zeros 16 := by
-  have bound : blocks s ≤ 6 := by unfold blocks; omega
-  have al : (aadBytes s).length = AL s := Proof.AesCcm.length_bytesAt _ _ _
-  rw [aadInput hn,← Offset.add_add,show 96-16*blocks s = 16*(6-blocks s) by omega]
-  simpa only [al] using paddedAad (G := ghBase s) (k := 6) (b := blocks s)
-    (aadBytes s) bound (by rw [al]; exact hal) (by decide) hz
-
-
-abbrev aadLayout (s : State) := zeros (16*(6-blocks s)) ++ aadBytes s ++
-  zeros (16-AL s) ++ zeros (16*blocks s) ++ zeros 16
 
 theorem Header.advance {s t u : State} {len : Nat} (h : Header s t len) {d n : Nat}
     (f : Frame [⟨base s + BitVec.ofNat 64 d,n⟩] t.mem u.mem)
@@ -525,13 +292,6 @@ theorem fillShort {s a : State} {len : Nat} (hn : len ≤ 96) (hal : AL s ≤ 16
     rw [address,← Offset.add_add,show 96-16*((len+15)/16) = 16*(6-((len+15)/16)) by omega]
     simpa only [al] using paddedAad (G := ghBase s) (k := 6) (b := ((len+15)/16))
       (aadBytes s) bound (by rw [al]; exact hal) (by decide) z0
-
-theorem prefixShort {s : State} (l : BoundedLay s) (hn : L s ≤ 96) (hal : AL s ≤ 16) :
-    WP isa (.seq (.block shortSetup) (.seq (.block shortZero) shortAad)) (allocated shortWork s)
-      fun t => Header s t ∧ bytesAt t.mem (ghBase s) 128 = aadLayout s := by
-  refine WP.seq ((enteredShort l hn).mono fun a ⟨ha,a4⟩ => fillShort hn hal
-    (l.ba.sub_left (scratch_sub s)) ?_ ha a4)
-  exact Covers.left (Covers.of_mem (fun r hr => by rw [l.rd,List.mem_singleton.mp hr]; simp))
 
 end VG.Proof.AesGcm.AArch64.DirectGather
 
@@ -605,15 +365,6 @@ theorem authFilledFor {s : State} {m m' : Mem} {len : Nat} {dst : Region} (apart
     rw [eq,List.take_left']
     simp [hp,zeros,hlen]; omega
   · simpa only [pos,hlen] using v
-
-theorem authFilled {s : State} {m m' : Mem} (l : BoundedLay s)
-    (hn : L s ≤ 96) (hal : AL s ≤ 16) (ct : List Byte) (hlen : ct.length = L s)
-    (f : Frame [dR s,⟨base s + BitVec.ofNat 64 (textOff s),L s⟩] m m')
-    (b : bytesAt m (ghBase s) 128 = aadLayout s)
-    (v : bytesAt m' (base s + BitVec.ofNat 64 (textOff s)) (L s) = ct) :
-    bytesAt m' (ghBase s) 112 = zeros (16*(6-blocks s)) ++ aadBytes s ++ zeros (16-AL s) ++ ct ++
-      zeros (padLen (L s)) :=
-  authFilledFor (l.bd.sub_left (scratch_sub s)) hn hal ct hlen f b v
 
 end VG.Proof.AesGcm.AArch64.DirectGather
 
@@ -704,7 +455,6 @@ theorem ne_nonce (n : Nat) : VReg.v31 ∉ lanes n := by
   intro h; obtain ⟨i,_,e⟩ := List.mem_map.mp h
   exact (show lane i ≠ .v31 by unfold lane; split <;> decide) e
 
-
 structure Stored (n base i : Nat) (s t : State) : Prop where
   bytes : ∀ j < i, ∀ k < 16, t.mem (blockAddr s base j + BitVec.ofNat 64 k) =
     vbyte (s.v (lane j) ^^^ s.v .v30) k
@@ -750,10 +500,6 @@ theorem stores_ok {n base : Nat} (hn : n ≤ 15) (s : State) (hb : base % 16 = 0
     rw [setV_v_of_ne _ _ (fun e => by have := lane_inj j (by omega) i (by omega) e; omega)]
     exact h.pending _ (by omega) hj'
   · dsimp only; rw [setV_v_of_ne _ _ (show r ≠ lane i from fun e => hr (e.symm ▸ lane_mem hi)),h.vecs r hr]
-
-
-
-
 
 theorem count_ok (s : State) (i : Nat) :
     WP isa (.block (countCode i)) s fun t =>
@@ -845,7 +591,6 @@ theorem lastCode_ok {base nr : Nat} (hn : nr ≤ 14) {s₀ s : State} (hk : CanL
     last_st key₁ key₂ (hI _ (lane_mem hj))] at hh
   exact hh
 
-
 abbrev seedCode := VG.Impl.AesGcm.AArch64.DirectGather.CounterBatch.seedCode
 
 def seedVec (s : State) : BitVec 128 :=
@@ -882,9 +627,6 @@ theorem counts_ok (s : State) :
 
 abbrev nonce (s : State) : List Byte := Spec.Aes.bytesAt s.mem (s.gpr .x23) 12
 abbrev jZero (s : State) := Spec.Gcm.ofBytes (nonce s ++ [0,0,0,1])
-
-theorem jZero_eq (s : State) (H : Spec.Gcm.Block) : jZero s = Spec.Gcm.j0 H (nonce s) :=
-  (Proof.Gcm.j0_12 _ (Proof.Cmac.bytesAt_length _ _ _)).symm
 
 theorem jZero_low (s : State) : (jZero s).extractLsb' 0 32 = 1 := by
   apply BitVec.eq_of_toNat_eq
@@ -932,7 +674,6 @@ theorem count_state (s : State) {i : Nat} (hi : i < 15) :
       rev32_byte _ (by omega)]
     congr 2
     omega
-
 
 /-- The mask and six blocks of keystream, as encryptions of the successive
 GCM counter blocks. The frame includes only their 112-byte destination. -/
@@ -1095,145 +836,6 @@ theorem shortKeysPhaseFor (o s : State) (rounds : VG.Proof.AesGcm.AArch64.rounds
       (List.mem_append_left [.x13,.x14] e))
     exact (h.gpr _ hs).trans (ug _ (fun e => hr (by simp [e])) (fun e => hr (by simp [e])))
 
-theorem shortKeysPhase (o s : State) (l : BoundedLay o) (m : LocalMem o s) (hn : NL o = 12)
-    (x19 : s.gpr .x19 = base o) (x21 : s.gpr .x21 = K o) (x22 : s.gpr .x22 = o.gpr .x1)
-    (x23 : s.gpr .x23 = Nn o) :
-    WP isa (Impl.Gcm.AArch64.Stitch.byRounds (shortKeys streamO)) s (KeysPhaseOut o s) := by
-  apply shortKeysPhaseFor o s l.hR _ _ (l.bn.sub_left (scratch_sub o)) (l.bk.sub_left (scratch_sub o)) m hn x19 x21 x22 x23
-  all_goals exact Covers.left (Covers.of_mem (fun r hr => by rw [l.rd,List.mem_singleton.mp hr]; simp))
-
-end VG.Proof.AesGcm.AArch64.DirectGather
-
-/-! The short record body, from the original gather arguments to its ciphertext and tag. -/
-
-@[expose] public section
-namespace VG.Proof.AesGcm.AArch64.DirectGather
-
-open VG VG.AArch64 VG.Proof.AesGcm.AArch64.Gather VG.Impl.AesGcm.AArch64.DirectGather
-open VG.Spec.Aes (bytesAt)
-open VG.Spec.Gcm (blockAt ctxH inc32 gctr)
-
-/-- The fragment loop's initialized cursors and the data it reads. -/
-structure Ready (o t : State) : Prop extends Header o t, Cursors o t where
-  mask : blockAt t.mem (base o) = shortCipher o (shortJ0 o)
-  stream : ∀ j < 96, t.mem (base o+16+BitVec.ofNat 64 j) =
-    Proof.Gcm.ksByte (shortCipher o) (inc32 (shortJ0 o)) j
-  input : bytesAt t.mem (ghBase o) 128 = aadLayout o
-
-theorem readyShort {o s : State} (l : BoundedLay o) (iv : NL o = 12) (hn : L o ≤ 96)
-    (h : Header o s) (input : bytesAt s.mem (ghBase o) 128 = aadLayout o) :
-    WP isa (.seq (Impl.Gcm.AArch64.Stitch.byRounds (shortKeys streamO)) (.block shortPointers)) s (Ready o) := by
-  have hc : blocks o ≤ 6 := by unfold blocks; omega
-  refine WP.seq ((shortKeysPhase o s l h.toLocalMem iv h.x19 h.x21 h.x22 h.x23).mono ?_)
-  intro k hk
-  have sp := hk.sp.trans h.sp
-  have k19 := (hk.gpr .x19 (by decide)).trans h.x19
-  have k25 := (hk.gpr .x25 (by decide)).trans h.x25
-  refine (shortPointers_ok hc k k19 k25 (by rw [sp]; exact hk.mem.argRead l 0 (by decide))).mono ?_
-  intro t ⟨key,dst,auth,g,m,ts,tr,tw⟩
-  have reg (r : Reg) (a : r ∉ [.x1,.x2,.x3]) (b : r ∉ [.x9,.x10,.x12,.x13,.x14]) :=
-    (g r a).trans (hk.gpr r b)
-  have header : Header o t := ⟨⟨m ▸ hk.mem.frame,tr.trans hk.mem.rd,tw.trans hk.mem.wr⟩,ts.trans sp,
-    m ▸ hk.saved h.saved,(g _ (by decide)).trans k19,
-    (reg _ (by decide) (by decide)).trans h.x21,(reg _ (by decide) (by decide)).trans h.x22,
-    (reg _ (by decide) (by decide)).trans h.x23,(reg _ (by decide) (by decide)).trans h.x24,
-    (g _ (by decide)).trans k25,(reg _ (by decide) (by decide)).trans h.x26,
-    (reg _ (by decide) (by decide)).trans h.x6,(reg _ (by decide) (by decide)).trans h.x7⟩
-  refine ⟨header,⟨dst.trans (by rw [sp]; exact hk.mem.arg l 0 (by decide)),auth,key,header.x6,header.x7⟩,
-    m ▸ hk.mask, m ▸ hk.stream,?_⟩
-  rw [m,bytesAt_frame hk.frame (by simpa only [List.mem_singleton,forall_eq,ghBase,authO] using
-    (Offset.disjoint_base (base o) (d := 224) (n := 128) (k := 112) (by decide) (by decide))) (by decide),input]
-
-theorem loopFinish {o s t : State} (l : BoundedLay o) (hn : L o ≤ 96) (al : AL o ≤ 16)
-    (h : Ready o s) (p : Fragment.AtDesc s (Fragment.num s) t) :
-    ShortFinishPre o t (base o) (6-blocks o) ∧ Frame [scratch o,dR o] s.mem t.mem := by
-  have ag := h.toLocalMem.descriptors l
-  have gl : Fragment.total s = L o := by
-    simpa only [Fragment.total,Fragment.gl,Fragment.ds,Fragment.num,h.ds,h.n] using
-      (Proof.AesGcm.gatheredLen_congr_le (Nat.le_refl _) ag).trans l.hgl
-  have plain : Fragment.pt s (Fragment.num s) = pt o (Cnt o) := by
-    simpa only [Fragment.pt,Fragment.ds,Fragment.num,h.ds,h.n] using
-      Proof.AesGcm.gathered_congr_le (Nat.le_refl _) ag
-  let slot : Region := ⟨base o+BitVec.ofNat 64 (textOff o),L o⟩
-  have f : Frame [dR o,slot] s.mem t.mem := by
-    simpa only [Fragment.outRegions,Fragment.dout,Fragment.gout,gl,h.d,h.auth] using p.frame
-  have slotSub : slot.Sub (scratch o) := Offset.sub_base _ (by
-    change 224+112-16*blocks o+L o ≤ 368
-    unfold blocks; omega)
-  have ds := l.bd.sub_left (scratch_sub o)
-  have ts := l.bt.sub_left (scratch_sub o)
-  have small : Frame [scratch o,dR o] s.mem t.mem := f.sub fun r hr => by
-    rcases List.mem_cons.mp hr with rfl|hr
-    · exact ⟨_,by simp,fun _ => id⟩
-    · exact ⟨_,List.mem_cons_self ..,List.mem_singleton.mp hr ▸ slotSub⟩
-  have whole := (h.frame.mono (fun r hr => List.mem_cons.mpr (.inl (List.mem_singleton.mp hr)))).trans small
-  have hashSub : Region.Sub ⟨K o+240#64,16⟩ (kR .plain o) := Offset.sub_base _ (by decide)
-  have wr := l.wr
-  have kd := l.kd
-  have dt := l.dt
-  have da := l.da
-  have sa := l.barg
-  let g (r : Reg) (hr : r ∉ Fragment.loopRegs) := p.gpr r hr
-  have kc : Covers [kR .plain o] (t.rd ++ t.wr) := Covers.of_mem fun r hr => by
-    rw [p.rd,h.rd,l.rd,List.mem_singleton.mp hr]; simp
-  have hkey : Covers [⟨K o+240#64,16⟩] (t.rd ++ t.wr) := covers_off kc (by decide) (by decide)
-  have ct := p.gctr (shortCipher o) (inc32 (shortJ0 o)) (fun j hj => by
-    change j < Fragment.total s at hj; rw [gl] at hj
-    simpa only [Fragment.off,h.key] using h.stream j (by omega))
-  change bytesAt t.mem _ (Fragment.total s) = _ ∧ bytesAt t.mem _ (Fragment.total s) = _ at ct
-  rw [h.d,h.auth,gl,plain] at ct
-  have apart {r : Region} (a : (boundedStack o).Disjoint r) (b : r.Disjoint (dR o)) :
-      ∀ q ∈ [scratch o,dR o], r.Disjoint q := by
-    intro q hq; rcases List.mem_cons.mp hq with rfl|hq
-    · exact (a.sub_left (scratch_sub o)).symm
-    · exact List.mem_singleton.mp hq ▸ b
-  have args : t.mem.readW (base o+384) 64 = Tg o := by
-    rw [whole.readW (r := argR o) (by
-      have e := scratchArg o 2
-      change base o + 384 = stackArgAddr o 2 at e
-      rw [e]; exact stackArg_contains o 2 (by decide))
-      (apart sa da.symm) (by decide)]
-    change o.mem.readW (base o + BitVec.ofNat 64 (shortWork+8*2)) 64 = _
-    rw [scratchArg]; rfl
-  have hc : blocks o ≤ 6 := by unfold blocks; omega
-  refine ⟨⟨(g _ (by decide)).trans h.x19,(g _ (by decide)).trans h.x21,
-    (g _ (by decide)).trans h.x24,(g _ (by decide)).trans h.x26,p.sp.trans h.sp,
-    h.saved.frame f ?_,p.wr ▸ h.scratchWr,hkey,?_,?_,args,(l.bk.sub_left (scratch_sub o)).symm.sub_left hashSub,
-    ds.symm,ts.symm,dt,al,?_,?_,ct.1,?_⟩,small⟩
-  · intro r hr; rcases List.mem_cons.mp hr with rfl|hr
-    · exact ds.sub_left (Offset.sub_base _ (by decide))
-    · obtain rfl := List.mem_singleton.mp hr
-      exact Offset.disjoint _ (.inl (by change 128+88 ≤ 224+112-16*blocks o; omega)) (by decide)
-        (by change 224+112-16*blocks o+L o ≤ 2^64; omega)
-  · rw [p.rd,p.wr]; exact h.toLocalMem.argRead l 2 (by decide)
-  · rw [p.wr,h.wr,wr]; exact ⟨tgR o,by simp,Region.contains_self _ _⟩
-  · apply blockAt_frame whole
-    exact fun r hr => (apart l.bk kd r hr).sub_left hashSub
-  · rw [blockAt_frame f (by
-      intro r hr; rcases List.mem_cons.mp hr with rfl|hr
-      · exact ds.sub_left (by simpa using (Offset.sub_base (base o) (d := 0) (n := 16) (k := shortWork) (by decide)))
-      · obtain rfl := List.mem_singleton.mp hr
-        exact Offset.base_disjoint (base o) (by change 16 ≤ 224+112-16*blocks o; omega)
-          (by change 224+112-16*blocks o+L o ≤ 2^64; omega)), h.mask]
-  · exact authFilled l hn al _ (Proof.AesCcm.length_bytesAt _ _ _) f h.input (ct.2.trans ct.1.symm)
-
-
-theorem shortBody_ok (hash : HashEightOk) (s : State) (l : BoundedLay s) (iv : NL s = 12) (al : AL s ≤ 16)
-    (hn : L s ≤ 96) :
-    WP isa shortBody (allocated shortWork s) fun t => gatherPost s t ∧
-      (∀ r ∈ preserved, t.gpr r = s.gpr r) ∧ t.sp = base s := by
-  have front := prefixShort l hn al
-  unfold shortBody
-  refine WP.seq ((WP.seq_iff.mp front).mono (fun _ w => WP.seq ((WP.seq_iff.mp w).mono (fun _ w => WP.seq (w.mono ?_)))))
-  intro q ⟨header,input⟩
-  have key := readyShort l iv hn header input
-  refine WP.seq ((WP.seq_iff.mp key).mono (fun _ w => WP.seq (w.mono ?_)))
-  intro t ready
-  refine WP.seq ((Fragment.shortLoop_ok t (loopPre l ready.toLocalMem ready.toCursors hn)).mono ?_)
-  intro z done
-  have h := (loopFinish l hn al ready done).1
-  exact (shortFinish_ok hash s z (base s) _ h).mono fun _ ⟨post,abi,sp,_,_,_⟩ => ⟨post,abi,sp⟩
-
 end VG.Proof.AesGcm.AArch64.DirectGather
 
 /-! The public lengths select the AES round count, the AAD layout, and each
@@ -1260,61 +862,5 @@ theorem descriptorBytes_agree {a b u v : State} {extra : List Region} (la : Boun
     simpa only [dsR,Src,Cnt,← q7,← q6] using A
   simp only [Fragment.off,Fragment.ds,ds]
   exact (left A).trans ((descs i hi').trans (right B).symm)
-
-theorem shortBody_rel (hash : HashEightOk) {a b : State} (la : BoundedLay a) (lb : BoundedLay b)
-    (ra : shortRecord a) (rb : shortRecord b) (pub : gatherPub a b) :
-    RelCT isa (Eq2 (allocated shortWork a) (allocated shortWork b)) shortBody TT := by
-  have originalPub := pub
-  obtain ⟨q0,q1,q2,_,q4,q5,q6,q7,qsp,_,d,len,tag,_⟩ := pub
-  obtain ⟨ai,aa,an⟩ := ra
-  obtain ⟨bi,ba,bn⟩ := rb
-  have w : base a = base b := by simp only [base,qsp]
-  have blocksEq : blocks a = blocks b := by simp only [blocks,L,len]
-  have al : AL a = AL b := congrArg BitVec.toNat q5
-  have preRel : RelCT isa (Eq2 (allocated shortWork a) (allocated shortWork b))
-      (.seq (.block shortSetup) (.seq (.block shortZero) shortAad)) TT := by
-    refine rel_seq (rel_taint [] w (by agree_tac []) ⟨_,by taint_decide⟩) (enteredShort la an) (enteredShort lb bn) ?_
-    intro u v ⟨p,p4⟩ ⟨q,q4'⟩
-    exact rel_taint [.x4,.x19,.x24,.x25] (p.sp.trans (w.trans q.sp.symm))
-      (by agree_tac [p4,q4',Ad,q4,p.x19,q.x19,p.x24,q.x24,p.x25,q.x25,al,w,blocksEq]) ⟨_,by taint_decide⟩
-  unfold shortBody
-  apply VG.RelCT.assoc
-  apply VG.RelCT.assoc
-  refine rel_seq (Fast.RelCT.assoc' preRel) (VG.WP.assoc' (prefixShort la an aa))
-    (VG.WP.assoc' (prefixShort lb bn ba)) ?_
-  intro e f ⟨p,pin⟩ ⟨q,qin⟩
-  apply VG.RelCT.assoc
-  refine rel_seq (rel_taint [.x19,.x21,.x22,.x23,.x25] (p.sp.trans (w.trans q.sp.symm))
-    (by agree_tac [p.x19,q.x19,p.x21,q.x21,p.x22,q.x22,p.x23,q.x23,p.x25,q.x25,K,Nn,q0,q1,q2,w,blocksEq])
-    ⟨_,by taint_decide⟩) (readyShort la ai an p pin) (readyShort lb bi bn q qin) ?_
-  intro u v hu hv
-  have preU := loopPre la hu.toLocalMem hu.toCursors an
-  have preV := loopPre lb hv.toLocalMem hv.toCursors bn
-  have lp : Fragment.LoopPub u v := by
-    refine ⟨hu.sp.trans (w.trans hv.sp.symm),hu.ds.trans (q6.trans hv.ds.symm),
-      congrArg BitVec.toNat (hu.n.trans (q7.trans hv.n.symm)),?_,hu.d.trans (d.trans hv.d.symm),?_,?_⟩
-    · rw [hu.key,hv.key,w]
-    · rw [hu.auth,hv.auth,textOff,textOff,blocksEq,w]
-    · exact descriptorBytes_agree la originalPub hu.ds hu.n (hu.toLocalMem.agree la.bds) (hv.toLocalMem.agree lb.bds)
-  refine rel_seq (Fragment.shortLoop_rel preU preV lp) (Fragment.shortLoop_ok u preU) (Fragment.shortLoop_ok v preV) ?_
-  intro x y hx hy
-  have aFin := (loopFinish la an aa hu hx).1
-  have bFin := (loopFinish lb bn ba hv hy).1
-  exact shortFinish_rel hash aFin (w ▸ bFin) q0 tag
-
-/-- The public gather entry supplies the disjoint case of the shared leaf. -/
-theorem BoundedLay.forGather {c : Prog isa} {lim : Nat}
-    (v : VerifiedScrubbed target c (sharedBoundedContract lim) 0) :
-    VerifiedScrubbed target c (boundedRecordContract lim) 0 := by
-  have pre : ∀ {s}, (boundedRecordContract lim).pre s → (sharedBoundedContract lim).pre s :=
-    fun h => ⟨BoundedLay.ofGather (Gather.lay h.1),h.2⟩
-  refine ⟨⟨fun s hp => v.verified.1 s (pre hp),?_,boundSat_pre lim⟩,?_,fun ty _ h => by cases ty <;> cases h⟩
-  · intro a b τ υ a' b' pa pb pub
-    exact v.verified.2.1 a b τ υ a' b' (pre pa) (pre pb) pub
-  · intro a b τ υ a' b' pa pb pub
-    exact v.noResidue a b τ υ a' b' (pre pa) (pre pb) pub
-
-theorem shortLeaf_verified (hash : HashEightOk) : VerifiedScrubbed target shortLeaf shortContract 0 :=
-  BoundedLay.forGather (boundedLeaf_verified shortBody (by decide) shortSide (shortBody_ok hash) (shortBody_rel hash))
 
 end VG.Proof.AesGcm.AArch64.DirectGather

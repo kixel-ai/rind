@@ -19,7 +19,7 @@ The parameter sets' `Params` impls are the hand models `MlDsaApi` describes,
 whose quote check covers `keygen` too: `IsKeygen` states it.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -145,9 +145,9 @@ theorem stored_tr (p : Params) (b : Bounds) (ξ pkS skS : List Byte)
     (hgen : keyGenInternal p b ξ = some (pkS, skS)) : (skS.drop 64).take 64 = pkTr pkS := by
   obtain ⟨Ahat, s1, s2, -, -, -, hsk⟩ := keyGenInternal_some p b ξ pkS skS hgen
   have hHl : (seedH p ξ).length = 128 := by
-    rw [seedH, H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rw [seedH, H, MlDsaExpandS.length_shake256]
   have h3 : (H pkS 64).length = 64 := by
-    rw [H, vgSha3.shake256_eq_vg, MlDsaExpandS.length_shake256]
+    rw [H, MlDsaExpandS.length_shake256]
   rw [hsk, skEncode, pkTr]
   simp only [List.append_assoc]
   rw [← List.append_assoc ((seedH p ξ).take 32),
@@ -639,7 +639,7 @@ private theorem expandA_unique {p : Params} {b c : Bounds} {ρ : List Byte} {A B
   let L := b.rejNTT + c.rejNTT
   have sample (m : ℕ) (hm : m ≤ L) (a : Poly) (h : rejNTTPoly m M = some a) :
       a = Vector.ofFn fun k => ((accepted (rind.spec.shake128 M L)).take 256).getD k.val 0 := by
-    rw [rejNTTPoly, G, vgSha3.shake128_eq_vg, ← MlDsaExpand.shake_take M m L hm] at h
+    rw [rejNTTPoly, G, ← MlDsaExpand.shake_take M m L hm] at h
     obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.mp h
     rw [(rejNTTLoop_take _ _ _ hm _ hs).2, List.take_of_length_le (le_of_eq (MlDsaExpand.length_shake M L))]
   exact (sample _ (Nat.le_add_right _ _) _ hj).trans (sample _ (Nat.le_add_left _ _) _ hj').symm

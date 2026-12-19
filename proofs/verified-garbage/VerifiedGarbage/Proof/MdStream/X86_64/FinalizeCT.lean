@@ -465,7 +465,7 @@ where
     WP isa (.seq (.block [.store8 (bufByte P) .r9, .alu .add .r13 (.imm 1),
       .mov32 .rax (.imm (BitVec.ofNat 32 P.B)), .alu .test .r14 (.reg .r14)])
     (.seq (.ite .e (.block [.mov32 .rax (.imm (BitVec.ofNat 32 (P.B - P.L)))]) (.block []))
-    (.seq (.block [.mov32 .r9 (.imm 0), .alu .sub .rax (.reg .r13)])
+    (.seq (.block [.alu32 .xor .r9 (.reg .r9), .alu .sub .rax (.reg .r13)])
     (.seq (zero P)
     (.seq (.block [.alu .test .r14 (.reg .r14)])
       (.ite .e (.block P.len) (.block []))))))) s Q := by
@@ -502,7 +502,7 @@ where
       · simp only [decide_eq_false_iff_not] at hb
         refine WP.block_nil ⟨?_, fun _ _ => rfl, rfl, rfl, rfl⟩
         rw [g₄, u₃.gpr, zx_ofNat (by omega_arith), lim, ite_f hb]
-    refine WP.seq (wp_mov32i fun s₆ u₆ _ _ => wp_sub fun s₇ u₇ _ => WP.block_nil ?_)
+    refine WP.seq (wp_zero32 fun s₆ u₆ => wp_sub fun s₇ u₇ _ => WP.block_nil ?_)
     obtain keep₇ : ∀ r, r ≠ .rax → r ≠ .r9 → r ≠ .r13 → s₇.gpr r = s.gpr r := fun r h1 h2 h3 => by
       rw [u₇.other r h1, u₆.other r h2, g₅ r h1, g₄, u₃.other r h1, u₂.other r h3, g₁]
     obtain hm₇ : s₇.mem = s₁.mem := by rw [u₇.mem, u₆.mem, m₅, m₄, u₃.mem, u₂.mem]
@@ -628,7 +628,7 @@ ready in the buffer, and compressing it finishes the iteration. -/
 def Mid {P : Params} (H : Md P.B P.N P.L) (name : String) (code : Prog isa) (s₀ : State) (k : Nat)
     (s : State) : Prop :=
   Common P s₀ s ∧ s.gpr .rsi = buf P s₀ ∧
-    WP isa (.seq (compressAt name code) (.block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)])) s
+    WP isa (.seq (compressAt name code) (.block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)])) s
       (Step H s₀ k)
 
 section
@@ -721,7 +721,7 @@ theorem pad_ok (hd : Dims P) (hs : ShapeD H D) {name : String} {code : Prog isa}
       intro t ht
       exact bytesAt_getD (hby' iv m hm hok) ht
     -- Next block, if any.
-    refine wp_mov32i fun s₁₂ u₁₂ _ _ => wp_mov32i fun s₁₃ u₁₃ _ _ => wp_subi fun s₁₄ u₁₄ z₁₄ => WP.block_nil ?_
+    refine wp_zero32 fun s₁₂ u₁₂ => wp_zero32 fun s₁₃ u₁₃ => wp_subi fun s₁₄ u₁₄ z₁₄ => WP.block_nil ?_
     obtain hC₁₄ : Common P s₀ s₁₄ := hC₁₁.of_gpr (fun r hr => by
         have : r ≠ .r14 ∧ r ≠ .r9 ∧ r ≠ .r13 := by
           simp at hr; rcases hr with h | h | h | h | h <;> subst h <;> decide
@@ -873,7 +873,7 @@ theorem prologue_ok (hd : Dims P) {s₀ : State} (hp : PreD P D s₀) :
       u₇.other _ (by decide), hg₆]
     exact and_mask hd.B _
   -- The byte after the buffered ones, and the number of blocks.
-  refine wp_mov32i fun s₁₃ u₁₃ _ _ => wp_mov32i fun s₁₄ u₁₄ _ _ => wp_cmpi fun s₁₅ g₁₅ m₁₅ rd₁₅ wr₁₅ cf₁₅ _ =>
+  refine wp_mov32i fun s₁₃ u₁₃ _ _ => wp_zero32 fun s₁₄ u₁₄ => wp_cmpi fun s₁₅ g₁₅ m₁₅ rd₁₅ wr₁₅ cf₁₅ _ =>
     WP.block_nil ?_
   obtain keep : ∀ r, r ≠ .r9 → r ≠ .r14 → s₁₅.gpr r = s₁₂.gpr r := fun r h1 h2 => by
     rw [g₁₅, u₁₄.other r h2, u₁₃.other r h1]
@@ -1132,8 +1132,8 @@ theorem body_rel {k n mk : Nat} :
       (fun _ _ h => Taint.agree_ofRegs (LInv.agree hq h.1 h.2)) (c := finalizePad P) hpad).wp
       fun _ _ h => ⟨pad_ok hd hs hf hp h.1, pad_ok hd hs hf hp' h.2⟩).mono (fun _ _ h => h) fun _ _ h => h.2
   obtain cmp : RelCT isa (fun s₁ s₂ => Mid H name code s₀ k s₁ ∧ Mid H name code s₀' k s₂) (compressAt name code)
-      fun s₁ s₂ => WP isa (.block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)]) s₁ (Step H s₀ k) ∧
-        WP isa (.block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)]) s₂ (Step H s₀' k) :=
+      fun s₁ s₂ => WP isa (.block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)]) s₁ (Step H s₀ k) ∧
+        WP isa (.block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)]) s₂ (Step H s₀' k) :=
     ((compressAt_rel H hf fun s₁ s₂ ⟨⟨C₁, si₁, _⟩, ⟨C₂, si₂, _⟩⟩ =>
       ⟨⟨_, _, _, C₁.callOk hd hp si₁⟩, ⟨_, _, _, C₂.callOk hd hp' si₂⟩,
         by rw [C₁.rbx, C₂.rbx]; exact hq.rdi, by rw [C₁.r15, C₂.r15]; exact hq.rcx,
@@ -1141,12 +1141,12 @@ theorem body_rel {k n mk : Nat} :
       fun _ _ h => ⟨WP.seq_iff.mp h.1.2.2, WP.seq_iff.mp h.2.2.2⟩).mono
       (fun _ _ h => h) fun _ _ h => h.2
   obtain fin : RelCT isa (fun s₁ s₂ =>
-        WP isa (.block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)]) s₁ (Step H s₀ k) ∧
-        WP isa (.block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)]) s₂ (Step H s₀' k))
-      (.block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)])
+        WP isa (.block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)]) s₁ (Step H s₀ k) ∧
+        WP isa (.block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)]) s₂ (Step H s₀' k))
+      (.block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)])
       fun s₁ s₂ => Step H s₀ k s₁ ∧ Step H s₀' k s₂ :=
     ((RelCT.taint (A := taint) (Taint.ofRegs []) (fun _ _ _ => Taint.agree_ofRegs (by simp))
-      (c := .block [.mov32 .r13 (.imm 0), .mov32 .r9 (.imm 0), .alu .sub .r14 (.imm 1)]) (by taint_decide)).wp
+      (c := .block [.alu32 .xor .r13 (.reg .r13), .alu32 .xor .r9 (.reg .r9), .alu .sub .r14 (.imm 1)]) (by taint_decide)).wp
       fun _ _ h => h).mono (fun _ _ h => h) fun _ _ h => h.2
   exact pad.seq (cmp.seq fin)
 

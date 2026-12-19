@@ -191,9 +191,9 @@ theorem reduceRow_ok {s : State} {B : Addr} {Z w eA eN : Nat} (hs : Scr s B Z)
   have s₁8 : s₁.gpr .r8 = off B eA := (k₁.gpr (by decide)).trans h8
   have s₁10 : s₁.gpr .r10 = off B eN := (k₁.gpr (by decide)).trans h10
   have s₁12 : s₁.gpr .r12 = BitVec.ofNat 64 w := (k₁.gpr (by decide)).trans h12
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 1 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 1 → t.mem = s₁.mem → Keep [.r14] s₁ t →
       RedInv s₁ B Z eA eN 1 t := by
-    intro t h14 hm k _
+    intro t h14 hm k
     refine ⟨hs.congr (k.2.2.trans k₁.2.2), k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _, ?_⟩
     rw [(k.gpr (by decide) : t.gpr .rbp = s₁.gpr .rbp)]
     simp only [wv, Nat.sub_self, Nat.mul_zero, Nat.pow_zero, Nat.one_mul, Nat.zero_add, Nat.add_zero]

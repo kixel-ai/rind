@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.AsmLayout
 public import Rind.Asm
 public import RindIsa.X86_64
 public import Rind.Word64
@@ -29,8 +30,6 @@ failure rather than an error logged against an admitted goal, as the last
 alternative of a `first` otherwise is. -/
 elab "no_recover " t:tactic : tactic => withoutRecover (evalTactic t)
 
-abbrev S := Rind.X86_64.State
-abbrev I := Rind.X86_64.isa
 abbrev Ins := Rind.X86_64.Instr
 
 /-! ## Blocks, one instruction at a time -/
@@ -73,10 +72,6 @@ theorem ex_of_eq {α : Type} {o : Option (α × List Leak)} {x : α} {t t' : Lis
 
 /-- The state with memory `m`. -/
 def setMem (s : VG.X86_64.State) (m : Mem) : VG.X86_64.State := { s with mem := m }
-
-/-- What VG's state keeps that no instruction here but `ldmxcsr` changes. -/
-def others (g : VG.X86_64.State) :=
-  (g.ymmHi, g.zmmHi, g.ymmH, g.zmmHiH, g.mxcsr, g.rd, g.unknowns, g.syms)
 
 section
 variable (s : VG.X86_64.State)
@@ -305,5 +300,49 @@ theorem loop_ok {body : Prog I} {c : Rind.X86_64.Cond} (Inv : Nat → S → Prop
       (by rwa [show j + d * (m + 1) = j + d + d * m by ring] at hg)
     refine ⟨s', Exec.loopNext hx (by rw [hc]; simpa using hgo 0 (by omega)) hx', ?_⟩
     rwa [show j + d * (m + 1 + 1) = j + d + d * (m + 1) by ring]
+
+/-! ## Offsets from a base -/
+
+theorem readW_writeW_apart (mem : Mem) (buf : Addr) (x o : Nat) {n : Nat} (v : BitVec n) (w : Nat)
+    (h : x + n / 8 ≤ o ∨ o + w / 8 ≤ x) (hn : 0 < n / 8) (hw : 0 < w / 8)
+    (hx : x + n / 8 ≤ 2 ^ 64) (ho : o + w / 8 ≤ 2 ^ 64) :
+    (mem.writeW (buf + BitVec.ofNat 64 x) v).readW (buf + BitVec.ofNat 64 o) w =
+      mem.readW (buf + BitVec.ofNat 64 o) w := by
+  apply readW_writeW_disj
+  rw [rind.asm.add_sub_add, rind.asm.add_sub_add, BitVec.toNat_sub, BitVec.toNat_sub,
+    BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  omega
+
+theorem inRegions_sub {rs : List Region} {buf : Addr} {len o n : Nat} (h : InRegions rs buf len)
+    (ho : o + n ≤ len) : InRegions rs (buf + BitVec.ofNat 64 o) n := by
+  obtain ⟨r, hr, hc⟩ := h
+  refine ⟨r, hr, ?_⟩
+  unfold Region.Contains at hc ⊢
+  rw [show buf + BitVec.ofNat 64 o - r.base = buf - r.base + BitVec.ofNat 64 o by bv_omega, BitVec.toNat_add,
+    BitVec.toNat_ofNat]
+  omega
+
+/-! ## Loops with any trace -/
+
+/-- A loop that runs `n + 1` times from index `t`, each pass in range keeping `Inv`. -/
+theorem loop_run {body : Prog I} {c : Rind.X86_64.Cond} (Inv : Nat → S → Prop) (R : Nat → Prop) (go : Nat → Bool)
+    (hstep : ∀ t s, Inv t s → R t → ∃ s' tr, Exec I body s tr s' ∧ I.eval c s' = some (go t) ∧ Inv (t + 1) s') :
+    ∀ n t s, Inv t s → (∀ i ≤ n, R (t + i)) → (∀ i < n, go (t + i) = true) → go (t + n) = false →
+      ∃ s' tr, Exec I (.loop body c) s tr s' ∧ Inv (t + n + 1) s' := by
+  intro n
+  induction n with
+  | zero =>
+    intro t s hI hR _ hg
+    obtain ⟨s', tr, hx, hc, hI'⟩ := hstep t s hI (hR 0 (Nat.le_refl 0))
+    exact ⟨s', _, Exec.loopExit hx (by rw [hc]; simpa using hg), hI'⟩
+  | succ n ih =>
+    intro t s hI hR hgo hg
+    obtain ⟨s₁, tr, hx, hc, hI₁⟩ := hstep t s hI (by simpa using hR 0 (by omega))
+    obtain ⟨s', tr', hx', hI'⟩ := ih (t + 1) s₁ hI₁
+      (fun i hi => by have := hR (i + 1) (by omega); rwa [show t + (i + 1) = t + 1 + i by omega] at this)
+      (fun i hi => by have := hgo (i + 1) (by omega); rwa [show t + (i + 1) = t + 1 + i by omega] at this)
+      (by rwa [show t + (n + 1) = t + 1 + n by omega] at hg)
+    exact ⟨s', _, Exec.loopNext hx (by rw [hc]; simpa using hgo 0 (by omega)) hx',
+      by rwa [show t + (n + 1) + 1 = t + 1 + n + 1 by omega]⟩
 
 end rind.x86_64.asm

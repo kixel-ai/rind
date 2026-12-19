@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.VpaesScheduleLayout
 public import RindIsa.X86_64.Vpaes
 public import Rind.X86_64.Ssse3Exec
 import VerifiedGarbage.Proof.Gcm.X86_64.Rev
@@ -21,10 +22,6 @@ theorem move_eq (a b : BitVec 128) : XBinOp.eval .movdqa a b = b := by rw [XBinO
 theorem xor_eq (a b : BitVec 128) : XBinOp.eval .pxor a b = a ^^^ b := by rw [XBinOp.eval]
 theorem and_eq (a b : BitVec 128) : XBinOp.eval .pand a b = a &&& b := by rw [XBinOp.eval]
 theorem andn_eq (a b : BitVec 128) : XBinOp.eval .pandn a b = ~~~a &&& b := by rw [XBinOp.eval]
-
-/-- One aligned row in the static checked against the object. -/
-def row (i : Nat) : BitVec 128 :=
-  consts.getD (2 * i + 1) 0 ++ consts.getD (2 * i) 0
 
 /-- All 52 rows of VPAES_CONSTS are aligned and readable. -/
 def Constants (s : State) : Prop :=
@@ -89,10 +86,6 @@ theorem smear_spec (s : State) (ha : qword (s.vg.xmm .xmm6) 0 = 0) :
   congr 2
   funext r
   cases r <;> rfl
-
-/-- Sixteen simultaneous lookups, indexed by the low nibble of each byte. -/
-def lookup (table v : BitVec 128) : BitVec 128 :=
-  ofBytes fun i => byte table ((byte v i).extractLsb' 0 4).toNat
 
 theorem lookup_eq (table v : BitVec 128) :
     XBinOp.eval .pshufb table (v &&& row 2) = lookup table v := by

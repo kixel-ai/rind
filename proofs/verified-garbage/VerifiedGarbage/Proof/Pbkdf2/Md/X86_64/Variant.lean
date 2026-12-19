@@ -11,7 +11,7 @@ import VerifiedGarbage.Proof.Framework.RelCTAssoc
 public import VerifiedGarbage.Proof.Pbkdf2.Contract
 import VerifiedGarbage.Proof.Pbkdf2.Md.X86_64.AnyKeyEntry
 import VerifiedGarbage.Proof.Framework.X86_64.Registration
-import VerifiedGarbage.Proof.Framework.X86_64.StackScratchWipe
+import VerifiedGarbage.Proof.Framework.X86_64.StackScratch
 import VerifiedGarbage.Proof.Hmac.AnyKey
 public import VerifiedGarbage.Proof.Sha512.X86_64.Variant
 public import VerifiedGarbage.Proof.Sha256.X86_64.Stream.Md
@@ -432,12 +432,12 @@ theorem hk2_ok (hH : HashOK H) {s : State} (h : KE (H := H) s₀ s) (hdi : s.gpr
 
 /-- `update`'s arguments: the key. -/
 theorem hk3_ok (hH : HashOK H) {s : State} (h : KE (H := H) s₀ s) (hr : hH.SH.Repr s.mem (A s₀ H.stWO) []) :
-    WP isa (.block (VG.Impl.Pbkdf2.Md.X86_64.scr .rdi H.stWO ++ ([.mov32 .rsi (.imm 0), .mov .rdx (.reg .rbx),
+    WP isa (.block (VG.Impl.Pbkdf2.Md.X86_64.scr .rdi H.stWO ++ ([.alu32 .xor .rsi (.reg .rsi), .mov .rdx (.reg .rbx),
       .mov .rcx (.reg .rbp), .mov .r8 (.reg .r15)] : List Instr))) s fun t => KE (H := H) s₀ t ∧
       VG.Proof.Pbkdf2.Md.X86_64.Calls.UpdArgs hH.stream t (A s₀ H.stWO) (key s₀) (scr s₀) (kln s₀) ∧
       t.gpr .rsi = BitVec.ofNat 64 0 ∧ hH.SH.Repr t.mem (A s₀ H.stWO) [] := by
   have hWb : hH.stream.Wb = H.P.so + 48 := rfl
-  refine scr_ok h.kr.r15 (by exact hz.o_stWO_lt_p31) fun s₃ u₃ => wp_mov32i fun s₄ u₄ _ _ => wp_mov fun s₅ u₅ _ _ =>
+  refine scr_ok h.kr.r15 (by exact hz.o_stWO_lt_p31) fun s₃ u₃ => wp_zero32 fun s₄ u₄ => wp_mov fun s₅ u₅ _ _ =>
     wp_mov fun s₆ u₆ _ _ => wp_mov fun s₇ u₇ _ _ => WP.block_nil ?_
   have k₇ := ((((h.upd u₃ (by decide)).upd u₄ (by decide)).upd u₅ (by decide)).upd u₆ (by decide)).upd u₇
     (by decide)
@@ -1016,7 +1016,7 @@ end
 /-- `VG.Spec.Hmac.initAnyKeyContract` with its working space (`W` words) as
 an argument (as `Proof.Hmac.initScratchContract` is `initContract`'s), and
 calls two deep below its own: the contract that the function allocating the
-working space follows from (`Verified.stackScratchWiped`). -/
+working space follows from (`Verified.stackScratch`). -/
 def anyScratchContract (S : StreamingHash) (W : Nat) : Contract isa :=
   (Proof.Hmac.initScratchSig S W).contract X86_64.abi
     (post := fun inner outer key keyLen _scratch => Spec.Hmac.initPost S X86_64.abi.ptrBits inner outer key keyLen)
@@ -1325,8 +1325,8 @@ instance's `scratch`). -/
 def anyWords (H : Hash) : Nat := H.W + H.S
 
 /-- The bytes of the frame in which HMAC's `init` for a key of any length
-keeps its working space, which it wipes before returning: a quadword
-standing for the return address, then the buffer (`anyWords` words). -/
+keeps its working space: a quadword standing for the return address, then
+the buffer (`anyWords` words). -/
 def anyFrame (H : Hash) : Nat := 8 + 8 * anyWords H
 
 /-- The words of working space HMAC's `init` for a key of at most a block
@@ -1345,11 +1345,11 @@ def initFrame (H : Hash) : Nat := 8 + 8 * initWords H
 /-- HMAC's `init` for a key of any length, `vg_hmac_<hash>_init`: for a key
 of at most a block, `H.hmacInit` (`init_scratch`'s code) in a frame holding
 the working space it uses; for a longer key (cold), `H.hmacInitAny`, in a
-frame holding its larger working space, which it wipes. -/
+frame holding its larger working space. -/
 def initCode (H : Hash) (I : Spec.Hmac.Instance) : Prog isa :=
   Impl.Pbkdf2.Md.X86_64.initEntry I.S.H.blockSize
     (Impl.StackScratch.X86_64.withStackScratch (initFrame H) .r8 H.hmacInit)
-    (Impl.StackScratch.X86_64.withStackScratchWiped (anyFrame H) .r8 (anyWords H) H.hmacInitAny)
+    (Impl.StackScratch.X86_64.withStackScratch (anyFrame H) .r8 H.hmacInitAny)
 
 /-- The bytes of the frame in which PBKDF2's `pbkdf2` keeps its working
 space, for its `_scratch` form: a quadword standing for the return address,
@@ -1397,7 +1397,7 @@ structure MdHash where
   /-- HMAC's `init` for a key of any length (`initEntry`): for a key of at
   most a block, `init_scratch` with its working space in a frame of its own;
   for a longer key, `hmacInitAny` with its working space in a frame of its
-  own, wiped before returning; and `finalize` with its working space in a
+  own; and `finalize` with its working space in a
   frame of its own (`hmacFin` is its `_scratch` form). -/
   hmacInitF : Verified X86_64.target (initCode H I) (I.initAnyKeyContract X86_64.abi (24 + anyFrame H))
   hmacInitFSp : (initCode H I).all (fun i => !isa.writesSp i) = true
@@ -1409,9 +1409,9 @@ structure MdHash where
   hmacShortFSp : (Impl.StackScratch.X86_64.withStackScratch (initFrame H) .r8 H.hmacInit).all
     (fun i => !isa.writesSp i) = true
   hmacAnyF : Verified X86_64.target
-    (Impl.StackScratch.X86_64.withStackScratchWiped (anyFrame H) .r8 (anyWords H) H.hmacInitAny)
+    (Impl.StackScratch.X86_64.withStackScratch (anyFrame H) .r8 H.hmacInitAny)
     (I.initAnyKeyContract X86_64.abi (24 + anyFrame H))
-  hmacAnyFSp : (Impl.StackScratch.X86_64.withStackScratchWiped (anyFrame H) .r8 (anyWords H)
+  hmacAnyFSp : (Impl.StackScratch.X86_64.withStackScratch (anyFrame H) .r8
     H.hmacInitAny).all (fun i => !isa.writesSp i) = true
   /-- HMAC's `init` for a key of any length with its working space as an
   argument (`anyWords` words), which the tables of `Hmac` hold
@@ -1513,10 +1513,9 @@ theorem hmacAnyG_of (A : Any.AnyOK (core H))
 
 omit hH C hSH in
 theorem hmacInitAnySp_of (A : Any.AnyOK (core H)) :
-    (Impl.StackScratch.X86_64.withStackScratchWiped (anyFrame H) .r8 (anyWords H)
+    (Impl.StackScratch.X86_64.withStackScratch (anyFrame H) .r8
       H.hmacInitAny).all (fun i => !isa.writesSp i) = true :=
-  X86_64.withStackScratch_spSafe (by decide)
-    (by simp only [Code.all, Any.hmacInitAny_sp A K, X86_64.wipe_spSafe, Bool.and_self])
+  X86_64.withStackScratch_spSafe (by decide) (Any.hmacInitAny_sp A K)
 
 theorem hmacInitAnyF_of (A : Any.AnyOK (core H))
     (hsI : ∃ s, (Proof.Hmac.initScratchContract I.S H.W X86_64.abi 16).pre s)
@@ -1524,14 +1523,13 @@ theorem hmacInitAnyF_of (A : Any.AnyOK (core H))
     (hR : Proof.Hmac.ReprLocal I.S)
     (hsat : ∃ s, (I.initAnyKeyContract X86_64.abi (24 + anyFrame H)).pre s) :
     Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackScratchWiped (anyFrame H) .r8 (anyWords H) H.hmacInitAny)
+      (Impl.StackScratch.X86_64.withStackScratch (anyFrame H) .r8 H.hmacInitAny)
       (I.initAnyKeyContract X86_64.abi (24 + anyFrame H)) :=
-  X86_64.Verified.stackScratchWiped (sig := Spec.Hmac.initSig I.S) (nm := "scratch") (e := .u64)
+  X86_64.Verified.stackScratch (sig := Spec.Hmac.initSig I.S) (nm := "scratch") (e := .u64)
     (n := anyWords H) (post := Spec.Hmac.initPost I.S X86_64.abi.ptrBits) (wa := true) (stack := 24)
-    (bytes := anyFrame H) (words := anyWords H) (hmacInitAny_of hH C K hSH A hsI hs)
+    (bytes := anyFrame H) (hmacInitAny_of hH C K hSH A hsI hs)
     (by exact (by decide : 4 < 6)) (by simp only [anyFrame, Elem.size]; omega_arith) (by simp only [anyFrame]; omega_arith)
     (Any.hmacInitAny_sp A K) (Any.hmacInitAny_xd A K)
-    (by simp only [Elem.size]; omega_arith)
     (Proof.Hmac.initPostOut_local I.S _ hR (by
       rw [← hSH, hH.hS]; have := hH.N_le; have := hH.B_le
       show H.P.N + H.P.B < 2 ^ 64; omega_arith)) hsat rfl

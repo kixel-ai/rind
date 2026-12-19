@@ -140,6 +140,7 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/audit",
+  "admin/audit-test",
   "admin/sources.toml",
   "admin/upstream-licenses.toml",
   "admin/import-*",
@@ -175,8 +176,21 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
-paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
-inputs = ["admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test"]
+# The offline Lean summary binds the proofs, the generators, and the Rust
+# sources and direct dependencies from which the full replay builds its
+# untracked translations, but not the proof shell, which the replay key covers.
+paths = [
+  "docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "rind-rustls/tests/allocations.rs",
+  "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
+  "Cargo.toml", "Cargo.lock", "flake.nix",
+]
+inputs = [
+  "admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test",
+  "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay.lean", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
+  "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh",
+  "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/dalek-closure",
+  "admin/vg-*", "admin/translation-cache.sh",
+]
 run = "sh/dispatch.sh task bench"
 
 [tests.quest]
@@ -229,6 +243,7 @@ inputs = [
   "admin/check-quote-test",
   "admin/check-quote.sh",
   "admin/lean_axioms.py",
+  "admin/lean_foundations.py",
   "admin/lean_source.py",
   "admin/external-kernels",
   "admin/external-kernels-test",
@@ -353,6 +368,7 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
+  "TESTING.md",
 ]
 run = "sh/dispatch.sh task site"
 
@@ -362,6 +378,16 @@ run = "sh/dispatch.sh task site"
 tier = "nightly"
 paths = ["rind/src/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
 run = "sh/dispatch.sh task cross"
+
+# Kani's bounded panic-freedom harnesses over the hostile-input parsers.
+# The dedicated daily workflow runs the uncached check. Pull requests compile
+# the harnesses in the same x86_64 Linux shell without running CBMC.
+[tests.kani]
+tier = "pr"
+os = ["linux"]
+paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "flake.nix", "flake.lock"]
+cache = false
+run = "sh/dispatch.sh task kani"
 
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
 [tests.wasm]

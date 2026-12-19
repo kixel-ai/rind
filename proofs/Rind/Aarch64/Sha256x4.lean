@@ -112,7 +112,7 @@ private theorem step_states (s : Work) (w : List (BitVec 32)) (i : Nat)
     simpa only [chunk, Nat.mul_zero, Nat.mul_one, Nat.zero_add, Nat.add_comm 4]
       using split_join q hq
   have hl (a e wk : BitVec 128) : (sha256_instr.hash a e wk).length = 8 := rfl
-  rw [join _ (hl _ _ _), hash_eq]
+  split <;> rw [join _ (hl _ _ _), hash_eq]
 
 private def Window (w : List (BitVec 32)) (s : Work) (i : Nat) : Prop :=
   ∀ d < 4, i + d < 16 → s.msg ((i+d) % 4) = chunk w (i+d)

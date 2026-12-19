@@ -5,6 +5,7 @@ public import VerifiedGarbage.Proof.Framework.Bitslice.Atoms
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AArch64.Simd
 import VerifiedGarbage.Proof.Framework.Omega
+import VerifiedGarbage.Proof.Framework.AArch64.VecPreserved
 
 /-!
 # AArch64: straight-line AdvSIMD code that permutes and XORs bytes, on whole vectors
@@ -356,7 +357,7 @@ theorem Ok.congr {s s' : State} (h : Ok c s) (hs : s' = { s with v := s'.v }) : 
 theorem run (hD : D.Sound R) {is : List Instr} {e e' : Env α} {s : State}
     (hok : Ok c s) (hrel : Rel R c x e s) (h : eval D c x is e = some e') :
     ∃ s', runBlock isa is s = some s' ∧
-      Post R c x e' s s' (fun r => (is.all fun i => vdstOf i != some r) = false) := by
+      Post R c x e' s s' (fun r => (is.all fun i => !vclobbers i r) = false) := by
   induction is generalizing e s with
   | nil =>
     cases h
@@ -368,8 +369,8 @@ theorem run (hD : D.Sound R) {is : List Instr} {e e' : Env α} {s : State}
     obtain ⟨s', hs', p⟩ := ih (hok.congr p₁.same) p₁.rel h₂
     refine ⟨s', by rw [runBlock_cons, hs₁, runStep_some]; exact hs', p.rel, ?_, fun r hr => ?_⟩
     · rw [p.same, p₁.same]
-    · simp only [List.all_cons, Bool.and_eq_false_iff, bne_eq_false_iff_eq, not_or] at hr
-      exact (p.other r hr.2).trans (p₁.other r hr.1)
+    · simp only [List.all_cons, Bool.and_eq_false_iff, Bool.not_eq_false', not_or] at hr
+      exact (p.other r hr.2).trans (p₁.other r fun h => hr.1 (vclobbers_of_vdstOf h))
 
 end
 
@@ -401,7 +402,7 @@ theorem linear_ok {k xb : Nat} {c : Cfg} {is : List Instr} {ins : List (VReg × 
     ∃ s', runBlock isa is s = some s' ∧
       (∀ r g, (r, g) ∈ outs → ∀ p < 128, (s'.v r).getLsbD p = xorBits W (g p)) ∧
       s' = { s with v := s'.v } ∧
-      (∀ r, (is.all fun i => vdstOf i != some r) = true → s'.v r = s.v r) := by
+      (∀ r, (is.all fun i => !vclobbers i r) = true → s'.v r = s.v r) := by
   obtain ⟨e', he, hpost⟩ := of_check _ _ hchk
   have hrel : Rel (LaneRel k (assign W (2 ^ k))) c (linExt xb) (linEnv ins cs) s := by
     refine ⟨fun r a h => ?_, fun r v h => ?_, fun j a hj h => ?_⟩

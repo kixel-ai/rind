@@ -29,14 +29,6 @@ open VG.Proof.Mont VG.Proof.Mont.AArch64
 open VG.Impl.Mont.AArch64.P521 (prime)
 open VG.Proof.Ed25519.AArch64 (Keeps)
 
-private theorem storesR_novec (rn : Reg) : ∀ (ts : List Reg) (o : Nat), ∀ i ∈ storesR rn ts o, vdstOf i = none
-  | [], _, _, h => absurd h (by simp [storesR])
-  | t :: ts, o, i, h => by
-    rw [storesR] at h
-    rcases List.mem_cons.mp h with rfl | h
-    · rfl
-    · exact storesR_novec rn ts (o + 8) i h
-
 private theorem code_novec (ra rb : Reg) (a b : Nat) (os : List Impl.Mont.AArch64.P521.Op) :
     ∀ i ∈ Impl.Mont.AArch64.P521.code ra rb a b os, vdstOf i = none := by
   intro i h

@@ -14,7 +14,7 @@ lane has 256 coefficients; each keeps `etaAccepted`'s first 256
 (`rind.spec.mldsa.rejBoundedLoop_take`).
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
@@ -935,13 +935,13 @@ theorem expand_s_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig
         intro idx hidx
         by_cases hlo : idx < L.val
         · obtain ⟨A, hA1, hA2⟩ := rejBoundedPoly_some _ _ _ _ (hr1.2 idx hlo)
-          rw [H, rind.spec.vgSha3.shake256_eq_vg, ← seedS] at hA1
+          rw [H, ← seedS] at hA1
           refine ⟨by rw [hQdef]; simp only [hA1]; rfl, fun k hk => ?_⟩
           rw [ite_eq_left hlo, hA2 k hk, hQdef]
           simp only [hA1]
           rfl
         · obtain ⟨A, hA1, hA2⟩ := rejBoundedPoly_some _ _ _ _ (hr2.2 (idx - L.val) (by omega))
-          rw [H, rind.spec.vgSha3.shake256_eq_vg, show idx - L.val + L.val = idx by omega, ← seedS] at hA1
+          rw [H, show idx - L.val + L.val = idx by omega, ← seedS] at hA1
           refine ⟨by rw [hQdef]; simp only [hA1]; rfl, fun k hk => ?_⟩
           rw [ite_eq_right hlo, hA2 k hk, hQdef]
           simp only [hA1]
@@ -1168,7 +1168,7 @@ theorem expandS_of_full (p : Params) (b : Bounds) (rho : List Byte)
     intro idx hidx
     have h256 := hf idx hidx
     unfold rejBoundedPoly
-    rw [H, rind.spec.vgSha3.shake256_eq_vg, rejBoundedLoop_eq _ _ [] (by simp), List.nil_append]
+    rw [H, rejBoundedLoop_eq _ _ [] (by simp), List.nil_append]
     simp only [seedS] at h256
     simp [h256]
   obtain ⟨s1, h1⟩ := mapM_isSome (fun r => rejBoundedPoly p.η b.rejBounded (rho ++ integerToBytes r 2))

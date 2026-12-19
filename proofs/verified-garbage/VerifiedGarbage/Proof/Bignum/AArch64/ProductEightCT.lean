@@ -46,7 +46,7 @@ theorem raw_ct {a b : Nat} (ha : a < 8) (hb : b < 8)
   refine RelCT.seq (two_piece _ pins_fast hS (setup_fast_ctx ha)) ?_
   apply RelCT.assoc
   exact RelCT.seq (two_piece _ (pins_setup a) hP (preparation_ctx (b := b) ha))
-    (RelCT.seq (rows_ct ha hb ha1 ha2 hb1 hb2 hH)
+    (RelCT.seq (rows_ct true ha hb ha1 ha2 hb1 hb2 hH)
       (two_piece _ (pins_final a b) hF (finishRaw_ctx ha)))
 
 theorem spill_ctx {o : Nat} (ho : o < 8) (L : Ws) (s : State) (h : RedcPreCtx L s) :

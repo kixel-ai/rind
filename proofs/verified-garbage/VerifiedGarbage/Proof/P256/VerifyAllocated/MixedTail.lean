@@ -68,6 +68,12 @@ theorem writes : ∀ w∈optimized.flatMap instrWrites,
     ∃ w'∈VG.Proof.P256.VerifyAllocated.work,w'.1≤w.1 ∧ w.1+w.2≤w'.1+w'.2 := by
   rw [optimized_lit]; exact cover_of_instrOk rightOk
 
+theorem link : ∀ i∈optimized,vclobbers i .v29 = false := by
+  have h : rightCode.lit.all (fun i => !vclobbers i .v29)=true := by decide +kernel
+  rw [optimized_lit]
+  intro i hi
+  simpa only [Bool.not_eq_true'] using List.all_eq_true.mp h i hi
+
 noncomputable def checked : CheckedObserved 8192 observe original optimized where
   nodes := nodes
   valid := valid
@@ -86,5 +92,6 @@ noncomputable def caseProof : VG.Proof.P256.VerifyAllocated.Case .mixedTail wher
   rightBound := rightBound
   clob := clob
   writes := writes
+  link := link
 
 end VG.Proof.P256.VerifyAllocated.MixedTail

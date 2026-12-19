@@ -70,10 +70,6 @@ inductive high.agreement.Algorithm where
   | ECDH_P521
 deriving DecidableEq
 
-/-- The X448 ladder lies outside the translated agreement proofs. -/
-opaque mid.x448.PrivateKey : Type
-opaque high.agreement.X448Curve : Type
-
 /-- A curve's key agreement functions, as `Rind.Aarch64.Dispatch` models them:
 nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve
 marker `K`'s own `Agree` functions, which the model calls directly. -/

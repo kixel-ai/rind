@@ -21,7 +21,7 @@ mask_offset(elf, section)
 text, = [s["Section"] for s in elf["Sections"] if s["Section"]["Name"]["Name"] == section]
 relas = {s["Section"]["Index"] for s in elf["Sections"] if s["Section"]["Info"] == text["Index"]}
 refs, = [r["Relocs"] for r in elf["Relocations"] if r["SectionIndex"] in relas]
-target = refs[1]["Relocation"]["Symbol"]
+target = refs[0]["Relocation"]["Symbol"]
 symbol = elf["Symbols"][target["Value"]]["Symbol"]
 # Start with a single mask even when LLVM emitted a larger pool.
 pool = elf["Sections"][symbol["Section"]["Value"]]["Section"]

@@ -1,7 +1,7 @@
 module
 
 public import VerifiedGarbage.Spec.Gcm.Bitsliced
-public import VerifiedGarbage.Spec.Gcm.Powers8
+public import VerifiedGarbage.Spec.Gcm.Prepared
 
 /-!
 # AES-GCM seal from contiguous plaintext
@@ -15,7 +15,8 @@ source in the entry memory, including when the call overwrites that memory.
 @[expose] public section
 namespace VG.Spec.Gcm
 
-/-- The prepared form extends the key context from 32 to 129 words. -/
+/-- The prepared form extends the key context from 32 words to its layout's
+(`Layout.words`, 129 on x86-64). -/
 def sealContiguousSig (ctxWords : Nat := 32) : Sig where
   params := [("ctx", .array false .u64 ctxWords), ("rounds", .int .usize true),
     ("nonce", .slice false .u8 "nonce_len"), ("aad", .slice false .u8 "aad_len"),
@@ -50,43 +51,27 @@ def sealContiguousApi : Api where
     round count may affect timing. Contract: `VG.Spec.Gcm.sealContiguousContract`."
   safety := sealApi.safety
 
-def sealContiguousPreparedContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  (sealContiguousSig 129).contract A
+def sealContiguousPreparedContract {M : ISA} (A : Abi M) (stack : Nat := 0)
+    (L : Layout := .wide) : Contract M :=
+  (sealContiguousSig L.words).contract A
     (pre := fun ctx rounds nonce nl aad al _src dst len tag =>
-      sealPreparedPre A.ptrBits ctx rounds nonce nl aad al dst len tag)
+      sealPreparedPre A.ptrBits L ctx rounds nonce nl aad al dst len tag)
     (post := sealContiguousPost A.ptrBits) (writeArgs := true) (stack := stack)
     (leak := some fun ctx rounds nonce nl aad al _src dst len tag =>
-      sealPreparedLeak A.ptrBits ctx rounds nonce nl aad al dst len tag)
+      sealPreparedLeak A.ptrBits L ctx rounds nonce nl aad al dst len tag)
 
-def sealContiguousPreparedApi : Api where
+def sealContiguousPreparedApi (L : Layout := .wide) : Api where
   module := "gcm"
   name := "vg_aes_gcm_seal_contiguous_prepared"
-  sig := sealContiguousSig 129
+  sig := sealContiguousSig L.words
   writeArgs := true
-  contracts := some fun A stack => sealContiguousPreparedContract A stack
-  summary := preparedSummary sealContiguousApi.name "sealContiguousPreparedContract"
+  contracts := some fun A stack => sealContiguousPreparedContract A stack L
+  summary := preparedSummary sealContiguousApi.name "sealContiguousPreparedContract" L
   safety := sealContiguousApi.safety ++ [preparedSafety]
 
 /-- The separate key-dependent buffers use the existing powers or bitsliced layout. -/
 def sealContiguousAuxSig (param : String × Param) : Sig where
   params := (sealContiguousSig 32).params ++ [param]
-
-def sealContiguousWithPowersContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  (sealContiguousAuxSig withPowersParam).contract A
-    (pre := fun ctx rounds nonce nl aad al _src dst len tag =>
-      sealWithPowersPre A.ptrBits ctx rounds nonce nl aad al dst len tag)
-    (post := fun ctx rounds nonce nl aad al src dst len tag _pw =>
-      sealContiguousPost A.ptrBits ctx rounds nonce nl aad al src dst len tag)
-    (writeArgs := true) (stack := stack)
-
-def sealContiguousWithPowersApi : Api where
-  module := "gcm"
-  name := "vg_aes_gcm_seal_contiguous_with_powers"
-  sig := sealContiguousAuxSig withPowersParam
-  writeArgs := true
-  contracts := some fun A stack => sealContiguousWithPowersContract A stack
-  summary := withPowersSummary sealContiguousApi.name "sealContiguousWithPowersContract"
-  safety := sealContiguousApi.safety ++ [withPowersSafety]
 
 def sealContiguousBitslicedContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
   (sealContiguousAuxSig bitslicedParam).contract A

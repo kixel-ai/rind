@@ -86,6 +86,7 @@ def FieldTmpl.prog (T : FieldTmpl) (M : Mod) (ops : List FOp) : Prog isa := prog
 /-- The templates are the erased code of the operations modulo `M`, for any
 slots. -/
 structure FieldTmpl.Ok (T : FieldTmpl) (M : Mod) : Prop where
+  fn : M.fn = none := by rfl
   mul : ∀ o a b, a ≠ b → KList.map Instr.erase (Impl.Mont.X86_64.mul M o a b) = T.mul
   sqr : ∀ o a, KList.map Instr.erase (Impl.Mont.X86_64.mul M o a a) = T.sqr
   add : ∀ o a b, a ≠ b → KList.map Instr.erase (Impl.Mont.X86_64.add M o a b) = T.add
@@ -114,9 +115,14 @@ theorem progs_erase : ∀ ps : List (Prog isa), Code.erase (progs ps) = progs (p
 
 variable {T : FieldTmpl} {M : Mod}
 
+private theorem opProg_eq (h : M.fn = none) (op : FOp) :
+    Impl.Weierstrass.X86_64.opProg M op = (opCall? M op).getD (.block (opCode M op)) := by
+  cases op <;> simp [Impl.Weierstrass.X86_64.opProg, fnCall?, h]
+
 theorem FieldTmpl.Ok.opProg (hT : T.Ok M) (op : FOp) :
     Code.erase (Impl.Weierstrass.X86_64.opProg M op) = T.op M op := by
-  unfold Impl.Weierstrass.X86_64.opProg FieldTmpl.op
+  rw [opProg_eq hT.fn]
+  unfold FieldTmpl.op
   cases hc : opCall? M op with
   | some p =>
     simp only [Option.getD_some]
@@ -192,11 +198,12 @@ theorem FieldTmpl.Ok.constantTime (hT : T.Ok M) {Pre : State → Prop} {Pub : St
   VG.Taint.constantTime_mapBlocks taint_eraseInv τ hτ hpub (hT.fprogB_inline ops) h
 
 /-- `ForwardField.programB` is `fprogB` but for four-word moduli. -/
-theorem programB_eq (hn : M.n ≠ 4) (ops : List FOp) :
+theorem programB_eq (hf : M.fn = none) (hn : M.n ≠ 4) (ops : List FOp) :
     ForwardField.programB M ops = Impl.Weierstrass.X86_64.fprogB M ops := by
-  unfold ForwardField.programB Impl.Weierstrass.X86_64.fprogB Impl.Weierstrass.X86_64.opProg
+  unfold ForwardField.programB Impl.Weierstrass.X86_64.fprogB
   rw [ite_eq_right_of_eq_false _ _ (eq_false fun h => hn h.2)]
   refine congrArg progs (List.map_congr_left fun op _ => ?_)
+  rw [opProg_eq hf]
   cases op <;> simp only [ForwardField.code, hn, and_false, ite_false]
 
 /-- `FieldTmpl.Ok.constantTime`, for `ForwardField.programB`. -/
@@ -206,7 +213,7 @@ theorem FieldTmpl.Ok.constantTimeB (hT : T.Ok M) (hn : M.n ≠ 4) {Pre : State �
     (ops : List FOp) {hc : VG.Taint.Hint X86_64.Taint.T}
     (h : (taint.check τ (T.prog M ops).inline hc).isSome = true) :
     ConstantTime isa Pre Pub (ForwardField.programB M ops).inline := by
-  rw [programB_eq hn]; exact hT.constantTime τ hτ hpub ops h
+  rw [programB_eq hT.fn hn]; exact hT.constantTime τ hτ hpub ops h
 
 /-! ## Four-word moduli without BMI2 and ADX
 
@@ -241,11 +248,11 @@ theorem FieldTmpl.Ok.programB4 (hT : T.Ok M) (hn : M.n = 4) (hx : M.adx = false)
       exact congrArg _ (hT.add o a b h)
   | mul o a b =>
     have e : Code.erase ((opCall? M (.mul o a b)).getD (.block (ForwardField.code M (.mul o a b)))) =
-        Code.erase (Impl.Weierstrass.X86_64.opProg M (.mul o a b)) := rfl
+        Code.erase (Impl.Weierstrass.X86_64.opProg M (.mul o a b)) := by rw [opProg_eq hT.fn]; rfl
     rw [e, hT.opProg]; rfl
   | sub o a b =>
     have e : Code.erase ((opCall? M (.sub o a b)).getD (.block (ForwardField.code M (.sub o a b)))) =
-        Code.erase (Impl.Weierstrass.X86_64.opProg M (.sub o a b)) := rfl
+        Code.erase (Impl.Weierstrass.X86_64.opProg M (.sub o a b)) := by rw [opProg_eq hT.fn]; rfl
     rw [e, hT.opProg]; rfl
 
 /-- `FieldTmpl.Ok.constantTime`, for `ForwardField.programB` of a four-word

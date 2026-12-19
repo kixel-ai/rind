@@ -16,9 +16,10 @@ functions, as these functions call them, are a `Stream` (`Hash.stream`).
 
 * HMAC's `init(inner = x0, outer = x1, key = x2, key_len = x3, scratch = x4)`
   sets each state's hash value with the streaming `init`, writes
-  `K₀ ⊕ ipad` into the inner state's buffer (`ipad` a 32-bit word at a time,
+  `K₀ ⊕ ipad` into the inner state's buffer (`ipad` a word at a time,
   then the key's bytes XORed in) and `K₀ ⊕ opad` into the outer one's (from
-  the inner one, a word at a time, XORed with `ipad ⊕ opad`), and compresses
+  the inner one, a word at a time, XORed with `ipad ⊕ opad`), by a function of
+  its own (`initKeys`), and compresses
   each buffer into its state's hash value: each state then represents its
   block, as after `update` with it.
 * Its `finalize(inner = x0, outer = x1, count = x2, out = x3, scratch = x4)`
@@ -54,7 +55,8 @@ namespace VG.Impl.Pbkdf2.Md.AArch64
 
 open VG.AArch64
 open VG.Impl.MdStream.AArch64 (mov compressAt)
-open VG.Impl.Pbkdf2.AArch64 (Params cp32)
+open VG.Impl.Sha3.AArch64 (callAs)
+open VG.Impl.Pbkdf2.AArch64 (Params copyW copyB)
 
 /-! ## The streaming functions, as we call them -/
 
@@ -155,30 +157,6 @@ digest of the hash value. -/
 def stream : Stream :=
   ⟨H.P.B, H.S, H.D, H.P.N, (H.P.so + 48) / 8, H.initN, H.initC, H.updN, H.updC, H.finN, H.finC⟩
 
-/-- `n` 32-bit words from `[src + so]` to `[dst + d]`. -/
-def copy32 (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) : List Instr :=
-  (List.range n).flatMap (cp32 src dst so d)
-
-/-- 16-byte word `k` from `[src + o₁]` to `[dst + o₂]`, through `x9` and
-`x10`: a pair (`ldp`, `stp`) where the offset allows one, two 64-bit words
-otherwise. -/
-def cp128 (src dst : Reg) (o₁ o₂ k : Nat) : List Instr :=
-  (if o₁ + 16 * k ≤ 496 then ([.ldp .x9 .x10 src (o₁ + 16 * k)] : List Instr)
-    else [.ldr .x .x9 src (o₁ + 16 * k), .ldr .x .x10 src (o₁ + 16 * k + 8)]) ++
-  (if o₂ + 16 * k ≤ 496 then ([.stp .x9 .x10 dst (o₂ + 16 * k)] : List Instr)
-    else [.str .x .x9 dst (o₂ + 16 * k), .str .x .x10 dst (o₂ + 16 * k + 8)])
-
-/-- `n` bytes (a multiple of 4) from `[src + so]` to `[dst + d]`: when both
-offsets are multiples of 8 and `wide`, 16 at a time (`cp128`), then 8 and
-4; otherwise 32-bit words. A compression function's 16-byte load of a word
-`stp` wrote then reads a single store. -/
-def copyW (wide : Bool) (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) : List Instr :=
-  if wide ∧ so % 8 = 0 ∧ d % 8 = 0 then
-    (List.range (n / 16)).flatMap (cp128 src dst so d) ++
-      ((if n % 16 ≥ 8 then [.ldr .x .x9 src (so + 16 * (n / 16)), .str .x .x9 dst (d + 16 * (n / 16))] else []) ++
-      (if n % 8 = 4 then cp32 src dst (so + (n - 4)) (d + (n - 4)) 0 else []) : List Instr)
-  else copy32 src so dst d (n / 4)
-
 /-! ## HMAC's `init`
 
 Registers: `x19` = `inner`, `x20` and `x23` = `scratch` (for the compression
@@ -193,11 +171,18 @@ ours. -/
 def initPrologue : List Instr :=
   H.stream.save ++ [mov .x19 .x0, mov .x20 .x4, mov .x21 .x1, mov .x22 .x2, mov .x23 .x4, mov .x24 .x3]
 
+/-- `w` in each of the four 16-bit parts of `d`. -/
+def rep16 (d : Reg) (w : BitVec 16) : List Instr :=
+  [.movz .x d w 0, .movk .x d w 1, .movk .x d w 2, .movk .x d w 3]
+
+/-- `x14` over the inner buffer: 64-bit words where its offset allows them, 32-bit ones otherwise. -/
+def ipadStores : List Instr :=
+  if H.P.N % 8 = 0 then (List.range (H.P.B / 8)).map (fun k => .str .x .x14 .x19 (H.P.N + 8 * k))
+  else (List.range (H.P.B / 4)).map (fun k => .str .w .x14 .x19 (H.P.N + 4 * k))
+
 /-- `ipad` into every byte of the inner buffer, a word at a time (`x14` =
-`ipad` in every byte of its low word); then the byte index for the key. -/
-def ipadFill : List Instr :=
-  ([.movz .w .x14 0x3636 0, .movk .w .x14 0x3636 1] : List Instr) ++
-    (List.range (H.P.B / 4)).map (fun k => .str .w .x14 .x19 (H.P.N + 4 * k)) ++ ([.movz .x .x10 0 0] : List Instr)
+`ipad` in every byte); then the byte index for the key. -/
+def ipadFill : List Instr := rep16 .x14 0x3636 ++ H.ipadStores ++ ([.movz .x .x10 0 0] : List Instr)
 
 /-- The key bytes, XORed with `ipad`, over the first `key_len` bytes of the
 inner buffer. -/
@@ -211,15 +196,26 @@ XORed with `ipad ⊕ opad` (`x15`). -/
 def opadW (k : Nat) : List Instr :=
   [.ldr .w .x9 .x19 (H.P.N + 4 * k), .logic .eor .x .x9 .x9 .x15, .str .w .x9 .x21 (H.P.N + 4 * k)]
 
+/-- 64-bit word `k` of the outer buffer. -/
+def opadX (k : Nat) : List Instr :=
+  [.ldr .x .x9 .x19 (H.P.N + 8 * k), .logic .eor .x .x9 .x9 .x15, .str .x .x9 .x21 (H.P.N + 8 * k)]
+
+/-- The words of the outer buffer, 64 bits each where the buffers' offset allows it. -/
+def opadWords : List Instr :=
+  if H.P.N % 8 = 0 then (List.range (H.P.B / 8)).flatMap H.opadX else (List.range (H.P.B / 4)).flatMap H.opadW
+
 /-- The outer buffer, and the inner block's address for the compression
 function. -/
 def opadFill : List Instr :=
-  ([.movz .w .x15 0x6a6a 0, .movk .w .x15 0x6a6a 1] : List Instr) ++ (List.range (H.P.B / 4)).flatMap H.opadW ++
-    ([.addImm .x .x1 .x19 H.P.N] : List Instr)
+  rep16 .x15 0x6a6a ++ H.opadWords ++ ([.addImm .x .x1 .x19 H.P.N] : List Instr)
 
 /-- Both padded keys into the buffers: the part of `init` between its calls. -/
 def initKeys : Prog isa :=
   .seq (.block H.ipadFill) (.seq (.ite (.zero .x .x24) (.block []) H.keyLoop) (.block H.opadFill))
+
+/-- The name of `initKeys`, a function of its own: its code depends only on the sizes of the hash
+value and of the block, so every `init` with the same ones calls the same. -/
+def keysN : String := s!"vg_hmac_keys_{H.P.N}_{H.P.B}"
 
 /-- The outer state's hash value and block, for the compression function. -/
 def initOuter : List Instr := [mov .x19 .x21, .addImm .x .x1 .x21 H.P.N]
@@ -228,7 +224,7 @@ def hmacInit : Prog isa :=
   .seq (.block H.initPrologue)
   (.seq (H.stream.callInit .x19)
   (.seq (H.stream.callInit .x21)
-  (.seq H.initKeys
+  (.seq (.call H.keysN H.initKeys)
   (.seq (compressAt H.compN H.compC)
   (.seq (.block H.initOuter)
   (.seq (compressAt H.compN H.compC)
@@ -297,7 +293,7 @@ def hmacFin : Prog isa :=
 PBKDF2's iteration over any Merkle–Damgård hash function
 (`Impl/Pbkdf2/AArch64.lean`), calling the compression function directly. -/
 
-def iterate : Prog isa := Impl.Pbkdf2.AArch64.iterate H.P H.D H.compN H.compC
+def iterate (via : Bool := false) (o : Nat := 0) : Prog isa := Impl.Pbkdf2.AArch64.iterate H.P H.D H.compN H.compC via o
 
 /-! ## `pbkdf2`
 
@@ -310,6 +306,9 @@ the salt is absorbed: `x19` = `password`, `x20` = `password_len`, `x21` =
 `salt`, `x22` = `salt_len`; then `x19` = `i`, `x20` = `salt_len`, `x21` =
 the bytes of output left, `x22` = where they go. `x23` = `scratch`, and
 `x24` is the byte index. -/
+
+/-- The functions `pbkdf2` calls by their addresses, if `via`, at `sp + o`, …. -/
+def addrs : List String := [H.updN, H.finN, H.hmacInitN, H.hmacFinN, H.compN]
 
 /-- Where our caller's registers are saved. -/
 def sv : Nat := 8 * H.W
@@ -360,13 +359,13 @@ def hkFin : List Instr := [.addImm .x .x0 .x23 H.stWO, mov .x1 .x20, .addImm .x 
 def hkKey : List Instr := [.addImm .x .x2 .x23 H.hkO, .movz .x .x3 (BitVec.ofNat 16 H.D) 0]
 
 /-- A password longer than a block: its digest, into `scratch`, is the key. -/
-def hashKey : Prog isa :=
+def hashKey (via : Bool := false) (o : Nat := 0) : Prog isa :=
   .seq (.block H.hkInit)
   (.seq (.call H.initN H.initC)
   (.seq (.block H.hkUpd)
-  (.seq (.call H.updN H.updC)
+  (.seq (callAs via o H.updN H.updC)
   (.seq (.block H.hkFin)
-  (.seq (.call H.finN H.finC)
+  (.seq (callAs via (o + 8) H.finN H.finC)
     (.block H.hkKey))))))
 
 /-- The password as the key. -/
@@ -381,10 +380,10 @@ def keySub : List Instr := [.subImm .x .x9 .x20 H.P.B]
 /-- The key (at `x2`, `x3` bytes): the password if it is at most a block
 (`password_len >> log₂ B = 0`, or `password_len = B`), otherwise its
 digest. -/
-def key : Prog isa :=
+def key (via : Bool := false) (o : Nat := 0) : Prog isa :=
   .seq (.block H.keyShr)
     (.ite (.zero .x .x9) (.block short)
-      (.seq (.block H.keySub) (.ite (.zero .x .x9) (.block short) H.hashKey)))
+      (.seq (.block H.keySub) (.ite (.zero .x .x9) (.block short) (H.hashKey via o))))
 
 /-- HMAC's `init`'s arguments: its two states, the key (already in `x2` and
 `x3`) and `scratch`. -/
@@ -392,16 +391,16 @@ def initArgs : List Instr := [.addImm .x .x0 .x23 H.st0O, .addImm .x .x1 .x23 H.
 
 /-- The inner state copied, and `update`'s arguments: the copy and the salt. -/
 def saltArgs : List Instr :=
-  copy32 .x23 H.st0O .x23 H.stSO (H.S / 4) ++
+  copyB .x23 H.st0O .x23 H.stSO H.S ++
     ([.addImm .x .x0 .x23 H.stSO, .movz .x .x1 (BitVec.ofNat 16 H.P.B) 0, mov .x2 .x21, mov .x3 .x22,
       mov .x4 .x23] : List Instr)
 
 /-- HMAC's states for the key, then the inner one after the salt. -/
-def setup : Prog isa :=
+def setup (via : Bool := false) (o : Nat := 0) : Prog isa :=
   .seq (.block H.initArgs)
-  (.seq (.call H.hmacInitN H.hmacInit)
+  (.seq (callAs via (o + 16) H.hmacInitN H.hmacInit)
   (.seq (.block H.saltArgs)
-    (.call H.updN H.updC)))
+    (callAs via o H.updN H.updC)))
 
 /-- The registers of the loop over the blocks of the output. -/
 def loopRegs : List Instr :=
@@ -417,7 +416,7 @@ def outLoop : Prog isa :=
 /-- The salted inner state copied to the working state, `INT (i)`, and `update`'s
 arguments: the working state and `INT (i)`. -/
 def intArgs : List Instr :=
-  copy32 .x23 H.stSO .x23 H.stWO (H.S / 4) ++
+  copyB .x23 H.stSO .x23 H.stWO H.S ++
     ([.rev32 .x9 .x19, .str .w .x9 .x23 H.intO, .addImm .x .x0 .x23 H.stWO, .addImm .x .x1 .x20 H.P.B,
       .addImm .x .x2 .x23 H.intO, .movz .x .x3 4 0, mov .x4 .x23] : List Instr)
 
@@ -430,7 +429,7 @@ def finArgs : List Instr :=
 /-- `U` copied to `T`, and `iterate`'s arguments: the key's states, `U`, `c - 1` and
 `T`. -/
 def iterArgs : List Instr :=
-  copy32 .x23 H.uO .x23 H.tO (H.D / 4) ++
+  copyB .x23 H.uO .x23 H.tO H.D ++
     ([.addImm .x .x0 .x23 H.st0O, .addImm .x .x1 .x23 H.uO, .ldr .x .x2 .x23 H.cO, .addImm .x .x3 .x23 H.tO,
       mov .x4 .x23] : List Instr)
 
@@ -445,13 +444,13 @@ def outLen : Prog isa :=
 def advance : List Instr := [.add .x .x22 .x22 .x24, .addImm .x .x19 .x19 1, .sub .x .x21 .x21 .x24]
 
 /-- One block of the output. -/
-def block : Prog isa :=
+def block (via : Bool := false) (o : Nat := 0) (it : String := H.iterN) : Prog isa :=
   .seq (.block H.intArgs)
-  (.seq (.call H.updN H.updC)
+  (.seq (callAs via o H.updN H.updC)
   (.seq (.block H.finArgs)
-  (.seq (.call H.hmacFinN H.hmacFin)
+  (.seq (callAs via (o + 24) H.hmacFinN H.hmacFin)
   (.seq (.block H.iterArgs)
-  (.seq (.call H.iterN H.iterate)
+  (.seq (.call it (H.iterate via (o + 32)))
   (.seq H.outLen
   (.seq H.outLoop
     (.block advance))))))))
@@ -459,12 +458,15 @@ def block : Prog isa :=
 /-- Restoring our caller's registers and our return address. -/
 def exit : List Instr := H.hh.restore
 
-def pbkdf2 : Prog isa :=
+/-- `pbkdf2`. If `via`, the functions each implementation of the hash function
+has its own of (`addrs`) are called by their addresses at `sp + o`, and so is the
+compression function by `iterate`, here named `it`. -/
+def pbkdf2 (via : Bool := false) (o : Nat := 0) (it : String := H.iterN) : Prog isa :=
   .seq (.block H.entry)
-  (.seq H.key
-  (.seq H.setup
+  (.seq (H.key via o)
+  (.seq (H.setup via o)
   (.seq (.block H.loopRegs)
-  (.seq (.ite (.zero .x .x21) (.block []) (.loop H.block (.nonzero .x .x21)))
+  (.seq (.ite (.zero .x .x21) (.block []) (.loop (H.block via o it) (.nonzero .x .x21)))
     (.block H.exit)))))
 
 end Hash

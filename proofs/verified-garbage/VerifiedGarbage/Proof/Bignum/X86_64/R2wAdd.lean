@@ -142,8 +142,8 @@ theorem addBack_ok' {s : State} {B : Addr} {Z w em et : Nat} (hs : Scr s B Z)
   have t₁10 : t₁.gpr .r10 = off B em := (k₁.gpr (by decide)).trans h10
   have t₁8 : t₁.gpr .r8 = off B et := (k₁.gpr (by decide)).trans h8
   have t₁12 : t₁.gpr .r12 = BitVec.ofNat 64 w := (k₁.gpr (by decide)).trans h12
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = t₁.mem → Keep [.r14] t₁ t → t.cf = t₁.cf →
-      AbInv t₁ B Z em et N 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = t₁.mem → Keep [.r14] t₁ t →
+      AbInv t₁ B Z em et N 0 t := fun t h14 hm k =>
     ⟨hs.congr (k.2.2.trans k₁.2.2), k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp₁, by cases N <;> simp [wv]⟩⟩
   refine WP.seq (WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_arith) hw' (AbInv t₁ B Z em et N) h0

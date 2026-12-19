@@ -23,4 +23,3 @@ Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mi
 ## Related
 
 - [Cache per-module kernel-replay verdicts via main-only actions/cache](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) - provides the single unified per-module replay cache covering unchanged VG modules
-- [Simplify x86_64 and aarch64 runtime CPU dispatch to clean monotonic tiers](/quest/m1/simplify-cpu-dispatch.md) - coordinates which VG tiers remain

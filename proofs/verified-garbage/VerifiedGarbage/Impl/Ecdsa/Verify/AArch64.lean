@@ -116,7 +116,7 @@ def sum : Prog isa :=
 
 /-- `x19`–`x25` restored, and the flag's low bit to `x0`. -/
 def finish : List Instr :=
-  [ld .x3 (c.sl FLAG)] ++ Impl.Ecdsa.AArch64.Cfg.saved.map (fun (r, d) => ld r d) ++
+  [ld .x3 (c.sl FLAG)] ++ Impl.Ecdsa.AArch64.Cfg.restores ++
   ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr)
 
 /-- `x = X Z⁻¹`, with `Z⁻¹ R` in `ACC`, out of Montgomery form, `x R mod n`
@@ -131,11 +131,11 @@ def final : Prog isa :=
 /-- `[u]G + [v]Q`, into `R`: `[u]G` by the comb from the table of the bits of
 `u`, `[v]Q` by ECDH's window method. `u` is public (from the digest and
 the signature), so the comb reads its entries directly, without the table
-scan of signing. -/
+scan of signing. The complete additions' function, if the curve has one, reads `b` where
+`preparePadd` copies it. -/
 def pointsWithWindow (window : Prog isa) : Prog isa :=
-  .seq (bits (c.sl U) (bitsAt c.n 0) (8 * c.n)) <| .seq (TCombCfg.comb c.combCfg true) <|
-  .seq (.block (save c)) <|
-  .seq c.preparePadd <| .seq (c.winPrep (c.sl V)) <|
+  .seq (bits (c.sl U) (bitsAt c.n 0) (8 * c.n)) <| .seq c.preparePadd <|
+  .seq (TCombCfg.comb c.combCfg true c.padd) <| .seq (.block (save c)) <| .seq (c.winPrep (c.sl V)) <|
     .seq window (sum c)
 
 /-- The default window implementation. -/
@@ -165,17 +165,15 @@ def projectiveMatch : List Instr :=
 def projectiveChecks : List Instr :=
   projectiveMatch c ++ c.andFlag ++ c.checkNonzero (c.sl RZ) ++ finish c
 
-/-- Convert `r` to Montgomery form, sharing the eight-word product. -/
-def projectiveConvert : Prog isa :=
-  if c.n = 8 then c.mulPP (c.sl XM) (c.sl K) (c.sl XM)
-  else .block (mul c.MP' (c.sl XM) (c.sl K) (c.sl XM))
+/-- Convert `r` to Montgomery form, by a call of the field's product, if it has one. -/
+def projectiveConvert : Prog isa := c.mulPPC (c.sl XM) (c.sl K) (c.sl XM)
 
 /-- ECDSA's final check using projective coordinates. The caller establishes
 `n < p ≤ 2n`, so `r` and `r+n` exhaust the possible affine coordinates. -/
 def projectiveFinal : Prog isa :=
   .seq (.seq (.block (projectivePrepare c))
     (.seq (projectiveConvert c)
-      (fprogB c.MP' (projectiveOps c.sl)))) (.block (projectiveChecks c))
+      (fprogB c.MP' (projectiveOps c.sl) true))) (.block (projectiveChecks c))
 
 /-- A curve with `n < p ≤ 2n` (every curve this verifier serves) compares
 projective coordinates directly, with no inversion; any other would convert

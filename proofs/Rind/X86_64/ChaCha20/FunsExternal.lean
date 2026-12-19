@@ -10,8 +10,8 @@ namespace rind.x86_64.chacha20
 /-! `Rind.X86_64.VgChaCha20Poly1305` restates the contracts of
 pyca/verified-garbage's AVX-512 IFMA seal and open wrappers.
 `Rind.X86_64.ChaCha20Poly1305` proves `OnePass` from the four SSE4.1 and
-AVX2 theorems in `Rind.X86_64.ChaCha20Poly1305Correct` and the trusted
-SysV wrapper binding `one_pass_abi`.
+AVX2 theorems in `Rind.X86_64.ChaCha20Poly1305Correct` through the
+shared SysV rule in `one_pass_abi`.
 When dispatch selects neither IFMA nor SSE4.1, the separate passes use the
 translated glue and Graviola's scalar Poly1305.
 `Rind.X86_64.ChaCha20Poly1305Separate` proves the glue from

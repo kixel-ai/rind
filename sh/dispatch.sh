@@ -116,20 +116,20 @@ module scope '^(admin/test-scope(\.toml)?$|rind-tests/)' \
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
+module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
     tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
 module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tools='python3' check
-module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
+module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
 # admin/prove's drop-glue proofs name every type zeroing.rs checks, and the
 # lifter's self-test.
 module drops '^(admin/drop-(glue(\.rs|-test)?|manifest)|rind/src/(zeroize_on_drop|high/signature/any)\.rs|rind-tests/tests/zeroing\.rs)$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|assembly-wrapper-bindings$|wrapper-abi/|drop-glue|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
@@ -613,6 +613,15 @@ step() {
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
+        check:kani)
+            # The Kani shell is x86_64-only. Pull requests compile every
+            # harness; the daily workflow runs the uncached model checking.
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "kani: skipped because the Nix shell requires x86_64 Linux" >&2
+            else
+                run sh/subshell.sh kani -- sh/kani.sh --compile-only
+            fi
+            ;;
         check:structure) run admin/structure ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
@@ -636,7 +645,10 @@ step() {
             ;;
         fix:license) run bash admin/scan-license fix ;;
         check:testing) run python3 admin/testing ;;
-        check:audit) run python3 admin/audit check ;;
+        check:audit)
+            run python3 admin/audit check
+            run python3 admin/audit-test
+            ;;
         fix:audit) run python3 admin/audit fix ;;
         check:ledger)
             run python3 admin/lean-modules
@@ -716,6 +728,7 @@ step() {
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
             run bash sh/test-subshell.sh
+            run bash sh/test-alert.sh
             ;;
         check:nix)
             files '*.nix'

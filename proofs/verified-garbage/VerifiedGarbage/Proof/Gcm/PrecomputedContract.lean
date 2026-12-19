@@ -33,25 +33,6 @@ def initPrecomputedContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract 
     (post := Proof.Gcm.initPrecomputedPost A.ptrBits)
     (writeArgs := true) (stack := stack)
 
-/-- `vg_aes_gcm_seal_precomputed(ctx: *const [u64; 128], rounds: usize, nonce: *const u8, nonce_len: usize, aad: *const u8, aad_len: usize, data: *mut u8, len: usize, tag: *mut [u8; 16])`:
-`sealSig` with the larger key context. -/
-def sealPrecomputedSig : Sig where
-  params := [("ctx", .array false .u64 128), ("rounds", .int .usize true),
-    ("nonce", .slice false .u8 "nonce_len"), ("aad", .slice false .u8 "aad_len"),
-    ("data", .slice true .u8 "len"), ("tag", .array true .u8 16)]
-
-/-- `rounds` is 10, 12 or 14, and the key context at `ctx` holds the powers
-of its hash subkey. -/
-def sealPrecomputedPre (pb : Nat) : Curry (Proof.Gcm.sealPrecomputedSig.words pb) (Mem → Prop) :=
-  fun ctx rounds _nonce _nonceLen _aad _aadLen _data _len _tag m =>
-    (rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14) ∧ PowersRepr m ctx
-
-/-- `sealPost`, with the larger key context. -/
-def sealPrecomputedContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  Proof.Gcm.sealPrecomputedSig.contract A (pre := Proof.Gcm.sealPrecomputedPre A.ptrBits)
-    (post := sealPost A.ptrBits)
-    (writeArgs := true) (stack := stack)
-
 /-- `vg_aes_gcm_open_precomputed(ctx: *const [u64; 128], rounds: usize, nonce: *const u8, nonce_len: usize, aad: *const u8, aad_len: usize, data: *mut u8, len: usize, tag: *const u8, tag_len: usize) -> u32`:
 `openSig` with the larger key context. -/
 def openPrecomputedSig : Sig where

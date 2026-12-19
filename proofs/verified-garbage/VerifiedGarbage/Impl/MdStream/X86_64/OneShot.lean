@@ -144,7 +144,7 @@ of bytes that narrower stores wrote cannot take them from those stores (it
 waits until they reach the cache). Only a message shorter than 8 bytes is
 copied a byte at a time (`bytesTail`). -/
 def copyTail : Prog isa :=
-  .seq (.block [.mov .r10 (.reg .r12), .alu .and .r10 (.imm (BitVec.ofNat 32 (P.B - 1))), .mov32 .r11 (.imm 0),
+  .seq (.block [.mov .r10 (.reg .r12), .alu .and .r10 (.imm (BitVec.ofNat 32 (P.B - 1))), .alu32 .xor .r11 (.reg .r11),
       .mov .r9 (.reg .r10), .shift .shr .r9 4])
   (.seq (.ite .e (.block []) (.loop (.block (copy16 P)) .ne))
   (.seq (.block [.mov .rax (.reg .r10), .alu .and .rax (.imm 15)])

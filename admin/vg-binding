@@ -17,9 +17,7 @@ SYM = re.compile(r"\{(vg_[A-Za-z0-9_]+)\}")
 # others covers them too.
 UNCOVERED = {
     "x86_64": {},
-    "aarch64": {
-        "vg_rsa_public_precompute": "rind's [aarch64 RSA proof](/quest/m1/rsa-aarch64-end-to-end.md) is pending",
-    },
+    "aarch64": {},
 }
 
 

@@ -17,6 +17,8 @@ pub(super) mod hkdf;
 pub(super) mod hmac;
 pub(super) mod hmac_drbg;
 pub(super) mod hpke;
+#[cfg(kani)]
+mod kani_harness;
 pub(super) mod kem;
 pub(super) mod oaep;
 pub(super) mod pbkdf2;

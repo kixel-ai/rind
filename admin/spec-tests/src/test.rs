@@ -7,25 +7,25 @@ fn panic_replies_require_a_registered_core_model() {
     assert!(!super::valid_reply("hmac", "panic"));
 }
 
-/// `prove.yml` runs each group, and no other: a group left out of its
-/// matrix would never run.
+/// Every group has a nightly job.
 #[test]
 fn workflow_runs_every_group() {
-    let path = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
-        .join("../../.github/workflows/prove.yml");
-    let workflow = std::fs::read_to_string(path).unwrap();
+    // Cargo and admin/x86-cpu both run tests from the package directory.
+    let workflow = std::fs::read_to_string("../../.github/workflows/prove.yml").unwrap();
     let line = workflow
         .lines()
         .find_map(|l| l.trim().strip_prefix("group: ["))
         .expect("prove.yml's spec-tests job has no `group: [...]` matrix axis");
-    let groups: Vec<_> = line.trim_end_matches(']').split(", ").collect();
+    let mut groups: Vec<_> = line.trim_end_matches(']').split(", ").collect();
+    assert!(workflow.contains("  model-check:\n"));
+    assert!(workflow.contains("admin/prove model-check"));
+    groups.push("models");
     assert_eq!(groups, super::GROUPS);
 }
 
 #[test]
 fn vector_loader_reads_compressed_and_plain_files() {
-    let vectors = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap())
-        .join("../../thirdparty/vectors");
+    let vectors = std::path::Path::new("../../thirdparty/vectors");
     for rel in [
         "wycheproof/testvectors_v1/ed25519_test.json",
         "../acvp/EDDSA-SigVer-1.0.json",

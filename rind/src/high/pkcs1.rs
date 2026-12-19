@@ -680,7 +680,7 @@ mod tests {
             };
 
             let mut correct = vec![0; di.encoded_len()];
-            di.encode(&mut asn1::Encoder::new(&mut correct)).unwrap();
+            di.encode(&mut correct, 0).unwrap();
 
             assert_eq!([digest_info, hash].concat(), correct, "{algorithm:?}");
         }
@@ -730,3 +730,6 @@ mod tests {
 
 #[cfg(test)]
 mod test;
+
+#[cfg(kani)]
+mod kani_harness;

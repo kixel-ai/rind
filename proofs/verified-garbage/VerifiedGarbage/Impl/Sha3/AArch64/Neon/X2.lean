@@ -3,6 +3,7 @@ module
 public import VerifiedGarbage.Impl.Sha3.AArch64.Neon.Pair
 public import VerifiedGarbage.Impl.Sha3.AArch64.Scalar.Core
 public import VerifiedGarbage.Impl.AArch64Schedule
+public import VerifiedGarbage.Impl.Sha3.AArch64.CallForm
 
 /-!
 # Keccak-f[1600] on two interleaved states
@@ -67,11 +68,12 @@ def code (sha3 : Bool) : Prog isa := if sha3 then vector else scalar
 def name (sha3 : Bool) : String := if sha3 then "vg_keccak_f1600_x2_sha3" else "vg_keccak_f1600_x2"
 
 /-- The permutation of the states at `rp`, with its working space at `rb + off`
-(128 bytes, and the return address after them). -/
-def call (sha3 : Bool) (rp rb : Reg) (off : Nat) : Prog isa :=
+(128 bytes, and the return address after them), by the address at `sp` if
+`via`. -/
+def call (sha3 : Bool) (rp rb : Reg) (off : Nat) (via : Bool := false) : Prog isa :=
   .seq (.block [.addImm .x .x1 rb (off / 2), .addImm .x .x1 .x1 (off - off / 2), .str .x .x30 .x1 128,
     .addImm .x .x0 rp 0])
-  (.seq (.call (name sha3) (code sha3)) (.block [.ldr .x .x30 rb (off + 128)]))
+  (.seq (callAs via 0 (name sha3) (code sha3)) (.block [.ldr .x .x30 rb (off + 128)]))
 
 /-- The first `n` words of the states at `rp`, to `ra` and to `rb`. -/
 def squeeze (n : Nat) (rp ra rb : Reg) : List Instr :=

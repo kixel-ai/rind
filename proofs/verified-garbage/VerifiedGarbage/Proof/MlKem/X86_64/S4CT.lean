@@ -6,6 +6,7 @@ public import VerifiedGarbage.Proof.Framework.Omega
 meta import VerifiedGarbage.Proof.Framework.Omega
 public import VerifiedGarbage.Proof.MlKem.X86_64.SampleCT
 public import VerifiedGarbage.Proof.MlKem.X86_64.S4Loop
+public import VerifiedGarbage.Proof.MlKem.X86_64.S4Cmp
 public import VerifiedGarbage.Proof.MlKem.X86_64.S4Run
 meta import VerifiedGarbage.Proof.MlKem.X86_64.SampleCT
 import VerifiedGarbage.Proof.MlKem.X86_64.FragCall
@@ -320,7 +321,6 @@ theorem vpw_regs {σ₁ σ₂ : State} (hq : sample4K.pub σ₁ σ₂) {s₀₁ 
       g₂ _ (by decide), l₁.rbp, l₂.rbp, pub_aP hq]
   · apply BitVec.eq_of_toNat_eq
     have d₁ := p₁.rdi; have d₂ := p₂.rdi
-    unfold cntL at d₁ d₂
     rw [d₁, d₂, g₁ _ (by decide), g₂ _ (by decide), l₁.rdi, l₂.rdi, maskL_eq ht hbt l₁ (l := 0) (by decide),
       maskL_eq ht hbt l₂ (l := 0) (by decide), pub_B hq hK, pub_Lt hq hK]
   · rw [p₁.gpr _ (by decide) (by decide) (by decide), p₂.gpr _ (by decide) (by decide) (by decide), g₁ _ (by decide),
@@ -740,10 +740,183 @@ theorem run2Z_ct (hw : w16 = true) {X Y : State → State → Prop} {K : Nat} (h
       (fun _ _ ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁, _⟩, ⟨s₀₂, x₂, l₂, _⟩⟩ =>
         ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁.lv.lat⟩, ⟨s₀₂, x₂, l₂.lv.lat⟩⟩) fun _ _ h => h) c₁
 
-theorem run1_ct {K : Nat} (hK : K < 4) {z : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
+/-! ## The runs with `vpcompressw` -/
+
+/-- Two runs before a group whose first `v` iterations were already done. -/
+abbrev RCW (X : State → State → Prop) (K b e v : Nat) (c : BitVec 64) : State → State → Prop :=
+  RXW true X fun σ s₀ s => CS σ s₀ K b e v s ∧ s.gpr .r10 = c
+
+theorem compr_ct {P : State → State → Prop} (h : ∀ x y, P x y → x.gpr .rax = y.gpr .rax ∧ x.zmm .xmm0 = y.zmm .xmm0) :
+    RelCT isa P (.block compr) fun _ _ => True := by
+  intro x y t₁ t₂ x' y' hP e₁ e₂
+  obtain ⟨h1, h2⟩ := h x y hP
+  cases e₁ with | block e₁ => cases e₂ with | block e₂ =>
+  have a : ∀ {s s' : State} {t : List Leak}, execBlock isa compr s = some (s', t) →
+      t = (s.gpr .rax :: ((List.range 8).map fun i => (s.zmm .xmm0).extractLsb' (64 * i) 64) ++ [s.gpr .rax]).map Leak.addr := by
+    intro s s' t e
+    have e' := congrArg (fun p => p.map Prod.snd) e
+    exact (Option.some.inj e').symm
+  exact ⟨by rw [a e₁, a e₂, h1, h2], trivial⟩
+
+/-- Both runs have the same candidates and mask. -/
+theorem cm_pub {σ₁ σ₂ : State} (hq : sample4K.pub σ₁ σ₂) {s₁ s₂ : State} {K b e v u : Nat} (hK : K < 4) {x y : State}
+    (h₁ : CM σ₁ s₁ K b e v u x) (h₂ : CM σ₂ s₂ K b e v u y) : x.gpr .rax = y.gpr .rax ∧ x.zmm .xmm0 = y.zmm .xmm0 := by
+  refine ⟨BitVec.eq_of_getLsbD_eq fun j hj => by rw [h₁.rax j hj, h₂.rax j hj, pub_B hq hK], BitVec.eq_of_getLsbD_eq fun j hj => ?_⟩
+  have hw : x.zword .xmm0 (j / 16) = y.zword .xmm0 (j / 16) := BitVec.eq_of_toNat_eq (by
+    rw [h₁.z0 _ (by bdd_omega), h₂.z0 _ (by bdd_omega), pub_B hq hK])
+  rw [← zmm_wordC x _ (by bdd_omega), ← zmm_wordC y _ (by bdd_omega)] at hw
+  have := congrArg (·.getLsbD (j % 16)) hw
+  simp only [BitVec.getLsbD_extractLsb', show j % 16 < 8 * 2 by omega_using [], decide_true, Bool.true_and] at this
+  rwa [show 8 * (2 * (j / 16)) + j % 16 = j by omega_using []] at this
+
+/-- The end of a group, from its candidates and mask. -/
+theorem cend_ct {X : State → State → Prop} {K b e v : Nat} {c : BitVec 64} (hK : K < 4) (hv : v ≤ 16) :
+    RelCT isa (RXW true X fun σ s₀ s => CM σ s₀ K b e v v s ∧ s.gpr .r10 = c) (.block compr)
+      (RXW true X fun σ s₀ s => CE σ s₀ K b e v s ∧ s.gpr .r10 = c) :=
+  relInvX (fun σ s₀ s hp _ h => WP.mono (ccomp_ok (preW_of hp) hK hv h.1) fun _ ⟨w, g⟩ => ⟨w, by rw [g]; exact h.2⟩)
+    (compr_ct fun x y ⟨σ₁, σ₂, _, _, hq, ⟨_, _, h₁⟩, ⟨_, _, h₂⟩⟩ => cm_pub hq hK h₁.1 h₂.1)
+
+theorem cput_ct {X : State → State → Prop} {K b e v : Nat} {c : BitVec 64} (hK : K < 4) (hv : v ≤ 16) :
+    RelCT isa (RXW true X fun σ s₀ s => CE σ s₀ K b e v s ∧ s.gpr .r10 = c) cput (RCW X K b (e + 16) 0 c) :=
+  relInvX (fun σ s₀ s hp _ h => WP.mono (cend_ok (preW_of hp) hK hv h.1) fun _ ⟨w, g⟩ => ⟨w, by rw [g]; exact h.2⟩)
+    (taintRel [.rax, .rbp, .rdi, .rsi] (fun x y ⟨σ₁, σ₂, _, _, hq, ⟨_, _, h₁⟩, ⟨_, _, h₂⟩⟩ r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl
+      · rw [h₁.1.pre.rax, h₂.1.pre.rax, pub_B hq hK]
+      · rw [h₁.1.pre.rbp, h₂.1.pre.rbp, pub_aP hq]
+      · rw [h₁.1.pre.rdi, h₂.1.pre.rdi, pub_Lt hq hK]
+      · rw [h₁.1.rsi, h₂.1.rsi, at', at', pub_scr hq]) (by taint_decide))
+
+theorem csi {X : State → State → Prop} {K b e v : Nat} {c : BitVec 64} (x y : State) (h : RCW X K b e v c x y) :
+    ∀ r ∈ [Reg.rsi], x.gpr r = y.gpr r := by
+  obtain ⟨σ₁, σ₂, _, _, hq, ⟨_, _, h₁⟩, ⟨_, _, h₂⟩⟩ := h
+  intro r hr; simp only [List.mem_singleton] at hr; subst hr; rw [h₁.1.rsi, h₂.1.rsi, at', at', pub_scr hq]
+
+theorem cgrp_ct {X : State → State → Prop} {K b e : Nat} {c : BitVec 64} (hK : K < 4)
+    (he : e + 16 ≤ 168) (hbe : b + e + 16 ≤ 280) : RelCT isa (RCW X K b e 0 c) cgrp (RCW X K b (e + 16) 0 c) :=
+  RelCT.seq (RelCT.block_append (RelCT.seq
+    (relInvX (I' := fun σ s₀ s => CM σ s₀ K b e 0 0 s ∧ s.gpr .r10 = c)
+      (fun σ s₀ s hp _ h => WP.mono (cvec_ok (preW_of hp) hK he hbe h.1) fun _ ⟨w, g⟩ => ⟨w, by rw [g]; exact h.2⟩)
+      (taintRel [.rsi] csi (by taint_decide)))
+    (cend_ct hK (by decide)))) (cput_ct hK (by decide))
+
+theorem chalf_ct {X : State → State → Prop} {K b e : Nat} {c : BitVec 64} (hK : K < 4)
+    (he : e + 16 ≤ 168) (hbe : b + e + 16 ≤ 280) : RelCT isa (RCW X K b (e + 8) 0 c) chalf (RCW X K b (e + 16) 0 c) :=
+  RelCT.seq (RelCT.block_append (RelCT.seq
+    (relInvX (I' := fun σ s₀ s => CM σ s₀ K b e 8 8 s ∧ s.gpr .r10 = c)
+      (fun σ s₀ s hp _ h => cpre_half (preW_of hp) hK he hbe h.1 h.2)
+      (taintRel [.rsi] csi (by taint_decide)))
+    (cend_ct hK (by decide)))) (cput_ct hK (by decide))
+
+/-- Two runs at group `i` of a loop of `N` iterations of `cbody`, `n = N - i` from its end. -/
+def LIC (X : State → State → Prop) (K b N n : Nat) (s₁ s₂ : State) : Prop :=
+  ∃ i, n = N - i ∧ i < N ∧ RCW X K b (16 * i) 0 (BitVec.ofNat 64 (N - i)) s₁ s₂
+
+theorem sub10C_ct {X : State → State → Prop} {K b e : Nat} {c : BitVec 64} :
+    RelCT isa (RCW X K b e 0 c) (.block [.alu .sub .r10 (.imm 1)])
+      (RXW true X fun σ s₀ s => CS σ s₀ K b e 0 s ∧ s.gpr .r10 = c - 1 ∧ s.zf = some (c - 1 == 0)) :=
+  relInvX (fun σ s₀ s _ _ h => WP.mono_syms (sub10Z_ok s) fun s' ⟨⟨hm, h10, hz, hl, zl⟩, k⟩ sy =>
+      ⟨h.1.keep hm k sy (h.1.zc.same fun r _ i _ => zl r i), by rw [h10, h.2], by rw [hz, h.2]⟩)
+    (taintRel [.r10] (fun x y ⟨σ₁, σ₂, _, _, _, ⟨_, _, h₁⟩, ⟨_, _, h₂⟩⟩ r hr => by
+      simp only [List.mem_singleton] at hr; subst hr; rw [h₁.2, h₂.2]) (by taint_decide))
+
+theorem loopC_ct {X : State → State → Prop} {K b N : Nat} (hK : K < 4) (hN' : 16 * N ≤ 168)
+    (hbN : b + 16 * N ≤ 280) (n : Nat) :
+    RelCT isa (LIC X K b N n) (.loop cbody .ne) (RCW X K b (16 * N) 0 0) := by
+  refine RelCT.loop (M := isa) (LIC X K b N) (fun n => ?_) n
+  refine RelCT.mono (P := fun s₁ s₂ => ∃ i, n = N - i ∧ i < N ∧ RCW X K b (16 * i) 0 (BitVec.ofNat 64 (N - i)) s₁ s₂)
+    (RelCT.exists_ fun i => ?_) (fun _ _ h => by unfold LIC at h; exact h) fun _ _ h => h
+  by_cases hi : i < N ∧ n = N - i
+  · obtain ⟨hi, hn⟩ := hi
+    refine RelCT.mono (P := RCW X K b (16 * i) 0 (BitVec.ofNat 64 (N - i)))
+      (RelCT.seq (cgrp_ct hK (by bdd_omega) (by bdd_omega)) sub10C_ct)
+      (fun _ _ h => h.2.2) fun x y ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁, d₁, z₁⟩, ⟨s₀₂, x₂, l₂, d₂, z₂⟩⟩ => ?_
+    rw [ofNat64_pred (by bdd_omega) (by bdd_omega)] at d₁ d₂ z₁ z₂
+    rw [ofNat64_beq_zero (by bdd_omega)] at z₁ z₂
+    rw [show 16 * i + 16 = 16 * (i + 1) by bdd_omega] at l₁ l₂
+    refine ⟨by show x.zf.map _ = y.zf.map _; rw [z₁, z₂], fun hf => ?_, fun ht => ?_⟩
+    · have : N - i - 1 = 0 := by
+        have : x.zf.map (!·) = some false := hf
+        rw [z₁] at this; simpa using this
+      rw [show i + 1 = N by bdd_omega] at l₁ l₂
+      rw [this] at d₁ d₂
+      exact ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁, d₁⟩, ⟨s₀₂, x₂, l₂, d₂⟩⟩
+    · have : N - i - 1 ≠ 0 := by
+        have : x.zf.map (!·) = some true := ht
+        rw [z₁] at this; simpa using this
+      exact ⟨N - (i + 1), by bdd_omega, i + 1, rfl, by bdd_omega, σ₁, σ₂, p₁, p₂, hq,
+        ⟨s₀₁, x₁, l₁, by rw [d₁]; congr 1⟩, ⟨s₀₂, x₂, l₂, by rw [d₂]; congr 1⟩⟩
+  · exact RelCT.of_false fun _ _ h => hi ⟨h.2.1, h.1⟩
+
+/-- `runZ_ct`, of `cbody`. -/
+theorem runC_ct {X : State → State → Prop} {Y : State → State → Prop} {K b N : Nat} (hK : K < 4)
+    (hN : 0 < N) (hN' : 16 * N ≤ 168) (hbN : b + 16 * N ≤ 280) {set : List Instr}
+    (hset : ∀ σ s, (sample4KW true).pre σ → X σ s → EnvW true σ s ∧
+      WP isa (.block set) s fun s' => CS σ s K b 0 0 s' ∧ s'.gpr .r10 = BitVec.ofNat 64 N)
+    {tail : Prog isa} (htail : RelCT isa (RCW X K b (16 * N) 0 0) tail (R4W true Y))
+    {h₁ : VG.Taint.Hint X86_64.Taint.T}
+    (c₁ : (taint.check (X86_64.Taint.ofRegs [.rbx, .r13]) (.block set) h₁).isSome = true) :
+    RelCT isa (R4W true X) (.seq (.block set) (.seq (.loop cbody .ne) tail)) (R4W true Y) :=
+  RelCT.seq (RelCT.mono (relInv (I' := fun σ s => ∃ s₀, X σ s₀ ∧ CS σ s₀ K b 0 0 s ∧
+        s.gpr .r10 = BitVec.ofNat 64 N)
+      (fun σ s hp h => WP.mono (hset σ s hp h).2 fun _ h' => ⟨s, h, h'⟩)
+      (taintRel [.rbx, .r13] (fun x y ⟨σ₁, σ₂, p₁, p₂, hq, h₁, h₂⟩ r hr => by
+        have e₁ := (hset σ₁ x p₁ h₁).1
+        have e₂ := (hset σ₂ y p₂ h₂).1
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        rcases hr with rfl | rfl
+        · exact env_rbx hq e₁ e₂
+        · rw [e₁.r13, e₂.r13, pub_aP hq]) c₁)) (fun _ _ h => h)
+      (Q' := LIC X K b N N) fun x y h => ⟨0, by omega_using [], hN, h⟩)
+    (RelCT.seq (loopC_ct hK hN' hbN N) htail)
+
+/-- `run1Z_ct`, with `vpcompressw`. -/
+theorem run1C_ct (hw : w16 = true) {X Y : State → State → Prop} {K : Nat} (hK : K < 4)
+    (hset : ∀ σ s, (sample4KW w16).pre σ → X σ s → EnvW w16 σ s ∧ LBW w16 σ s K 0 s)
+    (hend : ∀ σ s₀ s, (sample4KW w16).pre σ → X σ s₀ → LAtW w16 σ s₀ K 0 168 s →
+      WP isa (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) s (Y σ))
+    {h₂ : VG.Taint.Hint X86_64.Taint.T}
     (c₂ : (taint.check (X86_64.Taint.ofRegs [.rbx]) (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) h₂).isSome = true) :
-    RelCT isa (R4W w16 fun σ s => P1W w16 σ K s) (run1 K w16 z) (R4W w16 fun σ s => P1W w16 σ (K + 1) s) := by
+    RelCT isa (R4W w16 X) (.seq (.block (setup K w16 10 ++ zcstLoad))
+      (.seq (.loop cbody .ne) (.seq chalf (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi])))) (R4W w16 Y) := by
+  subst hw
+  obtain ⟨⟨_, c₁⟩, _⟩ := setupZ_taint hK true
+  exact runC_ct (N := 10) hK (by decide) (by decide) (by decide)
+    (fun σ s hp h => ⟨(hset σ s hp h).1, setupC_ok (preW_of hp) hK (hset σ s hp h).2⟩)
+    (RelCT.seq (RelCT.mono (chalf_ct (e := 152) hK (by decide) (by decide)) (fun _ _ h => h)
+        (Q' := RXW true _ fun σ s₀ s => LAtW true σ s₀ K 0 168 s)
+        fun _ _ ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁, _⟩, ⟨s₀₂, x₂, l₂, _⟩⟩ =>
+          ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁.lat rfl⟩, ⟨s₀₂, x₂, l₂.lat rfl⟩⟩)
+      (end_ct hend c₂)) c₁
+
+/-- `run2Z_ct`, with `vpcompressw`. -/
+theorem run2C_ct (hw : w16 = true) {X Y : State → State → Prop} {K : Nat} (hK : K < 4)
+    (hset : ∀ σ s, (sample4KW w16).pre σ → X σ s → EnvW w16 σ s ∧ LBW w16 σ s K 168 s ∧
+      s.mem.readW (at' σ (oCnt + 8 * K)) 64 = BitVec.ofNat 64 (Lt σ K 168).length ∧
+      Stored w16 s.mem (poly4W w16 (aP σ) K) (Lt σ K 168))
+    (hend : ∀ σ s₀ s, (sample4KW w16).pre σ → X σ s₀ → LAtW w16 σ s₀ K 168 112 s →
+      WP isa (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) s (Y σ))
+    {h₂ : VG.Taint.Hint X86_64.Taint.T}
+    (c₂ : (taint.check (X86_64.Taint.ofRegs [.rbx]) (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) h₂).isSome = true) :
+    RelCT isa (R4W w16 X) (.seq (.block (contSetup K w16 7 ++ zcstLoad))
+      (.seq (.loop cbody .ne) (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]))) (R4W w16 Y) := by
+  subst hw
+  obtain ⟨_, ⟨_, c₁⟩⟩ := setupZ_taint hK true
+  exact runC_ct (N := 7) hK (by decide) (by decide) (by decide)
+    (fun σ s hp h => ⟨(hset σ s hp h).1, contSetupC_ok (preW_of hp) hK (hset σ s hp h).2.1 (hset σ s hp h).2.2.1
+      (hset σ s hp h).2.2.2⟩)
+    (RelCT.mono (end_ct hend c₂)
+      (fun _ _ ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁, _⟩, ⟨s₀₂, x₂, l₂, _⟩⟩ =>
+        ⟨σ₁, σ₂, p₁, p₂, hq, ⟨s₀₁, x₁, l₁.lat rfl⟩, ⟨s₀₂, x₂, l₂.lat rfl⟩⟩) fun _ _ h => h) c₁
+
+theorem run1_ct {K : Nat} (hK : K < 4) {z c : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
+    (c₂ : (taint.check (X86_64.Taint.ofRegs [.rbx]) (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) h₂).isSome = true) :
+    RelCT isa (R4W w16 fun σ s => P1W w16 σ K s) (run1 K w16 z c) (R4W w16 fun σ s => P1W w16 σ (K + 1) s) := by
   unfold run1
+  split
+  · rename_i hz
+    exact run1C_ct hz.2 hK (fun σ s _ h => ⟨h.sq.env, lb1 hK h⟩)
+      (fun σ s₀ s hp h₀ hA => run1End_ok (preW_of hp) hK h₀ hA) c₂
   split
   · rename_i hz
     exact run1Z_ct hz.2 hK (fun σ s _ h => ⟨h.sq.env, lb1 hK h⟩)
@@ -753,10 +926,15 @@ theorem run1_ct {K : Nat} (hK : K < 4) {z : Bool} {h₂ : VG.Taint.Hint X86_64.T
       (fun σ s hp h => ⟨h.sq.env, setup_ok (preW_of hp) hK (lb1 hK h)⟩)
       (fun σ s₀ s hp h₀ hA => run1End_ok (preW_of hp) hK h₀ hA) c₁ c₂
 
-theorem run2_ct {K : Nat} (hK : K < 4) {z : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
+theorem run2_ct {K : Nat} (hK : K < 4) {z c : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
     (c₂ : (taint.check (X86_64.Taint.ofRegs [.rbx]) (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) h₂).isSome = true) :
-    RelCT isa (R4W w16 fun σ s => P2W w16 σ K s) (run2 K w16 z) (R4W w16 fun σ s => P2W w16 σ (K + 1) s) := by
+    RelCT isa (R4W w16 fun σ s => P2W w16 σ K s) (run2 K w16 z c) (R4W w16 fun σ s => P2W w16 σ (K + 1) s) := by
   unfold run2
+  split
+  · rename_i hz
+    exact run2C_ct hz.2 hK (fun σ s _ h => ⟨h.sq.env, lb2 hK h, by rw [h.j K hK, ite_eq_right (by omega_using [])],
+        by have := h.st K hK; rwa [ite_eq_right (by omega_using [])] at this⟩)
+      (fun σ s₀ s hp h₀ hA => run2End_ok (preW_of hp) hK h₀ hA) c₂
   split
   · rename_i hz
     exact run2Z_ct hz.2 hK (fun σ s _ h => ⟨h.sq.env, lb2 hK h, by rw [h.j K hK, ite_eq_right (by omega_using [])],
@@ -787,7 +965,7 @@ theorem check_ct : RelCT isa (R4W w16 fun σ s => P1W w16 σ 4 s)
     (taintRel [.rbx] (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact env_rbx hq h₁.sq.env h₂.sq.env) (by taint_decide))
 
-theorem more4_ct {fast : Bool} : RelCT isa (R4W w16 (CheckedW w16)) (more4 fast w16) (R4W w16 (DoneW w16)) := by
+theorem more4_ct {fast c : Bool} : RelCT isa (R4W w16 (CheckedW w16)) (more4 fast w16 (c := c)) (R4W w16 (DoneW w16)) := by
   unfold more4
   refine RelCT.seq (relInv (fun σ s _ h => reset_ok h) (taintRel [] SampleNtt.nil_regs (by taint_decide))) ?_
   have hsq : ∃ hc : VG.Taint.Hint X86_64.Taint.T,
@@ -810,7 +988,7 @@ theorem more4_ct {fast : Bool} : RelCT isa (R4W w16 (CheckedW w16)) (more4 fast 
     (taintRel [.rbx] (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact env_rbx hq h₁.sq.env h₂.sq.env) (by taint_decide))
 
-theorem branch_ct {fast : Bool} : RelCT isa (R4W w16 (CheckedW w16)) (.ite .e (more4 fast w16) (.block [])) (R4W w16 (DoneW w16)) := by
+theorem branch_ct {fast c : Bool} : RelCT isa (R4W w16 (CheckedW w16)) (.ite .e (more4 fast w16 (c := c)) (.block [])) (R4W w16 (DoneW w16)) := by
   refine RelCT.ite (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ => by
     show x.zf = y.zf; rw [h₁.zf, h₂.zf, pub_allFull hq])
     (RelCT.mono more4_ct (fun _ _ h => h.1) (fun _ _ h => h)) ?_
@@ -821,20 +999,22 @@ theorem branch_ct {fast : Bool} : RelCT isa (R4W w16 (CheckedW w16)) (.ite .e (m
   have hf : allFull σ₁ 168 = true := by rw [h₁.zf] at hz; simpa using hz
   exact ⟨σ₁, σ₂, p₁, p₂, hq, ⟨h₁, hf⟩, ⟨h₂, by rw [← pub_allFull hq]; exact hf⟩⟩
 
-theorem tail4_ct {fast : Bool} : RelCT isa (R4W w16 fun σ s => P1W w16 σ 4 s) (tail4 fast w16) (fun _ _ => True) := by
+theorem tail4_ct {fast c : Bool} : RelCT isa (R4W w16 fun σ s => P1W w16 σ 4 s) (tail4 fast w16 (c := c)) (fun _ _ => True) := by
   unfold tail4
   exact RelCT.seq check_ct (RelCT.seq branch_ct
     (taintRel [.rbx] (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact env_rbx hq h₁.env h₂.env) (by taint_decide)))
 
-theorem ct {fast : Bool} :
-    ConstantTime isa (sample4KW w16).pre (sample4KW w16).pub (Impl.MlKem.X86_64.Sample4.sampleNTT4Avx2 fast w16) := by
-  refine relStart (Q := fun _ _ => True) (RelCT.seq start_ct (RelCT.seq (sq_ct (fast := fast))
-    (RelCT.seq tab_ct ?_)))
-  refine RelCT.seq (run1_ct (K := 0) (by decide) (by taint_decide)) ?_
+theorem fin4_ct {fast c : Bool} : RelCT isa (R4W w16 fun σ s => SqTW w16 σ 0 3 s) (fin4 fast w16 (c := c)) (fun _ _ => True) := by
+  refine RelCT.seq tab_ct (RelCT.seq (run1_ct (K := 0) (by decide) (by taint_decide)) ?_)
   refine RelCT.seq (run1_ct (K := 1) (by decide) (by taint_decide)) ?_
   refine RelCT.seq (run1_ct (K := 2) (by decide) (by taint_decide)) ?_
   refine RelCT.seq (run1_ct (K := 3) (by decide) (by taint_decide)) ?_
   exact tail4_ct
+
+theorem ct {fast : Bool} (c : Bool := false) :
+    ConstantTime isa (sample4KW w16).pre (sample4KW w16).pub (Impl.MlKem.X86_64.Sample4.sampleNTT4Avx2 fast w16
+      (fin := Impl.MlKem.X86_64.Sample4.fin4 fast w16 (c := c))) :=
+  relStart (Q := fun _ _ => True) (RelCT.seq start_ct (RelCT.seq (sq_ct (fast := fast)) fin4_ct))
 
 end VG.Proof.MlKem.X86_64.S4

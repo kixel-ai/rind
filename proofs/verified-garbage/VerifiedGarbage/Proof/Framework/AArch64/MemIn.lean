@@ -200,6 +200,22 @@ theorem exec_in {i : Instr} {s t : State} {m : Mem} (hm : MemIn (s.rd ++ s.wr) s
             rw [hl'] at h; obtain rfl := Option.some.inj h
             exact runIn_same hm rfl rfl rfl rfl
       · cases h
+    case ldpq d₁ d₂ n off =>
+      simp only [reduceExec] at h ⊢
+      split at h
+      · rename_i hc
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hc), load_in hm, load_in hm]
+        cases hl : s.load (s.gpr n + BitVec.ofNat 64 off) 16 with
+        | none => rw [hl] at h; cases h
+        | some v =>
+          rw [hl] at h
+          simp only [Option.bind_some] at h ⊢
+          cases hl' : s.load (s.gpr n + BitVec.ofNat 64 off + 16) 16 with
+          | none => rw [hl'] at h; cases h
+          | some v' =>
+            rw [hl'] at h; obtain rfl := Option.some.inj h
+            exact runIn_same hm rfl rfl rfl rfl
+      · cases h
     case str sz d n off =>
       simp only [reduceExec, addr_withMS] at h ⊢
       cases ha : addr s sz.bytes n off with
@@ -237,6 +253,21 @@ theorem exec_in {i : Instr} {s t : State} {m : Mem} (hm : MemIn (s.rd ++ s.wr) s
         obtain ⟨e₁, r₁, w₁, y₁, i₁, o₁⟩ := store_in hm hu
         change RunIn s t m (((s.withM m).store _ 8 ((s.read .x d₁).setWidth 64)).bind
           fun s' => s'.store _ 8 ((s.read .x d₂).setWidth 64))
+        rw [e₁, Option.bind_some]
+        obtain ⟨e₂, r₂, w₂, y₂, i₂, o₂⟩ := store_in i₁ h
+        refine ⟨_, ?_, r₂.trans r₁, w₂.trans w₁, y₂.trans y₁, i₂, fun x hx => ?_⟩
+        · rw [← e₂]
+        · rw [← o₂ x (by rw [w₁]; exact hx), o₁ x hx]
+      · cases h
+    case stpq d₁ d₂ n off =>
+      simp only [reduceExec] at h ⊢
+      split at h
+      · rename_i hc
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+        obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+        obtain ⟨e₁, r₁, w₁, y₁, i₁, o₁⟩ := store_in hm hu
+        change RunIn s t m (((s.withM m).store _ 16 (s.v d₁)).bind
+          fun s' => s'.store _ 16 (s.v d₂))
         rw [e₁, Option.bind_some]
         obtain ⟨e₂, r₂, w₂, y₂, i₂, o₂⟩ := store_in i₁ h
         refine ⟨_, ?_, r₂.trans r₁, w₂.trans w₁, y₂.trans y₁, i₂, fun x hx => ?_⟩

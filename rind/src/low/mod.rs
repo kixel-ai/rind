@@ -179,10 +179,9 @@ mod generic {
         test
     ))]
     pub(crate) mod mul16;
-    // x86_64's and aarch64's separate-pass Poly1305, which sealing in
-    // pieces runs (aarch64 seals whole messages in aws-lc's one-pass
-    // ChaCha20-Poly1305, whose tests check it against this), and the 64-bit
-    // portable backend's. Every backend's tests check `poly1305_32`.
+    // x86_64's separate-pass Poly1305 (for CPUs without SSE4.1 or AVX2),
+    // the scalar half of x86_64/aarch64 `Unbounded`, and the 64-bit portable
+    // backend's. Every backend's tests check `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
         rind_backend = "aarch64",
@@ -194,6 +193,8 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305;
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    pub(crate) mod poly1305_simd;
     // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
     // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
     // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed
@@ -329,12 +330,12 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
 }
 
 // Intel's MXCSR mitigation, where the instructions it covers exist: on x86
-// and x86_64 targets with SSE2, outside Miri, which runs no assembly.
+// and x86_64 targets with SSE2, outside Miri and Kani, which run no assembly.
 #[cfg_attr(
     not(all(
         any(target_arch = "x86_64", target_arch = "x86"),
         target_feature = "sse2",
-        not(miri)
+        not(any(miri, kani))
     )),
     path = "mcdt_none.rs"
 )]
@@ -359,8 +360,6 @@ pub(crate) use generic::keccak4x::{
 };
 pub(crate) use generic::md5::md5_compress_blocks;
 pub(crate) use generic::naf::public_naf;
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) use generic::poly1305;
 pub(crate) use generic::reuse_cache::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
@@ -470,12 +469,12 @@ pub(crate) fn mlkem_keygen_interleaves() -> bool {
     HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
 }
 
-/// The four-way scalar/SHA3-NEON hybrid can share a lane with keygen's noise or public-key hash.
+/// Both Apple's two SHA3 pairs and the scalar/SHA3-NEON hybrid can fill the fourth lane.
 #[cfg(rind_backend = "aarch64")]
 pub(crate) fn mlkem_keygen_interleaves() -> bool {
     use aarch64::cpu::HaveSha3;
 
-    HaveSha3::check().is_some() && HaveSha3::check_fast().is_none()
+    HaveSha3::check().is_some()
 }
 
 /// Whether x86_64 runs the eight-way AVX-512 Keccak-f permutation.
@@ -492,6 +491,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::argon2::Argon2Kernel;
         pub(crate) use x86_64::chacha20;
         pub(crate) use x86_64::chacha20poly1305;
+        pub(crate) use x86_64::poly1305;
         pub(crate) use x86_64::aes::{AesDecKey, AesKey};
         pub(crate) use x86_64::aes_cbc;
         pub(crate) use x86_64::aes_ctr;
@@ -749,6 +749,7 @@ cfg_if::cfg_if! {
 
         pub(crate) use aarch64::chacha20;
         pub(crate) use aarch64::chacha20poly1305;
+        pub(crate) use aarch64::poly1305;
         pub(crate) use aarch64::mlkem::{mlkem_compress_d4, mlkem_compress_d5, mlkem_compress_d10, mlkem_compress_d11};
         pub(crate) use generic::mlkem::{mlkem_frombytes, mlkem_unpack};
         pub(crate) use generic::curve448::{

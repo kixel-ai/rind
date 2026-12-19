@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx2.Finish
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
+import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 public import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx2Tail.Rounds3
 
 /-! ### `ChaCha20.X86_64.Avx2Tail.RoundsVL`, which this module and modules that import it used -/
@@ -27,7 +28,7 @@ open VG.Spec.ChaCha20 (Word innerBlock)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx512 (xidx xidx_lt xidx_inj sel2 sel2_eq sel2_lt)
 open VG.Proof.ChaCha20.X86_64.Avx512Tail (W HI hstep setRow setRow_row blk colsH diagsH cols2H diags2H
-  dr1_words dr2_words)
+  dr1_words dr2_words dr2S dr3S dr2S_words dr3S_words)
 
 theorem lane_vprold256 (d a : XReg) (n : BitVec 8) (s : State) (r : XReg) (l : Nat) :
     ((VOp.vprold .l256 d a n).exec s).lane r l =
@@ -43,8 +44,8 @@ def ymmOfV : HI → List Instr
   | .shuf d a o => [.vop (.vpshufd .l256 d a o)]
 
 theorem doubleRound1V_eq : doubleRound1V = (colsH ++ diagsH).flatMap ymmOfV := by decide +kernel
-theorem doubleRound2V_eq : doubleRound2V = (cols2H ++ diags2H).flatMap ymmOfV := by decide +kernel
-theorem doubleRound3V_eq : doubleRound3V = (cols3H ++ diags3H).flatMap ymmOfV := by decide +kernel
+theorem doubleRound2V_eq : doubleRound2V = dr2S.flatMap ymmOfV := by decide +kernel
+theorem doubleRound3V_eq : doubleRound3V = dr3S.flatMap ymmOfV := by decide +kernel
 
 /-- The registers `r` with `xidx r < B` hold the words of the two lanes. -/
 def HYB (B : Nat) (ws : Nat → W) (s : State) : Prop :=
@@ -148,7 +149,7 @@ theorem doubleRound2V_ok {vs : Nat → CState} {s : State} (h : HB 2 vs s) (hm :
   rw [doubleRound2V_eq]
   refine WP.mono (blockV_ok (B := 8) _ (by decide) (hy_wordsOf s)) fun s' ⟨h', k', f⟩ =>
     ⟨hb_of h' (fun k hk l hl => ?_) (by decide), ym_keep hm k', f⟩
-  rw [dr2_words _ hk, blk_wordsOf h hk hl]
+  rw [dr2S_words _ hk, blk_wordsOf h hk hl]
 
 theorem doubleRound3V_ok {vs : Nat → CState} {s : State} (h : HB 3 vs s) (hm : YM3 s) :
     WP isa (.block doubleRound3V) s fun s' =>
@@ -156,30 +157,39 @@ theorem doubleRound3V_ok {vs : Nat → CState} {s : State} (h : HB 3 vs s) (hm :
   rw [doubleRound3V_eq]
   refine WP.mono (blockV_ok (B := 12) _ (by decide) (hy3_wordsOf s)) fun s' ⟨h', k', f⟩ =>
     ⟨hb_of3 h' (fun k hk l hl => ?_) (by decide), ym3_keep hm k', f⟩
-  rw [dr3_words _ hk, blk_wordsOf h hk hl]
+  rw [dr3S_words _ hk, blk_wordsOf h hk hl]
+
+/-- `Frame'`, but for `rax`, kept by writes of `rax` and the flags. -/
+theorem Frame'.raxFlags {s₀ s : State} {x : BitVec 64} (h : Frame' (s₀.setReg .rax x) s) (y : BitVec 64)
+    (cf of zf sf : Option Bool) : Frame' (s₀.setReg .rax y) (raxFlags s y cf of zf sf) :=
+  ⟨gprRax h.gpr y, h.mem, h.rd, h.wr⟩
 
 /-- The rounds of one or two sets, with `vprold` or without. -/
 theorem roundsS_ok (vl : Bool) {S : Nat} (hS : S = 1 ∨ S = 2) {vs : Nat → CState} {s₀ : State}
     (h : HB S vs s₀) (hm : YM s₀) :
-    ∀ n, WP isa (roundsS vl S n) s₀ fun s =>
-      HB S (fun j => Nat.repeat innerBlock n (vs j)) s ∧ YM s ∧ Frame' s₀ s
-  | 0 => WP.block_nil ⟨h, hm, rfl, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (roundsS_ok vl hS h hm n) fun _ ⟨h₁, hm₁, f₁⟩ => by
+    WP isa (roundsS vl S) s₀ fun s =>
+      HB S (fun j => Nat.repeat innerBlock 10 (vs j)) s ∧ YM s ∧ ∃ x, Frame' (s₀.setReg .rax x) s :=
+  tenTimes_ok (fun n s => HB S (fun j => Nat.repeat innerBlock n (vs j)) s ∧ YM s ∧ ∃ x, Frame' (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨h₁, hm₁, _, f⟩ => ⟨h₁, hm₁, y, f.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨h₁, hm₁, x, f₁⟩ => by
       rcases hS with rfl | rfl <;> cases vl
-      · exact WP.mono (doubleRound1_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨h₂, hm₂, f₁.trans f₂⟩
-      · exact WP.mono (doubleRound1V_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨h₂, hm₂, f₁.trans f₂⟩
-      · exact WP.mono (doubleRound2_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨h₂, hm₂, f₁.trans f₂⟩
-      · exact WP.mono (doubleRound2V_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨h₂, hm₂, f₁.trans f₂⟩)
+      · exact WP.mono (doubleRound1_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨⟨h₂, hm₂, x, f₁.trans f₂⟩, by rw [f₂.gpr]⟩
+      · exact WP.mono (doubleRound1V_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨⟨h₂, hm₂, x, f₁.trans f₂⟩, by rw [f₂.gpr]⟩
+      · exact WP.mono (doubleRound2_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨⟨h₂, hm₂, x, f₁.trans f₂⟩, by rw [f₂.gpr]⟩
+      · exact WP.mono (doubleRound2V_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨⟨h₂, hm₂, x, f₁.trans f₂⟩, by rw [f₂.gpr]⟩)
+    ⟨h, hm, _, gprRax_self s₀, rfl, rfl, rfl⟩
 
 /-- The rounds of three sets, with `vprold` or without. -/
 theorem roundsS3_ok (vl : Bool) {vs : Nat → CState} {s₀ : State} (h : HB 3 vs s₀) (hm : YM3 s₀) :
-    ∀ n, WP isa (roundsS vl 3 n) s₀ fun s =>
-      HB 3 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ YM3 s ∧ Frame' s₀ s
-  | 0 => WP.block_nil ⟨h, hm, rfl, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (roundsS3_ok vl h hm n) fun _ ⟨h₁, hm₁, f₁⟩ => by
+    WP isa (roundsS vl 3) s₀ fun s =>
+      HB 3 (fun j => Nat.repeat innerBlock 10 (vs j)) s ∧ YM3 s ∧ ∃ x, Frame' (s₀.setReg .rax x) s :=
+  tenTimes_ok (fun n s => HB 3 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ YM3 s ∧ ∃ x, Frame' (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨h₁, hm₁, _, f⟩ => ⟨h₁, hm₁, y, f.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨h₁, hm₁, x, f₁⟩ => by
       cases vl
-      · exact WP.mono (doubleRound3_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨h₂, hm₂, f₁.trans f₂⟩
-      · exact WP.mono (doubleRound3V_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨h₂, hm₂, f₁.trans f₂⟩)
+      · exact WP.mono (doubleRound3_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨⟨h₂, hm₂, x, f₁.trans f₂⟩, by rw [f₂.gpr]⟩
+      · exact WP.mono (doubleRound3V_ok h₁ hm₁) fun _ ⟨h₂, hm₂, f₂⟩ => ⟨⟨h₂, hm₂, x, f₁.trans f₂⟩, by rw [f₂.gpr]⟩)
+    ⟨h, hm, _, gprRax_self s₀, rfl, rfl, rfl⟩
 
 end VG.Proof.ChaCha20.X86_64.Avx2Tail
 
@@ -190,11 +200,11 @@ end
 /-!
 # ChaCha20 on x86-64 with AVX2 and AVX-512VL: the rounds with `vprold`
 
-`roundsVL n` loads words 10 and 11 from their slots into `ymm14`, `ymm15`
-(`loadV_ok`), runs `n` double rounds with every word in its register
+`roundsVL` loads words 10 and 11 from their slots into `ymm14`, `ymm15`
+(`loadV_ok`), runs ten double rounds with every word in its register
 (`roundsV_ok`, the invariant `HoldsV`), and stores them back, with the mask
 of the rotation by 16 loaded into `ymm15` again (`storeV_ok`): it ends as
-`rounds n` does, in the rounds invariant `RI` (`roundsVL_ok`, and
+`rounds_ok` does, in the rounds invariant `RI` (`roundsVL_ok`, and
 `roundsFor_ok` for either).
 -/
 
@@ -203,7 +213,7 @@ of the rotation by 16 loaded into `ymm15` again (`storeV_ok`): it ends as
 namespace VG.Proof.ChaCha20.X86_64.Avx2
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx2
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word quarterRound qround innerBlock)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx2Tail (lane_vprold256)
@@ -275,7 +285,7 @@ theorem quarterV_ok {x y z w : Nat} (hx : x < 16) (hy : y < 16) (hz : z < 16) (h
     (ne hk hw (Ne.symm ew))]
   exact h k hk l q hl hq
 
-/-- The invariant of `roundsV`, relative to the state `s₁` at their start. -/
+/-- The invariant of `roundsVL`, relative to the state `s₁` at their start. -/
 def RV (vs : Nat → CState) (s₁ s : State) : Prop :=
   HoldsV vs s ∧ s.gpr = s₁.gpr ∧ s.mem = s₁.mem ∧ s.rd = s₁.rd ∧ s.wr = s₁.wr
 
@@ -305,10 +315,17 @@ theorem doubleRoundV_ok {vs : Nat → CState} {s₁ s : State} (h : RV vs s₁ s
   exact WP.mono (quarterV_step (x := 3) (y := 4) (z := 9) (w := 14) (by decide) (by decide)
     (by decide) (by decide) (by decide) h₈) fun _ h => h
 
+theorem RV.raxFlags {vs : Nat → CState} {s₁ s : State} {x : BitVec 64} (h : RV vs (s₁.setReg .rax x) s)
+    (y : BitVec 64) (cf of zf sf : Option Bool) : RV vs (s₁.setReg .rax y) (raxFlags s y cf of zf sf) :=
+  ⟨h.1, gprRax h.2.1 y, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
+
 theorem roundsV_ok {vs : Nat → CState} {s₁ : State} (h : HoldsV vs s₁) :
-    ∀ n, WP isa (roundsV n) s₁ (RV (fun j => Nat.repeat innerBlock n (vs j)) s₁)
-  | 0 => WP.block_nil ⟨h, rfl, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (roundsV_ok h n) fun _ h' => doubleRoundV_ok h')
+    WP isa (tenTimes doubleRoundV) s₁ fun s =>
+      ∃ x, RV (fun j => Nat.repeat innerBlock 10 (vs j)) (s₁.setReg .rax x) s :=
+  tenTimes_ok (fun n s => ∃ x, RV (fun j => Nat.repeat innerBlock n (vs j)) (s₁.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨_, h⟩ => ⟨y, h.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨x, h'⟩ => WP.mono (doubleRoundV_ok h') fun _ h'' => ⟨⟨x, h''⟩, by rw [h''.2.1, h'.2.1]⟩)
+    ⟨_, h, gprRax_self s₁, rfl, rfl, rfl⟩
 
 /-! ## Into and out of the registers -/
 
@@ -393,20 +410,23 @@ theorem storeV_ok {buf : Addr} {vs : Nat → CState} {s₀ s : State} (h : RV vs
     · exact h16.2
 
 theorem roundsVL_ok {buf : Addr} {vs : Nat → CState} {s₀ : State} (h : Holds buf false vs s₀)
-    (hrcx : s₀.gpr .rcx = buf) (hb : bufR buf ∈ s₀.wr) (h16 : M16 s₀.mem buf) (n : Nat) :
-    WP isa (roundsVL n) s₀ (RI buf false (fun j => Nat.repeat innerBlock n (vs j)) s₀) := by
+    (hrcx : s₀.gpr .rcx = buf) (hb : bufR buf ∈ s₀.wr) (h16 : M16 s₀.mem buf) :
+    WP isa roundsVL s₀ fun s =>
+      ∃ x, RI buf false (fun j => Nat.repeat innerBlock 10 (vs j)) (s₀.setReg .rax x) s := by
   unfold roundsVL
   refine WP.seq (WP.mono (loadV_ok h hrcx hb) fun s₁ ⟨h₁, g₁, m₁, rd₁, wr₁⟩ => ?_)
-  refine WP.seq (WP.mono (roundsV_ok h₁ n) fun s₂ ⟨h₂, g₂, m₂, rd₂, wr₂⟩ => ?_)
-  exact storeV_ok ⟨h₂, g₂.trans g₁, m₂.trans m₁, rd₂.trans rd₁, wr₂.trans wr₁⟩ hrcx hb h16
+  refine WP.seq (WP.mono (roundsV_ok h₁) fun s₂ ⟨x, h₂, g₂, m₂, rd₂, wr₂⟩ => ?_)
+  exact WP.mono (storeV_ok (s₀ := s₀.setReg .rax x) ⟨h₂, g₂.trans (gprRax' g₁ x), m₂.trans m₁, rd₂.trans rd₁,
+    wr₂.trans wr₁⟩ ((RegUpd.gpr_setReg_of_ne _ _ (by decide)).trans hrcx) hb h16) fun _ h => ⟨x, h⟩
 
 /-- The kernel's rounds, with `vprold` or without. -/
 theorem roundsFor_ok (vl : Bool) {buf : Addr} {vs : Nat → CState} {s₀ : State}
     (h : Holds buf false vs s₀) (h15 : ∀ l, s₀.lane .xmm15 l = rot16Mask) (hrcx : s₀.gpr .rcx = buf)
     (hb : bufR buf ∈ s₀.wr) (h8 : M8 s₀.mem buf) (h16 : M16 s₀.mem buf) :
-    WP isa (roundsFor vl) s₀ (RI buf false (fun j => Nat.repeat innerBlock 10 (vs j)) s₀) := by
+    WP isa (roundsFor vl) s₀ fun s =>
+      ∃ x, RI buf false (fun j => Nat.repeat innerBlock 10 (vs j)) (s₀.setReg .rax x) s := by
   cases vl
-  · exact rounds_ok h h15 hrcx hb h8 10
-  · exact roundsVL_ok h hrcx hb h16 10
+  · exact rounds_ok h h15 hrcx hb h8
+  · exact roundsVL_ok h hrcx hb h16
 
 end VG.Proof.ChaCha20.X86_64.Avx2

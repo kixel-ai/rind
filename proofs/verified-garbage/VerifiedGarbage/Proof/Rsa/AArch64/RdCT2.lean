@@ -537,7 +537,7 @@ abbrev wRest (up : Bool) (k : Nat) : Prog isa :=
 theorem wstage_eq (j : Nat) (wide up : Bool) (sl : Nat) (words : Bool) (k : Nat) :
     wstage j wide up sl words k = .seq (.block (wGuard wide k)) (.ite (.zero .x .x3) (.block setNar)
       (.seq (.block (if up then wHeadU wide j sl words k else wHeadD wide j sl words k)) (wRest up k))) := by
-  cases up <;> simp [wstage, seqs, List.append_assoc]
+  cases up <;> simp [wstage, seqs, flatParts, Part.flat, List.append_assoc]
 
 theorem wstage_rel {w : Nat → Nat} {sl : Nat} {bnd : DP → Nat} {Φ : Pub → State → Prop}
     (hΦ : ∀ a s, Φ a s → GC w (XS sl bnd) a s) (wide up : Bool) {j : Nat} (hsl : 16 ≤ sl)
@@ -633,7 +633,7 @@ abbrev bRest (up : Bool) (k : Nat) : Prog isa := seqs [countLoop .x14 (bWord up 
 
 theorem bstage_eq (j : Nat) (wide up : Bool) (sl k : Nat) :
     bstage j wide up sl k = .seq (.block (bHead wide up j sl k)) (bRest up k) := by
-  cases up <;> simp [bstage, seqs, List.append_assoc]
+  cases up <;> simp [bstage, seqs, flatParts, Part.flat, List.append_assoc]
 
 theorem bstage_ct {sl : Nat} {bnd : DP → Nat} {E : Pub → State → Prop} (wide up : Bool) {j : Nat}
     (hE : Stable (fun P => nw P.k wide) j E) (hj : j < 16)

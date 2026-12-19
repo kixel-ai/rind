@@ -5,6 +5,7 @@ module
 public import VerifiedGarbage.Proof.AesGcm.Rounds
 public import VerifiedGarbage.Proof.AesGcm.Flag
 import VerifiedGarbage.Proof.AesGcm.Scratch
+import VerifiedGarbage.Proof.Gcm.PreparedPowers
 import VerifiedGarbage.Proof.Framework.Omega
 
 /-! AES-GCM sealing reads the source from the entry memory and writes the
@@ -31,12 +32,6 @@ theorem input_congr {ctx nonce aad src dst tag : Addr} {rounds nl al n : Nat} {m
   rw [ctxCiph_congr hR (agree_of key),ctxH_congr (agree_of key),bytesAt_congr (agree_of iv),
     bytesAt_congr (agree_of ad),bytesAt_congr (agree_of pt)]
 
-theorem output_congr {ctx nonce aad src dst tag : Addr} {rounds nl al n : Nat} {m out out' : Mem}
-    (ct : Agree out out' dst n) (tg : Agree out out' tag 16) :
-    Equation ctx nonce aad src dst tag rounds nl al n m out ↔ Equation ctx nonce aad src dst tag rounds nl al n m out' := by
-  unfold Equation
-  rw [bytesAt_congr (agree_of ct),bytesAt_congr (agree_of tg)]
-
 theorem keyed {ctx nonce aad src dst tag : Addr} {rounds nl al n : Nat} {m out : Mem} {key : List Byte}
     (hk : KeyRounds m ctx rounds key) (h : Equation ctx nonce aad src dst tag rounds nl al n m out) :
     aesGcmEncrypt key 16 (bytesAt m nonce nl) (bytesAt m src n) (bytesAt m aad al) =
@@ -54,14 +49,5 @@ theorem keyRounds_local {m m' : Mem} {ctx : Addr} {rounds : Nat} {key : List Byt
 theorem prepared_local {m m' : Mem} {ctx : Addr} (h : Agree m m' ctx 1032) (valid : PreparedRepr m ctx) :
     PreparedRepr m' ctx :=
   (Flag.flaggedPowers_congr (agree_of h) (show Flag.FlaggedPowers 0 m ctx from ⟨Nat.zero_le _,valid⟩)).2
-
-theorem flag_local {m m' : Mem} {ctx : Addr} (h : Agree m m' ctx 1032) : flagLeak m ctx=flagLeak m' ctx := by
-  have eq : m.readW (ctx+1024#64) 64=m'.readW (ctx+1024#64) 64 := by
-    apply Mem.readW_congr
-    intro i hi
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact (agree_of h (1024+i) (by omega_using [hi])).symm
-  unfold flagLeak powerCount
-  rw [show (ctx+1024 : Addr)=ctx+1024#64 from rfl,eq]
 
 end VG.Proof.AesGcm.SealBuffers

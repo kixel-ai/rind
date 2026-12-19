@@ -28,12 +28,12 @@ namespace VG.Proof.Weierstrass.X86_64
 open VG VG.X86_64 VG.Impl.Mont VG.Impl.Mont.X86_64 VG.Impl.Weierstrass
 open VG.Impl.Weierstrass.X86_64 VG.Proof.Mont VG.Proof.Mont.X86_64 Spec.Weierstrass
 
-/-- The taint checks of the co-Z table's pieces. -/
-structure NafTableCoZChecks (K : WinCfg) : Prop where
+/-- The taint checks of the co-Z table's pieces, its products written out if `il`. -/
+structure NafTableCoZChecks (K : WinCfg) (il : Bool) : Prop where
   copyFirst : ScratchCT (.block (copyPt K.M.n (K.tblPt 1) K.P))
   initCounter : ScratchCT (.block [.mov32 .rbx (.imm 1)])
-  dblu : ScratchCT (fprogB K.M (Naf.dbluOps K)).inline
-  zaddu : ScratchCT (fprogB K.M (Naf.zadduOps K)).inline
+  dblu : ScratchCT (fprogB { K.M with inl := il } (Naf.dbluOps K)).inline
+  zaddu : ScratchCT (fprogB { K.M with inl := il } (Naf.zadduOps K)).inline
   store : RegCT [.rdi,.rbx] (.block (Naf.tableStore K))
   advance : RegCT [.rbx] (.block [.alu .add .rbx (.imm 1),.alu .cmp .rbx (.imm 8)])
   twice : ScratchCT (.block (Naf.coZTwice K))
@@ -47,9 +47,9 @@ theorem coZProg_relCT {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : 
     (hm : UnitMod C.p (2^(64*K.M.n))) {σ : Nat → Nat} (hσ : CoZRen K σ)
     {N : List FOp} (hout : ∀ op∈N,op.out<11) {Rd : List Nat} (hR : readsOk N Rd=true)
     {V : List Nat} {E : Nat → Fe C} (hv : ∀ i∈Rd,σ i∈V)
-    (hc : ScratchCT (fprogB K.M (N.map (CoZ.rename σ))).inline) {v : BitVec 64} :
+    {il : Bool} (hc : ScratchCT (fprogB { K.M with inl := il } (N.map (CoZ.rename σ))).inline) {v : BitVec 64} :
     RelCT isa (fun s t => FieldPair K.M base size C.p (·∈nafSlots K) V E s t ∧
-      s.gpr .rbx=v ∧ t.gpr .rbx=v) (fprogB K.M (N.map (CoZ.rename σ))).inline
+      s.gpr .rbx=v ∧ t.gpr .rbx=v) (fprogB { K.M with inl := il } (N.map (CoZ.rename σ))).inline
       (fun s t => FieldPair K.M base size C.p (·∈nafSlots K) (validAfter (N.map (FOp.rename σ)) V)
         (runOps (N.map (FOp.rename σ)) E) s t ∧ s.gpr .rbx=v ∧ t.gpr .rbx=v) := by
   let F := fun u => Inv K.M base size C.p (·∈nafSlots K) (validAfter (N.map (FOp.rename σ)) V)
@@ -57,18 +57,18 @@ theorem coZProg_relCT {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : 
   have h := ((scratch_relCT (M:=K.M) (base:=base) (size:=size) (Sl:=(·∈nafSlots K)) (V:=V) (E:=E) hc).mono
     (P':=fun (s t : State) => FieldPair K.M base size C.p (·∈nafSlots K) V E s t ∧ s.gpr .rbx=v ∧ t.gpr .rbx=v)
     (fun _ _ h => h.1) (fun _ _ h => h)).wp (F₁:=F) (F₂:=F) (fun s t ⟨p,hs,ht⟩ =>
-      ⟨WP.mono (nafCoZ_ok hL hm hσ hout hR p.1 hv) fun _ ⟨k,i,_⟩ =>
+      ⟨WP.mono (nafCoZ_ok hL hm hσ hout hR p.1 hv il) fun _ ⟨k,i,_⟩ =>
         ⟨i,(k.gpr _ (rbx_not_clob _)).trans hs⟩,
-       WP.mono (nafCoZ_ok hL hm hσ hout hR p.2 hv) fun _ ⟨k,i,_⟩ =>
+       WP.mono (nafCoZ_ok hL hm hσ hout hR p.2 hv il) fun _ ⟨k,i,_⟩ =>
         ⟨i,(k.gpr _ (rbx_not_clob _)).trans ht⟩⟩)
   exact h.mono (fun _ _ h => h) (fun _ _ ⟨_,⟨is,cs⟩,⟨it,ct⟩⟩ => ⟨⟨is,it⟩,cs,ct⟩)
 
 theorem nafTableCoZ_init_relCT {K : WinCfg} {C : Curve} {base : Addr} {size : Nat}
     (hL : NafLay K size) (hJ : 1≤K.J ∧ 4*K.J≤64*K.M.n+4) (hm : UnitMod C.p (2^(64*K.M.n)))
-    (hc : NafTableCoZChecks K) {E : Nat → Fe C} :
+    {il : Bool} (hc : NafTableCoZChecks K il) {E : Nat → Fe C} :
     RelCT isa (FieldPair K.M base size C.p (·∈nafSlots K) (winRo K) E)
       (Code.seq (.block (copyPt K.M.n (K.tblPt 1) K.P++([.mov32 .rbx (.imm 1)] : List Instr)))
-        (fprogB K.M (Naf.dbluOps K))).inline
+        (fprogB { K.M with inl := il } (Naf.dbluOps K))).inline
       (CoZTablePair K C base size 1) := by
   simp only [Code.inline]
   have ctr := keepsField_relCT (M:=K.M) (base:=base) (size:=size) (m:=C.p)
@@ -93,8 +93,8 @@ theorem nafTableCoZ_init_relCT {K : WinCfg} {C : Curve} {base : Addr} {size : Na
 
 theorem nafTableCoZ_step_relCT {K : WinCfg} {C : Curve} {base : Addr} {size m : Nat}
     (hL : NafLay K size) (hJ : 1≤K.J ∧ 4*K.J≤64*K.M.n+4) (hm : UnitMod C.p (2^(64*K.M.n)))
-    (ht : K.tbl<2^31) (hm8 : m<8) (hc : NafTableCoZChecks K) :
-    RelCT isa (CoZTablePair K C base size m) (Naf.tableCoZStep K).inline
+    (ht : K.tbl<2^31) (hm8 : m<8) {il : Bool} (hc : NafTableCoZChecks K il) :
+    RelCT isa (CoZTablePair K C base size m) (Naf.tableCoZStep K il).inline
       (fun s t => CoZTablePair K C base size (m+1) s t ∧
         s.cf=some (decide (m+1<8)) ∧ t.cf=some (decide (m+1<8))) := by
   have sep : K.R.x+24*K.M.n≤K.tbl ∨ K.tbl+192*K.M.n≤K.R.x := by
@@ -137,7 +137,7 @@ theorem nafTableCoZ_step_relCT {K : WinCfg} {C : Curve} {base : Addr} {size m : 
       · exact List.mem_append_right _ ((mem_validAfter _ _).mpr (Or.inl h))),ps.1,pt.1⟩,ps.2,pt.2⟩)
 
 theorem nafTableCoZ_twice_relCT {K : WinCfg} {C : Curve} {base : Addr} {size : Nat}
-    (hL : NafLay K size) (hc : NafTableCoZChecks K) :
+    (hL : NafLay K size) {il : Bool} (hc : NafTableCoZChecks K il) :
     RelCT isa (CoZTablePair K C base size 8) (.block (Naf.coZTwice K)) (NafTablePair K C base size 8) := by
   unfold CoZTablePair
   apply RelCT.exists_
@@ -161,11 +161,11 @@ theorem nafTableCoZ_twice_relCT {K : WinCfg} {C : Curve} {base : Addr} {size : N
 
 theorem nafTableCoZ_relCT {K : WinCfg} {C : Curve} {base : Addr} {size : Nat}
     (hL : NafLay K size) (hJ : 1≤K.J ∧ 4*K.J≤64*K.M.n+4) (hm : UnitMod C.p (2^(64*K.M.n)))
-    (ht : K.tbl<2^31) (hc : NafTableCoZChecks K) {E : Nat → Fe C} :
+    (ht : K.tbl<2^31) {il : Bool} (hc : NafTableCoZChecks K il) {E : Nat → Fe C} :
     RelCT isa (FieldPair K.M base size C.p (·∈nafSlots K) (winRo K) E)
-      (Naf.tableCoZ K).inline (NafTablePair K C base size 8) := by
+      (Naf.tableCoZ K il).inline (NafTablePair K C base size 8) := by
   let I := fun j s t => 1≤j ∧ j≤7 ∧ CoZTablePair K C base size (8-j) s t
-  have step : ∀ j, RelCT isa (I j) (Naf.tableCoZStep K).inline (fun s t =>
+  have step : ∀ j, RelCT isa (I j) (Naf.tableCoZStep K il).inline (fun s t =>
       eval .b s=eval .b t ∧
       (eval .b s=some false → CoZTablePair K C base size 8 s t) ∧
       (eval .b s=some true → ∃ n<j, I n s t)) := by
@@ -298,7 +298,7 @@ def JointTableCallCT (c : Joint.Cfg) (C' : Impl.Weierstrass.PointOps.Curve) : Pr
 /-- The taint checks of the table: the co-Z table's (`Joint.Cfg.coZ`), the
 table by calls' (`Joint.Cfg.pts`), or the other's. -/
 def JointTableChecks (c : Joint.Cfg) : Prop :=
-  if c.coZ then NafTableCoZChecks c.K else
+  if c.coZ then NafTableCoZChecks c.K (c.K.M.inl && !c.coldTable) else
   match c.pts with
   | some C' => JointTableCallCT c C'
   | none => NafTableChecks c.K c.dbl
@@ -350,8 +350,9 @@ theorem jointTables_relCT {c : Joint.Cfg} {C : Curve} {base : Addr} {size : Nat}
             (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)
         · exact fun hc => (nafCacheStaged_relCT (E:=E') hL.layout.lay hm hCL hc).mono
             (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)
-      · exact fun hc => (nafCacheTable_relCT (E:=E') hL.layout.lay hm hCL hc).mono
-          (fun _ _ h => h) (fun _ _ h => ⟨_,h⟩)
+      · exact fun hc => (nafCacheTable_relCT (E:=E') (hL.layout.lay.inl (c.K.M.inl && !c.coldTable)) hm
+          (hCL.inl (c.K.M.inl && !c.coldTable)) hc).mono
+          (fun _ _ h => ⟨h.1.inl _,h.2.inl _⟩) (fun _ _ h => ⟨_,h.1.of_inl,h.2.of_inl⟩)
     exact code.mono
       (fun _ _ h => h) (fun _ _ ⟨_,h⟩ => ⟨_,h.sub (fun x hx => by
         rcases List.mem_append.mp hx with hx|hx

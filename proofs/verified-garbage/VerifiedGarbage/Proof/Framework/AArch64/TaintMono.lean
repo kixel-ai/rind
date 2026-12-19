@@ -80,7 +80,7 @@ def gprDst : Instr → Option Reg
   | .bicRor _ d .. | .extr _ d .. | .mul _ d .. | .umulh d .. | .umaddl d .. | .umull d .. | .adcs _ d .. | .sbcs _ d ..
   | .adc _ d .. | .sbc _ d .. | .csel _ d .. | .cselc _ d .. | .csneg _ d .. | .adrSym d _
   | .madd _ d .. | .addImm _ d .. | .subImm _ d .. | .ror _ d .. | .lsr _ d .. | .lsl _ d ..
-  | .rev32 d _ | .rev d _ | .clz _ d _ | .rbit _ d _ | .addSp d _ | .movz _ d .. | .movk _ d .. | .ldr _ d .. | .ldrb d ..
+  | .rev32 d _ | .rev d _ | .clz _ d _ | .rbit _ d _ | .addSp d _ | .movz _ d .. | .movn _ d .. | .movk _ d .. | .ldr _ d .. | .ldrb d ..
   | .ldrSp d _ | .umov _ d .. | .pop d | .mrsDit d | .ldrTbl _ d .. => some d
   | _ => none
 
@@ -259,7 +259,7 @@ theorem step_keeps {F Φ σ σ' : T} (i : Instr) (hk : keeps F i = true) (hΦF :
     simp only [step, Option.some.injEq] at hs; subst hs
     simp only [Taint.keepsI, Taint.gprDst, Bool.not_eq_true'] at hg
     exact le_iff.mpr ⟨Taint.set_keeps hΦF' hΦ' hg _, hΦv⟩
-  | ldrq => exact ordinary hs (none rfl)
+  | ldrq | ldpq => exact ordinary hs (none rfl)
   | ldrqTbl t n off name ws =>
     simp only [step, Option.some.injEq] at hs; subst hs
     refine le_iff.mpr ⟨hΦ', ?_⟩

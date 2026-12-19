@@ -43,30 +43,37 @@ def is65537 : Prog isa :=
 def exp (mm : Nat → Nat → Nat → Prog isa) : Prog isa :=
   .seq is65537 (.ite .e (exp65536 mm) (Precomputed.expLoop mm))
 
-/-- The computation, once the values are accepted. -/
-def rest (mm : Nat → Nat → Nat → Prog isa) : Prog isa := seqs [
+/-- `X = input R mod m`, the exponentiation, and the result. -/
+def expAll (mm : Nat → Nat → Nat → Prog isa) : Prog isa := seqs [mm aXm aX aR2, exp mm, mm aY aX aY]
+
+/-- `expAll` by a call: the ADX functions, with and without AVX512_IFMA,
+call the same one. -/
+def expCall (mm : Nat → Nat → Nat → Prog isa) : Prog isa := .call "vg_rsa_public_exp_adx" (expAll mm)
+
+/-- The computation, once the values are accepted; `ex` is `expAll`, or a
+call of it. -/
+def rest (mm : Nat → Nat → Nat → Prog isa) (ex : Prog isa := expAll mm) : Prog isa := seqs [
   .block [.mov .rsi (.mem (hdr sIn)), .mov .rcx (.mem (hdr sK)), .mov .rbx (.mem (hdr (sArr aX)))],
   WordIO.load,
   -- The mask of `input < m`.
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aX))),
-    .mov .r10 (.mem (hdr (sArr aN))), .mov32 .rbp (.imm 0)],
+    .mov .r10 (.mem (hdr (sArr aN))), .alu32 .xor .rbp (.reg .rbp)],
   Compare8.code,
   -- `-m⁻¹`, and the number 1.
   .block (([.store (hdr sMask) .rbp, .mov .rbx (.mem (at0 .r10))] : List Instr) ++ minv ++
-    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)] : List Instr)),
+    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)] : List Instr)),
   setWord aOne .rcx,
-  -- `X = input R mod m`, the exponentiation, and the result.
-  mm aXm aX aR2, exp mm, mm aY aX aY,
+  ex,
   .block [.mov .rbx (.mem (hdr (sArr aY))), .mov .rsi (.mem (hdr sOut)), .mov .rcx (.mem (hdr sK)),
     .mov .r15 (.mem (hdr sMask))],
   WordIO.store,
   .block (([.mov .rax (.mem (hdr sMask)), .alu .and .rax (.imm 1)] : List Instr) ++ exit)]
 
-def code (mm : Nat → Nat → Nat → Prog isa) : Prog isa :=
+def code (mm : Nat → Nat → Nat → Prog isa) (ex : Prog isa := expAll mm) : Prog isa :=
   .seq (.block Precomputed.entry)
-    (.seq (seqs (Precomputed.loadWith Compare8.code)) (.ite .e fail (rest mm)))
+    (.seq (seqs (Precomputed.loadWith Compare8.code)) (.ite .e fail (rest mm ex)))
 
-def checked (mm : Nat → Nat → Nat → Prog isa) : Prog isa :=
-  Checked.guarded (code mm)
+def checked (mm : Nat → Nat → Nat → Prog isa) (ex : Prog isa := expAll mm) : Prog isa :=
+  Checked.guarded (code mm ex)
 
 end VG.Impl.Rsa.X86_64.Folded

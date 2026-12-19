@@ -1,0 +1,175 @@
+module
+
+public import Rind.X86_64.Kraken.Address
+public import Rind.X86_64.Kraken.Alu
+public import Rind.X86_64.Kraken.Cmov
+public import Rind.X86_64.Kraken.Gpr
+public import Rind.X86_64.Kraken.Adx
+public import Rind.X86_64.Kraken.Evex
+public import Rind.X86_64.Kraken.Multiply
+public import Rind.X86_64.Kraken.Shift
+public import Rind.X86_64.Kraken.Read
+
+@[expose] public section
+namespace Rind.X86_64.Ground
+
+def scale (n : Nat) : Option { w : Width // w.bytes = n } :=
+  match n with
+  | 1 => some ⟨.W8, rfl⟩
+  | 2 => some ⟨.W16, rfl⟩
+  | 4 => some ⟨.W32, rfl⟩
+  | 8 => some ⟨.W64, rfl⟩
+  | _ => none
+
+/-- Only return a Kraken instruction together with the proof about that
+exact AST. No instruction outside the proved subset gets a witness. -/
+def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
+  | .vg (.alu op d (.reg r)) => some ⟨_, (aluInput true op d (.reg r)).lift⟩
+  | .vg (.alu32 op d (.reg r)) => some ⟨_, (aluInput false op d (.reg r)).lift⟩
+  | .vg (.alu op d (.imm v)) => some ⟨_, (aluInput true op d (.imm v)).lift⟩
+  | .vg (.alu32 op d (.imm v)) => some ⟨_, (aluInput false op d (.imm v)).lift⟩
+  | .vg (.mov d (.imm v)) => some ⟨_, (movImm d v).lift⟩
+  | .vg (.mov32 d (.imm v)) => some ⟨_, (movImm32 d v).lift⟩
+  | .vg (.movImm64 d v) => some ⟨_, (movImm64 d v).lift⟩
+  | .vg (.mov d (.reg r)) => some ⟨_, (mov d r).lift⟩
+  | .vg (.mov32 d (.reg r)) => some ⟨_, (mov32 d r).lift⟩
+  | .movzx8Reg d r => some ⟨_, movzx8Reg d r⟩
+  | .lea d m => (scale m.scale).map fun w => ⟨_, lea d m w.val w.property⟩
+  | .prefetcht0 m => (scale m.scale).map fun w => ⟨_, prefetcht0 m w.val⟩
+  | .vg (.cmov c d (.reg r)) => some ⟨_, (vgCmov c d r).lift⟩
+  | .cmov c d r =>
+    match h : cc c with
+    | some j => some ⟨_, cmov c j h d r⟩
+    | none => none
+  | .notReg d => some ⟨_, notReg d⟩
+  | .xchg a b => some ⟨_, xchg a b⟩
+  | .vg (.bswap d) => some ⟨_, (bswap d).lift⟩
+  | .vg (.bswap32 d) => some ⟨_, (bswap32 d).lift⟩
+  | .vg (.mul r) => some ⟨_, (mul r).lift⟩
+  | .vg (.imul d r) => some ⟨_, (imul d r).lift⟩
+  | .vg (.imul3 d r v) => some ⟨_, (imul3 d r v).lift⟩
+  | .vg (.shift op d n) => some ⟨_, (shiftImm true op d n).lift⟩
+  | .vg (.shift32 op d n) => some ⟨_, (shiftImm false op d n).lift⟩
+  | .vg (.xop (.bin .paddd d r)) => some ⟨_, (@Packed.add d r).refines.lift⟩
+  | .vg (.xop (.pshufd d r v)) => some ⟨_, (@Packed.shuffle d r v).refines.lift⟩
+  | .vg (.xop (.bin .pshufb d r)) => some ⟨_, (@Packed.bytes d r).refines.lift⟩
+  | .vg (.xop (.palignr d r v)) => some ⟨_, (@Packed.align d r v).refines.lift⟩
+  | .vg (.xop (.pblendw d r v)) => some ⟨_, (@Packed.blend d r v).refines.lift⟩
+  | .vg (.popcnt d r) => some ⟨_, (popcnt d r).lift⟩
+  | .vg (.rorx d r n) => some ⟨_, (rorx d r n).lift⟩
+  | .vg (.rorx32 d r n) => some ⟨_, (rorx32 d r n).lift⟩
+  | .vg (.shiftx op d r c) => some ⟨_, (shiftx op d r c).lift⟩
+  | .vg (.adcx d (.reg r)) => some ⟨_, (adcx d r).lift⟩
+  | .vg (.adox d (.reg r)) => some ⟨_, (adox d r).lift⟩
+  | .vg (.mulx hi lo (.reg r)) => some ⟨_, (mulx hi lo r).lift⟩
+  | .vg (.xop (.bin .sha256msg1 d r)) => some ⟨_, (sha256msg1 d r).lift⟩
+  | .vg (.xop (.bin .sha256msg2 d r)) => some ⟨_, (sha256msg2 d r).lift⟩
+  | .vg (.xop (.sha256rnds2 d r)) => some ⟨_, (sha256rnds2 d r).lift⟩
+  | .vg (.xop (.bin .movdqa d r)) => some ⟨_, (movdqa d r).lift⟩
+  | .vg (.vop .vzeroupper) => some ⟨_, vzeroupper.lift⟩
+  | .vg (.vop (.vbin .vpaddd l d a b)) => some ⟨_, (vpaddd l d a b).lift⟩
+  | .vg (.vop (.vbin .vpshufb l d a b)) => some ⟨_, (vpshufb l d a b).lift⟩
+  | .vg (.vop (.vpternlogd l d a b n)) => some ⟨_, (vpternlogd l d a b n).lift⟩
+  | .vg (.vop (.vmovq d r)) => some ⟨_, (vmovq d r).lift⟩
+  | .vg (.eop (.vmovdqa64 d r)) => some ⟨_, (vmovdqa64 d r).lift⟩
+  | .vg (.zop (.zbin .vpaddd d a b)) => some ⟨_, (zpaddd d a b).lift⟩
+  | .vg (.zop (.zbin .vpshufb d a b)) => some ⟨_, (zpshufb d a b).lift⟩
+  | .vg (.zop (.vpternlogd d a b n)) => some ⟨_, (zpternlogd d a b n).lift⟩
+  | .vg (.vop (.vmovdqa l d r)) => some ⟨_, (vmovdqa l d r).lift⟩
+  | .vmovdqu d r => some ⟨_, vmovdqu d r⟩
+  | .vmovd d r => some ⟨_, vmovd d r⟩
+  | _ => none
+
+inductive MemoryForm (m : MemOp) (a : AddrExpr) (i : VG.X86_64.Instr) (j : _root_.Instr) : Prop
+  | move (form : Move m a i j)
+  | evMove (form : EvMove m a i j)
+  | read (form : Read m a i j)
+
+theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
+    (form : MemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
+  cases form with
+  | move f => exact f.access hw
+  | evMove f => exact f.access hw
+  | read f => exact f.access hw
+
+inductive Witness : Instr → _root_.Instr → Prop
+  | register {i j} {proof : RindRefines i j} (eq : registers i = some ⟨j, proof⟩) : Witness i j
+  | memory {i j m w} (form : MemoryForm m (address m w) i j) (hs : w.bytes = m.scale) : Witness (.vg i) j
+
+def memory (m : MemOp) {i : VG.X86_64.Instr}
+    (form : ∀ a, { j // MemoryForm m a i j }) : Option { j // Witness (.vg i) j } :=
+  (scale m.scale).map fun w =>
+    let j := form (address m w.val)
+    ⟨j.val, .memory j.property w.property⟩
+
+/-- One public translator supplies both functional and leakage proofs. -/
+def translate (i : Instr) : Option { j // Witness i j } :=
+  match h : registers i with
+  | some j => some ⟨j.val, .register h⟩
+  | none =>
+    match i with
+    | .vg (.alu op d (.mem m)) => memory m fun _ => ⟨_, .read (.alu op d)⟩
+    | .vg (.alu32 op d (.mem m)) => memory m fun _ => ⟨_, .read (.alu32 op d)⟩
+    | .vg (.adcx d (.mem m)) => memory m fun _ => ⟨_, .read (.adcx d)⟩
+    | .vg (.adox d (.mem m)) => memory m fun _ => ⟨_, .read (.adox d)⟩
+    | .vg (.mulx hi lo (.mem m)) => memory m fun _ => ⟨_, .read (.mulx hi lo)⟩
+    | .vg (.cmov c d (.mem m)) => memory m fun _ => ⟨_, .read (.cmov c d)⟩
+    | .vg (.vmovqLoad d m) => memory m fun _ => ⟨_, .read (.vmovq d)⟩
+    | .vg (.mov d (.mem m)) => memory m fun _ => ⟨_, .move (.load d)⟩
+    | .vg (.mov32 d (.mem m)) => memory m fun _ => ⟨_, .move (.load32 d)⟩
+    | .vg (.movzx8 d m) => memory m fun _ => ⟨_, .move (.load8 d)⟩
+    | .vg (.movzx16 d m) => memory m fun _ => ⟨_, .move (.load16 d)⟩
+    | .vg (.movdquLoad d m) => memory m fun _ => ⟨_, .move (.loadX d)⟩
+    | .vg (.vmovdquLoad .l128 d m) => memory m fun _ => ⟨_, .move (.loadV d)⟩
+    | .vg (.vmovdquLoad .l256 d m) => memory m fun _ => ⟨_, .move (.loadY d)⟩
+    | .vg (.store m r) => memory m fun _ => ⟨_, .move (.store r)⟩
+    | .vg (.store32 m r) => memory m fun _ => ⟨_, .move (.store32 r)⟩
+    | .vg (.store8 m r) => memory m fun _ => ⟨_, .move (.store8 r)⟩
+    | .vg (.store16 m r) => memory m fun _ => ⟨_, .move (.store16 r)⟩
+    | .vg (.movdquStore m r) => memory m fun _ => ⟨_, .move (.storeX r)⟩
+    | .vg (.vmovdquStore .l128 m r) => memory m fun _ => ⟨_, .move (.storeV r)⟩
+    | .vg (.vmovdquStore .l256 m r) => memory m fun _ => ⟨_, .move (.storeY r)⟩
+    | .vg (.vmovdqu32Load d m) => memory m fun _ => ⟨_, .move (.loadZ d)⟩
+    | .vg (.vmovdqu32Store m r) => memory m fun _ => ⟨_, .move (.storeZ r)⟩
+    | .vg (.evLoad d m) => memory m fun _ => ⟨_, .evMove (.load d)⟩
+    | .vg (.evStore m r) => memory m fun _ => ⟨_, .evMove (.store r)⟩
+    | _ => none
+
+/-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms translate
+
+theorem weaken {e : Effects} {P Q : MachineState → Prop} (h : e.All P)
+    (f : ∀ a, P a → Q a) : e.All Q := by
+  induction e <;> simp only [Kraken.Effects.All] at * <;> first
+    | exact f _ h
+    | exact h
+    | rename_i ih; exact fun v => ih v (h v)
+    | rename_i ih; exact ih () h
+
+def Result (k : MachineData) (t : State) (pc : Int64) (out : MachineState) : Prop :=
+  out.pc = pc ∧ out.data.df = k.df ∧ Extends k.dmem out.data.dmem ∧ Matches t.vg out.data
+
+/-- Functional refinement has no dependency on the leakage policy. -/
+theorem Witness.step [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k}
+    (h : Matches s.vg k) (e : exec i s = some t) (p : Std.Rco Int64) :
+    (run j k p).All (Result k t p.upper) := by
+  cases w with
+  | @register _ _ proof _ =>
+    obtain ⟨_, _, frame, _, step⟩ := proof h.toRelated e
+    obtain ⟨mem, rd, wr⟩ := by simpa only [Prod.mk.injEq] using frame
+    apply weaken (step p)
+    rintro out ⟨pc, dm, df, rel⟩
+    refine ⟨pc, df, ?_, rel, ?_, ?_⟩
+    · rw [dm]; exact fun _ => id
+    · rw [mem, dm]; exact h.bytes
+    · unfold Regions
+      rw [rd, wr, dm]
+      exact h.regions
+  | memory form hs =>
+    simp only [exec, Option.map_eq_some_iff] at e
+    obtain ⟨_, e, rfl⟩ := e
+    obtain ⟨_, _, transfer⟩ := form.access hs h e p
+    exact transfer.functional
+
+end Rind.X86_64.Ground

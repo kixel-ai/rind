@@ -101,7 +101,7 @@ theorem ofNat_beq_zero {n : Nat} (hn : n < 255) : (BitVec.ofNat 64 n == 0) = dec
 def stepPre : List Instr :=
   [.alu .sub .rbx (.imm 1), .movzx8 .rax { base := .rdi, index := some .rbx, disp := BITS },
     .mov .rdx (.mem (sc SWAP)), .alu .xor .rdx (.reg .rax), .store (sc SWAP) .rax,
-    .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rdx)]
+    .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rdx)]
 
 theorem swapMask_eq : ∀ kt < 2, ∀ sw < 2, BitVec.setWidth 64 (0 : BitVec 32) -
     (BitVec.ofNat 64 sw ^^^ (BitVec.ofNat 8 kt).setWidth 64) = mask (decide (sw ^^^ kt = 1)) := by
@@ -128,7 +128,7 @@ theorem stepPre_ok {s : State} {base : Addr} (hs : Scr s base) {t : Nat} (ht : t
     fun s' h1 h2 => by rw [← Nat.zero_add t]; exact ea_bits s' 0 h1 (by rw [h2])
   apply WP.of_runBlock
   simp (disch := (simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hs.rdi, hb, dec_eq, ite_true, ite_false, reduceCtorEq])) only
-    [stepPre, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
+    [stepPre, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, RegUpd.execAlu32_xor_self, execAlu,
     ea, State.load8, State.load64, State.store64, ea_sc, State.setReg32, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags,
     RegUpd.rd_setReg, RegUpd.wr_setReg, RegUpd.mem_setReg, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags,
     RegUpd.mem_arithFlags, hs.rdi, hb, dec_eq, r1, r2, w2, hbit, hw, ite_true, ite_false, reduceCtorEq,
@@ -707,8 +707,9 @@ theorem ladderStart_ok (hs : Scr s base) :
       s'.mem = s.mem.writeW (off base (BITS + 255)) (0 : BitVec 8) := by
   have w : InRegions s.wr (off base (BITS + 255)) 1 := ⟨_, hs.wr, contains_sc (by decide)⟩
   apply WP.of_runBlock
-  simp only [ladderStart, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-    State.setReg32, State.store8, ea_sc, RegUpd.gpr_setReg, RegUpd.wr_setReg, RegUpd.rd_setReg,
+  simp only [ladderStart, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, RegUpd.execAlu32_xor_self, Option.map_some,
+    State.setReg32, State.store8, ea_sc, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.wr_arithFlags,
+    RegUpd.rd_arithFlags, RegUpd.mem_arithFlags, RegUpd.wr_setReg, RegUpd.rd_setReg,
     RegUpd.mem_setReg, hs.rdi, w, reduceCtorEq, ite_true, ite_false, Option.some.injEq, exists_eq_left']
   refine ⟨rfl, fun r hr hb => ?_, trivial, trivial, rfl⟩
   have : r ≠ .rax := fun h => hr (by rw [h]; decide)

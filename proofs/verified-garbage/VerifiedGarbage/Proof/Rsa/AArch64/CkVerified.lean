@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Bignum.AArch64.KeepLanes
 public import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Rsa.AArch64.ExpCheck
 public import VerifiedGarbage.Proof.Rsa.AArch64.CkCT
@@ -345,8 +346,9 @@ theorem wmodOne_ckct {top lenL : List Instr} (C Ln : CkP → Nat)
       (wdivRest aA aM aRem aT wM lenL aBase)) h₀).isSome = true)
     (tHi : (taint.check (Taint.ofRegs [.x0]) (.block (ws ++ top ++ base aA .x16 ++ base aRem .x17 ++ hiTail)) h₃).isSome = true)
     (tLo : (taint.check (Taint.ofRegs [.x0]) (.block (ws ++ top ++ base aA .x16 ++ base aQ .x17 ++ loTail)) h₄).isSome = true)
-    (tCnt : (taint.check (Taint.ofRegs [.x0]) (.block (ws ++ top ++ cntTail)) h₅).isSome = true) :
-    RelCT isa (Two GK) (seqs (wmodOne top lenL)) (Two GK) := by
+    (tCnt : (taint.check (Taint.ofRegs [.x0]) (.block (ws ++ top ++ cntTail)) h₅).isSome = true)
+    {sh : Bool} (hsh : sh = true → lenL = VG.Impl.Rsa.AArch64.CheckKey.lenD) :
+    RelCT isa (Two GK) (seqs (wmodOne top lenL sh)) (Two GK) := by
   unfold wmodOne
   rw [List.append_assoc]
   refine ct_app (by simp) (by simp [eqA]) (ct_one ?_) (ct_app (by simp [eqA]) (by simp)
@@ -356,36 +358,44 @@ theorem wmodOne_ckct {top lenL : List Instr} (C Ln : CkP → Nat)
     obtain ⟨-, e₂⟩ := h₂
     rw [VG.Proof.MlKem.AArch64.eval_zero, VG.Proof.MlKem.AArch64.eval_zero, e₁, e₂]) ?_ ?_)
   · -- The guard passes: `wdiv`.
-    refine wdiv_ct CkP.B CkP.Z (fun p => wW p.cap) (fun _ _ h => h.1.1.ws) tW fun p s ⟨⟨h, h9⟩, he⟩ => ?_
-    obtain ⟨I, m₀, c, rfl, h', L, hm⟩ := id h
-    have hg : guardVal I.k I.pl I.ql (ckGbyte I.pub) = 0 := by
-      rw [VG.Proof.MlKem.AArch64.eval_zero, h9] at he; simpa [CkIn.pub] using he
-    have hk1 := L.k1
-    have hk2 := L.k2
-    have pl2 := L.pl2
-    have ql2 := L.ql2
-    obtain ⟨g16, -, -, -⟩ := guard_zero (k := I.k) (pl := I.pl) (ql := I.ql) (by omega_using [hk2]) (by omega_using [hk2, pl2]) (by omega_using [hk2, ql2]) hg
-    have eW : wW I.cap = 2 * wk I.k + 2 := by rw [L.capk]
-    have hw8 : 8 ≤ wk I.k := by unfold wk; omega_using [hk1]
-    have hwm : (wW I.cap - 2) / 4 = wk I.k / 2 := by rw [eW]; unfold wk; omega_using []
-    have hW := ckWm_ok (wW I.cap) (by omega_using [eW]) (by rw [eW]; unfold wk; omega_using [hk2])
-    have hxb := ckXb_ok I.B (wW I.cap) (by rw [eW]; unfold wk; omega_using [g16]) (by rw [eW]; unfold wk; omega_using [hk2])
-    rw [hwm] at hW hxb
-    obtain ⟨hL', l1, l2⟩ := hL _ s h
-    dsimp only [CkIn.pub] at hL' l1 l2
-    exact WP.mono (wdiv_ok h'.ws (iX := aA) (iM := aM) (iR := aRem) (iT := aT) (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hW hL' hxb (by omega_using [hw8]) (by omega_using [eW])
-      (by omega_using [l1]) l2) fun t ⟨_, ft, kt, _⟩ => ⟨I, m₀, c, rfl, h'.step ft (fun r hr => by
-        simp only [ar, List.mem_cons, List.not_mem_nil, or_false] at hr
-        rcases hr with rfl | rfl <;> exact Mut.ofSlot _ _ _) (fun r hr => by
-        simp only [ar, List.mem_cons, List.not_mem_nil, or_false] at hr
-        rcases hr with rfl | rfl <;> dsimp only <;> exact h'.ws.sl (by decide)) kt (by decide), L, by
-        show word t.mem I.B (8 * Public.sMask) = _
-        rw [ft.word_eq (fun r hr => by
+    have hwp : ∀ p s, ((GKW p s) ∧ isa.eval (.zero .x .x9) s = some true) →
+        WP isa (VG.Impl.Rsa.AArch64.CheckKey.wd sh lenL) s (GK p) ∧
+        WP isa (wdiv aA aM aRem aT wM lenL aBase) s fun _ => True := by
+      intro p s ⟨⟨h, h9⟩, he⟩
+      obtain ⟨I, m₀, c, rfl, h', L, hm⟩ := id h
+      have hg : guardVal I.k I.pl I.ql (ckGbyte I.pub) = 0 := by
+        rw [VG.Proof.MlKem.AArch64.eval_zero, h9] at he; simpa [CkIn.pub] using he
+      have hk1 := L.k1
+      have hk2 := L.k2
+      have pl2 := L.pl2
+      have ql2 := L.ql2
+      obtain ⟨g16, -, -, -⟩ := guard_zero (k := I.k) (pl := I.pl) (ql := I.ql) (by omega_using [hk2]) (by omega_using [hk2, pl2]) (by omega_using [hk2, ql2]) hg
+      have eW : wW I.cap = 2 * wk I.k + 2 := by rw [L.capk]
+      have hw8 : 8 ≤ wk I.k := by unfold wk; omega_using [hk1]
+      have hwm : (wW I.cap - 2) / 4 = wk I.k / 2 := by rw [eW]; unfold wk; omega_using []
+      have hW := ckWm_ok (wW I.cap) (by omega_using [eW]) (by rw [eW]; unfold wk; omega_using [hk2])
+      have hxb := ckXb_ok I.B (wW I.cap) (by rw [eW]; unfold wk; omega_using [g16]) (by rw [eW]; unfold wk; omega_using [hk2])
+      rw [hwm] at hW hxb
+      obtain ⟨hL', l1, l2⟩ := hL _ s h
+      dsimp only [CkIn.pub] at hL' l1 l2
+      have hd := wdiv_ok h'.ws (iX := aA) (iM := aM) (iR := aRem) (iT := aT) (by decide) (by decide) (by decide)
+        (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hW hL' hxb (by omega_using [hw8]) (by omega_using [eW])
+        (by omega_using [l1]) l2
+      refine ⟨?_, WP.mono hd fun _ _ => trivial⟩
+      refine WP.mono (wd_ok hsh (P := fun m => Frm I.B [ar (wW I.cap) aRem, ar (wW I.cap) aT] s.mem m)
+        (WP.mono hd fun t ⟨h0, ft, kt, _⟩ => ⟨h0, ft, kt⟩)) fun t ⟨_, ft, kt⟩ => ⟨I, m₀, c, rfl, h'.step ft (fun r hr => by
           simp only [ar, List.mem_cons, List.not_mem_nil, or_false] at hr
-          rcases hr with rfl | rfl <;> dsimp only <;>
-            exact .inl (hdr_lt_slot _ _ (show Public.sMask < 32 by decide))) (by unfold Public.sMask sFn; omega_using [])]
-        exact hm⟩
+          rcases hr with rfl | rfl <;> exact Mut.ofSlot _ _ _) (fun r hr => by
+          simp only [ar, List.mem_cons, List.not_mem_nil, or_false] at hr
+          rcases hr with rfl | rfl <;> dsimp only <;> exact h'.ws.sl (by decide)) kt (by decide), L, by
+          show word t.mem I.B (8 * Public.sMask) = _
+          rw [ft.word_eq (fun r hr => by
+            simp only [ar, List.mem_cons, List.not_mem_nil, or_false] at hr
+            rcases hr with rfl | rfl <;> dsimp only <;>
+              exact .inl (hdr_lt_slot _ _ (show Public.sMask < 32 by decide))) (by unfold Public.sMask sFn; omega_using [])]
+          exact hm⟩
+    refine wd_ct hsh ((wdiv_ct (Ψ := fun _ _ => True) CkP.B CkP.Z (fun p => wW p.cap) (fun _ _ h => h.1.1.ws) tW
+      fun p s h => WP.mono (hwp p s h).2 fun _ _ => trivial).mono (fun _ _ h => h) fun _ _ _ => trivial) fun p s h => (hwp p s h).1
   · -- `reduceTop`.
     exact (reduceTop_ckct C hT hC (by taint_decide) (by taint_decide) tHi tLo tCnt (by taint_decide)
       (by taint_decide)).mono (fun _ _ h => two_mono (fun _ _ h => h.1.1) h) fun _ _ h => h
@@ -428,7 +438,7 @@ theorem ckQIC_ct : RelCT isa (Two GK) (seqs (loadA aM sP sPlen ++ (loadA aX sQI 
     (js := [aX]) (by decide) (fun I m₀ s hs L => ⟨hs.args.q, hs.args.ql, ⟨_, hs.q, L.qbl⟩, L.ql1, L.qcap⟩)
     (by taint_decide) (by taint_decide) (by taint_decide)) (js' := [aX, aR]) (by decide))
   (ct_app (by simp [mulPQ]) (by simp [wmodOne]) (mulPQ_ckct (by taint_decide))
-    (wmodOne_ckct (fun p => (p.ql + 7) / 8) (fun p => (wW p.cap - 2) / 2) (fun p s h => by
+    (wmodOne_ckct (sh := false) (fun p => (p.ql + 7) / 8) (fun p => (wW p.cap - 2) / 2) (fun p s h => by
         obtain ⟨I, m₀, c, rfl, hs, L, -⟩ := h
         exact topQ_ok hs.args.ql (by simp only [CkIn.pub]; have := L.ql2; have := L.k2; omega_arith)
           (by simp only [CkIn.pub]; have := hs.ws.h256; omega_using [this]))
@@ -442,7 +452,7 @@ theorem ckQIC_ct : RelCT isa (Two GK) (seqs (loadA aM sP sPlen ++ (loadA aX sQI 
         dsimp only [CkIn.pub]
         rw [L.capk]
         exact ⟨ckLenQ_ok _ (by unfold wW wk; omega_using []) (by unfold wW wk; omega_using [this]), by omega_using [], by unfold wW wk; omega_using []⟩)
-      (by taint_decide) (by taint_decide) (by taint_decide) (by taint_decide)))))))
+      (by taint_decide) (by taint_decide) (by taint_decide) (by taint_decide) (fun h => by cases h)))))))
 
 end VG.Proof.Rsa.AArch64
 
@@ -496,7 +506,7 @@ theorem ckMod_ct {sX sXlen sDX sYlen : Nat} (hsX : sX < 32) (hsL : sXlen < 32) (
     (fun I m₀ s hs L => ⟨hs.args.d, hs.args.dl, ⟨_, hs.d, L.dbl⟩, L.dl1, L.dcap⟩)
     (by taint_decide) (by taint_decide) (by taint_decide))
   have mE := mulE_ckct (by taint_decide) (by taint_decide)
-  have rD : RelCT isa (Two GK) (seqs (wmodOne (topD sYlen) lenD)) (Two GK) :=
+  have rD : RelCT isa (Two GK) (seqs (wmodOne (topD sYlen) lenD true)) (Two GK) :=
     wmodOne_ckct (fun p => (yl p + 7) / 8 + 1) (fun p => wW p.cap / 2)
       (fun p s h => by
         obtain ⟨I, m₀, c, rfl, hs, L, _⟩ := h
@@ -514,9 +524,9 @@ theorem ckMod_ct {sX sXlen sDX sYlen : Nat} (hsX : sX < 32) (hsL : sXlen < 32) (
         dsimp only [CkIn.pub]
         rw [L.capk]
         exact ⟨ckLenD_ok _ (by unfold wW wk; omega_using [this]), by omega_using [], by unfold wW wk; omega_using []⟩)
-      (by taint_decide) tHi tLo tCnt
-  have rE : RelCT isa (Two GK) (seqs (wmodOne CheckCrtKey.topE lenE)) (Two GK) :=
-    wmodOne_ckct (fun _ => 1) (fun p => (wW p.cap - 2) / 4 + 1) (fun p s _ => topE_ok p.B p.Z s.mem)
+      (by taint_decide) tHi tLo tCnt (fun _ => rfl)
+  have rE0 : RelCT isa (Two GK) (seqs (wmodOne CheckCrtKey.topE lenE)) (Two GK) :=
+    wmodOne_ckct (sh := false) (fun _ => 1) (fun p => (wW p.cap - 2) / 4 + 1) (fun p s _ => topE_ok p.B p.Z s.mem)
       (fun p s h => by obtain ⟨I, m₀, c, rfl, hs, L, _⟩ := h; simp only [CkIn.pub, wW]; omega_arith)
       (fun p s h => by
         obtain ⟨I, m₀, c, rfl, -, L, -⟩ := h
@@ -526,7 +536,16 @@ theorem ckMod_ct {sX sXlen sDX sYlen : Nat} (hsX : sX < 32) (hsL : sXlen < 32) (
         rw [L.capk]
         exact ⟨ckLenE_ok _ (by unfold wW wk; omega_using []) (by unfold wW wk; omega_arith), by unfold wW wk; omega_using [],
           by unfold wW wk; omega_using []⟩)
-      (by taint_decide) (by taint_decide) (by taint_decide) (by taint_decide)
+      (by taint_decide) (by taint_decide) (by taint_decide) (by taint_decide) (fun h => by cases h)
+  have rE : RelCT isa (Two GK) (seqs [modE]) (Two GK) := two_post
+    (RelCT.of_inlK _ modE_inl modE_okK (rE0.mono (fun _ _ h => h) fun _ _ _ => trivial)) fun p s h => by
+      obtain ⟨I, m₀, c, rfl, hs, L, hm⟩ := h
+      have := L.k2
+      have := L.k1
+      refine WP.mono (ckModE_ok (ckWModOne_ok' (sh := false) hs L hm (topE_ok _ _ _) (by omega_arith)
+        (by unfold wW; omega_arith) (ckLenE_ok (wW I.cap) (by rw [L.capk]; unfold wW wk; omega_arith) (by rw [L.capk]; unfold wW wk; omega_arith))
+        (by rw [L.capk]; unfold wW wk; omega_using []) (by rw [L.capk]; unfold wW wk; omega_using []) (fun h => by cases h)) fun _ h => h.1)
+        fun t ⟨t', ⟨_, ⟨r, _, mt⟩, _⟩, hm', ht⟩ => ⟨I, m₀, _, rfl, ht, L, by rw [hm']; exact mt⟩
   exact ct_app (by simp [loadA]) (by simp) ldX (ct_app (a := [.block (decA aM)]) (by simp) (by simp [loadA])
     (ct_one (decA_ckct (by decide) (by taint_decide)))
     (ct_app (by simp [loadA]) (by simp [ltA]) ldDX
@@ -536,7 +555,7 @@ theorem ckMod_ct {sX sXlen sDX sYlen : Nat} (hsX : sX < 32) (hsL : sXlen < 32) (
     (ct_app (by simp [mulE]) (by simp [wmodOne]) mE
     (ct_app (by simp [wmodOne]) (by simp [loadA]) rD
     (ct_app (by simp [loadA]) (by simp [mulE]) ldDX
-    (ct_app (by simp [mulE]) (by simp [wmodOne]) mE rE))))))))
+    (ct_app (by simp [mulE]) (by simp) mE rE))))))))
 
 /-! ## `main` -/
 
@@ -928,8 +947,8 @@ theorem ckCode_correct (s : State) (h : ckA.pre s) :
       rfl
     · have hv' : Spec.Rsa.modulusValid (ckIn s).N (s.gpr .x1).toNat = true := by simpa using hb'
       have hpre := ckPre_of c h₁ (by rw [hm₄, hm₃, hm₂]) ((k₂.trans (k₃.trans k₄)).mono (by decide))
-      refine WP.mono (WP.keep (.x0 :: mmRegs) (ckMain_ok hpre hv' hv rfl) (by decide +kernel)
-        (by decide) (by decide +kernel)) fun t ⟨hx, kt⟩ =>
+      refine WP.mono (WP.keepLanes (.x0 :: mmRegs) [.x30] (ckMain_ok hpre hv' hv rfl) (by decide +kernel)
+        (by decide +kernel) (by decide)) fun t ⟨hx, kt⟩ =>
         ⟨abiPreserved_of_keep ((kk₄.trans kt).mono (by decide)), ?_⟩
       show (t.gpr .x0).setWidth 32 = if ckKeyOf s then 1 else 0
       rw [ckKeyOf_eq, hx, setWidth_flag]

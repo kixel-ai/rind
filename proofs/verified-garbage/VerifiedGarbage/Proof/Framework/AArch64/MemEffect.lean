@@ -44,6 +44,7 @@ def stores : Instr → List (Base × Nat × Nat × Src)
   | .strb t n off => [(.reg n, off, 1, .gpr t)]
   | .stp t1 t2 n off => [(.reg n, off, 8, .gpr t1), (.reg n, off + 8, 8, .gpr t2)]
   | .strq t n off => [(.reg n, off, 16, .vec t)]
+  | .stpq t1 t2 n off => [(.reg n, off, 16, .vec t1), (.reg n, off + 16, 16, .vec t2)]
   | .strSp t off => [(.sp, off, 8, .gpr t)]
   | _ => []
 
@@ -107,6 +108,18 @@ theorem exec_mem {i : Instr} {s s' : State} (h : exec i s = some s') :
       simp only [stores, writeAll, Base.val, Src.val, State.read, BitVec.setWidth_eq]
       rw [show s.gpr n + BitVec.ofNat 64 off + 8 = s.gpr n + BitVec.ofNat 64 (off + 8) by
         rw [BitVec.ofNat_add, BitVec.add_assoc]; rfl]
+    case stpq t1 t2 n off =>
+      simp only [reduceExec] at h
+      split at h <;> [skip; cases h]
+      obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
+      simp only [State.store] at hu h
+      split at hu <;> [skip; cases hu]
+      obtain rfl := Option.some.inj hu
+      split at h <;> [skip; cases h]
+      obtain rfl := Option.some.inj h
+      simp only [stores, writeAll, Base.val, Src.val, BitVec.setWidth_eq]
+      rw [show s.gpr n + BitVec.ofNat 64 off + 16 = s.gpr n + BitVec.ofNat 64 (off + 16) by
+        rw [BitVec.ofNat_add, BitVec.add_assoc]; rfl]
     case ldr sz t n off =>
       simp only [reduceExec, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
       obtain ⟨a, -, v, -, rfl⟩ := h
@@ -130,6 +143,12 @@ theorem exec_mem {i : Instr} {s s' : State} (h : exec i s = some s') :
       obtain ⟨v, -, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨w, -, rfl⟩ := Option.map_eq_some_iff.mp h
       simp [stores, writeAll, State.write]
+    case ldpq t1 t2 n off =>
+      simp only [reduceExec] at h
+      split at h <;> [skip; cases h]
+      obtain ⟨v, -, h⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨w, -, rfl⟩ := Option.map_eq_some_iff.mp h
+      simp [stores, writeAll, State.setV]
     case ldrqTbl t n off name ws =>
       simp only [reduceExec] at h
       split at h <;> [skip; cases h]

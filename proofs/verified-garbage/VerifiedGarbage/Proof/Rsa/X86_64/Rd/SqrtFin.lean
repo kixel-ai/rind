@@ -40,7 +40,7 @@ open VG.Spec.Rsa (isqrt)
 /-- The first digit's setup: `X`'s top two words into `(r8, r9)`, `r10`, `r11`, `r13` zero, `rcx = 64`. -/
 theorem firstHd_ok {s : State} {B : Addr} {Z W : Nat} (hw : Ws s B Z W) (hW : 6 ≤ W) :
     WP isa (.block (ws ++ base sqZ .rbx ++ ([.mov .r8 (.mem (ix .rbx .r12 (-40))), .mov .r9 (.mem (ix .rbx .r12 (-48))),
-      .mov32 .r10 (.imm 0), .mov32 .r11 (.imm 0), .mov32 .r13 (.imm 0), .mov32 .rcx (.imm 64)] : List Instr))) s
+      .alu32 .xor .r10 (.reg .r10), .alu32 .xor .r11 (.reg .r11), .alu32 .xor .r13 (.reg .r13), .mov32 .rcx (.imm 64)] : List Instr))) s
       fun t => t.gpr .r8 = word s.mem B (slot W sqZ + 8 * (W - 5)) ∧
         t.gpr .r9 = word s.mem B (slot W sqZ + 8 * (W - 6)) ∧ t.gpr .r10 = 0 ∧ t.gpr .r11 = 0 ∧ t.gpr .r13 = 0 ∧
         t.gpr .rcx = BitVec.ofNat 64 64 ∧ t.mem = s.mem ∧ Keep [.r12, .r9, .rbx, .r8, .r10, .r11, .r13, .rcx] s t := by

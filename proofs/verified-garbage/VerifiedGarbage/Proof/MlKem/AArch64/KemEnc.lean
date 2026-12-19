@@ -41,6 +41,11 @@ structure EncArgs (P : KemLay) (L : Layout) (kE eo kC co : Nat) : Prop where
   fC : co + P.ctLen ≤ L.len (L.slot kC)
   sC : L.slot kC ≠ L.sc ∨ co = CB P
 
+/-- The shared encryption's pointers: `ek` in `x19`, and the ciphertext in `x24`, whose value is `v`. -/
+structure EncPtr (L : Layout) (s₀ : State) (kE eo kC co : Nat) (v : BitVec 64) : Prop where
+  x19 : s₀.gpr .x19 = kA s₀ (L.slot kE) + BitVec.ofNat 64 eo
+  x24 : v = kA s₀ (L.slot kC) + BitVec.ofNat 64 co
+
 /-- `Â` as the matrix left it in `mB`, with 16-bit coefficients (`w16`) or 32-bit ones. -/
 abbrev aMW (w16 : Bool) (P : KemLay) (L : Layout) (s₀ : State) (mB : Mem) (i j : Nat) : Poly :=
   polyAtW (cw w16) mB (sA L s₀ (aOff P i j))

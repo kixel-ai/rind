@@ -89,7 +89,7 @@ keystream `Short.finKsA`. -/
 def openFin (lng : Prog isa) : Prog isa :=
   .seq (.block (oneEntry 40 ++ ([.mov .rbx (.mem (at_ .rsp 32)), .store (at_ .r15 tlO) .rbx] : List Instr)))
   (.seq tagLenOk
-  (.seq (.ite .e (.block [.mov32 .rax (imm 0)]) lng)
+  (.seq (.ite .e (.block [.alu32 .xor .rax (.reg .rax)]) lng)
     (.block restore)))
 
 end VG.Impl.AesGcm.X86_64.FastOpen

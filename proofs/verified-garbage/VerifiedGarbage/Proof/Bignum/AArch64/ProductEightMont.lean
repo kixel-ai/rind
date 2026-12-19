@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Proof.Bignum.AArch64.SquareEightCallMont
 public import VerifiedGarbage.Impl.Bignum.AArch64.ProductDispatch
 import VerifiedGarbage.Proof.Framework.Offset
@@ -18,6 +19,7 @@ meta import VerifiedGarbage.Proof.Bignum.AArch64.ProductEightCT
 meta import VerifiedGarbage.Proof.Bignum.AArch64.BlockedRedcMont
 public import VerifiedGarbage.Impl.Bignum.AArch64.SquareEightCall
 import VerifiedGarbage.Proof.Bignum.AArch64.ProductEightCorrect
+import VerifiedGarbage.Proof.Bignum.AArch64.ProductCalls
 meta import VerifiedGarbage.Impl.Bignum.AArch64.SquareEightCall
 meta import VerifiedGarbage.Proof.Bignum.AArch64.ProductEightCorrect
 
@@ -41,7 +43,7 @@ theorem guarded_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64}
     (hB : wv s.mem B (slot w b) w < wv s.mem B (slot w aN) w) :
     WP isa (.seq (.block guard)
       (.ite (.nonzero .x .x3) (.ite (.zero .x .x4)
-        (VG.Impl.Bignum.AArch64.ProductEight.multiply o a b)
+        (VG.Impl.Bignum.AArch64.ProductCalls.multiplyMm o a b)
         (VG.Impl.Bignum.AArch64.SquareEightCall.mm o a b))
         (VG.Impl.Bignum.AArch64.SquareEightCall.mm o a b))) s fun t =>
       Good t B Z w minv ∧ wv t.mem B (slot w o) w < wv s.mem B (slot w aN) w ∧
@@ -70,8 +72,11 @@ theorem guarded_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64}
       Nat.mod_eq_of_lt hdiv, decide_eq_true (show w / 16 ≠ 0 by omega_using [hfast])]) (fun _ => ?_) (by simp)
     by_cases hmod : w % 8 = 0
     · refine WP.ite true (by rw [eval_zero, h4, hmod]; rfl) (fun _ => ?_) (by simp)
-      refine WP.mono (ProductMont.multiply_ok hgu.scr hgu.x0 hgu.hdr hZ hfast hw hmod
-        ho ha hb ho1 ho2 hoN ha1 ha2 hb1 hb2 invu au) fun t ⟨ht, hv, hf, kt⟩ => ?_
+      refine WP.mono (WP.of_inlK _ (ProductCalls.multiplyMm_inl o a b) (ProductCalls.multiplyMm_ok o a b)
+        (ProductMont.multiply_ok hgu.scr hgu.x0 hgu.hdr hZ hfast hw hmod
+          ho ha hb ho1 ho2 hoN ha1 ha2 hb1 hb2 invu au)) fun t ⟨t', ⟨ht, hv, hf, kt⟩, he, hx⟩ => ?_
+      rw [← he.mem] at ht hv hf
+      replace kt := keep_of_end he hx lanes_free (by decide) (by decide) kt
       rw [hm] at ht hv hf
       exact ⟨⟨hg.scr.congr (kt.wr.trans ku.wr), ((ku.trans kt).gpr .x0 (by decide)).trans hg.x0,
         hf.hdr hg.hdr⟩, ht, hv, hf, (ku.trans kt).mono (by decide)⟩
@@ -122,7 +127,8 @@ theorem guarded_ct {o a b : Nat} (ho : o < 8) (ha : a < 8) (hb : b < 8)
     · intro L s t hs ht
       rw [eval_zero, eval_zero, hs.1.rem, ht.1.rem]
     · exact two_map id (fun _ _ h => ⟨h.1.1.good, guard_width h.1.1 h.1.2,
-        guard_rem h.1.1 h.2⟩) (ProductEight.multiply_ct ho ha hb ha1 ha2 hb1 hb2 hS hP hH hF hE hV)
+        guard_rem h.1.1 h.2⟩) (RelCT.of_inlK _ (ProductCalls.multiplyMm_inl o a b)
+        (ProductCalls.multiplyMm_ok o a b) (ProductEight.multiply_ct ho ha hb ha1 ha2 hb1 hb2 hS hP hH hF hE hV))
     · exact two_map id (fun _ _ h => h.1.1.good) (Mont.calledSquareEight.ct hu)
   · exact two_map id (fun _ _ h => h.1.good) (Mont.calledSquareEight.ct hu)
 
@@ -141,6 +147,12 @@ The shared five-bit CRT window uses this interface; other callers retain
 their existing multiplication. -/
 def Mont.productEight : Mont where
   mm := VG.Impl.Bignum.AArch64.ProductDispatch.mm
+  noV28 o a b := by
+    unfold VG.Impl.Bignum.AArch64.ProductDispatch.mm VG.Impl.Bignum.AArch64.ProductDispatch.guarded
+    have h := Mont.calledSquareEight.noV28 o a b
+    split
+    · exact Bool.and_eq_true_iff.mpr ⟨by kernel_rfl, Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr ⟨by kernel_rfl, h⟩, h⟩⟩
+    · exact h
   ok := by
     intro s B Z w minv hg hz hw hw' o a b ho ha hb d1 d2 d3 d4 d5 d6 hinv hB
     by_cases heq : a ≠ b ∧ o ≠ aN

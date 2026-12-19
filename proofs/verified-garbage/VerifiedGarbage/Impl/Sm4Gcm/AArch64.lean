@@ -6,6 +6,7 @@ public import VerifiedGarbage.Impl.Sm4.AArch64.Sm4e.Modes
 public import VerifiedGarbage.Impl.Sm4.AArch64.Serial.Key
 public import VerifiedGarbage.Impl.Sm4.AArch64.Sm4e.Key
 public import VerifiedGarbage.Impl.StackScratch.AArch64
+public import VerifiedGarbage.Impl.Sha3.AArch64.CallForm
 
 /-!
 # SM4-GCM: AArch64 implementation
@@ -57,6 +58,14 @@ structure Callees where
   gh : Fn
   ctr : Fn
   key : Fn
+  /-- Whether `vg_ghash` and `vg_sm4_ctr32` are called by their addresses, at `sp + depth` and
+  `sp + depth + 8` (`callAs`). -/
+  via : Bool := false
+  depth : Nat := 0
+
+/-- The implementations of `c`, called by their addresses, above `d` bytes of stack of the code
+that calls them. -/
+def Callees.byAddr (c : Callees) (d : Nat) : Callees := { c with via := true, depth := d }
 
 variable (c : Callees)
 
@@ -66,7 +75,7 @@ variable (c : Callees)
 hash subkey, the accumulator at `x20 + yo` and the working space. -/
 def ghArgs (yo : Nat) : List Instr := [ptr .x0 .x21 240, ptr .x1 .x20 yo, ptr .x4 .x19 scrO]
 
-def ghCall : Prog isa := .call c.gh.name c.gh.code
+def ghCall : Prog isa := Impl.Sha3.AArch64.callAs c.via c.depth c.gh.name c.gh.code
 
 /-- Before the first call of `absorb`: the buffer filled from `x23`, and the
 arguments for absorbing it if it is full (`x3` blocks, one or none). -/
@@ -120,7 +129,7 @@ def lens (yo : Nat) (ra rb : Reg) : Prog isa := .seq (.block (lensSeg yo ra rb))
 the schedule (the key context) and the counter block at `x20 + 48`. -/
 def ctrArgs : List Instr := [mov .x0 .x21, ptr .x1 .x20 48]
 
-def ctrCall : Prog isa := .call c.ctr.name c.ctr.code
+def ctrCall : Prog isa := Impl.Sha3.AArch64.callAs c.via (c.depth + 8) c.ctr.name c.ctr.code
 
 /-- The arguments for the whole blocks at `x23`, and `x23` and `x24` past them. -/
 def crArgs : List Instr :=

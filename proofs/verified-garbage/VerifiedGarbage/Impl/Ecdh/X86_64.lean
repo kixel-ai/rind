@@ -15,7 +15,7 @@ for a curve of `n` 64-bit words, from the code of ECDSA's signature
 
 1. `scratch` to `r8`, `peer` to `r9`, `d`'s pointer to `rcx` (the
    signature's `k`) and `peer + 1` to `rdx` (its hash); then the
-   signature's setup and tables of bits, unchanged: `d` is read into the
+   signature's setup and table of bits, unchanged: `d` is read into the
    slots of `k` and `d`, the peer's `x` into that of the hash;
 2. `R² mod p` and `b R mod p` to slots of their own, the peer's `y` to
    another, and into the flag the masks of the peer's first byte being
@@ -28,7 +28,7 @@ for a curve of `n` 64-bit words, from the code of ECDSA's signature
 5. `[d]P` by signed 4-bit windows for up to nine words (`WinCfg.window`, its
    table of `[1 … 8]P` past the tables of bits, with `b R mod p`
    for the complete addition for `a = -3`), else by the signature's ladder,
-   and `Z^(p-2)` by its inversion (or power);
+   and `Z^(p-2)` by its inversion;
 6. `x = X Z^(p-2)`, out of Montgomery's form, and the masks of `d` in
    `[1, n-1]` and `Z ≠ 0` into the flag, which selects `x` or zeros for
    `out` (big-endian) and is returned as 0 or 1.
@@ -76,12 +76,14 @@ def args : List Instr :=
   [.mov .r8 (.reg .rcx), .mov .r9 (.reg .rdx), .mov .rcx (.reg .rsi), .alu .add .rdx (.imm 1)]
 
 /-- The signature's setup, shifting slot `hs` if any (`none` here; the
-hash's slot in signature verification), and tables of bits. -/
-def prefix' (hs : Option Nat) : Prog isa :=
-  .seq (.block (c.setupWith hs)) <|
-  .seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) <|
-  .seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n)) <|
-  .seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) (.block [])
+hash's slot in signature verification), and the table of `k`'s bits, unless
+`skip`. -/
+def prefix' (hs : Option Nat) (skip : Bool := false) : Prog isa :=
+  .seq (.block (c.setupWith hs)) (.seq (c.kBitsIf skip) (.block []))
+
+/-- `prefix'`, its setup a call of the function that the curve's functions share. Inlined, it is `prefix'`. -/
+def prefixC (hs : Option Nat) (skip : Bool := false) : Prog isa :=
+  .seq (c.setupC hs) (.seq (c.kBitsIf skip) (.block []))
 
 /-- The constants ECDH adds to the signature's. -/
 def consts : List (Nat × Nat) := [(R2P, c.R * c.R % c.C.p), (BP, c.mont c.C.b)]
@@ -114,6 +116,10 @@ def peer : List Instr :=
   ([.mov .rdx (.reg .r9), .alu .add .rdx (.imm (BitVec.ofNat 32 (1 + c.C.len)))] : List Instr) ++
   loadBytes c.C.len c.n (c.sl QY) .rdx ++ checkLead c
 
+/-- `peer`, as a call of its function, which ECDH, verification and the key's
+compression and validation share. -/
+def peerC : Prog isa := .call (c.partName "peer") (.block (peer c))
+
 /-- `y² - (x³ + a x + b)`, from `x R` and `y R`, to `W1`. -/
 def curveOps : List FOp :=
   [.mul (c.sl W0) (c.sl QYM) (c.sl QYM), .mul (c.sl W1) (c.sl QXM) (c.sl QXM),
@@ -127,24 +133,35 @@ def select : List Instr :=
   ([.mov .rcx (.mem (sc (c.sl FLAG)))] : List Instr) ++
   sel c.n (c.sl PX) (c.sl GX) (c.sl QXM) ++ sel c.n (c.sl PY) (c.sl GY) (c.sl QYM)
 
+/-- `x R mod p` and `y R mod p`, from `R² mod p`. -/
+def montOps : List FOp := [.mul (c.sl QXM) (c.sl E) (c.sl R2P), .mul (c.sl QYM) (c.sl QY) (c.sl R2P)]
+
 /-- `x` and `y` into Montgomery's form, the check that the point is on the
-curve, and the point the ladder multiplies. -/
+curve, and the point the ladder multiplies: the products calls where
+`opProg` makes them (P-384's and P-521's), since the check runs once. -/
 def validate : Prog isa :=
-  blocks ([Mont.X86_64.mul c.MP' (c.sl QXM) (c.sl E) (c.sl R2P),
-    Mont.X86_64.mul c.MP' (c.sl QYM) (c.sl QY) (c.sl R2P)] ++
-    (curveOps c).map (opCode c.MP') ++ [checkZero c (c.sl W1) ++ select c])
+  .seq (fprogB c.MP' (montOps c ++ curveOps c)) (.block (checkZero c (c.sl W1) ++ select c))
 
 /-- The checks of `x < p` and `y < p`, and `validate`: the body of
 `vg_<curve>_check_point` (`Proof/Weierstrass/CheckPointContract.lean`). -/
 def checkBody : Prog isa :=
   .seq (.block (checkLtP c (c.sl E) ++ checkLtP c (c.sl QY))) (validate c)
 
+/-- The body of `vg_<curve>_check_point`: `checkBody`, between copying the
+callee-saved registers into `xmm0`–`xmm5` and back (`invFnX`), unless its
+products are calls (`Mont.callOf`), whose functions keep the registers they
+change in those registers too: as an internal function it need not keep
+them, and its callers do not rely on it. -/
+def checkFn : Prog isa :=
+  if (Mont.callOf c.MP').isSome then checkBody c else Impl.Ecdsa.X86_64.Cfg.invFnX (checkBody c)
+
 /-- `checkBody`: a call of `vg_<curve>_check_point` (`_adx` with BMI2 and
-ADX), which keeps the callee-saved registers in `xmm0`–`xmm5` (`invFnX`),
-if the curve has it (`Cfg.checkPoint`), else inline. -/
-def check : Prog isa :=
+ADX, `checkFn`), if the curve has it (`Cfg.checkPoint`), else inline;
+`checkFn` inline where `flat`, only for the proofs, whose code is the emitted
+code's with its calls inlined at every depth. -/
+def check (flat : Bool := false) : Prog isa :=
   match c.checkPoint with
-  | some C => .call (s!"vg_{C.curve}_check_point" ++ c.fnSuffix) (Impl.Ecdsa.X86_64.Cfg.invFnX (checkBody c))
+  | some C => if flat then checkFn c else .call (s!"vg_{C.curve}_check_point" ++ c.fnSuffix) (checkFn c)
   | none => checkBody c
 
 /-- The ladder of the signature, from the point at `PX`, `PY`, `ONEP`. -/
@@ -164,7 +181,7 @@ def maskK : List Instr :=
 up to nine words when enabled (`d` reduced below `2^nbits` first), else by the ladder,
 calling `vg_<curve>_mul` if the curve has it (`Cfg.mulRun`). -/
 def mulQ : Prog isa :=
-  if c.n ≤ 9 ∧ c.windows = true then .seq (.block (maskK c)) (.seq (c.winPrep (c.sl K)) (WinCfg.window (c.winCfg PX PY BP)))
+  if c.n ≤ 9 ∧ c.windows = true then .seq (.block (maskK c)) (.seq (c.winPrep (c.sl K)) (WinCfg.window (c.winCfg PX PY BP) c.winAddFn c.winDblFn))
   else match c.mul with
     | some C => .seq (.block (copy c.n (c.sl RX) (c.sl PX) ++ copy c.n (c.sl RY) (c.sl PY)))
         (c.mulRun C)
@@ -210,6 +227,7 @@ def jwinCfg : JacWinCfg where
   J := jwinJ c
   one := c.mont 1
   avx2 := c.MP'.adx
+  coldFn := c.coldFn
 
 /-- `d + offset J` and its bits, from the slot of `d`. -/
 def jwinPrep : Prog isa :=
@@ -226,11 +244,12 @@ bit 1 of its table of bits (`JacWinCfg.windowO`), and its table built by a
 call of `tableFn` if the curve names one. -/
 def jwinCfgO : JacWinCfg := { jwinCfg c with bits := c.winBits + 1, buildFn := tableFn c }
 
-/-- `k = d` if `d` is odd, else `n - d` (`oddScalar`, in `d`'s slot, through
-the window's), then `k + 32^J - 1` and its bits, from the slot of `d`. -/
-def jwinPrepO : Prog isa :=
+/-- `k = d` if `d` is odd, else `n - d` (`oddScalar`, in `d`'s slot, through the
+window's), then `k + e + 32^J - 1` and its bits, from the slot of `d`, for an
+even multiple `e` of `n`. -/
+def jwinPrepO (e : Nat := 0) : Prog isa :=
   .seq (.block (oddScalar c.n c.C.n (c.sl K) c.winK ++
-      WinCfg.addConst c.n (c.sl K) c.winK (32 ^ jwinJ c - 1)))
+      WinCfg.addConst c.n (c.sl K) c.winK (32 ^ jwinJ c - 1 + e)))
     (bits c.winK c.winBits (8 * (c.n + 1)))
 
 /-- `R`'s `y` negated if `d` is even, as `R` is then `[n - d]P = -[d]P`:
@@ -253,7 +272,7 @@ def invJA : InvCfg := .ofMod c.MP' (jwinCfg c).E.x (c.sl RZ) (bitsAt c.n 2) c.C.
 
 /-- The words of the window's table of bits within the working area of
 `vg_<curve>_inv_mod_p` (`bitsAt c.n 3`, `64 n + 64` bytes), which the call
-keeps in the table of the bits of `n - 2`, which ECDH does not read. -/
+keeps in the third table of bits (`bitsAt c.n 2`). -/
 def invJAWords : Nat := (bitsAt c.n 3 + (64 * c.n + 64) - c.sl WB) / 8
 
 /-- Where the call keeps `PT`'s slot, which `vg_<curve>_inv_mod_p` writes:
@@ -261,7 +280,7 @@ past those words. -/
 def invJAPt : Nat := bitsAt c.n 2 + 8 * invJAWords c
 
 /-- `[RZ]^(p-2)` into `x` by a call of `vg_<curve>_inv_mod_p` (`Cfg.pPow`,
-`[ACC] = [RZ]^(p-2)`), keeping in the table of the bits of `n - 2` the bytes
+`[ACC] = [RZ]^(p-2)`), keeping in the third table of bits the bytes
 of the window's table of bits that the function's own working space covers,
 and `PT`, which it writes, then `ACC` into `x`. -/
 def invCallTo (x : Nat) : Prog isa :=
@@ -290,8 +309,8 @@ made affine by one inversion (`WinCfg.windowJ`): for nine words, whose
 16-entry table of the 5-bit windows would not fit in the working space. -/
 
 /-- The inversion of `mulQJ4`'s table: `R.z^(p-2)` into the entry's `x`
-(`TX`), its working area over the table of the bits of `n - 2`, which ECDH
-does not read (and which ends below the window's table of bits for three
+(`TX`), its working area over the third table of bits
+(which ends below the window's table of bits for three
 words or more). -/
 def invWin : InvCfg := .ofMod c.MP' (c.sl TX) (c.sl RZ) (bitsAt c.n 2) c.C.p
 
@@ -308,9 +327,9 @@ def mulQJ4 : Prog isa :=
   .seq (.block (maskK c))
     (.seq (c.winPrep (c.sl K)) (WinCfg.windowJ (c.winCfg PX PY BP) (invWinProg c)))
 
-/-- `vg_ecdh_<curve>`, with `mq` computing `[d]P` into `R`. -/
-def exchangeWith (mq : Prog isa) : Prog isa :=
-  .seq (.block (args)) <| .seq (prefix' c none) <| .seq (.block (peer c)) <| .seq (check c) <|
+/-- `vg_ecdh_<curve>`, with `mq` computing `[d]P` into `R` (`flat`: `check`'s). -/
+def exchangeWith (mq : Prog isa) (flat : Bool := false) : Prog isa :=
+  .seq (.block (args)) <| .seq (prefixC c none) <| .seq (peerC c) <| .seq (check c flat) <|
   .seq mq <| .seq c.pPow (middle c)
 
 /-- `vg_ecdh_<curve>` by odd windows in Jacobian coordinates (`mulQJO`), for

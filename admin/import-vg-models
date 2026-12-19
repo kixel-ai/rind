@@ -57,20 +57,19 @@ ROOTS = [
 ] + [
     # The specs whose functions rind's axioms about VG's routines state.
     "VerifiedGarbage.Spec.ChaCha20Poly1305",
-    "VerifiedGarbage.Spec.Gcm.Powers8",
+    "VerifiedGarbage.Spec.Gcm.Contiguous",
     "VerifiedGarbage.Spec.Gcm.Prepared",
     "VerifiedGarbage.Spec.MlKem",
     "VerifiedGarbage.Spec.Rsa.PrivatePrecompute",
     # The memory model's lemmas, which rind's proofs of its copies of
     # BoringSSL's AVX2 and AVX-512 AES-GCM update kernels use.
     "VerifiedGarbage.Proof.Framework.Mem",
-    # FIPS 204, which admin/spec-tests runs and rind's ML-DSA theorems are
-    # to state, though rind runs none of VG's ML-DSA routines.
+    # Rind.VgMlDsa checks agreement with Rind's vector-tested FIPS 204.
     "VerifiedGarbage.Spec.MlDsa",
-    # ChaCha20's contracts, which proofs/Rind/X86_64/VgChaCha20.lean's
-    # axioms restate over the spec they import: a pin that changes the
+    # ChaCha20's contracts, which Rind.Leakage's ChaCha20 stream contracts
+    # and the generated VgLinked entries restate: a pin that changes the
     # contracts shows the change in its diff, against which that re-pin must
-    # review the axioms.
+    # review the linkage.
     "VerifiedGarbage.Spec.ChaCha20.Contract",
     # X25519's and Ed25519's specs, which proofs/Rind/X86_64/VgCurve25519.lean
     # states its axioms in, and the contracts those axioms restate.
@@ -92,21 +91,20 @@ ROOTS = [
     "VerifiedGarbage.Spec.Pbkdf2.Generic",
     # aarch64 ChaCha20-Poly1305's seal and open: the code (`Prog`) of each
     # as VG registers it, the function as emitted with its cleanup, from
-    # VG's `Impl/` and not its proofs, and the contracts, which
-    # proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean states `ConstantTime` of.
+    # VG's `Impl/` and not its proofs, and the contracts checked
+    # against Rind's leakage inputs in Rind/VgLeakage.lean.
     "VerifiedGarbage.Impl.ChaCha20Poly1305.AArch64.SealGather",
     "VerifiedGarbage.Spec.ChaCha20Poly1305.Contract",
     # x86_64 ML-KEM-768's key generation, encapsulation, and decapsulation:
     # the code (`Prog`) of each as VG registers it, the function as emitted
     # with its cleanup, from VG's `Impl/`, the zeroizers it calls, and the
-    # contracts, which proofs/Rind/X86_64/VgMlKem768Ct.lean states
-    # `ConstantTime` of.
+    # contracts compared with Rind's inputs in Rind/VgLeakage.lean.
     "VerifiedGarbage.Impl.MlKem.X86_64.Fn",
     "VerifiedGarbage.Impl.Zeroize.X86_64",
     "VerifiedGarbage.Spec.MlKem.Contract",
     "VerifiedGarbage.Spec.MlKem.EncapsH",
     # x86_64 P-256 IFMA ECDH as emitted, including its cleanup.
-    # Rind.X86_64.VgP256Ct states its contract over this Prog.
+    # Rind.X86_64.VgP256Ct specializes this generator for the registered proof.
     "VerifiedGarbage.Impl.Ecdh.P256.X86_64.Ifma",
     # AES-CBC's contracts, whose decryption contract
     # proofs/verified-garbage/RindIsa/Spec/Cbc.lean restates for a key
@@ -123,10 +121,9 @@ ROOTS = [
     "VerifiedGarbage.Spec.Ctr.Contract",
     "VerifiedGarbage.Impl.AesCtr.X86_64.Fn",
     "VerifiedGarbage.Proof.AesCtr.Inc",
-    # aarch64 AES-GCM's seal and open with powers and its PMULL store of the
-    # powers: the functions as emitted with their cleanup, from VG's `Impl/`,
-    # which proofs/Rind/Aarch64/VgAesGcmCt.lean states `ConstantTime` of
-    # under Spec.Gcm.Powers8's contracts.
+    # AArch64 AES-GCM preparation, contiguous seal and prepared open,
+    # including cleanup. Rind/VgGcmLeakage.lean relates Rind's inputs
+    # to the contracts in Spec.Gcm.Contiguous and Spec.Gcm.Prepared.
     "VerifiedGarbage.Impl.AesGcm.AArch64.Fn",
     "VerifiedGarbage.Impl.Gcm.AArch64.Fn",
     # x86_64 X25519 and Ed25519 verification with AVX512_IFMA: the code
@@ -264,7 +261,7 @@ def path_of(module):
 
 def pin(name):
     return f"""/-- info: '{name}' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms {name}
 """
 
@@ -278,11 +275,14 @@ def internal_roots():
     sha = "Proof.Sha512.AArch64.Sha3"
     return {
         ("x86_64", "vg_rsa_public_precomputed_checked_ifma"):
-            (pub, f"{pub}.variant", "", "Proof.Rsa.X86_64.pdChkContract"),
+            # PublicImpl takes its pre and pub from pdContract and only
+            # the post from pdChkContract. Match those projections directly.
+            (pub, f"{pub}.variant", "", "{ VG.Proof.Bignum.X86_64.pdContract.clear with "
+             "post := VG.Proof.Rsa.X86_64.pdChkContract.post }"),
         ("x86_64", "vg_rsa_private_crt_precomputed_ifma"):
-            (crt, f"{crt}.variant", "P", "Proof.Bignum.X86_64.crtContractP.clear"),
+            (crt, f"{crt}.variant", "P", "VG.Proof.Bignum.X86_64.crtContractP.clearN 2"),
         ("x86_64", "vg_rsa_private_crt_precomputed_ifma512"):
-            (crt, f"{crt}.variant512", "P", "Proof.Bignum.X86_64.crtContractP.clear"),
+            (crt, f"{crt}.variant512", "P", "VG.Proof.Bignum.X86_64.crtContractP.clearN 2"),
         ("aarch64", "vg_sha512_compress_sha512"): (sha + "Backend", f"{sha}.backend", "", None),
     }
 
@@ -330,7 +330,7 @@ def proof_roots():
                 variant = "VG." + backend
                 body = f'\nexample : {variant}.name{suffix} = "{symbol}" := rfl\n'
                 if contract:
-                    term = (f"⟨{variant}.code{suffix}, VG.{contract}, rfl,\n"
+                    term = (f"⟨{variant}.code{suffix}, {contract}, rfl,\n"
                             f"   {variant}.ok{suffix}, {variant}.ct{suffix}⟩")
                 else:
                     term = f"rind.vg.ofVerified {variant}.verified rfl"
@@ -372,6 +372,9 @@ public def {name} :
             src += f"public import VerifiedGarbage.{module}\nimport all VerifiedGarbage.{module}\n"
         else:
             src += f"public import VerifiedGarbage.{module}\n"
+        if module == "Artifacts.MlKem.X86_64":
+            # Program equality reduces the sampler and Keccak variant list.
+            src += "\nset_option maxRecDepth 4096\n"
         src += "\nset_option format.width 200\n" + "".join(bodies)
         audits[AUDITS / path_of(module)] = src.encode()
     return ["VerifiedGarbage." + module for module in groups], audits

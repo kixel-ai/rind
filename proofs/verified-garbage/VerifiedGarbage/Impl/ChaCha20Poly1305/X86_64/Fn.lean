@@ -39,7 +39,7 @@ def openTo (v : VecLevel) (x : ChaCha20.X86_64.Callee) (b : Poly1305.X86_64.Bloc
 /-- `vg_chacha20_poly1305_seal_split`'s code, with its working space in a
 frame of its own. -/
 def splitCode (x : ChaCha20.X86_64.Callee) (b : Poly1305.X86_64.Blocks) : Prog isa :=
-  StackScratch.X86_64.withStackArgScratchWipedX 1736 3 42 (SealSplit.sealSplitFor x b)
+  StackScratch.X86_64.withStackArgScratch 1736 3 (SealSplit.sealSplitFor x b)
 
 /-- `vg_chacha20_poly1305_seal_gather`'s code, calling `seal`'s code
 without its cleanup as `sealName` and, for many bytes where `b` is the

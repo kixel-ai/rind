@@ -161,7 +161,7 @@ variable {c : Cfg}
 /-- Any proven joint multiplication can feed the unchanged verifier prefix and final check. -/
 theorem verify_of_joint (hc : CfgOk c) {ts : String} {ws : List (BitVec 64)} (hC : Law c.C) (points program : Prog isa)
     (heq : program =
-      .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (.block (c.setupWith (some D)))
+      .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (c.setupP (some D))
       (.seq (bits (c.sl K) (bitsAt c.n 0) (8*c.n)) (.block [])))
       (.seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.loadS c)) (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c))
       (.seq (Impl.Ecdh.AArch64.Cfg.validate c) (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.scalars c)
@@ -274,6 +274,52 @@ abbrev JointBoundary (c : Cfg) := JointBoundaryT c c.tsym
 
 /-- `JointBoundaryG` with the verifier's table (`JacPublicG`). -/
 abbrev JointBoundaryG := JointBoundaryT p256 Impl.Ecdsa.Verify.AArch64.P256Joint.p256v.tsym
+
+/-- A verifier that computes the sum by `points`. -/
+abbrev withPoints (c : Cfg) (points : Prog isa) : Prog isa :=
+  .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) <| .seq (Impl.Ecdh.AArch64.Cfg.prefixWith c (some Impl.Ecdsa.AArch64.D)) <|
+  .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.loadS c)) <| .seq (.block (Impl.Ecdh.AArch64.Cfg.peer c)) <|
+  .seq (Impl.Ecdh.AArch64.Cfg.validate c) <| .seq (Impl.Ecdsa.Verify.AArch64.Cfg.scalars c) <|
+  .seq c.nPow <| .seq (Impl.Ecdsa.Verify.AArch64.Cfg.uv c) <| .seq points (Impl.Ecdsa.Verify.AArch64.Cfg.tail c)
+
+theorem withPoints_cut {c : Cfg} {points : Prog isa} {s s' : State} {t : List Leak}
+    (he : Exec isa (withPoints c points) s t s') :
+    ∃ a b tp tq tt,Exec isa (jointPrefix c) s tp a ∧
+      Exec isa points a tq b ∧
+      Exec isa (Impl.Ecdsa.Verify.AArch64.Cfg.tail c) b tt s' ∧ t=tp++tq++tt := by
+  cases he with
+  | seq e0 e => cases e with
+    | seq e1 e => cases e with
+      | seq e2 e => cases e with
+        | seq e3 e => cases e with
+          | seq e4 e => cases e with
+            | seq e5 e => cases e with
+              | seq e6 e => cases e with
+                | seq e7 e => cases e with
+                  | seq ep et =>
+                    have nil : ∀ a : State,Exec isa (.block []) a [] a := fun _ => .block rfl
+                    have pre := Exec.seq e0 (.seq e1 (.seq e2 (.seq e3 (.seq e4
+                      (.seq e5 (.seq e6 (.seq e7 (nil _))))))))
+                    exact ⟨_,_,_,_,_,pre,ep,et,by simp only [List.append_nil,List.append_assoc]⟩
+
+/-- Its leakage, from that of the sum between two states that the public inputs determine. -/
+theorem ct_of_points {c : Cfg} (hc : CfgOk c) {ts : String} {ws : List (BitVec 64)} {points program : Prog isa} (heq : program = withPoints c points)
+    (hbefore : ConstantTime isa (fun _ => True) (AArch64.Taint.Agree (Taint.ofRegs [.x0, .x1, .x2, .x3])) (jointPrefix c))
+    (hpoints : ∀ s₀ t₀, VPreT c ts ws s₀ → VPreT c ts ws t₀ → RelCT isa (JointBoundaryT c ts s₀ t₀) points (AArch64.Taint.Agree (Taint.ofRegs [.x0])))
+    (htail : FieldCT (Impl.Ecdsa.Verify.AArch64.Cfg.tail c)) : ConstantTime isa (VPreT c ts ws) (JacPublicT c ts) program := by
+  subst heq
+  intro s₁ s₂ t₁ t₂ s₁' s₂' pre₁ pre₂ pub e₁ e₂
+  obtain ⟨a₁, b₁, tp₁, tq₁, tt₁, ep₁, eq₁, et₁, h₁⟩ := withPoints_cut e₁
+  obtain ⟨a₂, b₂, tp₂, tq₂, tt₂, ep₂, eq₂, et₂, h₂⟩ := withPoints_cut e₂
+  have ht := hbefore _ _ _ _ _ _ trivial trivial pub.ptrs ep₁ ep₂
+  obtain ⟨_, _, wp₁, m₁⟩ := jointPrefix_ok hc pre₁
+  obtain ⟨_, _, wp₂, m₂⟩ := jointPrefix_ok hc pre₂
+  obtain ⟨_, rfl⟩ := Exec.det ep₁ wp₁
+  obtain ⟨_, rfl⟩ := Exec.det ep₂ wp₂
+  have base : s₁.gpr .x3 = s₂.gpr .x3 := pub.ptrs.2 .x3 (by decide)
+  have sp : a₁.sp = a₂.sp := (Exec.rdwr ep₁).2.2.trans (pub.ptrs.1.trans (Exec.rdwr ep₂).2.2.symm)
+  obtain ⟨hq, tailpub⟩ := hpoints s₁ s₂ pre₁ pre₂ _ _ _ _ _ _ ⟨pub, m₁, by rw [base]; exact m₂, sp⟩ eq₁ eq₂
+  rw [h₁, h₂, ht, hq, htail _ _ _ _ _ _ trivial trivial tailpub et₁ et₂]
 
 end VG.Proof.Ecdsa.Verify.AArch64
 

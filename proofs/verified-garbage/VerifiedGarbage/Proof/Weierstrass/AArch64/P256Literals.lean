@@ -17,8 +17,10 @@ Each generator is checked once here; callers reuse its kernel-checked equality. 
 @[expose] public section
 
 namespace VG.Proof.Weierstrass.AArch64.P256Literals
-open VG VG.Impl.Ecdsa.AArch64
+open VG VG.Impl.Ecdsa.AArch64 VG.Impl.Weierstrass.AArch64
 
+materialize_code invFnP := Cfg.invFn p256 (InvCfg.inv (p256.invS p256.MP' p256.C.p))
+materialize_code invFnN := Cfg.invFn p256 (InvCfg.inv (p256.invS p256.MN' p256.C.n))
 materialize_code pPow := Cfg.pPow p256
 materialize_code nPow := Cfg.nPow p256
 materialize_code checkBody := Impl.Ecdh.AArch64.Cfg.checkBody p256

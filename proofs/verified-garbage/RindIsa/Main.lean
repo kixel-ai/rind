@@ -109,6 +109,9 @@ def x86_64 : IO UInt32 := do
       if Rind.X86_64.function b q.ret q.locals != Rind.X86_64.function q.prog q.ret q.locals then
         IO.eprintln s!"rind-asm: {p.path} calls {n} as a program other than its own"; return 1
     printFunction p.path bs rs p.statics
+    for (name, n) in Rind.X86_64.alignedStatics p.prog do
+      for (sym, table, _) in p.statics do
+        if sym == name then IO.println s!"align {table} {n}"
   for table in Rind.X86_64.inlineStatics do
     IO.println s!"inline {table.staticPath} {leHex 4 table.words}"
   for (path, prog) in Rind.X86_64.provenBlocks do
