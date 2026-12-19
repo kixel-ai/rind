@@ -51,7 +51,7 @@ rind Rind.AArch64.Instr.ldrFrame sail
 rind Rind.AArch64.Instr.ldrPost
 rind Rind.AArch64.Instr.ldrPre
 rind Rind.AArch64.Instr.ldrQPost sail
-rind Rind.AArch64.Instr.ldrReg
+rind Rind.AArch64.Instr.ldrReg sail
 rind Rind.AArch64.Instr.ldrRegShl sail
 rind Rind.AArch64.Instr.ldrSSp sail
 rind Rind.AArch64.Instr.ldrWPost sail
@@ -65,7 +65,7 @@ rind Rind.AArch64.Instr.movFp sail
 rind Rind.AArch64.Instr.movMask sail
 rind Rind.AArch64.Instr.movReg sail
 rind Rind.AArch64.Instr.movSp
-rind Rind.AArch64.Instr.movZero
+rind Rind.AArch64.Instr.movZero sail
 rind Rind.AArch64.Instr.moviB sail
 rind Rind.AArch64.Instr.moviZero8 sail
 rind Rind.AArch64.Instr.movn sail

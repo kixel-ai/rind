@@ -240,6 +240,8 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact (register_transfers _ _ _).1
   · exact (register_transfers _ _ _).2.1
   · exact (register_transfers _ _ _).2.2
+  · exact direct_register_transfer _ _ _
+  · exact movZero_refines _
   · contradiction
 
 end ArmPilot

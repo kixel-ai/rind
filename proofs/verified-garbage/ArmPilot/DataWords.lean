@@ -37,6 +37,17 @@ theorem arithmetic_words (d n m a : Reg) :
       simp [dispatch, ite_eq_iff, reg, width]
       bv_decide
 
+theorem movZero_word (d : Reg) :
+    RindDecodes (.movZero d) (.orrR (reg d) 31 0 31 0 0 1 1) := by
+  have := reg_lt d
+  simp only [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm, Option.some.injEq,
+    List.cons.injEq, and_true]
+  apply pack
+  · repeat' first | apply Nat.or_lt_two_pow | omega
+  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr]
+    simp [dispatch, ite_eq_iff, reg]
+    bv_decide
+
 theorem select_words (sz : Size) (d n m : Reg) (cc : CondCode) :
     Decodes (.cselc sz d n m cc) (.csel (reg d) (reg n) 0 (ccBits cc) (reg m) 0 (width sz)) ∧
     Decodes (.csneg sz d n m cc) (.csneg (reg d) (reg n) 1 (ccBits cc) (reg m) 1 (width sz)) ∧

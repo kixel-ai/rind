@@ -316,4 +316,14 @@ theorem rind_logic (d n m : Reg) : RindRefines execute (.lsrv d n m) ∧
       execute_aarch64_instrs_integer_logical_shiftedreg, reg_nat, X_set, normal]
     rfl
 
+theorem movZero_refines (d : Reg) : RindRefines execute (.movZero d) := by
+  apply (movZero_word d).refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, liftResult h (h.write .x d 0)⟩
+  simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
+    execute_aarch64_instrs_integer_logical_shiftedreg, reg_nat, X_set, normal]
+  rfl
+
 end ArmPilot
