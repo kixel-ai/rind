@@ -6,6 +6,13 @@
 
 ## Plan
 
+### Progress
+
+This slice migrates AES round-key and GHASH-table storage to aligned byte
+arrays and retires `VgAesGcmModel.lean` and `VaesKeyModel.lean`. AES-NI,
+PCLMULQDQ GHASH, and SSE2 bitsliced kernel replacements remain for follow-up
+PRs.
+
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream assembly (`Vale`, `aws-lc`, `s2n-bignum`) within the 3% speed budget, write minimal new `global_asm!` / `.s` routines only for gaps, and land in parallel with `x86-kraken-isa-refinement` (rejected: keeping Rust intrinsics with SymCrypt axioms; Lean-generator-only emission; gating on ISA grounding first).
 
 - Replace `__m128i` round-key and GHASH-table fields across `aes.rs`, `aes_gcm.rs`, `ghash.rs`, `aes_gcm_avx.rs`, `aes_gcm_vaes.rs`, and `aes_gcm_vg.rs` with aligned `[u8; 16]` / `[u64; 2]` arrays so Aeneas translates the key setup and wrapper boundaries cleanly and `X86_64/{VgAesGcmModel,VaesKeyModel}.lean` retire with zero `Simd.lean` or `AesGcmModel` dependency.

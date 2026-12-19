@@ -25,8 +25,6 @@
 //! update theorems about `cipher`'s calls, trusting that it passes the
 //! pointers and length they name. All of them encrypt and decrypt in place.
 
-use core::arch::x86_64::*;
-
 use super::aes::HwKey;
 use super::cpu::{HaveAvx512ForAesGcm, HaveVaesAvx2ForAesGcm};
 use super::ghash::{Clmul, Ghash};
@@ -44,7 +42,7 @@ enum Width {
 /// them out.
 #[repr(C, align(64))]
 #[derive(Clone)]
-struct Htable([[u64; 2]; 16]);
+struct Htable([[u8; 16]; 16]);
 
 /// A BoringSSL AES-GCM kernel, with the GHASH key it was made for.
 #[derive(Clone)]
@@ -66,7 +64,7 @@ impl VaesKernel {
 
     fn new(h: u128, width: Width) -> Self {
         let words = [(h >> 64) as u64, h as u64];
-        let mut htable = Htable([[0; 2]; 16]);
+        let mut htable = Htable([[0; 16]; 16]);
         // SAFETY: `htable` is an `Htable` and `words` two words. The token
         // proves the CPU has the kernel's features.
         unsafe {
@@ -84,9 +82,8 @@ impl VaesKernel {
 
     /// The 512-bit kernel's table, H^16 down to H^1, which only
     /// `GhashTableAvx512`, the one holder of a 512-bit kernel, reads.
-    pub(crate) fn powers(&self) -> &[__m128i; 16] {
-        // SAFETY: as `halves`'.
-        unsafe { &*(&raw const self.htable).cast() }
+    pub(crate) fn powers(&self) -> &[[u8; 16]; 16] {
+        &self.htable.0
     }
 
     /// H^8 down to H^1, which the PCLMULQDQ path multiplies by: the 256-bit
@@ -100,10 +97,12 @@ impl VaesKernel {
     }
 
     /// The table's 16 blocks, eight to a half.
-    fn halves(&self) -> &[[__m128i; 8]; 2] {
-        // SAFETY: an `Htable` is 16 blocks of 16 bytes, aligned for
-        // `__m128i`, and every bit pattern is a valid `__m128i`.
-        unsafe { &*(&raw const self.htable).cast() }
+    fn halves(&self) -> [&[[u8; 16]; 8]; 2] {
+        // SAFETY: the table has exactly sixteen consecutive blocks.
+        unsafe {
+            let ptr = self.htable.0.as_ptr().cast::<[[u8; 16]; 8]>();
+            [&*ptr, &*ptr.add(1)]
+        }
     }
 
     /// Encrypts (if `ENC`) or decrypts `inout` in place, from the counter
@@ -194,17 +193,8 @@ fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
     let [.., a, b, c, d] = *block;
     let ctr = u32::from_be_bytes([a, b, c, d]).wrapping_add(n);
     let mut out = [0u8; 16];
-    // SAFETY: every x86_64 CPU has SSE2, and `block` and `out` are 16
-    // readable and writable bytes. One vector store, so the kernel's 16-byte
-    // load of it is forwarded.
-    unsafe {
-        let v = _mm_and_si128(
-            _mm_loadu_si128(block.as_ptr().cast()),
-            _mm_set_epi32(0, -1, -1, -1),
-        );
-        let ctr = _mm_slli_si128(_mm_cvtsi32_si128(i32::from_le_bytes(ctr.to_be_bytes())), 12);
-        _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_or_si128(v, ctr));
-    }
+    out[..12].copy_from_slice(&block[..12]);
+    out[12..].copy_from_slice(&ctr.to_be_bytes());
     out
 }
 

@@ -218,7 +218,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VgAesCtr`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -2203,7 +2203,7 @@ none, do not.
   refinement (`Kraken/Static.lean`) not yet bound to these routines.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
-  blocks of the Rust model in `VaesKeyModel.lean`. The constructor
+  blocks of the translated Rust key table. The constructor
   theorems prove `VaesKernel::low_powers` (the table's H^8 down to H^1, read
   in place) is the PCLMULQDQ `Clmul` view on both tiers, the AVX2 path
   supplies Vale's short-open table, and the AVX-512 path supplies the sixteen
@@ -5106,8 +5106,7 @@ selects Vale.
 contracts on the Zen 5 VG branch of `encrypt` and `decrypt`
 (`aes_gcm_encrypt_vg`, `aes_gcm_decrypt_vg`). `LazyVgKey::get` is opaque, and
 the cache model proves what it returns only on a cell `VgCellFor` its key,
-empty or holding that key's context (`Rind/X86_64/VgAesGcmModel.lean`, which
-quotes the Rust); `VaesReady` carries that invariant from `AesGcm::new`,
+empty or holding that key's context, as carried by `VaesReady` from `AesGcm::new`,
 taking that `LazyVgKey::with` makes an empty cell (`RunsVaesAesGcm`). The
 context `VgKey::new` makes satisfies VG's key contract (`vg_get_key_rounds`),
 and VG's AES and GCM specs agree with Vale's (`Rind/VgGcm.lean`'s

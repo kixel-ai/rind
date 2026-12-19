@@ -3,7 +3,6 @@ public import Aeneas
 public import Rind.X86_64.Aes.Types
 public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
-public import Rind.X86_64.VaesKeyModel
 public import Rind.GhashSpec
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -1048,7 +1047,6 @@ The model departs from the Rust in these ways, and adds no axiom:
 - `round_keys_512` and `RoundKeys512::split` are `round_keys`' first, middle,
   and last keys, each broadcast to every lane, which is what they compute.
 - `VaesKernel::powers` and `low_powers` use the table in
-  `Rind.X86_64.VaesKeyModel`.
 - `Clmul::power` is translated. `power_eq` justifies the pure lookup
   used in the loops. `_mul8`'s loop over its eight inputs is unrolled.
 - `add_by` calls the table on whole blocks, then on a zero-padded last

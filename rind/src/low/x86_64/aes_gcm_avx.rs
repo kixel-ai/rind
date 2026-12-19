@@ -26,16 +26,15 @@
 //!   zero, H^5, and H^6, each H^n as Vale's `gf128_power h n` (`shift_key_1`
 //!   of H^n), the form [`Clmul`] holds.
 
-use core::arch::x86_64::__m128i;
-
 use super::aes::HwKey;
 use super::cpu::HaveAvxMovbeForAesGcm;
 use super::ghash::{self, Clmul};
 
 /// The routines with the GHASH key powers they read.
+#[repr(C, align(16))]
 #[derive(Clone)]
 pub(crate) struct AvxKernel {
-    hkeys: [__m128i; 8],
+    hkeys: [[u8; 16]; 8],
     token: HaveAvxMovbeForAesGcm,
 }
 
@@ -110,10 +109,10 @@ impl AvxKernel {
         // copying them to a zeroed block instead calls `memcpy`, whose narrow
         // stores stall the routine's 16-byte load of the block.
         let aad_whole = aad.len() / 16 * 16;
-        let aad_partial = ghash::load_partial(&aad[aad_whole..]);
+        let aad_partial = ghash::load_partial_bytes(&aad[aad_whole..]);
         let len = inout.len();
         let (blocks, tail) = inout.split_at_mut(len / 16 * 16);
-        let mut partial = ghash::load_partial(tail);
+        let mut partial = ghash::load_partial_bytes(tail);
         let mut scratch = [0u8; 144];
 
         // The six-block loop's share, which must be 18 blocks or more to
@@ -139,7 +138,7 @@ impl AvxKernel {
             },
             self.token,
         );
-        ghash::store_partial(tail, partial);
+        ghash::store_partial_bytes(tail, partial);
         result
     }
 }
@@ -150,7 +149,7 @@ impl AvxKernel {
 fn counter_block(
     nonce: &[u8; 12],
     iv: &mut [u8; 16],
-    hkeys: &[__m128i; 8],
+    hkeys: &[[u8; 16]; 8],
     _: HaveAvxMovbeForAesGcm,
 ) {
     let iv = iv.as_mut_ptr();
@@ -169,12 +168,12 @@ struct Buffers<'a> {
     /// The counter block, which the routine writes over.
     iv: &'a mut [u8; 16],
     /// The AAD's partial block, zero-padded.
-    aad_partial: &'a __m128i,
+    aad_partial: &'a [u8; 16],
     /// The message's whole blocks, the first `six` for the six-block loop.
     blocks: &'a mut [u8],
     six: usize,
     /// The message's partial block, zero-padded, and the message's length.
-    partial: &'a mut __m128i,
+    partial: &'a mut [u8; 16],
     len: usize,
     /// The 144 bytes the routine may write, and the tag it writes or reads.
     scratch: &'a mut [u8],
@@ -190,7 +189,7 @@ struct Buffers<'a> {
 #[inline(always)]
 fn aead<const ENC: bool>(
     key: &HwKey,
-    hkeys: &[__m128i; 8],
+    hkeys: &[[u8; 16]; 8],
     b: Buffers<'_>,
     _: HaveAvxMovbeForAesGcm,
 ) -> u64 {
@@ -219,14 +218,14 @@ fn aead<const ENC: bool>(
             key.as_aes_key(),
             b.iv.as_mut_ptr(),
             hkeys.as_ptr().cast(),
-            (b.aad_partial as *const __m128i).cast(),
+            b.aad_partial.as_ptr(),
             blocks,
             blocks,
             b.six as u64,
             rest,
             rest,
             ones as u64,
-            (b.partial as *mut __m128i).cast(),
+            b.partial.as_mut_ptr(),
             b.len as u64,
             b.scratch.as_mut_ptr(),
             b.tag.as_mut_ptr(),
@@ -385,8 +384,7 @@ mod tests {
                 let h = u128::from_be_bytes(hw_key.encrypt_block(&[0; 16]));
                 let kernel = AvxKernel::new(ClmulTable::new(h, hw).clmul(), h, token);
                 // SAFETY: any eight vectors are 128 bytes.
-                let ours = unsafe { core::mem::transmute::<[__m128i; 8], [u8; 128]>(kernel.hkeys) };
-                assert_eq!(ours, vale_hkeys, "{key:02x?}");
+                assert_eq!(kernel.hkeys.as_flattened(), vale_hkeys, "{key:02x?}");
             }
         }
     }

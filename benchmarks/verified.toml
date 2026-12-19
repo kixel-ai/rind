@@ -2869,7 +2869,7 @@ arch = "x86_64"
 since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["aes128-gcm-open/1350B"]
 status = "assumed"
-note = "the compiled proof of rind.x86_64.kdf.recipient_open_spec reaches an unaudited declaration in Rind.X86_64.VaesKeyModel"
+note = "the compiled proof of rind.x86_64.kdf.recipient_open_spec reaches an unaudited declaration in Rind.X86_64.VgAesGcm"
 proof = "rind's Lean proof through Aeneas of RFC 9180 recipient opening with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
 

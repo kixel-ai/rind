@@ -5,6 +5,7 @@ public import Rind.X86_64.AesModesCpu
 public import Rind.X86_64.AesNohwModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
+open rind.vale
 set_option linter.dupNamespace false
 
 namespace rind.x86_64
@@ -25,9 +26,9 @@ def vgCtrRounds : low.x86_64.aes.HwKey → Nat
   | .Aes256 _ => 14
 
 def vgSchedule : low.x86_64.aes.HwKey → List (BitVec 128)
-  | .Aes128 k => k.round_keys.val
-  | .Aes192 k => k.round_keys.val
-  | .Aes256 k => k.round_keys.val
+  | .Aes128 k => k.round_keys.val.map (fun b => leBytesToQuad32 (b.val.map U8.bv))
+  | .Aes192 k => k.round_keys.val.map (fun b => leBytesToQuad32 (b.val.map U8.bv))
+  | .Aes256 k => k.round_keys.val.map (fun b => leBytesToQuad32 (b.val.map U8.bv))
 
 opaque low.x86_64.aes_ctr.vgRun
   : List (BitVec 128) → Nat → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →

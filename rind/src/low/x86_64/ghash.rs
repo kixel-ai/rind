@@ -135,10 +135,11 @@ impl low::generic::zeroise::Zeroable for GhashTable {}
 
 /// Powers of a GHASH key for PCLMULQDQ, on a CPU without VAES. Only a
 /// `HaveAesHardware` token builds one.
+#[repr(C, align(16))]
 #[derive(Clone)]
 pub(crate) struct ClmulTable {
     /// H^8 down to H^1, as [`Clmul`] views them.
-    powers: [__m128i; 8],
+    powers: [[u8; 16]; 8],
 }
 
 impl ClmulTable {
@@ -152,12 +153,15 @@ impl ClmulTable {
     /// H^8 down to H^1, multiplied as a tree, so the longest chain of
     /// dependent multiplies is three rather than seven.
     #[target_feature(enable = "pclmulqdq")]
-    fn powers(h: u128) -> [__m128i; 8] {
+    fn powers(h: u128) -> [[u8; 16]; 8] {
         let h = gf128_big_endian(u128_to_m128i(h));
         let h2 = _mul(h, h);
         let (h3, h4) = (_mul(h2, h), _mul(h2, h2));
         let (h5, h6, h7, h8) = (_mul(h4, h), _mul(h4, h2), _mul(h4, h3), _mul(h4, h4));
-        [h8, h7, h6, h5, h4, h3, h2, h]
+        [h8, h7, h6, h5, h4, h3, h2, h].map(|v| {
+            let (lo, hi) = (_mm_cvtsi128_si64(v) as u64, _mm_cvtsi128_si64(_mm_unpackhi_epi64(v, v)) as u64);
+            (u128::from(hi) << 64 | u128::from(lo)).to_le_bytes()
+        })
     }
 
     pub(crate) fn clmul(&self) -> Clmul<'_> {
@@ -170,12 +174,12 @@ impl ClmulTable {
 /// already holds, so it is not copied. Only a `HaveAesHardware` token builds
 /// one, so a `Clmul` proves the CPU has PCLMULQDQ and SSSE3.
 #[derive(Clone, Copy)]
-pub(crate) struct Clmul<'a>(&'a [__m128i; 8]);
+pub(crate) struct Clmul<'a>(&'a [[u8; 16]; 8]);
 
 impl<'a> Clmul<'a> {
     /// Views `powers`, H^8 down to H^1, on a CPU the token proves can
     /// multiply by them.
-    pub(crate) fn new(powers: &'a [__m128i; 8], _: HaveAesHardware) -> Self {
+    pub(crate) fn new(powers: &'a [[u8; 16]; 8], _: HaveAesHardware) -> Self {
         Self(powers)
     }
 
@@ -185,16 +189,16 @@ impl<'a> Clmul<'a> {
     #[expect(clippy::indexing_slicing, reason = "i < 8 = powers.len()")]
     #[inline(always)]
     fn power(self, i: usize) -> (__m128i, __m128i) {
-        let h = self.0[i];
+        let h = u128_to_m128i(u128::from_le_bytes(self.0[i]));
         // SAFETY: every x86_64 CPU has SSE2
         (h, unsafe { xor_halves(h) })
     }
 
     /// The GHASH key powers in the layout Vale's AES-GCM reads, for the
     /// GHASH key `h` these are powers of.
-    pub(crate) fn vale_hkeys(self, h: u128) -> [__m128i; 8] {
+    pub(crate) fn vale_hkeys(self, h: u128) -> [[u8; 16]; 8] {
         let [.., h6, h5, h4, h3, h2, h1] = *self.0;
-        [h1, h2, u128_to_m128i(h), h3, h4, zero(), h5, h6]
+        [h1, h2, h.to_le_bytes(), h3, h4, [0; 16], h5, h6]
     }
 
     /// Hashes `bytes` into `current`.
@@ -669,6 +673,13 @@ pub(crate) fn load_partial(bytes: &[u8]) -> __m128i {
     unsafe { _mm_set_epi64x(hi as i64, lo as i64) }
 }
 
+pub(crate) fn load_partial_bytes(bytes: &[u8]) -> [u8; 16] {
+    let n = bytes.len();
+    let mut out = [0u8; 16];
+    out[..n].copy_from_slice(bytes);
+    out
+}
+
 /// Stores the first `out.len()` bytes, fewer than 16, of `block` in GCM's
 /// byte order, without `load_partial`'s `memcpy` either.
 #[expect(
@@ -706,6 +717,10 @@ pub(crate) fn store_partial(out: &mut [u8], block: __m128i) {
         }
         0 => {}
     }
+}
+
+pub(crate) fn store_partial_bytes(out: &mut [u8], block: [u8; 16]) {
+    out.copy_from_slice(&block[..out.len()]);
 }
 
 /// `v` as a vector, its bits unchanged: computed from its halves, rather than
