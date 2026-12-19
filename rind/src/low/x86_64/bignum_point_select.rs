@@ -6,13 +6,16 @@ use super::bignum_copy_row_from_table::bignum_copy_row_from_table;
 /// Viewing `table` as rows of `N` words, copy the row selected by the
 /// one-based `index` into `z`. Invalid indices produce the point at infinity.
 fn select<const N: usize>(z: &mut [u64; N], table: &[u64], height: u64, index: u8) {
-    // The public selector uses one-based indices. Keep invalid public indices on
-    // the zero point path, and call the audited row-copy routine only with its
-    // required in-range zero-based index.
-    if index == 0 || u64::from(index) > height {
-        z.fill(0);
-    } else {
-        bignum_copy_row_from_table(z, table, height, N as u64, u64::from(index.wrapping_sub(1)));
+    // Derive all-ones exactly when the one-based index is in range. The
+    // arithmetic is branchless so malformed indices cannot affect control flow.
+    let index64 = u64::from(index);
+    let nonzero_mask = 0u64.wrapping_sub((index64 | index64.wrapping_neg()) >> 63);
+    let le_mask = 0u64.wrapping_sub(1 ^ (height.wrapping_sub(index64) >> 63));
+    let mask = nonzero_mask & le_mask;
+    let safe_idx = u64::from(index.wrapping_sub(1)) & mask;
+    bignum_copy_row_from_table(z, table, height, N as u64, safe_idx);
+    for i in 0..N {
+        z[i] &= mask;
     }
 }
 
