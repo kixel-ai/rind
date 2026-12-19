@@ -14,3 +14,7 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 - Landed in PR #2237: the generic and 8-limb aarch64 table gathers now have generated s2n-bignum contracts and reusable `S2nRsa` wrappers. The 16- and 32-limb variants remain for a follow-up because their generated code ranges need a separate treatment. Private-key separation, signing and OAEP composition remain open.
 - Pin the aarch64 signing and OAEP theorems in `proofs/Rind/Aarch64/Axioms.lean`, document RSA-4096 and OAEP in `proofs/README.md`, and add `benchmarks/verified.toml` rows for signing and private key loading (registering `rsa4096`/`oaep` rows first if badging them).
 - A `✓` needs every foundation audited: replace or ground VG's `vg_rsa_public_precompute` contract, the aarch64 SHA-256 and comparison proofs, and `bn_mul_mont`'s Rind-authored HOL Light binding (ground it through the m3 Lean port or have the generator discharge its `x + 32` and `m + 32` no-wrap premise rather than trust the OS address limits), which the compiled dependency check (`admin/lean_dependencies.py`) reports as the rows' unaudited dependencies.
+
+### Progress
+
+The 16- and 32-limb AArch64 table gathers now have generated s2n-bignum contracts, checked `S2nRsa` wrappers, and allowlisted axioms. Private-key separation, signing and OAEP composition remain open.

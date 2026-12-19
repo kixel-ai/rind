@@ -33,6 +33,12 @@ opaque low.aarch64.bignum_copy_row_from_table.bignum_copy_row_from_table_uncheck
 opaque low.aarch64.bignum_copy_row_from_table_8n.bignum_copy_row_from_table_8n_unchecked
   : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
+opaque low.aarch64.bignum_copy_row_from_table_16.bignum_copy_row_from_table_16_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
+
+opaque low.aarch64.bignum_copy_row_from_table_32.bignum_copy_row_from_table_32_unchecked
+  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
+
 /-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
 result: the same slices. -/
 def componentsOfDer :
