@@ -1,12 +1,13 @@
 module
-public import Rind.X86_64.Symmetric.Funs
+public import Rind.X86_64.Aes.Funs
 public import Rind.GhashSpec
+public import Rind.SymCrypt.Clmul
 public import Rind.ValeBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- `u128_to_m128i` keeps `v`'s bits, its halves rejoined. -/
 theorem u128_to_m128i_eq (v : Std.U128) : low.x86_64.ghash.u128_to_m128i v = ok v.bv := by
@@ -81,6 +82,28 @@ theorem xor_zero' {n : Nat} (x : BitVec n) : x ^^^ (0 : BitVec n) = x := BitVec.
 
 theorem poly_hi_lo : lo 0xc2000000_00000000#128 = c64 := by decide
 
+/-- SymCrypt folds over Fin 64, Rind recurses on the number of partial products. -/
+theorem symcrypt_clmul (a b : BitVec 64) : Spec.AESGCM.clmul64 a b = clmul a b := by
+  have fold (n : Nat) : Fin.foldl n (fun (acc : BitVec 128) i =>
+      if b.getLsbD i.val then acc ^^^ (a.zeroExtend 128 <<< i.val) else acc) 0 = clmulAux a b n := by
+    induction n with
+    | zero => rfl
+    | succ k ih =>
+      rw [Fin.foldl_succ_last, clmulAux]
+      simp only [Fin.val_castSucc, Fin.val_last, ih]
+      by_cases h : b.getLsbD k <;> simp [h]
+  rw [clmul]
+  exact fold 64
+
+/-- The packed result of SymCrypt's clmulepi64_si128.spec. Bits 0 and 4
+also select the subwords in s2n-bignum's x86_PCLMULQDQ. -/
+theorem pclmul_eq (imm : Std.I32) (a b : BitVec 128) :
+    core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128 imm a b =
+      ok (Spec.AESGCM.clmul64 (if imm.bv.getLsbD 0 then hi a else lo a)
+        (if imm.bv.getLsbD 4 then hi b else lo b)) := by
+  rw [symcrypt_clmul, core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128]
+  split <;> split <;> rfl
+
 theorem mul_eq (a b : BitVec 128) : low.x86_64.ghash._mul a b = ok (mulModel a b) := by
   have e0 : (I32.bv 0#i32).getLsbD 0 = false := by decide
   have e4 : (I32.bv 0#i32).getLsbD 4 = false := by decide
@@ -89,8 +112,8 @@ theorem mul_eq (a b : BitVec 128) : low.x86_64.ghash._mul a b = ok (mulModel a b
   simp only [low.x86_64.ghash._mul, low.x86_64.ghash.zero, low.x86_64.ghash.xor_halves,
     u128_to_m128i_eq, poly_hi_bv, core.core_arch.x86.sse2._mm_setzero_si128,
     core.core_arch.x86.sse2._mm_shuffle_epi32, core.core_arch.x86.sse2._mm_xor_si128,
-    core.core_arch.x86.pclmulqdq._mm_clmulepi64_si128, swap_lanes, bind_ok, e0, e4, f0, f4,
-    Bool.false_eq_true, ite_false, ite_true, lane64_0, lane64_1, xor_zero', poly_hi_lo]
+    pclmul_eq, symcrypt_clmul, swap_lanes, bind_ok, e0, e4, f0, f4,
+    Bool.false_eq_true, ite_false, ite_true, xor_zero', poly_hi_lo]
   rfl
 
 /-! ## The GHASH key powers, `ClmulTable` and `AvxKernel::new` -/

@@ -1133,9 +1133,9 @@ def Sha3StateHashed (s : high.digest.State) (algorithm : high.digest.Algorithm) 
   | .Fresh, .SHA3_256 => m = []
   | .Fresh, .SHA3_384 => m = []
   | .Fresh, .SHA3_512 => m = []
-  | .Sha3_256 hs, .SHA3_256 => Sha3Hashed hs.context m
-  | .Sha3_384 hs, .SHA3_384 => Sha3Hashed hs.context m
-  | .Sha3_512 hs, .SHA3_512 => Sha3Hashed hs.context m
+  | .Started (.Sha3_256 hs), .SHA3_256 => Sha3Hashed hs.context m
+  | .Started (.Sha3_384 hs), .SHA3_384 => Sha3Hashed hs.context m
+  | .Started (.Sha3_512 hs), .SHA3_512 => Sha3Hashed hs.context m
   | _, _ => False
 
 /-- A digest context of `algorithm`, a SHA-3, that has hashed `m`. -/
@@ -1159,13 +1159,12 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [Sha3StateHashed] at hc
   · subst hc
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_256Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1175,7 +1174,6 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_384Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_384Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1185,7 +1183,6 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_512Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_512Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1201,46 +1198,32 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     step with sha3ctx_update_spec h (by decide) _ _ hc data as ⟨c', hc'⟩
     simpa [Sha3ContextHashed, Sha3StateHashed] using hc'
 
-/-- `Context::finish` returns the digest of what the context has hashed, and
-leaves the context as `Context::new` makes it. -/
+/-- `Context::finish` returns the digest of what the context has hashed. -/
 theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     (algorithm : high.digest.Algorithm) (f : List Byte → List Byte)
     (hf : sha3Family algorithm = some f) (m : List U8) (hc : Sha3ContextHashed c algorithm m) :
     (do
-      let (d, c) ← high.digest.Context.finish c
-      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (b, c)) ⦃ r => bv r.1.val = f (bv m) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => bv b.val = f (bv m) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [Sha3StateHashed] at hc
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_256
-      (P := fun r => r.2 = { algorithm := .SHA3_256, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
-      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_384
-      (P := fun r => r.2 = { algorithm := .SHA3_384, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
-      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_512
-      (P := fun r => r.2 = { algorithm := .SHA3_512, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => bv b.val = f (bv []) ⦄)
-      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [Sha3ContextHashed, Sha3StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => bv b.val = f (bv []) ⦄)
+      (WP.spec_mono (sha3_family_digest' h _ f hf _) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   all_goals
     unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
     step with sha3_new_secret_spec h as ⟨e⟩
@@ -1251,8 +1234,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 32 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_256 sl 32#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
+    apply WP.spec_mono hdg
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
   · simp only [high.digest.Sha3_384Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_384, bind_ok]
@@ -1260,8 +1243,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 48 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_384 sl 48#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
+    apply WP.spec_mono hdg
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
   · simp only [high.digest.Sha3_512Context.Insts.RindHighHashHashContext.finish, high.digest.SHA3_512, bind_ok]
@@ -1269,8 +1252,8 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
     step as ⟨sl, hsl⟩
     have hl : sl.length = 64 := by simp [hsl]
     step with digest_new_as_ref' .SHA3_512 sl 64#usize rfl (by simp [hl]) (by simp [hl]) as ⟨dg, hdg⟩
-    step with hdg as ⟨b, hb⟩
-    refine ⟨?_, by simp [Sha3ContextHashed, Sha3StateHashed]⟩
+    apply WP.spec_mono hdg
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, hd]
     rfl
 
@@ -1293,19 +1276,48 @@ theorem sha3_context_updates (h : RunsSha3) (algorithm : high.digest.Algorithm)
 
 /-- SHA-3 through a context: `Context::new`, an `update` with each of `chunks`
 in turn, and `finish` return FIPS 202's hash of their concatenation, for a
-message of any length, and leave the context fresh. -/
+message of any length. -/
 theorem sha3_family_context (h : RunsSha3) (algorithm : high.digest.Algorithm)
     (f : List Byte → List Byte) (hf : sha3Family algorithm = some f) (chunks : List (Slice U8)) :
     (do
       let c ← high.digest.Context.new algorithm
       let c ← chunks.foldlM high.digest.Context.update c
-      let (d, c) ← high.digest.Context.finish c
-      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (b, c)) ⦃ r =>
-      bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b =>
+      bv b.val = f (bv (chunks.flatMap (·.val))) ⦄ := by
   step with sha3_context_new algorithm f hf as ⟨c, hc⟩
   step with sha3_context_updates h algorithm chunks c [] hc as ⟨c', hc'⟩
   simpa using sha3_context_finish h c' algorithm f hf _ hc'
+
+/-- SHA-3 through a context finished in place: `Context::new`, an `update`
+with each of `chunks` in turn, and `finish_reset` return FIPS 202's hash of
+their concatenation, and a context of the same algorithm that has hashed
+nothing, which `sha3_context_update` and `sha3_context_finish` take on from. -/
+theorem sha3_family_finish_reset (h : RunsSha3) (algorithm : high.digest.Algorithm)
+    (f : List Byte → List Byte) (hf : sha3Family algorithm = some f) (chunks : List (Slice U8)) :
+    (do
+      let c ← high.digest.Context.new algorithm
+      let c ← chunks.foldlM high.digest.Context.update c
+      let r ← high.digest.Context.finish_reset c
+      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1
+      ok (b, r.2)) ⦃ r =>
+      bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [] ⦄ := by
+  step with sha3_context_new algorithm f hf as ⟨c, hc⟩
+  step with sha3_context_updates h algorithm chunks c [] hc as ⟨c', hc'⟩
+  have hfin := sha3_context_finish h c' algorithm f hf _ hc'
+  have heq : high.digest.Context.finish_reset c' =
+      (do
+        let d ← high.digest.Context.finish c'
+        ok (d, { c' with state := .Fresh })) := by
+    simp [high.digest.Context.finish_reset, high.digest.Context.finish]
+  rw [heq]
+  obtain ⟨ha, _⟩ := hc'
+  have key := WP.spec_bind (k := fun b => ok (b, { c' with state := .Fresh }))
+    (Pₖ := fun r => bv r.1.val = f (bv (chunks.flatMap (·.val))) ∧ Sha3ContextHashed r.2 algorithm [])
+    hfin fun b hb => (WP.spec_ok _).mpr ⟨by simpa using hb, ha, by
+      cases algorithm <;> simp only [sha3Family, reduceCtorEq] at hf <;> simp [Sha3StateHashed]⟩
+  simp only [Std.bind_assoc, bind_ok, bind_tc_ok] at key ⊢
+  exact key
 
 /-- The digest API's SHA-3 algorithms hash as FIPS 202 does, in SymCrypt's spec. -/
 theorem sha3Family_fips202 :

@@ -3,162 +3,178 @@ public import Rind.Armv7.Funs
 public import Rind.Dalek
 public import ForHumans.Specs.Edwards
 public import Proofs.Curve25519.Edwards.Basic
+public import ForHumans.Specs.Representation.Edwards.Bits32Tables
+import Proofs.Montgomery.MulClamped
+import Proofs.Montgomery.MulBaseClamped
+import Proofs.Edwards.Decompress
+import Proofs.Edwards.Compress
+import Proofs.Edwards.Neg
+import Proofs.Edwards.MulBase
+import Proofs.Edwards.VartimeDoubleScalarMulBasepoint
+import Proofs.Scalar.FromBytesModOrder
+import Proofs.Scalar.FromBytesModOrderWide
+import Proofs.Scalar.FromCanonicalBytes
+import Proofs.Scalar.Add
+import Proofs.Scalar.Mul
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
+open Curve25519Dalek.scalar.Scalar (asNat_def)
 
 /-!
 # Beneficial AI Foundation's curve25519-dalek on armv7
 
-On armv7 rind runs curve25519-dalek's serial 32-bit backend, with its
-precomputed tables, for X25519's public key on every CPU and for its shared
-secret on a CPU without NEON (`Rind.Armv7.Curve25519`), and for Ed25519
-(`Rind.Armv7.Ed25519`). Beneficial AI Foundation (BAIF) proves that backend
-in Lean, through Aeneas, in its fork of the crate. Each axiom here restates
-one of BAIF's theorems, at the revision `admin/import-dalek` pins (f6351dfe),
-about a dalek function rind calls, which the armv7 translation leaves opaque,
-in BAIF's specs of X25519, `curve25519.X25519`, and of edwards25519, its
-group of points `curve25519.edwards.Point` with RFC 8032's encoding, which
-`admin/import-dalek` vendors into `proofs/curve25519-dalek` byte for byte with
-the modules they import. An array of bytes is the vector of them BAIF's
-`Array.toVector` reads, and a scalar the number its bytes encode, as in BAIF's
-statements.
-
-The translation leaves dalek's `EdwardsPoint` opaque, since rind only passes
-one between dalek's functions, so BAIF's reading of one, `toPoint`, and the
-invariant its theorems take and keep, `OnCurve` and `IsBounded`, which name
-its fields, are opaque here too: `EdwardsPoint.toPoint` and
-`EdwardsPoint.Valid`. Each axiom states them where BAIF's theorem states
-BAIF's.
-
-BAIF's theorems are about its translation of its fork's source, by the Aeneas
-release its `AENEAS_VERSION.txt` names, with dalek's `alloc` and `zeroize`
-features, which rind's build turns on too. `admin/prove dalek` translates the
-crates.io release rind builds the same way and fails unless every definition
-these functions reach in the configuration armv7 builds, 32-bit with
-precomputed tables, is BAIF's.
-
-Trusted: each restatement, with `EdwardsPoint.toPoint` and
-`EdwardsPoint.Valid` standing for BAIF's definitions, BAIF's proofs, which rest on Lean's axioms and
-BAIF's own about the `alloc`, `subtle`, and `zeroize` functions dalek calls,
-and Aeneas's translation of the Rust, as everywhere here.
+`admin/prove dalek` compares the serial backend with precomputed tables
+against the release rind builds. `TypesExternal` uses that translation's
+Edwards point directly, including its `toPoint`. `FunsExternal` converts
+scalars and optional scalars field by field. The step rules below give
+rind's callers just the postconditions they need.
 -/
+
+/-- BAIF's invariant on extended coordinates and their 26-bit limbs. -/
+def Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables».Valid
+    (P : Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables») : Prop :=
+  P.OnCurve ∧ P.IsBounded
 
 namespace rind.armv7
 
-/-- `MontgomeryPoint::mul_clamped`: RFC 7748's `X25519(bytes, P)`,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Montgomery.lean#L71
-(`Theorems.montgomery.MontgomeryPoint.mul_clamped`). -/
+/-- `MontgomeryPoint::mul_clamped`: RFC 7748's `X25519(bytes, P)`. -/
 @[step]
-axiom dalek_mul_clamped_spec (P : curve25519_dalek.montgomery.MontgomeryPoint)
+theorem dalek_mul_clamped_spec (P : curve25519_dalek.montgomery.MontgomeryPoint)
     (bytes : Std.Array U8 32#usize) :
     curve25519_dalek.montgomery.MontgomeryPoint.mul_clamped P bytes ⦃ r =>
-      r.toVector = curve25519.X25519 bytes.toVector P.toVector ⦄
+      r.toVector = curve25519.X25519 bytes.toVector P.toVector ⦄ :=
+  Curve25519Dalek.montgomery.MontgomeryPoint.mul_clamped_spec P bytes
 
-/-- `MontgomeryPoint::mul_base_clamped`: RFC 7748's `X25519(bytes, 9)`,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Montgomery.lean#L78
-(`Theorems.montgomery.MontgomeryPoint.mul_base_clamped`). -/
+/-- `MontgomeryPoint::mul_base_clamped`: RFC 7748's `X25519(bytes, 9)`. -/
 @[step]
-axiom dalek_mul_base_clamped_spec (bytes : Std.Array U8 32#usize) :
+theorem dalek_mul_base_clamped_spec (bytes : Std.Array U8 32#usize) :
     curve25519_dalek.montgomery.MontgomeryPoint.mul_base_clamped bytes ⦃ r =>
-      r.toVector = curve25519.X25519 bytes.toVector (curve25519.encodeUCoordinate 9) ⦄
+      r.toVector = curve25519.X25519 bytes.toVector (curve25519.encodeUCoordinate 9) ⦄ :=
+  Curve25519Dalek.montgomery.MontgomeryPoint.mul_base_clamped_spec bytes
 
 /-! ## Ed25519 -/
 
-/-- The point of edwards25519 a dalek point represents: BAIF's
-`EdwardsPoint.toPoint`, its extended coordinates' affine point. -/
-noncomputable opaque curve25519_dalek.edwards.EdwardsPoint.toPoint :
-    curve25519_dalek.edwards.EdwardsPoint → curve25519.edwards.Point := fun _ => 0
-
-/-- What BAIF's theorems take of a dalek point and keep: `OnCurve`, its
-coordinates on the curve, and `IsBounded`, its limbs within the bounds
-dalek's arithmetic needs. -/
-opaque curve25519_dalek.edwards.EdwardsPoint.Valid : curve25519_dalek.edwards.EdwardsPoint → Prop
-
 /-- `CompressedEdwardsY::decompress`: the lenient decoding of the bytes, `y`
-reduced mod p and a set sign bit on `x = 0` taken as `x = 0`,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Edwards/Bits32Tables.lean#L36
-(`Theorems.edwards.«32bit-tables».CompressedEdwardsY.decompress`). -/
+reduced mod p and a set sign bit on `x = 0` taken as `x = 0`. -/
 @[step]
-axiom dalek_decompress_spec (c : curve25519_dalek.edwards.CompressedEdwardsY) :
+theorem dalek_decompress_spec (c : curve25519_dalek.edwards.CompressedEdwardsY) :
     curve25519_dalek.edwards.CompressedEdwardsY.decompress c ⦃ r =>
-      r.map (·.toPoint) = curve25519.decodeLenient c.toVector ∧ ∀ P, r = some P → P.Valid ⦄
+      r.map (·.toPoint) = curve25519.decodeLenient c.toVector ∧ ∀ P, r = some P → P.Valid ⦄ :=
+  Curve25519Dalek.edwards.CompressedEdwardsY.«32bit-tables».decompress_spec c
 
-/-- `EdwardsPoint::compress`: RFC 8032's encoding of the point,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Edwards/Bits32Tables.lean#L133
-(`Theorems.edwards.«32bit-tables».EdwardsPoint.compress`). -/
+/-- `EdwardsPoint::compress`: RFC 8032's encoding of the point. -/
 @[step]
-axiom dalek_compress_spec (P : curve25519_dalek.edwards.EdwardsPoint) (hP : P.Valid) :
+theorem dalek_compress_spec (P : curve25519_dalek.edwards.EdwardsPoint) (hP : P.Valid) :
     curve25519_dalek.edwards.EdwardsPoint.compress P ⦃ r =>
-      r.toVector = curve25519.encode P.toPoint ⦄
+      r.toVector = curve25519.encode P.toPoint ⦄ :=
+  Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».compress_spec P hP.2 hP.1
 
-/-- `Neg for EdwardsPoint`: the point's negation,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Edwards/Bits32Tables.lean#L263
-(`Theorems.edwards.«32bit-tables».EdwardsPoint.neg`, its `-P`). -/
+/-- `Neg for EdwardsPoint`: the point's negation. -/
 @[step]
-axiom dalek_neg_spec (P : curve25519_dalek.edwards.EdwardsPoint) (hP : P.Valid) :
+theorem dalek_neg_spec (P : curve25519_dalek.edwards.EdwardsPoint) (hP : P.Valid) :
     curve25519_dalek.edwards.EdwardsPoint.Insts.CoreOpsArithNegEdwardsPoint.neg P ⦃ r =>
-      r.Valid ∧ r.toPoint = -P.toPoint ⦄
+      r.Valid ∧ r.toPoint = -P.toPoint ⦄ :=
+  WP.spec_mono
+    (Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables».Insts.«CoreOpsArithNegEdwardsPoint32bit-tables».neg_spec
+      P hP.2 hP.1) fun _ h => ⟨⟨h.1, h.2.2⟩, h.2.1⟩
 
-/-- `EdwardsPoint::mul_base`: the base point times a scalar below 2²⁵⁵,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Edwards/Bits32Tables.lean#L290
-(`Theorems.edwards.«32bit-tables».EdwardsPoint.mul_base`). -/
+/-- `EdwardsPoint::mul_base`: the base point times a scalar below 2²⁵⁵. -/
 @[step]
-axiom dalek_mul_base_spec (s : curve25519_dalek.scalar.Scalar) (hs : s.bytes.asNat 8 < 2 ^ 255) :
+theorem dalek_mul_base_spec (s : curve25519_dalek.scalar.Scalar) (hs : s.bytes.asNat 8 < 2 ^ 255) :
     curve25519_dalek.edwards.EdwardsPoint.mul_base s ⦃ r =>
-      r.Valid ∧ r.toPoint = s.bytes.asNat 8 • curve25519.basepoint ⦄
+      r.Valid ∧ r.toPoint = s.bytes.asNat 8 • curve25519.basepoint ⦄ := by
+  refine WP.spec_mono (Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».mul_base_spec
+    ⟨s.bytes⟩ (by rwa [asNat_def])) ?_
+  intro r h
+  exact ⟨⟨h.1, h.2.2⟩, by simpa only [asNat_def] using h.2.1⟩
 
 /-- `EdwardsPoint::vartime_double_scalar_mul_basepoint`: `aA + bB`, for
-scalars below 2²⁵⁵ and the base point `B`,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Edwards/Bits32Tables.lean#L444
-(`Theorems.edwards.«32bit-tables».EdwardsPoint.vartime_double_scalar_mul_basepoint`). -/
+scalars below 2²⁵⁵ and the base point `B`. -/
 @[step]
-axiom dalek_vartime_double_scalar_mul_basepoint_spec (a : curve25519_dalek.scalar.Scalar)
+theorem dalek_vartime_double_scalar_mul_basepoint_spec (a : curve25519_dalek.scalar.Scalar)
     (A : curve25519_dalek.edwards.EdwardsPoint) (b : curve25519_dalek.scalar.Scalar)
     (ha : a.bytes.asNat 8 < 2 ^ 255) (hA : A.Valid) (hb : b.bytes.asNat 8 < 2 ^ 255) :
     curve25519_dalek.edwards.EdwardsPoint.vartime_double_scalar_mul_basepoint a A b ⦃ r =>
-      r.Valid ∧ r.toPoint = a.bytes.asNat 8 • A.toPoint + b.bytes.asNat 8 • curve25519.basepoint ⦄
+      r.Valid ∧ r.toPoint = a.bytes.asNat 8 • A.toPoint + b.bytes.asNat 8 • curve25519.basepoint ⦄ := by
+  refine WP.spec_mono
+    (Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».vartime_double_scalar_mul_basepoint_spec
+      ⟨a.bytes⟩ A ⟨b.bytes⟩ (by rwa [asNat_def]) hA.2 hA.1 (by rwa [asNat_def])) ?_
+  intro r h
+  exact ⟨⟨h.1, h.2.2⟩, by simpa only [asNat_def] using h.2.1⟩
 
-/-- `Scalar::from_bytes_mod_order`: the 32 bytes' number mod L,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Scalar.lean#L18
-(`Theorems.scalar.Scalar.from_bytes_mod_order`). -/
+/-- `Scalar::from_bytes_mod_order`: the 32 bytes' number mod L. -/
 @[step]
-axiom dalek_from_bytes_mod_order_spec (bytes : Std.Array U8 32#usize) :
+theorem dalek_from_bytes_mod_order_spec (bytes : Std.Array U8 32#usize) :
     curve25519_dalek.scalar.Scalar.from_bytes_mod_order bytes ⦃ r =>
-      r.bytes.asNat 8 = bytes.asNat 8 % curve25519.L ⦄
+      r.bytes.asNat 8 = bytes.asNat 8 % curve25519.L ⦄ := by
+  unfold curve25519_dalek.scalar.Scalar.from_bytes_mod_order
+  apply WP.spec_bind (Curve25519Dalek.scalar.Scalar.from_bytes_mod_order_spec bytes)
+  intro r h
+  rw [WP.spec_ok]
+  simpa only [asNat_def] using h
 
-/-- `Scalar::from_bytes_mod_order_wide`: the 64 bytes' number mod L,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Scalar.lean#L24
-(`Theorems.scalar.Scalar.from_bytes_mod_order_wide`). -/
+/-- `Scalar::from_bytes_mod_order_wide`: the 64 bytes' number mod L. -/
 @[step]
-axiom dalek_from_bytes_mod_order_wide_spec (input : Std.Array U8 64#usize) :
+theorem dalek_from_bytes_mod_order_wide_spec (input : Std.Array U8 64#usize) :
     curve25519_dalek.scalar.Scalar.from_bytes_mod_order_wide input ⦃ r =>
-      r.bytes.asNat 8 = input.asNat 8 % curve25519.L ⦄
+      r.bytes.asNat 8 = input.asNat 8 % curve25519.L ⦄ := by
+  unfold curve25519_dalek.scalar.Scalar.from_bytes_mod_order_wide
+  apply WP.spec_bind (Curve25519Dalek.scalar.Scalar.from_bytes_mod_order_wide_spec input)
+  intro r h
+  rw [WP.spec_ok]
+  simpa only [asNat_def] using h
 
 /-- `Scalar::from_canonical_bytes`: the bytes, and whether their number is
-below L,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Scalar.lean#L30
-(`Theorems.scalar.Scalar.from_canonical_bytes`). -/
+below L. -/
 @[step]
-axiom dalek_from_canonical_bytes_spec (bytes : Std.Array U8 32#usize) :
+theorem dalek_from_canonical_bytes_spec (bytes : Std.Array U8 32#usize) :
     curve25519_dalek.scalar.Scalar.from_canonical_bytes bytes ⦃ r =>
       r.value.bytes = bytes ∧ (bytes.asNat 8 < curve25519.L → r.is_some = 1#u8) ∧
-        (curve25519.L ≤ bytes.asNat 8 → r.is_some = 0#u8) ⦄
+        (curve25519.L ≤ bytes.asNat 8 → r.is_some = 0#u8) ⦄ := by
+  unfold curve25519_dalek.scalar.Scalar.from_canonical_bytes
+  apply WP.spec_bind (Curve25519Dalek.scalar.Scalar.from_canonical_bytes_spec bytes)
+  intro r h
+  rw [WP.spec_ok]
+  exact h.2
 
-/-- `Mul for Scalar`: the product mod L,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Scalar.lean#L55
-(`Theorems.scalar.Scalar.mul`, its `a * b`). -/
+/-- `Mul for Scalar`: the product mod L. -/
 @[step]
-axiom dalek_scalar_mul_spec (a b : curve25519_dalek.scalar.Scalar) :
+theorem dalek_scalar_mul_spec (a b : curve25519_dalek.scalar.Scalar) :
     curve25519_dalek.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul a b ⦃ r =>
-      r.bytes.asNat 8 = a.bytes.asNat 8 * b.bytes.asNat 8 % curve25519.L ⦄
+      r.bytes.asNat 8 = a.bytes.asNat 8 * b.bytes.asNat 8 % curve25519.L ⦄ := by
+  unfold curve25519_dalek.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul
+  apply WP.spec_bind (Curve25519Dalek.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul_spec ⟨a.bytes⟩ ⟨b.bytes⟩)
+  intro r h
+  rw [WP.spec_ok]
+  simpa only [asNat_def] using h
 
-/-- `Add for Scalar`: the sum mod L, of scalars below L,
-https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/blob/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean/ForHumans/Theorems/Scalar.lean#L68
-(`Theorems.scalar.Scalar.add`, its `a + b`). -/
+/-- `Add for Scalar`: the sum mod L, of scalars below L. -/
 @[step]
-axiom dalek_scalar_add_spec (a b : curve25519_dalek.scalar.Scalar) (ha : a.bytes.asNat 8 < curve25519.L)
+theorem dalek_scalar_add_spec (a b : curve25519_dalek.scalar.Scalar) (ha : a.bytes.asNat 8 < curve25519.L)
     (hb : b.bytes.asNat 8 < curve25519.L) :
     curve25519_dalek.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add a b ⦃ r =>
-      r.bytes.asNat 8 = (a.bytes.asNat 8 + b.bytes.asNat 8) % curve25519.L ⦄
+      r.bytes.asNat 8 = (a.bytes.asNat 8 + b.bytes.asNat 8) % curve25519.L ⦄ := by
+  unfold curve25519_dalek.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add
+  apply WP.spec_bind (Curve25519Dalek.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add_spec ⟨a.bytes⟩ ⟨b.bytes⟩
+    (by rwa [asNat_def]) (by rwa [asNat_def]))
+  intro r h
+  rw [WP.spec_ok]
+  simpa only [asNat_def] using h
 
 end rind.armv7
+
+
+/-! BAIF's external contracts. The iterator contract follows from the
+slice iterator. The other two remain assumptions about Rust dependencies. -/
+
+/-- info: 'RustAx.alloc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms RustAx.alloc
+
+/-- info: 'RustAx.subtle' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms RustAx.subtle
+
+/-- info: 'RustAx.zeroize' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.zeroize] -/
+#guard_msgs in
+#print axioms RustAx.zeroize

@@ -6,6 +6,8 @@ Port `aes_hw_cbc_encrypt.ml` and `aes_hw_ctr32_encrypt_blocks.ml` with their sha
 
 ## Plan
 
+Use one AES round specification for both directions of CBC and CTR. Keep the key schedules, IV and counter conventions, permitted aliasing, frame and leakage contract of each route. Ground the instructions against `AeneasVerif/kraken`'s audited x86_64 ISA so the port stays on an audited foundation.
+
 - `layout` lays out only bottom-tested loops, forward `ite`s and one final `ret`, so neither aws-lc routine lays out whole without changing bytes: CBC's `enc_tail` is entered before the loop and jumps back to its head, CBC decrypt calls helpers placed after the `ret` and enters loops mid-body, and CTR's tail calls into the middle of `_aesni_encrypt8`'s round loop. Two pieces lay out byte-identically: CBC encryption's serial loop and CTR's 8-block loop.
 - Done: CBC encryption's serial loop (`.Laesni_cbc_enc_loop`, bytes `0x30`–`0x70`, HOL Light's `ENC_LOOP`) is `RindIsa/X86_64/AesHwCbc.lean`'s `encLoop`, layout-checked against those bytes and cosimulated through `provenParts`; `proofs/Rind/X86_64/AesHwCbcEnc.lean` proves `ENC_LOOP`'s contract against `AesModesSpec.aesHwEncrypt` (`encLoop_run`) and a first leakage contract (`encLoop_constant_time`: pointers, length and round count public). The model gained MOVUPS and XORPS (`ps`).
 - Next, by the decision below: retire `hw_encrypt_generated`, then CTR's `.Laesni_ctr32_loop8` (nested empty-then `ite`s for the round-count exits and `jmpAlign 16`; its precondition carries the aligned 128-byte frame the prologue builds), then CBC decrypt, reusing `AesCbcVaesRounds`' `aesdec` lemmas rather than a new round specification.
@@ -17,3 +19,7 @@ Port `aes_hw_cbc_encrypt.ml` and `aes_hw_ctr32_encrypt_blocks.ml` with their sha
   - Rind-owned copy (Recommended) - a rind-owned `aes_cbc_encrypt_aesni.s` holding only the whole-block in-place path rind calls (zero-length test, key and IV load, the proven loop, IV store, `ret`; no `enc` flag or `enc_tail`), registered in `Proven.lean`, as `Sqr8x` and ChaCha20-Poly1305 already do; `hw_encrypt` calls it and `hw_encrypt_generated` becomes the Lean theorem. Keeps the loop's instructions; needs a benchmark against aws-lc and an `ALGORITHMS.md` note.
   - Keep aws-lc's bytes - prove the remaining pieces as byte-range parts too, and leave the HOL Light theorems and axioms until `layout` gains entry-mid-loop and after-`ret` helpers, which no quest yet plans.
   - Switch to VG's routine - call VG's already-proven `vg_aes_cbc_encrypt_aesni` if it benchmarks equal, dropping aws-lc's encrypt path.
+
+## Required
+
+- [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - keeps x86_64 proofs on an audited ISA foundation instead of moving onto ungrounded VG models

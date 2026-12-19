@@ -6,9 +6,7 @@ Popular Rust projects that gain from rind's pure-Rust build or its ECC speed, an
 whose crypto is less security-critical, can choose rind: through `rind-*`
 adapters (`rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, and MoQ's adapters),
 with whatever rind itself lacks for them planned here too (rind files no
-upstream PRs to get itself adopted). Non-Rust language bindings (`rind-dart`,
-`rind-python`, `rind-openssl`), `rind-fips`, `rind-openmls`, and the RustCrypto
-trait bridges are retired by [slim-down](/quest/m0/slim-down/README.md).
+upstream PRs to get itself adopted).
 
 ## Plan
 
@@ -16,8 +14,7 @@ Decided with the maintainer on 2026-11-04, in a planning interview. Settled;
 don't ask again (✅ is the chosen option):
 
 - Milestone: m2 ✅ / m3.
-- Targets: rind-str0m, Python, and Dart (all landed), plus rustls 0.24 (moved
-  to [m3](/quest/m4/rind-rustls-0.24.md) while waiting on rustls 0.24.0) and
+- Targets: rind-str0m (landed), [rustls 0.24](/quest/m4/rind-rustls-0.24.md),
   Curve448, incremental AEAD, and randomness docs. Node, React Native, Go,
   Java, .NET, Swift, Zig, C libraries, and FIPS (archived off `main` at the
   `archive/fips` tag) stay out.
@@ -52,9 +49,8 @@ don't ask again (✅ is the chosen option):
   maintainer before posting and carries the AI marker. (The 2026-11-04 plan for
   provider-neutral upstream adoption PRs was superseded by the 2026-11-11
   decision above.)
-- Other-language packages live in this workspace as `rind-<consumer>` crates
-  released by its CI ✅ / separate repositories; each language gets rind's own
-  API and a second package with the popular library's interface ✅.
+- The [2026-12-11 slim-down decision](https://github.com/kixel-ai/rind/pull/1792) supersedes the plans for non-Rust
+  bindings and RustCrypto trait bridges.
 - rind-rustls's `default_provider()` keeps aws-lc-rs's algorithm list,
   P-521 included ✅ / drop P-521 as ring does (decided 2026-11-05 on
   [#375](https://github.com/kixel-ai/rind/pull/375), which has the sizes): it
@@ -64,9 +60,7 @@ don't ask again (✅ is the chosen option):
   wrap with padding, all landed) and platform coverage. RSA-2048 signing, which JWT's RS256 needs, is level with the
   fastest library on x86_64 in [docs/benchmarks.md](/docs/benchmarks.md).
 - Decided 2026-11-12 (maintainer, /quest-audit), after an audit of what keeps
-  a project from choosing rind. The maintainer picked four bets ✅: RustCrypto's
-  traits and a `[patch]` spike, which are
-  their own epic, and here
+  a project from choosing rind. The maintainer picked
   a `no_std` build and adapters on wasm32 (both landed), which Bitwarden
   and Matrix were left out for above. An npm package was offered and not
   picked, so Node stays out as decided on 2026-11-04. Considered and left out,
@@ -78,8 +72,6 @@ don't ask again (✅ is the chosen option):
   - SSH (russh, ssh-key): no consumer has asked, and OpenSSH's
     ChaCha20-Poly1305 needs raw ChaCha20 and Poly1305, the API rustic was left
     out for above.
-  - X.509 and PKCS#12 for the Python package: `cryptography`'s largest
-    surface, and none of it is where rind is faster.
   - The primitives the most-downloaded crates would need next, in the order
     the audit read off crates.io that day: BLAKE3, BLAKE2, secp256k1, scrypt,
     AES-GCM-SIV, and AES-CCM. An algorithm outside the planned set gets a
@@ -93,9 +85,9 @@ don't ask again (✅ is the chosen option):
     needing OpenSSL's breadth, and nothing has changed.
 - Decided 2026-11-21 (maintainer, /quest-plan; landed): add `no_std + alloc` to
   `rind-rustls` and `rind-aws-lc-rs` (beside the `m0` fix for `rind-ring`),
-  close concrete parity gaps in `rind-rcgen`, `rind_cryptography`,
-  `rind-ring`, and `rind-aws-lc-rs`, add optional `rand_core` and `zeroize`
-  trait impls on `rind`, and expose ML-KEM and ML-DSA in `rind-openssl`.
+  close concrete parity gaps in `rind-rcgen`,
+  `rind-ring`, and `rind-aws-lc-rs`, and add optional `zeroize`
+  trait impls on `rind`.
   Considered and left out: standalone `no_std` `rustls-webpki`, `noq`, and
   `instant-acme 0.9` adapters.
 

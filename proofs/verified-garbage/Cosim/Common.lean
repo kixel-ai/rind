@@ -70,9 +70,10 @@ def insnAddr : Nat := codeBase + 0x1000
 def targetAddr : Nat := insnAddr + 0x100
 
 /-- The data the runner maps, at `dataBase`, `dataLen` bytes of it, all
-compared after each case. The model may access only the middle half,
-`window`, so a CPU access the model does not make shows as a changed byte
-outside it. It is within 2 GiB of the code, so an x86_64 RIP-relative
+compared after each case. x86-64 calls extend the data and window by
+another `dataLen` bytes for stack operands. The model may access only
+the window between the 512-byte guards, so an unexpected CPU write
+outside it changes a compared byte. It is within 2 GiB of the code, so an x86_64 RIP-relative
 operand reaches it. -/
 def dataBase : Nat := 0x1040000000
 def dataLen : Nat := 2048
@@ -131,7 +132,7 @@ structure Block where
   cases : Array ByteArray
 
 /-- The stream's header: its magic, `arch` (0 for x86_64, 1 for aarch64),
-and the size of a state, which the runner checks against its own. -/
+and the base state size. Each x86-64 call state adds `dataLen` bytes. -/
 def header (arch : UInt8) (stateLen : Nat) : ByteArray :=
   pushU32 ("VGCS".toUTF8.push arch) stateLen
 

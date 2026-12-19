@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Mcu.Types
+public import Rind.Mcu.TypesExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

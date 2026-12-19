@@ -1,5 +1,5 @@
 module
-public import VerifiedGarbage.Spec.MlDsa
+public import Rind.MlDsaSpec
 @[expose] public section
 
 /-!
@@ -7,18 +7,17 @@ public import VerifiedGarbage.Spec.MlDsa
 
 The AVX2 and NEON decomposition and hint routines have HOL Light
 postconditions in terms of the same s2n-bignum functions. Their high
-part is a natural number; VG's FIPS 204 Algorithms 36 and 40 return an
+part is a natural number; FIPS 204 Algorithms 36 and 40 return an
 integer. At the top of the coefficient range the high part wraps to zero
 and the low part is one smaller than the centered remainder.
 
 The HOL definitions below are from
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L2339-L2361
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/mlkem_mldsa.ml#L2339-L2361
 and the corresponding `_88` definitions at lines 2417 and 2613.
 -/
 
 namespace rind.spec.mldsa
 
-open VG.Spec.MlDsa
 
 /-- HOL Light's `mldsa_cmod`. -/
 def cmod (r m : Nat) : Int :=
@@ -83,7 +82,8 @@ theorem useHint32_eq (r : Zq) (h : Bool) :
   rw [show 2 * 261888 = 523776 by decide]
   generalize holDecompose 523776 r.val = p
   obtain ⟨hi, lo⟩ := p
-  cases h <;> simp [q] <;> (repeat' split) <;> omega
+  cases h <;> simp [q]
+  repeat' split <;> omega
 
 theorem useHint88_eq (r : Zq) (h : Bool) :
     (holUseHint88 h.toNat r.val : Int) = useHint 95232 h r := by
@@ -93,7 +93,8 @@ theorem useHint88_eq (r : Zq) (h : Bool) :
   rw [show 2 * 95232 = 190464 by decide]
   generalize holDecompose 190464 r.val = p at *
   obtain ⟨hi, lo⟩ := p
-  cases h <;> simp [q] <;> (repeat' split) <;> omega
+  cases h <;> simp [q]
+  repeat' split <;> omega
 
 /-- The quotient in `compute_t` rounds a half down, so the low part may equal 4096. -/
 theorem power2Round_eq (r : Zq) :

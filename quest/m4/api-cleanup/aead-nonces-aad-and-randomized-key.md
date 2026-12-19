@@ -25,7 +25,7 @@ Implementation steps:
 - In `rind/src/aead.rs` and `rind/src/aead/gcm.rs`:
   - Change `Key::open_*` to take `nonce: &[u8; 12]` and `gcm::Key::open_*` to take `iv: &[u8]` (calling `check_gcm_iv(iv)?` internally); update rustdoc examples so decryption never wraps nonces in `assume_unique_for_key`.
   - Add `#[must_use = "call finish() to produce the authentication tag"]` on `Sealer`.
-  - On `RandomizedNonceKey`: implement `Clone` under `Entry::new_secret()`, add `seal_in_place_separate_tag` and `open_in_place_separate_tag`, take `nonce: &[u8; 24]` on `open_in_place` and `open_in_place_separate_tag`, add `RandomNonce::as_bytes(&self) -> &[u8; 24]` and `TryFrom<&[u8]> for RandomNonce` returning `Error::WrongLength`, and implement `hkdf::KeyType` (using `KeyType::Output = RandomizedNonceKey` landed by [hkdf-infallible-and-no-okm](/quest/m4/api-cleanup/hkdf-infallible-and-no-okm.md), via a dedicated algorithm marker such as `aead::XCHACHA20_POLY1305` or `RandomizedNonceKey` marker type).
+  - On `RandomizedNonceKey`: implement `Clone` under `Entry::new_secret()`, add `seal_in_place_separate_tag` and `open_in_place_separate_tag`, take `nonce: &[u8; 24]` on `open_in_place` and `open_in_place_separate_tag`, add `RandomNonce::as_bytes(&self) -> &[u8; 24]` and `TryFrom<&[u8]> for RandomNonce` returning `Error::WrongLength`, and implement `hkdf::KeyType` (using `KeyType::Output = RandomizedNonceKey`, via a dedicated algorithm marker such as `aead::XCHACHA20_POLY1305` or `RandomizedNonceKey` marker type).
   - Thread `aad: &[&[u8]]` through `aead.rs`, `aead/gcm.rs`, `mid/aes_gcm.rs`, `mid/gcm_sealer.rs`, `mid/chacha20poly1305.rs`, and `mid/xchacha20poly1305.rs`: validate total AAD length with checked addition against AES-GCM's `2^61 - 1` limit before modifying `in_out`, keep a zero-overhead `[] | [single]` fast path straight to the fused single-slice kernels, and feed multi-slice AAD incrementally into GHASH / Poly1305 without heap allocation.
 - Update workspace callers (`rind/src/high/hpke.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m` including dropping the `aads.concat()` allocation at `rind-str0m/src/srtp.rs:175-183`, `rind-bench`, `fuzz`, `rind/tests/`, `docs/migrating/guide.md`).
 - Add tests covering empty `&[]`, `&[b""]`, single-slice, multi-slice AAD crossing 16-byte block boundaries, differential equivalence against concatenated AAD, `RandomizedNonceKey` clone/separate-tag/HKDF derivation/zeroing/ctgrind, and `RandomNonce::try_from`.
@@ -33,13 +33,6 @@ Implementation steps:
 - Update AEAD Lean proofs (`AeadDispatch`, `AesGcmApi`, `GcmKey`, `ChaCha20Poly1305`, `XChaCha20Poly1305`, `HkdfAead`) and verify with `admin/prove lean`, `admin/ctgrind`, `tests/zeroing.rs`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
 
-## Required
-
-- [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning `rind-aead` and `rind-openmls` before their removal
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal
-- [Make hkdf::Salt::extract and Prk::expand infallible and remove Okm](/quest/m4/api-cleanup/hkdf-infallible-and-no-okm.md) - lands `hkdf::KeyType::Output` first so `RandomizedNonceKey` implements it once without a throwaway `From<Okm>`
-
 ## Related
 
 - [Link only the key's cipher into aead::Sealer](/quest/m4/adoption/sealer-links-one-cipher.md)
-- [Specialize aead::Key Ops dispatch by CPU tier and key size](/quest/m5/speed/aead-key-ops-specialization.md)

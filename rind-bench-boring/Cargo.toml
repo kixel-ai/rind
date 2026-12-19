@@ -1,0 +1,112 @@
+[package]
+name = "rind-bench-boring"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+# boring-sys emits link paths its build lacks; see UPSTREAM.md "boring-sys emits link search paths its build does not create".
+[lints.rust]
+linker_messages = "allow"
+
+[target.'cfg(target_family = "unix")'.dev-dependencies]
+boring-sys = "5.6.1"
+rind = { path = "../rind" }
+rind-bench-common = { path = "../rind-bench-common" }
+swole = { workspace = true }
+
+[[bench]]
+name = "aes_gcm"
+harness = false
+
+[[bench]]
+name = "chacha20poly1305"
+harness = false
+
+[[bench]]
+name = "xchacha20poly1305"
+harness = false
+
+[[bench]]
+name = "cipher"
+harness = false
+
+[[bench]]
+name = "key_wrap"
+harness = false
+
+[[bench]]
+name = "sha1"
+harness = false
+
+[[bench]]
+name = "sha2"
+harness = false
+
+[[bench]]
+name = "sha3"
+harness = false
+
+[[bench]]
+name = "md5"
+harness = false
+
+[[bench]]
+name = "hmac"
+harness = false
+
+[[bench]]
+name = "hkdf"
+harness = false
+
+[[bench]]
+name = "pbkdf2"
+harness = false
+
+[[bench]]
+name = "x25519"
+harness = false
+
+[[bench]]
+name = "ed25519"
+harness = false
+
+[[bench]]
+name = "p256"
+harness = false
+
+[[bench]]
+name = "p384"
+harness = false
+
+[[bench]]
+name = "p521"
+harness = false
+
+[[bench]]
+name = "rsa_priv"
+harness = false
+
+[[bench]]
+name = "rsa_pub"
+harness = false
+
+[[bench]]
+name = "rsa_gen"
+harness = false
+
+[[bench]]
+name = "mlkem"
+harness = false
+
+[[bench]]
+name = "mldsa"
+harness = false
+
+[[bench]]
+name = "hpke"
+harness = false
+
+[[bench]]
+name = "xwing"
+harness = false

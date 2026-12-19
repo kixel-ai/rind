@@ -53,8 +53,8 @@ def zeroSt (b : Reg) (off : Nat) : List Instr := (List.range 25).flatMap fun i =
 
 /-- Zero the state (with `rax` = 0), and the arguments of `absorb`, with `seed` in `rcx`. -/
 def snAbs : List Instr :=
-  [.mov32 .rax (.imm 0)] ++ zeroSt .rbx 0 ++
-    [.mov .rdi (.reg .rbx), .mov32 .rsi (.imm 168), .mov32 .rdx (.imm 0), .mov32 .r8 (.imm 34),
+  [.alu32 .xor .rax (.reg .rax)] ++ zeroSt .rbx 0 ++
+    [.mov .rdi (.reg .rbx), .mov32 .rsi (.imm 168), .alu32 .xor .rdx (.reg .rdx), .mov32 .r8 (.imm 34),
       .mov .r9 (.reg .rbx), .alu .add .r9 (.imm 200)]
 
 /-- Save `rbx`, `rbp` and `seed`, keep the pointers, and `snAbs`. -/
@@ -69,7 +69,7 @@ def snPadArgs : List Instr :=
 
 /-- The arguments of `squeeze`: `len` bytes from position 0. -/
 def snSqzArgs (len : BitVec 32) : List Instr :=
-  [.mov .rdi (.reg .rbx), .mov32 .rsi (.imm 168), .mov32 .rdx (.imm 0), .mov .rcx (.reg .rbx),
+  [.mov .rdi (.reg .rbx), .mov32 .rsi (.imm 168), .alu32 .xor .rdx (.reg .rdx), .mov .rcx (.reg .rbx),
     .alu .add .rcx (.imm 840), .mov32 .r8 (.imm len), .mov .r9 (.reg .rbx), .alu .add .r9 (.imm 200)]
 
 /-- The 3 bytes at `rsi`: `d₁` in `r9` and `d₂` in `r8`, and `j < 256` in CF. -/

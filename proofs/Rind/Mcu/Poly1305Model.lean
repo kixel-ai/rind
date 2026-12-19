@@ -35,11 +35,15 @@ abbrev low.generic.hide.hide := rind.hide
 opaque poly.addressAligned : Slice Std.U8 → Bool
 
 /-- Xtensa is little-endian. A successful cast reads one word per four bytes. -/
-def low.generic.poly1305_32.words.aligned (s : Slice Std.U8) : Result (Option (Slice Std.U32)) := do
-  if poly.addressAligned s && s.length % 4 == 0 then
+def low.generic.poly1305_32.words.cast (aligned : Bool) (s : Slice Std.U8) : Result (Option (Slice Std.U32)) := do
+  if aligned && s.length % 4 == 0 then
     let (words, _) ← core.slice.Slice.as_chunks 4#usize s
     ok (some (Slice.from (words.val.map core.num.U32.from_le_bytes)
       (by rw [List.length_map]; exact words.property)))
   else ok none
+
+/-- Alignment is a property of the borrowed address, independent of its contents. -/
+def low.generic.poly1305_32.words.aligned (s : Slice Std.U8) : Result (Option (Slice Std.U32)) :=
+  low.generic.poly1305_32.words.cast (poly.addressAligned s) s
 
 end rind.mcu

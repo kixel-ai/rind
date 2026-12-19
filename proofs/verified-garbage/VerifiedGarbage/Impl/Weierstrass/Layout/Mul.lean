@@ -114,6 +114,10 @@ def p521 : Curve :=
 def secp256k1 : Curve :=
   { W := Spec.Secp256k1.curve, curve := "secp256k1", k := 4, desc := "secp256k1", tmp := 2 }
 
+def brainpoolp224r1 : Curve :=
+  { W := Spec.BrainpoolP224r1.curve, curve := "brainpoolp224r1", k := 4, desc := "brainpoolP224r1",
+    tmp := 2 }
+
 def brainpoolp256r1 : Curve :=
   { W := Spec.BrainpoolP256r1.curve, curve := "brainpoolp256r1", k := 4, desc := "brainpoolP256r1",
     tmp := 2 }
@@ -137,7 +141,7 @@ def brainpoolp512r1 : Curve :=
 
 /-- Every curve. -/
 def curves : List Curve :=
-  [p192, p224, p256, p384, p521, secp256k1, brainpoolp256r1, brainpoolp320r1, brainpoolp384r1,
-    brainpoolp512r1]
+  [p192, p224, p256, p384, p521, secp256k1, brainpoolp224r1, brainpoolp256r1, brainpoolp320r1,
+    brainpoolp384r1, brainpoolp512r1]
 
 end VG.Impl.Weierstrass.Mul

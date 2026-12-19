@@ -1,14 +1,14 @@
 module
 public import Rind.X86_64.QuicDispatch
+public import Rind.X86_64.CipherConstants
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
 /-!
-# AES QUIC header-protection and `cipher` statics, modelled by hand
+# AES QUIC header-protection statics, modelled by hand
 
 `aead::quic`'s AES header-protection statics reach `mid::aes::Aes` through
-function pointers, which Aeneas cannot translate, so this file models them and
-the `cipher` AES statics they name above `Rind.X86_64.QuicDispatch`.
+function pointers, which Aeneas cannot translate, so this file models them above `Rind.X86_64.QuicDispatch`.
 `admin/prove` fails unless these quotes are still that Rust, so a change to it
 is a change to this model:
 
@@ -23,10 +23,6 @@ pub static AES_256: Algorithm = Algorithm {
     new: |key| Ok(Key::Aes(Masker::new(Aes::new(&cipher::AES_256, key)?))),
 };
 
-pub static AES_128: Algorithm = Algorithm { key_len: 16 };
-
-pub static AES_256: Algorithm = Algorithm { key_len: 32 };
-
 ```
 
 `admin/prove` writes the aarch64 and armv7 models from this file by renaming
@@ -34,12 +30,7 @@ the target.
 -/
 
 namespace rind.x86_64.symmetric
-
-/-- `cipher`'s `AES_128` static. -/
-def cipher.AES_128 : cipher.Algorithm := { key_len := 16#usize }
-
-/-- `cipher`'s `AES_256` static. -/
-def cipher.AES_256 : cipher.Algorithm := { key_len := 32#usize }
+open rind.x86_64.aes
 
 /-- The `AES_128` static. -/
 def aead.quic.AES_128 : aead.quic.Algorithm where

@@ -115,9 +115,17 @@ impl Context {
         self.0.update(data);
     }
 
+    /// Consumes the context and returns the tag of the message.
+    #[inline]
+    #[must_use]
+    pub fn sign(self) -> Tag {
+        let _entry = Entry::new_secret();
+        Tag(self.0.finish())
+    }
+
     /// Returns the tag of the message, and starts a new one under the same key.
     #[must_use]
-    pub fn sign(&mut self) -> Tag {
+    pub fn sign_reset(&mut self) -> Tag {
         let _entry = Entry::new_secret();
         Tag(self.0.sign())
     }
@@ -628,6 +636,12 @@ def high.hmac.Context.update (self : high.hmac.Context) (data : Slice Std.U8) :
 
 /-- `Context::sign`. -/
 def high.hmac.Context.sign (self : high.hmac.Context) :
+    Result high.hmac.Tag := do
+  let _ ← low.entry.Entry.new_secret
+  high.hmac.Streaming.finish self
+
+/-- `Context::sign_reset`. -/
+def high.hmac.Context.sign_reset (self : high.hmac.Context) :
     Result (high.hmac.Tag × high.hmac.Context) := do
   let _ ← low.entry.Entry.new_secret
   high.hmac.Streaming.sign self

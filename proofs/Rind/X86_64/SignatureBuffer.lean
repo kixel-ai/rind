@@ -20,6 +20,14 @@ impl<const N: usize> Buffer<N> {
         }
     }
 
+    /// Copies an encoding whose maximum length the caller bounded by N.
+    pub(super) fn from_slice(bytes: &[u8]) -> Self {
+        let mut buffer = Self::new();
+        buffer.bytes[..bytes.len()].copy_from_slice(bytes);
+        buffer.len = bytes.len();
+        buffer
+    }
+
     /// Runs `write`, which writes to the start of its argument and returns
     /// the written span.
     pub(super) fn write(
@@ -44,8 +52,8 @@ impl<const N: usize> Buffer<N> {
 
 `write` is a Lean function that returns its result and its argument's final
 bytes, as the translation returns those of a function taking `&mut [u8]`.
-`Buffer::new` is translated, and `encode`, which no theorem here is about, is
-quoted only because it shares the `impl`. `?` is a `match`, since the error it
+`Buffer::new` is translated, and `RsaOaepLoad` models `encode` by
+checking that `write` succeeds. `?` is a `match`, since the error it
 passes on is already an `Error`.
 -/
 

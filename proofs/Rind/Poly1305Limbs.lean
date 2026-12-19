@@ -430,8 +430,7 @@ theorem or_toNat (a b : Bool) :
 /-- `low::generic::poly1305`'s schoolbook product of an accumulator, three limbs
 with the top one below 7, and a clamped `r`, two limbs below `2^60`: four
 limbs, the top below `2^63`, whose carries never wrap. -/
-theorem mul_limbs {h0 h1 h2 r0 r1 d0 d1 d2 d3 d4 e1 c e2 d01 d11 d21 d31 d41 e4 c1 e5 f1 c2 f2 c11
-      f21 c21 o f3 : Nat}
+theorem mul_limbs {h0 h1 h2 r0 r1 d0 d1 d2 d3 d4 e1 c e2 d01 d11 d21 d31 d41 e4 c1 e5 f1 c2 f2 o f3 : Nat}
     (hh0 : h0 < 2 ^ 64) (hh1 : h1 < 2 ^ 64) (hh : h0 + 2 ^ 64 * h1 + 2 ^ 128 * h2 < 7 * 2 ^ 128)
     (hr0 : r0 < 2 ^ 60) (hr1 : r1 < 2 ^ 60)
     (hd0 : d0 + 2 ^ 64 * d1 = r0 * h0) (hd0' : d0 < 2 ^ 64)
@@ -445,11 +444,9 @@ theorem mul_limbs {h0 h1 h2 r0 r1 d0 d1 d2 d3 d4 e1 c e2 d01 d11 d21 d31 d41 e4 
     (he4 : e4 + 2 ^ 64 * c1 = d11 + d21) (he4' : e4 < 2 ^ 64)
     (he5 : e5 = ((d31 + d41) % 2 ^ 64 + c1) % 2 ^ 64)
     (hf1 : f1 + 2 ^ 64 * c2 = e1 + d01) (hf1' : f1 < 2 ^ 64)
-    (hf2 : f2 + 2 ^ 64 * c11 = e2 + c2) (hf2' : f2 < 2 ^ 64)
-    (hf21 : f21 + 2 ^ 64 * c21 = f2 + e4) (hf21' : f21 < 2 ^ 64)
-    (ho : o ≤ c11 + c21) (ho2 : c21 ≤ o)
+    (hf2 : f2 + 2 ^ 64 * o = e2 + e4 + c2) (hf2' : f2 < 2 ^ 64)
     (hf3 : f3 = (e5 + o) % 2 ^ 64) :
-    d0 + 2 ^ 64 * f1 + 2 ^ 128 * f21 + 2 ^ 192 * f3 =
+    d0 + 2 ^ 64 * f1 + 2 ^ 128 * f2 + 2 ^ 192 * f3 =
       (h0 + 2 ^ 64 * h1 + 2 ^ 128 * h2) * (r0 + 2 ^ 64 * r1) ∧ f3 < 2 ^ 63 := by
   have hh2 : h2 < 7 := by omega
   have p00 := Nat.mul_lt_mul'' hr0 hh0
@@ -472,15 +469,14 @@ theorem mul_limbs {h0 h1 h2 r0 r1 d0 d1 d2 d3 d4 e1 c e2 d01 d11 d21 d31 d41 e4 
   have hc1 : c1 ≤ 1 := by omega
   rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at he2 he5
   have hc2 : c2 ≤ 1 := by omega
-  have hc11 : c11 + c21 ≤ 1 := by omega
   have hE : d0 + 2 ^ 64 * e1 + 2 ^ 128 * e2 = r0 * h0 + 2 ^ 64 * (r0 * h1) + 2 ^ 128 * (r0 * h2) := by
     omega
   have hE' : d01 + 2 ^ 64 * e4 + 2 ^ 128 * e5 = r1 * h0 + 2 ^ 64 * (r1 * h1) + 2 ^ 128 * (r1 * h2) := by
     omega
-  have hsum : d0 + 2 ^ 64 * f1 + 2 ^ 128 * f21 + 2 ^ 192 * (e5 + o) =
+  have hsum : d0 + 2 ^ 64 * f1 + 2 ^ 128 * f2 + 2 ^ 192 * (e5 + o) =
       (d0 + 2 ^ 64 * e1 + 2 ^ 128 * e2) + 2 ^ 64 * (d01 + 2 ^ 64 * e4 + 2 ^ 128 * e5) := by omega
   rw [hE, hE'] at hsum
-  have hsum' : d0 + 2 ^ 64 * f1 + 2 ^ 128 * f21 + 2 ^ 192 * (e5 + o) =
+  have hsum' : d0 + 2 ^ 64 * f1 + 2 ^ 128 * f2 + 2 ^ 192 * (e5 + o) =
       (h0 + 2 ^ 64 * h1 + 2 ^ 128 * h2) * (r0 + 2 ^ 64 * r1) := by rw [hsum, ht]; ring
   have hlt : e5 + o < 2 ^ 63 := by omega
   rw [Nat.mod_eq_of_lt (by omega)] at hf3
@@ -490,35 +486,23 @@ theorem mul_limbs {h0 h1 h2 r0 r1 d0 d1 d2 d3 d4 e1 c e2 d01 d11 d21 d31 d41 e4 
 /-- `low::generic::poly1305`'s partial reduction of the four-limb product `t`:
 the low 130 bits plus five times the rest, `reduce t`, in three limbs, with no
 carry wrapping. -/
-theorem reduce_carries {t d0 f1 f21 f3 i19 i20 c12 i24 i25 c22 i27 i29 i31 i32 c3 i33 i35 : Nat}
-    (ht : t = d0 + 2 ^ 64 * f1 + 2 ^ 128 * f21 + 2 ^ 192 * f3) (hf3 : f3 < 2 ^ 63)
-    (hd0 : d0 < 2 ^ 64) (hf1 : f1 < 2 ^ 64) (hf21 : f21 < 2 ^ 64)
-    (h19 : i19 = f21 - f21 % 4)
-    (h20 : i20 + 2 ^ 64 * c12 = d0 + i19) (h20' : i20 < 2 ^ 64)
-    (h24 : i24 = f3 % 4 * 2 ^ 62 + f21 / 4)
-    (h25 : i25 + 2 ^ 64 * c22 = i20 + i24) (h25' : i25 < 2 ^ 64)
-    (h27 : i27 = (f3 + f3 / 4) % 2 ^ 64) (h29 : i29 = (i27 + c12) % 2 ^ 64)
-    (h31 : i31 = (i29 + c22) % 2 ^ 64)
-    (h32 : i32 + 2 ^ 64 * c3 = f1 + i31) (h32' : i32 < 2 ^ 64)
-    (h33 : i33 = f21 % 4) (h35 : i35 = (i33 + c3) % 2 ^ 64) :
-    i25 + 2 ^ 64 * i32 + 2 ^ 128 * i35 = reduce t := by
+theorem reduce_carries {t d0 f1 f2 f3 mask lo c₀ shifted mid c₁ top hi mix lo' c₂ mid' c₃ hi' : Nat}
+    (ht : t = d0 + 2 ^ 64 * f1 + 2 ^ 128 * f2 + 2 ^ 192 * f3) (hf3 : f3 < 2 ^ 63)
+    (hd0 : d0 < 2 ^ 64) (hf1 : f1 < 2 ^ 64) (hf2 : f2 < 2 ^ 64)
+    (hmask : mask = f2 - f2 % 4)
+    (hlo : lo + 2 ^ 64 * c₀ = d0 + mask) (hlo' : lo < 2 ^ 64)
+    (hshift : shifted = (f3 + f3 / 4) % 2 ^ 64)
+    (hmid : mid + 2 ^ 64 * c₁ = f1 + shifted + c₀) (hmid' : mid < 2 ^ 64)
+    (htop : top = f2 % 4) (hhi : hi = (top + c₁) % 2 ^ 64)
+    (hmix : mix = f3 % 4 * 2 ^ 62 + f2 / 4)
+    (hlo2 : lo' + 2 ^ 64 * c₂ = lo + mix) (hlo2' : lo' < 2 ^ 64)
+    (hmid2 : mid' + 2 ^ 64 * c₃ = mid + c₂) (hmid2' : mid' < 2 ^ 64)
+    (hhi2 : hi' = (hi + c₃) % 2 ^ 64) :
+    lo' + 2 ^ 64 * mid' + 2 ^ 128 * hi' = reduce t := by
   rw [ht, reduce_limbs _ _ _ _ hd0 hf1]
-  have hq := Nat.div_add_mod f21 4
-  have ha := Nat.div_add_mod f3 4
-  have hm := Nat.mod_lt f21 (by norm_num : 0 < 4)
-  have hb := Nat.mod_lt f3 (by norm_num : 0 < 4)
-  have hc12 : c12 ≤ 1 := by omega
-  have hc22 : c22 ≤ 1 := by omega
-  rw [Nat.mod_eq_of_lt (by omega)] at h27
-  rw [Nat.mod_eq_of_lt (by omega)] at h29
-  rw [Nat.mod_eq_of_lt (by omega)] at h31
-  have hc3 : c3 ≤ 1 := by omega
-  rw [Nat.mod_eq_of_lt (by omega)] at h35
-  subst h19 h24 h27 h29 h31 h33 h35
-  generalize f21 / 4 = q at *
-  generalize f21 % 4 = m at *
-  generalize f3 / 4 = a at *
-  generalize f3 % 4 = b at *
+  rw [Nat.mod_eq_of_lt (by omega)] at hshift
+  rw [Nat.mod_eq_of_lt (by omega)] at hhi
+  rw [Nat.mod_eq_of_lt (by omega)] at hhi2
   omega
 
 /-! ## `low::generic::poly1305`'s final reduction -/
