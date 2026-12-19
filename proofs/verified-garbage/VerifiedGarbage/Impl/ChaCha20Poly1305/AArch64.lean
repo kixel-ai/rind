@@ -14,7 +14,7 @@ destination if the tag is wrong: `vg_chacha20_poly1305_open` runs it in place
 (`openInPlace`), and `vg_chacha20_poly1305_open_to` from `src` to `dst`
 (`openTo`). They are composed of calls of the verified ChaCha20 and Poly1305
 functions. `work` is the working space, which the artifact's frame allocates
-on the stack (`withStackScratchWiped`, `withStackArgScratchWiped`): `seal`'s
+on the stack (`withStackScratch`, `withStackArgScratch`): `seal`'s
 is the context, `open`'s the context and 32 bytes after it, `[1280, 1312)`,
 where it saves the destination and `len` (`saveData`) for the zeroing
 (`zeroData`), as no register keeps them through every path of its code, and

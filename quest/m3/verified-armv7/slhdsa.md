@@ -6,7 +6,7 @@ All twelve FIPS 205 SLH-DSA parameter sets (SHA-2 and SHAKE variants) earn `benc
 
 ## Plan
 
-Split out of [slhdsa-cold-tiers](/quest/m3/verified/slhdsa-cold-tiers.md) so non-armv7 cold-tier SLH-DSA proofs are not blocked behind armv7's `[XL]` Keccak-f[1600] proof, matching the 2026-12-10 decision in [m3/verified/README.md](/quest/m3/verified/README.md).
+Split out of the other SLH-DSA cold tiers so non-armv7 cold-tier SLH-DSA proofs are not blocked behind armv7's `[XL]` Keccak-f[1600] proof, matching the 2026-12-10 decision in [m3/verified/README.md](/quest/m3/verified/README.md).
 
 - Extend `admin/prove`'s `Armv7` extraction to cover `mid::slhdsa` and `high::signature::slh_dsa`, composing `SlhDsaSign` and `SlhDsaVerify` over armv7's proven SHA-256, SHA-512, and Keccak-f[1600] proofs.
 - Pin the top-level theorems in `proofs/Rind/Armv7/Axioms.lean`, add `arch = "armv7"` SLH-DSA entries to `benchmarks/verified.toml`, update `ALGORITHMS.md` and `proofs/README.md`, and run `admin/bench-report render`.

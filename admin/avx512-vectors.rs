@@ -1,5 +1,5 @@
 //! Runs each AVX-512, VAES, and VPCLMULQDQ intrinsic
-//! `proofs/Rind/X86_64/Simd.lean` models on this CPU and prints a Lean file
+//! `Simd.lean` and `Argon2Simd.lean` model on this CPU and prints a Lean file
 //! of `#guard`s that each model computes what the instruction did: every
 //! immediate the instruction reads, zero and all-ones lanes, and random
 //! inputs from a fixed seed. Its output is committed as
@@ -62,6 +62,21 @@ macro_rules! imm8 {
             $f::<249>, $f::<250>, $f::<251>, $f::<252>, $f::<253>, $f::<254>, $f::<255>,
         ]
     };
+}
+
+#[target_feature(enable = "avx512f")]
+fn permute64<const I: i32>(a: __m512i) -> __m512i {
+    _mm512_permutex_epi64::<I>(a)
+}
+
+#[target_feature(enable = "avx512f")]
+fn shl64<const I: u32>(a: __m512i) -> __m512i {
+    _mm512_slli_epi64::<I>(a)
+}
+
+#[target_feature(enable = "avx512f")]
+fn shr64<const I: u32>(a: __m512i) -> __m512i {
+    _mm512_srli_epi64::<I>(a)
 }
 
 #[target_feature(enable = "avx512f")]
@@ -175,7 +190,7 @@ fn main() {
         .flat_map(|&a| [(a, [0; 4]), (a, [u128::MAX; 4]), (a, rng.u512())])
         .collect();
     let mut out = String::from(
-        "module\npublic import Rind.X86_64.Simd\nmeta import Rind.X86_64.Simd\n@[expose] public section\nopen Aeneas Aeneas.Std Result\n\n",
+        "module\npublic import Rind.X86_64.Argon2Simd\nmeta import Rind.X86_64.Argon2Simd\n@[expose] public section\nopen Aeneas Aeneas.Std Result\n\n",
     );
     let mut guard = |call: String, result: String| {
         writeln!(out, "#guard reducesTo (R := BitVec _) ( {call} ) {result}").unwrap()
@@ -275,6 +290,42 @@ fn main() {
         }
         let r = unsafe { ternary128[imm](v128(x1), v128(y1), v128(z1)) };
         guard(format!("{F}._mm_ternarylogic_epi32 ⟨{imm}#32⟩ x1 y1 z1"), q128(r));
+    }
+
+    // Argon2id x86_64 compression.
+    let shifts: [(&str, [Unary; 256]); 3] = [
+        ("_mm512_slli_epi64", imm8!(shl64)),
+        ("_mm512_srli_epi64", imm8!(shr64)),
+        ("_mm512_permutex_epi64", imm8!(permute64)),
+    ];
+    for (name, fs) in shifts {
+        for (imm, f) in fs.iter().enumerate() {
+            // SAFETY: the runner checked AVX-512F above.
+            let r = unsafe { f(v(x)) };
+            guard(format!("{F}.{name} ⟨{imm}#32⟩ x"), q(r));
+            // Include zero and all-ones lanes at the word boundaries.
+            if matches!(imm, 0 | 1 | 31 | 32 | 63 | 64 | 255) {
+                let edge = v([0, u128::MAX, u128::MAX, 0]);
+                // SAFETY: the runner checked AVX-512F above.
+                let r = unsafe { f(edge) };
+                guard(format!("{F}.{name} ⟨{imm}#32⟩ {}", q(edge)), q(r));
+            }
+        }
+    }
+    let binary: [(&str, Binary); 4] = [
+        ("_mm512_add_epi64", |a, b| unsafe { _mm512_add_epi64(a, b) }),
+        ("_mm512_mul_epu32", |a, b| unsafe { _mm512_mul_epu32(a, b) }),
+        ("_mm512_or_si512", |a, b| unsafe { _mm512_or_si512(a, b) }),
+        ("_mm512_permutexvar_epi64", |a, b| unsafe {
+            _mm512_permutexvar_epi64(a, b)
+        }),
+    ];
+    for (name, f) in binary {
+        for &(a, b) in &pairs {
+            // SAFETY: the runner checked AVX-512F above.
+            let r = unsafe { f(v(a), v(b)) };
+            guard(format!("{F}.{name} {} {}", q(v(a)), q(v(b))), q(r));
+        }
     }
 
     // The eight-way Keccak-f's intrinsics, after the rest so that adding

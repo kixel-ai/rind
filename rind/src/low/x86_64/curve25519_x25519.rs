@@ -2241,7 +2241,7 @@ pub(crate) fn curve25519_x25519(res: &mut [u64; 4], scalar: &[u64; 4], point: &[
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

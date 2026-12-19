@@ -224,6 +224,10 @@ set -euo pipefail
 [[ "$1" == release ]]
 exec sh/release.sh "$2"
 SCRIPT
+cat >bin/gh <<'SCRIPT'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >"$FIXTURE/dispatch"
+SCRIPT
 chmod +x bin/*
 
 run_step() {
@@ -239,6 +243,8 @@ run_attest_step() {
 # that neither the failed publish nor a failed signer is made nonfatal.
 steps=$(yq -o=json '.jobs.release.steps' "$workflow")
 jq -e '
+    (.[-1].name == "Redeploy site" and
+        .[-1].if == "${{ !cancelled() && steps.crate-subjects.outputs.present == \u0027true\u0027 }}") and
     any(.[]; .id == "crate-subjects" and
         (.if | contains("steps.publish.outcome") and contains("failure") and contains("!cancelled()"))) and
     any(.[]; .id == "publish" and .["continue-on-error"] != true) and
@@ -280,6 +286,10 @@ simulate_release() {
         attest_status=${SIGNER_EXIT:-0}
     fi
     run_step 'Fail on missing crate attestations' >"$FIXTURE/fail-step.log" || missing_status=$?
+    rm -f dispatch
+    if grep -qx present=true "$GITHUB_OUTPUT"; then
+        run_step 'Redeploy site' || return
+    fi
     echo "$missing_status" >"$FIXTURE/missing-status"
     ((publish_status == 0)) || return "$publish_status"
     ((attest_status == 0)) || return "$attest_status"
@@ -328,7 +338,7 @@ for attempt in noop manual indexed-late wrong-digest missing dirty substituted n
             grep -Fq "could not prepare its attestation" "$attempt.log"
             ;;
     esac
-    [[ ! -e signer-input && ! -s "$RUNNER_TEMP/crate-provenance.json" ]]
+    [[ ! -e dispatch && ! -e signer-input && ! -s "$RUNNER_TEMP/crate-provenance.json" ]]
 done
 
 rm -r -- "$RUNNER_TEMP"
@@ -353,6 +363,7 @@ for attempt in path git-only bypass no-report bad-report stranger; do
     case "$attempt" in
         path)
             [[ "$status" == 0 && "$(cat signer-input)" == "$CRATE_SUBJECTS/path-1.0.0.crate" ]]
+            grep -Fxq 'workflow run site-deploy.yml --ref main' dispatch
             cmp registry/path-1.0.0.crate "$CRATE_SUBJECTS/path-1.0.0.crate"
             ;;
         git-only)

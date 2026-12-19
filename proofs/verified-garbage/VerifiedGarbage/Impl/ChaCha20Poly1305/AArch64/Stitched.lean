@@ -11,13 +11,13 @@ import VerifiedGarbage.Impl.ChaCha20.AArch64.Neon4
 
 `sealWith` and `openMain` (`../AArch64.lean`) encrypt the data with one
 call and absorb it with another. With the eight-block kernel,
-`sealStitchedMain` and `openStitchedMain` instead process the data's whole
+`sealLong` and `openLong` (after `sealStitchedHead`) instead process the data's whole
 chunks of 512 bytes with `Stitch.bulk`, which absorbs the ciphertext while it
 computes the keystream, and only the rest with those calls:
 
 * the counter is set to 1 (`counterOne`; for some lengths, the one-time key is
   instead computed with the first 256 bytes' keystream, and the stitched code
-  continues after them: `sealWideMain`, `openWideMain`, below) and the
+  continues after them: `sealWideHead`, `openWideHead`, below) and the
   stream's arguments to the data (`cryptSetup`); with fewer than 512 bytes,
   nothing more happens here;
 * otherwise `x27` and `x28` are saved in the context (`[32, 48)`), the
@@ -131,7 +131,7 @@ def rounds (sve : Bool) : Prog isa := .loop (round sve) (.nonzero .x .x4)
 
 /-- The buffer `x3[0, 256)` zeroed and the keystream XORed into it. -/
 def finish : List Instr :=
-  [.vop (.logic .eor .v28 .v28 .v28)] ++ (List.range 16).map (fun i => .strq .v28 .x3 (16 * i)) ++
+  [.vop (.logic .eor .v28 .v28 .v28)] ++ Short.fillAt .v28 .x3 0 16 ++
     [mov .x1 .x3] ++ VG.Impl.ChaCha20.AArch64.Neon4.finish
 
 /-- The keystream of four blocks into `x3[0, 256)`, with the 512 bytes from
@@ -314,7 +314,7 @@ end TailO
 
 /-! ## Decrypting 513 (or 577) to 704 bytes: the one-time key from the stream
 
-Before the chunks, `openStitchedMain` computes the one-time key with the
+Before the chunks, `openStitchedHead` computes the one-time key with the
 scalar block function (`prologue`), about as long as the stitched pass of
 four blocks. From `keyLo` to 704 bytes, `OpenKey.openMain` instead takes it from
 a call of the stream, which computes the keystream of counters 0 to 7 with
@@ -404,7 +404,7 @@ four blocks (counters 8 to 11, into `ctx[128, 384)`; up to three blocks
 after each double round, 28 in all); the rest of the data is encrypted with
 those four blocks (`Short.xorKs`) and absorbed with its padding, the
 lengths absorbed, and `ctx[768, 1280)` zeroed again. It replaces the scalar
-block function before the chunks (`prologue`), which `sealStitchedMain`
+block function before the chunks (`prologue`), which `sealStitchedHead`
 computes, with the zeroing and a separate pass of XORs. -/
 
 namespace SealKey
@@ -435,35 +435,36 @@ def sealMain (c : XorCallee) : Prog isa :=
 
 end SealKey
 
-/-- `seal` but for the tag, from the counter set to 1 (`counterOne`) after the
-one-time key's block (`prologue`). -/
-def sealStitchedMain (c : XorCallee) : Prog isa :=
+/-- `seal` but for the tag, up to the stitched code, from the counter set to 1
+(`counterOne`) after the one-time key's block (`prologue`). -/
+def sealStitchedHead : Prog isa :=
   .seq prologue
   (.seq (macPad .x24 .x25)
   (.seq (.block lengths)
-  (.seq (.block counterOne)
-  (.seq (cryptStitched c.sve true false)
+    (.block counterOne)))
+
+/-- The rest of `seal` but for the tag, which both ways to the stitched code
+run. -/
+def sealLong (c : XorCallee) : Prog isa :=
+  .seq (cryptStitched c.sve true false)
   (.seq c.inPlace
   (.seq (macPad .x22 .x23)
-    absorbLengths))))))
+    absorbLengths))
 
-def sealStitched (c : XorCallee) : Prog isa := .seq (sealStitchedMain c) sealTail
+/-- `open` up to the stitched code, as `sealStitchedHead`. -/
+def openStitchedHead : Prog isa := sealStitchedHead
 
-/-- `open` up to the tag computed, as `sealStitchedMain`. -/
-def openStitchedMain (c : XorCallee) : Prog isa :=
-  .seq prologue
-  (.seq (macPad .x24 .x25)
-  (.seq (.block lengths)
-  (.seq (.block counterOne)
-  (.seq (cryptStitched c.sve false true)
+/-- The rest of `open` up to the tag computed, as `sealLong`. -/
+def openLong (c : XorCallee) : Prog isa :=
+  .seq (cryptStitched c.sve false true)
   (.seq (.block TailO.test)
   (.seq (Code.iteCold (.zero .x .x9) (TailO.rest c.sve) (.seq (macPad .x22 .x23) (openRest c)))
   (.seq absorbLengths
-    (finalizeTo 48))))))))
+    (finalizeTo 48))))
 
 /-! ## The one-time key with the first 256 bytes
 
-For some lengths from 768 bytes (`route`), `sealWideMain` and `openWideMain`
+For some lengths from 768 bytes (`route`), `sealWideHead` and `openWideHead`
 compute the one-time key with the keystream of the first 256 bytes, in one
 pass of `Short.lean`'s kernel of five blocks rather than with the scalar
 block function before the chunks: the state is copied with counter 5
@@ -480,34 +481,25 @@ def absorbFirst : Prog isa :=
 /-- `x22` and `x23` set to the data after its first 256 bytes. -/
 def skipFirst : List Instr := [.addImm .x .x22 .x22 256, .subImm .x .x23 .x23 256]
 
-/-- `sealStitchedMain`, with the one-time key from the pass of five blocks. -/
-def sealWideMain (c : XorCallee) : Prog isa :=
+/-- `sealStitchedHead`, with the one-time key from the pass of five blocks. -/
+def sealWideHead (c : XorCallee) : Prog isa :=
   .seq (Short.prologue c.sve)
   (.seq (.block ShortRest.stash)
   (.seq (macPad .x24 .x25)
   (.seq (.block lengths)
   (.seq (ShortRest.first false)
   (.seq absorbFirst
-  (.seq (.block skipFirst)
-  (.seq (cryptStitched c.sve true false)
-  (.seq c.inPlace
-  (.seq (macPad .x22 .x23)
-    absorbLengths)))))))))
+    (.block skipFirst))))))
 
-/-- `openStitchedMain`, with the one-time key from the pass of five blocks. -/
-def openWideMain (c : XorCallee) : Prog isa :=
+/-- `openStitchedHead`, with the one-time key from the pass of five blocks. -/
+def openWideHead (c : XorCallee) : Prog isa :=
   .seq (Short.prologue c.sve)
   (.seq (.block ShortRest.stash)
   (.seq (macPad .x24 .x25)
   (.seq absorbFirst
   (.seq (ShortRest.first true)
   (.seq (.block lengths)
-  (.seq (.block skipFirst)
-  (.seq (cryptStitched c.sve false true)
-  (.seq (macPad .x22 .x23)
-  (.seq (openRest c)
-  (.seq absorbLengths
-    (finalizeTo 48)))))))))))
+    (.block skipFirst))))))
 
 /-! ## Decrypting 449 to 511 bytes
 
@@ -539,7 +531,7 @@ namespace OpenPad
 
 /-- `ctx[704, 1280)` zeroed, through `v0`. -/
 def zero : List Instr :=
-  .vop (.logic .eor .v0 .v0 .v0) :: (List.range 36).map fun i => .strq .v0 .x21 (704 + 16 * i)
+  .vop (.logic .eor .v0 .v0 .v0) :: Short.fillAt .v0 .x21 704 36
 
 /-- The counter set to 1, and the stream's arguments: the state, the buffer at
 `ctx + 256 + len`, the data's address, and the working space. -/
@@ -573,7 +565,7 @@ def openMain (sve : Bool) : Prog isa :=
   (.seq (macPad .x24 .x25)
   (.seq (.block lengths)
   (.seq (.block (zero ++ args ++ polyIn ++ [mov .x27 .x2, .add .x .x2 .x2 .x28]))
-  (.seq (Stitch.bulkPad sve)
+  (.seq (Stitch.bulkPadCall sve)
   (.seq (.block (out ++ recover))
   (.seq (macPad .x24 .x25)
   (.seq absorbLengths
@@ -592,7 +584,7 @@ def openRoute (c : XorCallee) : Prog isa :=
       .seq (.block (Pad.split false)) (.ite (.zero .x .x9) (Pad.openMain c) (OpenPad.openMain true))
     else OpenPad.openMain false))
 
-/-- The lengths `sealWideMain` and `openWideMain` take: from 768 bytes, those
+/-- The lengths `sealWideHead` and `openWideHead` take: from 768 bytes, those
 whose rest after whole chunks of 512 (`r`) is in `[lo, lo + 2 ^ sh)`, where
 the measurements found them faster (on Neoverse N2: seal 769, 896 and 1350
 bytes with SVE2, 896 and 1350 without; open 768, 769, 896 and 1350 with SVE2,
@@ -606,7 +598,7 @@ modulo 512: `(r - wideLo) >> wideSh`, which wraps around below. From 768
 bytes `r ≥ 256` holds; below, `Short.check` leaves this code only lengths
 under 64 or from 512 to 767, whose `r` is below 256. The eleven `x10`
 writes keep the block 64 bytes long with its branch, so that the code after
-it (`sealStitchedMain` and `openStitchedMain`, for the other lengths, laid
+it (`sealStitchedHead` and `openStitchedHead`, for the other lengths, laid
 out after the branch) keeps the alignment it had before this check
 (`Short.check`'s comment). -/
 def route (sve enc : Bool) : List Instr :=
@@ -645,16 +637,16 @@ def sealMainCode (c : XorCallee) (stitched : Bool) : Prog isa :=
   .seq (.block (Short.check c.sve))
     (.ite (.zero .x .x9) (Pad.sealRoute c)
       (if stitched then .seq (.block (routeKey c.sve true))
-        (.ite (.zero .x .x9) (sealWideMain c)
-          (Code.iteCold (.zero .x .x10) (SealKey.sealMain c) (sealStitchedMain c)))
+        (Code.iteCold (.zero .x .x10) (SealKey.sealMain c)
+          (.seq (.ite (.zero .x .x9) (sealWideHead c) sealStitchedHead) (sealLong c)))
       else sealMain c))
 
 def openMainCode (c : XorCallee) (stitched : Bool) : Prog isa :=
   .seq (.block (Short.check c.sve))
     (.ite (.zero .x .x9) (openRoute c)
       (if stitched then .seq (.block (routeKey c.sve false))
-        (.ite (.zero .x .x9) (openWideMain c)
-          (Code.iteCold (.zero .x .x10) (OpenKey.openMain c) (openStitchedMain c)))
+        (Code.iteCold (.zero .x .x10) (OpenKey.openMain c)
+          (.seq (.ite (.zero .x .x9) (openWideHead c) openStitchedHead) (openLong c)))
       else openMain c))
 
 /-- The code for a stream backend. -/

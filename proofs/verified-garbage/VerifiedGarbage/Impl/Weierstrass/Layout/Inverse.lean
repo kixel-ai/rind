@@ -81,6 +81,10 @@ inversion keeps `9 k` words and the registers it saves there. -/
 def p521 : Curve :=
   { W := Spec.P521.curve, curve := "p521", k := 9, desc := "P-521", tmp := 55, workExtra := 72 }
 
+def brainpoolp224r1 : Curve :=
+  { W := Spec.BrainpoolP224r1.curve, curve := "brainpoolp224r1", k := 4, desc := "brainpoolP224r1",
+    tmp := 2 }
+
 def brainpoolp256r1 : Curve :=
   { W := Spec.BrainpoolP256r1.curve, curve := "brainpoolp256r1", k := 4, desc := "brainpoolP256r1",
     tmp := 2 }
@@ -98,7 +102,7 @@ def brainpoolp512r1 : Curve :=
     tmp := 2, workExtra := 48 }
 
 /-- Every curve. -/
-def curves : List Curve := [p192, p224, p256, secp256k1, p384, p521, brainpoolp256r1,
-  brainpoolp320r1, brainpoolp384r1, brainpoolp512r1]
+def curves : List Curve := [p192, p224, p256, secp256k1, p384, p521, brainpoolp224r1,
+  brainpoolp256r1, brainpoolp320r1, brainpoolp384r1, brainpoolp512r1]
 
 end VG.Impl.Weierstrass.Inverse

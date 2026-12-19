@@ -16,9 +16,9 @@
 # - `theorem`: the theorem the axiom restates.
 # - `core`: for a block inlined without its `ret`, the routine's core theorem,
 #   whose frame names the registers its body writes.
-# - `frame`: reuse an unchanged upstream block's frame. For a corollary
-#   printed with its upstream theorem, `fold` lists definitions to fold
-#   after expanding lets and before projecting the returned equalities.
+# - `frame` is used only with `fold` and names the original theorem whose
+#   frame the corollary must match. `fold` lists definitions to fold after
+#   expanding lets and before projecting the returned equalities.
 # - `table` and `statics`: a checked read-only section and the Rust statics
 #   that fix its size and alignment. `shared` names a shared instruction list.
 # - `peephole`: the Lean contract for a block marked as rewritten by RindIsa.
@@ -133,38 +133,6 @@ wrapper = "rind::low::x86_64::bignum_mod_n25519::bignum_mod_n25519"
 file = "x86/proofs/bignum_mod_n25519.ml"
 theorem = "BIGNUM_MOD_N25519_SUBROUTINE_CORRECT"
 core = "BIGNUM_MOD_N25519_CORRECT"
-
-[[axiom]]
-name = "bignum_add_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_add_p25519::bignum_add_p25519"
-file = "x86/proofs/bignum_add_p25519.ml"
-theorem = "BIGNUM_ADD_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_ADD_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sub_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sub_p25519::bignum_sub_p25519"
-file = "x86/proofs/bignum_sub_p25519.ml"
-theorem = "BIGNUM_SUB_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SUB_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519::bignum_sqr_p25519"
-file = "x86/proofs/bignum_sqr_p25519.ml"
-theorem = "BIGNUM_SQR_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_alt_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519_alt::bignum_sqr_p25519_alt"
-file = "x86/proofs/bignum_sqr_p25519_alt.ml"
-theorem = "BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_ALT_CORRECT"
 
 [[axiom]]
 name = "bignum_add_p521_spec_generated"
@@ -1681,13 +1649,6 @@ import = "Rind.Ed25519"
 why = "`edB` in `Rind/Ed25519.lean` is the numerals of `E_25519`'s definition in s2n-bignum's `EC/edwards25519.ml`"
 
 [[vocab]]
-shape = "(jacobi (, ?0 p_25519))"
-type = "int"
-lean = "(jacobiSym (({0} : Nat) : Int) rind.spec.p25519)"
-import = "Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol"
-why = "HOL Light's `JACOBI_PRIME` gives `jacobi (a, p)` for a prime p as 0 when p divides a, 1 when a is a square mod p, and -1 otherwise, which is Mathlib's `legendreSym p a` and so its `jacobiSym a p` (`jacobiSym_eq_legendreSym`) for the prime p_25519 (`PRIME_P25519`)"
-
-[[vocab]]
 hol = "EVEN"
 type = "num->bool"
 lean = "(Even {0})"
@@ -1762,20 +1723,6 @@ import = "Rind.MlKemPacking"
 why = "mlkem-native's `compress_d11` takes the low 11 bits of (val x * 2048 + 1664) DIV 3329, and num_of_wordlist packs them least significant first"
 
 [[vocab]]
-hol = "mldsa_pointwise_consts"
-type = "(int)list"
-lean = "rind.x86_64.MlDsaTables.pointwiseConsts"
-import = "Rind.X86_64.MlDsaTables"
-why = "`admin/prove` writes this table from the HOL Light definition"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_consts"
-type = "(int)list"
-lean = "rind.x86_64.MlDsaTables.pointwiseAccConsts"
-import = "Rind.X86_64.MlDsaTables"
-why = "`admin/prove` writes this table from the HOL Light definition"
-
-[[vocab]]
 hol = "mldsa_forward_ntt"
 type = "(num->int)->num->int"
 lean = "(rind.spec.s2n.mldsa.forwardNtt {0} {1})"
@@ -1795,27 +1742,6 @@ type = "(num->int)->(num->int)->num->int"
 lean = "(rind.spec.s2n.mldsa.pointwise {0} {1} {2})"
 import = "Rind.S2nMlDsa"
 why = "`pointwise` transliterates `mldsa_pointwise` in s2n-bignum’s `common/mlkem_mldsa.ml`"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_l4"
-type = "(num->int)->(num->int)->num->int"
-lean = "(rind.spec.s2n.mldsa.holAccL4 {0} {1} {2})"
-import = "Rind.S2nMlDsa"
-why = "`holAccL4` transliterates `mldsa_pointwise_acc_l4` in s2n-bignum’s `common/mlkem_mldsa.ml`"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_l5"
-type = "(num->int)->(num->int)->num->int"
-lean = "(rind.spec.s2n.mldsa.holAccL5 {0} {1} {2})"
-import = "Rind.S2nMlDsa"
-why = "`holAccL5` transliterates `mldsa_pointwise_acc_l5` in s2n-bignum’s `common/mlkem_mldsa.ml`"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_l7"
-type = "(num->int)->(num->int)->num->int"
-lean = "(rind.spec.s2n.mldsa.holAccL7 {0} {1} {2})"
-import = "Rind.S2nMlDsa"
-why = "`holAccL7` transliterates `mldsa_pointwise_acc_l7` in s2n-bignum’s `common/mlkem_mldsa.ml`"
 
 [[vocab]]
 hol = "FST"

@@ -210,6 +210,77 @@ theorem = "BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT"
 routine = "bsaes_cbc_encrypt"
 stack = 1808 # same frame as CTR32, with the previous ciphertext in place of the counter
 
+[[axiom]]
+name = "sha1_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_hw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+routine = "sha1_block_data_order_hw"
+stack = 64
+
+[[axiom]]
+name = "sha1_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_neon"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+routine = "sha1_block_data_order_neon"
+stack = 120
+
+[[axiom]]
+name = "sha1_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha1_compress_nohw"
+file = "armv7/sha1_armv4.ml"
+rind = true
+theorem = "SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+routine = "sha1_block_data_order_nohw"
+stack = 360
+
+[[axiom]]
+name = "sha256_block_data_order_hw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_hw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
+routine = "sha256_block_data_order_hw"
+
+[[axiom]]
+name = "sha256_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_neon"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+routine = "sha256_block_data_order_neon"
+stack = 136
+
+[[axiom]]
+name = "sha256_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::sha256_compress_nohw"
+file = "armv7/sha256_armv4.ml"
+rind = true
+theorem = "SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+routine = "sha256_block_data_order_nohw"
+stack = 112
+
+[[axiom]]
+name = "sha512_block_data_order_neon_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_neon"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
+routine = "sha512_block_data_order_neon"
+stack = 64
+
+[[axiom]]
+name = "sha512_block_data_order_nohw_spec_generated"
+wrapper = "rind::low::arm::sha_armv4::compress_nohw"
+file = "armv7/sha512_armv4.ml"
+rind = true
+theorem = "SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
+routine = "sha512_block_data_order_nohw"
+stack = 752
+
 [[vocab]]
 hol = "="
 type = "bool->bool->bool"
@@ -408,3 +479,30 @@ type = "(128)word->(num->(128)word)->num->(128)word"
 lean = "(rind.armv7.bsaesCbcPrev {0} {1} {2})"
 import = "Rind.Armv7.AesSpec"
 why = "`bsaesCbcPrev` in `Rind/Armv7/AesSpec.lean` transliterates `bsaes_cbc_encrypt.ml`'s chaining value before each block"
+
+[[vocab]]
+hol = "sha1_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = """(rind.spec.holSha1.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.HolSha1"
+why = "Rind.HolSha1 transliterates the HOL SHA-1 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha256_hash_blocks"
+type = "(num->((32)word)list)->((32)word)list->num->((32)word)list"
+lean = """(rind.spec.s2n.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.S2nSha256"
+why = "Rind.S2nSha256 transliterates the HOL SHA-256 iteration over big-endian message words"
+
+[[vocab]]
+hol = "sha512_hash_blocks"
+type = "(num->((64)word)list)->((64)word)list->num->((64)word)list"
+lean = """(rind.spec.s2n.sha512.hashBlocks
+        {0}
+        {1} {2})"""
+import = "Rind.S2nSha512"
+why = "Rind.S2nSha512 transliterates the HOL SHA-512 iteration over big-endian message words"

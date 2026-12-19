@@ -65,16 +65,13 @@ fn vale<'a, const ENC: bool>(
     {
         return None;
     }
-    let (avx_from, vaes_avx2_below) = if ENC {
-        (AVX_VALE_SEAL_FROM, VAES_AVX2_VALE_SEAL_BELOW)
-    } else {
-        (0, VAES_AVX2_VALE_OPEN_BELOW)
-    };
     match (key, table) {
-        (AesKey::Hw(hw_key), GhashTable::Avx(_, kernel)) if len >= avx_from => {
+        (AesKey::Hw(hw_key), GhashTable::Avx(_, kernel)) if !ENC || len >= AVX_VALE_SEAL_FROM => {
             Some((hw_key, kernel))
         }
-        (AesKey::Hw(hw_key), GhashTable::VaesAvx2(.., kernel)) if len < vaes_avx2_below => {
+        (AesKey::Hw(hw_key), GhashTable::VaesAvx2(.., kernel))
+            if !ENC && len < VAES_AVX2_MINIMUM_CIPHER_LEN =>
+        {
             Some((hw_key, kernel))
         }
         _ => None,
@@ -682,18 +679,8 @@ const VG_FROM: usize = 9216;
 /// BoringSSL's VAES AVX2 kernel on E-cores and 1.37 to 1.74× on P-cores at
 /// 1350 B, 16 KB, and in rustls bulk transfers. Keep BoringSSL on both core
 /// types to retain the P-core speedup with feature-based dispatch.
-const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 16 * 16;
-
-/// The message length from which Vale's AES-GCM seals on the AVX tier, which
-/// opens with it at every length. On Coffee Lake (an i7-8700 and two
-/// i7-8700Bs), under AADs of 5 to 32 bytes, its seals measured 0.94-1.19x
-/// the by-8 path's time from 1 to 128 bytes (medians 1.04-1.06x), 0.93-0.98x
-/// at 0, and 0.75-1.08x from 129 to 512 bytes (medians 0.90-0.91x), and its
-/// opens 0.72-1.02x at every length.
-const AVX_VALE_SEAL_FROM: usize = 129;
-
-/// The message lengths below which Vale's AES-GCM runs on the VAES-AVX2
-/// tier, to decrypt and to encrypt. Below 256 bytes its opens measured
+///
+/// Below this cutoff only opens use Vale. They measured
 /// 0.83-1.09x the by-8 path's time on Zen 3 (median 0.95x), and 0.74-1.06x
 /// on Arrow Lake's P-cores and 0.70-1.08x on its E-cores (medians 0.88x and
 /// 0.90x), under an AAD of a partial block, as QUIC's and TLS's are, or of
@@ -704,8 +691,15 @@ const AVX_VALE_SEAL_FROM: usize = 129;
 /// 0.95-1.44x the by-8 path's time on Zen 5 (median 1.03x), 0.96-1.37x on
 /// Granite Rapids (median 1.07x), and 0.70-1.14x on Zen 4 (median 1.00x),
 /// and its seals lost on all three.
-const VAES_AVX2_VALE_OPEN_BELOW: usize = 256;
-const VAES_AVX2_VALE_SEAL_BELOW: usize = 0;
+const VAES_AVX2_MINIMUM_CIPHER_LEN: usize = 256;
+
+/// The message length from which Vale's AES-GCM seals on the AVX tier, which
+/// opens with it at every length. On Coffee Lake (an i7-8700 and two
+/// i7-8700Bs), under AADs of 5 to 32 bytes, its seals measured 0.94-1.19x
+/// the by-8 path's time from 1 to 128 bytes (medians 1.04-1.06x), 0.93-0.98x
+/// at 0, and 0.75-1.08x from 129 to 512 bytes (medians 0.90-0.91x), and its
+/// opens 0.72-1.02x at every length.
+const AVX_VALE_SEAL_FROM: usize = 129;
 
 /// This stores the current four counter values, in big endian.
 #[derive(Debug)]

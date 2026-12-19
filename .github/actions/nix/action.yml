@@ -5,6 +5,7 @@ runs:
   using: composite
   steps:
     - uses: DeterminateSystems/nix-installer-action@1d87d45818068401a10cf16bdc5f00b24994a83f # main
+      if: runner.environment != 'self-hosted'
       with:
         determinate: false
         extra-conf: accept-flake-config = true

@@ -8,11 +8,11 @@ public import Rind.X86_64.MlDsaPackZ
 # ML-DSA signing on x86_64
 
 `attempt`, one turn of signing's rejection-sampling loop, step by step
-against FIPS 204's Algorithm 7 (VG's `signIteration`), and `sign_internal`'s
+against FIPS 204's Algorithm 7 (`signIteration`), and `sign_internal`'s
 loop over the turns against `signLoop`.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 

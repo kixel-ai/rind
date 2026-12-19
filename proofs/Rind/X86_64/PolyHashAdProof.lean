@@ -1,4 +1,5 @@
 module
+public import Rind.MemoryBytes
 public import Rind.X86_64.PolyHashAdAsm
 @[expose] public section
 
@@ -478,7 +479,7 @@ Memory and every register but the accumulator's and the scratch ones stay
 as they were. -/
 structure Post (s s' : S) : Prop where
   acc : limbs (s'.vg.gpr .r10) (s'.vg.gpr .r11) (s'.vg.gpr .r12) % p =
-    padBlocks (ctxOf s).r 0 (ctxOf s).x
+    padBlocks (ctxOf s).r 0 (rind.memoryBytes (ctxOf s).M (ctxOf s).ad (ctxOf s).len)
   lt : limbs (s'.vg.gpr .r10) (s'.vg.gpr .r11) (s'.vg.gpr .r12) < 5 * 2 ^ 128
   mem : s'.vg.mem = s.vg.mem
   frame : Frame s s' clobbers

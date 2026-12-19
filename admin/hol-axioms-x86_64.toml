@@ -43,28 +43,6 @@ frame = "MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT"
 fold = ["REJ_SAMPLE"]
 session = "isolated"
 
-# Library/jacobi.ml changes untyped arithmetic to real. Load it last
-# in this session so that bignum_modinv sees natural-number subtraction.
-# See UPSTREAM.md, "HOL Light's Jacobi library makes untyped arithmetic
-# real".
-[[axiom]]
-name = "bignum_invsqrt_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_invsqrt_p25519::bignum_invsqrt_p25519"
-file = "x86/proofs/bignum_invsqrt_p25519.ml"
-theorem = "BIGNUM_INVSQRT_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_INVSQRT_P25519_CORRECT"
-session = "isolated"
-
-[[axiom]]
-name = "bignum_invsqrt_p25519_alt_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_invsqrt_p25519_alt::bignum_invsqrt_p25519_alt"
-file = "x86/proofs/bignum_invsqrt_p25519_alt.ml"
-theorem = "BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT"
-core = "BIGNUM_INVSQRT_P25519_ALT_CORRECT"
-session = "isolated"
-
 [[axiom]]
 name = "mlkem_tobytes_generated"
 module = "S2nMlKem"
@@ -366,24 +344,6 @@ theorem = "SHA256_AVX2_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
-name = "p384_montjmixadd_alt_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
-file = "x86_64/p384_montjmixadd_alt.ml"
-theorem = "P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-frame = "P384_MONTJMIXADD_ALT_CORRECT"
-rind = true
-
-[[axiom]]
-name = "p384_montjmixadd_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
-file = "x86_64/p384_montjmixadd.ml"
-theorem = "P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT"
-frame = "P384_MONTJMIXADD_CORRECT"
-rind = true
-
-[[axiom]]
 name = "sha512_block_data_order_avx2_generated"
 wrapper = "rind::low::x86_64::sha512::compress_avx2"
 file = "x86_64/sha512_block_data_order_avx2.ml"
@@ -393,69 +353,16 @@ theorem = "SHA512_AVX2_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
-name = "p256_montjmixadd_alt_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
-file = "x86_64/p256_montjmixadd_alt.ml"
-theorem = "P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-frame = "P256_MONTJMIXADD_ALT_CORRECT"
-rind = true
-
-[[axiom]]
-name = "ecp_nistz256_point_add_affinex_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
-file = "x86_64/ecp_nistz256_point_add_affinex.ml"
-table = "ecp_nistz256_point_add_affinex_poly"
-statics = ["POLY"]
-theorem = "ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
-name = "ecp_nistz256_point_add_affine_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
-file = "x86_64/ecp_nistz256_point_add_affine.ml"
-table = "ecp_nistz256_point_add_affine_poly"
-statics = ["POLY"]
-theorem = "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
-name = "p256_montjmixadd_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
-file = "x86_64/p256_montjmixadd.ml"
-theorem = "P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT"
-frame = "P256_MONTJMIXADD_CORRECT"
-rind = true
-
-[[axiom]]
-name = "mldsa_pointwise_generated"
-module = "S2nMlDsa"
-wrapper = "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise"
-file = "x86_64/mldsa_pointwise.ml"
-theorem = "MLDSA_POINTWISE_CORRECT"
-rind = true
-
-[[axiom]]
 name = "aes_hw_ctr32_encrypt_blocks_generated"
-module = "S2nSymmetric"
+module = "S2nAes"
 wrapper = "rind::low::x86_64::aes_ctr::hw_ctr32"
 file = "x86_64/aes_hw_ctr32_encrypt_blocks.ml"
 theorem = "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
-name = "ct_compare_bytes_generated"
-wrapper = "rind::low::x86_64::cpu::ct_compare_bytes"
-file = "x86_64/ct_compare_bytes.ml"
-theorem = "CT_COMPARE_BYTES_CORRECT"
-rind = true
-
-[[axiom]]
 name = "hw_encrypt_generated"
-module = "S2nSymmetric"
+module = "S2nAes"
 wrapper = "rind::low::x86_64::aes_cbc::hw_encrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
 theorem = "AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT_WORDS"
@@ -463,52 +370,10 @@ rind = true
 
 [[axiom]]
 name = "hw_decrypt_generated"
-module = "S2nSymmetric"
+module = "S2nAes"
 wrapper = "rind::low::x86_64::aes_cbc::hw_decrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
 theorem = "AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT_WORDS"
-rind = true
-
-[[axiom]]
-name = "bn_mul_mont_nohw_generated"
-module = "S2nRsa"
-wrapper = "rind::low::x86_64::mont::nohw"
-file = "x86_64/bn_mul_mont_nohw.ml"
-theorem = "BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
-name = "chacha20_ctr32_ssse3_4x_generated"
-module = "S2nSymmetric"
-wrapper = "rind::low::x86_64::chacha20::cipher_ssse3_4x"
-file = "x86_64/chacha20_ctr32_ssse3_4x.ml"
-table = "chacha20_ssse3_4x_data"
-statics = ["ZERO", "ROT16"]
-theorem = "CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
-name = "mldsa_pointwise_acc_l7_generated"
-module = "S2nMlDsa"
-wrapper = "rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7"
-file = "x86_64/mldsa_pointwise_acc_l7.ml"
-theorem = "MLDSA_POINTWISE_ACC_L7_CORRECT"
-rind = true
-
-[[axiom]]
-name = "mldsa_pointwise_acc_l5_generated"
-module = "S2nMlDsa"
-wrapper = "rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5"
-file = "x86_64/mldsa_pointwise_acc_l5.ml"
-theorem = "MLDSA_POINTWISE_ACC_L5_CORRECT"
-rind = true
-
-[[axiom]]
-name = "mldsa_pointwise_acc_l4_generated"
-module = "S2nMlDsa"
-wrapper = "rind::low::x86_64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4"
-file = "x86_64/mldsa_pointwise_acc_l4.ml"
-theorem = "MLDSA_POINTWISE_ACC_L4_CORRECT"
 rind = true
 
 [[axiom]]
@@ -529,13 +394,6 @@ table = "sha256_shaext_k"
 statics = ["K"]
 shared = "sha256_shaext_rounds"
 theorem = "SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT_WORDS"
-rind = true
-
-[[axiom]]
-name = "ct_compare_16_generated"
-wrapper = "rind::low::x86_64::cpu::ct_compare_16"
-file = "x86_64/ct_compare_16.ml"
-theorem = "CT_COMPARE_16_CORRECT"
 rind = true
 
 [[vocab]]
@@ -603,12 +461,6 @@ hol = "="
 type = "((8)word)list->((8)word)list->bool"
 lean = "({0} = {1})"
 why = "equality of byte strings"
-
-[[vocab]]
-hol = "chacha20_encrypt"
-type = "((8)word)list->(32)word->((8)word)list->((8)word)list->((8)word)list"
-lean = "(rind.spec.chacha20.encrypt {0} {1} {2} {3})"
-why = "`Rind.Spec` transliterates the same ChaCha20 stream XOR with the counter in word 12"
 
 [[vocab]]
 hol = "sha256_hash_blocks"

@@ -15,100 +15,89 @@
 # which the pull request doing so controls.
 #
 # It fails on:
+# - malformed, unsorted, duplicate or reserved names in proofs/allowed-axioms.jsonl;
 # - a `sorry`, or a `native_decide`, which no proof may hold;
 # - an axiom in a file no group below describes, so a new axiom says what it
 #   trusts, and a group that lists a file with none;
 # - a quoted axiom `admin/proof-quotes list` names that its file lacks or
 #   declares more than once, or a failing `admin/prove quotes`;
-# - docs/audit/overview.md without a link to the ledger.
+# - docs/audit/overview.md without a link to the ledger;
+# - in the proof trees, any @[implemented_by],
+#   @[extern], @[csimp], @[init], @[builtin_init], or @[export] (in @[...] or
+#   attribute [...]), initialize, or unsafe or partial declaration that
+#   admin/tcb-allowlist does not pin, a pin nothing matches, and any
+#   debug.skipKernelTC or Lean.trustCompiler. admin/prove audits the compiled
+#   .olean files against the same list, as admin/olean-audit.lean describes.
 #
 # This is a scan of the text, with comments and strings removed. The axioms a
 # theorem rests on, through every definition it uses, are
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
-import collections, os, pathlib, re, shutil, subprocess, sys
+import bisect, collections, os, pathlib, re, shutil, subprocess, sys
+
+from lean_axioms import load_allowed
+from lean_foundations import NON_TRIVIAL_HAND_MODELS, X86_OBSERVER
+from lean_source import strip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "proofs" / "README.md"
 AUDIT = ROOT / "docs/audit/overview.md"
 BEGIN = "<!-- admin/ledger: begin -->"
 END = "<!-- admin/ledger: end -->"
-HEADING = "## TCB & Axiom Ledger"
+# docs/audit/overview.md links the ledger and the site links the other two.
+HEADINGS = ["## TCB & Axiom Ledger", "## Trust base", "## curve25519-dalek's proofs"]
 # As the audit page links the ledger, relative to where it sits.
 LINK = f"{pathlib.Path(os.path.relpath(PAGE, AUDIT.parent)).as_posix()}#tcb--axiom-ledger"
 
-# Each source an axiom restates: what it is, and how far it is checked, over
-# the files that hold its axioms (a regex on the path under `proofs/Rind/`).
-# The first group that matches a file takes it.
+# Each source an axiom restates: regex on the path under `proofs/Rind/`,
+# foundation provenance (`audited`, `mixed`, or `unaudited`), what it is, and
+# how far it is checked. The first group that matches a file takes it.
 GROUPS = [
     (
         r"Aarch64/Generated/(S2n[A-Za-z0-9]*|MlKemRoutines|MlDsaRoutines|RsaMont)\.lean",
+        "mixed",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements",
         "published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables",
     ),
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
+        "mixed",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements",
         "published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks",
     ),
     (
         r"X86_64/MulP521\.lean",
+        "unaudited",
         "s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa",
         "Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer",
     ),
     (
         r"Armv7/Generated/HolLight\.lean",
+        "unaudited",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
-        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
+        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
-        r"(X86_64|Aarch64)/Vg[A-Za-z0-9]*\.lean",
-        "pyca/verified-garbage's Lean theorems of its assembly",
-        "published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes",
-    ),
-    (
-        r"X86_64/AvxIfmaCurve25519\.lean",
-        "rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings",
-        "rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms",
-    ),
-    (
-        r"X86_64/AesCbcVaesFfi\.lean",
-        "the Rust call to rind's VAES AES-CBC decryption",
-        "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
-    ),
-    (
-        r"Armv7/Dalek\.lean",
-        "Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors",
-        "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
-    ),
-    (
-        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm)\.lean",
+        "unaudited",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
     (
         r"X86_64/VaesUpdate\.lean",
+        "unaudited",
         "rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64)",
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/(CompareBytes|CompareFixed|Sha256Hw)|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
-        "rind's Lean proofs of AArch64 constant-time comparisons, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines",
-        "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
-    ),
-    (
-        r"Aarch64/ChaCha20Poly1305\.lean",
-        "rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64)",
-        "rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits",
-    ),
-    (
-        r"Aarch64/AesGcm192\.lean",
-        "rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64)",
-        "rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits",
+        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|Sha256Hw|Sha256Scalar)|X86_64/Generated/(CompareBytes|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
+        "unaudited",
+        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256",
+        "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA",
     ),
 ]
 QUOTED = {
-    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery arithmetic",
+    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 32- and 64-bit Solinas arithmetic",
     "vale": "Vale's procedures for HACL\\*'s AES-GCM",
     "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
     "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",
@@ -132,72 +121,6 @@ ESCAPED_NAME = re.compile(r"«([0-9a-f]*)»")
 SORRY = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
 
 
-# What can open a span `strip` masks: a comment, an escaped name, a string, a
-# raw string (whose quotes need no escape, closed by a quote and as many `#` as
-# opened it), or a whole character literal (which may hold a double quote).
-OPEN = re.compile(
-    r"""--|/-|«|"|r#*"|'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'"""
-)
-NESTED = re.compile(r"/-|-/")
-# The rest of a string literal, up to the end of the text if nothing closes it.
-STRING = re.compile(r'[^"\\]*(?:\\.?[^"\\]*)*"?', re.S)
-
-
-def strip(src):
-    """Mask comments, string literals, and escaped identifier text."""
-    # No piece may be empty: the last one's end is the last character emitted.
-    out = []
-    n = len(src)
-    copied = i = 0
-    # Each step jumps to the next opening, since a step per character takes
-    # seconds over every proof.
-    while opening := OPEN.search(src, i):
-        at, i = opening.span()
-        token = opening[0]
-        if token[0] in "r'":
-            # An `r` or `'` that continues an identifier opens nothing.
-            before = src[at - 1] if at > copied else out[-1][-1] if out else " "
-            if before.isalnum() or before in ("_'." if token[0] == "r" else "_'"):
-                i = at + 1
-                continue
-        if at > copied:
-            out.append(src[copied:at])
-        if token == "--":
-            j = src.find("\n", i)
-            i = n if j < 0 else j
-        elif token == "/-":
-            depth = 1
-            while depth:
-                edge = NESTED.search(src, i)
-                if not edge:
-                    i = n
-                    break
-                depth += 1 if edge[0] == "/-" else -1
-                i = edge.end()
-            out.append(" ")
-        elif token == "«":
-            j = src.find("»", i)
-            # Hex preserves the name without leaving keywords or spaces in
-            # the text the declaration and tactic scans read.
-            name = src[i : j if j >= 0 else n].encode().hex()
-            out.append(f"«{name}»")
-            i = n if j < 0 else j + 1
-        elif token == '"':
-            i = STRING.match(src, i).end()
-            out.append('""')
-        elif token[0] == "r":
-            close = '"' + token[1:-1]
-            j = src.find(close, i)
-            i = n if j < 0 else j + len(close)
-            out.append(" ")
-        else:
-            out.append(" ")
-        copied = i
-    if copied < n:
-        out.append(src[copied:])
-    return "".join(out)
-
-
 def declaration_name(masked):
     """Restore escaped components after finding the declaration."""
     def component(match):
@@ -215,7 +138,7 @@ def lean_files():
         check=True,
     ).stdout.split("\0")
     # A tracked file deleted or renamed in the working tree is still listed.
-    return [(f, strip((ROOT / f).read_text())) for f in sorted(set(out) - {""}) if (ROOT / f).exists()]
+    return [(f, strip((ROOT / f).read_text(), elab=True)) for f in sorted(set(out) - {""}) if (ROOT / f).exists()]
 
 
 def hand_models():
@@ -249,8 +172,244 @@ def axiom_names(file, text):
     return names
 
 
+# The constructs that make compiled code run something other than what the
+# kernel checked, or that the kernel never checks: compiler overrides, foreign
+# and initialization hooks, and unsafe or partial declarations. Every one in
+# the paths below must be pinned in TCB_ALLOW, which
+# `admin/olean-audit.lean` also reads to audit the compiled `.olean` files.
+TCB_ALLOW = ROOT / "admin" / "tcb-allowlist"
+TCB_PATHS = ("proofs/Rind/", "proofs/verified-garbage/")
+VG_PROOF = "proofs/verified-garbage/VerifiedGarbage/Proof/"
+TCB_ATTRS = ("implemented_by", "extern", "csimp", "init", "builtin_init", "export")
+# Never allowed: each makes Lean trust its compiler or skip the kernel.
+TCB_BANNED = re.compile(
+    rf"(?<![{IDENT}])(?:(?:_root_\.)?Lean\.)?(?:debug\.skipKernelTC|trustCompiler)(?=\.|[^{IDENT}]|$)"
+    rf"|(?:\.|(?<![{IDENT}]))_unsafe_rec(?=\.|[^{IDENT}]|$)"
+)
+MODIFIER = r"(?:private|protected|public|noncomputable|meta|nonrec|unsafe|partial)"
+DECL_KEYWORD = r"(?:def|theorem|lemma|abbrev|opaque|instance|structure|inductive|class|axiom)"
+NAME = r"([^\s(:\[{]+)"
+# A declaration after its attributes and modifiers.
+NEXT_DECL = re.compile(rf"\s*(?:(?:{MODIFIER}|@\[[^\]]*\])\s+)*{DECL_KEYWORD}\s+{NAME}")
+# A command can follow `set_option … in` on the same line.
+ANY_DECL = re.compile(
+    rf"(?:^[ \t]*|\bin\s+)(?:@\[[^\]]*\]\s*)*((?:{MODIFIER}\s+)*){DECL_KEYWORD}\s+{NAME}", re.M
+)
+ELAB = re.compile(r'^[ \t]*(?:elab\s+[^"\n]*"([0-9a-f]+)"|elab_rules\s*:\s*\w+\s*\|\s*`\(([^\s)]+))', re.M)
+UNSAFE_TERM = re.compile(rf"(?<![{IDENT}])unsafe(?![{IDENT}])")
+INITIALIZE = re.compile(rf"(?<![{IDENT}])(builtin_initialize|initialize|register_option|register_builtin_option)(?![{IDENT}])(?:\s+([^\s:]+)\s*:)?")
+ATTR_OPEN = re.compile(rf"@\[|(?<![{IDENT}])attribute\s*\[")
+SCOPE = re.compile(r"^[ \t]*(?:(?:public|private|meta|noncomputable|@\[[^\]]*\])\s+)*(namespace|section|mutual|end)\b[ \t]*([^\s]*)", re.M)
+
+
+def unescape(masked):
+    """Restore escaped identifier text, so «implemented_by» is caught too."""
+    return ESCAPED_NAME.sub(lambda m: bytes.fromhex(m[1]).decode(), masked)
+
+
+def namespaces(text):
+    """The namespace from each scope command on."""
+    stack, out = [], [(0, "")]
+    for m in SCOPE.finditer(text):
+        if m[1] == "namespace":
+            stack.append(m[2])
+        elif m[1] in ("section", "mutual"):
+            stack.append(None)
+        elif stack:
+            stack.pop()
+        out.append((m.start(), ".".join(s for s in stack if s)))
+    return out
+
+
+def full_name(scopes, at, name):
+    name = name.removeprefix("@")
+    if name.startswith("_root_."):
+        return name.removeprefix("_root_.")
+    ns = ""
+    for start, current in scopes:
+        if start > at:
+            break
+        ns = current
+    return f"{ns}.{name}" if ns else name
+
+
+def attribute_items(text, start):
+    """The items of the attribute list opening at `start`, and its end."""
+    depth, i = 1, text.index("[", start) + 1
+    begin = i
+    while i < len(text) and depth:
+        depth += {"[": 1, "]": -1}.get(text[i], 0)
+        i += 1
+    items, level, piece = [], 0, []
+    for ch in text[begin : i - 1]:
+        if ch in "([{":
+            level += 1
+        elif ch in ")]}":
+            level -= 1
+        if ch == "," and level == 0:
+            items.append("".join(piece))
+            piece = []
+        else:
+            piece.append(ch)
+    items.append("".join(piece))
+    return [it.split() for it in items if it.split()], i
+
+
+def tcb_findings(file, masked):
+    """Each (kind, declaration) a masked file holds; exits on a banned use."""
+    text = unescape(masked)
+    if not any(word in text for word in ("unsafe", "partial", "initialize", "register_option", "register_builtin_option",
+                                         "skipKernelTC", "trustCompiler", *TCB_ATTRS)):
+        return []
+    if banned := TCB_BANNED.search(text):
+        sys.exit(f"error: {file} uses {banned[0]}, which makes Lean trust its compiler or skip the kernel")
+    if not any(word in text for word in ("@[", "attribute", "unsafe", "partial", "initialize", "register_option", "register_builtin_option")):
+        return []
+    scopes = namespaces(text)
+    found = []
+    for m in ATTR_OPEN.finditer(text):
+        items, end = attribute_items(text, m.start())
+        for words in items:
+            while words and words[0] in ("scoped", "local"):
+                words = words[1:]
+            if not words or words[0] not in TCB_ATTRS:
+                continue
+            if m[0] == "@[":
+                decl = NEXT_DECL.match(text, end)
+                if not decl:
+                    sys.exit(f"error: cannot read the declaration @[{words[0]}] applies to in {file}")
+                found.append((words[0], full_name(scopes, decl.start(1), decl[1])))
+            else:
+                line_end = text.find("\n", end)
+                names = text[end : len(text) if line_end < 0 else line_end].split()
+                if not names:
+                    sys.exit(f"error: cannot read the names attribute [{words[0]}] applies to in {file}")
+                found += [(words[0], full_name(scopes, end, n)) for n in names]
+    for m in INITIALIZE.finditer(text):
+        found.append(("builtin_init" if "builtin" in m[1] else "init", full_name(scopes, m.start(), m[2] or "initialize")))
+    if "partial" not in text and "unsafe" not in text:
+        return found
+    decls = list(ANY_DECL.finditer(text))
+    for d in decls:
+        for kind in ("unsafe", "partial"):
+            if kind in d[1].split():
+                found.append((kind, full_name(scopes, d.start(2), d[2])))
+    # An `unsafe` term elaborates into an unsafe auxiliary definition of the
+    # declaration around it.
+    owners = [(d.start(), d.start(2), d[2]) for d in decls]
+    for e in ELAB.finditer(text):
+        keyword = bytes.fromhex(e[1]).decode() if e[1] else e[2]
+        owners.append((e.start(), e.end(), f"elab.{keyword}"))
+    owners.sort()
+    starts = [start for start, _, _ in owners]
+    for m in UNSAFE_TERM.finditer(text):
+        k = bisect.bisect_right(starts, m.start()) - 1
+        if k < 0:
+            sys.exit(f"error: an unsafe term outside any declaration in {file}")
+        _, at, name = owners[k]
+        if m.start() >= at:  # a modifier was counted above
+            found.append(("unsafe", full_name(scopes, at, name)))
+    return found
+
+
+def tcb_allowlist(path=None):
+    """TCB_ALLOW's entries: (kind, file, declaration, theorem or None)."""
+    path = path or TCB_ALLOW
+    entries = []
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        words = line.split("#", 1)[0].split()
+        if not words:
+            continue
+        where = f"admin/tcb-allowlist:{n}"
+        compiled = words[0] == "compiled"
+        if words[0] in ("source", "compiled"):
+            words = words[1:]
+            if len(words) != 3 or words[0] not in ("unsafe", "partial") or not words[1].startswith(VG_PROOF):
+                sys.exit(f"error: {where}: only VG proof helpers (unsafe or partial) may have separate pins")
+        if len(words) not in (3, 4) or words[0] not in ("implemented_by", "csimp", "unsafe", "partial", "init"):
+            sys.exit(f"error: {where}: want <implemented_by|csimp|unsafe|partial|init> <file> <declaration> [<equality theorem>]")
+        kind, file, decl = words[:3]
+        theorem = words[3] if len(words) == 4 else None
+        if not file.startswith(TCB_PATHS):
+            sys.exit(f"error: {where}: {file} is outside {' and '.join(TCB_PATHS)}")
+        if theorem and kind != "implemented_by":
+            sys.exit(f"error: {where}: only an implemented_by entry names an equality theorem")
+        if kind == "implemented_by" and not theorem and not file.startswith(VG_PROOF):
+            sys.exit(f"error: {where}: an implemented_by in {file} needs the kernel-checked theorem equating {decl} with its replacement")
+        if kind == "unsafe" and file.startswith("proofs/Rind/"):
+            sys.exit(f"error: {where}: proofs/Rind/ permits no unsafe declaration")
+        if kind == "init" and file not in ("proofs/Rind/HypothesisWitness.lean",
+                                          "proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean"):
+            sys.exit(f"error: {where}: only proof metadata may register initializers")
+        if not compiled:
+            entries.append((kind, file, decl, theorem))
+    return entries
+
+
+def tcb_check(files, allow):
+    """Fail on every unpinned construct, and on every pinned one gone."""
+    pinned = collections.Counter((k, f, d) for k, f, d, _ in allow)
+    found = collections.Counter()
+    for file, masked in files:
+        # Foundations are scanned but have no allowlist exceptions.
+        if file.startswith(("proofs/Foundations/", *TCB_PATHS)):
+            found.update((k, file, d) for k, d in tcb_findings(file, masked))
+    if unlisted := found - pinned:
+        sys.exit(
+            "error: compiler overrides or unchecked declarations admin/tcb-allowlist does not pin: "
+            + ", ".join(f"{k} {d} in {f}" for k, f, d in sorted(unlisted))
+            + "; remove forbidden constructs and pin permitted ones (an implemented_by in strict scope with its equality theorem)"
+        )
+    if gone := pinned - found:
+        sys.exit("error: admin/tcb-allowlist pins what no file holds: " + ", ".join(f"{k} {d} in {f}" for k, f, d in sorted(gone)) + "; remove them")
+
+
+def tcb_inventory(allow):
+    """The pinned inventory, as ledger lines."""
+    titles = {
+        "csimp": "`@[csimp]` theorems, each a kernel-checked equation the compiler substitutes",
+        "implemented_by": "`@[implemented_by]` overrides, with the theorem equating each in strict scope",
+        "partial": "`partial` definitions, proof helpers the kernel sees as opaque",
+        "unsafe": "`unsafe` definitions and terms, elaboration-only helpers",
+        "init": "proof metadata registered at elaboration",
+    }
+    lines = [
+        "",
+        "**Compiled-code trust**",
+        "",
+        "`admin/ledger` forbids the listed constructs in `proofs/Foundations/` and checks them in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. "
+        "`admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. "
+        "Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. "
+        "The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.",
+        "",
+    ]
+    for kind in titles:
+        by_file = collections.defaultdict(list)
+        for k, f, d, t in allow:
+            if k == kind:
+                by_file[f].append(f"`{d}`" + (f" (`{t}`)" if t else ""))
+        if by_file:
+            lines.append(f"- {titles[kind]}:")
+            lines += [f"  - `{f.removeprefix('proofs/')}`: " + ", ".join(dict.fromkeys(ds)) for f, ds in sorted(by_file.items())]
+    return lines
+
+
+ABI = {"Aarch64/Abi.lean": "aapcs64_call", "X86_64/Abi.lean": "sysv_x86_64_call"}
+
+
+# The iterator contract RustAx.alloc is proved. Only these two contracts
+# may enter from BAIF's tree, even in the files declaring them.
+DALEK = {
+    "Subtle": ("RustAx.subtle", "Choice conversions and logic, equality, conditional operations and CtOption construction"),
+    "Zeroize": ("RustAx.zeroize", "the default value, array elements, remaining iterator elements and clearing vectors"),
+}
+
+
 def render():
-    files = lean_files()
+    files = list(lean_files())
+    # Generated copies are gitignored. Read the exact module admin/prove installs.
+    fiat = subprocess.check_output([sys.executable, ROOT / "admin/proof-quotes", "aarch64-fiat"], text=True)
+    files.append(("proofs/Rind/Aarch64/Curve448Fiat.lean", strip(fiat)))
     # Few files hold a word these patterns need, and finding none is far
     # quicker than running the pattern.
     sorries = [f for f, t in files if ("sorry" in t or "admit" in t) and SORRY.search(t)]
@@ -259,6 +418,8 @@ def render():
     natives = [f for f, t in files if "native" in t and NATIVE.search(t)]
     if natives:
         sys.exit(f"error: native_decide in {', '.join(natives)}; prove it with decide or bv_decide, which the kernel or an LRAT certificate checks")
+    allow = tcb_allowlist()
+    tcb_check(files, allow)
 
     axioms = collections.Counter(
         (file.removeprefix("proofs/Rind/"), name)
@@ -292,15 +453,33 @@ def render():
                        "Trust the Rust printer, the edits' semantics and the Lean restatements.")
         else:
             checked = "`admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code."
-        rows.append(f"| {what} | {listed} | {checked} |")
+        rows.append(f"| audited | {what} | {listed} | {checked} |")
+    for crate, (name, contract) in DALEK.items():
+        file = f"proofs/curve25519-dalek/ForHumans/Specs/External/{crate}/Contract.lean"
+        if not named(file, name):
+            sys.exit(f"error: the ledger expects `{file}:{name}`")
+        rows.append(f"| unaudited | BAIF's [{crate} contract]({file.removeprefix('proofs/')}) | `{name}` | "
+                    f"Trust {contract}. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |")
+    for file, name in ABI.items():
+        if not named(file, name):
+            sys.exit(f"error: the ledger expects `{file}:{name}`")
+        rows.append(f"| unaudited | Rust calls to Lean-verified assembly | `{file.removesuffix('.lean')}::{name}` | "
+                    "Trust the closed `Linked` table, entry layouts, permitted changes and readback. "
+                    "Review each `ManualLinked` extern mapping against Rust. `admin/prove lean` regenerates "
+                    "`AssemblyLinked` from checked Rust operands and program registrations and checks `VgLinked` "
+                    "against Rust calls, VG signatures and argument placement. "
+                    "Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly "
+                    "and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |")
     unplaced = {f for f, _ in axioms}
-    for pattern, what, status in GROUPS:
+    for pattern, foundation, what, status in GROUPS:
+        if foundation not in ("audited", "mixed", "unaudited"):
+            sys.exit(f"error: admin/ledger's group for {what!r} has unknown foundation {foundation!r}")
         mine = {f for f in unplaced if re.fullmatch(pattern, f)}
         if not mine:
             sys.exit(f"error: admin/ledger's group for {what!r} matches no file with an axiom; remove it")
         unplaced -= mine
         listed = ", ".join(f"`{f.removesuffix('.lean')}`" for f in sorted(mine))
-        rows.append(f"| {what} | {listed} | {status} |")
+        rows.append(f"| {foundation} | {what} | {listed} | {status} |")
     if unplaced:
         sys.exit(
             "error: axioms in a file no group of admin/ledger describes: "
@@ -309,21 +488,30 @@ def render():
         )
 
     lines = [
-        "Lean axioms grouped by source. Each quoted upstream axiom is listed by declaration.",
+        "Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `unaudited`). Each quoted upstream axiom is listed by declaration.",
         "",
-        "| Restates | Under `proofs/Rind/` | Checked |",
-        "|---|---|---|",
+        "| Foundation | Restates | Under `proofs/Rind/` unless linked | Checked |",
+        "|---|---|---|---|",
         *rows,
+        "",
+        "BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) "
+        "`RustAx.alloc` is a theorem over Aeneas's slice iterator. "
+        "`Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.",
     ]
 
     by_dir = hand_models()
     lines += [
+        "",
+        f"The [x86_64 leakage observer]({X86_OBSERVER.removeprefix('proofs/')}) is unaudited. "
+        "Secret independence relying on it stays at `?`. The functional refinements do not import the observer, "
+        "but still import the unaudited source models under `verified-garbage/`.",
         "",
         "Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:",
         "",
     ]
     for d in sorted(by_dir):
         lines.append(f"- `{d}`: " + ", ".join(f"`{m}`" for m in by_dir[d]))
+    lines += tcb_inventory(allow)
     return "\n".join(lines)
 
 
@@ -335,12 +523,29 @@ def replace(text, body):
     return f"{before}{BEGIN}\n{body}\n{END}{after}"
 
 
+def check_non_trivial_hand_models(root=ROOT, models=NON_TRIVIAL_HAND_MODELS):
+    """Fail if admin/lean_foundations.py lists a hand-model that no longer exists."""
+    missing = sorted(p for p in models if not (root / p).is_file())
+    if missing:
+        sys.exit(
+            "error: admin/lean_foundations.py lists hand-model(s) that do not exist: "
+            + ", ".join(missing)
+            + "; remove retired entries"
+        )
+
+
 def main():
     match sys.argv[1:]:
         case ["check"]:
+            load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
+            check_non_trivial_hand_models()
+            if not (ROOT / X86_OBSERVER).is_file():
+                sys.exit(f"error: missing x86_64 leakage observer {X86_OBSERVER}")
             text = PAGE.read_text()
-            if HEADING + "\n" not in text:
-                sys.exit(f"error: proofs/README.md lacks the heading {HEADING!r}, which docs/audit/overview.md links")
+            lines = set(text.splitlines())
+            for heading in HEADINGS:
+                if heading not in lines:
+                    sys.exit(f"error: proofs/README.md lacks the heading {heading!r}")
             if replace(text, render()) != text:
                 sys.exit("error: proofs/README.md's TCB & Axiom Ledger is stale; run `admin/ledger fix`")
             if f"]({LINK})" not in AUDIT.read_text():

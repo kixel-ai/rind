@@ -3,7 +3,6 @@ module
 -- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.
 
 public import Rind.X86_64.Funs
-public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 public import Rind.Ed25519
 public import Rind.Spec
 @[expose] public section
@@ -18,32 +17,32 @@ example : rind.spec.n25519 = 723700557733226221397318656304299424085711635937990
 example : rind.spec.p25519 = 57896044618658097711785492504343953926634992332820282019728792003956564819949 := by decide
 
 /-- `CURVE25519_X25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml#L8305, whose registers `CURVE25519_X25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml#L7829.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml#L8305, whose registers `CURVE25519_X25519_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml#L7829.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom curve25519_x25519_spec_generated (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519.curve25519_x25519 res scalar point ⦃ r =>
       (rind.spec.wordsNat r.val) = (rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) (rind.spec.wordsNat point.val)) ⦄
 
 /-- `CURVE25519_X25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519_alt.ml#L8524, whose registers `CURVE25519_X25519_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519_alt.ml#L8048.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519_alt.ml#L8524, whose registers `CURVE25519_X25519_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519_alt.ml#L8048.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom curve25519_x25519_alt_spec_generated (res scalar point : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519_alt.curve25519_x25519_alt res scalar point ⦃ r =>
       (rind.spec.wordsNat r.val) = (rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) (rind.spec.wordsNat point.val)) ⦄
 
 /-- `CURVE25519_X25519BASE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base.ml#L5099, whose registers `CURVE25519_X25519BASE_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base.ml#L4297.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519base.ml#L5099, whose registers `CURVE25519_X25519BASE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519base.ml#L4297.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom curve25519_x25519base_spec_generated (res scalar : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519base.curve25519_x25519base res scalar ⦃ r =>
       (rind.spec.wordsNat r.val) = (rind.spec.rfcx25519 (rind.spec.wordsNat scalar.val) 9) ⦄
 
 /-- `CURVE25519_X25519BASE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base_alt.ml#L5197, whose registers `CURVE25519_X25519BASE_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519base_alt.ml#L4394.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519base_alt.ml#L5197, whose registers `CURVE25519_X25519BASE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519base_alt.ml#L4394.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom curve25519_x25519base_alt_spec_generated (res scalar : Std.Array U64 4#usize) :
     low.x86_64.curve25519_x25519base_alt.curve25519_x25519base_alt res scalar ⦃ r =>
@@ -51,8 +50,8 @@ axiom curve25519_x25519base_alt_spec_generated (res scalar : Std.Array U64 4#usi
 
 open Classical in
 /-- `EDWARDS25519_DECODE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L2128, whose registers `EDWARDS25519_DECODE_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L1510.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_decode.ml#L2128, whose registers `EDWARDS25519_DECODE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_decode.ml#L1510.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_decode_spec_generated (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
     low.x86_64.edwards25519_decode.edwards25519_decode z c ⦃ r =>
@@ -60,8 +59,8 @@ axiom edwards25519_decode_spec_generated (z : Std.Array U64 8#usize) (c : Std.Ar
       (rind.spec.edValidEncode (rind.spec.leNat c.val) → ((rind.spec.wordsNat (r.2.val.take 4)), (rind.spec.wordsNat ((r.2.val.drop 4).take 4))) = rind.spec.edModEncodePair (rind.spec.edDecode (rind.spec.leNat c.val))) ⦄
 
 /-- `BIGNUM_MADD_N25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519.ml#L964, whose registers `BIGNUM_MADD_N25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519.ml#L341.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_madd_n25519.ml#L964, whose registers `BIGNUM_MADD_N25519_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_madd_n25519.ml#L341.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_madd_n25519_spec_generated (z x y c : Std.Array U64 4#usize) :
     low.x86_64.bignum_madd_n25519.bignum_madd_n25519 z x y c ⦃ r =>
@@ -69,8 +68,8 @@ axiom bignum_madd_n25519_spec_generated (z x y c : Std.Array U64 4#usize) :
 
 open Classical in
 /-- `EDWARDS25519_DECODE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode_alt.ml#L2071, whose registers `EDWARDS25519_DECODE_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode_alt.ml#L1453.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_decode_alt.ml#L2071, whose registers `EDWARDS25519_DECODE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_decode_alt.ml#L1453.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_decode_alt_spec_generated (z : Std.Array U64 8#usize) (c : Std.Array U8 32#usize) :
     low.x86_64.edwards25519_decode_alt.edwards25519_decode_alt z c ⦃ r =>
@@ -78,161 +77,107 @@ axiom edwards25519_decode_alt_spec_generated (z : Std.Array U64 8#usize) (c : St
       (rind.spec.edValidEncode (rind.spec.leNat c.val) → ((rind.spec.wordsNat (r.2.val.take 4)), (rind.spec.wordsNat ((r.2.val.drop 4).take 4))) = rind.spec.edModEncodePair (rind.spec.edDecode (rind.spec.leNat c.val))) ⦄
 
 /-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519_alt.ml#L939, whose registers `BIGNUM_MADD_N25519_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_madd_n25519_alt.ml#L316.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_madd_n25519_alt.ml#L939, whose registers `BIGNUM_MADD_N25519_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_madd_n25519_alt.ml#L316.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_madd_n25519_alt_spec_generated (z x y c : Std.Array U64 4#usize) :
     low.x86_64.bignum_madd_n25519_alt.bignum_madd_n25519_alt z x y c ⦃ r =>
       (rind.spec.wordsNat r.val) = ((((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) + (rind.spec.wordsNat c.val)) % rind.spec.n25519) ⦄
 
 /-- `BIGNUM_MOD_N25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n25519.ml#L498, whose registers `BIGNUM_MOD_N25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mod_n25519.ml#L152.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mod_n25519.ml#L498, whose registers `BIGNUM_MOD_N25519_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mod_n25519.ml#L152.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_mod_n25519_spec_generated (z : Std.Array U64 4#usize) (x : Slice U64) :
     low.x86_64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
       (rind.spec.wordsNat r.val) = ((rind.spec.wordsNat x.val) % rind.spec.n25519) ⦄
 
-/-- `BIGNUM_ADD_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p25519.ml#L161, whose registers `BIGNUM_ADD_P25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_add_p25519.ml#L58.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_add_p25519_spec_generated (z x y : Std.Array U64 4#usize) :
-    low.x86_64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
-      (((rind.spec.wordsNat x.val) < rind.spec.p25519) ∧ ((rind.spec.wordsNat y.val) < rind.spec.p25519)) → ((rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) + (rind.spec.wordsNat y.val)) % rind.spec.p25519)) ⦄
-
-/-- `BIGNUM_SUB_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sub_p25519.ml#L134, whose registers `BIGNUM_SUB_P25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sub_p25519.ml#L52.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_sub_p25519_spec_generated (z x y : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
-      (((rind.spec.wordsNat x.val) < rind.spec.p25519) ∧ ((rind.spec.wordsNat y.val) < rind.spec.p25519)) → ((((rind.spec.wordsNat r.val) : Nat) : Int) = (((((rind.spec.wordsNat x.val) : Nat) : Int) - (((rind.spec.wordsNat y.val) : Nat) : Int)) % ((rind.spec.p25519 : Nat) : Int))) ⦄
-
-/-- `BIGNUM_SQR_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p25519.ml#L413, whose registers `BIGNUM_SQR_P25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p25519.ml#L177.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_sqr_p25519_spec_generated (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
-      (rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) ^ 2) % rind.spec.p25519) ⦄
-
-/-- `BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p25519_alt.ml#L365, whose registers `BIGNUM_SQR_P25519_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_sqr_p25519_alt.ml#L171.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_sqr_p25519_alt_spec_generated (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt z x ⦃ r =>
-      (rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) ^ 2) % rind.spec.p25519) ⦄
-
 /-- `BIGNUM_NEG_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_neg_p25519.ml#L120, whose registers `BIGNUM_NEG_P25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_neg_p25519.ml#L56.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_neg_p25519.ml#L120, whose registers `BIGNUM_NEG_P25519_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_neg_p25519.ml#L56.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_neg_p25519_spec_generated (z x : Std.Array U64 4#usize) :
     low.x86_64.bignum_neg_p25519.bignum_neg_p25519 z x ⦃ r =>
       ((rind.spec.wordsNat x.val) ≤ rind.spec.p25519) → ((rind.spec.wordsNat r.val) = ((rind.spec.p25519 - (rind.spec.wordsNat x.val)) % rind.spec.p25519)) ⦄
 
 /-- `BIGNUM_MUL_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p25519.ml#L446, whose registers `BIGNUM_MUL_P25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p25519.ml#L200.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mul_p25519.ml#L446, whose registers `BIGNUM_MUL_P25519_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mul_p25519.ml#L200.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_mul_p25519_spec_generated (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_mul_p25519.bignum_mul_p25519 z x y ⦃ r =>
       (rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) % rind.spec.p25519) ⦄
 
 /-- `BIGNUM_MUL_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p25519_alt.ml#L381, whose registers `BIGNUM_MUL_P25519_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mul_p25519_alt.ml#L183.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mul_p25519_alt.ml#L381, whose registers `BIGNUM_MUL_P25519_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mul_p25519_alt.ml#L183.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_mul_p25519_alt_spec_generated (z x y : Std.Array U64 4#usize) :
     low.x86_64.bignum_mul_p25519_alt.bignum_mul_p25519_alt z x y ⦃ r =>
       (rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) % rind.spec.p25519) ⦄
 
 /-- `EDWARDS25519_EPADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd.ml#L2525, whose registers `EDWARDS25519_EPADD_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd.ml#L2354.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epadd.ml#L2525, whose registers `EDWARDS25519_EPADD_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epadd.ml#L2354.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_epadd_spec_generated (p3 p1 p2 : Std.Array U64 16#usize) :
     low.x86_64.edwards25519_epadd.edwards25519_epadd p3 p1 p2 ⦃ r =>
       ∀ P1, (∀ P2, (((rind.spec.edOnCurve P1) ∧ ((rind.spec.edOnCurve P2) ∧ ((rind.spec.edExprojectiveXyzw P1 ((rind.spec.wordsNat (p1.val.take 4)), (rind.spec.wordsNat ((p1.val.drop 4).take 4)), (rind.spec.wordsNat ((p1.val.drop 8).take 4)), (rind.spec.wordsNat ((p1.val.drop 12).take 4)))) ∧ (rind.spec.edExprojectiveXyzw P2 ((rind.spec.wordsNat (p2.val.take 4)), (rind.spec.wordsNat ((p2.val.drop 4).take 4)), (rind.spec.wordsNat ((p2.val.drop 8).take 4)), (rind.spec.wordsNat ((p2.val.drop 12).take 4))))))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul P1 P2) ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4)), (rind.spec.wordsNat ((r.val.drop 8).take 4)), (rind.spec.wordsNat ((r.val.drop 12).take 4)))))) ⦄
 
 /-- `EDWARDS25519_EPADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd_alt.ml#L2579, whose registers `EDWARDS25519_EPADD_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd_alt.ml#L2408.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epadd_alt.ml#L2579, whose registers `EDWARDS25519_EPADD_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epadd_alt.ml#L2408.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_epadd_alt_spec_generated (p3 p1 p2 : Std.Array U64 16#usize) :
     low.x86_64.edwards25519_epadd_alt.edwards25519_epadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1, (∀ P2, (((rind.spec.edOnCurve P1) ∧ ((rind.spec.edOnCurve P2) ∧ ((rind.spec.edExprojectiveXyzw P1 ((rind.spec.wordsNat (p1.val.take 4)), (rind.spec.wordsNat ((p1.val.drop 4).take 4)), (rind.spec.wordsNat ((p1.val.drop 8).take 4)), (rind.spec.wordsNat ((p1.val.drop 12).take 4)))) ∧ (rind.spec.edExprojectiveXyzw P2 ((rind.spec.wordsNat (p2.val.take 4)), (rind.spec.wordsNat ((p2.val.drop 4).take 4)), (rind.spec.wordsNat ((p2.val.drop 8).take 4)), (rind.spec.wordsNat ((p2.val.drop 12).take 4))))))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul P1 P2) ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4)), (rind.spec.wordsNat ((r.val.drop 8).take 4)), (rind.spec.wordsNat ((r.val.drop 12).take 4)))))) ⦄
 
 /-- `EDWARDS25519_EPDOUBLE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble.ml#L2129, whose registers `EDWARDS25519_EPDOUBLE_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble.ml#L1996.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epdouble.ml#L2129, whose registers `EDWARDS25519_EPDOUBLE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epdouble.ml#L1996.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_epdouble_spec_generated (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_epdouble.edwards25519_epdouble p3 p1 ⦃ r =>
       ∀ P1, (((rind.spec.edOnCurve P1) ∧ (rind.spec.edProjectiveXyz P1 ((rind.spec.wordsNat (p1.val.take 4)), (rind.spec.wordsNat ((p1.val.drop 4).take 4)), (rind.spec.wordsNat ((p1.val.drop 8).take 4))))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul P1 P1) ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4)), (rind.spec.wordsNat ((r.val.drop 8).take 4)), (rind.spec.wordsNat ((r.val.drop 12).take 4))))) ⦄
 
 /-- `EDWARDS25519_EPDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble_alt.ml#L2179, whose registers `EDWARDS25519_EPDOUBLE_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble_alt.ml#L2046.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epdouble_alt.ml#L2179, whose registers `EDWARDS25519_EPDOUBLE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epdouble_alt.ml#L2046.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_epdouble_alt_spec_generated (p3 : Std.Array U64 16#usize) (p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_epdouble_alt.edwards25519_epdouble_alt p3 p1 ⦃ r =>
       ∀ P1, (((rind.spec.edOnCurve P1) ∧ (rind.spec.edProjectiveXyz P1 ((rind.spec.wordsNat (p1.val.take 4)), (rind.spec.wordsNat ((p1.val.drop 4).take 4)), (rind.spec.wordsNat ((p1.val.drop 8).take 4))))) → (rind.spec.edExprojectiveXyzw (rind.spec.edMul P1 P1) ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4)), (rind.spec.wordsNat ((r.val.drop 8).take 4)), (rind.spec.wordsNat ((r.val.drop 12).take 4))))) ⦄
 
 /-- `EDWARDS25519_PDOUBLE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_pdouble.ml#L1960, whose registers `EDWARDS25519_PDOUBLE_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_pdouble.ml#L1825.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_pdouble.ml#L1960, whose registers `EDWARDS25519_PDOUBLE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_pdouble.ml#L1825.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_pdouble_spec_generated (p3 p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_pdouble.edwards25519_pdouble p3 p1 ⦃ r =>
       ∀ P1, (((rind.spec.edOnCurve P1) ∧ (rind.spec.edProjectiveXyz P1 ((rind.spec.wordsNat (p1.val.take 4)), (rind.spec.wordsNat ((p1.val.drop 4).take 4)), (rind.spec.wordsNat ((p1.val.drop 8).take 4))))) → (rind.spec.edProjectiveXyz (rind.spec.edMul P1 P1) ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4)), (rind.spec.wordsNat ((r.val.drop 8).take 4))))) ⦄
 
 /-- `EDWARDS25519_PDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_pdouble_alt.ml#L2000, whose registers `EDWARDS25519_PDOUBLE_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_pdouble_alt.ml#L1865.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_pdouble_alt.ml#L2000, whose registers `EDWARDS25519_PDOUBLE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_pdouble_alt.ml#L1865.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_pdouble_alt_spec_generated (p3 p1 : Std.Array U64 12#usize) :
     low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt p3 p1 ⦃ r =>
       ∀ P1, (((rind.spec.edOnCurve P1) ∧ (rind.spec.edProjectiveXyz P1 ((rind.spec.wordsNat (p1.val.take 4)), (rind.spec.wordsNat ((p1.val.drop 4).take 4)), (rind.spec.wordsNat ((p1.val.drop 8).take 4))))) → (rind.spec.edProjectiveXyz (rind.spec.edMul P1 P1) ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4)), (rind.spec.wordsNat ((r.val.drop 8).take 4))))) ⦄
 
 /-- `EDWARDS25519_SCALARMULBASE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase.ml#L5312, whose registers `EDWARDS25519_SCALARMULBASE_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase.ml#L4441.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase.ml#L5312, whose registers `EDWARDS25519_SCALARMULBASE_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase.ml#L4441.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_scalarmulbase_spec_generated (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize) :
     low.x86_64.edwards25519_scalarmulbase.edwards25519_scalarmulbase res scalar ⦃ r =>
       ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4))) = (rind.spec.edModEncodePair (rind.spec.edPow rind.spec.edB (rind.spec.wordsNat scalar.val))) ⦄
 
 /-- `EDWARDS25519_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418, whose registers `EDWARDS25519_SCALARMULBASE_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_scalarmulbase_alt.ml#L4550.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase_alt.ml#L5418, whose registers `EDWARDS25519_SCALARMULBASE_ALT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_scalarmulbase_alt.ml#L4550.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom edwards25519_scalarmulbase_alt_spec_generated (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize) :
     low.x86_64.edwards25519_scalarmulbase_alt.edwards25519_scalarmulbase_alt res scalar ⦃ r =>
       ((rind.spec.wordsNat (r.val.take 4)), (rind.spec.wordsNat ((r.val.drop 4).take 4))) = (rind.spec.edModEncodePair (rind.spec.edPow rind.spec.edB (rind.spec.wordsNat scalar.val))) ⦄
-
-/-- `BIGNUM_INVSQRT_P25519_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_invsqrt_p25519.ml#L1727, whose registers `BIGNUM_INVSQRT_P25519_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_invsqrt_p25519.ml#L1333.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_invsqrt_p25519_spec_generated (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_invsqrt_p25519.bignum_invsqrt_p25519 z x ⦃ r =>
-      (r.1.bv.toInt = (jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519)) ∧
-      ((rind.spec.wordsNat r.2.val) < rind.spec.p25519) ∧
-      (Even (rind.spec.wordsNat r.2.val)) ∧
-      (((jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519) = ((1 : Nat) : Int)) → ((Nat.ModEq rind.spec.p25519) ((rind.spec.wordsNat x.val) * ((rind.spec.wordsNat r.2.val) ^ 2)) 1)) ⦄
-
-/-- `BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_invsqrt_p25519_alt.ml#L1671, whose registers `BIGNUM_INVSQRT_P25519_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_invsqrt_p25519_alt.ml#L1277.
-Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_invsqrt_p25519_alt_spec_generated (z x : Std.Array U64 4#usize) :
-    low.x86_64.bignum_invsqrt_p25519_alt.bignum_invsqrt_p25519_alt z x ⦃ r =>
-      (r.1.bv.toInt = (jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519)) ∧
-      ((rind.spec.wordsNat r.2.val) < rind.spec.p25519) ∧
-      (Even (rind.spec.wordsNat r.2.val)) ∧
-      (((jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519) = ((1 : Nat) : Int)) → ((Nat.ModEq rind.spec.p25519) ((rind.spec.wordsNat x.val) * ((rind.spec.wordsNat r.2.val) ^ 2)) 1)) ⦄
 
 end rind.x86_64

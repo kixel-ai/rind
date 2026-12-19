@@ -39,7 +39,3 @@ If taken, #223's Keccak change lands as it carries it, without its ML-KEM SHAKE 
 ## Waiting
 
 - steelhead99x: the A72 check, on the Raspberry Pi 4 they hold, since an agent has no A72 host. Options: (A) run the decision rule's interleaved comparison of `main` against `main` plus only #223's Keccak change, on the exact control commit and through the same harness and post both tables in the quest's PR; (B) lend the maintainer SSH access to the Pi 4 for the run. Recommendation: A, because #223's base is not `main` and the rule needs the `main` column; without it the quest could land a dispatch that #884 and #851 already made redundant. Check: the PR body holds the two tables.
-
-## Related
-
-- [aarch64 without the crypto extension is proven](/quest/m3/verified/aarch64-no-crypto.md) - the other A72-specific proof work

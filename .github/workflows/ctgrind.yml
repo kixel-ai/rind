@@ -28,15 +28,18 @@ permissions:
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}',
+    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
+    contains(format(' {0} ', inputs.jobs), ' portable-targets ') && 'portable-targets ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-sde ') && 'x86_64-sde ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-portable ') && 'aarch64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7 ') && 'armv7 ' || '',
+    contains(format(' {0} ', inputs.jobs), ' armv6 ') && 'armv6 ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
+    contains(format(' {0} ', inputs.jobs), ' loongarch64-qemu ') && 'loongarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
     contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}
   cancel-in-progress: true
@@ -52,6 +55,7 @@ jobs:
   select:
     if: inputs.jobs
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       exclude: ${{ steps.select.outputs.exclude }}
@@ -86,6 +90,7 @@ jobs:
         build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').build || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     env:
       RIND_TEST_ARM_CRYPTO_EXT: 1
       RIND_TEST_ARM_SHA3: 0
@@ -141,6 +146,7 @@ jobs:
           - cpu: no-ssse3
             deny: RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0
     runs-on: ubuntu-latest
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,6 +187,7 @@ jobs:
         build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[{"limb":"32","build":"debug"}]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -193,6 +200,46 @@ jobs:
         env:
           RUSTFLAGS: --cfg rind_portable --cfg curve25519_dalek_backend="serial" --cfg rind_limb="${{ matrix.limb }}"
 
+  # The portable backend built for each target that runs nothing else and
+  # valgrind runs, since a compiler can turn a mask select into a branch
+  # where the target has no conditional move: i686 natively, and s390x,
+  # riscv64gc, and 32-bit powerpc, the targets `build.yml`'s `qemu` job
+  # tests, under qemu-user, which runs the target's own valgrind (see
+  # `flake.nix`'s `ctgrind-shell`). Only the unit suite marks secrets in
+  # rind's code; the forced `portable` rows run the adapters'. Release builds
+  # only: what a debug build adds is overflow checks, which branch on any
+  # target, so the forced debug rows find them. Under qemu each test process
+  # starts valgrind in about half a minute, and the vector suites take up to
+  # an hour, so each target's suite runs as four jobs, each a share of its
+  # tests (nextest's `count` partition).
+  portable-targets:
+    name: portable-targets (${{ matrix.shell }}, ${{ matrix.part }}/4)
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'portable-targets')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [i686, s390x, riscv64, powerpc]
+        part: [1, 2, 3, 4]
+        exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['portable-targets'] || fromJSON('[]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # The shell names its target in `RIND_QEMU_TARGET`.
+      - name: ctgrind tests
+        run: |
+          nix develop ".#ctgrind-$SHELL_NAME" --command sh -c \
+            "admin/ctgrind unit --target \"\$RIND_QEMU_TARGET\" --release --partition count:$PART/4"
+        env:
+          SHELL_NAME: ${{ matrix.shell }}
+          PART: ${{ matrix.part }}
+
   # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
   # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
   # instead. One job per test, since RSA-4096's traces alone take about an
@@ -204,9 +251,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [rsa3072, rsa4096, crt_ifma_2048, crt_ifma512_2048, crt_ifma512_nofp16, crt_ifma_3072, crt_ifma512_3072, crt_ifma_4096, crt_ifma512_4096, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, chacha20, expand_mask, x25519, ed25519, edwards25519_msm_avx2, argon2_avx512, keccak4x_vl, keccak8x]
+        test: [rsa3072, rsa4096, crt_ifma_2048, crt_ifma512_2048, crt_ifma512_nofp16, crt_ifma_3072, crt_ifma512_3072, crt_ifma_4096, crt_ifma512_4096, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, chacha20, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -228,6 +276,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -302,7 +351,7 @@ jobs:
           sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf valgrind:armhf
 
       # The dev shell's version, as a checksum-verified prebuilt.
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest@0.9.149
 
@@ -324,6 +373,47 @@ jobs:
           RIND_TEST_ARM_NEON: ${{ matrix.suite == 'no-neon' && '0' || '1' }}
           RIND_TEST_ARM_CRYPTO_EXT: 0
 
+  # ARM before ARMv7 runs the portable backend. Valgrind's ARM port runs the
+  # ARMv7 superset of what this build uses, natively on the arm64 runner as
+  # `armv7` does: under qemu-arm on an x86_64 host it crashes in the dynamic
+  # loader. The ARMv6 soft-float target compiles the same integer code, since
+  # rind uses no floating point (`admin/ct-vartime`), and only the calling
+  # convention differs, which valgrind's armhf build cannot load.
+  armv6:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv6')) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    steps:
+      - name: Check the CPU runs AArch32
+        run: |
+          if ! setarch linux32 true; then
+            echo "::error::this runner's CPU ($(lscpu | sed -n 's/^Model name: *//p' | head -n1)) lacks AArch32, so armhf valgrind cannot run: re-run the job. See UPSTREAM.md, \"Some GitHub arm64 runners lack AArch32\"."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # Nix's armhf loader faults in __tunables_init under memcheck. Keep
+      # the patched Valgrind but link the tests against Ubuntu's glibc.
+      - name: Install the armhf linker and runtime
+        run: |
+          sudo dpkg --add-architecture armhf
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6:armhf libc6-dbg:armhf
+
+      - name: ctgrind tests
+        run: |
+          nix develop .#ctgrind-armv6 --command env \
+            CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABIHF_LINKER=/usr/bin/arm-linux-gnueabihf-gcc \
+            CC_arm_unknown_linux_gnueabihf=/usr/bin/arm-linux-gnueabihf-gcc \
+            CXX_arm_unknown_linux_gnueabihf=/usr/bin/arm-linux-gnueabihf-g++ \
+            admin/ctgrind unit --target arm-unknown-linux-gnueabihf --release
+
   # Valgrind hides armv7's crypto extension, so `admin/ct-qemu` compares
   # qemu-arm traces of its AES, GHASH, SHA-1, and SHA-256 for two secrets
   # instead, as `x86_64-sde` does with SDE.
@@ -331,6 +421,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -352,6 +443,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -361,6 +453,25 @@ jobs:
 
       - name: ct-qemu
         run: nix develop .#ct-qemu-aarch64 --command admin/ct-qemu --target aarch64-unknown-linux-gnu
+
+  # Valgrind has no LoongArch port (UPSTREAM.md, "Valgrind has no LoongArch
+  # port"), so `admin/ct-qemu` traces the portable backend's `ct_qemu` tests
+  # under qemu-loongarch64 instead, as `portable-targets` checks the other
+  # portable targets with valgrind.
+  loongarch64-qemu:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'loongarch64-qemu')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: ct-qemu
+        run: nix develop .#ct-qemu-loongarch64 --command admin/ct-qemu --target loongarch64-unknown-linux-gnu
 
   # BINSEC proves each `ct_binsec` test's region constant time for every
   # secret at once, symbolically, on the code the runner's CPU takes short of
@@ -378,6 +489,7 @@ jobs:
         backend: [x86_64, portable, aarch64]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec || fromJSON('[]') }}
     runs-on: ${{ matrix.backend == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -410,6 +522,7 @@ jobs:
         profile: [lto, opt-z]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').profile || fromJSON('[]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       CARGO_PROFILE_RELEASE_LTO: ${{ matrix.profile == 'lto' && 'thin' || matrix.profile == 'opt-z' && 'fat' || 'false' }}
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.profile == 'opt-z' && 'z' || '3' }}
