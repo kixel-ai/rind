@@ -5977,18 +5977,18 @@ on this translation with their namespace renamed.
   the 32-bit limbs' lemmas and `mont::sub_borrow`'s top-bit borrow, and
   `Rind/Mcu/RsaMont.lean` `limbs`, `join` and `mont_products`. The build
   sets no `rind_lazy_der`, so `PublicKey::from_key` encodes the key's
-  PKCS#1 DER at once; `Rind/X86_64/RsaDispatch.lean`'s `-- mcu:` lines
-  model that, and the loading theorems take the encoder's success,
-  `Pkcs1Encodes`, as a premise. `Rind/Mcu/RsaPanicFree.lean` states their
-  panic freedom. The SHA-256 these proofs run is this build's, so they do
+  PKCS#1 DER at once; the shared `RsaDer.lean` proof establishes that eager
+  encoding fits and succeeds for every loaded key. `Rind/Mcu/RsaPanicFree.lean`
+  states their panic freedom. The SHA-256 these proofs run is this build's, so they do
   not reach wasm32's.
 
 `Rind/Sha2Rounds.lean` holds the round, schedule, and compression lemmas
 these proofs share with the portable backend's. `Rind/Mcu/HashAxioms.lean`
 and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes,
-ChaCha20 and RSA verification use Lean's own. RSA's loading theorems take
-`Pkcs1Encodes`, no outside return fact, so their axioms are pinned without
-a witness. Ed25519 also uses BAIF's `RustAx.subtle`.
+ChaCha20 and RSA verification use Lean's own. The RSA loading and DER
+verification theorems each have a compiled witness, including the eager
+PKCS#1 encoder, so their axioms and entry facts are pinned. Ed25519 also uses
+BAIF's `RustAx.subtle`.
 Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
