@@ -1060,16 +1060,17 @@ class Verified(unittest.TestCase):
 
         self.assertTrue(marked("load-pkcs8", adx))
         self.assertFalse(marked("load-pkcs8", {"bmi2": 1}))
-        for op, since in [
-            ("verify", "871353c8f83b7d64ff0921f83751d12b990396ce"),
-            ("sign", "1d639fb01bbf24b258b454cdd01880e04025115e"),
+        for op, since, needs_bmi2_adx in [
+            ("verify", "871353c8f83b7d64ff0921f83751d12b990396ce", False),
+            ("sign", "1d639fb01bbf24b258b454cdd01880e04025115e", True),
         ]:
             pkcs1, pss = f"pkcs1-sha256-{op}", f"pss-sha256-{op}"
             for row, cpu in [(pkcs1, adx), (pss, adx), (pss, sha), (pss, avx2)]:
                 with self.subTest(row=row, cpu=cpu):
                     self.assertFalse(marked(row, cpu, since + "^"))
                     self.assertTrue(marked(row, cpu, since))
-                    self.assertFalse(marked(row, cpu | {"bmi2": 0}))
+                    self.assertEqual(marked(row, cpu | {"bmi2": 0}), not needs_bmi2_adx)
+                    self.assertEqual(marked(row, cpu | {"adx": 0}), not needs_bmi2_adx)
             self.assertTrue(marked(pss, avx2, os="macOS"))
 
     def test_rsa4096_sign_uses_linux_products_with_either_crt(self):

@@ -5506,6 +5506,12 @@ except `bn_mulx4x_mont`, whose Apple object carries an attribution string
 after the return that the Linux object lacks.
 `MontArgs` bounds all widths below `2^29` words, the most
 `bn_mulx4x_mont` and `bn_sqrx8x_mont` take.
+Because `mont_products` holds with or without BMI2 and ADX, and
+`RsaIfma.public_op_spec` selects VG's IFMA public operation only when its CPU
+check returns a token and otherwise proves the square-and-multiply loop directly
+over `MontProducts`, public RSA verification never calls the still-opaque
+`bn_power5` or `bn_powerx5`, including without ADX and at RSA-3072 and RSA-4096
+widths.
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and a key keeps its encoding in a `WaitOnce`, which
 `Rind/X86_64/RsaDispatch.lean` models for these algorithms and for key

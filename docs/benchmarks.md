@@ -1703,8 +1703,8 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ? | rind | `x25519-ecdh` | x86_64 with avxifma without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-5) |
 | ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-6) |
 | ✓ | rind | `rsa2048-load-spki` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-7) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-8) |
-| ? | rind | `rsa2048-pss-sha256-verify` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-9) |
+| ? | rind | `rsa2048-pkcs1-sha256-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-8) |
+| ? | rind | `rsa2048-pss-sha256-verify` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-9) |
 | ? | rind | `rsa2048-pkcs1-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-10) |
 | ? | rind | `rsa2048-pss-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-11) |
 | ? | rind | `rsa2048-load-spki` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-12) |
