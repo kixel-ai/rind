@@ -397,7 +397,7 @@ macro_rules! double_twice4 {
 // Transliterated from s2n-bignum's arm/curve25519/edwards25519_scalarmulbase_alt.S.
 /// Scalar multiplication for the edwards25519 standard basepoint
 ///
-/// Input scalar[4]; output res[8]
+/// Input `scalar[4]`; output `res[8]`
 ///
 /// Given a scalar n, returns point (X,Y) = n * B where B = (...,4/5) is
 /// the standard basepoint for the edwards25519 (Ed25519) curve.

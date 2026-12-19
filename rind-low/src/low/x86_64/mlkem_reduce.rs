@@ -29,7 +29,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mlkem/mlkem_reduce.S.
 /// Canonical reduction of polynomial coefficients for ML-KEM
 ///
-/// Input a[256] (signed 16-bit words); output a[256] (signed 16-bit words)
+/// Input `a[256]` (signed 16-bit words); output `a[256]` (signed 16-bit words)
 ///
 /// This reduces each element of the 256-element array of 16-bit signed
 /// integers modulo 3329 with the result being 0 <= r < 3329, in-place.

@@ -59,7 +59,7 @@ macro_rules! j {
 // Transliterated from s2n-bignum's x86/generic/bignum_bitsize.S.
 /// Return size of bignum in bits
 ///
-/// Input x[k]; output function return
+/// Input `x[k]`; output function return
 ///
 /// In the case of a zero bignum as input the result is 0
 ///

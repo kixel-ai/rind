@@ -95,7 +95,7 @@ macro_rules! qshort {
 // Transliterated from s2n-bignum's x86/p521/bignum_mod_n521_9.S.
 /// Reduce modulo group order, z := x mod n_521
 ///
-/// Input x[9]; output z[9]
+/// Input `x[9]`; output `z[9]`
 ///
 /// Reduction is modulo the group order of the NIST curve P-521.
 #[inline(never)]

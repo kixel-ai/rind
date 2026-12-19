@@ -38,19 +38,19 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/sha3/sha3_keccak_f1600_alt.S.
 /// Keccak-f1600 permutation for SHA3
 ///
-/// Input a[25], rc[24]; output a[25]
+/// Input `a[25]`, `rc[24]`; output `a[25]`
 ///
 /// Thinking of the input/output array a as a row-major flattening of a
 /// 5x5 matrix of 64-bit words, this performs the Keccak-f1600 permutation,
-/// all 24 rounds with the distinct round constants rc[i] for each one. For
+/// all 24 rounds with the distinct round constants `rc[i]` for each one. For
 /// correct operation, the input pointer rc should point at the standard
 /// round constants as in the specification:
 ///
-///   https://keccak.team/keccak_specs_summary.html#roundConstants
+///   <https://keccak.team/keccak_specs_summary.html#roundConstants>
 ///
 /// This operation is at the core of SHA3 and is fully specified here:
 ///
-///   https://keccak.team/files/Keccak-reference-3.0.pdf
+///   <https://keccak.team/files/Keccak-reference-3.0.pdf>
 #[inline(never)]
 #[target_feature(enable = "sha3")]
 pub unsafe fn sha3_keccak_f1600(a: &mut [u64; 25], rc: &[u64; 24]) {

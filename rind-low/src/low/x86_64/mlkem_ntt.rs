@@ -29,9 +29,9 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mlkem/mlkem_ntt.S.
 /// Forward number-theoretic transform from ML-KEM
 ///
-/// Input a[256], qdata[624] (all signed 16-bit words); output a[256] (signed 16-bit words).
+/// Input `a[256]`, `qdata[624]` (all signed 16-bit words); output `a[256]` (signed 16-bit words).
 ///
-/// The transform is in-place with input and output a[256], with the output
+/// The transform is in-place with input and output `a[256]`, with the output
 /// in bitreversed order. The second parameter is expected to point to a
 /// table of constants whose definitions can be found in the mlkem-native
 /// repo or our "tests/test.c".

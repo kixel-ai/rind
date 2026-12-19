@@ -34,7 +34,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_polyz_unpack_17.S.
 /// Unpacking of 17-bit packed z polynomial coefficients for ML-DSA
 ///
-/// Output r[256] (signed 32-bit words), input b[576] (packed bytes)
+/// Output `r[256]` (signed 32-bit words), input `b[576]` (packed bytes)
 ///
 /// Unpacks polynomial z with 18-bit packed coefficients (GAMMA1 = 2^17),
 /// mapping packed [0, 2^18-1] to signed [-(2^17-1), 2^17] via GAMMA1 - x.

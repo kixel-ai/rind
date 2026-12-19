@@ -41,18 +41,18 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mlkem/mlkem_basemul_k4.S.
 /// Scalar product of 4-element polynomial vectors in NTT domain, with mulcache
 ///
-/// Inputs a[1024], b[1024], bt[512] (signed 16-bit words); output r[256] (signed 16-bit words)
+/// Inputs `a[1024]`, `b[1024]`, `bt[512]` (signed 16-bit words); output `r[256]` (signed 16-bit words)
 ///
 /// The inputs a and b are considered as 4-element vectors of linear
 /// polynomials in the NTT domain (in Montgomery form), and the bt
 /// argument an analogous 4-element vector of mulcaches for the bi:
 ///
-///   a0 = a[0..255], a1 = a[256..511], a2 = a[512..767], a3 = a[768..1023]
-///   b0 = b[0..255], b1 = b[256..511], b2 = b[512..767], b3 = b[768..1023]
-///   bt0 = bt[0..127], bt1 = bt[128..255], bt2 = bt[256..383], bt3 = bt[384..511]
+///   a0 = `a[0..255]`, a1 = `a[256..511]`, a2 = `a[512..767]`, a3 = `a[768..1023]`
+///   b0 = `b[0..255]`, b1 = `b[256..511]`, b2 = `b[512..767]`, b3 = `b[768..1023]`
+///   bt0 = `bt[0..127]`, bt1 = `bt[128..255]`, bt2 = `bt[256..383]`, bt3 = `bt[384..511]`
 ///
 /// Scalar multiplication of those 4-element vectors is performed,
-/// with base multiplication in Fq[X]/(X^2-zeta^i'), with zeta^i'
+/// with base multiplication in `Fq[X]`/(X^2-zeta^i'), with zeta^i'
 /// being a power of zeta = 17, with i bit-reversed as used for NTTs,
 /// making use of the mulcache for optimization.
 ///

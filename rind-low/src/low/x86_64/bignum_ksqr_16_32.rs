@@ -27,7 +27,7 @@ use crate::low::macros::*;
 
 /// Square, z := x^2
 ///
-/// Input x[16]; output z[32]; temporary buffer t[>=24]
+/// Input `x[16]`; output `z[32]`; temporary buffer `t[>=24]`
 ///
 /// In this x86 code the final temporary space argument t is unused, but
 /// it is retained in the prototype above for API consistency with ARM.

@@ -108,7 +108,7 @@ macro_rules! movbig {
 // Transliterated from s2n-bignum's arm/p256/p256_scalarmulbase_alt.S.
 /// Scalar multiplication for precomputed point on NIST curve P-256
 ///
-/// Input scalar[4], blocksize, table[]; output res[8]
+/// Input `scalar[4]`, blocksize, table[]; output `res[8]`
 ///
 /// Given scalar = n and point = P, assumed to be on the NIST elliptic
 /// curve P-256, the input argument "table" is expected to be a table of
@@ -118,7 +118,7 @@ macro_rules! movbig {
 ///
 /// For each i,j with blocksize * i <= 256 and 1 <= j <= B
 /// the multiple 2^{blocksize * i} * j * P is stored at
-/// tab[8 * (B * i + (j - 1))], considered as uint64_t pointers
+/// `tab[8 * (B * i + (j - 1))]`, considered as uint64_t pointers
 /// or tab + 64 * (B * i + (j - 1)) as byte pointers.
 #[inline(never)]
 pub fn p256_scalarmulbase(res: &mut [u64; 8], scalar: &[u64; 4], table: &[[u64; 256]; 43]) {

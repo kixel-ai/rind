@@ -32,16 +32,16 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/sha3/sha3_keccak4_f1600_alt.S.
 /// Keccak-f1600 permutation for SHA3, batch of four independent operations
 ///
-/// Input a[100], rc[24], rho8[4], rho56[4]; output a[100]
+/// Input `a[100]`, `rc[24]`, `rho8[4]`, `rho56[4]`; output `a[100]`
 ///
 /// The input/output argument is in effect four 25-element Keccak arrays
-/// a[0...24], a[25..49], a[50..74] and a[75..99], which could be considered
-/// as type a[25][4].
+/// `a[0...24]`, `a[25..49]`, `a[50..74]` and `a[75..99]`, which could be considered
+/// as type `a[25]`[4].
 ///
 /// Keccak-f1600 permutation operation is at the core of SHA3 and SHAKE
 /// and is fully specified here:
 ///
-///   https://keccak.team/files/Keccak-reference-3.0.pdf
+///   <https://keccak.team/files/Keccak-reference-3.0.pdf>
 #[inline(never)]
 pub fn sha3_keccak4_f1600(
     a: &mut [[u64; 25]; 4],

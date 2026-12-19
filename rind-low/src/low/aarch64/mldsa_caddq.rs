@@ -25,7 +25,7 @@ use crate::low::macros::*;
 /// Conditional addition of q to each coefficient for ML-DSA
 ///
 /// For each coefficient, add Q = 8380417 if the coefficient is negative.
-/// Input/output a[256] (signed 32-bit words), reduced in place.
+/// Input/output `a[256]` (signed 32-bit words), reduced in place.
 #[inline(never)]
 pub fn mldsa_caddq(a: &mut [i32; 256]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

@@ -28,12 +28,12 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mlkem/mlkem_tomont.S.
 /// Conversion of ML-KEM polynomial coefficients to Montgomery form
 ///
-/// Input a[256] (signed 16-bit words); output a[256] (signed 16-bit words)
+/// Input `a[256]` (signed 16-bit words); output `a[256]` (signed 16-bit words)
 ///
 /// This converts each element of the 256-element array of 16-bit signed
 /// integers modulo 3329 into Montgomery form, giving a signed result
-/// satisfying (output[i] == 2^16 * input[i]) (mod 3329), without full
-/// modular reduction but with |output[i]| < 3329 guaranteed.
+/// satisfying (`output[i]` == 2^16 * `input[i]`) (mod 3329), without full
+/// modular reduction but with |`output[i]`| < 3329 guaranteed.
 #[inline(never)]
 pub fn mlkem_tomont(a: &mut crate::low::generic::mlkem::MlkemPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

@@ -114,24 +114,24 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_ZETAS {
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_intt.S.
 /// Inverse number-theoretic transform for ML-DSA
 ///
-/// Input a[256], zetas (all signed 32-bit words); output a[256] (signed 32-bit words)
+/// Input `a[256]`, zetas (all signed 32-bit words); output `a[256]` (signed 32-bit words)
 ///
-/// The transform is in-place with input and output a[256]. Computes the inverse
+/// The transform is in-place with input and output `a[256]`. Computes the inverse
 /// NTT of a polynomial in place, transforming from NTT representation to coefficient
 /// representation. The input polynomial a is a 256-element array of signed 32-bit
 /// integers representing coefficients in NTT domain, with each coefficient bounded
-/// by |a[i]| < Q. The zetas parameter points to precomputed twiddle factors
+/// by |`a[i]`| < Q. The zetas parameter points to precomputed twiddle factors
 /// (roots of unity and their Montgomery inverses) required for the inverse NTT
 /// computation.
 ///
 /// The output polynomial is in coefficient representation (normal order) with
-/// coefficients in Montgomery form, each bounded by |a[i]| < Q.
+/// coefficients in Montgomery form, each bounded by |`a[i]`| < Q.
 /// The inverse NTT includes the division by 256 (the transform size) and maps the
 /// result to Montgomery domain via multiplication by 2^32/256 = 2^24.
 ///
 /// The implementation uses Montgomery arithmetic for efficient modular reduction
 /// modulo Q = 8380417, maintaining constant-time execution for side-channel
-/// resistance. The transform operates in the ring R_Q = Z_Q[x]/(x^256 + 1).
+/// resistance. The transform operates in the ring R_Q = `Z_Q[x]`/(x^256 + 1).
 #[inline(never)]
 pub fn mldsa_intt(
     a: &mut crate::low::generic::mldsa_poly::MldsaPoly,

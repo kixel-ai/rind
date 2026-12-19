@@ -80,9 +80,9 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_ZETAS {
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_ntt.S.
 /// Forward number-theoretic transform for ML-DSA
 ///
-/// Input a[256], zetas (all signed 32-bit words); output a[256] (signed 32-bit words)
+/// Input `a[256]`, zetas (all signed 32-bit words); output `a[256]` (signed 32-bit words)
 ///
-/// The transform is in-place with input and output a[256], with the output
+/// The transform is in-place with input and output `a[256]`, with the output
 /// in bitreversed order. Computes the forward NTT of a polynomial in place,
 /// transforming from coefficient representation to NTT representation. The input
 /// polynomial a is a 256-element array of signed 32-bit integers representing
@@ -95,7 +95,7 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_ZETAS {
 ///
 /// The implementation uses Montgomery arithmetic for efficient modular reduction
 /// modulo Q = 8380417, maintaining constant-time execution for side-channel
-/// resistance. The transform operates in the ring R_Q = Z_Q[x]/(x^256 + 1).
+/// resistance. The transform operates in the ring R_Q = `Z_Q[x]`/(x^256 + 1).
 #[inline(never)]
 pub fn mldsa_ntt(
     a: &mut crate::low::generic::mldsa_poly::MldsaPoly,

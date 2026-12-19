@@ -29,7 +29,7 @@ use crate::low::macros::*;
 
 /// Square, z := x^2
 ///
-/// Input x[32]; output z[64]; temporary buffer t[>=72]
+/// Input `x[32]`; output `z[64]`; temporary buffer `t[>=72]`
 ///
 /// This is a Karatsuba-style function squaring half-sized results
 /// and using temporary buffer t for intermediate results. The size of 72

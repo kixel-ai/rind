@@ -54,7 +54,7 @@ macro_rules! a {
 // Transliterated from s2n-bignum's arm/generic/bignum_ctz.S.
 /// Count trailing zero bits
 ///
-/// Input x[k]; output function return
+/// Input `x[k]`; output function return
 ///
 ///
 /// In the case of a zero bignum as input the result is 64 * k

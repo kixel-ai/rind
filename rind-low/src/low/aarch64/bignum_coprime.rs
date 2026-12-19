@@ -201,7 +201,7 @@ macro_rules! tt {
 
 /// Test bignums for coprimality, gcd(x,y) = 1
 ///
-/// Inputs x[m], y[n]; output function return; temporary buffer t[>=2*max(m,n)]
+/// Inputs `x[m]`, `y[n]`; output function return; temporary buffer `t[>=2*max(m,n)]`
 ///
 /// Test for whether two bignums are coprime (no common factor besides 1).
 /// This is equivalent to testing if their gcd is 1, but a bit faster than

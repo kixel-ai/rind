@@ -48,17 +48,17 @@ use crate::low::macros::*;
 /// SHAKE256 output bytes. Each input byte contributes two 4-bit nibbles; a
 /// nibble is accepted iff its value is < 15 (rejection sampling for uniform
 /// distribution on {0, ..., 14}), and the accepted value n is mapped to
-/// (2 - n mod 5) stored as int32. Uses a 256-entry lookup table (table[i] is
+/// (2 - n mod 5) stored as int32. Uses a 256-entry lookup table (`table[i]` is
 /// a 16-byte TBL index permutation for the 8-bit acceptance mask i) to
 /// compact accepted nibbles via NEON TBL/TBL2.
 ///
 /// Inputs:
-/// r[256]    (int32_t, output)  — sampled coefficients; at most `outlen`
+/// `r[256]`    (int32_t, output)  — sampled coefficients; at most `outlen`
 /// written
 /// buf       (const uint8_t*)   — SHAKE256 output, buflen bytes
 /// buflen    (unsigned)         — number of bytes in buf (must be 8-divisible,
 /// \>= 8)
-///   table[4096] (const uint8_t*) — 256 × 16-byte TBL permutation table
+///   `table[4096]` (const uint8_t*) — 256 × 16-byte TBL permutation table
 ///
 /// Output:
 /// return value (uint64_t)       — number of coefficients written (<= 256)

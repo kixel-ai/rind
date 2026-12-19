@@ -39,7 +39,7 @@ macro_rules! a {
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_nttunpack.S.
 /// NTT unpack for ML-DSA
 ///
-/// Input a[256] (signed 32-bit words); output a[256] (signed 32-bit words)
+/// Input `a[256]` (signed 32-bit words); output `a[256]` (signed 32-bit words)
 ///
 /// This function performs the unpacking transformation on NTT-domain polynomial
 /// coefficients, converting from a packed representation to a standard layout.
@@ -49,7 +49,7 @@ macro_rules! a {
 /// This implementation is derived from the public domain AVX2 Dilithium
 /// implementation from CRYSTALS-Dilithium optimized AVX2 implementation by
 /// Bai, Ducas, Kiltz, Lepoint, Lyubashevsky, Schwabe, Seiler, Stehlé
-/// (https://github.com/pq-crystals/dilithium/tree/master/avx2)
+/// (<https://github.com/pq-crystals/dilithium/tree/master/avx2>)
 #[inline(never)]
 pub fn mldsa_nttunpack(a: &mut crate::low::generic::mldsa_poly::MldsaPoly) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

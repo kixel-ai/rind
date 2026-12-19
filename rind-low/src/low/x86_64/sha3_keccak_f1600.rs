@@ -32,12 +32,12 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/sha3/sha3_keccak_f1600.S.
 /// Keccak-f1600 permutation for SHA3
 ///
-/// Input a[25], rc[24]; output a[25]
+/// Input `a[25]`, `rc[24]`; output `a[25]`
 ///
 /// Keccak-f1600 permutation operation is at the core of SHA3 and SHAKE
 /// and is fully specified here:
 ///
-///   https://keccak.team/files/Keccak-reference-3.0.pdf
+///   <https://keccak.team/files/Keccak-reference-3.0.pdf>
 #[inline(never)]
 pub fn sha3_keccak_f1600(a: &mut [u64; 25], rc: &[u64; 24]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

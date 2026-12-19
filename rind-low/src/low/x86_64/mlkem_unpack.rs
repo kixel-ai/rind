@@ -26,7 +26,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mlkem/mlkem_unpack.S.
 /// Reorder ML-KEM polynomial coefficients for x86 implementation
 ///
-/// Input a[256] (signed 16-bit words); output a[256] (signed 16-bit words)
+/// Input `a[256]` (signed 16-bit words); output `a[256]` (signed 16-bit words)
 ///
 /// This accepts an array of 256 16-bit numbers and reorders them.
 #[inline(never)]

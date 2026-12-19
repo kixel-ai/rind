@@ -73,7 +73,7 @@ macro_rules! a {
 
 /// Optionally subtract, z := x - y (if p nonzero) or z := x (if p zero)
 ///
-/// Inputs x[k], p, y[k]; outputs function return (carry-out) and z[k]
+/// Inputs `x[k]`, p, `y[k]`; outputs function return (carry-out) and `z[k]`
 ///
 /// It is assumed that all numbers x, y and z have the same size k digits.
 /// Returns carry-out as per usual subtraction, always 0 if p was zero.

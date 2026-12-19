@@ -34,7 +34,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_chknorm.S.
 /// Infinity-norm bound check on polynomial coefficients for ML-DSA
 ///
-/// Input a[256] (signed 32-bit words), scalar bound
+/// Input `a[256]` (signed 32-bit words), scalar bound
 ///
 /// Checks the infinity norm of the polynomial against the given bound.
 /// Returns 0 if every |coefficient| is strictly smaller than the bound;

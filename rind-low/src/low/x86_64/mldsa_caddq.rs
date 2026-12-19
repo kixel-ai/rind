@@ -29,7 +29,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_caddq.S.
 /// Conditional addition of Q to polynomial coefficients for ML-DSA
 ///
-/// Input/output a[256] (signed 32-bit words)
+/// Input/output `a[256]` (signed 32-bit words)
 ///
 /// For each coefficient x in (-Q, Q), computes x rem Q in [0, Q).
 /// If x < 0, adds Q = 8380417; otherwise leaves x unchanged.

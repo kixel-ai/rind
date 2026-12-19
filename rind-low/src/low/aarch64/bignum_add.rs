@@ -73,7 +73,7 @@ macro_rules! d {
 // Transliterated from s2n-bignum's arm/generic/bignum_add.S.
 /// Add, z := x + y
 ///
-/// Inputs x[m], y[n]; outputs function return (carry-out) and z[p]
+/// Inputs `x[m]`, `y[n]`; outputs function return (carry-out) and `z[p]`
 ///
 /// Does the z := x + y operation, truncating modulo p words in general and
 /// returning a top carry (0 or 1) in the p'th place, only adding the input

@@ -40,11 +40,11 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mldsa/mldsa_pointwise_acc_l7.S.
 /// Pointwise multiplication and accumulation of polynomials in ML-DSA NTT
 ///
-/// Inputs a[1792], b[1792] (signed 32-bit words); output r[256] (signed 32-bit words)
+/// Inputs `a[1792]`, `b[1792]` (signed 32-bit words); output `r[256]` (signed 32-bit words)
 ///
 /// Performs pointwise multiply-accumulate of 7 polynomial pairs in NTT domain
 /// using Montgomery arithmetic:
-///   r[i] = montgomery_reduce(sum_{k=0}^{6} a[i + 256*k] * b[i + 256*k])
+///   `r[i]` = montgomery_reduce(sum_{k=0}^{6} `a[i + 256*k]` * `b[i + 256*k]`)
 /// for i = 0..255
 ///
 /// The Montgomery reduction is performed with:
@@ -53,8 +53,8 @@ use crate::low::macros::*;
 ///   R = 2^32 (Montgomery parameter)
 ///
 /// Input bounds (per coefficient, absolute value):
-///   |a[i]| < Q
-///   |b[i]| < 9*Q
+///   |`a[i]`| < Q
+///   |`b[i]`| < 9*Q
 /// Output coefficients are bounded by Q in absolute value.
 #[inline(never)]
 pub fn mldsa_pointwise_acc_l7(

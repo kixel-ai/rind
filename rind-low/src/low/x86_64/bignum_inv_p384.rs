@@ -1068,7 +1068,7 @@ macro_rules! divstep59 {
 // Transliterated from s2n-bignum's x86/p384/bignum_inv_p384.S.
 /// Modular inverse modulo p_384 = 2^384 - 2^128 - 2^96 + 2^32 - 1
 ///
-/// Input x[6]; output z[6]
+/// Input `x[6]`; output `z[6]`
 ///
 /// If the 6-digit input x is coprime to p_384, i.e. is not divisible
 /// by it, returns z < p_384 such that x * z == 1 (mod p_384). Note that

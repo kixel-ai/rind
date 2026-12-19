@@ -36,13 +36,13 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mlkem/mlkem_mulcache_compute.S.
 /// Precompute the mulcache data for a polynomial in the NTT domain
 ///
-/// Inputs a[256], z[128] and t[128] (signed 16-bit words); output x[128] (signed 16-bit words)
+/// Inputs `a[256]`, `z[128]` and `t[128]` (signed 16-bit words); output `x[128]` (signed 16-bit words)
 ///
 /// The input array a is assumed to represent 128 linear polynomials
-/// in the NTT domain, p_i = a[2i] + a[2i+1] * X where each p_i is in
-/// Fq[X]/(X^2-zeta^i'), with zeta^i' being a power of zeta = 17, with i
+/// in the NTT domain, p_i = `a[2i]` + `a[2i+1]` * X where each p_i is in
+/// `Fq[X]`/(X^2-zeta^i'), with zeta^i' being a power of zeta = 17, with i
 /// bit-reversed as used for NTTs. For each such polynomial, the mulcache
-/// value is a[2i+1] * zeta^i' (modulo 3329 as usual), a value useful to
+/// value is `a[2i+1]` * zeta^i' (modulo 3329 as usual), a value useful to
 /// perform base multiplication of polynomials efficiently. The two other
 /// table arguments z = zetas and t = twisted zetas are expected to point
 /// to tables of zeta-related constants whose definitions can be found in

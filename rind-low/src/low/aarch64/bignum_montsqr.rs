@@ -142,7 +142,7 @@ macro_rules! e8 {
 
 /// Montgomery square, z := (x^2 / 2^{64k}) mod m
 ///
-/// Inputs x[k], m[k]; output z[k]
+/// Inputs `x[k]`, `m[k]`; output `z[k]`
 ///
 /// Does z := (x^2 / 2^{64k}) mod m, assuming x^2 <= 2^{64k} * m, which is
 /// guaranteed in particular if x < m initially (the "intended" case).

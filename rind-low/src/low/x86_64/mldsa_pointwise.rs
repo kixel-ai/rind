@@ -75,7 +75,7 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_8XQ {
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_pointwise.S.
 /// Pointwise multiplication of polynomials in NTT domain for ML-DSA
 ///
-/// Inputs c[256], a[256], b[256], qdata (all signed 32-bit words); output c[256]
+/// Inputs `c[256]`, `a[256]`, `b[256]`, qdata (all signed 32-bit words); output `c[256]`
 ///
 /// Performs pointwise multiplication of two polynomials in NTT domain with
 /// Montgomery reduction. Given two polynomials a and b in NTT representation

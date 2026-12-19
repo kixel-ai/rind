@@ -10,6 +10,12 @@ from io import StringIO
 from parse import Type, is_comment, register_from_token, tokenise
 
 
+def rustdoc_comment(line):
+    """In assembly comments x[k] is a buffer, not a Markdown link."""
+    line = re.sub(r"(?<!`)(\b\w+\[[^\]]+\])(?!`)", r"`\1`", line)
+    return re.sub(r"(?<![<`])(https?://[^\s)>`]+)", r"<\1>", line)
+
+
 @contextlib.contextmanager
 def generated(path):
     """Opens a file that replaces `path` only once the block completes, so
@@ -957,7 +963,7 @@ use crate::low::macros::*;
                 # `admin/prove bytes` reads it to find the routine's proof.
                 print("// Transliterated from s2n-bignum's %s." % self.source, file=self.output)
                 for c in comment:
-                    print("/// " + c, file=self.output)
+                    print("/// " + rustdoc_comment(c), file=self.output)
 
                 # LLVM costs inline assembly as free, so it would copy a
                 # routine of thousands of instructions into every caller.
@@ -989,7 +995,7 @@ use crate::low::macros::*;
         _, params = parse_rust_decl(rust_decl)
         args = parse_rust_decl_names(rust_decl)
         for c in comment:
-            print("/// " + c, file=self.output)
+            print("/// " + rustdoc_comment(c), file=self.output)
         # A precondition that adds or multiplies slice lengths.
         if any(re.search(r" [-+*] ", a) for a in assertions):
             print(

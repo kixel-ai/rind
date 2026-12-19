@@ -56,7 +56,7 @@ macro_rules! d {
 // Transliterated from s2n-bignum's x86/generic/bignum_eq.S.
 /// Test bignums for equality, x = y
 ///
-/// Inputs x[m], y[n]; output function return
+/// Inputs `x[m]`, `y[n]`; output function return
 #[inline(never)]
 pub fn bignum_eq(x: &[u64], y: &[u64]) -> bool {
     let ret: u64;

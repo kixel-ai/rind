@@ -37,7 +37,7 @@ use crate::low::macros::*;
 
 /// Uniform rejection sampling for ML-DSA
 ///
-/// Inputs *buf (unsigned bytes), buflen, table (unsigned bytes); output r[256] (signed 32-bit words), return
+/// Inputs *buf (unsigned bytes), buflen, table (unsigned bytes); output `r[256]` (signed 32-bit words), return
 ///
 /// Interprets the input buffer as packed 24-bit numbers with a length of
 /// buflen bytes, assumed to be a multiple of 24. Masks each to 23 bits and

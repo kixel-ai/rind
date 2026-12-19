@@ -1039,7 +1039,7 @@ macro_rules! divstep59 {
 // Transliterated from s2n-bignum's x86/p256/bignum_inv_p256.S.
 /// Modular inverse modulo p_256 = 2^256 - 2^224 + 2^192 + 2^96 - 1
 ///
-/// Input x[4]; output z[4]
+/// Input `x[4]`; output `z[4]`
 ///
 /// If the 4-digit input x is coprime to p_256, i.e. is not divisible
 /// by it, returns z < p_256 such that x * z == 1 (mod p_256). Note that

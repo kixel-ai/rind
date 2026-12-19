@@ -30,7 +30,7 @@ pub struct Tails {
 /// Writes to each of `outputs` the candidates below Q of the first three
 /// blocks of SHAKE128 on the first 34 bytes of its input, up to 256, or does
 /// nothing and returns `None` where the CPU lacks what
-/// [`HaveAvx512ForMlKem`] checks: AVX-512 F, BW, VL, VBMI, and VBMI2, with
+/// `HaveAvx512ForMlKem` checks: AVX-512 F, BW, VL, VBMI, and VBMI2, with
 /// AVX2's kernels. Each input's byte 34 is SHAKE128's padding byte and the
 /// rest zero.
 pub fn mlkem_sample_poly_ntt_8x(

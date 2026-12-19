@@ -139,7 +139,7 @@ macro_rules! e8 {
 
 /// Montgomery reduce, z := (x' / 2^{64p}) MOD m
 ///
-/// Inputs x[n], m[k], p; output z[k]
+/// Inputs `x[n]`, `m[k]`, p; output `z[k]`
 ///
 /// Does a := (x' / 2^{64p}) mod m where x' = x if n <= p + k and in general
 /// is the lowest (p+k) digits of x, assuming x' <= 2^{64p} * m. That is,

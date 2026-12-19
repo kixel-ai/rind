@@ -99,7 +99,7 @@ macro_rules! selectblock_y {
 // Transliterated from s2n-bignum's x86/p384/p384_montjscalarmul.S.
 /// Montgomery-Jacobian form scalar multiplication for P-384
 ///
-/// Input scalar[6], point[18]; output res[18]
+/// Input `scalar[6]`, `point[18]`; output `res[18]`
 ///
 /// This function is a variant of its affine point version p384_scalarmul.
 /// Here, input and output points are assumed to be in Jacobian form with

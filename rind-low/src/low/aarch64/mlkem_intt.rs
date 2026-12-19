@@ -33,9 +33,9 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mlkem/mlkem_intt.S.
 /// Inverse number-theoretic transform from ML-KEM
 ///
-/// Input a[256], z_01234[80], z_56[384] (all signed 16-bit words); output a[256] (signed 16-bit words).
+/// Input `a[256]`, `z_01234[80]`, `z_56[384]` (all signed 16-bit words); output `a[256]` (signed 16-bit words).
 ///
-/// The transform is in-place with input and output a[256], with the input in
+/// The transform is in-place with input and output `a[256]`, with the input in
 /// bitreversed order and the output mapped into the Montgomery domain via
 /// x |-> (2^16 * x) mod 3329. The two other parameters are expected to point to
 /// tables of constants whose definitions can be found in the mlkem-native

@@ -485,7 +485,7 @@ macro_rules! load_k25519 {
 // Transliterated from s2n-bignum's x86/curve25519/edwards25519_epadd_alt.S.
 /// Extended projective addition for edwards25519
 ///
-/// Inputs p1[16], p2[16]; output p3[16]
+/// Inputs `p1[16]`, `p2[16]`; output `p3[16]`
 ///
 /// The output p3 and both inputs p1 and p2 are points (x,y) on
 /// edwards25519 represented in extended projective quadruples (X,Y,Z,T)

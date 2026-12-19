@@ -87,7 +87,7 @@ macro_rules! movbig {
 // Transliterated from s2n-bignum's arm/p256/p256_scalarmul_alt.S.
 /// Scalar multiplication for P-256
 ///
-/// Input scalar[4], point[8]; output res[8]
+/// Input `scalar[4]`, `point[8]`; output `res[8]`
 ///
 /// Given scalar = n and point = P, assumed to be on the NIST elliptic
 /// curve P-256, returns the point (X,Y) = n * P. The input and output

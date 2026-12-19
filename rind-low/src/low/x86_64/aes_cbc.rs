@@ -14,7 +14,7 @@ pub fn encrypt(key: &AesKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
 }
 
 /// Decrypts whole blocks in place in CBC mode, the first chained from `iv`:
-/// with an AES-NI key, from [`VAES_MIN_BLOCKS`] on VAES where the CPU has it,
+/// with an AES-NI key, from `VAES_MIN_BLOCKS` on VAES where the CPU has it,
 /// otherwise with aws-lc's AES-NI routine.
 pub fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     match key {

@@ -147,7 +147,7 @@ macro_rules! e8 {
 
 /// Montgomery multiply, z := (x * y / 2^{64k}) mod m
 ///
-/// Inputs x[k], y[k], m[k]; output z[k]
+/// Inputs `x[k]`, `y[k]`, `m[k]`; output `z[k]`
 ///
 /// Does z := (x * y / 2^{64k}) mod m, assuming x * y <= 2^{64k} * m, which is
 /// guaranteed in particular if x < m, y < m initially (the "intended" case).

@@ -43,7 +43,7 @@ use crate::low::macros::*;
 ///
 /// Extracts 4-bit nibbles from the input byte buffer, accepts those < 9, and
 /// maps an accepted nibble n to the coefficient 4 - n, producing values in
-/// [-4, 4]. Fills the output array r[256] with the accepted coefficients in
+/// [-4, 4]. Fills the output array `r[256]` with the accepted coefficients in
 /// order of appearance, returning the total number written (max 256).
 ///
 /// The input buffer buf is a fixed MLD_AVX2_REJ_UNIFORM_ETA4_BUFLEN = 272

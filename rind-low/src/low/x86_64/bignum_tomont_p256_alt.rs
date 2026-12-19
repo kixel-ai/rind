@@ -74,7 +74,7 @@ macro_rules! mulpade {
 // Transliterated from s2n-bignum's x86/p256/bignum_tomont_p256_alt.S.
 /// Convert to Montgomery form z := (2^256 * x) mod p_256
 ///
-/// Input x[4]; output z[4]
+/// Input `x[4]`; output `z[4]`
 #[inline(never)]
 pub fn bignum_tomont_p256_alt(z: &mut [u64; 4], x: &[u64; 4]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

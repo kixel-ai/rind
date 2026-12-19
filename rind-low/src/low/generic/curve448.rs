@@ -1009,7 +1009,7 @@ fn basepoint_mul_twisted(s_div_4: &[u8; 56]) -> (Field, Field, Field) {
     twisted_to_untwisted(&acc.x, &acc.y, &acc.z)
 }
 
-/// Untwisted projective [scalar]B for a full-width X448 scalar.
+/// Untwisted projective `[scalar]B` for a full-width X448 scalar.
 /// The dual isogeny in the comb multiplies by four, so divide modulo L first.
 pub fn x448_base_mul(scalar: &[u8; 56]) -> (Field, Field, Field) {
     let reduced = scalar_reduce_u448(scalar);

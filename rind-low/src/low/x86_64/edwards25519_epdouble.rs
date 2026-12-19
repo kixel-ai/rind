@@ -353,7 +353,7 @@ macro_rules! double_twice4 {
 // Transliterated from s2n-bignum's x86/curve25519/edwards25519_epdouble.S.
 /// Extended projective doubling for edwards25519
 ///
-/// Input p1[12]; output p3[16]
+/// Input `p1[12]`; output `p3[16]`
 ///
 /// If p1 is a point on edwards25519, returns its double p3 = 2 * p1.
 /// The output p3 is in extended projective coordinates, representing

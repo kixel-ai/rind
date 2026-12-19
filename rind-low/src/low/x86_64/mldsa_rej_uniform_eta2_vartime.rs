@@ -45,7 +45,7 @@ use crate::low::macros::*;
 /// Extracts 4-bit nibbles from the input byte buffer, accepts those < 15, and
 /// maps an accepted nibble n to the coefficient 2 - (n mod 5) via a centered
 /// modulo-5 reduction, producing values in [-2, 2]. Fills the output array
-/// r[256] with the accepted coefficients in order of appearance, returning the
+/// `r[256]` with the accepted coefficients in order of appearance, returning the
 /// total number written (max 256).
 ///
 /// The input buffer buf is a fixed MLD_AVX2_REJ_UNIFORM_ETA2_BUFLEN = 136

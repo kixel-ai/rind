@@ -147,7 +147,7 @@ macro_rules! h {
 // Transliterated from s2n-bignum's arm/curve25519/bignum_mul_p25519_alt.S.
 /// Multiply modulo p_25519, z := (x * y) mod p_25519
 ///
-/// Inputs x[4], y[4]; output z[4]
+/// Inputs `x[4]`, `y[4]`; output `z[4]`
 #[inline(never)]
 pub fn bignum_mul_p25519(z: &mut [u64; 4], x: &[u64; 4], y: &[u64; 4]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

@@ -82,7 +82,7 @@ macro_rules! selectblock {
 // Transliterated from s2n-bignum's x86/p521/p521_jscalarmul_alt.S.
 /// Jacobian form scalar multiplication for P-521
 ///
-/// Input scalar[9], point[27]; output res[27]
+/// Input `scalar[9]`, `point[27]`; output `res[27]`
 ///
 /// This function is a variant of its affine point version p521_scalarmul.
 /// Here, input and output points are assumed to be in Jacobian form with

@@ -119,7 +119,7 @@ macro_rules! movbig {
 // Transliterated from s2n-bignum's arm/curve25519/bignum_mod_n25519.S.
 /// Reduce modulo basepoint order, z := x mod n_25519
 ///
-/// Input x[k]; output z[4]
+/// Input `x[k]`; output `z[4]`
 ///
 /// Reduction is modulo the order of the curve25519/edwards25519 basepoint,
 /// which is n_25519 = 2^252 + 27742317777372353535851937790883648493

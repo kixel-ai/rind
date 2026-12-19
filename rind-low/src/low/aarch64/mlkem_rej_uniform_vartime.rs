@@ -40,7 +40,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mlkem/mlkem_rej_uniform_VARIABLE_TIME.S.
 /// Uniform rejection sampling for ML-KEM
 ///
-/// Inputs *buf (unsigned bytes), buflen, table (unsigned bytes); output r[256] (signed 16-bit words), return
+/// Inputs *buf (unsigned bytes), buflen, table (unsigned bytes); output `r[256]` (signed 16-bit words), return
 ///
 /// Interprets the input buffer as packed 12-bit numbers with a length of
 /// buflen bytes, assumed to be a multiple of 24. Fills the output array
@@ -49,7 +49,7 @@ use crate::low::macros::*;
 /// maximum of 256. The table argument is a specific precomputed table of
 /// constants that is defined in this file (see also our test code):
 ///
-///   https://github.com/pq-code-package/mlkem-native/blob/main/mlkem/native/aarch64/src/rej_uniform_table.c
+///   <https://github.com/pq-code-package/mlkem-native/blob/main/mlkem/native/aarch64/src/rej_uniform_table.c>
 ///
 /// Unique (at the moment) among s2n-bignum functions this is *not* a
 /// constant-time function. The time taken depends not only on the

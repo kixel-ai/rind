@@ -25,7 +25,7 @@ use crate::low::macros::*;
 /// Unpack the packed z polynomial for ML-DSA (GAMMA1 = 2^17, parameter set 44)
 ///
 /// Reads 18-bit packed coefficients from the byte buffer b and produces
-/// r[256] = GAMMA1 - coeff (signed 32-bit words), using the shuffle table t.
+/// `r[256]` = GAMMA1 - coeff (signed 32-bit words), using the shuffle table t.
 #[inline(never)]
 pub fn mldsa_polyz_unpack_17(r: &mut [i32; 256], b: &[u8; 576], t: &[u8; 64]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

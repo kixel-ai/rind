@@ -39,7 +39,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_rej_uniform_VARIABLE_TIME.S.
 /// Uniform rejection sampling for ML-DSA
 ///
-/// Input buf[840] (uint8_t); output r[256] (int32_t); table[2048] (uint64_t)
+/// Input `buf[840]` (uint8_t); output `r[256]` (int32_t); `table[2048]` (uint64_t)
 /// Returns: number of valid coefficients in r (at most 256)
 ///
 /// This function implements the rejection-sampling loop for ML-DSA, extracting
@@ -52,7 +52,7 @@ use crate::low::macros::*;
 /// This implementation is derived from the public domain AVX2 Dilithium
 /// implementation from CRYSTALS-Dilithium optimized AVX2 implementation by
 /// Bai, Ducas, Kiltz, Lepoint, Lyubashevsky, Schwabe, Seiler, Stehlé
-/// (https://github.com/pq-crystals/dilithium/tree/master/avx2)
+/// (<https://github.com/pq-crystals/dilithium/tree/master/avx2>)
 #[inline(never)]
 pub fn mldsa_rej_uniform_vartime(
     r: &mut crate::low::generic::mldsa_poly::MldsaPoly,

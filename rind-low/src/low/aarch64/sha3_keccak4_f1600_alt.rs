@@ -43,24 +43,24 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/sha3/sha3_keccak4_f1600_alt.S.
 /// Keccak-f1600 permutation for SHA3, batch of four independent operations
 ///
-/// Input a[100], rc[24]; output a[100]
+/// Input `a[100]`, `rc[24]`; output `a[100]`
 ///
 ///
 /// The input/output argument is in effect four 25-element Keccak arrays
-/// a[0...24], a[25..49], a[50..74] and a[75..99], which could be considered
-/// as type a[25][4].
+/// `a[0...24]`, `a[25..49]`, `a[50..74]` and `a[75..99]`, which could be considered
+/// as type `a[25]`[4].
 ///
 /// Thinking of each such input/output array as a row-major flattening of a
 /// 5x5 matrix of 64-bit words, this performs the Keccak-f1600 permutation,
-/// all 24 rounds with the distinct round constants rc[i] for each one. For
+/// all 24 rounds with the distinct round constants `rc[i]` for each one. For
 /// correct operation, the input pointer rc should point at the standard
 /// round constants as in the specification:
 ///
-///   https://keccak.team/keccak_specs_summary.html#roundConstants
+///   <https://keccak.team/keccak_specs_summary.html#roundConstants>
 ///
 /// This operation is at the core of SHA3 and is fully specified here:
 ///
-///   https://keccak.team/files/Keccak-reference-3.0.pdf
+///   <https://keccak.team/files/Keccak-reference-3.0.pdf>
 #[inline(never)]
 pub fn sha3_keccak4_f1600(a: &mut [[u64; 25]; 4], rc: &[u64; 24]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

@@ -50,7 +50,7 @@ macro_rules! mulpadd {
 // Transliterated from s2n-bignum's x86/p256/bignum_demont_p256.S.
 /// Convert from Montgomery form z := (x / 2^256) mod p_256, assuming x reduced
 ///
-/// Input x[4]; output z[4]
+/// Input `x[4]`; output `z[4]`
 ///
 /// This assumes the input is < p_256 for correctness. If this is not the case,
 /// use the variant "bignum_deamont_p256" instead.

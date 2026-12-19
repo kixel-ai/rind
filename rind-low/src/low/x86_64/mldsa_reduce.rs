@@ -39,7 +39,7 @@ macro_rules! a {
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_reduce.S.
 /// Canonical reduction of polynomial coefficients for ML-DSA
 ///
-/// Input a[256] (signed 32-bit words); output a[256] (signed 32-bit words)
+/// Input `a[256]` (signed 32-bit words); output `a[256]` (signed 32-bit words)
 ///
 /// This reduces each element of the 256-element array of 32-bit signed
 /// integers modulo 8380417 with the result being centered around zero,

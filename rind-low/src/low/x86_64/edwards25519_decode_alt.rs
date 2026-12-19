@@ -86,7 +86,7 @@ macro_rules! Q8 { () => { Q!("(25 * " N!() ")") } }
 // Transliterated from s2n-bignum's x86/curve25519/edwards25519_decode_alt.S.
 /// Decode compressed 256-bit form of edwards25519 point
 ///
-/// Input c[32] (bytes); output function return and z[8]
+/// Input `c[32]` (bytes); output function return and `z[8]`
 ///
 /// This interprets the input byte string as a little-endian number
 /// representing a point (x,y) on the edwards25519 curve, encoded as

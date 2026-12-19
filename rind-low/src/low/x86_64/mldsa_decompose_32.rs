@@ -35,8 +35,8 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_decompose_32.S.
 /// Coefficient decomposition for ML-DSA (GAMMA2 = (Q-1)/32, ML-DSA-65/87)
 ///
-/// Input a0[256] (signed 32-bit words in standard representation, 0 <= c < Q);
-/// outputs high part a1[256] and low part a0[256] (in place).
+/// Input `a0[256]` (signed 32-bit words in standard representation, 0 <= c < Q);
+/// outputs high part `a1[256]` and low part `a0[256]` (in place).
 ///
 /// For each coefficient c of the input polynomial, computes high and low bits
 /// c1, c0 such that c = c1*ALPHA + c0 with -ALPHA/2 < c0 <= ALPHA/2, except if

@@ -27,10 +27,10 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mlkem/mlkem_frombytes.S.
 /// Unpack ML-KEM polynomial coefficients as 12-bit numbers
 ///
-/// Input a[384] (bytes); output r[256] (signed 16-bit words)
+/// Input `a[384]` (bytes); output `r[256]` (signed 16-bit words)
 ///
 /// This accepts an array of 384 bytes and unpacks them into 256 16-bit numbers
-/// in the range 0 <= a[i] < 2^12 (typically they will be < 3329, the ML-KEM prime).
+/// in the range 0 <= `a[i]` < 2^12 (typically they will be < 3329, the ML-KEM prime).
 #[inline(never)]
 pub fn mlkem_frombytes(r: &mut crate::low::generic::mlkem::MlkemPoly, a: &[u8; 384]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

@@ -79,7 +79,7 @@ macro_rules! i {
 
 /// Negated modular inverse, z := (-1/x) mod 2^{64k}
 ///
-/// Input x[k]; output z[k]
+/// Input `x[k]`; output `z[k]`
 ///
 /// Assuming x is odd (otherwise nothing makes sense) the result satisfies
 ///

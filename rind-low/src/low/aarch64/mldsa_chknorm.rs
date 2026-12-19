@@ -25,7 +25,7 @@ use crate::low::macros::*;
 /// Infinity-norm check of polynomial coefficients for ML-DSA
 ///
 /// Returns 1 if any coefficient has absolute value >= bound, 0 otherwise.
-/// Input a[256] (signed 32-bit words), bound (unsigned 32-bit).
+/// Input `a[256]` (signed 32-bit words), bound (unsigned 32-bit).
 #[inline(never)]
 pub fn mldsa_chknorm(a: &[i32; 256], bound: u64) -> u64 {
     let ret: u64;

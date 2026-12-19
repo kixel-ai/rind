@@ -30,7 +30,7 @@ use crate::low::macros::*;
 
 /// Multiply z := x * y
 ///
-/// Inputs x[32], y[32]; output z[64]; temporary buffer t[>=96]
+/// Inputs `x[32]`, `y[32]`; output `z[64]`; temporary buffer `t[>=96]`
 ///
 /// This is a Karatsuba-style function multiplying half-sized results
 /// internally and using temporary buffer t for intermediate results. The size

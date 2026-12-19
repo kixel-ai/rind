@@ -128,8 +128,8 @@ use crate::low::macros::*;
 /// AES-128-GCM bulk decryption, 8 blocks at a time: counter-mode decryption of
 /// whole blocks with the GHASH tag update
 ///
-/// Inputs in[len_bits/8], len_bits, tag[2], ivec[16], key[176], htable[24];
-/// outputs out[len_bits/8], tag[2], ivec[16], returns bytes processed
+/// Inputs `in[len_bits/8]`, len_bits, `tag[2]`, `ivec[16]`, `key[176]`, `htable[24]`;
+/// outputs `out[len_bits/8]`, `tag[2]`, `ivec[16]`, returns bytes processed
 ///
 /// Processes the input "in" of "len_bits" bits under AES-128 in GCM mode: each
 /// 16-byte block is decrypted in counter mode using the counter block "ivec"

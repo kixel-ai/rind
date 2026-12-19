@@ -37,8 +37,8 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mldsa/mldsa_poly_use_hint_32.S.
 /// Use hint to correct high bits of decomposition (parameter sets 65/87)
 ///
-/// Inputs a[256] (unsigned 32-bit, in [0,Q)), h[256] (hint bits, 0 or 1)
-/// Output b[256] (unsigned 32-bit, in [0,16))
+/// Inputs `a[256]` (unsigned 32-bit, in [0,Q)), `h[256]` (hint bits, 0 or 1)
+/// Output `b[256]` (unsigned 32-bit, in [0,16))
 ///
 /// Implements mld_use_hint for ML-DSA parameter sets 65/87:
 ///   GAMMA2 = (Q-1)/32 = 261888

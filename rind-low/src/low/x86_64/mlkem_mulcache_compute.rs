@@ -37,15 +37,15 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mlkem/mlkem_mulcache_compute.S.
 /// Precompute the mulcache data for a polynomial in the NTT domain
 ///
-/// Inputs a[256], qdata[624] (all signed 16-bit words); output x[128] (signed 16-bit words)
+/// Inputs `a[256]`, `qdata[624]` (all signed 16-bit words); output `x[128]` (signed 16-bit words)
 ///
 /// The input array a is assumed to represent 128 linear polynomials
-/// in the NTT domain, p_i = a[f(i)] + a[g(i)] * X where each p_i is in
-/// Fq[X]/(X^2-zeta^i'), with zeta^i' being a power of zeta = 17, with i
+/// in the NTT domain, p_i = `a[f(i)]` + `a[g(i)]` * X where each p_i is in
+/// `Fq[X]`/(X^2-zeta^i'), with zeta^i' being a power of zeta = 17, with i
 /// bit-reversed as used for NTTs, and f(i) and g(i) are ordering functions
 /// that map the coefficients per the specific order used in the AVX2
 /// implementation. For each such polynomial, the mulcache value is
-/// a[g(i)] * zeta^i' (modulo 3329 as usual), a value useful to
+/// `a[g(i)]` * zeta^i' (modulo 3329 as usual), a value useful to
 /// perform base multiplication of polynomials efficiently. The The second
 /// parameter is expected to point to a table of constants whose definitions
 /// can be found in the mlkem-native repo or our "tests/test.c".

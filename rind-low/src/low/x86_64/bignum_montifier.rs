@@ -143,7 +143,7 @@ macro_rules! qshort {
 
 /// Compute "montification" constant z := 2^{128k} mod m
 ///
-/// Input m[k]; output z[k]; temporary buffer t[>=k]
+/// Input `m[k]`; output `z[k]`; temporary buffer `t[>=k]`
 ///
 /// The last argument points to a temporary buffer t that should have size >= k.
 /// This is called "montifier" because given any other k-digit number x,

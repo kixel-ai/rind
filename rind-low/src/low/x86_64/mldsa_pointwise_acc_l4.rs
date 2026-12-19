@@ -82,7 +82,7 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_8XQINV {
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_pointwise_acc_l4.S.
 /// Pointwise multiplication with accumulation for ML-DSA L4
 ///
-/// Inputs c[256], a[4*256], b[4*256], qdata (all signed 32-bit words); output c[256]
+/// Inputs `c[256]`, `a[4*256]`, `b[4*256]`, qdata (all signed 32-bit words); output `c[256]`
 ///
 /// Performs pointwise multiplication with accumulation across four polynomial
 /// vectors in NTT domain with Montgomery reduction. Given four pairs of
@@ -96,8 +96,8 @@ macro_rules! MLD_AVX2_BACKEND_DATA_OFFSET_8XQINV {
 /// a and b are laid out sequentially with a stride of 1024 bytes (256 * 4).
 ///
 /// Input bounds (per coefficient, absolute value):
-///   |a[i]| < Q
-///   |b[i]| < 9*Q
+///   |`a[i]`| < Q
+///   |`b[i]`| < 9*Q
 /// The output polynomial c will have coefficients bounded by Q in absolute
 /// value after Montgomery reduction.
 ///

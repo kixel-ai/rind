@@ -26,7 +26,7 @@ use crate::low::macros::*;
 /// Coefficient decomposition for ML-DSA (parameter set 44, GAMMA2 = (Q-1)/88)
 ///
 /// For each coefficient a in [0,Q), computes (a1, a0) with a = a1*2*GAMMA2 + a0.
-/// Input a[256] (signed 32-bit words); outputs r1[256] (high parts) and, in
+/// Input `a[256]` (signed 32-bit words); outputs `r1[256]` (high parts) and, in
 /// place of a, the low parts a0.
 #[inline(never)]
 pub fn mldsa_decompose_88(a1: &mut [i32; 256], a0: &mut [i32; 256]) {

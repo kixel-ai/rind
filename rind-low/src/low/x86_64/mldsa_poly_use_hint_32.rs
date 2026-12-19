@@ -32,7 +32,7 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mldsa/mldsa_poly_use_hint_32.S.
 /// Use the hint to correct the high bits of a polynomial for ML-DSA
 ///
-/// (GAMMA2 = (Q-1)/32, ML-DSA-65/87). Operates in place on a[256].
+/// (GAMMA2 = (Q-1)/32, ML-DSA-65/87). Operates in place on `a[256]`.
 ///
 /// For each coefficient a of the input polynomial (a standard canonical
 /// representative, 0 <= a < Q) and hint bit h in {0,1}, compute UseHint(h, a):

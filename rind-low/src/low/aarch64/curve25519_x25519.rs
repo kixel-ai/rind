@@ -497,13 +497,13 @@ macro_rules! mux_4 {
 // Transliterated from s2n-bignum's arm/curve25519/curve25519_x25519_byte_alt.S.
 /// The x25519 function for curve25519 (byte array arguments)
 ///
-/// Inputs scalar[32] (bytes), point[32] (bytes); output res[32] (bytes)
+/// Inputs `scalar[32]` (bytes), `point[32]` (bytes); output `res[32]` (bytes)
 ///
 /// Given a scalar n and the X coordinate of an input point P = (X,Y) on
 /// curve25519 (Y can live in any extension field of characteristic 2^255-19),
 /// this returns the X coordinate of n * P = (X, Y), or 0 when n * P is the
 /// point at infinity. Both n and X inputs are first slightly modified/mangled
-/// as specified in the relevant RFC (https://www.rfc-editor.org/rfc/rfc7748);
+/// as specified in the relevant RFC (<https://www.rfc-editor.org/rfc/rfc7748>);
 /// in particular the lower three bits of n are set to zero. Does not implement
 /// the zero-check specified in Section 6.1.
 #[inline(never)]

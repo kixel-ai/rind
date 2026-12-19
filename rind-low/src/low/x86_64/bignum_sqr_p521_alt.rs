@@ -112,7 +112,7 @@ macro_rules! combadd2 {
 // Transliterated from s2n-bignum's x86/p521/bignum_sqr_p521_alt.S.
 /// Square modulo p_521, z := (x^2) mod p_521, assuming x reduced
 ///
-/// Input x[9]; output z[9]
+/// Input `x[9]`; output `z[9]`
 #[inline(never)]
 pub fn bignum_sqr_p521_alt(z: &mut [u64; 9], x: &[u64; 9]) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.

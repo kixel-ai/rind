@@ -119,7 +119,7 @@ macro_rules! jshort {
 
 /// Convert from (almost-)Montgomery form z := (x / 2^{64k}) mod m
 ///
-/// Inputs x[k], m[k]; output z[k]
+/// Inputs `x[k]`, `m[k]`; output `z[k]`
 ///
 /// Does z := (x / 2^{64k}) mod m, hence mapping out of Montgomery domain.
 /// In other words, this is a k-fold Montgomery reduction with same-size input.

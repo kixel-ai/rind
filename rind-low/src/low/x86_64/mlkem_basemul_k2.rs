@@ -42,18 +42,18 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's x86/mlkem/mlkem_basemul_k2.S.
 /// Scalar product of 2-element polynomial vectors in NTT domain, with mulcache
 ///
-/// Inputs a[512], b[512], bt[256] (signed 16-bit words); output r[256] (signed 16-bit words)
+/// Inputs `a[512]`, `b[512]`, `bt[256]` (signed 16-bit words); output `r[256]` (signed 16-bit words)
 ///
 /// The inputs a and b are considered as 2-element vectors of linear
 /// polynomials in the NTT domain (in Montgomery form), and the bt
 /// argument an analogous 2-element vector of mulcaches for the bi:
 ///
-///   a0 = a[0..255], a1 = a[256..511]
-///   b0 = b[0..255], b1 = b[256..511]
-///   bt0 = bt[0..127], bt1 = bt[128..255]
+///   a0 = `a[0..255]`, a1 = `a[256..511]`
+///   b0 = `b[0..255]`, b1 = `b[256..511]`
+///   bt0 = `bt[0..127]`, bt1 = `bt[128..255]`
 ///
 /// Scalar multiplication of those 2-element vectors is performed,
-/// with base multiplication in Fq[X]/(X^2-zeta^i'), with zeta^i'
+/// with base multiplication in `Fq[X]`/(X^2-zeta^i'), with zeta^i'
 /// being a power of zeta = 17, with i bit-reversed as used for NTTs,
 /// making use of the mulcache for optimization.
 ///

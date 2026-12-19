@@ -88,7 +88,7 @@ macro_rules! movbig {
 // Transliterated from s2n-bignum's arm/p256/bignum_mod_n256_4.S.
 /// Reduce modulo group order, z := x mod n_256
 ///
-/// Input x[4]; output z[4]
+/// Input `x[4]`; output `z[4]`
 ///
 /// Reduction is modulo the group order of the NIST curve P-256.
 #[inline(never)]

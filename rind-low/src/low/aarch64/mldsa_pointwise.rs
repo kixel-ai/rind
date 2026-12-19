@@ -36,13 +36,13 @@ use crate::low::macros::*;
 // Transliterated from s2n-bignum's arm/mldsa/mldsa_pointwise.S.
 /// Pointwise multiplication of polynomials in NTT domain (Montgomery form)
 ///
-/// Inputs a[256], b[256] (signed 32-bit words); output r[256] (signed 32-bit words)
+/// Inputs `a[256]`, `b[256]` (signed 32-bit words); output `r[256]` (signed 32-bit words)
 ///
 /// Performs pointwise multiplication of two polynomials in NTT domain using
 /// Montgomery arithmetic. The polynomials are represented as arrays of 256
 /// signed 32-bit coefficients.
 ///
-/// This computes r[i] = montgomery_reduce(a[i] * b[i]) for i = 0..255
+/// This computes `r[i]` = montgomery_reduce(`a[i]` * `b[i]`) for i = 0..255
 ///
 /// The Montgomery reduction is performed with:
 ///   Q = 8380417 (MLDSA prime modulus)

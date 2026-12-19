@@ -73,7 +73,7 @@ macro_rules! c {
 
 /// Add modulo m, z := (x + y) mod m, assuming x and y reduced
 ///
-/// Inputs x[k], y[k], m[k]; output z[k]
+/// Inputs `x[k]`, `y[k]`, `m[k]`; output `z[k]`
 pub fn bignum_modadd(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64]) {
     assert!(z.len() == x.len());
     assert!(z.len() == y.len());
