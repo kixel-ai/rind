@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check admin/drop-glue's AArch64 decoding and flag model on hand-built words.
+"""Check the drop manifest and the AArch64 decoder and flag model.
 
 Each word is built from the field layout in the Arm ARM (C6.2), with 0xfa401904,
 `ccmp x8, #0, #4, ne`, as the one word taken from an assembler. The flag
@@ -9,7 +9,9 @@ arithmetic is checked against an independent reference over every pair of
 from importlib import machinery, util
 from pathlib import Path
 import struct
+import subprocess
 import sys
+import tempfile
 
 path = Path(__file__).resolve().parent / "drop-glue"
 loader = machinery.SourceFileLoader("drop_glue", str(path))
@@ -1115,4 +1117,40 @@ assert report == [
     "  call of foo: first at aarch64 entry drop_y; 1 path",
 ], report
 glue.stopped.clear()
+
+
+def check_manifest():
+    """Exercise the coverage check on isolated copies of its inputs."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        listing = root / "rind/src/zeroize_on_drop.rs"
+        manifest = root / "admin/drop-glue.rs"
+        checker = root / "admin/drop-manifest"
+        for target in (listing, manifest, checker, root / "rind/src/high/signature/any.rs",
+                       root / "rind-tests/tests/zeroing.rs"):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((path.parent.parent / target.relative_to(root)).read_bytes())
+
+        def reject(file, contents, reason):
+            original = file.read_text() if file.exists() else None
+            file.write_text(contents)
+            result = subprocess.run([sys.executable, checker], capture_output=True, text=True)
+            assert result.returncode == 1 and reason in result.stderr, (reason, result)
+            if original is None:
+                file.unlink()
+            else:
+                file.write_text(original)
+
+        subprocess.run([sys.executable, checker], check=True)
+        source = listing.read_text()
+        reject(listing, source + "\nimpl ZeroizeOnDrop for\n    crate::ExtraKey {}\n",
+               "ExtraKey has no glue! line")
+        reject(listing, source + "\nwipes!(crate::ExtraKey);\n", "must invoke wipes! exactly once")
+        reject(listing.with_name("other.rs"), "use zeroize::ZeroizeOnDrop;\n", "names ZeroizeOnDrop outside")
+        lines = manifest.read_text().splitlines(keepends=True)
+        reject(manifest, "".join(line for line in lines if not line.startswith("glue!(drop_boxed_rsa_key_pair,")),
+               "Boxed<rsa::KeyPair> has no glue! line")
+
+
+check_manifest()
 print("drop-glue-test: ok", file=sys.stderr)
