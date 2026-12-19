@@ -3123,10 +3123,17 @@ check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind-low/src/low/x86_64/sha256x8.rs \
     'fn compress('
-check_quote X86_64/Curve448Ifma items rind-low/src/low/x86_64/curve448_ifma.rs \
-    'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
-    'fn tw4_to_projective_niels(' 'pub fn ed448_base_mul_compress(' \
-    'pub fn ed448_base_mul_keypair(' 'pub fn ed448_verify_vartime('
+# The lane model assumes the assembly implements its formulas. Bind the
+# source alongside the dispatch to flag arithmetic edits for model review.
+curve448_items() {
+    local src=rind-low/src/low/x86_64/curve448_ifma
+    sha256sum "$src.s" | sed 's|^|// |'
+    items "$src.rs" 'static MASK52:' 'static TD_FACTOR:' 'static P_LIMBS:' \
+        'enum Multiplication' 'unsafe extern "sysv64" fn curve448_mul(' 'fn multiply(' \
+        'pub fn ed448_base_mul_compress(' 'pub fn ed448_base_mul_keypair(' \
+        'pub fn ed448_verify_vartime('
+}
+check_quote X86_64/Curve448Ifma curve448_items
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
 # `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
 slhdsa_params_items() {
@@ -4385,12 +4392,17 @@ translated() {
 # every target. HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
 # `Digest::ct_equal`, which `verify` compares tags with.
+# For integer Keccak-f, translate the two lane conversions on either side
+# of the OpenSSL call. The assembly and dispatch are still outside this proof.
 # The NIST curves' Agree impls live in Armv7.Nist. Their other operations
 # stay opaque here. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
     (cd rind && charon cargo --preset=aeneas --rustc-arg=--cfg=rind_charon "${low_shared[@]}" \
+        --start-from crate::low::arm::keccak1600_armv4::interleave \
+        --start-from crate::low::arm::keccak1600_armv4::deinterleave \
+        --include crate::low::arm::keccak1600_armv4 \
         --start-from crate::mid::chacha20::ChaCha20::apply_keystream \
         --include crate::low::arm::chacha20 \
         --include libcrux_hacl_rs::lowstar::endianness::load32_le \
@@ -6007,8 +6019,15 @@ sed 's/Portable/Mcu/g; s/portable/mcu/g' proofs/Rind/Portable/Bignum.lean >proof
 sed 's/Armv7/Mcu/g; s/armv7/mcu/g' proofs/Rind/Armv7/Rsa/Borrow.lean >proofs/Rind/Mcu/Rsa/Borrow.lean
 admin/limb32-proof proofs/Rind/Portable/Mont.lean proofs/Rind/Mcu/Mont.lean
 for dir in Portable Mcu; do
-    sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+    if [[ $dir == Mcu ]]; then
+        sed -e 's/^\( *\)-- mcu: /\1/' \
+            -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+            proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+    else
+        sed "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" proofs/Rind/X86_64/SignatureBuffer.lean >"proofs/Rind/$dir/SignatureBuffer.lean"
+    fi
 done
+sed "s/X86_64/Mcu/g; s/x86_64/mcu/g" proofs/Rind/X86_64/RsaDer.lean >proofs/Rind/Mcu/RsaDer.lean
 for dir in Portable Armv7 Mcu; do
     extra=() der=()
     if [[ $dir != Armv7 ]]; then
