@@ -941,14 +941,9 @@ theorem avx512_min_len : ∃ i, low.x86_64.aes_gcm.AVX512_MINIMUM_CIPHER_LEN = o
   cases r <;> simp_all
 
 theorem avx512_zen5_min_len :
-    ∃ i, low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN = ok i ∧ i.val = 81 := by
-  have h : low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN ⦃ i => i.val = 81 ⦄ := by
-    unfold low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN
-    step*
-  revert h
-  generalize low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN = r
-  intro h
-  cases r <;> simp_all
+    low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN = 81#usize := by
+  unfold low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN
+  rfl
 
 /-- `cipher` on the AVX-512 tier when dispatch selects `_cipher_avx512` from
 256 bytes, or on Zen 5 from 81, or `by8` below: each computes Vale's GCTR
@@ -968,15 +963,23 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
   simp only at hg
   subst hg
   obtain ⟨i, hi, hiv⟩ := avx512_min_len
-  obtain ⟨j, hj, hjv⟩ := avx512_zen5_min_len
-  simp only [low.x86_64.aes_gcm.cipher, hroute, hi, hj, bind_ok, Bool.false_eq_true, ite_false]
-  -- Whichever way the length and `zen5` route it, each branch is one path.
-  repeat' split
-  all_goals first
-    | exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
-    | (simp only [low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
-       exact by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩
-         (avx512_ghashOf H hH t ht htc) j0 y0 hy aad inout)
+  simp only [low.x86_64.aes_gcm.cipher, hroute, hi, avx512_zen5_min_len, bind_ok, Bool.false_eq_true, ite_false]
+  by_cases hwide : inout.len ≥ i
+  · rw [if_pos hwide]
+    exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
+  rw [if_neg hwide]
+  have hby8 := by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩
+    (avx512_ghashOf H hH t ht htc) j0 y0 hy aad inout
+  simp only [low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
+  by_cases hz : t.zen5 = true
+  · rw [if_pos hz]
+    by_cases hlen : inout.len ≥ 81#usize
+    · rw [if_pos hlen]
+      exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
+    · rw [if_neg hlen]
+      exact hby8
+  · rw [if_neg hz]
+    exact hby8
 
 end rind.x86_64
 
