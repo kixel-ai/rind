@@ -206,7 +206,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
-- `Argon2`: `FunsExternal`, `ScalarModel`, `Wipe`
+- `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx2`: `DriverModel`
 - `Argon2Avx512`: `DriverModel`
 - `Argon2Neon`: `DriverModel`, `FunsExternal`
@@ -1761,7 +1761,10 @@ call-free registered function and every registered block by passing a checked mo
 x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It decides that only VPAES's
-calling functions remain outside the lift.
+calling functions remain outside the lift. The VPAES model also pins
+x30-preservation for the zero-count CTR/CBC `EmptyPre` path. Sail layout
+certificates and per-stream `Returned` lifts for the VPAES calling functions
+remain open.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1894,10 +1897,10 @@ The generated AArch64 inventory currently has 305 instruction-form rows.
 286 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup and the shared CTR/CBC mode callers now also have checked
-model x30-preservation under their model preconditions. Emitted-layout
-certificates, per-stream Sail runs for those callers, and the remaining
-schedule-core lift are still open. The 19 unmarked `bn_mul_mont` rows remain
-unchanged.
+model x30-preservation under their model preconditions, including the
+zero-count `EmptyPre` path. Emitted-layout certificates, per-stream Sail
+runs for those callers, and the remaining schedule-core preservation and
+lift are still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
@@ -3779,9 +3782,12 @@ The 16-word permutation and BLAKE2b round use the same column and diagonal
 schedule, with any in-bounds message indices for BLAKE2b.
 `Block.lean` applies the permutation to the eight rows and then the eight
 columns of word pairs. It proves the scalar G, including both Set and Xor,
-against `BlockSpec.lean`. The quote-checked `ScalarModel.lean` calls the
-extracted xor and permutation and models the output writes word by word
-because Set writes through a raw pointer into `MaybeUninit`.
+against `BlockSpec.lean`. Aeneas translates `compress_block`, including
+`xor_blocks` and `permute_block`, and both output loops, `compress_set`
+and `compress_xor`. The quote in `Block.lean` covers the dispatch on the
+borrowed destination. `FunsExternal.lean` models the quoted `write_word`
+as a bounds-checked array update. The Set proof works for arbitrary
+initial contents because every word is overwritten before use.
 `Rind/Argon2Avx2/` extracts the two AVX2 rounds separately from the raw
 pointer loads and stores. It proves four-lane BlaMka against the same
 scalar specification, GB's four word rotations including both byte
@@ -6016,7 +6022,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the
-  scalar output writes in `ScalarModel.lean`. `Wipe.lean` models the scratch
+  scalar destination dispatch in `Block.lean`. `Wipe.lean` models the scratch
   wipe. `Backend.lean` ties the API to the target implementations in
   `Rind/<Arch>/Argon2.lean`. The trusted specifications
   are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
