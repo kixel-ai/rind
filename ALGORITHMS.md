@@ -1045,8 +1045,9 @@ release builds.
 | `p256_montjdouble_alt` | `p256_montjdouble_alt`: `P256_MONTJDOUBLE_ALT_SUBROUTINE_SAFE` | not imported |
 | `p256_montjmixadd` | `p256_montjmixadd`: none | `p256_montjmixadd_alt`: none |
 | `p256_montjmixadd_alt` | `p256_montjmixadd_alt`: none | not imported |
-| `p256_scalarmul` | `p256_scalarmul`: none | not imported |
+| `p256_scalarmul` | `p256_scalarmul`: none | `p256_scalarmul_alt`: none |
 | `p256_scalarmul_alt` | `p256_scalarmul_alt`: none | not imported |
+| `p256_scalarmulbase` | not imported | `p256_scalarmulbase_alt`: none |
 | `p384_montjadd` | `p384_montjadd`: `P384_MONTJADD_SUBROUTINE_SAFE` | `p384_montjadd_alt`: `P384_MONTJADD_ALT_SUBROUTINE_SAFE` |
 | `p384_montjadd_alt` | `p384_montjadd_alt`: `P384_MONTJADD_ALT_SUBROUTINE_SAFE` | not imported |
 | `p384_montjdouble` | `p384_montjdouble`: `P384_MONTJDOUBLE_SUBROUTINE_SAFE` | `p384_montjdouble_alt`: `P384_MONTJDOUBLE_ALT_SUBROUTINE_SAFE` |
