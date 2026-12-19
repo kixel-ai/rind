@@ -270,6 +270,7 @@ impl Argon2Kernel {
     #[inline(always)]
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         match self {
+            // SAFETY: the dispatch token proves AVX-512F.
             Self::Avx512(_) => unsafe { super::argon2_avx512::compress(x, y, out) },
             Self::Avx2(_) => {
                 let (dst, xor_dst) = match out {
@@ -281,6 +282,7 @@ impl Argon2Kernel {
                     compress_avx2_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst)
                 };
             }
+            // SAFETY: the dispatch token proves SSSE3.
             Self::Ssse3(_) => unsafe { super::argon2_ssse3::compress(x, y, out) },
             Self::Portable => portable(x, y, out),
         }
