@@ -74,7 +74,7 @@ pub(crate) fn mldsa_chknorm(a: &[i32; 256], bound: u64) -> u64 {
     ret
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

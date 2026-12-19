@@ -8,13 +8,12 @@ name: prove
 # from it, checks that the NEON vectors the Lean proofs test their aarch64
 # intrinsic models with are what an aarch64 CPU computes, and tests the Lean
 # specs the proofs in `proofs/` trust against the published vectors and rind.
-# It all runs nightly. None of it gates a merge: a failure on main alerts.
-# The Lean proofs themselves (`admin/prove lean`) run locally until a
-# self-hosted runner can hold them: ubuntu-24.04 ran past its 90 minutes.
-# Until then sh/release-proved.sh blocks every release.
+# It all runs on schedule (nightly for most checks, weekly on Sunday for Lean). None of it gates a merge: a failure on main alerts.
+# Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
-# Each HOL Light target's proofs and the cosimulation are cached under the key `result_key` in `admin/prove` computes from their
-# inputs. The nightly and dispatched runs never read the cache: they check
+# Lean, each HOL Light target and the cosimulation cache a passing verdict
+# under the key that `result_key` in `admin/prove` computes from their
+# inputs. Scheduled and dispatched runs never read the cache: they check
 # everything, so a stale or planted entry never hides a failure there, and
 # save each key whose check passes. A push to main that changes rind's source
 # or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
@@ -23,11 +22,21 @@ name: prove
 # the commit that caused it. Beneath a HOL Light target's key, its entry
 # holds a verdict for each proof that passed, so a push that misses the key
 # restores main's last entry for the target and checks only the proofs whose
-# own key changed (`admin/prove --fast`). A release publishes only once such a
-# run on its inputs passed (sh/release-proved.sh).
+# own key changed (`admin/prove --fast`). Lean is the exception: it runs weekly on Sunday (`0 18 * * 0`), on manual
+# dispatches, and on a push to main only when it lands a release PR (Monday–Saturday
+# schedules skip Lean to avoid burning hours of `public-async` compute every night).
+# A miss takes about two hours on
+# public-async, and checking every push queued them for up to 8.5 hours
+# (TESTING.md, "Strict Lean"). A release push reuses the weekly run's verdict
+# when the Lean inputs are unchanged since then, and checks them strictly
+# otherwise. A release publishes only once such a run on its inputs, Lean
+# included, passed (sh/release-proved.sh).
 on:
   schedule:
-    - cron: "0 18 * * *"
+    # Monday–Saturday: bytes, HOL Light, cosim, VG, NEON, spec tests, model check.
+    - cron: "0 18 * * 1-6"
+    # Sunday: full suite including strict Lean.
+    - cron: "0 18 * * 0"
   # A dispatch runs every job the schedule runs, unless `jobs` names some,
   # such as `-f jobs='hol-light-armv7 cosim'`, on a branch other than main:
   # see sh/select-jobs.sh.
@@ -48,15 +57,40 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/ledger
+      - admin/lean-modules
+      - admin/kernel-replay.lean
+      - admin/lean_source.py
+      - admin/lean_axioms.py
+      - admin/lean_dependencies.py
+      - admin/lean_foundations.py
+      - admin/lean-reviewed
+      - admin/test-lean-dependencies
+      - admin/check-bv-lrat
+      - admin/check-bv-lrat.lean
+      - benchmarks/lean-proofs.json
+      - admin/import-dalek
+      - admin/dalek-closure
+      - admin/spec-tests/check-core-models
+      - admin/spec-tests/list-core-models.lean
+      - admin/simd-vectors.rs
+      - admin/avx512-vectors.rs
+      - admin/drop-glue
+      - admin/drop-glue.rs
+      - admin/test-rust-mask
+      - admin/olean-audit.lean
+      - admin/olean-audit-fixtures/**
+      - admin/tcb-allowlist
       - admin/prove
+      - admin/limb32-proof
       - admin/check-quote.sh
       - admin/translation-cache.sh
       - admin/proof-quotes
       - admin/import-proof-quotes
       - admin/import-fiat
       - admin/import-hacl
-      - 'admin/*-axioms.lean'
+      - 'admin/*-axioms*.lean'
       - admin/assembly-wrapper-bindings
+      - admin/wrapper-abi/**
       - admin/memory-budget
       - admin/prove-fork-dependents
       - admin/prove-bytes
@@ -69,13 +103,16 @@ on:
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml
       - admin/test-hol-axioms
-      - admin/test-hol-axioms.lean
       - benchmarks/verified.toml
       - admin/upstream
       - admin/import-mlkem-native
       - admin/import-vg
       - admin/import-vg-models
       - admin/vg-binding
+      - admin/vg-contracts.lean
+      - admin/vg-bridges
+      - admin/test-vg-binding
+      - admin/test-vg-programs.lean
       - admin/vg-bytes
       - admin/vg-cosim-runner.rs
       - thirdparty/vectors/**
@@ -94,20 +131,45 @@ jobs:
   # Checks a dispatch's `jobs` and hands each job its part, which its `if:`
   # and its matrix's `exclude` read; every other job needs it, so a run without `jobs` skips it and
   # runs them all. A release takes any passing run on main
-  # (sh/release-proved.sh), so `jobs` there fails the run.
+  # (sh/release-proved.sh), so `jobs` there fails the run. On a push it
+  # tells `lean` whether the commit landed a release PR.
   select:
-    if: inputs.jobs
+    if: inputs.jobs || github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To find the pull request that landed the pushed commit.
+      pull-requests: read
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       exclude: ${{ steps.select.outputs.exclude }}
+      release: ${{ steps.release.outputs.release }}
     steps:
-      - if: github.ref == 'refs/heads/main'
+      - if: inputs.jobs && github.ref == 'refs/heads/main'
         run: |
           echo "::error::prove on main checks every job, since a release takes any passing run there; dispatch it without jobs"
           exit 1
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # release-plz's and sh/release-proved.sh's test for a release commit: a
+      # pull request that landed it came from a `release-plz-` branch. Each
+      # commit of the push counts, since a release PR can land in one push
+      # with later PRs, whose head is then the run's commit.
+      - id: release
+        if: github.event_name == 'push'
+        run: |
+          for commit in $(jq -r '.commits[].id' "$GITHUB_EVENT_PATH"); do
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" --jq '.[].head.ref')
+            if grep -q '^release-plz-' <<<"$branches"; then
+              echo "release=true" >>"$GITHUB_OUTPUT"
+              break
+            fi
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - if: inputs.jobs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -116,6 +178,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - id: select
+        if: inputs.jobs
         run: |
           selected=$(sh/select-jobs.sh .github/workflows/prove.yml "$JOBS")
           tee -a "$GITHUB_OUTPUT" <<<"$selected"
@@ -124,24 +187,25 @@ jobs:
 
   # Checks the bytes on every run: a release relies on them as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
-  # with those generated from HOL Light theorems' statements, which ten
-  # programs print, three at a time to fit the runner's 16 GiB. Uncached,
-  # the job took 88 minutes on ubuntu-24.04: 77 printing and 5 checking.
-  # An earlier run at 90 minutes still had a printer going. The statements
+  # with those generated from HOL Light theorems' statements. On hosted
+  # runners, three printers run at a time to fit in 16 GiB. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
-  # A push to main restores the newest archives by prefix. Each printer
+  # Pushes and branch dispatches restore the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.
-  # The nightly and dispatched runs restore nothing, so they print the
-  # statements afresh, and on main save them, as does a push that missed.
+  # Nightly runs and dispatches on main print fresh statements. Only main
+  # saves archives, including on a push that missed.
   # Each save takes a key built from a hash of the archive keys and the run
   # ID. While the nightly passes the newest entry is at most a day old, well
   # within `admin/prove`'s 14-day eviction of the files it restores. No job
   # needs this one, so it delays none of the proofs.
+  # Twice the uncached ubuntu-24.04 dispatch (50m25s), rounded up to 5 min.
+  # Even before the printer speedup, the Dec 17 public-async nightly took
+  # 34m38s excluding queue time. See TESTING.md for both runs.
   bytes:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,16 +215,21 @@ jobs:
 
       # Never an exact hit, so the newest entry with the prefix comes back.
       - name: Restore the HOL Light statements
-        id: restore
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
           key: hol-axioms-restore-${{ github.run_id }}
           restore-keys: hol-axioms-
 
+      # Checkout cleans the workspace even when the runner keeps its home.
+      # Only the restore above may supply statements to this check.
       - name: Bytes
-        run: nix develop .#hol-light --command admin/prove bytes
+        run: |
+          nix develop .#hol-light --command env \
+            XDG_CACHE_HOME="$GITHUB_WORKSPACE/.tmp/bytes-cache" \
+            XDG_CONFIG_HOME="$GITHUB_WORKSPACE/.tmp/bytes-config" \
+            admin/prove bytes
 
       # Keeps only this run's completed archives, and
       # names a key only on main, for a run that printed the statements: one
@@ -176,14 +245,14 @@ jobs:
         run: |
           keep=()
           while read -r key; do
-            entry=~/.cache/rind/translations/$key.tar.gz
+            entry=.tmp/bytes-cache/rind/translations/$key.tar.gz
             if [[ ! -f $entry ]]; then
               echo "::error::admin/prove wrote no $entry"
               exit 1
             fi
             keep+=(! -path "$entry")
           done <.tmp/prove/keys/hol-axioms
-          find ~/.cache/rind/translations -name 'hol-axioms-*.tar.gz' "${keep[@]}" -delete
+          find .tmp/bytes-cache/rind/translations -name 'hol-axioms-*.tar.gz' "${keep[@]}" -delete
           if [[ $MAIN == true && -f .tmp/prove/hol-axioms/printed ]]; then
             key=hol-axioms-$(sha256sum <.tmp/prove/keys/hol-axioms | cut -c1-64)
             echo "key=$key-$GITHUB_RUN_ID" >>"$GITHUB_OUTPUT"
@@ -193,7 +262,7 @@ jobs:
         if: ${{ !cancelled() && steps.statements.outputs.key != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
           key: ${{ steps.statements.outputs.key }}
 
   # On a push to main, computes the key of each cached HOL Light check,
@@ -205,7 +274,8 @@ jobs:
   keys:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    # Push lookups took up to 71s in the canary sample, uncached runs up to 14s.
     timeout-minutes: 30
     outputs:
       hol-light-aarch64: ${{ steps.keys.outputs.hol-light-aarch64 }}
@@ -272,8 +342,9 @@ jobs:
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
   # both check it, rare now that keys change only with the proven code.
   #
-  # `admin/prove` checks a target's proofs four at a time on the runner's
-  # four CPUs, slowest first, so a job takes its slowest proof plus the build.
+  # The Dec 15 public-async runs (TESTING.md) took up to 13m55s, 47m01s
+  # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
+  # below, which also cover twice those times under concurrent proof load.
   #
   # aarch64's proofs took 668 s on GitHub's runner, nearly all of it P-384's
   # mixed point addition (633 s), so the job ran 16 minutes with the build.
@@ -282,7 +353,7 @@ jobs:
   hol-light-aarch64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-aarch64')) && needs.keys.outputs.hit-hol-light-aarch64 != 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -304,7 +375,7 @@ jobs:
   hol-light-x86_64:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-x86_64')) && needs.keys.outputs.hit-hol-light-x86_64 != 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -325,7 +396,7 @@ jobs:
   hol-light-armv7:
     needs: [select, keys]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'hol-light-armv7')) && needs.keys.outputs.hit-hol-light-armv7 != 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -339,16 +410,16 @@ jobs:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
 
-  # `admin/prove cosim` runs both campaigns as four shards each on the
-  # runner's four CPUs. On AVX-512 runners, which also check the ZMM and
+  # `admin/prove cosim` runs both campaigns as four shards each. On hosted
+  # AVX-512 runners, which also check the ZMM and
   # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
   # minutes and the job 21; on the slower runners without AVX-512, 20 and
   # 22, and the job 27. Run one after the other on one CPU, the job took
-  # 37 to 44.
+  # 37 to 44. Public-async nightlies took up to 11m17s. Keep room for hosted runs.
   cosim:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -379,8 +450,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    runs-on: ${{ matrix.os == 'ubuntu-24.04' && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || matrix.os }}
+    # The public-async x86 nightly took 17m07s. The dispatch was still
+    # running at shutdown after 35m08s, and hosted x86 exceeded 90m.
+    timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 150 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -391,13 +464,19 @@ jobs:
       # an unprofiled program.
       # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
       - name: Allow user namespaces
-        if: matrix.os == 'ubuntu-24.04'
+        if: matrix.os == 'ubuntu-24.04' && runner.environment != 'self-hosted'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - uses: ./.github/actions/nix
 
       - name: Cosimulate
-        run: nix develop .#vg --command admin/prove vg
+        run: |
+          # GNU time reports peak process RSS on NixOS too. GitHub times
+          # the whole job, including entry into the dev shell.
+          if [[ "${{ matrix.os }}" == ubuntu-24.04 ]]; then
+            exec nix develop .#vg --command time -v admin/prove vg
+          fi
+          exec nix develop .#vg --command admin/prove vg
         env:
           VG_COSIM_SEED: ${{ github.run_id }}
 
@@ -421,6 +500,50 @@ jobs:
           rustc --edition 2024 -O -o "$RUNNER_TEMP/neon-vectors" admin/neon-vectors.rs
           "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
 
+  # Runs weekly on Sunday (`0 18 * * 0`), on manual dispatches, and on a push
+  # only when it lands a release PR (Monday–Saturday schedules skip it; see the
+  # top). A release push translates to compute the key, then reuses main's
+  # verdict or checks the miss. Weekly and dispatched runs always check the
+  # proofs and replay the kernel. On public-async a miss took 3h49m–4h18m with a
+  # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS
+  # (TESTING.md, "Strict Lean"). A hosted branch dispatch ran over 4h30m,
+  # so allow the full six hours on both runner classes.
+  lean:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && github.event.schedule != '0 18 * * 1-6' && (github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # The two kx-async runners share 64 GiB with mq-async. Budget at most
+      # 27 GiB per Lean job (11 + 4 per build thread, 8 + 6 per replay
+      # worker, 4 per translation). Hosted jobs size to their own memory.
+      - name: Limit concurrent Lean work
+        if: runner.environment == 'self-hosted'
+        run: |
+          {
+            echo "LEAN_NUM_THREADS=3"
+            echo "RIND_PROVE_BUILD_THREADS=4"
+            echo "RIND_PROVE_TRANSLATIONS=4"
+          } >>"$GITHUB_ENV"
+
+      - name: Key
+        id: key
+        if: github.event_name == 'push'
+        run: |
+          key=$(nix develop .#prove --command admin/prove key lean)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/prove
+        with:
+          check: lean
+          key: ${{ steps.key.outputs.key }}
+
   # Links `spec-server` once for the spec tests' rows below, which each take
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
   # which Mathlib's cache does not save. It then builds the `spec-tests` driver
@@ -432,11 +555,12 @@ jobs:
   # minutes 8 seconds there and 35.6 minutes for the whole job, the slowest of
   # four runs: the nightlies of 2026-12-09 to 2026-12-11 took 19.5 to 20
   # minutes. The 60-minute limit allows runners up to 1.6 times slower than that
-  # slowest run (57 minutes), rounded up.
+  # slowest run (57 minutes), rounded up. The public-async dispatch took 33m22s.
+  # Keep that headroom despite two faster nightly builds (2m27s and 4m41s).
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -459,7 +583,7 @@ jobs:
   # inputs from the run's own seed, against `spec-server-build`'s binary.
   #
   # Each row runs one group of the driver's sections (`GROUPS` in
-  # `admin/spec-tests/src/main.rs`) on its own runner, over its four cores. In
+  # `admin/spec-tests/src/lib.rs`) on its own runner, over its four cores. In
   # six nightlies, 2026-12-05 to 2026-12-10, the sections took 8,900 to 12,300
   # s in all, 5,200 to 7,800 s of it SLH-DSA's, and the longest,
   # `slhdsa-shake-256f`, 780 to 1,140 s. Scheduling those times over four cores
@@ -468,6 +592,8 @@ jobs:
   # 40 of its 60 minutes: worked out from those runs, not measured. One row for
   # both would take 37 to 51 minutes of tests, too close to the limit. The
   # driver prints each section's time.
+  # The two Dec 16 public-async samples in TESTING.md took up to
+  # 15m52s for slhdsa and 7m35s for rest.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}
@@ -476,7 +602,7 @@ jobs:
       matrix:
         group: [slhdsa, rest]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['spec-tests'] || fromJSON('[]') }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -499,5 +625,24 @@ jobs:
           SPEC_TESTS_SERVER: ${{ runner.temp }}/spec-server/spec-server
           SPEC_TESTS_FULL: 1
           SPEC_TESTS_GROUP: ${{ matrix.group }}
+          SPEC_TESTS_SEED: ${{ github.run_id }}
+          SPEC_TESTS_RANDOM: 64
+
+  model-check:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'model-check')) && github.event_name != 'push' }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Compare translated models with Rust
+        run: nix develop .#prove --command admin/prove model-check
+        env:
+          SPEC_TESTS_FULL: 1
           SPEC_TESTS_SEED: ${{ github.run_id }}
           SPEC_TESTS_RANDOM: 64

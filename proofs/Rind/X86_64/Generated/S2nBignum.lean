@@ -15,8 +15,8 @@ namespace rind.x86_64
 
 open Classical in
 /-- `BIGNUM_EQ_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_eq.ml#L294, whose registers `BIGNUM_EQ_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_eq.ml#L54.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_eq.ml#L294, whose registers `BIGNUM_EQ_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_eq.ml#L54.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_eq_spec_generated (x y : Slice U64) :
     low.x86_64.bignum_eq.bignum_eq x y ⦃ r =>
@@ -24,8 +24,8 @@ axiom bignum_eq_spec_generated (x y : Slice U64) :
 
 open Classical in
 /-- `BIGNUM_LT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_lt.ml#L412, whose registers `BIGNUM_LT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_lt.ml#L381.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_lt.ml#L412, whose registers `BIGNUM_LT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_lt.ml#L381.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_cmp_lt_spec_generated (x y : Slice U64) :
     low.x86_64.bignum_cmp_lt.bignum_cmp_lt x y ⦃ r =>
@@ -33,8 +33,8 @@ axiom bignum_cmp_lt_spec_generated (x y : Slice U64) :
 
 open Classical in
 /-- `BIGNUM_MUX_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mux.ml#L141, whose registers `BIGNUM_MUX_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_mux.ml#L41.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mux.ml#L141, whose registers `BIGNUM_MUX_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_mux.ml#L41.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_mux_unchecked_spec_generated (p : U64) (z x_if_p y_if_not_p : Slice U64) :
     x_if_p.val.length = z.val.length →
@@ -44,7 +44,7 @@ axiom bignum_mux_unchecked_spec_generated (p : U64) (z x_if_p y_if_not_p : Slice
       ((rind.spec.wordsNat r.val) = (if (¬(p.bv = (BitVec.ofNat 64 0))) then (rind.spec.wordsNat x_if_p.val) else (rind.spec.wordsNat y_if_not_p.val))) ⦄
 
 /-- `BIGNUM_MODADD_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_modadd.ml#L350.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_modadd.ml#L350.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_modadd_unchecked_spec_generated (z x y m : Slice U64) :
     x.val.length = m.val.length →
@@ -57,8 +57,8 @@ axiom bignum_modadd_unchecked_spec_generated (z x y m : Slice U64) :
       ((rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) + (rind.spec.wordsNat y.val)) % (rind.spec.wordsNat m.val))) ⦄
 
 /-- `BIGNUM_MONTMUL_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul.ml#L974, whose registers `BIGNUM_MONTMUL_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_montmul.ml#L178.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_montmul.ml#L974, whose registers `BIGNUM_MONTMUL_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_montmul.ml#L178.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_montmul_unchecked_spec_generated (z x y m : Slice U64) :
     x.val.length = m.val.length →
@@ -69,8 +69,8 @@ axiom bignum_montmul_unchecked_spec_generated (z x y m : Slice U64) :
       ((((rind.spec.wordsNat m.val) % 2 = 1) ∧ (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) ≤ ((2 ^ (64 * m.val.length)) * (rind.spec.wordsNat m.val)))) → ((rind.spec.wordsNat r.val) = (((rind.spec.holInverseMod (rind.spec.wordsNat m.val) (2 ^ (64 * m.val.length))) * ((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val))) % (rind.spec.wordsNat m.val)))) ⦄
 
 /-- `BIGNUM_DEMONT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_demont.ml#L762, whose registers `BIGNUM_DEMONT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_demont.ml#L146.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_demont.ml#L762, whose registers `BIGNUM_DEMONT_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_demont.ml#L146.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_demont_unchecked_spec_generated (z x m : Slice U64) :
     x.val.length = m.val.length →
@@ -80,7 +80,7 @@ axiom bignum_demont_unchecked_spec_generated (z x m : Slice U64) :
       (((rind.spec.wordsNat m.val) % 2 = 1) → ((rind.spec.wordsNat r.val) = (((rind.spec.holInverseMod (rind.spec.wordsNat m.val) (2 ^ (64 * m.val.length))) * (rind.spec.wordsNat x.val)) % (rind.spec.wordsNat m.val)))) ⦄
 
 /-- `BIGNUM_MODINV_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_modinv.ml#L4793.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_modinv.ml#L4793.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_modinv_unchecked_spec_generated (z a b t : Slice U64) :
     a.val.length = b.val.length →
@@ -93,7 +93,7 @@ axiom bignum_modinv_unchecked_spec_generated (z a b t : Slice U64) :
       (((Nat.Coprime (rind.spec.wordsNat a.val) (rind.spec.wordsNat b.val)) ∧ (((rind.spec.wordsNat b.val) % 2 = 1) ∧ (¬((rind.spec.wordsNat b.val) = 1)))) → (((rind.spec.wordsNat r.1.val) < (rind.spec.wordsNat b.val)) ∧ ((Nat.ModEq (rind.spec.wordsNat b.val)) ((rind.spec.wordsNat a.val) * (rind.spec.wordsNat r.1.val)) 1))) ⦄
 
 /-- `BIGNUM_MODSUB_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/bignum_modsub.ml#L292.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/bignum_modsub.ml#L292.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom bignum_modsub_unchecked_spec_generated (z x y m : Slice U64) :
     x.val.length = z.val.length →
@@ -121,13 +121,6 @@ axiom sha512_block_data_order_avx2_generated (token : low.x86_64.cpu.HaveAvx2) (
     low.x86_64.sha512.compress_avx2 token state blocks ⦃ r =>
       (r.val.map (·.bv)) = ((List.range 8).map (fun i => (rind.spec.s2n.sha512.hashBlocks (fun i => (rind.spec.blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv)) (state.val.map (·.bv)) (blocks.length / 128))[i]!)) ⦄
 
-/-- `CT_COMPARE_BYTES_CORRECT`,
-proofs/hol-light/x86_64/ct_compare_bytes.ml#L73.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom ct_compare_bytes_generated (a b : Slice U8) :
-    low.x86_64.cpu.ct_compare_bytes a b ⦃ r =>
-      ∃ raw : Nat, r.val = raw % 256 ∧ (raw < 256) ∧ ((raw = 0) ↔ ((rind.spec.leNat (a.val.take (min a.length b.length))) = (rind.spec.leNat (b.val.take (min a.length b.length))))) ⦄
-
 open Classical in
 /-- `SHA256_FINISH_SHAEXT_CORRECT_WORDS`,
 proofs/hol-light/x86_64/sha256_finish_shaext.ml#L584.
@@ -147,12 +140,5 @@ axiom sha256_compress_blocks_shaext_generated (state : Std.Array U32 8#usize) (b
     (blocks.length / 64) < (2 ^ 64) →
     low.x86_64.sha256.sha256_compress_blocks_shaext state blocks token ⦃ r =>
       (r.val.map (·.bv)) = ((List.range 8).map (fun i => (rind.spec.s2n.hashBlocks (fun i => rind.spec.words (((blocks.val.map (·.bv)).drop (64 * i)).take 64)) (state.val.map (·.bv)) (blocks.length / 64))[i]!)) ⦄
-
-/-- `CT_COMPARE_16_CORRECT`,
-proofs/hol-light/x86_64/ct_compare_16.ml#L30.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom ct_compare_16_generated (a b : Std.Array U8 16#usize) :
-    low.x86_64.cpu.ct_compare_16 a b ⦃ r =>
-      (r.val = 0) ↔ (((rind.spec.leNat (a.val.take 8)) = (rind.spec.leNat (b.val.take 8))) ∧ ((rind.spec.leNat (a.val.drop 8)) = (rind.spec.leNat (b.val.drop 8)))) ⦄
 
 end rind.x86_64

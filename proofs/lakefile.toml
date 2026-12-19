@@ -8,9 +8,8 @@ defaultTargets = ["Rind"]
 enableArtifactCache = true
 restoreAllArtifacts = true
 
-# pyca/verified-garbage's models, the `Spec` modules its theorems state, and
-# the memory lemmas rind's proofs of BoringSSL's AES-GCM update kernels use,
-# which `admin/import-vg-models` vendors, for the axioms restating them.
+# Rind.VgAudit.* imports the registrations and internal proofs vendored
+# alongside the models and specs by admin/import-vg-models.
 [[require]]
 name = "verified-garbage"
 path = "verified-garbage"
@@ -23,6 +22,12 @@ path = "verified-garbage"
 name = "EllipticCurve"
 path = "elliptic-curve"
 
+# The last Kraken revision on Aeneas's Lean 4.36 toolchain.
+[[require]]
+name = "Kraken"
+git = "https://github.com/AeneasVerif/kraken"
+rev = "f793705713f9de849ee92249018e55a7fe6f189d"
+
 # Last, since Lake takes a shared dependency from the last root requirement
 # that names it: Mathlib comes from Aeneas, whose prebuilt archive needs its
 # own, not from EllipticCurve, which pins an older one.
@@ -33,17 +38,28 @@ git = "https://github.com/AeneasVerif/aeneas"
 rev = "b434e6e83413c88a359dd15a2068885ccc4744c2"
 subDir = "backends/lean"
 
-# Those specs, which `admin/import-dalek` vendors byte for byte under their
-# own module names.
+# BAIF's translation and proofs use the maxRecDepth of its lakefile.
+[[lean_lib]]
+name = "Curve25519Dalek"
+srcDir = "curve25519-dalek"
+globs = ["Curve25519Dalek.+"]
+leanOptions = { maxRecDepth = 10000 }
+
 [[lean_lib]]
 name = "ForHumans"
 srcDir = "curve25519-dalek"
 globs = ["ForHumans.+"]
+leanOptions = { maxRecDepth = 10000 }
 
 [[lean_lib]]
 name = "Proofs"
 srcDir = "curve25519-dalek"
 globs = ["Proofs.+"]
+leanOptions = { maxRecDepth = 10000 }
+
+[[lean_lib]]
+name = "Foundations"
+globs = ["Foundations.Isa.Observer"]
 
 # No module imports both targets: their translations share global names.
 [[lean_lib]]
@@ -58,3 +74,8 @@ leanOptions = { maxRecDepth = 1024 }
 [[lean_exe]]
 name = "spec-server"
 root = "Rind.SpecTest.Server"
+
+# Only the model checks need the generated Rust translations.
+[[lean_exe]]
+name = "model-check"
+root = "Rind.SpecTest.ModelCheck"

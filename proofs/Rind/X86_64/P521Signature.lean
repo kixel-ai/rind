@@ -20,7 +20,7 @@ at P-521's lengths: 66-byte scalars, 133-byte points, and 132-byte
 signatures, whose SHA-512 digest of 64 bytes ECDSA reads whole. Its key
 pairs loaded from PKCS#8 and SEC 1 are `Rind.X86_64.KeyLoad`'s `ecLoadDer`,
 through `SigningKey::from_decoded`, as P-384's are. `admin/prove`
-writes the aarch64 proof from this file by renaming the target.
+reuses this proof on aarch64 and armv7, with armv7's slice length bound.
 -/
 
 namespace rind.x86_64
@@ -98,12 +98,12 @@ theorem public_key_bytes_spec (h : Runs) (key : P521SigningKey) (d : Nat)
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P521C)
     key.public_key key _ hs.2.2.2 (point_build_spec h key d hs)
 
-theorem signing_generate_spec (h : Runs) (hfill : Fills) :
+theorem signing_generate_spec (h : Runs) (hfill : getrandom.Returns 66#usize) :
     high.ecdsa.SigningKey.generate P521C ⦃ r =>
       (∀ key, r = .Ok key → ∃ d, SigningKeyOf521 key d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.ecdsa.SigningKey.generate
   step with new_secret_spec h
-  step with static_generate_spec h _ (system_draws hfill) () as ⟨rr, hrr⟩
+  step with static_generate_spec h _ (system_draws_at hfill) () trivial as ⟨rr, hrr⟩
   obtain ⟨hok, herr⟩ := hrr
   rcases rr with k | e
   · obtain ⟨hk0, hk⟩ := hok k rfl
@@ -282,6 +282,7 @@ theorem from_sec1_der_spec (h : Runs) (der : Slice U8) :
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
+
 end P521
 
 /-- A public key for ECDSA on P-521 with SHA-512 and fixed-length signatures,
@@ -324,10 +325,10 @@ theorem ecdsa_sha512_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length 
     ∃ d dg, Sha512Sig.HashInst.hash msg = ok d ∧
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       beNat (dg.val.take 66) % n521 = sha512E msg.val := by
-  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha512Hash.hash msg = ok d ∧ outLen d.algorithm = 64 ∧
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha512Sig.HashInst.hash msg = ok d ∧ outLen d.algorithm = 64 ∧
       digestBytes d = sha512Bytes (bv msg.val) := by
     have h1 := (sha512_hashSpec hsha).hash_spec msg hm
-    generalize Sha512Hash.hash msg = r at h1 ⊢
+    generalize Sha512Sig.HashInst.hash msg = r at h1 ⊢
     cases r <;> simp_all
   obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by
@@ -355,21 +356,23 @@ theorem verdict_of_outcome {Q : nist.Point} {dg sig : List U8} {r : core.result.
 is `d`: a key pair holding it, and its public key, which parses as its own
 point. -/
 theorem load_tail_spec (h : Runs) (hheld : Held) (signing : P521SigningKey) (d : Nat)
-    (hs : SigningKeyOf521 signing d) :
+    (hs : SigningKeyOf521 signing d)
+    (wrapSigning : P521SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P521VerifyingKey → high.signature.ecdsa.Key) :
     (do
       let point ← high.ecdsa.SigningKey.public_key_uncompressed P521C signing
       let s ← high.ecdsa.EncodedPoint.Insts.CoreConvertAsRefSliceU8.as_ref point
-      let r ← high.signature.ecdsa.EcdsaVerifier.parse_p521_sha512_fixed s
+      let r ← high.ecdsa.VerifyingKey.from_x962_uncompressed P521C s
       let key ← core.result.Result.expect error.Error.Insts.CoreFmtDebug r (toStr "its own point")
       ok (core.result.Result.Ok (E := error.Error)
-        { key := .P521Sha512Fixed signing, «public» := { key := .P521Sha512Fixed key, point } }
+        { key := wrapSigning signing, «public» := { key := wrapVerifying key, point } }
         : core.result.Result high.signature.ecdsa.KeyPair error.Error)) ⦃ r =>
-      ∃ kp, r = .Ok kp ∧ EcdsaKeyPairOf521 kp d ⦄ := by
+      ∃ vk ep, r = .Ok { key := wrapSigning signing, «public» := { key := wrapVerifying vk, point := ep } } ∧
+        VKey (p521Pow p521G d) vk.public_key ∧ ep.len.val = 133 ∧ p521PublicKey d (ep.bytes.val.take 133) ⦄ := by
   obtain ⟨-, hd0, hd, -⟩ := id hs
   step with public_key_bytes_spec h signing d hs as ⟨ep, hl, hpk⟩
   step with P256.encoded_point_as_ref_spec ep (by simp [hl]) as ⟨sl, hsl⟩
   rw [hl] at hsl
-  unfold high.signature.ecdsa.EcdsaVerifier.parse_p521_sha512_fixed
   step with ecdsa_vk_from_x962_spec h hheld sl as ⟨vr, hvr⟩
   obtain ⟨hl133, h4, hq⟩ := id hpk
   obtain ⟨x, y, hxy, hon⟩ := p521_g_mult d hd0 hd
@@ -380,7 +383,68 @@ theorem load_tail_spec (h : Runs) (hheld : Held) (signing : P521SigningKey) (d :
   simp only [↓reduceIte, hl133, hon] at hvr
   obtain ⟨vk, rfl, hvk⟩ := hvr
   simp only [core.result.Result.expect, bind_ok, WP.spec_ok]
-  exact ⟨_, rfl, ⟨signing, rfl, hs⟩, ⟨vk, by rw [hq]; exact hvk, rfl⟩, hl, hpk⟩
+  exact ⟨vk, _, rfl, by rw [hq]; exact hvk, hl, hpk⟩
+
+end P521
+
+namespace P521
+
+/-- Every P-521 signing descriptor's PKCS#8 loader is failure-free. -/
+theorem load_from_pkcs8_spec (h : Runs) (hheld : Held)
+    (wrapSigning : P521SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P521VerifyingKey → high.signature.ecdsa.Key)
+    (der : Slice U8) :
+    high.signature.ecdsa.KeyPair.load P521C wrapSigning wrapVerifying (.Pkcs8 der) ⦃ r => True ⦄ := by
+  unfold high.signature.ecdsa.KeyPair.load
+  simp only
+  step with from_pkcs8_der_spec h der as ⟨r, hr⟩
+  rcases r with signing | e
+  · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
+    apply WP.spec_mono (P521.load_tail_spec h hheld signing d hd wrapSigning wrapVerifying)
+    rintro r ⟨vk, ep, rfl, -, -, -⟩
+    simp
+  · simp only [WP.spec_ok]
+
+/-- Every P-521 signing descriptor's SEC 1 loader is failure-free. -/
+theorem load_from_sec1_spec (h : Runs) (hheld : Held)
+    (wrapSigning : P521SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P521VerifyingKey → high.signature.ecdsa.Key)
+    (der : Slice U8) :
+    high.signature.ecdsa.KeyPair.load P521C wrapSigning wrapVerifying (.Sec1 der) ⦃ r => True ⦄ := by
+  unfold high.signature.ecdsa.KeyPair.load
+  simp only
+  step with from_sec1_der_spec h der as ⟨r, hr⟩
+  rcases r with signing | e
+  · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
+    apply WP.spec_mono (P521.load_tail_spec h hheld signing d hd wrapSigning wrapVerifying)
+    rintro r ⟨vk, ep, rfl, -, -, -⟩
+    simp
+  · simp only [WP.spec_ok]
+
+/-- Every P-521 signing descriptor's scalar-and-public-key loader is failure-free. -/
+theorem load_from_scalar_spec (h : Runs) (hheld : Held)
+    (wrapSigning : P521SigningKey → high.signature.ecdsa.EcdsaKey)
+    (wrapVerifying : P521VerifyingKey → high.signature.ecdsa.Key)
+    (sk pk : Slice U8) :
+    high.signature.ecdsa.KeyPair.load P521C wrapSigning wrapVerifying (.Scalar sk pk) ⦃ r => True ⦄ := by
+  unfold high.signature.ecdsa.KeyPair.load
+  simp only
+  step with from_scalar_spec h sk pk as ⟨r, hr⟩
+  split_ifs at hr ⊢ with hl hin
+  · subst hr
+    simp
+  · obtain ⟨b, hb, hr⟩ := hr
+    by_cases hm : pk.val = b ∨ pk.val = x962Compress521 b ∨ pk.val = x962Hybrid b
+    · rw [ite_eq_left hm] at hr
+      obtain ⟨key, rfl, hkey⟩ := hr
+      apply WP.spec_mono (P521.load_tail_spec h hheld key _ hkey wrapSigning wrapVerifying)
+      rintro r ⟨vk, ep, rfl, -, -, -⟩
+      simp [hm]
+    · rw [ite_eq_right hm] at hr
+      subst hr
+      simp
+  · subst hr
+    simp
 
 end P521
 
@@ -390,19 +454,19 @@ end P521
 system random source, and it holds its public key; generation is refused only
 if a draw fails or none of its 64 draws is in [1, n). The draws themselves
 are outside the functional spec. -/
-theorem p521_ecdsa_generate (h : Runs) (hheld : Held) (hfill : Fills) :
+theorem p521_ecdsa_generate (h : Runs) (hheld : Held) (hfill : getrandom.Returns 66#usize) :
     high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P521_SHA512_FIXED ⦃ r =>
       (∀ kp, r = .Ok kp → ∃ d, EcdsaKeyPairOf521 kp d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P521_SHA512_FIXED
-    high.signature.ecdsa.KeyPair.load_p521_sha512_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with signing_generate_spec h hfill as ⟨r, hok, herr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := hok signing rfl
     simp only
-    apply WP.spec_mono (load_tail_spec h hheld signing d hd)
-    rintro r ⟨kp, rfl, hkp⟩
-    exact ⟨fun kp' h' => by cases h'; exact ⟨d, hkp⟩, fun e h => nomatch h⟩
+    apply WP.spec_mono (load_tail_spec h hheld signing d hd (fun signing => .P521Sha512Fixed signing) (fun key => .P521Sha512Fixed key))
+    rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
+    exact ⟨fun kp' h' => by cases h'; exact ⟨d, ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩, fun e h => nomatch h⟩
   · simp only [WP.spec_ok]
     exact ⟨fun kp h => (nomatch h), fun e' h' => by cases h'; exact herr e rfl⟩
 
@@ -423,7 +487,7 @@ theorem p521_ecdsa_from_scalar_and_public_key (h : Runs) (hheld : Held)
           else r = .Err (.KeyRejected .MismatchedPublicKey)
       else r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
   unfold high.signature.ecdsa.KeyPair.from_scalar_and_public_key high.signature.ecdsa.sign.P521_SHA512_FIXED
-    high.signature.ecdsa.KeyPair.load_p521_sha512_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with from_scalar_spec h sk pk as ⟨r, hr⟩
   split_ifs at hr ⊢ with hl hin
@@ -433,9 +497,9 @@ theorem p521_ecdsa_from_scalar_and_public_key (h : Runs) (hheld : Held)
     · rw [ite_eq_left hm] at hr
       obtain ⟨key, rfl, hkey⟩ := hr
       simp only
-      apply WP.spec_mono (load_tail_spec h hheld key _ hkey)
-      rintro r ⟨kp, rfl, hkp⟩
-      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨kp, rfl, hkp⟩⟩
+      apply WP.spec_mono (load_tail_spec h hheld key _ hkey (fun signing => .P521Sha512Fixed signing) (fun key => .P521Sha512Fixed key))
+      rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
+      exact ⟨b, hb, by rw [ite_eq_left hm]; exact ⟨{ key := .P521Sha512Fixed key, «public» := { key := .P521Sha512Fixed vk, point := ep } }, rfl, ⟨⟨key, rfl, hkey⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩⟩⟩
     · rw [ite_eq_right hm] at hr
       subst hr
       simp only [WP.spec_ok]
@@ -452,19 +516,19 @@ theorem p521_ecdsa_from_pkcs8 (h : Runs) (hheld : Held) (der : Slice U8) :
       ecLoadDer n521 p521PublicKey x962Compress521 EcdsaKeyPairOf521
         (rind.der.decodeSec1Pkcs8 rind.der.secp521r1Oid) der.val r ⦄ := by
   unfold high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA512_FIXED
-    high.signature.ecdsa.KeyPair.load_p521_sha512_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with P521.from_pkcs8_der_spec h der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
     simp only
-    apply WP.spec_mono (P521.load_tail_spec h hheld signing d hd)
-    rintro r ⟨kp, rfl, hkp⟩
+    apply WP.spec_mono (P521.load_tail_spec h hheld signing d hd (fun signing => .P521Sha512Fixed signing) (fun key => .P521Sha512Fixed key))
+    rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact hkp
+    exact ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩
   · simp only [WP.spec_ok]
     exact ecLoadDer_err_map hr
 
@@ -475,19 +539,19 @@ theorem p521_ecdsa_from_sec1 (h : Runs) (hheld : Held) (der : Slice U8) :
       ecLoadDer n521 p521PublicKey x962Compress521 EcdsaKeyPairOf521
         (rind.der.decodeSec1 rind.der.secp521r1Oid) der.val r ⦄ := by
   unfold high.signature.ecdsa.KeyPair.from_sec1 high.signature.ecdsa.sign.P521_SHA512_FIXED
-    high.signature.ecdsa.KeyPair.load_p521_sha512_fixed
+    high.signature.ecdsa.KeyPair.load
   simp only
   step with P521.from_sec1_der_spec h der as ⟨r, hr⟩
   rcases r with signing | e
   · obtain ⟨d, hd⟩ := ecLoadDer_ok hr
     simp only
-    apply WP.spec_mono (P521.load_tail_spec h hheld signing d hd)
-    rintro r ⟨kp, rfl, hkp⟩
+    apply WP.spec_mono (P521.load_tail_spec h hheld signing d hd (fun signing => .P521Sha512Fixed signing) (fun key => .P521Sha512Fixed key))
+    rintro r ⟨vk, ep, rfl, hvk, hep, hpk⟩
     refine ecLoadDer_ok_map ?_ hr
     intro d' hd'
     have : d' = d := hd'.1.symm.trans hd.1
     subst this
-    exact hkp
+    exact ⟨⟨signing, rfl, hd⟩, ⟨vk, hvk, rfl⟩, hep, hpk⟩
   · simp only [WP.spec_ok]
     exact ecLoadDer_err_map hr
 
@@ -497,7 +561,7 @@ nonce in [1, n), neither zero. Signing is refused only if the nonce's random
 input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
-theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg) (hfill : Fills)
+theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg Sha512Sig.HashInst 66#usize) (hfill : getrandom.Returns 16#usize)
     (hsha : RunsSha512) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf521 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -513,7 +577,7 @@ theorem p521_ecdsa_sign (h : Runs) (hdrbg : Drbg) (hfill : Fills)
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
-  apply WP.dspec_bind (ecdsa_sign_spec h hdrbg hfill Sha512Sig signing (by rw [hsd]; exact hd) msg _ dg dd
+  apply WP.dspec_bind (ecdsa_sign_spec h hfill Sha512Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
   rw [hsd] at hok

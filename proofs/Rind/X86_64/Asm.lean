@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.AsmLayout
 public import Rind.Asm
 public import RindIsa.X86_64
-public import Mathlib.Tactic
+public import Rind.Word64
 public import Std.Tactic.BVDecide
 @[expose] public section
 
@@ -20,14 +21,15 @@ through the lemmas below, and the products, carries, and addresses in forms
 
 namespace rind.x86_64.asm
 
+export rind.word64 (mulHi mulLo carry decide_carry decide_carry' mul_toNat mul_le ofBool_toNat
+  addc_toNat mac acc mac_toNat acc_toNat)
+
 open Lean Elab Tactic in
 /-- Runs `t` without error recovery, so that a discharger's failure stays a
 failure rather than an error logged against an admitted goal, as the last
 alternative of a `first` otherwise is. -/
 elab "no_recover " t:tactic : tactic => withoutRecover (evalTactic t)
 
-abbrev S := Rind.X86_64.State
-abbrev I := Rind.X86_64.isa
 abbrev Ins := Rind.X86_64.Instr
 
 /-! ## Blocks, one instruction at a time -/
@@ -70,20 +72,6 @@ theorem ex_of_eq {α : Type} {o : Option (α × List Leak)} {x : α} {t t' : Lis
 
 /-- The state with memory `m`. -/
 def setMem (s : VG.X86_64.State) (m : Mem) : VG.X86_64.State := { s with mem := m }
-
-/-- The products `mul` leaves: the high and low words of `a·b`. -/
-def mulHi (a b : BitVec 64) : BitVec 64 := BitVec.ofNat 64 (a.toNat * b.toNat / 2 ^ 64)
-def mulLo (a b : BitVec 64) : BitVec 64 := BitVec.ofNat 64 (a.toNat * b.toNat)
-/-- The carry out of `a + b`. -/
-def carry (a b : BitVec 64) : Bool := decide (2 ^ 64 ≤ a.toNat + b.toNat)
-
-theorem decide_carry (a b : BitVec 64) : decide (2 ^ 64 ≤ a.toNat + b.toNat) = carry a b := rfl
-
-theorem decide_carry' (a b : BitVec 64) : decide (18446744073709551616 ≤ a.toNat + b.toNat) = carry a b := rfl
-
-/-- What VG's state keeps that no instruction here but `ldmxcsr` changes. -/
-def others (g : VG.X86_64.State) :=
-  (g.ymmHi, g.zmmHi, g.ymmH, g.zmmHiH, g.mxcsr, g.rd, g.unknowns, g.syms)
 
 section
 variable (s : VG.X86_64.State)
@@ -259,61 +247,6 @@ theorem ofNat_sub_ofNat (n a c : Nat) (h : c ≤ a) :
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
 
-/-! ## Products and carries -/
-
-theorem mul_toNat (a b : BitVec 64) :
-    (mulHi a b).toNat * 2 ^ 64 + (mulLo a b).toNat = a.toNat * b.toNat := by
-  have ha := a.isLt; have hb := b.isLt
-  have : a.toNat * b.toNat < 2 ^ 64 * 2 ^ 64 := Nat.mul_lt_mul'' ha hb
-  simp only [mulHi, mulLo, BitVec.toNat_ofNat]
-  rw [Nat.mod_eq_of_lt (by omega : a.toNat * b.toNat / 2 ^ 64 < 2 ^ 64)]
-  omega
-
-theorem mul_le (a b : BitVec 64) : a.toNat * b.toNat + 2 * 2 ^ 64 ≤ 2 ^ 64 * 2 ^ 64 + 1 := by
-  have ha : a.toNat ≤ 2 ^ 64 - 1 := by have := a.isLt; omega
-  have hb : b.toNat ≤ 2 ^ 64 - 1 := by have := b.isLt; omega
-  have := Nat.mul_le_mul ha hb
-  have e : (2 ^ 64 - 1) * (2 ^ 64 - 1) + 2 * 2 ^ 64 = 2 ^ 64 * 2 ^ 64 + 1 := by norm_num
-  omega
-
-theorem ofBool_toNat (c : Bool) : ((BitVec.ofBool c).setWidth 64).toNat = c.toNat := by
-  cases c <;> rfl
-
-/-- An add into `x` whose carry goes into `h`, the word above, which does not
-overflow. -/
-theorem addc_toNat (h x y : BitVec 64) (hb : h.toNat * 2 ^ 64 + x.toNat + y.toNat < 2 ^ 64 * 2 ^ 64) :
-    (h + (BitVec.ofBool (carry x y)).setWidth 64).toNat * 2 ^ 64 + (x + y).toNat =
-      h.toNat * 2 ^ 64 + x.toNat + y.toNat := by
-  have hx := x.isLt; have hy := y.isLt
-  simp only [BitVec.toNat_add, ofBool_toNat, carry]
-  by_cases hc : 2 ^ 64 ≤ x.toNat + y.toNat
-  · simp only [hc, decide_true, Bool.toNat_true]
-    rw [Nat.mod_eq_of_lt (by omega : h.toNat + 1 < 2 ^ 64)]
-    omega
-  · simp only [hc, decide_false, Bool.toNat_false]
-    omega
-
-/-- `a·b + c` as `mul`, then `add` of `c` to the low word and `adc` of 0 to
-the high one leave it: `(lo, hi)`. -/
-def mac (a b c : BitVec 64) : BitVec 64 × BitVec 64 :=
-  (c + mulLo a b, mulHi a b + (BitVec.ofBool (carry c (mulLo a b))).setWidth 64)
-
-/-- `(lo, hi)` with `d` added, by `add` to `lo` and `adc` of 0 to `hi`. -/
-def acc (p : BitVec 64 × BitVec 64) (d : BitVec 64) : BitVec 64 × BitVec 64 :=
-  (p.1 + d, p.2 + (BitVec.ofBool (carry p.1 d)).setWidth 64)
-
-theorem mac_toNat (a b c : BitVec 64) :
-    (mac a b c).2.toNat * 2 ^ 64 + (mac a b c).1.toNat = a.toNat * b.toNat + c.toNat := by
-  have h1 := mul_toNat a b; have h2 := mul_le a b; have h3 := c.isLt
-  show (mulHi a b + (BitVec.ofBool (carry c (mulLo a b))).setWidth 64).toNat * 2 ^ 64 + (c + mulLo a b).toNat = _
-  rw [addc_toNat _ _ _ (by linarith)]
-  linarith
-
-theorem acc_toNat (p : BitVec 64 × BitVec 64) (d : BitVec 64)
-    (h : p.2.toNat * 2 ^ 64 + p.1.toNat + d.toNat < 2 ^ 64 * 2 ^ 64) :
-    (acc p d).2.toNat * 2 ^ 64 + (acc p d).1.toNat = p.2.toNat * 2 ^ 64 + p.1.toNat + d.toNat :=
-  addc_toNat _ _ _ h
-
 /-! ## Frames and loops -/
 
 /-- What a block leaves unchanged: the general registers but `gs`, and the rest of the state but memory and
@@ -367,5 +300,49 @@ theorem loop_ok {body : Prog I} {c : Rind.X86_64.Cond} (Inv : Nat → S → Prop
       (by rwa [show j + d * (m + 1) = j + d + d * m by ring] at hg)
     refine ⟨s', Exec.loopNext hx (by rw [hc]; simpa using hgo 0 (by omega)) hx', ?_⟩
     rwa [show j + d * (m + 1 + 1) = j + d + d * (m + 1) by ring]
+
+/-! ## Offsets from a base -/
+
+theorem readW_writeW_apart (mem : Mem) (buf : Addr) (x o : Nat) {n : Nat} (v : BitVec n) (w : Nat)
+    (h : x + n / 8 ≤ o ∨ o + w / 8 ≤ x) (hn : 0 < n / 8) (hw : 0 < w / 8)
+    (hx : x + n / 8 ≤ 2 ^ 64) (ho : o + w / 8 ≤ 2 ^ 64) :
+    (mem.writeW (buf + BitVec.ofNat 64 x) v).readW (buf + BitVec.ofNat 64 o) w =
+      mem.readW (buf + BitVec.ofNat 64 o) w := by
+  apply readW_writeW_disj
+  rw [rind.asm.add_sub_add, rind.asm.add_sub_add, BitVec.toNat_sub, BitVec.toNat_sub,
+    BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  omega
+
+theorem inRegions_sub {rs : List Region} {buf : Addr} {len o n : Nat} (h : InRegions rs buf len)
+    (ho : o + n ≤ len) : InRegions rs (buf + BitVec.ofNat 64 o) n := by
+  obtain ⟨r, hr, hc⟩ := h
+  refine ⟨r, hr, ?_⟩
+  unfold Region.Contains at hc ⊢
+  rw [show buf + BitVec.ofNat 64 o - r.base = buf - r.base + BitVec.ofNat 64 o by bv_omega, BitVec.toNat_add,
+    BitVec.toNat_ofNat]
+  omega
+
+/-! ## Loops with any trace -/
+
+/-- A loop that runs `n + 1` times from index `t`, each pass in range keeping `Inv`. -/
+theorem loop_run {body : Prog I} {c : Rind.X86_64.Cond} (Inv : Nat → S → Prop) (R : Nat → Prop) (go : Nat → Bool)
+    (hstep : ∀ t s, Inv t s → R t → ∃ s' tr, Exec I body s tr s' ∧ I.eval c s' = some (go t) ∧ Inv (t + 1) s') :
+    ∀ n t s, Inv t s → (∀ i ≤ n, R (t + i)) → (∀ i < n, go (t + i) = true) → go (t + n) = false →
+      ∃ s' tr, Exec I (.loop body c) s tr s' ∧ Inv (t + n + 1) s' := by
+  intro n
+  induction n with
+  | zero =>
+    intro t s hI hR _ hg
+    obtain ⟨s', tr, hx, hc, hI'⟩ := hstep t s hI (hR 0 (Nat.le_refl 0))
+    exact ⟨s', _, Exec.loopExit hx (by rw [hc]; simpa using hg), hI'⟩
+  | succ n ih =>
+    intro t s hI hR hgo hg
+    obtain ⟨s₁, tr, hx, hc, hI₁⟩ := hstep t s hI (by simpa using hR 0 (by omega))
+    obtain ⟨s', tr', hx', hI'⟩ := ih (t + 1) s₁ hI₁
+      (fun i hi => by have := hR (i + 1) (by omega); rwa [show t + (i + 1) = t + 1 + i by omega] at this)
+      (fun i hi => by have := hgo (i + 1) (by omega); rwa [show t + (i + 1) = t + 1 + i by omega] at this)
+      (by rwa [show t + (n + 1) = t + 1 + n by omega] at hg)
+    exact ⟨s', _, Exec.loopNext hx (by rw [hc]; simpa using hgo 0 (by omega)) hx',
+      by rwa [show t + (n + 1) + 1 = t + 1 + n + 1 by omega]⟩
 
 end rind.x86_64.asm

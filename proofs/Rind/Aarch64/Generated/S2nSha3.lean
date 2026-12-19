@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std
 namespace rind.aarch64
 
 /-- `SHA3_KECCAK_F1600_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/sha3_keccak_f1600.ml#L460.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak_f1600.ml#L460.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom sha3_keccak_f1600_spec_generated (a : Std.Array U64 25#usize) (rc : Std.Array U64 24#usize) :
     (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →
@@ -19,7 +19,7 @@ axiom sha3_keccak_f1600_spec_generated (a : Std.Array U64 25#usize) (rc : Std.Ar
       (r.val.map (·.bv)) = (rind.spec.keccak 24 (a.val.map (·.bv))) ⦄
 
 /-- `SHA3_KECCAK_F1600_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/sha3_keccak_f1600_alt.ml#L245.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak_f1600_alt.ml#L245.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom sha3_keccak_f1600_alt_spec_generated (a : Std.Array U64 25#usize) (rc : Std.Array U64 24#usize) :
     (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →
@@ -27,7 +27,7 @@ axiom sha3_keccak_f1600_alt_spec_generated (a : Std.Array U64 25#usize) (rc : St
       (r.val.map (·.bv)) = (rind.spec.keccak 24 (a.val.map (·.bv))) ⦄
 
 /-- `SHA3_KECCAK2_F1600_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/sha3_keccak2_f1600.ml#L313.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak2_f1600.ml#L313.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom sha3_keccak2_f1600_spec_generated (a : Std.Array (Std.Array U64 25#usize) 2#usize) (rc : Std.Array U64 24#usize) :
     (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →
@@ -36,7 +36,7 @@ axiom sha3_keccak2_f1600_spec_generated (a : Std.Array (Std.Array U64 25#usize) 
       (((r.val[1]!).val.map (·.bv)) = (rind.spec.keccak 24 ((a.val[1]!).val.map (·.bv)))) ⦄
 
 /-- `SHA3_KECCAK4_F1600_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/sha3_keccak4_f1600.ml#L1230.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak4_f1600.ml#L1230.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom sha3_keccak4_f1600_spec_generated (a : Std.Array (Std.Array U64 25#usize) 4#usize) (rc : Std.Array U64 24#usize) :
     (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →
@@ -47,7 +47,7 @@ axiom sha3_keccak4_f1600_spec_generated (a : Std.Array (Std.Array U64 25#usize) 
       (((r.val[3]!).val.map (·.bv)) = (rind.spec.keccak 24 ((a.val[3]!).val.map (·.bv)))) ⦄
 
 /-- `SHA3_KECCAK4_F1600_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/sha3_keccak4_f1600_alt.ml#L1416.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/sha3_keccak4_f1600_alt.ml#L1416.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom sha3_keccak4_f1600_alt_spec_generated (a : Std.Array (Std.Array U64 25#usize) 4#usize) (rc : Std.Array U64 24#usize) :
     (rc.val.map (·.bv)) = rind.spec.keccakRoundConstants →

@@ -261,7 +261,7 @@ theorem select_avx2_spec (N : Std.Usize) (V : Nat) (h0 : 0 < N.val)
     (hrows : table.length / N.val < 2 ^ 32) :
     low.x86_64.bignum_point_select.select_avx2 N V z table index token ⦃ r =>
       r.val = tableRow N.val table.val index.val ⦄ := by
-  unfold low.x86_64.bignum_point_select.select_avx2
+  unfold low.x86_64.bignum_point_select.select_avx2 low.x86_64.bignum_point_select.select_avx2Body
   rw [ite_eq_left ⟨h0, hN⟩]
   have hrows' : table.val.length / N.val < 2 ^ 32 := hrows
   have hloop := avx2_loop N.val table.val index V _ hrows'

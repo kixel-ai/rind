@@ -206,7 +206,7 @@ impl Context {
     }
 
     /// Returns the digest of the message.
-    pub fn finish(mut self) -> Digest {
+    pub fn finish(self) -> Digest {
         Digest {
             inner: self.inner.finish(),
             algorithm: self.algorithm,

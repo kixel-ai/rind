@@ -830,7 +830,7 @@ let GCM_GHASH_V8_SUBROUTINE_CORRECT = prove
    last block. *)
 let ghashv8_pair_events = new_definition
  `ghashv8_pair_events n K (inp:int32) pc k =
-    [EventJump (word (pc + 0xf8):int32, word (pc + if k + 1 < K then 0x70 else 0xfc));
+    [EventJump (word (pc + 0xf8):int32, word (pc + if k + 1 < K then 0x70 else 0xfc), (k + 1 < K));
      EventLoad (word_add inp (word(16 * MIN (2 * k + 3) (n - 1))),16);
      EventLoad (word_add inp (word(16 * MIN (2 * k + 2) (n - 1))),16)]`;;
 

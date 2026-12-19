@@ -25,7 +25,7 @@ def recoverAdjustSign (fld : Arith) : Prog isa :=
     (.seq (.ite .e (.block []) (.block (fieldCode fld [.const 5 0, .sub 0 5 0])))
       (.block (recoverSuccess fld)))
 
-def recoverInvalid : Prog isa := .block [.mov32 .rax (.imm 0)]
+def recoverInvalid : Prog isa := .block [.alu32 .xor .rax (.reg .rax)]
 
 def recoverSign (fld : Arith) : Prog isa :=
   .seq (.block (fieldZero 0)) (.ite .e

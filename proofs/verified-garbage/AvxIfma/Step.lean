@@ -1,4 +1,6 @@
-import AvxIfma.Rel
+module
+public import AvxIfma.Rel
+@[expose] public section
 
 /-!
 # Each step of the checker is sound

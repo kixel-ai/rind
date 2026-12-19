@@ -229,8 +229,10 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    #[cfg(all(rind_abi_check, rind_std))]
     use crate::low::abi::call;
 
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         let mut bytes = [0xffu8; 100];

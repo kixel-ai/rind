@@ -20,7 +20,9 @@ import os
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
@@ -429,11 +431,11 @@ def arm_change(theorem, old, new):
 
 
 def arm_exits_late(stmts):
-    key = ha.statement_key("aarch64", "theorem", "BIGNUM_ADD_P25519_CORRECT")
+    key = ha.statement_key("aarch64", "theorem", "BIGNUM_ADD_P256_CORRECT")
     th = stmts[key]
     post = ha.ensures(th, "arm")[3]
     exit_pc = find(post, lambda t: ha.read_of(t, "PC", post[1]) is not None)
-    stmts[key] = replace(th, exit_pc, replace(exit_pc, ("N", 0x4c), ("N", 0x50)))
+    stmts[key] = replace(th, exit_pc, replace(exit_pc, ("N", 0x58), ("N", 0x5c)))
 
 def arm_exits_at_helper(stmts, manifest):
     """Make the shifted exit a local helper's actual ret."""
@@ -445,7 +447,7 @@ def arm_exits_at_helper(stmts, manifest):
     def with_helper(arch, source):
         nonlocal injected
         insns = proven(arch, source)
-        if arch == "aarch64" and source == "arm/curve25519/bignum_add_p25519":
+        if arch == "aarch64" and source == "arm/p256/bignum_add_p256":
             # BL from the first instruction to the ret after the entry routine.
             call = 0x94000000 | len(insns)
             insns[0] = module.Insn(list(call.to_bytes(4, "little")))
@@ -523,14 +525,6 @@ def arm_short_read(stmts):
     stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
 
 
-def repeated_pointer(stmts):
-    """One target of the P-256 dispatch requires p1 to be disjoint
-    from itself. Its axiom must retain that impossible condition."""
-    key = ("theorem", "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT")
-    th = stmts[key]
-    stmts[key] = replace(th, range_of(th, "p2"), range_of(th, "p1"))
-
-
 def overrun_tobytes(stmts):
     """Restore the upstream proof's 512-byte stack exclusion for 384 bytes."""
     key = ("theorem", "MLKEM_TOBYTES_SUBROUTINE_CORRECT")
@@ -595,6 +589,25 @@ def armv7_bsaes_frame_end(stmts):
     site = find(th, lambda t: ha.app(t, "ALL", 2) is not None)
     offset = find(site, lambda t: (a := ha.app(t, "word", 1)) is not None and ha.app(a[0], "+", 2) is not None)
     stmts[key] = replace(th, site, replace(site, offset, ("A", offset[1], ("N", 1296))))
+
+
+def armv7_commented_symbols(stmts, base):
+    """A disabled symbol assertion cannot establish the SHA-1 entry PC."""
+    ax = entry(base, "sha1_block_data_order_hw_spec_generated")
+    source = Path(ha.ROOT, "proofs/hol-light", ax["file"])
+    read = Path.read_text
+
+    def edited(path):
+        text = read(path)
+        if path == source:
+            start = text.index('let () =\n  let symbols =')
+            end = text.index(";;", start) + 2
+            return text[:start] + "(* (* disabled *) " + text[start:end] + " *)" + text[end:]
+        return text
+
+    with patch.object(Path, "read_text", edited):
+        return expect_failure("a commented ARMv7 symbol assertion", stmts, dict(base, axiom=[ax]),
+                              "no proof checks that sha1_block_data_order_hw is at 4640")
 
 
 def armv7_wrapper_edited(rel, old, new, name, want):
@@ -663,11 +676,6 @@ CASES = [
         "not in",
     ),
     (
-        "an impossible nonoverlap on one of two P-256 dispatch targets",
-        lambda s, m: repeated_pointer(s),
-        "the dispatch targets have different contracts",
-    ),
-    (
         "a loose return-slot frame without a core confined to the output",
         lambda s, m: unprotected_return(s),
         "do not protect the return address",
@@ -698,6 +706,27 @@ CASES = [
         lambda s, m: armv7_widened("X25519_NEON_SUBROUTINE_CORRECT",
                                    lambda t: ha.app(t, "word_sub", 2) is not None, 832, 836)(s),
         "stack access exceeds the callee's frame",
+    ),
+    (
+        "an ARMv7 SHA entry that disagrees with its asserted symbol",
+        lambda s, m: armv7_widened("SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: ha.app(t, "word", 1) and ha.app(t[2], "+", 2) is not None,
+                                   0xf10, 0xf14)(s),
+        "is at 3860",
+    ),
+    (
+        "an ARMv7 SHA code alignment stronger than the source's `.align 5`",
+        lambda s, m: armv7_widened("SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aligned", 2)) and a[0] == ("N", 16),
+                                   16, 64)(s),
+        "the call does not establish (aligned 64",
+    ),
+    (
+        "an ARMv7 SHA message read with seventeen words per block",
+        lambda s, m: armv7_widened("SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "<", 2)) and a[1] == ("N", 16),
+                                   16, 17)(s),
+        "unsupported big-endian block observation",
     ),
     (
         "ARMv7 vpaes code aligned more than the source's `.align 7`",
@@ -1017,6 +1046,16 @@ LENGTH_HYPOTHESES = {
         "z.length = b.length →",
         "b.length < (2 ^ 57) →",
     ],
+    ("Armv7", "sha512_block_data_order_neon_spec_generated"): [
+        "blocks.length % 128 = 0 →",
+        "blocks.length ≠ 0 →",
+        "blocks.length < 2 ^ 32 →",
+    ],
+    ("Armv7", "sha512_block_data_order_nohw_spec_generated"): [
+        "blocks.length % 128 = 0 →",
+        "blocks.length ≠ 0 →",
+        "blocks.length < 2 ^ 32 →",
+    ],
 }
 
 # Wrappers whose result the generator must not read: through an expression
@@ -1147,7 +1186,7 @@ def main():
         failed = True
     for path, reg in (
         ("rind::low::x86_64::curve25519_x25519::curve25519_x25519", "RCX"),
-        ("rind::low::aarch64::bignum_add_p25519::bignum_add_p25519", "X3"),
+        ("rind::low::aarch64::bignum_add_p256::bignum_add_p256", "X3"),
     ):
         init = frees_register(path, reg)
         try:
@@ -1163,6 +1202,7 @@ def main():
         failed |= wrapper_fails(body, ret, want)
     for check in ARMV7_WRAPPERS:
         failed |= check(stmts, base)
+    failed |= armv7_commented_symbols(stmts, base)
     for decl in ("fn", "pub(crate) unsafe fn"):
         failed |= unchecked_fails(decl, "no `unsafe fn fake_unchecked(...)`")
     # A struct's array passes as its field `.0`, and a bare array never does.

@@ -9,7 +9,7 @@
 // reason to exercise; the rest of this crate's wasm tests run in Node.
 #![cfg(not(target_family = "wasm"))]
 
-#[path = "../../rind/tests/freed/mod.rs"]
+#[path = "../../rind-tests/tests/freed/mod.rs"]
 mod freed;
 
 use rustls::pki_types::pem::PemObject;
