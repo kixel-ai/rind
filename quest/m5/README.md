@@ -3,7 +3,7 @@
 ## Goal
 
 Lowest-priority work: hot-tier speedups ([speed](/quest/m5/speed/README.md)),
-benchmark tooling ([bench](/quest/m5/bench/README.md)), the [pre-0.7.0 benchmark refresh](/quest/m5/bench-report-refresh.md), and offering rind's
+benchmark tooling ([bench](/quest/m5/bench/README.md)), benchmark fairness and public-API parity ([bench-fairness](/quest/m5/bench-fairness/README.md)), the [pre-0.7.0 benchmark refresh](/quest/m5/bench-report-refresh.md), and offering rind's
 changes upstream ([upstream-reports](/quest/m5/upstream-reports.md)).
 
 ## Plan
