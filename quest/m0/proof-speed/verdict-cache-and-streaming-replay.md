@@ -12,9 +12,10 @@ Decided 2026-12-14 (maintainer, `/quest-plan` + `/quest-advice`): ✅ close [#20
 
 Decided 2026-12-17 (maintainer, [kixel-ai/rind#2198](https://github.com/kixel-ai/rind/pull/2198)): a push to `main` no longer checks Lean unless it lands a release PR. The nightly, dispatches and release pushes check it, so per-module Lean verdicts serve release pushes and six-hour `mode: push` batches, not every push.
 
-- **Streaming `admin/kernel-replay.lean` (sole owner of replay memory-structure changes):**
-  - Replace upfront `readModule` mapping of all modules (`admin/kernel-replay.lean:41-61,200-208`) and upfront submission of all `chunkSize := 16` `IO.asTask` tasks (`admin/kernel-replay.lean:75,252-253`) with a bounded worker pool that loads, replays, and releases chunks incrementally (bounding live `trusted` `HashMap`s to at most `-j` active chunks).
-  - Verify `proofs/KernelReplayFixture.lean` still fails replay when a declaration skips the kernel.
+Updated 2026-12-18 (maintainer, `/quest-plan` after [kixel-ai/rind#2224](https://github.com/kixel-ai/rind/pull/2224)): ✅ [kixel-ai/rind#2224](https://github.com/kixel-ai/rind/pull/2224) moved scheduled Lean to weekly on Sunday (`0 18 * * 0`) and already landed the bounded `Std.Mutex` worker pool (`--workers=<N>`, largest-chunk-first scheduling) and reachable-only `buildChunkEnv` (dropping `trusted` before `env.replay`) in `admin/kernel-replay.lean`. Keep this quest focused on the `main`-only per-module `lean.d` verdict cache (plus lazy `.olean` mapping only if live measurements in [kernel-replay-memory-admission](/quest/m0/proof-speed/kernel-replay-memory-admission.md) show upfront `readModule` mapping still dominates RSS).
+
+- **Remaining streaming check in `admin/kernel-replay.lean`:**
+  - Confirm whether lazy `.olean*` mapping (`readModule` per group/chunk instead of upfront across all modules) is still needed given #2224's bounded worker pool and reachable-only `buildChunkEnv`; keep `proofs/KernelReplayFixture.lean` failing when a declaration skips the kernel.
 - **Single `main`-only per-module verdict cache (`.tmp/prove/keys/lean.d`):**
   - For each module in the replay manifest (both `Rind`/local repo modules and `ArmPilot`), compute a per-module content key hashing **every loaded part** (`.olean`, `.olean.server`, `.olean.private`) of that module AND of every transitive imported module, plus the Lean toolchain store path, `admin/kernel-replay.lean` hash and replay mode (`--total` for `ArmPilot`). Cache only kernel replay per module. Always audit the complete compiled environment against the current axiom allowlist, including cache hits. Bind the strict aggregate `lean-<hash>` verdict to all allowlist inputs so pin edits invalidate it without forcing unrelated modules through replay.
   - Keying per **module** (not per `chunkSize := 16` chunk) ensures adding a new `Rind` module never shifts chunk boundaries and never invalidates unchanged VG or sibling-family verdicts; `admin/kernel-replay.lean` skips modules whose marker exists in the restored `lean.d` directory and batches only the remaining uncached modules into `chunkSize := 16` chunks.
@@ -28,6 +29,6 @@ Decided 2026-12-17 (maintainer, [kixel-ai/rind#2198](https://github.com/kixel-ai
 
 ## Related
 
-- [Coordinate and resize kernel_replay memory admission across capped Linux cgroups](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - cgroup cross-checkout `flock` serialization and `-j` sizing
+- [Validate bounded kernel_replay memory and concurrency on Linux cgroup v2](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - live Linux cgroup v2 validation of #2224's per-user `lean.lock` and bounded replay workers
 - [Cut the kernel memory of the heaviest Lean proof modules](/quest/m0/proof-speed/heavy-kernel-checks.md) - lowers single-module kernel memory floor
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - unchanged pruned VG modules hit this unified per-module cache automatically

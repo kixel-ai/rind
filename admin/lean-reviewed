@@ -3,7 +3,7 @@
 # output (Funs and Types), quote-checked shims, standard specs and their proofs.
 # Axioms require their own review even inside a listed module.
 Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
-Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Avx2Arith Ed25519Coords Ed25519Group Ed25519Limbs
+Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
 Rind HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
@@ -108,9 +108,9 @@ Rind.X86_64 Blockwise ChaCha20 ChaCha20Avx2 ChaCha20Cipher ChaCha20Generic ChaCh
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Rounds4 ChaCha20Poly1305Separate ChaChaQuic ChaChaSealer
 Rind.X86_64 CipherBytes CipherConstants CtEqual Curve448Fiat Curve448Field Curve448Points Curve448Scalar
 Rind.X86_64 Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch
-Rind.X86_64 EcdsaPublicKey Ed25519 Ed25519Avx2Field Ed25519Avx2Lanes Ed25519Avx2Loop Ed25519Avx2Msm
-Rind.X86_64 Ed25519Avx2Points Ed25519Avx2Table Ed25519Avx2Vec Ed25519Avx2Words Ed25519Ifma Ed25519Msm
-Rind.X86_64 Ed25519MsmDispatch Ed25519Verify Funs FunsExternal GcmBackend GcmSealer Ghash GhashAvx512
+Rind.X86_64 EcdsaPublicKey Ed25519
+Rind.X86_64 Ed25519Ifma Ed25519Msm
+Rind.X86_64 Ed25519Verify Funs FunsExternal GcmBackend GcmSealer Ghash GhashAvx512
 Rind.X86_64 GhashClmul GhashFold GhashNohw GhashSsse3Reduce GhashWide HalfSize Hkdf HkdfAead HkdfExpand Hmac
 Rind.X86_64 HmacApi HmacDispatch HolBindings Hpke HpkeConstructors HpkeSetup Keccak4xAvx2 Keccak8Avx512
 Rind.X86_64 KeccakDispatch KeyLoad Lanes512 LinuxBuild Md5 MixAddCore MixAddMemory MixAddRun MixAddSameX
@@ -127,7 +127,7 @@ Rind.X86_64 P384Dispatch P384Ecdsa P384KeyCheck P384Keygen P384Select P384Signat
 Rind.X86_64 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Select P521Signature P521Table
 Rind.X86_64 PartialBlock PointSelect Poly1305Choice Poly1305Finish Poly1305Fold Poly1305Init Poly1305Kernel
 Rind.X86_64 Poly1305Powers Poly1305Scalar Poly1305Setup Poly1305Unbounded Poly1305Update QuicDispatch
-Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPrivKey
+Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPadding RsaPrivKey
 Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
 Rind.X86_64 Sha256Padding Sha256Shaext Sha256x8 Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
 Rind.X86_64 ShaBlocks Shake4xAvx2 Shake8Avx512 SignatureBuffer SlhDsaAddress SlhDsaApi SlhDsaChains

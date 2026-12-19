@@ -286,21 +286,16 @@ private theorem row_safe (h : Runs) (havx : MlDsaRoutines.HasAvx2) (h3 : RunsSha
 
 open high.signature.ecdsa
 
-/- Only the PKCS#8 projections of the three signing statics are used here.
-Check that changing the signature encoding preserves the point parser
-before reusing the corresponding loader up to erasure of its return. -/
-def asn1Loader {α : Type} (fixed : SigningAlgorithm) {parseFixed parseAsn1 : Slice U8 → Result α}
-    (_ : parseAsn1 = parseFixed) (der : Slice U8) : Result Unit :=
-  erase (KeyPair.from_pkcs8 fixed der)
+/- Use the modeled ASN.1 signing descriptors directly. Their key material
+   loaders share the same point parsing as the fixed descriptors. -/
+def sign.P256_SHA256_ASN1 (der : Slice U8) : Result Unit :=
+  erase (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P256_SHA256_ASN1 der)
 
-def sign.P256_SHA256_ASN1 := asn1Loader high.signature.ecdsa.sign.P256_SHA256_FIXED
-  (show EcdsaVerifier.parse_p256_sha256_asn1 = EcdsaVerifier.parse_p256_sha256_fixed from rfl)
+def sign.P384_SHA384_ASN1 (der : Slice U8) : Result Unit :=
+  erase (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P384_SHA384_ASN1 der)
 
-def sign.P384_SHA384_ASN1 := asn1Loader high.signature.ecdsa.sign.P384_SHA384_FIXED
-  (show EcdsaVerifier.parse_p384_sha384_asn1 = EcdsaVerifier.parse_p384_sha384_fixed from rfl)
-
-def sign.P521_SHA512_ASN1 := asn1Loader high.signature.ecdsa.sign.P521_SHA512_FIXED
-  (show EcdsaVerifier.parse_p521_sha512_asn1 = EcdsaVerifier.parse_p521_sha512_fixed from rfl)
+def sign.P521_SHA512_ASN1 (der : Slice U8) : Result Unit :=
+  erase (high.signature.ecdsa.KeyPair.from_pkcs8 high.signature.ecdsa.sign.P521_SHA512_ASN1 der)
 
 def ec (params : Option rind.der.high.asn1.Any) (der : Slice U8) : Result Unit :=
   match params with
@@ -349,11 +344,11 @@ theorem from_pkcs8_panic_free (h : Runs) (h256 : RunsP256) (h384 : RunsP384) (he
     · unfold ec
       split
       · split
-        · exact erase_safe (p256_ecdsa_from_pkcs8_panic_free h h256 held der)
+        · exact erase_safe (p256_signing_pkcs8_panic_free _ _ h h256 held der)
         split
-        · exact erase_safe (p384_ecdsa_from_pkcs8_panic_free h h384 held der)
+        · exact erase_safe (p384_signing_pkcs8_panic_free _ _ h h384 held der)
         split
-        · exact erase_safe (p521_ecdsa_from_pkcs8_panic_free h held der)
+        · exact erase_safe (p521_signing_pkcs8_panic_free _ _ h held der)
         · intro e; simp
       · intro e; simp
     split

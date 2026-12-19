@@ -1757,7 +1757,7 @@ def mark_label(entry):
     return f"{glyph} {meaning}"
 
 
-def load_verified(path=VERIFIED):
+def load_verified(path=VERIFIED, *, check_inputs=False):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
     with open(path, "rb") as f:
@@ -1859,7 +1859,7 @@ def load_verified(path=VERIFIED):
     except graphlib.CycleError as error:
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
     try:
-        reasons = read_summary(theorem_roots(entries))
+        reasons = read_summary(theorem_roots(entries), check_inputs=check_inputs)
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         fail(f"{shown_path(path)}: {error}")
@@ -3618,7 +3618,8 @@ def with_main(host):
 
 
 def render(args):
-    verified = load_verified()
+    strict_lean = getattr(args, "strict_lean", False) is True or bool(args.collection)
+    verified = load_verified(check_inputs=strict_lean)
     if args.collection:
         import_hosts(args.collection)
     hosts = load_hosts(DATA_DIR)
@@ -3959,6 +3960,11 @@ def main():
     p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
     p.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
+    p.add_argument(
+        "--strict-lean",
+        action="store_true",
+        help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
+    )
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")

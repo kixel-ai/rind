@@ -441,4 +441,75 @@ theorem register_transfers (t n m : Reg) :
     simp [unscaledIndex, X_read, normal, extend]
     rfl
 
+private theorem direct_register_word (t : Reg) (b : Rind.AArch64.Base) (m : Reg) :
+    let n := BitVec.ofNat 5 b.index
+    RindDecodes (.ldrReg t b m) (.ldrReg (reg t) n 0 3 (reg m) 1 3) := by
+  have := reg_lt t
+  have := reg_lt m
+  have hb : b.index < 2^5 := by
+    cases b with
+    | sp => decide
+    | reg n => exact Nat.lt_trans (reg_lt n) (by decide)
+  simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm]
+  apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen (k := 5) hb]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
+
+theorem direct_register_transfer (t : Reg) (b : Rind.AArch64.Base) (m : Reg) :
+    RindRefines execute (.ldrReg t b m) := by
+  apply (direct_register_word t b m).refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  cases b with
+  | sp =>
+    simp only [Rind.AArch64.Base.aligned, beq_self_eq_true, Bool.true_or] at ok
+    obtain ⟨halign, val, ⟨_, hread⟩, hu⟩ := ok
+    subst u
+    rw [← hread]
+    have aligned : s.vg.sp.toNat % 16 = 0 := by simpa [Rind.AArch64.Base.aligned] using halign
+    let p := s.vg.sp + s.vg.gpr m
+    refine ⟨_, ?_, liftResult h (recorded (h.write .x t (s.vg.mem.read p 8)) p)⟩
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+      X_read, SP_read, X_set, normal, p, Rind.AArch64.Base.addr, ← h.gpr, ← h.sp, ← h.mem]
+    have aligned_a : a.sp.toNat % 16 = 0 := by rw [h.sp]; exact aligned
+    simp [StateT.run_bind, sp_ok aligned_a, Rind.AArch64.Base.index]
+    simp only [StateT.run, CheckSPAlignment, SP_read, Option.bind_some, Function.comp_apply, h.sp,
+      Mem_read, Machine.writeX, h.mem, hread, p, Rind.AArch64.Base.index]
+    have same : readLE s.vg.mem (s.vg.sp + s.vg.gpr m) 8 = s.vg.mem.read (s.vg.sp + s.vg.gpr m) 8 := by rfl
+    simp [unscaledIndex, aligned, h.sp, h.mem, h.gpr, Option.bind, Option.map]
+    funext i
+    by_cases hi : i = t.index <;> simp [hi, same, aligned, h.sp, h.mem, h.gpr, Option.bind, Option.map]
+  | reg n =>
+    simp only [Rind.AArch64.Base.aligned, Bool.true_or] at ok
+    obtain ⟨halign, val, ⟨_, hread⟩, hu⟩ := ok
+    subst u
+    rw [← hread]
+    let p := s.vg.gpr n + s.vg.gpr m
+    refine ⟨_, ?_, liftResult h (recorded (h.write .x t (s.vg.mem.read p 8)) p)⟩
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+      X_read, SP_read, X_set, normal, p, Rind.AArch64.Base.addr, ← h.gpr, ← h.sp, ← h.mem]
+    have hn := reg_lt n
+    have hn32 : n.index % 32 ≠ 31 := by omega
+    have hne : n.index ≠ 31 := by omega
+    have hindex : n.index % 32 = n.index := by omega
+    have same : readLE s.vg.mem (a.x n.index + s.vg.gpr m) 8 =
+        s.vg.mem.read (a.x n.index + s.vg.gpr m) 8 := by rfl
+    simp [StateT.run_bind, hne, hn, Rind.AArch64.Base.index, Nat.mod_eq_of_lt hn]
+    simp only [StateT.run, CheckSPAlignment, SP_read, Option.bind_some, Function.comp_apply,
+      Mem_read, Machine.writeX, h.mem, hread, p, Rind.AArch64.Base.index, Nat.mod_eq_of_lt hn]
+    simp [unscaledIndex, hne, hn32, hindex, hn, Nat.mod_eq_of_lt hn, same, h.mem, h.gpr,
+      Option.bind, Option.map]
+    have same' : readLE s.vg.mem (s.vg.gpr n + s.vg.gpr m) 8 =
+        s.vg.mem.read (s.vg.gpr n + s.vg.gpr m) 8 := by rfl
+    funext i
+    by_cases hi : i = t.index <;> simp [hi, same']
+
 end ArmPilot

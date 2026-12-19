@@ -1,6 +1,7 @@
 module
 import all ArmPilot.Scope
 public import Rind.Aarch64.RindWords
+public import Rind.Aarch64.RindSail
 public import Rind.Aarch64.VpaesBlock
 
 @[expose] public section
@@ -132,5 +133,20 @@ theorem block_sail_ct {a b : ArmPilot.Machine} {u : S} {keys : List Quad32}
     go t (BlockPost dec alg keys u) rel' sym' pc (block_inputs other run')
   obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
   exact ⟨_, _, _, _, e, f, trace, trace', lr, lr'⟩
+
+/-! The canonical block run also supplies the checked link-register
+preservation needed by `Lifts.routine`. Constant-time equates its trace with
+every run from the same precondition, and determinism then equates the final
+states. -/
+theorem block_preserves_x30 (dec : Bool) (alg : Algorithm) (ks : List Quad32) :
+    PreservesX30 (blockCode dec) (fun s => BlockPre dec alg ks s) := by
+  intro s t b pre run
+  obtain ⟨t', v, canonical, post⟩ := block_run pre
+  have trace : t' = t := by
+    exact block_ct dec alg _ _ _ _ _ _ ⟨ks, pre⟩ ⟨ks, pre⟩
+      ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩ canonical run
+  rw [trace] at canonical
+  obtain ⟨_, rfl⟩ := Exec.det canonical run
+  exact post.abi.1 .x30 (by decide)
 
 end rind.aarch64.vpaes

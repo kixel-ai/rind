@@ -509,12 +509,16 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
     | exact Step.pure (still h rfl ⟨rfl, rfl⟩) rfl
     | exact Step.pure (still h rfl (destZ p s.vg _ _ _ _ _).1)
         (congrArg (fun g => { runAt p lo s with vg := g }) (destZ p s.vg _ _ _ _ _).2)
+    | exact Step.pure (still h rfl (destY p s.vg _ _).1)
+        (congrArg (fun g => { runAt p lo s with vg := g }) (destY p s.vg _ _).2)
     | apply Step.map
       intro v
       first
       | exact ⟨still h rfl ⟨rfl, rfl⟩, rfl⟩
       | exact ⟨still h rfl (destZ p s.vg _ _ _ _ _).1,
           congrArg (fun g => { runAt p lo s with vg := g }) (destZ p s.vg _ _ _ _ _).2⟩
+      | exact ⟨still h rfl (destY p s.vg _ _).1,
+          congrArg (fun g => { runAt p lo s with vg := g }) (destY p s.vg _ _).2⟩
       | split <;> exact ⟨still h rfl ⟨rfl, rfl⟩, rfl⟩
 
 private theorem addresses (p : Patch) (lo : Addr) (s : State) (i : Instr) :
