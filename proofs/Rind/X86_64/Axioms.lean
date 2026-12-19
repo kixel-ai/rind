@@ -9216,8 +9216,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
 #bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated sysv_x86_64_call
 
-/-- info: rind.x86_64.witness.p256Select witnesses rind.x86_64.bignum_aff_point_select_p256_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+/-- info: rind.x86_64.witness.p256Select witnesses rind.x86_64.bignum_aff_point_select_p256_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness bignum_aff_point_select_p256_spec using witness.p256Select
 
@@ -9225,8 +9224,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms bignum_aff_point_select_p256_spec
 
-/-- info: rind.x86_64.witness.p384Select witnesses rind.x86_64.bignum_aff_point_select_p384_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+/-- info: rind.x86_64.witness.p384Select witnesses rind.x86_64.bignum_aff_point_select_p384_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness bignum_aff_point_select_p384_spec using witness.p384Select
 
@@ -9234,8 +9232,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms bignum_aff_point_select_p384_spec
 
-/-- info: rind.x86_64.witness.p521Select witnesses rind.x86_64.bignum_aff_point_select_p521_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+/-- info: rind.x86_64.witness.p521Select witnesses rind.x86_64.bignum_aff_point_select_p521_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness bignum_aff_point_select_p521_spec using witness.p521Select
 
@@ -9243,8 +9240,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms bignum_aff_point_select_p521_spec
 
-/-- info: rind.x86_64.witness.p384Select16 witnesses rind.x86_64.bignum_aff_point_select_p384_rows16; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+/-- info: rind.x86_64.witness.p384Select16 witnesses rind.x86_64.bignum_aff_point_select_p384_rows16; outside facts: [] -/
 #guard_msgs in
 #check_witness bignum_aff_point_select_p384_rows16 using witness.p384Select16
 

@@ -21,6 +21,6 @@ theorem p521_aff_select (h : Runs) :
       low.x86_64.bignum_point_select.bignum_aff_point_select_p521 z table index ⦃ r =>
         r.val = if 1 ≤ index.val ∧ index.val ≤ 16 then (table.val.drop (18 * (index.val - 1))).take 18
           else List.replicate 18 0#u64 ⦄ :=
-  bignum_aff_point_select_p521_rows16 h.2.2.2
+  bignum_aff_point_select_p521_rows16
 
 end rind.x86_64

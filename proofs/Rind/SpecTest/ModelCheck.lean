@@ -197,11 +197,6 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   | [.text "argon-block", x, y, old] =>
     let dest ← if (← bytes old).isEmpty then pure none else some <$> argonInput old
     modelOutput id (argonBlock (← argonInput x) (← argonInput y) dest)
-  | [.text "point-row", width, index, data] =>
-    let n ← nat width
-    let i ← nat index
-    unless [8, 12, 18].contains n && i < 256 do throw "invalid point row"
-    modelOutput id (pointRow ⟨BitVec.ofNat _ n⟩ (← tableWords data) ⟨BitVec.ofNat 8 i⟩)
   | [.text "nohw-cbc", key, iv, m, c] =>
     modelOutput id (nohwCbc (← coreModel.asSlice (toU8 (← bytes key)))
       (coreModel.array 16#usize (toU8 (← bytesN 16 iv))) (← cbcBlocks m) (← cbcBlocks c))
