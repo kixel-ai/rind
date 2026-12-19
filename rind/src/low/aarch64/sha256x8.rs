@@ -116,7 +116,6 @@ fn finish_group(
 /// lane's a whole number of blocks, as many as the other lanes'.
 #[expect(
     clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
     reason = "every lane is len long, a multiple of 64 (asserted), so start + 64 <= len; j < WIDTH = abcd.len()"
 )]
 fn finish_neon(
