@@ -499,24 +499,6 @@ impl HaveAvx2 {
     pub fn check() -> Option<Self> {
         has(AVX2_KERNELS).then_some(Self(()))
     }
-
-    /// Select AVX2 for Ed25519 verification's four-point multiplication
-    /// where it is faster, including Coffee Lake U0.
-    pub fn check_ed25519_verify() -> Option<Self> {
-        if has(INTEL | COFFEE_LAKE_U0) {
-            Self::check()
-        } else {
-            Self::check_edwards25519()
-        }
-    }
-
-    /// Select AVX2 for edwards25519 point arithmetic without ADX and on
-    /// AMD's family 19h without AVX-512. The latter covers Zen 3 and Zen 4
-    /// with AVX-512 hidden by a hypervisor.
-    pub fn check_edwards25519() -> Option<Self> {
-        let fastest = !has(BMI2 | ADX) || (has(FAMILY_19H) && !has(AVX512F));
-        fastest.then(Self::check).flatten()
-    }
 }
 
 /// Proof that the CPU has AVX-512 F and VL, with what `HaveAvx2` proves:

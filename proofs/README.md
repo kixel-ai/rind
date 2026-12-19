@@ -1894,9 +1894,12 @@ active lanes. Only their low 128 bits enter the refinement.
 
 The generated AArch64 inventory currently has 305 instruction-form rows.
 286 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
-wrappers now have checked model x30-preservation theorems and a linked Sail
-run, but emitted-layout certificates and the remaining VPAES callers are
-still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
+wrappers have checked model x30-preservation theorems and a linked Sail
+run. Key setup and the shared CTR/CBC mode callers now also have checked
+model x30-preservation under their model preconditions. Emitted-layout
+certificates, per-stream Sail runs for those callers, and the remaining
+schedule-core lift are still open. The 19 unmarked `bn_mul_mont` rows remain
+unchanged.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
@@ -4574,31 +4577,8 @@ The spec, in `Rind/Ed25519.lean`, is RFC 8032 over HOL Light's
 addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem assumes `Runs` and `RunsSha512`. Messages must
 be shorter than 2^32 bytes on armv7 and 2^64 - 64 bytes elsewhere.
-On x86_64 the two that verify also assume `MsmRuns`, that
-`HaveAvx2::check_ed25519_verify` answers and `Mcdt::enter` returns, both
-opaque: `Rind/X86_64/Ed25519MsmDispatch.lean` proves the multi-scalar
-multiplication on both of the dispatch's paths, curve25519-dalek's AVX2 port
-where the check finds it and s2n-bignum's point routines otherwise, for
-scalars below 2^255, which the half-size split's are. `admin/prove`
-translates the AVX2 port, and of it `Rind/Ed25519Points.lean` proves its point formulas
-over the field and `Rind/X86_64/Ed25519Avx2Table.lean` its static tables;
-`Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`, and
-`Rind/X86_64/Ed25519Avx2Field.lean` model its field arithmetic over the lanes
-as the intrinsics it calls and prove each operation's limbs, and
-`Rind/X86_64/Ed25519Avx2Points.lean` its point operations over those models,
-keeping their limbs' bounds and giving the double, sum, cached point, and
-negation, with `FunsExternal.lean` modelling its `transmute`s `v` and `lanes`
-by hand; `Rind/X86_64/Ed25519Avx2Lanes.lean` proves every translated field
-and point operation computes its model, so the translated doubling, addition,
-`Cached::from`, and `Cached::neg` keep their bounds and compute the double,
-sum, cached point, and negation; and `Rind/X86_64/Ed25519Avx2Loop.lean` its
-table reads, digit additions, odd-multiple tables, and loop, so `msm` returns
-the sum's projective coordinates given `Fe4::new`'s and `Fe4::split`'s limb
-specs, which `Rind/X86_64/Ed25519Avx2Words.lean` proves, and
-`Rind/X86_64/Ed25519Avx2Msm.lean` the wrapper `edwards25519_msm`, given its
-scalars' top bits clear and `Mcdt::enter` returning. aarch64 runs the
-multiplication over s2n-bignum's routines on every CPU, so its copy drops the
-hypothesis and the scalars' bound. `Rind/X86_64/Ed25519Msm.lean`
+On x86_64 the two verification proofs use `Rind/X86_64/Ed25519Msm`'s
+Straus loop over s2n-bignum's proven point routines on every CPU. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
@@ -6308,21 +6288,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   certificate, the group's orders, and `half_size_iff`, the half-size check's
   argument;
   `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`;
-  `Rind/Ed25519Points.lean` and `Rind/Ed25519Limbs.lean`: extended and cached
-  coordinates with curve25519-dalek's doubling and addition, and the limbs of
-  its AVX2 backend's field elements; `Rind/X86_64/Ed25519Avx2Table.lean`: the
-  AVX2 port's tables of `B`'s and `[2^128]B`'s odd multiples;
-  `Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`,
-  `Rind/X86_64/Ed25519Avx2Field.lean`, `Rind/X86_64/Ed25519Avx2Points.lean`,
-  and `Rind/X86_64/Ed25519Avx2Lanes.lean`: the AVX2 port's intrinsics lane by
-  lane, models of its field operations and their limbs, models of its point
-  operations with their bounds and results, and the translated field and
-  point operations, which compute their models; `Rind/X86_64/Ed25519Avx2Loop.lean`:
-  its table reads, digit additions, odd-multiple tables, loop, and `msm`;
-  `Rind/X86_64/Ed25519Avx2Words.lean`: `Fe4::new`'s and `Fe4::split`'s
-  limbs and words; `Rind/X86_64/Ed25519Avx2Msm.lean`: the wrapper
-  `edwards25519_msm`; `Rind/X86_64/Ed25519MsmDispatch.lean`: x86_64's
-  dispatch between it and `Rind/X86_64/Ed25519Msm.lean`'s loop.
+  `Rind/Ed25519Points.lean`: extended and cached coordinates with
+  curve25519-dalek's doubling and addition;
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-4, width-5, width-6, or width-8 non-adjacent
   form, for any number of words, which P-256's and P-384's ECDSA verification

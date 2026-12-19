@@ -100,7 +100,6 @@ pub mod edwards25519_epadd;
 pub mod edwards25519_epadd_alt;
 pub mod edwards25519_epdouble;
 pub mod edwards25519_epdouble_alt;
-pub mod edwards25519_msm_avx2;
 pub mod edwards25519_pdouble;
 pub mod edwards25519_pdouble_alt;
 pub mod edwards25519_scalarmulbase;
