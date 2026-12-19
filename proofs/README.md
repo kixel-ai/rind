@@ -2192,10 +2192,12 @@ none, do not.
   and that some state meets `Pre`. They remain `?` until every EVEX form they
   execute is grounded in Kraken. This includes their `vpcmpq` into an opmask,
   `vpblendmq` under one and `vpbroadcastq` from a general register, as well as
-  the currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, reg-to-reg
-  `vmovdqa64` into `ymm16`–`ymm25`, and `evLoad`/`evStore` (`vmovdqu64`) into
-  `ymm20`/`ymm26`. Their RIP-relative `vmovdqa64` has a Kraken refinement
-  (`Kraken/Static.lean`) not yet bound to these routines.
+  the currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, and
+  `evLoad`/`evStore` (`vmovdqu64`) into `ymm20`/`ymm26`. Unmasked EVEX.256
+  register-to-register `vmovdqa64` across `ymm0`–`ymm31` has a Kraken witness,
+  but is not yet bound to these routines. Memory-source, masked and other EVEX
+  forms remain ungrounded. Their RIP-relative `vmovdqa64` has a Kraken
+  refinement (`Kraken/Static.lean`) not yet bound to these routines.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor

@@ -15,41 +15,6 @@ namespace Rind.X86_64.Ground
 
 open VG.X86_64 (VReg)
 
-/-- An EVEX register in Kraken's numbering. -/
-def vreg : VReg → RegMm
-  | .lo r => vec r
-  | .hi r => high r
-
-variable {s : Cpu} {k : MachineData}
-
-set_option exponentiation.threshold 512 in
-theorem Related.setVy (h : Related s k) (r : VReg) (v : BitVec 256) :
-    Related (s.setVy r v) (k.setAvxReg (.ymm (vreg r)) v) := by
-  cases r with
-  | lo r =>
-    have w := h.writeV r (v.extractLsb' 0 128) (v.extractLsb' 128 128) .l256
-    dsimp only at w
-    rw [BitVec.extractLsb'_append_extractLsb'] at w
-    exact w
-  | hi r =>
-    have low (a : Xmm) (v : BitVec 512) :
-        (k.zmms.set512 (high r) v).get512 (vec a) = k.zmms.get512 (vec a) := by
-      cases r <;> cases a <;> rfl
-    have upper (a : VG.X86_64.HReg) (v : BitVec 512) :
-        (k.zmms.set512 (high r) v).get512 (high a) =
-          if a = r then v else k.zmms.get512 (high a) := by
-      cases r <;> cases a <;> rfl
-    refine { h with zmm := fun a => ?_, upper := fun a => ?_ }
-    · change (k.zmms.set512 (high r) _).get512 (vec a) = _
-      rw [low, h.zmm]
-      rfl
-    · change (k.zmms.set512 (high r) _).get512 (high a) = _
-      rw [upper, h.upper]
-      simp only [VG.X86_64.State.setVy]
-      split
-      · exact BitVec.setWidth_eq_append (by decide)
-      · rfl
-
 /-- Kraken's memory holds 32 bytes `v` at the 32-byte aligned address `a`,
 an access that does not wrap. -/
 structure Static256 (d : DataMem) (a : VG.Addr) (v : BitVec 256) : Prop where

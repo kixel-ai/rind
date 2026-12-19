@@ -31,9 +31,11 @@ selected entry once the pass has reached it (`body30_run`, `body40_run`, from
 `blends_run` and `step_run`). These proofs remain `?` until every EVEX form
 they execute is grounded in Kraken. That includes `vpcmpq` and `vpblendmq`
 with the opmask registers, `vpbroadcastq` from a general register, and the
-currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, reg-to-reg
-`vmovdqa64` into `ymm16`–`ymm25`, and `evLoad`/`evStore` (`vmovdqu64`) into
-`ymm20`/`ymm26`. These are quarantined in
+currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, and
+`evLoad`/`evStore` (`vmovdqu64`) into `ymm20`/`ymm26`. Unmasked EVEX.256
+register-to-register `vmovdqa64` across `ymm0`–`ymm31` has a Kraken witness,
+but is not yet bound to these gathers. Memory-source, masked and other EVEX
+forms remain ungrounded. These are quarantined in
 `proofs/Foundations/Isa/README.md`. The
 RIP-relative `vmovdqa64` has a Kraken refinement
 (`Rind.X86_64.Kraken.Static`) not yet bound to these routines. Every

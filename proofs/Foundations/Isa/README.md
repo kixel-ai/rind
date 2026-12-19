@@ -29,8 +29,9 @@ VG applies them to each 128-bit lane. [Wide](../../Rind/X86_64/Kraken/Wide.lean)
 splits Kraken's packed, byte-shuffle and ternary-logic results at lane
 boundaries. With it, the unmasked register forms of VPADDD, VPSHUFB and
 VPTERNLOGD on registers 0–15 have witnesses at every width, as do ordinary
-VMOVDQU32 loads and stores. Memory sources and forms that can name
-registers 16–31 do not.
+VMOVDQU32 loads and stores. Unmasked EVEX.256 register-to-register VMOVDQA64
+across `ymm0`–`ymm31` also has a witness, but is not yet bound to the gathers.
+Memory-source, masked and other EVEX forms remain ungrounded.
 
 [Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked
 disp32 to reach the symbol from the end of the instruction. Table offsets
