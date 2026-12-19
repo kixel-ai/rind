@@ -1890,6 +1890,12 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
+The generated AArch64 inventory currently has 305 instruction-form rows.
+286 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
+wrappers now have checked model x30-preservation theorems and a linked Sail
+run, but emitted-layout certificates and the remaining VPAES callers are
+still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
+
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
 change, inspect the output of `admin/sail-snapshot` with `--write`, including

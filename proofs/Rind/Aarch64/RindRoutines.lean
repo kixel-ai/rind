@@ -3,6 +3,7 @@ public import Rind.Aarch64.RindSail
 public import RindIsa.Proven
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.Sha256ScalarAsm
+public import Rind.Aarch64.VpaesSail
 import all ArmPilot.Scope
 
 /-!
@@ -88,4 +89,17 @@ theorem mlDsaPointwise (n : Nat) (h : n = 4 ∨ n = 5 ∨ n = 7) (layout : Layou
   · exact (layout.lifted (by decide +kernel) (by decide +kernel)).constant
       rind.aarch64.MlDsaCt.pointwise_acc_l7_ct
 
+/-! The one-block VPAES wrappers now expose the checked model link-register
+preservation consumed by their linked Sail execution theorem. -/
+theorem vpaesBlockPreservesX30 (dec : Bool) (alg : rind.vale.Algorithm)
+    (ks : List rind.vale.Quad32) :
+    PreservesX30 (rind.aarch64.vpaes.blockCode dec)
+      (fun s => rind.aarch64.vpaes.BlockPre dec alg ks s) :=
+  rind.aarch64.vpaes.block_preserves_x30 dec alg ks
+
 end ArmPilot.Routine
+
+/-! Keep the axiom boundary explicit for the VPAES block lift. -/
+/-- info: 'ArmPilot.Routine.vpaesBlockPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesBlockPreservesX30

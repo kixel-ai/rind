@@ -19,15 +19,18 @@ resulting `Returned` proof. The SHA-256 scalar lift derives its theorem from
 `Post.abi` and execution determinism, so a spilling, call-free routine lifts
 through its final RET under its real precondition. The VPAES binding wrappers
 remain scoped to their model runs and do not claim to discharge linked
-calling-function lifts.
+calling-function lifts. The one-block VPAES wrappers now also have a checked
+x30-preservation theorem for both directions.
 
 This slice refines both `.reg` and `.sp` bases of `ldrReg`, along with `movZero`,
 against Sail and updates the generated AArch64 inventory with those refinements.
+Their linked Sail execution path is exposed through the existing `block_sail`
+theorem, while concrete emitted-layout certificates remain open.
 
 **Remains**
 
 - Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.
-- Prove placement certificates for each emitted layout, including inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Prove placement certificates for each emitted layout, including the one-block wrappers, inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
 - Recheck the 19 remaining `bn_mul_mont` rows on integration of the [Montgomery refinement](https://github.com/kixel-ai/rind/pull/2137). Instruction-form support for all four bignum blocks in `RindRoutines.lean` is discharged, leaving only placement certificates and composition.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
