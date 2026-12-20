@@ -27,4 +27,21 @@ def prog (dec : Bool) (rounds : Nat) : Prog isa :=
     [key (rounds - 1), roundOp dec, key rounds, .vg (.vop (.logic .eor .v0 .v0 .v1)),
       .vg (.strq .v0 (dest dec) 0)])
 
+/-- Invert a schedule in place. Register i holds output key i until all
+the reads finish, so no store can clobber an input. -/
+def slot : Nat → VReg
+  | 0 => .v16
+  | i + 1 => (slot i).succ
+
+def prepare (n : Nat) : Nat → List Instr
+  | 0 => []
+  | i + 1 => prepare n i ++ [.vg (.ldrq (slot i) .x0 (16 * (n - i)))] ++
+      (if i = 0 ∨ i = n then [] else [.vg (.vop (.aesimc (slot i) (slot i)))])
+
+def save : Nat → List Instr
+  | 0 => []
+  | i + 1 => save i ++ [.vg (.strq (slot i) .x0 (16 * i))]
+
+def invert (n : Nat) : Prog isa := .block (prepare n (n + 1) ++ save (n + 1))
+
 end Rind.AArch64.AesBlock

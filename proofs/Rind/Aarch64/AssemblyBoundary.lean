@@ -29,6 +29,8 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aapcs64_call
 #check_spec_boundary rind.aarch64.aesBlock.correct
 #check_spec_boundary rind.aarch64.aesBlock.constant_time
+#check_spec_boundary rind.aarch64.aesBlock.invert_correct
+#check_spec_boundary rind.aarch64.aesBlock.invert_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct

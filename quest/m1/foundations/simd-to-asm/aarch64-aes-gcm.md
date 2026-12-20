@@ -18,11 +18,13 @@ The first ABI slice stores AES-128/192/256 encryption and decryption schedules a
 
 The second slice replaces single-block crypto-extension encryption and decryption for all three key sizes. It uses one `naked_asm!` macro in place of separate `global_asm!` sources so both platforms share typed signatures and the ABI harness. `admin/prove lean RindIsa.Rust` checks all six programs against the release ELF objects and `admin/prove bytes` checks the Apple build. `Rind.Aarch64.AesBlock` proves their stores and leakage traces on RindIsa. The ISA remains unaudited.
 
-Remaining work
+The third slice converts crypto-extension encryption schedules in place to the FIPS 197 equivalent inverse schedules for AES-128/192/256. The three fixed-size assembly kernels load every key before writing, reverse the key order and apply AESIMC only to the interior keys. `Rind.Aarch64.AesBlock` proves their memory updates and leakage on RindIsa. The Aeneas bindings quote the macro and use those same reversed `eqInvRoundKeys`.
 
-- Ground the six single-block proofs in ArmPilot/Sail, including AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land. Replace the key schedule, CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
+### Remaining work
+
+- Ground the six single-block and three inverse schedule proofs in ArmPilot/Sail, including AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land. Replace the forward key expansion, CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
 - Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
-- Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. The single-block slice has Neoverse measurements for QUIC header protection and AES key wrap and unwrap. Apple measurements remain open.
+- Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements remain open.
 
 ## Related
 

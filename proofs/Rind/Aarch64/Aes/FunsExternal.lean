@@ -11,7 +11,9 @@ namespace rind.aarch64
 
 /-! The single-block calls return the value `aesBlock.correct` proves is
 stored at x2 for encryption and x0 for decryption. Quote the macro and
-its invocations to guard the argument order and key counts.
+its invocations to guard the argument order and key counts. The inverse
+schedule call returns the keys that `aesBlock.invert_correct` proves are
+stored in place at x0.
 
 ```rust
 macro_rules! aes_block_kernel {
@@ -58,6 +60,38 @@ aes_block_kernel!(aes192_block_dec_asm, 13, decrypt);
 
 aes_block_kernel!(aes256_block_dec_asm, 15, decrypt);
 
+macro_rules! aes_invert_kernel {
+    ($name:ident, $keys:literal) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(keys: &mut [RoundKey; $keys]) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if (\\r - 16) <= {last}",
+                "ldr q\\r, [x0, #16 * ({last} - (\\r - 16))]",
+                ".if (\\r > 16) && (\\r - 16 < {last})",
+                "aesimc v\\r\\().16b, v\\r\\().16b",
+                ".endif",
+                ".endif",
+                ".endr",
+                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if (\\r - 16) <= {last}",
+                "str q\\r, [x0, #16 * (\\r - 16)]",
+                ".endif",
+                ".endr",
+                "ret",
+                last = const $keys - 1,
+            );
+        }
+    };
+}
+
+aes_invert_kernel!(aes128_invert_asm, 11);
+
+aes_invert_kernel!(aes192_invert_asm, 13);
+
+aes_invert_kernel!(aes256_invert_asm, 15);
+
 ```
 -/
 open rind.simd in
@@ -78,6 +112,15 @@ def low.aarch64.aes.aes128_block_dec_asm := decBlock (N := 11#usize)
 def low.aarch64.aes.aes192_block_dec_asm := decBlock (N := 13#usize)
 def low.aarch64.aes.aes256_block_dec_asm := decBlock (N := 15#usize)
 
+open rind.vale rind.simd in
+def invertKeys {N : Usize} (alg : Algorithm) (h : N.val = nr alg + 1)
+    (keys : Std.Array (Std.Array U8 16#usize) N) : Result (Std.Array (Std.Array U8 16#usize) N) :=
+  ok (Std.Array.from ((eqInvRoundKeys alg (keys.val.map fun k => loadBytes k.val)).reverse.map bytesOf)
+    (by simp [eqInvRoundKeys, h]))
+
+def low.aarch64.aes.aes128_invert_asm := invertKeys (N := 11#usize) .AES_128 rfl
+def low.aarch64.aes.aes192_invert_asm := invertKeys (N := 13#usize) .AES_192 rfl
+def low.aarch64.aes.aes256_invert_asm := invertKeys (N := 15#usize) .AES_256 rfl
 
 /-! AES-CBC's chained `AESE`, in inline assembly so that its destination is
 the chaining register: modelled by hand as `vaeseq_u8` of its operands, the

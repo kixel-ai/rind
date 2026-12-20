@@ -104,20 +104,40 @@ impl AesDecKey {
         clippy::unwrap_used,
         reason = "each arm's match fixes key.len() to its array's length"
     )]
+    // Avoid a 272-byte schedule copy that costs ~5% on Neoverse V3 for 16-byte AES-256 KW unwrap.
+    #[inline(always)]
     pub(crate) fn new(key: &[u8]) -> Self {
-        match (key.len(), HaveCryptoExt::check()) {
+        // Expand into the enum payload so the inverse schedule can overwrite
+        // it without first copying up to 240 bytes of round keys.
+        let mut dec = match (key.len(), HaveCryptoExt::check()) {
             (16, Some(token)) => Self::Hw(HwDecKey::Aes128(AlignedRoundKeys(
-                AesKey128::new(key.try_into().unwrap(), token).decryption_round_keys(),
+                AesKey128::new(key.try_into().unwrap(), token).round_keys,
             ))),
             (24, Some(token)) => Self::Hw(HwDecKey::Aes192(AlignedRoundKeys(
-                AesKey192::new(key.try_into().unwrap(), token).decryption_round_keys(),
+                AesKey192::new(key.try_into().unwrap(), token).round_keys,
             ))),
             (32, Some(token)) => Self::Hw(HwDecKey::Aes256(AlignedRoundKeys(
-                AesKey256::new(key.try_into().unwrap(), token).decryption_round_keys(),
+                AesKey256::new(key.try_into().unwrap(), token).round_keys,
             ))),
             (16 | 24 | 32, None) => Self::Vpaes(VpaesDecKey::new(key)),
             _ => unreachable!("callers check the AES key length"),
+        };
+        // SAFETY: only a HaveCryptoExt token builds a hardware schedule.
+        unsafe {
+            match &mut dec {
+                Self::Hw(HwDecKey::Aes128(keys)) => {
+                    asm_call!(unsafe extern "C" aes128_invert_asm(&mut keys.0))
+                }
+                Self::Hw(HwDecKey::Aes192(keys)) => {
+                    asm_call!(unsafe extern "C" aes192_invert_asm(&mut keys.0))
+                }
+                Self::Hw(HwDecKey::Aes256(keys)) => {
+                    asm_call!(unsafe extern "C" aes256_invert_asm(&mut keys.0))
+                }
+                Self::Vpaes(_) => {}
+            }
         }
+        dec
     }
 
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
@@ -187,11 +207,6 @@ impl AesKey128 {
     pub(crate) fn round_keys(&self) -> &[RoundKey; 11] {
         &self.round_keys
     }
-
-    fn decryption_round_keys(&self) -> [RoundKey; 10 + 1] {
-        // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { invert_round_keys(&self.round_keys) }
-    }
 }
 
 /// An AES-192 key for the AES instructions, which only a `HaveCryptoExt`
@@ -219,11 +234,6 @@ impl AesKey192 {
 
     pub(crate) fn round_keys(&self) -> &[RoundKey; 13] {
         &self.round_keys
-    }
-
-    fn decryption_round_keys(&self) -> [RoundKey; 12 + 1] {
-        // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { invert_round_keys(&self.round_keys) }
     }
 }
 
@@ -253,11 +263,6 @@ impl AesKey256 {
 
     pub(crate) fn round_keys(&self) -> &[RoundKey; 15] {
         &self.round_keys
-    }
-
-    fn decryption_round_keys(&self) -> [RoundKey; 14 + 1] {
-        // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { invert_round_keys(&self.round_keys) }
     }
 }
 
@@ -458,22 +463,37 @@ pub(super) fn store(v: uint8x16_t) -> [u8; 16] {
     vreinterpretq_p128_u8(v).to_le_bytes()
 }
 
-/// The round keys for `aesd` from those for `aese`.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so N - 1 - i is in 1..N - 1 for i in 1..N - 1"
-)]
-#[target_feature(enable = "aes")]
-fn invert_round_keys<const N: usize>(round_keys: &[RoundKey; N]) -> [RoundKey; N] {
-    let mut out = [[0; 16]; N];
-    out[0] = round_keys[N - 1];
-    for i in 1..N - 1 {
-        out[i] = store(vaesimcq_u8(load(&round_keys[N - 1 - i])));
-    }
-    out[N - 1] = round_keys[0];
-    out
+// FIPS 197 KeyExpansionEIC. Read the schedule backwards into caller-saved
+// registers before overwriting it. Only the interior keys need InvMixColumns.
+macro_rules! aes_invert_kernel {
+    ($name:ident, $keys:literal) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(keys: &mut [RoundKey; $keys]) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if (\\r - 16) <= {last}",
+                "ldr q\\r, [x0, #16 * ({last} - (\\r - 16))]",
+                ".if (\\r > 16) && (\\r - 16 < {last})",
+                "aesimc v\\r\\().16b, v\\r\\().16b",
+                ".endif",
+                ".endif",
+                ".endr",
+                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if (\\r - 16) <= {last}",
+                "str q\\r, [x0, #16 * (\\r - 16)]",
+                ".endif",
+                ".endr",
+                "ret",
+                last = const $keys - 1,
+            );
+        }
+    };
 }
+
+aes_invert_kernel!(aes128_invert_asm, 11);
+aes_invert_kernel!(aes192_invert_asm, 13);
+aes_invert_kernel!(aes256_invert_asm, 15);
 
 macro_rules! round_8 {
     ($b0:ident, $b1:ident, $b2:ident, $b3:ident, $b4:ident, $b5:ident, $b6:ident, $b7:ident, $rk:expr) => {

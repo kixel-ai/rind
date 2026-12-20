@@ -119,7 +119,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | x86_64 | AES-NI without AVX (Westmere, Silvermont, Goldmont) | SDE: Westmere, Goldmont; denied | denied | ctgrind: denied (`no-avx`) |
 | x86_64 | SSSE3 without AES-NI (Core 2, Nehalem) | SDE: Merom, Nehalem; denied | denied | ctgrind: denied (`no-aes`) |
 | x86_64 | SSE2 (Pentium 4, `qemu64`) | SDE: Prescott; denied | denied | ctgrind: denied (`no-ssse3`) |
-| aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES-GCM, HMAC-SHA384 and HMAC-SHA512, and ML-KEM, for SHA3's Keccak kernels, ChaCha20, for verified-garbage's SVE2 routine, and its NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
+| aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES inverse key setup, AES-GCM, HMAC-SHA384 and HMAC-SHA512, and ML-KEM, for SHA3's Keccak kernels, ChaCha20, for verified-garbage's SVE2 routine, and its NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
 | aarch64 | crypto extension without SHA-3 or SVE2 (Graviton 2, Raspberry Pi 5) | denied | denied | ctgrind on the arm64 runner, which valgrind hides SHA3 and SVE2 from |
 | aarch64 | no crypto extension (Raspberry Pi 4) | denied | denied | ctgrind: denied (`aarch64-portable`); `admin/ct-binsec`: denied |
 | armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
@@ -366,7 +366,9 @@ secret names a zeroing test, or says why it has none.
 - **Differential test** `crosschecks_symmetric::cipher::aes_block`
 - **Independent oracle** RustCrypto's `aes`
 - **Constant time** ctgrind: `mid::aes::expand_key`, `mid::aes::encrypt_block`; qemu:
-  `mid::aes::ct_qemu_aes`; proof: the branch and memory-access traces of armv7's
+  `mid::aes::ct_qemu_aes` and `low::aarch64::aes::test::ct_qemu_aes_inverse_schedule`;
+  Lean checks [AArch64 block and inverse schedule traces](proofs/Rind/Aarch64/AesBlock.lean).
+  HOL Light checks the branch and memory-access traces of armv7's
   crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml) and [block
   cipher](proofs/hol-light/armv7/aes_hw_encrypt.ml). Lean checks [aarch64 VPAES key setup and
   block traces](proofs/Rind/Aarch64/VpaesCt.lean) in both directions. BINSEC:

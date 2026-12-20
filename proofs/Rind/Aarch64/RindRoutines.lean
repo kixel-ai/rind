@@ -12,8 +12,8 @@ import all ArmPilot.Scope
 # Proven AArch64 routines in Sail
 
 Every inline block and every call-free function in rind's AArch64 registry
-except the three single-block decryptors use only instructions refined
-against Sail. The decryptors await the AESD and AESIMC refinements. A placement certificate (`Layout`) for its image then
+except the single-block decryptors and inverse schedules use only instructions
+refined against Sail. Those six await AESD or AESIMC. A placement certificate (`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
@@ -33,10 +33,13 @@ open VG Rind.AArch64
 def pendingInverse : List String :=
   ["rind::low::aarch64::aes::aes128_block_dec_asm",
    "rind::low::aarch64::aes::aes192_block_dec_asm",
-   "rind::low::aarch64::aes::aes256_block_dec_asm"]
+   "rind::low::aarch64::aes::aes256_block_dec_asm",
+   "rind::low::aarch64::aes::aes128_invert_asm",
+   "rind::low::aarch64::aes::aes192_invert_asm",
+   "rind::low::aarch64::aes::aes256_invert_asm"]
 
 /-- Pin the exact gap so either new unsupported code or a newly covered
-decryptor requires updating the lift. -/
+inverse routine requires updating the lift. -/
 theorem proven_supported :
     (proven.filter fun x => callFree x.prog && !supportedCode x.prog).map (·.path) = pendingInverse := by
   decide +kernel

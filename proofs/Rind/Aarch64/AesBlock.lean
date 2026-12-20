@@ -2,11 +2,11 @@ module
 public import Rind.Aarch64.AesGcm8x192Ops
 public import Rind.Aarch64.Asm
 public import Rind.Aarch64.Taint
-public import Rind.AesInverse
+public import Rind.Aes
 public import RindIsa.AArch64.AesBlock
 @[expose] public section
 
-/-! The single-block AES kernels, on the RindIsa programs checked against
+/-! The single-block AES and inverse schedule kernels, on the RindIsa programs checked against
 the ELF objects. The functional proof includes the key loads, the last
 round without MixColumns, and the final store. The instruction model still
 needs the ArmPilot refinement, in particular for AESD and AESIMC. -/
@@ -155,5 +155,97 @@ theorem constant_time (dec : Bool) (n : Nat) (hn : n = 10 ∨ n = 12 ∨ n = 14)
     ConstantTime I (fun _ => True) (Agree [] ⟨if dec then 3 else 7, false⟩) (prog dec n) := by
   apply constantTime_of_check (a' := ⟨if dec then 3 else 7, false⟩)
   rcases hn with rfl | rfl | rfl <;> cases dec <;> decide +kernel
+
+/-! In-place KeyExpansionEIC. First collect all keys in distinct registers,
+then write the equivalent inverse schedule in decryption order. -/
+
+private theorem slot_ne {i j : Nat} (hi : i < 15) (hj : j < i) : slot j ≠ slot i := by
+  have idx : ∀ k : Fin 15, (slot k.val).index = 16 + k.val := by decide +kernel
+  intro eq
+  have h := congrArg VReg.index eq
+  rw [show (slot j).index = 16 + j from idx ⟨j, by omega⟩,
+    show (slot i).index = 16 + i from idx ⟨i, hi⟩] at h
+  omega
+
+private theorem prepared (s : S) (rk : List (BitVec 128)) (n : Nat) (hn : n < 15)
+    (hk : ∀ i ≤ n, s.vg.load (s.vg.gpr .x0 + BitVec.ofNat 64 (16 * i)) 16 = some rk[i]!)
+    (count : Nat) (hc : count ≤ n + 1) :
+    ∃ v, Runs (prepare n count) s (regs s v) ∧ ∀ j < count, v (slot j) = invKey rk n j := by
+  induction count with
+  | zero => exact ⟨s.vg.v, ⟨[], rfl⟩, by simp⟩
+  | succ i ih =>
+    obtain ⟨v, run, hv⟩ := ih (by omega)
+    have read := load (regs s v) (slot i) .x0 (n - i) (by omega) rk[n - i]! (hk _ (by omega))
+    let t := put (regs s v) (slot i) rk[n - i]!
+    have keep (j : Nat) (hj : j < i) : t.vg.v (slot j) = invKey rk n j := by
+      simp only [t, put, v_setV, ite_eq_right (slot_ne (by omega) hj), regs, hv j hj]
+    rw [prepare]
+    split
+    · rename_i outer
+      rw [List.append_nil]
+      refine ⟨t.vg.v, run.append read, ?_⟩
+      intro j hj
+      by_cases h : j = i
+      · subst j
+        rcases outer with h | h <;> subst i <;> simp [t, put, invKey]
+        rintro rfl; rfl
+      · exact keep j (by omega)
+    · rename_i inner
+      have imc : Runs [.vg (.vop (.aesimc (slot i) (slot i)))] t
+          (put t (slot i) (invMixColumns rk[n - i]!)) := by
+        apply single
+        simp [Rind.AArch64.exec, VG.AArch64.exec, VOp.eval, aesimc_eq, t, put]
+      refine ⟨_, (run.append read).append imc, ?_⟩
+      intro j hj
+      by_cases h : j = i
+      · subst j
+        simp [invKey, show i ≠ 0 by omega, show i ≠ n by omega]
+      · simp only [ite_eq_right (slot_ne (by omega) (show j < i by omega)), keep j (by omega)]
+
+/-- The exact memory image after writing the first count round keys at p. -/
+def writeKeys (m : Mem) (p : Addr) (keys : List (BitVec 128)) : Nat → Mem
+  | 0 => m
+  | i + 1 => (writeKeys m p keys i).write (p + BitVec.ofNat 64 (16 * i)) 16 keys[i]!
+
+private theorem saved (s : S) (keys : List (BitVec 128)) (count : Nat) (hc : count ≤ 15)
+    (hv : ∀ i < count, s.vg.v (slot i) = keys[i]!)
+    (hw : ∀ i < count, InRegions s.vg.wr (s.vg.gpr .x0 + BitVec.ofNat 64 (16 * i)) 16) :
+    Runs (save count) s
+      { s with vg := setMem s.vg (writeKeys s.vg.mem (s.vg.gpr .x0) keys count) } := by
+  induction count with
+  | zero => exact ⟨[], rfl⟩
+  | succ i ih =>
+    rw [save]
+    apply Runs.append (ih (by omega) (fun j hj => hv j (by omega)) (fun j hj => hw j (by omega)))
+    apply single
+    simp only [Rind.AArch64.exec, VG.AArch64.exec, addr, Nat.mul_mod_right, true_and,
+      ite_eq_left (show 16 * i < 4096 * 16 by omega), Option.bind_some, gpr_setMem, v_setMem,
+      hv i (by omega), VG.AArch64.State.store, wr_setMem, ite_eq_left (hw i (by omega)), writeKeys]
+    rfl
+
+/-- Every input schedule is converted in place, including both outer keys.
+No other memory or general-purpose register changes. -/
+theorem invert_correct (alg : Algorithm) (s : S) (rk : List (BitVec 128))
+    (hk : ∀ i ≤ nr alg, s.vg.load (s.vg.gpr .x0 + BitVec.ofNat 64 (16 * i)) 16 = some rk[i]!)
+    (hw : ∀ i ≤ nr alg, InRegions s.vg.wr (s.vg.gpr .x0 + BitVec.ofNat 64 (16 * i)) 16) :
+    ∃ t tr, Exec I (invert (nr alg)) s tr t ∧ t.vg.gpr = s.vg.gpr ∧
+      t.vg.mem = writeKeys s.vg.mem (s.vg.gpr .x0) (eqInvRoundKeys alg rk).reverse (nr alg + 1) := by
+  have hn : nr alg < 15 := by cases alg <;> decide
+  obtain ⟨v, run, hv⟩ := prepared s rk _ hn hk (nr alg + 1) le_rfl
+  let keys := (List.range (nr alg + 1)).map fun i => v (slot i)
+  have hkeys (i : Nat) (hi : i < nr alg + 1) : keys[i]! = v (slot i) := by
+    rw [getElem!_pos keys i (by simp [keys, hi])]
+    simp [keys]
+  have he := invKeys_reverse alg rk keys (by simp [keys]) (fun i hi => (hkeys i hi).trans (hv i hi))
+  obtain ⟨tr, ht⟩ := run.append (saved (regs s v) keys (nr alg + 1) (by omega)
+    (fun i hi => (hkeys i hi).symm) (fun i hi => hw i (by omega)))
+  rw [← he, List.reverse_reverse]
+  exact ⟨_, tr, Exec.block ht, rfl, rfl⟩
+
+open rind.aarch64.taint in
+theorem invert_constant_time (alg : Algorithm) :
+    ConstantTime I (fun _ => True) (Agree [] ⟨1, false⟩) (invert (nr alg)) := by
+  apply constantTime_of_check (a' := ⟨1, false⟩)
+  cases alg <;> decide +kernel
 
 end rind.aarch64.aesBlock

@@ -3380,6 +3380,8 @@ aarch64_aes_calls() {
     items rind/src/low/aarch64/aes.rs 'macro_rules! aes_block_kernel {' \
         'aes_block_kernel!(aes128_block_asm,' 'aes_block_kernel!(aes192_block_asm,' 'aes_block_kernel!(aes256_block_asm,' \
         'aes_block_kernel!(aes128_block_dec_asm,' 'aes_block_kernel!(aes192_block_dec_asm,' 'aes_block_kernel!(aes256_block_dec_asm,'
+    items rind/src/low/aarch64/aes.rs 'macro_rules! aes_invert_kernel {' \
+        'aes_invert_kernel!(aes128_invert_asm,' 'aes_invert_kernel!(aes192_invert_asm,' 'aes_invert_kernel!(aes256_invert_asm,'
     items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
 }
 check_quote Aarch64/Aes/FunsExternal aarch64_aes_calls
@@ -4593,7 +4595,7 @@ extract_armv7() {
         --start-from crate::mid::aes::Aes::new \
         --start-from crate::mid::aes::Aes::encrypt_block \
         --start-from crate::mid::aes::expand_dec_key \
-        --include crate::mid::aes::expand_dec_copy \
+        --include crate::mid::aes::copy_dec_key \
         --include crate::low::arm::aes::AesDecKey::new \
         --start-from crate::low::arm::aes::AesDecKey::decrypt_block \
         --start-from crate::low::arm::aes_ctr::apply \
@@ -5406,10 +5408,13 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::aes \
     --opaque crate::low::aarch64::aes::aes128_block_asm \
     --opaque crate::low::aarch64::aes::aes128_block_dec_asm \
+    --opaque crate::low::aarch64::aes::aes128_invert_asm \
     --opaque crate::low::aarch64::aes::aes192_block_asm \
     --opaque crate::low::aarch64::aes::aes192_block_dec_asm \
+    --opaque crate::low::aarch64::aes::aes192_invert_asm \
     --opaque crate::low::aarch64::aes::aes256_block_asm \
     --opaque crate::low::aarch64::aes::aes256_block_dec_asm \
+    --opaque crate::low::aarch64::aes::aes256_invert_asm \
     --start-from crate::low::aarch64::aes::AesDecKey::new \
     --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
     --include crate::low::aarch64::aes_ctr \

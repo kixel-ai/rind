@@ -1185,7 +1185,8 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The only unmarked rows are the decryptors' AESD and AESIMC instructions.
+The only unmarked rows are AESD and AESIMC. The single-block decryptors
+use both and the inverse schedules use AESIMC.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1823,7 +1824,8 @@ and any model constant-time theorem, to Sail through an optional final RET,
 with the x30-preservation precondition carried through the boundary.
 [RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
 registered block and every call-free registered function except the three
-single-block AES decryptors, which still need AESD and AESIMC refinements.
+single-block AES decryptors and three inverse schedules. The decryptors
+need AESD and AESIMC refinements. The schedules need AESIMC.
 It takes a checked model x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It checks the exact lists of unsupported call-free
@@ -1960,8 +1962,8 @@ above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
 The AArch64 inventory has 311 instruction-form rows. Of these, 309 are
-marked `sail`. The two unmarked rows are the single-block decryptors’ AESD
-and AESIMC instructions. The one-block VPAES
+marked `sail`. The single-block decryptors use both unmarked instructions,
+AESD and AESIMC. The inverse schedules also use AESIMC. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
 also have checked model x30-preservation under their model preconditions,
@@ -4754,15 +4756,16 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
 
 - `dec_key_new_mode_spec` proves that a key of the algorithm's length
   holds the forward round keys on SSE2. On the AES instructions it holds
-  `KeyExpansionEIC`'s round keys in reverse, computed by `invert_round_keys`.
+  `KeyExpansionEIC`'s round keys in reverse.
   On AArch64 without crypto, VPAES uses its own encoding of the reversed
   decryption schedule, as `Rind/Aarch64/VpaesSetKey.lean` proves.
 - `aes_decrypt` proves that each backend computes `EqInvCipher`.
 
 On AArch64 with the crypto extension, `Rind/Aarch64/AesBlock.lean`
 proves the six single-block programs store the round fold used by
-`AesKey.lean` and that their address and branch traces depend only on
-the pointers. The Aeneas bindings quote the assembly macro and trust
+`AesKey.lean` and the three in-place inverse schedule programs write
+`eqInvRoundKeys` in reverse. Each program's branch and address traces
+depend only on the pointers. The Aeneas bindings quote the macros and trust
 the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
 against the release ELF objects and `admin/prove bytes` compares the Apple
 build. The proofs use the unaudited RindIsa model. ArmPilot refinement

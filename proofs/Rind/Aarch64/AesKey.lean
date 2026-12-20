@@ -8,9 +8,9 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 /-!
 # AArch64 AES key expansion and block cipher
 
-`Rind.Aarch64.Neon` models the key schedule's intrinsics and
-`Rind.Aarch64.AesBlock` proves the six single-block assembly kernels on RindIsa. The key expansions
-compute FIPS 197's round keys as Vale's AES spec lays them out, and the block
+`Rind.Aarch64.Neon` models the forward key schedule's intrinsics and
+`Rind.Aarch64.AesBlock` proves the single-block and inverse schedule kernels
+on RindIsa. The key expansions compute FIPS 197's round keys as Vale's AES spec lays them out, and the block
 ciphers Vale's `eval_cipher`, as `Rind.X86_64.AesKey` proves of AES-NI's:
 `AESE` XORs the round key before its `SubBytes` and `ShiftRows`, where
 `AESENC` XORs it after `MixColumns`, so the two run the same rounds grouped
@@ -551,92 +551,6 @@ theorem hw_decrypt_block_eq {N : Usize} (alg : Algorithm) (hN : N.val = nr alg +
   rw [eqInvCipher_fold _ _ (by rw [List.length_map, rk.property, hN]), decBlock, hN]
   rfl
 
-theorem invert_round_keys_loop_spec {N : Usize} (n : Nat) (i : Usize) (hi : i.val = n)
-    (iter : core.ops.range.Range Usize)
-    (rk out : Std.Array (Std.Array Std.U8 16#usize) N)
-    (hN : N.val = n + 1) (hs1 : 1 ≤ iter.start.val) (hs : iter.start.val ≤ n) (he : iter.end = i)
-    (ho : ∀ r < iter.start.val, out.val[r]! = bytesOf (invKey (rk.val.map (fun x => loadBytes x.val)) n r)) :
-    low.aarch64.aes.invert_round_keys_loop i iter rk out ⦃ out' =>
-      ∀ r < n, out'.val[r]! = bytesOf (invKey (rk.val.map (fun x => loadBytes x.val)) n r) ⦄ := by
-  unfold low.aarch64.aes.invert_round_keys_loop
-  apply loop.spec_decr_nat (fun x => n - x.1.start.val)
-    (fun x => 1 ≤ x.1.start.val ∧ x.1.start.val ≤ n ∧ x.1.end = i ∧
-      ∀ r < x.1.start.val, x.2.val[r]! = bytesOf (invKey (rk.val.map (fun x => loadBytes x.val)) n r))
-  · rintro ⟨it, out⟩ ⟨hs1, hs, he, ho⟩
-    simp only at hs1 hs he ho ⊢
-    unfold low.aarch64.aes.invert_round_keys_loop.body
-    by_cases hlt : it.start.val < it.end.val
-    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
-      subst ho'
-      have hlt' : it.start.val < n := by rw [← hi, ← he]; exact hlt
-      simp only [load_eq, core.core_arch.arm_shared.neon.generated.vaesimcq_u8, bind_ok, store_eq]
-      step*
-      refine ⟨by omega, by omega, by rw [hen]; exact he, ?_, by omega⟩
-      intro r hr
-      rw [a2_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega)]
-      split_ifs with h
-      · rw [← h, invKey, ite_eq_right (by omega), ite_eq_right (by omega), a_post]
-        have hi2 : i2.val = n - it.start.val := by omega
-        have hi2' : n - it.start.val < rk.val.length := by rw [rk.property]; omega
-        have hri : (List.map (fun x => loadBytes x.val) rk.val)[n - it.start.val]! =
-            loadBytes rk.val[n - it.start.val] := by
-          simp only [List.getElem!_eq_getElem?_getD, List.getElem?_map]
-          rw [List.getElem?_eq_getElem hi2']
-          rfl
-        rw [hri]
-        apply Std.Array.ext
-        simp [hi2, bytesOf, Std.Array.make_val]
-      · exact ho r (by omega)
-    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
-      subst ho'
-      simp only [WP.spec_ok]
-      have hge : n ≤ it.start.val := by rw [← hi, ← he]; omega
-      intro r hr
-      exact ho r (by omega)
-  · exact ⟨hs1, hs, he, ho⟩
-
-/-- `invert_round_keys` expands `KeyExpansionEIC`'s round keys from the cipher's, in reverse. -/
-theorem invert_round_keys_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1)
-    (rk : Std.Array (Std.Array Std.U8 16#usize) N) :
-    low.aarch64.aes.invert_round_keys rk ⦃ out =>
-      out.val.reverse = (eqInvRoundKeys alg (rk.val.map (fun x => loadBytes x.val))).map bytesOf ⦄ := by
-  have hnr : 1 ≤ nr alg := by cases alg <;> decide
-  unfold low.aarch64.aes.invert_round_keys
-  step*
-  apply WP.spec_bind (invert_round_keys_loop_spec (nr alg) i (by omega) _ rk a2 hN (by simp) (by simp; omega) rfl ?_)
-  · intro out1 h1
-    step*
-    have hload : (out.val.map (fun x => loadBytes x.val)).reverse =
-        eqInvRoundKeys alg (rk.val.map (fun x => loadBytes x.val)) := by
-      apply invKeys_reverse alg (rk.val.map (fun x => loadBytes x.val)) _ (by simp [hN])
-      intro r hr
-      simp only [List.getElem!_eq_getElem?_getD, List.getElem?_map]
-      by_cases h : r = nr alg
-      · subst r
-        have hzero : nr alg ≠ 0 := by omega
-        simp [out_post, a3_post, i_post, invKey, hN, hzero]
-      · have hir : ¬(N.val - 1 = r) := by omega
-        have hri : r < out1.val.length := by simp [out1.property, hN]; omega
-        rw [out_post, Std.Array.set_val_eq, List.getElem?_set]
-        simp only [i_post, hir, ite_false]
-        rw [List.getElem?_eq_getElem hri, Option.map_some, Option.getD_some]
-        have h1' : out1.val[r] = bytesOf (invKey (List.map (fun x => loadBytes x.val) rk.val) (nr alg) r) := by
-          rw [← getElem!_pos out1.val r (by omega)]
-          exact h1 r (by omega)
-        rw [h1', loadBytes_bytesOf]
-    rw [← hload, List.map_reverse]
-    simp [Function.comp_def]
-  · intro r hr
-    have : r = 0 := by simpa using hr
-    subst this
-    rw [a2_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), a1_post,
-      ite_eq_left (by rfl),
-      invKey, ite_eq_left rfl]
-    have hi : i.val = nr alg := by omega
-    have hir : i.val < rk.val.length := by simp [rk.property, hN]; omega
-    rw [← hi, List.getElem!_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_eq_getElem hir, Option.map_some, Option.getD_some, bytesOf_loadBytes]
-
 /-! ## `AesKey`: its CPU check, key expansion, and block cipher -/
 
 /-- rind runs its key expansion and block cipher on the crypto extension's AES
@@ -670,39 +584,19 @@ theorem expand_key_32_eq (key : Slice U8) (hk : key.length = 32) :
   unfold mid.aes.expand_key
   simp (config := { decide := true }) [hl]
 
-/-- `expand_dec_copy` passes `AesDecKey::new` its key unchanged. -/
-theorem expand_dec_copy_eq (n : Usize) (key : Slice U8) (hn : n.val ≤ 32) (hk : key.length = n.val) :
-    mid.aes.expand_dec_copy n key = low.aarch64.aes.AesDecKey.new key := by
-  have h1 : n.val ≤ (Std.Array.repeat 32#usize 0#u8).to_slice.length := by simpa using hn
-  simp only [mid.aes.expand_dec_copy, core.array.Array.index_mut, core.ops.index.IndexMutSlice,
-    core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice,
-    core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, h1, ite_true, bind_ok,
-    core.slice.Slice.copy_from_slice, low.ct.secret_slice]
-  simp
-  split
-  · simp only [bind_ok]
-  · rename_i hne
-    exact absurd (by apply UScalar.eq_of_val_eq; simpa [List.slice, hn] using hk.symm) hne
-
 /-- `mid::aes::expand_dec_key` passes `AesDecKey::new` its key unchanged. -/
 theorem expand_dec_key_eq (key : Slice U8) (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
     mid.aes.expand_dec_key key = low.aarch64.aes.AesDecKey.new key := by
-  rcases hk with hk | hk | hk
-  · have hv : key.len.val = 16 := by rw [Slice.len_val]; exact hk
-    have hl : key.len = 16#usize := by scalar_tac
-    rw [show mid.aes.expand_dec_key key = mid.aes.expand_dec_copy 16#usize key by
-      unfold mid.aes.expand_dec_key; simp (config := { decide := true }) [hl]]
-    exact expand_dec_copy_eq _ key (by simp) (by simpa using hk)
-  · have hv : key.len.val = 24 := by rw [Slice.len_val]; exact hk
-    have hl : key.len = 24#usize := by scalar_tac
-    rw [show mid.aes.expand_dec_key key = mid.aes.expand_dec_copy 24#usize key by
-      unfold mid.aes.expand_dec_key; simp (config := { decide := true }) [hl]]
-    exact expand_dec_copy_eq _ key (by simp) (by simpa using hk)
-  · have hv : key.len.val = 32 := by rw [Slice.len_val]; exact hk
-    have hl : key.len = 32#usize := by scalar_tac
-    rw [show mid.aes.expand_dec_key key = mid.aes.expand_dec_copy 32#usize key by
-      unfold mid.aes.expand_dec_key; simp (config := { decide := true }) [hl]]
-    exact expand_dec_copy_eq _ key (by simp) (by simpa using hk)
+  rcases hk with hk | hk | hk <;>
+    simp (config := { decide := true }) [mid.aes.expand_dec_key, mid.aes.copy_dec_key,
+      core.array.Array.index_mut, core.ops.index.IndexMutSlice, core.slice.index.Slice.index_mut,
+      core.slice.index.SliceIndexRangeToUsizeSlice, core.slice.index.SliceIndexRangeToUsizeSlice.index_mut,
+      core.slice.Slice.copy_from_slice, low.ct.secret_slice, hk]
+  all_goals
+    split
+    · simp only [bind_ok]
+    · rename_i hne
+      exact absurd (by apply UScalar.eq_of_val_eq; simp [hk]) hne
 
 theorem expand_key128_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 16) :
     mid.aes.expand_key key ⦃ k => ∃ k128, k = .Hw (.Aes128 k128) ∧
@@ -714,7 +608,7 @@ theorem expand_key128_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 1
   have hl : copy_key1.len.val = 16 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 16#usize := by scalar_tac
   simp only [low.ct.secret_slice, hhw, bind_ok, core.array.TryFromSharedArraySlice.try_from,
-    hl', ↓reduceDIte, core.result.Result.unwrap, zero_eq]
+    hl', ↓reduceDIte, core.result.Result.unwrap]
   apply WP.spec_bind (aes128_expand_spec _ _)
   intro rk hrk
   rw [WP.spec_ok]
@@ -731,7 +625,7 @@ theorem expand_key256_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 3
   have hl : copy_key1.len.val = 32 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 32#usize := by scalar_tac
   simp only [low.ct.secret_slice, hhw, bind_ok, core.array.TryFromSharedArraySlice.try_from,
-    hl', ↓reduceDIte, core.result.Result.unwrap, zero_eq]
+    hl', ↓reduceDIte, core.result.Result.unwrap]
   apply WP.spec_bind (aes256_expand_spec _ _)
   intro rk hrk
   rw [WP.spec_ok]
@@ -801,36 +695,27 @@ theorem dec_key_new_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk 
   · have hl' : key.len = 16#usize := by simp [nk] at hl; scalar_tac
     simp only [hhw, bind_ok, hl', show ((16#usize : Usize) : Nat) = 16 from rfl,
       core.array.TryFromSharedArraySlice.try_from, ↓reduceDIte, core.result.Result.unwrap,
-      low.aarch64.aes.AesKey128.new, low.aarch64.aes.AesKey128.decryption_round_keys]
+      low.aarch64.aes.AesKey128.new]
     step*
-    apply WP.spec_bind (invert_round_keys_spec .AES_128 rfl _)
-    intro out hout
-    rw [WP.spec_ok]
+    simp only [low.aarch64.aes.aes128_invert_asm, invertKeys, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, rfl, ?_⟩
-    rw [hout, x_post, Std.Array.from_val]
-    simp [List.map_map, Function.comp_def, loadBytes_bytesOf]
+    simp [Std.Array.from_val, x_post, Function.comp_def]
   · have hl' : key.len = 24#usize := by simp [nk] at hl; scalar_tac
     simp only [hhw, bind_ok, hl', show ((24#usize : Usize) : Nat) = 24 from rfl,
       core.array.TryFromSharedArraySlice.try_from, ↓reduceDIte, core.result.Result.unwrap,
-      low.aarch64.aes.AesKey192.new, low.aarch64.aes.AesKey192.decryption_round_keys]
+      low.aarch64.aes.AesKey192.new]
     step*
-    apply WP.spec_bind (invert_round_keys_spec .AES_192 rfl _)
-    intro out hout
-    rw [WP.spec_ok]
+    simp only [low.aarch64.aes.aes192_invert_asm, invertKeys, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, rfl, ?_⟩
-    rw [hout, x_post, Std.Array.from_val]
-    simp [List.map_map, Function.comp_def, loadBytes_bytesOf]
+    simp [Std.Array.from_val, x_post, Function.comp_def]
   · have hl' : key.len = 32#usize := by simp [nk] at hl; scalar_tac
     simp only [hhw, bind_ok, hl', show ((32#usize : Usize) : Nat) = 32 from rfl,
       core.array.TryFromSharedArraySlice.try_from, ↓reduceDIte, core.result.Result.unwrap,
-      low.aarch64.aes.AesKey256.new, low.aarch64.aes.AesKey256.decryption_round_keys]
+      low.aarch64.aes.AesKey256.new]
     step*
-    apply WP.spec_bind (invert_round_keys_spec .AES_256 rfl _)
-    intro out hout
-    rw [WP.spec_ok]
+    simp only [low.aarch64.aes.aes256_invert_asm, invertKeys, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, rfl, ?_⟩
-    rw [hout, x_post, Std.Array.from_val]
-    simp [List.map_map, Function.comp_def, loadBytes_bytesOf]
+    simp [Std.Array.from_val, x_post, Function.comp_def]
 
 /-- Loading the aligned decryption schedule recovers the inverse cipher's keys. -/
 theorem load_dec_keys {N : Usize} {k : low.aarch64.aes.AlignedRoundKeys N} {keys : List (BitVec 128)}
