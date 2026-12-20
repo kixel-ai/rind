@@ -19,15 +19,16 @@ Progress 2026-12-20. `Rind/Aarch64/BnSqr8xMont.lean` proves termination,
 constant time, SP restoration and return of 1 from dispatch through both
 square exits. `mul_row` proves the products of one eight-word block with
 all later blocks, starting with the high seven words of its internal
-triangle. `tail_row` joins cancellation to the product with the full modulus
-through entry to `sqrTailBreak`. `short_row` gives the eight-limb result
-including the carry flag at `sqrPost`. `BnSqr8xMath.lean` now records the
-eight-word doubling identity, including its ninth carry, for the pending
-within-block triangle proof. Each tracks scratch writes and the registers
-needed across rows.
+triangle. `oct_double` accounts for the ninth carry when doubling eight
+words. `red_head` establishes the first `RedInput` given scratch/modulus
+separation and a valid saved inverse. For eight limbs, `short_row` gives the
+result and carry flag at `sqrPost`. For longer squares, `reduction` carries
+the quotient and remaining window through every `sqrTailBreak` to
+`sqrSubHead`, including the high scratch words, X30 and the next reload.
+The arithmetic relates the result to the full scratch value at `sqrRed`.
 
 Remains. Prove the within-block triangle in `sqrOuter`, the stores and reloads
-between rows, doubling and diagonal squares. Establish `RedInput` and carry the
-reduction through `sqrTailBreak` (add the high scratch block and X30) across
-rows. Prove both final subtractions and selections and the full memory and
-ABI postconditions before joining dispatch and retiring HOL Light.
+between product rows, doubling and diagonal squares through the last stores
+in `sqrRedHead`. Relate the scratch value and saved inverse to the original
+inputs. Prove both final subtractions and selections and the full memory
+and ABI postconditions before joining dispatch and retiring HOL Light.

@@ -116,7 +116,7 @@ theorem finish (v : Width p) : Flow .sqrRed .sqrDone (Red p 0 0) (Base p) := by
       exact copy_step v hi)
   simp only [atLoop, ite_eq_left (by omega : 8*0 < p.k-8), ite_eq_right (by omega : ¬8*(p.k/8-1) < p.k-8)] at sub
   simp only [atLoop, ite_eq_left (by omega : 4*0 < p.k-4), ite_eq_right (by omega : ¬4*(p.k/4-1) < p.k-4)] at copy
-  exact (reduction v (by omega)).trans ((sub_head v).trans (sub.trans
+  exact (reduction v (by omega)).flow.trans ((sub_head v).trans (sub.trans
     ((copy_head v).trans (copy.trans (copy_end v)))))
 
 theorem done (v : Width p) : ∃ t, ∀ u, Base p u → ∃ w, Run (some .sqrDone) u t w ∧
