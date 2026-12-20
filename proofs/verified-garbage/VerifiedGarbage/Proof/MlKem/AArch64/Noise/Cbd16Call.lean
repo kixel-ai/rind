@@ -11,7 +11,6 @@ import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.MlKem.AArch64.Coeff16
 meta import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
-import VerifiedGarbage.Proof.Rc4.AArch64.Rows
 import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 public import VerifiedGarbage.Impl.MlKem.AArch64.Cbd16
@@ -25,7 +24,6 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Cbd16.Base
 public import VerifiedGarbage.Proof.MlKem.AArch64.Cbd16.Lanes
 public import VerifiedGarbage.Proof.MlKem.AArch64.Common
 public import VerifiedGarbage.Proof.MlKem.Mem16Bytes
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Rows
 meta import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 meta import VerifiedGarbage.Proof.Framework.AArch64.Exec
 meta import VerifiedGarbage.Impl.MlKem.AArch64.Cbd16
@@ -393,7 +391,7 @@ open VG.Impl.MlKem.AArch64.Cbd16 (half16 body16 code16 tables constant prepare)
 theorem read_input {s₀ s : State} (hp : Pre s₀) {k : Nat} (hk : k < 8)
     (h : Inv s₀ k s) {e : Nat} (he : e < 16) :
     vbyte (s.mem.read (s.gpr .x0) 16) e = BitVec.ofNat 8 (Cbd2.byte s₀ (16 * k + e)) := by
-  rw [VG.Proof.Rc4.AArch64.vbyte_read _ _ he, h.x0, ptr_add]
+  rw [VG.Proof.Blowfish.AArch64.vbyte_read16 _ _ he, h.x0, ptr_add]
   apply BitVec.eq_of_toNat_eq
   rw [hp.byte_eq h.frame (by omega_using [hk, he]), BitVec.toNat_ofNat, Nat.mod_eq_of_lt (byte_lt _)]
 

@@ -372,13 +372,13 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause.
 
-  What: the Lean ISA models, specifications, implementations, artifact
-  registrations and proofs under proofs/verified-garbage/VerifiedGarbage,
-  including their transitive imports, from the same commit. admin/import-vg-models
-  applies rind's BTR flag correction and the corresponding taint proof.
-  proofs/verified-garbage/VgOwned/Rsa/AArch64.lean adapts the AArch64 RSA
-  registration and cleanup proof, including memory lemmas from the FFDH
-  cleanup proof. proofs/Rind/MlDsaSpec.lean adapts
+  What: the Lean ISA models, specifications, implementations and proofs
+  under proofs/verified-garbage/VerifiedGarbage from the same commit.
+  admin/import-vg-models applies rind's BTR correction and taint proof,
+  omits SM4-GCM from AES-GCM and changes ML-KEM's vector load lemma.
+  VerifiedGarbage/Artifacts and VgOwned under proofs/verified-garbage
+  adapt the registrations and cleanup proofs, including memory lemmas
+  from the FFDH cleanup proof. proofs/Rind/MlDsaSpec.lean adapts
   VerifiedGarbage/Spec/MlDsa.lean to use Rind’s SHAKE functions.
   admin/import-vg-models --tables generates P-256's
   Impl/P256/CombTable7.lean and GTable9.lean byte for byte. The modules

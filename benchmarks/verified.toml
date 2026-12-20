@@ -144,8 +144,9 @@
 # feature set, below. Ed25519 verification on x86_64 CPUs with AVX2 and
 # without AVX-512 IFMA uses the generic Straus loop over s2n-bignum's proven
 # point routines.
-# rind replays VG's vendored Lean proofs, audits their compiled axioms and
-# generates the FFI contracts for its spec bridges. Hardware,
+# rind registers the selected VG proofs individually, replays them in Lean's
+# kernel, audits their compiled axioms and generates the FFI contracts for its
+# spec bridges. Hardware,
 # SDE and QEMU cosimulation check the instruction models.
 # With AVX-512 IFMA, X25519 and Ed25519 run
 # pyca/verified-garbage's whole operations, SHA-512 included, whose Lean

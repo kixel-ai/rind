@@ -261,7 +261,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
   - `verified-garbage/VerifiedGarbage/Proof/Framework/RegionsSub.lean`: `VG.RegionsSub.all`, `VG.RegionsSub.mem`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lean`: `VG.RegistrationTactics.abiConsts?`, `VG.RegistrationTactics.abiFns?`, `VG.RegistrationTactics.eqLhs`, `VG.RegistrationTactics.toSigContract`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean`: `VG.Sig.Eval.andIntros`, `VG.Sig.Eval.visit`, `VG.Sig.Eval.visitCore`
-  - `verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean`: `VG.SpecApis.forallProof`, `VG.SpecApis.listElems`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean`: `VG.TacticTemplate.globalNames`, `VG.TacticTemplate.setInfo`, `VG.TacticTemplate.subst`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean`: `VG.checksWithHole`, `VG.decAnd`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean`: `VG.X86_64.Scrub.splitGoals`
@@ -1068,21 +1067,21 @@ are VG's trusted base, and VG's CI checks its encoder only against golden
 tests, so before a routine rind takes from VG counts as proven, rind checks
 both against hardware.
 
-`admin/import-vg-models` copies the models, specs, artifact registrations
-and proofs under `verified-garbage/VerifiedGarbage/` from the commit
-`admin/import-vg` pins for the assembly. It applies rind's [BTR flag
-correction](#x86_64-flag-definedness) and updates its taint proof on every
-import and check. All other modules match that commit byte for byte.
-For each architecture and symbol in that importer's roots, it also generates a pin under
-`Rind/VgAudit/`. For AArch64 RSA, [VgOwned.Rsa.AArch64](verified-garbage/VgOwned/Rsa/AArch64.lean)
-registers only `vg_rsa_public_precompute`. It applies the cleanup proof to
-the verified Montgomery implementation and proves locally that the postcondition
-reads only output words from the final memory. The program printer still
-imports the shared RSA implementation module. The audit drops the proofs
-of the other key operations and of AArch64 FFDH. Lean checks the registered name directly.
-For other registrations Lean looks up the emitted name in the architecture's
-list and takes that artifact's `VerifiedScrubbed` proof, with its instances
-supplied. The internal RSA variants and SHA-512 compression
+rind maintains one registration per public assembly root in
+[`VerifiedGarbage/Artifacts/`](verified-garbage/VerifiedGarbage/Artifacts/)
+and [`VgOwned/`](verified-garbage/VgOwned/). Each registration supplies
+the selected routine's `VerifiedScrubbed` proof and its instances directly.
+The two RSA precomputations share the proof that their postconditions read
+only output words from final memory. Their cleanup proofs need no FFDH proofs.
+
+`admin/import-vg-models` follows these imports and the internal proofs back
+to the models, specs and implementations at the commit `admin/import-vg`
+pins for the assembly. It applies the [BTR flag correction](#x86_64-flag-definedness)
+and its taint proof, removes the SM4-GCM sections from both architectures'
+AES-GCM proofs and uses ML-KEM's existing vector load lemma in place of
+RC4's. Import and check apply the same edits. The importer also generates
+a pin under `Rind/VgAudit/` for each architecture and symbol, where Lean
+checks the registered name. The internal RSA variants and SHA-512 compression
 have their own proofs. Each `rind.vg.Source` includes a kernel-checked
 equality between its code and the lookup by symbol in the list that
 `vg-print` consumes. This checks even distinctions the printer loses,
@@ -6125,9 +6124,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
-- `verified-garbage/VerifiedGarbage/`: VG's ISA models, specs, implementations,
-  registrations and proofs, with the axiom pins in `Rind/VgAudit/`;
-  `verified-garbage/RindIsa/`, rind's extension of them and its programs,
+- `verified-garbage/VerifiedGarbage/` holds VG's ISA models, specs, implementations
+  and proofs. Its `Artifacts/` directory and `verified-garbage/VgOwned/` hold
+  rind's registrations and shared proofs, with the axiom pins in `Rind/VgAudit/`.
+  See also `verified-garbage/RindIsa/`, rind's extension of them and its programs,
   with `rind-asm`; and `verified-garbage/Cosim/`, the cosimulation of both,
   which [verified-garbage's models](#verified-garbages-models) describes.
 - `curve25519-dalek/`: BAIF's translation, specs and proofs, which
