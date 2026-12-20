@@ -305,15 +305,29 @@ def symbol_at(entry, kinds, after=0):
 
 
 # AVX and AVX2 are what zero_bytes_avx2 is built for (#[target_feature(enable = "avx,avx2")]).
-@cache
-def avx2_bits():
-    text = (Path(__file__).resolve().parent.parent / "rind/src/low/x86_64/cpuid.rs").read_text()
+def low_crate(root):
+    """Match the CPU symbols to the crate that owns the feature definitions."""
+    sources = [(name, root / name / "src/low/x86_64/cpuid.rs") for name in ("rind", "rind-low")]
+    owners = [(name.replace("-", "_"), path) for name, path in sources if path.is_file()]
+    require(len(owners) == 1, f"expected one x86_64 cpuid.rs under {root}")
+    return owners[0]
+
+
+def avx_mask(path):
+    text = path.read_text()
     bits = 0
     for name in ("AVX", "AVX2"):
-        m = re.search(rf"^pub\(crate\) const {name}: u32 = 1 << (\d+);$", text, re.M)
-        require(m, f"{name} in rind/src/low/x86_64/cpuid.rs")
-        bits |= 1 << int(m[1])
+        shifts = re.findall(rf"^pub(?:\(crate\))? const {name}: u32 = 1 << (\d+);$", text, re.M)
+        require(len(shifts) == 1, f"expected one {name} in {path}")
+        shift = int(shifts[0])
+        require(shift < 32 and not bits & (1 << shift), f"invalid {name} bit in {path}")
+        bits |= 1 << shift
     return bits
+
+
+@cache
+def avx2_bits():
+    return avx_mask(low_crate(Path(__file__).resolve().parent.parent)[1])
 
 
 # Symbolic values: ("ptr", base, off), ("field", base, off, width, shift) for
@@ -1757,8 +1771,9 @@ def mask_offset(elf, section):
 def rust(index):
     """Print both sections. The message's only relocation loads its mask; it calls nothing."""
     entries = [line.split("\t") for line in Path(index).read_text().splitlines()]
-    for path in ("rind::low::generic::ct_copy::ct_copy::<32>",
-                 "<rind::mid::mlkem::Coeffs<rind::low::generic::mlkem::MlkemPoly, "
+    crate, _ = low_crate(Path(__file__).resolve().parent.parent)
+    for path in (f"{crate}::low::generic::ct_copy::ct_copy::<32>",
+                 f"<rind::mid::mlkem::Coeffs<{crate}::low::generic::mlkem::MlkemPoly, "
                  "rind::mid::mlkem::Normal>>::from_message_bits"):
         matches = [(obj, sym) for obj, sym, name in entries if name == path]
         require(len(matches) == 1, f"definitions of {path}: {matches}")
@@ -1786,8 +1801,9 @@ def main():
         by_symbol.setdefault(sym, []).append((obj, path))
         demangled.setdefault((obj, sym), path)
     cpu = {}
+    crate, _ = low_crate(Path(__file__).resolve().parent.parent)
+    prefix = f"{crate}::low::{arch}::cpu::"
     for obj, sym, path in index:
-        prefix = f"rind::low::{arch}::cpu::"
         if path.startswith(prefix):
             name = re.sub(r" \(\.0\.llvm\.\d+\)$", "", path[len(prefix):])
             if name in {"zero_bytes", "zero_bytes_avx2", "zero_bytes_sse2", "detect_once", "FEATURES"}:
