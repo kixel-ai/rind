@@ -1004,7 +1004,8 @@ class Verified(unittest.TestCase):
             # The old CTR kept its remaining block count in x17 across calls.
             # kixel-ai/rind#1810 moved it to x12, which the proof covers.
             x12 = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
-            for row in ["aes128-gcm/32B", "aes128-gcm-open/1350B", "aes192-gcm/16KB", "aes256-gcm-open/key"]:
+            for row in ["aes128-gcm/32B", "aes128-gcm-open/1350B", "aes192-gcm/16KB", "aes256-gcm-open/key",
+                        "aes128-gcm-sealer/16B", "aes256-gcm-sealer/1350B"]:
                 with self.subTest(missing=missing, row=row):
                     self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": x12 + "^"}))
                     entry = br.proof_for(table, "rind", row, h | {"main": x12})
