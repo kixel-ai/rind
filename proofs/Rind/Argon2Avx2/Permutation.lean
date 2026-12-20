@@ -5,12 +5,9 @@ public import Rind.Argon2Avx2.Rounds
 public import Rind.Argon2.Permutation
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.Loop rind.simd rind.x86_64.Avx2Vec
-open rind.argon2avx2.low.x86_64.argon2
 
 namespace Rind.Argon2.Avx2
 local notation "V" => BitVec 256
-
-def pack (a b c d : U64) : V := d.bv ++ c.bv ++ b.bv ++ a.bv
 
 theorem lane_pack (a b c d : U64) {i : Nat} (hi : i < 4) :
     lane64x4 (pack a b c d) i = [a, b, c, d][i]!.bv := by
@@ -35,14 +32,14 @@ private theorem rot_pack (a b c d e f g h : U64) (n : Nat) :
   rfl
 
 private theorem gb_pack (a b c d e f g h i j k l m n o p : U64) :
-    gb (pack a b c d) (pack e f g h) (pack i j k l) (pack m n o p) =
+    mix4 (pack a b c d) (pack e f g h) (pack i j k l) (pack m n o p) =
       (let x := quartet a e i m
        let y := quartet b f j n
        let z := quartet c g k o
        let w := quartet d h l p
-       ok (pack x.1 y.1 z.1 w.1, pack x.2.1 y.2.1 z.2.1 w.2.1,
+       (pack x.1 y.1 z.1 w.1, pack x.2.1 y.2.1 z.2.1 w.2.1,
          pack x.2.2.1 y.2.2.1 z.2.2.1 w.2.2.1, pack x.2.2.2 y.2.2.2 z.2.2.2 w.2.2.2)) := by
-  simp only [avx2_gb_spec, plus_pack, rot_pack]
+  simp only [mix4, plus_pack, rot_pack]
   rfl
 
 private theorem shifts (a b c d : U64) :
@@ -57,8 +54,6 @@ private theorem across_pack (a b c d e f g h : U64) :
   simp (disch := decide) only [across, lane_pack]
   rfl
 
-abbrev Registers := V × V × V × V × V × V × V × V
-
 def rows (x y : State) : Registers :=
   let group := fun (s : State) (i : Nat) =>
     pack s.val[i]! s.val[i + 1]! s.val[i + 2]! s.val[i + 3]!
@@ -68,24 +63,16 @@ def columns (x y : State) : Registers :=
   let pair := fun (i : Nat) => pack x.val[i]! x.val[i + 1]! y.val[i]! y.val[i + 1]!
   (pair 0, pair 2, pair 4, pair 6, pair 8, pair 10, pair 12, pair 14)
 
-def runRows (v : Registers) :=
-  let (a, e, b, f, c, g, d, h) := v
-  round_rows a e b f c g d h
-
-def runColumns (v : Registers) :=
-  let (a, e, b, f, c, g, d, h) := v
-  round_columns a e b f c g d h
-
 /-- Each of the two contiguous lines runs the scalar permutation. -/
 theorem runRows_spec (x y : State) :
-    runRows (rows x y) = ok (rows (permute x) (permute y)) := by
-  simp only [runRows, rows, rows_spec, gb_pack, bind_ok, shifts, permute_eq]
+    runRows (rows x y) = rows (permute x) (permute y) := by
+  simp only [runRows, rows, gb_pack, shifts, permute_eq]
   rfl
 
 /-- Each of the two interleaved lines runs the same scalar permutation. -/
 theorem runColumns_spec (x y : State) :
-    runColumns (columns x y) = ok (columns (permute x) (permute y)) := by
-  simp only [runColumns, columns, columns_spec, gb_pack, bind_ok, across_pack, permute_eq]
+    runColumns (columns x y) = columns (permute x) (permute y) := by
+  simp only [runColumns, columns, gb_pack, across_pack, permute_eq]
   rfl
 
 end Rind.Argon2.Avx2

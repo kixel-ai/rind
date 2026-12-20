@@ -1,6 +1,5 @@
 module
 public import VerifiedGarbage.TCB.Code
-public import Rind.HypothesisWitness
 
 open VG
 

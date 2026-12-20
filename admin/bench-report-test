@@ -257,7 +257,8 @@ class Render(unittest.TestCase):
         self.assertNotIn("chacha20/*/32B", x86["fastest"])
         self.assertEqual(portable["fastest"]["sha256/*/64B"], "rind")
 
-    def test_tier_cells_carry_the_proof_of_rinds_code_on_that_tier(self):
+    @mock.patch.object(br, "measured_since", return_value=True)
+    def test_tier_cells_carry_the_proof_of_rinds_code_on_that_tier(self, _since):
         aes = {"aes128-cbc-encrypt/*/1200B": {"rind": 900.0, "aws-lc-rs": 1000.0}, "aes128-ctr/*/32B": {"rind": 90.0, "aws-lc-rs": 100.0}}
         tiers = copy.deepcopy(TIERS)
         tiers["tiers"] += [
@@ -277,6 +278,7 @@ class Render(unittest.TestCase):
             {"library": "rind", "operations": ["md5/*"], "proof": "md5", "link": "l"},
             {"library": "rind", "operations": ["aes128-ctr/*"], "arch": "x86_64", "proof": "x86 ctr", "link": "l"},
         ]
+        verified = [dict(e, since="abc") for e in verified]
         table = br.tier_table(tiers, verified)
         self.assertEqual(table[0], "| Benchmark | x86_64 | no AES-NI | armv7 | armv7 NEON | portable |")
         self.assertIn("| `aes128-cbc-encrypt/*/1200B` | 0.90 |  | 0.90 ✓ | 0.90 ✓ | 0.90 |", table)
@@ -299,7 +301,10 @@ class Render(unittest.TestCase):
     def test_tier_marks_follow_the_proofs_since_date(self):
         tiers = copy.deepcopy(TIERS)
         tiers["tiers"][0]["benchmarks"] = {"md5/*/32B": {"rind": 90.0, "rustcrypto": 100.0}}
-        dated = [{"library": "rind", "operations": ["md5/*"], "since": "abc", "proof": "md5", "link": "l"}]
+        undated = [{"library": "rind", "operations": ["md5/*"], "proof": "md5", "link": "l"}]
+        self.assertIn("| `md5/*/32B` | 0.90 |  |  |", br.tier_table(tiers, undated))
+        self.assertEqual(br.tier_proofs(tiers, tiers["tiers"][0], undated), {})
+        dated = [dict(undated[0], since="abc")]
         with mock.patch.object(br, "_git_commit", return_value=True):
             for measured, cell in [(True, "0.90 ✓"), (False, "0.90")]:
                 with mock.patch.object(br, "_is_ancestor", return_value=measured) as ancestor:
@@ -310,16 +315,19 @@ class Render(unittest.TestCase):
         with open(os.path.join(HERE, "..", "benchmarks", "data", "tiers.json"), encoding="utf-8") as f:
             tiers = json.load(f)
         columns = br.tier_columns(tiers)
-        # The commit that last changed the proven CTR, header-protection, and
-        # CBC key code; CBC encryption and decryption wait for their own.
+        # CBC data has a later evidence boundary than CTR and CBC key setup.
         since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
 
-        def cells(contains_since):
+        cbc_since = "2423c260120391ded9e2857019a05c5319b963da"
+
+        def cells(contains_since, contains_cbc=False):
             """The armv7 tiers' AES cells, by column and row, when the run's
             `main` does or does not contain `since`."""
             # Dating each mark needs the full history, which a shallow checkout
             # lacks, so the run's history is this stand-in.
-            ancestor = lambda rev, main: rev == since and contains_since and main == tiers["commit"]
+            ancestor = lambda rev, main: main == tiers["commit"] and (
+                (rev == since and contains_since) or (rev == cbc_since and contains_cbc)
+            )
             with mock.patch.object(br, "_git_commit", return_value=True), mock.patch.object(br, "_is_ancestor", ancestor):
                 table = br.tier_table(tiers, br.load_verified())
             rows = {}
@@ -341,6 +349,10 @@ class Render(unittest.TestCase):
                 waits = re.match(r"aes\d+-cbc-(en|de)crypt/", key)
                 self.assertEqual(cell.endswith(" ?"), not waits, f"{key} on {column}: {cell}")
                 self.assertNotRegex(cell.removesuffix(" ?"), "[✓?◐]", f"{key} on {column}")
+
+        for column, row in cells(True, True).items():
+            for key, cell in row.items():
+                self.assertTrue(cell.endswith(" ?"), f"{key} on {column}: {cell}")
 
     def test_public_report_recomputes_the_winner_without_the_internal_benchmark(self):
         h = hosts()
@@ -834,6 +846,94 @@ class Verified(unittest.TestCase):
             self.load(entry)
         self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"VG"'))
 
+    def test_replay_writes_even_an_unchanged_summary(self):
+        from lean_dependencies import checksum, write_summary
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            replay = root / "kernel-replay"
+            replay.mkdir()
+            inputs, reasons = "a" * 64, {"rind.ok": None}
+            summary = root / "lean-proofs.json"
+            body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+            summary.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
+            with mock.patch("lean_dependencies.SUMMARY", summary):
+                write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
+            self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
+
+    def test_refresh_lean(self):
+        from lean_dependencies import checksum
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            verified = root / "verified.toml"
+            verified.write_text(self.entry())
+            target = root / "lean-proofs.json"
+            run = dict(status="completed", head_sha="a" * 40, head_branch="main", head_repository={"full_name": br.REPO},
+                       event="schedule", path=".github/workflows/prove.yml", conclusion="success")
+            runs = {1: run, 2: dict(run, conclusion="failure"), 3: dict(run, head_branch="topic"),
+                    4: dict(run, head_repository={"full_name": "fork/rind"}),
+                    5: dict(run, event="pull_request"), 6: dict(run, path=".github/workflows/other.yml")}
+            artifacts = [dict(name="lean-proofs", workflow_run={"id": n, "head_sha": "a" * 40}, expired=n == 7)
+                         for n in range(1, 8)]
+
+            def gh(cmd):
+                if cmd[0] == "git":
+                    return ""
+                if cmd[:2] == ["gh", "api"]:
+                    if "--paginate" in cmd:
+                        self.assertIn("repos/kixel-ai/rind/actions/artifacts?name=lean-proofs&per_page=100", cmd)
+                        return json.dumps([{"artifacts": artifacts[1:]}, {"artifacts": artifacts[:1]}])
+                    number = int(cmd[-1].rsplit("/", 1)[1])
+                    return json.dumps({"id": number, **runs[number]})
+                self.assertEqual(cmd[:8], ["gh", "run", "download", "1", "--repo", br.REPO, "--name", "lean-proofs"])
+                if problem == "download":
+                    raise subprocess.CalledProcessError(1, cmd, stderr="download failed")
+                if problem != "missing":
+                    (pathlib.Path(cmd[-1]) / target.name).write_text(json.dumps(body))
+                return ""
+
+            with mock.patch.multiple(br, VERIFIED=verified, REPORT_DIR=directory, output=gh), \
+                    mock.patch("lean_dependencies.input_digest", return_value="a" * 64):
+                for problem in ["checksum", "roots", "inputs", "verdict", "valid"]:
+                    inputs = ("b" if problem == "inputs" else "a") * 64
+                    reasons = {"rind.other" if problem == "roots" else "rind.ok":
+                               "Unaudited" if problem == "verdict" else None}
+                    body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+                    if problem == "checksum":
+                        body["checksum"] = "0" * 64
+                    target.write_text("original")
+                    with self.subTest(problem=problem):
+                        if problem == "valid":
+                            br.refresh_lean(None)
+                            self.assertEqual(json.loads(target.read_text()), body)
+                        else:
+                            message = {
+                                "checksum": "invalid Lean evidence",
+                                "roots": "invalid Lean evidence",
+                                "inputs": "proof inputs differ from this checkout.*admin/prove lean",
+                                "verdict": "Unaudited",
+                            }[problem]
+                            with self.assertRaisesRegex(SystemExit, message):
+                                br.refresh_lean(None)
+                            self.assertEqual(target.read_text(), "original")
+                target.write_text("original")
+                for problem, message in [("download", "download failed"), ("missing", "no regular")]:
+                    with self.subTest(problem=problem), self.assertRaisesRegex(SystemExit, message):
+                        br.refresh_lean(None)
+                    self.assertEqual(target.read_text(), "original")
+                problem = "valid"
+                for mismatch in [{"id": 8}, {"head_sha": "b" * 40}, {"head_sha": None}, {"status": "in_progress"}]:
+                    with self.subTest(mismatch=mismatch), mock.patch.dict(run, mismatch):
+                        target.write_text("original")
+                        with self.assertRaisesRegex(SystemExit, "does not match|no .*lean-proofs artifact"):
+                            br.refresh_lean(None)
+                        self.assertEqual(target.read_text(), "original")
+                artifacts.clear()
+                with self.assertRaisesRegex(SystemExit, "no .*lean-proofs artifact"):
+                    br.refresh_lean(None)
+                self.assertEqual(target.read_text(), "original")
+
     def test_summary_binds_sources_generators_and_results(self):
         from lean_dependencies import checksum, input_digest, read_summary
 
@@ -1095,12 +1195,15 @@ class Verified(unittest.TestCase):
                     self.assertEqual(br.status_of(entry), "assumed")
                     self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
             # The old CTR kept its remaining block count in x17 across calls.
-            row = "aes128-gcm/32B"
-            current = br.proof_for(table, "rind", row, h)
-            since = current["since"]
-            for revision in ["3d6fec26c", since + "^"]:
-                self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": revision}))
-            self.assertIs(br.proof_for(table, "rind", row, h | {"main": since}), current)
+            # kixel-ai/rind#1810 moved it to x12, which the proof covers.
+            x12 = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
+            for row in ["aes128-gcm/32B", "aes128-gcm-open/1350B", "aes192-gcm/16KB", "aes256-gcm-open/key",
+                        "aes128-gcm-sealer/16B", "aes256-gcm-sealer/1350B"]:
+                with self.subTest(missing=missing, row=row):
+                    self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": x12 + "^"}))
+                    entry = br.proof_for(table, "rind", row, h | {"main": x12})
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "assumed")
 
         # The Linux proof also covers VG's AES-192 path on crypto cores without SHA3.
         h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": 0}}}

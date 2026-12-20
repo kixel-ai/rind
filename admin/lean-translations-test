@@ -93,6 +93,9 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/MlDsaRoutines.lean", "module\npublic import Rind.X86_64.MlDsa.Funs\n")
     write(rind / "Aarch64/MlDsa/AssemblyExternal.lean", "module\npublic import Rind.Aarch64.Funs\npublic import Rind.Aarch64.MlDsa.Types\n")
     write(rind / "Aarch64/MlDsaRoutines.lean", "module\npublic import Rind.Aarch64.MlDsa.Funs\n")
+    write(rind / "X86_64/MlDsaApi.lean", "module\npublic import Rind.X86_64.MlDsaRoutines\n")
+    write(rind / "Portable/MlDsaRoutines.lean", "module\npublic import Rind.Portable.MlDsa.Funs\n")
+    assert select("Rind.Portable.MlDsaApi") == ["Der", "Portable", "Portable.MlDsa"]
     assert select("Rind.X86_64.MlDsaRoutines") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlDsa"]
     assert select("Rind.Aarch64.MlDsaRoutines") == ["Aarch64", "Aarch64.MlDsa", "Der"]
 

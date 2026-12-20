@@ -315,6 +315,16 @@ unsafe def main (args : List String) : IO UInt32 := do
         | none => throw <| IO.userError s!"kernel-replay: invalid --workers value {raw}"
       else pure (4, args)
     | [] => pure (4, [])
+  let (skipFile, args) ← match args with
+    | arg :: rest =>
+      if arg.startsWith "--skip-replay=" then pure (some (arg.drop 14).toString, rest)
+      else pure (none, args)
+    | [] => pure (none, [])
+  let mut skipped : NameSet := {}
+  if let some path := skipFile then
+    for line in ← IO.FS.lines path do
+      let name := line.toName
+      unless name.isAnonymous do skipped := skipped.insert name
   -- The standalone Arm slice admits no partial definitions, including
   -- private helpers in the local models its proof statements depend on.
   let total := args.head? == some "--total"
@@ -345,7 +355,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir>] | --export-only=<dir>) (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--workers=<N>] [--skip-replay=<file>] [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir>] | --export-only=<dir>) (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   for m in names do
     let data ← readModule m
@@ -402,9 +412,10 @@ unsafe def main (args : List String) : IO UInt32 := do
     let env ← importModules imports {} (loadExts := false)
     let graph ← graphs.mapM fun dir => IO.FS.Handle.mk s!"{dir}/{n}.jsonl" .write
     unused ← audit mods members env allowed unused graph
+    let replayOrder := order.filter (!skipped.contains ·)
     let mut chunks : Array (Array Name) := #[]
-    for i in [0:order.size:chunkSize] do
-      chunks := chunks.push order[i:i + chunkSize].toArray
+    for i in [0:replayOrder.size:chunkSize] do
+      chunks := chunks.push replayOrder[i:i + chunkSize].toArray
     -- Process largest chunks first (LPT) through a bounded worker pool so at
     -- most `workers` chunk environments are live in memory at once.
     let chunkCost (c : Array Name) : Nat :=

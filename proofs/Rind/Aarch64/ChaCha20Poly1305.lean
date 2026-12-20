@@ -4,6 +4,8 @@ public import Rind.Aarch64.Abi
 public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Poly1305Core
 public import Rind.Aarch64.CtEqual
+public import Rind.Aarch64.Generated.ChaCha20Poly1305Seal
+public import Rind.Aarch64.Generated.ChaCha20Poly1305Open
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -27,49 +29,25 @@ and the message counter limit imply the machine length requirements.
 
 namespace rind.aarch64
 open rind.aarch64.chacha20
-open chacha20poly1305asm
 
-/-- `seal_correct`: from a state `Pre` holds of, `sealProg` ends in one
-`SealPost` relates it to, where the message in place becomes RFC 8439's
-ciphertext and the data block's first 16 bytes its tag over the AAD and
-it, under the data block's key and nonce. -/
+/-- From `seal_correct`, with the wrapper ABI conditions discharged by the binding. -/
 theorem seal_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (ha : aad.length < 2 ^ 63) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.seal_aws_lc key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
-        chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ := by
-  refine aapcs64_call (.manual (.aead true key nonce aad inout ha hl)) _ ?_
-  intro s h
-  obtain ⟨t, u, run, post⟩ := seal_correct.1 s
-    ⟨h.toLayout, h.n.symm ▸ hl, h.an.symm ▸ ha⟩
-  refine ⟨t, u, run, ⟨post.abi, post.x29, post.mem⟩, ?_⟩
-  rintro r ⟨hlen, hout, htag⟩
-  simp only [show ∀ bs, bvs bs = spec.bvs bs from fun _ => rfl]
-  refine ⟨hlen, ?_⟩
-  rw [← hout, ← htag, post.ct, h.keyBytes, h.nonceBytes, h.adBytes, h.msgBytes]
+        chacha20poly1305.seal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) ⦄ :=
+  chacha20_poly1305_seal_spec_generated key nonce aad inout hl ha
 
-/-- `open_correct`: from a state `Pre` holds of, `openProg` ends in one
-`OpenPost` relates it to, where the ciphertext in place becomes RFC 8439's
-plaintext and the data block's first 16 bytes the tag over the AAD and the
-ciphertext it was given, under the data block's key and nonce. -/
+/-- From `open_correct`, with the wrapper ABI conditions discharged by the binding. -/
 theorem open_aws_lc_spec (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (ha : aad.length < 2 ^ 63) (hl : inout.length < 2 ^ 62) :
     low.aarch64.chacha20poly1305.open_aws_lc key nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       bvs r.2.val = chacha20.encrypt (bvs key.val) 1 (bvs nonce.val) (bvs inout.val) ∧
       bvs r.1.val = poly1305.mac (chacha20poly1305.otk (bvs key.val) (bvs nonce.val))
-        (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄ := by
-  refine aapcs64_call (.manual (.aead false key nonce aad inout ha hl)) _ ?_
-  intro s h
-  obtain ⟨t, u, run, post⟩ := open_correct.1 s
-    ⟨h.toLayout, h.n.symm ▸ hl, h.an.symm ▸ ha⟩
-  refine ⟨t, u, run, ⟨post.abi, post.x29, post.mem⟩, ?_⟩
-  rintro r ⟨hlen, hout, htag⟩
-  simp only [show ∀ bs, bvs bs = spec.bvs bs from fun _ => rfl]
-  refine ⟨hlen, ?_, ?_⟩
-  · rw [← hout, post.out, h.keyBytes, h.nonceBytes, h.msgBytes]
-  · rw [← htag, post.tag, h.keyBytes, h.nonceBytes, h.adBytes, h.msgBytes]
+        (chacha20poly1305.macData (bvs aad.val) (bvs inout.val)) ⦄ :=
+  chacha20_poly1305_open_spec_generated key nonce aad inout hl ha
 
 /-- rind runs its one pass on this CPU: its entry guard passes and holds, and
 its SVE2 check returns `s`. None reads an input. -/

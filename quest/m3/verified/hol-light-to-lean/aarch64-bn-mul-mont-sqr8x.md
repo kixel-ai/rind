@@ -15,9 +15,11 @@ Generate `mul_mont_spec_generated` from the joined Lean theorem and keep the exi
 - Update the module and contract docstrings in `proofs/Rind/Aarch64/RsaMont.lean` to cite the joined Lean theorem. Regenerate `proofs/Rind/Aarch64/Generated/RsaMont.lean` with the replacement binding so the retired HOL Light citation goes away.
 - Retire the AArch64 bignum migration tracker in the same PR.
 
-Progress 2026-12-19. `Rind/Aarch64/BnSqr8xMont.lean` proves termination,
-constant time, SP restoration and return of 1 from dispatch through both square
-exits. `product_chunk` and `red_chunk` prove the eight-word product and
-cancellation loops. Carry those equations through the triangular rows, doubling
-and diagonal squares, reduction rows and final subtraction. Prove the full
-memory and ABI postconditions before joining dispatch and retiring HOL Light.
+Progress 2026-12-20. All three Lean path theorems are complete.
+`Rind/Aarch64/BnSqr8xMont.lean` proves `bn_sqr8x_mont_correct` from
+dispatch through both square exits, with the full arithmetic, ABI,
+memory frame and constant-time trace. Its `trace` identifies the scratch
+value at `sqrRed` with the original input square before reduction.
+`BnMulMont.lean` and `BnMul4xMont.lean` cover the other two paths.
+
+Remains. Join dispatch and retire HOL Light as above.
