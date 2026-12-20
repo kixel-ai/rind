@@ -4166,12 +4166,6 @@ aes=(
     --start-from crate::mid::aes::Aes::header_protection_mask
 )
 chacha20=(
-    --include crate::low::generic::poly1305
-    --include crate::low::generic::poly1305_simd
-    --include crate::low::generic::blockwise
-    --start-from crate::low::generic::poly1305_simd::State::new
-    --start-from crate::low::generic::poly1305_simd::State::add_bytes
-    --start-from crate::low::generic::poly1305_simd::State::finish
     --include crate::mid::chacha20
     --include crate::mid::chacha20poly1305
     --include crate::mid::xchacha20poly1305

@@ -63,7 +63,6 @@
     "rind.aarch64.chacha20_poly1305_open_separate_tag": "Rind.Aarch64.NeonModel",
     "rind.aarch64.chacha20_poly1305_seal": "Rind.Aarch64.NeonModel",
     "rind.aarch64.chacha20_poly1305_seal_append_tag": "Rind.Aarch64.NeonModel",
-    "rind.aarch64.chacha20_poly1305_sealer": "Rind.Aarch64.ChaCha20Audit",
     "rind.aarch64.constructors.decap_dh": "Rind.Aarch64.KemModel",
     "rind.aarch64.constructors.encap_dh": "Rind.Aarch64.KemModel",
     "rind.aarch64.context_sign_spec": "VerifiedGarbage.Proof.Framework.Omega",
@@ -503,6 +502,7 @@
     "rind.x86_64.x448_from_scalar": "Rind.Edwards",
     "rind.x86_64.x448_generate": "Rind.Edwards",
     "rind.x86_64.x448_public_key": null,
-    "rind.x86_64.x448_shared_secret": null
+    "rind.x86_64.x448_shared_secret": null,
+    "rind.aarch64.chacha20_poly1305_sealer": "Rind.Aarch64.ChaCha20Audit"
   }
 }

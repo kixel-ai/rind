@@ -6,10 +6,42 @@
 //! `verified-garbage` for initialization, blocks, and finalization. The scalar
 //! implementation remains the test reference.
 
+use crate::low::aarch64::vg::vg_poly1305_finalize_scratch::vg_poly1305_finalize_scratch;
 #[cfg(test)]
 pub(crate) use crate::low::generic::poly1305::Poly1305;
 
-use crate::low::aarch64::vg::vg_poly1305_finalize_scratch::vg_poly1305_finalize_scratch;
+#[inline(never)]
+unsafe fn call_poly1305_blocks(state: *mut u64, blocks: *const u8, count: u64) {
+    // SAFETY: the caller passes the state, block pointer, and exact block count
+    // required by the verified AArch64 routine. The C clobber set covers its
+    // register and condition-code effects.
+    unsafe {
+        core::arch::asm!(
+            "bl {blocks}",
+            blocks = sym crate::low::aarch64::vg::vg_poly1305_blocks::vg_poly1305_blocks,
+            in("x0") state,
+            in("x1") blocks,
+            in("x2") count,
+            clobber_abi("C"),
+        );
+    }
+}
+
+#[inline(never)]
+unsafe fn call_poly1305_finalize(state: *mut u64, buffered: u64, out: *mut u8) {
+    // SAFETY: the caller passes live state, output, and public buffered length
+    // values. The C clobber set covers the verified routine's effects.
+    unsafe {
+        core::arch::asm!(
+            "bl {finalize}",
+            finalize = sym vg_poly1305_finalize_scratch,
+            in("x0") state,
+            in("x1") buffered,
+            in("x2") out,
+            clobber_abi("C"),
+        );
+    }
+}
 
 /// The 128-byte state consumed by the verified AArch64 Poly1305 routines.
 ///
@@ -45,14 +77,11 @@ impl AssemblyState {
         // SAFETY: the slice length is an exact multiple of 16 and the
         // assembly only reads the stated number of blocks.
         unsafe {
-            core::arch::asm!(
-                "bl {blocks_fn}",
-                blocks_fn = sym crate::low::aarch64::vg::vg_poly1305_blocks::vg_poly1305_blocks,
-                in("x0") self.words.as_mut_ptr(),
-                in("x1") blocks.as_ptr(),
-                in("x2") (blocks.len() / 16) as u64,
-                clobber_abi("C"),
-            );
+            asm_call!(unsafe extern "C" call_poly1305_blocks(
+                self.words.as_mut_ptr(),
+                blocks.as_ptr(),
+                (blocks.len() / 16) as u64,
+            ));
         }
     }
 
@@ -63,14 +92,11 @@ impl AssemblyState {
         // writable. It only reads `buffered` bytes from the state's 16-byte
         // buffer and the public count controls that access.
         unsafe {
-            core::arch::asm!(
-                "bl {finalize}",
-                finalize = sym vg_poly1305_finalize_scratch,
-                in("x0") self.words.as_mut_ptr(),
-                in("x1") buffered as u64,
-                in("x2") out.as_mut_ptr(),
-                clobber_abi("C"),
-            );
+            asm_call!(unsafe extern "C" call_poly1305_finalize(
+                self.words.as_mut_ptr(),
+                buffered as u64,
+                out.as_mut_ptr(),
+            ));
         }
         out
     }

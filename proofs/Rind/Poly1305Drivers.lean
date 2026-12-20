@@ -382,6 +382,8 @@ unsafe fn step_4blocks(
     ];
     reduce_avx2(d, mask26)
 }
+```
+-/
 namespace rind.spec.poly1305.simd
 
 /-- Physical index of each logical block, also the inverse permutation used
