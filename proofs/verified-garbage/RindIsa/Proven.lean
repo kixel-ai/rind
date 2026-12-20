@@ -27,6 +27,7 @@ public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.Compare
+public import RindIsa.X86_64.CopyRow
 public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
@@ -179,6 +180,8 @@ def vpaesStatics : List (String × String × List (BitVec 64)) :=
 
 def proven : List Proven :=
   [{ path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::bignum_copy_row_from_table_avx2::copy_row_avx2",
+     prog := CopyRow.prog, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::cpu::zero_bytes_sse2", prog := Zero.prog false, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
      prog := Affine.prog false, ret := repRet, locals := Affine.locals,

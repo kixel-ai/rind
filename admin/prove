@@ -3175,15 +3175,6 @@ check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(
 check_quote Aarch64/Aes/FunsExternal items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
 check_quote Aarch64/Kdf/VgExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
 check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
-select_items() {
-    items rind/src/low/x86_64/bignum_point_select.rs 'pub(crate) fn bignum_aff_point_select_p384(' \
-        'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521(' \
-        'fn select_avx2<' '#[target_feature(enable = "avx,avx2")]' '#[target_feature(enable = "sse2")]'
-    items rind/src/low/x86_64/cpu.rs 'pub(crate) fn prefetch<'
-}
-check_quote X86_64/PointSelectModel select_items
-check_quote X86_64/GatherModel items rind/src/low/x86_64/mont_exp.rs 'fn gather_avx2(' \
-    '#[target_feature(enable = "avx,avx2")]'
 funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
@@ -3232,6 +3223,15 @@ armv7_funs_external_items() {
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
 }
 check_quote Armv7/FunsExternal armv7_funs_external_items
+x86_point_items() {
+    items rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs 'pub(crate) fn copy_row('
+    items rind/src/low/x86_64/bignum_point_select.rs 'fn select<' 'pub(crate) fn bignum_aff_point_select_p384(' \
+        'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521('
+}
+check_quote X86_64/PointSelect x86_point_items
+check_quote X86_64/PointSelectModel items rind/src/low/x86_64/bignum_point_select.rs \
+    'fn select<' 'pub(crate) fn bignum_aff_point_select_p384(' \
+    'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521('
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
     'pub(crate) fn bignum_aff_point_select_p384(' 'pub(crate) fn bignum_aff_point_select_p521(' 'fn select<' '#[target_feature(enable = "neon")]'
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
@@ -3486,8 +3486,9 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # dispatch in `low::x86_64::mont`, whose s2n-bignum and aws-lc routines are
 # opaque, and to `RsaIfma::check`, `rsa_vg::Precompute::check`, and the RSAZ
 # checks, over their opaque CPU checks. aws-lc's `bn_power5`, `bn_powerx5`,
-# and RSAZ, behind `power5` and the `mod_exp_rsaz` pair, are opaque, and `GatherModel.lean`
-# models the AVX2 gather. pyca/verified-garbage's AVX-512 IFMA public
+# and RSAZ, behind `power5` and the `mod_exp_rsaz` pair, are opaque.
+# `RsaGather.lean` proves the translated gather using the AVX2 row scan
+# or s2n-bignum's scalar copy. pyca/verified-garbage's AVX-512 IFMA public
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
 # `VgRsa.lean` proves. It translates public DER encoding on x86_64. Its DER
@@ -5114,7 +5115,6 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --opaque crate::high::rsa::pkcs8_private_components \
     --include crate::low::x86_64::mont_exp \
     --opaque crate::low::x86_64::mont_exp::power5 \
-    --opaque crate::low::x86_64::mont_exp::gather_avx2 \
     --opaque crate::low::x86_64::mont_exp::power5_table \
     --opaque 'crate::low::posint::_::mod_exp_rsaz' \
     --include 'crate::low::x86_64::rsa_ifma::_::runs' \
