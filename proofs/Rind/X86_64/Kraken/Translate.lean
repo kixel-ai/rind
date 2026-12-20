@@ -69,6 +69,7 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
   | .vg (.vop .vzeroupper) => some ⟨_, vzeroupper.lift⟩
   | .vg (.vop (.vbin .vpaddd l d a b)) => some ⟨_, (vpaddd l d a b).lift⟩
   | .vg (.vop (.vbin .vpshufb l d a b)) => some ⟨_, (vpshufb l d a b).lift⟩
+  | .vg (.vop (.vshift .psrld l d r n)) => some ⟨_, (vpsrld l d r n).lift⟩
   | .vg (.vop (.vpternlogd l d a b n)) => some ⟨_, (vpternlogd l d a b n).lift⟩
   | .vg (.vop (.vmovq d r)) => some ⟨_, (vmovq d r).lift⟩
   | .vg (.eop (.vmovq d r)) => some ⟨_, (evmovq d r).lift⟩

@@ -74,10 +74,15 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 - `Rind.X86_64.Ground` now refines RindIsa's VEX.128 `VMOVD` stores for all sixteen XMM source registers against Kraken's `vmovOut` memory write. The functional and leakage witnesses add no axioms, and the observer recognizes the non-observing store form.
 - The encoding matrix covers base, displacement and indexed operands for every XMM source. Coverage grew by 40 instructions and 40 distinct encodings to 800,282 of 969,440 instructions through 18,307 encodings, leaving 169,158 unproved. The encoding check covers 87,710 rows.
 
+**Slice 12**
+
+- `translateTable` gives Kraken path steps for VG's scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads when the selected words are readable in the memory image. Equal offsets and a shared public table base give equal observed addresses. VEX.128 and VEX.256 VPSRLD now have register witnesses for every immediate. No axioms were added.
+- Coverage grew by 5,740 instructions to 806,022 of 969,440 through 18,770 distinct encodings, leaving 163,418 unproved. This includes 5,342 reads conditional on the table image. The encoding check covers 89,965 rows.
+
 **Remains**
 
-- Bind symbol loads to each routine's linked layout and discharge the displacement premises. Extend step proofs to the remaining scalar and SIMD forms Kraken models, such as VG table reads, VEX VPSRLD by an immediate, `.vload .vmovq` loads, and memory-source VEX operations. Relate VG table reads, frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
-- Most of the 169,198 unproved corpus instructions use instructions the pinned Kraken lacks, such as VPADDQ, VPXOR, VPAND, VPOR, VPMULUDQ, the other immediate vector shifts, legacy PXOR, PAND, POR and MOVQ, VPERMQ, VPBLENDD, VPTERNLOGQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
+- Bind symbol loads to each routine's linked layout and discharge the displacement premises. Extend step proofs to the remaining scalar and SIMD forms Kraken models, such as `.vload .vmovq` loads and memory-source VEX operations. Establish and preserve table images in routine bindings and extend `Shape` to convert table offsets to addresses. Relate frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
+- Most of the 163,418 unproved corpus instructions use instructions the pinned Kraken lacks, such as VPADDQ, VPXOR, VPAND, VPOR, VPMULUDQ, the other immediate vector shifts, legacy PXOR, PAND, POR and MOVQ, VPERMQ, VPBLENDD, VPTERNLOGQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
 
 ## Related
 
