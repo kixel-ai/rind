@@ -38,10 +38,6 @@ last partial vector through the opmask registers, which VG's model leaves
 out: `bzhi` computes a mask, `kmovq` moves it to `k1` or `k2`, and `vmovdqu8`
 loads, stores, and moves under it. mlkem-native's AVX2 compression uses
 `vmovd`, `vpextrw`, `vpackuswb`, `vpmaddubsw`, and `vpblendvb`.
-aws-lc's dual RSAZ gathers load a static to `ymm16`–`ymm31` by `vmovdqa64`,
-broadcast a general-purpose register by `vpbroadcastq`, and select a table
-row by comparing quadwords into an opmask register (`vpcmpq`) and blending
-under it (`vpblendmq`).
 ML-DSA adds ENDBR64, MOVD, the AVX2 integer products VPMULDQ and VPMULLD,
 VMOVSHDUP and VMOVSLDUP, and the memory forms of VPBROADCASTD and VPERMQ.
 This model adds those instructions to VG's. Its state extends VG's with the

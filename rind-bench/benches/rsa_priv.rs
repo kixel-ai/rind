@@ -399,6 +399,41 @@ macro_rules! sign_size {
     };
 }
 
+/// Narrow-modulus RSA signing rows exercise the 24- and 32-word prime
+/// paths that are not represented by the standard 2048/3072/4096 fixtures.
+/// The checked-in PKCS#1 DER fixtures make paired dispatch measurements
+/// reproducible across commits.
+macro_rules! narrow_sign_size {
+    ($name:ident, $der:literal) => {
+        mod $name {
+            use swole::bench;
+
+            use super::*;
+
+            const PRIVATE_KEY: &[u8] = include_bytes!($der);
+            const MESSAGE: &[u8] = b"hello";
+
+            fn rind_key() -> Dit<rind::rsa::KeyPair> {
+                Dit::hold(rind::rsa::KeyPair::from_pkcs1(PRIVATE_KEY).unwrap())
+            }
+
+            #[bench(setup = rind_key)]
+            fn rind(key: &Dit<rind::rsa::KeyPair>) {
+                black_box(key.sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE).unwrap());
+            }
+        }
+    };
+}
+
+narrow_sign_size!(
+    rsa3000_narrow_pkcs1_sha256_sign,
+    "../../rind/src/high/rsa/rsa3000-narrow.der"
+);
+narrow_sign_size!(
+    rsa4000_narrow_pkcs1_sha256_sign,
+    "../../rind/src/high/rsa/rsa4000-narrow.der"
+);
+
 sign_size!(
     rsa2056_pkcs1_sha256_sign,
     "../../rind/src/high/rsa/rsa2056.pkcs8.der"

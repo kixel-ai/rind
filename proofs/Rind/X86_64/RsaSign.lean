@@ -456,7 +456,7 @@ theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
+      (key.p.used.val = 16 ∨ key.p.used.val = 32))
     (signature digest_info hash : Slice U8) (hT : digest_info.length + hash.length + 11 ≤ 128)
     (hroom : octetLen (keyN key) ≤ signature.length) (H : List Byte → List Byte) (M : List Byte)
     (hH : H M = bv hash.val) :
@@ -596,7 +596,7 @@ theorem sign_pkcs1_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
+      (key.p.used.val = 16 ∨ key.p.used.val = 32))
     (signature message : Slice U8) (hm : message.length ≤ maxInput)
     (hroom : octetLen (keyN key) ≤ signature.length) :
     a.pkcs1 key signature message ⦃ r sig' =>
@@ -653,7 +653,7 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
+      (key.p.used.val = 16 ∨ key.p.used.val = 32))
     (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ max)
     (hroom : octetLen (keyN key) ≤ signature.length)
     (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt = n.val) :
@@ -760,7 +760,7 @@ theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec) {n : Usize} (h
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
+      (key.p.used.val = 16 ∨ key.p.used.val = 32))
     (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ maxInput)
     (hroom : octetLen (keyN key) ≤ signature.length)
     (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) a.len.val salt = n.val) :

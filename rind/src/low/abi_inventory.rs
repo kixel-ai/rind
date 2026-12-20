@@ -9,36 +9,6 @@ const EXEMPT: &[(&str, &str, &str)] = &[
     ("x86_64/rsa_ifma.rs", "crt_vg", DISPATCHED),
     ("x86_64/rsa_ifma.rs", "crt_vg512", DISPATCHED),
     (
-        "x86_64/rsaz_avx512.rs",
-        "rsaz_amm52x20_x2_ifma256",
-        DISPATCHED,
-    ),
-    (
-        "x86_64/rsaz_avx512.rs",
-        "rsaz_amm52x30_x2_ifma256",
-        DISPATCHED,
-    ),
-    (
-        "x86_64/rsaz_avx512.rs",
-        "rsaz_amm52x40_x2_ifma256",
-        DISPATCHED,
-    ),
-    (
-        "x86_64/rsaz_avx512.rs",
-        "extract_multiplier_2x20_win5",
-        DISPATCHED,
-    ),
-    (
-        "x86_64/rsaz_avx512.rs",
-        "extract_multiplier_2x30_win5",
-        DISPATCHED,
-    ),
-    (
-        "x86_64/rsaz_avx512.rs",
-        "extract_multiplier_2x40_win5",
-        DISPATCHED,
-    ),
-    (
         "aarch64/cpu.rs",
         "reads_dit",
         "a test, whose assembly only reads DIT",

@@ -5116,7 +5116,6 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --opaque crate::low::x86_64::mont_exp::power5 \
     --opaque crate::low::x86_64::mont_exp::gather_avx2 \
     --opaque crate::low::x86_64::mont_exp::power5_table \
-    --opaque 'crate::low::posint::_::mod_exp_pair_rsaz' \
     --opaque 'crate::low::posint::_::mod_exp_rsaz' \
     --include 'crate::low::x86_64::rsa_ifma::_::runs' \
     --include 'crate::low::x86_64::rsa_ifma::_::new' \
@@ -5124,8 +5123,6 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsa_ifma::_::precompute' \
     --include crate::low::x86_64::rsaz::Rsaz \
     --include 'crate::low::x86_64::rsaz::_::check' \
-    --include crate::low::x86_64::rsaz_avx512::RsazAvx512 \
-    --include 'crate::low::x86_64::rsaz_avx512::_::check'
 # aarch64 verification, PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
