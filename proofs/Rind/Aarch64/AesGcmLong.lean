@@ -71,7 +71,7 @@ theorem zipm_eq (a b : BitVec 128) : zipm a b = karatsubaMid b ++ karatsubaMid a
 /-- The table rind's `PmullTable::new` builds for the key `h` is the one the
 kernels' theorems name. -/
 theorem htable8_eq (h : BitVec 128) (t : low.aarch64.ghash.PmullTable) (ht : TableFor (toPoly h) t) :
-    t.htable.val = htable8 (ghashTwist h) := by
+    t.htable.val = (htable8 (ghashTwist h)).map wordsOf := by
   obtain ⟨p, hp, hv⟩ := ht
   have e : ∀ i < 8, hPower (ghashTwist h) i = p[i]! := fun i hi =>
     toPoly_inj (by rw [toPoly_hPower, hp i hi])
@@ -164,7 +164,7 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
   have htab : ∀ (enc : BitVec 128 → List (BitVec 128) → BitVec 128) (keys : List (BitVec 128)),
       keys = keyToRoundKeys alg kw →
       (∀ x rk, reverseBytesQuad32 (enc x rk) = evalCipher alg (reverseBytesQuad32 x) (rk.map reverseBytesQuad32)) →
-      t.htable.val = htable8 (ghashTwist (enc 0#128 (keys.map reverseBytesQuad32))) := by
+      t.htable.val = (htable8 (ghashTwist (enc 0#128 (keys.map reverseBytesQuad32)))).map wordsOf := by
     intro enc keys hkeys henc
     rw [cipher_zero enc alg kw keys hkeys henc]
     rw [polyLE] at ht
@@ -172,14 +172,16 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
   have htab4 : ∀ (enc : BitVec 128 → List (BitVec 128) → BitVec 128) (keys : List (BitVec 128)),
       keys = keyToRoundKeys alg kw →
       (∀ x rk, reverseBytesQuad32 (enc x rk) = evalCipher alg (reverseBytesQuad32 x) (rk.map reverseBytesQuad32)) →
-      (Std.Array.make 6#usize (t.htable.val.take 6) (by simp) : Std.Array V 6#usize).val =
-        htable4 (ghashTwist (enc 0#128 (keys.map reverseBytesQuad32))) := by
+      (Std.Array.make 6#usize (t.htable.val.take 6) (by simp) : Std.Array (Std.Array U64 2#usize) 6#usize).val =
+        (htable4 (ghashTwist (enc 0#128 (keys.map reverseBytesQuad32)))).map wordsOf := by
     intro enc keys hkeys henc
     rw [Std.Array.make_val]
-    rw [htab enc keys hkeys henc, htable8, List.take_left' (by rfl)]
+    rw [htab enc keys hkeys henc, htable8, ← List.map_take, List.take_left' (by rfl)]
   cases hk with
   | Aes192 k =>
-    obtain ⟨rfl, hrk⟩ := hkey
+    obtain ⟨rfl, hbytes⟩ := hkey
+    have hrk : k.round_keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys .AES_192 kw := by
+      simp [hbytes, Function.comp_def]
     have hn0 : 0 < blocks.length := Nat.pos_of_ne_zero h0
     -- By `ENC`: the table has `eight_way`, without which `stitched` panics.
     cases ENC <;> rcases _he : t.eight_way with _ | s <;> simp only
@@ -194,7 +196,9 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
       intro r hr; rw [WP.spec_ok]
       exact kernel_post true aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks r _ rfl hr
   | Aes128 k =>
-    obtain ⟨rfl, hrk⟩ := hkey
+    obtain ⟨rfl, hbytes⟩ := hkey
+    have hrk : k.round_keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys .AES_128 kw := by
+      simp [hbytes, Function.comp_def]
     -- By `ENC`, `eight_way`, and the address compare: the `_alt` kernels run
     -- only with both, the four-way ones otherwise.
     cases ENC <;> rcases _he : t.eight_way with _ | s <;> rcases hl : low.aarch64.aes_gcm.KernelBuffersLow blocks <;>
@@ -218,7 +222,9 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
       intro r hr; rw [WP.spec_ok]
       exact kernel_post true aes128Cipher .AES_128 kw _ hrk aes128Cipher_eq x j blocks r _ rfl hr
   | Aes256 k =>
-    obtain ⟨rfl, hrk⟩ := hkey
+    obtain ⟨rfl, hbytes⟩ := hkey
+    have hrk : k.round_keys.val.map (fun k => loadBytes k.val) = keyToRoundKeys .AES_256 kw := by
+      simp [hbytes, Function.comp_def]
     -- By `ENC`, `eight_way`, and the address compare: the `_alt` kernels run
     -- only with both, the four-way ones otherwise.
     cases ENC <;> rcases _he : t.eight_way with _ | s <;> rcases hl : low.aarch64.aes_gcm.KernelBuffersLow blocks <;>

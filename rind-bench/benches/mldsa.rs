@@ -422,9 +422,10 @@ macro_rules! ml_dsa {
 
             #[bench(setup = signed)]
             fn aws_lc_rs((public_key, signature): &(Vec<u8>, Vec<u8>)) {
-                use aws_lc_rs::signature::{ParsedPublicKey, $aws_verify};
-                let key = ParsedPublicKey::new(&$aws_verify, public_key).unwrap();
-                key.verify_sig(MESSAGE, signature).unwrap();
+                use aws_lc_rs::signature::{UnparsedPublicKey, $aws_verify};
+                UnparsedPublicKey::new(&$aws_verify, public_key)
+                    .verify(MESSAGE, signature)
+                    .unwrap();
             }
 
             #[bench(setup = signed)]

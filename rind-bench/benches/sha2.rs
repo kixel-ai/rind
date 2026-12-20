@@ -14,37 +14,27 @@ fn rind_input(size: Size) -> Dit<Buf> {
     Dit::hold(size.zeros())
 }
 
-/// The rows every SHA-2 hash has: each library's streaming context, fed the
-/// whole message in one update.
+/// The rows every SHA-2 hash has.
 macro_rules! rows {
     ($ring:ident, $rustcrypto:ty, $rind:ident, $vg:ty) => {
         #[bench(args = HASH_SIZES, setup = input)]
         fn ring(input: &[u8]) {
-            let mut ctx = ring::digest::Context::new(&ring::digest::$ring);
-            ctx.update(input);
-            black_box(ctx.finish());
+            black_box(ring::digest::digest(&ring::digest::$ring, input));
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
         fn aws_lc_rs(input: &[u8]) {
-            let mut ctx = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::$ring);
-            ctx.update(input);
-            black_box(ctx.finish());
+            black_box(aws_lc_rs::digest::digest(&aws_lc_rs::digest::$ring, input));
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
         fn rustcrypto(input: &[u8]) {
-            use sha2::Digest;
-            let mut ctx = <$rustcrypto>::new();
-            ctx.update(input);
-            black_box(ctx.finalize());
+            black_box(<$rustcrypto as sha2::Digest>::digest(input));
         }
 
         #[bench(args = HASH_SIZES, setup = rind_input)]
         fn rind(input: &Dit<Buf>) {
-            let mut ctx = rind::digest::Context::new(&rind::digest::$rind);
-            ctx.update(input);
-            black_box(ctx.finish());
+            black_box(rind::digest::digest(&rind::digest::$rind, input));
         }
 
         /// The message, after checking verified-garbage's digest of it
@@ -64,9 +54,7 @@ macro_rules! rows {
         }
 
         fn verified_garbage_digest(input: &[u8]) -> impl AsRef<[u8]> + use<> {
-            let mut ctx = <$vg>::new();
-            ctx.update(input);
-            ctx.finalize()
+            <$vg>::digest(input)
         }
     };
 }
@@ -86,9 +74,8 @@ mod sha256 {
     #[cfg(graviola)]
     #[bench(args = HASH_SIZES, setup = input)]
     fn graviola(input: &[u8]) {
-        let mut ctx = graviola::hashing::sha2::Sha256Context::new();
-        ctx.update(input);
-        black_box(ctx.finish());
+        use graviola::hashing::Hash;
+        black_box(graviola::hashing::Sha256::hash(input));
     }
 
     #[bench(args = HASH_SIZES, setup = input)]
@@ -141,9 +128,8 @@ mod sha512 {
     #[cfg(graviola)]
     #[bench(args = HASH_SIZES, setup = input)]
     fn graviola(input: &[u8]) {
-        let mut ctx = graviola::hashing::sha2::Sha512Context::new();
-        ctx.update(input);
-        black_box(ctx.finish());
+        use graviola::hashing::Hash;
+        black_box(graviola::hashing::Sha512::hash(input));
     }
 
     #[bench(args = HASH_SIZES, setup = input)]

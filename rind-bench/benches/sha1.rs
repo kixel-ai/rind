@@ -20,31 +20,29 @@ mod sha1 {
 
     #[bench(args = HASH_SIZES, setup = input)]
     fn ring(input: &[u8]) {
-        let mut ctx = ring::digest::Context::new(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY);
-        ctx.update(input);
-        black_box(ctx.finish());
+        black_box(ring::digest::digest(
+            &ring::digest::SHA1_FOR_LEGACY_USE_ONLY,
+            input,
+        ));
     }
 
     #[bench(args = HASH_SIZES, setup = input)]
     fn aws_lc_rs(input: &[u8]) {
-        let mut ctx = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA1_FOR_LEGACY_USE_ONLY);
-        ctx.update(input);
-        black_box(ctx.finish());
+        black_box(aws_lc_rs::digest::digest(
+            &aws_lc_rs::digest::SHA1_FOR_LEGACY_USE_ONLY,
+            input,
+        ));
     }
 
     #[bench(args = HASH_SIZES, setup = input)]
     fn rustcrypto(input: &[u8]) {
         use ::sha1::Digest;
-        let mut ctx = ::sha1::Sha1::new();
-        ctx.update(input);
-        black_box(ctx.finalize());
+        black_box(::sha1::Sha1::digest(input));
     }
 
     #[bench(args = HASH_SIZES, setup = rind_input)]
     fn rind(input: &Dit<Buf>) {
-        let mut ctx = rind::digest::Context::new(&rind::digest::legacy::SHA1);
-        ctx.update(input);
-        black_box(ctx.finish());
+        black_box(rind::digest::digest(&rind::digest::legacy::SHA1, input));
     }
 
     /// The message, after checking verified-garbage's digest of it matches
@@ -64,9 +62,7 @@ mod sha1 {
     }
 
     fn verified_garbage_digest(input: &[u8]) -> impl AsRef<[u8]> + use<> {
-        let mut ctx = verified_garbage::hashes::sha1::Sha1::new();
-        ctx.update(input);
-        ctx.finalize()
+        verified_garbage::hashes::sha1::Sha1::digest(input)
     }
 }
 

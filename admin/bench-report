@@ -1555,6 +1555,7 @@ INTEGRATIONS = [r"rustls-", r"quic-header-protection/", re.escape(DIT_PER_CALL)]
 UNTIMED = {
     ("openssl", "SHA-3"): "OpenSSL has it, not yet timed",
     ("openssl", "HPKE"): "OpenSSL has it, but the openssl crate does not",
+    ("aws-lc-rs", "HPKE"): "aws-lc-rs has no public HPKE API",
 }
 
 # A comparison cell with no data behind it, which must never read as "none".
@@ -1601,7 +1602,7 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, Ed448, X448 and X-Wing, which aws-lc-rs and ring lack.
+# for algorithms that aws-lc-rs and ring lack on those tiers.
 BASELINES = ["aws-lc-rs", "boringssl", "ring", "rustcrypto"]
 
 # Keep research implementations in collections, local comparisons and
@@ -2023,8 +2024,8 @@ def site_places(entry, covered):
 
 
 def comparable(row, lib):
-    # Older results timed these through aws-lc-sys, outside the Rust API.
-    if lib == "aws-lc-rs" and row.startswith(("xchacha20poly1305/", "md5/")):
+    # Older results used aws-lc-sys for XChaCha20 and MD5, and rustls for HPKE.
+    if lib == "aws-lc-rs" and row.startswith(("xchacha20poly1305/", "md5/", "hpke-")):
         return False
     # BoringSSL can defer Montgomery setup for all three RSA encodings.
     # Keep the other libraries' existing PKCS#1 comparisons.
@@ -2898,6 +2899,8 @@ def family_comparison(data, hosts, *, highlights=False):
             lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
     lines.append("✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
+    if highlights and cases and "aws-lc-rs" in libs and "HPKE for ECH" in by_family:
+        lines.extend(["", UNTIMED["aws-lc-rs", "HPKE"] + "."])
     return lines
 
 

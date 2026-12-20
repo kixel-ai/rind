@@ -15,13 +15,13 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_ENC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes128_gcm_enc.ml#L3098.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes128_gcm_enc_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes128_gcm_enc_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 11#usize) (htable : Std.Array (Std.Array U64 2#usize) 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable4 (ghashTwist (aes128Cipher 0#128 rk)) →
+    htable.val = (htable4 (ghashTwist (aes128Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes128_gcm_enc.aes128_gcm_enc blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes128Cipher c nonce rk i ^^^ inblock i) ∧
@@ -32,13 +32,13 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_DEC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes128_gcm_dec.ml#L3393.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes128_gcm_dec_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes128_gcm_dec_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 11#usize) (htable : Std.Array (Std.Array U64 2#usize) 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable4 (ghashTwist (aes128Cipher 0#128 rk)) →
+    htable.val = (htable4 (ghashTwist (aes128Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes128_gcm_dec.aes128_gcm_dec blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes128Cipher c nonce rk i ^^^ inblock i) ∧
@@ -49,14 +49,14 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes128_gcm_enc_alt.ml#L1512.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes128_gcm_enc_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes128_gcm_enc_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 11#usize) (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     low.aarch64.aes_gcm.KernelBuffersLow blocks →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable8 (ghashTwist (aes128Cipher 0#128 rk)) →
+    htable.val = (htable8 (ghashTwist (aes128Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes128_gcm_enc_alt.aes128_gcm_enc_alt blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes128Cipher c nonce rk i ^^^ inblock i) ∧
@@ -67,14 +67,14 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes128_gcm_dec_alt.ml#L6844.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes128_gcm_dec_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 11#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes128_gcm_dec_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 11#usize) (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     low.aarch64.aes_gcm.KernelBuffersLow blocks →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable8 (ghashTwist (aes128Cipher 0#128 rk)) →
+    htable.val = (htable8 (ghashTwist (aes128Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes128_gcm_dec_alt.aes128_gcm_dec_alt blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes128Cipher c nonce rk i ^^^ inblock i) ∧
@@ -85,13 +85,13 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_ENC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes256_gcm_enc.ml#L4070.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes256_gcm_enc_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes256_gcm_enc_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 15#usize) (htable : Std.Array (Std.Array U64 2#usize) 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable4 (ghashTwist (aes256Cipher 0#128 rk)) →
+    htable.val = (htable4 (ghashTwist (aes256Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes256_gcm_enc.aes256_gcm_enc blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes256Cipher c nonce rk i ^^^ inblock i) ∧
@@ -102,13 +102,13 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_DEC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes256_gcm_dec.ml#L3933.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes256_gcm_dec_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes256_gcm_dec_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 15#usize) (htable : Std.Array (Std.Array U64 2#usize) 6#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable4 (ghashTwist (aes256Cipher 0#128 rk)) →
+    htable.val = (htable4 (ghashTwist (aes256Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes256_gcm_dec.aes256_gcm_dec blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes256Cipher c nonce rk i ^^^ inblock i) ∧
@@ -119,14 +119,14 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes256_gcm_enc_alt.ml#L1705.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes256_gcm_enc_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes256_gcm_enc_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 15#usize) (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     low.aarch64.aes_gcm.KernelBuffersLow blocks →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable8 (ghashTwist (aes256Cipher 0#128 rk)) →
+    htable.val = (htable8 (ghashTwist (aes256Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes256Cipher c nonce rk i ^^^ inblock i) ∧
@@ -137,14 +137,14 @@ open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/aes256_gcm_dec_alt.ml#L9119.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom aes256_gcm_dec_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize) (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
+axiom aes256_gcm_dec_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize) (key : Std.Array (Std.Array U8 16#usize) 15#usize) (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96) (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) :
     blocks.length < 2 ^ 57 →
     low.aarch64.aes_gcm.KernelBuffersLow blocks →
     loadBytes tag.val = wordReversefields 8 tag0 →
     loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c) →
-    key.val = rk.map (wordReversefields 8) →
+    key.val = (rk.map (wordReversefields 8)).map bytesOf →
     (∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i) →
-    htable.val = htable8 (ghashTwist (aes256Cipher 0#128 rk)) →
+    htable.val = (htable8 (ghashTwist (aes256Cipher 0#128 rk))).map wordsOf →
     low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt blocks tag ivec key htable ⦃ r =>
       r.1.length = blocks.length ∧
       (∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock aes256Cipher c nonce rk i ^^^ inblock i) ∧

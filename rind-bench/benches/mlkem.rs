@@ -176,8 +176,7 @@ macro_rules! keygen_rows {
         #[bench]
         fn aws_lc_rs() {
             use aws_lc_rs::kem;
-            let decaps = kem::DecapsulationKey::generate(&kem::$aws).unwrap();
-            black_box(decaps.encapsulation_key().unwrap());
+            black_box(kem::DecapsulationKey::generate(&kem::$aws).unwrap());
         }
 
         #[bench]
