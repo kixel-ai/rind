@@ -1701,17 +1701,17 @@ verification, as above. OpenSSL 3.5's SLH-DSA took
 `fips205` 2.6-5.4x.
 
 ### Symmetric cryptography
-SHA1 and SHA256 have straightforward implementations using hashing intrinsics
-(aka "SHA-NI" on x86_64, "sha" extension on aarch64), except that aarch64 runs
-aws-lc's SHA256 assembly for those instructions: it keeps a register copy off
-each round's dependency chain, where LLVM's code for the intrinsics puts one
-on it, and x86_64 runs LLVM's code for its SHA256 intrinsics frozen into
-inline assembly, so that a proof can be about the bytes it runs, with the
-last block's padding in Rust. Without SHA-NI, x86_64
-selects at runtime an AVX2 message schedule with scalar rounds for SHA1, as
-aws-lc does, and for SHA256 runs OpenSSL's AVX2 routine, which aws-lc leaves
-out: 1.12x faster than aws-lc's AVX routine on an i7-8700 and 1.13x on Arrow
-Lake, and 1.17x faster than the Rust AVX2 port it replaces on the i7-8700.
+SHA-1 uses SHA-NI intrinsics on x86_64 with the SHA extensions, keeping the
+last block's padding in registers. Other x86_64 tiers and both aarch64 tiers
+use aws-lc assembly. SHA-256's
+aarch64 routine keeps a register copy off each round's
+dependency chain, where LLVM's intrinsic code puts one on it, and x86_64 runs
+LLVM's SHA256 intrinsics frozen into inline assembly, so a proof can be about
+the bytes it runs, with the last block's padding in Rust. Without SHA-NI,
+x86_64 selects aws-lc's AVX2 SHA-1 schedule and OpenSSL's AVX2 SHA-256 routine,
+which aws-lc leaves out: 1.12x faster than aws-lc's AVX routine on an i7-8700
+and 1.13x on Arrow Lake, and 1.17x faster than the Rust AVX2 port it replaces
+on the i7-8700.
 Without AVX2, both run aws-lc's AVX routines on Intel and its SSSE3 ones
 elsewhere, as aws-lc picks; they are
 2.2x (SHA256) and 1.7x (SHA1) faster than the pure Rust ones on Intel.

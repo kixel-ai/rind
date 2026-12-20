@@ -212,13 +212,8 @@ mod generic {
     pub(crate) mod splitmix;
     #[cfg(rind_lazy_der)]
     pub(super) mod wait_once;
-    // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
-    // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
-    // check the assembly against.
-    #[cfg(any(
-        rind_backend = "portable",
-        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
-    ))]
+    // The portable SHA compressors also serve as assembly test oracles.
+    #[cfg(any(rind_backend = "portable", test))]
     pub(super) mod sha1;
     #[cfg(any(
         all(rind_backend = "portable", not(rind_sha256_iram)),
