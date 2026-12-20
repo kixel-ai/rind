@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
+public import Rind.Leakage
 public import VerifiedGarbage.Spec.X25519.Contract
 public import VerifiedGarbage.Spec.Ed25519.Contract
 public import VerifiedGarbage.Spec.Ed25519.KeyPair
@@ -21,11 +22,15 @@ These results cover the assembly alone.
 
 namespace rind.x86_64
 
-open VG
+open VG rind.leakage
+
+@[expose] def xExchangeInputs : Inputs X86_64.isa :=
+  inputs X86_64.abi 24 { params := [("out", .array true .u8 32), ("scalar", .array false .u8 32),
+    ("point", .array false .u8 32), ("scratch", .array true .u64 512)], ret := some .u32 }
+    (writeArgs := false)
 
 theorem vg_x25519_exchange_ifma_ct :
-    ConstantTime X86_64.isa (Spec.X25519.exchangeContract X86_64.abi 24).pre
-      (Spec.X25519.exchangeContract X86_64.abi 24).pub
+    ConstantTime X86_64.isa xExchangeInputs.pre xExchangeInputs.pub
       Cosim.ProgsX86_64.exchangeIfma :=
   rind.vg.x86_64.vg_x25519_exchange_ifma.ct
 

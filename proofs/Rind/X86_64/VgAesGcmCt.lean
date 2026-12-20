@@ -1,4 +1,6 @@
 module
+import Rind.Program
+public import Rind.Leakage
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Gcm.Contiguous
@@ -18,11 +20,20 @@ These results cover the assembly alone.
 namespace rind.x86_64
 
 open VG
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 8192
+
+/-- Wide GCM context with room for 48 powers and a count word. -/
+@[expose] def gcmPrepareInputs : rind.leakage.Inputs X86_64.isa :=
+  rind.leakage.inputs X86_64.abi 0 { params := [("ctx", .array true .u64 (33 + 2 * 48))] }
+
+@[expose] noncomputable def gcmPrepareProgram :=
+  specialize_program% whnf Impl.Gcm.X86_64.Fn.prepareZ
 
 theorem vg_aes_gcm_prepare_vpclmul_avx512_ct :
-    ConstantTime X86_64.isa (Spec.Gcm.prepareContract X86_64.abi).pre
-      (Spec.Gcm.prepareContract X86_64.abi).pub
-      Impl.Gcm.X86_64.Fn.prepareZ :=
+    ConstantTime X86_64.isa gcmPrepareInputs.pre
+      gcmPrepareInputs.pub
+      gcmPrepareProgram :=
   rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512.ct
 
 theorem vg_aes_gcm_prepare_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_prepare_vpclmul_avx512_ct :=

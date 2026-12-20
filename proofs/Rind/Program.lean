@@ -40,6 +40,7 @@ elab "specialize_program% " eager:("whnf ")? t:term : term => do
   let e ← instantiateMVars (← elabTermAndSynthesize t none)
   let bad ← generators e
   withTransparency .all do
+    let env ← getEnv
     Meta.transform e (pre := fun x => do
       if !x.getUsedConstantsAsSet.toList.any bad.contains then return .done x
       if x.isLet || x.isProj || x.isHeadBetaTarget || x.getAppFn.constName?.any bad.contains then
@@ -49,6 +50,16 @@ elab "specialize_program% " eager:("whnf ")? t:term : term => do
         if y != x then return .visit y
         -- For instance the index bound in Keccak's round-constant table.
         -- The boundary check follows the lemma's type, as for other proofs.
-        if ← isProof x then return .done (← mkAuxTheorem (← inferType x) x)
+        if ← isProof x then
+          -- Vector bounds can mention a specification's word alias even
+          -- after specialization. Unfold those definitions in the statement
+          -- and let the kernel check the original proof at the reduced type.
+          let ty ← Meta.transform (← inferType x) (pre := fun t => do
+            if let some n := t.getAppFn.constName? then
+              if (env.getModuleIdxFor? n).any fun idx =>
+                  (`VerifiedGarbage.Spec).isPrefixOf env.header.moduleNames[idx.toNat]! then
+                if let some u ← unfoldDefinition? t then return .visit u.headBeta
+            return .continue)
+          return .done (← mkAuxTheorem ty x)
         throwError "cannot specialize {x.getAppFn}"
       return .continue)

@@ -1,4 +1,6 @@
 module
+import Rind.Program
+public import Rind.VgPublicInputs
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.EcKey.P384
@@ -20,7 +22,11 @@ These results cover the assembly alone.
 
 namespace rind.x86_64
 
-open VG
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 8192
+set_option exponentiation.threshold 1024
+
+open VG rind.leakage
 
 theorem vg_ec_p384_public_key_ct :
     ConstantTime X86_64.isa (Spec.EcKey.P384.inst.publicKeyContract
@@ -34,24 +40,36 @@ theorem vg_ec_p384_public_key_ct.witness : hypotheses_of% vg_ec_p384_public_key_
   rind.vg.paired rind.vg.x86_64.vg_ec_p384_public_key.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
+@[expose] noncomputable def p384CombConsts :=
+  specialize_program% whnf Impl.Ecdsa.X86_64.p384.combConsts
+
+@[expose] noncomputable def p384vCombConsts :=
+  specialize_program% whnf Impl.P384.X86_64.p384v.combConsts
+
+@[expose] noncomputable def publicKeyP384Avx2Program :=
+  specialize_program% whnf Impl.EcKey.X86_64.Fn.publicKeyP384Avx2
+
 theorem vg_ec_p384_public_key_avx2_ct :
-    ConstantTime X86_64.isa (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pre
-      (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pub
-      Impl.EcKey.X86_64.Fn.publicKeyP384Avx2 :=
+    ConstantTime X86_64.isa (ecPublicKeyInputs 48
+        (X86_64.abi.withConsts p384CombConsts) 16).pre
+      (ecPublicKeyInputs 48
+        (X86_64.abi.withConsts p384CombConsts) 16).pub
+      publicKeyP384Avx2Program :=
   rind.vg.x86_64.vg_ec_p384_public_key_avx2.ct
 
 theorem vg_ec_p384_public_key_avx2_ct.witness : hypotheses_of% vg_ec_p384_public_key_avx2_ct :=
   rind.vg.paired rind.vg.x86_64.vg_ec_p384_public_key_avx2.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
+@[expose] noncomputable def jointVerifyP384Avx2Program :=
+  specialize_program% whnf (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashAvx 48 false Impl.Ecdsa.Verify.X86_64.jointVerifyP384Avx2 120)
+
 theorem vg_ecdsa_p384_verify_avx2_ct :
-    ConstantTime X86_64.isa (Spec.Ecdsa.P384.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P384.X86_64.p384v.combConsts) 120).pre
-      (Spec.Ecdsa.P384.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P384.X86_64.p384v.combConsts) 120).pub
-      (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashAvx 48 false Impl.Ecdsa.Verify.X86_64.jointVerifyP384Avx2 120) :=
+    ConstantTime X86_64.isa (ecVerifyInputs 48
+        (X86_64.abi.withConsts p384vCombConsts) 120).pre
+      (ecVerifyInputs 48
+        (X86_64.abi.withConsts p384vCombConsts) 120).pub
+      jointVerifyP384Avx2Program :=
   rind.vg.x86_64.vg_ecdsa_p384_verify_avx2.ct
 
 theorem vg_ecdsa_p384_verify_avx2_ct.witness : hypotheses_of% vg_ecdsa_p384_verify_avx2_ct :=

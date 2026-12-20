@@ -1,6 +1,8 @@
 module
+import Rind.Program
 public import Rind.HypothesisWitness
 public import Cosim.ProgsAArch64
+public import Rind.VgPublicInputs
 public import VerifiedGarbage.Spec.Ecdh.P256
 public import VerifiedGarbage.Spec.EcKey.P256
 public import VerifiedGarbage.Spec.Ecdsa.P256
@@ -23,14 +25,33 @@ These results cover the assembly alone.
 
 namespace rind.aarch64
 
-open VG
+open VG rind.leakage
+
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 16384
+set_option exponentiation.threshold 521
+
+@[expose] noncomputable def publicKeyP256Program :=
+  specialize_program% whnf Impl.EcKey.AArch64.Fn.publicKeyP256
+
+@[expose] noncomputable def publicKeyP256Consts :=
+  specialize_program% Impl.Ecdsa.AArch64.p256.combConsts
+
+@[expose] noncomputable def verifyP256Program :=
+  specialize_program% whnf Impl.Ecdsa.Verify.AArch64.P256Allocated.Fn.verifyHash
+
+@[expose] noncomputable def verifyP256Consts :=
+  specialize_program% Impl.Ecdsa.Verify.AArch64.P256Joint.p256v.combConsts
+
+@[expose] noncomputable def exchangeP256Program :=
+  specialize_program% Impl.Ecdh.AArch64.Fn.exchangeP256
 
 theorem vg_ec_p256_public_key_ct :
-    ConstantTime AArch64.isa (Spec.EcKey.P256.inst.publicKeyContract
-        (AArch64.abi.withConsts Impl.Ecdsa.AArch64.p256.combConsts)).pre
-      (Spec.EcKey.P256.inst.publicKeyContract
-        (AArch64.abi.withConsts Impl.Ecdsa.AArch64.p256.combConsts)).pub
-      Impl.EcKey.AArch64.Fn.publicKeyP256 :=
+    ConstantTime AArch64.isa (ecPublicKeyInputs 32
+        (AArch64.abi.withConsts publicKeyP256Consts)).pre
+      (ecPublicKeyInputs 32
+        (AArch64.abi.withConsts publicKeyP256Consts)).pub
+      publicKeyP256Program :=
   rind.vg.aarch64.vg_ec_p256_public_key.ct
 
 theorem vg_ec_p256_public_key_ct.witness : hypotheses_of% vg_ec_p256_public_key_ct :=
@@ -38,9 +59,9 @@ theorem vg_ec_p256_public_key_ct.witness : hypotheses_of% vg_ec_p256_public_key_
     (fun _ => ⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 theorem vg_ecdh_p256_ct :
-    ConstantTime AArch64.isa (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst AArch64.abi).pre
-      (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst AArch64.abi).pub
-      Impl.Ecdh.AArch64.Fn.exchangeP256 :=
+    ConstantTime AArch64.isa (exchangeContract AArch64.abi 0).pre
+      (exchangeContract AArch64.abi 0).pub
+      exchangeP256Program :=
   rind.vg.aarch64.vg_ecdh_p256.ct
 
 theorem vg_ecdh_p256_ct.witness : hypotheses_of% vg_ecdh_p256_ct :=
@@ -48,11 +69,11 @@ theorem vg_ecdh_p256_ct.witness : hypotheses_of% vg_ecdh_p256_ct :=
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 theorem vg_ecdsa_p256_verify_ct :
-    ConstantTime AArch64.isa (Spec.Ecdsa.P256.inst.verifyHashContract
-        (AArch64.abi.withConsts Impl.Ecdsa.Verify.AArch64.P256Joint.p256v.combConsts) 80).pre
-      (Spec.Ecdsa.P256.inst.verifyHashContract
-        (AArch64.abi.withConsts Impl.Ecdsa.Verify.AArch64.P256Joint.p256v.combConsts) 80).pub
-      Impl.Ecdsa.Verify.AArch64.P256Allocated.Fn.verifyHash :=
+    ConstantTime AArch64.isa (ecVerifyInputs 32
+        (AArch64.abi.withConsts verifyP256Consts) 80).pre
+      (ecVerifyInputs 32
+        (AArch64.abi.withConsts verifyP256Consts) 80).pub
+      verifyP256Program :=
   rind.vg.aarch64.vg_ecdsa_p256_verify.ct
 
 theorem vg_ecdsa_p256_verify_ct.witness : hypotheses_of% vg_ecdsa_p256_verify_ct :=

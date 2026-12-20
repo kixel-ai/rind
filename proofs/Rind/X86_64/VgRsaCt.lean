@@ -1,4 +1,6 @@
 module
+import Rind.Program
+public import Rind.VgPublicInputs
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Rsa.Contract
@@ -23,12 +25,18 @@ These results cover the assembly alone.
 
 namespace rind.x86_64
 
-open VG VG.X86_64
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 8192
+
+open VG rind.leakage VG.X86_64
+
+@[expose] noncomputable def publicPrecomputeAdxProgram :=
+  specialize_program% Impl.Rsa.X86_64.Fn.publicPrecomputeAdx
 
 theorem vg_rsa_public_precompute_adx_ct :
-    ConstantTime X86_64.isa (Spec.Rsa.publicPrecomputeContract X86_64.abi 8).pre
-      (Spec.Rsa.publicPrecomputeContract X86_64.abi 8).pub
-      Impl.Rsa.X86_64.Fn.publicPrecomputeAdx :=
+    ConstantTime X86_64.isa (rsaPublicPrecomputeInputs X86_64.abi 8).pre
+      (rsaPublicPrecomputeInputs X86_64.abi 8).pub
+      publicPrecomputeAdxProgram :=
   rind.vg.x86_64.vg_rsa_public_precompute_adx.ct
 
 theorem vg_rsa_public_precompute_adx_ct.witness : hypotheses_of% vg_rsa_public_precompute_adx_ct :=
