@@ -2,7 +2,6 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Argon2.BlockSpec
 public import Rind.Argon2.Mixing
-public import Rind.Argon2.ScalarModel
 public import Rind.Loop
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.Loop
@@ -10,8 +9,9 @@ open Aeneas Aeneas.Std Result rind.Loop
 namespace Rind.Argon2
 open rind.argon2 rind.argon2.low.generic.argon2
 
-theorem xor_blocks_spec (x y : Argon2Block) : xor_blocks x y ⦃ r => r = low.argon2Xor x y ⦄ := by
-  unfold xor_blocks xor_blocks_loop
+private theorem xor_loop_spec (x y dst : Argon2Block) :
+    xor_blocks_loop ⟨0#usize, 128#usize⟩ x y dst ⦃ r => r = low.argon2Xor x y ⦄ := by
+  unfold xor_blocks_loop
   apply range_loop' 128 (fun k p => p.1 = x ∧ p.2.1 = y ∧
     ∀ j < k, p.2.2.val[j]! = x.val[j]! ^^^ y.val[j]!)
     _ _ _ _ _ rfl (by simp) (by simp)
@@ -42,6 +42,9 @@ theorem xor_blocks_spec (x y : Argon2Block) : xor_blocks x y ⦃ r => r = low.ar
     intro j hj hj'
     rw [← getElem!_pos r.val j hj, hr j (by simp at hj; omega),
       List.getElem_zipWith, ← getElem!_pos x.val, ← getElem!_pos y.val]
+
+theorem xor_blocks_spec (x y : Argon2Block) : xor_blocks x y ⦃ r => r = low.argon2Xor x y ⦄ :=
+  xor_loop_spec x y _
 
 theorem permute_row_spec (b : Argon2Block) (r : Usize) (hr : r.val < 8) :
     permute_row b r ⦃ next => next = rowStep b r.val ⦄ := by
@@ -185,21 +188,86 @@ theorem permute_block_spec (b : Argon2Block) : permute_block b ⦃ r => r = perm
   rintro _ rfl
   exact lines_spec permute_column columnStep permute_column_spec _
 
+/-! The borrowed output selects one of two extracted loops. The write-only
+destination can start with any contents, as `compress_set_spec` shows.
+
+```rust
+pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
+    let (q, r) = compress_block(x, y);
+    match out {
+        Argon2Out::Set(out) => compress_set(&q, &r, out),
+        Argon2Out::Xor(out) => compress_xor(&q, &r, out),
+    }
+}
+
+```
+-/
+def portableCompress (x y : Argon2Block) (out : Option Argon2Block) : Result Argon2Block := do
+  let (q, r) ← compress_block x y
+  match out with
+  | none => compress_set q r Argon2Block.ZERO
+  | some old => compress_xor q r old
+
+-- With write_word modeled by Array.update, the extracted Set loop is
+-- definitionally the same loop that constructs the input XOR.
+private theorem compress_set_spec (q r dst : Argon2Block) :
+    compress_set q r dst ⦃ b => b = low.argon2Xor q r ⦄ :=
+  xor_loop_spec q r dst
+
+private theorem compress_xor_spec (x y old : Argon2Block) :
+    compress_xor x y old ⦃ b => b = low.argon2Xor old (low.argon2Xor x y) ⦄ := by
+  unfold compress_xor compress_xor_loop
+  apply range_loop' 128 (fun k p => p.1 = x ∧ p.2.1 = y ∧ ∀ j < 128, p.2.2.val[j]! =
+    if j < k then old.val[j]! ^^^ (x.val[j]! ^^^ y.val[j]!) else old.val[j]!)
+    _ _ _ _ _ rfl (by simp) (by simp)
+  rintro it ⟨a, b, acc⟩ he hs ⟨ha, hb, hacc⟩
+  simp only at ha hb hacc ⊢
+  subst a b
+  unfold compress_xor_loop.body
+  by_cases hlt : it.start.val < it.end.val
+  · step with core.iter.range.IteratorRange.next_Usize_some_spec it hlt as ⟨o, it', ho, hi, hend⟩
+    subst ho
+    simp only [lift, bind_ok]
+    step as ⟨u, hu⟩
+    step as ⟨v, hv⟩
+    step as ⟨w, hw⟩
+    step as ⟨next, hn⟩
+    refine ⟨by rw [hend, he], hi, by omega, ?_⟩
+    intro j hj
+    rw [hn, Array.set_val_eq]
+    by_cases h : it.start.val = j
+    · subst j
+      rw [getElem!_set_self _ _ _ (by simp; omega), ite_eq_left (by omega),
+        hu, hv, hw, ← getElem!_pos x.val, ← getElem!_pos y.val, ← getElem!_pos acc.val,
+        hacc _ hj, ite_eq_right (by omega)]
+    · rw [getElem!_set_ne _ _ _ _ h, hacc j hj]
+      split_ifs <;> first | rfl | omega
+  · step with core.iter.range.IteratorRange.next_Usize_none_spec it (by omega) as ⟨o, _, ho, _⟩
+    subst ho
+    simp only [WP.spec_ok]
+    apply Std.Array.ext
+    simp only [low.argon2Xor, Array.make_val]
+    apply List.ext_getElem (by simp)
+    intro j hj hj'
+    have hj128 : j < 128 := by simpa using hj
+    rw [← getElem!_pos acc.val j hj, hacc j hj128, ite_eq_left (by omega),
+      List.getElem_zipWith, List.getElem_zipWith, ← getElem!_pos old.val, ← getElem!_pos x.val,
+      ← getElem!_pos y.val]
+
 /-- Both writes of the scalar kernel implement RFC 9106 §3.5. -/
 theorem scalar_compress_spec (x y : Argon2Block) (out : Option Argon2Block) :
-    scalarCompress x y out ⦃ r => r = match out with
+    portableCompress x y out ⦃ r => r = match out with
       | none => blockG x y
       | some old => low.argon2Xor old (blockG x y) ⦄ := by
-  unfold scalarCompress
+  unfold portableCompress compress_block Argon2Block.Insts.CoreCloneClone.clone
+  simp only [Std.bind_assoc]
   step with xor_blocks_spec x y as ⟨r, hr⟩
-  step with permute_block_spec r as ⟨q, hq⟩
-  have hg : blockG x y = low.argon2Xor q r := by rw [blockG, ← hr, ← hq]
-  rw [hg]
-  cases out <;> apply Std.Array.ext <;>
-    simp only [Array.make_val, low.argon2Xor] <;>
-    apply List.ext_getElem (by simp) <;>
-    intro i hi hi' <;>
-    simp only [List.getElem_ofFn, List.getElem_zipWith] <;>
-    simp only [← getElem!_pos]
+  step with core.array.CloneArray.clone_spec core.clone.CloneU64 r (fun _ _ => rfl) as ⟨q, hq⟩
+  subst q
+  step with permute_block_spec r as ⟨p, hp⟩
+  subst p r
+  cases out with
+  | none => exact compress_set_spec _ _ _
+  | some old => exact compress_xor_spec _ _ old
 
 end Rind.Argon2

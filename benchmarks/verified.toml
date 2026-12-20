@@ -141,10 +141,9 @@
 # ML-KEM key generation, encapsulation and
 # decapsulation over the portable polynomial routines and sponge. CPUs with the
 # SHA512 instructions run the proven AVX2 routine when they have its whole
-# feature set, below. Ed25519's verification on x86_64 CPUs with AVX2 but
-# neither ADX nor AVX-512 IFMA, on Zen 3, and on Coffee Lake U0 multiplies
-# by a port of curve25519-dalek's AVX2 backend, whose Rust `proofs/` proves
-# over models of its intrinsics that rind tests against the CPU.
+# feature set, below. Ed25519 verification on x86_64 CPUs with AVX2 and
+# without AVX-512 IFMA uses the generic Straus loop over s2n-bignum's proven
+# point routines.
 # rind replays VG's vendored Lean proofs, audits their compiled axioms and
 # generates the FFI contracts for its spec bridges. Hardware,
 # SDE and QEMU cosimulation check the instruction models.
@@ -683,11 +682,12 @@ note = "the compiled proof of rind.x86_64.ed25519_generate_ifma reaches an unaud
 proof = "rind's Lean proof, through Aeneas, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to pyca/verified-garbage's vg_ed25519_key_pair_avx2_ifma, vg_ed25519_sign_expanded_avx2_ifma, and vg_ed25519_verify_avx2_ifma, which rind runs on CPUs with AVX-512 IFMA, and s2n-bignum's point decoding, which key loading runs, composed with pyca/verified-garbage's Lean proofs of those routines, SHA-512 included, against its model of its own machine code, which rind vendors, proved equivalent to rind's RFC 8032 spec, and s2n-bignum's HOL Light proofs of edwards25519_decode, its _alt form, and bignum_eq, of s2n-bignum's own object code, which rind transliterates"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifma.lean"
 
-# With AVX2 and without ADX, as well as on Zen 3 and Coffee Lake U0, rind
-# verifies with a port of curve25519-dalek's AVX2 backend, which `proofs/`
-# proves too. Its proven form landed in kixel-ai/rind#1583, so those CPUs'
-# entries name that commit as `since`: results measured before it ran
-# unproven code.
+# Every x86_64 CPU with AVX2 and without AVX-512 IFMA verifies via the generic
+# Straus loop over s2n-bignum's proven point routines, except that loaded public
+# keys on CPUs with AVX-IFMA (without AVX-512 IFMA) verify via the AVX-IFMA
+# re-encoding of verified-garbage's `vg_ed25519_verify_avx2_ifma` (covered by
+# `ed25519_public_key_new_avx_ifma`); public-key decoding always runs
+# s2n-bignum's `edwards25519_decode`.
 [[verified]]
 library = "rind"
 theorems = [
@@ -700,64 +700,10 @@ theorems = [
 ]
 operations = ["ed25519-verify"]
 arch = "x86_64"
-cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "adx", "!avx512ifma", "!zen3", "!coffee_lake_u0"]
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "!avx512ifma"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.ed25519_generate reaches an unaudited declaration in Rind.VgEd25519"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of the transmutes in its port of curve25519-dalek's AVX2 backend, whose intrinsics' models rind tests against the CPU, which Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, and that port, on which its multi-scalar multiplication runs with AVX2 but without ADX, on Zen 3, and on Coffee Lake U0, but for a public key loaded from its bytes on CPUs with AVX-IFMA, which verifies on rind's AVX-IFMA re-encoding of pyca/verified-garbage's vg_ed25519_verify_avx2_ifma, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's, and, with AVX-IFMA, VG's Lean proof of vg_ed25519_verify_avx2_ifma, SHA-512 included, against its model of the machine code, whose code the re-encoding is with VEX encodings, which rind cosimulates against the CPU, proved equivalent to rind's RFC 8032 spec"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
-
-[[verified]]
-library = "rind"
-theorems = [
-    "rind.x86_64.ed25519_generate",
-    "rind.x86_64.ed25519_from_seed_and_public_key",
-    "rind.x86_64.ed25519_key_pair_public_key",
-    "rind.x86_64.ed25519_key_pair_verify",
-    "rind.x86_64.ed25519_public_key_new",
-]
-operations = ["ed25519-verify"]
-arch = "x86_64"
-cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "!adx", "!avx512ifma"]
-since = "8eda2eee025a0c9c404a486a305ddb023ea20c61"
-status = "assumed"
-note = "the compiled proof of rind.x86_64.ed25519_generate reaches an unaudited declaration in Rind.VgEd25519"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of the transmutes in its port of curve25519-dalek's AVX2 backend, whose intrinsics' models rind tests against the CPU, which Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, and that port, on which its multi-scalar multiplication runs with AVX2 but without ADX, on Zen 3, and on Coffee Lake U0, but for a public key loaded from its bytes on CPUs with AVX-IFMA, which verifies on rind's AVX-IFMA re-encoding of pyca/verified-garbage's vg_ed25519_verify_avx2_ifma, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's, and, with AVX-IFMA, VG's Lean proof of vg_ed25519_verify_avx2_ifma, SHA-512 included, against its model of the machine code, whose code the re-encoding is with VEX encodings, which rind cosimulates against the CPU, proved equivalent to rind's RFC 8032 spec"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
-
-[[verified]]
-library = "rind"
-theorems = [
-    "rind.x86_64.ed25519_generate",
-    "rind.x86_64.ed25519_from_seed_and_public_key",
-    "rind.x86_64.ed25519_key_pair_public_key",
-    "rind.x86_64.ed25519_key_pair_verify",
-    "rind.x86_64.ed25519_public_key_new",
-]
-operations = ["ed25519-verify"]
-arch = "x86_64"
-cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "zen3", "!avx512ifma"]
-since = "8eda2eee025a0c9c404a486a305ddb023ea20c61"
-status = "assumed"
-note = "the compiled proof of rind.x86_64.ed25519_generate reaches an unaudited declaration in Rind.VgEd25519"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of the transmutes in its port of curve25519-dalek's AVX2 backend, whose intrinsics' models rind tests against the CPU, which Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, and that port, on which its multi-scalar multiplication runs with AVX2 but without ADX, on Zen 3, and on Coffee Lake U0, but for a public key loaded from its bytes on CPUs with AVX-IFMA, which verifies on rind's AVX-IFMA re-encoding of pyca/verified-garbage's vg_ed25519_verify_avx2_ifma, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's, and, with AVX-IFMA, VG's Lean proof of vg_ed25519_verify_avx2_ifma, SHA-512 included, against its model of the machine code, whose code the re-encoding is with VEX encodings, which rind cosimulates against the CPU, proved equivalent to rind's RFC 8032 spec"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
-
-[[verified]]
-library = "rind"
-theorems = [
-    "rind.x86_64.ed25519_generate",
-    "rind.x86_64.ed25519_from_seed_and_public_key",
-    "rind.x86_64.ed25519_key_pair_public_key",
-    "rind.x86_64.ed25519_key_pair_verify",
-    "rind.x86_64.ed25519_public_key_new",
-]
-operations = ["ed25519-verify"]
-arch = "x86_64"
-cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "coffee_lake_u0", "!avx512ifma"]
-since = "8eda2eee025a0c9c404a486a305ddb023ea20c61"
-status = "assumed"
-note = "the compiled proof of rind.x86_64.ed25519_generate reaches an unaudited declaration in Rind.VgEd25519"
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of the transmutes in its port of curve25519-dalek's AVX2 backend, whose intrinsics' models rind tests against the CPU, which Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, and that port, on which its multi-scalar multiplication runs with AVX2 but without ADX, on Zen 3, and on Coffee Lake U0, but for a public key loaded from its bytes on CPUs with AVX-IFMA, which verifies on rind's AVX-IFMA re-encoding of pyca/verified-garbage's vg_ed25519_verify_avx2_ifma, and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's, and, with AVX-IFMA, VG's Lean proof of vg_ed25519_verify_avx2_ifma, SHA-512 included, against its model of the machine code, whose code the re-encoding is with VEX encodings, which rind cosimulates against the CPU, proved equivalent to rind's RFC 8032 spec"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines (with the generic Straus loop over its proven point routines on x86_64 CPUs without AVX-512 IFMA, and on CPUs with AVX-IFMA alone, loaded public-key verification via rind's AVX-IFMA re-encoding of pyca/verified-garbage's vg_ed25519_verify_avx2_ifma) and its SHA-512 down to OpenSSL's sha512_block_data_order_avx2, composed with s2n-bignum's HOL Light proofs of edwards25519_decode, edwards25519_scalarmulbase, edwards25519_epadd, edwards25519_epdouble, edwards25519_pdouble, bignum_madd_n25519, bignum_mul_p25519, their _alt forms without BMI2 and ADX, bignum_mod_n25519, bignum_neg_p25519, bignum_cmp_lt, and bignum_eq, of s2n-bignum's object code, which rind transliterates, rind's HOL Light proof of that SHA-512 routine, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec, and, with AVX-IFMA, rind's Lean proof that the re-encoded verifier meets vg_ed25519_verify_avx2_ifma's contract from VG's proof of that routine"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
 
 [[verified]]
@@ -2463,8 +2409,8 @@ operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]
 arch = "x86_64"
 since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
 status = "assumed"
-note = "the compiled proof of Rind.Argon2.X86_64.dispatch_spec reaches an unaudited declaration in Rind.Argon2.ScalarModel"
-proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the memory wrapper, whose MaybeUninit reservations and raw-pointer reads Aeneas cannot translate, as a count of set blocks per lane, of the scalar output writes word by word, since Set writes through a raw pointer into MaybeUninit, of the SSSE3, AVX2, and AVX-512F drivers' loads and stores, of the kernel dispatch on the borrowed output, and of the scratch wipe's stores, and of the intrinsics, which rind tests against the CPU, of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts, wrong lengths and refused allocations included. It covers the streaming BLAKE2b against RFC 7693, H0, H', the memory traversal, the final xor, and G for Set and Xor on whichever of the scalar kernel and rind's ports of Argon2's reference SSSE3, AVX2, and AVX-512F rounds the CPU's features select. Verify also uses rind's Lean proof of its constant-time compare over the generated assembly comparison contracts. The proof needs a 64-bit platform, and its functional model covers neither physical memory effects nor Rust destructors"
+note = "the compiled proof of Rind.Argon2.X86_64.dispatch_spec reaches an unaudited declaration in Rind.Argon2Avx2.DriverModel"
+proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the memory wrapper, whose MaybeUninit reservations and raw-pointer reads Aeneas cannot translate, as a count of set blocks per lane, of the scalar destination dispatch and single-word store into MaybeUninit, of the SSSE3, AVX2, and AVX-512F drivers' loads and stores, of the kernel dispatch on the borrowed output, and of the scratch wipe's stores, and of the intrinsics, which rind tests against the CPU, of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts, wrong lengths and refused allocations included. Aeneas translates the scalar compression and accumulation. The proof covers the streaming BLAKE2b against RFC 7693, H0, H', the memory traversal, the final xor, and G for Set and Xor on whichever of the scalar kernel and rind's ports of Argon2's reference SSSE3, AVX2, and AVX-512F rounds the CPU's features select. Verify also uses rind's Lean proof of its constant-time compare over the generated assembly comparison contracts. The proof needs a 64-bit platform, and its functional model covers neither physical memory effects nor Rust destructors"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Argon2.lean"
 
 [[verified]]
@@ -2479,7 +2425,7 @@ arch = "aarch64"
 since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
 status = "assumed"
 note = "the compiled proof of Rind.Argon2.Aarch64.dispatch_spec reaches an unaudited declaration in Rind.Argon2Neon.DriverModel"
-proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the memory wrapper, whose MaybeUninit reservations and raw-pointer reads Aeneas cannot translate, as a count of set blocks per lane, of the scalar output writes word by word, since Set writes through a raw pointer into MaybeUninit, of the NEON driver's contiguous and strided accesses, inline UMLAL assembly, and table loads, of the kernel dispatch on the borrowed output, and of the scratch wipe's stores, and of the NEON intrinsics, which rind tests against the CPU, of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts, wrong lengths and refused allocations included. It covers the streaming BLAKE2b against RFC 7693, H0, H', the memory traversal, the final xor, and G for Set and Xor on rind's port of libsodium's NEON rounds with or without SHA3. Verify also uses rind's Lean proof of its constant-time compare over the generated assembly comparison contracts. The proof needs a 64-bit platform, and its functional model covers neither physical memory effects nor Rust destructors"
+proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the memory wrapper, whose MaybeUninit reservations and raw-pointer reads Aeneas cannot translate, as a count of set blocks per lane, of the NEON driver's contiguous and strided accesses, inline UMLAL assembly, and table loads, of the kernel dispatch on the borrowed output, and of the scratch wipe's stores, and of the NEON intrinsics, which rind tests against the CPU, of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts, wrong lengths and refused allocations included. It covers the streaming BLAKE2b against RFC 7693, H0, H', the memory traversal, the final xor, and G for Set and Xor on rind's port of libsodium's NEON rounds with or without SHA3. Verify also uses rind's Lean proof of its constant-time compare over the generated assembly comparison contracts. The proof needs a 64-bit platform, and its functional model covers neither physical memory effects nor Rust destructors"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean"
 
 # Where rind's code below proven glue has no proof, the glue earns a ◐ on
@@ -3074,8 +3020,8 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean"
 # The portable backend's RSA runs on 64-bit limbs where a 128-bit product is
 # cheap, and on 32-bit limbs elsewhere (docs/platforms.md). Both are proven:
 # the 32-bit proof translates armv7a-none-eabi, which builds without
-# `rind_lazy_der`, so loading a key encodes its PKCS#1 DER at once, and its
-# theorems take that encoder's success as a premise. That build forces ESP-IDF
+# `rind_lazy_der`, so loading a key encodes its PKCS#1 DER at once, and
+# the shared encoder proof establishes that write. That build forces ESP-IDF
 # Xtensa's IRAM SHA-256 (above), so the proof does not reach the generic
 # SHA-256 wasm32 and other 32-bit MCUs run.
 [[verified]]
@@ -3097,6 +3043,6 @@ theorems = [
 operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify", "rsa2048-load-spki"]
 arch = "portable"
 status = "assumed"
-note = "the 32-bit key loaders assume Pkcs1Encodes without a witness for successful PKCS#1 DER encoding. The loader pins use requireWitness false. The 32-bit proof covers armv7a-none-eabi with the ESP-IDF Xtensa IRAM SHA-256 body, leaving the generic SHA-256 used by wasm32 and other MCUs outside its scope"
-proof = "rind's Lean proof, through Aeneas and hand models of the signature API's public key and the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, and of RSA public key loading from PKCS#1 and SubjectPublicKeyInfo DER, the modulus and exponent checks, R^2 mod n and -n^-1 mod the limb radix included, down to low::generic::mont's products and reductions on 64-bit limbs and, as armv7a-none-eabi translates them, on 32-bit limbs, where loading a key also encodes its PKCS#1 DER, whose success the 32-bit theorems take as the premise Pkcs1Encodes"
+note = "The 32-bit proof covers armv7a-none-eabi with the ESP-IDF Xtensa IRAM SHA-256 body, leaving the generic SHA-256 used by wasm32 and other MCUs outside its scope"
+proof = "rind's Lean proof, through Aeneas and hand models of the signature API's public key and the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, and of RSA public key loading from PKCS#1 and SubjectPublicKeyInfo DER, the modulus and exponent checks, R^2 mod n and -n^-1 mod the limb radix included, down to low::generic::mont's products and reductions on 64-bit limbs and, as armv7a-none-eabi translates them, on 32-bit limbs, where loading a key also encodes its PKCS#1 DER, and the shared proof establishes the eager encoding succeeds"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"

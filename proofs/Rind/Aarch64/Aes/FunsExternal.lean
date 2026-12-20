@@ -49,9 +49,10 @@ opaque low.aarch64.aes_gcm_vg.prepare : List (BitVec 8) → Result low.aarch64.a
 encrypt_block with evalCipher on these thirteen round keys. -/
 open rind.vale rind.simd in
 def low.aarch64.aes_gcm_vg.VgKey.make (k : low.aarch64.aes.AesKey192) : Result low.aarch64.aes_gcm_vg.VgKey :=
-  let h := storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val) k.round_keys.val)
+  let round_keys := k.round_keys.val.map (fun rk => loadBytes rk.val)
+  let h := storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val) round_keys)
   low.aarch64.aes_gcm_vg.prepare
-    (leSeqQuad32ToBytes k.round_keys.val ++ List.replicate 32 0 ++ h.val.map (·.bv))
+    ((round_keys.map (fun rk => (storeBytes rk).val.map (·.bv))).flatten ++ List.replicate 32 (0#8) ++ h.val.map (·.bv))
 
 /-- A miss makes a context. A racing initializer uses the same key. -/
 def low.aarch64.aes_gcm_vg.LazyVgKey.get (c : low.aarch64.aes_gcm_vg.LazyVgKey) (k : low.aarch64.aes.AesKey192) :

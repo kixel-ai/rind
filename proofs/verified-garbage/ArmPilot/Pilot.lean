@@ -257,6 +257,9 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   case strRegShl => exact (register_transfers _ _ _).2.1
   case strReg => exact (register_transfers _ _ _).2.2
   case ldrReg => exact direct_register_transfer _ _ _
+  case adcZeroLeft => exact (montgomery_refines _ .x0 _).1
+  case csetmCs => exact (montgomery_refines _ .x0 .x0).2.1
+  case strZeroRegShl => exact (montgomery_refines .x0 _ _).2.2
   all_goals exact absurd (show false = true from hc) (by decide)
 
 end ArmPilot
