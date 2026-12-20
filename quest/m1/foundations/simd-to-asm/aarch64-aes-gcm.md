@@ -20,9 +20,14 @@ The second slice replaces single-block crypto-extension encryption and decryptio
 
 The third slice converts crypto-extension encryption schedules in place to the FIPS 197 equivalent inverse schedules for AES-128/192/256. The three fixed-size assembly kernels load every key before writing, reverse the key order and apply AESIMC only to the interior keys. `Rind.Aarch64.AesBlock` proves their memory updates and leakage on RindIsa. The Aeneas bindings quote the macro and use those same reversed `eqInvRoundKeys`.
 
+The fourth slice replaces crypto-extension AES-128 forward key expansion. The fixed-size assembly kernel writes all eleven round keys directly to the output. `Rind.Aarch64.AesBlock` proves the stores against Vale’s FIPS 197 `keyToRoundKeys` and proves the leakage trace depends only on the two pointers. Paired Neoverse V3 measurements against the preceding slice showed +0.07% for GCM key setup and +1.64% for CBC decryption key setup. Across AES-KW/KWP wrap and unwrap at 16 and 32 bytes the largest slowdown was 2.27% on 16-byte KW unwrap.
+
+Slice 4 decision (`quest advise`): keep `aes128_expand` as a trusted, quote-checked `#[inline(never)]` wrapper around `MaybeUninit`. Aeneas translates its callers. `aesBlock.expand_correct` proves the kernel initializes all 176 bytes before `assume_init`. The inline zero-initialized array generated six zero stores and an extra schedule copy, slowing CBC setup by 5.63% and 16-byte KW unwrap by 3.24%. Reordering still cost 6.22% on CBC setup. Returning the schedule through AAPCS64 x8 would require extending the ABI trampoline, which passes x0–x7.
+
 ### Remaining work
 
-- Ground the six single-block and three inverse schedule proofs in ArmPilot/Sail, including AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land. Replace the forward key expansion, CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
+- Reuse the quoted output wrapper for AES-192 and AES-256 expansion. AES-128 expansion passes `RindRoutines.proven_supported`. Its layout, x30 preservation and whole-program Sail lift remain open.
+- Ground the six single-block, three inverse schedule and AES-128 forward schedule proofs in ArmPilot/Sail, including AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land. Replace AES-192 and AES-256 forward key expansion, CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
 - Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
 - Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements remain open.
 

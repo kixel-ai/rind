@@ -190,9 +190,8 @@ pub(crate) struct AesKey128 {
 
 impl AesKey128 {
     pub(crate) fn new(key: &[u8; 16], _: HaveCryptoExt) -> Self {
-        let mut round_keys = [[0; 16]; 10 + 1];
         // SAFETY: the token proves the CPU has the AES instructions.
-        unsafe { aes128_expand(key, &mut round_keys) };
+        let round_keys = unsafe { aes128_expand(key) };
         Self { round_keys }
     }
 
@@ -315,29 +314,55 @@ fn zero() -> uint8x16_t {
 
 const RCON: [u32; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
 
-// The key schedule in vector registers, as aws-lc's `aes_hw_set_encrypt_key`
-// runs it, rather than word by word through general registers. The
-// expansions store each key as they produce it in a local array.
-// Aeneas translates neither a loop that writes through a reference nor one
-// over an iterator of the round constants.
-#[allow(
-    clippy::needless_range_loop,
-    reason = "Aeneas translates no loop over an iterator of the round constants"
-)]
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "i < 10 = RCON.len(), so i + 1 < 11 = rk.len()"
-)]
-#[target_feature(enable = "aes")]
-fn aes128_expand(key: &[u8; 16], out: &mut [RoundKey; 11]) {
-    let mut t = load(key);
-    let mut rk = [*key; 11];
-    for i in 0..10 {
-        t = veorq_u8(xor_prefix(t), sub_rot_word(t, RCON[i]));
-        rk[i + 1] = store(t);
+// Return directly into the caller's schedule. Inlining leaves a 176-byte
+// copy on the path to the equivalent inverse cipher.
+#[inline(never)]
+unsafe fn aes128_expand(key: &[u8; 16]) -> [RoundKey; 11] {
+    let mut out = core::mem::MaybeUninit::uninit();
+    // SAFETY: the caller checked AES and the kernel writes all eleven
+    // round keys before returning. Every byte pattern is valid.
+    unsafe {
+        asm_call!(unsafe extern "C" aes128_expand_asm(key, &mut out));
+        out.assume_init()
     }
-    *out = rk;
+}
+
+// FIPS 197 KeyExpansion, one round key per iteration. TBL selects
+// RotWord of the last column four times, so AESE with zero applies
+// SubWord without moving any rows. In parallel EXT and EOR compute
+// the four prefix XORs, as in aws-lc's aes_hw_set_encrypt_key.
+// SAFETY: requires AES. Only x2 and v0-v5 are clobbered. The offsets
+// cover exactly the eleven output blocks, including the input key.
+#[unsafe(naked)]
+unsafe extern "C" fn aes128_expand_asm(
+    key: &[u8; 16],
+    out: &mut core::mem::MaybeUninit<[RoundKey; 11]>,
+) {
+    core::arch::naked_asm!(
+        ".arch_extension aes",
+        "ldr q0, [x0]",
+        "movz w2, #0x0e0d",
+        "movk w2, #0x0c0f, lsl #16",
+        "dup v1.4s, w2",
+        "movi v2.2d, #0",
+        "str q0, [x1]",
+        ".set .Lrk, 16",
+        ".irp rc,1,2,4,8,16,32,64,128,27,54",
+        "tbl v3.16b, {{v0.16b}}, v1.16b",
+        "movz w2, #\\rc",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        "str q0, [x1, #.Lrk]",
+        ".set .Lrk, .Lrk + 16",
+        ".endr",
+        "ret",
+    );
 }
 
 #[allow(

@@ -13,7 +13,8 @@ namespace rind.aarch64
 stored at x2 for encryption and x0 for decryption. Quote the macro and
 its invocations to guard the argument order and key counts. The inverse
 schedule call returns the keys that `aesBlock.invert_correct` proves are
-stored in place at x0.
+stored in place at x0. The AES-128 expansion returns the eleven keys
+that `aesBlock.expand_correct` proves are stored at x1.
 
 ```rust
 macro_rules! aes_block_kernel {
@@ -59,6 +60,47 @@ aes_block_kernel!(aes128_block_dec_asm, 11, decrypt);
 aes_block_kernel!(aes192_block_dec_asm, 13, decrypt);
 
 aes_block_kernel!(aes256_block_dec_asm, 15, decrypt);
+
+unsafe fn aes128_expand(key: &[u8; 16]) -> [RoundKey; 11] {
+    let mut out = core::mem::MaybeUninit::uninit();
+    // SAFETY: the caller checked AES and the kernel writes all eleven
+    // round keys before returning. Every byte pattern is valid.
+    unsafe {
+        asm_call!(unsafe extern "C" aes128_expand_asm(key, &mut out));
+        out.assume_init()
+    }
+}
+
+unsafe extern "C" fn aes128_expand_asm(
+    key: &[u8; 16],
+    out: &mut core::mem::MaybeUninit<[RoundKey; 11]>,
+) {
+    core::arch::naked_asm!(
+        ".arch_extension aes",
+        "ldr q0, [x0]",
+        "movz w2, #0x0e0d",
+        "movk w2, #0x0c0f, lsl #16",
+        "dup v1.4s, w2",
+        "movi v2.2d, #0",
+        "str q0, [x1]",
+        ".set .Lrk, 16",
+        ".irp rc,1,2,4,8,16,32,64,128,27,54",
+        "tbl v3.16b, {{v0.16b}}, v1.16b",
+        "movz w2, #\\rc",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        "str q0, [x1, #.Lrk]",
+        ".set .Lrk, .Lrk + 16",
+        ".endr",
+        "ret",
+    );
+}
 
 macro_rules! aes_invert_kernel {
     ($name:ident, $keys:literal) => {
@@ -111,6 +153,12 @@ def low.aarch64.aes.aes256_block_asm := encBlock (N := 15#usize)
 def low.aarch64.aes.aes128_block_dec_asm := decBlock (N := 11#usize)
 def low.aarch64.aes.aes192_block_dec_asm := decBlock (N := 13#usize)
 def low.aarch64.aes.aes256_block_dec_asm := decBlock (N := 15#usize)
+
+open rind.vale rind.simd in
+def low.aarch64.aes.aes128_expand (key : Std.Array U8 16#usize) :
+    Result (Std.Array (Std.Array U8 16#usize) 11#usize) :=
+  ok (Std.Array.from ((keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf)
+    (by simp [keyToRoundKeys_eq, nr]))
 
 open rind.vale rind.simd in
 def invertKeys {N : Usize} (alg : Algorithm) (h : N.val = nr alg + 1)

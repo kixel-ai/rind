@@ -8,8 +8,8 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 /-!
 # AArch64 AES key expansion and block cipher
 
-`Rind.Aarch64.Neon` models the forward key schedule's intrinsics and
-`Rind.Aarch64.AesBlock` proves the single-block and inverse schedule kernels
+`Rind.Aarch64.Neon` models the AES-192 and AES-256 forward schedules and
+`Rind.Aarch64.AesBlock` proves AES-128 expansion, single blocks and inverse schedules
 on RindIsa. The key expansions compute FIPS 197's round keys as Vale's AES spec lays them out, and the block
 ciphers Vale's `eval_cipher`, as `Rind.X86_64.AesKey` proves of AES-NI's:
 `AESE` XORs the round key before its `SubBytes` and `ShiftRows`, where
@@ -88,72 +88,6 @@ theorem rcon_eq {r : Nat} (hr : r < 10) : aesRcon r = (low.aarch64.aes.RCON.val[
 
 private theorem store_key_eq (v : BitVec 128) : low.aarch64.aes.store v = ok (bytesOf v) :=
   store_eq v
-
-/-- AES-128's round key after round key `s`. -/
-theorem aes128_next (kw : List (BitVec 32)) {s : Nat} (hs : s < 10) :
-    xorPrefix (roundKey .AES_128 kw s) ^^^ subRotWord (roundKey .AES_128 kw s) low.aarch64.aes.RCON.val[s]! =
-      roundKey .AES_128 kw (s + 1) := by
-  rw [subRotWord, nextKey_eq, roundKey128_succ, rcon_eq hs]
-  simp only [roundKey, (lane32_mkfour _ _ _ _).2.2.2]
-
-/-- `aes128_expand`'s loop: from round key `iter.start`, held in `t` and
-`out`, it writes the rest. -/
-theorem aes128_loop_spec (kw : List (BitVec 32)) (iter : core.ops.range.Range Usize)
-    (t : core.core_arch.arm_shared.neon.uint8x16_t) (out : Std.Array (Std.Array Std.U8 16#usize) 11#usize)
-    (hs : iter.start.val ≤ 10) (he : iter.end.val = 10) (ht : t = roundKey .AES_128 kw iter.start.val)
-    (ho : ∀ r ≤ iter.start.val, out.val[r]! = bytesOf (roundKey .AES_128 kw r)) :
-    low.aarch64.aes.aes128_expand_loop iter t out ⦃ rk => ∀ r < 11, rk.val[r]! = bytesOf (roundKey .AES_128 kw r) ⦄ := by
-  unfold low.aarch64.aes.aes128_expand_loop
-  apply loop.spec_decr_nat (fun x => 10 - x.1.start.val)
-    (fun x => x.1.start.val ≤ 10 ∧ x.1.end.val = 10 ∧ x.2.1 = roundKey .AES_128 kw x.1.start.val ∧
-      ∀ r ≤ x.1.start.val, x.2.2.val[r]! = bytesOf (roundKey .AES_128 kw r))
-  · rintro ⟨it, t, out⟩ ⟨hs, he, ht, ho⟩
-    simp only at hs he ht ho ⊢
-    unfold low.aarch64.aes.aes128_expand_loop.body
-    by_cases hlt : it.start.val < it.end.val
-    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho', hst, hen⟩
-      subst ho'
-      simp only [store_key_eq, xor_prefix_eq, sub_rot_word_eq, core.core_arch.arm_shared.neon.generated.veorq_u8, bind_ok]
-      step*
-      have hi1 : i1 = low.aarch64.aes.RCON.val[it.start.val]! := by
-        rw [i1_post]; exact (getElem!_pos _ _ _).symm
-      refine ⟨by omega, by rw [hen]; exact he, ?_, ?_, by omega⟩
-      · rw [hst, ht, hi1]; exact aes128_next kw (by omega)
-      · intro r hr
-        rw [a1_post, Std.Array.set_val_eq, getElem!_set _ _ _ (by simp; omega), i2_post]
-        split_ifs with h
-        · rw [← h, ht, hi1, aes128_next kw (by omega)]
-        · exact ho r (by omega)
-    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho', hit⟩
-      subst ho'
-      simp only [WP.spec_ok]
-      intro r hr
-      exact ho r (by omega)
-  · exact ⟨hs, he, ht, ho⟩
-
-/-- The AES-128 key `key` expands to FIPS 197's round keys, each its 16 bytes in order. -/
-@[step]
-theorem aes128_expand_spec (key : Std.Array Std.U8 16#usize)
-    (out : Std.Array (Std.Array Std.U8 16#usize) 11#usize) :
-    low.aarch64.aes.aes128_expand key out ⦃ rk =>
-      rk.val = (keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf ⦄ := by
-  set kw := seqNat8ToSeqNat32LE (key.val.map (·.bv))
-  have hl : (key.val.map (·.bv)).length = 16 := by simp
-  have h0 : loadBytes key.val = roundKey .AES_128 kw 0 := by
-    simp only [roundKey, keyWord_key .AES_128 kw (show 0 < 4 by decide),
-      keyWord_key .AES_128 kw (show 1 < 4 by decide), keyWord_key .AES_128 kw (show 2 < 4 by decide),
-      keyWord_key .AES_128 kw (show 3 < 4 by decide), Nat.mul_zero, Nat.zero_add]
-    exact load_eq_mkfour _ hl
-  unfold low.aarch64.aes.aes128_expand
-  simp only [load_eq, bind_ok]
-  apply WP.spec_mono (aes128_loop_spec kw { start := 0#usize, «end» := 10#usize } _ _ (by simp) (by simp) (by simpa using h0)
-    (by
-      intro r hr
-      have hr0 : r = 0 := by simpa using hr
-      simp [hr0, ← h0]))
-  intro rk hrk
-  rw [keyToRoundKeys_eq, List.map_map]
-  exact eq_range_map _ _ (by simp [nr]) hrk
 
 /-! ## AES-256 -/
 
@@ -608,12 +542,10 @@ theorem expand_key128_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 1
   have hl : copy_key1.len.val = 16 := by rw [Slice.len_val, copy_key1_post]; exact hk
   have hl' : copy_key1.len = 16#usize := by scalar_tac
   simp only [low.ct.secret_slice, hhw, bind_ok, core.array.TryFromSharedArraySlice.try_from,
-    hl', ↓reduceDIte, core.result.Result.unwrap]
-  apply WP.spec_bind (aes128_expand_spec _ _)
-  intro rk hrk
-  rw [WP.spec_ok]
+    hl', show ((16#usize : Usize) : Nat) = 16 from rfl, ↓reduceDIte, core.result.Result.unwrap,
+    low.aarch64.aes.aes128_expand, WP.spec_ok]
   refine ⟨_, rfl, ?_⟩
-  rw [hrk, Std.Array.from_val, copy_key1_post]
+  rw [Std.Array.from_val, Std.Array.from_val, copy_key1_post]
 
 theorem expand_key256_spec (h : RunsAesHw) (key : Slice U8) (hk : key.length = 32) :
     mid.aes.expand_key key ⦃ k => ∃ k256, k = .Hw (.Aes256 k256) ∧
@@ -695,11 +627,10 @@ theorem dec_key_new_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk 
   · have hl' : key.len = 16#usize := by simp [nk] at hl; scalar_tac
     simp only [hhw, bind_ok, hl', show ((16#usize : Usize) : Nat) = 16 from rfl,
       core.array.TryFromSharedArraySlice.try_from, ↓reduceDIte, core.result.Result.unwrap,
-      low.aarch64.aes.AesKey128.new]
-    step*
-    simp only [low.aarch64.aes.aes128_invert_asm, invertKeys, bind_ok, WP.spec_ok]
+      low.aarch64.aes.AesKey128.new, low.aarch64.aes.aes128_expand,
+      low.aarch64.aes.aes128_invert_asm, invertKeys, WP.spec_ok]
     refine ⟨_, rfl, rfl, ?_⟩
-    simp [Std.Array.from_val, x_post, Function.comp_def]
+    simp [Std.Array.from_val, Function.comp_def]
   · have hl' : key.len = 24#usize := by simp [nk] at hl; scalar_tac
     simp only [hhw, bind_ok, hl', show ((24#usize : Usize) : Nat) = 24 from rfl,
       core.array.TryFromSharedArraySlice.try_from, ↓reduceDIte, core.result.Result.unwrap,

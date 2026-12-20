@@ -44,4 +44,26 @@ def save : Nat → List Instr
 
 def invert (n : Nat) : Prog isa := .block (prepare n (n + 1) ++ save (n + 1))
 
+/-- AES-128 KeyExpansion. Keep the RotWord shuffle in v1 and zero in v2. -/
+def init128 : List Instr :=
+  [.vg (.ldrq .v0 .x0 0), .vg (.movz .w .x2 0x0e0d 0), .vg (.movk .w .x2 0x0c0f 1),
+   .vg (.vop (.dup .s4 .v1 .x2)), .vg (.vop (.movi0 .v2))]
+
+def rc (i : Nat) : BitVec 16 := [1,2,4,8,16,32,64,128,27,54][i]!
+
+def advance128 (i : Nat) : List Instr :=
+  [.vg (.vop (.tbl .v3 .v0 .v1)), .vg (.movz .w .x2 (rc i) 0),
+   .vg (.vop (.ext .v4 .v2 .v0 12)), .vg (.vop (.dup .s4 .v5 .x2)),
+   .vg (.vop (.aese .v3 .v2)), .vg (.vop (.logic .eor .v0 .v0 .v4)),
+   .vg (.vop (.ext .v4 .v2 .v0 8)), .vg (.vop (.logic .eor .v0 .v0 .v5)),
+   .vg (.vop (.logic .eor .v0 .v0 .v4)), .vg (.vop (.logic .eor .v0 .v0 .v3))]
+
+def emit128 (i : Nat) : List Instr := [.vg (.strq .v0 .x1 (16 * i))]
+
+def expand128 : Nat → List Instr
+  | 0 => init128 ++ emit128 0
+  | i + 1 => expand128 i ++ advance128 i ++ emit128 (i + 1)
+
+def schedule128 : Prog isa := .block (expand128 10)
+
 end Rind.AArch64.AesBlock

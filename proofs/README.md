@@ -4764,9 +4764,10 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
 On AArch64 with the crypto extension, `Rind/Aarch64/AesBlock.lean`
 proves the six single-block programs store the round fold used by
 `AesKey.lean` and the three in-place inverse schedule programs write
-`eqInvRoundKeys` in reverse. Each program's branch and address traces
-depend only on the pointers. The Aeneas bindings quote the macros and trust
-the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
+`eqInvRoundKeys` in reverse. It also proves that AES-128 expansion writes
+all eleven keys of Vale's `keyToRoundKeys`. Each program's branch and address
+traces depend only on the pointers. The Aeneas bindings quote the macros,
+the expansion kernel and its `MaybeUninit` wrapper and trust the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
 against the release ELF objects and `admin/prove bytes` compares the Apple
 build. The proofs use the unaudited RindIsa model. ArmPilot refinement
 of the whole programs, including AESD and AESIMC, remains open.
