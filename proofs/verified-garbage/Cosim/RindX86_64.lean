@@ -161,7 +161,7 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 /-- The RindIsa functions and blocks used by both cosimulation and the Kraken check. -/
 def programs : List (VG.Prog Rind.X86_64.isa) :=
   Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.provenParts.map (·.2) ++
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.provenParts.map (·.2.2) ++
     Rind.X86_64.ChaCha20Ssse3.pieces ++
     [Rind.Rust.x86Copy, Rind.Rust.x86Message]
 

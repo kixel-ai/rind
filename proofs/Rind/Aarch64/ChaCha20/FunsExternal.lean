@@ -1,7 +1,6 @@
 module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.ChaCha20.Types
-public import Rind.Aarch64.ChaCha20NeonModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false

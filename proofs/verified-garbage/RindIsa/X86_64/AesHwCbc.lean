@@ -22,7 +22,8 @@ and step both pointers a block, until `rdx` borrows.
 The rest of the function does not lay out in `layout`'s structured control
 flow: its partial-block tail is entered before this loop and jumps back to
 its head, and its decryption calls helpers placed after the return.
-`Proven.lean` registers only `encLoop` in `provenParts` for cosimulation.
+`Proven.lean` registers only `encLoop` in `provenParts` for cosimulation
+and comparison against the release object by `admin/prove`.
 `encLoop_bytes` checks the loop's layout against the bytes listed for
 that range in the HOL Light proof.
 -/

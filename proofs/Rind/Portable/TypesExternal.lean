@@ -20,6 +20,9 @@ namespace rind.portable
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
+/-- The guard is opaque. The API theorems assume entry returns. -/
+opaque low.mcdt.Mcdt : Type
+
 /-- An AES key, whose header protection no proof covers. -/
 opaque mid.aes.Aes : Type
 

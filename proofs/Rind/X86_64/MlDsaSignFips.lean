@@ -143,7 +143,7 @@ theorem hintVecs_get' (H : ℕ → ℕ → Bool) (k i j : ℕ) (hi : i < k) (hj 
 set_option maxHeartbeats 4000000 in
 /-- One attempt against Algorithm 7's iteration with counter `κ`: rind accepts just if it
 yields `(z, h)`, and then writes `sigEncode(c̃, z mod± q, h)`. -/
-theorem attempt_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem attempt_spec (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
     (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG2 : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
@@ -206,7 +206,7 @@ theorem attempt_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig 
     dsimp only
     rw [hw1, hpct, H]
   have hBη' : B.val = TAU.val * p.η := by rw [hBη, hpτ]
-  refine WP.spec_mono (attempt_rust_spec havx h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB
+  refine WP.spec_mono (attempt_rust_spec h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB
     hbits p.γ₂ ((q - 1) / (2 * p.γ₂) - 1) p.η hpγ2 hγv3 hbv hZP hGv hBη' hBv hLv hKv hKW hCTv hTv hOv p hpl hpγ1
     expanded hel Ahat hAl hA s1Hat s2Hat t0Hat s2 hS1 hS2 hs2 hT0 mu rho kappa hk scratch hsc sig hsig b.ball c
     (by rw [← hcm, ← hpτ]; exact hc)) ?_
@@ -544,7 +544,7 @@ set_option maxHeartbeats 4000000 in
 /-- `sign_internal` is FIPS 204's `ML-DSA.Sign_internal` from `μ` on (`signMu`), within
 bounds whose signing loop fits below `MAX_KAPPA`: when that returns `σ`, rind returns `Ok`
 and `σ`, and when, at rind's attempt limit, each attempt rejects, rind returns `Fault`. -/
-theorem sign_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_internal_spec (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
@@ -613,7 +613,7 @@ theorem sign_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
   have hatt : ∀ rho : Std.Array U8 64#usize, AttemptSpec P L expanded mu rho (2 * L.val + 2 * K.val)
       (CT.val + L.val * ZP.val + OM.val + K.val) p b Ahat (s1.map fun s => ntt (toRq s))
       (s2.map fun s => ntt (toRq s)) (t0.map fun s => ntt (toRq s)) :=
-    fun rho kappa scratch sig ct res hk hsc hsig hsi => WP.spec_mono (attempt_spec havx h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB hbits p b hpk hpl
+    fun rho kappa scratch sig ct res hk hsc hsig hsi => WP.spec_mono (attempt_spec h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT hO hW1P hG2 hT hG hB hbits p b hpk hpl
         hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZP hGv hBη hBv hLv hKv hKW hCTv hTv hOv expanded hel Ahat hAl0 hAl hA
         _ _ _ s2 (by simp [hs1l]) (by simp [hs2l]) (by simp [ht0l]) hS1' hS2' hs2' hT0' mu rho kappa hk scratch
         hsc sig hsig ct res hsi) fun _ ⟨h1, h2, h3, h4⟩ => ⟨h1.trans hsc, h2.trans hsig, h3, h4⟩
@@ -661,7 +661,7 @@ theorem sign_internal_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
     exact ⟨rfl, hl1.trans hsc.symm, hl2.trans hsig.symm⟩
 
 /-- `sign_internal_spec` from a parameter set's constants. -/
-theorem sign_set_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_set_fips (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L TAU OM CT : Usize) (ETA G2 G : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
     (hGd : mid.mldsa.Params.GAMMA1.default P = ok G) (hGv : G.val = 2 ^ bits.val)
@@ -703,7 +703,7 @@ theorem sign_set_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃
     unfold Params.sigLen
     rw [hpct, hpl, hpγ1, hpω, hpk, ← hlenZ]
     ring
-  exact sign_internal_spec havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
+  exact sign_internal_spec h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
     hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
     (hP.BETA.trans hBd) hP.GAMMA1_BITS p b hpk hpl hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZv hGv hBη hB1 hLv hKv
     hKW' hCTv (by omega) hOv hsign sk hskl expanded hold mu rnd scratch hsc sig (hsig.trans hsigLen) o ho
@@ -711,7 +711,7 @@ theorem sign_set_fips (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃
 /-- ML-DSA-44's `sign_internal` is FIPS 204's `ML-DSA.Sign_internal` from `μ` on, within
 bounds whose signing loop fits below `MAX_KAPPA`: when that returns `σ`, so does rind, and
 when, at rind's attempt limit, each attempt rejects, rind returns `Fault`. -/
-theorem sign_mu_44_of_outcome (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_44_of_outcome (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (hsign : b.sign * 4 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
@@ -721,13 +721,13 @@ theorem sign_mu_44_of_outcome (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmc
     mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
       SignedAs o r.1 r.2.2 ∧ r.2.1.length = 16 ∧ r.2.2.length = 2420 ⦄ := by
   rw [← hsc, ← hsig]
-  exact sign_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
     hsc sig hsig o ho
 
 /-- ML-DSA-65's, as `sign_mu_44_of_outcome`. -/
-theorem sign_mu_65_of_outcome (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_65_of_outcome (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (hsign : b.sign * 5 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
@@ -737,13 +737,13 @@ theorem sign_mu_65_of_outcome (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmc
     mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
       SignedAs o r.1 r.2.2 ∧ r.2.1.length = 22 ∧ r.2.2.length = 3309 ⦄ := by
   rw [← hsc, ← hsig]
-  exact sign_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
     hsc sig hsig o ho
 
 /-- ML-DSA-87's, as `sign_mu_44_of_outcome`. -/
-theorem sign_mu_87_of_outcome (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_87_of_outcome (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (hsign : b.sign * 7 ≤ 65535) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
@@ -753,7 +753,7 @@ theorem sign_mu_87_of_outcome (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmc
     mid.mldsa.sign_internal P sk expanded mu rnd scratch sig ⦃ r =>
       SignedAs o r.1 r.2.2 ∧ r.2.1.length = 30 ∧ r.2.2.length = 4627 ⦄ := by
   rw [← hsc, ← hsig]
-  exact sign_set_fips havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_fips h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b hsign sk hskl expanded hold mu rnd scratch
     hsc sig hsig o ho
@@ -854,7 +854,7 @@ theorem signLoop_mono (p : Params) (b b' : Bounds) (hle : b.ball ≤ b'.ball) (A
 set_option maxHeartbeats 4000000 in
 /-- One attempt, whenever it returns, against Algorithm 7's iteration with
 counter `κ` within some `SampleInBall` bound. -/
-theorem attempt_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
+theorem attempt_returns (h : RunsSha3) {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
     (hO : P.OMEGA = ok OM) (hW1P : P.W1_PACKED = ok W1P) (hG2 : P.GAMMA2 = ok G2) (hT : P.TAU = ok TAU)
@@ -892,7 +892,7 @@ theorem attempt_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK S
   by_cases hex : ∃ ball ct res, signIteration p { b with ball := ball } Ahat s1Hat s2Hat t0Hat (bv mu.val)
       (bv rho.val) kappa.val = some (ct, res)
   · obtain ⟨ball, ct, res, hsi⟩ := hex
-    exact WP.dspec_mono (WP.spec_dspec _ _ _ (attempt_spec havx h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT
+    exact WP.dspec_mono (WP.spec_dspec _ _ _ (attempt_spec h P K L ZP CT OM W1P TAU G2 G B bits hK hL hZ hCT
       hO hW1P hG2 hT hG hB hbits p { b with ball := ball } hpk hpl hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZP hGv hBη hBv
       hLv hKv hKW hCTv hTv hOv expanded hel Ahat hAl0 hAl hA s1Hat s2Hat t0Hat s2 hs1l hs2l ht0l hS1 hS2 hs2 hT0
       mu rho kappa hk scratch hsc sig hsig ct res hsi)) fun _ ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, ball, ct, res, hsi, h3, h4⟩
@@ -918,7 +918,7 @@ theorem attempt_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK SK S
       rw [signCommit]
       dsimp only
       rw [hw1, hpct, H]
-    refine WP.dspec_mono (attempt_diverges havx h P K L ZP CT OM W1P TAU G2 bits hK hL hZ hCT hW1P hG2 hT hbits
+    refine WP.dspec_mono (attempt_diverges h P K L ZP CT OM W1P TAU G2 bits hK hL hZ hCT hW1P hG2 hT hbits
       p.γ₂ ((q - 1) / (2 * p.γ₂) - 1) hpγ2 hγv3 hbv hZP hLv hKv hKW hCTv hTv p hpl hpγ1 expanded hel Ahat hAl hA
       mu rho kappa hk scratch hsc sig hsig fun bound c hc => hex ⟨bound,
         (signCommit p Ahat (bv mu.val) (bv rho.val) kappa.val).2.2,
@@ -1089,7 +1089,7 @@ on (`signMu`) at rind's attempt limit within some `SampleInBall` bound
 (`SignsOrRejects`): given only that `expandA` finishes on the key's `ρ`, rind
 never returns a signature that FIPS 204 would not, and fails only when each of
 its attempts rejects. -/
-theorem sign_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_internal_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L ZP CT OM W1P TAU : Usize) (G2 G B : I32) (bits : U32)
     (hK : P.K = ok K) (hL : P.L = ok L) (hZ : P.Z_PACKED = ok ZP) (hCT : P.CTILDE_LEN = ok CT)
@@ -1140,7 +1140,7 @@ theorem sign_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmc
   have hatt : ∀ rho : Std.Array U8 64#usize, AttemptReturns P L expanded mu rho (2 * L.val + 2 * K.val)
       (CT.val + L.val * ZP.val + OM.val + K.val) p b Ahat (s1.map fun s => ntt (toRq s))
       (s2.map fun s => ntt (toRq s)) (t0.map fun s => ntt (toRq s)) :=
-    fun rho kappa scratch sig hk hsc hsig => WP.dspec_mono (attempt_returns havx h P K L ZP CT OM W1P TAU G2 G B
+    fun rho kappa scratch sig hk hsc hsig => WP.dspec_mono (attempt_returns h P K L ZP CT OM W1P TAU G2 G B
         bits hK hL hZ hCT hO hW1P hG2 hT hG hB hbits p b hpk hpl hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZP hGv hBη hBv hLv
         hKv hKW hCTv hTv hOv expanded hel Ahat hAl0 hAl hA _ _ _ s2 (by simp [hs1l]) (by simp [hs2l])
         (by simp [ht0l]) hS1' hS2' hs2' hT0' mu rho kappa hk scratch hsc sig hsig)
@@ -1200,7 +1200,7 @@ theorem sign_internal_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmc
       le_rfl _ _ _ _ _ _ _ _ hr⟩
 
 /-- `sign_internal_returns` from a parameter set's constants. -/
-theorem sign_set_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_set_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (K L TAU OM CT : Usize) (ETA G2 G : I32) (bits : U32) (hP : IsSet P K L TAU OM CT ETA G2 bits)
     (hGd : mid.mldsa.Params.GAMMA1.default P = ok G) (hGv : G.val = 2 ^ bits.val)
@@ -1242,13 +1242,13 @@ theorem sign_set_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : 
     unfold Params.sigLen
     rw [hpct, hpl, hpγ1, hpω, hpk, ← hlenZ]
     ring
-  exact sign_internal_returns havx h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
+  exact sign_internal_returns h hmcdt P K L ZP CT OM W1P TAU G2 G B bits hP.K hP.L (hP.Z_PACKED.trans hZd)
     hP.CTILDE_LEN hP.OMEGA (hP.W1_PACKED.trans hWd) hP.GAMMA2 hP.TAU (hP.GAMMA1.trans hGd)
     (hP.BETA.trans hBd) hP.GAMMA1_BITS p b hpk hpl hpγ1 hpγ2 hpτ hpω hpct hγv hbv hZv hGv hBη hB1 hLv hKv
     hKW' hCTv (by omega) hOv sk hskl expanded hold mu rnd scratch hsc sig (hsig.trans hsigLen) hA
 
 /-- ML-DSA-44's `sign_internal`, whenever it returns, as `sign_internal_returns`. -/
-theorem sign_mu_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
@@ -1259,13 +1259,13 @@ theorem sign_mu_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
       r.2.1.length = 16 ∧ r.2.2.length = 2420 ∧
       SignsOrRejects mlDsa44 b sk mu rnd r.1 r.2.2 ⦄div := by
   rw [← hsc, ← hsig]
-  exact sign_set_returns havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_returns h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_17 P hP.GAMMA1_BITS) (by decide)
     mlDsa44 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b sk hskl expanded hold mu rnd scratch
     hsc sig hsig hA
 
 /-- ML-DSA-65's `sign_internal`, whenever it returns, as `sign_internal_returns`. -/
-theorem sign_mu_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
@@ -1276,13 +1276,13 @@ theorem sign_mu_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
       r.2.1.length = 22 ∧ r.2.2.length = 3309 ∧
       SignsOrRejects mlDsa65 b sk mu rnd r.1 r.2.2 ⦄div := by
   rw [← hsc, ← hsig]
-  exact sign_set_returns havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_returns h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa65 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b sk hskl expanded hold mu rnd scratch
     hsc sig hsig hA
 
 /-- ML-DSA-87's `sign_internal`, whenever it returns, as `sign_internal_returns`. -/
-theorem sign_mu_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
@@ -1293,7 +1293,7 @@ theorem sign_mu_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt 
       r.2.1.length = 30 ∧ r.2.2.length = 4627 ∧
       SignsOrRejects mlDsa87 b sk mu rnd r.1 r.2.2 ⦄div := by
   rw [← hsc, ← hsig]
-  exact sign_set_returns havx h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
+  exact sign_set_returns h hmcdt P _ _ _ _ _ _ _ _ _ hP (gamma1_default_19 P hP.GAMMA1_BITS) (by decide)
     mlDsa87 rfl rfl rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) b sk hskl expanded hold mu rnd scratch
     hsc sig hsig hA
@@ -1335,7 +1335,7 @@ private theorem signs_iff (p : Params) (b : Bounds) (sk : Slice U8) (mu : Std.Ar
       exact ⟨ball, signAttempts p, hi, rfl, hb⟩
 
 /-- ML-DSA-44 signing and Algorithm 7 have the same outcomes. -/
-theorem sign_mu_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is44 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa44 b (bv sk.val) expanded)
@@ -1345,12 +1345,12 @@ theorem sign_mu_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g,
     (o : Option (List Byte)) :
     SignsExactly mlDsa44 b sk mu rnd 16 2420 o (mid.mldsa.sign_internal P sk expanded mu rnd scratch sig) :=
   signs_iff _ _ _ _ _ _ _ _ _
-    (fun ball iters hi ho => sign_mu_44_of_outcome havx h hmcdt P hP
+    (fun ball iters hi ho => sign_mu_44_of_outcome h hmcdt P hP
       { b with ball := ball, sign := iters } hi sk hskl expanded hold mu rnd scratch hsc sig hsig o ho)
-    (sign_mu_44_returns havx h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
+    (sign_mu_44_returns h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
 
 /-- ML-DSA-65 signing and Algorithm 7 have the same outcomes. -/
-theorem sign_mu_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is65 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa65 b (bv sk.val) expanded)
@@ -1360,12 +1360,12 @@ theorem sign_mu_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g,
     (o : Option (List Byte)) :
     SignsExactly mlDsa65 b sk mu rnd 22 3309 o (mid.mldsa.sign_internal P sk expanded mu rnd scratch sig) :=
   signs_iff _ _ _ _ _ _ _ _ _
-    (fun ball iters hi ho => sign_mu_65_of_outcome havx h hmcdt P hP
+    (fun ball iters hi ho => sign_mu_65_of_outcome h hmcdt P hP
       { b with ball := ball, sign := iters } hi sk hskl expanded hold mu rnd scratch hsc sig hsig o ho)
-    (sign_mu_65_returns havx h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
+    (sign_mu_65_returns h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
 
 /-- ML-DSA-87 signing and Algorithm 7 have the same outcomes. -/
-theorem sign_mu_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_mu_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) (hP : Is87 P)
     (b : Bounds) (sk : Slice U8) (hskl : 64 ≤ sk.length)
     (expanded : Slice Coeffs) (hold : Holds mlDsa87 b (bv sk.val) expanded)
@@ -1375,9 +1375,9 @@ theorem sign_mu_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g,
     (o : Option (List Byte)) :
     SignsExactly mlDsa87 b sk mu rnd 30 4627 o (mid.mldsa.sign_internal P sk expanded mu rnd scratch sig) :=
   signs_iff _ _ _ _ _ _ _ _ _
-    (fun ball iters hi ho => sign_mu_87_of_outcome havx h hmcdt P hP
+    (fun ball iters hi ho => sign_mu_87_of_outcome h hmcdt P hP
       { b with ball := ball, sign := iters } hi sk hskl expanded hold mu rnd scratch hsc sig hsig o ho)
-    (sign_mu_87_returns havx h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
+    (sign_mu_87_returns h hmcdt P hP b sk hskl expanded hold hA mu rnd scratch hsc sig hsig)
 
 end MlDsaSignFips
 

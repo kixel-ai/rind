@@ -1,4 +1,5 @@
 module
+public import Rind.Armv7.Generated.RsaMont
 public import Rind.Armv7.MontReduce
 public import Rind.Armv7.RsaMont
 public import Rind.HolInverseMod
@@ -23,10 +24,6 @@ either factor is needed. The extra reduction traverses that same width.
 
 namespace rind.armv7.mont
 
-/-- HOL Light's `bytes(p,4*num)` on a little-endian slice of Rust words. -/
-def readLimbs (v : List U64) (num : Nat) : Nat :=
-  Nat.ofDigits (2 ^ 32) (v.flatMap fun w => [w.val % 2 ^ 32, w.val / 2 ^ 32]) % 2 ^ (32 * num)
-
 theorem readLimbs_eq (v : List U64) (num : Nat) :
     readLimbs v num = wordsNat v % 2 ^ (32 * num) := by
   unfold readLimbs
@@ -49,19 +46,37 @@ def Output (z x y m : Slice U64) (num : Nat) (r : Slice U64) : Prop :=
   let b := readLimbs y.val num
   let n := readLimbs m.val num
   r.length = z.length ∧ (a * b ≤ 2 ^ (32 * num) * n →
-    readLimbs r.val num = holInverseMod n (2 ^ (32 * num)) * a * b % n)
+    readLimbs r.val num = holInverseMod n (2 ^ (32 * num)) * (a * b) % n)
 
-/-- `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT` in
-`proofs/hol-light/armv7/bn_mul_mont_nohw.ml`. Rust ignores the returned 1. -/
-axiom nohw (z x y m : Slice U64) (n0 : U64) (num : Usize)
+/-- The generated axioms' inverse premise reads `n0`'s low word. -/
+private theorem low_word {m : List U64} {n0 : U64} {num : Nat}
+    (h : (readLimbs m num * (n0.val % 2 ^ 32) + 1) % 2 ^ 32 = 0) :
+    Nat.ModEq (2 ^ 32) (readLimbs m num * (BitVec.ofNat 32 n0.val).toNat + 1) 0 := by
+  show _ % _ = 0 % _
+  rw [BitVec.toNat_ofNat, Nat.zero_mod]
+  exact h
+
+/-- `mul_nohw_spec_generated`. Rust ignores the returned 1. -/
+theorem nohw (z x y m : Slice U64) (n0 : U64) (num : Usize)
     (hk : 2 ≤ num.val) (hs : 4 * num.val + 60 ≤ 2 ^ 32) (h : Inputs z x y m n0 num.val) :
-    low.arm.mont.mul_nohw z x y m n0 num ⦃ r => Output z x y m num.val r ⦄
+    low.arm.mont.mul_nohw z x y m n0 num ⦃ r => Output z x y m num.val r ⦄ := by
+  obtain ⟨hz, hx, hy, hm, hn⟩ := h
+  have hw := low_word hn
+  apply WP.spec_mono (mul_nohw_spec_generated z x y m n0 num (by assumption) (by assumption)
+    (by assumption) (by assumption) (by assumption) (by assumption) (by assumption))
+  intro r hr
+  exact hr
 
-/-- `BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT` in
-`proofs/hol-light/armv7/bn_mul8x_mont_neon.ml`. -/
-axiom neon (token : low.arm.cpu.HaveNeon) (z x y m : Slice U64) (n0 : U64) (num : Usize)
+/-- `mul_neon_spec_generated`. -/
+theorem neon (token : low.arm.cpu.HaveNeon) (z x y m : Slice U64) (n0 : U64) (num : Usize)
     (hd : 8 ∣ num.val) (hk : 8 ≤ num.val) (hs : num.val < 8192) (h : Inputs z x y m n0 num.val) :
-    low.arm.mont.mul_neon token z x y m n0 num ⦃ r => Output z x y m num.val r ⦄
+    low.arm.mont.mul_neon token z x y m n0 num ⦃ r => Output z x y m num.val r ⦄ := by
+  obtain ⟨hz, hx, hy, hm, hn⟩ := h
+  have hw := low_word hn
+  apply WP.spec_mono (mul_neon_spec_generated token z x y m n0 num (by assumption) (by assumption)
+    (by assumption) (by assumption) (by assumption) (by assumption) (by assumption) (by assumption))
+  intro r hr
+  exact hr
 
 private theorem inverse (m : Nat) (n0 : U64) (hn : (m * n0.val + 1) % 2 ^ 64 = 0) :
     (m * (n0.val % 2 ^ 32) + 1) % 2 ^ 32 = 0 := by
@@ -94,7 +109,7 @@ private theorem output {z x y m r : Slice U64} {n0 : U64} {num : Nat} (hz : z.le
   have hc : Nat.Coprime (2 ^ (32 * num)) (wordsNat m.val) :=
     Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr hodd))
   have hi := (holInverseMod_spec (by omega) hc.symm).2
-  rw [Nat.mod_mul_mod, show ∀ a b c d : Nat, a * b * c * d = d * a * (b * c) by intros; ring,
+  rw [Nat.mod_mul_mod, show ∀ a b c : Nat, a * b * c = c * a * b by intros; ring,
     Nat.mul_mod, hi, Nat.one_mul, Nat.mod_mod]
 
 private theorem full {z x y m : Slice U64} {n0 : U64} {num : Nat} (hz : z.length = m.length)

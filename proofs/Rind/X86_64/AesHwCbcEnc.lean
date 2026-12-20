@@ -41,13 +41,6 @@ namespace rind.x86_64.aeshwcbc
 
 /-! ## The specification -/
 
-/-- SP 800-38A's CBC encryption under HOL Light's `aes_hw_encrypt` of the
-blocks `inp 0`, `inp 1`, … chained from `iv`: the `i`th ciphertext block,
-as HOL Light's `cbc_enc`. -/
-def cbcEnc (ks : List Quad32) (iv : Quad32) (inp : Nat → Quad32) : Nat → Quad32
-  | 0 => aesHwEncrypt ks (inp 0 ^^^ iv)
-  | i + 1 => aesHwEncrypt ks (inp (i + 1) ^^^ cbcEnc ks iv inp i)
-
 /-- The chaining value before block `i`. -/
 def chain (ks : List Quad32) (iv : Quad32) (inp : Nat → Quad32) : Nat → Quad32
   | 0 => iv

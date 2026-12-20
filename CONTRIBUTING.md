@@ -133,17 +133,22 @@ no longer lists the removed inputs. `just ci` checks the structure, checksum,
 exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
 `benchmarks/lean-proofs.json` without requiring a whole-tree `input_digest`
 match, so ordinary Rust, proof, and script PRs do not need a local full
-`admin/prove lean` run. Run `nix develop .#prove --command admin/prove lean`
-when changing theorem roots, `admin/lean-reviewed`, or proof provenance (or
-before refreshing the benchmark report with `admin/bench-report render --from`
-or `--strict-lean`). After successful kernel replay, certificate checks and
-compiler audit, the driver compares the per-theorem result with
-`benchmarks/lean-proofs.json` and fails if any verdict differs (when all
-verdicts match but `inputs` moved, it exits 0 and still writes the refreshed
-summary to `.tmp/prove/kernel-replay/lean-proofs.json`).
-On a difference—or before running `admin/bench-report render --from` /
-`--strict-lean`—review `.tmp/prove/kernel-replay/lean-proofs.json` and copy
-it into `benchmarks/`. Each theorem has either a blocking module or `null`
+`admin/prove lean` run.
+
+Before `admin/bench-report render --from` or `--strict-lean`, run
+`admin/bench-report refresh-lean` with an authenticated `gh`. It downloads
+the newest available Lean summary from a passing `prove.yml` run on upstream
+`main` and checks the checksum, theorem roots, marks and input digest against
+this checkout before replacing `benchmarks/lean-proofs.json`. Rendering
+itself stays offline.
+
+If no artifact exists, the checkout has moved past the last replay, or you
+changed theorem roots, `admin/lean-reviewed` or proof provenance, run
+`nix develop .#prove --command admin/prove lean`. After kernel replay,
+certificate checks and compiler audit, the driver writes
+`.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
+from the committed summary. If it wrote a changed file, review it and copy it
+into `benchmarks/` before rendering. Each theorem has either a blocking module or `null`
 for an audited closure. Other assumptions and partial coverage still limit
 the mark. Run `admin/bench-report render` and commit the updated files.
 For Rust edits that leave translations unchanged, run
@@ -210,7 +215,7 @@ Compare `just ci-select <base>` with `CHECK_QUEUE=1 just ci-select <base>` to se
 
 Never run an outside contributor's PR (its author lacks write access) on your own host: its `justfile`, build scripts, and tests run with your credentials. Its first run is the merge queue's, after the maintainer has read it and picked it. To test trusted code on another platform, such as macOS, run the checks on a host that has it over SSH.
 
-The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation for inputs main has not passed. It checks the Lean proofs weekly on Sunday, on manual dispatches, and on a push that lands a release PR. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
+The scheduled workflows run as [TESTING.md](TESTING.md#scheduled-workflows) lists, or on demand with `gh workflow run <name> --ref <branch>`, a `bench` or `ctgrind` dispatch naming only what the change reaches. None of them runs on a pull request: dispatch the ones your change reaches on your branch before review. `prove` runs the full suite every Sunday at 18:00 UTC. It also runs on each push to main that reaches it, checking the bytes, the HOL Light proofs and the cosimulation for inputs main has not passed. It checks the Lean proofs weekly on Sunday, on manual dispatches, and on a push that lands a release PR. Its proofs gate no merge: a failure on main alerts, and a release waits for them (see [Releases](#releases)).
 PRs land on `main` through Kixel Quest's queue (`quest-queue/main/candidate`), as squash commits.
 Queue the reviewed head with `quest merge <pr> --land <sha>` (`/quest-merge` does this).
 Pull requests run no CI stub: `queue.yml` runs only on pushes to the protected `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate` untouched). The candidate build runs `just ci` against `main` on the self-hosted runner, reporting `Queue build / Build`.
