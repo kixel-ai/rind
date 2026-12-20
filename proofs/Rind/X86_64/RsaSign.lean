@@ -154,9 +154,6 @@ namespace rind.x86_64
 
 open rind.x86_64.rsa
 
-/-- A private key's modulus. -/
-abbrev keyN (key : mid.rsa_priv.RsaPrivateKey) : Nat := wordsNat (lowWords key.public.nInt key.public.nInt.used)
-
 /-- What signing returns for the encoded message `EM` with `key`: RSASP1 of
 `EM`'s representative by the CRT, as the modulus's `k` octets, which
 `private_op`'s fault check found raised to `e` modulo `n` is that
@@ -256,75 +253,6 @@ private theorem to_bytes_spec {N : Usize} (p : low.posint.PosInt N) (out : Slice
   refine ⟨o, rfl, by omega, ?_⟩
   rw [ho, show req.val - 8 * p.used.val = 0 by omega]
   simpa using hov
-
-/-- A nonzero byte makes the big-endian value positive. -/
-theorem beNat_pos (l : List U8) (h : ∃ x ∈ l, x ≠ 0#u8) : 0 < beNat l := by
-  induction l with
-  | nil => simp at h
-  | cons a t ih =>
-    rw [show a :: t = [a] ++ t from rfl, beNat_append]
-    by_cases ha : a = 0#u8
-    · have : ∃ x ∈ t, x ≠ 0#u8 := by
-        obtain ⟨x, hx, hx0⟩ := h
-        simp at hx; rcases hx with rfl | hx
-        · exact absurd ha hx0
-        · exact ⟨x, hx, hx0⟩
-      have := ih this; positivity
-    · have : 0 < a.val := by
-        rcases Nat.eq_zero_or_pos a.val with h0 | h0
-        · exact absurd (by simpa [UScalar.eq_equiv] using h0) ha
-        · exact h0
-      have : beNat [a] = a.val := by simp [beNat, leNat]
-      have : 0 < 256 ^ t.length := by positivity
-      nlinarith
-
-/-- `from_secret_bytes`'s check of the bytes beyond its width: whether those
-read so far are all zero. -/
-theorem from_secret_bytes_loop0_spec (bytes : Slice U8) (iter : core.ops.range.Range Usize)
-    (hend : iter.end.val ≤ bytes.length) (hstart : iter.start.val ≤ iter.end.val) (high : U8)
-    (hhigh : high.val = 0 ↔ ∀ x ∈ bytes.val.take iter.start.val, x = 0#u8) :
-    low.posint.PosInt.from_secret_bytes_loop0 iter bytes high ⦃ a =>
-      a.val = 0 ↔ ∀ x ∈ bytes.val.take iter.end.val, x = 0#u8 ⦄ := by
-  unfold low.posint.PosInt.from_secret_bytes_loop0
-  apply loop.spec_decr_nat (fun x => x.1.end.val - x.1.start.val)
-    (fun x : core.ops.range.Range Usize × U8 => x.1.end = iter.end ∧ x.1.start.val ≤ x.1.end.val ∧
-      (x.2.val = 0 ↔ ∀ y ∈ bytes.val.take x.1.start.val, y = 0#u8))
-  · rintro ⟨it, a⟩ ⟨he, hs, ha⟩
-    simp only at he hs ha
-    have h2 : it.end.val = iter.end.val := by rw [he]
-    have hbL : bytes.length = bytes.val.length := rfl
-    unfold low.posint.PosInt.from_secret_bytes_loop0.body
-    step as ⟨o, iter1, ho, hend1⟩
-    cases o with
-    | none =>
-      have : it.start.val = iter.end.val := by
-        split at ho
-        · simp at ho
-        · omega
-      simp only [WP.spec_ok]
-      rw [ha, this]
-    | some i =>
-      have hlt : it.start.val < it.end.val := by
-        by_contra hc; simp [hc] at ho
-      simp only [hlt, ↓reduceIte, Option.some.injEq] at ho
-      obtain ⟨rfl, hst⟩ := ho
-      have h3 : iter1.end.val = it.end.val := by rw [hend1]
-      step as ⟨b, hb⟩
-      step as ⟨a1, ha1⟩
-      refine ⟨by rw [hend1, he], by omega, ?_, by omega⟩
-      rw [ha1, UScalar.val_or, Nat.or_eq_zero_iff, ha, hst, List.take_add_one,
-        List.getElem?_eq_getElem (by omega)]
-      simp only [Option.toList_some, List.mem_append, List.mem_singleton]
-      constructor
-      · rintro ⟨h1, h2⟩ y (hy | rfl)
-        · exact h1 y hy
-        · rw [← hb]; simpa [UScalar.eq_equiv] using h2
-      · intro h
-        refine ⟨fun y hy => h y (Or.inl hy), ?_⟩
-        have := h _ (Or.inr rfl)
-        rw [← hb] at this
-        simpa [UScalar.eq_equiv] using this
-  · exact ⟨rfl, hstart, hhigh⟩
 
 /-- `i2osp` reads its excess bytes with the same loop as `from_secret_bytes`. -/
 private theorem i2osp_loop_spec (excess : Slice U8) (iter : core.ops.range.Range Usize)
@@ -776,33 +704,6 @@ theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec) {n : Usize} (h
   step with new_secret_spec h
   exact sign_pss_core_spec hs hnew hlen maxInput_ge (system_draws_at hfill)
     h.2.2.2 t hadx hifma key hinv hPn hcrt salt signature message hm hroom hn
-
-/-! ## The signing key's public key and width -/
-
-/-- A private key's public key is a copy of its own. -/
-theorem priv_public_key_spec (key : mid.rsa_priv.RsaPrivateKey) :
-    mid.rsa_priv.RsaPrivateKey.public_key key ⦃ vk => vk = key.public ⦄ := by
-  unfold mid.rsa_priv.RsaPrivateKey.public_key mid.rsa_pub.RsaPublicKey.Insts.CoreCloneClone.clone
-  step*
-  subst a_post
-  simp [core.clone.impls.CloneUsize.clone, core.clone.impls.CloneU64.clone, lift, WP.spec_ok]
-
-/-- A signing key's public key is its own. -/
-theorem signing_public_key_spec (hrun : Runs) (key : high.rsa.SigningKey) :
-    high.rsa.SigningKey.public_key key ⦃ vk => vk = key.public ⦄ := by
-  unfold high.rsa.SigningKey.public_key
-  step with new_public_spec hrun
-  step with priv_public_key_spec key as ⟨vk, hvk⟩
-  exact hvk
-
-/-- A signing key's modulus's length in bytes. -/
-theorem signing_modulus_len_bytes_spec (hrun : Runs) (key : high.rsa.SigningKey) (hinv : PubKeyInv key.public) :
-    high.rsa.SigningKey.modulus_len_bytes key ⦃ k => k.val = octetLen (keyN key) ⦄ := by
-  unfold high.rsa.SigningKey.modulus_len_bytes
-  step with new_public_spec hrun
-  step with priv_public_key_spec key as ⟨vk, hvk⟩
-  subst hvk
-  exact modulus_len_bytes_spec key.public hinv
 
 /-- A public key meeting `PubKeyInv` is the RSA public key its modulus and
 exponent are, in exactly the modulus's words. -/

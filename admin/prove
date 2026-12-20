@@ -6228,10 +6228,10 @@ for dir in Portable Armv7 Mcu; do
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
 done
-# aarch64 shares padding and verification over its own `bn_mul_mont` products,
+# aarch64 shares loading, padding and verification over its own `bn_mul_mont` products,
 # with pyca/verified-garbage's `R² mod n` on every CPU, so it keeps the
 # sections marked `rsa_vg` and takes the lines marked as its own.
-for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep RsaPrivate RsaPrivKey; do
+for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep RsaPrivate RsaPrivKey RsaLoad; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"

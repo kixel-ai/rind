@@ -10,7 +10,7 @@ public import Rind.X86_64.RsaPrivate
 -- portable: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.RsaOaep
--- aarch64: public import Rind.X86_64.RsaPrivKey
+-- aarch64: public import Rind.X86_64.RsaLoad
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -235,6 +235,14 @@ private def fixture (pub : mid.rsa_pub.RsaPublicKey) (len wide bits : Usize) (p 
   }
 
 private def privateKey := fixture publicKey 16#usize 32#usize 1024#usize p q d
+
+-- aarch64: theorem signingComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- aarch64:     hypotheses_of% signing_key_from_components_spec :=
+-- aarch64:   ⟨h, held, ⟨nBytes, eBytes, eBytes, nBytes, nBytes, eBytes, eBytes, eBytes⟩, trivial⟩
+-- aarch64: theorem signingPublic (h : Runs) : hypotheses_of% signing_public_key_spec :=
+-- aarch64:   ⟨h, privateKey, trivial⟩
+-- aarch64: theorem signingWidth (h : Runs) : hypotheses_of% signing_modulus_len_bytes_spec :=
+-- aarch64:   ⟨h, privateKey, loaded.1, trivial⟩
 
 -- BEGIN x86_64
 private theorem privateKeyInv : PrivKeyInv privateKey := by

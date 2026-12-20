@@ -5574,7 +5574,16 @@ private exponentiation. Neither primality nor equal prime widths are required.
 The constructor also uses generated s2n-bignum contracts for `word_recip`,
 `bignum_optsub`, `bignum_montifier`, `bignum_montredc`, `bignum_mul` and
 `bignum_bitsize`.
-The DER loaders, signing and OAEP API remain open on aarch64.
+
+`RsaLoad.lean` proves the aarch64 `SigningKey` loaders over the shared
+`Rind.Der.Keys` decoders and the constructor above. Given `Runs` and the
+entry guard, PKCS#1 and PKCS#8 load exactly when decoding succeeds and
+the integers meet `CanLoad`. Raw components also require that neither
+public integer starts with a zero byte. `PrivKeyIs` ties every stored
+integer to its input. `RsaPrivKey.lean` proves that `public_key` returns
+that key's public part and `modulus_len_bytes` gives RFC 8017's octet
+length for a key satisfying the public invariant. The private operation,
+signing, signature-API key-pair loading and OAEP API remain open on aarch64.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
