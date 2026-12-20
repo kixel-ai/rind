@@ -110,6 +110,7 @@
 ["rind","aarch64","rsa_vg_precompute_ffi"]
 ["rind","aarch64","sha256_block_data_order_hw_spec_generated"]
 ["rind","aarch64","sha256_block_data_order_nohw_spec_generated"]
+["rind","aarch64","sha256_compress_x4_spec_generated"]
 ["rind","aarch64","sha3_keccak2_f1600_spec_generated"]
 ["rind","aarch64","sha3_keccak4_f1600_alt_spec_generated"]
 ["rind","aarch64","sha3_keccak4_f1600_spec_generated"]

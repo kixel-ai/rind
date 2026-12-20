@@ -74,14 +74,16 @@ theorem tagged_from_short_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : 
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  have hS : ∀ {N : Usize} (rk : Std.Array (BitVec 128) N), rk.val = keyToRoundKeys alg kw → N.val = nr alg + 1 →
+  have hS : ∀ {N : Usize} (rk : Std.Array (Std.Array U8 16#usize) N),
+      rk.val = (keyToRoundKeys alg kw).map bytesOf → N.val = nr alg + 1 →
       low.aarch64.aes_gcm.short ENC rk t y0 aad inout ⦃ r =>
         r.2.length = inout.length ∧
         bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
         bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
           (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
     intro N rk hrk hN
-    obtain ⟨tag, out, h, hl, ho, htag⟩ := short.short_spec ENC alg kw rk hrk hN t ht j0 y0 hy aad inout hshort
+    obtain ⟨tag, out, h, hl, ho, htag⟩ := short.short_spec ENC alg kw rk
+      (by simp [hrk, Function.comp_def]) hN t ht j0 y0 hy aad inout hshort
     rw [h, WP.spec_ok]; exact ⟨hl, ho, htag⟩
   have h16 : ¬ (16#usize : Usize).val = 0 := by decide
   unfold low.aarch64.aes_gcm.tagged_from

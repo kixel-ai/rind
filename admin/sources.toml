@@ -216,7 +216,7 @@ which always calls `bn_sqr8x_internal`, and of that routine, which `bn_power5` c
 reduction's tail loop tests at its bottom and which drops six `0x66` and `0x67` padding
 prefixes the CPU ignores; RSA verification and signing from 1024 to 8192 bits, each relative to
 aws-lc-rs's in the same run, took 0.99 to 1.01 of their time over aws-lc's text on an Intel
-Xeon 6975P-C with ADX denied), AVX2 and dual AVX-512 RSAZ exponentiation, AES-NI AES-CTR,
+Xeon 6975P-C with ADX denied), AVX2 RSAZ exponentiation, AES-NI AES-CTR,
 P-256's mixed addition for its generator multiplication (with one deliberate change: rind's
 BMI2 and ADX copy drops the `.byte 0x67` address-size prefixes aws-lc pads two of its
 squaring's register-only `mulx` with, which the CPU ignores and rind's Lean encoder omits), and

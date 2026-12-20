@@ -321,7 +321,7 @@ theorem rsa_oaep_decrypt_panic_free (h : Runs) {L : Nat} (hs : HashSpec inst H B
     (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
     (hp : MontProducts ((N.size + 63) / 64))
     (hcrt : dk.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     PanicFree (dk.decrypt ciphertext label) :=
   .of_spec (rsa_oaep_decrypt_spec h hs hnew hz hL hmax held t hadx hi dk ha N E D P Q DP DQ QI hk hp hcrt ciphertext label hl)

@@ -207,10 +207,6 @@ opaque low.posint.PosInt.mod_exp_rsaz {N : Std.Usize}
   : low.posint.PosInt N → low.x86_64.rsaz.Rsaz → low.posint.PosInt N → low.posint.PosInt N →
     low.posint.PosInt N → Std.U64 → Result (Option (low.posint.PosInt N))
 
-opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
-  : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
-    Result ((low.posint.PosInt N) × (low.posint.PosInt N))
-
 /-- The coefficient words are arbitrary. The quoted `mod_inverse` only
 writes the used prefix of a zeroed array. The translated constructor
 checks the resulting coefficient independently. -/

@@ -76,9 +76,9 @@ pub(crate) fn sha256_finish(state: &[u32; 8], message: &[u8], length: [u8; 8]) -
 
 /// The round constants, then a zero that ends the scalar routine's rounds.
 #[repr(C, align(64))]
-struct Table([u32; 65]);
+pub(super) struct Table([u32; 65]);
 
-static K256: Table = Table(include!("aws_lc/sha256-armv8.K256.rs"));
+pub(super) static K256: Table = Table(include!("aws_lc/sha256-armv8.K256.rs"));
 
 #[unsafe(naked)]
 unsafe extern "C" fn sha256_block_data_order_nohw(

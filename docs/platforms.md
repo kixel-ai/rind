@@ -72,11 +72,11 @@ them. Builds for `x86_64` macOS are untested.
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
   With `avx512dq` and `avx512vl` as well, Ed448 uses four-lane IFMA
   arithmetic for base-point multiplication and verification.
-  RSA-2048 and 4096 signing and
-  the public operation of 2048-, 3072-, and 4096-bit moduli with
-  e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
-  and aws-lc's dual AVX-512 RSAZ for the 2945- to 3008-bit and 3969- to
-  4032-bit keys VG's CRT does not take. For RSA-2048 CRT, Zen 5 model
+  RSA-2048, RSA-3072 and RSA-4096 signing and the public operation for
+  these sizes with e = 65537 run [verified-garbage]'s routines. Narrow
+  moduli outside VG's CRT coverage use `mont_exp` for 2945 to 3008 bits
+  and the 32-word Karatsuba path for 3969 to 4032 bits.
+  For RSA-2048 CRT, Zen 5 model
   44h uses the kernel for two 512-bit multipliers. It was 21% slower on
   both core types of [mobile model 24h](../quest/m5/speed/zen5-mobile-512.md),
   so the exception is limited to 44h. On AMD's Zen 5,

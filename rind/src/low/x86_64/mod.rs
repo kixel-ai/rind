@@ -197,7 +197,6 @@ pub(crate) mod poly1305;
 pub(crate) mod rsa_ifma;
 pub(crate) mod rsa_vg;
 pub(crate) mod rsaz;
-pub(crate) mod rsaz_avx512;
 pub(crate) mod sha1;
 pub(crate) mod sha1_mux;
 pub(crate) mod sha256;

@@ -38,7 +38,7 @@ def kernel : argon2.Argon2Kernel → low.Argon2Kernel
   | .Avx512 _ => ⟨Avx512.compress, blockG, Avx512.compress_spec⟩
   | .Avx2 _ => ⟨Avx2.compress, blockG, Avx2.compress_spec⟩
   | .Ssse3 _ => ⟨Ssse3.compress, blockG, Ssse3.compress_spec⟩
-  | .Portable => ⟨scalarCompress, blockG, by
+  | .Portable => ⟨portableCompress, blockG, by
       intro x y out
       obtain ⟨r, hr, he⟩ := returned (scalar_compress_spec x y out)
       exact hr.trans (congrArg ok he)⟩

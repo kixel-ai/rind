@@ -468,20 +468,19 @@ including the proof and test inputs that differ from the shipped code.
   tests at its bottom and which drops six `0x66` and `0x67` padding prefixes the CPU ignores; RSA
   verification and signing from 1024 to 8192 bits, each relative to aws-lc-rs's in the same run,
   took 0.99 to 1.01 of their time over aws-lc's text on an Intel Xeon 6975P-C with ADX denied), AVX2
-  and dual AVX-512 RSAZ exponentiation, AES-NI AES-CTR, P-256's mixed addition for its generator
-  multiplication (with one deliberate change: rind's BMI2 and ADX copy drops the `.byte 0x67`
-  address-size prefixes aws-lc pads two of its squaring's register-only `mulx` with, which the CPU
-  ignores and rind's Lean encoder omits), and SSE4.1 and AVX2 ChaCha20-Poly1305 (with deliberate
-  changes: its seal and open are rind's copies of each half, which
-  `admin/chacha20poly1305-x86/generate` writes from aws-lc's text, and rind picks the half itself
-  rather than through aws-lc's `OPENSSL_ia32cap_P`; they inline the AAD hash,
-  `poly_hash_ad_internal`, rind's copy laid out as structured code, whose 13-byte path jumps to its
-  end rather than returning mid-function and whose block loop tests at its bottom; the seals drop
-  the `extra_in` paths rind never takes; they return the tag in `rax` and `rdx` rather than writing
-  it to the block; and they lay out their branches as the structured `ite` and `loop` blocks of
-  rind's Lean model of x86_64, which holds each as one program whose bytes `admin/prove lean`
-  checks, keeping aws-lc's instructions but for a compare or a cleared count where aws-lc's text
-  jumps into a loop or shares a tail, a `movdqu` in the seals' last partial block, register to
+  RSAZ exponentiation, AES-NI AES-CTR, P-256's mixed addition for its generator multiplication (with
+  one deliberate change: rind's BMI2 and ADX copy drops the `.byte 0x67` address-size prefixes
+  aws-lc pads two of its squaring's register-only `mulx` with, which the CPU ignores and rind's Lean
+  encoder omits), and SSE4.1 and AVX2 ChaCha20-Poly1305 (with deliberate changes: its seal and open
+  are rind's copies of each half, which `admin/chacha20poly1305-x86/generate` writes from aws-lc's
+  text, and rind picks the half itself rather than through aws-lc's `OPENSSL_ia32cap_P`; they inline
+  the AAD hash, `poly_hash_ad_internal`, rind's copy laid out as structured code, whose 13-byte path
+  jumps to its end rather than returning mid-function and whose block loop tests at its bottom; the
+  seals drop the `extra_in` paths rind never takes; they return the tag in `rax` and `rdx` rather
+  than writing it to the block; and they lay out their branches as the structured `ite` and `loop`
+  blocks of rind's Lean model of x86_64, which holds each as one program whose bytes `admin/prove
+  lean` checks, keeping aws-lc's instructions but for a compare or a cleared count where aws-lc's
+  text jumps into a loop or shares a tail, a `movdqu` in the seals' last partial block, register to
   register, and in the SSE4.1 short paths' load of the ChaCha20 constant, from an aligned address,
   each of which the copy writes as the same move, `movdqa`, in the AVX2 open's 256- and 384-byte
   tails, the length left, which aws-lc keeps on the stack frame while their rounds hash and the copy
@@ -1116,9 +1115,8 @@ e = 65537 runs its almost Montgomery products over 52-bit limbs, at 0.49 to
 0.56× rind's time on Zen 4; other moduli and exponents keep rind's, as VG
 falls back to 64-bit products there that measured 1.15 to 1.54× slower at
 2056 bits. Both exponentiations of the CRT for 1024- or 2048-bit primes run
-at once by its CRT, at 0.96 and 0.98× the dual RSAZ's time on Zen 4, about
-0.9 on Zen 5, and 0.74 and 0.96 on a Granite Rapids Xeon, by a fixed window
-whose entries are gathered by masking all of them. On CPUs with AVX512_FP16
+at once by its CRT, by a fixed window whose entries are gathered by masking
+all of them. On CPUs with AVX512_FP16
 (Intel's since Sapphire Rapids) it takes its form for two 512-bit
 multipliers, as VG's own dispatch does, and so it does for 2048-bit keys on
 AMD family 1Ah model 44h, Zen 5's Granite Ridge die (Ryzen 9000 desktops,
@@ -1126,23 +1124,18 @@ Fire Range laptops such as the Ryzen 9 9955HX, and EPYC 4005), where a
 Ryzen 9 9950X ran it at 0.75× the other form's time. Zen 4 ran it 1.17×
 slower and a mobile Ryzen AI 9 HX 470 (model 24h) 1.21× slower, so they and
 the family 1Ah models nobody has timed keep the other form. It runs
-1536-bit primes too: at VG
-`7768cb5e`, a 3072-bit key's CRT took 0.82× the dual RSAZ's time on Granite
-Rapids Xeons, 0.89 on an EPYC 9V74 (Zen 4), and 0.86 to 0.89 on a Ryzen 9
-9950X (Zen 5), where at VG's earlier pin `0aa40d6c` it had measured 1.2 to
-1.5× slower, so CPUs without AVX512_FP16 kept the dual RSAZ then. No Intel
-CPU with IFMA but without AVX512_FP16, such as Ice Lake, was measured; it
-takes the form Zen 4 does. The dual
-RSAZ, as aws-lc's `BN_mod_exp_mont_consttime_x2` runs it, takes almost
-Montgomery products on 256-bit vectors over 52-bit limbs, two moduli at a
-time, and a 5-bit fixed window whose table entries are gathered by masking
-all 32. It runs the keys of 1536- and 2048-bit-class primes whose modulus
-has one word fewer than theirs together (2945 to 3008 bits, and 3969 to
-4032), which neither form of VG's CRT takes.
-Valgrind runs no AVX-512, so `admin/ct-sde` checks the dual RSAZ under Intel
-SDE instead. VG's leakage contracts for its routines are
-[proven in Lean](proofs/Rind/X86_64/VgRsaCt.lean), and `admin/ct-binsec`
-checks the Rust around them.
+1536-bit primes too. After dual RSAZ retirement, the 3969 to 4032-bit
+narrow-modulus keys outside VG's CRT coverage have 32-word primes and use the
+proven 32-word Karatsuba Montgomery path for both CRT exponentiations. The
+2945 to 3008-bit keys have 24-word primes and use `bn_power5`/`bn_powerx5` in
+`mont_exp`, which remains unproven and is tracked by
+[`rsa-x86-mont`](/quest/m1/rsa-x86-mont.md). Granite Rapids measured the
+fallback within 3% of dual RSAZ at both representative widths. On fedora's
+Ryzen 9 9950X, the paired Swole run measured 444.6 us for dual RSAZ versus
+1.044 ms for the fallback at 3000 bits (+134.80%), and 971.5 us versus
+1.993 ms at 4000 bits (+105.25%).
+The Lean [leakage contracts](proofs/Rind/X86_64/VgRsaCt.lean) cover VG's
+IFMA routines. `admin/ct-binsec` checks the Rust wrappers against those contracts.
 
 A public key's `R² mod n`, for its Montgomery products, runs
 [verified-garbage]'s `vg_rsa_public_precompute_adx` on x86_64 CPUs with

@@ -31,7 +31,7 @@ structure Entered (s u : S) : Prop where
   oth : others u.vg = others s.vg
   x29 : u.x29 = s.x29
 
-private def masked (s : S) (n : Nat) : S :=
+def masked (s : S) (n : Nat) : S :=
   let x := s.vg.gpr .x5 &&& Rind.AArch64.bitMask n 0
   {s with vg := {s.vg with nf := x.msb, zf := decide (x = 0), c := false, vf := false}}
 
@@ -46,6 +46,13 @@ private theorem masked_zf (s : S) (n : Nat) (hn : 2^n < 2^64) :
       Nat.mod_eq_of_lt (by omega), Nat.and_two_pow_sub_one_eq_mod]
   rw [← he]
   exact ⟨fun h => by rw [h]; rfl, fun h => BitVec.eq_of_toNat_eq h⟩
+
+/-- The common dispatch edge for multiples of eight, before comparing pointers. -/
+theorem start8 (h : (s.vg.gpr .x5).toNat % 8 = 0) :
+    Walk .start s .sqrTest (masked s 3) [.branch true] := by
+  apply Walk.one (t := []) (b := [.branch true]) rfl
+  exact eq_exit (u := masked s 3) (l := .sqrTest) (r := .test4)
+    ((masked_zf s 3 (by decide)).trans (decide_eq_true h))
 
 def dispatchTrace (p : Args) : List Leak :=
   if p.k % 8 = 0 then [.branch true, .branch true] else [.branch false, .branch true]
@@ -69,9 +76,7 @@ theorem dispatch4 (v : Pre4 s) :
     refine ⟨b, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rw [dispatchTrace, ite_eq_left (show (args s).k % 8 = 0 from h8)]
     refine Walk.trans (r := .sqrTest) (t := [.branch true]) (u := a) ?_ ?_
-    · apply Walk.one (t := []) (b := [.branch true]) rfl
-      have e := eq_exit (u := a) (l := .sqrTest) (r := .test4) (z3.trans (decide_eq_true h8))
-      exact e
+    · exact start8 h8
     · apply Walk.one (t := []) (b := [.branch true]) rfl
       change (some (!b.vg.zf)).map (fun x => ([Leak.branch x], some (if x then Label.mulHead else .sqrHead))) = _
       rw [zb]; rfl

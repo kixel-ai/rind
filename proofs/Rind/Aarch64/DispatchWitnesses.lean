@@ -3,7 +3,6 @@ public import Rind.Aarch64.HashWitnesses
 public import Rind.Aarch64.GcmWitnesses
 public import Rind.Aarch64.HkdfAead
 public import Rind.Aarch64.PointSelect
-public import Rind.Aarch64.Sha256x4
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -24,11 +23,6 @@ theorem hkdfAesGcm (h : RunsSha512) (hg : GcmChecks) :
 theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.expand_chacha20_poly1305_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, trivial⟩
-
-theorem sha256Compress : hypotheses_of% sha256x4.block_spec := by
-  let s := Array.repeat 4#usize (0 : BitVec 128)
-  refine ⟨s, s, Array.repeat 4#usize (Array.repeat 64#usize 0#u8).to_slice, fun j => ?_, trivial⟩
-  fin_cases j <;> decide
 
 theorem p384Select : hypotheses_of% bignum_aff_point_select_p384_spec :=
   ⟨Array.repeat 12#usize 0#u64, (Array.repeat 12#usize 0#u64).to_slice,

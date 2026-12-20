@@ -1290,7 +1290,7 @@ theorem rsa_pkcs1_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp a.pkcs1Algorithm message ⦃ r =>
       Pkcs1Signed a N E P Q DP DQ QINV message r ⦄ := by
@@ -1348,7 +1348,7 @@ theorem rsa_pss_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec) (hfill : getran
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp a.pssAlgorithm message ⦃ r =>
       PssSigned a N E P Q DP DQ QINV message r ⦄ := by
@@ -1416,7 +1416,7 @@ theorem rsa_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA256 message ⦃ r =>
       Pkcs1Signed .sha256 N E P Q DP DQ QINV message r ⦄ :=
@@ -1429,7 +1429,7 @@ theorem rsa_pkcs1_sha384_sign_spec (h : Runs) (hb : RunsSha512)
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA384 message ⦃ r =>
       Pkcs1Signed .sha384 N E P Q DP DQ QINV message r ⦄ :=
@@ -1442,7 +1442,7 @@ theorem rsa_pkcs1_sha512_sign_spec (h : Runs) (hb : RunsSha512)
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PKCS1_SHA512 message ⦃ r =>
       Pkcs1Signed .sha512 N E P Q DP DQ QINV message r ⦄ :=
@@ -1456,7 +1456,7 @@ theorem rsa4096_products (hl : LinuxBuild) (t : low.x86_64.cpu.HaveBmi2Adx)
     {kp : high.signature.rsa.KeyPair} {N E D P Q DP DQ QINV : Nat}
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hN : N.size = 4096) (hP : P.size ≤ 2048) (hQ : Q.size ≤ 2048) :
     MontProducts ((N.size + 63) / 64) ∧ (kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q)) := by
+      (keyWords P Q = 16 ∨ keyWords P Q = 32)) := by
   obtain ⟨hinv, hpub, ⟨-, -, -, hused⟩, -, -, -, -, -, -, hpw, ⟨hn, -⟩, -⟩ := hkp
   have hlt : N < 2 ^ (P.size + Q.size) := by
     rw [hn, pow_add]
@@ -1464,12 +1464,10 @@ theorem rsa4096_products (hl : LinuxBuild) (t : low.x86_64.cpu.HaveBmi2Adx)
   have := Nat.size_le.mpr hlt
   have hw : keyWords P Q = 32 := by unfold keyWords; omega
   rw [hpub, hN] at hused
-  refine ⟨mont_products _ hadx (fun _ => hl), fun hzero =>
-    ⟨karatsuba_products _ hadx rfl (Or.inr hw), Or.inr hw, ?_⟩⟩
-  rw [← hpw]
-  exact rsa4096_crt kp.key hinv (hpw.trans hw) hused hzero
+  refine ⟨mont_products _ hadx (fun _ => hl), fun _ =>
+    ⟨karatsuba_products _ hadx rfl (Or.inr hw), Or.inr hw⟩⟩
 
-/-- RSA-2048 PKCS#1 v1.5 signing for all three hashes, discharging the products and dual RSAZ. -/
+/-- RSA-2048 PKCS#1 v1.5 signing for all three hashes, discharging the products and CRT. -/
 theorem rsa2048_pkcs1_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -1480,8 +1478,7 @@ theorem rsa2048_pkcs1_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
   obtain ⟨h32, h16⟩ := rsa2048_widths N P Q hkp.2.2.2.2.2.2.2.2.2.2.1.1 hN hP hQ
   exact rsa_pkcs1_sign_spec h a hb t hadx hifma kp N E D P Q DP DQ QINV hkp
     (by rw [h32]; exact karatsuba_products (some t) hadx rfl (Or.inr rfl))
-    (fun _ => ⟨by rw [h16]; exact karatsuba_products (some t) hadx rfl (Or.inl rfl), Or.inl h16,
-      Or.inl ⟨by omega, by omega, hifma⟩⟩) message hm
+    (fun _ => ⟨by rw [h16]; exact karatsuba_products (some t) hadx rfl (Or.inl rfl), Or.inl h16⟩) message hm
 
 /-- RSA-2048 signing with `sign::PKCS1_SHA256`. -/
 theorem rsa2048_pkcs1_sha256_sign_spec (h : Runs) (hb : Sha256Blocks)
@@ -1516,7 +1513,7 @@ theorem rsa2048_pkcs1_sha512_sign_spec (h : Runs) (hb : RunsSha512)
   rsa2048_pkcs1_sign_spec h .sha512 (RsaHash.spec512 hb) t hadx hifma kp N E D P Q DP DQ QINV hkp
     hN hP hQ message hm
 
-/-- RSA-4096 PKCS#1 v1.5 signing for all three hashes, discharging the products and dual RSAZ. -/
+/-- RSA-4096 PKCS#1 v1.5 signing for all three hashes, discharging the products and CRT. -/
 theorem rsa4096_pkcs1_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hlinux : LinuxBuild) (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -1567,7 +1564,7 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrand
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA256 message ⦃ r =>
       PssSigned .sha256 N E P Q DP DQ QINV message r ⦄ :=
@@ -1580,7 +1577,7 @@ theorem rsa_pss_sha384_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA384 message ⦃ r =>
       PssSigned .sha384 N E P Q DP DQ QINV message r ⦄ :=
@@ -1593,14 +1590,14 @@ theorem rsa_pss_sha512_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getrandom
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
     (hcrt : kp.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (message : Slice U8) (hm : message.length ≤ maxInput) :
     high.signature.rsa.KeyPair.sign kp high.signature.rsa.sign.PSS_SHA512 message ⦃ r =>
       PssSigned .sha512 N E P Q DP DQ QINV message r ⦄ :=
   rsa_pss_sign_spec h .sha512 (RsaHash.spec512 hb) hfill t hadx hifma kp N E D P Q DP DQ QINV hkp
     hPn hcrt message hm
 
-/-- RSA-2048 PSS signing for all three hashes, discharging the products and dual RSAZ. -/
+/-- RSA-2048 PSS signing for all three hashes, discharging the products and CRT. -/
 theorem rsa2048_pss_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec) (hfill : getrandom.Returns a.len)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
@@ -1611,8 +1608,7 @@ theorem rsa2048_pss_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec) (hfill : ge
   obtain ⟨h32, h16⟩ := rsa2048_widths N P Q hkp.2.2.2.2.2.2.2.2.2.2.1.1 hN hP hQ
   exact rsa_pss_sign_spec h a hb hfill t hadx hifma kp N E D P Q DP DQ QINV hkp
     (by rw [h32]; exact karatsuba_products (some t) hadx rfl (Or.inr rfl))
-    (fun _ => ⟨by rw [h16]; exact karatsuba_products (some t) hadx rfl (Or.inl rfl), Or.inl h16,
-      Or.inl ⟨by omega, by omega, hifma⟩⟩) message hm
+    (fun _ => ⟨by rw [h16]; exact karatsuba_products (some t) hadx rfl (Or.inl rfl), Or.inl h16⟩) message hm
 
 /-- RSA-2048 signing with `sign::PSS_SHA256`. -/
 theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrandom.Returns 32#usize)
@@ -1647,7 +1643,7 @@ theorem rsa2048_pss_sha512_sign_spec (h : Runs) (hb : RunsSha512) (hfill : getra
   rsa2048_pss_sign_spec h .sha512 (RsaHash.spec512 hb) hfill t hadx hifma kp N E D P Q DP DQ QINV hkp
     hN hP hQ message hm
 
-/-- RSA-4096 PSS signing for all three hashes, discharging the products and dual RSAZ. -/
+/-- RSA-4096 PSS signing for all three hashes, discharging the products and CRT. -/
 theorem rsa4096_pss_sign_spec (h : Runs) (a : RsaHash) (hb : a.Spec) (hfill : getrandom.Returns a.len)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hlinux : LinuxBuild) (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)

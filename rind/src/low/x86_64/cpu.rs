@@ -386,8 +386,7 @@ pub(crate) fn force_vg_contracts() -> VgContracts {
 
 /// Proof that the CPU has what RSA with AVX-512 IFMA runs: AVX-512 F, VL,
 /// and IFMA, AVX, BMI2, and ADX, pyca/verified-garbage's `_FEATURES`, and the
-/// DQ and BW that aws-lc's `CRYPTO_is_AVX512IFMA_capable` also asks for, as
-/// its dual RSAZ runs `kmovb`. Every CPU with IFMA has them all.
+/// DQ and BW that aws-lc's `CRYPTO_is_AVX512IFMA_capable` also asks for.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HaveAvx512ForRsa(());
 
