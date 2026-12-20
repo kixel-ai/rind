@@ -192,7 +192,7 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | unaudited | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
 | unaudited | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | unaudited | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/Sha256x4`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `Aarch64/Generated/VgSha512`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
+| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/Sha256x4`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
 
 BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) `RustAx.alloc` is a theorem over Aeneas's slice iterator. `Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.
 
@@ -1643,8 +1643,9 @@ than `2^32 - 1` blocks as VG's does. `Rind/Aarch64/VgPbkdf2.lean` uses
 VG's theorems about the aarch64 PBKDF2 routines rind runs, each variant's
 `pbkdf2F`, through one generated bridge per hash about `low::aarch64::pbkdf2_vg::Pbkdf2::derive`,
 and `Rind/Aarch64/Pbkdf2Vg.lean` proves `pbkdf2::Secret` from them, as "What
-is proven" lists. `Rind/Aarch64/VgSha512.lean` uses the generated bridge to VG's theorem about
-its SHA-512 block function for the SHA-512 instructions, an internal routine
+is proven" lists. `Rind/Aarch64/VgSha512.lean` proves the wrapper for VG's SHA-512 block function
+from the shared ABI rule. `Rind/Aarch64/VgSha512Audit.lean` supplies the checked execution theorem
+for the SHA-512 instructions, an internal routine
 whose contract, `compressAArch64`, is in VG's proofs, via the generated binding for
 `low::aarch64::sha512::compress_hw`, from which it proves the wrapper
 computes `Rind/Sha2.lean`'s `compress`.
@@ -4000,7 +4001,7 @@ that is not, a block at a time, to an aligned block on the stack, and
 `compress_aligned_spec`, about a wrapper only aligned input reaches, and
 proves both paths over a hand model of the address check, which Aeneas
 cannot translate, that covers either answer; and pyca/verified-garbage's Lean proof of its routine for
-the SHA-512 instructions, which `Rind/Aarch64/VgSha512.lean` uses to prove the
+the SHA-512 instructions, which `Rind/Aarch64/VgSha512Audit.lean` uses to prove the
 theorem `vg_sha512_compress_sha512_spec`. For the HOL Light proof,
 `Rind/S2nSha512.lean` proves s2n-bignum's spec `Rind/Sha2.lean`'s, and for
 VG's, `Rind/VgPbkdf2.lean` proves VG's spec `Rind/Sha2.lean`'s. The

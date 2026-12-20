@@ -595,12 +595,13 @@ theorems = [
     "rind.aarch64.kdf.salt_extract_spec",
     "rind.aarch64.kdf.prk_fill_spec",
     "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "aarch64"
 cpu = ["sha3"]
 status = "assumed"
-note = "the compiled proof of rind.aarch64.sha512_family_digest reaches an unaudited declaration in Rind.Aarch64.VgSha512"
+note = "the compiled proof of rind.aarch64.runsSha512 reaches an unaudited declaration in Rind.Aarch64.VgSha512Audit"
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, composed with VG's Lean proof of it, of the code VG prints at c692639e, which rind imports, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
 
@@ -620,13 +621,14 @@ theorems = [
     "rind.aarch64.kdf.salt_extract_spec",
     "rind.aarch64.kdf.prk_fill_spec",
     "rind.aarch64.kdf.hkdf_fill",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "aarch64"
 cpu = ["!sha3"]
 os = "linux"
 status = "assumed"
-note = "the compiled proof of rind.aarch64.sha512_family_digest reaches an unaudited declaration in Rind.Aarch64.VgSha512"
+note = "the compiled proof of rind.aarch64.runsSha512 reaches an unaudited declaration in Rind.Aarch64.VgSha512Audit"
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-384 and SHA-512, padding included, down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with aws-lc-verification's NSym proof of it, with its ArmSpecGap caveat, of aws-lc c21d40da, whose SHA-512 code rind's copy from 3368c472 keeps"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean"
 
@@ -715,12 +717,13 @@ theorems = [
     "rind.aarch64.ed25519_sign",
     "rind.aarch64.ed25519_key_pair_verify",
     "rind.aarch64.ed25519_public_key_new",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "aarch64"
 cpu = ["sha3"]
 status = "assumed"
-note = "the compiled proof of rind.aarch64.ed25519_generate reaches an unaudited declaration in Rind.Aarch64.VgSha512"
+note = "the compiled proof of rind.aarch64.runsSha512 reaches an unaudited declaration in Rind.Aarch64.VgSha512Audit"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to pyca/verified-garbage's vg_sha512_compress_sha512, which rind runs with the SHA-512 instructions, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, bignum_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and VG's Lean proof of that SHA-512 routine, of the code VG prints at c692639e, over VG's model of the instructions, which rind cosimulates against the CPU, against VG's FIPS 180-4 spec, which rind proves its own"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
 
@@ -734,13 +737,14 @@ theorems = [
     "rind.aarch64.ed25519_sign",
     "rind.aarch64.ed25519_key_pair_verify",
     "rind.aarch64.ed25519_public_key_new",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "aarch64"
 cpu = ["!sha3"]
 os = "linux"
 status = "assumed"
-note = "the compiled proof of rind.aarch64.ed25519_generate reaches an unaudited declaration in Rind.Aarch64.VgSha512"
+note = "the compiled proof of rind.aarch64.runsSha512 reaches an unaudited declaration in Rind.Aarch64.VgSha512Audit"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal included, down to s2n-bignum's routines and its SHA-512 down to aws-lc's sha512_block_data_order_nohw, which rind runs without the SHA-512 instructions on 8-byte-aligned input, copying input that is not to the stack a block at a time, composed with s2n-bignum's HOL Light proofs of edwards25519_decode_alt, edwards25519_scalarmulbase_alt, edwards25519_epadd_alt, edwards25519_epdouble_alt, edwards25519_pdouble_alt, bignum_madd_n25519_alt, bignum_mul_p25519_alt, bignum_mod_n25519, bignum_neg_p25519, bignum_lt, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, and aws-lc-verification's NSym proof of that SHA-512 routine, with its ArmSpecGap caveat"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean"
 
@@ -969,6 +973,7 @@ theorems = [
     "rind.aarch64.p384_ecdsa_public_key_new_asn1",
     "rind.aarch64.p384_ecdsa_from_pkcs8",
     "rind.aarch64.p384_ecdsa_from_sec1",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["p384-ecdsa-load-pkcs8", "p384-ecdsa-load-sec1", "p384-ecdsa-sign", "p384-ecdsa-verify", "p384-ecdsa-verify-der"]
 arch = "aarch64"
@@ -1077,6 +1082,7 @@ theorems = [
     "rind.aarch64.p521_ecdsa_key_pair_verify",
     "rind.aarch64.p521_ecdsa_public_key_new",
     "rind.aarch64.p521_ecdsa_public_key_new_asn1",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]
 arch = "aarch64"
@@ -1399,6 +1405,7 @@ theorems = [
     "rind.aarch64.SlhDsaSign.api_generate_spec",
     "rind.aarch64.SlhDsaSign.api_sign_spec",
     "rind.aarch64.SlhDsaApi.api_verify_spec",
+    "rind.aarch64.runsSha512",
 ]
 operations = [
     "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
@@ -1474,6 +1481,7 @@ theorems = [
     "rind.aarch64.SlhDsaSign.api_generate_spec",
     "rind.aarch64.SlhDsaSign.api_sign_spec",
     "rind.aarch64.SlhDsaApi.api_verify_spec",
+    "rind.aarch64.runsSha512",
 ]
 operations = [
     "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
@@ -2827,6 +2835,7 @@ theorems = [
     "rind.aarch64.setup.recipient_result",
     "rind.aarch64.constructors.encap_dh",
     "rind.aarch64.constructors.decap_dh",
+    "rind.aarch64.runsSha512",
 ]
 operations = ["hpke-x25519-setup-sender", "hpke-x25519-setup-recipient"]
 arch = "aarch64"
