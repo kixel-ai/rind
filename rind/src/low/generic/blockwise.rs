@@ -70,6 +70,13 @@ impl<const N: usize> Blockwise<N> {
     }
 
     // Only Poly1305 uses it.
+    #[cfg_attr(
+        all(rind_backend = "aarch64", not(test)),
+        expect(
+            dead_code,
+            reason = "AArch64's assembly Poly1305 does not use the scalar block buffer"
+        )
+    )]
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "used <= N always, and take <= space = N - used, so used + take <= N"
@@ -88,6 +95,13 @@ impl<const N: usize> Blockwise<N> {
     }
 
     // Only Poly1305 uses it.
+    #[cfg_attr(
+        all(rind_backend = "aarch64", not(test)),
+        expect(
+            dead_code,
+            reason = "AArch64's assembly Poly1305 does not use the scalar block buffer"
+        )
+    )]
     pub(crate) fn take(&mut self) -> Option<[u8; N]> {
         if self.used == N {
             self.used = 0;
@@ -98,6 +112,13 @@ impl<const N: usize> Blockwise<N> {
     }
 
     // Only Poly1305's tail reads it.
+    #[cfg_attr(
+        all(rind_backend = "aarch64", not(test)),
+        expect(
+            dead_code,
+            reason = "AArch64's assembly Poly1305 does not use the scalar block buffer"
+        )
+    )]
     pub(crate) fn peek_remaining(&self) -> Option<&[u8]> {
         if self.used > 0 {
             Some(&self.buffer[..self.used])
@@ -112,6 +133,13 @@ impl<const N: usize> Blockwise<N> {
     }
 
     // Only Poly1305 uses it.
+    #[cfg_attr(
+        all(rind_backend = "aarch64", not(test)),
+        expect(
+            dead_code,
+            reason = "AArch64's assembly Poly1305 does not use the scalar block buffer"
+        )
+    )]
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "Poly1305 adds its under-N-byte remainder only once used is 0, or when the remainder is empty"

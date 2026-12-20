@@ -84,13 +84,6 @@ mod generic {
     // in tests elsewhere to check it against s2n-bignum.
     #[cfg(any(rind_backend = "arm", rind_backend = "portable", test))]
     pub(crate) mod bignum;
-    #[cfg_attr(
-        all(rind_backend = "aarch64", not(test)),
-        expect(
-            dead_code,
-            reason = "AArch64 release code keeps blockwise only for the scalar test reference"
-        )
-    )]
     pub(super) mod blockwise;
     pub(crate) mod chacha20;
     // Where no one-pass routine runs, and in aarch64 tests to check it

@@ -11,7 +11,7 @@ use crate::low::aarch64::vg::vg_poly1305_finalize_scratch::vg_poly1305_finalize_
 pub(crate) use crate::low::generic::poly1305::Poly1305;
 
 #[inline(never)]
-unsafe fn call_poly1305_blocks(state: *mut u64, blocks: *const u8, count: u64) {
+unsafe extern "C" fn call_poly1305_blocks(state: *mut u64, blocks: *const u8, count: u64) {
     // SAFETY: the caller passes the state, block pointer, and exact block count
     // required by the verified AArch64 routine. The C clobber set covers its
     // register and condition-code effects.
@@ -28,7 +28,7 @@ unsafe fn call_poly1305_blocks(state: *mut u64, blocks: *const u8, count: u64) {
 }
 
 #[inline(never)]
-unsafe fn call_poly1305_finalize(state: *mut u64, buffered: u64, out: *mut u8) {
+unsafe extern "C" fn call_poly1305_finalize(state: *mut u64, buffered: u64, out: *mut u8) {
     // SAFETY: the caller passes live state, output, and public buffered length
     // values. The C clobber set covers the verified routine's effects.
     unsafe {

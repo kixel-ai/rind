@@ -2888,17 +2888,6 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.
 
 [[verified]]
 library = "rind"
-theorems = ["rind.aarch64.chacha20_poly1305_sealer"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "aarch64"
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
-note = "the compiled ChaCha20-Poly1305 proof reaches the unaudited AArch64 streaming assembly wrapper"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits. AArch64 now dispatches Poly1305 through the in-tree verified streaming assembly, while the wrapper contract remains an assumed boundary."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Audit.lean"
-
-[[verified]]
-library = "rind"
 theorems = [
     "rind.aarch64.aes_gcm_sealer",
 ]

@@ -1853,17 +1853,16 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ? | rind | `hpke-x25519-aes128-gcm-seal/1350B` | aarch64 requiring aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-140) |
 | ? | rind | `hpke-x25519-aes128-gcm-open/1350B` | aarch64 requiring aes128-gcm-open/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-141) |
 | ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-142) |
-| ? | rind | `chacha20poly1305-sealer/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Audit.lean) · [Coverage](https://rind.kixel.me/verified#proof-143) |
-| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-144) |
-| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-145) |
-| ? | rind | `rsa4096-pkcs1-sha256-sign` | x86_64 with bmi2, adx on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-146) |
-| ? | rind | `chacha20poly1305-sealer/*` | x86_64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-147) |
-| ? | rind | `chacha20poly1305-sealer/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-148) |
-| ? | rind | `chacha20poly1305-sealer/*` | x86_64 without ssse3 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-149) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-150) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-151) |
-| ? | rind | `rsa2048-load-spki` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-152) |
-| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify`, `rsa2048-load-spki` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-153) |
+| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-143) |
+| ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-144) |
+| ? | rind | `rsa4096-pkcs1-sha256-sign` | x86_64 with bmi2, adx on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-145) |
+| ? | rind | `chacha20poly1305-sealer/*` | x86_64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-146) |
+| ? | rind | `chacha20poly1305-sealer/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-147) |
+| ? | rind | `chacha20poly1305-sealer/*` | x86_64 without ssse3 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-148) |
+| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-149) |
+| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-150) |
+| ? | rind | `rsa2048-load-spki` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-151) |
+| ? | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify`, `rsa2048-load-spki` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-152) |
 
 ## Updating this report
 
