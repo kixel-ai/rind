@@ -6,41 +6,25 @@
 use std::ffi::CStr;
 use std::hint::black_box;
 
-use openssl::bn::{BigNum, BigNumContext};
-use openssl::derive::Deriver;
-use openssl::ec::{EcGroup, EcKey, EcPoint};
+use openssl::bn::BigNum;
 use openssl::ecdsa::EcdsaSig;
-use openssl::nid::Nid;
 use openssl::pkey::{PKey, Private};
 
 use super::ossl_evp;
 
 pub struct Curve {
-    group: EcGroup,
-    ctx: BigNumContext,
-    order: BigNum,
-    derived: EcPoint,
     keygen: ossl_evp::Keygen,
-    pub_parser: ossl_evp::EcPublicParser,
+    pub_parser: ossl_evp::PublicParser,
     verify_ctx: ossl_evp::ReusableVerifyCtx,
     digest_name: &'static CStr,
 }
 
 impl Curve {
-    /// The curve `nid` / `group_name`, signing and verifying over `digest_name`.
-    pub fn new(nid: Nid, group_name: &'static CStr, digest_name: &'static CStr) -> Self {
-        let group = EcGroup::from_curve_name(nid).unwrap();
-        let mut ctx = BigNumContext::new().unwrap();
-        let mut order = BigNum::new().unwrap();
-        group.order(&mut order, &mut ctx).unwrap();
-        let derived = EcPoint::new(&group).unwrap();
+    /// The curve `group_name`, signing and verifying over `digest_name`.
+    pub fn new(group_name: &'static CStr, digest_name: &'static CStr) -> Self {
         Self {
-            group,
-            ctx,
-            order,
-            derived,
             keygen: ossl_evp::Keygen::new_ec(group_name),
-            pub_parser: ossl_evp::EcPublicParser::new(group_name),
+            pub_parser: ossl_evp::PublicParser::ec(group_name),
             verify_ctx: ossl_evp::ReusableVerifyCtx::new(Some(digest_name)),
             digest_name,
         }
@@ -64,10 +48,7 @@ impl Curve {
         black_box(ossl_evp::ec_public_key::<PUB, _>(&key));
 
         let peer = self.pub_parser.parse(peer);
-        let mut deriver = Deriver::new(&key).unwrap();
-        deriver.set_peer(&peer).unwrap();
-        let mut secret = [0u8; SEC];
-        assert_eq!(deriver.derive(&mut secret).unwrap(), SEC);
+        let secret = ossl_evp::agree::<SEC>(&key, &peer);
         black_box(secret);
     }
 
@@ -81,10 +62,7 @@ impl Curve {
         let ossl_pub = ossl_evp::ec_public_key::<PUB, _>(&ossl_key);
         let rind_key = rind::agreement::PrivateKey::generate(alg).unwrap();
         let peer = self.pub_parser.parse(rind_key.public_key().as_ref());
-        let mut deriver = Deriver::new(&ossl_key).unwrap();
-        deriver.set_peer(&peer).unwrap();
-        let mut secret = [0u8; SEC];
-        assert_eq!(deriver.derive(&mut secret).unwrap(), SEC);
+        let secret = ossl_evp::agree::<SEC>(&ossl_key, &peer);
         assert_eq!(secret, *rind_key.agree(&ossl_pub).unwrap().as_ref());
     }
 
@@ -133,44 +111,5 @@ impl Curve {
             verifier.verify(message, &sig[..len]).unwrap();
         }
         signer
-    }
-}
-
-// P-521 has no key-load rows.
-#[allow(dead_code)]
-impl Curve {
-    /// Loads a signing key from PKCS#8, checking its public key as
-    /// `check_public_key` does.
-    pub fn load_pkcs8(&mut self, der: &[u8]) -> PKey<Private> {
-        let key = PKey::private_key_from_pkcs8(der).unwrap();
-        self.check_public_key(&key.ec_key().unwrap());
-        key
-    }
-
-    /// Loads SEC 1's `ECPrivateKey`, checking its public key as
-    /// `check_public_key` does.
-    pub fn load_sec1(&mut self, der: &[u8]) -> EcKey<Private> {
-        let key = EcKey::private_key_from_der(der).unwrap();
-        self.check_public_key(&key);
-        key
-    }
-
-    /// Checks that `key`'s scalar is in [1, n) and its public key is that
-    /// scalar times the generator, as the other libraries' loads do and
-    /// OpenSSL's parsing does not. `EcKeyRef::check_key` would also multiply
-    /// the public key by n, which no other library's load does.
-    fn check_public_key(&mut self, key: &EcKey<Private>) {
-        let d = key.private_key();
-        assert!(
-            !d.is_negative() && d.num_bits() > 0 && d.ucmp(&self.order) == std::cmp::Ordering::Less
-        );
-        self.derived
-            .mul_generator2(&self.group, d, &mut self.ctx)
-            .unwrap();
-        assert!(
-            self.derived
-                .eq(&self.group, key.public_key(), &mut self.ctx)
-                .unwrap()
-        );
     }
 }

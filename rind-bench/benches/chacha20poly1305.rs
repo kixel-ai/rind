@@ -1,6 +1,8 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_aead;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -192,8 +194,10 @@ mod chacha20poly1305 {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_seal(row: Aead) -> Seal<ossl_aead::Sealer> {
-        let cipher = openssl::cipher::Cipher::chacha20_poly1305();
-        Seal::new(ossl_aead::Sealer::new(cipher, &KEY), row)
+        Seal::new(
+            ossl_aead::checked(&::rind::aead::CHACHA20_POLY1305, &KEY, row).0,
+            row,
+        )
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -353,8 +357,10 @@ mod chacha20poly1305_open {
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_open(row: Aead) -> Open<(ossl_aead::Opener, [u8; 16])> {
         Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
-            let cipher = openssl::cipher::Cipher::chacha20_poly1305();
-            (ossl_aead::Opener::new(cipher, &KEY), tag)
+            (
+                ossl_aead::checked(&::rind::aead::CHACHA20_POLY1305, &KEY, row).1,
+                tag,
+            )
         })
     }
 

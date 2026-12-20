@@ -50,39 +50,30 @@ mod x25519_ecdh {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_keygen() -> ossl_evp::Keygen {
-        use openssl::derive::Deriver;
+    fn openssl_keygen() -> (ossl_evp::Keygen, ossl_evp::PublicParser) {
         use openssl::pkey::{Id, PKey};
         let priv_key = PKey::private_key_from_raw_bytes(&SCALAR, Id::X25519).unwrap();
-        let peer = PKey::public_key_from_raw_bytes(PUBLIC_KEY, Id::X25519).unwrap();
+        let mut parser = ossl_evp::PublicParser::new(c"X25519");
+        let peer = parser.parse(PUBLIC_KEY);
         let rind_key =
             rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
         assert_eq!(
             ossl_evp::raw_public_key::<32, _>(&priv_key),
             *rind_key.public_key().as_ref()
         );
-        let mut deriver = Deriver::new(&priv_key).unwrap();
-        deriver.set_peer(&peer).unwrap();
-        let mut secret = [0u8; 32];
-        assert_eq!(deriver.derive(&mut secret).unwrap(), 32);
+        let secret = ossl_evp::agree::<32>(&priv_key, &peer);
         assert_eq!(secret, *rind_key.agree(PUBLIC_KEY).unwrap().as_ref());
-        ossl_evp::Keygen::new(c"X25519")
+        (ossl_evp::Keygen::new(c"X25519"), parser)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(setup = openssl_keygen)]
-    fn openssl(keygen: &mut ossl_evp::Keygen) {
-        use openssl::derive::Deriver;
-        use openssl::pkey::{Id, PKey};
-
+    fn openssl((keygen, parser): &mut (ossl_evp::Keygen, ossl_evp::PublicParser)) {
         let priv_key = keygen.generate();
         black_box(ossl_evp::raw_public_key::<32, _>(&priv_key));
 
-        let peer = PKey::public_key_from_raw_bytes(PUBLIC_KEY, Id::X25519).unwrap();
-        let mut deriver = Deriver::new(&priv_key).unwrap();
-        deriver.set_peer(&peer).unwrap();
-        let mut secret = [0u8; 32];
-        assert_eq!(deriver.derive(&mut secret).unwrap(), 32);
+        let peer = parser.parse(PUBLIC_KEY);
+        let secret = ossl_evp::agree::<32>(&priv_key, &peer);
         black_box(secret);
     }
 
@@ -249,21 +240,13 @@ mod x25519_keygen {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_keygen() -> ossl_evp::Keygen {
-        use openssl::derive::Deriver;
         let mut keygen = ossl_evp::Keygen::new(c"X25519");
         let key = keygen.generate();
         let pub_bytes = ossl_evp::raw_public_key::<32, _>(&key);
         let rind_key =
             rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &SCALAR).unwrap();
-        let peer = openssl::pkey::PKey::public_key_from_raw_bytes(
-            rind_key.public_key().as_ref(),
-            openssl::pkey::Id::X25519,
-        )
-        .unwrap();
-        let mut deriver = Deriver::new(&key).unwrap();
-        deriver.set_peer(&peer).unwrap();
-        let mut secret = [0u8; 32];
-        assert_eq!(deriver.derive(&mut secret).unwrap(), 32);
+        let peer = ossl_evp::PublicParser::new(c"X25519").parse(rind_key.public_key().as_ref());
+        let secret = ossl_evp::agree::<32>(&key, &peer);
         assert_eq!(secret, *rind_key.agree(&pub_bytes).unwrap().as_ref());
         keygen
     }

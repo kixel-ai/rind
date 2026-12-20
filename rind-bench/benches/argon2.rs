@@ -1,4 +1,6 @@
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use common::Dit;
 use zeroize::Zeroize;
@@ -26,25 +28,23 @@ macro_rules! rows {
         }
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-        fn openssl_setup() -> [u8; 32] {
-            [0; 32]
+        fn openssl_setup() -> (ossl_evp::Kdf, [u8; 32]) {
+            let mut kdf = ossl_evp::Kdf::new(c"ARGON2ID");
+            let mut out = [0; 32];
+            let (reference, mut expected) = rustcrypto_setup();
+            reference
+                .hash_password_into(PASSWORD, SALT, &mut expected)
+                .unwrap();
+            for _ in 0..2 {
+                kdf.argon2id(PASSWORD, SALT, $passes, $lanes, $memory_kib, &mut out);
+                assert_eq!(out, expected);
+            }
+            (kdf, out)
         }
-
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
         #[bench(setup = openssl_setup)]
-        fn openssl(out: &mut [u8; 32]) {
-            openssl::kdf::argon2id(
-                None,
-                PASSWORD,
-                SALT,
-                None,
-                None,
-                $passes,
-                $lanes,
-                $memory_kib,
-                out,
-            )
-            .unwrap();
+        fn openssl((kdf, out): &mut (ossl_evp::Kdf, [u8; 32])) {
+            kdf.argon2id(PASSWORD, SALT, $passes, $lanes, $memory_kib, out);
         }
 
         fn rind_setup() -> Dit<(rind::argon2::Params, rind::argon2::Secret, [u8; 32])> {

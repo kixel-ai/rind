@@ -52,7 +52,7 @@ fn rind_signed() -> Dit<(Vec<u8>, Vec<u8>)> {
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_curve() -> ossl_ec::Curve {
-    ossl_ec::Curve::new(openssl::nid::Nid::SECP521R1, c"secp521r1", c"SHA512")
+    ossl_ec::Curve::new(c"secp521r1", c"SHA512")
 }
 
 fn aws_rng() -> aws_lc_rs::rand::SystemRandom {

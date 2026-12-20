@@ -1,6 +1,8 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_aead;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -129,8 +131,7 @@ macro_rules! seal {
         $rustcrypto:ty,
         $test_rustcrypto:ident,
         $libcrux:ident,
-        $libcrux_tag:ident,
-        $openssl:ident
+        $libcrux_tag:ident
     ) => {
         const KEY: [u8; $len] = [0; $len];
 
@@ -271,8 +272,7 @@ macro_rules! seal {
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
         fn openssl_seal(row: Aead) -> Seal<ossl_aead::Sealer> {
-            let cipher = ::openssl::cipher::Cipher::$openssl();
-            Seal::new(ossl_aead::Sealer::new(cipher, &KEY), row)
+            Seal::new(ossl_aead::checked(&::rind::aead::$alg, &KEY, row).0, row)
         }
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -343,7 +343,7 @@ macro_rules! open {
 
 /// The opening rows of the libraries that offer AES-128 and AES-256 alone.
 macro_rules! open_more {
-    ($len:literal, $alg:ident, $rustcrypto:ty, $libcrux:ident, $openssl:ident) => {
+    ($len:literal, $alg:ident, $rustcrypto:ty, $libcrux:ident) => {
         fn ring_open(row: Aead) -> Open<(ring::aead::LessSafeKey, ring::aead::Tag)> {
             Open::new(row, &rind::aead::$alg, &KEY, |tag| {
                 let key = ring::aead::UnboundKey::new(&ring::aead::$alg, &KEY).unwrap();
@@ -420,8 +420,7 @@ macro_rules! open_more {
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
         fn openssl_open(row: Aead) -> Open<(ossl_aead::Opener, [u8; 16])> {
             Open::new(row, &rind::aead::$alg, &KEY, |tag| {
-                let cipher = openssl::cipher::Cipher::$openssl();
-                (ossl_aead::Opener::new(cipher, &KEY), tag)
+                (ossl_aead::checked(&::rind::aead::$alg, &KEY, row).1, tag)
             })
         }
 
@@ -446,8 +445,7 @@ mod aes128_gcm {
         aes_gcm::Aes128Gcm,
         test_rc_aes128_gcm,
         AesGcm128Key,
-        AesGcm128Tag,
-        aes_128_gcm
+        AesGcm128Tag
     );
 }
 
@@ -462,8 +460,7 @@ mod aes256_gcm {
         aes_gcm::Aes256Gcm,
         test_rc_aes256_gcm,
         AesGcm256Key,
-        AesGcm256Tag,
-        aes_256_gcm
+        AesGcm256Tag
     );
 }
 
@@ -473,13 +470,7 @@ mod aes128_gcm_open {
     use super::*;
 
     open!(16, AES_128_GCM);
-    open_more!(
-        16,
-        AES_128_GCM,
-        aes_gcm::Aes128Gcm,
-        AesGcm128Key,
-        aes_128_gcm
-    );
+    open_more!(16, AES_128_GCM, aes_gcm::Aes128Gcm, AesGcm128Key);
 }
 
 mod aes256_gcm_open {
@@ -488,13 +479,7 @@ mod aes256_gcm_open {
     use super::*;
 
     open!(32, AES_256_GCM);
-    open_more!(
-        32,
-        AES_256_GCM,
-        aes_gcm::Aes256Gcm,
-        AesGcm256Key,
-        aes_256_gcm
-    );
+    open_more!(32, AES_256_GCM, aes_gcm::Aes256Gcm, AesGcm256Key);
 }
 
 /// AES-192-GCM, which only aws-lc-rs of the other libraries offers, both

@@ -59,9 +59,7 @@ fn vg_key(private_key: &[u8]) -> verified_garbage::rsa::PrivateKey {
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_key() -> openssl::pkey::PKey<openssl::pkey::Private> {
-    use openssl::pkey::PKey;
-    use openssl::rsa::Rsa;
-    PKey::from_rsa(Rsa::private_key_from_der(PRIVATE_KEY_2048).unwrap()).unwrap()
+    ossl_evp::Decoder::rsa_private().decode(PRIVATE_KEY_2048)
 }
 
 fn ring_key() -> (ring::rsa::KeyPair, ring::rand::SystemRandom) {
