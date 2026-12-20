@@ -3603,12 +3603,6 @@
 <rect x="476.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 sender setup, rind on mini: 16.51 µs, 1.00× the fastest</title></rect>
 <rect x="492.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 sender setup, rind on azure-x64: 23.81 µs, 1.00× the fastest</title></rect>
 <rect x="508.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 sender setup, rind on azure-arm: 31.14 µs, 1.00× the fastest</title></rect>
-<rect x="540.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 sender setup, aws-lc-rs on nixos: 28.75 µs, 1.08× the fastest</title></rect>
-<rect x="556.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#74c476"><title>HPKE X25519 sender setup, aws-lc-rs on desktop: 21.72 µs, 1.24× the fastest</title></rect>
-<rect x="572.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE X25519 sender setup, aws-lc-rs on fedora: 18.94 µs, 1.47× the fastest</title></rect>
-<rect x="588.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#74c476"><title>HPKE X25519 sender setup, aws-lc-rs on mini: 19.42 µs, 1.18× the fastest</title></rect>
-<rect x="604.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE X25519 sender setup, aws-lc-rs on azure-x64: 32.71 µs, 1.37× the fastest</title></rect>
-<rect x="620.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 sender setup, aws-lc-rs on azure-arm: 33.37 µs, 1.07× the fastest</title></rect>
 <rect x="988.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE X25519 sender setup, RustCrypto + dalek on nixos: 67.28 µs, 2.52× the fastest</title></rect>
 <rect x="1004.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE X25519 sender setup, RustCrypto + dalek on desktop: 46.74 µs, 2.66× the fastest</title></rect>
 <rect x="1020.2" y="2041.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE X25519 sender setup, RustCrypto + dalek on fedora: 47.25 µs, 3.66× the fastest</title></rect>
@@ -3628,12 +3622,6 @@
 <rect x="476.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 recipient setup, rind on mini: 12.42 µs, 1.00× the fastest</title></rect>
 <rect x="492.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 recipient setup, rind on azure-x64: 17.24 µs, 1.00× the fastest</title></rect>
 <rect x="508.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE X25519 recipient setup, rind on azure-arm: 24.62 µs, 1.00× the fastest</title></rect>
-<rect x="540.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE X25519 recipient setup, aws-lc-rs on nixos: 28.49 µs, 1.36× the fastest</title></rect>
-<rect x="556.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE X25519 recipient setup, aws-lc-rs on desktop: 20.17 µs, 1.49× the fastest</title></rect>
-<rect x="572.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>HPKE X25519 recipient setup, aws-lc-rs on fedora: 18.70 µs, 1.76× the fastest</title></rect>
-<rect x="588.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE X25519 recipient setup, aws-lc-rs on mini: 17.31 µs, 1.39× the fastest</title></rect>
-<rect x="604.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>HPKE X25519 recipient setup, aws-lc-rs on azure-x64: 32.28 µs, 1.87× the fastest</title></rect>
-<rect x="620.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE X25519 recipient setup, aws-lc-rs on azure-arm: 32.81 µs, 1.33× the fastest</title></rect>
 <rect x="988.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE X25519 recipient setup, RustCrypto + dalek on nixos: 54.73 µs, 2.60× the fastest</title></rect>
 <rect x="1004.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE X25519 recipient setup, RustCrypto + dalek on desktop: 37.03 µs, 2.74× the fastest</title></rect>
 <rect x="1020.2" y="2061.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE X25519 recipient setup, RustCrypto + dalek on fedora: 37.53 µs, 3.54× the fastest</title></rect>
@@ -3653,12 +3641,6 @@
 <rect x="476.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE AES-128-GCM seal, 1350 B, rind on mini: 168 ns, 1.00× the fastest</title></rect>
 <rect x="492.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE AES-128-GCM seal, 1350 B, rind on azure-x64: 161 ns, 1.00× the fastest</title></rect>
 <rect x="508.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE AES-128-GCM seal, 1350 B, rind on azure-arm: 395 ns, 1.00× the fastest</title></rect>
-<rect x="540.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM seal, 1350 B, aws-lc-rs on nixos: 481 ns, 2.43× the fastest</title></rect>
-<rect x="556.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM seal, 1350 B, aws-lc-rs on desktop: 254 ns, 2.44× the fastest</title></rect>
-<rect x="572.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM seal, 1350 B, aws-lc-rs on fedora: 254 ns, 2.55× the fastest</title></rect>
-<rect x="588.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>HPKE AES-128-GCM seal, 1350 B, aws-lc-rs on mini: 303 ns, 1.80× the fastest</title></rect>
-<rect x="604.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM seal, 1350 B, aws-lc-rs on azure-x64: 358 ns, 2.23× the fastest</title></rect>
-<rect x="620.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE AES-128-GCM seal, 1350 B, aws-lc-rs on azure-arm: 562 ns, 1.42× the fastest</title></rect>
 <rect x="988.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM seal, 1350 B, RustCrypto + dalek on nixos: 580 ns, 2.93× the fastest</title></rect>
 <rect x="1004.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM seal, 1350 B, RustCrypto + dalek on desktop: 360 ns, 3.44× the fastest</title></rect>
 <rect x="1020.2" y="2081.0" width="14.0" height="14.0" rx="2" fill="#e4572e"><title>HPKE AES-128-GCM seal, 1350 B, RustCrypto + dalek on fedora: 428 ns, 4.30× the fastest</title></rect>
@@ -3678,12 +3660,6 @@
 <rect x="476.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE AES-128-GCM open, 1350 B, rind on mini: 190 ns, 1.00× the fastest</title></rect>
 <rect x="492.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE AES-128-GCM open, 1350 B, rind on azure-x64: 211 ns, 1.00× the fastest</title></rect>
 <rect x="508.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#1a9641"><title>HPKE AES-128-GCM open, 1350 B, rind on azure-arm: 447 ns, 1.00× the fastest</title></rect>
-<rect x="540.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM open, 1350 B, aws-lc-rs on nixos: 517 ns, 2.13× the fastest</title></rect>
-<rect x="556.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM open, 1350 B, aws-lc-rs on desktop: 297 ns, 2.04× the fastest</title></rect>
-<rect x="572.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM open, 1350 B, aws-lc-rs on fedora: 277 ns, 2.18× the fastest</title></rect>
-<rect x="588.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f9d64a"><title>HPKE AES-128-GCM open, 1350 B, aws-lc-rs on mini: 313 ns, 1.65× the fastest</title></rect>
-<rect x="604.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM open, 1350 B, aws-lc-rs on azure-x64: 474 ns, 2.24× the fastest</title></rect>
-<rect x="620.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#c2e07c"><title>HPKE AES-128-GCM open, 1350 B, aws-lc-rs on azure-arm: 615 ns, 1.37× the fastest</title></rect>
 <rect x="988.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM open, 1350 B, RustCrypto + dalek on nixos: 652 ns, 2.69× the fastest</title></rect>
 <rect x="1004.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM open, 1350 B, RustCrypto + dalek on desktop: 398 ns, 2.73× the fastest</title></rect>
 <rect x="1020.2" y="2101.0" width="14.0" height="14.0" rx="2" fill="#f6a03c"><title>HPKE AES-128-GCM open, 1350 B, RustCrypto + dalek on fedora: 497 ns, 3.91× the fastest</title></rect>

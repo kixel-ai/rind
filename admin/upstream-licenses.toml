@@ -219,7 +219,9 @@ copyright = ["Copyright (c) Individual contributors."]
 files = [
   "proofs/Rind/MlDsaSpec.lean",
   "proofs/verified-garbage/RindIsa/X86_64/AesCbcVaes.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/Sha256x4.lean",
   "rind-low/src/low/x86_64/aes_cbc_vaes.s",
+  "rind-low/src/low/aarch64/sha256x4.s",
 ]
 
 [[source]]

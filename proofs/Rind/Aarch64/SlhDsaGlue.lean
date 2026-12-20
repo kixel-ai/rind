@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.SlhDsa.AssemblyExternal
 public import Rind.Aarch64.SlhDsaShake
 -- BEGIN aarch64
-public import Rind.Aarch64.Sha256x4
+public import Rind.Aarch64.Generated.Sha256x4
 -- END aarch64
 public import Rind.Aarch64.Sha
 public import Rind.Aarch64.ShaBlocks
@@ -15,14 +15,12 @@ import Rind.GcmSpec
 SHAKE256 kernels `shake256_xn` batches lanes with, which run nothing off
 x86_64, and `sha256_finish_x8`, eight SHA-256 hashes continuing one chaining
 value, four lanes at a time with the SHA-256 instructions. Each is modelled
-by hand, quoting its Rust, which `admin/prove` checks, and the models are
-proven from the four-lane block's theorem to compute each lane's hash.
+by a checked semantic contract, and the four-lane block's machine proof
+computes each lane's hash.
 The translation calls these models through `SlhDsa.FunsExternal`. -/
 
-open rind.simd rind.vale
-open core.core_arch.arm_shared.neon (uint32x4_t)
 -- END aarch64
-open Aeneas Aeneas.Std Result rind.spec rind.aarch64.slhdsa
+open Aeneas Aeneas.Std Result rind.spec rind.aarch64.slhdsa rind.vale
 
 namespace rind.aarch64.SlhDsaGlue
 
@@ -121,84 +119,47 @@ def sha256FinishGeneric (state : Std.Array U32 8#usize) (messages : Slice (Slice
   finishGeneric state messages length 0#usize (Std.Array.repeat 8#usize (Std.Array.repeat 32#usize 0#u8))
 
 -- BEGIN aarch64
-/-- Each of `blocks`' 64 bytes at `start`. -/
-def blocksAt (blocks : Std.Array (Slice U8) 4#usize) (start : Nat) : Std.Array (Slice U8) 4#usize :=
-  Std.Array.from (blocks.val.map fun b => Slice.from ((b.val.drop start).take 64) (by
-    have := b.property; simp only [List.length_take, List.length_drop]; omega)) (by simp)
+/-- A pass over the whole blocks or the padded tails. -/
+def compressPass (c : low.aarch64.cpu.HaveCryptoExt) (states : sha256x4.States)
+    (b : Std.Array (Slice U8) 4#usize) : Result sha256x4.States := do
+  let n := (b.val[0]!).length
+  massert (n % 64 = 0 ∧ (b.val[1]!).length = n ∧ (b.val[2]!).length = n ∧ (b.val[3]!).length = n)
+  if n = 0 then ok states
+  else low.aarch64.sha256x8.compress_x4 c states (b.val[0]!) (b.val[1]!) (b.val[2]!) (b.val[3]!)
 
-/-- `finish_neon`'s loop over each lane's blocks, from byte `start`. -/
-def neonBlocks (blocks : Std.Array (Slice U8) 4#usize) (len start : Nat)
-    (abcd efgh : Std.Array uint32x4_t 4#usize) :
-    Result (Std.Array uint32x4_t 4#usize × Std.Array uint32x4_t 4#usize) :=
-  if start < len then
-    if ∀ j < 4, start + 64 ≤ (blocks.val[j]!).length then do
-      let (abcd1, efgh1) ← low.aarch64.sha256x8.block abcd efgh (blocksAt blocks start)
-      neonBlocks blocks len (start + 64) abcd1 efgh1
-    else fail .panic
-  else ok (abcd, efgh)
-termination_by len - start
-
-/-- `vst1q_u8` of each half's words byte-reversed: the big-endian digest. -/
-def digestOf (abcd efgh : uint32x4_t) : Std.Array U8 32#usize :=
-  Std.Array.from ((storeBytes (rev32 abcd)).val ++ (storeBytes (rev32 efgh)).val) (by
-    simp [storeBytes, leQuad32ToBytes])
-
-/-- `finish_neon`: the four lanes' digests, each continuing `state` over its
-whole blocks and then its padded ones.
+/-- Two passes followed by big-endian serialization of each lane.
 
 ```rust
-fn finish_neon(
+fn finish_x4(
     state: &[u32; 8],
     whole: [&[u8]; WIDTH],
     padded: [&[u8]; WIDTH],
+    token: HaveCryptoExt,
 ) -> [[u8; 32]; WIDTH] {
-    // SAFETY: `state` is 8 readable words.
-    let (abcd, efgh) = unsafe {
-        (
-            vld1q_u32(state[..4].as_ptr()),
-            vld1q_u32(state[4..].as_ptr()),
-        )
-    };
-    let (mut abcd, mut efgh) = ([abcd; WIDTH], [efgh; WIDTH]);
-    for blocks in [whole, padded] {
-        let len = blocks[0].len();
-        assert!(len.is_multiple_of(64) && blocks.iter().all(|b| b.len() == len));
-        for start in (0..len).step_by(64) {
-            (abcd, efgh) = block(abcd, efgh, blocks.map(|b| &b[start..start + 64]));
+    let mut states = [*state; WIDTH];
+    for [b0, b1, b2, b3] in [whole, padded] {
+        let len = b0.len();
+        assert!(len.is_multiple_of(64) && [b1, b2, b3].iter().all(|b| b.len() == len));
+        if len != 0 {
+            // SAFETY: All four lengths are equal, nonzero multiples of 64.
+            unsafe { compress_x4(token, &mut states, b0, b1, b2, b3) }
         }
     }
-
-    let mut digests = [[0u8; 32]; WIDTH];
-    for (j, digest) in digests.iter_mut().enumerate() {
-        // SAFETY: each digest is 32 writable bytes.
-        unsafe {
-            vst1q_u8(
-                digest[..16].as_mut_ptr(),
-                vrev32q_u8(vreinterpretq_u8_u32(abcd[j])),
-            );
-            vst1q_u8(
-                digest[16..].as_mut_ptr(),
-                vrev32q_u8(vreinterpretq_u8_u32(efgh[j])),
-            );
-        }
-    }
-    digests
+    states.map(|state| crate::low::sha256_digest(&state))
 }
 
 ```
 -/
-def finishNeon (state : Std.Array U32 8#usize) (whole padded : Std.Array (Slice U8) 4#usize) :
+def finishX4 (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize)
+    (whole padded : Std.Array (Slice U8) 4#usize) :
     Result (Std.Array (Std.Array U8 32#usize) 4#usize) := do
-  let abcd := ofLanes32 fun i => (state.val[i]!).bv
-  let efgh := ofLanes32 fun i => (state.val[4 + i]!).bv
-  let len := (whole.val[0]!).length
-  massert (len % 64 = 0 ∧ whole.val.all fun b => b.length = len)
-  let (abcd1, efgh1) ← neonBlocks whole len 0 (Std.Array.repeat 4#usize abcd)
-    (Std.Array.repeat 4#usize efgh)
-  let len2 := (padded.val[0]!).length
-  massert (len2 % 64 = 0 ∧ padded.val.all fun b => b.length = len2)
-  let (abcd2, efgh2) ← neonBlocks padded len2 0 abcd1 efgh1
-  ok (Std.Array.from ((List.range 4).map fun j => digestOf (abcd2.val[j]!) (efgh2.val[j]!)) (by simp))
+  let first ← compressPass c (Std.Array.repeat 4#usize state) whole
+  let last ← compressPass c first padded
+  let d0 ← low.generic.blockwise.sha256_digest (last.val[0]!)
+  let d1 ← low.generic.blockwise.sha256_digest (last.val[1]!)
+  let d2 ← low.generic.blockwise.sha256_digest (last.val[2]!)
+  let d3 ← low.generic.blockwise.sha256_digest (last.val[3]!)
+  ok (Std.Array.from [d0,d1,d2,d3] rfl)
 
 /-- `finish_group`'s `pad` of a lane's rest after `whole`, into fresh zeroed
 blocks. -/
@@ -216,7 +177,7 @@ fn finish_group(
     state: &[u32; 8],
     lanes: [&[u8]; WIDTH],
     length: [u8; 8],
-    _token: HaveCryptoExt,
+    token: HaveCryptoExt,
 ) -> [[u8; 32]; WIDTH] {
     let (whole, _) = split_tail::<64, 8>(lanes[0]);
     let whole = whole.len();
@@ -225,14 +186,12 @@ fn finish_group(
     for ((padded, last), lane) in padded.iter_mut().zip(&mut last).zip(lanes) {
         *padded = pad(&lane[whole..], length, last);
     }
-    // SAFETY: `_token` proves the CPU has the SHA-256 instructions, and rind
-    // requires NEON.
-    unsafe { finish_neon(state, lanes.map(|lane| &lane[..whole]), padded) }
+    finish_x4(state, lanes.map(|lane| &lane[..whole]), padded, token)
 }
 
 ```
 -/
-def finishGroup (state : Std.Array U32 8#usize) (lanes : Std.Array (Slice U8) 4#usize)
+def finishGroup (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize) (lanes : Std.Array (Slice U8) 4#usize)
     (length : Std.Array U8 8#usize) : Result (Std.Array (Std.Array U8 32#usize) 4#usize) := do
   let (whole, _) ← low.generic.blockwise.split_tail 64#usize 8#usize (lanes.val[0]!)
   let p0 ← padLane (lanes.val[0]!) (Slice.len whole) length
@@ -240,7 +199,7 @@ def finishGroup (state : Std.Array U32 8#usize) (lanes : Std.Array (Slice U8) 4#
   let p2 ← padLane (lanes.val[2]!) (Slice.len whole) length
   let p3 ← padLane (lanes.val[3]!) (Slice.len whole) length
   if ∀ j < 4, whole.length ≤ (lanes.val[j]!).length then
-    finishNeon state
+    finishX4 c state
       (Std.Array.from (lanes.val.map fun l => Slice.from (l.val.take whole.length) (by
         have := l.property; simp only [List.length_take]; omega)) (by simp))
       (Std.Array.from [p0, p1, p2, p3] rfl)
@@ -249,7 +208,7 @@ def finishGroup (state : Std.Array U32 8#usize) (lanes : Std.Array (Slice U8) 4#
 /-- `finish`'s loop body: a chunk of one to four messages' digests over
 `digests`, the serial routine's up to `SERIAL` messages and otherwise
 `finish_group`'s, the lanes past the chunk hashing its last again. -/
-def chunkDigests (state : Std.Array U32 8#usize) (group : Slice (Slice U8))
+def chunkDigests (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize) (group : Slice (Slice U8))
     (length : Std.Array U8 8#usize) (digests : Std.Array (Std.Array U8 32#usize) 4#usize) :
     Result (Std.Array (Std.Array U8 32#usize) 4#usize) :=
   if h : group.length ≤ 2 then do
@@ -262,7 +221,7 @@ def chunkDigests (state : Std.Array U32 8#usize) (group : Slice (Slice U8))
       simp only [Slice.length] at h ⊢
       omega))
   else
-    finishGroup state
+    finishGroup c state
       (Std.Array.from ((List.range 4).map fun j => group.val[min j (group.length - 1)]!) (by simp))
       length
 
@@ -304,16 +263,16 @@ fn finish(
 
 ```
 -/
-def finish (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
+def finish (c : low.aarch64.cpu.HaveCryptoExt) (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
     (length : Std.Array U8 8#usize) : Result (Std.Array (Std.Array U8 32#usize) 8#usize) := do
   massert (1 ≤ messages.length ∧ messages.length ≤ 8)
   let len := (messages.val[0]!).length
   massert (messages.val.all fun m => m.length = len)
   let zeros := Std.Array.repeat 4#usize (Std.Array.repeat 32#usize 0#u8)
-  let d0 ← chunkDigests state (Slice.from (messages.val.take 4) (by
+  let d0 ← chunkDigests c state (Slice.from (messages.val.take 4) (by
     have := messages.property; simp only [List.length_take]; omega)) length zeros
   let d1 ← if 4 < messages.length then
-      chunkDigests state (Slice.from (messages.val.drop 4) (by
+      chunkDigests c state (Slice.from (messages.val.drop 4) (by
         have := messages.property; simp only [List.length_drop]; omega)) length zeros
     else ok zeros
   ok (Std.Array.from (d0.val ++ d1.val) (by simp))
@@ -335,7 +294,7 @@ def sha256FinishX8 (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
     (length : Std.Array U8 8#usize) : Result (Std.Array (Std.Array U8 32#usize) 8#usize) := do
   let c ← low.aarch64.cpu.HaveCryptoExt.check
   match c with
-  | some _ => finish state messages length
+  | some c => finish c state messages length
   | none => sha256FinishGeneric state messages length
 -- END aarch64
 
@@ -394,157 +353,60 @@ theorem sha256FinishGeneric_spec (hb : Sha256Blocks) (P : List U8) (state : Std.
   exact (hr j (by omega)).1 (by simp) hj
 
 -- BEGIN aarch64
-/-- A lane's two vectors hold the hash value after `p`'s whole blocks. -/
-def PairAbsorbed (p : List U8) (a e : BitVec 128) : Prop :=
-  sha256x4.states a e = (rind.spec.blocks 64 (bv p)).foldl sha256.compress sha256.H0 ∧
-    p.length % 64 = 0
-
-theorem pairAbsorbed_append {p b : List U8} {a e a' e' : BitVec 128} (hR : PairAbsorbed p a e)
-    (hb : b.length = 64) (hh : sha256x4.states a' e' = sha256.compress (sha256x4.states a e) (bv b)) :
-    PairAbsorbed (p ++ b) a' e' := by
-  refine ⟨?_, by simp [hR.2, hb]⟩
-  rw [hh, hR.1, show bv (p ++ b) = bv p ++ bv b from List.map_append,
-    blocks_append (by decide) _ _ (by simp [bv, hR.2]), List.foldl_append,
-    blocks_single 64 (by norm_num) (bv b) (by simp [bv, hb]), List.foldl_cons, List.foldl_nil]
-
-theorem blocksAt_val (blocks : Std.Array (Slice U8) 4#usize) (start j : Nat) (hj : j < 4) :
-    ((blocksAt blocks start).val[j]!).val = ((blocks.val[j]!).val.drop start).take 64 := by
-  rw [blocksAt, Std.Array.from_val, getElem!_pos _ j (by simp; omega), List.getElem_map, Slice.from_val,
-    ← getElem!_pos blocks.val j (by simp; omega)]
-
-theorem arr_getElem {α : Type} [Inhabited α] {n : Usize} (v : Std.Array α n) (j : Nat)
-    (h : j < v.val.length) : v[j] = v.val[j]! := by
-  rw [getElem!_pos v.val j h]; rfl
-
-theorem neonBlocks_spec (X : Nat → List U8) (blocks : Std.Array (Slice U8) 4#usize) (len : Nat)
-    (hlen : ∀ j < 4, (blocks.val[j]!).length = len) (hl : len % 64 = 0) :
-    ∀ (n start : Nat) (abcd efgh : Std.Array uint32x4_t 4#usize),
-    len - start ≤ n → start % 64 = 0 → start ≤ len →
-    (∀ j < 4, PairAbsorbed (X j ++ (blocks.val[j]!).val.take start) (abcd.val[j]!) (efgh.val[j]!)) →
-    neonBlocks blocks len start abcd efgh ⦃ abcd' efgh' => ∀ j < 4,
-      PairAbsorbed (X j ++ (blocks.val[j]!).val) (abcd'.val[j]!) (efgh'.val[j]!) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro start abcd efgh hn hs hsl hm
-    rw [neonBlocks, ite_eq_right (by omega)]
-    simp only [WP.spec_ok, WP.uncurry'_pair]
+theorem compressPass_spec (c : low.aarch64.cpu.HaveCryptoExt) (P : Nat → List U8)
+    (states : sha256x4.States) (b : Std.Array (Slice U8) 4#usize) (n : Nat)
+    (hR : ∀ j < 4, Absorbed sha256.compress sha256.H0 (P j) (states.val[j]!))
+    (hm : n % 64 = 0) (hl : ∀ j < 4, (b.val[j]!).length = n) :
+    compressPass c states b ⦃ r => ∀ j < 4,
+      Absorbed sha256.compress sha256.H0 (P j ++ (b.val[j]!).val) (r.val[j]!) ⦄ := by
+  unfold compressPass
+  simp only [hl 0 (by decide),hl 1 (by decide),hl 2 (by decide),hl 3 (by decide)]
+  step
+  split
+  · rename_i e
+    simp only [WP.spec_ok]
     intro j hj
-    have := hm j hj
-    rwa [show start = len by omega, List.take_of_length_le (by rw [← hlen j hj])] at this
-  | succ n ih =>
-    intro start abcd efgh hn hs hsl hm
-    rw [neonBlocks]
-    split
-    · rename_i hlt
-      have hc : ∀ j < 4, start + 64 ≤ (blocks.val[j]!).length := fun j hj => by
-        rw [hlen j hj]; omega
-      rw [ite_eq_left hc]
-      have hb64 : ∀ j < 4, ((blocksAt blocks start).val[j]!).val.length = 64 := fun j hj => by
-        have := hc j hj
-        simp only [Slice.length] at this
-        rw [blocksAt_val blocks start j hj]
-        simp only [List.length_take, List.length_drop]
-        omega
-      step with sha256x4.block_spec abcd efgh (blocksAt blocks start) (fun j => by
-        have := hb64 j.val j.isLt
-        rwa [getElem!_pos _ j.val (by simp)] at this) as ⟨abcd1, efgh1, hr⟩
-      refine ih (start + 64) abcd1 efgh1 (by omega) (by omega) (by omega) ?_
-      intro j hj
-      have := pairAbsorbed_append (hm j hj) (b := ((blocks.val[j]!).val.drop start).take 64)
-        (by
-          have := hc j hj
-          simp only [Slice.length] at this
-          simp only [List.length_take, List.length_drop]
-          omega)
-        (by
-          have h1 := hr ⟨j, hj⟩
-          simp only at h1
-          rw [h1, arr_getElem abcd j (by simp; omega), arr_getElem efgh j (by simp; omega),
-            arr_getElem (blocksAt blocks start) j (by simp; omega), blocksAt_val blocks start j hj]
-          rfl)
-      rwa [List.append_assoc, ← List.take_add] at this
-    · rename_i hge
-      simp only [WP.spec_ok, WP.uncurry'_pair]
-      intro j hj
-      have := hm j hj
-      rwa [show start = len by omega, List.take_of_length_le (by rw [← hlen j hj])] at this
+    have empty : (b.val[j]!).val = [] := List.length_eq_zero_iff.mp ((hl j hj).trans e)
+    simpa only [empty, List.append_nil] using hR j hj
+  · rename_i ne
+    apply WP.spec_mono (sha256_compress_x4_spec_generated c states (b.val[0]!) (b.val[1]!)
+      (b.val[2]!) (b.val[3]!) (by rwa [hl 0 (by decide)])
+      (by rw [hl 0 (by decide),hl 1 (by decide)]) (by rw [hl 0 (by decide),hl 2 (by decide)])
+      (by rw [hl 0 (by decide),hl 3 (by decide)]) (by rw [hl 0 (by decide)]; omega))
+    intro r hr j hj
+    apply absorbed_append (hR j hj) (show (b.val[j]!).val.length % 64 = 0 by
+      change (b.val[j]!).length % 64 = 0; rwa [hl j hj])
+    have eq : [b.val[0]!,b.val[1]!,b.val[2]!,b.val[3]!].get ⟨j,hj⟩ = b.val[j]! := by
+      interval_cases j <;> rfl
+    have lane := congrFun hr (⟨j,hj⟩ : Fin 4)
+    simp only [sha256x4.hashes,eq,hl 0 (by decide)] at lane
+    refine lane.trans ((sha256hw.hashBlocks_congr (m := fun i =>
+      rind.spec.words (((bv (b.val[j]!).val).drop (64 * i)).take 64)) _ ?_).trans ?_)
+    · intro i hi; simp [hi,bv]
+    · have len : (b.val[j]!).val.length = n := hl j hj
+      simpa only [bv, List.length_map, len, words] using s2n.hashBlocks_eq (words (states.val[j]!).val) (by simp [words]) (bv (b.val[j]!).val)
 
-theorem states_load (state : Std.Array U32 8#usize) :
-    sha256x4.states (ofLanes32 fun i => (state.val[i]!).bv) (ofLanes32 fun i => (state.val[4 + i]!).bv) =
-      words state.val := by
-  have hl : state.val.length = 8 := state.property
-  generalize state.val = l at hl ⊢
-  match l, hl with
-  | [s0, s1, s2, s3, s4, s5, s6, s7], _ =>
-    simp [sha256x4.states, words, List.range_succ, rind.select.lane32_ofLanes32]
-
-theorem toBEBytes_wbyte (w : BitVec 32) :
-    w.toBEBytes = [wbyte w 3, wbyte w 2, wbyte w 1, wbyte w 0] := by
-  have hl : w.toLEBytes.length = 4 := by simp
-  apply List.ext_getElem (by simp [BitVec.toBEBytes, hl])
-  intro i h1 h2
-  have hi : i < 4 := by simpa using h2
-  apply BitVec.eq_of_getElem_eq
-  intro j hj
-  simp only [BitVec.toBEBytes, List.getElem_reverse]
-  rw [BitVec.getElem_toLEBytes_eq_getElem _ _ _ _ hj (by rw [hl]; omega)]
-  interval_cases i <;> simp [hl, wbyte, BitVec.getElem_extractLsb'] <;>
-    exact (BitVec.getLsbD_eq_getElem (by omega)).symm
-
-theorem bytes_rev32 (a : BitVec 128) :
-    leQuad32ToBytes (rev32 a) = ((List.range 4).map (lane32 a)).flatMap BitVec.toBEBytes := by
-  rw [leQuad32ToBytes, show (fun i => (rev32 a).extractLsb' (8 * i) 8) = byte (rev32 a) from rfl]
-  simp [rev32, byte_ofBytes, List.range_succ, toBEBytes_wbyte, wbyte_lane32]
-
-theorem digestOf_bv (a e : BitVec 128) :
-    bv (digestOf a e).val = (sha256x4.states a e).flatMap BitVec.toBEBytes := by
-  rw [digestOf, Std.Array.from_val, sha256x4.states, List.flatMap_append, ← bytes_rev32, ← bytes_rev32]
-  simp [bv, storeBytes, Function.comp_def]
-
-/-- `finish_neon` of lanes of whole blocks: each lane's digest is SHA-256's
-from `state`, which has absorbed `P`, over its blocks of `whole`, then of
-`padded`. -/
-theorem finishNeon_spec (P : List U8) (state : Std.Array U32 8#usize)
+theorem finishX4_spec (c : low.aarch64.cpu.HaveCryptoExt) (P : List U8) (state : Std.Array U32 8#usize)
     (whole padded : Std.Array (Slice U8) 4#usize) (hR : Absorbed sha256.compress sha256.H0 P state)
     (w t : Nat) (hw : w % 64 = 0) (ht : t % 64 = 0)
     (hwl : ∀ j < 4, (whole.val[j]!).length = w) (htl : ∀ j < 4, (padded.val[j]!).length = t) :
-    finishNeon state whole padded ⦃ r => ∀ j < 4, bv (r.val[j]!).val =
+    finishX4 c state whole padded ⦃ r => ∀ j < 4, bv (r.val[j]!).val =
       ((rind.spec.blocks 64 (bv (P ++ (whole.val[j]!).val ++ (padded.val[j]!).val))).foldl
         sha256.compress sha256.H0).flatMap BitVec.toBEBytes ⦄ := by
-  have hall : ∀ (B : Std.Array (Slice U8) 4#usize) (n : Nat), (∀ j < 4, (B.val[j]!).length = n) →
-      (B.val.all fun b => b.length = (B.val[0]!).length) = true := by
-    intro B n hB
-    rw [List.all_eq_true]
-    intro b hb
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hb
-    have hj4 : j < 4 := by simpa using hj
-    simp only [decide_eq_true_eq]
-    rw [← getElem!_pos B.val j hj, hB j hj4, hB 0 (by omega)]
-  have hrep : ∀ (x : uint32x4_t) j, j < 4 → (Std.Array.repeat 4#usize x).val[j]! = x := by
-    intro x j hj
-    have : (Std.Array.repeat 4#usize x).val = List.replicate 4 x := rfl
-    rw [this, getElem!_pos _ j (by simp; omega), List.getElem_replicate]
-  unfold finishNeon
-  have hw0 := hall whole w hwl
-  have ht0 := hall padded t htl
-  rw [hwl 0 (by omega)] at hw0
-  rw [htl 0 (by omega)] at ht0
-  simp only [hwl 0 (by omega), htl 0 (by omega)]
-  step
-  step with neonBlocks_spec (fun _ => P) whole w hwl hw _ 0
-    (Std.Array.repeat 4#usize (ofLanes32 fun i => (state.val[i]!).bv))
-    (Std.Array.repeat 4#usize (ofLanes32 fun i => (state.val[4 + i]!).bv)) le_rfl (by simp) (by omega)
-    (fun j hj => by
-      rw [List.take_zero, List.append_nil, hrep _ j hj, hrep _ j hj]
-      exact ⟨by rw [states_load, hR.1], hR.2⟩) as ⟨abcd1, efgh1, h1⟩
-  step
-  step with neonBlocks_spec (fun j => P ++ (whole.val[j]!).val) padded t htl ht _ 0 _ _ le_rfl (by simp)
-    (by omega) (fun j hj => by rw [List.take_zero, List.append_nil]; exact h1 j hj)
-    as ⟨abcd2, efgh2, h2⟩
+  unfold finishX4
+  have rep (j : Nat) (hj : j < 4) : (Std.Array.repeat 4#usize state).val[j]! = state := by
+    change (List.replicate 4 state)[j]! = state
+    rw [getElem!_pos _ j (by simp; omega),List.getElem_replicate]
+  step with compressPass_spec c (fun _ => P) _ whole w (fun j hj => by rw [rep j hj]; exact hR)
+    hw hwl as ⟨first,h1⟩
+  step with compressPass_spec c (fun j => P ++ (whole.val[j]!).val) first padded t h1 ht htl as ⟨last,h2⟩
+  step with sha256_digest_spec as ⟨d0,hd0⟩
+  step with sha256_digest_spec as ⟨d1,hd1⟩
+  step with sha256_digest_spec as ⟨d2,hd2⟩
+  step with sha256_digest_spec as ⟨d3,hd3⟩
   intro j hj
-  rw [Std.Array.from_val, getElem!_pos _ j (by simp; omega), List.getElem_map, List.getElem_range,
-    digestOf_bv, (h2 j hj).1]
+  rw [← (h2 j hj).1]
+  interval_cases j <;> simp [hd0,hd1,hd2,hd3]
 
 theorem padLane_spec (lane : Slice U8) (whole : Usize) (length : Std.Array U8 8#usize)
     (hw : whole.val ≤ lane.length) (hr : lane.length - whole.val + 1 + 8 ≤ 2 * 64) :
@@ -559,11 +421,11 @@ theorem padLane_spec (lane : Slice U8) (whole : Usize) (length : Std.Array U8 8#
 
 /-- `finish_group` of lanes of one length: each lane's digest is SHA-256's
 of `P`, then the lane, padded and closed by `length`. -/
-theorem finishGroup_spec (P : List U8) (state : Std.Array U32 8#usize)
+theorem finishGroup_spec (c : low.aarch64.cpu.HaveCryptoExt) (P : List U8) (state : Std.Array U32 8#usize)
     (lanes : Std.Array (Slice U8) 4#usize) (length : Std.Array U8 8#usize)
     (hR : Absorbed sha256.compress sha256.H0 P state) (len : Nat)
     (hl : ∀ j < 4, (lanes.val[j]!).length = len) :
-    finishGroup state lanes length ⦃ r => ∀ j < 4,
+    finishGroup c state lanes length ⦃ r => ∀ j < 4,
       bv (r.val[j]!).val = sha256Finished P (lanes.val[j]!).val length.val ⦄ := by
   unfold finishGroup
   have h0 := hl 0 (by omega)
@@ -599,7 +461,7 @@ theorem finishGroup_spec (P : List U8) (state : Std.Array U32 8#usize)
       ← getElem!_pos lanes.val j (by simp; omega)]
   have h8 : length.val.length = 8 := by simp
   have hpm := pad_mod (N := 64) (L := 8) (len - whole.length) (by norm_num)
-  refine WP.spec_mono (finishNeon_spec P state _ _ hR whole.length
+  refine WP.spec_mono (finishX4_spec c P state _ _ hR whole.length
     (len - whole.length + 1 + 8 + padZeros 64 8 (len - whole.length)) hwm (by omega) ?_ ?_) ?_
   · intro j hj
     simp only [Slice.length]
@@ -626,12 +488,12 @@ theorem finishGroup_spec (P : List U8) (state : Std.Array U32 8#usize)
 
 /-- A chunk of one to four messages of one length: each digest is SHA-256's
 of `P`, then the message, padded and closed by `length`. -/
-theorem chunkDigests_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
+theorem chunkDigests_spec (c : low.aarch64.cpu.HaveCryptoExt) (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
     (group : Slice (Slice U8)) (length : Std.Array U8 8#usize)
     (digests : Std.Array (Std.Array U8 32#usize) 4#usize)
     (hR : Absorbed sha256.compress sha256.H0 P state) (hg : 1 ≤ group.length ∧ group.length ≤ 4)
     (len : Nat) (heq : ∀ j < group.length, (group.val[j]!).length = len) :
-    chunkDigests state group length digests ⦃ r => ∀ j < group.length,
+    chunkDigests c state group length digests ⦃ r => ∀ j < group.length,
       bv (r.val[j]!).val = sha256Finished P (group.val[j]!).val length.val ⦄ := by
   unfold chunkDigests
   split
@@ -643,7 +505,7 @@ theorem chunkDigests_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U
       rw [List.length_take, hsl]; simp only [Slice.length] at hj h ⊢; omega),
       getElem!_take_lt _ _ _ hj, hs j hj]
   · rename_i h
-    apply WP.spec_mono (finishGroup_spec P state _ length hR len (fun j hj => by
+    apply WP.spec_mono (finishGroup_spec c P state _ length hR len (fun j hj => by
       rw [Std.Array.from_val, getElem!_pos _ j (by simp; omega), List.getElem_map, List.getElem_range]
       exact heq _ (by omega)))
     intro r hr j hj
@@ -651,11 +513,11 @@ theorem chunkDigests_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U
       List.getElem_range, Nat.min_eq_left (by omega)]
 
 /-- `finish` of one to eight messages of one length. -/
-theorem finish_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
+theorem finish_spec (c : low.aarch64.cpu.HaveCryptoExt) (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#usize)
     (messages : Slice (Slice U8)) (length : Std.Array U8 8#usize)
     (hR : Absorbed sha256.compress sha256.H0 P state) (hl : 1 ≤ messages.length ∧ messages.length ≤ 8)
     (heq : ∀ j < messages.length, (messages.val[j]!).length = (messages.val[0]!).length) :
-    finish state messages length ⦃ r => ∀ j < messages.length,
+    finish c state messages length ⦃ r => ∀ j < messages.length,
       bv (r.val[j]!).val = sha256Finished P (messages.val[j]!).val length.val ⦄ := by
   have hall : (messages.val.all fun m => m.length = (messages.val[0]!).length) = true := by
     rw [List.all_eq_true]
@@ -675,7 +537,7 @@ theorem finish_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#u
   unfold finish
   step
   step
-  step with chunkDigests_spec hb P state (Slice.from (messages.val.take 4) (by
+  step with chunkDigests_spec c hb P state (Slice.from (messages.val.take 4) (by
       simp only [List.length_take]; exact (Nat.min_le_right _ _).trans hm)) length _ hR (by rw [hlt]; omega) (messages.val[0]!).length
     (fun j hj => by
       rw [hlt] at hj
@@ -685,7 +547,7 @@ theorem finish_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array U32 8#u
   split
   · rename_i h4
     simp only [Slice.length] at h4
-    step with chunkDigests_spec hb P state (Slice.from (messages.val.drop 4) (by
+    step with chunkDigests_spec c hb P state (Slice.from (messages.val.drop 4) (by
         simp only [List.length_drop]; exact (Nat.sub_le _ _).trans hm)) length _ hR (by rw [hld]; omega) (messages.val[0]!).length
       (fun j hj => by
         rw [hld] at hj
@@ -724,7 +586,8 @@ theorem sha256FinishX8_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array
   rw [hc, bind_ok]
   cases c
   · exact sha256FinishGeneric_spec hb P state messages length hR hl.2
-  · exact finish_spec hb P state messages length hR hl heq
+  · rename_i token
+    exact finish_spec token hb P state messages length hR hl heq
 -- END aarch64
 
 /-- `sha3_keccak8x_available` returns, so SLH-DSA picks its lanes. -/

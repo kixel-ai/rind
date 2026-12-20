@@ -16,6 +16,7 @@ public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.AArch64.Sha256x4
 public import RindIsa.AArch64.Sha256Scalar
 public import RindIsa.AArch64.Vpaes
 public import RindIsa.AArch64.Zero
@@ -79,6 +80,8 @@ def proven : List Proven :=
      statics := [(Sha256Hw.kName, "rind_low::low::aarch64::sha256::K256", Sha256Scalar.table)] },
    { path := "rind_low::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind_low::low::aarch64::sha256::K256", Sha256Hw.table)] },
+   { path := "rind_low::low::aarch64::sha256x8::sha256_compress_x4", prog := Sha256x4.prog,
+     statics := [(Sha256x4.kName, "rind_low::low::aarch64::sha256::K256", Sha256x4.table)] },
    { path := "rind_low::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key", prog := Vpaes.setKey false,
      statics := [] },
    { path := "rind_low::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key", prog := Vpaes.setKey true,
