@@ -107,7 +107,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
                     out, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks,
-                    bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call,
+                    bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
                 )
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(

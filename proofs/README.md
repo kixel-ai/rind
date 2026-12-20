@@ -200,7 +200,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -2429,8 +2429,8 @@ none, do not.
   output is the input, fewer than 2^62 bytes, the AAD fewer than 2^63, the
   data block's counter word zero, the stack pointer 16-byte aligned, and the
   regions the routine reads and writes apart as the wrappers pass them.
-  `Rind/Aarch64/ChaCha20Poly1305.lean` applies `aapcs64_call` to prove the
-  wrapper theorems for `seal_aws_lc` and `open_aws_lc`.
+  The generated proofs for `seal_aws_lc` and `open_aws_lc` apply `aapcs64_call`
+  with the register and memory layouts in `ChaCha20Poly1305Binding.lean`.
 
 - `Rind/Aarch64/ChaCha20Poly1305Named.lean`, `ChaCha20Poly1305Poly.lean`,
   and `ChaCha20Poly1305Ad.lean`: parts of that proof.
@@ -5344,8 +5344,8 @@ layout of the buffers and stack.
 without SVE2 run rind's structured copy of aws-lc's `chacha20_poly1305_armv8`
 at the other lengths, which `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 `ChaCha20Poly1305Open.lean` prove computes the AEAD, and
-`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time. The theorems
-`seal_aws_lc_spec` and `open_aws_lc_spec` use `aapcs64_call` to transfer
+`Rind/Aarch64/ChaCha20Poly1305Asm.lean` constant-time. The generated wrapper proofs
+use `ChaCha20Poly1305Binding` and `aapcs64_call` to transfer
 those executions to Rust. The open compares the tag in constant time.
 `seals` and `opens` establish `Seals` and `Opens` for a Rust-sized AAD
 and messages within the counter limit, assuming `RunsChaCha20Poly1305`.

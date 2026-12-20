@@ -14,6 +14,7 @@ AAPCS64 = ("x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7")
 SYSV64 = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
 RSA_RUST = "rind/src/low/x86_64/mont.rs"
 RSA_MODEL = "proofs/Rind/X86_64/Rsa/AssemblyExternal.lean"
+CHACHA_RUST = "rind/src/low/aarch64/chacha20poly1305.rs"
 
 
 hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
@@ -31,10 +32,10 @@ def check_callee(module, symbol, abi, parameters, result=None):
            (True, abi, parameters, result, True))
 
 
-def wrapper(module, name, parameters, body, *, unsafe=False, vis=""):
+def wrapper(module, name, parameters, body, *, unsafe=False, vis="", result=None):
     fn = rust.function(module, name)
     expect(name, (fn["vis"], fn["unsafe"], fn["calling_conv"], rust.signature(fn), fn["ret"], fn["body"]),
-           (vis, unsafe, None, parameters, None, body))
+           (vis, unsafe, None, parameters, result, body))
     return [(c["calling_conv"], c["symbol"], tuple(c["args"])) for c in fn["calls"]]
 
 
@@ -159,6 +160,7 @@ class Linkage:
     def write(self, folder):
         ns = self.arch.lower()
         imports = {
+            "chacha20poly1305binding": "ChaCha20Poly1305",
             "compare": "Compare", "mix": "Mix", "mixAdd": "MixAdd", "affine": "Affine",
             "point": "MlDsaPoint", "acc": "MlDsaAcc", "montBinding": "RsaMont",
             "chacha20ssse3": "ChaCha20Ssse3",
@@ -171,9 +173,47 @@ class Linkage:
                       "    abi.Invocation isa α Code run → Prop where", "  -- Inline asm! operands and clobbers.",
                       *self.inline])
         if self.external:
-            lines.extend(["  -- Extern calls use the System V register order.", *self.external])
+            abi = "AAPCS64" if self.arch == "Aarch64" else "System V"
+            lines.extend([f"  -- Extern calls use the {abi} register order.", *self.external])
         lines.extend(["", f"end rind.{ns}", ""])
         (folder / self.arch / "AssemblyLinked.lean").write_text("\n".join(lines))
+
+
+def chacha_arm():
+    """Read the seal and open wrappers and the `Data` block they pass."""
+    source = (ROOT / CHACHA_RUST).read_text()
+    module = rust.parse(source, "aarch64")
+    expect("Data", module["records"].get("Data"), {
+        "repr": ["repr(C,align(16))"], "generics": "",
+        "fields": [["key", "[u8;32]"], ["counter", "u32"], ["nonce", "[u8;12]"]],
+    })
+    # The key fills bytes 0 to 31, the counter 32 to 35, and the nonce 36 to 47.
+    counter_at, nonce_at = 32, 36
+    # The parser omits impl blocks. Check the quoted constructor and tag read.
+    impls = re.findall(r"^impl Data \{\n.*?^\}", source, re.M | re.S)
+    expect("impl Data", len(impls), 1)
+    methods = re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", impls[0]))
+    expect("Data", methods, (
+        "implData{fnnew(key:&[u8;32],nonce:&[u8;12])->Self{Self{key:*key,counter:0,nonce:*nonce,}}"
+        "fntag(&self)->[u8;16]{letmuttag=[0u8;16];tag.copy_from_slice(&self.key[..16]);tag}}"
+    ))
+    # Both routines are naked functions the macro defines with one signature.
+    signature = ('unsafe extern "C" fn$name(out:*mut u8,input:*const u8,len:usize,'
+                 'aad:*const u8,aad_len:usize,data:*mut Data,){')
+    expect("routine!", sum(signature in item for item in module["items"] if item.startswith("macro_rules!routine{")), 1)
+    parsed = []
+    for direction in ("seal", "open"):
+        name = f"{direction}_aws_lc"
+        symbol = f"chacha20_poly1305_{direction}"
+        calls = wrapper(module, name, "key:&[u8;32],nonce:&[u8;12],aad:&[u8],inout:&mut[u8]", [
+            "let mut data=Data::new(key,nonce);", "let ptr=inout.as_mut_ptr();",
+            "unsafe{asm_call!(0)};", "data.tag()",
+        ], result="[u8;16]")
+        expect(name, calls, [("C", symbol, ("ptr", "ptr", "inout.len()", "aad.as_ptr()", "aad.len()", "&mut data"))])
+        expect(symbol, sum(item.startswith(f'routine!({symbol},"{direction}",') for item in module["items"]), 1)
+        regs = rust.function(module, name)["calls"][0]["registers"]
+        parsed.append((direction, symbol, regs, counter_at, nonce_at))
+    return parsed
 
 
 def declaration(folder, arch, stem, module, label, rust_path, source, call, output_arg, binding, *,
@@ -457,9 +497,30 @@ def pointwise(hol):
     return parsed
 
 
-def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call):
+def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
+    arm_module = "Rind.Aarch64.AssemblyProof"
+    chacha_ns = "rind.aarch64.chacha20poly1305binding"
+    for direction, symbol, regs, counter_at, nonce_at in chacha_arm_calls:
+        result = ("rw [← hout, ← htag, post.ct, hk, hn, had, hm]" if direction == "seal" else
+                  "constructor\n    · rw [← hout, post.out, hk, hn, hm]\n    · rw [← htag, post.tag, hk, hn, had, hm]")
+        proof = f"""rintro s ⟨x1, ctr, sp, rd, wr, frame, buf, consts, an, n, hk, hn, had, hm⟩
+    obtain ⟨t, u, run, post⟩ := RUN s
+      ⟨⟨x1, ctr, sp, rd, wr, frame, buf, consts⟩, n.symm ▸ hl, an.symm ▸ ha⟩
+    refine ⟨t, u, run, ⟨post.mem, post.abi, post.x29⟩, ?_⟩
+    rintro r ⟨hlen, hout, htag⟩
+    refine ⟨hlen, ?_⟩
+    {result}"""
+        stem = "ChaCha20Poly1305" + direction.capitalize()
+        drivers.append(declaration(
+            folder, "Aarch64", stem, arm_module, f"rind.aarch64.{symbol}_spec_generated",
+            f"rind::low::aarch64::chacha20poly1305::{symbol}",
+            f"rind.aarch64.chacha20poly1305asm.{direction}_correct", f"{chacha_ns}.{direction}Call", "inout",
+            f"{chacha_ns}.binding " + " ".join("." + reg for reg in regs) + f" {counter_at} {nonce_at}",
+            link=(arm, "chacha" + direction.capitalize(), "key nonce aad inout", "hl ha", "hl ha", proof),
+            bounds=" (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63)", external=True,
+        ))
     for _, symbol, args in sha_calls:
         origins = dict(zip(args, AAPCS64))
         if symbol == "sha256_compress_x4":
@@ -488,7 +549,6 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
     compare_import, compare = compare_drivers(folder, "aarch64", compare_blocks["aarch64"], arm)
     imports.append(compare_import)
     drivers.extend(compare)
-    arm_module = "Rind.Aarch64.AssemblyProof"
     for curve, name, path, roles in arm_mix:
         drivers.append(declaration(
             folder, "Aarch64", f"MixAdd{curve.upper()}", arm_module, f"rind.aarch64.{name}_same_x_spec_generated",
@@ -608,8 +668,9 @@ def main():
         point_blocks = pointwise(hol)
         arm_mix, x86_mix = arm_mix_adds(hol), x86_mix_adds(hol)
         chacha_call = chacha(hol)
+        chacha_arm_calls = chacha_arm()
         if options.emit is not None:
-            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call)
+            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
