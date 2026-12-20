@@ -70,7 +70,7 @@ theorem select_row_spec (hc : RunsSelect) (z : Std.Array U64 8#usize) (table : S
     low.x86_64.bignum_point_select.bignum_aff_point_select_p256 z table index ⦃ r =>
       r.val = if 1 ≤ index.val ∧ index.val ≤ 64 then (table.val.drop (8 * (index.val - 1))).take 8
         else List.replicate 8 0#u64 ⦄ := by
-  apply WP.spec_mono (bignum_aff_point_select_p256_spec hc z table index (by rw [ht]; norm_num))
+  apply WP.spec_mono (bignum_aff_point_select_p256_spec hc z table index ht)
   intro r hr
   have hl : table.val.length = 512 := ht
   rw [hr, rind.select.tableRow, hl]

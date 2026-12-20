@@ -133,6 +133,8 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.vmovdqu32Store m r) => memory m fun _ => ⟨_, .move (.storeZ r)⟩
     | .vg (.evLoad d m) => memory m fun _ => ⟨_, .evMove (.load d)⟩
     | .vg (.evStore m r) => memory m fun _ => ⟨_, .evMove (.store r)⟩
+    | .vg (.e5Load d m) => memory m fun _ => ⟨_, .evMove (.loadZ d)⟩
+    | .vg (.e5Store m r) => memory m fun _ => ⟨_, .evMove (.storeZ r)⟩
     | _ => none
 
 /-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/

@@ -40,7 +40,8 @@ loads, stores, and moves under it. mlkem-native's AVX2 compression uses
 `vmovd`, `vpextrw`, `vpackuswb`, `vpmaddubsw`, and `vpblendvb`.
 ML-DSA adds ENDBR64, MOVD, the AVX2 integer products VPMULDQ and VPMULLD,
 VMOVSHDUP and VMOVSLDUP, and the memory forms of VPBROADCASTD and VPERMQ.
-This model adds those instructions to VG's. Its state extends VG's with the
+The row copy adds VPCMPEQQ and the memory destinations of MOV immediate
+and OR. This model adds those instructions to VG's. Its state extends VG's with the
 lowest address the stack may reach and the opmask registers. It uses VG's
 semantics for VG's instructions. The additions below transcribe the
 pseudocode in Intel SDM Vol. 2 using VG's leakage model in `TCB/Code.lean`.
@@ -244,6 +245,11 @@ def zval (g : VG.X86_64.State) (r : VReg) : BitVec 512 := g.vz r 3 ++ g.vz r 2 +
 def setZv (g : VG.X86_64.State) (r : VReg) (v : BitVec 512) : VG.X86_64.State :=
   g.setVz r (v.extractLsb' 0 128) (v.extractLsb' 128 128) (v.extractLsb' 256 128) (v.extractLsb' 384 128)
 
+/-- SDM Vol. 2, VPCMPEQQ. Each equal quadword yields 64 one bits. -/
+def eqQ (x y : BitVec 128) : BitVec 128 :=
+  let lane (i : Nat) : BitVec 64 := if qword x i = qword y i then -1 else 0
+  lane 1 ++ lane 0
+
 /-- The bytes of a 512-bit value a byte mask `k` enables: bit `j` of `k`
 enables byte `j`. -/
 def byteMask (k : BitVec 64) : BitVec 512 :=
@@ -347,6 +353,12 @@ inductive Instr
   | dec (d : Reg)
   /-- `inc r64` (`REX.W FF /0`) -/
   | inc (d : Reg)
+  /-- MOV r/m64, sign-extended imm32 (REX.W C7 /0 id). -/
+  | storeImm (m : MemOp) (v : BitVec 32)
+  /-- OR r/m64, r64 (REX.W 09 /r). -/
+  | orMem (m : MemOp) (r : Reg)
+  /-- VPCMPEQQ ymm, ymm, ymm (VEX.256.66.0F38.WIG 29 /r). -/
+  | vpcmpeqq (d a b : XReg)
   /-- `cmovcc r64, r64` (`REX.W 0F 40+cc /r`) on one of this model's
   flag conditions -/
   | cmov (c : Cond) (d s : Reg)
@@ -723,6 +735,14 @@ def exec : Instr → State → Option State
     else none
   | .movRsp r, s => moveSp s (s.vg.gpr r)
   | .notReg d, s => if d ≠ .rsp then some { s with vg := s.vg.setReg d (~~~s.vg.gpr d) } else none
+  | .storeImm m v, s =>
+    (s.vg.store64 (s.vg.ea m) (v.signExtend 64)).map fun g => { s with vg := g }
+  | .orMem m r, s =>
+    let a := s.vg.ea m
+    let v := s.vg.mem.readW a 64 ||| s.vg.gpr r
+    (s.vg.store64 a v).map fun g => { s with vg := arithFlags g v false false }
+  | .vpcmpeqq d a b, s =>
+    some { s with vg := s.vg.setV .l256 d (eqQ (s.vg.xmm a) (s.vg.xmm b)) (eqQ (s.vg.ymmHi a) (s.vg.ymmHi b)) }
   | .notMem m, s =>
     let a := s.vg.ea m
     (s.vg.store64 a (~~~s.vg.mem.readW a 64)).map fun g => { s with vg := g }
@@ -939,6 +959,8 @@ the bytes a `movdqa`, `vmovdqa`, `vmovdqu8`, `vmovq`, `vmovhpd`, `vpshufd`,
 VG's, and with a masked access its mask, as VG's `kLoad8` leaks; and a `rip` static's offset, 0, as VG's table instructions leak: the
 static's address does not depend on the data. -/
 def addrs : Instr → State → List Addr
+  | .storeImm m _, s | .orMem m _, s => [s.vg.ea m]
+  | .vpcmpeqq .., _ => []
   | .sub8Mem _ m, s | .movdMem _ m, s => [s.vg.ea m]
   | .movzx8Reg .., _ | .punpcklbw .., _ | .pshuflw .., _ => []
   | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
@@ -968,7 +990,7 @@ def addrs : Instr → State → List Addr
 forms of VG's instructions here and those `rip` reads a static by, SSE4.1
 for `pinsrb`, `pextrb`, and `pextrq`, AVX for `vmovdqa`, `vpshufd`, `vmovd`,
 `vpextrw`, `vpblendvb`, `vmovshdup`, `vmovsldup`, `vmovdqu`, `vmovq`, `vmovhpd`,
-and `vpinsrq`, AVX2 for 256-bit `vpackuswb`, `vpmaddubsw`, `mulD` and the
+and `vpinsrq`, AVX2 for 256-bit `vpcmpeqq`, `vpackuswb`, `vpmaddubsw`, `mulD` and the
 `vpbroadcastd`, `vpbroadcastq`, `vpermd` and `vpermq` loads,
 `mulx`'s for `mulxD32`, AVX-512 F and VL for `vpxord` of `ymm` or `xmm`
 registers, F for `vshufi64x2`, BW for `vmovdqu8` to memory, `ZOp.zbin`'s for
@@ -980,6 +1002,7 @@ from a general-purpose register, `vpcmpq`, and `vpblendmq` of `ymm` registers,
 and none for the others, which are
 x86-64 and SSE baseline instructions. -/
 def Instr.requires : Instr → List String
+  | .vpcmpeqq .. => ["avx2"]
   | .vg i => i.requires
   | .vload .vpbroadcastq .. | .vload (.vpermd _) .. => ["avx2"]
   | .vmovdqu .. | .vload .. | .vstoreQ .. => ["avx"]
@@ -1191,6 +1214,9 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .rip (.movdqa d) .. => some (ripLegacy [0x66] false [0x0f, 0x6f] (Enc.xreg d))
   | .movRsp r => Enc.legacy [] true [0x89] (Enc.reg r) (.reg (Enc.reg .rsp))
   | .notReg d => if d ≠ .rsp then Enc.legacy [] true [0xf7] 2 (.reg (Enc.reg d)) else none
+  | .storeImm m v => Enc.legacy [] true [0xC7] 0 (.mem m) (Enc.le 4 v.toNat)
+  | .orMem m r => Enc.legacy [] true [0x09] (Enc.reg r) (.mem m)
+  | .vpcmpeqq d a b => Enc.vex 1 2 false 1 (Enc.xreg a) 0x29 (Enc.xreg d) (.reg (Enc.xreg b))
   | .notMem m => Enc.legacy [] true [0xf7] 2 (.mem m)
   | .xchg a b =>
     if a ≠ .rsp ∧ b ≠ .rsp then Enc.legacy [] true [0x87] (Enc.reg a) (.reg (Enc.reg b)) else none
@@ -1366,6 +1392,13 @@ structure ArmLayout where
   stop : Nat
   emit : Nat → Option (List Nat × List Reloc)
 
+/-- The row and block count tests use one shared header. Other loops,
+including ChaCha20-Poly1305's compare-immediate tails, repeat the test. -/
+def sharedTest : Prog isa → Bool
+  | .block [.vg (.alu .cmp _ (.reg _))]
+  | .block [.vg (.mov _ (.reg _)), .vg (.alu .sub _ (.reg _)), .vg (.alu .cmp _ (.imm _))] => true
+  | _ => false
+
 mutual
 
 /-- The machine code of a program from byte offset `o` on, and its
@@ -1414,7 +1447,20 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let exit ← jcc (.vg .e) p (q + back.length)
       guard (exit.length == jc)
       return (test ++ exit ++ bb ++ back, rb)
+  -- Unsigned pre-test loops share the header on entry and the back edge.
+  -- The repeated branch leaks the complement of the exit test.
   | .seq a b, o => do
+    if let .ite (.vg exitCond) (.block []) (.loop (.seq body head') (.vg again)) := b then
+      if sharedTest a ∧ a = head' ∧ ((exitCond = .ae ∧ again = .b) ∨ (exitCond = .b ∧ again = .ae)) then
+        let (bh, rh) ← layout a o
+        let p := o + bh.length
+        return ← [2, 6].firstM fun jc => do
+          let (bb, rb) ← layout body (p + jc)
+          let q := p + jc + bb.length
+          let back := jmp q (o + entry a o)
+          let exit ← jcc (.vg exitCond) p (q + back.length)
+          guard (exit.length == jc)
+          return (bh ++ exit ++ bb ++ back, rh ++ rb)
     if let .block [.align n] := b then
       let shared := (layoutArms a o).firstM (m := Option) fun arm => do
         let pad ← Instr.encode arm.stop (.align n)
@@ -1434,6 +1480,24 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let j ← jcc c o (o + jc + be.length)
       if j.length = jc then return (j ++ be, re) else none
   | .ite c t e, o => do
+    -- A final pre-test loop in the fall-through arm can branch directly
+    -- past the taken arm. Its back edge never falls through into that arm.
+    if let .seq init (.seq head (.ite (.vg .ae) (.block []) (.loop (.seq body head') (.vg .b)))) := e then
+      if sharedTest head ∧ head = head' then
+        return ← [(2, 2), (2, 6), (6, 2), (6, 6)].firstM fun (jc, jd) => do
+          let (bi, ri) ← layout init (o + jc)
+          let p := o + jc + bi.length
+          let (bh, rh) ← layout head p
+          let q := p + bh.length
+          let (bb, rb) ← layout body (q + jd)
+          let r := q + jd + bb.length
+          let back := jmp r (p + entry head p)
+          let u := r + back.length
+          let (bt, rt) ← layout t u
+          let j ← jcc c o (u + entry t u)
+          let k ← jcc (.vg .ae) q (u + bt.length)
+          guard (j.length == jc && k.length == jd)
+          return (j ++ bi ++ bh ++ k ++ bb ++ back ++ bt, ri ++ rh ++ rb ++ rt)
     -- CTR either enters the pair loop directly or runs one block, then
     -- skips the loop on zero. Share the loop only for identical bodies.
     if let .seq a (.ite d (.block []) t') := e then

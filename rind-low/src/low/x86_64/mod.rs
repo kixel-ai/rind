@@ -23,6 +23,7 @@ pub mod bignum_bitsize;
 pub mod bignum_cmp_lt;
 pub mod bignum_coprime;
 pub mod bignum_copy_row_from_table;
+pub(crate) mod bignum_copy_row_from_table_avx2;
 pub mod bignum_ctz;
 pub mod bignum_demont;
 pub mod bignum_demont_p256;
