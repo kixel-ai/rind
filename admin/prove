@@ -3514,8 +3514,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # OAEP's function pointers and buffer writes over the translated operations.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
-# On x86_64, the portable ML-DSA routines a CPU without AVX2 runs are opaque:
-# its theorems take AVX2 as a hypothesis.
+# The x86_64 ML-DSA translation includes the portable polynomial routines
+# except for the forward and inverse NTTs, which remain opaque.
 # ML-KEM's construction is translated, in a family of its own on each
 # assembly target (`mlkem` below), from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
@@ -3880,8 +3880,11 @@ mlkem=(
 # dispatch in `low::<arch>::mldsa`, whose s2n-bignum routines are opaque, and
 # the portable code it reaches: the rejection samplers' fallbacks for the
 # buffers the routines do not take, and on aarch64, which has no routine for
-# them, `reduce` and `nttunpack`. The portable multiply-accumulate, which the
-# dispatch reaches for no parameter set, is opaque.
+# them, `reduce` and `nttunpack`. On x86_64, `low::generic::mldsa_poly`'s
+# routines for CPUs without AVX2 are translated too, and proven in
+# `Rind/X86_64/MlDsaPortable.lean`, except the NTTs, which are opaque. On
+# aarch64 the portable multiply-accumulate, which its dispatch reaches for no
+# parameter set, is opaque.
 mldsa=(
     --include crate::mid::mldsa
     --include crate::high::signature::ml_dsa
@@ -3919,7 +3922,6 @@ mldsa=(
     --start-from crate::mid::mldsa::Polys::polys
     --start-from crate::mid::mldsa::Polys::polys_mut
     --include crate::low::generic::mldsa_poly
-    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
@@ -5059,20 +5061,10 @@ translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
 translating extract_family x86_64 X86_64 MlDsa "${mldsa[@]}" \
     --include crate::low::x86_64::mldsa \
     --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
-    --opaque crate::low::generic::mldsa_poly::mldsa_intt \
-    --opaque crate::low::generic::mldsa_poly::mldsa_nttunpack \
-    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise \
-    --opaque crate::low::generic::mldsa_poly::mldsa_reduce \
-    --opaque crate::low::generic::mldsa_poly::mldsa_caddq \
-    --opaque crate::low::generic::mldsa_poly::mldsa_chknorm \
-    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_32 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_decompose_88 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_32 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_poly_use_hint_88 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_17 \
-    --opaque crate::low::generic::mldsa_poly::mldsa_polyz_unpack_19
+    --opaque crate::low::generic::mldsa_poly::mldsa_intt
 translating extract_family aarch64 Aarch64 MlDsa "${mldsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
+    --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc \
     --opaque crate::low::aarch64::mlkem::MLKEM_REJ_UNIFORM_TABLE
 translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
     --start-from crate::low::x86_64::sha3_keccak8_f1600::shake256 \
