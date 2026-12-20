@@ -2,9 +2,10 @@
 
 //! Poly1305 on `aarch64`.
 //!
-//! The streaming path uses the in-tree, Lean-checked AArch64 assembly from
-//! `verified-garbage` for initialization, blocks, and finalization. The scalar
-//! implementation remains the test reference.
+//! The streaming path uses the in-tree AArch64 assembly from
+//! `verified-garbage` for initialization, blocks, and finalization. The Rust
+//! wrapper is an assumed proof boundary. The scalar implementation remains the
+//! test reference.
 
 use crate::low::aarch64::vg::vg_poly1305_finalize_scratch::vg_poly1305_finalize_scratch;
 #[cfg(test)]
