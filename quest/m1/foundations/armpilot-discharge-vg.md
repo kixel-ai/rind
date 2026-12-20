@@ -8,7 +8,7 @@ Every AArch64 instruction form executed by Rind's VG and `RindIsa` assembly rout
 
 **Conditional lifts in [PR 2170](https://github.com/kixel-ai/rind/pull/2170)**
 
-- Refine 286 of 305 instruction forms, including LD1 single-lane, STR SIMD register-offset and SUBHN.
+- Refined 286 of the 305 instruction forms then in use, including LD1 single-lane, STR SIMD register-offset and SUBHN.
 - Construct matching inputs with arbitrary unused tails and exact x30 agreement. Lift copy and the two-call VPAES block paths.
 - Compose linked VG execution through nested frames, indirect dispatch, alignment and immutable tables. Apply the correctness and leakage results to all 26 VG registrations under explicit image placement assumptions.
 
@@ -49,12 +49,20 @@ Slice 7 exposes the complete `schedule_correct` model witness through
 the schedule-core result ready for composition once its emitted layout is
 certified.
 
+Slice 8 rechecked the 19 remaining `bn_mul_mont` forms after
+[PR 2309](https://github.com/kixel-ai/rind/pull/2309). Together with
+`movZero` and `ldrReg`, all 21 now have Sail refinements. The scoped ArmPilot
+replay checks those proofs. The AArch64 inventory and cosimulation use
+`BnMulMont.pieces` for the blocks and branch tests. The only unmarked rows
+in this inventory are AESD and AESIMC, tracked by the
+[AES-GCM quest](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md).
+
 **Remains**
 
 - Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Key setup, schedule core and CTR/CBC now have checked model x30-preservation theorems, including the zero-count `EmptyPre` path, but still need their per-stream Sail runs and layout certificates. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.
 - The schedule core's model witness is now exposed by `vpaesScheduleCoreRun`; its per-stream Sail run still needs to account for call input streams.
 - Prove placement certificates for each emitted layout, including the one-block wrappers, inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
-- Recheck the 19 remaining `bn_mul_mont` rows on integration of the [Montgomery refinement](https://github.com/kixel-ai/rind/pull/2137). Instruction-form support for all four bignum blocks in `RindRoutines.lean` is discharged, leaving only placement certificates and composition.
+- Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
 ## Related
