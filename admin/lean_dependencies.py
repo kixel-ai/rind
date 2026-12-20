@@ -249,12 +249,13 @@ def read_summary(roots, *, check_inputs=True, path=None):
         not isinstance(reasons, dict)
         or not isinstance(inputs, str)
         or not re.fullmatch(r"[0-9a-f]{64}", inputs)
-        or (check_inputs and inputs != input_digest(roots))
         or summary.get("checksum") != checksum([inputs, reasons])
         or reasons.keys() != roots
         or any(r is not None and (not isinstance(r, str) or not r.strip()) for r in reasons.values())
     ):
-        raise ValueError(f"{path}: stale or invalid Lean evidence, run admin/prove lean")
+        raise ValueError(f"{path}: invalid Lean evidence, run admin/prove lean")
+    if check_inputs and inputs != input_digest(roots):
+        raise ValueError(f"{path}: stale Lean evidence, proof inputs differ from this checkout. Run admin/prove lean")
     return reasons
 
 

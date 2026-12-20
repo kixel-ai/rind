@@ -803,7 +803,13 @@ class Verified(unittest.TestCase):
                             br.refresh_lean(None)
                             self.assertEqual(json.loads(target.read_text()), body)
                         else:
-                            with self.assertRaisesRegex(SystemExit, "stale or invalid|Unaudited"):
+                            message = {
+                                "checksum": "invalid Lean evidence",
+                                "roots": "invalid Lean evidence",
+                                "inputs": "proof inputs differ from this checkout.*admin/prove lean",
+                                "verdict": "Unaudited",
+                            }[problem]
+                            with self.assertRaisesRegex(SystemExit, message):
                                 br.refresh_lean(None)
                             self.assertEqual(target.read_text(), "original")
                 target.write_text("original")
