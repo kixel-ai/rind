@@ -14,7 +14,7 @@ Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeB
 Rind.Exec Fips512 Keccak S2nSha256 S2nSha512
 Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
-Rind.Aarch64 ChaCha20 ChaCha20Neon ChaCha20Poly1305Api ChaCha20Poly1305Core ChaChaQuic ChaChaSealer
+Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar ChaChaQuic ChaChaSealer
 Rind.Aarch64 CipherBytes CipherConstants CtEqual CtEqualBindings CtrBlocks Curve448Fiat Curve448Field
 Rind.Aarch64 Curve448Points Curve448Scalar Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi
 Rind.Aarch64 DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Msm Ed25519Verify Funs

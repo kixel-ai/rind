@@ -10,10 +10,18 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 
 - **x86_64 Poly1305 (`low/x86_64/poly1305.rs`):** evaluate replacing the Rust AVX2 4-way 26-bit `Unbounded` kernel with the existing in-tree `vg_poly1305_blocks_{avx2,ifma}` assembly (with cached key powers and MCDT guards preserved) or a minimal `global_asm!` 4-way AVX2 block kernel; keep the Lean-proven `low::generic::poly1305::Poly1305` scalar fallback for short calls (`< 1024 B`) and no-AVX2 CPUs.
 - **aarch64 Poly1305 (`low/aarch64/poly1305.rs`):** replace the Rust NEON 4-way 26-bit `Unbounded` kernel with a `global_asm!` NEON 4-way block kernel (or VG/aws-lc assembly if within 3% on Apple silicon and Neoverse) proven against `Rind.Spec.poly1305` on the AArch64 Lean ISA layer.
-- **x86_64 and aarch64 standalone ChaCha20 (`low/{x86_64,aarch64}/chacha20.rs`):** replace the AVX2/SSSE3/NEON (`core_x4`) Rust intrinsic loops (used by `cipher::CHACHA20`, QUIC header protection, and `aead::Sealer` keystream generation) with `aws-lc` ChaCha20 assembly (already used on armv7) or minimal `global_asm!` kernels proven against RFC 8439, retiring the `ROTATE_LEFT_8` / `xor` transmutes in `Aarch64/ChaCha20NeonModel.lean`.
 - Prove functional correctness and constant-time leakage for every assembly kernel in Lean, check emitted bytes (`admin/prove bytes`, `admin/apple-bytes`), run `admin/ctgrind`, `admin/ct-sde`, `admin/ct-qemu`, and `admin/ct-vartime`, and confirm no >3% regression on paired `swole` benchmarks (`chacha20`, `chacha20-poly1305`, `sealer`).
-- Delete `proofs/Rind/Poly1305Drivers.lean` and `proofs/Rind/Aarch64/ChaCha20NeonModel.lean` from `proofs/`, `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
-- Progress: only x86_64 ChaCha20 is retired here, with long calls routed through existing VG assembly. x86_64 Poly1305 (`Unbounded`), aarch64 ChaCha20, and aarch64 Poly1305 remain open for follow-up PRs.
+- Delete `proofs/Rind/Poly1305Drivers.lean` from `proofs/`, `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
+
+### Progress
+
+- Both standalone ChaCha20 implementations now use existing assembly for long requests. [The x86_64 slice](https://github.com/kixel-ai/rind/pull/2242) retained HACL* for short inputs. AArch64 retains cifra's scalar loop below 192 bytes with SVE2 or 256 bytes with NEON alone and drops the NEON transmute model.
+
+### Remains
+
+- Replace both Poly1305 `Unbounded` intrinsic kernels, prove and benchmark them as above, and retire `Poly1305Drivers.lean`.
+
+Decided 2026-12-20 (afk, `/quest-afk`): [as advised for the x86_64 slice](https://github.com/kixel-ai/rind/pull/2242), dispatch per call over the existing scalar state. Do not latch the backend on the first large call.
 
 ## Closes
 

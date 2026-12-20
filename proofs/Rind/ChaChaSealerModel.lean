@@ -136,17 +136,13 @@ fn padding(len: u64) -> &'static [u8] {
     }
 
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
-        // On Neoverse N2, VG's SVE2 code lost by up to 2.3x below 192
-        // bytes and 1.22x at 256..=383. Keep 416..=447 in the second
-        // range: at most 2% slower on N2 and 28–29% faster on V3.
-        // Without SVE2, keep the ranges where VG won on both Apple M5
-        // Pro and N2. It lost by up to 7% between them on N2.
+        // Below three blocks on SVE2 or four on NEON, the scalar loop
+        // avoids setting up VG's 768-byte streaming state.
         match (self.sve2, buffer.len()) {
-            (Some(_), 192..=255 | 384..)
-            | (None, 512..=543 | 640..=655 | 704..=815 | 896..=927 | 960..) => {
+            (Some(_), 192..) | (None, 256..) => {
                 cipher_vg(self.sve2, &self.key, &self.counter_nonce, buffer)
             }
-            _ => cipher_neon(&self.key, &self.counter_nonce, buffer),
+            _ => cipher_scalar(&self.key, &self.counter_nonce, buffer),
         }
         self.counter_nonce[0] =
             self.counter_nonce[0].wrapping_add(buffer.len().div_ceil(64) as u32);

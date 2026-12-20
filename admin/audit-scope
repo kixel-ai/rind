@@ -61,7 +61,7 @@ LEAN_MODEL = re.compile(
     r"|^proofs/verified-garbage/ArmPilot/(Generated/.*|EL0|Forward|Relation|Scope|Trace|Frame|Branch|Layout|Link|Symbol|Tables)\.lean$"
     # Closed linkage fixes the programs and layouts the two ABI rules may trust.
     r"|^proofs/Rind/(?:.*/)?(Abi|AssemblyAxiom|CompareBridge|Leakage|MemoryBytes|.*Binding|.*Layout|.*Linked)\.lean$"
-    # The NEON models by exact name, so a proof such as `ChaCha20Neon.lean` stays out.
+    # The remaining NEON models are selected by exact name.
     r"|/(Neon|NeonVectors)\.lean$"
     # The `ReuseCache` hand model, by exact name.
     r"|^proofs/Rind/ReuseCache\.lean$"

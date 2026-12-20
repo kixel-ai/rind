@@ -4266,13 +4266,6 @@ fn layout_random(run: &mut Run) {
 }
 
 fn layout_case(run: &mut Run, from: crate::From, block: [u8; 16], mask: [u8; 16]) {
-    let rotated = mask
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|&word| u32::from_le_bytes(word).rotate_left(8).to_le_bytes())
-        .collect::<Vec<_>>();
-    let xor = u128::from_le_bytes(block) ^ u128::from_le_bytes(mask);
     let block = hex(&block);
     let mask = hex(&mask);
     run.check(
@@ -4280,12 +4273,6 @@ fn layout_case(run: &mut Run, from: crate::From, block: [u8; 16], mask: [u8; 16]
         "layout",
         &["aes-layout", &block, &mask],
         &format!("{block} {mask} {mask}"),
-    );
-    run.check(
-        from,
-        "layout",
-        &["chacha-layout", &block, &mask],
-        &format!("{} {}", hex(&rotated), hex(&xor.to_le_bytes())),
     );
 }
 

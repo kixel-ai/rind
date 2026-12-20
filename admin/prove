@@ -3324,8 +3324,6 @@ slhdsa_glue_aarch64_items() {
         'const SERIAL:' 'fn finish(' 'pub(crate) fn sha256_finish_x8('
 }
 check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
-check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
-    'const fn u32_slice_to_uint32x4_t('
 aarch64_neon_items() {
     items rind/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
     items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' rind/src/low/aarch64/vpaes_armv8.rs) \
@@ -5397,10 +5395,7 @@ translating extract_family aarch64 Aarch64 ChaCha20 "${chacha20[@]}" \
     --opaque 'crate::low::aarch64::chacha20::_::uninit' \
     --opaque 'crate::low::aarch64::chacha20::_::init' \
     --opaque 'crate::low::aarch64::chacha20::_::apply_neon' \
-    --opaque 'crate::low::aarch64::chacha20::_::apply_sve2' \
-    --opaque crate::low::aarch64::chacha20::ROTATE_LEFT_8 \
-    --opaque crate::low::aarch64::chacha20::u32_slice_to_uint32x4_t \
-    --opaque crate::low::aarch64::chacha20::core_x4::xor
+    --opaque 'crate::low::aarch64::chacha20::_::apply_sve2'
 translating extract_family aarch64 Aarch64 Symmetric "${symmetric[@]}"
 
 translating extract_family x86_64 X86_64 Curve25519 "${curve25519[@]}" "${x86_64_checking[@]}" \

@@ -200,7 +200,7 @@ The [x86_64 leakage observer](Foundations/Isa/Observer.lean) is unaudited. Secre
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20Poly1305Binding`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Binding`, `SlhDsaGlue`, `VgAesGcm`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`
 - `Aarch64/Aes`: `FunsExternal`, `TypesExternal`
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
@@ -1289,7 +1289,7 @@ lists.
 `Rind/Aarch64/VgChaCha20.lean` does the same for aarch64's,
 `Stream.init_scrubbed` and `Stream.apply_verified` at its NEON and
 SVE2 variants, about the wrappers in `low::aarch64::chacha20`, with rind's
-own proof of its NEON code, `Rind/Aarch64/ChaCha20Neon.lean`. Both take what
+proof of cifra's scalar loop, `Rind/Aarch64/ChaCha20Scalar.lean`. Both take what
 they share about the key's and counter and nonce's words from
 `Rind/VgChaCha20Glue.lean`.
 
@@ -5432,8 +5432,8 @@ no axiom states). A CPU where either VG feature check returns a token needs no
 such premise.
 
 ChaCha20 on aarch64, at every length, from `cipher::ChaCha20` down to
-pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
-`Rind/Aarch64/ChaCha20Neon.lean`, closed in `Rind/Aarch64/ChaCha20Audit.lean`:
+pyca/verified-garbage's NEON and SVE2 routines and cifra's scalar loop,
+closed in `Rind/Aarch64/ChaCha20Audit.lean`:
 
 - `chacha20_apply_keystream`, on any CPU: a buffer that needs more blocks
   than remain before the 32-bit block counter wraps is refused with
@@ -5443,21 +5443,11 @@ pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
 `Rind/Aarch64/VgChaCha20.lean`, which carry VG's checked executions (`StreamRuns`)
-through `aapcs64_call`, and composes
-them as `cipher` does: VG runs the whole request from 192 to 255 bytes and
-from 384 where the SVE2 check finds SVE2, and otherwise
-from 512 to 543, from 640 to 655, from 704 to 815, from 896 to 927, and from
-960, so no tail resumes on rind's code. Every other request runs rind's NEON code,
-whose contract `VgChaCha20.lean` states as `Neon` and `ChaCha20Neon.lean`
-proves, `contract`, over `Rind/Aarch64/Neon.lean`'s models of the intrinsics
-it calls, which `admin/neon-vectors.rs` tests against the CPU: its
-four-block kernel, `core_x4`, holds four blocks' states in sixteen vectors,
-one word each, block `i`'s in lane `i`, so each double round is RFC 8439's
-inner block on all four at once, and its transpose and stores XOR each
-block's keystream into its 64 bytes; `cipher_neon` runs it over each
-256-byte group, then cifra's one-block `core`, whose loop on sixteen words in
-general-purpose registers is the double round and whose stores write the
-block's keystream, over the tail.
+through `aapcs64_call`. VG runs the whole request from 192 bytes with SVE2
+or 256 bytes with NEON alone. For shorter requests,
+`Rind/Aarch64/ChaCha20Scalar.lean` proves through Aeneas that cifra's
+one-block `core` computes the RFC 8439 keystream and `cipher_scalar` XORs
+it into the buffer, including the final partial block.
 `chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
 call, constructing the VG state succeeds, and the SVE2 check returns.
 
@@ -6121,10 +6111,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/PointSelect.lean` and `Rind/X86_64/RsaGather.lean`, whose
   contracts bind the Rust wrappers to the AVX2 scan or s2n-bignum
   fallback and preserve the fixed table heights and slice lengths;
-  `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's AES, point
-  select, and ChaCha20 call, `Rind/Aarch64/ChaCha20NeonModel.lean`, of the
-  transmutes its NEON ChaCha20 builds and stores vectors with, which Aeneas
-  cannot translate, `Rind/Aarch64/NeonVectors.lean`, the vectors
+  `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind calls,
+  `Rind/Aarch64/NeonVectors.lean`, the vectors
   `admin/neon-vectors.rs` tests them with, `Rind/Aarch64/PointSelectModel.lean`,
   a hand model of its NEON point select, and `Rind/Aarch64/PointSelect.lean`,
   its proof; `Rind/Lanes.lean`, both targets' vector lanes and bytes, and
@@ -6951,7 +6939,7 @@ with a Rust polynomial product. It covers every immediate byte on distinct
 lanes, zero and random inputs. `admin/spec-fuzz` drives the same comparison
 through the binary server.
 
-The `layout` and `shuffle` sections test the AES and ChaCha20 register
+The `layout` and `shuffle` sections test the AES register
 layouts and byte selectors. The `gcm-stream` section compares two updates
 and the final tag with rind's `Sealer`, including a split inside a block
 and input spanning the 192-block loop. It runs the stream model with the

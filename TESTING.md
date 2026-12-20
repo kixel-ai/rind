@@ -416,10 +416,10 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_symmetric::cipher::chacha20_every_length`
 - **Independent oracle** RustCrypto's `chacha20`
 - **Constant time** ctgrind: the key `mid::chacha20::new`, `low::x86_64::chacha20::paths_match`,
-  `low::aarch64::chacha20::paths_match`, `low::arm::chacha_armv4::neon_matches_nohw`; Lean: the
+  `low::aarch64::chacha20::test::paths_match`, `low::arm::chacha_armv4::neon_matches_nohw`; Lean: the
   Linux x86_64 SSSE3 routine's [branch and address
   trace](proofs/Rind/X86_64/ChaCha20Ssse3.lean); SDE: `low::x86_64::chacha20::ct_sde_chacha20`;
-  qemu: `low::aarch64::chacha20::ct_qemu_chacha20`; BINSEC: `test::binsec::ct_binsec_chacha20`;
+  qemu: `low::aarch64::chacha20::test::ct_qemu_chacha20`; BINSEC: `test::binsec::ct_binsec_chacha20`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
 - **Zeroing** `zeroing::cipher`
 

@@ -101,7 +101,6 @@ public import Rind.Aarch64.HkdfAead
 public import Rind.Aarch64.HpkeConstructors
 public import Rind.Aarch64.ChaCha20Poly1305
 public import Rind.Aarch64.VgChaCha20Poly1305
-public import Rind.Aarch64.ChaCha20Neon
 public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
 public import Rind.Aarch64.VgMlKem768Ct
@@ -207,11 +206,7 @@ translate a parameter set's `Params` impl, what the impl is (`IsSet`,
 ChaCha20's `apply_keystream` rests on the registered executions of
 pyca/verified-garbage's routines, which `Rind.Aarch64.ChaCha20Audit` applies
 through `aapcs64_call` to the wrappers in `Rind.Aarch64.VgChaCha20`.
-`Rind.Aarch64.ChaCha20Neon` proves rind's NEON code's contract, `Neon`, over
-`Rind.Aarch64.Neon`'s models of the NEON intrinsics, which
-`admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
-transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which the spec server runs
-against Rust word rotations and bytewise XOR.
+`Rind.Aarch64.ChaCha20Scalar` proves cifra's short-input loop through Aeneas.
 Four-way SHA-256 has a separate interleaved assembly loop. Its checked
 wrapper uses the same round and schedule lemmas as the aws-lc hardware
 routine, with a separate execution and trace proof.
