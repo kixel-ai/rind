@@ -157,10 +157,15 @@ protocols with their own integrity protection need. ring has none.
 | `AsDer<Pkcs8V1Der>::as_der()` | `to_pkcs8()`, which X25519 keys also have |
 | `PublicKey::as_der()` | `PublicKey::to_spki()`, with an uncompressed point |
 | `AsDer<EcPrivateKeyRfc5915Der>::as_der()`, `PublicKey::as_be_bytes()` | none; an ECDSA key pair's `to_sec1()` |
-| `algorithm()` on each type | none |
+| `algorithm()` on each type | `PrivateKey::algorithm()` and `PublicKey::algorithm()` |
 
-`agree` refuses a compressed, hybrid, or DER-encoded peer key, which
-aws-lc-rs takes; `PublicKey::new` and `from_spki` parse them first.
+To migrate from rind 0.6, replace `key.agree(peer_bytes)?` with
+`let peer = PublicKey::new(key.algorithm(), peer_bytes)?;` followed by
+`key.agree(&peer)?`. For SPKI DER, use `PublicKey::from_spki` instead.
+You can drop the input bytes and reuse the parsed peer with any private
+key for the same algorithm. If you already have a `&PublicKey` from
+`public_key()`, pass it directly to `agree`.
+
 `from_spki` is stricter than aws-lc-rs's `SubjectPublicKeyInfo`: it refuses
 bytes after it and curve parameters written out, and takes WebCrypto's
 `id-ecDH`, which aws-lc-rs refuses.
