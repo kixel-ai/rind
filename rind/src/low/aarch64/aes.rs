@@ -124,15 +124,15 @@ impl AesDecKey {
         match self {
             // SAFETY: only a `HaveCryptoExt` token builds the round keys.
             Self::Hw(HwDecKey::Aes128(round_keys)) => unsafe {
-                hw_decrypt_block(&round_keys.0, inout)
+                asm_call!(unsafe extern "C" aes128_block_dec_asm(inout, &round_keys.0))
             },
             // SAFETY: as above.
             Self::Hw(HwDecKey::Aes192(round_keys)) => unsafe {
-                hw_decrypt_block(&round_keys.0, inout)
+                asm_call!(unsafe extern "C" aes192_block_dec_asm(inout, &round_keys.0))
             },
             // SAFETY: as above.
             Self::Hw(HwDecKey::Aes256(round_keys)) => unsafe {
-                hw_decrypt_block(&round_keys.0, inout)
+                asm_call!(unsafe extern "C" aes256_block_dec_asm(inout, &round_keys.0))
             },
             Self::Vpaes(key) => key.decrypt_block(inout),
         }
@@ -178,8 +178,10 @@ impl AesKey128 {
 
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+        let mut out = [0; 16];
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { aes128_block(&self.round_keys, block) }
+        unsafe { asm_call!(unsafe extern "C" aes128_block_asm(block, &self.round_keys, &mut out)) };
+        out
     }
 
     pub(crate) fn round_keys(&self) -> &[RoundKey; 11] {
@@ -209,8 +211,10 @@ impl AesKey192 {
 
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+        let mut out = [0; 16];
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { aes_block(&self.round_keys, block) }
+        unsafe { asm_call!(unsafe extern "C" aes192_block_asm(block, &self.round_keys, &mut out)) };
+        out
     }
 
     pub(crate) fn round_keys(&self) -> &[RoundKey; 13] {
@@ -241,8 +245,10 @@ impl AesKey256 {
 
     #[must_use]
     pub(crate) fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
+        let mut out = [0; 16];
         // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { aes256_block(&self.round_keys, block) }
+        unsafe { asm_call!(unsafe extern "C" aes256_block_asm(block, &self.round_keys, &mut out)) };
+        out
     }
 
     pub(crate) fn round_keys(&self) -> &[RoundKey; 15] {
@@ -254,6 +260,48 @@ impl AesKey256 {
         unsafe { invert_round_keys(&self.round_keys) }
     }
 }
+
+// Load each key independently and keep the round and its MixColumns adjacent
+// so cores that fuse the pair can issue it as one operation. The equivalent
+// inverse schedule uses the same order, including the final XOR (FIPS 197).
+macro_rules! aes_block_kernel {
+    ($name:ident, $keys:literal, encrypt) => {
+        aes_block_kernel!($name, $keys, "aese", "aesmc", "x2", &[u8; 16], out);
+    };
+    ($name:ident, $keys:literal, decrypt) => {
+        aes_block_kernel!($name, $keys, "aesd", "aesimc", "x0", &mut [u8; 16]);
+    };
+    ($name:ident, $keys:literal, $round:literal, $mix:literal, $dest:literal, $ty:ty $(, $out:ident)?) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(block: $ty, round_keys: &[RoundKey; $keys] $(, $out: &mut [u8; 16])?) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                "ldr q0, [x0]",
+                ".set .Laes_key_offset, 0",
+                ".rept {middle}",
+                "ldr q1, [x1, #.Laes_key_offset]",
+                concat!($round, " v0.16b, v1.16b"),
+                concat!($mix, " v0.16b, v0.16b"),
+                ".set .Laes_key_offset, .Laes_key_offset + 16",
+                ".endr",
+                "ldr q1, [x1, #.Laes_key_offset]",
+                concat!($round, " v0.16b, v1.16b"),
+                "ldr q1, [x1, #.Laes_key_offset + 16]",
+                "eor v0.16b, v0.16b, v1.16b",
+                concat!("str q0, [", $dest, "]"),
+                "ret",
+                middle = const $keys - 2,
+            );
+        }
+    };
+}
+
+aes_block_kernel!(aes128_block_asm, 11, encrypt);
+aes_block_kernel!(aes192_block_asm, 13, encrypt);
+aes_block_kernel!(aes256_block_asm, 15, encrypt);
+aes_block_kernel!(aes128_block_dec_asm, 11, decrypt);
+aes_block_kernel!(aes192_block_dec_asm, 13, decrypt);
+aes_block_kernel!(aes256_block_dec_asm, 15, decrypt);
 
 fn zero() -> uint8x16_t {
     // SAFETY: this crate requires the `neon` cpu feature
@@ -427,52 +475,6 @@ fn invert_round_keys<const N: usize>(round_keys: &[RoundKey; N]) -> [RoundKey; N
     out
 }
 
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so N - 1 indexes the last"
-)]
-#[target_feature(enable = "aes")]
-fn hw_decrypt_block<const N: usize>(round_keys: &[RoundKey; N], block_inout: &mut [u8; 16]) {
-    let mut block = load(block_inout);
-    block = vaesdq_u8(block, load(&round_keys[0]));
-    for round_key in &round_keys[1..N - 1] {
-        block = vaesdq_u8(vaesimcq_u8(block), load(round_key));
-    }
-    block = veorq_u8(block, load(&round_keys[N - 1]));
-    *block_inout = store(block);
-}
-
-#[target_feature(enable = "aes")]
-fn aes128_block(round_keys: &[RoundKey; 11], block: &[u8; 16]) -> [u8; 16] {
-    store(_aes128_block(round_keys, load(block)))
-}
-
-#[target_feature(enable = "aes")]
-#[inline]
-pub(crate) fn _aes128_block(round_keys: &[RoundKey; 11], block: uint8x16_t) -> uint8x16_t {
-    let block = vaeseq_u8(block, load(&round_keys[0]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[1]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[2]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[3]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[4]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[5]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[6]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[7]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[8]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[9]));
-    veorq_u8(block, load(&round_keys[10]))
-}
-
 macro_rules! round_8 {
     ($b0:ident, $b1:ident, $b2:ident, $b3:ident, $b4:ident, $b5:ident, $b6:ident, $b7:ident, $rk:expr) => {
         let rk = load(&$rk);
@@ -545,63 +547,6 @@ pub(crate) fn _aes128_8_blocks(
         veorq_u8(b6, load(&round_keys[10])),
         veorq_u8(b7, load(&round_keys[10])),
     )
-}
-
-/// One block under any key size, by its number of round keys.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "N is 11, 13 or 15 round keys, so N - 2 and N - 1 index the last two"
-)]
-#[target_feature(enable = "aes")]
-fn aes_block<const N: usize>(round_keys: &[RoundKey; N], block: &[u8; 16]) -> [u8; 16] {
-    let mut b = load(block);
-    for rk in &round_keys[..N - 2] {
-        b = vaesmcq_u8(vaeseq_u8(b, load(rk)));
-    }
-    b = veorq_u8(
-        vaeseq_u8(b, load(&round_keys[N - 2])),
-        load(&round_keys[N - 1]),
-    );
-    store(b)
-}
-
-#[target_feature(enable = "aes")]
-fn aes256_block(round_keys: &[RoundKey; 15], block: &[u8; 16]) -> [u8; 16] {
-    store(_aes256_block(round_keys, load(block)))
-}
-
-#[target_feature(enable = "aes")]
-#[inline]
-pub(crate) fn _aes256_block(round_keys: &[RoundKey; 15], block: uint8x16_t) -> uint8x16_t {
-    let block = vaeseq_u8(block, load(&round_keys[0]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[1]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[2]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[3]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[4]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[5]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[6]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[7]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[8]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[9]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[10]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[11]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[12]));
-    let block = vaesmcq_u8(block);
-    let block = vaeseq_u8(block, load(&round_keys[13]));
-    veorq_u8(block, load(&round_keys[14]))
 }
 
 #[target_feature(enable = "aes")]

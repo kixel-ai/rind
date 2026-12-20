@@ -1,4 +1,5 @@
 module
+public import RindIsa.AArch64.AesBlock
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.BignumCmpLt
 public import RindIsa.AArch64.BignumDemont
@@ -66,6 +67,12 @@ structure Proven where
 
 def proven : List Proven :=
   [{ path := "rind::low::aarch64::cpu::zero_bytes", prog := Zero.prog, statics := [] },
+   { path := "rind::low::aarch64::aes::aes128_block_asm", prog := AesBlock.prog false 10, statics := [] },
+   { path := "rind::low::aarch64::aes::aes128_block_dec_asm", prog := AesBlock.prog true 10, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_block_asm", prog := AesBlock.prog false 12, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_block_dec_asm", prog := AesBlock.prog true 12, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_block_asm", prog := AesBlock.prog false 14, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_block_dec_asm", prog := AesBlock.prog true 14, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d4_aarch64_asm",
      prog := MlKemCompress.d4, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d5_aarch64_asm",

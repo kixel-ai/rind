@@ -106,7 +106,7 @@ fn aese_chained(y: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
 
 /// Decrypts eight blocks at a time, which are independent, so the AES
 /// units pipeline them; the rest go one at a time. The round keys are the
-/// equivalent inverse cipher's, as `hw_decrypt_block` takes them, and the
+/// equivalent inverse cipher's, as `AesDecKey::decrypt_block` takes them, and the
 /// last joins the chaining block off the critical path.
 #[allow(
     clippy::needless_range_loop,

@@ -11,9 +11,9 @@ import all ArmPilot.Scope
 /-!
 # Proven AArch64 routines in Sail
 
-Every call-free function in rind's AArch64 registry (`Rind.AArch64.proven`),
-and every inline block (`provenBlocks`), uses only instructions
-refined against Sail. A placement certificate (`Layout`) for its image then
+Every inline block and every call-free function in rind's AArch64 registry
+except the three single-block decryptors use only instructions refined
+against Sail. The decryptors await the AESD and AESIMC refinements. A placement certificate (`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
@@ -29,11 +29,19 @@ Still open: the VPAES functions that call helpers need per-stream runs.
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- Every call-free registered function uses only supported words. -/
-theorem proven_supported : proven.all (fun x => !callFree x.prog || supportedCode x.prog) := by
+/-- AESD and AESIMC still need Sail word refinements. -/
+def pendingInverse : List String :=
+  ["rind::low::aarch64::aes::aes128_block_dec_asm",
+   "rind::low::aarch64::aes::aes192_block_dec_asm",
+   "rind::low::aarch64::aes::aes256_block_dec_asm"]
+
+/-- Pin the exact gap so either new unsupported code or a newly covered
+decryptor requires updating the lift. -/
+theorem proven_supported :
+    (proven.filter fun x => callFree x.prog && !supportedCode x.prog).map (·.path) = pendingInverse := by
   decide +kernel
 
-/-- The functions still outside the lift are exactly VPAES's callers. -/
+/-- Only VPAES's callers use calls. -/
 example : (proven.filter (!callFree ·.prog)).map (·.path) =
     ["rind::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key",
      "rind::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key",
@@ -57,11 +65,14 @@ variable {im : Image} {p r : Addr}
 abbrev Ret (im : Image) (r : Addr) : Prop := im.fetch r = some (.ofNat 32 AArch64.retWord)
 
 theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
-    (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
+    (ready : x.path ∉ pendingInverse) (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
     (ret : Ret im r) :
     Returned im x.prog p Pre := by
-  have ok := List.all_eq_true.mp proven_supported x hx
-  simp only [flat, Bool.not_true, Bool.false_or] at ok
+  have ok : supportedCode x.prog := by
+    by_contra h
+    apply ready
+    rw [← proven_supported]
+    exact List.mem_map.mpr ⟨x, List.mem_filter.mpr ⟨hx, by simp [flat, h]⟩, rfl⟩
   exact (layout.lifted ok flat).returned preserve ret
 
 theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)

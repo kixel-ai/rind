@@ -1,6 +1,7 @@
 module
 import Rind.SpecBoundary
 import all Rind.Aarch64.Abi
+import all Rind.Aarch64.AesBlock
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
 import all Rind.Aarch64.BignumCmpLtCt
@@ -26,6 +27,8 @@ import all Rind.Aarch64.VpaesBinding
 
 -- Standalone assembly contracts pinned outside the Rust witness inventories.
 #check_spec_boundary rind.aarch64.aapcs64_call
+#check_spec_boundary rind.aarch64.aesBlock.correct
+#check_spec_boundary rind.aarch64.aesBlock.constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct

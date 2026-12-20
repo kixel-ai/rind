@@ -1186,7 +1186,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The [21 unmarked `bn_mul_mont` forms](https://github.com/kixel-ai/rind/issues/2107)
+The [19 unmarked `bn_mul_mont` forms](https://github.com/kixel-ai/rind/issues/2107)
 include `movZero`, which the release Rust programs also use.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
@@ -1818,11 +1818,12 @@ A call-free program reads no environment inputs, so
 and any model constant-time theorem, to Sail through an optional final RET,
 with the x30-preservation precondition carried through the boundary.
 [RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
-call-free registered function and every registered block by passing a checked model
-x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
+registered block and every call-free registered function except the three
+single-block AES decryptors, which still need AESD and AESIMC refinements.
+It takes a checked model x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
-also instantiates the preconditioned `Returned` lift. It decides that only VPAES's
-calling functions remain outside the lift. The VPAES model also pins
+also instantiates the preconditioned `Returned` lift. It checks the exact lists of unsupported call-free
+functions and VPAES callers. The VPAES model also pins
 x30-preservation for the zero-count CTR/CBC `EmptyPre` path. Sail layout
 certificates and per-stream `Returned` lifts for the VPAES calling functions
 remain open.
@@ -1954,14 +1955,15 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The generated AArch64 inventory currently has 309 instruction-form rows.
-290 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
+The AArch64 inventory has 311 instruction-form rows. Of these, 290 are
+marked `sail`. The 21 unmarked rows cover 19 `bn_mul_mont` forms and the
+single-block decryptors’ AESD and AESIMC instructions. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
 also have checked model x30-preservation under their model preconditions,
 including the zero-count `EmptyPre` path. Emitted-layout certificates,
 per-stream Sail runs for those callers, and the schedule-core Sail lift are
-still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
+still open.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
@@ -4751,6 +4753,15 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
   On AArch64 without crypto, VPAES uses its own encoding of the reversed
   decryption schedule, as `Rind/Aarch64/VpaesSetKey.lean` proves.
 - `aes_decrypt` proves that each backend computes `EqInvCipher`.
+
+On AArch64 with the crypto extension, `Rind/Aarch64/AesBlock.lean`
+proves the six single-block programs store the round fold used by
+`AesKey.lean` and that their address and branch traces depend only on
+the pointers. The Aeneas bindings quote the assembly macro and trust
+the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
+against the release ELF objects and `admin/prove bytes` compares the Apple
+build. The proofs use the unaudited RindIsa model. ArmPilot refinement
+of the whole programs, including AESD and AESIMC, remains open.
 
 On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
 `Rind/X86_64/VpaesSetup.lean` proves the three key expansions in both

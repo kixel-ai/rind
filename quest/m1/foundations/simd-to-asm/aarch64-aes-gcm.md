@@ -16,7 +16,13 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 
 The first ABI slice stores AES-128/192/256 encryption and decryption schedules as aligned byte arrays and PMULL tables as aligned pairs of 64-bit words. CBC, CTR, short AES-GCM, stitched AES-GCM and the VG AES-192 context consume the arrays. The intrinsic kernels still use vectors internally.
 
-The remaining work covers assembly kernels and their ArmPilot/Sail proofs, removal of `AesGcmModel.lean`, proof-byte registration, ctgrind and QEMU checks, and paired benchmarks of the replacement kernels on Apple silicon and Neoverse.
+The second slice replaces single-block crypto-extension encryption and decryption for all three key sizes. It uses one `naked_asm!` macro in place of separate `global_asm!` sources so both platforms share typed signatures and the ABI harness. `admin/prove lean RindIsa.Rust` checks all six programs against the release ELF objects and `admin/prove bytes` checks the Apple build. `Rind.Aarch64.AesBlock` proves their stores and leakage traces on RindIsa. The ISA remains unaudited.
+
+Remaining work
+
+- Ground the six single-block proofs in ArmPilot/Sail, including AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land. Replace the key schedule, CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
+- Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
+- Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. The single-block slice has Neoverse measurements for QUIC header protection and AES key wrap and unwrap. Apple measurements remain open.
 
 ## Related
 

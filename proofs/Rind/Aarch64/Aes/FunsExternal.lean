@@ -2,11 +2,82 @@ module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
 public import Rind.Aarch64.AesGcmModel
+public import Rind.Aarch64.AesBlock
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-namespace rind.aarch64.aes
+namespace rind.aarch64
+
+/-! The single-block calls return the value `aesBlock.correct` proves is
+stored at x2 for encryption and x0 for decryption. Quote the macro and
+its invocations to guard the argument order and key counts.
+
+```rust
+macro_rules! aes_block_kernel {
+    ($name:ident, $keys:literal, encrypt) => {
+        aes_block_kernel!($name, $keys, "aese", "aesmc", "x2", &[u8; 16], out);
+    };
+    ($name:ident, $keys:literal, decrypt) => {
+        aes_block_kernel!($name, $keys, "aesd", "aesimc", "x0", &mut [u8; 16]);
+    };
+    ($name:ident, $keys:literal, $round:literal, $mix:literal, $dest:literal, $ty:ty $(, $out:ident)?) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(block: $ty, round_keys: &[RoundKey; $keys] $(, $out: &mut [u8; 16])?) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                "ldr q0, [x0]",
+                ".set .Laes_key_offset, 0",
+                ".rept {middle}",
+                "ldr q1, [x1, #.Laes_key_offset]",
+                concat!($round, " v0.16b, v1.16b"),
+                concat!($mix, " v0.16b, v0.16b"),
+                ".set .Laes_key_offset, .Laes_key_offset + 16",
+                ".endr",
+                "ldr q1, [x1, #.Laes_key_offset]",
+                concat!($round, " v0.16b, v1.16b"),
+                "ldr q1, [x1, #.Laes_key_offset + 16]",
+                "eor v0.16b, v0.16b, v1.16b",
+                concat!("str q0, [", $dest, "]"),
+                "ret",
+                middle = const $keys - 2,
+            );
+        }
+    };
+}
+
+aes_block_kernel!(aes128_block_asm, 11, encrypt);
+
+aes_block_kernel!(aes192_block_asm, 13, encrypt);
+
+aes_block_kernel!(aes256_block_asm, 15, encrypt);
+
+aes_block_kernel!(aes128_block_dec_asm, 11, decrypt);
+
+aes_block_kernel!(aes192_block_dec_asm, 13, decrypt);
+
+aes_block_kernel!(aes256_block_dec_asm, 15, decrypt);
+
+```
+-/
+open rind.simd in
+def encBlock {N : Usize} (b : Std.Array U8 16#usize) (keys : Std.Array (Std.Array U8 16#usize) N)
+    (_out : Std.Array U8 16#usize) : Result (Std.Array U8 16#usize) :=
+  ok (storeBytes (aesBlock.result false (N.val - 1) (loadBytes b.val) (keys.val.map (fun k => loadBytes k.val))))
+
+open rind.simd in
+def decBlock {N : Usize} (b : Std.Array U8 16#usize) (keys : Std.Array (Std.Array U8 16#usize) N) :
+    Result (Std.Array U8 16#usize) :=
+  ok (storeBytes (aesBlock.result true (N.val - 1) (loadBytes b.val) (keys.val.map (fun k => loadBytes k.val))))
+
+namespace aes
+def low.aarch64.aes.aes128_block_asm := encBlock (N := 11#usize)
+def low.aarch64.aes.aes192_block_asm := encBlock (N := 13#usize)
+def low.aarch64.aes.aes256_block_asm := encBlock (N := 15#usize)
+def low.aarch64.aes.aes128_block_dec_asm := decBlock (N := 11#usize)
+def low.aarch64.aes.aes192_block_dec_asm := decBlock (N := 13#usize)
+def low.aarch64.aes.aes256_block_dec_asm := decBlock (N := 15#usize)
+
 
 /-! AES-CBC's chained `AESE`, in inline assembly so that its destination is
 the chaining register: modelled by hand as `vaeseq_u8` of its operands, the
@@ -69,4 +140,5 @@ opaque low.aarch64.aes_gcm_vg.VgKey.open
   : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
     Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
 
-end rind.aarch64.aes
+end aes
+end rind.aarch64

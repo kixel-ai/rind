@@ -3266,7 +3266,13 @@ check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
 check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
     '    fn new(key: &AesKey192' 'fn words_of(' \
     '    pub(crate) fn get(' '    fn init(' 'const ROUNDS:' '    pub(crate) fn seal(' '    pub(crate) fn open('
-check_quote Aarch64/Aes/FunsExternal items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
+aarch64_aes_calls() {
+    items rind/src/low/aarch64/aes.rs 'macro_rules! aes_block_kernel {' \
+        'aes_block_kernel!(aes128_block_asm,' 'aes_block_kernel!(aes192_block_asm,' 'aes_block_kernel!(aes256_block_asm,' \
+        'aes_block_kernel!(aes128_block_dec_asm,' 'aes_block_kernel!(aes192_block_dec_asm,' 'aes_block_kernel!(aes256_block_dec_asm,'
+    items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
+}
+check_quote Aarch64/Aes/FunsExternal aarch64_aes_calls
 check_quote Aarch64/Kdf/VgExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
 check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
 funs_external_items() {
@@ -5275,6 +5281,12 @@ translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" \
 translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}"
 translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::aes \
+    --opaque crate::low::aarch64::aes::aes128_block_asm \
+    --opaque crate::low::aarch64::aes::aes128_block_dec_asm \
+    --opaque crate::low::aarch64::aes::aes192_block_asm \
+    --opaque crate::low::aarch64::aes::aes192_block_dec_asm \
+    --opaque crate::low::aarch64::aes::aes256_block_asm \
+    --opaque crate::low::aarch64::aes::aes256_block_dec_asm \
     --start-from crate::low::aarch64::aes::AesDecKey::new \
     --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
     --include crate::low::aarch64::aes_ctr \
