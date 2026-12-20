@@ -118,7 +118,7 @@ module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
 module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind-low/src/low/(aarch64|generic/fiat|x86_64)/)' \
     tools='python3 git flock' check fix
-module versions '^(rind-[^/]+/Cargo\.toml$|rind(-low)?/build\.rs$|sh/(adapter-versions|build-rs-copies)\.sh$)' tools='cargo cmp diff jq' check
+module versions '^(rind(-[^/]+)?/Cargo\.toml$|rind(-low)?/build\.rs$|sh/(adapter-versions|build-rs-copies)\.sh$)' tools='cargo cmp diff jq' check
 module license '^(rind(-low)?/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
 module testing '^(TESTING\.md$|admin/testing$|rind(-low)?/src/|rind-tests/|fuzz/)' tools='python3' check

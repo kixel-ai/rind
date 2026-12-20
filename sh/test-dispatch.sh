@@ -49,6 +49,29 @@ unset CHECK_QUEUE CHECK_MODULES
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
+# Cargo accepts a compatible range on a path dependency. A published rind
+# must still require exactly its own version of rind-low.
+mkdir -p "$fixture"/{rind,rind-low}/src
+cp sh/build-rs-copies.sh "$fixture/sh/"
+touch "$fixture"/{rind,rind-low}/{build.rs,src/lib.rs}
+echo 'workspace.members = ["rind", "rind-low"]' >"$fixture/Cargo.toml"
+printf 'package.name = "rind-low"\npackage.version = "1.0.0"\n' >"$fixture/rind-low/Cargo.toml"
+for req in '=1.0.0' '^1.0.0' '=1.0.1'; do
+    cat >"$fixture/rind/Cargo.toml" <<EOF
+package.name = "rind"
+package.version = "1.0.0"
+dependencies.rind-low = { path = "../rind-low", version = "$req" }
+dev-dependencies.rind-low = { path = "../rind-low" }
+EOF
+    if [[ $req == '=1.0.0' ]]; then
+        "$fixture/sh/build-rs-copies.sh"
+    elif "$fixture/sh/build-rs-copies.sh" 2>"$fixture/error" || ! grep -q 'exactly' "$fixture/error"; then
+        echo "expected rind-low $req to fail the version check" >&2
+        exit 1
+    fi
+done
+rm -r "$fixture"/{rind,rind-low,Cargo.toml}
+
 # The browser fixture builds exactly the adapters the version check knows.
 # Use real Cargo metadata, but record the clippy selection instead of building.
 cat >"$fixture/bin/cargo" <<'EOF'
