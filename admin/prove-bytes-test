@@ -140,7 +140,7 @@ done 3>&1
         inventory = inventory.replace("$PWD/cache", "$1/cache")
         paths = subprocess.check_output(["bash", "-c", inventory, "_", self.work], cwd=ROOT, text=True)
         for name in set(paths.splitlines()) | {"admin/vg-bytes", "proofs/verified-garbage/RindIsa/Proven.lean",
-                                              "rind-low/src/low/x86_64/wrapper.rs"}:
+                                              "rind/src/lib.rs", "rind-low/src/low/x86_64/wrapper.rs"}:
             path = self.work / name
             if (ROOT / name).is_dir():
                 path.mkdir(parents=True, exist_ok=True)
@@ -172,7 +172,10 @@ done 3>&1
             ("admin/hol-axioms-armv7", "", "edit", {"bytes", "lean"}),
             ("admin/apple-bytes", "", "edit", {"bytes", "lean"}),
             ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
+            ("rind/src/lib.rs", "", "edit", {"bytes"}),
             ("rind-low/src/low/x86_64/wrapper.rs", "", "edit", {"bytes"}),
+            ("rind-low/build.rs", "", "edit", {"bytes"}),
+            ("rind-low/Cargo.toml", "", "edit", {"bytes"}),
             ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
             ("thirdparty/s2n-bignum/RIND.md", "", "edit", set(baseline)),
         ]:

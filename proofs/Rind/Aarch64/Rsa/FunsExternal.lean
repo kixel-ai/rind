@@ -14,7 +14,8 @@ namespace rind.aarch64.rsa
 /-- `low::zeroise` replaces each table word with zero.
 
 ```rust
-pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
+pub fn zeroise<T: Zeroable>(v: &mut [T]) {
+    let () = T::ZERO_VALID;
     // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
     // makes all-zero bytes a valid `T`.
     unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };

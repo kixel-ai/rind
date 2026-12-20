@@ -934,7 +934,7 @@ result_inputs() {
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine routine_layout relocation_data hol_axioms hol_axioms_print hol_light_compile)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl
-                ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
+                ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock {rind,rind-low}/{Cargo.toml,build.rs,src}
                 proofs/hol-light/{objects.txt,aarch64,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage}
                 proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
@@ -3202,7 +3202,7 @@ vaes_key_items() {
 }
 check_quote X86_64/VaesKeyModel vaes_key_items
 check_quote X86_64/VpaesModel items rind-low/src/low/x86_64/vpaes_x86_64.rs \
-    'impl VpaesKey {' 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
+    'impl VpaesKey {' 'impl VpaesDecKey {' 'unsafe fn cbc('
 check_quote X86_64/AesNohwCbcModel items rind-low/src/low/generic/aes_nohw.rs \
     '    pub fn cbc_encrypt_blocks(' '    pub fn cbc_decrypt_blocks('
 check_quote X86_64/VgHmac items rind-low/src/low/x86_64/hmac_vg.rs 'type State =' 'type Init =' 'pub fn sha384(' 'pub fn sha512(' 'fn run(' 'fn hash_value('
