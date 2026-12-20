@@ -154,4 +154,20 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
     exit 1
 }
 
+# A misspelled internal role must fail even when a published crate matches.
+cat >bin/cargo <<'EOF'
+#!/usr/bin/env bash
+cat <<'JSON'
+{"packages":[
+  {"name":"core","publish":null,"metadata":{"rind":{"role":"core"}}},
+  {"name":"helper","publish":[],"metadata":{"rind":{"role":"interal"}}}
+]}
+JSON
+EOF
+chmod +x bin/cargo
+if out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != *helper* ]]; then
+    printf 'expected an invalid role error naming helper, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+
 cd "$root"

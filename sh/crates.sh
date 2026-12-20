@@ -13,7 +13,7 @@
 #
 # The roles are `core` (rind), `adapter` (a published crate that implements
 # another crate's API on rind), and `internal` (unpublished tools, tests, and
-# benchmarks). It fails if a member names no role, or if a crate's role
+# benchmarks). It fails if a member has an invalid role or if its role
 # disagrees with whether its manifest publishes it, so a new crate cannot drop
 # out of these lists.
 set -euo pipefail
@@ -48,10 +48,11 @@ list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$ro
       else . end
     | ($packages
         | map(select(.metadata.rind.role as $role
-            | (["core", "adapter"] | index($role) != null) != (.publish == null))
+            | if .publish == null then $role != "core" and $role != "adapter"
+            else $role != "internal" end)
           | .name)) as $odd
     | if $odd != [] then
-        error("role disagrees with publish (core and adapter crates, and only they, publish): \($odd | join(", "))")
+        error("invalid role (published crates require core or adapter, unpublished crates require internal): \($odd | join(", "))")
       else . end
     | ($roles | split(" ")) as $roles
     | ($except | split(" ")) as $except
