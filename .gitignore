@@ -367,7 +367,6 @@ proofs/Rind/Aarch64/Poly1305Init.lean
 proofs/Rind/Aarch64/Poly1305Kernel.lean
 proofs/Rind/Aarch64/Poly1305Update.lean
 proofs/Rind/Aarch64/Poly1305Finish.lean
-proofs/Rind/Aarch64/Poly1305Unbounded.lean
 proofs/Rind/Aarch64/ChaChaSealer.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean

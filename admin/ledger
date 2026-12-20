@@ -95,6 +95,12 @@ GROUPS = [
         "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA",
     ),
+    (
+        r"Aarch64/Poly1305Unbounded\.lean",
+        "unaudited",
+        "the assumed contract for the AArch64 Poly1305 streaming wrapper around VG assembly",
+        "The wrapper's Rust differential, edge-case, ctgrind and byte checks cover the implementation boundary. The functional contract remains an explicit assumption until the VG streaming entry points receive standalone Lean contracts",
+    ),
 ]
 QUOTED = {
     "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 32- and 64-bit Solinas arithmetic",

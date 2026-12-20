@@ -5847,43 +5847,9 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
-# AArch64's streaming Poly1305 is an assembly boundary.  Its small opaque
-# model below keeps the shared sealer and GCM proofs type-correct while making
-# the unproved wrapper contract explicit in one module.
-cat >proofs/Rind/Aarch64/Poly1305Unbounded.lean <<'LEAN'
-module
-public import Rind.Aarch64.VgChaCha20
-@[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
-noncomputable section
-namespace rind.aarch64.poly_simd
-
-def choose : Result (Option Unit) := ok (some ())
-theorem choose_spec (_h : RunsCipher) : ∃ o, choose = ok o := ⟨some (), rfl⟩
-
-axiom Unbounded : Type
-namespace Unbounded
-axiom new (key : Std.Array U8 32#usize) : Result Unbounded
-axiom update (s : Unbounded) (bytes : Slice U8) : Result Unbounded
-axiom finish (s : Unbounded) : Result (Std.Array U8 16#usize)
-axiom updates (s : Unbounded) : List (Slice U8) → Result Unbounded
-axiom Tracks (key msg : List (BitVec 8)) : Unbounded → Prop
-axiom new_spec (runs : ∃ o, choose = ok o) (k : Std.Array U8 32#usize) :
-    new k ⦃ s => Tracks (spec.bvs k.val) [] s ⦄
-axiom update_spec {key msg s} (hs : Tracks key msg s) (bytes : Slice U8) :
-    update s bytes ⦃ out => Tracks key (msg ++ spec.bvs bytes.val) out ⦄
-axiom finish_spec {key msg s} (hs : Tracks key msg s) :
-    finish s ⦃ t => spec.bvs t.val = poly1305.mac key msg ⦄
-axiom mac_spec (runs : ∃ o, choose = ok o) (k : Std.Array U8 32#usize) (xs : List (Slice U8)) :
-    (do
-      let s ← new k
-      let q ← updates s xs
-      finish q) ⦃ t =>
-      spec.bvs t.val = poly1305.mac (spec.bvs k.val) (spec.bvs (xs.flatMap (·.val))) ⦄
-
-end Unbounded
-end rind.aarch64.poly_simd
-LEAN
+# AArch64's streaming Poly1305 boundary is tracked beside the proof sources.
+# Keep the generated tree in sync without maintaining a second heredoc copy.
+test -f proofs/Rind/Aarch64/Poly1305Unbounded.lean
 # Ed448 calls the portable point routines directly on aarch64.
 for file in Curve448/FunsExternal Curve448Points Ed448Keys; do
     sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d

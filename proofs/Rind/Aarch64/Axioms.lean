@@ -6303,7 +6303,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness poly_simd.Unbounded.mac_spec using witness.polyUnbounded
 
-/-- info: 'rind.aarch64.poly_simd.Unbounded.mac_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.poly_simd.Unbounded.mac_spec' depends on axioms: [propext, Classical.choice, Quot.sound, rind.aarch64.poly_simd.Unbounded, rind.aarch64.poly_simd.Unbounded.finish, rind.aarch64.poly_simd.Unbounded.mac_spec, rind.aarch64.poly_simd.Unbounded.new, rind.aarch64.poly_simd.Unbounded.updates] -/
 #guard_msgs in
 #print axioms poly_simd.Unbounded.mac_spec
 
@@ -6314,7 +6314,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness chacha20_poly1305_sealer using witness.chachaSealer
 
-/-- info: 'rind.aarch64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound, aapcs64_call] -/
+/-- info: 'rind.aarch64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound, rind.aarch64.aapcs64_call, rind.aarch64.poly_simd.Unbounded, rind.aarch64.poly_simd.Unbounded.Tracks, rind.aarch64.poly_simd.Unbounded.finish, rind.aarch64.poly_simd.Unbounded.finish_spec, rind.aarch64.poly_simd.Unbounded.new, rind.aarch64.poly_simd.Unbounded.new_spec, rind.aarch64.poly_simd.Unbounded.update, rind.aarch64.poly_simd.Unbounded.update_spec] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_sealer
 
