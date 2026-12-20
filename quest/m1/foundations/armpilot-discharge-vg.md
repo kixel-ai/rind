@@ -85,10 +85,17 @@ the three key sizes against the emitted words and relocation records.
 `vpaesScheduleCoreSail` and `vpaesSetKeySail` derive their layouts and final
 returns under the image loading, relocation and mangle alignment assumptions.
 
+Slice 13 proves the per-stream CTR/CBC contracts, including zero counts,
+and lifts them through the emitted returns. `VpaesPlacement` checks both
+callers and all six cipher helpers. CBC assumes a 16-byte-aligned entry.
+The even path skips a NOP that odd fall-through executes. Empty CBC shares
+the encryption RET, while decryption uses a separate RET. Empty CTR still
+saves and restores its frame. The linked proofs produce matching Sail
+executions under the existing image and veneer assumptions.
+
 **Remains**
 
-- Prove the CTR/CBC per-stream contracts and linked lifts, including the zero-count `EmptyPre` path. The one-block wrappers already have per-stream runs and conditional Sail lifts in `VpaesSail`.
-- Prove placement for the remaining emitted layouts, including the one-block wrappers and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Prove placement for the remaining emitted layouts, including the one-block wrappers. Their per-stream runs and conditional lifts are in `VpaesSail`. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 

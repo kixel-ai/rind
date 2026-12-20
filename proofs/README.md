@@ -1837,8 +1837,7 @@ need AESD and AESIMC refinements. The schedules need AESIMC.
 It takes a checked model x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It checks the exact lists of unsupported call-free
-functions and VPAES callers. The VPAES model also pins
-x30-preservation for the zero-count CTR/CBC `EmptyPre` path.
+functions and VPAES callers.
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
 original setup fixed. [VpaesPlacement.lean](Rind/Aarch64/VpaesPlacement.lean)
@@ -1852,6 +1851,17 @@ aligned. Under those assumptions, `vpaesScheduleCoreSail` and `vpaesSetKeySail`
 construct matching fetch and data traces through RET for public-equivalent
 calls, each with its own schedule and return address. The traces omit
 veneer PCs.
+
+`vpaesModeInputs` supplies a fixed-trace run for every stream with the
+original job's output, IV and memory guarantees. `vpaesEmptyInputs` preserves
+the ABI, frame pointer and memory outside the empty call's save area.
+`vpaesModeSail` and `vpaesEmptySail` lift paired calls through RET under
+the same loading and relocation assumptions. The certificates check CTR,
+both CBC directions and their preheat, single-block and pair helpers.
+CBC needs a 16-byte-aligned entry. Its even branch skips an alignment NOP
+that odd fall-through executes. `ThroughRet.branch` lets decryption use
+a different RET from encryption and the empty path. Empty CBC accesses
+no data, while empty CTR saves and restores its 80-byte stack frame.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1982,13 +1992,10 @@ active lanes. Only their low 128 bits enter the refinement.
 
 The AArch64 inventory has 311 instruction-form rows. Of these, 309 are
 marked `sail`. The single-block decryptors use both unmarked instructions,
-AESD and AESIMC. The inverse schedules also use AESIMC. The one-block VPAES
-wrappers have checked model x30-preservation theorems and a linked Sail
-run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
-also have checked model x30-preservation under their model preconditions,
-including the zero-count `EmptyPre` path. Key setup and the schedule core
-have linked Sail runs under the loading assumptions above. CTR/CBC still
-needs per-stream runs and placement.
+AESD and AESIMC. The inverse schedules also use AESIMC. VPAES key setup, the
+schedule core and CTR/CBC have linked Sail runs under the loading assumptions
+above, including zero-count calls. The one-block wrappers have conditional
+Sail lifts and still need emitted placement certificates.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin

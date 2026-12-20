@@ -1,9 +1,10 @@
 module
+import all ArmPilot.Scope
 public import Rind.Aarch64.SailImage
 public import RindIsa.AArch64.Vpaes
 
 /-!
-# Linked VPAES key schedule
+# Linked VPAES key schedule and modes
 
 Check the actual function words and ELF relocation records at each reachable
 offset. The linker supplies the loaded words, resolved calls and table addresses.
@@ -255,8 +256,145 @@ theorem setKeyLayout (dec : Bool) (caller : Loaded im (setKey dec) p)
     refine .seq (q := wordPc p 6) ?_ (.seq (q := wordPc p 13) ?_ (.seq (caller.bl inner rfl) ?_))
     all_goals words caller
 
+/-! Both widths of the cipher core jump over the body to a shared
+substitution step. The same conditional branch tests every round. -/
+private theorem roundsAt {body entry : List Instr} {start shared test : Addr}
+    (jump : Linked.Edge im p shared)
+    (back : Linked.Test im (.vg (.nonzero .w .x8)) test start)
+    (round : Layout im (.block body) start shared)
+    (step : Layout im (.block entry) shared test) :
+    Layout im (coreRounds body entry) p (test+4) :=
+  .jump jump (.seq step (.branch back (.loop (.seq round step) back) (.block (.nil _))))
+
+private theorem encOneAt (h : Loaded im encryptOne p) : FunctionAt im encryptOne p := by
+  apply h.finish 51 rfl
+  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
+    (roundsAt (h.edge 11 30 (by decide) rfl) (h.test _ 43 12 (by decide) rfl) ?_ ?_)
+    (show Layout im _ (wordPc p 44) _ from ?_)))
+  all_goals words h
+
+set_option maxHeartbeats 600000 in
+private theorem encPairAt (h : Loaded im encryptPair p) : FunctionAt im encryptPair p := by
+  apply h.finish 89 rfl
+  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
+    (roundsAt (h.edge 17 51 (by decide) rfl) (h.test _ 76 20 (by decide) rfl) ?_ ?_)
+    (show Layout im _ (wordPc p 77) _ from ?_)))
+  all_goals words h
+
+private theorem decOneAt (h : Loaded im decryptOne p) : FunctionAt im decryptOne p := by
+  apply h.finish 61 rfl
+  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
+    (roundsAt (h.edge 18 41 (by decide) rfl) (h.test _ 54 20 (by decide) rfl) ?_ ?_)
+    (show Layout im _ (wordPc p 55) _ from ?_)))
+  all_goals words h
+
+set_option maxHeartbeats 600000 in
+private theorem decPairAt (h : Loaded im decryptPair p) : FunctionAt im decryptPair p := by
+  apply h.finish 105 rfl
+  refine .seq (q := wordPc p 2) ?_ (.seq ?_ (.seq
+    (roundsAt (h.edge 24 68 (by decide) rfl) (h.test _ 93 28 (by decide) rfl) ?_ ?_)
+    (show Layout im _ (wordPc p 94) _ from ?_)))
+  all_goals words h
+
+private theorem encPreheatAt (h : Loaded im (.block encryptPreheat) p) :
+    FunctionAt im (.block encryptPreheat) p := by
+  apply h.finish 6 rfl
+  words h
+
+private theorem decPreheatAt (h : Loaded im (.block decryptPreheat) p) :
+    FunctionAt im (.block decryptPreheat) p := by
+  apply h.finish 9 rfl
+  words h
+
+/-- The preheat and single-block routines shared by CTR and CBC encryption. -/
+structure EncryptHelpers (im : Image) : Prop where
+  preheat : Loaded im (.block encryptPreheat) (helperPc im "encrypt_preheat")
+  one : Loaded im encryptOne (helperPc im "encrypt_core")
+
+/-- CTR also processes pairs of blocks in parallel. -/
+structure CtrHelpers (im : Image) : Prop extends EncryptHelpers im where
+  pair : Loaded im encryptPair (helperPc im "encrypt_2x")
+
+/-- Both directions are reachable in the same CBC function. -/
+structure CbcHelpers (im : Image) : Prop extends EncryptHelpers im where
+  invPreheat : Loaded im (.block decryptPreheat) (helperPc im "decrypt_preheat")
+  invOne : Loaded im decryptOne (helperPc im "decrypt_core")
+  invPair : Loaded im decryptPair (helperPc im "decrypt_2x")
+
+/-- Even counts enter the same pair loop as the fall-through after one
+odd block. A single block branches directly to the restore sequence. -/
+theorem ctrLayout (h : Loaded im ctr p) (helpers : CtrHelpers im) :
+    ∃ r, Layout im ctr p r ∧ im.fetch r = some (.ofNat 32 AArch64.retWord) := by
+  have pairs : Layout im ctrPairs (wordPc p 24) (wordPc p 42) := by
+    refine .seq ?_ (.loop (.seq (q := wordPc p 30) ?_
+      (.seq (h.bl (encPairAt helpers.pair) rfl) ?_)) (h.test _ 41 29 (by decide) rfl))
+    all_goals words h
+  apply h.finish 47 rfl
+  refine .seq ?_ (.seq (.branch (h.test _ 6 42 (by decide) rfl) (.block (.nil _))
+    (.seq (q := wordPc p 11) (show Layout im _ (wordPc p 7) _ from ?_)
+      (.seq (h.bl (encPreheatAt helpers.preheat) rfl) (.seq ?_
+        (.branch (h.test _ 14 24 (by decide) rfl) pairs
+          (.seq (.seq (q := wordPc p 16) (show Layout im _ (wordPc p 15) _ from ?_)
+            (.seq (h.bl (encOneAt helpers.one) rfl) ?_))
+            (.branch (h.test _ 23 42 (by decide) rfl) (.block (.nil _)) pairs))))))) ?_)
+  all_goals words h
+
+private theorem cbcEncAt (h : Loaded im cbc p) (helpers : EncryptHelpers im) :
+    Layout im cbcEnc (wordPc p 3) (wordPc p 20) := by
+  refine .seq (.seq (q := wordPc p 8) ?_ (h.bl (encPreheatAt helpers.preheat) rfl))
+    (.jump (h.edge 9 12 (by decide) rfl) (.seq
+      (.loop (.seq (q := wordPc p 14) ?_ (.seq (h.bl (encOneAt helpers.one) rfl) ?_))
+        (h.test _ 17 12 (by decide) rfl)) (show Layout im _ (wordPc p 18) _ from ?_)))
+  all_goals words h
+
+private theorem cbcDecAt (h : Loaded im cbc p) (helpers : CbcHelpers im)
+    (aligned : ∃ n : Nat, p = BitVec.ofNat 64 (16*n)) :
+    Layout im cbcDec (wordPc p 24) (wordPc p 58) := by
+  have loop : Layout im (.loop cbcPair (.flags .hi)) (wordPc p 44) (wordPc p 52) := by
+    refine .loop (.seq (q := wordPc p 45) ?_ (.seq (h.bl (decPairAt helpers.invPair) rfl) ?_))
+      (h.test _ 51 44 (by decide) rfl)
+    all_goals words h
+  obtain ⟨n, hn⟩ := aligned
+  have pc (i : Nat) : wordPc p i = BitVec.ofNat 64 (4*(4*n+i)) := by
+    rw [pc_eq, hn, ← BitVec.ofNat_add, show 16*n + 4*i = 4*(4*n+i) by omega]
+  -- The even branch skips the NOP at word 43. Only odd fall-through fetches it.
+  have even : Placed im [.vg (.align 4)] (wordPc p 44) (wordPc p 44) := by
+    refine .align ⟨by decide, by decide⟩ (pc 44) (pcs := []) ?_ (.nil _)
+    rw [show padding (4*n+44) 4 = 0 by simp [padding]]
+    exact .nil _
+  have odd : Placed im [.vg (.align 4)] (wordPc p 43) (wordPc p 44) := by
+    refine .align ⟨by decide, by decide⟩ (pc 43) (pcs := [wordPc p 43]) ?_ (.nil _)
+    rw [show padding (4*n+43) 4 = 1 by simp [padding]]
+    exact .cons (h.plain 43 nopWord rfl) (.nil _)
+  refine .seq (q := wordPc p 33) ?_ (.seq (h.bl (decPreheatAt helpers.invPreheat) rfl)
+    (.seq ?_ (.seq (.branch (h.test _ 35 44 (by decide) rfl) (.seq (.block even) loop)
+      (.seq (.seq (q := wordPc p 37) (show Layout im _ (wordPc p 36) _ from ?_)
+        (.seq (h.bl (decOneAt helpers.invOne) rfl) ?_))
+        (.branch (h.test _ 42 52 (by decide) rfl) (.block (.nil _)) (.seq (.block odd) loop)))) ?_)))
+  all_goals words h
+
+private theorem route {cond q} (test : Linked.Test im cond p q) : Routes im cond p q (p+4) := by
+  obtain ⟨_, fetch, take⟩ := test.step
+  exact .direct fetch take test.dest
+
+/-- Empty CBC returns at the encryption RET. Decryption has its own RET. -/
+theorem cbcThroughRet (h : Loaded im cbc p) (helpers : CbcHelpers im)
+    (aligned : ∃ n : Nat, p = BitVec.ofNat 64 (16*n)) : ThroughRet im cbc p := by
+  have ret := h.plain 20 AArch64.retWord rfl
+  have cmp : Placed im [.cmpImmW .x5 0] (wordPc p 1) (wordPc p 2) :=
+    h.word rfl (by decide +kernel) rfl (.nil _)
+  exact .branch (route (h.test _ 0 20 (by decide) rfl))
+    (((Placed.nil _).lifts (supported (by decide))).routine ret)
+    (.cmp cmp (supported (by decide +kernel)) (.branch (route (h.test _ 2 24 (by decide) rfl))
+      (((cbcDecAt h helpers aligned).lifts (by decide +kernel)).routine (h.plain 58 AArch64.retWord rfl))
+      (((cbcEncAt h helpers.toEncryptHelpers).lifts (by decide +kernel)).routine ret)))
+
 end ArmPilot.Routine
 
 /-- info: 'ArmPilot.Routine.setKeyLayout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.setKeyLayout
+
+/-- info: 'ArmPilot.Routine.ctrLayout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.ctrLayout
