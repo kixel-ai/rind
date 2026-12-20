@@ -68,14 +68,21 @@ arbitrary continuation stream. `vpaesSetKeyInputs` uses the existing
 constant-time theorem to hold the model trace fixed, derives x30 preservation,
 and restates `KeyPost` against the original state. `vpaesSetKeyTotal` consumes
 that contract as a shared `Total` bound. The theorems retain Lean's built-in
-axiom boundary. Schedule core, CTR/CBC and one-block callers still need their
-trace-uniform contracts and linked layouts.
+axiom boundary.
+
+Slice 11 fixes the schedule setup before choosing helper-call inputs.
+`vpaesScheduleCoreInputs` gives every stream the same trace, restored x30
+and `Done` for the original setup. `vpaesScheduleCoreTotal` bounds those runs.
+Given a `Layout` and final RET, `vpaesScheduleCoreSail` proves matching Sail
+fetch and data traces for public-equivalent calls and returns each caller's
+own schedule. The model proofs use only Lean's logical axioms. The linked
+proof also uses ArmPilot's bit-vector certificates.
 
 **Remains**
 
-- Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path. Key setup now has a trace-uniform per-stream model contract with x30 preservation and an original-state postcondition. Schedule core, CTR/CBC and the one-block wrappers still need those contracts, and every caller still needs its emitted layout certificate. Key setup, schedule core and CTR/CBC retain their checked model x30-preservation theorems, including the zero-count `EmptyPre` path. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194).
-- The schedule core's model witness remains exposed by `vpaesScheduleCoreRun`; its per-stream Sail contract still needs a fixed trace, x30 fact and postcondition relative to the original state before linked layout composition.
-- Prove placement certificates for each emitted layout, including the one-block wrappers, inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Prove the inverted loop layout used by all three schedule sizes. The assembly branches on zero to the shared final round and jumps back unconditionally. The model tests for nonzero to continue. Instantiate the schedule core's conditional lift with the emitted placement.
+- Compose key setup's per-stream contract with the linked schedule core. Prove the CTR/CBC per-stream contracts and linked lifts, including the zero-count `EmptyPre` path. The one-block wrappers already have per-stream runs and conditional Sail lifts in `VpaesSail`.
+- Prove placement certificates for each emitted layout, including the one-block wrappers and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 

@@ -1834,9 +1834,12 @@ It takes a checked model x30-preservation theorem under the routine's preconditi
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It checks the exact lists of unsupported call-free
 functions and VPAES callers. The VPAES model also pins
-x30-preservation for the zero-count CTR/CBC `EmptyPre` path. Sail layout
-certificates and per-stream `Returned` lifts for the VPAES calling functions
-remain open.
+x30-preservation for the zero-count CTR/CBC `EmptyPre` path.
+Key setup and the schedule core have a common model trace across all
+helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
+original setup fixed. Under a `Layout` and final RET, `vpaesScheduleCoreSail`
+gives both callers their own schedules and return addresses with identical
+fetch and data traces when x0–x3, x8, SP and the table address agree.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1971,9 +1974,10 @@ AESD and AESIMC. The inverse schedules also use AESIMC. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
 also have checked model x30-preservation under their model preconditions,
-including the zero-count `EmptyPre` path. Emitted-layout certificates,
-per-stream Sail runs for those callers, and the schedule-core Sail lift are
-still open.
+including the zero-count `EmptyPre` path. The schedule core's conditional
+Sail lift still needs a certificate for the emitted code, whose loops branch
+on zero to exit and jump back unconditionally. Key setup needs linked
+composition, and CTR/CBC still needs per-stream runs and placement.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
