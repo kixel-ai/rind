@@ -177,8 +177,8 @@ macro_rules! seal {
 
             use super::*;
 
-            #[bench]
-            fn key() {
+            #[bench(setup = dit)]
+            fn key(_: &Dit<()>) {
                 black_box(::verified_garbage::aead::aes_gcm::AesGcm::new(black_box(&KEY)).unwrap());
             }
         }
@@ -224,8 +224,10 @@ macro_rules! seal {
             test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
         }
 
-        fn verified_garbage_seal(row: Aead) -> Seal<::verified_garbage::aead::aes_gcm::AesGcm> {
-            vg_seal(&KEY, &::rind::aead::$alg, row)
+        fn verified_garbage_seal(
+            row: Aead,
+        ) -> Dit<Seal<::verified_garbage::aead::aes_gcm::AesGcm>> {
+            Dit::hold(vg_seal(&KEY, &::rind::aead::$alg, row))
         }
 
         #[bench(args = ROWS, setup = verified_garbage_seal)]
@@ -328,11 +330,11 @@ macro_rules! open {
 
         fn verified_garbage_setup(
             row: Aead,
-        ) -> Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])> {
-            vg_open(&KEY, &rind::aead::$alg, row)
+        ) -> Dit<Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])>> {
+            Dit::hold(vg_open(&KEY, &rind::aead::$alg, row))
         }
 
-        #[bench(args = ROWS, setup = verified_garbage_setup, before = restore)]
+        #[bench(args = ROWS, setup = verified_garbage_setup, before = restore_dit)]
         fn verified_garbage(open: &mut Open<(verified_garbage::aead::aes_gcm::AesGcm, [u8; 16])>) {
             verified_garbage_open(open);
         }
@@ -537,8 +539,8 @@ mod aes192_gcm {
 
         use super::*;
 
-        #[bench]
-        fn key() {
+        #[bench(setup = dit)]
+        fn key(_: &Dit<()>) {
             black_box(::verified_garbage::aead::aes_gcm::AesGcm::new(black_box(&KEY)).unwrap());
         }
     }
@@ -565,8 +567,8 @@ mod aes192_gcm {
         test_rind_aes_gcm(&s.key, black_box(&NONCE), s.aad, &mut s.buf);
     }
 
-    fn verified_garbage_seal(row: Aead) -> Seal<::verified_garbage::aead::aes_gcm::AesGcm> {
-        vg_seal(&KEY, &::rind::aead::AES_192_GCM, row)
+    fn verified_garbage_seal(row: Aead) -> Dit<Seal<::verified_garbage::aead::aes_gcm::AesGcm>> {
+        Dit::hold(vg_seal(&KEY, &::rind::aead::AES_192_GCM, row))
     }
 
     #[bench(args = ROWS, setup = verified_garbage_seal)]

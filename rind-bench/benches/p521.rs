@@ -99,14 +99,14 @@ fn rind_verify_key() -> rind::ecdsa::PublicKey {
 }
 
 /// A verified-garbage signing key, after rind verifies its signature.
-fn vg_signing_key() -> verified_garbage::ec::PrivateKey<verified_garbage::ec::P521> {
+fn vg_signing_key() -> Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>> {
     use rind::ecdsa::{PublicKey, verify};
     use verified_garbage::hashes::sha512::Sha512;
     let (signing_key, public_key) = vg_generate();
     let rind_key = PublicKey::new(&verify::P521_SHA512_FIXED, public_key.as_bytes()).unwrap();
     let signature = signing_key.sign::<Sha512>(MESSAGE).unwrap();
     rind_key.verify(MESSAGE, &signature).unwrap();
-    signing_key
+    Dit::hold(signing_key)
 }
 
 /// verified-garbage's public key and the signature, as it takes them.
@@ -175,9 +175,9 @@ mod p521_ecdh {
 
     /// The peer's key as verified-garbage takes it, after checking its key
     /// agreement against rind's.
-    fn vg_peer() -> [u8; 133] {
+    fn vg_peer() -> Dit<[u8; 133]> {
         vg_agrees_with_rind();
-        public_key()[..].try_into().unwrap()
+        Dit::hold(public_key()[..].try_into().unwrap())
     }
 
     #[bench(setup = vg_peer)]
@@ -194,10 +194,10 @@ mod p521_ecdh {
     fn rustcrypto(public_key: &[u8]) {
         use p521::PublicKey;
         use p521::ecdh::EphemeralSecret;
-        use p521::elliptic_curve::Generate;
+        use p521::elliptic_curve::{Generate, sec1::ToSec1Point};
 
         let our_private_key = EphemeralSecret::generate();
-        black_box(our_private_key.public_key());
+        black_box(our_private_key.public_key().to_sec1_point(false));
 
         let peer = PublicKey::from_sec1_bytes(public_key).unwrap();
         black_box(our_private_key.diffie_hellman(&peer));
@@ -230,6 +230,14 @@ mod p521_keygen {
         black_box(our_private_key.compute_public_key().unwrap());
     }
 
+    #[bench]
+    fn rustcrypto() {
+        use p521::ecdh::EphemeralSecret;
+        use p521::elliptic_curve::{Generate, sec1::ToSec1Point};
+        let our_private_key = EphemeralSecret::generate();
+        black_box(our_private_key.public_key().to_sec1_point(false));
+    }
+
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
         use rind::agreement::*;
@@ -237,8 +245,8 @@ mod p521_keygen {
         black_box(our_private_key.public_key());
     }
 
-    #[bench(setup = vg_agrees_with_rind)]
-    fn verified_garbage(_: &()) {
+    #[bench(setup = vg_checked)]
+    fn verified_garbage(_: &Dit<()>) {
         black_box(vg_generate());
     }
 }
@@ -561,7 +569,7 @@ mod p521_ecdsa_sign_digest {
     }
 
     fn vg_input() -> (
-        verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>,
+        Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>>,
         [u8; 64],
     ) {
         (vg_signing_key(), vg_digest())
@@ -571,7 +579,7 @@ mod p521_ecdsa_sign_digest {
     #[bench(setup = vg_input)]
     fn verified_garbage(
         (signing_key, digest): &(
-            verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>,
+            Dit<verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>>,
             [u8; 64],
         ),
     ) {
@@ -619,15 +627,15 @@ mod p521_ecdh_stored {
         black_box(key.agree(&peer.unwrap()).unwrap());
     }
 
-    fn vg_key() -> (
+    fn vg_key() -> Dit<(
         verified_garbage::ec::PrivateKey<verified_garbage::ec::P521>,
         [u8; 133],
-    ) {
+    )> {
         vg_agrees_with_rind();
-        (
+        Dit::hold((
             verified_garbage::ec::PrivateKey::from_bytes(&SCALAR),
             public_key()[..].try_into().unwrap(),
-        )
+        ))
     }
 
     #[bench(setup = vg_key)]
@@ -690,6 +698,11 @@ mod p521_ecdh_parsed {
         let (key, peer) = &**input;
         black_box(key.agree(peer).unwrap());
     }
+}
+
+fn vg_checked() -> Dit<()> {
+    vg_agrees_with_rind();
+    dit()
 }
 
 // Checks verified-garbage's public key and exchange against rind's, from a

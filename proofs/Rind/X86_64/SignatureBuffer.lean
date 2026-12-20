@@ -1,7 +1,9 @@
 module
 public import Rind.X86_64.Funs
+-- mcu: public import Rind.X86_64.RsaDer
 @[expose] public section
 open Aeneas Aeneas.Std Result
+-- mcu: open rind.x86_64.rsa
 
 /-!
 # The signature modules' `Buffer::write`, modelled by hand
@@ -78,5 +80,20 @@ theorem buffer_as_ref_spec {M : Usize} (w : high.signature.Buffer M) (h : w.len.
   unfold high.signature.Buffer.Insts.CoreConvertAsRefSliceU8.as_ref
   step*
   simp [s_post, List.slice, Array.val_to_slice]
+
+-- mcu: /-- The eager MCU encoder always fits the public-key buffer. -/
+-- mcu: theorem pkcs1_der_encodes (h : Runs) {key : high.rsa.VerifyingKey} {N E : Nat}
+-- mcu:     (hk : KeyLoaded key N E) (he : E < 2 ^ 33) :
+-- mcu:     high.signature.Buffer.write 1088#usize (high.rsa.VerifyingKey.to_pkcs1_der key) ⦃ r =>
+-- mcu:       ∃ b, r = .Ok b ⦄ := by
+-- mcu:   unfold high.signature.Buffer.write high.signature.Buffer.new
+-- mcu:   simp only [lift, bind_ok, Array.to_slice_mut]
+-- mcu:   have hz : (Array.repeat 1088#usize 0#u8).to_slice.length = 1088 := by
+-- mcu:     simp only [Slice.length, Array.val_to_slice]
+-- mcu:     exact (Array.repeat 1088#usize 0#u8).property
+-- mcu:   apply WP.spec_bind (rsaDer.to_pkcs1_der_spec h key hk he _ hz)
+-- mcu:   rintro ⟨r, out⟩ ⟨s, rfl, -, -, -⟩
+-- mcu:   simp only [WP.spec_ok]
+-- mcu:   exact ⟨_, rfl⟩
 
 end rind.x86_64

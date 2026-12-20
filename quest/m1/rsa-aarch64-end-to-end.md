@@ -17,4 +17,4 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 
 ### Progress
 
-The 16- and 32-limb AArch64 table gathers now have generated s2n-bignum contracts, checked `S2nRsa` wrappers, and allowlisted axioms. Private-key separation, signing and OAEP composition remain open.
+The checked 16- and 32-limb gathers now get their `height > 0` soundness guard from `admin/parse-asm/driver.p256.py`, while the secret row index remains unchecked. The four audited `S2nRsa` gather contracts remain available to a future fixed-window proof. Aeneas still leaves the generic `PosInt::mont_exp` body at the opaque crate boundary when forced as a translation root, so the speculative accumulator copy and unused arithmetic lemmas were removed. Private-key separation, signing and OAEP composition remain open.

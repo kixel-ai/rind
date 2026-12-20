@@ -40,7 +40,7 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
 
 Not this quest's, and they stay or move elsewhere:
 
-- `proofs/Rind/X86_64/Simd.lean`, `Argon2Simd.lean`, `Aarch64/Neon.lean`, and the `low/{x86_64,aarch64}` SIMD-intrinsic kernel hand-models (`AesGcmModel.lean`, `AesNohwModel.lean`, `AesNohwCbcModel.lean`, `Poly1305Drivers.lean`, `sha3_keccak4x_avx2`, `sha3_keccak8_f1600`, `mlkem_sample_poly_ntt_8x`, `edwards25519_msm_avx2`): retired by moving those SIMD kernels to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) rather than waiting on Aeneas raw-pointer or `transmute` support (maintainer, 2026-12-18).
+- `proofs/Rind/X86_64/Simd.lean`, `Argon2Simd.lean`, `Aarch64/Neon.lean`, and the `low/{x86_64,aarch64}` SIMD-intrinsic kernel hand-models (`AesGcmModel.lean`, `AesNohwModel.lean`, `AesNohwCbcModel.lean`, `Poly1305Drivers.lean`, `sha3_keccak4x_avx2`, `sha3_keccak8_f1600`, `mlkem_sample_poly_ntt_8x`): retired by moving those SIMD kernels to assembly in [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md) rather than waiting on Aeneas raw-pointer or `transmute` support (maintainer, 2026-12-18).
 - `getrandom.Returns` (`Rind/Core.lean`), that the system source returns on the zeroed buffer of the requested length, and the dispatch half of `Runs`, `RunsSha512`, `RunsValeAesGcm`, `RunsHmac`, and `RunsDigest`, which CPU the code is on: facts about the machine, not Rust.
 - `ShaBlocks`, retired by its own quest.
 

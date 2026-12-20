@@ -1,9 +1,11 @@
 module
 public import Rind.ExecWitness
 public import Rind.Aarch64.BignumCmpLtCt
+public import Rind.Aarch64.BignumDemontCt
 public import Rind.Aarch64.BignumEqCt
 public import Rind.Aarch64.BignumModAddCt
 public import Rind.Aarch64.BignumModSubCt
+public import Rind.Aarch64.BignumMontmulCt
 public import Rind.Aarch64.BignumMuxCt
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.MlKemCompressCt
@@ -77,6 +79,12 @@ theorem bignum_modadd_constant_time : hypotheses_of% bignumModAdd.constant_time 
   pairedRun (M := Rind.AArch64.isa) modStart 40 trivial modAgree (by decide +kernel)
 
 theorem bignum_modsub_constant_time : hypotheses_of% bignumModSub.constant_time :=
+  pairedRun (M := Rind.AArch64.isa) modStart 40 trivial modAgree (by decide +kernel)
+
+theorem bignum_demont_constant_time : hypotheses_of% bignumDemont.constant_time :=
+  pairedRun (M := Rind.AArch64.isa) modStart 40 trivial modAgree (by decide +kernel)
+
+theorem bignum_montmul_constant_time : hypotheses_of% bignumMontmul.constant_time :=
   pairedRun (M := Rind.AArch64.isa) modStart 40 trivial modAgree (by decide +kernel)
 
 theorem pointwise_acc_l4_ct : hypotheses_of% MlDsaCt.pointwise_acc_l4_ct :=

@@ -21,10 +21,7 @@ x86_64 runs every feature. Each column to its right denies more, as
 and VPCLMULQDQ (Sandy Bridge); no AVX also AVX (Westmere); no AES-NI also
 AES-NI, PCLMULQDQ, and SSE4.1 (Core 2); and SSE2 also SSSE3. Without ADX
 alone (Haswell), rind runs the same sources as x86_64, through s2n-bignum's
-routines that don't use it, except that Ed25519 verification's
-multiplication runs curve25519-dalek ✓ (see below), and P-256 runs the no
-AVX2 column's code. Zen 3 runs that multiplication on curve25519-dalek with
-ADX too.
+routines that don't use it, and P-256 runs the no AVX2 column's code.
 CPUs with AVX2 but without SHA-NI run [OpenSSL]'s verified ✓ AVX2 SHA-256, and SLH-DSA's
 SHA-2 sets [SPHINCS+]'s AVX2 eight-way SHA-256. CPUs with AVX2, BMI1, BMI2,
 POPCNT, and SSSE3 run [OpenSSL]'s verified ✓ AVX2 SHA-384 and SHA-512,
@@ -37,8 +34,8 @@ with SSSE3, and its verified ✓ scalar routine otherwise. CPUs with AVX2 but wi
 and decapsulation on s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓, rind's
 construction proven for ML-KEM-768, and only its encapsulation
 on [verified-garbage] (see [ML-KEM](#ml-kem)), as CPUs without AVX2 do over
-mlkem-native's portable arithmetic. CPUs without AVX-512 IFMA run X25519 on s2n-bignum ✓, and Ed25519 on s2n-bignum ✓ + Graviola ✓ + rind ? (see [ECC](#ecc)). With AVX2, Ed25519 verification's multiplication
-runs curve25519-dalek ✓ without ADX and on Zen 3 and Coffee Lake U0.
+mlkem-native's portable arithmetic. CPUs without AVX-512 IFMA run X25519 on s2n-bignum ✓, and Ed25519 on s2n-bignum ✓ + Graviola ✓ + rind ? (see [ECC](#ecc)). With AVX2, Ed25519 verification's multiplication runs the generic Straus
+loop over s2n-bignum's proven point routines.
 ChaCha20-Poly1305 runs rind's verified copies of aws-lc's routines for
 short messages with AVX-512 IFMA and at every length with SSE4.1 but
 without IFMA. Without SSE4.1 it uses the separate passes in the no AES-NI
@@ -115,18 +112,11 @@ verified-garbage's routines re-encoded for it ?.
   accept exactly what the plain check does, torsion included, as
   `mid::half_size` argues. Its split and its four-point multiplication are
   rind's, variable-time over public inputs, over s2n-bignum's verified point
-  routines. It runs over a port of curve25519-dalek's AVX2 backend on CPUs
-  with AVX2 but without ADX, on Zen 3, and on Coffee Lake U0, which
-  [`proofs/`](proofs/README.md) proves too, over models of its intrinsics
-  that rind tests against the CPU. On a Zen 3 Ryzen 9 5900XT it verified in 0.62× aws-lc-rs's time
-  against 0.72× over s2n-bignum's routines. On a Coffee Lake Core i7-8700B
-  the port took 22.20 µs against 25.55 µs over s2n-bignum's routines and
-  about 50 µs for aws-lc-rs. With AVX-IFMA denied on Arrow Lake, it ran 12.2%
-  faster on an E-core and 5.4% slower on a P-core, so the fallback there
-  uses s2n-bignum. On an Arrow Lake core under load, it
-  verified in 0.72 to 0.73× aws-lc-rs's time against 0.89 to 0.92×, 0.77 to
-  0.83× against 0.86 to 0.88× with ADX denied, and 0.93× against 1.10× with
-  AVX2 denied as well. aarch64 runs it over the `_alt` point routines, which
+  routines. It runs on every x86_64 CPU without AVX-512 IFMA (and without
+  AVX-IFMA for loaded public keys). On a Zen 3 Ryzen 9 5900XT it verified in
+  0.72× aws-lc-rs's time, and on a Coffee Lake Core i7-8700B it took 25.55 µs
+  against about 50 µs for aws-lc-rs. aarch64 runs it over the `_alt` point
+  routines, which
   `proofs/` composes as on x86_64, in place of s2n-bignum's proven
   `edwards25519_scalarmuldouble_alt`: it verified in 0.48× aws-lc-rs's time
   against 0.66× on GitHub's Neoverse N2 runner, 0.75× against 0.91× on an
@@ -331,12 +321,11 @@ including the proof and test inputs that differ from the shipped code.
   through the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts; its
   Ed25519 signing and half-size verification glue on aarch64 (with the SHA-3 instructions, and on
   Linux without them; `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which
-  `admin/prove` also writes for aarch64) and on x86_64 (over s2n-bignum's routines and
-  curve25519-dalek's AVX2 verification port); its Ed25519 on armv7 and the portable backend, from
-  its signature API down to [curve25519-dalek] and either [aws-lc]'s SHA-384/512 on armv7 or the
-  ordinary and rolled Rust SHA-512 on the portable backend; and its P-384 and P-521 ECDH and ECDSA
-  glue, generator combs, and twin multiplications on x86_64 and aarch64
-  (`proofs/Rind/X86_64/P384Agreement.lean`, `P384Keygen.lean`, `P384Signature.lean`,
+  `admin/prove` also writes for aarch64) and on x86_64 (over s2n-bignum's routines); its Ed25519 on
+  armv7 and the portable backend, from its signature API down to [curve25519-dalek] and either
+  [aws-lc]'s SHA-384/512 on armv7 or the ordinary and rolled Rust SHA-512 on the portable backend;
+  and its P-384 and P-521 ECDH and ECDSA glue, generator combs, and twin multiplications on x86_64
+  and aarch64 (`proofs/Rind/X86_64/P384Agreement.lean`, `P384Keygen.lean`, `P384Signature.lean`,
   `P521Agreement.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their aarch64 copies), over
   s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2, SSE2, and NEON comb table
   select models tested against the CPU. On armv7, the [P-384](proofs/Rind/Armv7/Nist/P384/) and
@@ -690,10 +679,7 @@ including the proof and test inputs that differ from the shipped code.
 
 - **Pin** [`f6351dfe59cd`](admin/import-dalek)
 - **License** BSD-3-Clause
-- **Use** dependency, with its serial backend, for armv7 and the portable backend; ported: its AVX2
-  backend's field arithmetic, point formulas, and base point table, to Rust intrinsics, for Ed25519
-  verification's four-point multiplication, on x86_64 CPUs with AVX2 but without ADX, on Zen 3, and
-  on Coffee Lake U0
+- **Use** dependency, with its serial backend, for armv7 and the portable backend
 - **Verification** rind [vendors](proofs/curve25519-dalek/RIND.md) and kernel-checks Beneficial AI
   Foundation's Lean proofs of the functions X25519 and Ed25519 call on armv7 and the portable
   backend. `admin/prove dalek` compares the reached definitions with the crates.io release
@@ -701,12 +687,10 @@ including the proof and test inputs that differ from the shipped code.
   proofs](proofs/README.md#curve25519-daleks-proofs) use those theorems directly for X25519 public
   keys, shared secrets without NEON and Ed25519 on every armv7 CPU and portable builds with the
   serial backend and default limb width. Portable X-Wing uses the same X25519 proofs. rind's HOL
-  Light proofs cover [BoringSSL]'s NEON ladder and [aws-lc]'s SHA-384/512 routines.
-  [`proofs/`](proofs/README.md) proves rind's port of its AVX2 backend's four-point multiplication,
-  which Ed25519 verification runs, over models of its intrinsics that rind tests against the CPU.
-  Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg`
-  flag for the whole build selects it, which rind rejects on armv7. Portable builds overriding the
-  backend to `fiat` are outside the proof.
+  Light proofs cover [BoringSSL]'s NEON ladder and [aws-lc]'s SHA-384/512 routines. Its `fiat`
+  backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg` flag for
+  the whole build selects it, which rind rejects on armv7. Portable builds overriding the backend to
+  `fiat` are outside the proof.
 
 ### [ref-impl-simulation]
 
@@ -1197,9 +1181,8 @@ only which candidates it discards.
 ### ECC
 On x86_64 and aarch64, all ECC field and scalar arithmetic are provided by
 s2n-bignum, except P256's on x86_64 where aws-lc's is named below, and
-Ed25519 verification's on x86_64 CPUs with AVX2 but without ADX, and on Zen 3,
-which run curve25519-dalek's AVX2 backend. Coffee Lake U0 also runs that
-backend for Ed25519 verification. Ed25519 verification splits `k`
+Ed25519 verification on x86_64 CPUs without AVX-512 IFMA runs the generic
+Straus loop over s2n-bignum's proven point routines. Ed25519 verification splits `k`
 by the extended Euclidean algorithm on `8L` and `k`, stopped halfway, then
 sums four multiples by Straus's method: width-5 non-adjacent forms of the
 two half-size scalars over tables of `-R`'s and `±A`'s odd multiples, and
@@ -1422,11 +1405,13 @@ using a constant-time signed 9×5 comb for base-point multiplication and
 half-GCD 4-point Straus verification (`[S']B - [c0]A - [c1]R = O` with ~224-bit
 scalars) for signature verification, refusing small-order public keys.
 On x86_64 CPUs with AVX-512 IFMA, base-point multiplication and verification
-dispatch to four-lane IFMA kernels with ten 44- or 45-bit limbs (`low::x86_64::curve448_ifma`).
+dispatch to a shared four-lane assembly kernel with ten 44- or 45-bit limbs
+(`low::x86_64::curve448_ifma`). Only verification indexes tables by public digits.
 [`proofs/`](proofs/README.md) proves `low::p448::openssl::{mul, square}`, the
 precomputed tables, the portable Ed448 signing and verification path over
 fiat-crypto's quote-checked 64-bit Solinas contracts, and the IFMA limb
-conversions and kernel models. The proof assumes the IFMA intrinsics implement those models.
+conversions and arithmetic models. The proof assumes the IFMA assembly implements
+those models. `admin/apple-bytes` compares its Linux and macOS machine code.
 
 On x86_64 and aarch64, X25519 directly uses the s2n-bignum implementation,
 but on x86_64 CPUs with AVX-512 IFMA, which run verified-garbage's (see above).

@@ -93,7 +93,7 @@ macro_rules! ml_dsa {
             }
 
             /// Checks verified-garbage expands a seed as rind does.
-            fn vg_checked() {
+            fn vg_checked() -> Dit<()> {
                 use rind::ml_dsa::{KeyPair, $rind};
                 use verified_garbage::$vg::$vg_signing;
                 let seed = [7u8; 32];
@@ -107,12 +107,13 @@ macro_rules! ml_dsa {
                         .public_key()
                         .as_ref()
                 );
+                dit()
             }
 
             // verified-garbage generates a key only from a seed: drawn here,
             // as rind draws its own.
             #[bench(setup = vg_checked)]
-            fn verified_garbage(_: &()) {
+            fn verified_garbage(_: &Dit<()>) {
                 use verified_garbage::$vg::$vg_signing;
                 let mut seed = [0u8; 32];
                 getrandom::fill(&mut seed).unwrap();
@@ -208,7 +209,7 @@ macro_rules! ml_dsa {
             }
 
             /// A random key, after checking rind verifies its signature.
-            fn vg_key() -> verified_garbage::$vg::$prepared_signing {
+            fn vg_key() -> Dit<verified_garbage::$vg::$prepared_signing> {
                 use rind::ml_dsa::{PublicKey, $rind};
                 use verified_garbage::$vg::$vg_signing;
                 let mut seed = [0u8; 32];
@@ -218,7 +219,7 @@ macro_rules! ml_dsa {
                     .unwrap()
                     .verify(b"", MESSAGE, &key.sign(MESSAGE, b"").unwrap())
                     .unwrap();
-                key
+                Dit::hold(key)
             }
 
             #[bench(setup = vg_key)]
@@ -422,9 +423,10 @@ macro_rules! ml_dsa {
 
             #[bench(setup = signed)]
             fn aws_lc_rs((public_key, signature): &(Vec<u8>, Vec<u8>)) {
-                use aws_lc_rs::signature::{ParsedPublicKey, $aws_verify};
-                let key = ParsedPublicKey::new(&$aws_verify, public_key).unwrap();
-                key.verify_sig(MESSAGE, signature).unwrap();
+                use aws_lc_rs::signature::{UnparsedPublicKey, $aws_verify};
+                UnparsedPublicKey::new(&$aws_verify, public_key)
+                    .verify(MESSAGE, signature)
+                    .unwrap();
             }
 
             #[bench(setup = signed)]

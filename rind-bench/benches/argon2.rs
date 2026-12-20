@@ -1,6 +1,7 @@
 mod common;
 
 use common::Dit;
+use zeroize::Zeroize;
 
 const PASSWORD: &[u8] = b"password";
 const SALT: &[u8] = b"per-user salt";
@@ -18,7 +19,10 @@ macro_rules! rows {
 
         #[bench(setup = rustcrypto_setup)]
         fn rustcrypto((ctx, out): &mut (argon2::Argon2<'static>, [u8; 32])) {
-            ctx.hash_password_into(PASSWORD, SALT, out).unwrap();
+            let mut blocks = vec![argon2::Block::new(); ctx.params().block_count()];
+            ctx.hash_password_into_with_memory(PASSWORD, SALT, out, &mut blocks)
+                .unwrap();
+            blocks.zeroize();
         }
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]

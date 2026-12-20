@@ -206,7 +206,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
-- `Argon2`: `FunsExternal`, `ScalarModel`, `Wipe`
+- `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx2`: `DriverModel`
 - `Argon2Avx512`: `DriverModel`
 - `Argon2Neon`: `DriverModel`, `FunsExternal`
@@ -1694,7 +1694,8 @@ ADRP on the target page to satisfy the signed displacement bound.
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
   flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS/CC/EQ, CSETM CC,
+  ADC with XZR on either side, ADCS, SBC, SBCS and CSEL with XZR,
+  CSET CS/CC/EQ, CSETM CS/CC,
   flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
   LSRV, AND, ORR and EOR immediate, single-bit TST,
   word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
@@ -1702,7 +1703,8 @@ ADRP on the target page to satisfy the signed displacement bound.
   loads with a register offset, SP offset or pre-decrement, byte stores
   with post-increment, SP-relative S loads, D loads, post-indexed
   Q transfers, scaled register-offset LDR X and STR Q, scaled and
-  unscaled register-offset STR X, unscaled register-offset LDR X from a register or SP base,
+  unscaled register-offset STR X, scaled register-offset STR XZR,
+  unscaled register-offset LDR X from a register or SP base,
   LD1 into any S lane,
   SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
@@ -1761,7 +1763,10 @@ call-free registered function and every registered block by passing a checked mo
 x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It decides that only VPAES's
-calling functions remain outside the lift.
+calling functions remain outside the lift. The VPAES model also pins
+x30-preservation for the zero-count CTR/CBC `EmptyPre` path. Sail layout
+certificates and per-stream `Returned` lifts for the VPAES calling functions
+remain open.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1890,11 +1895,14 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The generated AArch64 inventory currently has 305 instruction-form rows.
-286 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
-wrappers now have checked model x30-preservation theorems and a linked Sail
-run, but emitted-layout certificates and the remaining VPAES callers are
-still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
+The generated AArch64 inventory currently has 309 instruction-form rows.
+290 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
+wrappers have checked model x30-preservation theorems and a linked Sail
+run. Key setup and the shared CTR/CBC mode callers now also have checked
+model x30-preservation under their model preconditions, including the
+zero-count `EmptyPre` path. Emitted-layout certificates, per-stream Sail
+runs for those callers, and the remaining schedule-core preservation and
+lift are still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
@@ -2285,8 +2293,12 @@ none, do not.
   `RindIsa/AArch64/BignumModAdd.lean` and `BignumModSub.lean`, including
   k = 0. The length k (x0) and the addresses of z, x, y and m (x1 to x4)
   are public. The contracts stay `BIGNUM_MODADD_CORRECT` and
-  `BIGNUM_MODSUB_CORRECT`. `bignum_montmul`, `bignum_demont` and
-  `bignum_modinv` have no leakage proof yet.
+  `BIGNUM_MODSUB_CORRECT`. `BignumDemontCt.lean` and
+  `BignumMontmulCt.lean` prove the same trace equality for the generic
+  Montgomery blocks, including k = 0 and k = 1. Only SP, the length and
+  the pointers must agree (x0–x3 for `bignum_demont`, x0–x4 for
+  `bignum_montmul`). Both blocks are in `Rind.AArch64.provenBlocks`
+  for byte checks and cosimulation. `bignum_modinv` remains to be covered.
 
 - `Rind/X86_64/CompareAsm.lean` proves the two comparisons in
   `low::x86_64::cpu`. The fixed block compares two pairs of 64-bit words
@@ -3796,9 +3808,12 @@ The 16-word permutation and BLAKE2b round use the same column and diagonal
 schedule, with any in-bounds message indices for BLAKE2b.
 `Block.lean` applies the permutation to the eight rows and then the eight
 columns of word pairs. It proves the scalar G, including both Set and Xor,
-against `BlockSpec.lean`. The quote-checked `ScalarModel.lean` calls the
-extracted xor and permutation and models the output writes word by word
-because Set writes through a raw pointer into `MaybeUninit`.
+against `BlockSpec.lean`. Aeneas translates `compress_block`, including
+`xor_blocks` and `permute_block`, and both output loops, `compress_set`
+and `compress_xor`. The quote in `Block.lean` covers the dispatch on the
+borrowed destination. `FunsExternal.lean` models the quoted `write_word`
+as a bounds-checked array update. The Set proof works for arbitrary
+initial contents because every word is overwritten before use.
 `Rind/Argon2Avx2/` extracts the two AVX2 rounds separately from the raw
 pointer loads and stores. It proves four-lane BlaMka against the same
 scalar specification, GB's four word rotations including both byte
@@ -4592,31 +4607,8 @@ The spec, in `Rind/Ed25519.lean`, is RFC 8032 over HOL Light's
 addition and multiples of the twisted Edwards group in `Rind/Edwards.lean`,
 with no axiom. Each theorem assumes `Runs` and `RunsSha512`. Messages must
 be shorter than 2^32 bytes on armv7 and 2^64 - 64 bytes elsewhere.
-On x86_64 the two that verify also assume `MsmRuns`, that
-`HaveAvx2::check_ed25519_verify` answers and `Mcdt::enter` returns, both
-opaque: `Rind/X86_64/Ed25519MsmDispatch.lean` proves the multi-scalar
-multiplication on both of the dispatch's paths, curve25519-dalek's AVX2 port
-where the check finds it and s2n-bignum's point routines otherwise, for
-scalars below 2^255, which the half-size split's are. `admin/prove`
-translates the AVX2 port, and of it `Rind/Ed25519Points.lean` proves its point formulas
-over the field and `Rind/X86_64/Ed25519Avx2Table.lean` its static tables;
-`Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`, and
-`Rind/X86_64/Ed25519Avx2Field.lean` model its field arithmetic over the lanes
-as the intrinsics it calls and prove each operation's limbs, and
-`Rind/X86_64/Ed25519Avx2Points.lean` its point operations over those models,
-keeping their limbs' bounds and giving the double, sum, cached point, and
-negation, with `FunsExternal.lean` modelling its `transmute`s `v` and `lanes`
-by hand; `Rind/X86_64/Ed25519Avx2Lanes.lean` proves every translated field
-and point operation computes its model, so the translated doubling, addition,
-`Cached::from`, and `Cached::neg` keep their bounds and compute the double,
-sum, cached point, and negation; and `Rind/X86_64/Ed25519Avx2Loop.lean` its
-table reads, digit additions, odd-multiple tables, and loop, so `msm` returns
-the sum's projective coordinates given `Fe4::new`'s and `Fe4::split`'s limb
-specs, which `Rind/X86_64/Ed25519Avx2Words.lean` proves, and
-`Rind/X86_64/Ed25519Avx2Msm.lean` the wrapper `edwards25519_msm`, given its
-scalars' top bits clear and `Mcdt::enter` returning. aarch64 runs the
-multiplication over s2n-bignum's routines on every CPU, so its copy drops the
-hypothesis and the scalars' bound. `Rind/X86_64/Ed25519Msm.lean`
+On x86_64 the two verification proofs use `Rind/X86_64/Ed25519Msm`'s
+Straus loop over s2n-bignum's proven point routines on every CPU. `Rind/X86_64/Ed25519Msm.lean`
 proves that multiplication, `low::generic::edwards25519_msm`, computes
 `[b]B + [s0]P0 + [s1]P1` over the contracts of s2n-bignum's
 `edwards25519_epadd`, `edwards25519_epdouble`, and `edwards25519_pdouble`,
@@ -5526,6 +5518,12 @@ except `bn_mulx4x_mont`, whose Apple object carries an attribution string
 after the return that the Linux object lacks.
 `MontArgs` bounds all widths below `2^29` words, the most
 `bn_mulx4x_mont` and `bn_sqrx8x_mont` take.
+Because `mont_products` holds with or without BMI2 and ADX, and
+`RsaIfma.public_op_spec` selects VG's IFMA public operation only when its CPU
+check returns a token and otherwise proves the square-and-multiply loop directly
+over `MontProducts`, public RSA verification never calls the still-opaque
+`bn_power5` or `bn_powerx5`, including without ADX and at RSA-3072 and RSA-4096
+widths.
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and a key keeps its encoding in a `WaitOnce`, which
 `Rind/X86_64/RsaDispatch.lean` models for these algorithms and for key
@@ -6002,18 +6000,18 @@ on this translation with their namespace renamed.
   the 32-bit limbs' lemmas and `mont::sub_borrow`'s top-bit borrow, and
   `Rind/Mcu/RsaMont.lean` `limbs`, `join` and `mont_products`. The build
   sets no `rind_lazy_der`, so `PublicKey::from_key` encodes the key's
-  PKCS#1 DER at once; `Rind/X86_64/RsaDispatch.lean`'s `-- mcu:` lines
-  model that, and the loading theorems take the encoder's success,
-  `Pkcs1Encodes`, as a premise. `Rind/Mcu/RsaPanicFree.lean` states their
-  panic freedom. The SHA-256 these proofs run is this build's, so they do
+  PKCS#1 DER at once; the shared `RsaDer.lean` proof establishes that eager
+  encoding fits and succeeds for every loaded key. `Rind/Mcu/RsaPanicFree.lean`
+  states their panic freedom. The SHA-256 these proofs run is this build's, so they do
   not reach wasm32's.
 
 `Rind/Sha2Rounds.lean` holds the round, schedule, and compression lemmas
 these proofs share with the portable backend's. `Rind/Mcu/HashAxioms.lean`
 and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes,
-ChaCha20 and RSA verification use Lean's own. RSA's loading theorems take
-`Pkcs1Encodes`, no outside return fact, so their axioms are pinned without
-a witness. Ed25519 also uses BAIF's `RustAx.subtle`.
+ChaCha20 and RSA verification use Lean's own. The RSA loading and DER
+verification theorems each have a compiled witness, including the eager
+PKCS#1 encoder, so their axioms and entry facts are pinned. Ed25519 also uses
+BAIF's `RustAx.subtle`.
 Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
@@ -6053,7 +6051,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
   `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
   allocator and standard library in `{Types,Funs}External.lean`, and the
-  scalar output writes in `ScalarModel.lean`. `Wipe.lean` models the scratch
+  scalar destination dispatch in `Block.lean`. `Wipe.lean` models the scratch
   wipe. `Backend.lean` ties the API to the target implementations in
   `Rind/<Arch>/Argon2.lean`. The trusted specifications
   are `Spec.lean` for the reference area, `MixingSpec.lean` and `BlockSpec.lean`
@@ -6323,21 +6321,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   certificate, the group's orders, and `half_size_iff`, the half-size check's
   argument;
   `Rind/X86_64/HalfSize.lean`, on both targets: `mid::half_size::split`;
-  `Rind/Ed25519Points.lean` and `Rind/Ed25519Limbs.lean`: extended and cached
-  coordinates with curve25519-dalek's doubling and addition, and the limbs of
-  its AVX2 backend's field elements; `Rind/X86_64/Ed25519Avx2Table.lean`: the
-  AVX2 port's tables of `B`'s and `[2^128]B`'s odd multiples;
-  `Rind/Ed25519Avx2Arith.lean`, `Rind/X86_64/Ed25519Avx2Vec.lean`,
-  `Rind/X86_64/Ed25519Avx2Field.lean`, `Rind/X86_64/Ed25519Avx2Points.lean`,
-  and `Rind/X86_64/Ed25519Avx2Lanes.lean`: the AVX2 port's intrinsics lane by
-  lane, models of its field operations and their limbs, models of its point
-  operations with their bounds and results, and the translated field and
-  point operations, which compute their models; `Rind/X86_64/Ed25519Avx2Loop.lean`:
-  its table reads, digit additions, odd-multiple tables, loop, and `msm`;
-  `Rind/X86_64/Ed25519Avx2Words.lean`: `Fe4::new`'s and `Fe4::split`'s
-  limbs and words; `Rind/X86_64/Ed25519Avx2Msm.lean`: the wrapper
-  `edwards25519_msm`; `Rind/X86_64/Ed25519MsmDispatch.lean`: x86_64's
-  dispatch between it and `Rind/X86_64/Ed25519Msm.lean`'s loop.
+  `Rind/Ed25519Points.lean`: extended and cached coordinates with
+  curve25519-dalek's doubling and addition;
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
   writes a scalar's width-2, width-4, width-5, width-6, or width-8 non-adjacent
   form, for any number of words, which P-256's and P-384's ECDSA verification

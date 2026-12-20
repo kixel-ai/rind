@@ -54,12 +54,12 @@ namespace rind.x86_64
 
 /-- `PublicKey::new` for Ed25519 never panics, and neither does `verify` with
 any key it returns, on CPUs without AVX-512 IFMA. -/
-theorem ed25519_verify_panic_free (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (hi : NoCurveIfma)
+theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma)
     (ha : NoAvxIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length + 64 < 2 ^ 64 →
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (ed25519_public_key_new h hmsm hs hi ha key)
+  apply WP.spec_mono (ed25519_public_key_new h hs hi ha key)
   rintro r hr pk rfl msg sig hm
   split_ifs at hr
   simp at hr

@@ -347,6 +347,10 @@ def core.num.Usize.next_multiple_of (a b : Std.Usize) : Result Std.Usize := do
     let d ← b - r
     a + d
 
+/-- Write-only storage starts with arbitrary contents. The caller must prove
+every word is written before reading the result. -/
+abbrev core.mem.maybe_uninit.MaybeUninit (T : Type _) : Type _ := T
+
 /-- `ManuallyDrop<T>`, which only keeps `T`'s drop from running: the value it
 wraps. -/
 abbrev core.mem.manually_drop.ManuallyDrop (T : Type _) : Type _ := T

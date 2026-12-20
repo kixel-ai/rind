@@ -44,11 +44,11 @@ private theorem holds (n : Usize) : Holds geo (memory n) (fun _ => n.val) := by
   rfl
 
 private def kernel : low.Argon2Kernel where
-  compress := scalarCompress
+  compress := portableCompress
   G := blockG
   correct x y out := by
-    obtain ⟨r, hr, eq⟩ := returned (scalar_compress_spec x y out)
-    exact hr.trans (congrArg ok eq)
+    obtain ⟨r, hr, he⟩ := returned (scalar_compress_spec x y out)
+    exact hr.trans (congrArg ok he)
 
 -- Exercise the comparison contract with a backend that returns the
 -- comparison flag directly, independent of either target's assembly.

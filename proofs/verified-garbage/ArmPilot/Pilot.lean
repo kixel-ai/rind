@@ -242,6 +242,9 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact (register_transfers _ _ _).2.2
   · exact direct_register_transfer _ _ _
   · exact movZero_refines _
+  · exact (montgomery_refines _ .x0 _).1
+  · exact (montgomery_refines _ .x0 .x0).2.1
+  · exact (montgomery_refines .x0 _ _).2.2
   · contradiction
 
 end ArmPilot
