@@ -1411,15 +1411,23 @@ below exclude queue wait. Of those jobs, 63 passed and 17 failed.
 Intel SDE worked in the container for the CPU scan, signing, native coverage
 and both replay tiers. The full CPU rows hit two spec tests that expected
 Cargo to set `CARGO_MANIFEST_DIR` when running archived binaries.
-Keep the limits above. Even native coverage, slower here than on hosted
-Ubuntu, finished within the allowance for portable coverage. Check and the
-full CPU rows still need successful timings after the setup fixes.
+Native coverage, slower here than on hosted Ubuntu, finished within the
+allowance for portable coverage.
 
-On `public-async`, Check now runs without `mbx` and relies on Quest's remote
-task cache and the preinstalled Nix store. Its wall time is therefore not
-directly comparable to the hosted baseline with `mbx`. After merge, measure
-Check on `main` against the 60-minute limit. If it times out, move Check
-back to GitHub-hosted runners or add self-hosted NixOS support to `setup-mbx`.
+After the setup fixes in [#2166](https://github.com/kixel-ai/rind/pull/2166),
+the Dec 20 UTC scheduled runs on `main` passed on Azure:
+
+| Run | Job | Wall time | Limit (min) |
+| --- | --- | ---: | ---: |
+| [Check](https://github.com/kixel-ai/rind/actions/runs/50669026953) | Check | 7m32s | 60 |
+| [x86-cpu](https://github.com/kixel-ai/rind/actions/runs/50638847295) | Build | 2m27s | 20 |
+| [x86-cpu](https://github.com/kixel-ai/rind/actions/runs/50638847295) | 16 full SDE model rows / 6 signing rows | 3m39s–8m22s / 32–34s | 135 |
+
+Check reached the nightly tasks, and the full CPU rows passed the spec tests
+under SDE. Keep the existing limits. They cover the slower reference runs
+above, including 60m13s for Diamond Rapids. On `public-async`, Check uses
+Quest's remote task cache and the preinstalled Nix store. The [hosted Check baseline](https://github.com/kixel-ai/rind/actions/runs/49743361057)
+used `mbx`.
 
 ### public-async canary
 
