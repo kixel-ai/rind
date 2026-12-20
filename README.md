@@ -30,7 +30,12 @@ For example, some of our x86-64 proofs for AES-GCM cover these properties. This 
 - **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
 - **[Constant time][ct-proof]** Branches and memory addresses never depend on secret data.
 - **[Memory safety][bounds-proof]** All reads and writes stay within the allowed memory regions.
-- **[Zeroing][wipe-proof]** On return, the routine’s scratch space and temporary registers hold no secret-derived data.
+
+The **[zeroing proof][wipe-proof]** covers separate x86-64 ML-KEM-768 assembly routines.
+On return, each byte of the 32 KiB scratch buffer is zero or unchanged.
+For runs that differ only in secret inputs, the modeled registers agree on return except for the 32-bit result, flags, and MXCSR.
+The proof also excludes stack memory below the stack pointer.
+This proof is **unaudited** because it relies on the vendored Verified Garbage model and its checked registrations.
 
 A **proven** result rests only on [trusted foundations][trust], such as [s2n-bignum][s2n], [mlkem-native][mlkem-native], and [HACL* and Vale][hacl]. Some trusted proofs are checked in HOL Light rather than Lean.
 
@@ -227,7 +232,7 @@ code retains its original licenses, listed in [LICENSE].
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
 [ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
 [bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
-[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
+[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Scrub.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
 [trust]: https://rind.kixel.me/foundations
