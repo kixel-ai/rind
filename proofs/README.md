@@ -5602,7 +5602,7 @@ bridge `Rind/Aarch64/VgRsa.lean` uses, and `-n⁻¹ mod 2⁶⁴` with s2n-bignum
 `bignum_negmodinv`, whose HOL Light theorem `Rind/Aarch64/S2nRsa.lean`
 restates. `Rind/Aarch64/Rsa.lean` composes them with `mont_products` into
 the signature API's PKCS#1 v1.5 and PSS SHA-256 verification theorems and
-panic freedom of public key loading and verification.
+panic freedom of public and private key loading, verification and signing.
 
 On x86_64 and aarch64, `RsaPadding.lean` proves that `encode_pss_sig`
 implements RFC 8017's EMSA-PSS-ENCODE for the salt drawn by the random
@@ -5640,7 +5640,13 @@ RSA-4096. It proves the `WrongLength` and `Fault` cases as well as success.
 `RsaSign.lean` composes it with PKCS#1 v1.5 and PSS for SHA-256, SHA-384
 and SHA-512 under the entry, hash, input and output bounds, and for PSS
 the salt draw contract. The SHA-256 witnesses use a 2048-bit key.
-The signature API's key-pair dispatch and OAEP API remain open on aarch64.
+The shared `RsaLoad.lean` and `RsaDispatch.lean` proofs cover the signature
+API's three `KeyPair` loaders and six signing algorithms. The quote-checked
+dispatch uses Aeneas's translation of `Signature::as_ref`. Signing assumes
+`RsaKeyPairOf`, 16- or 32-word factors, the entry and hash contracts and
+messages of at most `maxInput` bytes. PSS also assumes that `getrandom`
+returns on the digest-length salt buffer, including an error return.
+`Rind/Aarch64/Rsa.lean` derives panic freedom under the same hypotheses.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -5842,9 +5848,10 @@ stated within that constructor's post, for every key it returns.
   and decapsulation over the concrete ML-KEM-768 on every CPU tier;
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, and its copy of `XWingApi.lean` gives X-Wing's with and
-  without SHA-3. `Rind/Aarch64/Rsa.lean` covers RSA public key loading from
-  PKCS#1 and SPKI and verification with every signature algorithm, under a
-  loaded key, with any message within the hash bound and any signature;
+  without SHA-3. `Rind/Aarch64/Rsa.lean` covers RSA public keys from PKCS#1,
+  SPKI and components and private keys from PKCS#1, PKCS#8 and components.
+  It covers verification with every signature algorithm and any signature,
+  and SHA-2 signing under the key, hash and message bounds above;
 - the portable backend also covers SLH-DSA verification in
   `Rind/Portable/PanicFree.lean`.
   `Rind/Portable/MlKem.lean` covers ML-KEM
@@ -5904,8 +5911,8 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-The aarch64 signature and OAEP API panic-freedom corollaries still need
-the corresponding dispatch proofs.
+The aarch64 OAEP API panic-freedom corollaries still need the corresponding
+dispatch proofs.
 
 Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
 reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key
@@ -6309,7 +6316,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   prove OAEP key loading, encoding and decoding and the API operations over them.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/Generated/RsaMont.lean`; `Rind/Aarch64/Rsa.lean`: the
-  signature API's RSA verification and key loading theorems.
+  signature API's RSA verification, key loading and SHA-2 signing theorems.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;
   `Rind/Exec/Keccak.lean` and `Rind/Keccak.lean` hold s2n-bignum's Keccak spec and its proof
   that it is SymCrypt's; `Rind/Sha3.lean`: the sponge over bytes, and its
