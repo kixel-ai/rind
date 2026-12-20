@@ -137,13 +137,17 @@ private meta def publicRelation (s : Expr) (observations : List Expr) : MetaM Ex
 
 private inductive Program where
   | vg (isa program : Expr)
-  | ssse3
+  | graph (isa start run ct : Name)
 
 /-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
 private meta def registeredProgram (path : String) : MetaM Program := do
   let mut matching : List Program := []
   if ← same (mkConst ``Rind.X86_64.ChaCha20Ssse3.path) (mkStrLit path) then
-    matching := [.ssse3]
+    matching := [.graph ``Rind.X86_64.isa ``Rind.X86_64.ChaCha20Ssse3.Label.start
+      ``Rind.X86_64.ChaCha20Ssse3.Run ``Rind.X86_64.ChaCha20Ssse3.GraphCT]
+  if ← same (mkConst ``Rind.AArch64.BnMulMont.path) (mkStrLit path) then
+    matching := .graph ``Rind.AArch64.isa ``Rind.AArch64.BnMulMont.Label.start
+      ``Rind.AArch64.BnMulMont.Run ``Rind.AArch64.BnMulMont.GraphCT :: matching
   for (registry, ctor, arity, isa) in
       [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
        (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, ``Rind.AArch64.isa),
@@ -154,8 +158,6 @@ private meta def registeredProgram (path : String) : MetaM Program := do
       let first := if ctor == ``Prod.mk then 2 else 0
       if ← same fields[first]! (mkStrLit path) then
         matching := .vg (mkConst isa) fields[first + 1]! :: matching
-  if path == "rind::low::aarch64::mont::bn_mul_mont" then
-    matching := .vg (mkConst ``Rind.AArch64.isa) (mkConst ``Rind.AArch64.BnMulMont.code) :: matching
   match matching with
   | [program] => return program
   | [] => throwError "no byte-checked program registered for {path}"
@@ -174,9 +176,9 @@ elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : 
   let binding ← instantiateMVars binding
   let (isa, code, run) ← match ← registeredProgram path.getString with
     | .vg isa program => pure (isa, program, mkApp (mkConst ``VG.Exec) isa)
-    | .ssse3 => do
-      let start ← mkAppM ``some #[mkConst ``Rind.X86_64.ChaCha20Ssse3.Label.start]
-      pure (mkConst ``Rind.X86_64.isa, start, mkConst ``Rind.X86_64.ChaCha20Ssse3.Run)
+    | .graph isa label run _ => do
+      let start ← mkAppM ``some #[mkConst label]
+      pure (mkConst isa, start, mkConst run)
   let callee ← Term.elabTerm call none
   forallTelescope (← inferType callee) fun args result => do
     let α := (← app result ``Aeneas.Std.Result 1)[0]!
@@ -241,9 +243,9 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
         let #[execution, post] ← app happens ``And 2 | throwError "expected execution and postcondition"
         let expected ← match registered with
           | .vg isa program => pure (mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s'])
-          | .ssse3 => do
-            let start ← mkAppM ``some #[mkConst ``Rind.X86_64.ChaCha20Ssse3.Label.start]
-            pure (mkAppN (mkConst ``Rind.X86_64.ChaCha20Ssse3.Run) #[start, s, trace, s'])
+          | .graph _ label run _ => do
+            let start ← mkAppM ``some #[mkConst label]
+            pure (mkAppN (mkConst run) #[start, s, trace, s'])
         unless ← same execution expected do
           throwError "{source} proves a different machine execution than the byte-checked program for {path}"
         let (ctPre, ctPub) ← match registered with
@@ -253,8 +255,8 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
             unless (← same ctIsa isa) && (← same ctProgram program) do
               throwError "{source}'s constant-time claim uses a different machine execution or precondition"
             pure (ctPre, ctPub)
-          | .ssse3 => do
-            let #[ctPre, ctPub] ← app constantTime ``Rind.X86_64.ChaCha20Ssse3.GraphCT 2
+          | .graph _ _ _ ct => do
+            let #[ctPre, ctPub] ← app constantTime ct 2
               | throwError "expected a graph constant-time proof for {source}"
             pure (ctPre, ctPub)
         unless ← same ctPre precondition do
