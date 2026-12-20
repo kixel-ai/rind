@@ -5,12 +5,9 @@ public import Rind.SliceInhabited
 import Rind.Bytes
 @[expose] public section
 
-/-! SLH-DSA's multi-way SHAKE256, `mid::sha3::shake256_xn`, which Aeneas
-cannot translate for its function-pointer dispatch: SHAKE256 of one to eight
-inputs made of parts, a batch kernel's lanes at once or four states at a
-time. It is modelled by hand, quoting its Rust, which `admin/prove` checks,
-over the target's kernels, and proven to compute each lane's SHAKE256 from
-theirs and Keccak-f's theorems. -/
+/-! SLH-DSA's multi-way SHAKE256. Aeneas translates the batch eligibility
+test, dispatch and four-state fallback. Only the kernel adapters and their
+shared function-pointer batch are modelled here. -/
 
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -63,6 +60,20 @@ fn batch<const L: usize, const OUT: usize, const P: usize>(
     done
 }
 
+fn batch4<const OUT: usize, const P: usize>(
+    inputs: &[[&[u8]; P]],
+    outputs: &mut [[u8; OUT]],
+) -> bool {
+    batch(inputs, outputs, crate::low::sha3_keccak4x_shake256::<P>)
+}
+
+fn batch8<const OUT: usize, const P: usize>(
+    inputs: &[[&[u8]; P]],
+    outputs: &mut [[u8; OUT]],
+) -> bool {
+    batch(inputs, outputs, crate::low::sha3_keccak8x_shake256::<P>)
+}
+
 ```
 -/
 def batch {L OUT P : Usize} (hash : KernelFn L P) (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) :
@@ -78,226 +89,9 @@ def batch {L OUT P : Usize} (hash : KernelFn L P) (inputs : Slice (Std.Array (Sl
     else fail .panic
   else ok (false, outputs)
 
-/-- `shake256_x4`'s `permute`: Keccak-f of the first `lanes` states. -/
-def permute (lanes : Usize) (states : Std.Array (Std.Array U64 25#usize) 4#usize) :
-    Result (Std.Array (Std.Array U64 25#usize) 4#usize) :=
-  if lanes = 4#usize then low.x86_64.sha3_keccak4_f1600_shim.sha3_keccak4_f1600 states mid.sha3.RC
-  else if lanes = 3#usize then
-    low.x86_64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600 3#usize states mid.sha3.RC
-  else if lanes = 2#usize then
-    low.x86_64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600 2#usize states mid.sha3.RC
-  else low.x86_64.sha3_keccak_nof4_f1600.sha3_keccak_nof4_f1600 1#usize states mid.sha3.RC
-
-/-- `shake256_x4`'s loop adding bytes `start` to `stop` of each lane's part
-`part` to its state from byte `used`: lanes `j` onward. -/
-def addLanes {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (part used start stop : Usize)
-    (j : Usize) (states : Std.Array (Std.Array U64 25#usize) 4#usize) :
-    Result (Std.Array (Std.Array U64 25#usize) 4#usize) :=
-  if j.val < 4 ∧ j.val < inputs.length then do
-    let input ← Slice.index_usize inputs j
-    let p ← Std.Array.index_usize input part
-    let bytes ← core.slice.index.SliceIndexRangeUsizeSlice.index { start := start, «end» := stop } p
-    let s ← Std.Array.index_usize states j
-    let s1 ← mid.sha3.add_bytes s used bytes
-    let states1 ← Std.Array.update states j s1
-    let j1 ← j + 1#usize
-    addLanes inputs part used start stop j1 states1
-  else ok states
-partial_fixpoint
-
-/-- `shake256_x4`'s `while done < len` loop over part `part`, from byte
-`start` of it with `used` bytes of the block absorbed. -/
-def absorbPart {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (part len : Usize)
-    (states : Std.Array (Std.Array U64 25#usize) 4#usize) (used start : Usize) :
-    Result (Std.Array (Std.Array U64 25#usize) 4#usize × Usize) :=
-  if start.val < len.val then do
-    let room ← 136#usize - used
-    let left ← len - start
-    let take := core.cmp.impls.OrdUsize.min room left
-    let stop ← start + take
-    let states1 ← addLanes inputs part used start stop 0#usize states
-    let used1 ← used + take
-    if used1 = 136#usize then
-      let states2 ← permute (Slice.len inputs) states1
-      absorbPart inputs part len states2 0#usize stop
-    else absorbPart inputs part len states1 used1 stop
-  else ok (states, used)
-partial_fixpoint
-
-/-- `shake256_x4`'s loop over the parts, from part `part`. -/
-def absorbParts {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (part : Usize)
-    (states : Std.Array (Std.Array U64 25#usize) 4#usize) (used : Usize) :
-    Result (Std.Array (Std.Array U64 25#usize) 4#usize × Usize) :=
-  if part.val < P.val then do
-    let input ← Slice.index_usize inputs 0#usize
-    let p ← Std.Array.index_usize input part
-    let (states1, used1) ← absorbPart inputs part (Slice.len p) states used 0#usize
-    let part1 ← part + 1#usize
-    absorbParts inputs part1 states1 used1
-  else ok (states, used)
-partial_fixpoint
-
-/-- `shake256_x4`'s padding of the first `lanes` states, from state `j`. -/
-def padLanes (lanes used j : Usize) (states : Std.Array (Std.Array U64 25#usize) 4#usize) :
-    Result (Std.Array (Std.Array U64 25#usize) 4#usize) :=
-  if j.val < lanes.val then do
-    let s ← Std.Array.index_usize states j
-    let s1 ← mid.sha3.pad 136#usize 31#u8 s used
-    let states1 ← Std.Array.update states j s1
-    let j1 ← j + 1#usize
-    padLanes lanes used j1 states1
-  else ok states
-partial_fixpoint
-
-/-- `shake256_x4`'s stores of the first `lanes` states, from state `j`. -/
-def storeLanes {OUT : Usize} (lanes j : Usize) (states : Std.Array (Std.Array U64 25#usize) 4#usize)
-    (outputs : Slice (Std.Array U8 OUT)) : Result (Slice (Std.Array U8 OUT)) :=
-  if j.val < 4 ∧ j.val < lanes.val then do
-    let s ← Std.Array.index_usize states j
-    let output ← Slice.index_usize outputs j
-    let (o, back) ← lift (Std.Array.to_slice_mut output)
-    let o1 ← mid.sha3.store_bytes s o
-    let outputs1 ← Slice.update outputs j (back o1)
-    let j1 ← j + 1#usize
-    storeLanes lanes j1 states outputs1
-  else ok outputs
-partial_fixpoint
-
-/-- `shake256_x4`: SHAKE256 of one to four inputs, a state each.
-
-```rust
-fn shake256_x4<const OUT: usize, const P: usize>(inputs: &[[&[u8]; P]], outputs: &mut [[u8; OUT]]) {
-    const R: usize = SHAKE_256_R_BYTES;
-    let lanes = inputs.len();
-    // A short batch leaves stale states in the unused lanes, whose outputs
-    // are never read.
-    let permute = |states: &mut [[u64; 25]; 4]| match lanes {
-        4 => sha3_keccak4_f1600(states, &RC),
-        3 => sha3_keccak_nof4_f1600::<3>(states, &RC),
-        2 => sha3_keccak_nof4_f1600::<2>(states, &RC),
-        _ => sha3_keccak_nof4_f1600::<1>(states, &RC),
-    };
-    let mut states = [[0u64; 25]; 4];
-    // The bytes of the current block absorbed so far, under `R`.
-    let mut used = 0;
-    for part in 0..P {
-        let len = inputs[0][part].len();
-        debug_assert!(inputs.iter().all(|input| input[part].len() == len));
-        let mut done = 0;
-        while done < len {
-            let take = Ord::min(R - used, len - done);
-            for (s, input) in states.iter_mut().zip(inputs) {
-                add_bytes(s, used, &input[part][done..done + take]);
-            }
-            (used, done) = (used + take, done + take);
-            if used == R {
-                permute(&mut states);
-                used = 0;
-            }
-        }
-    }
-    // The padding closes the last block, even an empty one.
-    for s in &mut states[..lanes] {
-        pad::<R, SHAKE_PAD_BYTE>(s, used);
-    }
-    permute(&mut states);
-
-    for (s, output) in states.iter().zip(&mut outputs[..lanes]) {
-        store_bytes(s, output);
-    }
-}
-
-```
--/
-def shake256X4 {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
-    (outputs : Slice (Std.Array U8 OUT)) : Result (Slice (Std.Array U8 OUT)) := do
-  let lanes := Slice.len inputs
-  let states := Std.Array.repeat 4#usize (Std.Array.repeat 25#usize 0#u64)
-  let (states1, used) ← absorbParts inputs 0#usize states 0#usize
-  massert (lanes.val ≤ 4)
-  let states2 ← padLanes lanes used 0#usize states1
-  let states3 ← permute lanes states2
-  massert (lanes.val ≤ outputs.length)
-  storeLanes lanes 0#usize states3 outputs
-
-/-- `shake256_xn`'s batches, with `crate::low`'s four- and eight-lane kernels
-`k4` and `k8`: inputs under a block, of whole words, three or more at once. The total of the first input's part lengths is a `usize` sum in
-the Rust, which this takes as the natural number it is for the inputs the
-theorems take, under the rate. -/
-def batches {OUT P : Usize} (k4 : KernelFn 4#usize P) (k8 : KernelFn 8#usize P)
-    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) :
-    Result (Bool × Slice (Std.Array U8 OUT)) :=
-  let first := (inputs.val[0]!).val
-  let total : Nat := (first.map fun part => part.length).sum
-  let words : Bool := first.all fun part => part.length % 8 = 0
-  if total < 136 ∧ words ∧ OUT.val ≤ 32 ∧ 3 ≤ inputs.length then
-    if 5 ≤ inputs.length then batch k8 inputs outputs else batch k4 inputs outputs
-  else ok (false, outputs)
-
-/-- `shake256_xn`'s fallback: `shake256_x4` of the first four lanes, then of
-the rest. -/
-def byFours {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
-    (outputs : Slice (Std.Array U8 OUT)) : Result (Slice (Std.Array U8 OUT)) :=
-  if 4 < inputs.length then do
-    let i1 ← core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 4#usize } inputs
-    let (s1, back1) ← core.slice.index.SliceIndexRangeToUsizeSlice.index_mut { «end» := 4#usize } outputs
-    let o1 ← shake256X4 i1 s1
-    let i2 ← core.slice.index.SliceIndexRangeFromUsizeSlice.index { start := 4#usize } inputs
-    let (s2, back2) ← core.slice.index.SliceIndexRangeUsizeSlice.index_mut
-      { start := 4#usize, «end» := Slice.len inputs } (back1 o1)
-    let o2 ← shake256X4 i2 s2
-    ok (back2 o2)
-  else shake256X4 inputs outputs
-
-/-- `shake256_xn`, with `crate::low`'s four- and eight-lane kernels `k4` and
-`k8`: SHAKE256 of each of one to eight inputs, its parts in turn, to the
-first `OUT` bytes of its output. A batch that does not run
-leaves the outputs to the fallback.
-
-```rust
-pub(crate) fn shake256_xn<const OUT: usize, const P: usize>(
-    inputs: &[[&[u8]; P]],
-    outputs: &mut [[u8; OUT]],
-) {
-    const { assert!(OUT <= SHAKE_256_R_BYTES) };
-    let lanes = inputs.len();
-    assert!((1..=8).contains(&lanes) && outputs.len() >= lanes);
-    Entry::assert_held();
-
-    // Inputs under a block, of whole words, which every F, H, and PRF of
-    // SLH-DSA is, three or more at once: each lane's words go into the
-    // vectors and its digest out of them in registers, eight at once where
-    // the CPU permutes eight. A short batch repeats its last lane. Lengths
-    // are public.
-    let total: usize = inputs[0].iter().map(|part| part.len()).sum();
-    let words = inputs[0].iter().all(|part| part.len() % 8 == 0);
-    if total < SHAKE_256_R_BYTES && words && OUT <= 32 && lanes >= 3 {
-        let done = match lanes {
-            5.. => batch(inputs, outputs, crate::low::sha3_keccak8x_shake256::<P>),
-            _ => batch(inputs, outputs, crate::low::sha3_keccak4x_shake256::<P>),
-        };
-        if done {
-            return;
-        }
-    }
-    if lanes > 4 {
-        shake256_x4(&inputs[..4], &mut outputs[..4]);
-        shake256_x4(&inputs[4..], &mut outputs[4..lanes]);
-    } else {
-        shake256_x4(inputs, outputs);
-    }
-}
-
-```
--/
-def shake256Xn {OUT P : Usize} (k4 : KernelFn 4#usize P) (k8 : KernelFn 8#usize P)
-    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) :
-    Result (Slice (Std.Array U8 OUT)) := do
-  massert (OUT.val ≤ 136)
-  massert (1 ≤ inputs.length ∧ inputs.length ≤ 8 ∧ inputs.length ≤ outputs.length)
-  low.entry.Entry.assert_held
-  let (done, outputs1) ← batches k4 k8 inputs outputs
-  if done then ok outputs1 else byFours inputs outputs
+theorem shake_rate : mid.sha3.SHAKE_256_R_BYTES ⦃ r => r = 136#usize ⦄ := by
+  unfold mid.sha3.SHAKE_256_R_BYTES
+  step*
 
 /-! ### Four states -/
 
@@ -312,50 +106,37 @@ theorem sbl_states4 (a r : Std.Array (Std.Array U64 25#usize) 4#usize) (N : Nat)
     Option.some.injEq] at this
   rw [getElem!_pos r.val j (by simp; omega), getElem!_pos a.val j (by simp; omega), this]
 
-/-- `permute` is Keccak-f of each of the first `lanes` states. -/
+/-- The translated dispatch permutes the first `lanes` states. -/
 theorem permute_spec (h : RunsSha3) (lanes : Usize) (hl : 1 ≤ lanes.val ∧ lanes.val ≤ 4)
     (a : Std.Array (Std.Array U64 25#usize) 4#usize) :
-    permute lanes a ⦃ r => ∀ j < lanes.val, sbl (r.val[j]!).val = keccakF (sbl (a.val[j]!).val) ⦄ := by
-  unfold permute
+    mid.sha3.permute_x4 lanes a ⦃ r => ∀ j < lanes.val, sbl (r.val[j]!).val = keccakF (sbl (a.val[j]!).val) ⦄ := by
+  unfold mid.sha3.permute_x4
   split
-  · rename_i h4
-    apply WP.spec_mono (keccak4_f1600_spec h a)
+  · apply WP.spec_mono (keccak4_f1600_spec h a)
     intro r hr j hj
-    have h4' : lanes.val = 4 := by rw [h4]; rfl
     exact sbl_states4 a r 4 (by rw [hr]; simp) j (by omega) (by omega)
-  · split
-    · rename_i h3
-      have h3' : lanes.val = 3 := by rw [h3]; rfl
-      apply WP.spec_mono (keccak_nof4_f1600_spec h 3#usize (by scalar_tac) a)
-      intro r hr j hj
-      exact sbl_states4 a r 3 hr j (by scalar_tac) (by omega)
-    · split
-      · rename_i h2
-        have h2' : lanes.val = 2 := by rw [h2]; rfl
-        apply WP.spec_mono (keccak_nof4_f1600_spec h 2#usize (by scalar_tac) a)
-        intro r hr j hj
-        exact sbl_states4 a r 2 hr j (by scalar_tac) (by omega)
-      · rename_i h4 h3 h2
-        have h1' : lanes.val = 1 := by
-          have : lanes.val ≠ 4 := fun e => h4 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-          have : lanes.val ≠ 3 := fun e => h3 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-          have : lanes.val ≠ 2 := fun e => h2 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-          omega
-        apply WP.spec_mono (keccak_nof4_f1600_spec h 1#usize (by scalar_tac) a)
-        intro r hr j hj
-        exact sbl_states4 a r 1 hr j (by scalar_tac) (by omega)
+  · apply WP.spec_mono (keccak_nof4_f1600_spec h 3#usize (by scalar_tac) a)
+    intro r hr j hj
+    exact sbl_states4 a r 3 hr j (by omega) (by omega)
+  · apply WP.spec_mono (keccak_nof4_f1600_spec h 2#usize (by scalar_tac) a)
+    intro r hr j hj
+    exact sbl_states4 a r 2 hr j (by omega) (by omega)
+  · apply WP.spec_mono (keccak_nof4_f1600_spec h 1#usize (by scalar_tac) a)
+    intro r hr j hj
+    exact sbl_states4 a r 1 hr j (by grind) (by omega)
 
 /-- Lane `j`'s part `q`. -/
 def part {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (j q : Nat) : Slice U8 :=
   (inputs.val[j]!).val[q]!
 
-/-- `addLanes` adds bytes `start` to `stop` of each lane's part `q` to its
+/-- `add_lanes` adds bytes `start` to `stop` of each lane's part `q` to its
 state, from lane `j` on. -/
 theorem addLanes_spec {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (q used start stop : Usize)
     (hq : q.val < P.val) (hss : start.val ≤ stop.val) (hu : used.val + (stop.val - start.val) ≤ 200)
-    (hlen : ∀ j < inputs.length, stop.val ≤ (part inputs j q.val).length) :
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 4) (len : Usize)
+    (hlen : ∀ j < inputs.length, (part inputs j q.val).val.length = len.val) (hstop : stop.val ≤ len.val) :
     ∀ (n : Nat) (j : Usize) (states : Std.Array (Std.Array U64 25#usize) 4#usize), 4 - j.val = n →
-    addLanes inputs q used start stop j states ⦃ r => ∀ i < 4,
+    mid.sha3.add_lanes inputs q ⟨start, stop⟩ states used j ⦃ r => ∀ i < 4,
       sbl (r.val[i]!).val = if j.val ≤ i ∧ i < inputs.length then
         xorAt (sbl (states.val[i]!).val) used.val (bv ((part inputs i q.val).val.slice start.val stop.val))
       else sbl (states.val[i]!).val ⦄ := by
@@ -363,13 +144,15 @@ theorem addLanes_spec {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (q u
   induction n with
   | zero =>
     intro j states hn
-    rw [addLanes, ite_eq_right (show ¬(j.val < 4 ∧ j.val < inputs.length) by omega)]
+    rw [mid.sha3.add_lanes]
+    simp only [ite_eq_right (show ¬j < Slice.len inputs by scalar_tac)]
     simp only [WP.spec_ok]
     intro i hi
     rw [ite_eq_right (by omega)]
   | succ n ih =>
     intro j states hn
-    rw [addLanes]
+    rw [mid.sha3.add_lanes]
+    simp only []
     split
     · rename_i hj
       step as ⟨input, hinput⟩
@@ -377,12 +160,24 @@ theorem addLanes_spec {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (q u
       have hpj : p = part inputs j.val q.val := by
         rw [part, getElem!_pos inputs.val j.val (by scalar_tac), ← hinput,
           getElem!_pos input.val q.val (by rw [input.property]; exact hq), hp]
-      have hpl : stop.val ≤ p.length := by rw [hpj]; exact hlen j.val hj.2
+      have hjl : j.val < inputs.length := hj
+      have hpl : p.val.length = len.val := by rw [hpj]; exact hlen j.val hjl
+      step as ⟨a, ha⟩
+      step as ⟨p0, hp0⟩
+      step
+      have h0 : p0 = part inputs 0 q.val := by
+        rw [part, getElem!_pos inputs.val 0 (by scalar_tac), ← ha,
+          getElem!_pos a.val q.val (by rw [a.property]; exact hq), hp0]
+      step with massert_spec (Slice.len p = Slice.len p0) (by
+        apply UScalar.eq_of_val_eq
+        rw [h0]
+        exact hpl.trans (hlen 0 hl.1).symm)
       step as ⟨bytes, hbytes, hbl⟩
-      step as ⟨s, hs⟩
+      step as ⟨s, back, hs, hb⟩
       step with add_bytes_spec s used bytes (by rw [hbl]; omega) as ⟨s1, hs1⟩
-      step as ⟨states1, hst1⟩
       step as ⟨j1, hj1⟩
+      let states1 := back s1
+      have hst1 : states1 = states.set j s1 := by rw [show states1 = back s1 from rfl, hb]
       apply WP.spec_mono (ih j1 states1 (by scalar_tac))
       intro r hr i hi
       rw [hr i hi]
@@ -392,7 +187,7 @@ theorem addLanes_spec {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (q u
           rw [hst1]; simp [hi]
         have h0 : states.val[j.val]! = s := by
           rw [hs, getElem!_pos states.val j.val (by scalar_tac)]
-        rw [ite_eq_right (by omega), h1, hs1, h0, ite_eq_left ⟨le_refl _, hj.2⟩, hbytes, hpj]
+        rw [ite_eq_right (by omega), h1, hs1, h0, ite_eq_left ⟨le_refl _, hjl⟩, hbytes, hpj]
       · have h1 : states1.val[i]! = states.val[i]! := by
           rw [hst1]; simp [Ne.symm hij]
         rw [h1]
@@ -400,6 +195,7 @@ theorem addLanes_spec {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (q u
         · rw [ite_eq_left ⟨by omega, hji.2⟩, ite_eq_left hji]
         · rw [ite_eq_right (by omega), ite_eq_right hji]
     · rename_i hj
+      have : inputs.length ≤ j.val := by scalar_tac
       simp only [WP.spec_ok]
       intro i hi
       rw [ite_eq_right (by omega)]
@@ -449,7 +245,7 @@ theorem laneMsg_succ {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (j k 
     List.flatten_nil, List.append_nil]
   rw [getElem!_pos (inputs.val[j]!).val k hl]
 
-/-- `absorbPart` absorbs the rest of each lane's part `q`, from byte `start`,
+/-- `absorb_part` absorbs the rest of each lane's part `q`, from byte `start`,
 `len` bytes long in every lane. -/
 theorem absorbPart_spec (h : RunsSha3) {P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
     (q len : Usize) (hq : q.val < P.val) (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 4)
@@ -458,23 +254,28 @@ theorem absorbPart_spec (h : RunsSha3) {P : Usize} (inputs : Slice (Std.Array (S
     len.val - start.val ≤ n → start.val ≤ len.val → used.val < 136 →
     (∀ j < inputs.length, SpongeAbsorbed 136 (states.val[j]!) used.val
       (m j ++ bv ((part inputs j q.val).val.take start.val))) →
-    absorbPart inputs q len states used start ⦃ r => r.2.val < 136 ∧
-      ∀ j < inputs.length, SpongeAbsorbed 136 (r.1.val[j]!) r.2.val
+    mid.sha3.absorb_part inputs q ⟨start, len⟩ states used ⦃ r => r.1.val < 136 ∧
+      ∀ j < inputs.length, SpongeAbsorbed 136 (r.2.val[j]!) r.1.val
         (m j ++ bv (part inputs j q.val).val) ⦄ := by
   intro n
   induction n with
   | zero =>
     intro states used start hn hs hu hm
-    rw [absorbPart, ite_eq_right (by omega)]
+    rw [mid.sha3.absorb_part]
+    simp only [ite_eq_right (show ¬start < len by scalar_tac)]
     simp only [WP.spec_ok]
     refine ⟨hu, fun j hj => ?_⟩
     have := hm j hj
     rwa [List.take_of_length_le (by rw [hlen j hj]; omega)] at this
   | succ n ih =>
     intro states used start hn hs hu hm
-    rw [absorbPart]
+    rw [mid.sha3.absorb_part]
+    simp only [lift, bind_ok]
     split
     · rename_i hlt
+      have : start.val < len.val := hlt
+      step with shake_rate as ⟨rate, hr⟩
+      subst rate
       step as ⟨room, hroom⟩
       step as ⟨left, hleft⟩
       have htake : (core.cmp.impls.OrdUsize.min room left).val =
@@ -482,7 +283,7 @@ theorem absorbPart_spec (h : RunsSha3) {P : Usize} (inputs : Slice (Std.Array (S
         rw [core.cmp.impls.OrdUsize.min_val, hroom, hleft]
       step as ⟨stop, hstop⟩
       step with addLanes_spec inputs q used start stop hq (by omega) (by omega)
-        (fun j hj => by show stop.val ≤ (part inputs j q.val).val.length; rw [hlen j hj]; omega)
+        hl len hlen (by omega)
         _ 0#usize states rfl as ⟨states1, hst1⟩
       step as ⟨used1, hused1⟩
       have hc : ∀ j < inputs.length,
@@ -519,6 +320,7 @@ theorem absorbPart_spec (h : RunsSha3) {P : Usize} (inputs : Slice (Std.Array (S
           bv, bv, ← List.map_append, take_append_slice _ _ _ (by omega)] at e
         exact e
     · rename_i hge
+      have : len.val ≤ start.val := by scalar_tac
       simp only [WP.spec_ok]
       refine ⟨hu, fun j hj => ?_⟩
       have := hm j hj
@@ -528,134 +330,123 @@ theorem absorbPart_spec (h : RunsSha3) {P : Usize} (inputs : Slice (Std.Array (S
 def PartsAgree {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) : Prop :=
   ∀ j < inputs.length, ∀ q < P.val, (part inputs j q).val.length = (part inputs 0 q).val.length
 
-/-- `absorbParts` absorbs each lane's parts from part `k` on. -/
+/-- `absorb_parts` absorbs each lane's parts from part `k` on. -/
 theorem absorbParts_spec (h : RunsSha3) {P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
     (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 4) (ha : PartsAgree inputs) :
     ∀ (n : Nat) (k : Usize) (states : Std.Array (Std.Array U64 25#usize) 4#usize) (used : Usize),
     P.val - k.val = n → k.val ≤ P.val → used.val < 136 →
     (∀ j < inputs.length, SpongeAbsorbed 136 (states.val[j]!) used.val (laneMsg inputs j k.val)) →
-    absorbParts inputs k states used ⦃ r => r.2.val < 136 ∧
-      ∀ j < inputs.length, SpongeAbsorbed 136 (r.1.val[j]!) r.2.val (laneMsg inputs j P.val) ⦄ := by
+    mid.sha3.absorb_parts inputs k states used ⦃ r => r.1.val < 136 ∧
+      ∀ j < inputs.length, SpongeAbsorbed 136 (r.2.val[j]!) r.1.val (laneMsg inputs j P.val) ⦄ := by
   intro n
   induction n with
   | zero =>
     intro k states used hn hk hu hm
-    rw [absorbParts, ite_eq_right (by omega)]
+    rw [mid.sha3.absorb_parts, ite_eq_right (by scalar_tac)]
     simp only [WP.spec_ok]
     have hkP : k.val = P.val := by omega
     exact ⟨hu, fun j hj => hkP ▸ hm j hj⟩
   | succ n ih =>
     intro k states used hn hk hu hm
-    rw [absorbParts, ite_eq_left (by omega)]
+    rw [mid.sha3.absorb_parts, ite_eq_left (by scalar_tac)]
     step as ⟨input, hinput⟩
     step as ⟨p, hp⟩
+    step
     have hp0 : p = part inputs 0 k.val := by
       rw [part, getElem!_pos inputs.val 0 (by scalar_tac), ← hinput,
         getElem!_pos input.val k.val (by rw [input.property]; omega), hp]
     step with absorbPart_spec h inputs k (Slice.len p) (by omega) hl
       (fun j hj => by rw [ha j hj k.val (by omega), hp0]; simp) (fun j => laneMsg inputs j k.val)
       _ states used 0#usize le_rfl (by simp) hu (fun j hj => by simpa [bv] using hm j hj)
-      as ⟨states1, used1, hu1, hm1⟩
+      as ⟨used1, states1, hu1, hm1⟩
     step as ⟨k1, hk1⟩
     refine ih k1 states1 used1 (by omega) (by omega) hu1 ?_
     intro j hj
     rw [hk1, laneMsg_succ inputs j k.val (by omega)]
     exact hm1 j hj
 
-/-- `padLanes` pads each of the states from `j` to `lanes`, as `pad` does one. -/
-theorem padLanes_spec (lanes used : Usize) (hl : lanes.val ≤ 4) (m : Nat → List Byte) :
-    ∀ (n : Nat) (j : Usize) (states : Std.Array (Std.Array U64 25#usize) 4#usize),
-    lanes.val - j.val = n →
-    (∀ i, j.val ≤ i → i < lanes.val → SpongeAbsorbed 136 (states.val[i]!) used.val (m i)) →
-    padLanes lanes used j states ⦃ r => ∀ i < 4,
-      (i < j.val → r.val[i]! = states.val[i]!) ∧
-      (j.val ≤ i → i < lanes.val →
-        keccakF (sbl (r.val[i]!).val) = absorb 136 zeros (keccakPad 136 (31#u8).bv (m i))) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro j states hn hm
-    rw [padLanes, ite_eq_right (by omega)]
-    simp only [WP.spec_ok]
-    intro i hi
-    exact ⟨fun _ => trivial, fun h1 h2 => by omega⟩
-  | succ n ih =>
-    intro j states hn hm
-    rw [padLanes, ite_eq_left (by omega)]
-    have hj4 : j.val < states.length := by simp; omega
-    step as ⟨s, hs⟩
-    step with sponge_pad_spec 136#usize 31#u8 (by simp) s used (m j.val)
-      (by rw [hs, ← getElem!_pos states.val j.val (by scalar_tac)]; exact hm j.val le_rfl (by omega))
-      as ⟨s1, hs1⟩
-    step as ⟨states1, hst1⟩
-    step as ⟨j1, hj1⟩
-    have hget : ∀ i, i ≠ j.val → states1.val[i]! = states.val[i]! := by
-      intro i hij; rw [hst1]; simp [Ne.symm hij]
-    apply WP.spec_mono (ih j1 states1 (by omega) ?_)
-    · intro r hr i hi
-      obtain ⟨hr1, hr2⟩ := hr i hi
-      refine ⟨fun hij => ?_, fun hji hil => ?_⟩
-      · rw [hr1 (by omega), hget i (by omega)]
-      · by_cases hij : i = j.val
-        · subst hij
-          have h1 : states1.val[j.val]! = s1 := by rw [hst1]; simp [hi]
-          rw [hr1 (by omega), h1]
-          exact hs1
-        · exact hr2 (by omega) hil
-    · intro i hji hil
-      rw [hget i (by omega)]
-      exact hm i (by omega) hil
-
-/-- `storeLanes` writes the first `OUT` bytes of each state from `j` to
-`lanes` to its output, and leaves the other outputs. -/
-theorem storeLanes_spec {OUT : Usize} (lanes : Usize) (hOUT : OUT.val ≤ 200)
-    (states : Std.Array (Std.Array U64 25#usize) 4#usize) :
-    ∀ (n : Nat) (j : Usize) (outputs : Slice (Std.Array U8 OUT)), 4 - j.val = n →
-    lanes.val ≤ outputs.length →
-    storeLanes lanes j states outputs ⦃ r => r.length = outputs.length ∧ ∀ i < r.length,
-      (j.val ≤ i ∧ i < 4 ∧ i < lanes.val →
-        bv (r.val[i]!).val = (sbl (states.val[i]!).val).take OUT.val) ∧
-      (¬(j.val ≤ i ∧ i < 4 ∧ i < lanes.val) → r.val[i]! = outputs.val[i]!) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro j outputs hn ho
-    rw [storeLanes, ite_eq_right (by omega)]
-    simp only [WP.spec_ok]
-    exact ⟨trivial, fun i hi => ⟨fun h => by omega, fun _ => trivial⟩⟩
-  | succ n ih =>
-    intro j outputs hn ho
-    rw [storeLanes]
+/-- Padding closes the last block of every active lane, including an empty block. -/
+theorem padLanes_spec (lanes used : Usize) (hl : lanes.val ≤ 4) (m : Nat → List Byte)
+    (states : Std.Array (Std.Array U64 25#usize) 4#usize)
+    (hm : ∀ i < lanes.val, SpongeAbsorbed 136 (states.val[i]!) used.val (m i)) :
+    mid.sha3.finish_x4_loop0 lanes used states 0#usize ⦃ r => ∀ i < lanes.val,
+      keccakF (sbl (r.val[i]!).val) = absorb 136 zeros (keccakPad 136 (31#u8).bv (m i)) ⦄ := by
+  unfold mid.sha3.finish_x4_loop0
+  apply loop.spec_decr_nat (fun x => lanes.val - x.2.val)
+    (fun x => ∀ i < lanes.val, if i < x.2.val then
+      keccakF (sbl (x.1.val[i]!).val) = absorb 136 zeros (keccakPad 136 (31#u8).bv (m i))
+      else SpongeAbsorbed 136 (x.1.val[i]!) used.val (m i))
+  · rintro ⟨st, j⟩ inv
+    simp only at inv ⊢
+    unfold mid.sha3.finish_x4_loop0.body
     split
     · rename_i hj
+      have hjl : j.val < lanes.val := hj
+      have hj4 : j.val < st.length := by simp; omega
+      step as ⟨s, back, hs, hb⟩
+      step with sponge_pad_spec 136#usize 31#u8 (by simp) s used (m j.val)
+        (by rw [hs, ← getElem!_pos st.val j.val (by scalar_tac)]; simpa using inv j.val hjl)
+        as ⟨s1, hs1⟩
+      step as ⟨j1, hj1⟩
+      refine ⟨?_, by omega⟩
+      intro i hi
+      rw [hb, array_set_getElem! _ _ _ _ hj4]
+      by_cases e : i = j.val
+      · subst i
+        rw [ite_eq_left rfl, ite_eq_left (by omega)]
+        exact hs1
+      · rw [ite_eq_right e]
+        simpa only [show i < j1.val ↔ i < j.val by omega] using inv i hi
+    · rename_i hj
+      have : lanes.val ≤ j.val := by scalar_tac
+      simp only [WP.spec_ok]
+      intro i hi
+      simpa only [ite_eq_left (show i < j.val by omega)] using inv i hi
+  · simpa using hm
+
+/-- The output loop writes one digest per active lane and preserves the tail. -/
+theorem storeLanes_spec {OUT : Usize} (lanes : Usize) (hl : lanes.val ≤ 4) (hOUT : OUT.val ≤ 200)
+    (states : Std.Array (Std.Array U64 25#usize) 4#usize) (outputs : Slice (Std.Array U8 OUT))
+    (ho : lanes.val ≤ outputs.length) :
+    mid.sha3.finish_x4_loop1 lanes states outputs 0#usize ⦃ r => r.length = outputs.length ∧
+      ∀ i < r.length, (i < lanes.val → bv (r.val[i]!).val = (sbl (states.val[i]!).val).take OUT.val) ∧
+        (lanes.val ≤ i → r.val[i]! = outputs.val[i]!) ⦄ := by
+  unfold mid.sha3.finish_x4_loop1
+  apply loop.spec_decr_nat (fun x => lanes.val - x.2.val)
+    (fun x => x.2.val ≤ lanes.val ∧ x.1.length = outputs.length ∧ ∀ i < outputs.length,
+      (i < x.2.val → bv (x.1.val[i]!).val = (sbl (states.val[i]!).val).take OUT.val) ∧
+      (x.2.val ≤ i → x.1.val[i]! = outputs.val[i]!))
+  · rintro ⟨out, j⟩ ⟨hj, hlen, inv⟩
+    simp only at hj hlen inv ⊢
+    unfold mid.sha3.finish_x4_loop1.body
+    split
+    · rename_i hlt
+      have hjl : j.val < lanes.val := hlt
       step as ⟨s, hs⟩
-      step as ⟨output, houtput⟩
+      step as ⟨output, put, houtput, hput⟩
       step as ⟨o, back, ho1, hback⟩
       have hol : o.length = OUT.val := by
         rw [show o.length = o.val.length from rfl, ho1, output.property]
       step with store_bytes_spec s o (by omega) as ⟨o1, ho1l, ho1v⟩
-      step as ⟨outputs1, hout1⟩
       step as ⟨j1, hj1⟩
-      have hlen1 : outputs1.length = outputs.length := by rw [hout1]; simp
-      have hget : ∀ i, i ≠ j.val → outputs1.val[i]! = outputs.val[i]! := by
-        intro i hij; rw [hout1]; simp [Ne.symm hij]
-      have hgetj : outputs1.val[j.val]! = back o1 := by
-        rw [hout1]; simp [show j.val < outputs.length by omega]
-      have hbo : (back o1).val = o1.val := by
+      refine ⟨by omega, by rw [hput]; simp [hlen], ?_, by omega⟩
+      intro i hi
+      rw [hput, Slice.set_val_eq, getElem!_list_set _ _ _ _ (by scalar_tac)]
+      by_cases e : j.val = i
+      · subst i
+        rw [ite_eq_left rfl]
+        refine ⟨fun _ => ?_, fun h => by omega⟩
         rw [hback, Std.Array.from_slice_val _ _ (by
-          rw [show o1.val.length = o1.length from rfl, ho1l, hol])]
-      apply WP.spec_mono (ih j1 outputs1 (by omega) (by omega))
-      intro r ⟨hrl, hr⟩
-      refine ⟨by rw [hrl, hlen1], fun i hi => ⟨fun hc h4 hl' => ?_, fun hc => ?_⟩⟩
-      · by_cases hij : i = j.val
-        · subst hij
-          rw [(hr j.val hi).2 (by omega), hgetj, hbo, ho1v, hol, hs,
-            ← getElem!_pos states.val j.val (by scalar_tac)]
-        · exact (hr i hi).1 ⟨by omega, h4, hl'⟩
-      · rw [(hr i hi).2 (by omega), hget i (by omega)]
-    · rename_i hj
+          rw [show o1.val.length = o1.length from rfl, ho1l, hol]), ho1v, hol, hs,
+          ← getElem!_pos states.val j.val (by scalar_tac)]
+      · rw [ite_eq_right e]
+        exact ⟨fun h => (inv i hi).1 (by omega), fun h => (inv i hi).2 (by omega)⟩
+    · rename_i hlt
+      have e : j.val = lanes.val := by scalar_tac
+      rw [e] at inv
       simp only [WP.spec_ok]
-      exact ⟨trivial, fun i hi => ⟨fun h => by omega, fun _ => trivial⟩⟩
+      exact ⟨hlen, fun i hi => inv i (by omega)⟩
+  · simp
 
 theorem absorbed_init (j : Nat) (hj : j < 4) :
     SpongeAbsorbed 136 ((Std.Array.repeat 4#usize (Std.Array.repeat 25#usize 0#u64)).val[j]!) 0 [] := by
@@ -666,31 +457,31 @@ theorem absorbed_init (j : Nat) (hj : j < 4) :
   rw [sbl_zero]
   simp [absorb, blocks_nil]
 
-/-- `shake256X4` is SHAKE256 of each of one to four lanes' parts, to the
+/-- `shake256_x4` is SHAKE256 of each of one to four lanes' parts, to the
 first `OUT` bytes of its output. -/
 theorem shake256X4_spec (h : RunsSha3) {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
     (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 136)
     (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 4) (hlo : inputs.length ≤ outputs.length)
     (ha : PartsAgree inputs) :
-    shake256X4 inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < r.length,
+    mid.sha3.shake256_x4 inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < r.length,
       (i < inputs.length → bv (r.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val) ∧
       (inputs.length ≤ i → r.val[i]! = outputs.val[i]!) ⦄ := by
-  unfold shake256X4
+  unfold mid.sha3.shake256_x4
+  simp only []
   step with absorbParts_spec h inputs hl ha _ 0#usize
     (Std.Array.repeat 4#usize (Std.Array.repeat 25#usize 0#u64)) 0#usize rfl (by simp) (by simp)
     (fun j hj => by
       rw [show (0#usize).val = 0 from rfl, laneMsg_zero]; exact absorbed_init j (by omega))
-    as ⟨states1, used, hu, hm⟩
-  step
+    as ⟨used, states1, hu, hm⟩
+  unfold mid.sha3.finish_x4
   step with padLanes_spec (Slice.len inputs) used (by scalar_tac) (fun j => laneMsg inputs j P.val)
-    _ 0#usize states1 rfl (fun i _ hi => hm i (by scalar_tac)) as ⟨states2, hst2⟩
+    states1 hm as ⟨states2, hst2⟩
   step with permute_spec h (Slice.len inputs) (by scalar_tac) states2 as ⟨states3, hst3⟩
-  step
-  step with storeLanes_spec (Slice.len inputs) (by omega) states3 _ 0#usize outputs rfl
+  step with storeLanes_spec (Slice.len inputs) (by scalar_tac) (by omega) states3 outputs
     (by scalar_tac) as ⟨r, hrl, hr⟩
   refine ⟨hrl, fun i hi => ⟨fun hii => ?_, fun hii => ?_⟩⟩
-  · rw [(hr i hi).1 (by simp) (by omega) (by scalar_tac), hst3 i (by scalar_tac),
-      (hst2 i (by omega)).2 (by simp) (by scalar_tac), shake256, sponge,
+  · rw [(hr i hi).1 (by scalar_tac), hst3 i (by scalar_tac),
+      hst2 i (by scalar_tac), shake256, sponge,
       squeeze_block 136 OUT.val _ hOUT (by rw [length_absorb 136 zeros _ (List.length_replicate ..)]; omega)]
     rfl
   · exact (hr i hi).2 (by scalar_tac)
@@ -741,8 +532,9 @@ theorem batch_spec {L OUT P : Usize} (hash : KernelFn L P) (hk : Kernel hash) (i
     (hP : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
       (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0)
     (htot : (laneMsg inputs 0 P.val).length < 136) :
-    batch hash inputs outputs ⦃ r => r.1 = true → r.2.length = outputs.length ∧
-      ∀ i < inputs.length, bv (r.2.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
+    batch hash inputs outputs ⦃ r => (r.1 = false → r.2 = outputs) ∧
+      (r.1 = true → r.2.length = outputs.length ∧
+      ∀ i < inputs.length, bv (r.2.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
   unfold batch
   have hmsg : ∀ i < L.val, arrayMsg (fullOf inputs : Std.Array (Std.Array (Slice U8) P) L) i P.val =
       laneMsg inputs (min i (inputs.length - 1)) P.val := by
@@ -757,7 +549,7 @@ theorem batch_spec {L OUT P : Usize} (hash : KernelFn L P) (hk : Kernel hash) (i
   split
   · rename_i hdone
     simp only [WP.spec_ok]
-    intro _
+    refine ⟨by simp, fun _ => ?_⟩
     refine ⟨by simp [Slice.length], fun i hi => ?_⟩
     have hio : i < outputs.val.length := by
       have := hlo; simp only [Slice.length] at this hi; omega
@@ -775,34 +567,45 @@ theorem length_laneMsg {P : Usize} (inputs : Slice (Std.Array (Slice U8) P)) (j 
   intro s _
   simp [bv, Slice.length]
 
-/-- `batches`: when a batch ran, each lane's output is the first `OUT` bytes of
-its SHAKE256. -/
-theorem batches_spec {OUT P : Usize} (k4 : KernelFn 4#usize P) (k8 : KernelFn 8#usize P)
-    (hk4 : Kernel k4) (hk8 : Kernel k8) (inputs : Slice (Std.Array (Slice U8) P))
-    (outputs : Slice (Std.Array U8 OUT)) (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8)
-    (hlo : inputs.length ≤ outputs.length) (ha : PartsAgree inputs) :
-    batches k4 k8 inputs outputs ⦃ r => r.1 = true → r.2.length = outputs.length ∧
-      ∀ i < inputs.length, bv (r.2.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
-  unfold batches
-  dsimp only
-  split
-  · rename_i hc
-    obtain ⟨htot, hw, hOUT, h3⟩ := hc
-    have hP : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
-        (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0 := by
-      intro q hq j hj
-      refine ⟨ha j hj q hq, ?_⟩
-      have hq' : q < (inputs.val[0]!).val.length := by rw [(inputs.val[0]!).property]; exact hq
-      have := List.all_eq_true.mp hw _ (List.getElem_mem hq')
-      rw [part, getElem!_pos _ q hq']
-      simpa [Slice.length] using this
-    have htot' : (laneMsg inputs 0 P.val).length < 136 := by rw [length_laneMsg]; exact htot
+/-- A successful eligibility check leaves room for padding and admits only whole words. -/
+theorem fits_batch_spec {P : Usize} (input : Std.Array (Slice U8) P) :
+    ∀ (n : Nat) (k room : Usize), P.val - k.val = n → k.val ≤ P.val → 0 < room.val →
+    mid.sha3.fits_batch input k room ⦃ b => b = true →
+      (((input.val.drop k.val).map (·.length)).sum < room.val ∧
+        ∀ x ∈ input.val.drop k.val, x.length % 8 = 0) ⦄ := by
+  intro n
+  induction n with
+  | zero =>
+    intro k room hn hk hr
+    have e : k = P := UScalar.eq_of_val_eq (by omega)
+    rw [mid.sha3.fits_batch, ite_eq_left e]
+    simp [e, hr]
+  | succ n ih =>
+    intro k room hn hk hr
+    have hlt : k.val < input.val.length := by rw [input.property]; omega
+    rw [mid.sha3.fits_batch, ite_eq_right (show k ≠ P by intro e; subst k; omega)]
+    step as ⟨s, hs⟩
     split
-    · exact batch_spec k8 hk8 inputs outputs hOUT
-        ⟨hl.1, by simpa using hl.2⟩ hlo hP htot'
-    · exact batch_spec k4 hk4 inputs outputs hOUT ⟨hl.1, by scalar_tac⟩
-        hlo hP htot'
-  · simp
+    · rename_i hroom
+      have hlen : s.length < room.val := hroom
+      step as ⟨rem, hrem⟩
+      split
+      · rename_i he
+        step as ⟨k1, hk1⟩
+        step as ⟨room1, hr1⟩
+        apply WP.spec_mono (ih k1 room1 (by omega) (by omega) (by scalar_tac))
+        intro b hb h
+        obtain ⟨ht, hw⟩ := hb h
+        rw [hk1] at ht hw
+        rw [List.drop_eq_getElem_cons hlt, ← hs, List.map_cons, List.sum_cons]
+        refine ⟨by scalar_tac, ?_⟩
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl | hx
+        · change (Slice.len x).val % 8 = (0#usize).val
+          rw [← hrem, he]
+        · exact hw x hx
+      · simp
+    · simp
 
 theorem getElem!_take_lt {α : Type} [Inhabited α] (l : List α) (n i : Nat) (h : i < n) :
     (l.take n)[i]! = l[i]! := by
@@ -812,16 +615,18 @@ theorem getElem!_drop_add {α : Type} [Inhabited α] (l : List α) (n i : Nat) :
     (l.drop n)[i]! = l[n + i]! := by
   simp only [List.getElem!_eq_getElem?_getD, List.getElem?_drop]
 
-/-- `byFours`: SHAKE256 of each lane, four at a time. -/
+/-- `by_fours`: SHAKE256 of each lane, four at a time. -/
 theorem byFours_spec (h : RunsSha3) {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
     (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 136)
     (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
     (ha : PartsAgree inputs) :
-    byFours inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
+    mid.sha3.by_fours inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
       bv (r.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
-  unfold byFours
+  unfold mid.sha3.by_fours
+  simp only []
   split
   · rename_i h4
+    have : 4 < inputs.length := by scalar_tac
     step as ⟨i1, hi1, hi1l⟩
     step as ⟨s1, back1, hs1, hs1l, hback1⟩
     have hg1 : ∀ j < 4, i1.val[j]! = inputs.val[j]! := by
@@ -862,28 +667,8 @@ theorem byFours_spec (h : RunsSha3) {OUT P : Usize} (inputs : Slice (Std.Array (
         (ho2 (i - 4) (by omega)).1 (by omega), laneMsg_congr (hg2 (i - 4)),
         Nat.add_sub_cancel' (by omega)]
   · rename_i h4
+    have : inputs.length ≤ 4 := by scalar_tac
     step with shake256X4_spec h inputs outputs hOUT ⟨hl.1, by omega⟩ hlo ha as ⟨r, hrl, hr⟩
     exact ⟨hrl, fun i hi => (hr i (by omega)).1 hi⟩
-
-/-- `shake256_xn` is SHAKE256 of each lane's parts in turn, to the first
-`OUT` bytes of its output, for one to eight lanes whose parts agree in
-length. -/
-theorem shake256Xn_spec (h : RunsSha3) {OUT P : Usize} (k4 : KernelFn 4#usize P)
-    (k8 : KernelFn 8#usize P) (hk4 : Kernel k4) (hk8 : Kernel k8)
-    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 136)
-    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
-    (ha : PartsAgree inputs) :
-    shake256Xn k4 k8 inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
-      bv (r.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
-  unfold shake256Xn
-  step
-  step
-  step with sha3_assert_held_spec h
-  step with batches_spec k4 k8 hk4 hk8 inputs outputs hl hlo ha as ⟨done, outputs1, hd⟩
-  split
-  · rename_i hdone
-    simp only [WP.spec_ok]
-    exact hd hdone
-  · exact byFours_spec h inputs outputs hOUT hl hlo ha
 
 end rind.x86_64.SlhDsaShake

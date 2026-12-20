@@ -97,11 +97,6 @@ fn srli16<const I: i32>(a: __m128i) -> __m128i {
     _mm_srli_epi16::<I>(a)
 }
 
-#[target_feature(enable = "sse2")]
-fn srli64x2<const I: i32>(a: __m128i) -> __m128i {
-    _mm_srli_epi64::<I>(a)
-}
-
 #[target_feature(enable = "avx2")]
 fn permute64<const I: i32>(a: __m256i) -> __m256i {
     _mm256_permute4x64_epi64::<I>(a)
@@ -233,7 +228,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }
     };
 
-    let binary: [(&str, Binary); 15] = [
+    let binary: [(&str, Binary); 14] = [
         ("sse2._mm_xor_si128", |a, b| unsafe { _mm_xor_si128(a, b) }),
         ("sse2._mm_cmpeq_epi32", |a, b| unsafe {
             _mm_cmpeq_epi32(a, b)
@@ -244,7 +239,6 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }),
         ("sse2._mm_and_si128", |a, b| unsafe { _mm_and_si128(a, b) }),
         ("sse2._mm_or_si128", |a, b| unsafe { _mm_or_si128(a, b) }),
-        ("sse2._mm_mul_epu32", |a, b| unsafe { _mm_mul_epu32(a, b) }),
         ("sse2._mm_add_epi64", |a, b| unsafe { _mm_add_epi64(a, b) }),
         ("sse2._mm_add_epi32", |a, b| unsafe { _mm_add_epi32(a, b) }),
         ("sse2._mm_unpackhi_epi64", |a, b| unsafe {
@@ -537,7 +531,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         );
     }
 
-    let unary: [(&str, [Unary; 256]); 11] = [
+    let unary: [(&str, [Unary; 256]); 10] = [
         ("_mm_srai_epi32", imm8!(srai)),
         ("_mm_shuffle_epi32", imm8!(shuffle)),
         ("_mm_slli_si128", imm8!(slli)),
@@ -547,7 +541,6 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         ("_mm_shufflelo_epi16", imm8!(shufflelo)),
         ("_mm_shufflehi_epi16", imm8!(shufflehi)),
         ("_mm_slli_epi16", imm8!(slli16)),
-        ("_mm_srli_epi64", imm8!(srli64x2)),
         ("_mm_srli_epi16", imm8!(srli16)),
     ];
     for (name, fs) in unary {

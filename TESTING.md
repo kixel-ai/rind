@@ -119,7 +119,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | x86_64 | AES-NI without AVX (Westmere, Silvermont, Goldmont) | SDE: Westmere, Goldmont; denied | denied | ctgrind: denied (`no-avx`) |
 | x86_64 | SSSE3 without AES-NI (Core 2, Nehalem) | SDE: Merom, Nehalem; denied | denied | ctgrind: denied (`no-aes`) |
 | x86_64 | SSE2 (Pentium 4, `qemu64`) | SDE: Prescott; denied | denied | ctgrind: denied (`no-ssse3`) |
-| aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES-GCM, HMAC-SHA384 and HMAC-SHA512, and ML-KEM, for SHA3's Keccak kernels, ChaCha20, for verified-garbage's SVE2 routine, and its NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
+| aarch64 | crypto extension, SHA-512 and SHA-3 instructions, and SVE2 where the CPU has it (Graviton 3, Apple M; Cobalt 100 with SVE2) | `build.yml` on the arm64 runners | the arm64 runner | `admin/ct-qemu`: AES inverse key setup, AES-GCM, HMAC-SHA384 and HMAC-SHA512, and ML-KEM, for SHA3's Keccak kernels, ChaCha20, for verified-garbage's SVE2 routine, and its NEON ChaCha20-Poly1305; ctgrind for the rest, as the next row |
 | aarch64 | crypto extension without SHA-3 or SVE2 (Graviton 2, Raspberry Pi 5) | denied | denied | ctgrind on the arm64 runner, which valgrind hides SHA3 and SVE2 from |
 | aarch64 | no crypto extension (Raspberry Pi 4) | denied | denied | ctgrind: denied (`aarch64-portable`); `admin/ct-binsec`: denied |
 | armv7 | crypto extension (most 32-bit Android) | `just armv7`: natively on an aarch64 host whose AArch32 has the extension, such as `build.yml`'s arm64 runner, else qemu `max` | the arm64 runner: natively where its CPU's AArch32 has the extension, else qemu `max` | `admin/ct-qemu`: AES, AES-CBC, AES-KW, AES-GCM, HMAC |
@@ -366,7 +366,9 @@ secret names a zeroing test, or says why it has none.
 - **Differential test** `crosschecks_symmetric::cipher::aes_block`
 - **Independent oracle** RustCrypto's `aes`
 - **Constant time** ctgrind: `mid::aes::expand_key`, `mid::aes::encrypt_block`; qemu:
-  `mid::aes::ct_qemu_aes`; proof: the branch and memory-access traces of armv7's
+  `mid::aes::ct_qemu_aes` and `low::aarch64::aes::test::ct_qemu_aes_inverse_schedule`;
+  Lean checks [AArch64 block, AES-128 expansion and inverse schedule traces](proofs/Rind/Aarch64/AesBlock.lean).
+  HOL Light checks the branch and memory-access traces of armv7's
   crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml) and [block
   cipher](proofs/hol-light/armv7/aes_hw_encrypt.ml). Lean checks [aarch64 VPAES key setup and
   block traces](proofs/Rind/Aarch64/VpaesCt.lean) in both directions. BINSEC:
@@ -416,10 +418,10 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_symmetric::cipher::chacha20_every_length`
 - **Independent oracle** RustCrypto's `chacha20`
 - **Constant time** ctgrind: the key `mid::chacha20::new`, `low::x86_64::chacha20::paths_match`,
-  `low::aarch64::chacha20::paths_match`, `low::arm::chacha_armv4::neon_matches_nohw`; Lean: the
+  `low::aarch64::chacha20::test::paths_match`, `low::arm::chacha_armv4::neon_matches_nohw`; Lean: the
   Linux x86_64 SSSE3 routine's [branch and address
   trace](proofs/Rind/X86_64/ChaCha20Ssse3.lean); SDE: `low::x86_64::chacha20::ct_sde_chacha20`;
-  qemu: `low::aarch64::chacha20::ct_qemu_chacha20`; BINSEC: `test::binsec::ct_binsec_chacha20`;
+  qemu: `low::aarch64::chacha20::test::ct_qemu_chacha20`; BINSEC: `test::binsec::ct_binsec_chacha20`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
 - **Zeroing** `zeroing::cipher`
 
@@ -1309,8 +1311,8 @@ each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
-`build`, `sanitizers`, `coverage`, `lints`, `prove` (daily except `lean`, which runs weekly on Sunday),
-`regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
+The full `prove` suite runs every Sunday at 18:00 UTC.
+`build`, `sanitizers`, `coverage`, `lints`, `regenerate`, and `kani` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
 x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
 `build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
 `public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
@@ -1612,14 +1614,14 @@ waited 1–32 s and ran 19–288 s. During Lean work, 4 builds at 06:23, 06:48,
 07:09 and 10:28 waited 1 s each and ran 90–138 s. Both stay within the
 canary's 1–52 s waits.
 
-A release reuses the nightly's verdict as follows. B saved
+A release can reuse the weekly `prove` run's Lean verdict. B saved
 `lean-2cf4458c…` on main, and A's lookup computed that same key on the same
 commit, so a push and a nightly agree on a key. A release PR changes only
 crate versions and changelogs, which the key leaves out: it takes only curve25519-dalek's
 entries from `Cargo.lock` and `rind/Cargo.toml`, the prove shell builds
 nothing from the workspace, and the RindIsa check hashes machine code. So the
 release push's `lean` job hits the scheduled run's entry when no Lean input changed
-since then (now weekly on Sunday), and checks strictly otherwise. `sh/release-proved.sh`
+since Sunday, and checks strictly otherwise. `sh/release-proved.sh`
 then accepts only a run whose `lean` job passed. No push hit the Lean cache
 in this window, since each changed the key's inputs. A
 [rerun](https://github.com/kixel-ai/rind/actions/runs/49933810317/job/154302552376)

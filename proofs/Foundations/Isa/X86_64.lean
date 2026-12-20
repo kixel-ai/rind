@@ -28,14 +28,23 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
     for disp in [0, 127, 128, 512, 576, 2147483647, -128, -129, -2147483648] do
       let m : MemOp := { base, disp }
       is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
-        .vg (.vmovdqu32Store m .xmm12)]
+        .vg (.vmovdqu32Store m .xmm12), .vg (.e5InsertLoad (.hi .xmm31) (.lo .xmm9) m 0)]
+      is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
+        .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
+        .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
+      for r in xregs do is := is.push (.vmovdStore m r)
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
+        .vg (.e5InsertLoad (.lo .xmm1) (.hi .xmm16) m 0xff),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
-        .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8)]
+        .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8),
+        .movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
+        .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
+        .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
+      for r in xregs do is := is.push (.vmovdStore m r)
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
       for op in Cosim.X86_64.aluOps do
@@ -73,6 +82,8 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
   for imm in [0#8, 1, 15, 16, 17, 31, 32, 128, 255] do
     is := is ++ #[.vg (.xop (.palignr .xmm0 .xmm15 imm)), .vg (.xop (.pblendw .xmm2 .xmm2 imm))]
   for d in xregs do
+    let sym := Rind.X86_64.Mem.sym ⟨"static", 0⟩
+    is := is ++ #[.xload .movdqa d sym, .vmovdqaLoad .l128 d sym, .vmovdqaLoad .l256 d sym]
     for r in regs do is := is ++ #[.vmovd d r, .vg (.vop (.vmovq d r))]
     for n in [0#8, 0x96, 0xca, 0xe8, 0xff] do
       is := is ++ #[.vg (.vop (.vpternlogd .l128 d .xmm7 .xmm9 n)),
@@ -84,11 +95,17 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.vg (.zop (.zbin .vpaddd d r .xmm9)), .vg (.zop (.zbin .vpshufb d .xmm9 r)),
         .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
-        .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
+        .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)), .vg (.zop (.vmovdqa64 d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
+  for n in [0:256] do
+    is := is.push (.vg (.e5op (.vinserti64x4 (.hi .xmm17) (.lo .xmm9) (.hi .xmm31) (.ofNat 8 n))))
   for d in vregs do
+    is := is ++ #[.vg (.e5op (.vinserti64x4 d d (.lo .xmm0) 0)),
+      .vg (.e5op (.vinserti64x4 d (.hi .xmm30) d 1))]
+    for r in regs do is := is.push (.vg (.eop (.vmovq d r)))
     for r in vregs do
-      is := is.push (.vg (.eop (.vmovdqa64 d r)))
+      is := is ++ #[.vg (.eop (.vmovdqa64 d r)), .vg (.e5op (.vmovdqa64 d r)),
+        .vg (.eop (.vmovqx d r))]
   return is
 
 /-- RIP-relative forms have no position-free witness. Each encodes a zero
@@ -111,13 +128,13 @@ example (op d r n) : translate (.vg (.eop (.shift op d r n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vpermq d r n))) = none := by rfl
 example (d a b n) : translate (.vg (.eop (.valignq d a b n))) = none := by rfl
 example (d r) : translate (.vg (.eop (.vpbroadcastq d r))) = none := by rfl
-example (d r) : translate (.vg (.eop (.vmovq d r))) = none := by rfl
-example (d r) : translate (.vg (.eop (.vmovqx d r))) = none := by rfl
 example (h d a b) : translate (.vg (.eop (.vpmadd52 h d a b))) = none := by rfl
 example (d a b n) : translate (.vg (.eop (.vpternlogq d a b n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vprorq d r n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vpsraq d r n))) = none := by rfl
-example (op : VG.X86_64.E5Op) : translate (.vg (.e5op op)) = none := by rfl
+example (op : VG.X86_64.E5Op) : (translate (.vg (.e5op op))).isSome =
+    (match op with | .vinserti64x4 .. | .vmovdqa64 .. => true | _ => false) := by cases op <;> rfl
+example (m r n) : translate (.vg (.e5ExtractStore m r n)) = none := by rfl
 example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl
 example (d k m) : translate (.vmovdqu8LoadZ d k m) = none := by rfl
 example (k r) : translate (.kmovq k r) = none := by rfl
@@ -133,29 +150,40 @@ private def corpus : List Rind.X86_64.Instr :=
   (vg.flatMap fun (_, p) => (Cosim.RindX86_64.parts p).1.map .vg) ++
     Cosim.RindX86_64.programs.flatMap fun p => (Cosim.RindX86_64.parts p).1
 
+/-- The encoder leaves a zero disp32 for the linker. Only the encoding check
+uses that placeholder, the step proof requires the actual displacement. -/
+private def encodingAst (i : Rind.X86_64.Instr) : Option _root_.Instr :=
+  (translate i).map Subtype.val <|> (translateLoad 0 i).map Subtype.val
+
+example (d m) : translate (.xload .movdqa d (.sym m)) = none := by rfl
+example (l d m) : translate (.vmovdqaLoad l d (.sym m)) = none := by rfl
+
 def main : IO Unit := do
   let mut included := #[]
   let mut unseen := 0
   let mut covered := 0
+  let mut linked := 0
   let mut seen : Std.HashMap (List Nat) _root_.Instr := {}
   for i in corpus do
-    let some j := translate i | do
+    let some j := encodingAst i | do
       unseen := unseen + 1
       continue
     covered := covered + 1
+    if i.sym.isSome then linked := linked + 1
     let some bs := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     if let some ast := seen[bs]? then
-      unless ast = j.val do throw (.userError s!"conflicting interpretations for {repr i}")
+      unless ast = j do throw (.userError s!"conflicting interpretations for {repr i}")
     else
       included := included.push i
-      seen := seen.insert bs j.val
+      seen := seen.insert bs j
   IO.println s!"Kraken covers {covered} program instructions ({included.size} encodings), {unseen} unproved"
+  IO.println s!"{linked} covered loads require a linked displacement"
   let mut code := ByteArray.empty
   let mut expected := #[]
   let mut proved := #[]
   for i in included ++ instructions do
-    let some j := translate i | throw (.userError s!"missing proof for {repr i}")
-    proved := proved.push (i, j.val)
+    let some j := encodingAst i | throw (.userError s!"missing proof for {repr i}")
+    proved := proved.push (i, j)
   for (i, j) in proved ++ statics.toArray do
     let some bytes := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     expected := expected.push (bytes.length, j)

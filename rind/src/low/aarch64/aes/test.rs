@@ -32,3 +32,16 @@ fn crypto_values_are_16_byte_aligned() {
     let table = PmullTable::new(0, token);
     assert_eq!(table.htable.as_ptr().addr() % 16, 0);
 }
+
+#[test]
+#[ignore = "admin/ct-qemu runs it under qemu-aarch64"]
+fn ct_qemu_aes_inverse_schedule() {
+    use crate::low::ct_qemu;
+
+    let seed = ct_qemu::seed().to_le_bytes();
+    for len in [16, 24, 32] {
+        let key = seed.iter().cycle().take(len).copied().collect::<Vec<_>>();
+        let dec = ct_qemu::traced(|| AesDecKey::new(&key));
+        assert!(matches!(dec, AesDecKey::Hw(_)));
+    }
+}

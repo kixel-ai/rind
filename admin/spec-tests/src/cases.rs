@@ -417,7 +417,7 @@ const SHA3: &[(&str, &str, &rind::digest::Algorithm)] = &[
 /// sharing, so a block costs some 25 ms, and `S2nSha256` proves it equal to
 /// FIPS 180-4's spec, which runs on every message: this runs it on two
 /// blocks, beside the random messages of that length it always runs on.
-/// SHA-512's runs through `Rind/SpecTest/S2nSha512.lean`'s twin, which
+/// SHA-512's runs through `Rind/Exec/S2nSha512Test.lean`'s twin, which
 /// shares its schedule, on every message.
 fn s2n_runs(op: &str, len: usize) -> bool {
     op != "sha256" || len < 120
@@ -3855,7 +3855,7 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 /// signature, of 100,000 to 330,000 hashes, takes one to six minutes, an `s`
 /// set's key, about 300,000, three to six minutes, and its signature, over
 /// 2,000,000, more than a run can spend. The twelve sets are one group, a
-/// runner's work in the nightly run. Without `full`, an `f` set runs one
+/// runner's work in the weekly run. Without `full`, an `f` set runs one
 /// vector of each of key generation and signing, but for the 256-bit sets,
 /// which sign none, and an `s` set none, and every set two of verification
 /// under each interface, one passing and one failing; with it, an `f` set runs
@@ -4266,13 +4266,6 @@ fn layout_random(run: &mut Run) {
 }
 
 fn layout_case(run: &mut Run, from: crate::From, block: [u8; 16], mask: [u8; 16]) {
-    let rotated = mask
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|&word| u32::from_le_bytes(word).rotate_left(8).to_le_bytes())
-        .collect::<Vec<_>>();
-    let xor = u128::from_le_bytes(block) ^ u128::from_le_bytes(mask);
     let block = hex(&block);
     let mask = hex(&mask);
     run.check(
@@ -4280,12 +4273,6 @@ fn layout_case(run: &mut Run, from: crate::From, block: [u8; 16], mask: [u8; 16]
         "layout",
         &["aes-layout", &block, &mask],
         &format!("{block} {mask} {mask}"),
-    );
-    run.check(
-        from,
-        "layout",
-        &["chacha-layout", &block, &mask],
-        &format!("{} {}", hex(&rotated), hex(&xor.to_le_bytes())),
     );
 }
 

@@ -104,3 +104,31 @@ echo >&"$go"
 wait $!
 runs killed 2
 grep -qx 'translated killed' "$work/f/out"
+
+# A plain checkout needs no mbx. Only an evicted link needs restoring.
+cd "$work"
+mkdir bin
+cat >bin/mbx <<'END'
+#!/usr/bin/env bash
+set -eu
+[[ -L target && ! -e target && ! -v CARGO_TARGET_DIR ]]
+mkdir managed
+END
+chmod +x bin/mbx
+export PATH="$work/bin:$PATH" CARGO_TARGET_DIR="$work/other"
+key=0123456789abcdef
+prepare_charon_target "$key"
+rmdir target
+ln -s managed target
+prepare_charon_target "$key"
+for suffix in '' -portable -mcu; do
+    mkdir "target/prove-$key$suffix" "target/prove-fedcba9876543210$suffix"
+    touch "target/prove-$key$suffix/reuse"
+done
+mkdir target/provenance target/prove-other
+touch target/prove-1111111111111111
+prepare_charon_target "$key"
+for suffix in '' -portable -mcu; do
+    [[ -f target/prove-$key$suffix/reuse && ! -e target/prove-fedcba9876543210$suffix ]]
+done
+[[ -L target && -d target/provenance && -d target/prove-other && -f target/prove-1111111111111111 ]]

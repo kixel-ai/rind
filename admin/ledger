@@ -76,13 +76,13 @@ GROUPS = [
          if block.safe else "Trust the CORRECT result for the original HOL subroutine. The import supplies neither a region-checked RindIsa execution nor a trace guarantee."),
     ) for routine, block in BLOCKS.items()),
     (
-        r"Armv7/Generated/HolLight\.lean",
+        r"Armv7/Generated/(HolLight|RsaMont)\.lean",
         "unaudited",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
         "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
-        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm)\.lean",
         "unaudited",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",

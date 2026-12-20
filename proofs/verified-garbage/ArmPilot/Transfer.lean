@@ -7,6 +7,8 @@ public section
 namespace ArmPilot
 open VG.AArch64
 
+set_option maxHeartbeats 1000000
+
 private theorem recorded {a b s} (r : Result s a b []) (p : VG.Addr) :
     Result s a { b with trace := a.trace ++ [p] } [p] :=
   ⟨⟨r.gpr, r.sp, r.nzcv, r.dit, r.low, r.mem⟩, ⟨r.x18, r.vl, r.pc, rfl⟩, r.x29⟩
@@ -234,6 +236,139 @@ theorem load_word_post (t n : Reg) (hne : t ≠ n) : RindRefines execute (.ldrWP
     execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, ne, X_read, X_set,
     normal, p, ← h.gpr, ← h.mem]
   rfl
+
+theorem load_post_x (t n : Reg) (k : Fin 256) (hne : t ≠ n) : RindRefines execute (.ldrPost t n k) := by
+  apply (mont_transfers t t n .sp k 0 0).1.refines rfl
+  intro s a u h ok
+  simp [Rind.AArch64.exec, hne, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  have ne : (n.index == t.index) = false := by simp [gpr_inj, Ne.symm hne]
+  let p := s.vg.gpr n
+  refine ⟨_, ?_, liftResult h (update (recorded (h.write .x t (s.vg.mem.read p 8)) p) n
+    (p + BitVec.ofNat 64 k.val))⟩
+  simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, ne, X_read, X_set,
+    normal, p, ← h.gpr, ← h.mem, ← imm9_ofNat k.val k.isLt]
+  rfl
+
+theorem load_pre_x (t n : Reg) (k : Fin 256) (hne : t ≠ n) : RindRefines execute (.ldrPre t n k) := by
+  apply (mont_new_words t n t n n 0 k 0 0).2.2.1.refines rfl
+  intro s a u h ok
+  simp [Rind.AArch64.exec, hne, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  have ne : (n.index == t.index) = false := by simp [gpr_inj, Ne.symm hne]
+  let p := s.vg.gpr n + BitVec.ofNat 64 k.val
+  refine ⟨_, ?_, liftResult h (update (recorded (h.write .x t (s.vg.mem.read p 8)) p) n p)⟩
+  simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, ne, X_read, X_set,
+    normal, p, ← h.gpr, ← h.mem, ← imm9_ofNat k.val k.isLt]
+  rfl
+
+theorem store_post_x (t n : Reg) (k : Fin 256) (hne : t ≠ n) : RindRefines execute (.strPost t n k) := by
+  apply (mont_new_words t n t n n 0 k 0 0).2.2.2.1.refines rfl
+  intro s a u h ok
+  simp [Rind.AArch64.exec, hne, State.store, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, rfl⟩ := ok
+  have ne : (n.index == t.index) = false := by simp [gpr_inj, Ne.symm hne]
+  let p := s.vg.gpr n
+  refine ⟨_, ?_, liftResult h (update (save h.toRelated p 8 (s.vg.gpr t)) n (p + BitVec.ofNat 64 k.val))⟩
+  simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, ne, X_read, X_set,
+    normal, p, ← h.gpr, ← h.low, ← h.mem, ← imm9_ofNat k.val k.isLt]
+  rfl
+
+private theorem unscaled_offset (back : Fin 257) :
+    sign_extend (BitVec.ofNat 9 ((512 - back.val) % 512)) 64 = -BitVec.ofNat 64 back.val := by
+  apply BitVec.eq_of_toNat_eq
+  simp [sign_extend, BitVec.toNat_signExtend, BitVec.msb_eq_decide, BitVec.toNat_ofNat,
+    Nat.shiftLeft_eq]
+  split <;> omega
+
+theorem load_unscaled (t n : Reg) (back : Fin 257) : RindRefines execute (.ldur t n back) := by
+  apply (mont_new_words t n t n n 0 0 back 0).2.2.2.2.1.refines rfl
+  intro s a u h ok
+  have hn := reg_lt n
+  have ht := reg_lt t
+  have hn31 : (n.index == 31) = false := by simp [Nat.ne_of_lt hn]
+  have hnmod : n.index % 32 = n.index := by omega
+  have htmod : t.index % 32 = t.index := by omega
+  simp only [Rind.AArch64.exec, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  let p := s.vg.gpr n - BitVec.ofNat 64 back.val
+  have haddr : s.vg.gpr n + -BitVec.ofNat 64 back.val = p := by
+    simp [p, BitVec.sub_eq_add_neg]
+  refine ⟨_, ?_, liftResult h (recorded (h.write .x t (s.vg.mem.read p 8)) p)⟩
+  simp only [execute, run, decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, X_set,
+    normal, p, hn31, ← h.gpr, ← h.mem, unscaled_offset back]
+  simp [StateT.run_bind, hnmod, htmod]
+  simp only [StateT.run, Option.bind_some, Function.comp_apply, Mem_read, Machine.writeX, h.gpr, h.mem]
+  simp only [Option.map, Option.some.injEq]
+  congr 1
+  funext i
+  simp [p, haddr, readLE, VG.Mem.read]
+  all_goals simp [p, haddr]
+
+theorem store_unscaled (t : Reg) (n : Reg) (back : Fin 257) :
+    RindRefines execute (.stur (some t) n back) := by
+    apply (mont_new_words t n t n n 0 0 back 0).2.2.2.2.2.1.refines rfl
+    intro s a u h ok
+    simp [Rind.AArch64.exec, State.store, Option.map_eq_some_iff,
+      Option.ite_none_right_eq_some, Option.some.injEq] at ok
+    obtain ⟨_, rfl⟩ := ok
+    let p := s.vg.gpr n - BitVec.ofNat 64 back.val
+    have haddr : s.vg.gpr n + -BitVec.ofNat 64 back.val = p := by
+      simp [p, BitVec.sub_eq_add_neg]
+    refine ⟨_, ?_, liftResult h (save h.toRelated p 8 (s.vg.gpr t))⟩
+    have hn := reg_lt n
+    have ht := reg_lt t
+    have hn31 : (n.index == 31) = false := by simp [Nat.ne_of_lt hn]
+    have hnmod : n.index % 32 = n.index := by omega
+    have htmod : t.index % 32 = t.index := by omega
+    simp only [execute, run, decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+      execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+      execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, normal,
+      p, hn31, ← h.gpr, ← h.mem, unscaled_offset back]
+    simp [StateT.run_bind, hnmod, htmod]
+    simp only [StateT.run, Option.bind_some, Function.comp_apply, Mem_set, h.mem, h.gpr,
+      State.read, Size.bits, BitVec.setWidth_eq]
+    simp only [Option.map, Option.some.injEq]
+    congr 1
+    funext q
+    simp [p, haddr, VG.Mem.write]
+    all_goals simp [p, haddr]
+
+theorem store_unscaled_zero (n : Reg) (back : Fin 257) :
+    RindRefines execute (.stur none n back) := by
+  apply (sturZero_word n back).refines rfl
+  intro s a u h ok
+  simp [Rind.AArch64.exec, State.store, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, rfl⟩ := ok
+  let p := s.vg.gpr n - BitVec.ofNat 64 back.val
+  have haddr : s.vg.gpr n + -BitVec.ofNat 64 back.val = p := by
+    simp [p, BitVec.sub_eq_add_neg]
+  refine ⟨_, ?_, liftResult h (save h.toRelated p 8 0#64)⟩
+  have hn := reg_lt n
+  have hn31 : (n.index == 31) = false := by simp [Nat.ne_of_lt hn]
+  have hnmod : n.index % 32 = n.index := by omega
+  simp only [execute, run, decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, normal,
+    p, hn31, ← h.gpr, ← h.mem, unscaled_offset back]
+  simp [StateT.run_bind, hnmod]
+  simp only [StateT.run, Option.bind_some, Function.comp_apply, Mem_set, h.mem, h.gpr,
+    State.read, Size.bits, BitVec.setWidth_eq]
+  simp only [Option.map, Option.some.injEq]
+  congr 1
+  funext q
+  simp [p, haddr, VG.Mem.write]
+  all_goals simp [p, haddr]
 
 private theorem frame_disp (sz : Size) (off : Fin 4096) :
     extend (BitVec.ofNat 12 off.val) 64 <<< (if sz == .x then 3 else 2 : Nat) =

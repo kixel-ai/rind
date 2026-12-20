@@ -202,7 +202,7 @@ theorem to_bytes_fixed_spec {N : Usize} (self : low.posint.PosInt N) (out : Slic
   exact to_bytes_fixed_loop_spec self out out.len hN _ rfl (by simp) out
     ⟨rfl, rfl, by simp [beNat, leNat, Nat.mod_one]⟩
 
--- BEGIN x86_64
+-- BEGIN rsa_vg
 /-- Setting word `q` adds its change, at its place. -/
 theorem wordsNat_set (l : List U64) (q : Nat) (v : U64) (hq : q < l.length) :
     wordsNat (l.set q v) + l[q].val * 2 ^ (64 * q) = wordsNat l + v.val * 2 ^ (64 * q) := by
@@ -315,6 +315,8 @@ theorem from_secret_bytes_loop2_spec {N : Usize} (bytes : Slice U8) (len : Usize
       ring
   · exact ⟨hend, hstart, rfl, hinv⟩
 
+-- END rsa_vg
+-- BEGIN x86_64
 /-- `from_secret_bytes` reads big-endian bytes no wider than its words as the
 number they encode, in `⌈len / 8⌉` words. -/
 theorem from_secret_bytes_spec (bytes : Slice U8) (hN : bytes.length ≤ 1024) :

@@ -17,6 +17,7 @@ imported = [
   "rind/src/low/aarch64/aes_gcm/*.s",
   "rind/src/low/x86_64/aes_gcm_vaes/*.s",
   "proofs/verified-garbage/ArmPilot/Generated/*",
+  "proofs/verified-garbage/VgOwned/**/*.lean",
 ]
 
 [[source]]
@@ -523,6 +524,7 @@ files = [
 license = "Apache-2.0 OR BSD-3-Clause"
 copyright = ["Copyright (c) Individual contributors."]
 files = [
+  "proofs/verified-garbage/VgOwned/**/*.lean",
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
 ]
@@ -583,6 +585,8 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "rind/src/low/aarch64/aws_lc/sha1-armv8.const.rs",
+  "rind/src/low/aarch64/aws_lc/sha1_block_data_order_hw.*.s",
   "rind/src/low/aarch64/aws_lc/sha1_block_data_order_nohw.*.s",
   "rind/src/low/arm/aws_lc/aesv8-armx.s",
 ]
@@ -752,6 +756,7 @@ copyright = ["Copyright 2006-2016 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "rind/src/low/x86_64/aws_lc/sha1-x86_64.K_XX_XX.rs",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_avx.*.s",
+  "rind/src/low/x86_64/aws_lc/sha1_block_data_order_avx2.*.s",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_nohw.*.s",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_ssse3.*.s",
 ]
