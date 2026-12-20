@@ -1,4 +1,5 @@
 module
+public import Rind.RsaSignLemmas
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPadding
 @[expose] public section
@@ -20,135 +21,6 @@ draw. Only the draw into the zero-initialized message buffer needs to return.
 
 Key loading is `Rind.X86_64.RsaLoad`'s.
 -/
-
-namespace rind.spec.rsa
-
-theorem os2ip_append (A B : List Byte) : os2ip (A ++ B) = os2ip A * 256 ^ B.length + os2ip B := by
-  unfold os2ip
-  rw [List.foldl_append]
-  generalize hA : A.foldl (fun x b => 256 * x + b.toNat) 0 = a
-  clear hA
-  induction B generalizing a with
-  | nil => simp
-  | cons b B ih =>
-    simp only [List.foldl_cons, List.length_cons]
-    rw [ih, ih (256 * 0 + b.toNat)]
-    ring
-
-theorem os2ip_lt (A : List Byte) : os2ip A < 256 ^ A.length := by
-  induction A using List.reverseRecOn with
-  | nil => simp [os2ip]
-  | append_singleton A b ih =>
-    rw [os2ip_append, List.length_append, List.length_singleton, pow_one, pow_succ]
-    have hb : os2ip [b] = b.toNat := by simp [os2ip]
-    have := b.isLt
-    rw [hb]
-    have h8 : (2 : Nat) ^ 8 = 256 := by norm_num
-    rw [h8] at this
-    nlinarith
-
-/-- A number is at least `2^(size - 1)`, its top bit. -/
-theorem two_pow_size_le (n : Nat) (h : 0 < n) : 2 ^ (n.size - 1) ≤ n := by
-  by_contra hc
-  have := (Nat.size_le).mpr (show n < 2 ^ (n.size - 1) by omega)
-  have : 0 < n.size := Nat.size_pos.mpr h
-  omega
-
-/-- EMSA-PKCS1-v1_5's encoding, which starts with a zero octet, has a
-representative below `n`. -/
-theorem emsaPkcs1v15Encode_lt (H : List Byte → List Byte) (di M : List Byte) (n : Nat) (hn : 0 < n)
-    (EM : List Byte) (h : emsaPkcs1v15Encode H di M (octetLen n) = some EM) : os2ip EM < n := by
-  unfold emsaPkcs1v15Encode at h
-  dsimp only at h
-  split at h
-  · cases h
-  · rename_i hk
-    cases h
-    set T := di ++ H M
-    rw [show ([0x00, 0x01] : List Byte) = [0x00] ++ [0x01] from rfl, List.append_assoc, List.append_assoc,
-      List.append_assoc, os2ip_append]
-    simp only [show os2ip [0x00] = 0 by rfl, zero_mul, zero_add]
-    have hl : ([0x01] ++ (List.replicate (octetLen n - T.length - 3) 0xff ++ ([0x00] ++ T))).length =
-        octetLen n - 1 := by
-      simp only [List.length_append, List.length_singleton, List.length_replicate]; omega
-    calc _ < 256 ^ ([0x01] ++ (List.replicate (octetLen n - T.length - 3) 0xff ++ ([0x00] ++ T))).length :=
-          os2ip_lt _
-      _ = 2 ^ (8 * (octetLen n - 1)) := by rw [hl, pow_mul]; norm_num
-      _ ≤ 2 ^ (n.size - 1) := Nat.pow_le_pow_right (by norm_num) (by unfold octetLen; omega)
-      _ ≤ n := two_pow_size_le n hn
-
-theorem mgf1_length (H : List Byte → List Byte) (hLen : Nat) (hL : 0 < hLen)
-    (hH : ∀ m, (H m).length = hLen) (seed : List Byte) (n : Nat) : (mgf1 H hLen seed n).length = n := by
-  unfold mgf1
-  rw [List.length_take, List.length_flatMap]
-  have : (List.map (fun a => (H (seed ++ (BitVec.ofNat 32 a).toBEBytes)).length)
-      (List.range ((n + hLen - 1) / hLen))) = List.replicate ((n + hLen - 1) / hLen) hLen := by
-    apply List.ext_getElem <;> simp [hH]
-  rw [this, List.sum_replicate, smul_eq_mul]
-  apply min_eq_left
-  have h1 := Nat.div_add_mod (n + hLen - 1) hLen
-  have h2 := Nat.mod_lt (n + hLen - 1) hL
-  rw [Nat.mul_comm] at h1
-  omega
-
-/-- EMSA-PSS's encoding is `emLen` octets whose representative is below
-`2^emBits`, as its leftmost `8 emLen - emBits` bits are zero. -/
-theorem emsaPssEncode_lt (H : List Byte → List Byte) (hLen : Nat) (hL : 0 < hLen)
-    (hH : ∀ m, (H m).length = hLen) (M salt : List Byte) (emBits : Nat) (EM : List Byte)
-    (h : emsaPssEncode H hLen M salt emBits = some EM) :
-    EM.length = (emBits + 7) / 8 ∧ os2ip EM < 2 ^ emBits := by
-  unfold emsaPssEncode at h
-  dsimp only at h
-  split at h
-  · cases h
-  · rename_i hk
-    cases h
-    set emLen := (emBits + 7) / 8
-    set DB := List.replicate (emLen - salt.length - hLen - 2) (0x00 : Byte) ++ [0x01] ++ salt
-    set H' := H (List.replicate 8 0x00 ++ H M ++ salt)
-    set t := 8 * emLen - emBits
-    have hDB : DB.length = emLen - hLen - 1 := by
-      simp only [DB, List.length_append, List.length_replicate, List.length_singleton]; omega
-    have hX : (List.zipWith (· ^^^ ·) DB (mgf1 H hLen H' (emLen - hLen - 1))).length = emLen - hLen - 1 := by
-      rw [List.length_zipWith, hDB, mgf1_length H hLen hL hH]; simp
-    obtain ⟨x, xs, hxs⟩ : ∃ x xs, List.zipWith (· ^^^ ·) DB (mgf1 H hLen H' (emLen - hLen - 1)) = x :: xs := by
-      cases hc : List.zipWith (· ^^^ ·) DB (mgf1 H hLen H' (emLen - hLen - 1)) with
-      | nil => rw [hc] at hX; simp at hX; omega
-      | cons x xs => exact ⟨x, xs, rfl⟩
-    rw [hxs] at hX ⊢
-    simp only [List.modifyHead_cons, List.cons_append]
-    have hH'l : H'.length = hLen := hH _
-    have hlen : (xs ++ H' ++ [0xbc]).length = emLen - 1 := by
-      simp only [List.length_append, List.length_singleton, hH'l]; simp at hX; omega
-    refine ⟨by simp only [List.length_cons, hlen]; omega, ?_⟩
-    rw [show (x &&& BitVec.ofNat 8 (2 ^ (8 - t) - 1)) :: (xs ++ H' ++ [0xbc]) =
-      [x &&& BitVec.ofNat 8 (2 ^ (8 - t) - 1)] ++ (xs ++ H' ++ [0xbc]) from rfl, os2ip_append, hlen]
-    have hb : os2ip [x &&& BitVec.ofNat 8 (2 ^ (8 - t) - 1)] < 2 ^ (8 - t) := by
-      simp only [os2ip, List.foldl_cons, List.foldl_nil, mul_zero, zero_add, BitVec.toNat_and,
-        BitVec.toNat_ofNat]
-      have ht : t ≤ 7 := by omega
-      have h1 : (2 ^ (8 - t) - 1) % 2 ^ 8 = 2 ^ (8 - t) - 1 := by
-        apply Nat.mod_eq_of_lt
-        have : 2 ^ (8 - t) ≤ 2 ^ 8 := Nat.pow_le_pow_right (by norm_num) (by omega)
-        have : 0 < 2 ^ (8 - t) := by positivity
-        omega
-      rw [h1]
-      have := Nat.and_le_right (n := x.toNat) (m := 2 ^ (8 - t) - 1)
-      have : 0 < 2 ^ (8 - t) := by positivity
-      omega
-    have hr := os2ip_lt (xs ++ H' ++ [0xbc])
-    rw [hlen] at hr
-    have hpow : (2 : Nat) ^ emBits = 2 ^ (8 - t) * 256 ^ (emLen - 1) := by
-      rw [show (256 : Nat) = 2 ^ 8 by norm_num, ← pow_mul, ← pow_add]
-      congr 1
-      omega
-    rw [hpow]
-    have h1 : os2ip [x &&& BitVec.ofNat 8 (2 ^ (8 - t) - 1)] + 1 ≤ 2 ^ (8 - t) := hb
-    calc _ < os2ip [x &&& BitVec.ofNat 8 (2 ^ (8 - t) - 1)] * 256 ^ (emLen - 1) + 256 ^ (emLen - 1) := by omega
-      _ = (os2ip [x &&& BitVec.ofNat 8 (2 ^ (8 - t) - 1)] + 1) * 256 ^ (emLen - 1) := by ring
-      _ ≤ _ := Nat.mul_le_mul_right _ h1
-
-end rind.spec.rsa
 
 namespace rind.x86_64
 
@@ -379,12 +251,17 @@ theorem keyRsasp1_lt (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) 
 
 /-- `_sign_pkcs1`, given a buffer at least as long as the modulus, signs the
 EMSA-PKCS1-v1_5 encoding of `M`, given its hash and `DigestInfo`. -/
+-- BEGIN x86_64
 theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
       (key.p.used.val = 16 ∨ key.p.used.val = 32))
+-- END x86_64
+-- aarch64: theorem sign_pkcs1_core_spec
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
     (signature digest_info hash : Slice U8) (hT : digest_info.length + hash.length + 11 ≤ 128)
     (hroom : octetLen (keyN key) ≤ signature.length) (H : List Byte → List Byte) (M : List Byte)
     (hH : H M = bv hash.val) :
@@ -424,7 +301,10 @@ theorem sign_pkcs1_core_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t
     step with posint_from_bytes_spec m2 (beNat_lt_8192 _ (by omega)) as ⟨r, c, hr, hcu, hcz, hcv, _⟩
     subst hr
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+-- BEGIN x86_64
     step with private_op_spec havx t hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
+-- END x86_64
+-- aarch64:     step with private_op_spec key hinv hcrt c hcu as ⟨r1, hr1⟩
     cases r1 with
     | Err e =>
       simp only [PrivateOpResult] at hr1
@@ -520,11 +400,15 @@ end RsaHash
 /-- Each translated PKCS#1 v1.5 signer hashes the message and supplies
 the corresponding RFC 8017 DigestInfo. -/
 theorem sign_pkcs1_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
+-- BEGIN x86_64
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
       (key.p.used.val = 16 ∨ key.p.used.val = 32))
+-- END x86_64
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
     (signature message : Slice U8) (hm : message.length ≤ maxInput)
     (hroom : octetLen (keyN key) ≤ signature.length) :
     a.pkcs1 key signature message ⦃ r sig' =>
@@ -539,7 +423,10 @@ theorem sign_pkcs1_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec)
   step with hh as ⟨d, hdl, hdv⟩
   step with digest_as_ref_spec d as ⟨sh, hshl, hshv⟩
   rw [← hdi.1]
+-- BEGIN x86_64
   exact sign_pkcs1_core_spec h.2.2.2 t hadx hifma key hinv hPn hcrt signature di sh
+-- END x86_64
+-- aarch64:   exact sign_pkcs1_core_spec key hinv hcrt signature di sh
     (by rw [hdi.2, hshl, hdl]; have := hs.out.2.1; omega) hroom _ (bv message.val) (by rw [hshv, hdv])
 
 /-- `PssSalt::len` is the salt length it names. -/
@@ -576,12 +463,16 @@ buffer the draw filled. -/
 theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
     (hL : 0 < L) (hmax : 2048 ≤ max) {n : Usize}
     (hd : DrawsAt mid.rng.SystemRandom.Insts.RindMidRngRandomSource n (fun _ => True))
+-- BEGIN x86_64
     (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
       (key.p.used.val = 16 ∨ key.p.used.val = 32))
+-- END x86_64
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
     (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ max)
     (hroom : octetLen (keyN key) ≤ signature.length)
     (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt = n.val) :
@@ -641,7 +532,10 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
       step with posint_from_bytes_spec em2 (beNat_lt_8192 _ hem2L) as ⟨r, c, hr, hcu, hcz, hcv, _⟩
       subst hr
       simp only [bind_ok]
+-- BEGIN x86_64
       step with private_op_spec havx t hadx hifma key hinv hPn hcrt c hcu hcz as ⟨r1, hr1⟩
+-- END x86_64
+-- aarch64:       step with private_op_spec key hinv hcrt c hcu as ⟨r1, hr1⟩
       have henc' : emsaPssEncode H L (bv message.val) (bv salt') ((keyN key).size - 1) = some (bv em2.val) := by
         rw [← hemb']; exact henc
       have hsl'' : salt'.length = pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt := by rw [hsl', hslv']
@@ -684,11 +578,15 @@ end
 /-- Each translated PSS signer uses the selected hash for both the digest
 and MGF1. The salt length is checked against the encoded message length. -/
 theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec) {n : Usize} (hfill : getrandom.Returns n)
+-- BEGIN x86_64
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
       (key.p.used.val = 16 ∨ key.p.used.val = 32))
+-- END x86_64
+-- aarch64:     (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
+-- aarch64:     (hcrt : key.p.used.val = 16 ∨ key.p.used.val = 32)
     (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ maxInput)
     (hroom : octetLen (keyN key) ≤ signature.length)
     (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) a.len.val salt = n.val) :
@@ -703,7 +601,10 @@ theorem sign_pss_sha2_spec (h : Runs) (a : RsaHash) (hb : a.Spec) {n : Usize} (h
   rw [hpss]
   step with new_secret_spec h
   exact sign_pss_core_spec hs hnew hlen maxInput_ge (system_draws_at hfill)
+-- BEGIN x86_64
     h.2.2.2 t hadx hifma key hinv hPn hcrt salt signature message hm hroom hn
+-- END x86_64
+-- aarch64:     key hinv hcrt salt signature message hm hroom hn
 
 /-- A public key meeting `PubKeyInv` is the RSA public key its modulus and
 exponent are, in exactly the modulus's words. -/

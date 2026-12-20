@@ -199,4 +199,21 @@ theorem bignum_bitsize_spec (x : Slice U64) :
     low.aarch64.bignum_bitsize.bignum_bitsize x ⦃ r => r.val = (wordsNat x.val).size % 2 ^ 64 ⦄ :=
   bignum_bitsize_spec_generated x
 
+/-- s2n-bignum's digit-size routine returns the number of significant words. -/
+@[step]
+theorem bignum_digitsize_spec (x : Slice U64) :
+    low.aarch64.bignum_digitsize.bignum_digitsize x ⦃ r =>
+      r.val = ((wordsNat x.val).size + 63) / 64 % 2 ^ 64 ⦄ :=
+  bignum_digitsize_spec_generated x
+
+/-- s2n-bignum's addition routine returns its carry and truncated sum. -/
+@[step]
+theorem bignum_add_spec (z x y : Slice U64) :
+    low.aarch64.bignum_add.bignum_add z x y ⦃ r =>
+      r.2.length = z.length ∧
+        wordsNat r.2.val = (wordsNat x.val + wordsNat y.val) % 2 ^ (64 * z.length) ∧
+        2 ^ (64 * z.length) * r.1.val + wordsNat r.2.val =
+          wordsNat x.val % 2 ^ (64 * z.length) + wordsNat y.val % 2 ^ (64 * z.length) ⦄ :=
+  bignum_add_spec_generated z x y
+
 end rind.aarch64

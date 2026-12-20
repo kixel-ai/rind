@@ -205,6 +205,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
+- `Aarch64/Rsa`: `FunsExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx512`: `DriverModel`
@@ -5549,8 +5550,9 @@ pointer, and a key keeps its encoding in a `WaitOnce`, which
 loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
 products for `MontArgs`'s inputs from the axiom restating
-`BN_MUL_MONT_SUBROUTINE_CORRECT`. `admin/prove` writes x86_64's verification
-and key loading files for aarch64 without their x86_64 sections, keeping those
+`BN_MUL_MONT_SUBROUTINE_CORRECT`. `admin/prove` writes the shared verification,
+key loading, private operation and signing proofs for aarch64 from the
+x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`, through the generated
 bridge `Rind/Aarch64/VgRsa.lean` uses, and `-n⁻¹ mod 2⁶⁴` with s2n-bignum's
@@ -5567,8 +5569,7 @@ in `Axioms.lean`. The encoders use a 32-byte system draw in these witnesses.
 
 On aarch64, `RsaPrivKey.lean` proves which components `RsaPrivateKey::new`
 accepts and the CRT relations and Montgomery constants of the returned key.
-`RsaPrivate.lean` supplies the arithmetic and key invariant independently of
-private exponentiation. Neither primality nor equal prime widths are required.
+The constructor requires neither primality nor equal prime widths.
 The constructor also uses generated s2n-bignum contracts for `word_recip`,
 `bignum_optsub`, `bignum_montifier`, `bignum_montredc`, `bignum_mul` and
 `bignum_bitsize`.
@@ -5580,8 +5581,23 @@ the integers meet `CanLoad`. Raw components also require that neither
 public integer starts with a zero byte. `PrivKeyIs` ties every stored
 integer to its input. `RsaPrivKey.lean` proves that `public_key` returns
 that key's public part and `modulus_len_bytes` gives RFC 8017's octet
-length for a key satisfying the public invariant. The private operation,
-signing, signature-API key-pair loading and OAEP API remain open on aarch64.
+length for a key satisfying the public invariant.
+
+On aarch64, `RsaExp.lean` proves the translated `PosInt::mont_exp` over
+`MontProducts` and all four s2n-bignum table gathers. `RsaWindow.lean`
+shares the bit extraction, table and power lemmas with x86_64. The proof
+covers an empty exponent and the initial partial window. Each subsequent
+five-bit window runs two pairs of squarings, squares once more and
+multiplies by the selected power. The quote-checked model of `zeroise`
+returns a zeroed table. The result does not depend on its contents.
+
+`RsaPrivate.lean` proves checked CRT exponentiation for keys satisfying
+`PrivKeyInv` with 16- or 32-word factors, covering balanced RSA-2048 and
+RSA-4096. It proves the `WrongLength` and `Fault` cases as well as success.
+`RsaSign.lean` composes it with PKCS#1 v1.5 and PSS for SHA-256, SHA-384
+and SHA-512 under the entry, hash, input and output bounds, and for PSS
+the salt draw contract. The SHA-256 witnesses use a 2048-bit key.
+The signature API's key-pair dispatch and OAEP API remain open on aarch64.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -5845,9 +5861,8 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-The aarch64 RSA signing and OAEP API corollaries and signing-key dispatcher
-await the aarch64 RSA private key proofs and the dispatcher's other
-constituent loaders.
+The aarch64 signature and OAEP API panic-freedom corollaries still need
+the corresponding dispatch proofs.
 
 Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
 reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key

@@ -16,6 +16,8 @@ RSA-2048 and RSA-4096 PKCS#1 v1.5 and PSS verification and signing (plus OAEP) e
 
 ### Progress
 
-The checked 16- and 32-limb gathers now get their `height > 0` soundness guard from `admin/parse-asm/driver.p256.py`, while the secret row index remains unchecked. The four audited `S2nRsa` gather contracts remain available to a future fixed-window proof. Aeneas translates the generic `PosInt::mont_exp` body and the aarch64 gather dispatcher. Each five-bit window alternates two buffers for five squares and a multiply. The inline assembly for `bignum_add` and `bignum_digitsize` still needs contracts for the private operation.
+`RsaLoad` and `RsaPrivKey` cover the three signing-key loaders, CRT checks, public-key projection and modulus length. Raw components reject leading zeros on either public integer. DER loading uses the shared decoders. The entry guards remain hypotheses.
 
-`RsaPrivKey` proves the constructor's CRT checks, public-key projection and modulus length. `RsaLoad` proves exactly when the translated aarch64 `SigningKey::from_components`, `from_pkcs1_der` and `from_pkcs8_der` load a key. Raw components reject a leading zero on either public integer. The DER loaders use the shared `Rind.Der` decoders. The proofs require the entry guards. The private operation, signing, signature-API key-pair dispatch and OAEP API proofs remain open.
+`S2nRsa` binds the generated `BIGNUM_ADD_CORRECT` and `BIGNUM_DIGITSIZE_CORRECT` contracts. `RsaExp` proves the translated generic `PosInt::mont_exp` over `MontProducts` and all four checked gather paths. It shares the window and table lemmas with x86_64 in `RsaWindow`. `RsaPrivate` proves the CRT and public fault check for 16- and 32-word factors. `RsaSign` proves PKCS#1 v1.5 and PSS signing for SHA-256, SHA-384 and SHA-512 with a sufficiently large output buffer. `Axioms.lean` pins the private operation and both signing theorems, with SHA-256 witnesses for signing.
+
+The signature API's `KeyPair` loading and signing dispatch, OAEP API translation and composition, and their panic-freedom proofs and pins remain open. The signing and loading benchmark rows and the foundation work above also remain open.

@@ -1246,3 +1246,17 @@ module = "S2nRsa"
 wrapper = "rind::low::aarch64::bignum_bitsize::bignum_bitsize"
 file = "arm/proofs/bignum_bitsize.ml"
 theorem = "BIGNUM_BITSIZE_CORRECT"
+
+[[axiom]]
+name = "bignum_digitsize_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_digitsize::bignum_digitsize"
+file = "arm/proofs/bignum_digitsize.ml"
+theorem = "BIGNUM_DIGITSIZE_CORRECT"
+
+[[axiom]]
+name = "bignum_add_spec_generated"
+module = "S2nRsa"
+wrapper = "rind::low::aarch64::bignum_add::bignum_add"
+file = "arm/proofs/bignum_add.ml"
+theorem = "BIGNUM_ADD_CORRECT"

@@ -8,7 +8,7 @@ Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStrea
 Rind HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
 Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P384Multiples P521Comb P521Group
-Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas S2nChaCha20Poly1305
+Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
 Rind S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
 Rind.Exec Fips512 Keccak S2nSha256 S2nSha512
@@ -129,7 +129,7 @@ Rind.X86_64 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Select P
 Rind.X86_64 PartialBlock PointSelect Poly1305Choice Poly1305Finish Poly1305Fold Poly1305Init Poly1305Kernel
 Rind.X86_64 Poly1305Powers Poly1305Scalar Poly1305Setup Poly1305Unbounded Poly1305Update QuicDispatch
 Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPadding RsaPrivKey
-Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
+Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify RsaWindow S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
 Rind.X86_64 Sha256Padding Sha256Shaext Sha256x8 Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
 Rind.X86_64 ShaBlocks Shake4xAvx2 Shake8Avx512 SignatureBuffer SlhDsaAddress SlhDsaApi SlhDsaChains
 Rind.X86_64 SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes SlhDsaMessage

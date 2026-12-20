@@ -11,6 +11,7 @@ public import Rind.X86_64.RsaPrivate
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.RsaOaep
 -- aarch64: public import Rind.X86_64.RsaLoad
+-- aarch64: public import Rind.X86_64.RsaSign
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -244,12 +245,27 @@ private def privateKey := fixture publicKey 16#usize 32#usize 1024#usize p q d
 -- aarch64: theorem signingWidth (h : Runs) : hypotheses_of% signing_modulus_len_bytes_spec :=
 -- aarch64:   ⟨h, privateKey, loaded.1, trivial⟩
 
--- BEGIN x86_64
 private theorem privateKeyInv : PrivKeyInv privateKey := by
   unfold PrivKeyInv
+-- aarch64:   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+-- BEGIN x86_64
   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl ⟨rfl, fun h => by contradiction⟩⟩ <;>
+-- END x86_64
     decide +kernel
 
+-- aarch64: theorem rsaPrivate : hypotheses_of% private_op_spec :=
+-- aarch64:   ⟨privateKey, privateKeyInv, Or.inl rfl, limbs 128#usize 0#usize 0, by decide, trivial⟩
+
+-- aarch64: theorem rsaSign (h : Runs) (hc : Sha256Checks) : hypotheses_of% sign_pkcs1_sha2_spec :=
+-- aarch64:   ⟨h, .sha256, RsaHash.spec256 (sha256Blocks hc), privateKey, privateKeyInv, Or.inl rfl,
+-- aarch64:     oaepBuffer, emptyBytes, emptyBound, by decide +kernel, trivial⟩
+
+-- aarch64: theorem rsaSignPss (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+-- aarch64:     hypotheses_of% sign_pss_sha2_spec :=
+-- aarch64:   ⟨h, .sha256, RsaHash.spec256 (sha256Blocks hc), 32#usize, hf, privateKey, privateKeyInv,
+-- aarch64:     Or.inl rfl, .Hash, oaepBuffer, emptyBytes, emptyBound, by decide +kernel, rfl, trivial⟩
+
+-- BEGIN x86_64
 private abbrev pair : high.signature.rsa.KeyPair := ⟨privateKey, signatureKey⟩
 
 private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq ((p - 1) / 2) := by
