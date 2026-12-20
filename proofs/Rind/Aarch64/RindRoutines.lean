@@ -137,6 +137,19 @@ theorem vpaesScheduleCorePreservesX30 :
     exact (rind.aarch64.vpaes.getFrame s).2
   exact done.lr.trans saved_link
 
+/-! Expose the complete schedule-core model witness alongside its checked
+link-register theorem.  A later Sail lift can consume this contract directly
+once its emitted layout certificate is available. -/
+theorem vpaesScheduleCoreRun (pre : VpaesSchedulePre s) :
+    ∃ t v, Exec Rind.AArch64.isa Rind.AArch64.Vpaes.scheduleCore s t v ∧
+      ∃ k, ∃ _ : rind.aarch64.vpaes.Initial k, ∃ _ : rind.aarch64.vpaes.Buffers k,
+        ∃ _ : rind.aarch64.vpaes.SavedFrame k,
+          k.start = rind.aarch64.vpaes.pushFrame s ∧ rind.aarch64.vpaes.Done k v := by
+  obtain ⟨k, initial, buffers, saved, start, aligned, writable⟩ := pre
+  obtain ⟨t, v, run, done⟩ := rind.aarch64.vpaes.schedule_correct start aligned writable
+    initial buffers saved
+  exact ⟨t, v, run, k, initial, buffers, saved, start, done⟩
+
 theorem vpaesEmptyPreservesX30 (m : rind.aarch64.vpaes.Mode) :
     PreservesX30 (rind.aarch64.vpaes.modeCode m)
       (rind.aarch64.vpaes.EmptyPre m) := by
@@ -173,6 +186,10 @@ end ArmPilot.Routine
 /-- info: 'ArmPilot.Routine.vpaesScheduleCorePreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesScheduleCorePreservesX30
+
+/-- info: 'ArmPilot.Routine.vpaesScheduleCoreRun' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesScheduleCoreRun
 
 /-- info: 'ArmPilot.Routine.vpaesEmptyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
