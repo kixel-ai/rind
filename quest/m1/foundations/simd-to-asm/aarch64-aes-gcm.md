@@ -24,10 +24,12 @@ The fourth slice replaces crypto-extension AES-128 forward key expansion. The fi
 
 Slice 4 decision (`quest advise`): keep `aes128_expand` as a trusted, quote-checked `#[inline(never)]` wrapper around `MaybeUninit`. Aeneas translates its callers. `aesBlock.expand_correct` proves the kernel initializes all 176 bytes before `assume_init`. The inline zero-initialized array generated six zero stores and an extra schedule copy, slowing CBC setup by 5.63% and 16-byte KW unwrap by 3.24%. Reordering still cost 6.22% on CBC setup. Returning the schedule through AAPCS64 x8 would require extending the ABI trampoline, which passes x0–x7.
 
+The fifth slice replaces AES-192 and AES-256 forward expansion with fixed-size assembly using the same quote-checked wrappers. `Rind.Aarch64.AesBlock` proves both kernels write all 208 and 240 bytes, respectively, from Vale’s `keyToRoundKeys` and proves pointer-only leakage. The three expansions share the four-word prefix update. Paired Neoverse V3 measurements against Slice 4 showed −2.89% and −2.39% for AES-192 and AES-256 CBC decryption key setup and −3.62% and −3.48% for GCM key setup.
+
 ### Remaining work
 
-- Reuse the quoted output wrapper for AES-192 and AES-256 expansion. AES-128 expansion passes `RindRoutines.proven_supported`. Its layout, x30 preservation and whole-program Sail lift remain open.
-- Ground the six single-block, three inverse schedule and AES-128 forward schedule proofs in ArmPilot/Sail, including AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land. Replace AES-192 and AES-256 forward key expansion, CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
+- Ground the six single-block, three inverse schedule and three forward schedule proofs in ArmPilot/Sail, including layout, x30 preservation, AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land.
+- Replace CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
 - Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
 - Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements remain open.
 

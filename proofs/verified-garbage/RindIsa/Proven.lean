@@ -77,6 +77,8 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::aes::aes256_block_asm", prog := AesBlock.prog false 14, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_block_dec_asm", prog := AesBlock.prog true 14, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_expand_asm", prog := AesBlock.schedule128, statics := [] },
+   { path := "rind::low::aarch64::aes::aes192_expand_asm", prog := AesBlock.schedule192, statics := [] },
+   { path := "rind::low::aarch64::aes::aes256_expand_asm", prog := AesBlock.schedule256, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_invert_asm", prog := AesBlock.invert 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes192_invert_asm", prog := AesBlock.invert 12, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_invert_asm", prog := AesBlock.invert 14, statics := [] },

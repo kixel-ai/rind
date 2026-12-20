@@ -3369,7 +3369,10 @@ aarch64_aes_calls() {
     items rind/src/low/aarch64/aes.rs 'macro_rules! aes_block_kernel {' \
         'aes_block_kernel!(aes128_block_asm,' 'aes_block_kernel!(aes192_block_asm,' 'aes_block_kernel!(aes256_block_asm,' \
         'aes_block_kernel!(aes128_block_dec_asm,' 'aes_block_kernel!(aes192_block_dec_asm,' 'aes_block_kernel!(aes256_block_dec_asm,'
-    items rind/src/low/aarch64/aes.rs 'unsafe fn aes128_expand(' 'unsafe extern "C" fn aes128_expand_asm('
+    items rind/src/low/aarch64/aes.rs \
+        'unsafe fn aes128_expand(' 'unsafe extern "C" fn aes128_expand_asm(' \
+        'unsafe fn aes192_expand(' 'unsafe extern "C" fn aes192_expand_asm(' \
+        'unsafe fn aes256_expand(' 'unsafe extern "C" fn aes256_expand_asm('
     items rind/src/low/aarch64/aes.rs 'macro_rules! aes_invert_kernel {' \
         'aes_invert_kernel!(aes128_invert_asm,' 'aes_invert_kernel!(aes192_invert_asm,' 'aes_invert_kernel!(aes256_invert_asm,'
     items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
@@ -5402,6 +5405,8 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::aes::aes128_block_asm \
     --opaque crate::low::aarch64::aes::aes128_block_dec_asm \
     --opaque crate::low::aarch64::aes::aes128_expand \
+    --opaque crate::low::aarch64::aes::aes192_expand \
+    --opaque crate::low::aarch64::aes::aes256_expand \
     --opaque crate::low::aarch64::aes::aes128_invert_asm \
     --opaque crate::low::aarch64::aes::aes192_block_asm \
     --opaque crate::low::aarch64::aes::aes192_block_dec_asm \
