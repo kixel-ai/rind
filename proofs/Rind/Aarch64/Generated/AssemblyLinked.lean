@@ -4,6 +4,7 @@ public import Rind.Aarch64.MlDsaAccBinding
 public import Rind.Aarch64.ChaCha20Poly1305Binding
 public import Rind.Aarch64.CompareBinding
 public import Rind.Aarch64.MixBinding
+public import Rind.Aarch64.RsaMontBinding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -41,6 +42,10 @@ def l7Call := assembly_call% "rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_
   rind.aarch64.acc.call7 c
   (rind.aarch64.acc.binding .x0 .x1 .x2 [.v0, .v1, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] 7#usize)
 
+def mulMontCall := assembly_call% "rind::low::aarch64::mont::bn_mul_mont"
+  rind.aarch64.montBinding.call z
+  (rind.aarch64.montBinding.binding .x0 .x1 .x2 .x3 .x4 .x5)
+
 inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →
     abi.Invocation isa α Code run → Prop where
@@ -62,5 +67,8 @@ inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
       AssemblyLinked (chachaSealCall key nonce aad inout)
   | chachaOpen (key nonce aad inout) (hl : inout.length < 2 ^ 62) (ha : aad.length < 2 ^ 63) :
       AssemblyLinked (chachaOpenCall key nonce aad inout)
+  | mulMont (z x y m n0) (hx : x.length = m.length) (hy : y.length = m.length)
+      (hz : z.length = m.length) (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 58) :
+      AssemblyLinked (mulMontCall z x y m n0)
 
 end rind.aarch64

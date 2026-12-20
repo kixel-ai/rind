@@ -355,7 +355,7 @@ opaque low.aarch64.sha256.compress_nohw
   : Array Std.U32 8#usize → Slice Std.U8 → Result (Array Std.U32 8#usize)
 
 /-! aws-lc's `bn_mul_mont`, behind its Rust wrapper, whose contract
-`Rind.Aarch64.RsaMont` states as rind's HOL Light proof's theorem. -/
+`Rind.Aarch64.RsaMont` derives from the Lean dispatch proof. -/
 
 opaque low.aarch64.mont.mul_mont
   :

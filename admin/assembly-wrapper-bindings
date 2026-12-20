@@ -105,6 +105,20 @@ def affine(source):
     return parsed
 
 
+def rsa_arm():
+    module = rust.parse((ROOT / "rind/src/low/aarch64/mont.rs").read_text(), "aarch64")
+    calls = wrapper(module, "mul_mont", "z:&mut[u64],x:&[u64],y:&[u64],m:&[u64],n0:u64", [
+        "let k=m.len();", "assert!(k>=2&&z.len()==k&&x.len()==k&&y.len()==k);", "unsafe{asm_call!(0)};",
+    ])
+    symbol = "bn_mul_mont"
+    args = ("z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()", "m.as_ptr()", "&n0", "k")
+    expect(symbol, calls, [("C", symbol, args)])
+    check_callee(module, symbol, "C", "rp:*mut u64,ap:*const u64,bp:*const u64,np:*const u64,n0:*const u64,num:usize", "i32")
+    regs = rust.function(module, "mul_mont")["calls"][0]["registers"]
+    expect(symbol, tuple(regs), AAPCS64[:len(args)])
+    return symbol, " ".join("." + reg for reg in regs)
+
+
 def rsa():
     parsed = []
     module = rust.parse((ROOT / RSA_RUST).read_text(), "x86_64")
@@ -559,7 +573,7 @@ def pointwise(hol):
     return parsed
 
 
-def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls):
+def emit(folder, arm_mont, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -626,6 +640,24 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
             f"rind.aarch64.acc.binding {roles} {rows}#usize",
             link=(arm, f"l{rows}", "c a b", "ha hb", "", mldsa_proof(True, rows)),
         ))
+    symbol, roles = arm_mont
+    proof = """rintro s ⟨nw, al, st, dst, rx, ry, rm, ri, sep, sx, zx, sy, zy, sm, zm, si, zi, k, a, b, n, w⟩
+    obtain ⟨t, u, run, ret, mem, out⟩ := RUN s
+      ⟨k.symm ▸ hk, k.symm ▸ hw, nw, al, st, dst, rx, ry, rm, ri, sep, ⟨sx,zx⟩, ⟨sy,zy⟩,
+        ⟨sm,zm⟩, ⟨si,zi⟩, by rw [n, w]; exact hn⟩
+    refine ⟨t, u, run, ⟨ret.regs, ret.sp, ret.fp, ret.x19, ret.x20, ret.x21, ret.x22,
+      ret.x23, ret.x24, ret.ok, mem⟩, ?_⟩
+    rintro r ⟨len, value⟩
+    rw [a, b, n, value, k] at out
+    exact ⟨len, out⟩"""
+    drivers.append(declaration(
+        folder, "Aarch64", "RsaMont", arm_module, "rind.aarch64.mul_mont_spec_generated",
+        f"rind::low::aarch64::mont::{symbol}", "rind.aarch64.bn.bn_mul_mont_correct",
+        "rind.aarch64.montBinding.call", "z", f"rind.aarch64.montBinding.binding {roles}",
+        link=(arm, "mulMont", "z x y m n0", "hx hy hz hk hw hn", "hx hy hz hk hw", proof),
+        bounds=" (hx : x.length = m.length) (hy : y.length = m.length)\n"
+               "      (hz : z.length = m.length) (hk : 2 ≤ m.length) (hw : m.length < 2 ^ 58)", external=True,
+    ))
     (folder / "generate-aarch64-axioms.lean").write_text(
         "\n".join(imports) + "\n\n" + "\n".join(drivers))
     rsa_ns = "rind.x86_64.montBinding"
@@ -731,10 +763,11 @@ def main():
         point_blocks = pointwise(hol)
         arm_mix, x86_mix = arm_mix_adds(hol), x86_mix_adds(hol)
         chacha_call = chacha(hol)
+        arm_mont = rsa_arm()
         chacha_arm_calls = chacha_arm()
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         if options.emit is not None:
-            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls)
+            emit(options.emit, arm_mont, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

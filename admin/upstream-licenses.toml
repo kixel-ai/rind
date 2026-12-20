@@ -42,7 +42,6 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
-  "proofs/hol-light/aarch64/bn_mul_mont.ml",
   "proofs/hol-light/armv7/vpaes_ctr32.ml",
   "proofs/hol-light/armv7/vpaes_encrypt.ml",
 ]

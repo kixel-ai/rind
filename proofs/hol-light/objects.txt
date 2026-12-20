@@ -31,7 +31,6 @@
 # reads any other file fails. Each target's proofs start in this order,
 # slowest first by their times on GitHub's runner, which `admin/prove` prints.
 
-proof aarch64 bn_mul_mont.o rind::low::aarch64::mont::bn_mul_mont
 
 proof x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2
 proof x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2
