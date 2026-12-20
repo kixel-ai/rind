@@ -84,14 +84,14 @@ Rind.Armv7.Nist.P521 Reduction Rows Scalar ScalarInvert Sub Windows Zero
 Rind.Armv7.Rsa Borrow Funs FunsExternal Types
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Mcu Blockwise ChaCha20 ChaCha20Generic ChaChaQuic Compare CtEqual DigestAlgorithm DigestApi
-Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha256Iram
+Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Iram
 Rind.Mcu Sha512 Sha512Context Sha512Entry Sha512Rolled ShaBlocks Types TypesExternal VgHmac
 Rind.Portable BignumEq Blockwise ChaCha20 ChaChaQuic Compare CtEqual DerLink DigestAlgorithm DigestApi
 Rind.Portable DigestDispatch Dispatch Entry Funs FunsExternal Hkdf HkdfExpand Hmac HmacApi HmacDispatch Keccak
 Rind.Portable KeccakDispatch Md5 MlKemApi MlKemCbd MlKemCoding MlKemDecapKey MlKemEncrypt MlKemGeneric
 Rind.Portable MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemPortable MlKemPortableBytes
 Rind.Portable MlKemPortableMul MlKemPortableNtt MlKemRoutines MlKemSample MlKemTail QuicDispatch RsaPublic Sha
-Rind.Portable Sha256Compress Sha3 Sha512 Sha512Compress Sha512Context Sha512Entry ShaBlocks SlhDsaAddress
+Rind.Portable Sha1Compress Sha256Compress Sha3 Sha512 Sha512Compress Sha512Context Sha512Entry ShaBlocks SlhDsaAddress
 Rind.Portable SlhDsaApi SlhDsaChains SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt
 Rind.Portable SlhDsaLanes SlhDsaMessage SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Types
 Rind.Portable TypesExternal VgHmac X25519 X25519Agreement X25519Bytes XWing XWingApi

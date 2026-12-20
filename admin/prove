@@ -5448,8 +5448,8 @@ translating extract_family armv7 Armv7 Nist "${nist[@]}" \
     --start-from crate::low::generic::limb32::p384
 
 # The portable backend, which builds only under the cfg CI's portable jobs
-# build with, here on x86_64: the hashes, down to the SHA-2 block functions in
-# `low::generic`, the Keccak-f, and RSA verification, down to
+# build with, here on x86_64: the hashes, down to the SHA-1 and SHA-2 block
+# functions in `low::generic`, the Keccak-f, and RSA verification, down to
 # `low::generic`'s word routines and Montgomery products, with the signature
 # API's `Buffer`, which the portable copy of `SignatureBuffer.lean` models.
 # `proofs/Rind/Portable/Compare.lean`
@@ -5460,6 +5460,7 @@ translating extract_family armv7 Armv7 Nist "${nist[@]}" \
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
+    --include crate::low::generic::sha1 \
     --start-from crate::mid::xwing::combiner \
     --start-from crate::mid::xwing::Ciphertext::from_slice \
     --start-from crate::mid::x25519::PrivateKey::from_array \
@@ -5551,6 +5552,7 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --include crate::low::generic::poly1305_32 \
     --opaque crate::low::generic::poly1305_32::words::aligned \
     --include crate::low::portable::sha \
+    --include crate::low::generic::sha1 \
     --opaque crate::low::portable::sha::iram::RoundConstants \
     --opaque crate::low::portable::sha::iram::Window \
     --opaque crate::low::portable::sha::iram::Blocks \
@@ -5841,15 +5843,21 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 vg_hmac_none Portable
-# Portable and MCU share the SHA-1 model, with no CPU dispatch checks.
-sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d
-    /∃ t, low.x86_64.cpu.HaveCryptoExt.check/d
-    /def Sha256Checks/,/theorem sha256Blocks/{
-        s/ = ok () ∧$/ = ok ()/
-        s/⟨h.1, h.2.1, h.2.2⟩/⟨h.1, h.2⟩/
-    }
-    s/low.x86_64.sha1/low.generic.sha1/g; s/X86_64/Portable/g; s/x86_64/portable/g' \
+# Both portable block proofs need only the entry checks. Neither assumes
+# an opaque SHA-1 implementation.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d
+    /\/- BEGIN aarch64/,/END aarch64 -\//d
+    /The opaque block dispatch/,$d
+    s/ = ok () ∧$/ = ok ()/
+    s/⟨h.1, h.2.1, h.2.2⟩/⟨h.1, h.2⟩/
+    s/X86_64/Portable/g; s/x86_64/portable/g' \
     proofs/Rind/X86_64/Sha256Witnesses.lean >proofs/Rind/Portable/Sha256Witnesses.lean
+cat >>proofs/Rind/Portable/Sha256Witnesses.lean <<'LEAN'
+abbrev Sha1Checks := Sha256Checks
+theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks := sha256Blocks h
+
+end rind.portable.witness
+LEAN
 # Portable calls the same generic arithmetic as x86_64 without AVX2,
 # directly. The portable family needs no assembly models.
 for file in KemModel MlKemCoding MlKemCbd MlKemTail MlKemGeneric \
@@ -5860,9 +5868,10 @@ done
 sed -i '/Rind.Portable.AeadDispatch/d; /-- BEGIN symmetric/,/-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
-# compares' models are the portable backend's with the namespace renamed, over
-# `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
-for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Md5 Hmac HmacDispatch VgHmac \
+# compares' models, and SHA-1's block function's proof, are the portable
+# backend's with the namespace renamed, over `Rind/Mcu/`'s own SHA-2 block
+# functions' proofs: the Rust paths are the same.
+for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic Blockwise Sha Sha1Compress Md5 Hmac HmacDispatch VgHmac \
     HmacApi DigestApi Compare CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done

@@ -24,12 +24,6 @@ here. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
-/-! SHA-1's block function, whose contract `Rind.Mcu.ShaBlocks` states as
-a hypothesis. -/
-
-opaque low.generic.sha1.sha1_compress_blocks
-  : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
-
 /-! The entry guard, which reads no input. -/
 
 opaque low.entry.Entry.new_secret : Result low.entry.Entry
