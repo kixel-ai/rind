@@ -6110,8 +6110,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   Poly1305, and ChaCha20-Poly1305 specs and byte-conversion lemmas, and
   `Rind/ChaCha20Poly1305Test.lean`, the AEAD specs' known-answer tests; `Rind/Sha2.lean` and
   `Rind/Sha2Lemmas.lean`: SHA-512's, and `Rind/Sha2Test.lean`, its
-  known-answer tests; `Rind/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
-  transliterated, and its proof that it is `Rind/Sha2.lean`'s;
+  known-answer tests; `Rind/Exec/S2nSha512.lean`, s2n-bignum's SHA-512 spec,
+  transliterated, with its equivalence proof in `Rind/S2nSha512.lean`;
   `Rind/Ed25519.lean`: Ed25519's;
   `Rind/HashSpec.lean`: SHA-1's, SHA-256's, MD5's, HMAC's, HKDF's, and PBKDF2's, and
   `Rind/HashSpecTest.lean`, their known-answer tests; `Rind/HpkeSpec.lean`: RFC
@@ -6227,7 +6227,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/Aarch64/Generated/RsaMont.lean`; `Rind/Aarch64/Rsa.lean`: the
   signature API's RSA verification and key loading theorems.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;
-  `Rind/Keccak.lean`: s2n-bignum's Keccak spec, transliterated, and its proof
+  `Rind/Exec/Keccak.lean` and `Rind/Keccak.lean` hold s2n-bignum's Keccak spec and its proof
   that it is SymCrypt's; `Rind/Sha3.lean`: the sponge over bytes, and its
   proof that it is SymCrypt's; `Rind/KeccakStates.lean`: Keccak-f states as
   lanes, shared by `Rind/<Arch>/KeccakDispatch.lean`: rind's Keccak-f dispatch
@@ -6287,8 +6287,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   AArch64 routines, and `Rind/Aarch64/Sha256HwAsm.lean` and
   `Rind/Aarch64/Sha256ScalarAsm.lean`, their Lean proofs; `Rind/X86_64/Sha256Shaext.lean`, the theorems for
   x86_64's routines for the SHA extensions and the proof of the finish's
-  padding; and `Rind/S2nSha256.lean`, s2n-bignum's SHA-256
-  spec, transliterated, and its proof that it is `Rind/HashSpec.lean`'s;
+  padding; and `Rind/Exec/S2nSha256.lean`, s2n-bignum's SHA-256
+  spec, with its equivalence proof in `Rind/S2nSha256.lean`;
   `Rind/HolSha1.lean`, the same of rind's HOL Light SHA-1 spec,
   `sha1_spec.ml`, which armv7's SHA-1 proofs state;
   `Rind/S2nChaCha20Poly1305.lean`, rind's HOL Light ChaCha20-Poly1305 spec,
@@ -6433,7 +6433,7 @@ Beyond Lean's kernel:
   and `edMul` and `edPow` in `Rind/Ed25519.lean` `edwards_add` and
   `group_pow` on `edwards25519_group`.
 - That `Rind/SymCrypt/Sha3.lean` is FIPS 202, as SymCrypt's authors state,
-  and that `Rind/Keccak.lean` transliterates s2n-bignum's `keccak_spec.ml`,
+  and that `Rind/Exec/Keccak.lean` transliterates s2n-bignum's `keccak_spec.ml`,
   in which the Keccak-f axioms state their results.
 - That `Rind/SymCrypt/MlKem.lean` is FIPS 203, as SymCrypt's authors state,
   and that `Rind/S2nMlKem.lean` transliterates the s2n-bignum ML-KEM specs it
@@ -6460,8 +6460,8 @@ Beyond Lean's kernel:
   s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
   `MixColumns` word.
 - That `Rind/Sha2.lean` restates cryptol-specs' SHA-512, its
-  `processBlock_Common` as FIPS 180-4's, `Rind/S2nSha256.lean` and
-  `Rind/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
+  `processBlock_Common` in `Rind/Exec/Fips512.lean` as FIPS 180-4's, `Rind/Exec/S2nSha256.lean` and
+  `Rind/Exec/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
   `Rind/HolSha1.lean` rind's HOL Light SHA-1 spec, `sha1_spec.ml`, and
   `Rind/S2nChaCha20Poly1305.lean` rind's HOL Light ChaCha20-Poly1305 spec.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 and
@@ -6879,6 +6879,12 @@ satisfy it on one P-256 dispatch target.
 
 ### The spec tests
 
+From `proofs/`, `lake -d spec build` checks every module under
+`Rind/Exec/` with only the Lean toolchain. The server build runs this check
+before fetching proof dependencies. Both workspaces compile the same source
+files. Keep equivalence proofs requiring Mathlib or Aeneas outside this
+directory. The rest of the server still needs the proof workspace.
+
 `admin/spec-tests` tests the transliterations above against what they
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
@@ -6995,7 +7001,7 @@ it:
 - s2n-bignum's SHA-512 `hashBlocks`, whose transliterated message schedule
   recurses without sharing, through `hashBlocksC`, which reads FIPS 180-4's
   schedule list, which `schedule_getElem` proves holds the same words, and
-  keeps s2n-bignum's rounds (`S2nSha512.lean`);
+  keeps s2n-bignum's rounds (`Rind/Exec/S2nSha512Test.lean`, proven in `Rind/SpecTest/S2nSha512.lean`);
 - SHA-256, SHA-384, and SHA-512 through compression on arrays of machine
   words. The spec server uses these twins for HMAC, HKDF, PBKDF2, and RSA
   signing and verification. The equalities hold for every message (`Sha2.lean`).
@@ -7018,7 +7024,7 @@ multiplication, since `edPow`'s transliteration of HOL Light's `group_pow`
 adds the point once per unit of the scalar.
 
 Run through a spec proven equal to them rather than themselves:
-`Rind/S2nSha256.lean`'s SHA-256 runs on short messages only, as HOL Light's
+`Rind/Exec/S2nSha256.lean`'s SHA-256 runs on short messages only, as HOL Light's
 message schedule, transliterated, recurses without sharing, while FIPS
 180-4's, which it is proven equal to, runs on every vector; `Rind/S2nMlKem.lean`'s specs, which its bridges prove are FIPS
 203's NTT, NTT⁻¹, and products, with no executable whole; `Rind/S2nGcm.lean`'s

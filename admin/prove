@@ -2239,6 +2239,10 @@ server_build() {
     hold lake
     (
         cd proofs
+        # Check the extracted kernels without any proof packages on the search path.
+        if [[ $target == spec-server ]]; then
+            lake -d spec build
+        fi
         lean_deps
         # Its import closure leaves out the proofs whose checks set
         # `lake_build`'s memory floor, so it can run more workers than a full proof build.

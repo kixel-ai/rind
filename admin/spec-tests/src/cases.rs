@@ -417,7 +417,7 @@ const SHA3: &[(&str, &str, &rind::digest::Algorithm)] = &[
 /// sharing, so a block costs some 25 ms, and `S2nSha256` proves it equal to
 /// FIPS 180-4's spec, which runs on every message: this runs it on two
 /// blocks, beside the random messages of that length it always runs on.
-/// SHA-512's runs through `Rind/SpecTest/S2nSha512.lean`'s twin, which
+/// SHA-512's runs through `Rind/Exec/S2nSha512Test.lean`'s twin, which
 /// shares its schedule, on every message.
 fn s2n_runs(op: &str, len: usize) -> bool {
     op != "sha256" || len < 120

@@ -66,9 +66,10 @@ LEAN_MODEL = re.compile(
     # The `ReuseCache` hand model, by exact name.
     r"|^proofs/Rind/ReuseCache\.lean$"
     r"|^proofs/Rind/(SymCrypt/|Portable/Keccak\.lean)"
+    r"|^proofs/Rind/Exec/(Fips512|Keccak|S2nSha256|S2nSha512)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
-    r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|HpkeSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Keccak|Sha2|AesInverse|Aes|AesModes"
-    r"|AesModesBytes|AesKw|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|S2nMlKem|S2nSha256|S2nSha512"
+    r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|HpkeSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
+    r"|AesModesBytes|AesKw|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|S2nMlKem"
     r"|HolSha1)\.lean$"
     r"|/(SignatureBuffer|RsaOaepApi|GcmKey|HkdfExpand|AesGcmModel)\.lean$"
     r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"

@@ -11,6 +11,7 @@ Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P3
 Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas S2nChaCha20Poly1305
 Rind S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
+Rind.Exec Fips512 Keccak S2nSha256 S2nSha512
 Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
 Rind.Aarch64 ChaCha20 ChaCha20Neon ChaCha20Poly1305Api ChaCha20Poly1305Core ChaChaQuic ChaChaSealer
