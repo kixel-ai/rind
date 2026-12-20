@@ -35,11 +35,17 @@ VMOVDQA64 register copies and unmasked VMOVDQU64 loads and stores on
 stores, [Evex](../../Rind/X86_64/Kraken/Evex.lean) joins VG's four lanes
 in register order, with lane 0 in the low bits.
 
-The corpus check covers 795,767 program instructions through 17,182 distinct
-encodings and leaves 172,851 instructions unproved. Including the operand
-matrix and RIP-relative forms, it checks 78,409 rows against objdump and
+Aligned legacy `MOVDQA` and VEX.128/VEX.256 `VMOVDQA` memory loads and stores
+also have witnesses. VG rejects an unaligned access by returning no state,
+while Kraken reports the corresponding alignment fault, so the aligned proof
+keeps that distinction explicit.
+
+The corpus check covers 798,131 program instructions through 18,010 distinct
+encodings and leaves 170,596 instructions unproved. Including the operand
+matrix and RIP-relative forms, it checks 80,485 rows against objdump and
 Kraken's AT&T parser. The matrix includes VMOVDQU64 loads and stores for
-every register at both widths.
+every register at both widths, plus the six aligned MOVDQA/VMOVDQA memory forms
+across base, displacement and indexed addressing.
 
 [Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked
 disp32 to reach the symbol from the end of the instruction. Table offsets

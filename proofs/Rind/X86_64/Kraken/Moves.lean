@@ -390,25 +390,4 @@ theorem AlignedExtension.access {m : MemOp} {w : Width} {i j}
           decide
         · contradiction
       · simp [Rind.X86_64.exec, a, aligned] at e
-  all_goals
-    rename_i r hr
-    first | have b := h.regions _ _ hr | have b := h.regions.write hr
-    refine ⟨s.vg.ea m, rfl, ?_⟩
-    simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp,
-      MachineData.loadAvx, MachineData.storeAvx, MachineData.setAvx, MachineData.setAvxLegacy,
-      Bool.false_and, Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p,
-      AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b, readBits,
-      h.readX, h.readV]
-    first
-    | apply transfer (.inr rfl) b.bound
-      refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
-        h.regions.mono (Extends.store _ _ _ _)⟩
-      apply h.bytes.store
-      decide
-    | apply transfer (.inl rfl) b.bound
-      refine ⟨rfl, rfl, fun _ => id, ?_⟩
-  all_goals first
-    | exact ⟨h.toRelated.writeX _ _, h.bytes, h.regions⟩
-    | exact h.setAlignedV _ _
-
 end Rind.X86_64.Ground
