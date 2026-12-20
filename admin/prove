@@ -922,7 +922,7 @@ result_inputs() {
             helpers+=(bytes fork_unchanged object_routine routine_layout relocation_data hol_axioms hol_axioms_print hol_light_compile)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl
                 ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
-                proofs/hol-light/{objects.txt,aarch64,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
+                proofs/hol-light/{objects.txt,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
                 proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage}
                 proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
             [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
@@ -1218,6 +1218,10 @@ def inline(source, dest):
 
 
 if mode == "plan":
+    if not names:
+        units.mkdir()
+        (dir / f"{arch}-units.txt").write_text("")
+        sys.exit(0)
     inlined = dir / f"{arch}-inlined"
     inlined.mkdir()
     # The path `needs` finds each at, on the load path's first directory.

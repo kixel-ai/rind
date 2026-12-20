@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.aarch64.rsa
 The signature API's RSA verification and public key loading, which
 `admin/prove` writes from x86_64's proofs: `posint` over aws-lc's
 `bn_mul_mont`, whose Montgomery products `mont_products` proves at every
-width from rind's HOL Light theorem, with `R² mod n` from
+width from the Lean dispatch proof, with `R² mod n` from
 pyca/verified-garbage's `vg_rsa_public_precompute`, which every aarch64 CPU
 runs, by `Rind.Aarch64.VgRsa`'s generated bridge.
 -/

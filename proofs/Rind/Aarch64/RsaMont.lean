@@ -23,7 +23,8 @@ the others, the code, and the stack frame of `16k + 128` bytes below the stack
 pointer, which the routine owns; the ABI keeps the stack pointer 16-byte
 aligned; and `n0` is read through a reference to the one word `mul_mont`
 passes. At a multiple of four the routine adds 32 to `x` and `m`, and the
-theorem needs the sums not to wrap. The ABI binding assumes that user-space addresses on Linux and macOS leave room for both additions.
+theorem needs the sums not to wrap. The ABI binding assumes that user-space
+addresses on Linux and macOS leave room for both additions.
 `k < 2^58` holds for each width RSA takes, which `MontArgs` bounds below
 `2^32`. The generator checks the wrapper's pointers and width.
 -/
@@ -51,8 +52,7 @@ theorem mul_mont_spec (z x y m : Slice U64) (n0 : U64)
   have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
     Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
   refine WP.spec_mono (mul_mont_spec_generated z x y m n0 (hx.trans hm.symm)
-    (hy.trans hm.symm) hm.symm (by change 2 ≤ m.length; omega)
-    (by change m.length < 2 ^ 58; omega) hn0) ?_
+    (hy.trans hm.symm) hm.symm (by omega) (by omega) hn0) ?_
   intro r h
   refine ⟨h.1, fun hs i hi => ?_⟩
   rw [hm] at h
