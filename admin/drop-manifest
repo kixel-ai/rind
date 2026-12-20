@@ -77,8 +77,15 @@ def claimed(source):
 
 def boxed(source):
     """The key type of each `rind::KeyPair` variant held in a `Boxed`."""
-    found = set(re.findall(r"^\s*\w+\(Boxed<(\w+::KeyPair)>\),", source, re.M))
-    for module, set_ in re.findall(r'^\s*"[\w-]+"\s+\w+\((\w+)::<(\w+)>\)\s+boxed\s*=', source, re.M):
+    # Rust permits whitespace between tokens, including inside a macro
+    # invocation. Don't lose an obligation when an argument wraps.
+    source = uncommented(source)
+    modules = re.findall(r"^\s*\w+\s*\(\s*Boxed\s*<\s*(\w+)\s*::\s*KeyPair\s*>\s*\)\s*,",
+                        source, re.M)
+    found = {f"{module}::KeyPair" for module in modules}
+    variant = (r'^\s*"[\w-]+"\s*\w+\s*\(\s*(\w+)\s*::\s*'
+               r'<\s*(\w+)\s*>\s*\)\s*boxed\s*=')
+    for module, set_ in re.findall(variant, source, re.M):
         found.add(f"{module}::KeyPair<{module}::{set_}>")
     if not found:
         fail("no boxed variant in rind/src/high/signature/any.rs")
@@ -87,13 +94,14 @@ def boxed(source):
 
 def tests(source):
     """Each test's modules (from its `use rind::...`), check sets and expanded sets."""
+    source = uncommented(source)
     out = []
     for body in re.split(r"^#\[test\]\s*$", source, flags=re.M)[1:]:
         body = body.split("\n}\n", 1)[0]
-        modules = set(re.findall(r"\buse rind::(\w+)", body))
-        checks = set(re.findall(r"\bcheck::<(\w+)>\(\)", body))
+        modules = set(re.findall(r"\buse\s+rind\s*::\s*(\w+)", body))
+        checks = set(re.findall(r"\bcheck\s*::\s*<\s*(\w+)\s*>\s*\(\s*\)", body))
         expanded = set()
-        for group in re.findall(r"^\s*expanded!\(([^)]*)\);", body, re.M):
+        for group in re.findall(r"^\s*expanded\s*!\s*\(([^)]*)\)\s*;", body, re.M):
             expanded |= {s.strip() for s in group.split(",") if s.strip()}
         out.append((modules, checks, expanded))
     return out

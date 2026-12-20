@@ -1177,6 +1177,15 @@ def check_manifest():
                "ExtraKey has no glue! line")
         reject(listing, source + "\nwipes!(crate::ExtraKey);\n", "must invoke wipes! exactly once")
         reject(listing.with_name("other.rs"), "use zeroize::ZeroizeOnDrop;\n", "names ZeroizeOnDrop outside")
+        variants = root / "rind/src/high/signature/any.rs"
+        reject(variants, variants.read_text().replace("Rsa(Boxed<rsa::KeyPair>),",
+                                                     "Rsa( Boxed<extra::KeyPair> ),"),
+               "Boxed<extra::KeyPair> has no glue! line")
+        reject(variants, variants.read_text().replace("ml_dsa::<MlDsa44>", "ml_dsa::< ExtraSet >"),
+               "Boxed<ml_dsa::KeyPair<ml_dsa::ExtraSet>> has no glue! line")
+        zeroing = root / "rind-tests/tests/zeroing.rs"
+        reject(zeroing, zeroing.read_text().replace("check::<MlDsa44>();", "check::< ExtraSet >();"),
+               "ml_dsa::KeyPair<ExtraSet> has no glue! line")
         lines = manifest.read_text().splitlines(keepends=True)
         reject(manifest, "".join(line for line in lines if not line.startswith("glue!(drop_boxed_rsa_key_pair,")),
                "Boxed<rsa::KeyPair> has no glue! line")
