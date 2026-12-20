@@ -11,6 +11,9 @@ open VG
 
 def project {M : ISA} (c : Contract M) : Inputs M := ⟨c.pre, c.pub⟩
 
+theorem checkEk_eq {M : ISA} (A : Abi M) :
+    checkEkContract A = project (VG.Spec.MlKem.checkEkContract A) := rfl
+
 theorem keyGen_eq {M : ISA} (A : Abi M) (stack : Nat) :
     keyGenContract A stack = project (VG.Spec.MlKem.keyGenContract A stack) := by
   rw [← show VG.Spec.Sha3.sha3_512 = spec.sha3_512 from funext spec.vgMlKem.vg_sha3_512]

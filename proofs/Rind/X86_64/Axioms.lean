@@ -9746,12 +9746,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_aes_gcm_prepare_vpclmul_avx512_ct
 
-/-- info: rind.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct.witness witnesses rind.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct; outside facts: [] -/
+/-- info: rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness witnesses rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct using vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct.witness
-/-- info: 'rind.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#check_witness vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct using vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness
+/-- info: 'rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct
+#print axioms vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct
 
 /-- info: rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct.witness witnesses rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct; outside facts: [] -/
 #guard_msgs in
@@ -9893,19 +9893,19 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_ec_p384_public_key_ct
 
-/-- info: rind.x86_64.vg_ec_p384_public_key_adx_ct.witness witnesses rind.x86_64.vg_ec_p384_public_key_adx_ct; outside facts: [] -/
+/-- info: rind.x86_64.vg_ec_p384_public_key_avx2_ct.witness witnesses rind.x86_64.vg_ec_p384_public_key_avx2_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness vg_ec_p384_public_key_adx_ct using vg_ec_p384_public_key_adx_ct.witness
-/-- info: 'rind.x86_64.vg_ec_p384_public_key_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#check_witness vg_ec_p384_public_key_avx2_ct using vg_ec_p384_public_key_avx2_ct.witness
+/-- info: 'rind.x86_64.vg_ec_p384_public_key_avx2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms vg_ec_p384_public_key_adx_ct
+#print axioms vg_ec_p384_public_key_avx2_ct
 
-/-- info: rind.x86_64.vg_ecdsa_p384_verify_adx_ct.witness witnesses rind.x86_64.vg_ecdsa_p384_verify_adx_ct; outside facts: [] -/
+/-- info: rind.x86_64.vg_ecdsa_p384_verify_avx2_ct.witness witnesses rind.x86_64.vg_ecdsa_p384_verify_avx2_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness vg_ecdsa_p384_verify_adx_ct using vg_ecdsa_p384_verify_adx_ct.witness
-/-- info: 'rind.x86_64.vg_ecdsa_p384_verify_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#check_witness vg_ecdsa_p384_verify_avx2_ct using vg_ecdsa_p384_verify_avx2_ct.witness
+/-- info: 'rind.x86_64.vg_ecdsa_p384_verify_avx2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms vg_ecdsa_p384_verify_adx_ct
+#print axioms vg_ecdsa_p384_verify_avx2_ct
 
 /-- info: rind.x86_64.vg_rsa_public_precompute_adx_ct.witness witnesses rind.x86_64.vg_rsa_public_precompute_adx_ct; outside facts: [] -/
 #guard_msgs in

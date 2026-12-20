@@ -24,9 +24,9 @@ open VG
 
 theorem vg_ec_p384_public_key_ct :
     ConstantTime X86_64.isa (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 8).pre
+        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pre
       (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 8).pub
+        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pub
       Impl.EcKey.X86_64.Fn.publicKeyP384 :=
   rind.vg.x86_64.vg_ec_p384_public_key.ct
 
@@ -34,28 +34,28 @@ theorem vg_ec_p384_public_key_ct.witness : hypotheses_of% vg_ec_p384_public_key_
   rind.vg.paired rind.vg.x86_64.vg_ec_p384_public_key.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
-theorem vg_ec_p384_public_key_adx_ct :
+theorem vg_ec_p384_public_key_avx2_ct :
     ConstantTime X86_64.isa (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 8).pre
+        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pre
       (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 8).pub
-      Impl.EcKey.X86_64.Fn.publicKeyP384Adx :=
-  rind.vg.x86_64.vg_ec_p384_public_key_adx.ct
+        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pub
+      Impl.EcKey.X86_64.Fn.publicKeyP384Avx2 :=
+  rind.vg.x86_64.vg_ec_p384_public_key_avx2.ct
 
-theorem vg_ec_p384_public_key_adx_ct.witness : hypotheses_of% vg_ec_p384_public_key_adx_ct :=
-  rind.vg.paired rind.vg.x86_64.vg_ec_p384_public_key_adx.artifact
+theorem vg_ec_p384_public_key_avx2_ct.witness : hypotheses_of% vg_ec_p384_public_key_avx2_ct :=
+  rind.vg.paired rind.vg.x86_64.vg_ec_p384_public_key_avx2.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
-theorem vg_ecdsa_p384_verify_adx_ct :
+theorem vg_ecdsa_p384_verify_avx2_ct :
     ConstantTime X86_64.isa (Spec.Ecdsa.P384.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P384.X86_64.p384v.combConsts) 104).pre
+        (X86_64.abi.withConsts Impl.P384.X86_64.p384v.combConsts) 120).pre
       (Spec.Ecdsa.P384.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P384.X86_64.p384v.combConsts) 104).pub
-      (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash 48 false Impl.Ecdsa.Verify.X86_64.jointVerifyP384Adx 104) :=
-  rind.vg.x86_64.vg_ecdsa_p384_verify_adx.ct
+        (X86_64.abi.withConsts Impl.P384.X86_64.p384v.combConsts) 120).pub
+      (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashAvx 48 false Impl.Ecdsa.Verify.X86_64.jointVerifyP384Avx2 120) :=
+  rind.vg.x86_64.vg_ecdsa_p384_verify_avx2.ct
 
-theorem vg_ecdsa_p384_verify_adx_ct.witness : hypotheses_of% vg_ecdsa_p384_verify_adx_ct :=
-  rind.vg.paired rind.vg.x86_64.vg_ecdsa_p384_verify_adx.artifact
+theorem vg_ecdsa_p384_verify_avx2_ct.witness : hypotheses_of% vg_ecdsa_p384_verify_avx2_ct :=
+  rind.vg.paired rind.vg.x86_64.vg_ecdsa_p384_verify_avx2.artifact
     (fun _ => ⟨⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 end rind.x86_64

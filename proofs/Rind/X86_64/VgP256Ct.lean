@@ -54,9 +54,9 @@ theorem vg_ecdh_p256_adx_ct.witness : hypotheses_of% vg_ecdh_p256_adx_ct :=
 
 theorem vg_ec_p256_public_key_adx_ct :
     ConstantTime X86_64.isa (Spec.EcKey.P256.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 8).pre
+        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 16).pre
       (Spec.EcKey.P256.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 8).pub
+        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 16).pub
       Impl.EcKey.X86_64.Fn.publicKeyP256Adx :=
   rind.vg.x86_64.vg_ec_p256_public_key_adx.ct
 
@@ -66,10 +66,10 @@ theorem vg_ec_p256_public_key_adx_ct.witness : hypotheses_of% vg_ec_p256_public_
 
 theorem vg_ecdsa_p256_verify_adx_ct :
     ConstantTime X86_64.isa (Spec.Ecdsa.P256.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 96).pre
+        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 112).pre
       (Spec.Ecdsa.P256.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 96).pub
-      (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash 32 false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Adx) :=
+        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 112).pub
+      (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash 32 false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Adx 112) :=
   rind.vg.x86_64.vg_ecdsa_p256_verify_adx.ct
 
 theorem vg_ecdsa_p256_verify_adx_ct.witness : hypotheses_of% vg_ecdsa_p256_verify_adx_ct :=
@@ -78,10 +78,10 @@ theorem vg_ecdsa_p256_verify_adx_ct.witness : hypotheses_of% vg_ecdsa_p256_verif
 
 theorem vg_ecdsa_p256_verify_ifma_ct :
     ConstantTime X86_64.isa (Spec.Ecdsa.P256.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 96).pre
+        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 112).pre
       (Spec.Ecdsa.P256.inst.verifyHashContract
-        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 96).pub
-      (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex 32 false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma) :=
+        (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 112).pub
+      (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex 32 false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma 112) :=
   rind.vg.x86_64.vg_ecdsa_p256_verify_ifma.ct
 
 theorem vg_ecdsa_p256_verify_ifma_ct.witness : hypotheses_of% vg_ecdsa_p256_verify_ifma_ct :=

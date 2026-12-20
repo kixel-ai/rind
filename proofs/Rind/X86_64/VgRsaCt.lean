@@ -4,7 +4,8 @@ public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Rsa.Contract
 public import VerifiedGarbage.Proof.Bignum.X86_64.CrtContract
 public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineSig
-public import VerifiedGarbage.Proof.Rsa.X86_64.PubChecked
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+public import VerifiedGarbage.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma
 public import VerifiedGarbage.TCB.X86_64.Target
 import all Rind.VgAudit.Artifacts.Rsa.X86_64
 import all Rind.VgAudit.Proof.Variants.RsaPrivateCrt.X86_64.Ifma
@@ -49,22 +50,27 @@ def rsaPublicState : State where
   wr := [⟨0x1000, 64⟩, ⟨0x8000, 896⟩]
 
 theorem vg_rsa_public_precomputed_checked_ifma_ct :
-    ConstantTime X86_64.isa Proof.Rsa.X86_64.pdChkContract.pre Proof.Rsa.X86_64.pdChkContract.pub
-      (Impl.Rsa.X86_64.PubIfma.checked Impl.Bignum.X86_64.AdxTiledSquare.dispatch) :=
+    ConstantTime X86_64.isa Proof.Bignum.X86_64.pdContract.clear.pre Proof.Bignum.X86_64.pdContract.pub
+      Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma.code :=
   rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma.ct
 
 theorem vg_rsa_public_precomputed_checked_ifma_ct.witness :
     hypotheses_of% vg_rsa_public_precomputed_checked_ifma_ct :=
   rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma.paired
     (fun _ => by simp [rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma,
-      Proof.Rsa.X86_64.pdChkContract, Proof.Bignum.X86_64.pdContract])
+      Contract.clear, Proof.Bignum.X86_64.pdContract])
     ⟨rsaPublicState, by
-      show Proof.Bignum.X86_64.pdContract.pre rsaPublicState
-      unfold Proof.Bignum.X86_64.pdContract
-      repeat' apply And.intro
-      all_goals first
-        | exact Region.disjoint_of_sep (by decide +kernel)
-        | decide +kernel⟩
+      show Proof.Bignum.X86_64.pdContract.clear.pre rsaPublicState
+      refine ⟨?_, ?_⟩
+      · unfold Proof.Bignum.X86_64.pdContract
+        repeat' apply And.intro
+        all_goals first
+          | exact Region.disjoint_of_sep (by decide +kernel)
+          | decide +kernel
+      · intro r hr
+        exact Region.disjoint_of_sep ((by decide +kernel :
+          ∀ r ∈ rsaPublicState.rd ++ rsaPublicState.wr,
+            Region.sep r (hole (rsaPublicState.gpr .rsp)) = true) r hr)⟩
 
 /-- The factors `2^504 - 1` and 255 of a 512-bit modulus. -/
 def rsaCrtModulus : Nat := (2 ^ 504 - 1) * 255
@@ -100,7 +106,7 @@ def rsaCrtState : State where
     ⟨0x4400, 63⟩, ⟨0x5000, 208⟩, ⟨0x6008, 112⟩]
   wr := [⟨0x1000, 64⟩, ⟨0x8000, 8448⟩]
 
-theorem rsaCrtState_pre : Proof.Bignum.X86_64.crtContractP.clear.pre rsaCrtState := by
+theorem rsaCrtState_pre : (Proof.Bignum.X86_64.crtContractP.clearN 2).pre rsaCrtState := by
   refine ⟨?_, ?_⟩
   · unfold Proof.Bignum.X86_64.crtContractP
     repeat' apply And.intro
@@ -110,14 +116,14 @@ theorem rsaCrtState_pre : Proof.Bignum.X86_64.crtContractP.clear.pre rsaCrtState
   · intro r hr
     exact Region.disjoint_of_sep ((by decide +kernel :
       ∀ r ∈ rsaCrtState.rd ++ rsaCrtState.wr,
-        Region.sep r (hole (rsaCrtState.gpr .rsp)) = true) r hr)
+        Region.sep r (holeN (rsaCrtState.gpr .rsp) 2) = true) r hr)
 
-theorem rsaCrt_pub (s : State) : Proof.Bignum.X86_64.crtContractP.clear.pub s s := by
-  simp [Contract.clear, Proof.Bignum.X86_64.crtContractP, Proof.Bignum.X86_64.crtContract]
+theorem rsaCrt_pub (s : State) : (Proof.Bignum.X86_64.crtContractP.clearN 2).pub s s := by
+  simp [Contract.clearN, Proof.Bignum.X86_64.crtContractP, Proof.Bignum.X86_64.crtContract]
 
 theorem vg_rsa_private_crt_precomputed_ifma_ct :
-    ConstantTime X86_64.isa Proof.Bignum.X86_64.crtContractP.clear.pre
-      Proof.Bignum.X86_64.crtContractP.clear.pub
+    ConstantTime X86_64.isa (Proof.Bignum.X86_64.crtContractP.clearN 2).pre
+      (Proof.Bignum.X86_64.crtContractP.clearN 2).pub
       (Cosim.ProgsX86_64.crt Impl.Rsa.X86_64.CrtIfma.lay2048) :=
   rind.vg.x86_64.vg_rsa_private_crt_precomputed_ifma.ct
 
@@ -126,8 +132,8 @@ theorem vg_rsa_private_crt_precomputed_ifma_ct.witness :
   rind.vg.x86_64.vg_rsa_private_crt_precomputed_ifma.paired rsaCrt_pub ⟨rsaCrtState, rsaCrtState_pre⟩
 
 theorem vg_rsa_private_crt_precomputed_ifma512_ct :
-    ConstantTime X86_64.isa Proof.Bignum.X86_64.crtContractP.clear.pre
-      Proof.Bignum.X86_64.crtContractP.clear.pub
+    ConstantTime X86_64.isa (Proof.Bignum.X86_64.crtContractP.clearN 2).pre
+      (Proof.Bignum.X86_64.crtContractP.clearN 2).pub
       (Cosim.ProgsX86_64.crt Impl.Rsa.X86_64.CrtIfma.lay2048z) :=
   rind.vg.x86_64.vg_rsa_private_crt_precomputed_ifma512.ct
 

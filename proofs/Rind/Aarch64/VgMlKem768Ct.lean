@@ -3,6 +3,7 @@ public import Rind.HypothesisWitness
 public import Cosim.ProgsAArch64
 public import Rind.VgLeakage
 public import VerifiedGarbage.Proof.MlKem.AArch64.Optimized.Consts
+public import VerifiedGarbage.Spec.MlKem.Contract
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.TCB.Registration
 import all Rind.VgAudit.Artifacts.MlKem.AArch64

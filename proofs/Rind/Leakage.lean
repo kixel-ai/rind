@@ -40,6 +40,9 @@ def exchangeContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
     ("peer", .array false .u8 65), ("scratch", .array true .u64 1024)], ret := some .u32 }
     (leak := some fun _ _ peer _ m => (bytes m peer 65).map (·.toNat))
 
+def checkEkContract {M : ISA} (A : Abi M) : Inputs M :=
+  inputs A 0 { params := [("ek", .array false .u8 1184)], ret := some .u32 } (writeArgs := false)
+
 /-- FIPS 203 Algorithm 13 releases the first half of G(d ‖ k) as ρ. -/
 def keyGenContract {M : ISA} (A : Abi M) (stack : Nat)
     (hash := spec.sha3_512) : Inputs M :=

@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
-public import VerifiedGarbage.Spec.Gcm.Prepared
+public import VerifiedGarbage.Spec.Gcm.Contiguous
 public import VerifiedGarbage.TCB.X86_64.Target
 import all Rind.VgAudit.Artifacts.AesGcm.X86_64
 import all VerifiedGarbage.Artifacts.AesGcm.X86_64
@@ -29,14 +29,14 @@ theorem vg_aes_gcm_prepare_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm
   rind.vg.paired rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512.artifact
     (fun _ => ⟨⟨rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
-theorem vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct :
-    ConstantTime X86_64.isa (Spec.Gcm.sealPreparedContract X86_64.abi 2624).pre
-      (Spec.Gcm.sealPreparedContract X86_64.abi 2624).pub
+theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct :
+    ConstantTime X86_64.isa (Spec.Gcm.sealContiguousPreparedContract X86_64.abi 2640).pre
+      (Spec.Gcm.sealContiguousPreparedContract X86_64.abi 2640).pub
       Cosim.ProgsX86_64.GcmCalls.sealPrepared :=
-  rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512.ct
+  rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.ct
 
-theorem vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct :=
-  rind.vg.paired rind.vg.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512.artifact
+theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct :=
+  rind.vg.paired rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct :

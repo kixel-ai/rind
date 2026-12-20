@@ -52,11 +52,13 @@ theorem vg_chacha20_poly1305_seal_neon_ct.witness : hypotheses_of% vg_chacha20_p
 theorem vg_chacha20_poly1305_open_neon_ct :
     ConstantTime AArch64.isa (openZeroContract AArch64.abi 1312).pre
       (openZeroContract AArch64.abi 1312).pub
-      (Impl.ChaCha20Poly1305.AArch64.Fn.openZero .neon true) :=
-  rind.vg.aarch64.vg_chacha20_poly1305_open_neon.ct
+      (Impl.ChaCha20Poly1305.AArch64.Fn.openZero .neon true) := by
+  rw [openZero_eq]
+  exact rind.vg.aarch64.vg_chacha20_poly1305_open_neon.ct
 
-theorem vg_chacha20_poly1305_open_neon_ct.witness : hypotheses_of% vg_chacha20_poly1305_open_neon_ct :=
-  rind.vg.paired rind.vg.aarch64.vg_chacha20_poly1305_open_neon.artifact
+theorem vg_chacha20_poly1305_open_neon_ct.witness : hypotheses_of% vg_chacha20_poly1305_open_neon_ct := by
+  rw [openZero_eq]
+  exact rind.vg.paired rind.vg.aarch64.vg_chacha20_poly1305_open_neon.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 end rind.aarch64

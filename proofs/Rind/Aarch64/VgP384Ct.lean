@@ -36,9 +36,9 @@ theorem vg_ec_p384_public_key_ct.witness : hypotheses_of% vg_ec_p384_public_key_
 
 theorem vg_ecdsa_p384_verify_ct :
     ConstantTime AArch64.isa (Spec.Ecdsa.P384.inst.verifyHashContract
-        (AArch64.abi.withConsts Impl.Ecdsa.Verify.AArch64.P384Joint.p384v.combConsts) 80).pre
+        (AArch64.abi.withConsts Impl.Ecdsa.Verify.AArch64.P384Joint.consts) 80).pre
       (Spec.Ecdsa.P384.inst.verifyHashContract
-        (AArch64.abi.withConsts Impl.Ecdsa.Verify.AArch64.P384Joint.p384v.combConsts) 80).pub
+        (AArch64.abi.withConsts Impl.Ecdsa.Verify.AArch64.P384Joint.consts) 80).pub
       Impl.Ecdsa.Verify.AArch64.Fn.verifyHashP384 :=
   rind.vg.aarch64.vg_ecdsa_p384_verify.ct
 

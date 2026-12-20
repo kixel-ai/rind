@@ -199,14 +199,15 @@ CONTRACTS = {
         # `Rind.X86_64.VgAesCtrCt`.
         "vg_aes_ctr_vaes": ([PTR, LEN, PTR, 4, LEN, PTR], [(2, 16), (3, "vg4 * 16")], [(2, 12, 4)]),
         # (ctx), and (ctx, rounds, nonce, nonce_len, aad, aad_len, data, len,
-        # tag), open with tag_len after it, leaking the rounds, the lengths,
+        # tag), seal with separate src and dst, open with tag_len after tag,
+        # leaking the rounds, the lengths,
         # the context's count of powers, its word at 1024, and open whether it
         # returns 1. `prepare` sets the count to 48 whatever the key, so its
         # stub leaves it public: `Rind.X86_64.VgAesGcmCt`.
         "vg_aes_gcm_prepare_vpclmul_avx512": ([PTR], [(0, 1024)], []),
-        "vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512": (
-            [PTR, LEN, 3, LEN, 5, LEN, 7, LEN, PTR],
-            [(6, LEN), (8, 16)],
+        "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512": (
+            [PTR, LEN, 3, LEN, 5, LEN, 8, 8, LEN, PTR],
+            [(7, LEN), (9, 16)],
             [(0, 1024, 8)],
         ),
         "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512": (
