@@ -4767,6 +4767,8 @@ On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
 directions. A common cursor advances through the FIPS 197 words even
 when decryption stores them backward. `VpaesSetKey.lean` proves both
 entry points write the schedule and middle-round count and return zero.
+`VpaesFfi.lean` proves that the Rust `key_bits` translated by Aeneas
+passes the correct bit count to both routines through the quoted wrappers.
 `VpaesBlock.lean`, `VpaesCtr.lean` and `VpaesCbc.lean` prove both block
 ciphers, wrapping CTR32 with its paired loop, and CBC in both directions.
 `VpaesCt.lean` checks the assembly's branch and address traces with

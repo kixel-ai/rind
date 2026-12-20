@@ -31,10 +31,18 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 
 - Retired `Argon2/ScalarModel.lean`. Aeneas translates the scalar compression and accumulation, including the word XORs and permutation. Lean proves both output modes against RFC 9106. Only the destination dispatch in `Argon2/Block.lean` and the single-word store to `MaybeUninit` in `Argon2/FunsExternal.lean` remain quote-checked for the scalar kernel.
 
-### Progress in this slice
+### Progress in [the fourth slice](https://github.com/kixel-ai/rind/pull/2294)
 
-- Incremental GCM's saved-block XOR and bounded CTR/GHASH chunk operations now live in tiny always-inlined Rust helpers, isolating two translation blockers. The `GcmStreamModel` hand model still needs a follow-up extraction for `ZeroableBorrow`, slice chunking, and finalization. Focused sealer tests, quote checks, the scoped Lean build, ledger checks, and the final CI run pass.
-- Remaining hand-model slices are `GcmStreamModel`, SLH-DSA SHAKE/glue, VPAES, NEON, and MCU Poly1305. The excluded ChaCha sealer and IRAM SHA-256 models remain tracked by their open PRs.
+- Incremental GCM's saved-block XOR and bounded CTR/GHASH chunk operations now live in always-inlined Rust helpers.
+
+### Progress in [the fifth slice](https://github.com/kixel-ai/rind/pull/2308)
+
+- Aeneas translates x86_64 VPAES `key_bits`. Both key setup proofs use the generated function for all three AES key sizes. The remaining wrappers stay quote-checked and classified as unaudited.
+
+### Remains
+
+- Incremental GCM still hits Aeneas `InterpJoin` at the conditional GHASH after `xor_saved_block` in `GcmSealer::update`. Translate that branch, the live key borrow, chunk iteration and finalization before retiring `GcmStreamModel`.
+- Thin VPAES key setup and CBC around the raw assembly calls, SLH-DSA SHAKE/glue, NEON and MCU Poly1305. ChaCha sealing and IRAM SHA-256 have separate open PRs. The marker patch and remaining differential coverage are tracked above.
 
 ## Related
 
