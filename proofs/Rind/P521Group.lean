@@ -133,10 +133,87 @@ theorem b521_ne_two : (b521 + 2) % p521 ≠ 0 ∧ (b521 + (p521 - 2)) % p521 ≠
 theorem p521OnCurve_G : p521OnCurve p521G := by
   simp only [p521OnCurve, nist.OnCurve, p521G, p521, b521]; decide
 
+-- Split the 520 bits after the leading one into eight equal checks. Each boundary is a kernel-checked equality,
+-- so the reductions for earlier inversions can be released.
+open nist in
+private def segment (G : ℕ × ℕ) (start : nist.Point) : ℕ → ℕ → nist.Point
+  | 0, _ => start
+  | steps + 1, k =>
+    if k = 1 then some G
+    else match segment G start steps (k / 2) with
+      | none => none
+      | some Q =>
+        let D := addEuclid p521 Q Q
+        if addOk p521 Q Q D then
+          if k % 2 = 0 then some D
+          else
+            let S := addEuclid p521 D G
+            if addOk p521 D G S then some S else none
+        else none
+
+private theorem segment_eq (G : ℕ × ℕ) (fuel steps k : ℕ) (start : nist.Point)
+    {prior : ℕ} (h : nist.mulCheck p521 G fuel prior = start) (hk : k / 2 ^ steps = prior) :
+    nist.mulCheck p521 G (fuel + steps) k = segment G start steps k := by
+  subst prior
+  induction steps generalizing k with
+  | zero => simpa [segment] using h
+  | succ steps ih =>
+    rw [Nat.add_succ, nist.mulCheck, segment, ih (k / 2) (by rwa [Nat.div_div_eq_div_mul, ← pow_succ'])]
+    rfl
+
+private abbrev generator := p521G.get (by decide)
+
+private theorem check1 :
+    nist.mulCheck p521 generator 66 ((n521 - 1) / 2 ^ 455) =
+    some (0x162af8f86c2e4cf34466d323117bc52eed02e87dc2da882b2bd464115a0a09d4e0df1275ff3a8f15c937d68cef40950b984a5e5ad718c25f8035c460d8a0ef5fdeb,
+      0x9565b932f8dbd384b2e2937601b6b4cd1cb015bc1a6c326ffefdcbb71043a0e1438504cfc3dbb12e3169a391d1e67071ff08815568af9292492c6818f4cd404f18) := by
+  decide +kernel
+
+private theorem check2 :
+    nist.mulCheck p521 generator 131 ((n521 - 1) / 2 ^ 390) =
+    some (0x153aeb3561f8398cf486164b8f83b470b2f9f98a6657b9263f02c572ad0e827cb9f600a50810d29a1d20750ea643702f39a0e32cded6d3f4e6366e83b8f9ba887a8,
+      0xe79698f46d314da123d14b2003802e860359dd4dcb8b1847003127fd63cde578ae66ee3332c6e094efec9fcd3b9d387929da8268e204aca3fa072c5cf9de0784a6) := by
+  exact (segment_eq generator 66 65 ((n521 - 1) / 2 ^ 390) _ check1 (by decide +kernel)).trans (by decide +kernel)
+
+private theorem check3 :
+    nist.mulCheck p521 generator 196 ((n521 - 1) / 2 ^ 325) =
+    some (0x146cd7f8b17f45a74f250bbace2c598dcd69df269a6ae07973a5df7e3ef9e8d5371798b2806b71c0beb5908f5510fcacabbd7ee99f8c931fbb76ffda213bd6eaf01,
+      0x198f096a6f735f3255048bf65db4269fb415b8f46aa54b605319109b3ea9f8ce46495bfe2d6c6a6edeab21f3d5354d9a28c3b852860d4a203ec5539eab08222b3e8) := by
+  exact (segment_eq generator 131 65 ((n521 - 1) / 2 ^ 325) _ check2 (by decide +kernel)).trans (by decide +kernel)
+
+private theorem check4 :
+    nist.mulCheck p521 generator 261 ((n521 - 1) / 2 ^ 260) =
+    some (0x34e5d3cda18de1eb0f90927eab98887aee9e89ad295803e4729bcadf71ca232f6649598fb241581eb2886037162c0dec5dce1cb4406d84604cff7f7baa78c6a53e,
+      0x14d1afe4b31659901c0a840d06fd3110b61ed8466ba6677e62f8498b848833d47048b733e018f0bfd22549636ae5a7aa6871e9e4836054826bbb9612430019a62f2) := by
+  exact (segment_eq generator 196 65 ((n521 - 1) / 2 ^ 260) _ check3 (by decide +kernel)).trans (by decide +kernel)
+
+private theorem check5 :
+    nist.mulCheck p521 generator 326 ((n521 - 1) / 2 ^ 195) =
+    some (0x9c0b7c04d063167dcfc744013d77038c168ef930a82c621f747f8c9249bc60de59e5ef975b761e6eda5a3fccdf2d21ac497497b6e7c2018a085e9da1e490120245,
+      0x1c6335b9f68ca70ce4ba1415081337ef4a1ab606343d92310f2108968924e4fa4d253e527a454d94656547122ad09254e091669ac3dcbbddec78e40b25173ccb836) := by
+  exact (segment_eq generator 261 65 ((n521 - 1) / 2 ^ 195) _ check4 (by decide +kernel)).trans (by decide +kernel)
+
+private theorem check6 :
+    nist.mulCheck p521 generator 391 ((n521 - 1) / 2 ^ 130) =
+    some (0x162fc43ba5c45c3d29a9de38e2c3a0c1b054dbe3b38e4eb4e948897733b78260569a86f20281a38a6aa4f0e3cfd1bdffde28190272a34e8b1634fce69168f29da05,
+      0x267d5667eaff5076529cb6a94108cbd582bbc83c5d165f431bfdadd64b3d10f20b4f913d0e1d643790fc3af2eb967f5b49fc14a1ea32a8d4561b2e38777afb452f) := by
+  exact (segment_eq generator 326 65 ((n521 - 1) / 2 ^ 130) _ check5 (by decide +kernel)).trans (by decide +kernel)
+
+private theorem check7 :
+    nist.mulCheck p521 generator 456 ((n521 - 1) / 2 ^ 65) =
+    some (0x349d4d409dd0476de362c1f0b48d2d32b477dadee9a1bc6f25ea8fe83693ca15ab184195e42a258cb2fc50e886d286beeb4c64dfdece36a58992de4cd5a5a352a3,
+      0xe2e79c0a0c3c96e5c90d093940ef9da468303a6e39572af65d6e9ab20f70f3fe95cb659dc627c8c1546b3fb8c028164a55d48b520030799b2238081c101149aa65) := by
+  exact (segment_eq generator 391 65 ((n521 - 1) / 2 ^ 65) _ check6 (by decide +kernel)).trans (by decide +kernel)
+
+private theorem check8 :
+    nist.mulCheck p521 generator 521 ((n521 - 1) / 2 ^ 0) =
+    nist.neg p521 p521G := by
+  exact (segment_eq generator 456 65 ((n521 - 1) / 2 ^ 0) _ check7 (by decide +kernel)).trans (by decide +kernel)
+
 /-- n·G is infinity: the kernel computes (n - 1)·G and finds -G. -/
 theorem p521_fromM_G : ∃ X : p521Curve.Point, nist.fromM X = p521G ∧ X ≠ 0 ∧ n521 • X = 0 :=
   nist.fromM_G b521_ne_two.1 b521_ne_two.2 (by simp [n521]) p521OnCurve_G (fuel := 521)
-    (by decide +kernel)
+    check8
 
 /-- A multiple of G by a scalar in [1, n) has order n, as G does. -/
 theorem p521_g_mult_order (d : Nat) (hd0 : 0 < d) (hd : d < n521) :

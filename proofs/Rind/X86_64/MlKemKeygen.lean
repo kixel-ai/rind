@@ -322,11 +322,25 @@ def kgT (ps : ParameterSet) (ρ σ : 𝔹 32) (i : ℕ) : Polynomial :=
 def enc12 (n : ℕ) (F : ℕ → Polynomial) : List Byte :=
   (List.range n).flatMap fun j => (ByteEncode 12 (F j)).toList
 
+-- Keep ByteEncode symbolic while reassociating the flattened lists.
+private theorem flatten2 {α : Type} {n : ℕ} (f : α → Vector Byte n) (v : Vector α 2) :
+    ((v.map f).flatten).toList =
+      (f v[0]).toList ++ (f v[1]).toList := by
+  have h := toList2 (v.map f)
+  simp only [Vector.toList, Vector.flatten, Array.toList_flatten, Array.toList_map, List.map_map] at h ⊢
+  rw [h]
+  simp [Vector.getElem_map]
+
 theorem encode12_2 (v : PolyVector q (k .ML_KEM_512)) :
     (PolyVector.ByteEncode 12 v (by omega)).toList =
-      (ByteEncode 12 v[0] (by omega)).toList ++ (ByteEncode 12 v[1] (by omega)).toList := by
-  have h := toList2 (v.map (fun x => ByteEncode 12 x (by omega)))
-  unfold PolyVector.ByteEncode
+      (ByteEncode 12 v[0] (by omega)).toList ++ (ByteEncode 12 v[1] (by omega)).toList :=
+  flatten2 (fun x => ByteEncode 12 x (by omega)) v
+
+private theorem flatten3 {α : Type} {n : ℕ} (f : α → Vector Byte n) (v : Vector α 3) :
+    ((v.map f).flatten).toList =
+      (f v[0]).toList ++ (f v[1]).toList ++
+        (f v[2]).toList := by
+  have h := toList3 (v.map f)
   simp only [Vector.toList, Vector.flatten, Array.toList_flatten, Array.toList_map, List.map_map] at h ⊢
   rw [h]
   simp [Vector.getElem_map]
@@ -334,9 +348,14 @@ theorem encode12_2 (v : PolyVector q (k .ML_KEM_512)) :
 theorem encode12_3 (v : PolyVector q (k .ML_KEM_768)) :
     (PolyVector.ByteEncode 12 v (by omega)).toList =
       (ByteEncode 12 v[0] (by omega)).toList ++ (ByteEncode 12 v[1] (by omega)).toList ++
-        (ByteEncode 12 v[2] (by omega)).toList := by
-  have h := toList3 (v.map (fun x => ByteEncode 12 x (by omega)))
-  unfold PolyVector.ByteEncode
+        (ByteEncode 12 v[2] (by omega)).toList :=
+  flatten3 (fun x => ByteEncode 12 x (by omega)) v
+
+private theorem flatten4 {α : Type} {n : ℕ} (f : α → Vector Byte n) (v : Vector α 4) :
+    ((v.map f).flatten).toList =
+      (f v[0]).toList ++ (f v[1]).toList ++
+        (f v[2]).toList ++ (f v[3]).toList := by
+  have h := toList4 (v.map f)
   simp only [Vector.toList, Vector.flatten, Array.toList_flatten, Array.toList_map, List.map_map] at h ⊢
   rw [h]
   simp [Vector.getElem_map]
@@ -344,12 +363,8 @@ theorem encode12_3 (v : PolyVector q (k .ML_KEM_768)) :
 theorem encode12_4 (v : PolyVector q (k .ML_KEM_1024)) :
     (PolyVector.ByteEncode 12 v (by omega)).toList =
       (ByteEncode 12 v[0] (by omega)).toList ++ (ByteEncode 12 v[1] (by omega)).toList ++
-        (ByteEncode 12 v[2] (by omega)).toList ++ (ByteEncode 12 v[3] (by omega)).toList := by
-  have h := toList4 (v.map (fun x => ByteEncode 12 x (by omega)))
-  unfold PolyVector.ByteEncode
-  simp only [Vector.toList, Vector.flatten, Array.toList_flatten, Array.toList_map, List.map_map] at h ⊢
-  rw [h]
-  simp [Vector.getElem_map]
+        (ByteEncode 12 v[2] (by omega)).toList ++ (ByteEncode 12 v[3] (by omega)).toList :=
+  flatten4 (fun x => ByteEncode 12 x (by omega)) v
 
 /-- `K-PKE.KeyGen`: `ekPKE` is `ByteEncode_12(t̂) ‖ ρ`, and `dkPKE` is
 `ByteEncode_12(ŝ)`. -/

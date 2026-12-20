@@ -369,6 +369,16 @@ theorem chknorm_axiom (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
       rfl
     simpa only [he] using hr
 
+-- Prove the signed subtraction once, without reducing the concrete word widths.
+private theorem unpack_signed (w c x : ℕ) (y : BitVec 32) (hw : 2 ^ w ≤ 2 ^ 31)
+    (hc : c < 2 ^ 31) (hx : x < 2 ^ w)
+    (hd : y.toNat % 2 ^ 32 = (BitVec.ofNat 32 c - (BitVec.ofNat w x).setWidth 32).toNat % 2 ^ 32) :
+    y.toInt = (c : ℤ) - x := by
+  have hb := y.isLt
+  simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hx] at hd
+  rw [BitVec.toInt_eq_toNat_cond]
+  split_ifs <;> omega
+
 /-- `MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT`, whose 18-bit words are the
 input's, least significant first, with its `ZUNPACK17_IVAL` applied: each
 coefficient is `2 ^ 17` minus its word. From `mldsa_polyz_unpack_17_generated`,
@@ -388,12 +398,8 @@ theorem polyzUnpack17_axiom (r : Coeffs) (b : Std.Array U8 576#usize) :
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.wordsOfNum_getElem! _ _ _ hi] at hd
-    have hb := (r'.val[i]!).bv.isLt
-    have hx : rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 < 2 ^ 18 := Nat.mod_lt _ (by norm_num)
-    simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat] at hd
-    show (r'.val[i]!).bv.toInt = _
-    rw [BitVec.toInt_eq_toNat_cond]
-    split_ifs <;> omega
+    exact unpack_signed 18 (2 ^ 17) _ (r'.val[i]!).bv (by decide) (by decide)
+      (Nat.mod_lt _ (by decide)) hd
 
 /-- `MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT`, likewise for 20-bit words, from
 `mldsa_polyz_unpack_19_generated`. -/
@@ -411,12 +417,8 @@ theorem polyzUnpack19_axiom (r : Coeffs) (b : Std.Array U8 640#usize) :
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.getElem!_map_of_lt _ _ (by simp [rind.spec.s2n.wordsOfNum]; omega),
       rind.spec.s2n.wordsOfNum_getElem! _ _ _ hi] at hd
-    have hb := (r'.val[i]!).bv.isLt
-    have hx : rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 < 2 ^ 20 := Nat.mod_lt _ (by norm_num)
-    simp only [BitVec.toNat_sub, BitVec.toNat_setWidth, BitVec.toNat_ofNat] at hd
-    show (r'.val[i]!).bv.toInt = _
-    rw [BitVec.toInt_eq_toNat_cond]
-    split_ifs <;> omega
+    exact unpack_signed 20 (2 ^ 19) _ (r'.val[i]!).bv (by decide) (by decide)
+      (Nat.mod_lt _ (by decide)) hd
 
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`, whose conclusion assumes the table,
 for its 840-byte input: it returns how many coefficients it kept and writes
