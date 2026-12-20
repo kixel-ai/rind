@@ -30,14 +30,14 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
         .vg (.vmovdqu32Store m .xmm12)]
       for d in vregs do
-        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d)]
+        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
         .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8)]
       for d in vregs do
-        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d)]
+        is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
       for op in Cosim.X86_64.aluOps do
         is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m))]
   for n in [1:64] do
@@ -86,9 +86,6 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
-  for d in vregs do
-    is := is ++ #[.vg (.evLoad d { base := .rax, disp := 0 }),
-      .vg (.evStore { base := .rax, disp := 0 } d)]
   for d in vregs do
     for r in vregs do
       is := is.push (.vg (.eop (.vmovdqa64 d r)))

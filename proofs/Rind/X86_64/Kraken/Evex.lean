@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.Kraken.Vex
 
 /-!
-# Unmasked EVEX.512 forms Kraken models
+# Unmasked EVEX forms Kraken models
 
 VG applies each 512-bit operation to the four 128-bit lanes of the
 register. Kraken applies it to the whole register.
@@ -30,6 +30,15 @@ theorem Related.readVy (h : Related s k) (r : VReg) :
     change BitVec.extractLsb' 0 256 (s.zmmHiH r ++ s.ymmH r) = s.ymmH r
     exact BitVec.extractLsb'_append_eq_right
 
+private theorem low_after_high (z : RegZmms) (r : VG.X86_64.HReg) (a : Xmm) (v : BitVec 512) :
+    (z.set512 (high r) v).get512 (vec a) = z.get512 (vec a) := by
+  cases r <;> cases a <;> rfl
+
+private theorem high_after_high (z : RegZmms) (r a : VG.X86_64.HReg) (v : BitVec 512) :
+    (z.set512 (high r) v).get512 (high a) =
+      if a = r then v else z.get512 (high a) := by
+  cases r <;> cases a <;> rfl
+
 set_option exponentiation.threshold 512 in
 theorem Related.setVy (h : Related s k) (r : VReg) (v : BitVec 256) :
     Related (s.setVy r v) (k.setAvxReg (.ymm (vreg r)) v) := by
@@ -40,19 +49,12 @@ theorem Related.setVy (h : Related s k) (r : VReg) (v : BitVec 256) :
     rw [BitVec.extractLsb'_append_extractLsb'] at w
     exact w
   | hi r =>
-    have low (a : Xmm) (v : BitVec 512) :
-        (k.zmms.set512 (high r) v).get512 (vec a) = k.zmms.get512 (vec a) := by
-      cases r <;> cases a <;> rfl
-    have upper (a : VG.X86_64.HReg) (v : BitVec 512) :
-        (k.zmms.set512 (high r) v).get512 (high a) =
-          if a = r then v else k.zmms.get512 (high a) := by
-      cases r <;> cases a <;> rfl
     refine { h with zmm := fun a => ?_, upper := fun a => ?_ }
     · change (k.zmms.set512 (high r) _).get512 (vec a) = _
-      rw [low, h.zmm]
+      rw [low_after_high, h.zmm]
       rfl
     · change (k.zmms.set512 (high r) _).get512 (high a) = _
-      rw [upper, h.upper]
+      rw [high_after_high, h.upper]
       simp only [VG.X86_64.State.setVy]
       split
       · exact BitVec.setWidth_eq_append (by decide)
@@ -110,6 +112,48 @@ theorem Related.setZ (h : Related s k) (r : Xmm) (l0 l1 l2 l3 : BitVec 128) :
     split <;> rfl
   · change (k.zmms.set512 (vec r) _).get512 (high a) = _
     simp only [upper, h.upper, VG.X86_64.State.setZ]
+
+theorem Related.readVz (h : Related s k) (r : VReg) :
+    k.zmms.get (.zmm (vreg r)) = quad (s.vz r 0) (s.vz r 1) (s.vz r 2) (s.vz r 3) := by
+  cases r with
+  | lo r => exact (h.readZ r).trans (zmm_quad s r)
+  | hi r =>
+    change BitVec.extractLsb' 0 512 (k.zmms.get512 (high r)) = _
+    rw [h.upper]
+    change BitVec.extractLsb' 0 512 (s.zmmHiH r ++ s.ymmH r) = _
+    simp only [VG.X86_64.State.vz, VG.X86_64.State.zlaneH, quad, ↓reduceIte,
+      Nat.reduceLT, Nat.reduceSub, Nat.reduceMul]
+    rw [BitVec.extractLsb'_eq_self]
+    rw [BitVec.extractLsb'_append_extractLsb', BitVec.extractLsb'_append_extractLsb']
+
+set_option exponentiation.threshold 512 in
+theorem quad_append (l0 l1 l2 l3 : BitVec 128) :
+    quad l0 l1 l2 l3 = l3 ++ l2 ++ l1 ++ l0 := by
+  simp only [quad, BitVec.append_assoc', BitVec.cast_eq]
+
+set_option exponentiation.threshold 512 in
+theorem Related.setVz (h : Related s k) (r : VReg) (l0 l1 l2 l3 : BitVec 128) :
+    Related (s.setVz r l0 l1 l2 l3) (k.setAvxReg (.zmm (vreg r)) (quad l0 l1 l2 l3)) := by
+  cases r with
+  | lo r => exact h.setZ r l0 l1 l2 l3
+  | hi r =>
+    refine { h with zmm := fun a => ?_, upper := fun a => ?_ }
+    · change (k.zmms.set512 (high r) _).get512 (vec a) = _
+      rw [low_after_high, h.zmm]
+      rfl
+    · change (k.zmms.set512 (high r) _).get512 (high a) = _
+      rw [high_after_high, h.upper]
+      simp only [VG.X86_64.State.setVz, VG.X86_64.State.setZH]
+      split <;> rfl
+
+set_option exponentiation.threshold 512 in
+theorem Related.setVzWhole (h : Related s k) (r : VReg) (v : BitVec 512) :
+    Related (s.setVz r (v.extractLsb' 0 128) (v.extractLsb' 128 128)
+      (v.extractLsb' 256 128) (v.extractLsb' 384 128)) (k.setAvxReg (.zmm (vreg r)) v) := by
+  have w := h.setVz r (v.extractLsb' 0 128) (v.extractLsb' 128 128)
+    (v.extractLsb' 256 128) (v.extractLsb' 384 128)
+  rw [quad_extract] at w
+  exact w
 
 theorem quad_packed {lw : LaneWidth} (op : BitVec lw.bits → BitVec lw.bits → BitVec lw.bits)
     (h₁ : lw.bits < AvxWidth.W512.bits) (h₂ : lw.bits < AvxWidth.W256.bits)
