@@ -1,5 +1,5 @@
 {
-  "checksum": "325baab44c761c660be241606e5700563b53a677b57e69d959e7250db10f9c0f",
+  "checksum": "4f22662a0c9e280ae89da1f46ff61693ab94ba64965a49da7b0fd7deaafa11a3",
   "inputs": "d9419d8f0f292cad803245dedd0b752c7a2aeefb5e134d3ab0ca4b4fece8a5e0",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2Neon.DriverModel",
@@ -63,6 +63,7 @@
     "rind.aarch64.chacha20_poly1305_open_separate_tag": "Rind.Aarch64.NeonModel",
     "rind.aarch64.chacha20_poly1305_seal": "Rind.Aarch64.NeonModel",
     "rind.aarch64.chacha20_poly1305_seal_append_tag": "Rind.Aarch64.NeonModel",
+    "rind.aarch64.chacha20_poly1305_sealer": "Rind.Aarch64.ChaCha20Audit",
     "rind.aarch64.constructors.decap_dh": "Rind.Aarch64.KemModel",
     "rind.aarch64.constructors.encap_dh": "Rind.Aarch64.KemModel",
     "rind.aarch64.context_sign_spec": "VerifiedGarbage.Proof.Framework.Omega",
