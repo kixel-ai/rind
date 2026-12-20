@@ -1,6 +1,7 @@
 module
 public import RindIsa.AArch64.AesBlock
 public import RindIsa.AArch64.AesGcm8x192
+public import RindIsa.AArch64.Argon2
 public import RindIsa.AArch64.BignumCmpLt
 public import RindIsa.AArch64.BignumDemont
 public import RindIsa.AArch64.BignumEq
@@ -67,6 +68,8 @@ structure Proven where
 
 def proven : List Proven :=
   [{ path := "rind::low::aarch64::cpu::zero_bytes", prog := Zero.prog, statics := [] },
+   { path := "rind::low::aarch64::argon2::neon", prog := Argon2.prog false, statics := [] },
+   { path := "rind::low::aarch64::argon2::sha3", prog := Argon2.prog true, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_block_asm", prog := AesBlock.prog false 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes128_block_dec_asm", prog := AesBlock.prog true 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes192_block_asm", prog := AesBlock.prog false 12, statics := [] },

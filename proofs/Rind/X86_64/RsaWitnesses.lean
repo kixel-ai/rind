@@ -265,13 +265,28 @@ private theorem privateKeyInv : PrivKeyInv privateKey := by
 -- aarch64:   ⟨h, .sha256, RsaHash.spec256 (sha256Blocks hc), 32#usize, hf, privateKey, privateKeyInv,
 -- aarch64:     Or.inl rfl, .Hash, oaepBuffer, emptyBytes, emptyBound, by decide +kernel, rfl, trivial⟩
 
--- BEGIN x86_64
 private abbrev pair : high.signature.rsa.KeyPair := ⟨privateKey, signatureKey⟩
 
 private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq ((p - 1) / 2) := by
   refine ⟨privateKeyInv, rfl, loaded, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | decide +kernel | unfold CrtRelations; decide +kernel
 
+-- aarch64: theorem rsaSignApi (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_pkcs1_sha256_sign_spec :=
+-- aarch64:   ⟨h, sha256Blocks hc, pair, _, _, _, _, _, _, _, _, pairOf, Or.inl rfl, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem rsaSignApiPss (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+-- aarch64:     hypotheses_of% rsa_pss_sha256_sign_spec := by
+-- aarch64:   obtain ⟨_, hb, rest⟩ := rsaSignApi h hc
+-- aarch64:   exact ⟨h, hb, hf, rest⟩
+
+-- aarch64: theorem rsaSignLong (h : Runs) (hs : RunsSha512) : hypotheses_of% rsa_pkcs1_sha384_sign_spec :=
+-- aarch64:   ⟨h, hs, pair, _, _, _, _, _, _, _, _, pairOf, Or.inl rfl, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem rsaLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- aarch64:     hypotheses_of% rsa_key_pair_from_components_spec :=
+-- aarch64:   ⟨h, held, nBytes, eBytes, eBytes, nBytes, nBytes, eBytes, eBytes, eBytes, trivial⟩
+
+-- BEGIN x86_64
 theorem sign2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa2048_pkcs1_sha256_sign_spec := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc

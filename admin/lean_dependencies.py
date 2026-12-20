@@ -75,6 +75,7 @@ def excluded(module):
         "AvxIfma": "verified-garbage/",
         "Cosim": "verified-garbage/",
         "VerifiedGarbage": "verified-garbage/",
+        "VgOwned": "verified-garbage/",
         "RindIsa": "verified-garbage/",
         "Curve25519Dalek": "curve25519-dalek/",
         "ForHumans": "curve25519-dalek/",

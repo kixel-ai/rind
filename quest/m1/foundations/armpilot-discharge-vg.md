@@ -78,11 +78,17 @@ fetch and data traces for public-equivalent calls and returns each caller's
 own schedule. The model proofs use only Lean's logical axioms. The linked
 proof also uses ArmPilot's bit-vector certificates.
 
+Slice 12 proves linked placement for the emitted VPAES schedule core, all
+six helpers and both key setup callers. `Layout.exitZero` follows the shared
+CBZ on entry and after each unconditional back edge. `VpaesPlacement` checks
+the three key sizes against the emitted words and relocation records.
+`vpaesScheduleCoreSail` and `vpaesSetKeySail` derive their layouts and final
+returns under the image loading, relocation and mangle alignment assumptions.
+
 **Remains**
 
-- Prove the inverted loop layout used by all three schedule sizes. The assembly branches on zero to the shared final round and jumps back unconditionally. The model tests for nonzero to continue. Instantiate the schedule core's conditional lift with the emitted placement.
-- Compose key setup's per-stream contract with the linked schedule core. Prove the CTR/CBC per-stream contracts and linked lifts, including the zero-count `EmptyPre` path. The one-block wrappers already have per-stream runs and conditional Sail lifts in `VpaesSail`.
-- Prove placement certificates for each emitted layout, including the one-block wrappers and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Prove the CTR/CBC per-stream contracts and linked lifts, including the zero-count `EmptyPre` path. The one-block wrappers already have per-stream runs and conditional Sail lifts in `VpaesSail`.
+- Prove placement for the remaining emitted layouts, including the one-block wrappers and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 

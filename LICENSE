@@ -49,9 +49,9 @@ Argon2's reference implementation <https://github.com/P-H-C/phc-winner-argon2>
 
 libsodium <https://github.com/jedisct1/libsodium>
 
-  What: rind/src/low/aarch64/argon2.rs, a Rust port of its NEON Argon2
-  fill, blamka-round-neon.h and argon2-fill-block-neon.c, which port the
-  reference implementation's SSSE3 rounds.
+  What: rind/src/low/aarch64/argon2.rs, an AArch64 assembly port of its NEON
+  Argon2 fill, blamka-round-neon.h and argon2-fill-block-neon.c, which
+  port the reference implementation's SSSE3 rounds.
   Copyright (c) 2013-2026 Frank Denis
   License: ISC; argon2-fill-block-neon.c is CC0-1.0, as the reference's
   code is. libsodium has no NOTICE file.
@@ -375,7 +375,10 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   What: the Lean ISA models, specifications, implementations, artifact
   registrations and proofs under proofs/verified-garbage/VerifiedGarbage,
   including their transitive imports, from the same commit. admin/import-vg-models
-  copies the modules byte for byte. proofs/Rind/MlDsaSpec.lean adapts
+  applies rind's BTR flag correction and the corresponding taint proof.
+  proofs/verified-garbage/VgOwned/Rsa/AArch64.lean adapts the AArch64 RSA
+  registration and cleanup proof, including memory lemmas from the FFDH
+  cleanup proof. proofs/Rind/MlDsaSpec.lean adapts
   VerifiedGarbage/Spec/MlDsa.lean to use Rind’s SHAKE functions.
   admin/import-vg-models --tables generates P-256's
   Impl/P256/CombTable7.lean and GTable9.lean byte for byte. The modules

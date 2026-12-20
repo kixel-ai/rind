@@ -123,7 +123,6 @@ DROPPED = {
     "arm_arguments": "`C_ARGUMENTS` maps its eight argument positions to X0–X7, whose operands the wrapper declares",
     "arm_bytes": "`aligned_bytes_loaded` includes the alignment AArch64 requires of all instructions, and the compared block is the proof's code through the instruction before its final ret",
     "arm_return": "`read X30 s = returnaddress` and `read PC s = returnaddress` at exit: the link register may take any value at entry, and the Rust function supplies its own return after the block",
-    "arm_user": "Linux and macOS user-space addresses leave room to add 32 to the Montgomery input and modulus pointers",
     "arm_inplace": "GCM passes the same pointer in X0 and X2, so the alias disjunction holds by equality",
     "arm_stack": "`read SP s = stackpointer` names the stack at the block's entry, and inline assembly without nostack starts with the 16-byte alignment AAPCS64 requires",
 }

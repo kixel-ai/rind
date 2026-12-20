@@ -463,9 +463,13 @@ def render():
     for file, name in ABI.items():
         if not named(file, name):
             sys.exit(f"error: the ledger expects `{file}:{name}`")
+        bounds = ("For `bn_mul_mont` at multiples of four limbs, trust that `x + 32` and `m + 32` "
+                  "do not wrap on Linux or [macOS](https://github.com/apple-oss-distributions/xnu/blob/"
+                  "f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/mach/arm/vm_param.h#L129-L139). "
+                  if name == "aapcs64_call" else "")
         rows.append(f"| unaudited | Rust calls to Lean-verified assembly | `{file.removesuffix('.lean')}::{name}` | "
                     "Trust the closed `Linked` table, entry layouts, permitted changes and readback. "
-                    "Review each `ManualLinked` extern mapping against Rust. `admin/prove lean` regenerates "
+                    f"{bounds}Review each `ManualLinked` extern mapping against Rust. `admin/prove lean` regenerates "
                     "`AssemblyLinked` from checked Rust operands and program registrations and checks `VgLinked` "
                     "against Rust calls, VG signatures and argument placement. "
                     "Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly "

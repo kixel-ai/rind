@@ -328,7 +328,7 @@ def check_interface_imports(root, imports):
     for name in imports:
         require(not re.fullmatch(r"Rind\.(?:Aarch64|X86_64)\..*(?:Proof|Correct|Asm|Bridge|Audit)", name),
                 f"proof import via {root}: {name}")
-        for prefix in ("Rind.VgAudit", "VerifiedGarbage.Artifacts", "VerifiedGarbage.Proof"):
+        for prefix in ("Rind.VgAudit", "VgOwned", "VerifiedGarbage.Artifacts", "VerifiedGarbage.Proof"):
             require(name != prefix and not name.startswith(prefix + "."), f"proof import via {root}: {name}")
 
 

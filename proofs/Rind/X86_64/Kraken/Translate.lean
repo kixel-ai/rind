@@ -90,6 +90,9 @@ inductive MemoryForm (m : MemOp) (a : AddrExpr) (i : VG.X86_64.Instr) (j : _root
   | evMove (form : EvMove m a i j)
   | read (form : Read m a i j)
 
+inductive IsaMemoryForm (m : MemOp) (a : AddrExpr) (i : Instr) (j : _root_.Instr) : Prop
+  | move (form : IsaMove m a i j)
+
 theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
     (form : MemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
   cases form with
@@ -97,9 +100,15 @@ theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
   | evMove f => exact f.access hw
   | read f => exact f.access hw
 
+theorem IsaMemoryForm.access {m : MemOp} {w : Width} {i j}
+    (form : IsaMemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : ExtensionAccess i j := by
+  cases form with
+  | move f => exact f.access hw
+
 inductive Witness : Instr → _root_.Instr → Prop
   | register {i j} {proof : RindRefines i j} (eq : registers i = some ⟨j, proof⟩) : Witness i j
   | memory {i j m w} (form : MemoryForm m (address m w) i j) (hs : w.bytes = m.scale) : Witness (.vg i) j
+  | isaMemory {i j m w} (form : IsaMemoryForm m (address m w) i j) (hs : w.bytes = m.scale) : Witness i j
   | extension {i j m w} (form : AlignedExtension m (address m w) i j) (hs : w.bytes = m.scale) : Witness i j
 
 def memory (m : MemOp) {i : VG.X86_64.Instr}
@@ -107,6 +116,12 @@ def memory (m : MemOp) {i : VG.X86_64.Instr}
   (scale m.scale).map fun w =>
     let j := form (address m w.val)
     ⟨j.val, .memory j.property w.property⟩
+
+def isaMemory (m : MemOp) {i : Instr}
+    (form : ∀ a, { j // IsaMemoryForm m a i j }) : Option { j // Witness i j } :=
+  (scale m.scale).map fun w =>
+    let j := form (address m w.val)
+    ⟨j.val, .isaMemory j.property w.property⟩
 
 def extension (m : MemOp) {i : Instr}
     (form : ∀ a, { j // AlignedExtension m a i j }) : Option { j // Witness i j } :=
@@ -153,6 +168,7 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
     | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩
     | .vmovdqaStore l m r => extension m fun _ => ⟨_, .storeV l r⟩
+    | .vmovdStore m r => isaMemory m fun _ => ⟨_, .move (.vmovdStore r)⟩
     | _ => none
 
 /-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -186,6 +202,9 @@ theorem Witness.step [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k}
   | memory form hs =>
     simp only [exec, Option.map_eq_some_iff] at e
     obtain ⟨_, e, rfl⟩ := e
+    obtain ⟨_, _, transfer⟩ := form.access hs h e p
+    exact transfer.functional
+  | isaMemory form hs =>
     obtain ⟨_, _, transfer⟩ := form.access hs h e p
     exact transfer.functional
   | extension form hs =>

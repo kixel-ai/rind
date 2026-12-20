@@ -247,8 +247,11 @@ establishes, and what it does not:
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
-  declarations in a fresh kernel and checks their transitive axioms. It and
-  the ArmPilot replay check every `bv_decide` LRAT certificate of `Rind` and
+  declarations in a fresh kernel and checks their transitive axioms. This
+  includes [AArch64 RSA public precomputation](../../proofs/verified-garbage/VgOwned/Rsa/AArch64.lean),
+  whose local registration binds the cleanup proof to the program printed
+  for the assembly check. Both the Lean and ArmPilot replays check every
+  `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
   regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
   but its LRAT checker does not
