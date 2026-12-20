@@ -38,6 +38,11 @@ joins VG's four 128-bit lanes in register order, with lane 0 in the low
 bits. The 512-bit copy proof covers both VG's full register set (`E5Op`)
 and its low sixteen registers (`ZOp`).
 
+Legacy MOVUPS loads and stores use Kraken's `movups` instruction. Its
+unaligned 128-bit memory effects and preservation of the upper register bits
+agree with MOVDQU. The observer records the address of each access. This
+does not cover XORPS or establish a witness for the whole CBC loop.
+
 VMOVQ from a general-purpose register or an XMM register copies the low
 64 bits and clears bits 64–511, even when the source and destination are
 the same XMM register. VG's `EOp` writes a zero-extended YMM value and
@@ -65,12 +70,12 @@ of the instruction plus the sign-extended disp32 reaches the symbol plus
 its addend. The encoder test uses the zero placeholder before relocation.
 Table offsets determine absolute addresses only for a shared public base.
 
-The corpus covers 800,282 of 969,440 instructions through 18,307 distinct
-encodings, leaving 169,158 unproved. The covered count includes 165
+The corpus covers 800,294 of 969,457 instructions through 18,313 distinct
+encodings, leaving 169,163 unproved. The covered count includes 165
 loads conditional on the linked displacement. Including the operand matrix
-and RIP-relative forms, objdump and Kraken's AT&T parser check 87,710 rows.
+and RIP-relative forms, objdump and Kraken's AT&T parser check 94,372 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
-moves, VMOVD stores, and VMOVDQU64 at both widths, plus all 16 destinations
+moves, MOVUPS loads and stores, VMOVD stores, and VMOVDQU64 at both widths, plus all 16 destinations
 for each of the three RIP-relative symbol loads. For VINSERTI64X4 it checks
 all 256 immediates, each destination aliasing either source, and base,
 displacement and indexed memory operands. It checks every register pair for

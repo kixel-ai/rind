@@ -33,8 +33,14 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     | .add .. | .adc .. | .sub .. | .sbb .. | .and .. | .or .. | .xor ..
     | .cmp .. | .test .. => some []
     | _ => none
-  | .avx .W64 _ op =>
+  | .avx .W64 w op =>
     match op with
+    -- Like MOVDQU, legacy MOVUPS only transfers bits. The read or write
+    -- address is recorded by `all` from the memory effect.
+    | .movups (.avx _) (.mem _) | .movups (.mem _) (.avx _) =>
+      match w with
+      | .W128 => some []
+      | _ => none
     | .movdqa .. | .movdqu .. | .vmovdqa .. | .vmovdqu .. | .vmovdqu32 .. | .vmovIn .. | .vmovOut .. | .vmovq ..
     | .vpaddd .. | .vpshufb .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
     | .pshufb .. | .palignr .. | .pblendw ..
