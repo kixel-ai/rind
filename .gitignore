@@ -71,6 +71,8 @@ proofs/Rind/Aarch64/RsaKey.lean
 proofs/Rind/Aarch64/RsaDispatch.lean
 proofs/Rind/Aarch64/RsaPadding.lean
 proofs/Rind/Aarch64/RsaOaep.lean
+proofs/Rind/Aarch64/RsaPrivate.lean
+proofs/Rind/Aarch64/RsaPrivKey.lean
 proofs/Rind/Aarch64/RsaWitnesses.lean
 proofs/Rind/Aarch64/Rng.lean
 proofs/Rind/Aarch64/Rfc6979.lean

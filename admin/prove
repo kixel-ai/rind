@@ -5206,7 +5206,7 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsa_ifma::_::precompute' \
     --include crate::low::x86_64::rsaz::Rsaz \
     --include 'crate::low::x86_64::rsaz::_::check' \
-# aarch64 verification, PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
+# aarch64 verification, private key loading, PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
 translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
@@ -5217,6 +5217,7 @@ translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@
     --start-from crate::high::pkcs1::encode_pss_sig \
     --start-from crate::high::pkcs1::encode_oaep \
     --start-from crate::high::pkcs1::decode_oaep \
+    --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
     --include crate::low::ct \
     --opaque crate::low::ct::opaque_u32 \
     --opaque crate::low::ct::opaque_u64 \
@@ -6095,7 +6096,7 @@ done
 # aarch64 shares padding and verification over its own `bn_mul_mont` products,
 # with pyca/verified-garbage's `R² mod n` on every CPU, so it keeps the
 # sections marked `rsa_vg` and takes the lines marked as its own.
-for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep; do
+for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch RsaPadding RsaOaep RsaPrivate RsaPrivKey; do
     sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- aarch64: /\1/' \
         -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"

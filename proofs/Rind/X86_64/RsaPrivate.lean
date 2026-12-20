@@ -1,9 +1,13 @@
 module
+-- BEGIN x86_64
 public import Rind.X86_64.RsaExp
+-- END x86_64
+-- aarch64: public import Rind.X86_64.RsaPublic
 public import Rind.X86_64.RsaIfma
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
+-- BEGIN x86_64
 /-!
 # RSA's private operation on x86_64
 
@@ -18,11 +22,17 @@ and aws-lc's dual RSAZ does not run. The 24-word `bn_power5`/`bn_powerx5`
 fallback is outside this theorem. `RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
 `RsaPrivateKey::new` establishes `PrivKeyInv`.
 -/
+-- END x86_64
+-- aarch64: /-! RSA private-key arithmetic and the invariant established by loading on aarch64. -/
 
 namespace rind.x86_64
 
 open rind.x86_64.rsa
 
+-- aarch64: /-- `a` stands for `C^t` in the Montgomery domain modulo `M` with `R`: it is
+-- aarch64: below `M`, and `C^t·R` modulo `M`. -/
+-- aarch64: def MontPow (M R C t : Nat) (a : List U64) : Prop :=
+-- aarch64:   wordsNat a < M ∧ wordsNat a ≡ C ^ t * R [MOD M]
 /-- `fixed_one` is one at `n`'s width. -/
 theorem fixed_one_spec {N : Usize} (n : low.posint.PosInt N) (hk : 1 ≤ n.used.val)
     (hkN : n.used.val ≤ N.val) :
@@ -77,6 +87,7 @@ theorem to_montgomery_spec {N : Usize} (self montifier n : low.posint.PosInt N)
   unfold Nat.ModEq
   rw [h2, hmont, Nat.mul_mod_mod, hRR, pow_one, mul_assoc]
 
+-- BEGIN x86_64
 /-- `from_montgomery` takes what stands for `C^t` in the Montgomery domain out
 of it: `C^t mod n`. -/
 theorem from_montgomery_spec {N : Usize} (self n : low.posint.PosInt N)
@@ -183,6 +194,7 @@ theorem mod_exp_pair_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.che
     hn0' hmont' hb' as ⟨r2, h2u, h2v⟩
   exact ⟨⟨h1u, h1v⟩, ⟨h2u, h2v⟩⟩
 
+-- END x86_64
 /-- `mont_redc` at `n`'s width `k`: `self·R⁻¹ mod n`, for `self` below `R·n`,
 where `R = 2^(64k)`. -/
 theorem mont_redc_spec {N M : Usize} (self : low.posint.PosInt N) (n : low.posint.PosInt M)
@@ -263,6 +275,7 @@ theorem widen_spec {N : Usize} (M : Usize) (self : low.posint.PosInt N) (hNM : N
     Nat.min_eq_left (show self.used.val ≤ M.val by omega), Nat.zero_add, List.drop_replicate]
   rw [List.take_of_length_le (by omega)]
 
+-- BEGIN x86_64
 /-- `sub_mod`: `self - b mod p`, for `self` and `b` below `p`, as wide. -/
 theorem sub_mod_spec {N : Usize} (self b p : low.posint.PosInt N) (hk : p.used.val ≤ N.val)
     (hsu : self.used = p.used) (hbu : b.used = p.used)
@@ -289,6 +302,7 @@ theorem sub_mod_spec {N : Usize} (self b p : low.posint.PosInt N) (hk : p.used.v
     x_post2 hk s4 (by rw [hs4l, x_post1])
   rw [h1, hs4, hs1, hs2, hs3]
 
+-- END x86_64
 /-- `PosInt::mul`: `a·b`, as wide as both together. -/
 theorem posint_mul_spec {N : Usize} (M : Usize) (a b : low.posint.PosInt N) (hNM : N.val + N.val ≤ M.val)
     (hau : a.used.val ≤ N.val) (hbu : b.used.val ≤ N.val) :
@@ -318,6 +332,7 @@ theorem posint_mul_spec {N : Usize} (M : Usize) (a b : low.posint.PosInt N) (hNM
     exact Nat.mul_lt_mul'' ha hb
   rw [h1, hs3, hs1, hs2, Nat.mod_eq_of_lt hab]
 
+-- BEGIN x86_64
 /-- `PosInt::add`: `self + b`, over all of its `N` words, whatever its width. -/
 theorem posint_add_spec {N : Usize} (self b : low.posint.PosInt N) (hsu : self.used.val ≤ N.val)
     (hbu : b.used.val ≤ N.val)
@@ -394,6 +409,8 @@ one, and as wide, `k` words; their montifiers are `R² mod p` and `R² mod q`,
 for `R = 2^(64k)`; `p0` and `q0` are `-p⁻¹` and `-q⁻¹ mod 2^64`; `dp` and `dq`
 fit their arrays; `iqmp` is below `p`; `iqmp_mont` is `iqmp·R mod p`; and
 pyca/verified-garbage's CRT values meet `IfmaCrtInv`. -/
+-- END x86_64
+-- aarch64: /-- Public key, factor widths, Montgomery constants and CRT coefficient established by loading. -/
 def PrivKeyInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
   PubKeyInv key.public ∧ key.q.used = key.p.used ∧ key.p.used.val ≤ 64 ∧ 2 ≤ key.p.used.val ∧
     wordsNat (lowWords key.p key.p.used) % 2 = 1 ∧ wordsNat (lowWords key.q key.p.used) % 2 = 1 ∧
@@ -410,9 +427,13 @@ def PrivKeyInv (key : mid.rsa_priv.RsaPrivateKey) : Prop :=
     wordsNat (lowWords key.iqmp key.p.used) < wordsNat (lowWords key.p key.p.used) ∧
     wordsNat (lowWords key.iqmp_mont key.p.used) =
       wordsNat (lowWords key.iqmp key.p.used) * 2 ^ (64 * key.p.used.val) %
+-- BEGIN x86_64
         wordsNat (lowWords key.p key.p.used) ∧
     IfmaCrtInv key
+-- END x86_64
+-- aarch64:         wordsNat (lowWords key.p key.p.used)
 
+-- BEGIN x86_64
 /-- RFC 8017's RSASP1, second form, of `c` with `key`'s components. -/
 def keyRsasp1 (key : mid.rsa_priv.RsaPrivateKey) (c : Nat) : Nat :=
   rsasp1Crt (wordsNat (lowWords key.p key.p.used)) (wordsNat (lowWords key.q key.p.used))
@@ -582,12 +603,14 @@ theorem vg_modulus_valid (N : Nat) (hodd : N % 2 = 1) (hs1 : 1017 ≤ N.size) (h
   rw [show (256 : Nat) = 2 ^ 8 by rfl, ← pow_mul]
   exact Nat.lt_size.mp (by unfold octetLen; omega)
 
+-- END x86_64
 /-- A number is below `256` to the power of its length in octets. -/
 theorem lt_256_octetLen (N : Nat) : N < 256 ^ octetLen N :=
   calc N < 2 ^ N.size := Nat.lt_size_self N
     _ ≤ 2 ^ (8 * octetLen N) := Nat.pow_le_pow_right (by norm_num) (by unfold octetLen; omega)
     _ = 256 ^ octetLen N := by rw [pow_mul]; norm_num
 
+-- BEGIN x86_64
 /-- The arithmetic table supplies the exact words the assembly contract reads. -/
 theorem CrtTable.toVg {N P Q w : Nat} {table : List U64} (h : CrtTable N P Q w table)
     (hw : 16 ≤ w) (hw32 : w ≤ 32) :
@@ -757,6 +780,7 @@ theorem crt_ifma_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
   rw [UScalar.eq_equiv, hmu, hs15l, hkv, octetLen]
   omega
 
+-- END x86_64
 theorem equals_spec {N : Usize} (x y : low.posint.PosInt N) (hx : x.used.val ≤ N.val) (hy : y.used.val ≤ N.val) :
     low.posint.PosInt.equals x y ⦃ r =>
       r.val = if wordsNat (lowWords x x.used) = wordsNat (lowWords y y.used) then 1 else 0 ⦄ := by
@@ -768,6 +792,7 @@ theorem equals_spec {N : Usize} (x y : low.posint.PosInt N) (hx : x.used.val ≤
   rw [hc, b_post, hs, hs1]
   split <;> simp_all
 
+-- BEGIN x86_64
 /-- What `private_op` returns for `c`: refusing with `WrongLength` a `c` not
 below `n`, and otherwise RSASP1 of `c`, at `n`'s width, which raised to `e`
 modulo `n` is `c`, or refusing with `Fault` where it is not. -/
@@ -928,4 +953,5 @@ theorem private_op_rsa4096_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = o
   private_op_spec havx t hadx hifma key hinv (mont_products (some t) hadx (fun _ => hlinux))
     (fun _ => ⟨karatsuba_products (some t) hadx rfl (Or.inr hk), Or.inr hk⟩) c hcu hcz
 
+-- END x86_64
 end rind.x86_64

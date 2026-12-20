@@ -5,6 +5,7 @@ public import Rind.X86_64.CtEqual
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
+-- BEGIN x86_64
 /-!
 # RSA private key loading on x86_64
 
@@ -24,6 +25,8 @@ its Montgomery constants against `CrtTable`, as `IfmaCrtInv` states.
 `RsaPrivateKey::new` accepts exactly `PrivKeyOk`. Each prime sets its own width for checking
 its exponent. The CRT then uses the wider width, even for unequal primes.
 -/
+-- END x86_64
+-- aarch64: /-! RSA private key loading on aarch64. The constructor checks the CRT relations and prepares the Montgomery constants. -/
 
 namespace rind.x86_64
 
@@ -1571,6 +1574,7 @@ theorem contains_usize (lo hi x : Usize) :
   by_cases h1 : lo.val ≤ x.val <;>
     simp [core.ops.range.RangeInclusive.contains, core.cmp.impls.PartialOrdUsize.le, liftFun2, h1]
 
+-- BEGIN x86_64
 /-! ## `IfmaCrt::new`: pyca/verified-garbage's CRT values -/
 
 /-- `from_words` holds `words`, at most `N` of them, as a clean value of
@@ -1843,6 +1847,7 @@ theorem ifma_crt_new_spec (hifma : IfmaCheckReturns) (n nm p q : Slice U64)
   rw [hcw]
   exact ⟨⟨t, ho⟩, hw, rfl, hnl', hpre, hp, hq', hvg⟩
 
+-- END x86_64
 /-! ## The rest of `RsaPrivateKey::new` -/
 
 theorem secret_from {N : Usize} (pi : low.posint.PosInt N) :
@@ -1959,12 +1964,17 @@ def PrivKeyLoaded (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (
 /-- `RsaPrivateKey::new` returns a key holding its inputs exactly when
 they meet `PrivKeyOk`, and otherwise returns an error. -/
 theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hifma : IfmaCheckReturns)
+-- END x86_64
     (p q dp dq iqmp : low.posint.PosInt 64#usize) (d n : RsaInt) (e : U64)
     (hpu : p.used.val ≤ 64) (hqu : q.used.val ≤ 64) (hdpu : dp.used.val ≤ 64) (hdqu : dq.used.val ≤ 64)
     (hiu : iqmp.used.val ≤ 64) (hdu : d.used.val ≤ 128) (hnu : n.used.val ≤ 128)
     (hpc : Clean p) (hqc : Clean q) (hdpc : Clean dp) (hdqc : Clean dq) (hic : Clean iqmp)
+-- BEGIN x86_64
     (hP : MontProducts (keyWords (wordsNat (lowWords p p.used)) (wordsNat (lowWords q q.used)))) :
+-- END x86_64
+-- aarch64:     :
     mid.rsa_priv.RsaPrivateKey.new p q d dp dq iqmp n e ⦃ r => match r with
       | .Ok key => PrivKeyLoaded p q dp dq iqmp d n e key
       | .Err _ => ¬ PrivKeyOk (wordsNat (lowWords n n.used)) (wordsNat (lowWords p p.used))
@@ -2162,7 +2172,10 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   have hk64 : p3.used.val ≤ (64#usize : Usize).val := by rw [hp3u, h64]; exact hK64
   have hq3u' : q3.used.val = p3.used.val := by rw [hq3u]
   have hq3k : q3.used.val ≤ (64#usize : Usize).val := by rw [hq3u']; exact hk64
+-- BEGIN x86_64
   have hP' : MontProducts p3.used.val := by rw [hp3u]; exact hP
+-- END x86_64
+-- aarch64:   have hP' := mont_products p3.used.val
   step with montifier_spec p3 hk64 (by rw [hp3v]; exact hPo) as ⟨pm, hpmu, hpmv⟩
   step with montifier_spec q3 hq3k (by rw [hq3u, hq3v]; exact hQo) as ⟨qm, hqmu, hqmv⟩
   rw [hq3u, hq3v] at hqmv
@@ -2270,6 +2283,7 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     have := Nat.size_le.mpr (wordsNat_lt' (lowWords d d.used))
     rw [lowWords_length _ (by rw [h128]; exact hdu)] at this
     omega
+-- BEGIN x86_64
   have hvnk : val.wU.val ≤ 128 := hpub.2.1
   step with n_words_spec val hvnk as ⟨s, hsv⟩
   step with montifier_words_spec val hvnk as ⟨s1, hs1v⟩
@@ -2291,14 +2305,20 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
     (by rw [hsv]; exact hpub.2.2.1)
     (by rw [hsl, hsv]; exact hpub.2.2.2.2.2.2.2.2.2.1)
     (by rw [hsv, hs2v, hs3v, hp3v, hq3v, hvn]; exact hn) hqpl hml as ⟨ic, hic⟩
+-- END x86_64
+-- aarch64:   simp only [WP.spec_ok]
   dsimp only [PrivKeyLoaded, PrivKeyInv]
   refine ⟨⟨hpub, hq3u, hk64, by rw [hp3u]; omega, by rw [hp3v]; exact hPo, by rw [hq3v]; exact hQo,
     by rw [hp3v]; omega, by rw [hq3v]; omega, by rw [hvn, hp3v, hq3v]; exact hn.symm, hp0,
     by rw [hq3v]; exact hq0, by rw [hpmv, hp3v], by rw [hq3v]; exact hqmv, by rw [hdp1u]; omega, by rw [hdq1u]; omega,
+-- BEGIN x86_64
     by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v], ?_⟩,
+-- END x86_64
+-- aarch64:     by rw [hIQK, hp3v]; exact hlt, by rw [himv', hIQK, hp3v]⟩,
     hvn, hve, hp3u, hp3v, hq3v, rfl, hDP1, hDQ1, hIQK,
     ⟨hpublic, hmin, hPo, hQo, hPs1, hq2', hPs2, hQs2, hds,
       hn.symm, h9a.symm, by rw [← h9a]; exact h9b, h10a.symm, by rw [← h10a]; exact h10b, hlt, hinv⟩⟩
+-- BEGIN x86_64
   -- pyca/verified-garbage's CRT values, where `IfmaCrt::new` set them up.
   dsimp only [IfmaCrtInv]
   rcases hic with hw0 | ⟨hck, hw3, hwp, hnw, hpre, hpp, hqq, hvg⟩
@@ -2309,4 +2329,5 @@ theorem rsa_private_key_new_spec (hrun : Runs) (h : low.entry.Entry.assert_held 
   · exact clean_lowWords hdp1c (by rw [hdp1u, h64]; omega) (by rw [hdp1u, hp3u]; omega)
   · exact clean_lowWords hdq1c (by rw [hdq1u, h64]; omega) (by rw [hdq1u, hp3u]; omega)
 
+-- END x86_64
 end rind.x86_64

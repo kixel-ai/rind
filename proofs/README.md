@@ -5551,8 +5551,15 @@ implements RFC 8017's EMSA-PSS-ENCODE for the salt drawn by the random
 source. It covers a short output buffer and a failed draw. Both targets
 pin SHA-256 witnesses for PSS encoding and OAEP encoding and decoding
 in `Axioms.lean`. The encoders use a 32-byte system draw in these witnesses.
-The `rsa-aarch64-end-to-end` quest still tracks private key loading,
-signing and the OAEP API on aarch64.
+
+On aarch64, `RsaPrivKey.lean` proves which components `RsaPrivateKey::new`
+accepts and the CRT relations and Montgomery constants of the returned key.
+`RsaPrivate.lean` supplies the arithmetic and key invariant independently of
+private exponentiation. Neither primality nor equal prime widths are required.
+The constructor also uses generated s2n-bignum contracts for `word_recip`,
+`bignum_optsub`, `bignum_montifier`, `bignum_montredc`, `bignum_mul` and
+`bignum_bitsize`.
+The DER loaders, signing and OAEP API remain open on aarch64.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with

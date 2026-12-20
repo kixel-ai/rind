@@ -1173,6 +1173,14 @@ def main():
         m = copy.deepcopy(base)
         mutate(s, m)
         failed |= expect_failure(what, s, m, want)
+    # The memory result survives only if the wrapper actually discards the borrow.
+    path = "rind::low::aarch64::bignum_optsub::bignum_optsub_unchecked"
+    init = frees_register(path, "X0")
+    try:
+        single = dict(base, axiom=[e for e in base["axiom"] if e["wrapper"] == path])
+        failed |= expect_failure("an undeclared optsub borrow", stmts, single, "C_RETURN names a word")
+    finally:
+        ha.Wrapper.__init__ = init
     failed |= arm_exits_at_helper(stmts.copy(), base)
     failed |= arm_constant_span(stmts.copy())
     # The subroutine can keep a separation premise that the core cannot
