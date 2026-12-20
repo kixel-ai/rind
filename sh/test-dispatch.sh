@@ -157,7 +157,7 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
 # A misspelled internal role must fail even when a published crate matches.
 cat >bin/cargo <<'EOF'
 #!/usr/bin/env bash
-cat metadata.json
+cat "$(dirname "$0")/../metadata.json"
 EOF
 chmod +x bin/cargo
 cat >metadata.json <<'JSON'
@@ -175,11 +175,15 @@ fi
 cat >metadata.json <<'JSON'
 {"packages":[
   {"name":"core","publish":null,"metadata":{"rind":{"role":"core"}}},
-  {"name":"wrapper","publish":["crates-io"],"metadata":{"rind":{"role":"adapter"}}}
+  {"name":"rind-wrapper","publish":["crates-io"],"metadata":{"rind":{"role":"adapter"}}}
 ]}
 JSON
-if ! out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != "-p core -p wrapper" ]]; then
+if ! out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != "-p core -p rind-wrapper" ]]; then
     printf 'expected both crates.io packages, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+if ! out=$("$root/sh/adapter-versions.sh" --list) || [[ "$out" != "rind-wrapper" ]]; then
+    printf 'expected the explicitly published adapter, got:\n%s\n' "$out" >&2
     exit 1
 fi
 # A valid role must not mask a typo that would skip all the adapters.

@@ -19,7 +19,7 @@ fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 adapters='.packages[]
-| select((.name | startswith("rind-")) and .publish == null)'
+| select((.name | startswith("rind-")) and (.publish == null or .publish == ["crates-io"]))'
 if [[ "${1:-}" == --list ]]; then
     cargo metadata --no-deps --format-version 1 | jq -r "$adapters | .name"
     exit
