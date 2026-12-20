@@ -1865,17 +1865,25 @@ PYTHON
 # 15 GiB, Rind.Aarch64.MlKemDecapKey at 8.5, and most modules under 3; four
 # at once peaked at 24 GiB. So one fits in 15 GiB, and each further one takes
 # 4 more.
-lake_build() (
-    sample_memory_gib
-    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11 4)}}
-    lake build "$@"
-)
+lake_build() {
+    python3 ../admin/lean_cache.py build "$@"
+}
+
+# Only the root workspace uses Rind's shared Lake cache. Fixtures that
+# deliberately fail and the separate VG workspace call Lake directly.
+lean_check() {
+    if [[ $PWD == "$root/proofs" ]]; then
+        python3 ../admin/lean_cache.py env lean "$@"
+    else
+        lake env lean "$@"
+    fi
+}
 
 # The raw binary disassembler uses GNU binutils' native x86 target.
 kraken_bytes() {
     if [[ $(uname -sm) == "Linux x86_64" ]]; then
         lake_build +Cosim.ProgsX86_64Roots +AvxIfma.Progs +Cosim.RindX86_64 +Kraken.X64.Parser
-        lake env lean --run Foundations/Isa/X86_64.lean
+        lean_check --run Foundations/Isa/X86_64.lean
     else
         echo "admin/prove: skipped Kraken encoding and rejection checks (require Linux x86_64)" >&2
     fi
@@ -1960,7 +1968,7 @@ olean_audit() {
     # an absolute path following @ untranslated for native Lean.
     dir=$(mktemp -d "$(realpath --relative-to=. "$root/$out")/olean-audit.XXXXXX")
     repo_closure "$dir" "$@"
-    lake env lean --run "$root/admin/olean-audit.lean" "$root/admin/tcb-allowlist" --executable "@$dir/modules"
+    lean_check --run "$root/admin/olean-audit.lean" "$root/admin/tcb-allowlist" --executable "@$dir/modules"
     rm -rf "$dir"
 }
 
@@ -2077,10 +2085,11 @@ LEAN
     if ((memory_gib < 14)); then
         echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB live budget (admin/memory-budget --live, capped at ${RIND_PROVE_MAX_MEMORY_GIB:-32} GiB); it runs anyway and may be killed" >&2
     fi
+    python3 ../admin/test-lean-cache
     python3 ../admin/test-lean-dependencies
     # Publish the graph only once every group has passed replay.
     mkdir "$dir/pending"
-    lake env lean -j "$workers" --run ../admin/kernel-replay.lean --workers="$workers" --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "@$dir/modules"
+    lean_check -j "$workers" --run ../admin/kernel-replay.lean --workers="$workers" --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "@$dir/modules"
     mv "$dir/pending" "$dir/dependencies"
 }
 
@@ -2138,7 +2147,7 @@ PYTHON
         exit 1
     fi
     lake_build "${roots[@]/#/+}"
-    lake env lean --run ../admin/kernel-replay.lean "--export-only=$dir/export" "@$dir/modules"
+    lean_check --run ../admin/kernel-replay.lean "--export-only=$dir/export" "@$dir/modules"
     for fixture in KernelReplayFixture ExternalKernelFixture; do
         lake env lean -o "$dir/$fixture.olean" "$fixture.lean"
     done
@@ -6666,7 +6675,7 @@ rind_isa
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
-    result_shell=prove result_hash "$out/lean-normalized" lean admin/prove admin/limb32-proof admin/prove-bytes admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/prove admin/limb32-proof admin/prove-bytes admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/hol-axioms{,-x86_64,-aarch64}.toml admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
@@ -6704,8 +6713,8 @@ kraken_bytes
 # The generation reads the proofs the build just checked, using the drivers
 # emitted before `result_key lean`. Compare the output even when Lake reused
 # every proof from its artifact cache.
-lake env lean "../$out/assembly-axioms/generate-aarch64-axioms.lean"
-lake env lean "../$out/assembly-axioms/generate-x86_64-axioms.lean"
+lean_check "../$out/assembly-axioms/generate-aarch64-axioms.lean"
+lean_check "../$out/assembly-axioms/generate-x86_64-axioms.lean"
 # Reject widened frames, unmatched byte registration, and wrong outputs.
 # The source theorem must also cover leakage over the binding's public
 # state and witness its entry state.
@@ -6748,18 +6757,18 @@ for axiom_arch in Aarch64 X86_64; do
     diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
 done
 echo "admin/prove: checking VG program bindings" >&2
-lake env lean ../admin/test-vg-programs.lean
+lean_check ../admin/test-vg-programs.lean
 echo "admin/prove: regenerating VG bridges from checked contracts" >&2
 rm -rf "../$out/vg-bridges"
-lake env lean ../admin/vg-contracts.lean >"../$out/vg-contracts.jsonl"
+lean_check ../admin/vg-contracts.lean >"../$out/vg-contracts.jsonl"
 ../admin/vg-bridges "../$out/vg-bridges" --check <"../$out/vg-contracts.jsonl"
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
 # Aeneas emits same-named instances in both targets' Types modules.
-lake env lean ../admin/test-hol-axioms.lean
-lake env lean ../admin/test-hol-axioms-aarch64.lean
+lean_check ../admin/test-hol-axioms.lean
+lean_check ../admin/test-hol-axioms-aarch64.lean
 if [[ ${#skipped[@]} -eq 0 ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2
-    lake env lean "../$out/SimdVectors.lean"
+    lean_check "../$out/SimdVectors.lean"
 fi
 echo "admin/prove: replaying Lean declarations" >&2
 kernel_replay
@@ -6768,7 +6777,7 @@ bv_lrat_check "../$out/bv-lrat" "../$out/kernel-replay/modules"
 echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
 olean_audit_fixtures
 # The modules the kernel replay checked, `Rind` and its repository imports.
-lake env lean --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@../$out/kernel-replay/modules"
+lean_check --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@../$out/kernel-replay/modules"
 cd ..
 # A stale summary fails the run at its end, after the spec tests still run.
 summary_failed=
