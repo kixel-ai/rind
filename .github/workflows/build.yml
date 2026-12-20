@@ -121,7 +121,7 @@ jobs:
         run: cargo nextest run --cargo-profile test-fast -p rind -p rind-low -p rind-tests -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m
       - name: Run doc tests (debug)
         timeout-minutes: 5
-        run: cargo test --doc --profile test-fast -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m
+        run: cargo test --doc --profile test-fast -p rind -p rind-low -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m
       - name: Run tests (release)
         run: env SLOW_TESTS=1 cargo nextest run -p rind -p rind-low -p rind-tests -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m --release
 
@@ -151,7 +151,7 @@ jobs:
         run: cargo nextest run --cargo-profile test-fast -p rind -p rind-low -p rind-tests -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m --locked
       - name: Run doc tests (debug)
         timeout-minutes: 5
-        run: cargo test --doc --profile test-fast -p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m --locked
+        run: cargo test --doc --profile test-fast -p rind -p rind-low -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m --locked
       - name: Run tests (release)
         run: env SLOW_TESTS=1 cargo nextest run -p rind -p rind-low -p rind-tests -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-aws-lc-rs -p rind-dimpl -p rind-str0m --locked --release
 
