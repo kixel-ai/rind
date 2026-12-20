@@ -8,7 +8,7 @@ open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
 open rind.x86_64.mldsa
 
-/-! ## x86_64 ML-DSA AVX2 routines
+/-! ## x86_64 ML-DSA dispatch
 
 Zero polynomials are canonical and meet every coefficient bound. -/
 
@@ -37,25 +37,25 @@ private theorem polysBound (B : Int) (hB : 0 ≤ B) :
   rw [Slice.from_val, List.getElem!_replicate _ hk', zero_at j hj]
   simpa using hB
 
-theorem decompose32 (havx : HasAvx2) : hypotheses_of% MlDsaRoutines.decompose32_spec :=
-  ⟨havx, zero, zero, zeroCanonical, trivial⟩
+theorem decompose32 (hcpu : Simd) : hypotheses_of% MlDsaRoutines.decompose32_spec :=
+  ⟨hcpu, zero, zero, zeroCanonical, trivial⟩
 
-theorem decompose88 (havx : HasAvx2) : hypotheses_of% MlDsaRoutines.decompose88_spec :=
-  ⟨havx, zero, zero, zeroCanonical, trivial⟩
+theorem decompose88 (hcpu : Simd) : hypotheses_of% MlDsaRoutines.decompose88_spec :=
+  ⟨hcpu, zero, zero, zeroCanonical, trivial⟩
 
-theorem useHint32 (havx : HasAvx2) : hypotheses_of% MlDsaRoutines.useHint32_spec :=
-  ⟨havx, zero, zero, zeroCanonical, fun _ => false, fun i => by rw [unsigned_zero]; rfl, trivial⟩
+theorem useHint32 (hcpu : Simd) : hypotheses_of% MlDsaRoutines.useHint32_spec :=
+  ⟨hcpu, zero, zero, zeroCanonical, fun _ => false, fun i => by rw [unsigned_zero]; rfl, trivial⟩
 
-theorem useHint88 (havx : HasAvx2) : hypotheses_of% MlDsaRoutines.useHint88_spec :=
-  ⟨havx, zero, zero, zeroCanonical, fun _ => false, fun i => by rw [unsigned_zero]; rfl, trivial⟩
+theorem useHint88 (hcpu : Simd) : hypotheses_of% MlDsaRoutines.useHint88_spec :=
+  ⟨hcpu, zero, zero, zeroCanonical, fun _ => false, fun i => by rw [unsigned_zero]; rfl, trivial⟩
 
-theorem pointwiseAcc (havx : HasAvx2) : hypotheses_of% MlDsaRoutines.pointwiseAcc_spec :=
-  ⟨havx, zero, polys, polys, rfl, Or.inl (by simp [polys]), polysBound _ (by norm_num),
+theorem pointwiseAcc (hcpu : Simd) : hypotheses_of% MlDsaRoutines.pointwiseAcc_spec :=
+  ⟨hcpu, zero, polys, polys, rfl, Or.inl (by simp [polys]), polysBound _ (by norm_num),
     polysBound _ (by norm_num), trivial⟩
 
 theorem rejUniformTable : hypotheses_of% MlDsaRoutines.rej_uniform_table_spec := trivial
 
-/-! The portable routines use the same zero polynomials without an AVX2 premise. -/
+/-! The portable routines use the same zero polynomials without a CPU probe. -/
 
 private theorem portableCanonical :
     ∀ i < 256, 0 ≤ (zero.val[i]!).val ∧ (zero.val[i]!).val < 8380417 := by

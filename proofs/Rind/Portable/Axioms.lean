@@ -5,6 +5,7 @@ public import Rind.Portable.RsaWitnesses
 public import Rind.Portable.ChaChaWitnesses
 public import Rind.Portable.HashWitnesses
 public import Rind.Portable.KdfWitnesses
+public import Rind.Portable.MlDsaApiWitnesses
 public import Rind.Portable.MlKemApiWitnesses
 public import Rind.Portable.Sha3Witnesses
 public import Rind.Portable.SlhDsaWitnesses
@@ -35,7 +36,9 @@ RSA's word routines and Montgomery products are proven here too, the last
 in `rsa2048_mont_products`, which discharges RSA's `MontProducts`, as is the
 SHA-3 sponge down to its Keccak-f. ML-KEM uses that sponge and the same
 compares. Its two VG probes return no token on every input, including for
-ML-KEM-768. SLH-DSA uses the proven SHA-2 and SHA-3 functions, with
+ML-KEM-768. ML-DSA uses portable Keccak, the translated polynomial
+routines and the same parameter and expansion cache models as x86_64.
+SLH-DSA uses the proven SHA-2 and SHA-3 functions, with
 quote-checked models of the multilane glue and parameter constants.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
@@ -44,6 +47,908 @@ Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
 A change here is a change to the trust base.
 -/
+
+/-- info: rind.portable.witness.dsa.keygen44 witnesses rind.portable.MlDsaKeygen.keygen_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaKeygen.keygen_44 using witness.dsa.keygen44
+
+/-- info: 'rind.portable.MlDsaKeygen.keygen_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_44
+
+/-- info: rind.portable.witness.dsa.keygen65 witnesses rind.portable.MlDsaKeygen.keygen_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaKeygen.keygen_65 using witness.dsa.keygen65
+
+/-- info: 'rind.portable.MlDsaKeygen.keygen_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_65
+
+/-- info: rind.portable.witness.dsa.keygen87 witnesses rind.portable.MlDsaKeygen.keygen_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaKeygen.keygen_87 using witness.dsa.keygen87
+
+/-- info: 'rind.portable.MlDsaKeygen.keygen_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeygen.keygen_87
+
+/-- info: rind.portable.witness.dsa.seeded44 witnesses rind.portable.MlDsaKeyPair.from_seed_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_44 using witness.dsa.seeded44
+
+/-- info: 'rind.portable.MlDsaKeyPair.from_seed_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_44
+
+/-- info: rind.portable.witness.dsa.seeded65 witnesses rind.portable.MlDsaKeyPair.from_seed_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_65 using witness.dsa.seeded65
+
+/-- info: 'rind.portable.MlDsaKeyPair.from_seed_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_65
+
+/-- info: rind.portable.witness.dsa.seeded87 witnesses rind.portable.MlDsaKeyPair.from_seed_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_87 using witness.dsa.seeded87
+
+/-- info: 'rind.portable.MlDsaKeyPair.from_seed_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_87
+
+/-- info: rind.portable.witness.dsa.generateExact44 witnesses rind.portable.MlDsaKeyPair.generate_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_44 using witness.dsa.generateExact44
+
+/-- info: 'rind.portable.MlDsaKeyPair.generate_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_44
+
+/-- info: rind.portable.witness.dsa.generateExact65 witnesses rind.portable.MlDsaKeyPair.generate_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_65 using witness.dsa.generateExact65
+
+/-- info: 'rind.portable.MlDsaKeyPair.generate_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_65
+
+/-- info: rind.portable.witness.dsa.generateExact87 witnesses rind.portable.MlDsaKeyPair.generate_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_87 using witness.dsa.generateExact87
+
+/-- info: 'rind.portable.MlDsaKeyPair.generate_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_87
+
+/-- info: rind.portable.witness.dsa.fromSeed44 witnesses rind.portable.MlDsaKeyPair.from_seed_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_44_returns using witness.dsa.fromSeed44
+
+/-- info: 'rind.portable.MlDsaKeyPair.from_seed_44_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_44_returns
+
+/-- info: rind.portable.witness.dsa.fromSeed65 witnesses rind.portable.MlDsaKeyPair.from_seed_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_65_returns using witness.dsa.fromSeed65
+
+/-- info: 'rind.portable.MlDsaKeyPair.from_seed_65_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_65_returns
+
+/-- info: rind.portable.witness.dsa.fromSeed87 witnesses rind.portable.MlDsaKeyPair.from_seed_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.from_seed_87_returns using witness.dsa.fromSeed87
+
+/-- info: 'rind.portable.MlDsaKeyPair.from_seed_87_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.from_seed_87_returns
+
+/-- info: rind.portable.witness.dsa.generate44 witnesses rind.portable.MlDsaKeyPair.generate_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_44_returns using witness.dsa.generate44
+
+/-- info: 'rind.portable.MlDsaKeyPair.generate_44_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_44_returns
+
+/-- info: rind.portable.witness.dsa.generate65 witnesses rind.portable.MlDsaKeyPair.generate_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_65_returns using witness.dsa.generate65
+
+/-- info: 'rind.portable.MlDsaKeyPair.generate_65_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_65_returns
+
+/-- info: rind.portable.witness.dsa.generate87 witnesses rind.portable.MlDsaKeyPair.generate_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaKeyPair.generate_87_returns using witness.dsa.generate87
+
+/-- info: 'rind.portable.MlDsaKeyPair.generate_87_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaKeyPair.generate_87_returns
+
+/-- info: rind.portable.witness.dsa.loadSecret44 witnesses rind.portable.MlDsaLoad.from_secret_key_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_44 using witness.dsa.loadSecret44
+
+/-- info: 'rind.portable.MlDsaLoad.from_secret_key_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_44
+
+/-- info: rind.portable.witness.dsa.loadSecret65 witnesses rind.portable.MlDsaLoad.from_secret_key_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_65 using witness.dsa.loadSecret65
+
+/-- info: 'rind.portable.MlDsaLoad.from_secret_key_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_65
+
+/-- info: rind.portable.witness.dsa.loadSecret87 witnesses rind.portable.MlDsaLoad.from_secret_key_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_87 using witness.dsa.loadSecret87
+
+/-- info: 'rind.portable.MlDsaLoad.from_secret_key_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_87
+
+/-- info: rind.portable.witness.dsa.fromSecret44 witnesses rind.portable.MlDsaLoad.from_secret_key_44_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_44_returns using witness.dsa.fromSecret44
+
+/-- info: 'rind.portable.MlDsaLoad.from_secret_key_44_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_44_returns
+
+/-- info: rind.portable.witness.dsa.fromSecret65 witnesses rind.portable.MlDsaLoad.from_secret_key_65_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_65_returns using witness.dsa.fromSecret65
+
+/-- info: 'rind.portable.MlDsaLoad.from_secret_key_65_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_65_returns
+
+/-- info: rind.portable.witness.dsa.fromSecret87 witnesses rind.portable.MlDsaLoad.from_secret_key_87_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaLoad.from_secret_key_87_returns using witness.dsa.fromSecret87
+
+/-- info: 'rind.portable.MlDsaLoad.from_secret_key_87_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.from_secret_key_87_returns
+
+/-- info: rind.portable.witness.dsa.loadsKey witnesses rind.portable.MlDsaLoad.keyGen_loads; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaLoad.keyGen_loads using witness.dsa.loadsKey
+
+/-- info: 'rind.portable.MlDsaLoad.keyGen_loads' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaLoad.keyGen_loads
+
+/-- info: rind.portable.witness.dsa.wrongLength witnesses rind.portable.MlDsaStream.wrong_length; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness MlDsaStream.wrong_length using witness.dsa.wrongLength
+
+/-- info: 'rind.portable.MlDsaStream.wrong_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaStream.wrong_length
+
+/-- info: rind.portable.witness.dsa.streamSign witnesses rind.portable.MlDsaStream.sign_mu; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.sign_mu using witness.dsa.streamSign
+
+/-- info: 'rind.portable.MlDsaStream.sign_mu' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_mu
+
+/-- info: rind.portable.witness.dsa.streamVerify witnesses rind.portable.MlDsaStream.verify_mu; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.verify_mu using witness.dsa.streamVerify
+
+/-- info: 'rind.portable.MlDsaStream.verify_mu' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_mu
+
+/-- info: rind.portable.witness.dsa.streamSignEq witnesses rind.portable.MlDsaStream.sign_eq; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.sign_eq using witness.dsa.streamSignEq
+
+/-- info: 'rind.portable.MlDsaStream.sign_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaStream.sign_eq
+
+/-- info: rind.portable.witness.dsa.streamEq witnesses rind.portable.MlDsaStream.verify_eq; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaStream.verify_eq using witness.dsa.streamEq
+
+/-- info: 'rind.portable.MlDsaStream.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaStream.verify_eq
+
+/-- info: rind.portable.witness.dsa.pkcs44 witnesses rind.portable.MlDsaPkcs8.from_pkcs8_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaPkcs8.from_pkcs8_44 using witness.dsa.pkcs44
+
+/-- info: 'rind.portable.MlDsaPkcs8.from_pkcs8_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_44
+
+/-- info: rind.portable.witness.dsa.pkcs65 witnesses rind.portable.MlDsaPkcs8.from_pkcs8_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaPkcs8.from_pkcs8_65 using witness.dsa.pkcs65
+
+/-- info: 'rind.portable.MlDsaPkcs8.from_pkcs8_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_65
+
+/-- info: rind.portable.witness.dsa.pkcs87 witnesses rind.portable.MlDsaPkcs8.from_pkcs8_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaPkcs8.from_pkcs8_87 using witness.dsa.pkcs87
+
+/-- info: 'rind.portable.MlDsaPkcs8.from_pkcs8_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPkcs8.from_pkcs8_87
+
+/-- info: rind.portable.witness.dsa.spki44 witnesses rind.portable.MlDsaSpki.from_spki_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSpki.from_spki_44 using witness.dsa.spki44
+
+/-- info: 'rind.portable.MlDsaSpki.from_spki_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_44
+
+/-- info: rind.portable.witness.dsa.spki65 witnesses rind.portable.MlDsaSpki.from_spki_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSpki.from_spki_65 using witness.dsa.spki65
+
+/-- info: 'rind.portable.MlDsaSpki.from_spki_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_65
+
+/-- info: rind.portable.witness.dsa.spki87 witnesses rind.portable.MlDsaSpki.from_spki_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSpki.from_spki_87 using witness.dsa.spki87
+
+/-- info: 'rind.portable.MlDsaSpki.from_spki_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.from_spki_87
+
+/-- info: rind.portable.witness.dsa.loadsDer witnesses rind.portable.MlDsaSpki.loads_der; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaSpki.loads_der using witness.dsa.loadsDer
+
+/-- info: 'rind.portable.MlDsaSpki.loads_der' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.loads_der
+
+/-- info: rind.portable.witness.dsa.holdsVerifies witnesses rind.portable.MlDsaSpki.holds_verifies; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaSpki.holds_verifies using witness.dsa.holdsVerifies
+
+/-- info: 'rind.portable.MlDsaSpki.holds_verifies' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSpki.holds_verifies
+
+/-- info: rind.portable.witness.dsa.signMuExact44 witnesses rind.portable.MlDsaSignFips.sign_mu_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_44 using witness.dsa.signMuExact44
+
+/-- info: 'rind.portable.MlDsaSignFips.sign_mu_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_44
+
+/-- info: rind.portable.witness.dsa.signMuExact65 witnesses rind.portable.MlDsaSignFips.sign_mu_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_65 using witness.dsa.signMuExact65
+
+/-- info: 'rind.portable.MlDsaSignFips.sign_mu_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_65
+
+/-- info: rind.portable.witness.dsa.signMuExact87 witnesses rind.portable.MlDsaSignFips.sign_mu_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_87 using witness.dsa.signMuExact87
+
+/-- info: 'rind.portable.MlDsaSignFips.sign_mu_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_87
+
+/-- info: rind.portable.witness.dsa.signMuReturns44 witnesses rind.portable.MlDsaSignFips.sign_mu_44_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_44_returns using witness.dsa.signMuReturns44
+
+/-- info: 'rind.portable.MlDsaSignFips.sign_mu_44_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_44_returns
+
+/-- info: rind.portable.witness.dsa.signMuReturns65 witnesses rind.portable.MlDsaSignFips.sign_mu_65_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_65_returns using witness.dsa.signMuReturns65
+
+/-- info: 'rind.portable.MlDsaSignFips.sign_mu_65_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_65_returns
+
+/-- info: rind.portable.witness.dsa.signMuReturns87 witnesses rind.portable.MlDsaSignFips.sign_mu_87_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaSignFips.sign_mu_87_returns using witness.dsa.signMuReturns87
+
+/-- info: 'rind.portable.MlDsaSignFips.sign_mu_87_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignFips.sign_mu_87_returns
+
+/-- info: rind.portable.witness.dsa.signContext44 witnesses rind.portable.MlDsaSignApi.sign_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_44 using witness.dsa.signContext44
+
+/-- info: 'rind.portable.MlDsaSignApi.sign_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_44
+
+/-- info: rind.portable.witness.dsa.signContext65 witnesses rind.portable.MlDsaSignApi.sign_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_65 using witness.dsa.signContext65
+
+/-- info: 'rind.portable.MlDsaSignApi.sign_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_65
+
+/-- info: rind.portable.witness.dsa.signContext87 witnesses rind.portable.MlDsaSignApi.sign_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_87 using witness.dsa.signContext87
+
+/-- info: 'rind.portable.MlDsaSignApi.sign_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_87
+
+/-- info: rind.portable.witness.dsa.signReturns44 witnesses rind.portable.MlDsaSignApi.sign_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_44_returns using witness.dsa.signReturns44
+
+/-- info: 'rind.portable.MlDsaSignApi.sign_44_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_44_returns
+
+/-- info: rind.portable.witness.dsa.signReturns65 witnesses rind.portable.MlDsaSignApi.sign_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_65_returns using witness.dsa.signReturns65
+
+/-- info: 'rind.portable.MlDsaSignApi.sign_65_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_65_returns
+
+/-- info: rind.portable.witness.dsa.signReturns87 witnesses rind.portable.MlDsaSignApi.sign_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlDsaSignApi.sign_87_returns using witness.dsa.signReturns87
+
+/-- info: 'rind.portable.MlDsaSignApi.sign_87_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaSignApi.sign_87_returns
+
+/-- info: rind.portable.witness.dsa.verifyMu44 witnesses rind.portable.MlDsaVerifyFips.verify_mu_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_mu_44 using witness.dsa.verifyMu44
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_mu_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_44
+
+/-- info: rind.portable.witness.dsa.verifyMu65 witnesses rind.portable.MlDsaVerifyFips.verify_mu_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_mu_65 using witness.dsa.verifyMu65
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_mu_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_65
+
+/-- info: rind.portable.witness.dsa.verifyMu87 witnesses rind.portable.MlDsaVerifyFips.verify_mu_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_mu_87 using witness.dsa.verifyMu87
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_mu_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_mu_87
+
+/-- info: rind.portable.witness.dsa.internal44 witnesses rind.portable.MlDsaVerifyFips.verify_internal_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_44 using witness.dsa.internal44
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_internal_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_44
+
+/-- info: rind.portable.witness.dsa.internalReturns44 witnesses rind.portable.MlDsaVerifyFips.verify_internal_44_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_44_returns using witness.dsa.internalReturns44
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_internal_44_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_44_returns
+
+/-- info: rind.portable.witness.dsa.internal65 witnesses rind.portable.MlDsaVerifyFips.verify_internal_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_65 using witness.dsa.internal65
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_internal_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_65
+
+/-- info: rind.portable.witness.dsa.internalReturns65 witnesses rind.portable.MlDsaVerifyFips.verify_internal_65_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_65_returns using witness.dsa.internalReturns65
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_internal_65_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_65_returns
+
+/-- info: rind.portable.witness.dsa.internal87 witnesses rind.portable.MlDsaVerifyFips.verify_internal_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_87 using witness.dsa.internal87
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_internal_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_87
+
+/-- info: rind.portable.witness.dsa.internalReturns87 witnesses rind.portable.MlDsaVerifyFips.verify_internal_87_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
+#guard_msgs in
+#check_witness MlDsaVerifyFips.verify_internal_87_returns using witness.dsa.internalReturns87
+
+/-- info: 'rind.portable.MlDsaVerifyFips.verify_internal_87_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaVerifyFips.verify_internal_87_returns
+
+/-- info: rind.portable.witness.dsa.verify44 witnesses rind.portable.MlDsaApi.verify_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_44 using witness.dsa.verify44
+
+/-- info: 'rind.portable.MlDsaApi.verify_44' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_44
+
+/-- info: rind.portable.witness.dsa.verifyReturns44 witnesses rind.portable.MlDsaApi.verify_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_44_returns using witness.dsa.verifyReturns44
+
+/-- info: 'rind.portable.MlDsaApi.verify_44_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_44_returns
+
+/-- info: rind.portable.witness.dsa.verify65 witnesses rind.portable.MlDsaApi.verify_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_65 using witness.dsa.verify65
+
+/-- info: 'rind.portable.MlDsaApi.verify_65' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_65
+
+/-- info: rind.portable.witness.dsa.verifyReturns65 witnesses rind.portable.MlDsaApi.verify_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_65_returns using witness.dsa.verifyReturns65
+
+/-- info: 'rind.portable.MlDsaApi.verify_65_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_65_returns
+
+/-- info: rind.portable.witness.dsa.verify87 witnesses rind.portable.MlDsaApi.verify_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_87 using witness.dsa.verify87
+
+/-- info: 'rind.portable.MlDsaApi.verify_87' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_87
+
+/-- info: rind.portable.witness.dsa.verifyReturns87 witnesses rind.portable.MlDsaApi.verify_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.verify_87_returns using witness.dsa.verifyReturns87
+
+/-- info: 'rind.portable.MlDsaApi.verify_87_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaApi.verify_87_returns
+
+/-- info: rind.portable.witness.dsa.newKey witnesses rind.portable.MlDsaApi.new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlDsaApi.new_spec using witness.dsa.newKey
+
+/-- info: 'rind.portable.MlDsaApi.new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaApi.new_spec
+
+/-- info: rind.portable.witness.dsa.newKey witnesses rind.portable.mldsa_public_key_new_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa_public_key_new_panic_free using witness.dsa.newKey
+
+/-- info: 'rind.portable.mldsa_public_key_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa_public_key_new_panic_free
+
+/-- info: rind.portable.witness.dsa.spkiPanicFree witnesses rind.portable.mldsa_public_key_from_spki_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa_public_key_from_spki_panic_free using witness.dsa.spkiPanicFree
+
+/-- info: 'rind.portable.mldsa_public_key_from_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa_public_key_from_spki_panic_free
+
+/-- info: rind.portable.witness.dsa.verifyReturns44 witnesses rind.portable.mldsa44_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_verify_panic_free using witness.dsa.verifyReturns44
+
+/-- info: 'rind.portable.mldsa44_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa44_verify_panic_free
+
+/-- info: rind.portable.witness.dsa.verifyReturns65 witnesses rind.portable.mldsa65_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_verify_panic_free using witness.dsa.verifyReturns65
+
+/-- info: 'rind.portable.mldsa65_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa65_verify_panic_free
+
+/-- info: rind.portable.witness.dsa.verifyReturns87 witnesses rind.portable.mldsa87_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_verify_panic_free using witness.dsa.verifyReturns87
+
+/-- info: 'rind.portable.mldsa87_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa87_verify_panic_free
+
+/-- info: rind.portable.witness.dsa.streamSafe44 witnesses rind.portable.mldsa44_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_stream_verify_panic_free using witness.dsa.streamSafe44
+
+/-- info: 'rind.portable.mldsa44_stream_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa44_stream_verify_panic_free
+
+/-- info: rind.portable.witness.dsa.streamSafe65 witnesses rind.portable.mldsa65_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_stream_verify_panic_free using witness.dsa.streamSafe65
+
+/-- info: 'rind.portable.mldsa65_stream_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa65_stream_verify_panic_free
+
+/-- info: rind.portable.witness.dsa.streamSafe87 witnesses rind.portable.mldsa87_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_stream_verify_panic_free using witness.dsa.streamSafe87
+
+/-- info: 'rind.portable.mldsa87_stream_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa87_stream_verify_panic_free
+
+/-- info: rind.portable.witness.dsa.fromSecret44 witnesses rind.portable.mldsa44_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_from_secret_key_panic_free using witness.dsa.fromSecret44
+
+/-- info: 'rind.portable.mldsa44_from_secret_key_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa44_from_secret_key_panic_free
+
+/-- info: rind.portable.witness.dsa.fromSecret65 witnesses rind.portable.mldsa65_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_from_secret_key_panic_free using witness.dsa.fromSecret65
+
+/-- info: 'rind.portable.mldsa65_from_secret_key_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa65_from_secret_key_panic_free
+
+/-- info: rind.portable.witness.dsa.fromSecret87 witnesses rind.portable.mldsa87_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_from_secret_key_panic_free using witness.dsa.fromSecret87
+
+/-- info: 'rind.portable.mldsa87_from_secret_key_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa87_from_secret_key_panic_free
+
+/-- info: rind.portable.witness.dsa.pkcs44 witnesses rind.portable.mldsa44_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa44_from_pkcs8_panic_free using witness.dsa.pkcs44
+
+/-- info: 'rind.portable.mldsa44_from_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa44_from_pkcs8_panic_free
+
+/-- info: rind.portable.witness.dsa.pkcs65 witnesses rind.portable.mldsa65_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa65_from_pkcs8_panic_free using witness.dsa.pkcs65
+
+/-- info: 'rind.portable.mldsa65_from_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa65_from_pkcs8_panic_free
+
+/-- info: rind.portable.witness.dsa.pkcs87 witnesses rind.portable.mldsa87_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
+ ∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness mldsa87_from_pkcs8_panic_free using witness.dsa.pkcs87
+
+/-- info: 'rind.portable.mldsa87_from_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mldsa87_from_pkcs8_panic_free
 
 /-- info: rind.portable.witness.slh.verify witnesses rind.portable.SlhDsaApi.api_verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

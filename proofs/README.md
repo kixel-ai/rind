@@ -1364,12 +1364,14 @@ kernel checking the tables rind passes against s2n-bignum's, x86_64's
 rejection table through the `const fn` that builds it; `Rind/S2nMlDsa.lean`
 transliterates their postconditions and bridges the NTTs' to FIPS 204's
 Algorithms 41 and 42, which `Rind/MlDsaNtt.lean` puts in closed form.
-Each operation's proof is written once, in the `Rind/X86_64/MlDsa*.lean`
-files below, over the names both targets' `MlDsaRoutines.lean` give their
-routines' specs and their NTT-domain order (`layout`, `nttPoly`), and
-`admin/prove` writes aarch64's copy of each, dropping x86_64's hypothesis
-`HasAvx2`, that the CPU has AVX2, so that each wrapper runs s2n-bignum's
-routine.
+The shared proofs in `Rind/X86_64/MlDsa*.lean` read NTT-domain coefficients
+through `MlDsaRoutines.layout` and `nttPoly`. On x86_64, `RunsSha3` already
+says the AVX2 probe returns. With a token, the wrappers use the AVX2
+permutation. Without one, they use natural order. Both paths meet the same
+bounds and rejection sampling contracts, including the generic loops that
+finish short assembly batches. `admin/prove` copies the API proofs to
+aarch64 and Portable, which call their routines directly. Portable uses
+its own `--cfg rind_portable` translation and `Rind/Portable/Keccak.lean`.
 
 `Rind/X86_64/MlDsaPortable.lean` proves, on no axiom, the Rust port of
 mldsa-native's portable C in `low::generic::mldsa_poly`, which x86_64 runs
@@ -1388,7 +1390,9 @@ implements the corresponding fold of FIPS 204 Algorithm 41 or 42, with a
 bound that grows only on coefficients already written. From inputs of
 magnitude below `q`, the forward output stays below `9q`. The inverse's final
 multiply includes both `256⁻¹` and the Montgomery factor `2^32`, and its output
-stays below `q`. The x86_64 API proofs still take `HasAvx2`.
+stays below `q`. Portable shares both arithmetic proofs and
+`MlDsaNatural.lean`, which relates signed coefficients to the rounding,
+hint and pointwise product specifications.
 
 `Rind/X86_64/MlDsaCt.lean` and `Rind/Aarch64/MlDsaCt.lean` prove
 `VG.ConstantTime` for the three multiply-accumulates on each target and
@@ -1419,8 +1423,9 @@ SHAKE's unbounded output, and whatever the bounds for a signature of the
 wrong length or one that fails the checks needing no sampling (`SigShapeOk`:
 hints that decode and `‖z‖∞ < γ₁ - β`), which rind refuses before sampling.
 Each takes as hypotheses that the CPU runs the
-SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
-MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
+SHA-3 routines (`RunsSha3`) and that `Mcdt::enter` returns. The guard
+sets the MXCSR mitigation where needed on x86 and x86_64, including
+portable builds, and does nothing on other architectures. They take a
 key whose ready cache holds the expansion of its encoded bytes (`Owned`), which
 `MlDsaApi.new_spec` and the key pair constructors give the key they make:
 from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
@@ -1544,7 +1549,7 @@ where every attempt rejects within one (`SignReturns`), for a key pair whose `Ex
 for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
 `from_secret_key` loads (`from_secret_key_*_returns`).
 
-On x86_64 with AVX2 and on aarch64, `MlDsaStream.lean` proves
+On all three targets, `MlDsaStream.lean` proves
 `KeyPair::signer` and `PublicKey::verifier` reject contexts over 255 bytes
 with `WrongLength` (one-shot verification uses `BadSignature`).
 For every list of chunks, including empty chunks, `sign_mu` and `verify_mu`
@@ -1575,7 +1580,7 @@ constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
 (Algorithm 19). `IsLoad` is the hand model of the `params!` macro's
 `public_key_from_secret`.
 
-On both targets, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
+On all three targets, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
 for all three parameter sets. It proves the loader returns whenever the
 required sampling finishes. Malformed DER and a wrong length for the seed
 or standalone expanded key require no sampling. When both fields are present,
@@ -1590,7 +1595,7 @@ applies `SkValid` when the seed is absent, and checks any v2 public key
 against the derived one. All successes establish `Valid`, preserving the
 seed exactly when present.
 
-On both targets, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
+On all three targets, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
 for all three parameter sets (`from_spki_44`, `from_spki_65`, `from_spki_87`),
 with no sampling, so it always returns. It refuses malformed DER, another
 algorithm, present parameters, and a key of the wrong length (`Loads`). A key
@@ -3200,7 +3205,7 @@ linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 `rsa::private_components` and `pkcs8_private_components`, which read an RSA
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
 and `from_pkcs8_der`, both of which x86_64's translation reaches, its
-`FunsExternal.lean` linking them. The two ML-DSA targets also link
+`FunsExternal.lean` linking them. All three ML-DSA targets also link
 `ml_dsa::decode_pkcs8` and `decode_spki` for RFC 9881 private and public keys.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,

@@ -268,8 +268,8 @@ model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states. `XWingApi` discharges them with
 the ML-KEM proofs above, including both VG selectors and the fallback.
 ML-DSA's key generation, signing, expanded private key loading, and
-verification take the hypothesis `HasAvx2`, that the CPU has AVX2, so that
-each wrapper runs s2n-bignum's routine. Key generation rests on SHA-3's
+verification use the AVX2 probe in `RunsSha3`. Its result selects the AVX2
+routines or portable Rust in natural order. Key generation rests on SHA-3's
 axioms and those routines' in `Rind.X86_64.MlDsaRoutines`, `Mcdt::enter`
 returning, and `IsSet`; its key pair API also on the entry guard returning,
 on `Rind.ReuseCache`'s hand model of the expansion cache, and the `Params` impl's `keygen` (`IsKeygen`), which the macro
@@ -11717,8 +11717,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaCt.pointwise_acc_l7_ct
 
-/-- info: rind.x86_64.witness.mlDsa.decompose32 witnesses rind.x86_64.MlDsaRoutines.decompose32_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+/-- info: rind.x86_64.witness.mlDsa.decompose32 witnesses rind.x86_64.MlDsaRoutines.decompose32_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness MlDsaRoutines.decompose32_spec using witness.mlDsa.decompose32
 
@@ -11729,8 +11729,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaRoutines.decompose32_spec
 
-/-- info: rind.x86_64.witness.mlDsa.decompose88 witnesses rind.x86_64.MlDsaRoutines.decompose88_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+/-- info: rind.x86_64.witness.mlDsa.decompose88 witnesses rind.x86_64.MlDsaRoutines.decompose88_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness MlDsaRoutines.decompose88_spec using witness.mlDsa.decompose88
 
@@ -11741,8 +11741,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaRoutines.decompose88_spec
 
-/-- info: rind.x86_64.witness.mlDsa.useHint32 witnesses rind.x86_64.MlDsaRoutines.useHint32_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+/-- info: rind.x86_64.witness.mlDsa.useHint32 witnesses rind.x86_64.MlDsaRoutines.useHint32_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness MlDsaRoutines.useHint32_spec using witness.mlDsa.useHint32
 
@@ -11753,8 +11753,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaRoutines.useHint32_spec
 
-/-- info: rind.x86_64.witness.mlDsa.useHint88 witnesses rind.x86_64.MlDsaRoutines.useHint88_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+/-- info: rind.x86_64.witness.mlDsa.useHint88 witnesses rind.x86_64.MlDsaRoutines.useHint88_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness MlDsaRoutines.useHint88_spec using witness.mlDsa.useHint88
 
@@ -11765,8 +11765,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaRoutines.useHint88_spec
 
-/-- info: rind.x86_64.witness.mlDsa.pointwiseAcc witnesses rind.x86_64.MlDsaRoutines.pointwiseAcc_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+/-- info: rind.x86_64.witness.mlDsa.pointwiseAcc witnesses rind.x86_64.MlDsaRoutines.pointwiseAcc_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness MlDsaRoutines.pointwiseAcc_spec using witness.mlDsa.pointwiseAcc
 
@@ -11785,9 +11785,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaRoutines.rej_uniform_table_spec
 
-/-- info: rind.x86_64.witness.dsa.keygen44 witnesses rind.x86_64.MlDsaKeygen.keygen_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.keygen44 witnesses rind.x86_64.MlDsaKeygen.keygen_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -11812,9 +11811,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_44
 
-/-- info: rind.x86_64.witness.dsa.keygen65 witnesses rind.x86_64.MlDsaKeygen.keygen_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.keygen65 witnesses rind.x86_64.MlDsaKeygen.keygen_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -11839,9 +11837,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_65
 
-/-- info: rind.x86_64.witness.dsa.keygen87 witnesses rind.x86_64.MlDsaKeygen.keygen_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.keygen87 witnesses rind.x86_64.MlDsaKeygen.keygen_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -11866,9 +11863,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeygen.keygen_87
 
-/-- info: rind.x86_64.witness.dsa.seeded44 witnesses rind.x86_64.MlDsaKeyPair.from_seed_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.seeded44 witnesses rind.x86_64.MlDsaKeyPair.from_seed_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -11894,9 +11890,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44
 
-/-- info: rind.x86_64.witness.dsa.seeded65 witnesses rind.x86_64.MlDsaKeyPair.from_seed_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.seeded65 witnesses rind.x86_64.MlDsaKeyPair.from_seed_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -11922,9 +11917,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65
 
-/-- info: rind.x86_64.witness.dsa.seeded87 witnesses rind.x86_64.MlDsaKeyPair.from_seed_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.seeded87 witnesses rind.x86_64.MlDsaKeyPair.from_seed_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -11950,9 +11944,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87
 
-/-- info: rind.x86_64.witness.dsa.generateExact44 witnesses rind.x86_64.MlDsaKeyPair.generate_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.generateExact44 witnesses rind.x86_64.MlDsaKeyPair.generate_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -11979,9 +11972,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44
 
-/-- info: rind.x86_64.witness.dsa.generateExact65 witnesses rind.x86_64.MlDsaKeyPair.generate_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.generateExact65 witnesses rind.x86_64.MlDsaKeyPair.generate_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12008,9 +12000,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65
 
-/-- info: rind.x86_64.witness.dsa.generateExact87 witnesses rind.x86_64.MlDsaKeyPair.generate_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.generateExact87 witnesses rind.x86_64.MlDsaKeyPair.generate_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12037,9 +12028,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87
 
-/-- info: rind.x86_64.witness.dsa.fromSeed44 witnesses rind.x86_64.MlDsaKeyPair.from_seed_44_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSeed44 witnesses rind.x86_64.MlDsaKeyPair.from_seed_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12065,9 +12055,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_44_returns
 
-/-- info: rind.x86_64.witness.dsa.fromSeed65 witnesses rind.x86_64.MlDsaKeyPair.from_seed_65_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSeed65 witnesses rind.x86_64.MlDsaKeyPair.from_seed_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12093,9 +12082,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_65_returns
 
-/-- info: rind.x86_64.witness.dsa.fromSeed87 witnesses rind.x86_64.MlDsaKeyPair.from_seed_87_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSeed87 witnesses rind.x86_64.MlDsaKeyPair.from_seed_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12121,9 +12109,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.from_seed_87_returns
 
-/-- info: rind.x86_64.witness.dsa.generate44 witnesses rind.x86_64.MlDsaKeyPair.generate_44_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.generate44 witnesses rind.x86_64.MlDsaKeyPair.generate_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12150,9 +12137,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_44_returns
 
-/-- info: rind.x86_64.witness.dsa.generate65 witnesses rind.x86_64.MlDsaKeyPair.generate_65_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.generate65 witnesses rind.x86_64.MlDsaKeyPair.generate_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12179,9 +12165,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_65_returns
 
-/-- info: rind.x86_64.witness.dsa.generate87 witnesses rind.x86_64.MlDsaKeyPair.generate_87_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.generate87 witnesses rind.x86_64.MlDsaKeyPair.generate_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12208,9 +12193,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaKeyPair.generate_87_returns
 
-/-- info: rind.x86_64.witness.dsa.loadSecret44 witnesses rind.x86_64.MlDsaLoad.from_secret_key_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.loadSecret44 witnesses rind.x86_64.MlDsaLoad.from_secret_key_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12241,9 +12225,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44
 
-/-- info: rind.x86_64.witness.dsa.loadSecret65 witnesses rind.x86_64.MlDsaLoad.from_secret_key_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.loadSecret65 witnesses rind.x86_64.MlDsaLoad.from_secret_key_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12274,9 +12257,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65
 
-/-- info: rind.x86_64.witness.dsa.loadSecret87 witnesses rind.x86_64.MlDsaLoad.from_secret_key_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.loadSecret87 witnesses rind.x86_64.MlDsaLoad.from_secret_key_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12307,9 +12289,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_87
 
-/-- info: rind.x86_64.witness.dsa.fromSecret44 witnesses rind.x86_64.MlDsaLoad.from_secret_key_44_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSecret44 witnesses rind.x86_64.MlDsaLoad.from_secret_key_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12335,9 +12316,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_44_returns
 
-/-- info: rind.x86_64.witness.dsa.fromSecret65 witnesses rind.x86_64.MlDsaLoad.from_secret_key_65_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSecret65 witnesses rind.x86_64.MlDsaLoad.from_secret_key_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12363,9 +12343,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaLoad.from_secret_key_65_returns
 
-/-- info: rind.x86_64.witness.dsa.fromSecret87 witnesses rind.x86_64.MlDsaLoad.from_secret_key_87_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSecret87 witnesses rind.x86_64.MlDsaLoad.from_secret_key_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12430,9 +12409,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaStream.wrong_length
 
-/-- info: rind.x86_64.witness.dsa.streamSign witnesses rind.x86_64.MlDsaStream.sign_mu; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.streamSign witnesses rind.x86_64.MlDsaStream.sign_mu; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12486,9 +12464,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaStream.verify_mu
 
-/-- info: rind.x86_64.witness.dsa.streamSignEq witnesses rind.x86_64.MlDsaStream.sign_eq; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.streamSignEq witnesses rind.x86_64.MlDsaStream.sign_eq; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12542,9 +12519,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaStream.verify_eq
 
-/-- info: rind.x86_64.witness.dsa.pkcs44 witnesses rind.x86_64.MlDsaPkcs8.from_pkcs8_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.pkcs44 witnesses rind.x86_64.MlDsaPkcs8.from_pkcs8_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12572,9 +12548,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_44
 
-/-- info: rind.x86_64.witness.dsa.pkcs65 witnesses rind.x86_64.MlDsaPkcs8.from_pkcs8_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.pkcs65 witnesses rind.x86_64.MlDsaPkcs8.from_pkcs8_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12602,9 +12577,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaPkcs8.from_pkcs8_65
 
-/-- info: rind.x86_64.witness.dsa.pkcs87 witnesses rind.x86_64.MlDsaPkcs8.from_pkcs8_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.pkcs87 witnesses rind.x86_64.MlDsaPkcs8.from_pkcs8_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12712,9 +12686,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSpki.holds_verifies
 
-/-- info: rind.x86_64.witness.dsa.signMuExact44 witnesses rind.x86_64.MlDsaSignFips.sign_mu_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signMuExact44 witnesses rind.x86_64.MlDsaSignFips.sign_mu_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12749,9 +12722,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44
 
-/-- info: rind.x86_64.witness.dsa.signMuExact65 witnesses rind.x86_64.MlDsaSignFips.sign_mu_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signMuExact65 witnesses rind.x86_64.MlDsaSignFips.sign_mu_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12786,9 +12758,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65
 
-/-- info: rind.x86_64.witness.dsa.signMuExact87 witnesses rind.x86_64.MlDsaSignFips.sign_mu_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signMuExact87 witnesses rind.x86_64.MlDsaSignFips.sign_mu_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12823,9 +12794,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87
 
-/-- info: rind.x86_64.witness.dsa.signMuReturns44 witnesses rind.x86_64.MlDsaSignFips.sign_mu_44_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signMuReturns44 witnesses rind.x86_64.MlDsaSignFips.sign_mu_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12860,9 +12830,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_44_returns
 
-/-- info: rind.x86_64.witness.dsa.signMuReturns65 witnesses rind.x86_64.MlDsaSignFips.sign_mu_65_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signMuReturns65 witnesses rind.x86_64.MlDsaSignFips.sign_mu_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12897,9 +12866,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_65_returns
 
-/-- info: rind.x86_64.witness.dsa.signMuReturns87 witnesses rind.x86_64.MlDsaSignFips.sign_mu_87_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signMuReturns87 witnesses rind.x86_64.MlDsaSignFips.sign_mu_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12934,9 +12902,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignFips.sign_mu_87_returns
 
-/-- info: rind.x86_64.witness.dsa.signContext44 witnesses rind.x86_64.MlDsaSignApi.sign_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signContext44 witnesses rind.x86_64.MlDsaSignApi.sign_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -12972,9 +12939,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44
 
-/-- info: rind.x86_64.witness.dsa.signContext65 witnesses rind.x86_64.MlDsaSignApi.sign_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signContext65 witnesses rind.x86_64.MlDsaSignApi.sign_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13010,9 +12976,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65
 
-/-- info: rind.x86_64.witness.dsa.signContext87 witnesses rind.x86_64.MlDsaSignApi.sign_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signContext87 witnesses rind.x86_64.MlDsaSignApi.sign_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13048,9 +13013,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87
 
-/-- info: rind.x86_64.witness.dsa.signReturns44 witnesses rind.x86_64.MlDsaSignApi.sign_44_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signReturns44 witnesses rind.x86_64.MlDsaSignApi.sign_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13086,9 +13050,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_44_returns
 
-/-- info: rind.x86_64.witness.dsa.signReturns65 witnesses rind.x86_64.MlDsaSignApi.sign_65_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signReturns65 witnesses rind.x86_64.MlDsaSignApi.sign_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13124,9 +13087,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_65_returns
 
-/-- info: rind.x86_64.witness.dsa.signReturns87 witnesses rind.x86_64.MlDsaSignApi.sign_87_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.signReturns87 witnesses rind.x86_64.MlDsaSignApi.sign_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13162,9 +13124,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaSignApi.sign_87_returns
 
-/-- info: rind.x86_64.witness.dsa.verifyMu44 witnesses rind.x86_64.MlDsaVerifyFips.verify_mu_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyMu44 witnesses rind.x86_64.MlDsaVerifyFips.verify_mu_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13193,9 +13154,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_44
 
-/-- info: rind.x86_64.witness.dsa.verifyMu65 witnesses rind.x86_64.MlDsaVerifyFips.verify_mu_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyMu65 witnesses rind.x86_64.MlDsaVerifyFips.verify_mu_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13224,9 +13184,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_65
 
-/-- info: rind.x86_64.witness.dsa.verifyMu87 witnesses rind.x86_64.MlDsaVerifyFips.verify_mu_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyMu87 witnesses rind.x86_64.MlDsaVerifyFips.verify_mu_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13255,9 +13214,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_mu_87
 
-/-- info: rind.x86_64.witness.dsa.internal44 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.internal44 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13286,9 +13244,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44
 
-/-- info: rind.x86_64.witness.dsa.internalReturns44 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_44_returns; outside facts: [∃
-   t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.internalReturns44 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_44_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13317,9 +13274,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_44_returns
 
-/-- info: rind.x86_64.witness.dsa.internal65 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.internal65 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13348,9 +13304,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65
 
-/-- info: rind.x86_64.witness.dsa.internalReturns65 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_65_returns; outside facts: [∃
-   t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.internalReturns65 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_65_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13379,9 +13334,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_65_returns
 
-/-- info: rind.x86_64.witness.dsa.internal87 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.internal87 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13410,9 +13364,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87
 
-/-- info: rind.x86_64.witness.dsa.internalReturns87 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_87_returns; outside facts: [∃
-   t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.internalReturns87 witnesses rind.x86_64.MlDsaVerifyFips.verify_internal_87_returns; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13441,9 +13394,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaVerifyFips.verify_internal_87_returns
 
-/-- info: rind.x86_64.witness.dsa.verify44 witnesses rind.x86_64.MlDsaApi.verify_44; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verify44 witnesses rind.x86_64.MlDsaApi.verify_44; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13473,9 +13425,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaApi.verify_44
 
-/-- info: rind.x86_64.witness.dsa.verifyReturns44 witnesses rind.x86_64.MlDsaApi.verify_44_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyReturns44 witnesses rind.x86_64.MlDsaApi.verify_44_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13505,9 +13456,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaApi.verify_44_returns
 
-/-- info: rind.x86_64.witness.dsa.verify65 witnesses rind.x86_64.MlDsaApi.verify_65; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verify65 witnesses rind.x86_64.MlDsaApi.verify_65; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13537,9 +13487,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaApi.verify_65
 
-/-- info: rind.x86_64.witness.dsa.verifyReturns65 witnesses rind.x86_64.MlDsaApi.verify_65_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyReturns65 witnesses rind.x86_64.MlDsaApi.verify_65_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13569,9 +13518,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaApi.verify_65_returns
 
-/-- info: rind.x86_64.witness.dsa.verify87 witnesses rind.x86_64.MlDsaApi.verify_87; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verify87 witnesses rind.x86_64.MlDsaApi.verify_87; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -13601,9 +13549,8 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms MlDsaApi.verify_87
 
-/-- info: rind.x86_64.witness.dsa.verifyReturns87 witnesses rind.x86_64.MlDsaApi.verify_87_returns; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyReturns87 witnesses rind.x86_64.MlDsaApi.verify_87_returns; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -14082,7 +14029,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      curve448.low.x86_64.curve448_ifma.ed448_verify_vartime = curve448.low.generic.curve448.ed448_verify_vartime,
  ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t,
  build.isLinuxGnu = Aeneas.Std.Result.ok true,
- ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
@@ -15923,9 +15869,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa_public_key_from_spki_panic_free
 
-/-- info: rind.x86_64.witness.dsa.verifyReturns44 witnesses rind.x86_64.mldsa44_verify_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyReturns44 witnesses rind.x86_64.mldsa44_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -15955,9 +15900,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa44_verify_panic_free
 
-/-- info: rind.x86_64.witness.dsa.verifyReturns65 witnesses rind.x86_64.mldsa65_verify_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyReturns65 witnesses rind.x86_64.mldsa65_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -15987,9 +15931,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa65_verify_panic_free
 
-/-- info: rind.x86_64.witness.dsa.verifyReturns87 witnesses rind.x86_64.mldsa87_verify_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.verifyReturns87 witnesses rind.x86_64.mldsa87_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16019,9 +15962,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa87_verify_panic_free
 
-/-- info: rind.x86_64.witness.dsa.streamSafe44 witnesses rind.x86_64.mldsa44_stream_verify_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.streamSafe44 witnesses rind.x86_64.mldsa44_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16051,9 +15993,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa44_stream_verify_panic_free
 
-/-- info: rind.x86_64.witness.dsa.streamSafe65 witnesses rind.x86_64.mldsa65_stream_verify_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.streamSafe65 witnesses rind.x86_64.mldsa65_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16083,9 +16024,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa65_stream_verify_panic_free
 
-/-- info: rind.x86_64.witness.dsa.streamSafe87 witnesses rind.x86_64.mldsa87_stream_verify_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.streamSafe87 witnesses rind.x86_64.mldsa87_stream_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16115,9 +16055,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa87_stream_verify_panic_free
 
-/-- info: rind.x86_64.witness.dsa.fromSecret44 witnesses rind.x86_64.mldsa44_from_secret_key_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSecret44 witnesses rind.x86_64.mldsa44_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16143,9 +16082,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa44_from_secret_key_panic_free
 
-/-- info: rind.x86_64.witness.dsa.fromSecret65 witnesses rind.x86_64.mldsa65_from_secret_key_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSecret65 witnesses rind.x86_64.mldsa65_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16171,9 +16109,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa65_from_secret_key_panic_free
 
-/-- info: rind.x86_64.witness.dsa.fromSecret87 witnesses rind.x86_64.mldsa87_from_secret_key_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.fromSecret87 witnesses rind.x86_64.mldsa87_from_secret_key_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16199,9 +16136,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa87_from_secret_key_panic_free
 
-/-- info: rind.x86_64.witness.dsa.pkcs44 witnesses rind.x86_64.mldsa44_from_pkcs8_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.pkcs44 witnesses rind.x86_64.mldsa44_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16229,9 +16165,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa44_from_pkcs8_panic_free
 
-/-- info: rind.x86_64.witness.dsa.pkcs65 witnesses rind.x86_64.mldsa65_from_pkcs8_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.pkcs65 witnesses rind.x86_64.mldsa65_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
@@ -16259,9 +16194,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms mldsa65_from_pkcs8_panic_free
 
-/-- info: rind.x86_64.witness.dsa.pkcs87 witnesses rind.x86_64.mldsa87_from_pkcs8_panic_free; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.x86_64.witness.dsa.pkcs87 witnesses rind.x86_64.mldsa87_from_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,

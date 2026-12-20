@@ -37,6 +37,9 @@ opaque low.entry.Entry.assert_held : Result Unit
 
 opaque low.entry.Entry.new_public : Result low.entry.Entry
 
+/-- The ML-DSA entry guard takes no input. -/
+opaque low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt
+
 /-! AES, which no proof covers on this backend. -/
 
 opaque mid.aes.Aes.new

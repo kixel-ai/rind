@@ -1,13 +1,13 @@
 module
 public import Rind.X86_64.MlDsa.Funs
+public import Rind.X86_64.KeccakDispatch
 import Rind.X86_64.Generated.S2nMlDsa
 public import Rind.X86_64.Generated.MlDsaPointwise
 public import Rind.X86_64.Generated.MlDsaAccL4
 public import Rind.X86_64.Generated.MlDsaAccL5
 public import Rind.X86_64.Generated.MlDsaAccL7
 public import Rind.X86_64.Rejection
-public import Rind.X86_64.MlDsaPortable
-public import Rind.X86_64.MlDsaPortableNtt
+public import Rind.X86_64.MlDsaNatural
 public import Rind.Loop
 public import Rind.X86_64.MlDsaTables
 public import Rind.MlDsaRounding
@@ -17,7 +17,7 @@ public import Rind.Spec
 @[expose] public section
 
 /-!
-# AVX2 ML-DSA routines
+# ML-DSA dispatch on x86_64
 
 The generated contracts describe the opaque Rust calls the translated wrappers
 in `low::x86_64::mldsa` make once `HaveAvx2::check` finds AVX2 (`HasAvx2`).
@@ -45,10 +45,9 @@ which `nttunpack` writes from FIPS 204's order. The proofs `admin/prove` copies
 to aarch64 read an NTT-domain array through `nttPoly`, `layout_lt`, and
 `layout_layout` alone.
 
-The portable polynomial routines are proven in `Rind.X86_64.MlDsaPortable`
-and `Rind.X86_64.MlDsaPortableNtt`. The wrapper specs still require AVX2.
-The portable rejection loops that finish what an AVX2 routine leaves are
-proven here.
+The probe need only return. Without AVX2, the wrappers run the translated
+portable routines in natural order. The same rejection loops also finish
+short AVX2 batches.
 -/
 
 open Aeneas Aeneas.Std Result rind.spec.mldsa rind.x86_64.mldsa
@@ -57,34 +56,21 @@ namespace rind.x86_64.MlDsaRoutines
 
 open Classical
 
-/-- The array passed by reference to the assembly. -/
-abbrev Coeffs := Std.Array I32 256#usize
-
-/-- HOL Light's unsigned reading of the coefficient at index `i`. -/
-def unsigned (x : Coeffs) (i : Fin 256) : Nat := (x.val[i.val]!).bv.toNat
-
-/-- Every coefficient has its representative in `[0, q)`. -/
-def Canonical (x : Coeffs) : Prop := ∀ i, unsigned x i < q
-
-/-- The polynomial as read by FIPS 204, for a canonical input. -/
-def coeff (x : Coeffs) (hx : Canonical x) (i : Fin 256) : Zq := ⟨unsigned x i, hx i⟩
-
-/-- HOL Light reads the high array unsigned and the low array signed. -/
-def parts (out : Coeffs × Coeffs) (i : Fin 256) : Nat × Int :=
-  (unsigned out.1 i, (out.2.val[i.val]!).val)
-
 /-- The CPU has AVX2, so each wrapper in `low::x86_64::mldsa` runs
 s2n-bignum's routine. -/
 def HasAvx2 : Prop := ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)
 
-/-! The completed CPU probe selects one of the two polynomial backends. -/
+/-- The CPU probe returns, whether or not the processor supports AVX2. -/
 def Simd : Prop := ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o
 
-theorem simd_cases (hv : Simd) : HasAvx2 ∨ low.x86_64.cpu.HaveAvx2.check = ok none := by
+/-- SHA-3 already requires the same CPU probe to return. -/
+theorem _root_.rind.x86_64.RunsSha3.mldsa (h : RunsSha3) : Simd := h.2.2.1
+
+theorem simd_cases (hv : Simd) : low.x86_64.cpu.HaveAvx2.check = ok none ∨ HasAvx2 := by
   obtain ⟨o, ho⟩ := hv
   cases o with
-  | none => exact Or.inr ho
-  | some t => exact Or.inl ⟨t, ho⟩
+  | none => exact Or.inl ho
+  | some t => exact Or.inr ⟨t, ho⟩
 
 theorem not_avx2 (h : low.x86_64.cpu.HaveAvx2.check = ok none) : ¬ HasAvx2 := by
   intro ⟨t, ht⟩
@@ -135,10 +121,13 @@ theorem useHint88_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned 
     (fun i hi => hh ⟨i, hi⟩)) fun _ hout i => hout.1 i.val i.isLt
 
 /-- Both mutable outputs of the ML-DSA-65/87 wrapper are Algorithm 36's parts. -/
-theorem decompose32_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
+theorem decompose32_spec (hcpu : Simd) (dst a : Coeffs) (ha : Canonical a) :
     low.x86_64.mldsa.mldsa_decompose_32 dst a ⦃ out => ∀ i,
       (((parts out i).1 : Int), (parts out i).2) = decompose 261888 (coeff a ha i) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_decompose_32
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_decompose32_spec dst a ha
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (decompose32_axiom dst a ha)
   intro out hout i
@@ -146,10 +135,13 @@ theorem decompose32_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
   exact decompose_eq (coeff a ha i) 261888
 
 /-- Both mutable outputs of the ML-DSA-44 wrapper are Algorithm 36's parts. -/
-theorem decompose88_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
+theorem decompose88_spec (hcpu : Simd) (dst a : Coeffs) (ha : Canonical a) :
     low.x86_64.mldsa.mldsa_decompose_88 dst a ⦃ out => ∀ i,
       (((parts out i).1 : Int), (parts out i).2) = decompose 95232 (coeff a ha i) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_decompose_88
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_decompose88_spec dst a ha
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (decompose88_axiom dst a ha)
   intro out hout i
@@ -157,11 +149,14 @@ theorem decompose88_spec (havx : HasAvx2) (dst a : Coeffs) (ha : Canonical a) :
   exact decompose_eq (coeff a ha i) 95232
 
 /-- The in-place ML-DSA-65/87 wrapper applies Algorithm 40 to each coefficient. -/
-theorem useHint32_spec (havx : HasAvx2) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
+theorem useHint32_spec (hcpu : Simd) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
     (hh : ∀ i, unsigned h i = (b i).toNat) :
     low.x86_64.mldsa.mldsa_poly_use_hint_32 a h ⦃ out => ∀ i : Fin 256,
       (out.val[i.val]!).bv = BitVec.ofInt 32 (useHint 261888 (b i) (coeff a ha i)) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_poly_use_hint_32
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_useHint32_spec a h ha b hh
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (useHint32_axiom a h ha (fun i => by rw [hh]; cases b i <;> decide))
   intro out hout i
@@ -169,11 +164,14 @@ theorem useHint32_spec (havx : HasAvx2) (a h : Coeffs) (ha : Canonical a) (b : F
   rfl
 
 /-- The in-place ML-DSA-44 wrapper applies Algorithm 40 to each coefficient. -/
-theorem useHint88_spec (havx : HasAvx2) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
+theorem useHint88_spec (hcpu : Simd) (a h : Coeffs) (ha : Canonical a) (b : Fin 256 → Bool)
     (hh : ∀ i, unsigned h i = (b i).toNat) :
     low.x86_64.mldsa.mldsa_poly_use_hint_88 a h ⦃ out => ∀ i : Fin 256,
       (out.val[i.val]!).bv = BitVec.ofInt 32 (useHint 95232 (b i) (coeff a ha i)) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_poly_use_hint_88
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact natural_useHint88_spec a h ha b hh
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (useHint88_axiom a h ha (fun i => by rw [hh]; cases b i <;> decide))
   intro out hout i
@@ -249,7 +247,7 @@ theorem sum_words {L : Usize} (ra rb : Rows L) (a b : Slice MldsaPoly) (hra : ra
 /-- For the 4, 5, or 7 rows of ML-DSA-44, ML-DSA-65, or ML-DSA-87, the
 dispatch writes each coefficient of the rows' pointwise products, summed,
 times `2 ^ -32` mod `q`, in `[-q + 1, q - 1]`. -/
-theorem pointwiseAcc_spec (havx : HasAvx2) (c : Coeffs) (a b : Slice MldsaPoly)
+theorem pointwiseAcc_spec (hcpu : Simd) (c : Coeffs) (a b : Slice MldsaPoly)
     (hab : a.length = b.length) (hL : a.length = 4 ∨ a.length = 5 ∨ a.length = 7)
     (ha : ∀ k < a.length, ∀ j < 256, |((a.val[k]!).val[j]!).val| ≤ 8380416)
     (hb : ∀ k < b.length, ∀ j < 256, |((b.val[k]!).val[j]!).val| ≤ 75423752) :
@@ -259,7 +257,9 @@ theorem pointwiseAcc_spec (havx : HasAvx2) (c : Coeffs) (a b : Slice MldsaPoly)
       |(out.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_pointwise_acc
   have hlen : Slice.len a = Slice.len b := UScalar.eq_of_val_eq (by simp [hab])
-  obtain ⟨t, ht⟩ := havx
+  rcases simd_cases hcpu with hn | ⟨t, ht⟩
+  · simp only [massert, hlen, ite_true, bind_ok, hn]
+    exact MlDsaPortable.mldsa_pointwise_acc_spec c a b hab hL ha hb
   simp only [massert, hlen, ite_true, bind_ok, ht, Slice.len_val]
   rcases hL with h | h | h <;> rw [← hab, h] <;>
     step with rows_spec as ⟨ra, hra⟩ <;> step with rows_spec as ⟨rb, hrb⟩
@@ -680,13 +680,10 @@ theorem rej_uniform_table_spec :
 
 /-! ### The routines in FIPS 204's terms -/
 
-theorem ofInt_of_modEq {x y : ℤ} (h : x ≡ y [ZMOD 8380417]) : ofInt x = ofInt y :=
-  (ofInt_eq_iff x y).2 h
-
 /-! ### Coefficient order
 
 FIPS 204's NTT-domain coefficient `i` sits at position `layout i` of the
-routines' arrays: at `nttunpack_unorder i` on x86_64, an involution. The
+routines' arrays: an involution on both paths. The
 proofs `admin/prove` copies between targets read an NTT-domain array through
 `nttPoly`, `layout_lt`, and `layout_layout` alone, so they hold for aarch64's
 order too. -/
@@ -721,12 +718,21 @@ theorem nttPoly_get (a : Coeffs) (i : ℕ) (hi : i < 256) :
     (nttPoly a)[i]! = ofInt (a.val[layout i]!).val :=
   mldsa.poly_get _ i hi
 
+private theorem nttPoly_natural (hn : low.x86_64.cpu.HaveAvx2.check = ok none) (a : Coeffs) :
+    nttPoly a = MlDsaPortable.natural a := by
+  simp only [nttPoly, layout_portable (not_avx2 hn)]
+  rfl
+
 /-- The forward NTT is FIPS 204's `NTT`, for coefficients at most `q - 1` in
 magnitude, and leaves them at most `75423752`. -/
-theorem mldsa_ntt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+theorem mldsa_ntt_spec (hcpu : Simd) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa.mldsa_ntt a ⦃ r => nttPoly r = ntt (toPoly a) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 75423752 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_ntt
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    simp only [nttPoly_natural hn]
+    exact MlDsaPortable.mldsa_ntt_spec a hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (ntt_axiom a _ q_data_eq hb)
   intro r hr
@@ -742,11 +748,15 @@ theorem mldsa_ntt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[
 
 /-- The inverse NTT is FIPS 204's `NTT⁻¹` times `2 ^ 32`, for coefficients at
 most `q - 1` in magnitude, and leaves them at most that. -/
-theorem mldsa_intt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+theorem mldsa_intt_spec (hcpu : Simd) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa.mldsa_intt a ⦃ r =>
       (∀ i < 256, (toPoly r)[i]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a))[i]!) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_intt
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    simp only [nttPoly_natural hn]
+    exact MlDsaPortable.mldsa_intt_spec a hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (intt_axiom a _ q_data_eq hb)
   intro r hr
@@ -756,12 +766,16 @@ theorem mldsa_intt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val
 
 /-- The pointwise product is the coefficients' product times `2 ^ -32`, for
 coefficients at most `75423752` in magnitude, and leaves them at most `q - 1`. -/
-theorem mldsa_pointwise_spec (havx : HasAvx2) (c a b : Coeffs)
+theorem mldsa_pointwise_spec (hcpu : Simd) (c a b : Coeffs)
     (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752) (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
     low.x86_64.mldsa.mldsa_pointwise c a b ⦃ r => (∀ i < 256,
       (nttPoly r)[i]! * (2 : Zq) ^ 32 = (nttPoly a)[i]! * (nttPoly b)[i]!) ∧
       ∀ i < 256, |(r.val[i]!).val| ≤ 8380416 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_pointwise
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    simp only [nttPoly_natural hn]
+    exact natural_pointwise_spec c a b ha hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (pointwise_axiom c a b _ pointwise_qdata_eq ha hb)
   intro r hr
@@ -773,9 +787,14 @@ theorem mldsa_pointwise_spec (havx : HasAvx2) (c a b : Coeffs)
   rfl
 
 /-- `nttunpack` puts natural-order coefficients in the NTT's order. -/
-theorem mldsa_nttunpack_spec (havx : HasAvx2) (a : Coeffs) :
+theorem mldsa_nttunpack_spec (hcpu : Simd) (a : Coeffs) :
     low.x86_64.mldsa.mldsa_nttunpack a ⦃ r => ∀ j < 256, r.val[layout j]! = a.val[j]! ⦄ := by
   unfold low.x86_64.mldsa.mldsa_nttunpack
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    apply WP.spec_mono (MlDsaPortable.mldsa_nttunpack_spec a)
+    intro r hr j _
+    rw [hr, layout_portable (not_avx2 hn)]
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (nttunpack_axiom a)
   intro r hr j hj
@@ -784,175 +803,67 @@ theorem mldsa_nttunpack_spec (havx : HasAvx2) (a : Coeffs) :
     simpa only [layout_avx2 havx] using this
   rw [hr _ (layout_lt j hj), hinv]
 
-/-! Conditional compositions used by the cold x86_64 tier. The legacy AVX2
-specifications above remain available to the generated hot-tier proofs. -/
-
-theorem mldsa_ntt_simd_spec (hv : Simd) (a : Coeffs)
-    (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
-    low.x86_64.mldsa.mldsa_ntt a ⦃ r =>
-      (HasAvx2 → nttPoly r = ntt (toPoly a) ∧ ∀ i < 256, |(r.val[i]!).val| ≤ 75423752) ∧
-      (¬HasAvx2 → MlDsaPortable.natural r = ntt (MlDsaPortable.natural a) ∧
-        ∀ i < 256, |(r.val[i]!).val| ≤ 75423752) ⦄ := by
-  rcases simd_cases hv with ha | hn
-  · exact WP.spec_mono (MlDsaRoutines.mldsa_ntt_spec ha a hb) fun r h =>
-      ⟨fun _ => h, fun h' => False.elim (h' ha)⟩
-  · unfold low.x86_64.mldsa.mldsa_ntt
-    simp only [hn, bind_ok]
-    exact WP.spec_mono (MlDsaPortable.mldsa_ntt_spec a hb) fun r h =>
-      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
-
-theorem mldsa_intt_simd_spec (hv : Simd) (a : Coeffs)
-    (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
-    low.x86_64.mldsa.mldsa_intt a ⦃ r =>
-      (HasAvx2 → (∀ i < 256, (toPoly r)[i]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a))[i]!) ∧
-        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ∧
-      (¬HasAvx2 → (∀ i < 256, (MlDsaPortable.natural r)[i]! =
-          (2 : Zq) ^ 32 * (nttInv (MlDsaPortable.natural a))[i]!) ∧
-        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ⦄ := by
-  rcases simd_cases hv with ha | hn
-  · exact WP.spec_mono (MlDsaRoutines.mldsa_intt_spec ha a hb) fun r h =>
-      ⟨fun _ => h, fun h' => False.elim (h' ha)⟩
-  · unfold low.x86_64.mldsa.mldsa_intt
-    simp only [hn, bind_ok]
-    exact WP.spec_mono (MlDsaPortable.mldsa_intt_spec a hb) fun r h =>
-      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
-
-theorem mldsa_nttunpack_simd_spec (hv : Simd) (a : Coeffs) :
-    low.x86_64.mldsa.mldsa_nttunpack a ⦃ r =>
-      (HasAvx2 → ∀ j < 256, r.val[nttunpackUnorder j]! = a.val[j]!) ∧
-      (¬HasAvx2 → r = a) ⦄ := by
-  rcases simd_cases hv with ha | hn
-  · exact WP.spec_mono (MlDsaRoutines.mldsa_nttunpack_spec ha a) fun r h =>
-      ⟨fun _ j hj => by
-        have hi := layout_lt j hj
-        have hl : layout j = nttunpackUnorder j := layout_avx2 ha j
-        rw [← hl]
-        exact h j hj,
-        fun h' => False.elim (h' ha)⟩
-  · unfold low.x86_64.mldsa.mldsa_nttunpack
-    simp only [hn, bind_ok]
-    exact WP.spec_mono (MlDsaPortable.mldsa_nttunpack_spec a) fun r h =>
-      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
-
-theorem mldsa_pointwise_simd_spec (hv : Simd) (c a b : Coeffs)
-    (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752)
-    (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
-    low.x86_64.mldsa.mldsa_pointwise c a b ⦃ r =>
-      (HasAvx2 → (∀ i < 256,
-        (nttPoly r)[i]! * (2 : Zq) ^ 32 = (nttPoly a)[i]! * (nttPoly b)[i]!) ∧
-        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ∧
-      (¬HasAvx2 → (∀ i < 256,
-        (r.val[i]!).val * 2 ^ 32 ≡ (a.val[i]!).val * (b.val[i]!).val [ZMOD 8380417]) ∧
-        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ⦄ := by
-  rcases simd_cases hv with hc | hn
-  · exact WP.spec_mono (MlDsaRoutines.mldsa_pointwise_spec hc c a b ha hb) fun r h =>
-      ⟨fun _ => h, fun h' => False.elim (h' hc)⟩
-  · unfold low.x86_64.mldsa.mldsa_pointwise
-    simp only [hn, bind_ok]
-    exact WP.spec_mono (MlDsaPortable.mldsa_pointwise_spec c a b ha hb) fun r h =>
-      ⟨fun h' => absurd h' (not_avx2 hn),
-        fun _ => ⟨fun i hi => (h i hi).1, fun i hi => (h i hi).2⟩⟩
-
 /-- `caddq`'s wrapper: each coefficient's representative in `[0, q)`. -/
-theorem mldsa_caddq_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
+theorem mldsa_caddq_spec (hcpu : Simd) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
     low.x86_64.mldsa.mldsa_caddq a ⦃ r => ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_caddq
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_caddq_spec a hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact caddq_axiom a hb
 
 /-- `mldsa_chknorm`: 1 if a coefficient's magnitude reaches the bound, else 0. -/
-theorem chknorm_spec (havx : HasAvx2) (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
+theorem chknorm_spec (hcpu : Simd) (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
     (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
     low.x86_64.mldsa.mldsa_chknorm a bound ⦃ r =>
       r.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then 1 else 0 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_chknorm
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_chknorm_spec a bound hbound hb
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact chknorm_axiom a bound hbound hb
 
 /-- The 17-bit `z` unpacking: each coefficient is `2 ^ 17` less its 18-bit
 field, least significant first. -/
-theorem mldsa_polyz_unpack_17_spec (havx : HasAvx2) (r : Coeffs) (b : Std.Array U8 576#usize) :
+theorem mldsa_polyz_unpack_17_spec (hcpu : Simd) (r : Coeffs) (b : Std.Array U8 576#usize) :
     low.x86_64.mldsa.mldsa_polyz_unpack_17 r b ⦃ r' => ∀ i < 256,
       (r'.val[i]!).val = 2 ^ 17 - ((rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 : ℕ) : ℤ) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_polyz_unpack_17
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_polyz_unpack_17_spec r b
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact polyzUnpack17_axiom r b
 
 /-- The 19-bit `z` unpacking, likewise for 20-bit fields. -/
-theorem mldsa_polyz_unpack_19_spec (havx : HasAvx2) (r : Coeffs) (b : Std.Array U8 640#usize) :
+theorem mldsa_polyz_unpack_19_spec (hcpu : Simd) (r : Coeffs) (b : Std.Array U8 640#usize) :
     low.x86_64.mldsa.mldsa_polyz_unpack_19 r b ⦃ r' => ∀ i < 256,
       (r'.val[i]!).val = 2 ^ 19 - ((rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 : ℕ) : ℤ) ⦄ := by
   unfold low.x86_64.mldsa.mldsa_polyz_unpack_19
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_polyz_unpack_19_spec r b
   rw [run_avx2 havx _ _ fun _ => rfl]
   exact polyzUnpack19_axiom r b
 
 /-- `mldsa_reduce` keeps each coefficient modulo `q` and brings it within
 `6283009` in magnitude, for coefficients at most `2 ^ 24` in magnitude. -/
-theorem mldsa_reduce_spec (havx : HasAvx2) (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
+theorem mldsa_reduce_spec (hcpu : Simd) (a : Coeffs) (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
     low.x86_64.mldsa.mldsa_reduce a ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 6283009 ⦄ := by
   unfold low.x86_64.mldsa.mldsa_reduce
+  rcases simd_cases hcpu with hn | havx
+  · simp only [hn, bind_ok]
+    apply WP.spec_mono (MlDsaPortable.mldsa_reduce_spec a ha)
+    intro r hr i hi
+    exact ⟨(hr i hi).1, le_trans (hr i hi).2 (by decide)⟩
   rw [run_avx2 havx _ _ fun _ => rfl]
   apply WP.spec_mono (reduce_axiom a fun i hi => le_trans (abs_le.mp (ha i hi)).2 (by norm_num))
   intro r hr i hi
   obtain ⟨h1, h2, h3⟩ := hr i hi
   exact ⟨h1, abs_le.mpr ⟨h2, by omega⟩⟩
-
-theorem mldsa_caddq_simd_spec (hv : Simd) (a : Coeffs)
-    (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
-    low.x86_64.mldsa.mldsa_caddq a ⦃ r =>
-      ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ := by
-  rcases simd_cases hv with hc | hn
-  · exact MlDsaRoutines.mldsa_caddq_spec hc a hb
-  · unfold low.x86_64.mldsa.mldsa_caddq
-    simp only [hn, bind_ok]
-    exact MlDsaPortable.mldsa_caddq_spec a hb
-
-theorem mldsa_chknorm_simd_spec (hv : Simd) (a : Coeffs) (bound : U64)
-    (hbound : bound.val < 2 ^ 31) (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
-    low.x86_64.mldsa.mldsa_chknorm a bound ⦃ r =>
-      r.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then 1 else 0 ⦄ := by
-  rcases simd_cases hv with hc | hn
-  · exact MlDsaRoutines.chknorm_spec hc a bound hbound hb
-  · unfold low.x86_64.mldsa.mldsa_chknorm
-    simp only [hn, bind_ok]
-    exact MlDsaPortable.mldsa_chknorm_spec a bound hbound hb
-
-theorem mldsa_reduce_simd_spec (hv : Simd) (a : Coeffs)
-    (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
-    low.x86_64.mldsa.mldsa_reduce a ⦃ r =>
-      (HasAvx2 → ∀ i < 256,
-        (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 6283009) ∧
-      (¬HasAvx2 → ∀ i < 256,
-        (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 4210686) ⦄ := by
-  rcases simd_cases hv with hc | hn
-  · exact WP.spec_mono (MlDsaRoutines.mldsa_reduce_spec hc a ha) fun r h =>
-      ⟨fun _ => h, fun h' => False.elim (h' hc)⟩
-  · unfold low.x86_64.mldsa.mldsa_reduce
-    simp only [hn, bind_ok]
-    exact WP.spec_mono (MlDsaPortable.mldsa_reduce_spec a ha) fun r h =>
-      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
-
-theorem mldsa_polyz_unpack_17_simd_spec (hv : Simd) (r : Coeffs)
-    (b : Std.Array U8 576#usize) :
-    low.x86_64.mldsa.mldsa_polyz_unpack_17 r b ⦃ r' => ∀ i < 256,
-      (r'.val[i]!).val = 2 ^ 17 - ((rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 : ℕ) : ℤ) ⦄ := by
-  rcases simd_cases hv with hc | hn
-  · exact MlDsaRoutines.mldsa_polyz_unpack_17_spec hc r b
-  · unfold low.x86_64.mldsa.mldsa_polyz_unpack_17
-    simp only [hn, bind_ok]
-    exact MlDsaPortable.mldsa_polyz_unpack_17_spec r b
-
-theorem mldsa_polyz_unpack_19_simd_spec (hv : Simd) (r : Coeffs)
-    (b : Std.Array U8 640#usize) :
-    low.x86_64.mldsa.mldsa_polyz_unpack_19 r b ⦃ r' => ∀ i < 256,
-      (r'.val[i]!).val = 2 ^ 19 - ((rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 : ℕ) : ℤ) ⦄ := by
-  rcases simd_cases hv with hc | hn
-  · exact MlDsaRoutines.mldsa_polyz_unpack_19_spec hc r b
-  · unfold low.x86_64.mldsa.mldsa_polyz_unpack_19
-    simp only [hn, bind_ok]
-    exact MlDsaPortable.mldsa_polyz_unpack_19_spec r b
-
 
 /-! ### Rejection sampling's dispatch
 
@@ -984,7 +895,7 @@ private theorem setSlice_slice_self {α : Type} (l : List α) (n : ℕ) :
 
 /-- `mldsa_rej_uniform_vartime` meets `Q` if the portable port does and
 s2n-bignum's result, from a fresh polynomial and whole 24-byte blocks, does. -/
-theorem rej_uniform_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : Slice U8)
+theorem rej_uniform_dispatch (hcpu : Simd) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (Q : Usize × Coeffs → Prop)
     (hfast : offset.val = 0 → buf.length % 24 = 0 → ∀ (c : Usize) (r1 : Coeffs),
       c.val = (rejOut buf.val).length →
@@ -992,10 +903,12 @@ theorem rej_uniform_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf
     (hslow : low.generic.mldsa_poly.mldsa_rej_uniform_vartime r offset buf ⦃ Q ⦄) :
     low.x86_64.mldsa.mldsa_rej_uniform_vartime r offset buf ⦃ Q ⦄ := by
   unfold low.x86_64.mldsa.mldsa_rej_uniform_vartime
-  obtain ⟨t, ht⟩ := havx
+  obtain ⟨cpu, ht⟩ := hcpu
   rw [ht, bind_ok]
   by_cases hl : buf.length = 840
   · rw [try_from_ok 840#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split
     next h0 =>
@@ -1010,6 +923,8 @@ theorem rej_uniform_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf
       exact hfast h0 (by rw [hl]) c' r1 (by rw [hcv, hc]) hr1
     next => exact hslow
   · rw [try_from_err 840#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split <;> exact hslow
 
@@ -1043,7 +958,7 @@ private theorem asm_eta (Out : List U8 → List ℤ) (hOut : ∀ b, (Out b).leng
 
 /-- `mldsa_rej_uniform_eta2_vartime` meets `Q` if the portable port does and
 s2n-bignum's result, from a fresh polynomial and 136 bytes, does. -/
-theorem rej_eta2_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : Slice U8)
+theorem rej_eta2_dispatch (hcpu : Simd) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (Q : Usize × Coeffs → Prop)
     (hfast : offset.val = 0 → buf.length = 136 → ∀ (c : Usize) (r1 : Coeffs),
       c.val = (rejEta2Out buf.val).length →
@@ -1051,10 +966,12 @@ theorem rej_eta2_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
     (hslow : low.generic.mldsa_poly.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ Q ⦄) :
     low.x86_64.mldsa.mldsa_rej_uniform_eta2_vartime r offset buf ⦃ Q ⦄ := by
   unfold low.x86_64.mldsa.mldsa_rej_uniform_eta2_vartime
-  obtain ⟨t, ht⟩ := havx
+  obtain ⟨cpu, ht⟩ := hcpu
   rw [ht, bind_ok]
   by_cases hl : buf.length = 136
   · rw [try_from_ok 136#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split
     next h0 =>
@@ -1066,11 +983,13 @@ theorem rej_eta2_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
         (hfast h0 hl)
     next => exact hslow
   · rw [try_from_err 136#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split <;> exact hslow
 
 /-- `mldsa_rej_uniform_eta4_vartime`, likewise from 272 bytes. -/
-theorem rej_eta4_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : Slice U8)
+theorem rej_eta4_dispatch (hcpu : Simd) (r : Coeffs) (offset : Usize) (buf : Slice U8)
     (Q : Usize × Coeffs → Prop)
     (hfast : offset.val = 0 → buf.length = 272 → ∀ (c : Usize) (r1 : Coeffs),
       c.val = (rejEta4Out buf.val).length →
@@ -1078,10 +997,12 @@ theorem rej_eta4_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
     (hslow : low.generic.mldsa_poly.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ Q ⦄) :
     low.x86_64.mldsa.mldsa_rej_uniform_eta4_vartime r offset buf ⦃ Q ⦄ := by
   unfold low.x86_64.mldsa.mldsa_rej_uniform_eta4_vartime
-  obtain ⟨t, ht⟩ := havx
+  obtain ⟨cpu, ht⟩ := hcpu
   rw [ht, bind_ok]
   by_cases hl : buf.length = 272
   · rw [try_from_ok 272#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split
     next h0 =>
@@ -1093,6 +1014,8 @@ theorem rej_eta4_dispatch (havx : HasAvx2) (r : Coeffs) (offset : Usize) (buf : 
         (hfast h0 hl)
     next => exact hslow
   · rw [try_from_err 272#usize buf hl, bind_ok]
+    cases cpu
+    · exact hslow
     dsimp only
     split <;> exact hslow
 

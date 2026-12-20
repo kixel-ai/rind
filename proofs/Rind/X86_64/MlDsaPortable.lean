@@ -9,9 +9,8 @@ public import Rind.Spec
 # Portable ML-DSA routines
 
 The routines of `low::generic::mldsa_poly`, rind's port of mldsa-native's
-portable C, which x86_64 runs on a CPU without AVX2, proven over Aeneas's
-translation. Each states what the AVX2 wrapper specs in
-`Rind.X86_64.MlDsaRoutines` state, in natural coefficient order.
+portable C, proven over Aeneas’s translation. The proofs use natural
+coefficient order and supply the contracts in `Rind.X86_64.MlDsaRoutines`.
 -/
 
 open Aeneas Aeneas.Std Result rind.x86_64.mldsa
@@ -944,7 +943,7 @@ theorem mldsa_poly_use_hint_88_spec (a h : Coeffs)
 open rind.spec (leNat)
 
 /-- `m` bytes of a little-endian number from byte `s` are the number those
-bytes encode (as `MlDsaPack.leNat_chunk`, which imports the AVX2 routines). -/
+bytes encode (as `MlDsaPack.leNat_chunk`, which imports the dispatch proofs). -/
 theorem leNat_chunk (l : List U8) (s m : ℕ) :
     leNat l / 2 ^ (8 * s) % 2 ^ (8 * m) = leNat ((l.drop s).take m) := by
   apply Nat.eq_of_testBit_eq
