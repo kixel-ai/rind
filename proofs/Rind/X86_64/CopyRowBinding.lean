@@ -1,7 +1,7 @@
 module
 public import Rind.Abi
 public import Rind.X86_64.FunsExternal
-public import Rind.X86_64.CopyRow
+public import Rind.X86_64.CopyRowLayout
 @[expose] public section
 
 open Aeneas Aeneas.Std VG Rind.X86_64.CopyRow
