@@ -18,8 +18,9 @@ def Shift (p : Args) (i : Nat) (u : S) : Prop :=
     u.vg.gpr .x2 = ptr (low p) (8*i) ∧ u.vg.gpr .x27 = bytes (4*(p.k/4-1-i))
 
 theorem shift_head (v : Width p) :
-    Flow .sqrOuterBreak .sqrShift (Diagonal p (p.k-8)) (Shift p 0) := by
-  apply Flow.block (b := [])
+    Effect .sqrOuterBreak .sqrShift (Diagonal p (p.k-8)) (Shift p 0)
+      (Carries (α := Origin p) (fun d => d.First (p.k-8)) Origin.Stored) := by
+  apply Effect.block (b := [])
   rintro u ⟨h, sv, _, t, _, a⟩
   have acc := h.access
   have := v.small
@@ -30,12 +31,20 @@ theorem shift_head (v : Width p) :
   apply ex_of_eq
   · sqr_run [sqrOuterBreak, off3, a, h.sp, v.al, t, h.width, dec]
   · rfl
-  · refine ⟨rfl, ?_⟩
-    sqr_out [a,t,dec]
+  · refine ⟨rfl, ?_, fun d hd => ?_⟩
+    · sqr_out [a,t,dec]
+    obtain ⟨vec,oth,keep,key⟩ := hd.1
+    refine ⟨vec,oth,?_,?_⟩
+    all_goals four_out [t,ptr40,ptr56,inverse,words]
+    · iterate 8 refine Protected.store v (by omega) ?_
+      exact keep
+    · simp (disch := omega) only [scratch_read v]
+      exact key
 
 theorem shift_step (v : Width p) (hi : i < p.k/4-1) :
-    Flow .sqrShift (atLoop .sqrShift .sqrRedHead (i+1) (p.k/4-1)) (Shift p i) (Shift p (i+1)) := by
-  apply Flow.block (b := [.branch (decide (i+1 < p.k/4-1))])
+    Effect .sqrShift (atLoop .sqrShift .sqrRedHead (i+1) (p.k/4-1)) (Shift p i) (Shift p (i+1))
+      (Carries (α := Origin p) Origin.Stored Origin.Stored) := by
+  apply Effect.block (b := [.branch (decide (i+1 < p.k/4-1))])
   rintro u ⟨h, sv, x, t, n⟩
   have acc := h.access
   have := v.big
@@ -44,12 +53,17 @@ theorem shift_step (v : Width p) (hi : i < p.k/4-1) :
   apply ex_of_eq
   · sqr_run [sqrShift, x, t, n, dec]
   · rfl
-  · refine ⟨nz4_exit (n := .x27) (by omega) (by omega) ?_, ?_⟩
+  · refine ⟨nz4_exit (n := .x27) (by omega) (by omega) ?_, ?_, ?_⟩
     · four_out [n, dec]
     · sqr_out [x,t,n,dec]
-
-/-- The inverse word saved at frame offset 112. -/
-def inverse (p : Args) (s : S) := words s.vg.mem (low p) (2*p.k+14)
+    · intro d hd
+      obtain ⟨vec,oth,keep,key⟩ := hd
+      refine ⟨vec,oth,?_,?_⟩
+      all_goals four_out [t,ptr40,ptr56,inverse,words]
+      · iterate 8 refine Protected.store v (by omega) ?_
+        exact keep
+      · simp (disch := omega) only [scratch_read v]
+        exact key
 
 /-- The word saved in the frame is a Montgomery inverse for the current modulus. -/
 def ValidInverse (p : Args) (s : S) : Prop :=
@@ -78,13 +92,6 @@ structure RedInput (p : Args) (r : Nat) (s : S) : Prop extends Preload p r s whe
 theorem Preload.input (h : Preload p r u) (saved : u.vg.gpr .x4 = inverse p u)
     (inv : ValidInverse p u) : RedInput p r u :=
   ⟨h, by rw [saved]; exact inv⟩
-
-/-- Simplify loads interleaved with stores above the next reduction window. -/
-theorem scratch_read (v : Width p) {m : Mem} {x : W} (hi : i < 2*p.k+16)
-    (hj : j < 2*p.k) (ne : i ≠ j) :
-    (m.write (ptr (low p) j) 8 x).read (ptr (low p) i) 8 = m.read (ptr (low p) i) 8 := by
-  have := v.big
-  exact other_slot _ _ _ (by omega) (by omega) ne
 
 theorem modulus_read (v : Width p) (sep : (arr (low p) (2*p.k)).Disjoint (arr p.m p.k))
     {m : Mem} {x : W} (hi : i < p.k) (hj : j < 2*p.k) :
@@ -129,14 +136,16 @@ theorem red_head (v : Width p) :
       four_out [t,m,ptr40,limbsAt_oct,words,acc8,factor]
       simp (disch := omega) only [scratch_read v, modulus_read v sep]
 
-theorem square (v : Width p) : Flow .sqrInit .sqrRed (Init p) (Red p 0 0) := by
+theorem square (v : Width p) :
+    Effect .sqrInit .sqrRedHead (Init p) (Shift p (p.k/4-1))
+      (Carries (α := Origin p) Origin.LoadedInverse Origin.Stored) := by
   have := v.small
-  have loop := Flow.loop (fun i => atLoop .sqrShift .sqrRedHead i (p.k/4-1)) (Shift p)
-    0 (p.k/4-1) (Nat.zero_le _) (by
-      intro i _ hi
+  have loop := passes (fun i => atLoop .sqrShift .sqrRedHead i (p.k/4-1)) (Shift p)
+    (fun _ => Origin.Stored (p := p)) (p.k/4-1) (by
+      intro i hi
       rw [show atLoop .sqrShift .sqrRedHead i (p.k/4-1) = .sqrShift from ite_eq_left hi]
       exact shift_step v hi)
   simp only [atLoop, Nat.lt_irrefl, ↓reduceIte, ite_eq_left (by omega : 0 < p.k/4-1)] at loop
-  exact (triangle v).trans ((shift_head v).trans (loop.trans (red_head v).flow))
+  exact chain (triangle v) (chain (shift_head v) loop)
 
 end rind.aarch64.bn.sqr

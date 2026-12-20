@@ -58,7 +58,7 @@ theorem oct_double (a b c d e f g h : W) :
     oct (adcV a a false) (adcV b b c1) (adcV c c c2) (adcV d d c3)
         (adcV e e c4) (adcV f f c5) (adcV g g c6) (adcV h h c7) +
         2^512 * (carry h h c7).toNat = 2 * oct a b c d e f g h := by
-  simpa [two_mul] using oct_add a b c d e f g h a b c d e f g h false
+  simpa only [two_mul, Bool.toNat_false, Nat.add_zero] using oct_add a b c d e f g h a b c d e f g h false
 
 theorem mac8 (t0 t1 t2 t3 t4 t5 t6 t7 a0 a1 a2 a3 a4 a5 a6 a7 x : W) (cin : Bool) :
     let s0 := adcV t0 (a0*x) false

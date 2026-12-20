@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.BnSqr8xProducts
+public import Rind.Aarch64.BnSqr8xFrame
 @[expose] public section
 
 /-! The triangular product visits one eight-limb row at a time. -/
@@ -20,15 +20,23 @@ def Outer (p : Args) (r : Nat) (u : S) : Prop :=
 def Init (p : Args) (u : S) : Prop :=
   Base p u ∧ Saved p u.vg.mem ∧ u.vg.gpr .x1 = ptr p.x 0
 
-theorem init (v : Width p) : Flow .sqrInit .sqrOuter (Init p) (Outer p 0) := by
-  apply Flow.block (b := [])
+theorem init (v : Width p) : Effect .sqrInit .sqrOuter (Init p) (Outer p 0)
+      (Carries (α := Origin p) Origin.LoadedInverse (fun d => d.First 0)) := by
+  apply Effect.block (b := [])
   rintro u ⟨h, sv, x⟩
   have acc := h.access
   apply ex_of_eq
   · sqr_run [sqrInit, h.fp, h.sp, h.width, x, v.af]
   · rfl
-  · refine ⟨rfl, ?_⟩
-    sqr_out [x]
+  · refine ⟨rfl, ?_, fun d hd => ?_⟩
+    · sqr_out [x]
+    obtain ⟨vec,oth,keep,key,first⟩ := hd
+    have := v.small
+    refine ⟨⟨vec,oth,?_,?_⟩, ?_⟩
+    all_goals four_out [h.fp,ptr112,inverse,words]
+    · exact Protected.store v (by omega) keep
+    · exact (rind.asm.read_write8 ..).trans key
+    · rw [d.readX (by omega) (by omega)]; exact first
 
 def Diagonal (p : Args) (r : Nat) (u : S) : Prop :=
   Base p u ∧ Saved p u.vg.mem ∧ u.vg.gpr .x1 = ptr p.x (r+8) ∧
@@ -36,18 +44,29 @@ def Diagonal (p : Args) (r : Nat) (u : S) : Prop :=
     u.vg.gpr .x14 = ptr p.x 0
 
 theorem diagonal (v : Width p) (hr : r+8 ≤ p.k) :
-    Flow .sqrOuter (if r+8 = p.k then .sqrOuterBreak else .sqrMulHead) (Outer p r) (Diagonal p r) := by
-  apply Flow.block (b := [.branch (decide (r+8 = p.k))])
+    Effect .sqrOuter (if r+8 = p.k then .sqrOuterBreak else .sqrMulHead) (Outer p r) (Diagonal p r)
+      (Carries (α := Origin p) (fun d => d.First r) (fun d => d.First r)) := by
+  apply Effect.block (b := [.branch (decide (r+8 = p.k))])
   rintro u ⟨h, sv, x, t, e⟩
   have acc := h.access
   have big := v.big
   apply ex_of_eq
   · sqr_run [sqrOuter, x, t, e, h.width]
   · rfl
-  · refine ⟨?_, ?_⟩
+  · refine ⟨?_, ?_, ?_⟩
     · refine test_zero (n := .x27) big hr ?_
       four_out [e,x]; exact ptr_diff _ hr
     · sqr_out [x,t,e,ptr_rewind0]
+    · intro d hd
+      obtain ⟨⟨vec,oth,keep,key⟩,first⟩ := hd
+      refine ⟨⟨vec,oth,?_,?_⟩, ?_⟩
+      all_goals four_out [t,ptr40,ptr56,inverse,words]
+      · iterate 8 refine Protected.store v (by omega) ?_
+        exact keep
+      · simp (disch := omega) only [scratch_read v]
+        exact key
+      · simp (disch := omega) only [d.readX]
+        exact first
 
 abbrev Mul (p : Args) := Stream p p.x p.x
 
@@ -131,9 +150,10 @@ def Reload (p : Args) (r : Nat) (u : S) : Prop :=
     u.vg.gpr .x15 = ptr (low p) (2*r+16)
 
 theorem row_end (v : Width p) (hr : r+16 ≤ p.k) :
-    Flow .sqrBreak (if r+16 = p.k then .sqrOuter else .sqrOuterNext)
-      (Mul p r (p.k-8) 8) (Reload p r) := by
-  apply Flow.block (b := [.branch (decide (r+16 = p.k))])
+    Effect .sqrBreak (if r+16 = p.k then .sqrOuter else .sqrOuterNext)
+      (Mul p r (p.k-8) 8) (Reload p r)
+      (Carries (α := Origin p) Origin.Stored (fun d => d.First (r+8))) := by
+  apply Effect.block (b := [.branch (decide (r+16 = p.k))])
   rintro u ⟨h, sv, a, _, t, e, _⟩
   have acc := h.access
   rw [show r+(p.k-8)+8 = r+p.k by omega] at t
@@ -143,43 +163,68 @@ theorem row_end (v : Width p) (hr : r+16 ≤ p.k) :
   apply ex_of_eq
   · sqr_run [sqrBreak, a, e, t, diff, sub]
   · rfl
-  · refine ⟨test_zero (n := .x14) v.big hr ?_, ?_⟩
+  · refine ⟨test_zero (n := .x14) v.big hr ?_, ?_, ?_⟩
     · four_out [a, e, diff]
     · sqr_out [a,e,t,diff,sub]
+    · intro d hd
+      refine ⟨hd, ?_⟩
+      four_out [a,words]
 
 theorem reload (v : Width p) (hr : r+16 ≤ p.k) :
-    Flow .sqrOuterNext .sqrOuter (Reload p r) (Outer p (r+8)) := by
-  apply Flow.block (b := [])
+    Effect .sqrOuterNext .sqrOuter (Reload p r) (Outer p (r+8))
+      (Carries (α := Origin p) (fun d => d.First (r+8)) (fun d => d.First (r+8))) := by
+  apply Effect.block (b := [])
   rintro u ⟨h, sv, x, t, e, a⟩
   have acc := h.access
   apply ex_of_eq
   · sqr_run [sqrOuterNext, t, a]
   · rfl
-  · refine ⟨rfl, ?_⟩
-    sqr_out [x,t,e,a]
+  · refine ⟨rfl, ?_, fun d hd => ?_⟩
+    · sqr_out [x,t,e,a]
+    obtain ⟨⟨vec,oth,keep,key⟩,first⟩ := hd
+    refine ⟨⟨vec,oth,?_,?_⟩, ?_⟩
+    all_goals four_out [t,a,ptr40,ptr56,inverse,words]
+    · iterate 8 refine Protected.store v (by omega) ?_
+      exact keep
+    · simp (disch := omega) only [scratch_read v]
+      exact key
+    · simp (disch := omega) only [d.readX]
+      exact first
 
 theorem triangle (v : Width p) :
-    Flow .sqrInit .sqrOuterBreak (Init p) (Diagonal p (p.k-8)) := by
+    Effect .sqrInit .sqrOuterBreak (Init p) (Diagonal p (p.k-8))
+      (Carries (α := Origin p) Origin.LoadedInverse (fun d => d.First (p.k-8))) := by
   have := v.small
   have := v.eight
-  have rows : Flow .sqrOuter .sqrOuter (Outer p 0) (Outer p (p.k-8)) := by
-    apply Flow.stride (Outer p) (by omega) (by omega)
-    intro r _ hr hm
+  have rows : Effect .sqrOuter .sqrOuter (Outer p 0) (Outer p (p.k-8))
+      (Carries (α := Origin p) (fun d => d.First 0) (fun d => d.First (p.k-8))) := by
+    apply blocks (Outer p) (fun r (d : Origin p) => d.First r) _ (by omega)
+    intro r hr hm
     have diag := diagonal (r := r) v (by omega)
     rw [ite_eq_right (by omega)] at diag
     have finish := row_end (r := r) v (by omega)
-    apply diag.trans
-    apply (mul_row v (by omega) hm).flow.trans
+    have body : Effect .sqrMulHead .sqrBreak (Diagonal p r) (Mul p r (p.k-8) 8)
+        (Carries (α := Origin p) (fun d => d.First r) Origin.Stored) := by
+      obtain ⟨t, run⟩ := mul_row (r := r) v (by omega) hm
+      refine ⟨t, fun s hs => ?_⟩
+      obtain ⟨w, hw, ctrl, prod⟩ := run s hs
+      refine ⟨w, hw, ctrl, fun d hd => ?_⟩
+      obtain ⟨⟨vec,oth,keep,key⟩,first⟩ := hd
+      have row := prod first
+      exact ⟨row.regs.vec.trans vec, row.regs.oth.trans oth, keep.advance row.writes (by omega),
+        (row.writes.slot _ (by omega) (by omega)).trans key⟩
+    apply chain diag
+    apply chain body
     by_cases last : r+16 = p.k
     · rw [ite_eq_left last] at finish
       obtain ⟨tr, f⟩ := finish
       refine ⟨tr, fun u hu => ?_⟩
-      obtain ⟨w, hw, h, sv, x, t, e, _⟩ := f u hu
-      exact ⟨w, hw, h, sv, x, t.trans (by congr 1; omega), e⟩
+      obtain ⟨w, hw, ⟨h, sv, x, t, e, _⟩, kept⟩ := f u hu
+      exact ⟨w, hw, ⟨h, sv, x, t.trans (by congr 1; omega), e⟩, kept⟩
     · rw [ite_eq_right last] at finish
-      exact finish.trans (reload v (by omega))
+      exact chain finish (reload v (by omega))
   have diag := diagonal (r := p.k-8) v (by omega)
   rw [ite_eq_left (by omega)] at diag
-  exact (init v).trans (rows.trans diag)
+  exact chain (init v) (chain rows diag)
 
 end rind.aarch64.bn.sqr

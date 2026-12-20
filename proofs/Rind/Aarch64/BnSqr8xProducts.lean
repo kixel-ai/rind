@@ -23,12 +23,6 @@ theorem Effect.block {P Q : S → Prop} {R : S → S → Prop} {t b : List Leak}
   obtain ⟨u, hx, he, q⟩ := h s hs
   exact ⟨u, Walk.one hx he, q⟩
 
-theorem Effect.flow {P Q : S → Prop} {R : S → S → Prop} (h : Effect l d P Q R) : Flow l d P Q := by
-  obtain ⟨t, run⟩ := h
-  refine ⟨t, fun s hs => ?_⟩
-  obtain ⟨u, hu, q, _⟩ := run s hs
-  exact ⟨u, hu, q⟩
-
 def limbsAt (s : S) (a : Addr) (i n : Nat) := val (high (words s.vg.mem a) i) n
 
 theorem limbsAt_add (s : S) (a : Addr) (i m n : Nat) :
