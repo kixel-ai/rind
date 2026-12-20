@@ -5351,8 +5351,10 @@ within the counter limit, assuming `RunsSeal` or `RunsOpen` for that length.
 declines VG and the SSE4.1 check passes, `one_pass` proves `OnePass` from
 `seal_sse_correct`, `open_sse_correct`, `seal_avx2_correct` and
 `open_avx2_correct`. The theorem `one_pass_abi` applies the shared
-`sysv_x86_64_call` rule to the selected program. Its `ManualLinked.aead` constructor
-binds the in-place pointers, static, stack space, returned slice and tag.
+`sysv_x86_64_call` rule to the selected program. The four generated
+`AssemblyLinked` calls use `OnePassBinding.lean`. The generator checks Rust's
+dispatch and argument block. Lean checks the in-place pointers, key, zero
+counter, nonce, AAD, returned slice and little-endian tag against the execution layout.
 The AAD must fit a Rust object and the message must fit the counter.
 When the IFMA check selects VG for the message length,
 `Rind/X86_64/VgChaCha20Poly1305.lean` derives the IFMA results from

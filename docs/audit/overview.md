@@ -362,7 +362,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   and returned bytes. The wrapper theorems apply `aapcs64_call` to
   `seal_correct` and `open_correct` within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time
-  proofs for SSE4.1 and AVX2. Compare `ManualLinked.aead` in `Rind/X86_64/Abi.lean`
+  proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
   with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
   check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
