@@ -1696,7 +1696,8 @@ ADRP on the target page to satisfy the signed displacement bound.
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
   flag-setting immediate ADD/SUB, 32- and 64-bit NEG, ADD with LSR or LSL, ADDS with LSL,
-  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS/CC/EQ, CSETM CC,
+  ADC with XZR on either side, ADCS, SBC, SBCS and CSEL with XZR,
+  CSET CS/CC/EQ, CSETM CS/CC,
   flag-only SBCS, ADDS and SUBS with zero operands, MOV, MOVN, MVN,
   LSRV, AND, ORR and EOR immediate, single-bit TST,
   word BIC and EOR with LSR, low-mask AND W, single-bit UBFX W, vector MOVI, signed
@@ -1704,7 +1705,8 @@ ADRP on the target page to satisfy the signed displacement bound.
   loads with a register offset, SP offset or pre-decrement, byte stores
   with post-increment, SP-relative S loads, D loads, post-indexed
   Q transfers, scaled register-offset LDR X and STR Q, scaled and
-  unscaled register-offset STR X, unscaled register-offset LDR X from a register or SP base,
+  unscaled register-offset STR X, scaled register-offset STR XZR,
+  unscaled register-offset LDR X from a register or SP base,
   LD1 into any S lane,
   SUBHN and SUBHN2 from words to halfwords, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
@@ -1895,8 +1897,8 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The generated AArch64 inventory currently has 305 instruction-form rows.
-286 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
+The generated AArch64 inventory currently has 309 instruction-form rows.
+290 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup and the shared CTR/CBC mode callers now also have checked
 model x30-preservation under their model preconditions, including the
@@ -2293,8 +2295,12 @@ none, do not.
   `RindIsa/AArch64/BignumModAdd.lean` and `BignumModSub.lean`, including
   k = 0. The length k (x0) and the addresses of z, x, y and m (x1 to x4)
   are public. The contracts stay `BIGNUM_MODADD_CORRECT` and
-  `BIGNUM_MODSUB_CORRECT`. `bignum_montmul`, `bignum_demont` and
-  `bignum_modinv` have no leakage proof yet.
+  `BIGNUM_MODSUB_CORRECT`. `BignumDemontCt.lean` and
+  `BignumMontmulCt.lean` prove the same trace equality for the generic
+  Montgomery blocks, including k = 0 and k = 1. Only SP, the length and
+  the pointers must agree (x0–x3 for `bignum_demont`, x0–x4 for
+  `bignum_montmul`). Both blocks are in `Rind.AArch64.provenBlocks`
+  for byte checks and cosimulation. `bignum_modinv` remains to be covered.
 
 - `Rind/X86_64/CompareAsm.lean` proves the two comparisons in
   `low::x86_64::cpu`. The fixed block compares two pairs of 64-bit words

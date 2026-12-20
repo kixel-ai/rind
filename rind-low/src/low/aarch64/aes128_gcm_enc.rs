@@ -138,8 +138,8 @@ pub unsafe fn aes128_gcm_enc(
     blocks: usize,
     tag: &mut [u8; 16],
     ivec: &mut [u8; 16],
-    key: &[core::arch::aarch64::uint8x16_t; 11],
-    htable: &[core::arch::aarch64::uint64x2_t; 6],
+    key: &[[u8; 16]; 11],
+    htable: &[[u64; 2]; 6],
 ) {
     // SAFETY: inline assembly. see [crate::low::inline_assembly_safety] for safety info.
     unsafe {
@@ -700,6 +700,6 @@ fn abi() {
     }
     // SAFETY: the CPU has the features checked above.
     unsafe {
-        crate::low::abi::call!(unsafe aes128_gcm_enc, [[0; 16]; 8].as_mut_ptr(), 1, &mut crate::low::abi::Aligned([0; 16]).0, &mut crate::low::abi::Aligned([0; 16]).0, &crate::low::abi::Aligned([crate::low::abi::zeroed(); 11]).0, &crate::low::abi::Aligned([crate::low::abi::zeroed(); 6]).0);
+        crate::low::abi::call!(unsafe aes128_gcm_enc, [[0; 16]; 8].as_mut_ptr(), 1, &mut crate::low::abi::Aligned([0; 16]).0, &mut crate::low::abi::Aligned([0; 16]).0, &crate::low::abi::Aligned([[0; 16]; 11]).0, &crate::low::abi::Aligned([[0; 2]; 6]).0);
     }
 }

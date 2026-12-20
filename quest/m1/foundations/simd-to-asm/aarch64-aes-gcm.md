@@ -14,6 +14,10 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - Delete `proofs/Rind/Aarch64/AesGcmModel.lean` and remove it from `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
 - Run paired `swole` benchmarks on Apple silicon and Neoverse across AES-GCM, AES-CTR, AES-CBC, and QUIC header protection to confirm no >3% regression.
 
+The first ABI slice stores AES-128/192/256 encryption and decryption schedules as aligned byte arrays and PMULL tables as aligned pairs of 64-bit words. CBC, CTR, short AES-GCM, stitched AES-GCM and the VG AES-192 context consume the arrays. The intrinsic kernels still use vectors internally.
+
+The remaining work covers assembly kernels and their ArmPilot/Sail proofs, removal of `AesGcmModel.lean`, proof-byte registration, ctgrind and QEMU checks, and paired benchmarks of the replacement kernels on Apple silicon and Neoverse.
+
 ## Related
 
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds the AArch64 Lean ISA semantics for `✓`

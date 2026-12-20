@@ -16,3 +16,10 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 - Recheck `README.md`'s opening performance claims against the new results.
 - Check that ML-KEM-512, -768 and -1024 key generation, encapsulation and decapsulation and ML-DSA-44, -65 and -87 key generation, signing and verification still render strict ✓ on AVX2 and up and on aarch64.
 - Recur before every minor release while rind ships minor versions. Update this quest for the next minor release and keep the milestone link current.
+
+## Related
+
+- [Optimize aws-lc-rs public APIs, drop rustls HPKE, and unify one-shot hash benches](/quest/m5/bench-fairness/aws-lc-rs-and-hashes.md) - non-blocking fairness improvements
+- [Complete OpenSSL 3 direct C EVP benches, fix HKDF pre-binding, and disclose C baselines](/quest/m5/bench-fairness/openssl-c-evp-parity.md) - non-blocking OpenSSL C EVP parity and disclosures
+- [Move BoringSSL AES benches off raw AES_* and deprecated EVP_DigestInit, and wipe secret keys](/quest/m5/bench-fairness/boringssl-public-api-and-wipes.md) - non-blocking BoringSSL public-API and key-wipe parity
+- [Fix verified-garbage DIT/HKDF/HMAC, RustCrypto SEC1/Argon2, and libcrux X-Wing parity](/quest/m5/bench-fairness/rival-parity-and-vg-dit.md) - non-blocking rival parity fixes

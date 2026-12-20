@@ -20,8 +20,8 @@ one cell the key's first such message fills.
 The three generated bindings use VG's contracts, `Spec/Gcm/Prepared.lean` and `Contiguous.lean`, over VG's
 own spec. `Rind.VgGcm` proves that spec is `Rind.Vale`'s AES-GCM for an
 AES-192 key, a 96-bit IV, and a 16-byte tag, so the theorems here state the
-routines in the vocabulary `Rind.Vale` states AES-GCM in. `VgKey::new`, inline
-assembly and a transmute Aeneas cannot translate, is modelled by hand
+routines in the vocabulary `Rind.Vale` states AES-GCM in. `VgKey::new`, whose assembly call
+Aeneas cannot translate, is modelled by hand
 (`VgCtxOf`, quoting the Rust), so that its key context is VG's `KeyRepr` for
 the key is proven here from rind's round keys, which `HwKeyIs` says are
 FIPS 197's, rather than assumed.
@@ -85,17 +85,20 @@ zero block's encryption at bytes 240 to 255, little endian as
         Self { ctx, token }
     }
 
-fn words_of(round_key: uint8x16_t) -> [u64; 2] {
-    // SAFETY: every bit pattern of a `uint8x16_t` is two valid words, and
-    // both are little endian.
-    unsafe { core::mem::transmute(round_key) }
+fn words_of(round_key: [u8; 16]) -> [u64; 2] {
+    // The assembly context stores each round key as two little-endian words.
+    let mut lo = [0; 8];
+    let mut hi = [0; 8];
+    lo.copy_from_slice(&round_key[..8]);
+    hi.copy_from_slice(&round_key[8..]);
+    [u64::from_le_bytes(lo), u64::from_le_bytes(hi)]
 }
 
 ```
 -/
 def VgCtxOf (k : low.aarch64.aes.AesKey192) (ctx : List VG.Byte) : Prop :=
   ∃ h, low.aarch64.aes.AesKey192.encrypt_block k (Std.Array.repeat 16#usize 0#u8) = ok h ∧
-    ctx = leSeqQuad32ToBytes k.round_keys.val ++ List.replicate 32 0 ++ bvs h.val
+    ctx = (k.round_keys.val.map (fun rk => rk.val.map (·.bv))).flatten ++ List.replicate 32 0 ++ bvs h.val
 
 /-- What VG's `*_prepared_aes` routines need of a `VgKey` for the AES key
 bytes `key`: its context is that key's for AES-192's 12 rounds
@@ -121,6 +124,15 @@ holding that key's context, so `get` with that key returns that key's context. -
 def VgCellFor (c : low.aarch64.aes_gcm_vg.LazyVgKey) (key : List (BitVec 8)) : Prop :=
   VgCellEmpty c ∨ VgCellHolds c key
 
+private theorem roundKeyBytes (ks : List (Std.Array U8 16#usize)) :
+    (ks.map (fun k => k.val.map (·.bv))).flatten =
+      leSeqQuad32ToBytes (ks.map fun k => loadBytes k.val) := by
+  simp only [leSeqQuad32ToBytes, List.flatMap_def, List.map_map, Function.comp_def, loadBytes]
+  apply congrArg List.flatten
+  apply List.map_congr_left
+  intro k _
+  exact (leQuad32ToBytes_leBytesToQuad32' _ (by simp)).symm
+
 theorem vg_aes_gcm_prepare_aes_spec (c : low.aarch64.aes_gcm_vg.LazyVgKey)
     (k : low.aarch64.aes.AesKey192) (kw : List (BitVec 32))
     (hk : HwKeyIs .AES_192 kw (.Aes192 k)) (hc : VgCellFor c (seqNat32ToSeqNat8LE kw)) :
@@ -135,8 +147,11 @@ theorem vg_aes_gcm_prepare_aes_spec (c : low.aarch64.aes_gcm_vg.LazyVgKey)
     · rw [hit, made k kw hk rfl]
   rw [get]
   unfold low.aarch64.aes_gcm_vg.VgKey.make
+  have roundtrip (b : Std.Array U8 16#usize) : storeBytes (loadBytes b.val) = b :=
+    bytesOf_loadBytes b
+  simp only [List.map_map, Function.comp_def, roundtrip]
   apply WP.spec_mono (vg_aes_gcm_prepare_aes_ffi _ (by
-    simp only [List.length_append, length_leSeqQuad32ToBytes, Std.Array.property, List.length_replicate,
+    simp only [roundKeyBytes, List.length_append, length_leSeqQuad32ToBytes, Std.Array.property, List.length_replicate,
       List.length_map]
     rfl))
   rintro vk ⟨m, hctx, post⟩
@@ -226,25 +241,25 @@ theorem vgKeyRepr_of (vk : low.aarch64.aes_gcm_vg.VgKey) (k : low.aarch64.aes.Ae
   obtain ⟨-, hrk⟩ := hk
   obtain ⟨h, hh, hc⟩ := hctx
   rw [low.aarch64.aes.AesKey192.encrypt_block, aes_block_eq (N := 13#usize) .AES_192 rfl, ok.injEq] at hh
-  have hl : (leSeqQuad32ToBytes k.round_keys.val).length = 208 := by
-    rw [length_leSeqQuad32ToBytes, k.round_keys.property]; rfl
+  rw [roundKeyBytes] at hc
+  have hl : (leSeqQuad32ToBytes (k.round_keys.val.map (fun rk => loadBytes rk.val))).length = 208 := by
+    rw [length_leSeqQuad32ToBytes]
+    simp [k.round_keys.property]
   refine ⟨⟨Or.inr (Or.inl (vg.length_key192 kw)), by rw [vg.length_key192]; rfl, ?_, ?_⟩, hp⟩
   · rw [vg.length_key192, show VG.Spec.Aes.rounds (24 / 4) = 12 from rfl, ← bytesAt_take _ 256 _ (by omega),
       hc, List.append_assoc, List.take_append_of_le_length (by omega), List.take_of_length_le (by omega),
       vg.expandKey_eq .AES_192 _ (vg.length_key192 kw), vg.keyToRoundKeys_key192, hrk]
+    simp [Function.comp_def]
   · have hd := bytesAt_drop (vgMem vk) 240 16
     rw [hc, List.drop_append_of_le_length (by simp [hl]), List.drop_eq_nil_of_le (by simp [hl]),
       List.nil_append] at hd
+    have hs (v : BitVec 128) : leBytesToQuad32 (bvs (storeBytes v).val) = v := load_store v
+    have hz : loadBytes (Std.Array.repeat 16#usize 0#u8).val = 0 := by decide
     rw [VG.Spec.Gcm.ctxH, VG.Spec.Gcm.blockAt, show (0 : VG.Addr) + 240 = 0 + BitVec.ofNat 64 240 from rfl,
-      ← hd, ← hh, vg.ofBytes_eq _ (by simp [bvs, storeBytes, leQuad32ToBytes])]
-    have hs : leBytesToQuad32 (bvs (storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val)
-        k.round_keys.val)).val) = evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val)
-        k.round_keys.val := by
-      have hsb : ∀ v, bvs (storeBytes v).val = leQuad32ToBytes v := fun v => by
-        simp [bvs, storeBytes, List.map_map]
-      rw [hsb, leBytesToQuad32_leQuad32ToBytes]
-    rw [hs, vg.gcm_aes_eq .AES_192 _ (vg.length_key192 kw), vg.rev_zero, aesEncrypt, vg.keyToRoundKeys_key192, hrk]
-    rfl
+      ← hd, ← hh, vg.ofBytes_eq _ (by simp [bvs, storeBytes, leQuad32ToBytes]), hs, hz,
+      vg.gcm_aes_eq .AES_192 _ (vg.length_key192 kw), vg.rev_zero, aesEncrypt,
+      vg.keyToRoundKeys_key192, hrk]
+    simp [Function.comp_def]
 
 /-- `LazyVgKey::get`, on a cell `VgCellFor` its key, returns a `VgKey` that is
 what VG's routines need for that key's first six words. -/
