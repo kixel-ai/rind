@@ -72,10 +72,10 @@
 # requires it on every export with only standard axioms. A run of
 # everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
-# `spec-tests` runs those tests alone, which the nightly does unsampled, as
+# `spec-tests` runs those tests alone, which the weekly run does unsampled, as
 # `SPEC_TESTS_FULL=1 admin/prove spec-tests` does. `spec-server` checks core model
 # coverage and links the executable. `model-check` translates and tests the
-# remaining models with the same driver. Nightly spec rows use
+# remaining models with the same driver. Weekly spec rows use
 # `SPEC_TESTS_SERVER` to run a previously linked spec binary.
 # After editing a spec, link it again or unset
 # `SPEC_TESTS_SERVER`. `lean` given Lean modules, such as `admin/prove lean
@@ -831,7 +831,7 @@ aeneas_cached() {
 # Writes to `$out/keys/<name>`, and with `key` prints, the key the prove
 # workflow caches the result of the check `name` under, `<name>-<hash>`, as
 # `result_hash` computes it. The workflow saves it once the check passes on
-# main; main's nightly and dispatched runs read no cached result. A push to
+# main; main's scheduled and dispatched runs read no cached result. A push to
 # main skips a check whose key main saved, and a release publishes only once
 # that push's run passed (sh/release-proved.sh).
 result_key() {
@@ -2182,7 +2182,7 @@ server_build() {
 # `SPEC_TESTS_RANDOM` random inputs from
 # `SPEC_TESTS_SEED`. It samples the larger vector files
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
-# nightly, which runs every vector the driver's filters admit. Its `core`
+# weekly run, which runs every vector the driver's filters admit. Its `core`
 # section, in the `rest` group, compares `Rind/Core.lean`'s standard-library
 # models with a Rust oracle built with `overflow-checks = true`, and needs no
 # Charon toolchain. `server_build` checks each

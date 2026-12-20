@@ -15,7 +15,7 @@ build on, from s2n-bignum, Vale, and aws-lc, is in rind's build the object
 code its own proof is about. For x86_64's `bignum_mul_p521`, `admin/prove lean`
 checks the HOL Light object and the built inline block against the two
 programs of [the equivalence proof](Rind/X86_64/MulP521.lean).
-The `prove` workflow checks the proofs nightly. A push to main that changes
+The `prove` workflow checks the proofs on Sundays at 18:00 UTC. A push to main that changes
 their inputs checks the HOL Light proofs, and the Lean proofs only when it
 lands a release PR. Pushes reuse matching passes. On a miss, the
 self-hosted Lean job runs strict `admin/prove lean`, including fresh kernel
@@ -1229,7 +1229,7 @@ modes, without checking equivalence between the Lean and HOL Light models.
 Not cosimulated: the `jmp`/`b` and the address of a static (`lea`, or
 `adrp` and `add`), which the assembler and linker resolve and the bytes
 check covers, and `ret` alone, which each call's case runs. The `prove`
-workflow runs it on x86_64 and aarch64, nightly with a new seed.
+workflow runs it on x86_64 and aarch64, each Sunday with a new seed.
 
 A gap in what the models allow across instructions is beyond what
 cosimulating one instruction at a time can catch. Reviewers found one: a
@@ -6858,7 +6858,7 @@ and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
 `admin/prove spec-tests` runs a sample: a vector file
 of more than 400 cases runs every k-th, the specs too slow for that fewer (PBKDF2's 4096-iteration vectors, SymCrypt's
 ML-KEM, and rind's ML-DSA, as `admin/spec-tests/src/cases.rs` says of each), and a budget of 8 random cases a test from seed 1. The
-`prove` workflow's nightly `spec-tests` job samples nothing: it runs every
+`prove` workflow's weekly `spec-tests` job samples nothing: it runs every
 vector the filters in `cases.rs` admit, and a budget of 64 random cases a
 test from the run's own seed, each of the driver's groups of sections on a
 runner of its own (`SPEC_TESTS_GROUP`), all against one `spec-server` that
@@ -6872,7 +6872,7 @@ whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` 
 `admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
-The separate nightly `model-check` job runs `admin/prove model-check`.
+The separate weekly `model-check` job runs `admin/prove model-check`.
 It translates the Rust dependencies of `Rind.SpecTest.ModelCheck`, links
 `model-check` and runs the same driver with `SPEC_TESTS_GROUP=models`.
 Both executables use `Rind.SpecTest.Framing` for line and binary requests.
