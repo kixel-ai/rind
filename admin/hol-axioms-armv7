@@ -49,7 +49,9 @@ bytes of a `[u32; N]` field, whose offsets and sizes are computed from the
 Rust declarations with C's layout rules.
 """
 
+import glob
 import itertools
+import math
 import re
 from pathlib import Path
 
@@ -88,6 +90,11 @@ def ladd(a, b):
     """The sum of two linear forms `(const, {var: coeff})`."""
     xs = {v: a[1].get(v, 0) + b[1].get(v, 0) for v in {**a[1], **b[1]}}
     return a[0] + b[0], {v: k for v, k in xs.items() if k}
+
+
+def lneg(a):
+    """The negation of a linear form."""
+    return -a[0], {v: -k for v, k in a[1].items()}
 
 
 class Struct:
@@ -207,13 +214,15 @@ class Binding:
             self.param(p)
         self.calls = []
         self.asserted = set()
+        self.bound = set()
         env = dict(self.args)
         tail = self.statements(fn, env)
         self.result = self.returned(tail, fn["ret"], env)
         if len(self.calls) != 1:
             raise hol.Untranslatable("the wrapper makes no call or more than one")
         self.call = self.calls[0]
-        if self.call.returns and self.result != ("return",) and self.call not in self.asserted:
+        self.ignored = bool(self.call.returns) and self.result != ("return",) and self.call not in self.asserted
+        if self.ignored and self.call in self.bound:
             raise hol.Untranslatable("the wrapper drops the routine's return word unchecked")
         self.invocation = " ".join([self.lean, *(n for n, _ in self.binders)])
 
@@ -282,6 +291,11 @@ class Binding:
             self.args[lean] = Root(lean, "token", None, "ref")
             self.binders.append((lean, f"low.arm.cpu.{token[1]}"))
             return
+        if p["mutability"] == "value" and name != "_" and ty in INTS:
+            t = self.ty(ty)
+            self.args[name] = Root(name, "value", t, "value")
+            self.binders.append((name, self.lean_ty(t)))
+            return
         mode, inner = p["mutability"], p["inner"]
         if mode not in ("mut", "ref") or name == "_":
             self.fail(f"takes {name}: {ty}, no borrow the generator reads")
@@ -306,17 +320,28 @@ class Binding:
         parts = fn["body"]
         tail = "" if not parts or parts[-1].endswith(";") else parts[-1]
         for stmt in parts[:-1] if tail else parts:
-            s = stmt.removesuffix(";")
-            if m := re.fullmatch(r"let (mut )?(\w+)=(.+)", s):
-                env[m[2]] = self.local(m[2], bool(m[1]), m[3], env)
-            elif m := re.fullmatch(r"assert_eq!\((\w+),0\)", s):
-                v = env.get(m[1])
-                if not isinstance(v, Call):
-                    self.fail(f"asserts `{m[1]}`, no routine's return word")
-                self.asserted.add(v)
-            elif s:
-                self.expr(s, env, statement=True)
+            self.statement(stmt.removesuffix(";"), env)
         return tail
+
+    def block_statements(self, body, env):
+        """Read statements inside a Rust block in the parser's compact form."""
+        parts = split_level(body.strip(), ";")
+        tail = "" if not parts or not parts[-1] else parts[-1]
+        for stmt in parts[:-1] if tail else parts:
+            self.statement(stmt, env)
+        return tail
+
+    def statement(self, s, env):
+        s = s.strip()
+        if m := re.fullmatch(r"let (mut )?(\w+)=(.+)", s):
+            env[m[2]] = self.local(m[2], bool(m[1]), m[3], env)
+        elif m := re.fullmatch(r"assert_eq!\((\w+),0\)", s):
+            v = env.get(m[1])
+            if not isinstance(v, Call):
+                self.fail(f"asserts `{m[1]}`, no routine's return word")
+            self.asserted.add(v)
+        elif s:
+            self.expr(s, env, statement=True)
 
     def local(self, name, mutable, init, env):
         if mutable:
@@ -338,10 +363,17 @@ class Binding:
             else:
                 self.fail(f"initializes `{name}` with `{init}`")
             return Root(name, kind, ty, "local")
-        return self.expr(init, env)
+        v = self.expr(init, env)
+        if isinstance(v, Call):
+            self.bound.add(v)
+        return v
 
     def expr(self, e, env, statement=False):
         if m := re.fullmatch(r"unsafe\{(.*)\}", e):
+            if statement:
+                inner = dict(env)
+                tail = self.block_statements(m[1], inner)
+                return self.expr(tail, inner, statement=True) if tail else None
             return self.expr(m[1], env, statement)
         if e == "asm_call!(0)" and len(self.invocations) == 1:
             call = self.invocations[0]
@@ -397,6 +429,8 @@ class Binding:
             return Int(const=int(e), rust=e)
         if re.fullmatch(r"\w+", e) and e in env:
             v = env[e]
+            if isinstance(v, Root) and v.kind == "value":
+                return Int(atom=f"{v.name}.val", coeff=1, rust=e)
             # A borrowed array or struct argument coerces to a pointer.
             if isinstance(v, Root) and v.kind in ("array", "struct") and v.mode in ("ref", "mut"):
                 return Ptr(Place(v, v.ty), v.mode == "mut")
@@ -482,6 +516,8 @@ class Binding:
             if isinstance(a, Int):
                 if p not in INTS:
                     self.fail(f"passes an integer as `{p}`")
+                if INTS[p] > 4:
+                    self.fail(f"passes a by-value C integer wider than one 32-bit argument slot")
                 continue
             if not isinstance(a, Ptr):
                 self.fail(f"passes no pointer as `{p}`")
@@ -536,6 +572,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             self.checks = []
             self.imports = set()
             self.name = entry["name"]
+            self.module = entry.get("module", "HolLight")
             self.wrapper = Binding(hol, entry)
             if self.wrapper.call.routine != entry["routine"]:
                 self.fail(f"the wrapper calls {self.wrapper.call.routine}, not {entry['routine']}")
@@ -722,6 +759,40 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 return (f"{root.name}.length", root.elem.size)
             return place.ty.size
 
+        def nonneg(self, form):
+            """Whether a linear form is nonnegative over its known domains."""
+            vals = self.values(form)
+            return min(vals) >= 0 if vals is not None else form[0] >= 0 and all(k >= 0 for k in form[1].values())
+
+        def stack_form(self):
+            """The manifest's stack bound as a linear form."""
+            if isinstance(self.stack, int):
+                return self.stack, {}
+            out = (0, {})
+            for term in self.stack.split("+"):
+                m = re.fullmatch(r"\s*(?:(\d+)\s*\*\s*)?(\w+)\s*", term)
+                if not m:
+                    self.fail(f"cannot read the manifest's stack `{self.stack}`")
+                if m[1] is None and m[2].isdigit():
+                    out = ladd(out, (int(m[2]), {}))
+                    continue
+                xs = [x for x, n in self.counts.items() if n.rust == m[2] and (n.coeff, n.const, n.scale) == (1, 0, 1)
+                      and not n.slices and n.table is None]
+                if len(xs) != 1:
+                    self.fail(f"the manifest's stack names `{m[2]}`, no by-value integer the theorem binds")
+                out = ladd(out, (0, {xs[0]: int(m[1] or 1)}))
+            return out
+
+        def span(self, place, x, c, unit):
+            """Record the caller-provided span for an unsafe wrapper."""
+            if not self.wrapper.unsafe:
+                self.fail(f"an access exceeds {place.root.name}'s checked extent")
+            g = math.gcd(c, unit)
+            atom, length = self.counts[x].atom, f"{place.root.name}.length"
+            h = f"{atom if c == g else f'{c // g} * {atom}'} ≤ {length if unit == g else f'{unit // g} * {length}'}"
+            if h not in self.extra_hyps:
+                self.extra_hyps.append(h)
+
         def fits(self, off, size, start, extent):
             """Every indexed access lies in [start, start + extent)."""
             lo, hi = self.values(off), self.values(ladd(off, size))
@@ -739,8 +810,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     self.fail("a code access exceeds the checked bytes")
                 return base, off, size
             if base == "stack":
-                lo, hi = self.values(off), self.values(ladd(off, size))
-                if lo is None or hi is None or min(lo) < -self.frame_size or max(hi) > 4 * self.stack_args:
+                if not self.nonneg(ladd(off, self.frame)) or \
+                        not self.nonneg(ladd((4 * self.stack_args, {}), lneg(ladd(off, size)))):
                     self.fail("a stack access exceeds the callee's frame and stack arguments")
                 return base, off, size
             place = base
@@ -763,6 +834,15 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     ends = self.values(ladd(off, size))
                     if ends is not None and self.values(off) is not None and min(self.values(off)) >= 0 and max(ends) <= min(lens):
                         return place, off, size
+                # A prefix at a by-value count, which an unsafe wrapper's
+                # caller must make span the accessed bytes.
+                if off == (0, {}) and size[0] == 0 and len(size[1]) == 1:
+                    (x, c), = size[1].items()
+                    n = self.counts.get(x)
+                    if place.root.elem == Ty("int", "u64") and n is not None and not n.slices and \
+                            n.table is None and x not in self.word_counts:
+                        self.span(place, x, c, unit)
+                        return place, off, size
                 self.fail(f"an access exceeds {place.root.name}'s checked extent")
             if not self.fits(off, size, place.offset, ext):
                 self.fail(f"an access exceeds {place.root.name}'s checked extent")
@@ -784,7 +864,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             if "code" in (a, b) or "stack" in (a, b):
                 return a != b
             if a.root is not b.root:
-                return "ref" not in (a.root.mode, b.root.mode) or {a.root.mode, b.root.mode} & {"mut", "local"} != set()
+                return "ref" not in (a.root.mode, b.root.mode) or {a.root.mode, b.root.mode} & {"mut", "local", "value"} != set()
             lo_a, hi_a = self.values(ao), self.values(ladd(ao, al))
             lo_b, hi_b = self.values(bo), self.values(ladd(bo, bl))
             return None not in (lo_a, hi_a, lo_b, hi_b) and (max(hi_a) <= min(lo_b) or max(hi_b) <= min(lo_a))
@@ -926,14 +1006,17 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 self.argument(t, v)
             # The callee's frame below sp, which every antecedent `aarch32_nowrap`
             # of a stack range bounds.
-            self.frame_size = 0
+            self.frame = (0, {})
             for c in antecedents:
                 if (a := hol.app(c, "aarch32_nowrap", 2)) and self.address(a[0])[0] == "stack":
-                    lo = self.values(self.address(a[0])[1])
-                    if lo is None:
+                    off = self.address(a[0])[1]
+                    lo = self.values(off)
+                    below = (-min(lo), {}) if lo is not None else lneg(off)
+                    if self.nonneg(ladd(below, lneg(self.frame))):
+                        self.frame = below
+                    elif not self.nonneg(ladd(self.frame, lneg(below))):
                         self.fail(f"unsupported stack range {hol.show(c)}")
-                    self.frame_size = max(self.frame_size, -min(lo))
-            if self.frame_size > self.stack:
+            if not self.nonneg(ladd(self.stack_form(), lneg(self.frame))):
                 self.fail(f"a stack access exceeds the callee's frame of {self.stack} bytes, which the manifest's `stack` gives")
 
             # Antecedents; a variable's numerals follow from the lengths its
@@ -957,6 +1040,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             self.state = initial
             pre_hyps = [self.to_lean(c, initial) for c in reads]
             self.results = []
+            self.ignored_fixed = False
             post = [c for c in post if not self.assertion(c, final)]
             if (whole := self.array_result(post, final)) is not None:
                 self.results, post = [whole], []
@@ -966,6 +1050,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 if self.discarded(c, final):
                     continue
                 self.results.append(self.to_lean(c, final, result=True))
+            if self.wrapper.ignored and not self.ignored_fixed:
+                self.fail("the wrapper drops the routine's return word, which the theorem does not fix")
             if self.wrapper.call.returns and self.wrapper.call in self.wrapper.asserted and not self.return_checked:
                 self.fail("the theorem does not prove the asserted return word 0")
             if self.wrapper.result[0] == "return":
@@ -1145,12 +1231,13 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 if a[1] in self.addresses and self.aligned(n, a[1]):
                     return True
                 self.fail(f"the call does not establish {hol.show(c)}")
-            if (a := hol.app(c, "num_divides", 2)) and (n := hol.numeral(a[0])) is not None:
+            if (a := hol.app(c, "num_divides", 2)) and (n := hol.numeral(a[0])) is not None and a[1] in self.roles:
                 if a[1] in self.variables and self.addresses.get(("A", ("C", "word", None), a[1]), (None,))[0] == "code" or \
                         any(k[0] == "A" and k[2] == a[1] and v[0] == "code" for k, v in self.addresses.items()):
                     if self.code_aligned(n):
                         return True
-                self.fail(f"the call does not establish {hol.show(c)}")
+                if a[1] not in self.counts:
+                    self.fail(f"the call does not establish {hol.show(c)}")
             if (a := hol.app(c, "~", 1)) and (e := hol.app(a[0], "=", 2)) and hol.app(e[1], "word", 1) == [("N", 0)] \
                     and e[0] in self.addresses and isinstance(self.addresses[e[0]][0], Place):
                 return True
@@ -1309,6 +1396,13 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 return None
             c, xs = off
             if root.kind == "slice":
+                if root.elem == Ty("int", "u64") and (c, xs) == (0, {}) and width == "bytes" and size[0] == 0 \
+                        and len(size[1]) == 1:
+                    (x, k), = size[1].items()
+                    if k % 4 or x not in self.counts:
+                        self.fail("a read of no whole limbs of a word slice")
+                    atom = self.counts[x].atom
+                    return f"(rind.spec.readLimbs {obj}.val {atom if k == 4 else f'({k // 4} * {atom})'})"
                 if root.elem.size == 1:
                     if (c, xs) == (0, {}) and width == "bytes" and len(size[1]) == 1 and size[0] == 0:
                         (x, _), = size[1].items()
@@ -1335,6 +1429,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     self.fail("a read of a struct's padding")
             lean = ".".join([obj, *path])
             if ty.kind == "int":
+                if root.kind == "value" and not xs and not rel and width in (8, 16, 32) and width < 8 * ty.size:
+                    return f"(BitVec.ofNat {width} {lean}.val)"
                 if xs or rel or width != 8 * ty.size:
                     self.fail("a read of part of an integer field")
                 return f"{lean}.bv"
@@ -1417,7 +1513,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     self.fail("the frame writes the code")
                 if base == "stack":
                     # `region` bounds it below by the frame.
-                    if max(self.values(off)) >= 0:
+                    if not self.nonneg(ladd(lneg(off), (-1, {}))):
                         self.fail("the frame writes the stack arguments")
                     continue
                 if base.root.mode not in ("mut", "local"):
@@ -1432,6 +1528,10 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             if eq and hol.app(eq[0], "C_RETURN", 1) == [state] and hol.app(eq[1], "word", 1) == [("N", 0)] \
                     and call in self.wrapper.asserted:
                 self.return_checked = True
+                return True
+            if eq and hol.app(eq[0], "C_RETURN", 1) == [state] and self.wrapper.ignored \
+                    and (w := hol.app(eq[1], "word", 1)) and hol.numeral(w[0]) is not None:
+                self.ignored_fixed = True
                 return True
             lt = hol.app(c, "<", 2)
             v = lt and hol.app(lt[0], "val", 1)
@@ -1611,25 +1711,42 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                 "",
             ]
 
-    axioms = []
+    family, family_ns = {}, {}
+    for path in sorted(glob.glob(str(Path(hol.ROOT, "proofs/Rind/Armv7/*/*External.lean")))):
+        module = "Rind." + ".".join(Path(path).relative_to(Path(hol.ROOT, "proofs/Rind")).with_suffix("").parts)
+        text = Path(path).read_text()
+        if (ns := re.search(r"^namespace (\S+)", text, re.M)) and ns[1] != "rind.armv7":
+            family_ns[module] = ns[1]
+        for name in re.findall(r"^opaque (\S+)", text, re.M):
+            family[name] = module
+    groups = {}
     for entry in entries:
         try:
-            axioms.append(Axiom(entry))
+            axiom = Axiom(entry)
         except hol.Untranslatable as exc:
             raise hol.Untranslatable(f"{entry['name']}: {exc}") from exc
-    imports = sorted({"Rind.Armv7.Funs", "Rind.Spec"} | {i for a in axioms for i in a.imports})
-    lines = [
-        "module", f"{hol.HEADER}admin/hol-axioms-armv7.toml cites.",
-        "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
-        "",
-        *(f"public import {i}" for i in imports),
-        "@[expose] public section",
-        "open Aeneas Aeneas.Std",
-        "",
-        "namespace rind.armv7",
-        "",
-    ]
-    for axiom in axioms:
-        lines += axiom.render()
-    lines += ["end rind.armv7", ""]
-    return {"Armv7/Generated/HolLight.lean": "\n".join(lines)}
+        if not re.fullmatch(r"[A-Za-z0-9_]+", axiom.module):
+            raise hol.Untranslatable(f"{entry['name']}: invalid module name {axiom.module}")
+        groups.setdefault(axiom.module, []).append(axiom)
+    files = {}
+    for module, axioms in groups.items():
+        imports = {"Rind.Spec"} | {i for a in axioms for i in a.imports}
+        imports |= {family.get(a.wrapper.lean, "Rind.Armv7.Funs") for a in axioms}
+        opens = sorted({family_ns[i] for i in imports if i in family_ns})
+        lines = [
+            "module", f"{hol.HEADER}admin/hol-axioms-armv7.toml cites.",
+            "-- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.",
+            "",
+            *(f"public import {i}" for i in sorted(imports)),
+            "@[expose] public section",
+            "open Aeneas Aeneas.Std",
+            "",
+            "namespace rind.armv7",
+            *([f"open {' '.join(opens)}"] if opens else []),
+            "",
+        ]
+        for axiom in axioms:
+            lines += axiom.render()
+        lines += ["end rind.armv7", ""]
+        files[f"Armv7/Generated/{module}.lean"] = "\n".join(lines)
+    return files

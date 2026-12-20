@@ -72,13 +72,13 @@ GROUPS = [
         "Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer",
     ),
     (
-        r"Armv7/Generated/HolLight\.lean",
+        r"Armv7/Generated/(HolLight|RsaMont)\.lean",
         "unaudited",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
         "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
-        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm)\.lean",
         "unaudited",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",

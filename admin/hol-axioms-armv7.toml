@@ -4,8 +4,9 @@
 # `asm_call!` the translator reads against the routine's `extern "C"`
 # declaration, and `routine` the symbol whose bytes the proof asserts; the
 # translator derives everything else from the Rust and the theorem, but for
-# `stack`, the most bytes below sp the routine's source uses, which bounds
-# the frame the theorem takes.
+# `stack`, the most bytes below sp the routine's source uses, a number or a
+# linear form in the wrapper's by-value integers, which bounds the frame the
+# theorem takes, and `module`, the generated file, `HolLight` by default.
 
 [[axiom]]
 name = "ct_compare_16_spec_generated"
@@ -209,6 +210,26 @@ rind = true
 theorem = "BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT"
 routine = "bsaes_cbc_encrypt"
 stack = 1808 # same frame as CTR32, with the previous ciphertext in place of the counter
+
+[[axiom]]
+name = "mul_nohw_spec_generated"
+module = "RsaMont"
+wrapper = "rind::low::arm::mont::mul_nohw"
+file = "armv7/bn_mul_mont_nohw.ml"
+rind = true
+theorem = "BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT"
+routine = "bn_mul_mont_nohw"
+stack = "4 * num + 52" # R0, R2, R4-R12 and LR, and the num + 1 words of tp
+
+[[axiom]]
+name = "mul_neon_spec_generated"
+module = "RsaMont"
+wrapper = "rind::low::arm::mont::mul_neon"
+file = "armv7/bn_mul8x_mont_neon.ml"
+rind = true
+theorem = "BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT"
+routine = "bn_mul8x_mont_neon"
+stack = "16 * num + 288" # R4-R11 and D8-D15, and the 16 num + 192 bytes of the aligned alloca
 
 [[axiom]]
 name = "sha1_block_data_order_hw_spec_generated"
