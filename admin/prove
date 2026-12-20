@@ -1082,16 +1082,15 @@ hol_light_sandbox() {
 # past the base into a plugin that changes to the unit's directory under
 # `dir/<arch>-run`, runs, and checks its axioms, which the worker runs in a
 # child of its own, in that order, up to `RIND_PROVE_HOL_JOBS` at once, by
-# default one for each CPU in CI (where workflow timeouts assume full host
-# parallelism) or as many as fit in the live memory budget locally (~3 GiB per
-# OCaml worker past a 2 GiB base). A unit whose child passed has its log at
+# default as many as fit in the live memory budget (~3 GiB per OCaml worker
+# past a 2 GiB base). A unit whose child passed has its log at
 # `dir/<arch>-batch/logs/<unit>.log`. Two canaries run with them and must
 # fail, one reading an object file its directory lacks and one adding an
 # axiom, so a run passes only while the sandbox and the axiom check hold: if
 # either passes, it exits 3, and no unit's pass counts.
 hol_light_batch() {
     sample_memory_gib
-    local hol_jobs=${RIND_PROVE_HOL_JOBS:-$([[ ${GITHUB_ACTIONS:-} == true ]] && nproc || jobs_fitting 3 2)}
+    local hol_jobs=${RIND_PROVE_HOL_JOBS:-$(jobs_fitting 3 2)}
     # `-B`, since bytecode beside the modules it imports from the fork would
     # name this checkout's mtimes, which every key hashes.
     HOLLIGHT_LOAD_PATH="$PWD/$2/generated:$PWD/proofs/hol-light:$PWD/thirdparty/s2n-bignum" \

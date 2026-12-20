@@ -363,6 +363,8 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
+        env:
+          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
@@ -385,6 +387,8 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
+        env:
+          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light x86_64
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
@@ -406,6 +410,8 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
+        env:
+          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
