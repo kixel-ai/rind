@@ -1,4 +1,4 @@
-# [S] Keep the bench instructions job's metrics.json under Kixel Quest's 1 MiB
+# [S] Verify Quest ingests every row of the full benchmark run
 
 ## Goal
 
@@ -7,20 +7,23 @@ Quest reads in full, for every row the job counts, and uploads it as `kixel-metr
 
 ## Plan
 
-The scheduled run on `main` of 2026-12-13 ([run 49067817658](https://github.com/kixel-ai/rind/actions/runs/49067817658))
-counted every row but failed at the end with `swole: metrics.json is 1077128 bytes, over the 1048576 Kixel Quest reads`
-(swole's `crates/cargo-swole/src/metrics.rs` `LIMIT`, `1 << 20`). The file is already compact JSON. Each of about 1,850
-benchmarks carries its instruction count plus the heap and recorded series swole adds, about 580 bytes a row, so the
-file grows with every new row. A full local run at swole `efa189299e` with Graviola's non-threaded rustls rows counted
-([kixel-ai/rind#1936](https://github.com/kixel-ai/rind/pull/1936)) wrote 1091862 bytes, over by the same margin. Dropping
-those 23 rows again would not bring it under.
+The [December 13 run on main](https://github.com/kixel-ai/rind/actions/runs/49067817658)
+counted every row, but Swole rejected the 1,077,128-byte result at its old 1 MiB limit.
+The full local run on Swole `efa189299e` in [#1936](https://github.com/kixel-ai/rind/pull/1936)
+counted 1,866 rows, including 23 non-threaded Graviola rustls rows. The result was
+1,091,862 bytes. Swole exited 1 without writing `metrics.json`.
+
+[Swole #394](https://github.com/kixel-ai/swole/pull/394) raised its limit to 8 MiB.
+With Swole `f71ab4f569`, the [cutover](/quest/m5/swole-sim-cutover.md) produced a
+1,120,364-byte file locally. [Quest's reader](https://github.com/kixel-ai/quest/blob/171e7cc149a68f086e4b0986830ef347cd0435e7/packages/core/src/core/ci-reports.ts#L76)
+accepted all 13,405 metrics for the 1,915 selected rows.
 
 ## Waiting
 
-- Maintainer: how should the `instructions` job fit Kixel Quest's 1 MiB `metrics.json` read?
-  - Split the job (Recommended) - run `swole sim` as a matrix over halves of the bench targets, each uploading its own `metrics.json` under 1 MiB, if Kixel Quest merges several `kixel-metrics` artifacts from one run
-  - Raise the read limit in Kixel Quest and swole together - one file, no workflow change, but a cross-repo change in both
-  - Count fewer series - have swole's `sim --out` write only instruction counts, which loses the heap and recorded series Kixel Quest tracks today
+- GitHub Actions: After the cutover lands, check the next full scheduled run on upstream
+  `main`. Compare the rows in the uploaded `kixel-metrics` artifact with the full
+  non-threaded selection and confirm Quest ingested every row. The narrowed
+  `rustls sha2` run on the PR branch cannot verify the full artifact size.
 
 ## Related
 
