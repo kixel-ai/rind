@@ -76,11 +76,11 @@ def keccak8x {P : Usize} (_inputs : Std.Array (Std.Array (Slice U8) P) 8#usize)
     Result (Bool × Std.Array (Std.Array U8 32#usize) 8#usize) :=
   ok (false, out)
 
-theorem keccak4x_kernel {P : Usize} : SlhDsaShake.Kernel (keccak4x (P := P)) := by
+theorem keccak4x_kernel (_h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak4x (P := P)) := by
   intro full out _ _
   simp [keccak4x]
 
-theorem keccak8x_kernel {P : Usize} : SlhDsaShake.Kernel (keccak8x (P := P)) := by
+theorem keccak8x_kernel (_h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak8x (P := P)) := by
   intro full out _ _
   simp [keccak8x]
 

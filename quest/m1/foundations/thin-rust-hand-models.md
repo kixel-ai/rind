@@ -39,6 +39,10 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 
 - Aeneas translates x86_64 VPAES `key_bits`. Both key setup proofs use the generated function for all three AES key sizes. The remaining wrappers stay quote-checked and classified as unaudited.
 
+### Progress in [the sixth slice](https://github.com/kixel-ai/rind/pull/2321)
+
+- Aeneas translates `shake256_xn`, batch eligibility, and the entire four-state fallback on x86_64, AArch64 and portable. Lean proves the dispatch and fallback over the generated Rust translation, removing ten hand-written definitions from `SlhDsaShake`. The two short batch adapters and their shared function-pointer `batch` remain quote-checked, as do the target kernels in `SlhDsaGlue`.
+
 ### Remains
 
 - Incremental GCM still hits Aeneas `InterpJoin` at the conditional GHASH after `xor_saved_block` in `GcmSealer::update`. Translate that branch, the live key borrow, chunk iteration and finalization before retiring `GcmStreamModel`.

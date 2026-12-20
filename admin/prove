@@ -3333,12 +3333,9 @@ slhdsa_params_items() {
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/SlhDsaApi slhdsa_params_items
-# SLH-DSA's multilane glue, whose function pointers and lane borrows Aeneas
-# cannot translate: `shake256_xn`'s batches and four-state fallback, which
-# both targets share, then each target's SHAKE256 kernels and eight-way
-# SHA-256 entry point.
-check_quote X86_64/SlhDsaShake items rind/src/mid/sha3.rs 'type Kernel<' 'fn batch<' 'fn shake256_x4<' \
-    'pub(crate) fn shake256_xn<'
+# Aeneas translates the SHAKE dispatch and fallback. Only the batch
+# adapters pass a kernel as a function pointer.
+check_quote X86_64/SlhDsaShake items rind/src/mid/sha3.rs 'type Kernel<' 'fn batch<' 'fn batch4<' 'fn batch8<'
 slhdsa_glue_x86_64_items() {
     items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<'
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'pub(crate) fn sha3_keccak4x_shake256<'
@@ -3730,6 +3727,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # The SHA-3 sponge, which x86_64, aarch64, and the portable backend translate;
 # the MCU pass leaves it opaque.
 sha3=(
+    --start-from crate::mid::sha3::by_fours
+    --start-from crate::mid::sha3::fits_batch
     --start-from crate::mid::sha3::shake256_batch
     --start-from 'crate::mid::sha3::SqueezingSponge4xShake128::_'
     --start-from crate::mid::sha3::SqueezingSponge::new
@@ -4147,8 +4146,8 @@ rsa=(
 # SLH-DSA's key generation, signing, and verification, from the signature
 # API and generic over the parameter set as ML-DSA's are, down to the
 # single-state SHA-2 and SHAKE sponges and the eight-way SHA-256 dispatch in
-# `low`. The multi-way SHAKE glue, `mid::sha3::shake256_xn`, picks a kernel
-# through a function pointer, which Aeneas cannot translate, so it is opaque.
+# `low`. The SHAKE dispatch uses the target translation's eligibility check
+# and four-state fallback, and the two quote-checked batch adapters.
 slhdsa=(
     --include crate::mid::slhdsa
     --include crate::high::signature::slh_dsa
@@ -4166,7 +4165,8 @@ slhdsa=(
     --start-from crate::mid::slhdsa::KeyPair::from_secret_key
     --start-from crate::mid::slhdsa::KeyPair::public_key
     --start-from crate::mid::slhdsa::KeyPair::sign_internal
-    --opaque crate::mid::sha3::shake256_xn
+    --include crate::mid::sha3::shake256_xn
+    --include crate::mid::sha3::try_batch
     --include crate::low::ct::public_slice
 )
 # QUIC and AEAD dispatch call both families. Only AES needs cipher::Algorithm.
@@ -5996,10 +5996,9 @@ done
 # SLH-DSA shares the construction above each target's Keccak-f and hash glue.
 for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage \
     SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign SlhDsaKeys; do
-    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/sha3_keccak4_f1600_shim/sha3_keccak4_f1600_mux/g' \
+    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
-    sed 's/X86_64/Portable/g; s/x86_64/portable/g
-        s/sha3_keccak4_f1600_shim\./keccak./g; s/sha3_keccak_nof4_f1600\./keccak./g' \
+    sed 's/X86_64/Portable/g; s/x86_64/portable/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # Off x86_64 the SHAKE kernels decline. Portable always runs the serial

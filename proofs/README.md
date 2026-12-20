@@ -4142,22 +4142,19 @@ Each theorem takes as hypotheses that each hash's dispatch runs the routines
 proven above (`Sha256Blocks`, `RunsSha512`, `RunsSha3`) and that the entry
 guard returns. Aeneas cannot translate a parameter set's `Params` impl, so
 each takes the set's constants (`Consts`) and that each key's `ByteArray`
-impl is its byte array's (`IsBytes`). The multilane glue passes kernels as
-function pointers and lanes as arrays of borrows, which Aeneas cannot
-translate. The translation calls the models of `mid::sha3::shake256_xn`
-and each target's `sha256_finish_x8` directly, so the two model equalities
-in `SlhDsaGlueSpec.lean`'s `Glue` hold by definition. The models apply
-even to unequal lanes. The SHAKE256 specification still requires
-`PartsAgree`, which the callers prove and Rust checks only in debug builds.
-`admin/prove` checks
-the dispatch, padding and lane grouping quoted in each target's
-`SlhDsaGlue.lean` against Rust. Those files, with
-`SlhDsaShake.lean`'s model of `shake256_xn` over each target's kernels,
-prove that each lane is its input's SHAKE256 or SHA-256, from the four- and
-eight-way kernels' theorems above, and `SlhDsaLanes.lean` that the multilane
-`Hasher::thash` is `F`, `H`, and `T_l` of each lane. `SlhDsaShake.lean`
-models only `batch`'s copying path, since its in-place path writes the same
-digests to the same outputs. The random draws are
+impl is its byte array's (`IsBytes`). Aeneas translates
+`mid::sha3::shake256_xn`, including the batch eligibility test, lane
+selection and four-state fallback.
+`SlhDsaShake.lean` proves absorption, padding, permutation and output stores
+over that fallback. Its remaining model covers the two kernel adapters
+and their shared `batch`, which takes a function pointer. The in-place path
+writes the same digests to the same outputs as the modelled copying path.
+`admin/prove` checks those Rust quotes and the kernels and eight-way
+SHA-256 glue quoted in `SlhDsaGlue.lean`. The SHA-256 model equality in
+`SlhDsaGlueSpec.lean`'s `Glue` holds by definition. `SlhDsaLanes.lean`
+proves that the SHAKE dispatch hashes each lane under `PartsAgree`, which
+its caller establishes, and that `Hasher::thash` is `F`, `H`, and `T_l`
+of each lane. The random draws are
 hypotheses, outside the functional spec. A message is within the SHA-2
 proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
 
