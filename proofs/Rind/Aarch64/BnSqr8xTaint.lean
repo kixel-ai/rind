@@ -74,7 +74,7 @@ private theorem read_inv {m : Mem} {x : W} (l : Layout p) (hi : i < 2*p.k+16) :
 
 theorem head (v : Width p) :
     Effect .sqrHead .sqrZeroStart (Entry p) (Zero p 0 0)
-      (Carries (α := Origin p) (fun d => Entered d.s) Origin.LoadedInverse) := by
+      (Carries (α := Origin p) (fun d => Entered d.s) (fun d => d.LoadedInverse 0)) := by
   apply Effect.block (b := [])
   rintro u ⟨hp, acc⟩
   have z : u.vg.gpr .x0 = p.z := by rw [← hp]; rfl
@@ -97,7 +97,7 @@ theorem head (v : Width p) :
     all_goals four_out [x, k, sh_width, dec]
     · exact save v _
     · have := v.big
-      refine ⟨hd.v, hd.oth, ⟨?_, ?_⟩, ?_, rfl⟩
+      refine ⟨hd.v, hd.oth, ⟨?_, ?_⟩, ?_, ?_, ?_, rfl⟩
       all_goals four_out [frame,sp,inv,ptr40,ptr56,ptr72,ptr104]
       · intro i hi
         have same (m : Mem) (a : Addr) (j : Nat) (x : W) :
@@ -110,10 +110,15 @@ theorem head (v : Width p) :
         rw [hd.mem]
       · simp (disch := omega) only [read_inv d.layout, hd.mem]
         rfl
+      · intro i hi
+        four_out [words,Args.a,frame,sp,ptr40,ptr56,ptr72,ptr104,hd.mem]
+        simp (disch := omega) only [d.readX]
+      · four_out [inputs,eight,x,Args.a,words,hd.mem,frame,sp,ptr40,ptr56,ptr72,ptr104]
+        simp (disch := omega) only [d.readX]
 
 theorem zero_start (v : Width p) (hi : i+8 ≤ p.k) :
     Effect .sqrZeroStart (atLoop .sqrZero .sqrInit (i+8) p.k) (Zero p i i) (Zero p i (i+8))
-      (Carries (α := Origin p) Origin.LoadedInverse Origin.LoadedInverse) := by
+      (Carries (α := Origin p) (fun d => d.LoadedInverse (2*i)) (fun d => d.LoadedInverse (2*i+8))) := by
   apply Effect.block (b := [.branch (decide (i+8 < p.k))])
   rintro u ⟨h, sv, x, t, n⟩
   have acc := h.access
@@ -133,17 +138,18 @@ theorem zero_start (v : Width p) (hi : i+8 ≤ p.k) :
       · repeat' (refine Saved.put v (by omega) ?_)
         exact sv
     · intro d hd
-      obtain ⟨vec,oth,keep,key,first⟩ := hd
-      four_out [Origin.LoadedInverse,t,words,ptr40,ptr56,ptr72,ptr104,ptr112]
-      refine ⟨vec,oth,?_,key,?_⟩
-      · iterate 8 refine Protected.store v (by omega) ?_
-        exact keep
-      · simp (disch := omega) only [d.readX]
-        exact first
+      apply hd.extend
+      all_goals four_out [inputs]
+      case hi => omega
+      all_goals
+        rw [show 8+(2*i) = 2*i+8 by omega]
+        four_out [limbsAt,t,ptr40,ptr56,ptr72,ptr104,ptr112]
+      · exact (store_oct v (by omega) _ _ _ _ _ _ _ _ _).1
+      · exact (store_oct v (by omega) _ 0 0 0 0 0 0 0 0).2
 
 theorem zero_step (v : Width p) (hi : i+16 ≤ p.k) :
     Effect .sqrZero .sqrZeroStart (Zero p i (i+8)) (Zero p (i+8) (i+8))
-      (Carries (α := Origin p) Origin.LoadedInverse Origin.LoadedInverse) := by
+      (Carries (α := Origin p) (fun d => d.LoadedInverse (2*i+8)) (fun d => d.LoadedInverse (2*(i+8)))) := by
   apply Effect.block (b := [])
   rintro u ⟨h, sv, x, t, n⟩
   have acc := h.access
@@ -155,21 +161,23 @@ theorem zero_step (v : Width p) (hi : i+16 ≤ p.k) :
   · refine ⟨rfl, ?_, ?_⟩
     · sqr_out [x,t,n,dec]
     · intro d hd
-      obtain ⟨vec,oth,keep,key,first⟩ := hd
-      four_out [Origin.LoadedInverse,t,words,ptr40,ptr56,ptr72,ptr104,ptr112]
-      refine ⟨vec,oth,?_,key,?_⟩
-      · iterate 8 refine Protected.store v (by omega) ?_
-        exact keep
-      · simp (disch := omega) only [d.readX]
-        exact first
+      rw [show 2*(i+8) = 2*i+8+8 by omega]
+      apply hd.extend
+      all_goals four_out [inputs]
+      case hi => omega
+      all_goals
+        rw [show 8+(2*i+8) = 2*(i+8) by omega]
+        four_out [limbsAt,t,ptr40,ptr56,ptr72,ptr104,ptr112]
+      · exact (store_oct v (by omega) _ _ _ _ _ _ _ _ _).1
+      · exact (store_oct v (by omega) _ 0 0 0 0 0 0 0 0).2
 
 theorem prepare (v : Width p) (same : p.x = p.y) :
-    Effect .start .sqrInit (Entry p) (Init p) (fun s w => ∀ l, Origin.LoadedInverse (p := p) ⟨s,l⟩ w) := by
+    Effect .start .sqrInit (Entry p) (Init p) (fun s w => ∀ l, Origin.LoadedInverse (p := p) ⟨s,l⟩ (2*p.k-8) w) := by
   have := v.eight
   have := v.small
   have loop : Effect .sqrZeroStart .sqrZeroStart (Zero p 0 0) (Zero p (p.k-8) (p.k-8))
-      (Carries (α := Origin p) Origin.LoadedInverse Origin.LoadedInverse) := by
-    apply blocks (fun i => Zero p i i) (fun _ => Origin.LoadedInverse (p := p)) _ (by omega)
+      (Carries (α := Origin p) (fun d => d.LoadedInverse 0) (fun d => d.LoadedInverse (2*(p.k-8)))) := by
+    apply blocks (fun i => Zero p i i) (fun i (d : Origin p) => d.LoadedInverse (2*i)) _ (by omega)
     intro i hi _
     have a := zero_start (i := i) v (by omega)
     rw [atLoop, ite_eq_left (by omega)] at a
@@ -181,6 +189,7 @@ theorem prepare (v : Width p) (same : p.x = p.y) :
   refine ⟨t ++ ts, fun s hs => ?_⟩
   obtain ⟨u, hu, entry, regs⟩ := enter s hs
   obtain ⟨w, hw, ⟨h, sv, x, _⟩, kept⟩ := run u entry
+  rw [show 2*(p.k-8)+8 = 2*p.k-8 by omega] at kept
   exact ⟨w, hu.trans hw, ⟨h, sv, x⟩, fun l => kept ⟨s,l⟩ regs⟩
 
 end sqr

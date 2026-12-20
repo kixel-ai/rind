@@ -105,13 +105,8 @@ structure Origin (p : Args) where
 namespace Origin
 variable (d : Origin p)
 
-def LoadedInverse (u : S) := u.vg.v = d.s.vg.v ∧ others u.vg = others d.s.vg ∧
-  Protected p d.s u.vg.mem ∧ u.vg.gpr .x4 = p.w d.s ∧ u.vg.gpr .x6 = words u.vg.mem p.x 0
-
 def Stored (u : S) := u.vg.v = d.s.vg.v ∧ others u.vg = others d.s.vg ∧
   Protected p d.s u.vg.mem ∧ inverse p u = p.w d.s
-
-def First (r : Nat) (u : S) := d.Stored u ∧ u.vg.gpr .x6 = words u.vg.mem p.x r
 
 include d in
 theorem readX {x : W} (hi : i < p.k) (hj : j < 2*p.k+16) :

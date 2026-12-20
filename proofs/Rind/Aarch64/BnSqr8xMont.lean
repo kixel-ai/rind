@@ -8,9 +8,9 @@ public import Rind.Aarch64.BnSqr8xTaint
 One trace, including both dispatch branches, for all inputs with the same
 arguments. Given square dispatch, width, stack alignment and memory
 permissions, the routine restores SP and returns 1 even for a bad inverse
-or overlapping buffers. With disjoint buffers and a valid inverse it restores
-the caller's registers, confines writes to the output and stack, and reduces
-the value at sqrRed. Its equality to the input square remains to be proved. -/
+or overlapping buffers. With the required separation and a valid inverse it restores
+the caller's registers, confines writes to the output and stack, and returns
+the Montgomery square under the product bound. -/
 
 open VG VG.AArch64 Rind.AArch64.BnMulMont rind.aarch64.asm rind.mont
 namespace rind.aarch64.bn.sqr
@@ -33,12 +33,12 @@ theorem TracePre.entry {s : S} (v : TracePre s) : Entry (args s) s := by
   exact ⟨rfl, w, z, fun i hi => readable (w i hi) _, fun i hi => readable (z i hi) _,
     fun _ hi => rd_slot v.input hi, fun _ hi => rd_slot v.modulus hi, v.inverse⟩
 
-/-- The intermediate state is the actual input to reduction. The frame and
-return guarantees hold independently of the value built by the product rows. -/
+/-- With a separate stack, the scratch value is the full square even if
+the inverse word is invalid. The reduction uses the saved inverse. -/
 theorem trace {p : Args} (v : Width p) (same : p.x = p.y) :
     ∃ t ts, ∀ s, Entry p s → ∃ u w, Walk .start s .sqrRed u t ∧ Run (some .sqrRed) u ts w ∧
       w.vg.sp = p.sp ∧ w.vg.gpr .x0 = 1 ∧
-      (Layout p → inverse p u = p.w s ∧
+      (Layout p → inverse p u = p.w s ∧ limbsAt u (low p) 0 (2*p.k) = (val (p.a s) p.k)^2 ∧
         ((val (p.n s) p.k * (p.w s).toNat + 1) % 2^64 = 0 → SquarePost p s u w)) := by
   obtain ⟨t, prologue⟩ := prepare v same
   obtain ⟨t', rows⟩ := square v
@@ -50,8 +50,12 @@ theorem trace {p : Args} (v : Width p) (same : p.x = p.y) :
   obtain ⟨u, hu, red, head⟩ := start a shift
   obtain ⟨w, hw, sp, ok, result⟩ := ret u red
   refine ⟨u, w, Walk.trans (hx.trans ha) hu, hw, sp, ok, fun layout => ?_⟩
-  obtain ⟨vec,oth,keep,key⟩ := stores ⟨s,layout⟩ (saved layout)
+  have ready := stores ⟨s,layout⟩ (saved layout)
+  obtain ⟨vec,oth,keep,key⟩ := ready.1.1
+  have := v.small
+  have := v.eight
   exact ⟨(head.writes.slot _ (by omega) (by omega)).trans key,
+    ready.finish (by omega) head.writes (head.out _ ready.2.1),
     fun inv => result s a ⟨layout, head.vec.trans vec, head.oth.trans oth,
       keep.advance head.writes le_rfl, head, key, inv⟩⟩
 
@@ -86,8 +90,36 @@ theorem witnesses : ∀ k ∈ [8, 16, 24], ∃ s, TracePre s ∧ (args s).k = k 
     simp [Region.Contains, Args.dst, arr, low, args, s] at hx hy
     bv_omega
 
+structure Pre8 (s : S) : Prop extends TracePre s where
+  layout : Layout (args s)
+  valid : (val ((args s).n s) (args s).k * ((args s).w s).toNat + 1) % 2^64 = 0
+
+def Post8 (s u : S) : Prop :=
+  let p := args s
+  Returned p s u ∧
+  (∀ x, ¬(stack p).Contains x 1 → ¬p.dst.Contains x 1 → u.vg.mem x = s.vg.mem x) ∧
+  ((val (p.a s) p.k)^2 ≤ 2^(64*p.k) * val (p.n s) p.k →
+    val (words u.vg.mem p.z) p.k = spec.holInverseMod (val (p.n s) p.k) (2^(64*p.k)) *
+      (val (p.a s) p.k)^2 % val (p.n s) p.k)
+
+/-- Dispatch through return, including the short and pipelined exits.
+The trace requires only the public entry conditions. -/
+theorem bn_sqr8x_mont_correct :
+    (∀ s, Pre8 s → ∃ t u, Run (some .start) s t u ∧ Post8 s u) ∧ GraphCT TracePre Pub ∧ ∃ s, Pre8 s := by
+  refine ⟨?_, constant_time, ?_⟩
+  · intro s h
+    obtain ⟨_, _, run⟩ := trace h.width h.same
+    obtain ⟨_, w, walk, ret, _, _, result⟩ := run s h.entry
+    obtain ⟨_, eq, post⟩ := result h.layout
+    have out := post h.valid
+    unfold SquarePost at out
+    rw [eq] at out
+    exact ⟨_, w, walk ret, out⟩
+  · obtain ⟨s,h,k,l,v⟩ := witnesses 8 (by simp)
+    exact ⟨s,h,l,by rw [k]; exact v⟩
+
 end rind.aarch64.bn.sqr
 
-/-- info: 'rind.aarch64.bn.sqr.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.aarch64.bn.sqr.bn_sqr8x_mont_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms rind.aarch64.bn.sqr.constant_time
+#print axioms rind.aarch64.bn.sqr.bn_sqr8x_mont_correct

@@ -15,21 +15,11 @@ Generate `mul_mont_spec_generated` from the joined Lean theorem and keep the exi
 - Update the module and contract docstrings in `proofs/Rind/Aarch64/RsaMont.lean` to cite the joined Lean theorem. Regenerate `proofs/Rind/Aarch64/Generated/RsaMont.lean` with the replacement binding so the retired HOL Light citation goes away.
 - Retire the AArch64 bignum migration tracker in the same PR.
 
-Progress 2026-12-20. `Rind/Aarch64/BnSqr8xMont.lean` proves termination,
-constant time, SP restoration and return of 1 from dispatch through both
-square exits. `trace` threads the saved inverse from the original input
-through the product rows to `sqrRed`. With separation and a valid inverse,
-it proves the full ABI and memory frame. `reduce_return` proves Montgomery
-reduction of the double-width scratch value at `sqrRed` under the product
-bound, including the eight-limb subtraction and selection and the longer
-pipelined subtraction and masked copy. The witnesses cover 8, 16 and 24
-limbs with separation and valid inverses.
+Progress 2026-12-20. All three Lean path theorems are complete.
+`Rind/Aarch64/BnSqr8xMont.lean` proves `bn_sqr8x_mont_correct` from
+dispatch through both square exits, with the full arithmetic, ABI,
+memory frame and constant-time trace. Its `trace` identifies the scratch
+value at `sqrRed` with the original input square before reduction.
+`BnMulMont.lean` and `BnMul4xMont.lean` cover the other two paths.
 
-`mul_row` proves the products of one eight-word block with all later
-blocks, starting with the high seven words of its internal triangle.
-`oct_double` accounts for the ninth carry when doubling eight words.
-
-Remains. Relate the scratch value at `sqrRed` to the input square. Prove
-the within-block triangle in `sqrOuter`, the values stored and reloaded
-between product rows, doubling and diagonal squares through the last
-stores in `sqrRedHead`. Then join dispatch and retire HOL Light as above.
+Remains. Join dispatch and retire HOL Light as above.

@@ -2142,6 +2142,15 @@ none, do not.
   stack pointer, disjoint from the output and the inputs. `x + 32` and
   `m + 32` must not wrap, since the code reads the carry of adding 32 to
   those pointers. The `BnMont4x*` modules fold four words of `y` per row.
+- [Rind/Aarch64/BnSqr8xMont.lean](Rind/Aarch64/BnSqr8xMont.lean) proves
+  `bn_sqr8x_mont_correct` when the input pointers coincide and `k < 2^58`
+  is a positive multiple of eight. The triangle of cross-products, doubled
+  and added to the diagonal squares, gives the full input square before
+  reduction. With a valid inverse and `a² ≤ 2^(64k)·m`, both exits write
+  the Montgomery square. The aligned `16k + 128` byte frame must be
+  separate from all buffers and the output separate from the modulus.
+  The output can overlap the input. The branch and address trace needs
+  only the public arguments, alignment, width and memory permissions.
 
 - `Rind/X86_64/MontNohwProof.lean` proves `bn_mul_mont_nohw_correct`
   for aws-lc's scalar Montgomery multiplication. It shares the 4x
