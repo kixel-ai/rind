@@ -4852,9 +4852,7 @@ charon_path=$(realpath -e "$(command -v charon)")
 rustc_version=$(rustc -vV)
 toolchain=$(printf '%s\n' "$charon_path" "$rustc_version" | sha256sum)
 prove_target=$PWD/target/prove-${toolchain:0:16}
-mkdir -p target
-find "$PWD/target" -mindepth 1 -maxdepth 1 -name 'prove*' ! -name "prove-${toolchain:0:16}" ! -name "prove-${toolchain:0:16}-portable" \
-    ! -name "prove-${toolchain:0:16}-mcu" -exec rm -rf {} +
+prepare_charon_target "${toolchain:0:16}"
 export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
