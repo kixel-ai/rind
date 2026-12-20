@@ -3431,7 +3431,9 @@ chacha_sealer_items() {
 }
 check_quote ChaChaSealerModel chacha_sealer_items
 poly1305_driver_items() {
-    cat rind/src/low/{x86_64,aarch64}/poly1305.rs
+    # The shared lane model is retained for x86_64's AVX2 path. AArch64's
+    # Unbounded implementation calls the separately verified VG routines.
+    cat rind/src/low/x86_64/poly1305.rs
 }
 check_quote Poly1305Drivers poly1305_driver_items
 gcm_items() {

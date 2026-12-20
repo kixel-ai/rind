@@ -314,7 +314,8 @@ construction, sorting, exponent derivation and final key checks.
 key borrow across mutable calls, with mutable chunk and zipped iteration
 in `GcmSealer`. `ChaChaSealerModel` models the corresponding borrow, zipped
 XORs and saved keystream for ChaCha20-Poly1305. `Poly1305Drivers` quotes
-both SIMD backends, including dispatch and their intrinsics.
+x86_64's AVX2 dispatch and intrinsics. AArch64's streaming Poly1305 calls
+the verified-garbage init, block, and finalizer routines directly.
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
@@ -5329,15 +5330,14 @@ ChaCha20 routines depend on unaudited VG models and proofs, so the ledger
 marks the composition assumed.
 
 `poly_simd.Unbounded.mac_spec` in `Rind/X86_64/Poly1305Unbounded.lean`
-and its aarch64 copy covers arbitrary splits and a short final block without a
-total length limit. Aeneas translates the scalar code and the generic SIMD
-driver, including the 1024-byte cutover, lazy powers, initial lanes, Horner
-fold and tail. `Poly1305Lanes` bounds the 26-bit arithmetic modulo 2^130 − 5.
-`Poly1305Drivers` models the intrinsics at lane level, including the AVX2
-permutation, paired groups of four blocks and optional final group. The
-correspondence between these operations and the quoted intrinsics is trusted.
+covers x86_64's arbitrary splits and short final block. Aeneas translates the
+scalar code and generic SIMD driver, including the 1024-byte cutover, lazy
+powers, initial lanes, Horner fold and tail. `Poly1305Lanes` bounds the 26-bit
+arithmetic modulo 2^130 − 5. `Poly1305Drivers` models x86_64's intrinsics at
+lane level, including the AVX2 permutation, paired groups of four blocks and
+optional final group. AArch64 uses VG's separately checked streaming contract.
 The proof does not lift the binary or establish constant time. BINSEC checks
-a concrete SIMD-sized call with symbolic secrets on both architectures.
+a concrete SIMD-sized call with symbolic secrets on x86_64.
 
 On x86_64, `Rind/X86_64/ChaCha20Poly1305Audit.lean`'s `seals` and `opens`
 prove them for the supplied AAD shorter than 2^63 bytes and messages

@@ -180,11 +180,10 @@ mod generic {
     ))]
     pub(crate) mod mul16;
     // x86_64's separate-pass Poly1305 (for CPUs without SSE4.1 or AVX2),
-    // the scalar half of x86_64/aarch64 `Unbounded`, and the 64-bit portable
-    // backend's. Every backend's tests check `poly1305_32`.
+    // and the 64-bit portable backend's. Every backend's tests check
+    // `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
-        rind_backend = "aarch64",
         all(
             rind_backend = "portable",
             target_pointer_width = "64",

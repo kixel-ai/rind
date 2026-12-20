@@ -2,10 +2,14 @@
 
 //! Poly1305 on `aarch64`.
 //!
-//! The long-block path uses the in-tree, Lean-checked AArch64 assembly from
-//! `verified-garbage`. The scalar implementation remains the test reference.
+//! The streaming path uses the in-tree, Lean-checked AArch64 assembly from
+//! `verified-garbage` for initialization, blocks, and finalization. The scalar
+//! implementation remains the test reference.
 
+#[cfg(test)]
 pub(crate) use crate::low::generic::poly1305::Poly1305;
+
+use crate::low::aarch64::vg::vg_poly1305_finalize_scratch::vg_poly1305_finalize_scratch;
 
 /// The 128-byte state consumed by the verified AArch64 Poly1305 routines.
 ///
@@ -46,12 +50,32 @@ impl AssemblyState {
             ));
         }
     }
+
+    #[inline]
+    fn finish(&mut self, buffered: usize) -> [u8; 16] {
+        let mut out = [0u8; 16];
+        let mut scratch = [0u64; 16];
+        // SAFETY: the finalizer's state, output, and scratch regions are live,
+        // writable, and disjoint. It only reads `buffered` bytes from the
+        // state's 16-byte buffer and the public count controls that access.
+        unsafe {
+            core::arch::asm!(
+                "bl {finalize}",
+                finalize = sym vg_poly1305_finalize_scratch,
+                in("x0") self.words.as_mut_ptr(),
+                in("x1") buffered as u64,
+                in("x2") out.as_mut_ptr(),
+                in("x3") scratch.as_mut_ptr(),
+                clobber_abi("C"),
+            );
+        }
+        out
+    }
 }
 
 /// Poly1305 over any length, for a message sealed in pieces.
 pub(crate) struct Unbounded {
     state: AssemblyState,
-    scalar: Poly1305,
     buffer: [u8; 16],
     buffered: usize,
 }
@@ -62,7 +86,6 @@ impl Unbounded {
     pub(crate) fn new(key: &[u8; 32]) -> Self {
         Self {
             state: AssemblyState::new(key),
-            scalar: Poly1305::new(key),
             buffer: [0; 16],
             buffered: 0,
         }
@@ -74,7 +97,6 @@ impl Unbounded {
         reason = "buffered is at most 15 and all slice bounds are derived from the input length"
     )]
     pub(crate) fn add_bytes(&mut self, mut bytes: &[u8]) {
-        self.scalar.add_bytes(bytes);
         if self.buffered != 0 {
             let take = (16 - self.buffered).min(bytes.len());
             self.buffer[self.buffered..self.buffered + take].copy_from_slice(&bytes[..take]);
@@ -86,6 +108,10 @@ impl Unbounded {
             }
         }
 
+        if bytes.is_empty() {
+            return;
+        }
+
         let whole = bytes.len() & !15;
         self.state.add_blocks(&bytes[..whole]);
         bytes = &bytes[whole..];
@@ -93,8 +119,15 @@ impl Unbounded {
         self.buffered = bytes.len();
     }
 
-    pub(crate) fn finish(self) -> [u8; 16] {
-        self.scalar.finish()
+    pub(crate) fn finish(mut self) -> [u8; 16] {
+        // SAFETY: the state buffer is exactly 16 bytes and `buffered` is at
+        // most 15, so this copies only within the state allocation.
+        unsafe {
+            let bytes = self.state.words.as_mut_ptr().cast::<u8>().add(56);
+            core::ptr::write_bytes(bytes, 0, 16);
+            core::ptr::copy_nonoverlapping(self.buffer.as_ptr(), bytes, self.buffered);
+        }
+        self.state.finish(self.buffered)
     }
 }
 
