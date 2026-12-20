@@ -749,6 +749,94 @@ class Verified(unittest.TestCase):
             self.load(entry)
         self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"VG"'))
 
+    def test_replay_writes_even_an_unchanged_summary(self):
+        from lean_dependencies import checksum, write_summary
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            replay = root / "kernel-replay"
+            replay.mkdir()
+            inputs, reasons = "a" * 64, {"rind.ok": None}
+            summary = root / "lean-proofs.json"
+            body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+            summary.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
+            with mock.patch("lean_dependencies.SUMMARY", summary):
+                write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
+            self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
+
+    def test_refresh_lean(self):
+        from lean_dependencies import checksum
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            verified = root / "verified.toml"
+            verified.write_text(self.entry())
+            target = root / "lean-proofs.json"
+            run = dict(status="completed", head_sha="a" * 40, head_branch="main", head_repository={"full_name": br.REPO},
+                       event="schedule", path=".github/workflows/prove.yml", conclusion="success")
+            runs = {1: run, 2: dict(run, conclusion="failure"), 3: dict(run, head_branch="topic"),
+                    4: dict(run, head_repository={"full_name": "fork/rind"}),
+                    5: dict(run, event="pull_request"), 6: dict(run, path=".github/workflows/other.yml")}
+            artifacts = [dict(name="lean-proofs", workflow_run={"id": n, "head_sha": "a" * 40}, expired=n == 7)
+                         for n in range(1, 8)]
+
+            def gh(cmd):
+                if cmd[0] == "git":
+                    return ""
+                if cmd[:2] == ["gh", "api"]:
+                    if "--paginate" in cmd:
+                        self.assertIn("repos/kixel-ai/rind/actions/artifacts?name=lean-proofs&per_page=100", cmd)
+                        return json.dumps([{"artifacts": artifacts[1:]}, {"artifacts": artifacts[:1]}])
+                    number = int(cmd[-1].rsplit("/", 1)[1])
+                    return json.dumps({"id": number, **runs[number]})
+                self.assertEqual(cmd[:8], ["gh", "run", "download", "1", "--repo", br.REPO, "--name", "lean-proofs"])
+                if problem == "download":
+                    raise subprocess.CalledProcessError(1, cmd, stderr="download failed")
+                if problem != "missing":
+                    (pathlib.Path(cmd[-1]) / target.name).write_text(json.dumps(body))
+                return ""
+
+            with mock.patch.multiple(br, VERIFIED=verified, REPORT_DIR=directory, output=gh), \
+                    mock.patch("lean_dependencies.input_digest", return_value="a" * 64):
+                for problem in ["checksum", "roots", "inputs", "verdict", "valid"]:
+                    inputs = ("b" if problem == "inputs" else "a") * 64
+                    reasons = {"rind.other" if problem == "roots" else "rind.ok":
+                               "Unaudited" if problem == "verdict" else None}
+                    body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+                    if problem == "checksum":
+                        body["checksum"] = "0" * 64
+                    target.write_text("original")
+                    with self.subTest(problem=problem):
+                        if problem == "valid":
+                            br.refresh_lean(None)
+                            self.assertEqual(json.loads(target.read_text()), body)
+                        else:
+                            message = {
+                                "checksum": "invalid Lean evidence",
+                                "roots": "invalid Lean evidence",
+                                "inputs": "proof inputs differ from this checkout.*admin/prove lean",
+                                "verdict": "Unaudited",
+                            }[problem]
+                            with self.assertRaisesRegex(SystemExit, message):
+                                br.refresh_lean(None)
+                            self.assertEqual(target.read_text(), "original")
+                target.write_text("original")
+                for problem, message in [("download", "download failed"), ("missing", "no regular")]:
+                    with self.subTest(problem=problem), self.assertRaisesRegex(SystemExit, message):
+                        br.refresh_lean(None)
+                    self.assertEqual(target.read_text(), "original")
+                problem = "valid"
+                for mismatch in [{"id": 8}, {"head_sha": "b" * 40}, {"head_sha": None}, {"status": "in_progress"}]:
+                    with self.subTest(mismatch=mismatch), mock.patch.dict(run, mismatch):
+                        target.write_text("original")
+                        with self.assertRaisesRegex(SystemExit, "does not match|no .*lean-proofs artifact"):
+                            br.refresh_lean(None)
+                        self.assertEqual(target.read_text(), "original")
+                artifacts.clear()
+                with self.assertRaisesRegex(SystemExit, "no .*lean-proofs artifact"):
+                    br.refresh_lean(None)
+                self.assertEqual(target.read_text(), "original")
+
     def test_summary_binds_sources_generators_and_results(self):
         from lean_dependencies import checksum, input_digest, read_summary
 

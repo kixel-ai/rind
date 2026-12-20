@@ -4,6 +4,7 @@
 Usage:
   admin/bench-report collect [--commit REV] [--host NAME]... [--out DIR] [--match REGEX]
   admin/bench-report weekly
+  admin/bench-report refresh-lean
   admin/bench-report render [--from DIR] [--check]
   admin/bench-report previous RUN_ID DIR ARTIFACT
   admin/bench-report pair PREVIOUS NAMES [CARGO_ARGS...]
@@ -32,7 +33,9 @@ refresh a few operations' numbers for `summary`; `render` refuses to import
 such a partial collection, since it would replace the host's other rows.
 
 `weekly` saves the latest weekly `bench` run's results on main, with gh, as
-the report's CPU tiers. `render` writes docs/benchmarks.md, its overview SVGs,
+the report's CPU tiers. `refresh-lean` downloads the newest passing main
+`prove` run's Lean summary and checks it against this checkout before replacing
+benchmarks/lean-proofs.json. `render` stays offline and writes docs/benchmarks.md, its overview SVGs,
 the README's benchmarks and the site's benchmarks/report.json
 from benchmarks/data, the verified code in
 benchmarks/verified.toml, and the decision on each gap in
@@ -1764,7 +1767,7 @@ def mark_label(entry):
     return f"{glyph} {meaning}"
 
 
-def load_verified(path=VERIFIED, *, check_inputs=False):
+def load_verified(path=VERIFIED, *, check_inputs=False, summary=None):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
     with open(path, "rb") as f:
@@ -1857,7 +1860,7 @@ def load_verified(path=VERIFIED, *, check_inputs=False):
     except graphlib.CycleError as error:
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
     try:
-        reasons = read_summary(theorem_roots(entries), check_inputs=check_inputs)
+        reasons = read_summary(theorem_roots(entries), check_inputs=check_inputs, path=summary)
         tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         fail(f"{shown_path(path)}: {error}")
@@ -3840,6 +3843,48 @@ def gate(args):
     print(f"Every gap over {SLOWER}× has a decision in benchmarks/gaps.toml.")
 
 
+def refresh_lean(args):
+    """Adopt only the newest passing upstream main replay, and only for this checkout."""
+    # Most pushes skip Lean. Search the artifacts first so even a busy week
+    # of pushes cannot hide the latest replay behind a run-count limit.
+    api = f"repos/{REPO}/actions"
+    try:
+        pages = json.loads(output([
+            "gh", "api", "--paginate", "--slurp", f"{api}/artifacts?name=lean-proofs&per_page=100",
+        ]))
+        runs = {
+            artifact["workflow_run"]["id"]: artifact["workflow_run"].get("head_sha")
+            for page in pages for artifact in page["artifacts"]
+            if artifact["name"] == "lean-proofs" and not artifact["expired"] and artifact.get("workflow_run")
+        }
+        for number in sorted(runs, reverse=True):
+            run = json.loads(output(["gh", "api", f"{api}/runs/{number}"]))
+            if (run["path"] != ".github/workflows/prove.yml" or run.get("status") != "completed"
+                    or run["conclusion"] != "success"
+                    or run["event"] not in ("schedule", "push", "workflow_dispatch")
+                    or run["head_branch"] != "main" or (run["head_repository"] or {}).get("full_name") != REPO):
+                continue
+            if run.get("id") != number or not runs[number] or run.get("head_sha") != runs[number]:
+                fail(f"lean-proofs artifact does not match prove run {number} and its commit")
+            with tempfile.TemporaryDirectory(dir=REPORT_DIR) as directory:
+                output(["gh", "run", "download", str(number), "--repo", REPO,
+                        "--name", "lean-proofs", "--dir", directory])
+                source = pathlib.Path(directory) / "lean-proofs.json"
+                if not source.is_file() or source.is_symlink():
+                    fail(f"prove run {number} has no regular lean-proofs.json")
+                # Apply the same checks as render --strict-lean before replacing
+                # anything. Never fall back to older evidence on a mismatch.
+                print(f"Checking lean-proofs from {REPO} main prove run {number}", file=sys.stderr)
+                load_verified(VERIFIED, check_inputs=True, summary=source)
+                source.replace(pathlib.Path(REPORT_DIR) / source.name)
+            return
+    except subprocess.CalledProcessError as error:
+        fail(f"cannot fetch Lean evidence: {error.stderr or error}")
+    except (ValueError, OSError) as error:
+        fail(f"cannot refresh Lean evidence: {error}")
+    fail("no unexpired lean-proofs artifact from a passing prove.yml run on main; run admin/prove lean")
+
+
 def weekly(args):
     """Save the results of the latest weekly bench on main that timed every tier."""
     runs = json.loads(
@@ -3943,6 +3988,9 @@ def main():
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")
     p.set_defaults(func=weekly)
+
+    p = sub.add_parser("refresh-lean", help="verify and save the latest Lean summary from main")
+    p.set_defaults(func=refresh_lean)
 
     p = sub.add_parser("previous", help="download a tier's previous scheduled artifact")
     p.add_argument("run", type=int)
