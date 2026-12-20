@@ -219,7 +219,7 @@ def input_digest(roots, *, pass_key=False):
     paths = subprocess.check_output([
         "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
-        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay.lean",
+        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
         "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
         "admin/wrapper-abi", "admin/drop-glue*", "admin/dalek-closure", "admin/vg-*",

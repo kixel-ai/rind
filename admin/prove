@@ -114,7 +114,17 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir>] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+verdict_dir=
+if [[ ${1:-} == --verdict-dir ]]; then
+    [[ $# -ge 2 && -n $2 ]] || { echo "$usage" >&2; exit 2; }
+    verdict_dir=$2
+    shift 2
+elif [[ ${1:-} == --verdict-dir=* ]]; then
+    verdict_dir=${1#*=}
+    [[ -n $verdict_dir ]] || { echo "$usage" >&2; exit 2; }
+    shift
+fi
 fast=
 if [[ ${1:-} == --fast ]]; then
     fast=1
@@ -190,6 +200,10 @@ session)
 esac
 if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
     echo "admin/prove: --fast applies only to hol-light" >&2
+    exit 2
+fi
+if [[ -n $verdict_dir && ($only != lean || -n $key_only) ]]; then
+    echo "admin/prove: --verdict-dir applies only to lean" >&2
     exit 2
 fi
 if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
@@ -279,6 +293,7 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
 fi
 out=.tmp/prove
 root=$PWD
+if [[ -n $verdict_dir && $verdict_dir != /* ]]; then verdict_dir=$root/$verdict_dir; fi
 mkdir -p "$out"
 # Each Lean phase runs as many jobs at once as fit in the live memory headroom
 # (`admin/memory-budget --live`, which already reserves 1/8 for page cache and
@@ -914,7 +929,7 @@ result_inputs() {
         else
             helpers+=(hold_lean_host release_lean_host aeneas_cached prepare_charon_target
                 dalek_translate dalek fork_unchanged lake_build kraken_bytes lean_deps
-                olean_audit_fixtures kernel_replay bv_lrat_check)
+                olean_audit_fixtures kernel_replay replay_modules bv_lrat_check)
             declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
             # Lean's translation helpers and replay driver live together after bytes.
             awk '/^arm_pilot\(\) \(/ { driver = 1 } driver; END { if (!driver) exit 1 }' admin/prove
@@ -2014,6 +2029,21 @@ lake_build() {
     python3 ../admin/lean_cache.py build "$@"
 }
 
+# Publish only after every chunk and the full axiom audit pass.
+replay_modules() {
+    local dir=$1 manifest=$2 mode=$3
+    shift 3
+    local -a args=(--workers="$workers")
+    if [[ -n $verdict_dir ]]; then
+        lake env python3 "$root/admin/kernel-replay-cache.py" "$verdict_dir" "$dir/newkeys" "$manifest" "$dir/hits" "$mode"
+        args+=("--skip-replay=$dir/hits")
+    fi
+    lean_check -j "$workers" --run "$root/admin/kernel-replay.lean" "${args[@]}" "$@" "@$manifest"
+    if [[ -n $verdict_dir ]]; then
+        cp -R "$dir/newkeys/." "$verdict_dir/"
+    fi
+}
+
 # Only the root workspace uses Rind's shared Lake cache. Fixtures that
 # deliberately fail and the separate VG workspace call Lake directly.
 lean_check() {
@@ -2230,11 +2260,12 @@ LEAN
     if ((memory_gib < 14)); then
         echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB live budget (admin/memory-budget --live, capped at ${RIND_PROVE_MAX_MEMORY_GIB:-32} GiB); it runs anyway and may be killed" >&2
     fi
+    python3 ../admin/kernel-replay-cache-test
     python3 ../admin/test-lean-cache
     python3 ../admin/test-lean-dependencies
     # Publish the graph only once every group has passed replay.
     mkdir "$dir/pending"
-    lean_check -j "$workers" --run ../admin/kernel-replay.lean --workers="$workers" --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending" "@$dir/modules"
+    replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl --check-unused "--dependencies=$dir/pending"
     mv "$dir/pending" "$dir/dependencies"
 }
 
@@ -2980,7 +3011,9 @@ arm_pilot() (
     lake query --text +ArmPilot.Axioms:transImports >"$modules"
     echo ArmPilot.Axioms >>"$modules"
     : >"$modules.allowed"
-    lake env lean -j "$workers" --run ../../admin/kernel-replay.lean --workers="$workers" --total "--allowed-axioms=$modules.allowed" "@$modules"
+    local replay_dir=../../$out/arm-pilot-replay
+    rm -rf "$replay_dir"
+    replay_modules "$replay_dir" "$modules" total --total "--allowed-axioms=$modules.allowed"
     bv_lrat_check "$root/$out/arm-pilot-bv-lrat" "$modules"
 )
 
@@ -6861,7 +6894,7 @@ rind_isa
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
-    result_shell=prove result_hash "$out/lean-normalized" lean admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
