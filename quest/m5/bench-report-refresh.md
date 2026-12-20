@@ -20,4 +20,3 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 ## Related
 
 - [Complete OpenSSL 3 direct C EVP benches, fix HKDF pre-binding, and disclose C baselines](/quest/m5/bench-fairness/openssl-c-evp-parity.md) - non-blocking OpenSSL C EVP parity and disclosures
-- [Move BoringSSL AES benches off raw AES_* and deprecated EVP_DigestInit, and wipe secret keys](/quest/m5/bench-fairness/boringssl-public-api-and-wipes.md) - non-blocking BoringSSL public-API and key-wipe parity
