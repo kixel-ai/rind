@@ -22,7 +22,7 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
 # ? until thinned/eliminated or audited (trivial quote-checked Aeneas dispatch
-# shims and vector-tested standard specs are documented on /foundations instead).
+# shims and vector-tested standard specs are documented on /rigor#foundations instead).
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Aarch64/SlhDsaGlue.lean",

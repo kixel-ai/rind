@@ -17,7 +17,7 @@ import CodeBlock from "./CodeBlock.astro";
 				<CodeBlock code={cargo} lang="toml" />
 				<Fragment set:html={html([note])} />
 				{code && <><strong>Rust</strong><CodeBlock code={code} lang="rust" /></>}
-				<a href={`/from/${name}`}>{name} migration guide <span aria-hidden="true">→</span></a>
+				<a href={`/from/${name}`}>{name} migration guide <span aria-hidden="true">↗</span></a>
 			</section>
 		</div>
 	))}

@@ -370,7 +370,7 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		"[Browse proofs by CPU](/verified) or [read Rind’s foundations](/foundations).",
+		"[Browse proofs by CPU](/verified) or [see what Rind’s proofs rest on](/rigor#foundations).",
 	].join("\n\n")}\n`;
 }
 

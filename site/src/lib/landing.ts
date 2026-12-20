@@ -33,40 +33,49 @@ export const adapters = ["ring", "aws-lc-rs", "rustls", "rcgen"].map((name) => {
 
 export const proofTitle = "What does Lean prove?";
 const proofBlocks = section(readme, proofTitle).filter((t) => t.type !== "space");
-const [scope, model, properties, ...proofTail] = proofBlocks;
-const links = proofTail.at(-1);
-const caveatBlocks = proofTail.slice(0, -1);
+const [scope, model, trust, properties, links, ...rest] = proofBlocks;
 if (
 	scope?.type !== "paragraph" ||
+	trust?.type !== "paragraph" ||
 	model?.type !== "paragraph" ||
 	properties?.type !== "list" ||
 	links?.type !== "paragraph" ||
 	!links.text.startsWith("[Browse proofs by operation and CPU]") ||
-	!caveatBlocks.length ||
-	caveatBlocks.some((t) => t.type !== "paragraph")
+	rest.length
 ) {
-	throw new Error("expected the proof overview, scope, list of properties, caveats, and links in the README");
+	throw new Error("expected the proof overview, model, trust, list of properties, and links in the README");
 }
-export const explanation = [scope, model];
+export const explanation = [scope, model, trust];
 export const guarantees = [properties];
-export const caveat = caveatBlocks;
-export const proofText = [scope, model, properties, ...caveatBlocks];
+export const proofText = [scope, model, trust, properties];
 
 // The homepage says up front how Rind was made and where it is checked.
-export const disclosure = "**LLM Generated**. See [coverage](/verified), [foundations](/foundations), and [rigor](/rigor).";
+export const disclosure = "**LLM Generated**. See [rigor](/rigor).";
 
 // The Markdown homepage includes the worked comparison. The detailed tables
 // for all processors have their own page at /benchmarks.md.
 const benchmarks = section(readme, "Benchmarks");
-export const comparison = benchmarks
-	.slice(0, benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<!-- end comparison")))
-	.filter((t) => t.type === "table" || t.type === "paragraph");
+const end = benchmarks.findIndex((t) => t.type === "html" && t.raw.startsWith("<!-- end comparison"));
+export const comparison = benchmarks.slice(0, end).filter((t) => t.type === "table" || t.type === "paragraph");
 
-// The same measured speedups, and why Rind is faster, appear above both comparisons.
-export const performance = comparison.slice(0, 2);
-if (performance.length !== 2 || performance.some((t) => t.type !== "paragraph")) {
-	throw new Error("expected the benchmark headline and performance explanation in the README");
+// Why Rind is faster: the README's prose between the generated comparison and its links.
+const after = benchmarks.slice(end + 1).filter((t) => t.type !== "space");
+export const why = after.slice(0, after.findIndex((t) => t.type === "paragraph" && t.text.startsWith("**[Full benchmark matrix]")));
+if (!why.length || why.some((t) => t.type !== "paragraph" && t.type !== "list")) {
+	throw new Error("expected paragraphs and lists on why Rind is faster between the README's comparison and its links");
 }
+
+// The measured speedups, and why Rind is faster, appear above both comparisons.
+const result = comparison[0];
+if (result?.type !== "paragraph" || !result.text.startsWith("Across TLS 1.3 primitives")) {
+	throw new Error("expected the benchmark headline first in the README's comparison");
+}
+export const performance = [result, ...why];
+
+// The hero's speedup over aws-lc-rs, from the benchmark headline above.
+const speedup = result.text.match(/(\d+\.\d+×) faster than aws-lc-rs/);
+if (!speedup) throw new Error("the README's benchmark headline names no speedup over aws-lc-rs");
+export const awsLcSpeedup = speedup[1];
 
 export const footer = [
 	{ label: "GitHub", href: repoUrl },

@@ -8,7 +8,7 @@ Non-goals: refactoring `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels, their
 
 ## Plan
 
-Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust hand-models and SIMD intrinsic models force `?` until thinned/eliminated or audited, while trivial quote-checked Aeneas dispatch shims stay documented on `/foundations` (rejected: allowing large hand-models under `✓`; blocking `✓` on trivial dispatch shims).
+Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust hand-models and SIMD intrinsic models force `?` until thinned/eliminated or audited, while trivial quote-checked Aeneas dispatch shims stay documented on `/rigor#foundations` (rejected: allowing large hand-models under `✓`; blocking `✓` on trivial dispatch shims).
 
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
