@@ -9749,7 +9749,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness witnesses rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct using vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness
-/-- info: 'rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
 #guard_msgs in
 #print axioms vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct
 

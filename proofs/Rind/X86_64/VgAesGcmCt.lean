@@ -1,6 +1,6 @@
 module
 import Rind.Program
-public import Rind.Leakage
+public import Rind.VgGcmLeakage
 public import Rind.HypothesisWitness
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.Gcm.Contiguous
@@ -19,7 +19,7 @@ These results cover the assembly alone.
 
 namespace rind.x86_64
 
-open VG
+open VG rind.leakage.gcm
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 8192
 
@@ -40,25 +40,35 @@ theorem vg_aes_gcm_prepare_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm
   rind.vg.paired rind.vg.x86_64.vg_aes_gcm_prepare_vpclmul_avx512.artifact
     (fun _ => ⟨⟨rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
-theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct :
-    ConstantTime X86_64.isa (Spec.Gcm.sealContiguousPreparedContract X86_64.abi 2640).pre
-      (Spec.Gcm.sealContiguousPreparedContract X86_64.abi 2640).pub
-      Cosim.ProgsX86_64.GcmCalls.sealPrepared :=
-  rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.ct
+@[expose] noncomputable def gcmSealProgram :=
+  specialize_program% Cosim.ProgsX86_64.GcmCalls.sealPrepared
 
-theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct :=
-  rind.vg.paired rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.artifact
+theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct :
+    ConstantTime X86_64.isa (sealContiguousPreparedContract X86_64.abi 2640 .wide).pre
+      (sealContiguousPreparedContract X86_64.abi 2640 .wide).pub
+      gcmSealProgram := by
+  rw [wideSeal_eq]
+  exact rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.ct
+
+theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ct := by
+  rw [wideSeal_eq]
+  exact rind.vg.paired rind.vg.x86_64.vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
-theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct :
-    ConstantTime X86_64.isa (Spec.Gcm.openPreparedContract X86_64.abi 2632).pre
-      (Spec.Gcm.openPreparedContract X86_64.abi 2632).pub
-      (Impl.AesGcm.X86_64.Fn.openP .evex 48 true Cosim.ProgsX86_64.GcmCalls.prepared
-        Cosim.ProgsX86_64.GcmCalls.base) :=
-  rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.ct
+@[expose] noncomputable def gcmOpenProgram :=
+  specialize_program% (Impl.AesGcm.X86_64.Fn.openP .evex 48 true Cosim.ProgsX86_64.GcmCalls.prepared
+        Cosim.ProgsX86_64.GcmCalls.base)
 
-theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct :=
-  rind.vg.paired rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.artifact
+theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct :
+    ConstantTime X86_64.isa (openPreparedContract X86_64.abi 2632 .wide).pre
+      (openPreparedContract X86_64.abi 2632 .wide).pub
+      gcmOpenProgram := by
+  rw [wideOpen_eq]
+  exact rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.ct
+
+theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct.witness : hypotheses_of% vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct := by
+  rw [wideOpen_eq]
+  exact rind.vg.paired rind.vg.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 end rind.x86_64

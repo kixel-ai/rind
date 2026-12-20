@@ -57,8 +57,47 @@ def rsaPublicState : State where
   rd := [⟨0x2000, 128⟩, ⟨0x3000, 1⟩, ⟨0x4000, 64⟩, ⟨0x6008, 32⟩]
   wr := [⟨0x1000, 64⟩, ⟨0x8000, 896⟩]
 
+/-- The precomputed modulus and exponent are public. The input buffer's
+address and length are public, but its contents are not. The four stack
+arguments follow the return address and the inlined call needs a free slot. -/
+@[expose] def rsaPublicPrecomputedInputs : Inputs X86_64.isa where
+  pre s :=
+    let n := (s.gpr .rsi).toNat
+    let words := (n + 7) / 8
+    let out : Region := ⟨s.gpr .rdi, n⟩
+    let pre : Region := ⟨s.gpr .rdx, (s.gpr .rcx).toNat * 8⟩
+    let e : Region := ⟨s.gpr .r8, (s.gpr .r9).toNat⟩
+    let inp : Region := ⟨stackArg s 0, (stackArg s 1).toNat⟩
+    let scr : Region := ⟨stackArg s 2, (stackArg s 3).toNat * 8⟩
+    let args : Region := ⟨stackArgAddr s 0, 32⟩
+    let ret : Region := ⟨s.gpr .rsp, 8⟩
+    ((s.gpr .rsp).toNat + 40 ≤ 2 ^ 64 ∧
+      s.rd = [pre, e, inp, args] ∧ s.wr = [out, scr] ∧
+      out.Disjoint pre ∧ out.Disjoint e ∧ out.Disjoint inp ∧ out.Disjoint scr ∧ out.Disjoint args ∧
+      pre.Disjoint scr ∧ e.Disjoint scr ∧ inp.Disjoint scr ∧ scr.Disjoint args ∧
+      ret.Disjoint out ∧ ret.Disjoint pre ∧ ret.Disjoint e ∧ ret.Disjoint inp ∧ ret.Disjoint scr ∧
+      ret.Disjoint args ∧
+      (s.gpr .rdi).toNat + n ≤ 2 ^ 64 ∧ (s.gpr .rdx).toNat + (s.gpr .rcx).toNat * 8 ≤ 2 ^ 64 ∧
+      (s.gpr .r8).toNat + (s.gpr .r9).toNat ≤ 2 ^ 64 ∧ (stackArg s 0).toNat + (stackArg s 1).toNat ≤ 2 ^ 64 ∧
+      (stackArg s 2).toNat + (stackArg s 3).toNat * 8 ≤ 2 ^ 64 ∧
+      (64 ≤ n ∧ n ≤ 1024) ∧ (s.gpr .rcx).toNat = 2 * words ∧
+      (stackArg s 1).toNat = n ∧ 1 ≤ (s.gpr .r9).toNat ∧
+      (s.gpr .r9).toNat ≤ n ∧ 8 * words + 48 ≤ (stackArg s 3).toNat) ∧
+      Clear (hole (s.gpr .rsp)) s
+  pub s₁ s₂ :=
+    (∀ r ∈ [Reg.rdi, .rsi, .rdx, .rcx, .r8, .r9, .rsp], s₁.gpr r = s₂.gpr r) ∧
+      stackArg s₁ 0 = stackArg s₂ 0 ∧ stackArg s₁ 1 = stackArg s₂ 1 ∧ stackArg s₁ 2 = stackArg s₂ 2 ∧
+      stackArg s₁ 3 = stackArg s₂ 3 ∧
+      publicWords s₁.mem (s₁.gpr .rdx) (s₁.gpr .rcx).toNat =
+        publicWords s₂.mem (s₂.gpr .rdx) (s₂.gpr .rcx).toNat ∧
+      bytes s₁.mem (s₁.gpr .r8) (s₁.gpr .r9).toNat =
+        bytes s₂.mem (s₂.gpr .r8) (s₂.gpr .r9).toNat
+where
+  publicWords (m : Mem) (p : Addr) (n : Nat) :=
+    (List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64
+
 theorem vg_rsa_public_precomputed_checked_ifma_ct :
-    ConstantTime X86_64.isa Proof.Bignum.X86_64.pdContract.clear.pre Proof.Bignum.X86_64.pdContract.pub
+    ConstantTime X86_64.isa rsaPublicPrecomputedInputs.pre rsaPublicPrecomputedInputs.pub
       Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma.code :=
   rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma.ct
 
