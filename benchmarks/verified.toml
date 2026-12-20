@@ -2243,8 +2243,8 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean
 # armv7's AES-CTR, AES header protection, and CBC decrypting-key setup
 # last changed on every tier in kixel-ai/rind#1858, which split NEON's key
 # setup into the schedules the proofs name, so those entries name it as
-# `since`. For CBC data, use the upstream revision checked by this
-# replay. The only change to Rust AES on this branch is documentation.
+# `since`. For CBC data, wait for the commit introducing the all-tier
+# proof, which resolves to the squash commit once it lands on main.
 [[verified]]
 library = "rind"
 theorems = [
@@ -2288,7 +2288,7 @@ operations = [
     "aes128-cbc-decrypt/*", "aes192-cbc-decrypt/*", "aes256-cbc-decrypt/*",
 ]
 arch = "armv7"
-since = "2423c260120391ded9e2857019a05c5319b963da"
+since = { added = "proofs/Rind/Armv7/AesModesCbc.lean" }
 status = "assumed"
 note = "the assembly proofs rely on rind’s unaudited AArch32 extension to HOL Light"
 proof = "Lean proves AES-128, AES-192 and AES-256 CBC encryption and decryption against SP 800-38A through the armv7 cipher API. The proof covers the crypto-extension and NEON paths and uses a quote-checked model of the portable CBC loops over the translated bitsliced AES implementation. It does not prove constant-time execution of the Rust fallback."

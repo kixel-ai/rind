@@ -318,7 +318,11 @@ class Render(unittest.TestCase):
         # CBC data has a later evidence boundary than CTR and CBC key setup.
         since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
 
-        cbc_since = "2423c260120391ded9e2857019a05c5319b963da"
+        cbc_since = subprocess.check_output(
+            ["git", "-C", br.ROOT, "log", "-1", "--diff-filter=A", "--format=%H", "--", "proofs/Rind/Armv7/AesModesCbc.lean"],
+            text=True,
+        ).strip()
+        self.assertTrue(cbc_since)
 
         def cells(contains_since, contains_cbc=False):
             """The armv7 tiers' AES cells, by column and row, when the run's
