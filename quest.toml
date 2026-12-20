@@ -175,6 +175,7 @@ tier = "pr"
 paths = [
   "docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "rind-rustls/tests/allocations.rs",
   "proofs/", "thirdparty/s2n-bignum/", "rind/src/", "rind/build.rs", "rind/Cargo.toml",
+  "rind-low/src/", "rind-low/build.rs", "rind-low/Cargo.toml",
   "Cargo.toml", "Cargo.lock", "flake.nix",
 ]
 inputs = [

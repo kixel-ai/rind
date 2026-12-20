@@ -169,30 +169,44 @@ def translated_crates():
     return names - {"crate", "core", "alloc", "std"}
 
 
-def cargo_inputs():
-    """Pin the library's manifest and the locked crates its translations read.
+def library_inputs(name, packages):
+    """Read one workspace library and its non-dev dependencies."""
+    manifest = tomllib.loads((ROOT / name / "Cargo.toml").read_text())
+    tables = [manifest, *manifest.get("target", {}).values()]
+    deps = {spec.get("package", dep) if isinstance(spec, dict) else dep
+            for table in tables for kind in ("dependencies", "build-dependencies")
+            for dep, spec in table.get(kind, {}).items()}
+    for table in tables:
+        table.pop("dev-dependencies", None)
+    manifest["package"].pop("version")
+    package = locked([p for p in packages if "source" not in p], name)
+    # Cargo.lock lists dev-dependencies alongside the rest.
+    direct = [p for p in (locked(packages, e) for e in package.get("dependencies", [])) if p["name"] in deps]
+    if {p["name"] for p in direct} != deps:
+        raise ValueError(f"Cargo.lock does not cover {name}'s dependencies")
+    return manifest, direct
 
-    These are rind's direct dependencies, whose items it names, and the
-    dependencies of theirs whose items admin/prove translates, such as subtle's
-    behind curve25519-dalek. The rest of the closure holds crates no translated
+
+def cargo_inputs():
+    """Pin both library manifests and the locked crates their translations read.
+
+    Include both crates' direct dependencies and the transitive dependencies
+    admin/prove translates, such as subtle behind curve25519-dalek. The rest of the closure holds crates no translated
     target builds, such as wasm-bindgen behind getrandom; the kernel replay
     key, over the generated translations, covers whatever of it reaches them.
     Release versions and dev-only crates stay out.
     """
-    manifest = tomllib.loads((ROOT / "rind/Cargo.toml").read_text())
-    tables = [manifest, *manifest.get("target", {}).values()]
-    deps = {spec.get("package", name) if isinstance(spec, dict) else name
-            for table in tables for kind in ("dependencies", "build-dependencies")
-            for name, spec in table.get(kind, {}).items()}
-    for table in tables:
-        table.pop("dev-dependencies", None)
-    manifest["package"].pop("version")
     packages = tomllib.loads((ROOT / "Cargo.lock").read_text())["package"]
-    rind = locked([p for p in packages if "source" not in p], "rind")
-    # Cargo.lock lists dev-dependencies alongside the rest.
-    direct = [p for p in (locked(packages, e) for e in rind.get("dependencies", [])) if p["name"] in deps]
-    if {p["name"] for p in direct} != deps:
-        raise ValueError("Cargo.lock does not cover rind's dependencies")
+    rind, direct = library_inputs("rind", packages)
+    low, low_direct = library_inputs("rind-low", packages)
+    # The exact path dependency tracks the release version. Its source and
+    # features bind separately, just like rind's own.
+    local = locked([p for p in direct if "source" not in p], "rind-low")
+    spec = rind["dependencies"]["rind-low"]
+    if spec.get("version") == "=" + local["version"]:
+        del spec["version"]
+    direct.remove(local)
+    direct.extend(low_direct)
     crates = {p["name"].replace("-", "_") for p in direct}
     for ident in sorted(translated_crates() - crates):
         found = {(p["name"], p["version"]): p for d in direct for e in d.get("dependencies", [])
@@ -203,7 +217,7 @@ def cargo_inputs():
         direct.extend(found.values())
     fields = ("name", "version", "source", "checksum")
     pinned = {(p["name"], p["version"]): {k: p.get(k) for k in fields} for p in direct}
-    return manifest, [pinned[k] for k in sorted(pinned)]
+    return rind, low, [pinned[k] for k in sorted(pinned)]
 
 
 def checksum(data):
@@ -223,7 +237,8 @@ def input_digest(roots):
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
         "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
         "admin/wrapper-abi", "admin/drop-glue*", "admin/dalek-closure", "admin/vg-*",
-        "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
+        "admin/translation-cache.sh", "rind/src", "rind/build.rs", "rind-low/src", "rind-low/build.rs",
+        "thirdparty/s2n-bignum",
     ], cwd=ROOT)
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     inputs = [sorted(roots), cargo_inputs(), workspace["workspace"]["package"]]

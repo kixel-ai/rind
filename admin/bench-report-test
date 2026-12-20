@@ -758,12 +758,18 @@ class Verified(unittest.TestCase):
             (root / "rind").mkdir()
             (root / "Cargo.toml").write_text('[workspace.package]\nrust-version = "1.90"')
             manifest = root / "rind/Cargo.toml"
-            manifest.write_text('[package]\nversion = "1"\n[dependencies]\nfoo = "1"\ndup = "1"')
+            manifest.write_text('[package]\nversion = "1"\n[dependencies]\nfoo = "1"\ndup = "1"\n'
+                                'rind-low = { path = "../rind-low", version = "=1" }')
+            low = root / "rind-low/Cargo.toml"
+            low.parent.mkdir()
+            low.write_text('[package]\nversion = "1"\n[dependencies]\nhelper = "1"')
             lock = root / "Cargo.lock"
             # Only the direct dependencies bind: not dev-only crates or what
             # foo pulls in for targets no translation builds.
             lock.write_text('role = "fixture"\n[[package]]\nname="rind"\nversion="1"\n'
-                            'dependencies=["foo", "dev", "dup 1 (registry+b)"]\n'
+                            'dependencies=["rind-low", "foo", "dev", "dup 1 (registry+b)"]\n'
+                            '[[package]]\nname="rind-low"\nversion="1"\ndependencies=["helper"]\n'
+                            '[[package]]\nname="helper"\nversion="1"\n'
                             '[[package]]\nname="foo"\nversion="1"\ndependencies=["wasm", "sub"]\n'
                             '[[package]]\nname="sub"\nversion="1"\n'
                             '[[package]]\nname="wasm"\nversion="1"\n[[package]]\nname="dev"\nversion="2"\n'
@@ -779,8 +785,11 @@ class Verified(unittest.TestCase):
                 body = {"inputs": input_digest(reasons), "theorems": reasons}
                 body["checksum"] = checksum([body["inputs"], reasons])
                 summary.write_text(json.dumps(body))
-                manifest.write_text(manifest.read_text().replace('version = "1"', 'version = "2"'))
+                manifest.write_text(manifest.read_text().replace('version = "1"', 'version = "2"')
+                                    .replace('version = "=1"', 'version = "=2"'))
+                low.write_text(low.read_text().replace('version = "1"', 'version = "2"'))
                 lock.write_text(lock.read_text().replace('version="1"', 'version="2"', 1)
+                                .replace('name="rind-low"\nversion="1"', 'name="rind-low"\nversion="2"')
                                 .replace('name="dev"\nversion="2"', 'name="dev"\nversion="3"')
                                 .replace('name="wasm"\nversion="1"', 'name="wasm"\nversion="2"'))
                 (root / "benchmarks").mkdir()
@@ -788,7 +797,8 @@ class Verified(unittest.TestCase):
                 self.assertEqual(read_summary(set(reasons)), reasons)
                 with self.assertRaises(ValueError):
                     read_summary({"rind.ok"})
-                for path in ["proofs/Api.lean", "rind/src/lib.rs", "admin/prove", "admin/lean-reviewed",
+                for path in ["proofs/Api.lean", "rind/src/lib.rs", "rind-low/src/low/example.rs",
+                             "rind-low/build.rs", "admin/prove", "admin/lean-reviewed",
                              "admin/lean_foundations.py", "admin/prove-bytes"]:
                     f = root / path
                     f.parent.mkdir(exist_ok=True, parents=True)
@@ -800,8 +810,14 @@ class Verified(unittest.TestCase):
                     # checking structure, checksum, roots, and verdict integrity.
                     self.assertEqual(read_summary(set(reasons), check_inputs=False), reasons)
                     f.write_text(saved) if saved is not None else f.unlink()
+                saved = low.read_text()
+                low.write_text(saved + '\n[features]\ndefault = []\n')
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    read_summary(set(reasons))
+                low.write_text(saved)
                 original = lock.read_text()
                 for old, new, error in [
+                    ('name="helper"\nversion="1"', 'name="helper"\nversion="2"', "stale"),
                     ('name="foo"\nversion="1"', 'name="foo"\nversion="2"', "stale"),
                     ('name="sub"\nversion="1"', 'name="sub"\nversion="2"', "stale"),
                     ('"wasm", "sub"', '"wasm"', "sub, which 0 locked"),
