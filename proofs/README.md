@@ -1082,7 +1082,7 @@ such as grouping instructions into blocks. `Rind/VgAvxIfma.lean` supplies
 the checked X25519 exchange to the re-encoding proof and binds both AVX-IFMA
 routines to the VEX list. The `Vg*Ct.lean` theorems project the constant-time
 proofs at the stated contracts, and `Rind/X86_64/VgMlKem768Scrub.lean` the
-whole `VerifiedScrubbed` proofs of ML-KEM-768. Each constant-time theorem's
+scratch and register guarantees of ML-KEM-768’s `VerifiedScrubbed` proofs. Each constant-time theorem's
 hypothesis witness pairs a run from the registration's non-vacuity proof with
 itself and proves public agreement. Each `#print axioms` admits only
 `propext`, `Classical.choice` and `Quot.sound`.
@@ -1635,8 +1635,10 @@ wrappers uses them. They stand for the routines' leakage where
 `mid::mlkem::ct_binsec_mlkem768_vg` checks the Rust around them under BINSEC,
 each AVX-512 routine stubbed by its contract, in place of an SDE trace.
 The ten in `Rind/X86_64/VgMlKem768Scrub.lean` state `VG.VerifiedScrubbed` of
-the same programs at the same contracts: on return each byte of `scratch` is
-zero or unchanged, and the registers, flags and stack hold no secret.
+the same programs with the same entry conditions and public observations.
+They project the scratch clause of each registered postcondition. On return
+each byte of the 32 KiB scratch buffer is zero or unchanged. The register,
+flag and stack guarantees are those of `VG.X86_64.NoResidue`.
 
 On aarch64, `Rind/Aarch64/VgMlKem768Ct.lean` checks the four encapsulation
 programs in `Cosim.ProgsAArch64` against the registered proofs, including
