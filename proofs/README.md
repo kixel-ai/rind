@@ -1904,11 +1904,11 @@ active lanes. Only their low 128 bits enter the refinement.
 The generated AArch64 inventory currently has 309 instruction-form rows.
 290 rows are marked `sail` and 19 remain unmarked. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
-run. Key setup and the shared CTR/CBC mode callers now also have checked
-model x30-preservation under their model preconditions, including the
-zero-count `EmptyPre` path. Emitted-layout certificates, per-stream Sail
-runs for those callers, and the remaining schedule-core preservation and
-lift are still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
+run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
+also have checked model x30-preservation under their model preconditions,
+including the zero-count `EmptyPre` path. Emitted-layout certificates,
+per-stream Sail runs for those callers, and the schedule-core Sail lift are
+still open. The 19 unmarked `bn_mul_mont` rows remain unchanged.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin

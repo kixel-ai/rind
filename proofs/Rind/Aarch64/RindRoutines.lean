@@ -18,7 +18,7 @@ lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
 `sha256Scalar` and `mlDsaPointwise` show the composition. Checked model
-x30-preservation is now available for key setup, the shared CTR/CBC mode
+x30-preservation is now available for key setup, the schedule core, the shared CTR/CBC mode
 callers, and the zero-count CTR/CBC path, while their linked Sail lifts still
 need layout and per-stream runs.
 
@@ -115,6 +115,28 @@ theorem vpaesSetKeyPreservesX30 (dec : Bool) (alg : rind.vale.Algorithm)
   obtain ⟨_, rfl⟩ := Exec.det canonical run
   exact post.abi.1 .x30 (by decide)
 
+def VpaesSchedulePre (s : rind.aarch64.asm.S) : Prop :=
+  ∃ k, ∃ _ : rind.aarch64.vpaes.Initial k, ∃ _ : rind.aarch64.vpaes.Buffers k,
+    ∃ _ : rind.aarch64.vpaes.SavedFrame k,
+      k.start = rind.aarch64.vpaes.pushFrame s ∧
+      s.vg.sp.toNat % 16 = 0 ∧
+      InRegions s.vg.wr (rind.aarch64.vpaes.frame s) 16
+
+set_option maxHeartbeats 1200000 in
+theorem vpaesScheduleCorePreservesX30 :
+    PreservesX30 Rind.AArch64.Vpaes.scheduleCore
+      VpaesSchedulePre := by
+  intro s t b pre run
+  obtain ⟨k, i, buffers, saved, start, aligned, writable⟩ := pre
+  obtain ⟨t', u, canonical, done⟩ := rind.aarch64.vpaes.schedule_correct start aligned writable i buffers saved
+  have same : t' = t := (run.det canonical).1.symm
+  rw [same] at canonical
+  obtain ⟨_, rfl⟩ := Exec.det canonical run
+  have saved_link : k.start.vg.mem.read (k.start.vg.sp + 8) 8 = s.vg.gpr .x30 := by
+    rw [start, rind.aarch64.vpaes.pushFrame]
+    exact (rind.aarch64.vpaes.getFrame s).2
+  exact done.lr.trans saved_link
+
 theorem vpaesEmptyPreservesX30 (m : rind.aarch64.vpaes.Mode) :
     PreservesX30 (rind.aarch64.vpaes.modeCode m)
       (rind.aarch64.vpaes.EmptyPre m) := by
@@ -147,6 +169,10 @@ end ArmPilot.Routine
 /-- info: 'ArmPilot.Routine.vpaesSetKeyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesSetKeyPreservesX30
+
+/-- info: 'ArmPilot.Routine.vpaesScheduleCorePreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesScheduleCorePreservesX30
 
 /-- info: 'ArmPilot.Routine.vpaesEmptyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

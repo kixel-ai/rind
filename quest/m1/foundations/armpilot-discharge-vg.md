@@ -38,9 +38,15 @@ Slice 5 adds a checked model x30-preservation theorem for the zero-count
 `#print axioms` pin is limited to Lean's built-in logical axioms. No Sail
 layout certificate or per-stream calling-function lift is claimed.
 
+Slice 6 adds the checked model x30-preservation theorem for the VPAES schedule
+core. It aligns arbitrary executions with `schedule_correct` by
+trace determinism and derives the returned link register from the saved outer
+frame the schedule core pushes. The theorem's `#print axioms` pin remains limited to Lean's built-in
+logical axioms.
+
 **Remains**
 
-- Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Key setup and CTR/CBC now have checked model x30-preservation theorems, including the zero-count `EmptyPre` path, but still need their per-stream Sail runs and layout certificates. The schedule core still needs its checked model x30-preservation theorem. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.
+- Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Key setup, schedule core and CTR/CBC now have checked model x30-preservation theorems, including the zero-count `EmptyPre` path, but still need their per-stream Sail runs and layout certificates. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.
 - Prove placement certificates for each emitted layout, including the one-block wrappers, inverted loop tests and CBC return paths. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
 - Recheck the 19 remaining `bn_mul_mont` rows on integration of the [Montgomery refinement](https://github.com/kixel-ai/rind/pull/2137). Instruction-form support for all four bignum blocks in `RindRoutines.lean` is discharged, leaving only placement certificates and composition.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
