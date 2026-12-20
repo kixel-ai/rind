@@ -58,10 +58,7 @@ structure ProdField where
   name : String
 
 /-- The moduli whose programs share a product. -/
-def prodFields : List ProdField :=
-  [⟨4, 16306726568708391169, 64, "vg_brainpoolp224r1_prod"⟩, ⟨4, 14314504021056784825, 64, "vg_brainpoolp256r1_prod"⟩,
-   ⟨5, 4404128606415658601, 64, "vg_brainpoolp320r1_prod"⟩, ⟨6, 11128018014536910885, 64, "vg_brainpoolp384r1_prod"⟩,
-   ⟨8, 9483228555485245381, 64, "vg_brainpoolp512r1_prod"⟩, ⟨5, 7873107118627373583, 104, "vg_brainpoolp320r1_prod_n"⟩]
+def prodFields : List ProdField := []
 
 /-- The modulus of the product (no product reads the temporary area). -/
 def prodMod (P : ProdField) (tmp : Nat) : Mod :=

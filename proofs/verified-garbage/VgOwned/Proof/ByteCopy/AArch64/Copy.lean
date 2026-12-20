@@ -1,8 +1,9 @@
 module
 
 import VerifiedGarbage.Proof.MdStream.AArch64.Common
+public import VerifiedGarbage.Spec.Ecdsa.Generic
 public import VerifiedGarbage.Proof.Framework.WriteBytes
-public import VerifiedGarbage.Impl.Rc2.AArch64.Stream
+public import VgOwned.Impl.ByteCopy.AArch64.Stream
 public import VerifiedGarbage.Proof.Framework.AArch64.Depth
 public import VerifiedGarbage.Proof.Framework.Semantics
 import VerifiedGarbage.Proof.Framework.AddrArith
@@ -11,17 +12,17 @@ import VerifiedGarbage.Proof.Framework.PlainSimp
 /-!
 # Streaming RC2-CBC on AArch64: the byte copy
 
-`copy src so dst dd cnt` (`Impl/Rc2/AArch64/Stream.lean`) writes the `cnt`
+`copy src so dst dd cnt` (the owned AArch64 byte-copy implementation) writes the `cnt`
 bytes at `src + so` to `dst + dd` (`writeBytes`), advancing `src` and `dst` by
 the count; the one lemma (`copy_ok`) every call site uses.
 -/
 
 @[expose] public section
 
-namespace VG.Proof.Rc2.AArch64.Stream
+namespace VG.Proof.ByteCopy.AArch64
 
 open VG VG.AArch64
-open VG.Impl.Rc2.AArch64.Stream (copy copyBody)
+open VG.Impl.ByteCopy.AArch64 (copy copyBody)
 open VG.Proof.MdStream.AArch64 (Upd Mupd wp_addImm wp_subImm wp_ldrb wp_strb eval_zero eval_nonzero
   ofNat_beq_zero sub_ofNat)
 open VG.WriteBytes (writeBytes writeBytes_snoc writeBytes_frame writeBytes_nil)
@@ -31,12 +32,12 @@ theorem setWidth_byte (b : BitVec 8) : (b.setWidth 64).setWidth 8 = b := by
 
 /-- The bytes just written. -/
 theorem bytesAt_writeBytes (m : Mem) (q : Addr) (xs : List Byte) (h : xs.length ≤ 2 ^ 64) :
-    Spec.Rc2.bytesAt (writeBytes m q xs) q xs.length = xs := by
+    Spec.Ecdsa.bytesAt (writeBytes m q xs) q xs.length = xs := by
   apply List.ext_getElem
-  · simp [Spec.Rc2.bytesAt]
+  · simp [Spec.Ecdsa.bytesAt]
   · intro i h₁ h₂
     have hi : i < xs.length := h₂
-    simp only [Spec.Rc2.bytesAt, List.getElem_map, List.getElem_range, writeBytes,
+    simp only [Spec.Ecdsa.bytesAt, List.getElem_map, List.getElem_range, writeBytes,
       Offset.add_sub_cancel_left, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hi h), hi,
       ite_true, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
 
@@ -50,7 +51,7 @@ structure CopyI (s₀ : State) (src dst cnt : Reg) (A B : Addr) (k j : Nat) (s :
   rd : s.rd = s₀.rd
   wr : s.wr = s₀.wr
   sp : s.sp = s₀.sp
-  mem : s.mem = writeBytes s₀.mem B ((Spec.Rc2.bytesAt s₀.mem A k).take j)
+  mem : s.mem = writeBytes s₀.mem B ((Spec.Ecdsa.bytesAt s₀.mem A k).take j)
 
 /-- What the copy leaves. -/
 structure CopyPost (s₀ : State) (src dst cnt : Reg) (A B : Addr) (k : Nat) (s : State) : Prop where
@@ -60,12 +61,12 @@ structure CopyPost (s₀ : State) (src dst cnt : Reg) (A B : Addr) (k : Nat) (s 
   rd : s.rd = s₀.rd
   wr : s.wr = s₀.wr
   sp : s.sp = s₀.sp
-  mem : s.mem = writeBytes s₀.mem B (Spec.Rc2.bytesAt s₀.mem A k)
+  mem : s.mem = writeBytes s₀.mem B (Spec.Ecdsa.bytesAt s₀.mem A k)
 
 theorem CopyI.post {s₀ s : State} {src dst cnt : Reg} {A B : Addr} {k : Nat}
     (h : CopyI s₀ src dst cnt A B k k s) : CopyPost s₀ src dst cnt A B k s := by
   refine ⟨h.psrc, h.pdst, h.other, h.rd, h.wr, h.sp, ?_⟩
-  rw [h.mem, List.take_of_length_le (by simp [Spec.Rc2.bytesAt])]
+  rw [h.mem, List.take_of_length_le (by simp [Spec.Ecdsa.bytesAt])]
 
 /-- The registers the copy uses are distinct. -/
 structure Regs (src dst cnt : Reg) : Prop where
@@ -107,7 +108,7 @@ theorem copy_ok {src dst cnt : Reg} {so dd : Nat} (hso : so < 4096) (hdd : dd < 
     rw [h.mem]
     exact (writeBytes_frame s₀.mem _ _ (R := ⟨B, k⟩)
       (by simp only [Region.Contains, BitVec.sub_self, BitVec.toNat_zero, Nat.zero_add,
-        List.length_take, Spec.Rc2.bytesAt, List.length_map, List.length_range]; omega_using [])).bytes
+        List.length_take, Spec.Ecdsa.bytesAt, List.length_map, List.length_range]; omega_using [])).bytes
       (R := ⟨A, k⟩) (by simpa using hd) (by show k ≤ 2 ^ 64; omega_using [hk']) hj
   have hout : InRegions s.wr (B + BitVec.ofNat 64 j) 1 := by
     rw [h.wr]; exact hdst j hj
@@ -132,14 +133,14 @@ theorem copy_ok {src dst cnt : Reg} {so dd : Nat} (hso : so < 4096) (hdd : dd < 
     · rw [u₅.rd, u₄.rd, u₃.rd, g₂.rd, u₁.rd, h.rd]
     · rw [u₅.wr, u₄.wr, u₃.wr, g₂.wr, u₁.wr, h.wr]
     · rw [u₅.sp, u₄.sp, u₃.sp, g₂.sp, u₁.sp, h.sp]
-    · have hj' : j < (Spec.Rc2.bytesAt s₀.mem A k).length := by simp [Spec.Rc2.bytesAt]; omega_using [hj]
-      have hl : (List.take j (Spec.Rc2.bytesAt s₀.mem A k)).length = j := by
+    · have hj' : j < (Spec.Ecdsa.bytesAt s₀.mem A k).length := by simp [Spec.Ecdsa.bytesAt]; omega_using [hj]
+      have hl : (List.take j (Spec.Ecdsa.bytesAt s₀.mem A k)).length = j := by
         rw [List.length_take, Nat.min_eq_left (Nat.le_of_lt hj')]
       rw [u₅.mem, u₄.mem, u₃.mem, g₂.mem, u₁.mem, u₁.gpr, hbyte, h.mem,
         List.take_add_one, List.getElem?_eq_getElem hj', Option.toList_some,
         writeBytes_snoc _ _ _ _ (by rw [hl]; omega_using [hk', hj]), hl, setWidth_byte]
       congr 1
-      simp [Spec.Rc2.bytesAt]
+      simp [Spec.Ecdsa.bytesAt]
   have hne : isa.eval (.nonzero .x cnt) s₅ = some (decide (k - (j + 1) ≠ 0)) := by
     show VG.AArch64.eval (.nonzero .x cnt) s₅ = _
     rw [eval_nonzero, hcnt, bne, ofNat_beq_zero (by omega_using [hk'])]
@@ -163,4 +164,4 @@ def inner (s₀ : State) : State :=
 
 theorem inner_mem (s₀ : State) : (inner s₀).mem = s₀.mem.write (s₀.sp - 16) 8 (s₀.gpr .x30) := rfl
 
-end VG.Proof.Rc2.AArch64.Stream
+end VG.Proof.ByteCopy.AArch64

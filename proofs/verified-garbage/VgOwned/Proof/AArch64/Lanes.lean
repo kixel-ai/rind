@@ -17,7 +17,7 @@ those of `.4s` vectors, in terms of their operands' lanes; the bytes of
 
 @[expose] public section
 
-namespace VG.Proof.Blowfish.AArch64
+namespace VG.Proof.AArch64.Lanes
 
 open VG VG.AArch64
 
@@ -179,4 +179,4 @@ theorem vbyte_xor (x y : BitVec 128) (e : Nat) : vbyte (x ^^^ y) e = vbyte x e ^
 theorem vword_xor (x y : BitVec 128) (e : Nat) : vword (x ^^^ y) e = vword x e ^^^ vword y e := by
   apply BitVec.eq_of_getLsbD_eq; intro i hi; simp [vword, hi]
 
-end VG.Proof.Blowfish.AArch64
+end VG.Proof.AArch64.Lanes

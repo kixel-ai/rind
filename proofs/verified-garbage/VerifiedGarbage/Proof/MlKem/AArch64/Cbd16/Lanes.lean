@@ -1,8 +1,8 @@
 module
 
-import VerifiedGarbage.Proof.Blowfish.AArch64.Lanes
+import VgOwned.Proof.AArch64.Lanes
 import VerifiedGarbage.Proof.MlKem.AArch64.Ntt16.Halves
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 public import VerifiedGarbage.TCB.AArch64.Isa
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Lit
@@ -47,7 +47,7 @@ end
 
 namespace VG.Proof.MlKem.AArch64.Cbd16
 open VG VG.AArch64
-open VG.Proof.Rc4.AArch64 (vbyte_map2 vbyte_and)
+open VG.Proof.AArch64.Vec (vbyte_map2 vbyte_and)
 
 def broadcast (b : BitVec 8) : BitVec 128 := ofVBytes fun _ => b
 
@@ -92,10 +92,10 @@ theorem half_zip_zero (x : BitVec 128) {k : Nat} (hk : k < 8) :
     (vhalf (VPermOp.eval .zip1 .b16 x 0) k).toNat = (vbyte x k).toNat ∧
     (vhalf (VPermOp.eval .zip2 .b16 x 0) k).toNat = (vbyte x (8+k)).toNat := by
   rw [half_bytes, half_bytes,
-    VG.Proof.Blowfish.AArch64.vbyte_zip1 _ _ (by omega_using [hk]),
-    VG.Proof.Blowfish.AArch64.vbyte_zip1 _ _ (by omega_using [hk]),
-    VG.Proof.Blowfish.AArch64.vbyte_zip2 _ _ (by omega_using [hk]),
-    VG.Proof.Blowfish.AArch64.vbyte_zip2 _ _ (by omega_using [hk])]
+    VG.Proof.AArch64.Lanes.vbyte_zip1 _ _ (by omega_using [hk]),
+    VG.Proof.AArch64.Lanes.vbyte_zip1 _ _ (by omega_using [hk]),
+    VG.Proof.AArch64.Lanes.vbyte_zip2 _ _ (by omega_using [hk]),
+    VG.Proof.AArch64.Lanes.vbyte_zip2 _ _ (by omega_using [hk])]
   simp only [show (2*k+1)%2 = 1 by omega_using [], show (2*k)%2 = 0 by omega_using [],
     show (2*k+1)/2 = k by omega_using [], show (2*k)/2 = k by omega_using [],
     ite_true, show ¬ (1 = 0) by decide, ite_false]
@@ -107,8 +107,8 @@ theorem byte_zip_nibbles (x : BitVec 128) {k : Nat} (hk : k < 16) :
       (shiftBytes 4 (diffBytes x))) k = nibble (vbyte x (k/2)) (k%2 != 0) ∧
     vbyte (VPermOp.eval .zip2 .b16 (diffBytes x &&& broadcast 15)
       (shiftBytes 4 (diffBytes x))) k = nibble (vbyte x (8+k/2)) (k%2 != 0) := by
-  rw [VG.Proof.Blowfish.AArch64.vbyte_zip1 _ _ hk,
-    VG.Proof.Blowfish.AArch64.vbyte_zip2 _ _ hk]
+  rw [VG.Proof.AArch64.Lanes.vbyte_zip1 _ _ hk,
+    VG.Proof.AArch64.Lanes.vbyte_zip2 _ _ hk]
   by_cases h : k%2 = 0
   · simp only [h, ite_true, bne_self_eq_false]
     exact ⟨byte_low x (by omega_using [hk]), byte_low x (by omega_using [hk])⟩

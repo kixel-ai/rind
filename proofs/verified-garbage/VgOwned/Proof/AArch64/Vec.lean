@@ -20,7 +20,7 @@ facts about the AdvSIMD instructions it uses.
 
 @[expose] public section
 
-namespace VG.Proof.Rc4.AArch64
+namespace VG.Proof.AArch64.Vec
 open VG VG.AArch64
 
 /-- `b` in every byte. -/
@@ -121,4 +121,4 @@ macro_rules
                          exists_eq_left', ite_true, ite_false, reduceCtorEq,
                          Nat.reduceMul, Nat.reduceMod, Nat.reduceLT, and_self, true_and, and_true, $ls,*]))
 
-end VG.Proof.Rc4.AArch64
+end VG.Proof.AArch64.Vec
