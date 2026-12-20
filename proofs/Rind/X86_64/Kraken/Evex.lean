@@ -60,6 +60,47 @@ theorem Related.setVy (h : Related s k) (r : VReg) (v : BitVec 256) :
       · exact BitVec.setWidth_eq_append (by decide)
       · rfl
 
+/-- VMOVQ clears the same upper bits via VG's YMM write and Kraken's XMM write. -/
+private theorem Related.setQ (h : Related s k) (d : VReg) (q : BitVec 64) :
+    Related (s.setVy d ((0 : BitVec 192) ++ q))
+      (k.setAvxReg (.xmm (vreg d)) (q.zeroExtend 128)) := by
+  have w := h.setVy d (q.setWidth 256)
+  have eq : q.setWidth 256 = (0 : BitVec 192) ++ q := BitVec.setWidth_eq_append (by decide)
+  rw [← eq]
+  simp (disch := decide) only [MachineData.setAvxReg, RegZmms.set, BitVec.zeroExtend,
+    BitVec.setWidth_setWidth] at w ⊢
+  exact w
+
+/-- VMOVQ from a general-purpose register, using EVEX for high destinations. -/
+theorem evmovq (d : VReg) (r : Gpr) : Refines (.eop (.vmovq d r))
+    (.avx .W64 .W128 (.vmovIn .W64 (.xmm (vreg d)) (.reg (g r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, RegOrMem.interp, h.read64]
+  exact ⟨trivial, rfl, rfl, h.setQ d _⟩
+
+/-- VMOVQ between XMM registers, including an in-place clearing of the upper bits. -/
+theorem vmovqx (d r : VReg) : Refines (.eop (.vmovqx d r))
+    (.avx .W64 .W128 (.vmovq (.xmm (vreg d)) (.xmm (vreg r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.EOp.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  have low : (k.zmms.get (.xmm (vreg r))).take 64 = VG.X86_64.qword256 (s.vy r) 0 := by
+    rw [← h.readVy]
+    simp (disch := decide) only [RegZmms.get, AvxReg.base, VG.X86_64.qword256,
+      BitVec.take, Nat.mul_zero, BitVec.extractLsb'_extractLsb'_of_le]
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, low]
+  exact ⟨trivial, rfl, rfl, h.setQ d _⟩
+
 theorem vmovdqa64 (d r : VReg) : Refines (.eop (.vmovdqa64 d r))
     (.avx .W64 .W256 (.vmovdqa (.avx (.ymm (vreg d))) (.avx (.ymm (vreg r))))) := by
   intro s t k h e
@@ -154,6 +195,25 @@ theorem Related.setVzWhole (h : Related s k) (r : VReg) (v : BitVec 512) :
     (v.extractLsb' 256 128) (v.extractLsb' 384 128)
   rw [quad_extract] at w
   exact w
+
+/-- Unmasked EVEX.512 VMOVDQA64 copies all four lanes. -/
+theorem vmovdqa64Z (d r : VReg) : Refines (.e5op (.vmovdqa64 d r))
+    (.avx .W64 .W512 (.vmovdqa (.avx (.zmm (vreg d))) (.avx (.zmm (vreg r))))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, VG.X86_64.E5Op.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨?_, ?_, ?_⟩
+  · cases d <;> rfl
+  · cases d <;> rfl
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvx, h.readVz]
+  exact ⟨trivial, rfl, rfl, h.setVz d _ _ _ _⟩
+
+/-- VG's low-register ZOp copy executes the same step as E5Op. -/
+theorem zmovdqa64 (d r : Xmm) : Refines (.zop (.vmovdqa64 d r))
+    (.avx .W64 .W512 (.vmovdqa (.avx (z d)) (.avx (z r)))) :=
+  vmovdqa64Z (.lo d) (.lo r)
 
 set_option exponentiation.threshold 512 in
 /-- Kraken inserts one 256-bit half, which replaces two consecutive VG lanes. -/

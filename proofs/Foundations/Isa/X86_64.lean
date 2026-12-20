@@ -93,15 +93,17 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.vg (.zop (.zbin .vpaddd d r .xmm9)), .vg (.zop (.zbin .vpshufb d .xmm9 r)),
         .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
-        .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
+        .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)), .vg (.zop (.vmovdqa64 d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
   for n in [0:256] do
     is := is.push (.vg (.e5op (.vinserti64x4 (.hi .xmm17) (.lo .xmm9) (.hi .xmm31) (.ofNat 8 n))))
   for d in vregs do
     is := is ++ #[.vg (.e5op (.vinserti64x4 d d (.lo .xmm0) 0)),
       .vg (.e5op (.vinserti64x4 d (.hi .xmm30) d 1))]
+    for r in regs do is := is.push (.vg (.eop (.vmovq d r)))
     for r in vregs do
-      is := is.push (.vg (.eop (.vmovdqa64 d r)))
+      is := is ++ #[.vg (.eop (.vmovdqa64 d r)), .vg (.e5op (.vmovdqa64 d r)),
+        .vg (.eop (.vmovqx d r))]
   return is
 
 /-- RIP-relative forms have no position-free witness. Each encodes a zero
@@ -124,14 +126,12 @@ example (op d r n) : translate (.vg (.eop (.shift op d r n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vpermq d r n))) = none := by rfl
 example (d a b n) : translate (.vg (.eop (.valignq d a b n))) = none := by rfl
 example (d r) : translate (.vg (.eop (.vpbroadcastq d r))) = none := by rfl
-example (d r) : translate (.vg (.eop (.vmovq d r))) = none := by rfl
-example (d r) : translate (.vg (.eop (.vmovqx d r))) = none := by rfl
 example (h d a b) : translate (.vg (.eop (.vpmadd52 h d a b))) = none := by rfl
 example (d a b n) : translate (.vg (.eop (.vpternlogq d a b n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vprorq d r n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vpsraq d r n))) = none := by rfl
 example (op : VG.X86_64.E5Op) : (translate (.vg (.e5op op))).isSome =
-    (match op with | .vinserti64x4 .. => true | _ => false) := by cases op <;> rfl
+    (match op with | .vinserti64x4 .. | .vmovdqa64 .. => true | _ => false) := by cases op <;> rfl
 example (m r n) : translate (.vg (.e5ExtractStore m r n)) = none := by rfl
 example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl
 example (d k m) : translate (.vmovdqu8LoadZ d k m) = none := by rfl
