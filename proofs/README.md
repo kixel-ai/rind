@@ -1381,9 +1381,15 @@ pointwise product, `mldsa_pointwise_acc_spec` (the multiply-accumulate, through
 `nttunpack` (the identity), the decompositions and hint uses (s2n-bignum's
 `mldsa_decompose_32`/`_88` and `mldsa_use_hint_32`/`_88` HOL definitions,
 for canonical coefficients and hint bits), and `z`'s unpacking (`2^17` or
-`2^19` less each 18- or 20-bit field of the bytes' little-endian number). Its
-NTTs stay opaque, and no theorem of the API composes these yet: its proofs
-take `HasAvx2`.
+`2^19` less each 18- or 20-bit field of the bytes' little-endian number).
+
+`Rind/X86_64/MlDsaPortableNtt.lean` proves the two counted transforms on the
+same translation. The kernel checks all 255 Montgomery roots. Each block
+implements the corresponding fold of FIPS 204 Algorithm 41 or 42, with a
+bound that grows only on coefficients already written. From inputs of
+magnitude below `q`, the forward output stays below `9q`. The inverse's final
+multiply includes both `256⁻¹` and the Montgomery factor `2^32`, and its output
+stays below `q`. The x86_64 API proofs still take `HasAvx2`.
 
 `Rind/X86_64/MlDsaCt.lean` and `Rind/Aarch64/MlDsaCt.lean` prove
 `VG.ConstantTime` for the three multiply-accumulates on each target and

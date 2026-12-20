@@ -64,12 +64,4 @@ opaque low.x86_64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime 
 opaque low.x86_64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime :
   Array I32 256#usize → Array U8 272#usize → Array U8 2048#usize → Result (U64 × Array I32 256#usize)
 
-/-! ML-DSA's portable NTTs, which only a CPU without AVX2 runs, and which no
-theorem covers yet: each wrapper spec takes AVX2 as a hypothesis. The other
-portable routines are translated, and `MlDsaPortable` proves them. -/
-
-opaque low.generic.mldsa_poly.mldsa_ntt : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_intt : Array I32 256#usize → Result (Array I32 256#usize)
-
 end rind.x86_64

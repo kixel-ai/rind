@@ -3672,8 +3672,6 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # OAEP's function pointers and buffer writes over the translated operations.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
-# The x86_64 ML-DSA translation includes the portable polynomial routines
-# except for the forward and inverse NTTs, which remain opaque.
 # ML-KEM's construction is translated, in a family of its own on each
 # assembly target (`mlkem` below), from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
@@ -4040,7 +4038,7 @@ mlkem=(
 # buffers the routines do not take, and on aarch64, which has no routine for
 # them, `reduce` and `nttunpack`. On x86_64, `low::generic::mldsa_poly`'s
 # routines for CPUs without AVX2 are translated too, and proven in
-# `Rind/X86_64/MlDsaPortable.lean`, except the NTTs, which are opaque. On
+# `Rind/X86_64/MlDsaPortable{,Ntt}.lean`. On
 # aarch64 the portable multiply-accumulate, which its dispatch reaches for no
 # parameter set, is opaque.
 mldsa=(
@@ -5217,9 +5215,7 @@ translating extract_family aarch64 Aarch64 MlKem "${mlkem[@]}" \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::check_ek \
     --start-from crate::low::aarch64::mlkem768_vg::Encaps::encaps
 translating extract_family x86_64 X86_64 MlDsa "${mldsa[@]}" \
-    --include crate::low::x86_64::mldsa \
-    --opaque crate::low::generic::mldsa_poly::mldsa_ntt \
-    --opaque crate::low::generic::mldsa_poly::mldsa_intt
+    --include crate::low::x86_64::mldsa
 translating extract_family aarch64 Aarch64 MlDsa "${mldsa[@]}" "${aarch64_checking[@]}" \
     --include crate::low::aarch64::mldsa \
     --opaque crate::low::generic::mldsa_poly::mldsa_pointwise_acc \

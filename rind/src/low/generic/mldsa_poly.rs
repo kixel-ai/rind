@@ -6,9 +6,8 @@
 //! (`poly.c`, `poly_kl.c`, `reduce.h`, and `rounding.h`), whose contracts
 //! s2n-bignum's routines share. mldsa-native's CBMC proofs of its C do not
 //! cover this port: rind's tests check it against s2n-bignum's AVX2 and Neon
-//! routines, and `proofs/Rind/X86_64/MlDsaPortable.lean` proves its routines
-//! except for the forward and inverse NTTs against the AVX2 routines' contracts.
-//! The translated loops count indices. The two opaque NTTs use iterators.
+//! routines. Lean proves the counted loops against the AVX2 contracts in
+//! `proofs/Rind/X86_64/MlDsaPortable{,Ntt}.lean`.
 //!
 //! Coefficient arithmetic wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.
@@ -91,58 +90,79 @@ fn negative_mask(a: i32) -> i32 {
     low::ct::opaque(a >> 31)
 }
 
-/// Forward NTT: coefficients bounded by `q` map to ones bounded by `9q`, in
-/// bit-reversed order.
+/// FIPS 204 Algorithms 41 and 42. The inverse subtracts in reverse order
+/// to absorb the minus sign on its root.
+#[inline(always)]
+fn butterfly(lo: i32, hi: i32, zeta: i32, inverse: bool) -> (i32, i32) {
+    if inverse {
+        (lo.wrapping_add(hi), fqmul(hi.wrapping_sub(lo), zeta))
+    } else {
+        let t = fqmul(hi, zeta);
+        (lo.wrapping_add(t), lo.wrapping_sub(t))
+    }
+}
+
+/// Each layer uses roots in [blocks, 2 * blocks), backwards for the
+/// inverse. Constant lengths let LLVM vectorize the counted loops.
+#[inline(always)]
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "len is a power of two at most 128, so 2 * len <= 256, and k counts the 255 blocks of all levels from 1, ending at 255 < ZETAS.len()"
+    reason = "blocks * 2 * len = 256, so j + len < start + 2 * len <= 256 and 1 <= k < 2 * blocks <= 256"
 )]
-pub(crate) fn mldsa_ntt(a: &mut MldsaPoly) {
-    let mut k = 1;
-    let mut len = 128;
-    while len >= 1 {
-        for block in a.0.chunks_exact_mut(2 * len) {
-            let zeta = ZETAS[k];
-            k += 1;
-            let (lo, hi) = block.split_at_mut(len);
-            for (lo, hi) in lo.iter_mut().zip(hi.iter_mut()) {
-                let t = fqmul(*hi, zeta);
-                *hi = lo.wrapping_sub(t);
-                *lo = lo.wrapping_add(t);
-            }
+fn ntt_layer(a: &mut MldsaPoly, blocks: usize, len: usize, inverse: bool) {
+    let mut b = 0;
+    while b < blocks {
+        let k = if inverse {
+            2 * blocks - 1 - b
+        } else {
+            blocks + b
+        };
+        let zeta = ZETAS[k];
+        let start = b * (2 * len);
+        let mut j = start;
+        while j < start + len {
+            let (lo, hi) = butterfly(a.0[j], a.0[j + len], zeta, inverse);
+            a.0[j] = lo;
+            a.0[j + len] = hi;
+            j += 1;
         }
-        len >>= 1;
+        b += 1;
     }
+}
+
+/// Forward NTT: coefficients bounded by `q` map to ones bounded by `9q`, in
+/// bit-reversed order.
+pub(crate) fn mldsa_ntt(a: &mut MldsaPoly) {
+    ntt_layer(a, 1, 128, false);
+    ntt_layer(a, 2, 64, false);
+    ntt_layer(a, 4, 32, false);
+    ntt_layer(a, 8, 16, false);
+    ntt_layer(a, 16, 8, false);
+    ntt_layer(a, 32, 4, false);
+    ntt_layer(a, 64, 2, false);
+    ntt_layer(a, 128, 1, false);
 }
 
 /// Inverse NTT, multiplying by the Montgomery factor `2^32`: coefficients
 /// bounded by `q` map to ones bounded by `q`.
 #[expect(
     clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "len is a power of two at most 128, so 2 * len <= 256, and k counts the 255 blocks of all levels down from 255, ending at 1"
+    reason = "j < 256, the length of the polynomial"
 )]
 pub(crate) fn mldsa_intt(a: &mut MldsaPoly) {
     // mont^2 / 256
     const F: i32 = 41978;
-    let mut k = 255;
-    let mut len = 1;
-    while len <= 128 {
-        for block in a.0.chunks_exact_mut(2 * len) {
-            let zeta = ZETAS[k].wrapping_neg();
-            k -= 1;
-            let (lo, hi) = block.split_at_mut(len);
-            for (lo, hi) in lo.iter_mut().zip(hi.iter_mut()) {
-                let t = *lo;
-                *lo = t.wrapping_add(*hi);
-                *hi = fqmul(t.wrapping_sub(*hi), zeta);
-            }
-        }
-        len <<= 1;
-    }
-    for c in a.0.iter_mut() {
-        *c = fqmul(*c, F);
+    ntt_layer(a, 128, 1, true);
+    ntt_layer(a, 64, 2, true);
+    ntt_layer(a, 32, 4, true);
+    ntt_layer(a, 16, 8, true);
+    ntt_layer(a, 8, 16, true);
+    ntt_layer(a, 4, 32, true);
+    ntt_layer(a, 2, 64, true);
+    ntt_layer(a, 1, 128, true);
+    for j in 0..256 {
+        a.0[j] = fqmul(a.0[j], F);
     }
 }
 

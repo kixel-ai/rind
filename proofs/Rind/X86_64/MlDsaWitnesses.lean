@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.MlDsaRoutines
-public import Rind.X86_64.MlDsaPortable
+public import Rind.X86_64.MlDsaPortableNtt
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -97,6 +97,12 @@ theorem portableUnpack17 : hypotheses_of% MlDsaPortable.mldsa_polyz_unpack_17_sp
 
 theorem portableUnpack19 : hypotheses_of% MlDsaPortable.mldsa_polyz_unpack_19_spec :=
   ⟨zero, Array.repeat 640#usize 0#u8, trivial⟩
+
+theorem portableNtt : hypotheses_of% MlDsaPortable.mldsa_ntt_spec :=
+  ⟨zero, fun i hi => by rw [zero_at i hi]; norm_num, trivial⟩
+
+theorem portableIntt : hypotheses_of% MlDsaPortable.mldsa_intt_spec :=
+  ⟨zero, fun i hi => by rw [zero_at i hi]; norm_num, trivial⟩
 
 theorem portableNttUnpack : hypotheses_of% MlDsaPortable.mldsa_nttunpack_spec :=
   ⟨zero, trivial⟩

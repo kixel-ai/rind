@@ -9823,6 +9823,22 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms MlDsaPortable.mldsa_polyz_unpack_19_spec
 
+/-- info: rind.x86_64.witness.mlDsa.portableNtt witnesses rind.x86_64.MlDsaPortable.mldsa_ntt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_ntt_spec using witness.mlDsa.portableNtt
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_ntt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_ntt_spec
+
+/-- info: rind.x86_64.witness.mlDsa.portableIntt witnesses rind.x86_64.MlDsaPortable.mldsa_intt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlDsaPortable.mldsa_intt_spec using witness.mlDsa.portableIntt
+
+/-- info: 'rind.x86_64.MlDsaPortable.mldsa_intt_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms MlDsaPortable.mldsa_intt_spec
+
 /-- info: rind.x86_64.witness.mlDsa.portableNttUnpack witnesses rind.x86_64.MlDsaPortable.mldsa_nttunpack_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness MlDsaPortable.mldsa_nttunpack_spec using witness.mlDsa.portableNttUnpack

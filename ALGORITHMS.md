@@ -157,11 +157,11 @@ verified-garbage's routines re-encoded for it ?.
   ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
   It trusts that the hand-written lane model matches the quoted AVX2 and NEON
   kernels and inherits ChaCha20’s unaudited VG assumptions.
-- ML-DSA: without AVX2, the FIPS 204 construction and the arithmetic run a
-  Rust port of [mldsa-native]'s C, outside its CBMC proofs and, over the
-  ported arithmetic, outside rind's, rather than [libcrux]'s ML-DSA, which
-  measured slower at every parameter set, with AVX2 and on the portable
-  backend (see [ML-DSA](#ml-dsa)).
+- Without AVX2, ML-DSA runs a Rust port of [mldsa-native]'s C. Its CBMC
+  proofs cover the C. Rind proves the ported polynomial arithmetic in Lean
+  on x86_64, with API composition still open. [libcrux]'s ML-DSA measured
+  slower at every parameter set, with AVX2 and on the portable backend
+  (see [ML-DSA](#ml-dsa)).
 
 aarch64 runs with the crypto extension, the SHA-512 and SHA-3
 instructions, and SVE2; no crypto denies them, as a Raspberry Pi 4 lacks
@@ -1589,10 +1589,22 @@ private key, and verification, through the one-shot `KeyPair::sign` and
 incrementally, are not proven.
 
 x86_64 CPUs without AVX2, armv7, and the portable backend run a Rust port of
-mldsa-native's portable C arithmetic instead. Its NTT walks each layer
-through split slices, which leave its butterflies without bounds checks;
-indexing as the C does left portable signing 1.07-1.12x slower than
-aws-lc-rs. Keccak-f, which expands the matrix and samples the secrets, the
+mldsa-native's portable C arithmetic instead. Both transforms use counted
+loops with fixed layer sizes. On x86_64, [Lean](proofs/Rind/X86_64/MlDsaPortableNtt.lean)
+checks their roots, butterflies and coefficient bounds against FIPS 204
+Algorithms 41 and 42. The API proofs on x86_64 still require AVX2.
+
+Against split slices on a Core Ultra 7 270K Plus, the fixed-size loops
+cut portable verification time by 1.8-3.0% and instructions by 2.1-2.4%.
+Across key generation, signing, verification and verification from an
+encoded key at all three sizes, the largest estimated slowdown with AVX2
+disabled was 0.47% (ML-DSA-65 from an encoded key), within measurement noise.
+In the [ML-DSA benchmarks](https://github.com/kixel-ai/rind/actions/runs/50662952487),
+signing took 0.62-0.71x aws-lc-rs's time without AVX2 on a Xeon 6975P-C,
+0.51-0.61x on the portable backend on an EPYC 9V45, and 0.47-0.61x on
+armv7 with and without the crypto extension on a Neoverse N2.
+
+Keccak-f, which expands the matrix and samples the secrets, the
 mask, and the challenge, runs as ML-KEM's does (see
 [ML-KEM](#ml-kem)): eight states at a time on x86_64 with AVX-512, which
 on Zen 5 took 0.59-0.62x the time for key generation, 0.59-0.67x for
