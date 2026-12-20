@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.BnSqr8xStep
+public import Rind.Aarch64.BnSqr8xProducts
 @[expose] public section
 
 /-! The triangular product visits one eight-limb row at a time. -/
@@ -7,6 +7,7 @@ public import Rind.Aarch64.BnSqr8xStep
 open VG VG.AArch64 Rind.AArch64.BnMulMont rind.aarch64.asm rind.mont
 namespace rind.aarch64.bn.sqr
 set_option linter.unusedSimpArgs false
+set_option exponentiation.threshold 512
 set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 
@@ -50,27 +51,40 @@ theorem diagonal (v : Width p) (hr : r+8 ≤ p.k) :
 
 abbrev Mul (p : Args) := Stream p p.x p.x
 
+/-- The top diagonal limb is zero. X26 still holds an earlier partial sum. -/
+def diagonalHigh (g : VG.AArch64.State) : Nat :=
+  oct (g.gpr .x19) (g.gpr .x20) (g.gpr .x21) (g.gpr .x22)
+    (g.gpr .x23) (g.gpr .x24) (g.gpr .x25) 0
+
 theorem mul_head (hr : r+16 ≤ p.k) :
-    Flow .sqrMulHead .sqrMul (Diagonal p r) (Mul p r (r+8) 0) := by
-  apply Flow.block (b := [])
+    Effect .sqrMulHead .sqrMul (Diagonal p r) (Mul p r (r+8) 0)
+      (fun u w => u.vg.gpr .x6 = words u.vg.mem p.x r →
+        Loaded p p.x p.x r (r+8) (diagonalHigh u.vg) u w) := by
+  apply Effect.block (b := [])
   rintro u ⟨h, sv, x, t, e, _⟩
   have acc := h.access
   apply ex_of_eq
   · sqr_run [sqrMulHead, x, t]
   · rfl
-  · refine ⟨rfl, ?_⟩
-    sqr_out [x,t,e]
+  · refine ⟨rfl, ?_, fun first => ⟨⟨rfl,rfl,rfl⟩, rfl, ?_, ?_, ?_⟩⟩
+    · sqr_out [x,t,e]
+    · four_out [first]
+    · rw [limbsAt_oct]
+      four_out [factor, words]
+    · rw [show r+(r+8) = 2*r+8 by omega, limbsAt_oct]
+      four_out [window, acc8, diagonalHigh, words]
+      exact oct_add _ _ _ _ _ _ _ 0 _ _ _ _ _ _ _ _ false
 
 theorem mul_test (v : Width p) (hc : c+8 ≤ p.k) :
-    Flow .sqrTestBreak (if c+8 = p.k then .sqrBreak else .sqrMulNext)
-      (Mul p r c 8) (Mul p r c 8) := by
-  apply Flow.block (b := [.branch (decide (c+8 = p.k))])
+    Effect .sqrTestBreak (if c+8 = p.k then .sqrBreak else .sqrMulNext)
+      (Mul p r c 8) (Mul p r c 8) Checked := by
+  apply Effect.block (b := [.branch (decide (c+8 = p.k))])
   rintro u ⟨h, sv, a, x, t, e, n⟩
   have big := v.big
   apply ex_of_eq
   · sqr_run [sqrTestBreak, x, e]
   · rfl
-  · refine ⟨?_, ⟨⟨h.access,h.fp,h.sp,h.width⟩, sv, a, x, t, e, n⟩⟩
+  · refine ⟨?_, ⟨⟨h.access,h.fp,h.sp,h.width⟩, sv, a, x, t, e, n⟩, ⟨⟨rfl,rfl,rfl⟩, rfl, rfl⟩⟩
     simp only [piece, Exit.next, CondCode.holds, zf_flagsAdd, Option.map_some,
       ptr_eq p.x (by omega : c+8 < 2^59) (by omega : p.k < 2^59), decide_eq_true_eq]
 
@@ -78,30 +92,38 @@ theorem back (a : Addr) (r : Nat) : ptr a (r+8) - 64#64 = ptr a r := by
   rw [← ptr64, BitVec.add_sub_cancel]
 
 theorem mul_next (hr : r+8 < p.k) (hc : c+16 ≤ p.k) :
-    Flow .sqrMulNext .sqrMul (Mul p r c 8) (Mul p r (c+8) 0) := by
-  apply Flow.block (b := [])
+    Effect .sqrMulNext .sqrMul (Mul p r c 8) (Mul p r (c+8) 0)
+      (fun u => Loaded p p.x p.x r (c+8) (acc8 u.vg) u) := by
+  apply Effect.block (b := [])
   rintro u ⟨h, sv, a, x, t, e, _⟩
   have acc := h.access
   apply ex_of_eq
   · sqr_run [sqrMulNext, x, t, a, back]
   · rfl
-  · refine ⟨rfl, ?_⟩
-    sqr_out [x,t,a,e]
+  · refine ⟨rfl, ?_, ⟨⟨rfl,rfl,rfl⟩, rfl, ?_, ?_, ?_⟩⟩
+    · sqr_out [x,t,a,e]
+    · four_out [words]
+    · rw [limbsAt_oct]
+      four_out [factor, words]
+    · rw [← Nat.add_assoc, limbsAt_oct]
+      four_out [window, acc8, words]
+      exact oct_add _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ false
 
+/-- Multiply the chunk at r by every later chunk, adding the old scratch
+words and the high half of the within-chunk triangle. -/
 theorem mul_row (v : Width p) (hr : r+16 ≤ p.k) (hm : r%8 = 0) :
-    Flow .sqrMulHead .sqrBreak (Diagonal p r) (Mul p r (p.k-8) 8) := by
-  have := v.eight
-  have chunks : Flow .sqrMul .sqrMul (Mul p r (r+8) 0) (Mul p r (p.k-8) 0) := by
-    apply Flow.stride (fun c => Mul p r c 0) (by omega) (by omega)
-    intro c _ hc _
-    have test := mul_test (r := r) (c := c) v (by omega)
-    rw [ite_eq_right (by omega)] at test
-    exact (stream (l := .sqrMul) v rfl (.inl ⟨rfl, by omega⟩) (by omega) (by omega)).trans
-      (test.trans (mul_next (by omega) (by omega)))
-  have test := mul_test (r := r) (c := p.k-8) v (by omega)
-  rw [ite_eq_left (by omega)] at test
-  exact (mul_head hr).trans (chunks.trans
-    ((stream (l := .sqrMul) v rfl (.inl ⟨rfl, by omega⟩) (by omega) (by omega)).trans test))
+    Effect .sqrMulHead .sqrBreak (Diagonal p r) (Mul p r (p.k-8) 8)
+      (fun s w => s.vg.gpr .x6 = words s.vg.mem p.x r →
+        Row p p.x p.x r (r+8) p.k (diagonalHigh s.vg) s w) := by
+  obtain ⟨t, head⟩ := mul_head hr
+  obtain ⟨ts, run⟩ := products (Q := fun c => Mul p r c 8) (i := r+8) (l := .sqrMul)
+    (test := .sqrTestBreak) (exit := .sqrBreak) (next := .sqrMulNext) (a := p.x) (b := p.x) (r := r)
+    v (by omega) (by omega) (by omega) rfl (.inl ⟨rfl, by omega⟩)
+    (fun _ _ hc => mul_test v hc) (fun _ _ hc => mul_next (by omega) hc)
+  refine ⟨t ++ ts, fun s hs => ?_⟩
+  obtain ⟨u, hu, q, loaded⟩ := head s hs
+  obtain ⟨w, hw, ctrl, row⟩ := run u q
+  exact ⟨w, hu.trans hw, ctrl, fun first => row s _ (loaded first) (oct_lt ..)⟩
 
 def Reload (p : Args) (r : Nat) (u : S) : Prop :=
   Base p u ∧ Saved p u.vg.mem ∧ u.vg.gpr .x1 = ptr p.x (r+16) ∧
@@ -147,7 +169,7 @@ theorem triangle (v : Width p) :
     rw [ite_eq_right (by omega)] at diag
     have finish := row_end (r := r) v (by omega)
     apply diag.trans
-    apply (mul_row v (by omega) hm).trans
+    apply (mul_row v (by omega) hm).flow.trans
     by_cases last : r+16 = p.k
     · rw [ite_eq_left last] at finish
       obtain ⟨tr, f⟩ := finish

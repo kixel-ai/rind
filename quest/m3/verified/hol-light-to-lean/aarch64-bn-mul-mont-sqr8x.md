@@ -15,9 +15,17 @@ Generate `mul_mont_spec_generated` from the joined Lean theorem and keep the exi
 - Update the module and contract docstrings in `proofs/Rind/Aarch64/RsaMont.lean` to cite the joined Lean theorem. Regenerate `proofs/Rind/Aarch64/Generated/RsaMont.lean` with the replacement binding so the retired HOL Light citation goes away.
 - Retire the AArch64 bignum migration tracker in the same PR.
 
-Progress 2026-12-19. `Rind/Aarch64/BnSqr8xMont.lean` proves termination,
-constant time, SP restoration and return of 1 from dispatch through both square
-exits. `product_chunk` and `red_chunk` prove the eight-word product and
-cancellation loops. Carry those equations through the triangular rows, doubling
-and diagonal squares, reduction rows and final subtraction. Prove the full
-memory and ABI postconditions before joining dispatch and retiring HOL Light.
+Progress 2026-12-20. `Rind/Aarch64/BnSqr8xMont.lean` proves termination,
+constant time, SP restoration and return of 1 from dispatch through both
+square exits. `mul_row` proves the products of one eight-word block with
+all later blocks, starting with the high seven words of its internal
+triangle. `tail_row` joins cancellation to the product with the full modulus
+through entry to `sqrTailBreak`. `short_row` gives the eight-limb result
+including the carry flag at `sqrPost`. Each tracks scratch writes and the
+registers needed across rows.
+
+Remains. Prove the within-block triangle in `sqrOuter`, the stores and reloads
+between rows, doubling and diagonal squares. Establish `RedInput` and carry the
+reduction through `sqrTailBreak` (add the high scratch block and X30) across
+rows. Prove both final subtractions and selections and the full memory and
+ABI postconditions before joining dispatch and retiring HOL Light.

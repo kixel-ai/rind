@@ -103,9 +103,7 @@ theorem finish (v : Width p) : Flow .sqrRed .sqrDone (Red p 0 0) (Base p) := by
   have := v.small
   have := v.eight
   by_cases hk : 8 = p.k
-  · have post := test_post (r := 0) v v.small
-    rw [ite_eq_left hk] at post
-    exact (red v v.small).trans (post.trans (short v))
+  · exact (short_row v hk).flow.trans (short v)
   have sub := Flow.loop (fun i => atLoop .sqrSub .sqrCopyHead (8*i) (p.k-8))
     (Sub p) 0 (p.k/8-1) (Nat.zero_le _) (by
       intro i _ hi
