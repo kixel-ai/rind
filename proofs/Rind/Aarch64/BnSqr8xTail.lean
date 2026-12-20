@@ -38,14 +38,6 @@ theorem test_post (v : Width p) (hr : r+8 ≤ p.k) :
       four_out [window, acc8, words]
       exact oct_add _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ false
 
-/-- The preloaded low words of scratch and the modulus, and the first quotient. -/
-structure RedInput (p : Args) (r : Nat) (s : S) : Prop where
-  acc : acc8 s.vg = limbsAt s (low p) r 8
-  fac : factor s.vg = limbsAt s p.m 0 8
-  lowN : s.vg.gpr .x6 = words s.vg.mem p.m 0
-  inv : (val (words s.vg.mem p.m) p.k * (s.vg.gpr .x4).toNat + 1) % 2^64 = 0
-  q : s.vg.gpr .x28 = s.vg.gpr .x4 * s.vg.gpr .x19
-
 theorem RedInput.cancel {s : S} (h : RedInput p r s) (hr : r+8 ≤ p.k) (step : Cancelled p r s 8 u) :
     2^512 * acc8 u.vg = limbsAt s (low p) r 8 + limbsAt s p.m 0 8 * limbsAt u (low p) r 8 := by
   rw [← h.acc, ← h.fac]
@@ -180,35 +172,160 @@ theorem tail_row (v : Width p) (hk : 16 ≤ p.k) (hr : r+8 ≤ p.k) :
 
 theorem zf_setMem (g : VG.AArch64.State) (m : Mem) : (setMem g m).zf = g.zf := rfl
 
-theorem tail_break (v : Width p) (hr : r+8 ≤ p.k) :
-    Flow .sqrTailBreak (if r+8 = p.k then .sqrSubHead else .sqrRed)
-      (Tested p r (p.k-8)) (Red p (r+8) 0) := by
-  apply Flow.block (b := [.branch (!decide (r+8 = p.k))])
-  rintro u ⟨h, sv, a, _, t, _, m, _⟩
+/-- CMP X30, #1 restores the bit that the previous row saved with ADC. -/
+private theorem cmp_top (x : W) (h : x.toNat ≤ 1) :
+    (carry x (~~~1#64) true).toNat = x.toNat := by
+  unfold carry
+  rw [show (~~~1#64).toNat = 2^64-2 from rfl, Bool.toNat_true]
+  by_cases e : x.toNat = 0
+  · rw [decide_eq_false (by omega), Bool.toNat_false, e]
+  · rw [decide_eq_true (by omega), Bool.toNat_true]; omega
+
+/-- The high scratch block absorbs the product carry and the incoming bit.
+The same reload supplies the low operands for subtraction on the final pass. -/
+structure Carried (p : Args) (r : Nat) (u w : S) : Prop where
+  vec : w.vg.v = u.vg.v
+  oth : others w.vg = others u.vg
+  writes : Writes p (r+p.k) (r+p.k+8) u.vg.mem w.vg.mem
+  saved : w.vg.gpr .x4 = inverse p w
+  next : (arr (low p) (2*p.k)).Disjoint (arr p.m p.k) → Preload p (r+8) w
+  bit : (w.vg.gpr .x30).toNat ≤ 1
+  sum : (u.vg.gpr .x30).toNat ≤ 1 →
+    limbsAt w (low p) (r+p.k) 8 + 2^512 * (w.vg.gpr .x30).toNat =
+      acc8 u.vg + limbsAt u (low p) (r+p.k) 8 + (u.vg.gpr .x30).toNat
+
+theorem tail_break (v : Width p) (hk : 16 ≤ p.k) (hr : r+8 ≤ p.k) :
+    Effect .sqrTailBreak (if r+8 = p.k then .sqrSubHead else .sqrRed)
+      (Tested p r (p.k-8)) (Red p (r+8) 0) (Carried p r) := by
+  apply Effect.block (b := [.branch (!decide (r+8 = p.k))])
+  rintro u ⟨h, sv, a, _, t, _, m, high⟩
   have acc := h.access
   have := v.big
-  rw [show r+(p.k-8)+8 = r+p.k by omega] at t
+  rw [show r+(p.k-8)+8 = r+p.k by omega] at t high
   have cmp := ptr_eq (low p) (by omega : r+(p.k+8) < 2^59) (by omega : 2*p.k < 2^59)
   rw [show decide (r+(p.k+8) = 2*p.k) = decide (r+8 = p.k) by apply decide_eq_decide.mpr; omega] at cmp
   apply ex_of_eq
   · sqr_run [sqrTailBreak, a, t, m, h.fp, v.af]
   · rfl
-  · refine ⟨?_, ?_⟩
+  · refine ⟨?_, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [piece, Exit.next, CondCode.holds, zf_write, zf_setMem, zf_flagsAdd, cmp,
         Option.map_some, Bool.not_eq_true', decide_eq_false_iff_not, ite_not]
     · sqr_out [a,t,m]
+    · four_out [t]
+      exact (store_oct v (by omega) _ _ _ _ _ _ _ _ _).1
+    · four_out [t,inverse,words]
+      simp (disch := omega) only [scratch_read v]
+    · intro sep
+      refine ⟨?_, ?_, ?_, rfl⟩
+      all_goals
+        four_out [a,t,m,limbsAt_oct,words,acc8,factor]
+        simp (disch := omega) only [scratch_read v, modulus_read v sep]
+    · four_out [t]
+      exact bit_le _
+    · intro small
+      rw [← high, limbsAt]
+      four_out [t,acc8,factor]
+      refine Eq.trans (congrArg (fun n : Nat => n + 2^512 * _)
+        (store_oct (i := r+p.k) v (by omega) _ _ _ _ _ _ _ _ _).2) ?_
+      have bitEq (c : Bool) : (BitVec.ofNat 64 c.toNat).toNat = c.toNat := bit_nat c
+      rw [bitEq, ← cmp_top _ small]
+      exact oct_add ..
 
+/-- The k-word window and its extra bit, in units of the first unconsumed word. -/
+def remaining (p : Args) (r : Nat) (s : S) :=
+  limbsAt s (low p) r p.k + 2^(64*p.k) * (s.vg.gpr .x30).toNat
+
+/-- A complete reduction pass advances the window by eight words. -/
+theorem Reduced.advance {s w : S} (hr : r+8 ≤ p.k) (row : Reduced p r s u)
+    (last : Carried p r u w) (sep : (arr (low p) (2*p.k)).Disjoint (arr p.m p.k))
+    (input : RedInput p r s) (small : (s.vg.gpr .x30).toNat ≤ 1) :
+    2^512 * remaining p (r+8) w = remaining p r s +
+      2^(64*p.k) * limbsAt s (low p) (r+p.k) 8 + limbsAt s p.m 0 p.k * limbsAt w (low p) r 8 := by
+  have sum := last.sum (by rw [row.regs.top]; exact small)
+  have fresh : limbsAt u (low p) (r+p.k) 8 = limbsAt s (low p) (r+p.k) 8 :=
+    val_congr fun _ _ => row.writes.slot _ (by omega) (by omega)
+  have mid : limbsAt w (low p) (r+8) (p.k-8) = limbsAt u (low p) (r+8) (p.k-8) :=
+    val_congr fun _ _ => last.writes.slot _ (by omega) (by omega)
+  have quot : limbsAt w (low p) r 8 = limbsAt u (low p) r 8 :=
+    val_congr fun _ _ => last.writes.slot _ (by omega) (by omega)
+  have split := limbsAt_add w (low p) (r+8) (p.k-8) 8
+  have pow := pow_word (p.k-8) 8
+  rw [show p.k-8+8 = p.k by omega, show r+8+(p.k-8) = r+p.k by omega, mid] at split
+  rw [show p.k-8+8 = p.k by omega] at pow
+  rw [fresh, row.regs.top] at sum
+  have eq := row.eq sep input
+  unfold remaining
+  rw [split, quot, pow]
+  rw [pow] at eq
+  linear_combination eq + 2^(64*(p.k-8)) * 2^512 * sum
+
+/-- After r words, scratch holds r quotient digits followed by the remaining
+window. The high words above that window have yet to enter the reduction. -/
+structure Rounds (p : Args) (r : Nat) (s w : S) : Prop where
+  vec : w.vg.v = s.vg.v
+  oth : others w.vg = others s.vg
+  writes : Writes p 0 (r+p.k) s.vg.mem w.vg.mem
+  result : ∀ a, Started p a s → (arr (low p) (2*p.k)).Disjoint (arr p.m p.k) →
+    ValidInverse p a →
+    RedInput p r w ∧ (w.vg.gpr .x30).toNat ≤ 1 ∧
+    2^(64*r) * remaining p r w =
+      limbsAt s (low p) 0 (r+p.k) + limbsAt s p.m 0 p.k * limbsAt w (low p) 0 r
+
+theorem Rounds.step {s x w : S} (hr : r+8 ≤ p.k) (prev : Rounds p r s u)
+    (row : Reduced p r u x) (last : Carried p r x w) : Rounds p (r+8) s w := by
+  have writes := row.writes.trans last.writes (by omega) (by omega)
+  have all : Writes p 0 (r+8+p.k) s.vg.mem w.vg.mem := by
+    rw [show r+8+p.k = r+p.k+8 by omega]
+    exact ⟨fun j hj out => (writes.slot j hj (by omega)).trans (prev.writes.slot j hj (by omega)),
+      fun a ha => (writes.outside a ha).trans (prev.writes.outside a ha)⟩
+  refine ⟨last.vec.trans (row.regs.vec.trans prev.vec), last.oth.trans (row.regs.oth.trans prev.oth),
+    all, fun a head sep inv => ?_⟩
+  obtain ⟨start, small, eq⟩ := prev.result a head sep inv
+  have valid := head.writes.validInverse le_rfl sep inv
+  refine ⟨(last.next sep).input last.saved (all.validInverse (by omega) sep valid), last.bit, ?_⟩
+  have hi : limbsAt u (low p) (r+p.k) 8 = limbsAt s (low p) (r+p.k) 8 :=
+    val_congr fun _ _ => prev.writes.slot _ (by omega) (by omega)
+  have modulus : limbsAt u p.m 0 p.k = limbsAt s p.m 0 p.k :=
+    val_congr fun _ _ => prev.writes.read sep (by omega)
+  have old : limbsAt w (low p) 0 r = limbsAt u (low p) 0 r :=
+    val_congr fun _ _ => writes.slot _ (by omega) (by omega)
+  have step := row.advance hr last sep start small
+  rw [hi, modulus] at step
+  rw [show r+8+p.k = r+p.k+8 by omega, limbsAt_add s (low p) 0 (r+p.k) 8,
+    limbsAt_add w (low p) 0 r 8, Nat.zero_add, Nat.zero_add, old, pow_word, pow_word]
+  linear_combination eq + 2^(64*r) * step
+
+/-- Iterate the long path up to subtraction, with one trace even for invalid inverses. -/
 theorem reduction (v : Width p) (hk : 16 ≤ p.k) :
-    Flow .sqrRed .sqrSubHead (Red p 0 0) (Red p p.k 0) := by
-  have := v.eight
-  have rows : Flow .sqrRed .sqrRed (Red p 0 0) (Red p (p.k-8) 0) := by
-    apply Flow.stride (fun r => Red p r 0) (by omega) (by omega)
-    intro r _ hr _
-    have last := tail_break (r := r) v (by omega)
-    rw [ite_eq_right (by omega)] at last
-    exact (tail_row v hk (by omega)).flow.trans last
-  have last := tail_break (r := p.k-8) v (by omega)
-  rw [ite_eq_left (by omega), show p.k-8+8 = p.k by omega] at last
-  exact rows.trans ((tail_row v hk (by omega)).flow.trans last)
+    Effect .sqrRed .sqrSubHead (Red p 0 0) (Red p p.k 0) (Rounds p p.k) := by
+  have loop (r : Nat) (hr : r ≤ p.k) (hm : r%8 = 0) :
+      Effect .sqrRed (if r = p.k then .sqrSubHead else .sqrRed) (Red p 0 0) (Red p r 0) (Rounds p r) := by
+    induction r using Nat.strong_induction_on with
+    | ind r ih =>
+      by_cases zero : r = 0
+      · subst r
+        rw [ite_eq_right (by omega)]
+        refine ⟨[], fun s h => ⟨s, fun run => run, h, rfl, rfl,
+          ⟨fun _ _ _ => rfl, fun _ _ => rfl⟩, fun _ head sep inv => ⟨head.input sep inv, ?_, ?_⟩⟩⟩
+        · rw [head.zero]; decide
+        · simp [remaining, head.zero, show limbsAt s (low p) 0 0 = 0 from rfl]
+      have prev := ih (r-8) (by omega) (by omega) (by omega)
+      rw [ite_eq_right (by omega)] at prev
+      obtain ⟨t, first⟩ := prev
+      obtain ⟨t', body⟩ := tail_row (r := r-8) v hk (by omega)
+      have finish := tail_break (r := r-8) v hk (by omega)
+      have add : r-8+8 = r := by omega
+      rw [add] at finish
+      obtain ⟨ts, exit⟩ := finish
+      refine ⟨t ++ t' ++ ts, fun s h => ?_⟩
+      obtain ⟨u, hu, ctrl, rows⟩ := first s h
+      obtain ⟨x, hx, tested, row⟩ := body u ctrl
+      obtain ⟨w, hw, done, last⟩ := exit x tested
+      exact ⟨w, Walk.trans (hu.trans hx) hw, done, add ▸ rows.step (by omega) row last⟩
+  simpa only [↓reduceIte] using loop p.k le_rfl v.eight
 
 end rind.aarch64.bn.sqr
+
+/-- info: 'rind.aarch64.bn.sqr.reduction' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.aarch64.bn.sqr.reduction

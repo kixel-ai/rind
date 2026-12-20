@@ -304,9 +304,71 @@ theorem sha2_lanes_spec (hg : Glue) (hb : Sha256Blocks) (h512 : RunsSha512) (h3 
     simp only [bv] at this
     rw [this, hTh _ _ (by simp; omega)]
 
+/-! ## SHAKE256 -/
+
+/-- A declined kernel leaves the outputs available to the four-state fallback. -/
+private theorem try_batch_spec (h : RunsSha3) {OUT P : Usize}
+    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT))
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
+    (ha : PartsAgree inputs) :
+    mid.sha3.try_batch inputs outputs ⦃ r => (r.1 = false → r.2 = outputs) ∧
+      (r.1 = true → r.2.length = outputs.length ∧
+        ∀ i < inputs.length, bv (r.2.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val) ⦄ := by
+  unfold mid.sha3.try_batch
+  simp only []
+  split
+  · rename_i hOUT
+    split
+    · step as ⟨a, ha0⟩
+      have ha' : a = inputs.val[0]! := by rw [ha0, getElem!_pos inputs.val 0 (by scalar_tac)]
+      step with shake_rate as ⟨rate, hr⟩
+      subst rate
+      step with fits_batch_spec a _ 0#usize 136#usize rfl (by simp) (by decide) as ⟨b, hb⟩
+      split
+      · rename_i he
+        obtain ⟨htot, hw⟩ := hb he
+        simp only [ha', List.drop_zero] at htot hw
+        have hp : ∀ q < P.val, ∀ j < inputs.length, (part inputs j q).val.length =
+            (part inputs 0 q).val.length ∧ (part inputs 0 q).val.length % 8 = 0 := by
+          intro q hq j hj
+          refine ⟨ha j hj q hq, ?_⟩
+          have hq' : q < (inputs.val[0]!).val.length := by rw [(inputs.val[0]!).property]; exact hq
+          rw [part, getElem!_pos _ q hq']
+          exact hw _ (List.getElem_mem hq')
+        have ht : (laneMsg inputs 0 P.val).length < 136 := by rw [length_laneMsg]; exact htot
+        split
+        · exact batch_spec keccak8x (keccak8x_kernel h) inputs outputs (by scalar_tac)
+            ⟨hl.1, by simpa using hl.2⟩ hlo hp ht
+        · exact batch_spec keccak4x (keccak4x_kernel h) inputs outputs (by scalar_tac)
+            ⟨hl.1, by scalar_tac⟩ hlo hp ht
+      · simp
+    · simp
+  · simp
+
+/-- The translated dispatch hashes each lane's parts in order. -/
+theorem shake256_xn_spec (h : RunsSha3) {OUT P : Usize}
+    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 136)
+    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
+    (ha : PartsAgree inputs) :
+    mid.sha3.shake256_xn inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
+      bv (r.val[i]!).val = rind.spec.shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
+  unfold mid.sha3.shake256_xn
+  step with shake_rate as ⟨rate, hr⟩
+  subst rate
+  step
+  step
+  step
+  step
+  step with sha3_assert_held_spec h
+  step with try_batch_spec h inputs outputs hl hlo ha as ⟨done, out, hf, ht⟩
+  cases done
+  · rw [hf rfl]
+    exact byFours_spec h inputs outputs hOUT hl hlo ha
+  · simpa using ht rfl
+
 /-- `thash` of two to eight lanes under SHAKE: `shake256_xn` of each lane's
 `PK.seed`, address, and input. -/
-private theorem thash_shake_spec (hg : Glue) (h3 : RunsSha3) {X PK SK : Type}
+private theorem thash_shake_spec (h3 : RunsSha3) {X PK SK : Type}
     (inst : mid.slhdsa.Params X PK SK) (P : Params) (hasher : mid.slhdsa.Hasher X PK SK)
     (n : Usize) (hN : inst.N = ok n) (hn : n.val = P.n) (hn32 : P.n ≤ 32) (hfam : P.family = .shake)
     (hS : inst.SHAKE = ok (P.family == .shake))
@@ -348,7 +410,7 @@ private theorem thash_shake_spec (hg : Glue) (h3 : RunsSha3) {X PK SK : Type}
     · rw [p0, q0]
     · rw [p1, q1]; simp
     · rw [p2, q2]; simp
-  step with shake256_xn_spec hg h3 s18 s19 (by decide) (by omega) (by
+  step with shake256_xn_spec h3 s18 s19 (by decide) (by omega) (by
     rw [s18_post]; simp [Slice.length, s19_post]; omega) ha as ⟨s20, hl20, hs20⟩
   rw [to_slice_mut_back_post]
   intro j hj
@@ -404,7 +466,7 @@ theorem thash_spec (hg : Glue) (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : Run
     simp [bv, List.slice, Array.val_to_slice]
   · cases hfam : P.family with
     | shake =>
-      exact thash_shake_spec hg h3 inst P hasher n hN hn hn32 hfam hS inputs len lanes addrs out h0 h8
+      exact thash_shake_spec h3 inst P hasher n hN hn hn32 hfam hS inputs len lanes addrs out h0 h8
         hlS h1
     | sha2 =>
       unfold mid.slhdsa.Hasher.thash

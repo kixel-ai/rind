@@ -242,18 +242,19 @@ fn compress_block(state: &mut (__m128i, __m128i), msg: [__m128i; 4]) {
     *state = (_mm_add_epi32(abcd, abcd_prev), e0);
 }
 
-/// SHA-1 without the SHA extensions, structured as aws-lc's
-/// `sha1_block_data_order_avx2`: AVX2 computes the message schedule of two
-/// blocks at once, one per 128-bit lane, while scalar code runs the rounds of
-/// the pair before.
 pub(in crate::low) fn sha1_compress_blocks_avx2(
     state: &mut [u32; 5],
     blocks: &[u8],
     _token: super::cpu::HaveAvx2,
 ) {
     assert!(blocks.len().is_multiple_of(64));
-    // SAFETY: `_token` proves the `avx2` and `bmi2` cpu features
-    unsafe { sha1_avx2(state, blocks) }
+    if blocks.is_empty() {
+        return;
+    }
+    // SAFETY: the length check proves whole readable blocks and the token proves AVX2.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" sha1_block_data_order_avx2(state, blocks.as_ptr(), blocks.len() / 64))
+    }
 }
 
 /// SHA-1 without the SHA extensions or AVX2 on Intel, with aws-lc's
@@ -311,57 +312,24 @@ pub(in crate::low) fn sha1_compress_blocks_nohw(state: &mut [u32; 5], blocks: &[
     }
 }
 
-/// The round constants, each four times for the vector additions, then the
-/// byte-swap mask, as the routines load them.
 #[repr(C, align(64))]
 struct Table([u32; 40]);
-
 static K_XX_XX: Table = Table(include!("aws_lc/sha1-x86_64.K_XX_XX.rs"));
 
-// The routines take the System V ABI on every OS, since their text is
-// aws-lc's ELF and Mach-O flavors, which read their arguments from its
-// registers.
-
-#[unsafe(naked)]
-unsafe extern "sysv64" fn sha1_block_data_order_avx(
-    state: *mut [u32; 5],
-    data: *const u8,
-    blocks: usize,
-) {
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha1_block_data_order_avx.linux.s"),
-        K_XX_XX = sym K_XX_XX,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha1_block_data_order_avx.apple.s"),
-        K_XX_XX = sym K_XX_XX,
-        options(att_syntax),
-    );
+macro_rules! routine {
+    ($name:ident, $file:literal) => {
+        #[unsafe(naked)]
+        unsafe extern "sysv64" fn $name(state: *mut [u32; 5], data: *const u8, blocks: usize) {
+            #[cfg(not(target_vendor = "apple"))]
+            core::arch::naked_asm!(include_str!(concat!("aws_lc/", $file, ".linux.s")), K_XX_XX = sym K_XX_XX, options(att_syntax));
+            #[cfg(target_vendor = "apple")]
+            core::arch::naked_asm!(include_str!(concat!("aws_lc/", $file, ".apple.s")), K_XX_XX = sym K_XX_XX, options(att_syntax));
+        }
+    };
 }
-
-#[unsafe(naked)]
-unsafe extern "sysv64" fn sha1_block_data_order_ssse3(
-    state: *mut [u32; 5],
-    data: *const u8,
-    blocks: usize,
-) {
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha1_block_data_order_ssse3.linux.s"),
-        K_XX_XX = sym K_XX_XX,
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha1_block_data_order_ssse3.apple.s"),
-        K_XX_XX = sym K_XX_XX,
-        options(att_syntax),
-    );
-}
-
+routine!(sha1_block_data_order_avx2, "sha1_block_data_order_avx2");
+routine!(sha1_block_data_order_avx, "sha1_block_data_order_avx");
+routine!(sha1_block_data_order_ssse3, "sha1_block_data_order_ssse3");
 #[unsafe(naked)]
 unsafe extern "sysv64" fn sha1_block_data_order_nohw(
     state: *mut [u32; 5],
@@ -371,221 +339,13 @@ unsafe extern "sysv64" fn sha1_block_data_order_nohw(
     #[cfg(not(target_vendor = "apple"))]
     core::arch::naked_asm!(
         include_str!("aws_lc/sha1_block_data_order_nohw.linux.s"),
-        options(att_syntax),
+        options(att_syntax)
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
         include_str!("aws_lc/sha1_block_data_order_nohw.apple.s"),
-        options(att_syntax),
+        options(att_syntax)
     );
-}
-
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "i < pairs.len(), a slice's length, and the groups g are below 20"
-)]
-#[target_feature(enable = "avx,avx2,bmi2")]
-fn sha1_avx2(state: &mut [u32; 5], blocks: &[u8]) {
-    let (blocks, _) = blocks.as_chunks::<64>();
-    let (pairs, last) = blocks.as_chunks::<2>();
-
-    // The blocks whose schedule fills `wk` for pair `i`. An odd last block
-    // fills both lanes, and only its first runs.
-    let input = |i: usize| match pairs.get(i) {
-        Some([first, second]) => Some((first, second)),
-        None if i == pairs.len() => last.first().map(|last| (last, last)),
-        None => None,
-    };
-
-    let Some((first, second)) = input(0) else {
-        return;
-    };
-    let (mut wk, mut wk_next) = (&mut [[0u32; 8]; 20], &mut [[0u32; 8]; 20]);
-    let mut expander = Expander::new(wk, first, second);
-    // Unrolled, so each step's group is a constant and `w` stays in registers.
-    macro_rules! steps {
-        ($($g:literal)*) => {
-            $(expander.step($g);)*
-        };
-    }
-    steps!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19);
-
-    // Each pair's rounds compute the next pair's schedule, a group every
-    // eight rounds, so the vector work overlaps the serial scalar rounds.
-    for i in 0..pairs.len() {
-        let mut next = input(i + 1).map(|(first, second)| Expander::new(wk_next, first, second));
-        rounds::<0>(state, wk, |g| {
-            if let Some(next) = &mut next
-                && g % 2 == 1
-            {
-                next.step(g / 2);
-            }
-        });
-        rounds::<4>(state, wk, |g| {
-            if let Some(next) = &mut next
-                && g % 2 == 1
-            {
-                next.step(10 + g / 2);
-            }
-        });
-        core::mem::swap(&mut wk, &mut wk_next);
-    }
-    if !last.is_empty() {
-        rounds::<0>(state, wk, |_| {});
-    }
-}
-
-/// W[t] + K[t] for rounds `4g..4g + 4` of two blocks: the first block's in
-/// words `0..4` of group `g`, the second's in `4..8`.
-type Schedule = [[u32; 8]; 20];
-
-/// Computes a pair's [`Schedule`] one group of four rounds at a time.
-struct Expander<'a> {
-    wk: &'a mut Schedule,
-    first: &'a [u8; 64],
-    second: &'a [u8; 64],
-    /// W[4g..4g + 4] for each group `g` computed so far.
-    w: [__m256i; 20],
-}
-
-impl<'a> Expander<'a> {
-    #[inline]
-    #[target_feature(enable = "avx,avx2")]
-    fn new(wk: &'a mut Schedule, first: &'a [u8; 64], second: &'a [u8; 64]) -> Self {
-        Self {
-            wk,
-            first,
-            second,
-            w: [_mm256_setzero_si256(); 20],
-        }
-    }
-
-    /// Computes group `g`, after groups `0..g`. Every AVX2 op used here works
-    /// within its 128-bit lane, so the two blocks never mix.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        clippy::indexing_slicing,
-        reason = "callers pass constant groups g < 20, so g indexes w and wk, 16 * g < 64 where g < 4, \
-                  g - 8 >= 0 where g >= 8, and g / 5 < 4 = K.len()"
-    )]
-    #[inline]
-    #[target_feature(enable = "avx,avx2")]
-    fn step(&mut self, g: usize) {
-        let w = &mut self.w;
-        if g < 4 {
-            // W[0..16] are the message's big-endian words.
-            let byte_reverse = _mm256_set_epi64x(
-                0x0c0d0e0f_08090a0b,
-                0x04050607_00010203,
-                0x0c0d0e0f_08090a0b,
-                0x04050607_00010203,
-            );
-            // SAFETY: both blocks are 64 bytes, so bytes `16g..16g + 16` are readable
-            let (lo, hi) = unsafe {
-                (
-                    _mm_loadu_si128(self.first[16 * g..].as_ptr().cast()),
-                    _mm_loadu_si128(self.second[16 * g..].as_ptr().cast()),
-                )
-            };
-            let words = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(lo), hi);
-            w[g] = _mm256_shuffle_epi8(words, byte_reverse);
-        } else if g < 8 {
-            // W[t] = ROTL1(W[t-3] ^ W[t-8] ^ W[t-14] ^ W[t-16]) (FIPS 180-4,
-            // 6.1.2). W[t+3] needs W[t] from this same group, so its W[t-3]
-            // term starts as zero and is folded in after:
-            // ROTL1(x ^ W[t]) = ROTL1(x) ^ ROTL2(x_0), where x_0 is lane 0's
-            // value before rotating.
-            let x = _mm256_xor_si256(
-                _mm256_xor_si256(_mm256_srli_si256::<4>(w[g - 1]), w[g - 2]),
-                _mm256_xor_si256(_mm256_alignr_epi8::<8>(w[g - 3], w[g - 4]), w[g - 4]),
-            );
-            let fix = _mm256_slli_si256::<12>(x);
-            w[g] = _mm256_xor_si256(rotl::<1, 31>(x), rotl::<2, 30>(fix));
-        } else {
-            // From t = 32 the recurrence, applied to each of its own terms,
-            // cancels to W[t] = ROTL2(W[t-6] ^ W[t-16] ^ W[t-28] ^ W[t-32]),
-            // since W[t-11], W[t-17], W[t-19], W[t-22], W[t-24] and W[t-30]
-            // each appear twice. Its nearest term is six back, so the four
-            // lanes are independent. This is the schedule of Intel's
-            // "Improving the Performance of the Secure Hash Algorithm (SHA-1)"
-            // (Locktyukhin, 2010), which aws-lc also uses.
-            let x = _mm256_xor_si256(
-                _mm256_xor_si256(_mm256_alignr_epi8::<8>(w[g - 1], w[g - 2]), w[g - 4]),
-                _mm256_xor_si256(w[g - 7], w[g - 8]),
-            );
-            w[g] = rotl::<2, 30>(x);
-        }
-        let k = _mm256_set1_epi32(K[g / 5] as i32);
-        // SAFETY: `wk[g]` is 8 32-bit words, so 32 bytes are writable
-        unsafe { _mm256_storeu_si256(self.wk[g].as_mut_ptr().cast(), _mm256_add_epi32(w[g], k)) };
-    }
-}
-
-/// Rotates each 32-bit word left by `L`, where `R` is `32 - L`.
-#[inline]
-#[target_feature(enable = "avx,avx2")]
-fn rotl<const L: i32, const R: i32>(x: __m256i) -> __m256i {
-    _mm256_or_si256(_mm256_slli_epi32::<L>(x), _mm256_srli_epi32::<R>(x))
-}
-
-const K: [u32; 4] = [0x5a827999, 0x6ed9eba1, 0x8f1bbcdc, 0xca62c1d6];
-
-/// The 80 rounds of FIPS 180-4, 6.1.2, for the block in words
-/// `LANE..LANE + 4` of each group of `wk`, calling `then(g)` after group `g`.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "each round t < 80 is a literal and LANE is 0 or 4, so t / 4 < 20 and LANE + t % 4 < 8"
-)]
-#[inline]
-fn rounds<const LANE: usize>(state: &mut [u32; 5], wk: &Schedule, mut then: impl FnMut(usize)) {
-    let [mut a, mut b, mut c, mut d, mut e] = *state;
-
-    // Round `$t`, with `$f` as f(b, c, d).
-    macro_rules! round {
-        ($f:ident, $t:literal) => {
-            e = e
-                .wrapping_add(a.rotate_left(5))
-                .wrapping_add($f(b, c, d))
-                .wrapping_add(wk[$t / 4][LANE + $t % 4]);
-            (a, b, c, d, e) = (e, a, b.rotate_left(30), c, d);
-            if $t % 4 == 3 {
-                then($t / 4);
-            }
-        };
-    }
-    macro_rules! rounds {
-        ($f:ident: $($t:literal)*) => {
-            $(round!($f, $t);)*
-        };
-    }
-
-    rounds!(ch: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19);
-    rounds!(parity: 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39);
-    rounds!(maj: 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59);
-    rounds!(parity: 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79);
-
-    state[0] = state[0].wrapping_add(a);
-    state[1] = state[1].wrapping_add(b);
-    state[2] = state[2].wrapping_add(c);
-    state[3] = state[3].wrapping_add(d);
-    state[4] = state[4].wrapping_add(e);
-}
-
-#[inline(always)]
-fn ch(b: u32, c: u32, d: u32) -> u32 {
-    d ^ (b & (c ^ d))
-}
-
-#[inline(always)]
-fn parity(b: u32, c: u32, d: u32) -> u32 {
-    b ^ c ^ d
-}
-
-/// b where b and c agree, else d.
-#[inline(always)]
-fn maj(b: u32, c: u32, d: u32) -> u32 {
-    ((b ^ c) & (c ^ d)) ^ c
 }
 
 #[cfg(test)]

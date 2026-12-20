@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! SHA-1's block function, FIPS 180-4 section 6.1.2, which the portable
-//! backend runs and the x86_64 and armv7 tests check their assembly against.
+//! backend runs and the assembly backends' tests check against.
 //!
 //! `proofs/Rind/Portable/Sha1Compress.lean` proves it computes FIPS 180-4's
 //! compression of each block in turn. So that Aeneas can translate it, it

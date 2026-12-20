@@ -206,7 +206,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/ChaCha20`: `TypesExternal`
 - `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
-- `Aarch64/SlhDsa`: `AssemblyExternal`
+- `Aarch64/Rsa`: `FunsExternal`
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx512`: `DriverModel`
 - `Argon2Neon`: `DriverModel`, `FunsExternal`
@@ -215,7 +215,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
-- `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
@@ -1079,9 +1078,15 @@ and proofs under `verified-garbage/VerifiedGarbage/` from the commit
 correction](#x86_64-flag-definedness) and updates its taint proof on every
 import and check. All other modules match that commit byte for byte.
 For each architecture and symbol in that importer's roots, it also generates a pin under
-`Rind/VgAudit/`. Lean looks up the emitted name in the architecture's
-registration list and takes that artifact's `VerifiedScrubbed` proof, with
-its instances supplied. The internal RSA variants and SHA-512 compression
+`Rind/VgAudit/`. For AArch64 RSA, [VgOwned.Rsa.AArch64](verified-garbage/VgOwned/Rsa/AArch64.lean)
+registers only `vg_rsa_public_precompute`. It applies the cleanup proof to
+the verified Montgomery implementation and proves locally that the postcondition
+reads only output words from the final memory. The program printer still
+imports the shared RSA implementation module. The audit drops the proofs
+of the other key operations and of AArch64 FFDH. Lean checks the registered name directly.
+For other registrations Lean looks up the emitted name in the architecture's
+list and takes that artifact's `VerifiedScrubbed` proof, with its instances
+supplied. The internal RSA variants and SHA-512 compression
 have their own proofs. Each `rind.vg.Source` includes a kernel-checked
 equality between its code and the lookup by symbol in the list that
 `vg-print` consumes. This checks even distinctions the printer loses,
@@ -1188,7 +1193,8 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The only unmarked rows are the decryptors' AESD and AESIMC instructions.
+The only unmarked rows are AESD and AESIMC. The single-block decryptors
+use both and the inverse schedules use AESIMC.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1367,12 +1373,14 @@ kernel checking the tables rind passes against s2n-bignum's, x86_64's
 rejection table through the `const fn` that builds it; `Rind/S2nMlDsa.lean`
 transliterates their postconditions and bridges the NTTs' to FIPS 204's
 Algorithms 41 and 42, which `Rind/MlDsaNtt.lean` puts in closed form.
-Each operation's proof is written once, in the `Rind/X86_64/MlDsa*.lean`
-files below, over the names both targets' `MlDsaRoutines.lean` give their
-routines' specs and their NTT-domain order (`layout`, `nttPoly`), and
-`admin/prove` writes aarch64's copy of each, dropping x86_64's hypothesis
-`HasAvx2`, that the CPU has AVX2, so that each wrapper runs s2n-bignum's
-routine.
+The shared proofs in `Rind/X86_64/MlDsa*.lean` read NTT-domain coefficients
+through `MlDsaRoutines.layout` and `nttPoly`. On x86_64, `RunsSha3` already
+says the AVX2 probe returns. With a token, the wrappers use the AVX2
+permutation. Without one, they use natural order. Both paths meet the same
+bounds and rejection sampling contracts, including the generic loops that
+finish short assembly batches. `admin/prove` copies the API proofs to
+aarch64 and Portable, which call their routines directly. Portable uses
+its own `--cfg rind_portable` translation and `Rind/Portable/Keccak.lean`.
 
 `Rind/X86_64/MlDsaPortable.lean` proves, on no axiom, the Rust port of
 mldsa-native's portable C in `low::generic::mldsa_poly`, which x86_64 runs
@@ -1391,7 +1399,9 @@ implements the corresponding fold of FIPS 204 Algorithm 41 or 42, with a
 bound that grows only on coefficients already written. From inputs of
 magnitude below `q`, the forward output stays below `9q`. The inverse's final
 multiply includes both `256⁻¹` and the Montgomery factor `2^32`, and its output
-stays below `q`. The x86_64 API proofs still take `HasAvx2`.
+stays below `q`. Portable shares both arithmetic proofs and
+`MlDsaNatural.lean`, which relates signed coefficients to the rounding,
+hint and pointwise product specifications.
 
 `Rind/X86_64/MlDsaCt.lean` and `Rind/Aarch64/MlDsaCt.lean` prove
 `VG.ConstantTime` for the three multiply-accumulates on each target and
@@ -1422,8 +1432,9 @@ SHAKE's unbounded output, and whatever the bounds for a signature of the
 wrong length or one that fails the checks needing no sampling (`SigShapeOk`:
 hints that decode and `‖z‖∞ < γ₁ - β`), which rind refuses before sampling.
 Each takes as hypotheses that the CPU runs the
-SHA-3 routines (`RunsSha3`) and that `Mcdt::enter`, which sets the
-MXCSR mitigation on x86_64 and does nothing on aarch64, returns. They take a
+SHA-3 routines (`RunsSha3`) and that `Mcdt::enter` returns. The guard
+sets the MXCSR mitigation where needed on x86 and x86_64, including
+portable builds, and does nothing on other architectures. They take a
 key whose ready cache holds the expansion of its encoded bytes (`Owned`), which
 `MlDsaApi.new_spec` and the key pair constructors give the key they make:
 from `Rind/ReuseCache.lean`'s hand model of `ReuseCache`, `MlDsaVerify.lean`
@@ -1547,7 +1558,7 @@ where every attempt rejects within one (`SignReturns`), for a key pair whose `Ex
 for, as one from `from_seed` or `generate` does (`keyGen_expandA`), and one
 `from_secret_key` loads (`from_secret_key_*_returns`).
 
-On x86_64 with AVX2 and on aarch64, `MlDsaStream.lean` proves
+On all three targets, `MlDsaStream.lean` proves
 `KeyPair::signer` and `PublicKey::verifier` reject contexts over 255 bytes
 with `WrongLength` (one-shot verification uses `BadSignature`).
 For every list of chunks, including empty chunks, `sign_mu` and `verify_mu`
@@ -1578,7 +1589,7 @@ constants meet its hypotheses, over `unpack_eta_spec`, `BitUnpack(·, η, η)`
 (Algorithm 19). `IsLoad` is the hand model of the `params!` macro's
 `public_key_from_secret`.
 
-On both targets, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
+On all three targets, `MlDsaPkcs8.lean` proves what `KeyPair::from_pkcs8` returns
 for all three parameter sets. It proves the loader returns whenever the
 required sampling finishes. Malformed DER and a wrong length for the seed
 or standalone expanded key require no sampling. When both fields are present,
@@ -1593,7 +1604,7 @@ applies `SkValid` when the seed is absent, and checks any v2 public key
 against the derived one. All successes establish `Valid`, preserving the
 seed exactly when present.
 
-On both targets, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
+On all three targets, `MlDsaSpki.lean` proves what `PublicKey::from_spki` returns
 for all three parameter sets (`from_spki_44`, `from_spki_65`, `from_spki_87`),
 with no sampling, so it always returns. It refuses malformed DER, another
 algorithm, present parameters, and a key of the wrong length (`Loads`). A key
@@ -1826,14 +1837,18 @@ and any model constant-time theorem, to Sail through an optional final RET,
 with the x30-preservation precondition carried through the boundary.
 [RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
 registered block and every call-free registered function except the three
-single-block AES decryptors, which still need AESD and AESIMC refinements.
+single-block AES decryptors and three inverse schedules. The decryptors
+need AESD and AESIMC refinements. The schedules need AESIMC.
 It takes a checked model x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
 instance derives that theorem from `Post.abi` and execution determinism, and
 also instantiates the preconditioned `Returned` lift. It checks the exact lists of unsupported call-free
 functions and VPAES callers. The VPAES model also pins
-x30-preservation for the zero-count CTR/CBC `EmptyPre` path. Sail layout
-certificates and per-stream `Returned` lifts for the VPAES calling functions
-remain open.
+x30-preservation for the zero-count CTR/CBC `EmptyPre` path.
+Key setup and the schedule core have a common model trace across all
+helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
+original setup fixed. Under a `Layout` and final RET, `vpaesScheduleCoreSail`
+gives both callers their own schedules and return addresses with identical
+fetch and data traces when x0–x3, x8, SP and the table address agree.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1963,14 +1978,15 @@ above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
 The AArch64 inventory has 311 instruction-form rows. Of these, 309 are
-marked `sail`. The two unmarked rows are the single-block decryptors’ AESD
-and AESIMC instructions. The one-block VPAES
+marked `sail`. The single-block decryptors use both unmarked instructions,
+AESD and AESIMC. The inverse schedules also use AESIMC. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
 also have checked model x30-preservation under their model preconditions,
-including the zero-count `EmptyPre` path. Emitted-layout certificates,
-per-stream Sail runs for those callers, and the schedule-core Sail lift are
-still open.
+including the zero-count `EmptyPre` path. The schedule core's conditional
+Sail lift still needs a certificate for the emitted code, whose loops branch
+on zero to exit and jump back unconditionally. Key setup needs linked
+composition, and CTR/CBC still needs per-stream runs and placement.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin
@@ -2135,6 +2151,15 @@ none, do not.
   stack pointer, disjoint from the output and the inputs. `x + 32` and
   `m + 32` must not wrap, since the code reads the carry of adding 32 to
   those pointers. The `BnMont4x*` modules fold four words of `y` per row.
+- [Rind/Aarch64/BnSqr8xMont.lean](Rind/Aarch64/BnSqr8xMont.lean) proves
+  `bn_sqr8x_mont_correct` when the input pointers coincide and `k < 2^58`
+  is a positive multiple of eight. The triangle of cross-products, doubled
+  and added to the diagonal squares, gives the full input square before
+  reduction. With a valid inverse and `a² ≤ 2^(64k)·m`, both exits write
+  the Montgomery square. The aligned `16k + 128` byte frame must be
+  separate from all buffers and the output separate from the modulus.
+  The output can overlap the input. The branch and address trace needs
+  only the public arguments, alignment, width and memory permissions.
 
 - `Rind/X86_64/MontNohwProof.lean` proves `bn_mul_mont_nohw_correct`
   for aws-lc's scalar Montgomery multiplication. It shares the 4x
@@ -3202,7 +3227,7 @@ linking them, with the curve OIDs `Rind/Der/Oid.lean` evaluates, and
 `rsa::private_components` and `pkcs8_private_components`, which read an RSA
 private key's integers from PKCS#1 and PKCS#8 for `SigningKey::from_pkcs1_der`
 and `from_pkcs8_der`, both of which x86_64's translation reaches, its
-`FunsExternal.lean` linking them. The two ML-DSA targets also link
+`FunsExternal.lean` linking them. All three ML-DSA targets also link
 `ml_dsa::decode_pkcs8` and `decode_spki` for RFC 9881 private and public keys.
 `Rind/Der/Keys.lean` states each as a pure reader over the input
 (`decodeSec1`, `decodeSec1Pkcs8`, `pkcs1Components`, `spkiComponents`,
@@ -4143,22 +4168,23 @@ Each theorem takes as hypotheses that each hash's dispatch runs the routines
 proven above (`Sha256Blocks`, `RunsSha512`, `RunsSha3`) and that the entry
 guard returns. Aeneas cannot translate a parameter set's `Params` impl, so
 each takes the set's constants (`Consts`) and that each key's `ByteArray`
-impl is its byte array's (`IsBytes`). The multilane glue passes kernels as
-function pointers and lanes as arrays of borrows, which Aeneas cannot
-translate. The translation calls the models of `mid::sha3::shake256_xn`
-and each target's `sha256_finish_x8` directly, so the two model equalities
-in `SlhDsaGlueSpec.lean`'s `Glue` hold by definition. The models apply
-even to unequal lanes. The SHAKE256 specification still requires
-`PartsAgree`, which the callers prove and Rust checks only in debug builds.
-`admin/prove` checks
-the dispatch, padding and lane grouping quoted in each target's
-`SlhDsaGlue.lean` against Rust. Those files, with
-`SlhDsaShake.lean`'s model of `shake256_xn` over each target's kernels,
-prove that each lane is its input's SHAKE256 or SHA-256, from the four- and
-eight-way kernels' theorems above, and `SlhDsaLanes.lean` that the multilane
-`Hasher::thash` is `F`, `H`, and `T_l` of each lane. `SlhDsaShake.lean`
-models only `batch`'s copying path, since its in-place path writes the same
-digests to the same outputs. The random draws are
+impl is its byte array's (`IsBytes`). Aeneas translates
+`mid::sha3::shake256_xn`, including the batch eligibility test, lane
+selection and four-state fallback.
+`SlhDsaShake.lean` proves absorption, padding, permutation and output stores
+over that fallback. Its remaining model covers the two kernel adapters
+and their shared `batch`, which takes a function pointer. The in-place path
+writes the same digests to the same outputs as the modelled copying path.
+Aeneas translates the four- and eight-lane entry points and the check
+for eight-lane support into each target's `SlhDsa/Kernels.lean`.
+`SlhDsaGlue.lean` proves that dispatch selects the verified kernels
+on x86_64 and declines both widths on AArch64 and portable.
+`admin/prove` checks the batch, x86_64 pointer operations and remaining
+eight-way SHA-256 glue against their Rust quotes. The SHA-256 model equality in
+`SlhDsaGlueSpec.lean`'s `Glue` holds by definition. `SlhDsaLanes.lean`
+proves that the SHAKE dispatch hashes each lane under `PartsAgree`, which
+its caller establishes, and that `Hasher::thash` is `F`, `H`, and `T_l`
+of each lane. The random draws are
 hypotheses, outside the functional spec. A message is within the SHA-2
 proofs' `maxInput`, less the bytes `H_msg`, HMAC, and the API's prefix add.
 
@@ -4757,16 +4783,18 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
 
 - `dec_key_new_mode_spec` proves that a key of the algorithm's length
   holds the forward round keys on SSE2. On the AES instructions it holds
-  `KeyExpansionEIC`'s round keys in reverse, computed by `invert_round_keys`.
+  `KeyExpansionEIC`'s round keys in reverse.
   On AArch64 without crypto, VPAES uses its own encoding of the reversed
   decryption schedule, as `Rind/Aarch64/VpaesSetKey.lean` proves.
 - `aes_decrypt` proves that each backend computes `EqInvCipher`.
 
 On AArch64 with the crypto extension, `Rind/Aarch64/AesBlock.lean`
 proves the six single-block programs store the round fold used by
-`AesKey.lean` and that their address and branch traces depend only on
-the pointers. The Aeneas bindings quote the assembly macro and trust
-the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
+`AesKey.lean` and the three in-place inverse schedule programs write
+`eqInvRoundKeys` in reverse. It also proves that AES-128 expansion writes
+all eleven keys of Vale's `keyToRoundKeys`. Each program's branch and address
+traces depend only on the pointers. The Aeneas bindings quote the macros,
+the expansion kernel and its `MaybeUninit` wrapper and trust the argument layout. `admin/prove lean RindIsa.Rust` checks the programs
 against the release ELF objects and `admin/prove bytes` compares the Apple
 build. The proofs use the unaudited RindIsa model. ArmPilot refinement
 of the whole programs, including AESD and AESIMC, remains open.
@@ -5350,8 +5378,10 @@ within the counter limit, assuming `RunsSeal` or `RunsOpen` for that length.
 declines VG and the SSE4.1 check passes, `one_pass` proves `OnePass` from
 `seal_sse_correct`, `open_sse_correct`, `seal_avx2_correct` and
 `open_avx2_correct`. The theorem `one_pass_abi` applies the shared
-`sysv_x86_64_call` rule to the selected program. Its `ManualLinked.aead` constructor
-binds the in-place pointers, static, stack space, returned slice and tag.
+`sysv_x86_64_call` rule to the selected program. The four generated
+`AssemblyLinked` calls use `OnePassBinding.lean`. The generator checks Rust's
+dispatch and argument block. Lean checks the in-place pointers, key, zero
+counter, nonce, AAD, returned slice and little-endian tag against the execution layout.
 The AAD must fit a Rust object and the message must fit the counter.
 When the IFMA check selects VG for the message length,
 `Rind/X86_64/VgChaCha20Poly1305.lean` derives the IFMA results from
@@ -5551,8 +5581,9 @@ pointer, and a key keeps its encoding in a `WaitOnce`, which
 loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
 products for `MontArgs`'s inputs from the axiom restating
-`BN_MUL_MONT_SUBROUTINE_CORRECT`. `admin/prove` writes x86_64's verification
-and key loading files for aarch64 without their x86_64 sections, keeping those
+`BN_MUL_MONT_SUBROUTINE_CORRECT`. `admin/prove` writes the shared verification,
+key loading, private operation and signing proofs for aarch64 from the
+x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with
 pyca/verified-garbage's `vg_rsa_public_precompute`, through the generated
 bridge `Rind/Aarch64/VgRsa.lean` uses, and `-n⁻¹ mod 2⁶⁴` with s2n-bignum's
@@ -5569,12 +5600,35 @@ in `Axioms.lean`. The encoders use a 32-byte system draw in these witnesses.
 
 On aarch64, `RsaPrivKey.lean` proves which components `RsaPrivateKey::new`
 accepts and the CRT relations and Montgomery constants of the returned key.
-`RsaPrivate.lean` supplies the arithmetic and key invariant independently of
-private exponentiation. Neither primality nor equal prime widths are required.
+The constructor requires neither primality nor equal prime widths.
 The constructor also uses generated s2n-bignum contracts for `word_recip`,
 `bignum_optsub`, `bignum_montifier`, `bignum_montredc`, `bignum_mul` and
 `bignum_bitsize`.
-The DER loaders, signing and OAEP API remain open on aarch64.
+
+`RsaLoad.lean` proves the aarch64 `SigningKey` loaders over the shared
+`Rind.Der.Keys` decoders and the constructor above. Given `Runs` and the
+entry guard, PKCS#1 and PKCS#8 load exactly when decoding succeeds and
+the integers meet `CanLoad`. Raw components also require that neither
+public integer starts with a zero byte. `PrivKeyIs` ties every stored
+integer to its input. `RsaPrivKey.lean` proves that `public_key` returns
+that key's public part and `modulus_len_bytes` gives RFC 8017's octet
+length for a key satisfying the public invariant.
+
+On aarch64, `RsaExp.lean` proves the translated `PosInt::mont_exp` over
+`MontProducts` and all four s2n-bignum table gathers. `RsaWindow.lean`
+shares the bit extraction, table and power lemmas with x86_64. The proof
+covers an empty exponent and the initial partial window. Each subsequent
+five-bit window runs two pairs of squarings, squares once more and
+multiplies by the selected power. The quote-checked model of `zeroise`
+returns a zeroed table. The result does not depend on its contents.
+
+`RsaPrivate.lean` proves checked CRT exponentiation for keys satisfying
+`PrivKeyInv` with 16- or 32-word factors, covering balanced RSA-2048 and
+RSA-4096. It proves the `WrongLength` and `Fault` cases as well as success.
+`RsaSign.lean` composes it with PKCS#1 v1.5 and PSS for SHA-256, SHA-384
+and SHA-512 under the entry, hash, input and output bounds, and for PSS
+the salt draw contract. The SHA-256 witnesses use a 2048-bit key.
+The signature API's key-pair dispatch and OAEP API remain open on aarch64.
 
 RSA's private operation on x86_64, in `Rind/X86_64/RsaPrivate.lean`:
 `private_op_spec` proves that `RsaPrivateKey::private_op` refuses with
@@ -5838,9 +5892,8 @@ The following proofs also cover the outer key encodings and dispatch.
   The key schedule takes its existing hash bound of 2^56 bytes on
   `info`. Recipient opening takes the selected cipher's contract.
 
-The aarch64 RSA signing and OAEP API corollaries and signing-key dispatcher
-await the aarch64 RSA private key proofs and the dispatcher's other
-constituent loaders.
+The aarch64 signature and OAEP API panic-freedom corollaries still need
+the corresponding dispatch proofs.
 
 Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
 reader, PKCS#1, RSA, ECDSA's DER signatures, and `high`'s selected key

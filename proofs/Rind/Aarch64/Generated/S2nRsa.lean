@@ -121,4 +121,20 @@ axiom bignum_bitsize_spec_generated (x : Slice U64) :
     low.aarch64.bignum_bitsize.bignum_bitsize x ⦃ r =>
       r.val = ((Nat.size (rind.spec.wordsNat x.val)) % (2 ^ 64)) ⦄
 
+/-- `BIGNUM_DIGITSIZE_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_digitsize.ml#L36.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_digitsize_spec_generated (z : Slice U64) :
+    low.aarch64.bignum_digitsize.bignum_digitsize z ⦃ r =>
+      r.val = ((((Nat.size (rind.spec.wordsNat z.val)) + 63) / 64) % (2 ^ 64)) ⦄
+
+/-- `BIGNUM_ADD_CORRECT`,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_add.ml#L82.
+Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
+axiom bignum_add_spec_generated (z x y : Slice U64) :
+    low.aarch64.bignum_add.bignum_add z x y ⦃ r =>
+      r.2.length = z.length ∧
+      ((rind.spec.wordsNat r.2.val) = (((rind.spec.wordsNat x.val) + (rind.spec.wordsNat y.val)) % (2 ^ (64 * z.length)))) ∧
+      ((((2 ^ (64 * z.length)) * r.1.val) + (rind.spec.wordsNat r.2.val)) = (((rind.spec.wordsNat x.val) % 2 ^ (64 * z.length)) + ((rind.spec.wordsNat y.val) % 2 ^ (64 * z.length)))) ⦄
+
 end rind.aarch64

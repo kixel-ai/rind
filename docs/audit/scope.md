@@ -274,8 +274,8 @@ restated as a work list:
    For aarch64 VPAES and NEON GHASH, compare
    the arguments in `NeonModel` with the assembly entry states in
    `VpaesBinding`, including the units of each length.
-   Check `ManualLinked.aead` and `chacha20poly1305asm.Entry.invocation` in
-   `Rind/X86_64/Abi.lean` against the SysV wrapper. Check its entry,
+   Compare the four generated `AssemblyLinked` calls and
+   `Rind/X86_64/OnePassBinding.lean` with the SysV wrapper. Check its entry,
    frame and output, including the aliasing pointers, zero counter,
    static, available stack and tag in rdx:rax. Check `avx2_update_spec` and
    `avx512_update_spec`, which restate rind's proofs of its copies of

@@ -45,6 +45,32 @@ class AffineBindingTests(unittest.TestCase):
                     affine(changed)
 
 
+class OnePassTests(unittest.TestCase):
+    def test_sysv_dispatch_and_tag(self):
+        check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["one_pass"]
+        source = (ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()
+        check(source)
+        for old, new in [
+            ("match (seal, avx2)", "match (!seal, avx2)"),
+            ("(true, Some(_))", "(true, None)"),
+            ("seal_avx2(ptr,", "open_avx2(ptr,"),
+            ('open_sse,\n    "open_sse"', 'open_sse,\n    "open_avx2"'),
+            ("ptr, ptr, inout.len()", "ptr, aad.as_ptr(), inout.len()"),
+            ("aad.len(), &data", "inout.len(), &data"),
+            ("counter: 0,", "counter: 1,"),
+            ("counter: u32,", "counter: u64,"),
+            ("key: *key,", "key: [0; 32],"),
+            ("nonce: *nonce,", "nonce: [0; 12],"),
+            ("align(16)", "align(8)"),
+            ("data: *const Data,", "data: *mut Data,"),
+            ("tag.to_le_bytes()", "tag.to_be_bytes()"),
+        ]:
+            with self.subTest(change=old):
+                self.assertIn(old, source)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                    check(source.replace(old, new, 1))
+
+
 class InlineBindingTests(unittest.TestCase):
     def test_mix_add_abi(self):
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
@@ -214,6 +240,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 bindings["emit"](
                     out, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks,
                     bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
+                    bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
                 )
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(

@@ -23,12 +23,6 @@ theorem Effect.block {P Q : S → Prop} {R : S → S → Prop} {t b : List Leak}
   obtain ⟨u, hx, he, q⟩ := h s hs
   exact ⟨u, Walk.one hx he, q⟩
 
-theorem Effect.flow {P Q : S → Prop} {R : S → S → Prop} (h : Effect l d P Q R) : Flow l d P Q := by
-  obtain ⟨t, run⟩ := h
-  refine ⟨t, fun s hs => ?_⟩
-  obtain ⟨u, hu, q, _⟩ := run s hs
-  exact ⟨u, hu, q⟩
-
 def limbsAt (s : S) (a : Addr) (i n : Nat) := val (high (words s.vg.mem a) i) n
 
 theorem limbsAt_add (s : S) (a : Addr) (i m n : Nat) :
@@ -43,6 +37,27 @@ theorem limbsAt_oct (s : S) (a : Addr) (i : Nat) :
       (words s.vg.mem a (i+5)) (words s.vg.mem a (i+6)) (words s.vg.mem a (i+7)) := by
   rw [limbsAt, val_add _ 4 4, val_four, val_four]
   rfl
+
+private theorem Writes.snoc {m n : Mem} (v : Width p) (h : Writes p i j m n) (ij : i ≤ j)
+    (hj : j < 2*p.k) (x : W) : Writes p i (j+1) m (n.write (ptr (low p) j) 8 x) :=
+  h.trans (Writes.put v hj x) ij (by omega)
+
+/-- The four successive register-pair stores keep every other scratch slot intact. -/
+theorem store_oct (v : Width p) (hi : i+8 ≤ 2*p.k) (m : Mem) (a b c d e f g h : W) :
+    let n := (((((((m.write (ptr (low p) i) 8 a).write (ptr (low p) (i+1)) 8 b).write
+      (ptr (low p) (i+2)) 8 c).write (ptr (low p) (i+3)) 8 d).write (ptr (low p) (i+4)) 8 e).write
+      (ptr (low p) (i+5)) 8 f).write (ptr (low p) (i+6)) 8 g).write (ptr (low p) (i+7)) 8 h
+    Writes p i (i+8) m n ∧ val (high (words n (low p)) i) 8 = oct a b c d e f g h := by
+  dsimp only
+  constructor
+  · repeat' refine Writes.snoc v ?_ (by omega) (by omega) _
+    exact Writes.refl ..
+  · have := v.big
+    rw [val_add _ 4 4, val_four, val_four]
+    have same (n : Mem) (j : Nat) (x : W) : words (n.write (ptr (low p) j) 8 x) (low p) j = x :=
+      rind.asm.read_write8 _ _ _
+    simp (disch := omega) only [high, Nat.add_zero, Nat.reduceAdd, same, other_slot]
+    rfl
 
 /-- The load adds the old scratch chunk to the incoming high half. -/
 structure Loaded (p : Args) (a b : Addr) (r c z : Nat) (s u : S) : Prop where

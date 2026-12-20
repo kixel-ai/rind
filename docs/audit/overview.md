@@ -247,8 +247,11 @@ establishes, and what it does not:
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
-  declarations in a fresh kernel and checks their transitive axioms. It and
-  the ArmPilot replay check every `bv_decide` LRAT certificate of `Rind` and
+  declarations in a fresh kernel and checks their transitive axioms. This
+  includes [AArch64 RSA public precomputation](../../proofs/verified-garbage/VgOwned/Rsa/AArch64.lean),
+  whose local registration binds the cleanup proof to the program printed
+  for the assembly check. Both the Lean and ArmPilot replays check every
+  `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
   regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
   but its LRAT checker does not
@@ -362,7 +365,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   and returned bytes. The wrapper theorems apply `aapcs64_call` to
   `seal_correct` and `open_correct` within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time
-  proofs for SSE4.1 and AVX2. Compare `ManualLinked.aead` in `Rind/X86_64/Abi.lean`
+  proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
   with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
   check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for

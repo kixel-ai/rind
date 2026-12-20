@@ -39,10 +39,20 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 
 - Aeneas translates x86_64 VPAES `key_bits`. Both key setup proofs use the generated function for all three AES key sizes. The remaining wrappers stay quote-checked and classified as unaudited.
 
+### Progress in [the sixth slice](https://github.com/kixel-ai/rind/pull/2321)
+
+- Aeneas translates `shake256_xn`, batch eligibility, and the entire four-state fallback on x86_64, AArch64 and portable. Lean proves the dispatch and fallback over the generated Rust translation, removing ten hand-written definitions from `SlhDsaShake`. The two short batch adapters and their shared function-pointer `batch` remain quote-checked, as do the target kernels in `SlhDsaGlue`.
+
+### Progress in [the seventh slice](https://github.com/kixel-ai/rind/pull/2335)
+
+- Aeneas translates both SHAKE256 batch kernel entry points and the eight-lane availability check on all three targets, including the x86_64 AVX2 and AVX-512 wrappers. `SlhDsaGlue` proves the generated dispatch selects the verified kernels or declines the batch. Production Rust is unchanged.
+
 ### Remains
 
+- Translate the two adapters and their shared function-pointer `batch` in `SlhDsaShake`, including in-place and copying paths. `SlhDsaGlue` still models the eight-way SHA-256 finish. Both files remain unaudited. The x86_64 SHAKE pointer comparison, load and store remain quote-checked.
+
 - Incremental GCM still hits Aeneas `InterpJoin` at the conditional GHASH after `xor_saved_block` in `GcmSealer::update`. Translate that branch, the live key borrow, chunk iteration and finalization before retiring `GcmStreamModel`.
-- Thin VPAES key setup and CBC around the raw assembly calls, SLH-DSA SHAKE/glue, NEON and MCU Poly1305. ChaCha sealing and IRAM SHA-256 have separate open PRs. The marker patch and remaining differential coverage are tracked above.
+- Thin VPAES key setup and CBC around the raw assembly calls, NEON and MCU Poly1305. ChaCha sealing and IRAM SHA-256 have separate open PRs. The marker patch and remaining differential coverage are tracked above.
 
 ## Related
 
