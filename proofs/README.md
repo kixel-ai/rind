@@ -1843,9 +1843,17 @@ functions and VPAES callers. The VPAES model also pins
 x30-preservation for the zero-count CTR/CBC `EmptyPre` path.
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
-original setup fixed. Under a `Layout` and final RET, `vpaesScheduleCoreSail`
-gives both callers their own schedules and return addresses with identical
-fetch and data traces when x0–x3, x8, SP and the table address agree.
+original setup fixed. [VpaesPlacement.lean](Rind/Aarch64/VpaesPlacement.lean)
+checks the emitted words and relocations for both key setup callers, the
+schedule core and its six helpers. All three schedule sizes use the same
+CBZ for entry and repetition. Zero exits to the shared final round and
+fall-through reaches an unconditional jump back to the head.
+`Loaded` assumes the image contains the unrelocated words and resolves
+CALL26 and paired ADRP/ADD relocations. The mangle entry must be 16-byte
+aligned. Under those assumptions, `vpaesScheduleCoreSail` and `vpaesSetKeySail`
+construct matching fetch and data traces through RET for public-equivalent
+calls, each with its own schedule and return address. The traces omit
+veneer PCs.
 
 [VgImage.lean](Rind/Aarch64/VgImage.lean) follows VG programs directly,
 including scoped frames, BLR dispatch and fetched alignment NOPs.
@@ -1980,10 +1988,9 @@ AESD and AESIMC. The inverse schedules also use AESIMC. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
 also have checked model x30-preservation under their model preconditions,
-including the zero-count `EmptyPre` path. The schedule core's conditional
-Sail lift still needs a certificate for the emitted code, whose loops branch
-on zero to exit and jump back unconditionally. Key setup needs linked
-composition, and CTR/CBC still needs per-stream runs and placement.
+including the zero-count `EmptyPre` path. Key setup and the schedule core
+have linked Sail runs under the loading assumptions above. CTR/CBC still
+needs per-stream runs and placement.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin

@@ -79,10 +79,8 @@ theorem BlockImage.lifts (h : BlockImage im dec p) : Lifts im (blockCode dec) p 
   apply Lifts.jump fj go
   rw [h.jumpTarget]
   apply shared.seq
-  apply Lifts.branch fb test
-  · rw [h.back]
-    exact (round.seq shared).loop fb test h.back
-  · exact (Placed.nil _).lifts (supported (by decide))
+  have route := Routes.direct fb test h.back
+  exact .branch route ((round.seq shared).loop route) ((Placed.nil _).lifts (supported (by decide)))
 
 theorem BlockPre.feed (pre : BlockPre dec alg ks s) (u : ArmPilot.Inputs) :
     BlockPre dec alg ks (ArmPilot.Routine.feed s u) :=

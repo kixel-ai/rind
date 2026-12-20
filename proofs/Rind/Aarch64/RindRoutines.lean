@@ -4,6 +4,7 @@ public import RindIsa.Proven
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.Sha256ScalarAsm
 public import Rind.Aarch64.VpaesSail
+public import Rind.Aarch64.VpaesPlacement
 public import Rind.Aarch64.VpaesModes
 public import Rind.Aarch64.VpaesSetKey
 import all ArmPilot.Scope
@@ -18,10 +19,9 @@ lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
 `sha256Scalar` and `mlDsaPointwise` show the composition. VPAES key setup and the schedule core have
-fixed-trace runs for every input stream. The schedule core and one-block
-wrappers lift through RET under placement hypotheses. CTR/CBC has model
-x30 preservation, including the zero-count path, but still needs per-stream
-runs. Concrete emitted-layout certificates remain open.
+fixed-trace runs for every input stream. Their emitted functions lift through RET
+under linker assumptions. One-block wrappers still require placement, and
+CTR/CBC has model x30 preservation but still needs per-stream runs.
 -/
 
 @[expose] public section
@@ -202,10 +202,27 @@ theorem vpaesScheduleCoreTotal (pre : VpaesSchedulePre s) : ∃ n, Total schedul
   obtain ⟨v, e, _⟩ := vpaesScheduleCoreInputs h run u
   exact ⟨t, v, e, Nat.le_refl _⟩
 
-/-- Given placement of the core and its helpers, public-equivalent calls
-return to their own links with their own schedules and identical observations. -/
+/-- Two fixed-trace input contracts share one decoder through the outer RET. -/
+private theorem paired {code : Prog isa} {a b : Machine} {s' : State} {t : List Leak}
+    (layout : Layout im code a.pc r) (ok : supportedCode code) (ret : Ret im r)
+    (pc : b.pc = a.pc) (rel : RindRelated s a) (rel' : RindRelated s' b)
+    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols)
+    (P Q : State → Prop)
+    (left : ∀ u, ∃ v, Exec isa code (feed s u) t v ∧ v.vg.gpr .x30 = s.vg.gpr .x30 ∧ P v)
+    (right : ∀ u, ∃ w, Exec isa code (feed s' u) t w ∧ w.vg.gpr .x30 = s'.vg.gpr .x30 ∧ Q w) :
+    ∃ pcs data x y v w, SailExec im a pcs x ∧ SailExec im b pcs y ∧
+      RindRelated v x ∧ RindRelated w y ∧ P v ∧ Q w ∧
+      x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
+  obtain ⟨_, unique, go⟩ := (layout.lifts ok).routine ret
+  obtain ⟨_, _, _, _, path, rv, lr, post, obs, log⟩ := go t P rel sym rfl left
+  obtain ⟨_, _, _, _, path', relW, lr', post', obs', log'⟩ := go t Q rel' sym' pc right
+  obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
+  exact ⟨_, _, _, _, _, _, path, path', rv, relW, post, post', lr, lr', log, log'⟩
+
+/-- Public-equivalent calls to the loaded core return to their own links
+with their own schedules and identical observations. -/
 theorem vpaesScheduleCoreSail {a b : Machine} {s' : State} {k' : Setup}
-    (layout : Layout im scheduleCore a.pc r) (ret : Ret im r) (pc : b.pc = a.pc)
+    (core : Loaded im scheduleCore a.pc) (helpers : ScheduleHelpers im) (pc : b.pc = a.pc)
     (h : ScheduleEntry s k) (h' : ScheduleEntry s' k') (pub : SchedulePublic s s')
     (rel : RindRelated s a) (rel' : RindRelated s' b)
     (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
@@ -215,13 +232,9 @@ theorem vpaesScheduleCoreSail {a b : Machine} {s' : State} {k' : Setup}
   obtain ⟨t, _, run, _⟩ := vpaesScheduleCoreRun ⟨k, h⟩
   obtain ⟨t', _, run', _⟩ := vpaesScheduleCoreRun ⟨k', h'⟩
   obtain rfl := vpaesScheduleCoreConstantTime _ _ _ _ _ _ trivial trivial pub run run'
-  obtain ⟨_, unique, go⟩ := (layout.lifts (by decide +kernel)).routine ret
-  obtain ⟨_, _, _, _, path, rv, lr, post, obs, log⟩ :=
-    go t (Done k) rel sym rfl (vpaesScheduleCoreInputs h run)
-  obtain ⟨_, _, _, _, path', relW, lr', post', obs', log'⟩ :=
-    go t (Done k') rel' sym' pc (vpaesScheduleCoreInputs h' run')
-  obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
-  exact ⟨_, _, _, _, _, _, path, path', rv, relW, post, post', lr, lr', log, log'⟩
+  obtain ⟨_, layout, ret⟩ := scheduleCoreLayout core helpers
+  exact paired layout (by decide +kernel) ret pc rel rel' sym sym' (Done k) (Done k')
+    (vpaesScheduleCoreInputs h run) (vpaesScheduleCoreInputs h' run')
 
 end ScheduleCore
 
@@ -274,6 +287,27 @@ theorem vpaesSetKeyTotal (dec : Bool) (alg : rind.vale.Algorithm)
   intro u
   obtain ⟨v, e, _, _⟩ := vpaesSetKeyInputs dec alg kw pre run u
   exact ⟨t, v, e, Nat.le_refl _⟩
+
+open Rind.AArch64.Vpaes _root_.rind.aarch64.vpaes rind.aarch64.taint in
+/-- Both key setup directions return their own key schedules and have
+identical Sail observations for public-equivalent inputs. -/
+theorem vpaesSetKeySail {a b : Machine} {s s' : State} {alg : rind.vale.Algorithm}
+    {kw kw' : Words} (dec : Bool) (caller : Loaded im (setKey dec) a.pc)
+    (core : Loaded im scheduleCore (helperPc im "schedule_core")) (helpers : ScheduleHelpers im)
+    (pc : b.pc = a.pc) (pre : KeyPre alg kw s) (pre' : KeyPre alg kw' s')
+    (pub : Agree [consts] ⟨7, false⟩ s s')
+    (rel : RindRelated s a) (rel' : RindRelated s' b)
+    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
+    ∃ pcs data x y v w, SailExec im a pcs x ∧ SailExec im b pcs y ∧
+      RindRelated v x ∧ RindRelated w y ∧ KeyPost dec alg kw s v ∧ KeyPost dec alg kw' s' w ∧
+      x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
+  obtain ⟨_, _, run, _⟩ := setKey_run dec pre
+  obtain ⟨_, _, run', _⟩ := setKey_run dec pre'
+  obtain rfl := setKey_constant_time dec _ _ _ _ _ _ trivial trivial pub run run'
+  obtain ⟨_, layout, ret⟩ := setKeyLayout dec caller core helpers
+  exact paired layout (by cases dec <;> decide +kernel) ret pc rel rel' sym sym'
+    (KeyPost dec alg kw s) (KeyPost dec alg kw' s')
+    (vpaesSetKeyInputs dec alg kw pre run) (vpaesSetKeyInputs dec alg kw' pre' run')
 
 theorem vpaesEmptyPreservesX30 (m : rind.aarch64.vpaes.Mode) :
     PreservesX30 (rind.aarch64.vpaes.modeCode m)
