@@ -20,6 +20,12 @@ seed hash proved in `Hash.lean`. `admin/prove` checks the
 memory, guard, barrier and dispatch quotes against the source.
 
 ```rust
+fn write_word(out: &mut MaybeUninit<Argon2Block>, i: usize, word: u64) {
+    assert!(i < 128);
+    // SAFETY: the block is 128 words, any of which may be written.
+    unsafe { out.as_mut_ptr().cast::<u64>().add(i).write(word) };
+}
+
 impl Argon2Kernel {
     /// G(`x`, `y`).
     pub(crate) fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
@@ -204,6 +210,12 @@ fn enter() -> Option<u32> {
 namespace rind.argon2
 
 open low.generic.argon2
+
+/-- The scalar kernel can only write the uninitialized destination. An array
+update checks the same bound as the Rust helper. `Block` proves the result
+independent of every initial word. -/
+def low.generic.argon2.write_word (out : Argon2Block) (i : Usize) (word : U64) :
+    Result Argon2Block := Array.update out i word
 
 /-- The allocator's decision is opaque even for lengths that fit. -/
 opaque reserveSucceeds : Nat → Nat → Bool

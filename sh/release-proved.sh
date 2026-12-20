@@ -6,7 +6,7 @@
 # the bytes, every Lean and HOL Light proof main had not passed on the same
 # inputs, and the cosimulation. A push runs `lean` only when it lands a release
 # PR, reusing Sunday's weekly verdict when the Lean inputs match, so another
-# push's run never counts. The nightly's model and spec tests (`vg`, `neon`,
+# push's run never counts. The weekly run's model and spec tests (`vg`, `neon`,
 # `spec-tests`) are left to `just release-check`.
 # release.yml runs this before publishing.
 #
@@ -58,7 +58,7 @@ for commit in $(git rev-list --first-parent --reverse "${range[@]}"); do
 
     polls=0
     while :; do
-        # main's own runs: a push's, a nightly's, or one dispatched on main.
+        # main's own runs: a push, the Sunday schedule, or a dispatch on main.
         runs=$(for sha in "${same[@]}"; do
             gh api "repos/$GH_REPO/actions/workflows/prove.yml/runs?head_sha=$sha&branch=main&per_page=100" \
                 --jq '.workflow_runs[] | select(.event != "pull_request")'

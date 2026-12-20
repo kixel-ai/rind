@@ -141,7 +141,7 @@ Code taken once, with no importer to rerun, carries no machine-readable pin:
 Graviola, whose aarch64 ChaCha20 and Poly1305 began as cifra's; aws-lc's
 C, which rind ported to Rust by hand; mlkem-native at `d1b2fe78` and mldsa-native at v2.0.0 (`834a90d5`), whose C
 rind ported to Rust; libcrux 0.0.10's bitsliced AES and HACL\*'s ChaCha20
-rounds; libcrux-poly1305 0.0.8's HACL\* Poly1305; curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics; and the
+rounds; libcrux-poly1305 0.0.8's HACL\* Poly1305; and the
 twisted Edwards group law from ref-impl-simulation at `b02b07f8`.
 The recurring [upstream-updates quest](/quest/m1/upstream-updates.md)
 reviews every source for changes since its pin every two weeks, since `cargo deny` sees advisories
@@ -249,8 +249,11 @@ establishes, and what it does not:
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
-  declarations in a fresh kernel and checks their transitive axioms. It and
-  the ArmPilot replay check every `bv_decide` LRAT certificate of `Rind` and
+  declarations in a fresh kernel and checks their transitive axioms. This
+  includes [AArch64 RSA public precomputation](../../proofs/verified-garbage/VgOwned/Rsa/AArch64.lean),
+  whose local registration binds the cleanup proof to the program printed
+  for the assembly check. Both the Lean and ArmPilot replays check every
+  `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
   regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
   but its LRAT checker does not
@@ -359,12 +362,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   block count, while CBC and GHASH take byte counts.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too. Read the `ManualLinked.aead`
-  constructor in `Rind/Aarch64/Abi.lean` against the Rust entry layout
+  `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
+  and the generated `AssemblyLinked` calls against the Rust entry layout
   and returned bytes. The wrapper theorems apply `aapcs64_call` to
   `seal_correct` and `open_correct` within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time
-  proofs for SSE4.1 and AVX2. Compare `ManualLinked.aead` in `Rind/X86_64/Abi.lean`
+  proofs for SSE4.1 and AVX2. Compare the four generated `AssemblyLinked` calls and `OnePassBinding`
   with the SysV calls, the in-place slice, the key block and the returned tag. The Linux byte
   check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
@@ -383,11 +386,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; curve25519-dalek's AVX2 backend, whose multi-scalar
-  multiplication Ed25519 verification runs on x86_64 without ADX, on Zen 3,
-  and on Coffee Lake U0 (`proofs/` proves the port); and aws-lc's
-  constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
-  armv7's no-NEON ports have functional proofs in Lean. Neither has a
+  proofs; and aws-lc's constant-time SSE2 AES and integer GHASH. The x86_64
+  and armv7 no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.

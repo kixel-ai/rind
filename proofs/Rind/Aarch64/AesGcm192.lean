@@ -48,12 +48,12 @@ open rind.aarch64.aes
 open rind.s2n rind.simd rind.aarch64.gcm8x192 rind.vale
 
 private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
-    (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize)
-    (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
+    (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (h0 : 0 < blocks.length)
     (hn : blocks.length < 2 ^ 57)
-    (hin : GcmKernelIn blocks tag ivec keys.val tag0 nonce c rk inblock)
-    (hh : htable.val = htable8 (ghashTwist (aes192Cipher 0#128 rk))) :
+    (hin : GcmKernelIn blocks tag ivec (keys.val.map fun k => loadBytes k.val) tag0 nonce c rk inblock)
+    (hh : htable.val = (htable8 (ghashTwist (aes192Cipher 0#128 rk))).map wordsOf) :
     (invocation enc blocks tag ivec keys htable).rust ⦃ r =>
       GcmKernelOut aes192Cipher (if enc then nistCipherBlock aes192Cipher c nonce rk inblock
         else nistInputBlock inblock) blocks.length tag0 nonce c rk inblock r ⦄ := by
@@ -67,11 +67,21 @@ private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)
     refine ⟨h0, hn, h.bits, h.fit, h.inPlace, h.sp, h.rd, h.wr, ?_, ?_, ?_, ?_, h.frame, h.buf, h.ivec⟩
     · intro i hi
       refine (h.keys i hi).trans ?_
-      rw [hin.key]
       have hi' : i < rk.length := hrk.symm ▸ hi
+      have hkey := congrArg (fun l => l[i]!) hin.key
+      have hkey' : loadBytes keys.val[i]!.val = (rk.map (wordReversefields 8))[i]! := by
+        simpa [List.getElem!_eq_getElem?_getD, List.getElem?_map, hi, hi'] using hkey
+      rw [hkey']
       simp [k, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hi', wordReversefields8]
     · intro i hi
-      exact (h.table i hi).trans (by rw [hh]; rfl)
+      refine (h.table i hi).trans ?_
+      let ts := htable8 (ghashTwist (aes192Cipher 0 rk))
+      have ht : i < ts.length := hi
+      rw [hh, tab]
+      change low.aarch64.ghash.wordsToV (ts.map wordsOf)[i]! = ts[i]!
+      rw [getElem!_pos (ts.map wordsOf) i (by rw [List.length_map]; exact ht),
+        List.getElem_map, getElem!_pos ts i ht]
+      exact BitVec.extractLsb'_append_extractLsb' (w := 64) (len := 64) (x := ts[i])
     · rw [h.ctr, hin.ivec, wordReversefields8, ctrLane]
     · rw [h.xi, hin.tag, wordReversefields8]
   obtain ⟨t, u, run, post⟩ := kernel_ok enc pre
@@ -97,12 +107,12 @@ private theorem kernel_spec (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)
 CTR encryption, the tag the GHASH of the ciphertext from `tag0`, and the
 counter block advances by the blocks. -/
 theorem aesv8_gcm_8x_enc_192_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
-    (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize)
-    (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
+    (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (h0 : 0 < blocks.length)
     (hn : blocks.length < 2 ^ 57)
-    (hin : GcmKernelIn blocks tag ivec keys.val tag0 nonce c rk inblock)
-    (hh : htable.val = htable8 (ghashTwist (aes192Cipher 0#128 rk))) :
+    (hin : GcmKernelIn blocks tag ivec (keys.val.map fun k => loadBytes k.val) tag0 nonce c rk inblock)
+    (hh : htable.val = (htable8 (ghashTwist (aes192Cipher 0#128 rk))).map wordsOf) :
     low.aarch64.aes_gcm.aesv8_gcm_8x_enc_192 blocks tag ivec keys htable ⦃ r =>
       GcmKernelOut aes192Cipher (nistCipherBlock aes192Cipher c nonce rk inblock) blocks.length tag0 nonce c rk
         inblock r ⦄ :=
@@ -113,12 +123,12 @@ theorem aesv8_gcm_8x_enc_192_spec (blocks : Slice (Std.Array U8 16#usize)) (tag 
 CTR decryption, the tag the GHASH of the ciphertext it was given from
 `tag0`, and the counter block advances by the blocks. -/
 theorem aesv8_gcm_8x_dec_192_spec (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
-    (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize)
-    (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
+    (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (tag0 : BitVec 128) (nonce : BitVec 96)
     (c : Nat) (rk : List (BitVec 128)) (inblock : Nat → BitVec 128) (h0 : 0 < blocks.length)
     (hn : blocks.length < 2 ^ 57)
-    (hin : GcmKernelIn blocks tag ivec keys.val tag0 nonce c rk inblock)
-    (hh : htable.val = htable8 (ghashTwist (aes192Cipher 0#128 rk))) :
+    (hin : GcmKernelIn blocks tag ivec (keys.val.map fun k => loadBytes k.val) tag0 nonce c rk inblock)
+    (hh : htable.val = (htable8 (ghashTwist (aes192Cipher 0#128 rk))).map wordsOf) :
     low.aarch64.aes_gcm.aesv8_gcm_8x_dec_192 blocks tag ivec keys htable ⦃ r =>
       GcmKernelOut aes192Cipher (nistInputBlock inblock) blocks.length tag0 nonce c rk inblock r ⦄ :=
   kernel_spec false blocks tag ivec keys htable tag0 nonce c rk inblock h0 hn hin hh

@@ -1,5 +1,6 @@
 module
-public import Rind.X86_64.RsaLoad
+public import Rind.X86_64.RsaKey
+public import Rind.Der.Keys
 import all Aeneas.Std.Scalar.SaturatingOps
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
@@ -18,6 +19,92 @@ namespace rind.x86_64
 open rind.x86_64.rsa
 
 namespace rsaDer
+
+private theorem get_mut_prefix_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s ⟨n⟩
+      ⦃ r back => ∃ p, r = some p ∧ p.length = n.val ∧
+        p.val = s.val.take n.val ∧
+        ∀ p', p'.length = n.val → (back (some p')).val = s.val.setSlice! 0 p'.val ⦄ := by
+  unfold core.slice.Slice.get_mut
+  simp only [core.slice.index.SliceIndexRangeToUsizeSlice.get_mut, hn, ite_true, WP.spec_ok,
+    WP.uncurry'_pair]
+  refine ⟨_, rfl, ?_, ?_, ?_⟩
+  · simp [Slice.length, List.slice, Nat.min_eq_left hn]
+  · simp [List.slice]
+  · intro p' hp'
+    simp [hp']
+
+/-- The indexed loop shared by `to_bytes` and `to_bytes_asn1` writes the low
+`i` words at the back, preserving any prefix before the first word. -/
+theorem to_bytes_asn1_loop_spec {N : Usize} (words : Std.Array U64 N) (req : Usize) (out0 : Slice U8)
+    (iter : core.ops.range.Range Usize) (hreq : 8 * iter.end.val ≤ req.val) (hlen : out0.length = req.val)
+    (hN : iter.end.val ≤ N.val) (hstart : iter.start.val ≤ iter.end.val) (out : Slice U8)
+    (hinv : out.length = req.val ∧ ∃ L : List U8, L.length = 8 * iter.start.val ∧
+      out.val = out0.val.take (req.val - 8 * iter.start.val) ++ L ∧
+      beNat L = wordsNat (words.val.take iter.start.val)) :
+    low.posint.PosInt.to_bytes_asn1_loop iter words req out ⦃ o =>
+      o.length = req.val ∧ ∃ L, o.val = out0.val.take (req.val - 8 * iter.end.val) ++ L ∧
+        beNat L = wordsNat (words.val.take iter.end.val) ⦄ := by
+  unfold low.posint.PosInt.to_bytes_asn1_loop
+  apply loop.spec_decr_nat (fun x => x.1.end.val - x.1.start.val)
+    (fun x : core.ops.range.Range Usize × Slice U8 => x.1.end = iter.end ∧ x.1.start.val ≤ x.1.end.val ∧
+      x.2.length = req.val ∧ ∃ L : List U8, L.length = 8 * x.1.start.val ∧
+      x.2.val = out0.val.take (req.val - 8 * x.1.start.val) ++ L ∧
+      beNat L = wordsNat (words.val.take x.1.start.val))
+  · rintro ⟨it, o⟩ ⟨he, hs, hol, L, hL, ho, hLv⟩
+    simp only at he hs hol hL ho hLv
+    have h2 : it.end.val = iter.end.val := by rw [he]
+    unfold low.posint.PosInt.to_bytes_asn1_loop.body
+    step as ⟨op, iter1, hop, hend1⟩
+    cases op with
+    | none =>
+      have : it.start.val = iter.end.val := by
+        split at hop
+        · simp at hop
+        · omega
+      rw [this] at hLv hL ho
+      simp only [WP.spec_ok]
+      exact ⟨hol, L, ho, hLv⟩
+    | some i =>
+      have hlt : it.start.val < it.end.val := by
+        by_contra hc; simp [hc] at hop
+      simp only [hlt, ↓reduceIte, Option.some.injEq] at hop
+      obtain ⟨rfl, hst⟩ := hop
+      have h3 : iter1.end.val = it.end.val := by rw [hend1]
+      have hwl : words.val.length = N.val := by simp
+      have hoL : o.length = o.val.length := rfl
+      have h0L : out0.length = out0.val.length := rfl
+      step as ⟨i1, hi1⟩
+      step as ⟨e, he1⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨s, back, hs1, hs2, hback⟩
+      step as ⟨w, hw⟩
+      step as ⟨a1, ha1⟩
+      step as ⟨s1, hs1v⟩
+      step as ⟨s2, hs2v⟩
+      have hbl : s1.val.length = 8 := by simp [hs1v, ha1]
+      have hs1' : s1.val = w.bv.toBEBytes.map (@UScalar.mk UScalarTy.U8) := by simp [hs1v, ha1]
+      refine ⟨by rw [hend1, he], by omega, by simp [hback, hs2v]; omega,
+        ⟨s1.val ++ L, by simp [hbl, hL, hst]; ring, ?_, ?_⟩, by omega⟩
+      · rw [hback, hs2v]
+        rw [Slice.setSlice!_val]
+        have hsplit := take_eq_take_append_slice out0.val i2.val e.val (by omega)
+        have hA : (out0.val.take i2.val).length = i2.val := by simp; omega
+        have hset := setSlice!_append (out0.val.take i2.val) (out0.val.slice i2.val e.val) L s1.val
+          (by rw [hbl, length_slice _ _ _ (by omega)]; omega)
+        rw [hA] at hset
+        rw [ho, show req.val - 8 * it.start.val = e.val by omega, hsplit, hset, hst,
+          show req.val - 8 * (it.start.val + 1) = i2.val by omega]
+        simp
+      · rw [beNat_append, hLv, hL, hst, List.take_add_one, wordsNat_append,
+          List.getElem?_eq_getElem (by omega)]
+        rw [hs1', beNat_toBEBytes, hw]
+        simp [wordsNat, List.length_take, hwl, show min it.start.val N.val = it.start.val by omega]
+        rw [show (256 : Nat) ^ (8 * it.start.val) = 2 ^ (64 * it.start.val) by
+          rw [show (256 : Nat) = 2 ^ 8 by norm_num, ← pow_mul]; ring_nf]
+        ring
+  · exact ⟨rfl, hstart, hinv⟩
+
 
 private theorem integer_spec (bytes : Slice U8) (hn : isNeg bytes.val = false) :
     high.asn1.Integer.new bytes ⦃ i => i.twos_complement.val = derUInt (beNat bytes.val) ⦄ := by
@@ -250,9 +337,7 @@ private theorem to_bytes_asn1_spec {N : Usize} (p : low.posint.PosInt N) (out : 
     cases hb : buf.val
     · contradiction
     · rfl
-  have eq : @low.posint.PosInt.to_bytes_asn1_loop N = @low.posint.PosInt.to_bytes_loop N := by rfl
-  rw [eq]
-  step with to_bytes_loop_spec p.words req s { start := 0#usize, «end» := p.used } (by simp; scalar_tac)
+  step with to_bytes_asn1_loop_spec p.words req s { start := 0#usize, «end» := p.used } (by simp; scalar_tac)
     hl (by simpa using hN) (by simp) s ⟨hl, [], by simp, by simp; exact hl.le, by simp [beNat, leNat, wordsNat_nil]⟩
     as ⟨o, _, L, ho, hov⟩
   refine ⟨o, rfl, ?_⟩

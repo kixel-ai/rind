@@ -2,9 +2,7 @@
 
 ## Goal
 
-`admin/kernel-replay.lean` streams module chunks lazily with a bounded worker pool instead of eagerly memory-mapping all `.olean*` parts and submitting every chunk upfront, and `admin/prove lean` caches per-module `kernel-replay` verdicts using the exact `main`-only `actions/cache` trust boundary already shipped for HOL Light in `.github/actions/prove/action.yml:26-45` (storing per-module markers under `.tmp/prove/keys/lean.d`, keyed on every loaded `.olean`/`.olean.server`/`.olean.private` part of the module and its transitive imports plus toolchain, replay script and replay mode, restored only for pushes and six-hour `mode: push` batches on `main`, saved only on `main`), batching only uncached modules into `chunkSize := 16` chunks so unchanged VG and `Rind` modules never re-replay on unrelated edits without introducing a second VG cache or trusting branch/local caches for releases.
-
-Non-goals: trusting local `${XDG_CACHE_HOME}` or shared `artifacts.kixel.quest` caches for release-gating verdicts (untrusted artifact caches remain strictly for translations/artifacts checked downstream), weakening `admin/kernel-replay.lean` or `proofs/KernelReplayFixture.lean`, adding a custom Rust/C NDJSON filter for weekly `nanoda_bin` (measure weekly `Rind`-only `nanoda`), or duplicating cgroup cross-checkout serialization ([kernel-replay-memory-admission](/quest/m0/proof-speed/kernel-replay-memory-admission.md)).
+Measure the per-module Lean replay cache from [the implementation PR](https://github.com/kixel-ai/rind/pull/2300) on the full workload and determine whether lazy mapping is still needed. The implementation covers main-only restore, local opt-in, batched keys, and scoped invalidation, replay and audit checks.
 
 ## Plan
 
@@ -16,12 +14,8 @@ Updated 2026-12-18 (maintainer, `/quest-plan` after [kixel-ai/rind#2224](https:/
 
 - **Remaining streaming check in `admin/kernel-replay.lean`:**
   - Confirm whether lazy `.olean*` mapping (`readModule` per group/chunk instead of upfront across all modules) is still needed given #2224's bounded worker pool and reachable-only `buildChunkEnv`; keep `proofs/KernelReplayFixture.lean` failing when a declaration skips the kernel.
-- **Single `main`-only per-module verdict cache (`.tmp/prove/keys/lean.d`):**
-  - For each module in the replay manifest (both `Rind`/local repo modules and `ArmPilot`), compute a per-module content key hashing **every loaded part** (`.olean`, `.olean.server`, `.olean.private`) of that module AND of every transitive imported module, plus the Lean toolchain store path, `admin/kernel-replay.lean` hash and replay mode (`--total` for `ArmPilot`). Cache only kernel replay per module. Always audit the complete compiled environment against the current axiom allowlist, including cache hits. Bind the strict aggregate `lean-<hash>` verdict to all allowlist inputs so pin edits invalidate it without forcing unrelated modules through replay.
-  - Keying per **module** (not per `chunkSize := 16` chunk) ensures adding a new `Rind` module never shifts chunk boundaries and never invalidates unchanged VG or sibling-family verdicts; `admin/kernel-replay.lean` skips modules whose marker exists in the restored `lean.d` directory and batches only the remaining uncached modules into `chunkSize := 16` chunks.
-  - Restore `lean.d` by prefix from `main` only when `github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.mode == 'push')`. This includes six-hour dispatched batches after the push trigger retires. Save only on `main` after successful verification. Weekly/full runs start cold. Strict release runs may reuse a matching aggregate verdict from `main`, but replay from scratch on a miss.
-  - Keep `admin/prove` local dev `--verdict-dir` opt-in for fast developer iteration only, explicitly disabled/isolated in CI so host caches can never satisfy a release verdict.
-- **Validation:** measure a 1-line edit in one algorithm family (`admin/prove lean` wall time, peak RSS, modules replayed) and a full uncached run before and after; add negative tests verifying mutating any of `.olean`, `.olean.server`, `.olean.private`, a transitive import's private part, or `--total` invalidates the module key and fails replay on a bad declaration. With all module keys warm, remove a required allowlist entry and verify that the aggregate verdict misses and the audit fails.
+- Record before/after `admin/prove lean` wall time, peak RSS and modules replayed in [TESTING.md](/TESTING.md) for a full uncached run and a warm run after a one-line edit in one algorithm family. Compare with the implementation PR's merge base and keep the same host, toolchain and worker count.
+- With all markers warm, remove a required allowlist entry and verify the aggregate key misses and the full audit fails. The scoped test covers the warm audit separately.
 
 ## Closes
 

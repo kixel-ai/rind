@@ -23,398 +23,65 @@ This module proves:
    - `limbs10_to_fe8_spec`: converts any 10-limb array with limbs `≤ 2^62` back to a
      tight 8×56 `Fe` preserving `ZMod p448` value.
 
-2. **Lane-by-lane formal verification** of the AVX-512 IFMA (`vpmadd52lo`/`vpmadd52hi`)
-   5×5 streaming Goldilocks Karatsuba kernels (`fe4_mul`, `fe4_sq`) and 4-lane twisted
-   Edwards operations (`tw4_double`, `tw4_add_niels`, `tw4_neg_niels`,
-   `tw4_to_projective_niels`), proving:
-   - Every `vpmadd52` operand is strictly `< 2^52` (no silent 52-bit truncation).
-   - No 64-bit unsigned addition, subtraction, or shift overflows `2^64`.
-   - Every operation computes the exact `ZMod p448` field / `psi448` group operation
-     and maintains tight 10-limb output bounds.
+2. **Arithmetic models** of the four-lane 5×5 Goldilocks Karatsuba
+   products, twisted Edwards doubling, addition, negation and projective
+   Niels conversion, including their input and output bounds.
 
-`admin/prove` checks the modeled AVX-512 IFMA kernels and runtime-dispatch wrappers
-in `rind/src/low/x86_64/curve448_ifma.rs` against the Rust quote below.
+`admin/prove` checks the source digest of `curve448_ifma.s`, constants,
+assembly binding and Rust dispatch below. This detects drift. The correspondence
+between the instruction stream and the arithmetic models remains an assumption
+of the IFMA path, as does `IfmaDispatchValid`.
 
 ```rust
-fn fe4_mul(a: &Fe4, b: &Fe4) -> Fe4 {
-    let a = &a.0;
-    let b = &b.0;
-    let sa = [
-        _mm256_add_epi64(a[0], a[5]),
-        _mm256_add_epi64(a[1], a[6]),
-        _mm256_add_epi64(a[2], a[7]),
-        _mm256_add_epi64(a[3], a[8]),
-        _mm256_add_epi64(a[4], a[9]),
-    ];
-    let sb = [
-        _mm256_add_epi64(b[0], b[5]),
-        _mm256_add_epi64(b[1], b[6]),
-        _mm256_add_epi64(b[2], b[7]),
-        _mm256_add_epi64(b[3], b[8]),
-        _mm256_add_epi64(b[4], b[9]),
-    ];
-    let z = _mm256_setzero_si256();
-    let m52 = _mm256_set1_epi64x(MASK52 as i64);
-    let m45 = _mm256_set1_epi64x(MASK45 as i64);
-    let m44 = _mm256_set1_epi64x(MASK44 as i64);
+// a24ee07dd7562e5f92be26ff88073b9348474afcdbf3cb9a76ee7f2aec40f907  rind/src/low/x86_64/curve448_ifma.s
+static MASK52: u64 = (1u64 << 52) - 1;
 
-    macro_rules! diag4 {
-        ($x:expr, $y:expr, $d:expr) => {{
-            let mut lo = z;
-            let mut hi = z;
-            let i_lo = if $d >= 5 { $d - 4 } else { 0 };
-            let i_hi = if $d < 5 { $d } else { 4 };
-            let mut i = i_lo;
-            while i <= i_hi {
-                let j = $d - i;
-                lo = _mm256_madd52lo_epu64(lo, $x[i], $y[j]);
-                hi = _mm256_madd52hi_epu64(hi, $x[i], $y[j]);
-                i += 1;
-            }
-            (lo, hi)
-        }};
-    }
-    macro_rules! sub52_4 {
-        ($a_lo:expr, $a_hi:expr, $b_lo:expr, $b_hi:expr) => {{
-            let dl = _mm256_sub_epi64($a_lo, $b_lo);
-            let br = _mm256_srai_epi64(dl, 52);
-            (
-                _mm256_and_si256(dl, m52),
-                _mm256_add_epi64(_mm256_sub_epi64($a_hi, $b_hi), br),
-            )
-        }};
-    }
+static TD_FACTOR: u64 = 78164;
 
-    let a_lo = [a[0], a[1], a[2], a[3], a[4]];
-    let a_hi = [a[5], a[6], a[7], a[8], a[9]];
-    let b_lo = [b[0], b[1], b[2], b[3], b[4]];
-    let b_hi = [b[5], b[6], b[7], b[8], b[9]];
+static P_LIMBS: [u64; 10] = [
+    MASK45,
+    MASK45,
+    MASK45,
+    MASK45,
+    MASK44,
+    MASK45 - 1,
+    MASK45,
+    MASK45,
+    MASK45,
+    MASK44,
+];
 
-    let (p0_4l, p0_4h) = diag4!(a_lo, b_lo, 4);
-    let (p1_4l, p1_4h) = diag4!(a_hi, b_hi, 4);
-    let (p2_4l, p2_4h) = diag4!(sa, sb, 4);
-    let (d4l, d4h) = sub52_4!(p2_4l, p2_4h, p0_4l, p0_4h);
-    let l4_raw = _mm256_add_epi64(p0_4l, p1_4l);
-    let h4_raw = _mm256_add_epi64(p0_4h, p1_4h);
-    let r4_part = _mm256_and_si256(l4_raw, m44);
-    let carry4 = _mm256_add_epi64(_mm256_srli_epi64(l4_raw, 44), _mm256_slli_epi64(h4_raw, 8));
-    let r9_part = _mm256_and_si256(d4l, m44);
-    let carry9 = _mm256_add_epi64(_mm256_srli_epi64(d4l, 44), _mm256_slli_epi64(d4h, 8));
-
-    let mut r = [z; 10];
-    let mut c_lo = carry9;
-    let mut c_hi = _mm256_add_epi64(carry4, carry9);
-
-    macro_rules! stage4 {
-        ($k:expr) => {{
-            let (p0l, p0h) = diag4!(a_lo, b_lo, $k);
-            let (p1l, p1h) = diag4!(a_hi, b_hi, $k);
-            let (p2l, p2h) = diag4!(sa, sb, $k);
-            let (dl, dh) = sub52_4!(p2l, p2h, p0l, p0h);
-
-            let (p0hl, p0hh) = diag4!(a_lo, b_lo, $k + 5);
-            let (p1hl, p1hh) = diag4!(a_hi, b_hi, $k + 5);
-            let (p2hl, p2hh) = diag4!(sa, sb, $k + 5);
-            let (dhl, dhh) = sub52_4!(p2hl, p2hh, p0hl, p0hh);
-
-            let lo_k = _mm256_add_epi64(
-                _mm256_add_epi64(_mm256_add_epi64(p0l, p1l), _mm256_add_epi64(dhl, dhl)),
-                c_lo,
-            );
-            let hi_k = _mm256_add_epi64(_mm256_add_epi64(p0h, p1h), _mm256_add_epi64(dhh, dhh));
-            r[$k] = _mm256_and_si256(lo_k, m45);
-            c_lo = _mm256_add_epi64(_mm256_srli_epi64(lo_k, 45), _mm256_slli_epi64(hi_k, 7));
-
-            let s12l = _mm256_add_epi64(p1hl, p2hl);
-            let s12h = _mm256_add_epi64(p1hh, p2hh);
-            let lo_k5 = _mm256_add_epi64(_mm256_add_epi64(dl, _mm256_add_epi64(s12l, s12l)), c_hi);
-            let hi_k5 = _mm256_add_epi64(dh, _mm256_add_epi64(s12h, s12h));
-            r[$k + 5] = _mm256_and_si256(lo_k5, m45);
-            c_hi = _mm256_add_epi64(_mm256_srli_epi64(lo_k5, 45), _mm256_slli_epi64(hi_k5, 7));
-        }};
-    }
-
-    stage4!(0);
-    stage4!(1);
-    stage4!(2);
-    stage4!(3);
-
-    let v4 = _mm256_add_epi64(r4_part, c_lo);
-    r[4] = _mm256_and_si256(v4, m44);
-    let c4_2 = _mm256_srli_epi64(v4, 44);
-
-    let v9 = _mm256_add_epi64(r9_part, c_hi);
-    r[9] = _mm256_and_si256(v9, m44);
-    let c9_2 = _mm256_srli_epi64(v9, 44);
-
-    let f0 = _mm256_add_epi64(r[0], c9_2);
-    r[0] = _mm256_and_si256(f0, m45);
-    r[1] = _mm256_add_epi64(r[1], _mm256_srli_epi64(f0, 45));
-
-    let f5 = _mm256_add_epi64(r[5], _mm256_add_epi64(c4_2, c9_2));
-    r[5] = _mm256_and_si256(f5, m45);
-    r[6] = _mm256_add_epi64(r[6], _mm256_srli_epi64(f5, 45));
-
-    Fe4(r)
+enum Multiplication<'a> {
+    Comb(&'a [u8; 90], &'a [u8; 90], &'a [[Fe4; 16]; 9]) = 0,
+    Straus(
+        &'a [[i8; 224]; 4],
+        &'a mut [[Fe4; 8]; 2],
+        &'a [Fe4; 64],
+        &'a [Fe4; 64],
+    ) = 1,
 }
 
-fn fe4_sq(a: &Fe4) -> Fe4 {
-    let x = &a.0;
-    let sa = [
-        _mm256_add_epi64(x[0], x[5]),
-        _mm256_add_epi64(x[1], x[6]),
-        _mm256_add_epi64(x[2], x[7]),
-        _mm256_add_epi64(x[3], x[8]),
-        _mm256_add_epi64(x[4], x[9]),
-    ];
-    let z = _mm256_setzero_si256();
-    let m52 = _mm256_set1_epi64x(MASK52 as i64);
-    let m45 = _mm256_set1_epi64x(MASK45 as i64);
-    let m44 = _mm256_set1_epi64x(MASK44 as i64);
-
-    macro_rules! sqdiag4 {
-        ($v:expr, $d:expr) => {{
-            let mut lo = z;
-            let mut hi = z;
-            let i_lo: usize = if $d >= 5 { $d - 4 } else { 0 };
-            let mut i = i_lo;
-            #[allow(
-                unused_comparisons,
-                reason = "macro instantiates with d = 0 where unsigned 2 * i < 0 is false"
-            )]
-            while 2 * i < $d {
-                let j = $d - i;
-                let dbl = _mm256_add_epi64($v[i], $v[i]);
-                lo = _mm256_madd52lo_epu64(lo, dbl, $v[j]);
-                hi = _mm256_madd52hi_epu64(hi, dbl, $v[j]);
-                i += 1;
-            }
-            if 2 * i == $d {
-                lo = _mm256_madd52lo_epu64(lo, $v[i], $v[i]);
-                hi = _mm256_madd52hi_epu64(hi, $v[i], $v[i]);
-            }
-            (lo, hi)
-        }};
-    }
-    macro_rules! sub52_4 {
-        ($a_lo:expr, $a_hi:expr, $b_lo:expr, $b_hi:expr) => {{
-            let dl = _mm256_sub_epi64($a_lo, $b_lo);
-            let br = _mm256_srai_epi64(dl, 52);
-            (
-                _mm256_and_si256(dl, m52),
-                _mm256_add_epi64(_mm256_sub_epi64($a_hi, $b_hi), br),
-            )
-        }};
-    }
-
-    let x_lo = [x[0], x[1], x[2], x[3], x[4]];
-    let x_hi = [x[5], x[6], x[7], x[8], x[9]];
-
-    let (p0_4l, p0_4h) = sqdiag4!(x_lo, 4);
-    let (p1_4l, p1_4h) = sqdiag4!(x_hi, 4);
-    let (p2_4l, p2_4h) = sqdiag4!(sa, 4);
-    let (d4l, d4h) = sub52_4!(p2_4l, p2_4h, p0_4l, p0_4h);
-    let l4_raw = _mm256_add_epi64(p0_4l, p1_4l);
-    let h4_raw = _mm256_add_epi64(p0_4h, p1_4h);
-    let r4_part = _mm256_and_si256(l4_raw, m44);
-    let carry4 = _mm256_add_epi64(_mm256_srli_epi64(l4_raw, 44), _mm256_slli_epi64(h4_raw, 8));
-    let r9_part = _mm256_and_si256(d4l, m44);
-    let carry9 = _mm256_add_epi64(_mm256_srli_epi64(d4l, 44), _mm256_slli_epi64(d4h, 8));
-
-    let mut r = [z; 10];
-    let mut c_lo = carry9;
-    let mut c_hi = _mm256_add_epi64(carry4, carry9);
-
-    macro_rules! sqstage4 {
-        ($k:expr) => {{
-            let (p0l, p0h) = sqdiag4!(x_lo, $k);
-            let (p1l, p1h) = sqdiag4!(x_hi, $k);
-            let (p2l, p2h) = sqdiag4!(sa, $k);
-            let (dl, dh) = sub52_4!(p2l, p2h, p0l, p0h);
-
-            let (p0hl, p0hh) = sqdiag4!(x_lo, $k + 5);
-            let (p1hl, p1hh) = sqdiag4!(x_hi, $k + 5);
-            let (p2hl, p2hh) = sqdiag4!(sa, $k + 5);
-            let (dhl, dhh) = sub52_4!(p2hl, p2hh, p0hl, p0hh);
-
-            let lo_k = _mm256_add_epi64(
-                _mm256_add_epi64(_mm256_add_epi64(p0l, p1l), _mm256_add_epi64(dhl, dhl)),
-                c_lo,
-            );
-            let hi_k = _mm256_add_epi64(_mm256_add_epi64(p0h, p1h), _mm256_add_epi64(dhh, dhh));
-            r[$k] = _mm256_and_si256(lo_k, m45);
-            c_lo = _mm256_add_epi64(_mm256_srli_epi64(lo_k, 45), _mm256_slli_epi64(hi_k, 7));
-
-            let s12l = _mm256_add_epi64(p1hl, p2hl);
-            let s12h = _mm256_add_epi64(p1hh, p2hh);
-            let lo_k5 = _mm256_add_epi64(_mm256_add_epi64(dl, _mm256_add_epi64(s12l, s12l)), c_hi);
-            let hi_k5 = _mm256_add_epi64(dh, _mm256_add_epi64(s12h, s12h));
-            r[$k + 5] = _mm256_and_si256(lo_k5, m45);
-            c_hi = _mm256_add_epi64(_mm256_srli_epi64(lo_k5, 45), _mm256_slli_epi64(hi_k5, 7));
-        }};
-    }
-
-    sqstage4!(0);
-    sqstage4!(1);
-    sqstage4!(2);
-    sqstage4!(3);
-
-    let v4 = _mm256_add_epi64(r4_part, c_lo);
-    r[4] = _mm256_and_si256(v4, m44);
-    let c4_2 = _mm256_srli_epi64(v4, 44);
-    let v9 = _mm256_add_epi64(r9_part, c_hi);
-    r[9] = _mm256_and_si256(v9, m44);
-    let c9_2 = _mm256_srli_epi64(v9, 44);
-
-    let f0 = _mm256_add_epi64(r[0], c9_2);
-    r[0] = _mm256_and_si256(f0, m45);
-    r[1] = _mm256_add_epi64(r[1], _mm256_srli_epi64(f0, 45));
-    let f5 = _mm256_add_epi64(r[5], _mm256_add_epi64(c4_2, c9_2));
-    r[5] = _mm256_and_si256(f5, m45);
-    r[6] = _mm256_add_epi64(r[6], _mm256_srli_epi64(f5, 45));
-
-    Fe4(r)
+unsafe extern "sysv64" fn curve448_mul(scratch: *mut [Fe4; 5], input: *mut Multiplication<'_>) {
+    core::arch::naked_asm!(
+        include_str!("curve448_ifma.s"),
+        p = sym P_LIMBS,
+        td = sym TD_FACTOR,
+        mask52 = sym MASK52,
+    );
 }
 
-fn tw4_double(p: &Fe4) -> Fe4 {
-    let z = _mm256_setzero_si256();
-    let mut in_sq = [z; 10];
-    for (dst, &pi) in in_sq.iter_mut().zip(&p.0) {
-        let px = _mm256_permute4x64_epi64(pi, 0b00_00_00_00);
-        let py = _mm256_permute4x64_epi64(pi, 0b01_01_01_01);
-        let xpy = _mm256_add_epi64(px, py);
-        *dst = _mm256_mask_blend_epi64(0b1000, pi, xpy);
-    }
-    // sq = [A=X^2, B=Y^2, C=Z^2, S=(X+Y)^2]
-    let sq = fe4_sq(&Fe4(in_sq));
-
-    let mut u = [z; 10];
-    let mut v = [z; 10];
-    for i in 0..10 {
-        let p2 = _mm256_set1_epi64x((2 * P_LIMBS[i]) as i64);
-        let p3 = _mm256_set1_epi64x((3 * P_LIMBS[i]) as i64);
-        let a = _mm256_permute4x64_epi64(sq.0[i], 0b00_00_00_00);
-        let b = _mm256_permute4x64_epi64(sq.0[i], 0b01_01_01_01);
-        let c = _mm256_permute4x64_epi64(sq.0[i], 0b10_10_10_10);
-        let s = _mm256_permute4x64_epi64(sq.0[i], 0b11_11_11_11);
-
-        let h = _mm256_add_epi64(a, b);
-        let g = _mm256_sub_epi64(_mm256_add_epi64(b, p2), a);
-        let e = _mm256_sub_epi64(_mm256_add_epi64(s, p3), h);
-        let c2 = _mm256_add_epi64(c, c);
-        let f = _mm256_sub_epi64(_mm256_add_epi64(_mm256_add_epi64(c2, a), p2), b);
-
-        // u = [E, G, F, E], v = [F, H, G, H]
-        let ef = _mm256_mask_blend_epi64(0b0100, e, f);
-        u[i] = _mm256_mask_blend_epi64(0b0010, ef, g);
-        let fh = _mm256_mask_blend_epi64(0b1010, f, h);
-        v[i] = _mm256_mask_blend_epi64(0b0100, fh, g);
-    }
-
-    fe4_mul(&Fe4(u), &Fe4(v))
-}
-
-fn tw4_add_niels(p: &Fe4, q: &Fe4) -> Fe4 {
-    let z = _mm256_setzero_si256();
-    let mut in1 = [z; 10];
-    for i in 0..10 {
-        let p2 = _mm256_set1_epi64x((2 * P_LIMBS[i]) as i64);
-        let px = _mm256_permute4x64_epi64(p.0[i], 0b00_00_00_00);
-        let py = _mm256_permute4x64_epi64(p.0[i], 0b01_01_01_01);
-        let ymx = _mm256_sub_epi64(_mm256_add_epi64(py, p2), px);
-        let ypx = _mm256_add_epi64(py, px);
-        // [Y-X, Y+X, T (lane 3 of p), Z (lane 2 of p)]
-        let zt = _mm256_permute4x64_epi64(p.0[i], 0b10_11_00_00);
-        let l01 = _mm256_mask_blend_epi64(0b0010, ymx, ypx);
-        in1[i] = _mm256_mask_blend_epi64(0b1100, l01, zt);
-    }
-    // m1 = [A=(Y-X)(y-x), B=(Y+X)(y+x), C=T*td, ZZ=Z*Zq]
-    let m1 = fe4_mul(&Fe4(in1), q);
-
-    let mut u = [z; 10];
-    let mut v = [z; 10];
-    for i in 0..10 {
-        let p2 = _mm256_set1_epi64x((2 * P_LIMBS[i]) as i64);
-        let a = _mm256_permute4x64_epi64(m1.0[i], 0b00_00_00_00);
-        let b = _mm256_permute4x64_epi64(m1.0[i], 0b01_01_01_01);
-        let c = _mm256_permute4x64_epi64(m1.0[i], 0b10_10_10_10);
-        let zz = _mm256_permute4x64_epi64(m1.0[i], 0b11_11_11_11);
-
-        let d = _mm256_add_epi64(b, a);
-        let e = _mm256_sub_epi64(_mm256_add_epi64(b, p2), a);
-        let f = _mm256_sub_epi64(_mm256_add_epi64(zz, p2), c);
-        let g = _mm256_add_epi64(zz, c);
-
-        // u = [E, G, F, E], v = [F, D, G, D]
-        let ef = _mm256_mask_blend_epi64(0b0100, e, f);
-        u[i] = _mm256_mask_blend_epi64(0b0010, ef, g);
-        let fd = _mm256_mask_blend_epi64(0b1010, f, d);
-        v[i] = _mm256_mask_blend_epi64(0b0100, fd, g);
-    }
-
-    fe4_mul(&Fe4(u), &Fe4(v))
-}
-
-fn tw4_neg_niels(q: &Fe4) -> Fe4 {
-    let mut out = [_mm256_setzero_si256(); 10];
-    for i in 0..10 {
-        let p2 = _mm256_set1_epi64x((2 * P_LIMBS[i]) as i64);
-        let swapped = _mm256_permute4x64_epi64(q.0[i], 0b11_10_00_01);
-        let neg_td = _mm256_sub_epi64(p2, q.0[i]);
-        out[i] = _mm256_mask_blend_epi64(0b0100, swapped, neg_td);
-    }
-    Fe4(out)
-}
-
-fn tw4_to_projective_niels(p: &Fe4) -> Fe4 {
-    let z = _mm256_setzero_si256();
-    let m45 = _mm256_set1_epi64x(MASK45 as i64);
-    let m44 = _mm256_set1_epi64x(MASK44 as i64);
-    // Multiply T (lane 3) by 78164, then negate to get (-78164)*T = 2*d'*T.
-    let mut td_mul = [z; 10];
-    let k78164 = _mm256_set1_epi64x(78164);
-    for (dst, &pi) in td_mul.iter_mut().zip(&p.0) {
-        let pt = _mm256_permute4x64_epi64(pi, 0b11_11_11_11);
-        *dst = _mm256_mullo_epi64(pt, k78164);
-    }
-    let mut c0 = z;
-    let mut c1 = z;
-    for i in 0..4 {
-        let v0 = _mm256_add_epi64(td_mul[i], c0);
-        td_mul[i] = _mm256_and_si256(v0, m45);
-        c0 = _mm256_srli_epi64(v0, 45);
-        let v1 = _mm256_add_epi64(td_mul[i + 5], c1);
-        td_mul[i + 5] = _mm256_and_si256(v1, m45);
-        c1 = _mm256_srli_epi64(v1, 45);
-    }
-    let v4 = _mm256_add_epi64(td_mul[4], c0);
-    td_mul[4] = _mm256_and_si256(v4, m44);
-    let c4 = _mm256_srli_epi64(v4, 44);
-    let v9 = _mm256_add_epi64(td_mul[9], c1);
-    td_mul[9] = _mm256_and_si256(v9, m44);
-    let c9 = _mm256_srli_epi64(v9, 44);
-    let f0 = _mm256_add_epi64(td_mul[0], c9);
-    td_mul[0] = _mm256_and_si256(f0, m45);
-    td_mul[1] = _mm256_add_epi64(td_mul[1], _mm256_srli_epi64(f0, 45));
-    let f5 = _mm256_add_epi64(td_mul[5], _mm256_add_epi64(c4, c9));
-    td_mul[5] = _mm256_and_si256(f5, m45);
-    td_mul[6] = _mm256_add_epi64(td_mul[6], _mm256_srli_epi64(f5, 45));
-
-    let mut out = [z; 10];
-    for i in 0..10 {
-        let p2 = _mm256_set1_epi64x((2 * P_LIMBS[i]) as i64);
-        let px = _mm256_permute4x64_epi64(p.0[i], 0b00_00_00_00);
-        let py = _mm256_permute4x64_epi64(p.0[i], 0b01_01_01_01);
-        let pz = _mm256_permute4x64_epi64(p.0[i], 0b10_10_10_10);
-        let pz2 = _mm256_add_epi64(pz, pz);
-        let ymx = _mm256_sub_epi64(_mm256_add_epi64(py, p2), px);
-        let ypx = _mm256_add_epi64(py, px);
-        let neg_td = _mm256_sub_epi64(p2, td_mul[i]);
-        let l01 = _mm256_mask_blend_epi64(0b0010, ymx, ypx);
-        let l012 = _mm256_mask_blend_epi64(0b0100, l01, neg_td);
-        out[i] = _mm256_mask_blend_epi64(0b1000, l012, pz2);
-    }
-    Fe4(out)
+fn multiply(_token: HaveIfmaForCurve448, mut input: Multiplication<'_>) -> (Field, Field, Field) {
+    let _mcdt = low::Mcdt::enter();
+    let mut scratch = [Fe4([[0; 4]; 10]); 5];
+    // SAFETY: the token and guard cover the call. Both constructors supply
+    // distinct arrays of the declared sizes and the NAF widths above.
+    unsafe { asm_call!(unsafe extern "sysv64" curve448_mul(&mut scratch, &mut input)) };
+    let rows = scratch[0].0;
+    (
+        limbs10_to_fe8(rows.map(|[x, _, _, _]| x)),
+        limbs10_to_fe8(rows.map(|[_, y, _, _]| y)),
+        limbs10_to_fe8(rows.map(|[_, _, z, _]| z)),
+    )
 }
 
 pub(crate) fn ed448_base_mul_compress(out: &mut [u8; 57], scalar: &[u8; 56]) {
@@ -1642,11 +1309,11 @@ theorem limbs10_to_fe8_spec (l : Array U64 10#usize)
 
 /-! ## AVX-512 IFMA (`vpmadd52lo` / `vpmadd52hi`) lane-level model and proofs -/
 
-/-- Exact 64-bit lane semantics of `_mm256_madd52lo_epu64(acc, a, b)`. -/
+/-- Exact 64-bit lane semantics of `vpmadd52luq acc, a, b`. -/
 def vpmadd52lo (acc a b : Nat) : Nat :=
   (acc + ((a % 2 ^ 52) * (b % 2 ^ 52)) % 2 ^ 52) % 2 ^ 64
 
-/-- Exact 64-bit lane semantics of `_mm256_madd52hi_epu64(acc, a, b)`. -/
+/-- Exact 64-bit lane semantics of `vpmadd52huq acc, a, b`. -/
 def vpmadd52hi (acc a b : Nat) : Nat :=
   (acc + ((a % 2 ^ 52) * (b % 2 ^ 52)) / 2 ^ 52) % 2 ^ 64
 
@@ -1662,7 +1329,7 @@ theorem vpmadd52_exact {acc_lo acc_hi a b : Nat}
   rw [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb, Nat.mod_eq_of_lt hlo, Nat.mod_eq_of_lt hhi]
   omega
 
-/-- Exact lane semantics of `sub52_4!(a_lo, a_hi, b_lo, b_hi)` in `curve448_ifma.rs`:
+/-- Exact lane semantics of `c448_diff` in `curve448_ifma.s`:
     `dl = a_lo - b_lo`, `br = dl >>s 52`, returns `(dl & MASK52, a_hi - b_hi + br)`. -/
 def sub52_lo (a_lo b_lo : Nat) : Nat :=
   ((a_lo : Int) - (b_lo : Int)).emod (2 ^ 52) |>.toNat
@@ -1670,7 +1337,7 @@ def sub52_lo (a_lo b_lo : Nat) : Nat :=
 def sub52_hi (a_lo a_hi b_lo b_hi : Nat) : Int :=
   (a_hi : Int) - (b_hi : Int) + ((a_lo : Int) - (b_lo : Int)).ediv (2 ^ 52)
 
-/-- `sub52` matches 64-bit two's-complement `sub_epi64` + `srai_epi64(_, 52)` + `and(_, MASK52)`
+/-- `sub52` matches 64-bit two's-complement `vpsubq` + `vpsraq` by 52 + `vpandq` with MASK52
     and computes exact `(a_lo + 2^52 * a_hi) - (b_lo + 2^52 * b_hi)` whenever
     `a_lo, b_lo < 2^63` and `a ≥ b`. -/
 theorem sub52_exact {a_lo a_hi b_lo b_hi : Nat}
@@ -1715,7 +1382,7 @@ def lane10Val (a : Lane10) : ZMod p448 := (lane10Nat a : ZMod p448)
 def Lane10Bound (k : Nat) (a : Lane10) : Prop :=
   ∀ i : Fin 10, a i ≤ k * 2 ^ limb10Width i.val
 
-/-- Tight output bound of `fe4_mul` / `fe4_sq`:
+/-- Tight output bound of `c448_product`:
     limbs `4, 9 < 2^44`, limbs `0,2,3,5,7,8 < 2^45`, and limbs `1, 6 ≤ 2^45`. -/
 def Lane10Tight (a : Lane10) : Prop :=
   a 0 < 2 ^ 45 ∧ a 1 ≤ 2 ^ 45 ∧ a 2 < 2 ^ 45 ∧ a 3 < 2 ^ 45 ∧ a 4 < 2 ^ 44 ∧
@@ -1759,7 +1426,7 @@ theorem sqdiag5_eq_diag5 (x : Fin 5 → Nat) (d : Nat) :
   all_goals ring
 
 /-- Core algebraic identity of the 5×5 streaming Goldilocks Karatsuba multiplier in
-    `fe4_mul` / `fe4_sq` (using `phi = 2^224`, `phi^2 ≡ phi + 1 (mod p448)`, and
+    `c448_product` (using `phi = 2^224`, `phi^2 ≡ phi + 1 (mod p448)`, and
     `2^(45*5) = 2^225 = 2 * phi`). -/
 theorem ifma_karatsuba_zmod (a b : Lane10) :
     let a_lo : Fin 5 → Nat := fun i => a ⟨i.val, by omega⟩
@@ -1886,8 +1553,8 @@ theorem ifma_karatsuba_zmod (a b : Lane10) :
     (2 * P0H - 2 * P2H - A_hi * B_hi) * hphi2 -
     ((1 - phi) * P0H + P1H + phi * P2H) * hR5
 
-/-- Model one lane of `fe4_mul` using natural numbers for the diagonals.
-    Correspondence with the intrinsics assumes the accumulators fit in 64 bits. -/
+/-- Model one lane of `c448_product` using natural numbers for the diagonals.
+    Correspondence with the assembly assumes the accumulators fit in 64 bits. -/
 def fe10_mul_model (a b : Lane10) : Lane10 :=
   let a_lo : Fin 5 → Nat := fun i => a ⟨i.val, by omega⟩
   let a_hi : Fin 5 → Nat := fun i => a ⟨i.val + 5, by omega⟩
@@ -2161,7 +1828,7 @@ theorem fe10_sq_model_spec {a : Lane10} (ha : Lane10Bound 2 a) :
   have h2 := ha ⟨i.val + 5, by omega⟩
   fin_cases i <;> simp [limb10Width] at h1 h2 ⊢ <;> omega
 
-/-! ## 4-lane Twisted Edwards operations in `curve448_ifma.rs` -/
+/-! ## 4-lane Twisted Edwards operations in `curve448_ifma.s` -/
 
 /-- `P_LIMBS` of `curve448_ifma.rs`: `[MASK45, MASK45, MASK45, MASK45, MASK44, MASK45-1, MASK45, MASK45, MASK45, MASK44]`. -/
 def p10Limbs : Lane10 :=
@@ -2197,7 +1864,7 @@ theorem lane10Val_sub {k : Nat} {a b : Lane10} (hge : ∀ i : Fin 10, b i ≤ a 
   unfold lane10Val
   linear_combination hz
 
-/-- 4-lane twisted Edwards doubling (`tw4_double` in `curve448_ifma.rs`):
+/-- 4-lane twisted Edwards doubling (label 60 in `curve448_ifma.s`):
     `[X, Y, Z, T] -> [E*F, G*H, F*G, E*H]` where
     `A=X^2, B=Y^2, C=Z^2, S=(X+Y)^2, H=A+B, G=B-A, E=S-H, F=2C+A-B`. -/
 def tw4_double_model (X Y Z _T : Lane10) : Lane10 × Lane10 × Lane10 × Lane10 :=
@@ -2264,7 +1931,7 @@ theorem tw4_double_model_spec {X Y Z T : Lane10}
         hA_v, hB_v, hC_v]; ring
   · rw [hEH_v, lane10Val_sub hE_ge, lane10Val_add, hS_v, lane10Val_add, hA_v, hB_v]
 
-/-- 4-lane twisted Edwards Niels addition (`tw4_add_niels` in `curve448_ifma.rs`):
+/-- 4-lane twisted Edwards Niels addition (label 50 in `curve448_ifma.s`):
     `p = [X, Y, Z, T]`, `q = [ymx, ypx, td, zq]`. -/
 def tw4_add_niels_model (X Y Z T ymx ypx td zq : Lane10) : Lane10 × Lane10 × Lane10 × Lane10 :=
   let A := fe10_mul_model (lane10Sub 2 Y X) ymx
@@ -2337,7 +2004,7 @@ theorem tw4_add_niels_model_spec {X Y Z T ymx ypx td zq : Lane10}
   · rw [hED_v, lane10Val_sub hE_ge, lane10Val_add, hA_v, hB_v,
         lane10Val_sub hYX_ge, lane10Val_add]
 
-/-- 4-lane twisted Edwards Niels negation (`tw4_neg_niels` in `curve448_ifma.rs`):
+/-- 4-lane twisted Edwards Niels negation (label 40 in `curve448_ifma.s`):
     swaps lanes `0 ↔ 1` (`ymx ↔ ypx`), negates lane `2` (`2*P - td`), preserves lane `3` (`zq`). -/
 def tw4_neg_niels_model (ymx ypx td zq : Lane10) : Lane10 × Lane10 × Lane10 × Lane10 :=
   (ypx, ymx, fun i => 2 * p10Limbs i - td i, zq)
@@ -2366,7 +2033,7 @@ theorem tw4_neg_niels_model_spec {ymx ypx td zq : Lane10}
     rw [hz, zero_sub]
   exact ⟨hge, hb4 hypx, hb4 hymx, htd_b4, hb4 hzq, rfl, rfl, htd_val, rfl⟩
 
-/-- 4-lane twisted-to-projective-Niels conversion (`tw4_to_projective_niels` in `curve448_ifma.rs`):
+/-- 4-lane twisted-to-projective-Niels conversion (label 70 in `curve448_ifma.s`):
     maps `[X, Y, Z, T]` to `[Y - X, Y + X, 2*d'*T, 2*Z]`. -/
 def tw4_to_projective_niels_model (X Y Z T : Lane10) : Lane10 × Lane10 × Lane10 × Lane10 :=
   let m45 := 2 ^ 45

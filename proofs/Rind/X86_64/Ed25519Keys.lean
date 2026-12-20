@@ -29,10 +29,10 @@ private theorem spki_of (parse : ∀ b, high.signature.ed25519.PublicKey.new b �
     exact parse b
   · simp [resultOfDer]
 
-theorem ed25519_spki_panic_free (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512)
+theorem ed25519_spki_panic_free (h : Runs) (hs : RunsSha512)
     (hi : NoCurveIfma) (ha : NoAvxIfma) (der : Slice U8) :
     PanicFree (high.signature.ed25519.PublicKey.from_spki der) :=
-  spki_of (fun b => WP.spec_mono (ed25519_public_key_new h hmsm hs hi ha b) fun _ _ => trivial) der
+  spki_of (fun b => WP.spec_mono (ed25519_public_key_new h hs hi ha b) fun _ _ => trivial) der
 
 -- BEGIN x86_64
 theorem ed25519_spki_ifma_panic_free (h : Runs) (held : low.entry.Entry.assert_held = ok ())

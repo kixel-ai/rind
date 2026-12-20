@@ -36,9 +36,6 @@ fn libcrux_hpke() -> hpke_rs::Hpke<hpke_rs::libcrux::HpkeLibcrux> {
     )
 }
 
-const AWS_LC_RS: &dyn rustls::crypto::hpke::Hpke =
-    rustls::crypto::aws_lc_rs::hpke::DH_KEM_X25519_HKDF_SHA256_AES_128;
-
 /// Checks, once a process, that every library speaks the same suite as
 /// rind: each opens a message rind sealed to it, and rind opens one each
 /// sealed to rind. Every row's setup runs it, so a row never times a library
@@ -73,21 +70,6 @@ fn interop() {
         );
     };
 
-    // aws-lc-rs, through rustls.
-    let (public_key, private_key) = AWS_LC_RS.generate_key_pair().unwrap();
-    let (enc, ciphertext) = rind_seal(&public_key.0);
-    let mut opener = AWS_LC_RS
-        .setup_opener(
-            &rustls::crypto::hpke::EncapsulatedSecret(enc),
-            INFO,
-            &private_key,
-        )
-        .unwrap();
-    assert_eq!(opener.open(AAD, &ciphertext).unwrap(), MESSAGE);
-    let public_key = rustls::crypto::hpke::HpkePublicKey(rind_public.clone());
-    let (enc, mut sealer) = AWS_LC_RS.setup_sealer(INFO, &public_key).unwrap();
-    rind_open(&enc.0, sealer.seal(AAD, &MESSAGE).unwrap());
-
     // hpke.
     let (private_key, public_key) = RcKem::gen_keypair();
     let (enc, ciphertext) = rind_seal(&public_key.to_bytes());
@@ -119,14 +101,6 @@ fn interop() {
 fn rind_key() -> rind::hpke::PrivateKey {
     check_interop();
     rind::hpke::PrivateKey::generate(&rind::hpke::DHKEM_X25519_HKDF_SHA256).unwrap()
-}
-
-fn aws_lc_rs_key() -> (
-    rustls::crypto::hpke::HpkePublicKey,
-    rustls::crypto::hpke::HpkePrivateKey,
-) {
-    check_interop();
-    AWS_LC_RS.generate_key_pair().unwrap()
 }
 
 fn rustcrypto_key() -> (
@@ -161,15 +135,6 @@ mod hpke_x25519_setup_sender {
     #[bench(setup = rind_input)]
     fn rind(private_key: &Dit<rind::hpke::PrivateKey>) {
         black_box(rind::hpke::Sender::new(rind_suite(), private_key.public_key(), INFO).unwrap());
-    }
-
-    fn aws_lc_rs_input() -> rustls::crypto::hpke::HpkePublicKey {
-        aws_lc_rs_key().0
-    }
-
-    #[bench(setup = aws_lc_rs_input)]
-    fn aws_lc_rs(public_key: &rustls::crypto::hpke::HpkePublicKey) {
-        black_box(AWS_LC_RS.setup_sealer(INFO, public_key).unwrap());
     }
 
     fn rustcrypto_input() -> <RcKem as hpke::Kem>::PublicKey {
@@ -217,25 +182,6 @@ mod hpke_x25519_setup_recipient {
         black_box(
             rind::hpke::Recipient::new(rind_suite(), private_key, enc.as_ref(), INFO).unwrap(),
         );
-    }
-
-    fn aws_lc_rs_input() -> (
-        rustls::crypto::hpke::EncapsulatedSecret,
-        rustls::crypto::hpke::HpkePrivateKey,
-    ) {
-        let (public_key, private_key) = aws_lc_rs_key();
-        let (enc, _) = AWS_LC_RS.setup_sealer(INFO, &public_key).unwrap();
-        (enc, private_key)
-    }
-
-    #[bench(setup = aws_lc_rs_input)]
-    fn aws_lc_rs(
-        (enc, private_key): &(
-            rustls::crypto::hpke::EncapsulatedSecret,
-            rustls::crypto::hpke::HpkePrivateKey,
-        ),
-    ) {
-        black_box(AWS_LC_RS.setup_opener(enc, INFO, private_key).unwrap());
     }
 
     fn rustcrypto_input() -> (
@@ -291,8 +237,7 @@ mod hpke_x25519_setup_recipient {
 }
 
 /// Seal the next message of an established context. rind and `hpke` seal in
-/// place into a reused buffer; aws-lc-rs (through rustls) and hpke-rs only
-/// return a new one.
+/// place into a reused buffer. hpke-rs returns a new one.
 mod hpke_x25519_aes128_gcm_seal {
     use swole::bench;
 
@@ -316,16 +261,6 @@ mod hpke_x25519_aes128_gcm_seal {
         buffer.extend_from_slice(&MESSAGE);
         sender.seal_in_place_append_tag(AAD, buffer).unwrap();
         black_box(buffer);
-    }
-
-    fn aws_lc_rs_input(_: Size) -> Box<dyn rustls::crypto::hpke::HpkeSealer> {
-        let (public_key, _) = aws_lc_rs_key();
-        AWS_LC_RS.setup_sealer(INFO, &public_key).unwrap().1
-    }
-
-    #[bench(args = SIZE, setup = aws_lc_rs_input)]
-    fn aws_lc_rs(sealer: &mut Box<dyn rustls::crypto::hpke::HpkeSealer>) {
-        black_box(sealer.seal(AAD, &MESSAGE).unwrap());
     }
 
     type RustCrypto = (hpke::aead::AeadCtxS<RcAead, RcKdf, RcKem>, Vec<u8>);
@@ -392,21 +327,6 @@ mod hpke_x25519_aes128_gcm_open {
     fn rind((dit, mut recipient, mut ciphertext): Rind) -> impl Sized + use<> {
         let len = recipient.open_in_place(AAD, &mut ciphertext).unwrap().len();
         (len, dit, recipient, ciphertext)
-    }
-
-    type AwsLcRs = (Box<dyn rustls::crypto::hpke::HpkeOpener>, Vec<u8>);
-
-    fn aws_lc_rs_input(_: Size) -> AwsLcRs {
-        let (public_key, private_key) = aws_lc_rs_key();
-        let (enc, mut sealer) = AWS_LC_RS.setup_sealer(INFO, &public_key).unwrap();
-        let ciphertext = sealer.seal(AAD, &MESSAGE).unwrap();
-        let opener = AWS_LC_RS.setup_opener(&enc, INFO, &private_key).unwrap();
-        (opener, ciphertext)
-    }
-
-    #[bench(args = SIZE, setup = aws_lc_rs_input)]
-    fn aws_lc_rs((mut opener, ciphertext): AwsLcRs) -> impl Sized + use<> {
-        (opener.open(AAD, &ciphertext).unwrap(), opener, ciphertext)
     }
 
     type RustCrypto = (hpke::aead::AeadCtxR<RcAead, RcKdf, RcKem>, Vec<u8>);

@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Abi
 public import Rind.X86_64.ChaCha20Poly1305Core
-public import Rind.X86_64.ChaCha20Poly1305Correct
+public import Rind.X86_64.Generated.OnePassCorrect
 public import Rind.X86_64.CtEqual
 public import Rind.X86_64.VgChaCha20Poly1305
 @[expose] public section
@@ -80,25 +80,29 @@ theorem one_pass_abi (sse41 : low.x86_64.cpu.HaveSse41) (avx2 : Option low.x86_6
       r.2.length = inout.length ∧
       Entry.Aead isSeal (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) (bvs r.2.val) (bvs r.1.val) ⦄ := by
   have hm : inout.length < 2 ^ 63 := by omega
-  refine sysv_x86_64_call (.manual (.aead sse41 avx2 key nonce aad inout isSeal had hl)) _ ?_
-  intro s h
-  obtain ⟨w, u, run, post⟩ := verified.1 s ⟨h.toLayout, h.n.symm ▸ hm⟩
-  refine ⟨w, u, run, ⟨post.mem, post.saved, post.wr, post.rd, post.lo, post.mxcsr⟩, ?_⟩
-  rintro r ⟨hlen, hout, htag⟩
-  simp only [show ∀ bs, bvs bs = spec.bvs bs from fun _ => rfl]
-  refine ⟨hlen, ?_⟩
-  rw [← hout, ← htag, ← h.keyBytes, ← h.nonceBytes, ← h.adBytes, ← h.msgBytes]
-  exact post.result
+  cases avx2 <;> cases isSeal
+  case' none.false => refine sysv_x86_64_call (.assembly (.openSse sse41 key nonce aad inout had hl)) _ ?_
+  case' none.true => refine sysv_x86_64_call (.assembly (.sealSse sse41 key nonce aad inout had hl)) _ ?_
+  case' some.false t =>
+    refine sysv_x86_64_call (.assembly (.openAvx2 (sse41, t) key nonce aad inout had hl)) _ ?_
+  case' some.true t =>
+    refine sysv_x86_64_call (.assembly (.sealAvx2 (sse41, t) key nonce aad inout had hl)) _ ?_
+  all_goals
+    rintro s ⟨ip, space, wr, rd, ctr, align, word, frame, sep, n, _, hk, hn, ha, hi⟩
+    obtain ⟨w, u, run, post⟩ := verified.1 s ⟨⟨ip, space, wr, rd, ctr, align, word, frame, sep⟩, n.symm ▸ hm⟩
+    refine ⟨w, u, run, ⟨post.mem, post.saved, post.wr, post.rd, post.lo, post.mxcsr⟩, ?_⟩
+    rintro r ⟨hlen, hout, htag⟩
+    simp only [show ∀ bs, bvs bs = spec.bvs bs from fun _ => rfl]
+    refine ⟨hlen, ?_⟩
+    rw [← hout, ← htag, ← hk, ← hn, ← ha, ← hi]
+    exact post.result
 
 open chacha20poly1305asm in
 /-- Both directions compute RFC 8439 for either value of the AVX2 check. -/
 theorem one_pass : OnePass := by
   intro s a key nonce aad inout had hl
-  cases a with
-  | none => exact ⟨one_pass_abi s none key nonce aad inout true had hl seal_sse_correct,
-                   one_pass_abi s none key nonce aad inout false had hl open_sse_correct⟩
-  | some t => exact ⟨one_pass_abi s (some t) key nonce aad inout true had hl seal_avx2_correct,
-                     one_pass_abi s (some t) key nonce aad inout false had hl open_avx2_correct⟩
+  exact ⟨one_pass_abi s a key nonce aad inout true had hl (one_pass_correct true a.isSome),
+         one_pass_abi s a key nonce aad inout false had hl (one_pass_correct false a.isSome)⟩
 
 /-- rind runs a one pass a theorem covers when it seals a message of `len`
 bytes on this CPU: its entry guard passes and holds, and of its CPU-feature
