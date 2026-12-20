@@ -3,10 +3,9 @@
 //! Keccak-f[1600] on OpenSSL's `keccak1600-armv4` routines: NEON where the CPU
 //! has it, and integer code on bit-interleaved lanes otherwise.
 //!
-//! The assembly is OpenSSL's, imported by `admin/import-openssl`. It is not
-//! formally verified: its correctness rests on its use and testing in
-//! OpenSSL, and on rind's tests of SHA-3 and ML-KEM against their vectors and
-//! aws-lc-rs.
+//! The assembly is OpenSSL's, imported by `admin/import-openssl`. Its release
+//! bytes are proven against FIPS 202 with public traces and memory bounds in
+//! `proofs/hol-light/armv7`, over the AArch32 model and specifications used there.
 
 use super::cpu::HaveNeon;
 

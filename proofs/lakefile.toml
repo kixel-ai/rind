@@ -61,6 +61,20 @@ leanOptions = { maxRecDepth = 10000 }
 name = "Foundations"
 globs = ["Foundations.Isa.Observer"]
 
+# include_str alone does not invalidate cached proofs. Keep these inputs
+# on their own library so only importers depend on the two files.
+[[input_file]]
+name = "keccakArmAsm"
+path = "../rind-low/src/low/arm/openssl/keccak1600-armv4.s"
+
+[[input_file]]
+name = "keccakArmWrapper"
+path = "../rind-low/src/low/arm/keccak1600_armv4.rs"
+
+[[lean_lib]]
+name = "Armv7KeccakSource"
+needs = ["keccakArmAsm", "keccakArmWrapper"]
+
 # No module imports both targets: their translations share global names.
 [[lean_lib]]
 name = "Rind"

@@ -212,7 +212,6 @@ pub mod sha3_keccak8_f1600;
 pub mod sha3_keccak_f1600;
 pub mod sha3_keccak_nof4_f1600;
 pub mod sha512;
-mod sha_tail;
 pub mod vg;
 pub mod vpaes_x86_64;
 pub mod word_recip;

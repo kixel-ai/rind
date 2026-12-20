@@ -4,31 +4,13 @@ public import Rind.X86_64.SlhDsa.Funs
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.slhdsa
 
 namespace rind.x86_64.SlhDsaGlue
-open SlhDsaShake
 
-/-- The translation installs the quote-checked models on all inputs, so
-the two equalities hold by definition. The SHAKE256 specification still
-needs `PartsAgree`, which Rust checks only in debug builds. The SHA
-extensions check remains an outside fact. -/
+/-- The SHA-256 binding agrees with its quote-checked model by definition. -/
 structure Glue : Prop where
-  shake256_xn : ∀ {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
-    (outputs : Slice (Std.Array U8 OUT)), PartsAgree inputs →
-    mid.sha3.shake256_xn inputs outputs = shake256Xn keccak4x keccak8x inputs outputs
   sha256_finish_x8 : ∀ (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
     (length : Std.Array U8 8#usize),
     low.x86_64.sha256x8.sha256_finish_x8 state messages length = sha256FinishX8 state messages length
   sha256_check : ∃ t, low.x86_64.cpu.HaveSha256.check = ok t
-
-/-- `shake256_xn` is SHAKE256 of each lane's parts in turn. -/
-theorem shake256_xn_spec (hg : Glue) (h : RunsSha3) {OUT P : Usize}
-    (inputs : Slice (Std.Array (Slice U8) P)) (outputs : Slice (Std.Array U8 OUT)) (hOUT : OUT.val ≤ 136)
-    (hl : 1 ≤ inputs.length ∧ inputs.length ≤ 8) (hlo : inputs.length ≤ outputs.length)
-    (ha : PartsAgree inputs) :
-    mid.sha3.shake256_xn inputs outputs ⦃ r => r.length = outputs.length ∧ ∀ i < inputs.length,
-      bv (r.val[i]!).val = shake256 (laneMsg inputs i P.val) OUT.val ⦄ := by
-  rw [hg.shake256_xn inputs outputs ha]
-  exact shake256Xn_spec h keccak4x keccak8x (keccak4x_kernel h) (keccak8x_kernel h) inputs outputs hOUT hl
-    hlo ha
 
 /-- `Sha256State::finish_x8` is SHA-256 of what the state has absorbed, then
 each message. -/

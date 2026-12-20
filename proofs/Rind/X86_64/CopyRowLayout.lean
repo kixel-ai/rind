@@ -2,8 +2,6 @@ module
 public import RindIsa.X86_64.CopyRow
 @[expose] public section
 
-/-! The row-copy ABI and execution proof share these entry conditions.
-Keep the binding independent of the execution proof. -/
 namespace Rind.X86_64.CopyRow
 open VG VG.X86_64
 

@@ -71,7 +71,7 @@ class TestBinding(unittest.TestCase):
                     modules = bridges["linked_modules"](arch)
                     bridges["check_interface_imports"](path, modules)
                     for proof in (f"Rind.{target}.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
-                                  "Rind.VgAudit", "Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64",
+                                  "Rind.VgAudit", "Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64", "VgOwned.Rsa.AArch64",
                                   "VerifiedGarbage.Proof.ChaCha20Poly1305", "VerifiedGarbage.Artifacts.ChaCha20Poly1305"):
                         path.write_text(original + f"public import {proof}\n")
                         with self.assertRaisesRegex(SystemExit, "proof import"):

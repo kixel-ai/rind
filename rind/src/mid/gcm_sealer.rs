@@ -88,19 +88,14 @@ impl<'a> GcmSealer<'a> {
         // First, the rest of a block the last piece ended in.
         let pos = (self.len % 16) as usize;
         let (head, rest) = inout.split_at_mut(((16 - pos) % 16).min(inout.len()));
-        for (byte, stream) in head.iter_mut().zip(self.block.iter_mut().skip(pos)) {
-            *byte ^= *stream;
-            *stream = *byte;
-        }
+        xor_saved_block(head, &mut self.block, pos);
         if pos != 0 && pos + head.len() == 16 {
             key.ghash(&mut self.xi, &[self.block]);
         }
 
         let (blocks, tail) = rest.as_chunks_mut::<16>();
         for chunk in blocks.chunks_mut(CHUNK_BLOCKS) {
-            key.ctr(&self.nonce, self.counter, chunk.as_flattened_mut());
-            key.ghash(&mut self.xi, chunk);
-            self.counter = self.counter.wrapping_add(chunk.len() as u32);
+            self.counter = crypt_chunk(key, &self.nonce, self.counter, &mut self.xi, chunk);
         }
 
         // A partial block keeps the rest of its keystream for the next piece.
@@ -108,10 +103,7 @@ impl<'a> GcmSealer<'a> {
             self.block = [0; 16];
             key.ctr(&self.nonce, self.counter, &mut self.block);
             self.counter = self.counter.wrapping_add(1);
-            for (byte, stream) in tail.iter_mut().zip(&mut self.block) {
-                *byte ^= *stream;
-                *stream = *byte;
-            }
+            xor_saved_block(tail, &mut self.block, 0);
         }
 
         self.len = len;
@@ -145,6 +137,35 @@ impl<'a> GcmSealer<'a> {
         low::ct::public_slice(&mut tag);
         tag
     }
+}
+
+/// XORs a piece with the saved stream and stores its ciphertext back in place.
+#[inline(always)]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "the caller passes a slice ending within the 16-byte saved block"
+)]
+fn xor_saved_block(input: &mut [u8], block: &mut [u8; 16], offset: usize) {
+    for (index, byte) in input.iter_mut().enumerate() {
+        let stream = &mut block[offset + index];
+        *byte ^= *stream;
+        *stream = *byte;
+    }
+}
+
+/// Runs one bounded CTR/GHASH chunk and returns the next counter.
+#[inline(always)]
+fn crypt_chunk(
+    key: &AesGcm,
+    nonce: &[u8; 12],
+    counter: u32,
+    xi: &mut [u8; 16],
+    chunk: &mut [[u8; 16]],
+) -> u32 {
+    key.ctr(nonce, counter, chunk.as_flattened_mut());
+    key.ghash(xi, chunk);
+    counter.wrapping_add(chunk.len() as u32)
 }
 
 #[cfg(test)]

@@ -1,0 +1,9 @@
+# Build the executable specs against the toolchain alone, sharing the exact
+# sources with the proof workspace but neither its manifest nor its artifacts.
+name = "spec"
+defaultTargets = ["Rind"]
+
+[[lean_lib]]
+name = "Rind"
+srcDir = ".."
+globs = ["Rind.Exec.+"]

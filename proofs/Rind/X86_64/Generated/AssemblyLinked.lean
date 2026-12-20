@@ -5,6 +5,7 @@ public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.CompareBinding
 public import Rind.X86_64.MixAddBinding
 public import Rind.X86_64.RsaMontBinding
+public import Rind.X86_64.OnePassBinding
 public import Rind.X86_64.MlDsaPointBinding
 @[expose] public section
 
@@ -79,6 +80,22 @@ def ssse3Call := assembly_call% "rind_low::low::x86_64::chacha20::chacha20_ctr32
   rind.x86_64.chacha20ssse3.wrapperCall buffer
   (rind.x86_64.chacha20ssse3.binding .rdi .rsi .rdx .rcx .r8)
 
+def sealAvx2Call := assembly_call% "rind_low::low::x86_64::chacha20poly1305::seal_avx2"
+  rind.x86_64.onePass.sealAvx2 msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Avx .rdi .rsi .rdx .rcx .r8 .r9 32 36)
+
+def openAvx2Call := assembly_call% "rind_low::low::x86_64::chacha20poly1305::open_avx2"
+  rind.x86_64.onePass.openAvx2 msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Avx .rdi .rsi .rdx .rcx .r8 .r9 32 36)
+
+def sealSseCall := assembly_call% "rind_low::low::x86_64::chacha20poly1305::seal_sse"
+  rind.x86_64.onePass.sealSse msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Sse .rdi .rsi .rdx .rcx .r8 .r9 32 36)
+
+def openSseCall := assembly_call% "rind_low::low::x86_64::chacha20poly1305::open_sse"
+  rind.x86_64.onePass.openSse msg
+  (rind.x86_64.onePass.binding rind.x86_64.onePass.Sse .rdi .rsi .rdx .rcx .r8 .r9 32 36)
+
 inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →
     abi.Invocation isa α Code run → Prop where
@@ -128,5 +145,13 @@ inductive AssemblyLinked : {isa : ISA} → {α Code : Type} →
       AssemblyLinked (affinexCall a b t)
   | ssse3 (t k c b) (_ : LinuxBuild) (obj : b.length < 2 ^ 63) (pos : 0 < b.length) :
       AssemblyLinked (ssse3Call t k c b)
+  | sealAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (sealAvx2Call t key nonce aad msg)
+  | openAvx2 (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (openAvx2Call t key nonce aad msg)
+  | sealSse (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (sealSseCall t key nonce aad msg)
+  | openSse (t key nonce aad msg) (ha : aad.length < 2 ^ 63) (hm : msg.length ≤ 2 ^ 38 - 64) :
+      AssemblyLinked (openSseCall t key nonce aad msg)
 
 end rind.x86_64

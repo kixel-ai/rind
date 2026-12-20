@@ -8,12 +8,9 @@ public import Rind.X86_64.ShaBlocks
 import Rind.Bytes
 @[expose] public section
 
-/-! SLH-DSA's multilane glue on x86_64, which Aeneas cannot translate: the
-SHAKE256 kernels `shake256_xn` batches lanes with, and `sha256_finish_x8`,
-eight SHA-256 hashes continuing one chaining value. Each is modelled by hand,
-quoting its Rust, which `admin/prove` checks, and the models are proven from
-the four- and eight-lane kernels' theorems to compute each lane's hash.
-The translation calls these models through `SlhDsa.FunsExternal`. -/
+/-! SLH-DSA's four- and eight-lane SHAKE256 dispatch is translated with
+its kernels. The eight-way SHA-256 finish still uses the quote-checked
+model below through `SlhDsa.FunsExternal`. -/
 
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -25,105 +22,23 @@ open SlhDsaShake
 
 /-! ## The SHAKE256 kernels -/
 
-/-- `crate::low::sha3_keccak4x_shake256`: four lanes with AVX2, AVX-512 VL's
-rotations where the CPU has them, and `false` without AVX2.
+/-- Four-lane dispatch used by the shared batch adapter. -/
+abbrev keccak4x {P : Usize} : KernelFn 4#usize P :=
+  low.generic.keccak4x.sha3_keccak4x_shake256
 
-```rust
-pub fn sha3_keccak4x_shake256<const P: usize>(
-    inputs: &[[&[u8]; P]; 4],
-    rc: &[u64; 24],
-    out: &mut [[u8; 32]; 4],
-) -> bool {
-    #[cfg(rind_backend = "x86_64")]
-    if let Some(avx2) = super::super::x86_64::cpu::HaveAvx2::check() {
-        super::super::x86_64::sha3_keccak4x_avx2::sha3_keccak4x_shake256(avx2, inputs, rc, out);
-        return true;
-    }
-    let _ = (inputs, rc, out);
-    false
-}
-
-pub fn sha3_keccak4x_shake256<const P: usize>(
-    _: HaveAvx2,
-    inputs: &[[&[u8]; P]; 4],
-    rc: &[u64; 24],
-    out: &mut [[u8; 32]; 4],
-) {
-    match HaveAvx512Vl::check() {
-        // SAFETY: the token proves AVX-512 F and VL, with AVX2.
-        Some(_) => unsafe { shake256_vl(inputs, rc, out) },
-        // SAFETY: the token proves AVX2.
-        None => unsafe { shake256(inputs, rc, out) },
-    }
-}
-
-```
--/
-def keccak4x {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
-    (rc : Std.Array U64 24#usize) (out : Std.Array (Std.Array U8 32#usize) 4#usize) :
-    Result (Bool × Std.Array (Std.Array U8 32#usize) 4#usize) := do
-  let avx2 ← low.x86_64.cpu.HaveAvx2.check
-  match avx2 with
-  | none => ok (false, out)
-  | some _ =>
-    let vl ← low.x86_64.cpu.HaveAvx512Vl.check
-    match vl with
-    | some _ =>
-      let out1 ← low.x86_64.sha3_keccak4x_avx2.shake256_vl inputs rc out
-      ok (true, out1)
-    | none =>
-      let out1 ← low.x86_64.sha3_keccak4x_avx2.shake256 inputs rc out
-      ok (true, out1)
-
-/-- `crate::low::sha3_keccak8x_shake256`: eight lanes with AVX-512, and
-`false` without it.
-
-```rust
-pub fn sha3_keccak8x_shake256<const P: usize>(
-    inputs: &[[&[u8]; P]; 8],
-    rc: &[u64; 24],
-    out: &mut [[u8; 32]; 8],
-) -> bool {
-    #[cfg(rind_backend = "x86_64")]
-    if let Some(vl) = super::super::x86_64::cpu::HaveAvx512Vl::check() {
-        super::super::x86_64::sha3_keccak8_f1600::sha3_keccak8x_shake256(inputs, rc, out, vl);
-        return true;
-    }
-    let _ = (inputs, rc, out);
-    false
-}
-
-pub fn sha3_keccak8x_shake256<const P: usize>(
-    inputs: &[[&[u8]; P]; 8],
-    rc: &[u64; 24],
-    out: &mut [[u8; 32]; 8],
-    _: HaveAvx512Vl,
-) {
-    // SAFETY: `HaveAvx512Vl` proves AVX-512 F.
-    unsafe { shake256(inputs, rc, out) }
-}
-
-```
--/
-def keccak8x {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 8#usize)
-    (rc : Std.Array U64 24#usize) (out : Std.Array (Std.Array U8 32#usize) 8#usize) :
-    Result (Bool × Std.Array (Std.Array U8 32#usize) 8#usize) := do
-  let vl ← low.x86_64.cpu.HaveAvx512Vl.check
-  match vl with
-  | some _ =>
-    let out1 ← low.x86_64.sha3_keccak8_f1600.shake256 inputs rc out
-    ok (true, out1)
-  | none => ok (false, out)
+/-- Eight-lane dispatch used by the shared batch adapter. -/
+abbrev keccak8x {P : Usize} : KernelFn 8#usize P :=
+  low.generic.keccak4x.sha3_keccak8x_shake256
 
 theorem keccak4x_kernel (h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak4x (P := P)) := by
   intro full out hP hlen
   obtain ⟨-, -, ⟨a, ha⟩, ⟨v, hv⟩⟩ := h
-  unfold keccak4x
+  unfold keccak4x low.generic.keccak4x.sha3_keccak4x_shake256
   rw [ha, bind_ok]
   cases a with
   | none => simp
   | some _ =>
-    simp only
+    simp only [low.x86_64.sha3_keccak4x_avx2.sha3_keccak4x_shake256]
     rw [hv, bind_ok]
     cases v with
     | some _ =>
@@ -138,11 +53,11 @@ theorem keccak4x_kernel (h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak4
 theorem keccak8x_kernel (h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak8x (P := P)) := by
   intro full out hP hlen
   obtain ⟨-, -, -, ⟨v, hv⟩⟩ := h
-  unfold keccak8x
+  unfold keccak8x low.generic.keccak4x.sha3_keccak8x_shake256
   rw [hv, bind_ok]
   cases v with
   | some _ =>
-    simp only
+    simp only [low.x86_64.sha3_keccak8_f1600.sha3_keccak8x_shake256]
     step with keccak8.shake256_spec full hP hlen _ rc_bv out as ⟨r, hr⟩
     exact fun _ => hr
   | none => simp
@@ -767,6 +682,6 @@ theorem sha256FinishX8_spec (hb : Sha256Blocks) (hsha : ∃ t, low.x86_64.cpu.Ha
 theorem keccak8x_available_ok (h : RunsSha3) :
     ∃ b, low.generic.keccak4x.sha3_keccak8x_available = ok b := by
   obtain ⟨t, ht⟩ := h.2.2.2
-  exact ⟨t.isSome, by simp [low.generic.keccak4x.sha3_keccak8x_available, ht]⟩
+  exact ⟨t.isSome, by simp [low.generic.keccak4x.sha3_keccak8x_available, ht, core.option.Option.is_some]⟩
 
 end rind.x86_64.SlhDsaGlue

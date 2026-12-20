@@ -41,9 +41,8 @@ private theorem setup {K : Type} {rust : Result (BitVec 32 × K)} {view : K → 
   exact ⟨ret.trans (by simp [hu.ret]), count.trans hu.count, fun i h => (rows i h).trans (hu.keysAt i h)⟩
 
 private theorem key_bits_eq (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a) :
-    key_bits key = ok (bits a) := by
-  unfold key_bits
-  rw [hk]
+    key_bits key = ok ⟨bits a⟩ := by
+  simp only [key_bits, Slice.len_val, hk]
   cases a <;> rfl
 
 theorem new_spec (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a)

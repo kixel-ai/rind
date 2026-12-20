@@ -9,25 +9,19 @@ open Aeneas Aeneas.Std Result rind.spec
 open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 
 /-!
-# `cipher::ChaCha20` on pyca/verified-garbage's routines, from 256 bytes on x86_64
+# `cipher::ChaCha20` on pyca/verified-garbage's routines, from 65 bytes on x86_64
 
 Where the CPU-feature checks find AVX2 or AVX-512 VL,
-`cipher::ChaCha20` runs pyca/verified-garbage's (VG's) AVX2 routine, or its
-AVX-512 VL one, from 256 bytes, and a remainder of 65 to 255 bytes after the
-last whole 512-byte group on rind's two-block kernel. On AVX2 alone, rind's
-six-block kernel handles a partial fifth or sixth block instead of VG.
+`cipher::ChaCha20` runs pyca/verified-garbage's (VG's) routine from 65 bytes.
 The proofs below use VG's Lean theorems about `vg_chacha20_init`,
 `vg_chacha20_apply_avx2`, and `vg_chacha20_apply_avx512vl` about the Rust
 wrappers that call them, `VgState::init`, `VgState::apply_avx2`, and
 `VgState::apply_avx512vl`, over VG's own spec,
 `VerifiedGarbage.Spec.ChaCha20`, which `admin/import-vg-models` vendors byte
-for byte. `cipher_vg_spec` composes them, and `cipher_spec` proves `cipher`'s
-result from them over 256 bytes: RFC 8439's encryption, as `Rind.Spec`
+for byte. `cipher_vg_spec` composes them for RFC 8439's encryption, as `Rind.Spec`
 transliterates it.
 
-`cipher_spec` takes both kernels' contracts as hypotheses `Kernel` and `Six`, which
-`Rind.X86_64.ChaCha20Avx2` proves, and `Rind.X86_64.ChaCha20Cipher` composes
-the two at every length and up to the API.
+`Rind.X86_64.ChaCha20Cipher` composes this contract at every length and up to the API.
 
 The closed ABI rule `sysv_x86_64_call` assumes each wrapper passes the routine its
 state's 768 bytes, which `Rind.X86_64.TypesExternal` models as the state,
@@ -137,31 +131,11 @@ theorem vg_chacha20_apply_avx512vl_spec (runs : StreamRuns) (st : VgState) (t : 
 
 /-! ## Composing the routines, `cipher_vg` -/
 
-/-- The kernel's contract, which `Rind.X86_64.ChaCha20Avx2`'s `kernel`
-proves: for as many blocks as remain before the 32-bit block counter wraps,
-it XORs RFC 8439's keystream for the key and the counter and nonce into the
-buffer, as `cipher` calls it. -/
-def Kernel : Prop :=
-  ∀ (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8),
-    counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32 →
-    low.x86_64.chacha20.cipher_avx2 key counter_nonce buffer ⦃ r =>
-      bvs r.val = chacha20.encrypt (wordBytes key.val) counter_nonce.val[0]!.bv
-        (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄
-
-/-- Three pairs supply two full 128-byte chunks and a final prefix. -/
-def Six : Prop :=
-  ∀ (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) (buffer : Slice U8),
-    256 ≤ buffer.length → buffer.length ≤ 384 →
-    low.x86_64.chacha20.core_6x key cn buffer ⦃ r =>
-      r.length = buffer.length ∧
-      bvs r.val = chacha20.encrypt (wordBytes key.val) cn.val[0]!.bv
-        (wordBytes (cn.val.drop 1)) (bvs buffer.val) ⦄
-
 /-- VG's routines XOR RFC 8439's keystream for the key and the counter and
 nonce into a buffer, for as many blocks as remain before the block counter
 wraps, on either routine. -/
 @[step]
-theorem cipher_vg_spec (runs : StreamRuns) (six : Six) (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
+theorem cipher_vg_spec (runs : StreamRuns) (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
     (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8)
     (hl : counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.cipher_vg v key counter_nonce buffer ⦃ r =>
@@ -171,7 +145,6 @@ theorem cipher_vg_spec (runs : StreamRuns) (six : Six) (hu : ∃ s, VgState.unin
   obtain ⟨s, hs⟩ := hu
   unfold low.x86_64.chacha20.cipher_vg
   cases v <;> simp only [hs, bind_ok]
-  split_ifs <;> first | exact six _ _ _ (by scalar_tac) (by scalar_tac) | skip
   all_goals
     step as ⟨st, hst⟩
     have hm := vg.bytesAt_mem_state
@@ -180,7 +153,9 @@ theorem cipher_vg_spec (runs : StreamRuns) (six : Six) (hu : ∃ s, VgState.unin
     have he := vg.keystream_encrypt key counter_nonce (bvs buffer.val) (by rw [bvs_length]; exact hl)
     rw [bvs_length] at he
     have hbuf : buffer.length < 2 ^ 63 := by omega
-    step as ⟨r1, st', b', hlen, happ⟩
+    step as ⟨r, _, happ⟩
+    obtain ⟨r1, st', b'⟩ := r
+    simp only at happ
     obtain ⟨-, hif⟩ := happ _ _ 0 (hm st) (hm st')
     rw [ite_eq_left hn, hr] at hif
     obtain ⟨hr1, hb, -⟩ := hif
@@ -260,87 +235,6 @@ theorem new_spec (key : Std.Array U8 32#usize) (counter_nonce : Std.Array U8 16#
   have e1 := vg.wordBytes_of_words _ _ 8 (by simp [bvs]) hk
   have e2 := vg.wordBytes_of_words _ _ 4 (by simp [bvs]) hcn
   rcases a with _ | a <;> rcases b with _ | b <;> simp [e1, e2]
-
-/-! ## The cipher's VG path, `ChaCha20::cipher` -/
-
-/-- From 256 bytes, on a CPU where `new` picked a VG routine, `cipher` XORs
-RFC 8439's keystream into the buffer: VG's routines over the whole buffer,
-partial final block included, unless `len % 512` is 65 to 255, when they take
-the bytes before that remainder and the kernel takes the remainder, from the
-block counter past them. -/
-theorem cipher_spec (runs : StreamRuns) (six : Six) (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x86_64.chacha20.ChaCha20)
-    (hv : c.vg.isSome) (buffer : Slice U8) (h256 : 256 ≤ buffer.length)
-    (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
-    low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ _ r =>
-      bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
-        (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
-  obtain ⟨v, hv'⟩ := Option.isSome_iff_exists.mp hv
-  have hcn : c.counter_nonce.val.length = 4 := c.counter_nonce.property
-  unfold low.x86_64.chacha20.ChaCha20.cipher
-  simp only [hv']
-  rw [ite_eq_left (by scalar_tac)]
-  refine WP.spec_bind (Pₘ := fun b1 : Slice U8 => bvs b1.val = chacha20.encrypt (wordBytes c.key.val)
-    c.counter_nonce.val[0]!.bv (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val)) ?_ ?_
-  rotate_left
-  · intro b1 hb1
-    simp only [core.num.Usize.div_ceil, lift, show ¬ (64#usize : Usize).val = 0 by decide, ↓reduceDIte,
-      bind_ok]
-    step*
-  step as ⟨tail, htail⟩
-  refine WP.spec_bind (Pₘ := fun t1 : Usize =>
-    t1.val ≤ buffer.length ∧ (t1.val = 0 ∨ (buffer.length - t1.val) % 64 = 0)) ?_ ?_
-  · rw [Slice.len_val] at htail
-    split_ifs <;> simp only [WP.spec_ok] <;> scalar_tac
-  intro t1 ⟨ht1, ht1'⟩
-  step as ⟨i, hi⟩
-  step as ⟨whole, rest, back, hwl, hrl, hwv, hrv, hback⟩
-  rw [Slice.len_val] at hi htail
-  step with cipher_vg_spec runs six hu v c.key c.counter_nonce whole (by rw [hwl, hi]; omega) as ⟨whole1, hw1l, hw1⟩
-  step as ⟨b, hb⟩
-  split
-  · -- `tail` is zero: VG took the whole buffer.
-    rename_i hb'
-    have hr0 : rest.length = 0 := by simpa [hb'] using hb
-    obtain ⟨hbv, -⟩ := hback whole1 rest (by omega) (by omega)
-    have hwb : whole.val = buffer.val := by
-      rw [hwv, List.take_of_length_le (by simp only [Slice.length] at *; omega)]
-    have hre : rest.val = [] := List.eq_nil_of_length_eq_zero hr0
-    rw [WP.spec_ok, hbv, hre, List.append_nil, hw1, hwb]
-  · rename_i hb'
-    have hr0 : rest.length ≠ 0 := by simpa [hb'] using hb
-    have hq : i.val % 64 = 0 := by omega
-    step*
-    have hk32 : (wordBytes c.key.val).length = 32 := by simp [length_wordBytes]
-    have hn12 : (wordBytes (c.counter_nonce.val.drop 1)).length = 12 := by simp [length_wordBytes]
-    have hba : ∀ x y : List U8, bvs (x ++ y) = bvs x ++ bvs y := by simp [bvs]
-    have h0 : c.counter_nonce.val[0]! = c.counter_nonce.val[0] := getElem!_pos _ _ (by omega)
-    have hi5 : i5.val = c.counter_nonce.val[0]!.val + i.val / 64 := by
-      rw [i5_post, core.num.U32.wrapping_add_val_eq, i1_post, i4_post, UScalar.cast_val_eq, i3_post,
-        Slice.len_val, hw1l, hwl, h0]
-      rw [h0] at hl
-      simp only [UScalar.size, UScalarTy.numBits]
-      omega
-    have hcn0 : counter_nonce.val[0]! = i5 := by rw [counter_nonce_post]; simp [hcn]
-    have hcnd : counter_nonce.val.drop 1 = c.counter_nonce.val.drop 1 := by
-      rw [counter_nonce_post]
-      simp only [Std.Array.set_val_eq, List.drop_one]
-      generalize c.counter_nonce.val = l
-      cases l <;> rfl
-    have hbound : counter_nonce.val[0]!.val + (rest.length + 63) / 64 ≤ 2 ^ 32 := by rw [hcn0, hi5]; omega
-    apply WP.spec_bind (hk c.key counter_nonce rest hbound)
-    intro rest1 hr1
-    have hr1l : rest1.length = rest.length := by
-      have := congrArg List.length hr1
-      rwa [bvs_length, vg.length_encrypt _ _ _ _ hk32 (by rw [hcnd]; exact hn12), bvs_length] at this
-    obtain ⟨hbv, -⟩ := hback whole1 rest1 (by omega) (by omega)
-    have hc : i5.bv = c.counter_nonce.val[0]!.bv + BitVec.ofNat 32 (i.val / 64) := by
-      apply BitVec.eq_of_toNat_eq
-      simp only [UScalar.bv_toNat, BitVec.toNat_add, BitVec.toNat_ofNat, hi5]
-      have := c.counter_nonce.val[0]!.hBounds
-      omega
-    rw [WP.spec_ok, hbv, hba, hw1, hr1, hcnd, hcn0, hc,
-      ← vg.encrypt_append _ _ _ _ _ (i.val / 64) (by rw [bvs_length]; simp only [Slice.length] at hwl; omega),
-      ← hba, hwv, hrv, List.take_append_drop]
 
 /-! ## The API, `mid::chacha20` -/
 

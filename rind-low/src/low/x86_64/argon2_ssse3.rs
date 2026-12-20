@@ -3,231 +3,184 @@
 // CC0-1.0.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Argon2's compression function on SSSE3.
-//!
-//! A port of the reference implementation's 128-bit `BLAKE2_ROUND`
-//! (`blamka-round-opt.h`), for CPUs with SSSE3 and without AVX2. It runs
-//! adds, 32-by-32-bit multiplies, xors, and fixed shuffles, none of which
-//! take time that depends on their values.
+//! SSSE3 compression processes one row or column in eight XMM registers.
+//! The first KiB of the frame holds permuted rows, the second feed-forward.
 
-use core::arch::x86_64::*;
+use super::argon2::{ROT16, ROT24};
 
-use crate::low::generic::argon2::{Argon2Block, Argon2Out};
-
-/// Writes G(`x`, `y`) to `out`.
-///
-/// # Safety
-/// The CPU must have SSSE3.
-#[target_feature(enable = "ssse3")]
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "i < 8 and i < 64 index the 64 vectors of state and r, and 8 * i + 7 and 56 + i are below 64"
-)]
-pub unsafe fn compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
-    // SAFETY: `i` is below 64, so the 16 bytes read lie in the block, whose
-    // 64-byte alignment aligns them.
-    let load = |block: *const Argon2Block, i: usize| unsafe {
-        _mm_load_si128(block.cast::<__m128i>().add(i))
-    };
-    let (out, xor) = match out {
-        Argon2Out::Set(out) => (out.as_mut_ptr(), false),
-        Argon2Out::Xor(out) => (core::ptr::from_mut(out), true),
-    };
-
-    let mut state: [__m128i; 64] = core::array::from_fn(|i| _mm_xor_si128(load(x, i), load(y, i)));
-    // Only an `Xor` block is read, and it holds a whole initialized block.
-    let r: [__m128i; 64] = core::array::from_fn(|i| match xor {
-        true => _mm_xor_si128(state[i], load(out, i)),
-        false => state[i],
-    });
-
-    for i in 0..8 {
-        let b = 8 * i;
-        ssse3_round(
-            &mut state,
-            [b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7],
-        );
-    }
-    for i in 0..8 {
-        ssse3_round(
-            &mut state,
-            [i, 8 + i, 16 + i, 24 + i, 32 + i, 40 + i, 48 + i, 56 + i],
-        );
-    }
-
-    for i in 0..64 {
-        let word = _mm_xor_si128(state[i], r[i]);
-        // SAFETY: as `load`, writing.
-        unsafe { _mm_store_si128(out.cast::<__m128i>().add(i), word) };
-    }
-}
-
-// `_MM_SHUFFLE` as the C headers spell it.
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
-const fn shuffle(z: i32, y: i32, x: i32, w: i32) -> i32 {
-    (z << 6) | (y << 4) | (x << 2) | w
-}
-
-#[target_feature(enable = "ssse3")]
-fn ssse3_blamka(x: __m128i, y: __m128i) -> __m128i {
-    let z = _mm_mul_epu32(x, y);
-    _mm_add_epi64(_mm_add_epi64(x, y), _mm_add_epi64(z, z))
-}
-
-#[target_feature(enable = "ssse3")]
-fn ssse3_rotr32(x: __m128i) -> __m128i {
-    _mm_shuffle_epi32::<{ shuffle(2, 3, 0, 1) }>(x)
-}
-
-#[target_feature(enable = "ssse3")]
-fn ssse3_rotr24(x: __m128i) -> __m128i {
-    let control = _mm_setr_epi8(3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14, 15, 8, 9, 10);
-    _mm_shuffle_epi8(x, control)
-}
-
-#[target_feature(enable = "ssse3")]
-fn ssse3_rotr16(x: __m128i) -> __m128i {
-    let control = _mm_setr_epi8(2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13, 14, 15, 8, 9);
-    _mm_shuffle_epi8(x, control)
-}
-
-#[target_feature(enable = "ssse3")]
-fn ssse3_rotr63(x: __m128i) -> __m128i {
-    _mm_xor_si128(_mm_srli_epi64::<63>(x), _mm_add_epi64(x, x))
-}
-
-#[target_feature(enable = "ssse3")]
-fn ssse3_g1(
-    a0: &mut __m128i,
-    b0: &mut __m128i,
-    c0: &mut __m128i,
-    d0: &mut __m128i,
-    a1: &mut __m128i,
-    b1: &mut __m128i,
-    c1: &mut __m128i,
-    d1: &mut __m128i,
+/// Requires SSSE3 and three aligned blocks. Only Xor reads the destination.
+#[unsafe(naked)]
+pub(super) unsafe extern "sysv64" fn compress_ssse3_asm(
+    dst: *mut [u64; 128],
+    a: *const [u64; 128],
+    b: *const [u64; 128],
+    xor_dst: usize,
 ) {
-    *a0 = ssse3_blamka(*a0, *b0);
-    *a1 = ssse3_blamka(*a1, *b1);
-    *d0 = ssse3_rotr32(_mm_xor_si128(*d0, *a0));
-    *d1 = ssse3_rotr32(_mm_xor_si128(*d1, *a1));
-    *c0 = ssse3_blamka(*c0, *d0);
-    *c1 = ssse3_blamka(*c1, *d1);
-    *b0 = ssse3_rotr24(_mm_xor_si128(*b0, *c0));
-    *b1 = ssse3_rotr24(_mm_xor_si128(*b1, *c1));
-}
-
-#[target_feature(enable = "ssse3")]
-fn ssse3_g2(
-    a0: &mut __m128i,
-    b0: &mut __m128i,
-    c0: &mut __m128i,
-    d0: &mut __m128i,
-    a1: &mut __m128i,
-    b1: &mut __m128i,
-    c1: &mut __m128i,
-    d1: &mut __m128i,
-) {
-    *a0 = ssse3_blamka(*a0, *b0);
-    *a1 = ssse3_blamka(*a1, *b1);
-    *d0 = ssse3_rotr16(_mm_xor_si128(*d0, *a0));
-    *d1 = ssse3_rotr16(_mm_xor_si128(*d1, *a1));
-    *c0 = ssse3_blamka(*c0, *d0);
-    *c1 = ssse3_blamka(*c1, *d1);
-    *b0 = ssse3_rotr63(_mm_xor_si128(*b0, *c0));
-    *b1 = ssse3_rotr63(_mm_xor_si128(*b1, *c1));
-}
-
-/// The reference's SSSE3 `DIAGONALIZE`, `alignr` by 8 bytes.
-#[target_feature(enable = "ssse3")]
-fn ssse3_diagonalize(
-    b0: &mut __m128i,
-    b1: &mut __m128i,
-    c0: &mut __m128i,
-    c1: &mut __m128i,
-    d0: &mut __m128i,
-    d1: &mut __m128i,
-) {
-    let t0 = _mm_alignr_epi8::<8>(*b1, *b0);
-    let t1 = _mm_alignr_epi8::<8>(*b0, *b1);
-    *b0 = t0;
-    *b1 = t1;
-    core::mem::swap(c0, c1);
-    let t0 = _mm_alignr_epi8::<8>(*d1, *d0);
-    let t1 = _mm_alignr_epi8::<8>(*d0, *d1);
-    *d0 = t1;
-    *d1 = t0;
-}
-
-/// The reference's SSSE3 `UNDIAGONALIZE`.
-#[target_feature(enable = "ssse3")]
-fn ssse3_undiagonalize(
-    b0: &mut __m128i,
-    b1: &mut __m128i,
-    c0: &mut __m128i,
-    c1: &mut __m128i,
-    d0: &mut __m128i,
-    d1: &mut __m128i,
-) {
-    let t0 = _mm_alignr_epi8::<8>(*b0, *b1);
-    let t1 = _mm_alignr_epi8::<8>(*b1, *b0);
-    *b0 = t0;
-    *b1 = t1;
-    core::mem::swap(c0, c1);
-    let t0 = _mm_alignr_epi8::<8>(*d0, *d1);
-    let t1 = _mm_alignr_epi8::<8>(*d1, *d0);
-    *d0 = t1;
-    *d1 = t0;
-}
-
-/// One `BLAKE2_ROUND` on the vectors at `(A0, A1, B0, B1, C0, C1, D0, D1)`.
-#[target_feature(enable = "ssse3")]
-#[expect(
-    clippy::indexing_slicing,
-    reason = "compress passes indices below 64 = state.len()"
-)]
-fn ssse3_round(state: &mut [__m128i; 64], at: [usize; 8]) {
-    let [a0i, a1i, b0i, b1i, c0i, c1i, d0i, d1i] = at;
-    let (mut a0, mut a1, mut b0, mut b1, mut c0, mut c1, mut d0, mut d1) = (
-        state[a0i], state[a1i], state[b0i], state[b1i], state[c0i], state[c1i], state[d0i],
-        state[d1i],
+    core::arch::naked_asm!(
+        r#"
+.macro ssse3_add a,b,t
+    movdqa \a, \t
+    pmuludq \b, \t
+    paddq \b, \a
+    paddq \t, \t
+    paddq \t, \a
+.endm
+.macro ssse3_g a,b,c,d,t
+    ssse3_add \a,\b,\t
+    pxor \a, \d
+    pshufd $177, \d, \d
+    ssse3_add \c,\d,\t
+    pxor \c, \b
+    pshufb %xmm10, \b
+    ssse3_add \a,\b,\t
+    pxor \a, \d
+    pshufb %xmm11, \d
+    ssse3_add \c,\d,\t
+    pxor \c, \b
+    movdqa \b, \t
+    psrlq $63, \t
+    paddq \b, \b
+    pxor \t, \b
+.endm
+.macro ssse3_align a,b
+    movdqa \a, %xmm8
+    palignr $8, \b, \a
+    palignr $8, %xmm8, \b
+.endm
+.macro ssse3_unalign a,b
+    movdqa \a, %xmm8
+    palignr $8, \b, %xmm8
+    palignr $8, \a, \b
+    movdqa \b, \a
+    movdqa %xmm8, \b
+.endm
+.macro ssse3_round
+    ssse3_g %xmm0,%xmm2,%xmm4,%xmm6,%xmm8
+    ssse3_g %xmm1,%xmm3,%xmm5,%xmm7,%xmm9
+    ssse3_align %xmm2,%xmm3
+    ssse3_align %xmm6,%xmm7
+    # Exchange the B and C halves by register assignment.
+    ssse3_g %xmm0,%xmm3,%xmm5,%xmm6,%xmm8
+    ssse3_g %xmm1,%xmm2,%xmm4,%xmm7,%xmm9
+    ssse3_unalign %xmm2,%xmm3
+    ssse3_unalign %xmm6,%xmm7
+.endm
+    pushq %rbp
+    movq %rsp, %rbp
+    andq $-32, %rsp
+    subq $2048, %rsp
+    movdqa {ROT24}(%rip), %xmm10
+    movdqa {ROT16}(%rip), %xmm11
+    xorl %eax, %eax
+2:
+.macro ssse3_fetch n,off
+    movdqa \off(%rsi,%rax), %xmm\n
+    pxor \off(%rdx,%rax), %xmm\n
+.endm
+    ssse3_fetch 0,0
+    ssse3_fetch 1,16
+    ssse3_fetch 2,32
+    ssse3_fetch 3,48
+    ssse3_fetch 4,64
+    ssse3_fetch 5,80
+    ssse3_fetch 6,96
+    ssse3_fetch 7,112
+    testq %rcx, %rcx
+    jne 3f
+    movdqa %xmm0, 1024(%rsp,%rax)
+    movdqa %xmm1, 1040(%rsp,%rax)
+    movdqa %xmm2, 1056(%rsp,%rax)
+    movdqa %xmm3, 1072(%rsp,%rax)
+    movdqa %xmm4, 1088(%rsp,%rax)
+    movdqa %xmm5, 1104(%rsp,%rax)
+    movdqa %xmm6, 1120(%rsp,%rax)
+    movdqa %xmm7, 1136(%rsp,%rax)
+    jmp 4f
+3:
+.macro ssse3_save n,off
+    movdqa %xmm\n, %xmm8
+    pxor \off(%rdi,%rax), %xmm8
+    movdqa %xmm8, 1024+\off(%rsp,%rax)
+.endm
+    ssse3_save 0,0
+    ssse3_save 1,16
+    ssse3_save 2,32
+    ssse3_save 3,48
+    ssse3_save 4,64
+    ssse3_save 5,80
+    ssse3_save 6,96
+    ssse3_save 7,112
+4:
+    ssse3_round
+    movdqa %xmm0, 0(%rsp,%rax)
+    movdqa %xmm1, 16(%rsp,%rax)
+    movdqa %xmm2, 32(%rsp,%rax)
+    movdqa %xmm3, 48(%rsp,%rax)
+    movdqa %xmm4, 64(%rsp,%rax)
+    movdqa %xmm5, 80(%rsp,%rax)
+    movdqa %xmm6, 96(%rsp,%rax)
+    movdqa %xmm7, 112(%rsp,%rax)
+    addq $128, %rax
+    cmpq $1024, %rax
+    jne 2b
+    xorl %eax, %eax
+5:
+    movdqa 0(%rsp,%rax), %xmm0
+    movdqa 128(%rsp,%rax), %xmm1
+    movdqa 256(%rsp,%rax), %xmm2
+    movdqa 384(%rsp,%rax), %xmm3
+    movdqa 512(%rsp,%rax), %xmm4
+    movdqa 640(%rsp,%rax), %xmm5
+    movdqa 768(%rsp,%rax), %xmm6
+    movdqa 896(%rsp,%rax), %xmm7
+    ssse3_round
+.macro ssse3_emit n,off
+    pxor 1024+\off(%rsp,%rax), %xmm\n
+    movdqa %xmm\n, \off(%rdi,%rax)
+.endm
+    ssse3_emit 0,0
+    ssse3_emit 1,128
+    ssse3_emit 2,256
+    ssse3_emit 3,384
+    ssse3_emit 4,512
+    ssse3_emit 5,640
+    ssse3_emit 6,768
+    ssse3_emit 7,896
+    addq $16, %rax
+    cmpq $128, %rax
+    jne 5b
+    movq %rbp, %rsp
+    popq %rbp
+    ret
+"#,
+        ROT24 = sym ROT24,
+        ROT16 = sym ROT16,
+        options(att_syntax),
     );
-    ssse3_g1(
-        &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
-    );
-    ssse3_g2(
-        &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
-    );
-    ssse3_diagonalize(&mut b0, &mut b1, &mut c0, &mut c1, &mut d0, &mut d1);
-    ssse3_g1(
-        &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
-    );
-    ssse3_g2(
-        &mut a0, &mut b0, &mut c0, &mut d0, &mut a1, &mut b1, &mut c1, &mut d1,
-    );
-    ssse3_undiagonalize(&mut b0, &mut b1, &mut c0, &mut c1, &mut d0, &mut d1);
-    state[a0i] = a0;
-    state[a1i] = a1;
-    state[b0i] = b0;
-    state[b1i] = b1;
-    state[c0i] = c0;
-    state[c1i] = c1;
-    state[d0i] = d0;
-    state[d1i] = d1;
 }
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    use crate::low::generic::argon2::Argon2Out;
     use crate::low::generic::argon2::assert_matches_portable;
     use crate::low::x86_64::cpu::HaveSsse3;
 
     #[test]
     fn matches_portable() {
         let Some(_) = HaveSsse3::check() else { return };
-        // SAFETY: SSSE3 checked above.
-        assert_matches_portable(|x, y, out| unsafe { compress(x, y, out) });
+        assert_matches_portable(|x, y, out| {
+            let (dst, xor_dst) = match out {
+                Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
+                Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
+            };
+            // SAFETY: SSSE3 was checked above and the test owns complete blocks.
+            unsafe {
+                asm_call!(unsafe extern "sysv64" compress_ssse3_asm(
+                    dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst
+                ));
+            }
+        });
     }
 }

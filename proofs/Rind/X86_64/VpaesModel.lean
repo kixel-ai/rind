@@ -8,7 +8,8 @@ set_option linter.dupNamespace false
 /-!
 # The Rust around the vpaes assembly calls
 
-The constructors check the assembly return code. CBC passes a private
+The constructors use the translated `key_bits` and check the assembly
+return code. CBC passes a private
 copy of the IV and discards it. Only the raw calls are opaque, including
 the one-block and CTR wrappers which just supply the pointers.
 
@@ -136,15 +137,6 @@ unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) 
     }
 }
 
-fn key_bits(key: &[u8]) -> u32 {
-    match key.len() {
-        16 => 128,
-        24 => 192,
-        32 => 256,
-        _ => unreachable!("callers check the AES key length"),
-    }
-}
-
 ```
 -/
 
@@ -152,25 +144,18 @@ namespace rind.x86_64.aes
 namespace low.x86_64.vpaes_x86_64
 open rind.x86_64.low.x86_64.vpaes_x86_64
 
-def key_bits (key : Slice U8) : Result (BitVec 32) :=
-  match key.length with
-  | 16 => ok 128
-  | 24 => ok 192
-  | 32 => ok 256
-  | _ => fail .panic
-
 /-- The raw key setup calls return EAX and the initially zeroed output buffer. -/
 opaque set_encrypt_key : Slice U8 → BitVec 32 → Result (BitVec 32 × VpaesKey)
 opaque set_decrypt_key : Slice U8 → BitVec 32 → Result (BitVec 32 × VpaesDecKey)
 
 def VpaesKey.new (key : Slice U8) (_ : low.x86_64.cpu.HaveSsse3) : Result VpaesKey := do
   let bits ← key_bits key
-  let (ret, k) ← set_encrypt_key key bits
+  let (ret, k) ← set_encrypt_key key bits.bv
   if ret = 0 then ok k else fail .panic
 
 def VpaesDecKey.new (key : Slice U8) (_ : low.x86_64.cpu.HaveSsse3) : Result VpaesDecKey := do
   let bits ← key_bits key
-  let (ret, k) ← set_decrypt_key key bits
+  let (ret, k) ← set_decrypt_key key bits.bv
   if ret = 0 then ok k else fail .panic
 
 /-- The derived clone copies both fields of the key. -/

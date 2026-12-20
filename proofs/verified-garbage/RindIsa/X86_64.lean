@@ -729,9 +729,9 @@ def exec : Instr → State → Option State
   -- SDM Vol. 2, MUL. RDX is overwritten, so it can supply VG's source operand.
   | .mulMem m, s => (s.vg.load64 (s.vg.ea m)).map fun v =>
     { s with vg := execMul .rdx (s.vg.setReg .rdx v) }
-  -- SDM Vol. 2, BT. ZF is unchanged, OF and SF are undefined.
+  -- Intel preserves ZF but AMD leaves it undefined, as in s2n-bignum’s x86_BT.
   | .bt r n, s =>
-    if n < 64 then some { s with vg := s.vg.setFlags (some ((s.vg.gpr r).getLsbD n)) none s.vg.zf none }
+    if n < 64 then some { s with vg := s.vg.setFlags (some ((s.vg.gpr r).getLsbD n)) none none none }
     else none
   | .movRsp r, s => moveSp s (s.vg.gpr r)
   | .notReg d, s => if d ≠ .rsp then some { s with vg := s.vg.setReg d (~~~s.vg.gpr d) } else none

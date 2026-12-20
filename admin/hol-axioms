@@ -737,13 +737,11 @@ class Wrapper:
             self.inputs[reg.upper()] = operand(x.removesuffix(".cast::<u8>()"))
 
     def vector_stores(self, body):
-        """Two adjacent 128-bit stores return the register bytes in address order."""
-        match = re.fullmatch(r"\s*let\((\w+),(\w+)\):\(__m128i,__m128i\);\s*(unsafe\s*\{.*?\})\s*"
-                             r"let mut (\w+)=\[0u8;32\];\s*unsafe\s*\{\s*"
-                             r"_mm_storeu_si128\(\4\[0\.\.\]\.as_mut_ptr\(\)\.cast\(\),\1\);\s*"
-                             r"_mm_storeu_si128\(\4\[16\.\.\]\.as_mut_ptr\(\)\.cast\(\),\2\);\s*\}\s*\4\s*", body, re.S)
+        """The array transmute returns the two registers' bytes in array order."""
+        match = re.fullmatch(r"let\((\w+),(\w+)\):\(__m128i,__m128i\);(unsafe\{[^{}]*\})"
+                             r"unsafe\{core::mem::transmute::<\[__m128i;2\],\[u8;32\]>\(\[\1,\2\]\)\}", body)
         if not match or match[1] == match[2]:
-            raise Untranslatable("expected consecutive stores of distinct register outputs")
+            raise Untranslatable("expected the bytes of two distinct register outputs in order")
         self.stores = dict.fromkeys(match.group(1, 2))
         return match[3]
 
@@ -2094,10 +2092,10 @@ class Axiom:
             if result and self.wrapper.return_type != "bool" and (r := app(t, "read", 2)) and r[1] == state and \
                     is_const(r[0], self.wrapper.output):
                 return self.arm_output()
-            # `ival` reads a word as two's complement, as `BitVec.toInt` does.
-            if result and self.wrapper.return_type == "u64" and self.wrapper.output == "X0" and \
-                    (i := app(t, "ival", 1)) and app(i[0], "C_RETURN", 1) == [state]:
-                return f"{self.arm_output_word()}.bv.toInt"
+            if result and self.wrapper.return_type == "u64" and self.wrapper.output == "X0":
+                for op, field in (("val", "val"), ("ival", "bv.toInt")):
+                    if (i := app(t, op, 1)) and app(i[0], "C_RETURN", 1) == [state]:
+                        return f"{self.arm_output_word()}.{field}"
             if (a := app(t, "val", 1)) and a[0] in env["lengths"]:
                 return f"{env['lengths'][a[0]]}.length"
         # `let v = x in b`, `LET (\v. LET_END b) x`, is `b` with `x` for `v`.
@@ -3074,6 +3072,10 @@ class Axiom:
                     self.fail(f"`{show(c)}` is not a single exit condition at the stripped ret")
                 exit_pc = True
             elif self.routine == "bn_mul_mont" and (ret := read_of(c, "X0", post[1])) and app(ret, "word", 1) == [("N", 1)]:
+                continue
+            elif self.wrapper.output is None and "X0" in self.wrapper.written and self.muts() and \
+                    (eq := app(c, "=", 2)) and app(eq[0], "C_RETURN", 1) == [post[1]]:
+                # The wrapper discards X0 (e.g. optsub’s borrow) and keeps the memory result.
                 continue
             elif value := self.arm_return_value(c, env, post[1]):
                 results.append(value)

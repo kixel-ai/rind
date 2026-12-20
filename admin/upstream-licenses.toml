@@ -17,6 +17,7 @@ imported = [
   "rind-low/src/low/aarch64/aes_gcm/*.s",
   "rind-low/src/low/x86_64/aes_gcm_vaes/*.s",
   "proofs/verified-garbage/ArmPilot/Generated/*",
+  "proofs/verified-garbage/VgOwned/**/*.lean",
 ]
 
 [[source]]
@@ -84,6 +85,15 @@ copyright = ["Copyright 2014-2020 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "proofs/hol-light/armv7/gcm_ghash_v8.ml",
   "proofs/hol-light/armv7/gcm_init_v8.ml",
+]
+
+[[source]]
+# arm/openssl/keccak1600-armv4.s, generated from keccak1600-armv4.pl.
+license = "Apache-2.0"
+copyright = ["Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved."]
+files = [
+  "proofs/hol-light/armv7/keccak_f1600_int.ml",
+  "proofs/hol-light/armv7/keccak_f1600_neon.ml",
 ]
 
 [[source]]
@@ -523,6 +533,7 @@ files = [
 license = "Apache-2.0 OR BSD-3-Clause"
 copyright = ["Copyright (c) Individual contributors."]
 files = [
+  "proofs/verified-garbage/VgOwned/**/*.lean",
   "rind-low/src/low/*/vg/*.rs",
   "rind-low/src/low/x86_64/avx_ifma/vg_*.rs",
 ]
@@ -583,6 +594,8 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "rind-low/src/low/aarch64/aws_lc/sha1-armv8.const.rs",
+  "rind-low/src/low/aarch64/aws_lc/sha1_block_data_order_hw.*.s",
   "rind-low/src/low/aarch64/aws_lc/sha1_block_data_order_nohw.*.s",
   "rind-low/src/low/arm/aws_lc/aesv8-armx.s",
 ]
@@ -752,6 +765,7 @@ copyright = ["Copyright 2006-2016 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "rind-low/src/low/x86_64/aws_lc/sha1-x86_64.K_XX_XX.rs",
   "rind-low/src/low/x86_64/aws_lc/sha1_block_data_order_avx.*.s",
+  "rind-low/src/low/x86_64/aws_lc/sha1_block_data_order_avx2.*.s",
   "rind-low/src/low/x86_64/aws_lc/sha1_block_data_order_nohw.*.s",
   "rind-low/src/low/x86_64/aws_lc/sha1_block_data_order_ssse3.*.s",
 ]

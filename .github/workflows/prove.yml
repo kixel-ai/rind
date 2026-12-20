@@ -8,24 +8,23 @@ name: prove
 # from it, checks that the NEON vectors the Lean proofs test their aarch64
 # intrinsic models with are what an aarch64 CPU computes, and tests the Lean
 # specs the proofs in `proofs/` trust against the published vectors and rind.
-# It all runs on schedule (nightly for most checks, weekly on Sunday for Lean). None of it gates a merge: a failure on main alerts.
+# The full suite runs every Sunday at 18:00 UTC. A failure on main alerts
+# without blocking merges.
 # Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
-# Lean, each HOL Light target and the cosimulation cache a passing verdict
+# Bytes, Lean, each HOL Light target and the cosimulation cache a passing verdict
 # under the key that `result_key` in `admin/prove` computes from their
 # inputs. Scheduled and dispatched runs never read the cache: they check
 # everything, so a stale or planted entry never hides a failure there, and
-# save each key whose check passes. A push to main that changes rind's or
-# rind-low's source or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
+# save passing keys except bytes. A push to main that changes rind's or rind-low's source
+# or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
 # the commit that caused it. Beneath a HOL Light target's key, its entry
 # holds a verdict for each proof that passed, so a push that misses the key
 # restores main's last entry for the target and checks only the proofs whose
-# own key changed (`admin/prove --fast`). Lean is the exception: it runs weekly on Sunday (`0 18 * * 0`), on manual
-# dispatches, and on a push to main only when it lands a release PR (Monday–Saturday
-# schedules skip Lean to avoid burning hours of `public-async` compute every night).
-# A miss takes about two hours on
+# own key changed (`admin/prove --fast`). On a push to main, Lean runs only
+# when the push lands a release PR. A miss takes about two hours on
 # public-async, and checking every push queued them for up to 8.5 hours
 # (TESTING.md, "Strict Lean"). A release push reuses the weekly run's verdict
 # when the Lean inputs are unchanged since then, and checks them strictly
@@ -33,8 +32,6 @@ name: prove
 # included, passed (sh/release-proved.sh).
 on:
   schedule:
-    # Monday–Saturday: bytes, HOL Light, cosim, VG, NEON, spec tests, model check.
-    - cron: "0 18 * * 1-6"
     # Sunday: full suite including strict Lean.
     - cron: "0 18 * * 0"
   # A dispatch runs every job the schedule runs, unless `jobs` names some,
@@ -62,12 +59,16 @@ on:
       - admin/ledger
       - admin/lean-modules
       - admin/kernel-replay.lean
+      - admin/kernel-replay-cache.py
+      - admin/kernel-replay-cache-test
       - admin/lean_source.py
       - admin/lean_axioms.py
       - admin/lean_dependencies.py
       - admin/lean_foundations.py
       - admin/lean-reviewed
       - admin/test-lean-dependencies
+      - admin/lean_cache.py
+      - admin/test-lean-cache
       - admin/check-bv-lrat
       - admin/check-bv-lrat.lean
       - benchmarks/lean-proofs.json
@@ -186,17 +187,17 @@ jobs:
         env:
           JOBS: ${{ inputs.jobs }}
 
-  # Checks the bytes on every run: a release relies on them as on the proofs
+  # Reuse byte checks only on pushes to main: a release relies on them as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
   # with those generated from HOL Light theorems' statements. On hosted
   # runners, three printers run at a time to fit in 16 GiB. The statements
   # rind proves itself come from the snapshot its HOL Light jobs check.
   # Pushes and branch dispatches restore the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.
-  # Nightly runs and dispatches on main print fresh statements. Only main
+  # Sunday runs and dispatches on main print fresh statements. Only main
   # saves archives, including on a push that missed.
   # Each save takes a key built from a hash of the archive keys and the run
-  # ID. While the nightly passes the newest entry is at most a day old, well
+  # ID. Successful Sunday runs refresh the entry every seven days, well
   # within `admin/prove`'s 14-day eviction of the files it restores. No job
   # needs this one, so it delays none of the proofs.
   # Twice the uncached ubuntu-24.04 dispatch (50m25s), rounded up to 5 min.
@@ -214,9 +215,25 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      - name: Key
+        id: key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind'
+        run: |
+          key=$(nix develop .#hol-light --command admin/prove key bytes)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+
+      - name: Restore bytes result
+        id: result
+        if: steps.key.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/prove/keys/bytes
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
       # Never an exact hit, so the newest entry with the prefix comes back.
       - name: Restore the HOL Light statements
-        if: github.event_name == 'push' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main')
+        if: steps.result.outputs.cache-hit != 'true' && (github.event_name == 'push' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main'))
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
@@ -226,6 +243,7 @@ jobs:
       # Checkout cleans the workspace even when the runner keeps its home.
       # Only the restore above may supply statements to this check.
       - name: Bytes
+        if: steps.result.outputs.cache-hit != 'true'
         run: |
           nix develop .#hol-light --command env \
             XDG_CACHE_HOME="$GITHUB_WORKSPACE/.tmp/bytes-cache" \
@@ -239,7 +257,7 @@ jobs:
       # printed, since each archive depends only on its content key.
       - name: Statements key
         id: statements
-        if: ${{ success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '') }}
+        if: ${{ steps.result.outputs.cache-hit != 'true' && (success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '')) }}
         env:
           MAIN: ${{ github.ref == 'refs/heads/main' }}
         # One key per printing program, so the saved entry is named for all.
@@ -265,6 +283,13 @@ jobs:
         with:
           path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
           key: ${{ steps.statements.outputs.key }}
+
+      - name: Save bytes result
+        if: steps.key.outputs.key != '' && steps.result.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/prove/keys/bytes
+          key: ${{ steps.key.outputs.key }}
 
   # On a push to main, computes the key of each cached HOL Light check,
   # looking each up without downloading anything. The jobs below skip a check
@@ -364,6 +389,8 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
+        env:
+          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light aarch64
           key: ${{ needs.keys.outputs.hol-light-aarch64 }}
@@ -386,6 +413,8 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
+        env:
+          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light x86_64
           key: ${{ needs.keys.outputs.hol-light-x86_64 }}
@@ -407,12 +436,16 @@ jobs:
       - uses: ./.github/actions/nix
 
       - uses: ./.github/actions/prove
+        env:
+          RIND_PROVE_HOL_JOBS: 4
         with:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
 
-  # `admin/prove cosim` runs both campaigns as four shards each. On hosted
-  # AVX-512 runners, which also check the ZMM and
+  # `admin/prove cosim` first replays the fixed Lean flag cases on upstream's
+  # HOL Light x86 model in four shards, then runs both CPU campaigns as four
+  # shards each on hosted runners. The timings below are for the
+  # CPU campaigns. On hosted AVX-512 runners, which also check the ZMM and
   # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
   # minutes and the job 21; on the slower runners without AVX-512, 20 and
   # 22, and the job 27. Run one after the other on one CPU, the job took
@@ -502,16 +535,16 @@ jobs:
           "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
 
   # Runs weekly on Sunday (`0 18 * * 0`), on manual dispatches, and on a push
-  # only when it lands a release PR (Monday–Saturday schedules skip it; see the
-  # top). A release push translates to compute the key, then reuses main's
-  # verdict or checks the miss. Weekly and dispatched runs always check the
-  # proofs and replay the kernel. On public-async a miss took 3h49m–4h18m with a
+  # only when it lands a release PR. A release push translates to compute
+  # the key, then reuses main's verdict or checks the miss. Weekly and
+  # dispatched runs always check the proofs and replay the kernel.
+  # On public-async a miss took 3h49m–4h18m with a
   # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS
   # (TESTING.md, "Strict Lean"). A hosted branch dispatch ran over 4h30m,
   # so allow the full six hours on both runner classes.
   lean:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && github.event.schedule != '0 18 * * 1-6' && (github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && (github.event_name != 'push' || needs.select.outputs.release == 'true') }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 360
     steps:
@@ -540,10 +573,23 @@ jobs:
           key=$(nix develop .#prove --command admin/prove key lean)
           echo "key=$key" >>"$GITHUB_OUTPUT"
 
+      # A cached verdict skips replay. Never upload a previous run's file.
+      - name: Clear the previous Lean summary
+        run: rm -f .tmp/prove/kernel-replay/lean-proofs.json
+
       - uses: ./.github/actions/prove
         with:
           check: lean
           key: ${{ steps.key.outputs.key }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.repository == 'kixel-ai/rind' && github.ref == 'refs/heads/main' && hashFiles('.tmp/prove/kernel-replay/lean-proofs.json') != ''
+        with:
+          name: lean-proofs
+          path: .tmp/prove/kernel-replay/lean-proofs.json
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
 
   # Links `spec-server` once for the spec tests' rows below, which each take
   # it as an artifact. Linking compiles every Mathlib module it imports to C,

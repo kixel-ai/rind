@@ -405,18 +405,6 @@ fn test_toggle(id: &str, detected: bool) -> bool {
     detected && !crate::low::cpu_denied(id)
 }
 
-/// Read-only prefetch hint.
-pub(in crate::low) fn prefetch_ro<T>(ptr: *const T) {
-    // SAFETY: inline assembly
-    unsafe {
-        core::arch::asm!(
-            "prfm pldl1strm, [{ptr}]",
-            ptr = in(reg) ptr,
-            options(readonly, nostack)
-        );
-    }
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -431,7 +419,6 @@ mod tests {
         // SAFETY: `bytes` is 100 writable bytes.
         unsafe { call!(unsafe zero_bytes, bytes.as_mut_ptr(), 100) };
         assert_eq!(bytes, [0; 100]);
-        call!(prefetch_ro::<u8>, bytes.as_ptr());
         if std::arch::is_aarch64_feature_detected!("dit") {
             // SAFETY: the CPU has DIT, which this leaves as it found it.
             unsafe {

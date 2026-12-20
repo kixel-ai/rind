@@ -89,7 +89,7 @@ def inventory(modules, *flags):
         names = Path(scratch) / "modules"
         names.write_text("\n".join(modules) + "\n", encoding="utf-8")
         script = "../admin/spec-tests/list-core-models.lean"
-        lines = run("lake", "env", "lean", "--run", script, *flags, f"@{names}").splitlines()
+        lines = run(sys.executable, "../admin/lean_cache.py", "env", "lean", "--run", script, *flags, f"@{names}").splitlines()
     rows = [line.split("\t") for line in lines]
     read = [module for kind, module, *_ in rows if kind == "module"]
     asked, got = Counter(modules), Counter(read)
