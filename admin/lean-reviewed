@@ -3,7 +3,7 @@
 # output (Funs and Types), quote-checked shims, standard specs and their proofs.
 # Axioms require their own review even inside a listed module.
 Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
-Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Avx2Arith Ed25519Coords Ed25519Group Ed25519Limbs
+Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
 Rind HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
@@ -31,7 +31,7 @@ Rind.Aarch64 P384Keygen P384Select P384Signature P384Table P521 P521Agreement P5
 Rind.Aarch64 P521Keygen P521Msm P521Select P521Signature P521Table PointSelect Poly1305Choice Poly1305Finish
 Rind.Aarch64 Poly1305Fold Poly1305Init Poly1305Kernel Poly1305Powers Poly1305Setup Poly1305Unbounded
 Rind.Aarch64 Poly1305Update QuicDispatch Rejection Rng S2nAesGcm S2nBignum S2nCurve25519 S2nNist S2nSha3 Sha
-Rind.Aarch64 Sha256Hw Sha256x4 Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
+Rind.Aarch64 Sha256Hw Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
 Rind.Aarch64 SlhDsaChains SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes
 Rind.Aarch64 SlhDsaMessage SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Types TypesExternal
 Rind.Aarch64 VgHmac X25519 X25519Agreement X25519Bytes X448 XWing XWingApi
@@ -108,9 +108,9 @@ Rind.X86_64 Blockwise ChaCha20 ChaCha20Avx2 ChaCha20Cipher ChaCha20Generic ChaCh
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Rounds4 ChaCha20Poly1305Separate ChaChaQuic ChaChaSealer
 Rind.X86_64 CipherBytes CipherConstants CtEqual Curve448Fiat Curve448Field Curve448Points Curve448Scalar
 Rind.X86_64 Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch
-Rind.X86_64 EcdsaPublicKey Ed25519 Ed25519Avx2Field Ed25519Avx2Lanes Ed25519Avx2Loop Ed25519Avx2Msm
-Rind.X86_64 Ed25519Avx2Points Ed25519Avx2Table Ed25519Avx2Vec Ed25519Avx2Words Ed25519Ifma Ed25519Msm
-Rind.X86_64 Ed25519MsmDispatch Ed25519Verify Funs FunsExternal GcmBackend GcmSealer Ghash GhashAvx512
+Rind.X86_64 EcdsaPublicKey Ed25519
+Rind.X86_64 Ed25519Ifma Ed25519Msm
+Rind.X86_64 Ed25519Verify Funs FunsExternal GcmBackend GcmSealer Ghash GhashAvx512
 Rind.X86_64 GhashClmul GhashFold GhashNohw GhashSsse3Reduce GhashWide HalfSize Hkdf HkdfAead HkdfExpand Hmac
 Rind.X86_64 HmacApi HmacDispatch HolBindings Hpke HpkeConstructors HpkeSetup Keccak4xAvx2 Keccak8Avx512
 Rind.X86_64 KeccakDispatch KeyLoad Lanes512 LinuxBuild Md5 MixAddCore MixAddMemory MixAddRun MixAddSameX

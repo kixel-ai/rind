@@ -1,13 +1,12 @@
 module
 public import Rind.X86_64.Simd
-public import Rind.Ed25519Avx2Arith
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd
 
 /-!
 # The AVX2 intrinsics of Ed25519's multiplication, lane by lane
 
-`low::x86_64::edwards25519_msm_avx2` computes on each lane of a vector
+the shared AVX2 arithmetic computes on each lane of a vector
 alone but for its shuffles: these state the lanes of each vector
 `Rind.X86_64.Simd`'s models build, as natural numbers, one 32-bit lane
 (`lane32x8`) or one 64-bit lane (`lane64x4`) at a time, so `simp` can push a

@@ -30,12 +30,13 @@ macro_rules! generation {
             }
 
             /// Checks verified-garbage's key is of the size asked for.
-            fn vg_check() {
+            fn vg_check() -> Dit<()> {
                 assert_eq!(vg_generate().modulus_len(), $bits / 8);
+                dit()
             }
 
             #[bench(setup = vg_check)]
-            fn verified_garbage(_: &()) {
+            fn verified_garbage(_: &Dit<()>) {
                 black_box(vg_generate());
             }
 

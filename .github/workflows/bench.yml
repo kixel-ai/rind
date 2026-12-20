@@ -434,9 +434,9 @@ jobs:
           filter="(^|/)($libs)(/|\$)"
           # Time RustCrypto where aws-lc-rs and ring offer no baseline.
           # RUSTCRYPTO_ONLY skips Argon2id and SLH-DSA on portable rows.
-          # Keep the portable rind rows for Ed448, X448 and X-Wing.
+          # Keep the portable rind rows for Ed448, X448, X-Wing and HPKE.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|ed448|x448|xwing)-[^/]+/rustcrypto$'
+            filter+='|^(argon2id|slhdsa|ed448|x448|xwing|hpke)-[^/]+/rustcrypto(/|$)'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})

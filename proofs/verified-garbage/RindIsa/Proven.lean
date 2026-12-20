@@ -1,9 +1,11 @@
 module
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.BignumCmpLt
+public import RindIsa.AArch64.BignumDemont
 public import RindIsa.AArch64.BignumEq
 public import RindIsa.AArch64.BignumModAdd
 public import RindIsa.AArch64.BignumModSub
+public import RindIsa.AArch64.BignumMontmul
 public import RindIsa.AArch64.BignumMux
 public import RindIsa.AArch64.BnMulMont
 public import RindIsa.AArch64.ChaCha20Poly1305
@@ -14,6 +16,7 @@ public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.AArch64.Sha256x4
 public import RindIsa.AArch64.Sha256Scalar
 public import RindIsa.AArch64.Vpaes
 public import RindIsa.AArch64.Zero
@@ -77,6 +80,8 @@ def proven : List Proven :=
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Scalar.table)] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Hw.table)] },
+   { path := "rind::low::aarch64::sha256x8::sha256_compress_x4", prog := Sha256x4.prog,
+     statics := [(Sha256x4.kName, "rind::low::aarch64::sha256::K256", Sha256x4.table)] },
    { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key", prog := Vpaes.setKey false,
      statics := [] },
    { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key", prog := Vpaes.setKey true,
@@ -133,6 +138,8 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::aarch64::bignum_mux::bignum_mux_unchecked", BignumMux.prog),
    ("rind::low::aarch64::bignum_modadd::bignum_modadd_unchecked", BignumModAdd.prog),
    ("rind::low::aarch64::bignum_modsub::bignum_modsub_unchecked", BignumModSub.prog),
+   ("rind::low::aarch64::bignum_demont::bignum_demont_unchecked", BignumDemont.prog),
+   ("rind::low::aarch64::bignum_montmul::bignum_montmul_unchecked", BignumMontmul.prog),
    ("rind::low::aarch64::p256_montjmixadd::p256_montjmixadd", MixAdd.program .p256),
    ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", MixAdd.program .p384),
    ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
