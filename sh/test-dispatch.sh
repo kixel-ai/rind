@@ -49,6 +49,20 @@ unset CHECK_QUEUE CHECK_MODULES
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
+# The browser fixture builds exactly the adapters the version check knows.
+# Use real Cargo metadata, but record the clippy selection instead of building.
+cat >"$fixture/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == metadata ]]; then exec "$REAL_CARGO" "$@"; fi
+[[ $1 == clippy ]] || exit 1
+printf '%s\n' "$@" | awk 'take { print; take=0 } $0 == "-p" { take=1 }'
+EOF
+chmod +x "$fixture/bin/cargo"
+real_cargo=$(command -v cargo)
+REAL_CARGO="$real_cargo" PATH="$fixture/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
+    bash sh/dispatch.sh task wasm-fixture | sort >"$fixture/selected"
+{ echo wasm-fixture; sh/adapter-versions.sh --list; } | sort | diff -u - "$fixture/selected"
+rm "$fixture/bin/cargo"
 cp sh/{ci,changed,dispatch}.sh "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do

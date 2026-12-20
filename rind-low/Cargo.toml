@@ -17,6 +17,9 @@ rust-version.workspace = true
 [package.metadata.docs.rs]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "i686-unknown-linux-gnu"]
 
+[package.metadata.rind]
+role = "core"
+
 [features]
 # rind's features of the same names turn these on; rind depends on this crate
 # with `default-features = false`.
