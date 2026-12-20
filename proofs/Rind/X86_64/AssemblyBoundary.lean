@@ -8,6 +8,8 @@ import all Rind.X86_64.AesGcmAvx512Asm
 import all Rind.X86_64.AesGcmAvx512Update
 import all Rind.X86_64.AffineProof
 import all Rind.X86_64.AffineTrace
+import all Rind.X86_64.Argon2Avx2Asm
+import all Rind.X86_64.Argon2Avx2Correct
 import all Rind.X86_64.ChaCha20Poly1305Asm
 import all Rind.X86_64.ChaCha20Poly1305Correct
 import all Rind.X86_64.ChaCha20Ssse3
@@ -35,6 +37,8 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.affine.affine_correct
 #check_spec_boundary rind.x86_64.affine.affinex_correct
 #check_spec_boundary rind.x86_64.affine.constant_time
+#check_spec_boundary rind.x86_64.argon2avx2asm.constant_time
+#check_spec_boundary rind.x86_64.argon2avx2asm.correct
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.open_avx2_constant_time
 #check_spec_boundary rind.x86_64.chacha20poly1305asm.seal_sse_constant_time

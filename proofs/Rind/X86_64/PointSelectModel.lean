@@ -42,6 +42,7 @@ pub(crate) fn bignum_aff_point_select_p256(z: &mut [u64; 8], table: &[u64], inde
 pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
     select(z, table, 16, index)
 }
+
 ```
 -/
 

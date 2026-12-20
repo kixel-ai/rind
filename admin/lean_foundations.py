@@ -33,7 +33,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/Aarch64/NeonModel.lean",
         "proofs/Rind/Aarch64/PointSelectModel.lean",
-        "proofs/Rind/Argon2Avx2/DriverModel.lean",
         "proofs/Rind/Argon2Avx512/DriverModel.lean",
         "proofs/Rind/Argon2Neon/DriverModel.lean",
         "proofs/Rind/Argon2Ssse3/DriverModel.lean",

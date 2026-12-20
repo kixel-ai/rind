@@ -24,6 +24,7 @@ public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
+public import RindIsa.X86_64.Argon2Avx2
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.Compare
@@ -179,7 +180,10 @@ def vpaesStatics : List (String × String × List (BitVec 64)) :=
   [(Vpaes.constsName, "rind::low::x86_64::vpaes_x86_64::VPAES_CONSTS", Vpaes.consts)]
 
 def proven : List Proven :=
-  [{ path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
+  [{ path := "rind::low::x86_64::argon2::compress_avx2_asm", prog := Argon2Avx2.prog,
+     ret := plainRet, statics := [(Argon2Avx2.rot24Name, "rind::low::x86_64::argon2::ROT24", Argon2Avx2.rot24),
+       (Argon2Avx2.rot16Name, "rind::low::x86_64::argon2::ROT16", Argon2Avx2.rot16)] },
+   { path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::bignum_copy_row_from_table_avx2::copy_row_avx2",
      prog := CopyRow.prog, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::cpu::zero_bytes_sse2", prog := Zero.prog false, ret := plainRet, statics := [] },

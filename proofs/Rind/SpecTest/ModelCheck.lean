@@ -1,9 +1,10 @@
 module
 public import Rind.SpecTest.Framing
+public import Rind.ExecWitness
 public import Rind.Mcu.Sha256IramModel
 public import Rind.Mcu.Poly1305Model
 public import Rind.Argon2.Block
-public import Rind.Argon2Avx2.DriverModel
+public import Rind.Argon2Avx2.Block
 public import Rind.Argon2Avx512.DriverModel
 public import Rind.Argon2Ssse3.DriverModel
 public import Rind.Argon2Neon.DriverModel
@@ -75,10 +76,37 @@ def tableWords (arg : Arg) : Except String (Slice U64) := do
 
 def tableHex (words : List U64) := hex (words.flatMap fun w => w.bv.toLEBytes)
 
+namespace ArgonAvx2
+open VG rind.x86_64.asm rind.x86_64.argon2avx2asm Rind.X86_64.Argon2Avx2
+open rind.argon2.low.generic.argon2 Rind.Argon2.Avx2
+
+def fill (m : VG.Mem) (a : Addr) (b : Argon2Block) :=
+  (List.finRange 32).foldl (fun mem i => mem.writeW (ptr a i.val) (load b i)) m
+
+/-- Separate aligned input, output, static and stack regions. -/
+def compress (x y : Argon2Block) (old : Option Argon2Block) : Std.Result Argon2Block :=
+  let m := fill (fill (fun _ => 0) 1024 x) 2048 y
+  let m := old.elim m (fill m 3072)
+  let s : S := { lo := 8192, vg := {
+    gpr := fun
+      | .rsi => 1024 | .rdx => 2048 | .rdi => 3072 | .rsp => 12296
+      | .rcx => if old.isSome then 1 else 0
+      | _ => 0
+    cf := none, sf := none, zf := none, of := none
+    mem := (m.writeW 4096 mask24).writeW 4128 mask16
+    syms := fun n => if n = rot24Name then 4096 else if n = rot16Name then 4128 else 0
+    rd := [⟨1024,2048⟩, ⟨4096,64⟩], wr := [⟨12296,8⟩, ⟨3072,1024⟩] }}
+  -- Five enclosing sequences, four loop iterations and three levels in the body.
+  match rind.witness.finish I 12 prog s with
+  | some t => Std.Result.ok (store (blockAt t.vg.mem 3072))
+  | none => Std.Result.fail .panic
+
+end ArgonAvx2
+
 open rind.argon2.low.generic.argon2 Rind.Argon2 in
 /-- Run every Argon2 compression driver with the same destination mode. -/
 def argonBlock (x y : Argon2Block) (old : Option Argon2Block) : Std.Result String := do
-  let results ← [Rind.Argon2.portableCompress, Avx2.compress, Avx512.compress, Ssse3.compress, Neon.compress .neon,
+  let results ← [Rind.Argon2.portableCompress, ArgonAvx2.compress, Avx512.compress, Ssse3.compress, Neon.compress .neon,
     Neon.compress .sha3].mapM fun f => f x y old
   Std.Result.ok (String.intercalate " " (results.map fun b => tableHex b.val))
 

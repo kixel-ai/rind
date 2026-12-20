@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Abi
+public import Rind.X86_64.CopyRow
 @[expose] public section
 
 open Aeneas Aeneas.Std Result VG Rind.X86_64.CopyRow

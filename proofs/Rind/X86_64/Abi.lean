@@ -8,6 +8,7 @@ public import Rind.X86_64.ChaCha20.FunsExternal
 public import Rind.X86_64.VpaesBinding
 public import Rind.X86_64.GhashSsse3Binding
 public import Rind.X86_64.AesCbcVaesBinding
+public import Rind.X86_64.Argon2Avx2Binding
 @[expose] public section
 
 open Aeneas Aeneas.Std VG
@@ -55,6 +56,7 @@ open rind.x86_64.aes.low.x86_64.vpaes_x86_64
 
 /-- Extern calling conventions awaiting operand extraction. -/
 inductive ManualLinked : {α : Type} → abi.Call I α → Prop where
+  | argon2 (x y out) : ManualLinked (argon2avx2asm.invocation x y out)
   | copyRow (z table : Slice U64) (height index : U64) (token : low.x86_64.cpu.HaveAvx2)
       (avx : low.x86_64.cpu.HaveAvx2.check = Result.ok (some token))
       (size : table.length = height.val * z.length) (out : 8 * z.length < 2^64)

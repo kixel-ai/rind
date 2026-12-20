@@ -49,6 +49,9 @@ import Rind.BvAxioms
 -- Inspect the private bv_decide declarations behind the exported proofs.
 import all Rind.Aes
 import all Rind.AesInverse
+import all Rind.Argon2Avx2.Mixing
+import all Rind.Argon2Avx2.Rounds
+import all Rind.X86_64.Argon2Avx2Stack
 import all Rind.X86_64.AesNohw
 import all Rind.X86_64.AesNohwBatch
 import all Rind.X86_64.AesNohwCtr
@@ -16321,29 +16324,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #check_witness Rind.Argon2.X86_64.dispatch_spec using rind.witness.noArguments
 
-/-- info: 'Rind.Argon2.X86_64.dispatch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Rind.Argon2.X86_64.dispatch_spec
+#bv_axioms Rind.Argon2.X86_64.dispatch_spec sysv_x86_64_call
 
 /-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.X86_64.derive_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.X86_64.derive_spec using Rind.Argon2.apiWitness
 
-/-- info: 'Rind.Argon2.X86_64.derive_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Rind.Argon2.X86_64.derive_spec
+#bv_axioms Rind.Argon2.X86_64.derive_spec sysv_x86_64_call
 
 /-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.X86_64.verify_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness Rind.Argon2.X86_64.verify_spec using Rind.Argon2.apiWitness
 
-/-- info: 'Rind.Argon2.X86_64.verify_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_bytes_generated,
- sysv_x86_64_call] -/
-#guard_msgs in
-#print axioms Rind.Argon2.X86_64.verify_spec
+#bv_axioms Rind.Argon2.X86_64.verify_spec ct_compare_bytes_generated sysv_x86_64_call
 
 /- ECDSA signing loader panic-freedom pins. -/
 /-- info: rind.x86_64.witness.p256SigningPkcs8 witnesses rind.x86_64.p256_signing_pkcs8_panic_free; outside facts: [(∃ e,

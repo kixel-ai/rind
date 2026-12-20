@@ -207,7 +207,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
-- `Argon2Avx2`: `DriverModel`
 - `Argon2Avx512`: `DriverModel`
 - `Argon2Neon`: `DriverModel`, `FunsExternal`
 - `Argon2Ssse3`: `DriverModel`
@@ -3791,16 +3790,16 @@ and `compress_xor`. The quote in `Block.lean` covers the dispatch on the
 borrowed destination. `FunsExternal.lean` models the quoted `write_word`
 as a bounds-checked array update. The Set proof works for arbitrary
 initial contents because every word is overwritten before use.
-`Rind/Argon2Avx2/` extracts the two AVX2 rounds separately from the raw
-pointer loads and stores. It proves four-lane BlaMka against the same
-scalar specification, GB's four word rotations including both byte
-shuffle masks, and the two rounds' diagonal and inverse shuffles in
-terms of the extracted GB. `Permutation.lean` proves that each round
-computes the scalar permutation twice, on contiguous rows or interleaved
-columns. `Lines.lean` proves that the lines of either phase are disjoint.
-The quote-checked `DriverModel.lean` groups the 32 registers as in Rust, calls
-the extracted rounds and models the aligned loads and stores. `Block.lean`
-proves the resulting G equals the scalar specification for Set and Xor.
+
+`Rind/Argon2Avx2/` proves the AVX2 instruction lists implement four-lane
+BlaMka, the rotations using the linked shuffle masks, and two scalar
+permutations per group of rows or columns. `X86_64/Argon2Avx2Correct.lean`
+composes the stack, loads, loops, register rounds and stores into a proof
+of G for Set and Xor against `BlockSpec.lean`. Both that proof and the
+address and branch trace proof in `Argon2Avx2Asm.lean` use the same
+`RindIsa` program checked against ELF and Mach-O. The dispatch proof
+crosses the existing `sysv_x86_64_call` boundary. The x86_64 instruction
+model remains unaudited.
 
 `Rind/Argon2Avx512/` extracts both AVX-512F rounds, including the
 checked indices into the 16-register array. `Mixing.lean` proves that
@@ -3816,8 +3815,7 @@ byte alignment. `Round.lean` proves the round permutes a line at any
 eight in-bounds register indices. `Block.lean` proves the row and column
 index maps cover all 64 registers exactly once per phase, and that the
 quote-checked driver implements G for both output modes. All three x86_64
-proofs share `Argon2/Permutation.lean`'s scalar schedule. SSSE3 and AVX2
-also share `Argon2/Rotations.lean`'s rotate-by-63 identity.
+proofs share `Argon2/Permutation.lean`'s scalar schedule.
 
 `Rind/Argon2Neon/` extracts the two halves of each NEON and SHA3 vector
 round, both diagonal shuffles and the scalar loop. `Mixing.lean` proves
@@ -6030,10 +6028,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   for compression, `BlakeSpec.lean` and `HashSpec.lean` for the hashes, and
   `TraversalSpec.lean` for the matrix and tag. `Axioms.lean`
   checks the proofs' axiom dependencies.
-- `Rind/Argon2Avx2/`: the x86_64 register operations, their lane proofs
-  in `Mixing.lean`, `Rotations.lean` and `Rounds.lean`, and `Permutation.lean`
-  and `Block.lean` linking the rounds and `DriverModel.lean` to the scalar
-  specification. `Axioms.lean` checks their axiom dependencies.
+- `Rind/Argon2Avx2/` proves the register rounds against the scalar
+  permutation. `Rind/X86_64/Argon2Avx2*.lean` proves the complete program,
+  its leakage contract and its SysV frame. `Argon2Avx2/Axioms.lean`
+  checks the dependencies through dispatch.
 - `Rind/Argon2Avx512/`: the 512-bit operations, proofs of the extracted
   rounds and quote-checked `DriverModel.lean`, and their axiom checks.
 - `Rind/Argon2Ssse3/`: the 128-bit operations and proofs of the extracted

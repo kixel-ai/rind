@@ -54,7 +54,7 @@ Rind.Aarch64.Symmetric Funs Types TypesExternal
 Rind.Argon2 Addresses Api Backend BlakeSpec Block BlockSpec Caller Compare Compression CtEqual Derive Final
 Rind.Argon2 Funs FunsExternal Hash HashSpec Indexing Lines Memory Mixing MixingSpec Pairs Permutation
 Rind.Argon2 Rotations Spec Streaming Traversal TraversalSpec Types TypesExternal Wipe
-Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rotations Rounds Types TypesExternal
+Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rounds Types TypesExternal
 Rind.Argon2Avx512 Block Funs Mixing Rounds Shuffles
 Rind.Argon2Neon Access Block Funs FunsExternal Mixing Round Scalar Types TypesExternal
 Rind.Argon2Ssse3 Block Funs Mixing Round
