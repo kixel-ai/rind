@@ -14,7 +14,7 @@ mod generate;
 ///
 /// Construction is kept separate from the operation wrapper so proof
 /// extraction can establish the key invariant without entering exponentiation.
-pub(crate) struct RsaPrivKey {
+pub(crate) struct RsaPrivateKey {
     public: RsaPublicKey,
 
     p: SecretRsaPosIntModP,
@@ -39,7 +39,7 @@ pub(crate) struct RsaPrivKey {
     ifma: low::IfmaCrt,
 }
 
-impl RsaPrivKey {
+impl RsaPrivateKey {
     /// Checks and takes a key's components, which may be wider than they
     /// need, so no width depends on a secret: each but d is narrowed to the
     /// width its prime's public length sets.
@@ -360,7 +360,7 @@ impl RsaPrivKey {
     }
 }
 
-impl Drop for RsaPrivKey {
+impl Drop for RsaPrivateKey {
     fn drop(&mut self) {
         low::zeroise_value(&mut self.p0);
         low::zeroise_value(&mut self.q0);
@@ -427,7 +427,15 @@ impl RsaPrivate {
     pub(crate) fn swap_crt_exponents(&mut self) {
         self.key.swap_crt_exponents();
     }
+
+    #[cfg(all(test, rind_backend = "x86_64"))]
+    pub(crate) fn crt_both(&self, c: &RsaPosIntModN) -> Option<[RsaPosIntModN; 2]> {
+        self.key.crt_both(c)
+    }
 }
+
+/// The validated component state, named for proof extraction.
+pub(crate) type RsaPrivKey = RsaPrivateKey;
 
 /// 1 where `dp = d mod (p - 1)` and `dp * e = 1 (mod p - 1)`, else 0.
 ///
