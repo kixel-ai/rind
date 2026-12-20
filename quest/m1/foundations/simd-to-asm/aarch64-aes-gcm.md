@@ -28,7 +28,7 @@ The fifth slice replaces AES-192 and AES-256 forward expansion with fixed-size a
 
 ### Remaining work
 
-- Ground the six single-block, three inverse schedule and three forward schedule proofs in ArmPilot/Sail, including layout, x30 preservation, AESD and AESIMC. Retire `RindRoutines.pendingInverse` and mark the two cosimulation rows `sail` when their refinements land.
+- Ground the six single-block, three inverse schedule and three forward schedule proofs in ArmPilot/Sail, including layout, x30 preservation, AESD and AESIMC. Retire the AES entries of `RindRoutines.pending` and mark the two cosimulation rows `sail` when their refinements land.
 - Replace CBC, CTR, short AES-GCM, PMULL GHASH and NEON fallback intrinsic kernels. Register their emitted bytes and prove each program against the grounded ISA.
 - Remove `AesGcmModel.lean` and its registrations once all its callers are covered.
 - Complete the proof and constant-time checks above and paired Apple and Neoverse measurements across the remaining paths. Neoverse measurements cover single-block QUIC header protection and AES key wrap and unwrap. The inverse schedule slice also covers CBC decryption setup for all three key sizes and AES-KW/KWP unwrap for 16- and 32-byte inputs. Apple measurements remain open.

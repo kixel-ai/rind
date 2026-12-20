@@ -321,7 +321,7 @@ theorem rind_logic (d n m : Reg) : RindRefines execute (.lsrv d n m) ∧
     simp only [Rind.AArch64.exec, Option.some.injEq] at ok
     subst t
     refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
-  · simp only [execute, run, decode_lsrv_aarch64_instrs_integer_shift_variable,
+  · simp only [execute, run, decode_lslv_aarch64_instrs_integer_shift_variable,
       execute_aarch64_instrs_integer_shift_variable, ShiftReg, reg_nat, X_read, X_set, normal, ← h.gpr]
     rfl
   · rw [← BitVec.zero_or (x := s.vg.gpr m), ← BitVec.shiftLeft_zero (s.vg.gpr m)]

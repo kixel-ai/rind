@@ -13,8 +13,9 @@ import all ArmPilot.Scope
 # Proven AArch64 routines in Sail
 
 Every inline block and every call-free function in rind's AArch64 registry
-except the single-block decryptors and inverse schedules use only instructions
-refined against Sail. Those six await AESD or AESIMC. A placement certificate (`Layout`) for its image then
+except the Argon2 compressions, the single-block decryptors and the inverse
+schedules use only instructions refined against Sail. The Argon2 pair awaits
+UMULL and UMLAL, the other six AESD or AESIMC. A placement certificate (`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
@@ -28,9 +29,11 @@ One-block wrappers lift through RET under the same assumptions.
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- AESD and AESIMC still need Sail word refinements. -/
-def pendingInverse : List String :=
-  ["rind::low::aarch64::aes::aes128_block_dec_asm",
+/-- UMULL, UMLAL, AESD and AESIMC still need Sail word refinements. -/
+def pending : List String :=
+  ["rind::low::aarch64::argon2::neon",
+   "rind::low::aarch64::argon2::sha3",
+   "rind::low::aarch64::aes::aes128_block_dec_asm",
    "rind::low::aarch64::aes::aes192_block_dec_asm",
    "rind::low::aarch64::aes::aes256_block_dec_asm",
    "rind::low::aarch64::aes::aes128_invert_asm",
@@ -38,9 +41,9 @@ def pendingInverse : List String :=
    "rind::low::aarch64::aes::aes256_invert_asm"]
 
 /-- Pin the exact gap so either new unsupported code or a newly covered
-inverse routine requires updating the lift. -/
+pending routine requires updating the lift. -/
 theorem proven_supported :
-    (proven.filter fun x => callFree x.prog && !supportedCode x.prog).map (·.path) = pendingInverse := by
+    (proven.filter fun x => callFree x.prog && !supportedCode x.prog).map (·.path) = pending := by
   decide +kernel
 
 /-- Only VPAES's callers use calls. -/
@@ -67,7 +70,7 @@ variable {im : Image} {p r : Addr}
 abbrev Ret (im : Image) (r : Addr) : Prop := im.fetch r = some (.ofNat 32 AArch64.retWord)
 
 theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
-    (ready : x.path ∉ pendingInverse) (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
+    (ready : x.path ∉ pending) (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
     (ret : Ret im r) :
     Returned im x.prog p Pre := by
   have ok : supportedCode x.prog := by

@@ -513,6 +513,7 @@ files = [
   "proofs/verified-garbage/RindIsa/AArch64/BignumDemont.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumEq.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModAdd.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumModinv.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModSub.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumMontmul.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumMux.lean",

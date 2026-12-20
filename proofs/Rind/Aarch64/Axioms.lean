@@ -4950,6 +4950,14 @@ private theorem discharge_witness_p256EcdsaSha512Safe (h : Runs) (hv : RunsP256)
 #guard_msgs in
 #print axioms bignumMontmul.constant_time
 
+/-- info: rind.aarch64.witness.assembly.bignum_modinv_constant_time witnesses rind.aarch64.bignumModinv.constant_time; outside facts: [] -/
+#guard_msgs in
+#check_witness bignumModinv.constant_time using witness.assembly.bignum_modinv_constant_time
+
+/-- info: 'rind.aarch64.bignumModinv.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignumModinv.constant_time
+
 /-- info: rind.aarch64.witness.mlkemDecompress witnesses rind.aarch64.MlKemCoding.decompress_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness MlKemCoding.decompress_spec using witness.mlkemDecompress

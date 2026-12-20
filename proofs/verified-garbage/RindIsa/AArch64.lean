@@ -243,6 +243,8 @@ inductive Instr
   | stpZr (t : Reg) (off : Nat)
   /-- `lsr xd, xn, xm` (alias of LSRV, 64-bit). -/
   | lsrv (d n m : Reg)
+  /-- `lsl xd, xn, xm` (alias of LSLV, 64-bit). -/
+  | lslv (d n m : Reg)
   /-- `add xd, xn, xm, lsr #sh` (ADD (shifted register), 64-bit). -/
   | addLsr (d n m : Reg) (sh : Fin 64)
   /-- `csel xd, xn, xzr, cc` (CSEL, 64-bit). -/
@@ -299,12 +301,20 @@ inductive Instr
   | cmpZr (n : Reg)
   /-- `cmp xn, xm` (alias of SUBS (shifted register), 64-bit, `Rd = 31`, no shift) -/
   | cmpReg (n m : Reg)
+  /-- `ccmp xn, xm, #nzcv, cc` (CCMP (register), 64-bit). -/
+  | ccmpReg (n m : Reg) (nzcv : Fin 16) (cc : CondCode)
   /-- ADC Xd, XZR, Xm (the left operand is zero). -/
   | adcZeroLeft (d m : Reg)
   /-- CSINV Xd, XZR, XZR, CC gives the carry mask. -/
   | csetmCs (d : Reg)
   /-- STR XZR, [Xn, Xm, LSL #3]. -/
   | strZeroRegShl (n m : Reg)
+  /-- `csetm xd, ne` (alias of CSINV Xd, XZR, XZR, EQ). -/
+  | csetmNe (d : Reg)
+  /-- `adds xzr, xn, xm` (ADDS (shifted register), 64-bit, `Rd = 31`, no shift). -/
+  | addsFlags (n m : Reg)
+  /-- `negs xd, xm` (alias of SUBS (shifted register), 64-bit, `Rn = 31`, no shift). -/
+  | negs (d m : Reg)
   deriving DecidableEq, Repr
 
 /-- Branch conditions: VG's CBZ and CBNZ, and B.cond on a condition code
@@ -772,6 +782,8 @@ def exec : Instr → State → Option State
     else none
   | .lsrv d n m, s =>
     some { s with vg := s.vg.write .x d (s.vg.gpr n >>> ((s.vg.gpr m).toNat % 64)) }
+  | .lslv d n m, s =>
+    some { s with vg := s.vg.write .x d (s.vg.gpr n <<< ((s.vg.gpr m).toNat % 64)) }
   | .addLsr d n m sh, s =>
     some { s with vg := s.vg.write .x d (s.vg.gpr n + (s.vg.gpr m >>> sh.val)) }
   | .cselZr d n cc, s =>
@@ -843,6 +855,14 @@ def exec : Instr → State → Option State
     let x := s.vg.gpr n
     some { s with vg := { s.vg with nf := x.msb, zf := decide (x = 0), c := true, vf := false } }
   | .cmpReg n m, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~(s.vg.gpr m)) true }
+  | .ccmpReg n m nzcv cc, s =>
+    some { s with vg := if cc.holds s.vg then
+      s.vg.flagsAdd (s.vg.gpr n) (~~~(s.vg.gpr m)) true else { s.vg with
+        nf := nzcv.val.testBit 3, zf := nzcv.val.testBit 2, c := nzcv.val.testBit 1,
+        vf := nzcv.val.testBit 0 } }
+  | .csetmNe d, s => some { s with vg := s.vg.write .x d (if s.vg.zf then 0 else ~~~0#64) }
+  | .addsFlags n m, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (s.vg.gpr m) false }
+  | .negs d m, s => some { s with vg := s.vg.addWithCarry .x d 0 (~~~(s.vg.gpr m)) true }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others each register's or doubleword's. -/
@@ -916,10 +936,11 @@ def addrs : Instr → State → List Addr
     [s.vg.gpr n + BitVec.ofInt 64 off, s.vg.gpr n + BitVec.ofInt 64 (off + 16)]
   | .ldpQPost _ _ n _, s | .stpQPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + BitVec.ofNat 64 16]
   | .ldrD _ n, s => [s.vg.gpr n]
-  | .moviZero8 .., _ | .mvnZr .., _ | .lsrv .., _ | .addLsr .., _ | .cselZr .., _
+  | .moviZero8 .., _ | .mvnZr .., _ | .lsrv .., _ | .lslv .., _ | .addLsr .., _ | .cselZr .., _
   | .cmpImmW .., _ | .tstBit .., _
   | .cmpImm .., _ | .subsImm .., _ | .addsImm .., _ | .andImm .., _ | .eorImm .., _ | .adcZr .., _ | .adcZeroLeft .., _ | .neg .., _
-  | .movReg .., _ | .umovB .., _ | .cmpReg .., _ => []
+  | .movReg .., _ | .umovB .., _ | .cmpReg .., _
+  | .ccmpReg .., _ | .csetmNe .., _ | .addsFlags .., _ | .negs .., _ => []
 
 /-- The CPU features beyond the baseline: VG's for its own, none for the
 others, which are A64 and AdvSIMD baseline instructions. -/
@@ -1123,6 +1144,7 @@ def Instr.encode : Instr → Option (List Nat)
       some [0xA9000000 ||| (off / 8) <<< 15 ||| Enc.r31 <<< 10 ||| Enc.r31 <<< 5 ||| t.index]
     else none
   | .lsrv d n m => some [0x9AC02400 ||| Enc.rdnm d.index n.index m.index]
+  | .lslv d n m => some [0x9AC02000 ||| Enc.rdnm d.index n.index m.index]
   | .addLsr d n m sh => some [0x8B400000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
   | .cselZr d n cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index n.index Enc.r31]
   | .subSp k => some [0xD10003FF ||| k.val <<< 10]
@@ -1158,6 +1180,12 @@ def Instr.encode : Instr → Option (List Nat)
   | .sbcsFlags n => some [0xFA1F001F ||| n.index <<< 5]
   | .cmpZr n => some [0xEB1F001F ||| n.index <<< 5]
   | .cmpReg n m => some [0xEB000000 ||| Enc.rdnm Enc.r31 n.index m.index]
+  | .ccmpReg n m nzcv cc =>
+    some [0xFA400000 ||| m.index <<< 16 ||| Enc.cond cc <<< 12 ||| n.index <<< 5 ||| nzcv.val]
+  -- CSETM inverts the encoded CSINV condition: NE encodes EQ (0).
+  | .csetmNe d => some [0xDA9F03E0 ||| d.index]
+  | .addsFlags n m => some [0xAB000000 ||| Enc.rdnm Enc.r31 n.index m.index]
+  | .negs d m => some [0xEB000000 ||| Enc.rdnm d.index Enc.r31 m.index]
 where
   /-- An STP or LDP (SIMD&FP) through `sp` with `imm7`. -/
   dpair (base : Nat) (t1 t2 : VReg) (imm7 : Nat) : Option (List Nat) :=

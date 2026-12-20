@@ -1990,8 +1990,9 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 311 instruction-form rows. Of these, 309 are
-marked `sail`. The single-block decryptors use both unmarked instructions,
+The AArch64 inventory has 322 instruction-form rows. Of these, 317 are
+marked `sail`. The Argon2 compressions use three unmarked forms, scalar and
+vector UMULL and vector UMLAL. The single-block decryptors use the other two,
 AESD and AESIMC. The inverse schedules also use AESIMC. VPAES key setup, the
 schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
 the loading assumptions above, including zero-count calls. `blockLayout`
@@ -2377,8 +2378,11 @@ none, do not.
   `BignumMontmulCt.lean` prove the same trace equality for the generic
   Montgomery blocks, including k = 0 and k = 1. Only SP, the length and
   the pointers must agree (x0–x3 for `bignum_demont`, x0–x4 for
-  `bignum_montmul`). Both blocks are in `Rind.AArch64.provenBlocks`
-  for byte checks and cosimulation. `bignum_modinv` remains to be covered.
+  `bignum_montmul`). `BignumModinvCt.lean` proves the same for
+  `bignum_modinv`'s block, `RindIsa/AArch64/BignumModinv.lean`, whose
+  length, output, input, modulus and scratch pointers (x0–x4) must agree.
+  All three blocks are in `Rind.AArch64.provenBlocks` for byte checks and
+  cosimulation.
 
 - `Rind/X86_64/CompareAsm.lean` proves the two comparisons in
   `low::x86_64::cpu`. The fixed block compares two pairs of 64-bit words

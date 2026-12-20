@@ -287,7 +287,8 @@ def vgStep (names : List String) : VG.AArch64.Instr → Taint → Option Taint
     some { a.set d (a.pub n && a.pub m && a.flags) with flags := a.pub n && a.pub m && a.flags }
   | .sbc .x d n m, a | .adc .x d n m, a | .csel .x d n m, a =>
     some (a.set d (a.pub n && a.pub m && a.flags))
-  | .cselc .x d n m _, a => some (a.set d (a.pub n && a.pub m && a.flags))
+  | .cselc .x d n m _, a | .csneg .x d n m _, a => some (a.set d (a.pub n && a.pub m && a.flags))
+  | .clz .x d n, a => some (a.set d (a.pub n))
   | .subImm _ d n _, a | .addImm _ d n _, a
   | .lsl _ d n _, a | .lsr _ d n _, a => some (a.set d (a.pub n))
   | .movz _ d _ _, a | .addSp d _, a => some (a.set d true)
@@ -327,11 +328,11 @@ def step (names : List String) (i : Rind.AArch64.Instr) (a : Taint) : Option Tai
   | .restoreFrame16 => some (a.set .x30 false)
   | .cmpImm n _ | .cmpImmW n _ | .tstBit n _ => some { a with flags := a.pub n }
   | .subsImm d n _ | .addsImm d n _ => some { a.set d (a.pub n) with flags := a.pub n }
-  | .lsrv d n m | .addLsl d n m _ | .addLsr d n m _ => some (a.set d (a.pub n && a.pub m))
+  | .lsrv d n m | .lslv d n m | .addLsl d n m _ | .addLsr d n m _ => some (a.set d (a.pub n && a.pub m))
   | .andImm d n _ _ | .eorImm d n _ _ => some (a.set d (a.pub n))
   | .neg d n | .movReg d n => some (a.set d (a.pub n))
   | .movMask d .. | .movn d _ | .movZero d => some (a.set d true)
-  | .csetCs d | .adcZero d | .csetmCc d | .csetmCs d | .csetEq d | .csetCc d =>
+  | .csetCs d | .adcZero d | .csetmCc d | .csetmCs d | .csetmNe d | .csetEq d | .csetCc d =>
     some (a.set d a.flags)
   | .cmpZr n => some { a with flags := a.pub n }
   | .sbcsFlags n => some { a with flags := a.pub n && a.flags }
@@ -351,12 +352,15 @@ def step (names : List String) (i : Rind.AArch64.Instr) (a : Taint) : Option Tai
     | .sp => none
   | .addsZr d n => some { a.set d (a.pub n) with flags := a.pub n }
   | .addsZeros d | .subsZeros d => some { a.set d true with flags := true }
+  | .negs d m => some { a.set d (a.pub m) with flags := a.pub m }
   | .mvnReg d m => some (a.set d (a.pub m))
   | .umovB d _ _ => some (a.set d false)
-  | .stpZr .. | .stpDPre .. | .stpD .. | .ldpD .. | .ldpDPost .. => some a
+  | .stpZr .. | .stpDPre .. | .stpD .. | .ldpD .. | .ldpDPost .. | .savePair .. => some a
+  | .restorePair t u => some ((a.set t false).set u false)
   | .stpQ _ _ n _ | .ldpQ _ _ n _ | .ldpQPost _ _ n _ | .stpQPost _ _ n _ | .ldrD _ n =>
     if a.pub n then some a else none
-  | .cmpReg n m => some { a with flags := a.pub n && a.pub m }
+  | .cmpReg n m | .addsFlags n m => some { a with flags := a.pub n && a.pub m }
+  | .ccmpReg .. => some { a with flags := false }
   | .ldrbSp .. | .ldrSSp .. | .strQRegShl .. | .negW .. | .andImmW ..
   | .ubfxW .. | .ld1S .. | .subhnS .. | .tstLow .. | .nop ..
   | .subToSp .. | .cmpFp .. | .adcsZeroLeft .. | .extrZeroLeft .. | .ldrPost ..
@@ -364,7 +368,7 @@ def step (names : List String) (i : Rind.AArch64.Instr) (a : Taint) : Option Tai
   | .stpPost .. | .bicW .. | .eorLsrW .. | .ldrWPost .. | .ldpW ..
   | .ldpWPost .. | .stpW .. | .ldrFrame .. | .strFrame .. | .ldpFrame ..
   | .saveFrame128 .. | .restoreFrame128 .. | .subSp16 .. | .addSp16 .. | .ldrFp ..
-  | .ldpSp .. | .stpSp .. | .savePair .. | .restorePair .. => none
+  | .ldpSp .. | .stpSp .. => none
 
 /-- Whether a branch on `c` goes the same way in both runs. -/
 def condPub (a : Taint) : Rind.AArch64.Cond → Bool
@@ -519,6 +523,16 @@ theorem vg_sound {names : List String} {a a' : Taint} {j : VG.AArch64.Instr}
     simp only [VG.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.write d fun hp => by
       rw [hA.read (and3_pub hp).1, hA.read (and3_pub hp).2.1, hA.holds (and3_pub hp).2.2]⟩
+  case csneg sz d n m cc =>
+    cases sz <;> simp only [vgStep, Option.some.injEq, reduceCtorEq] at h; subst h
+    simp only [VG.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.write d fun hp => by
+      obtain ⟨hn, hm, hf⟩ := and3_pub hp
+      rw [hA.read hn, hA.read hm, hA.holds hf cc]⟩
+  case clz sz d n =>
+    cases sz <;> simp only [vgStep, Option.some.injEq, reduceCtorEq] at h; subst h
+    simp only [VG.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.write d fun hp => by rw [hA.read hp]⟩
   case subImm sz d n imm | addImm sz d n imm | lsl sz d n imm | lsr sz d n imm =>
     simp only [vgStep, Option.some.injEq] at h; subst h
     simp only [VG.AArch64.exec] at h₁ h₂
@@ -939,11 +953,32 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     obtain ⟨_, hu₁, _, hv₁, rfl⟩ := h₁; obtain ⟨_, hu₂, _, hv₂, rfl⟩ := h₂
     refine ⟨by simp only [Rind.AArch64.addrs, hA.2.2.1], ?_⟩
     exact hA.same ((same_store hu₁).trans (same_store hv₁)) ((same_store hu₂).trans (same_store hv₂))
+  case savePair t u =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec] at h₁ h₂
+    split at h₁ <;> split at h₂ <;> try contradiction
+    all_goals simp only [Option.bind_eq_some_iff] at h₁ h₂
+    all_goals obtain ⟨g₁, hs₁, h₁⟩ := h₁; obtain ⟨g₂, hs₂, h₂⟩ := h₂
+    all_goals simp only [Option.map_eq_some_iff] at h₁ h₂
+    all_goals obtain ⟨s₁', hs₁', rfl⟩ := h₁; obtain ⟨s₂', hs₂', rfl⟩ := h₂
+    all_goals refine ⟨by simp [Rind.AArch64.addrs, hA.2.2.1], ?_⟩
+    all_goals exact (hA.same ((same_store hs₁).trans (same_store hs₁')) ((same_store hs₂).trans (same_store hs₂'))).setSp (by simp [hA.2.2.1])
+  case restorePair t u =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec] at h₁ h₂
+    split at h₁ <;> split at h₂ <;> try contradiction
+    all_goals simp only [Option.bind_eq_some_iff] at h₁ h₂
+    all_goals obtain ⟨x₁, hx₁, h₁⟩ := h₁; obtain ⟨x₂, hx₂, h₂⟩ := h₂
+    all_goals simp only [Option.map_eq_some_iff] at h₁ h₂
+    all_goals obtain ⟨y₁, hy₁, rfl⟩ := h₁; obtain ⟨y₂, hy₂, rfl⟩ := h₂
+    all_goals refine ⟨by simp [Rind.AArch64.addrs, hA.2.2.1], ?_⟩
+    all_goals
+      exact ((hA.write t (by simp)).write u (by simp)).setSp (by rw [hA.2.2.1])
   case mvnZr d | movMask d _ _ | movn d _ | movZero d =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.write d fun _ => rfl⟩
-  case lsrv d n m | addLsl d n m _ | addLsr d n m _ =>
+  case lsrv d n m | lslv d n m | addLsl d n m _ | addLsr d n m _ =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.write d fun hp => by rw [hA.gpr (and_pub hp).1, hA.gpr (and_pub hp).2]⟩
@@ -966,6 +1001,10 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.write d fun hp => by rw [hA.c hp]⟩
+  case csetmNe d =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.write d fun hp => by rw [(hA.2.1 hp).2.1]⟩
   case csetEq d =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
@@ -995,6 +1034,22 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.flagsAdd fun hp => by
       simp only [Bool.and_eq_true] at hp; exact ⟨hA.gpr hp.1, by rw [hA.gpr hp.2], rfl⟩⟩
+  case addsFlags n m =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.flagsAdd fun hp =>
+      ⟨hA.gpr (and_pub hp).1, hA.gpr (and_pub hp).2, rfl⟩⟩
+  case negs d m =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.addWithCarry d fun hp =>
+      ⟨rfl, congrArg (fun x => ~~~x) (hA.gpr hp), rfl⟩⟩
+  case ccmpReg n m nzcv cc =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec] at h₁ h₂
+    split at h₁ <;> split at h₂
+    all_goals simp only [Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    all_goals exact ⟨rfl, ⟨hA.1, by simp, hA.2.2⟩⟩
   all_goals simp [step] at h
 
 theorem eval_eq {names : List String} {a : Taint} {c : Rind.AArch64.Cond} {s₁ s₂ : Rind.AArch64.State}

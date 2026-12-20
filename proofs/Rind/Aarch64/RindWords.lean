@@ -108,6 +108,10 @@ theorem exec_feed (i : Instr) (s : State) (u : Inputs) :
     have ld (a : Addr) : (feed s u).vg.load a 8 = s.vg.load a 8 := rfl
     simp only [Rind.AArch64.exec, sp, ld]
     split <;> simp only [Option.map_map, Option.map_none, Option.map_bind, Function.comp_def]; rfl
+  case ccmpReg n m nzcv cc =>
+    have hold : cc.holds (feed s u).vg = cc.holds s.vg := rfl
+    simp only [Rind.AArch64.exec, hold, Option.map_some]
+    cases cc.holds s.vg <;> rfl
   all_goals first | rfl | feed_step
 
 theorem addrs_feed (i : Instr) (s : State) (u : Inputs) : addrs i (feed s u) = addrs i s := by
