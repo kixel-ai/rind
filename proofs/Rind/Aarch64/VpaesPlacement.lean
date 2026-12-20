@@ -4,7 +4,7 @@ public import Rind.Aarch64.SailImage
 public import RindIsa.AArch64.Vpaes
 
 /-!
-# Linked VPAES key schedule and modes
+# Linked VPAES key schedule, one-block wrappers and modes
 
 Check the actual function words and ELF relocation records at each reachable
 offset. The linker supplies the loaded words, resolved calls and table addresses.
@@ -306,19 +306,38 @@ private theorem decPreheatAt (h : Loaded im (.block decryptPreheat) p) :
   apply h.finish 9 rfl
   words h
 
-/-- The preheat and single-block routines shared by CTR and CBC encryption. -/
+/-- The one-block encryption helpers also serve CTR and CBC. -/
 structure EncryptHelpers (im : Image) : Prop where
   preheat : Loaded im (.block encryptPreheat) (helperPc im "encrypt_preheat")
   one : Loaded im encryptOne (helperPc im "encrypt_core")
+
+/-- The one-block decryption helpers also serve CBC. -/
+structure DecryptHelpers (im : Image) : Prop where
+  invPreheat : Loaded im (.block decryptPreheat) (helperPc im "decrypt_preheat")
+  invOne : Loaded im decryptOne (helperPc im "decrypt_core")
+
+/-- Each wrapper calls only its own preheat and single-block core. -/
+theorem blockLayout (dec : Bool) (caller : Loaded im (if dec then decrypt else encrypt) p)
+    (helpers : if dec then DecryptHelpers im else EncryptHelpers im) :
+    ∃ r, Layout im (if dec then decrypt else encrypt) p r ∧ im.fetch r = some (.ofNat 32 AArch64.retWord) := by
+  cases dec
+  · change EncryptHelpers im at helpers
+    apply caller.finish 7 rfl
+    refine .seq (q := wordPc p 3) ?_ (.seq (caller.bl (encPreheatAt helpers.preheat) rfl)
+      (.seq (caller.bl (encOneAt helpers.one) rfl) ?_))
+    all_goals words caller
+  · change DecryptHelpers im at helpers
+    apply caller.finish 7 rfl
+    refine .seq (q := wordPc p 3) ?_ (.seq (caller.bl (decPreheatAt helpers.invPreheat) rfl)
+      (.seq (caller.bl (decOneAt helpers.invOne) rfl) ?_))
+    all_goals words caller
 
 /-- CTR also processes pairs of blocks in parallel. -/
 structure CtrHelpers (im : Image) : Prop extends EncryptHelpers im where
   pair : Loaded im encryptPair (helperPc im "encrypt_2x")
 
 /-- Both directions are reachable in the same CBC function. -/
-structure CbcHelpers (im : Image) : Prop extends EncryptHelpers im where
-  invPreheat : Loaded im (.block decryptPreheat) (helperPc im "decrypt_preheat")
-  invOne : Loaded im decryptOne (helperPc im "decrypt_core")
+structure CbcHelpers (im : Image) : Prop extends EncryptHelpers im, DecryptHelpers im where
   invPair : Loaded im decryptPair (helperPc im "decrypt_2x")
 
 /-- Even counts enter the same pair loop as the fall-through after one
@@ -398,3 +417,7 @@ end ArmPilot.Routine
 /-- info: 'ArmPilot.Routine.ctrLayout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.ctrLayout
+
+/-- info: 'ArmPilot.Routine.blockLayout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.blockLayout

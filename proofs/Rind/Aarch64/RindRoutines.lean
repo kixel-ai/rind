@@ -21,7 +21,7 @@ fetches and data addresses. Functions continue through the RET they end in.
 `sha256Scalar` and `mlDsaPointwise` show the composition. VPAES key setup, the schedule core
 and both modes have fixed-trace runs for every input stream. Their emitted
 functions lift through RET under linker assumptions, including empty calls.
-One-block wrappers still require placement.
+One-block wrappers lift through RET under the same assumptions.
 -/
 
 @[expose] public section

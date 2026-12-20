@@ -1993,9 +1993,9 @@ active lanes. Only their low 128 bits enter the refinement.
 The AArch64 inventory has 311 instruction-form rows. Of these, 309 are
 marked `sail`. The single-block decryptors use both unmarked instructions,
 AESD and AESIMC. The inverse schedules also use AESIMC. VPAES key setup, the
-schedule core and CTR/CBC have linked Sail runs under the loading assumptions
-above, including zero-count calls. The one-block wrappers have conditional
-Sail lifts and still need emitted placement certificates.
+schedule core, CTR/CBC and both one-block wrappers have linked Sail runs under
+the loading assumptions above, including zero-count calls. `blockLayout`
+checks each wrapper's emitted calls, helper bodies and return.
 
 `admin/regenerate` checks the source and snapshot digests and compares the
 exact generated file set using Python. To update the snapshot after a pin

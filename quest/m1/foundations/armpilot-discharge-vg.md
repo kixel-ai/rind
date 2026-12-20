@@ -25,7 +25,7 @@ x30-preservation theorem for both directions.
 This slice refines both `.reg` and `.sp` bases of `ldrReg`, along with `movZero`,
 against Sail and updates the generated AArch64 inventory with those refinements.
 Their linked Sail execution path is exposed through the existing `block_sail`
-theorem, while concrete emitted-layout certificates remain open.
+theorem. Slice 14 closes the emitted-layout certificates for those wrappers.
 
 Slice 4 adds checked model x30-preservation theorems for both key-setup
 directions and for the shared CTR/CBC mode callers. The proofs use the
@@ -93,9 +93,16 @@ the encryption RET, while decryption uses a separate RET. Empty CTR still
 saves and restores its frame. The linked proofs produce matching Sail
 executions under the existing image and veneer assumptions.
 
+Slice 14 proves placement for both one-block VPAES wrappers. `blockLayout`
+checks their save and restore words, both CALL26 sites, each preheat and
+single-block core, and the wrapper RET. `VpaesSail` composes those layouts
+with the existing per-stream and constant-time lifts. This slice leaves
+veneer PCs silent and keeps the current matching-execution contract.
+
 **Remains**
 
-- Prove placement for the remaining emitted layouts, including the one-block wrappers. Their per-stream runs and conditional lifts are in `VpaesSail`. Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
+- Prove placement for the remaining emitted layouts beyond the VPAES wrappers, including the call-free routines and VG registrations that still take `Layout` or `Placed` as hypotheses.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 
