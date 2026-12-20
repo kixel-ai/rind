@@ -1,5 +1,6 @@
 module
 public import Rind.BytesLayout
+public import Rind.X86_64.CopyRowBinding
 public import Rind.X86_64.Generated.VgLinked
 public import Rind.X86_64.Generated.AssemblyLinked
 public import Rind.X86_64.ChaCha20Poly1305Layout
@@ -54,6 +55,10 @@ open rind.x86_64.aes.low.x86_64.vpaes_x86_64
 
 /-- Extern calling conventions awaiting operand extraction. -/
 inductive ManualLinked : {α : Type} → abi.Call I α → Prop where
+  | copyRow (z table : Slice U64) (height index : U64) (token : low.x86_64.cpu.HaveAvx2)
+      (avx : low.x86_64.cpu.HaveAvx2.check = Result.ok (some token))
+      (size : table.length = height.val * z.length) (out : 8 * z.length < 2^64)
+      (input : 8 * table.length < 2^64) : ManualLinked (copyRow.call z table height index token)
   | set_encrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :
       ManualLinked (keyCall (set_encrypt_key key (bits a)) forward setEncryptKey a key)
   | set_decrypt (a : vale.Algorithm) (key : Slice U8) (hk : key.length = 4 * vale.nk a) :

@@ -250,11 +250,9 @@ guard and dispatch. The sampler's AVX-512 body rests on that Keccak-f, those
 models, and `Rind.X86_64.FunsExternal`'s hand models of its load and stores,
 and its tails on s2n-bignum's Keccak-f; it returns FIPS 203's matrix when
 `SampleNTT` finishes on every input and diverges without failing or panicking
-otherwise. The generator tables' point selects rest on
-no axiom, only on the hand model in
-`Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
-`Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
-`bignum_copy_row_from_table`. P-256's generator multiplication also rests
+otherwise. The generator tables' point selects and RSA's table gather
+use `Rind.X86_64.CopyRow` through `sysv_x86_64_call` on AVX2 and
+s2n-bignum's scalar row copy elsewhere. P-256's generator multiplication also rests
 on `p256_point_add_affine_spec` in `Rind.X86_64.S2nNist`, which dispatches
 between the two Lean-proved mixed additions in `Rind.X86_64.AffineProof`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
@@ -1210,6 +1208,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -1242,6 +1241,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -1274,6 +1274,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -1306,6 +1307,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -1338,6 +1340,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -1416,6 +1419,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -1452,6 +1456,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -1488,6 +1493,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -1524,6 +1530,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -1560,6 +1567,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -2875,6 +2883,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -2920,6 +2929,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -2967,6 +2977,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -2992,6 +3003,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi] -/
 #guard_msgs in
@@ -3728,6 +3740,7 @@ calls to checked assembly and expose only their buffers and return values. -/
          low.x86_64.cpu.HaveAvx2.check =
            Aeneas.Std.Result.ok
              t]; additional axioms: [rind.x86_64.bignum_add_p521_spec_generated,
+ rind.x86_64.bignum_copy_row_from_table_unchecked_spec_generated,
  rind.x86_64.bignum_eq_spec_generated,
  rind.x86_64.bignum_inv_p521_spec_generated,
  rind.x86_64.bignum_mod_n521_alt_spec_generated,
@@ -3743,10 +3756,12 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.p521_jdouble_alt_spec_generated,
  rind.x86_64.p521_jdouble_spec_generated,
  rind.x86_64.p521_jmixadd_alt_spec_generated,
- rind.x86_64.p521_jmixadd_spec_generated] -/
+ rind.x86_64.p521_jmixadd_spec_generated,
+ rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness constructors.from_bytes using witness.hpke.from_bytes with [
     bignum_add_p521_spec_generated,
+    bignum_copy_row_from_table_unchecked_spec_generated,
     bignum_eq_spec_generated,
     bignum_inv_p521_spec_generated,
     bignum_mod_n521_alt_spec_generated,
@@ -3762,7 +3777,8 @@ calls to checked assembly and expose only their buffers and return values. -/
     p521_jdouble_alt_spec_generated,
     p521_jdouble_spec_generated,
     p521_jmixadd_alt_spec_generated,
-    p521_jmixadd_spec_generated]
+    p521_jmixadd_spec_generated,
+    sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.constructors.from_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3812,6 +3828,7 @@ calls to checked assembly and expose only their buffers and return values. -/
          low.x86_64.cpu.HaveAvx2.check =
            Aeneas.Std.Result.ok
              t]; additional axioms: [rind.x86_64.bignum_add_p521_spec_generated,
+ rind.x86_64.bignum_copy_row_from_table_unchecked_spec_generated,
  rind.x86_64.bignum_eq_spec_generated,
  rind.x86_64.bignum_inv_p521_spec_generated,
  rind.x86_64.bignum_mod_n521_alt_spec_generated,
@@ -3827,10 +3844,12 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.p521_jdouble_alt_spec_generated,
  rind.x86_64.p521_jdouble_spec_generated,
  rind.x86_64.p521_jmixadd_alt_spec_generated,
- rind.x86_64.p521_jmixadd_spec_generated] -/
+ rind.x86_64.p521_jmixadd_spec_generated,
+ rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs in
 #check_witness constructors.load_nist using witness.hpke.load_nist with [
     bignum_add_p521_spec_generated,
+    bignum_copy_row_from_table_unchecked_spec_generated,
     bignum_eq_spec_generated,
     bignum_inv_p521_spec_generated,
     bignum_mod_n521_alt_spec_generated,
@@ -3846,7 +3865,8 @@ calls to checked assembly and expose only their buffers and return values. -/
     p521_jdouble_alt_spec_generated,
     p521_jdouble_spec_generated,
     p521_jmixadd_alt_spec_generated,
-    p521_jmixadd_spec_generated]
+    p521_jmixadd_spec_generated,
+    sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.constructors.load_nist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3860,6 +3880,7 @@ calls to checked assembly and expose only their buffers and return values. -/
          low.x86_64.cpu.HaveAvx2.check =
            Aeneas.Std.Result.ok
              t]; additional axioms: [rind.x86_64.bignum_add_p521_spec_generated,
+ rind.x86_64.bignum_copy_row_from_table_unchecked_spec_generated,
  rind.x86_64.bignum_eq_spec_generated,
  rind.x86_64.bignum_inv_p521_spec_generated,
  rind.x86_64.bignum_mod_n521_alt_spec_generated,
@@ -3875,10 +3896,12 @@ calls to checked assembly and expose only their buffers and return values. -/
  rind.x86_64.p521_jdouble_alt_spec_generated,
  rind.x86_64.p521_jdouble_spec_generated,
  rind.x86_64.p521_jmixadd_alt_spec_generated,
- rind.x86_64.p521_jmixadd_spec_generated] -/
+ rind.x86_64.p521_jmixadd_spec_generated,
+ rind.x86_64.sysv_x86_64_call] -/
 #guard_msgs (whitespace := lax) in
 #check_witness constructors.load_nist_panic_free using witness.hpke.load_nist with [
     bignum_add_p521_spec_generated,
+    bignum_copy_row_from_table_unchecked_spec_generated,
     bignum_eq_spec_generated,
     bignum_inv_p521_spec_generated,
     bignum_mod_n521_alt_spec_generated,
@@ -3894,7 +3917,8 @@ calls to checked assembly and expose only their buffers and return values. -/
     p521_jdouble_alt_spec_generated,
     p521_jdouble_spec_generated,
     p521_jmixadd_alt_spec_generated,
-    p521_jmixadd_spec_generated]
+    p521_jmixadd_spec_generated,
+    sysv_x86_64_call]
 
 /-- info: 'rind.x86_64.constructors.load_nist_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -3964,6 +3988,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -4009,6 +4034,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -4056,6 +4082,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -4081,6 +4108,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call,
  vg_hmac_sha384_init_avx512_ffi,
  vg_hmac_sha512_init_avx512_ffi] -/
 #guard_msgs in
@@ -4176,6 +4204,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_alt_spec_generated,
@@ -5450,6 +5479,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -5483,6 +5513,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -5516,6 +5547,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -5549,6 +5581,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -5582,6 +5615,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -5617,6 +5651,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_unchecked_spec_generated,
@@ -5919,6 +5954,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -5956,6 +5992,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -5993,6 +6030,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -6030,6 +6068,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -6067,6 +6106,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -6108,6 +6148,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_demont_unchecked_spec_generated,
@@ -6361,6 +6402,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -6376,7 +6418,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_ecdsa_generate
 
@@ -6393,6 +6436,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -6408,7 +6452,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_scalar_and_public_key
 
@@ -6425,6 +6470,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -6440,7 +6486,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs (whitespace := lax) in
 #print axioms p521_ecdsa_from_scalar_and_public_key_panic_free
 
@@ -6457,6 +6504,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -6472,7 +6520,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_pkcs8
 
@@ -6489,6 +6538,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -6504,7 +6554,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_sec1
 
@@ -6525,6 +6576,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
@@ -6547,7 +6599,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_ecdsa_sign
 
@@ -6961,7 +7014,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
  ifma_crt_ffi,
- rsa_ifma_public_ffi] -/
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms private_op_rsa2048_spec
 
@@ -7048,7 +7102,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  ifma_crt_ffi,
- rsa_ifma_public_ffi] -/
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sign_spec
 
@@ -7093,7 +7148,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha256_sign_spec
 
@@ -7138,7 +7194,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha384_sign_spec
 
@@ -7183,7 +7240,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_sha512_sign_spec
 
@@ -7235,7 +7293,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  ifma_crt_ffi,
- rsa_ifma_public_ffi] -/
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pss_sign_spec
 
@@ -7281,7 +7340,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pss_sha256_sign_spec
 
@@ -7326,7 +7386,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pss_sha384_sign_spec
 
@@ -7371,7 +7432,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa_pss_sha512_sign_spec
 
@@ -7663,7 +7725,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa2048_pkcs1_sha256_sign_spec
 
@@ -7702,7 +7765,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa2048_pkcs1_sha384_sign_spec
 
@@ -7741,7 +7805,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa2048_pkcs1_sha512_sign_spec
 
@@ -7782,7 +7847,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sha256_block_data_order_nohw_spec_generated,
  sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
+ sha256_finish_shaext_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa2048_pss_sha256_sign_spec
 
@@ -7822,7 +7888,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa2048_pss_sha384_sign_spec
 
@@ -7862,7 +7929,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha512_block_data_order_avx2_generated,
- sha512_block_data_order_nohw_spec_generated] -/
+ sha512_block_data_order_nohw_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms rsa2048_pss_sha512_sign_spec
 
@@ -9209,12 +9277,32 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
 #bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated sysv_x86_64_call
 
+/-- info: rind.x86_64.witness.rowCopy witnesses Rind.X86_64.CopyRow.correct; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.CopyRow.correct using witness.rowCopy
+
+/-- info: 'Rind.X86_64.CopyRow.correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.X86_64.CopyRow.correct
+
+/-- info: rind.x86_64.witness.rowCopyCt witnesses Rind.X86_64.CopyRow.constantTime; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.CopyRow.constantTime using witness.rowCopyCt
+
+/-- info: 'Rind.X86_64.CopyRow.constantTime' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.X86_64.CopyRow.constantTime
+
 /-- info: rind.x86_64.witness.p256Select witnesses rind.x86_64.bignum_aff_point_select_p256_spec; outside facts: [∃ t,
    low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness bignum_aff_point_select_p256_spec using witness.p256Select
 
-/-- info: 'rind.x86_64.bignum_aff_point_select_p256_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.bignum_aff_point_select_p256_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms bignum_aff_point_select_p256_spec
 
@@ -9223,7 +9311,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness bignum_aff_point_select_p384_spec using witness.p384Select
 
-/-- info: 'rind.x86_64.bignum_aff_point_select_p384_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.bignum_aff_point_select_p384_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms bignum_aff_point_select_p384_spec
 
@@ -9232,7 +9324,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness bignum_aff_point_select_p521_spec using witness.p521Select
 
-/-- info: 'rind.x86_64.bignum_aff_point_select_p521_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.bignum_aff_point_select_p521_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms bignum_aff_point_select_p521_spec
 
@@ -9241,7 +9337,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness bignum_aff_point_select_p384_rows16 using witness.p384Select16
 
-/-- info: 'rind.x86_64.bignum_aff_point_select_p384_rows16' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.bignum_aff_point_select_p384_rows16' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms bignum_aff_point_select_p384_rows16
 
@@ -9272,6 +9372,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.P256Base.jac_base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  sysv_x86_64_call] -/
@@ -9289,6 +9390,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.P256Base.base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_inv_p256_spec_generated,
@@ -10695,6 +10797,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -10710,7 +10813,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_generate
 
@@ -10726,6 +10830,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -10741,7 +10846,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_from_scalar
 
@@ -10757,6 +10863,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -10772,7 +10879,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs (whitespace := lax) in
 #print axioms p521_from_scalar_panic_free
 
@@ -10788,6 +10896,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -10803,7 +10912,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_from_pkcs8
 
@@ -10819,6 +10929,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -10834,7 +10945,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_from_sec1
 
@@ -13571,6 +13683,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -13603,6 +13716,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -13635,6 +13749,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -13671,6 +13786,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -13705,6 +13821,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -13720,7 +13837,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_from_pkcs8_panic_free
 
@@ -13736,6 +13854,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -13751,7 +13870,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_from_sec1_panic_free
 
@@ -13811,6 +13931,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_add_p521_spec_generated,
  bignum_bitsize_spec_generated,
  bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_alt_spec_generated,
@@ -13918,6 +14039,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -13951,6 +14073,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -13984,6 +14107,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -14021,6 +14145,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -14056,6 +14181,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -14071,7 +14197,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_pkcs8_panic_free
 
@@ -14088,6 +14215,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -14103,7 +14231,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_ecdsa_from_sec1_panic_free
 
@@ -16158,6 +16287,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -16189,6 +16319,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -16220,6 +16351,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p256_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -16251,6 +16383,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -16286,6 +16419,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -16321,6 +16455,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p384_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p384_alt_spec_generated,
  bignum_demont_p384_spec_generated,
  bignum_eq_spec_generated,
@@ -16354,6 +16489,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -16369,7 +16505,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_signing_pkcs8_panic_free
 /-- info: rind.x86_64.witness.p521SigningSec1 witnesses rind.x86_64.p521_signing_sec1_panic_free; outside facts: [(∃ e,
@@ -16384,6 +16521,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -16399,7 +16537,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_signing_sec1_panic_free
 /-- info: rind.x86_64.witness.p521SigningScalar witnesses rind.x86_64.p521_signing_scalar_panic_free; outside facts: [(∃ e,
@@ -16414,6 +16553,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Classical.choice,
  Quot.sound,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_eq_spec_generated,
  bignum_inv_p521_spec_generated,
  bignum_mod_n521_alt_spec_generated,
@@ -16429,7 +16569,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
- p521_jmixadd_spec_generated] -/
+ p521_jmixadd_spec_generated,
+ sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms p521_signing_scalar_panic_free
 /-- info: rind.x86_64.witness.ecdsaSigningPkcs8 witnesses rind.x86_64.ecdsa_signing_pkcs8_panic_free; outside facts: [(∃ e,
@@ -16450,6 +16591,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_alt_spec_generated,
@@ -16515,6 +16657,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_alt_spec_generated,
@@ -16580,6 +16723,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_add_p256_spec_generated,
  bignum_add_p384_spec_generated,
  bignum_add_p521_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_demont_p384_alt_spec_generated,

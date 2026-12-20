@@ -218,7 +218,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -1998,10 +1998,7 @@ setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
 `kmovq` writes, a masked access leaking its mask with its address,
-`bzhi`, and `vpxord` of `xmm` registers. For aws-lc's dual RSAZ gathers it
-adds `vpcmpq` with the equality predicate, which also writes an opmask
-register, `vpblendmq` under one, `vpbroadcastq` from a general register, and
-a RIP-relative `vmovdqa64` of a static. For mlkem-native it adds `vmovd`,
+`bzhi`, and `vpxord` of `xmm` registers. For mlkem-native it adds `vmovd`,
 `vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. For s2n-bignum's ML-KEM
 and Keccak it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`,
 `vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
@@ -2195,26 +2192,6 @@ none, do not.
   layout, which `Avx512Powers` states), and changes no other memory and no
   general register but `rax` and `r8`; its trace is a function of its two
   pointers.
-
-- `Rind/X86_64/RsazGatherX2.lean`: `extract_multiplier_2x30_win5_correct`
-  and `extract_multiplier_2x40_win5_correct`, that
-  `low::x86_64::rsaz_avx512::extract_multiplier_2x30_win5` and
-  `extract_multiplier_2x40_win5`, aws-lc's dual RSAZ window gathers, run
-  from a state their `Pre` holds of (indices below 32, the table's 32
-  entries readable, the output writable, the return address outside it, and
-  for the 4k gather the table apart from the output), copy the first value of
-  entry `i` and the second of entry `j` to the output, and change no other
-  memory and no general register but `rax`, `rsi` and `r10`; that their
-  traces are functions of their pointers, not the indices (`ConstantTime`);
-  and that some state meets `Pre`. They remain `?` until every EVEX form they
-  execute is grounded in Kraken. This includes their `vpcmpq` into an opmask,
-  `vpblendmq` under one and `vpbroadcastq` from a general register, as well as
-  the currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, and
-  `evLoad`/`evStore` (`vmovdqu64`) into `ymm20`/`ymm26`. Unmasked EVEX.256
-  register-to-register `vmovdqa64` across `ymm0`–`ymm31` has a Kraken witness,
-  but is not yet bound to these routines. Memory-source, masked and other EVEX
-  forms remain ungrounded. Their RIP-relative `vmovdqa64` has a Kraken
-  refinement (`Kraken/Static.lean`) not yet bound to these routines.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor
@@ -3375,16 +3352,24 @@ x86_64 with P-256's and P-521's in `Rind/X86_64/PointSelect.lean`, and on
 aarch64 in `Rind/Aarch64/PointSelect.lean`, over the lemmas both share in
 `Rind/RowSelect.lean`:
 
-- `bignum_aff_point_select_p256_spec`, `_p384_spec`, `_p521_spec`: the select
-  returns row `index` of a table of 8-, 12-, or 18-word affine points,
-  counting from 1, or zeros for an index of 0 or past the last row, on
-  x86_64's AVX2 and SSE2 paths and aarch64's NEON one (P-384's alone), for a
-  table of fewer than 2^32 rows;
+- `bignum_aff_point_select_p256_spec`, `_p384_spec`, `_p521_spec`: the quote-checked
+  x86_64 wrappers call the AVX2 or scalar row-copy assembly and return
+  row `index` of a table of 8-, 12-, or 18-word affine points, counting from
+  1, or zeros for an index of 0 or past the last row;
 - `bignum_aff_point_select_p384_rows16`: the same on P-384's 16-row comb
   tables, as P-384's key generation takes it.
 
-On x86_64 they assume `RunsSelect`: `HaveAvx2::check` returns, as `Runs`
-assumes of `HaveBmi2Adx::check`. aarch64's select assumes nothing.
+On x86_64 the table has 64 rows for P-256 and 16 for P-384 and P-521.
+The CPU check must return. Aarch64's select assumes nothing.
+
+`Rind/X86_64/CopyRow.lean` proves the AVX2 kernel on the program in
+`RindIsa/X86_64/CopyRow.lean`. Each 16-word block starts with zero accumulators
+and scans every row. The width-18 path takes the last two words in the same
+scan. Other tails scan once per word. The program returns zeros when the
+zero-based index is out of range. Its entire trace is fixed by the pointers,
+stack address and dimensions. The proof uses rind's unaudited x86_64 model.
+`CopyRowSpec.lean` reads the result through `sysv_x86_64_call`. The scalar
+fallback uses s2n-bignum's HOL Light contract.
 
 ChaCha20 QUIC header protection on x86_64, aarch64, armv7, and the portable
 backend, from `HeaderProtectionKey` to HACL*'s rounds, in
@@ -3517,8 +3502,9 @@ below n (`base_multiply_spec`, and `jac_base_multiply_spec` before its affine
 conversion): `Rind/P256Booth.lean` proves the recoded digits sum to k and that
 no addition doubles, and `Rind/X86_64/P256Table.lean` that its 37-row table
 holds j·2⁷ⁱ·G. Its table select is rind's Rust, which
-`Rind/X86_64/PointSelect.lean` proves on both the AVX2 and SSE2 paths, under
-`RunsSelect`, that `HaveAvx2::check` returns, which `Runs` includes. `Runs` also supplies
+`Rind/X86_64/PointSelect.lean` proves for both the AVX2 scan and the
+s2n-bignum fallback.
+`Runs` also supplies
 the result of `HaveBmi2Adx::check` to `p256_point_add_affine_spec` in
 `Rind/X86_64/S2nNist.lean`. The two generated bindings connect its in-place
 calls to `Rind/X86_64/AffineProof.lean`. For both aws-lc routines (mulq and
@@ -5554,17 +5540,15 @@ the values `RsaPrivateKey::new` computes, on a CPU with BMI2 and ADX, given
 pyca/verified-garbage's AVX-512 IFMA CRT up, the CRT is VG's, through the
 theorem `ifma_crt_spec`, which `Rind/X86_64/VgRsa.lean` derives from that
 project's Lean proof; otherwise it is rind's, with primes of 16 or 32 words,
-where aws-lc's dual RSAZ does not run (`NoRsazPair`), given `MontProducts` at
+given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
-s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
-RSA-2048. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
+s2n-bignum's Karatsuba routines at 16 and 32 words. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
 with BMI2 and ADX. The fault check uses `mont_products` at 64 words.
 For 32-word primes and a 64-word modulus, the constructor proves that a
-key without VG precomputation has no IFMA token. This rules out the dual
-RSAZ path for those keys. `Rind/X86_64/RsaExp.lean` proves
+key without VG precomputation has no IFMA token. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
-picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
+picks, using the same AVX2 and scalar routines as the point selects.
 `Rind/X86_64/RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
 `RsaPrivateKey::new` accepts exactly `PrivKeyOk` and returns a key meeting
 `PrivKeyInv` that holds the supplied components (`PrivKeyLoaded`).
@@ -5619,7 +5603,7 @@ length, and translated signing methods. For a pair meeting `RsaKeyPairOf`:
 - Both use RSASP1 by the CRT and return `Fault` if the result raised to
   the public exponent fails the check against the encoded representative.
   The `rsa2048_` and `rsa4096_` variants discharge the products and
-  `NoRsazPair` with half-width primes on BMI2 and ADX, with `LinuxBuild`
+  half-width primes on BMI2 and ADX, with `LinuxBuild`
   for RSA-4096. The general theorems take the same product and dispatch
   premises as `private_op_spec`.
 
@@ -5784,7 +5768,7 @@ The following proofs also cover the outer key encodings and dispatch.
   the label, the key and Montgomery product hypotheses and, for decryption,
   the CRT and CPU conditions of `RsaOaepApi.lean`. Decryption requires
   BMI2 and ADX. Without IFMA it also requires 16 or 32 words for the
-  larger prime and the `NoRsazPair` condition. The ciphertext is arbitrary.
+  larger prime. The ciphertext is arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for
@@ -6084,11 +6068,9 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
-  `Rind/X86_64/PointSelectModel.lean`, of its AVX2 and SSE2 point selects,
-  whose raw-pointer loads and `as_chunks` Aeneas cannot translate, and
-  `Rind/X86_64/PointSelect.lean`, their proofs; `Rind/X86_64/GatherModel.lean`,
-  of RSA's AVX2 table gather, whose raw-pointer loads, `chunks_mut`, and
-  const generic picked by each block's length Aeneas cannot translate;
+  `Rind/X86_64/PointSelect.lean` and `Rind/X86_64/RsaGather.lean`, whose
+  contracts bind the Rust wrappers to the AVX2 scan or s2n-bignum
+  fallback and preserve the fixed table heights and slice lengths;
   `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind's AES, point
   select, and ChaCha20 call, `Rind/Aarch64/ChaCha20NeonModel.lean`, of the
   transmutes its NEON ChaCha20 builds and stores vectors with, which Aeneas
@@ -6922,7 +6904,7 @@ section tests chaining in both directions across partial and full batches.
 
 The `sha256-parallel` section checks eight independent chaining
 values and blocks against RustCrypto's `compress256`. The `table-rows`
-section checks point selection and RSA gather against Rust indexing. The
+section checks the AArch64 point selection model against Rust indexing. The
 `argon-block` section compares scalar and SIMD compression with a Rust
 implementation of RFC 9106 §3.5. The `mcu` section checks SHA-256 instruction
 RAM accessors and aligned Poly1305 word casts against Rust slice operations.
