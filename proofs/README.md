@@ -208,7 +208,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/Rsa`: `FunsExternal`
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx512`: `DriverModel`
-- `Argon2Neon`: `DriverModel`, `FunsExternal`
 - `Armv7`: `FunsExternal`
 - `Armv7/Rsa`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
@@ -3909,16 +3908,15 @@ trace proof use the same program. SSSE3 shares the AVX2 shuffle masks,
 public inputs and SysV calling convention. All three x86_64 proofs
 share `Argon2/Permutation.lean`'s scalar schedule.
 
-`Rind/Argon2Neon/` extracts the two halves of each NEON and SHA3 vector
-round, both diagonal shuffles and the scalar loop. `Mixing.lean` proves
-the unsigned widening products, including the two pairs of multiply-adds
-in the quoted UMLAL assembly, and the byte-table and SHA3 rotations.
-`Round.lean` proves that both variants permute two lines in parallel.
-Plain NEON interleaves two independent scalar lines with the first two
-vector pairs. `Scalar.lean` shows that the four calls on each scalar line
-compute the same permutation. SHA3 uses a fourth vector pair instead.
-`Block.lean` proves the contiguous and strided accesses in the quoted
-driver cover the whole block and implement G for both output modes.
+`Rind/Aarch64/Argon2Rounds.lean` proves that each pair of lines computes
+two scalar permutations. Baseline NEON overlaps a vector line with a
+scalar line. SHA3 uses two vector lines with UMLAL and XAR.
+`Argon2Correct.lean` proves G for Set and Xor over the complete program,
+including the row and column loops, stack frame and saved registers.
+`Argon2Ct.lean` checks the branch and address trace for each program
+with public pointers and output mode. The byte checks cover both ELF
+and Mach-O. Dispatch crosses `aapcs64_call`. The AArch64 instruction
+model remains unaudited.
 
 The AVX2 and NEON translations also extract each target's kernel
 constructor. `Rind/<Arch>/Argon2.lean` proves that every combination of
@@ -6159,9 +6157,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   rounds and quote-checked `DriverModel.lean`, and their axiom checks.
 - `Rind/Argon2Ssse3/`: the register round and block layout, with axiom
   checks for the complete `Rind/X86_64/Argon2Ssse3*.lean` program.
-- `Rind/Argon2Neon/`: the NEON and SHA3 rounds, scalar loop and block
-  proofs over the extracted operations and the quoted driver, inline
-  assembly and table loads, with their axiom checks.
+- `Rind/Argon2Neon/`: the extracted constructor, CPU feature token
+  and axiom checks for the `Rind/Aarch64/Argon2*.lean` assembly proofs.
 - `Rind/<Arch>/S2nBignum.lean` and its family modules (`S2nCurve25519`,
   `S2nNist`, `S2nRsa`, `S2nSha3`, ...), `Rind/<Arch>/AwsLc.lean`, and
   `Rind/X86_64/ValeAesGcm.lean`: s2n-bignum's, aws-lc-verification's, and

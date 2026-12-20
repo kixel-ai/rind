@@ -346,8 +346,9 @@ including the proof and test inputs that differ from the shipped code.
 
 - **License** ISC; the fill's C CC0-1.0, as the reference's
 - **Use** ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port
-  of the reference's SSSE3 rounds, to Rust intrinsics, for Argon2id on aarch64
-- **Verification** nothing
+  of the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
+- **Verification** rind proves NEON and SHA3 compression and their constant-time traces in Lean over
+  its unaudited AArch64 instruction model
 
 ### [s2n-bignum]
 

@@ -1,10 +1,10 @@
 {
-  "checksum": "4f22662a0c9e280ae89da1f46ff61693ab94ba64965a49da7b0fd7deaafa11a3",
-  "inputs": "d9419d8f0f292cad803245dedd0b752c7a2aeefb5e134d3ab0ca4b4fece8a5e0",
+  "checksum": "58204b09776a3f601cb60fcfddc282f437e65eb812fa20ee13a2ee739a4ef475",
+  "inputs": "1951a4295dee0a01c2303934ddc16ddeefb9e779d8b4003fa2a267566ef08082",
   "theorems": {
-    "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2Neon.DriverModel",
-    "Rind.Argon2.Aarch64.dispatch_spec": "Rind.Argon2Neon.DriverModel",
-    "Rind.Argon2.Aarch64.verify_spec": "Rind.Aarch64.Generated.CompareBytes",
+    "Rind.Argon2.Aarch64.derive_spec": "Rind.Aarch64.Argon2Binding",
+    "Rind.Argon2.Aarch64.dispatch_spec": "Rind.Aarch64.Argon2Binding",
+    "Rind.Argon2.Aarch64.verify_spec": "Rind.Aarch64.Argon2Binding",
     "Rind.Argon2.X86_64.derive_spec": "Rind.Argon2Avx512.DriverModel",
     "Rind.Argon2.X86_64.dispatch_spec": "Rind.Argon2Avx512.DriverModel",
     "Rind.Argon2.X86_64.verify_spec": "Rind.Argon2Avx512.DriverModel",

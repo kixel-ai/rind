@@ -3497,10 +3497,6 @@ check_quote X86_64/Argon2 items rind/src/low/x86_64/argon2.rs     'use super::su
 check_quote Aarch64/Argon2 items rind/src/low/aarch64/argon2.rs '    pub(in crate::low) fn compress('
 check_quote Argon2/Block items rind/src/low/generic/argon2.rs 'pub(crate) fn argon2_compress('
 check_quote Argon2Avx512/DriverModel items rind/src/low/x86_64/argon2_avx512.rs 'pub(crate) unsafe fn compress('
-check_quote Argon2Neon/DriverModel items rind/src/low/aarch64/argon2.rs \
-    'macro_rules! round {' 'macro_rules! round_with_scalar {' 'macro_rules! fill {' \
-    'mod neon {' 'mod sha3 {'
-check_quote Argon2Neon/FunsExternal items rind/src/low/aarch64/argon2.rs 'fn blamka2_umlal(' '    fn xor_rotr24(' '    fn xor_rotr16('
 check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 'const USED_ONCE' \
     'const BUILDING' 'const READY' 'pub(crate) struct ReuseCache<T> {' 'impl<T: Default> ReuseCache<T> {' \
     'impl<T: Copy + Default> ReuseCache<T> {' 'impl<T: Copy + Default> Clone for ReuseCache<T> {'
@@ -5499,19 +5495,7 @@ translating extract x86_64 Argon2Avx512 \
     --start-from crate::low::x86_64::argon2_avx512::round2
 translating extract aarch64 Argon2Neon \
     --start-from crate::low::aarch64::argon2::Argon2Kernel::new \
-    --opaque crate::low::aarch64::cpu::_ \
-    --start-from crate::low::aarch64::argon2::neon::g1 \
-    --start-from crate::low::aarch64::argon2::neon::g2 \
-    --start-from crate::low::aarch64::argon2::sha3::g1 \
-    --start-from crate::low::aarch64::argon2::sha3::g2 \
-    --start-from crate::low::aarch64::argon2::diagonalize \
-    --start-from crate::low::aarch64::argon2::undiagonalize \
-    --start-from crate::low::aarch64::argon2::scalar::half \
-    --start-from crate::low::aarch64::argon2::scalar::COLUMNS \
-    --start-from crate::low::aarch64::argon2::scalar::DIAGONALS \
-    --opaque crate::low::aarch64::argon2::blamka2_umlal \
-    --opaque crate::low::aarch64::argon2::neon::xor_rotr16 \
-    --opaque crate::low::aarch64::argon2::neon::xor_rotr24
+    --opaque crate::low::aarch64::cpu::_
 translating extract_family x86_64 X86_64 P448 "${p448[@]}"
 translating extract_family aarch64 Aarch64 P448 "${p448[@]}"
 translating extract_family x86_64 X86_64 Curve448 "${curve448[@]}" "${curve448_ifma[@]}"

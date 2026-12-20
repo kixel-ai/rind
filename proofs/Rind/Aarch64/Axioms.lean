@@ -35,7 +35,7 @@ public import Rind.Aarch64.Sha3Witnesses
 public import Rind.Aarch64.XWingWitnesses
 import all Rind.Aarch64.Aes.FunsExternal
 import all Rind.Aarch64.ChaCha20.FunsExternal
-public import Rind.Aarch64.Argon2
+public import Rind.Argon2Neon.Axioms
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 import Rind.Aarch64.Generated.CompareBytes
@@ -11449,34 +11449,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
-
-/-- info: rind.witness.noArguments witnesses Rind.Argon2.Aarch64.dispatch_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.Aarch64.dispatch_spec using rind.witness.noArguments
-
-/-- info: 'Rind.Argon2.Aarch64.dispatch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Rind.Argon2.Aarch64.dispatch_spec
-
-/-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.Aarch64.derive_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.Aarch64.derive_spec using Rind.Argon2.apiWitness
-
-/-- info: 'Rind.Argon2.Aarch64.derive_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Rind.Argon2.Aarch64.derive_spec
-
-/-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.Aarch64.verify_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.Aarch64.verify_spec using Rind.Argon2.apiWitness
-
-/-- info: 'Rind.Argon2.Aarch64.verify_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aapcs64_call,
- ct_compare_bytes_spec_generated] -/
-#guard_msgs in
-#print axioms Rind.Argon2.Aarch64.verify_spec
 
 /- ECDSA signing loader panic-freedom pins. -/
 /-- info: rind.aarch64.witness.p256SigningPkcs8 witnesses rind.aarch64.p256_signing_pkcs8_panic_free; outside facts: [(∃ e,

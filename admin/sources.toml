@@ -72,10 +72,11 @@ license_from = "rind/src/low/aarch64/argon2.rs"
 license_note = "; the fill's C CC0-1.0, as the reference's"
 use = '''
 ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of
-the reference's SSSE3 rounds, to Rust intrinsics, for Argon2id on aarch64
+the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
 '''
 verification = '''
-nothing
+rind proves NEON and SHA3 compression and their constant-time traces in Lean
+over its unaudited AArch64 instruction model
 '''
 
 [[upstream]]
