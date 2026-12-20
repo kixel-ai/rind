@@ -396,33 +396,6 @@ those inputs, in any worktree, restores in under a second.
   48. The routines start their own Mach-O sections, aligned to 32 bytes for
   CTR and 16 for CBC. `admin/apple-bytes` checks them against the Linux
   objects that `Rind/X86_64/AesModesLow.lean`'s theorems cover.
-- `aarch64/bn_mul_mont.ml`: `BN_MUL_MONT_SUBROUTINE_CORRECT`, rind's
-  proof that the naked function `low::aarch64::mont::bn_mul_mont`, aws-lc's
-  Montgomery multiplication, writes the Montgomery product
-  `x * y / 2^(64k) mod m` of its `k`-word operands, as s2n-bignum's
-  `bignum_montmul` states it, given `-m^-1 mod 2^64` and
-  `x * y <= 2^(64k) * m`, for every width from two words up: for `k < 2^58`,
-  a 16-aligned stack pointer, and `z` and the `16k + 128` bytes below the
-  stack pointer disjoint from the code, the inputs, and each other, so `z`
-  may not alias `x`. Apple's copy starts its own 32-byte aligned Mach-O
-  section. `admin/apple-bytes` checks that its bytes match the proven Linux
-  object. At a multiple of four it also needs `x + 32` and `m + 32` not to wrap
-  past `2^64`, since the 4x path reads the carry of adding 32 to those
-  pointers. On arm64 macOS, [XNU sets the maximum user address](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/osfmk/mach/arm/vm_param.h#L129-L139)
-  to `0x00007ffffe000000`, leaving room even with a tagged top byte.
-  The theorem covers the dispatch, the stack frame, and the
-  callee-saved registers the function restores. It joins one theorem for
-  each routine the dispatch reaches, each with that routine's own frame:
-  `BN_MUL_MONT_GENERIC_SUBROUTINE_CORRECT` for a width that is not a multiple
-  of four, which the width-generic path runs in up to `8k + 72` bytes;
-  `BN_MUL_MONT_MUL4X_SUBROUTINE_CORRECT` for a multiple of four, through
-  `__bn_mul4x_mont` in `8k + 160` bytes, except a multiple of eight with
-  `x = y`; and `BN_MUL_MONT_SQR8X_SUBROUTINE_CORRECT` for that case, the
-  squarings `__bn_sqr8x_mont` runs in `16k + 128` bytes.
-  `Rind/Aarch64/RsaMont.lean` derives the joined theorem from a generated axiom on the
-  wrapper `low::aarch64::mont::mul_mont` and proves rind's `mont_mul` and
-  `mont_sqr` return their products for inputs in `MontArgs`.
-  The function has no relocations.
 - `x86_64/sha256_compress_blocks_shaext.ml` and
   `x86_64/sha256_finish_shaext.ml`: `SHA256_COMPRESS_BLOCKS_SHAEXT_CORRECT`
   and `SHA256_FINISH_SHAEXT_CORRECT`, rind's proofs that the blocks in
@@ -2121,6 +2094,13 @@ none, do not.
   inputs, the modified sum is infinity. The upstream theorem accepts any
   reduced coordinates for unequal points, so `Rind/X86_64/S2nNist.lean`
   derives z = 0 for the modified inputs and transfers it to the originals.
+- [Rind/Aarch64/BnMulMontJoin.lean](Rind/Aarch64/BnMulMontJoin.lean) proves
+  `bn_mul_mont_correct` for the whole function. Width and input pointer
+  equality select one of the three paths below. Each frame fits in the
+  `16k + 128` bytes below SP. The joined proof keeps the generic path's
+  separation and arithmetic conditions and requires room for both pointer
+  additions at multiples of four. The generated `mul_mont_spec_generated`
+  theorem transfers this result through `aapcs64_call` to the Rust wrapper.
 - [Rind/Aarch64/BnMulMont.lean](Rind/Aarch64/BnMulMont.lean) proves
   `bn_mul_mont_generic_correct` from the dispatch through return for
   `2 ≤ k < 2^58` with `k` not divisible by four. The read-only inputs can
@@ -2131,8 +2111,7 @@ none, do not.
   Only X0–X5 and SP are public in the branch and address trace proof.
   The `BnMont*` modules share the word arithmetic in `Rind/Word64.lean`,
   the pass recurrence in `Rind/MontPass.lean` and the final subtraction in
-  `Rind/MontSub.lean` with x86_64. The wrapper still uses the joined HOL
-  Light theorem for all three paths.
+  `Rind/MontSub.lean` with x86_64.
 - [Rind/Aarch64/BnMul4xMont.lean](Rind/Aarch64/BnMul4xMont.lean) proves
   `bn_mul4x_mont_correct` for the same program when `k < 2^58` is a nonzero
   multiple of four, except a multiple of eight with `x = y`, which squares.
@@ -5571,8 +5550,8 @@ pointer, and a key keeps its encoding in a `WaitOnce`, which
 `Rind/X86_64/RsaDispatch.lean` models for these algorithms and for key
 loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
-products for `MontArgs`'s inputs from the axiom restating
-`BN_MUL_MONT_SUBROUTINE_CORRECT`. `admin/prove` writes the shared verification,
+products for `MontArgs` from `bn_mul_mont_correct` via the shared
+`aapcs64_call` rule. `admin/prove` writes the shared verification,
 key loading, private operation and signing proofs for aarch64 from the
 x86_64 files, omitting x86_64 sections and keeping those
 marked `rsa_vg`: every aarch64 CPU loads `R² mod n` with

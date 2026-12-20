@@ -10,13 +10,12 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 `low::aarch64::mont`'s `mont_mul` and `mont_sqr` run aws-lc's `bn_mul_mont`
 from two words, behind the wrapper `mul_mont`, and s2n-bignum's `bignum_montmul`
-and `bignum_montsqr` below two words, which `MontArgs` excludes. rind's HOL
-Light proof `BN_MUL_MONT_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/aarch64/bn_mul_mont.ml` at rind's commit, joins the proofs
-of its three routines, the generic path, `__bn_mul4x_mont`, and
-`__bn_sqr8x_mont`, and `admin/prove` checks it against the object code rind's
-Linux release build emits. `admin/apple-bytes` checks the same bytes in
-Apple's build, where the routine starts its own 32-byte aligned section.
+and `bignum_montsqr` below two words, which `MontArgs` excludes. The Lean theorem
+`rind.aarch64.bn.bn_mul_mont_correct` joins the generic, four-limb and
+eight-limb square paths from dispatch through return. The generator
+applies the shared `aapcs64_call` rule to this theorem and the wrapper's
+registers. `admin/prove bytes` checks the graph against the Linux release
+build and compares Apple's separately aligned copy to the same bytes.
 
 The theorem's hypotheses hold for every call `mul_mont` makes: `z`, `x`, `y`,
 and `m` are `k` words, at least two; `z` is a `&mut` slice, so disjoint from
@@ -24,15 +23,14 @@ the others, the code, and the stack frame of `16k + 128` bytes below the stack
 pointer, which the routine owns; the ABI keeps the stack pointer 16-byte
 aligned; and `n0` is read through a reference to the one word `mul_mont`
 passes. At a multiple of four the routine adds 32 to `x` and `m`, and the
-theorem needs the sums not to wrap. The model has no addresses, so the axiom
-trusts that user-space addresses on Linux and macOS leave room for both additions.
+theorem needs the sums not to wrap. The ABI binding assumes that user-space addresses on Linux and macOS leave room for both additions.
 `k < 2^58` holds for each width RSA takes, which `MontArgs` bounds below
 `2^32`. The generator checks the wrapper's pointers and width.
 -/
 
 namespace rind.aarch64
 
-/-- `BN_MUL_MONT_SUBROUTINE_CORRECT`: for `k`-word `x`, `y`, and `m`, `m` odd
+/-- `bn_mul_mont_correct` for `k`-word `x`, `y`, and `m`, `m` odd
 with `n0` its `-m⁻¹ mod 2^64`, and `x·y ≤ 2^(64k)·m`, the result is `x·y/2^(64k)`
 modulo `m`: every `i` with `2^(64k)·i ≡ 1 (mod m)` gives `i·x·y mod m`. -/
 @[step]
@@ -57,7 +55,7 @@ theorem mul_mont_spec (z x y m : Slice U64) (n0 : U64)
     (by change m.length < 2 ^ 58; omega) hn0) ?_
   intro r h
   refine ⟨h.1, fun hs i hi => ?_⟩
-  rw [show m.val.length = z.length from hm] at h
+  rw [hm] at h
   rw [h.2 hs, holInverseMod_mul_mod (by omega) hc hi, Nat.mul_assoc]
 
 /-- What a Montgomery product of `x` and `y` modulo `m` returns: a value
