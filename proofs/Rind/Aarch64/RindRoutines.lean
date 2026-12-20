@@ -22,7 +22,7 @@ x30-preservation is now available for key setup, the schedule core, the shared C
 callers, and the zero-count CTR/CBC path, while their linked Sail lifts still
 need layout and per-stream runs.
 
-Still open: the VPAES functions that call helpers need per-stream runs.
+Still open: VPAES's linked Sail lifts need per-stream runs and emitted-layout certificates.
 -/
 
 @[expose] public section
@@ -164,6 +164,56 @@ theorem vpaesScheduleCoreRun (pre : VpaesSchedulePre s) :
     initial buffers saved
   exact ⟨t, v, run, k, initial, buffers, saved, start, done⟩
 
+namespace rind.aarch64.vpaes
+
+theorem KeyPre.feed (pre : rind.aarch64.vpaes.KeyPre alg kw s) (u : Inputs) :
+    rind.aarch64.vpaes.KeyPre alg kw (feed s u) := by
+  exact ⟨⟨pre.constants.readable, pre.constants.row⟩, pre.aligned, pre.stack, pre.writable,
+    pre.bits, pre.read, pre.data, pre.write, pre.inputSafe, pre.inputKey, pre.tablesSafe,
+    pre.tablesKey, pre.keySafe⟩
+
+end rind.aarch64.vpaes
+
+theorem vpaesSetKeyInputs (dec : Bool) (alg : rind.vale.Algorithm)
+    (kw : rind.aarch64.vpaes.Words) (pre : rind.aarch64.vpaes.KeyPre alg kw s)
+    {t b} (run : Exec Rind.AArch64.isa (Rind.AArch64.Vpaes.setKey dec) s t b) (u : Inputs) :
+    ∃ v, Exec Rind.AArch64.isa (Rind.AArch64.Vpaes.setKey dec) (feed s u) t v ∧
+      v.vg.gpr .x30 = s.vg.gpr .x30 ∧ rind.aarch64.vpaes.KeyPost dec alg kw s v := by
+  obtain ⟨t', v, e, post⟩ := rind.aarch64.vpaes.setKey_run dec (rind.aarch64.vpaes.KeyPre.feed pre u)
+  have pub : rind.aarch64.taint.Agree [Rind.AArch64.Vpaes.consts] ⟨7, false⟩ s (feed s u) := by
+    refine ⟨fun _ _ => rfl, ?_, rfl, ?_⟩
+    · intro _
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    · intro _ _
+      rfl
+  have trace : t = t' := rind.aarch64.vpaes.setKey_constant_time dec s (feed s u) t t' b v
+    trivial trivial pub run e
+  rw [← trace] at e
+  have post' : rind.aarch64.vpaes.KeyPost dec alg kw s v := by
+    refine ⟨?_, ?_, ?_, post.zero, ?_, post.fp⟩
+    · simpa [rind.aarch64.vpaes.baseKey, feed] using post.rounds
+    · intro i hi
+      simpa [rind.aarch64.vpaes.baseKey, feed] using post.key i hi
+    · intro i hs hk
+      apply post.other i
+      · simpa [rind.aarch64.vpaes.stackKey, feed] using hs
+      · simpa [rind.aarch64.vpaes.baseKey, feed] using hk
+    · refine ⟨?_, ?_, ?_⟩
+      · intro r hr
+        simpa [feed] using post.abi.1 r hr
+      · simpa [feed] using post.abi.2.1
+      · simpa [feed] using post.abi.2.2
+  exact ⟨v, e, post'.abi.1 .x30 (by decide), post'⟩
+
+theorem vpaesSetKeyTotal (dec : Bool) (alg : rind.vale.Algorithm)
+    (kw : rind.aarch64.vpaes.Words) (pre : rind.aarch64.vpaes.KeyPre alg kw s) :
+    ∃ n, Total (Rind.AArch64.Vpaes.setKey dec) s n := by
+  obtain ⟨t, b, run, _⟩ := rind.aarch64.vpaes.setKey_run dec pre
+  refine ⟨t.length, ?_⟩
+  intro u
+  obtain ⟨v, e, _, _⟩ := vpaesSetKeyInputs dec alg kw pre run u
+  exact ⟨t, v, e, Nat.le_refl _⟩
+
 theorem vpaesEmptyPreservesX30 (m : rind.aarch64.vpaes.Mode) :
     PreservesX30 (rind.aarch64.vpaes.modeCode m)
       (rind.aarch64.vpaes.EmptyPre m) := by
@@ -204,6 +254,14 @@ end ArmPilot.Routine
 /-- info: 'ArmPilot.Routine.vpaesScheduleCoreRun' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesScheduleCoreRun
+
+/-- info: 'ArmPilot.Routine.vpaesSetKeyInputs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesSetKeyInputs
+
+/-- info: 'ArmPilot.Routine.vpaesSetKeyTotal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesSetKeyTotal
 
 /-- info: 'ArmPilot.Routine.vpaesEmptyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
