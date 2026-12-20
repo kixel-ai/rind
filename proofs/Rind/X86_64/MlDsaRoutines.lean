@@ -6,6 +6,8 @@ public import Rind.X86_64.Generated.MlDsaAccL4
 public import Rind.X86_64.Generated.MlDsaAccL5
 public import Rind.X86_64.Generated.MlDsaAccL7
 public import Rind.X86_64.Rejection
+public import Rind.X86_64.MlDsaPortable
+public import Rind.X86_64.MlDsaPortableNtt
 public import Rind.Loop
 public import Rind.X86_64.MlDsaTables
 public import Rind.MlDsaRounding
@@ -53,6 +55,8 @@ open Aeneas Aeneas.Std Result rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaRoutines
 
+open Classical
+
 /-- The array passed by reference to the assembly. -/
 abbrev Coeffs := Std.Array I32 256#usize
 
@@ -72,6 +76,20 @@ def parts (out : Coeffs × Coeffs) (i : Fin 256) : Nat × Int :=
 /-- The CPU has AVX2, so each wrapper in `low::x86_64::mldsa` runs
 s2n-bignum's routine. -/
 def HasAvx2 : Prop := ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)
+
+/-! The completed CPU probe selects one of the two polynomial backends. -/
+def Simd : Prop := ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o
+
+theorem simd_cases (hv : Simd) : HasAvx2 ∨ low.x86_64.cpu.HaveAvx2.check = ok none := by
+  obtain ⟨o, ho⟩ := hv
+  cases o with
+  | none => exact Or.inr ho
+  | some t => exact Or.inl ⟨t, ho⟩
+
+theorem not_avx2 (h : low.x86_64.cpu.HaveAvx2.check = ok none) : ¬ HasAvx2 := by
+  intro ⟨t, ht⟩
+  rw [h] at ht
+  cases Result.ok_injective ht
 
 /-- With AVX2, the dispatch takes the AVX2 arm. -/
 theorem run_avx2 {α : Type} (hv : HasAvx2) (f : Option low.x86_64.cpu.HaveAvx2 → Result α)
@@ -673,19 +691,31 @@ proofs `admin/prove` copies between targets read an NTT-domain array through
 `nttPoly`, `layout_lt`, and `layout_layout` alone, so they hold for aarch64's
 order too. -/
 
-/-- Where the routines keep NTT-domain coefficient `i`: at `nttunpack_unorder i` on x86_64. -/
-@[irreducible] def layout (i : ℕ) : ℕ := nttunpackUnorder i
+/-- Where the routines keep NTT-domain coefficient `i`: AVX2 uses
+`nttunpackUnorder`; the portable backend keeps FIPS order. -/
+noncomputable def layout (i : ℕ) : ℕ := if HasAvx2 then nttunpackUnorder i else i
+
+theorem layout_avx2 (h : HasAvx2) (i : ℕ) : layout i = nttunpackUnorder i := by
+  simp only [layout, h, ↓reduceIte]
+
+theorem layout_portable (h : ¬ HasAvx2) (i : ℕ) : layout i = i := by
+  simp only [layout, h, ↓reduceIte]
 
 theorem layout_lt (i : ℕ) (hi : i < 256) : layout i < 256 := by
-  unfold layout
-  exact nttunpackUnorder_lt i hi
+  by_cases h : HasAvx2
+  · rw [layout_avx2 h]
+    exact nttunpackUnorder_lt i hi
+  · rw [layout_portable h]
+    exact hi
 
 theorem layout_layout (i : ℕ) (hi : i < 256) : layout (layout i) = i := by
-  unfold layout
-  exact nttunpackUnorder_invol i hi
+  by_cases h : HasAvx2
+  · rw [layout_avx2 h, layout_avx2 h]
+    exact nttunpackUnorder_invol i hi
+  · simp only [layout_portable h]
 
 /-- The NTT-domain polynomial an array of coefficients holds, in FIPS 204's order. -/
-def nttPoly (a : Coeffs) : Poly := mldsa.poly fun i => ints a (layout i)
+noncomputable def nttPoly (a : Coeffs) : Poly := mldsa.poly fun i => ints a (layout i)
 
 theorem nttPoly_get (a : Coeffs) (i : ℕ) (hi : i < 256) :
     (nttPoly a)[i]! = ofInt (a.val[layout i]!).val :=
@@ -705,8 +735,7 @@ theorem mldsa_ntt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[
   have hl := layout_lt i hi
   have hinv : nttunpackUnorder (layout i) = i := by
     have := layout_layout i hi
-    unfold layout at this ⊢
-    exact this
+    simpa only [layout_avx2 havx] using this
   rw [← getElem!_pos (nttPoly r) i hi, ← getElem!_pos (ntt (toPoly a)) i hi, nttPoly_get r i hi,
     ofInt_of_modEq (hr _ hl).1, mldsa.forwardNtt_eq _ _ hl, hinv, armForwardNtt_eq _ i hi]
   rfl
@@ -723,8 +752,7 @@ theorem mldsa_intt_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val
   intro r hr
   refine ⟨fun i hi => ?_, fun i hi => (hr i hi).2⟩
   rw [toPoly_get r i hi, ofInt_of_modEq (hr i hi).1, mldsa.inverseNtt_eq, armInverseNtt_eq _ i hi]
-  unfold nttPoly layout
-  rfl
+  simp only [nttPoly, layout_avx2 havx]
 
 /-- The pointwise product is the coefficients' product times `2 ^ -32`, for
 coefficients at most `75423752` in magnitude, and leaves them at most `q - 1`. -/
@@ -741,6 +769,7 @@ theorem mldsa_pointwise_spec (havx : HasAvx2) (c a b : Coeffs)
   have hl := layout_lt i hi
   rw [nttPoly_get r i hi, ofInt_of_modEq (hr _ hl).1, pointwise_eq, mul_assoc, montInv_two_pow_32,
     mul_one, nttPoly_get a i hi, nttPoly_get b i hi]
+  simp only [layout_avx2 havx]
   rfl
 
 /-- `nttunpack` puts natural-order coefficients in the NTT's order. -/
@@ -752,9 +781,77 @@ theorem mldsa_nttunpack_spec (havx : HasAvx2) (a : Coeffs) :
   intro r hr j hj
   have hinv : nttunpackUnorder (layout j) = j := by
     have := layout_layout j hj
-    unfold layout at this ⊢
-    exact this
+    simpa only [layout_avx2 havx] using this
   rw [hr _ (layout_lt j hj), hinv]
+
+/-! Conditional compositions used by the cold x86_64 tier. The legacy AVX2
+specifications above remain available to the generated hot-tier proofs. -/
+
+theorem mldsa_ntt_simd_spec (hv : Simd) (a : Coeffs)
+    (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+    low.x86_64.mldsa.mldsa_ntt a ⦃ r =>
+      (HasAvx2 → nttPoly r = ntt (toPoly a) ∧ ∀ i < 256, |(r.val[i]!).val| ≤ 75423752) ∧
+      (¬HasAvx2 → MlDsaPortable.natural r = ntt (MlDsaPortable.natural a) ∧
+        ∀ i < 256, |(r.val[i]!).val| ≤ 75423752) ⦄ := by
+  rcases simd_cases hv with ha | hn
+  · exact WP.spec_mono (MlDsaRoutines.mldsa_ntt_spec ha a hb) fun r h =>
+      ⟨fun _ => h, fun h' => False.elim (h' ha)⟩
+  · unfold low.x86_64.mldsa.mldsa_ntt
+    simp only [hn, bind_ok]
+    exact WP.spec_mono (MlDsaPortable.mldsa_ntt_spec a hb) fun r h =>
+      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
+
+theorem mldsa_intt_simd_spec (hv : Simd) (a : Coeffs)
+    (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
+    low.x86_64.mldsa.mldsa_intt a ⦃ r =>
+      (HasAvx2 → (∀ i < 256, (toPoly r)[i]! = (2 : Zq) ^ 32 * (nttInv (nttPoly a))[i]!) ∧
+        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ∧
+      (¬HasAvx2 → (∀ i < 256, (MlDsaPortable.natural r)[i]! =
+          (2 : Zq) ^ 32 * (nttInv (MlDsaPortable.natural a))[i]!) ∧
+        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ⦄ := by
+  rcases simd_cases hv with ha | hn
+  · exact WP.spec_mono (MlDsaRoutines.mldsa_intt_spec ha a hb) fun r h =>
+      ⟨fun _ => h, fun h' => False.elim (h' ha)⟩
+  · unfold low.x86_64.mldsa.mldsa_intt
+    simp only [hn, bind_ok]
+    exact WP.spec_mono (MlDsaPortable.mldsa_intt_spec a hb) fun r h =>
+      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
+
+theorem mldsa_nttunpack_simd_spec (hv : Simd) (a : Coeffs) :
+    low.x86_64.mldsa.mldsa_nttunpack a ⦃ r =>
+      (HasAvx2 → ∀ j < 256, r.val[nttunpackUnorder j]! = a.val[j]!) ∧
+      (¬HasAvx2 → r = a) ⦄ := by
+  rcases simd_cases hv with ha | hn
+  · exact WP.spec_mono (MlDsaRoutines.mldsa_nttunpack_spec ha a) fun r h =>
+      ⟨fun _ j hj => by
+        have hi := layout_lt j hj
+        have hl : layout j = nttunpackUnorder j := layout_avx2 ha j
+        rw [← hl]
+        exact h j hj,
+        fun h' => False.elim (h' ha)⟩
+  · unfold low.x86_64.mldsa.mldsa_nttunpack
+    simp only [hn, bind_ok]
+    exact WP.spec_mono (MlDsaPortable.mldsa_nttunpack_spec a) fun r h =>
+      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
+
+theorem mldsa_pointwise_simd_spec (hv : Simd) (c a b : Coeffs)
+    (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752)
+    (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
+    low.x86_64.mldsa.mldsa_pointwise c a b ⦃ r =>
+      (HasAvx2 → (∀ i < 256,
+        (nttPoly r)[i]! * (2 : Zq) ^ 32 = (nttPoly a)[i]! * (nttPoly b)[i]!) ∧
+        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ∧
+      (¬HasAvx2 → (∀ i < 256,
+        (r.val[i]!).val * 2 ^ 32 ≡ (a.val[i]!).val * (b.val[i]!).val [ZMOD 8380417]) ∧
+        ∀ i < 256, |(r.val[i]!).val| ≤ 8380416) ⦄ := by
+  rcases simd_cases hv with hc | hn
+  · exact WP.spec_mono (MlDsaRoutines.mldsa_pointwise_spec hc c a b ha hb) fun r h =>
+      ⟨fun _ => h, fun h' => False.elim (h' hc)⟩
+  · unfold low.x86_64.mldsa.mldsa_pointwise
+    simp only [hn, bind_ok]
+    exact WP.spec_mono (MlDsaPortable.mldsa_pointwise_spec c a b ha hb) fun r h =>
+      ⟨fun h' => absurd h' (not_avx2 hn),
+        fun _ => ⟨fun i hi => (h i hi).1, fun i hi => (h i hi).2⟩⟩
 
 /-- `caddq`'s wrapper: each coefficient's representative in `[0, q)`. -/
 theorem mldsa_caddq_spec (havx : HasAvx2) (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
@@ -800,6 +897,62 @@ theorem mldsa_reduce_spec (havx : HasAvx2) (a : Coeffs) (ha : ∀ i < 256, |(a.v
   intro r hr i hi
   obtain ⟨h1, h2, h3⟩ := hr i hi
   exact ⟨h1, abs_le.mpr ⟨h2, by omega⟩⟩
+
+theorem mldsa_caddq_simd_spec (hv : Simd) (a : Coeffs)
+    (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
+    low.x86_64.mldsa.mldsa_caddq a ⦃ r =>
+      ∀ i < 256, (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ := by
+  rcases simd_cases hv with hc | hn
+  · exact MlDsaRoutines.mldsa_caddq_spec hc a hb
+  · unfold low.x86_64.mldsa.mldsa_caddq
+    simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_caddq_spec a hb
+
+theorem mldsa_chknorm_simd_spec (hv : Simd) (a : Coeffs) (bound : U64)
+    (hbound : bound.val < 2 ^ 31) (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
+    low.x86_64.mldsa.mldsa_chknorm a bound ⦃ r =>
+      r.val = if ∃ i < 256, (bound.val : ℤ) ≤ |(a.val[i]!).val| then 1 else 0 ⦄ := by
+  rcases simd_cases hv with hc | hn
+  · exact MlDsaRoutines.chknorm_spec hc a bound hbound hb
+  · unfold low.x86_64.mldsa.mldsa_chknorm
+    simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_chknorm_spec a bound hbound hb
+
+theorem mldsa_reduce_simd_spec (hv : Simd) (a : Coeffs)
+    (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 2 ^ 24) :
+    low.x86_64.mldsa.mldsa_reduce a ⦃ r =>
+      (HasAvx2 → ∀ i < 256,
+        (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 6283009) ∧
+      (¬HasAvx2 → ∀ i < 256,
+        (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 4210686) ⦄ := by
+  rcases simd_cases hv with hc | hn
+  · exact WP.spec_mono (MlDsaRoutines.mldsa_reduce_spec hc a ha) fun r h =>
+      ⟨fun _ => h, fun h' => False.elim (h' hc)⟩
+  · unfold low.x86_64.mldsa.mldsa_reduce
+    simp only [hn, bind_ok]
+    exact WP.spec_mono (MlDsaPortable.mldsa_reduce_spec a ha) fun r h =>
+      ⟨fun h' => absurd h' (not_avx2 hn), fun _ => h⟩
+
+theorem mldsa_polyz_unpack_17_simd_spec (hv : Simd) (r : Coeffs)
+    (b : Std.Array U8 576#usize) :
+    low.x86_64.mldsa.mldsa_polyz_unpack_17 r b ⦃ r' => ∀ i < 256,
+      (r'.val[i]!).val = 2 ^ 17 - ((rind.spec.leNat b.val / 2 ^ (18 * i) % 2 ^ 18 : ℕ) : ℤ) ⦄ := by
+  rcases simd_cases hv with hc | hn
+  · exact MlDsaRoutines.mldsa_polyz_unpack_17_spec hc r b
+  · unfold low.x86_64.mldsa.mldsa_polyz_unpack_17
+    simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_polyz_unpack_17_spec r b
+
+theorem mldsa_polyz_unpack_19_simd_spec (hv : Simd) (r : Coeffs)
+    (b : Std.Array U8 640#usize) :
+    low.x86_64.mldsa.mldsa_polyz_unpack_19 r b ⦃ r' => ∀ i < 256,
+      (r'.val[i]!).val = 2 ^ 19 - ((rind.spec.leNat b.val / 2 ^ (20 * i) % 2 ^ 20 : ℕ) : ℤ) ⦄ := by
+  rcases simd_cases hv with hc | hn
+  · exact MlDsaRoutines.mldsa_polyz_unpack_19_spec hc r b
+  · unfold low.x86_64.mldsa.mldsa_polyz_unpack_19
+    simp only [hn, bind_ok]
+    exact MlDsaPortable.mldsa_polyz_unpack_19_spec r b
+
 
 /-! ### Rejection sampling's dispatch
 
