@@ -5286,7 +5286,8 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include 'crate::low::x86_64::rsa_ifma::_::precompute' \
     --include crate::low::x86_64::rsaz::Rsaz \
     --include 'crate::low::x86_64::rsaz::_::check' \
-# aarch64 verification, private key loading, PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
+# aarch64 verification, private key loading, private operations, signing,
+# PSS signing padding and OAEP: `posint` over the target's `bn_mul_mont` products,
 # with `R² mod n` from pyca/verified-garbage's routine on every CPU, whose
 # call `Rind/Aarch64/Rsa/AssemblyExternal.lean` models.
 translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@]}" \
@@ -5294,15 +5295,30 @@ translating extract_family aarch64 Aarch64 Rsa "${rsa[@]}" "${aarch64_checking[@
     --start-from crate::low::aarch64::bignum_copy_row_from_table_8n::bignum_copy_row_from_table_8n \
     --start-from crate::low::aarch64::bignum_copy_row_from_table_16::bignum_copy_row_from_table_16 \
     --start-from crate::low::aarch64::bignum_copy_row_from_table_32::bignum_copy_row_from_table_32 \
+    --include crate::low::aarch64::bignum_copy_row_from_table_mux::bignum_copy_row_from_table \
     --start-from crate::high::pkcs1::encode_pss_sig \
     --start-from crate::high::pkcs1::encode_oaep \
     --start-from crate::high::pkcs1::decode_oaep \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
+    --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
+    --start-from crate::high::rsa::SigningKey::from_components \
+    --start-from crate::high::rsa::SigningKey::from_pkcs1_der \
+    --start-from crate::high::rsa::SigningKey::from_pkcs8_der \
+    --start-from crate::high::rsa::SigningKey::public_key \
+    --start-from crate::high::rsa::SigningKey::modulus_len_bytes \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha512 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha512 \
     --include crate::low::ct \
     --opaque crate::low::ct::opaque_u32 \
     --opaque crate::low::ct::opaque_u64 \
     --include crate::low::aarch64::rsa_vg::Precompute \
-    --include 'crate::low::aarch64::rsa_vg::_::check'
+    --include 'crate::low::aarch64::rsa_vg::_::check' \
+    --opaque crate::high::rsa::private_components \
+    --opaque crate::high::rsa::pkcs8_private_components
 # Charon matches inherent methods here by name across impls. Only the
 # Schedule methods have the _blocks suffix, so NohwKey stays translated.
 translating extract_family x86_64 X86_64 Aes "${aes[@]}" \

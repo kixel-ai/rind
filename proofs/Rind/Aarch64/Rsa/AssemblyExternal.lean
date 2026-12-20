@@ -7,6 +7,12 @@ set_option linter.dupNamespace false
 
 namespace rind.aarch64
 
+opaque low.aarch64.bignum_digitsize.bignum_digitsize
+  : Slice Std.U64 → Result Std.Usize
+
+opaque low.aarch64.bignum_add.bignum_add
+  : Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Result (Std.U64 × (Slice Std.U64))
+
 /-- pyca/verified-garbage's RSA `R² mod n`, behind the Rust that sizes its
 scratch and calls it, which `Rind.Aarch64.VgRsa` states. -/
 opaque low.aarch64.rsa_vg.Precompute.call
@@ -76,5 +82,24 @@ def high.rsa.spki_components (der : Slice Std.U8) :
     Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
   let r ← rind.der.high.rsa.spki_components der
   ok (componentsOfDer r)
+
+/-! Private-key DER uses the shared, target-independent decoder. Keeping this
+mapping opaque avoids translating the ASN.1 implementation a second time. -/
+
+def privateComponentsOfDer :
+    core.result.Result rind.der.high.rsa.Components rind.der.error.Error →
+    core.result.Result high.rsa.Components error.Error
+  | .Ok c => .Ok ⟨c.n, c.e, c.d, c.p, c.q, c.dp, c.dq, c.qi⟩
+  | .Err e => .Err (errOfDer e)
+
+def high.rsa.private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.private_components der
+  ok (privateComponentsOfDer r)
+
+def high.rsa.pkcs8_private_components (der : Slice Std.U8) :
+    Result (core.result.Result high.rsa.Components error.Error) := do
+  let r ← rind.der.high.rsa.pkcs8_private_components der
+  ok (privateComponentsOfDer r)
 
 end rind.aarch64

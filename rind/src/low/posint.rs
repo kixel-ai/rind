@@ -635,10 +635,20 @@ impl<const N: usize> PosInt<N> {
         table[k..2 * k].copy_from_slice(self.as_words_with_len_of(n));
         for i in 2..1 << WINDOW {
             let (done, rest) = table.split_at_mut(i * k);
-            let row = |j: usize| &done[j * k..(j + 1) * k];
             match i % 2 {
-                0 => low::mont_sqr(&mut rest[..k], row(i / 2), n.as_words(), n_0),
-                _ => low::mont_mul(&mut rest[..k], row(i - 1), row(1), n.as_words(), n_0),
+                0 => low::mont_sqr(
+                    &mut rest[..k],
+                    &done[(i / 2) * k..(i / 2 + 1) * k],
+                    n.as_words(),
+                    n_0,
+                ),
+                _ => low::mont_mul(
+                    &mut rest[..k],
+                    &done[(i - 1) * k..i * k],
+                    &done[k..2 * k],
+                    n.as_words(),
+                    n_0,
+                ),
             }
         }
         // Reads every row, so the trace is the same whichever it takes.
@@ -646,30 +656,31 @@ impl<const N: usize> PosInt<N> {
             low::bignum_copy_row_from_table(z.as_mut_words(), &table, 1 << WINDOW, k as u64, i)
         };
 
-        // Each product goes to the other of these, then they swap roles.
         let mut term = Self::zero();
         term.used = k;
-        let (mut a, mut b) = (term.clone(), term.clone());
-        let (mut accum, mut spare) = (&mut a, &mut b);
+        let mut accum = term.clone();
+        let mut spare = term.clone();
 
         // The top window takes what is left above whole windows, starting
         // `accum` at its power rather than squaring `one_mont`.
         let mut lsb = top - top % WINDOW;
-        select(accum, window_bits(e.as_words(), lsb, top + 1 - lsb));
+        select(&mut accum, window_bits(e.as_words(), lsb, top + 1 - lsb));
         while lsb > 0 {
             lsb -= WINDOW;
-            for _ in 0..WINDOW {
-                accum.mont_sqr_into(spare, n, n_0);
-                core::mem::swap(&mut accum, &mut spare);
+            // Five squares and one multiply land back in accum without
+            // swapping mutable references, which Aeneas cannot translate.
+            for _ in 0..WINDOW / 2 {
+                accum.mont_sqr_into(&mut spare, n, n_0);
+                spare.mont_sqr_into(&mut accum, n, n_0);
             }
+            accum.mont_sqr_into(&mut spare, n, n_0);
             select(&mut term, window_bits(e.as_words(), lsb, WINDOW));
-            accum.mont_mul_into(&term, spare, n, n_0);
-            core::mem::swap(&mut accum, &mut spare);
+            spare.mont_mul_into(&term, &mut accum, n, n_0);
         }
 
         // The powers of a secret base, on the heap.
         low::zeroise(&mut table);
-        accum.clone()
+        accum
     }
 
     /// Computes the multiplicative inverse of `self` mod `n`.
