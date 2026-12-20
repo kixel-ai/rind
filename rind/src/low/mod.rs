@@ -330,12 +330,12 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
 }
 
 // Intel's MXCSR mitigation, where the instructions it covers exist: on x86
-// and x86_64 targets with SSE2, outside Miri, which runs no assembly.
+// and x86_64 targets with SSE2, outside Miri and Kani, which run no assembly.
 #[cfg_attr(
     not(all(
         any(target_arch = "x86_64", target_arch = "x86"),
         target_feature = "sse2",
-        not(miri)
+        not(any(miri, kani))
     )),
     path = "mcdt_none.rs"
 )]

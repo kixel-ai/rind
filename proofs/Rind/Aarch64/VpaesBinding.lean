@@ -31,7 +31,8 @@ the zero tested in both wrappers. -/
 theorem expand_run (d : Bool) (a : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk a)
     (s : S) (pre : KeyPre a (seqNat8ToSeqNat32LE (key.val.map (·.bv))) s) :
     ∃ k t v, expand d key = ok k ∧ Exec I (setKey d) s t v ∧
-      v.vg.gpr .x0 = 0 ∧ KeyPost d k.alg k.kw s v := by
+      v.vg.gpr .x0 = 0 ∧
+      KeyPost d k.alg k.kw s v := by
   obtain ⟨t,v,e,h⟩ := setKey_run d pre
   refine ⟨⟨a,_⟩,t,v,?_,e,h.zero,h⟩
   cases a <;> simp [nk] at hk <;> simp only [expand,show key.length = _ from hk] <;> rfl

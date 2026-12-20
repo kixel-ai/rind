@@ -1438,7 +1438,6 @@ theorem x448_base_mul_spec (scalar : Array U8 56#usize) :
   have hpoint := basepoint_mul_twisted_spec q hqlt
   rwa [smul_mod_n448_B448 _ (leNat s.val) (hq.trans (Nat.mod_eq_of_lt hlt).symm), hs] at hpoint
 
--- BEGIN x86_64
 @[step]
 theorem ed448_base_mul_compress_spec
     (out : Array U8 57#usize) (scalar : Array U8 56#usize) (hs : leNat scalar.val < n448) :
@@ -2314,6 +2313,8 @@ theorem ed448_verify_vartime_spec
 
 /-! ## Section 5: Mid-level Ed448 API proofs (`mid::ed448`) -/
 
+-- BEGIN x86_64
+
 /-- Contract linking the runtime-dispatched `low::x86_64::curve448_ifma::*` wrappers
     (which dispatch to the verified portable `low::generic::curve448::*` or AVX-512 IFMA
     implementations) to the mathematical specifications proven above. -/
@@ -2345,6 +2346,8 @@ theorem IfmaDispatchValid_of_portable
   ed448_base_mul_keypair_spec := fun scalar hs => h2 ▸ ed448_base_mul_keypair_spec scalar hs
   ed448_verify_vartime_spec := fun a_tw A hA r_bytes s k hs hk =>
     h3 ▸ ed448_verify_vartime_spec a_tw A hA r_bytes s k hs hk
+
+-- END x86_64
 
 private theorem dom4_u8ToBytes : u8ToBytes mid.ed448.DOM4_PURE_EMPTY.val = ed448Dom4Pure := by
   unfold mid.ed448.DOM4_PURE_EMPTY; decide
@@ -2708,5 +2711,4 @@ theorem VerifyingKey.verify_spec (hD : IfmaDispatchValid)
     · simp only [↓reduceIte, WP.spec_ok, true_iff]
       exact hiff_ver.mp (hb1.mp hb1_v)
 
--- END x86_64
 end rind.x86_64.curve448.Points

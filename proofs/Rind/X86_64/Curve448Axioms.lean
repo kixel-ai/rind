@@ -28,9 +28,9 @@ quote-checked fiat-crypto Coq contracts in
 
 `SigningKey.from_seed_spec`, `SigningKey.sign_spec`, and `VerifyingKey.verify_spec`
 take `IfmaDispatchValid`, which `IfmaDispatchValid_of_portable` discharges for
-the portable fallback and whose AVX-512 IFMA kernels are modeled and
-quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
-`Rind.X86_64.Curve448Ifma`.
+the portable fallback. `Rind.X86_64.Curve448Ifma` models the IFMA arithmetic
+and quotes the Rust dispatch. The correspondence between the assembly and
+the lane models remains an assumption.
 -/
 
 /-- info: rind.x86_64.curve448.witness.x448Base witnesses rind.curve448_group.x448_base; outside facts: [] -/
@@ -357,6 +357,14 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
  rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rind.x86_64.curve448.ed448_spki_panic_free
+
+/-- info: rind.x86_64.curve448.witness.wrongLength witnesses rind.x86_64.curve448.ed448_verify_wrong_length; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.x86_64.curve448.ed448_verify_wrong_length using rind.x86_64.curve448.witness.wrongLength
+
+/-- info: 'rind.x86_64.curve448.ed448_verify_wrong_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.x86_64.curve448.ed448_verify_wrong_length
 
 /-- info: rind.x86_64.curve448.witness.pkcs8 witnesses rind.x86_64.curve448.ed448_verify_panic_free; outside facts: [rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress =
      rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_compress ∧

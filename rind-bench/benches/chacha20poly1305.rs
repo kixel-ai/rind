@@ -72,7 +72,11 @@ mod chacha20poly1305 {
         #[swole::bench(setup = crate::common::dit)]
         fn key(_: &crate::common::Dit<()>) {
             std::hint::black_box(
-                ::rind::aead::Key::new(&::rind::aead::CHACHA20_POLY1305, &super::KEY).unwrap(),
+                ::rind::aead::Key::new(
+                    &::rind::aead::CHACHA20_POLY1305,
+                    std::hint::black_box(&super::KEY),
+                )
+                .unwrap(),
             );
         }
     }
@@ -128,7 +132,7 @@ mod chacha20poly1305 {
 
     /// verified-garbage's key, after checking its ciphertext and tag match
     /// rind's.
-    fn vg_seal(row: Aead) -> Seal<Vg> {
+    fn vg_seal(row: Aead) -> Dit<Seal<Vg>> {
         let key = Vg::new(&KEY);
         let mut expect = row.size.zeros();
         let tag = ::rind::aead::Key::new(&::rind::aead::CHACHA20_POLY1305, &KEY)
@@ -145,7 +149,7 @@ mod chacha20poly1305 {
             tag.as_ref()
         );
         assert_eq!(ct, expect);
-        Seal::new(key, row)
+        Dit::hold(Seal::new(key, row))
     }
 
     #[bench(args = AEAD_ROWS, setup = vg_seal)]
@@ -291,7 +295,7 @@ mod chacha20poly1305_open {
     type Vg = verified_garbage::aead::chacha20poly1305::ChaCha20Poly1305;
 
     /// verified-garbage's key, after checking it opens what rind sealed.
-    fn vg_open(row: Aead) -> Open<(Vg, [u8; 16])> {
+    fn vg_open(row: Aead) -> Dit<Open<(Vg, [u8; 16])>> {
         let mut open = Open::new(row, &rind::aead::CHACHA20_POLY1305, &KEY, |tag| {
             (Vg::new(&KEY), tag)
         });
@@ -299,10 +303,10 @@ mod chacha20poly1305_open {
         let ((key, tag), _, pt) = open.parts();
         key.decrypt_in_place(&NONCE, row.aad, pt, tag).unwrap();
         assert!(pt.iter().all(|&x| x == 0));
-        open
+        Dit::hold(open)
     }
 
-    #[bench(args = AEAD_ROWS, setup = vg_open, before = restore)]
+    #[bench(args = AEAD_ROWS, setup = vg_open, before = restore_dit)]
     fn verified_garbage(open: &mut Open<(Vg, [u8; 16])>) {
         let aad = open.aad;
         let ((key, tag), _, pt) = open.parts();

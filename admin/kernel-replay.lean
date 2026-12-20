@@ -1,4 +1,5 @@
 import Lean
+import Std.Sync.Mutex
 
 /-!
 Replays every declaration of the modules named on the command line, or one
@@ -22,6 +23,11 @@ group's modules replay in chunks, in parallel, as many as `lean -j` allows,
 which `admin/prove` sizes by memory (`lean --run` ignores
 `LEAN_NUM_THREADS`); a chunk adds the declarations it imports from other
 chunks without checking them, since their own chunks check them.
+
+With `--dependencies=<dir>` the audit streams one declaration graph per
+group to <dir>/<n>.jsonl. Only consume it after successful replay. Rows
+give the owning module, declaration, kind and direct dependencies. Keep
+all rows for a name, since imported proofs can differ.
 
 With `--export-only=<dir>` it skips replay and writes `<dir>/<n>.json` for the `n`th
 group, for `admin/external-kernels`: the group's leaves, which import every
@@ -114,21 +120,39 @@ partial def trust (trusted : Std.HashMap Name ConstantInfo) (n : Name) :
     | .opaqueInfo i => add (.opaqueDecl i)
     | _ => add .quotDecl
 
-/-- Replays the declarations of `chunk` over `base`, the modules from outside
-the arguments, with the rest of what it imports added unchecked. -/
-unsafe def replayChunk (mods : Std.HashMap Name Replayed) (base : Kernel.Environment)
-    (chunk : Array Name) : IO Unit := do
+/-- Builds the kernel environment for `chunk` by adding only the constants of
+its imported local modules that `newConstants` transitively reference, then
+drops the temporary `trusted` map before kernel checking begins. -/
+def buildChunkEnv (mods : Std.HashMap Name Replayed) (base : Kernel.Environment)
+    (chunk : Array Name) (newConstants : Std.HashMap Name ConstantInfo) : IO Kernel.Environment := do
   let own := chunk.foldl NameSet.insert {}
   let mut trusted : Std.HashMap Name ConstantInfo := {}
   for m in postorder mods (chunk.flatMap fun m => mods[m]!.imports.map (·.module)) do
     unless own.contains m do
       for (n, ci) in mods[m]!.constants do
         trusted := trusted.insert n ci
-  let (_, env, _) ← (trusted.keys.forM (trust trusted)).run (base, {})
+  let mut roots : Array Name := #[]
+  for (_, ci) in newConstants do
+    for d in ci.getUsedConstantsAsSet do
+      if trusted.contains d then
+        roots := roots.push d
+    if let .inductInfo i := ci then
+      for t in i.all do
+        if trusted.contains t then
+          roots := roots.push t
+  let (_, env, _) ← (roots.forM (trust trusted)).run (base, {})
+  return env
+
+/-- Replays the declarations of `chunk` over `base`, the modules from outside
+the arguments, with only the reachable imported local declarations added
+unchecked. -/
+unsafe def replayChunk (mods : Std.HashMap Name Replayed) (base : Kernel.Environment)
+    (chunk : Array Name) : IO Unit := do
   let mut newConstants : Std.HashMap Name ConstantInfo := {}
   for m in chunk do
     for (n, ci) in mods[m]!.constants do
       newConstants := newConstants.insert n ci
+  let env ← buildChunkEnv mods base chunk newConstants
   try
     discard <| env.replay newConstants
   catch e =>
@@ -196,25 +220,25 @@ def isBvAxiom (info : AxiomVal) : Bool := Id.run do
 Follow types and bodies into the imported environment (including sorryAx in Init).
 Use one worklist per group since different translations reuse names. -/
 def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
-    (base : Environment) (allowed unused : NameSet) : IO NameSet := do
+    (base : Environment) (allowed unused : NameSet) (graph : Option IO.FS.Handle) : IO NameSet := do
   let mut unused := unused
   -- Lean allows different proofs of the same theorem, even across imported
   -- and replayed modules. Environment.find? retains only one of them.
   let data := base.header.moduleData
   let size := data.foldl (fun n m => n + m.constants.size) 0
-  let mut imported : Std.HashMap Name (List ConstantInfo) := .emptyWithCapacity size
-  for m in data do
+  let mut imported : Std.HashMap Name (List (Name × ConstantInfo)) := .emptyWithCapacity size
+  for m in data, owner in base.header.moduleNames do
     for n in m.constNames, ci in m.constants do
-      imported := imported.insert n (ci :: imported.getD n [])
+      imported := imported.insert n ((owner, ci) :: imported.getD n [])
   let mut localNames : Std.HashSet Name := {}
   let mut todo := #[]
   for m in members do
     for (n, ci) in mods[m]!.constants do
       unless ci.isUnsafe || ci.isPartial do
         localNames := localNames.insert n
-        todo := todo.push ci
+        todo := todo.push (m, ci)
   let mut seen : Std.HashSet Name := {}
-  while let some ci := todo.back? do
+  while let some (owner, ci) := todo.back? do
     todo := todo.pop
     let n := ci.name
     if let .axiomInfo ax := ci then
@@ -227,6 +251,13 @@ def audit (mods : Std.HashMap Name Replayed) (members : Array Name)
     let deps := match ci with
       | .inductInfo i => i.all.foldl NameSet.insert deps
       | _ => deps
+    if let some out := graph then
+      let kind := match ci with
+        | .axiomInfo ax => if isBvAxiom ax then "bv_decide" else "axiom"
+        | .thmInfo _ => "theorem"
+        | _ => "definition"
+      out.putStrLn (Json.arr #[toJson (nameJson owner), toJson (nameJson n), toJson kind,
+        toJson (deps.toList.map nameJson)]).compress
     for d in deps do
       unless seen.contains d do
         seen := seen.insert d
@@ -271,6 +302,19 @@ def dropOLeanCache : IO Unit := do
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  -- Optional `--workers=<N>` caps concurrent chunk tasks in the streaming pool
+  -- (default 4) so hundreds of chunk closures are never queued upfront.
+  let (workers, args) ← match args with
+    | arg :: rest =>
+      if arg.startsWith "--workers=" then
+        let raw := (arg.drop 10).toString
+        match raw.toNat? with
+        | some n =>
+          if n > 0 then pure (n, rest)
+          else throw <| IO.userError s!"kernel-replay: --workers must be positive, got {raw}"
+        | none => throw <| IO.userError s!"kernel-replay: invalid --workers value {raw}"
+      else pure (4, args)
+    | [] => pure (4, [])
   -- The standalone Arm slice admits no partial definitions, including
   -- private helpers in the local models its proof statements depend on.
   let total := args.head? == some "--total"
@@ -285,6 +329,11 @@ unsafe def main (args : List String) : IO UInt32 := do
     throw <| IO.userError "kernel-replay: expected --allowed-axioms=<file> or --export-only=<dir>"
   let checkUnused := !exportOnly && args.head? == some "--check-unused"
   let args := if checkUnused then args.drop 1 else args
+  let (graphs, args) := match args with
+    | arg :: rest => if !exportOnly && arg.startsWith "--dependencies=" then
+        (some (arg.drop 15).toString, rest)
+      else (none, args)
+    | [] => (none, [])
   let mut unused := if checkUnused then allowed else {}
   -- `@<file>` stands for the modules its lines name, since Windows caps a
   -- command line at 32,767 characters and the proofs' modules take more.
@@ -296,7 +345,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     else
       names := names.push arg.toName
   if names.isEmpty || names.any (·.isAnonymous) then
-    throw <| IO.userError "usage: kernel-replay [--total] (--allowed-axioms=<file> [--check-unused] | --export-only=<dir>) (<module> | @<file of modules>)..."
+    throw <| IO.userError "usage: kernel-replay [--total] (--allowed-axioms=<file> [--check-unused] [--dependencies=<dir>] | --export-only=<dir>) (<module> | @<file of modules>)..."
   let mut mods : Std.HashMap Name Replayed := {}
   for m in names do
     let data ← readModule m
@@ -351,14 +400,52 @@ unsafe def main (args : List String) : IO UInt32 := do
       if path.toString.startsWith (root ++ "/") && !path.toString.startsWith (root ++ "/.lake/packages/") then
         throw <| IO.userError s!"kernel-replay: {i.module}, from this build at {path}, is imported but not an argument"
     let env ← importModules imports {} (loadExts := false)
-    unused ← audit mods members env allowed unused
-    let mut tasks := #[]
+    let graph ← graphs.mapM fun dir => IO.FS.Handle.mk s!"{dir}/{n}.jsonl" .write
+    unused ← audit mods members env allowed unused graph
+    let mut chunks : Array (Array Name) := #[]
     for i in [0:order.size:chunkSize] do
-      tasks := tasks.push (← IO.asTask (replayChunk mods env.toKernelEnv order[i:i + chunkSize].toArray))
-    for t in tasks do
-      if let .error e := t.get then
-        IO.eprintln e
-        failed := true
+      chunks := chunks.push order[i:i + chunkSize].toArray
+    -- Process largest chunks first (LPT) through a bounded worker pool so at
+    -- most `workers` chunk environments are live in memory at once.
+    let chunkCost (c : Array Name) : Nat :=
+      c.foldl (fun acc m => acc + mods[m]!.constants.size) 0
+    chunks := chunks.qsort fun a b => chunkCost a > chunkCost b
+    let sortedChunks := chunks
+    let baseKernel := env.toKernelEnv
+    let workerCount := min workers sortedChunks.size
+    if workerCount <= 1 then
+      for chunk in sortedChunks do
+        try
+          replayChunk mods baseKernel chunk
+        catch e =>
+          IO.eprintln e
+          failed := true
+    else
+      let nextIdx ← Std.Mutex.new (0 : Nat)
+      let mut pool := #[]
+      for _ in [0:workerCount] do
+        pool := pool.push (← IO.asTask (prio := .dedicated) do
+          let mut workerFailed := false
+          while true do
+            let idx ← nextIdx.atomically do
+              let i ← get
+              set (i + 1)
+              return i
+            if h : idx < sortedChunks.size then
+              try
+                replayChunk mods baseKernel sortedChunks[idx]
+              catch e =>
+                IO.eprintln e
+                workerFailed := true
+            else
+              break
+          return workerFailed)
+      for t in pool do
+        match t.get with
+        | .ok wf => if wf then failed := true
+        | .error e =>
+          IO.eprintln e
+          failed := true
     dropOLeanCache
     env.freeRegions
   if done.size != mods.size then

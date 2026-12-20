@@ -147,15 +147,25 @@ proptest! {
         let mut splits: Vec<_> = splits.iter().map(|s| s.index(message.len() + 1)).collect();
         splits.sort();
         for (ours, theirs, independent, _) in hashes() {
+            let expected = independent(&message);
+            prop_assert_eq!(theirs.digest(&message), &expected[..]);
             let mut ctx = rind::digest::Context::new(ours);
             let mut start = 0;
             for &end in splits.iter().chain([&message.len()]) {
                 ctx.update(&message[start..end]);
                 start = end;
             }
-            let got = ctx.finish();
-            prop_assert_eq!(got.as_ref(), theirs.digest(&message));
-            prop_assert_eq!(got.as_ref(), independent(&message));
+            // A clone forks the computation; `finish_reset` then starts the
+            // context on a new message, as `sha3_family_finish_reset` proves
+            // for SHA-3.
+            let fork = ctx.clone();
+            let reset = ctx.finish_reset();
+            prop_assert_eq!(reset.as_ref(), &expected[..]);
+            let forked = fork.finish();
+            prop_assert_eq!(forked.as_ref(), &expected[..]);
+            ctx.update(&message);
+            let again = ctx.finish();
+            prop_assert_eq!(again.as_ref(), &expected[..]);
         }
     }
 

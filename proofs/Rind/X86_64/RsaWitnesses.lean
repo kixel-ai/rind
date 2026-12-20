@@ -9,6 +9,7 @@ public import Rind.X86_64.RsaPrivate
 -- END x86_64
 -- portable: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
+-- aarch64: public import Rind.X86_64.RsaOaep
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -52,37 +53,37 @@ private theorem decodeSpki : rind.der.spkiComponents spki.val = some (nBytes.val
     rfl
   simp [rind.der.spkiComponents, read, decodePkcs1]
 
-theorem rsaFromPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
+theorem rsaFromPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_pkcs1_spec := by
   obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.from_pkcs1)
     decodePkcs1
-    (rsa_signature_from_pkcs1_load_spec h held /- mcu: henc -/ pkcs1)
+    (rsa_signature_from_pkcs1_load_spec h held pkcs1)
   exact ⟨h, held, pkcs1, pk, hp, trivial⟩
 
-theorem rsaSpki (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
+theorem rsaSpki (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_spki_spec := by
   obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.from_spki)
     decodeSpki
-    (rsa_signature_from_spki_load_spec h held /- mcu: henc -/ spki)
+    (rsa_signature_from_spki_load_spec h held spki)
   exact ⟨h, held, spki, pk, hp, trivial⟩
 
-theorem rsaComponentsSafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
+theorem rsaComponentsSafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_components_panic_free :=
-  ⟨h, held, /- mcu: henc, -/ nBytes, eBytes, trivial⟩
+  ⟨h, held, nBytes, eBytes, trivial⟩
 
-theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
+theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_components_spec := by
   obtain ⟨r, hr, hp⟩ := spec_eq_ok (from_components_spec h held nBytes eBytes)
   cases r with
   | Ok k =>
-    -- mcu: obtain ⟨_, hw, b, rfl⟩ := spec_eq_ok (henc k _ _ hp.1)
+    -- mcu: obtain ⟨w, hw, ⟨b, hb⟩⟩ := spec_eq_ok (pkcs1_der_encodes h hp.1 hp.2.2.2.2.2.2.2)
     exact ⟨h, held, nBytes, eBytes, ⟨k⟩, by
       simp [high.signature.rsa.PublicKey.from_components, hr, high.signature.rsa.PublicKey.from_key
-        /- mcu: , hw -/], trivial⟩
+        /- mcu: , hw, hb -/], trivial⟩
   | Err _ => exact absurd ⟨by decide, by decide, valid⟩ hp
 
-theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
-    hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, /- mcu: henc, -/ pkcs1, trivial⟩
+theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, pkcs1, trivial⟩
 
 -- BEGIN signing keys
 private abbrev p : Nat := 2 ^ 1024 - 1
@@ -114,7 +115,7 @@ private theorem emptyBound : emptyBytes.length ≤ maxInput := by
   unfold maxInput
   scalar_tac
 
--- BEGIN x86_64
+-- BEGIN padding
 private abbrev oaepBuffer := (Array.repeat 256#usize 0#u8).to_slice
 
 private theorem sha256Output :
@@ -136,6 +137,17 @@ theorem oaepDecode (h : Sha256Checks) : hypotheses_of% decode_oaep_spec :=
     sha256Output, by decide, maxInput_ge, h.2.1, oaepBuffer, emptyBytes, oaepBuffer,
     by decide +kernel, emptyBound, by decide +kernel, trivial⟩
 
+theorem pssEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% encode_pss_sig_spec := by
+  have hs := sha256_hashSpec (sha256Blocks h)
+  obtain ⟨d, _, hd⟩ := WP.spec_exists (hs.hash_spec emptyBytes emptyBound)
+  obtain ⟨sh, _, hsh⟩ := WP.spec_exists (digest_as_ref_spec d)
+  exact ⟨_, _, _, _, _, _, _, _, _, _, hs, sha256_ctx_new_spec, by decide, maxInput_ge,
+    _, _, _, system_draws_at hf, (), oaepBuffer, 2047#usize, by decide +kernel, by decide +kernel,
+    sh, bv emptyBytes.val, hsh.trans hd, 32#usize, by decide, by decide +kernel, rfl, trivial⟩
+-- END padding
+
+-- BEGIN x86_64
 theorem mont (hl : LinuxBuild) (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
     hypotheses_of% mont_products := by
   obtain ⟨o, ho⟩ := h
@@ -482,9 +494,10 @@ theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi
 -- portable:   ⟨h, hs, signatureKey, modulus, 5, loaded,
 -- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
--- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) /- mcu: (henc : Pkcs1Encodes) -/ :
+-- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- portable:     hypotheses_of% rsa_spki_verify_panic_free :=
--- portable:   ⟨h, held, /- mcu: henc, -/ ⟨h.1, held⟩, spki, trivial⟩
+-- portable:   ⟨h, held, ⟨h.1, held⟩, spki, trivial⟩
+
 
 -- aarch64: theorem rsaVerify (h : Runs) (hc : Sha256Checks) : hypotheses_of% pkcs1_sha256_verify :=
 -- aarch64:   ⟨h, sha256Blocks hc, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩

@@ -3,7 +3,7 @@ module
 public import Rind.Argon2Avx2.Funs
 public import Rind.Argon2Avx2.Rotations
 public import Rind.Argon2.MixingSpec
-public import Rind.X86_64.Ed25519Avx2Vec
+public import Rind.X86_64.Avx2Vec
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.x86_64.Avx2Vec
 

@@ -101,8 +101,7 @@ import tomllib
 _ADMIN_DIR = os.path.dirname(os.path.abspath(__file__))
 if _ADMIN_DIR not in sys.path:
     sys.path.insert(0, _ADMIN_DIR)
-from lean_foundations import unaudited_reason
-from lean_source import strip as strip_lean
+from lean_dependencies import read_summary, theorem_roots
 
 # The report's hosts, in the order they run. `jobs` caps the build. `ssh` is the
 # destination where it isn't the name, and `note` describes the machine in the
@@ -1556,6 +1555,7 @@ INTEGRATIONS = [r"rustls-", r"quic-header-protection/", re.escape(DIT_PER_CALL)]
 UNTIMED = {
     ("openssl", "SHA-3"): "OpenSSL has it, not yet timed",
     ("openssl", "HPKE"): "OpenSSL has it, but the openssl crate does not",
+    ("aws-lc-rs", "HPKE"): "aws-lc-rs has no public HPKE API",
 }
 
 # A comparison cell with no data behind it, which must never read as "none".
@@ -1602,7 +1602,7 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, Ed448, X448 and X-Wing, which aws-lc-rs and ring lack.
+# for algorithms that aws-lc-rs and ring lack on those tiers.
 BASELINES = ["aws-lc-rs", "boringssl", "ring", "rustcrypto"]
 
 # Keep research implementations in collections, local comparisons and
@@ -1758,7 +1758,7 @@ def mark_label(entry):
     return f"{glyph} {meaning}"
 
 
-def load_verified(path=VERIFIED):
+def load_verified(path=VERIFIED, *, check_inputs=False):
     """The table of verified code, refusing an entry that names nothing, or
     one marked short of a ✓ without saying why."""
     with open(path, "rb") as f:
@@ -1787,7 +1787,7 @@ def load_verified(path=VERIFIED):
         for size in ["16B", "64B", "256B", "1350B", "16KB"]
     )
     required = {"library", "operations", "proof", "link"}
-    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs"}
+    optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs", "theorems"}
     dependencies = graphlib.TopologicalSorter()
     for i, e in enumerate(entries, 1):
         where = f"{shown_path(path)}: entry {i}"
@@ -1846,98 +1846,26 @@ def load_verified(path=VERIFIED):
             fail(f"{where}: a note says why an entry falls short of a ✓, so only a status other than full takes one")
         if "note" in e and not e["note"].strip():
             fail(f"{where}: the note is blank")
-        if e["library"] == "rind" and status_of(e) == "full" and (why := reaches_unaudited(e["link"])):
-            fail(
-                f"{where}: a ✓ needs audited, human-written foundations, but its proof reaches "
-                f"{why}; mark it assumed with a note"
-            )
     try:
         dependencies.prepare()
     except graphlib.CycleError as error:
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
+    try:
+        reasons = read_summary(theorem_roots(entries), check_inputs=check_inputs)
+        tracked = set(output(["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/"]).split("\0"))
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        fail(f"{shown_path(path)}: {error}")
+    proof_url = f"https://github.com/{REPO}/blob/main/"
+    for i, e in enumerate(entries, 1):
+        if e["library"] == "rind" and e["link"].startswith(proof_url + "proofs/"):
+            source = e["link"].removeprefix(proof_url).partition("?")[0].partition("#")[0]
+            if source not in tracked or not os.path.isfile(os.path.join(ROOT, source)):
+                fail(f"{shown_path(path)}: entry {i}: untracked proof or missing source {source}")
+        if status_of(e) == "full":
+            for name in e.get("theorems", []):
+                if why := reasons[name]:
+                    fail(f"{shown_path(path)}: entry {i}: {name} reaches {why}, mark it assumed with a note")
     return entries
-
-
-# Where `proofs/` resolves a Lean module: its own libraries, then its local
-# Lake packages. Toolchain and Mathlib modules resolve nowhere and are skipped.
-LEAN_ROOTS = ["proofs", "proofs/verified-garbage", "proofs/curve25519-dalek", "proofs/elliptic-curve"]
-# An escaped identifier can start immediately after either keyword.
-LEAN_IMPORT = re.compile(r"(?<!\S)import(?:\s+all)?(?:\s+|(?=«))(\S+)")
-
-
-@functools.cache
-def _tracked_lean():
-    """The Lean files git tracks under proofs/. The walk reads only these, so
-    a clean checkout and one holding `admin/prove`'s generated files agree."""
-    listed = subprocess.run(
-        ["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/*.lean"], capture_output=True, text=True, check=True
-    )
-    return frozenset(os.path.join(ROOT, f) for f in listed.stdout.split("\0") if f)
-
-
-def _lean_files(module):
-    """The tracked files that stand for a Lean module, with None for one
-    `admin/prove` generates whose imports the walk cannot see. An untracked
-    Aeneas translation stands for the sources it imports: `X.Funs` for
-    `X.Types` and `X.FunsExternal`, `X.Types` for `X.TypesExternal`. A
-    module outside `proofs/`, such as Mathlib's, stands for nothing."""
-    relative = module.replace(".", "/") + ".lean"
-    for root in LEAN_ROOTS:
-        path = os.path.join(ROOT, root, relative)
-        if path in _tracked_lean():
-            return [path]
-    if not module.startswith("Rind."):
-        return []
-    prefix, _, last = module.rpartition(".")
-    if last == "Types":
-        external = os.path.join(ROOT, "proofs", (prefix + ".TypesExternal").replace(".", "/") + ".lean")
-        return [external] if external in _tracked_lean() else []
-    if last == "Funs":
-        return _lean_files(f"{prefix}.Types") + _lean_files(f"{prefix}.FunsExternal")
-    return [None]
-
-
-@functools.cache
-def _lean_imports(path):
-    """The tracked files a Lean file imports, with None for a generated one."""
-    with open(path, encoding="utf-8") as f:
-        # Lean treats comments as whitespace, including between header tokens.
-        # Restore escaped names only after matching so they cannot introduce imports.
-        modules = LEAN_IMPORT.findall(strip_lean(f.read()))
-    paths = []
-    for module in modules:
-        name = re.sub(r"«([0-9a-f]*)»", lambda m: bytes.fromhex(m[1]).decode(), module)
-        paths.extend(_lean_files(name))
-    return tuple(paths)
-
-
-def reaches_unaudited(link):
-    """What makes a proof linked on main reach an unaudited foundation:
-    vendored verified-garbage code, BAIF's curve25519-dalek proofs, the x86_64 leakage observer, a
-    non-trivial LLM-written Rust or SIMD hand-model (as admin/lean_foundations.py
-    lists), or a generated module whose imports the walk cannot see, which it
-    counts conservatively. None when nothing does. An import is a conservative
-    stand-in for use until #2159 replaces the walk with a compiled dependency
-    manifest. Links pinned to a revision describe older results and are skipped."""
-    m = re.search(r"/blob/main/(proofs/[^#?]+\.lean)(?:[?#].*)?$", link)
-    if not m:
-        return None
-    start = os.path.join(ROOT, m.group(1))
-    if start not in _tracked_lean():
-        fail(f"{m.group(1)}: a proof link names no tracked Lean file")
-    seen, stack = set(), [(start, start)]
-    while stack:
-        path, parent = stack.pop()
-        if path is None:
-            return f"a module {os.path.relpath(parent, ROOT)} imports that admin/prove generates"
-        if path in seen:
-            continue
-        seen.add(path)
-        rel = os.path.relpath(path, ROOT)
-        if reason := unaudited_reason(rel):
-            return reason
-        stack.extend((child, path) for child in _lean_imports(path))
-    return None
 
 
 @functools.cache
@@ -2096,8 +2024,8 @@ def site_places(entry, covered):
 
 
 def comparable(row, lib):
-    # Older results timed these through aws-lc-sys, outside the Rust API.
-    if lib == "aws-lc-rs" and row.startswith(("xchacha20poly1305/", "md5/")):
+    # Older results used aws-lc-sys for XChaCha20 and MD5, and rustls for HPKE.
+    if lib == "aws-lc-rs" and row.startswith(("xchacha20poly1305/", "md5/", "hpke-")):
         return False
     # BoringSSL can defer Montgomery setup for all three RSA encodings.
     # Keep the other libraries' existing PKCS#1 comparisons.
@@ -2971,6 +2899,8 @@ def family_comparison(data, hosts, *, highlights=False):
             lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
     lines.append("✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement")
+    if highlights and cases and "aws-lc-rs" in libs and "HPKE for ECH" in by_family:
+        lines.extend(["", UNTIMED["aws-lc-rs", "HPKE"] + "."])
     return lines
 
 
@@ -3648,6 +3578,8 @@ def with_main(host):
 
 
 def render(args):
+    strict_lean = getattr(args, "strict_lean", False) is True or bool(args.collection)
+    verified = load_verified(check_inputs=strict_lean)
     if args.collection:
         import_hosts(args.collection)
     hosts = load_hosts(DATA_DIR)
@@ -3656,7 +3588,6 @@ def render(args):
     if os.path.exists(tiers_path):
         with open(tiers_path, encoding="utf-8") as f:
             tiers = json.load(f)
-    verified = load_verified()
     # Windows also matches `*.SVG`, which render never writes, so must not delete.
     generated = sorted(p for p in glob.glob(os.path.join(REPORT_DIR, "*.svg")) if p.endswith(".svg"))
     if os.path.exists(REPORT):
@@ -3989,6 +3920,11 @@ def main():
     p = sub.add_parser("render", help="write docs/benchmarks.md and its SVGs from benchmarks/data")
     p.add_argument("--from", dest="collection", metavar="DIR", help="first import a collection's measured hosts")
     p.add_argument("--check", action="store_true", help="fail if docs/benchmarks.md or its SVGs are out of date")
+    p.add_argument(
+        "--strict-lean",
+        action="store_true",
+        help="also require benchmarks/lean-proofs.json's input digest to match the current tree",
+    )
     p.set_defaults(func=render)
 
     p = sub.add_parser("weekly", help="save the latest weekly bench's results as the CPU tiers")

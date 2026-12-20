@@ -39,8 +39,8 @@ microcontrollers and its ESP-IDF Xtensa SHA-256 against FIPS 180-4 in Lean, the 
 the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts; its
 Ed25519 signing and half-size verification glue on aarch64 (with the SHA-3 instructions, and on
 Linux without them; `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which
-`admin/prove` also writes for aarch64) and on x86_64 (over s2n-bignum's routines and
-curve25519-dalek's AVX2 verification port); its Ed25519 on armv7 and the portable backend, from
+`admin/prove` also writes for aarch64) and on x86_64 (over s2n-bignum's routines); its
+Ed25519 on armv7 and the portable backend, from
 its signature API down to [curve25519-dalek] and either [aws-lc]'s SHA-384/512 on armv7 or the
 ordinary and rolled Rust SHA-512 on the portable backend; and its P-384 and P-521 ECDH and
 ECDSA glue, generator combs, and twin multiplications on x86_64 and aarch64
@@ -453,12 +453,9 @@ verified on Linux.
 [[upstream]]
 name = "[curve25519-dalek]"
 pin = "admin/import-dalek"
-license_from = "rind/src/low/x86_64/edwards25519_msm_avx2.rs"
+license = "BSD-3-Clause"
 use = '''
-dependency, with its serial backend, for armv7 and the portable backend; ported: its AVX2
-backend's field arithmetic, point formulas, and base point table, to Rust intrinsics, for
-Ed25519 verification's four-point multiplication, on x86_64 CPUs with AVX2 but without ADX, on
-Zen 3, and on Coffee Lake U0
+dependency, with its serial backend, for armv7 and the portable backend
 '''
 verification = '''
 rind [vendors](proofs/curve25519-dalek/RIND.md) and kernel-checks Beneficial AI Foundation's
@@ -469,11 +466,9 @@ proofs](proofs/README.md#curve25519-daleks-proofs) use those theorems directly f
 public keys, shared secrets without NEON and Ed25519 on every armv7 CPU and portable builds
 with the serial backend and default limb width. Portable X-Wing uses the same X25519 proofs.
 rind's HOL Light proofs cover [BoringSSL]'s NEON ladder and [aws-lc]'s SHA-384/512 routines.
-[`proofs/`](proofs/README.md) proves rind's port of its AVX2 backend's four-point
-multiplication, which Ed25519 verification runs, over models of its intrinsics that rind tests
-against the CPU. Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic
-instead, but only a `--cfg` flag for the whole build selects it, which rind rejects on armv7.
-Portable builds overriding the backend to `fiat` are outside the proof.
+Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg`
+flag for the whole build selects it, which rind rejects on armv7. Portable builds overriding the
+backend to `fiat` are outside the proof.
 '''
 
 [[upstream]]

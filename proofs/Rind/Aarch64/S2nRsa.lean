@@ -34,4 +34,41 @@ theorem bignum_negmodinv_spec (z x : Slice U64) (hx : x.length = z.length) :
   unfold low.aarch64.bignum_negmodinv.bignum_negmodinv
   step*
 
+/-- s2n-bignum's constant-time table gather, with its checked slice contracts. -/
+@[step]
+theorem bignum_copy_row_from_table_unchecked_spec (z table : Slice U64) (height width index : U64)
+    (hz : z.length = width.val) (ht : table.length = height.val * width.val)
+    (hidx : index.val < height.val) :
+    low.aarch64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked z table height width index ⦃ r =>
+      r.length = z.length ∧
+        wordsNat r.val = wordsNat ((table.val.drop ((8 * (index.val * width.val)) / 8)).take width.val) ⦄ := by
+  exact bignum_copy_row_from_table_unchecked_spec_generated z table height width index ht hz hidx
+
+@[step]
+theorem bignum_copy_row_from_table_8n_unchecked_spec (z table : Slice U64) (height width index : U64)
+    (hz : z.length = width.val) (ht : table.length = height.val * width.val)
+    (hw : width.val % 8 = 0) (hidx : index.val < height.val) :
+    low.aarch64.bignum_copy_row_from_table_8n.bignum_copy_row_from_table_8n_unchecked z table height width index ⦃ r =>
+      r.length = z.length ∧
+        wordsNat r.val = wordsNat ((table.val.drop ((8 * (index.val * width.val)) / 8)).take width.val) ⦄ := by
+  exact bignum_copy_row_from_table_8n_unchecked_spec_generated z table height width index ht hz hw hidx
+
+@[step]
+theorem bignum_copy_row_from_table_16_unchecked_spec (z table : Slice U64) (height index : U64)
+    (hz : z.length = 16) (ht : table.length = height.val * 16)
+    (hidx : index.val < height.val) :
+    low.aarch64.bignum_copy_row_from_table_16.bignum_copy_row_from_table_16_unchecked z table height index ⦃ r =>
+      r.length = z.length ∧
+        wordsNat r.val = wordsNat ((table.val.drop ((8 * (index.val * 16)) / 8)).take 16) ⦄ := by
+  exact bignum_copy_row_from_table_16_unchecked_spec_generated z table height index ht hz hidx
+
+@[step]
+theorem bignum_copy_row_from_table_32_unchecked_spec (z table : Slice U64) (height index : U64)
+    (hz : z.length = 32) (ht : table.length = height.val * 32)
+    (hidx : index.val < height.val) :
+    low.aarch64.bignum_copy_row_from_table_32.bignum_copy_row_from_table_32_unchecked z table height index ⦃ r =>
+      r.length = z.length ∧
+        wordsNat r.val = wordsNat ((table.val.drop ((8 * (index.val * 32)) / 8)).take 32) ⦄ := by
+  exact bignum_copy_row_from_table_32_unchecked_spec_generated z table height index ht hz hidx
+
 end rind.aarch64

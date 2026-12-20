@@ -439,14 +439,6 @@ files = [
 ]
 
 [[source]]
-license = "BSD-3-Clause"
-copyright = [
-  "Copyright (c) 2016-2019 Henry de Valence",
-  "Copyright (c) 2016-2021 isis lovecruft",
-]
-files = ["rind/src/low/x86_64/edwards25519_msm_avx2.rs"]
-
-[[source]]
 license = "Apache-2.0"
 copyright = ["Copyright (c) 2008 The OpenSSL Project.  All rights reserved."]
 files = ["rind/src/low/x86_64/ghash_ssse3_x86_64.rs"]
@@ -513,9 +505,11 @@ copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 files = [
   "rind/src/low/x86_64/sha3_keccak4_f1600_alt.rs",
   "proofs/verified-garbage/RindIsa/AArch64/BignumCmpLt.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumDemont.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumEq.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModAdd.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModSub.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumMontmul.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumMux.lean",
   "proofs/verified-garbage/RindIsa/AArch64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/S2nKeccak4.lean",
@@ -738,6 +732,7 @@ copyright = [
   "Copyright 2020-2021 The OpenSSL Project Authors. All Rights Reserved.",
 ]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/RsazGatherX2.lean",
   "rind/src/low/x86_64/aws_lc/extract_multiplier_2x30_win5.*.s",
   "rind/src/low/x86_64/aws_lc/extract_multiplier_2x40_win5.*.s",
   "rind/src/low/x86_64/aws_lc/rsaz-3k-avx512.mask52x4.rs",

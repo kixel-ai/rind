@@ -126,7 +126,7 @@ module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|so
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|admin/(bench-report|(lean_foundations|lean_source)\.py$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|assembly-wrapper-bindings$|wrapper-abi/|drop-glue|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
@@ -610,6 +610,15 @@ step() {
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
             ;;
+        check:kani)
+            # The Kani shell is x86_64-only. Pull requests compile every
+            # harness; the daily workflow runs the uncached model checking.
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "kani: skipped because the Nix shell requires x86_64 Linux" >&2
+            else
+                run sh/subshell.sh kani -- sh/kani.sh --compile-only
+            fi
+            ;;
         check:structure) run admin/structure ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
@@ -712,6 +721,7 @@ step() {
             run xargs -0 shellcheck <"$listed"
             run bash sh/test-dispatch.sh
             run bash sh/test-subshell.sh
+            run bash sh/test-alert.sh
             ;;
         check:nix)
             files '*.nix'

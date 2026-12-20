@@ -1,5 +1,6 @@
 // Every measured operation must have exactly one row.
 import { cpuName, proofHref, report } from "./benchmarks";
+import { statusLabels } from "./verified";
 
 // Only ship the data the visitor can explore, leaving the proof texts,
 // compiler versions, build costs and gap decisions on the detailed pages.
@@ -17,5 +18,6 @@ export const matrix = {
 	})),
 	proofs: report.verified.map((v, i) => ({ status: v.status, href: proofHref(i) })),
 	marks: report.marks,
+	statusLabels,
 	bins: report.bins,
 };

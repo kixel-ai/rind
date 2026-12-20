@@ -570,6 +570,49 @@
             installPhase = "cp -r . $out";
           };
 
+          # Kani's release bundle, which `devShells.kani` holds for sh/kani.sh:
+          # kani-driver, kani-compiler, CBMC and its goto tools, built against
+          # the nightly the bundle's `rust-toolchain-version` names, which
+          # `rust-kani` pins and the install checks. The driver finds the
+          # bundle from its own path and the toolchain at `toolchain/` in it.
+          # Bump the version, the nightly, and the hash together.
+          kani-version = "0.67.0";
+          rust-kani = pkgs.rust-bin.nightly."2025-11-21".minimal.override {
+            extensions = [
+              "rustc-dev"
+              "rust-src"
+              "llvm-tools"
+            ];
+          };
+          kani = pkgs.stdenv.mkDerivation {
+            pname = "kani";
+            version = kani-version;
+            src = pkgs.fetchurl {
+              url = "https://github.com/model-checking/kani/releases/download/kani-${kani-version}/kani-${kani-version}-x86_64-unknown-linux-gnu.tar.gz";
+              hash = "sha256-O196/TtRYD7nINt7wbxP5GtaT1022q2ZOcS0xli1GsA=";
+            };
+            nativeBuildInputs = [
+              pkgs.autoPatchelfHook
+              pkgs.makeWrapper
+            ];
+            buildInputs = [
+              rust-kani
+              pkgs.stdenv.cc.cc.lib
+              pkgs.zlib
+            ];
+            # Stripping would rewrite the bundle's prebuilt Kani library rlibs.
+            dontStrip = true;
+            installPhase = ''
+              test "$(cat rust-toolchain-version)" = nightly-2025-11-21-x86_64-unknown-linux-gnu
+              mkdir -p $out/libexec $out/bin
+              cp -r . $out/libexec/kani
+              ln -s ${rust-kani} $out/libexec/kani/toolchain
+              makeWrapper $out/libexec/kani/bin/kani-driver $out/bin/cargo-kani \
+                --argv0 cargo-kani \
+                --prefix PATH : $out/libexec/kani/bin:${rust-kani}/bin
+            '';
+          };
+
           # HOL Light at the commit s2n-bignum's CI checks the fork's base
           # with, `HOLLIGHT_COMMIT` in its `tools/hol-light-version.env`: the
           # fork's GHASH and POLYVAL specs need the algebra libraries it
@@ -1255,6 +1298,16 @@
                 RIND_ESP_CARGO = "${esp-rust}/bin/cargo";
                 RIND_XTENSA_BIN = "${esp-xtensa}/bin";
               };
+            };
+
+            # The daily kani workflow uses the x86_64 Linux release bundle.
+            # `cargo kani` needs the bundle's nightly Cargo on PATH before
+            # the `cargo-kani` wrapper adds it.
+            kani = mkDevShell {
+              packages = [
+                rust-kani
+                kani
+              ];
             };
 
             sde = mkDevShell {

@@ -65,6 +65,11 @@ private theorem storeSpan_preserves {i : Rind.X86_64.Instr} {s t : Rind.X86_64.S
     all_goals split at hstore <;> cases hstore
     all_goals simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
 
+/-- The index of an EVEX register in `Img.zmm`. -/
+private def vIdx : VReg → Nat
+  | .lo r => r.idx
+  | .hi r => 16 + r.idx
+
 /-- One of rind's own instructions. The stack's claimed region runs from
 `rsp` to the window's end, and `lo` is 0. Bit 4 compares opmasks. -/
 def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
@@ -85,6 +90,16 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .movdqaLoad _ m | .movdqaStore m _ | .xload _ _ (.op m) | .vmovdqaLoad .l128 _ (.op m)
   | .vmovdqaStore .l128 m _ => img ← placeMem img m offset 16
   | .vmovdqaLoad .l256 _ (.op m) | .vmovdqaStore .l256 m _ => img ← placeMem img m offset 32
+  | .vpcmpqEq _ a b =>
+    -- Independent sources almost never share a quadword. Copy a random
+    -- subset of `a`'s four into `b`, so cases set and clear each mask bit.
+    let same ← below 16
+    let x := img.zmm[vIdx a]!
+    let y := img.zmm[vIdx b]!
+    let z := (List.range 4).foldl (init := y) fun v j =>
+      let q := BitVec.ofNat 512 (2 ^ 64 - 1) <<< (64 * j)
+      if same.testBit j then v &&& ~~~q ||| x &&& q else v
+    img := { img with zmm := img.zmm.set! (vIdx b) z }
   | _ => pure ()
   let g := img.state
   let g := match i.sym with
@@ -107,8 +122,8 @@ def code (i : Rind.X86_64.Instr) : Option ByteArray :=
     let bs : List Nat := match i, i.sym with
       | .rip op _ ws, _ =>
         let tbl := ws.flatMap fun (w : BitVec 64) => Enc.le 8 w.toNat
-        -- Align the inline constant for legacy MOVDQA.
-        let pad := Rind.X86_64.padLen 16 (insnAddr + bs.length + 2)
+        -- Align the inline constant for MOVDQA and VMOVDQA64 of a `ymm`.
+        let pad := Rind.X86_64.padLen 32 (insnAddr + bs.length + 2)
         bs.take (bs.length - 4 - op.tail) ++ [2 + pad, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
           [0xEB, pad + tbl.length] ++ List.replicate pad 0 ++ tbl
       | _, some _ => bs.take (bs.length - 4) ++ Enc.le 4 (((symTarget : Int) - (insnAddr + bs.length)) % 2 ^ 32).toNat

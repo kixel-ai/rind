@@ -141,7 +141,7 @@ Code taken once, with no importer to rerun, carries no machine-readable pin:
 Graviola, whose aarch64 ChaCha20 and Poly1305 began as cifra's; aws-lc's
 C, which rind ported to Rust by hand; mlkem-native at `d1b2fe78` and mldsa-native at v2.0.0 (`834a90d5`), whose C
 rind ported to Rust; libcrux 0.0.10's bitsliced AES and HACL\*'s ChaCha20
-rounds; libcrux-poly1305 0.0.8's HACL\* Poly1305; curve25519-dalek 5.0.0's AVX2 backend, ported to intrinsics; and the
+rounds; libcrux-poly1305 0.0.8's HACL\* Poly1305; and the
 twisted Edwards group law from ref-impl-simulation at `b02b07f8`.
 The recurring [upstream-updates quest](/quest/m1/upstream-updates.md)
 reviews every source for changes since its pin every two weeks, since `cargo deny` sees advisories
@@ -295,6 +295,16 @@ establishes, and what it does not:
 - **Miri**, weekly, runs the portable backend's unit tests on x86_64,
   big-endian s390x, and 32-bit i686, failing on undefined behavior. It runs
   no assembly, and skips the slow tests `sh/miri.sh` lists.
+- **Kani**, daily in `kani` on x86_64 Linux, model-checks the `#[kani::proof]`
+  harnesses beside the ASN.1 reader, PKCS#1, PKCS#8, SEC 1, SPKI, the
+  RSA, X25519, X448, Ed25519, Ed448, HPKE, and ECDSA key loaders, ECDSA's
+  DER signatures, and the ML-KEM and X-Wing ciphertexts HPKE takes, on the
+  portable backend:
+  no panic, overflow, or out-of-bounds index on any input up to each
+  harness's stated bound, which stops short of the curve and RSA arithmetic.
+  Planted bugs check that it catches each kind. Bounded, it supplements the
+  Lean `PanicFree` theorems, which stay the requirement, and proves nothing
+  past its bounds.
 - **Sanitizers**, nightly in `sanitizers`: AddressSanitizer and
   ThreadSanitizer run the native backends' tests,
   failing on an out-of-bounds or freed access or a data race in Rust code.
@@ -371,11 +381,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; curve25519-dalek's AVX2 backend, whose multi-scalar
-  multiplication Ed25519 verification runs on x86_64 without ADX, on Zen 3,
-  and on Coffee Lake U0 (`proofs/` proves the port); and aws-lc's
-  constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
-  armv7's no-NEON ports have functional proofs in Lean. Neither has a
+  proofs; and aws-lc's constant-time SSE2 AES and integer GHASH. The x86_64
+  and armv7 no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.

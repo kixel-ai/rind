@@ -29,6 +29,7 @@ NON_EXECUTABLE = {
     "Slice.Insts.CoreFmtDebug.fmt",
     "core.fmt.Formatter.debug_c_like_enum_write_str",
     "core.mem.manually_drop.ManuallyDrop",
+    "core.mem.maybe_uninit.MaybeUninit",
     "core.num.niche_types.NonZeroU32Inner",
     "core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone",
     "core.num.nonzero.NonZero",

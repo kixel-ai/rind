@@ -21,16 +21,12 @@ mod md5 {
     #[bench(args = HASH_SIZES, setup = input)]
     fn rustcrypto(input: &[u8]) {
         use ::md5::Digest;
-        let mut ctx = ::md5::Md5::new();
-        ctx.update(input);
-        black_box(ctx.finalize());
+        black_box(::md5::Md5::digest(input));
     }
 
     #[bench(args = HASH_SIZES, setup = rind_input)]
     fn rind(input: &Dit<Buf>) {
-        let mut ctx = rind::digest::Context::new(&rind::digest::legacy::MD5);
-        ctx.update(input);
-        black_box(ctx.finish());
+        black_box(rind::digest::digest(&rind::digest::legacy::MD5, input));
     }
 
     /// The message, after checking verified-garbage's digest of it matches
@@ -50,9 +46,7 @@ mod md5 {
     }
 
     fn verified_garbage_digest(input: &[u8]) -> impl AsRef<[u8]> + use<> {
-        let mut ctx = verified_garbage::hashes::md5::Md5::new();
-        ctx.update(input);
-        ctx.finalize()
+        verified_garbage::hashes::md5::Md5::digest(input)
     }
 }
 

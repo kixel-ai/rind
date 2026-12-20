@@ -59,20 +59,18 @@ macro_rules! rows {
 
         /// The message, after checking verified-garbage's MAC of it matches
         /// rind's.
-        fn vg_input(size: Size) -> Buf {
+        fn vg_input(size: Size) -> Dit<Buf> {
             let input = size.zeros();
             assert_eq!(
                 ::verified_garbage::hmac::Hmac::<$vg>::mac(&KEY, &input).as_ref(),
                 ::rind::hmac::sign(&::rind::hmac::Key::new(&$rind, &KEY), &input).as_ref()
             );
-            input
+            Dit::hold(input)
         }
 
         #[bench(args = HASH_SIZES, setup = vg_input)]
         fn verified_garbage(input: &[u8]) {
-            let mut ctx = ::verified_garbage::hmac::Hmac::<$vg>::new(&KEY);
-            ctx.update(input);
-            black_box(ctx.finalize());
+            black_box(::verified_garbage::hmac::Hmac::<$vg>::mac(&KEY, input));
         }
 
         mod ring {
@@ -162,11 +160,11 @@ macro_rules! rows {
 
             use super::*;
 
-            fn keyed(size: Size) -> (::verified_garbage::hmac::Hmac<$vg>, Buf) {
-                (
+            fn keyed(size: Size) -> Dit<(::verified_garbage::hmac::Hmac<$vg>, Buf)> {
+                Dit::hold((
                     ::verified_garbage::hmac::Hmac::<$vg>::new(&KEY),
                     size.zeros(),
-                )
+                ))
             }
 
             #[bench(args = HASH_SIZES, setup = keyed)]

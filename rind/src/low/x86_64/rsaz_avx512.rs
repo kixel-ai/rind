@@ -21,12 +21,24 @@
 //! takes `rr` to its own `R` by the dual product, not aws-lc's single one,
 //! which rind then has no use for.
 //!
-//! It is not formally verified: its correctness rests on its use in OpenSSL
-//! and aws-lc, and on rind's tests of it against the exponentiation the other
-//! CPUs run, Wycheproof, and aws-lc-rs. Each product is below `2m` given
-//! inputs below `2m`, since `4m` is below its `R` of `2^(52 * limbs)`, so it
-//! holds for any odd modulus of its width, where aws-lc also asks for the top
-//! bit set.
+//! Only its table gathers, `extract_multiplier_2x30_win5` and
+//! `extract_multiplier_2x40_win5`, are proven, in rind's extension of
+//! pyca/verified-garbage's x86_64 model (`proofs/Rind/X86_64/RsazGatherX2.lean`):
+//! each copies its two entries' values and its trace does not depend on the
+//! indices. Every EVEX form they execute must be grounded in Kraken before
+//! these proofs can earn a check mark. That currently includes their
+//! `vpcmpq`, `vpblendmq`, and `vpbroadcastq` from a general register, as well
+//! as `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, reg-to-reg `vmovdqa64` into
+//! `ymm16`–`ymm25`, and `vmovdqu64` loads and stores into `ymm20`/`ymm26`.
+//! Kraken's audited x86_64 semantics lack these witnesses, so rind's
+//! extension is unaudited and cosimulates against the CPU. Their RIP-relative
+//! `vmovdqa64` has a Kraken refinement not yet bound to these routines. The
+//! products and this driver are not formally verified: their correctness rests
+//! on their use in OpenSSL and aws-lc, and on rind's tests of them against the
+//! exponentiation the other CPUs run, Wycheproof, and aws-lc-rs. Each product
+//! is below `2m` given inputs below `2m`, since `4m` is below its `R` of
+//! `2^(52 * limbs)`, so it holds for any odd modulus of its width, where
+//! aws-lc also asks for the top bit set.
 
 use super::cpu::HaveAvx512ForRsa;
 use crate::low;
@@ -336,7 +348,8 @@ static ONES: Ones = Ones(include!("aws_lc/rsaz-3k-avx512.ones.rs"));
 // registers.
 
 macro_rules! rsaz_routine {
-    ($name:ident ($($arg:ident: $ty:ty),*) $(, $table:ident = $sym:ident)*) => {
+    ($($link_section:literal,)? $name:ident ($($arg:ident: $ty:ty),*) $(, $table:ident = $sym:ident)*) => {
+        $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = $link_section))])?
         #[unsafe(naked)]
         unsafe extern "sysv64" fn $name($($arg: $ty),*) {
             #[cfg(not(target_vendor = "apple"))]
@@ -357,8 +370,8 @@ macro_rules! rsaz_routine {
 
 rsaz_routine!(rsaz_amm52x30_x2_ifma256(r: *mut u64, a: *const u64, b: *const u64, m: *const u64, k0: *const u64), mask52x4 = MASK52X4, ones = ONES);
 rsaz_routine!(rsaz_amm52x40_x2_ifma256(r: *mut u64, a: *const u64, b: *const u64, m: *const u64, k0: *const u64), mask52x4 = MASK52X4, ones = ONES);
-rsaz_routine!(extract_multiplier_2x30_win5(r: *mut u64, table: *const u64, i: u64, j: u64), ones = ONES);
-rsaz_routine!(extract_multiplier_2x40_win5(r: *mut u64, table: *const u64, i: u64, j: u64), ones = ONES);
+rsaz_routine!("__TEXT,__text_rsaz_g30", extract_multiplier_2x30_win5(r: *mut u64, table: *const u64, i: u64, j: u64), ones = ONES);
+rsaz_routine!("__TEXT,__text_rsaz_g40", extract_multiplier_2x40_win5(r: *mut u64, table: *const u64, i: u64, j: u64), ones = ONES);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

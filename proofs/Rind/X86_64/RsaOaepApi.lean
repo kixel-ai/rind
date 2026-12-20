@@ -229,26 +229,6 @@ def OaepEncrypted (N E : Nat) (H : List Byte → List Byte) (L : Usize)
       | .Ok () => ∃ c, r = .Ok c ∧ rsaesOaepEncrypt N E H L.val label message (bv seed.val) = some c
       | .Err _ => r = .Err .RngFailed
 
-/-- The system source on a fresh seed region, including its failure case. -/
-theorem oaep_seed_draw {L : Usize} (hf : getrandom.Returns L) (src : Slice U8)
-    (hz : src.val = List.replicate L.val 0#u8) :
-    ∃ r rng' seed, mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill () src = ok (r, rng', seed) ∧
-      seed.length = L.val ∧ ∀ e, r = .Err e → e = .RngFailed := by
-  have heq : src = (Array.repeat L 0#u8).to_slice := by
-    apply Slice.ext
-    rw [hz, Array.val_to_slice, Array.repeat_val]
-  subst src
-  obtain ⟨r, seed, hr⟩ := getrandom.fill_returns hf
-  have hl : seed.length = L.val := by
-    rw [getrandom.fill_length hr, Slice.length, Array.val_to_slice, Array.repeat_val, List.length_replicate]
-  rcases r with _ | e
-  · exact ⟨.Ok (), (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill, hr,
-      core.result.Result.map_err], hl, by simp⟩
-  · exact ⟨.Err .RngFailed, (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill,
-      hr, core.result.Result.map_err,
-      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
-      hl, by simp⟩
-
 variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
   {B max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
 

@@ -10,7 +10,10 @@ fn main() {
 mod aead;
 #[cfg(unix)]
 fn key() -> aead::Key {
-    aead::Key::new(b::EVP_aead_xchacha20_poly1305, &[0; 32])
+    aead::Key::new(
+        b::EVP_aead_xchacha20_poly1305,
+        std::hint::black_box(&[0; 32]),
+    )
 }
 #[cfg(unix)]
 mod xchacha20poly1305 {
@@ -65,6 +68,6 @@ mod xchacha20poly1305_open {
         let aad = input.aad;
         let ((key, nonce), _, buf) = input.parts();
         let (buf, tag) = buf.split_last_chunk_mut::<16>().unwrap();
-        key.open(nonce.as_ref(), aad, buf, tag);
+        key.open(std::hint::black_box(nonce.as_ref()), aad, buf, tag);
     }
 }

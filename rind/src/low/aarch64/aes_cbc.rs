@@ -2,7 +2,7 @@
 
 use core::arch::aarch64::*;
 
-use super::aes::{AesDecKey, AesKey, HwDecKey, HwKey, load, store};
+use super::aes::{AesDecKey, AesKey, HwDecKey, HwKey, RoundKey, load, store};
 
 /// Encrypts whole blocks in place in CBC mode, the first chained from `iv`.
 pub(crate) fn encrypt(key: &AesKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
@@ -24,15 +24,15 @@ pub(crate) fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // SAFETY: only a `HaveCryptoExt` token builds the round keys, and
         // rind requires NEON.
         AesDecKey::Hw(HwDecKey::Aes128(round_keys)) => unsafe {
-            hw_decrypt(round_keys, iv, blocks)
+            hw_decrypt(&round_keys.0, iv, blocks)
         },
         // SAFETY: as above.
         AesDecKey::Hw(HwDecKey::Aes192(round_keys)) => unsafe {
-            hw_decrypt(round_keys, iv, blocks)
+            hw_decrypt(&round_keys.0, iv, blocks)
         },
         // SAFETY: as above.
         AesDecKey::Hw(HwDecKey::Aes256(round_keys)) => unsafe {
-            hw_decrypt(round_keys, iv, blocks)
+            hw_decrypt(&round_keys.0, iv, blocks)
         },
         AesDecKey::Vpaes(key) => key.cbc_decrypt(iv, blocks),
     }
@@ -55,13 +55,9 @@ pub(crate) fn decrypt(key: &AesDecKey, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
     reason = "N is 11, 13 or 15 round keys, so N - 1 indexes the last; i < blocks.len()"
 )]
 #[target_feature(enable = "aes,neon")]
-fn hw_encrypt<const N: usize>(
-    round_keys: &[uint8x16_t; N],
-    iv: &[u8; 16],
-    blocks: &mut [[u8; 16]],
-) {
-    let last = round_keys[N - 1];
-    let first_last = veorq_u8(round_keys[0], last);
+fn hw_encrypt<const N: usize>(round_keys: &[RoundKey; N], iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    let last = load(&round_keys[N - 1]);
+    let first_last = veorq_u8(load(&round_keys[0]), last);
     let mut y = veorq_u8(load(iv), last);
     for i in 0..blocks.len() {
         let b = veorq_u8(load(&blocks[i]), first_last);
@@ -79,11 +75,11 @@ fn hw_encrypt<const N: usize>(
 )]
 #[inline]
 #[target_feature(enable = "aes,neon")]
-fn encrypt_rounds<const N: usize>(round_keys: &[uint8x16_t; N], mut b: uint8x16_t) -> uint8x16_t {
+fn encrypt_rounds<const N: usize>(round_keys: &[RoundKey; N], mut b: uint8x16_t) -> uint8x16_t {
     for round_key in &round_keys[1..N - 2] {
-        b = vaesmcq_u8(vaeseq_u8(b, *round_key));
+        b = vaesmcq_u8(vaeseq_u8(b, load(round_key)));
     }
-    vaeseq_u8(b, round_keys[N - 2])
+    vaeseq_u8(b, load(&round_keys[N - 2]))
 }
 
 /// `vaeseq_u8(y, b)`, with `y`'s register its destination.
@@ -122,12 +118,8 @@ fn aese_chained(y: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
     reason = "N is 11, 13 or 15 round keys, so N - 1 indexes the last; c < chunks.len() and t < tail.len()"
 )]
 #[target_feature(enable = "aes,neon")]
-fn hw_decrypt<const N: usize>(
-    round_keys: &[uint8x16_t; N],
-    iv: &[u8; 16],
-    blocks: &mut [[u8; 16]],
-) {
-    let last = round_keys[N - 1];
+fn hw_decrypt<const N: usize>(round_keys: &[RoundKey; N], iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    let last = load(&round_keys[N - 1]);
     let mut prev = load(iv);
     let (chunks, tail) = blocks.as_chunks_mut::<8>();
     for c in 0..chunks.len() {
@@ -157,25 +149,28 @@ fn hw_decrypt<const N: usize>(
 #[inline]
 #[target_feature(enable = "aes,neon")]
 fn decrypt_8<const N: usize>(
-    round_keys: &[uint8x16_t; N],
+    round_keys: &[RoundKey; N],
     prev: uint8x16_t,
     chunk: &mut [[u8; 16]; 8],
 ) -> uint8x16_t {
-    let last = round_keys[N - 1];
+    let last = load(&round_keys[N - 1]);
     let mut b = [prev; 8];
     for j in 0..8 {
         b[j] = load(&chunk[j]);
     }
     let next = b[7];
     for r in 0..N - 2 {
-        b = decrypt_round_8(b, round_keys[r]);
+        b = decrypt_round_8(b, load(&round_keys[r]));
     }
     // Go backwards, so each block's ciphertext is read before it is
     // overwritten.
     for k in 0..8 {
         let i = 7 - k;
         let chain = if i == 0 { prev } else { load(&chunk[i - 1]) };
-        let out = veorq_u8(vaesdq_u8(b[i], round_keys[N - 2]), veorq_u8(last, chain));
+        let out = veorq_u8(
+            vaesdq_u8(b[i], load(&round_keys[N - 2])),
+            veorq_u8(last, chain),
+        );
         chunk[i] = store(out);
     }
     next
@@ -204,11 +199,11 @@ fn decrypt_round_8(mut b: [uint8x16_t; 8], round_key: uint8x16_t) -> [uint8x16_t
 )]
 #[inline]
 #[target_feature(enable = "aes,neon")]
-fn decrypt_rounds<const N: usize>(round_keys: &[uint8x16_t; N], mut b: uint8x16_t) -> uint8x16_t {
+fn decrypt_rounds<const N: usize>(round_keys: &[RoundKey; N], mut b: uint8x16_t) -> uint8x16_t {
     for round_key in &round_keys[..N - 2] {
-        b = vaesimcq_u8(vaesdq_u8(b, *round_key));
+        b = vaesimcq_u8(vaesdq_u8(b, load(round_key)));
     }
-    vaesdq_u8(b, round_keys[N - 2])
+    vaesdq_u8(b, load(&round_keys[N - 2]))
 }
 
 #[cfg(test)]

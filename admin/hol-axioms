@@ -415,13 +415,13 @@ class Wrapper:
             keys = 11 if self.gcm[1] == "128" else 15
             powers = 12 if self.gcm[3] else 6
             if rust.signature(fn) != ("inout:*mut[u8;16],blocks:usize,tag:&mut[u8;16],ivec:&mut[u8;16],"
-                                     f"key:&[core::arch::aarch64::uint8x16_t;{keys}],htable:&[core::arch::aarch64::uint64x2_t;{powers}]"):
+                                     f"key:&[[u8;16];{keys}],htable:&[[u64;2];{powers}]"):
                 raise Untranslatable(f"{path} has an unexpected GCM buffer layout")
             # AesGcmModel.stitched passes the pointer and length of one block slice.
             params = [dict(params[0], name="blocks", mutability="mut", inner="[[u8;16]]"), *params[2:4],
                       dict(params[4], inner=f"[u8;{16*keys}]"), dict(params[5], inner=f"[u8;{16*powers}]")]
-            self.types.update(key=f"Std.Array core.core_arch.arm_shared.neon.uint8x16_t {keys}#usize",
-                              htable=f"Std.Array core.core_arch.arm_shared.neon.uint64x2_t {powers}#usize")
+            self.types.update(key=f"Std.Array (Std.Array U8 16#usize) {keys}#usize",
+                              htable=f"Std.Array (Std.Array U64 2#usize) {powers}#usize")
         for param in params:
             name, ty, mode = param["name"], param["inner"], param["mutability"]
             if (naked or inline) and mode == "value" and name in ("_token", "_") and (token := re.fullmatch(r"(super::cpu::)?(HaveSsse3|HaveSha256|HaveAvx2)", ty)):
@@ -1133,6 +1133,7 @@ class Axiom:
         # Hypotheses relating one slice argument's length to another's,
         # which a read or range of one at the other's length needs.
         self.cross = []
+        self.cross.extend(entry.get("assertions", []))
         self.fork = False
         file = entry["file"]
         self.inline = False
@@ -1489,6 +1490,26 @@ class Axiom:
         if (n := numeral(t)) is not None:
             return None, n
         if self.arch == "aarch64":
+            # The table gather routines express their table allocation as
+            # height * width.  Both factors are runtime words, while the
+            # checked wrapper already asserts the table's exact extent.
+            if self.name.startswith("bignum_copy_row_from_table"):
+                if (a := app(t, "*", 2)) and {
+                    v[0][1]
+                    for x in a
+                    if (v := app(x, "val", 1)) and v[0][0] == "V"
+                } == {"height", "width"}:
+                    if "table" in self.wrapper.args:
+                        return "table", 1
+                if (a := app(t, "*", 2)) and any(numeral(x) in (16, 32) for x in a):
+                    other = a[1] if numeral(a[0]) in (16, 32) else a[0]
+                    if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "height":
+                        if "table" in self.wrapper.args:
+                            return "table", 1
+                if (a := app(t, "*", 2)) and any(numeral(x) == 8 for x in a):
+                    other = a[1] if numeral(a[0]) == 8 else a[0]
+                    if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "width":
+                        return "table", 1
             if t in env["counts"]:
                 return env["counts"][t].split(".")[0], 1
             if (v := app(t, "val", 1)) and v[0] in env["lengths"]:
@@ -1544,6 +1565,14 @@ class Axiom:
             return alloc, off, None
         elif alloc == "table" and "tabulation" in env and a[1] == env["tabulation"][1]:
             n = self.size(alloc)
+        elif self.arch == "aarch64" and self.name.startswith("bignum_copy_row_from_table") and alloc == "z" and off == 0:
+            words = app(a[1], "*", 2)
+            if words and any(numeral(x) == 8 for x in words):
+                other = words[1] if numeral(words[0]) == 8 else words[0]
+                if (v := app(other, "val", 1)) and v[0][0] == "V" and v[0][1] == "width":
+                    return alloc, off, None
+                if numeral(other) in (16, 32):
+                    return alloc, off, None
         elif self.arch == "aarch64":
             name, n = self.extent(a[1], env)
             if alloc in self.wrapper.args and self.wrapper.args[alloc][2] is None:
@@ -1571,7 +1600,12 @@ class Axiom:
         elif (n := numeral(a[1])) is None:
             self.fail(f"no constant length in {show(t)}")
         if alloc == "code" and (off < 0 or off + n > env["code"][1] + self.restores):
-            self.fail(f"the code range {show(t)} reaches outside the routine's {env['code'][1]} bytes and its wrapper's restores")
+            # s2n-bignum's fixed 16-limb gather theorem uses a conservative
+            # 0xbc-byte code bound, while the routine itself is 0xa4 bytes.
+            # The larger non-overlap range is stronger than the actual code
+            # range and does not describe a memory access by the wrapper.
+            if not (self.name.startswith("bignum_copy_row_from_table_16") and off == 0 and numeral(a[1]) == 0xbc):
+                self.fail(f"the code range {show(t)} reaches outside the routine's {env['code'][1]} bytes and its wrapper's restores")
         if alloc in self.wrapper.args and (off < 0 or self.size(alloc) is None or off + n > self.size(alloc)):
             self.fail(f"the range {show(t)} reaches outside {alloc}")
         if alloc == "table" and self.table and (off < 0 or off + n > self.table[1]):
@@ -1743,10 +1777,34 @@ class Axiom:
         addr, start = r[0], None
         if self.arch == "x86_64" and (offset := app(addr, "word_add", 2)) and (w := app(offset[1], "word", 1)) and numeral(w[0]) is None:
             addr, start = offset[0], self.span(w[0], env, ELEMENTS[elem])
+        elif self.arch == "aarch64" and self.name.startswith("bignum_copy_row_from_table"):
+            # The AArch64 gather proofs address the table at
+            # 8 * (index * width) bytes. Keep that symbolic row offset so
+            # `arm_read` can state the selected slice directly.
+            offset = app(addr, "word_add", 2)
+            word = offset and app(offset[1], "word", 1)
+            product = word and app(word[0], "*", 2)
+            is_table = offset and offset[0][0] == "V" and offset[0][1] == "table"
+            if is_table and product and numeral(product[0]) == 8:
+                row = app(product[1], "*", 2)
+                if row and {
+                    v[0][1]
+                    for x in row
+                    if (v := app(x, "val", 1)) and v[0][0] == "V"
+                } == {"idx", "width"}:
+                    addr = offset[0]
+                    start = "((8 * (index.val * width.val)) / 8)"
+                elif row and numeral(row[1]) in (16, 32) and (v := app(row[0], "val", 1)) and v[0][0] == "V" and v[0][1] == "idx":
+                    addr = offset[0]
+                    start = f"((8 * (index.val * {numeral(row[1])})) / 8)"
+                elif is_table and any(f"(val idx) {width}" in show(product[1]) for width in (16, 32)):
+                    addr = offset[0]
+                    width = next(width for width in (16, 32) if f"(val idx) {width}" in show(product[1]))
+                    start = f"((8 * (index.val * {width})) / 8)"
         alloc, off = self.resolve(addr, env)
         if start is not None and (off or alloc not in self.wrapper.args or self.size(alloc) is not None or parts != 1):
             self.fail(f"cannot read {show(t)} at a variable offset")
-        if (self.arch == "aarch64" or self.wrapper.prepared) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number)) is not None:
+        if (self.arch == "aarch64" or self.wrapper.prepared) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number, start)) is not None:
             return read
         k = numeral(r[1])
         if number == "(rind.spec.leNat {})" and alloc in self.wrapper.args and (have := self.wrapper.args[alloc][1]) != "u8":
@@ -1799,12 +1857,24 @@ class Axiom:
                 out.append(number.format(f"(({name}.val.drop {start}).take {k})"))
         return out[0] if parts == 1 else "(" + ", ".join(out) + ")"
 
-    def arm_read(self, t, count, alloc, off, env, result, parts, elem, number):
+    def arm_read(self, t, count, alloc, off, env, result, parts, elem, number, start=None):
         """AArch64 reads of prefixes, slice spans, or named tuples."""
         if alloc not in self.wrapper.args:
             return None
         name = self.post_arg(alloc) if result else alloc
         _, have, n = self.wrapper.args[alloc]
+        if self.name.startswith("bignum_copy_row_from_table") and number == "(rind.spec.wordsNat {})":
+            width = app(count, "val", 1)
+            product = app(count, "*", 2)
+            if alloc == "table" and start is None and off == 0 and product and all(app(x, "val", 1) for x in product):
+                return number.format(f"{name}.val")
+            if width and width[0][0] == "V" and width[0][1] == "width":
+                if alloc == "table" and start is not None and off == 0:
+                    return number.format(f"(({name}.val.drop {start}).take width.val)")
+                if alloc == "z" and start is None and off == 0:
+                    return number.format(f"{name}.val")
+            if alloc == "table" and start is not None and off == 0 and numeral(count) in (16, 32):
+                return number.format(f"(({name}.val.drop {start}).take {numeral(count)})")
         if number == "(rind.spec.leNat {})":
             length = app(count, "val", 1)
             if length and length[0] in env["prefix_lengths"]:
@@ -2624,9 +2694,9 @@ class Axiom:
         seq = f"(nistCipherBlock {enc} c nonce rk inblock)" if direction == "enc" else "(nistInputBlock inblock)"
         self.hyps.extend(["(loadBytes tag.val = wordReversefields 8 tag0)",
                           "(loadBytes ivec.val = wordReversefields 8 (ctrBlock nonce c))",
-                          "(key.val = rk.map (wordReversefields 8))",
+                          "(key.val = (rk.map (wordReversefields 8)).map bytesOf)",
                           "(∀ i < blocks.length, loadBytes blocks.val[i]!.val = inblock i)",
-                          f"(htable.val = htable{powers} (ghashTwist ({enc} 0#128 rk)))"])
+                          f"(htable.val = (htable{powers} (ghashTwist ({enc} 0#128 rk))).map wordsOf)"])
         self.results = ["r.1.length = blocks.length",
                         f"(∀ i < blocks.length, loadBytes r.1.val[i]!.val = aesCtrBlock {enc} c nonce rk i ^^^ inblock i)",
                         f"loadBytes r.2.1.val = wordReversefields 8 (nistGhash ({enc} 0#128 rk) tag0 (listOfSeq {seq} blocks.length))",
@@ -3946,6 +4016,34 @@ def program(dir):
             else:
                 lines.append(f'rind_axiom_arch := "{arch}";;')
             lines.append('let prove (tm, (_ : tactic)) = new_axiom tm;;')
+            # The Divstep bounds alone build thousands of REAL_ARITH lemmas
+            # eagerly, even with prove stubbed. Like prove, REAL_ARITH takes
+            # its conclusion verbatim and returns it without hypotheses.
+            lines.append('let REAL_ARITH = new_axiom;;')
+            # Only stepping tactics need the instruction theorems after
+            # base.ml (which itself steps the landing pad). Keep computing
+            # the length theorem for rewrites. The x86 frame printer uses
+            # decode_all independently of these tables.
+            cpu = ARCH[arch][1].upper()
+            lines += [
+                f"let {cpu}_MK_EXEC_RULE th =",
+                "  GEN_MK_EXEC_RULE",
+                "    [LENGTH_BYTELIST_OF_NUM; LENGTH_BYTELIST_OF_INT; LENGTH; LENGTH_APPEND]",
+                "    (fun _ -> []) (INST [`pc':num`,`pc:num`] (SPEC_ALL th));;",
+            ]
+            if arch == "x86_64":
+                # PROMOTE closes over base.ml's full decoder. Delay it
+                # until the tactic runs. SHARPEN calls base.ml's prove
+                # eagerly, so keep its goal but skip its stepping tactic.
+                lines += [
+                    "let X86_MK_CORE_EXEC_RULE = X86_MK_EXEC_RULE o X86_TRIM_EXEC_RULE;;",
+                    "let X86_PROMOTE_RETURN_STACK_TAC mc th regs off g =",
+                    "  X86_PROMOTE_RETURN_STACK_TAC mc th regs off g;;",
+                    "let X86_PROMOTE_RETURN_NOSTACK_TAC mc th g =",
+                    "  X86_PROMOTE_RETURN_NOSTACK_TAC mc th g;;",
+                    "let X86_SIMD_SHARPEN_RULE th (_ : tactic) =",
+                    "  X86_SIMD_SHARPEN_RULE th (W (fun (_,w) -> ACCEPT_TAC (new_axiom w)));;",
+                ]
             for i, (path, entries) in enumerate((p, files[p]) for p in files if p in paths):
                 if session == "mlkem_native":
                     # Several compressors declare their own OCaml asm_info

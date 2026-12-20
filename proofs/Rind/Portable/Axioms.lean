@@ -442,6 +442,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha3_family_context
 
+/-- info: rind.portable.witness.sha3FinishReset witnesses rind.portable.sha3_family_finish_reset; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness sha3_family_finish_reset using witness.sha3FinishReset
+
+/-- info: 'rind.portable.sha3_family_finish_reset' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sha3_family_finish_reset
+
 /-- info: rind.witness.noArguments witnesses rind.portable.sha3Family_fips202; outside facts: [] -/
 #guard_msgs in
 #check_witness sha3Family_fips202 using rind.witness.noArguments

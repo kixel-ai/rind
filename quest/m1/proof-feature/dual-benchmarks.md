@@ -18,7 +18,12 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ benchmark **both** `proof` a
   - Keep `rind` as the series name for the shipped default (`!proof`) build during `m1` and record the opt-in verified series as `rind-proof`, preserving `admin/bench-report`'s gap checks against `benchmarks/gaps.toml` and continuity with committed `benchmarks/data/*.json` until [proof-default-cutover](/quest/m3/proof-default-cutover.md) flips `rind` to `proof` and moves `!proof` to `rind-fast`.
   - Update `admin/bench-report`, `admin/bench-report-test`, `benchmarks/verified.toml`, `docs/benchmarks.md`, and `site/src/lib/benchmarks.ts` / `site/src/components/` to display both `rind` and `rind-proof` cleanly without breaking `swole` data loading or overview charts.
   - Ensure `admin/bench-report` verifies that every timed `rind-proof` operation carries a foundation-`✓` mark (failing if an unproven or `?` row ever sneaks into the `proof` series).
+- Under the export-only `proof` build ([maintainer decision, 2026-12-17](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)), both series time identical code until [fast-unproven-splits](/quest/m1/proof-feature/fast-unproven-splits.md) lands a split, so land this alongside that quest.
 - **Validation:** run `just ci`, `admin/bench-report-test`, site build/check (`site/scripts/check.ts`), and local `swole` smoke benchmarks covering both plain and `--features proof` invocations of `rind-bench`.
+
+## Waiting
+
+- Rind proofs: the [proof-feature epic](/quest/m1/proof-feature/README.md) is parked until a TLS 1.3 cipher suite is ✓ on a tier-1 target and `admin/prove` translates the `proof` build ([maintainer decision](https://github.com/kixel-ai/rind/pull/2167#issuecomment-7832043228)). Check the epic's `## Waiting` item; this clears with it.
 
 ## Required
 
