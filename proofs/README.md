@@ -1185,8 +1185,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-The [19 unmarked `bn_mul_mont` forms](https://github.com/kixel-ai/rind/issues/2107)
-include `movZero`, which the release Rust programs also use.
+The only unmarked rows are the decryptors' AESD and AESIMC instructions.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1960,9 +1959,9 @@ next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all
 active lanes. Only their low 128 bits enter the refinement.
 
-The AArch64 inventory has 311 instruction-form rows. Of these, 290 are
-marked `sail`. The 21 unmarked rows cover 19 `bn_mul_mont` forms and the
-single-block decryptors’ AESD and AESIMC instructions. The one-block VPAES
+The AArch64 inventory has 311 instruction-form rows. Of these, 309 are
+marked `sail`. The two unmarked rows are the single-block decryptors’ AESD
+and AESIMC instructions. The one-block VPAES
 wrappers have checked model x30-preservation theorems and a linked Sail
 run. Key setup, the schedule core, and the shared CTR/CBC mode callers now
 also have checked model x30-preservation under their model preconditions,
@@ -1978,7 +1977,8 @@ slice alone. Sail, OCaml and the lean-sail runtime are absent from both
 the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
-operations including register extension, bit masks, polynomial products,
+operations including register extension, bit masks, SP alignment for unscaled
+scalar transfers, polynomial products,
 MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1,
 SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
