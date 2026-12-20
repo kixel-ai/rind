@@ -206,7 +206,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/Rsa`: `FunsExternal`
-- `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx512`: `DriverModel`
 - `Argon2Neon`: `DriverModel`, `FunsExternal`
@@ -215,7 +214,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
-- `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
@@ -4150,8 +4148,12 @@ selection and four-state fallback.
 over that fallback. Its remaining model covers the two kernel adapters
 and their shared `batch`, which takes a function pointer. The in-place path
 writes the same digests to the same outputs as the modelled copying path.
-`admin/prove` checks those Rust quotes and the kernels and eight-way
-SHA-256 glue quoted in `SlhDsaGlue.lean`. The SHA-256 model equality in
+Aeneas translates the four- and eight-lane entry points and the check
+for eight-lane support into each target's `SlhDsa/Kernels.lean`.
+`SlhDsaGlue.lean` proves that dispatch selects the verified kernels
+on x86_64 and declines both widths on AArch64 and portable.
+`admin/prove` checks the batch, x86_64 pointer operations and remaining
+eight-way SHA-256 glue against their Rust quotes. The SHA-256 model equality in
 `SlhDsaGlueSpec.lean`'s `Glue` holds by definition. `SlhDsaLanes.lean`
 proves that the SHAKE dispatch hashes each lane under `PartsAgree`, which
 its caller establishes, and that `Hasher::thash` is `F`, `H`, and `T_l`

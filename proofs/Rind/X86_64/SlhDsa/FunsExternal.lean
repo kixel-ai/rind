@@ -14,13 +14,13 @@ def low.x86_64.sha256x8.sha256_finish_x8 :
   Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
     Result (Array (Array Std.U8 32#usize) 8#usize) := SlhDsaGlue.sha256FinishX8
 
-/-- Bind the 4-lane adapter to its quote-checked batch kernel. -/
+/-- Bind the quote-checked batch adapter to the translated 4-lane dispatch. -/
 def mid.sha3.batch4 {OUT P : Std.Usize} :
     Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
       Result (Bool × Slice (Array Std.U8 OUT)) :=
   SlhDsaShake.batch SlhDsaGlue.keccak4x
 
-/-- Bind the 8-lane adapter to its quote-checked batch kernel. -/
+/-- Bind the quote-checked batch adapter to the translated 8-lane dispatch. -/
 def mid.sha3.batch8 {OUT P : Std.Usize} :
     Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
       Result (Bool × Slice (Array Std.U8 OUT)) :=

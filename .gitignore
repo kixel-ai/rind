@@ -24,7 +24,7 @@ proofs/Rind/Aarch64/MlDsa/TypesExternal.lean
 proofs/Rind/Aarch64/MlDsa/FunsExternal.lean
 proofs/Rind/*/SlhDsa/Types.lean
 proofs/Rind/*/SlhDsa/Funs.lean
-proofs/Rind/X86_64/SlhDsa/Kernels.lean
+proofs/Rind/*/SlhDsa/Kernels.lean
 proofs/Rind/Aarch64/SlhDsa/TypesExternal.lean
 proofs/Rind/Aarch64/SlhDsa/FunsExternal.lean
 proofs/Rind/*/Rsa/Types.lean

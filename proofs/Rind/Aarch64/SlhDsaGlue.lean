@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.SlhDsa.AssemblyExternal
+public import Rind.Aarch64.SlhDsa.Kernels
 public import Rind.Aarch64.SlhDsaShake
 -- BEGIN aarch64
 public import Rind.Aarch64.Generated.Sha256x4
@@ -11,13 +11,9 @@ import Rind.GcmSpec
 @[expose] public section
 
 -- BEGIN aarch64
-/-! SLH-DSA's multilane glue on aarch64, which Aeneas cannot translate: the
-SHAKE256 kernels `shake256_xn` batches lanes with, which run nothing off
-x86_64, and `sha256_finish_x8`, eight SHA-256 hashes continuing one chaining
-value, four lanes at a time with the SHA-256 instructions. Each is modelled
-by a checked semantic contract, and the four-lane block's machine proof
-computes each lane's hash.
-The translation calls these models through `SlhDsa.FunsExternal`. -/
+/-! The translated SHAKE256 dispatch declines both batch widths off
+x86_64. The eight-way SHA-256 finish uses the quote-checked model below,
+four lanes at a time with the SHA-256 instructions. -/
 
 -- END aarch64
 open Aeneas Aeneas.Std Result rind.spec rind.aarch64.slhdsa rind.vale
@@ -28,61 +24,21 @@ open SlhDsaShake
 
 /-! ## The SHAKE256 kernels -/
 
-/-- `crate::low::sha3_keccak4x_shake256`, which runs no kernel off x86_64.
+/-- Four-lane dispatch used by the shared batch adapter. -/
+abbrev keccak4x {P : Usize} : KernelFn 4#usize P :=
+  low.generic.keccak4x.sha3_keccak4x_shake256
 
-```rust
-pub(crate) fn sha3_keccak4x_shake256<const P: usize>(
-    inputs: &[[&[u8]; P]; 4],
-    rc: &[u64; 24],
-    out: &mut [[u8; 32]; 4],
-) -> bool {
-    #[cfg(rind_backend = "x86_64")]
-    if let Some(avx2) = super::super::x86_64::cpu::HaveAvx2::check() {
-        super::super::x86_64::sha3_keccak4x_avx2::sha3_keccak4x_shake256(avx2, inputs, rc, out);
-        return true;
-    }
-    let _ = (inputs, rc, out);
-    false
-}
-
-```
--/
-def keccak4x {P : Usize} (_inputs : Std.Array (Std.Array (Slice U8) P) 4#usize)
-    (_rc : Std.Array U64 24#usize) (out : Std.Array (Std.Array U8 32#usize) 4#usize) :
-    Result (Bool × Std.Array (Std.Array U8 32#usize) 4#usize) :=
-  ok (false, out)
-
-/-- `crate::low::sha3_keccak8x_shake256`, which runs no kernel off x86_64.
-
-```rust
-pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
-    inputs: &[[&[u8]; P]; 8],
-    rc: &[u64; 24],
-    out: &mut [[u8; 32]; 8],
-) -> bool {
-    #[cfg(rind_backend = "x86_64")]
-    if let Some(vl) = super::super::x86_64::cpu::HaveAvx512Vl::check() {
-        super::super::x86_64::sha3_keccak8_f1600::sha3_keccak8x_shake256(inputs, rc, out, vl);
-        return true;
-    }
-    let _ = (inputs, rc, out);
-    false
-}
-
-```
--/
-def keccak8x {P : Usize} (_inputs : Std.Array (Std.Array (Slice U8) P) 8#usize)
-    (_rc : Std.Array U64 24#usize) (out : Std.Array (Std.Array U8 32#usize) 8#usize) :
-    Result (Bool × Std.Array (Std.Array U8 32#usize) 8#usize) :=
-  ok (false, out)
+/-- Eight-lane dispatch used by the shared batch adapter. -/
+abbrev keccak8x {P : Usize} : KernelFn 8#usize P :=
+  low.generic.keccak4x.sha3_keccak8x_shake256
 
 theorem keccak4x_kernel (_h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak4x (P := P)) := by
   intro full out _ _
-  simp [keccak4x]
+  simp [keccak4x, low.generic.keccak4x.sha3_keccak4x_shake256]
 
 theorem keccak8x_kernel (_h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak8x (P := P)) := by
   intro full out _ _
-  simp [keccak8x]
+  simp [keccak8x, low.generic.keccak4x.sha3_keccak8x_shake256]
 
 /-! ## The eight-way SHA-256 glue -/
 

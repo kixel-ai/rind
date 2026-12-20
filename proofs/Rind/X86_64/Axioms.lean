@@ -292,10 +292,11 @@ take as hypotheses, which no axiom states, that each hash's dispatch runs
 those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`), that the entry
 guard returns, what the parameter set's `Params` impl is (`Consts`,
 `IsBytes`), since Aeneas cannot translate it, and that the eight-way SHA-256
-binding agrees with its model (`Glue`). Aeneas translates the SHAKE dispatch
-over the quote-checked batch adapters in `SlhDsaShake` and the kernels in
-`SlhDsaGlue`. The random draws `KeyPair::generate` and `KeyPair::sign` take are
-hypotheses, outside the functional spec.
+binding agrees with its model (`Glue`). Aeneas translates
+the SHAKE dispatch and the kernel wrappers on either side of the
+quote-checked batch adapters in `SlhDsaShake`. The random draws
+`KeyPair::generate` and `KeyPair::sign` take are hypotheses, outside the
+functional spec.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
