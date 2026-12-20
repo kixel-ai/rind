@@ -48,10 +48,16 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 - `EvMove` now refines unmasked EVEX.512 `VMOVDQU64` loads and stores for all 32 vector registers. `Related.readVz`, `Related.setVz` and `Related.setVzWhole` relate Kraken's complete 512-bit register to VG's four lanes without adding axioms.
 - The encoding matrix includes EVEX.512 loads and stores for every vector register across base, displacement and indexed addressing. Kraken's AT&T parser agrees with the witnesses on all 78,409 rows, including `vmovdqu64` on `%zmm0`–`%zmm31`. After [retiring the RSAZ gathers](https://github.com/kixel-ai/rind/pull/2266), the corpus covers 795,767 program instructions across 17,182 distinct encodings, with 172,851 instructions unproved.
 
+**Slice 7**
+
+- `AlignedExtension` now refines operand-addressed aligned legacy `MOVDQA` and VEX.128/VEX.256 `VMOVDQA` memory loads and stores against Kraken's aligned access effects. `Witness.step` and the leakage observer cover the new witness without adding axioms. The encoding matrix checks these six forms across base, displacement and indexed addressing.
+- An unaligned access makes the VG step fail, so the refinement covers only aligned executions, and Kraken's alignment-fault path is never related.
+- The current corpus has 968,727 program instructions. The encoding executable covers 798,131 of them through 18,010 distinct encodings, leaves 170,596 unproved instructions, and checks 80,485 x86_64 rows.
+
 **Remains**
 
-- Extend step proofs to the remaining scalar and SIMD forms Kraken models, such as VG table reads, aligned MOVDQA and VMOVDQA memory-source forms, VEX VPSRLD by an immediate, VMOVD and VMOVQ transfers, VINSERTI64X4 and memory-source VEX operations. Relate VG table reads, frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
-- Most of the 172,851 unproved corpus instructions use instructions the pinned Kraken lacks, such as VPADDQ, VPXOR, VPAND, VPOR, VPMULUDQ, the other immediate vector shifts, legacy PXOR, PAND, POR and MOVQ, VPERMQ, VPBLENDD, VPTERNLOGQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
+- Extend step proofs to the remaining scalar and SIMD forms Kraken models, such as RIP-relative `.sym` VMOVDQA loads, `.xload .movdqa` forms, VG table reads, VEX VPSRLD by an immediate, VMOVD and VMOVQ transfers, VINSERTI64X4 and memory-source VEX operations. Relate VG table reads, frames and unknown values to Kraken memory. Bind further whole routines to their actual layouts and check emitted bytes with `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes`.
+- Most of the 170,596 unproved corpus instructions use instructions the pinned Kraken lacks, such as VPADDQ, VPXOR, VPAND, VPOR, VPMULUDQ, the other immediate vector shifts, legacy PXOR, PAND, POR and MOVQ, VPERMQ, VPBLENDD, VPTERNLOGQ, and the IFMA, VAES and VPCLMULQDQ forms. Ground them against upstream `s2n-bignum`'s `x86.ml` or track support in Kraken. Quarantine the remaining AVX-512, IFMA, VAES, VPCLMULQDQ and opmask delta under `proofs/Foundations/Isa/` with directed hardware and Intel SDE cosimulation. Keep unsupported forms out of the translator.
 
 ## Related
 
