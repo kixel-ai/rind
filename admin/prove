@@ -2218,14 +2218,14 @@ rind_text() {
 # inline assembly blocks from `asm_block` (including every byte, rejecting
 # relocations), and the statics
 # `rind_static` writes, and fails unless the two are the same. Every
-# data relocation must reach a read-only section of the function's
-# object containing a static the program names, with the specified
+# data relocation must reach a read-only section containing a static
+# the program names, with the specified
 # addend. A call names a function rind defines by its Rust path, which
 # `rind-asm` checks against the program in the call.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
     local func table offset addend
-    local -A statics=() targets=()
+    local -A statics=() targets=() direct=()
     hold scratch
     rm -rf "$dir"
     mkdir -p "$dir"
@@ -2249,11 +2249,14 @@ rind_isa() {
         function) func=$a arch=${a#rind::low::} arch=${arch%%::*} ;;
         reloc) targets[$func,$a]=${c%%[-+]0x*} ;;
         static)
-            read -r _ sym <<<"$(rind_symbol "$arch" "$b")"
+            read -r obj sym <<<"$(rind_symbol "$arch" "$b")"
             if [[ $arch == x86_64 ]]; then
                 statics[$func,$a]=$sym
             else
-                statics[$(stable_name <<<"$sym")]=$a
+                statics[$func,$(stable_name <<<"$sym")]=$a
+                # A table shared across codegen units can be named directly.
+                read -r section _ < <(symbol_bounds "$obj" "$sym")
+                if [[ $section == .rodata.* ]]; then direct[$func,$sym]=$a; fi
             fi
             ;;
         esac
@@ -2314,13 +2317,17 @@ rind_isa() {
                     echo
                     continue
                 fi
+                if [[ -n ${direct[$a,$base]:-} ]]; then
+                    echo "reloc $((16#$off)) $type ${direct[$a,$base]}${target#"$base"}"
+                    continue
+                fi
                 [[ $base != .rodata.* ]] ||
                     rodata=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" '$1 ~ /^0+$/ && $3 == "O" && $4 == s { print $NF }')
-                if [[ -z $rodata || -z ${statics[$(stable_name <<<"$rodata")]:-} ]]; then
+                if [[ -z $rodata || -z ${statics[$a,$(stable_name <<<"$rodata")]:-} ]]; then
                     echo "admin/prove: $a relocates against $target, which starts no static its program names" >&2
                     exit 1
                 fi
-                echo "reloc $((16#$off)) $type ${statics[$(stable_name <<<"$rodata")]}${target#"$base"}"
+                echo "reloc $((16#$off)) $type ${statics[$a,$(stable_name <<<"$rodata")]}${target#"$base"}"
             done
             ;;
         align)
@@ -2881,6 +2888,7 @@ if [[ ${modules[*]} == RindIsa.Rust && -z $key_only ]]; then
 fi
 
 source admin/check-quote.sh
+check_quote Aarch64/Sha256x4Binding items rind/src/low/aarch64/sha256x8.rs 'unsafe fn compress_x4('
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
 check_quote Aarch64/Sha256ScalarBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_nohw('
 rm -rf "$out/assembly-axioms"
@@ -3089,7 +3097,6 @@ check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
-check_quote Aarch64/Sha256x4Model items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
 # ML-DSA's `Params` impls, which `Rind/X86_64/MlDsaApi.lean`'s `IsSet` and
 # `IsImpl` describe, since Aeneas cannot translate them, and the modulus their
 # `GAMMA2`s divide.
@@ -3140,7 +3147,7 @@ slhdsa_glue_aarch64_items() {
     items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak4x_shake256<' \
         'pub(crate) fn sha3_keccak8x_shake256<'
     items rind/src/low/generic/sha256x8.rs 'pub(crate) fn sha256_finish_x8('
-    items rind/src/low/aarch64/sha256x8.rs 'fn finish_neon(' 'fn finish_group(' 'const WIDTH:' \
+    items rind/src/low/aarch64/sha256x8.rs 'fn finish_x4(' 'fn finish_group(' 'const WIDTH:' \
         'const SERIAL:' 'fn finish(' 'pub(crate) fn sha256_finish_x8('
 }
 check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
@@ -4830,7 +4837,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x4Ops Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4892,9 +4899,6 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     echo "admin/prove: found no checking wrappers in rind/src/low" >&2
     exit 1
 fi
-
-# The NEON kernel uses the generic SHA-256 table, separate from AVX2's.
-translating extract aarch64 Sha256x4Ops --start-from crate::low::generic::sha256_k::K
 
 # The AVX2 compression model calls the translated transpose and arithmetic.
 # Extract them separately so FunsExternal can import the compression model
@@ -5781,7 +5785,7 @@ for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhD
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # Off x86_64 the SHAKE kernels decline. Portable always runs the serial
-# SHA-256 loop, so omit the NEON branch and its proof.
+# SHA-256 loop, so omit the four-lane branch and its proof.
 for file in SlhDsa/TypesExternal SlhDsa/FunsExternal SlhDsaGlue SlhDsaGlueSpec SlhDsaWitnesses; do
     sed '/-- BEGIN aarch64/,/-- END aarch64/d
         s/Aarch64/Portable/g; s/aarch64/portable/g
