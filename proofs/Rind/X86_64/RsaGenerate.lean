@@ -21,7 +21,7 @@ The API wrappers are quoted in `RsaDispatch` and `RsaOaepLoad`.
 ```rust
     pub(crate) fn generate(size: RsaKeySize) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        rsa_priv::RsaPrivateKey::generate(size, &mut SystemRandom, &mut SystemRandom)
+        rsa_priv::RsaPrivate::generate(size, &mut SystemRandom, &mut SystemRandom)
             .map(SigningKey)
     }
 
@@ -60,7 +60,7 @@ pub(super) fn generate_key(
     size: RsaKeySize,
     candidate_random: &mut dyn RandomSource,
     checks_random: &mut dyn RandomSource,
-) -> Result<super::RsaPrivateKey, Error> {
+) -> Result<super::RsaPrivate, Error> {
     let len = size.prime_bits() / 64;
 
     // 2 ^ (nlen / 2 - 100), the closest p and q may be.
