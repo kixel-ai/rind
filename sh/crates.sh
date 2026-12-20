@@ -30,9 +30,13 @@ while [[ $# -gt 0 ]]; do
             shift
             break
             ;;
-        *)
+        core|adapter|internal)
             roles+=("$1")
             shift
+            ;;
+        *)
+            printf 'crates.sh: unknown role: %s\n' "$1" >&2
+            exit 1
             ;;
     esac
 done

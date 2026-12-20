@@ -182,6 +182,11 @@ if ! out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != "-p core -p wrapper" ]]; t
     printf 'expected both crates.io packages, got:\n%s\n' "$out" >&2
     exit 1
 fi
+# A valid role must not mask a typo that would skip all the adapters.
+if out=$("$root/sh/crates.sh" core adapetr -- echo 2>&1) || [[ "$out" != *adapetr* ]]; then
+    printf 'expected an unknown role to stop the command, got:\n%s\n' "$out" >&2
+    exit 1
+fi
 # An internal role must not hide a package that can be released.
 jq '.packages[1].metadata.rind.role = "internal"' metadata.json >changed.json
 mv changed.json metadata.json
