@@ -1075,9 +1075,15 @@ and proofs under `verified-garbage/VerifiedGarbage/` from the commit
 correction](#x86_64-flag-definedness) and updates its taint proof on every
 import and check. All other modules match that commit byte for byte.
 For each architecture and symbol in that importer's roots, it also generates a pin under
-`Rind/VgAudit/`. Lean looks up the emitted name in the architecture's
-registration list and takes that artifact's `VerifiedScrubbed` proof, with
-its instances supplied. The internal RSA variants and SHA-512 compression
+`Rind/VgAudit/`. For AArch64 RSA, [VgOwned.Rsa.AArch64](verified-garbage/VgOwned/Rsa/AArch64.lean)
+registers only `vg_rsa_public_precompute`. It applies the cleanup proof to
+the verified Montgomery implementation and proves locally that the postcondition
+reads only output words from the final memory. The program printer still
+imports the shared RSA implementation module. The audit drops the proofs
+of the other key operations and of AArch64 FFDH. Lean checks the registered name directly.
+For other registrations Lean looks up the emitted name in the architecture's
+list and takes that artifact's `VerifiedScrubbed` proof, with its instances
+supplied. The internal RSA variants and SHA-512 compression
 have their own proofs. Each `rind.vg.Source` includes a kernel-checked
 equality between its code and the lookup by symbol in the list that
 `vg-print` consumes. This checks even distinctions the printer loses,

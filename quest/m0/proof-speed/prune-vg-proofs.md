@@ -8,6 +8,12 @@ Non-goals: trusting VG as an unverified upstream axiom, dropping VG's `TCB/` ISA
 
 ## Plan
 
+The AArch64 RSA audit now registers only `vg_rsa_public_precompute` in
+`VgOwned.Rsa.AArch64`. Its direct imports replace the RSA registration
+list and remove 218 vendored modules, including the AArch64 FFDH proofs.
+Continue with the remaining registration lists and shared helpers. The
+benchmark audit below still covers every assembly root.
+
 Decided 2026-12-14 (maintainer, `/quest-plan`, superseding the 2026-12-04 raw-mirror and no-drop rulings in [verified](/quest/m2/verified/README.md)): ✅ take ownership of a pruned subset of VG (keep only high-win routines + minimal kernel-checked proofs + `TCB/` ISA models; sever the 4,015-file upstream mirror), rely on the single unified `main`-only per-module Lean verdict cache in [verdict-cache-and-streaming-replay](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) rather than a separate VG cache layer, and apply `AGENTS.md`'s amended <3% simplicity-versus-speed threshold when deciding which VG routines earn their proof and tarball cost (rejected: dropping all 60+ VG assembly routines completely; keeping the full 4,015-file raw mirror behind a `REV` cache; maintaining a second VG-specific verdict cache). Why: VG is AI-generated code and cannot be trusted as an axiom, so we must check its Lean proofs ourselves—but mirroring `VerifiedGarbage.Artifacts.*` pulled 4,015 files / 1.24M LOC / 4.77 GiB of `.olean`+IR (including Blowfish, RC4, 44 SM4 modules, Brainpool, P-224, and 69 FFDH modules) into every strict Lean run, pushing warm `admin/prove lean` past 90 minutes and blocking releases.
 
 - **Benchmark audit derived dynamically from `ROOTS` (`admin/import-vg:43-151`, currently 40 x86_64 + 26 aarch64 = 66 roots):**

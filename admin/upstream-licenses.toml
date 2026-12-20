@@ -17,6 +17,7 @@ imported = [
   "rind/src/low/aarch64/aes_gcm/*.s",
   "rind/src/low/x86_64/aes_gcm_vaes/*.s",
   "proofs/verified-garbage/ArmPilot/Generated/*",
+  "proofs/verified-garbage/VgOwned/**/*.lean",
 ]
 
 [[source]]
@@ -523,6 +524,7 @@ files = [
 license = "Apache-2.0 OR BSD-3-Clause"
 copyright = ["Copyright (c) Individual contributors."]
 files = [
+  "proofs/verified-garbage/VgOwned/**/*.lean",
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
 ]
