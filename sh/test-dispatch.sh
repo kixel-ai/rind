@@ -157,16 +157,36 @@ out=$(CHECK_MODULES=rs ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh task nostep 2>
 # A misspelled internal role must fail even when a published crate matches.
 cat >bin/cargo <<'EOF'
 #!/usr/bin/env bash
-cat <<'JSON'
+cat metadata.json
+EOF
+chmod +x bin/cargo
+cat >metadata.json <<'JSON'
 {"packages":[
   {"name":"core","publish":null,"metadata":{"rind":{"role":"core"}}},
   {"name":"helper","publish":[],"metadata":{"rind":{"role":"interal"}}}
 ]}
 JSON
-EOF
-chmod +x bin/cargo
 if out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != *helper* ]]; then
     printf 'expected an invalid role error naming helper, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+
+# sh/cargo-publish.sh accepts crates.io whether implicit or explicitly named.
+cat >metadata.json <<'JSON'
+{"packages":[
+  {"name":"core","publish":null,"metadata":{"rind":{"role":"core"}}},
+  {"name":"wrapper","publish":["crates-io"],"metadata":{"rind":{"role":"adapter"}}}
+]}
+JSON
+if ! out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != "-p core -p wrapper" ]]; then
+    printf 'expected both crates.io packages, got:\n%s\n' "$out" >&2
+    exit 1
+fi
+# An internal role must not hide a package that can be released.
+jq '.packages[1].metadata.rind.role = "internal"' metadata.json >changed.json
+mv changed.json metadata.json
+if out=$("$root/sh/crates.sh" 2>&1) || [[ "$out" != *wrapper* ]]; then
+    printf 'expected an invalid role error naming wrapper, got:\n%s\n' "$out" >&2
     exit 1
 fi
 

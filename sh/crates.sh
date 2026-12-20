@@ -48,7 +48,7 @@ list=$(cargo metadata --format-version 1 --no-deps --locked --manifest-path "$ro
       else . end
     | ($packages
         | map(select(.metadata.rind.role as $role
-            | if .publish == null then $role != "core" and $role != "adapter"
+            | if .publish == null or .publish == ["crates-io"] then $role != "core" and $role != "adapter"
             else $role != "internal" end)
           | .name)) as $odd
     | if $odd != [] then
