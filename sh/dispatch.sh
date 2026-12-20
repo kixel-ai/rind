@@ -553,6 +553,18 @@ step() {
                 RUSTFLAGS="$rustflags --deny warnings" \
                     run cargo build -p rind --lib --locked --target "$target"
             done
+            # Exercise the refusal without installing a second RISC-V target.
+            # An unrelated build failure must not count as the expected error.
+            if RUSTFLAGS='--cfg getrandom_backend="custom" -Ctarget-feature=-m' \
+                run cargo check -p rind --lib --locked --target riscv32imc-unknown-none-elf \
+                --color never 2>"$logs/no-m.log"; then
+                echo "error: rind built for 32-bit RISC-V without M" >&2
+                return 1
+            fi
+            if ! grep -qF 'error: rind needs a hardware multiply on 32-bit RISC-V' "$logs/no-m.log"; then
+                cat "$logs/no-m.log" >&2
+                return 1
+            fi
             ;;
         task:wasm-fixture | check:wasm)
             # Each published adapter, as sh/adapter-versions.sh finds them.
