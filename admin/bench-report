@@ -3836,16 +3836,19 @@ def refresh_lean(args):
             "gh", "api", "--paginate", "--slurp", f"{api}/artifacts?name=lean-proofs&per_page=100",
         ]))
         runs = {
-            artifact["workflow_run"]["id"]
+            artifact["workflow_run"]["id"]: artifact["workflow_run"].get("head_sha")
             for page in pages for artifact in page["artifacts"]
             if artifact["name"] == "lean-proofs" and not artifact["expired"] and artifact.get("workflow_run")
         }
         for number in sorted(runs, reverse=True):
             run = json.loads(output(["gh", "api", f"{api}/runs/{number}"]))
-            if (run["path"] != ".github/workflows/prove.yml" or run["conclusion"] != "success"
+            if (run["path"] != ".github/workflows/prove.yml" or run.get("status") != "completed"
+                    or run["conclusion"] != "success"
                     or run["event"] not in ("schedule", "push", "workflow_dispatch")
                     or run["head_branch"] != "main" or (run["head_repository"] or {}).get("full_name") != REPO):
                 continue
+            if run.get("id") != number or not runs[number] or run.get("head_sha") != runs[number]:
+                fail(f"lean-proofs artifact does not match prove run {number} and its commit")
             with tempfile.TemporaryDirectory(dir=REPORT_DIR) as directory:
                 output(["gh", "run", "download", str(number), "--repo", REPO,
                         "--name", "lean-proofs", "--dir", directory])
