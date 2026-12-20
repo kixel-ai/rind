@@ -57,6 +57,11 @@ replay checks those proofs. The AArch64 inventory and cosimulation use
 in this inventory are AESD and AESIMC, tracked by the
 [AES-GCM quest](/quest/m1/foundations/simd-to-asm/aarch64-aes-gcm.md).
 
+Slice 9 tightens the AArch64 inventory's emitted-image checks. Registered
+functions now reject relocation targets missing from their declared statics,
+and relocation-free `provenBlocks` report any unexpected relocation by path.
+The compiled foundation classifier remains unchanged.
+
 **Remains**
 
 - Lift VPAES's calling functions (key setup, schedule core, CTR, CBC and the one-block wrappers) beyond the two-call block path, supplying a run per input stream. Key setup, schedule core and CTR/CBC now have checked model x30-preservation theorems, including the zero-count `EmptyPre` path, but still need their per-stream Sail runs and layout certificates. Call-free functions and supported blocks lift generally in [PR 2194](https://github.com/kixel-ai/rind/pull/2194), with each caller still responsible for supplying its checked model x30 preservation theorem.

@@ -198,6 +198,14 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard (importedForms "sym\tadd x1, x1, {T}\t21000091").isOk
 #guard !(importedForms "sym\tadd x1, x1, {T}\t41000091").isOk
 
+/-- Check that a relocation names a declared static or registered function. -/
+private def validReloc (p : Rind.AArch64.Proven) (r : Rind.AArch64.Reloc) : Bool :=
+  match r.type with
+  | "R_AARCH64_CALL26" => Rind.AArch64.proven.any fun q => q.path == r.sym
+  | "R_AARCH64_ADR_PREL_PG_HI21" | "R_AARCH64_ADD_ABS_LO12_NC" =>
+    p.statics.any fun (sym, _, _) => sym == r.sym
+  | _ => false
+
 /-- Print the exact set of constructor families and their coverage, by source. -/
 def printForms (path : System.FilePath) : IO Unit := do
   let mut rows : Std.TreeSet String := {}
@@ -213,14 +221,18 @@ def printForms (path : System.FilePath) : IO Unit := do
   unless mont.getLast? == some retWord do throw (IO.userError "bn_mul_mont: missing return")
   layouts := layouts.push (Rind.AArch64.BnMulMont.path, mont)
   for p in Rind.AArch64.proven do
-    let some (words, _) := Rind.AArch64.function p.prog
+    let some (words, relocs) := Rind.AArch64.function p.prog
       | throw (IO.userError s!"{p.path}: cannot emit AArch64 function")
+    unless relocs.all (validReloc p) do
+      throw (IO.userError s!"{p.path}: relocation target is not a declared static or proven function")
     unless words.getLast? == some retWord do throw (IO.userError s!"{p.path}: missing return")
     rows := rows.insert "rind layout.ret sail"
     layouts := layouts.push (p.path, words)
   for (name, prog) in Rind.AArch64.provenBlocks do
-    let some (words, _) := Rind.AArch64.layout prog 0
+    let some (words, relocs) := Rind.AArch64.layout prog 0
       | throw (IO.userError s!"{name}: cannot lay out AArch64 block")
+    unless relocs.isEmpty do
+      throw (IO.userError s!"{name}: relocation in relocation-free AArch64 block")
     layouts := layouts.push (name, words)
   for (name, words) in layouts do
     for w in words do
