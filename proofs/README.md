@@ -209,7 +209,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Argon2`: `Block`, `FunsExternal`, `Wipe`
 - `Argon2Avx512`: `DriverModel`
 - `Argon2Neon`: `DriverModel`, `FunsExternal`
-- `Argon2Ssse3`: `DriverModel`
 - `Armv7`: `FunsExternal`
 - `Armv7/Rsa`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
@@ -3864,13 +3863,13 @@ prove how the half and quarter swaps gather and scatter each group of
 four rows or columns. `Block.lean` connects the extracted rounds and
 quote-checked load and store loops to G for Set and Xor.
 
-`Rind/Argon2Ssse3/` extracts the round including all eight indexed reads
-and writes. `Mixing.lean` proves the two-lane BlaMka, rotations and
-byte alignment. `Round.lean` proves the round permutes a line at any
-eight in-bounds register indices. `Block.lean` proves the row and column
-index maps cover all 64 registers exactly once per phase, and that the
-quote-checked driver implements G for both output modes. All three x86_64
-proofs share `Argon2/Permutation.lean`'s scalar schedule.
+`Rind/Argon2Ssse3/` proves that the eight XMM registers implement one
+scalar line, including the two-lane BlaMka and the diagonal shuffles.
+`X86_64/Argon2Ssse3Correct.lean` proves the two eight-iteration loops
+compute G for Set and Xor. The byte check and `Argon2Ssse3Asm.lean`'s
+trace proof use the same program. SSSE3 shares the AVX2 shuffle masks,
+public inputs and SysV calling convention. All three x86_64 proofs
+share `Argon2/Permutation.lean`'s scalar schedule.
 
 `Rind/Argon2Neon/` extracts the two halves of each NEON and SHA3 vector
 round, both diagonal shuffles and the scalar loop. `Mixing.lean` proves
@@ -6090,8 +6089,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   checks the dependencies through dispatch.
 - `Rind/Argon2Avx512/`: the 512-bit operations, proofs of the extracted
   rounds and quote-checked `DriverModel.lean`, and their axiom checks.
-- `Rind/Argon2Ssse3/`: the 128-bit operations and proofs of the extracted
-  round and quote-checked `DriverModel.lean`, with their axiom checks.
+- `Rind/Argon2Ssse3/`: the register round and block layout, with axiom
+  checks for the complete `Rind/X86_64/Argon2Ssse3*.lean` program.
 - `Rind/Argon2Neon/`: the NEON and SHA3 rounds, scalar loop and block
   proofs over the extracted operations and the quoted driver, inline
   assembly and table loads, with their axiom checks.

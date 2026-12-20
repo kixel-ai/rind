@@ -58,7 +58,7 @@ Rind.Argon2 Rotations Spec Streaming Traversal TraversalSpec Types TypesExternal
 Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rounds Types TypesExternal
 Rind.Argon2Avx512 Block Funs Mixing Rounds Shuffles
 Rind.Argon2Neon Access Block Funs FunsExternal Mixing Round Scalar Types TypesExternal
-Rind.Argon2Ssse3 Block Funs Mixing Round
+Rind.Argon2Ssse3 Block Mixing Round
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
 Rind.Armv7 AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
 Rind.Armv7 ChaCha20Poly1305 ChaCha20Poly1305Api ChaChaQuic CtEqual Curve25519 DerDecode DerLink

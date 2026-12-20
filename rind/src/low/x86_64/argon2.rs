@@ -11,16 +11,17 @@
 //! code and the ABI boundary is small enough to audit directly.
 
 use super::super::generic::argon2::{Argon2Block, Argon2Out, argon2_compress as portable};
+use super::argon2_ssse3::compress_ssse3_asm;
 use super::cpu::{HaveAvx2, HaveAvx512ForArgon2, HaveSsse3};
 
 #[repr(C, align(32))]
-struct ShuffleMask([u8; 32]);
+pub(super) struct ShuffleMask([u8; 32]);
 
-static ROT24: ShuffleMask = ShuffleMask([
+pub(super) static ROT24: ShuffleMask = ShuffleMask([
     3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14, 15, 8, 9, 10, 3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14,
     15, 8, 9, 10,
 ]);
-static ROT16: ShuffleMask = ShuffleMask([
+pub(super) static ROT16: ShuffleMask = ShuffleMask([
     2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13, 14, 15, 8, 9, 2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13,
     14, 15, 8, 9,
 ]);
@@ -252,8 +253,16 @@ impl Argon2Kernel {
                     compress_avx2_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst)
                 };
             }
-            // SAFETY: the dispatch token proves SSSE3.
-            Self::Ssse3(_) => unsafe { super::argon2_ssse3::compress(x, y, out) },
+            Self::Ssse3(_) => {
+                let (dst, xor_dst) = match out {
+                    Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
+                    Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
+                };
+                // SAFETY: the dispatch token proves SSSE3 and all pointers name full blocks.
+                unsafe {
+                    compress_ssse3_asm(dst, x.0.as_ptr().cast(), y.0.as_ptr().cast(), xor_dst)
+                };
+            }
             Self::Portable => portable(x, y, out),
         }
     }

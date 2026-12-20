@@ -60,11 +60,12 @@ The sealer also inherits ChaCha20’s unaudited verified-garbage assumptions.
 name = "[Argon2's reference]"
 license = "CC0-1.0 OR Apache-2.0, taken under CC0-1.0"
 use = '''
-ported: its AVX-512F, AVX2, and SSSE3 BlaMka rounds, `blamka-round-opt.h`, to Rust intrinsics,
-for Argon2id on x86_64 CPUs with each
+ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3 and AVX2 assembly
+and AVX-512F Rust intrinsics for Argon2id on x86_64
 '''
 verification = '''
-nothing
+rind proves SSSE3 and AVX2 compression and their constant-time traces in Lean
+over its unaudited x86_64 instruction model. The AVX-512F proof uses a hand-modeled driver
 '''
 
 [[upstream]]
