@@ -123,7 +123,7 @@ mod ed25519_keygen {
     fn openssl_keygen() -> ossl_evp::Keygen {
         let mut keygen = ossl_evp::Keygen::new(c"ED25519");
         let key = keygen.generate();
-        let pkcs8 = key.private_key_to_pkcs8().unwrap();
+        let pkcs8 = ossl_evp::pkcs8::<48>(&key);
         let rind_key = rind::ed25519::KeyPair::from_pkcs8(&pkcs8).unwrap();
         assert_eq!(
             ossl_evp::raw_public_key::<32, _>(&key),
@@ -136,7 +136,7 @@ mod ed25519_keygen {
     #[bench(setup = openssl_keygen)]
     fn openssl(keygen: &mut ossl_evp::Keygen) {
         let key = keygen.generate();
-        black_box(key.private_key_to_pkcs8().unwrap());
+        black_box(ossl_evp::pkcs8::<48>(&key));
     }
 }
 

@@ -68,6 +68,8 @@ Each row compares time to Rind on matching inputs. Lower is better.
 ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 
 aws-lc-rs has no public HPKE API.
+
+Primitive benchmarks call the public C APIs of OpenSSL (`openssl-sys`) and BoringSSL (`boring-sys`) directly. They use the public Rust APIs of aws-lc-rs, ring, RustCrypto, graviola and libcrux. OpenSSL’s rustls handshakes and records use the `rustls-openssl` Rust provider.
 <!-- end comparison -->
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]

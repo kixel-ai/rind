@@ -24,22 +24,6 @@ impl ring::hkdf::KeyType for Len {
     }
 }
 
-/// OpenSSL's HKDF over `digest` using a fetched `EVP_KDF` and reused
-/// `EVP_KDF_CTX`, verified against `expected` on two consecutive calls.
-#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-fn openssl_hkdf(
-    digest: &std::ffi::CStr,
-    expand_only: bool,
-    key: &[u8],
-    expected: &[u8; 32],
-) -> ossl_evp::Hkdf {
-    let salt = (!expand_only).then_some(b"salt".as_slice());
-    let mut kdf = ossl_evp::Hkdf::new(digest, expand_only, salt, key, INFO[0]);
-    assert_eq!(kdf.derive::<32>(), *expected);
-    assert_eq!(kdf.derive::<32>(), *expected);
-    kdf
-}
-
 /// One hash's rows. `$hkdf` names the ring and aws-lc-rs algorithm, `$hmac`
 /// aws-lc-rs's HMAC over the same hash, and `$md` OpenSSL's digest;
 /// libcrux's rows, where it has the hash, take its algorithm and PRK length.
@@ -143,13 +127,17 @@ macro_rules! rows {
                     .extract(&SECRET)
                     .fill(&INFO, &mut expected)
                     .unwrap();
-                openssl_hkdf($digest, false, &SECRET, &expected)
+                let mut kdf = ossl_evp::Hkdf::new($digest, None);
+                for _ in 0..2 {
+                    assert_eq!(kdf.derive_extract_expand(b"salt", &SECRET, INFO[0]), expected);
+                }
+                kdf
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
             #[bench(setup = openssl_setup)]
             fn openssl(kdf: &mut ossl_evp::Hkdf) -> [u8; 32] {
-                kdf.derive()
+                kdf.derive_extract_expand(b"salt", &SECRET, INFO[0])
             }
         }
 
@@ -251,13 +239,17 @@ macro_rules! rows {
                     .extract(&SECRET)
                     .fill(&INFO, &mut expected)
                     .unwrap();
-                openssl_hkdf($digest, true, prk.as_ref(), &expected)
+                let mut kdf = ossl_evp::Hkdf::new($digest, Some(prk.as_ref()));
+                for _ in 0..2 {
+                    assert_eq!(kdf.derive_expand(INFO[0]), expected);
+                }
+                kdf
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
             #[bench(setup = openssl_setup)]
             fn openssl(kdf: &mut ossl_evp::Hkdf) -> [u8; 32] {
-                kdf.derive()
+                kdf.derive_expand(INFO[0])
             }
         }
 

@@ -39,11 +39,7 @@ const SCALAR: [u8; 32] = [1; 32];
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_curve() -> ossl_ec::Curve {
-    ossl_ec::Curve::new(
-        openssl::nid::Nid::X9_62_PRIME256V1,
-        c"prime256v1",
-        c"SHA256",
-    )
+    ossl_ec::Curve::new(c"prime256v1", c"SHA256")
 }
 
 fn ring_rng() -> ring::rand::SystemRandom {
@@ -953,9 +949,9 @@ mod p256_ecdsa_load_pkcs8 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_curve)]
-    fn openssl(curve: &mut ossl_ec::Curve) {
-        black_box(curve.load_pkcs8(black_box(PKCS8)));
+    #[bench(setup = ossl_evp::Decoder::ec_pkcs8)]
+    fn openssl(decoder: &mut ossl_evp::Decoder<openssl::pkey::Private>) {
+        black_box(decoder.checked_ec(black_box(PKCS8)));
     }
 }
 
@@ -987,9 +983,9 @@ mod p256_ecdsa_load_sec1 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_curve)]
-    fn openssl(curve: &mut ossl_ec::Curve) {
-        black_box(curve.load_sec1(black_box(SEC1)));
+    #[bench(setup = ossl_evp::Decoder::ec_sec1)]
+    fn openssl(decoder: &mut ossl_evp::Decoder<openssl::pkey::Private>) {
+        black_box(decoder.checked_ec(black_box(SEC1)));
     }
 }
 
