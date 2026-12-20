@@ -59,6 +59,19 @@ impl Params {
     /// Fails with [`Error::Unsupported`] below RFC 9106's minimums: one pass,
     /// one lane, and 8 KiB per lane, or with 2^24 lanes or more. The memory
     /// is used in whole multiples of 4 KiB per lane, rounding down.
+    ///
+    /// The named costs below reproduce [`Self::SECOND_RECOMMENDED`].
+    ///
+    /// ```
+    /// use rind::argon2::{Config, Params};
+    ///
+    /// let params = Params::new(Config {
+    ///     memory_kib: 64 * 1024,
+    ///     passes: 3,
+    ///     lanes: 4,
+    /// }).unwrap();
+    /// assert_eq!(params, Params::SECOND_RECOMMENDED);
+    /// ```
     pub const fn new(config: Config) -> Result<Self, Error> {
         let Config {
             memory_kib,

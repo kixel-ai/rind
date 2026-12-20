@@ -418,6 +418,12 @@ fn argon2() {
             black_box(secret.verify(params, b"saltsalt", &out).is_ok())
         },
     );
+
+    // Reject a short stored hash before allocating the key or the matrix.
+    let secret = rind::argon2::Secret::new(b"password");
+    let (result, blocks) = freed(|| secret.verify(params, b"saltsalt", &[0; 15]));
+    assert_eq!(result, Err(rind::Error::WrongLength));
+    assert!(blocks.is_empty());
 }
 
 /// PBKDF2's verification derives its key on the heap where it runs
