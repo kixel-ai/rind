@@ -4,17 +4,58 @@
 //! instructions, several lanes interleaved so that one lane's instructions
 //! fill the latency of another's.
 //!
-//! Each lane runs the instruction sequence Arm gives for one SHA-256 block
-//! (the Arm C Language Extensions' `vsha256hq_u32` example, as in aws-lc's
-//! `sha256_block_data_order_hw`). `sha256x4.block_spec` in
-//! `proofs/Rind/Aarch64/Sha256x4.lean` proves each lane's block compression.
-//! Differential tests and FIPS 205 vectors cover padding and lane grouping.
-
-use core::arch::aarch64::*;
+//! The four lanes run the Arm SHA-256 instruction sequence in a fixed assembly
+//! kernel. Its emitted bytes are checked in the proof pipeline, while
+//! differential tests cover padding and lane grouping.
 
 use super::cpu::HaveCryptoExt;
-use crate::low::generic::sha256_k::K;
 use crate::low::{pad, split_tail};
+
+#[unsafe(naked)]
+unsafe extern "C" fn sha256_compress_x4(
+    states: *mut [[u32; 8]; 4],
+    block0: *const u8,
+    block1: *const u8,
+    block2: *const u8,
+    block3: *const u8,
+    count: usize,
+) {
+    core::arch::naked_asm!(
+        "stp d8, d9, [sp, #-64]!",
+        "stp d10, d11, [sp, #16]",
+        "stp d12, d13, [sp, #32]",
+        "stp d14, d15, [sp, #48]",
+        concat!("adrp x16, ", PageRef!("K256")),
+        concat!("add x16, x16, ", PageOffRef!("K256")),
+        include_str!("sha256x4.s"),
+        K256 = sym super::sha256::K256,
+    );
+}
+
+/// # Safety
+///
+/// The four slices must contain the same positive number of whole blocks.
+unsafe fn compress_x4(
+    _: HaveCryptoExt,
+    states: &mut [[u32; 8]; 4],
+    b0: &[u8],
+    b1: &[u8],
+    b2: &[u8],
+    b3: &[u8],
+) {
+    // SAFETY: The token proves SHA-256 support. Each slice has b0.len() / 64
+    // readable blocks, and states is exclusively borrowed.
+    unsafe {
+        asm_call!(unsafe extern "C" sha256_compress_x4(
+            states,
+            b0.as_ptr(),
+            b1.as_ptr(),
+            b2.as_ptr(),
+            b3.as_ptr(),
+            b0.len() / 64,
+        ))
+    }
+}
 
 /// Eight SHA-256 hashes, each continuing chaining value `state` over one of
 /// `messages`, which are of equal length, padded and closed by `length`.
@@ -88,7 +129,7 @@ fn finish_group(
     state: &[u32; 8],
     lanes: [&[u8]; WIDTH],
     length: [u8; 8],
-    _token: HaveCryptoExt,
+    token: HaveCryptoExt,
 ) -> [[u8; 32]; WIDTH] {
     let (whole, _) = split_tail::<64, 8>(lanes[0]);
     let whole = whole.len();
@@ -97,109 +138,25 @@ fn finish_group(
     for ((padded, last), lane) in padded.iter_mut().zip(&mut last).zip(lanes) {
         *padded = pad(&lane[whole..], length, last);
     }
-    // SAFETY: `_token` proves the CPU has the SHA-256 instructions, and rind
-    // requires NEON.
-    unsafe { finish_neon(state, lanes.map(|lane| &lane[..whole]), padded) }
+    finish_x4(state, lanes.map(|lane| &lane[..whole]), padded, token)
 }
 
-/// The digests of `state` over each lane of `whole`, then of `padded`, each
-/// lane's a whole number of blocks, as many as the other lanes'.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "every lane is len long, a multiple of 64 (asserted), so start + 64 <= len; j < WIDTH = abcd.len()"
-)]
-#[target_feature(enable = "neon,sha2")]
-fn finish_neon(
+fn finish_x4(
     state: &[u32; 8],
     whole: [&[u8]; WIDTH],
     padded: [&[u8]; WIDTH],
+    token: HaveCryptoExt,
 ) -> [[u8; 32]; WIDTH] {
-    // SAFETY: `state` is 8 readable words.
-    let (abcd, efgh) = unsafe {
-        (
-            vld1q_u32(state[..4].as_ptr()),
-            vld1q_u32(state[4..].as_ptr()),
-        )
-    };
-    let (mut abcd, mut efgh) = ([abcd; WIDTH], [efgh; WIDTH]);
-    for blocks in [whole, padded] {
-        let len = blocks[0].len();
-        assert!(len.is_multiple_of(64) && blocks.iter().all(|b| b.len() == len));
-        for start in (0..len).step_by(64) {
-            (abcd, efgh) = block(abcd, efgh, blocks.map(|b| &b[start..start + 64]));
+    let mut states = [*state; WIDTH];
+    for [b0, b1, b2, b3] in [whole, padded] {
+        let len = b0.len();
+        assert!(len.is_multiple_of(64) && [b1, b2, b3].iter().all(|b| b.len() == len));
+        if len != 0 {
+            // SAFETY: All four lengths are equal, nonzero multiples of 64.
+            unsafe { compress_x4(token, &mut states, b0, b1, b2, b3) }
         }
     }
-
-    let mut digests = [[0u8; 32]; WIDTH];
-    for (j, digest) in digests.iter_mut().enumerate() {
-        // SAFETY: each digest is 32 writable bytes.
-        unsafe {
-            vst1q_u8(
-                digest[..16].as_mut_ptr(),
-                vrev32q_u8(vreinterpretq_u8_u32(abcd[j])),
-            );
-            vst1q_u8(
-                digest[16..].as_mut_ptr(),
-                vrev32q_u8(vreinterpretq_u8_u32(efgh[j])),
-            );
-        }
-    }
-    digests
-}
-
-/// One block of each lane, from chaining values `abcd` and `efgh`.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "j < WIDTH, the lanes' count; each block is 64 bytes (asserted), so 16 * i < 64 for i < 4; \
-              i < 16, so 4 * i + 4 <= 64 = K.len(); a value % 4 indexes the 4 message vectors"
-)]
-#[inline]
-#[target_feature(enable = "neon,sha2")]
-fn block(
-    mut abcd: [uint32x4_t; WIDTH],
-    mut efgh: [uint32x4_t; WIDTH],
-    blocks: [&[u8]; WIDTH],
-) -> ([uint32x4_t; WIDTH], [uint32x4_t; WIDTH]) {
-    let mut msg = [[vdupq_n_u32(0); 4]; WIDTH];
-    for j in 0..WIDTH {
-        assert!(blocks[j].len() == 64);
-        for (i, msg) in msg[j].iter_mut().enumerate() {
-            // SAFETY: each block is 64 readable bytes.
-            let bytes = unsafe { vld1q_u8(blocks[j][16 * i..].as_ptr()) };
-            *msg = vreinterpretq_u32_u8(vrev32q_u8(bytes));
-        }
-    }
-    let (abcd0, efgh0) = (abcd, efgh);
-
-    // Each step runs four rounds in every lane before the next step, so the
-    // lanes' dependency chains overlap.
-    for i in 0..16 {
-        // SAFETY: `K` holds 64 words, so `4 * i + 4 <= 64`.
-        let k = unsafe { vld1q_u32(K[4 * i..].as_ptr()) };
-        for j in 0..WIDTH {
-            let m = &mut msg[j];
-            let wk = vaddq_u32(m[i % 4], k);
-            if i < 12 {
-                // The message words four steps on.
-                m[i % 4] = vsha256su1q_u32(
-                    vsha256su0q_u32(m[i % 4], m[(i + 1) % 4]),
-                    m[(i + 2) % 4],
-                    m[(i + 3) % 4],
-                );
-            }
-            let prev = abcd[j];
-            abcd[j] = vsha256hq_u32(abcd[j], efgh[j], wk);
-            efgh[j] = vsha256h2q_u32(efgh[j], prev, wk);
-        }
-    }
-
-    for j in 0..WIDTH {
-        abcd[j] = vaddq_u32(abcd[j], abcd0[j]);
-        efgh[j] = vaddq_u32(efgh[j], efgh0[j]);
-    }
-    (abcd, efgh)
+    states.map(|state| crate::low::sha256_digest(&state))
 }
 
 #[cfg(test)]

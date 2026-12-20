@@ -377,8 +377,9 @@ jobs:
                 export OPENSSL_ia32cap='~0x0:~0x5842d0230000'
                 vg_deny avx512f avx512ifma avx512vl avx512bw avx512fp16
                 ;;
-              # IFMA in CPUID leaf 7's EBX, which both libraries' dual RSAZ
-              # and rind's ChaCha20-Poly1305 over VG's IFMA path need.
+              # IFMA in CPUID leaf 7's EBX, which aws-lc's dual RSAZ and rind's
+              # ChaCha20-Poly1305 over VG's IFMA path need. Rind's narrow-key
+              # dual RSAZ path is retired on this branch.
               x86_64-*/no-ifma)
                 export RIND_CPU_DISABLE_avx512ifma=1
                 export OPENSSL_ia32cap='~0x0:~0x200000'

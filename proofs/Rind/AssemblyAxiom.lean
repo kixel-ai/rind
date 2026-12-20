@@ -62,8 +62,12 @@ private meta partial def elems (l : Expr) : MetaM (List Expr) := do
 private meta partial def conjuncts (p : Expr) : MetaM (List Expr) := do
   let p := p.consumeMData
   let .const name _ := p.getAppFn | throwError "expected a pre/postcondition structure, got {p}"
-  let some _ := getStructureInfo? (← getEnv) name
-    | throwError "expected a pre/postcondition structure, got {p}"
+  -- A definition that names a structure, such as a postcondition shared by
+  -- two routines, stands for that structure's conditions.
+  if (getStructureInfo? (← getEnv) name).isNone then
+    if let some unfolded ← unfoldDefinition? p then
+      return ← conjuncts unfolded
+    throwError "expected a pre/postcondition structure, got {p}"
   let .inductInfo info ← getConstInfo name | throwError "expected an inductive structure, got {p}"
   let [ctor] := info.ctors | throwError "expected one constructor for {p}"
   let ctorType ← instantiateForall (← getConstInfo ctor).type p.getAppArgs
@@ -182,11 +186,12 @@ elab "assembly_call% " path:str call:ident output:binderIdent layout:term:max : 
         | throwError "expected an assembly binding"
       let mut inputs ← elems entry
       let mut outputs := []
-      if α.isAppOf ``Aeneas.Std.Slice then
+      let returned ← if α.isAppOfArity ``Prod 2 then mkAppM ``Prod.snd #[r] else pure r
+      if (← inferType returned).isAppOf ``Aeneas.Std.Slice then
         let `(binderIdent| $id:ident) := output | throwError "missing output slice"
         let some arg ← args.findM? (fun a => do return (← a.fvarId!.getDecl).userName == id.getId)
           | throwError "unknown output slice"
-        outputs := [← mkEq (← mkAppM ``Aeneas.Std.Slice.length #[r]) (← mkAppM ``Aeneas.Std.Slice.length #[arg])]
+        outputs := [← mkEq (← mkAppM ``Aeneas.Std.Slice.length #[returned]) (← mkAppM ``Aeneas.Std.Slice.length #[arg])]
       for read in ← elems reads do
         let #[ty, machine, expected, wrapper] ← app (← withTransparency .default <| whnf read) ``Read.mk 4
           | throwError "expected a read binding"
@@ -256,19 +261,24 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
         let post ← conjuncts post
         forallTelescope (← getConstInfo call).type fun args result => do
           let resultType := (← app result ``Aeneas.Std.Result 1)[0]!
-          let output ← match outputName with
+          let (output, paired) ← match outputName with
             | some name => do
               let some arg ← args.findM? (fun arg => do return (← arg.fvarId!.getDecl).userName == name)
                 | throwError "missing mutable output {name} for {source}"
-              unless ← same (← inferType arg) resultType do
-                throwError "mutable output {name} has a different type than the result for {source}"
-              pure (some arg)
+              let outputType ← inferType arg
+              -- A wrapper that also returns a value of its own returns it first,
+              -- paired with the mutable output.
+              let paired ← if ← same outputType resultType then pure false
+                else if resultType.isAppOfArity ``Prod 2 && (← same outputType resultType.appArg!) then pure true
+                else throwError "mutable output {name} has a different type than the result for {source}"
+              pure (some arg, paired)
             | none => do
               unless (← same resultType (mkConst ``Aeneas.Std.U8)) ||
                   (← same resultType (mkConst ``Aeneas.Std.Usize)) do
                 throwError "expected a scalar return for {source}"
-              pure none
+              pure (none, false)
           withLocalDeclD `r resultType fun r => do
+            let returned ← if paired then mkAppM ``Prod.snd #[r] else pure r
             let mapping ← withTransparency .default <| whnf
               (mkAppN binding (args ++ #[s, s', r]))
             let #[entry, frame, reads, premises, pub, _] ← app mapping ``Binding.mk 6
@@ -293,10 +303,13 @@ private meta def proposition (source call : Name) (outputName : Option Name) (pa
             let post ← translate #[s, s'] reads (← elems frame) post
             let premises ← elems premises
             -- Arrays carry their length in the result type.
-            let slice := output.filter (fun _ => resultType.isAppOf ``Aeneas.Std.Slice)
+            let slice ← match output with
+              | some output => do
+                pure (if (← inferType output).isAppOf ``Aeneas.Std.Slice then some output else none)
+              | none => pure none
             let post : List Expr ← if let some output := slice then do
               let length ← mkAppM ``Aeneas.Std.Slice.length #[output]
-              let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[r]
+              let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[returned]
               pure ((← mkEq resultLength length) :: post)
             else
               pure post

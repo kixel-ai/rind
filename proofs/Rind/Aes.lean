@@ -592,9 +592,9 @@ theorem reverse_slice (l : List Quad32) {n : Nat} (hl : l.length = n + 1) :
   congr 1
   omega
 
-/-- Both targets' `invert_round_keys`' output from the round keys `w`:
-`KeyExpansionEIC`'s round keys reversed, round key `r` being its round key
-`n - r`. -/
+/-- Round key `r` written by x86_64's `invert_round_keys` and AArch64's
+`invert` program. Both store `KeyExpansionEIC` in reverse order, so this is
+its round key `n - r`. -/
 def invKey (w : List (BitVec 128)) (n r : Nat) : BitVec 128 :=
   if r = 0 then w[n]! else if r = n then w[0]! else invMixColumns w[n - r]!
 

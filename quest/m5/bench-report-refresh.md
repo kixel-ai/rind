@@ -16,7 +16,3 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 - Recheck `README.md`'s opening performance claims against the new results.
 - Check that ML-KEM-512, -768 and -1024 key generation, encapsulation and decapsulation and ML-DSA-44, -65 and -87 key generation, signing and verification still render strict ✓ on AVX2 and up and on aarch64.
 - Recur before every minor release while rind ships minor versions. Update this quest for the next minor release and keep the milestone link current.
-
-## Related
-
-- [Complete OpenSSL 3 direct C EVP benches, fix HKDF pre-binding, and disclose C baselines](/quest/m5/bench-fairness/openssl-c-evp-parity.md) - non-blocking OpenSSL C EVP parity and disclosures

@@ -104,8 +104,6 @@ private def dispatchModels : List (Name × Name) := [
   (`rind.x86_64.low.x86_64.sha1_mux.sha1_compress_blocks, `rind.x86_64.witness.sha1Model),
   (`rind.x86_64.low.x86_64.sha1.sha1_compress_padded_shaext, `rind.x86_64.witness.sha1PaddedModel),
   (`rind.aarch64.low.aarch64.sha1.sha1_compress_blocks, `rind.aarch64.witness.sha1Model),
-  (`rind.portable.low.generic.sha1.sha1_compress_blocks, `rind.portable.witness.sha1Model),
-  (`rind.mcu.low.generic.sha1.sha1_compress_blocks, `rind.mcu.witness.sha1Model),
   (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress,
     `rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_compress),
   (`rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair,

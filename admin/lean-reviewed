@@ -8,12 +8,13 @@ Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStrea
 Rind HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
 Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P384Multiples P521Comb P521Group
-Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas S2nChaCha20Poly1305
+Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
 Rind S2nGcm S2nGcmAe S2nMlDsa S2nMlKem S2nSha256 S2nSha512 Sha2 Sha2Lemmas Sha2Rounds Sha3 SlhDsa
 Rind SlhDsaChainOrder SlhDsaTree SlhDsaWots Slice SliceInhabited Spec Vale ValeBytes XWing
+Rind.Exec Fips512 Keccak S2nSha256 S2nSha512
 Rind.Aarch64 AeadDispatch AeadVec AesCipher AesGcm AesGcm192 AesGcmAead AesGcmApi AesGcmComposed AesGcmLong
 Rind.Aarch64 AesGcmShort AesKey AesModesApi AesModesLow AesQuic AesQuicDispatch Argon2 AwsLc Blockwise
-Rind.Aarch64 ChaCha20 ChaCha20Neon ChaCha20Poly1305Api ChaCha20Poly1305Core ChaChaQuic ChaChaSealer
+Rind.Aarch64 ChaCha20 ChaCha20Poly1305Api ChaCha20Poly1305Core ChaCha20Scalar ChaChaQuic ChaChaSealer
 Rind.Aarch64 CipherBytes CipherConstants CtEqual CtEqualBindings CtrBlocks Curve448Fiat Curve448Field
 Rind.Aarch64 Curve448Points Curve448Scalar Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi
 Rind.Aarch64 DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Ed25519Msm Ed25519Verify Funs
@@ -31,7 +32,7 @@ Rind.Aarch64 P384Keygen P384Select P384Signature P384Table P521 P521Agreement P5
 Rind.Aarch64 P521Keygen P521Msm P521Select P521Signature P521Table PointSelect Poly1305Choice Poly1305Finish
 Rind.Aarch64 Poly1305Fold Poly1305Init Poly1305Kernel Poly1305Powers Poly1305Setup Poly1305Unbounded
 Rind.Aarch64 Poly1305Update QuicDispatch Rejection Rng S2nAesGcm S2nBignum S2nCurve25519 S2nNist S2nSha3 Sha
-Rind.Aarch64 Sha256Hw Sha256x4 Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
+Rind.Aarch64 Sha256Hw Sha3 Sha512 Sha512Context ShaBlocks SignatureBuffer SlhDsaAddress SlhDsaApi
 Rind.Aarch64 SlhDsaChains SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes
 Rind.Aarch64 SlhDsaMessage SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Types TypesExternal
 Rind.Aarch64 VgHmac X25519 X25519Agreement X25519Bytes X448 XWing XWingApi
@@ -49,15 +50,15 @@ Rind.Aarch64.MlKem AssemblyExternal Funs FunsExternal Types TypesExternal
 Rind.Aarch64.Nist Funs FunsExternal Types
 Rind.Aarch64.P448 Funs FunsExternal Types
 Rind.Aarch64.Setup Funs FunsExternal Types TypesExternal
-Rind.Aarch64.SlhDsa AssemblyExternal Funs FunsExternal Types
+Rind.Aarch64.SlhDsa Funs FunsExternal Kernels Types
 Rind.Aarch64.Symmetric Funs Types TypesExternal
 Rind.Argon2 Addresses Api Backend BlakeSpec Block BlockSpec Caller Compare Compression CtEqual Derive Final
 Rind.Argon2 Funs FunsExternal Hash HashSpec Indexing Lines Memory Mixing MixingSpec Pairs Permutation
 Rind.Argon2 Rotations Spec Streaming Traversal TraversalSpec Types TypesExternal Wipe
-Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rotations Rounds Types TypesExternal
+Rind.Argon2Avx2 Block Funs FunsExternal Mixing Permutation Rounds Types TypesExternal
 Rind.Argon2Avx512 Block Funs Mixing Rounds Shuffles
 Rind.Argon2Neon Access Block Funs FunsExternal Mixing Round Scalar Types TypesExternal
-Rind.Argon2Ssse3 Block Funs Mixing Round
+Rind.Argon2Ssse3 Block Mixing Round
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
 Rind.Armv7 AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
 Rind.Armv7 ChaCha20Poly1305 ChaCha20Poly1305Api ChaChaQuic CtEqual Curve25519 DerDecode DerLink
@@ -84,27 +85,27 @@ Rind.Armv7.Nist.P521 Reduction Rows Scalar ScalarInvert Sub Windows Zero
 Rind.Armv7.Rsa Borrow Funs FunsExternal Types
 Rind.Der EcdsaSig Funs FunsExternal Keys Oid Types
 Rind.Mcu Blockwise ChaCha20 ChaCha20Generic ChaChaQuic Compare CtEqual DigestAlgorithm DigestApi
-Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha256Iram
+Rind.Mcu DigestDispatch Entry Funs FunsExternal Hmac HmacApi HmacDispatch Md5 QuicDispatch RsaPublic Sha Sha1Compress Sha256Iram
 Rind.Mcu Sha512 Sha512Context Sha512Entry Sha512Rolled ShaBlocks Types TypesExternal VgHmac
 Rind.Portable BignumEq Blockwise ChaCha20 ChaChaQuic Compare CtEqual DerLink DigestAlgorithm DigestApi
 Rind.Portable DigestDispatch Dispatch Entry Funs FunsExternal Hkdf HkdfExpand Hmac HmacApi HmacDispatch Keccak
 Rind.Portable KeccakDispatch Md5 MlKemApi MlKemCbd MlKemCoding MlKemDecapKey MlKemEncrypt MlKemGeneric
 Rind.Portable MlKemKem MlKemKeygen MlKemLayout MlKemPke MlKemPoly MlKemPortable MlKemPortableBytes
 Rind.Portable MlKemPortableMul MlKemPortableNtt MlKemRoutines MlKemSample MlKemTail QuicDispatch RsaPublic Sha
-Rind.Portable Sha256Compress Sha3 Sha512 Sha512Compress Sha512Context Sha512Entry ShaBlocks SlhDsaAddress
+Rind.Portable Sha1Compress Sha256Compress Sha3 Sha512 Sha512Compress Sha512Context Sha512Entry ShaBlocks SlhDsaAddress
 Rind.Portable SlhDsaApi SlhDsaChains SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt
 Rind.Portable SlhDsaLanes SlhDsaMessage SlhDsaSign SlhDsaTreehash SlhDsaVerify SlhDsaXmss Types
 Rind.Portable TypesExternal VgHmac X25519 X25519Agreement X25519Bytes XWing XWingApi
 Rind.Portable.Kdf Funs Types
 Rind.Portable.MlKem Funs FunsExternal Types
-Rind.Portable.SlhDsa AssemblyExternal Funs FunsExternal Types
+Rind.Portable.SlhDsa AssemblyExternal Funs FunsExternal Kernels Types
 Rind.Sha256x8Ops Funs
 Rind.SymCrypt Defs MlKem MlKemNtt MlKemPolynomials NatBit Round Sha3 Xof
 Rind.X86_64 AeadDispatch AeadVec AesCipher AesGcm AesGcmAead AesGcmApi AesGcmAvx512 AesGcmBy8 AesGcmClmul
 Rind.X86_64 AesGcmComposed AesGcmGlue AesGcmVaes AesKey AesModesCpu AesModesLow AesModesSpec AesNohw
 Rind.X86_64 AesNohwBatch AesNohwBlock AesNohwCipher AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound
 Rind.X86_64 AesNohwSchedule AesQuic AesQuicDispatch AffineField AffineSpec Argon2 AvxIfmaCurve25519 AwsLc
-Rind.X86_64 Blockwise ChaCha20 ChaCha20Avx2 ChaCha20Cipher ChaCha20Generic ChaCha20Poly1305Api
+Rind.X86_64 Blockwise ChaCha20 ChaCha20Cipher ChaCha20Generic ChaCha20Poly1305Api
 Rind.X86_64 ChaCha20Poly1305Core ChaCha20Poly1305Rounds4 ChaCha20Poly1305Separate ChaChaQuic ChaChaSealer
 Rind.X86_64 CipherBytes CipherConstants CtEqual Curve448Fiat Curve448Field Curve448Points Curve448Scalar
 Rind.X86_64 Curve448Tables DerDecode DerLink DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch
@@ -128,7 +129,7 @@ Rind.X86_64 P521Agreement P521Dispatch P521Ecdsa P521Keygen P521Msm P521Select P
 Rind.X86_64 PartialBlock PointSelect Poly1305Choice Poly1305Finish Poly1305Fold Poly1305Init Poly1305Kernel
 Rind.X86_64 Poly1305Powers Poly1305Scalar Poly1305Setup Poly1305Unbounded Poly1305Update QuicDispatch
 Rind.X86_64 Rejection Rng RsaBytes RsaDispatch RsaExp RsaGather RsaIfma RsaKey RsaLoad RsaMont RsaPadding RsaPrivKey
-Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
+Rind.X86_64 RsaPrivate RsaPss RsaPublic RsaSign RsaVerify RsaWindow S2nBignum S2nCurve25519 S2nNist S2nRsa S2nSha3 Sha
 Rind.X86_64 Sha256Padding Sha256Shaext Sha256x8 Sha2Core Sha2Interleave Sha2Quad Sha3 Sha512 Sha512Context
 Rind.X86_64 ShaBlocks Shake4xAvx2 Shake8Avx512 SignatureBuffer SlhDsaAddress SlhDsaApi SlhDsaChains
 Rind.X86_64 SlhDsaDigits SlhDsaFors SlhDsaGlueSpec SlhDsaHash SlhDsaHt SlhDsaLanes SlhDsaMessage

@@ -10,6 +10,8 @@ public import Rind.X86_64.RsaPrivate
 -- portable: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.RsaOaep
+-- aarch64: public import Rind.X86_64.RsaLoad
+-- aarch64: public import Rind.X86_64.RsaSign
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -201,6 +203,9 @@ theorem rsaLoadVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : L
 theorem rsaPss (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 hc hi
 
+-- END x86_64
+-- BEGIN rsa_vg
+
 -- Five is invertible modulo both p-1 and q-1. The fixture meets rind's
 -- checked CRT relations, which do not require primality.
 private abbrev d := (3 * (p - 1) * (q - 1) + 1) / 5
@@ -224,16 +229,43 @@ private def fixture (pub : mid.rsa_pub.RsaPublicKey) (len wide bits : Usize) (p 
     q0 := 12297829382473034411#u64
     p_bits := bits
     q_bits := bits
+-- BEGIN x86_64
     ifma := ⟨0#usize, Array.repeat 192#usize 0#u64,
-      Array.repeat 32#usize 0#u64, Array.repeat 32#usize 0#u64⟩ }
+      Array.repeat 32#usize 0#u64, Array.repeat 32#usize 0#u64⟩
+-- END x86_64
+  }
 
 private def privateKey := fixture publicKey 16#usize 32#usize 1024#usize p q d
 
+-- aarch64: theorem signingComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- aarch64:     hypotheses_of% signing_key_from_components_spec :=
+-- aarch64:   ⟨h, held, ⟨nBytes, eBytes, eBytes, nBytes, nBytes, eBytes, eBytes, eBytes⟩, trivial⟩
+-- aarch64: theorem signingPublic (h : Runs) : hypotheses_of% signing_public_key_spec :=
+-- aarch64:   ⟨h, privateKey, trivial⟩
+-- aarch64: theorem signingWidth (h : Runs) : hypotheses_of% signing_modulus_len_bytes_spec :=
+-- aarch64:   ⟨h, privateKey, loaded.1, trivial⟩
+
 private theorem privateKeyInv : PrivKeyInv privateKey := by
   unfold PrivKeyInv
+-- aarch64:   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+-- BEGIN x86_64
   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl ⟨rfl, fun h => by contradiction⟩⟩ <;>
+-- END x86_64
     decide +kernel
 
+-- aarch64: theorem rsaPrivate : hypotheses_of% private_op_spec :=
+-- aarch64:   ⟨privateKey, privateKeyInv, Or.inl rfl, limbs 128#usize 0#usize 0, by decide, trivial⟩
+
+-- aarch64: theorem rsaSign (h : Runs) (hc : Sha256Checks) : hypotheses_of% sign_pkcs1_sha2_spec :=
+-- aarch64:   ⟨h, .sha256, RsaHash.spec256 (sha256Blocks hc), privateKey, privateKeyInv, Or.inl rfl,
+-- aarch64:     oaepBuffer, emptyBytes, emptyBound, by decide +kernel, trivial⟩
+
+-- aarch64: theorem rsaSignPss (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+-- aarch64:     hypotheses_of% sign_pss_sha2_spec :=
+-- aarch64:   ⟨h, .sha256, RsaHash.spec256 (sha256Blocks hc), 32#usize, hf, privateKey, privateKeyInv,
+-- aarch64:     Or.inl rfl, .Hash, oaepBuffer, emptyBytes, emptyBound, by decide +kernel, rfl, trivial⟩
+
+-- BEGIN x86_64
 private abbrev pair : high.signature.rsa.KeyPair := ⟨privateKey, signatureKey⟩
 
 private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq ((p - 1) / 2) := by
@@ -252,8 +284,7 @@ theorem rsaSign (hc : SignatureChecks) (hi : IfmaCheckReturns) :
   obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hp, hq, m, hm, _⟩ := sign2048 hc hi
   obtain ⟨_, h16⟩ := rsa2048_widths N P Q hk.2.2.2.2.2.2.2.2.2.2.1.1 hn hp hq
   exact ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, rsa2048_mont_products _ ht rfl N hn,
-    fun _ => ⟨karatsuba_products _ ht rfl (Or.inl h16), Or.inl h16,
-      Or.inl ⟨by omega, by omega, hi⟩⟩, m, hm, trivial⟩
+    fun _ => ⟨by rw [h16]; exact karatsuba_products _ ht rfl (Or.inl rfl), Or.inl h16⟩, m, hm, trivial⟩
 
 theorem oaepEncrypt (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% rsa_oaep_encrypt_spec := by
@@ -324,22 +355,33 @@ theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
   exact ⟨ha, t, ht, hi, privateKey, privateKeyInv, rfl, by decide +kernel, limbs 128#usize 0#usize 0,
     by decide, by decide +kernel, trivial⟩
 
+-- END x86_64
 set_option exponentiation.threshold 4096 in
 set_option maxRecDepth 4096 in
+-- BEGIN x86_64
 theorem rsaPrivateNew (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : hypotheses_of% rsa_private_key_new_spec := by
   obtain ⟨t, ht⟩ := hd
   refine ⟨h, held, ⟨none, hn⟩, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
+-- END x86_64
+-- aarch64: theorem rsaPrivateNew (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- aarch64:     hypotheses_of% rsa_private_key_new_spec := by
+-- aarch64:   refine ⟨h, held, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
     privateKey.iqmp, privateKey.d, limbs 128#usize 32#usize modulus, 5#u64, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_,
+-- BEGIN x86_64
     karatsuba_products _ ht rfl (Or.inl (by decide +kernel)), trivial⟩
+-- END x86_64
+-- aarch64:     trivial⟩
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
 
+-- END rsa_vg
+-- BEGIN x86_64
 private abbrev pWide : Nat := 2 ^ 2048 - 1
 private abbrev qWide : Nat := 2 ^ 2048 - 3
 private abbrev nWide := pWide * qWide

@@ -39,7 +39,7 @@ macro_rules! ml_dsa {
         rustcrypto: $rustcrypto:ident,
         verified_garbage: $vg:ident, $vg_signing:ident, $vg_verifying:ident,
             $prepared_signing:ident, $prepared_verifying:ident,
-        openssl: $openssl:literal, $openssl_type:ident, $pk_len:literal, $sig_len:literal $(,)?
+        openssl: $openssl:literal, $pk_len:literal, $sig_len:literal $(,)?
     ) => {
         // Generate a key pair, and its public key.
         mod $keygen {
@@ -248,16 +248,9 @@ macro_rules! ml_dsa {
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
             fn openssl_verifier() -> (ossl_evp::DigestVerifier<openssl::pkey::Public>, Vec<u8>) {
-                use openssl::pkey::{KeyType, PKey};
                 ossl::require();
                 let (public_key, signature) = signed();
-                let key = PKey::public_key_from_raw_bytes_ex(
-                    None,
-                    KeyType::$openssl_type,
-                    None,
-                    &public_key,
-                )
-                .unwrap();
+                let key = ossl_evp::PublicParser::new($openssl).parse(&public_key);
                 let mut verifier = ossl_evp::DigestVerifier::new(key, None);
                 verifier.verify(MESSAGE, &signature);
                 verifier.verify(MESSAGE, &signature);
@@ -379,45 +372,36 @@ macro_rules! ml_dsa {
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            fn openssl_signed() -> (ossl_evp::ReusableVerifyCtx, Vec<u8>, Vec<u8>) {
-                use openssl::pkey::{KeyType, PKey};
+            fn openssl_signed() -> (
+                ossl_evp::PublicParser,
+                ossl_evp::ReusableVerifyCtx,
+                Vec<u8>,
+                Vec<u8>,
+            ) {
                 ossl::require();
                 let (public_key, signature) = signed();
+                let mut parser = ossl_evp::PublicParser::new($openssl);
                 let mut ctx = ossl_evp::ReusableVerifyCtx::new(None);
-                let key = PKey::public_key_from_raw_bytes_ex(
-                    None,
-                    KeyType::$openssl_type,
-                    None,
-                    &public_key,
-                )
-                .unwrap();
+                let key = parser.parse(&public_key);
                 ctx.verify(&key, MESSAGE, &signature);
                 let other = ossl_evp::Keygen::new($openssl).generate();
                 assert!(!ctx.try_verify(&other, MESSAGE, &signature));
-                let key = PKey::public_key_from_raw_bytes_ex(
-                    None,
-                    KeyType::$openssl_type,
-                    None,
-                    &public_key,
-                )
-                .unwrap();
+                let key = parser.parse(&public_key);
                 ctx.verify(&key, MESSAGE, &signature);
-                (ctx, public_key, signature)
+                (parser, ctx, public_key, signature)
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
             #[bench(setup = openssl_signed)]
             fn openssl(
-                (ctx, public_key, signature): &mut (ossl_evp::ReusableVerifyCtx, Vec<u8>, Vec<u8>),
+                (parser, ctx, public_key, signature): &mut (
+                    ossl_evp::PublicParser,
+                    ossl_evp::ReusableVerifyCtx,
+                    Vec<u8>,
+                    Vec<u8>,
+                ),
             ) {
-                use openssl::pkey::{KeyType, PKey};
-                let key = PKey::public_key_from_raw_bytes_ex(
-                    None,
-                    KeyType::$openssl_type,
-                    None,
-                    public_key,
-                )
-                .unwrap();
+                let key = parser.parse(public_key);
                 ctx.verify(&key, MESSAGE, signature);
             }
 
@@ -478,7 +462,7 @@ ml_dsa!(
     rustcrypto: MlDsa44,
     verified_garbage: mldsa44, SigningKey44, VerifyingKey44,
         PreparedSigningKey44, PreparedVerifyingKey44,
-    openssl: c"ML-DSA-44", ML_DSA_44, 1312, 2420,
+    openssl: c"ML-DSA-44", 1312, 2420,
 );
 
 ml_dsa!(
@@ -489,7 +473,7 @@ ml_dsa!(
     rustcrypto: MlDsa65,
     verified_garbage: mldsa65, SigningKey65, VerifyingKey65,
         PreparedSigningKey65, PreparedVerifyingKey65,
-    openssl: c"ML-DSA-65", ML_DSA_65, 1952, 3309,
+    openssl: c"ML-DSA-65", 1952, 3309,
 );
 
 ml_dsa!(
@@ -500,7 +484,7 @@ ml_dsa!(
     rustcrypto: MlDsa87,
     verified_garbage: mldsa87, SigningKey87, VerifyingKey87,
         PreparedSigningKey87, PreparedVerifyingKey87,
-    openssl: c"ML-DSA-87", ML_DSA_87, 2592, 4627,
+    openssl: c"ML-DSA-87", 2592, 4627,
 );
 
 fn main() {

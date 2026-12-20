@@ -590,40 +590,40 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                   (decode_subs_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg Rd Rn imm6 Rm shift S op sf))
                               else
                                 (do
-                                  if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0001010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 48)) : Bool)
+                                  if ((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0001011001#10 : (BitVec 10))) && ((← readReg SEE) <b 22)) : Bool)
                                   then
                                     (do
-                                      writeReg SEE 48
+                                      writeReg SEE 22
                                       let Rd := (BitVec.slice __opcode 0 5)
                                       let Rn := (BitVec.slice __opcode 5 5)
-                                      let imm6 := (BitVec.slice __opcode 10 6)
+                                      let imm3 := (BitVec.slice __opcode 10 3)
+                                      let option_name := (BitVec.slice __opcode 13 3)
                                       let Rm := (BitVec.slice __opcode 16 5)
-                                      let N := (BitVec.slice __opcode 21 1)
-                                      let shift := (BitVec.slice __opcode 22 2)
-                                      let opc := (BitVec.slice __opcode 29 2)
+                                      let S := (BitVec.slice __opcode 29 1)
+                                      let op := (BitVec.slice __opcode 30 1)
                                       let sf := (BitVec.slice __opcode 31 1)
-                                      (decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
+                                      (decode_add_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg Rd Rn imm3 option_name Rm S op sf))
                                   else
                                     (do
-                                      if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b1101010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 49)) : Bool)
+                                      if ((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1001011001#10 : (BitVec 10))) && ((← readReg SEE) <b 24)) : Bool)
                                       then
                                         (do
-                                          writeReg SEE 49
+                                          writeReg SEE 24
                                           let Rd := (BitVec.slice __opcode 0 5)
                                           let Rn := (BitVec.slice __opcode 5 5)
-                                          let imm6 := (BitVec.slice __opcode 10 6)
+                                          let imm3 := (BitVec.slice __opcode 10 3)
+                                          let option_name := (BitVec.slice __opcode 13 3)
                                           let Rm := (BitVec.slice __opcode 16 5)
-                                          let N := (BitVec.slice __opcode 21 1)
-                                          let shift := (BitVec.slice __opcode 22 2)
-                                          let opc := (BitVec.slice __opcode 29 2)
+                                          let S := (BitVec.slice __opcode 29 1)
+                                          let op := (BitVec.slice __opcode 30 1)
                                           let sf := (BitVec.slice __opcode 31 1)
-                                          (decode_ands_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
+                                          (decode_sub_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg Rd Rn imm3 option_name Rm S op sf))
                                       else
                                         (do
-                                          if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0001010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (1#1 : (BitVec 1)))) && ((← readReg SEE) <b 50)) : Bool)
+                                          if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0001010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 48)) : Bool)
                                           then
                                             (do
-                                              writeReg SEE 50
+                                              writeReg SEE 48
                                               let Rd := (BitVec.slice __opcode 0 5)
                                               let Rn := (BitVec.slice __opcode 5 5)
                                               let imm6 := (BitVec.slice __opcode 10 6)
@@ -632,13 +632,13 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                               let shift := (BitVec.slice __opcode 22 2)
                                               let opc := (BitVec.slice __opcode 29 2)
                                               let sf := (BitVec.slice __opcode 31 1)
-                                              (decode_bic_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
+                                              (decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
                                           else
                                             (do
-                                              if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b1001010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 53)) : Bool)
+                                              if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b1101010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 49)) : Bool)
                                               then
                                                 (do
-                                                  writeReg SEE 53
+                                                  writeReg SEE 49
                                                   let Rd := (BitVec.slice __opcode 0 5)
                                                   let Rn := (BitVec.slice __opcode 5 5)
                                                   let imm6 := (BitVec.slice __opcode 10 6)
@@ -647,13 +647,13 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                                   let shift := (BitVec.slice __opcode 22 2)
                                                   let opc := (BitVec.slice __opcode 29 2)
                                                   let sf := (BitVec.slice __opcode 31 1)
-                                                  (decode_eor_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
+                                                  (decode_ands_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
                                               else
                                                 (do
-                                                  if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0101010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (1#1 : (BitVec 1)))) && ((← readReg SEE) <b 54)) : Bool)
+                                                  if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0001010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (1#1 : (BitVec 1)))) && ((← readReg SEE) <b 50)) : Bool)
                                                   then
                                                     (do
-                                                      writeReg SEE 54
+                                                      writeReg SEE 50
                                                       let Rd := (BitVec.slice __opcode 0 5)
                                                       let Rn := (BitVec.slice __opcode 5 5)
                                                       let imm6 := (BitVec.slice __opcode 10 6)
@@ -662,13 +662,13 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                                       let shift := (BitVec.slice __opcode 22 2)
                                                       let opc := (BitVec.slice __opcode 29 2)
                                                       let sf := (BitVec.slice __opcode 31 1)
-                                                      (decode_orn_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
+                                                      (decode_bic_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
                                                   else
                                                     (do
-                                                      if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0101010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 55)) : Bool)
+                                                      if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b1001010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 53)) : Bool)
                                                       then
                                                         (do
-                                                          writeReg SEE 55
+                                                          writeReg SEE 53
                                                           let Rd := (BitVec.slice __opcode 0 5)
                                                           let Rn := (BitVec.slice __opcode 5 5)
                                                           let imm6 := (BitVec.slice __opcode 10 6)
@@ -677,66 +677,68 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                                           let shift := (BitVec.slice __opcode 22 2)
                                                           let opc := (BitVec.slice __opcode 29 2)
                                                           let sf := (BitVec.slice __opcode 31 1)
-                                                          (decode_orr_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
+                                                          (decode_eor_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
                                                       else
                                                         (do
-                                                          if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010110#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b001001#6 : (BitVec 6)))) && ((← readReg SEE) <b 58)) : Bool)
+                                                          if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0101010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (1#1 : (BitVec 1)))) && ((← readReg SEE) <b 54)) : Bool)
                                                           then
                                                             (do
-                                                              writeReg SEE 58
+                                                              writeReg SEE 54
                                                               let Rd := (BitVec.slice __opcode 0 5)
                                                               let Rn := (BitVec.slice __opcode 5 5)
-                                                              let op2 := (BitVec.slice __opcode 10 2)
+                                                              let imm6 := (BitVec.slice __opcode 10 6)
                                                               let Rm := (BitVec.slice __opcode 16 5)
+                                                              let N := (BitVec.slice __opcode 21 1)
+                                                              let shift := (BitVec.slice __opcode 22 2)
+                                                              let opc := (BitVec.slice __opcode 29 2)
                                                               let sf := (BitVec.slice __opcode 31 1)
-                                                              (decode_lsrv_aarch64_instrs_integer_shift_variable Rd Rn op2 Rm sf))
+                                                              (decode_orn_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
                                                           else
                                                             (do
-                                                              if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1111010010#10 : (BitVec 10))) && (((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 4 4) == (0#1 : (BitVec 1))))) && ((← readReg SEE) <b 122)) : Bool)
+                                                              if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0101010#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 55)) : Bool)
                                                               then
                                                                 (do
-                                                                  writeReg SEE 122
-                                                                  let nzcv := (BitVec.slice __opcode 0 4)
+                                                                  writeReg SEE 55
+                                                                  let Rd := (BitVec.slice __opcode 0 5)
                                                                   let Rn := (BitVec.slice __opcode 5 5)
-                                                                  let cond := (BitVec.slice __opcode 12 4)
-                                                                  let imm5 := (BitVec.slice __opcode 16 5)
-                                                                  let op := (BitVec.slice __opcode 30 1)
+                                                                  let imm6 := (BitVec.slice __opcode 10 6)
+                                                                  let Rm := (BitVec.slice __opcode 16 5)
+                                                                  let N := (BitVec.slice __opcode 21 1)
+                                                                  let shift := (BitVec.slice __opcode 22 2)
+                                                                  let opc := (BitVec.slice __opcode 29 2)
                                                                   let sf := (BitVec.slice __opcode 31 1)
-                                                                  (decode_ccmp_imm_aarch64_instrs_integer_conditional_compare_immediate nzcv Rn cond imm5 op sf))
+                                                                  (decode_orr_log_shift_aarch64_instrs_integer_logical_shiftedreg Rd Rn imm6 Rm N shift opc sf))
                                                               else
                                                                 (do
-                                                                  if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b00#2 : (BitVec 2)))) && ((← readReg SEE) <b 187)) : Bool)
+                                                                  if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010110#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b001001#6 : (BitVec 6)))) && ((← readReg SEE) <b 58)) : Bool)
                                                                   then
                                                                     (do
-                                                                      writeReg SEE 187
+                                                                      writeReg SEE 58
                                                                       let Rd := (BitVec.slice __opcode 0 5)
                                                                       let Rn := (BitVec.slice __opcode 5 5)
-                                                                      let o2 := (BitVec.slice __opcode 10 1)
-                                                                      let cond := (BitVec.slice __opcode 12 4)
+                                                                      let op2 := (BitVec.slice __opcode 10 2)
                                                                       let Rm := (BitVec.slice __opcode 16 5)
-                                                                      let op := (BitVec.slice __opcode 30 1)
                                                                       let sf := (BitVec.slice __opcode 31 1)
-                                                                      (decode_csel_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
+                                                                      (decode_lsrv_aarch64_instrs_integer_shift_variable Rd Rn op2 Rm sf))
                                                                   else
                                                                     (do
-                                                                      if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 188)) : Bool)
+                                                                      if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1111010010#10 : (BitVec 10))) && (((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 4 4) == (0#1 : (BitVec 1))))) && ((← readReg SEE) <b 122)) : Bool)
                                                                       then
                                                                         (do
-                                                                          writeReg SEE 188
-                                                                          let Rd := (BitVec.slice __opcode 0 5)
+                                                                          writeReg SEE 122
+                                                                          let nzcv := (BitVec.slice __opcode 0 4)
                                                                           let Rn := (BitVec.slice __opcode 5 5)
-                                                                          let o2 := (BitVec.slice __opcode 10 1)
                                                                           let cond := (BitVec.slice __opcode 12 4)
-                                                                          let Rm := (BitVec.slice __opcode 16 5)
+                                                                          let imm5 := (BitVec.slice __opcode 16 5)
                                                                           let op := (BitVec.slice __opcode 30 1)
                                                                           let sf := (BitVec.slice __opcode 31 1)
-                                                                          (decode_csinc_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
+                                                                          (decode_ccmp_imm_aarch64_instrs_integer_conditional_compare_immediate nzcv Rn cond imm5 op sf))
                                                                       else
                                                                         (do
-                                                                          if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b00#2 : (BitVec 2)))) && ((← readReg SEE) <b 189)) : Bool)
+                                                                          if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b00#2 : (BitVec 2)))) && ((← readReg SEE) <b 187)) : Bool)
                                                                           then
                                                                             (do
-                                                                              writeReg SEE 189
+                                                                              writeReg SEE 187
                                                                               let Rd := (BitVec.slice __opcode 0 5)
                                                                               let Rn := (BitVec.slice __opcode 5 5)
                                                                               let o2 := (BitVec.slice __opcode 10 1)
@@ -744,13 +746,13 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                                                               let Rm := (BitVec.slice __opcode 16 5)
                                                                               let op := (BitVec.slice __opcode 30 1)
                                                                               let sf := (BitVec.slice __opcode 31 1)
-                                                                              (decode_csinv_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
+                                                                              (decode_csel_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                           else
                                                                             (do
-                                                                              if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 190)) : Bool)
+                                                                              if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 188)) : Bool)
                                                                               then
                                                                                 (do
-                                                                                  writeReg SEE 190
+                                                                                  writeReg SEE 188
                                                                                   let Rd := (BitVec.slice __opcode 0 5)
                                                                                   let Rn := (BitVec.slice __opcode 5 5)
                                                                                   let o2 := (BitVec.slice __opcode 10 1)
@@ -758,46 +760,74 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                                                                   let Rm := (BitVec.slice __opcode 16 5)
                                                                                   let op := (BitVec.slice __opcode 30 1)
                                                                                   let sf := (BitVec.slice __opcode 31 1)
-                                                                                  (decode_csneg_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
+                                                                                  (decode_csinc_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                               else
                                                                                 (do
-                                                                                  if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011011000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 15) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 690)) : Bool)
+                                                                                  if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b00#2 : (BitVec 2)))) && ((← readReg SEE) <b 189)) : Bool)
                                                                                   then
                                                                                     (do
-                                                                                      writeReg SEE 690
+                                                                                      writeReg SEE 189
                                                                                       let Rd := (BitVec.slice __opcode 0 5)
                                                                                       let Rn := (BitVec.slice __opcode 5 5)
-                                                                                      let Ra := (BitVec.slice __opcode 10 5)
-                                                                                      let o0 := (BitVec.slice __opcode 15 1)
+                                                                                      let o2 := (BitVec.slice __opcode 10 1)
+                                                                                      let cond := (BitVec.slice __opcode 12 4)
                                                                                       let Rm := (BitVec.slice __opcode 16 5)
+                                                                                      let op := (BitVec.slice __opcode 30 1)
                                                                                       let sf := (BitVec.slice __opcode 31 1)
-                                                                                      (decode_madd_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub Rd Rn Ra o0 Rm sf))
+                                                                                      (decode_csinv_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                                   else
                                                                                     (do
-                                                                                      if ((((Sail.BitVec.extractLsb __opcode 30 11) == (0xB5801#20 : (BitVec 20))) && ((← readReg SEE) <b 736)) : Bool)
+                                                                                      if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 190)) : Bool)
                                                                                       then
                                                                                         (do
-                                                                                          writeReg SEE 736
+                                                                                          writeReg SEE 190
                                                                                           let Rd := (BitVec.slice __opcode 0 5)
                                                                                           let Rn := (BitVec.slice __opcode 5 5)
-                                                                                          let opc := (BitVec.slice __opcode 10 2)
+                                                                                          let o2 := (BitVec.slice __opcode 10 1)
+                                                                                          let cond := (BitVec.slice __opcode 12 4)
+                                                                                          let Rm := (BitVec.slice __opcode 16 5)
+                                                                                          let op := (BitVec.slice __opcode 30 1)
                                                                                           let sf := (BitVec.slice __opcode 31 1)
-                                                                                          (decode_rev_aarch64_instrs_integer_arithmetic_rev Rd Rn opc sf))
+                                                                                          (decode_csneg_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                                       else
                                                                                         (do
-                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b10011011110#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b011111#6 : (BitVec 6)))) && ((← readReg SEE) <b 862)) : Bool)
+                                                                                          if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011011000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 15) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 690)) : Bool)
                                                                                           then
                                                                                             (do
-                                                                                              writeReg SEE 862
+                                                                                              writeReg SEE 690
                                                                                               let Rd := (BitVec.slice __opcode 0 5)
                                                                                               let Rn := (BitVec.slice __opcode 5 5)
                                                                                               let Ra := (BitVec.slice __opcode 10 5)
+                                                                                              let o0 := (BitVec.slice __opcode 15 1)
                                                                                               let Rm := (BitVec.slice __opcode 16 5)
-                                                                                              let U := (BitVec.slice __opcode 23 1)
-                                                                                              if (((((((BitVec.join1 [(BitVec.access __opcode 10)]) != 1#1) || ((BitVec.join1 [(BitVec.access __opcode 11)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 12)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 13)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 14)]) != 1#1)) : Bool)
-                                                                                              then sailThrow ((Error_ConstrainedUnpredictable ()))
-                                                                                              else (decode_umulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi Rd Rn Ra Rm U))
-                                                                                          else sailThrow ((Error_Undefined ()))))))))))))))))))))))))
+                                                                                              let sf := (BitVec.slice __opcode 31 1)
+                                                                                              (decode_madd_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub Rd Rn Ra o0 Rm sf))
+                                                                                          else
+                                                                                            (do
+                                                                                              if ((((Sail.BitVec.extractLsb __opcode 30 11) == (0xB5801#20 : (BitVec 20))) && ((← readReg SEE) <b 736)) : Bool)
+                                                                                              then
+                                                                                                (do
+                                                                                                  writeReg SEE 736
+                                                                                                  let Rd := (BitVec.slice __opcode 0 5)
+                                                                                                  let Rn := (BitVec.slice __opcode 5 5)
+                                                                                                  let opc := (BitVec.slice __opcode 10 2)
+                                                                                                  let sf := (BitVec.slice __opcode 31 1)
+                                                                                                  (decode_rev_aarch64_instrs_integer_arithmetic_rev Rd Rn opc sf))
+                                                                                              else
+                                                                                                (do
+                                                                                                  if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b10011011110#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b011111#6 : (BitVec 6)))) && ((← readReg SEE) <b 862)) : Bool)
+                                                                                                  then
+                                                                                                    (do
+                                                                                                      writeReg SEE 862
+                                                                                                      let Rd := (BitVec.slice __opcode 0 5)
+                                                                                                      let Rn := (BitVec.slice __opcode 5 5)
+                                                                                                      let Ra := (BitVec.slice __opcode 10 5)
+                                                                                                      let Rm := (BitVec.slice __opcode 16 5)
+                                                                                                      let U := (BitVec.slice __opcode 23 1)
+                                                                                                      if (((((((BitVec.join1 [(BitVec.access __opcode 10)]) != 1#1) || ((BitVec.join1 [(BitVec.access __opcode 11)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 12)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 13)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 14)]) != 1#1)) : Bool)
+                                                                                                      then sailThrow ((Error_ConstrainedUnpredictable ()))
+                                                                                                      else (decode_umulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi Rd Rn Ra Rm U))
+                                                                                                  else sailThrow ((Error_Undefined ()))))))))))))))))))))))))))
 
 def decode_adc_aarch64_instrs_integer_arithmetic_add_sub_carry (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -2240,6 +2270,69 @@ def decode_subs_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate (
     | _ => (Sail.BitVec.zeroExtend (imm12 +++ (Zeros (n := 12))) datasize)
   let imm := imm
   (execute_aarch64_instrs_integer_arithmetic_add_sub_immediate d datasize imm n setflags sub_op)
+
+def decode_add_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm3 : (BitVec 3)) (option_name : (BitVec 3)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  let extend_type ← (( do (DecodeRegExtend option_name) ) : SailM ExtendType )
+  let shift := (BitVec.toNat imm3)
+  if ((shift >b 4) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_extendedreg d datasize extend_type m n setflags shift sub_op)
+
+def execute_aarch64_instrs_integer_arithmetic_add_sub_extendedreg (d : Nat) (datasize : Nat) (extend_type : ExtendType) (m : Nat) (n : Nat) (setflags : Bool) (shift : Nat) (sub_op : Bool) : SailM Unit := do
+  let operand1 ← (( do
+    if ((n == 31) : Bool)
+    then (pure (Sail.BitVec.extractLsb (← (SP_read ())) (datasize -i 1) 0))
+    else (X_read n datasize) ) : SailM (BitVec datasize) )
+  let operand2 ← (( do (ExtendReg m extend_type shift datasize) ) : SailM (BitVec datasize) )
+  let carry_in ← (( do (undefined_bitvector 1) ) : SailM (BitVec 1) )
+  let (carry_in, operand2) : ((BitVec 1) × (BitVec datasize)) :=
+    if (sub_op : Bool)
+    then
+      (let operand2 : (BitVec datasize) := (Complement.complement operand2)
+      let carry_in : (BitVec 1) := 1#1
+      (carry_in, operand2))
+    else
+      (let carry_in : (BitVec 1) := 0#1
+      (carry_in, operand2))
+  let (result, nzcv) := (AddWithCarry operand1 operand2 carry_in)
+  if (setflags : Bool)
+  then
+    (do
+      writeReg PSTATE { (← readReg PSTATE) with N := (Sail.BitVec.extractLsb nzcv 3 3) }
+      writeReg PSTATE { (← readReg PSTATE) with Z := (Sail.BitVec.extractLsb nzcv 2 2) }
+      writeReg PSTATE { (← readReg PSTATE) with C := (Sail.BitVec.extractLsb nzcv 1 1) }
+      writeReg PSTATE { (← readReg PSTATE) with V := (Sail.BitVec.extractLsb nzcv 0 0) })
+  else (pure ())
+  if (((d == 31) && (! setflags)) : Bool)
+  then (SP_set (Sail.BitVec.zeroExtend result 64))
+  else (X_set d datasize result)
+
+def decode_sub_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm3 : (BitVec 3)) (option_name : (BitVec 3)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  let extend_type ← (( do (DecodeRegExtend option_name) ) : SailM ExtendType )
+  let shift := (BitVec.toNat imm3)
+  if ((shift >b 4) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_extendedreg d datasize extend_type m n setflags shift sub_op)
 
 def decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow (Rd : (BitVec 5)) (Rn : (BitVec 5)) (o1 : (BitVec 1)) (Rm : (BitVec 5)) (size : (BitVec 2)) (U : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -4149,222 +4242,217 @@ def __DecodeA64_LoadStore (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
                                                               (decode_ldp_gen_aarch64_instrs_memory_pair_general_offset Rt Rn Rt2 imm7 L opc))
                                                           else
                                                             (do
-                                                              if ((((Sail.BitVec.extractLsb __opcode 30 22) == (0b010100110#9 : (BitVec 9))) && ((← readReg SEE) <b 616)) : Bool)
+                                                              if ((((Sail.BitVec.extractLsb __opcode 30 22) == (0b010100010#9 : (BitVec 9))) && ((← readReg SEE) <b 615)) : Bool)
                                                               then
                                                                 (do
-                                                                  writeReg SEE 616
+                                                                  writeReg SEE 615
                                                                   let Rt := (BitVec.slice __opcode 0 5)
                                                                   let Rn := (BitVec.slice __opcode 5 5)
                                                                   let Rt2 := (BitVec.slice __opcode 10 5)
                                                                   let imm7 := (BitVec.slice __opcode 15 7)
                                                                   let L := (BitVec.slice __opcode 22 1)
                                                                   let opc := (BitVec.slice __opcode 30 2)
-                                                                  (decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx Rt Rn Rt2 imm7 L opc))
+                                                                  (decode_stp_gen_aarch64_instrs_memory_pair_general_post_idx Rt Rn Rt2 imm7 L opc))
                                                               else
                                                                 (do
-                                                                  if ((((Sail.BitVec.extractLsb __opcode 30 22) == (0b010100100#9 : (BitVec 9))) && ((← readReg SEE) <b 617)) : Bool)
+                                                                  if ((((Sail.BitVec.extractLsb __opcode 30 22) == (0b010100110#9 : (BitVec 9))) && ((← readReg SEE) <b 616)) : Bool)
                                                                   then
                                                                     (do
-                                                                      writeReg SEE 617
+                                                                      writeReg SEE 616
                                                                       let Rt := (BitVec.slice __opcode 0 5)
                                                                       let Rn := (BitVec.slice __opcode 5 5)
                                                                       let Rt2 := (BitVec.slice __opcode 10 5)
                                                                       let imm7 := (BitVec.slice __opcode 15 7)
                                                                       let L := (BitVec.slice __opcode 22 1)
                                                                       let opc := (BitVec.slice __opcode 30 2)
-                                                                      (decode_stp_gen_aarch64_instrs_memory_pair_general_offset Rt Rn Rt2 imm7 L opc))
+                                                                      (decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx Rt Rn Rt2 imm7 L opc))
                                                                   else
                                                                     (do
-                                                                      if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111100#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb __opcode 22 21) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 618)) : Bool)
+                                                                      if ((((Sail.BitVec.extractLsb __opcode 30 22) == (0b010100100#9 : (BitVec 9))) && ((← readReg SEE) <b 617)) : Bool)
                                                                       then
                                                                         (do
-                                                                          writeReg SEE 618
+                                                                          writeReg SEE 617
                                                                           let Rt := (BitVec.slice __opcode 0 5)
                                                                           let Rn := (BitVec.slice __opcode 5 5)
-                                                                          let imm9 := (BitVec.slice __opcode 12 9)
-                                                                          let opc := (BitVec.slice __opcode 22 2)
-                                                                          let size := (BitVec.slice __opcode 30 2)
-                                                                          (decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx Rt Rn imm9 opc size))
+                                                                          let Rt2 := (BitVec.slice __opcode 10 5)
+                                                                          let imm7 := (BitVec.slice __opcode 15 7)
+                                                                          let L := (BitVec.slice __opcode 22 1)
+                                                                          let opc := (BitVec.slice __opcode 30 2)
+                                                                          (decode_stp_gen_aarch64_instrs_memory_pair_general_offset Rt Rn Rt2 imm7 L opc))
                                                                       else
                                                                         (do
-                                                                          if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111101#6 : (BitVec 6))) && ((Sail.BitVec.extractLsb __opcode 22 22) == (1#1 : (BitVec 1)))) && ((← readReg SEE) <b 620)) : Bool)
+                                                                          if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111100#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb __opcode 22 21) == (0b10#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 618)) : Bool)
                                                                           then
                                                                             (do
-                                                                              writeReg SEE 620
+                                                                              writeReg SEE 618
                                                                               let Rt := (BitVec.slice __opcode 0 5)
                                                                               let Rn := (BitVec.slice __opcode 5 5)
-                                                                              let imm12 := (BitVec.slice __opcode 10 12)
+                                                                              let imm9 := (BitVec.slice __opcode 12 9)
                                                                               let opc := (BitVec.slice __opcode 22 2)
                                                                               let size := (BitVec.slice __opcode 30 2)
-                                                                              (decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned Rt Rn imm12 opc size))
+                                                                              (decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx Rt Rn imm9 opc size))
                                                                           else
                                                                             (do
-                                                                              if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111100#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb __opcode 22 21) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 621)) : Bool)
+                                                                              if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111101#6 : (BitVec 6))) && ((Sail.BitVec.extractLsb __opcode 22 22) == (1#1 : (BitVec 1)))) && ((← readReg SEE) <b 620)) : Bool)
                                                                               then
                                                                                 (do
-                                                                                  writeReg SEE 621
+                                                                                  writeReg SEE 620
                                                                                   let Rt := (BitVec.slice __opcode 0 5)
                                                                                   let Rn := (BitVec.slice __opcode 5 5)
-                                                                                  let imm9 := (BitVec.slice __opcode 12 9)
+                                                                                  let imm12 := (BitVec.slice __opcode 10 12)
                                                                                   let opc := (BitVec.slice __opcode 22 2)
                                                                                   let size := (BitVec.slice __opcode 30 2)
-                                                                                  (decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx Rt Rn imm9 opc size))
+                                                                                  (decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned Rt Rn imm12 opc size))
                                                                               else
                                                                                 (do
-                                                                                  if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111101#6 : (BitVec 6))) && ((Sail.BitVec.extractLsb __opcode 22 22) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 623)) : Bool)
+                                                                                  if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111100#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb __opcode 22 21) == (0b00#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 621)) : Bool)
                                                                                   then
                                                                                     (do
-                                                                                      writeReg SEE 623
+                                                                                      writeReg SEE 621
                                                                                       let Rt := (BitVec.slice __opcode 0 5)
                                                                                       let Rn := (BitVec.slice __opcode 5 5)
-                                                                                      let imm12 := (BitVec.slice __opcode 10 12)
+                                                                                      let imm9 := (BitVec.slice __opcode 12 9)
                                                                                       let opc := (BitVec.slice __opcode 22 2)
                                                                                       let size := (BitVec.slice __opcode 30 2)
-                                                                                      (decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned Rt Rn imm12 opc size))
+                                                                                      (decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx Rt Rn imm9 opc size))
                                                                                   else
                                                                                     (do
-                                                                                      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000010#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 628)) : Bool)
+                                                                                      if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111101#6 : (BitVec 6))) && ((Sail.BitVec.extractLsb __opcode 22 22) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 623)) : Bool)
                                                                                       then
                                                                                         (do
-                                                                                          writeReg SEE 628
+                                                                                          writeReg SEE 623
                                                                                           let Rt := (BitVec.slice __opcode 0 5)
                                                                                           let Rn := (BitVec.slice __opcode 5 5)
-                                                                                          let imm9 := (BitVec.slice __opcode 12 9)
+                                                                                          let imm12 := (BitVec.slice __opcode 10 12)
                                                                                           let opc := (BitVec.slice __opcode 22 2)
                                                                                           let size := (BitVec.slice __opcode 30 2)
-                                                                                          (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size))
+                                                                                          (decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned Rt Rn imm12 opc size))
                                                                                       else
                                                                                         (do
-                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 29 22) == (0xE5#8 : (BitVec 8)))) && ((← readReg SEE) <b 630)) : Bool)
+                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000010#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 628)) : Bool)
                                                                                           then
                                                                                             (do
-                                                                                              writeReg SEE 630
+                                                                                              writeReg SEE 628
                                                                                               let Rt := (BitVec.slice __opcode 0 5)
                                                                                               let Rn := (BitVec.slice __opcode 5 5)
-                                                                                              let imm12 := (BitVec.slice __opcode 10 12)
+                                                                                              let imm9 := (BitVec.slice __opcode 12 9)
                                                                                               let opc := (BitVec.slice __opcode 22 2)
                                                                                               let size := (BitVec.slice __opcode 30 2)
-                                                                                              (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
+                                                                                              (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size))
                                                                                           else
                                                                                             (do
-                                                                                              if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b00111000010#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b11#2 : (BitVec 2)))) && ((← readReg SEE) <b 632)) : Bool)
+                                                                                              if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000010#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b11#2 : (BitVec 2))))) && ((← readReg SEE) <b 629)) : Bool)
                                                                                               then
                                                                                                 (do
-                                                                                                  writeReg SEE 632
+                                                                                                  writeReg SEE 629
                                                                                                   let Rt := (BitVec.slice __opcode 0 5)
                                                                                                   let Rn := (BitVec.slice __opcode 5 5)
                                                                                                   let imm9 := (BitVec.slice __opcode 12 9)
                                                                                                   let opc := (BitVec.slice __opcode 22 2)
                                                                                                   let size := (BitVec.slice __opcode 30 2)
-                                                                                                  (decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_pre_idx Rt Rn imm9 opc size))
+                                                                                                  (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx Rt Rn imm9 opc size))
                                                                                               else
                                                                                                 (do
-                                                                                                  if ((((Sail.BitVec.extractLsb __opcode 31 22) == (0b0011100101#10 : (BitVec 10))) && ((← readReg SEE) <b 633)) : Bool)
+                                                                                                  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 29 22) == (0xE5#8 : (BitVec 8)))) && ((← readReg SEE) <b 630)) : Bool)
                                                                                                   then
                                                                                                     (do
-                                                                                                      writeReg SEE 633
+                                                                                                      writeReg SEE 630
                                                                                                       let Rt := (BitVec.slice __opcode 0 5)
                                                                                                       let Rn := (BitVec.slice __opcode 5 5)
                                                                                                       let imm12 := (BitVec.slice __opcode 10 12)
                                                                                                       let opc := (BitVec.slice __opcode 22 2)
                                                                                                       let size := (BitVec.slice __opcode 30 2)
-                                                                                                      (decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
+                                                                                                      (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
                                                                                                   else
                                                                                                     (do
-                                                                                                      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000000#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b11#2 : (BitVec 2))))) && ((← readReg SEE) <b 647)) : Bool)
+                                                                                                      if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b00111000010#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b11#2 : (BitVec 2)))) && ((← readReg SEE) <b 632)) : Bool)
                                                                                                       then
                                                                                                         (do
-                                                                                                          writeReg SEE 647
+                                                                                                          writeReg SEE 632
                                                                                                           let Rt := (BitVec.slice __opcode 0 5)
                                                                                                           let Rn := (BitVec.slice __opcode 5 5)
                                                                                                           let imm9 := (BitVec.slice __opcode 12 9)
                                                                                                           let opc := (BitVec.slice __opcode 22 2)
                                                                                                           let size := (BitVec.slice __opcode 30 2)
-                                                                                                          (decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx Rt Rn imm9 opc size))
+                                                                                                          (decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_pre_idx Rt Rn imm9 opc size))
                                                                                                       else
                                                                                                         (do
-                                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 29 22) == (0xE4#8 : (BitVec 8)))) && ((← readReg SEE) <b 648)) : Bool)
+                                                                                                          if ((((Sail.BitVec.extractLsb __opcode 31 22) == (0b0011100101#10 : (BitVec 10))) && ((← readReg SEE) <b 633)) : Bool)
                                                                                                           then
                                                                                                             (do
-                                                                                                              writeReg SEE 648
+                                                                                                              writeReg SEE 633
                                                                                                               let Rt := (BitVec.slice __opcode 0 5)
                                                                                                               let Rn := (BitVec.slice __opcode 5 5)
                                                                                                               let imm12 := (BitVec.slice __opcode 10 12)
                                                                                                               let opc := (BitVec.slice __opcode 22 2)
                                                                                                               let size := (BitVec.slice __opcode 30 2)
-                                                                                                              (decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
+                                                                                                              (decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
                                                                                                           else
                                                                                                             (do
-                                                                                                              if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b00111000000#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 649)) : Bool)
+                                                                                                              if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000000#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 646)) : Bool)
                                                                                                               then
                                                                                                                 (do
-                                                                                                                  writeReg SEE 649
+                                                                                                                  writeReg SEE 646
                                                                                                                   let Rt := (BitVec.slice __opcode 0 5)
                                                                                                                   let Rn := (BitVec.slice __opcode 5 5)
                                                                                                                   let imm9 := (BitVec.slice __opcode 12 9)
                                                                                                                   let opc := (BitVec.slice __opcode 22 2)
                                                                                                                   let size := (BitVec.slice __opcode 30 2)
-                                                                                                                  (decode_strb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size))
+                                                                                                                  (decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size))
                                                                                                               else
                                                                                                                 (do
-                                                                                                                  if ((((Sail.BitVec.extractLsb __opcode 31 22) == (0b0011100100#10 : (BitVec 10))) && ((← readReg SEE) <b 651)) : Bool)
+                                                                                                                  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000000#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b11#2 : (BitVec 2))))) && ((← readReg SEE) <b 647)) : Bool)
                                                                                                                   then
                                                                                                                     (do
-                                                                                                                      writeReg SEE 651
+                                                                                                                      writeReg SEE 647
                                                                                                                       let Rt := (BitVec.slice __opcode 0 5)
                                                                                                                       let Rn := (BitVec.slice __opcode 5 5)
-                                                                                                                      let imm12 := (BitVec.slice __opcode 10 12)
+                                                                                                                      let imm9 := (BitVec.slice __opcode 12 9)
                                                                                                                       let opc := (BitVec.slice __opcode 22 2)
                                                                                                                       let size := (BitVec.slice __opcode 30 2)
-                                                                                                                      (decode_strb_imm_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
+                                                                                                                      (decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx Rt Rn imm9 opc size))
                                                                                                                   else
                                                                                                                     (do
-                                                                                                                      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000011#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))))) && ((← readReg SEE) <b 655)) : Bool)
+                                                                                                                      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 29 22) == (0xE4#8 : (BitVec 8)))) && ((← readReg SEE) <b 648)) : Bool)
                                                                                                                       then
                                                                                                                         (do
-                                                                                                                          writeReg SEE 655
+                                                                                                                          writeReg SEE 648
                                                                                                                           let Rt := (BitVec.slice __opcode 0 5)
                                                                                                                           let Rn := (BitVec.slice __opcode 5 5)
-                                                                                                                          let S := (BitVec.slice __opcode 12 1)
-                                                                                                                          let option_name := (BitVec.slice __opcode 13 3)
-                                                                                                                          let Rm := (BitVec.slice __opcode 16 5)
+                                                                                                                          let imm12 := (BitVec.slice __opcode 10 12)
                                                                                                                           let opc := (BitVec.slice __opcode 22 2)
                                                                                                                           let size := (BitVec.slice __opcode 30 2)
-                                                                                                                          (decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size))
+                                                                                                                          (decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
                                                                                                                       else
                                                                                                                         (do
-                                                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b00111000011#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2)))) && ((← readReg SEE) <b 656)) : Bool)
+                                                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b00111000000#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 649)) : Bool)
                                                                                                                           then
                                                                                                                             (do
-                                                                                                                              writeReg SEE 656
+                                                                                                                              writeReg SEE 649
                                                                                                                               let Rt := (BitVec.slice __opcode 0 5)
                                                                                                                               let Rn := (BitVec.slice __opcode 5 5)
-                                                                                                                              let S := (BitVec.slice __opcode 12 1)
-                                                                                                                              let option_name := (BitVec.slice __opcode 13 3)
-                                                                                                                              let Rm := (BitVec.slice __opcode 16 5)
+                                                                                                                              let imm9 := (BitVec.slice __opcode 12 9)
                                                                                                                               let opc := (BitVec.slice __opcode 22 2)
                                                                                                                               let size := (BitVec.slice __opcode 30 2)
-                                                                                                                              (decode_ldrb_reg_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size))
+                                                                                                                              (decode_strb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size))
                                                                                                                           else
                                                                                                                             (do
-                                                                                                                              if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000001#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))))) && ((← readReg SEE) <b 662)) : Bool)
+                                                                                                                              if ((((Sail.BitVec.extractLsb __opcode 31 22) == (0b0011100100#10 : (BitVec 10))) && ((← readReg SEE) <b 651)) : Bool)
                                                                                                                               then
                                                                                                                                 (do
-                                                                                                                                  writeReg SEE 662
+                                                                                                                                  writeReg SEE 651
                                                                                                                                   let Rt := (BitVec.slice __opcode 0 5)
                                                                                                                                   let Rn := (BitVec.slice __opcode 5 5)
-                                                                                                                                  let S := (BitVec.slice __opcode 12 1)
-                                                                                                                                  let option_name := (BitVec.slice __opcode 13 3)
-                                                                                                                                  let Rm := (BitVec.slice __opcode 16 5)
+                                                                                                                                  let imm12 := (BitVec.slice __opcode 10 12)
                                                                                                                                   let opc := (BitVec.slice __opcode 22 2)
                                                                                                                                   let size := (BitVec.slice __opcode 30 2)
-                                                                                                                                  (decode_str_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size))
+                                                                                                                                  (decode_strb_imm_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
                                                                                                                               else
                                                                                                                                 (do
-                                                                                                                                  if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111100#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb __opcode 22 21) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))))) && ((← readReg SEE) <b 666)) : Bool)
+                                                                                                                                  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000011#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))))) && ((← readReg SEE) <b 655)) : Bool)
                                                                                                                                   then
                                                                                                                                     (do
-                                                                                                                                      writeReg SEE 666
+                                                                                                                                      writeReg SEE 655
                                                                                                                                       let Rt := (BitVec.slice __opcode 0 5)
                                                                                                                                       let Rn := (BitVec.slice __opcode 5 5)
                                                                                                                                       let S := (BitVec.slice __opcode 12 1)
@@ -4372,8 +4460,74 @@ def __DecodeA64_LoadStore (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
                                                                                                                                       let Rm := (BitVec.slice __opcode 16 5)
                                                                                                                                       let opc := (BitVec.slice __opcode 22 2)
                                                                                                                                       let size := (BitVec.slice __opcode 30 2)
-                                                                                                                                      (decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register Rt Rn S option_name Rm opc size))
-                                                                                                                                  else sailThrow ((Error_Undefined ()))))))))))))))))))))))))))))))))))
+                                                                                                                                      (decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size))
+                                                                                                                                  else
+                                                                                                                                    (do
+                                                                                                                                      if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b00111000011#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2)))) && ((← readReg SEE) <b 656)) : Bool)
+                                                                                                                                      then
+                                                                                                                                        (do
+                                                                                                                                          writeReg SEE 656
+                                                                                                                                          let Rt := (BitVec.slice __opcode 0 5)
+                                                                                                                                          let Rn := (BitVec.slice __opcode 5 5)
+                                                                                                                                          let S := (BitVec.slice __opcode 12 1)
+                                                                                                                                          let option_name := (BitVec.slice __opcode 13 3)
+                                                                                                                                          let Rm := (BitVec.slice __opcode 16 5)
+                                                                                                                                          let opc := (BitVec.slice __opcode 22 2)
+                                                                                                                                          let size := (BitVec.slice __opcode 30 2)
+                                                                                                                                          (decode_ldrb_reg_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size))
+                                                                                                                                      else
+                                                                                                                                        (do
+                                                                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000001#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))))) && ((← readReg SEE) <b 662)) : Bool)
+                                                                                                                                          then
+                                                                                                                                            (do
+                                                                                                                                              writeReg SEE 662
+                                                                                                                                              let Rt := (BitVec.slice __opcode 0 5)
+                                                                                                                                              let Rn := (BitVec.slice __opcode 5 5)
+                                                                                                                                              let S := (BitVec.slice __opcode 12 1)
+                                                                                                                                              let option_name := (BitVec.slice __opcode 13 3)
+                                                                                                                                              let Rm := (BitVec.slice __opcode 16 5)
+                                                                                                                                              let opc := (BitVec.slice __opcode 22 2)
+                                                                                                                                              let size := (BitVec.slice __opcode 30 2)
+                                                                                                                                              (decode_str_reg_gen_aarch64_instrs_memory_single_general_register Rt Rn S option_name Rm opc size))
+                                                                                                                                          else
+                                                                                                                                            (do
+                                                                                                                                              if (((((Sail.BitVec.extractLsb __opcode 29 24) == (0b111100#6 : (BitVec 6))) && (((Sail.BitVec.extractLsb __opcode 22 21) == (0b01#2 : (BitVec 2))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b10#2 : (BitVec 2))))) && ((← readReg SEE) <b 666)) : Bool)
+                                                                                                                                              then
+                                                                                                                                                (do
+                                                                                                                                                  writeReg SEE 666
+                                                                                                                                                  let Rt := (BitVec.slice __opcode 0 5)
+                                                                                                                                                  let Rn := (BitVec.slice __opcode 5 5)
+                                                                                                                                                  let S := (BitVec.slice __opcode 12 1)
+                                                                                                                                                  let option_name := (BitVec.slice __opcode 13 3)
+                                                                                                                                                  let Rm := (BitVec.slice __opcode 16 5)
+                                                                                                                                                  let opc := (BitVec.slice __opcode 22 2)
+                                                                                                                                                  let size := (BitVec.slice __opcode 30 2)
+                                                                                                                                                  (decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register Rt Rn S option_name Rm opc size))
+                                                                                                                                              else
+                                                                                                                                                (do
+                                                                                                                                                  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000010#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b00#2 : (BitVec 2))))) && ((← readReg SEE) <b 680)) : Bool)
+                                                                                                                                                  then
+                                                                                                                                                    (do
+                                                                                                                                                      writeReg SEE 680
+                                                                                                                                                      let Rt := (BitVec.slice __opcode 0 5)
+                                                                                                                                                      let Rn := (BitVec.slice __opcode 5 5)
+                                                                                                                                                      let imm9 := (BitVec.slice __opcode 12 9)
+                                                                                                                                                      let opc := (BitVec.slice __opcode 22 2)
+                                                                                                                                                      let size := (BitVec.slice __opcode 30 2)
+                                                                                                                                                      (decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size))
+                                                                                                                                                  else
+                                                                                                                                                    (do
+                                                                                                                                                      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000000#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b00#2 : (BitVec 2))))) && ((← readReg SEE) <b 687)) : Bool)
+                                                                                                                                                      then
+                                                                                                                                                        (do
+                                                                                                                                                          writeReg SEE 687
+                                                                                                                                                          let Rt := (BitVec.slice __opcode 0 5)
+                                                                                                                                                          let Rn := (BitVec.slice __opcode 5 5)
+                                                                                                                                                          let imm9 := (BitVec.slice __opcode 12 9)
+                                                                                                                                                          let opc := (BitVec.slice __opcode 22 2)
+                                                                                                                                                          let size := (BitVec.slice __opcode 30 2)
+                                                                                                                                                          (decode_stur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal Rt Rn imm9 opc size))
+                                                                                                                                                      else sailThrow ((Error_Undefined ())))))))))))))))))))))))))))))))))))))))
 
 def decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt : (BitVec 5)) (Rn : (BitVec 5)) (size : (BitVec 2)) (S : (BitVec 1)) (opcode : (BitVec 3)) (o2 : (BitVec 1)) (R : (BitVec 1)) (L : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
   let t := (BitVec.toNat Rt)
@@ -5524,6 +5678,83 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
   assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:31826.44-31826.45"
   (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex rt_unknown is_signed t t2 tagchecked wb_unknown wback)
 
+def decode_stp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := true
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let t2 := (BitVec.toNat Rt2)
+  let nontemporal : Bool := false
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  if ((((L +++ (BitVec.join1 [(BitVec.access opc 0)])) == 0b01#2) || (opc == 0b11#2)) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let is_signed : Bool := ((BitVec.join1 [(BitVec.access opc 0)]) != 0#1)
+  let scale := (2 +i (BitVec.toNat (BitVec.join1 [(BitVec.access opc 1)])))
+  let datasize := (Int.shiftl 8 scale)
+  let offset : (BitVec 64) := ((sign_extend imm7 64) <<< scale)
+  let tagchecked : Bool := (wback || (n != 31))
+  let rt_unknown : Bool := false
+  let wb_unknown : Bool := false
+  let (wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && ((t == n) || (t2 == n))) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPLD) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32130.113-32130.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (wb_unknown, wback)))
+    else (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && ((t == n) || (t2 == n))) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32149.107-32149.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
+          (do
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  let rt_unknown ← (( do
+    if (((BEq.beq memop MemOp_LOAD) && (t == t2)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:32168.84-32168.85"
+        match c with
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
+          (do
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:32182.44-32182.45"
+  (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex rt_unknown is_signed t t2 tagchecked wb_unknown wback)
+
 def decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
   let wback : Bool := true
   let postindex : Bool := false
@@ -5962,6 +6193,94 @@ def execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx (data
   then (SPESampleGeneralPurposeLoadStore ())
   else (pure ())
 
+def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := false
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := (sign_extend imm9 64)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let memop ← (( do (undefined_MemOp ()) ) : SailM MemOp )
+  let is_signed ← (( do (undefined_bool ()) ) : SailM Bool )
+  let regsize : Int := 32
+  let (is_signed, memop, regsize) ← (( do
+    if (((BitVec.join1 [(BitVec.access opc 1)]) == 0#1) : Bool)
+    then
+      (let memop : MemOp :=
+        if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Int :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
+    else
+      (do
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then sailThrow ((Error_Undefined ()))
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((BitVec.join1 [(BitVec.access opc 0)]) == 1#1)) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let regsize : Int :=
+                if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+  let regsize := regsize
+  let datasize := (Int.shiftl 8 scale)
+  let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
+  let wb_unknown : Bool := false
+  let rt_unknown : Bool := false
+  let c ← (( do (undefined_Constraint ()) ) : SailM Constraint )
+  let (c, wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32983.113-32983.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (c, wb_unknown, wback)))
+    else (pure (c, wb_unknown, wback)) ) : SailM (Constraint × Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33002.107-33002.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
+          (do
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
+
 def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
   let wback : Bool := false
   let postindex : Bool := false
@@ -6214,6 +6533,94 @@ def decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned (Rt 
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
         assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33346.107-33346.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
+          (do
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
+
+def decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := true
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := (sign_extend imm9 64)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let memop ← (( do (undefined_MemOp ()) ) : SailM MemOp )
+  let is_signed ← (( do (undefined_bool ()) ) : SailM Bool )
+  let regsize : Int := 32
+  let (is_signed, memop, regsize) ← (( do
+    if (((BitVec.join1 [(BitVec.access opc 1)]) == 0#1) : Bool)
+    then
+      (let memop : MemOp :=
+        if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Int :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
+    else
+      (do
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then sailThrow ((Error_Undefined ()))
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((BitVec.join1 [(BitVec.access opc 0)]) == 1#1)) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let regsize : Int :=
+                if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+  let regsize := regsize
+  let datasize := (Int.shiftl 8 scale)
+  let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
+  let wb_unknown : Bool := false
+  let rt_unknown : Bool := false
+  let c ← (( do (undefined_Constraint ()) ) : SailM Constraint )
+  let (c, wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34445.113-34445.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (c, wb_unknown, wback)))
+    else (pure (c, wb_unknown, wback)) ) : SailM (Constraint × Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34464.107-34464.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -7029,6 +7436,265 @@ def execute_aarch64_instrs_memory_single_simdfp_register (datasize : Nat) (exten
   if ((← readReg SPESampleInFlight) : Bool)
   then (SPESampleSIMDFPLoadStore ())
   else (pure ())
+
+def decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := false
+  let postindex : Bool := false
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := (sign_extend imm9 64)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let memop ← (( do (undefined_MemOp ()) ) : SailM MemOp )
+  let is_signed ← (( do (undefined_bool ()) ) : SailM Bool )
+  let regsize : Int := 32
+  let (is_signed, memop, regsize) ← (( do
+    if (((BitVec.join1 [(BitVec.access opc 1)]) == 0#1) : Bool)
+    then
+      (let memop : MemOp :=
+        if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Int :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
+    else
+      (do
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then
+            (do
+              let memop : MemOp := MemOp_PREFETCH
+              if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              (pure (is_signed, memop, regsize)))
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((BitVec.join1 [(BitVec.access opc 0)]) == 1#1)) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let regsize : Int :=
+                if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+  let regsize := regsize
+  let datasize := (Int.shiftl 8 scale)
+  let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
+  let wb_unknown : Bool := false
+  let rt_unknown : Bool := false
+  let c ← (( do (undefined_Constraint ()) ) : SailM Constraint )
+  let (c, wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:37575.113-37575.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (c, wb_unknown, wback)))
+    else (pure (c, wb_unknown, wback)) ) : SailM (Constraint × Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:37594.107-37594.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
+          (do
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
+
+def execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (regsize : Nat) (rt_unknown : Bool) (is_signed : Bool) (t : Nat) (tagchecked : Bool) (wb_unknown : Bool) (wback : Bool) : SailM Unit := do
+  let address ← (( do (undefined_bitvector 64) ) : SailM (BitVec 64) )
+  let data ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let privileged ← (( do (pure ((← readReg PSTATE).EL != EL0)) ) : SailM Bool )
+  let accdesc ← (( do (CreateAccDescGPR memop nontemporal privileged tagchecked) ) : SailM AccessDescriptor )
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        if ((bne memop MemOp_PREFETCH) : Bool)
+        then (CheckSPAlignment ())
+        else (pure ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  let address : (BitVec 64) :=
+    if ((! postindex) : Bool)
+    then (address + offset)
+    else address
+  match memop with
+  | .MemOp_STORE =>
+    (do
+      let data ← (( do
+        if (rt_unknown : Bool)
+        then
+          (do
+            (__UNKNOWN_bits datasize))
+        else
+          (do
+            (X_read t datasize)) ) : SailM (BitVec datasize) )
+      if ((! wback) : Bool)
+      then (AArch64_SetLSInstructionSyndrome (Int.ediv datasize 8) false t (regsize == 64) false)
+      else (pure ())
+      (Mem_set address (Int.ediv datasize 8) accdesc data))
+  | .MemOp_LOAD =>
+    (do
+      if ((! wback) : Bool)
+      then (AArch64_SetLSInstructionSyndrome (Int.ediv datasize 8) is_signed t (regsize == 64) false)
+      else (pure ())
+      let data ← (( do (Mem_read address (Int.ediv datasize 8) accdesc) ) : SailM (BitVec datasize) )
+      if (is_signed : Bool)
+      then
+        (do
+          assert ((datasize >b 0) && (regsize ≥b datasize)) "src/instrs64.sail:37505.72-37505.73"
+          (X_set t regsize (sign_extend data regsize)))
+      else
+        (do
+          assert ((datasize ≥b 0) && (regsize ≥b datasize)) "src/instrs64.sail:37508.73-37508.74"
+          (X_set t regsize (Sail.BitVec.zeroExtend data regsize))))
+  | .MemOp_PREFETCH => (Prefetch address (integer_subrange t 4 0))
+  if (wback : Bool)
+  then
+    (do
+      let address ← (( do
+        if (wb_unknown : Bool)
+        then
+          (do
+            (__UNKNOWN_bits 64))
+        else
+          (if (postindex : Bool)
+          then (pure (address + offset))
+          else (pure address)) ) : SailM (BitVec 64) )
+      if ((n == 31) : Bool)
+      then (SP_set address)
+      else (X_set n 64 address))
+  else (pure ())
+  if ((← readReg SPESampleInFlight) : Bool)
+  then (SPESampleGeneralPurposeLoadStore ())
+  else (pure ())
+
+def decode_stur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := false
+  let postindex : Bool := false
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := (sign_extend imm9 64)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let memop ← (( do (undefined_MemOp ()) ) : SailM MemOp )
+  let is_signed ← (( do (undefined_bool ()) ) : SailM Bool )
+  let regsize : Int := 32
+  let (is_signed, memop, regsize) ← (( do
+    if (((BitVec.join1 [(BitVec.access opc 1)]) == 0#1) : Bool)
+    then
+      (let memop : MemOp :=
+        if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Int :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
+    else
+      (do
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then
+            (do
+              let memop : MemOp := MemOp_PREFETCH
+              if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              (pure (is_signed, memop, regsize)))
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((BitVec.join1 [(BitVec.access opc 0)]) == 1#1)) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let regsize : Int :=
+                if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+  let regsize := regsize
+  let datasize := (Int.shiftl 8 scale)
+  let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
+  let wb_unknown : Bool := false
+  let rt_unknown : Bool := false
+  let c ← (( do (undefined_Constraint ()) ) : SailM Constraint )
+  let (c, wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:38205.113-38205.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (c, wb_unknown, wback)))
+    else (pure (c, wb_unknown, wback)) ) : SailM (Constraint × Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:38224.107-38224.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
+          (do
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_offset_normal datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
 
 def decode_madd_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Ra : (BitVec 5)) (o0 : (BitVec 1)) (Rm : (BitVec 5)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)

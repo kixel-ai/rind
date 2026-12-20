@@ -212,13 +212,8 @@ mod generic {
     pub(crate) mod splitmix;
     #[cfg(rind_lazy_der)]
     pub(super) mod wait_once;
-    // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
-    // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
-    // check the assembly against.
-    #[cfg(any(
-        rind_backend = "portable",
-        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
-    ))]
+    // The portable SHA compressors also serve as assembly test oracles.
+    #[cfg(any(rind_backend = "portable", test))]
     pub(super) mod sha1;
     #[cfg(any(
         all(rind_backend = "portable", not(rind_sha256_iram)),
@@ -226,12 +221,10 @@ mod generic {
     ))]
     pub(super) mod sha256;
     // FIPS 180-4 §4.2.2, one copy. The ESP-IDF Xtensa compressor and the
-    // portable one above both read it, as do aarch64's interleaved SLH-DSA
-    // lanes. Other aarch64 builds compile no reader, so the table stays out
-    // there: clippy denies an unused static.
+    // portable one above read it. Other builds compile no reader, so the
+    // table stays out there: clippy denies an unused static.
     #[cfg(any(
         rind_backend = "portable",
-        all(feature = "slh-dsa", rind_backend = "aarch64"),
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
     pub(super) mod sha256_k;
@@ -598,7 +591,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::mont::{mont_mul, mont_sqr};
         pub(crate) use x86_64::mont_exp::mont_exp;
         pub(crate) use x86_64::rsaz::Rsaz;
-        pub(crate) use x86_64::rsaz_avx512::{Operands, RsazAvx512};
         pub(crate) use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
         pub(crate) use x86_64::mlkem_sample_poly_ntt_8x::mlkem_sample_poly_ntt_8x;
 

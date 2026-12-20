@@ -359,7 +359,7 @@ theorem rsa_oaep_decrypt_spec (h : Runs) {L : Nat} (hs : HashSpec inst H B L max
     (N E D P Q DP DQ QI : Nat) (hk : RsaKeyPairOf ⟨dk.key, ⟨dk.public.key⟩⟩ N E D P Q DP DQ QI)
     (hp : MontProducts ((N.size + 63) / 64))
     (hcrt : dk.key.ifma.w = 0#usize → MontProducts (keyWords P Q) ∧
-      (keyWords P Q = 16 ∨ keyWords P Q = 32) ∧ NoRsazPair (keyWords P Q))
+      (keyWords P Q = 16 ∨ keyWords P Q = 32))
     (ciphertext label : Slice U8) (hl : label.length ≤ max) :
     dk.decrypt ciphertext label ⦃ r =>
       match r with

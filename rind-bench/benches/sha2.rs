@@ -84,18 +84,18 @@ mod sha256 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_input(size: Size) -> (ossl_evp::Digest, Buf) {
+    fn openssl_input(size: Size) -> (ossl_evp::Digest<32>, Buf) {
         let mut digest = ossl_evp::Digest::new(c"SHA256");
         let input = size.zeros();
         let expected = rind::digest::digest(&rind::digest::SHA256, &input);
-        assert_eq!(digest.hash::<32>(&input), expected.as_ref());
-        assert_eq!(digest.hash::<32>(&input), expected.as_ref());
+        assert_eq!(digest.hash(&input), expected.as_ref());
+        assert_eq!(digest.hash(&input), expected.as_ref());
         (digest, input)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(args = HASH_SIZES, setup = openssl_input)]
-    fn openssl((digest, input): &mut (ossl_evp::Digest, Buf)) -> [u8; 32] {
+    fn openssl((digest, input): &mut (ossl_evp::Digest<32>, Buf)) -> [u8; 32] {
         digest.hash(input)
     }
 }
@@ -138,18 +138,18 @@ mod sha512 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_input(size: Size) -> (ossl_evp::Digest, Buf) {
+    fn openssl_input(size: Size) -> (ossl_evp::Digest<64>, Buf) {
         let mut digest = ossl_evp::Digest::new(c"SHA512");
         let input = size.zeros();
         let expected = rind::digest::digest(&rind::digest::SHA512, &input);
-        assert_eq!(digest.hash::<64>(&input), expected.as_ref());
-        assert_eq!(digest.hash::<64>(&input), expected.as_ref());
+        assert_eq!(digest.hash(&input), expected.as_ref());
+        assert_eq!(digest.hash(&input), expected.as_ref());
         (digest, input)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(args = HASH_SIZES, setup = openssl_input)]
-    fn openssl((digest, input): &mut (ossl_evp::Digest, Buf)) -> [u8; 64] {
+    fn openssl((digest, input): &mut (ossl_evp::Digest<64>, Buf)) -> [u8; 64] {
         digest.hash(input)
     }
 }

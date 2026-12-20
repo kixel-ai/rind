@@ -14,7 +14,6 @@ mod ossl {
 
     use foreign_types::ForeignType;
     use openssl::pkey::{HasPrivate, HasPublic, PKey, Private};
-    use openssl::pkey_ctx::PkeyCtx;
 
     use super::ossl_evp;
 
@@ -38,7 +37,7 @@ mod ossl {
     }
 
     pub fn encaps<T: HasPublic>(key: &PKey<T>) -> ([u8; CIPHERTEXT_LEN], [u8; SECRET_LEN]) {
-        let ctx = PkeyCtx::new(key).unwrap();
+        let ctx = ossl_evp::key_ctx(key);
         let mut ciphertext = [0u8; CIPHERTEXT_LEN];
         let mut secret = [0u8; SECRET_LEN];
         let mut ciphertext_len = ciphertext.len();
@@ -114,7 +113,7 @@ mod ossl {
     }
 
     pub fn decaps<T: HasPrivate>(key: &PKey<T>, ciphertext: &[u8]) -> [u8; SECRET_LEN] {
-        let ctx = PkeyCtx::new(key).unwrap();
+        let ctx = ossl_evp::key_ctx(key);
         let mut secret = [0u8; SECRET_LEN];
         let mut secret_len = secret.len();
         unsafe {
@@ -436,28 +435,23 @@ mod mlkem768_encaps {
     encaps_rows!(MlKem768, ML_KEM_768, mlkem768, MlKem768PublicKey);
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> [u8; ossl::PUBLIC_KEY_LEN] {
-        use openssl::pkey::{KeyType, PKey};
+    fn openssl_key() -> (ossl_evp::PublicParser, [u8; ossl::PUBLIC_KEY_LEN]) {
         ossl::require();
         let rind_decaps = rind::kem::DecapsulationKey::<rind::kem::MlKem768>::generate().unwrap();
         let encaps_bytes: [u8; ossl::PUBLIC_KEY_LEN] =
             rind_decaps.public_key().as_ref().try_into().unwrap();
-        let ossl_pub =
-            PKey::public_key_from_raw_bytes_ex(None, KeyType::ML_KEM_768, None, &encaps_bytes)
-                .unwrap();
+        let mut parser = ossl_evp::PublicParser::new(c"ML-KEM-768");
+        let ossl_pub = parser.parse(&encaps_bytes);
         let (ct, secret) = ossl::encaps(&ossl_pub);
         let ct = rind::kem::Ciphertext::<rind::kem::MlKem768>::new(&ct).unwrap();
         assert_eq!(rind_decaps.decapsulate(&ct).as_ref(), &secret);
-        encaps_bytes
+        (parser, encaps_bytes)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(setup = openssl_key)]
-    fn openssl(encaps_bytes: &[u8; ossl::PUBLIC_KEY_LEN]) {
-        use openssl::pkey::{KeyType, PKey};
-        let encaps =
-            PKey::public_key_from_raw_bytes_ex(None, KeyType::ML_KEM_768, None, encaps_bytes)
-                .unwrap();
+    fn openssl((parser, encaps_bytes): &mut (ossl_evp::PublicParser, [u8; ossl::PUBLIC_KEY_LEN])) {
+        let encaps = parser.parse(encaps_bytes);
         black_box(ossl::encaps(&encaps));
     }
 
@@ -596,14 +590,18 @@ mod mlkem768_combined {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = ossl::keygen_ctx)]
-    fn openssl(keygen: &mut ossl_evp::Keygen) {
-        use openssl::pkey::{KeyType, PKey};
+    fn openssl_setup() -> (ossl_evp::Keygen, ossl_evp::PublicParser) {
+        (
+            ossl::keygen_ctx(),
+            ossl_evp::PublicParser::new(c"ML-KEM-768"),
+        )
+    }
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_setup)]
+    fn openssl((keygen, parser): &mut (ossl_evp::Keygen, ossl_evp::PublicParser)) {
         let decaps = keygen.generate();
         let encaps_encoded = ossl_evp::raw_public_key::<{ ossl::PUBLIC_KEY_LEN }, _>(&decaps);
-        let encaps =
-            PKey::public_key_from_raw_bytes_ex(None, KeyType::ML_KEM_768, None, &encaps_encoded)
-                .unwrap();
+        let encaps = parser.parse(&encaps_encoded);
         let (ciphertext, _secret) = ossl::encaps(&encaps);
         black_box(ossl::decaps(&decaps, &ciphertext));
     }

@@ -147,32 +147,12 @@ pub(super) fn joined_len(pieces: &[&[u8]]) -> Result<u64, Error> {
 
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
         match (self.vg, self.ssse3, buffer.len()) {
-            (Some(vg), _, len @ VG_MIN_LEN..) => {
-                // VG's AVX2 routine runs what follows its eight-block loop
-                // on narrower paths, which lose to the kernel for two to
-                // four blocks.
-                let tail = match len % 512 {
-                    tail @ 65..VG_MIN_LEN => tail,
-                    _ => 0,
-                };
-                let (whole, rest) = buffer.split_at_mut(len - tail);
-                cipher_vg(vg, &self.key, &self.counter_nonce, whole);
-                if !rest.is_empty() {
-                    let mut counter_nonce = self.counter_nonce;
-                    counter_nonce[0] = counter_nonce[0].wrapping_add((whole.len() / 64) as u32);
-                    // SAFETY: either of VG's tokens proves the `avx2` cpu feature.
-                    unsafe { cipher_avx2(&self.key, &counter_nonce, rest) };
-                }
-            }
-            // SAFETY: either of VG's tokens proves the `avx2` cpu feature.
-            (Some(_), _, 65..) => unsafe { cipher_avx2(&self.key, &self.counter_nonce, buffer) },
+            (Some(vg), _, VG_MIN_LEN..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
+            (Some(vg), _, 65..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
             // SAFETY: the buffer is at least `SSSE3_4X_MIN_LEN` bytes.
             (None, Some(t), SSSE3_4X_MIN_LEN..) => unsafe {
                 cipher_ssse3_4x(t, &self.key, &self.counter_nonce, buffer)
             },
-            // As in aws-lc, which runs integer code here. The kernel computes
-            // one block as a single serial chain, which Zen 5's two-cycle
-            // vector latency makes slower than this.
             _ => chacha20::cipher(&self.key, &self.counter_nonce, buffer),
         }
         self.counter_nonce[0] =
@@ -180,17 +160,13 @@ pub(super) fn joined_len(pieces: &[&[u8]]) -> Result<u64, Error> {
     }
 
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
-        // On Neoverse N2, VG's SVE2 code lost by up to 2.3x below 192
-        // bytes and 1.22x at 256..=383. Keep 416..=447 in the second
-        // range: at most 2% slower on N2 and 28–29% faster on V3.
-        // Without SVE2, keep the ranges where VG won on both Apple M5
-        // Pro and N2. It lost by up to 7% between them on N2.
+        // Below three blocks on SVE2 or four on NEON, the scalar loop
+        // avoids setting up VG's 768-byte streaming state.
         match (self.sve2, buffer.len()) {
-            (Some(_), 192..=255 | 384..)
-            | (None, 512..=543 | 640..=655 | 704..=815 | 896..=927 | 960..) => {
+            (Some(_), 192..) | (None, 256..) => {
                 cipher_vg(self.sve2, &self.key, &self.counter_nonce, buffer)
             }
-            _ => cipher_neon(&self.key, &self.counter_nonce, buffer),
+            _ => cipher_scalar(&self.key, &self.counter_nonce, buffer),
         }
         self.counter_nonce[0] =
             self.counter_nonce[0].wrapping_add(buffer.len().div_ceil(64) as u32);
