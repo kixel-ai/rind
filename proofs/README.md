@@ -4114,15 +4114,15 @@ parts. `Rind/X86_64/Shake4xAvx2.lean` proves rind's four-way AVX2 SHAKE256,
   under SHAKE256's 136-byte rate in all, and FIPS 202's round constants, each
   output is the first 32 bytes of SHAKE256 on its input's parts in turn.
 
-`absorb` and `part` write each input's words to its lane of the rate's
-vectors, by broadcast, 4x4 transpose, or one at a time; the padding follows
-them; each four-way round is `keccakRound` on each state, by unfolding both,
-and the VL round is the AVX2 one, since their rotations agree; and the
-transposes and stores give each state's first four lanes as bytes. These are
-over `Rind/X86_64/Simd.lean`'s models and `Rind/X86_64/SlhDsa/AssemblyExternal.lean`'s
-hand models of the four-way kernel's `shared`, a pointer compare modelled as
-equality and an opaque test of the address, and its `row` and `store`, a
-32-byte load and store. No theorem assumes `RunsSha3`: the kernels' callers
+`absorb` and `part` pack one word per input into each vector before padding.
+Each four-way round is `keccakRound` on each state, and the VL round agrees
+because its rotations agree. `Rind/X86_64/KeccakTranspose.lean` runs the
+four-way output transpose registered in `RindIsa.Proven` and proves its
+register effects and empty leakage trace. `Keccak4xAvx2.lean` proves those
+outputs are the four columns. The remaining intrinsics use
+`Rind/X86_64/Simd.lean`. `Rind/X86_64/SlhDsa/AssemblyExternal.lean` binds
+the transpose operands and models the shared 32-byte digest store.
+No theorem assumes `RunsSha3`: the kernels' callers
 pick them by CPU feature.
 
 SLH-DSA is proven against `Rind/SlhDsa.lean`'s transliteration of FIPS 205

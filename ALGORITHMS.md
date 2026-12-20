@@ -74,7 +74,7 @@ verified-garbage's routines re-encoded for it ?.
 | ML-KEM-768 | verified-garbage ? | mlkem-native ✓ + s2n-bignum ✓ + Graviola ✓ + verified-garbage ? |  |  |  |
 | X-Wing, over the rows it builds on | rind ? |  |  |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ? | mldsa-native ? + s2n-bignum ✓ |  |  |  |
-| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + XKCP ✓ + rind ? | SPHINCS+ ✓ + rind ? |  |  |  |
+| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + XKCP ? + rind ? | SPHINCS+ ✓ + rind ? |  |  |  |
 | RSA signatures, OAEP, key generation | s2n-bignum ✓ + aws-lc ⚡ + rind ⚡ + verified-garbage | s2n-bignum ✓ + aws-lc ⚡ |  |  |  |
 
 - RSA: x86_64 with ADX multiplies 1024- and 2048-bit moduli by
@@ -1528,7 +1528,7 @@ have some different options depending on CPU features:
   Keccak-f on each state (`Rind/X86_64/Keccak8Avx512.lean`).
 - We have s2n-bignum's verified 4-wide Keccak-f using AVX2 on x86-64, and its
   single-state Keccak-f otherwise, except that SLH-DSA's one-block SHAKE
-  hashes of three or four lanes run a port of XKCP's four-way Keccak-f ✓
+  hashes of three or four lanes run a port of XKCP's four-way Keccak-f ?
   (see [SLH-DSA](#slh-dsa)).
 - We have s2n-bignum's verified 2-wide Keccak-f using Neon+SHA3 on Apple
   targets.
@@ -1646,12 +1646,11 @@ x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
   `PK.seed`, the address, and the message where they lie, without copying
   them together. On x86_64 with AVX2, the one-block hashes of three or
   four lanes (every F, H, and PRF) run a Rust port of [XKCP]'s
-  `KeccakP1600times4_PermuteAll_24rounds` ✓, its 25 vectors each holding
-  one word of all four states, built straight from the lanes' words as
-  [SPHINCS+]'s AVX2 SHAKE builds them: `PK.seed`, which every lane shares,
-  broadcast, four words of four lanes by a 4x4 transpose, and the digests
-  stored by another. It is compiled a second time for AVX-512 VL, whose
-  `vprolq` rotates a word in one instruction. With AVX-512, five to eight
+  `KeccakP1600times4_PermuteAll_24rounds` ?, its 25 vectors each holding
+  one word of all four states. The kernel loads one 64-bit word per
+  input into each vector. An AVX2 assembly block transposes the first
+  four vectors into four digests. The AVX-512 VL copy rotates a word with
+  one `vprolq` instruction. With AVX-512, five to eight
   lanes run rind's eight-way Keccak-f instead, the one ML-KEM's sampler and
   ML-DSA's expansion run, which `proofs/` proves
   (`Rind/X86_64/Keccak8Avx512.lean`), on every vendor's cores. Hashes of
@@ -1659,14 +1658,13 @@ x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
   four states around the backend's four-way Keccak-f, as ML-KEM's (see
   [ML-KEM-768](#ml-kem)); a single lane, as verification's paths up
   each tree hash, runs one state.
-- On an AVX2-only Arrow Lake core (Core Ultra 7 270K Plus) the SHAKE sets
-  sign in 0.98-1.00x the time of SPHINCS+'s `shake-avx2` built by GCC with
-  `-march=haswell`, and verify in 0.96-1.03x, within run-to-run noise: the
-  four-way kernel with its transposes takes fewer cycles than the C's
-  permutation and state building, and Clang's build of the same C is
+- In the original comparison on an AVX2-only Arrow Lake core (Core Ultra
+  7 270K Plus), the SHAKE sets signed in 0.98-1.00x the time of SPHINCS+'s
+  `shake-avx2` built by GCC with `-march=haswell`, and verified in
+  0.96-1.03x, within run-to-run noise. Clang's build of the same C was
   2-4% slower than GCC's. With AVX-512 on Zen 5 (Ryzen 9 9950X) they
-  sign in 0.49-0.63x the time of the same C built with `-march=native`,
-  which runs four lanes, and verify in 0.75-0.88x. XKCP's port replaces
+  signed in 0.49-0.63x the time of the same C built with `-march=native`,
+  which runs four lanes, and verified in 0.75-0.88x. XKCP's port replaces
   s2n-bignum's verified four-way Keccak-f, which transposes four separate
   states in and out on every call, as it measured faster. `proofs/` proves
   the port and its VL copy (`Rind/X86_64/Shake4xAvx2.lean`), and the
