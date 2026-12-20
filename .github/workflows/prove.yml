@@ -416,8 +416,10 @@ jobs:
           check: hol-light armv7
           key: ${{ needs.keys.outputs.hol-light-armv7 }}
 
-  # `admin/prove cosim` runs both campaigns as four shards each. On hosted
-  # AVX-512 runners, which also check the ZMM and
+  # `admin/prove cosim` first replays the fixed Lean flag cases on upstream's
+  # HOL Light x86 model in four shards, then runs both CPU campaigns as four
+  # shards each on hosted runners. The timings below are for the
+  # CPU campaigns. On hosted AVX-512 runners, which also check the ZMM and
   # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
   # minutes and the job 21; on the slower runners without AVX-512, 20 and
   # 22, and the job 27. Run one after the other on one CPU, the job took

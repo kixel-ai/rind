@@ -293,7 +293,7 @@ def step (τ : T) : Instr → Option T
   | .alu op d src => aluStep τ op d src true
   | .alu32 op d src => aluStep τ op d src false
   -- The result is a function of the old value of `d`, and so are the
-  -- flags that change (`btr` keeps ZF and leaves OF and SF undefined).
+  -- flags that change (`btr` defines only CF).
   | .shift32 _ d _ | .shift _ d _ | .btr d _ =>
     some { τ with flags := τ.flags && pub τ d, bases := kill τ d, lo := .empty }
   | .bswap32 d | .bswap d => some { τ with bases := kill τ d, lo := .empty }
@@ -1887,8 +1887,7 @@ theorem step_sound {τ τ' : T} {i : Instr} {s₁ s₂ s₁' s₂' : State} (ha 
       · simp only [State.setReg, State.setFlags, hrd, ↓reduceIte]; exact ha.rf.1 r hr
     · simp only [Bool.and_eq_true] at hf
       have hd := ha.reg hf.2
-      obtain ⟨-, hz, -, -⟩ := ha.rf.2 hf.1
-      simp only [State.setReg, hd, State.setFlags, hz, and_self]
+      simp only [State.setReg, hd, State.setFlags, and_self]
   | movzx8 d m | movzx16 d m =>
     simp only [reduceStep] at hs
     split at hs <;> [skip; cases hs]

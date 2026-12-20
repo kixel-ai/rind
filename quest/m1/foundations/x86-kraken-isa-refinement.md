@@ -55,5 +55,4 @@ Decided 2026-12-16 ([maintainer](https://github.com/kixel-ai/rind/pull/2171#issu
 
 ## Related
 
-- [Check x86_64 flag definedness against upstream HOL Light](/quest/m2/tcb/x86-flag-definedness.md) - checks flag definedness dynamically against upstream `s2n-bignum`
 - [rind's x86_64 and aarch64 HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - x86_64 ports wait on this grounding so they never move off an audited foundation

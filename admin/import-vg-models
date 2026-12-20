@@ -11,7 +11,8 @@ that rind can run against the CPU through those models, so a proof of VG's
 about a routine rind vendors rests on a model this has checked. This copies
 the modules the cosimulation and those theorems need, `ROOTS`, the proof
 of each assembly root and every module they import at REV. It also writes the
-corresponding axiom pins in Rind/VgAudit/.
+corresponding axiom pins in Rind/VgAudit/. Both import and --check apply
+rind's BTR flag correction and the matching taint proof change.
 `--tables` generates the two P-256 tables locally, and `--check` compares
 the generated text.
 The import reads the pinned Git objects, whatever the clone's
@@ -435,6 +436,25 @@ def main():
 
     proofs, audits = proof_roots()
     want = closure(clone, ROOTS + proofs)
+
+    # See UPSTREAM.md, "verified-garbage preserves ZF after BTR". Reproduce
+    # rind's common semantics and proof, and flag a changed pin for review.
+    def patch(module, old, new):
+        if want[module].count(old.encode()) != 1:
+            sys.exit(f"admin/import-vg-models: review the BTR patch for {module} at {REV}")
+        want[module] = want[module].replace(old.encode(), new.encode())
+
+    gpr = "VerifiedGarbage.TCB.X86_64.Gpr"
+    patch(gpr, "and PF are not modelled.) -/\ndef execBtr",
+          "and PF are not modelled.) AMD leaves ZF undefined, so like s2n-bignum\n"
+          "we define only CF across both architectures. -/\ndef execBtr")
+    patch(gpr, "s.setFlags (some (a.getLsbD n)) none s.zf none",
+          "s.setFlags (some (a.getLsbD n)) none none none")
+    taint = "VerifiedGarbage.Proof.Framework.X86_64.Taint"
+    patch(taint, "`btr` keeps ZF and leaves OF and SF undefined", "`btr` defines only CF")
+    patch(taint, "      obtain ⟨-, hz, -, -⟩ := ha.rf.2 hf.1\n"
+          "      simp only [State.setReg, hd, State.setFlags, hz, and_self]",
+          "      simp only [State.setReg, hd, State.setFlags, and_self]")
 
     if missing := sorted(set(TABLES) - set(want)):
         sys.exit(f"admin/import-vg-models: no root imports {', '.join(missing)}: drop it from TABLES")

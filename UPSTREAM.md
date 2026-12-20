@@ -287,6 +287,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ## Proofs
 
+### verified-garbage preserves ZF after BTR
+
+- **Breaks:** The pinned `execBtr` follows Intel, but AMD leaves ZF undefined. Rind supports both.
+- **Reproduce:** Replay the original BTR rows from [the contributor PR](https://github.com/kixel-ai/rind/pull/1887) with `admin/prove cosim`. HOL Light reports an undefined ZF.
+- **Workaround:** `admin/import-vg-models` sets ZF to `none` in the vendored model and removes the taint proof's use of the old ZF.
+- **Reported:** No upstream post. Rind owns its vendored model.
+- **Goes when:** The pinned model defines only CF after BTR and its proof checks with that change.
+
 ### Lake restores empty artifacts
 
 - **Breaks:** Lake can successfully restore an empty cached `.olean` by hard link. Lean then rejects the import with `invalid header`. Run `admin/test-lean-cache` in the proof shell to reproduce it.
