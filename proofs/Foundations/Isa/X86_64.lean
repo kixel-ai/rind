@@ -29,6 +29,9 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       let m : MemOp := { base, disp }
       is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
         .vg (.vmovdqu32Store m .xmm12)]
+      is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12,
+        .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
+        .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
     for scale in [1, 2, 4, 8] do

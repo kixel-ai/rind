@@ -108,6 +108,16 @@ theorem Witness.observe [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k
     simp only [X86Observer.observe, pre, addrs, ha, List.nil_append, List.map]
     rw [last]
     exact observedTransfer access post
+  | extension form hs =>
+    obtain ⟨a, ha, access⟩ := form.access hs h e p
+    have pre : before k p j = some [] := by
+      cases form <;> rfl
+    have last : (fun t out => post (after j t out) out) = post := by
+      cases form <;> rfl
+    simp only [X86Observer.observe, pre, List.nil_append, List.map]
+    rw [ha]
+    rw [last]
+    exact observedTransfer access post
 
 theorem Edge.observations [Kraken.Labels] {p base j s tr t pc k}
     (edge : Edge base p j s tr t pc) (h : Matches s.vg k) (d : Extends base k.dmem)

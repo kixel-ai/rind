@@ -95,12 +95,19 @@ theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
 inductive Witness : Instr → _root_.Instr → Prop
   | register {i j} {proof : RindRefines i j} (eq : registers i = some ⟨j, proof⟩) : Witness i j
   | memory {i j m w} (form : MemoryForm m (address m w) i j) (hs : w.bytes = m.scale) : Witness (.vg i) j
+  | extension {i j m w} (form : AlignedExtension m (address m w) i j) (hs : w.bytes = m.scale) : Witness i j
 
 def memory (m : MemOp) {i : VG.X86_64.Instr}
     (form : ∀ a, { j // MemoryForm m a i j }) : Option { j // Witness (.vg i) j } :=
   (scale m.scale).map fun w =>
     let j := form (address m w.val)
     ⟨j.val, .memory j.property w.property⟩
+
+def extension (m : MemOp) {i : Instr}
+    (form : ∀ a, { j // AlignedExtension m a i j }) : Option { j // Witness i j } :=
+  (scale m.scale).map fun w =>
+    let j := form (address m w.val)
+    ⟨j.val, .extension j.property w.property⟩
 
 /-- One public translator supplies both functional and leakage proofs. -/
 def translate (i : Instr) : Option { j // Witness i j } :=
@@ -135,6 +142,10 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.evStore m r) => memory m fun _ => ⟨_, .evMove (.store r)⟩
     | .vg (.e5Load d m) => memory m fun _ => ⟨_, .evMove (.loadZ d)⟩
     | .vg (.e5Store m r) => memory m fun _ => ⟨_, .evMove (.storeZ r)⟩
+    | .movdqaLoad d m => extension m fun _ => ⟨_, .load d⟩
+    | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
+    | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩
+    | .vmovdqaStore l m r => extension m fun _ => ⟨_, .storeV l r⟩
     | _ => none
 
 /-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -171,6 +182,9 @@ theorem Witness.step [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k}
   | memory form hs =>
     simp only [exec, Option.map_eq_some_iff] at e
     obtain ⟨_, e, rfl⟩ := e
+    obtain ⟨_, _, transfer⟩ := form.access hs h e p
+    exact transfer.functional
+  | extension form hs =>
     obtain ⟨_, _, transfer⟩ := form.access hs h e p
     exact transfer.functional
 
