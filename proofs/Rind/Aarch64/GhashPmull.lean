@@ -122,7 +122,7 @@ theorem sshr31 (x : BitVec 32) : x.sshiftRight 31 = if x.getLsbD 31 then 0xfffff
   by_cases hb : x.getLsbD 31 <;> simp only [hb, ite_true, Bool.false_eq_true, ite_false] <;>
     apply BitVec.eq_of_getLsbD_eq <;> intro i hi <;> interval_cases i <;>
     simp only [BitVec.getLsbD_sshiftRight, BitVec.msb_eq_getLsbD_last] <;>
-    simp (config := { decide := true }) [hb, ← BitVec.getLsbD_eq_getElem]
+    simp (config := { decide := true }) [hb, -BitVec.getLsbD_eq_getElem]
 
 /-- The two lanes doubled, as one shift of the whole: lane 0's top bit carries
 into lane 1's bottom. -/
@@ -133,7 +133,7 @@ theorem shift_halves (h : BitVec 128) :
     apply BitVec.eq_of_getLsbD_eq <;> intro i hi <;> interval_cases i <;>
     simp only [BitVec.getLsbD_xor, BitVec.getLsbD_append, BitVec.getLsbD_shiftLeft,
       BitVec.getLsbD_extractLsb'] <;>
-    simp (config := { decide := true }) [hb, ← BitVec.getLsbD_eq_getElem]
+    simp (config := { decide := true }) [hb, -BitVec.getLsbD_eq_getElem]
 
 theorem lane32_app0 (a b c d : BitVec 32) : lane32 (a ++ b ++ c ++ d) 0 = d :=
   rind.select.lane32_ofLanes32 (fun i => if i = 0 then d else if i = 1 then c else if i = 2 then b else a)
@@ -179,9 +179,9 @@ def zipm (a b : BitVec 128) : BitVec 128 := lo (swap b ^^^ b) ++ lo (swap a ^^^ 
 
 /-- `htable` for the key powers `p`, H to H^8: each pair of powers swapped,
 their halves XORed zipped between them. -/
-def htableOf (p : List (BitVec 128)) : List (BitVec 128) :=
+def htableOf (p : List (BitVec 128)) : List (Std.Array U64 2#usize) :=
   [swap p[0]!, zipm p[0]! p[1]!, swap p[1]!, swap p[2]!, zipm p[2]! p[3]!, swap p[3]!,
-    swap p[4]!, zipm p[4]! p[5]!, swap p[5]!, swap p[6]!, zipm p[6]! p[7]!, swap p[7]!]
+    swap p[4]!, zipm p[4]! p[5]!, swap p[5]!, swap p[6]!, zipm p[6]! p[7]!, swap p[7]!].map wordsOf
 
 /-- A table for the GHASH key `H`: `htableOf` H to H^8, each shifted as
 Vale's `shift_key_1` does. -/
@@ -191,6 +191,51 @@ def TableFor (H : P) (t : low.aarch64.ghash.PmullTable) : Prop :=
 
 theorem xor_halves_eq (h : V) : low.aarch64.ghash.xor_halves h = ok (swap h ^^^ h) := by
   simp [low.aarch64.ghash.xor_halves, ext1_eq, veorq_u64]
+
+/-- The table stores the low 64-bit word first. -/
+theorem to_words_eq (x : BitVec 128) :
+    low.aarch64.ghash.to_words x = ok (wordsOf x) := by
+  have hlo : x.setWidth 64 = x.extractLsb' 0 64 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp [hi]
+  have h0 : UScalar.cast .U64 (UScalar.mk x : U128) = (⟨lo x⟩ : U64) := by
+    apply U64.bv_eq_imp_eq
+    simp [UScalar.cast_bv_eq, lo, hlo]
+  have hshift : x.ushiftRight 64 = (hi x).setWidth 128 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi'
+    by_cases h : i < 64
+    · simp [hi, h, hi']
+    · simp [hi, h, hi', BitVec.getLsbD_of_ge x (64 + i) (by omega)]
+  have hcast : UScalar.cast .U64 (⟨(hi x).setWidth 128⟩ : U128) = (⟨hi x⟩ : U64) := by
+    apply U64.bv_eq_imp_eq
+    simp [UScalar.cast_bv_eq]
+  simp only [low.aarch64.ghash.to_words, low.aarch64.ghash.to_u128, wordsOf, h0,
+    HShiftRight.hShiftRight, UScalar.shiftRight_IScalar, show (64#i32).val ≥ 0 by decide,
+    show (64#i32).toNat = 64 by decide, UScalar.shiftRight,
+    show 64 < UScalarTy.U128.numBits by decide, ↓reduceIte, lift, hshift, hcast, bind_ok]
+
+theorem from_words_eq (x : BitVec 128) :
+    low.aarch64.ghash.from_words (wordsOf x) = ok x := by
+  have h0 : (wordsOf x).index_usize 0#usize = ok (⟨lo x⟩ : U64) := by
+    simp [wordsOf, Std.Array.index_usize]
+  have h1 : (wordsOf x).index_usize 1#usize = ok (⟨hi x⟩ : U64) := by
+    simp [wordsOf, Std.Array.index_usize]
+  simp only [low.aarch64.ghash.from_words, low.aarch64.ghash.from_u128, h0, h1,
+    HShiftLeft.hShiftLeft, UScalar.shiftLeft_IScalar, show (64#i32).val ≥ 0 by decide,
+    ite_true, show (64#i32).toNat = 64 by decide, UScalar.shiftLeft,
+    show 64 < UScalarTy.U128.numBits by decide,
+    bind_ok, lift, UScalar.cast_bv_eq, UScalar.bv_or]
+  congr 1
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hk
+  have hi128 : i < 128 := by simpa [UScalarTy.U128_numBits_eq] using hk
+  by_cases h : i < 64
+  · simp [lo, h, hi128]
+  · have h' : i - 64 < 64 := by omega
+    have heq : 64 + (i - 64) = i := by omega
+    simp [hi, lo, h, hi128, h', heq, BitVec.getLsbD_extractLsb']
 
 /-- The table `PmullTable::new` builds for the key `h`. -/
 def pmullTableOf (h : BitVec 128) (o : Option low.aarch64.cpu.HaveSha3)
@@ -211,8 +256,9 @@ theorem pmull_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
       t.vg = ⟨none, tok⟩ := by
   refine ⟨pmullTableOf h.bv o ⟨none, tok⟩, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
   simp only [low.aarch64.ghash.PmullTable.new, low.aarch64.ghash.from_u128, low.aarch64.ghash.htable,
-    big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, low.aarch64.aes_gcm_vg.LazyVgKey.new]
-  rfl
+    big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, low.aarch64.aes_gcm_vg.LazyVgKey.new, to_words_eq]
+  simp [Std.Array.make, Std.Array.index_usize]
+  congr
 
 /-! ## `mul!` against the table -/
 
@@ -251,57 +297,36 @@ theorem toPoly_reduceAll_powers (H : P) (hH : Small H) (p : List (BitVec 128))
     toPoly (reduceAll (xs.zip (powersDesc p xs.length))) = sumPow H (xs.map toPoly) := by
   rw [toPoly_reduceAll, sum_powersDesc H hH p hp xs hl]
 
-theorem idx (a : Std.Array V 12#usize) (i : Usize) (hi : i.val < 12) :
+theorem idx {α : Type} [Inhabited α] (a : Std.Array α 12#usize) (i : Usize) (hi : i.val < 12) :
     a.index_usize i = ok a.val[i.val]! := by
   have h := Array.index_usize_spec a i (by simpa using hi)
   rw [getElem!_pos a.val i.val (by simpa using hi)]
   revert h; cases a.index_usize i <;> simp_all
 
-/-- The translated `_mul8` is `mul!` on each input and its power, then `reduce!`. -/
-theorem mul8_steps (t : low.aarch64.ghash.PmullTable) (a b c d e f g h : V) :
-    low.aarch64.ghash._mul8 t a b c d e f g h = (do
-      let w := t.htable.val
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep 0 0 0 a w[11]! w[10]! true
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi b w[9]! w[10]! false
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi c w[8]! w[7]! true
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi d w[6]! w[7]! false
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi e w[5]! w[4]! true
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi f w[3]! w[4]! false
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi g w[2]! w[1]! true
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep lo mi hi h w[0]! w[1]! false
-      low.aarch64.ghash.reduce lo mi hi) := by
-  simp (disch := decide) only [low.aarch64.ghash._mul8, low.aarch64.ghash.mulStep, low.aarch64.ghash.reduce,
-    idx, zero_eq, ext1_eq, p64_eq, high_p64_eq, veorq_u64, low.aarch64.ghash.GF128_POLY_HI, bind_ok,
-    Bool.false_eq_true, ite_true, ite_false, UScalar.ofNatCore_val_eq]
-  rfl
-
-/-- The translated `_mul_h` is one `mul!` by H, then `reduce!`. -/
-theorem mul_h_steps (t : low.aarch64.ghash.PmullTable) (a : V) :
-    low.aarch64.ghash._mul_h t a = (do
-      let (lo, mi, hi) ← low.aarch64.ghash.mulStep 0 0 0 a t.htable.val[0]! t.htable.val[1]! false
-      low.aarch64.ghash.reduce lo mi hi) := by
-  simp (disch := decide) only [low.aarch64.ghash._mul_h, low.aarch64.ghash.mulStep, low.aarch64.ghash.reduce,
-    idx, zero_eq, ext1_eq, p64_eq, high_p64_eq, veorq_u64, low.aarch64.ghash.GF128_POLY_HI, bind_ok,
-    Bool.false_eq_true, ite_false, UScalar.ofNatCore_val_eq]
-  rfl
-
 theorem mul8_eq (t : low.aarch64.ghash.PmullTable) (p : List (BitVec 128)) (ht : t.htable.val = htableOf p)
     (x1 x2 x3 x4 x5 x6 x7 x8 : BitVec 128) :
     low.aarch64.ghash._mul8 t x1 x2 x3 x4 x5 x6 x7 x8 =
       ok (reduceAll ([x1, x2, x3, x4, x5, x6, x7, x8].zip (powersDesc p 8))) := by
-  simp only [mul8_steps, bind_ok, ht, htableOf, List.getElem!_cons_succ,
-    List.getElem!_cons_zero, mulStep_lo, mulStep_hi, reduce_eq, reduceAll, accum, powersDesc,
-    List.range_succ, List.range_zero, List.nil_append, List.reverse_cons, List.reverse_nil, List.map_cons,
-    List.map_nil, List.cons_append, List.zip_cons_cons, List.zip_nil_right]
-  rfl
+  simp only [low.aarch64.ghash._mul8]
+  simp (disch := decide) only [idx, ht, htableOf, List.getElem!_cons_succ,
+    List.getElem!_cons_zero, from_words_eq,
+    zero_eq, ext1_eq, p64_eq, high_p64_eq, veorq_u64, low.aarch64.ghash.GF128_POLY_HI,
+    bind_ok, UScalar.ofNatCore_val_eq, reduceAll, accum, powersDesc, List.range_succ, List.range_zero, List.nil_append,
+    List.reverse_cons, List.reverse_nil, List.map_cons, List.map_nil, List.cons_append,
+    List.zip_cons_cons, List.zip_nil_right, karaTerms, reduceModel]
+  simp only [hi_swap, lo_swap, hi_swap_xor, zipm, hi_append, lo_append, poly_hi_lo]
 
 theorem mul_h_eq (t : low.aarch64.ghash.PmullTable) (p : List (BitVec 128)) (ht : t.htable.val = htableOf p)
     (x : BitVec 128) :
     low.aarch64.ghash._mul_h t x = ok (reduceAll ([x].zip (powersDesc p 1))) := by
-  simp only [mul_h_steps, bind_ok, ht, htableOf, List.getElem!_cons_succ,
-    List.getElem!_cons_zero, mulStep_lo, reduce_eq, reduceAll, accum, powersDesc, List.range_one,
-    List.reverse_singleton, List.map_cons, List.map_nil, List.zip_cons_cons, List.zip_nil_left]
-  rfl
+  simp only [low.aarch64.ghash._mul_h]
+  simp (disch := decide) only [idx, ht, htableOf, List.getElem!_cons_succ,
+    List.getElem!_cons_zero, from_words_eq,
+    zero_eq, ext1_eq, p64_eq, high_p64_eq, veorq_u64, low.aarch64.ghash.GF128_POLY_HI,
+    bind_ok, UScalar.ofNatCore_val_eq, reduceAll,
+    accum, powersDesc, List.range_one, List.reverse_singleton, List.map_cons, List.map_nil,
+    List.zip_cons_cons, List.zip_nil_left, karaTerms, reduceModel]
+  simp only [hi_swap, lo_swap, zipm, lo_append, poly_hi_lo]
 
 theorem toPoly_mul_h (H : P) (hH : Small H) (p : List (BitVec 128))
     (hp : ∀ i < 8, toPoly p[i]! = shiftKey1 128 gf128ModulusLowTerms (gPower H (i + 1))) (x : BitVec 128) :

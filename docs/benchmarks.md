@@ -136,7 +136,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | HMAC | 1.00× ? | 1.43× | 4.90× | 1.29× | 1.52× | 1.23× | 2.53× ◐ |
 | HKDF | 1.00× ? | 1.70× | 7.21× | 1.36× | - | 1.18× | 3.00× ◐ |
 | **Encrypted ClientHello and QUIC** | | | | | | | |
-| HPKE for ECH | 1.00× | 1.65× | - | - | - | 2.56× | 6.81× |
+| HPKE for ECH | 1.00× | - | - | - | - | 2.56× | 6.81× |
 | QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
 | **TLS 1.3 with rustls** | | | | | | | |
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
@@ -159,7 +159,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | Library | Build tools beyond rustc | Lacks, of the 21 algorithms benchmarked | Formally verified |
 |---|---|---|---|
 | rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ? (some CPUs), SHA-512 ? (some CPUs), SHA-3, HMAC ? (some CPUs), HKDF ? (some CPUs), X25519 ?, X448 ?, Ed25519 ? (some CPUs), P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs, some operations), ML-KEM ?, X-Wing ?, ML-DSA ?, HPKE ? (some CPUs), Argon2id ?, SLH-DSA ? (some CPUs); armv7: AES-GCM ?, ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ?, HMAC ? (some operations), X25519 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA (some operations); portable: SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ?, RSA ? (some operations), ML-KEM ?, X-Wing ?, SLH-DSA ?; x86_64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ? (some CPUs), XChaCha20-Poly1305 ? (some CPUs), SHA-256 ?, SHA-512 ?, SHA-3 ?, HMAC ?, HKDF ?, X25519 ?, X448 ?, Ed25519 ? (some CPUs), P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ? (some CPUs), X-Wing ? (some CPUs), ML-DSA ? (some CPUs), HPKE ? (some CPUs), Argon2id ?, SLH-DSA ?](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
-| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X448, X-Wing, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X448, X-Wing, HPKE (aws-lc-rs has no public HPKE API), Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [OpenSSL](https://github.com/sfackler/rust-openssl) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not) | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [ring](https://github.com/briansmith/ring) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, SHA-3, X448, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [RustCrypto + dalek](https://github.com/RustCrypto) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
@@ -280,10 +280,10 @@ Not timed on `nixos`: Ed448 key generation, Ed448 sign, Ed448 verify, full hands
 | HKDF-SHA384 expand | **320 ns** ? | 799 ns | 2.65 µs | 425 ns | - | 400 ns | 979 ns |
 | HKDF-SHA512 extract and expand | **1.09 µs** ? | 1.57 µs | 3.82 µs | 1.57 µs | - | 1.48 µs | 1.96 µs |
 | HKDF-SHA512 expand | **303 ns** ? | 784 ns | 2.60 µs | 425 ns | - | 389 ns | 993 ns |
-| HPKE X25519 sender setup | **26.73 µs** | 28.75 µs | - | - | - | 67.28 µs | 77.90 µs |
-| HPKE X25519 recipient setup | **21.01 µs** | 28.49 µs | - | - | - | 54.73 µs | 74.00 µs |
-| HPKE AES-128-GCM seal, 1350 B | **198 ns** | 481 ns | - | - | - | 580 ns | 4.23 µs |
-| HPKE AES-128-GCM open, 1350 B | **242 ns** | 517 ns | - | - | - | 652 ns | 4.34 µs |
+| HPKE X25519 sender setup | **26.73 µs** | - | - | - | - | 67.28 µs | 77.90 µs |
+| HPKE X25519 recipient setup | **21.01 µs** | - | - | - | - | 54.73 µs | 74.00 µs |
+| HPKE AES-128-GCM seal, 1350 B | **198 ns** | - | - | - | - | 580 ns | 4.23 µs |
+| HPKE AES-128-GCM open, 1350 B | **242 ns** | - | - | - | - | 652 ns | 4.34 µs |
 | AES-128 header protection | **5 ns** ? | 8 ns | - | 9 ns | - | - | - |
 | AES-256 header protection | **6 ns** ? | 10 ns | - | 11 ns | - | - | - |
 | ChaCha20 header protection | 83 ns ? | 87 ns | - | **83 ns** | - | - | - |
@@ -432,10 +432,10 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | HKDF-SHA384 expand | **244 ns** ? | 504 ns | 1.62 µs | 299 ns | - | 256 ns | 648 ns |
 | HKDF-SHA512 extract and expand | **871 ns** ? | 1.05 µs | 2.45 µs | 1.10 µs | - | 958 ns | 1.31 µs |
 | HKDF-SHA512 expand | **235 ns** ? | 506 ns | 1.61 µs | 301 ns | - | 265 ns | 651 ns |
-| HPKE X25519 sender setup | **17.54 µs** | 21.72 µs | - | - | - | 46.74 µs | 50.53 µs |
-| HPKE X25519 recipient setup | **13.50 µs** | 20.17 µs | - | - | - | 37.03 µs | 48.23 µs |
-| HPKE AES-128-GCM seal, 1350 B | **104 ns** | 254 ns | - | - | - | 360 ns | 2.06 µs |
-| HPKE AES-128-GCM open, 1350 B | **146 ns** | 297 ns | - | - | - | 398 ns | 2.12 µs |
+| HPKE X25519 sender setup | **17.54 µs** | - | - | - | - | 46.74 µs | 50.53 µs |
+| HPKE X25519 recipient setup | **13.50 µs** | - | - | - | - | 37.03 µs | 48.23 µs |
+| HPKE AES-128-GCM seal, 1350 B | **104 ns** | - | - | - | - | 360 ns | 2.06 µs |
+| HPKE AES-128-GCM open, 1350 B | **146 ns** | - | - | - | - | 398 ns | 2.12 µs |
 | AES-128 header protection | **2 ns** ? | 4 ns | - | 4 ns | - | - | - |
 | AES-256 header protection | **2 ns** ? | 6 ns | - | 6 ns | - | - | - |
 | ChaCha20 header protection | **60 ns** ? | 69 ns | - | 61 ns | - | - | - |
@@ -576,10 +576,10 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | HKDF-SHA384 expand | **269 ns** ? | 6.87 µs | 2.17 µs | 3.17 µs | - | 292 ns | 736 ns |
 | HKDF-SHA512 extract and expand | **998 ns** ? | 12.47 µs | 3.19 µs | 12.51 µs | - | 1.10 µs | 1.46 µs |
 | HKDF-SHA512 expand | **262 ns** ? | 6.28 µs | 2.14 µs | 3.14 µs | - | 288 ns | 737 ns |
-| HPKE X25519 sender setup | **26.64 µs** | 39.30 µs | - | - | - | 107.89 µs | 113.46 µs |
-| HPKE X25519 recipient setup | **19.00 µs** | 37.71 µs | - | - | - | 88.31 µs | 108.66 µs |
-| HPKE AES-128-GCM seal, 1350 B | **246 ns** | 349 ns | - | - | - | 475 ns | 3.17 µs |
-| HPKE AES-128-GCM open, 1350 B | **280 ns** | 420 ns | - | - | - | 525 ns | 3.34 µs |
+| HPKE X25519 sender setup | **26.64 µs** | - | - | - | - | 107.89 µs | 113.46 µs |
+| HPKE X25519 recipient setup | **19.00 µs** | - | - | - | - | 88.31 µs | 108.66 µs |
+| HPKE AES-128-GCM seal, 1350 B | **246 ns** | - | - | - | - | 475 ns | 3.17 µs |
+| HPKE AES-128-GCM open, 1350 B | **280 ns** | - | - | - | - | 525 ns | 3.34 µs |
 | AES-128 header protection | 5 ns ? | **4 ns** | - | 6 ns | - | - | - |
 | AES-256 header protection | **5 ns** ? | 5 ns | - | 6 ns | - | - | - |
 | ChaCha20 header protection | **81 ns** ? | 93 ns | - | 83 ns | - | - | - |
@@ -730,10 +730,10 @@ Not timed on `fedora`: Ed448 key generation, Ed448 sign, Ed448 verify, full hand
 | HKDF-SHA384 expand | **218 ns** ? | 524 ns | 1.83 µs | 298 ns | - | 234 ns | 606 ns |
 | HKDF-SHA512 extract and expand | **788 ns** ? | 1.09 µs | 2.66 µs | 1.11 µs | - | 893 ns | 1.26 µs |
 | HKDF-SHA512 expand | **211 ns** ? | 547 ns | 1.81 µs | 299 ns | - | 238 ns | 611 ns |
-| HPKE X25519 sender setup | **12.91 µs** | 18.94 µs | - | - | - | 47.25 µs | 51.80 µs |
-| HPKE X25519 recipient setup | **10.61 µs** | 18.70 µs | - | - | - | 37.53 µs | 49.23 µs |
-| HPKE AES-128-GCM seal, 1350 B | **99 ns** | 254 ns | - | - | - | 428 ns | 2.60 µs |
-| HPKE AES-128-GCM open, 1350 B | **127 ns** | 277 ns | - | - | - | 497 ns | 2.71 µs |
+| HPKE X25519 sender setup | **12.91 µs** | - | - | - | - | 47.25 µs | 51.80 µs |
+| HPKE X25519 recipient setup | **10.61 µs** | - | - | - | - | 37.53 µs | 49.23 µs |
+| HPKE AES-128-GCM seal, 1350 B | **99 ns** | - | - | - | - | 428 ns | 2.60 µs |
+| HPKE AES-128-GCM open, 1350 B | **127 ns** | - | - | - | - | 497 ns | 2.71 µs |
 | AES-128 header protection | **3 ns** ? | 4 ns | - | 6 ns | - | - | - |
 | AES-256 header protection | **3 ns** ? | 6 ns | - | 8 ns | - | - | - |
 | ChaCha20 header protection | **55 ns** ? | 62 ns | - | 55 ns | - | - | - |
@@ -886,10 +886,10 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | HKDF-SHA384 expand | **149 ns** ? | 309 ns | 1.48 µs | 186 ns | - | 172 ns | 564 ns |
 | HKDF-SHA512 extract and expand | **542 ns** ? | 634 ns | 2.18 µs | 608 ns | - | 597 ns | 1.12 µs |
 | HKDF-SHA512 expand | **146 ns** ? | 312 ns | 1.47 µs | 187 ns | - | 174 ns | 565 ns |
-| HPKE X25519 sender setup | **16.51 µs** | 19.42 µs | - | - | - | 35.18 µs | 39.80 µs |
-| HPKE X25519 recipient setup | **12.42 µs** | 17.31 µs | - | - | - | 26.72 µs | 37.24 µs |
-| HPKE AES-128-GCM seal, 1350 B | **168 ns** | 303 ns | - | - | - | 229 ns | 662 ns |
-| HPKE AES-128-GCM open, 1350 B | **190 ns** | 313 ns | - | - | - | 262 ns | 720 ns |
+| HPKE X25519 sender setup | **16.51 µs** | - | - | - | - | 35.18 µs | 39.80 µs |
+| HPKE X25519 recipient setup | **12.42 µs** | - | - | - | - | 26.72 µs | 37.24 µs |
+| HPKE AES-128-GCM seal, 1350 B | **168 ns** | - | - | - | - | 229 ns | 662 ns |
+| HPKE AES-128-GCM open, 1350 B | **190 ns** | - | - | - | - | 262 ns | 720 ns |
 | AES-128 header protection | **3 ns** ? | 3 ns | - | 4 ns | - | - | - |
 | AES-256 header protection | **4 ns** ? | 4 ns | - | 4 ns | - | - | - |
 | ChaCha20 header protection | **57 ns** ? | 70 ns | - | 66 ns | - | - | - |
@@ -1054,10 +1054,10 @@ Not timed on `azure-x64`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | HKDF-SHA384 expand | **424 ns** ? | 839 ns | 2.77 µs | 493 ns | - | 454 ns | 1.04 µs |
 | HKDF-SHA512 extract and expand | **1.31 µs** ? | 1.74 µs | 4.25 µs | 1.78 µs | - | 1.74 µs | 2.07 µs |
 | HKDF-SHA512 expand | **411 ns** ? | 842 ns | 2.75 µs | 503 ns | - | 452 ns | 1.03 µs |
-| HPKE X25519 sender setup | **23.81 µs** | 32.71 µs | - | - | - | 68.50 µs | 76.60 µs |
-| HPKE X25519 recipient setup | **17.24 µs** | 32.28 µs | - | - | - | 54.41 µs | 72.33 µs |
-| HPKE AES-128-GCM seal, 1350 B | **161 ns** | 358 ns | - | - | - | 569 ns | 3.58 µs |
-| HPKE AES-128-GCM open, 1350 B | **211 ns** | 474 ns | - | - | - | 671 ns | 3.80 µs |
+| HPKE X25519 sender setup | **23.81 µs** | - | - | - | - | 68.50 µs | 76.60 µs |
+| HPKE X25519 recipient setup | **17.24 µs** | - | - | - | - | 54.41 µs | 72.33 µs |
+| HPKE AES-128-GCM seal, 1350 B | **161 ns** | - | - | - | - | 569 ns | 3.58 µs |
+| HPKE AES-128-GCM open, 1350 B | **211 ns** | - | - | - | - | 671 ns | 3.80 µs |
 | AES-128 header protection | **5 ns** ? | 10 ns | - | 11 ns | - | - | - |
 | AES-256 header protection | **5 ns** ? | 12 ns | - | 13 ns | - | - | - |
 | ChaCha20 header protection | **97 ns** ? | 115 ns | - | 97 ns | - | - | - |
@@ -1208,10 +1208,10 @@ Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | HKDF-SHA384 expand | **248 ns** ? | 500 ns | 2.34 µs | 294 ns | - | 272 ns | 735 ns |
 | HKDF-SHA512 extract and expand | **910 ns** ? | 1.06 µs | 3.45 µs | 1.03 µs | - | 1000 ns | 1.45 µs |
 | HKDF-SHA512 expand | **243 ns** ? | 498 ns | 2.32 µs | 294 ns | - | 275 ns | 735 ns |
-| HPKE X25519 sender setup | **31.14 µs** | 33.37 µs | - | - | - | 66.85 µs | 79.66 µs |
-| HPKE X25519 recipient setup | **24.62 µs** | 32.81 µs | - | - | - | 53.41 µs | 76.30 µs |
-| HPKE AES-128-GCM seal, 1350 B | **395 ns** | 562 ns | - | - | - | 555 ns | 5.49 µs |
-| HPKE AES-128-GCM open, 1350 B | **447 ns** | 615 ns | - | - | - | 602 ns | 5.64 µs |
+| HPKE X25519 sender setup | **31.14 µs** | - | - | - | - | 66.85 µs | 79.66 µs |
+| HPKE X25519 recipient setup | **24.62 µs** | - | - | - | - | 53.41 µs | 76.30 µs |
+| HPKE AES-128-GCM seal, 1350 B | **395 ns** | - | - | - | - | 555 ns | 5.49 µs |
+| HPKE AES-128-GCM open, 1350 B | **447 ns** | - | - | - | - | 602 ns | 5.64 µs |
 | AES-128 header protection | **7 ns** ? | 8 ns | - | 12 ns | - | - | - |
 | AES-256 header protection | **7 ns** ? | 8 ns | - | 13 ns | - | - | - |
 | ChaCha20 header protection | **80 ns** ? | 101 ns | - | 92 ns | - | - | - |
@@ -1470,10 +1470,6 @@ This weekly snapshot has no comparable threaded TLS handshake results.
 | `hmac-sha384/*/reused-key/32B` | 0.67 ? |  |  |  | 0.74 ? |  |  |  | 0.77 | 0.77 | 0.77 | 0.92 | 0.79 | 0.77 ? |
 | `hmac-sha384/*/reused-key/64B` | 0.67 ? |  |  |  | 0.78 ? |  |  |  | 0.78 | 0.77 | 0.77 | 0.93 | 0.79 | 0.76 ? |
 | `hmac-sha384/*/reused-key/8KB` | 0.69 ? |  |  |  | 0.99 ? |  |  |  | 0.96 | 0.99 | 0.99 | 1.00 | 0.99 | 0.90 ? |
-| `hpke-x25519-aes128-gcm-open/*/1350B` | 0.40 |  |  |  | 0.50 |  |  |  | 0.54 |  | 0.94 | 0.68 | 0.92 | 0.77 |
-| `hpke-x25519-aes128-gcm-seal/*/1350B` | 0.38 |  |  |  | 0.58 |  |  |  | 0.54 |  | 0.95 | 0.69 | 0.93 | 0.78 |
-| `hpke-x25519-setup-recipient/*` | 0.71 |  |  |  | 0.76 |  |  |  | 0.61 |  | 0.64 | 0.31 | 0.32 | 0.55 |
-| `hpke-x25519-setup-sender/*` | 0.92 |  |  |  | 0.94 |  |  |  | 0.77 |  | 0.78 | 0.49 | 0.49 | 0.67 |
 | `jwt-eddsa-sign/*/load` | 0.97 |  |  |  | 0.98 |  |  |  | 0.74 |  | 0.74 | 0.69 | 0.69 | 0.67 |
 | `jwt-eddsa-sign/*/token` | 0.94 |  |  |  | 0.95 |  |  |  | 0.73 |  | 0.74 | 0.69 | 0.70 | 0.67 |
 | `jwt-eddsa-verify/*/load` | 61.45 |  |  |  | 98.86 |  |  |  | 52.39 |  | 52.39 | 145.69 | 131.41 | 107.89 |

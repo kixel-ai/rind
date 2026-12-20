@@ -19,17 +19,12 @@ macro_rules! rows {
     ($alg:ident, $rustcrypto:ty, $libcrux:path, $openssl:literal, $len:literal, $vg:ty) => {
         #[bench(args = HASH_SIZES, setup = input)]
         fn aws_lc_rs(input: &[u8]) {
-            let mut ctx = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::$alg);
-            ctx.update(input);
-            black_box(ctx.finish());
+            black_box(aws_lc_rs::digest::digest(&aws_lc_rs::digest::$alg, input));
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
         fn rustcrypto(input: &[u8]) {
-            use sha3::Digest;
-            let mut ctx = <$rustcrypto>::new();
-            ctx.update(input);
-            black_box(ctx.finalize());
+            black_box(<$rustcrypto as sha3::Digest>::digest(input));
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
@@ -39,9 +34,7 @@ macro_rules! rows {
 
         #[bench(args = HASH_SIZES, setup = rind_input)]
         fn rind(input: &Dit<Buf>) {
-            let mut ctx = rind::digest::Context::new(&rind::digest::$alg);
-            ctx.update(input);
-            black_box(ctx.finish());
+            black_box(rind::digest::digest(&rind::digest::$alg, input));
         }
 
         /// The fetched digest and message, after checking OpenSSL's digest of
@@ -79,9 +72,7 @@ macro_rules! rows {
         }
 
         fn verified_garbage_digest(input: &[u8]) -> impl AsRef<[u8]> + use<> {
-            let mut ctx = <$vg>::new();
-            ctx.update(input);
-            ctx.finalize()
+            <$vg>::digest(input)
         }
     };
 }
