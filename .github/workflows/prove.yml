@@ -12,11 +12,11 @@ name: prove
 # without blocking merges.
 # Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
-# Lean, each HOL Light target and the cosimulation cache a passing verdict
+# Bytes, Lean, each HOL Light target and the cosimulation cache a passing verdict
 # under the key that `result_key` in `admin/prove` computes from their
 # inputs. Scheduled and dispatched runs never read the cache: they check
 # everything, so a stale or planted entry never hides a failure there, and
-# save each key whose check passes. A push to main that changes rind's source
+# save passing keys except bytes. A push to main that changes rind's source
 # or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
@@ -182,7 +182,7 @@ jobs:
         env:
           JOBS: ${{ inputs.jobs }}
 
-  # Checks the bytes on every run: a release relies on them as on the proofs
+  # Reuse byte checks only on pushes to main: a release relies on them as on the proofs
   # (sh/release-proved.sh). That includes comparing the committed Lean axioms
   # with those generated from HOL Light theorems' statements. On hosted
   # runners, three printers run at a time to fit in 16 GiB. The statements
@@ -210,9 +210,25 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      - name: Key
+        id: key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind'
+        run: |
+          key=$(nix develop .#hol-light --command admin/prove key bytes)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+
+      - name: Restore bytes result
+        id: result
+        if: steps.key.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/prove/keys/bytes
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
       # Never an exact hit, so the newest entry with the prefix comes back.
       - name: Restore the HOL Light statements
-        if: github.event_name == 'push' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main')
+        if: steps.result.outputs.cache-hit != 'true' && (github.event_name == 'push' || (github.ref_type == 'branch' && github.ref != 'refs/heads/main'))
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
@@ -222,6 +238,7 @@ jobs:
       # Checkout cleans the workspace even when the runner keeps its home.
       # Only the restore above may supply statements to this check.
       - name: Bytes
+        if: steps.result.outputs.cache-hit != 'true'
         run: |
           nix develop .#hol-light --command env \
             XDG_CACHE_HOME="$GITHUB_WORKSPACE/.tmp/bytes-cache" \
@@ -235,7 +252,7 @@ jobs:
       # printed, since each archive depends only on its content key.
       - name: Statements key
         id: statements
-        if: ${{ success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '') }}
+        if: ${{ steps.result.outputs.cache-hit != 'true' && (success() || (failure() && hashFiles('.tmp/prove/hol-axioms/printed') != '')) }}
         env:
           MAIN: ${{ github.ref == 'refs/heads/main' }}
         # One key per printing program, so the saved entry is named for all.
@@ -261,6 +278,13 @@ jobs:
         with:
           path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
           key: ${{ steps.statements.outputs.key }}
+
+      - name: Save bytes result
+        if: steps.key.outputs.key != '' && steps.result.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/prove/keys/bytes
+          key: ${{ steps.key.outputs.key }}
 
   # On a push to main, computes the key of each cached HOL Light check,
   # looking each up without downloading anything. The jobs below skip a check

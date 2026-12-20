@@ -225,7 +225,7 @@ run = "sh/dispatch.sh task vet"
 # the scripts' self-tests.
 [tests.ledger]
 tier = "pr"
-paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
+paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", ".github/workflows/prove.yml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",

@@ -210,7 +210,7 @@ def checksum(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def input_digest(roots):
+def input_digest(roots, *, pass_key=False):
     """Fingerprint the translations' sources and the proofs, apart from the replay verdicts.
 
     The proof shell (flake.nix and flake.lock) stays out, since the replay key
@@ -228,6 +228,10 @@ def input_digest(roots):
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())
     inputs = [sorted(roots), cargo_inputs(), workspace["workspace"]["package"]]
     for name in sorted(paths.decode().split("\0")[:-1]):
+        # The CI pass hashes the scoped driver separately. Keep strict evidence
+        # and the replay's before/after check bound to the entire checkout.
+        if pass_key and name in ("admin/prove", "proofs/hol-light/objects.txt"):
+            continue
         with (ROOT / name).open("rb") as f:
             inputs.append((name, hashlib.file_digest(f, "sha256").hexdigest()))
     return checksum(inputs)
@@ -317,8 +321,8 @@ def write_summary(directory, roots, expected, reasons, *, strict_inputs):
 if __name__ == "__main__":
     with (ROOT / "benchmarks/verified.toml").open("rb") as inventory:
         roots = theorem_roots(tomllib.load(inventory)["verified"])
-    if sys.argv[1:] == ["--inputs"]:
-        print(input_digest(roots))
+    if sys.argv[1:] in (["--inputs"], ["--pass-inputs"]):
+        print(input_digest(roots, pass_key=sys.argv[1] == "--pass-inputs"))
         sys.exit()
     if sys.argv[1:] == ["--roots"]:
         print(*sorted(roots), sep="\n")

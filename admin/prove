@@ -96,7 +96,7 @@
 # translations for the next in `~/.cache/rind/`, and shares them between
 # hosts through the artifact cache that `~/.config/artifact-cache/url` names,
 # as `cached` below describes; the Lean proofs' Lake outputs stay in Lake's
-# own cache. `key`, given `hol-light <arch>`, `cosim`, or `lean`, checks
+# own cache. `key`, given `hol-light <arch>`, `cosim`, `bytes`, or `lean`, checks
 # nothing either: it prints the key that check's result is cached under,
 # which `result_key` below describes, running only what the key hashes;
 # `lean`'s runs in the `prove` dev shell, the others' in `hol-light`. `lean`
@@ -114,7 +114,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 fast=
 if [[ ${1:-} == --fast ]]; then
     fast=1
@@ -122,7 +122,7 @@ if [[ ${1:-} == --fast ]]; then
 fi
 key_only=
 if [[ ${1:-} == key ]]; then
-    if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == lean))) ]]; then
+    if [[ ! (($# -eq 3 && $2 == hol-light && $3 != '') || ($# -eq 2 && ($2 == cosim || $2 == bytes || $2 == lean))) ]]; then
         echo "$usage" >&2
         exit 2
     fi
@@ -756,10 +756,12 @@ files_hash() {
 # keeps the key.
 rooted_hash() {
     local root cargo file
+    # Lean hashes the proofs tree here. The HOL object catalog belongs to
+    # the per-architecture keys and the standalone byte comparison.
     # Each path as a literal in sed's extended regex, `|` delimiter included.
     root=$(sed -e 's/[][\.$*+?(){}^]/\\&/g' -e 's/|/[|]/g' <<<"$PWD")
     cargo=$(sed -e 's/[][\.$*+?(){}^]/\\&/g' -e 's/|/[|]/g' <<<"${CARGO_HOME:-$HOME/.cargo}")
-    find "$@" -name .lake -prune -o -type f -print0 | LC_ALL=C sort -z |
+    find "$@" -name .lake -prune -o -type f ! -path proofs/hol-light/objects.txt -print0 | LC_ALL=C sort -z |
         while IFS= read -r -d '' file; do
             printf '%s  %s\n' "$(sed -E -e "s|$root|@ROOT@|g" -e "s|$cargo|@CARGO@|g" \
                 -e "/^ *Source: '[^']*', lines [0-9]+:[0-9]+-[0-9]+:[0-9]+/d" "$file" | sha256sum | cut -d' ' -f1)" "$file"
@@ -856,24 +858,97 @@ result_key() {
 # result never rerun, so where in doubt, this hashes more.
 # Each shell's derivation and the hash of those files, which a run reads
 # once, since a HOL Light run hashes a key for each proof.
-declare -A result_shells
-result_files=
+declare -A result_shells result_digests
+
+# Hash the job as written, including block scalars, up to the next sibling.
+# Two-space comments between jobs describe the following job.
+workflow_job() {
+    awk -v job="$1" '
+        /^  [^ #]/ { active = ($0 == "  " job ":") }
+        active && !/^  #/ { print; found = 1 }
+        END { if (!found) exit 1 }
+    ' .github/workflows/prove.yml
+}
+
+# Shared inputs are read once per job, even for per-unit HOL Light keys.
+result_inputs() {
+    local job=$1 arch entry kind
+    local -a helpers=(check_count sample_memory_gib hold files_hash rooted_hash result_key result_hash workflow_job)
+    local -a asm=(triple build_asm asm_block rind_symbol rind_index relocations symbol_bounds
+        rind_static resolve_calls symbol_aligned stable_name)
+    local -a isa=(rind_isa rind_text olean_audit repo_closure lean_check)
+    local -a cache=(artifact_cache cached cached_locked cancel_on_exit cancel_jobs stop_tree)
+    local -a paths=(thirdparty/s2n-bignum .github/actions/nix .github/actions/prove admin/memory-budget)
+    case $job in
+    hol-light-*)
+        arch=${job#hol-light-}
+        helpers+=(release jobs_fitting "${asm[@]}" asm_function asm_routine routine_symbol source_aligned
+            hol_light hol_light_due hol_light_passed hol_light_stems hol_light_sandbox hol_light_batch
+            hol_light_fork hol_light_objects)
+        paths+=(admin/prove-fork-dependents admin/hol-axioms admin/hol-axioms.ml)
+        echo "${hol_light_base[$arch]}"
+        for kind in hol_light_proofs hol_light_data hol_light_reads; do
+            local -n entries=$kind
+            for entry in "${entries[@]}"; do
+                [[ $entry != "$arch "* ]] || echo "$kind $entry"
+            done
+        done
+        ;;
+    cosim)
+        helpers+=(cosim cosim_wait cosim_split cosim_stop hol_light_inline hol_light_compile)
+        paths+=(admin/upstream)
+        ;;
+    bytes | lean)
+        helpers+=(release jobs_fitting "${asm[@]}" "${isa[@]}" "${cache[@]}")
+        paths+=(admin/upstream admin/hol-axioms* admin/prove-bytes admin/apple-bytes admin/import-mlkem-native
+            admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
+            admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+        if [[ $job == bytes ]]; then
+            helpers+=(bytes fork_unchanged object_routine routine_layout relocation_data hol_axioms hol_axioms_print hol_light_compile)
+            paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl
+                ALGORITHMS.md benchmarks/verified.toml Cargo.toml Cargo.lock rind/{Cargo.toml,build.rs,src}
+                proofs/hol-light/{objects.txt,aarch64,x86_64,armv7,common} proofs/upstream-statements proofs/lean-toolchain
+                proofs/verified-garbage/{lakefile.toml,lake-manifest.json,RindIsa,VerifiedGarbage}
+                proofs/Rind/*/Generated proofs/Rind/{Aarch64,X86_64}/*/*External.lean)
+            [[ ! -f .cargo/config.toml ]] || paths+=(.cargo/config.toml)
+        else
+            helpers+=(hold_lean_host release_lean_host aeneas_cached prepare_charon_target
+                dalek_translate dalek fork_unchanged lake_build kraken_bytes lean_deps
+                olean_audit_fixtures kernel_replay bv_lrat_check)
+            declare -p montgomery_roots dalek_edwards dalek_scalars dalek_copied dalek_patches
+            # Lean's translation helpers and replay driver live together after bytes.
+            awk '/^arm_pilot\(\) \(/ { driver = 1 } driver; END { if (!driver) exit 1 }' admin/prove
+        fi
+        ;;
+    *) echo "admin/prove: unknown result job $job" >&2; return 1 ;;
+    esac
+    sed -n '/^set -euo pipefail$/,/^tools=/p' admin/prove
+    declare -f "${helpers[@]}" || return
+    workflow_job "$job" || return
+    files_hash "${paths[@]}"
+}
+
 result_hash() {
-    local dest=$1 name=$2 shell=${result_shell:-hol-light} system
+    local dest=$1 name=$2 shell=${result_shell:-hol-light} system job=$2
     shift 2
     if [[ -z ${result_shells[$shell]:-} ]]; then
         system=$(nix eval --impure --raw --expr builtins.currentSystem)
         result_shells[$shell]=$(nix eval --raw ".#devShells.$system.$shell.drvPath")
     fi
-    if [[ -z $result_files ]]; then
-        result_files=$(files_hash thirdparty/s2n-bignum admin/prove-fork-dependents .github/workflows/prove.yml .github/actions/nix .github/actions/prove)
+    if [[ $name == hol-light-* ]]; then
+        job=${name#hol-light-}
+        job=hol-light-${job%%-*}
+    fi
+    if [[ -z ${result_digests[$job]:-} ]]; then
+        result_digests[$job]=$(
+            set -e
+            result_inputs "$job" | sha256sum
+        )
     fi
     {
         echo "${result_shells[$shell]}"
-        declare -f
-        declare -p hol_light_proofs hol_light_data hol_light_reads
+        echo "${result_digests[$job]}"
         set +o
-        echo "$result_files"
         if (($#)); then
             rooted_hash "$@"
         fi
@@ -2825,6 +2900,14 @@ hol_axioms_print() {
 # proofs, with the GNU assembler; mlkem-native's proofs list their bytes.
 bytes() {
     local dir=$out/bytes arch kind path name obj sym target found
+    # A full run checks the ELF listing later in the Lean phase.
+    if [[ $only == bytes ]]; then
+        hold lean
+        hold lake
+        rind_isa
+        release lake
+        release lean
+    fi
     hold scratch
     rm -rf "$dir"
     for arch in x86_64 aarch64; do
@@ -2918,6 +3001,11 @@ case $only in
     '' | lean | external-kernels | vg) admin/import-vg-models --tables ;;
 esac
 
+if [[ $only == bytes && -n $key_only ]]; then
+    result_key bytes
+    exit 0
+fi
+
 # Before the first check, so a missing token fails a run at once, but only
 # for the checks that translate, and `bytes`, whose generated axioms' HOL
 # Light statements are cached alike. A scoped `lean` reads it once it knows
@@ -2926,15 +3014,6 @@ case $only in
 '' | bytes | external-kernels | dalek) artifact_cache ;;
 lean) [[ ${#modules[@]} -gt 0 ]] || artifact_cache ;;
 esac
-# A full run checks the ELF listing in the Lean phase. Standalone bytes
-# must check that listing too, before comparing Apple objects with ELF.
-if [[ $only == bytes ]]; then
-    hold lean
-    hold lake
-    rind_isa
-    release lake
-    release lean
-fi
 if [[ -z $only || $only == bytes ]]; then
     bytes
 fi
@@ -6757,7 +6836,7 @@ rind_isa
 # register bindings, but curve25519-dalek's, whose
 # release and checksum Cargo.lock pins, with the features rind's manifest
 # asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
-# and those features, `dalek`'s scripts, this whole script, whose top-level
+# and those features, `dalek`'s scripts, the Lean driver, whose top-level
 # code runs the check, its vector programs, the replay and axiom audit,
 # with the prove shell's Lean toolchain installer and Aeneas. `proofs/`
 # pins the toolchain and Mathlib.
@@ -6769,15 +6848,15 @@ rind_isa
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
-    result_shell=prove result_hash "$out/lean-normalized" lean admin/prove admin/limb32-proof admin/prove-bytes admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
-        rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/hol-axioms{,-x86_64,-aarch64}.toml admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
-        admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+        rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        admin/import-dalek admin/dalek-closure admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.
-    printf '%s\n' "$lean_inputs" >"$out/lean-inputs"
+    python3 admin/lean_dependencies.py --pass-inputs >"$out/lean-inputs"
     files_hash "$out/lean-normalized" benchmarks/lean-proofs.json "$out/lean-inputs" | sha256sum |
         sed 's/^\([0-9a-f]*\) .*/lean-\1/' >"$out/keys/lean"
     [[ -z $key_only ]] || cat "$out/keys/lean" >&3
