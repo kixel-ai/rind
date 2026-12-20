@@ -10,7 +10,11 @@ use crate::mid::rsa_key_size::RsaKeySize;
 mod exponents;
 mod generate;
 
-pub(crate) struct RsaPrivateKey {
+/// A validated RSA key's components and precomputed Montgomery state.
+///
+/// Construction is kept separate from the operation wrapper so proof
+/// extraction can establish the key invariant without entering exponentiation.
+pub(crate) struct RsaPrivKey {
     public: RsaPublicKey,
 
     p: SecretRsaPosIntModP,
@@ -35,7 +39,7 @@ pub(crate) struct RsaPrivateKey {
     ifma: low::IfmaCrt,
 }
 
-impl RsaPrivateKey {
+impl RsaPrivKey {
     /// Checks and takes a key's components, which may be wider than they
     /// need, so no width depends on a secret: each but d is narrowed to the
     /// width its prime's public length sets.
@@ -161,14 +165,6 @@ impl RsaPrivateKey {
             p_bits,
             q_bits,
         })
-    }
-
-    pub(crate) fn generate(
-        size: RsaKeySize,
-        candidate_source: &mut dyn RandomSource,
-        witness_source: &mut dyn RandomSource,
-    ) -> Result<Self, Error> {
-        generate::generate_key(size, candidate_source, witness_source)
     }
 
     /// Swaps `dp` and `dq`, as a fault in the CRT would corrupt them.
@@ -364,7 +360,7 @@ impl RsaPrivateKey {
     }
 }
 
-impl Drop for RsaPrivateKey {
+impl Drop for RsaPrivKey {
     fn drop(&mut self) {
         low::zeroise_value(&mut self.p0);
         low::zeroise_value(&mut self.q0);
@@ -372,6 +368,64 @@ impl Drop for RsaPrivateKey {
         low::zeroise_value(&mut self.q_bits);
         // Not secret, but wiping it lets `tests/zeroing.rs` check every byte.
         low::zeroise_value(&mut self.public);
+    }
+}
+
+/// RSA private operations over a validated key.
+pub(crate) struct RsaPrivate {
+    key: RsaPrivKey,
+}
+
+impl RsaPrivate {
+    pub(crate) fn new(
+        p: RsaPosIntModP,
+        q: RsaPosIntModP,
+        d: RsaPosIntD,
+        dp: RsaPosIntModP,
+        dq: RsaPosIntModP,
+        iqmp: RsaPosIntModP,
+        n: RsaPosIntModN,
+        e: u64,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            key: RsaPrivKey::new(p, q, d, dp, dq, iqmp, n, e)?,
+        })
+    }
+
+    pub(crate) fn generate(
+        size: RsaKeySize,
+        candidate_source: &mut dyn RandomSource,
+        witness_source: &mut dyn RandomSource,
+    ) -> Result<Self, Error> {
+        generate::generate_key(size, candidate_source, witness_source)
+    }
+
+    pub(crate) fn public_key(&self) -> RsaPublicKey {
+        self.key.public_key()
+    }
+    pub(crate) fn modulus_len_bytes(&self) -> usize {
+        self.key.modulus_len_bytes()
+    }
+    pub(crate) fn modulus_len_bits(&self) -> usize {
+        self.key.modulus_len_bits()
+    }
+    pub(crate) fn prime_bits(&self) -> [usize; 2] {
+        self.key.prime_bits()
+    }
+    pub(crate) fn private_op(&self, c: &RsaPosIntModN) -> Result<RsaPosIntModN, Error> {
+        self.key.private_op(c)
+    }
+
+    pub(crate) fn encode_components<'a>(
+        &self,
+        buffer: &'a mut RsaComponentsBuffer,
+    ) -> Result<RsaComponents<'a>, Error> {
+        self.key.encode_components(buffer)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn swap_crt_exponents(&mut self) {
+        self.key.swap_crt_exponents();
     }
 }
 
@@ -449,7 +503,7 @@ mod tests {
     /// Loads an ACVP test's key, deriving the CRT values a `standard` key
     /// lacks, or `None` for a public exponent above 33 bits, which rind
     /// refuses as aws-lc does.
-    fn acvp_key(mode: &str, test: &serde_json::Value) -> Option<RsaPrivateKey> {
+    fn acvp_key(mode: &str, test: &serde_json::Value) -> Option<RsaPrivate> {
         let modp = |name| RsaPosIntModP::from_bytes(&test.hex(name)).unwrap();
         let (p, q) = (modp("p"), modp("q"));
         let d = RsaPosIntD::from_bytes(&test.hex("d")).unwrap();
@@ -472,7 +526,7 @@ mod tests {
         let e = test.hex("e");
         let e_bits = e.len() * 8 - e[0].leading_zeros() as usize;
         let e = e.iter().fold(0, |e, byte| e << 8 | u64::from(*byte));
-        let key = RsaPrivateKey::new(p, q, d, dp, dq, iqmp, n, e);
+        let key = RsaPrivate::new(p, q, d, dp, dq, iqmp, n, e);
         if e_bits > 33 {
             assert_eq!(key.err(), Some(KeyFormatError::RsaExponent.into()));
             return None;
@@ -482,7 +536,7 @@ mod tests {
 
     /// The private operation on `input`, at the modulus's length, or `None`
     /// if `input` is not below the modulus.
-    fn acvp_private_op(key: &RsaPrivateKey, input: &[u8]) -> Option<Vec<u8>> {
+    fn acvp_private_op(key: &RsaPrivate, input: &[u8]) -> Option<Vec<u8>> {
         let input: RsaPosIntModN = low::PosInt::from_bytes(input).ok()?;
         let output = key.private_op(&input).ok()?;
         let mut bytes = vec![0; key.modulus_len_bytes()];
@@ -544,7 +598,7 @@ mod tests {
         let mut p = [0u8; 127];
         p[0] = 0x80;
         p[126] = 1;
-        let key = RsaPrivateKey::new(
+        let key = RsaPrivate::new(
             int(&p),
             int(&[3]),
             int(&[1]),

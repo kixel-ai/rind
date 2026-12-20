@@ -557,7 +557,7 @@ fn pkcs8_private_components(bytes: &[u8]) -> Result<Components<'_>, Error> {
 ///
 /// Keys supported by this library have public moduli between
 /// 2047- and 8192-bits.  Only two-prime RSA keys are supported.
-pub(crate) struct SigningKey(rsa_priv::RsaPrivateKey);
+pub(crate) struct SigningKey(rsa_priv::RsaPrivate);
 
 impl SigningKey {
     /// Generates a new RSA signing key.
@@ -570,8 +570,7 @@ impl SigningKey {
     /// It is constant in the primes, revealing only which candidates are discarded.
     pub(crate) fn generate(size: RsaKeySize) -> Result<Self, Error> {
         let _entry = Entry::new_secret();
-        rsa_priv::RsaPrivateKey::generate(size, &mut SystemRandom, &mut SystemRandom)
-            .map(SigningKey)
+        rsa_priv::RsaPrivate::generate(size, &mut SystemRandom, &mut SystemRandom).map(SigningKey)
     }
 
     /// Decodes an RSA signing key from PKCS#1 DER format.
@@ -626,7 +625,7 @@ impl SigningKey {
         let dq = secret(c.dq, mismatched)?;
         let iqmp = secret(c.qi, mismatched)?;
 
-        let priv_key = rsa_priv::RsaPrivateKey::new(p, q, d, dp, dq, iqmp, n, e)?;
+        let priv_key = rsa_priv::RsaPrivate::new(p, q, d, dp, dq, iqmp, n, e)?;
         Ok(Self(priv_key))
     }
 
@@ -1352,7 +1351,7 @@ mod tests {
             .collect::<Vec<_>>()
             .concat();
         let key = SigningKey(
-            rsa_priv::RsaPrivateKey::generate(
+            rsa_priv::RsaPrivate::generate(
                 RsaKeySize::Rsa2048,
                 &mut SliceRandomSource(&candidates),
                 &mut HmacDrbg::<hash::Sha256>::new(b"", b"", b""),
@@ -1396,7 +1395,7 @@ mod tests {
 
         let key = Pkcs1::decode(&theirs);
         let ours = SigningKey(
-            rsa_priv::RsaPrivateKey::generate(
+            rsa_priv::RsaPrivate::generate(
                 RsaKeySize::Rsa2048,
                 &mut SliceRandomSource(&[key.p, key.q].concat()),
                 &mut HmacDrbg::<hash::Sha256>::new(b"", b"", b""),

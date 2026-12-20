@@ -25,7 +25,7 @@ pub(super) fn generate_key(
     size: RsaKeySize,
     candidate_random: &mut dyn RandomSource,
     checks_random: &mut dyn RandomSource,
-) -> Result<super::RsaPrivateKey, Error> {
+) -> Result<super::RsaPrivate, Error> {
     let len = size.prime_bits() / 64;
 
     // 2 ^ (nlen / 2 - 100), the closest p and q may be.
@@ -83,7 +83,7 @@ fn ordered(p: &MaxPosInt, q: &MaxPosInt, len: usize) -> Result<(MaxPosInt, MaxPo
     clippy::arithmetic_side_effects,
     reason = "len is the prime width, so twice len fits the modulus"
 )]
-fn finish(p: MaxPosInt, q: MaxPosInt, len: usize) -> Result<Option<super::RsaPrivateKey>, Error> {
+fn finish(p: MaxPosInt, q: MaxPosInt, len: usize) -> Result<Option<super::RsaPrivate>, Error> {
     let Some(k) = Exponents::derive(p.as_words(), q.as_words()) else {
         return Ok(None);
     };
@@ -92,7 +92,7 @@ fn finish(p: MaxPosInt, q: MaxPosInt, len: usize) -> Result<Option<super::RsaPri
 
     // `new` checks only what the construction fixes (odd, full-length
     // primes of matching widths), so its branches reveal nothing.
-    let key = super::RsaPrivateKey::new(
+    let key = super::RsaPrivate::new(
         public(p),
         public(q),
         public(PosInt::from_words(&k.d[..len * 2])?),
@@ -450,7 +450,7 @@ mod tests {
         // p is kept and only q is drawn again.
         let p = PosInt::from_bytes(&p).unwrap();
         let far = PosInt::from_bytes(&far).unwrap();
-        assert_eq!(public(key.p.equals(&p) & key.q.equals(&far)), 1);
+        assert_eq!(public(key.key.p.equals(&p) & key.key.q.equals(&far)), 1);
     }
 
     #[test]
