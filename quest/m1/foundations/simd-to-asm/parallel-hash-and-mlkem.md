@@ -22,8 +22,15 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 
 ### Progress
 
-The AArch64 slice replaces the four-lane SHA-256 NEON intrinsic compressor
-with fixed Linux and Apple assembly using the Arm SHA-256 instructions. The
-former AArch64 SIMD hand model and its spec-test entry are removed. Remaining
-work covers x86_64 parallel SHA-256, multi-way Keccak, the eight-way ML-KEM
-sampler, SHA-256 tail handling, and SHA-1.
+- AArch64 four-way SHA-256 uses one assembly body for Linux and Apple.
+  The NEON hand model and its spec-test entry are gone.
+- On x86_64, SHA-1 reuses SHA-256's proven padding helper, removing
+  `sha_tail.rs`. SHA-256 returns its two SHA-NI outputs as a byte array.
+  The HOL Light binding checks their order. Neither compression kernel changed.
+
+### Remains
+
+- Replace x86_64 parallel SHA-256, multi-way Keccak, and the eight-way ML-KEM
+  sampler intrinsics with proven assembly and retire the corresponding models.
+- Replace the x86_64 and AArch64 SHA-1 SIMD kernels with audited assembly
+  and prove the routines as tracked by [SHA-1](/quest/m3/verified/sha1.md).

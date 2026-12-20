@@ -55,10 +55,24 @@ fn sha1_finish(state: &mut [u32; 5], message: &[u8], length: [u8; 8]) {
     for block in blocks {
         compress_block(&mut abcde, load_block(block));
     }
-    let (last, next) = super::sha_tail::padded_tail(tail, length);
+    // SHA-1 and SHA-256 have identical padding. Load whole lanes directly
+    // so no vector load has to wait on narrower stores of the padding.
+    let padded = super::sha256::padded(tail, length);
+    // SAFETY: The 16 initialized bytes fill a vector and all bit patterns are valid.
+    let lane = |bytes| unsafe { core::mem::transmute::<[u8; 16], __m128i>(bytes) };
+    let [low, high] = padded.end;
+    let end = lane((u128::from(low) | (u128::from(high) << 64)).to_le_bytes());
+    let length = lane((u128::from(padded.length) << 64).to_le_bytes());
+    let zero = lane([0; 16]);
+    let last = match tail.as_chunks::<16>().0 {
+        [] => [end, zero, zero, length],
+        [a] => [lane(*a), end, zero, length],
+        [a, b] => [lane(*a), lane(*b), end, length],
+        [a, b, c, ..] => [lane(*a), lane(*b), lane(*c), end],
+    };
     compress_block(&mut abcde, last);
-    if let Some(next) = next {
-        compress_block(&mut abcde, next);
+    if padded.lanes == 4 {
+        compress_block(&mut abcde, [zero, zero, zero, length]);
     }
     store_state(state, abcde);
 }

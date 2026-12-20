@@ -737,13 +737,11 @@ class Wrapper:
             self.inputs[reg.upper()] = operand(x.removesuffix(".cast::<u8>()"))
 
     def vector_stores(self, body):
-        """Two adjacent 128-bit stores return the register bytes in address order."""
-        match = re.fullmatch(r"\s*let\((\w+),(\w+)\):\(__m128i,__m128i\);\s*(unsafe\s*\{.*?\})\s*"
-                             r"let mut (\w+)=\[0u8;32\];\s*unsafe\s*\{\s*"
-                             r"_mm_storeu_si128\(\4\[0\.\.\]\.as_mut_ptr\(\)\.cast\(\),\1\);\s*"
-                             r"_mm_storeu_si128\(\4\[16\.\.\]\.as_mut_ptr\(\)\.cast\(\),\2\);\s*\}\s*\4\s*", body, re.S)
+        """The array transmute returns the two registers' bytes in array order."""
+        match = re.fullmatch(r"let\((\w+),(\w+)\):\(__m128i,__m128i\);(unsafe\{[^{}]*\})"
+                             r"unsafe\{core::mem::transmute::<\[__m128i;2\],\[u8;32\]>\(\[\1,\2\]\)\}", body)
         if not match or match[1] == match[2]:
-            raise Untranslatable("expected consecutive stores of distinct register outputs")
+            raise Untranslatable("expected the bytes of two distinct register outputs in order")
         self.stores = dict.fromkeys(match.group(1, 2))
         return match[3]
 

@@ -217,7 +217,7 @@ def drops_result(stmts):
     stmts[key] = replace(th, ret, rip)
 
 
-def wrapper_fails(body, ret, want):
+def wrapper_fails(body, ret, want, *, inline=False):
     """Whether a wrapper of `body`, returning `ret`, fails to parse with
     `want`, from a stand-in module under a temporary root."""
     text = ("// Transliterated from s2n-bignum's x86/generic/bignum_eq.S.\n#[inline(never)]\n"
@@ -229,7 +229,7 @@ def wrapper_fails(body, ret, want):
             f.write(text)
         ha.ROOT = tmp
         try:
-            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake")
+            ha.Wrapper("x86_64", "rind::low::x86_64::fake::fake", inline=inline)
         except ha.Untranslatable as e:
             if want in str(e):
                 return False
@@ -1200,6 +1200,12 @@ def main():
         ha.Wrapper.__init__ = init
     for body, ret, want in WRAPPERS:
         failed |= wrapper_fails(body, ret, want)
+    # The SHA-256 digest must contain both register outputs, in order.
+    for halves in ("b, a", "a, a"):
+        body = ('let (a, b): (__m128i, __m128i);\n'
+                'unsafe { core::arch::asm!("nop", out("xmm2") a, out("xmm1") b); }\n'
+                f'unsafe {{ core::mem::transmute::<[__m128i; 2], [u8; 32]>([{halves}]) }}')
+        failed |= wrapper_fails(body, "[u8; 32]", "distinct register outputs in order", inline=True)
     for check in ARMV7_WRAPPERS:
         failed |= check(stmts, base)
     failed |= armv7_commented_symbols(stmts, base)
