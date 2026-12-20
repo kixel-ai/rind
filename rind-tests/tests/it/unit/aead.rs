@@ -152,6 +152,14 @@ fn tag_must_be_whole() {
 }
 
 #[test]
+fn randomized_nonce_algorithm_equality() {
+    fn check<T: Eq + core::fmt::Debug>(left: &T, right: &T) {
+        assert_eq!(left, right);
+    }
+    check(&XCHACHA20_POLY1305, &XCHACHA20_POLY1305);
+}
+
+#[test]
 fn randomized_nonce_key() {
     let key = RandomizedNonceKey::new(&[3u8; 32]);
 

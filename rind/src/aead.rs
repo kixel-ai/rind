@@ -870,7 +870,7 @@ impl RandomizedNonceKey {
 /// The algorithm of [`RandomizedNonceKey`], for [`Prk::expand`] to derive one.
 ///
 /// [`Prk::expand`]: crate::hkdf::Prk::expand
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct RandomizedNonceAlgorithm(());
 
 /// XChaCha20-Poly1305 under random nonces, with a 32-byte key: what
