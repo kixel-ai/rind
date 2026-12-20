@@ -650,7 +650,9 @@ including the proof and test inputs that differ from the shipped code.
   object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
   [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. Lean also
   proves the shared 64-bit p448 products in [Curve448Field](proofs/Rind/X86_64/Curve448Field.lean).
-  The Keccak-f routines have no proof.
+  rind's own HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build
+  against s2n-bignum's FIPS 202 spec, including their public traces and memory bounds. The AArch32
+  model and specifications are unaudited, so this coverage remains `?`.
 
 ### [XKCP]
 

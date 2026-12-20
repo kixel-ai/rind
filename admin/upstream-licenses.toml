@@ -88,6 +88,15 @@ files = [
 ]
 
 [[source]]
+# arm/openssl/keccak1600-armv4.s, generated from keccak1600-armv4.pl.
+license = "Apache-2.0"
+copyright = ["Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved."]
+files = [
+  "proofs/hol-light/armv7/keccak_f1600_int.ml",
+  "proofs/hol-light/armv7/keccak_f1600_neon.ml",
+]
+
+[[source]]
 # arm/aws_lc/poly1305_arm_asm.s, imported from crypto/poly1305/poly1305_arm_asm.S.
 license = "ISC"
 copyright = ["Copyright (c) 2014, Google Inc."]

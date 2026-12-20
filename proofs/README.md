@@ -4195,6 +4195,16 @@ written out, which `keccak_round_spec` proves by unfolding.
 does, over `mid::sha3::RC`, with `generic::keccak8`'s eight states four at a
 time, as on aarch64, and assumes `RunsSha3`, the entry guard alone.
 
+On armv7, `hol-light/armv7/keccak_f1600_neon.ml` checks the release bytes of
+OpenSSL's NEON permutation and wrapper, proving its 24-round public trace,
+literal loads, scratch accesses, lane transfers, and AAPCS save and restore.
+`hol-light/armv7/keccak_f1600_int.ml` checks the integer permutation's release
+bytes, its 12 round pairs, two stack buffers, loop branch, and return copies.
+Both proofs bound their instruction, state, and stack accesses and read the
+round constants from the anchored release image. The Lean lane proofs in
+`Rind/Armv7/Keccak.lean` cover the interleave and deinterleave arithmetic.
+Slice 5 will compose the generated axioms with those lane lemmas.
+
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
 below it and, on portable, aarch64 and x86_64 with AVX2 or without, the construction
