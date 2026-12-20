@@ -107,7 +107,7 @@ public import Rind.Aarch64.VgMlKem768Ct
 public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWingDispatch
-public import Rind.Aarch64.Sha256x4
+public import Rind.Aarch64.Sha256x4Asm
 public import Rind.Aarch64.SlhDsaSign
 @[expose] public section
 set_option rind.requireWitness true
@@ -211,8 +211,9 @@ through `aapcs64_call` to the wrappers in `Rind.Aarch64.VgChaCha20`.
 `admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
 transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which the spec server runs
 against Rust word rotations and bytewise XOR.
-Four-way SHA-256 compression also uses those intrinsic models and the
-quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
+Four-way SHA-256 has a separate interleaved assembly loop. Its checked
+wrapper uses the same round and schedule lemmas as the aws-lc hardware
+routine, with a separate execution and trace proof.
 RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that
 restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. `admin/apple-bytes`
 checks that Apple's build holds the same bytes. The axiom trusts that Linux
@@ -236,14 +237,6 @@ the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
 A change here is a change to the trust base.
 -/
-
-/-- info: rind.aarch64.witness.sha256Compress witnesses rind.aarch64.sha256x4.block_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness rind.aarch64.sha256x4.block_spec using witness.sha256Compress
-
-/-- info: 'rind.aarch64.sha256x4.block_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.aarch64.sha256x4.block_spec
 
 /-- info: rind.aarch64.witness.x448Generate witnesses rind.aarch64.x448_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -8814,6 +8807,16 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms rsa_signature_from_spki_panic_free
 
+/-- info: rind.witness.noArguments witnesses rind.aarch64.sha256x4.sha256_compress_x4_correct; outside facts: [] -/
+#guard_msgs in
+#check_witness sha256x4.sha256_compress_x4_correct using rind.witness.noArguments
+
+/-- info: 'rind.aarch64.sha256x4.sha256_compress_x4_correct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms sha256x4.sha256_compress_x4_correct
+
 /-- info: rind.aarch64.witness.slh.verify witnesses rind.aarch64.SlhDsaApi.api_verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -8834,6 +8837,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
+ sha256_compress_x4_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -8863,6 +8867,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
+ sha256_compress_x4_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -8892,6 +8897,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
+ sha256_compress_x4_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -8920,6 +8926,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
+ sha256_compress_x4_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -8948,6 +8955,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
+ sha256_compress_x4_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -10935,6 +10943,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
+ sha256_compress_x4_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,

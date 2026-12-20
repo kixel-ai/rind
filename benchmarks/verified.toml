@@ -2771,7 +2771,7 @@ operations = ["rsa2048-pss-sha256-sign", "rsa2048-pss-sha256-verify"]
 proof = "HACL*'s F* proof of Hacl.RSAPSS's rsapss_skey_sign and rsapss_pkey_verify, signing without the CRT, compiled to Rust by an unverified step"
 link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/rsapss/Hacl.RSAPSS.fst"
 
-# verified-garbage: the benchmarks time pyca/verified-garbage at 0aa40d6c,
+# verified-garbage: the recorded benchmarks timed pyca/verified-garbage at 0aa40d6c,
 # the revision benchmarks/data records, whose README marks each of these
 # algorithms verified on x86-64 and ARM64 for every CPU tier it dispatches.
 [[verified]]
@@ -2794,15 +2794,15 @@ note = "verified-garbage's Rust API around them, which carries state between the
 proof = "pyca/verified-garbage's Lean proofs, of total correctness against its specs of FIPS 180-4, FIPS 202, FIPS 198-1, SP 800-38D, RFC 8439, RFC 7748, RFC 8032, FIPS 186-5 with RFC 6979, RFC 8017, FIPS 203, and FIPS 204, of the whole routines each operation runs (SHA-2 and SHA-3 padding, GCM's J0, length block, and tag comparison, ECDSA's RFC 6979 nonce, and ML-KEM and ML-DSA's whole internal algorithms included) on each CPU tier it dispatches, against its model of its own machine code"
 link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
 
-# verified-garbage's HKDF rows run rind-bench's own RFC 5869 code over its
-# HMAC, as it timed no HKDF API of its own.
+# The recorded rows used rind-bench's RFC 5869 loop. Current benches call
+# verified-garbage's kdf::hkdf::Hkdf. Neither wrapper is covered here.
 [[verified]]
 library = "verified-garbage"
 operations = ["hkdf-sha256/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "x86_64"
 status = "partial"
 revision = "0aa40d6c"
-note = "rind-bench's Rust, which chains HKDF-Expand's blocks and counter over verified-garbage's HMAC, has no proof"
+note = "These HMAC proofs do not cover the Rust HKDF wrapper or HKDF-Expand's block chaining"
 proof = "pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code"
 link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
 
@@ -2812,7 +2812,7 @@ operations = ["hkdf-sha256/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "aarch64"
 status = "partial"
 revision = "0aa40d6c"
-note = "rind-bench's Rust, which chains HKDF-Expand's blocks and counter over verified-garbage's HMAC, has no proof"
+note = "These HMAC proofs do not cover the Rust HKDF wrapper or HKDF-Expand's block chaining"
 proof = "pyca/verified-garbage's Lean proofs, of total correctness against its FIPS 198-1 and FIPS 180-4 specs, of its HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512 routines on each CPU tier it dispatches, against its model of its own machine code"
 link = "https://github.com/pyca/verified-garbage/tree/0aa40d6c21fd02943fe5b38a5b69b6213d07764d/lean/VerifiedGarbage/Artifacts"
 

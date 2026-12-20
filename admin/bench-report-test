@@ -539,6 +539,13 @@ class Render(unittest.TestCase):
         self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× |", files[br.README])
         self.assertIn("| HMAC (reused key) | 100.00× | 1.00× | 1.00× |", files[br.REPORT])
 
+    def test_public_api_baselines(self):
+        files = br.report(hosts(), None, [], [])
+        self.assertIn("[OpenSSL](https://github.com/openssl/openssl)", files[br.REPORT])
+        for path in (br.README, br.REPORT):
+            for phrase in ("public C APIs", "openssl-sys", "boring-sys", "rustls-openssl", "public Rust APIs"):
+                self.assertIn(phrase, files[path])
+
     def test_boringssl_headline_at_rounding_boundary(self):
         h = hosts()["nixos"]
         h["results"] = [

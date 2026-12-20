@@ -68,7 +68,7 @@ mod xwing_keygen {
     #[bench]
     fn libcrux_kem() {
         let (sk, pk) = libcrux_keypair();
-        black_box((sk.encode(), pk.encode()));
+        black_box((sk, pk.encode()));
     }
 
     #[bench]

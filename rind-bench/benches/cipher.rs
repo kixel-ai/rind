@@ -70,7 +70,7 @@ macro_rules! ctr {
 
         /// The buffer, after checking verified-garbage's keystream matches
         /// rind's.
-        fn vg_ctr(size: Size) -> Buf {
+        fn vg_ctr(size: Size) -> Dit<Buf> {
             use verified_garbage::cipher::aes::AesCtr;
             let mut expect = size.zeros();
             rind::cipher::AesCtr::new(rind_aes($len), &KEY, 128)
@@ -82,7 +82,7 @@ macro_rules! ctr {
                 .unwrap()
                 .apply_keystream_final(&mut ct);
             assert_eq!(ct, expect);
-            size.zeros()
+            Dit::hold(size.zeros())
         }
 
         /// verified-garbage takes the IV only with the key, so each message
@@ -240,7 +240,7 @@ macro_rules! cbc {
         }
 
         /// The input, after checking verified-garbage's output matches rind's.
-        fn vg_setup(size: Size) -> Cbc<()> {
+        fn vg_setup(size: Size) -> Dit<Cbc<()>> {
             use rind::cipher::{AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv};
             let mut c = Cbc::new((), &KEY, $encrypt, size);
             let mut expect = c.input.clone();
@@ -259,7 +259,7 @@ macro_rules! cbc {
             }
             vg_cbc(&KEY, $encrypt, &c.input, &mut c.buf);
             assert_eq!(c.buf, expect);
-            c
+            Dit::hold(c)
         }
 
         #[bench(args = SIZES, setup = vg_setup)]
@@ -389,7 +389,7 @@ mod chacha20 {
 
     /// verified-garbage's cipher and its counter and nonce, after checking
     /// its keystream matches rind's.
-    fn vg_chacha(size: Size) -> Cipher<Vg> {
+    fn vg_chacha(size: Size) -> Dit<Cipher<Vg>> {
         use verified_garbage::cipher::chacha20::ChaCha20;
         let mut counter_nonce = [0u8; 16];
         counter_nonce[4..].copy_from_slice(&NONCE);
@@ -401,10 +401,10 @@ mod chacha20 {
         let mut ct = size.zeros();
         cipher.apply_keystream(&mut ct);
         assert_eq!(ct, expect);
-        Cipher {
+        Dit::hold(Cipher {
             key: (cipher, counter_nonce),
             buf: size.zeros(),
-        }
+        })
     }
 
     /// Restarting the keystream for the nonce is verified-garbage's
@@ -499,8 +499,8 @@ mod quic_header_protection {
                 key.mask(&SAMPLE)
             }
 
-            fn vg_key() -> VgMask {
-                VgMask::new(&rind::aead::quic::$alg, &KEY, $aes)
+            fn vg_key() -> Dit<VgMask> {
+                Dit::hold(VgMask::new(&rind::aead::quic::$alg, &KEY, $aes))
             }
 
             #[bench(setup = vg_key)]

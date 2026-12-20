@@ -1,3 +1,5 @@
+use std::hint::black_box;
+
 mod common;
 
 use common::{AEAD_ROWS, Aead, Dit};
@@ -10,9 +12,10 @@ fn test_rc_chacha(key: &chacha20poly1305::XChaCha20Poly1305, aad: &[u8], buf: &m
     let mut nonce = [0u8; 24];
     rind::rand::fill(&mut nonce).unwrap();
     let nonce = &nonce;
-    let _tag = key
+    let tag = key
         .encrypt_inout_detached(nonce.into(), aad, buf.into())
         .unwrap();
+    black_box(tag);
 }
 
 fn test_rind_chacha(
@@ -23,7 +26,7 @@ fn test_rind_chacha(
 ) {
     // Drops the last iteration's tag; the capacity holds the next one.
     buf.truncate(len);
-    let _nonce = key.seal_in_place_append_tag(aad, buf).unwrap();
+    black_box(key.seal_in_place_append_tag(aad, buf).unwrap());
 }
 
 /// A key and the buffer it seals in place each call: the same buffer, so a
@@ -98,6 +101,7 @@ mod xchacha20poly1305 {
         let mut nonce = [0u8; 24];
         ::rind::rand::fill(&mut nonce).unwrap();
         key.encrypt(&nonce, s.aad, &mut s.buf, tag);
+        black_box(*tag);
     }
 
     /// libcrux seals out of place, appending the tag.
