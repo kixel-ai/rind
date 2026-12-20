@@ -59,10 +59,9 @@ impl AssemblyState {
     #[inline]
     fn finish(&mut self, buffered: usize) -> [u8; 16] {
         let mut out = [0u8; 16];
-        let mut scratch = [0u64; 16];
-        // SAFETY: the finalizer's state, output, and scratch regions are live,
-        // writable, and disjoint. It only reads `buffered` bytes from the
-        // state's 16-byte buffer and the public count controls that access.
+        // SAFETY: the finalizer's state and output regions are live and
+        // writable. It only reads `buffered` bytes from the state's 16-byte
+        // buffer and the public count controls that access.
         unsafe {
             core::arch::asm!(
                 "bl {finalize}",
@@ -70,7 +69,6 @@ impl AssemblyState {
                 in("x0") self.words.as_mut_ptr(),
                 in("x1") buffered as u64,
                 in("x2") out.as_mut_ptr(),
-                in("x3") scratch.as_mut_ptr(),
                 clobber_abi("C"),
             );
         }

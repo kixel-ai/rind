@@ -2972,17 +2972,6 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 
 [[verified]]
 library = "rind"
-theorems = ["rind.aarch64.chacha20_poly1305_sealer"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "aarch64"
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "partial"
-note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "The existing Lean proof covers the prior hand-modelled NEON Poly1305 path. AArch64 now calls VG's verified streaming init, blocks, and finalizer routines, and its standalone wrapper proof remains to be connected."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
-
-[[verified]]
-library = "rind"
 theorems = [
     "rind.aarch64.rsa_signature_from_pkcs1_load_spec",
     "rind.aarch64.pkcs1_sha256_verify",
