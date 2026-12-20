@@ -88,11 +88,11 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 |---|---|
 | `LessSafeKey::new(UnboundKey::new(&alg, key)?)` | `Key::new(&alg, key)?` |
 | ring's `LessSafeKey::clone` | `Key::clone`, which copies the expanded key and wipes the copy on its own drop. aws-lc-rs's `LessSafeKey` has no `clone`, but RustCrypto's AEADs and ring's key do, and code built on them, such as `hpke`, clones keys: without it, the caller would keep the key's bytes to expand it again |
-| `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per call from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes |
-| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, &[aad], in_out)`, with `aad: &[&[u8]]`: pieces, authenticated joined, so a header in several buffers needs no copy |
-| `seal_in_place_separate_tag` | the same, with `aad: &[&[u8]]` |
-| `open_in_place(nonce, aad, in_out)` | `open_in_place(&nonce, &[aad], in_out)`, with `nonce: &[u8; 12]` |
-| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(&nonce, &[aad], Tag::try_from(tag)?, ciphertext)`, with `nonce: &[u8; 12]` |
+| `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per seal from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes |
+| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, &[aad], in_out)`, for one slice `aad: &[u8]`. Pass `pieces: &[&[u8]]` directly for a split header. The caller need not join them in a separate buffer |
+| `seal_in_place_separate_tag` | `seal_in_place_separate_tag(nonce, &[aad], in_out)` for one slice |
+| `open_in_place(nonce, aad, in_out)` | `open_in_place(nonce, &[aad], in_out)`, with `nonce: &[u8; 12]` |
+| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(nonce, &[aad], Tag::try_from(tag)?, ciphertext)`, with `nonce: &[u8; 12]` |
 | `open_within(nonce, aad, in_out, range)` | `open_in_place` on the ciphertext's subslice, which leaves the plaintext there rather than moving it to the front |
 | `Aad::from(aad)`, `Aad::empty()` | `&[aad]`, `&[]` |
 | `Nonce::assume_unique_for_key` | the same, only to seal: opening takes the bytes, which `Nonce::as_bytes` gives of one from `from_sequence` |
