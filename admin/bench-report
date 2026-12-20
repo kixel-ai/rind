@@ -433,9 +433,19 @@ def swole_times(path, report=None):
         (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
         row = {"id": bench_id(name), "ns": measures[measure]["value"]}
         if report is not None:
-            window = detail["benchmarks"].get(name, {}).get("windows", {}).get("head")
+            entry = detail["benchmarks"].get(name, {})
+            window = entry.get("windows", {}).get("head")
             if not isinstance(window, dict) or window.get("window") not in ("sample", "call", "own"):
                 fail(f"{report}: missing or invalid timing window for {name}")
+            # Swole rounds metrics to five significant digits. The report
+            # can retain an exact integer for the same duration.
+            timer = "own time" if window["window"] == "own" else "time"
+            timing = entry.get("head", {}).get("time", {})
+            value = timing.get("value")
+            if (measure != f"{timer} ({detail.get('fingerprint')})" or timing.get("unit") != "ns"
+                    or type(value) not in (float, int) or not math.isfinite(value)
+                    or float(f"{value:.4e}") != row["ns"]):
+                fail(f"{report}: timing does not match metrics for {name}")
             reasons = window.get("reasons", [])
             if not isinstance(reasons, list) or not all(isinstance(r, str) for r in reasons):
                 fail(f"{report}: invalid timing window reasons for {name}")

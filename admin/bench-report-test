@@ -651,7 +651,9 @@ class Render(unittest.TestCase):
         metrics = {name: {"time (cpu)": {"value": 10 + i}} for i, name in enumerate(names)}
         windows = [{"window": "sample"}, {"window": "call", "reasons": ["output_drop"]}]
         report = {"mode": "bench", "schema_version": 4, "clock_resolution_ns": 1.25,
-                  "benchmarks": {name: {"windows": {"head": w}} for name, w in zip(names, windows)}}
+                  "fingerprint": "cpu",
+                  "benchmarks": {name: {"windows": {"head": w}, "head": {"time": {"unit": "ns", "value": 10 + i}}}
+                                 for i, (name, w) in enumerate(zip(names, windows))}}
         with tempfile.TemporaryDirectory() as d:
             folder = pathlib.Path(d) / "bench-x"
             folder.mkdir()
@@ -677,11 +679,31 @@ class Render(unittest.TestCase):
             self.assertIn("output_drop", md)
             self.assertIn("ring", md)
             self.assertNotIn("Timing window", br.report(hosts(), None, VERIFIED, [])[br.REPORT])
-            for bad in [dict(report, schema_version=3), dict(report, benchmarks={}),
+            # Names alone cannot distinguish two runs of the same suite.
+            stale = copy.deepcopy(report)
+            stale["benchmarks"][names[1]]["head"]["time"]["value"] = 12
+            for bad in [stale, dict(report, fingerprint="other"), dict(report, schema_version=3),
+                        dict(report, benchmarks={}),
                         dict(report, clock_resolution_ns=0)]:
                 detail.write_text(json.dumps(bad))
                 with self.assertRaises(SystemExit):
                     br.swole_times(path, detail)
+
+    def test_report_preserves_integer_own_time_before_metrics_rounding(self):
+        name = "a.rs::handshake::rind"
+        metrics = {name: {"own time (cpu)": {"value": 123460}}}
+        entry = {"windows": {"head": {"window": "own"}}, "head": {"time": {"unit": "ns", "value": 123456}}}
+        report = {"mode": "bench", "schema_version": 4, "clock_resolution_ns": 1,
+                  "fingerprint": "cpu", "benchmarks": {name: entry}}
+        with tempfile.TemporaryDirectory() as d:
+            path, detail = pathlib.Path(d) / "times.json", pathlib.Path(d) / "v4.json"
+            path.write_text(json.dumps({"samples": [{"metrics": metrics}]}))
+            detail.write_text(json.dumps(report))
+            self.assertEqual(br.swole_times(path, detail)[0]["ns"], 123460)
+            entry["windows"]["head"]["window"] = "sample"
+            detail.write_text(json.dumps(report))
+            with self.assertRaisesRegex(SystemExit, "timing does not match"):
+                br.swole_times(path, detail)
 
     def test_reads_a_swole_bench_run_by_benchmark_id(self):
         out = {
