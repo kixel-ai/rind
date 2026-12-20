@@ -29,14 +29,17 @@ VG applies them to each 128-bit lane. [Wide](../../Rind/X86_64/Kraken/Wide.lean)
 splits Kraken's packed, byte-shuffle and ternary-logic results at lane
 boundaries. With it, the unmasked register forms of VPADDD, VPSHUFB and
 VPTERNLOGD on registers 0–15 have witnesses at every width, as do ordinary
-VMOVDQU32 loads and stores. Unmasked EVEX.256 register-to-register VMOVDQA64
-across `ymm0`–`ymm31` also has a witness, and unmasked EVEX.256 VMOVDQU64
-memory loads and stores have witnesses for `ymm0`–`ymm15`. Memory-source,
-masked and other EVEX forms remain ungrounded.
+VMOVDQU32 loads and stores. Kraken witnesses cover unmasked EVEX.256
+VMOVDQA64 register copies and unmasked VMOVDQU64 loads and stores on
+`ymm0`–`ymm31` (EVEX.256) and `zmm0`–`zmm31` (EVEX.512). For 512-bit
+stores, [Evex](../../Rind/X86_64/Kraken/Evex.lean) joins VG's four lanes
+in register order, with lane 0 in the low bits.
 
-The corpus check covers 794,024 program instructions through 16,962 distinct
-encodings. It leaves 172,909 instructions unproved and validates 65,240
-encodings against objdump and Kraken's parser.
+The corpus check covers 795,767 program instructions through 17,182 distinct
+encodings and leaves 172,851 instructions unproved. Including the operand
+matrix and RIP-relative forms, it checks 78,409 rows against objdump and
+Kraken's AT&T parser. The matrix includes VMOVDQU64 loads and stores for
+every register at both widths.
 
 [Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked
 disp32 to reach the symbol from the end of the instruction. Table offsets
@@ -78,7 +81,7 @@ An instruction without a witness stays ungrounded. This includes unproved
 scalar and SIMD forms and extensions such as opmasks, VPCOMPRESSW, IFMA,
 VAES and vector carry-less multiply. The pinned Kraken and its `main` (as of
 2026-12-17) have no opmask registers, no masked or mask-writing syntax
-(AeneasVerif/kraken#323) and no VPBROADCASTQ, so RSAZ's `vpcmpq` into an
+(AeneasVerif/kraken#323) and no VPBROADCASTQ, so `vpcmpq` into an
 opmask, `vpblendmq` under one and `vpbroadcastq` from a general register
 have no witness. The translator rejects these forms.
 Their executable models remain in the VG and RindIsa source trees.

@@ -16,12 +16,6 @@ what each theorem takes as a hypothesis.
 
 namespace rind.portable
 
-/-! SHA-1's block function, whose contract `Rind.Portable.ShaBlocks` states as
-a hypothesis. -/
-
-opaque low.generic.sha1.sha1_compress_blocks
-  : Array Std.U32 5#usize → Slice Std.U8 → Result (Array Std.U32 5#usize)
-
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block, or `core::hint::black_box` where rind has none, that
 hides its operand from the compiler and returns it unchanged, so the identity

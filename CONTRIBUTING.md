@@ -133,17 +133,22 @@ no longer lists the removed inputs. `just ci` checks the structure, checksum,
 exact pinned theorem root set, and `✓` vs. `assumed` mark consistency of
 `benchmarks/lean-proofs.json` without requiring a whole-tree `input_digest`
 match, so ordinary Rust, proof, and script PRs do not need a local full
-`admin/prove lean` run. Run `nix develop .#prove --command admin/prove lean`
-when changing theorem roots, `admin/lean-reviewed`, or proof provenance (or
-before refreshing the benchmark report with `admin/bench-report render --from`
-or `--strict-lean`). After successful kernel replay, certificate checks and
-compiler audit, the driver compares the per-theorem result with
-`benchmarks/lean-proofs.json` and fails if any verdict differs (when all
-verdicts match but `inputs` moved, it exits 0 and still writes the refreshed
-summary to `.tmp/prove/kernel-replay/lean-proofs.json`).
-On a difference—or before running `admin/bench-report render --from` /
-`--strict-lean`—review `.tmp/prove/kernel-replay/lean-proofs.json` and copy
-it into `benchmarks/`. Each theorem has either a blocking module or `null`
+`admin/prove lean` run.
+
+Before `admin/bench-report render --from` or `--strict-lean`, run
+`admin/bench-report refresh-lean` with an authenticated `gh`. It downloads
+the newest available Lean summary from a passing `prove.yml` run on upstream
+`main` and checks the checksum, theorem roots, marks and input digest against
+this checkout before replacing `benchmarks/lean-proofs.json`. Rendering
+itself stays offline.
+
+If no artifact exists, the checkout has moved past the last replay, or you
+changed theorem roots, `admin/lean-reviewed` or proof provenance, run
+`nix develop .#prove --command admin/prove lean`. After kernel replay,
+certificate checks and compiler audit, the driver writes
+`.tmp/prove/kernel-replay/lean-proofs.json` and fails if any verdict differs
+from the committed summary. If it wrote a changed file, review it and copy it
+into `benchmarks/` before rendering. Each theorem has either a blocking module or `null`
 for an audited closure. Other assumptions and partial coverage still limit
 the mark. Run `admin/bench-report render` and commit the updated files.
 For Rust edits that leave translations unchanged, run

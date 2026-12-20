@@ -6,6 +6,8 @@
 
 ## Plan
 
+Progress 2026-12-19: this PR lands the x86_64 row-copy assembly and its functional and constant-time proof. The x86_64 and aarch64 point-select hand models remain open for follow-up PRs, as do the aarch64 implementation and model.
+
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream assembly (`s2n-bignum`) within the 3% speed budget, write minimal new `global_asm!` routines only for gaps, and land in parallel with `x86-kraken-isa-refinement` and `armpilot-discharge-vg` (rejected: keeping Rust intrinsics with SymCrypt axioms; Lean-generator-only emission; gating on ISA grounding first).
 
 - Measure `s2n-bignum`'s audited `bignum_copy_row_from_table*` routines (already vendored and HOL-Light-proven) against the current SIMD `bignum_point_select.rs` (P-384 / P-521 comb select on x86_64 and aarch64) and `mont_exp.rs` AVX2 gather on x86_64.

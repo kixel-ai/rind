@@ -357,8 +357,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   block count, while CBC and GHASH take byte counts.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
-  `admin/apple-bytes` checks Apple's build holds too. Read the `ManualLinked.aead`
-  constructor in `Rind/Aarch64/Abi.lean` against the Rust entry layout
+  `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`
+  and the generated `AssemblyLinked` calls against the Rust entry layout
   and returned bytes. The wrapper theorems apply `aapcs64_call` to
   `seal_correct` and `open_correct` within Rust's object bounds. Its
   copies of aws-lc's x86_64 seal and open have functional and constant-time

@@ -1,5 +1,6 @@
 module
 public import ArmPilot.Mixed
+import all ArmPilot.Transfer
 import Std.Tactic.BVDecide
 
 public section
@@ -81,6 +82,60 @@ theorem bignum_refines (d n m : Reg) :
     rw [← BitVec.zero_or (x := ~~~(s.vg.gpr m)), ← BitVec.shiftLeft_zero (s.vg.gpr m)]
     simp only [execute, run, decode_and_log_shift_aarch64_instrs_integer_logical_shiftedreg,
       execute_aarch64_instrs_integer_logical_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal, ← h.gpr]
+    rfl
+
+private theorem montgomery_words (d n m : Reg) :
+    RindDecodes (.adcZeroLeft d m) (.adc (reg d) 31 (reg m) 0 0 1) ∧
+    -- CSETM CS inverts the encoded CSINV condition (CC).
+    RindDecodes (.csetmCs d) (.csinv (reg d) 31 0 3 31 1 1) ∧
+    RindDecodes (.strZeroRegShl n m) (.strReg 31 (reg n) 1 3 (reg m) 0 3) := by
+  have := reg_lt d
+  have := reg_lt n
+  have := reg_lt m
+  refine ⟨?_, ?_, ?_⟩
+  all_goals
+    simp [RindDecodes, Rind.AArch64.Instr.encode, Enc.rdnm, Enc.r31]
+    apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
+
+/-- Zero-register forms used by the generic s2n Montgomery blocks. -/
+theorem montgomery_refines (d n m : Reg) :
+    RindRefines execute (.adcZeroLeft d m) ∧ RindRefines execute (.csetmCs d) ∧
+    RindRefines execute (.strZeroRegShl n m) := by
+  obtain ⟨adc, mask, store⟩ := montgomery_words d n m
+  refine ⟨adc.refines rfl ?_, mask.refines rfl ?_, store.refines rfl ?_⟩
+  all_goals
+    intro s a t h ok
+    simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  · subst t
+    refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
+    simp only [execute, run, decode_adc_aarch64_instrs_integer_arithmetic_add_sub_carry,
+      execute_aarch64_instrs_integer_arithmetic_add_sub_carry, reg_nat, X_read, X_set, normal]
+    change some (a.writeX d.index ((AddWithCarry 0#64 ((a.x m.index).setWidth 64)
+      (a.nzcv.extractLsb' 1 1)).1.setWidth 64)) = _
+    rw [h.gpr, h.carryBit, carry_sum, BitVec.zero_add]
+    simp only [BitVec.setWidth_eq]
+  · subst t
+    refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
+    have hc := condition .lo s.vg a h.nzcv
+    change (ConditionHolds 3).run a = some (!s.vg.c, a) at hc
+    simp only [execute, run, decode_csel_aarch64_instrs_integer_conditional_select,
+      execute_aarch64_instrs_integer_conditional_select, StateT.run_bind, hc,
+      Option.bind_eq_bind, reg_nat, X_read, X_set, normal]
+    cases s.vg.c <;> rfl
+  · simp only [State.store, Option.map_eq_some_iff, Option.ite_none_right_eq_some,
+      Option.some.injEq] at ok
+    obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+    refine ⟨_, ?_, liftResult h (save h.toRelated (s.vg.gpr n + (s.vg.gpr m <<< 3)) 8 0)⟩
+    have shift (v : BitVec 64) : v <<< 3 = v.setWidth 61 ++ 0#3 := by bv_decide
+    simp only [execute, run, decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register,
+      execute_aarch64_instrs_memory_single_general_register, reg_nat,
+      show DecodeRegExtend 3 = pure .ExtendType_UXTX by rfl, pure_bind, ExtendReg,
+      X_read, normal, ← h.gpr, ← h.mem, shift]
     rfl
 
 end ArmPilot

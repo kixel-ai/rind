@@ -226,12 +226,10 @@ mod generic {
     ))]
     pub(super) mod sha256;
     // FIPS 180-4 §4.2.2, one copy. The ESP-IDF Xtensa compressor and the
-    // portable one above both read it, as do aarch64's interleaved SLH-DSA
-    // lanes. Other aarch64 builds compile no reader, so the table stays out
-    // there: clippy denies an unused static.
+    // portable one above read it. Other builds compile no reader, so the
+    // table stays out there: clippy denies an unused static.
     #[cfg(any(
         rind_backend = "portable",
-        all(feature = "slh-dsa", rind_backend = "aarch64"),
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
     pub(super) mod sha256_k;
@@ -598,7 +596,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::mont::{mont_mul, mont_sqr};
         pub(crate) use x86_64::mont_exp::mont_exp;
         pub(crate) use x86_64::rsaz::Rsaz;
-        pub(crate) use x86_64::rsaz_avx512::{Operands, RsazAvx512};
         pub(crate) use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
         pub(crate) use x86_64::mlkem_sample_poly_ntt_8x::mlkem_sample_poly_ntt_8x;
 

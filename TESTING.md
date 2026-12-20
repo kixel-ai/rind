@@ -878,7 +878,7 @@ secret names a zeroing test, or says why it has none.
   `low::posint::aws_lc_mod_mul`, `low::x86_64::mont::aws_lc_mod_mul`,
   `low::aarch64::mont::aws_lc_mod_mul`, `low::arm::mont::aws_lc_mod_mul`, exponentiation:
   `low::posint::aws_lc_mod_exp`, `low::x86_64::mont_exp::aws_lc_mod_exp`,
-  `low::x86_64::rsaz::aws_lc_mod_exp`, `low::x86_64::rsaz_avx512::aws_lc_mod_exp`,
+  `low::x86_64::rsaz::aws_lc_mod_exp`,
   pyca/verified-garbage's IFMA CRT and public operation against rind's:
   `high::rsa::ifma_matches_rind`, ACVP: `high::rsa::acvp_sig_gen`,
   `mid::rsa_priv::acvp_signature_primitive`, aws-lc's modular inverses for the CRT coefficient
@@ -897,8 +897,7 @@ secret names a zeroing test, or says why it has none.
   `mid::rsa_priv::generate::random_prime_one`;
   `low::x86_64::rsa_ifma::precompute_on_secret_primes`; on armv7 and the portable backend,
   safegcd's inverse and coprimality: `low::generic::safegcd::inverse`,
-  `low::generic::safegcd::gcd_one`; SDE: `low::x86_64::rsaz_avx512::ct_sde_rsa3072`,
-  `low::x86_64::rsaz_avx512::ct_sde_rsa4096`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma_2048`,
+  `low::generic::safegcd::gcd_one`; SDE: `low::x86_64::rsa_ifma::ct_sde_crt_ifma_2048`,
   `low::x86_64::rsa_ifma::ct_sde_crt_ifma_3072`, `low::x86_64::rsa_ifma::ct_sde_crt_ifma_4096`,
   `low::x86_64::rsa_ifma::ct_sde_crt_ifma512_2048`,
   `low::x86_64::rsa_ifma::ct_sde_crt_ifma512_nofp16_2048`,

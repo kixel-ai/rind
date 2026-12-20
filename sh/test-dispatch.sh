@@ -20,7 +20,7 @@ cargo metadata --format-version 1 --no-deps --locked |
 import fnmatch, sys, tomllib
 manifests = sys.stdin.read().split()
 for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
-    if task.get("workspace") != "cargo":
+    if task.get("workspace") != "cargo" and name != "msrv":
         continue
     for manifest in manifests:
         if not any(manifest.startswith(p) if p.endswith("/") else fnmatch.fnmatch(manifest, p) for p in task["paths"]):

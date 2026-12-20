@@ -454,6 +454,13 @@ class Render(unittest.TestCase):
         self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× |", files[br.README])
         self.assertIn("| HMAC (reused key) | 100.00× | 1.00× | 1.00× |", files[br.REPORT])
 
+    def test_public_api_baselines(self):
+        files = br.report(hosts(), None, [], [])
+        self.assertIn("[OpenSSL](https://github.com/openssl/openssl)", files[br.REPORT])
+        for path in (br.README, br.REPORT):
+            for phrase in ("public C APIs", "openssl-sys", "boring-sys", "rustls-openssl", "public Rust APIs"):
+                self.assertIn(phrase, files[path])
+
     def test_boringssl_headline_at_rounding_boundary(self):
         h = hosts()["nixos"]
         h["results"] = [
@@ -512,7 +519,8 @@ class Render(unittest.TestCase):
         self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 2.00× | 1.26× ◐ |", summary)
         self.assertIn("| X25519 | 1.00× ✓ | 2.00× | 4.00× ✓ |", summary)
         self.assertIn("| Ed25519 | 1.00× | 4.00× | 1.00× |", summary)
-        self.assertIn("| HPKE for ECH | 1.00× | 6.00× | - |", summary)
+        self.assertIn("| HPKE for ECH | 1.00× | - | - |", summary)
+        self.assertIn("aws-lc-rs has no public HPKE API", summary)
         self.assertIn("| X25519MLKEM768 | 1.00× | 3.00× | - |", summary)
         self.assertNotIn("| Argon2id |", summary)
         self.assertIn("| Argon2id | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
@@ -740,6 +748,94 @@ class Verified(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "rind.bad.*VerifiedGarbage"):
             self.load(entry)
         self.load(self.entry(theorems='["rind.bad"]', status='"assumed"', note='"VG"'))
+
+    def test_replay_writes_even_an_unchanged_summary(self):
+        from lean_dependencies import checksum, write_summary
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            replay = root / "kernel-replay"
+            replay.mkdir()
+            inputs, reasons = "a" * 64, {"rind.ok": None}
+            summary = root / "lean-proofs.json"
+            body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+            summary.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
+            with mock.patch("lean_dependencies.SUMMARY", summary):
+                write_summary(replay / "dependencies", set(reasons), inputs, reasons, strict_inputs=False)
+            self.assertEqual((replay / summary.name).read_bytes(), summary.read_bytes())
+
+    def test_refresh_lean(self):
+        from lean_dependencies import checksum
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            verified = root / "verified.toml"
+            verified.write_text(self.entry())
+            target = root / "lean-proofs.json"
+            run = dict(status="completed", head_sha="a" * 40, head_branch="main", head_repository={"full_name": br.REPO},
+                       event="schedule", path=".github/workflows/prove.yml", conclusion="success")
+            runs = {1: run, 2: dict(run, conclusion="failure"), 3: dict(run, head_branch="topic"),
+                    4: dict(run, head_repository={"full_name": "fork/rind"}),
+                    5: dict(run, event="pull_request"), 6: dict(run, path=".github/workflows/other.yml")}
+            artifacts = [dict(name="lean-proofs", workflow_run={"id": n, "head_sha": "a" * 40}, expired=n == 7)
+                         for n in range(1, 8)]
+
+            def gh(cmd):
+                if cmd[0] == "git":
+                    return ""
+                if cmd[:2] == ["gh", "api"]:
+                    if "--paginate" in cmd:
+                        self.assertIn("repos/kixel-ai/rind/actions/artifacts?name=lean-proofs&per_page=100", cmd)
+                        return json.dumps([{"artifacts": artifacts[1:]}, {"artifacts": artifacts[:1]}])
+                    number = int(cmd[-1].rsplit("/", 1)[1])
+                    return json.dumps({"id": number, **runs[number]})
+                self.assertEqual(cmd[:8], ["gh", "run", "download", "1", "--repo", br.REPO, "--name", "lean-proofs"])
+                if problem == "download":
+                    raise subprocess.CalledProcessError(1, cmd, stderr="download failed")
+                if problem != "missing":
+                    (pathlib.Path(cmd[-1]) / target.name).write_text(json.dumps(body))
+                return ""
+
+            with mock.patch.multiple(br, VERIFIED=verified, REPORT_DIR=directory, output=gh), \
+                    mock.patch("lean_dependencies.input_digest", return_value="a" * 64):
+                for problem in ["checksum", "roots", "inputs", "verdict", "valid"]:
+                    inputs = ("b" if problem == "inputs" else "a") * 64
+                    reasons = {"rind.other" if problem == "roots" else "rind.ok":
+                               "Unaudited" if problem == "verdict" else None}
+                    body = dict(inputs=inputs, theorems=reasons, checksum=checksum([inputs, reasons]))
+                    if problem == "checksum":
+                        body["checksum"] = "0" * 64
+                    target.write_text("original")
+                    with self.subTest(problem=problem):
+                        if problem == "valid":
+                            br.refresh_lean(None)
+                            self.assertEqual(json.loads(target.read_text()), body)
+                        else:
+                            message = {
+                                "checksum": "invalid Lean evidence",
+                                "roots": "invalid Lean evidence",
+                                "inputs": "proof inputs differ from this checkout.*admin/prove lean",
+                                "verdict": "Unaudited",
+                            }[problem]
+                            with self.assertRaisesRegex(SystemExit, message):
+                                br.refresh_lean(None)
+                            self.assertEqual(target.read_text(), "original")
+                target.write_text("original")
+                for problem, message in [("download", "download failed"), ("missing", "no regular")]:
+                    with self.subTest(problem=problem), self.assertRaisesRegex(SystemExit, message):
+                        br.refresh_lean(None)
+                    self.assertEqual(target.read_text(), "original")
+                problem = "valid"
+                for mismatch in [{"id": 8}, {"head_sha": "b" * 40}, {"head_sha": None}, {"status": "in_progress"}]:
+                    with self.subTest(mismatch=mismatch), mock.patch.dict(run, mismatch):
+                        target.write_text("original")
+                        with self.assertRaisesRegex(SystemExit, "does not match|no .*lean-proofs artifact"):
+                            br.refresh_lean(None)
+                        self.assertEqual(target.read_text(), "original")
+                artifacts.clear()
+                with self.assertRaisesRegex(SystemExit, "no .*lean-proofs artifact"):
+                    br.refresh_lean(None)
+                self.assertEqual(target.read_text(), "original")
 
     def test_summary_binds_sources_generators_and_results(self):
         from lean_dependencies import checksum, input_digest, read_summary
@@ -1002,12 +1098,15 @@ class Verified(unittest.TestCase):
                     self.assertEqual(br.status_of(entry), "assumed")
                     self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
             # The old CTR kept its remaining block count in x17 across calls.
-            row = "aes128-gcm/32B"
-            current = br.proof_for(table, "rind", row, h)
-            since = current["since"]
-            for revision in ["3d6fec26c", since + "^"]:
-                self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": revision}))
-            self.assertIs(br.proof_for(table, "rind", row, h | {"main": since}), current)
+            # kixel-ai/rind#1810 moved it to x12, which the proof covers.
+            x12 = "35a5aec5ef4c9ee988e8ccd550a44f5fa67103c7"
+            for row in ["aes128-gcm/32B", "aes128-gcm-open/1350B", "aes192-gcm/16KB", "aes256-gcm-open/key",
+                        "aes128-gcm-sealer/16B", "aes256-gcm-sealer/1350B"]:
+                with self.subTest(missing=missing, row=row):
+                    self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": x12 + "^"}))
+                    entry = br.proof_for(table, "rind", row, h | {"main": x12})
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "assumed")
 
         # The Linux proof also covers VG's AES-192 path on crypto cores without SHA3.
         h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": 0}}}
@@ -1653,8 +1752,8 @@ class Comparison(unittest.TestCase):
             rows[re.sub(r"^\[([^]]*)\].*", r"\1", cells[0])] = cells[1:]
         return table[0], rows
 
-    def test_saved_aws_lc_sys_timings_are_excluded_from_host_and_tier_comparisons(self):
-        for algorithm in ["xchacha20poly1305", "md5"]:
+    def test_saved_timings_outside_aws_lc_rs_are_excluded_from_host_and_tier_comparisons(self):
+        for algorithm in ["xchacha20poly1305", "md5", "hpke-x25519-aes128-gcm-seal"]:
             with self.subTest(algorithm=algorithm):
                 libs = {"rind": 2, "aws-lc-rs": 1}
                 op = algorithm + "/{lib}/32B"

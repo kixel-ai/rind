@@ -30,7 +30,12 @@ For example, some of our x86-64 proofs for AES-GCM cover these properties. This 
 - **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
 - **[Constant time][ct-proof]** Branches and memory addresses never depend on secret data.
 - **[Memory safety][bounds-proof]** All reads and writes stay within the allowed memory regions.
-- **[Zeroing][wipe-proof]** On return, the routine’s scratch space and temporary registers hold no secret-derived data.
+
+The **[zeroing proof][wipe-proof]** covers separate x86-64 ML-KEM-768 assembly routines.
+On return, each byte of the 32 KiB scratch buffer is zero or unchanged.
+For runs that differ only in secret inputs, the modeled registers agree on return except for the 32-bit result, flags, and MXCSR.
+The proof also excludes stack memory below the stack pointer.
+This proof is **unaudited** because it relies on the vendored Verified Garbage model and its checked registrations.
 
 A **proven** result rests only on [trusted foundations][trust], such as [s2n-bignum][s2n], [mlkem-native][mlkem-native], and [HACL* and Vale][hacl]. Some trusted proofs are checked in HOL Light rather than Lean.
 
@@ -61,11 +66,15 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | RSA-PSS | 1.00× ◐ | 1.29× | 1.66× | 1.58× | 1.90× | 5.11× | 23.81× ✓ |
 | ML-DSA keygen & sign | 1.00× ? | 1.59× | 6.78× | - | - | 8.79× | 2.32× |
 | SHA-256 | 1.00× ? | 1.24× | 1.78× | 1.16× | 1.10× | 1.08× | 5.69× ✓ |
-| HPKE for ECH | 1.00× | 1.65× | - | - | - | 2.56× | 6.81× |
+| HPKE for ECH | 1.00× | - | - | - | - | 2.56× | 6.81× |
 | QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
 
 ✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
+
+aws-lc-rs has no public HPKE API.
+
+Primitive benchmarks call the public C APIs of OpenSSL (`openssl-sys`) and BoringSSL (`boring-sys`) directly. They use the public Rust APIs of aws-lc-rs, ring, RustCrypto, graviola and libcrux. OpenSSL’s rustls handshakes and records use the `rustls-openssl` Rust provider.
 <!-- end comparison -->
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
@@ -223,7 +232,7 @@ code retains its original licenses, listed in [LICENSE].
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
 [ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
 [bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
-[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
+[wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Scrub.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
 [trust]: https://rind.kixel.me/foundations

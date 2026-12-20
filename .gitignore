@@ -283,6 +283,7 @@ proofs/Rind/Mcu/RsaIfma.lean
 proofs/Rind/Mcu/RsaVerify.lean
 proofs/Rind/Mcu/RsaPss.lean
 proofs/Rind/Mcu/RsaKey.lean
+proofs/Rind/Mcu/RsaDer.lean
 proofs/Rind/Mcu/RsaDispatch.lean
 proofs/Rind/Mcu/RsaWitnesses.lean
 proofs/Rind/Mcu/QuicDispatch.lean
@@ -300,6 +301,7 @@ proofs/Rind/Mcu/AeadDispatch.lean
 proofs/Rind/Mcu/AeadVec.lean
 proofs/Rind/Mcu/Blockwise.lean
 proofs/Rind/Mcu/Sha.lean
+proofs/Rind/Mcu/Sha1Compress.lean
 proofs/Rind/Mcu/Md5.lean
 proofs/Rind/Mcu/Hmac.lean
 proofs/Rind/Mcu/HmacDispatch.lean

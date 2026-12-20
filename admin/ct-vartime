@@ -448,7 +448,7 @@ def build(targets):
     for flags, group in groups.items():
         backend = group[0].partition("+")[2]
         dirname = (backend or "native") + ("-none" if "-none" in group[0] else "")
-        cmd = ["cargo", "build", "-p", "rind", "--lib", "--release"]
+        cmd = ["cargo", "build", "-p", "rind", "--lib", "--release", "--locked"]
         cmd += ["--target-dir", "target/ct-vartime/" + dirname]
         cmd += ["--message-format=json-render-diagnostics"]
         triples = [t.partition("+")[0] for t in group]

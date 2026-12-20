@@ -5,8 +5,10 @@
 //! x86_64 CPUs without AVX2: a Rust port of mldsa-native v2.0.0's portable C
 //! (`poly.c`, `poly_kl.c`, `reduce.h`, and `rounding.h`), whose contracts
 //! s2n-bignum's routines share. mldsa-native's CBMC proofs of its C do not
-//! cover this port; rind's tests check it against s2n-bignum's AVX2 and Neon
-//! routines.
+//! cover this port: rind's tests check it against s2n-bignum's AVX2 and Neon
+//! routines, and `proofs/Rind/X86_64/MlDsaPortable.lean` proves its routines
+//! except for the forward and inverse NTTs against the AVX2 routines' contracts.
+//! The translated loops count indices. The two opaque NTTs use iterators.
 //!
 //! Coefficient arithmetic wraps: the bounds rule out overflow, and a debug
 //! build's overflow check would branch on secret values.
@@ -149,9 +151,13 @@ pub(crate) fn mldsa_intt(a: &mut MldsaPoly) {
 pub(crate) fn mldsa_nttunpack(_a: &mut MldsaPoly) {}
 
 /// `c = a * b * 2^-32` coefficient-wise, for `|a|, |b| < 9q`, giving `|c| < q`.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "j < 256, the length of each polynomial"
+)]
 pub(crate) fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
-    for ((c, a), b) in c.0.iter_mut().zip(a.0.iter()).zip(b.0.iter()) {
-        *c = fqmul(*a, *b);
+    for j in 0..256 {
+        c.0[j] = fqmul(a.0[j], b.0[j]);
     }
 }
 
@@ -159,16 +165,16 @@ pub(crate) fn mldsa_pointwise(c: &mut MldsaPoly, a: &MldsaPoly, b: &MldsaPoly) {
 /// `|b| < 9q`, giving `|c| < q`.
 #[expect(
     clippy::indexing_slicing,
-    reason = "j < 256, the length of c and of each polynomial"
+    reason = "j < 256, the length of c and of each polynomial, and k < a.len() = b.len()"
 )]
 pub(crate) fn mldsa_pointwise_acc(c: &mut MldsaPoly, a: &[MldsaPoly], b: &[MldsaPoly]) {
     assert_eq!(a.len(), b.len());
-    for (j, c) in c.0.iter_mut().enumerate() {
+    for j in 0..256 {
         let mut t = 0i64;
-        for (a, b) in a.iter().zip(b.iter()) {
-            t = t.wrapping_add((a.0[j] as i64).wrapping_mul(b.0[j] as i64));
+        for k in 0..a.len() {
+            t = t.wrapping_add((a[k].0[j] as i64).wrapping_mul(b[k].0[j] as i64));
         }
-        *c = montgomery_reduce(t);
+        c.0[j] = montgomery_reduce(t);
     }
 }
 
@@ -188,20 +194,23 @@ pub(crate) fn mldsa_reduce(a: &mut MldsaPoly) {
 }
 
 /// Adds `q` to each negative coefficient, mapping `(-q, q)` to `[0, q)`.
+#[expect(clippy::indexing_slicing, reason = "j < 256, the length of a")]
 pub(crate) fn mldsa_caddq(a: &mut MldsaPoly) {
-    for c in a.0.iter_mut() {
-        *c = c.wrapping_add(negative_mask(*c) & Q);
+    for j in 0..256 {
+        a.0[j] = a.0[j].wrapping_add(negative_mask(a.0[j]) & Q);
     }
 }
 
 /// 1 if any coefficient's magnitude is at least `bound`, else 0. Its time
 /// does not depend on the coefficients.
+#[expect(clippy::indexing_slicing, reason = "j < 256, the length of a")]
 pub(crate) fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
     let bound = bound as i32;
     let mut t = 0;
-    for c in a.0.iter() {
-        let m = negative_mask(*c);
-        let abs = (*c ^ m).wrapping_sub(m);
+    for j in 0..256 {
+        let c = a.0[j];
+        let m = negative_mask(c);
+        let abs = (c ^ m).wrapping_sub(m);
         t |= negative_mask(bound.wrapping_sub(1).wrapping_sub(abs));
     }
     (t & 1) as u64
@@ -212,12 +221,13 @@ pub(crate) fn mldsa_chknorm(a: &MldsaPoly, bound: u64) -> u64 {
 /// becomes `a1 = 0` with `a0` lowered by `q`.
 #[inline(always)]
 #[expect(
+    clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "GAMMA2 is (q - 1) / 32 or (q - 1) / 88, so 2 * GAMMA2 < q fits in i32"
+    reason = "j < 256, the length of a1 and a0; GAMMA2 is (q - 1) / 32 or (q - 1) / 88, so 2 * GAMMA2 < q fits in i32"
 )]
 fn decompose<const GAMMA2: i32>(a1: &mut [i32; 256], a0: &mut [i32; 256]) {
-    for (a1, a0) in a1.iter_mut().zip(a0.iter_mut()) {
-        let a = *a0;
+    for j in 0..256 {
+        let a = a0[j];
         let mut r1 = a.wrapping_add(127) >> 7;
         if GAMMA2 == GAMMA2_32 {
             r1 = r1.wrapping_mul(1025).wrapping_add(1 << 21) >> 22;
@@ -231,8 +241,8 @@ fn decompose<const GAMMA2: i32>(a1: &mut [i32; 256], a0: &mut [i32; 256]) {
         }
         let mut r0 = a.wrapping_sub(r1.wrapping_mul(2 * GAMMA2));
         r0 = r0.wrapping_sub(negative_mask(((Q - 1) / 2).wrapping_sub(r0)) & Q);
-        *a1 = r1;
-        *a0 = r0;
+        a1[j] = r1;
+        a0[j] = r0;
     }
 }
 
@@ -251,26 +261,27 @@ pub(crate) fn mldsa_decompose_88(a1: &mut MldsaPoly, a0: &mut MldsaPoly) {
 /// values alone.
 #[inline(always)]
 #[expect(
+    clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "decompose leaves a1 in [0, 15] or [0, 43], so a1 + 1 and a1 - 1 fit in i32"
+    reason = "j < 256, the length of a, a1, and h; decompose leaves a1 in [0, 15] or [0, 43], so a1 + 1 and a1 - 1 fit in i32"
 )]
 fn use_hint<const GAMMA2: i32>(a: &mut [i32; 256], h: &[i32; 256]) {
     let mut a1 = [0; 256];
     decompose::<GAMMA2>(&mut a1, a);
-    for ((a, a1), h) in a.iter_mut().zip(a1.iter()).zip(h.iter()) {
-        let a0 = *a;
-        *a = match (*h != 0, a0 > 0) {
-            (false, _) => *a1,
+    for j in 0..256 {
+        let (a0, a1) = (a[j], a1[j]);
+        a[j] = match (h[j] != 0, a0 > 0) {
+            (false, _) => a1,
             (true, up) if GAMMA2 == GAMMA2_32 => (a1 + if up { 1 } else { -1 }) & 15,
             (true, true) => {
-                if *a1 == 43 {
+                if a1 == 43 {
                     0
                 } else {
                     a1 + 1
                 }
             }
             (true, false) => {
-                if *a1 == 0 {
+                if a1 == 0 {
                     43
                 } else {
                     a1 - 1
@@ -291,40 +302,46 @@ pub(crate) fn mldsa_poly_use_hint_88(a: &mut MldsaPoly, h: &MldsaPoly) {
 }
 
 /// Unpacks 18-bit fields `t` into `2^17 - t`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < 64, so 4 * i + 3 < 256 = r.len() and 9 * i + 8 < 576 = b.len()"
+)]
 pub(crate) fn mldsa_polyz_unpack_17(r: &mut MldsaPoly, b: &[u8; 576]) {
     const GAMMA1: i32 = 1 << 17;
-    for (r, b) in
-        r.0.as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(b.as_chunks::<9>().0)
-    {
-        let b = b.map(|b| b as i32);
-        r[0] = (b[0] | (b[1] << 8) | (b[2] << 16)) & 0x3ffff;
-        r[1] = ((b[2] >> 2) | (b[3] << 6) | (b[4] << 14)) & 0x3ffff;
-        r[2] = ((b[4] >> 4) | (b[5] << 4) | (b[6] << 12)) & 0x3ffff;
-        r[3] = ((b[6] >> 6) | (b[7] << 2) | (b[8] << 10)) & 0x3ffff;
-        for r in r.iter_mut() {
-            *r = GAMMA1.wrapping_sub(*r);
-        }
+    for i in 0..64 {
+        let b0 = b[9 * i] as i32;
+        let b1 = b[9 * i + 1] as i32;
+        let b2 = b[9 * i + 2] as i32;
+        let b3 = b[9 * i + 3] as i32;
+        let b4 = b[9 * i + 4] as i32;
+        let b5 = b[9 * i + 5] as i32;
+        let b6 = b[9 * i + 6] as i32;
+        let b7 = b[9 * i + 7] as i32;
+        let b8 = b[9 * i + 8] as i32;
+        r.0[4 * i] = GAMMA1.wrapping_sub((b0 | (b1 << 8) | (b2 << 16)) & 0x3ffff);
+        r.0[4 * i + 1] = GAMMA1.wrapping_sub(((b2 >> 2) | (b3 << 6) | (b4 << 14)) & 0x3ffff);
+        r.0[4 * i + 2] = GAMMA1.wrapping_sub(((b4 >> 4) | (b5 << 4) | (b6 << 12)) & 0x3ffff);
+        r.0[4 * i + 3] = GAMMA1.wrapping_sub(((b6 >> 6) | (b7 << 2) | (b8 << 10)) & 0x3ffff);
     }
 }
 
 /// Unpacks 20-bit fields `t` into `2^19 - t`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "i < 128, so 2 * i + 1 < 256 = r.len() and 5 * i + 4 < 640 = b.len()"
+)]
 pub(crate) fn mldsa_polyz_unpack_19(r: &mut MldsaPoly, b: &[u8; 640]) {
     const GAMMA1: i32 = 1 << 19;
-    for (r, b) in
-        r.0.as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .zip(b.as_chunks::<5>().0)
-    {
-        let b = b.map(|b| b as i32);
-        r[0] = (b[0] | (b[1] << 8) | (b[2] << 16)) & 0xfffff;
-        r[1] = (b[2] >> 4) | (b[3] << 4) | (b[4] << 12);
-        for r in r.iter_mut() {
-            *r = GAMMA1.wrapping_sub(*r);
-        }
+    for i in 0..128 {
+        let b0 = b[5 * i] as i32;
+        let b1 = b[5 * i + 1] as i32;
+        let b2 = b[5 * i + 2] as i32;
+        let b3 = b[5 * i + 3] as i32;
+        let b4 = b[5 * i + 4] as i32;
+        r.0[2 * i] = GAMMA1.wrapping_sub((b0 | (b1 << 8) | (b2 << 16)) & 0xfffff);
+        r.0[2 * i + 1] = GAMMA1.wrapping_sub((b2 >> 4) | (b3 << 4) | (b4 << 12));
     }
 }
 

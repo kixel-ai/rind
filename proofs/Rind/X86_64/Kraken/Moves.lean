@@ -104,83 +104,50 @@ inductive EvMove (m : MemOp) (a : AddrExpr) : VG.X86_64.Instr → _root_.Instr �
       (.avx .W64 .W256 (.vmovdqu (.avx (.ymm (vreg d))) (.mem a)))
   | store (r : VReg) : EvMove m a (.evStore m r)
       (.avx .W64 .W256 (.vmovdqu (.mem a) (.avx (.ymm (vreg r)))))
+  | loadZ (d : VReg) : EvMove m a (.e5Load d m)
+      (.avx .W64 .W512 (.vmovdqu (.avx (.zmm (vreg d))) (.mem a)))
+  | storeZ (r : VReg) : EvMove m a (.e5Store m r)
+      (.avx .W64 .W512 (.vmovdqu (.mem a) (.avx (.zmm (vreg r)))))
 
+private theorem Matches.setVy {s : Cpu} {k : MachineData} (h : Matches s k)
+    (r : VReg) (v : BitVec 256) :
+    Matches (s.setVy r v) (k.setAvxReg (.ymm (vreg r)) v) := by
+  have rel := h.toRelated.setVy r v
+  cases r <;> exact ⟨rel, h.bytes, h.regions⟩
+
+private theorem Matches.setVzWhole {s : Cpu} {k : MachineData} (h : Matches s k)
+    (r : VReg) (v : BitVec 512) :
+    Matches (s.setVz r (v.extractLsb' 0 128) (v.extractLsb' 128 128)
+      (v.extractLsb' 256 128) (v.extractLsb' 384 128)) (k.setAvxReg (.zmm (vreg r)) v) := by
+  have rel := h.toRelated.setVzWhole r v
+  cases r <;> exact ⟨rel, h.bytes, h.regions⟩
+
+set_option exponentiation.threshold 512 in
 theorem EvMove.access {m : MemOp} {w : Width} {i j}
     (move : EvMove m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
-  cases move with
-  | load d =>
-    cases d with
-    | lo d =>
-      intro s t k h e _ p
-      simp only [VG.X86_64.exec, VG.X86_64.State.load256, VG.X86_64.State.setVy,
-        VG.X86_64.State.setV] at e
-      split at e <;> cases e
-      rename_i r hr
-      have b := h.regions _ _ hr
-      refine ⟨s.ea m, rfl, ?_⟩
-      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
-        AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx, MachineData.setAvx,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
-        MachineData.load, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
-        h.bytes.load b, readBits]
-      apply transfer (.inl rfl) b.bound
-      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
-      simpa [VG.Mem.readW, VG.X86_64.State.setVy, VG.X86_64.State.setV] using
-        h.toRelated.setVy (.lo d) _
-    | hi d =>
-      intro s t k h e _ p
-      simp only [VG.X86_64.exec, VG.X86_64.State.load256, VG.X86_64.State.setVy,
-        VG.X86_64.State.setV] at e
-      split at e <;> cases e
-      rename_i r hr
-      have b := h.regions _ _ hr
-      refine ⟨s.ea m, rfl, ?_⟩
-      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
-        AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx, MachineData.setAvx,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
-        MachineData.load, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq,
-        h.bytes.load b, readBits]
-      apply transfer (.inl rfl) b.bound
-      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
-      simpa [VG.Mem.readW, VG.X86_64.State.setVy, VG.X86_64.State.setV] using
-        h.toRelated.setVy (.hi d) _
-  | store r =>
-    cases r with
-    | lo r =>
-      intro s t k h e _ p
-      simp only [VG.X86_64.exec, VG.X86_64.State.store256, VG.X86_64.State.vy,
-        VG.X86_64.State.ymm] at e
-      split at e <;> cases e
-      rename_i hr
-      have b := h.regions.write hr
-      refine ⟨s.ea m, rfl, ?_⟩
-      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
-        AvxOperation.interp, AvxRegOrMem.interp, MachineData.storeAvx, MachineData.setAvx,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
-        MachineData.store, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq]
-      rw [h.bytes.load b]
-      apply transfer (.inr rfl) b.bound
+  intro s t k h e _ p
+  cases move <;>
+    simp only [VG.X86_64.exec, VG.X86_64.State.load256, VG.X86_64.State.store256,
+      VG.X86_64.State.load512, VG.X86_64.State.store512] at e <;>
+    split at e <;> cases e
+  all_goals
+    rename_i r hr
+    first | have b := h.regions _ _ hr | have b := h.regions.write hr
+    refine ⟨s.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp,
+      MachineData.loadAvx, MachineData.storeAvx, MachineData.setAvx,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p,
+      AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b, readBits,
+      h.readVy, h.readVz, quad_append]
+    first
+    | apply transfer (.inr rfl) b.bound
       refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
         h.regions.mono (Extends.store _ _ _ _)⟩
       apply h.bytes.store
       decide
-    | hi r =>
-      intro s t k h e _ p
-      simp only [VG.X86_64.exec, VG.X86_64.State.store256, VG.X86_64.State.vy,
-        VG.X86_64.State.ymm] at e
-      split at e <;> cases e
-      rename_i hr
-      have b := h.regions.write hr
-      refine ⟨s.ea m, rfl, ?_⟩
-      simp only [run, Instr.interp, Operation.interp, Operand.interp, RegOrMem.interp,
-        AvxOperation.interp, AvxRegOrMem.interp, MachineData.storeAvx, MachineData.setAvx,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p, h.readVy,
-        MachineData.store, Width.bytes, AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq]
-      rw [h.bytes.load b]
-      apply transfer (.inr rfl) b.bound
-      refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
-        h.regions.mono (Extends.store _ _ _ _)⟩
-      apply h.bytes.store
-      decide
+    | apply transfer (.inl rfl) b.bound
+      refine ⟨rfl, rfl, fun _ => id, ?_⟩
+  case load => exact h.setVy r _
+  case loadZ => exact h.setVzWhole r _
 
 end Rind.X86_64.Ground

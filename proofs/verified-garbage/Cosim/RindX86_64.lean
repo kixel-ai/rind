@@ -42,7 +42,7 @@ def symTarget : Nat := windowBase + 256
 
 /-- Only these bytes of a contiguous store need a fresh snapshot. -/
 private def storeSpan : Rind.X86_64.Instr → Option (MemOp × Nat)
-  | .notMem m | .vstoreQ _ m _ => some (m, 8)
+  | .storeImm m _ | .orMem m _ | .notMem m | .vstoreQ _ m _ => some (m, 8)
   | .movdqaStore m _ | .vmovdqaStore .l128 m _ => some (m, 16)
   | .vmovdqaStore .l256 m _ => some (m, 32)
   | .vmovdStore m _ => some (m, 4)
@@ -63,12 +63,23 @@ private theorem storeSpan_preserves {i : Rind.X86_64.Instr} {s t : Rind.X86_64.S
     all_goals cases hr
     all_goals rename_i hstore
     all_goals split at hstore <;> cases hstore
-    all_goals simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+    all_goals simp only [arithFlags, State.setFlags, Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
 
 /-- The index of an EVEX register in `Img.zmm`. -/
 private def vIdx : VReg → Nat
   | .lo r => r.idx
   | .hi r => 16 + r.idx
+
+private def equalLanes (img : Img) (a b : VReg) : Gen Img := do
+  -- Independent sources almost never share a quadword. Copy a random
+  -- subset of `a`'s four into `b`, so cases set and clear each mask bit.
+  let same ← below 16
+  let x := img.zmm[vIdx a]!
+  let y := img.zmm[vIdx b]!
+  let z := (List.range 4).foldl (init := y) fun v j =>
+    let q := BitVec.ofNat 512 (2 ^ 64 - 1) <<< (64 * j)
+    if same.testBit j then v &&& ~~~q ||| x &&& q else v
+  return { img with zmm := img.zmm.set! (vIdx b) z }
 
 /-- One of rind's own instructions. The stack's claimed region runs from
 `rsp` to the window's end, and `lo` is 0. Bit 4 compares opmasks. -/
@@ -80,6 +91,7 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .pop _ => img := img.setReg .rsp (← stackPointer offset 8 false)
   | .aluRsp .add _ => img := img.setReg .rsp (windowBase + 8 * (← below 4))
   | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
+  | .storeImm m _ | .orMem m _
   | .movdMem _ m | .sub8Mem _ m | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
   | .vpbroadcastdLoad _ m | .vpermqLoad _ m _
   | .cmpByteZero m | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
@@ -91,15 +103,8 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .vmovdqaStore .l128 m _ => img ← placeMem img m offset 16
   | .vmovdqaLoad .l256 _ (.op m) | .vmovdqaStore .l256 m _ => img ← placeMem img m offset 32
   | .vpcmpqEq _ a b =>
-    -- Independent sources almost never share a quadword. Copy a random
-    -- subset of `a`'s four into `b`, so cases set and clear each mask bit.
-    let same ← below 16
-    let x := img.zmm[vIdx a]!
-    let y := img.zmm[vIdx b]!
-    let z := (List.range 4).foldl (init := y) fun v j =>
-      let q := BitVec.ofNat 512 (2 ^ 64 - 1) <<< (64 * j)
-      if same.testBit j then v &&& ~~~q ||| x &&& q else v
-    img := { img with zmm := img.zmm.set! (vIdx b) z }
+    img ← equalLanes img a b
+  | .vpcmpeqq _ a b => img ← equalLanes img (.lo a) (.lo b)
   | _ => pure ()
   let g := img.state
   let g := match i.sym with
