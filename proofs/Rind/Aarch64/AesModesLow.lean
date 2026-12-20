@@ -29,65 +29,6 @@ Vale's `eval_cipher` and FIPS 197's `EqInvCipher`. Without it,
 namespace rind.aarch64
 open rind.aarch64.aes
 
-/-! ## The cipher's rounds as the instructions group them -/
-
-/-- The cipher's rounds as `AESE` and `AESMC` run them: Vale's `eval_cipher`. -/
-theorem evalCipher_fold (alg : Algorithm) (rk : List (BitVec 128)) (hl : rk.length = nr alg + 1)
-    (x : BitVec 128) :
-    evalCipher alg x rk =
-      shiftRows (subBytes ((rk.take (nr alg - 1)).foldl aeseMc x ^^^ rk[nr alg - 1]!)) ^^^ rk[nr alg]! := by
-  have hnr : 1 ≤ nr alg := by cases alg <;> decide
-  have hn : nr alg - 1 + 1 ≤ rk.length := by omega
-  rw [foldl_aeseMc _ _ hn, evalCipher, evalRounds_foldl _ _ hn]
-
-/-- `AESD` then `AESIMC`. -/
-def aesdImc' (s k : BitVec 128) : BitVec 128 := invMixColumns (invSubBytes (invShiftRows (s ^^^ k)))
-
-theorem foldl_aesdImc'_imc (l : List (BitVec 128)) (y : BitVec 128) :
-    l.foldl aesdImc' (invMixColumns y) = invMixColumns (l.foldl aesdImc y) := by
-  induction l generalizing y with
-  | nil => rfl
-  | cons k l ih =>
-    rw [List.foldl_cons, List.foldl_cons, ← ih]
-    rfl
-
-/-- The inverse cipher's rounds as `AESD` and `AESIMC` run them, under its
-round keys in the order `KeyExpansionEIC` expands them: FIPS 197's
-`EqInvCipher` under them reversed. -/
-theorem eqInvCipher_fold (alg : Algorithm) (rk : List (BitVec 128)) (hl : rk.length = nr alg + 1)
-    (x : BitVec 128) :
-    eqInvCipher alg x rk.reverse =
-      invSubBytes (invShiftRows ((rk.take (nr alg - 1)).foldl aesdImc' x ^^^ rk[nr alg - 1]!)) ^^^
-        rk[nr alg]! := by
-  have hnr : 2 ≤ nr alg := by cases alg <;> decide
-  have hrl : rk.reverse.length = nr alg + 1 := by simp [hl]
-  -- `EqInvCipher`'s rounds, from the reversed keys' 1 to `nr - 1`.
-  have hmid : ((rk.reverse.take (nr alg)).drop 1).reverse = (rk.drop 1).take (nr alg - 1) := by
-    rw [← reverse_slice rk.reverse hrl, List.reverse_reverse]
-  have e0 : rk.reverse[nr alg]! = rk[0]! := by
-    simp only [List.getElem!_eq_getElem?_getD, List.getElem?_reverse (show nr alg < rk.length by omega), hl]
-    rw [show nr alg + 1 - 1 - nr alg = 0 by omega]
-  have en : rk.reverse[0]! = rk[nr alg]! := by
-    simp only [List.getElem!_eq_getElem?_getD, List.getElem?_reverse (show 0 < rk.length by omega), hl]
-    rfl
-  -- The instructions' fold, from its first key's `AESD`.
-  have htake : rk.take (nr alg - 1) = rk[0]! :: (rk.drop 1).take (nr alg - 2) := by
-    cases rk with
-    | nil => simp at hl
-    | cons a t => rw [show nr alg - 1 = nr alg - 2 + 1 by omega]; simp
-  have hL : (rk.drop 1).take (nr alg - 1) = (rk.drop 1).take (nr alg - 2) ++ [rk[nr alg - 1]!] := by
-    rw [show nr alg - 1 = nr alg - 2 + 1 by omega, List.take_add_one, List.getElem?_drop,
-      List.getElem?_eq_getElem (show 1 + (nr alg - 2) < rk.length by omega),
-      getElem!_pos rk _ (show nr alg - 2 + 1 < rk.length by omega)]
-    simp only [Option.toList_some, List.append_cancel_left_eq, List.cons.injEq, and_true]
-    congr 1; omega
-  have hnr1 : nr alg - 1 + 1 ≤ rk.reverse.length := by omega
-  simp only [eqInvCipher]
-  rw [eqInvRounds_foldl _ _ _ hnr1, show nr alg - 1 + 1 = nr alg by omega, hmid, e0, en, htake,
-    List.foldl_cons, show aesdImc' x rk[0]! = invMixColumns (invSubBytes (invShiftRows (x ^^^ rk[0]!))) from rfl,
-    foldl_aesdImc'_imc, ← invSubBytes_invShiftRows, ← foldl_aesdImc, hL, List.foldl_append]
-  rfl
-
 /-! ## Loops over a range -/
 
 theorem ite_t {α : Sort _} {c : Prop} [Decidable c] {a b : α} (h : c) : (if c then a else b) = a :=

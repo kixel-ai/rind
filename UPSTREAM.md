@@ -132,7 +132,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### Valgrind cannot run x86_64's newest extensions
 
 - **Breaks:** valgrind (through 3.28) decodes no AVX-512, SHA, or 256-bit VAES or VPCLMULQDQ instruction and hides them from `cpuid`, so ctgrind never reaches the code that uses them.
-- **Workaround:** `admin/ct-sde` compares Intel SDE traces of those paths for two secrets, through the `ct_sde` tests (`rind/src/low/x86_64/ct_sde.rs`), in `ctgrind.yml`'s `x86_64-sde` job, all but Graviola's AVX-512 ML-KEM sampler, which reads only the public matrix, and verified-garbage's routines, whose leakage is their proven contract and whose Rust `admin/ct-binsec` checks with each stubbed. Unlike ctgrind it sees only addresses, not variable-time instructions.
+- **Workaround:** `admin/ct-sde` compares Intel SDE traces of those paths for two secrets, through the `ct_sde` tests (`rind/src/low/x86_64/ct_sde.rs`), in `ctgrind.yml`'s `x86_64-sde` job, all but Graviola's AVX-512 ML-KEM sampler, which reads only the public matrix, and verified-garbage's ML-KEM-768 and IFMA P-256 ECDH, whose leakage is their proven contract and whose Rust `admin/ct-binsec` checks with its routines stubbed. Unlike ctgrind it sees only addresses, not variable-time instructions.
 - **Reported:** [KDE bug 383010](https://bugs.kde.org/show_bug.cgi?id=383010) (AVX-512), [KDE bug 398545](https://bugs.kde.org/show_bug.cgi?id=398545) (SHA), and [KDE bug 499561](https://bugs.kde.org/show_bug.cgi?id=499561) (256-bit `vaesenc`); none found for VPCLMULQDQ.
 - **Goes when:** valgrind decodes them and reports them in `cpuid`, and ctgrind runs on a host that has them; `admin/ct-sde` then duplicates ctgrind.
 
@@ -242,7 +242,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 ### BINSEC cannot decode much of what rind runs
 
 - **Breaks:** BINSEC 0.11.3 stops at instructions it cannot decode: on x86_64, AES-NI, VAES, and every EVEX encoding; on aarch64, the crypto extension's AES, PMULL, and SHA instructions, SHA3's, every SVE encoding, such as SVE2's `xar`, and the `msr` that sets DIT; on armv7, the NEON table lookups and the crypto extension. It also cannot decode x86_64's `VSHA512` instructions, which rind does not run.
-- **Workaround:** `admin/ct-binsec`'s `UNDECODED` denies those features, leaving their paths to `admin/ctgrind`, `admin/ct-sde`, and `admin/ct-qemu`, but for the verified-garbage routines in its `CONTRACTS`, which it stubs by their Lean leakage contracts to check the Rust around them. A region that sets up an AES key for one runs AES-NI natively, and `STUBS` gives each of its instructions a fresh secret result; armv7 has no `binsec` row in `ctgrind.yml`.
+- **Workaround:** `admin/ct-binsec`'s `UNDECODED` denies those features, leaving their paths to `admin/ctgrind`, `admin/ct-sde`, and `admin/ct-qemu`, but for the verified-garbage routines in its `CONTRACTS`, such as the AVX-512 ML-KEM-768 and IFMA P-256 ECDH, which it stubs by their Lean leakage contracts to check the Rust around them; armv7 has no `binsec` row in `ctgrind.yml`.
 - **Reported:** no; a feature request, which rind does not file (AGENTS.md).
 - **Goes when:** a BINSEC release decodes each, feature by feature.
 
@@ -286,6 +286,21 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Goes when:** BINSEC can check the original GHASH routine within the scheduled 480-second budget.
 
 ## Proofs
+
+### verified-garbage preserves ZF after BTR
+
+- **Breaks:** The pinned `execBtr` follows Intel, but AMD leaves ZF undefined. Rind supports both.
+- **Reproduce:** Replay the original BTR rows from [the contributor PR](https://github.com/kixel-ai/rind/pull/1887) with `admin/prove cosim`. HOL Light reports an undefined ZF.
+- **Workaround:** `admin/import-vg-models` sets ZF to `none` in the vendored model and removes the taint proof's use of the old ZF.
+- **Reported:** No upstream post. Rind owns its vendored model.
+- **Goes when:** The pinned model defines only CF after BTR and its proof checks with that change.
+
+### Lake restores empty artifacts
+
+- **Breaks:** Lake can successfully restore an empty cached `.olean` by hard link. Lean then rejects the import with `invalid header`. Run `admin/test-lean-cache` in the proof shell to reproduce it.
+- **Workaround:** On failure, `admin/lean_cache.py` unlinks empty Lean outputs in the checkout and retries once with a private cache. Shared objects and output records stay untouched.
+- **Reported:** No upstream report from rind. [kixel-ai/rind#2199](https://github.com/kixel-ai/rind/issues/2199) tracks the local failure.
+- **Goes when:** Lake validates restored artifacts and repairs stale checkout links before reporting success.
 
 ### con-leche export order and axioms
 

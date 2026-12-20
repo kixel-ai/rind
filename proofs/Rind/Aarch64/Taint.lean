@@ -306,7 +306,6 @@ def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .saveFp _, a | .loadFp _, a | .stpFrameAt _ _ .sp _, a | .stpZeros .sp _, a => some a
   | .stpZeros (.reg n) _, a => if a.pub n then some a else none
   | .vg (.ldp t u n _), a => if a.pub n then some ((a.set t false).set u false) else none
-  | .vg (.ldr _ t n _), a => if a.pub n then some (a.set t false) else none
   | .movSp (some n), a => if a.pub n then some a else none
   | .subFromSp d m _, a | .addFromSp d m, a => some (a.set d (a.pub m))
   | .restoreFrame16, a => some (a.set .x30 false)
@@ -529,12 +528,6 @@ theorem vg_sound {names : List String} {a a' : Taint} {j : VG.AArch64.Instr}
     obtain ⟨_, -, _, -, rfl⟩ := h₁; obtain ⟨_, -, _, -, rfl⟩ := h₂
     exact ⟨by simp only [VG.AArch64.addrs, hA.gpr hn],
       (hA.write t (by intro h; contradiction)).write u (by intro h; contradiction)⟩
-  case ldr sz t n off =>
-    simp only [step] at h
-    obtain ⟨hn, rfl⟩ := ite_some h
-    simp only [VG.AArch64.exec, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
-    obtain ⟨_, -, _, -, rfl⟩ := h₁; obtain ⟨_, -, _, -, rfl⟩ := h₂
-    exact ⟨by simp only [VG.AArch64.addrs, hA.gpr hn], hA.write t (by intro h; contradiction)⟩
   case stp t1 t2 n off =>
     simp only [step] at h
     obtain ⟨hn, rfl⟩ := ite_some h

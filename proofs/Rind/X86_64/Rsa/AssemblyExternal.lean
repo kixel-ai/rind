@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Rsa.Types
-public import Rind.X86_64.GatherModel
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.x86_64.rsa
 set_option linter.dupNamespace false
@@ -97,9 +96,6 @@ opaque low.x86_64.bignum_add.bignum_add
 
 opaque low.x86_64.bignum_digitsize.bignum_digitsize
   : Slice Std.U64 → Result Std.Usize
-
-opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
 `Rind.X86_64.RsaMont` proves under `LinuxBuild` only for `bn_mulx4x_mont`.

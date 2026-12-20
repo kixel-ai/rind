@@ -11,9 +11,9 @@ open rind.portable
 
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on: Lean's
-own, and nothing else. SHA-1's block function's contract is `Sha1Blocks`, a
-hypothesis of each theorem; SHA-256's is proven, and `Sha256Blocks` states
-only its entry checks. `Axioms` pins
+own, and nothing else. SHA-1's and SHA-256's block functions are proven, and
+`Sha1Blocks` and `Sha256Blocks`, hypotheses of each theorem, state only their
+entry checks. `Axioms` pins
 the theorems over every HMAC algorithm, which take SHA-512's too. A change
 here is a change to the trust base.
 -/
@@ -30,7 +30,7 @@ here is a change to the trust base.
 
 /-- info: rind.portable.witness.sha1Hash witnesses rind.portable.sha1_hash; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ low.generic.sha1.sha1_compress_blocks = witness.sha1Model] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness sha1_hash using witness.sha1Hash
 
@@ -50,7 +50,7 @@ here is a change to the trust base.
 
 /-- info: rind.portable.witness.sha1Sign witnesses rind.portable.hmac_sha1_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ low.generic.sha1.sha1_compress_blocks = witness.sha1Model] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness hmac_sha1_sign using witness.sha1Sign
 

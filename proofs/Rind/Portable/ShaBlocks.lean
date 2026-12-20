@@ -1,6 +1,7 @@
 module
 public import Rind.Portable.Blockwise
 public import Rind.Portable.Sha256Compress
+public import Rind.Portable.Sha1Compress
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -8,27 +9,22 @@ open Aeneas Aeneas.Std Result rind.spec
 # SHA-1 and SHA-256's block functions on the portable backend
 
 `Rind.Portable.Sha256Compress` proves SHA-256's block function,
-`low::generic::sha256`, aws-lc's C in Rust, so `Sha256Blocks` holds only its
-entry checks. No proof covers SHA-1's, `low::generic::sha1`, so the SHA-1
-theorems take `Sha1Blocks`, its contract, as on x86_64 and aarch64.
-`Rind.X86_64.ShaBlocks` states the same names for x86_64.
+`low::generic::sha256`, aws-lc's C in Rust, and `Rind.Portable.Sha1Compress`
+SHA-1's, `low::generic::sha1`, so `Sha256Blocks` and `Sha1Blocks` hold only
+their entry checks. `Rind.X86_64.ShaBlocks` states the same names for x86_64.
 -/
 
 namespace rind.portable
-
-/-- What the SHA-1 theorems assume of the code below rind's padding on the
-portable backend: the block function computes FIPS 180-4's, and the entry
-checks pass. None reads an input. -/
-structure Sha1Blocks : Prop where
-  entry : ∃ e, low.entry.Entry.new_secret = ok e
-  held : low.entry.Entry.assert_held = ok ()
-  sha1 : Compresses sha1.compress low.generic.sha1.sha1_compress_blocks
 
 /-- What the SHA-256 theorems assume of the code below rind's padding on the
 portable backend: the entry checks pass. Neither reads an input. -/
 structure Sha256Blocks : Prop where
   entry : ∃ e, low.entry.Entry.new_secret = ok e
   held : low.entry.Entry.assert_held = ok ()
+
+/-- What the SHA-1 theorems assume of the code below rind's padding on the
+portable backend: the same entry checks as SHA-256's. -/
+abbrev Sha1Blocks : Prop := Sha256Blocks
 
 /-- SHA-256's block function as the backend exports it, which calls
 `low::generic::sha256`'s. -/
@@ -51,7 +47,7 @@ theorem sha1_block_spec (hb : Sha1Blocks) :
   intro h b hl
   unfold mid.sha1.Sha1State.compress
   rw [hb.held]
-  simpa using hb.sha1 h b hl
+  simpa using generic_sha1_compress_blocks_spec h b hl
 
 /-- What `pad` writes after `rest` is a whole number of blocks with it. -/
 theorem padded_mod (rest : Slice U8) (length : Std.Array U8 8#usize) :
@@ -77,10 +73,11 @@ theorem sha1_compress_padded_spec (hb : Sha1Blocks) (P : List U8) (state : Std.A
   unfold low.portable.sha.sha1_compress_padded
   step with split_tail_spec (N := 64#usize) (L := 8#usize) message (by decide) (by scalar_tac)
     (by decide) as ⟨bl, re, hs1, hs2, hs3, hs4⟩
-  step with hb.sha1 state bl hs1 as ⟨st1, h1⟩
+  step with generic_sha1_compress_blocks_spec state bl hs1 as ⟨st1, h1⟩
   step with pad_spec (N := 64#usize) (L := 8#usize) re length (by decide) (by scalar_tac)
     (by decide) hs3 as ⟨s, _, hs⟩
-  apply WP.spec_mono (hb.sha1 st1 s (by rw [Slice.length, hs]; exact padded_mod re length))
+  apply WP.spec_mono (generic_sha1_compress_blocks_spec st1 s
+    (by rw [Slice.length, hs]; exact padded_mod re length))
   intro h' hh
   have h2 := absorbed_append (absorbed_append hR hs1 h1)
     (b := s.val) (by rw [hs]; exact padded_mod re length) hh

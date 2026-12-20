@@ -17,3 +17,11 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ replace `low/{x86_64,aarch64
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds x86_64 Lean ISA semantics for `✓`
 - [Discharge VG's AArch64 ISA out of the TCB via ArmPilot Sail refinement](/quest/m1/foundations/armpilot-discharge-vg.md) - grounds AArch64 Lean ISA semantics for `✓`
+
+### Progress
+
+The x86_64 AVX2 and SSSE3 compression kernels run fixed-schedule assembly with Lean functional and constant-time proofs over the byte-checked programs. The x86_64 instruction model remains unaudited.
+
+### Remains
+
+Replace the AVX-512F, aarch64 NEON and SHA3 `xar` kernels and their intrinsic proofs. Retire the shared `Argon2Simd` module with the last x86_64 intrinsic kernel.

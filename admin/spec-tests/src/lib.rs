@@ -17,7 +17,7 @@
 //!
 //! `admin/prove model-check` sets `SPEC_TESTS_GROUP=models` for the separate
 //! translated models. With no group the driver runs all spec-server sections.
-//! The nightly spec matrix runs one group per runner. Each group
+//! The weekly spec matrix runs one group per runner. Each group
 //! checks that each of its specs ran on enough cases, and fails a section that
 //! runs another group's spec, so the groups together check every spec.
 //!
@@ -52,13 +52,11 @@ const SAMPLE: usize = 400;
 /// Requests served by the translated model executable.
 const MODELS: &[&str] = &[
     "sha256x8",
-    "chacha-layout",
     "gcm-stream",
     "gcm-kernels",
     "aes-layout",
     "nohw-cbc",
     "point-row",
-    "rsa-row",
     "argon-block",
     "iram",
     "poly-words",

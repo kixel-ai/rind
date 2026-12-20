@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.ChaCha20Neon
+public import Rind.Aarch64.VgChaCha20
 public import Rind.Poly1305Drivers
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec.poly1305.simd

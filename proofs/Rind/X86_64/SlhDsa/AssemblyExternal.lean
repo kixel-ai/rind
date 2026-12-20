@@ -63,23 +63,4 @@ def low.x86_64.sha3_keccak4x_avx2.store (out : Array Std.U8 32#usize) (v : core.
   ok (Array.make 32#usize ((List.range 32).map fun i => (⟨v.extractLsb' (8 * i) 8⟩ : Std.U8))
     (by simp))
 
-/-- Whether SLH-DSA's SHAKE256 hashes eight lanes at once, a check of the
-CPU that reads no input, modelled by hand, since the translation leaves
-`crate::low` opaque. `admin/prove` fails unless this quote is still that
-Rust:
-
-```rust
-pub(crate) fn sha3_keccak8x_available() -> bool {
-    #[cfg(rind_backend = "x86_64")]
-    return super::super::x86_64::cpu::HaveAvx512Vl::check().is_some();
-    #[cfg(not(rind_backend = "x86_64"))]
-    false
-}
-
-```
--/
-def low.generic.keccak4x.sha3_keccak8x_available : Result Bool := do
-  let vl ← low.x86_64.cpu.HaveAvx512Vl.check
-  ok vl.isSome
-
 end rind.x86_64

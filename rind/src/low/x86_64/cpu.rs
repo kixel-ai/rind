@@ -425,6 +425,10 @@ impl HaveAvx512ForRsa {
         if let Some(forced) = FORCE_RSA_FORM512.get() {
             return forced;
         }
+        #[cfg(test)]
+        if FORCE_RSA_DESKTOP_ZEN5.get() {
+            return true;
+        }
         has(DESKTOP_ZEN5)
     }
 }
@@ -447,6 +451,24 @@ std::thread_local! {
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_rsa_form512(form512: bool) {
     FORCE_RSA_FORM512.set(Some(form512));
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Whether [`HaveAvx512ForRsa::is_desktop_zen5`] holds on this thread
+    /// whatever the CPU's model: for `admin/ct-sde`, as no Intel SDE model
+    /// reports an AMD one. Set only by [`force_rsa_desktop_zen5`].
+    static FORCE_RSA_DESKTOP_ZEN5: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Makes [`HaveAvx512ForRsa::is_desktop_zen5`] hold on this thread from now
+/// on, so that a test takes desktop Zen 5's dispatch on another CPU with
+/// AVX-512 IFMA. Which routine runs changes, but not what the CPU must have,
+/// as each runs on every CPU [`HaveAvx512ForRsa`] is for.
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) fn force_rsa_desktop_zen5() {
+    FORCE_RSA_DESKTOP_ZEN5.set(true);
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519

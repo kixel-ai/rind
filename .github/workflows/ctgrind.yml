@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: "23 7 * * 6"
   # A dispatch runs every job the schedule runs, unless `jobs` names some,
-  # such as `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`: see
+  # such as `-f jobs='x86_64-sde:crt_ifma_4096 armv7:no-neon'`: see
   # sh/select-jobs.sh.
   workflow_dispatch:
     inputs:
@@ -251,7 +251,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [rsa3072, rsa4096, crt_ifma_2048, crt_ifma512_2048, crt_ifma512_nofp16, crt_ifma_3072, crt_ifma512_3072, crt_ifma_4096, crt_ifma512_4096, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, chacha20, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
+        test: [crt_ifma_2048, crt_ifma512_2048, crt_ifma512_nofp16, crt_ifma_3072, crt_ifma512_3072, crt_ifma_4096, crt_ifma512_4096, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, chacha20, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100

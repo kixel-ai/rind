@@ -75,36 +75,6 @@ structure Base (p : Args) (u : S) : Prop where
   sp : u.vg.sp = ptr (low p) 0
   width : u.vg.gpr .x5 = bytes p.k
 
-/-- A path between two sets of states with a single trace for all starting states. -/
-def Flow (l r : Label) (P Q : S → Prop) : Prop :=
-  ∃ t, ∀ s, P s → ∃ u, Walk l s r u t ∧ Q u
-
-namespace Flow
-variable {l r d : Label} {P Q R : S → Prop}
-
-theorem trans (h : Flow l r P Q) (g : Flow r d Q R) : Flow l d P R := by
-  obtain ⟨t, h⟩ := h
-  obtain ⟨t', g⟩ := g
-  refine ⟨t ++ t', fun s hs => ?_⟩
-  obtain ⟨u, hu, q⟩ := h s hs
-  obtain ⟨w, hw, z⟩ := g u q
-  exact ⟨w, hu.trans hw, z⟩
-
-theorem block {t b : List Leak} (h : ∀ s, P s → ∃ u, execBlock I (piece l).1 s = some (u, t) ∧
-    (piece l).2.next u = some (b, some r) ∧ Q u) : Flow l r P Q := by
-  refine ⟨t ++ b, fun s hs => ?_⟩
-  obtain ⟨u, hx, he, q⟩ := h s hs
-  exact ⟨u, Walk.one hx he, q⟩
-
-theorem loop (L : Nat → Label) (Inv : Nat → S → Prop) (start stop : Nat) (le : start ≤ stop)
-    (step : ∀ i, start ≤ i → i < stop → Flow (L i) (L (i+1)) (Inv i) (Inv (i+1))) :
-    Flow (L start) (L stop) (Inv start) (Inv stop) := by
-  induction stop, le using Nat.le_induction with
-  | base => exact ⟨[], fun s h => ⟨s, fun h => h, h⟩⟩
-  | succ i hi ih => exact (ih fun j hj h => step j hj (by omega)).trans (step i hi (by omega))
-
-end Flow
-
 theorem Width.af (v : Width p) : (ptr (low p) (2*p.k)).toNat % 16 = 0 := frame_aligned p v.align
 
 theorem ptr40 (a : Addr) (i : Nat) : ptr a i + 40#64 = ptr a (i+5) := ptr_bytes a i 5
@@ -143,15 +113,5 @@ theorem test_zero {n : Reg} {l r : Label} {i k : Nat} {u : S}
       some ([.branch (decide (i = k))], some (if i = k then l else r)) := by
   have ex := zero_exit (l := r) (r := l) (by omega : k-i < 2^58) h
   simpa only [atLoop, show k-i = 0 ↔ i = k by omega, show 0 < k-i ↔ ¬i = k by omega, ite_not] using ex
-
-theorem Flow.stride {l : Label} (Inv : Nat → S → Prop) {a b : Nat} (ha : a ≤ b) (hm : (b-a)%8 = 0)
-    (step : ∀ i, a ≤ i → i+8 ≤ b → (i-a)%8 = 0 → Flow l l (Inv i) (Inv (i+8))) :
-    Flow l l (Inv a) (Inv b) := by
-  have h := Flow.loop (fun _ => l) (fun i => Inv (a+8*i)) 0 ((b-a)/8) (Nat.zero_le _) (by
-    intro i _ hi
-    rw [show a+8*(i+1) = a+8*i+8 by omega]
-    exact step _ (by omega) (by omega) (by omega))
-  rw [show a+8*((b-a)/8) = b by omega, Nat.mul_zero, Nat.add_zero] at h
-  exact h
 
 end rind.aarch64.bn.sqr
