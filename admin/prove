@@ -3333,7 +3333,7 @@ check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' '
     'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
 gcm_stream_items() {
     items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
-    items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
+    items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<" '/// XORs a piece with the saved stream' '/// Runs one bounded CTR/GHASH chunk'
 }
 check_quote GcmStreamModel gcm_stream_items
 chacha_sealer_items() {
