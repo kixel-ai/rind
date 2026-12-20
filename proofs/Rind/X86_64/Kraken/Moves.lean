@@ -44,6 +44,13 @@ inductive Move (m : MemOp) (a : AddrExpr) : VG.X86_64.Instr → _root_.Instr →
   | storeZ (r : Xmm) : Move m a (.vmovdqu32Store m r)
       (.avx .W64 .W512 (.vmovdqu32 (.mem a) (.avx (z r))))
 
+/-! RindIsa's extension instructions have their own state wrapper. Keep these
+forms separate from VG-backed moves so the translator cannot accidentally
+erase the stack and opmask state. -/
+inductive IsaMove (m : MemOp) (a : AddrExpr) : Rind.X86_64.Instr → _root_.Instr → Prop
+  | vmovdStore (r : Xmm) : IsaMove m a (.vmovdStore m r)
+      (.avx .W64 .W128 (.vmovOut .W32 (.mem a) (x r)))
+
 set_option exponentiation.threshold 512 in
 theorem Move.access {m : MemOp} {w : Width} {i j}
     (move : Move m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
@@ -174,6 +181,35 @@ inductive AlignedExtension (m : MemOp) (a : AddrExpr) : Rind.X86_64.Instr → _r
 def Result (k : MachineData) (t : State) (pc : Int64) (out : MachineState) : Prop :=
   out.pc = pc ∧ out.data.df = k.df ∧ Extends k.dmem out.data.dmem ∧ Matches t.vg out.data
 
+def ExtensionAccess (i : Rind.X86_64.Instr) (j : _root_.Instr) : Prop :=
+  ∀ ⦃s t : Rind.X86_64.State⦄ ⦃k⦄, Matches s.vg k → Rind.X86_64.exec i s = some t →
+    ∀ [Kraken.Labels] (p : Std.Rco Int64), ∃ a, Rind.X86_64.addrs i s = [a] ∧
+      Transfer p (run j k p) a (Result k t p.upper)
+
+set_option exponentiation.threshold 512 in
+theorem IsaMove.access {m : MemOp} {w : Width} {i j}
+    (move : IsaMove m (address m w) i j) (hw : w.bytes = m.scale) :
+    ExtensionAccess i j := by
+  intro s t k h e _ p
+  cases move with
+  | vmovdStore r =>
+    simp only [Rind.X86_64.exec, VG.X86_64.State.store32] at e
+    split at e <;> cases e
+    rename_i hr
+    have b := h.regions.write hr
+    refine ⟨s.vg.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, AvxOperation.interp, RegOrMem.interp, MachineData.set]
+    rw [h.ea m w hw p]
+    simp only [MachineData.storeAvx, MachineData.store, Width.bytes, AvxWidth.bytes,
+      BitVec.zeroExtend, BitVec.setWidth_eq, h.readX, readBits]
+    have hb := h.bytes.load b
+    rw [hb]
+    apply transfer (.inr rfl) b.bound
+    refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
+      h.regions.mono (Extends.store _ _ _ _)⟩
+    apply h.bytes.store
+    decide
+
 /-- The effective address can come from a register operand or a linked RIP displacement. -/
 theorem movdqaRead [Kraken.Labels] {s t : State} {k : MachineData} {d : Xmm} {m : Mem}
     {a : AddrExpr} {p : Std.Rco Int64} (h : Matches s.vg k)
@@ -220,11 +256,6 @@ theorem vmovdqaRead [Kraken.Labels] {s t : State} {k : MachineData} {d : Xmm} {m
     have rel := h.toRelated.setV .l256 d (bits.extractLsb' 0 128) (bits.extractLsb' 128 128)
     simp only [join, full] at rel
     exact ⟨rel, h.bytes, h.regions⟩
-
-def ExtensionAccess (i : Rind.X86_64.Instr) (j : _root_.Instr) : Prop :=
-  ∀ ⦃s t : Rind.X86_64.State⦄ ⦃k⦄, Matches s.vg k → Rind.X86_64.exec i s = some t →
-    ∀ [Kraken.Labels] (p : Std.Rco Int64), ∃ a, Rind.X86_64.addrs i s = [a] ∧
-      Transfer p (run j k p) a (Result k t p.upper)
 
 set_option exponentiation.threshold 512 in
 theorem AlignedExtension.access {m : MemOp} {w : Width} {i j}

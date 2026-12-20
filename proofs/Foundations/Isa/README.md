@@ -53,7 +53,8 @@ observer records only the read address for the memory form and nothing
 for the register form.
 
 [Moves](../../Rind/X86_64/Kraken/Moves.lean) covers aligned legacy MOVDQA
-and VEX.128/VEX.256 VMOVDQA loads and stores. Both legacy load constructors
+and VEX.128/VEX.256 VMOVDQA loads and stores, plus VEX.128 VMOVD stores.
+Both legacy load constructors
 (`.movdqaLoad` and `.xload .movdqa`) preserve the upper lanes. VEX loads clear
 them. Misaligned accesses fail in the source model, so the successful-step
 proof excludes Kraken's alignment fault.
@@ -64,15 +65,16 @@ of the instruction plus the sign-extended disp32 reaches the symbol plus
 its addend. The encoder test uses the zero placeholder before relocation.
 Table offsets determine absolute addresses only for a shared public base.
 
-The corpus covers 800,242 of 969,440 instructions through 18,267 distinct
-encodings, leaving 169,198 unproved. The covered count includes 165
+The corpus covers 800,282 of 969,440 instructions through 18,307 distinct
+encodings, leaving 169,158 unproved. The covered count includes 165
 loads conditional on the linked displacement. Including the operand matrix
-and RIP-relative forms, objdump and Kraken's AT&T parser check 84,342 rows.
+and RIP-relative forms, objdump and Kraken's AT&T parser check 87,710 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
-moves and VMOVDQU64 at both widths, plus all 16 destinations for each of
-the three RIP-relative symbol loads. For VINSERTI64X4 it checks all 256
-immediates, each destination aliasing either source, and base, displacement
-and indexed memory operands. It checks every register pair for both VG
+moves, VMOVD stores, and VMOVDQU64 at both widths, plus all 16 destinations
+for each of the three RIP-relative symbol loads. For VINSERTI64X4 it checks
+all 256 immediates, each destination aliasing either source, and base,
+displacement and indexed memory operands. It checks every register pair for
+both VG
 forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
 
 [Static](../../Rind/X86_64/Kraken/Static.lean) refines RindIsa's RIP-relative
