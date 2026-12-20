@@ -146,6 +146,11 @@ fn vg_generate() -> verified_garbage::mlkem768::DecapsulationKey768 {
     verified_garbage::mlkem768::DecapsulationKey768::from_seed(&seed).unwrap()
 }
 
+fn vg_checked() -> Dit<()> {
+    vg_agrees_with_rind();
+    dit()
+}
+
 /// Checks that verified-garbage and rind each decapsulate the other's
 /// ciphertexts to the secret it encapsulated.
 fn vg_agrees_with_rind() {
@@ -409,8 +414,8 @@ mod mlkem768_keygen {
         black_box(MlKem768::generate_keypair());
     }
 
-    #[bench(setup = vg_agrees_with_rind)]
-    fn verified_garbage(_: &()) {
+    #[bench(setup = vg_checked)]
+    fn verified_garbage(_: &Dit<()>) {
         black_box(vg_generate());
     }
 
@@ -469,9 +474,9 @@ mod mlkem768_encaps {
         black_box(encaps.encapsulate());
     }
 
-    fn vg_key() -> [u8; 1184] {
+    fn vg_key() -> Dit<[u8; 1184]> {
         vg_agrees_with_rind();
-        *vg_generate().encapsulation_key().as_bytes()
+        Dit::hold(*vg_generate().encapsulation_key().as_bytes())
     }
 
     #[bench(setup = vg_key)]
@@ -545,11 +550,11 @@ mod mlkem768_decaps {
         black_box(decaps.decapsulate_slice(ciphertext).unwrap());
     }
 
-    fn vg_pair() -> (verified_garbage::mlkem768::DecapsulationKey768, [u8; 1088]) {
+    fn vg_pair() -> Dit<(verified_garbage::mlkem768::DecapsulationKey768, [u8; 1088])> {
         vg_agrees_with_rind();
         let decaps = vg_generate();
         let (_secret, ciphertext) = decaps.encapsulation_key().encapsulate().unwrap();
-        (decaps, ciphertext)
+        Dit::hold((decaps, ciphertext))
     }
 
     #[bench(setup = vg_pair, before = per_call)]
@@ -651,8 +656,8 @@ mod mlkem768_combined {
         black_box(decaps.decapsulate(&ciphertext));
     }
 
-    #[bench(setup = vg_agrees_with_rind)]
-    fn verified_garbage(_: &()) {
+    #[bench(setup = vg_checked)]
+    fn verified_garbage(_: &Dit<()>) {
         use verified_garbage::mlkem768::EncapsulationKey768;
         let decaps = vg_generate();
         let encaps_encoded = decaps.encapsulation_key().as_bytes();

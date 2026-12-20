@@ -139,12 +139,13 @@ mod x25519_ecdh {
         rind_ecdh()
     }
 
-    fn vg_checked() {
+    fn vg_checked() -> Dit<()> {
         vg_agrees_with_rind();
+        dit()
     }
 
     #[bench(setup = vg_checked)]
-    fn verified_garbage(_: &()) {
+    fn verified_garbage(_: &Dit<()>) {
         use verified_garbage::x25519::{PrivateKey, PublicKey};
         let our_private_key = PrivateKey::generate().unwrap();
         black_box(our_private_key.public_key());
@@ -235,12 +236,13 @@ mod x25519_keygen {
         black_box(libcrux_ecdh::x25519_key_gen(&mut getrandom::SysRng).unwrap());
     }
 
-    fn vg_checked() {
+    fn vg_checked() -> Dit<()> {
         vg_agrees_with_rind();
+        dit()
     }
 
     #[bench(setup = vg_checked)]
-    fn verified_garbage(_: &()) {
+    fn verified_garbage(_: &Dit<()>) {
         let key = verified_garbage::x25519::PrivateKey::generate().unwrap();
         black_box(key.public_key());
     }
@@ -309,9 +311,9 @@ mod x25519_ecdh_stored {
         black_box(key.agree(public_key).unwrap());
     }
 
-    fn vg_key() -> verified_garbage::x25519::PrivateKey {
+    fn vg_key() -> Dit<verified_garbage::x25519::PrivateKey> {
         vg_agrees_with_rind();
-        verified_garbage::x25519::PrivateKey::from_bytes(&SCALAR)
+        Dit::hold(verified_garbage::x25519::PrivateKey::from_bytes(&SCALAR))
     }
 
     #[bench(setup = vg_key)]
