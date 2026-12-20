@@ -154,6 +154,8 @@ private meta def registeredProgram (path : String) : MetaM Program := do
       let first := if ctor == ``Prod.mk then 2 else 0
       if ← same fields[first]! (mkStrLit path) then
         matching := .vg (mkConst isa) fields[first + 1]! :: matching
+  if path == "rind::low::aarch64::mont::bn_mul_mont" then
+    matching := .vg (mkConst ``Rind.AArch64.isa) (mkConst ``Rind.AArch64.BnMulMont.code) :: matching
   match matching with
   | [program] => return program
   | [] => throwError "no byte-checked program registered for {path}"
