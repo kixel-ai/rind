@@ -3855,7 +3855,7 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 /// signature, of 100,000 to 330,000 hashes, takes one to six minutes, an `s`
 /// set's key, about 300,000, three to six minutes, and its signature, over
 /// 2,000,000, more than a run can spend. The twelve sets are one group, a
-/// runner's work in the nightly run. Without `full`, an `f` set runs one
+/// runner's work in the weekly run. Without `full`, an `f` set runs one
 /// vector of each of key generation and signing, but for the 256-bit sets,
 /// which sign none, and an `s` set none, and every set two of verification
 /// under each interface, one passing and one failing; with it, an `f` set runs

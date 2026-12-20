@@ -8,7 +8,8 @@ name: prove
 # from it, checks that the NEON vectors the Lean proofs test their aarch64
 # intrinsic models with are what an aarch64 CPU computes, and tests the Lean
 # specs the proofs in `proofs/` trust against the published vectors and rind.
-# It all runs on schedule (nightly for most checks, weekly on Sunday for Lean). None of it gates a merge: a failure on main alerts.
+# The full suite runs every Sunday at 18:00 UTC. A failure on main alerts
+# without blocking merges.
 # Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
 # Lean, each HOL Light target and the cosimulation cache a passing verdict
@@ -22,10 +23,8 @@ name: prove
 # the commit that caused it. Beneath a HOL Light target's key, its entry
 # holds a verdict for each proof that passed, so a push that misses the key
 # restores main's last entry for the target and checks only the proofs whose
-# own key changed (`admin/prove --fast`). Lean is the exception: it runs weekly on Sunday (`0 18 * * 0`), on manual
-# dispatches, and on a push to main only when it lands a release PR (Monday–Saturday
-# schedules skip Lean to avoid burning hours of `public-async` compute every night).
-# A miss takes about two hours on
+# own key changed (`admin/prove --fast`). On a push to main, Lean runs only
+# when the push lands a release PR. A miss takes about two hours on
 # public-async, and checking every push queued them for up to 8.5 hours
 # (TESTING.md, "Strict Lean"). A release push reuses the weekly run's verdict
 # when the Lean inputs are unchanged since then, and checks them strictly
@@ -33,8 +32,6 @@ name: prove
 # included, passed (sh/release-proved.sh).
 on:
   schedule:
-    # Monday–Saturday: bytes, HOL Light, cosim, VG, NEON, spec tests, model check.
-    - cron: "0 18 * * 1-6"
     # Sunday: full suite including strict Lean.
     - cron: "0 18 * * 0"
   # A dispatch runs every job the schedule runs, unless `jobs` names some,
@@ -192,10 +189,10 @@ jobs:
   # rind proves itself come from the snapshot its HOL Light jobs check.
   # Pushes and branch dispatches restore the newest archives by prefix. Each printer
   # reuses its archive only if the content key matches. All comparisons run.
-  # Nightly runs and dispatches on main print fresh statements. Only main
+  # Sunday runs and dispatches on main print fresh statements. Only main
   # saves archives, including on a push that missed.
   # Each save takes a key built from a hash of the archive keys and the run
-  # ID. While the nightly passes the newest entry is at most a day old, well
+  # ID. Successful Sunday runs refresh the entry every seven days, well
   # within `admin/prove`'s 14-day eviction of the files it restores. No job
   # needs this one, so it delays none of the proofs.
   # Twice the uncached ubuntu-24.04 dispatch (50m25s), rounded up to 5 min.
@@ -509,16 +506,16 @@ jobs:
           "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
 
   # Runs weekly on Sunday (`0 18 * * 0`), on manual dispatches, and on a push
-  # only when it lands a release PR (Monday–Saturday schedules skip it; see the
-  # top). A release push translates to compute the key, then reuses main's
-  # verdict or checks the miss. Weekly and dispatched runs always check the
-  # proofs and replay the kernel. On public-async a miss took 3h49m–4h18m with a
+  # only when it lands a release PR. A release push translates to compute
+  # the key, then reuses main's verdict or checks the miss. Weekly and
+  # dispatched runs always check the proofs and replay the kernel.
+  # On public-async a miss took 3h49m–4h18m with a
   # cold Lake build and 1h56m–2h15m warm, peaking at 26.3 GiB process RSS
   # (TESTING.md, "Strict Lean"). A hosted branch dispatch ran over 4h30m,
   # so allow the full six hours on both runner classes.
   lean:
     needs: select
-    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && github.event.schedule != '0 18 * * 1-6' && (github.event_name != 'push' || needs.select.outputs.release == 'true') }}
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) && (github.event_name != 'push' || needs.select.outputs.release == 'true') }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     timeout-minutes: 360
     steps:
