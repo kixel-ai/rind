@@ -1,34 +1,21 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-// AVX2 kernel inspired by YuriMyakotin/ChaCha20-SIMD
 
-//! ChaCha20. Where the CPU has AVX2: from 256 bytes, pyca/verified-garbage's
-//! AVX2 routine, or its AVX-512 VL one where the CPU has that too, imported
-//! by `admin/import-vg`; below that, rind's two-block AVX2 kernel from two
-//! blocks, and HACL*'s verified rounds in general-purpose registers for one.
-//! For a partial fifth or sixth block on AVX2, rind runs three pairs in
-//! parallel. VG handles the remainder after its eight-block loop on four-,
-//! two-, and one-block paths, which lost to the kernel, so on either routine a
-//! remainder of 65 to 255 bytes after the last whole 512-byte group runs on
-//! the kernel. Where the CPU has SSSE3 but not AVX2, aws-lc's `chacha-x86_64`
-//! SSSE3 routine, four blocks at a time, above 128 bytes, as aws-lc runs it,
-//! imported by `admin/import-aws-lc`; otherwise HACL*'s rounds, where aws-lc
-//! runs integer code.
+//! ChaCha20. CPUs with AVX2 or AVX-512 VL use the existing
+//! pyca/verified-garbage assembly imported by `admin/import-vg`. CPUs with
+//! SSSE3 use aws-lc's `chacha-x86_64` four-block routine above 128 bytes.
+//! Short calls and CPUs without those features use HACL*'s verified rounds.
 //!
 //! verified-garbage proves its routines correct and constant time in Lean,
 //! over its own models of the instructions, which `admin/prove vg`
 //! cosimulates. `proofs/Rind/X86_64/VgChaCha20.lean` carries VG's theorems
-//! to these wrappers through the shared `sysv_x86_64_call` rule and proves
-//! the glue around them, `proofs/Rind/X86_64/ChaCha20Avx2.lean`
-//! proves the kernel against RFC 8439 over Lean models of its intrinsics,
-//! which `admin/prove` tests against the CPU, and
+//! to these wrappers through the shared `sysv_x86_64_call` rule, and
 //! `proofs/Rind/X86_64/ChaCha20Cipher.lean` proves the bytes `cipher` writes
 //! at every length the block counter covers on those, HACL*'s rounds, and the
 //! aws-lc SSSE3 routine. `proofs/Rind/X86_64/ChaCha20Ssse3Proof.lean`
 //! proves the Linux x86_64 GNU object's in-place RFC 8439 encryption
 //! and secret-independent branch and address trace.
 
-use core::arch::x86_64::*;
 use core::mem::MaybeUninit;
 
 use super::cpu::{HaveAvx2, HaveAvx512Vl, HaveSsse3};
@@ -71,38 +58,14 @@ impl ChaCha20 {
     ///
     /// The 32-bit counter must not pass 2^32 - 1, which callers rule out
     /// with `mid::chacha20::check_counter`.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "tail is len % 512 or 0, at most len"
-    )]
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
         match (self.vg, self.ssse3, buffer.len()) {
-            (Some(vg), _, len @ VG_MIN_LEN..) => {
-                // VG's AVX2 routine runs what follows its eight-block loop
-                // on narrower paths, which lose to the kernel for two to
-                // four blocks.
-                let tail = match len % 512 {
-                    tail @ 65..VG_MIN_LEN => tail,
-                    _ => 0,
-                };
-                let (whole, rest) = buffer.split_at_mut(len - tail);
-                cipher_vg(vg, &self.key, &self.counter_nonce, whole);
-                if !rest.is_empty() {
-                    let mut counter_nonce = self.counter_nonce;
-                    counter_nonce[0] = counter_nonce[0].wrapping_add((whole.len() / 64) as u32);
-                    // SAFETY: either of VG's tokens proves the `avx2` cpu feature.
-                    unsafe { cipher_avx2(&self.key, &counter_nonce, rest) };
-                }
-            }
-            // SAFETY: either of VG's tokens proves the `avx2` cpu feature.
-            (Some(_), _, 65..) => unsafe { cipher_avx2(&self.key, &self.counter_nonce, buffer) },
+            (Some(vg), _, VG_MIN_LEN..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
+            (Some(vg), _, 65..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
             // SAFETY: the buffer is at least `SSSE3_4X_MIN_LEN` bytes.
             (None, Some(t), SSSE3_4X_MIN_LEN..) => unsafe {
                 cipher_ssse3_4x(t, &self.key, &self.counter_nonce, buffer)
             },
-            // As in aws-lc, which runs integer code here. The kernel computes
-            // one block as a single serial chain, which Zen 5's two-cycle
-            // vector latency makes slower than this.
             _ => chacha20::cipher(&self.key, &self.counter_nonce, buffer),
         }
         self.counter_nonce[0] =
@@ -185,13 +148,6 @@ impl VgState {
 /// run it don't set up its 768-byte, cache-aligned frame.
 #[inline(never)]
 fn cipher_vg(vg: Vg, key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
-    // VG handles a partial fifth or sixth block separately on AVX2.
-    if let Vg::Avx2(_) = vg
-        && let 257..=319 | 321..=383 = buffer.len()
-    {
-        // SAFETY: the token proves AVX2. Two full pairs precede at most 128 bytes.
-        return unsafe { core_6x(key, counter_nonce, buffer) };
-    }
     let mut state = VgState::uninit();
     state.init(key, counter_nonce);
     let ok = match vg {
@@ -255,11 +211,8 @@ fn words<const B: usize, const W: usize>(bytes: &[u8; B]) -> [u32; W] {
     words
 }
 
-/// From this length verified-garbage's routines run, and from it on, a
-/// remainder of 65 to 255 bytes after the last whole 512-byte group runs on
-/// the two-block kernel instead: VG's AVX2 routine runs them on narrower paths
-/// than its eight-block loop, which lost to the kernel by up to 1.73x on
-/// Arrow Lake.
+/// This is the primary verified-garbage threshold. Shorter buffers on AVX2 or
+/// AVX-512 VL use the same routines from the 65-byte accelerated-path cutoff.
 const VG_MIN_LEN: usize = 256;
 
 /// From this length aws-lc runs its SSSE3 routine, which computes four
@@ -319,239 +272,6 @@ unsafe extern "sysv64" fn chacha20_ctr32_ssse3_4x(
     );
 }
 
-macro_rules! rotate_left {
-    ($reg:expr, 8) => {
-        // this is a byte shuffle leftwards, except little-endian
-        _mm256_shuffle_epi8(
-            $reg,
-            _mm256_set_epi8(
-                14, 13, 12, 15, 10, 9, 8, 11, 6, 5, 4, 7, 2, 1, 0, 3, 14, 13, 12, 15, 10, 9, 8, 11,
-                6, 5, 4, 7, 2, 1, 0, 3,
-            ),
-        )
-    };
-    ($reg:expr, 16) => {
-        // this is a two-byte shuffle leftwards, except little-endian
-        _mm256_shuffle_epi8(
-            $reg,
-            _mm256_set_epi8(
-                13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2, 13, 12, 15, 14, 9, 8, 11, 10,
-                5, 4, 7, 6, 1, 0, 3, 2,
-            ),
-        )
-    };
-    ($reg:expr, $rot:literal) => {
-        _mm256_or_si256(
-            _mm256_slli_epi32($reg, $rot),
-            _mm256_srli_epi32($reg, 32 - $rot),
-        )
-    };
-}
-
-/// The kernel, two blocks at a time, for the lengths below verified-garbage's
-/// routines and their short tails.
-//
-// Indexes and loads values rather than splitting into chunks and loading
-// through pointers, which Aeneas cannot translate, so `proofs/` can prove it.
-#[expect(
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "done < buffer.len() in the loop and n <= buffer.len() - done, so done + n <= buffer.len()"
-)]
-#[target_feature(enable = "avx2")]
-fn cipher_avx2(key: &[u32; 8], counter_nonce: &[u32; 4], buffer: &mut [u8]) {
-    let mut counter = counter_nonce[0];
-    let mut done = 0;
-    while done < buffer.len() {
-        let n = if buffer.len() - done < 128 {
-            buffer.len() - done
-        } else {
-            128
-        };
-        core_2x(key, counter_nonce, counter, &mut buffer[done..done + n]);
-        counter = counter.wrapping_add(2);
-        done += n;
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Pair(__m256i, __m256i, __m256i, __m256i);
-
-#[target_feature(enable = "avx2")]
-#[inline]
-fn start_pair(key: &[u32; 8], counter_nonce: &[u32; 4], counter: u32) -> Pair {
-    let save_a = _mm256_setr_epi32(
-        0x6170_7865,
-        0x3320_646e,
-        0x7962_2d32,
-        0x6b20_6574,
-        0x6170_7865,
-        0x3320_646e,
-        0x7962_2d32,
-        0x6b20_6574,
-    );
-    let save_b = _mm256_setr_epi32(
-        key[0] as i32,
-        key[1] as i32,
-        key[2] as i32,
-        key[3] as i32,
-        key[0] as i32,
-        key[1] as i32,
-        key[2] as i32,
-        key[3] as i32,
-    );
-    let save_c = _mm256_setr_epi32(
-        key[4] as i32,
-        key[5] as i32,
-        key[6] as i32,
-        key[7] as i32,
-        key[4] as i32,
-        key[5] as i32,
-        key[6] as i32,
-        key[7] as i32,
-    );
-    let save_d = _mm256_setr_epi32(
-        counter as i32,
-        counter_nonce[1] as i32,
-        counter_nonce[2] as i32,
-        counter_nonce[3] as i32,
-        counter.wrapping_add(1) as i32,
-        counter_nonce[1] as i32,
-        counter_nonce[2] as i32,
-        counter_nonce[3] as i32,
-    );
-    Pair(save_a, save_b, save_c, save_d)
-}
-
-#[target_feature(enable = "avx2")]
-#[inline]
-fn double_round(mut a: __m256i, mut b: __m256i, mut c: __m256i, mut d: __m256i) -> Pair {
-    a = _mm256_add_epi32(a, b);
-    d = _mm256_xor_si256(d, a);
-    d = rotate_left!(d, 16);
-
-    c = _mm256_add_epi32(c, d);
-    b = _mm256_xor_si256(b, c);
-    b = rotate_left!(b, 12);
-
-    a = _mm256_add_epi32(a, b);
-    d = _mm256_xor_si256(d, a);
-    d = rotate_left!(d, 8);
-
-    c = _mm256_add_epi32(c, d);
-    b = _mm256_xor_si256(b, c);
-    b = rotate_left!(b, 7);
-
-    // Align diagonals around b, the last row ready, so the shuffles
-    // can overlap its rotation.
-    a = _mm256_shuffle_epi32(a, 0b10_01_00_11);
-    c = _mm256_shuffle_epi32(c, 0b00_11_10_01);
-    d = _mm256_shuffle_epi32(d, 0b01_00_11_10);
-
-    a = _mm256_add_epi32(a, b);
-    d = _mm256_xor_si256(d, a);
-    d = rotate_left!(d, 16);
-
-    c = _mm256_add_epi32(c, d);
-    b = _mm256_xor_si256(b, c);
-    b = rotate_left!(b, 12);
-
-    a = _mm256_add_epi32(a, b);
-    d = _mm256_xor_si256(d, a);
-    d = rotate_left!(d, 8);
-
-    c = _mm256_add_epi32(c, d);
-    b = _mm256_xor_si256(b, c);
-    b = rotate_left!(b, 7);
-
-    // And back.
-    a = _mm256_shuffle_epi32(a, 0b00_11_10_01);
-    c = _mm256_shuffle_epi32(c, 0b10_01_00_11);
-    d = _mm256_shuffle_epi32(d, 0b01_00_11_10);
-    Pair(a, b, c, d)
-}
-
-#[target_feature(enable = "avx2")]
-#[inline]
-fn core_2x(key: &[u32; 8], counter_nonce: &[u32; 4], counter: u32, xor_out: &mut [u8]) {
-    let initial = start_pair(key, counter_nonce, counter);
-    let mut pair = initial;
-    for _ in 0..10usize {
-        pair = double_round(pair.0, pair.1, pair.2, pair.3);
-    }
-    finish_pair(initial, pair, xor_out);
-}
-
-/// Three independent pairs expose parallelism across the rounds while leaving
-/// four YMM registers free for temporaries (RustCrypto/stream-ciphers#592).
-#[target_feature(enable = "avx2")]
-fn core_6x(key: &[u32; 8], cn: &[u32; 4], buffer: &mut [u8]) {
-    let first = start_pair(key, cn, cn[0]);
-    let second = start_pair(key, cn, cn[0].wrapping_add(2));
-    let third = start_pair(key, cn, cn[0].wrapping_add(4));
-    let (mut x, mut y, mut z) = (first, second, third);
-    for _ in 0..10usize {
-        x = double_round(x.0, x.1, x.2, x.3);
-        y = double_round(y.0, y.1, y.2, y.3);
-        z = double_round(z.0, z.1, z.2, z.3);
-    }
-    let (a, rest) = buffer.split_at_mut(128);
-    let (b, c) = rest.split_at_mut(128);
-    finish_pair(first, x, a);
-    finish_pair(second, y, b);
-    // Only the requested prefix is used, even if the sixth counter wraps.
-    finish_pair(third, z, c);
-}
-
-#[expect(
-    clippy::indexing_slicing,
-    reason = "callers pass xor_out of at most 128 bytes = ks.len(), and i < ks.len()"
-)]
-#[target_feature(enable = "avx2")]
-#[inline]
-fn finish_pair(
-    Pair(save_a, save_b, save_c, save_d): Pair,
-    Pair(a, b, c, d): Pair,
-    xor_out: &mut [u8],
-) {
-    let a = _mm256_add_epi32(a, save_a);
-    let b = _mm256_add_epi32(b, save_b);
-    let c = _mm256_add_epi32(c, save_c);
-    let d = _mm256_add_epi32(d, save_d);
-
-    // The keystream in order: the first block's rows, then the second's.
-    let k0 = _mm256_permute2x128_si256(a, b, 0x20);
-    let k1 = _mm256_permute2x128_si256(c, d, 0x20);
-    let k2 = _mm256_permute2x128_si256(a, b, 0x31);
-    let k3 = _mm256_permute2x128_si256(c, d, 0x31);
-
-    let mut ks = [0u8; 128];
-    ks[0..32].copy_from_slice(&store_256(k0));
-    ks[32..64].copy_from_slice(&store_256(k1));
-    ks[64..96].copy_from_slice(&store_256(k2));
-    ks[96..128].copy_from_slice(&store_256(k3));
-    let ks = &ks[..xor_out.len()];
-    for i in 0..ks.len() {
-        xor_out[i] ^= ks[i];
-    }
-}
-
-/// `v`'s bytes, the lowest first, as `_mm256_storeu_si256` stores them.
-#[target_feature(enable = "avx2")]
-#[inline]
-fn store_256(v: __m256i) -> [u8; 32] {
-    let mut bytes = [0u8; 32];
-    bytes[0..4].copy_from_slice(&(_mm256_extract_epi32(v, 0) as u32).to_le_bytes());
-    bytes[4..8].copy_from_slice(&(_mm256_extract_epi32(v, 1) as u32).to_le_bytes());
-    bytes[8..12].copy_from_slice(&(_mm256_extract_epi32(v, 2) as u32).to_le_bytes());
-    bytes[12..16].copy_from_slice(&(_mm256_extract_epi32(v, 3) as u32).to_le_bytes());
-    bytes[16..20].copy_from_slice(&(_mm256_extract_epi32(v, 4) as u32).to_le_bytes());
-    bytes[20..24].copy_from_slice(&(_mm256_extract_epi32(v, 5) as u32).to_le_bytes());
-    bytes[24..28].copy_from_slice(&(_mm256_extract_epi32(v, 6) as u32).to_le_bytes());
-    bytes[28..32].copy_from_slice(&(_mm256_extract_epi32(v, 7) as u32).to_le_bytes());
-    bytes
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -563,11 +283,10 @@ mod tests {
     // The CPU's fastest path hides the others from every other test, so
     // each path the CPU can run is checked against HACL*'s rounds directly,
     // under a key `admin/ctgrind` keeps secret: the dispatch for each of
-    // verified-garbage's routines, SSSE3, and none, and VG's routines and
-    // the two-block kernel alone, at every length through the paths'
-    // boundaries and past VG's eight- and sixteen-block loops and the
-    // kernel's tails, each continued by a second call, which a whole number
-    // of blocks leaves contiguous.
+    // verified-garbage's routines, SSSE3, and none, at every length through
+    // the paths' boundaries and past VG's eight- and sixteen-block loops,
+    // each continued by a second call, which a whole number of blocks leaves
+    // contiguous.
     #[test]
     fn paths_match() {
         let mut key = core::array::from_fn(|i| i as u8);
@@ -616,10 +335,6 @@ mod tests {
                     &c.counter_nonce,
                     b,
                 )
-            }));
-            // SAFETY: the check proves the `avx2` cpu feature.
-            alone.push(("kernel", |c, b| unsafe {
-                cipher_avx2(&c.key, &c.counter_nonce, b)
             }));
         }
 

@@ -5,7 +5,6 @@ public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.S2nMlKemCt
 public import Rind.X86_64.S2nKeccakCt
 public import Rind.X86_64.MulP521
-public import Rind.X86_64.ChaCha20Avx2
 public import Rind.X86_64.P256Table
 public section
 
@@ -18,11 +17,6 @@ private def start : Rind.X86_64.State where
   vg := { gpr := fun r => if r == .rsp then 131072 else 16384
           cf := none, zf := none, sf := none, of := none, mem := fun _ => 0,
           rd := [], wr := [⟨131072, 0⟩, ⟨0, 65536⟩] }
-
-open Aeneas Aeneas.Std in
-theorem kernel : hypotheses_of% avx2.kernel :=
-  ⟨Array.repeat 8#usize 0#u32, Array.repeat 4#usize 0#u32,
-   (Array.repeat 64#usize 0#u8).to_slice, by decide +kernel, trivial⟩
 
 theorem bisim : hypotheses_of% bignum_mul_p521_bisim := ⟨start, [], start, trivial⟩
 

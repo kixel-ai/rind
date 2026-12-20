@@ -123,32 +123,12 @@ fn padding(len: u64) -> &'static [u8] {
 
     pub(crate) fn cipher(&mut self, buffer: &mut [u8]) {
         match (self.vg, self.ssse3, buffer.len()) {
-            (Some(vg), _, len @ VG_MIN_LEN..) => {
-                // VG's AVX2 routine runs what follows its eight-block loop
-                // on narrower paths, which lose to the kernel for two to
-                // four blocks.
-                let tail = match len % 512 {
-                    tail @ 65..VG_MIN_LEN => tail,
-                    _ => 0,
-                };
-                let (whole, rest) = buffer.split_at_mut(len - tail);
-                cipher_vg(vg, &self.key, &self.counter_nonce, whole);
-                if !rest.is_empty() {
-                    let mut counter_nonce = self.counter_nonce;
-                    counter_nonce[0] = counter_nonce[0].wrapping_add((whole.len() / 64) as u32);
-                    // SAFETY: either of VG's tokens proves the `avx2` cpu feature.
-                    unsafe { cipher_avx2(&self.key, &counter_nonce, rest) };
-                }
-            }
-            // SAFETY: either of VG's tokens proves the `avx2` cpu feature.
-            (Some(_), _, 65..) => unsafe { cipher_avx2(&self.key, &self.counter_nonce, buffer) },
+            (Some(vg), _, VG_MIN_LEN..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
+            (Some(vg), _, 65..) => cipher_vg(vg, &self.key, &self.counter_nonce, buffer),
             // SAFETY: the buffer is at least `SSSE3_4X_MIN_LEN` bytes.
             (None, Some(t), SSSE3_4X_MIN_LEN..) => unsafe {
                 cipher_ssse3_4x(t, &self.key, &self.counter_nonce, buffer)
             },
-            // As in aws-lc, which runs integer code here. The kernel computes
-            // one block as a single serial chain, which Zen 5's two-cycle
-            // vector latency makes slower than this.
             _ => chacha20::cipher(&self.key, &self.counter_nonce, buffer),
         }
         self.counter_nonce[0] =

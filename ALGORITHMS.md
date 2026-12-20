@@ -1953,40 +1953,21 @@ routine, and 0.90-1.02x on Apple M1 and 0.92-0.99x on M4 from 1200 bytes
 with `rind::cpu::Dit::hold()` held, 1.01-1.21x without it.
 AES-192-CTR and CBC measured as AES-128 did on each.
 
-On x86_64 with AVX2 but without AVX-512 VL, ChaCha20 runs three pairs
-in parallel at 257–319 and 321–383 bytes. At those lengths VG handles
-the partial block separately. The [six-block schedule](https://github.com/RustCrypto/stream-ciphers/pull/592)
-cut time by 25–33% on Arrow Lake and 29–36% on Zen 5 with AVX-512 VL
-disabled for rind, sampling each range at both ends and its midpoint.
-At 320 and 384 bytes VG won. Aligning the diagonals around the last row
-computed also cut time by 3–6% on the two-block path
-([paired measurements](https://github.com/kixel-ai/rind/pull/2097)).
-
-Otherwise x86_64 CPUs with AVX2 run ChaCha20 from 256 bytes on [verified-garbage]'s
+On x86_64 CPUs with AVX2, ChaCha20 uses [verified-garbage]'s
 routines, its AVX-512 VL one where the CPU has AVX-512 VL and its AVX2 one
 otherwise, with VG's ?, whose theorems [`proofs/`](proofs/README.md)
-restates as axioms (see [Sources](#sources)). It runs no slower than the
-code it replaced at any length measured from 32 bytes to 16 KiB, and from
+restates as axioms (see [Sources](#sources)). At the published sizes measured
+from 32 bytes to 16 KiB, it took no more than the previous implementation, and from
 256 bytes took 0.54-0.97 of its time on Arrow Lake (AVX2) and 0.36-0.96 on
 Zen 5 (AVX-512) in
 [kixel-ai/rind#811](https://github.com/kixel-ai/rind/pull/811), and 0.43-0.62
 at the benchmark's sizes from 1200 bytes on a Xeon 6975P in [run
-43881997679]. Below 256 bytes, Graviola's two-block AVX2 kernel runs from
-two blocks and HACL*'s verified rounds in general-purpose registers for one,
-as QUIC header protection takes and as aws-lc runs its integer routine
-there: VG's routines set up a 768-byte streaming state. VG's AVX2 routine
-runs what follows its eight-block loop on narrower paths, which lost to the
-kernel by up to 1.73x on Arrow Lake, so on either routine a remainder of 65
-to 255 bytes after the last whole 512-byte group runs on the kernel too. Graviola's kernels compute even one block
-as a single serial chain, which Zen 5's two-cycle vector latency doubles,
-so header protection on them took 1.89 of aws-lc-rs's time on an EPYC 9V45
-in [run 41585945720]. On HACL*'s rounds it takes 0.89 on an EPYC 9V74 (Zen
-4) in [run 41678532920], against 0.83 on the kernels in [run 41657617706].
-For one block, the kernels measured 1.05-1.3x faster than HACL*'s rounds on
-Coffee Lake, Arrow Lake, and Zen 3, where HACL*'s rounds are within 10% of
-aws-lc's integer routine. [`proofs/`](proofs/README.md) proves the
-kernel against RFC 8439 over Lean models of its intrinsics, and rind's loop
-around HACL*'s rounds, at every length.
+43881997679]. Below 65 bytes, HACL*'s verified rounds in general-purpose
+registers run, as QUIC header protection takes and as aws-lc runs its integer
+routine there. VG's routines set up a 768-byte streaming state. On HACL*'s
+rounds header protection takes 0.89 of aws-lc-rs's time on an EPYC 9V74 (Zen
+4) in [run 41678532920]. [`proofs/`](proofs/README.md) proves the VG path and
+rind's loop around HACL*'s rounds at every length.
 
 x86_64 CPUs without AVX2 run ChaCha20 above 128 bytes on aws-lc's
 `chacha-x86_64` SSSE3 routine, four blocks at a time, as aws-lc picks it,

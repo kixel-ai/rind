@@ -13,6 +13,7 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 - **x86_64 and aarch64 standalone ChaCha20 (`low/{x86_64,aarch64}/chacha20.rs`):** replace the AVX2/SSSE3/NEON (`core_x4`) Rust intrinsic loops (used by `cipher::CHACHA20`, QUIC header protection, and `aead::Sealer` keystream generation) with `aws-lc` ChaCha20 assembly (already used on armv7) or minimal `global_asm!` kernels proven against RFC 8439, retiring the `ROTATE_LEFT_8` / `xor` transmutes in `Aarch64/ChaCha20NeonModel.lean`.
 - Prove functional correctness and constant-time leakage for every assembly kernel in Lean, check emitted bytes (`admin/prove bytes`, `admin/apple-bytes`), run `admin/ctgrind`, `admin/ct-sde`, `admin/ct-qemu`, and `admin/ct-vartime`, and confirm no >3% regression on paired `swole` benchmarks (`chacha20`, `chacha20-poly1305`, `sealer`).
 - Delete `proofs/Rind/Poly1305Drivers.lean` and `proofs/Rind/Aarch64/ChaCha20NeonModel.lean` from `proofs/`, `admin/lean_foundations.py`, `admin/prove`, and `proofs/README.md`.
+- Progress: only x86_64 ChaCha20 is retired here, with long calls routed through existing VG assembly. x86_64 Poly1305 (`Unbounded`), aarch64 ChaCha20, and aarch64 Poly1305 remain open for follow-up PRs.
 
 ## Closes
 

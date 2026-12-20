@@ -1281,7 +1281,7 @@ about the x86_64 ChaCha20 routines rind runs, `Stream.init_verified` and
 `Stream.apply_verified` for AVX2 and AVX-512 VL, through the shared
 `sysv_x86_64_call` rule at each wrapper in `low::x86_64::chacha20` given
 `VgStreamAudit`'s checked executions, and proves `cipher::ChaCha20` from them, with rind's
-own proofs of the two- and six-block kernels and HACL*'s loop, as "What is proven"
+proof of HACL*'s loop, as "What is proven"
 lists.
 `Rind/Aarch64/VgChaCha20.lean` does the same for aarch64's,
 `Stream.init_scrubbed` and `Stream.apply_verified` at its NEON and
@@ -5391,46 +5391,28 @@ section of its own, whose alignment keeps its entry 64-byte aligned as on
 Linux.
 
 ChaCha20 on x86_64, at every length, from `cipher::ChaCha20` down to
-pyca/verified-garbage's AVX2 and AVX-512 VL routines, rind's two-block AVX2
-kernel, aws-lc's SSSE3 routine, and HACL*'s rounds, in
-`Rind/X86_64/ChaCha20Cipher.lean`, closed in `Rind/X86_64/ChaCha20Audit.lean`:
+pyca/verified-garbage's AVX2 and AVX-512 VL routines, aws-lc's SSSE3 routine,
+and HACL*'s rounds, in `Rind/X86_64/ChaCha20Cipher.lean`, closed in
+`Rind/X86_64/ChaCha20Audit.lean`:
 
 - `chacha20_apply_keystream`, on any CPU (where `new` picks no VG routine and
-  finds SSSE3 it assumes `LinuxBuild`, rind's `x86_64-unknown-linux-gnu` build; an x86_64 Mac's
-  SSSE3 routine is Apple's copy, which no proof covers): a buffer that needs more blocks
-  than remain before the 32-bit block counter wraps is refused with
-  `WrongLength` and left as it is, and otherwise it becomes RFC 8439's
-  encryption of it under the key, the block counter, and the nonce.
+  finds SSSE3 it assumes `LinuxBuild`, rind's `x86_64-unknown-linux-gnu` build;
+  an x86_64 Mac's SSSE3 routine is Apple's copy, which no proof covers): a
+  buffer that needs more blocks than remain before the 32-bit block counter
+  wraps is refused with `WrongLength` and left as it is, and otherwise it
+  becomes RFC 8439's encryption of it under the key, the block counter, and
+  the nonce.
 
-It rests on the theorems `vg_chacha20_init_spec`,
-`vg_chacha20_apply_avx2_spec`, and `vg_chacha20_apply_avx512vl_spec` in
-`Rind/X86_64/VgChaCha20.lean`, which carry VG's checked executions (`StreamRuns`)
-through `sysv_x86_64_call`, and
-`chacha20_ctr32_ssse3_4x_spec`, derived from the generated binding to
-`Rind/X86_64/ChaCha20Ssse3Proof.lean`, and composes them
-as `cipher` does. On AVX2 without AVX-512 VL, the six-block kernel handles
-257–319 and 321–383 bytes. `six` in `Rind/X86_64/ChaCha20Avx2.lean` proves
-the three pairs start at offsets 0, 2 and 4 and XOR only the requested bytes.
-Otherwise VG runs from 256 bytes over the whole buffer or,
-when what follows its last whole 512-byte group is 65 to 255 bytes, over the
-groups alone. The two-block kernel takes that remainder from the next
-block counter. It also handles 65 to 255 bytes, with HACL*'s rounds below
-that. `Rind/X86_64/ChaCha20Avx2.lean` proves the two-block kernel, `kernel`, over
-`Rind/X86_64/Simd.lean`'s models of the AVX2 intrinsics it calls, which
-`admin/prove` tests against the CPU: each double round is RFC 8439's inner
-block on both blocks' states at once, and the stored and XORed keystream is
-the two blocks'. Where `new` picked no VG routine but found SSSE3 (a CPU
-without AVX2, or with AVX2 but not the BMI2 VG needs), `cipher` runs aws-lc's
-`ChaCha20_ctr32_ssse3_4x` from 129 bytes, in place, whose Lean proof
-steps its setup, the four blocks' rounds, each 256-byte group's XOR, and the
-tail of fewer than 256 bytes, by induction over the groups.
+It rests on `vg_chacha20_init_spec`, `vg_chacha20_apply_avx2_spec`,
+`vg_chacha20_apply_avx512vl_spec`, and `chacha20_ctr32_ssse3_4x_spec`, which
+carry the checked executions (`StreamRuns`) through `sysv_x86_64_call` and
+the generated SSSE3 binding, and composes them as `cipher` does.
 `chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
-call, constructing the VG state succeeds (the model leaves `VgState::uninit`
-opaque), the CPU-feature checks return, whatever they find, and, where `new`
-picks no VG routine and finds SSSE3, so that `cipher` can run the SSSE3 routine,
-rind's build assembled the `x86_64-unknown-linux-gnu` object the Lean proof covers
-(`LinuxBuild`, which no axiom states). A CPU where either VG feature check returns a token needs no such
-premise.
+call, constructing the VG state succeeds, the CPU-feature checks return, and,
+where `new` picks no VG routine and finds SSSE3, rind's build assembles the
+`x86_64-unknown-linux-gnu` object the Lean proof covers (`LinuxBuild`, which
+no axiom states). A CPU where either VG feature check returns a token needs no
+such premise.
 
 ChaCha20 on aarch64, at every length, from `cipher::ChaCha20` down to
 pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
@@ -6097,7 +6079,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
-  two- and six-block ChaCha20 kernels, multi-way Keccak kernels, eight-way ML-KEM
+  multi-way Keccak kernels, eight-way ML-KEM
   sampler, and Ed25519 AVX2 multiplication call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw

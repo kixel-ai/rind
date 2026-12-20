@@ -238,8 +238,6 @@ of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` object. RSA's `mont_p
 `LinuxBuild` on CPUs with BMI2 and ADX for `bn_mulx4x_mont` alone.
 `admin/apple-bytes` checks the other Montgomery routines and the AES-CTR
 and AES-CBC routines against Apple's build.
-`Rind.X86_64.ChaCha20Avx2` proves rind's two-block kernel
-over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics, and
 `Rind.X86_64.Keccak8Avx512` rind's eight-way Keccak-f, which SHA-3's and
 SHAKE's theorems take on AVX-512, over its models of the AVX-512 ones and
 `Rind.X86_64.FunsExternal`'s hand model of its one store, and
@@ -4611,14 +4609,6 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.chacha20_poly1305_sealer' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_sealer
-
-/-- info: rind.x86_64.witness.assembly.kernel witnesses rind.x86_64.avx2.kernel; outside facts: [] -/
-#guard_msgs in
-#check_witness avx2.kernel using witness.assembly.kernel
-
-/-- info: 'rind.x86_64.avx2.kernel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms avx2.kernel
 
 /-- info: rind.x86_64.witness.chachaGeneric witnesses rind.x86_64.generic.cipher_spec; outside facts: [] -/
 #guard_msgs in
