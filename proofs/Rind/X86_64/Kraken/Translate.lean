@@ -143,6 +143,7 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.e5Load d m) => memory m fun _ => ⟨_, .evMove (.loadZ d)⟩
     | .vg (.e5Store m r) => memory m fun _ => ⟨_, .evMove (.storeZ r)⟩
     | .movdqaLoad d m => extension m fun _ => ⟨_, .load d⟩
+    | .xload .movdqa d (.op m) => extension m fun _ => ⟨_, .xload d⟩
     | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
     | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩
     | .vmovdqaStore l m r => extension m fun _ => ⟨_, .storeV l r⟩
@@ -159,9 +160,6 @@ theorem weaken {e : Effects} {P Q : MachineState → Prop} (h : e.All P)
     | exact h
     | rename_i ih; exact fun v => ih v (h v)
     | rename_i ih; exact ih () h
-
-def Result (k : MachineData) (t : State) (pc : Int64) (out : MachineState) : Prop :=
-  out.pc = pc ∧ out.data.df = k.df ∧ Extends k.dmem out.data.dmem ∧ Matches t.vg out.data
 
 /-- Functional refinement has no dependency on the leakage policy. -/
 theorem Witness.step [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k}

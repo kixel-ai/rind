@@ -6,8 +6,10 @@ instructions in the VG and AVX-IFMA program lists used by `vg-print` and the
 RindIsa programs used by `vg-cosim`. Counts include repeated instructions
 and callees. Branches, call sites and layout are outside this count.
 
-For each supported instruction, [translate](../../Rind/X86_64/Kraken/Translate.lean)
-returns a Kraken AST and a Lean witness for that AST. The check compares
+[translate](../../Rind/X86_64/Kraken/Translate.lean) handles position-independent
+instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles
+aligned RIP-relative MOVDQA and VMOVDQA symbol loads. Each returns a Kraken
+AST and a Lean witness for that AST. The check compares
 each distinct encoding with GNU objdump and Kraken's AT&T parser. This is a
 differential test of the encoder. The existing object and assembly checks
 in `admin/prove vg`, `admin/prove lean` and `admin/apple-bytes` still apply.
@@ -35,22 +37,25 @@ VMOVDQA64 register copies and unmasked VMOVDQU64 loads and stores on
 stores, [Evex](../../Rind/X86_64/Kraken/Evex.lean) joins VG's four lanes
 in register order, with lane 0 in the low bits.
 
-Aligned legacy `MOVDQA` and VEX.128/VEX.256 `VMOVDQA` memory loads and stores
-also have witnesses for operand-addressed forms. An unaligned access makes the
-VG step fail, so the refinement covers only aligned executions, and Kraken's
-alignment-fault path is never related.
+[Moves](../../Rind/X86_64/Kraken/Moves.lean) covers aligned legacy MOVDQA
+and VEX.128/VEX.256 VMOVDQA loads and stores. Both legacy load constructors
+(`.movdqaLoad` and `.xload .movdqa`) preserve the upper lanes. VEX loads clear
+them. Misaligned accesses fail in the source model, so the successful-step
+proof excludes Kraken's alignment fault.
 
-The current corpus has 968,727 program instructions. The corpus check covers
-798,131 of them through 18,010 distinct encodings and leaves 170,596
-instructions unproved. Including the operand
-matrix and RIP-relative forms, it checks 80,485 rows against objdump and
-Kraken's AT&T parser. The matrix includes VMOVDQU64 loads and stores for
-every register at both widths, plus the six aligned MOVDQA/VMOVDQA memory forms
-across base, displacement and indexed addressing.
+For RIP-relative `.sym` loads, the path and observer use the same memory
+transfer proof as for base registers. Each binding must show that the end
+of the instruction plus the sign-extended disp32 reaches the symbol plus
+its addend. The encoder test uses the zero placeholder before relocation.
+Table offsets determine absolute addresses only for a shared public base.
 
-[Symbol](../../Rind/X86_64/Kraken/Symbol.lean) requires the actual linked
-disp32 to reach the symbol from the end of the instruction. Table offsets
-determine absolute addresses only for a shared public base.
+The corpus covers 798,543 of 969,440 instructions through 18,156 distinct
+encodings, leaving 170,897 unproved. The covered count includes 165
+loads conditional on the linked displacement. Including the operand matrix
+and RIP-relative forms, objdump and Kraken's AT&T parser check 80,887 rows.
+The matrix exercises base, displacement and indexed addressing for aligned
+moves and VMOVDQU64 at both widths, plus all 16 destinations for each of
+the three RIP-relative symbol loads.
 
 [Static](../../Rind/X86_64/Kraken/Static.lean) refines RindIsa's RIP-relative
 `vmovdqa64` of a `ymm` from a static, for all 32 registers, to Kraken's
