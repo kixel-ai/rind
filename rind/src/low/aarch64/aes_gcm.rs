@@ -4,7 +4,7 @@
 use core::arch::aarch64::*;
 use core::mem;
 
-use super::aes::HwKey;
+use super::aes::{HwKey, RoundKey};
 use super::aes_gcm_vg::VgKey;
 use super::aes128_gcm_dec::aes128_gcm_dec;
 use super::aes128_gcm_dec_alt::aes128_gcm_dec_alt;
@@ -227,7 +227,7 @@ const _: () = assert!(2 <= SHORT_SEAL_BLOCKS && SHORT_SEAL_BLOCKS <= SHORT_OPEN_
 )]
 #[target_feature(enable = "aes")]
 fn short<const ENC: bool, const ROUND_KEYS: usize>(
-    round_keys: &[uint8x16_t; ROUND_KEYS],
+    round_keys: &[RoundKey; ROUND_KEYS],
     table: &PmullTable,
     y0: [u8; 16],
     aad: &[u8],
@@ -281,14 +281,17 @@ static KEEP: [u8; 32] = {
 /// AES of `block` under any key size, by its number of round keys.
 #[target_feature(enable = "aes")]
 #[inline]
-fn encrypt<const N: usize>(round_keys: &[uint8x16_t; N], mut block: uint8x16_t) -> uint8x16_t {
+fn encrypt<const N: usize>(round_keys: &[RoundKey; N], mut block: uint8x16_t) -> uint8x16_t {
     let [rounds @ .., penultimate, last] = round_keys.as_slice() else {
         unreachable!()
     };
     for rk in rounds {
-        block = vaesmcq_u8(vaeseq_u8(block, *rk));
+        block = vaesmcq_u8(vaeseq_u8(block, super::aes::load(rk)));
     }
-    veorq_u8(vaeseq_u8(block, *penultimate), *last)
+    veorq_u8(
+        vaeseq_u8(block, super::aes::load(penultimate)),
+        super::aes::load(last),
+    )
 }
 
 /// Loads up to 16 bytes, zero-padded.
@@ -516,8 +519,8 @@ macro_rules! gcm_8x {
             output: *mut [u8; 16],
             xi: &mut [u8; 16],
             ivec: &mut [u8; 16],
-            round_keys: &[uint8x16_t; 13],
-            htable: &[uint64x2_t; 12],
+            round_keys: &[RoundKey; 13],
+            htable: &[[u64; 2]; 12],
         ) -> usize {
             // A naked function can't enable a target feature, so the
             // assembler is told of `aes` here. The extension stays on for

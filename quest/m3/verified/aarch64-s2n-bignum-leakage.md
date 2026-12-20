@@ -14,7 +14,8 @@ Prove branch and memory-address trace equality for the AArch64 generic routines 
 - `bignum_cmp_lt`: `Rind/Aarch64/BignumCmpLtCt.lean`, adding CSET on CC and SBCS to the zero register. Its branches use existing layouts.
 - `bignum_mux`: `Rind/Aarch64/BignumMuxCt.lean`, with the selector secret, adding STR by a register offset scaled by 8.
 - `bignum_modadd` and `bignum_modsub`: `Rind/Aarch64/BignumModAddCt.lean` and `BignumModSubCt.lean`, adding STR by a register offset, ADDS and SUBS of the zero register, MVN of a register, and `check`'s rule for LDR by a register offset.
-- Remaining: `bignum_montmul`, `bignum_demont` and `bignum_modinv`, each needing its control flow's layout and its instructions in the model first.
+- Completed: `bignum_demont` and `bignum_montmul` now have transliterated structured blocks, proven-block registrations, taint checks, and assembly witnesses.
+- Remaining: `bignum_modinv`, including its control-flow layout and instruction coverage.
 
 ## Related
 

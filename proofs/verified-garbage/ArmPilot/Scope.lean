@@ -79,6 +79,7 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .ldpPost .. | .stpZr .. | .stpFrame
   | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
   | .ldpQ .. | .ldpQPost .. | .stpQPost ..
+  | .addFromSp .. | .subFromSp .. | .ldrPre .. | .strPost .. | .ldur .. | .stur .. | .stpPost ..
   | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r ..
   | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS ..
   | .bicW .. | .eorLsrW .. | .addLsl .. | .cmpImmW .. | .eorImm .. | .tstBit ..
@@ -88,17 +89,23 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .subSp .. | .addSp .. | .ldpSp .. | .stpSp .. | .savePair .. | .restorePair ..
   | .addsLsl .. | .movMask .. | .movn .. | .csetCs .. | .adcZero .. | .csetmCc .. | .cselZeroLeft ..
   | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr ..
+  | .tstLow .. | .nop | .saveFp .. | .loadFp .. | .movSp .. | .subToSp .. | .cmpFp ..
+  | .adcsZeroLeft .. | .extrZeroLeft .. | .ldrPost .. | .stpBack .. | .stpZeros ..
   | .stpQ .. | .negW .. | .ldrbSp .. | .ldrSSp .. | .ubfxW .. | .andImmW ..
   | .strQRegShl .. | .ld1S .. | .subhnS ..
   | .csetEq .. | .csetCc .. | .sbcsCmp .. | .sbcsCmpZeroLeft ..
   | .addsZr .. | .addsZeros .. | .subsZeros .. | .mvnReg ..
-  | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero .. => true
+  | .ldrRegShl .. | .strRegShl .. | .strReg .. | .ldrReg .. | .movZero ..
+  | .adcZeroLeft .. | .csetmCs .. | .strZeroRegShl .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
   -- Elf64_Rela stores a signed 64-bit addend. RindIsa uses nonnegative offsets.
   | .adrOffset _ _ off => off < 2^63
-  | .ldrbPreDec t n | .strbPostInc t n | .ldrWPost t n => t ≠ n
+  | .ldrbPreDec t n | .strbPostInc t n | .ldrWPost t n | .ldrPost t n _ => t ≠ n
+  | .ldrPre t n _ | .strPost t n _ => t ≠ n
+  | .ldur .. | .stur .. => True
+  | .stpPost t u n _ => t ≠ n ∧ u ≠ n
   | .ldpW t u .. | .ldpFrame t u .. | .ldpSp t u .. | .restorePair t u => t ≠ u
   | .ldpWPost t u n => t ≠ u ∧ t ≠ n ∧ u ≠ n
   | .ldpPost t u n off => t ≠ u ∧ t ≠ n ∧ u ≠ n ∧ off % 8 = 0 ∧ off < 512

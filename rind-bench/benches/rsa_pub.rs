@@ -50,23 +50,27 @@ fn signed(
     }
 }
 
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+type OpenSslVerify = (
+    ossl_evp::Decoder<openssl::pkey::Public>,
+    ossl_evp::ReusableVerifyCtx,
+);
+
 /// Parses a PKCS#1 public key and verifies a PKCS#1 v1.5 or PSS signature
 /// over SHA-256 with it, reusing a fetched `EVP_MD` and `EVP_MD_CTX`.
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_verify(
-    ctx: &mut ossl_evp::ReusableVerifyCtx,
+    ctx: &mut OpenSslVerify,
     public_key: &[u8],
     pss: bool,
     message: &[u8],
     signature: &[u8],
 ) {
-    use openssl::pkey::PKey;
-    use openssl::rsa::Rsa;
-    let key = PKey::from_rsa(Rsa::public_key_from_der_pkcs1(public_key).unwrap()).unwrap();
+    let key = ctx.0.decode(public_key);
     if pss {
-        ctx.verify_rsa_pss(&key, message, signature);
+        ctx.1.verify_rsa_pss(&key, message, signature);
     } else {
-        ctx.verify(&key, message, signature);
+        ctx.1.verify(&key, message, signature);
     }
 }
 
@@ -153,21 +157,21 @@ mod rsa2048_pkcs1_sha256_verify {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_ctx() -> ossl_evp::ReusableVerifyCtx {
-        use openssl::pkey::PKey;
-        use openssl::rsa::Rsa;
-        let mut ctx = ossl_evp::ReusableVerifyCtx::new(Some(c"SHA256"));
+    fn openssl_ctx() -> OpenSslVerify {
+        let mut ctx = (
+            ossl_evp::Decoder::rsa(),
+            ossl_evp::ReusableVerifyCtx::new(Some(c"SHA256")),
+        );
         openssl_verify(&mut ctx, PUBLIC_KEY_2048, false, MESSAGE, SIGNATURE_2048);
-        let other =
-            PKey::from_rsa(Rsa::public_key_from_der_pkcs1(PUBLIC_KEY_1024).unwrap()).unwrap();
-        assert!(!ctx.try_verify(&other, MESSAGE, SIGNATURE_2048));
+        let other = ctx.0.decode(PUBLIC_KEY_1024);
+        assert!(!ctx.1.try_verify(&other, MESSAGE, SIGNATURE_2048));
         openssl_verify(&mut ctx, PUBLIC_KEY_2048, false, MESSAGE, SIGNATURE_2048);
         ctx
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(setup = openssl_ctx)]
-    fn openssl(ctx: &mut ossl_evp::ReusableVerifyCtx) {
+    fn openssl(ctx: &mut OpenSslVerify) {
         openssl_verify(ctx, PUBLIC_KEY_2048, false, MESSAGE, SIGNATURE_2048)
     }
 }
@@ -408,10 +412,11 @@ mod rsa2048_pss_sha256_verify {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_input() -> (ossl_evp::ReusableVerifyCtx, Signed) {
-        use openssl::pkey::PKey;
-        use openssl::rsa::Rsa;
-        let mut ctx = ossl_evp::ReusableVerifyCtx::new(Some(c"SHA256"));
+    fn openssl_input() -> (OpenSslVerify, Signed) {
+        let mut ctx = (
+            ossl_evp::Decoder::rsa(),
+            ossl_evp::ReusableVerifyCtx::new(Some(c"SHA256")),
+        );
         let signed = input();
         openssl_verify(
             &mut ctx,
@@ -420,9 +425,8 @@ mod rsa2048_pss_sha256_verify {
             MESSAGE,
             &signed.signature,
         );
-        let other =
-            PKey::from_rsa(Rsa::public_key_from_der_pkcs1(PUBLIC_KEY_1024).unwrap()).unwrap();
-        assert!(!ctx.try_verify_rsa_pss(&other, MESSAGE, &signed.signature));
+        let other = ctx.0.decode(PUBLIC_KEY_1024);
+        assert!(!ctx.1.try_verify_rsa_pss(&other, MESSAGE, &signed.signature));
         openssl_verify(
             &mut ctx,
             &signed.public_key,
@@ -435,7 +439,7 @@ mod rsa2048_pss_sha256_verify {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     #[bench(setup = openssl_input)]
-    fn openssl((ctx, signed): &mut (ossl_evp::ReusableVerifyCtx, Signed)) {
+    fn openssl((ctx, signed): &mut (OpenSslVerify, Signed)) {
         openssl_verify(ctx, &signed.public_key, true, MESSAGE, &signed.signature)
     }
 }

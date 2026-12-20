@@ -4,7 +4,7 @@
 With rind's `zeroize` feature, which `just ci` and the merge queue test
 zeroing.rs under, every type it checks must implement `ZeroizeOnDrop`, and
 rind implements that only in rind/src/zeroize_on_drop.rs. So each type named
-there needs a `glue!` line here. A generic type needs one per parameter set
+there needs a `glue!` or `pending!` line here. A generic type needs one per parameter set
 zeroing.rs instantiates its test with: `check::<P>()` in the test that uses
 the type's module, or for `MlKem` bounds, FIPS 203's expanded form, the sets
 its `expanded!` names. `Boxed` needs one per variant of `rind::KeyPair`
@@ -16,7 +16,7 @@ import re
 import sys
 
 # An enum of only key types has no drop of its own and keeps its tag, so its
-# variants, each a type below, carry the proof, for the parameter sets
+# variants, each a type below, need their own proofs, for the parameter sets
 # zeroing.rs checks: no SLH-DSA `s` set. Its dispatch on the tag to them is
 # not lifted.
 ENUMS = {"KeyPair"}
@@ -118,7 +118,11 @@ def main():
     runs = tests((root / "rind-tests/tests/zeroing.rs").read_text())
     have = {}
     glue = (root / "admin/drop-glue.rs").read_text()
-    for name, size, ty in re.findall(r"^glue!\((\w+),\s*(\w+),\s*(.+)\);$", glue, re.M):
+    names = set()
+    for name, size, ty in re.findall(r"^(?:glue|pending)!\((\w+),\s*(\w+),\s*(.+)\);$", glue, re.M):
+        if name in names:
+            fail(f"duplicate entry {name}")
+        names.add(name)
         if not (name.startswith("drop_") and size == "SIZE_" + name[5:].upper()):
             fail(f"glue line {name} {size} does not pair drop_<name> with SIZE_<NAME>")
         path, args = strip(ty)
@@ -136,11 +140,11 @@ def main():
             # The block a Boxed frees is its own drop's to wipe: each boxed
             # variant of rind::KeyPair needs its wrapper's line.
             sets = boxed((root / "rind/src/high/signature/any.rs").read_text())
-            errors += [f"Boxed<{key}> has no glue! line" for key in sorted(sets - got)]
+            errors += [f"Boxed<{key}> has no inventory entry" for key in sorted(sets - got)]
             continue
         if bound is None:
             if not got:
-                errors.append(f"{path} has no glue! line")
+                errors.append(f"{path} has no inventory entry")
             continue
         module = path.split("::")[0]
         sets = set()
@@ -150,7 +154,7 @@ def main():
         if not sets:
             errors.append(f"zeroing.rs instantiates no parameter set of {path}")
         for missing in sorted(sets - got):
-            errors.append(f"{path}<{missing}> has no glue! line")
+            errors.append(f"{path}<{missing}> has no inventory entry")
     for error in errors:
         print(f"admin/drop-manifest: {error}", file=sys.stderr)
     if errors:

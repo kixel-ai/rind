@@ -6,7 +6,7 @@ macro_rules! standard {
             use super::*;
             type Input = (aead::Key, Aead, Buf);
             pub(super) fn key() -> aead::Key {
-                aead::Key::new(b::$md, &[0; $len])
+                aead::Key::new(b::$md, std::hint::black_box(&[0; $len]))
             }
             pub(super) fn setup(row: Aead) -> Input {
                 let mut input = (key(), row, row.size.zeros());
@@ -26,7 +26,7 @@ macro_rules! standard {
             }
             #[swole::bench(args = $rows, setup = setup)]
             fn boringssl((key, row, buf): &mut Input) -> [u8; 16] {
-                key.seal(&NONCE, row.aad, buf)
+                key.seal(std::hint::black_box(&NONCE), row.aad, buf)
             }
             mod boringssl {
                 fn check() {
@@ -56,7 +56,7 @@ macro_rules! standard {
             fn boringssl(input: &mut Input) {
                 let aad = input.aad;
                 let ((key, tag), _, buf) = input.parts();
-                key.open(&NONCE, aad, buf, tag);
+                key.open(std::hint::black_box(&NONCE), aad, buf, tag);
             }
         }
     };

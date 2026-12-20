@@ -22,23 +22,18 @@ X86_OBSERVER = "proofs/Foundations/Isa/Observer.lean"
 
 # Non-trivial LLM-written Rust hand-models and SIMD intrinsic models that force
 # ? until thinned/eliminated or audited (trivial quote-checked Aeneas dispatch
-# shims and vector-tested standard specs are documented on /foundations instead).
+# shims and vector-tested standard specs are documented on /rigor#foundations instead).
 NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Aarch64/SlhDsaGlue.lean",
         "proofs/Rind/X86_64/SlhDsaGlue.lean",
         "proofs/Rind/X86_64/SlhDsaShake.lean",
         "proofs/Rind/Aarch64/AesGcmModel.lean",
-        "proofs/Rind/Aarch64/ChaCha20NeonModel.lean",
         "proofs/Rind/Aarch64/Neon.lean",
         "proofs/Rind/Aarch64/NeonModel.lean",
         "proofs/Rind/Aarch64/PointSelectModel.lean",
-        "proofs/Rind/Aarch64/Sha256x4Model.lean",
-        "proofs/Rind/Argon2/ScalarModel.lean",
-        "proofs/Rind/Argon2Avx2/DriverModel.lean",
         "proofs/Rind/Argon2Avx512/DriverModel.lean",
         "proofs/Rind/Argon2Neon/DriverModel.lean",
-        "proofs/Rind/Argon2Ssse3/DriverModel.lean",
         "proofs/Rind/ChaChaSealerModel.lean",
         "proofs/Rind/GcmStreamModel.lean",
         "proofs/Rind/Mcu/Poly1305Model.lean",
@@ -48,7 +43,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",
         "proofs/Rind/X86_64/AesNohwModel.lean",
         "proofs/Rind/X86_64/Argon2Simd.lean",
-        "proofs/Rind/X86_64/GatherModel.lean",
         "proofs/Rind/X86_64/KemModel.lean",
         "proofs/Rind/X86_64/PointSelectModel.lean",
         "proofs/Rind/X86_64/Sha256x8Model.lean",

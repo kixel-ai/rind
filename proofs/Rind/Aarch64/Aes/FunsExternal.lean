@@ -2,11 +2,173 @@ module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
 public import Rind.Aarch64.AesGcmModel
+public import Rind.Aarch64.AesBlock
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-namespace rind.aarch64.aes
+namespace rind.aarch64
+
+/-! The single-block calls return the value `aesBlock.correct` proves is
+stored at x2 for encryption and x0 for decryption. Quote the macro and
+its invocations to guard the argument order and key counts. The inverse
+schedule call returns the keys that `aesBlock.invert_correct` proves are
+stored in place at x0. The AES-128 expansion returns the eleven keys
+that `aesBlock.expand_correct` proves are stored at x1.
+
+```rust
+macro_rules! aes_block_kernel {
+    ($name:ident, $keys:literal, encrypt) => {
+        aes_block_kernel!($name, $keys, "aese", "aesmc", "x2", &[u8; 16], out);
+    };
+    ($name:ident, $keys:literal, decrypt) => {
+        aes_block_kernel!($name, $keys, "aesd", "aesimc", "x0", &mut [u8; 16]);
+    };
+    ($name:ident, $keys:literal, $round:literal, $mix:literal, $dest:literal, $ty:ty $(, $out:ident)?) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(block: $ty, round_keys: &[RoundKey; $keys] $(, $out: &mut [u8; 16])?) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                "ldr q0, [x0]",
+                ".set .Laes_key_offset, 0",
+                ".rept {middle}",
+                "ldr q1, [x1, #.Laes_key_offset]",
+                concat!($round, " v0.16b, v1.16b"),
+                concat!($mix, " v0.16b, v0.16b"),
+                ".set .Laes_key_offset, .Laes_key_offset + 16",
+                ".endr",
+                "ldr q1, [x1, #.Laes_key_offset]",
+                concat!($round, " v0.16b, v1.16b"),
+                "ldr q1, [x1, #.Laes_key_offset + 16]",
+                "eor v0.16b, v0.16b, v1.16b",
+                concat!("str q0, [", $dest, "]"),
+                "ret",
+                middle = const $keys - 2,
+            );
+        }
+    };
+}
+
+aes_block_kernel!(aes128_block_asm, 11, encrypt);
+
+aes_block_kernel!(aes192_block_asm, 13, encrypt);
+
+aes_block_kernel!(aes256_block_asm, 15, encrypt);
+
+aes_block_kernel!(aes128_block_dec_asm, 11, decrypt);
+
+aes_block_kernel!(aes192_block_dec_asm, 13, decrypt);
+
+aes_block_kernel!(aes256_block_dec_asm, 15, decrypt);
+
+unsafe fn aes128_expand(key: &[u8; 16]) -> [RoundKey; 11] {
+    let mut out = core::mem::MaybeUninit::uninit();
+    // SAFETY: the caller checked AES and the kernel writes all eleven
+    // round keys before returning. Every byte pattern is valid.
+    unsafe {
+        asm_call!(unsafe extern "C" aes128_expand_asm(key, &mut out));
+        out.assume_init()
+    }
+}
+
+unsafe extern "C" fn aes128_expand_asm(
+    key: &[u8; 16],
+    out: &mut core::mem::MaybeUninit<[RoundKey; 11]>,
+) {
+    core::arch::naked_asm!(
+        ".arch_extension aes",
+        "ldr q0, [x0]",
+        "movz w2, #0x0e0d",
+        "movk w2, #0x0c0f, lsl #16",
+        "dup v1.4s, w2",
+        "movi v2.2d, #0",
+        "str q0, [x1]",
+        ".set .Lrk, 16",
+        ".irp rc,1,2,4,8,16,32,64,128,27,54",
+        "tbl v3.16b, {{v0.16b}}, v1.16b",
+        "movz w2, #\\rc",
+        "ext v4.16b, v2.16b, v0.16b, #12",
+        "dup v5.4s, w2",
+        "aese v3.16b, v2.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "ext v4.16b, v2.16b, v0.16b, #8",
+        "eor v0.16b, v0.16b, v5.16b",
+        "eor v0.16b, v0.16b, v4.16b",
+        "eor v0.16b, v0.16b, v3.16b",
+        "str q0, [x1, #.Lrk]",
+        ".set .Lrk, .Lrk + 16",
+        ".endr",
+        "ret",
+    );
+}
+
+macro_rules! aes_invert_kernel {
+    ($name:ident, $keys:literal) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(keys: &mut [RoundKey; $keys]) {
+            core::arch::naked_asm!(
+                ".arch_extension aes",
+                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if (\\r - 16) <= {last}",
+                "ldr q\\r, [x0, #16 * ({last} - (\\r - 16))]",
+                ".if (\\r > 16) && (\\r - 16 < {last})",
+                "aesimc v\\r\\().16b, v\\r\\().16b",
+                ".endif",
+                ".endif",
+                ".endr",
+                ".irp r,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30",
+                ".if (\\r - 16) <= {last}",
+                "str q\\r, [x0, #16 * (\\r - 16)]",
+                ".endif",
+                ".endr",
+                "ret",
+                last = const $keys - 1,
+            );
+        }
+    };
+}
+
+aes_invert_kernel!(aes128_invert_asm, 11);
+
+aes_invert_kernel!(aes192_invert_asm, 13);
+
+aes_invert_kernel!(aes256_invert_asm, 15);
+
+```
+-/
+open rind.simd in
+def encBlock {N : Usize} (b : Std.Array U8 16#usize) (keys : Std.Array (Std.Array U8 16#usize) N)
+    (_out : Std.Array U8 16#usize) : Result (Std.Array U8 16#usize) :=
+  ok (storeBytes (aesBlock.result false (N.val - 1) (loadBytes b.val) (keys.val.map (fun k => loadBytes k.val))))
+
+open rind.simd in
+def decBlock {N : Usize} (b : Std.Array U8 16#usize) (keys : Std.Array (Std.Array U8 16#usize) N) :
+    Result (Std.Array U8 16#usize) :=
+  ok (storeBytes (aesBlock.result true (N.val - 1) (loadBytes b.val) (keys.val.map (fun k => loadBytes k.val))))
+
+namespace aes
+def low.aarch64.aes.aes128_block_asm := encBlock (N := 11#usize)
+def low.aarch64.aes.aes192_block_asm := encBlock (N := 13#usize)
+def low.aarch64.aes.aes256_block_asm := encBlock (N := 15#usize)
+def low.aarch64.aes.aes128_block_dec_asm := decBlock (N := 11#usize)
+def low.aarch64.aes.aes192_block_dec_asm := decBlock (N := 13#usize)
+def low.aarch64.aes.aes256_block_dec_asm := decBlock (N := 15#usize)
+
+open rind.vale rind.simd in
+def low.aarch64.aes.aes128_expand (key : Std.Array U8 16#usize) :
+    Result (Std.Array (Std.Array U8 16#usize) 11#usize) :=
+  ok (Std.Array.from ((keyToRoundKeys .AES_128 (seqNat8ToSeqNat32LE (key.val.map (·.bv)))).map bytesOf)
+    (by simp [keyToRoundKeys_eq, nr]))
+
+open rind.vale rind.simd in
+def invertKeys {N : Usize} (alg : Algorithm) (h : N.val = nr alg + 1)
+    (keys : Std.Array (Std.Array U8 16#usize) N) : Result (Std.Array (Std.Array U8 16#usize) N) :=
+  ok (Std.Array.from ((eqInvRoundKeys alg (keys.val.map fun k => loadBytes k.val)).reverse.map bytesOf)
+    (by simp [eqInvRoundKeys, h]))
+
+def low.aarch64.aes.aes128_invert_asm := invertKeys (N := 11#usize) .AES_128 rfl
+def low.aarch64.aes.aes192_invert_asm := invertKeys (N := 13#usize) .AES_192 rfl
+def low.aarch64.aes.aes256_invert_asm := invertKeys (N := 15#usize) .AES_256 rfl
 
 /-! AES-CBC's chained `AESE`, in inline assembly so that its destination is
 the chaining register: modelled by hand as `vaeseq_u8` of its operands, the
@@ -49,9 +211,10 @@ opaque low.aarch64.aes_gcm_vg.prepare : List (BitVec 8) → Result low.aarch64.a
 encrypt_block with evalCipher on these thirteen round keys. -/
 open rind.vale rind.simd in
 def low.aarch64.aes_gcm_vg.VgKey.make (k : low.aarch64.aes.AesKey192) : Result low.aarch64.aes_gcm_vg.VgKey :=
-  let h := storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val) k.round_keys.val)
+  let round_keys := k.round_keys.val.map (fun rk => loadBytes rk.val)
+  let h := storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val) round_keys)
   low.aarch64.aes_gcm_vg.prepare
-    (leSeqQuad32ToBytes k.round_keys.val ++ List.replicate 32 0 ++ h.val.map (·.bv))
+    ((round_keys.map (fun rk => (storeBytes rk).val.map (·.bv))).flatten ++ List.replicate 32 (0#8) ++ h.val.map (·.bv))
 
 /-- A miss makes a context. A racing initializer uses the same key. -/
 def low.aarch64.aes_gcm_vg.LazyVgKey.get (c : low.aarch64.aes_gcm_vg.LazyVgKey) (k : low.aarch64.aes.AesKey192) :
@@ -68,4 +231,5 @@ opaque low.aarch64.aes_gcm_vg.VgKey.open
   : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →
     Std.Array Std.U8 16#usize → Result (Bool × (Slice Std.U8))
 
-end rind.aarch64.aes
+end aes
+end rind.aarch64

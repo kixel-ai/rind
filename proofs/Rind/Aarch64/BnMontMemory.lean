@@ -227,7 +227,7 @@ in-place pass. The initial pass and subtraction have no unread suffix. -/
 def Prefix (m : Mem) (a : Addr) (f : Digits) (j : Nat) := ∀ i < j, words m a i = f i
 def Suffix (m : Mem) (a : Addr) (f : Digits) (j k : Nat) := ∀ i, j ≤ i → i < k → words m a i = f i
 
-theorem other_slot (m : Mem) (a : Addr) (v : W) (hi : i < 2^59) (hj : j < 2^59) (hne : i ≠ j) :
+theorem other_slot (m : Mem) (a : Addr) (v : W) (hi : i < 2^60) (hj : j < 2^60) (hne : i ≠ j) :
     words (m.write (ptr a j) 8 v) a i = words m a i := by
   apply read_congr
   intro c hc

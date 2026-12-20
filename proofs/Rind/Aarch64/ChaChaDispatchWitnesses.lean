@@ -1,7 +1,6 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Aarch64.ChaCha20Poly1305
-public import Rind.Aarch64.ChaCha20Neon
 @[expose] public section
 
 open Aeneas Aeneas.Std Result

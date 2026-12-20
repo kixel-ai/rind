@@ -10,19 +10,19 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 As `Rind/Portable/PanicFree.lean` states the portable backend's: verification
 with any key it loads, of any signature and any message within `maxInput`,
 and public-key loading for every DER input, which here encodes the key's
-PKCS#1 DER at once, so that loading takes `Pkcs1Encodes`. The loaders' bound
+PKCS#1 DER at once. The loaders' bound
 of 8192 bits is what `mont_products` needs of the modulus.
 -/
 
 namespace rind.mcu
 
 theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (henc : Pkcs1Encodes) (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=
-  .of_spec (rsa_signature_from_pkcs1_load_spec h hheld henc der)
+    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=
+  .of_spec (rsa_signature_from_pkcs1_load_spec h hheld der)
 
 theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (henc : Pkcs1Encodes) (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_spki der) :=
-  .of_spec (rsa_signature_from_spki_load_spec h hheld henc der)
+    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_spki der) :=
+  .of_spec (rsa_signature_from_spki_load_spec h hheld der)
 
 /-- PKCS#1 v1.5 and PSS verification with SHA-256 never panic on a loaded key
 of at most 8192 bits, whatever the signature. -/
@@ -92,14 +92,14 @@ theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
 /-- `PublicKey::from_spki` never panics, and neither does SHA-256 verification
 with any key it returns. -/
 theorem rsa_spki_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (henc : Pkcs1Encodes) (hb : Sha256Blocks) (der : Slice U8) :
+    (hb : Sha256Blocks) (der : Slice U8) :
     high.signature.rsa.PublicKey.from_spki der ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ message signature : Slice U8, message.length ≤ maxInput →
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message
           signature) ∧
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message
           signature) ⦄ := by
-  apply WP.spec_mono (rsa_signature_from_spki_load_spec h hheld henc der)
+  apply WP.spec_mono (rsa_signature_from_spki_load_spec h hheld der)
   rintro r hr pk rfl message signature hm
   unfold rsaLoadDer at hr
   split at hr
@@ -108,14 +108,14 @@ theorem rsa_spki_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_he
 
 /-- As `rsa_spki_verify_panic_free`, for `PublicKey::from_pkcs1`'s PKCS#1 DER. -/
 theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (henc : Pkcs1Encodes) (hb : Sha256Blocks) (der : Slice U8) :
+    (hb : Sha256Blocks) (der : Slice U8) :
     high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ message signature : Slice U8, message.length ≤ maxInput →
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message
           signature) ∧
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message
           signature) ⦄ := by
-  apply WP.spec_mono (rsa_signature_from_pkcs1_load_spec h hheld henc der)
+  apply WP.spec_mono (rsa_signature_from_pkcs1_load_spec h hheld der)
   rintro r hr pk rfl message signature hm
   unfold rsaLoadDer at hr
   split at hr

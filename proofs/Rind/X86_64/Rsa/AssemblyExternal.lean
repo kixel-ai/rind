@@ -1,7 +1,6 @@
 module
 public import Rind.X86_64.Funs
 public import Rind.X86_64.Rsa.Types
-public import Rind.X86_64.GatherModel
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.x86_64.rsa
 set_option linter.dupNamespace false
@@ -97,9 +96,6 @@ opaque low.x86_64.bignum_add.bignum_add
 
 opaque low.x86_64.bignum_digitsize.bignum_digitsize
   : Slice Std.U64 → Result Std.Usize
-
-opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecked
-  : Slice Std.U64 → Slice Std.U64 → Std.U64 → Std.U64 → Std.U64 → Result (Slice Std.U64)
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
 `Rind.X86_64.RsaMont` proves under `LinuxBuild` only for `bn_mulx4x_mont`.
@@ -206,10 +202,6 @@ opaque low.x86_64.mont_exp.power5_table
 opaque low.posint.PosInt.mod_exp_rsaz {N : Std.Usize}
   : low.posint.PosInt N → low.x86_64.rsaz.Rsaz → low.posint.PosInt N → low.posint.PosInt N →
     low.posint.PosInt N → Std.U64 → Result (Option (low.posint.PosInt N))
-
-opaque low.posint.PosInt.mod_exp_pair_rsaz {N : Std.Usize}
-  : low.x86_64.rsaz_avx512.RsazAvx512 → low.posint.ModExp N → low.posint.ModExp N →
-    Result ((low.posint.PosInt N) × (low.posint.PosInt N))
 
 /-- The coefficient words are arbitrary. The quoted `mod_inverse` only
 writes the used prefix of a zeroed array. The translated constructor

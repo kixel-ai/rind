@@ -31,6 +31,13 @@ export interface Proof {
 
 export const { rule, marks } = report;
 export const statusLabels = { full: "Proven", assumed: "Unaudited", partial: "Partial", unproven: "No proof" } as const;
+// What each status means, in a few words.
+export const statusNotes = {
+	full: "audited foundations only",
+	assumed: "some unaudited models or axioms",
+	partial: "part of the operation",
+	unproven: "tested, not yet proven",
+} as const;
 
 const measured: ReportHost[] = report.hosts;
 export const hosts: Host[] = measured.map((h) => ({ name: h.name, cpu: h.cpu, arch: h.arch, os: h.os_kind }));
@@ -123,6 +130,7 @@ export const progress = (() => {
 		kind,
 		glyph: kind === "unproven" ? "" : marks[kind].glyph,
 		label: statusLabels[kind],
+		note: statusNotes[kind],
 		count: counts[kind],
 		percentage: percentage(counts[kind]),
 	}));
@@ -161,7 +169,7 @@ export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;
 // The page's prose, which its HTML and its Markdown twin both say.
 export const title = "Coverage";
 export const intro = [
-	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. Read [Rind’s foundations](/foundations).`,
+	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. See [what Rind’s proofs rest on](/rigor#foundations).`,
 	rule,
 	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
 ];

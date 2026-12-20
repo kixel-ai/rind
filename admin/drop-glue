@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Lift release drop glue and check Rind.Rust's inputs using admin/prove's rlib index.
 
-The glue mode requires the object to export exactly the `drop_*` entries
-admin/drop-glue.rs declares, and runs each symbolically, following direct
+Inventory mode checks all exported drop symbols without lifting or emitting
+a certificate. Glue mode requires the object to export exactly the `drop_*` entries
+admin/drop-glue.rs declares with glue!, and runs each symbolically, following direct
 calls into the same release rlib (each callee, with its relocations, read
 from the one unit that defines it), down every path: enum discriminant,
 null-pointer and single-bit switches fork, and FEATURES tests fork once
@@ -1786,13 +1787,21 @@ def rust(index):
             require(not relocs, f"relocations in {path}: {relocs}")
 
 
+def check_entries(source, entries, inventory):
+    manifest = set(re.findall(r"^glue!\((drop_\w+),", source, re.M))
+    if inventory:
+        manifest.update(re.findall(r"^pending!\((drop_\w+),", source, re.M))
+    require(manifest and entries == manifest,
+            f"entries, missing {sorted(manifest - entries)}, extra {sorted(entries - manifest)}")
+
+
 def main():
     global arch, tools, glue, by_symbol, demangled, cpu
     _, arch, bin_dir, index_path, entry, *mode = sys.argv
     tools, glue = Path(bin_dir), Path(entry)
     if mode == ["rust"]:
         sys.exit(rust(index_path))
-    require(mode in ([], ["lean"]), f"mode {mode}")
+    require(mode in ([], ["lean"], ["inventory"]), f"mode {mode}")
     index = [tuple(line.split("\t")) for line in Path(index_path).read_text().splitlines()]
     # The release rlib's units that mention each symbol, and its demangled
     # name there. resolve picks the one that defines it globally.
@@ -1817,9 +1826,9 @@ def main():
                 f"entry {sym} at {at} in {section}")
         entries[sym] = section.removeprefix(".text.")
     source = (Path(__file__).resolve().parent / "drop-glue.rs").read_text()
-    manifest = set(re.findall(r"^glue!\((drop_\w+),", source, re.M))
-    require(manifest and set(entries) == manifest,
-            f"entries, missing {sorted(manifest - set(entries))}, extra {sorted(set(entries) - manifest)}")
+    check_entries(source, set(entries), mode == ["inventory"])
+    if mode == ["inventory"]:
+        return  # Exported symbols only. Never emit a certificate in this mode.
     # Lift every entry before printing any, so one run reports every path
     # that stopped, and none of them is certified.
     lifted = {sym: lift(entries[sym]) for sym in sorted(entries)}

@@ -1151,6 +1151,16 @@ glue.stopped.clear()
 
 def check_manifest():
     """Exercise the coverage check on isolated copies of its inputs."""
+    source = "glue!(drop_one, SIZE_ONE, One);\npending!(drop_two, SIZE_TWO, Two);\n"
+    for inventory, expected, wrong in ((False, {"drop_one"}, {"drop_one", "drop_two"}),
+                                       (True, {"drop_one", "drop_two"}, {"drop_one"})):
+        glue.check_entries(source, expected, inventory)
+        try:
+            glue.check_entries(source, wrong, inventory)
+        except glue.Refusal:
+            pass
+        else:
+            raise AssertionError(f"accepted wrong drop exports for inventory={inventory}")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         listing = root / "rind/src/zeroize_on_drop.rs"
@@ -1174,21 +1184,23 @@ def check_manifest():
         subprocess.run([sys.executable, checker], check=True)
         source = listing.read_text()
         reject(listing, source + "\nimpl ZeroizeOnDrop for\n    crate::ExtraKey {}\n",
-               "ExtraKey has no glue! line")
+               "ExtraKey has no inventory entry")
         reject(listing, source + "\nwipes!(crate::ExtraKey);\n", "must invoke wipes! exactly once")
         reject(listing.with_name("other.rs"), "use zeroize::ZeroizeOnDrop;\n", "names ZeroizeOnDrop outside")
         variants = root / "rind/src/high/signature/any.rs"
         reject(variants, variants.read_text().replace("Rsa(Boxed<rsa::KeyPair>),",
                                                      "Rsa( Boxed<extra::KeyPair> ),"),
-               "Boxed<extra::KeyPair> has no glue! line")
+               "Boxed<extra::KeyPair> has no inventory entry")
         reject(variants, variants.read_text().replace("ml_dsa::<MlDsa44>", "ml_dsa::< ExtraSet >"),
-               "Boxed<ml_dsa::KeyPair<ml_dsa::ExtraSet>> has no glue! line")
+               "Boxed<ml_dsa::KeyPair<ml_dsa::ExtraSet>> has no inventory entry")
         zeroing = root / "rind-tests/tests/zeroing.rs"
         reject(zeroing, zeroing.read_text().replace("check::<MlDsa44>();", "check::< ExtraSet >();"),
-               "ml_dsa::KeyPair<ExtraSet> has no glue! line")
+               "ml_dsa::KeyPair<ExtraSet> has no inventory entry")
+        reject(manifest, manifest.read_text() + "pending!(drop_hmac, SIZE_HMAC, rind::hmac::Key);\n",
+               "duplicate entry drop_hmac")
         lines = manifest.read_text().splitlines(keepends=True)
-        reject(manifest, "".join(line for line in lines if not line.startswith("glue!(drop_boxed_rsa_key_pair,")),
-               "Boxed<rsa::KeyPair> has no glue! line")
+        reject(manifest, "".join(line for line in lines if not line.startswith("pending!(drop_boxed_rsa_key_pair,")),
+               "Boxed<rsa::KeyPair> has no inventory entry")
 
 
 check_manifest()

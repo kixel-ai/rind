@@ -12,6 +12,7 @@ from lean_dependencies import audited_axioms, classify_dependencies
 replay = Path(__file__).resolve().with_name("kernel-replay.lean")
 fixtures = {
     "VerifiedGarbage.Spec": "def spec : Nat := 0",
+    "VgOwned.Rsa.AArch64": "def registration : Nat := 0",
     "Rind.X86_64.Simd": "def simd : Nat := 1",
     "Rind.Armv7.Generated.HolLight": "axiom hol : True",
     "ForHumans.Curve": "theorem baif : True := trivial",
@@ -33,6 +34,7 @@ axiom mul_mont_spec_generated : True
 api = """
 private def wrapper := spec
 theorem vg : wrapper = wrapper := rfl
+theorem owned : registration = registration := rfl
 theorem model : simd = simd := rfl
 theorem arm : True := hol
 theorem dalek : True := baif
@@ -71,6 +73,7 @@ with tempfile.TemporaryDirectory() as directory:
         reasons = classify_dependencies(map(json.loads, stream), reviewed, audited_axioms())
     for theorem, expected in {
         "vg": "VerifiedGarbage.Spec",
+        "owned": "VgOwned.Rsa.AArch64",
         "model": "Rind.X86_64.Simd",
         "arm": "Rind.Armv7.Generated.HolLight",
         "dalek": "ForHumans.Curve",

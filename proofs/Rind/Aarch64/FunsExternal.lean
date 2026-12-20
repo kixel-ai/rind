@@ -10,9 +10,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-The rind functions the aarch64 translation leaves opaque, beside those
-`Rind.Aarch64.PointSelectModel`, `Rind.Aarch64.AesGcmModel`,
-`Rind.Aarch64.ChaCha20NeonModel`, and `Rind.Aarch64.Sha256x4Model` model.
+The rind functions the aarch64 translation leaves opaque.
 No proof assumes anything about them beyond the axioms
 `Rind.Aarch64.Axioms` lists for each theorem and what each theorem takes
 as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
@@ -342,6 +340,11 @@ opaque low.aarch64.sha1.sha1_compress_blocks
 /-! aws-lc's SHA-256 routines, behind their Rust wrappers. `Rind.Aarch64.Sha256Hw`
 proves both contracts from the wrapper axioms that `admin/prove lean`
 generates from rind's assembly proofs. -/
+
+opaque low.aarch64.sha256x8.compress_x4 :
+  low.aarch64.cpu.HaveCryptoExt → Array (Array Std.U32 8#usize) 4#usize →
+    Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
+    Result (Array (Array Std.U32 8#usize) 4#usize)
 
 opaque low.aarch64.sha256.compress_hw
   :

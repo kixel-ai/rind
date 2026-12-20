@@ -2,9 +2,6 @@ module
 public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Msm
--- BEGIN mux
-public import Rind.X86_64.Ed25519MsmDispatch
--- END mux
 public import Rind.X86_64.HalfSize
 public import Rind.Ed25519Group
 @[expose] public section
@@ -24,16 +21,8 @@ multiplication `commits` runs, over s2n-bignum's point routines.
 
 namespace rind.x86_64
 
--- BEGIN mux
-/-! On x86_64 the multiplication is `low::x86_64::adx_mux::edwards25519_msm`,
-which runs curve25519-dalek's AVX2 backend where
-`HaveAvx2::check_ed25519_verify` finds it and the loop over s2n-bignum's
-point routines otherwise; `Rind.X86_64.Ed25519MsmDispatch` proves both,
-given the check and `Mcdt::enter` returning (`MsmRuns`) and scalars below
-`2^255`, which `HalfSize.split_spec`'s are. `admin/prove` writes the
-aarch64 proof from this file by renaming the target and dropping `MsmRuns`
-and these blocks, since aarch64 runs the Straus loop on every CPU. -/
--- END mux
+/-! The x86_64 dispatcher runs the generic Straus multiplication over
+s2n-bignum's proven point routines on every CPU. -/
 
 theorem int_prime_p : Prime (p25519 : Int) := Nat.prime_iff_prime_int.mp p25519_prime
 
@@ -194,7 +183,7 @@ theorem select_key_spec (h : Runs) (b : Bool) (pt : Std.Array U64 8#usize) (A : 
 open Classical in
 /-- `commits` accepts exactly when `r` encodes `[s]B - [k]A`, for a point `A`
 of the group and `k` below `L`. -/
-theorem commits_spec (h : Runs) (hmsm : Msm.MsmRuns) (pt : Std.Array U64 8#usize) (A : EdPoint) (hA : edOnCurve A)
+theorem commits_spec (h : Runs) (pt : Std.Array U64 8#usize) (A : EdPoint) (hA : edOnCurve A)
     (hp : pairNat pt.val = edModEncodePair A) (r : Std.Array U8 32#usize) (k s : Std.Array U64 4#usize)
     (hk : wordsNat k.val < n25519) :
     mid.ed25519.commits pt r k s ⦃ b =>
@@ -227,13 +216,12 @@ theorem commits_spec (h : Runs) (hmsm : Msm.MsmRuns) (pt : Std.Array U64 8#usize
     · exact edOnCurve_neg A hA
   have hz : wordsNat (Std.Array.repeat 4#usize 0#u64).val = 0 := by decide
   rw [hz, add_zero] at hvs
-  step with Msm.msm_spec h hmsm (Std.Array.repeat 12#usize 0#u64) vs (Std.Array.make 2#usize [sp.v, sp.u])
+  first
+  | unfold low.x86_64.adx_mux.edwards25519_msm
+  | skip
+  step with Msm.msm_point_spec h (Std.Array.repeat 12#usize 0#u64) vs (Std.Array.make 2#usize [sp.v, sp.u])
     (Std.Array.make 2#usize [a2, a1]) (edNeg R) _ (edOnCurve_neg R hR) hsel (by simpa using ha2)
-    (by simpa using ha1)
-    -- BEGIN mux
-    (by simpa [Std.Array.make] using lt_trans hsv128 (by decide : (2 : Nat) ^ 128 < 2 ^ 255)) (by simpa [Std.Array.make] using hsu255)
-    -- END mux
-    as ⟨q1, hq1⟩
+    (by simpa using ha1) as ⟨q1, hq1⟩
   simp only [Std.Array.make] at hq1
   rw [hvs] at hq1
   have hvL : wordsNat sp.v.val < n25519 := lt_trans hsv128 (by decide)
@@ -256,7 +244,7 @@ open Classical in
 /-- `verify_rind` with the point `A`, a point of the group, and the key's
 bytes `vk.bytes`: `ed25519Verifies`, rind's cofactorless check with the
 challenge reduced mod L. -/
-theorem verify_rind_spec (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey)
+theorem verify_rind_spec (h : Runs) (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey)
     (pt : mid.ed25519.EdwardsPoint) (A : EdPoint) (hA : edOnCurve A) (hp : pairNat pt.val = edModEncodePair A)
     (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
     mid.ed25519.VerifyingKey.verify_rind vk pt sig msg ⦃ b =>
@@ -285,7 +273,7 @@ theorem verify_rind_spec (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (vk :
     rw [hos, Option.some.injEq] at hSo
     subst hSo
     have h2 : a.val = r_sig.val := by simp_all
-    apply WP.spec_mono (commits_spec h hmsm pt A hA hp a k1 s3 (by rw [k1_post]; exact Nat.mod_lt _ (by decide)))
+    apply WP.spec_mono (commits_spec h pt A hA hp a k1 s3 (by rw [k1_post]; exact Nat.mod_lt _ (by decide)))
     intro b hb
     have hiff : leNat a.val = edEncode (edMul (edPow (edNeg A) (wordsNat k1.val)) (edPow edB (wordsNat s3.val))) ↔
         ed25519Verifies A vk.bytes.val msg.val sig.val := by
@@ -297,7 +285,7 @@ open Classical in
 /-- `verify` with a key that runs rind's own arithmetic on the point `A`, a
 point of the group, and whose bytes are `vk.bytes`: `ed25519Verifies`, rind's cofactorless check
 with the challenge reduced mod L. -/
-theorem mid_verify_spec (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey) (A : EdPoint)
+theorem mid_verify_spec (h : Runs) (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey) (A : EdPoint)
     (hA : edOnCurve A) (hp : HoldsPoint vk A)
     (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
     mid.ed25519.VerifyingKey.verify vk sig msg ⦃ r =>
@@ -306,11 +294,11 @@ theorem mid_verify_spec (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (vk : 
   obtain ⟨pt, hpath, hp⟩ := hp
   unfold mid.ed25519.VerifyingKey.verify
   rw [hpath]
-  step with verify_rind_spec h hmsm hs vk pt A hA hp sig msg hm as ⟨b, hb⟩
+  step with verify_rind_spec h hs vk pt A hA hp sig msg hm as ⟨b, hb⟩
   split <;> simp_all
 
 open Classical in
-theorem high_verify_spec (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (vk : high.ed25519.Ed25519VerifyingKey) (A : EdPoint)
+theorem high_verify_spec (h : Runs) (hs : RunsSha512) (vk : high.ed25519.Ed25519VerifyingKey) (A : EdPoint)
     (hA : edOnCurve A) (hp : HoldsPoint vk A) (sig msg : Slice U8)
     (hm : msg.length + 64 < 2 ^ 64) :
     high.ed25519.Ed25519VerifyingKey.verify vk sig msg ⦃ r =>
@@ -324,7 +312,7 @@ theorem high_verify_spec (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (vk :
     obtain ⟨a, rfl, ha⟩ := hr
     simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch]
     step*
-    step with mid_verify_spec h hmsm hs vk A hA hp a msg hm as ⟨r, hr⟩
+    step with mid_verify_spec h hs vk A hA hp a msg hm as ⟨r, hr⟩
     rw [hr, ha]
   · simp only [hl, ↓reduceIte] at hr
     obtain ⟨e, rfl⟩ := hr
@@ -337,7 +325,7 @@ open Classical in
 /-- Verification with a key pair's public key: `ed25519Verifies`, rind's
 cofactorless check with the challenge reduced mod L, with its seed's public
 key, whose point is the base point times its secret scalar. -/
-theorem ed25519_key_pair_verify (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (kp : high.signature.ed25519.KeyPair)
+theorem ed25519_key_pair_verify (h : Runs) (hs : RunsSha512) (kp : high.signature.ed25519.KeyPair)
     (seed : List U8) (hkp : KeyPairOf kp seed) (msg sig : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
     (do
       let pk ← high.signature.ed25519.KeyPair.public_key kp
@@ -349,7 +337,7 @@ theorem ed25519_key_pair_verify (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512
   simp only [bind_ok]
   have hb : (mid.ed25519.VerifyingKey.bytes kp.«public»).val = ed25519PublicKey seed := by rw [hpub]; exact hkb
   rw [← hb]
-  exact high_verify_spec h hmsm hs kp.«public» _ (edOnCurve_pow edOnCurve_B _) (by rw [hpub]; exact hkpt) sig msg hm
+  exact high_verify_spec h hs kp.«public» _ (edOnCurve_pow edOnCurve_B _) (by rw [hpub]; exact hkpt) sig msg hm
 
 open Classical in
 /-- An Ed25519 public key parsed from its encoding: refused unless it is 32
@@ -357,7 +345,7 @@ bytes, refused if its y-coordinate is one of libsodium's small-order list,
 refused unless it encodes a point of the group, and otherwise its
 verification is `ed25519Verifies`, rind's cofactorless check with the
 challenge reduced mod L, with that point, for messages under 2⁶⁴ - 64 bytes. -/
-theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (key : Slice U8) :
+theorem ed25519_public_key_new (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (ha : NoAvxIfma) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       if key.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat key.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
@@ -377,7 +365,7 @@ theorem ed25519_public_key_new (h : Runs) (hmsm : Msm.MsmRuns) (hs : RunsSha512)
       high.signature.ed25519.PublicKey.constructor, bind_ok, WP.spec_ok]
     refine ⟨_, rfl, fun msg sig hm => ?_⟩
     simp only [high.signature.ed25519.PublicKey.verify]
-    have := high_verify_spec h hmsm hs vk _ (edDecode_spec _ hv).1 hvp sig msg hm
+    have := high_verify_spec h hs vk _ (edDecode_spec _ hv).1 hvp sig msg hm
     rwa [hvb] at this
   · subst hr; simp [core.result.Result.map]
 
