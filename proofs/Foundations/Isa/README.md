@@ -37,6 +37,13 @@ VMOVDQA64 register copies and unmasked VMOVDQU64 loads and stores on
 stores, [Evex](../../Rind/X86_64/Kraken/Evex.lean) joins VG's four lanes
 in register order, with lane 0 in the low bits.
 
+For unmasked EVEX.512 VINSERTI64X4, `quad_insert` proves that immediate
+bit 0 selects the two 128-bit lanes replaced by the YMM source or the
+32-byte memory read. The other half comes from the first ZMM source.
+Both proofs cover all 32 registers, including aliased operands. The
+observer records only the read address for the memory form and nothing
+for the register form.
+
 [Moves](../../Rind/X86_64/Kraken/Moves.lean) covers aligned legacy MOVDQA
 and VEX.128/VEX.256 VMOVDQA loads and stores. Both legacy load constructors
 (`.movdqaLoad` and `.xload .movdqa`) preserve the upper lanes. VEX loads clear
@@ -49,13 +56,15 @@ of the instruction plus the sign-extended disp32 reaches the symbol plus
 its addend. The encoder test uses the zero placeholder before relocation.
 Table offsets determine absolute addresses only for a shared public base.
 
-The corpus covers 798,543 of 969,440 instructions through 18,156 distinct
-encodings, leaving 170,897 unproved. The covered count includes 165
+The corpus covers 798,782 of 969,440 instructions through 18,197 distinct
+encodings, leaving 170,658 unproved. The covered count includes 165
 loads conditional on the linked displacement. Including the operand matrix
-and RIP-relative forms, objdump and Kraken's AT&T parser check 80,887 rows.
+and RIP-relative forms, objdump and Kraken's AT&T parser check 81,456 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
 moves and VMOVDQU64 at both widths, plus all 16 destinations for each of
-the three RIP-relative symbol loads.
+the three RIP-relative symbol loads. For VINSERTI64X4 it checks all 256
+immediates, each destination aliasing either source, and base, displacement
+and indexed memory operands.
 
 [Static](../../Rind/X86_64/Kraken/Static.lean) refines RindIsa's RIP-relative
 `vmovdqa64` of a `ymm` from a static, for all 32 registers, to Kraken's

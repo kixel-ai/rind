@@ -72,6 +72,7 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
   | .vg (.vop (.vpternlogd l d a b n)) => some ⟨_, (vpternlogd l d a b n).lift⟩
   | .vg (.vop (.vmovq d r)) => some ⟨_, (vmovq d r).lift⟩
   | .vg (.eop (.vmovdqa64 d r)) => some ⟨_, (vmovdqa64 d r).lift⟩
+  | .vg (.e5op (.vinserti64x4 d a b n)) => some ⟨_, (vinserti64x4 d a b n).lift⟩
   | .vg (.zop (.zbin .vpaddd d a b)) => some ⟨_, (zpaddd d a b).lift⟩
   | .vg (.zop (.zbin .vpshufb d a b)) => some ⟨_, (zpshufb d a b).lift⟩
   | .vg (.zop (.vpternlogd d a b n)) => some ⟨_, (zpternlogd d a b n).lift⟩
@@ -142,6 +143,7 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.evStore m r) => memory m fun _ => ⟨_, .evMove (.store r)⟩
     | .vg (.e5Load d m) => memory m fun _ => ⟨_, .evMove (.loadZ d)⟩
     | .vg (.e5Store m r) => memory m fun _ => ⟨_, .evMove (.storeZ r)⟩
+    | .vg (.e5InsertLoad d r m n) => memory m fun _ => ⟨_, .evMove (.insert d r n)⟩
     | .movdqaLoad d m => extension m fun _ => ⟨_, .load d⟩
     | .xload .movdqa d (.op m) => extension m fun _ => ⟨_, .xload d⟩
     | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩

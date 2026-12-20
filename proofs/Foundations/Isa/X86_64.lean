@@ -28,7 +28,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
     for disp in [0, 127, 128, 512, 576, 2147483647, -128, -129, -2147483648] do
       let m : MemOp := { base, disp }
       is := is ++ #[.lea .rax m, .prefetcht0 m, .vg (.vmovdqu32Load .xmm3 m),
-        .vg (.vmovdqu32Store m .xmm12)]
+        .vg (.vmovdqu32Store m .xmm12), .vg (.e5InsertLoad (.hi .xmm31) (.lo .xmm9) m 0)]
       is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
@@ -37,6 +37,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
       is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
+        .vg (.e5InsertLoad (.lo .xmm1) (.hi .xmm16) m 0xff),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
         .vg (.vmovdqu32Load .xmm15 m), .vg (.vmovdqu32Store m .xmm8),
         .movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
@@ -94,7 +95,11 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
+  for n in [0:256] do
+    is := is.push (.vg (.e5op (.vinserti64x4 (.hi .xmm17) (.lo .xmm9) (.hi .xmm31) (.ofNat 8 n))))
   for d in vregs do
+    is := is ++ #[.vg (.e5op (.vinserti64x4 d d (.lo .xmm0) 0)),
+      .vg (.e5op (.vinserti64x4 d (.hi .xmm30) d 1))]
     for r in vregs do
       is := is.push (.vg (.eop (.vmovdqa64 d r)))
   return is
@@ -125,7 +130,9 @@ example (h d a b) : translate (.vg (.eop (.vpmadd52 h d a b))) = none := by rfl
 example (d a b n) : translate (.vg (.eop (.vpternlogq d a b n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vprorq d r n))) = none := by rfl
 example (d r n) : translate (.vg (.eop (.vpsraq d r n))) = none := by rfl
-example (op : VG.X86_64.E5Op) : translate (.vg (.e5op op)) = none := by rfl
+example (op : VG.X86_64.E5Op) : (translate (.vg (.e5op op))).isSome =
+    (match op with | .vinserti64x4 .. => true | _ => false) := by cases op <;> rfl
+example (m r n) : translate (.vg (.e5ExtractStore m r n)) = none := by rfl
 example (d k r) : translate (.vg (.vpcompressw d k r)) = none := by rfl
 example (d k m) : translate (.vmovdqu8LoadZ d k m) = none := by rfl
 example (k r) : translate (.kmovq k r) = none := by rfl

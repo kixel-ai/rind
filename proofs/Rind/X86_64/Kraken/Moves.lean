@@ -108,6 +108,9 @@ inductive EvMove (m : MemOp) (a : AddrExpr) : VG.X86_64.Instr → _root_.Instr �
       (.avx .W64 .W512 (.vmovdqu (.avx (.zmm (vreg d))) (.mem a)))
   | storeZ (r : VReg) : EvMove m a (.e5Store m r)
       (.avx .W64 .W512 (.vmovdqu (.mem a) (.avx (.zmm (vreg r)))))
+  | insert (d r : VReg) (n : BitVec 8) : EvMove m a (.e5InsertLoad d r m n)
+      (.avx .W64 .W512 (.vinserti64x4 (.avx (.zmm (vreg d))) (.avx (.zmm (vreg r)))
+        (.mem a) (imm8 n)))
 
 private theorem Matches.setVy {s : Cpu} {k : MachineData} (h : Matches s k)
     (r : VReg) (v : BitVec 256) :
@@ -138,7 +141,7 @@ theorem EvMove.access {m : MemOp} {w : Width} {i j}
       MachineData.loadAvx, MachineData.storeAvx, MachineData.setAvx,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p,
       AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b, readBits,
-      h.readVy, h.readVz, quad_append]
+      h.readVy, h.readVz, imm8_bits, ← quad_append]
     first
     | apply transfer (.inr rfl) b.bound
       refine ⟨rfl, rfl, Extends.store _ _ _ _, { h.toRelated with }, ?_,
@@ -149,6 +152,9 @@ theorem EvMove.access {m : MemOp} {w : Width} {i j}
       refine ⟨rfl, rfl, fun _ => id, ?_⟩
   case load => exact h.setVy r _
   case loadZ => exact h.setVzWhole r _
+  case insert d src =>
+    rw [quad_insert (s.vz src)]
+    cases d <;> exact ⟨h.toRelated.setVz _ _ _ _ _, h.bytes, h.regions⟩
 
 /-! Aligned moves keep the alignment check explicit. VG returns no state for an
 unaligned address, while Kraken reports the corresponding alignment fault. -/
