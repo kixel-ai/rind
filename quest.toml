@@ -4,8 +4,9 @@
 # adds the nightly tasks it names, and check.yml's nightly run takes every task
 # with --all and cached passes. Paths and inputs list everything a task reads, as
 # Quest keys a pass on them; a task that reads more than its paths say, or
-# reads the Git base, the network, or a dev shell other than the default, sets
-# cache = false. `just check` keeps sh/dispatch.sh's own narrower map.
+# reads the Git base or the network sets cache = false. Tasks using a
+# non-default shell may cache when they list the shell's inputs below.
+# `just check` keeps sh/dispatch.sh's own narrower map.
 
 [repo]
 task_cache = "public"
@@ -369,7 +370,8 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
+paths = ["rind/src/", "rind/README.md", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+cache = true
 run = "sh/dispatch.sh task cross"
 
 # Kani's bounded panic-freedom harnesses over the hostile-input parsers.
@@ -396,6 +398,8 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
+inputs = ["rind/src/", "rind/README.md", "rind-aws-lc-rs/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+cache = true
 run = "sh/dispatch.sh task wasm"
 
 # The adapters that build without `std`, on a target with none.
@@ -412,13 +416,16 @@ paths = [
   "flake.nix",
   "flake.lock",
 ]
+inputs = ["rind/src/", "rind/README.md", "rind-aws-lc-rs/README.md", "rind/build.rs", "thirdparty/", "clippy.toml"]
+cache = true
 run = "sh/dispatch.sh task nostd"
 
 # Dependents may build with the workspace's declared rust-version, or an
 # adapter's own where its upstream needs a newer Rust.
 [tests.msrv]
 tier = "nightly"
-paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/**/Cargo.toml", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
+paths = ["rind*/**/src/", "rind*/**/build.rs", "rind*/Cargo.toml", "rind*/**/Cargo.toml", "rind/README.md", "rind-aws-lc-rs/README.md", "admin/spec-fuzz/", "admin/spec-tests/", "admin/wasm-fixture/", "fuzz/", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "thirdparty/", "clippy.toml", "sh/subshell.sh"]
+cache = true
 run = "sh/dispatch.sh task msrv"
 
 # Variable-time instructions in rind's release builds.
@@ -426,6 +433,7 @@ run = "sh/dispatch.sh task msrv"
 tier = "nightly"
 paths = [
   "rind/src/",
+  "rind/README.md",
   "rind/Cargo.toml",
   "rind/build.rs",
   "Cargo.toml",
@@ -436,15 +444,20 @@ paths = [
   "admin/ct-vartime-test",
   "admin/ct-vartime.toml",
   "admin/esp32s3-poly1305",
+  "thirdparty/",
+  "clippy.toml",
+  "sh/subshell.sh",
 ]
+cache = true
 run = "sh/dispatch.sh task vartime"
 
 # The ESP32-S3's 26-bit Poly1305 for variable-time instructions, routines, and
 # branches on secrets, on both of its targets (`vartime` runs only the scan's
 # self-test, as the esp toolchain is no part of its dev shell). It builds rind
 # with the esp toolchain flake.nix pins, in `nix develop .#esp32s3`. The pass
-# is not kept because this shell is separate from the default. The shell is
-# x86_64 Linux only. The dispatcher reports other hosts' skips. The paths cover
+# is not kept because the weekly workflow already scans main and the nightly
+# run skips it. The shell is x86_64 Linux only. The dispatcher reports other
+# hosts' skips. The paths cover
 # what Xtensa compiles into the scanned functions (Poly1305 and its inlined
 # helpers), the planted fixtures, the target cfg, and the scan. Changes to
 # those inputs trigger the scan in the x86_64 merge-queue Build job. The weekly
@@ -478,7 +491,8 @@ run = "sh/dispatch.sh task patch"
 # rind's low, mid, and high layers reference only the layers below them.
 [tests.structure]
 tier = "nightly"
-paths = ["rind/src/", "rind/Cargo.toml", "admin/structure"]
+paths = ["rind/src/", "rind/README.md", "rind/build.rs", "rind/Cargo.toml", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "admin/structure"]
+cache = true
 run = "sh/dispatch.sh task structure"
 
 # admin/build-cost builds these against rind's public API, so a rename there
@@ -504,11 +518,14 @@ run = "sh/dispatch.sh task fixtures"
 tier = "nightly"
 paths = [
   "rind/src/",
+  "rind/build.rs",
   "rind/Cargo.toml",
   "rind-*/src/",
   "rind-*/Cargo.toml",
   "rind-*/README.md",
   "Cargo.lock",
+  "Cargo.toml",
+  "thirdparty/",
   "flake.nix",
   "flake.lock",
   "admin/adapter-api",
