@@ -94,9 +94,9 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|Sha256Hw|Sha256Scalar)|X86_64/Generated/(CompareBytes|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
+        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|Sha256Hw|Sha256Scalar|Sha256x4)|X86_64/Generated/(CompareBytes|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
         "unaudited",
-        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, both SHA-256 routines, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256",
+        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA",
     ),
 ]

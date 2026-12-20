@@ -252,8 +252,7 @@ theorem rsaSign (hc : SignatureChecks) (hi : IfmaCheckReturns) :
   obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hp, hq, m, hm, _⟩ := sign2048 hc hi
   obtain ⟨_, h16⟩ := rsa2048_widths N P Q hk.2.2.2.2.2.2.2.2.2.2.1.1 hn hp hq
   exact ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, rsa2048_mont_products _ ht rfl N hn,
-    fun _ => ⟨karatsuba_products _ ht rfl (Or.inl h16), Or.inl h16,
-      Or.inl ⟨by omega, by omega, hi⟩⟩, m, hm, trivial⟩
+    fun _ => ⟨by rw [h16]; exact karatsuba_products _ ht rfl (Or.inl rfl), Or.inl h16⟩, m, hm, trivial⟩
 
 theorem oaepEncrypt (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% rsa_oaep_encrypt_spec := by

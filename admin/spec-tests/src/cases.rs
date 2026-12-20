@@ -1641,15 +1641,10 @@ fn point_count(words: usize) -> usize {
 }
 
 fn table_rows(run: &mut Run) {
-    for words in [8, 12, 18] {
+    for words in [12, 18] {
         let rows = point_count(words);
         for index in [0, 1, rows, rows + 1, 255] {
             point_row(run, Vector, words, index);
-        }
-    }
-    for words in [4, 8, 12, 16, 20, 24, 28, 32] {
-        for index in [0, 31] {
-            rsa_row(run, Vector, words, index);
         }
     }
     for _ in 0..run.random {
@@ -1658,12 +1653,9 @@ fn table_rows(run: &mut Run) {
 }
 
 fn table_rows_random(run: &mut Run) {
-    let width = [8, 12, 18][run.rng.below(3)];
+    let width = [12, 18][run.rng.below(2)];
     let point = run.rng.below(point_count(width) + 2);
     point_row(run, Rind, width, point);
-    let width = 4 * (1 + run.rng.below(16));
-    let index = run.rng.below(32);
-    rsa_row(run, Rind, width, index);
 }
 
 fn point_row(run: &mut Run, from: crate::From, words: usize, index: usize) {
@@ -1685,18 +1677,7 @@ fn point_row(run: &mut Run, from: crate::From, words: usize, index: usize) {
             &index.to_string(),
             &hex(&table),
         ],
-        &vec![want; if words == 8 { 2 } else { 3 }].join(" "),
-    );
-}
-
-fn rsa_row(run: &mut Run, from: crate::From, words: usize, index: usize) {
-    let size = 8 * words;
-    let table = run.rng.bytes(32 * size);
-    run.check(
-        from,
-        "rsa-row",
-        &["rsa-row", &index.to_string(), &hex(&table)],
-        &hex(&table[index * size..(index + 1) * size]),
+        &want,
     );
 }
 
@@ -4260,14 +4241,12 @@ fn sha256_parallel_case(run: &mut Run, from: crate::From, states: [u8; 256], blo
         sha2::block_api::compress256(&mut words, std::slice::from_ref(block));
         out.extend(words.map(u32::to_le_bytes).as_flattened());
     }
-    for (op, n) in [("sha256x4", 128), ("sha256x8", 256)] {
-        run.check(
-            from,
-            "sha256-parallel",
-            &[op, &hex(&states[..n]), &hex(&blocks[..2 * n])],
-            &hex(&out[..n]),
-        );
-    }
+    run.check(
+        from,
+        "sha256-parallel",
+        &["sha256x8", &hex(&states), &hex(&blocks)],
+        &hex(&out),
+    );
 }
 
 fn layout(run: &mut Run) {

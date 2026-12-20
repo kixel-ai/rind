@@ -16,6 +16,7 @@ public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.AArch64.Sha256x4
 public import RindIsa.AArch64.Sha256Scalar
 public import RindIsa.AArch64.Vpaes
 public import RindIsa.AArch64.Zero
@@ -26,6 +27,7 @@ public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.Compare
+public import RindIsa.X86_64.CopyRow
 public import RindIsa.X86_64.P521Rewrites
 public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
@@ -44,7 +46,6 @@ public import RindIsa.X86_64.Sqr8x
 public import RindIsa.X86_64.Sqr8xMont
 public import RindIsa.X86_64.S2nKeccak
 public import RindIsa.X86_64.S2nKeccak4
-public import RindIsa.X86_64.RsazGatherX2
 public import RindIsa.X86_64.S2nMlKem
 public import RindIsa.X86_64.Zero
 @[expose] public section
@@ -79,6 +80,8 @@ def proven : List Proven :=
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Scalar.table)] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Hw.table)] },
+   { path := "rind::low::aarch64::sha256x8::sha256_compress_x4", prog := Sha256x4.prog,
+     statics := [(Sha256x4.kName, "rind::low::aarch64::sha256::K256", Sha256x4.table)] },
    { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key", prog := Vpaes.setKey false,
      statics := [] },
    { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key", prog := Vpaes.setKey true,
@@ -177,6 +180,8 @@ def vpaesStatics : List (String × String × List (BitVec 64)) :=
 
 def proven : List Proven :=
   [{ path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::bignum_copy_row_from_table_avx2::copy_row_avx2",
+     prog := CopyRow.prog, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::cpu::zero_bytes_sse2", prog := Zero.prog false, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
      prog := Affine.prog false, ret := repRet, locals := Affine.locals,
@@ -270,12 +275,6 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] },
-   { path := "rind::low::x86_64::rsaz_avx512::extract_multiplier_2x30_win5", prog := RsazGatherX2.x30,
-     ret := repRet,
-     statics := [(RsazGatherX2.onesName, "rind::low::x86_64::rsaz_avx512::ONES", RsazGatherX2.ones)] },
-   { path := "rind::low::x86_64::rsaz_avx512::extract_multiplier_2x40_win5", prog := RsazGatherX2.x40,
-     ret := repRet,
-     statics := [(RsazGatherX2.onesName, "rind::low::x86_64::rsaz_avx512::ONES", RsazGatherX2.ones)] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
      ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
    { path := "rind::low::x86_64::sha256::sha256_block_data_order_ssse3", prog := Sha2.prog .ssse3,

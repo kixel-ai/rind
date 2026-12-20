@@ -49,7 +49,7 @@ mod ed448_keygen {
     fn openssl_keygen() -> ossl_evp::Keygen {
         let mut keygen = ossl_evp::Keygen::new(c"ED448");
         let key = keygen.generate();
-        let pkcs8 = key.private_key_to_pkcs8().unwrap();
+        let pkcs8 = ossl_evp::pkcs8::<73>(&key);
         let rind_key = rind::ed448::KeyPair::from_pkcs8(&pkcs8).unwrap();
         assert_eq!(
             ossl_evp::raw_public_key::<57, _>(&key),
@@ -62,7 +62,7 @@ mod ed448_keygen {
     #[bench(setup = openssl_keygen)]
     fn openssl(keygen: &mut ossl_evp::Keygen) {
         let key = keygen.generate();
-        black_box(key.private_key_to_pkcs8().unwrap());
+        black_box(ossl_evp::pkcs8::<73>(&key));
     }
 }
 

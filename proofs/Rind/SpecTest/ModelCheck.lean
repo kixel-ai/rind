@@ -8,13 +8,11 @@ public import Rind.Argon2Avx512.DriverModel
 public import Rind.Argon2Ssse3.DriverModel
 public import Rind.Argon2Neon.DriverModel
 public import Rind.X86_64.Aes.Funs
-public import Rind.X86_64.GatherModel
 public import Rind.Aarch64.PointSelectModel
 public import Rind.X86_64.Simd
 public import Rind.X86_64.Sha256x8Model
 public import Rind.Aarch64.Neon
 public import Rind.Aarch64.ChaCha20NeonModel
-public import Rind.Aarch64.Sha256x4Model
 public import Rind.GcmStreamModel
 @[expose] public section
 
@@ -89,16 +87,11 @@ def argonInput (arg : Arg) : Except String rind.argon2.low.generic.argon2.Argon2
   if h : words.val.length = 128 then return Std.Array.from words.val h
   else throw "invalid Argon2 block"
 
-open rind.x86_64.low.x86_64.bignum_point_select in
-/-- Compare each selector independently with Rust's one-based row lookup. -/
+/-- Check the live AArch64 row-select model while its assembly slice remains. -/
 def pointRow (n : Usize) (table : Slice U64) (i : U8) : Std.Result String := do
   let z := Std.Array.repeat n 0#u64
-  let s ← select_sse2 n (n.val / 2) z table i
-  let a ← select_avx2Body n (n.val / 4) z table i
-  let x := tableHex s.val ++ " " ++ tableHex a.val
-  if n.val = 8 then Std.Result.ok x else do
-    let v ← rind.aarch64.low.aarch64.bignum_point_select.select n (n.val / 2) z table i
-    Std.Result.ok (x ++ " " ++ tableHex v.val)
+  let v ← rind.aarch64.low.aarch64.bignum_point_select.select n (n.val / 2) z table i
+  Std.Result.ok (tableHex v.val)
 
 open rind.x86_64.aes.low.x86_64.aes_nohw in
 /-- Run both SSE2 chaining loops independently on whole blocks supplied by Rust. -/
@@ -130,16 +123,6 @@ def chachaLayout (dst : Slice U8) (mask : List Byte) : Std.Result String := do
   let rotated ← core.core_arch.aarch64.neon.generated.vqtbl1q_u8 key idx
   let out ← core_x4.xor key dst
   Std.Result.ok (hex rotated.toLEBytes ++ " " ++ hex (ofU8 out.val))
-
-/-- Each lane holds a separate chaining value and one unpadded message block. -/
-def sha256x4 (states blocks : List Byte) : Std.Result String := do
-  let regs := fun (offset : Nat) => Std.Array.from (n := 4#usize) (List.ofFn fun j : Fin 4 =>
-    (BitVec.fromLEBytes ((states.drop (32*j.val + offset)).take 16)).setWidth 128) (by simp)
-  let data := List.ofFn fun j : Fin 4 =>
-    (coreModel.array 64#usize (toU8 ((blocks.drop (64*j.val)).take 64))).to_slice
-  let (lo, hi) ← rind.aarch64.low.aarch64.sha256x8.block (regs 0) (regs 16)
-    (Std.Array.from data (by simp [data]))
-  Std.Result.ok (hex ((lo.val.zip hi.val).flatMap fun (a,b) => a.toLEBytes ++ b.toLEBytes))
 
 /-- Run the AVX2 transpose, compression and inverse transpose on distinct lanes. -/
 def sha256x8 (states blocks : List Byte) : Std.Result String := do
@@ -199,8 +182,6 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   match args with
   | [.text "sha256x8", states, blocks] =>
     modelOutput id (sha256x8 (← bytesN 256 states) (← bytesN 512 blocks))
-  | [.text "sha256x4", states, blocks] =>
-    modelOutput id (sha256x4 (← bytesN 128 states) (← bytesN 256 blocks))
   | [.text "chacha-layout", block, mask] =>
     modelOutput id (chachaLayout (← coreModel.asSlice (toU8 (← bytesN 16 block))) (← bytesN 16 mask))
   | [.text "iram", data] =>
@@ -213,15 +194,8 @@ def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   | [.text "point-row", width, index, data] =>
     let n ← nat width
     let i ← nat index
-    unless [8, 12, 18].contains n && i < 256 do throw "invalid point row"
+    unless [12, 18].contains n && i < 256 do throw "invalid point row"
     modelOutput id (pointRow ⟨BitVec.ofNat _ n⟩ (← tableWords data) ⟨BitVec.ofNat 8 i⟩)
-  | [.text "rsa-row", index, data] =>
-    let i ← nat index
-    let powers ← tableWords data
-    if i ≥ 32 ∨ powers.val.length % 128 ≠ 0 then throw "invalid RSA row"
-    let z ← coreModel.asSlice (List.replicate (powers.val.length / 32) 0#u64)
-    modelOutput (fun r => tableHex r.val)
-      (rind.x86_64.low.x86_64.mont_exp.gather_avx2Body z powers ⟨BitVec.ofNat 64 i⟩)
   | [.text "nohw-cbc", key, iv, m, c] =>
     modelOutput id (nohwCbc (← coreModel.asSlice (toU8 (← bytes key)))
       (coreModel.array 16#usize (toU8 (← bytesN 16 iv))) (← cbcBlocks m) (← cbcBlocks c))
