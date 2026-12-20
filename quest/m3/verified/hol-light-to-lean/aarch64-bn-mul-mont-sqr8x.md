@@ -21,8 +21,10 @@ square exits. `mul_row` proves the products of one eight-word block with
 all later blocks, starting with the high seven words of its internal
 triangle. `tail_row` joins cancellation to the product with the full modulus
 through entry to `sqrTailBreak`. `short_row` gives the eight-limb result
-including the carry flag at `sqrPost`. Each tracks scratch writes and the
-registers needed across rows.
+including the carry flag at `sqrPost`. `BnSqr8xMath.lean` now records the
+eight-word doubling identity, including its ninth carry, for the pending
+within-block triangle proof. Each tracks scratch writes and the registers
+needed across rows.
 
 Remains. Prove the within-block triangle in `sqrOuter`, the stores and reloads
 between rows, doubling and diagonal squares. Establish `RedInput` and carry the
