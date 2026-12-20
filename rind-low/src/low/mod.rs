@@ -619,7 +619,6 @@ cfg_if::cfg_if! {
         pub use x86_64::mont::{mont_mul, mont_sqr};
         pub use x86_64::mont_exp::mont_exp;
         pub use x86_64::rsaz::Rsaz;
-        pub use x86_64::rsaz_avx512::{Operands, RsazAvx512};
         pub use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
         pub use x86_64::mlkem_sample_poly_ntt_8x::mlkem_sample_poly_ntt_8x;
 

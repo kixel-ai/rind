@@ -2000,10 +2000,7 @@ setup `vpternlogd` and `vbroadcasti32x4` of a static, the EVEX forms
 registers, of a static, and from memory, `vmovdqu8` loads and the opmask
 registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
 `kmovq` writes, a masked access leaking its mask with its address,
-`bzhi`, and `vpxord` of `xmm` registers. For aws-lc's dual RSAZ gathers it
-adds `vpcmpq` with the equality predicate, which also writes an opmask
-register, `vpblendmq` under one, `vpbroadcastq` from a general register, and
-a RIP-relative `vmovdqa64` of a static. For mlkem-native it adds `vmovd`,
+`bzhi`, and `vpxord` of `xmm` registers. For mlkem-native it adds `vmovd`,
 `vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. For s2n-bignum's ML-KEM
 and Keccak it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`,
 `vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
@@ -2197,26 +2194,6 @@ none, do not.
   layout, which `Avx512Powers` states), and changes no other memory and no
   general register but `rax` and `r8`; its trace is a function of its two
   pointers.
-
-- `Rind/X86_64/RsazGatherX2.lean`: `extract_multiplier_2x30_win5_correct`
-  and `extract_multiplier_2x40_win5_correct`, that
-  `low::x86_64::rsaz_avx512::extract_multiplier_2x30_win5` and
-  `extract_multiplier_2x40_win5`, aws-lc's dual RSAZ window gathers, run
-  from a state their `Pre` holds of (indices below 32, the table's 32
-  entries readable, the output writable, the return address outside it, and
-  for the 4k gather the table apart from the output), copy the first value of
-  entry `i` and the second of entry `j` to the output, and change no other
-  memory and no general register but `rax`, `rsi` and `r10`; that their
-  traces are functions of their pointers, not the indices (`ConstantTime`);
-  and that some state meets `Pre`. They remain `?` until every EVEX form they
-  execute is grounded in Kraken. This includes their `vpcmpq` into an opmask,
-  `vpblendmq` under one and `vpbroadcastq` from a general register, as well as
-  the currently ungrounded EVEX `vpaddq`/`vpxorq` on `ymm21`/`ymm27`, and
-  `evLoad`/`evStore` (`vmovdqu64`) into `ymm20`/`ymm26`. Unmasked EVEX.256
-  register-to-register `vmovdqa64` across `ymm0`–`ymm31` has a Kraken witness,
-  but is not yet bound to these routines. Memory-source, masked and other EVEX
-  forms remain ungrounded. Their RIP-relative `vmovdqa64` has a Kraken
-  refinement (`Kraken/Static.lean`) not yet bound to these routines.
 
 - `Rind/X86_64/VaesKey.lean`: both assembly initializers produce the
   blocks of the Rust model in `VaesKeyModel.lean`. The constructor
@@ -5544,14 +5521,12 @@ the values `RsaPrivateKey::new` computes, on a CPU with BMI2 and ADX, given
 pyca/verified-garbage's AVX-512 IFMA CRT up, the CRT is VG's, through the
 theorem `ifma_crt_spec`, which `Rind/X86_64/VgRsa.lean` derives from that
 project's Lean proof; otherwise it is rind's, with primes of 16 or 32 words,
-where aws-lc's dual RSAZ does not run (`NoRsazPair`), given `MontProducts` at
+given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
-s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
-RSA-2048. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
+s2n-bignum's Karatsuba routines at 16 and 32 words. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
 with BMI2 and ADX. The fault check uses `mont_products` at 64 words.
 For 32-word primes and a 64-word modulus, the constructor proves that a
-key without VG precomputation has no IFMA token. This rules out the dual
-RSAZ path for those keys. `Rind/X86_64/RsaExp.lean` proves
+key without VG precomputation has no IFMA token. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
@@ -5609,7 +5584,7 @@ length, and translated signing methods. For a pair meeting `RsaKeyPairOf`:
 - Both use RSASP1 by the CRT and return `Fault` if the result raised to
   the public exponent fails the check against the encoded representative.
   The `rsa2048_` and `rsa4096_` variants discharge the products and
-  `NoRsazPair` with half-width primes on BMI2 and ADX, with `LinuxBuild`
+  half-width primes on BMI2 and ADX, with `LinuxBuild`
   for RSA-4096. The general theorems take the same product and dispatch
   premises as `private_op_spec`.
 
@@ -5774,7 +5749,7 @@ The following proofs also cover the outer key encodings and dispatch.
   the label, the key and Montgomery product hypotheses and, for decryption,
   the CRT and CPU conditions of `RsaOaepApi.lean`. Decryption requires
   BMI2 and ADX. Without IFMA it also requires 16 or 32 words for the
-  larger prime and the `NoRsazPair` condition. The ciphertext is arbitrary.
+  larger prime. The ciphertext is arbitrary.
 - `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
   aarch64 and 64-bit portable.
   `EcdsaPublicKey.lean` and `EcdsaPanicFree.lean` cover ECDSA SPKI for

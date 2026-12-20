@@ -504,59 +504,14 @@ impl<const N: usize> PosInt<N> {
         r
     }
 
-    /// Computes `x` and `y`, as [`Self::mod_exp`] does: two at once by
-    /// aws-lc's dual RSAZ where it is the fastest, on x86_64 CPUs with
-    /// AVX-512 IFMA, for moduli of 24 or 32 words each, and exponents
-    /// no wider.
+    /// Computes `x` and `y`, as [`Self::mod_exp`] does, one after the other.
     // Two arguments and a tuple, not arrays mapped by closures, which Aeneas
     // cannot translate, so `proofs/` can prove RSA's private operation.
     pub fn mod_exp_pair(x: ModExp<'_, N>, y: ModExp<'_, N>) -> (Self, Self) {
-        #[cfg(rind_backend = "x86_64")]
-        if let Some(rsaz) = Self::rsaz_pair(&x, &y) {
-            return Self::mod_exp_pair_rsaz(rsaz, &x, &y);
-        }
-
         (
             x.base.mod_exp(x.e, x.n, x.n_montifier, x.n_0),
             y.base.mod_exp(y.e, y.n, y.n_montifier, y.n_0),
         )
-    }
-
-    /// aws-lc's dual RSAZ, where the CPU runs it for moduli as wide as `x`'s
-    /// and `y`'s are, both alike, and exponents no wider.
-    #[cfg(rind_backend = "x86_64")]
-    fn rsaz_pair(x: &ModExp<'_, N>, y: &ModExp<'_, N>) -> Option<low::RsazAvx512> {
-        let k = x.n.used;
-        if y.n.used != k || x.e.used > k || y.e.used > k {
-            return None;
-        }
-        low::RsazAvx512::check(k)
-    }
-
-    /// [`Self::mod_exp_pair`] by aws-lc's dual RSAZ, which takes every word
-    /// of `e` to `n`'s width, so the trace depends on none of the values.
-    #[cfg(rind_backend = "x86_64")]
-    fn mod_exp_pair_rsaz(
-        rsaz: low::RsazAvx512,
-        x: &ModExp<'_, N>,
-        y: &ModExp<'_, N>,
-    ) -> (Self, Self) {
-        let k = x.n.used;
-        // Each word above `used` is zero.
-        let (mut r0, mut r1) = (Self::zero(), Self::zero());
-        r0.used = k;
-        r1.used = k;
-        rsaz.mod_exp(
-            [&mut r0.words[..k], &mut r1.words[..k]],
-            [x, y].map(|x| low::Operands {
-                x: &x.base.words[..k],
-                e: &x.e.words[..k],
-                m: &x.n.words[..k],
-                rr: &x.n_montifier.words[..k],
-                n0: x.n_0,
-            }),
-        );
-        (r0, r1)
     }
 
     /// Computes `self` ^ `e` mod `n`.
@@ -1275,52 +1230,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// Dual RSAZ takes a pair of 16-word moduli wherever the CPU runs it, and
-    /// leaves moduli of different widths, or an exponent wider than them, to
-    /// the exponentiations one at a time.
-    #[cfg(rind_backend = "x86_64")]
-    #[test]
-    fn mod_exp_pair_rsaz_takes_what_fits() {
-        let mut state = 0x3c6e_f372_fe94_f82bu64;
-        let mut random = |k: usize| {
-            let mut x = PosInt::<32>::zero();
-            x.used = k;
-            for w in &mut x.words[..k] {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                *w = state;
-            }
-            x
-        };
-        let mut odd = |k: usize| {
-            let mut n = random(k);
-            n.words[0] |= 1;
-            n.words[k - 1] |= 1 << 63;
-            n
-        };
-        let moduli = [odd(24), odd(24), odd(23)];
-        let montifiers = moduli.each_ref().map(PosInt::montifier);
-        // Each below every modulus, as a 23-word value is.
-        let base = random(23);
-        // Exponents of 24 and 25 words.
-        let exponents = [random(24), random(25)];
-        let operands = |i: usize, e: usize| ModExp {
-            base: &base,
-            e: &exponents[e],
-            n: &moduli[i],
-            n_montifier: &montifiers[i],
-            n_0: moduli[i].mont_neg_inverse(),
-        };
-        let takes = |[i, j]: [usize; 2], [ei, ej]: [usize; 2]| {
-            PosInt::rsaz_pair(&operands(i, ei), &operands(j, ej)).is_some()
-        };
-
-        assert_eq!(takes([0, 1], [0, 0]), low::RsazAvx512::check(24).is_some());
-        assert!(!takes([0, 2], [0, 0]));
-        assert!(!takes([0, 1], [0, 1]));
     }
 
     /// A word of the kind a carry or a quotient estimate goes wrong on:

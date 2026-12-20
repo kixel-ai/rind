@@ -197,7 +197,6 @@ pub mod poly1305;
 pub mod rsa_ifma;
 pub mod rsa_vg;
 pub mod rsaz;
-pub mod rsaz_avx512;
 pub mod sha1;
 pub mod sha1_mux;
 pub mod sha256;

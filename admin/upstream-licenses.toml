@@ -485,14 +485,6 @@ files = ["rind-low/src/low/x86_64/rsaz.rs"]
 [[source]]
 license = "Apache-2.0"
 copyright = [
-  "Copyright (c) 2020-2021, Intel Corporation. All Rights Reserved.",
-  "Copyright 2020-2021 The OpenSSL Project Authors. All Rights Reserved.",
-]
-files = ["rind-low/src/low/x86_64/rsaz_avx512.rs"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
   "Copyright (c) 2017-2024 The OpenSSL Project Authors",
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
@@ -725,22 +717,6 @@ files = [
   "rind-low/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affine.*.s",
   "rind-low/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affinex.*.s",
   "rind-low/src/low/x86_64/aws_lc/p256-x86_64-asm.poly.rs",
-]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
-  "Copyright (c) 2020-2021, Intel Corporation. All Rights Reserved.",
-  "Copyright 2020-2021 The OpenSSL Project Authors. All Rights Reserved.",
-]
-files = [
-  "proofs/verified-garbage/RindIsa/X86_64/RsazGatherX2.lean",
-  "rind-low/src/low/x86_64/aws_lc/extract_multiplier_2x30_win5.*.s",
-  "rind-low/src/low/x86_64/aws_lc/extract_multiplier_2x40_win5.*.s",
-  "rind-low/src/low/x86_64/aws_lc/rsaz-3k-avx512.mask52x4.rs",
-  "rind-low/src/low/x86_64/aws_lc/rsaz-3k-avx512.ones.rs",
-  "rind-low/src/low/x86_64/aws_lc/rsaz_amm52x30_x2_ifma256.*.s",
-  "rind-low/src/low/x86_64/aws_lc/rsaz_amm52x40_x2_ifma256.*.s",
 ]
 
 [[source]]

@@ -241,9 +241,8 @@ restated as a work list:
 2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
    AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
    Lean covers their functional correctness on x86_64.
-3. Imported assembly that runs without a proof: RSAZ but its dual gathers
-   `extract_multiplier_2x30_win5` and `extract_multiplier_2x40_win5`, the
-   exponentiation's `bn_power5` and `bn_powerx5`, and all of
+3. Imported assembly that runs without a proof: RSAZ's 1024-bit AVX2
+   exponentiation, the exponentiation's `bn_power5` and `bn_powerx5`, and all of
    armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`,
    `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,

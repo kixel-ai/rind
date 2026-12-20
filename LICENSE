@@ -133,7 +133,7 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
   The Rust ports use the revisions named in their own headers:
   rind-low/src/low/arm/poly1305_arm.rs,
   rind-low/src/low/x86_64/ghash_ssse3_x86_64.rs,
-  rind-low/src/low/x86_64/rsaz.rs and rsaz_avx512.rs, rind-low/src/low/generic/aes_nohw.rs,
+  rind-low/src/low/x86_64/rsaz.rs, rind-low/src/low/generic/aes_nohw.rs,
   rind-low/src/low/generic/ghash_nohw.rs, rind-low/src/low/generic/sha256.rs, and
   rind-low/src/low/generic/sha512.rs:
 
