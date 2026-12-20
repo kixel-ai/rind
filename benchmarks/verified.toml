@@ -2976,9 +2976,9 @@ theorems = ["rind.aarch64.chacha20_poly1305_sealer"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "aarch64"
 since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
+status = "partial"
 note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted NEON Poly1305 kernel."
+proof = "The existing Lean proof covers the prior hand-modelled NEON Poly1305 path. AArch64 now calls VG's verified streaming init, blocks, and finalizer routines, and its standalone wrapper proof remains to be connected."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]

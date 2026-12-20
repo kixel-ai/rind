@@ -45,9 +45,14 @@ impl AssemblyState {
         // SAFETY: the slice length is an exact multiple of 16 and the
         // assembly only reads the stated number of blocks.
         unsafe {
-            asm_call!(unsafe extern "C" (crate::low::aarch64::vg::vg_poly1305_blocks::vg_poly1305_blocks)(
-                &mut self.words, blocks.as_ptr().cast(), blocks.len() / 16
-            ));
+            core::arch::asm!(
+                "bl {blocks_fn}",
+                blocks_fn = sym crate::low::aarch64::vg::vg_poly1305_blocks::vg_poly1305_blocks,
+                in("x0") self.words.as_mut_ptr(),
+                in("x1") blocks.as_ptr(),
+                in("x2") (blocks.len() / 16) as u64,
+                clobber_abi("C"),
+            );
         }
     }
 

@@ -184,6 +184,7 @@ mod generic {
     // `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
+        rind_backend = "aarch64",
         all(
             rind_backend = "portable",
             target_pointer_width = "64",
@@ -192,7 +193,7 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305;
-    #[cfg(rind_backend = "x86_64")]
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) mod poly1305_simd;
     // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
     // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
