@@ -43,6 +43,11 @@ elab "specialize_program% " eager:("whnf ")? t:term : term => do
     let env ← getEnv
     Meta.transform e (pre := fun x => do
       if !x.getUsedConstantsAsSet.toList.any bad.contains then return .done x
+      -- A generator can map a fixed optional curve to a call name. Reduce
+      -- the map before traversing its otherwise unused curve type argument.
+      if x.isAppOfArity ``Option.map 4 then
+        let y ← whnf x
+        if y != x then return .visit y
       if x.isLet || x.isProj || x.isHeadBetaTarget || x.getAppFn.constName?.any bad.contains then
         if eager.isNone && !x.isProj && !x.isLet then
           if let some y ← unfoldDefinition? x then return .visit y.headBeta

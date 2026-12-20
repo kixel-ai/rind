@@ -28,20 +28,23 @@ set_option exponentiation.threshold 1024
 
 open VG rind.leakage
 
+@[expose] noncomputable def p384CombConsts :=
+  specialize_program% whnf Impl.Ecdsa.X86_64.p384.combConsts
+
+@[expose] noncomputable def publicKeyP384Program :=
+  specialize_program% whnf Impl.EcKey.X86_64.Fn.publicKeyP384
+
 theorem vg_ec_p384_public_key_ct :
-    ConstantTime X86_64.isa (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pre
-      (Spec.EcKey.P384.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p384.combConsts) 16).pub
-      Impl.EcKey.X86_64.Fn.publicKeyP384 :=
+    ConstantTime X86_64.isa (ecPublicKeyInputs 48
+        (X86_64.abi.withConsts p384CombConsts) 16).pre
+      (ecPublicKeyInputs 48
+        (X86_64.abi.withConsts p384CombConsts) 16).pub
+      publicKeyP384Program :=
   rind.vg.x86_64.vg_ec_p384_public_key.ct
 
 theorem vg_ec_p384_public_key_ct.witness : hypotheses_of% vg_ec_p384_public_key_ct :=
   rind.vg.paired rind.vg.x86_64.vg_ec_p384_public_key.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
-
-@[expose] noncomputable def p384CombConsts :=
-  specialize_program% whnf Impl.Ecdsa.X86_64.p384.combConsts
 
 @[expose] noncomputable def p384vCombConsts :=
   specialize_program% whnf Impl.P384.X86_64.p384v.combConsts

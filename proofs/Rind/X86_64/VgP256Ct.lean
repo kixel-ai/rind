@@ -55,12 +55,18 @@ theorem vg_ecdh_p256_adx_ct.witness : hypotheses_of% vg_ecdh_p256_adx_ct :=
   rind.vg.paired rind.vg.x86_64.vg_ecdh_p256_adx.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
+@[expose] noncomputable def p256CombConsts :=
+  specialize_program% whnf Impl.Ecdsa.X86_64.p256.combConsts
+
+@[expose] noncomputable def publicKeyP256AdxProgram :=
+  specialize_program% whnf Impl.EcKey.X86_64.Fn.publicKeyP256Adx
+
 theorem vg_ec_p256_public_key_adx_ct :
-    ConstantTime X86_64.isa (Spec.EcKey.P256.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 16).pre
-      (Spec.EcKey.P256.inst.publicKeyContract
-        (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 16).pub
-      Impl.EcKey.X86_64.Fn.publicKeyP256Adx :=
+    ConstantTime X86_64.isa (ecPublicKeyInputs 32
+        (X86_64.abi.withConsts p256CombConsts) 16).pre
+      (ecPublicKeyInputs 32
+        (X86_64.abi.withConsts p256CombConsts) 16).pub
+      publicKeyP256AdxProgram :=
   rind.vg.x86_64.vg_ec_p256_public_key_adx.ct
 
 theorem vg_ec_p256_public_key_adx_ct.witness : hypotheses_of% vg_ec_p256_public_key_adx_ct :=
