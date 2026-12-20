@@ -1,5 +1,6 @@
 module
 public import Rind.Armv7.KeccakRound
+meta import Armv7KeccakSource
 @[expose] public section
 
 /-!
@@ -64,9 +65,8 @@ def iotas : List Pair :=
 -- Drift check on the source directives. The release-object anchor belongs
 -- to the assembly proof.
 #guard
-  let source := include_str "../../../rind/src/low/arm/openssl/keccak1600-armv4.s"
   let lines := iotas.map fun (a, b) => s!".long\t0x{a.toHex.toLower}, 0x{b.toHex.toLower}\n"
-  source.contains (".Lkeccak_iotas32:\n" ++ String.join lines ++ ".size\t.Lkeccak_iotas32,")
+  Armv7KeccakSource.assembly.contains (".Lkeccak_iotas32:\n" ++ String.join lines ++ ".size\t.Lkeccak_iotas32,")
 
 /-- The literal table is FIPS 202's round constants in interleaved form. -/
 theorem iotas_spec : iotas = keccakRoundConstants.map splitLane := by decide +kernel

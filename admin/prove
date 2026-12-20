@@ -6883,16 +6883,11 @@ fi
 
 rind_isa
 
-# Every input the Lean proofs take from rind's source is now in `proofs/`, as
-# a translation or a quote the checks above found unchanged, or in
-# `SimdVectors.lean`, `rind_isa`'s listing, and `assembly-axioms`'s emitted
-# register bindings, but curve25519-dalek's, whose
-# release and checksum Cargo.lock pins, with the features rind's manifest
-# asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
-# and those features, `dalek`'s scripts, the Lean driver, whose top-level
-# code runs the check, its vector programs, the replay and axiom audit,
-# with the prove shell's Lean toolchain installer and Aeneas. `proofs/`
-# pins the toolchain and Mathlib.
+# Armv7KeccakSource reads two files directly. Hash them alongside the
+# translations, checked quotes, vectors and assembly bindings so a summary
+# refresh without a Lake build also sees changes to them. For curve25519-dalek,
+# include the release and checksum from Cargo.lock and the enabled features.
+# `proofs/` pins the toolchain and Mathlib.
 {
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
     grep '^curve25519-dalek = ' rind/Cargo.toml
@@ -6904,6 +6899,7 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_hash "$out/lean-normalized" lean admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
+        rind/src/low/arm/{openssl/keccak1600-armv4.s,keccak1600_armv4.rs} \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
