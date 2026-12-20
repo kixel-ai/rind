@@ -4,6 +4,8 @@ public import RindIsa.Proven
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.Sha256ScalarAsm
 public import Rind.Aarch64.VpaesSail
+public import Rind.Aarch64.VpaesModes
+public import Rind.Aarch64.VpaesSetKey
 import all ArmPilot.Scope
 
 /-!
@@ -15,7 +17,10 @@ refined against Sail. A placement certificate (`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
-`sha256Scalar` and `mlDsaPointwise` show the composition.
+`sha256Scalar` and `mlDsaPointwise` show the composition. Checked model
+x30-preservation is now available for key setup, the shared CTR/CBC mode
+callers, and the zero-count CTR/CBC path, while their linked Sail lifts still
+need layout and per-stream runs.
 
 Still open: the VPAES functions that call helpers need per-stream runs.
 -/
@@ -97,9 +102,56 @@ theorem vpaesBlockPreservesX30 (dec : Bool) (alg : rind.vale.Algorithm)
       (fun s => rind.aarch64.vpaes.BlockPre dec alg ks s) :=
   rind.aarch64.vpaes.block_preserves_x30 dec alg ks
 
+/-! The key setup and multi-block callers have checked model runs whose ABI
+preservation supplies the link-register premise for their later Sail lifts. -/
+theorem vpaesSetKeyPreservesX30 (dec : Bool) (alg : rind.vale.Algorithm)
+    (kw : rind.aarch64.vpaes.Words) :
+    PreservesX30 (Rind.AArch64.Vpaes.setKey dec)
+      (fun s => rind.aarch64.vpaes.KeyPre alg kw s) := by
+  intro s t b pre run
+  obtain ⟨t', v, canonical, post⟩ := rind.aarch64.vpaes.setKey_run dec pre
+  have same : t' = t := (run.det canonical).1.symm
+  rw [same] at canonical
+  obtain ⟨_, rfl⟩ := Exec.det canonical run
+  exact post.abi.1 .x30 (by decide)
+
+theorem vpaesEmptyPreservesX30 (m : rind.aarch64.vpaes.Mode) :
+    PreservesX30 (rind.aarch64.vpaes.modeCode m)
+      (rind.aarch64.vpaes.EmptyPre m) := by
+  intro s t b pre run
+  obtain ⟨u, canonical, abi, _, _⟩ := rind.aarch64.vpaes.empty_run m pre
+  have same : rind.aarch64.vpaes.emptyTrace m s.vg.sp = t := (run.det canonical).1.symm
+  rw [same] at canonical
+  obtain ⟨_, rfl⟩ := Exec.det canonical run
+  exact abi.1 .x30 (by decide)
+
+theorem vpaesModePreservesX30 (m : rind.aarch64.vpaes.Mode) :
+    PreservesX30 (rind.aarch64.vpaes.modeCode m)
+      (fun s => ∃ j, j.start = s ∧ j.mode = m ∧ rind.aarch64.vpaes.ModePre j) := by
+  intro s t b pre run
+  obtain ⟨j, rfl, mode, pre⟩ := pre
+  subst m
+  obtain ⟨v, canonical, post⟩ := pre.run
+  have same : j.trace = t := (run.det canonical).1.symm
+  rw [same] at canonical
+  obtain ⟨_, rfl⟩ := Exec.det canonical run
+  exact post.abi.1 .x30 (by decide)
+
 end ArmPilot.Routine
 
 /-! Keep the axiom boundary explicit for the VPAES block lift. -/
 /-- info: 'ArmPilot.Routine.vpaesBlockPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesBlockPreservesX30
+
+/-- info: 'ArmPilot.Routine.vpaesSetKeyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesSetKeyPreservesX30
+
+/-- info: 'ArmPilot.Routine.vpaesEmptyPreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesEmptyPreservesX30
+
+/-- info: 'ArmPilot.Routine.vpaesModePreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesModePreservesX30

@@ -50,7 +50,16 @@ def sha_call(arch, bits, suffix, parameters):
 
 
 def sha():
-    return [sha_call("aarch64", 256, suffix, token + "state:&mut[u32;8],blocks:&[u8]")
+    module = rust.parse((ROOT / "rind/src/low/aarch64/sha256x8.rs").read_text(), "aarch64")
+    args = ",".join(f"b{i}:&[u8]" for i in range(4))
+    calls = wrapper(module, "compress_x4", "_:HaveCryptoExt,states:&mut[[u32;8];4]," + args,
+                    ["unsafe{asm_call!(0)}"], unsafe=True)
+    symbol = "sha256_compress_x4"
+    pointers = tuple(f"b{i}.as_ptr()" for i in range(4))
+    expect(symbol, calls, [("C", symbol, ("states", *pointers, "b0.len()/64"))])
+    check_callee(module, symbol, "C", "states:*mut[[u32;8];4]," +
+                 ",".join(f"block{i}:*const u8" for i in range(4)) + ",count:usize")
+    return calls + [sha_call("aarch64", 256, suffix, token + "state:&mut[u32;8],blocks:&[u8]")
             for suffix, token in [("hw", "_:HaveCryptoExt,"), ("nohw", "")]]
 
 
@@ -453,6 +462,17 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
     imports, drivers = [], []
     for _, symbol, args in sha_calls:
         origins = dict(zip(args, AAPCS64))
+        if symbol == "sha256_compress_x4":
+            module = "Rind.Aarch64.Sha256x4Binding"
+            imports.append(f"import {module}")
+            roles = " ".join("." + origins[arg] for arg in args)
+            drivers.append(declaration(
+                folder, "Aarch64", "Sha256x4", module, f"rind.aarch64.{symbol}_spec_generated",
+                f"rind::low::aarch64::sha256x8::{symbol}", f"rind.aarch64.sha256x4.{symbol}_correct",
+                "rind.aarch64.sha256x4.wrapperCall", "states",
+                f"rind.aarch64.sha256x4.binding {roles} {int(args[-1].split('/')[1])}",
+            ))
+            continue
         block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
         state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
         block_bytes = int(block_count.split("/")[1])

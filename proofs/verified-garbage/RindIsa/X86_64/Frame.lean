@@ -474,6 +474,21 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
   case pop => exact pop h hl _
   case aluRsp => exact alu h hl _ _
   case notMem => exact complement h _
+  case storeImm => exact liftVG h (store (w := 64) h.clear _ _)
+  case orMem m r =>
+    simp only [exec, view]
+    by_cases ha : InRegions s.vg.wr (s.vg.ea m) 8
+    · have e := h.clear.wr.read s.vg.mem (s.vg.ea m) 64 ha
+      change (put p s.vg).mem.readW ((put p s.vg).ea m) 64 = _ at e
+      rw [e]
+      intro t ht
+      obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp ht
+      obtain ⟨hr, hy⟩ := store (w := 64) h.clear (s.vg.ea m)
+        (s.vg.mem.readW (s.vg.ea m) 64 ||| s.vg.gpr r) hg
+      exact ⟨still h rfl hr, by rw [show (put p s.vg).store64 ((put p s.vg).ea m)
+        (s.vg.mem.readW (s.vg.ea m) 64 ||| (put p s.vg).gpr r) = some (put p g) from hy]; rfl⟩
+    · intro t ht
+      simp [VG.X86_64.State.store64, ha] at ht
   case vg | ps | vpxordX | vpxordY | vshufi64x2 | vmovdqu8Store | movPad | mulxD32 =>
     simp only [exec, view]
     exact liftVG h (vgStep h.clear _)

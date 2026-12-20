@@ -12,9 +12,10 @@ exponentiations modulo the primes, by `PosInt::mod_exp_pair`, recombined by
 Garner's formula, then checked by the public operation. This proves it for a
 key meeting `PrivKeyInv`, on a CPU with BMI2 and ADX, on both of the CRT's
 paths: pyca/verified-garbage's AVX-512 IFMA CRT, where the key set it up,
-through the axiom `ifma_crt_spec`; and otherwise rind's, with primes of 16 or
-32 words, where `mont_exp` runs rind's Montgomery products and aws-lc's dual
-RSAZ does not run. `RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
+through the axiom `ifma_crt_spec`; and otherwise rind's proven fallback,
+with 16- or 32-word primes, where `mont_exp` runs rind's Montgomery products
+and aws-lc's dual RSAZ does not run. The 24-word `bn_power5`/`bn_powerx5`
+fallback is outside this theorem. `RsaPrivKey.lean`'s `rsa_private_key_new_spec` proves that
 `RsaPrivateKey::new` establishes `PrivKeyInv`.
 -/
 
@@ -149,33 +150,6 @@ theorem mod_exp_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = 
   step with from_montgomery_spec pe n hP hk2 (by omega) hN hodd hM1 _ _ hpe as ⟨r, hru, hr⟩
   exact ⟨hru, hr⟩
 
-/-- aws-lc's dual RSAZ, which no proof covers, does not run at `k` words: it
-takes only 24 and 32, and the CPU check for it returns, or the CPU lacks it. -/
-def NoRsazPair (k : Nat) : Prop :=
-  (k ≠ 24 ∧ k ≠ 32 ∧ IfmaCheckReturns) ∨ low.x86_64.cpu.HaveAvx512ForRsa.check = ok none
-
-theorem rsaz_pair_none_spec {N : Usize} (x y : low.posint.ModExp N) (h : NoRsazPair x.n.used.val) :
-    low.posint.PosInt.rsaz_pair x y ⦃ r => r = none ⦄ := by
-  unfold low.posint.PosInt.rsaz_pair
-  split
-  · simp
-  split
-  · simp
-  split
-  · simp
-  unfold low.x86_64.rsaz_avx512.RsazAvx512.check
-  rcases h with ⟨h24, h32, o, ho⟩ | h
-  · rw [ho]
-    cases o with
-    | none =>
-      simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
-    | some tok =>
-      simp only [bind_ok, core.option.Option.Insts.CoreOpsTry_traitTry.branch]
-      simp [core.bool.Bool.then_some]
-  · simp [h, core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
-
 /-- What `mod_exp` takes, as `x` holds it: a modulus of 16 or 32 words, odd and
 above one, whose Montgomery products return their results, its montifier,
 `R² mod n`, and `n0`, `-n⁻¹ mod 2^64`, an exponent no wider than `N`, and a
@@ -194,17 +168,13 @@ def ModExpResult {N : Usize} (x : low.posint.ModExp N) (r : low.posint.PosInt N)
   r.used = x.n.used ∧ wordsNat (lowWords r x.n.used) =
     wordsNat (lowWords x.base x.n.used) ^ wordsNat (lowWords x.e x.e.used) % wordsNat (lowWords x.n x.n.used)
 
-/-- `mod_exp_pair` at 16 and 32 words with BMI2 and ADX, where the dual RSAZ
-does not run: each base to its exponent, modulo its modulus. -/
+/-- `mod_exp_pair` at 16 and 32 words with BMI2 and ADX: each base to its
+exponent, modulo its modulus. -/
 theorem mod_exp_pair_spec {N : Usize} (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
-    (x y : low.posint.ModExp N) (hx : ModExpArgs x) (hy : ModExpArgs y)
-    (hpair : NoRsazPair x.n.used.val) :
+    (x y : low.posint.ModExp N) (hx : ModExpArgs x) (hy : ModExpArgs y) :
     low.posint.PosInt.mod_exp_pair x y ⦃ r => ModExpResult x r.1 ∧ ModExpResult y r.2 ⦄ := by
   unfold low.posint.PosInt.mod_exp_pair
-  step with rsaz_pair_none_spec x y hpair as ⟨o, ho⟩
-  subst ho
-  simp only
   obtain ⟨hP, hk, hN, he, hel, hodd, hM1, hn0, hmont, hb⟩ := hx
   step with mod_exp_spec havx t hadx x.base x.e x.n x.n_montifier x.n_0 hP hk hN he hel hodd hM1 hn0
     hmont hb as ⟨r1, h1u, h1v⟩
@@ -450,12 +420,12 @@ def keyRsasp1 (key : mid.rsa_priv.RsaPrivateKey) (c : Nat) : Nat :=
     (wordsNat (lowWords key.iqmp key.p.used)) c
 
 /-- The CRT, by rind's exponentiations at 16 and 32 words with BMI2 and ADX,
-where the dual RSAZ does not run: RSASP1 of `c`, below `n`, at `n`'s width,
-zero above. -/
+where the CRT exponentiations use the proven Montgomery path: RSASP1 of `c`,
+below `n`, at `n`'s width, zero above. -/
 theorem crt_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key) (hP : MontProducts key.p.used.val)
-    (hk : key.p.used.val = 16 ∨ key.p.used.val = 32) (hpair : NoRsazPair key.p.used.val)
+    (hk : key.p.used.val = 16 ∨ key.p.used.val = 32)
     (c : RsaInt) (hcu : c.used.val ≤ 128)
     (hc : wordsNat (lowWords c c.used) < wordsNat (lowWords key.public.nInt key.public.nInt.used)) :
     mid.rsa_priv.RsaPrivateKey.crt key c ⦃ m => m.used = key.public.nInt.used ∧
@@ -502,7 +472,7 @@ theorem crt_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
   have hya : ModExpArgs (low.posint.ModExp.mk cmq key.dq key.q key.q_montifier key.q0) :=
     ⟨hPq, hkq, by rw [hqk']; exact hk64', hdq, hdq', hqo, hq1, hq0, hqm, by
       show wordsNat (lowWords cmq key.q.used) < _; rw [hcmq]; exact Nat.mod_lt _ hQ0⟩
-  step with mod_exp_pair_spec havx t hadx _ _ hxa hya hpair as ⟨m_1, m_2, hm1, hm2⟩
+  step with mod_exp_pair_spec havx t hadx _ _ hxa hya as ⟨m_1, m_2, hm1, hm2⟩
   obtain ⟨hm1u, hm1⟩ := hm1
   obtain ⟨hm2u, hm2⟩ := hm2
   simp only at hm1u hm1 hm2u hm2
@@ -869,7 +839,7 @@ theorem fault_check_spec (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv k
 
 /-- RSASP1 by the CRT, checked, on x86_64: by pyca/verified-garbage's IFMA
 CRT where `IfmaCrt::new` set it up, and otherwise, `hcrt`, by rind's for
-primes of 16 and 32 words with BMI2 and ADX where the dual RSAZ does not run.
+primes of 16 and 32 words with BMI2 and ADX.
 `private_op` refuses with `WrongLength` a `c` not below `n`, and otherwise
 returns RSASP1 of `c`, `s` with `s^e mod n = c`, or refuses with `Fault` where
 `s^e mod n ≠ c`. A valid key rules that out and a fault does not: two primes,
@@ -881,7 +851,7 @@ theorem private_op_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
-      (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
+      (key.p.used.val = 16 ∨ key.p.used.val = 32))
     (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
     mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ := by
   obtain ⟨hnk2, hnk, -⟩ := hinv.1
@@ -905,8 +875,8 @@ theorem private_op_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     unfold low.x86_64.rsa_ifma.IfmaCrt.runs
     by_cases hw : key.ifma.w = 0#usize
     · simp only [hw, bne_self_eq_false, bind_ok, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨hP, hk, hpair⟩ := hcrt hw
-      step with crt_spec havx t hadx key hinv hP hk hpair c hcu hlt as ⟨m, hmu, hmv, _, hmz⟩
+      obtain ⟨hP, hk⟩ := hcrt hw
+      step with crt_spec havx t hadx key hinv hP hk c hcu hlt as ⟨m, hmu, hmv, _, hmz⟩
       exact fault_check_spec key hinv hPn hifma c hcu hlt m hmu hmv hmz
     · simp only [bind_ok]
       rw [ite_eq_left (by simpa [bne_iff_ne] using hw)]
@@ -937,8 +907,7 @@ theorem private_op_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
       exact fault_check_spec key hinv hPn hifma c hcu hlt m hmu (hml.trans hmv) hmz
 
 /-- `private_op_spec` for RSA-2048, primes of 16 words and a modulus of 32,
-with BMI2 and ADX, by either CRT: the Montgomery products at both widths are
-s2n-bignum's, and the dual RSAZ never takes 16 words. -/
+with BMI2 and ADX, by the proven Montgomery CRT. -/
 theorem private_op_rsa2048_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
@@ -946,22 +915,10 @@ theorem private_op_rsa2048_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = o
     (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
     mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
   private_op_spec havx t hadx hifma key hinv (karatsuba_products (some t) hadx rfl (Or.inr hn))
-    (fun _ => ⟨karatsuba_products (some t) hadx rfl (Or.inl hk), Or.inl hk,
-      Or.inl ⟨by omega, by omega, hifma⟩⟩) c hcu hcz
-
-/-- At full RSA-4096 width an IFMA CPU always selected VG in the constructor.
-Only CPUs without IFMA can reach the dual RSAZ check, where it fails. -/
-theorem rsa4096_crt (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
-    (hk : key.p.used.val = 32) (hn : key.public.nInt.used.val = 64) (hw : key.ifma.w = 0#usize) :
-    NoRsazPair key.p.used.val := by
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hi⟩ := hinv
-  rcases hi with ⟨-, h⟩ | ⟨hw', -⟩
-  · exact Or.inr (h hk hn)
-  · rw [← hw', hw] at hk
-    contradiction
+    (fun _ => ⟨karatsuba_products (some t) hadx rfl (Or.inl hk), Or.inl hk⟩) c hcu hcz
 
 /-- RSA-4096 with 32-word primes on BMI2 and ADX. The 64-word fault check
-uses the Linux Montgomery proofs. Either CRT avoids the dual RSAZ. -/
+uses the Linux Montgomery proofs. -/
 theorem private_op_rsa4096_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hlinux : LinuxBuild) (hifma : IfmaCheckReturns) (key : mid.rsa_priv.RsaPrivateKey) (hinv : PrivKeyInv key)
@@ -969,7 +926,6 @@ theorem private_op_rsa4096_spec (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = o
     (c : RsaInt) (hcu : c.used.val ≤ 128) (hcz : wordsNat (c.words.val.drop c.used.val) = 0) :
     mid.rsa_priv.RsaPrivateKey.private_op key c ⦃ r => PrivateOpResult key c r ⦄ :=
   private_op_spec havx t hadx hifma key hinv (mont_products (some t) hadx (fun _ => hlinux))
-    (fun hw => ⟨karatsuba_products (some t) hadx rfl (Or.inr hk), Or.inr hk,
-      rsa4096_crt key hinv hk hn hw⟩) c hcu hcz
+    (fun _ => ⟨karatsuba_products (some t) hadx rfl (Or.inr hk), Or.inr hk⟩) c hcu hcz
 
 end rind.x86_64

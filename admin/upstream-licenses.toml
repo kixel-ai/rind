@@ -219,7 +219,9 @@ copyright = ["Copyright (c) Individual contributors."]
 files = [
   "proofs/Rind/MlDsaSpec.lean",
   "proofs/verified-garbage/RindIsa/X86_64/AesCbcVaes.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/Sha256x4.lean",
   "rind/src/low/x86_64/aes_cbc_vaes.s",
+  "rind/src/low/aarch64/sha256x4.s",
 ]
 
 [[source]]
@@ -439,14 +441,6 @@ files = [
 ]
 
 [[source]]
-license = "BSD-3-Clause"
-copyright = [
-  "Copyright (c) 2016-2019 Henry de Valence",
-  "Copyright (c) 2016-2021 isis lovecruft",
-]
-files = ["rind/src/low/x86_64/edwards25519_msm_avx2.rs"]
-
-[[source]]
 license = "Apache-2.0"
 copyright = ["Copyright (c) 2008 The OpenSSL Project.  All rights reserved."]
 files = ["rind/src/low/x86_64/ghash_ssse3_x86_64.rs"]
@@ -491,14 +485,6 @@ files = ["rind/src/low/x86_64/rsaz.rs"]
 [[source]]
 license = "Apache-2.0"
 copyright = [
-  "Copyright (c) 2020-2021, Intel Corporation. All Rights Reserved.",
-  "Copyright 2020-2021 The OpenSSL Project Authors. All Rights Reserved.",
-]
-files = ["rind/src/low/x86_64/rsaz_avx512.rs"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
   "Copyright (c) 2017-2024 The OpenSSL Project Authors",
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
@@ -513,9 +499,11 @@ copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 files = [
   "rind/src/low/x86_64/sha3_keccak4_f1600_alt.rs",
   "proofs/verified-garbage/RindIsa/AArch64/BignumCmpLt.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumDemont.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumEq.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModAdd.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModSub.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumMontmul.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumMux.lean",
   "proofs/verified-garbage/RindIsa/AArch64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/S2nKeccak4.lean",
@@ -729,22 +717,6 @@ files = [
   "rind/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affine.*.s",
   "rind/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affinex.*.s",
   "rind/src/low/x86_64/aws_lc/p256-x86_64-asm.poly.rs",
-]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
-  "Copyright (c) 2020-2021, Intel Corporation. All Rights Reserved.",
-  "Copyright 2020-2021 The OpenSSL Project Authors. All Rights Reserved.",
-]
-files = [
-  "proofs/verified-garbage/RindIsa/X86_64/RsazGatherX2.lean",
-  "rind/src/low/x86_64/aws_lc/extract_multiplier_2x30_win5.*.s",
-  "rind/src/low/x86_64/aws_lc/extract_multiplier_2x40_win5.*.s",
-  "rind/src/low/x86_64/aws_lc/rsaz-3k-avx512.mask52x4.rs",
-  "rind/src/low/x86_64/aws_lc/rsaz-3k-avx512.ones.rs",
-  "rind/src/low/x86_64/aws_lc/rsaz_amm52x30_x2_ifma256.*.s",
-  "rind/src/low/x86_64/aws_lc/rsaz_amm52x40_x2_ifma256.*.s",
 ]
 
 [[source]]

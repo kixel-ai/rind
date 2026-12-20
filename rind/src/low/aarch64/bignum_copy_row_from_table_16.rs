@@ -171,6 +171,7 @@ macro_rules! vmask {
 /// `idx`-th row.
 pub(crate) fn bignum_copy_row_from_table_16(z: &mut [u64], table: &[u64], height: u64, index: u64) {
     assert!(z.len() == 16);
+    assert!(height > 0);
     assert!(height.checked_mul(16) == Some(table.len() as u64));
     // SAFETY: the arguments passed the assertions `bignum_copy_row_from_table_16_unchecked` needs.
     unsafe { bignum_copy_row_from_table_16_unchecked(z, table, height, index) }

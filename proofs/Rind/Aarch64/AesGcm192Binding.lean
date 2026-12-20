@@ -11,13 +11,13 @@ open low.aarch64.aes_gcm
 /-- The wrapper passes the same address for input and output. The other
 arguments are the original bytes and lanes of the supplied Rust objects. -/
 structure Arguments (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
-    (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize)
-    (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) (s : S) : Prop where
+    (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) (s : S) : Prop where
   input : ∀ i < blocks.length, block s.vg.mem (s.vg.gpr .x0) i = loadBytes blocks.val[i]!.val
   xi : s.vg.mem.read (s.vg.gpr .x3) 16 = loadBytes tag.val
   ctr : s.vg.mem.read (s.vg.gpr .x4) 16 = loadBytes ivec.val
-  keys : ∀ i < 13, block s.vg.mem (s.vg.gpr .x5) i = keys.val[i]!
-  table : ∀ i < 12, block s.vg.mem (s.vg.gpr .x6) i = htable.val[i]!
+  keys : ∀ i < 13, block s.vg.mem (s.vg.gpr .x5) i = loadBytes keys.val[i]!.val
+  table : ∀ i < 12, block s.vg.mem (s.vg.gpr .x6) i = low.aarch64.ghash.wordsToV htable.val[i]!
   bits : s.vg.gpr .x1 = BitVec.ofNat 64 (128 * blocks.length)
   fit : (s.vg.gpr .x0).toNat + 16 * blocks.length < 2 ^ 64
   inPlace : s.vg.gpr .x2 = s.vg.gpr .x0
@@ -30,8 +30,8 @@ structure Arguments (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Arr
 
 /-- Rust observes the blocks, tag and counter at their entry addresses. -/
 def invocation (enc : Bool) (blocks : Slice (Std.Array U8 16#usize)) (tag ivec : Std.Array U8 16#usize)
-    (keys : Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize)
-    (htable : Std.Array core.core_arch.arm_shared.neon.uint64x2_t 12#usize) : abi.Call I KernelOut where
+    (keys : Std.Array (Std.Array U8 16#usize) 13#usize)
+    (htable : Std.Array (Std.Array U64 2#usize) 12#usize) : abi.Call I KernelOut where
   rust := (if enc then aesv8_gcm_8x_enc_192 else aesv8_gcm_8x_dec_192) blocks tag ivec keys htable
   code := kernelProg enc
   entry := Arguments blocks tag ivec keys htable

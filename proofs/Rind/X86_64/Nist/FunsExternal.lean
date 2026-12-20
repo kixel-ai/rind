@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Funs
+public import Rind.X86_64.PointSelectModel
 public import Rind.X86_64.Nist.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result

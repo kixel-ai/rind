@@ -1,6 +1,12 @@
 #[cfg(unix)]
 use boring_sys as b;
 
+#[cfg(unix)]
+#[path = "support/secret.rs"]
+mod secret;
+#[cfg(unix)]
+use secret::Secret;
+
 fn main() {
     #[cfg(unix)]
     swole::main();
@@ -14,19 +20,19 @@ macro_rules! rows {
 
             use super::*;
             pub(super) const MSG: &[u8] = b"rind ML-DSA benchmark message";
-            pub(super) type Pair = ([u8; b::$pl as usize], b::$sk);
+            pub(super) type Pair = ([u8; b::$pl as usize], Secret<b::$sk>);
             pub(super) type Signature = [u8; b::$sl as usize];
             pub(super) fn generate() -> Pair {
                 let mut pk = [0; b::$pl as usize];
                 let mut sk = MaybeUninit::uninit();
-                let mut seed = [0; 32];
+                let mut seed = Secret([0; 32]);
                 // SAFETY: matching parameter-set sizes, successful generation initializes sk.
                 unsafe {
                     assert_eq!(
-                        b::$generate(pk.as_mut_ptr(), seed.as_mut_ptr(), sk.as_mut_ptr()),
+                        b::$generate(pk.as_mut_ptr(), seed.0.as_mut_ptr(), sk.as_mut_ptr()),
                         1
                     );
-                    (pk, sk.assume_init())
+                    (pk, Secret(sk.assume_init()))
                 }
             }
             pub(super) fn parse(bytes: &[u8]) -> b::$pk {
@@ -62,18 +68,18 @@ macro_rules! rows {
         mod $sign {
             use super::$keygen::*;
             use super::*;
-            fn setup() -> b::$sk {
+            fn setup() -> Secret<b::$sk> {
                 check().0.1
             }
             #[swole::bench(setup = setup)]
-            pub(super) fn boringssl(sk: &b::$sk) -> Signature {
+            pub(super) fn boringssl(sk: &Secret<b::$sk>) -> Signature {
                 let mut sig = [0; b::$sl as usize];
                 // SAFETY: sig matches the key's parameter set. No context.
                 unsafe {
                     assert_eq!(
                         b::$sign_fn(
                             sig.as_mut_ptr(),
-                            sk,
+                            &sk.0,
                             MSG.as_ptr(),
                             MSG.len(),
                             std::ptr::null(),
