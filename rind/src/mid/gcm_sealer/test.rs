@@ -59,8 +59,8 @@ fn refuses_past_limit() {
     let mut sealer = GcmSealer::new(&key, &[0; 12], &[]).unwrap();
     // As far as the message so far takes the counter: ceil(len / 16)
     // blocks from 2.
-    sealer.len = MAX_LEN - 17;
-    sealer.counter = u32::MAX;
+    sealer.state.len = MAX_LEN - 17;
+    sealer.state.counter = u32::MAX;
     let mut piece = [7u8; 18];
     assert_eq!(sealer.update(&mut piece), Err(Error::WrongLength));
     assert_eq!(piece, [7; 18]);

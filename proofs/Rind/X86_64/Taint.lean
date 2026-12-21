@@ -544,7 +544,8 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
   | .vbroadcasti128 _ m, a | .vbinLoad _ _ _ _ m, a | .vbroadcasti32x4 _ m, a
   | .vbroadcasti32x4H _ m, a => if memPub a m then some a else none
   | .eop _, a => some a
-  | .evLoad _ m, a | .evStore m _, a => if memPub a m then some a else none
+  | .evLoad _ m, a | .evStore m _, a | .vmovdqu32Load _ m, a | .vmovdqu32Store m _, a =>
+    if memPub a m then some a else none
   | _, _ => none
 
 /-- What an instruction leaves the runs agreeing on, from `a`; `none` if
@@ -995,6 +996,16 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
     simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [VG.X86_64.exec] at h₁ h₂
     exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm], hA.same (same_store256 h₁) (same_store256 h₂)⟩
+  case vmovdqu32Load d m =>
+    simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [VG.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨v₁, -, rfl⟩ := h₁; obtain ⟨v₂, -, rfl⟩ := h₂
+    exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm],
+      hA.same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  case vmovdqu32Store m r =>
+    simp only [vgStep] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [VG.X86_64.exec] at h₁ h₂
+    exact ⟨by simp only [VG.X86_64.addrs, hA.ea hm], hA.same (same_store512 h₁) (same_store512 h₂)⟩
   all_goals simp [vgStep] at h
 
 end

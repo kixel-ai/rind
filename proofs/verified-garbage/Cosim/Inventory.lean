@@ -97,12 +97,13 @@ private def importedForms (line : String) : Except String (List String) := do
   | "sym" =>
     -- The input gives one word per line, before linking. Check each
     -- relocation placeholder against the register in the printed text.
+    -- lld may relax the pair to NOP and ADR (`ArmPilot.AddressWords`).
     let [operands, sym] := text.splitOn "{" | throw s!"bad symbol: {line}"
     unless sym.endsWith "}" && sym.length > 1 && regs.any (fun d =>
         (operands == s!"adrp {d.name .x}, " && w == (0x90000000 ||| d.index)) ||
         (operands == s!"add {d.name .x}, {d.name .x}, " && w == (0x91000000 ||| d.index <<< 5 ||| d.index))) do
       throw s!"symbol encoder mismatch: {line}"
-    return ["layout.sym sail"]
+    return ["layout.sym sail", "layout.adr sail"]
   | _ => throw s!"unknown group: {line}"
 
 -- A covered form outside the theorem's domain must fail the inventory.
@@ -248,6 +249,7 @@ def printForms (path : System.FilePath) : IO Unit := do
       match rindForm i with
       | .error msg => throw (IO.userError s!"{name}: {msg}")
       | .ok form => rows := rows.insert s!"rind {form}"
+      if (Cosim.Rind.addressLoad i).isSome then rows := rows.insert "rind layout.adr sail"
     for c in cs do rows := rows.insert s!"rind {branchForm c}"
   for row in rows do IO.println row
 

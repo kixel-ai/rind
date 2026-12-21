@@ -7,6 +7,7 @@ public import Rind.Armv7.Poly1305Mac
 public import Rind.Armv7.ChaCha20Poly1305Api
 public import Rind.Slice
 @[expose] public section
+open rind.armv7.chacha20 rind.armv7.symmetric
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

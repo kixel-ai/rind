@@ -7,6 +7,7 @@ public import Rind.Armv7.GcmKey
 public import Rind.Armv7.ChaCha20Poly1305
 public import Rind.Armv7.XChaCha20Poly1305
 @[expose] public section
+open rind.armv7.aes rind.armv7.chacha20 rind.armv7.symmetric rind.armv7.curve25519 rind.armv7.curves
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!

@@ -5,6 +5,7 @@ public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.ChaCha20Poly1305Api
 public import Rind.Armv7.HaclPoly1305Buffer
 @[expose] public section
+open rind.armv7.symmetric rind.armv7.chacha20
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.armv7.witness

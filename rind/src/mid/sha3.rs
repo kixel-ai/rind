@@ -506,22 +506,110 @@ fn fits_batch<const P: usize>(input: &[&[u8]; P], part: usize, room: usize) -> b
     len < room && len % 8 == 0 && fits_batch(input, part + 1, room - len)
 }
 
+// Full batches of 32-byte outputs go straight to the caller's buffer to
+// avoid reading back vector stores in smaller pieces. For short batches,
+// repeat the last input, then copy only the active digests. Direct calls
+// keep both paths visible to Aeneas, which cannot translate a kernel pointer.
 #[cfg(feature = "slh-dsa")]
-#[inline(always)]
+#[inline]
+fn batch4_in_place<const P: usize, const OUT: usize>(
+    inputs: &[[&[u8]; P]],
+    outputs: &mut [[u8; OUT]],
+) -> Option<bool> {
+    if OUT == 32
+        && let Ok(full) = inputs.try_into()
+        && let Some(out) = outputs
+            .as_flattened_mut()
+            .as_chunks_mut::<32>()
+            .0
+            .first_chunk_mut::<4>()
+    {
+        Some(crate::low::sha3_keccak4x_shake256(full, &RC, out))
+    } else {
+        None
+    }
+}
+
+#[cfg(feature = "slh-dsa")]
+#[inline]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "shake256_xn checks lanes > 0, and each index is at most lanes - 1"
+)]
 fn batch4<const OUT: usize, const P: usize>(
     inputs: &[[&[u8]; P]],
     outputs: &mut [[u8; OUT]],
 ) -> bool {
-    batch(inputs, outputs, crate::low::sha3_keccak4x_shake256::<P>)
+    let lanes = inputs.len();
+    if let Some(done) = batch4_in_place(inputs, outputs) {
+        return done;
+    }
+    let full = [
+        inputs[Ord::min(0, lanes - 1)],
+        inputs[Ord::min(1, lanes - 1)],
+        inputs[Ord::min(2, lanes - 1)],
+        inputs[Ord::min(3, lanes - 1)],
+    ];
+    let mut digests = [[0u8; 32]; 4];
+    let done = crate::low::sha3_keccak4x_shake256(&full, &RC, &mut digests);
+    if done {
+        copy_batch(outputs, &digests, lanes);
+    }
+    done
 }
 
 #[cfg(feature = "slh-dsa")]
-#[inline(always)]
+#[inline]
+fn batch8_in_place<const P: usize, const OUT: usize>(
+    inputs: &[[&[u8]; P]],
+    outputs: &mut [[u8; OUT]],
+) -> Option<bool> {
+    if OUT == 32
+        && let Ok(full) = inputs.try_into()
+        && let Some(out) = outputs
+            .as_flattened_mut()
+            .as_chunks_mut::<32>()
+            .0
+            .first_chunk_mut::<8>()
+    {
+        Some(crate::low::sha3_keccak8x_shake256(full, &RC, out))
+    } else {
+        None
+    }
+}
+
+#[cfg(feature = "slh-dsa")]
+#[inline]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "shake256_xn checks lanes > 0, and each index is at most lanes - 1"
+)]
 fn batch8<const OUT: usize, const P: usize>(
     inputs: &[[&[u8]; P]],
     outputs: &mut [[u8; OUT]],
 ) -> bool {
-    batch(inputs, outputs, crate::low::sha3_keccak8x_shake256::<P>)
+    let lanes = inputs.len();
+    if let Some(done) = batch8_in_place(inputs, outputs) {
+        return done;
+    }
+    let full = [
+        inputs[Ord::min(0, lanes - 1)],
+        inputs[Ord::min(1, lanes - 1)],
+        inputs[Ord::min(2, lanes - 1)],
+        inputs[Ord::min(3, lanes - 1)],
+        inputs[Ord::min(4, lanes - 1)],
+        inputs[Ord::min(5, lanes - 1)],
+        inputs[Ord::min(6, lanes - 1)],
+        inputs[Ord::min(7, lanes - 1)],
+    ];
+    let mut digests = [[0u8; 32]; 8];
+    let done = crate::low::sha3_keccak8x_shake256(&full, &RC, &mut digests);
+    if done {
+        copy_batch(outputs, &digests, lanes);
+    }
+    done
 }
 
 #[cfg(feature = "slh-dsa")]
@@ -540,50 +628,21 @@ fn by_fours<const OUT: usize, const P: usize>(inputs: &[[&[u8]; P]], outputs: &m
     }
 }
 
-/// A SHAKE256 kernel of `L` lanes of `P` parts, as
-/// `low::sha3_keccak4x_shake256`, which returns whether the CPU has it.
+/// Copies the first `OUT` bytes of the kernel digests to the active outputs.
 #[cfg(feature = "slh-dsa")]
-type Kernel<const L: usize, const P: usize> =
-    fn(&[[&[u8]; P]; L], &[u64; 24], &mut [[u8; 32]; L]) -> bool;
-
-/// Runs `hash`, a kernel of `L` lanes, on `inputs`, writing the first `OUT`
-/// bytes of each digest to `outputs`, and whether the CPU has the kernel. A
-/// full batch of 32-byte outputs, which signing nearly always makes, is
-/// hashed in place; anything else through copies, a short batch repeating
-/// its last input. Reading digests a kernel just stored as vectors back in
-/// smaller pieces waits on those stores.
-#[cfg(feature = "slh-dsa")]
-#[inline(always)]
+#[inline]
 #[expect(
-    clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "shake256_xn passes 1 to L lanes, so lanes - 1 and digests[..lanes] are in range, and OUT <= 32"
+    reason = "the selected kernel covers all lanes, shake256_xn checks outputs.len(), and try_batch checks OUT <= 32"
 )]
-fn batch<const L: usize, const OUT: usize, const P: usize>(
-    inputs: &[[&[u8]; P]],
+fn copy_batch<const L: usize, const OUT: usize>(
     outputs: &mut [[u8; OUT]],
-    hash: Kernel<L, P>,
-) -> bool {
-    let lanes = inputs.len();
-    if OUT == 32
-        && let Ok(full) = inputs.try_into()
-        && let Some(out) = outputs
-            .as_flattened_mut()
-            .as_chunks_mut::<32>()
-            .0
-            .first_chunk_mut::<L>()
-    {
-        return hash(full, &RC, out);
+    digests: &[[u8; 32]; L],
+    lanes: usize,
+) {
+    for j in 0..lanes {
+        outputs[j].copy_from_slice(&digests[j][..OUT]);
     }
-    let full = core::array::from_fn(|j| inputs[Ord::min(j, lanes - 1)]);
-    let mut digests = [[0u8; 32]; L];
-    let done = hash(&full, &RC, &mut digests);
-    if done {
-        for (output, digest) in outputs.iter_mut().zip(&digests[..lanes]) {
-            output.copy_from_slice(&digest[..OUT]);
-        }
-    }
-    done
 }
 
 /// `shake256_xn` of one to four inputs, a state each.

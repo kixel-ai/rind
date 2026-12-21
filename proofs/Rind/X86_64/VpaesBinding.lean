@@ -2,7 +2,7 @@ module
 public import Rind.BytesLayout
 public import Rind.X86_64.VpaesLayout
 public import Rind.Abi
-public import Rind.X86_64.Aes.FunsExternal
+public import Rind.X86_64.VpaesModel
 @[expose] public section
 
 /-!

@@ -169,7 +169,8 @@ theorem Edge.observations [Kraken.Labels] {p base j s tr t pc k}
 The same symbol address and source trace suffice for every choice of flags. -/
 theorem TableRead.constantTime [Kraken.Labels] {i} (read : TableRead i) (p : Std.Rco Int64)
     {s u t v : State} {k l : MachineData} (h : Matches s.vg k) (g : Matches u.vg l)
-    (x : exec i s = some t) (y : exec i u = some v) (a : tableImage s.vg i) (b : tableImage u.vg i)
+    (x : exec i s = some t) (y : exec i u = some v)
+    (a : TableAt s.vg read.name read.words) (b : TableAt u.vg read.name read.words)
     (base : s.vg.syms read.name = u.vg.syms read.name) (off : addrs i s = addrs i u) :
     ∃ trace, observe read.ast k p (fun tr out => tr = trace ∧ Result k t p.upper out) ∧
       observe read.ast l p (fun tr out => tr = trace ∧ Result l v p.upper out) := by

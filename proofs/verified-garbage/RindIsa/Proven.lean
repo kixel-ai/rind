@@ -18,6 +18,7 @@ public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
+public import RindIsa.AArch64.PointSelect
 public import RindIsa.AArch64.Sha256Hw
 public import RindIsa.AArch64.Sha256x4
 public import RindIsa.AArch64.Sha256Scalar
@@ -27,6 +28,7 @@ public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
+public import RindIsa.X86_64.Argon2Avx512
 public import RindIsa.X86_64.Argon2Ssse3
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
@@ -40,6 +42,7 @@ public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.GhashSsse3
+public import RindIsa.X86_64.KeccakPermute
 public import RindIsa.X86_64.KeccakTranspose
 public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
@@ -84,6 +87,9 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::aes::aes128_invert_asm", prog := AesBlock.invert 10, statics := [] },
    { path := "rind::low::aarch64::aes::aes192_invert_asm", prog := AesBlock.invert 12, statics := [] },
    { path := "rind::low::aarch64::aes::aes256_invert_asm", prog := AesBlock.invert 14, statics := [] },
+   { path := "rind::low::aarch64::aes_ctr::aes128_ctr8_asm", prog := AesBlock.ctr8 10, statics := [] },
+   { path := "rind::low::aarch64::aes_ctr::aes192_ctr8_asm", prog := AesBlock.ctr8 12, statics := [] },
+   { path := "rind::low::aarch64::aes_ctr::aes256_ctr8_asm", prog := AesBlock.ctr8 14, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d4_aarch64_asm",
      prog := MlKemCompress.d4, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d5_aarch64_asm",
@@ -92,6 +98,8 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d11_aarch64_asm",
      prog := MlKemCompress.d11, statics := [] },
+   { path := "rind::low::aarch64::bignum_point_select::bignum_aff_point_select_p521_neon",
+     prog := PointSelect.prog, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_init_neon", prog := GhashNeon.init, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
      statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
@@ -202,6 +210,8 @@ def proven : List Proven :=
   [{ path := "rind::low::x86_64::argon2::compress_avx2_asm", prog := Argon2Avx2.prog,
      ret := plainRet, statics := [(Argon2Avx2.rot24Name, "rind::low::x86_64::argon2::ROT24", Argon2Avx2.rot24),
        (Argon2Avx2.rot16Name, "rind::low::x86_64::argon2::ROT16", Argon2Avx2.rot16)] },
+   { path := "rind::low::x86_64::argon2_avx512::compress_avx512_asm", prog := Argon2Avx512.prog,
+     ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::argon2_ssse3::compress_ssse3_asm", prog := Argon2Ssse3.prog,
      ret := plainRet, statics := [(Argon2Avx2.rot24Name, "rind::low::x86_64::argon2::ROT24", Argon2Avx2.rot24),
        (Argon2Avx2.rot16Name, "rind::low::x86_64::argon2::ROT16", Argon2Avx2.rot16)] },
@@ -360,6 +370,7 @@ def inlineStatics : List InlineStatic :=
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
    ("rind::low::x86_64::sha3_keccak4x_avx2::transpose", KeccakTranspose.prog),
    ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
