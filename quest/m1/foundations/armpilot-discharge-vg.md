@@ -99,10 +99,23 @@ single-block core, and the wrapper RET. `VpaesSail` composes those layouts
 with the existing per-stream and constant-time lifts. This slice leaves
 veneer PCs silent and keeps the current matching-execution contract.
 
+- Advisor: Require checked direct BL targets and word-by-word Sail execution
+  for foundation discharge and future arbitrary-run claims. Reject veneers
+  there until their instructions, PCs and data accesses are proven. Existing
+  VPAES and VG results that resolve calls through silent veneers remain
+  conditional matching-execution witnesses. This avoids trusting silent
+  linker steps or proving every veneer template up front.
+
+Slice 15 proves placement of the scalar SHA-256 function. `LoadedCode`
+requires only plain words and static addresses. `sha256ScalarLayout` checks
+the K256 relocations, both loop back edges and the final RET.
+`sha256ScalarSail` links the digest, frame and ABI postconditions to matching
+Sail executions with equal fetch and data traces for public-equivalent calls.
+
 **Remains**
 
-- Settle the veneer policy before generalizing from matching executions to arbitrary linked runs. The current witnesses assume target resolution and omit veneer PCs from the trace.
-- Prove placement for the remaining emitted layouts beyond the VPAES wrappers, including the call-free routines and VG registrations that still take `Layout` or `Placed` as hypotheses.
+- For arbitrary linked runs, prove word-only execution and check direct BL resolution in the linked binary. Require the encoded target to equal the symbol address and exclude veneers from this claim.
+- Prove placement for the remaining emitted layouts beyond the VPAES wrappers, including the other call-free routines and VG registrations that still take `Layout` or `Placed` as hypotheses.
 - Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
 - Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
 

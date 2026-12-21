@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.RindSail
 public import RindIsa.Proven
 public import Rind.Aarch64.MlDsaCt
-public import Rind.Aarch64.Sha256ScalarAsm
+public import Rind.Aarch64.Sha256ScalarSail
 public import Rind.Aarch64.VpaesSail
 public import Rind.Aarch64.VpaesPlacement
 public import Rind.Aarch64.VpaesModes
@@ -19,7 +19,7 @@ UMULL and UMLAL, the other six AESD or AESIMC. A placement certificate (`Layout`
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
-`sha256Scalar` and `mlDsaPointwise` show the composition. VPAES key setup, the schedule core
+`sha256ScalarSail` derives placement from the loaded function. VPAES key setup, the schedule core
 and both modes have fixed-trace runs for every input stream. Their emitted
 functions lift through RET under linker assumptions, including empty calls.
 One-block wrappers lift through RET under the same assumptions.
@@ -84,21 +84,6 @@ theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)
     (layout : Layout im x.2 p r) : Lifted im x.2 p r :=
   layout.lifted (List.all_eq_true.mp provenBlocks_supported x hx)
     (List.all_eq_true.mp provenBlocks_callFree x hx)
-
-private theorem sha256Scalar_preservesX30 :
-    PreservesX30 Sha256Scalar.prog rind.aarch64.sha256Scalar.Pre := by
-    intro s t u pre run
-    obtain ⟨v, correct, post⟩ := rind.aarch64.sha256Scalar.correct s pre
-    rw [(run.det correct).2]
-    exact post.abi.1 .x30 (by decide)
-
-theorem sha256Scalar_returned (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
-    Returned im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre :=
-  (layout.lifted (by decide +kernel) (by decide +kernel)).returned sha256Scalar_preservesX30 ret
-
-theorem sha256Scalar (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
-    ReturnedConstant im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre rind.aarch64.sha256hw.Pub :=
-  (sha256Scalar_returned layout ret).constant rind.aarch64.sha256Scalar.constant_time
 
 theorem mlDsaPointwise (n : Nat) (h : n = 4 ∨ n = 5 ∨ n = 7) (layout : Layout im (MlDsa.pointwiseAcc n) p r) :
     LiftedConstant im (MlDsa.pointwiseAcc n) p r (fun _ => True) rind.aarch64.MlDsaCt.PointwisePublic := by

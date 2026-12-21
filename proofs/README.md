@@ -1830,14 +1830,20 @@ A call-free program reads no environment inputs, so
 [RindSail.lean](Rind/Aarch64/RindSail.lean) lifts each of its model runs,
 and any model constant-time theorem, to Sail through an optional final RET,
 with the x30-preservation precondition carried through the boundary.
-[RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) applies this to every
-registered block and every call-free registered function except the three
-single-block AES decryptors and three inverse schedules. The decryptors
-need AESD and AESIMC refinements. The schedules need AESIMC.
-It takes a checked model x30-preservation theorem under the routine's precondition. Its SHA-256 scalar
-instance derives that theorem from `Post.abi` and execution determinism, and
-also instantiates the preconditioned `Returned` lift. It checks the exact lists of unsupported call-free
-functions and VPAES callers.
+[RindRoutines.lean](Rind/Aarch64/RindRoutines.lean) checks instruction support
+for registered blocks and call-free functions. Its registry guards pin
+the unsupported functions and VPAES callers. A function lift through RET
+also requires a checked model x30-preservation theorem under its precondition.
+
+[RindPlacement.lean](Rind/Aarch64/RindPlacement.lean) separates plain word
+and static address loading (`LoadedCode`) from call resolution.
+[Sha256ScalarSail.lean](Rind/Aarch64/Sha256ScalarSail.lean) checks scalar
+SHA-256's K256 relocation pair, both loop branches and the final RET
+against the emitted function. It derives x30 preservation from `Post.abi`
+and execution determinism. Public-equivalent calls have matching Sail
+executions with the same fetch and data traces, each returning its own
+digest with the model's memory and ABI guarantees.
+
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
 original setup fixed. [VpaesPlacement.lean](Rind/Aarch64/VpaesPlacement.lean)
@@ -1878,8 +1884,13 @@ contracts, including SHA-512. Each result assumes a linked image matching
 that source and a fetched return. The registry guard checks instruction
 and control forms independently of placement. The theorems construct
 executions with identical fetched PCs and expanded addresses for public-equivalent
-inputs. They leave image placement, arbitrary veneer behavior and the
-foundation marks open.
+inputs. They leave image placement and the foundation marks open.
+
+VPAES and VG calls that resolve through silent veneers give conditional
+matching executions only. Stronger claims about arbitrary linked runs or
+foundation discharge require word-by-word Sail execution and a checked BL
+target equal to the symbol address. A link that uses a veneer is excluded
+until the veneer instructions and their fetch and data traces are proven.
 
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.

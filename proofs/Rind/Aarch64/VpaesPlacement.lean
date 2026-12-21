@@ -1,6 +1,6 @@
 module
 import all ArmPilot.Scope
-public import Rind.Aarch64.SailImage
+public import Rind.Aarch64.RindPlacement
 public import RindIsa.AArch64.Vpaes
 
 /-!
@@ -14,89 +14,15 @@ offset. The linker supplies the loaded words, resolved calls and table addresses
 namespace ArmPilot.Routine
 open VG Rind.AArch64 Vpaes
 
-/-- Word offsets relative to the function entry, with wrapping PC arithmetic. -/
-def wordPc (p : Addr) : Nat → Addr
-  | 0 => p
-  | i+1 => wordPc p i + 4
-
-private theorem pc_eq (p : Addr) (i : Nat) : wordPc p i = p + BitVec.ofNat 64 (4*i) := by
-  induction i with
-  | zero => simp [wordPc]
-  | succ i ih => rw [wordPc, ih, Nat.mul_succ, BitVec.ofNat_add, BitVec.add_assoc]; rfl
-
-private theorem dest (p : Addr) (i j : Nat) :
-    wordPc p i + BitVec.ofInt 64 (4 * ((j : Int) - i)) = wordPc p j := by
-  rw [pc_eq, pc_eq, BitVec.add_assoc, ← BitVec.ofInt_natCast, ← BitVec.ofInt_add,
-    show ((4 * i : Nat) : Int) + 4 * ((j : Int) - i) = ((4 * j : Nat) : Int) by omega,
-    BitVec.ofInt_natCast]
-
-/-- The object word and relocation at the corresponding byte offset. -/
-def site (c : Prog isa) (i : Nat) : Option (Nat × Option Reloc) := do
-  let (ws, rs) ← function c
-  return (← ws[i]?, rs.find? (·.off == 4*i))
-
-/-- Both halves of the address refer to the same symbol and addend. -/
-def AddressAt (c : Prog isa) (i : Nat) (d : AArch64.Reg) (name : String) (off : Nat) : Prop :=
-    site c i = some (0x90000000 ||| d.index, some ⟨4*i, "R_AARCH64_ADR_PREL_PG_HI21", name, off⟩) ∧
-    site c (i+1) = some (0x91000000 ||| d.index <<< 5 ||| d.index,
-      some ⟨4*i+4, "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩)
-
-/-- Linker obligations on an emitted function, including any CALL26 veneers. -/
-structure Loaded (im : Image) (c : Prog isa) (p : Addr) : Prop where
-  plain : ∀ i w, site c i = some (w, none) → im.fetch (wordPc p i) = some (.ofNat 32 w)
+/-- The matching-execution contract permits silent veneers at CALL26 sites. -/
+structure Loaded (im : Image) (c : Prog isa) (p : Addr) : Prop extends LoadedCode im c p where
   call : ∀ i name, site c i = some (0x94000000, some ⟨4*i, "R_AARCH64_CALL26", name, 0⟩) →
     ∃ off : Int, -2^25 ≤ off ∧ off < 2^25 ∧
       im.fetch (wordPc p i) = (callWord off).map (BitVec.ofNat 32) ∧
       let via := wordPc p i + BitVec.ofInt 64 (4 * off)
       (im.veneerAt via).getD via = im.symbols name
-  address : ∀ i (d : AArch64.Reg) name off,
-    AddressAt c i d name off →
-    let a := im.symbols name + BitVec.ofNat 64 off
-    let page := delta (wordPc p i) a
-    (page.setWidth 21).signExtend 64 = page ∧
-      im.fetch (wordPc p i) = some (adrpWord d (page.setWidth 21)) ∧
-      im.fetch (wordPc p (i+1)) = some (loWord d (a.setWidth 12))
 
 variable {im : Image} {c : Prog isa} {p r : Addr}
-
-private theorem Loaded.word (h : Loaded im c p) {i : Nat} {ins : Instr} {is : List Instr} {w : Nat}
-    (enc : ins.encode = some [w]) (fits : w < 2^32) (obj : site c i = some (w, none))
-    (rest : Placed im is (wordPc p (i+1)) r) : Placed im (ins :: is) (wordPc p i) r :=
-  .word (by rw [enc, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fits]) (h.plain i w obj) rest
-
-private def Loaded.test (h : Loaded im c p) (cond : Cond) (i j : Nat)
-    (reach : -2^18 ≤ (j : Int) - i ∧ (j : Int) - i < 2^18)
-    (obj : site c i = (branchWord cond ((j : Int) - i)).map (·, none)) :
-    Linked.Test im cond (wordPc p i) (wordPc p j) := by
-  refine ⟨_, reach, ?_, dest p i j⟩
-  simp only [branchWord, ite_eq_left reach, Option.map_some] at obj ⊢
-  exact h.plain _ _ obj
-
-private def Loaded.edge (h : Loaded im c p) (i j : Nat)
-    (reach : -2^25 ≤ (j : Int) - i ∧ (j : Int) - i < 2^25)
-    (obj : site c i = (jumpWord ((j : Int) - i)).map (·, none)) :
-    Linked.Edge im (wordPc p i) (wordPc p j) := by
-  refine ⟨_, reach, ?_, dest p i j⟩
-  simp only [jumpWord, ite_eq_left reach, Option.map_some] at obj ⊢
-  exact h.plain _ _ obj
-
-private theorem Loaded.adr (h : Loaded im c p) {i d name off is}
-    (obj : AddressAt c i d name off) (rest : Placed im is (wordPc p (i+2)) r) :
-    Placed im (.adrOffset d name off :: is) (wordPc p i) r := by
-  obtain ⟨fits, hi, lo⟩ := h.address i d name off obj
-  exact .address fits hi lo (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
-
-private theorem Loaded.sym (h : Loaded im c p) {i d name is}
-    (obj : AddressAt c i d name 0) (rest : Placed im is (wordPc p (i+2)) r) :
-    Placed im (.vg (.adrSym d name) :: is) (wordPc p i) r := by
-  have a := h.address i d name 0 obj
-  have eq : im.symbols name + BitVec.ofNat 64 0 = im.symbols name := BitVec.add_zero _
-  simp only [eq] at a
-  exact .symbol a.1 a.2.1 a.2.2
-    (by rw [wordPc, wordPc, BitVec.add_assoc] at rest; exact rest)
-
-private def FunctionAt (im : Image) (c : Prog isa) (p : Addr) : Prop :=
-  ∃ r, Layout im c p r ∧ im.fetch r = some (.ofNat 32 AArch64.retWord)
 
 private theorem Loaded.bl (h : Loaded im c p) {i name body}
     (callee : FunctionAt im body (im.symbols name))
@@ -106,18 +32,13 @@ private theorem Loaded.bl (h : Loaded im c p) {i name body}
   obtain ⟨_, layout, ret⟩ := callee
   exact .call ⟨lo, hi⟩ fetch target layout ret
 
-private theorem Loaded.finish (h : Loaded im c p) (i : Nat)
-    (obj : site c i = some (AArch64.retWord, none))
-    (body : Layout im c (wordPc p 0) (wordPc p i)) : FunctionAt im c p :=
-  ⟨_, body, h.plain _ _ obj⟩
-
 local macro "words" h:ident : tactic => `(tactic| (
   apply Layout.block
   repeat' first
     | exact Placed.nil _
-    | refine Loaded.adr $h ⟨rfl, rfl⟩ ?_
-    | refine Loaded.sym $h ⟨rfl, rfl⟩ ?_
-    | refine Loaded.word $h rfl (by decide +kernel) rfl ?_))
+    | refine LoadedCode.adr ($h).toLoadedCode ⟨rfl, rfl⟩ ?_
+    | refine LoadedCode.sym ($h).toLoadedCode ⟨rfl, rfl⟩ ?_
+    | refine LoadedCode.word ($h).toLoadedCode rfl (by decide +kernel) rfl ?_))
 
 /-- Resolved entry of a VPAES helper. -/
 def helperPc (im : Image) (name : String) : Addr :=
@@ -156,7 +77,7 @@ private theorem mangleAt (h : Loaded im scheduleMangle p)
     have pad : padding (4*n+12) 4 = 0 := by simp [padding]
     refine .block (.align ⟨by decide, by decide⟩ pc (q := wordPc p 12) (pcs := [])
       (by rw [pad]; exact .nil _) ?_)
-    repeat' first | exact Placed.nil _ | refine Loaded.word h rfl (by decide +kernel) rfl ?_
+    repeat' first | exact Placed.nil _ | refine LoadedCode.word h.toLoadedCode rfl (by decide +kernel) rfl ?_
   · change Layout im _ (wordPc p 2) _
     words h
   · words h
