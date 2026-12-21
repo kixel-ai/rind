@@ -101,7 +101,7 @@ theorem final_ok (s : S) (k : Nat) (ap bp np fp rp : Addr) (c : Bool) (hk4 : k %
       s'.vg.gpr .rdx = BitVec.ofNat 64 (8 * k) ∧ s'.vg.gpr .rax = BitVec.ofNat 64 (8 * k / 32) ∧
       s'.vg.gpr .rdi = rp ∧ s'.vg.cf = some false ∧ s'.vg.mem = s.vg.mem ∧
       Frame s s' [.rax, .rcx, .rdx, .rdi, .rbx, .r15] := by
-  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   have h8k : 8 * k < 2 ^ 64 := by omega
   mulx_block [Rind.X86_64.Mulx4x.final, hrsp, hrcx, hrax, hr15, h4, wa_sub8, sub_sub0, execShift,
     ofNat_shr (8 * k) 5 h8k, getLsbD_8k k hk4, Nat.reduceLeDiff, and_self]
@@ -133,7 +133,7 @@ theorem sub_ok (s : S) (j k c : Nat) (ap bp np fp rp : Addr) (b : Bool) (T n : N
       s'.vg.mem = (((s.vg.mem.writeW (wa rp j) y0).writeW (wa rp (j + 1)) y1).writeW (wa rp (j + 2)) y2).writeW
         (wa rp (j + 3)) y3 ∧
       Frame s s' [.rax, .rbx, .rcx, .rdi, .r11, .r12, .r13, .r14] := by
-  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   obtain ⟨hrp, sepPF, sepPN, rP⟩ := out
   intro y0 b1 y1 b2 y2 b3 y3 b4
   xtail_block [Rind.X86_64.Mulx4x.sub, hrbx, hrcx, hrdi, hrax, hcf, hN, hT]
@@ -151,7 +151,7 @@ theorem subTail_ok (s : S) (k : Nat) (ap bp np fp rp sp0 : Addr) (c b : Bool) (a
       s'.vg.xmm .xmm1 = shufDwords ((0 : BitVec 64) ++ mk) 0 ∧
       s'.vg.xmm .xmm0 = XBinOp.eval .pxor (s.vg.xmm .xmm0) (s.vg.xmm .xmm0) ∧
       s'.vg.mem = s.vg.mem ∧ FrameX s s' [.rbx, .rdi, .rsi, .r15] := by
-  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   intro mk
   apply ex_of_eq
   · rw [execBlock_acc]
@@ -195,7 +195,7 @@ theorem copy_ok (s : S) (j k c : Nat) (ap bp np fp rp : Addr)
       s'.vg.mem = (((M.writeW (wa fp (j + 8)) x0).writeW (wa fp (j + 10)) x0).writeW (wa rp j) y0).writeW
         (wa rp (j + 2)) y1 ∧
       FrameX s s' [.rbx, .rdi, .rdx] := by
-  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, LF, hLF, rF⟩ := ar
+  obtain ⟨hk, hap, hbp, hnp, hfp, sepA, sepB, sepN, rA, rB, rN, bF, LF, rF, hbF, hLF⟩ := ar
   obtain ⟨hrp, sepPF, sepPN, rP⟩ := out
   intro M x0 x1 z y0 y1
   apply ex_of_eq

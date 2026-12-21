@@ -74,7 +74,7 @@ public import VerifiedGarbage.Proof.Framework.Block
 public import VerifiedGarbage.Proof.Framework.Covers
 public import VerifiedGarbage.Proof.Framework.WriteBytes
 import VerifiedGarbage.Proof.AesGcm.X86_64.Loops
-import VerifiedGarbage.Proof.Cmac.Stream
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.Cmac.Spec
 import VerifiedGarbage.Proof.Framework.X86_64.Taint
 public import VerifiedGarbage.Spec.Aes
@@ -86,7 +86,7 @@ meta import VerifiedGarbage.Proof.AesGcm.X86_64.Mask
 meta import VerifiedGarbage.Proof.Framework.Block
 meta import VerifiedGarbage.Proof.Framework.Covers
 meta import VerifiedGarbage.Proof.Framework.WriteBytes
-meta import VerifiedGarbage.Proof.Cmac.Stream
+meta import VgOwned.Proof.Framework.BytesAt
 meta import VerifiedGarbage.Proof.Framework.X86_64.Taint
 meta import VerifiedGarbage.Spec.Aes
 public import VerifiedGarbage.Proof.AesGcm.X86_64.Blocks.Stitch
@@ -384,7 +384,7 @@ namespace VG.Proof.AesGcm.X86_64.BlocksTo
 
 open VG VG.X86_64 VG.X86_64.RegUpd VG.Impl.AesGcm.X86_64 VG.Impl.AesGcm.X86_64.BlocksTo VG.WriteBytes
 open VG.Spec.Aes (bytesAt)
-open VG.Proof.Cmac.Stream (bytesAt_append)
+open VG.Proof.Framework.BytesAt (bytesAt_append)
 
 /-- What the loop needs of the state: `k` blocks at `Sp` to copy to `Dp`. -/
 structure CopyPre (s : State) (Sp Dp : Addr) (k : Nat) : Prop where

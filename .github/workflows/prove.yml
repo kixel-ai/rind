@@ -55,6 +55,7 @@ on:
       - proofs/**
       - admin/ledger
       - admin/lean-modules
+      - admin/lean-copies
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test
@@ -77,6 +78,8 @@ on:
       - admin/avx512-vectors.rs
       - admin/drop-glue
       - admin/drop-glue.rs
+      - admin/drop-cosim
+      - admin/drop-cosim.rs
       - admin/linked-words
       - admin/test-rust-mask
       - admin/olean-audit.lean

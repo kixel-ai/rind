@@ -198,21 +198,7 @@ pub(super) fn as_bytes_mut(words: &mut [u64; 4]) -> *mut [u8; 32] {
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(super) mod tests {
     use super::super::adx_mux::tests::Rng;
-    use super::super::ct_sde;
     use super::*;
-
-    fn random(rng: &mut Rng) -> [u8; 32] {
-        let mut out = [0; 32];
-        for (b, w) in out
-            .as_chunks_mut::<8>()
-            .0
-            .iter_mut()
-            .zip(rng.words::<4>(256))
-        {
-            *b = w.to_le_bytes();
-        }
-        out
-    }
 
     /// `2^255 - 19 + d`, the non-canonical encodings of `d`, and with the
     /// top bit, which X25519 masks, set too.
@@ -256,46 +242,33 @@ pub(super) mod tests {
         }
     }
 
-    // A secret scalar against a public point, and a secret scalar alone, for
-    // `admin/ct-sde`.
+    // Valgrind and BINSEC cannot run VG's IFMA routines. Their leakage is
+    // VG's proven contracts, which `Rind.X86_64.VgCurve25519Ct` imports; this
+    // checks the Rust around them, which forces its CPU check, while
+    // `admin/ct-binsec` stubs each routine by its contract (`CONTRACTS`): the
+    // X25519 and Ed25519 private operations on secrets, and verification,
+    // whose inputs are public, so that a secret one fails.
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_x25519() {
-        let mut rng = Rng(ct_sde::seed());
-        let ifma = Curve25519Ifma::check().expect("AVX-512 IFMA");
-        let scalar = rng.words(256);
-        let mut res = [0; 4];
-        ct_sde::traced(|| ifma.x25519(&mut res, &scalar, &[9, 0, 0, 0]));
-    }
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_curve25519_ifma() {
+        use core::hint::black_box;
 
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_x25519_base() {
-        let mut rng = Rng(ct_sde::seed());
-        let ifma = Curve25519Ifma::check().expect("AVX-512 IFMA");
-        let scalar = rng.words(256);
-        let mut res = [0; 4];
-        ct_sde::traced(|| ifma.x25519_base(&mut res, &scalar));
-    }
+        use crate::low::ct::{into_public, into_secret};
+        use crate::low::ct_binsec::{checked, length};
 
-    // A secret seed, then its signature of a public message, for
-    // `admin/ct-sde`.
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_ed25519_key_pair() {
-        let mut rng = Rng(ct_sde::seed());
-        let ifma = Curve25519Ifma::check().expect("AVX-512 IFMA");
-        let seed = random(&mut rng);
-        ct_sde::traced(|| ifma.ed25519_key_pair(&seed));
-    }
-
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_ed25519_sign() {
-        let mut rng = Rng(ct_sde::seed());
-        let ifma = Curve25519Ifma::check().expect("AVX-512 IFMA");
-        let (expanded, public) = ifma.ed25519_key_pair(&random(&mut rng));
-        let msg = [0x5a; 200];
-        ct_sde::traced(|| ifma.ed25519_sign(&expanded, &public, &msg));
+        low::force_vg_contracts();
+        let ifma = Curve25519Ifma::check().expect("the IFMA check is forced");
+        checked(|| {
+            let mut res = [0; 4];
+            ifma.x25519(&mut res, &into_secret([1; 4]), &into_secret([9, 0, 0, 0]));
+            black_box(&res);
+            ifma.x25519_base(&mut res, &into_secret([1; 4]));
+            black_box(&res);
+            let (expanded, public) = ifma.ed25519_key_pair(&into_secret([2; 32]));
+            let len = length(75);
+            let sig = ifma.ed25519_sign(&expanded, &public, &into_secret([3; 75])[..len]);
+            let (public, sig) = (into_public(public), into_public(sig));
+            black_box(ifma.ed25519_verify(&public, &[3; 75][..len], &sig))
+        });
     }
 }

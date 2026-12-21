@@ -312,6 +312,7 @@ REGISTRATIONS = {
     "pbkdf2_hmac_sha256": "Pbkdf2Sha256",
     "pbkdf2_hmac_sha384": "Pbkdf2Sha384",
     "pbkdf2_hmac_sha512": "Pbkdf2Sha512",
+    "poly1305_update": "Poly1305",
     "rsa_public_precompute": "Rsa",
     "x25519": "X25519",
 }
@@ -386,6 +387,153 @@ def prune(module, data):
         if n != count:
             sys.exit(f"admin/import-vg-models: review the proof edits for {module} at {REV}")
 
+    # PBKDF2 needs the SHA descriptors, not RSA padding or the bundled MD5 variant.
+    if module in {"VerifiedGarbage.Proof.Pbkdf2.Md.AArch64.Hash", "VerifiedGarbage.Proof.Pbkdf2.Md.X86_64.Hash"}:
+        replace(r"^public import VerifiedGarbage\.Spec\.Mgf1$", "public import VgOwned.Spec.ShaHashes")
+        replace(r"Spec\.Mgf1\.md5, ")
+    if module == "VerifiedGarbage.Spec.Hmac":
+        replace(r"^public import VerifiedGarbage\.Spec\.Md5\n")
+        replace(r"^/-- MD5 .*\n.*\ndef md5 .*\n\n")
+    if module == "VerifiedGarbage.Spec.Hmac.Generic":
+        replace(r"^/-- MD5: .*\ndef md5[SI] .*\n\n", count=2)
+    if module == "VerifiedGarbage.Proof.Hmac.Generic.Common":
+        replace(r"^import VerifiedGarbage\.Spec\.Md5\n")
+        replace(r"SHA-1, MD5 and", "SHA-1 and")
+        replace(r"(?s)^theorem md5_repr .*?(?=^theorem sha512_repr )")
+    if module == "VerifiedGarbage.Proof.Hmac.Scratch":
+        replace(r"^import VerifiedGarbage\.Proof\.Md5\.Stream\n")
+        replace(r"^theorem md5_local .*\n")
+    if module == "VerifiedGarbage.Proof.Pbkdf2.Md.AArch64.Hashes.Sha512":
+        replace(r"^(?:public|meta) import VerifiedGarbage\.(?:Proof|Spec)\.Md5\..*\n", count=6)
+        replace(r"(?s)^/-! ### `Pbkdf2\.Md\.AArch64\.Hashes\.Md5.*?^end VG\.Proof\.Pbkdf2\.Md\.AArch64\.Md5\n\nend\n\nend\n\n")
+    if module == "VerifiedGarbage.Proof.Variants.MdHash.AArch64":
+        replace(r"^def md5 : .*\n\n")
+        replace(r"^/-- The implementations of MD5, .*\ndef md5Variants .*\n\n")
+        replace(r"md5Variants \+\+ ")
+
+    # X25519 uses the generic exchange proof but never the X448 conversion.
+    if module == "VerifiedGarbage.Proof.Xdh.Common":
+        replace(r"^public import VerifiedGarbage\.Spec\.X448\.Contract\n")
+        replace("X25519 and X448 exchange", "X25519 exchange")
+        replace("§6.1 and §6.2 allow", "§6.1 allows")
+        replace(r"^/-- X448's .*\ntheorem x448_bytesAt .*\n.*\n\n")
+
+    # CBC borrows the AES-NI address constructor and the block-buffer lemmas.
+    if module == "VerifiedGarbage.Proof.Aes.X86_64.Variant":
+        replace(r"^public import VerifiedGarbage\.Spec\.Cmac\.Contract\n")
+        replace(r", `cmacFinishRes`", "")
+        replace(r"^public import VerifiedGarbage\.Impl\.CmacAes\.Stream\.X86_64\n")
+    if module in {"VerifiedGarbage.Impl.AesCbc.X86_64.Encrypt", "VerifiedGarbage.Proof.AesCbc.X86_64.Decrypt"}:
+        replace(r"^((?:public|meta) import VerifiedGarbage\.Impl\.)CmacAes(\.X86_64\.AesNi)$", r"\1Aes\2")
+        replace(r"^open VG\.Impl\.CmacAes\.X86_64\.AesNi \(at_\)$", "open VG.Impl.Aes.X86_64.AesNi (at_)")
+    if module == "VerifiedGarbage.Proof.AesCbc.X86_64.Decrypt":
+        replace(r"^(?:public|meta) import VerifiedGarbage\.Spec\.Cmac\.Contract\n", count=2)
+        replace(r"^(public|meta) import VerifiedGarbage\.Proof\.CmacAes\.X86_64\.UpdateCorrect$",
+                r"\1 import VgOwned.Proof.Aes.X86_64.Blocks", count=2)
+        replace(r"^open VG\.Proof\.CmacAes\.X86_64 ", "open VG.Proof.Aes.X86_64.Blocks ")
+        replace(r"VG\.Proof\.CmacAes\.X86_64\.ciph", "VG.Proof.Aes.X86_64.Blocks.ciph", count=7)
+    if module == "VerifiedGarbage.Spec.Cmac":
+        replace(r"^public import VerifiedGarbage\.Spec\.TripleDes\n")
+        replace(r"(?s)^The instances are .*?(?=^-/)", "CBC and CTR share the AES block and byte operations below.\n")
+        replace(r"(?s)^/-! ## TDEA-CMAC -/.*?(?=^/-! ## On memory)")
+        replace(r"(?s)^/-! ## Streaming AES-CMAC.*?(?=^end VG\.Spec\.Cmac)")
+    if module in {"VerifiedGarbage.Proof.Variants.AesGcm.X86_64.VaesVpclmul",
+                  "VerifiedGarbage.Proof.Variants.AesGcm.X86_64.VaesVpclmulAvx512"}:
+        replace(r"^(?:meta )?import VerifiedGarbage\.Spec\.TripleDes\n", count=2)
+
+    # The ML-KEM-768 registrations need only their own key checks. Sampling
+    # and the top-level wipe proofs still share layouts with ML-KEM-1024.
+    if module == "VerifiedGarbage.Impl.MlKem.AArch64.Fn":
+        replace(r"^public import VerifiedGarbage\.Impl\.MlKem1024\.AArch64\.CheckEk\n")
+        replace(r" and `vg_mlkem1024_check_ek` have no stack and no\nsecrets but in the registers they clear\.",
+                " has no stack and clears all registers holding secrets.")
+        replace(r"^/-- `vg_mlkem1024_check_ek`.*\ndef checkEk1024 .*\n.*\n\n")
+    if module == "VerifiedGarbage.Proof.MlKem.AArch64.Residue":
+        replace(r"^public (?:meta )?import VerifiedGarbage\.Proof\.MlKem1024\.AArch64\.CheckEk\n", count=2)
+        replace(r"^/-- .*?\n(?s:abbrev checkEk1024Cleared .*?)(?=^/-- )")
+        replace(r"(?s)^/-- `vg_mlkem1024_check_ek`.*?(?=^end VG\.)")
+    if module == "VerifiedGarbage.Impl.MlKem.X86_64.Fn":
+        replace(r"^public import VerifiedGarbage\.Impl\.MlKem1024\.X86_64\.CheckEkAvx2\n")
+        replace(r"^/-- `Spec\.MlKem1024\.checkEkApi.*\ndef checkEk1024.*\n\n", count=2)
+    if module == "VerifiedGarbage.Proof.MlKem.X86_64.CheckEkScrub":
+        replace(r"^public import VerifiedGarbage\.Proof\.MlKem1024\.X86_64\.CheckEk(?:Avx2)?\n", count=2)
+        replace(r" and `vg_mlkem1024_check_ek`,", ",")
+        replace(r"(?s)^theorem checkEk1024Out .*?(?=^theorem checkEk_codeSp )")
+        replace(r"(?s)^theorem checkEk1024_codeSp .*?(?=^end VG\.)")
+
+    # SHA-3's generic permutation also carried checks for ML-DSA callers.
+    # Keep the ML-KEM summaries and both of their backend instances.
+    if module == "VerifiedGarbage.Proof.Sha3.X86_64.Scrub":
+        replace(r"^import VerifiedGarbage\.Proof\.MlDsa\.X86_64\.CalleeLit$", "import VgOwned.Proof.Sha3.X86_64.CalleeLit")
+        replace(r"^meta import VerifiedGarbage\.Proof\.MlDsa\.X86_64\.CalleeLit$", "meta import VgOwned.Proof.Sha3.X86_64.CalleeLit")
+    if module == "VerifiedGarbage.Proof.Sha3.AArch64.Variant":
+        replace(r"^(?:public|meta) import VerifiedGarbage\.Impl\.MlDsa\..*\n", count=8)
+        replace(r"^/-! ### `Sha3\.AArch64\.Callers\.MlDsa`.*\n\nsection\n\n")
+        replace(r"^/-!\n# Constant time of ML-DSA's calls(?s:.*?)^end\n\nend\n\n")
+        replace(r"^  mldsaNttTaint : ∃(?s:.*?)(?=^theorem fdepth_of_noFrames)")
+        replace(r"\(ML-KEM, ML-DSA\)", "(ML-KEM)")
+        replace(r" \(`taint_decide_generic`,\n`Callers/MlDsa\.lean`\)", "")
+    if module in (
+        "VerifiedGarbage.Proof.Sha3.AArch64.Variant",
+        "VerifiedGarbage.Proof.Sha3.AArch64.Scalar.Backend",
+        "VerifiedGarbage.Proof.Sha3.AArch64.Sha3.Backend",
+    ):
+        replace(r"^  mldsa\w+Taint := Callers\.mldsa\w+Taint _ \w+\n(?:\n)?", count=9)
+
+    if module == "VerifiedGarbage.Proof.Aes.ScrubLocal":
+        # Apply this module's byte locality directly to each 16-byte block.
+        replace(r"^import VerifiedGarbage\.Proof\.AesCbc\.Wipe\n")
+        replace(r"lie in\n\(`Proof/Aes/X86_64/ModesScrub.*$", "lie in.")
+        replace(r" :=\n  Proof\.AesCbc\.Wipe\.blocksAt_congr .*",
+                " := by\n  simp only [Spec.Cbc.blocksAt]\n"
+                "  refine List.map_congr_left fun i hi => bytesAt_of h ?_\n"
+                "  have := List.mem_range.mp hi\n  omega_using [this, hn]")
+    if module == "VerifiedGarbage.Proof.AesCtr.Ctr32":
+        replace(r"^import VerifiedGarbage\.Proof\.AesSiv\.Ctr32\nimport VerifiedGarbage\.Proof\.AesSiv\.Words$",
+                "import VgOwned.Proof.Aes.Counter\nimport VerifiedGarbage.Proof.Gcm.Ctr")
+        replace(r"Proof\.(?:AesSiv|AesCcm)\.", "Proof.Aes.Counter.", count=12)
+        replace(r"Spec\.Siv\.beNat", "Proof.Aes.Counter.beVal", count=3)
+        replace(r"Spec\.Siv\.be128", "Proof.Aes.Counter.be128", count=2)
+    if module == "VerifiedGarbage.Impl.AesCtr.X86_64.Fn":
+        replace(r"^public import VerifiedGarbage\.Impl\.(?:AesCtr\.X86_64\.Final|StackScratch\.X86_64)\n", count=2)
+        replace(r"^/-- `Spec\.Ctr\.aesFinalApi`(?s:.*?)\n\n")
+    if module == "VerifiedGarbage.Proof.Aes.X86_64.BlocksVariant":
+        replace(r"^public import VerifiedGarbage\.(?:Spec\.(?:Cfb8?|Ofb|Ocb|AesEcb)\.Contract|Impl\.Aes(?:Cfb8?|Ofb|Ocb)\.X86_64)\n", count=9)
+        replace(r"^An implementation also gives the residue analyses(?s:.*?)(?=^-/)")
+        replace(r"^/-- `vg_aes_ocb_init`(?s:.*?)\n\n")
+    if module == "VerifiedGarbage.Proof.AesGcm.X86_64.ContiguousMasks":
+        replace(r"^public import VerifiedGarbage\.Proof\.AesOcb\.X86_64\.Callee$", "public import VgOwned.Proof.Aes.X86_64.BlockCall")
+        replace(r"^open VG\.Proof\.AesOcb\.X86_64 ", "open VG.Proof.Aes.X86_64.BlockCall ", count=2)
+        replace(r"VG\.Proof\.AesOcb\.X86_64\.blk_rel", "VG.Proof.Aes.X86_64.BlockCall.blk_rel")
+    # The streaming CMAC proof supplied only two byte-list lemmas to GCM.
+    if module.startswith("VerifiedGarbage.Proof.AesGcm."):
+        client = module.removeprefix("VerifiedGarbage.Proof.AesGcm.")
+        unused = {"AArch64.Contiguous.Short", "AArch64.DirectGather.MediumBody", "AArch64.DirectGather.MediumLayout"}
+        uses = {"AArch64.Gather.Copy", "AArch64.Contiguous.Medium", "AArch64.DirectGather.FinishSpec",
+                "AArch64.DirectGather.MediumFinish", "AArch64.DirectGather.LeafCT",
+                "X86_64.Mask", "X86_64.BlocksTo.Verified", "X86_64.Gather.FrontFast"}
+        if client in unused or client == "AArch64.DirectGather.LeafCT":
+            replace(r"^import VerifiedGarbage\.Proof\.Cmac\.Stream\n")
+        elif client in uses:
+            replace(r"^import VerifiedGarbage\.Proof\.Cmac\.Stream$", "import VgOwned.Proof.Framework.BytesAt")
+        if client in {"X86_64.BlocksTo.Verified", "X86_64.Gather.FrontFast"}:
+            replace(r"^meta import VerifiedGarbage\.Proof\.Cmac\.Stream$", "meta import VgOwned.Proof.Framework.BytesAt")
+        if client in uses:
+            replace(r"Proof\.Cmac\.Stream\b", "Proof.Framework.BytesAt",
+                    count=3 if client == "AArch64.DirectGather.LeafCT" else 1)
+
+    # Three clients imported BytesAt without using it. Check the other
+    # four clients' references alongside their imports at the pinned revision.
+    if module.startswith("VerifiedGarbage.Proof.AesGcm.AArch64."):
+        client = module.removeprefix("VerifiedGarbage.Proof.AesGcm.AArch64.")
+        uses = {"Stitch.ShortSeal": 5, "Stitch.OpenSh": 4,
+                "DirectGather.MediumLayout": 4, "DirectGather.LeafCT": 5}
+        if client in uses:
+            replace(r"^import VerifiedGarbage\.Proof\.AesCcm\.BytesAt$", "import VgOwned.Proof.Framework.BytesAt")
+            replace(r"Proof\.AesCcm\.", "Proof.Framework.BytesAt.", count=uses[client])
+        elif client in ("Stitch.ShortCT", "Stitch.ShortOpenCT", "Contiguous.Short"):
+            replace(r"^import VerifiedGarbage\.Proof\.AesCcm\.BytesAt\n")
+
     # These files are generic byte, vector-lane and word-pair lemmas. Keep
     # their source in the owned tree so importing one cannot retain the
     # algorithm whose directory first happened to contain the helper.
@@ -422,13 +570,13 @@ def prune(module, data):
         data = data.replace(old.encode(), new.encode())
     data = data.replace(b"Spec.Rc2.bytesAt", b"Spec.Ecdsa.bytesAt")
     data = re.sub(
-        rb"^(?:public )?import VerifiedGarbage\.Spec\.(?:P224|BrainpoolP(?:224r1|256r1|320r1|384r1|512r1))\n",
+        rb"^(?:public )?import VerifiedGarbage\.Spec\.(?:P192|Secp256k1|P224|BrainpoolP(?:224r1|256r1|320r1|384r1|512r1))\n",
         b"",
         data,
         flags=re.M,
     )
     data = re.sub(
-        rb"^(?:public )?import VerifiedGarbage\.Spec\.Ecdsa\.(?:P224|BrainpoolP(?:224r1|256r1|320r1|384r1|512r1))\n",
+        rb"^(?:public )?import VerifiedGarbage\.Spec\.Ecdsa\.(?:P192|Secp256k1|P521|P224|BrainpoolP(?:224r1|256r1|320r1|384r1|512r1))\n",
         b"",
         data,
         flags=re.M,
@@ -447,24 +595,31 @@ def prune(module, data):
         "VerifiedGarbage.Impl.Weierstrass.Layout.CheckPoint",
     }:
         data = re.sub(
-            rb"^def (?:p224|brainpoolp(?:224r1|256r1|320r1|384r1|512r1))(?:p|n)?\b.*?(?=^def |^end )",
+            rb"^def (?:p192|secp256k1|p224|brainpoolp(?:224r1|256r1|320r1|384r1|512r1))(?:p|n)?\b.*?(?=^def |^end |^/-!)",
             b"",
             data,
             flags=re.M | re.S,
         )
-        data = re.sub(rb"\b(?:p224|brainpoolp(?:224r1|256r1|320r1|384r1|512r1)),?\s*", b"", data)
+        data = re.sub(rb"\b(?:p192|secp256k1|p224|brainpoolp(?:224r1|256r1|320r1|384r1|512r1)),?\s*", b"", data)
         data = re.sub(rb"\s*brainpoolp(?:224r1|256r1|320r1|384r1|512r1)(?:p|n)?\s*,?", b"", data)
 
     if module == "VerifiedGarbage.Impl.EcKey.Compressed.AArch64.Chain":
         data = re.sub(rb"\s*\(\"vg_brainpoolp(?:224r1|256r1|320r1|384r1|512r1)_sqr_mul_mod_p\",[^\n]*\),?", b"", data)
         data = re.sub(rb"\s*\(\"vg_p224_sqr_mul_mod_p\",[^\n]*\),?", b"", data)
+        replace(r'\("vg_p192_sqr_mul_mod_p", 4, Spec\.P192\.p\),\n    ')
+        replace(r', \("vg_secp256k1_sqr_mul_mod_p", 4, Spec\.Secp256k1\.p\),')
+        replace(r"^    \(\(Spec\.P192\.p .*\n")
+        replace(r"(?s)^    \(\(Spec\.Secp256k1\.p .*?(?=^    \(\(Spec\.P384\.p )")
 
     if module == "VerifiedGarbage.Proof.Ecdsa.Verify.Curves":
-        data = re.sub(rb"^theorem (?:p224|brainpoolP(?:224r1|256r1|320r1|384r1|512r1))_len.*?(?=^theorem |^end )", b"", data, flags=re.M | re.S)
+        replace(r", or 7 more for P-521 \(`wide`\)", "")
+        data = re.sub(rb"^theorem (?:p192|secp256k1|p224|p521|brainpoolP(?:224r1|256r1|320r1|384r1|512r1))_len.*?(?=^theorem |^end )", b"", data, flags=re.M | re.S)
 
     if module == "VerifiedGarbage.Impl.Weierstrass.AArch64.Mont":
         data = re.sub(rb"\s*brainpoolp(?:224r1|256r1|320r1|384r1|512r1)(?:p|n),?", b"", data)
         data = re.sub(rb"\s*p224(?:p|n),?", b"", data)
+        replace(r"p192p, p192n, ")
+        replace(r", secp256k1p, secp256k1n,")
 
     if module == "VerifiedGarbage.Proof.Weierstrass.AArch64.Fprog":
         data = data.replace(b"import VerifiedGarbage.Proof.Weierstrass.AArch64.ProdLit\n", b"")
@@ -482,6 +637,9 @@ def prune(module, data):
             flags=re.M | re.S,
         )
 
+    if module == "VerifiedGarbage.Impl.Ecdh.AArch64":
+        replace(r"^/-- The function of P-192's products,.*\n.*\ndef checkMul .*\n\n")
+        replace(r"fprogOnceL \(checkMul c\)", "fprogOnceL none")
     if module == "VerifiedGarbage.Proof.Weierstrass.AArch64.ProdLit":
         data = b"module\n"
 

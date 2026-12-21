@@ -52,6 +52,13 @@ while ((${#stack[@]} > 0)); do
         echo "$module"
         continue
     fi
+    # Generated modules can import tracked support modules. Walk those
+    # imports before selecting this module's family.
+    if [[ -f $path ]]; then
+        for dep in $(imports "$path"); do
+            stack+=("$dep")
+        done
+    fi
     # Portable's SLH-DSA glue is aarch64's serial part. Following the
     # x86_64 source would also select its SIMD kernels.
     if [[ $module == Rind.Portable.SlhDsaGlue* ]]; then
@@ -115,45 +122,47 @@ while ((${#stack[@]} > 0)); do
     # Add a family here when a namespace's translation gains an import of
     # another's. A target's ML-KEM family imports the target's translation.
     case "${module#Rind.}" in
-        X86_64.MlKem.*) echo X86_64.MlKem Sha256x8Ops X86_64 Der ;;
+        X86_64.MlKem.*) echo X86_64.MlKem X86_64 Der ;;
         Aarch64.MlKem.*) echo Aarch64.MlKem Aarch64 Der ;;
-        X86_64.MlDsa.*) echo X86_64.MlDsa Sha256x8Ops X86_64 Der ;;
+        X86_64.MlDsa.*) echo X86_64.MlDsa X86_64 Der ;;
         Aarch64.MlDsa.*) echo Aarch64.MlDsa Aarch64 Der ;;
         Portable.MlDsa.*) echo Portable.MlDsa Portable Der ;;
-        X86_64.SlhDsa.*) echo X86_64.SlhDsa Sha256x8Ops X86_64 Der ;;
+        X86_64.SlhDsa.*) echo X86_64.SlhDsa X86_64 Der ;;
         Aarch64.SlhDsa.*) echo Aarch64.SlhDsa Aarch64 Der ;;
         Portable.SlhDsa.*) echo Portable.SlhDsa Portable Der ;;
-        X86_64.Rsa.*) echo X86_64.Rsa Sha256x8Ops X86_64 Der ;;
+        X86_64.Rsa.*) echo X86_64.Rsa X86_64 Der ;;
         Aarch64.Rsa.*) echo Aarch64.Rsa Aarch64 Der ;;
-        X86_64.AesOps.*) echo X86_64.AesOps Sha256x8Ops X86_64 Der ;;
-        X86_64.Aes.*) echo X86_64.Aes X86_64.AesOps Sha256x8Ops X86_64 Der ;;
-        X86_64.ChaCha20.*) echo X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
-        X86_64.Symmetric.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
+        X86_64.AesOps.*) echo X86_64.AesOps X86_64 Der ;;
+        X86_64.Aes.*) echo X86_64.Aes X86_64.AesOps X86_64 Der ;;
+        X86_64.ChaCha20.*) echo X86_64.ChaCha20 X86_64 Der ;;
+        X86_64.Symmetric.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64 Der ;;
         Aarch64.Aes.*|Aarch64.CtrBlocks) echo Aarch64.Aes Aarch64 Der ;;
         Aarch64.ChaCha20.*) echo Aarch64.ChaCha20 Aarch64 Der ;;
         Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
-        X86_64.Curve25519.*) echo X86_64.Curve25519 Sha256x8Ops X86_64 Der ;;
+        X86_64.Curve25519.*) echo X86_64.Curve25519 X86_64 Der ;;
         Aarch64.Curve25519.*) echo Aarch64.Curve25519 Aarch64 Der ;;
-        X86_64.P448.*) echo X86_64.P448 Sha256x8Ops X86_64 Der ;;
+        X86_64.P448.*) echo X86_64.P448 X86_64 Der ;;
         Aarch64.P448.*) echo Aarch64.P448 Aarch64 Der ;;
-        X86_64.Curve448.*) echo X86_64.Curve448 X86_64.P448 Sha256x8Ops X86_64 Der ;;
+        X86_64.Curve448.*) echo X86_64.Curve448 X86_64.P448 X86_64 Der ;;
         Aarch64.Curve448.*) echo Aarch64.Curve448 Aarch64.P448 Aarch64 Der ;;
-        X86_64.Nist.*) echo X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        X86_64.Nist.*) echo X86_64.Nist X86_64 Der ;;
         Aarch64.Nist.*) echo Aarch64.Nist Aarch64 Der ;;
-        X86_64.Curves.*) echo X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        X86_64.Curves.*) echo X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist X86_64 Der ;;
         Aarch64.Curves.*) echo Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
-        X86_64.Constructors.*) echo X86_64.Constructors X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
-        X86_64.Setup.*) echo X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
-        Aarch64.Constructors.*) echo Aarch64.Constructors Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
-        Aarch64.Setup.*) echo Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
-        X86_64.Kdf.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
+        X86_64.Constructors.*) echo X86_64.Constructors X86_64.Setup X86_64.MlKem X86_64.MlDsa X86_64.Rsa X86_64.SlhDsa X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist X86_64 Der ;;
+        # The generated x86 translation imports Abi, whose generated bindings
+        # reach these signature-family translations.
+        X86_64.Setup.*) echo X86_64.Setup X86_64.MlKem X86_64.MlDsa X86_64.Rsa X86_64.SlhDsa X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist X86_64 Der ;;
+        Aarch64.Constructors.*) echo Aarch64.Constructors Aarch64.Setup Aarch64.MlKem Aarch64.MlDsa Aarch64.Rsa Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
+        Aarch64.Setup.*) echo Aarch64.Setup Aarch64.MlKem Aarch64.MlDsa Aarch64.Rsa Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
+        X86_64.Kdf.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64 Der ;;
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         Portable.Edwards*.*) echo Portable.Edwards Portable Der ;;
         Mcu.Edwards.*) echo Mcu.Edwards Mcu Der ;;
         # admin/prove writes Mcu.Mont and Mcu.Bignum from portable proofs, not x86_64's.
         Mcu.Rsa.*|Mcu.Bignum|Mcu.Mont) echo Mcu.Rsa Mcu Der ;;
         Portable.MlKem.*) echo Portable.MlKem Portable Der ;;
-        X86_64.*) echo Sha256x8Ops X86_64 Der ;;
+        X86_64.*) echo X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
         Portable.Rsa.*) echo Portable.Rsa Portable Der ;;
         Portable.*) echo Portable Der ;;
@@ -175,7 +184,6 @@ while ((${#stack[@]} > 0)); do
         Argon2.*) echo Argon2 ;;
         Argon2Avx2.*) echo Argon2Avx2 ;;
         Argon2Neon.*) echo Argon2Neon ;;
-        Sha256x8Ops.*) echo Sha256x8Ops ;;
         *)
             echo "admin/lean-translations: $module is neither in proofs/ nor a translation" >&2
             exit 1

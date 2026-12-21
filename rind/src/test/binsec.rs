@@ -66,10 +66,9 @@ fn ct_binsec_chacha20_poly1305() {
     });
 }
 
-// At 1024 bytes Poly1305 computes the powers, initializes four lanes,
-// takes seven eight-block steps and the four-block tail, then folds.
-// The next update reuses the powers and takes eight steps without that
-// tail. Its last byte stays buffered until finish pads the ciphertext.
+// On x86_64 each update hands its whole blocks to verified-garbage's AVX2
+// Poly1305 (BINSEC denies IFMA); on aarch64 the scalar code takes them. The
+// second's last byte stays buffered until finish pads the ciphertext.
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
@@ -601,5 +600,57 @@ fn ct_binsec_hpke() {
                 .unwrap();
             sender.export(b"context", &mut out).unwrap();
         }
+    });
+}
+
+// Both NEON operations dispatch to VG at 641 bytes with SVE2 denied.
+#[cfg(rind_backend = "aarch64")]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_poly1305_neon() {
+    use crate::aead::*;
+    checked(|| {
+        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
+        let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
+        let aad = &secret::<21>(4);
+        let mut msg = secret::<641>(3);
+        let tag = key
+            .seal_in_place_separate_tag(nonce(), aad, &mut msg)
+            .unwrap();
+        black_box(
+            key.open_in_place_separate_tag(nonce(), aad, tag, &mut msg)
+                .is_ok(),
+        );
+    });
+}
+
+// The baseline AArch64 and ADX x86-64 wrappers take the same inputs.
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_vg_ec() {
+    use crate::low::{p256_vg, p384_vg};
+    let p256 = p256_vg::P256::check().unwrap();
+    let p384 = p384_vg::MulBase::check().unwrap();
+    let verify = p384_vg::Verify::check().unwrap();
+    checked(|| {
+        let d = secret::<32>(1);
+        black_box(p256.public_key(&d));
+        black_box(p256.ecdh(&d, &[2; 65]));
+        black_box(p256.verify(&[2; 65], &[3; 32], &[4; 64]));
+        black_box(p384.public_key(&secret::<48>(1)));
+        black_box(verify.ecdsa_verify(&[2; 97], &[3; 48], &[4; 96]));
+    });
+}
+
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_vg_rsa_precompute() {
+    let vg = crate::low::rsa_vg::Precompute::check(2048).unwrap();
+    checked(|| {
+        let mut pre = [0; 64];
+        black_box(vg.precompute(&mut pre, &[0xff; 256]));
+        pre
     });
 }

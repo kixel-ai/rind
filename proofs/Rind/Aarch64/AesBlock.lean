@@ -8,8 +8,8 @@ public import RindIsa.AArch64.AesBlock
 
 /-! The single-block AES and key schedule kernels, on the RindIsa programs checked against
 the ELF objects. The functional proof includes the key loads, the last
-round without MixColumns, and the final store. The instruction model still
-needs the ArmPilot refinement, in particular for AESD and AESIMC. -/
+round without MixColumns, and the final store. ArmPilot Sail refinements for AESD and AESIMC are in
+`AesBlockSail`. -/
 
 open VG VG.AArch64 VG.VectorCrypto Rind.AArch64.AesBlock rind.vale rind.aarch64.asm
 
@@ -32,12 +32,12 @@ private theorem inverse_byte (b : BitVec 8) :
   simpa only [inverseByte, BitVec.ofNat_toNat, BitVec.setWidth_eq, Bool.and_eq_true, beq_iff_eq,
     invSbox_eq_invAffine, sbox_eq_tree, and_assoc] using h
 
-private theorem aesd_eq (x : BitVec 128) :
+theorem aesd_eq (x : BitVec 128) :
     aesMapBytes aesInvSbox (aesInvShiftRows x) = invSubBytes (invShiftRows x) := by
   simp only [aesMapBytes, aesInvShiftRows, invShiftRows, invSubBytes, gcm8x192.ofVBytes_eq,
     gcm8x192.vbyte_eq, (inverse_byte _).1]
 
-private theorem aesimc_eq (x : BitVec 128) : aesInvMixColumns x = invMixColumns x := by
+theorem aesimc_eq (x : BitVec 128) : aesInvMixColumns x = invMixColumns x := by
   rw [invMixColumns_eq]
   simp only [aesInvMixColumns, aesMixWith, fips197InvMixColumns, gcm8x192.ofVBytes_eq,
     gcm8x192.vbyte_eq, (inverse_byte _).2.1, (inverse_byte _).2.2.1, (inverse_byte _).2.2.2.1,

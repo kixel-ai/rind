@@ -1947,7 +1947,13 @@ namespace P256
 -- BEGIN vg
 /-- `vg_verify`: pyca/verified-garbage's ECDSA verification of `r`, `s`, and
 `e` under the point `Q`. -/
+-- BEGIN x86_64
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p256.AffineMontPoint)
+-- END x86_64
+/- BEGIN aarch64
+theorem vg_verify_spec (h : Runs) (run : vg_p256_verify_exec) (vg : low.x86_64.p256_vg.P256)
+    (point : mid.p256.AffineMontPoint)
+END aarch64 -/
     (Q : P256Point) (hQ : p256OnCurve Q) (hpt : p256Represents2 Q (pairNat point.xy.val))
     (r s e : mid.p256.Scalar) :
     mid.p256.vg_verify vg point r s e ⦃ res =>
@@ -1967,7 +1973,10 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p2
       r_bytes1_post, s2_post, s_bytes1_post, s3_post, Array.val_to_slice, Array.val_to_slice]
   step with as_bytes_uncompressed_spec h point hx hy as ⟨b, hb4, hbc⟩
   step with u64x4_to_be_spec e as ⟨c, hc⟩
+-- BEGIN x86_64
   step with vg_p256_verify_spec as ⟨bb, hbb⟩
+-- END x86_64
+  -- aarch64: step with vg_p256_verify_spec run as ⟨bb, hbb⟩
   have hcb : some (vgNist.coords vgP256.C b.val) = Q := by
     rw [← hQe]; exact congrArg some hbc
   have hdec := vgNist.decode_bv vgP256.curve_matches b.val b.property hb4
@@ -2008,12 +2017,16 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingK
     mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
     key.slices key _ hc hbuild as ⟨slices, hslices⟩
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   split
   case' isTrue =>
     rcases t with _ | vg
+-- BEGIN x86_64
     case some => exact vg_verify_spec _hr vg key.point Q hQ hpt r s e
+-- END x86_64
+    -- aarch64: case some => exact hv.verify _hr vg key.point Q hQ hpt r s e
   all_goals
     try simp only
 -- END vg
@@ -2283,11 +2296,15 @@ theorem x_scalar_spec (k : mid.p256.StaticPrivateKey) (h : Runs) (hvg : RunsP256
   unfold mid.p256.StaticPrivateKey.public_key_x_scalar mid.p256.AffineMontPoint.x_scalar
   step
 -- BEGIN vg
+  -- aarch64: obtain ⟨hvg, hv⟩ := hvg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
+-- BEGIN x86_64
   · step with vg_public_key_spec h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
+-- END x86_64
+  -- aarch64: · step with hv.public_key h vg k hk x y hq hc as ⟨b, hb4, hbc⟩
     simp only [mid.p256.Scalar.BYTES]
     step as ⟨i, hi⟩
     step as ⟨sl, hsl, hsll⟩

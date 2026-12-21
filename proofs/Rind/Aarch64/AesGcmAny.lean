@@ -87,7 +87,7 @@ theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) g.gh hg.1.table iv hiv')
   intro y0 hy
   apply WP.spec_bind (long.tagged_from_spec true g.key alg kw g.gh hg.1 _ y0 hy
-    aad inout (by omega))
+    aad inout (by omega) (by omega))
   rintro ⟨tag, out⟩ ⟨hlen, hout, htag⟩
   simp only [ite_true] at htag
   apply WP.spec_bind (index_tag tag tag_out.len (by rw [Slice.len_val]; exact htl))
@@ -142,7 +142,7 @@ theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) g.gh hg.1.table iv hiv')
   intro y0 hy
   apply WP.spec_bind (long.tagged_from_spec false g.key alg kw g.gh hg.1 _ y0 hy
-    aad inout (by omega))
+    aad inout (by omega) (by omega))
   rintro ⟨want, out⟩ ⟨hlen, hout, htag⟩
   simp only [Bool.false_eq_true, ite_false] at htag
   apply WP.spec_bind (index_tag want tag.len (by rw [Slice.len_val]; exact htl))

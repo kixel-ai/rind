@@ -145,12 +145,51 @@ and a fetched RET. The shared proof derives correctness and equal traces
 without importing `VgImage`. Existing placement proofs can supply
 `Placed.lifts`. These results remain conditional on the lift.
 
+Slice 19 adds direct-run conversions for foundation discharge.
+`Registered.direct` converts the existing conditional `Registered` theorem to
+word-by-word `Image.Runs` when a direct-image lift is supplied. `Placed.call`
+now requires the encoded CALL26 target to equal the registered symbol and
+rejects linker veneers. `Placed.liftsDirect` maps a placement over any image
+to a lift over `Image.direct`, so future emitted-image certificates can feed
+the direct-run contract without threading a separate image through each
+placement.
+
+Slice 20 checks every `BnMulMont.piece` against the printer's flat image,
+including the branch displacements, fallthroughs and RETs. `Mont.Loaded.same`
+lifts any equal-trace pair of graph runs. `Mont.generic`, `Mont.mul4` and
+`Mont.square8` give paired word-by-word Sail runs with the existing arithmetic
+and ABI postconditions. `Mont.square8Trace` preserves the weaker public-only
+trace precondition. The eight inline bignum programs in `provenBlocks` lift
+their successful-run leakage theorems to the exact printed blocks, ending
+before RET. Their arithmetic contracts remain in HOL Light.
+All lifts assume the printed words are loaded and the input states related.
+
+Slice 21 derives `Placed` and the fetched RET from the emitted image for
+all 26 VG registrations. `VgPlacement` checks the printer lines for each
+root and attached callee, including labels and cold arms after RET. It
+requires the encoded words and alignment NOPs at their computed offsets,
+relocated or relaxed address pairs, immutable tables, and each CALL26
+targeting the named entry directly. BLR alternatives share one instruction.
+Each `_emitted` theorem applies `Placed.liftsDirect` and `Registered.direct`
+to give correctness and equal traces over word-by-word `Image.Runs`.
+The loaded-image facts remain hypotheses for the consumer's link.
+
+Slice 22 proves termination for all eight inline bignum blocks from aligned,
+non-wrapping buffers and per-limb permissions. Modular inversion also needs
+three scratch buffers, 32 writable bytes below a 16-byte-aligned SP and
+`k < 2^57`. Its outer loop counts down from `128*k` by 58 bits.
+`Bignum.Contract` now derives both model executions and equal Sail traces
+from the entry conditions, public agreement, related states and loaded words.
+Arithmetic correctness remains in HOL Light.
+
 **Remains**
 
-- Derive the VG registrations' `Lifts` certificates from emitted printer
-  words, relocations, direct call targets and BLR dispatch.
-- Prove placement and compose the instruction refinements with the correctness and leakage theorems for `bn_mul_mont` and the separate inline bignum blocks in `provenBlocks`.
-- Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
+- Slice 23 will check the VG words, padding, direct calls and address pairs against
+  `Emission.Loaded` in a release link. `admin/linked-words` currently covers
+  only the functions listed by `rind-asm`.
+- Slice 24 will update the compiled foundation classifier in
+  `admin/lean_foundations.py` after discharging the end-to-end obligations.
+  Keep the existing marks until then.
 
 ## Related
 

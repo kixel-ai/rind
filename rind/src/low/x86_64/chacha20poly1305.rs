@@ -17,14 +17,14 @@
 //! proofs are over its models of the instructions, which `admin/prove vg`
 //! cosimulates. `proofs/Rind/X86_64/ChaCha20Poly1305Audit.lean` supplies
 //! the registered executions to the `seal_ifma` and `open_ifma` proofs
-//! through the shared `sysv_x86_64_call` rule.
+//! through `sysv_x86_64_call.vgchacha20poly1305`.
 //! `proofs/Rind/X86_64/ChaCha20Poly1305Asm.lean` proves on rind's extension
 //! of VG's model that the four copies take the same branches and addresses
 //! whatever the key, nonce, and data. `ChaCha20Poly1305Correct.lean` proves
 //! all four compute RFC 8439's in-place output and tag. `one_pass_abi` in
-//! `ChaCha20Poly1305.lean` applies that same rule to the routine selected
-//! by the wrapper. `paths_match` compares each path with separate
-//! ChaCha20 and Poly1305 passes at every length to 1472 bytes.
+//! `ChaCha20Poly1305.lean` applies `sysv_x86_64_call.chacha20poly1305`
+//! to the routine selected by the wrapper. `paths_match` compares each path
+//! with separate ChaCha20 and Poly1305 passes at every length to 1472 bytes.
 //! The AAD hash each inlines is rind's restructured copy of aws-lc's
 //! `poly_hash_ad_internal`, which `proofs/Rind/X86_64/PolyHashAdProof.lean`
 //! proves on that model hashes the AAD as RFC 8439 does, in constant time.
@@ -263,8 +263,6 @@ routine!(
 mod tests {
     use super::*;
     use crate::low::ct;
-    use crate::low::x86_64::adx_mux::tests::Rng;
-    use crate::low::x86_64::ct_sde;
 
     type Seal = fn(&[u8; 32], &[u8; 12], &[u8], &mut [u8]) -> [u8; 16];
     type Open = fn(&[u8; 32], &[u8; 12], &[u8], &mut [u8], &[u8; 16]) -> bool;
@@ -333,7 +331,7 @@ mod tests {
     // messages through VG's wider loops, and opening under a tag one bit off,
     // which VG's routine answers by zeroing the message. Valgrind hides
     // AVX-512, so ctgrind checks only the AVX2 and SSE4.1 routines, and
-    // `ct_sde_chacha20poly1305` VG's.
+    // `ct_binsec_chacha20poly1305_ifma` checks the wrapper around VG's.
     #[test]
     fn paths_match() {
         let mut key = core::array::from_fn(|i| i as u8);
@@ -397,48 +395,27 @@ mod tests {
         }
     }
 
-    // Intel SDE runs VG's routines, which valgrind cannot, under
-    // `admin/ct-sde`, with a secret key, nonce, AAD, message, and tag,
-    // sealing, then opening under the right tag and a wrong one, which only
-    // the result may tell apart. The routines branch on the lengths, which
-    // are public, so these take the short and long AAD paths and each
-    // message path: a partial block, the one-block-group and the four-group
-    // loops with tails, a run long enough for the widest loop, and open's
-    // AVX-512 VL body for 449 to 639 bytes, whole blocks and with a tail.
+    // Valgrind and BINSEC cannot run VG's routines. Their leakage is VG's
+    // proven contracts, which `Rind.X86_64.VgChaCha20Poly1305Ct` imports;
+    // this checks the Rust around them, from the dispatch, which it forces,
+    // while `admin/ct-binsec` stubs each by its contract (`CONTRACTS`), under
+    // a secret key, nonce, AAD, message, and tag, at every message length up
+    // to a bound. The AAD's length stays fixed: the Rust only passes it
+    // through, and a symbolic one would multiply the paths.
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_chacha20poly1305() {
-        let t = HaveIfmaForVgChaCha20Poly1305::check().expect("AVX512_IFMA");
-        let mut rng = Rng(ct_sde::seed());
-        let mut bytes = |n| (0..n).map(|_| rng.next() as u8).collect::<Vec<u8>>();
-        let key = bytes(32).try_into().unwrap();
-        let nonce = bytes(12).try_into().unwrap();
-        let wrong = bytes(16).try_into().unwrap();
-        for (aad_len, msg_len) in [
-            (0, 0),
-            (13, 9),
-            (5, 64),
-            (29, 300),
-            (13, 512),
-            (7, 601),
-            (13, 1350),
-            (77, 4097),
-        ] {
-            let aad = bytes(aad_len);
-            let mut msg = bytes(msg_len);
-            let tag = ct_sde::traced(|| seal_ifma(t, &key, &nonce, &aad, &mut msg));
-            let mut forged = msg.clone();
-            assert!(ct_sde::traced(|| open_ifma(
-                t, &key, &nonce, &aad, &mut msg, &tag
-            )));
-            assert!(!ct_sde::traced(|| open_ifma(
-                t,
-                &key,
-                &nonce,
-                &aad,
-                &mut forged,
-                &wrong
-            )));
-        }
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_chacha20poly1305_ifma() {
+        use crate::low::ct_binsec::{checked, length};
+
+        crate::low::force_vg_contracts();
+        checked(|| {
+            let key = ct::into_secret([1; 32]);
+            let nonce = ct::into_secret([2; 12]);
+            let aad = ct::into_secret([4; 21]);
+            let mut msg = ct::into_secret([3; 75]);
+            let msg = &mut msg[..length(75)];
+            let tag = seal(&key, &nonce, &aad, msg);
+            core::hint::black_box(open(&key, &nonce, &aad, msg, &tag))
+        });
     }
 }

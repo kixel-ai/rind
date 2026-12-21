@@ -55,12 +55,12 @@ theorem apply_ks (alg : Algorithm) (kw : List (BitVec 32)) (hk : low.aarch64.aes
     (hy : loadBytes y.val = reverseBytesQuad32 J) (nonce : Std.Array U8 12#usize) (hn : nonce.val = y.val.take 12)
     (m : Nat) (c : U32)
     (hc : c.bv = (y.val[12]!.bv ++ y.val[13]!.bv ++ y.val[14]!.bv ++ y.val[15]!.bv) + BitVec.ofNat 32 m)
-    (inout : Slice U8) :
+    (inout : Slice U8) (hobj : inout.length < 2 ^ 63) :
     low.aarch64.aes_ctr.apply hk nonce c inout ⦃ r => r.length = inout.length ∧
       ∀ j < inout.length, r.val[j]!.bv = inout.val[j]!.bv ^^^ ksByte alg kw J (16 * m + j) ⦄ := by
   have hkey' : EncKeyIs alg (seqNat8ToSeqNat32LE (seqNat32ToSeqNat8LE kw)) hk := by
     rw [seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]; exact hkey
-  apply WP.spec_mono (aes_ctr_apply_dispatch alg _ hk hkey' nonce c inout)
+  apply WP.spec_mono (aes_ctr_apply_dispatch alg _ hk hkey' nonce c inout hobj)
   intro r hr
   have hl : r.val.length = inout.val.length := by
     have := congrArg List.length hr
@@ -146,7 +146,7 @@ theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : l
       · simp only [Bool.false_eq_true, ↓reduceIte] at hC ⊢
         step with Slice.index_usize_spec as ⟨a0, ha0⟩
         step as ⟨x, x_post⟩
-        obtain ⟨y1, hy1, hpy1⟩ := add_dispatch H hH t ht ux x
+        obtain ⟨y1, hy1, hpy1⟩ := add_dispatch H hH t ht ux x (by rw [x_post]; simp [Slice.length])
         have hxv : x.val = (ch.val[it.start.val]!).val := by
           rw [x_post, Std.Array.val_to_slice, ha0, getElem!_pos ch.val it.start.val (by omega)]
         rw [hy1]
@@ -204,7 +204,7 @@ theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : l
         · simp only [Slice.length] at hl ⊢
           rw [index_mut_back_post, Slice.set_val_eq, List.length_set]
           omega
-        obtain ⟨y1, hy1, hpy1⟩ := add_dispatch H hH t ht ux s2
+        obtain ⟨y1, hy1, hpy1⟩ := add_dispatch H hH t ht ux s2 (by rw [s2_post]; simp [Slice.length])
         rw [hy1]
         step*
         have hsl : s.val.length = 128 := by rw [s_post]; simp
@@ -410,7 +410,7 @@ theorem composed_spec (ENC : Bool) (hk : low.aarch64.aes.AesKey) (alg : Algorith
   cases ENC
   · simp only [Bool.false_eq_true, ↓reduceIte] at hCfd ⊢
     subst hCfd
-    obtain ⟨y2, hy2, hpy2⟩ := add_dispatch H hH t ht ux tail
+    obtain ⟨y2, hy2, hpy2⟩ := add_dispatch H hH t ht ux tail (by omega)
     rw [hy2]
     simp only [bind_ok]
     step with apply_ks alg kw hk hkey J y hy nonce1 hnn (8 * chunks.length) ctr2 hctr2 tail as ⟨t1, ht1l, ht1⟩
@@ -421,7 +421,7 @@ theorem composed_spec (ENC : Bool) (hk : low.aarch64.aes.AesKey) (alg : Algorith
     subst hCfd
     simp only [bind_ok]
     step with apply_ks alg kw hk hkey J y hy nonce1 hnn (8 * chunks.length) ctr2 hctr2 tail as ⟨t1, ht1l, ht1⟩
-    obtain ⟨y2, hy2, hpy2⟩ := add_dispatch H hH t ht ux t1
+    obtain ⟨y2, hy2, hpy2⟩ := add_dispatch H hH t ht ux t1 (by omega)
     rw [hy2]
     simp only [bind_ok, WP.spec_ok]
     obtain ⟨hrl, hrb, hrg⟩ := hout t1 ht1l ht1

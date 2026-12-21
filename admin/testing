@@ -226,7 +226,28 @@ def source_file(segments):
     for candidate in [root.joinpath(*segments).with_suffix(".rs"), root.joinpath(*segments, "mod.rs")]:
         if candidate.is_file():
             return candidate
+    # A test module can use #[path = "..."] with a different source filename.
+    if len(segments) >= 2:
+        parent = source_file(segments[:-1])
+        if parent is not None:
+            name = segments[-1]
+            match = re.search(rf'#\[path\s*=\s*"([^"]+)"\]\s*mod\s+{name}\s*;', parent.read_text(encoding="utf-8"))
+            if match:
+                candidate = parent.parent / match[1]
+                if candidate.is_file():
+                    return candidate
     return None
+
+
+def module_parts(path, root):
+    parts = list(path.with_suffix("").relative_to(root).parts)
+    if len(parts) >= 2:
+        for parent in path.parent.glob("*.rs"):
+            match = re.search(rf'#\[path\s*=\s*"{re.escape(path.name)}"\]\s*mod\s+(\w+)\s*;', parent.read_text(encoding="utf-8"))
+            if match:
+                parts[-1:] = [parent.stem, match[1]]
+                break
+    return parts
 
 
 rows, not_primitives = table()
@@ -259,7 +280,7 @@ ct_tests = {
 # suites include every test.
 vector_suites = {name: tests(ROOT / f"rind-tests/tests/it/{name}.rs") for name in ["aws_lc", "cctv"]}
 vector_tests = {
-    "::".join([*(p.parent if p.name == "mod.rs" else p.with_suffix("")).relative_to(root).parts, name])
+    "::".join([*module_parts(p, root), name])
     for root, folder in [(SRC, SRC), (IT, IT / "unit")]
     for p in folder.rglob("*.rs")
     for name in tests(p)

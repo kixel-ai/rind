@@ -14,36 +14,15 @@ stack's in turn, so a pass's invariant is the round's number, the buffers,
 and the state its rows have reached.
 -/
 
-open VG VG.X86_64 Rind.X86_64.KeccakPermute rind.spec rind.x86_64.asm
+open VG VG.X86_64 Rind.X86_64.KeccakPermute rind.spec rind.x86_64.asm rind.x86_64.block
 
 namespace rind.x86_64.keccakPermute
 
 /-! ## Scalar steps -/
 
-/-- `t` differs from `s` at most in the general registers and flags. -/
-structure Scal (s t : S) : Prop where
-  vg : t.vg = { s.vg with gpr := t.vg.gpr, cf := t.vg.cf, zf := t.vg.zf, sf := t.vg.sf, of := t.vg.of }
-  lo : t.lo = s.lo
-  k : t.k = s.k
-
-theorem Scal.mem {s t : S} (h : Scal s t) : t.vg.mem = s.vg.mem := by rw [h.vg]
-theorem Scal.xmm {s t : S} (h : Scal s t) : t.vg.xmm = s.vg.xmm := by rw [h.vg]
-theorem Scal.ymmHi {s t : S} (h : Scal s t) : t.vg.ymmHi = s.vg.ymmHi := by rw [h.vg]
-
 theorem Scal.holds {s t : S} (h : Scal s t) {r : XReg} {f : Nat → BitVec 64} (hr : Holds s.vg r f) :
     Holds t.vg r f := by
   unfold Holds at *; rw [h.xmm, h.ymmHi]; exact hr
-
-/-- Everything but the vector registers, the general registers and flags,
-and memory. -/
-def restOf (s : S) :=
-  (s.vg.rd, s.vg.wr, s.vg.ymmH, s.vg.zmmHiH, s.vg.mxcsr, s.vg.unknowns, s.vg.syms, s.lo, s.k)
-
-theorem Scal.rest {s t : S} (h : Scal s t) : restOf t = restOf s := by
-  unfold restOf; rw [h.vg, h.lo, h.k]
-
-theorem Same.rest {s t : S} (h : Same s t) : restOf t = restOf s := by
-  unfold restOf; rw [h.vg, h.lo, h.k]
 
 /-! ## Rebasing a block's facts -/
 
@@ -51,7 +30,7 @@ theorem Rel.rebase {L : Nat → Nat → BitVec 64} {rc : BitVec 64} {s₀ s t : 
     (hsi : t.vg.gpr .rsi = s₀.vg.gpr .rsi) : Rel L rc t a t where
   same := Same.refl t
   mem _ _ := rfl
-  regs r u hu := ht.holds (h.regs r u hu)
+  regs r u hu := Scal.holds ht (h.regs r u hu)
   out k u hu := by
     obtain ⟨hk, hv⟩ := h.out k u hu
     refine ⟨hk, ?_⟩
@@ -160,27 +139,6 @@ structure Kept (e s₁ s : S) : Prop where
 
 theorem Kept.rd {e s₁ s : S} (h : Kept e s₁ s) : s.vg.rd = s₁.vg.rd := congrArg (·.1) h.rest
 theorem Kept.wr {e s₁ s : S} (h : Kept e s₁ s) : s.vg.wr = s₁.vg.wr := congrArg (·.2.1) h.rest
-
-theorem inRegions_left {rs ws : List Region} {a : Addr} {n : Nat} (h : InRegions rs a n) :
-    InRegions (rs ++ ws) a n :=
-  let ⟨r, hr, hc⟩ := h; ⟨r, List.mem_append_left _ hr, hc⟩
-
-theorem inRegions_right {rs ws : List Region} {a : Addr} {n : Nat} (h : InRegions ws a n) :
-    InRegions (rs ++ ws) a n :=
-  let ⟨r, hr, hc⟩ := h; ⟨r, List.mem_append_right _ hr, hc⟩
-
-theorem sub_offset {base : Addr} {o n len : Nat} (h : o + n ≤ len) :
-    Region.Sub ⟨base + BitVec.ofNat 64 o, n⟩ ⟨base, len⟩ := by
-  intro a ha
-  simp only [Region.Contains] at *
-  have e : a - base = (a - (base + BitVec.ofNat 64 o)) + BitVec.ofNat 64 o := by bv_omega
-  rw [e, BitVec.toNat_add, BitVec.toNat_ofNat]
-  omega
-
-theorem contains_offset {base : Addr} {o n len : Nat} (h : o + n ≤ len) :
-    Region.Contains ⟨base, len⟩ (base + BitVec.ofNat 64 o) n := by
-  simp only [Region.Contains, add_sub_left, BitVec.toNat_ofNat]
-  omega
 
 theorem Kept.readK {e s₁ s : S} (hk : Kept e s₁ s) (hl : Layout e s₁) {a : Addr} {n : Nat}
     (h : (bufK e).Contains a n) : s.vg.mem.readW a (8 * n) = s₁.vg.mem.readW a (8 * n) := by
@@ -363,9 +321,7 @@ theorem head_step {e s₁ s : S} {S0 : Nat → List (BitVec 64)} {j : Nat} (hl :
     have e : val (St S0 j) (rcs j) (parT nextT x) = val (St S0 (j + 1)) (rcs (j + 1)) (parT .lane x) :=
       funext (val_parT S0 hS j x hx)
     rw [e] at hh
-    exact ht.holds hh
-
-theorem eval_ne (s : S) : Rind.X86_64.isa.eval (.vg .ne) s = s.vg.zf.map (!·) := rfl
+    exact Scal.holds ht hh
 
 /-- One pass of the loop: the rest of round `j`, and the start of the next. -/
 theorem pass {e s₁ s : S} {S0 : Nat → List (BitVec 64)} {j : Nat} (hl : Layout e s₁)

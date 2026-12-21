@@ -78,6 +78,94 @@ def quotes(path):
     return rust.parse("\n".join(re.findall(r"^```rust\n(.*?)^```$", (ROOT / path).read_text(), re.M | re.S)), "x86_64")
 
 
+def power_calls(source):
+    module = rust.parse(source, "x86_64")
+    expect("INC", sum(item.count("static INC:Inc=Inc(") for item in module["items"]), 1)
+    for struct, fields in [("Row", "[u64;32]"), ("Inc", "[u32;8]")]:
+        expect(struct, module["records"].get(struct), {
+            "repr": ["repr(C,align(64))"], "generics": "", "fields": [[None, fields]],
+        })
+    parsed = []
+    for name, token in [("power5", ""), ("powerx5", ",_:HaveBmi1Bmi2Adx")]:
+        call, symbol = name + "_call", "bn_" + name
+        params = "z:&mut[u64],table:&[Row],m:&[u64],n0:u64,i:u64"
+        calls = wrapper(module, call, params + token, ["let z=z.as_mut_ptr();", "unsafe{asm_call!(0)}"], unsafe=True)
+        expect(call, calls, [("sysv64", symbol, (
+            "z", "z", "table.as_ptr().cast()", "m.as_ptr()", "&n0", "m.len()as i32", "(i%32)as i32",
+        ))])
+        check_callee(module, symbol, "sysv64",
+                     "rp:*mut u64,ap:*const u64,table:*const u64,np:*const u64,n0:*const u64,num:i32,power:i32")
+        [operands] = rust.function(module, call)["calls"]
+        [offset] = operands["stack_offsets"]
+        roles = ", ".join("." + reg for reg in operands["registers"])
+        parsed.append((name, symbol, f"⟨{roles}, {offset}⟩"))
+    return parsed
+
+
+def rsaz_calls(sysv):
+    """Check both the in-place pointer choices and the final SysV operands."""
+    module = rust.parse((ROOT / "rind/src/low/x86_64/rsaz.rs").read_text(), "x86_64")
+    expect("Table", module["records"].get("Table"), {
+        "repr": ["repr(C,align(64))"], "generics": "", "fields": [[None, "[u64;32*18]"]],
+    })
+    prefix = "Routines<'_>::"
+    for method, extra, args in [
+        ("mul", ",a:&Red,b:&Red", "r,a,b"), ("mul_by", ",b:&Red", "r,r,b"),
+        ("mul_self", "", "r,r,r"), ("sqr", ",a:&Red,count:i32", "r,a,count"),
+        ("sqr_by", ",count:i32", "r,r,count"),
+    ]:
+        raw = method.split("_")[0] + "_raw"
+        cast = ["let r:*mut Red=r;"] if "_" in method else []
+        wrapper(module, prefix + method, "self:&Self,r:&mut Red" + extra, [*cast, f"self.{raw}({args});"])
+    macro = 'unsafe extern "sysv64" fn$name($($arg:$ty),*){'
+    expect("rsaz_routine", sum(macro in item for item in module["items"] if item.startswith("macro_rules!rsaz_routine{")), 1)
+    for name, params, args, signature, binders in [
+        ("norm2red", "_:HaveAvx2,red:&mut Red,norm:&[u64;16]", ("red.as_mut_ptr()", "norm.as_ptr()"),
+         "red:*mut u64,norm:*const u64", "t r a"),
+        ("red2norm", "_:HaveAvx2,norm:&mut[u64;16],red:&Red", ("norm.as_mut_ptr()", "red.as_ptr()"),
+         "norm:*mut u64,red:*const u64", "t r a"),
+        ("scatter", "_:HaveAvx2,table:&mut Table,val:&Red,i:u32", ("table.0.as_mut_ptr()", "val.as_ptr()", "i"),
+         "table:*mut u64,val:*const u64,i:u32", "t r a i"),
+        ("gather", "_:HaveAvx2,val:&mut Red,table:&Table,i:u32", ("val.as_mut_ptr()", "table.0.as_ptr()", "i"),
+         "val:*mut u64,table:*const u64,i:u32", "t r a i"),
+        ("mul", "self:&Self,r:*mut Red,a:*const Red,b:*const Red",
+         ("r.cast()", "a.cast()", "b.cast()", "self.m.as_ptr()", "self.n0"),
+         "r:*mut u64,a:*const u64,b:*const u64,m:*const u64,n0:u64", "f z op"),
+        ("sqr", "self:&Self,r:*mut Red,a:*const Red,count:i32",
+         ("r.cast()", "a.cast()", "self.m.as_ptr()", "self.n0", "count"),
+         "r:*mut u64,a:*const u64,m:*const u64,n0:u64,count:i32", "f z a c"),
+    ]:
+        leaf = prefix + name + "_raw" if name in ("mul", "sqr") else name
+        indexed = name in ("scatter", "gather")
+        symbol = f"rsaz_1024_{name}{'5' if indexed else ''}_avx2"
+        check = ["assert!(i<32);"] if name == "scatter" else []
+        calls = wrapper(module, leaf, params, [*check, "unsafe{asm_call!(0)};"])
+        expect(leaf, calls, [("sysv64", symbol, args)])
+        expect(symbol, sum(f"{symbol}({signature})" in item for item in module["items"]
+                           if item.startswith("rsaz_routine!(")), 1)
+        [call] = rust.function(module, leaf)["calls"]
+        roles = " ".join("." + reg for reg in call["registers"])
+        ns = "rind.x86_64.rsazBinding"
+        bounds = " (hi : i.val < 32)" if indexed else " (hc : 0 < c.val)" if name == "sqr" else ""
+        sysv.add("rsaz" + name.capitalize(), binders, "rind::low::x86_64::rsaz::" + symbol,
+                 f"{ns}.{name}Call", "_", f"{ns}.{name}Binding {roles}", bounds=bounds)
+
+
+def power_proof(baseline):
+    end = ", endN" if baseline else ""
+    first = "endN, " if baseline else ""
+    return f"""rintro s ⟨wr, ra, rn, rt, ri, rw, rinc, lo, sp, oa, on, oi, op, ot, oinc,
+      sn, st, si, atbl, ainc, inc{end}, width, power, word, inv, a, n, b⟩
+    obtain ⟨tr, u, e, p⟩ := RUN s ⟨{first}width.symm ▸ hk, width.symm ▸ hd, width.symm ▸ hw,
+      wr, ra, rn, rt, ri, rw, rinc, lo, sp, oa, on, oi, op, ot, oinc, sn, st, si, atbl, ainc, inc,
+      by rw [word, inv]; exact hn, by rw [power]; exact hp⟩
+    refine ⟨tr, u, e, ⟨p.mem, p.abi, p.rax, p.wr, p.rd⟩, ?_⟩
+    rintro r ⟨len, hr⟩
+    have res := p.mont
+    rw [hr, n, a, b, width] at res
+    exact ⟨len, res⟩"""
+
+
 def affine(source):
     module = rust.parse(source, "x86_64")
     model = quotes("proofs/Rind/X86_64/FunsExternal.lean")
@@ -162,7 +250,10 @@ class Linkage:
             "point": ("MlDsaPoint", "MlDsa"),
             "acc": ("MlDsaAcc", "MlDsa"),
             "montBinding": ("RsaMont", "RsaMont"),
+            "rsazBinding": ("Rsaz", "RsaMont"),
+            "powerBinding": ("Power5", "RsaMont"),
             "keccakPermute": ("KeccakPermute", "Keccak"),
+            "sha256x8": ("Sha256x8", "Sha256x8"),
         }[binding.split()[0].rsplit(".", 2)[-2]]
         self.modules.add(module)
         self.layouts.append(f'''def {name}Call := assembly_call% "{path}"
@@ -592,7 +683,33 @@ def keccak_permute(hol):
     return path, " ".join("." + registers[arg].lower() for arg in inputs)
 
 
-def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call):
+SHA256X8_PROOF = """rintro s ⟨rd, wr, room, sepD, sepB, sepK, sepBD, sepKD, hc, hb, hw⟩
+    obtain ⟨t, u, e, p⟩ := RUN s ⟨rd, wr, room, sepD, sepB, sepK, sepBD, sepKD, hw.trans hk⟩
+    refine ⟨t, u, e, ⟨p.gpr, p.other, p.rd, p.wr, p.mem⟩, ?_⟩
+    intro r hr
+    rw [← hr, ← hc, ← hb]
+    exact p.out"""
+
+
+def sha256x8(hol):
+    """Check the eight-way SHA-256 compression's chaining values, blocks, table and clobbers."""
+    name = "compress"
+    path = f"rind::low::x86_64::sha256x8::{name}"
+    try:
+        block = hol["Wrapper"]("x86_64", path)
+    except hol["Untranslatable"] as e:
+        raise ValueError(str(e)) from e
+    expect(name, block.order, ["states", "blocks", "table"])
+    expect(name, block.args, {"states": ("mut", "u32", 64), "blocks": ("ref", "u8", 512), "table": ("ref", "u32", 520)})
+    expect(name, (block.return_type, block.options, block.prepared, block.rows), (None, set(), {}, {"states": 8, "blocks": 64}))
+    expect(name, block.written, {"RAX", "RCX", "R9", "R11"} | {f"ZMM{i}" for i in range(16)})
+    inputs = ["states.as_mut_ptr()", "blocks.as_ptr()", "table.as_ptr()"]
+    expect(name, sorted(block.inputs.values()), sorted(inputs))
+    registers = {expr: reg for reg, expr in block.inputs.items()}
+    return path, " ".join("." + registers[arg].lower() for arg in inputs)
+
+
+def emit(folder, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, sha256x8_call):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -718,6 +835,21 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
             link=(sysv, name, operands, f"{linux}{lengths} {width} hn lt", f"{linux}{lengths} hk hw", mont_proof(name)),
             bounds=bounds,
         ))
+    for name, symbol, roles in powers:
+        ns = "rind.x86_64.powerBinding"
+        baseline = name == "power5"
+        args = "z table m n0 i" if baseline else "z table m n0 i token"
+        bits = 27 if baseline else 29
+        bounds = ("\n      (hz : z.length = m.length) (ht : table.length = m.length)"
+                  f"\n      (hk : 8 ≤ m.length) (hd : m.length % 8 = 0) (hw : m.length < 2 ^ {bits})")
+        x86_drivers.append(declaration(
+            folder, "X86_64", name.capitalize(), sysv_module, f"rind.x86_64.{name}_spec_generated",
+            f"rind::low::x86_64::mont_exp::{symbol}", f"rind.x86_64.{name}.{symbol}_correct",
+            f"{ns}.{name}Call", "z", f"{ns}.{name}Binding {roles}",
+            link=(sysv, name, args, "hz ht hk hd hw hn hp", "hz ht hk hd hw", power_proof(baseline)),
+            bounds=bounds,
+        ))
+    rsaz_calls(sysv)
     mix_ns = "rind.x86_64.mixAdd"
     for name, path, words, suffix, roles, writes in x86_mix:
         curve = f"p{words * 64}{suffix}"
@@ -734,6 +866,13 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
         folder, "X86_64", "KeccakPermute", sysv_module, "rind.x86_64.sha3_keccak4x_permute_generated",
         path, f"{ns}.permute_correct", f"{ns}.call", "a", f"{ns}.binding {roles}",
         link=(sysv, "keccakPermute", "a k", "hk", "", KECCAK_PERMUTE_PROOF),
+    ))
+    path, roles = sha256x8_call
+    ns = "rind.x86_64.sha256x8"
+    x86_drivers.append(declaration(
+        folder, "X86_64", "Sha256x8", sysv_module, "rind.x86_64.sha256x8_compress_generated",
+        path, f"{ns}.compress_correct", f"{ns}.call", "c", f"{ns}.binding {roles}",
+        link=(sysv, "sha256x8", "c b k", "hk", "", SHA256X8_PROOF),
     ))
     ns = "rind.x86_64.affine"
     for variant, symbol, regs in affine_calls:
@@ -765,6 +904,7 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
+        powers = power_calls((ROOT / "rind/src/low/x86_64/mont_exp.rs").read_text())
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         acc_blocks = accumulations(hol)
@@ -774,8 +914,9 @@ def main():
         chacha_arm_calls = chacha_arm()
         one_pass_calls = one_pass((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text())
         permute_call = keccak_permute(hol)
+        sha256x8_call = sha256x8(hol)
         if options.emit is not None:
-            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call)
+            emit(options.emit, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, sha256x8_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

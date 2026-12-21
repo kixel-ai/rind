@@ -19,6 +19,8 @@ inductive Layout (im : Image) : Prog isa → Addr → Addr → Prop
   | exitZero {reg c p q} : Linked.Test im (.vg (.zero .x reg)) p q →
       Layout im c (p+4) p →
       Layout im (.ite (.vg (.nonzero .x reg)) (.loop c (.vg (.nonzero .x reg))) (.block [])) p q
+  | enterNe {c p q} : Linked.Test im (.flags .ne) p q → Layout im c q p →
+      Layout im (.ite (.flags .eq) (.block []) (.loop c (.flags .ne))) p (p+4)
   | jump {c p q r} : Linked.Edge im p q → Layout im c q r → Layout im c p r
   | exit {c p q r} : Layout im c p q → Linked.Edge im q r → Layout im c p r
   | call {name c p q r off} : -2^25 ≤ off ∧ off < 2^25 →
@@ -56,6 +58,18 @@ theorem Layout.lifts (h : Layout im c p r) (ok : supportedCode c) : Lifts im c p
       cases taken <;> exact step
     simp only [supportedCode, Bool.and_eq_true] at ok
     exact .branch route ((body ok.1).loop route) ((Placed.nil _).lifts (supported ok.2))
+  | @enterNe c p q test _ ih =>
+    -- The first B.NE implements the inverted skip, then serves as the latch.
+    simp only [supportedCode, Bool.and_eq_true] at ok
+    obtain ⟨_, fetch, take⟩ := test.step
+    have route : Routes im (.flags .eq) p (p+4) q := by
+      intro s a taken rel eval pc
+      have ne : isa.eval (.flags .ne) s = some (!taken) :=
+        congrArg (fun b => some (!b)) (show s.vg.zf = taken from Option.some.inj eval)
+      have step := Routes.direct fetch take test.dest s a _ rel ne pc
+      cases taken <;> exact step
+    exact .branch route ((Placed.nil _).lifts (supported ok.1))
+      ((ih ok.2).loop (.direct fetch take test.dest))
   | jump edge _ body =>
     obtain ⟨_, fetch, take⟩ := edge.step
     exact .jump fetch take (by rw [edge.dest]; exact body ok)

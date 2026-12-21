@@ -245,9 +245,12 @@ private def privateKey := fixture publicKey 16#usize 32#usize 1024#usize p q d
 
 private theorem privateKeyInv : PrivKeyInv privateKey := by
   unfold PrivKeyInv
+-- BEGIN x86_64
+  unfold ExponentFits
+-- END x86_64
 -- aarch64:   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
 -- BEGIN x86_64
-  refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl ⟨rfl, fun h => by contradiction⟩⟩ <;>
+  refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl ⟨rfl, fun h => by contradiction⟩⟩ <;>
 -- END x86_64
     decide +kernel
 
@@ -375,6 +378,13 @@ theorem rsaLoad2048Pkcs8 (h : Runs) (held : low.entry.Entry.assert_held = ok ())
   intro k hk
   cases hk
 
+theorem rsaPrivateRsaz (ha : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t))
+    (hd : low.x86_64.cpu.HaveBmi2Adx.check = ok none) (hm : ∃ g, low.mcdt.Mcdt.enter = ok g)
+    (hi : IfmaCheckReturns) : hypotheses_of% private_op_rsaz_spec := by
+  obtain ⟨t, ht⟩ := ha
+  exact ⟨t, ht, hd, hm, hi, privateKey, privateKeyInv, rfl, limbs 128#usize 0#usize 0,
+    by decide, by decide +kernel, trivial⟩
+
 theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
     (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hi : IfmaCheckReturns) :
     hypotheses_of% private_op_rsa2048_spec := by
@@ -438,8 +448,8 @@ private theorem wideLoaded : KeyLoaded widePublic nWide 5 := by
   decide +kernel
 
 private theorem wideInv (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : PrivKeyInv wideKey := by
-  unfold PrivKeyInv
-  refine ⟨wideLoaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  unfold PrivKeyInv ExponentFits
+  refine ⟨wideLoaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     Or.inl ⟨rfl, fun _ _ => hn⟩⟩ <;> decide +kernel
 
 private theorem widePair (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) :

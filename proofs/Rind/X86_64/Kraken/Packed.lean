@@ -1,13 +1,14 @@
 module
 public import Rind.X86_64.Kraken.Sha256
+public import Rind.X86_64.Kraken.Wide
 
 @[expose] public section
 namespace Rind.X86_64.Ground
 
-open VG.X86_64 (XBinOp XOp dword shufDwords)
+open VG.X86_64 (XBinOp XOp XShiftOp dword qword ofDwords shufDwords)
 
 theorem packedAdd (a b : BitVec 128) :
-    BitVec.packedBinOp (simdW := .W128) .W32 (· + ·) a b = XBinOp.paddd.eval a b :=
+    BitVec.packedBinOp (simdW := .W128) Width.W32.toLaneWidth (· + ·) a b = XBinOp.paddd.eval a b :=
   packDwords (dword a 0 + dword b 0) (dword a 1 + dword b 1)
     (dword a 2 + dword b 2) (dword a 3 + dword b 3)
 
@@ -105,8 +106,135 @@ theorem alignedBytes (a b : BitVec 128) (n : BitVec 8) :
   simp only [Nat.mod_eq_of_lt hi, Nat.div_eq_of_lt hi, Nat.mul_zero, Nat.zero_add, byte, BitVec.lane]
   rfl
 
+private theorem pack32 (f : Nat → BitVec 32) :
+    BitVec.ofLanes 128 32 f = ofDwords (f 0) (f 1) (f 2) (f 3) := by
+  rw [← BitVec.setWidth_eq (x := ofDwords (f 0) (f 1) (f 2) (f 3))]
+  simp only [BitVec.ofLanes, show List.range (128/32) = [0,1,2,3] by decide,
+    List.foldl_cons, List.foldl_nil, ofDwords]
+  repeat' erw [BitVec.setWidth_append_eq_shiftLeft_setWidth_or]
+  simp only [BitVec.shiftLeft_or_distrib,
+    ← BitVec.shiftLeft_add, Nat.reduceAdd, Nat.reduceMul, BitVec.shiftLeft_zero, BitVec.zero_or]
+  conv =>
+    lhs
+    repeat (rw [BitVec.or_comm]; rhs)
+  simp only [BitVec.or_assoc]
+private theorem pack64 (f : Nat → BitVec 64) : BitVec.ofLanes 128 64 f = f 1 ++ f 0 := by
+  rw [← BitVec.setWidth_eq (x := f 1 ++ f 0)]
+  simp only [BitVec.ofLanes, show List.range (128/64) = [0,1] by decide,
+    List.foldl_cons, List.foldl_nil]
+  erw [BitVec.setWidth_append_eq_shiftLeft_setWidth_or]
+  simp only [BitVec.zero_or, Nat.reduceMul, BitVec.shiftLeft_zero]
+  exact BitVec.or_comm _ _
+private theorem wordsCongr {f g : Nat → BitVec 16} (eq : ∀ i < 8, f i = g i) :
+    ofWords f = ofWords g := by
+  simp (disch := decide) only [ofWords, eq]
+
+theorem packedAddQ (a b : BitVec 128) :
+    BitVec.packedBinOp (simdW := .W128) Width.W64.toLaneWidth (· + ·) a b = XBinOp.paddq.eval a b := by
+  rw [packed_ofLanes]; exact pack64 _
+
+theorem packedAddW (a b : BitVec 128) :
+    BitVec.packedBinOp (simdW := .W128) Width.W16.toLaneWidth (· + ·) a b = XBinOp.paddw.eval a b := by
+  rw [packed_ofLanes]; exact pack16 _
+
+/-! Kraken interleaves lanes of each 16-byte block, VG each 128-bit lane. -/
+
+theorem unpackLowD (a b : BitVec 128) :
+    BitVec.unpack Width.W32.bits false a b = XBinOp.punpckldq.eval a b := by
+  unfold BitVec.unpack; rw [pack32]; rfl
+theorem unpackHighD (a b : BitVec 128) :
+    BitVec.unpack Width.W32.bits true a b = XBinOp.punpckhdq.eval a b := by
+  unfold BitVec.unpack; rw [pack32]; rfl
+theorem unpackLowQ (a b : BitVec 128) :
+    BitVec.unpack Width.W64.bits false a b = XBinOp.punpcklqdq.eval a b := by
+  unfold BitVec.unpack; rw [pack64]; rfl
+theorem unpackHighQ (a b : BitVec 128) :
+    BitVec.unpack Width.W64.bits true a b = XBinOp.punpckhqdq.eval a b := by
+  unfold BitVec.unpack; rw [pack64]; rfl
+theorem unpackLowW (a b : BitVec 128) :
+    BitVec.unpack Width.W16.bits false a b = XBinOp.punpcklwd.eval a b := by
+  unfold BitVec.unpack; rw [pack16, XBinOp.eval]
+  apply wordsCongr
+  intro i hi
+  simp only [Width.bits, BitVec.lane, word, beq_iff_eq, Bool.false_eq_true, ↓reduceIte]
+  split <;> congr 1 <;> omega
+theorem unpackHighW (a b : BitVec 128) :
+    BitVec.unpack Width.W16.bits true a b = XBinOp.punpckhwd.eval a b := by
+  unfold BitVec.unpack; rw [pack16, XBinOp.eval]
+  apply wordsCongr
+  intro i hi
+  simp only [Width.bits, BitVec.lane, word, beq_iff_eq, ↓reduceIte]
+  split <;> congr 1 <;> omega
+
+/-! A count at least the lane width clears every lane in both models. -/
+
+private theorem zeroDwords : ofDwords 0 0 0 0 = 0 := by decide
+private theorem zeroQwords : (0 : BitVec 64) ++ (0 : BitVec 64) = (0 : BitVec 128) := by decide
+private theorem zeroWords : ofWords (fun _ => 0) = 0 := by decide
+
+theorem shiftLeftD (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) Width.W32.toLaneWidth
+      (fun x => if n.toNat < Width.W32.bits then x <<< n.toNat else 0) a = XShiftOp.pslld.eval a n := by
+  rw [map_ofLanes, pack32]
+  by_cases small : n.toNat < 32
+  · simp only [XShiftOp.eval, small, show ¬ 31 < n.toNat by omega, Width.bits, ↓reduceIte]; rfl
+  · simp only [XShiftOp.eval, small, show 31 < n.toNat by omega, Width.bits, ↓reduceIte, zeroDwords]
+theorem shiftRightD (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) Width.W32.toLaneWidth
+      (fun x => if n.toNat < Width.W32.bits then x >>> n.toNat else 0) a = XShiftOp.psrld.eval a n := by
+  rw [map_ofLanes, pack32]
+  by_cases small : n.toNat < 32
+  · simp only [XShiftOp.eval, small, show ¬ 31 < n.toNat by omega, Width.bits, ↓reduceIte]; rfl
+  · simp only [XShiftOp.eval, small, show 31 < n.toNat by omega, Width.bits, ↓reduceIte, zeroDwords]
+theorem shiftLeftQ (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) Width.W64.toLaneWidth
+      (fun x => if n.toNat < Width.W64.bits then x <<< n.toNat else 0) a = XShiftOp.psllq.eval a n := by
+  rw [map_ofLanes, pack64]
+  by_cases small : n.toNat < 64
+  · simp only [XShiftOp.eval, small, show ¬ 63 < n.toNat by omega, Width.bits, ↓reduceIte]; rfl
+  · simp only [XShiftOp.eval, small, show 63 < n.toNat by omega, Width.bits, ↓reduceIte, zeroQwords]
+theorem shiftRightQ (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) Width.W64.toLaneWidth
+      (fun x => if n.toNat < Width.W64.bits then x >>> n.toNat else 0) a = XShiftOp.psrlq.eval a n := by
+  rw [map_ofLanes, pack64]
+  by_cases small : n.toNat < 64
+  · simp only [XShiftOp.eval, small, show ¬ 63 < n.toNat by omega, Width.bits, ↓reduceIte]; rfl
+  · simp only [XShiftOp.eval, small, show 63 < n.toNat by omega, Width.bits, ↓reduceIte, zeroQwords]
+theorem shiftLeftW (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) Width.W16.toLaneWidth
+      (fun x => if n.toNat < Width.W16.bits then x <<< n.toNat else 0) a = XShiftOp.psllw.eval a n := by
+  rw [map_ofLanes, pack16]
+  by_cases small : n.toNat < 16
+  · simp only [XShiftOp.eval, small, show ¬ 15 < n.toNat by omega, Width.bits, ↓reduceIte]; rfl
+  · simp only [XShiftOp.eval, small, show 15 < n.toNat by omega, Width.bits, ↓reduceIte, zeroWords]
+theorem shiftRightW (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) Width.W16.toLaneWidth
+      (fun x => if n.toNat < Width.W16.bits then x >>> n.toNat else 0) a = XShiftOp.psrlw.eval a n := by
+  rw [map_ofLanes, pack16]
+  by_cases small : n.toNat < 16
+  · simp only [XShiftOp.eval, small, show ¬ 15 < n.toNat by omega, Width.bits, ↓reduceIte]; rfl
+  · simp only [XShiftOp.eval, small, show 15 < n.toNat by omega, Width.bits, ↓reduceIte, zeroWords]
+
+/-- VPRORQ rotates each quadword by the immediate modulo 64. -/
+theorem rotateQwords (a : BitVec 128) (n : BitVec 8) :
+    BitVec.mapLanes (simdW := .W128) Width.W64.toLaneWidth
+      (·.rotateRight (n.toNat % Width.W64.bits)) a = VG.X86_64.rorQwords a n := by
+  rw [map_ofLanes, pack64]; rfl
+
 inductive Packed (d r : Xmm) : XOp → AvxOperation .W128 → Prop
-  | add : Packed d r (.bin .paddd d r) (.paddd (.avx (x d)) (.avx (x r)))
+  | add : Packed d r (.bin .paddd d r) (.padd .W32 (.avx (x d)) (.avx (x r)))
+  | addQ : Packed d r (.bin .paddq d r) (.padd .W64 (.avx (x d)) (.avx (x r)))
+  | addW : Packed d r (.bin .paddw d r) (.padd .W16 (.avx (x d)) (.avx (x r)))
+  | xor : Packed d r (.bin .pxor d r) (.pxor (.avx (x d)) (.avx (x r)))
+  | or : Packed d r (.bin .por d r) (.por (.avx (x d)) (.avx (x r)))
+  | and : Packed d r (.bin .pand d r) (.pand (.avx (x d)) (.avx (x r)))
+  | andn : Packed d r (.bin .pandn d r) (.pandn (.avx (x d)) (.avx (x r)))
+  | lowD : Packed d r (.bin .punpckldq d r) (.punpckl .W32 (.avx (x d)) (.avx (x r)))
+  | highD : Packed d r (.bin .punpckhdq d r) (.punpckh .W32 (.avx (x d)) (.avx (x r)))
+  | lowQ : Packed d r (.bin .punpcklqdq d r) (.punpckl .W64 (.avx (x d)) (.avx (x r)))
+  | highQ : Packed d r (.bin .punpckhqdq d r) (.punpckh .W64 (.avx (x d)) (.avx (x r)))
+  | lowW : Packed d r (.bin .punpcklwd d r) (.punpckl .W16 (.avx (x d)) (.avx (x r)))
+  | highW : Packed d r (.bin .punpckhwd d r) (.punpckh .W16 (.avx (x d)) (.avx (x r)))
   | shuffle (n : BitVec 8) : Packed d r (.pshufd d r n)
       (.pshufd (.avx (x d)) (.avx (x r)) (imm8 n))
   | bytes : Packed d r (.bin .pshufb d r) (.pshufb (.avx (x d)) (.avx (x r)))
@@ -120,12 +248,37 @@ theorem Packed.refines {d r i j} (form : Packed d r i j) :
   intro s t k h e
   simp only [VG.X86_64.exec, Option.some.injEq] at e
   subst t
-  cases form <;> refine ⟨rfl, rfl, ?_⟩
-  all_goals
-    intro _ p
+  -- `simp` does not index these lane lemmas, so `rw` applies them.
+  cases form <;> refine ⟨rfl, rfl, ?_⟩ <;> intro _ p <;>
     simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
-      MachineData.setAvxLegacy, h.readX, imm8_bits, Ground.shuffle, shuffledBytes, alignedBytes, blendedWords]
-    try erw [packedAdd]
-    exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+      MachineData.setAvxLegacy, h.readX, imm8_bits, Ground.shuffle, shuffledBytes, alignedBytes,
+      blendedWords] <;>
+    first
+    | rw [packedAdd] | rw [packedAddQ] | rw [packedAddW] | rw [unpackLowD] | rw [unpackHighD]
+    | rw [unpackLowQ] | rw [unpackHighQ] | rw [unpackLowW] | rw [unpackHighW] | skip
+  all_goals exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+/-- The legacy logical shifts by an immediate Kraken models. Both models
+clear every lane when the count reaches the lane width. -/
+inductive Shifted (d : Xmm) (n : BitVec 8) : XShiftOp → AvxOperation .W128 → Prop
+  | leftD : Shifted d n .pslld (.psll .W32 (.avx (x d)) (.imm8 (imm8 n)))
+  | rightD : Shifted d n .psrld (.psrl .W32 (.avx (x d)) (.imm8 (imm8 n)))
+  | leftQ : Shifted d n .psllq (.psll .W64 (.avx (x d)) (.imm8 (imm8 n)))
+  | rightQ : Shifted d n .psrlq (.psrl .W64 (.avx (x d)) (.imm8 (imm8 n)))
+  | leftW : Shifted d n .psllw (.psll .W16 (.avx (x d)) (.imm8 (imm8 n)))
+  | rightW : Shifted d n .psrlw (.psrl .W16 (.avx (x d)) (.imm8 (imm8 n)))
+
+theorem Shifted.refines {d n op j} (form : Shifted d n op j) :
+    Refines (.xop (.shift op d n)) (.avx .W64 .W128 j) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  cases form <;> refine ⟨rfl, rfl, ?_⟩ <;> intro _ p <;>
+    simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+      AvxShiftCount.interp, MachineData.setAvxLegacy, h.readX, imm8_bits] <;>
+    first
+    | rw [shiftLeftD] | rw [shiftRightD] | rw [shiftLeftQ] | rw [shiftRightQ] | rw [shiftLeftW]
+    | rw [shiftRightW]
+  all_goals exact ⟨trivial, rfl, rfl, h.writeX d _⟩
 
 end Rind.X86_64.Ground

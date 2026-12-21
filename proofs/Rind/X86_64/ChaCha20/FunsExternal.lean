@@ -63,4 +63,18 @@ opaque low.x86_64.chacha20.cipher_ssse3_4x
 
 opaque low.x86_64.cpu.HaveSse41.check : Result (Option low.x86_64.cpu.HaveSse41)
 
+/-! `aead::Sealer`'s Poly1305: pyca/verified-garbage's AVX-512 IFMA and AVX2
+updates of whole blocks, behind one wrapper each, whose contracts
+`Rind.X86_64.Generated.VgPoly1305` restates. -/
+
+opaque low.x86_64.cpu.HaveIfmaForVgPoly1305.check : Result (Option low.x86_64.cpu.HaveIfmaForVgPoly1305)
+
+opaque low.x86_64.poly1305.update_ifma
+  : low.x86_64.cpu.HaveIfmaForVgPoly1305 → Std.Array Std.U64 3#usize → Std.Array Std.U64 2#usize →
+    Std.U64 → Slice (Std.Array Std.U8 16#usize) → Result (Std.Array Std.U64 3#usize)
+
+opaque low.x86_64.poly1305.update_avx2
+  : low.x86_64.cpu.HaveAvx2 → Std.Array Std.U64 3#usize → Std.Array Std.U64 2#usize →
+    Std.U64 → Slice (Std.Array Std.U8 16#usize) → Result (Std.Array Std.U64 3#usize)
+
 end rind.x86_64.chacha20

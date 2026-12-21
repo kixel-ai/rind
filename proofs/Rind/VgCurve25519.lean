@@ -3,6 +3,7 @@ public import Rind.BytesLayout
 public import Rind.Ed25519
 public import Proofs.Curve25519.X25519
 public import VerifiedGarbage.Spec.Ed25519
+import Rind.X25519Ladder
 @[expose] public section
 open Aeneas Aeneas.Std
 
@@ -316,7 +317,7 @@ theorem vgX25519_eq_rfcx25519 (k u : Nat) : vgX25519 k u = rfcx25519 k u := by
   rw [fold_eq _ _ _ _ (by change 0 ≤ 1; decide), loop_eq]
   simp only [state, fe_zero, fe_one]
   unfold x
-  rw [fe_ofNat]
+  rw [fe_ofNat, rfcx25519_eq_ladder]
   rfl
 
 end rind.spec
