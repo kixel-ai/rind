@@ -2320,11 +2320,20 @@ LEAN
 # together. Where this host has no cake_lpr, it says so, and the run names the
 # check as not run at its end.
 bv_lrat_check() {
+    local allow_empty=
+    if [[ ${3:-} == --allow-empty ]]; then
+        allow_empty=--allow-empty
+    elif [[ -n ${3:-} ]]; then
+        echo "admin/prove: invalid bv_lrat_check option: $3" >&2
+        return 2
+    fi
     if [[ -z $bv_lrat ]]; then
         echo "admin/prove: no cake_lpr on this host, so $bv_lrat_skipped are not checked" >&2
         return
     fi
-    "$root/admin/check-bv-lrat" -j "$(jobs_fitting 3 3 4)" "$1" "$2"
+    # Scoped replay may legitimately have no certificates. Full runs keep the
+    # checker’s non-empty guard below.
+    "$root/admin/check-bv-lrat" ${allow_empty:+"$allow_empty"} -j "$(jobs_fitting 3 3 4)" "$1" "$2"
 }
 
 # Weekly independent check. Only Rind declarations are roots. Exclude the
@@ -7074,7 +7083,7 @@ if [[ ${#modules[@]} -gt 0 ]]; then
         replay_modules "$dir" "$dir/modules" replay --allowed-axioms="$dir/allowed" --check-unused
         echo "admin/prove: scoped replay status: passed" >&2
         echo "admin/prove: scoped bv_decide LRAT check: running" >&2
-        bv_lrat_check "../$out/scoped-bv-lrat" "$dir/modules"
+        bv_lrat_check "../$out/scoped-bv-lrat" "$dir/modules" --allow-empty
         if [[ -z $bv_lrat ]]; then
             echo "admin/prove: not run on this host: $bv_lrat_skipped" >&2
             exit 1
