@@ -54,6 +54,23 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/AesGcmApi.lean", "module\npublic import Rind.X86_64.Simd\npublic import Rind.X86_64.AeadDispatch\n")
     write(rind / "Der/Spec.lean", "module\nimport all Rind.Der.Funs\n")
     write(rind / "Aarch64/Spec.lean", "module\nimport Rind.Aarch64.X25519\n")
+    # Generated x86 bindings import the tracked ABI chain. Its binding modules
+    # reach generated signature-family types, so a scoped build must include
+    # all three families even when their outputs are absent from the checkout.
+    write(rind / "X86_64/Abi.lean", "module\npublic import Rind.X86_64.Generated.AssemblyLinked\n")
+    write(rind / "X86_64/Generated/AssemblyLinked.lean", "module\n"
+          "public import Rind.X86_64.MlDsaPointBinding\n"
+          "public import Rind.X86_64.KeccakPermuteBinding\n"
+          "public import Rind.X86_64.RsaMontBinding\n")
+    write(rind / "X86_64/MlDsaPointBinding.lean", "module\npublic import Rind.X86_64.MlDsa.AssemblyExternal\n")
+    write(rind / "X86_64/KeccakPermuteBinding.lean", "module\npublic import Rind.X86_64.SlhDsa.AssemblyExternal\n")
+    write(rind / "X86_64/RsaMontBinding.lean", "module\npublic import Rind.X86_64.Rsa.AssemblyExternal\n")
+    write(rind / "X86_64/MlDsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.MlDsa.Types\n")
+    write(rind / "X86_64/SlhDsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.SlhDsa.Types\n")
+    write(rind / "X86_64/Rsa/AssemblyExternal.lean", "module\npublic import Rind.X86_64.Rsa.Types\n")
+    write(rind / "X86_64/Setup/FunsExternal.lean", "module\npublic import Rind.X86_64.Funs\npublic import Rind.X86_64.Setup.Types\n")
+    write(rind / "X86_64/Setup/Types.lean", "module\n")
+    assert select("Rind.X86_64.Setup.FunsExternal") == ["Der", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Curve25519", "X86_64.Curve448", "X86_64.Curves", "X86_64.MlDsa", "X86_64.MlKem", "X86_64.Nist", "X86_64.P448", "X86_64.Rsa", "X86_64.Setup", "X86_64.SlhDsa", "X86_64.Symmetric"]
     write(rind / "ScopedCheck.lean", "module\npublic meta import Rind.X86_64.AesGcmApi\n")
 
     # On a cold checkout, a root outside the translated namespaces still
@@ -211,7 +228,9 @@ public import Rind.X86_64.RsaSign
         setup = f"Rind.{target}.Setup.Funs"
         expected = sorted(base + ops +
                           [f"{target}.{family}" for family in
-                           ("Aes", "ChaCha20", "Curve25519", "Curve448", "Curves", "MlKem", "Nist", "P448", "Setup", "Symmetric")])
+                           ("Aes", "ChaCha20", "Curve25519", "Curve448", "Curves", "MlKem", "Nist", "P448", "Setup", "Symmetric") +
+                           (("MlDsa", "Rsa", "SlhDsa") if target == "X86_64" else
+                            ("MlDsa", "Rsa") if target == "Aarch64" else ())])
         assert select(setup) == expected
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected

@@ -133,6 +133,15 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
 pub struct HaveCryptoExt(());
 
 impl HaveCryptoExt {
+    /// BINSEC denies the extension but runs AES-192 key setup natively under gdb.
+    #[cfg(test)]
+    pub(super) fn for_binsec_aes() -> Self {
+        assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
+        assert!(std::arch::is_aarch64_feature_detected!("aes"));
+        assert!(std::arch::is_aarch64_feature_detected!("sha2"));
+        Self(())
+    }
+
     /// Detects the extension once, then answers from the cached result.
     pub fn check() -> Option<Self> {
         has(CRYPTO_EXT).then_some(Self(()))
@@ -146,10 +155,10 @@ impl HaveCryptoExt {
 pub struct HaveSha3(());
 
 impl HaveSha3 {
-    /// Only for VG encapsulation calls stubbed by `admin/ct-binsec`.
+    /// Only for VG encapsulation and compression calls stubbed by `admin/ct-binsec`.
     #[cfg(test)]
     #[cfg_attr(coverage_nightly, coverage(off))]
-    pub(super) fn for_binsec_mlkem() -> Self {
+    pub(super) fn for_binsec() -> Self {
         assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
         Self(())
     }
@@ -194,19 +203,14 @@ impl HaveSve2 {
 
 #[cfg(any(test, feature = "__test"))]
 std::thread_local! {
-    /// Whether [`HaveSve2::check`] passes on this thread whatever the CPU
-    /// has: for `admin/ct-binsec`, which stubs the VG
-    /// routines it picks by their contracts (its `CONTRACTS`), natively too,
-    /// so that BINSEC checks the Rust around them with SVE2 denied. Set only
-    /// by [`force_vg_contracts`].
+    /// Whether [`force_vg_contracts`] enabled VG's SVE2 dispatch on this thread.
     static FORCE_VG_CONTRACTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
 /// Makes [`HaveSve2::check`] pass on this thread from now on, in a test
 /// `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs VG's SVE2
 /// ChaCha20-Poly1305 seal and open, so neither runs on a CPU without SVE2.
-/// The forcing test must reach no other SVE2 routine, such as VG's ChaCha20,
-/// which it does not stub.
+/// Only call routines covered by the current test’s contracts.
 ///
 /// # Safety
 ///

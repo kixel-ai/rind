@@ -135,7 +135,7 @@ class Policy(unittest.TestCase):
                     (
                         "aarch64",
                         "sha512_block_data_order_nohw",
-                        "rind::low::aarch64::sha512::sha512_block_data_order_nohw",
+                        "rind_low::low::aarch64::sha512::sha512_block_data_order_nohw",
                     ): ("same", "")
                 }
             )

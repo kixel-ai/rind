@@ -510,8 +510,8 @@ fn be_block(bytes: &[u8]) -> u128 {
     u128::from_be_bytes(block)
 }
 
-/// [`Ghash::add`] on aws-lc's NEON table, which takes whole blocks: the
-/// `as_chunks` Aeneas cannot translate.
+/// [`Ghash::add`] on aws-lc's NEON table, which takes whole blocks, so a
+/// partial tail is zero-padded to one.
 fn neon_add(table: &NeonTable, xi: &mut [u8; 16], bytes: &[u8]) {
     let (blocks, tail) = bytes.as_chunks::<16>();
     table.ghash(xi, blocks);

@@ -48,9 +48,9 @@ table select models tested against the CPU. On armv7, the [P-384](proofs/Rind/Ar
 and [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key generation, ECDH and ECDSA through
 the public APIs, including SEC 1 decompression and cached verification, assuming the 32-bit
 fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves streaming Poly1305
-and incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. The proof
-trusts that the hand-written four-lane model matches the quoted AVX2 and NEON kernels.
-The sealer also inherits ChaCha20’s unaudited verified-garbage assumptions.
+and incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. It
+inherits the unaudited verified-garbage models and proofs of ChaCha20's routines and, on
+x86_64, of the Poly1305 updates.
 '''
 
 [[upstream]]
@@ -129,7 +129,9 @@ assemble to the instructions of Vale's printed text. rind computes those keys an
 itself, and its tests check them byte for byte against Vale's routines.
 [`proofs/`](proofs/README.md) proves that code, and rind's Rust that splits the message into
 the routines' blocks and copies the partial ones, as EverCrypt's proven Low\* wrapper does,
-from its AEAD API down to Vale's routines.
+from its AEAD API down to Vale's routines. [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean)
+transliterates its agile HMAC and HKDF specs and proves rind's HMAC, HKDF-Extract and
+HKDF-Expand specs equal to them over any hash.
 '''
 
 [[upstream]]
@@ -540,7 +542,8 @@ use = '''
 copied, by `admin/import-vg`: its aarch64 SVE2 and NEON and x86_64 AVX-512 IFMA
 ChaCha20-Poly1305 seal and open, with the ChaCha20 and Poly1305 routines they call, its x86_64
 ChaCha20 from 65 bytes on AVX2 and AVX-512 VL, its aarch64 ChaCha20 from 192 bytes on SVE2
-and 256 bytes on NEON alone, its
+and 256 bytes on NEON alone, its scrubbing x86_64 streaming Poly1305 update for AVX2 and AVX-512
+IFMA, which `aead::Sealer` runs on the whole blocks of a piece of 512 bytes or more, its
 x86_64 X25519 and Ed25519 for AVX-512 IFMA, with the SHA-512 and field and point routines they
 call, and the X25519 exchange and Ed25519 verification among them re-encoded for AVX-IFMA by
 `admin/avx-ifma`, its x86_64 RSA public operation and CRT for AVX-512 IFMA, with the
@@ -627,7 +630,7 @@ the key schedule and hash subkey VG's contract names, and proves rind's AES-GCM 
 for AES-192 keys on cores without SHA-3, which so earns a ? there; it derives their
 constant-time theorems from VG's checked registrations. No theorem about rind's wrapper uses
 those results yet, so the wrapper's timing rests on `admin/ctgrind`, which suppresses every
-secret-dependent branch report inside VG's open, and on `ct_qemu_aes_gcm_vg`. It uses those of
+secret-dependent branch report inside VG's open, and on BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of
 its x86_64 AES-CTR, which earns a ?, and proves rind's AES-CTR API around them from four
 blocks, with VG's AES spec proven the one rind's Vale-based proofs use. rind proves its adapted
 AES-CBC decryption meets VG's CBC contract over the equivalent inverse cipher, binds its Rust

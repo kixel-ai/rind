@@ -81,6 +81,8 @@ on:
       - admin/avx512-vectors.rs
       - admin/drop-glue
       - admin/drop-glue.rs
+      - admin/drop-cosim
+      - admin/drop-cosim.rs
       - admin/linked-words
       - admin/test-rust-mask
       - admin/olean-audit.lean

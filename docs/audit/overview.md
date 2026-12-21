@@ -281,14 +281,16 @@ establishes, and what it does not:
   fails on any byte left nonzero, and `rind-tests/tests/heap_scratch.rs` fails on a
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
-  itself and the heap blocks it frees. [Release ELF proofs](../../proofs/README.md#release-drop-glue)
-  cover one optimized Linux x86_64 and aarch64 instantiation (aborting
-  panics, no LTO) of
-  `drop_in_place` for `agreement::PrivateKey`, `agreement::SharedSecret`,
-  `hmac::Key` and `ed25519::KeyPair`, including field drops and padding.
-- **Bounds**: `low::guard_pages` and `rind-tests/tests/it/guard_pages.rs` run
-  each kernel that takes a caller's slice against `PROT_NONE` pages, at lengths
-  up to 1100 bytes and, for the AEADs, 2000 to 2600, on Unix. They are the only bounds check on the assembly
+  itself and the heap blocks it frees. The [release ELF certificates](../../proofs/README.md#release-drop-glue)
+  cover all 70 entries and `rind::KeyPair`'s tag dispatch on Linux x86_64
+  and aarch64, each compiled with optimizations, aborting panics and no LTO.
+  The boxed entries cover the freed block. The others cover the whole value
+  and any blocks it frees. `admin/drop-manifest` checks that they name every
+  type `zeroing.rs` checks, and `admin/prove vg` runs every entry on the CPU
+  and under SDE or qemu-aarch64 and matches each drop to a lifted path.
+- **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
+  slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
+  AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
   valgrind cannot run, since AddressSanitizer, nightly in `sanitizers`, does not
   instrument assembly.
 - **Calling convention**: In `abi-check`, `low::abi` calls every assembly routine through a
@@ -352,11 +354,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   shown in Lean to be FIPS 197's equivalent inverse cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
-  routine. For the Linux aarch64 fallback, [NeonModel](../../proofs/Rind/Aarch64/NeonModel.lean)
-  quotes the VPAES and NEON GHASH wrappers. [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
-  relates the modeled results to the assembly stores. The proofs trust
-  the wrappers to pass the modeled pointers and lengths. CTR takes a
-  block count, while CBC and GHASH take byte counts.
+  routine. For the Linux aarch64 fallback, Aeneas translates the VPAES and
+  NEON GHASH wrappers, and [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
+  binds each raw-pointer call to its assembly entry state under the
+  `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms. CTR takes a
+  block count, while CBC and GHASH take byte counts, each below Rust's
+  object bound of 2^63 bytes.
   rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too. Check `Rind/Aarch64/ChaCha20Poly1305Binding.lean`

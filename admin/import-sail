@@ -34,7 +34,9 @@ PILOT = {
     "movi": "decode_movi_advsimd_aarch64_instrs_vector_logical",
     "addv": "decode_addv_advsimd_aarch64_instrs_vector_reduce_add_simd",
     "uaddlv": "decode_uaddlv_advsimd_aarch64_instrs_vector_reduce_add_long",
+    "aesd": "decode_aesd_advsimd_aarch64_instrs_vector_crypto_aes_round",
     "aesmc": "decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix",
+    "aesimc": "decode_aesimc_advsimd_aarch64_instrs_vector_crypto_aes_mix",
     "cmeq": "decode_cmeq_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_bitwise_simd",
     "hi": "decode_cmhi_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_simd",
     "hs": "decode_cmhs_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_simd",
@@ -313,6 +315,8 @@ def prepare(arm):
         # Preserve the original order, bodies, and line numbers.
         blocks = list(re.finditer(r"^(?:val |function ).*?(?=\n\n|\Z)", source, re.M | re.S))
         keep = set(PILOT.values())
+        keep.update({"AESInvShiftRows", "AESInvSubBytes", "AESInvMixColumns",
+                     "FFmul09", "FFmul0B", "FFmul0D", "FFmul0E"})
         for block in blocks:
             if block[0].split()[1] in PILOT.values():
                 keep.update(re.findall(r"\b(execute_\w+)\(", block[0]))
@@ -409,14 +413,15 @@ def prepare(arm):
     # The external interface stops at the EL0 register, memory and
     # feature hooks. Retain the actual signatures and all arithmetic.
     types = "ImmediateOp ReduceOp FPSR_Type FPSR EL0 ProcState PSTATE MemOp ExtendType ShiftType Unpredictable Constraint SPESampleInFlight BranchType LogicalOp VBitOp MoveWideOp GCSInstruction BTypeNext InGuardedPage SystemHintOp CountOp".split()
-    local = "DecodeBitMasks AdvSIMDExpandImm FFmul02 FFmul03 AESMixColumns PolynomialMult SignedSatQ RShr Vpart_read Vpart_set Reduce Reduce__1 SHAchoose SHAparity SHAmajority SHAhashSIGMA0 SHAhashSIGMA1 SHA256hash AddWithCarry AESShiftRows AESSubBytes DecodeShift ShiftReg DecodeRegExtend ExtendReg ConditionHolds ROL".split()
+    local = "DecodeBitMasks AdvSIMDExpandImm FFmul02 FFmul03 FFmul09 FFmul0B FFmul0D FFmul0E AESMixColumns AESInvMixColumns PolynomialMult SignedSatQ RShr Vpart_read Vpart_set Reduce Reduce__1 SHAchoose SHAparity SHAmajority SHAhashSIGMA0 SHAhashSIGMA1 SHA256hash AddWithCarry AESShiftRows AESInvShiftRows AESSubBytes AESInvSubBytes DecodeShift ShiftReg DecodeRegExtend ExtendReg ConditionHolds ROL".split()
     hooks = """UsingAArch32 ReservedEncoding HaveSHA1Ext HaveSHA256Ext HaveSHA512Ext HaveLSE2Ext BigEndian Mem_read__1 Mem_set__1 SP_set SP_read X_set X_read V_set V_read Z_set Z_read CurrentVL_read ConstrainUnpredictable
     CreateAccDescGPR CheckSPAlignment AArch64_SetLSInstructionSyndrome Mem_set Mem_read Prefetch
     SPESampleGeneralPurposeLoadStore AArch64_CheckFPAdvSIMDEnabled HaveAESExt HaveSHA3Ext CheckFPAdvSIMDEnabled64 HaveSVE2 HaveSME CheckSVEEnabled
-    CheckFPEnabled64 CreateAccDescASIMD SPESampleSIMDFPLoadStore SPESampleAddOpOther Unreachable AESInvMixColumns HaveBit128PMULLExt
+    CheckFPEnabled64 CreateAccDescASIMD SPESampleSIMDFPLoadStore SPESampleAddOpOther Unreachable HaveBit128PMULLExt
     HavePACExt LoadCheckGCSRecord SetCurrentGCSPointer GetCurrentGCSPointer AuthIA AuthIB
-    AESInvSubBytes AESInvShiftRows PC_read BranchTo BranchNotTaken HaveGCS GCSPCREnabled AddGCSRecord""".split()
+    PC_read BranchTo BranchNotTaken HaveGCS GCSPCREnabled AddGCSRecord""".split()
     parts = []
+    late = []
     base = arm / "src/v8_base.sail"
     pattern = r"^(val|function|let|struct|enum|register|bitfield) (\w+) .*?(?=\n\n|\Z)"
     for m in re.finditer(pattern, base.read_text(), re.M | re.S):
@@ -432,10 +437,12 @@ def prepare(arm):
             if kind == "function" and key == "Reduce__1":
                 body = re.sub(r"      ReduceOp_FMINNUM.*?      ReduceOp_ADD", "      ReduceOp_ADD", body, flags=re.S)
                 body = body.replace("result = lo + hi\n      }", "result = lo + hi\n      },\n      _ => throw(Error_Undefined())")
-            parts.append(body)
+            (late if (key in {"FFmul09", "FFmul0B", "FFmul0D", "FFmul0E"} or
+                       (kind == "function" and key in {"AESInvShiftRows", "AESInvSubBytes", "AESInvMixColumns"}))
+             else parts).append(body)
         if kind == "val" and key in hooks:
             parts.append(m[0].replace("val " + key, f'val {key} = monadic {{lean: "{key}"}}'))
-    base.write_text("\n\n".join(parts) + "\n")
+    base.write_text("\n\n".join(parts + late) + "\n")
 
 
 def decoder(forms):
@@ -515,7 +522,9 @@ def capture(path, forms):
              "SignedSatQ", "RShr", "Vpart_read", "Vpart_set", "Reduce", "Reduce__1", "LowestSetBit", "HighestSetBit",
              "CountLeadingZeroBits",
              "SHAchoose", "SHAparity", "SHAmajority", "SHAhashSIGMA0", "SHAhashSIGMA1", "SHA256hash",
-             "ROR", "ROL", "Elem_read", "Elem_set", "AESShiftRows", "AESSubBytes", "AddWithCarry",
+             "ROR", "ROL", "Elem_read", "Elem_set", "AESShiftRows", "AESInvShiftRows",
+             "AESSubBytes", "AESInvSubBytes", "AESMixColumns", "AESInvMixColumns",
+             "FFmul09", "FFmul0B", "FFmul0D", "FFmul0E", "AddWithCarry",
              "DecodeShift", "ShiftReg", "DecodeRegExtend", "ExtendReg", "ConditionHolds", "__DecodeA64"]
     for key, (group, *_) in forms.items():
         decode = PILOT[key]
@@ -940,8 +949,8 @@ def vector_body(key, decode, run, defs):
         require(run, f"(V_set d {width} result)")
         return head + body + f") ({last} - 1)\n  V_set d {width} (result.setWidth {width})"
 
-    if key == "aesmc":
-        run = re.sub(r"  let result ← .*undefined.*\n", "", run).replace("(AESInvMixColumns operand)", "reject")
+    if key in ("aesmc", "aesimc"):
+        run = re.sub(r"  let result ← .*undefined.*\n", "", run)
         return decode, run
     if key == "movi":
         require(" ".join(decode.split()), "let b__0 := (cmode +++ op)",
@@ -1214,7 +1223,6 @@ abbrev sign_extend (v : BitVec w) (n : Nat) := v.signExtend n
             ("(← (HaveSHA3Ext ()))", "true"), ("(CheckFPAdvSIMDEnabled64 ())", "(pure ())"),
             ("(← (HaveAESExt ()))", "true"), ("(← (HaveSVE2 ()))", "true"),
             ("(← (HaveSME ()))", "false"), ("(AArch64_CheckFPAdvSIMDEnabled ())", "(pure ())"),
-            ("(AESInvSubBytes (← (AESInvShiftRows result)))", "reject"),
             ("(Zeros (n := 12))", "0#12"), ("(Int.shiftl 8 scale)", "(8 <<< scale)"),
             ("(Z_read ", "(V_read "), ("(Z_set ", "(V_set "),
         ]:
@@ -1250,6 +1258,21 @@ abbrev sign_extend (v : BitVec w) (n : Nat) := v.signExtend n
         raise ValueError("changed AES loop")
     emit("def sbox (x : BitVec 8) : BitVec 8 :=\n" + table + "\n  GF2.extractLsb' (x.toNat * 8) 8")
     emit(aes.splitlines()[0] + "\n  pure (lanes (fun i => sbox (op.extractLsb' (i * 8) 8)) 15)")
+    emit(defs["AESInvShiftRows"])
+    inv = defs["AESInvSubBytes"]
+    inv_table, = re.findall(r"  let GF2_inv .*", inv)
+    emit("def invSbox (x : BitVec 8) : BitVec 8 :=\n" + inv_table +
+         "\n  GF2_inv.extractLsb' (x.toNat * 8) 8")
+    emit(inv.splitlines()[0] + "\n  pure (lanes (fun i => invSbox (op.extractLsb' (i * 8) 8)) 15)")
+    for fn in ("FFmul09", "FFmul0B", "FFmul0D", "FFmul0E"):
+        mul = defs[fn]
+        table, = re.findall(r"  let FFmul_.*", mul)
+        emit(mul.splitlines()[0] + "\n" + table +
+             "\n  " + table.split()[1] + ".extractLsb' (b.toNat * 8) 8")
+    emit("""def AESInvMixColumns (op : BitVec 128) : SailM (BitVec 128) :=
+  pure (lanes (fun i =>
+    let row (k : Nat) := op.extractLsb' (8 * (4 * (i / 4) + (i + k) % 4)) 8
+    FFmul0E (row 0) ^^^ FFmul0B (row 1) ^^^ FFmul0D (row 2) ^^^ FFmul09 (row 3)) 15)""")
     add = defs["AddWithCarry"].replace(" +i (BitVec.toNat carry_in))\n  let result",
                                        " +i (Int.ofNat carry_in.toNat))\n  let result")
     emit(add.replace("(integer_subrange unsigned_sum ((Sail.BitVec.length y) -i 1) 0)",
@@ -1368,7 +1391,7 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
             run = run[:run.index("  let top ←")] + "  if extend then reject else pure ()\n  let top := dst\n" + run.splitlines()[-1]
         if name.endswith("_integer_logical_immediate"):
             decode = re.sub(r"  let imm ← .*undefined.*\n", "", decode)
-        if key in ("movi", "addv", "uaddlv", "aesmc", "cmeq", "hi", "hs", "dup", "dupS", "dupE", "ins", "insE",
+        if key in ("movi", "addv", "uaddlv", "aesmc", "aesimc", "cmeq", "hi", "hs", "dup", "dupS", "dupE", "ins", "insE",
                    "mulE", "mlaE", "mlsE", "pmull", "rev32V", "rev64V", "shl", "sli", "sri", "ushr", "sshr",
                    "umin", "smlal", "smlsl", "smull", "umlal", "sqdm", "sqrdm", "sqdmE", "sqrdmE", "tbl", "tbx",
                    "trn1", "trn2", "zip1", "zip2", "uzp1", "uzp2"):
@@ -1585,6 +1608,8 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
         # Clauses that differ only in the guard often share all the
         # decode logic too. Compare full parameter lists and bodies.
         body = decode.removeprefix("def " + PILOT[key])
+        if key in ("aese", "aesd", "aesmc", "aesimc"):
+            body += f"\n-- {key}"
         if body not in decoders:
             decoders[body] = PILOT[key]
             emit(decode)

@@ -330,36 +330,56 @@ impl HaveAvx512ForVgMlKem {
 
 #[cfg(any(test, feature = "__test"))]
 std::thread_local! {
-    /// Whether [`HaveAvx512ForVgMlKem::check`] and [`HaveIfmaForVgP256::check`]
-    /// pass on this thread whatever the CPU has: for `admin/ct-binsec`, which
-    /// stubs the VG routines they pick by their contracts (its `CONTRACTS`),
-    /// natively too, so that BINSEC checks the Rust around them on a CPU
-    /// without AVX-512 and with AVX-512 denied. Set only by
-    /// [`force_vg_contracts`].
+    /// Whether [`force_vg_contracts`] enabled VG's AVX-512 dispatch on this thread.
     static FORCE_VG_CONTRACTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
-/// Makes [`HaveAvx512ForVgMlKem::check`] and [`HaveIfmaForVgP256::check`]
-/// pass on this thread from now on, in a test `admin/ct-binsec` runs: it sets
-/// `RIND_CT_BINSEC` and stubs VG's ML-KEM-768 routines and its IFMA ECDH, so
-/// none runs on a CPU without their features. IFMA ECDSA verification is not
-/// stubbed, so a forcing test verifies nothing.
+/// Tokens for VG's routines whose checks other code shares, which
+/// [`force_vg_contracts`] therefore leaves alone.
+#[cfg(any(test, feature = "__test"))]
+pub struct VgContracts {
+    pub aes: HaveAesHardware,
+    pub aes_ctr: HaveVaesForVgAesCtr,
+    pub aes_gcm: HaveAvx512ForVgAesGcm,
+    pub chacha20: HaveAvx512Vl,
+}
+
+/// Forces VG's AVX-512 dispatch on this thread and returns tokens for
+/// ChaCha20 and AES, whose feature checks other code shares.
+///
+/// `admin/ct-binsec` stubs only the routines listed for this test in
+/// `CONTRACTS`. The test must reach no other forced routine, even during
+/// setup, because gdb runs the rest of the code on the host CPU.
 ///
 /// # Safety
-///
-/// From this call until the thread ends, every routine a forced check
-/// selects must be one `admin/ct-binsec` stubs, or the CPU must have its
-/// features: the checks no longer prove them. It is `unsafe` because
-/// `__test` is an ordinary feature any crate can enable, so the environment
-/// check below is no boundary.
+/// The caller must ensure every forced routine is stubbed by the test
+/// runner or supported by this CPU for the rest of the thread.
 #[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub unsafe fn force_vg_contracts() {
+pub unsafe fn force_vg_contracts() -> VgContracts {
     assert!(
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"
     );
+    // `aes`, all of `AES_HARDWARE`, for the AES-NI key schedule, which
+    // `admin/ct-binsec` denies only because BINSEC cannot decode it, and stubs
+    // instead. The ChaCha20 region checks the AVX2 path too.
+    for (feature, present) in [
+        ("aes", is_x86_feature_detected!("aes")),
+        ("pclmulqdq", is_x86_feature_detected!("pclmulqdq")),
+        ("ssse3", is_x86_feature_detected!("ssse3")),
+        ("sse4.1", is_x86_feature_detected!("sse4.1")),
+        ("avx2", is_x86_feature_detected!("avx2")),
+    ] {
+        assert!(present, "{feature}");
+    }
     FORCE_VG_CONTRACTS.set(true);
+    VgContracts {
+        aes: HaveAesHardware(()),
+        aes_ctr: HaveVaesForVgAesCtr(()),
+        aes_gcm: HaveAvx512ForVgAesGcm(()),
+        chacha20: HaveAvx512Vl(()),
+    }
 }
 
 /// Proof that the CPU has what RSA with AVX-512 IFMA runs: AVX-512 F, VL,
@@ -370,6 +390,10 @@ pub struct HaveAvx512ForRsa(());
 
 impl HaveAvx512ForRsa {
     pub fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         has(AVX | AVX512F | AVX512DQ | AVX512BW | AVX512VL | AVX512IFMA | BMI2 | ADX)
             .then_some(Self(()))
     }
@@ -380,6 +404,10 @@ impl HaveAvx512ForRsa {
     /// `IfmaCrt::takes_512` does too, at every width, and also by
     /// [`HaveAvx512ForRsa::is_desktop_zen5`] at 2048 bits.
     pub fn fp16(self) -> bool {
+        #[cfg(test)]
+        if let Some(forced) = FORCE_RSA_FORM512.get() {
+            return forced;
+        }
         has(AVX512FP16)
     }
 
@@ -392,8 +420,8 @@ impl HaveAvx512ForRsa {
     /// models nobody has timed get `false`, as does a VM that hides the model.
     pub fn is_desktop_zen5(self) -> bool {
         #[cfg(test)]
-        if FORCE_RSA_DESKTOP_ZEN5.get() {
-            return true;
+        if let Some(forced) = FORCE_RSA_FORM512.get() {
+            return forced;
         }
         has(DESKTOP_ZEN5)
     }
@@ -401,20 +429,22 @@ impl HaveAvx512ForRsa {
 
 #[cfg(test)]
 std::thread_local! {
-    /// Whether [`HaveAvx512ForRsa::is_desktop_zen5`] holds on this thread
-    /// whatever the CPU's model: for `admin/ct-sde`, as no Intel SDE model
-    /// reports an AMD one. Set only by [`force_rsa_desktop_zen5`].
-    static FORCE_RSA_DESKTOP_ZEN5: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// What [`HaveAvx512ForRsa::fp16`] and
+    /// [`HaveAvx512ForRsa::is_desktop_zen5`] return on this thread whatever
+    /// the CPU, or `None` to ask it. Set only by [`force_rsa_form512`].
+    static FORCE_RSA_FORM512: core::cell::Cell<Option<bool>> =
+        const { core::cell::Cell::new(None) };
 }
 
-/// Makes [`HaveAvx512ForRsa::is_desktop_zen5`] hold on this thread from now
-/// on, so that a test takes desktop Zen 5's dispatch on another CPU with
-/// AVX-512 IFMA. Which routine runs changes, but not what the CPU must have,
-/// as each runs on every CPU [`HaveAvx512ForRsa`] is for.
+/// Makes both checks that pick VG's CRT form for two 512-bit multipliers
+/// return `form512` on this thread from now on, so that a test takes that form,
+/// or the other, at every width on any CPU. Which routine runs changes, but not
+/// what the CPU must have, as each runs on every CPU [`HaveAvx512ForRsa`] is
+/// for.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub fn force_rsa_desktop_zen5() {
-    FORCE_RSA_DESKTOP_ZEN5.set(true);
+pub fn force_rsa_form512(form512: bool) {
+    FORCE_RSA_FORM512.set(Some(form512));
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519
@@ -425,6 +455,10 @@ pub struct HaveIfmaForCurve25519(());
 
 impl HaveIfmaForCurve25519 {
     pub fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         has(AVX | AVX2 | BMI1 | BMI2 | ADX | AVX512F | AVX512VL | AVX512IFMA).then_some(Self(()))
     }
 }
@@ -512,6 +546,18 @@ impl HaveAvx512Vl {
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA
+/// Poly1305 update runs: AVX, AVX2, AVX-512 F, and AVX512_IFMA. AVX2 is
+/// required by the verified wrapper's feature contract even for the IFMA block path.
+#[derive(Clone, Copy, Debug)]
+pub struct HaveIfmaForVgPoly1305(());
+
+impl HaveIfmaForVgPoly1305 {
+    pub fn check() -> Option<Self> {
+        has(AVX | AVX2 | AVX512F | AVX512IFMA).then_some(Self(()))
+    }
+}
+
+/// Proof that the CPU has what pyca/verified-garbage's AVX-512 IFMA
 /// ChaCha20-Poly1305 runs: AVX-512 F and IFMA, with AVX, for its seal, and
 /// AVX2 and AVX-512 VL too for its open, whose AVX-512 VL body takes 449 to
 /// 639 bytes.
@@ -528,11 +574,19 @@ impl HaveIfmaForVgChaCha20Poly1305 {
 
     /// Select the IFMA seal where it is faster than the AVX2 seal.
     pub fn check_seal(len: usize) -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         runs_vg(features(), len, true).then_some(Self(()))
     }
 
     /// Select the IFMA open where it is faster than the AVX2 open.
     pub fn check_open(len: usize) -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         runs_vg(features(), len, false).then_some(Self(()))
     }
 }
@@ -692,6 +746,10 @@ pub struct HaveFp16ForVgHmac(());
 
 impl HaveFp16ForVgHmac {
     pub fn check() -> Option<Self> {
+        #[cfg(test)]
+        if FORCE_VG_CONTRACTS.get() {
+            return Some(Self(()));
+        }
         has(AVX | AVX2 | BMI1 | BMI2 | AVX512F | AVX512VL | AVX512FP16).then_some(Self(()))
     }
 }
@@ -1184,6 +1242,7 @@ mod tests {
                 HaveIfmaForVgChaCha20Poly1305::check().is_some(),
                 expected == "1"
             );
+            assert_eq!(HaveIfmaForVgPoly1305::check().is_some(), expected == "1");
         }
     }
 }

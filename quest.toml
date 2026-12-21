@@ -159,6 +159,12 @@ tier = "pr"
 paths = ["admin/ct-sde", "admin/ct-sde-test"]
 run = "sh/dispatch.sh task ct-sde"
 
+# Check the drop-glue manifest and lifter without building release objects.
+[tests.drops]
+tier = "pr"
+paths = ["admin/drop-cosim", "admin/drop-glue", "admin/drop-glue-test", "admin/drop-glue.rs", "admin/drop-manifest", "rind/src/**/*.rs", "rind-low/src/low/x86_64/cpuid.rs", "rind-tests/tests/zeroing.rs"]
+run = "sh/dispatch.sh task drops"
+
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
 tier = "pr"
@@ -183,7 +189,7 @@ inputs = [
   "admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test",
   "admin/lean*", "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*", "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*",
   "admin/proof-quotes", "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh",
-  "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/dalek-closure",
+  "admin/assembly-wrapper-bindings", "admin/wrapper-abi/", "admin/drop-glue*", "admin/drop-cosim*", "admin/dalek-closure",
   "admin/linked-words", "admin/vg-*", "admin/translation-cache.sh",
 ]
 run = "sh/dispatch.sh task bench"

@@ -147,9 +147,10 @@ mod tests {
         // below q, so the key passes FIPS 203's check.
         let ek = [0x5a; 1184];
         let h = h(&ek);
-        let vg = Encaps(HaveSha3::for_binsec_mlkem());
+        let vg = Encaps(HaveSha3::for_binsec());
         ct_binsec::checked(|| {
             let m = ct::into_secret([0; 32]);
+            core::hint::black_box(vg.check_ek(&ek));
             for keccak_sha3 in [false, true] {
                 for h in [None, Some(&h)] {
                     core::hint::black_box(vg.encaps_with(keccak_sha3, &ek, h, &m));

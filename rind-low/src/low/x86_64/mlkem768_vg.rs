@@ -226,6 +226,32 @@ mod tests {
     use crate::low::ct;
     use crate::test::{Acvp, acvp};
 
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_mlkem768_widths() {
+        // Each pair of packed coefficients is below q, as in the ARM test.
+        let ek = [0x5a; 1184];
+        let h: [u8; 32] = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, &ek)
+            .as_ref()
+            .try_into()
+            .unwrap();
+        let widths = [
+            Width::Base,
+            Width::Avx(HaveAvx::check().unwrap()),
+            Width::Avx2(HaveAvx2::check().unwrap()),
+        ];
+        crate::low::ct_binsec::checked(|| {
+            let m = ct::into_secret([2; 32]);
+            core::hint::black_box(check_ek(None, &ek));
+            core::hint::black_box(check_ek(Some(HaveAvx2::check().unwrap()), &ek));
+            for width in widths {
+                for hash in [None, Some(&h)] {
+                    core::hint::black_box(encaps(width, &ek, hash, &m));
+                }
+            }
+        });
+    }
+
     // The CPU's widest variant hides the others from every other test, so
     // each variant it runs, with the key's hash and without, is checked
     // against ACVP's ML-KEM-768 encapsulations here, with a message

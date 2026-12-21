@@ -13,7 +13,7 @@ Decided 2026-12-16 (maintainer, `/quest-plan`): ✅ non-trivial LLM-written Rust
 Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIMD Rust hand-models and drop the SymCrypt Lean intrinsic-axiom path so it does not duplicate [simd-to-asm](/quest/m1/foundations/simd-to-asm/README.md), which replaces all `low/{x86_64,aarch64}` SIMD-intrinsic Rust kernels with assembly and deletes `Simd.lean`, `Argon2Simd.lean`, and `Neon.lean` (rejected: keeping SymCrypt intrinsic axioms as an interim bridge).
 
 - Pin [the Aeneas marker patch](https://github.com/kixel-ai/aeneas/pull/1) once released to retire `X86_64/KemModel.lean` (~1,146 lines) and `X86_64/XWingModel.lean` (~511 lines), preserving production bounds and deleting superseded quotes and ledger entries.
-- Tackle the remaining non-SIMD models by size: `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines, retired), `Rind/ChaChaSealerModel.lean` (~277 lines), `Rind/GcmStreamModel.lean` (~261 lines, retired), `X86_64/VpaesModel.lean` (~202 lines, scalar-key `asm_call!` wrappers for `vpaes_x86_64.rs`), `Aarch64/NeonModel.lean` (~194 lines, raw-pointer `asm_call!` wrappers for `vpaes_armv8.rs` and `ghash_neon_armv8.rs`), and `Mcu/Poly1305Model.lean`.
+- Tackle the remaining non-SIMD models by size: `{X86_64,Aarch64}/SlhDsaGlue.lean` (~1,523 lines, retired), `Rind/ChaChaSealerModel.lean` (~277 lines), `Rind/GcmStreamModel.lean` (~261 lines, retired), `X86_64/VpaesModel.lean` (~202 lines, scalar-key `asm_call!` wrappers for `vpaes_x86_64.rs`), `Aarch64/NeonModel.lean` (~194 lines, retired), and `Mcu/Poly1305Model.lean` (retired).
 - For each file, refactor the Rust (measuring benchmarks to stay within `AGENTS.md`'s 3% speed budget) or split out the few lines using raw pointers, atomics, `as_chunks`, or `zip` into tiny `#[inline(always)]` helpers so Aeneas translates 90%+ of the function automatically.
 - Remove each retired hand-model from `admin/lean_foundations.py`, `admin/prove`'s `check_quote` list, and `proofs/README.md`.
 - Extend `admin/spec-tests` / `admin/spec-fuzz` so every remaining executable non-SIMD hand-model (including `Core.lean`) is differentially fuzzed directly against compiled Rust on random and boundary inputs, not just text-quote checked.
@@ -64,10 +64,15 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ narrow this quest to non-SIM
 - Aeneas translates the x86_64 VPAES key types, constructors, clone, key length, single blocks, CTR32 and CBC, including the byte count and local IV. `VpaesModel` declares only six opaque assembly adapters. `VpaesBinding` pins their Rust and reads the translated schedule fields. The System V bindings and ISA model remain unaudited.
 - Checked `SlhDsaGlue` on x86_64, AArch64 and portable. Each contains only aliases of translated SHAKE kernels and proofs. Portable uses the AArch64 source with the hardware-specific section removed.
 
+### Progress in [the twelfth slice](https://github.com/kixel-ai/rind/pull/2438)
+
+- Retired `Aarch64/NeonModel`. Aeneas translates the AArch64 VPAES key types, constructors, clone, single blocks, CTR32 and CBC, and the NEON GHASH table, fold and zero-padded tail. `Aes/AssemblyExternal` declares only the eight opaque raw-pointer adapters. `VpaesBinding` quotes them and binds each to its assembly entry state under per-family `aapcs64_call.vpaes` and `aapcs64_call.ghashneon` axioms, as Slice 11 does on x86_64. `VpaesFfi` proves the wrappers over the translation. The AAPCS64 bindings and ISA model remain unaudited.
+- Retired `Mcu/Poly1305Model`. Aeneas translates the aligned word load's check. Only the borrow's address and the raw pointer cast stay in always-inlined helpers, modelled in `Mcu/WordCast`. The spec tests run the cast's model against a Rust re-implementation of the little-endian load.
+
 ### Remains
 
 - Decided 2026-12-20 (afk, /quest-afk): Keep the three `SlhDsaGlue` modules out of `admin/lean-reviewed` until a full replay can refresh the nine theorem verdicts in `benchmarks/lean-proofs.json` and the six assumed notes in `benchmarks/verified.toml` together. Review `SlhDsaShake` in that pass too. A scoped build cannot publish this evidence.
-- Thin NEON and MCU Poly1305. ChaCha sealing has a separate open PR. The marker patch and remaining differential coverage are tracked above.
+- ChaCha sealing has a separate open PR. The marker patch and remaining differential coverage are tracked above.
 
 ## Related
 

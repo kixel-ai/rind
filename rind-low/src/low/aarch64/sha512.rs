@@ -197,6 +197,20 @@ unsafe extern "C" fn sha512_block_data_order_nohw(
 mod tests {
     use super::*;
 
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_sha512_vg() {
+        use crate::low::ct::into_secret;
+        let token = HaveSha3::for_binsec();
+        crate::low::ct_binsec::checked(|| {
+            let mut state = into_secret([1; 8]);
+            let blocks = into_secret([2; 256]);
+            // SAFETY: two whole blocks, with the SHA-512 routine stubbed by BINSEC.
+            unsafe { compress_hw(token, &mut state, &blocks) };
+            state
+        });
+    }
+
     // The scalar routine's proof assumes 8-byte-aligned input, so input at
     // every other offset is staged on the stack; all agree with the portable
     // SHA-512. Under `admin/ctgrind`, which hides SHA3 so this routine runs,

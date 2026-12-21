@@ -85,6 +85,14 @@ impl Verify {
 mod tests {
     use super::*;
 
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_p384_base() {
+        crate::low::ct_binsec::checked(|| {
+            MulBase(None).public_key(&crate::low::ct::into_secret([1; 48]))
+        });
+    }
+
     // The CPU picks one variant, so each runs here: the baseline one always,
     // and the AVX2 one where the CPU has it, on a secret scalar each, which
     // `admin/ctgrind` checks they handle in constant time.

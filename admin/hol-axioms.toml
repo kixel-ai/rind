@@ -912,7 +912,7 @@ hol = "rfcx25519"
 type = "num#num->num"
 lean = "(rind.spec.rfcx25519 {0} {1})"
 curry = true
-why = "`rind.spec.rfcx25519` is the executable RFC 7748 ladder; its equivalence with HOL Light's `rfcx25519` (EC/x25519.ml), curried, is a trust-base row in `proofs/README.md`"
+why = "`rind.spec.rfcx25519` runs `Rind.HolX25519`'s transliteration of HOL Light's ladder (EC/x25519.ml), and `rind.spec.hol.rfcx25519_eq` proves it equal to the transliterated `rfcx25519`, curried"
 
 [[vocab]]
 hol = "p_256"

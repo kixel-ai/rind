@@ -1,14 +1,14 @@
 module
 public import Aeneas
 public import Rind.Aarch64.Aes.Types
-public import Rind.Aarch64.NeonModel
+public import Rind.GcmSpec
 public import Rind.GhashSpec
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# rind's NEON GHASH call and one-pass AES-GCM, modelled by hand
+# rind's GHASH vector helpers and one-pass AES-GCM, modelled by hand
 
 These transmute between vectors, integers, and word arrays, load and store
 through raw pointers, split slices with `as_chunks` and `chunks_mut`, and zip
@@ -132,20 +132,6 @@ impl<'a> Aggregate<'a> {
     pub fn finish(self) -> uint8x16_t {
         let (lo, mi, hi) = (self.lo, self.mi, self.hi);
         vreinterpretq_u8_u64(reverse(vreinterpretq_u8_u64(reduce!(lo, mi, hi))))
-    }
-}
-
-fn neon_add(table: &NeonTable, xi: &mut [u8; 16], bytes: &[u8]) {
-    let (blocks, tail) = bytes.as_chunks::<16>();
-    table.ghash(xi, blocks);
-    if !tail.is_empty() {
-        let mut last = [0u8; 16];
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "an as_chunks::<16> tail is under 16 bytes"
-        )]
-        last[..tail.len()].copy_from_slice(tail);
-        table.ghash(xi, &[last]);
     }
 }
 
@@ -386,16 +372,7 @@ def wordsOf (v : BitVec 128) : Std.Array U64 2#usize :=
   simp only [bytesOf, Std.Array.make_val, storeBytes, Std.Array.from_val]
   change (leQuad32ToBytes (leBytesToQuad32 (b.val.map U8.bv))).map (fun b => (⟨b⟩ : Std.U8)) = b.val
   rw [leQuad32ToBytes_leBytesToQuad32' _ (by simp)]
-  have hmap : ∀ l : List Std.U8, l.map (fun x => (x.bv#uscalar : Std.U8)) = l := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons x xs ih =>
-      simp only [List.map_cons]
-      apply congrArg₂ List.cons
-      · exact U8.bv_eq_imp_eq _ _ rfl
-      · exact ih
-  simpa [List.map_map, Function.comp_def] using hmap b.val
+  simp [List.map_map, Function.comp_def]
 
 /-! ## Transmutes and constants -/
 
@@ -458,18 +435,6 @@ def low.aarch64.ghash.reduce (lo mi hi : V) : Result V := do
   let mi ← low.aarch64.ghash.vmull_p64_fix poly mi
   let hi ← veorq_u64 hi ms
   veorq_u64 hi mi
-
-/-! ## `neon_add` -/
-
-/-- `neon_add`: aws-lc's NEON GHASH, as `Rind.Aarch64.NeonModel` gives it, of
-the whole blocks and then the zero-padded tail, from and back to the running
-hash's big-endian bytes. -/
-def low.aarch64.ghash.neon_add (table : low.aarch64.ghash_neon_armv8.NeonTable) (xi : Std.Array U8 16#usize)
-    (bytes : Slice U8) : Result (Std.Array U8 16#usize) :=
-  let x := low.aarch64.ghash_neon_armv8.ghash table (blockBE xi.val) ((chunksOf 16 bytes.val).map blockBE)
-  let tail := chunksRest 16 bytes.val
-  let x := if tail = [] then x else low.aarch64.ghash_neon_armv8.ghash table x [tailBlock tail]
-  ok (core.num.U128.to_be_bytes ⟨x⟩)
 
 /-! ## `Aggregate` -/
 

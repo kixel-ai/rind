@@ -152,10 +152,20 @@ def main : List String → IO UInt32
   | ["aarch64"] => aarch64
   | ["x86_64"] => x86_64
   | ["rust"] => rust
-  | ["drops"] => do
-    for g in Rind.Drop.cases do
-      let calls := g.calls.map fun (i, n) => s!"{i}+{n}"
-      IO.println s!"{g.name} {g.size} {String.intercalate " " calls}"
+  | ["drops", arch] => do
+    let some (cases, enums) := (if arch == "x86_64" then some (Rind.Drop.x86_64, Rind.Drop.x86_64Enums)
+        else if arch == "aarch64" then some (Rind.Drop.aarch64, Rind.Drop.aarch64Enums) else none)
+      | IO.eprintln s!"rind-asm: no drop certificate for {arch}"; return 2
+    for g in cases do
+      IO.println s!"{g.name} {g.size} {g.wipes.str}"
+      for es in g.paths do
+        IO.println (" " ++ " ".intercalate (es.map Rind.Drop.Effect.str))
+    for e in enums do
+      IO.println s!"{e.name} {e.size} enum {e.tagOff}/{e.tagWidth}"
+      for v in e.variants do
+        IO.println s!" variant {v.name} {v.lo}-{v.hi} {v.off}+{v.size} {v.wipes.str}"
+      for (lo, hi, es) in e.paths do
+        IO.println (s!" {lo}-{hi} " ++ " ".intercalate (es.map Rind.Drop.Effect.str))
     return 0
   | ["originals"] => originals
-  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | rust | drops | originals"; return 2
+  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | rust | drops <arch> | originals"; return 2

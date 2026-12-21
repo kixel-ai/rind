@@ -69,10 +69,10 @@ LEAN_MODEL = re.compile(
     r"|^proofs/Rind/Exec/(Fips256|Fips512|Keccak|S2nSha256|S2nSha512)\.lean$"
     # The specs `proofs/Rind` states its theorems against, at its top level.
     r"|^proofs/Rind/(Core|Spec|Bytes|HashSpec|HpkeSpec|GhashSpec|Gf128|Vale|ValeBytes|Lanes|Sha2|AesInverse|Aes|AesModes"
-    r"|AesModesBytes|AesKw|HaclAes|Rsa|Ed25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclRfc8439|S2nMlKem"
-    r"|HolSha1|Hacl/RsaPss)\.lean$"
+    r"|AesModesBytes|AesKw|HaclAes|Rsa|Ed25519|HaclEd25519|MlKem|MlKemPacking|S2nChaCha20Poly1305|HaclP256|HaclRfc8439|S2nMlKem"
+    r"|HolInverseMod|HolSha1|HolX25519|Hacl/RsaPss)\.lean$"
     r"|/(SignatureBuffer|RsaOaepApi|GcmKey|HkdfExpand|AesGcmModel)\.lean$"
-    r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
+    r"|/Argon2/(Spec|TraversalSpec|MixingSpec|BlakeSpec|HaclBlake2|HashSpec|BlockSpec|Wipe|Api|Derive|Backend)\.lean$"
     r"|/(X86_64|Aarch64)/Argon2\.lean$"
 )
 LEAN_AXIOMS = "Lean TCB: files that state axioms"

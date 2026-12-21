@@ -2,6 +2,7 @@ module
 public import Rind.Aarch64.Funs
 public import Rind.Aarch64.Aes.Types
 public import Rind.Aarch64.AesGcmModel
+public import Rind.Aarch64.Aes.AssemblyExternal
 public import Rind.Aarch64.AesBlock
 public import Rind.Aarch64.AesCbc
 public import Rind.AesModesBytes

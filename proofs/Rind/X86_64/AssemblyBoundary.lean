@@ -45,6 +45,7 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.sha256x8
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.vgchacha20poly1305
+#check_spec_boundary rind.x86_64.sysv_x86_64_call.vgpoly1305
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.argon2
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.copyrow
 #check_spec_boundary rind.x86_64.sysv_x86_64_call.ghash

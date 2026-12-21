@@ -20,9 +20,9 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 
 ### Remains
 
-- Replace the remaining x86_64 Poly1305 `Unbounded` intrinsic kernel, prove and benchmark it as above, and retire the x86_64 `Poly1305Drivers.lean` model.
-
 Decided 2026-12-20 (afk, `/quest-afk`): [as advised for the x86_64 slice](https://github.com/kixel-ai/rind/pull/2242), dispatch per call over the existing scalar state. Do not latch the backend on the first large call.
+
+Decided 2026-12-21 (maintainer, /quest-yolo): ✅ approve +4.73% AVX2-only Intel 1350 B waiver on the unpublished streaming-sealer row and land the VG AVX2/IFMA Poly1305 streaming path, retiring Poly1305Drivers.lean and 8 proof modules.
 
 ## Closes
 

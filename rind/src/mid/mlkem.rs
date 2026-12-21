@@ -2232,20 +2232,6 @@ mod tests {
             let sigma = core::array::from_fn(|i| seed[i % seed.len()]);
             ct_qemu::traced(|| DecapKey::<MlKem768>::kpke_keygen_interleaved(&rho, &sigma));
         }
-
-        // pyca/verified-garbage's ML-KEM-768 encapsulation, which runs with
-        // SHA3, to a key pair's public key, with its hash, and to a parsed
-        // one, without.
-        #[cfg(rind_backend = "aarch64")]
-        {
-            assert!(vg_encaps::<MlKem768>().is_some());
-            let dk = DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64]);
-            let m = || Message(core::array::from_fn(|i| seed[i % seed.len()]));
-            let ek = dk.encapsulation_key();
-            ct_qemu::traced(|| ek.encaps_internal(m()));
-            let ek = EncapKey::<MlKem768>::from_bytes(ek.as_bytes()).unwrap();
-            ct_qemu::traced(|| ek.encaps_internal(m()));
-        }
     }
 
     // Valgrind and BINSEC run no AVX-512, so neither reaches
