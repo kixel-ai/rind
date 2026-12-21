@@ -215,7 +215,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
 - `Rind`: `ChaChaSealerModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `CopyRowBinding`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `SignatureBuffer`, `SlhDsaApi`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `CopyRowBinding`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `SignatureBuffer`, `SlhDsaApi`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesBinding`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -5040,8 +5040,10 @@ On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
 directions. A common cursor advances through the FIPS 197 words even
 when decryption stores them backward. `VpaesSetKey.lean` proves both
 entry points write the schedule and middle-round count and return zero.
-`VpaesFfi.lean` proves that the Rust `key_bits` translated by Aeneas
-passes the correct bit count to both routines through the quoted wrappers.
+Aeneas translates both key constructors, block calls, CTR32 and CBC.
+`VpaesFfi.lean` proves that the constructors pass the correct bit count and
+accept the return code. `VpaesModesFfi.lean` proves the CBC byte count and
+the mode results. `VpaesBinding.lean` quotes the two key layouts and six assembly adapters.
 `VpaesBlock.lean`, `VpaesCtr.lean` and `VpaesCbc.lean` prove both block
 ciphers, wrapping CTR32 with its paired loop, and CBC in both directions.
 `VpaesCt.lean` checks the assembly's branch and address traces with
@@ -6400,8 +6402,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   edit to one rebuilds only the proofs importing it. On x86_64 `AesOps`
   supplies AES block operations, CTR and software GHASH
   to the CBC and GCM models that the AES translation itself imports.
-  The shared System V ABI imports the vpaes key-length calculation from
-  `AesOps.KeyBits` and the raw VAES-CBC and SSSE3 GHASH calls from
+  The shared System V ABI imports the six raw vpaes calls from
+  `VpaesModel` and the raw VAES-CBC and SSSE3 GHASH calls from
   `Aes.AssemblyExternal`. Importing the loop models here would make
   curve and ChaCha20 proofs rebuild on AES function edits.
 - `Rind/<Arch>/{Types,Funs}External.lean`, `Rind/Core.lean`, and

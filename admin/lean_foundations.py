@@ -39,7 +39,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesKeyModel.lean",
         "proofs/Rind/X86_64/VgAesGcmModel.lean",
-        "proofs/Rind/X86_64/VpaesModel.lean",
         "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
