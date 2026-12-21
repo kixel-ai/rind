@@ -18,14 +18,15 @@
 //! whether open authenticated, which its contract lets it reveal. Those proofs
 //! are over its models of the instructions, which `admin/prove vg` cosimulates.
 //! `proofs/Rind/Aarch64/ChaCha20Poly1305Audit.lean` supplies the checked
-//! SVE2 and NEON executions to the wrapper proofs using `aapcs64_call`. rind
-//! proves in Lean, over the same models with the instructions it adds, that
-//! its copy of aws-lc's meets RFC 8439
+//! SVE2 and NEON executions to the wrapper proofs using
+//! `aapcs64_call.vgchacha20poly1305`. rind proves in Lean, over the same
+//! models with the instructions it adds, that its copy of aws-lc's meets RFC 8439
 //! (`proofs/Rind/Aarch64/ChaCha20Poly1305Seal.lean` and
 //! `ChaCha20Poly1305Open.lean`) and runs in constant time
 //! (`ChaCha20Poly1305Asm.lean`);
-//! `proofs/Rind/Aarch64/ChaCha20Poly1305.lean` applies the same ABI rule
-//! to `seal_aws_lc` and `open_aws_lc` at the other lengths.
+//! `proofs/Rind/Aarch64/ChaCha20Poly1305.lean` uses
+//! `aapcs64_call.chacha20poly1305` for `seal_aws_lc` and `open_aws_lc`
+//! at the other lengths.
 //! rind tests every path against RFC 8439,
 //! Wycheproof, aws-lc-rs, and separate ChaCha20 and Poly1305 passes.
 //!

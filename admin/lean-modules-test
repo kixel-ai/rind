@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
+BASH = shutil.which("bash")
 
 
 def write(path, source):
@@ -71,11 +72,14 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(root / "proofs/ExternalKernelFixture.lean", "import Rind.Leaf\n")
     write(root / "proofs/Rind/Aarch64/Axioms.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
     write(root / "proofs/Rind/X86_64/X25519Agreement.lean", "module\npublic import Rind.X86_64.X25519\n")
+    write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", "module\nnamespace rind.x86_64.poly_simd\nopen low.generic.poly1305_simd\n")
     shutil.copy2(ROOT / ".gitignore", root)
     git("add", "proofs", "admin/prove", "admin/lean-copies")
     git("commit", "-qm", "base")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
+    write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", "module\nnamespace rind.aarch64.poly_simd\nopen low.generic.poly1305_simd\n")
     assert not affected("--changed")
+    assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
     write(root / "proofs/Rind/Leaf.lean", "module\n-- edit\n")
     git("commit", "-qam", "edit")
     write(root / "proofs/Rind/New.lean", "module\nimport Rind.Mid\n")
@@ -84,10 +88,26 @@ with TemporaryDirectory(dir=scratch) as directory:
     (root / "proofs/Rind/Old.lean").unlink()
     assert affected("--changed") == ["Rind.Leaf", "Rind.Mid", "Rind.New", "Rind.User", "Rind.Valid"]
     assert affected("--changed=HEAD") == affected("--changed", "HEAD") == ["Rind.New", "Rind.User", "Rind.Valid"]
+
     write(root / "rind-low/src/low/aarch64/mlkem.rs", "")
     selected = affected("--changed")
     assert "Rind.Aarch64.MlKem.Funs" in selected
     assert "Rind.Aarch64.MlDsa.Funs" not in selected and "Rind.X86_64.MlKem.Funs" not in selected
+
+    # A populated worktree from before the scalar Poly1305 migration can have
+    # untracked aarch64 copies that Lake still discovers. Cleanup removes only
+    # retired generator outputs and preserves another untracked file.
+    signature = "module\nnamespace rind.x86_64.poly_simd\nopen low.generic.poly1305_simd\n"
+    write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", signature)
+    write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", signature.replace("x86_64", "aarch64"))
+    write(root / "proofs/Rind/X86_64/Poly1305Init.lean", signature)
+    write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\n-- edited\n")
+    write(root / "proofs/Rind/Aarch64/User.lean", "module\n-- keep me\n")
+    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
+    assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
+    assert (root / "proofs/Rind/Aarch64/Poly1305Init.lean").exists()
+    assert (root / "proofs/Rind/Aarch64/User.lean").exists()
+
     write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
     assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement", "Rind.Aarch64.Axioms"} <= set(affected("--changed"))
     # Non-x86 template copies come from the shared map, even when their

@@ -140,7 +140,8 @@ In the architecture, NIST, RSA, hash, Curve448 and Argon2 pin files,
 `#check_witness` checks one simultaneous assignment to the arguments of each
 theorem pinned with `#print axioms`, including implicit arguments, proofs and
 binders inside named contracts. `#bv_axioms` always requires a checked witness, including
-in the x86_64, ARMv7 and MCU pin files and the external-kernel fixture.
+in the x86_64, ARMv7 and MCU pin files, the SymCrypt bridge (`Rust.lean`)
+and the external-kernel fixture.
 The shared bitvector checker rejects both unlisted ordinary axioms
 and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
@@ -149,7 +150,7 @@ execution with matching public inputs.
 Every `#check_witness` checks the statement boundary. The witness module's
 `#print axioms` handler also checks theorem pins without witnesses, including
 ARMv7 P-521. Standalone assembly pins use `#check_spec_boundary` in
-`Rust.lean` and each architecture's `AssemblyBoundary.lean`. The check follows
+each architecture's `AssemblyBoundary.lean`. The check follows
 structure fields, types and definitions visible in Lean's environment and
 rejects dependencies on `VerifiedGarbage.Spec` modules. Theorem bodies can
 use VG for checked equivalences. The separate axiom pins still include
@@ -988,11 +989,11 @@ VG's leakage model remain out of scope.
 
 ### Calibration
 
-On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), checking the five
-files sequentially with warm imports took 9.94 s wall time and 2,133,672
-KiB peak RSS. The shared ISA programs occupy 89 lines. The proof files
-total 885 lines including comments and axiom pins (142 common, 251
-AArch64, 349 x86_64 and 143 for the bridge). This excludes the shared
+On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), before the bridge's
+witnesses, checking the five files sequentially with warm imports took
+9.94 s wall time and 2,133,672 KiB peak RSS. The shared ISA programs occupy 89 lines. The proof files
+total 952 lines including comments, hypothesis witnesses and axiom checks
+(142 common, 251 AArch64, 349 x86_64 and 210 for the bridge). This excludes the shared
 ISA definitions and release builds. To repeat from `proofs/` after both
 scoped checks, run the following in the prove shell.
 
