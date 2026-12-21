@@ -9129,7 +9129,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness keccak4x.shake256_vl_spec using witness.shake256x4Vl
 
-/-- info: 'rind.x86_64.keccak4x.shake256_vl_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.keccak4x.shake256_vl_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms keccak4x.shake256_vl_spec
 
@@ -9137,7 +9140,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness keccak8.shake256_spec using witness.shake256x8
 
-/-- info: 'rind.x86_64.keccak8.shake256_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.keccak8.shake256_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms keccak8.shake256_spec
 

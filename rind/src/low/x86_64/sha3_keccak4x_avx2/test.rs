@@ -81,6 +81,42 @@ fn matches_one_state_at_a_time() {
     }
 }
 
+// The digest arrays have byte alignment. Put the first store one byte past
+// a 32-byte boundary, with a guard at each end of the complete output.
+#[test]
+fn unaligned_digests() {
+    #[repr(C, align(32))]
+    struct Guarded<const N: usize>(u8, [[u8; 32]; N], u8);
+
+    let Some(avx2) = HaveAvx2::check() else {
+        return;
+    };
+    let words: [[u8; 8]; 8] = core::array::from_fn(|i| [i as u8; 8]);
+    let lanes = words.each_ref().map(|word| [word.as_slice(), &[], &[]]);
+    let expected = lanes.each_ref().map(want);
+    let mut four = Guarded(0xAB, [[0; 32]; 4], 0xCD);
+    sha3_keccak4x_shake256(
+        avx2,
+        lanes.first_chunk().unwrap(),
+        &crate::mid::sha3::RC,
+        &mut four.1,
+    );
+    assert_eq!(four.1, expected[..4]);
+    assert_eq!((four.0, four.2), (0xAB, 0xCD));
+
+    if let Some(vl) = HaveAvx512Vl::check() {
+        let mut eight = Guarded(0xAB, [[0; 32]; 8], 0xCD);
+        super::super::sha3_keccak8_f1600::sha3_keccak8x_shake256(
+            &lanes,
+            &crate::mid::sha3::RC,
+            &mut eight.1,
+            vl,
+        );
+        assert_eq!(eight.1, expected);
+        assert_eq!((eight.0, eight.2), (0xAB, 0xCD));
+    }
+}
+
 // What valgrind hides: the AVX-512 VL copy runs on secret blocks
 // (`shake256_xn` hashes SK.seed), so `admin/ct-sde` compares its traces
 // for two seeds. The AVX2 copy runs under ctgrind.

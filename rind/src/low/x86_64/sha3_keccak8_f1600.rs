@@ -8,7 +8,7 @@ use core::arch::x86_64::*;
 
 use super::cpu::HaveAvx512Vl;
 #[cfg(feature = "slh-dsa")]
-use super::sha3_keccak4x_avx2::store;
+use super::sha3_keccak4x_avx2::finish;
 
 /// Computes Keccak-f1600 on the first `n` of the eight states in `a`, from
 /// one to eight. With AVX-512, two or more run all eight at once, which on
@@ -130,7 +130,7 @@ pub(crate) fn sha3_keccak8x_shake256<const P: usize>(
 #[target_feature(enable = "avx512f")]
 #[expect(
     clippy::indexing_slicing,
-    reason = "the eight inputs' parts total under the rate's 17 words, so w < 17 < 25"
+    reason = "the eight inputs' parts total under the rate's 17 words, so w < 17 < 25, and eight outputs give two groups of four"
 )]
 fn shake256<const P: usize>(inputs: &[[&[u8]; P]; 8], rc: &[u64; 24], out: &mut [[u8; 32]; 8]) {
     let mut v = [_mm512_setzero_si512(); 25];
@@ -140,16 +140,28 @@ fn shake256<const P: usize>(inputs: &[[&[u8]; P]; 8], rc: &[u64; 24], out: &mut 
     v[w] = _mm512_set1_epi64(0x1F);
     v[16] = _mm512_xor_si512(v[16], _mm512_set1_epi64(i64::MIN));
     keccak8_f1600(&mut v, rc);
-    let zero = _mm512_setzero_si512();
-    let t = transpose([v[0], v[1], v[2], v[3], zero, zero, zero, zero]);
-    store(&mut out[0], _mm512_extracti64x4_epi64::<0>(t[0]));
-    store(&mut out[1], _mm512_extracti64x4_epi64::<0>(t[1]));
-    store(&mut out[2], _mm512_extracti64x4_epi64::<0>(t[2]));
-    store(&mut out[3], _mm512_extracti64x4_epi64::<0>(t[3]));
-    store(&mut out[4], _mm512_extracti64x4_epi64::<0>(t[4]));
-    store(&mut out[5], _mm512_extracti64x4_epi64::<0>(t[5]));
-    store(&mut out[6], _mm512_extracti64x4_epi64::<0>(t[6]));
-    store(&mut out[7], _mm512_extracti64x4_epi64::<0>(t[7]));
+
+    // Each 256-bit half holds one group of four states. Only the first
+    // four words contribute to a digest, so skip the full 8x8 transpose.
+    let (groups, _) = out.as_chunks_mut::<4>();
+    finish(
+        [
+            _mm512_extracti64x4_epi64::<0>(v[0]),
+            _mm512_extracti64x4_epi64::<0>(v[1]),
+            _mm512_extracti64x4_epi64::<0>(v[2]),
+            _mm512_extracti64x4_epi64::<0>(v[3]),
+        ],
+        &mut groups[0],
+    );
+    finish(
+        [
+            _mm512_extracti64x4_epi64::<1>(v[0]),
+            _mm512_extracti64x4_epi64::<1>(v[1]),
+            _mm512_extracti64x4_epi64::<1>(v[2]),
+            _mm512_extracti64x4_epi64::<1>(v[3]),
+        ],
+        &mut groups[1],
+    );
 }
 
 /// Absorbs parts `p` onward of the eight inputs into `v` from word `w`, and
