@@ -131,7 +131,6 @@ why = "Finds the limb the last block's padding bit falls in, its length in bits 
 [[public]]
 why = "Divides a buffer's length by the size of an element, block, or row, to count a loop's passes or check its bounds. The lengths are public; nothing the buffer holds is divided."
 [public.functions]
-"<alloc::vec::drain::Drain<alloc::vec::Vec<rind::low::generic::argon2::Argon2Block>> as core::ops::drop::Drop>::drop" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<false>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::aes_gcm::Portable as rind::mid::aes_gcm::Parts>::tagged::<true>" = { "thumbv6m-none-eabi" = "calls __aeabi_uidiv" }
 "<rind::mid::sha3::Shake<136>>::read" = { "thumbv6m-none-eabi" = "calls __aeabi_uidivmod" }
