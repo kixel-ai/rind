@@ -47,6 +47,70 @@ with TemporaryDirectory(dir=scratch) as directory:
     valid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert valid.returncode == 42 and "reached rustc" in valid.stderr, valid
 
+    # Exercise the CLI through its first toolchain check. Empty diffs must
+    # stop even earlier, since an empty module array means a full build.
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com",
+                        "-c", "commit.gpgSign=false", *args], cwd=root, check=True)
+
+    def affected(*args):
+        result = subprocess.run([*command, *args], cwd=root, env=env, capture_output=True, text=True)
+        if result.returncode == 0:
+            assert "no Lean modules affected" in result.stderr, result
+            return []
+        assert result.returncode == 42, result
+        return result.stderr.splitlines()[0].split(": ")[-1].split()
+
+    git("init", "-q")
+    write(root / "proofs/Rind/Leaf.lean", "module\n")
+    write(root / "proofs/Rind/Mid.lean", "module\npublic meta import all Rind.Leaf\n")
+    write(root / "proofs/Rind/Unrelated.lean", "module\n/- /- nested -/\nimport Rind.Leaf\n-/\n")
+    write(root / "proofs/Rind/Old.lean", "module\n")
+    write(root / "proofs/Rind/User.lean", "module\nimport Rind.Old\n")
+    write(root / "proofs/ExternalKernelFixture.lean", "import Rind.Leaf\n")
+    write(root / "proofs/Rind/Aarch64/Axioms.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
+    write(root / "proofs/Rind/X86_64/X25519Agreement.lean", "module\npublic import Rind.X86_64.X25519\n")
+    shutil.copy2(ROOT / ".gitignore", root)
+    git("add", "proofs", "admin/prove")
+    git("commit", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    assert not affected("--changed")
+    write(root / "proofs/Rind/Leaf.lean", "module\n-- edit\n")
+    git("commit", "-qam", "edit")
+    write(root / "proofs/Rind/New.lean", "module\nimport Rind.Mid\n")
+    write(root / "proofs/Rind/Valid.lean", "module\nimport Rind.New\n")
+    git("add", "proofs/Rind/Valid.lean")
+    (root / "proofs/Rind/Old.lean").unlink()
+    assert affected("--changed") == ["Rind.Leaf", "Rind.Mid", "Rind.New", "Rind.User", "Rind.Valid"]
+    assert affected("--changed=HEAD") == affected("--changed", "HEAD") == ["Rind.New", "Rind.User", "Rind.Valid"]
+    write(root / "rind/src/low/aarch64/mlkem.rs", "")
+    selected = affected("--changed")
+    assert "Rind.Aarch64.MlKem.Funs" in selected
+    assert "Rind.Aarch64.MlDsa.Funs" not in selected and "Rind.X86_64.MlKem.Funs" not in selected
+    write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
+    assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement", "Rind.Aarch64.Axioms"} <= set(affected("--changed"))
+    write(root / "rind/src/low/portable/aes.rs", "")
+    assert "Rind.Armv7.Aes.Funs" in affected("--changed")
+    write(root / "proofs/allowed-axioms.jsonl", "")
+    policy = subprocess.run([*command, "--changed"], cwd=root, env=env, capture_output=True, text=True)
+    assert policy.returncode == 2 and "requires a full" in policy.stderr, policy
+    (root / "proofs/allowed-axioms.jsonl").unlink()
+    write(root / "proofs/lakefile.toml", 'name = "trial"\n')
+    assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
+
+    # Run the real parser with the toolchain-independent part of the driver.
+    for ci, options, want in [
+        ("false", [], root / "cache/rind/verdicts"),
+        ("false", ["--no-verdict-cache"], ""),
+        ("false", ["--verdict-dir", "local"], "local"),
+        ("true", [], ""),
+        ("true", ["--verdict-dir=main"], "main"),
+    ]:
+        parse = r"""source <(sed '/^cd /,$d' admin/prove); printf %s "$verdict_dir" """
+        actual = subprocess.check_output([command[0], "-c", parse, "prove", *options, "lean"], cwd=root,
+                                         env={**env, "XDG_CACHE_HOME": str(root / "cache"), "GITHUB_ACTIONS": ci}, text=True)
+        assert actual == str(want), (ci, options, actual)
+
     # A full run still needs its ELF listings while computing the Lean key.
     # Make lock contention observable without waiting or running a build.
     write(root / "rustc", "#!/bin/sh\necho /\n")
@@ -69,6 +133,8 @@ with TemporaryDirectory(dir=scratch) as directory:
         "proofs/Rind/Qualified.lean": "module.foo\n",
         "proofs/verified-garbage/ArmPilot/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/RindIsa/Prefix.lean": "module₁\n",
+        "proofs/verified-garbage/VerifiedGarbage/Artifacts/Rsa/Missing.lean": "import Lean\n",
+        "proofs/verified-garbage/VgOwned/Rsa/Missing.lean": "import Lean\n",
     }
     for path, source in bad_files.items():
         write(root / path, source)

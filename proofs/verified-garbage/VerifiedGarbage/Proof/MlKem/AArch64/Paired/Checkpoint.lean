@@ -5,7 +5,7 @@ public import VerifiedGarbage.Proof.MlKem.Mem16
 import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.Contract
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.Sha3.AArch64.Sums
 
 /-! # Save and reload rejection continuation cursors -/

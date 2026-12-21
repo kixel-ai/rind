@@ -82,3 +82,16 @@ cached_locked() {
     fi
 }
 
+# Let mbx restore an evicted target before Charon overrides CARGO_TARGET_DIR.
+# Only direct, toolchain-keyed build directories belong to this cache.
+prepare_charon_target() {
+    local key=$1 dir
+    if [[ -L target && ! -e target ]]; then
+        env -u CARGO_TARGET_DIR mbx check -q -p rind --lib
+    fi
+    mkdir -p target
+    for dir in target/prove-*; do
+        [[ -d $dir && ! -L $dir && $dir =~ ^target/prove-([0-9a-f]{16})(-portable|-mcu)?$ ]] || continue
+        [[ ${BASH_REMATCH[1]} == "$key" ]] || rm -rf "$dir"
+    done
+}

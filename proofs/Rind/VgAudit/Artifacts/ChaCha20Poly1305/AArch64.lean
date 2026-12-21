@@ -3,12 +3,10 @@ module
 public import Rind.VgAudit
 public import Cosim.ProgsAArch64
 public import VerifiedGarbage.Artifacts.ChaCha20Poly1305.AArch64
-import all VerifiedGarbage.Artifacts.ChaCha20Poly1305.AArch64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2.artifact :=
-  rind.vg.artifact VG.Artifacts.ChaCha20Poly1305.AArch64.artifacts "vg_chacha20_poly1305_seal_sve2" (by decide +kernel)
+example : rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2.artifact.name = "vg_chacha20_poly1305_seal_sve2" := rfl
 
 public def rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2 :
     rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_chacha20_poly1305_seal_sve2" :=
@@ -18,8 +16,7 @@ public def rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2 :
 #guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2
 
-@[expose] public def rind.vg.aarch64.vg_chacha20_poly1305_open_sve2.artifact :=
-  rind.vg.artifact VG.Artifacts.ChaCha20Poly1305.AArch64.artifacts "vg_chacha20_poly1305_open_sve2" (by decide +kernel)
+example : rind.vg.aarch64.vg_chacha20_poly1305_open_sve2.artifact.name = "vg_chacha20_poly1305_open_sve2" := rfl
 
 public def rind.vg.aarch64.vg_chacha20_poly1305_open_sve2 :
     rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_chacha20_poly1305_open_sve2" :=
@@ -29,8 +26,7 @@ public def rind.vg.aarch64.vg_chacha20_poly1305_open_sve2 :
 #guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_chacha20_poly1305_open_sve2
 
-@[expose] public def rind.vg.aarch64.vg_chacha20_poly1305_seal_neon.artifact :=
-  rind.vg.artifact VG.Artifacts.ChaCha20Poly1305.AArch64.artifacts "vg_chacha20_poly1305_seal_neon" (by decide +kernel)
+example : rind.vg.aarch64.vg_chacha20_poly1305_seal_neon.artifact.name = "vg_chacha20_poly1305_seal_neon" := rfl
 
 public def rind.vg.aarch64.vg_chacha20_poly1305_seal_neon :
     rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_chacha20_poly1305_seal_neon" :=
@@ -40,8 +36,7 @@ public def rind.vg.aarch64.vg_chacha20_poly1305_seal_neon :
 #guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_chacha20_poly1305_seal_neon
 
-@[expose] public def rind.vg.aarch64.vg_chacha20_poly1305_open_neon.artifact :=
-  rind.vg.artifact VG.Artifacts.ChaCha20Poly1305.AArch64.artifacts "vg_chacha20_poly1305_open_neon" (by decide +kernel)
+example : rind.vg.aarch64.vg_chacha20_poly1305_open_neon.artifact.name = "vg_chacha20_poly1305_open_neon" := rfl
 
 public def rind.vg.aarch64.vg_chacha20_poly1305_open_neon :
     rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_chacha20_poly1305_open_neon" :=

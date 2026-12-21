@@ -216,8 +216,8 @@ theorem len_val (s : Slice U8) : (Slice.len s).val = s.length := by
 theorem length_bv (x : List U8) : (bv x).length = x.length := by simp [bv]
 
 /-- `verify`: FIPS 205's `slh_verify_internal(prefix || M, SIG, PK)`, for any
-parameter set of table 2, given that the multilane glue is its models
-(`Glue`). -/
+parameter set of table 2, given that the multilane glue's CPU checks
+return (`Glue`). -/
 theorem verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P ∈ all)

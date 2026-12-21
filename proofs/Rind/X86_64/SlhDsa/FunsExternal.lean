@@ -4,23 +4,9 @@ public import Rind.X86_64.SlhDsaGlue
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-/-! The translated SLH-DSA calls the quote-checked hash models directly.
-The two `ByteArray` bounds on `Params` are selected by the array type. -/
-
-namespace rind.x86_64
-
-/-- The quote-checked eight-way SHA-256 entry point used by SLH-DSA. -/
-def low.x86_64.sha256x8.sha256_finish_x8 :
-  Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
-    Result (Array (Array Std.U8 32#usize) 8#usize) := SlhDsaGlue.sha256FinishX8
-
-/-- The quote-checked SHAKE256 dispatch used by SLH-DSA. -/
-def mid.sha3.shake256_xn {OUT : Std.Usize} {P : Std.Usize} :
-  Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
-    Result (Slice (Array Std.U8 OUT)) :=
-  SlhDsaShake.shake256Xn SlhDsaGlue.keccak4x SlhDsaGlue.keccak8x
-
-end rind.x86_64
+/-! The translated SLH-DSA reads its SHAKE256 kernels and the eight-way
+SHA-256 compression through `SlhDsaGlue`'s imports. The `ByteArray` bounds on
+`Params` are selected by the array type. -/
 
 namespace rind.x86_64.slhdsa
 

@@ -1,8 +1,8 @@
 module
 public import Rind.MlDsaSpec
-public import Rind.S2nSha256
+public import Rind.Exec.S2nSha256
 public import Rind.SpecTest.Framing
-public import Rind.SpecTest.S2nSha512
+public import Rind.Exec.S2nSha512Test
 public import Rind.SpecTest.Sha2
 public import Rind.HpkeSpec
 public import Rind.Sha3

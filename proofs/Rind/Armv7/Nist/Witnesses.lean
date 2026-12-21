@@ -170,6 +170,7 @@ open agreementKeys in
 theorem p384AgreeSafe (h : Runs) : hypotheses_of% p384_agree_panic_free :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, pk384, fun _ _ => ⟨p384G, peer384⟩, by decide, trivial⟩
 
+open rind.armv7.curves in
 theorem p521Agree (h : Runs) : hypotheses_of% p521_agree_panic_free := by
   let k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey := ⟨⟨scalarOne 9#usize⟩, ()⟩
   let pk : high.agreement.PublicKey :=

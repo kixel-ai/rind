@@ -23,4 +23,3 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 - [Every rind path is proven, with the smallest trust base](/quest/m2/verified/README.md) - every remaining hot tier of x86_64 and aarch64 proven, which is as far as the post's claim goes
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes hot-tier RSA proofs
 - [x86_64's other RSA Montgomery products are proven](/quest/m1/rsa-x86-mont.md) - completes x86_64 RSA Montgomery products
-- [x86_64's dual RSAZ IFMA exponentiation is proven](/quest/m1/rsa-x86-ifma.md) - completes x86_64 IFMA RSA exponentiation

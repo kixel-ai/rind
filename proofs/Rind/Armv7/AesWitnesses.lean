@@ -2,6 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.AesModes
 @[expose] public section
+open rind.armv7.aes rind.armv7.symmetric
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.armv7.witness.aes

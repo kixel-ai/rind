@@ -23,6 +23,7 @@ NOTICE = """-- SPDX-License-Identifier: BSD-3-Clause-Clear
 """
 PILOT = {
     "ld1S": "decode_ld1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb",
+    "st1S": "decode_st1_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb",
     "strQReg": "decode_str_reg_fpsimd_aarch64_instrs_memory_single_simdfp_register",
     "subhn": "decode_subhn_advsimd_aarch64_instrs_vector_arithmetic_binary_disparate_add_sub_narrow",
     "andI": "decode_and_log_imm_aarch64_instrs_integer_logical_immediate",
@@ -100,6 +101,7 @@ PILOT = {
     "ld2Post": "decode_ld2_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc",
     "ld4r": "decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb",
     "ld4rPost": "decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc",
+    "adr": "decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel",
     "adrp": "decode_adrp_aarch64_instrs_integer_arithmetic_address_pc_rel",
     "ldrReg": "decode_ldr_reg_gen_aarch64_instrs_memory_single_general_register",
     "strReg": "decode_str_reg_gen_aarch64_instrs_memory_single_general_register",
@@ -117,10 +119,13 @@ PILOT = {
     "csinv": "decode_csinv_aarch64_instrs_integer_conditional_select",
     "csinc": "decode_csinc_aarch64_instrs_integer_conditional_select",
     "ccmp": "decode_ccmp_imm_aarch64_instrs_integer_conditional_compare_immediate",
+    "ccmpReg": "decode_ccmp_reg_aarch64_instrs_integer_conditional_compare_register",
+    "clz": "decode_clz_int_aarch64_instrs_integer_arithmetic_cnt",
     "movz": "decode_movz_aarch64_instrs_integer_ins_ext_insert_movewide",
     "movn": "decode_movn_aarch64_instrs_integer_ins_ext_insert_movewide",
     "movk": "decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide",
     "lsrv": "decode_lsrv_aarch64_instrs_integer_shift_variable",
+    "lslv": "decode_lslv_aarch64_instrs_integer_shift_variable",
     "extr": "decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate",
     "rev": "decode_rev_aarch64_instrs_integer_arithmetic_rev",
     "ldrb": "decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned",
@@ -152,8 +157,10 @@ PILOT = {
     "subImm": "decode_sub_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate",
     "subsImm": "decode_subs_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate",
     "addReg": "decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg",
+    "addFromSp": "decode_add_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg",
     "adds": "decode_adds_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg",
     "sub": "decode_sub_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg",
+    "subFromSp": "decode_sub_addsub_ext_aarch64_instrs_integer_arithmetic_add_sub_extendedreg",
     "subs": "decode_subs_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg",
     "b": "decode_b_uncond_aarch64_instrs_branch_unconditional_immediate",
     "bcond": "decode_b_cond_aarch64_instrs_branch_conditional_cond",
@@ -163,6 +170,11 @@ PILOT = {
     "str": "decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned",
     "ldrPost": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
     "strPre": "decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx",
+    "ldrPre": "decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx",
+    "strPost": "decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx",
+    "ldur": "decode_ldur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal",
+    "stur": "decode_stur_gen_aarch64_instrs_memory_single_general_immediate_signed_offset_normal",
+    "stpPost": "decode_stp_gen_aarch64_instrs_memory_pair_general_post_idx",
     "aese": "decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round",
     "bcax": "decode_bcax_advsimd_aarch64_instrs_vector_crypto_sha3_bcax",
     "eor3": "decode_eor3_advsimd_aarch64_instrs_vector_crypto_sha3_eor3",
@@ -334,7 +346,7 @@ def prepare(arm):
 
             source, count = re.subn(r"^function execute_aarch64_instrs_integer_arithmetic_add_sub_.*?(?=\n\n)",
                                     bind_add, source, flags=re.M | re.S)
-            if count != 3:
+            if count != 4:
                 raise ValueError("unexpected AddWithCarry executor count")
             # The same loss of assignments in nested scopes affects
             # CCMP's flags and UMOV's size. Bind the computed values at
@@ -344,7 +356,7 @@ def prepare(arm):
           {
               flags = __tup_1
           };"""
-            if source.count(compare) != 1:
+            if source.count(compare) != len(("ccmp", "ccmpReg")):
                 raise ValueError("changed CCMP flag assignment")
             source = source.replace(compare, """        let (_, new_flags) = AddWithCarry(operand1, operand2, carry_in);
         flags = new_flags;""")
@@ -396,7 +408,7 @@ def prepare(arm):
 
     # The external interface stops at the EL0 register, memory and
     # feature hooks. Retain the actual signatures and all arithmetic.
-    types = "ImmediateOp ReduceOp FPSR_Type FPSR EL0 ProcState PSTATE MemOp ExtendType ShiftType Unpredictable Constraint SPESampleInFlight BranchType LogicalOp VBitOp MoveWideOp GCSInstruction BTypeNext InGuardedPage SystemHintOp".split()
+    types = "ImmediateOp ReduceOp FPSR_Type FPSR EL0 ProcState PSTATE MemOp ExtendType ShiftType Unpredictable Constraint SPESampleInFlight BranchType LogicalOp VBitOp MoveWideOp GCSInstruction BTypeNext InGuardedPage SystemHintOp CountOp".split()
     local = "DecodeBitMasks AdvSIMDExpandImm FFmul02 FFmul03 AESMixColumns PolynomialMult SignedSatQ RShr Vpart_read Vpart_set Reduce Reduce__1 SHAchoose SHAparity SHAmajority SHAhashSIGMA0 SHAhashSIGMA1 SHA256hash AddWithCarry AESShiftRows AESSubBytes DecodeShift ShiftReg DecodeRegExtend ExtendReg ConditionHolds ROL".split()
     hooks = """UsingAArch32 ReservedEncoding HaveSHA1Ext HaveSHA256Ext HaveSHA512Ext HaveLSE2Ext BigEndian Mem_read__1 Mem_set__1 SP_set SP_read X_set X_read V_set V_read Z_set Z_read CurrentVL_read ConstrainUnpredictable
     CreateAccDescGPR CheckSPAlignment AArch64_SetLSInstructionSyndrome Mem_set Mem_read Prefetch
@@ -501,6 +513,7 @@ def capture(path, forms):
     defs = definitions(path.read_text())
     names = ["DecodeBitMasks", "AdvSIMDExpandImm", "FFmul02", "FFmul03", "AESMixColumns", "PolynomialMult",
              "SignedSatQ", "RShr", "Vpart_read", "Vpart_set", "Reduce", "Reduce__1", "LowestSetBit", "HighestSetBit",
+             "CountLeadingZeroBits",
              "SHAchoose", "SHAparity", "SHAmajority", "SHAhashSIGMA0", "SHAhashSIGMA1", "SHA256hash",
              "ROR", "ROL", "Elem_read", "Elem_set", "AESShiftRows", "AESSubBytes", "AddWithCarry",
              "DecodeShift", "ShiftReg", "DecodeRegExtend", "ExtendReg", "ConditionHolds", "__DecodeA64"]
@@ -693,20 +706,25 @@ def structures(decode, run):
         header = header.replace(f"({arg} ", f"(_{arg} ")
     addr = run[run.index("  let address ← (( do\n"):run.index("  let offs :")]
     wb = run[run.index("  if (wback : Bool)"):]
-    if "decode_ld1_advsimd_sngl_" in decode:
-        # Only LD1 {Vt.S}[index], [Xn]. The single iteration starts at offset zero.
-        require(decode, "| 2 =>", "let index : Nat := (BitVec.toNat (Q +++ S))", "let wback : Bool := false")
+    if "_advsimd_sngl_" in decode and ("decode_ld1_" in decode or "decode_st1_" in decode):
+        # Only LD1 and ST1 {Vt.S}[index], [Xn]. The single iteration starts
+        # at offset zero. L selects the arm; each keeps its one memory event.
+        load = "decode_ld1_" in decode
+        op = "LOAD" if load else "STORE"
+        require(decode, "| 2 =>", "let index : Nat := (BitVec.toNat (Q +++ S))", "let wback : Bool := false",
+                "if ((L == 1#1) : Bool)\n    then MemOp_LOAD\n    else MemOp_STORE")
         require(run, "(V_read t 128)", "(Elem_set rval index esize (← (Mem_read (address + offs) ebytes accdesc)))",
-                "(V_set t 128 rval)")
-        decode = decode.split("  let replicate")[0].replace("(o2 :", "(_o2 :") + """  if scale != 2 || size != 0 || selem != 1 || L != 1 then reject else pure ()
+                "(V_set t 128 rval)", "(Mem_set (address + offs) ebytes accdesc (← (Elem_read rval index esize)))")
+        decode = decode.split("  let replicate")[0].replace("(o2 :", "(_o2 :") + f"""  if scale != 2 || size != 0 || selem != 1 || L != {int(load)} then reject else pure ()
   let index := (Q ++ S).toNat
-  """ + decode.splitlines()[-1].strip().replace("datasize esize index m memop", "128 32 index m MemOp_LOAD").replace("replicate selem", "false selem")
+  """ + decode.splitlines()[-1].strip().replace("datasize esize index m memop", f"128 32 index m MemOp_{op}").replace("replicate selem", "false selem")
         header = header.replace("(datasize ", "(_datasize ")
-        body = """  if replicate || selem != 1 || memop != MemOp_LOAD || esize != 32 then reject else pure ()
+        body = f"""  if replicate || selem != 1 || memop != MemOp_{op} || esize != 32 then reject else pure ()
   let rval ← V_read t__arg 128
-  let element ← Mem_read address 4
+""" + ("""  let element ← Mem_read address 4
   V_set t__arg 128 (replaceBits rval (index * esize) element)
-  let offs := 4#64
+""" if load else """  Mem_set address 4 (rval.extractLsb' (index * esize) 32)
+""") + """  let offs := 4#64
 """
     elif single:
         # LD4R first matches LD4. Keep only its replicate arm (scale 3).
@@ -1176,6 +1194,8 @@ inductive VectorOp | VectorOp_AND | VectorOp_ORR
 open VectorOp
 inductive VBitOp | VBitOp_VBIF | VBitOp_VBIT | VBitOp_VBSL | VBitOp_VEOR
 open VBitOp
+inductive CountOp | CountOp_CLZ | CountOp_CLS | CountOp_CNT deriving BEq
+open CountOp
 
 abbrev extend (v : BitVec w) (n : Nat) := v.setWidth n
 abbrev sign_extend (v : BitVec w) (n : Nat) := v.signExtend n
@@ -1310,12 +1330,35 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
                                                                       "(BitVec.allOnes datasize)")
         if name.startswith("execute_aarch64_instrs_memory_pair_"):
             decode, run = pair_transfer(decode, run)
+        if key in ("ldur", "stur"):
+            # The unscaled forms are fixed to 64-bit load/store words in the
+            # PILOT. Keep only their architecturally defined EL0 path, while
+            # retaining Sail's SP alignment check through the checked scalar
+            # transfer executor.
+            require(run, "(CheckSPAlignment ())")
+            run = f"""def {name} (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool)
+    (offset : BitVec 64) (_postindex : Bool) (regsize : Nat) (_rt_unknown : Bool)
+    (_is_signed : Bool) (t : Nat) (_tagchecked : Bool) (_wb_unknown : Bool) (_wback : Bool) : SailM Unit := do
+  execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx
+    datasize memop n nontemporal offset false regsize false false t true false false
+"""
+            decode = f"""def {PILOT[key]} (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9)
+    (opc : BitVec 2) (size : BitVec 2) : SailM Unit := do
+  if size != 0b11#2 then reject else pure ()
+  let offset : BitVec 64 := sign_extend imm9 64
+  let n := BitVec.toNat Rn
+  let t := BitVec.toNat Rt
+  if opc.extractLsb' 1 1 != 0#1 then reject else pure ()
+  let memop := if opc.extractLsb' 0 1 == 1#1 then .MemOp_LOAD else .MemOp_STORE
+  {name} 64 memop n false offset false 64 false false t true false false
+"""
         if name.startswith("execute_aarch64_instrs_memory_vector_"):
             decode, run = structures(decode, run)
-            if key == "ld1S":
-                # Specialize the non-replicating arm separately from LD4R.
-                decode, run = decode.replace(name, name + "_lane"), run.replace(name, name + "_lane")
-                name += "_lane"
+            if key in ("ld1S", "st1S"):
+                # Specialize each non-replicating arm separately from LD4R.
+                lane = "_lane" if key == "ld1S" else "_lane_store"
+                decode, run = decode.replace(name, name + lane), run.replace(name, name + lane)
+                name += lane
         if key.startswith("sha"):
             decode = re.sub(r"\(← \(HaveSHA(?:1|256|512)Ext \(\)\)\)", "true", decode)
             run = sha_body(key, run, defs)
@@ -1330,7 +1373,7 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
                    "umin", "smlal", "smlsl", "smull", "umlal", "sqdm", "sqrdm", "sqdmE", "sqrdmE", "tbl", "tbx",
                    "trn1", "trn2", "zip1", "zip2", "uzp1", "uzp2"):
             decode, run = vector_body(key, decode, run, defs)
-        if key == "adrp":
+        if key in ("adr", "adrp"):
             decode = re.sub(r"  let imm ← .*undefined.*\n", "", decode)
             run = run.replace("(Sail.BitVec.updateSubrange base 11 0 (Zeros (n := 12)))", "(base &&& ~~~4095)")
         if key in ("b", "bl", "blr", "ret"):
@@ -1351,7 +1394,7 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
         if key == "nop":
             decode = re.sub(r"  let op ← .*undefined.*\n", "", decode)
             run = run.split("\n  | _ =>")[0]
-        if key == "ccmp" or name.endswith("_integer_conditional_select"):
+        if key in ("ccmp", "ccmpReg") or name.endswith("_integer_conditional_select"):
             run = run.split("\n  if ((← readReg SPESampleInFlight)")[0]
             run = re.sub(r"  let result ← .*undefined.*\n", "", run)
             run = run.replace(", taken) ←", ", _) ←").replace("(BitVec.addInt result 1)", "(result + 1)")
@@ -1360,8 +1403,8 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
             run = re.sub(r"  let result ← .*undefined.*\n", "", run)
             run = run.replace("(BitVec.join1 [(BitVec.access result (datasize -i 1))])", "BitVec.ofBool result.msb")
             run = run.replace("(IsZeroBit result)", "BitVec.ofBool (result == 0)")
-        if key == "ccmp" or name.endswith(("_integer_logical_shiftedreg", "_integer_logical_immediate")):
-            flags = "flags" if key == "ccmp" else "split_vec"
+        if key in ("ccmp", "ccmpReg") or name.endswith(("_integer_logical_shiftedreg", "_integer_logical_immediate")):
+            flags = "flags" if key in ("ccmp", "ccmpReg") else "split_vec"
             writes = re.findall(rf"with (\w) := \(Sail.BitVec.extractLsb {flags} (\d) (\d)\)", run)
             if writes != list(zip("NZCV", "3210", "3210")):
                 raise ValueError("changed NZCV order")
@@ -1389,18 +1432,23 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
             run = re.sub(r"  assert .*\n", "", run)
             run = run.replace("(Sail.BitVec.updateSubrange result (pos +i 15) pos imm)",
                               "(result &&& ~~~((0xffff : BitVec datasize) <<< pos)) ||| (imm.setWidth datasize <<< pos)")
+        if name.endswith("_integer_arithmetic_add_sub_extendedreg"):
+            decode = decode.replace("(shift >b 4)", "(shift > 4)")
         if key == "rev":
             decode = decode.replace("Int", "Nat").replace("(Unreachable ())", "reject")
-            # At full register width the single container is filled
-            # backwards, starting at the high byte and ending at byte 0.
-            for term in ("(index +i ((elements_per_container -i 1) *i 8))", "(index +i 8)", "(rev_index -i 8)",
+            # The input index advances across containers. The output index
+            # restarts at the high byte of each one (two for REV32 X).
+            for term in ("(Int.ediv datasize container_size)", "(Int.ediv container_size 8)",
+                         "let loop_c_upper := (containers -i 1)", "let loop_e_upper := (elements_per_container -i 1)",
+                         "(index +i ((elements_per_container -i 1) *i 8))", "(index +i 8)", "(rev_index -i 8)",
                          "(Sail.BitVec.updateSubrange result (rev_index +i 7) rev_index "
                          "(Sail.BitVec.extractLsb operand (index +i 7) index))"):
                 if term not in run:
                     raise ValueError("changed REV indexing")
-            run = run.split("  let result ←")[0] + """  if container_size != datasize then reject else pure ()
-  let last := container_size / 8 - 1
-  let result := lanes (fun i => operand.extractLsb' ((last - i) * 8) 8) last
+            run = run.split("  let result ←")[0] + """  let bytes := container_size / 8
+  let result := lanes (fun i =>
+    let base := i / bytes * bytes
+    operand.extractLsb' ((base + bytes - 1 - i % bytes) * 8) 8) (datasize / 8 - 1)
   (X_set d datasize (result.setWidth datasize))"""
         if key in ("extr", "ext"):
             decode = decode.replace("(Int.shiftl (BitVec.toNat imm4) 3)", "(8 * imm4.toNat)")
@@ -1450,7 +1498,8 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
                 run = run.replace(f"({arg} : Bool)", f"(_{arg} : Bool)")
         if key in ("cbz", "cbnz"):
             run = run.replace("(IsZero operand1)", "(operand1 == 0)")
-        if key in ("ldrReg", "strReg", "ldrbReg", "ldr", "str", "ldrPost", "strPre", "ldrb", "strb", "ldrbPre", "strbPost"):
+        if key in ("ldrReg", "strReg", "ldrbReg", "ldr", "str", "ldrPost", "strPre", "ldrb", "strb", "ldrbPre", "strbPost",
+                   "ldrPre", "strPost"):
             # Reject both constrained-unpredictable writeback overlaps.
             # The masks fix opc to 00 or 01 (no sign extension or prefetch).
             for op in ("LOAD", "STORE"):
@@ -1511,6 +1560,23 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
                     "    let element2 := operand2.extractLsb' (e * esize) esize\n"
                     f"    {op}) (elements - 1)\n"
                     "  (Z_set dn VL (result.setWidth VL))")
+        if key == "ldrPre":
+            # Keep the new 64-bit pre-index decoder distinct from the byte form.
+            decode += "\n-- 64-bit pre-index form\n"
+        if key == "subFromSp":
+            # Keep ADD and SUB extended-register decoders distinct.
+            decode += "\n-- SUB extended-register form\n"
+        if key == "clz":
+            # Only CLZ (op = 0). CountLeadingZeroBits(x) = N - (HighestSetBit(x) + 1),
+            # whose loop `arithmetic` checks, is the count BitVec.clz gives.
+            require(defs["CountLeadingZeroBits"], "((Sail.BitVec.length x) -i ((HighestSetBit x) +i 1))")
+            require(run, "let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )",
+                    "if ((BEq.beq opcode CountOp_CLZ) : Bool)\n    then (CountLeadingZeroBits operand1)",
+                    "let result := result\n  (X_set d datasize (integer_subrange result (datasize -i 1) 0))")
+            run = (run.splitlines()[0] + "\n"
+                   "  let operand1 ← X_read n datasize\n"
+                   "  if opcode != CountOp_CLZ then reject else pure ()\n"
+                   "  X_set d datasize operand1.clz")
         if name not in executors:
             executors[name] = run
             emit(run)

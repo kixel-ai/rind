@@ -45,7 +45,7 @@ theorem red_step (acc : Access p u.vg.rd u.vg.wr) (hj : j < 2*p.k)
     (out : u.vg.gpr .x2 = ptr (low p) j) :
     ∃ w, execBlock I sqrRed u = some (w, [.addr (ptr (low p) j)]) ∧
       w.vg.gpr .x1 = u.vg.gpr .x1 ∧ w.vg.gpr .x2 = ptr (low p) (j+1) ∧ w.vg.gpr .x3 = u.vg.gpr .x3 ∧
-      w.vg.gpr .x27 = u.vg.gpr .x27 - 1#64 ∧ (Base p u → Base p w) ∧
+      w.vg.gpr .x27 = u.vg.gpr .x27 - 1#64 ∧ (Base p u → Base p w) ∧ Keeps u w ∧
       w.vg.mem = u.vg.mem.write (ptr (low p) j) 8 (u.vg.gpr .x28) ∧
       w.vg.gpr .x4 = u.vg.gpr .x4 ∧ w.vg.gpr .x6 = u.vg.gpr .x6 ∧ factor w.vg = factor u.vg ∧
       w.vg.gpr .x28 = u.vg.gpr .x4 * w.vg.gpr .x19 ∧
@@ -55,7 +55,7 @@ theorem red_step (acc : Access p u.vg.rd u.vg.wr) (hj : j < 2*p.k)
   apply ex_of_eq
   · sqr_run [sqrRed, out]
   · rfl
-  · refine ⟨?_, ?_, ?_, ?_, fun h => ⟨acc, h.fp, h.sp, ?_⟩, rfl, ?_, ?_, ?_, ?_, fun inv hq => ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, fun h => ⟨acc, h.fp, h.sp, ?_⟩, ⟨rfl,rfl,rfl⟩, rfl, ?_, ?_, ?_, ?_, fun inv hq => ?_⟩
     all_goals four_out [out, acc8, factor]
     · exact h.width
     · have eq := mac8 (u.vg.gpr .x19) (u.vg.gpr .x20) (u.vg.gpr .x21) (u.vg.gpr .x22)
@@ -77,6 +77,8 @@ def Red (p : Args) (r i : Nat) (u : S) : Prop :=
 The address proof is unconditional, so the same walk also covers a bad inverse. -/
 structure Cancelled (p : Args) (r : Nat) (s : S) (i : Nat) (u : S) : Prop where
   ctrl : Red p r i u
+  regs : Keeps s u
+  writes : Writes p r (r+i) s.vg.mem u.vg.mem
   n : factor u.vg = factor s.vg
   lowN : u.vg.gpr .x6 = s.vg.gpr .x6
   inv : u.vg.gpr .x4 = s.vg.gpr .x4
@@ -92,16 +94,18 @@ def redTrace (p : Args) (r i : Nat) : List Leak :=
 theorem cancel_step {s : S} (v : Width p) (hr : r+8 ≤ p.k) (hi : i < 8) (a : Cancelled p r s i u) :
     ∃ w, Walk .sqrRed u (atLoop .sqrRed .sqrTestPost (i+1) 8) w (redTrace p r i) ∧ Cancelled p r s (i+1) w := by
   obtain ⟨h, sv, x, t, e, n⟩ := a.ctrl
-  obtain ⟨w, hw, w1, w2, w3, w27, base, mem, w4, w6, wn, q, eq⟩ :=
+  obtain ⟨w, hw, w1, w2, w3, w27, base, regs, mem, w4, w6, wn, q, eq⟩ :=
     red_step h.access (by omega : r+i < 2*p.k) t
   rw [n] at w27
   refine ⟨w, Walk.one (l := .sqrRed) (b := [.branch (decide (i+1 < 8))]) hw ?_,
     ⟨⟨base h, mem ▸ Saved.put v (by omega) sv, w1.trans x, ?_, w3.trans e, ?_⟩,
-      wn.trans a.n, w6.trans a.lowN, w4.trans a.inv, fun _ => by rw [w4]; exact q, ?_⟩⟩
+      a.regs.trans regs, ?_, wn.trans a.n, w6.trans a.lowN, w4.trans a.inv, fun _ => by rw [w4]; exact q, ?_⟩⟩
   · simp only [piece, Exit.next, VG.AArch64.eval, read_x, w27, Option.map_some]
     interval_cases i <;> rfl
   · rw [w2, Nat.add_assoc]
   · rw [w27]; interval_cases i <;> rfl
+  · rw [mem, ← Nat.add_assoc]
+    exact a.writes.trans (Writes.put v (by omega) _) (by omega) (by omega)
   · intro inv start
     have step := eq (by rw [a.lowN, a.inv]; exact inv) (a.q start)
     rw [store_prefix v (by omega : r+i < 2*p.k) mem, pow_word, Nat.mul_assoc, show 64*1 = 64 from rfl, step, a.n,
@@ -112,11 +116,6 @@ theorem red_chunk (v : Width p) (hr : r+8 ≤ p.k) (h : Red p r 0 u) :
     ∃ w, Walk .sqrRed u .sqrTestPost w (traces (redTrace p r) 0 8) ∧ Cancelled p r u 8 w :=
   walk_loop .sqrRed .sqrTestPost (Cancelled p r u) (redTrace p r) 8
     (fun _ _ hi => cancel_step v hr hi) 0 (by decide)
-    ⟨h, rfl, rfl, rfl, id, fun _ _ => by rw [show val _ 0 = 0 from rfl]; simp⟩
-
-theorem red (v : Width p) (hr : r+8 ≤ p.k) : Flow .sqrRed .sqrTestPost (Red p r 0) (Red p r 8) := by
-  refine ⟨traces (redTrace p r) 0 8, fun u hu => ?_⟩
-  obtain ⟨w, hw, endState⟩ := red_chunk v hr hu
-  exact ⟨w, hw, endState.ctrl⟩
+    ⟨h, Keeps.refl _, Writes.refl .., rfl, rfl, rfl, id, fun _ _ => by rw [show val _ 0 = 0 from rfl]; simp⟩
 
 end rind.aarch64.bn.sqr

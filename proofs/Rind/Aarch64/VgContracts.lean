@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.VgImage
+public import Rind.Aarch64.VgLinked
 public import Cosim.ProgsAArch64
 
 @[expose] public section
@@ -68,15 +68,18 @@ def Constant (im : Image) (tables : Tables) (c : Prog isa) (k : Contract isa) (p
     ∃ pcs data x y, SailExec im a pcs x ∧ SailExec im b pcs y ∧
       x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data ∧ x.pc = a.x 30 ∧ y.pc = b.x 30
 
-variable {im : Image} {tables : Tables} {name : String} {r : Addr}
-
-theorem source (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name)
-    (inputs : Independent src.contract)
-    (image : Placed im tables src.code (im.symbols name) r)
-    (stop : im.fetch r = some (.ofNat 32 retWord)) :
+/-- A registration accepts a lift of the exact printed program from its
+entry symbol to a fetched RET, independent of how the lift was proved. -/
+def Registered {name : String} (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name) :=
+  ∀ {im : Image} {tables r}, Lifts im tables src.code (im.symbols name) r →
+    im.fetch r = some (.ofNat 32 retWord) →
     Correct im tables src.code src.contract (im.symbols name) ∧
-    Constant im tables src.code src.contract (im.symbols name) := by
-  obtain ⟨D, hd, go⟩ := image.lifts
+    Constant im tables src.code src.contract (im.symbols name)
+
+theorem source {name : String} (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines name)
+    (inputs : Independent src.contract) : Registered src := by
+  intro im tables r lift stop
+  obtain ⟨D, hd, go⟩ := lift
   have correct : Correct im tables src.code src.contract (im.symbols name) := by
     refine ⟨Chain D (Fixed [r]), hd.chain (uniqueFixed _), ?_⟩
     intro s a pre rel valid pc
@@ -108,12 +111,14 @@ theorem source (src : rind.vg.Source AArch64.target Cosim.Progs.aarch64Routines 
   obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
   exact ⟨_, _, _, _, path, path', log, log', lr, lr'⟩
 
-theorem artifact (a : Artifact AArch64.target) (plain : a.tables = [])
-    (printed : Cosim.Progs.aarch64Routines.lookup name = some a.code)
-    (image : Placed im tables a.code (im.symbols name) r)
-    (stop : im.fetch r = some (.ofNat 32 retWord)) :
-    Correct im tables a.code a.contract (im.symbols name) ∧
-    Constant im tables a.code a.contract (im.symbols name) :=
-  source (rind.vg.ofVerified a.verified.verified printed) (artifactInputs a plain) image stop
+theorem artifact {name : String} (a : Artifact AArch64.target) (plain : a.tables = [])
+    (printed : Cosim.Progs.aarch64Routines.lookup name = some a.code) :
+    Registered (rind.vg.ofVerified a.verified.verified printed) :=
+  source _ (artifactInputs a plain)
 
 end ArmPilot.Routine.Linked
+
+-- Only the supplied lift needs instruction refinement certificates.
+/-- info: 'ArmPilot.Routine.Linked.source' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.Linked.source

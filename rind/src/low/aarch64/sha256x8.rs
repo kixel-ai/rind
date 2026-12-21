@@ -4,17 +4,59 @@
 //! instructions, several lanes interleaved so that one lane's instructions
 //! fill the latency of another's.
 //!
-//! Each lane runs the instruction sequence Arm gives for one SHA-256 block
-//! (the Arm C Language Extensions' `vsha256hq_u32` example, as in aws-lc's
-//! `sha256_block_data_order_hw`). `sha256x4.block_spec` in
-//! `proofs/Rind/Aarch64/Sha256x4.lean` proves each lane's block compression.
-//! Differential tests and FIPS 205 vectors cover padding and lane grouping.
-
-use core::arch::aarch64::*;
+//! The four lanes run the Arm SHA-256 instruction sequence in a fixed assembly
+//! kernel. Its emitted bytes are checked in the proof pipeline, while
+//! differential tests cover padding and lane grouping.
 
 use super::cpu::HaveCryptoExt;
-use crate::low::generic::sha256_k::K;
-use crate::low::{pad, split_tail};
+use crate::low::generic::sha256x8::all_of_length;
+use crate::low::{pad, sha256_digest, split_tail};
+
+#[unsafe(naked)]
+unsafe extern "C" fn sha256_compress_x4(
+    states: *mut [[u32; 8]; 4],
+    block0: *const u8,
+    block1: *const u8,
+    block2: *const u8,
+    block3: *const u8,
+    count: usize,
+) {
+    core::arch::naked_asm!(
+        "stp d8, d9, [sp, #-64]!",
+        "stp d10, d11, [sp, #16]",
+        "stp d12, d13, [sp, #32]",
+        "stp d14, d15, [sp, #48]",
+        concat!("adrp x16, ", PageRef!("K256")),
+        concat!("add x16, x16, ", PageOffRef!("K256")),
+        include_str!("sha256x4.s"),
+        K256 = sym super::sha256::K256,
+    );
+}
+
+/// # Safety
+///
+/// The four slices must contain the same positive number of whole blocks.
+unsafe fn compress_x4(
+    _: HaveCryptoExt,
+    states: &mut [[u32; 8]; 4],
+    b0: &[u8],
+    b1: &[u8],
+    b2: &[u8],
+    b3: &[u8],
+) {
+    // SAFETY: The token proves SHA-256 support. Each slice has b0.len() / 64
+    // readable blocks, and states is exclusively borrowed.
+    unsafe {
+        asm_call!(unsafe extern "C" sha256_compress_x4(
+            states,
+            b0.as_ptr(),
+            b1.as_ptr(),
+            b2.as_ptr(),
+            b3.as_ptr(),
+            b0.len() / 64,
+        ))
+    }
+}
 
 /// Eight SHA-256 hashes, each continuing chaining value `state` over one of
 /// `messages`, which are of equal length, padded and closed by `length`.
@@ -47,9 +89,7 @@ const SERIAL: usize = 2;
 
 #[expect(
     clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "messages holds 1 to 8 (asserted), and a group of chunks(WIDTH) 1 to WIDTH of them, so \
-              group.len() - 1 indexes it and group.len() <= WIDTH, the digests of each side"
+    reason = "messages holds 1 to 8 (asserted), so messages[0] indexes it"
 )]
 fn finish(
     state: &[u32; 8],
@@ -59,23 +99,41 @@ fn finish(
 ) -> [[u8; 32]; 8] {
     assert!((1..=8).contains(&messages.len()));
     let len = messages[0].len();
-    assert!(messages.iter().all(|m| m.len() == len));
+    assert!(all_of_length(messages, len, 1));
+    let (first, second) = messages.split_at(Ord::min(WIDTH, messages.len()));
+    let first = finish_chunk(state, first, length, token);
+    let second = finish_chunk(state, second, length, token);
+    [
+        first[0], first[1], first[2], first[3], second[0], second[1], second[2], second[3],
+    ]
+}
 
-    let mut digests = [[0u8; 32]; 8];
-    for (group, digests) in messages
-        .chunks(WIDTH)
-        .zip(digests.as_chunks_mut::<WIDTH>().0)
-    {
-        if group.len() <= SERIAL {
-            let serial = crate::low::generic::sha256x8::sha256_finish_x8(state, group, length);
-            digests[..group.len()].copy_from_slice(&serial[..group.len()]);
-            continue;
-        }
-        // Unused lanes hash the group's last message again.
-        let lanes = core::array::from_fn(|j| group[Ord::min(j, group.len() - 1)]);
-        *digests = finish_group(state, lanes, length, token);
+/// The digests of `state` over each of `group`, up to `WIDTH` messages of
+/// equal length, padded and closed by `length`; those past it are zero.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "group holds more than SERIAL messages, so group.len() - 1 and group[0] index it"
+)]
+fn finish_chunk(
+    state: &[u32; 8],
+    group: &[&[u8]],
+    length: [u8; 8],
+    token: HaveCryptoExt,
+) -> [[u8; 32]; WIDTH] {
+    if group.len() <= SERIAL {
+        let serial = crate::low::generic::sha256x8::sha256_finish_x8(state, group, length);
+        return [serial[0], serial[1], serial[2], serial[3]];
     }
-    digests
+    // Unused lanes hash the group's last message again.
+    let last = group.len() - 1;
+    let lanes = [
+        group[0],
+        group[Ord::min(1, last)],
+        group[Ord::min(2, last)],
+        group[Ord::min(3, last)],
+    ];
+    finish_group(state, lanes, length, token)
 }
 
 /// The digests of `state` over each of `lanes`, of equal length, padded and
@@ -88,118 +146,54 @@ fn finish_group(
     state: &[u32; 8],
     lanes: [&[u8]; WIDTH],
     length: [u8; 8],
-    _token: HaveCryptoExt,
+    token: HaveCryptoExt,
 ) -> [[u8; 32]; WIDTH] {
     let (whole, _) = split_tail::<64, 8>(lanes[0]);
     let whole = whole.len();
-    let mut last = [[[0u8; 64]; 2]; WIDTH];
-    let mut padded = [&[][..]; WIDTH];
-    for ((padded, last), lane) in padded.iter_mut().zip(&mut last).zip(lanes) {
-        *padded = pad(&lane[whole..], length, last);
-    }
-    // SAFETY: `_token` proves the CPU has the SHA-256 instructions, and rind
-    // requires NEON.
-    unsafe { finish_neon(state, lanes.map(|lane| &lane[..whole]), padded) }
+    let mut last0 = [[0u8; 64]; 2];
+    let mut last1 = [[0u8; 64]; 2];
+    let mut last2 = [[0u8; 64]; 2];
+    let mut last3 = [[0u8; 64]; 2];
+    let padded = [
+        pad(&lanes[0][whole..], length, &mut last0),
+        pad(&lanes[1][whole..], length, &mut last1),
+        pad(&lanes[2][whole..], length, &mut last2),
+        pad(&lanes[3][whole..], length, &mut last3),
+    ];
+    let whole = [
+        &lanes[0][..whole],
+        &lanes[1][..whole],
+        &lanes[2][..whole],
+        &lanes[3][..whole],
+    ];
+    finish_x4(state, whole, padded, token)
 }
 
-/// The digests of `state` over each lane of `whole`, then of `padded`, each
-/// lane's a whole number of blocks, as many as the other lanes'.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "every lane is len long, a multiple of 64 (asserted), so start + 64 <= len; j < WIDTH = abcd.len()"
-)]
-#[target_feature(enable = "neon,sha2")]
-fn finish_neon(
+fn finish_x4(
     state: &[u32; 8],
     whole: [&[u8]; WIDTH],
     padded: [&[u8]; WIDTH],
+    token: HaveCryptoExt,
 ) -> [[u8; 32]; WIDTH] {
-    // SAFETY: `state` is 8 readable words.
-    let (abcd, efgh) = unsafe {
-        (
-            vld1q_u32(state[..4].as_ptr()),
-            vld1q_u32(state[4..].as_ptr()),
-        )
-    };
-    let (mut abcd, mut efgh) = ([abcd; WIDTH], [efgh; WIDTH]);
-    for blocks in [whole, padded] {
-        let len = blocks[0].len();
-        assert!(len.is_multiple_of(64) && blocks.iter().all(|b| b.len() == len));
-        for start in (0..len).step_by(64) {
-            (abcd, efgh) = block(abcd, efgh, blocks.map(|b| &b[start..start + 64]));
-        }
-    }
-
-    let mut digests = [[0u8; 32]; WIDTH];
-    for (j, digest) in digests.iter_mut().enumerate() {
-        // SAFETY: each digest is 32 writable bytes.
-        unsafe {
-            vst1q_u8(
-                digest[..16].as_mut_ptr(),
-                vrev32q_u8(vreinterpretq_u8_u32(abcd[j])),
-            );
-            vst1q_u8(
-                digest[16..].as_mut_ptr(),
-                vrev32q_u8(vreinterpretq_u8_u32(efgh[j])),
-            );
-        }
-    }
-    digests
+    let mut states = [*state; WIDTH];
+    compress_pass(token, &mut states, whole);
+    compress_pass(token, &mut states, padded);
+    [
+        sha256_digest(&states[0]),
+        sha256_digest(&states[1]),
+        sha256_digest(&states[2]),
+        sha256_digest(&states[3]),
+    ]
 }
 
-/// One block of each lane, from chaining values `abcd` and `efgh`.
-#[expect(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    reason = "j < WIDTH, the lanes' count; each block is 64 bytes (asserted), so 16 * i < 64 for i < 4; \
-              i < 16, so 4 * i + 4 <= 64 = K.len(); a value % 4 indexes the 4 message vectors"
-)]
-#[inline]
-#[target_feature(enable = "neon,sha2")]
-fn block(
-    mut abcd: [uint32x4_t; WIDTH],
-    mut efgh: [uint32x4_t; WIDTH],
-    blocks: [&[u8]; WIDTH],
-) -> ([uint32x4_t; WIDTH], [uint32x4_t; WIDTH]) {
-    let mut msg = [[vdupq_n_u32(0); 4]; WIDTH];
-    for j in 0..WIDTH {
-        assert!(blocks[j].len() == 64);
-        for (i, msg) in msg[j].iter_mut().enumerate() {
-            // SAFETY: each block is 64 readable bytes.
-            let bytes = unsafe { vld1q_u8(blocks[j][16 * i..].as_ptr()) };
-            *msg = vreinterpretq_u32_u8(vrev32q_u8(bytes));
-        }
+/// Compresses the blocks of each of `b`, of equal length, into `states`.
+fn compress_pass(token: HaveCryptoExt, states: &mut [[u32; 8]; WIDTH], b: [&[u8]; WIDTH]) {
+    let len = b[0].len();
+    assert!(len.is_multiple_of(64) && b[1].len() == len && b[2].len() == len && b[3].len() == len);
+    if len != 0 {
+        // SAFETY: All four lengths are equal, nonzero multiples of 64.
+        unsafe { compress_x4(token, states, b[0], b[1], b[2], b[3]) }
     }
-    let (abcd0, efgh0) = (abcd, efgh);
-
-    // Each step runs four rounds in every lane before the next step, so the
-    // lanes' dependency chains overlap.
-    for i in 0..16 {
-        // SAFETY: `K` holds 64 words, so `4 * i + 4 <= 64`.
-        let k = unsafe { vld1q_u32(K[4 * i..].as_ptr()) };
-        for j in 0..WIDTH {
-            let m = &mut msg[j];
-            let wk = vaddq_u32(m[i % 4], k);
-            if i < 12 {
-                // The message words four steps on.
-                m[i % 4] = vsha256su1q_u32(
-                    vsha256su0q_u32(m[i % 4], m[(i + 1) % 4]),
-                    m[(i + 2) % 4],
-                    m[(i + 3) % 4],
-                );
-            }
-            let prev = abcd[j];
-            abcd[j] = vsha256hq_u32(abcd[j], efgh[j], wk);
-            efgh[j] = vsha256h2q_u32(efgh[j], prev, wk);
-        }
-    }
-
-    for j in 0..WIDTH {
-        abcd[j] = vaddq_u32(abcd[j], abcd0[j]);
-        efgh[j] = vaddq_u32(efgh[j], efgh0[j]);
-    }
-    (abcd, efgh)
 }
 
 #[cfg(test)]

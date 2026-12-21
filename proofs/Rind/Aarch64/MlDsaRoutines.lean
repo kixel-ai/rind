@@ -139,7 +139,7 @@ the coefficients of row `k` as its words `256 * k` to `256 * k + 255`. The
 overlap each other, as two shared borrows may: s2n-bignum's theorems exclude
 that, so the generator reads rind's own, which drop that hypothesis and are
 about the blocks as rind's build emits them. The generated theorems use
-`aapcs64_call` to transfer those proofs to the opaque wrappers. -/
+`aapcs64_call.mldsa` to transfer those proofs to the opaque wrappers. -/
 
 open low.generic.mldsa_poly
 open acc (Rows word)

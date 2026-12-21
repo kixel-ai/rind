@@ -8,7 +8,7 @@ import VerifiedGarbage.Proof.AesGcm.X86_64.VerifiedP
 import VerifiedGarbage.Proof.AesGcm.X86_64.FnCT
 import VerifiedGarbage.Proof.AesGcm.X86_64.StreamTo.CT
 import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
-import VerifiedGarbage.Proof.AesSiv.X86_64.Verified
+import VgOwned.Proof.Framework.RegionList
 import VerifiedGarbage.Proof.AesGcm.ScratchGather
 public import Aesop.BuiltinRules
 public import VerifiedGarbage.Proof.AesGcm.X86_64.Gather.CopyCT
@@ -284,7 +284,7 @@ namespace VG.Proof.AesGcm.X86_64.Gather
 open VG VG.X86_64 VG.Impl.AesGcm.X86_64 VG.Impl.AesGcm.X86_64.SealGather
 open VG.Proof.Gcm.X86_64.Stitch (CtxMode)
 open VG.Proof.ChaCha20Poly1305.X86_64.Gather (Eq2 TT)
-open VG.Proof.AesSiv.X86_64 (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
+open VG.Proof.Framework.RegionList (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
 
 /-! ## The callees -/
 

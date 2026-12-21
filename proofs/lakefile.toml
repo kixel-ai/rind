@@ -61,7 +61,6 @@ leanOptions = { maxRecDepth = 10000 }
 name = "Foundations"
 globs = ["Foundations.Isa.Observer"]
 
-# No module imports both targets: their translations share global names.
 [[lean_lib]]
 name = "Rind"
 globs = ["Rind.+"]

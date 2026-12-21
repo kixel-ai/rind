@@ -13,7 +13,7 @@ Every Rind-authored trusted definition—specifications, Rust hand-models, ungro
   - `Isa/`: any Rind-authored or ungrounded ISA semantics awaiting refinement or human audit.
   - `Axioms/Audited/` vs `Axioms/Unaudited/`: every Lean `axiom` declaration, split by audited-foundation status.
 - Update `proofs/lakefile.toml`, `admin/ledger`, `admin/audit-scope`, `admin/lean_foundations.py`, `admin/hol-axioms`, `admin/hol-axioms-armv7`, `admin/vg-bridges`, `admin/assembly-wrapper-bindings`, and `docs/audit/scope.md` so generated and quoted axioms move cleanly from `proofs/Rind/<Arch>/Generated/` into `proofs/Foundations/Axioms/` and the directory boundary is enforced mechanically (zero `axiom` declarations outside `proofs/Foundations/Axioms/` and vendored BAIF contracts, aligning with [axiom-generation](/quest/m2/verified/axiom-generation/README.md)).
-- Add a clean audit summary view (exact file list and line counts per category) so `/foundations` and `docs/audit/scope.md` can explicitly request targeted human audits of `proofs/Foundations/`.
+- Add a clean audit summary view (exact file list and line counts per category) so `/rigor#foundations` and `docs/audit/scope.md` can explicitly request targeted human audits of `proofs/Foundations/`.
 
 ## Related
 

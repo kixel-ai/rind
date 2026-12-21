@@ -236,7 +236,7 @@ theorem forsSign_take (P : Params) (ha : 0 < P.a) (md skSeed pkSeed ADRS : List 
 
 /-- `sign_internal`: FIPS 205's `slh_sign_internal(prefix || M, SK, addrnd)`
 (algorithm 19), for any parameter set of table 2, given that the multilane
-glue is its models (`Glue`). -/
+glue's CPU checks return (`Glue`). -/
 theorem sign_internal_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     {X PK SK : Type} (inst : mid.slhdsa.Params X PK SK) (P : Params) (hP : P ∈ all)
     (hc : Consts inst P) (hg : Glue) (sk pre message addrnd signature : Slice U8)
