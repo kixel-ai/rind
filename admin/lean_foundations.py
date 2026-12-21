@@ -45,8 +45,9 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 
 # Rind-authored specs awaiting external grounding. A Rind-authored spec is a
 # foundation only when it is audited upstream or proven equal to one, as
-# `Rind.Sha3` and `Rind.MlKem` are to SymCrypt's Lean specs and `Rind.Vale` and
-# `Rind.S2n*` transliterate Vale's and s2n-bignum's; one tested only against
+# `Rind.Sha3` and `Rind.MlKem` are to SymCrypt's Lean specs, `Rind.Vale` and
+# `Rind.S2n*` transliterate Vale's and s2n-bignum's, and `Rind.Spec`'s X25519
+# is to `Rind.HolX25519`'s transliteration of HOL Light's; one tested only against
 # vectors leaves a row ? at best (maintainer, 2026-12-20,
 # https://github.com/kixel-ai/rind/pull/2375#issuecomment-7898367314). Each entry
 # maps a module of `admin/lean-reviewed` to the standard it transcribes and the
@@ -57,10 +58,9 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # (rind#2446 for the AES modes).
 SPECS_AWAITING_GROUNDING = {
     "Rind.Spec": (
-        "RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's "
-        "ChaCha20 header protection, and draft-irtf-cfrg-xchacha",
+        "RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header "
+        "protection, and draft-irtf-cfrg-xchacha",
         (
-            "rind.spec.rfcx25519",
             "rind.spec.chacha20.hchacha20",
             "rind.spec.chacha20.headerProtectionMask",
             "rind.spec.chacha20poly1305.xKeyNonce",

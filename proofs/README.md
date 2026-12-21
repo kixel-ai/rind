@@ -68,7 +68,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
-| HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
+| HOL Light X25519 definition equivalence | `Rind/HolX25519.lean` transliterates HOL Light's `rfcx25519`, which the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract state. `rind.spec.rfcx25519`, the X25519 spec on every target, runs its ladder, and `rind.spec.hol.rfcx25519_eq` proves the two equal for all numbers | review against the pinned HOL Light files, as the [trust base](#trust-base) lists them, and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
 | Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) checks the forms in use and their operand restrictions. [Lean theorems](#the-aarch64-sail-pilot) establish EL0 Sail refinement for rows marked `sail` under the stated memory, linker and ABI assumptions. Unmarked rows rely on cosimulation. For the listed x86_64 register-only GPR forms, `admin/prove cosim` also cross-checks flags and registers between Lean (VG and rind) and upstream HOL Light's model. See [x86_64 flag definedness](#x86_64-flag-definedness). |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
@@ -250,7 +250,7 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.Nist`](Rind/Nist.lean), FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification): `rind.spec.ecdsaP384Sign`, `rind.spec.ecdsaP384Verifies`, `rind.spec.ecdsaP521Sign`, `rind.spec.ecdsaP521Verifies`
 - [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation: `rind.spec.rsa.rsasp1Crt`, `rind.spec.rsa.emsaPkcs1v15Encode`, `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.digestInfoSha1`, `rind.spec.rsa.digestInfoSha256`, `rind.spec.rsa.digestInfoSha384`, `rind.spec.rsa.digestInfoSha512`, `rind.spec.rsa.emeOaepEncode`, `rind.spec.rsa.emeOaepDecode`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
 - [`Rind.SlhDsa`](Rind/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
-- [`Rind.Spec`](Rind/Spec.lean), RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha: `rind.spec.rfcx25519`, `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`
+- [`Rind.Spec`](Rind/Spec.lean), RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, and draft-irtf-cfrg-xchacha: `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`
 - [`Rind.XWing`](Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
 
 **Compiled-code trust**
@@ -6988,18 +6988,29 @@ vectors the spec passes.
 - That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1–5.3
   and 7.1.3 for base mode, nonces, secret export and scalar derivation,
   and draft-ietf-hpke-pq for labeled SHAKE256 seed derivation.
-- **HOL Light X25519 definition equivalence.** For the little-endian
-  numbers of the scalar and coordinate, HOL Light's
-  [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's
-  `rind.spec.rfcx25519 k q` give the same canonical coordinate.
-  HOL Light clamps and masks its inputs before applying the
-  [`purex25519` group definition](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L570).
-  Lean uses the executable RFC 7748 Montgomery ladder. The equivalence is
-  the [composition rule's X25519 exception](/quest/m2/verified/README.md#composition-rule)
-  and is trusted when importing the s2n-bignum X25519 and X25519-base routine
-  contracts on x86_64 and aarch64 and `X25519_NEON_SUBROUTINE_CORRECT` on armv7.
-  Lean proves `vgX25519_eq_rfcx25519` and `dalekX25519_eq_rfcx25519` for all
-  numeric inputs, including zero denominators and non-canonical coordinates.
+- **HOL Light X25519 definition equivalence.** The s2n-bignum X25519 and
+  X25519-base routine contracts on x86_64 and aarch64 and
+  `X25519_NEON_SUBROUTINE_CORRECT` on armv7 state HOL Light's
+  [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608), which their axioms read as
+  Lean's `rind.spec.rfcx25519 k q`, which runs HOL Light's ladder and
+  divides in `ZMod`, where HOL Light's `inverse_mod` makes a choice.
+  `rind.spec.hol.rfcx25519_eq` in
+  [`Rind/X25519Ladder.lean`](Rind/X25519Ladder.lean) proves the two equal
+  for all numbers, so what stays trusted is that
+  [`Rind/HolX25519.lean`](Rind/HolX25519.lean) transliterates `rfcx25519`,
+  the definition of the `purex25519` it applies,
+  [`purex25519_def`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L349), and the
+  [`montgomery_xzdouble` and `montgomery_xzdiffadd`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/xzprojective.ml#L29)
+  that defines its ladder with, over `integer_mod_ring p_25519` with the
+  operations
+  [`INTEGER_MOD_RING_CLAUSES`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/Library/ringtheory.ml#L16974) states.
+  HOL Light proves, as its theorem `purex25519`, that this is the
+  x-coordinate of the scalar multiple over the field's extension by the
+  square root of 2, whose points cover curve25519 and its twist.
+  `rind.spec.rfcx25519_eq_ladder` proves the spec RFC 7748's ladder with
+  conditional swaps, as Beneficial AI Foundation states it, through which
+  `vgX25519_eq_rfcx25519` and `dalekX25519_eq_rfcx25519` hold for all
+  numeric inputs.
 - The restatement of each s2n-bignum, mlkem-native, and aws-lc-verification
   theorem, and of each of rind's own HOL Light theorems, as an axiom, under the composition rule in the
   [verification epic](/quest/m2/verified/README.md#composition-rule), and on aarch64 the

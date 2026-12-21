@@ -9,7 +9,7 @@
 Rind Aes AesInverse AesKw AesModes AesModesBytes AesSbox ArrayFromFn Bytes ChaChaCursor Core Curve448
 Rind Curve448Base Curve448Clamp Curve448Group Ed25519 Ed25519Coords Ed25519Group
 Rind Ed25519Points FunsExternal GcmCounter GcmMethods GcmSlices GcmSpec GcmStreamProof Gf128 GhashSpec
-Rind HaclHmacHkdf HaclP256 HaclRfc8439 HashSpec Hide HolInverseMod HolSha1 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
+Rind HaclHmacHkdf HaclP256 HaclRfc8439 HashSpec Hide HolInverseMod HolSha1 HolX25519 HpkeSpec Iter Keccak KeccakStates Lanes LimbArray Loop MlDsaHints
 Rind MlDsaSigning MlKem MlKemCoding MlKemPacking MlKemSample N256Prime Nist NistGroup NistJacobian NistMixAdd
 Rind NistOrder P256Booth P256Group P256Multiples P256Table P384Comb P384Group P384Multiples P521Comb P521Group
 Rind P521Multiples Poly1305Lanes Poly1305Limbs Pratt ReuseCache RowSelect Rsa RsaLemmas RsaSignLemmas S2nChaCha20Poly1305
