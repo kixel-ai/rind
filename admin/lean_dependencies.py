@@ -352,7 +352,7 @@ def input_digest(roots, *, pass_key=False):
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
         "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
-        "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
+        "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
         "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
         "admin/translation-cache.sh", "rind/src", "rind/build.rs", "rind-low/src", "rind-low/build.rs",
         "thirdparty/s2n-bignum",

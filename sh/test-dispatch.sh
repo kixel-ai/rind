@@ -46,6 +46,19 @@ EOF
 # each case below sets for itself.
 unset CHECK_QUEUE CHECK_MODULES
 
+# Ledger selection must include every hand-model quote input, while ordinary
+# documentation edits remain outside the quote-check scope.
+python3 - <<'EOF'
+import re
+line = next(line for line in open("sh/dispatch.sh") if line.startswith("module ledger "))
+pattern = line.split("'", 2)[1]
+for path in ("rind/src/high/digest.rs", "rind-low/src/low/generic/zeroise.rs", "proofs/Rind/X86_64/Digest.lean",
+             "admin/check-hand-model-quotes", "admin/check-quote.sh"):
+    assert re.search(pattern, path), path
+for path in ("docs/architecture.md", "rind-tests/tests/api.rs"):
+    assert not re.search(pattern, path), path
+EOF
+
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
