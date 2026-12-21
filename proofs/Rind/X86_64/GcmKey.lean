@@ -425,6 +425,30 @@ def aead.gcm.Key.open_in_place (self : aead.gcm.Key) (iv : Slice U8) (aad : Slic
 
 /-! ## The glue -/
 
+/-- An invalid IV is rejected before splitting the appended tag, even if the
+buffer is shorter than the tag. No restriction on the AAD pieces is needed. -/
+theorem gcm_key_open_invalid_iv (k : aead.gcm.Key) (iv : Slice U8)
+    (hiv : iv.length = 0 ∨ 2 ^ 61 ≤ iv.length) (aad : Slice (Slice U8)) (in_out : Slice U8) :
+    k.open_in_place iv aad in_out ⦃ r => r = (.Err .WrongLength, in_out) ⦄ := by
+  unfold aead.gcm.Key.open_in_place
+  apply WP.spec_bind (check_gcm_iv_spec iv)
+  rintro _ rfl
+  rw [ite_eq_left hiv]
+  exact (WP.spec_ok _).2 rfl
+
+/-- With a separate tag, either the tag length check or the IV check rejects
+the input before decryption. Both leave the buffer unchanged. -/
+theorem gcm_key_open_separate_tag_invalid_iv (k : aead.gcm.Key) (iv : Slice U8)
+    (hiv : iv.length = 0 ∨ 2 ^ 61 ≤ iv.length) (aad : Slice (Slice U8)) (tag in_out : Slice U8) :
+    k.open_in_place_separate_tag iv aad tag in_out ⦃ r => r = (.Err .WrongLength, in_out) ⦄ := by
+  unfold aead.gcm.Key.open_in_place_separate_tag
+  split
+  · exact (WP.spec_ok _).2 rfl
+  · apply WP.spec_bind (check_gcm_iv_spec iv)
+    rintro _ rfl
+    rw [ite_eq_left hiv]
+    exact (WP.spec_ok _).2 rfl
+
 /-- AAD in no piece seals as one empty piece does. -/
 theorem aead.gcm.Key.seal_in_place_separate_tag_of_single (self : aead.gcm.Key) (iv : aead.gcm.Iv)
     {pieces : Slice (Slice U8)} {aad : Slice U8} (h : aead.single pieces = some aad) (in_out : Slice U8) :
@@ -659,7 +683,7 @@ theorem gcm_key_open_chain (he : ∃ e, low.entry.Entry.new_secret = ok e)
   · simp only [try_from_ne 12#usize iv.bytes h12, bind_ok]
     exact hother
 
-/-- `Key::open_in_place_separate_tag` under any IV: a tag that is not the
+/-- `Key::open_in_place_separate_tag` under any valid IV: a tag that is not the
 key's length is refused, `in_out` left as it was, and so are AAD of 2^61
 bytes or more and a message past 2^36 - 32 bytes; otherwise it succeeds
 exactly when the tag is the first bytes of AES-GCM's, and otherwise fails,
@@ -708,7 +732,7 @@ theorem gcm_key_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e
     simp only [ne_eq, hlen, not_false_eq_true, ↓reduceIte]
     exact (WP.spec_ok _).2 ⟨rfl, rfl⟩
 
-/-- `Key::open_in_place` under any IV: it is refused if `in_out` is shorter
+/-- `Key::open_in_place` under any valid IV: it is refused if `in_out` is shorter
 than the key's tag, and so are AAD of 2^61 bytes or more and a message past
 2^36 - 32 bytes before its tag, left as they are; otherwise it opens the
 bytes before its last tag's length, which must be the first bytes of
