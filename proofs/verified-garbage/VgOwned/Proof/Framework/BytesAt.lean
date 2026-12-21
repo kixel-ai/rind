@@ -5,7 +5,6 @@ module
 
 public import VerifiedGarbage.Spec.Aes
 public import VerifiedGarbage.Proof.Framework.WriteBytes
-import VerifiedGarbage.Proof.Cmac.Stream
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.InstancePriority
 import VerifiedGarbage.Proof.Framework.GetElem
@@ -59,8 +58,25 @@ theorem bytesAt_writeBytes_at (m : Mem) (p : Addr) {o n : Nat} (xs : List Byte) 
       simp only [List.length_append, List.length_take, hl, Nat.min_eq_left (show o ≤ n by omega_using [h])]
       rw [getElem_bytesAt _ _ (by omega_using [hi, hhi]), show o + xs.length + (i - (o + xs.length)) = i by omega_using [hhi]]
 
+/-- The bytes at `p + a` are those at `p` from the `a`-th on. -/
+theorem bytesAt_offset (m : Mem) (p : Addr) {a b n : Nat} (h : a + b ≤ n) :
+    bytesAt m (p + BitVec.ofNat 64 a) b = ((bytesAt m p n).drop a).take b := by
+  apply List.ext_getElem (by simp [bytesAt]; omega_arith)
+  intro k h₁ h₂
+  simp only [bytesAt, List.length_map, List.length_range] at h₁
+  simp [bytesAt, BitVec.add_assoc, BitVec.ofNat_add]
+
+theorem bytesAt_append (m : Mem) (p : Addr) (a b : Nat) :
+    bytesAt m p (a + b) =
+      bytesAt m p a ++ bytesAt m (p + BitVec.ofNat 64 a) b := by
+  simp only [bytesAt, List.range_add, List.map_append, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro i _
+  simp only [Function.comp, BitVec.add_assoc, BitVec.ofNat_add]
+
 theorem bytesAt_prefix (m : Mem) (p : Addr) {a n : Nat} (h : a ≤ n) :
     bytesAt m p a = (bytesAt m p n).take a := by
-  rw [show n = a + (n - a) by omega_using [h], Proof.Cmac.Stream.bytesAt_append, List.take_left' (length_bytesAt _ _ _)]
+  rw [show n = a + (n - a) by omega_using [h], bytesAt_append, List.take_left' (length_bytesAt _ _ _)]
 
 end VG.Proof.Framework.BytesAt

@@ -128,6 +128,31 @@ each revision after `admin/import-vg-models --tables`. For each tracked
 `.olean` size under `proofs/verified-garbage/.lake/build/lib/lean/`.
 This excludes stale outputs, generated P-256 tables, IR and sidecars.
 
+### Slice 6
+
+All 66 assembly roots remain. PBKDF2 uses SHA descriptors from
+`VgOwned.Spec.ShaHashes`. CBC reuses the AES-NI address constructor and
+the block lemmas in `VgOwned.Proof.Aes.X86_64.Blocks`. GCM uses the
+offset and append lemmas in `VgOwned.Proof.Framework.BytesAt`. This
+removes MD5, MGF1, BLAKE2, CMAC-AES, streaming CMAC and Triple DES.
+The curve tables no longer pull in P-192, secp256k1 or ECDSA P-521,
+and X25519's exchange proof no longer imports X448.
+
+ML-KEM-768 drops the separate ML-KEM-1024 key checks. Its sampling,
+layout and wipe proofs still reference ML-KEM-1024. The shared SHA
+stream proofs use MdStream, Poly1305 uses Mcdt, X25519 uses Xdh and
+AArch64 Montgomery arithmetic uses the P-521 primality proof. CBC,
+CTR and GCM still use CMAC's byte and block lemmas.
+
+| Tracked Lean sources | Modules before → after | Lines before → after |
+|---|---:|---:|
+| `VerifiedGarbage/` | 3,385 → 3,352 | 1,051,550 → 1,045,781 |
+| `VgOwned/` | 15 → 17 | 1,200 → 1,323 |
+
+Using Slice 5's measurement procedure on both revisions, the combined
+trees shed 31 modules, 5,646 lines and 2,079,232 bytes of `.olean`
+files (576,225,352 → 574,146,120 bytes).
+
 ## Related
 
 - [Cache per-module kernel-replay verdicts via main-only actions/cache](/quest/m0/proof-speed/verdict-cache-and-streaming-replay.md) - provides the single unified per-module replay cache covering unchanged VG modules

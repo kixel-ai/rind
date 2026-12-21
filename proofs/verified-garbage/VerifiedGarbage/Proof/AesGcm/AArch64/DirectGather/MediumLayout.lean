@@ -3,7 +3,6 @@ module
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.LeafCT
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.MediumStart
 import VgOwned.Proof.Framework.BytesAt
-import VerifiedGarbage.Proof.Cmac.Stream
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.AesGcm.ScratchGather

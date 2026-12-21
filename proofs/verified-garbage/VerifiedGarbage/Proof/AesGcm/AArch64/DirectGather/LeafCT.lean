@@ -22,7 +22,6 @@ public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.Setup
 import VerifiedGarbage.Proof.AesGcm.AArch64.Loops
 import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.Gcm.Stream
-import VerifiedGarbage.Proof.Cmac.Stream
 public import VerifiedGarbage.Impl.AesGcm.AArch64.DirectGather
 public import VerifiedGarbage.Proof.Gcm.AArch64.Stitch.Steps
 public import VerifiedGarbage.Proof.Aes.AArch64.Aese.Rounds
@@ -325,9 +324,9 @@ theorem fillSlot {m m' : Mem} {G : Addr} {dst : Region} {width : Nat} (small : w
       · exact hd.sub_left (Offset.sub_base _ (Nat.le_of_eq hs))
       · obtain rfl := List.mem_singleton.mp hr
         exact Offset.disjoint _ (.inr (Nat.le_refl _)) (by omega) (by omega)) (by omega),
-      Proof.Cmac.Stream.bytesAt_offset _ _ (Nat.le_of_eq hs),before]
+      Proof.Framework.BytesAt.bytesAt_offset _ _ (Nat.le_of_eq hs),before]
     rw [show pre.length+ct.length = (pre ++ zeros ct.length).length by simp [zeros], List.drop_left,List.take_length]
-  rw [← hs,Proof.Cmac.Stream.bytesAt_append,Proof.Cmac.Stream.bytesAt_append,left,filled,right]
+  rw [← hs,Proof.Framework.BytesAt.bytesAt_append,Proof.Framework.BytesAt.bytesAt_append,left,filled,right]
 
 abbrev shortBlocks (len : Nat) := (len+15)/16
 abbrev textOffset (len : Nat) := Impl.AesGcm.AArch64.DirectGather.authO + 112 - 16 * shortBlocks len
