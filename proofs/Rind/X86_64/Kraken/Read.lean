@@ -199,3 +199,58 @@ theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
         exact h.setV .l256 d _ _
 
 end Rind.X86_64.Ground
+
+@[expose] public section
+namespace Rind.X86_64.Ground
+
+private theorem setWidth64_low (x : BitVec 64) :
+    BitVec.extractLsb' 0 128 (BitVec.setWidth 256 x) = BitVec.setWidth 128 x := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth]
+  simp [hi, show i < 256 by omega]
+
+private theorem setWidth64_high (x : BitVec 64) :
+    BitVec.extractLsb' 128 128 (BitVec.setWidth 256 x) = 0 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth]
+  simp [hi, show 128 + i < 256 by omega]
+  rw [BitVec.getLsbD_of_ge x (128 + i) (by omega)]
+
+inductive IsaRead (m : MemOp) (a : AddrExpr) : Rind.X86_64.Instr → _root_.Instr → Prop
+  | vmovq (d : Xmm) : IsaRead m a (.vload .vmovq d m)
+      (.avx .W64 .W128 (.vmovIn .W64 (x d) (.mem a)))
+
+set_option exponentiation.threshold 512 in
+theorem IsaRead.access {m : MemOp} {w : Width} {i j}
+    (form : IsaRead m (address m w) i j) (hw : w.bytes = m.scale) : ExtensionAccess i j := by
+  intro s t k h e _ p
+  cases form with
+  | vmovq d =>
+    simp only [Rind.X86_64.exec, VLoad.read, VG.X86_64.State.load64] at e
+    split at e <;> try contradiction
+    rename_i hr
+    have b := h.regions _ _ hr
+    refine ⟨s.vg.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp,
+      RegOrMem.interp, MachineData.loadAvx, MachineData.load, MachineData.setAvx, Width.bytes, Reg.interp,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p,
+      AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b,
+      readBits]
+    apply transfer (.inl rfl) b.bound
+    refine ⟨rfl, rfl, fun _ => id, ?_⟩
+    simp only [Option.map_eq_some_iff] at e
+    rcases e with ⟨a, ⟨a1, ha1, ha⟩, ht⟩
+    obtain rfl := Option.some.inj ha1
+    subst a
+    subst t
+    have rel := h.toRelated.setV .l128 d
+      ((s.vg.mem.readW (s.vg.ea m) 64).setWidth 128) 0
+    refine ⟨?_, h.bytes, h.regions⟩
+    simp only [VG.Mem.readW]
+    simp only [VG.Mem.readW] at rel
+    rw [setWidth64_low, setWidth64_high]
+    simpa [join, v, VG.X86_64.State.setV, BitVec.setWidth_eq, h.bytes.load b] using rel
+
+end Rind.X86_64.Ground
