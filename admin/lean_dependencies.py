@@ -11,12 +11,43 @@ import tomllib
 
 from lean_axioms import STANDARD, load_allowed
 from lean_foundations import unaudited_reason
+from lean_source import strip
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SUMMARY = ROOT / "benchmarks/lean-proofs.json"
 # Toolchain libraries and upstream mathematics and Rust semantics pinned by Lake.
 UPSTREAM = {"Init", "Std", "Lean", "Mathlib", "Batteries", "Aeneas", "AeneasMeta", "Aesop"}
+
+# Declaration keywords that can make a reviewed source contribute to the
+# kernel replay. Comments and literals are masked before this runs.
+REVIEWED_DECLARATION = re.compile(
+    r"(?<![A-Za-z0-9_'.!?])"
+    r"(?:def|theorem|lemma|abbrev|opaque|instance|structure|inductive|class|axiom)"
+    r"(?![A-Za-z0-9_'.!?])"
+)
+
+
+def validate_reviewed_sources(root=ROOT):
+    """Reject reviewed proof sources that contain no Lean declarations."""
+    reviewed = root / "admin/lean-reviewed"
+    for line_number, line in enumerate(reviewed.read_text().splitlines(), 1):
+        fields = line.partition("#")[0].split()
+        if not fields:
+            continue
+        directory = root / "proofs" / Path(*fields[0].split("."))
+        for leaf in fields[1:]:
+            source = directory / f"{leaf}.lean"
+            # Most reviewed names are generated translation modules and have
+            # no hand-written source file under proofs/. Validate those that
+            # do have a source here.
+            if not source.is_file():
+                continue
+            if not REVIEWED_DECLARATION.search(strip(source.read_text(), elab=True)):
+                raise ValueError(
+                    f"admin/lean-reviewed line {line_number} names {source.relative_to(root)}, "
+                    "which declares zero Lean declarations"
+                )
 
 
 # Lean generates the same equation theorem in unrelated modules using a
@@ -27,6 +58,9 @@ EQUATIONS = {
     for owner, names in {
         "Proofs.Backend.Serial.U32.Field.Square2": ["Aeneas.Std.Slice.length.eq_1"],
         "Proofs.Scalar.ReadLeU64Into": ["BitVec.fromLEBytes.eq_2"],
+        "Rind.Aarch64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
+        "Rind.Armv7.MlKemTail": ["Aeneas.Std.Slice.length.eq_1"],
+        "Rind.X86_64.SlhDsaShake": ["Aeneas.Std.Slice.length.eq_1"],
         "Rind.VgPbkdf2": [
             "BitVec.fromBEBytes.eq_1", "BitVec.toBEBytes.eq_1", "rind.spec.beBytes.eq_1",
             "rind.spec.blocks.eq_1", "rind.spec.compress.eq_1", "rind.spec.pad.eq_1",
@@ -296,7 +330,7 @@ def input_digest(roots, *, pass_key=False):
     paths = subprocess.check_output([
         "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
-        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
+        "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
         "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
         "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",

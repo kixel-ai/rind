@@ -22,7 +22,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -114,7 +114,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | --replay <module>... | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
 verdict_dir= no_verdict_cache=
 if [[ ${1:-} == --no-verdict-cache ]]; then
     no_verdict_cache=1
@@ -147,15 +147,20 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one.
-modules=() hol_light_only=() changed=
+modules=() hol_light_only=() changed= replay=
 case "${1:-}" in
 '' | bytes | cosim | vg | dalek | quotes) only=${1:-} ;;
 lean)
     only=lean
     shift
+    if [[ ${1:-} == --replay ]]; then
+        replay=1
+        shift
+        [[ $# -gt 0 ]] || { echo "$usage" >&2; exit 2; }
+    fi
     if [[ ${1:-} == --changed || ${1:-} == --changed=* ]]; then
         if [[ $1 == --changed && $# -le 2 ]]; then
             changed=${2-origin/main}
@@ -203,6 +208,10 @@ session)
     exit 2
     ;;
 esac
+if [[ -n $replay && ( -n $changed || ${#modules[@]} -eq 0 ) ]]; then
+    echo "admin/prove: --replay requires one or more explicit Lean module roots" >&2
+    exit 2
+fi
 if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
     echo "admin/prove: --fast applies only to hol-light" >&2
     exit 2
@@ -255,6 +264,9 @@ if [[ $only == external-kernels && -n ${RIND_NANODA_BIN:-} ]]; then
     RIND_NANODA_BIN=$(realpath -e "$RIND_NANODA_BIN")
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+case $only in
+    '' | lean | external-kernels | model-check) admin/lean-copies --clean ;;
+esac
 if [[ -n $changed ]]; then
     impacted=$(python3 admin/lean-modules --changed "$changed" "${families[@]}")
     if [[ -z $impacted ]]; then
@@ -306,7 +318,7 @@ fi
 # `skipped`, which also decides whether the intrinsic vectors run.
 bv_lrat=1
 if [[ -z $key_only && (-z $only || ($only == vg && $(uname -m) == aarch64) ||
-    ($only == lean && (${#modules[@]} -eq 0 || ${modules[*]} == ArmPilot))) ]] &&
+    ($only == lean && (${#modules[@]} -eq 0 || -n $replay || ${modules[*]} == ArmPilot))) ]] &&
     ! command -v cake_lpr >/dev/null; then
     if [[ $(uname -s) == Linux ]]; then
         echo "admin/prove: no cake_lpr on PATH; run in the flake's prove or vg shell, which pin it" >&2
@@ -3134,7 +3146,7 @@ hold lean
 
 # The standalone ELF check rewrites the listings a full run hashes
 # after releasing the scratch lock. Keep both under the same Lean lock.
-if [[ ${modules[*]} == RindIsa.Rust && -z $key_only$changed ]]; then
+if [[ ${modules[*]} == RindIsa.Rust && -z $key_only$changed$replay ]]; then
     hold lake
     rind_isa
     exit 0
@@ -3360,8 +3372,6 @@ mldsa_params_items() {
 check_quote X86_64/MlDsaApi mldsa_params_items
 check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
-check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
-    'fn compress('
 # The lane model assumes the assembly implements its formulas. Bind the
 # source alongside the dispatch to flag arithmetic edits for model review.
 curve448_items() {
@@ -5089,20 +5099,6 @@ if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     exit 1
 fi
 
-# The AVX2 compression model calls the translated transpose and arithmetic.
-# Extract them separately so FunsExternal can import the compression model
-# without a cycle through the callers in X86_64/Funs.
-translating extract x86_64 Sha256x8Ops \
-    --start-from crate::low::x86_64::sha256x8::transpose \
-    --start-from crate::low::x86_64::sha256x8::K \
-    --start-from crate::low::x86_64::sha256x8::add \
-    --start-from crate::low::x86_64::sha256x8::big_sigma0 \
-    --start-from crate::low::x86_64::sha256x8::big_sigma1 \
-    --start-from crate::low::x86_64::sha256x8::small_sigma0 \
-    --start-from crate::low::x86_64::sha256x8::small_sigma1 \
-    --start-from crate::low::x86_64::sha256x8::ch \
-    --start-from crate::low::x86_64::sha256x8::maj
-
 # The quote-checked CBC and composed GCM models call translated block
 # operations and CTR. AesOps sits below those models and Aes above them.
 x86_aes=(
@@ -6235,10 +6231,14 @@ done
 # armv7's ML-KEM is the portable backend's Rust, so it takes the portable
 # family's boundary, its routines' and dispatch's proofs, and the entry
 # guards' `Runs`, with the target renamed.
-for file in Entry MlKem/TypesExternal MlKem/FunsExternal MlKemRoutines MlKemLayout MlKem; do
-    sed 's/Rind\.Portable/Rind.Armv7/g; s/rind\.portable/rind.armv7/g' \
-        "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Armv7/$file.lean"
-done
+while read -r source copy; do
+    [[ $source == Rind.Portable.Entry || $source == Rind.Portable.MlKem || $source == Rind.Portable.MlKem.* ||
+       $source == Rind.Portable.MlKemRoutines || $source == Rind.Portable.MlKemLayout ]] || continue
+    src="proofs/${source//./\/}.lean"
+    dst="proofs/${copy//./\/}.lean"
+    mkdir -p "$(dirname "$dst")"
+    sed 's/Rind\.Portable/Rind.Armv7/g; s/rind\.portable/rind.armv7/g' "$src" >"$dst"
+done < <(admin/lean-copies --map)
 sed -i '/Rind.Portable.AeadDispatch/d; /-- BEGIN symmetric/,/-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
 # 32-bit microcontrollers' hash, HMAC, and header-protection proofs and
@@ -6365,8 +6365,16 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\.
 # proofs `admin/limb32-proof` rewrites, and its copies take the eager
 # PKCS#1 encoding of a target without `rind_lazy_der`: the `-- mcu:` lines
 # and `/- mcu: ... -/` spans in place of the `lazy DER` ones.
-sed 's/Portable/Armv7/g; s/portable/armv7/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Armv7/Bignum.lean
-sed 's/Portable/Mcu/g; s/portable/mcu/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Mcu/Bignum.lean
+while read -r source copy; do
+    [[ $source == Rind.Portable.Bignum ]] || continue
+    src="proofs/${source//./\/}.lean"
+    dst="proofs/${copy//./\/}.lean"
+    mkdir -p "$(dirname "$dst")"
+    case $copy in
+        Rind.Armv7.*) sed 's/Portable/Armv7/g; s/portable/armv7/g' "$src" >"$dst" ;;
+        Rind.Mcu.*) sed 's/Portable/Mcu/g; s/portable/mcu/g' "$src" >"$dst" ;;
+    esac
+done < <(admin/lean-copies --map)
 sed 's/Armv7/Mcu/g; s/armv7/mcu/g' proofs/Rind/Armv7/Rsa/Borrow.lean >proofs/Rind/Mcu/Rsa/Borrow.lean
 admin/limb32-proof proofs/Rind/Portable/Mont.lean proofs/Rind/Mcu/Mont.lean
 for dir in Portable Mcu; do
@@ -6476,7 +6484,12 @@ done
 # The two limb32 backends use the same row algorithms and scalar
 # reduction. Replay the proof scripts on P-384's own translation, with
 # twelve limbs, four more unrolled rows and n_384's low-word inverse.
-for file in Wide Square Montgomery Scalar Encoded OrderOps; do
+while read -r source copy; do
+    [[ $source == Rind.Armv7.Nist.* && $copy == Rind.Armv7.Nist.P384.* ]] || continue
+    file=${source##*.}
+    [[ $file == Wide || $file == Square || $file == Montgomery || $file == Scalar ||
+       $file == Encoded || $file == OrderOps ]] || continue
+    destination="proofs/${copy//./\/}.lean"
     sed 's/Rind\.Armv7\.Nist\./Rind.Armv7.Nist.P384./g
         s/rind\.armv7\.nist$/rind.armv7.nist.P384/
         /^namespace /a set_option exponentiation.threshold 768
@@ -6492,11 +6505,15 @@ for file in Wide Square Montgomery Scalar Encoded OrderOps; do
         s/< 7)/< 11)/g; s/triangle x a 7/triangle x a 11/; s/tail_digit x 7/tail_digit x 11/
         /^  step as ⟨t7, h7⟩$/a\  step as ⟨t8, h8⟩\n  step as ⟨t9, h9⟩\n  step as ⟨t10, h10⟩\n  step as ⟨t11, h11⟩
         s/double_loop t7/double_loop t11/; s/finish_double t7/finish_double t11/; s/triangle_done x t7 h7/triangle_done x t11 h11/' \
-        "proofs/Rind/Armv7/Nist/$file.lean" >"proofs/Rind/Armv7/Nist/P384/$file.lean"
-done
+        "proofs/Rind/Armv7/Nist/$file.lean" >"$destination"
+done < <(admin/lean-copies --map)
 # Both curves use the same Jacobian formulas. P-384 calls selectznz
 # directly, and keeps each coordinate in six words at the API boundary.
-for file in Jacobian Group Coordinates; do
+while read -r source copy; do
+    [[ $source == Rind.Armv7.Nist.* && $copy == Rind.Armv7.Nist.P384.* ]] || continue
+    file=${source##*.}
+    [[ $file == Jacobian || $file == Group || $file == Coordinates ]] || continue
+    destination="proofs/${copy//./\/}.lean"
     sed 's/Rind\.Armv7\.Nist\./Rind.Armv7.Nist.P384./g
         s/rind\.armv7\.nist/rind.armv7.nist.P384/g
         s/256/384/g; s/\<Limbs\>/Limbs384/g; s/P384Point/rind.spec.nist.Point/g
@@ -6511,8 +6528,8 @@ for file in Jacobian Group Coordinates; do
         /^  step as ⟨d, hd⟩$/a\  step as ⟨o4, ho4⟩\n  step as ⟨e, he⟩\n  step as ⟨o5, ho5⟩\n  step as ⟨f, hf⟩
         s/hl, ha, hb, hc, hd\]/hl, ha, hb, hc, hd, he, hf]/
         s/ho1, ho2, ho3, ho\]/ho1, ho2, ho3, ho4, ho5, ho]/' \
-        "proofs/Rind/Armv7/Nist/$file.lean" >"proofs/Rind/Armv7/Nist/P384/$file.lean"
-done
+        "proofs/Rind/Armv7/Nist/$file.lean" >"$destination"
+done < <(admin/lean-copies --map)
 # Both variable-base multipliers use the same Booth digit and byte padding.
 # The ninth word moves the top window to bit 520. P-521's nonzero_u8
 # uses a 32-bit value barrier and gets its own proof in P521/Lookup.
@@ -6964,13 +6981,6 @@ for funs in proofs/Rind/{X86_64,Aarch64,Portable,Armv7}/{MlKem/,}Funs.lean; do
     fi
 done
 
-# Lake's Rind glob also sees ignored files left by older translations.
-for obsolete in proofs/Rind/{Argon2Ssse3,Argon2Avx512}/{Funs,Types}.lean; do
-    if [[ -f $obsolete ]] && grep -qxF -- '-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS' "$obsolete"; then
-        rm -- "$obsolete"
-    fi
-done
-
 # Check the files written by the translation and copy steps before Lake runs.
 python3 admin/lean-modules
 if [[ $only == external-kernels ]]; then
@@ -7007,6 +7017,30 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     fi
     if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then
         kraken_bytes
+    fi
+    if [[ -n $replay ]]; then
+        # Scoped replay is deliberately independent of the full-run allowlist.
+        # Keep the exact local closure as the single manifest for both checks.
+        dir=../$out/scoped-replay
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        repo_closure "$dir" "${modules[@]}"
+        echo "admin/prove: scoped replay modules (exact local closure):" >&2
+        sed 's/^/  /' "$dir/modules" >&2
+        : >"$dir/allowed"
+        sample_memory_gib
+        workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
+        echo "admin/prove: scoped replay status: running" >&2
+        replay_modules "$dir" "$dir/modules" replay --allowed-axioms="$dir/allowed" --check-unused
+        echo "admin/prove: scoped replay status: passed" >&2
+        echo "admin/prove: scoped bv_decide LRAT check: running" >&2
+        bv_lrat_check "../$out/scoped-bv-lrat" "$dir/modules"
+        if [[ -z $bv_lrat ]]; then
+            echo "admin/prove: not run on this host: $bv_lrat_skipped" >&2
+            exit 1
+        fi
+        echo "admin/prove: scoped bv_decide LRAT check: passed" >&2
+        exit 0
     fi
     if [[ -n $changed ]]; then
         # The kernel must see every local import. Only the full graph can
@@ -7076,7 +7110,7 @@ rind_isa
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     mkdir -p "$out/keys"
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
-    result_shell=prove result_hash "$out/lean-normalized" lean admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_hash "$out/lean-normalized" lean admin/lean-copies admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \

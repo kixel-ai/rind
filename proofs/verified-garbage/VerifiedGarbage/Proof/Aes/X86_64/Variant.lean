@@ -8,8 +8,6 @@ public import VerifiedGarbage.Impl.Aes.X86_64.Callee
 public import VerifiedGarbage.Proof.Framework.X86_64.Depth
 public import VerifiedGarbage.Proof.Framework.X86_64.ResidueScrub
 public import VerifiedGarbage.Spec.Gcm.Contract
-public import VerifiedGarbage.Spec.Cmac.Contract
-public import VerifiedGarbage.Impl.CmacAes.Stream.X86_64
 public import VerifiedGarbage.Impl.AesGcm.X86_64
 public import VerifiedGarbage.Impl.StackScratch.X86_64
 import VerifiedGarbage.Proof.Aes.X86_64.CodeLit
@@ -36,7 +34,7 @@ bytes of the 2048, gives its contract with those (`small`), so that a caller
 of it alone sets aside no more, and is given them 512 bytes into the scratch
 buffer of the functions that keep one for it (`Ctr32.scrOff`, `scr`), which
 then never touch its first 512 bytes; and the residue analyses of the
-functions over it that the analysis handles (`gcmInitRes`, `cmacFinishRes`): those instances
+functions over it that the analysis handles (`gcmInitRes`): those instances
 then return without secret residue (`X86_64.Scrub.verifiedScrubbedSel`).
 -/
 

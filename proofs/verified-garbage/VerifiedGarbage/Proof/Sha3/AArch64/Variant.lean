@@ -16,22 +16,10 @@ public meta import VerifiedGarbage.Proof.Framework.AArch64.TaintMono
 public meta import VerifiedGarbage.Impl.Sha3.AArch64.Callee
 public meta import VerifiedGarbage.Impl.Sha3.AArch64.Stream
 public meta import VerifiedGarbage.Proof.Sha3.AArch64.Sums
-public import VerifiedGarbage.Impl.MlDsa.AArch64.Sign.Sign
-public import VerifiedGarbage.Impl.MlDsa.AArch64.Verify.Verify
-public import VerifiedGarbage.Impl.MlDsa.AArch64.Sample.ExpandMask
-public import VerifiedGarbage.Impl.MlDsa.AArch64.Optimized.Ball
-meta import VerifiedGarbage.Impl.MlDsa.AArch64.Sign.Sign
-meta import VerifiedGarbage.Impl.MlDsa.AArch64.Verify.Verify
-meta import VerifiedGarbage.Impl.MlDsa.AArch64.Sample.ExpandMask
-meta import VerifiedGarbage.Impl.MlDsa.AArch64.Optimized.Ball
 meta import VerifiedGarbage.Proof.Framework.RegSet
 public import VerifiedGarbage.Proof.Sha3.AArch64.Sums
 public import VerifiedGarbage.Proof.Framework.TaintSumGeneric
 meta import VerifiedGarbage.Proof.Framework.TaintSumGeneric
-
-/-! ### `Sha3.AArch64.Callers.MlDsa`, which this module and modules that import it used -/
-
-section
 
 /-! ### `Sha3.AArch64.Callers.Sums`, which this module and modules that import it used -/
 
@@ -40,12 +28,11 @@ section
 /-!
 # The summaries of the sponge's callers, for any Keccak backend
 
-The constant-time checks of the sponge's callers (ML-KEM, ML-DSA) use the
+The constant-time checks of the sponge's callers (ML-KEM) use the
 summaries of the sponge's functions over a backend's permutation
 (`sponge_taint_summaries`) and of ML-KEM's functions. `checkSum` looks
 neither at the code of a summarized call nor at the names of calls, so each
-caller is checked once for any backend `c` (`taint_decide_generic`,
-`Callers/MlDsa.lean`) from the summaries `sums c`, whose
+caller is checked once for any backend `c` from the summaries `sums c`, whose
 `pre`, `post` and frame are the same for every backend: each function of the
 sponge from each set of callee-saved registers public at some call, as
 `sponge_taint_summaries ns c saving` states them, ending with the registers
@@ -139,88 +126,6 @@ end
 
 end
 
-/-!
-# Constant time of ML-DSA's calls of the sponge, for any Keccak backend
-
-Each check, once for any backend `c` with the summaries `sums c`
-(`Callers/Sums.lean`, `taint_decide_generic`), for each backend's
-`Permutation` (`Proof/Sha3/AArch64/Variant.lean`).
--/
-
-@[expose] public section
-
-namespace VG.Proof.Sha3.AArch64.Callers
-
-open VG VG.AArch64
-
-/-- The first block of `SampleInBall`'s output, and a branch on the position it
-leaves in `x0`, which the check then shows to be public. -/
-abbrev ballFirst (c : Impl.Sha3.AArch64.Callee) : Prog isa :=
-  .seq (Impl.MlDsa.AArch64.Sample.spongeWith c 136 136) (.ite (.nonzero .x .x0) (.block []) (.block []))
-
-theorem mldsaNttTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
-      (Impl.MlDsa.AArch64.Sample.spongeWith c 168 1008) h).isSome = true := by
-  taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaBallTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4]) (ballFirst c) h).isSome = true := by
-  taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaBallNextTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x0, .x25, .x26, .x27])
-      (Impl.MlDsa.AArch64.Optimized.Ball.next c) h).isSome = true := by
-  taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaMaskTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
-      (Impl.MlDsa.AArch64.Sample.expandMaskTailWith c) h).isSome = true := by
-  taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaSeedsTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x28])
-      (Impl.MlDsa.AArch64.KeyGen.shake256With c [⟨.x25, 0, 32⟩, ⟨.x28, 896, 2⟩] [⟨.x28, 1024, 128⟩]) h).isSome = true := by
-  taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaTrHashTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∀ p : Spec.MlDsa.Params,
-      (p = Spec.MlDsa.mlDsa44 ∨ p = Spec.MlDsa.mlDsa65 ∨ p = Spec.MlDsa.mlDsa87) → ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x28])
-      (Impl.MlDsa.AArch64.KeyGen.trHashWith c p) h).isSome = true := by
-  intro p hp
-  rcases hp with rfl | rfl | rfl <;>
-    taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaVerifyHashTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∀ p : Spec.MlDsa.Params,
-      (p = Spec.MlDsa.mlDsa44 ∨ p = Spec.MlDsa.mlDsa65 ∨ p = Spec.MlDsa.mlDsa87) → ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x28])
-      (Impl.MlDsa.AArch64.KeyGen.shake256With c [⟨.x26, 0, 64⟩,
-        ⟨.x28, (Impl.MlDsa.AArch64.Verify.bP p).2, p.k * Impl.MlDsa.AArch64.Verify.w1Len p⟩]
-        [⟨.x28, 1024, p.ctildeLen⟩]) h).isSome = true := by
-  intro p hp
-  rcases hp with rfl | rfl | rfl <;>
-    taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaSignDecodeTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x23, .x25, .x26, .x27, .x28])
-      (Impl.MlDsa.AArch64.Sign.shakeAtWith c [⟨.x25, 32, 32⟩, ⟨.x27, 0, 32⟩, ⟨.x26, 0, 64⟩] ⟨.x28, 960, 64⟩) h).isSome = true := by
-  taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-theorem mldsaSignCommitTaint (c : Impl.Sha3.AArch64.Callee) (hS : Taint.AllOk VectorTaint.taint (sums c)) :
-    ∀ p : Spec.MlDsa.Params,
-      (p = Spec.MlDsa.mlDsa44 ∨ p = Spec.MlDsa.mlDsa65 ∨ p = Spec.MlDsa.mlDsa87) → ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x23, .x25, .x26, .x27, .x28])
-      (Impl.MlDsa.AArch64.Sign.shakeAtWith c [⟨.x26, 0, 64⟩,
-        ⟨.x28, 2048, p.k * Impl.MlDsa.AArch64.Sign.w1Len p⟩]
-        ⟨.x28, 1040, Impl.MlDsa.AArch64.Sign.cLen p⟩) h).isSome = true := by
-  intro p hp
-  rcases hp with rfl | rfl | rfl <;>
-    taint_decide_generic c := Impl.Sha3.AArch64.Callee.scalar using hS
-
-end VG.Proof.Sha3.AArch64.Callers
-
-end
-
-end
-
 @[expose] public section
 
 namespace VG.Proof.Sha3.AArch64
@@ -263,34 +168,6 @@ structure Permutation where
     (Impl.Sha3.AArch64.Stream.padWith callee) h).isSome = true
   squeezeTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x0, .x1, .x2, .x3, .x4, .x5])
     (Impl.Sha3.AArch64.Stream.squeezeWith callee) h).isSome = true
-
-  mldsaNttTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
-    (Impl.MlDsa.AArch64.Sample.spongeWith callee 168 1008) h).isSome = true
-  mldsaBallTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
-    (Callers.ballFirst callee) h).isSome = true
-  mldsaBallNextTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x0, .x25, .x26, .x27])
-    (Impl.MlDsa.AArch64.Optimized.Ball.next callee) h).isSome = true
-  mldsaMaskTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x3, .x4])
-    (Impl.MlDsa.AArch64.Sample.expandMaskTailWith callee) h).isSome = true
-
-  mldsaSeedsTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x28])
-    (Impl.MlDsa.AArch64.KeyGen.shake256With callee [⟨.x25, 0, 32⟩, ⟨.x28, 896, 2⟩] [⟨.x28, 1024, 128⟩]) h).isSome = true
-  mldsaTrHashTaint : ∀ p : Spec.MlDsa.Params,
-    (p = Spec.MlDsa.mlDsa44 ∨ p = Spec.MlDsa.mlDsa65 ∨ p = Spec.MlDsa.mlDsa87) → ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x28])
-    (Impl.MlDsa.AArch64.KeyGen.trHashWith callee p) h).isSome = true
-  mldsaVerifyHashTaint : ∀ p : Spec.MlDsa.Params,
-    (p = Spec.MlDsa.mlDsa44 ∨ p = Spec.MlDsa.mlDsa65 ∨ p = Spec.MlDsa.mlDsa87) → ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x25, .x26, .x27, .x28])
-    (Impl.MlDsa.AArch64.KeyGen.shake256With callee [⟨.x26, 0, 64⟩,
-      ⟨.x28, (Impl.MlDsa.AArch64.Verify.bP p).2, p.k * Impl.MlDsa.AArch64.Verify.w1Len p⟩]
-      [⟨.x28, 1024, p.ctildeLen⟩]) h).isSome = true
-
-  mldsaSignDecodeTaint : ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x23, .x25, .x26, .x27, .x28])
-    (Impl.MlDsa.AArch64.Sign.shakeAtWith callee [⟨.x25, 32, 32⟩, ⟨.x27, 0, 32⟩, ⟨.x26, 0, 64⟩] ⟨.x28, 960, 64⟩) h).isSome = true
-  mldsaSignCommitTaint : ∀ p : Spec.MlDsa.Params,
-    (p = Spec.MlDsa.mlDsa44 ∨ p = Spec.MlDsa.mlDsa65 ∨ p = Spec.MlDsa.mlDsa87) → ∃ h, (VectorTaint.taint.check (VectorTaint.ofRegs [.x23, .x25, .x26, .x27, .x28])
-    (Impl.MlDsa.AArch64.Sign.shakeAtWith callee [⟨.x26, 0, 64⟩,
-      ⟨.x28, 2048, p.k * Impl.MlDsa.AArch64.Sign.w1Len p⟩]
-      ⟨.x28, 1040, Impl.MlDsa.AArch64.Sign.cLen p⟩) h).isSome = true
 
 theorem fdepth_of_noFrames {c : Prog isa} (h : c.noFrames = true) : c.aarch64Depth = 0 := by
   induction c <;> simp_all [Code.noFrames, Code.aarch64Depth]
@@ -398,16 +275,4 @@ def Permutation.scalar : Permutation where
   absorbTaint := Taint.exists_check_of_sumOk_call ScalarSums.absorb (VG.AArch64.VectorTaint.le_refl _) rfl
   padTaint := Taint.exists_check_of_sumOk_call ScalarSums.pad (VG.AArch64.VectorTaint.le_refl _) rfl
   squeezeTaint := Taint.exists_check_of_sumOk_call ScalarSums.squeeze (VG.AArch64.VectorTaint.le_refl _) rfl
-  mldsaNttTaint := Callers.mldsaNttTaint _ scalarSums
-  mldsaBallTaint := Callers.mldsaBallTaint _ scalarSums
-  mldsaBallNextTaint := Callers.mldsaBallNextTaint _ scalarSums
-  mldsaMaskTaint := Callers.mldsaMaskTaint _ scalarSums
-
-  mldsaSeedsTaint := Callers.mldsaSeedsTaint _ scalarSums
-  mldsaTrHashTaint := Callers.mldsaTrHashTaint _ scalarSums
-  mldsaVerifyHashTaint := Callers.mldsaVerifyHashTaint _ scalarSums
-
-  mldsaSignDecodeTaint := Callers.mldsaSignDecodeTaint _ scalarSums
-  mldsaSignCommitTaint := Callers.mldsaSignCommitTaint _ scalarSums
-
 end VG.Proof.Sha3.AArch64

@@ -20,9 +20,8 @@ public import VerifiedGarbage.Proof.AesGcm.AArch64.RelBase
 import VerifiedGarbage.Proof.Framework.TacticTemplate
 public import VerifiedGarbage.Proof.AesGcm.AArch64.DirectGather.Setup
 import VerifiedGarbage.Proof.AesGcm.AArch64.Loops
-import VerifiedGarbage.Proof.AesCcm.BytesAt
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.Gcm.Stream
-import VerifiedGarbage.Proof.Cmac.Stream
 public import VerifiedGarbage.Impl.AesGcm.AArch64.DirectGather
 public import VerifiedGarbage.Proof.Gcm.AArch64.Stitch.Steps
 public import VerifiedGarbage.Proof.Aes.AArch64.Aese.Rounds
@@ -228,7 +227,7 @@ theorem paddedAad {m : Mem} {G : Addr} {k b : Nat} (aad : List Byte)
     (hz : bytesAt m G (16*(k+2)) = zeros (16*(k+2))) :
     bytesAt (writeBytes m (G + BitVec.ofNat 64 (16*(k-b))) aad) G (16*(k+2)) =
       zeros (16*(k-b)) ++ aad ++ zeros (16-aad.length) ++ zeros (16*b) ++ zeros 16 := by
-  rw [Proof.AesCcm.bytesAt_writeBytes_at _ _ _ (by omega) hs, hz]
+  rw [Proof.Framework.BytesAt.bytesAt_writeBytes_at _ _ _ (by omega) hs, hz]
   simp only [zeros,List.take_replicate,List.drop_replicate,List.replicate_append_replicate,List.append_assoc]
   rw [Nat.min_eq_left (by omega)]
   congr 2
@@ -267,7 +266,7 @@ theorem fillShort {s a : State} {len : Nat} (hn : len ≤ 96) (hal : AL s ≤ 16
   have z0 : bytesAt z.mem (ghBase s) 128 = zeros 128 := by
     rw [zm]; exact bytesAt_writeBytes_self _ _ (List.replicate 128 0) (by simp)
   have z4 := (congrFun zg .x4).trans a4
-  have al : (aadBytes s).length = AL s := Proof.AesCcm.length_bytesAt _ _ _
+  have al : (aadBytes s).length = AL s := Proof.Framework.BytesAt.length_bytesAt _ _ _
   have b6 : ((len+15)/16) ≤ 6 := by omega
   have asub : (⟨base s + BitVec.ofNat 64 ((authO+96-16*((len+15)/16))), AL s⟩ : Region).Sub (scratch s) :=
     Offset.sub_base _ (by change 224+96-16*((len+15)/16)+AL s ≤ 368; omega)
@@ -318,16 +317,16 @@ theorem fillSlot {m m' : Mem} {G : Addr} {dst : Region} {width : Nat} (small : w
       · apply hd.sub_left; simpa using (Offset.sub_base G (d := 0) (n := pre.length) (k := width) (by omega))
       · obtain rfl := List.mem_singleton.mp hr
         exact Offset.base_disjoint _ (Nat.le_refl _) (by omega)) (by omega),
-      Proof.AesCcm.bytesAt_prefix _ _ (show pre.length ≤ width by omega),before,List.append_assoc,List.take_left]
+      Proof.Framework.BytesAt.bytesAt_prefix _ _ (show pre.length ≤ width by omega),before,List.append_assoc,List.take_left]
   have right : bytesAt m' (G+BitVec.ofNat 64 (pre.length+ct.length)) post.length = post := by
     rw [bytesAt_frame f (by
       intro r hr; rcases List.mem_cons.mp hr with rfl|hr
       · exact hd.sub_left (Offset.sub_base _ (Nat.le_of_eq hs))
       · obtain rfl := List.mem_singleton.mp hr
         exact Offset.disjoint _ (.inr (Nat.le_refl _)) (by omega) (by omega)) (by omega),
-      Proof.Cmac.Stream.bytesAt_offset _ _ (Nat.le_of_eq hs),before]
+      Proof.Framework.BytesAt.bytesAt_offset _ _ (Nat.le_of_eq hs),before]
     rw [show pre.length+ct.length = (pre ++ zeros ct.length).length by simp [zeros], List.drop_left,List.take_length]
-  rw [← hs,Proof.Cmac.Stream.bytesAt_append,Proof.Cmac.Stream.bytesAt_append,left,filled,right]
+  rw [← hs,Proof.Framework.BytesAt.bytesAt_append,Proof.Framework.BytesAt.bytesAt_append,left,filled,right]
 
 abbrev shortBlocks (len : Nat) := (len+15)/16
 abbrev textOffset (len : Nat) := Impl.AesGcm.AArch64.DirectGather.authO + 112 - 16 * shortBlocks len
@@ -342,7 +341,7 @@ theorem authFilledFor {s : State} {m m' : Mem} {len : Nat} {dst : Region} (apart
     bytesAt m' (ghBase s) 112 = zeros (16*(6-(shortBlocks len))) ++ aadBytes s ++ zeros (16-AL s) ++ ct ++
       zeros (padLen len) := by
   let pre := zeros (16*(6-(shortBlocks len))) ++ aadBytes s ++ zeros (16-AL s)
-  have ha := Proof.AesCcm.length_bytesAt s.mem (Ad s) (AL s)
+  have ha := Proof.Framework.BytesAt.length_bytesAt s.mem (Ad s) (AL s)
   change (aadBytes s).length = AL s at ha
   have hc : shortBlocks len ≤ 6 := by unfold shortBlocks; omega
   have hp : pre.length = 112-16*(shortBlocks len) := by simp [pre,zeros,ha]; omega
@@ -357,7 +356,7 @@ theorem authFilledFor {s : State} {m m' : Mem} {len : Nat} {dst : Region} (apart
   · simpa only [pos,hlen] using f
   · exact apart.sub_left (Offset.sub_base _ (by decide))
   · simp [hp,hlen,zeros]; omega
-  · rw [Proof.AesCcm.bytesAt_prefix _ _ (show 112 ≤ 128 by decide),b]
+  · rw [Proof.Framework.BytesAt.bytesAt_prefix _ _ (show 112 ≤ 128 by decide),b]
     have eq : (aadLayoutFor s len) = (pre ++ zeros ct.length ++ zeros (padLen len)) ++ zeros 16 := by
       change (pre ++ zeros (16*(shortBlocks len))) ++ zeros 16 = _
       rw [List.append_assoc pre (zeros ct.length),show zeros ct.length ++ zeros (padLen len) = zeros (16*(shortBlocks len)) by

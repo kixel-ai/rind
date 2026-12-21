@@ -9,7 +9,8 @@ open Aeneas Aeneas.Std
 
 FIPS 180-4's SHA-512, SHA-384, and SHA-512/256 of a message of bytes, as
 cryptol-specs' `Primitive::Keyless::Hash::SHA` defines them at the revision
-aws-lc-verification's proofs import (fba861b8): the message padded, parsed into
+aws-lc-verification's proofs import (fba861b8, commit
+`fba861b858fc62e6f77e7bc033d81eff6c0af9df`): the message padded, parsed into
 128-byte blocks of sixteen big-endian words, each compressed into the chaining
 value in turn from the initial value, which is then written out big-endian and
 truncated. Its compression function, `processBlock_Common`, is FIPS 180-4

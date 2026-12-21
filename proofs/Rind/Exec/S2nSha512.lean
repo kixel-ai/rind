@@ -4,13 +4,15 @@ module
 /-!
 # s2n-bignum's SHA-512 spec
 
-s2n-bignum's FIPS 180-4 spec of SHA-512's block function, from
-`x86/proofs/utils/sha512_spec.ml` in awslabs/s2n-bignum#420 at 7ef7ba7c,
-which rind's fork, `thirdparty/s2n-bignum`, holds, transliterated: HOL Light's
-`EL n l` is `l[n]!`, `word_ror` is `rotateRight`, `word_ushr` is `>>>`, and `word_add` is
-`+`, each grouped as the HOL Light is. The theorems rind's HOL Light proofs
-state are about these, and `hashBlocks_eq` proves this hash of blocks is
-`Rind.Sha2`'s `compress`.
+These definitions come from `x86/proofs/utils/sha512_spec.ml` in
+https://github.com/awslabs/s2n-bignum/pull/420 at
+`7ef7ba7c2d830d9c713512035ae6eb4aa8fe0a2b` in rind's fork. HOL Light's
+`EL n l` is `l[n]!`, `word_ror` is `rotateRight`, `word_ushr` is `>>>`, and
+`word_add` is `+`, grouped as in HOL Light.
+
+In `Rind.S2nSha512`, `block_eq` proves `block` computes `fips512.compressBlock`,
+the Cryptol block function used by `Rind.Sha2`. Its `hashBlocks_eq` lifts
+this equality to `compress` on any sequence of whole blocks.
 -/
 
 namespace rind.spec.s2n.sha512

@@ -2,6 +2,7 @@
 """Check replay markers with a real Lake import graph and compiled parts."""
 from contextlib import chdir
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 import runpy
 from pathlib import Path
@@ -18,6 +19,9 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     Path("Trial.lean").write_text("module\npublic import Trial.Dep\n")
     subprocess.run(["lake", "build", "Trial"], check=True)
     Path("modules").write_text("Trial.Dep\nTrial\n")
+    closure = json.loads(subprocess.check_output(
+        ["lake", "query", "--json", "+Trial:transImports"], text=True))
+    assert "Trial.Dep" in closure, closure
 
     def keys(mode="replay"):
         if Path("new").exists():
@@ -33,6 +37,7 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     publish()
     assert keys() == Path("modules").read_text()
     assert not keys("total")
+    Path("allowed").touch()
     for module in ("Trial", "Trial/Dep"):
         for suffix in (".olean", ".olean.server", ".olean.private"):
             part = Path(".lake/build/lib/lean") / (module + suffix)
@@ -41,10 +46,10 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
             assert keys() == ("Trial.Dep\n" if module == "Trial" else ""), part
             part.write_bytes(original)
 
-    def replay(error=None):
+    def replay(modules="modules", error=None):
         result = subprocess.run(
             ["lake", "env", "lean", "--run", admin / "kernel-replay.lean",
-             "--skip-replay=hits", "--allowed-axioms=allowed", "@modules"],
+             "--skip-replay=hits", "--allowed-axioms=allowed", f"@{modules}"],
             text=True, stderr=subprocess.PIPE,
         )
         if error is None:
@@ -52,16 +57,19 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
         else:
             assert result.returncode != 0 and error in result.stderr, result.stderr
 
+    # A root without its local transitive import is rejected instead of
+    # silently trusting the imported .olean.
+    Path("partial").write_text("Trial\n")
+    replay("partial", "Trial.Dep, from this build")
+
     # A warm sibling cannot hide an unchecked declaration. A synthetic hit
     # for the invalid module itself proves that the skip list takes effect.
-    Path("allowed").touch()
     shutil.copyfile(admin.parent / "proofs/KernelReplayFixture.lean", "Trial.lean")
     subprocess.run(["lake", "build", "Trial"], check=True)
     assert keys() == "Trial.Dep\n"
-    replay("the kernel rejects a declaration")
+    replay(error="the kernel rejects a declaration")
     shutil.copyfile("modules", "hits")
     replay()
-
     # The allowlist changes independently of the compiled modules.
     Path("Trial.lean").write_text("axiom unpinned : True\n")
     subprocess.run(["lake", "build", "Trial"], check=True)
@@ -71,7 +79,7 @@ with tempfile.TemporaryDirectory() as directory, chdir(directory):
     publish()
     Path("allowed").write_text("")
     assert keys() == Path("modules").read_text()
-    replay("unpermitted axiom unpinned")
+    replay(error="unpermitted axiom unpinned")
 
     # A reader holding the old inode must see its complete old verdict, even
     # while two checkouts replace the same name with different fingerprints.
