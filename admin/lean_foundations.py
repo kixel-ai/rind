@@ -58,7 +58,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 SPECS_AWAITING_GROUNDING = {
     "Rind.Spec": (
         "RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's "
-        "ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA",
+        "ChaCha20 header protection, and draft-irtf-cfrg-xchacha",
         (
             "rind.spec.rfcx25519",
             "rind.spec.chacha20.hchacha20",
@@ -66,8 +66,15 @@ SPECS_AWAITING_GROUNDING = {
             "rind.spec.chacha20poly1305.xKeyNonce",
             "rind.spec.chacha20poly1305.xseal",
             "rind.spec.chacha20poly1305.xopen",
-            "rind.spec.nist.ecdsaSign",
-            "rind.spec.nist.ecdsaVerifies",
+        ),
+    ),
+    "Rind.Nist": (
+        "FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification)",
+        (
+            "rind.spec.ecdsaP384Sign",
+            "rind.spec.ecdsaP384Verifies",
+            "rind.spec.ecdsaP521Sign",
+            "rind.spec.ecdsaP521Verifies",
         ),
     ),
     "Rind.HashSpec": (
