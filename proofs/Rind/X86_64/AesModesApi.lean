@@ -16,14 +16,13 @@ the predicates `AesIs` and `AesDecIs`. `admin/prove`
 writes the aarch64 copy of this file, whose `Rind.Aarch64.AesModesLow` proves
 the same names on that target, and the armv7 copy, over
 `Rind.Armv7.AesModes`, which proves `expand_dec_key_spec` itself for every
-tier. The armv7 copy drops the `cbc` sections: its translation leaves the
-portable CBC loops opaque.
+tier. The armv7 copy imports `Rind.Armv7.AesModesCbc` for the CBC dispatcher
+and keeps the API proofs for both encryption and decryption.
 -/
 
 namespace rind.x86_64
 open rind.x86_64.aes
 
--- BEGIN cbc
 /-! ## CBC on whole blocks -/
 
 theorem length_cbcEncrypt (alg : Algorithm) (key : List (BitVec 8)) (n : Nat) :
@@ -118,7 +117,6 @@ theorem cbc_decrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_6
   simp only [bvs, List.length_map, length_flatMap16] at hlen
   show r.val.length = blocks.val.length
   omega
--- END cbc
 
 /-! ## CBC -/
 
@@ -173,7 +171,6 @@ theorem aes_cbc_decrypting_key_new_spec (h : RunsAes) (alg : Algorithm) (algorit
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
     simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
 
--- BEGIN cbc
 theorem chunks_back {s : Slice U8} {p : Slice (Std.Array U8 16#usize) × Slice U8}
     {back : Slice (Std.Array U8 16#usize) × Slice U8 → Slice U8}
     (hl : p.1.length = s.length / 16)
@@ -585,7 +582,6 @@ theorem aes_cbc_decrypting_key_decrypt_spec (h : RunsAes) (alg : Algorithm) (key
     simp only [Slice.length, hol]
     rw [hsplit, List.length_append, List.length_singleton] at hl1'
     omega
--- END cbc
 
 /-! ## CTR -/
 
@@ -651,7 +647,6 @@ theorem aes_ctr_new_spec (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Alg
     rw [ite_eq_right (fun h' => hk h'.1)]
     trivial
 
--- BEGIN cbc
 /-! ## CBC encryption of a `Vec<u8>` -/
 
 theorem cbc_slice_next_lt {T : Type} (s : Slice T) (i : Nat) (h : i < s.length) :
@@ -744,7 +739,6 @@ theorem aes_cbc_encrypt_vec_spec (h : RunsAes) (alg : Algorithm) (key : List (Bi
   show bvs s3.val = _
   rw [henc, hwv]
   simp only [bvs, List.map_append, List.map_replicate, hcast, pkcs7Pad, List.length_map, hpad']
--- END cbc
 
 /-! ## CTR's counter arithmetic -/
 
