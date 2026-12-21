@@ -26,7 +26,7 @@
 #
 # Run it as `sh/subshell.sh binsec -- admin/ct-binsec`.
 
-import argparse, functools, json, os, re, struct, subprocess, sys, tempfile, time
+import argparse, functools, json, os, re, runpy, struct, subprocess, sys, tempfile, textwrap, time
 
 # What gdb runs in the test: stop at the region, make the thread's stack
 # readable, dump the process, record each value the region declassifies,
@@ -51,12 +51,15 @@ print("BASE {:#x}".format(base))
 arch = gdb.selected_frame().architecture().name()
 # Each routine in `CONTRACTS` returns success at once, writing nothing, in
 # the native run too, which may lack the CPU features it needs.
-stubbed = set(base + addr for addr in CONTRACTS.values())
+stubbed = {base + addr: name for name, addr in CONTRACTS.items()}
+inside = False
 for addr in stubbed:
     gdb.Breakpoint("*{:#x}".format(addr), internal=True)
 def resume(cmd):
     gdb.execute(cmd)
     while gdb.selected_inferior().pid and int(gdb.parse_and_eval("(unsigned long)$pc")) in stubbed:
+        if inside:
+            print("VG " + stubbed[int(gdb.parse_and_eval("(unsigned long)$pc"))])
         if arch == "aarch64":
             gdb.execute("set $x0 = 1")
             gdb.execute("set $pc = $x30")
@@ -101,6 +104,7 @@ if arch == "aarch64":
 args = {"i386:x86-64": ("$rdi", "$rsi"), "aarch64": ("$x0", "$x1"), "arm": ("$r0", "$r1")}[arch]
 public = gdb.Breakpoint("*rind_ct_binsec_public", internal=True)
 stop = gdb.Breakpoint("*rind_ct_binsec_stop", internal=True)
+inside = True
 while True:
     resume("continue")
     if not gdb.selected_inferior().pid:
@@ -110,6 +114,7 @@ while True:
         break
     value, size = (int(gdb.parse_and_eval("(unsigned long)" + a)) for a in args)
     print("PUBLIC " + bytes(gdb.selected_inferior().read_memory(value, size)).hex())
+inside = False
 public.delete()
 stop.delete()
 resume("continue")
@@ -123,7 +128,9 @@ print("EXIT {}".format(int(gdb.parse_and_eval("$_exitcode"))))
 # and `admin/ct-qemu`: on x86_64, AES-NI, VAES, every EVEX encoding, and
 # AVX-IFMA's VEX one; on aarch64, the crypto extension's AES, PMULL, and
 # SHA instructions, SHA3's, SVE2's `xar`, and the `msr` that sets DIT.
-# Denying AES leaves vpaes, whose `tbl` the script stubs. rind does not run
+# Denying AES leaves vpaes, whose `tbl` the script stubs, but a region that
+# calls verified-garbage's AES routines expands its key with AES-NI, whose
+# instructions `STUBS` gives fresh secret results. rind does not run
 # the SHA512 instructions, which BINSEC also cannot decode.
 # See UPSTREAM.md, "BINSEC cannot decode much of what rind runs".
 UNDECODED = {
@@ -133,13 +140,15 @@ UNDECODED = {
 }
 
 # pyca/verified-garbage's routines whose leakage rind imports as VG's proven
-# contract, `proofs/Rind/<Arch>/Vg*Ct.lean`, and which BINSEC cannot decode,
+# contract, `proofs/Rind/<Arch>/Vg*Ct.lean`, grouped by wrapper test and
 # by name: each argument, as `PTR`, a pointer to a nonempty object, `LEN`, a
 # length its contract leaks, or the index of the `LEN` argument that gives
 # the length of what the pointer points to; the (argument, length) of each
 # output it writes, the length an int or `LEN` for the length its pointer's
 # argument names; and the (argument, offset, length) of each input its
-# contract lets its trace depend on, besides the pointers and lengths. A
+# contract lets its trace depend on, besides the pointers and lengths, the
+# length as for an output, or BINSEC's expression for it over the arguments
+# `vg0`, `vg1`, and so on, for one that is not its pointer's count. A
 # test forces the CPU check that picks them, so that BINSEC checks the Rust
 # around them, which replaces each with a stub that loads through every
 # pointer (a sized one only when its length is nonzero, since an empty
@@ -152,32 +161,158 @@ UNDECODED = {
 # public pointers, lengths, and leaked bytes, and branches on and indexes by
 # none of the secrets it gives or takes.
 PTR, LEN = "ptr", "len"
+# CRT exposes the modulus and the first two modulus-width arrays in
+# the precomputation. The following two factor arrays stay secret.
+CRT = (
+    [k for i in range(10) for k in (2 * i + 1, LEN)],
+    [(0, LEN)],
+    [(2, 0, LEN), (18, 0, "((vg3 + 7) lsr 3) * 16")],
+)
+# Shared signatures on the two 64-bit ABIs. The two key checks read only
+# public keys. Encapsulation leaks the last 32 bytes of ek (rho).
+CHECK_EK = ([PTR], [], [])
+ENCAPS = ([PTR] * 5, [(2, 32), (3, 1088)], [(0, 1152, 32)])
+ENCAPS_H = ([PTR] * 6, [(3, 32), (4, 1088)], [(0, 1152, 32)])
+# ChaCha20 apply exposes the keystream remaining at offset 128, computed
+# by init from the first four nonce bytes (the public block counter).
+APPLY = ([PTR, 2, LEN], [(0, 768), (1, LEN)], [(0, 128, 8)])
+SEAL = ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN), (6, 16)], [])
+OPEN = ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN)], [])
+# GCM's prepared context ends in a public count of powers after the
+# 256-byte key and H, then 8 (Arm) or 48 (x86) 16-byte powers.
+def gcm(count):
+    offset = 256 + count * 16
+    return (
+        ([PTR], [(0, offset)], []),
+        ([PTR, LEN, 3, LEN, 5, LEN, 8, 8, LEN, PTR], [(7, LEN), (9, 16)], [(0, offset, 8)]),
+        ([PTR, LEN, 3, LEN, 5, LEN, 7, LEN, 9, LEN], [(6, LEN)], [(0, offset, 8)]),
+    )
+
+
+PREPARE8, SEAL8, OPEN8 = gcm(8)
+PREPARE48, SEAL48, OPEN48 = gcm(48)
+P256 = ([PTR] * 3, [(0, 65)], [])
+P384 = ([PTR] * 3, [(0, 97)], [])
+ECDH = ([PTR] * 4, [(0, 32)], [(2, 0, 65)])
+# Verification exposes all three inputs, including the entire digest.
+VERIFY256 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 65), (1, 0, LEN), (3, 0, 64)])
+VERIFY384 = ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 97), (1, 0, LEN), (3, 0, 96)])
+# The modulus is public. The output holds its Montgomery values in words.
+PRECOMPUTE = ([1, LEN, 3, LEN, 5, LEN], [(0, "vg1 * 8")], [(2, 0, LEN)])
+PBKDF2 = ([1, LEN, 3, LEN, LEN, 6, LEN], [(5, LEN)], [])
+# Limit replacements to their wrapper regions. General API checks need
+# real results, e.g. agreement validates the point produced by ADX setup.
+HMAC = {
+    "vg_hmac_sha384_init_avx512": ([PTR, PTR, 3, LEN], [(0, 192), (1, 192)], []),
+    "vg_hmac_sha512_init_avx512": ([PTR, PTR, 3, LEN], [(0, 192), (1, 192)], []),
+}
+MLKEM_AVX512 = {
+    "vg_mlkem768_encaps_avx512": ENCAPS,
+    "vg_mlkem768_encaps_h_avx512": ENCAPS_H,
+    "vg_mlkem768_keygen_avx512": ([PTR] * 4, [(1, 1184), (2, 2400)], []),
+    "vg_mlkem768_decaps_avx512": ([PTR] * 4, [(2, 32)], [(0, 2304, 32)]),
+}
+INIT = ([PTR] * 3, [(0, 768)], [])
 CONTRACTS = {
     "x86_64": {
-        # (seed, ek, dk, scratch), (dk, ct, key, scratch), (ek, m, key, ct,
-        # scratch), and (ek, h, m, key, ct, scratch), each leaking `ρ`, the
-        # last 32 bytes of `ek`, which `dk` holds after `dkPKE`:
-        # `Rind.X86_64.VgMlKem768Ct`.
-        "vg_mlkem768_keygen_avx512": ([PTR] * 4, [(1, 1184), (2, 2400)], []),
-        "vg_mlkem768_decaps_avx512": ([PTR] * 4, [(2, 32)], [(0, 2304, 32)]),
-        "vg_mlkem768_encaps_avx512": ([PTR] * 5, [(2, 32), (3, 1088)], [(0, 1152, 32)]),
-        "vg_mlkem768_encaps_h_avx512": ([PTR] * 6, [(3, 32), (4, 1088)], [(0, 1152, 32)]),
-        # (out, d, peer, scratch), leaking the peer's public key, all 65
-        # bytes: `Rind.X86_64.VgP256Ct`.
-        "vg_ecdh_p256_ifma": ([PTR] * 4, [(0, 32)], [(2, 0, 65)]),
+        "ct_binsec_chacha20_vg": {
+            "vg_chacha20_init": INIT,
+            "vg_chacha20_apply_avx2": APPLY,
+            "vg_chacha20_apply_avx512vl": APPLY,
+        },
+        "ct_binsec_chacha20poly1305_ifma": {
+            "vg_chacha20_poly1305_seal_ifma": SEAL,
+            "vg_chacha20_poly1305_open_ifma": OPEN,
+        },
+        "ct_binsec_aes_gcm_prepared": {
+            "vg_aes_gcm_prepare_vpclmul_avx512": PREPARE48,
+            "vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512": SEAL48,
+            "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512": OPEN48,
+        },
+        "ct_binsec_aes_ctr_vaes": {
+            "vg_aes_ctr_vaes": ([PTR, LEN, PTR, 4, LEN, PTR], [(2, 16), (3, "vg4 * 16")], [(2, 12, 4)]),
+        },
+        "ct_binsec_mlkem768_widths": {
+            "vg_mlkem768_check_ek": CHECK_EK,
+            "vg_mlkem768_check_ek_avx2": CHECK_EK,
+            **{"vg_mlkem768_encaps" + suffix: ENCAPS for suffix in ("", "_avx", "_avx2")},
+            **{"vg_mlkem768_encaps_h" + suffix: ENCAPS_H for suffix in ("", "_avx", "_avx2")},
+        },
+        "ct_binsec_mlkem768_vg": MLKEM_AVX512,
+        "ct_binsec_mlkem768_vg_fallback": MLKEM_AVX512,
+        "ct_binsec_p256_ifma_ecdh": {
+            "vg_ecdh_p256_ifma": ECDH,
+            "vg_ecdsa_p256_verify_ifma": VERIFY256,
+        },
+        "ct_binsec_vg_ec": {
+            "vg_ec_p256_public_key_adx": P256,
+            "vg_ecdh_p256_adx": ECDH,
+            "vg_ecdsa_p256_verify_adx": VERIFY256,
+            "vg_ec_p384_public_key_avx2": P384,
+            "vg_ecdsa_p384_verify_avx2": VERIFY384,
+        },
+        "ct_binsec_p384_base": {"vg_ec_p384_public_key": P384},
+        "ct_binsec_curve25519_ifma": {
+            "vg_x25519_exchange_ifma": ([PTR] * 4, [(0, 32)], []),
+            "vg_x25519_base_ifma": ([PTR] * 3, [(0, 32)], []),
+            "vg_ed25519_key_pair_avx2_ifma": ([PTR] * 4, [(0, 32), (1, 64)], []),
+            "vg_ed25519_sign_expanded_avx2_ifma": ([PTR, PTR, PTR, 4, LEN, PTR], [(0, 64)], []),
+            "vg_ed25519_verify_avx2_ifma": ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 32), (1, 0, LEN), (3, 0, 64)]),
+        },
+        "ct_binsec_hmac_key_vg": HMAC,
+        "ct_binsec_hmac_drbg_key_vg": HMAC,
+        "ct_binsec_vg_rsa_precompute": {"vg_rsa_public_precompute_adx": PRECOMPUTE},
+        "ct_binsec_rsa_public_ifma": {
+            "vg_rsa_public_precomputed_checked_ifma": (
+                [1, LEN, 3, LEN, 5, LEN, 7, LEN, 9, LEN],
+                [(0, LEN)],
+                [(2, 0, "vg3 * 8"), (4, 0, LEN)],
+            ),
+        },
+        "ct_binsec_rsa_crt_ifma": {"vg_rsa_private_crt_precomputed_ifma": CRT},
+        "ct_binsec_rsa_crt_ifma512": {"vg_rsa_private_crt_precomputed_ifma512": CRT},
     },
     "aarch64": {
-        # As on AVX-512, both Keccak variants leak only ρ from ek,
-        # with or without H(ek): `Rind.Aarch64.VgMlKem768Ct`.
-        "vg_mlkem768_encaps_x2_sha3": ([PTR] * 5, [(2, 32), (3, 1088)], [(0, 1152, 32)]),
-        "vg_mlkem768_encaps_x2_sha3_keccak_sha3": ([PTR] * 5, [(2, 32), (3, 1088)], [(0, 1152, 32)]),
-        "vg_mlkem768_encaps_h_x2_sha3": ([PTR] * 6, [(3, 32), (4, 1088)], [(0, 1152, 32)]),
-        "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3": ([PTR] * 6, [(3, 32), (4, 1088)], [(0, 1152, 32)]),
-        # (key, nonce, aad, aad_len, data, len, tag), leaking the lengths,
-        # and open whether it returns 1, which the stub fixes:
-        # `Rind.Aarch64.VgChaCha20Poly1305Ct`.
-        "vg_chacha20_poly1305_seal_sve2": ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN), (6, 16)], []),
-        "vg_chacha20_poly1305_open_sve2": ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN)], []),
+        "ct_binsec_chacha20_vg": {
+            "vg_chacha20_init": INIT,
+            "vg_chacha20_apply_neon": APPLY,
+            "vg_chacha20_apply_sve2": APPLY,
+        },
+        "ct_binsec_chacha20_poly1305_vg": {
+            "vg_chacha20_poly1305_seal_sve2": SEAL,
+            "vg_chacha20_poly1305_open_sve2": OPEN,
+        },
+        "ct_binsec_chacha20_poly1305_neon": {
+            "vg_chacha20_poly1305_seal_neon": SEAL,
+            "vg_chacha20_poly1305_open_neon": OPEN,
+        },
+        "ct_binsec_aes_gcm_prepared": {
+            "vg_aes_gcm_prepare_aes": PREPARE8,
+            "vg_aes_gcm_seal_contiguous_prepared_aes": SEAL8,
+            "vg_aes_gcm_open_prepared_aes": OPEN8,
+        },
+        "ct_binsec_mlkem768_vg_aarch64": {
+            "vg_mlkem768_check_ek": CHECK_EK,
+            "vg_mlkem768_encaps_x2_sha3": ENCAPS,
+            "vg_mlkem768_encaps_x2_sha3_keccak_sha3": ENCAPS,
+            "vg_mlkem768_encaps_h_x2_sha3": ENCAPS_H,
+            "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3": ENCAPS_H,
+        },
+        "ct_binsec_vg_ec": {
+            "vg_ec_p256_public_key": P256,
+            "vg_ecdh_p256": ECDH,
+            "vg_ecdsa_p256_verify": VERIFY256,
+            "vg_ec_p384_public_key": P384,
+            "vg_ecdsa_p384_verify": VERIFY384,
+        },
+        "ct_binsec_pbkdf2_vg": {
+            "vg_pbkdf2_hmac_sha1_sha2": PBKDF2,
+            "vg_pbkdf2_hmac_sha256_sha2": PBKDF2,
+            "vg_pbkdf2_hmac_sha384_sha512": PBKDF2,
+            "vg_pbkdf2_hmac_sha512_sha512": PBKDF2,
+        },
+        "ct_binsec_sha512_vg": {"vg_sha512_compress_sha512": ([PTR, 2, LEN, PTR], [(0, 64)], [])},
+        "ct_binsec_vg_rsa_precompute": {"vg_rsa_public_precompute": PRECOMPUTE},
     },
 }
 
@@ -387,6 +522,24 @@ def umaxp(ops, _, _next_addr=None):
     return f"q{dst} := " + " :: ".join(reversed(out))
 
 
+def aesni(ops, _, next_addr=None):
+    """A fresh secret for the result, which a round or key schedule step
+    computes from a key: more than it can depend on, so nothing missed."""
+    *_, src, dst = ops
+    # Load through any other address, which must be public. One relative to
+    # the instruction's own is.
+    load = memory(src, 16, next_addr)
+    if not (load or re.fullmatch(r"%xmm\d+", src)) or not re.fullmatch(r"%xmm\d+", dst):
+        return None
+    return ("libc_i := ({}){{63..0}}\n".format(load) if load else "") + "{} := secret".format(dst.lstrip("%"))
+
+
+def aes_arm(ops, _, _next_addr=None):
+    """AESE and AESMC read only registers. Overapproximate their result as secret."""
+    if len(ops) == 2 and all(re.fullmatch(r"v[0-9]+\.16b", op) for op in ops):
+        return "q" + ops[0][1:-4] + " := secret"
+
+
 def stmxcsr(ops, _, next_addr=None):
     """MXCSR's default, which BINSEC does not model: Intel's mitigation then
     loads its own value, as on a CPU that needs it."""
@@ -405,8 +558,9 @@ STUBS = {
     | {"stmxcsr": stmxcsr, "ldmxcsr": ldmxcsr}
     | {"movmskps": movmskps, "vmovmskps": movmskps, "vpermpd": vpermpd, "vmovshdup": vmovshdup}
     | {"vbroadcastf128": vbroadcastf128, "vextractps": vextractps}
-    | {"vextractf128": vextractf128},
-    "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp},
+    | {"vextractf128": vextractf128}
+    | {"aesenc": aesni, "aesenclast": aesni, "aeskeygenassist": aesni},
+    "aarch64": {"aese": aes_arm, "aesmc": aes_arm, "mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp},
 }
 
 
@@ -496,6 +650,11 @@ def stubs(target, files, tpidr):
 
 
 def test_rip_relative_stubs():
+    # Defer RIP-relative AES operands until the loaded address is known.
+    ops = ["0x10(%rip)", "%xmm1"]
+    assert aesni(ops, None) is None
+    assert aesni(ops, None, 0x1009) == "libc_i := (@[0x1019, 16]){63..0}\nxmm1 := secret"
+    assert aesni(["%xmm0", "%xmm1"], None) == "xmm1 := secret"
     # Two sites with identical encoding bytes at distinct addresses resolve to
     # their own RIP-relative targets; a negative displacement, a second load
     # base (e.g. libc), and a register-based operand each take the right form.
@@ -596,6 +755,9 @@ NT_PRSTATUS = 1
 # Each target's word size, for the script's loop counters.
 WORD = {"x86_64": 64, "aarch64": 64, "arm": 32}
 
+# How many arguments each target's C ABI passes in registers.
+ARG_REGISTERS = {"x86_64": 6, "aarch64": 8}
+
 # A path that panics ends where the panic begins, as one may where a value
 # declassified afresh lets it.
 SYMBOLS = ["rind_ct_binsec_stop", "rind_ct_binsec_secret", "rind_ct_binsec_public", "rind_ct_binsec_length"]
@@ -681,15 +843,22 @@ def build(target):
         check=True,
         encoding="utf-8",
     ).stdout
+    backend = None
     for line in out.splitlines():
         js = json.loads(line)
+        if js.get("reason") == "build-script-executed":
+            for cfg in js["cfgs"]:
+                if cfg.startswith("rind_backend="):
+                    backend = json.loads(cfg.split("=", 1)[1])
         if js.get("reason") == "compiler-artifact" and js.get("executable"):
             if js["target"]["name"] == "rind":
-                return js["executable"]
+                if backend is None:
+                    sys.exit("ct-binsec: rind did not select a backend")
+                return js["executable"], backend
     sys.exit("ct-binsec: no rind test binary")
 
 
-def tests(exe, filters, exact):
+def tests(exe, backend, filters, exact):
     out = subprocess.run(
         [exe, "--list", "--ignored", "--format", "terse"],
         stdout=subprocess.PIPE,
@@ -698,6 +867,14 @@ def tests(exe, filters, exact):
     ).stdout
     names = [line.removesuffix(": test") for line in out.splitlines()]
     names = [n for n in names if n.split("::")[-1].startswith("ct_binsec")]
+    # A renamed test or a new import must not silently lose wrapper coverage.
+    regions = CONTRACTS.get(backend, {})
+    roots = runpy.run_path(os.path.join(os.path.dirname(__file__), "import-vg"))["ROOTS"]
+    covered = {fn for region in regions.values() for fn in region}
+    if diff := covered.symmetric_difference(roots.get(backend, [])):
+        sys.exit(f"ct-binsec: VG contracts disagree with import-vg on {sorted(diff)}")
+    if missing := regions.keys() - {n.split("::")[-1] for n in names}:
+        sys.exit(f"ct-binsec: missing wrapper tests {sorted(missing)}")
     planted = [n for n in names if is_planted(n)]
     chosen = [n for n in names if any(n.split("::")[-1] == f if exact else f in n for f in filters)]
     return planted + [n for n in chosen if not is_planted(n)]
@@ -713,7 +890,8 @@ def dump(exe, name, target, tmp):
     functions in `LIBC` glibc picked, the values the region declassified,
     and the stubs of the instructions BINSEC cannot decode."""
     got = got_offsets(exe)
-    contracts = contract_offsets(exe, target)
+    region = CONTRACTS.get(arch(target), {}).get(name.split("::")[-1], {})
+    contracts = contract_offsets(exe, target, region)
     core = os.path.join(tmp, "core")
     script = os.path.join(tmp, "dump.py")
     with open(script, "w") as f:
@@ -737,6 +915,9 @@ def dump(exe, name, target, tmp):
         sys.exit("ct-binsec: {} failed under gdb:\n{}".format(name, out))
     if not exit or exit[1] != "0" or not libc_file or not libc_base or not base or not os.path.exists(core):
         sys.exit("ct-binsec: {} failed under gdb:\n{}".format(name, out))
+    called = set(re.findall(r"^VG (\w+)$", out, re.M))
+    if missing := region.keys() - called:
+        sys.exit(f"ct-binsec: {name} missed {', '.join(sorted(missing))}")
     keep_first_thread(core)
     exe_base = int(base[1], 16)
     stubbed = stubs(
@@ -744,11 +925,11 @@ def dump(exe, name, target, tmp):
         [(exe, exe_base), (libc_file[1], int(libc_base[1], 16))],
         int(tpidr[1], 16) if tpidr else None,
     )
-    stubbed += contract_stubs(target, {n: exe_base + a for n, a in contracts.items()})
+    stubbed += contract_stubs(target, {n: exe_base + a for n, a in contracts.items()}, region)
     return core, symbols, libc, public, stubbed
 
 
-def contract_stubs(target, addrs):
+def contract_stubs(target, addrs, region):
     """The leakage stubs at their addresses in the core."""
     word = WORD[arch(target)]
     out = ""
@@ -756,9 +937,15 @@ def contract_stubs(target, addrs):
         if name == GHASH:
             out += GHASH_STUB.format(addr=addr)
             continue
-        kinds, outputs, leaked = CONTRACTS[arch(target)][name]
+        kinds, outputs, leaked = region[name]
         args = ["vg{}".format(i) for i in range(len(kinds))]
-        out += "\nreplace {:#x} ({}) by\n".format(addr, ", ".join(args))
+        # Stack arguments start at sp on AArch64 and follow the return
+        # address on System V x86-64.
+        in_registers = args[: ARG_REGISTERS[arch(target)]]
+        out += "\nreplace {:#x} ({}) by\n".format(addr, ", ".join(in_registers))
+        for i, a in enumerate(args[len(in_registers) :]):
+            sp, skip = ("rsp", 1) if arch(target) == "x86_64" else ("sp", 0)
+            out += f"  {a}<{word}> := @[{sp} + {8 * (i + skip)}, 8]\n"
         for a, kind in zip(args, kinds):
             if kind == PTR:
                 out += "  libc_i := uext{} @[{}]\n".format(word, a)
@@ -770,28 +957,40 @@ def contract_stubs(target, addrs):
             else:
                 out += "  if vg{} <> 0 then\n    libc_i := uext{} @[{}]\n  end\n".format(kind, word, a)
         for i, offset, size in leaked:
-            out += "  for i<{}> in {} to {} do\n".format(word, offset, offset + size - 1)
             # Each bit, so that a byte whose secret part leaves it nonzero
             # still fails.
-            for b in range(8):
-                out += "    if @[vg{} + i]{{{}}} then\n      libc_i := 0\n    end\n".format(i, b)
-            out += "  end\n"
+            bits = "".join(
+                "if @[vg{} + {} + i]{{{}}} then\n  libc_i := 0\nend\n".format(i, offset, b) for b in range(8)
+            )
+            out += each_byte(kinds, i, size, word, bits)
         for i, size in outputs:
-            if size == LEN:
-                n = "vg{}".format(kinds[i])
-                out += "  if {} <> 0 then\n".format(n)
-                out += "    for i<{}> in 0 to {} - 1 do\n      @[vg{} + i] := secret\n    end\n  end\n".format(word, n, i)
-            else:
-                out += "  for i<{}> in 0 to {} do\n    @[vg{} + i] := secret\n  end\n".format(word, size - 1, i)
+            out += each_byte(kinds, i, size, word, "@[vg{} + i] := secret\n".format(i))
+        if name == "vg_chacha20_init":
+            out += "  @[vg0 + 128, 8] := (0x0000000100000000 - (uext64 @[vg2, 4])) * 64\n"
+        # The pinned GCM preparation routines store fixed power
+        # counts. Subsequent seal and open may observe the count's class.
+        if name.startswith("vg_aes_gcm_prepare_"):
+            offset = outputs[0][1]
+            count = (offset - 256) // 16
+            out += f"  @[vg0 + {offset}, 8] := {count}<64>\n"
         out += "  return 1\nend\n"
     return out
 
 
-def contract_offsets(exe, target):
-    """The address in the test binary of each routine with a leakage stub, by
-    name: every one, or none in a build that holds none, such as the portable
-    backend's. A build that holds only some has renamed the rest."""
-    names = CONTRACTS.get(arch(target), {})
+def each_byte(kinds, arg, size, word, body):
+    """`body` for each `i` below `size`, as `CONTRACTS` gives the length of
+    what argument `arg` points to."""
+    if size == LEN:
+        size = "vg{}".format(kinds[arg])
+    last = size - 1 if isinstance(size, int) else "{} - 1".format(size)
+    out = "for i<{}> in 0 to {} do\n{}end\n".format(word, last, textwrap.indent(body, "  "))
+    if not isinstance(size, int):
+        out = "if {} <> 0 then\n{}end\n".format(size, textwrap.indent(out, "  "))
+    return textwrap.indent(out, "  ")
+
+
+def contract_offsets(exe, target, names):
+    """Addresses of the routines stubbed for this region."""
     out = subprocess.run(["nm", "--defined-only", "-C", exe], stdout=subprocess.PIPE, check=True, encoding="utf-8").stdout
     found = {}
     for m in re.finditer(r"^([0-9a-f]+) [tT] (?:.*::)?vg::(\w+)::(\w+)(?:::h[0-9a-f]{16})?$", out, re.M):
@@ -799,7 +998,7 @@ def contract_offsets(exe, target):
             if m[2] in found:
                 sys.exit("ct-binsec: the test binary holds {} twice".format(m[2]))
             found[m[2]] = int(m[1], 16)
-    if found and len(found) != len(names):
+    if len(found) != len(names):
         sys.exit("ct-binsec: the test binary holds no {}".format(", ".join(sorted(set(names) - set(found)))))
     if arch(target) == "aarch64":
         symbols = re.findall(r"^([0-9a-f]+) [tT] " + GHASH + r"(?:::h[0-9a-f]{16})?$", out, re.M)
@@ -941,8 +1140,8 @@ def main():
     if target != host():
         sys.exit("ct-binsec: gdb runs the test natively, so the target must be the host's")
 
-    exe = build(target)
-    names = tests(exe, args.filter, args.exact)
+    exe, backend = build(target)
+    names = tests(exe, backend, args.filter, args.exact)
     if all(is_planted(n) for n in names):
         sys.exit("ct-binsec: no ct_binsec test matches {}".format(" ".join(args.filter)))
 

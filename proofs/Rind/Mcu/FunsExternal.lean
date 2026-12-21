@@ -2,18 +2,23 @@ module
 public import Aeneas
 public import Rind.Mcu.DerLink
 public import Rind.Mcu.Compare
-public import Rind.Mcu.Poly1305Model
+public import Rind.Hide
+public import Rind.Mcu.WordCast
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
 The functions the translation for 32-bit microcontrollers leaves opaque,
-beside the compares `Rind.Mcu.Compare` models. No proof assumes anything
-about them beyond what each theorem takes as a hypothesis.
+beside the compares `Rind.Mcu.Compare` models and Poly1305's word cast
+`Rind.Mcu.WordCast` models. No proof assumes anything about them beyond
+what each theorem takes as a hypothesis.
 -/
 
 namespace rind.mcu
+
+/-- The empty assembly passes its input register through unchanged. -/
+abbrev low.generic.hide.hide := rind.hide
 
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block, or `core::hint::black_box` where rind has none, that

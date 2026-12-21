@@ -168,6 +168,30 @@ theorem aese_word (d n : VReg) :
     simp [dispatch, ite_eq_iff, vec]
     bv_decide
 
+theorem aesd_word (d n : VReg) :
+    Decodes (.vop (.aesd d n)) (.aesd (vec d) (vec n) 1) := by
+  have := vec_lt d
+  have := vec_lt n
+  simp only [Decodes, Instr.encode, VOp.encode, Enc.v2, Option.map_some, Option.some.injEq,
+    List.cons.injEq, and_true]
+  apply pack
+  · repeat' first | apply Nat.or_lt_two_pow | omega
+  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd]
+    simp [dispatch, ite_eq_iff, vec]
+    bv_decide
+
+theorem aesimc_word (d n : VReg) :
+    Decodes (.vop (.aesimc d n)) (.aesimc (vec d) (vec n) 1) := by
+  have := vec_lt d
+  have := vec_lt n
+  simp only [Decodes, Instr.encode, VOp.encode, Enc.v2, Option.map_some, Option.some.injEq,
+    List.cons.injEq, and_true]
+  apply pack
+  · repeat' first | apply Nat.or_lt_two_pow | omega
+  · simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd]
+    simp [dispatch, ite_eq_iff, vec]
+    bv_decide
+
 theorem xar_word (d m : VReg) (rot : Nat) (h : 1 ≤ rot ∧ rot ≤ 32) :
     Decodes (.vop (.xarS d m rot))
       (.xar 1 (.ofNat 2 ((64 - rot) / 8 % 4)) (.ofNat 3 ((64 - rot) % 8)) (vec m) (vec d)) := by

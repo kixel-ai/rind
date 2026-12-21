@@ -22,4 +22,3 @@ The block functions sit below the padding and HMAC code that `proofs/` already p
 ## Required
 
 - [/quest/m1/sha1-spec-grounding.md](/quest/m1/sha1-spec-grounding.md) - ground the SHA-1, SHA-256 and MD5 specifications
-- [/quest/m2/tcb/spec-grounding/hmac-hkdf.md](/quest/m2/tcb/spec-grounding/hmac-hkdf.md) - ground the HMAC and HKDF specifications

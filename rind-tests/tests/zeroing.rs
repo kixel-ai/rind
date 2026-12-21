@@ -191,9 +191,14 @@ fn ml_dsa() {
         check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         check_zeroed_on_drop(Box::pin(key.to_seed().unwrap()));
         let seed = key.to_seed().unwrap();
-        check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_seed(seed.as_ref()).unwrap()));
-        // Its public key's second verification keeps the expansion, which
-        // the drop frees before its wipe.
+        // Check the secret expansion before verification also caches a
+        // public expansion. Only the secret allocation requires wiping.
+        check_heap_wiped(|| {
+            let signing_key = KeyPair::<P>::from_seed(seed.as_ref()).unwrap();
+            check_zeroed_on_drop(Box::pin(signing_key));
+        });
+        // The second verification keeps the public expansion. Drop frees
+        // it before wiping the whole in-place value.
         let signature = key.sign(b"", b"message").unwrap();
         for _ in 0..2 {
             key.public_key()
@@ -232,7 +237,7 @@ fn slh_dsa() {
 #[test]
 fn key_pair() {
     use rind::KeyPair;
-    use rind::ml_dsa::{self, MlDsa44, MlDsa87};
+    use rind::ml_dsa::{self, MlDsa44, MlDsa65, MlDsa87};
     use rind::slh_dsa::{self, SlhDsaShake128f};
     // The enum has no drop of its own, so a caller can move its key out:
     // each inline variant's key pair wipes its whole value in place, leaving
@@ -250,6 +255,11 @@ fn key_pair() {
             .to_vec(),
         include_bytes!("../../rind/src/high/rsa/rsa8192.pkcs8.der").to_vec(),
         ml_dsa::KeyPair::<MlDsa44>::generate()
+            .unwrap()
+            .to_pkcs8()
+            .as_ref()
+            .to_vec(),
+        ml_dsa::KeyPair::<MlDsa65>::generate()
             .unwrap()
             .to_pkcs8()
             .as_ref()
@@ -277,6 +287,7 @@ fn key_pair() {
                     boxed(k)
                 }
                 KeyPair::MlDsa44(k) => boxed(k),
+                KeyPair::MlDsa65(k) => boxed(k),
                 KeyPair::MlDsa87(k) => boxed(k),
                 KeyPair::SlhDsaShake128f(k) => span(k),
                 other => panic!("no span for {other:?}"),
@@ -293,6 +304,7 @@ fn key_pair() {
                 check_span_zeroed_on_drop(Box::pin(k), 0, 0);
             }
             KeyPair::MlDsa44(k) => check_span_zeroed_on_drop(Box::pin(k), 0, 0),
+            KeyPair::MlDsa65(k) => check_span_zeroed_on_drop(Box::pin(k), 0, 0),
             KeyPair::MlDsa87(k) => check_span_zeroed_on_drop(Box::pin(k), 0, 0),
             _ => {}
         });
@@ -499,8 +511,8 @@ fn aead() {
         let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
         let nonce = Nonce::assume_unique_for_key([0xff; 12]);
         let mut sealer = Sealer::new(&key, nonce, &[0xff; 3]).unwrap();
-        // 1045 bytes (= 16 * 64 + 21) populates the 4-way SIMD Poly1305 key
-        // powers while still leaving unused keystream and a partial block.
+        // 1045 bytes runs x86_64's vector Poly1305 update (from 512 bytes)
+        // while still leaving unused keystream and a partial block.
         sealer.update(&mut [0xff; 1045]).unwrap();
         check_zeroed_on_drop(Box::pin(sealer));
     }

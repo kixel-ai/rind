@@ -931,7 +931,7 @@ result_inputs() {
     local -a helpers=(check_count sample_memory_gib hold files_hash rooted_hash result_key result_hash workflow_job)
     local -a asm=(triple build_asm asm_block rind_symbol rind_index relocations symbol_bounds
         rind_static resolve_calls symbol_aligned stable_name)
-    local -a isa=(rind_isa build_aarch64_asm routine_layout relocation_data rind_text olean_audit repo_closure
+    local -a isa=(rind_isa drop_glue_object build_aarch64_asm routine_layout relocation_data rind_text olean_audit repo_closure
         lean_check)
     local -a cache=(artifact_cache cached cached_locked cancel_on_exit cancel_jobs stop_tree)
     local -a paths=(thirdparty/s2n-bignum .github/actions/nix .github/actions/prove admin/memory-budget)
@@ -958,7 +958,9 @@ result_inputs() {
         helpers+=(release jobs_fitting "${asm[@]}" "${isa[@]}" "${cache[@]}")
         paths+=(admin/upstream admin/hol-axioms* admin/prove-bytes admin/apple-bytes admin/import-mlkem-native
             admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/import-fiat admin/import-proof-quotes
-            admin/drop-glue admin/drop-glue.rs admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
+            admin/drop-glue admin/drop-glue.rs admin/drop-glue-test admin/drop-manifest
+            rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs
+            admin/linked-words admin/test-rust-mask admin/olean-audit.lean admin/tcb-allowlist)
         if [[ $job == bytes ]]; then
             helpers+=(bytes fork_unchanged object_routine hol_axioms hol_axioms_print hol_light_compile)
             paths+=(admin/prove-bytes-test admin/test-hol-axioms admin/import-hacl
@@ -1755,6 +1757,17 @@ vg() {
     build_asm "$arch"
     rind_index "$arch" >/dev/null
     admin/vg-bytes "$upstream" "$arch" "$dir" "${progs[@]}" --smoke --rind "$out/asm/$arch-units"/*.rcgu.o
+    # The drop interpreter's cosimulation: run the drop glue admin/drop-glue
+    # lifts on real values, on the CPU and under the emulator, and match each
+    # drop's memory effects to a path it lifted from the same object.
+    drop_glue_object "$arch" "$dir/drop-glue.o"
+    python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/drop-glue.o" >"$dir/drops.txt"
+    rustc --edition 2024 -O --target "$(triple "$arch")" --extern "rind=$(<"$out/asm/$arch-rlib")" \
+        -L "dependency=$out/asm/$(triple "$arch")/release/deps" -C "link-arg=$dir/drop-glue.o" \
+        admin/drop-cosim.rs -o "$dir/drop-runner"
+    "$dir/drop-runner" >"$dir/drops-cpu.txt"
+    "${emu[@]}" "$dir/drop-runner" >"$dir/drops-emulated.txt"
+    python3 admin/drop-cosim "$dir/drops.txt" "$dir/drops-cpu.txt" "$dir/drops-emulated.txt"
     release scratch
     if [[ $arch == aarch64 ]]; then
         hold_lean_host
@@ -2480,7 +2493,7 @@ build_aarch64_asm() {
 # then checks every AArch64 function word in an lld link of those objects.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
-    local func table offset addend
+    local func table offset addend glue_failed
     local -A statics=() targets=() direct=()
     hold scratch
     rm -rf "$dir"
@@ -2607,22 +2620,39 @@ rind_isa() {
     # callee's address in a link of these same objects.
     python3 admin/linked-words "$tools" "$(rind_index aarch64)" "$(<"$out/asm/aarch64-rlib")" "$dir/want" "$dir/linked"
 
-    # Check the complete downstream glue against these same release rlibs.
-    # The proof is about this instantiation, with no unwinding or LTO.
-    proofs/verified-garbage/.lake/build/bin/rind-asm drops >"$dir/drops"
+    # admin/drop-manifest checks that it names every type zeroing.rs checks.
+    python3 admin/drop-manifest
+    python3 admin/drop-glue-test
+    # Lift both architectures before failing, so one run reports every
+    # instruction the lifter does not model and every certificate mismatch.
+    glue_failed=
     for arch in aarch64 x86_64; do
-        rustc --edition 2024 --crate-type lib -O -C panic=abort --emit=obj --target "$(triple "$arch")" \
-            --extern "rind=$(<"$out/asm/$arch-rlib")" -L "dependency=$out/asm/$(triple "$arch")/release/deps" \
-            admin/drop-glue.rs -o "$dir/$arch.o"
-        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch.o" >"$dir/$arch.drops"
-        diff -u "$dir/drops" "$dir/$arch.drops"
-        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch.o" rust >"$dir/$arch.rust"
+        proofs/verified-garbage/.lake/build/bin/rind-asm drops "$arch" >"$dir/$arch.want"
+        drop_glue_object "$arch" "$dir/$arch-glue.o"
+        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch-glue.o" >"$dir/$arch.drops" || {
+            glue_failed=1
+            continue
+        }
+        diff -u "$dir/$arch.want" "$dir/$arch.drops" || glue_failed=1
+        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch-glue.o" rust >"$dir/$arch.rust" ||
+            glue_failed=1
     done
+    [[ -z $glue_failed ]] || exit 1
     python3 admin/test-rust-mask "$tools" "$(rind_index x86_64)"
     proofs/verified-garbage/.lake/build/bin/rind-asm rust >"$dir/rust"
     cat "$dir/aarch64.rust" "$dir/x86_64.rust" >"$dir/release"
     diff -u "$dir/rust" "$dir/release"
     release scratch
+}
+
+# Compiles admin/drop-glue.rs for `arch` against rind's release build into
+# `dest`: the object admin/drop-glue lifts and admin/drop-cosim.rs runs. The
+# proof is about this instantiation, with no unwinding or LTO.
+drop_glue_object() {
+    local arch=$1 dest=$2
+    rustc --edition 2024 --crate-type lib -O -C panic=abort --emit=obj --target "$(triple "$arch")" \
+        --extern "rind=$(<"$out/asm/$arch-rlib")" -L "dependency=$out/asm/$(triple "$arch")/release/deps" \
+        admin/drop-glue.rs -o "$dest"
 }
 
 # The file each target's proofs load first, which its session images hold
@@ -3353,7 +3383,8 @@ kem_items() {
 check_quote X86_64/KemModel kem_items
 hpke_dispatch_items() {
     items rind/src/high/hpke.rs 'macro_rules! handles {' 'handles!(MlKem512,' 'handles!(MlKem768,' \
-        'handles!(MlKem1024,' 'handles!(XWing,' 'struct Key<' 'struct KeyOps<' 'impl<T, F> Key<T, F> {' \
+        'handles!(MlKem1024,' 'handles!(XWing,' 'struct Key<' 'struct KeyOps<' 'impl<T, F> KeyOps<T, F> {' \
+        'impl<T, F> Key<T, F> {' \
         'type Private<' 'struct PrivateOps<' 'impl<A: kem::Algorithm> Private<A> {' \
         'type Public<' 'struct PublicOps<' 'impl<A: kem::Algorithm> Public<A> {' \
         'fn encapsulate<A:' 'fn decapsulate<A:'
@@ -3405,17 +3436,18 @@ slhdsa_params_items() {
     items rind/src/mid/util.rs 'impl<const LEN: usize> ByteArray for [u8; LEN] {'
 }
 check_quote X86_64/SlhDsaApi slhdsa_params_items
-aarch64_neon_items() {
-    items rind/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
-    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' rind/src/low/aarch64/vpaes_armv8.rs) \
-        '#[repr(C, align(16))]'
-    items rind/src/low/aarch64/vpaes_armv8.rs 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
-    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'impl NeonTable {'
+aarch64_vpaes_items() {
+    local file=rind/src/low/aarch64/vpaes_armv8.rs
+    items "$file" '#[repr(C, align(16))]'
+    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' "$file") '#[repr(C, align(16))]'
+    items "$file" 'unsafe fn set_encrypt_key_asm(' 'unsafe fn set_decrypt_key_asm(' 'unsafe fn encrypt_asm(' \
+        'unsafe fn decrypt_asm(' 'unsafe fn ctr32_asm(' 'unsafe fn cbc_asm<'
+    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'unsafe fn init_asm(' 'unsafe fn ghash_asm('
 }
-check_quote Aarch64/NeonModel aarch64_neon_items
+check_quote Aarch64/VpaesBinding aarch64_vpaes_items
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
-        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" 'fn neon_add(' \
+        "pub(crate) struct Aggregate<'a> {" "impl<'a> Aggregate<'a> {" \
         'fn reverse(' 'fn vmull_p64_fix(' 'fn vmull_high_p64_fix(' 'fn zero(' 'fn from_u128(' 'fn to_u128(' \
         'const GF128_POLY_HI:' 'const GF128_POLY_CARRY_MASK:'
     items rind/src/low/aarch64/aes_gcm.rs 'fn short<' 'static KEEP:' 'fn encrypt<' 'fn load(' 'fn store(' 'fn stitched<'
@@ -3516,7 +3548,6 @@ chacha_sealer_items() {
     items rind/src/low/aarch64/chacha20.rs '    pub(crate) fn cipher('
 }
 check_quote ChaChaSealerModel chacha_sealer_items
-check_quote Poly1305Drivers cat rind/src/low/x86_64/poly1305.rs
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'
@@ -3562,7 +3593,7 @@ check_quote ReuseCache items rind/src/low/generic/reuse_cache.rs 'const UNUSED' 
 check_quote Portable/Compare items rind/src/low/portable/cpu.rs 'pub(in crate::low) fn ct_compare_bytes(' \
     'pub(in crate::low) fn ct_compare_16('
 check_quote Hide items rind/src/low/generic/hide.rs 'pub(crate) fn hide(mut v:' 'pub(crate) fn hide(v:'
-check_quote Mcu/Poly1305Model items rind/src/low/generic/poly1305_32_words.rs 'pub(super) fn aligned('
+check_quote Mcu/WordCast items rind/src/low/generic/poly1305_32_words.rs 'fn address(' 'unsafe fn words('
 check_quote Mcu/Rsa/FunsExternal items rind/src/low/ct.rs '        fn opaque_u32(mut v:'
 check_quote X86_64/SignatureBuffer items rind/src/high/signature.rs 'impl<const N: usize> Buffer<N> {'
 rsa_items() {
@@ -5426,10 +5457,12 @@ translating extract_family x86_64 X86_64 Aes "${aes[@]}" \
     --opaque crate::low::x86_64::aes_gcm_avx::aead
 translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" \
     --include crate::low::generic::poly1305 \
-    --include crate::low::generic::poly1305_simd \
-    --start-from crate::low::generic::poly1305_simd::State::new \
-    --start-from crate::low::generic::poly1305_simd::State::add_bytes \
-    --start-from crate::low::generic::poly1305_simd::State::finish \
+    --include crate::low::x86_64::poly1305 \
+    --start-from crate::low::x86_64::poly1305::Unbounded::new \
+    --start-from crate::low::x86_64::poly1305::Unbounded::add_bytes \
+    --start-from crate::low::x86_64::poly1305::Unbounded::finish \
+    --opaque crate::low::x86_64::poly1305::update_ifma \
+    --opaque crate::low::x86_64::poly1305::update_avx2 \
     --include crate::low::x86_64::chacha20poly1305::seal \
     --include crate::low::x86_64::chacha20poly1305::open \
     --include crate::low::generic::chacha20poly1305 \
@@ -5455,6 +5488,16 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::aes::aes256_block_asm \
     --opaque crate::low::aarch64::aes::aes256_block_dec_asm \
     --opaque crate::low::aarch64::aes::aes256_invert_asm \
+    --include crate::low::aarch64::vpaes_armv8 \
+    --opaque crate::low::aarch64::vpaes_armv8::set_encrypt_key_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::set_decrypt_key_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::encrypt_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::decrypt_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::ctr32_asm \
+    --opaque crate::low::aarch64::vpaes_armv8::cbc_asm \
+    --include crate::low::aarch64::ghash_neon_armv8 \
+    --opaque crate::low::aarch64::ghash_neon_armv8::init_asm \
+    --opaque crate::low::aarch64::ghash_neon_armv8::ghash_asm \
     --start-from crate::low::aarch64::aes::AesDecKey::new \
     --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
     --include crate::low::aarch64::aes_ctr \
@@ -5479,7 +5522,6 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --opaque crate::low::aarch64::ghash::vmull_high_p64_fix \
     --opaque crate::low::aarch64::ghash::GF128_POLY_HI \
     --opaque crate::low::aarch64::ghash::GF128_POLY_CARRY_MASK \
-    --opaque crate::low::aarch64::ghash::neon_add \
     --include crate::low::aarch64::aes_gcm \
     --opaque crate::low::aarch64::aes_gcm::short \
     --opaque crate::low::aarch64::aes_gcm::stitched
@@ -5888,7 +5930,8 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --include crate::low::portable::chacha20 \
     --include crate::low::generic::chacha20poly1305 \
     --include crate::low::generic::poly1305_32 \
-    --opaque crate::low::generic::poly1305_32::words::aligned \
+    --opaque crate::low::generic::poly1305_32::words::address \
+    --opaque crate::low::generic::poly1305_32::words::words \
     --include crate::low::portable::sha \
     --include crate::low::generic::sha1 \
     --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
@@ -6039,8 +6082,9 @@ for file in P256Agree P256 P256Ecdsa P384Keygen P384Ecdsa P384Signature; do
     fi
 done
 
-# Only x86_64 dispatches Poly1305. AArch64 uses the translated scalar
-# constructor directly and imports its own ChaCha20 cipher proof.
+# Only x86_64 dispatches Poly1305, to VG's updates. AArch64 uses the
+# translated scalar constructor directly and imports its own ChaCha20 cipher
+# proof.
 cat >proofs/Rind/Aarch64/Poly1305Unbounded.lean <<'LEAN'
 module
 public import Rind.Aarch64.Poly1305Finish
@@ -6080,8 +6124,9 @@ theorem mac_spec (k : Std.Array U8 32#usize) (xs : List (Slice U8)) :
 end Unbounded
 end rind.aarch64.poly_simd
 LEAN
+# Only x86_64's updates run VG's routines, whose executions it takes as `polys`.
 sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //
-    s/ (poly_simd\.choose_spec runs)//
+    s/ (polys : poly_simd\.RunsPoly)//; s/ polys\b//g
     s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
     proofs/Rind/X86_64/ChaChaSealer.lean >proofs/Rind/Aarch64/ChaChaSealer.lean
 # Ed448 calls the portable point routines directly on aarch64.
@@ -7171,7 +7216,7 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
         "$out/sha1-nohw.bin" "$out/sha1-hw.bin"{,.relocs,.data} \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
-        admin/import-dalek admin/dalek-closure admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
+        admin/import-dalek admin/dalek-closure admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/"{aarch64,x86_64}.drops "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source
     # fingerprint. Reuse only the last complete replay in this checkout.
     # The CI pass includes offline freshness, even on a normalized cache hit.

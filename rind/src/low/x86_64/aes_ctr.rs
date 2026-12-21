@@ -224,27 +224,34 @@ mod tests {
         }
     }
 
-    // VG's VAES routine, for each key size, on a secret key, nonce, and
-    // data, from a public counter: its sixteen-block loop and the tails
-    // after it.
+    // Valgrind and BINSEC cannot run VG's VAES routine. Its leakage is VG's
+    // proven contract, which `Rind.X86_64.VgAesCtrCt` imports; this checks the
+    // Rust around it, which `admin/ct-binsec` stubs by that contract
+    // (`CONTRACTS`), for each key size, on a secret key, nonce, and data, from
+    // a public counter that wraps partway, so that it splits into two runs.
+    // The key schedule's AES-NI instructions are stubbed by fresh secrets.
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_aes_ctr_vaes_avx2() {
-        use crate::low::x86_64::adx_mux::tests::Rng;
-        use crate::low::x86_64::ct_sde;
-        let mut rng = Rng(ct_sde::seed());
-        let token = HaveVaesForVgAesCtr::check().expect("VAES");
-        let mut bytes = |n: usize| -> Vec<u8> { (0..n).map(|_| rng.next() as u8).collect() };
-        for key_len in [16, 24, 32] {
-            let key = bytes(key_len);
-            let key = ct_sde::traced(|| AesKey::new(&key));
-            let AesKey::Hw(key) = &key else {
-                panic!("AES-NI");
-            };
-            let mut ivec: [u8; 16] = bytes(16).try_into().unwrap();
-            ivec[12..].copy_from_slice(&7u32.to_be_bytes());
-            let mut blocks: Vec<[u8; 16]> = bytes(16 * 27).as_chunks().0.to_vec();
-            ct_sde::traced(|| vg_ctr32(key, token, &ivec, &mut blocks));
-        }
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_ctr_vaes() {
+        use super::super::aes::{AesKey128, AesKey192, AesKey256};
+        use crate::low::ct::into_secret;
+        use crate::low::ct_binsec::{checked, length};
+
+        let t = crate::low::force_vg_contracts();
+        checked(|| {
+            // One for every key, since the paths of each would multiply.
+            let len = length(9);
+            for key in [
+                HwKey::Aes128(AesKey128::new(&into_secret([1; 16]), t.aes)),
+                HwKey::Aes192(AesKey192::new(&into_secret([1; 24]), t.aes)),
+                HwKey::Aes256(AesKey256::new(&into_secret([1; 32]), t.aes)),
+            ] {
+                let mut ivec = into_secret([2; 16]);
+                ivec[12..].copy_from_slice(&(u32::MAX - 4).to_be_bytes());
+                let mut blocks = into_secret([[3; 16]; 9]);
+                vg_ctr32(&key, t.aes_ctr, &ivec, &mut blocks[..len]);
+                core::hint::black_box(&blocks);
+            }
+        });
     }
 }

@@ -179,8 +179,8 @@
 # API's result: `mid::aes_gcm` declassifies it and branches on it too. The
 # Lean proof in proofs/Rind/Aarch64/VgAesGcmCt.lean establishes the
 # routine's timing contract from VG's registration.
-# `ct_qemu_aes_gcm_vg` compares its traces under different secrets for
-# each outcome. A caller frame cannot narrow this: the routine is a naked
+# `ct_binsec_aes_gcm_prepared` checks the Rust wrapper using the contract.
+# A caller frame cannot narrow this: the routine is a naked
 # function without unwind information, so memcheck's stack holds its frame
 # alone.
 {

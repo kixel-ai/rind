@@ -9,12 +9,28 @@
 /// opt-level s, and `admin/esp32s3-poly1305` refuses calls in `blocks`.
 #[inline(always)]
 pub(super) fn aligned(bytes: &[u8]) -> Option<&[u32]> {
-    let ptr = bytes.as_ptr();
-    if (ptr.addr() | bytes.len()) & 3 != 0 {
+    if (address(bytes) | bytes.len()) & 3 != 0 {
         return None;
     }
-    // SAFETY: `ptr` is aligned for `u32` and points at `bytes.len()`
-    // initialized bytes, which are `bytes.len() / 4` words, and every bit
-    // pattern is a `u32`. The words borrow `bytes`.
-    Some(unsafe { core::slice::from_raw_parts(ptr.cast::<u32>(), bytes.len() / 4) })
+    // SAFETY: `bytes` starts on a word.
+    Some(unsafe { words(bytes) })
+}
+
+/// Where `bytes` starts, apart so Aeneas translates `aligned` around it.
+#[inline(always)]
+fn address(bytes: &[u8]) -> usize {
+    bytes.as_ptr().addr()
+}
+
+/// The `bytes.len() / 4` whole words of `bytes`.
+///
+/// # Safety
+///
+/// `bytes` must start on a word.
+#[inline(always)]
+unsafe fn words(bytes: &[u8]) -> &[u32] {
+    // SAFETY: the caller's `bytes` is aligned for `u32` and holds
+    // `bytes.len()` initialized bytes, at least `bytes.len() / 4` words, and
+    // every bit pattern is a `u32`. The words borrow `bytes`.
+    unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast::<u32>(), bytes.len() / 4) }
 }

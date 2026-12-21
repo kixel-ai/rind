@@ -181,13 +181,20 @@ theorem word_loop (input : Slice WordBlock) (st : Blocks) (r : Limbs) (acc : Nat
 
 theorem aligned_spec (s : Slice U8) :
     words.aligned s ⦃ out => ∀ w, out = some w → wordBytes w.val = bvs s.val ⦄ := by
-  unfold words.aligned words.cast
+  unfold words.aligned words.address words.words
+  simp only [lift, bind_ok, Std.bind_assoc]
   split
+  · simp
   · rename_i h
-    have h4 : s.length % 4 = 0 := by simpa using (Bool.and_eq_true _ _).mp h |>.2
+    have h4 : s.length % 4 = 0 := by
+      have h3 := congrArg UScalar.val (of_not_not (bne_iff_ne.not.mp h))
+      rw [UScalar.val_and, UScalar.val_or] at h3
+      change _ &&& 2 ^ 2 - 1 = 0 at h3
+      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.or_mod_two_pow, Nat.or_eq_zero_iff] at h3
+      simpa [Slice.length] using h3.2
     apply WP.spec_bind (as_chunks_whole 4#usize (by decide) s h4)
     rintro ⟨bs,_⟩ hb
-    simp only [uncurry_apply_pair, WP.spec_ok, Option.some.injEq]
+    simp only [uncurry_apply_pair, bind_ok, WP.spec_ok, Option.some.injEq]
     rintro _ rfl
     rw [Slice.from_val, ← hb]
     have conv (a : Std.Array U8 4#usize) :
@@ -195,7 +202,6 @@ theorem aligned_spec (s : Slice U8) :
       change ((BitVec.fromLEBytes (a.val.map U8.bv)).cast (by simp : 8 * (a.val.map U8.bv).length = 32)).toLEBytes = _
       rw [rind.vale.toLEBytes_cast, rind.vale.toLEBytes_fromLEBytes]
     simp only [wordBytes, bvs, List.map_map, List.flatMap_map, Function.comp_def, List.map_flatMap, conv]
-  · simp
 
 /-- Key digits and accumulator invariant shared between calls to `blocks`. -/
 def Hash (p : Poly1305) (r : Limbs) (acc : Nat) : Prop :=

@@ -8,8 +8,8 @@
 //! into registers, never memory, so its timing is independent of the key and
 //! data. The Lean proofs in `proofs/Rind/Aarch64/Vpaes*.lean` cover the
 //! Linux build's key setup, single blocks, CTR and CBC, including branch
-//! and address traces. `VpaesBinding.lean` relates the assembly stores to
-//! hand models of the raw-pointer calls.
+//! and address traces. `VpaesBinding.lean` binds each raw-pointer call to
+//! its routine under the AAPCS64 call axiom, and Aeneas translates the rest.
 
 use crate::low;
 
@@ -30,11 +30,8 @@ impl VpaesKey {
             rounds: 0,
         };
         // SAFETY: `key` holds `key_bits(key) / 8` bytes and `r` is an
-        // `AES_KEY`. The
-        // routines need only NEON, which rind requires.
-        let ret = unsafe {
-            asm_call!(unsafe extern "C" vpaes_set_encrypt_key(key.as_ptr(), key_bits(key), &mut r))
-        };
+        // `AES_KEY`. The routines need only NEON, which rind requires.
+        let ret = unsafe { set_encrypt_key_asm(key, key_bits(key), &mut r) };
         // aws-lc's always succeeds.
         assert_eq!(ret, 0);
         r
@@ -56,9 +53,7 @@ impl VpaesKey {
         let mut out = [0u8; 16];
         // SAFETY: `block` is one readable block and `out` one writable one,
         // and `self` an expanded key.
-        unsafe {
-            asm_call!(unsafe extern "C" vpaes_encrypt(block.as_ptr(), out.as_mut_ptr(), self))
-        };
+        unsafe { encrypt_asm(self, block, &mut out) };
         out
     }
 
@@ -67,26 +62,17 @@ impl VpaesKey {
     /// The counter blocks are `ivec`, then `ivec` with its last four bytes,
     /// a big-endian counter, incremented with 32-bit wrapping.
     pub(crate) fn ctr32(&self, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
-        let io = inout.as_mut_ptr().cast::<u8>();
         // SAFETY: `inout` is `inout.len()` readable and writable blocks, which
         // aws-lc allows to alias, and `self` an expanded key. The routine
         // returns at once for zero blocks.
-        unsafe {
-            asm_call!(unsafe extern "C" vpaes_ctr32_encrypt_blocks(
-                io,
-                io,
-                inout.len(),
-                self,
-                ivec,
-            ))
-        }
+        unsafe { ctr32_asm(self, ivec, inout) }
     }
 
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // SAFETY: `self` is an expanded encryption key.
-        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 1) }
+        unsafe { cbc(blocks, self, iv, 1) }
     }
 }
 
@@ -114,11 +100,8 @@ impl VpaesDecKey {
             rounds: 0,
         };
         // SAFETY: `key` holds `key_bits(key) / 8` bytes and `r` is an
-        // `AES_KEY`. The
-        // routines need only NEON, which rind requires.
-        let ret = unsafe {
-            asm_call!(unsafe extern "C" vpaes_set_decrypt_key(key.as_ptr(), key_bits(key), &mut r))
-        };
+        // `AES_KEY`. The routines need only NEON, which rind requires.
+        let ret = unsafe { set_decrypt_key_asm(key, key_bits(key), &mut r) };
         // aws-lc's always succeeds.
         assert_eq!(ret, 0);
         r
@@ -126,17 +109,16 @@ impl VpaesDecKey {
 
     /// Decrypts one block in place.
     pub(crate) fn decrypt_block(&self, inout: &mut [u8; 16]) {
-        let io = inout.as_mut_ptr();
         // SAFETY: `inout` is one readable and writable block, which aws-lc
         // allows to alias, and `self` an expanded decryption key.
-        unsafe { asm_call!(unsafe extern "C" vpaes_decrypt(io, io, self)) }
+        unsafe { decrypt_asm(self, inout) }
     }
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         // SAFETY: `self` is an expanded decryption key.
-        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 0) }
+        unsafe { cbc(blocks, self, iv, 0) }
     }
 }
 
@@ -148,29 +130,72 @@ impl Drop for VpaesDecKey {
 
 impl low::generic::zeroise::Zeroable for VpaesDecKey {}
 
+#[inline(always)]
+unsafe fn set_encrypt_key_asm(key: &[u8], bits: u32, out: &mut VpaesKey) -> i32 {
+    // SAFETY: the caller checked the key length. The output is a full schedule.
+    unsafe { asm_call!(unsafe extern "C" vpaes_set_encrypt_key(key.as_ptr(), bits, out)) }
+}
+
+#[inline(always)]
+unsafe fn set_decrypt_key_asm(key: &[u8], bits: u32, out: &mut VpaesDecKey) -> i32 {
+    // SAFETY: the caller checked the key length. The output is a full schedule.
+    unsafe { asm_call!(unsafe extern "C" vpaes_set_decrypt_key(key.as_ptr(), bits, out)) }
+}
+
+#[inline(always)]
+unsafe fn encrypt_asm(key: &VpaesKey, block: &[u8; 16], out: &mut [u8; 16]) {
+    // SAFETY: both buffers hold one block and the key is an expanded schedule.
+    unsafe { asm_call!(unsafe extern "C" vpaes_encrypt(block.as_ptr(), out.as_mut_ptr(), key)) }
+}
+
+#[inline(always)]
+unsafe fn decrypt_asm(key: &VpaesDecKey, inout: &mut [u8; 16]) {
+    let io = inout.as_mut_ptr();
+    // SAFETY: the assembly accepts an in-place block and an expanded schedule.
+    unsafe { asm_call!(unsafe extern "C" vpaes_decrypt(io, io, key)) }
+}
+
+#[inline(always)]
+unsafe fn ctr32_asm(key: &VpaesKey, ivec: &[u8; 16], inout: &mut [[u8; 16]]) {
+    let io = inout.as_mut_ptr().cast::<u8>();
+    // SAFETY: the assembly accepts in-place blocks and an expanded schedule.
+    unsafe {
+        asm_call!(unsafe extern "C" vpaes_ctr32_encrypt_blocks(io, io, inout.len(), key, ivec))
+    }
+}
+
+#[inline(always)]
+unsafe fn cbc_asm<K>(
+    blocks: &mut [[u8; 16]],
+    bytes: usize,
+    key: &K,
+    ivec: &mut [u8; 16],
+    enc: i32,
+) {
+    let io = blocks.as_mut_ptr().cast::<u8>();
+    // SAFETY: `blocks` is `bytes` readable and writable bytes and `key` is the matching schedule.
+    unsafe {
+        asm_call!(unsafe extern "C" vpaes_cbc_encrypt(
+            io, io, bytes, (key as *const K).cast(), ivec, enc,
+        ))
+    }
+}
+
 /// Runs `vpaes_cbc_encrypt` over `blocks` in place, encrypting under a
 /// [`VpaesKey`] if `enc` is 1 or decrypting under a [`VpaesDecKey`] if 0.
 ///
 /// # Safety
 ///
 /// `key` must be that key.
-unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) {
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "the slice occupies 16 * blocks.len() bytes in memory"
+)]
+unsafe fn cbc<K>(blocks: &mut [[u8; 16]], key: &K, iv: &[u8; 16], enc: i32) {
     // The routine leaves the next IV here; CBC callers here start afresh.
     let mut ivec = *iv;
-    let io = blocks.as_mut_ptr().cast::<u8>();
-    // SAFETY: `blocks` is `size_of_val(blocks)` readable and writable bytes,
-    // which aws-lc allows to alias, and the caller vouches for `key`. The
-    // routine returns at once for zero bytes.
-    unsafe {
-        asm_call!(unsafe extern "C" vpaes_cbc_encrypt(
-            io,
-            io,
-            size_of_val(blocks),
-            key,
-            &mut ivec,
-            enc,
-        ))
-    }
+    // SAFETY: the caller supplies the matching schedule.
+    unsafe { cbc_asm(blocks, 16 * blocks.len(), key, &mut ivec, enc) }
 }
 
 /// `key`'s length in bits, which vpaes's key schedules take.
