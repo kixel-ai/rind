@@ -1929,8 +1929,9 @@ relocates table offsets when constructing the data trace.
 contracts, including SHA-512. Each registration takes a `Lifts` proof for
 the printed program from its entry symbol to a fetched RET. This proof
 supplies matching Sail executions and a unique translation of model traces
-to fetched PCs and data accesses. A caller with a `VgImage` placement
-certificate can supply `Placed.lifts`. The registry guard checks instruction
+to fetched PCs and data accesses. A caller with a `Placed` placement
+certificate can supply `Placed.lifts` or `Placed.liftsDirect` for
+`Registered.direct`. The registry guard checks instruction
 and control forms independently. The theorems derive the caller's
 postcondition and equal fetch and data traces for public-equivalent inputs.
 Proving the lifts for the emitted images remains open.
@@ -1940,6 +1941,9 @@ matching executions only. Stronger claims about arbitrary linked runs or
 foundation discharge require word-by-word Sail execution and a checked BL
 target equal to the symbol address. A link that uses a veneer is excluded
 until the veneer instructions and their fetch and data traces are proven.
+`VgImage.lean` binds each placed direct-call target to its symbol and rejects
+linker veneers, while `VgDispatch.lean` retains the conditional veneer
+witness for general images.
 
 [SailRun.lean](Rind/Aarch64/SailRun.lean) reads the image without veneers
 (`Image.direct`), so a loading contract over it requires each BL's encoded
@@ -1952,7 +1956,10 @@ function needs no call resolution. The VPAES schedule
 core, key setup, both modes, empty calls and one-block wrappers conclude it
 from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
 `vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
-the image's words, which the routine's stores must leave unchanged.
+the image's words, which the routine's stores must leave unchanged. Recursive
+`Placed` certificates use printer-word and relocation facts for VG
+registrations, including direct callers and BLR dispatch, but the
+per-registration emitted-image certificates remain to be derived.
 
 `admin/prove` links rind's release objects with lld's defaults, rooted at
 every AArch64 function `rind-asm` lists, and `admin/linked-words` checks
