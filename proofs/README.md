@@ -226,7 +226,6 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):
 
 - [`Rind.Aes`](Rind/Aes.lean), RFC 9001's AES header protection: `rind.vale.aesHeaderMask`
-- [`Rind.AesInverse`](Rind/AesInverse.lean), FIPS 197's equivalent inverse cipher: every definition
 - [`Rind.AesKw`](Rind/AesKw.lean), SP 800-38F's KW and KWP: every definition
 - [`Rind.AesModes`](Rind/AesModes.lean), SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
 - [`Rind.Argon2.BlakeSpec`](Rind/Argon2/BlakeSpec.lean), RFC 7693's BLAKE2b: every definition

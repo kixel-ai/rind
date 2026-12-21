@@ -106,7 +106,6 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
-    "Rind.AesInverse": ("FIPS 197's equivalent inverse cipher", None),
     "Rind.AesModes": (
         "SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding",
         tuple(f"rind.vale.{name}" for name in (

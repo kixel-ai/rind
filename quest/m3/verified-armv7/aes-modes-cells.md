@@ -15,4 +15,3 @@ An armv7 entry names no CPU feature (`admin/bench-report`'s `CPU_FEATURES` has n
 ## Required
 
 - [/quest/m2/tcb/spec-grounding/aes-modes.md](/quest/m2/tcb/spec-grounding/aes-modes.md) - ground the AES mode specifications
-- [/quest/m2/tcb/spec-grounding/aes-inverse.md](/quest/m2/tcb/spec-grounding/aes-inverse.md) - ground the AES inverse specification
