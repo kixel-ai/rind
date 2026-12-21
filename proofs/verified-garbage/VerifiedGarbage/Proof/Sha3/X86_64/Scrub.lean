@@ -14,7 +14,7 @@ import VerifiedGarbage.Proof.Framework.X86_64.DepthFill
 meta import VerifiedGarbage.Proof.Framework.X86_64.DepthFill
 import VerifiedGarbage.Proof.Sha3.Stream
 import VerifiedGarbage.Proof.Framework.Offset
-import VerifiedGarbage.Proof.MlDsa.X86_64.CalleeLit
+import VgOwned.Proof.Sha3.X86_64.CalleeLit
 meta import VerifiedGarbage.Spec.Sha3.Instances
 meta import VerifiedGarbage.Proof.Framework.X86_64.Scrub
 meta import VerifiedGarbage.Proof.Framework.X86_64.ResidueScrub
@@ -22,7 +22,7 @@ meta import VerifiedGarbage.Proof.Framework.Registration
 meta import VerifiedGarbage.Proof.Sha3.X86_64.Instances
 meta import VerifiedGarbage.Proof.Sha3.Stream
 meta import VerifiedGarbage.Proof.Framework.Offset
-meta import VerifiedGarbage.Proof.MlDsa.X86_64.CalleeLit
+meta import VgOwned.Proof.Sha3.X86_64.CalleeLit
 import VerifiedGarbage.Proof.Sha3.PostOut
 meta import VerifiedGarbage.Proof.Sha3.PostOut
 public import VerifiedGarbage.Proof.Framework.X86_64.ScrubSelAll

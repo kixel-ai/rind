@@ -20,8 +20,9 @@ scratch.mkdir(exist_ok=True)
 with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
-    for script in ("prove", "lean-modules", "lean_source.py", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean-copies", "lean_source.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
+    (root / "admin/lean-copies").chmod(0o755)
 
     # This fixture stops before translation and has no theorem inventory.
     write(root / "admin/lean_dependencies.py", "import sys\nassert sys.argv[1:] == ['--inputs']\nprint('fixture')\n")
@@ -71,7 +72,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(root / "proofs/Rind/Aarch64/Axioms.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
     write(root / "proofs/Rind/X86_64/X25519Agreement.lean", "module\npublic import Rind.X86_64.X25519\n")
     shutil.copy2(ROOT / ".gitignore", root)
-    git("add", "proofs", "admin/prove")
+    git("add", "proofs", "admin/prove", "admin/lean-copies")
     git("commit", "-qm", "base")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     assert not affected("--changed")
@@ -89,6 +90,36 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert "Rind.Aarch64.MlDsa.Funs" not in selected and "Rind.X86_64.MlKem.Funs" not in selected
     write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
     assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement", "Rind.Aarch64.Axioms"} <= set(affected("--changed"))
+    # Non-x86 template copies come from the shared map, even when their
+    # generated files are absent from a cold checkout.
+    write(root / "proofs/Rind/Portable/Bignum.lean", "module\nimport Rind.Portable.Entry\n")
+    write(root / "proofs/Rind/Portable/Entry.lean", "module\n")
+    write(root / "proofs/Rind/Armv7/Axioms.lean", "module\nimport Rind.Armv7.Bignum\n")
+    write(root / "proofs/Rind/Mcu/Axioms.lean", "module\nimport Rind.Mcu.Bignum\n")
+    write(root / "proofs/Rind/Armv7/Nist/Wide.lean", "module\n")
+    write(root / "proofs/Rind/Armv7/Nist/P384/Axioms.lean", "module\nimport Rind.Armv7.Nist.P384.Wide\n")
+    for path in ("proofs/Rind/Portable/MlKem/TypesExternal.lean",
+                 "proofs/Rind/Portable/MlKem/FunsExternal.lean",
+                 "proofs/Rind/Portable/MlKemRoutines.lean",
+                 "proofs/Rind/Portable/MlKemLayout.lean",
+                 "proofs/Rind/Portable/MlKem.lean"):
+        write(root / path, "module\nimport Rind.Portable.Entry\n")
+    write(root / "proofs/Rind/Armv7/MlKem/Axioms.lean", "module\nimport Rind.Armv7.MlKem\n")
+    write(root / "proofs/Rind/X86_64/MlKem/TypesExternal.lean", "module\nimport Rind.X86_64.Entry\n")
+    write(root / "proofs/Rind/X86_64/Entry.lean", "module\n")
+    git("add", "proofs")
+    git("commit", "-qm", "copy fixtures")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    write(root / "proofs/Rind/Portable/Bignum.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
+    selected = set(affected("--changed"))
+    assert "Rind.Armv7.Nist.P384.Wide" not in selected
+    assert {"Rind.Armv7.Bignum", "Rind.Mcu.Bignum", "Rind.Armv7.Axioms", "Rind.Mcu.Axioms"} <= selected
+    write(root / "proofs/Rind/Armv7/Nist/Wide.lean", "module\n-- edit\n")
+    assert "Rind.Armv7.Nist.P384.Wide" in affected("--changed")
+    write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
+    selected = set(affected("--changed"))
+    assert "Rind.Armv7.MlKem.TypesExternal" in selected
+    assert "Rind.X86_64.MlKem.TypesExternal" not in selected
     write(root / "rind-low/src/low/portable/aes.rs", "")
     assert "Rind.Armv7.Aes.Funs" in affected("--changed")
     write(root / "rind-low/build.rs", "")

@@ -125,11 +125,11 @@ def vbinRead (op : VBinOp) (l : VLen) (d r : Xmm) : Mem → Instr
 separate first source, which may alias the destination. -/
 inductive PackedRead (m : Mem) (a : AddrExpr) : Instr → _root_.Instr → Prop
   | add (d : Xmm) : PackedRead m a (.xload .paddd d m)
-      (.avx .W64 .W128 (.paddd (.avx (x d)) (.mem a)))
+      (.avx .W64 .W128 (.padd .W32 (.avx (x d)) (.mem a)))
   | shuffle (d : Xmm) : PackedRead m a (.xload .pshufb d m)
       (.avx .W64 .W128 (.pshufb (.avx (x d)) (.mem a)))
   | vadd (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpaddd l d r m)
-      (.avx .W64 (wide l) (.vpaddd (.avx (v l d)) (.avx (v l r)) (.mem a)))
+      (.avx .W64 (wide l) (.vpadd .W32 (.avx (v l d)) (.avx (v l r)) (.mem a)))
   | vshuffle (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpshufb l d r m)
       (.avx .W64 (wide l) (.vpshufb (.avx (v l d)) (.avx (v l r)) (.mem a)))
 
@@ -138,7 +138,7 @@ theorem PackedRead.addrs {m a i j} (f : PackedRead m a i j) (s : State) :
   cases f <;> cases m <;> rfl
 
 private theorem addMemory (a b : BitVec 256) :
-    BitVec.packedBinOp (simdW := .W256) .W32 (· + ·) a b =
+      BitVec.packedBinOp (simdW := .W256) .W32 (· + ·) a b =
       join .l256 (VG.X86_64.XBinOp.paddd.eval (a.extractLsb' 0 128) (b.extractLsb' 0 128))
         (VG.X86_64.XBinOp.paddd.eval (a.extractLsb' 128 128) (b.extractLsb' 128 128)) := by
   have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=

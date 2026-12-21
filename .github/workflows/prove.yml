@@ -58,6 +58,7 @@ on:
       - proofs/**
       - admin/ledger
       - admin/lean-modules
+      - admin/lean-copies
       - admin/kernel-replay.lean
       - admin/kernel-replay-cache.py
       - admin/kernel-replay-cache-test

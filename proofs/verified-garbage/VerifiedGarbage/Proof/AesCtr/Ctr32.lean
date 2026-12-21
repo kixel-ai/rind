@@ -4,8 +4,8 @@ import VerifiedGarbage.Proof.AesCtr.Spec
 public import VerifiedGarbage.Proof.AesCtr.Inc
 public import VerifiedGarbage.Spec.Cbc.Contract
 public import VerifiedGarbage.Spec.Gcm
-import VerifiedGarbage.Proof.AesSiv.Ctr32
-import VerifiedGarbage.Proof.AesSiv.Words
+import VgOwned.Proof.Aes.Counter
+import VerifiedGarbage.Proof.Gcm.Ctr
 import VerifiedGarbage.Proof.Cmac.Dbl32
 import VerifiedGarbage.Proof.Cmac.Frame
 import VerifiedGarbage.Proof.Cmac.Spec
@@ -40,15 +40,15 @@ open VG.Spec.Aes (bytesAt)
 def lo32 (t : List Byte) : Nat := toNat t % 2 ^ 32
 
 theorem toNat_lt {t : List Byte} (ht : t.length = 16) : toNat t < 2 ^ 128 := by
-  have := Proof.AesCcm.beVal_lt t
+  have := Proof.Aes.Counter.beVal_lt t
   rw [ht] at this
-  show Proof.AesCcm.beVal t < 2 ^ 128
+  show Proof.Aes.Counter.beVal t < 2 ^ 128
   simpa using this
 
 theorem ofNat_toNat {t : List Byte} (ht : t.length = 16) : ofNat (toNat t) 16 = t := by
-  have h := Proof.AesSiv.toBytes_be128 (Spec.Siv.beNat t)
-  show Spec.Siv.be128 (Spec.Siv.beNat t) = t
-  rw [← h, ← Proof.AesSiv.beNat_eq]
+  have h := Proof.Aes.Counter.toBytes_be128 (Proof.Aes.Counter.beVal t)
+  show Proof.Aes.Counter.be128 (Proof.Aes.Counter.beVal t) = t
+  rw [← h, ← Proof.Aes.Counter.beNat_eq]
   exact Proof.Cmac.toBytes_ofBytes ht
 
 /-- The counter block after `k` increments: `t + k`, modulo `2¹²⁸`. -/
@@ -80,7 +80,7 @@ around. -/
 theorem counters_eq {t : List Byte} (ht : t.length = 16) {k : Nat} (hk : lo32 t + k ≤ 2 ^ 32) {i : Nat}
     (hi : i < k) :
     Spec.Gcm.toBytes (Nat.repeat Spec.Gcm.inc32 i (Spec.Gcm.ofBytes t)) = next t i := by
-  rw [Proof.AesSiv.repeat_inc32 ht hk i hi, Proof.Cmac.toBytes_ofBytes (Proof.AesSiv.length_be128 _),
+  rw [Proof.Aes.Counter.repeat_inc32 ht hk i hi, Proof.Cmac.toBytes_ofBytes (Proof.Aes.Counter.length_be128 _),
     next_eq ht]
   rfl
 
@@ -126,17 +126,17 @@ theorem ctr32_wrap {m m' : Mem} {C : Addr} {k : Nat} (hk : lo32 (bytesAt m C 16)
   have ht := Proof.Cmac.bytesAt_length m C 16
   have hb := toNat_lt ht
   obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by unfold lo32 at hk; omega_arith⟩
-  have hj := Proof.AesSiv.repeat_inc32 ht (k := j + 1)
+  have hj := Proof.Aes.Counter.repeat_inc32 ht (k := j + 1)
     (by change toNat (bytesAt m C 16) % 2 ^ 32 + (j + 1) ≤ 2 ^ 32; unfold lo32 at hk; omega_arith) j (by omega_arith)
   rw [Proof.Cmac.bytesAt_blockAt, hc, Nat.repeat, show Spec.Gcm.blockAt m C = Spec.Gcm.ofBytes (bytesAt m C 16)
-    from rfl, hj, Proof.AesSiv.ofBytes_be128]
+    from rfl, hj, Proof.Aes.Counter.ofBytes_be128]
   have hl : (toNat (bytesAt m C 16) + j) % 2 ^ 32 + 1 = 2 ^ 32 := by unfold lo32 at hk; omega_arith
-  show _ = Spec.Siv.be128 _
-  rw [← Proof.AesSiv.toBytes_be128]
+  show _ = Proof.Aes.Counter.be128 _
+  rw [← Proof.Aes.Counter.toBytes_be128]
   refine congrArg _ (BitVec.eq_of_toNat_eq ?_)
-  rw [Proof.AesCcm.toNat_inc32, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  rw [Proof.Aes.Counter.toNat_inc32, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
   show _ = (toNat (bytesAt m C 16) + (j + 1) - 2 ^ 32) % 2 ^ 128
-  have e : Spec.Siv.beNat (bytesAt m C 16) = toNat (bytesAt m C 16) := rfl
+  have e : Proof.Aes.Counter.beVal (bytesAt m C 16) = toNat (bytesAt m C 16) := rfl
   rw [e, Nat.mod_eq_of_lt (a := toNat (bytesAt m C 16) + j) (by unfold lo32 at hk; omega_arith), hl, Nat.mod_self]
   omega_arith
 
@@ -246,9 +246,9 @@ theorem lo32_of_leak {t t' : List Byte} (ht : t.length = 16) (ht' : t'.length = 
     (h : (t.drop 12).map (·.toNat) = (t'.drop 12).map (·.toNat)) : lo32 t = lo32 t' := by
   have split : ∀ u : List Byte, u.length = 16 → lo32 u = toNat (u.drop 12) := fun u hu => by
     have hb : toNat (u.drop 12) < 2 ^ 32 := by
-      have := Proof.AesCcm.beVal_lt (u.drop 12)
+      have := Proof.Aes.Counter.beVal_lt (u.drop 12)
       rw [List.length_drop, hu] at this
-      show Proof.AesCcm.beVal (u.drop 12) < 2 ^ 32
+      show Proof.Aes.Counter.beVal (u.drop 12) < 2 ^ 32
       simpa using this
     rw [lo32]
     conv => lhs; rw [← List.take_append_drop 12 u]

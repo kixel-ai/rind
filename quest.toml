@@ -249,6 +249,7 @@ inputs = [
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
+  "admin/lean-copies",
   "admin/lean-modules-test",
   "admin/lean-translations",
   "admin/lean-translations-test",
