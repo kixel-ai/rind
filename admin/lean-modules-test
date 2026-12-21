@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
+BASH = shutil.which("bash")
 
 
 def write(path, source):
@@ -20,8 +21,9 @@ scratch.mkdir(exist_ok=True)
 with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
-    for script in ("prove", "lean-modules", "lean_source.py", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean-copies", "lean_source.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
+    (root / "admin/lean-copies").chmod(0o755)
 
     # This fixture stops before translation and has no theorem inventory.
     write(root / "admin/lean_dependencies.py", "import sys\nassert sys.argv[1:] == ['--inputs']\nprint('fixture')\n")
@@ -47,6 +49,119 @@ with TemporaryDirectory(dir=scratch) as directory:
     valid = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert valid.returncode == 42 and "reached rustc" in valid.stderr, valid
 
+    # Exercise the CLI through its first toolchain check. Empty diffs must
+    # stop even earlier, since an empty module array means a full build.
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@example.com",
+                        "-c", "commit.gpgSign=false", *args], cwd=root, check=True)
+
+    def affected(*args):
+        result = subprocess.run([*command, *args], cwd=root, env=env, capture_output=True, text=True)
+        if result.returncode == 0:
+            assert "no Lean modules affected" in result.stderr, result
+            return []
+        assert result.returncode == 42, result
+        return result.stderr.splitlines()[0].split(": ")[-1].split()
+
+    git("init", "-q")
+    write(root / "proofs/Rind/Leaf.lean", "module\n")
+    write(root / "proofs/Rind/Mid.lean", "module\npublic meta import all Rind.Leaf\n")
+    write(root / "proofs/Rind/Unrelated.lean", "module\n/- /- nested -/\nimport Rind.Leaf\n-/\n")
+    write(root / "proofs/Rind/Old.lean", "module\n")
+    write(root / "proofs/Rind/User.lean", "module\nimport Rind.Old\n")
+    write(root / "proofs/ExternalKernelFixture.lean", "import Rind.Leaf\n")
+    write(root / "proofs/Rind/Aarch64/Axioms.lean", "module\npublic import Rind.Aarch64.X25519Agreement\n")
+    write(root / "proofs/Rind/X86_64/X25519Agreement.lean", "module\npublic import Rind.X86_64.X25519\n")
+    write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", "module\nnamespace rind.x86_64.poly_simd\nopen low.generic.poly1305_simd\n")
+    shutil.copy2(ROOT / ".gitignore", root)
+    git("add", "proofs", "admin/prove", "admin/lean-copies")
+    git("commit", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", "module\nnamespace rind.aarch64.poly_simd\nopen low.generic.poly1305_simd\n")
+    assert not affected("--changed")
+    assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
+    write(root / "proofs/Rind/Leaf.lean", "module\n-- edit\n")
+    git("commit", "-qam", "edit")
+    write(root / "proofs/Rind/New.lean", "module\nimport Rind.Mid\n")
+    write(root / "proofs/Rind/Valid.lean", "module\nimport Rind.New\n")
+    git("add", "proofs/Rind/Valid.lean")
+    (root / "proofs/Rind/Old.lean").unlink()
+    assert affected("--changed") == ["Rind.Leaf", "Rind.Mid", "Rind.New", "Rind.User", "Rind.Valid"]
+    assert affected("--changed=HEAD") == affected("--changed", "HEAD") == ["Rind.New", "Rind.User", "Rind.Valid"]
+
+    write(root / "rind/src/low/aarch64/mlkem.rs", "")
+    selected = affected("--changed")
+    assert "Rind.Aarch64.MlKem.Funs" in selected
+    assert "Rind.Aarch64.MlDsa.Funs" not in selected and "Rind.X86_64.MlKem.Funs" not in selected
+
+    # A populated worktree from before the scalar Poly1305 migration can have
+    # untracked aarch64 copies that Lake still discovers. Cleanup removes only
+    # retired generator outputs and preserves another untracked file.
+    signature = "module\nnamespace rind.x86_64.poly_simd\nopen low.generic.poly1305_simd\n"
+    write(root / "proofs/Rind/X86_64/Poly1305Fold.lean", signature)
+    write(root / "proofs/Rind/Aarch64/Poly1305Fold.lean", signature.replace("x86_64", "aarch64"))
+    write(root / "proofs/Rind/X86_64/Poly1305Init.lean", signature)
+    write(root / "proofs/Rind/Aarch64/Poly1305Init.lean", "module\n-- edited\n")
+    write(root / "proofs/Rind/Aarch64/User.lean", "module\n-- keep me\n")
+    subprocess.run([BASH, "admin/lean-copies", "--clean"], cwd=root, check=True)
+    assert not (root / "proofs/Rind/Aarch64/Poly1305Fold.lean").exists()
+    assert (root / "proofs/Rind/Aarch64/Poly1305Init.lean").exists()
+    assert (root / "proofs/Rind/Aarch64/User.lean").exists()
+
+    write(root / "proofs/Rind/X86_64/X25519.lean", "module\n")
+    assert {"Rind.Aarch64.X25519", "Rind.Aarch64.X25519Agreement", "Rind.Aarch64.Axioms"} <= set(affected("--changed"))
+    # Non-x86 template copies come from the shared map, even when their
+    # generated files are absent from a cold checkout.
+    write(root / "proofs/Rind/Portable/Bignum.lean", "module\nimport Rind.Portable.Entry\n")
+    write(root / "proofs/Rind/Portable/Entry.lean", "module\n")
+    write(root / "proofs/Rind/Armv7/Axioms.lean", "module\nimport Rind.Armv7.Bignum\n")
+    write(root / "proofs/Rind/Mcu/Axioms.lean", "module\nimport Rind.Mcu.Bignum\n")
+    write(root / "proofs/Rind/Armv7/Nist/Wide.lean", "module\n")
+    write(root / "proofs/Rind/Armv7/Nist/P384/Axioms.lean", "module\nimport Rind.Armv7.Nist.P384.Wide\n")
+    for path in ("proofs/Rind/Portable/MlKem/TypesExternal.lean",
+                 "proofs/Rind/Portable/MlKem/FunsExternal.lean",
+                 "proofs/Rind/Portable/MlKemRoutines.lean",
+                 "proofs/Rind/Portable/MlKemLayout.lean",
+                 "proofs/Rind/Portable/MlKem.lean"):
+        write(root / path, "module\nimport Rind.Portable.Entry\n")
+    write(root / "proofs/Rind/Armv7/MlKem/Axioms.lean", "module\nimport Rind.Armv7.MlKem\n")
+    write(root / "proofs/Rind/X86_64/MlKem/TypesExternal.lean", "module\nimport Rind.X86_64.Entry\n")
+    write(root / "proofs/Rind/X86_64/Entry.lean", "module\n")
+    git("add", "proofs")
+    git("commit", "-qm", "copy fixtures")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    write(root / "proofs/Rind/Portable/Bignum.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
+    selected = set(affected("--changed"))
+    assert "Rind.Armv7.Nist.P384.Wide" not in selected
+    assert {"Rind.Armv7.Bignum", "Rind.Mcu.Bignum", "Rind.Armv7.Axioms", "Rind.Mcu.Axioms"} <= selected
+    write(root / "proofs/Rind/Armv7/Nist/Wide.lean", "module\n-- edit\n")
+    assert "Rind.Armv7.Nist.P384.Wide" in affected("--changed")
+    write(root / "proofs/Rind/Portable/MlKem/TypesExternal.lean", "module\n-- edit\nimport Rind.Portable.Entry\n")
+    selected = set(affected("--changed"))
+    assert "Rind.Armv7.MlKem.TypesExternal" in selected
+    assert "Rind.X86_64.MlKem.TypesExternal" not in selected
+    write(root / "rind/src/low/portable/aes.rs", "")
+    assert "Rind.Armv7.Aes.Funs" in affected("--changed")
+    write(root / "proofs/allowed-axioms.jsonl", "")
+    policy = subprocess.run([*command, "--changed"], cwd=root, env=env, capture_output=True, text=True)
+    assert policy.returncode == 2 and "requires a full" in policy.stderr, policy
+    (root / "proofs/allowed-axioms.jsonl").unlink()
+    write(root / "proofs/lakefile.toml", 'name = "trial"\n')
+    assert "Rind.X86_64.MlKem.Funs" in affected("--changed")
+
+    # Run the real parser with the toolchain-independent part of the driver.
+    for ci, options, want in [
+        ("false", [], root / "cache/rind/verdicts"),
+        ("false", ["--no-verdict-cache"], ""),
+        ("false", ["--verdict-dir", "local"], "local"),
+        ("true", [], ""),
+        ("true", ["--verdict-dir=main"], "main"),
+    ]:
+        parse = r"""source <(sed '/^cd /,$d' admin/prove); printf %s "$verdict_dir" """
+        actual = subprocess.check_output([command[0], "-c", parse, "prove", *options, "lean"], cwd=root,
+                                         env={**env, "XDG_CACHE_HOME": str(root / "cache"), "GITHUB_ACTIONS": ci}, text=True)
+        assert actual == str(want), (ci, options, actual)
+
     # A full run still needs its ELF listings while computing the Lean key.
     # Make lock contention observable without waiting or running a build.
     write(root / "rustc", "#!/bin/sh\necho /\n")
@@ -69,6 +184,8 @@ with TemporaryDirectory(dir=scratch) as directory:
         "proofs/Rind/Qualified.lean": "module.foo\n",
         "proofs/verified-garbage/ArmPilot/Missing.lean": "import Lean\n",
         "proofs/verified-garbage/RindIsa/Prefix.lean": "module₁\n",
+        "proofs/verified-garbage/VerifiedGarbage/Artifacts/Rsa/Missing.lean": "import Lean\n",
+        "proofs/verified-garbage/VgOwned/Rsa/Missing.lean": "import Lean\n",
     }
     for path, source in bad_files.items():
         write(root / path, source)

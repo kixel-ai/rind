@@ -1,6 +1,5 @@
 module
 public import Aeneas
-public import Curve25519Dalek.Funs
 public import Rind.Hide
 public import Rind.Armv7.DerLink
 @[expose] public section
@@ -31,6 +30,7 @@ given on the `i`th draw of one key generation, and whether it failed. Opaque:
 the functional spec leaves the draws out. -/
 opaque mid.p256.PrivateKey.draw :
     Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block, or `core::hint::black_box` where rind has none, that
 hides its operand from the compiler and returns it unchanged, so the identity
@@ -38,22 +38,14 @@ here. -/
 def low.ct.opaque_u64 (x : Std.U64) : Result Std.U64 :=
   ok x
 
+/-- `low::ct::opaque_u32`, `opaque_u64`'s barrier on a 32-bit word, which the
+ML-KEM reduction's sign mask runs: the identity. -/
+def low.ct.opaque_u32 (x : Std.U32) : Result Std.U32 :=
+  ok x
+
 /-- `low::generic::hide::hide`, the barrier MD5's steps run, which
 `Rind.Hide` models. -/
 abbrev low.generic.hide.hide := rind.hide
-
-/-- Two equal input pointers multiply a lane by itself into a separate output. -/
-opaque low.arm.poly1305_arm.square (out x : low.arm.poly1305_arm.Fe1305x2) :
-  Result low.arm.poly1305_arm.Fe1305x2
-
-/-- The in-place call aliases the accumulator with the first input. -/
-opaque low.arm.poly1305_arm.addmulmod (h y c : low.arm.poly1305_arm.Fe1305x2) :
-  Result low.arm.poly1305_arm.Fe1305x2
-
-/-- The assembly call returns the bytes it left and the updated accumulator. -/
-opaque low.arm.poly1305_arm.neon2_blocks (h : low.arm.poly1305_arm.Fe1305x2)
-    (precomp : Array low.arm.poly1305_arm.Fe1305x2 2#usize) (input : Slice U8) (len : Usize) :
-  Result (Usize × low.arm.poly1305_arm.Fe1305x2)
 
 /-! The entry guards, which read no input. -/
 
@@ -110,13 +102,13 @@ opaque low.arm.sha_armv4.compress_neon
 opaque low.arm.sha_armv4.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
-/-! The in-place integer and NEON assembly calls in `chacha-armv4`. -/
+/-! Keccak-f on interleaved words or native lanes. -/
 
-opaque low.arm.chacha_armv4.cipher_nohw
-  : Array U32 16#usize → Slice U8 → Result (Slice U8)
+opaque low.arm.keccak1600_armv4.permute_interleaved :
+  Array (Array U32 2#usize) 25#usize → Result (Array (Array U32 2#usize) 25#usize)
 
-opaque low.arm.chacha_armv4.cipher_neon
-  : low.arm.cpu.HaveNeon → Array U32 16#usize → Slice U8 → Result (Slice U8)
+opaque low.arm.keccak1600_armv4.permute_neon :
+  low.arm.cpu.HaveNeon → Array U64 25#usize → Result (Array U64 25#usize)
 
 /-- `ZeroableRef::new`, as `Rind.Armv7.Dispatch` models a `ZeroableRef`: its
 value. -/
@@ -124,139 +116,9 @@ def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :
     Result (low.generic.zeroise.ZeroableRef T) :=
   ok value
 
-/-! BAIF and rind translate `Scalar` and `CtOption` separately. Copy their
-fields across that boundary, preserving failure and divergence. The byte
-arrays and Edwards points already have the same type. -/
-
-namespace curve25519_dalek
-noncomputable section
-
-def montgomery.MontgomeryPoint.mul_clamped :=
-  Curve25519Dalek.montgomery.MontgomeryPoint.mul_clamped
-
-def montgomery.MontgomeryPoint.mul_base_clamped :=
-  Curve25519Dalek.montgomery.MontgomeryPoint.mul_base_clamped
-
-def edwards.CompressedEdwardsY.decompress :=
-  Curve25519Dalek.edwards.CompressedEdwardsY.decompress.«32bit-tables»
-
-def edwards.EdwardsPoint.compress :=
-  Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».compress
-
-def edwards.EdwardsPoint.Insts.CoreOpsArithNegEdwardsPoint.neg :=
-  Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables».Insts.«CoreOpsArithNegEdwardsPoint32bit-tables».neg
-
-def edwards.EdwardsPoint.mul_base (s : scalar.Scalar) :=
-  Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».mul_base ⟨s.bytes⟩
-
-def edwards.EdwardsPoint.vartime_double_scalar_mul_basepoint
-    (a : scalar.Scalar) (A : edwards.EdwardsPoint) (b : scalar.Scalar) :=
-  Curve25519Dalek.edwards.«EdwardsPoint32bit-tables».vartime_double_scalar_mul_basepoint
-    ⟨a.bytes⟩ A ⟨b.bytes⟩
-
-namespace scalar.Scalar
-
-def from_bytes_mod_order (bytes : Array Std.U8 32#usize) : Result Scalar := do
-  let s ← Curve25519Dalek.scalar.Scalar.from_bytes_mod_order bytes
-  ok ⟨s.bytes⟩
-
-def from_bytes_mod_order_wide (bytes : Array Std.U8 64#usize) : Result Scalar := do
-  let s ← Curve25519Dalek.scalar.Scalar.from_bytes_mod_order_wide bytes
-  ok ⟨s.bytes⟩
-
-def from_canonical_bytes (bytes : Array Std.U8 32#usize) : Result (subtle.CtOption Scalar) := do
-  let r ← Curve25519Dalek.scalar.Scalar.from_canonical_bytes bytes
-  ok ⟨⟨r.value.bytes⟩, r.is_some⟩
-
-def Insts.CoreOpsArithMulScalarScalar.mul (a b : Scalar) : Result Scalar := do
-  let s ← Curve25519Dalek.scalar.Scalar.Insts.CoreOpsArithMulScalarScalar.mul ⟨a.bytes⟩ ⟨b.bytes⟩
-  ok ⟨s.bytes⟩
-
-def Insts.CoreOpsArithAddScalarScalar.add (a b : Scalar) : Result Scalar := do
-  let s ← Curve25519Dalek.scalar.Scalar.Insts.CoreOpsArithAddScalarScalar.add ⟨a.bytes⟩ ⟨b.bytes⟩
-  ok ⟨s.bytes⟩
-
-end scalar.Scalar
-end
-end curve25519_dalek
-
-/-! Three getters whose bodies the translation does not reach: subtle's two
-that its `From<CtOption<T>> for Option<T>`, which the translation reads from
-subtle's source, calls, and dalek's `Scalar::as_bytes`. `admin/prove` fails
-unless these quotes are still the source Cargo.lock pins:
-
-```rust
-    pub fn unwrap_u8(&self) -> u8 {
-        self.0
-    }
-
-    pub fn is_some(&self) -> Choice {
-        self.is_some
-    }
-
-    pub const fn as_bytes(&self) -> &[u8; 32] {
-        &self.bytes
-    }
-
-```
--/
-
-/-- `Choice::unwrap_u8`: its byte. -/
-def subtle.Choice.unwrap_u8 (c : subtle.Choice) : Result Std.U8 := ok c
-
-/-- `CtOption::is_some`: its `is_some` field. -/
-def subtle.CtOption.impl.is_some {T : Type _} (o : subtle.CtOption T) : Result subtle.Choice :=
-  ok o.is_some
-
-/-- `Scalar::as_bytes`: its bytes. -/
-def curve25519_dalek.scalar.Scalar.as_bytes (s : curve25519_dalek.scalar.Scalar) :
-    Result (Array Std.U8 32#usize) :=
-  ok s.bytes
-
 opaque low.arm.curve25519.ladder_neon
   : low.arm.cpu.HaveNeon → Array Std.U8 32#usize → Array Std.U8 32#usize →
     Result (Array Std.U8 32#usize)
-
-/-! Agreement key encodings and operations outside the NIST translation.
-All three NIST dispatches model key generation above the translated scalar decoder. -/
-
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.x25519.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p256.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p384.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
-  : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p521.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque mid.p256.PrivateKey.new_random : Result (core.result.Result mid.p256.PrivateKey error.Error)
-
-opaque mid.p384.PrivateKey.new_random : Result (core.result.Result mid.p384.PrivateKey error.Error)
-
-opaque mid.p521.PrivateKey.new_random : Result (core.result.Result mid.p521.PrivateKey error.Error)
 
 /-- `TryFromIntError`'s `Debug`, which only the message of a panic
 `Hacl::add_bytes` never takes reads. -/
@@ -278,112 +140,5 @@ opaque low.arm.cpu.ct_compare_16
   : Array Std.U8 16#usize → Array Std.U8 16#usize → Result Std.Usize
 
 opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result Std.U8
-
-/-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
-proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
-NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::new`
-and `NeonDecKey::new`, which each run a vpaes key setup and its conversion
-for bsaes, are translated. So are `NeonKey::ctr32` and `NeonDecKey::cbc_decrypt`,
-which split the blocks between bsaes and vpaes, and `NeonKey::cbc_encrypt`,
-which chains `encrypt_block`. -/
-
-opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
-  : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
-
-opaque low.arm.aesv8_armx.AesHwKey.new
-  : Slice Std.U8 → low.arm.cpu.HaveCryptoExt → Result low.arm.aesv8_armx.AesHwKey
-
-opaque low.arm.aesv8_armx.AesHwKey.encrypt_block
-  : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.arm.aesv8_armx.AesHwKey.ctr32
-  : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.arm.aesv8_armx.AesHwKey.cbc_encrypt
-  : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.arm.aesv8_armx.AesHwDecKey.new
-  : Slice Std.U8 → low.arm.cpu.HaveCryptoExt → Result low.arm.aesv8_armx.AesHwDecKey
-
-opaque low.arm.aesv8_armx.AesHwDecKey.decrypt_block
-  : low.arm.aesv8_armx.AesHwDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.arm.aesv8_armx.AesHwDecKey.cbc_decrypt
-  : low.arm.aesv8_armx.AesHwDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.arm.ghashv8_armx.GhashTable.Insts.CoreCloneClone.clone
-  : low.arm.ghashv8_armx.GhashTable → Result low.arm.ghashv8_armx.GhashTable
-
-opaque low.arm.ghashv8_armx.GhashTable.new
-  : Array Std.U8 16#usize → low.arm.cpu.HaveCryptoExt → Result low.arm.ghashv8_armx.GhashTable
-
-opaque low.arm.ghashv8_armx.GhashTable.ghash
-  : low.arm.ghashv8_armx.GhashTable → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Array Std.U8 16#usize)
-
-opaque low.arm.vpaes_armv7.NeonKey.Insts.CoreCloneClone.clone
-  : low.arm.vpaes_armv7.NeonKey → Result low.arm.vpaes_armv7.NeonKey
-
-opaque low.arm.vpaes_armv7.Schedule.vpaes
-  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
-
-opaque low.arm.vpaes_armv7.Schedule.to_bsaes
-  : low.arm.vpaes_armv7.Schedule → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
-
-opaque low.arm.vpaes_armv7.NeonKey.encrypt_block
-  : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.arm.vpaes_armv7.NeonKey.ctr32_bsaes
-  : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.arm.vpaes_armv7.NeonKey.ctr32_vpaes
-  : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.arm.vpaes_armv7.Schedule.vpaes_dec
-  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
-
-opaque low.arm.vpaes_armv7.Schedule.to_bsaes_dec
-  : low.arm.vpaes_armv7.Schedule → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
-
-opaque low.arm.vpaes_armv7.NeonDecKey.decrypt_block
-  : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.arm.vpaes_armv7.NeonDecKey.cbc_decrypt_bsaes
-  : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Array Std.U8 16#usize × Slice (Array Std.U8 16#usize))
-
-/-! The modes of the portable tier reached by the backend dispatch. -/
-
-opaque low.portable.aes.AesDecKey.decrypt_block
-  : low.portable.aes.AesDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
-
-opaque low.portable.aes_ctr.apply
-  : low.portable.aes.AesKey → Array Std.U8 12#usize → U32 → Slice U8 → Result (Slice U8)
-
-opaque low.portable.aes_cbc.encrypt
-  : low.portable.aes.AesKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-opaque low.portable.aes_cbc.decrypt
-  : low.portable.aes.AesDecKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Slice (Array Std.U8 16#usize))
-
-/-! aws-lc's GHASH for NEON, whose HOL Light proofs `Rind.Armv7.GhashNeon`
-restates. -/
-
-opaque low.arm.ghash_armv4.NeonTable.Insts.CoreCloneClone.clone
-  : low.arm.ghash_armv4.NeonTable → Result low.arm.ghash_armv4.NeonTable
-
-opaque low.arm.ghash_armv4.NeonTable.new
-  : Array Std.U8 16#usize → low.arm.cpu.HaveNeon → Result low.arm.ghash_armv4.NeonTable
-
-opaque low.arm.ghash_armv4.NeonTable.ghash
-  : low.arm.ghash_armv4.NeonTable → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
-    Result (Array Std.U8 16#usize)
 
 end rind.armv7

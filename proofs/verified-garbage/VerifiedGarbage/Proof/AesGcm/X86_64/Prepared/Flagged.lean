@@ -25,7 +25,7 @@ public import VerifiedGarbage.Proof.AesGcm.X86_64.Gather.Verified
 public import VerifiedGarbage.Impl.AesGcm.X86_64.StreamTo
 public import VerifiedGarbage.Impl.StackScratch.X86_64
 import VerifiedGarbage.Proof.AesGcm.X86_64.StreamTo.CT
-import VerifiedGarbage.Proof.AesSiv.X86_64.Verified
+import VgOwned.Proof.Framework.RegionList
 import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
 
 /-!
@@ -627,7 +627,7 @@ end VG.Proof.AesGcm.X86_64.StreamTo
 /-! ## `vg_aes_gcm_seal_gather_prepared` on a context whose powers are present -/
 
 namespace VG.Proof.AesGcm.X86_64.Gather
-open VG.Proof.AesSiv.X86_64 (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
+open VG.Proof.Framework.RegionList (filter_true' filter_false' filterMap_some' filterMap_none' pairFacts_ro)
 open VG VG.X86_64 VG.Impl.AesGcm.X86_64
 open Gcm.X86_64.Stitch (CtxMode)
 open VG.Proof.AesGcm (arg args rounds)

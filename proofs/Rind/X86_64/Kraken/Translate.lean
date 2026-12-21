@@ -42,6 +42,9 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
     | some j => some ⟨_, cmov c j h d r⟩
     | none => none
   | .notReg d => some ⟨_, notReg d⟩
+  | .neg d => some ⟨_, neg d⟩
+  | .shrd d r n =>
+    if h : 1 ≤ n ∧ n ≤ 63 then some ⟨_, shrd d r n h⟩ else none
   | .xchg a b => some ⟨_, xchg a b⟩
   | .vg (.bswap d) => some ⟨_, (bswap d).lift⟩
   | .vg (.bswap32 d) => some ⟨_, (bswap32 d).lift⟩
@@ -51,6 +54,18 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
   | .vg (.shift op d n) => some ⟨_, (shiftImm true op d n).lift⟩
   | .vg (.shift32 op d n) => some ⟨_, (shiftImm false op d n).lift⟩
   | .vg (.xop (.bin .paddd d r)) => some ⟨_, (@Packed.add d r).refines.lift⟩
+  | .vg (.xop (.bin .paddw d r)) => some ⟨_, (paddw d r).lift⟩
+  | .vg (.xop (.bin .paddq d r)) => some ⟨_, (paddq d r).lift⟩
+  | .vg (.xop (.bin .pxor d r)) => some ⟨_, (pxor d r).lift⟩
+  | .vg (.xop (.bin .pand d r)) => some ⟨_, (pand d r).lift⟩
+  | .vg (.xop (.bin .pandn d r)) => some ⟨_, (pandn d r).lift⟩
+  | .vg (.xop (.bin .por d r)) => some ⟨_, (por d r).lift⟩
+  | .vg (.xop (.bin .punpcklwd d r)) => some ⟨_, (punpcklwd d r).lift⟩
+  | .vg (.xop (.bin .punpckhwd d r)) => some ⟨_, (punpckhwd d r).lift⟩
+  | .vg (.xop (.bin .punpckldq d r)) => some ⟨_, (punpckldq d r).lift⟩
+  | .vg (.xop (.bin .punpckhdq d r)) => some ⟨_, (punpckhdq d r).lift⟩
+  | .vg (.xop (.bin .punpcklqdq d r)) => some ⟨_, (punpcklqdq d r).lift⟩
+  | .vg (.xop (.bin .punpckhqdq d r)) => some ⟨_, (punpckhqdq d r).lift⟩
   | .vg (.xop (.pshufd d r v)) => some ⟨_, (@Packed.shuffle d r v).refines.lift⟩
   | .vg (.xop (.bin .pshufb d r)) => some ⟨_, (@Packed.bytes d r).refines.lift⟩
   | .vg (.xop (.palignr d r v)) => some ⟨_, (@Packed.align d r v).refines.lift⟩
@@ -69,9 +84,15 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
   | .vg (.vop .vzeroupper) => some ⟨_, vzeroupper.lift⟩
   | .vg (.vop (.vbin .vpaddd l d a b)) => some ⟨_, (vpaddd l d a b).lift⟩
   | .vg (.vop (.vbin .vpshufb l d a b)) => some ⟨_, (vpshufb l d a b).lift⟩
+  | .vg (.vop (.vshift .psrld l d r n)) => some ⟨_, (vpsrld l d r n).lift⟩
   | .vg (.vop (.vpternlogd l d a b n)) => some ⟨_, (vpternlogd l d a b n).lift⟩
   | .vg (.vop (.vmovq d r)) => some ⟨_, (vmovq d r).lift⟩
+  | .vg (.eop (.vmovq d r)) => some ⟨_, (evmovq d r).lift⟩
+  | .vg (.eop (.vmovqx d r)) => some ⟨_, (vmovqx d r).lift⟩
   | .vg (.eop (.vmovdqa64 d r)) => some ⟨_, (vmovdqa64 d r).lift⟩
+  | .vg (.e5op (.vmovdqa64 d r)) => some ⟨_, (vmovdqa64Z d r).lift⟩
+  | .vg (.zop (.vmovdqa64 d r)) => some ⟨_, (zmovdqa64 d r).lift⟩
+  | .vg (.e5op (.vinserti64x4 d a b n)) => some ⟨_, (vinserti64x4 d a b n).lift⟩
   | .vg (.zop (.zbin .vpaddd d a b)) => some ⟨_, (zpaddd d a b).lift⟩
   | .vg (.zop (.zbin .vpshufb d a b)) => some ⟨_, (zpshufb d a b).lift⟩
   | .vg (.zop (.vpternlogd d a b n)) => some ⟨_, (zpternlogd d a b n).lift⟩
@@ -85,6 +106,11 @@ inductive MemoryForm (m : MemOp) (a : AddrExpr) (i : VG.X86_64.Instr) (j : _root
   | evMove (form : EvMove m a i j)
   | read (form : Read m a i j)
 
+inductive IsaMemoryForm (m : MemOp) (a : AddrExpr) (i : Instr) (j : _root_.Instr) : Prop
+  | move (form : IsaMove m a i j)
+  | packed (form : PackedRead (.op m) a i j)
+  | vload (form : IsaRead m a i j)
+
 theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
     (form : MemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
   cases form with
@@ -92,15 +118,38 @@ theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
   | evMove f => exact f.access hw
   | read f => exact f.access hw
 
+theorem IsaMemoryForm.access {m : MemOp} {w : Width} {i j}
+    (form : IsaMemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : ExtensionAccess i j := by
+  cases form with
+  | move f => exact f.access hw
+  | packed f =>
+    intro s t k h e _ p
+    exact ⟨_, f.addrs s, f.transfer h e (h.ea m w hw p)⟩
+  | vload f => exact f.access hw
+
 inductive Witness : Instr → _root_.Instr → Prop
   | register {i j} {proof : RindRefines i j} (eq : registers i = some ⟨j, proof⟩) : Witness i j
   | memory {i j m w} (form : MemoryForm m (address m w) i j) (hs : w.bytes = m.scale) : Witness (.vg i) j
+  | isaMemory {i j m w} (form : IsaMemoryForm m (address m w) i j) (hs : w.bytes = m.scale) : Witness i j
+  | extension {i j m w} (form : AlignedExtension m (address m w) i j) (hs : w.bytes = m.scale) : Witness i j
 
 def memory (m : MemOp) {i : VG.X86_64.Instr}
     (form : ∀ a, { j // MemoryForm m a i j }) : Option { j // Witness (.vg i) j } :=
   (scale m.scale).map fun w =>
     let j := form (address m w.val)
     ⟨j.val, .memory j.property w.property⟩
+
+def isaMemory (m : MemOp) {i : Instr}
+    (form : ∀ a, { j // IsaMemoryForm m a i j }) : Option { j // Witness i j } :=
+  (scale m.scale).map fun w =>
+    let j := form (address m w.val)
+    ⟨j.val, .isaMemory j.property w.property⟩
+
+def extension (m : MemOp) {i : Instr}
+    (form : ∀ a, { j // AlignedExtension m a i j }) : Option { j // Witness i j } :=
+  (scale m.scale).map fun w =>
+    let j := form (address m w.val)
+    ⟨j.val, .extension j.property w.property⟩
 
 /-- One public translator supplies both functional and leakage proofs. -/
 def translate (i : Instr) : Option { j // Witness i j } :=
@@ -115,6 +164,7 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.mulx hi lo (.mem m)) => memory m fun _ => ⟨_, .read (.mulx hi lo)⟩
     | .vg (.cmov c d (.mem m)) => memory m fun _ => ⟨_, .read (.cmov c d)⟩
     | .vg (.vmovqLoad d m) => memory m fun _ => ⟨_, .read (.vmovq d)⟩
+    | .vload .vmovq d m => isaMemory m fun _ => ⟨_, .vload (.vmovq d)⟩
     | .vg (.mov d (.mem m)) => memory m fun _ => ⟨_, .move (.load d)⟩
     | .vg (.mov32 d (.mem m)) => memory m fun _ => ⟨_, .move (.load32 d)⟩
     | .vg (.movzx8 d m) => memory m fun _ => ⟨_, .move (.load8 d)⟩
@@ -133,6 +183,19 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.vmovdqu32Store m r) => memory m fun _ => ⟨_, .move (.storeZ r)⟩
     | .vg (.evLoad d m) => memory m fun _ => ⟨_, .evMove (.load d)⟩
     | .vg (.evStore m r) => memory m fun _ => ⟨_, .evMove (.store r)⟩
+    | .vg (.e5Load d m) => memory m fun _ => ⟨_, .evMove (.loadZ d)⟩
+    | .vg (.e5Store m r) => memory m fun _ => ⟨_, .evMove (.storeZ r)⟩
+    | .vg (.e5InsertLoad d r m n) => memory m fun _ => ⟨_, .evMove (.insert d r n)⟩
+    | .movdqaLoad d m => extension m fun _ => ⟨_, .load d⟩
+    | .xload .movdqa d (.op m) => extension m fun _ => ⟨_, .xload d⟩
+    | .xload .paddd d (.op m) => isaMemory m fun _ => ⟨_, .packed (.add d)⟩
+    | .xload .pshufb d (.op m) => isaMemory m fun _ => ⟨_, .packed (.shuffle d)⟩
+    | .vg (.vbinLoad .vpaddd l d r m) => isaMemory m fun _ => ⟨_, .packed (.vadd l d r)⟩
+    | .vg (.vbinLoad .vpshufb l d r m) => isaMemory m fun _ => ⟨_, .packed (.vshuffle l d r)⟩
+    | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
+    | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩
+    | .vmovdqaStore l m r => extension m fun _ => ⟨_, .storeV l r⟩
+    | .vmovdStore m r => isaMemory m fun _ => ⟨_, .move (.vmovdStore r)⟩
     | _ => none
 
 /-- info: 'Rind.X86_64.Ground.translate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -146,9 +209,6 @@ theorem weaken {e : Effects} {P Q : MachineState → Prop} (h : e.All P)
     | exact h
     | rename_i ih; exact fun v => ih v (h v)
     | rename_i ih; exact ih () h
-
-def Result (k : MachineData) (t : State) (pc : Int64) (out : MachineState) : Prop :=
-  out.pc = pc ∧ out.data.df = k.df ∧ Extends k.dmem out.data.dmem ∧ Matches t.vg out.data
 
 /-- Functional refinement has no dependency on the leakage policy. -/
 theorem Witness.step [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k}
@@ -169,6 +229,12 @@ theorem Witness.step [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k}
   | memory form hs =>
     simp only [exec, Option.map_eq_some_iff] at e
     obtain ⟨_, e, rfl⟩ := e
+    obtain ⟨_, _, transfer⟩ := form.access hs h e p
+    exact transfer.functional
+  | isaMemory form hs =>
+    obtain ⟨_, _, transfer⟩ := form.access hs h e p
+    exact transfer.functional
+  | extension form hs =>
     obtain ⟨_, _, transfer⟩ := form.access hs h e p
     exact transfer.functional
 

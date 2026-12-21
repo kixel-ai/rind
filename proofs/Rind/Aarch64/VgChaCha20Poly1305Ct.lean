@@ -4,7 +4,6 @@ public import Cosim.Progs
 public import Rind.VgLeakage
 public import VerifiedGarbage.TCB.AArch64.Target
 import all Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64
-import all VerifiedGarbage.Artifacts.ChaCha20Poly1305.AArch64
 public section
 
 /-!

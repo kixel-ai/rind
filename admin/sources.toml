@@ -11,10 +11,8 @@ ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 
 round constants follow its portable SHA-256
 '''
 verification = '''
-rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two- and six-block AVX2 kernels and aarch64's
-four-block NEON code, through Aeneas over rind's models of the intrinsics they call, which
-`admin/prove` tests against the CPU, and aarch64's one-block code in general-purpose registers,
-from cifra: each computes RFC 8439's keystream for its blocks and XORs it into the buffer. They
+rind's Lean proofs through Aeneas cover aarch64's scalar ChaCha20 from cifra, which computes
+RFC 8439's keystream one block at a time and XORs it into the buffer. They
 also cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines
 and SHA-3, for all three parameter sets on portable, aarch64 and x86_64, including
 ML-KEM-1024's AVX-512 eight-way matrix sampler and ML-KEM-768's verified-garbage routines where
@@ -60,11 +58,12 @@ The sealer also inherits ChaCha20’s unaudited verified-garbage assumptions.
 name = "[Argon2's reference]"
 license = "CC0-1.0 OR Apache-2.0, taken under CC0-1.0"
 use = '''
-ported: its AVX-512F, AVX2, and SSSE3 BlaMka rounds, `blamka-round-opt.h`, to Rust intrinsics,
-for Argon2id on x86_64 CPUs with each
+ported the BlaMka rounds in `blamka-round-opt.h` to SSSE3, AVX2 and AVX-512F assembly
+for Argon2id on x86_64
 '''
 verification = '''
-nothing
+rind proves SSSE3, AVX2 and AVX-512F compression and their constant-time traces in Lean
+over its unaudited x86_64 instruction model
 '''
 
 [[upstream]]
@@ -73,10 +72,11 @@ license_from = "rind/src/low/aarch64/argon2.rs"
 license_note = "; the fill's C CC0-1.0, as the reference's"
 use = '''
 ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of
-the reference's SSSE3 rounds, to Rust intrinsics, for Argon2id on aarch64
+the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
 '''
 verification = '''
-nothing
+rind proves NEON and SHA3 compression and their constant-time traces in Lean
+over its unaudited AArch64 instruction model
 '''
 
 [[upstream]]
@@ -182,10 +182,10 @@ verification = '''
 proofs](https://github.com/pq-code-package/mldsa-native/tree/834a90d5e846ffa1e1611bd24e160bb2e9b86d35/proofs/cbmc)
 of memory safety and coefficient bounds for its C. They do not cover rind's port, which rind's
 tests check against s2n-bignum's routines, [Wycheproof], ACVP, and aws-lc-rs.
-[`proofs/`](proofs/README.md) proves the construction's port through Aeneas against rind's
-FIPS 204 specification over s2n-bignum's routines on aarch64 and on x86_64 with AVX2.
-Lean checks agreement with pyca/verified-garbage's transcription. The specification remains
-unaudited and the portable arithmetic's port remains unproved.
+[Lean](proofs/README.md) proves the Rust construction through Aeneas over s2n-bignum's routines
+on aarch64 and x86_64 with AVX2, and over the translated Rust arithmetic on x86_64 without AVX2
+and the portable backend. The armv7 proof remains open. Lean checks agreement with
+pyca/verified-garbage's transcription of FIPS 204. The specification remains unaudited.
 '''
 
 [[upstream]]
@@ -417,7 +417,10 @@ rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the o
 rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
 [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. Lean also
 proves the shared 64-bit p448 products in
-[Curve448Field](proofs/Rind/X86_64/Curve448Field.lean). The Keccak-f routines have no proof.
+[Curve448Field](proofs/Rind/X86_64/Curve448Field.lean). rind's own HOL Light proofs also cover
+the integer and NEON Keccak-f routines in the armv7 build against s2n-bignum's FIPS 202 spec,
+including their public traces and memory bounds. The AArch32 model and specifications are
+unaudited, so this coverage remains `?`.
 '''
 
 [[upstream]]
@@ -425,13 +428,14 @@ name = "[XKCP]"
 license = "CC0-1.0"
 use = '''
 ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in
-`KeccakP-1600-times4-SIMD256.c`, to Rust intrinsics, one row of the output state at a time as
-its `thetaRhoPiChiIotaPrepareTheta` computes it, again with AVX-512 VL rotations, for SLH-DSA's
-SHAKE sets on x86_64 with AVX2
+`KeccakP-1600-times4-SIMD256.c`, one row of the output state at a time as its
+`thetaRhoPiChiIotaPrepareTheta` computes it, to inline assembly for AVX2 and to Rust intrinsics
+with AVX-512 VL rotations, for SLH-DSA's SHAKE sets on x86_64 with AVX2
 '''
 verification = '''
 [`proofs/`](proofs/README.md) proves the port's one-block SHAKE256, AVX2 and AVX-512 VL,
-against FIPS 202 in Lean
+against FIPS 202 in Lean, and the AVX2 assembly's leakage, over RindIsa's x86_64 model, some of
+whose instruction forms Kraken does not yet ground
 '''
 
 [[upstream]]
@@ -439,11 +443,13 @@ name = "[SPHINCS+]"
 license = "public domain, or CC0-1.0, 0BSD, or MIT-0"
 use = '''
 ported: the SPHINCS+ team's FIPS 205 code (`sign.c`, `fors.c`, `wots.c`, `merkle.c`, and its
-AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, and
-its x86_64 AVX2 eight-way SHA-256 (`sha256avx.c`), to Rust, from the `bas/fips205` branch
+AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, to
+Rust, from the `bas/fips205` branch; rind's x86_64 AVX2 eight-way SHA-256 assembly keeps the lane
+layout of its `sha256avx.c`
 '''
 verification = '''
-rind's Lean proof covers FIPS 180-4 compression on each AVX2 lane, and
+rind proves its eight-way SHA-256 assembly computes FIPS 180-4 compression on each lane in Lean,
+over RindIsa's x86_64 model, and
 [`proofs/`](proofs/README.md) proves the construction's port, with rind's multilane hash glue,
 against FIPS 205 in Lean, through Aeneas, for every parameter set, on all x86_64 and aarch64
 tiers and the 64-bit portable backend. The aarch64 fallback without crypto instructions is
@@ -526,7 +532,8 @@ license_note = "; the Lean modules taken under Apache-2.0"
 use = '''
 copied, by `admin/import-vg`: its aarch64 SVE2 and NEON and x86_64 AVX-512 IFMA
 ChaCha20-Poly1305 seal and open, with the ChaCha20 and Poly1305 routines they call, its x86_64
-ChaCha20 from 256 bytes on AVX2 (except partial fifth and sixth blocks) and on AVX-512 VL, its aarch64 ChaCha20 on SVE2 and NEON, its
+ChaCha20 from 65 bytes on AVX2 and AVX-512 VL, its aarch64 ChaCha20 from 192 bytes on SVE2
+and 256 bytes on NEON alone, its
 x86_64 X25519 and Ed25519 for AVX-512 IFMA, with the SHA-512 and field and point routines they
 call, and the X25519 exchange and Ed25519 verification among them re-encoded for AVX-IFMA by
 `admin/avx-ifma`, its x86_64 RSA public operation and CRT for AVX-512 IFMA, with the
@@ -547,9 +554,16 @@ without the SHA-3 instructions, with the Keccak, hash, arithmetic, and point rou
 tables they call, as Rust naked functions, byte for byte but for `.base64` directives written
 out as `.byte`, which rind's minimum Rust cannot assemble. At the same commit,
 `admin/import-vg-models` copies the Lean ISA models, printers, encoders, specs,
-implementations, artifact registrations and transitive proofs for all imported routines under
-`proofs/verified-garbage/`. All modules match upstream byte for byte,
-including P-256's two tables generated by `admin/import-vg-models --tables`. rind also adapts
+implementations and proofs needed by the registrations under `proofs/verified-garbage/`.
+rind maintains the individual registrations in
+[`Artifacts/`](proofs/verified-garbage/VerifiedGarbage/Artifacts/) and
+[`VgOwned/`](proofs/verified-garbage/VgOwned/), including selected cleanup proofs.
+The importer applies the [BTR correction](proofs/README.md#x86_64-flag-definedness)
+and its taint proof. It prunes unused variants from specifications, implementations
+and proofs, and redirects imports to shared lemmas and SHA descriptors in
+`VgOwned/`. Its `--check` mode verifies the result against the pin with those
+edits applied. Both P-256 tables generated by `admin/import-vg-models --tables`
+match the pin byte for byte. rind also adapts
 VG’s x86_64 AES-CBC decryption with AVX2 and VAES, `vg_aes_cbc_decrypt_unwiped_vaes`, which
 rind's Lean program `RindIsa/X86_64/AesCbcVaes.lean` restates reading the equivalent inverse
 cipher's key schedule rather than writing one from the forward schedule, and
@@ -575,13 +589,9 @@ covers, and checks that rind's copies are VG's text. rind vendors VG's Lean proo
 them through Lean's kernel and compiled axiom audit. `admin/prove lean` generates the FFI axioms
 from checked contracts and pins the Rust calls. The [spec bridges](proofs/README.md) connect
 them to rind's algorithms. A mark also requires coverage of the Rust wrapper.
-[`proofs/`](proofs/README.md) uses the x86_64 ChaCha20 theorems, which earns a ?, and proves
-rind's Rust around them from 256 bytes, using the proven contracts of rind's two- and six-block
-AVX2 kernels and assuming that the
-CPU-feature checks find AVX2 or AVX-512 VL. It uses those of its aarch64 ChaCha20, which earns
-a ?, and proves rind's Rust around them on the requests they run, from 192 to 255 bytes and from
-384 with SVE2, and otherwise from 512 to 543, from 640 to 655, from 704 to
-815, from 896 to 927, and from 960. It uses those of its x86_64 X25519 and Ed25519, which earn
+[`proofs/`](proofs/README.md) uses the x86_64 and aarch64 ChaCha20 theorems and proves
+rind's Rust around the routines at every length they run. Both earn a ?.
+It uses those of its x86_64 X25519 and Ed25519, which earn
 a ?, and proves rind's X25519 and Ed25519 API around them on CPUs with AVX-512 IFMA: the key
 types, which pass signing the digest and public key key-pair derivation wrote, and key loading.
 It imports those of its x86_64 RSA routines and proves verification, key loading, SHA-2 signing

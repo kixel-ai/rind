@@ -1,46 +1,37 @@
-module
+-- Copyright (c) Individual contributors.
+-- SPDX-License-Identifier: Apache-2.0 OR BSD-3-Clause
 
+module
 public import VerifiedGarbage.TCB.X86_64.Target
 public import VerifiedGarbage.TCB.Registration
 public import VerifiedGarbage.Spec.ChaCha20.Contract
-import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx2.Verified
-import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512VL
-import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512.Xor
-import VerifiedGarbage.Proof.ChaCha20.X86_64.Stream.Init
-import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512.LitSplit
+public import VerifiedGarbage.Proof.Variants.ChaCha20Xor.X86_64
+public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
+public import VerifiedGarbage.Proof.ChaCha20.X86_64.Scrub
+public import VerifiedGarbage.Proof.ChaCha20.X86_64.ScrubInit
 import VerifiedGarbage.Proof.Framework.Registration
-import VerifiedGarbage.Proof.Aes.X86_64.CodeLit
-import VerifiedGarbage.Proof.Aes.X86_64.Lit
-import VerifiedGarbage.Proof.ChaCha20.X86_64.Stream.ApplyCT
-import VerifiedGarbage.Proof.Variants.ChaCha20Xor.X86_64
-import VerifiedGarbage.Proof.ChaCha20.X86_64.Scrub
-import VerifiedGarbage.Proof.ChaCha20.X86_64.ScrubInit
-import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
-import VerifiedGarbage.Proof.Framework.SpecApis
 
-/-! # ChaCha20 (RFC 8439) on x86-64 -/
+namespace rind.vg.x86_64
+open VG
+open VG.Proof.Variants.ChaCha20Xor.X86_64
 
-namespace VG.Artifacts.ChaCha20.X86_64
-
-def direct : List (Artifact X86_64.target) := [
+@[expose] public def vg_chacha20_init.artifact :=
   Spec.ChaCha20.initApi.artifact X86_64.target {
     code := Impl.ChaCha20.X86_64.Fn.init
     verified := Proof.ChaCha20.X86_64.Scrub.init_scrubbed
-    spSafe := Proof.ChaCha20.X86_64.Scrub.init_spSafeFn },
-  Spec.ChaCha20.setNonceApi.artifact X86_64.target {
-    code := Impl.ChaCha20.X86_64.Fn.setNonce
-    verified := Proof.ChaCha20.X86_64.Scrub.setNonce_scrubbed
-    spSafe := Proof.ChaCha20.X86_64.Scrub.setNonce_spSafeFn }]
+    spSafe := Proof.ChaCha20.X86_64.Scrub.init_spSafeFn }
 
-public def artifacts : List (Artifact X86_64.target) :=
-  direct ++
-  (VG.Proof.Variants.ChaCha20Xor.X86_64.xorVariants.map fun (v : Proof.ChaCha20.X86_64.XorImpl) =>
-    Spec.ChaCha20.applyApi.artifact X86_64.target {
-      suffix := v.suffix
-      code := Impl.ChaCha20.X86_64.Fn.apply v.level v.callee
-      verified := Proof.ChaCha20.X86_64.Scrub.apply_scrubbed v
-      spSafe := Proof.ChaCha20.X86_64.Scrub.apply_spSafeFn v })
+@[expose] public def streamApply (v : Proof.ChaCha20.X86_64.XorImpl) :=
+  Spec.ChaCha20.applyApi.artifact X86_64.target {
+    suffix := v.suffix
+    code := Impl.ChaCha20.X86_64.Fn.apply v.level v.callee
+    verified := Proof.ChaCha20.X86_64.Scrub.apply_scrubbed v
+    spSafe := Proof.ChaCha20.X86_64.Scrub.apply_spSafeFn v }
 
-spec_apis artifacts
+@[expose] public def vg_chacha20_apply_avx2.artifact :=
+  streamApply avx2
 
-end VG.Artifacts.ChaCha20.X86_64
+@[expose] public def vg_chacha20_apply_avx512vl.artifact :=
+  streamApply avx512Vl
+
+end rind.vg.x86_64

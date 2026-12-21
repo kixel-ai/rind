@@ -1,17 +1,9 @@
 module
 
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.Chain
-public import VerifiedGarbage.Spec.P192
-public import VerifiedGarbage.Spec.P224
 public import VerifiedGarbage.Spec.P256
 public import VerifiedGarbage.Spec.P384
 public import VerifiedGarbage.Spec.P521
-public import VerifiedGarbage.Spec.Secp256k1
-public import VerifiedGarbage.Spec.BrainpoolP224r1
-public import VerifiedGarbage.Spec.BrainpoolP256r1
-public import VerifiedGarbage.Spec.BrainpoolP320r1
-public import VerifiedGarbage.Spec.BrainpoolP384r1
-public import VerifiedGarbage.Spec.BrainpoolP512r1
 
 /-!
 # Powers by lists of squarings and multiplications
@@ -51,13 +43,7 @@ def at' (P : ChainCfg) (i : Nat) : Nat := if i = 9 then P.base else P.slot i
 
 /-- The primes whose roots' powers call a function, and its names. -/
 def stepFns : List (String × Nat × Nat) :=
-  [("vg_p192_sqr_mul_mod_p", 4, Spec.P192.p), ("vg_p224_sqr_mul_mod_p", 4, Spec.P224.p),
-    ("vg_p256_sqr_mul_mod_p", 4, Spec.P256.p), ("vg_secp256k1_sqr_mul_mod_p", 4, Spec.Secp256k1.p),
-    ("vg_brainpoolp224r1_sqr_mul_mod_p", 4, Spec.BrainpoolP224r1.p),
-    ("vg_brainpoolp256r1_sqr_mul_mod_p", 4, Spec.BrainpoolP256r1.p),
-    ("vg_brainpoolp320r1_sqr_mul_mod_p", 5, Spec.BrainpoolP320r1.p),
-    ("vg_brainpoolp384r1_sqr_mul_mod_p", 6, Spec.BrainpoolP384r1.p),
-    ("vg_brainpoolp512r1_sqr_mul_mod_p", 8, Spec.BrainpoolP512r1.p)]
+  [("vg_p256_sqr_mul_mod_p", 4, Spec.P256.p)]
 
 /-- The function of the modulus `M`, if any. -/
 def stepName (M : Mod) : Option String :=
@@ -129,12 +115,7 @@ def packOps : List (Nat × Nat) → Nat
   | (k, i) :: l => k + 1 + 32 * i + 256 * packOps l
 
 /-- The function of several operations that calls the function `f`. -/
-def mulsName (f : String) : String :=
-  if f = "vg_brainpoolp224r1_sqr_mul_mod_p" then "vg_brainpoolp224r1_sqr_muls_mod_p"
-  else if f = "vg_brainpoolp256r1_sqr_mul_mod_p" then "vg_brainpoolp256r1_sqr_muls_mod_p"
-  else if f = "vg_brainpoolp320r1_sqr_mul_mod_p" then "vg_brainpoolp320r1_sqr_muls_mod_p"
-  else if f = "vg_brainpoolp512r1_sqr_mul_mod_p" then "vg_brainpoolp512r1_sqr_muls_mod_p"
-  else "vg_sqr_muls_mod_p"
+def mulsName (_ : String) : String := "vg_sqr_muls_mod_p"
 
 /-- The arguments of `stepFn` for the operation in the low byte of `x19`. -/
 def mulsArgs (P : ChainCfg) : List Instr :=
@@ -204,11 +185,7 @@ def ones : Nat → List Op
 /-- The exponents with chains of their own. -/
 def specialOps : List (Nat × List Op) :=
   [((Spec.P256.p + 1) / 4, ones 5 ++ [.mul 32 9, .mul 96 9, .sq 94]),
-    ((Spec.P192.p + 1) / 4, ones 7 ++ [.sq 62]),
     (2 ^ 127, [.load 9, .sq 127]), (2 ^ 128 - 1, ones 7),
-    ((Spec.Secp256k1.p + 1) / 4, [.load 9, .mul 1 9, .save 0, .mul 1 9, .save 1, .mul 3 1, .mul 3 1, .mul 2 0,
-      .save 2, .mul 11 2, .save 3, .mul 22 3, .save 4, .mul 44 4, .save 5, .mul 88 5, .mul 44 4, .mul 3 1,
-      .mul 23 3, .mul 6 0, .sq 2]),
     ((Spec.P384.p + 1) / 4, [.load 9, .mul 1 9, .save 0, .mul 1 9, .save 1, .mul 3 1, .save 2, .mul 6 2,
       .mul 3 1, .save 2, .mul 15 2, .save 3, .mul 2 0, .save 4, .load 3, .mul 30 3, .save 5, .mul 60 5, .save 5,
       .mul 120 5, .mul 15 2, .mul 33 4, .mul 64 9, .sq 30]),

@@ -180,8 +180,8 @@ mod generic {
     ))]
     pub(crate) mod mul16;
     // x86_64's separate-pass Poly1305 (for CPUs without SSE4.1 or AVX2),
-    // the scalar half of x86_64/aarch64 `Unbounded`, and the 64-bit portable
-    // backend's. Every backend's tests check `poly1305_32`.
+    // AArch64's streaming Poly1305 and the 64-bit portable backend's.
+    // Every backend's tests check `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
         rind_backend = "aarch64",
@@ -193,7 +193,7 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305;
-    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    #[cfg(rind_backend = "x86_64")]
     pub(crate) mod poly1305_simd;
     // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
     // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
@@ -212,13 +212,8 @@ mod generic {
     pub(crate) mod splitmix;
     #[cfg(rind_lazy_der)]
     pub(super) mod wait_once;
-    // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
-    // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
-    // check the assembly against.
-    #[cfg(any(
-        rind_backend = "portable",
-        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
-    ))]
+    // The portable SHA compressors also serve as assembly test oracles.
+    #[cfg(any(rind_backend = "portable", test))]
     pub(super) mod sha1;
     #[cfg(any(
         all(rind_backend = "portable", not(rind_sha256_iram)),
@@ -596,7 +591,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::mont::{mont_mul, mont_sqr};
         pub(crate) use x86_64::mont_exp::mont_exp;
         pub(crate) use x86_64::rsaz::Rsaz;
-        pub(crate) use x86_64::rsaz_avx512::{Operands, RsazAvx512};
         pub(crate) use x86_64::rsa_ifma::{IfmaCrt, RsaIfma};
         pub(crate) use x86_64::mlkem_sample_poly_ntt_8x::mlkem_sample_poly_ntt_8x;
 

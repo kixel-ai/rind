@@ -3,6 +3,7 @@ public import Rind.Armv7.Nist.P384.Sub
 public import Rind.Armv7.Nist.P384.Order
 public import Rind.ArrayFromFn
 public import Rind.Bytes
+public import Mathlib.Tactic.IntervalCases
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 

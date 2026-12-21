@@ -3,6 +3,7 @@ public import Rind.HypothesisWitness
 public import Rind.Armv7.PanicFree
 public import Rind.Armv7.AesQuicDispatch
 @[expose] public section
+open rind.armv7.symmetric rind.armv7.aes rind.armv7.chacha20
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.armv7.witness

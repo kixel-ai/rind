@@ -8,33 +8,10 @@
 
 //! Argon2's compression function G on NEON.
 //!
-//! The permutation is libsodium's NEON `fill_block`, a port of the Argon2
-//! reference implementation's SSSE3 fill, whose lane shuffles it keeps. Five
-//! changes, none of which moves a lane:
-//!
-//! - BlaMka narrows both halves of a pair with one `uzp1`, where the reference
-//!   narrows each half alone. The SHA3 build then accumulates the product into
-//!   each input with `umlal` and `umlal2`; the plain NEON build doubles a
-//!   `umull`, which measured faster on a Cortex-A76 (no SHA3) and slower on an
-//!   Apple M1 Pro.
-//! - The column rounds read `prev ^ reference` straight from the blocks and the
-//!   row rounds XOR and store `next` as they finish, so the 1 KiB state is not
-//!   loaded or stored in passes of its own.
-//! - With SHA3, `xar` does each round's XOR and rotation in one instruction.
-//! - Each pass runs two of its eight rounds at once, step by step. One round
-//!   is a single dependency chain two vectors wide: on a Cortex-A76 the
-//!   one-round fill spent about two thirds of its cycles stalled in the back
-//!   end, and two rounds at once took a third fewer cycles per block.
-//! - The plain NEON fill runs rounds 6 and 7 of each pass as scalar code,
-//!   one beside each of the first two vector pairs, on the integer units the
-//!   vector rounds leave idle. On the A76 that took a further 17% fewer cycles
-//!   per block. The SHA3 fill does not: on an Apple M1 Pro the scalar rounds
-//!   made the 64 MiB fill about 6% slower.
-//!
-//! Every operation is an add, 32-by-32-bit multiply, xor, or fixed shuffle on
-//! words at fixed positions, so it runs in constant time.
-
-use core::arch::aarch64::*;
+//! Each pass handles two lines together. SHA3 keeps both in SIMD registers.
+//! NEON runs the second on the integer units alongside the first.
+//! The first KiB on the stack holds permuted rows, the second the
+//! feed-forward words. Only the public output mode selects a memory path.
 
 use super::cpu::HaveSha3;
 use crate::low::generic::argon2::{Argon2Block, Argon2Out};
@@ -49,11 +26,6 @@ pub(crate) enum Argon2Kernel {
 
 impl Argon2Kernel {
     /// The fastest G this CPU runs, picked once so no block checks again.
-    ///
-    /// Against the portable G, plain NEON measured 1.06x on a Neoverse-N2,
-    /// 1.4x on a Cortex-A76, 1.3x to 1.5x on an Apple M1 Pro, and 0.98x to
-    /// 1.03x on a Cortex-A78AE; the SHA3 fill 1.65x to 1.76x on the M1 Pro
-    /// but 0.90x to 0.96x on the Neoverse-N2, so only Apple takes it.
     pub(crate) fn new() -> Self {
         match HaveSha3::check_fast() {
             Some(token) => Self::Sha3(token),
@@ -64,11 +36,19 @@ impl Argon2Kernel {
     /// Writes G(`x`, `y`) to `out`.
     #[inline(always)]
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
-        match self {
-            // SAFETY: the token proves SHA3, and this backend requires NEON.
-            Self::Sha3(_) => unsafe { sha3::compress(x, y, out) },
-            // SAFETY: this backend requires NEON.
-            Self::Neon => unsafe { neon::compress(x, y, out) },
+        let (dst, xor_dst) = match out {
+            Argon2Out::Set(dst) => (dst.as_mut_ptr().cast(), 0usize),
+            Argon2Out::Xor(dst) => (core::ptr::from_mut(dst).cast(), 1usize),
+        };
+        let x = x.0.as_ptr().cast();
+        let y = y.0.as_ptr().cast();
+        // SAFETY: the token proves SHA3 and this backend requires NEON.
+        // Both fills read dst only in Xor mode and write every pair.
+        unsafe {
+            match self {
+                Self::Sha3(_) => asm_call!(unsafe extern "C" sha3(dst, x, y, xor_dst)),
+                Self::Neon => asm_call!(unsafe extern "C" neon(dst, x, y, xor_dst)),
+            }
         }
     }
 
@@ -95,404 +75,380 @@ fn prefetch_block(block: *const Argon2Block) {
     }
 }
 
-/// `x + y + 2 * (x mod 2^32) * (y mod 2^32)` for two pairs of lanes at once,
-/// with `umull` and adds. The plain NEON fill's form: on a Cortex-A76 the fill
-/// took 4% to 5% longer with [`blamka2_umlal`].
-#[target_feature(enable = "neon")]
-fn blamka2_umull(
-    x0: uint64x2_t,
-    x1: uint64x2_t,
-    y0: uint64x2_t,
-    y1: uint64x2_t,
-) -> (uint64x2_t, uint64x2_t) {
-    // The low words of `x0` then `x1`, and the same for `y`.
-    let x = vuzp1q_u32(vreinterpretq_u32_u64(x0), vreinterpretq_u32_u64(x1));
-    let y = vuzp1q_u32(vreinterpretq_u32_u64(y0), vreinterpretq_u32_u64(y1));
-    let z0 = vmull_u32(vget_low_u32(x), vget_low_u32(y));
-    let z1 = vmull_high_u32(x, y);
-    (
-        vaddq_u64(vaddq_u64(x0, y0), vaddq_u64(z0, z0)),
-        vaddq_u64(vaddq_u64(x1, y1), vaddq_u64(z1, z1)),
-    )
-}
-
-/// As [`blamka2_umull`], with `umlal`: the SHA3 fill's form. On an Apple M1 Pro
-/// it took about 13% less time per block.
-#[target_feature(enable = "neon")]
-fn blamka2_umlal(
-    x0: uint64x2_t,
-    x1: uint64x2_t,
-    y0: uint64x2_t,
-    y1: uint64x2_t,
-) -> (uint64x2_t, uint64x2_t) {
-    // The low words of `x0` then `x1`, and the same for `y`.
-    let x = vuzp1q_u32(vreinterpretq_u32_u64(x0), vreinterpretq_u32_u64(x1));
-    let y = vuzp1q_u32(vreinterpretq_u32_u64(y0), vreinterpretq_u32_u64(y1));
-    // `(x + xy) + (y + xy)`: one `umlal` into each input and an add, so the
-    // product is two instructions deep rather than `umull`, a doubling and two
-    // adds. Written in assembly because LLVM folds two `vmlal`s of one product
-    // back into `umull` and adds.
-    // One block, not four: LLVM's inliner charges each `asm!` as a call, and
-    // four of them per BlaMka left the round out of line.
-    let (mut a0, mut b0, mut a1, mut b1) = (x0, y0, x1, y1);
-    // SAFETY: `umlal` and `umlal2` only read and write the named vector
-    // registers; aarch64 requires NEON. Fixed latency, no data-dependent timing.
-    unsafe {
-        core::arch::asm!(
-            "umlal {a0:v}.2d, {x:v}.2s, {y:v}.2s",
-            "umlal {b0:v}.2d, {x:v}.2s, {y:v}.2s",
-            "umlal2 {a1:v}.2d, {x:v}.4s, {y:v}.4s",
-            "umlal2 {b1:v}.2d, {x:v}.4s, {y:v}.4s",
-            a0 = inout(vreg) a0 => a0,
-            b0 = inout(vreg) b0 => b0,
-            a1 = inout(vreg) a1 => a1,
-            b1 = inout(vreg) b1 => b1,
-            x = in(vreg) x,
-            y = in(vreg) y,
-            options(pure, nomem, nostack, preserves_flags)
-        );
-    }
-    (vaddq_u64(a0, b0), vaddq_u64(a1, b1))
-}
-
-/// `vext` by 8 bytes, the NEON form of the reference's SSSE3 `alignr`.
-#[target_feature(enable = "neon")]
-fn ext(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-    vreinterpretq_u64_u8(vextq_u8::<8>(
-        vreinterpretq_u8_u64(x),
-        vreinterpretq_u8_u64(y),
-    ))
-}
-
-/// The `(B0, B1, C0, C1, D0, D1)` shuffle between a round's halves.
-#[target_feature(enable = "neon")]
-fn diagonalize(v: &mut [uint64x2_t; 8]) {
-    let [_, _, b0, b1, c0, c1, d0, d1] = *v;
-    v[2] = ext(b0, b1);
-    v[3] = ext(b1, b0);
-    v[4] = c1;
-    v[5] = c0;
-    v[6] = ext(d1, d0);
-    v[7] = ext(d0, d1);
-}
-
-#[target_feature(enable = "neon")]
-fn undiagonalize(v: &mut [uint64x2_t; 8]) {
-    let [_, _, b0, b1, c0, c1, d0, d1] = *v;
-    v[2] = ext(b1, b0);
-    v[3] = ext(b0, b1);
-    v[4] = c1;
-    v[5] = c0;
-    v[6] = ext(d0, d1);
-    v[7] = ext(d1, d0);
-}
-
-/// Two `BLAKE2_ROUND`s, each on `(A0, A1, B0, B1, C0, C1, D0, D1)`, step by
-/// step, with the fill's `g1` and `g2`. A macro, not a function: LLVM would
-/// leave a function called from both passes out of line, and pass the 16
-/// vectors through the stack.
-macro_rules! round {
-    ($v:ident) => {
-        g1(&mut $v);
-        g2(&mut $v);
-        diagonalize(&mut $v[0]);
-        diagonalize(&mut $v[1]);
-        g1(&mut $v);
-        g2(&mut $v);
-        undiagonalize(&mut $v[0]);
-        undiagonalize(&mut $v[1]);
-    };
-}
-
-/// As `round!`, with a third, scalar round on `$s` (sixteen words, in the
-/// lane order the vectors hold) between the vector steps, for the integer
-/// units the vector rounds leave idle.
-macro_rules! round_with_scalar {
-    ($v:ident, $s:ident) => {
-        g1(&mut $v);
-        super::scalar::half(&mut $s, &super::scalar::COLUMNS, 32, 24);
-        g2(&mut $v);
-        super::scalar::half(&mut $s, &super::scalar::COLUMNS, 16, 63);
-        diagonalize(&mut $v[0]);
-        diagonalize(&mut $v[1]);
-        g1(&mut $v);
-        super::scalar::half(&mut $s, &super::scalar::DIAGONALS, 32, 24);
-        g2(&mut $v);
-        super::scalar::half(&mut $s, &super::scalar::DIAGONALS, 16, 63);
-        undiagonalize(&mut $v[0]);
-        undiagonalize(&mut $v[1]);
-    };
-}
-
-/// The scalar `BLAKE2_ROUND` the fill runs beside two vector rounds.
-mod scalar {
-    /// The `(a, b, c, d)` words of each G, by column and then by diagonal.
-    pub(super) const COLUMNS: [[usize; 4]; 4] =
-        [[0, 4, 8, 12], [1, 5, 9, 13], [2, 6, 10, 14], [3, 7, 11, 15]];
-    pub(super) const DIAGONALS: [[usize; 4]; 4] =
-        [[0, 5, 10, 15], [1, 6, 11, 12], [2, 7, 8, 13], [3, 4, 9, 14]];
-
-    /// `x + y + 2 * (x mod 2^32) * (y mod 2^32)`.
-    #[inline(always)]
-    fn blamka(x: u64, y: u64) -> u64 {
-        // Wrapping: the product cannot overflow, but a debug build's
-        // overflow check would still branch on the secret operands.
-        let product = (x as u32 as u64).wrapping_mul(y as u32 as u64);
-        x.wrapping_add(y)
-            .wrapping_add(product.wrapping_add(product))
-    }
-
-    /// Half of each of four G steps: the rotations by 32 and 24, or by 16
-    /// and 63.
-    #[inline(always)]
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "gs is COLUMNS or DIAGONALS, whose words are all below 16"
-    )]
-    pub(super) fn half(s: &mut [u64; 16], gs: &[[usize; 4]; 4], r1: u32, r2: u32) {
-        for &[a, b, c, d] in gs {
-            s[a] = blamka(s[a], s[b]);
-            s[d] = (s[d] ^ s[a]).rotate_right(r1);
-            s[c] = blamka(s[c], s[d]);
-            s[b] = (s[b] ^ s[c]).rotate_right(r2);
-        }
-    }
-}
-
-/// The fill, built once per instruction set, with or without the scalar
-/// rider rounds of `round_with_scalar!`. The caller's module supplies
-/// `xor_rotr32`, `xor_rotr24`, `xor_rotr16` and `xor_rotr63`, each
-/// `(x ^ y).rotate_right(n)` on both lanes, and `blamka2`.
-macro_rules! fill {
-    ($features:literal, $scalar_rider:literal) => {
-        use core::arch::aarch64::*;
-        use core::mem::MaybeUninit;
-
-        use super::{diagonalize, undiagonalize};
-        use crate::low::generic::argon2::{Argon2Block, Argon2Out};
-
-        /// Writes G(`prev`, `reference`) to `out`.
-        ///
-        /// # Safety
-        /// The CPU must have every feature this function enables.
-        #[target_feature(enable = $features)]
-        #[expect(
-            clippy::arithmetic_side_effects,
-            clippy::indexing_slicing,
-            reason = "the vector loops take even col, row <= 6, j < 2, and k < 8, so every lane index is at most 8 * 7 + 7 = 63; the scalar rider runs only for col, row < 4, with k < 16, so every word index is at most 16 * 7 + 15 = 127"
-        )]
-        pub(super) unsafe fn compress(
-            prev: &Argon2Block,
-            reference: &Argon2Block,
-            out: Argon2Out<'_>,
+// Rust supplies the platform symbol spelling and the C calling convention.
+// SHA3 folds XOR and rotation into XAR. NEON uses shifts within 64-bit
+// lanes and saves x19–x28 for the parallel scalar line, skipping x18
+// because the platform may reserve it.
+macro_rules! kernel {
+    ($name:ident, $sha3:literal) => {
+        #[unsafe(naked)]
+        unsafe extern "C" fn $name(
+            dst: *mut [u64; 128],
+            x: *const [u64; 128],
+            y: *const [u64; 128],
+            xor_dst: usize,
         ) {
-            // Only an `Xor` block is read, and it holds a whole initialized
-            // block.
-            let (next, with_xor) = match out {
-                Argon2Out::Set(out) => (out.as_mut_ptr().cast::<u64>(), false),
-                Argon2Out::Xor(out) => (core::ptr::from_mut(out).cast::<u64>(), true),
-            };
-            let mut state = [MaybeUninit::<uint64x2_t>::uninit(); 64];
-            let mut xy = [MaybeUninit::<uint64x2_t>::uninit(); 64];
-            // SAFETY: each block is 1024 bytes, sixty-four 16-byte lanes, and
-            // every index below is under 64. The column rounds write each
-            // `state` and `xy` lane before the row rounds read it, and read
-            // `next` only when xoring, before the row rounds overwrite it.
-            unsafe {
-                // Two independent vector rounds at a time: one round's G
-                // steps form a single dependency chain, which a narrow core
-                // waits on. With `$scalar_rider`, rounds 6 and 7 of each pass
-                // run in scalar registers beside the first two pairs.
-                for col in (0..if $scalar_rider { 6 } else { 8 }).step_by(2) {
-                    let mut v = [[vdupq_n_u64(0); 8]; 2];
-                    for (j, half) in v.iter_mut().enumerate() {
-                        for (k, lane) in half.iter_mut().enumerate() {
-                            let i = 8 * (col + j) + k;
-                            let r = veorq_u64(
-                                vld1q_u64(prev.0.as_ptr().add(2 * i)),
-                                vld1q_u64(reference.0.as_ptr().add(2 * i)),
-                            );
-                            xy[i].write(if with_xor {
-                                veorq_u64(r, vld1q_u64(next.add(2 * i)))
-                            } else {
-                                r
-                            });
-                            *lane = r;
-                        }
-                    }
-                    if $scalar_rider && col < 4 {
-                        // Column 6 + col / 2: words 16 * c onwards.
-                        let base = 16 * (6 + col / 2);
-                        let mut s = [0u64; 16];
-                        for (k, word) in s.iter_mut().enumerate() {
-                            let r = *prev.0.get_unchecked(base + k)
-                                ^ *reference.0.get_unchecked(base + k);
-                            xy.as_mut_ptr().cast::<u64>().add(base + k).write(if with_xor {
-                                r ^ next.add(base + k).read()
-                            } else {
-                                r
-                            });
-                            *word = r;
-                        }
-                        round_with_scalar!(v, s);
-                        for (k, word) in s.into_iter().enumerate() {
-                            state.as_mut_ptr().cast::<u64>().add(base + k).write(word);
-                        }
-                    } else {
-                        round!(v);
-                    }
-                    for (j, half) in v.into_iter().enumerate() {
-                        for (k, lane) in half.into_iter().enumerate() {
-                            state[8 * (col + j) + k].write(lane);
-                        }
-                    }
-                }
-                for row in (0..if $scalar_rider { 6 } else { 8 }).step_by(2) {
-                    let mut v = [[vdupq_n_u64(0); 8]; 2];
-                    for (j, half) in v.iter_mut().enumerate() {
-                        for (k, lane) in half.iter_mut().enumerate() {
-                            *lane = state[row + j + 8 * k].assume_init();
-                        }
-                    }
-                    if $scalar_rider && row < 4 {
-                        // Row 6 + row / 2: lanes r, r + 8, ..., two words each.
-                        let r = 6 + row / 2;
-                        let mut s = [0u64; 16];
-                        for (k, word) in s.iter_mut().enumerate() {
-                            *word = state.as_mut_ptr().cast::<u64>()
-                                .add(2 * (r + 8 * (k / 2)) + k % 2)
-                                .read();
-                        }
-                        round_with_scalar!(v, s);
-                        for (k, word) in s.into_iter().enumerate() {
-                            let w = 2 * (r + 8 * (k / 2)) + k % 2;
-                            next.add(w)
-                                .write(word ^ xy.as_mut_ptr().cast::<u64>().add(w).read());
-                        }
-                    } else {
-                        round!(v);
-                    }
-                    for (j, half) in v.into_iter().enumerate() {
-                        for (k, lane) in half.into_iter().enumerate() {
-                            let i = row + j + 8 * k;
-                            let out = veorq_u64(lane, xy[i].assume_init());
-                            vst1q_u64(next.add(2 * i), out);
-                        }
-                    }
-                }
-            }
-        }
-
-        #[target_feature(enable = $features)]
-        fn g1(v: &mut [[uint64x2_t; 8]; 2]) {
-            let [
-                [a0, a1, b0, b1, c0, c1, d0, d1],
-                [e0, e1, f0, f1, g0, g1, h0, h1],
-            ] = *v;
-            let (a0, a1) = blamka2(a0, a1, b0, b1);
-            let (e0, e1) = blamka2(e0, e1, f0, f1);
-            let d0 = xor_rotr32(d0, a0);
-            let h0 = xor_rotr32(h0, e0);
-            let d1 = xor_rotr32(d1, a1);
-            let h1 = xor_rotr32(h1, e1);
-            let (c0, c1) = blamka2(c0, c1, d0, d1);
-            let (g0, g1) = blamka2(g0, g1, h0, h1);
-            let b0 = xor_rotr24(b0, c0);
-            let f0 = xor_rotr24(f0, g0);
-            let b1 = xor_rotr24(b1, c1);
-            let f1 = xor_rotr24(f1, g1);
-            *v = [
-                [a0, a1, b0, b1, c0, c1, d0, d1],
-                [e0, e1, f0, f1, g0, g1, h0, h1],
-            ];
-        }
-
-        #[target_feature(enable = $features)]
-        fn g2(v: &mut [[uint64x2_t; 8]; 2]) {
-            let [
-                [a0, a1, b0, b1, c0, c1, d0, d1],
-                [e0, e1, f0, f1, g0, g1, h0, h1],
-            ] = *v;
-            let (a0, a1) = blamka2(a0, a1, b0, b1);
-            let (e0, e1) = blamka2(e0, e1, f0, f1);
-            let d0 = xor_rotr16(d0, a0);
-            let h0 = xor_rotr16(h0, e0);
-            let d1 = xor_rotr16(d1, a1);
-            let h1 = xor_rotr16(h1, e1);
-            let (c0, c1) = blamka2(c0, c1, d0, d1);
-            let (g0, g1) = blamka2(g0, g1, h0, h1);
-            let b0 = xor_rotr63(b0, c0);
-            let f0 = xor_rotr63(f0, g0);
-            let b1 = xor_rotr63(b1, c1);
-            let f1 = xor_rotr63(f1, g1);
-            *v = [
-                [a0, a1, b0, b1, c0, c1, d0, d1],
-                [e0, e1, f0, f1, g0, g1, h0, h1],
-            ];
+            core::arch::naked_asm!(
+                r#"
+.if {sha3}
+    .arch_extension sha3
+.endif
+// Pack the low halves of four words, then widen both products.
+// BlaMka(a,b) = a + b + 2 * low32(a) * low32(b) mod 2^64.
+.macro arg_mix a,b,c,d
+    uzp1 v24.4s, \a\().4s, \b\().4s
+    uzp1 v25.4s, \c\().4s, \d\().4s
+.if {sha3}
+    mov v26.16b, \c\().16b
+    mov v27.16b, \d\().16b
+    umlal \a\().2d, v24.2s, v25.2s
+    umlal2 \b\().2d, v24.4s, v25.4s
+    umlal v26.2d, v24.2s, v25.2s
+    umlal2 v27.2d, v24.4s, v25.4s
+.else
+    umull v26.2d, v24.2s, v25.2s
+    umull2 v27.2d, v24.4s, v25.4s
+    add \a\().2d, \a\().2d, \c\().2d
+    add \b\().2d, \b\().2d, \d\().2d
+    add v26.2d, v26.2d, v26.2d
+    add v27.2d, v27.2d, v27.2d
+.endif
+    add \a\().2d, \a\().2d, v26.2d
+    add \b\().2d, \b\().2d, v27.2d
+.endm
+.macro arg_rot d,a,n
+.if {sha3}
+    xar \d\().2d, \d\().2d, \a\().2d, #\n
+.else
+    eor v28.16b, \d\().16b, \a\().16b
+.if \n == 32
+    rev64 \d\().4s, v28.4s
+.else
+    shl \d\().2d, v28.2d, #(64-\n)
+    sri \d\().2d, v28.2d, #\n
+.endif
+.endif
+.endm
+// Four independent GB steps on x8–x17 and x19–x24. The caller
+// rotates register arguments for the diagonals.
+.macro arg_scalar a,b,c,d,e,f,g,h,i,j,k,l,n
+    umull x25, w\a, w\e
+    umull x26, w\b, w\f
+    umull x27, w\c, w\g
+    umull x28, w\d, w\h
+    add x\a, x\a, x\e
+    add x\b, x\b, x\f
+    add x\c, x\c, x\g
+    add x\d, x\d, x\h
+    add x\a, x\a, x25, lsl #1
+    add x\b, x\b, x26, lsl #1
+    add x\c, x\c, x27, lsl #1
+    add x\d, x\d, x28, lsl #1
+    eor x\i, x\i, x\a
+    eor x\j, x\j, x\b
+    eor x\k, x\k, x\c
+    eor x\l, x\l, x\d
+    ror x\i, x\i, #\n
+    ror x\j, x\j, #\n
+    ror x\k, x\k, #\n
+    ror x\l, x\l, #\n
+.endm
+.macro arg_half c,d,g,h,r,s
+    arg_mix v0,v1,v2,v3
+.if {sha3}
+    arg_mix v16,v17,v18,v19
+.else
+.ifc \c,v4
+    arg_scalar 8,9,10,11,12,13,14,15,21,22,23,24,\r
+.else
+    arg_scalar 8,9,10,11,13,14,15,12,24,21,22,23,\r
+.endif
+.endif
+    arg_rot v6,v0,\r
+    arg_rot v7,v1,\r
+.if {sha3}
+    arg_rot v22,v16,\r
+    arg_rot v23,v17,\r
+.endif
+    arg_mix \c,\d,v6,v7
+.if {sha3}
+    arg_mix \g,\h,v22,v23
+.else
+.ifc \c,v4
+    arg_scalar 16,17,19,20,21,22,23,24,12,13,14,15,\s
+.else
+    arg_scalar 19,20,16,17,24,21,22,23,13,14,15,12,\s
+.endif
+.endif
+    arg_rot v2,\c,\s
+    arg_rot v3,\d,\s
+.if {sha3}
+    arg_rot v18,\g,\s
+    arg_rot v19,\h,\s
+.endif
+.endm
+.macro arg_left a,b
+    ext v29.16b, \a\().16b, \b\().16b, #8
+    ext \b\().16b, \b\().16b, \a\().16b, #8
+    mov \a\().16b, v29.16b
+.endm
+.macro arg_right a,b
+    ext v29.16b, \b\().16b, \a\().16b, #8
+    ext \b\().16b, \a\().16b, \b\().16b, #8
+    mov \a\().16b, v29.16b
+.endm
+.macro arg_round
+    arg_half v4,v5,v20,v21,32,24
+    arg_half v4,v5,v20,v21,16,63
+    arg_left v2,v3
+.if {sha3}
+    arg_left v18,v19
+.endif
+    arg_right v6,v7
+.if {sha3}
+    arg_right v22,v23
+.endif
+    arg_half v5,v4,v21,v20,32,24
+    arg_half v5,v4,v21,v20,16,63
+    arg_left v6,v7
+.if {sha3}
+    arg_left v22,v23
+.endif
+    arg_right v2,v3
+.if {sha3}
+    arg_right v18,v19
+.endif
+.endm
+.macro arg_sread a,b,i
+    ldp x\a, x\b, [x1, #\i]
+    ldp x25, x26, [x2, #\i]
+    eor x\a, x\a, x25
+    eor x\b, x\b, x26
+.endm
+.macro arg_sfeed a,b,src,dst,i
+    ldp x25, x26, [\src, #\i]
+    eor x25, x\a, x25
+    eor x26, x\b, x26
+    stp x25, x26, [\dst, #\i]
+.endm
+.macro arg_out q,a,b,i
+    ldr q24, [x5, #\i]
+    ldr x25, [x5, #(\i+16)]
+    ldr x26, [x5, #(\i+24)]
+    eor v24.16b, v\q\().16b, v24.16b
+    eor x25, x\a, x25
+    eor x26, x\b, x26
+    str q24, [x0, #\i]
+    str x25, [x0, #(\i+16)]
+    str x26, [x0, #(\i+24)]
+.endm
+.macro arg_read a,b,i
+    ldp q\a, q\b, [x1, #\i]
+    ldp q24, q25, [x2, #\i]
+    eor v\a\().16b, v\a\().16b, v24.16b
+    eor v\b\().16b, v\b\().16b, v25.16b
+.endm
+.macro arg_save a,b,i
+    ldp q24, q25, [x6, #\i]
+    eor v24.16b, v\a\().16b, v24.16b
+    eor v25.16b, v\b\().16b, v25.16b
+    stp q24, q25, [x5, #\i]
+.endm
+.macro arg_store base
+    stp q0, q1, [\base, #0]
+    stp q2, q3, [\base, #32]
+    stp q4, q5, [\base, #64]
+    stp q6, q7, [\base, #96]
+.if {sha3}
+    stp q16, q17, [\base, #128]
+    stp q18, q19, [\base, #160]
+    stp q20, q21, [\base, #192]
+    stp q22, q23, [\base, #224]
+.else
+    stp x8, x9, [\base, #128]
+    stp x10, x11, [\base, #144]
+    stp x12, x13, [\base, #160]
+    stp x14, x15, [\base, #176]
+    stp x16, x17, [\base, #192]
+    stp x19, x20, [\base, #208]
+    stp x21, x22, [\base, #224]
+    stp x23, x24, [\base, #240]
+.endif
+.endm
+.macro arg_emit a,b,i
+    ldp q24, q25, [x5, #\i]
+    eor v24.16b, v\a\().16b, v24.16b
+    eor v25.16b, v\b\().16b, v25.16b
+    stp q24, q25, [x0, #\i]
+.endm
+.if !{sha3}
+    sub sp, sp, #80
+    mov x7, sp
+    stp x19, x20, [x7, #0]
+    stp x21, x22, [x7, #16]
+    stp x23, x24, [x7, #32]
+    stp x25, x26, [x7, #48]
+    stp x27, x28, [x7, #64]
+.endif
+    sub sp, sp, #2048
+    mov x4, sp
+    add x5, sp, #1024
+    mov x6, x0
+    mov x7, #4
+2:
+    arg_read 0,1,0
+    arg_read 2,3,32
+    arg_read 4,5,64
+    arg_read 6,7,96
+.if {sha3}
+    arg_read 16,17,128
+    arg_read 18,19,160
+    arg_read 20,21,192
+    arg_read 22,23,224
+.else
+    arg_sread 8,9,128
+    arg_sread 10,11,144
+    arg_sread 12,13,160
+    arg_sread 14,15,176
+    arg_sread 16,17,192
+    arg_sread 19,20,208
+    arg_sread 21,22,224
+    arg_sread 23,24,240
+.endif
+    cbnz x3, 3f
+    arg_store x5
+    b 4f
+3:
+    arg_save 0,1,0
+    arg_save 2,3,32
+    arg_save 4,5,64
+    arg_save 6,7,96
+.if {sha3}
+    arg_save 16,17,128
+    arg_save 18,19,160
+    arg_save 20,21,192
+    arg_save 22,23,224
+.else
+    arg_sfeed 8,9,x6,x5,128
+    arg_sfeed 10,11,x6,x5,144
+    arg_sfeed 12,13,x6,x5,160
+    arg_sfeed 14,15,x6,x5,176
+    arg_sfeed 16,17,x6,x5,192
+    arg_sfeed 19,20,x6,x5,208
+    arg_sfeed 21,22,x6,x5,224
+    arg_sfeed 23,24,x6,x5,240
+.endif
+4:
+    arg_round
+    arg_store x4
+    add x1, x1, #256
+    add x2, x2, #256
+    add x4, x4, #256
+    add x5, x5, #256
+    add x6, x6, #256
+    subs x7, x7, #1
+    b.ne 2b
+    mov x4, sp
+    add x5, sp, #1024
+    mov x7, #4
+5:
+.if {sha3}
+    ldp q0, q16, [x4, #0]
+    ldp q1, q17, [x4, #128]
+    ldp q2, q18, [x4, #256]
+    ldp q3, q19, [x4, #384]
+    ldp q4, q20, [x4, #512]
+    ldp q5, q21, [x4, #640]
+    ldp q6, q22, [x4, #768]
+    ldp q7, q23, [x4, #896]
+.else
+    ldr q0, [x4, #0]
+    ldr x8, [x4, #16]
+    ldr x9, [x4, #24]
+    ldr q1, [x4, #128]
+    ldr x10, [x4, #144]
+    ldr x11, [x4, #152]
+    ldr q2, [x4, #256]
+    ldr x12, [x4, #272]
+    ldr x13, [x4, #280]
+    ldr q3, [x4, #384]
+    ldr x14, [x4, #400]
+    ldr x15, [x4, #408]
+    ldr q4, [x4, #512]
+    ldr x16, [x4, #528]
+    ldr x17, [x4, #536]
+    ldr q5, [x4, #640]
+    ldr x19, [x4, #656]
+    ldr x20, [x4, #664]
+    ldr q6, [x4, #768]
+    ldr x21, [x4, #784]
+    ldr x22, [x4, #792]
+    ldr q7, [x4, #896]
+    ldr x23, [x4, #912]
+    ldr x24, [x4, #920]
+.endif
+    arg_round
+.if {sha3}
+    arg_emit 0,16,0
+    arg_emit 1,17,128
+    arg_emit 2,18,256
+    arg_emit 3,19,384
+    arg_emit 4,20,512
+    arg_emit 5,21,640
+    arg_emit 6,22,768
+    arg_emit 7,23,896
+.else
+    arg_out 0,8,9,0
+    arg_out 1,10,11,128
+    arg_out 2,12,13,256
+    arg_out 3,14,15,384
+    arg_out 4,16,17,512
+    arg_out 5,19,20,640
+    arg_out 6,21,22,768
+    arg_out 7,23,24,896
+.endif
+    add x4, x4, #32
+    add x5, x5, #32
+    add x0, x0, #32
+    subs x7, x7, #1
+    b.ne 5b
+    add sp, sp, #2048
+.if !{sha3}
+    mov x7, sp
+    ldp x19, x20, [x7, #0]
+    ldp x21, x22, [x7, #16]
+    ldp x23, x24, [x7, #32]
+    ldp x25, x26, [x7, #48]
+    ldp x27, x28, [x7, #64]
+    add sp, sp, #80
+.endif
+    ret
+.if {sha3}
+    .arch_extension nosha3
+.endif
+.purgem arg_out
+.purgem arg_sfeed
+.purgem arg_sread
+.purgem arg_scalar
+.purgem arg_mix
+.purgem arg_rot
+.purgem arg_half
+.purgem arg_left
+.purgem arg_right
+.purgem arg_round
+.purgem arg_read
+.purgem arg_save
+.purgem arg_store
+.purgem arg_emit
+"#,
+                sha3 = const $sha3,
+            );
         }
     };
 }
 
-/// Plain NEON: the rotations by 32, 24 and 16 are lane shuffles.
-mod neon {
-    use super::blamka2_umull as blamka2;
-
-    fill!("neon", true);
-
-    #[target_feature(enable = "neon")]
-    fn xor_rotr32(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        vreinterpretq_u64_u32(vrev64q_u32(vreinterpretq_u32_u64(veorq_u64(x, y))))
-    }
-
-    #[target_feature(enable = "neon")]
-    fn xor_rotr24(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        const TABLE: [u8; 16] = [3, 4, 5, 6, 7, 0, 1, 2, 11, 12, 13, 14, 15, 8, 9, 10];
-        // SAFETY: `TABLE` is 16 bytes.
-        let table = unsafe { vld1q_u8(TABLE.as_ptr()) };
-        vreinterpretq_u64_u8(vqtbl1q_u8(vreinterpretq_u8_u64(veorq_u64(x, y)), table))
-    }
-
-    #[target_feature(enable = "neon")]
-    fn xor_rotr16(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        const TABLE: [u8; 16] = [2, 3, 4, 5, 6, 7, 0, 1, 10, 11, 12, 13, 14, 15, 8, 9];
-        // SAFETY: `TABLE` is 16 bytes.
-        let table = unsafe { vld1q_u8(TABLE.as_ptr()) };
-        vreinterpretq_u64_u8(vqtbl1q_u8(vreinterpretq_u8_u64(veorq_u64(x, y)), table))
-    }
-
-    #[target_feature(enable = "neon")]
-    fn xor_rotr63(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        let z = veorq_u64(x, y);
-        veorq_u64(vshrq_n_u64::<63>(z), vaddq_u64(z, z))
-    }
-}
-
-/// SHA3's `xar`: one instruction for each XOR and rotation.
-mod sha3 {
-    use super::blamka2_umlal as blamka2;
-
-    fill!("neon,sha3", false);
-
-    #[target_feature(enable = "neon,sha3")]
-    fn xor_rotr32(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        vxarq_u64::<32>(x, y)
-    }
-
-    #[target_feature(enable = "neon,sha3")]
-    fn xor_rotr24(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        vxarq_u64::<24>(x, y)
-    }
-
-    #[target_feature(enable = "neon,sha3")]
-    fn xor_rotr16(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        vxarq_u64::<16>(x, y)
-    }
-
-    #[target_feature(enable = "neon,sha3")]
-    fn xor_rotr63(x: uint64x2_t, y: uint64x2_t) -> uint64x2_t {
-        vxarq_u64::<63>(x, y)
-    }
-}
+kernel!(neon, 0);
+kernel!(sha3, 1);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -511,15 +467,15 @@ mod tests {
 
     #[test]
     fn neon_matches_portable() {
-        // SAFETY: this backend requires NEON.
-        assert_matches_portable(|x, y, out| unsafe { neon::compress(x, y, out) });
+        assert_matches_portable(|x, y, out| Argon2Kernel::Neon.compress(x, y, out));
     }
 
     #[test]
     fn sha3_matches_portable() {
-        let Some(_) = HaveSha3::check() else { return };
-        // SAFETY: SHA3 checked above, and this backend requires NEON.
-        assert_matches_portable(|x, y, out| unsafe { sha3::compress(x, y, out) });
+        let Some(token) = HaveSha3::check() else {
+            return;
+        };
+        assert_matches_portable(|x, y, out| Argon2Kernel::Sha3(token).compress(x, y, out));
     }
 
     // `admin/ct-qemu` traces both fills where the host's valgrind cannot run
@@ -540,11 +496,9 @@ mod tests {
             next.0[i] = seed.wrapping_add(i as u64);
         }
         let word = ct_qemu::traced(|| {
-            // SAFETY: this backend requires NEON.
-            unsafe { neon::compress(&x, &y, Argon2Out::Xor(&mut next)) };
-            if HaveSha3::check().is_some() {
-                // SAFETY: SHA3 checked just above.
-                unsafe { sha3::compress(&x, &y, Argon2Out::Xor(&mut next)) };
+            Argon2Kernel::Neon.compress(&x, &y, Argon2Out::Xor(&mut next));
+            if let Some(token) = HaveSha3::check() {
+                Argon2Kernel::Sha3(token).compress(&x, &y, Argon2Out::Xor(&mut next));
             }
             next.0[0]
         });

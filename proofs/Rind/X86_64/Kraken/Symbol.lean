@@ -46,6 +46,49 @@ theorem Edge.movSym {m : SymOp} (e : exec (.movSym d m) s = some t)
   apply transfer (.inl rfl) b.bound
   exact ⟨rfl, rfl, fun _ => id, h.write d _, h.bytes, h.regions⟩
 
+/-- A symbol load has a step witness only at spans where its disp32 reaches the named operand. -/
+def SymbolLoad (i : Instr) (j : _root_.Instr) (offset : BitVec 32) : Prop :=
+  ∃ m, i.sym = some m ∧ ∀ [Kraken.Labels] {base p s t},
+    exec i s = some t → Linked p offset ((Mem.sym m).ea s.vg) →
+    Edge base p j s ((addrs i s).map .addr) t p.upper
+
+omit [Kraken.Labels] in
+theorem PackedRead.symbol {m : SymOp} {i j}
+    (form : PackedRead (.sym m) (rip disp) i j) : SymbolLoad i j disp := by
+  refine ⟨m, by cases form <;> rfl, ?_⟩
+  intro _ base p s t e link
+  rw [form.addrs]
+  apply Edge.access (.packed form)
+  intro k _ h
+  apply form.transfer h e
+  simpa only [rip, relative_eq, Int64.toBitVec_ofBitVec, Linked] using link
+
+/-- Translate RIP-relative loads with the displacement from the linked text. -/
+def translateLoad (offset : BitVec 32) : (i : Instr) → Option { j // SymbolLoad i j offset }
+  | .xload .paddd d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.add d)⟩
+  | .xload .pshufb d (.sym m) => some ⟨_, PackedRead.symbol (m := m) (.shuffle d)⟩
+  | .vbinSym .vpaddd l d r m => some ⟨_, PackedRead.symbol (m := m) (.vadd l d r)⟩
+  | .vbinSym .vpshufb l d r m => some ⟨_, PackedRead.symbol (m := m) (.vshuffle l d r)⟩
+  | .xload .movdqa r (.sym m) =>
+    some ⟨.avx .W64 .W128 (.movdqa (.avx (x r)) (.mem (rip offset))), m, rfl, by
+      intro _ base p s t e link
+      apply Edge.access (.movdqa r _)
+      intro k _ h
+      apply movdqaRead h e
+      simpa only [rip, relative_eq, Int64.toBitVec_ofBitVec, Linked] using link⟩
+  | .vmovdqaLoad l r (.sym m) =>
+    some ⟨.avx .W64 (wide l) (.vmovdqa (.avx (v l r)) (.mem (rip offset))), m, rfl, by
+      intro _ base p s t e link
+      apply Edge.access (.vmovdqa l r _)
+      intro k _ h
+      apply vmovdqaRead h e
+      simpa only [rip, relative_eq, Int64.toBitVec_ofBitVec, Linked] using link⟩
+  | _ => none
+
+/-- info: 'Rind.X86_64.Ground.translateLoad' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms translateLoad
+
 omit [Kraken.Labels] in
 /-- VG exposes the offset for table operands. Equal public symbol
 addresses turn equal offsets into equal physical reads. -/

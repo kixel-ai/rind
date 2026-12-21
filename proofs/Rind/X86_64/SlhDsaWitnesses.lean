@@ -55,12 +55,12 @@ private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 -- BEGIN x86_64
 abbrev Checks := Sha256Checks ∧ ∃ t, low.x86_64.cpu.HaveSha256.check = ok t
 private theorem blocks (h : Checks) : Sha256Blocks := sha256Blocks h.1
-private theorem glue (h : Checks) : Glue := ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, h.2⟩
+private theorem glue (h : Checks) : Glue := ⟨h.2⟩
 -- END x86_64
 /- BEGIN aarch64
 abbrev Checks := Sha256Checks
 private theorem blocks (h : Checks) : Sha256Blocks := sha256Blocks h
-private theorem glue (_h : Checks) : Glue := ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩
+private theorem glue (_h : Checks) : Glue := ⟨⟩
 END aarch64 -/
 
 private theorem fill {n : Usize} (hf : getrandom.Returns n) :

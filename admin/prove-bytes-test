@@ -5,6 +5,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import importlib.machinery
 import importlib.util
 import io
+import re
 from pathlib import Path
 import runpy
 import shutil
@@ -44,6 +45,32 @@ class AffineBindingTests(unittest.TestCase):
                     affine(changed)
 
 
+class OnePassTests(unittest.TestCase):
+    def test_sysv_dispatch_and_tag(self):
+        check = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["one_pass"]
+        source = (ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()
+        check(source)
+        for old, new in [
+            ("match (seal, avx2)", "match (!seal, avx2)"),
+            ("(true, Some(_))", "(true, None)"),
+            ("seal_avx2(ptr,", "open_avx2(ptr,"),
+            ('open_sse,\n    "open_sse"', 'open_sse,\n    "open_avx2"'),
+            ("ptr, ptr, inout.len()", "ptr, aad.as_ptr(), inout.len()"),
+            ("aad.len(), &data", "inout.len(), &data"),
+            ("counter: 0,", "counter: 1,"),
+            ("counter: u32,", "counter: u64,"),
+            ("key: *key,", "key: [0; 32],"),
+            ("nonce: *nonce,", "nonce: [0; 12],"),
+            ("align(16)", "align(8)"),
+            ("data: *const Data,", "data: *mut Data,"),
+            ("tag.to_le_bytes()", "tag.to_be_bytes()"),
+        ]:
+            with self.subTest(change=old):
+                self.assertIn(old, source)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                    check(source.replace(old, new, 1))
+
+
 class InlineBindingTests(unittest.TestCase):
     def test_mix_add_abi(self):
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
@@ -78,6 +105,111 @@ class InlineBindingTests(unittest.TestCase):
                             bindings["x86_mix_adds"](hol)
 
 
+class ResultKeyTests(unittest.TestCase):
+    # Load the driver's actual definitions and object parser without running a proof.
+    # Only the shell derivation and large source trees are stand-ins.
+    script = r"""
+set -euo pipefail
+export XDG_CACHE_HOME=$PWD/cache
+source <(sed -n '/^check_count() {/,/^}/p; /^sample_memory_gib() {/,/^}/p; /^jobs_fitting() {/,/^}/p; /^triple() {/,/^arm_pilot() (/ { /^arm_pilot() (/!p; }' admin/prove)
+result_shells[hol-light]=fixture
+for job in hol-light-x86_64 hol-light-x86_64-unit hol-light-armv7 bytes cosim lean; do
+    if [[ $job == lean ]]; then
+        result_hash key lean proofs/hol-light/objects.txt
+    else
+        result_hash key "$job"
+    fi
+    cat key
+done
+"""
+
+    def setUp(self):
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("admin/prove", "admin/translation-cache.sh", ".github/workflows/prove.yml",
+                     "proofs/hol-light/objects.txt"):
+            path = self.work / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, path)
+        # Fill each declared path with a tiny input. Expand globs in the real checkout.
+        inventory = self.script.split("result_shells[")[0] + """
+files_hash() { printf '%s\\n' "$@" >&3; }
+for job in hol-light-x86_64 bytes lean cosim; do
+    result_inputs "$job" >"$XDG_CACHE_HOME/$job"
+done 3>&1
+"""
+        inventory = inventory.replace("$PWD/cache", "$1/cache")
+        paths = subprocess.check_output(["bash", "-c", inventory, "_", self.work], cwd=ROOT, text=True)
+        for name in set(paths.splitlines()) | {"admin/vg-bytes", "proofs/verified-garbage/RindIsa/Proven.lean",
+                                              "rind/src/low/x86_64/wrapper.rs"}:
+            path = self.work / name
+            if (ROOT / name).is_dir():
+                path.mkdir(parents=True, exist_ok=True)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+
+    def keys(self):
+        lines = subprocess.check_output(["bash", "-c", self.script], cwd=self.work, text=True)
+        return dict(line.rsplit("-", 1) for line in lines.splitlines())
+
+    def test_scope(self):
+        baseline = self.keys()
+        hol = {"hol-light-x86_64", "hol-light-x86_64-unit"}
+        self.assertEqual(set(baseline), hol | {"hol-light-armv7", "cosim", "bytes", "lean"})
+        for name, old, new, affected in [
+            ("admin/prove", "cosim_split() {", "cosim_split() { false;", {"cosim"}),
+            ("admin/prove", "hol_axioms_print() {", "hol_axioms_print() { false;", {"bytes"}),
+            ("admin/prove", "kernel_replay() {", "kernel_replay() { false;", {"lean"}),
+            ("admin/translation-cache.sh", "cached_locked() {", "cached_locked() { false;", {"bytes", "lean"}),
+            ("admin/prove", "hol_light_compile() {", "hol_light_compile() { false;", {"cosim", "bytes"}),
+            ("admin/prove", "vg() {", "vg() { false;", set()),
+            ("proofs/hol-light/objects.txt", "proof x86_64 ", "proof x86_64 new.ml\nproof x86_64 ", hol | {"bytes"}),
+            ("proofs/hol-light/objects.txt", "x25519_NEON", "changed", {"hol-light-armv7", "bytes"}),
+            (".github/workflows/prove.yml", "check: hol-light x86_64", "check: changed", hol),
+            (".github/workflows/prove.yml", "admin/prove bytes", "admin/prove changed", {"bytes"}),
+            (".github/workflows/prove.yml", "admin/prove vg", "admin/prove changed", set()),
+            ("admin/vg-bytes", "", "edit", set()),
+            ("admin/hol-axioms-armv7", "", "edit", {"bytes", "lean"}),
+            ("admin/apple-bytes", "", "edit", {"bytes", "lean"}),
+            ("admin/wrapper-abi/manifest.py", "", "edit", {"bytes", "lean"}),
+            ("rind/src/low/x86_64/wrapper.rs", "", "edit", {"bytes"}),
+            ("proofs/verified-garbage/RindIsa/Proven.lean", "", "edit", {"bytes"}),
+            ("thirdparty/s2n-bignum/RIND.md", "", "edit", set(baseline)),
+        ]:
+            with self.subTest(name=name, old=old):
+                path = self.work / name
+                original = path.read_text() if path.exists() else ""
+                changed = original.replace(old, new, 1)
+                self.assertNotEqual(original, changed)
+                path.write_text(changed)
+                try:
+                    keys = self.keys()
+                    self.assertEqual({k for k in baseline if baseline[k] != keys[k]}, affected)
+                finally:
+                    path.write_text(original)
+
+    def test_helper_closure(self):
+        # Bash emits only the selected definitions. Check references in their
+        # bodies, including trap handlers and commands passed to cached.
+        names = set(re.findall(r"^(\w+)\(\) [({]", "\n".join(
+            (ROOT / "admin" / file).read_text() for file in ("prove", "translation-cache.sh")), re.M))
+        for job in ("hol-light-x86_64", "cosim", "bytes", "lean"):
+            content = (self.work / "cache" / job).read_text()
+            if job == "lean":
+                # Skip dispatch for other commands, retaining the full Lean driver.
+                start = content.index("if [[ $only == vg ]];")
+                content = content[:content.index("if [[ -z $only || $only == bytes ]];")] + content[content.index("# Parallel workers inherit", start):]
+            selected = set(re.findall(r"^(\w+) ?\(\)", content, re.M))
+            # Only shell commands, not paths, variable names or embedded prose.
+            calls = set(re.findall(r"(?:^\s*|\$\(|<\(|&& |\|\| |trap )(\w+)(?=[ ;\n])", content, re.M))
+            calls.update(re.findall(r'^\s*cached "\S+" "\S+" (\w+)', content, re.M))
+            if job == "lean":
+                # These branches exit before computing the whole Lean key.
+                calls -= {"external_kernels", "spec_tests"}
+            # result_inputs emits its selected branch into the hash directly.
+            self.assertEqual((calls & names) - selected - {"result_inputs"}, set(), job)
+
+
 class LeanKeyWrapperTests(unittest.TestCase):
     def test_mldsa_pointwise_register_swap_invalidates_lean_result_key(self):
         prove = (ROOT / "admin/prove").read_text()
@@ -100,6 +232,8 @@ class LeanKeyWrapperTests(unittest.TestCase):
             acc_blocks = bindings["accumulations"](hol)
             arm_mix, x86_mix = bindings["arm_mix_adds"](hol), bindings["x86_mix_adds"](hol)
             chacha_call = bindings["chacha"](hol)
+            permute_call = bindings["keccak_permute"](hol)
+            sha256x8_call = bindings["sha256x8"](hol)
 
             def emit_and_hash(hol_mod, work):
                 out = work / "assembly-axioms"
@@ -107,7 +241,9 @@ class LeanKeyWrapperTests(unittest.TestCase):
                 (out / "X86_64").mkdir(parents=True)
                 bindings["emit"](
                     out, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks,
-                    bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call,
+                    bindings["pointwise"](hol_mod), arm_mix, x86_mix, affine_calls, chacha_call, bindings["chacha_arm"](),
+                    bindings["one_pass"]((ROOT / "rind/src/low/x86_64/chacha20poly1305.rs").read_text()),
+                    permute_call, sha256x8_call,
                 )
                 rooted_fn = prove[prove.index("rooted_hash() {"):prove.index("\n}\n", prove.index("rooted_hash() {")) + 3]
                 digest = subprocess.check_output(

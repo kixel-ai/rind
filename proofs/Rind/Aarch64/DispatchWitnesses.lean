@@ -25,7 +25,11 @@ theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.expand_chacha20_poly130
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, trivial⟩
 
 theorem p384Select : hypotheses_of% bignum_aff_point_select_p384_spec :=
-  ⟨Array.repeat 12#usize 0#u64, (Array.repeat 12#usize 0#u64).to_slice,
-    1#u8, by decide, trivial⟩
+  ⟨Array.repeat 12#usize 0#u64, (Array.repeat 192#usize 0#u64).to_slice,
+    1#u8, by simp, trivial⟩
+
+theorem p521Select : hypotheses_of% bignum_aff_point_select_p521_spec :=
+  ⟨Array.repeat 18#usize 0#u64, (Array.repeat 288#usize 0#u64).to_slice,
+    1#u8, by simp, trivial⟩
 
 end rind.aarch64.witness

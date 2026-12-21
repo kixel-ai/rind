@@ -113,4 +113,144 @@ theorem Read.access {m : MemOp} {w : Width} {i j}
       | rw [BitVec.setWidth_eq_append (by decide)]
         exact h.writeV _ _ 0 .l128
 
+open VG.X86_64 (VBinOp VLen)
+
+/-- VG represents a VEX memory source by a base register. RindIsa adds
+the corresponding RIP-relative form. -/
+def vbinRead (op : VBinOp) (l : VLen) (d r : Xmm) : Mem → Instr
+  | .op m => .vg (.vbinLoad op l d r m)
+  | .sym m => .vbinSym op l d r m
+
+/-- Legacy SSE reads the destination before writing it. VEX reads a
+separate first source, which may alias the destination. -/
+inductive PackedRead (m : Mem) (a : AddrExpr) : Instr → _root_.Instr → Prop
+  | add (d : Xmm) : PackedRead m a (.xload .paddd d m)
+      (.avx .W64 .W128 (.padd .W32 (.avx (x d)) (.mem a)))
+  | shuffle (d : Xmm) : PackedRead m a (.xload .pshufb d m)
+      (.avx .W64 .W128 (.pshufb (.avx (x d)) (.mem a)))
+  | vadd (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpaddd l d r m)
+      (.avx .W64 (wide l) (.vpadd .W32 (.avx (v l d)) (.avx (v l r)) (.mem a)))
+  | vshuffle (l : VLen) (d r : Xmm) : PackedRead m a (vbinRead .vpshufb l d r m)
+      (.avx .W64 (wide l) (.vpshufb (.avx (v l d)) (.avx (v l r)) (.mem a)))
+
+theorem PackedRead.addrs {m a i j} (f : PackedRead m a i j) (s : State) :
+    addrs i s = [m.ea s.vg] := by
+  cases f <;> cases m <;> rfl
+
+private theorem addMemory (a b : BitVec 256) :
+      BitVec.packedBinOp (simdW := .W256) .W32 (· + ·) a b =
+      join .l256 (VG.X86_64.XBinOp.paddd.eval (a.extractLsb' 0 128) (b.extractLsb' 0 128))
+        (VG.X86_64.XBinOp.paddd.eval (a.extractLsb' 128 128) (b.extractLsb' 128 128)) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← packedAdd, ← packedAdd, ← join_packed .l256 _ (by decide), lanes, lanes]
+
+private theorem shuffleMemory (a b : BitVec 256) :
+    a.shuffleBytes b =
+      join .l256 (VG.X86_64.XBinOp.pshufb.eval (a.extractLsb' 0 128) (b.extractLsb' 0 128))
+        (VG.X86_64.XBinOp.pshufb.eval (a.extractLsb' 128 128) (b.extractLsb' 128 128)) := by
+  have lanes (u : BitVec 256) : join .l256 (u.extractLsb' 0 128) (u.extractLsb' 128 128) = u :=
+    BitVec.extractLsb'_append_extractLsb'
+  rw [← shuffledBytes, ← shuffledBytes, ← join_shuffle, lanes, lanes]
+
+set_option maxHeartbeats 800000 in
+/-- Only the legacy forms require alignment. In both addressing modes
+the same mapped bytes supply the second operand, low lane first. -/
+theorem PackedRead.transfer [Kraken.Labels] {m a i j} (f : PackedRead m a i j)
+    {s t : State} {k : MachineData} {p : Std.Rco Int64} (h : Matches s.vg k)
+    (e : exec i s = some t) (ea : a.interp (address_size := ⟨.W64⟩) k.regs p = m.ea s.vg) :
+    Transfer p (run j k p) (m.ea s.vg) (Result k t p.upper) := by
+  cases f with
+  | add d | shuffle d =>
+    simp only [exec, VG.X86_64.State.load128] at e
+    split at e <;> try contradiction
+    rename_i aligned
+    split at e <;> cases e
+    rename_i hr
+    have b := h.regions _ _ hr
+    simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx,
+      MachineData.setAvxLegacy, Bool.true_and, isAligned, aligned, ea, AvxWidth.bytes,
+      h.bytes.load b, readBits, h.readX, BitVec.setWidth_eq]
+    apply Ground.transfer (.inl rfl) b.bound
+    first | erw [packedAdd] | rw [shuffledBytes]
+    exact ⟨rfl, rfl, fun _ => id, h.writeX d _, h.bytes, h.regions⟩
+  | vadd l d r | vshuffle l d r =>
+    cases l <;> cases m <;> simp only [vbinRead, exec, VG.X86_64.exec, Mem.ea] at e ea ⊢
+    all_goals
+      obtain ⟨_, mapped, rfl⟩ := Option.map_eq_some_iff.mp e
+      obtain ⟨_, loaded, rfl⟩ := Option.map_eq_some_iff.mp mapped
+      simp only [VG.X86_64.State.load128, VG.X86_64.State.load256] at loaded
+      split at loaded <;> cases loaded
+      rename_i hr
+      have b := h.regions _ _ hr
+      simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp, MachineData.loadAvx,
+        MachineData.setAvx, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ea, wide, AvxWidth.bytes,
+        h.bytes.load b, readBits, v, h.readX, h.readY, BitVec.setWidth_eq]
+      apply Ground.transfer (.inl rfl) b.bound
+      refine ⟨rfl, rfl, fun _ => id, ?_, h.bytes, h.regions⟩
+      first
+      | guard_hyp b : Backed _ _ 16
+        first | erw [packedAdd] | erw [shuffledBytes]
+        exact h.setV .l128 d _ 0
+      | guard_hyp b : Backed _ _ 32
+        first | erw [addMemory] | erw [shuffleMemory]
+        simp only [VG.X86_64.State.ymm, BitVec.extractLsb'_append_eq_left,
+          BitVec.extractLsb'_append_eq_right]
+        exact h.setV .l256 d _ _
+
+end Rind.X86_64.Ground
+
+@[expose] public section
+namespace Rind.X86_64.Ground
+
+private theorem setWidth64_low (x : BitVec 64) :
+    BitVec.extractLsb' 0 128 (BitVec.setWidth 256 x) = BitVec.setWidth 128 x := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth]
+  simp [hi, show i < 256 by omega]
+
+private theorem setWidth64_high (x : BitVec 64) :
+    BitVec.extractLsb' 128 128 (BitVec.setWidth 256 x) = 0 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth]
+  simp [hi, show 128 + i < 256 by omega]
+  rw [BitVec.getLsbD_of_ge x (128 + i) (by omega)]
+
+inductive IsaRead (m : MemOp) (a : AddrExpr) : Rind.X86_64.Instr → _root_.Instr → Prop
+  | vmovq (d : Xmm) : IsaRead m a (.vload .vmovq d m)
+      (.avx .W64 .W128 (.vmovIn .W64 (x d) (.mem a)))
+
+set_option exponentiation.threshold 512 in
+theorem IsaRead.access {m : MemOp} {w : Width} {i j}
+    (form : IsaRead m (address m w) i j) (hw : w.bytes = m.scale) : ExtensionAccess i j := by
+  intro s t k h e _ p
+  cases form with
+  | vmovq d =>
+    simp only [Rind.X86_64.exec, VLoad.read, VG.X86_64.State.load64] at e
+    split at e <;> try contradiction
+    rename_i hr
+    have b := h.regions _ _ hr
+    refine ⟨s.vg.ea m, rfl, ?_⟩
+    simp only [run, Instr.interp, AvxOperation.interp, AvxRegOrMem.interp,
+      RegOrMem.interp, MachineData.loadAvx, MachineData.load, MachineData.setAvx, Width.bytes, Reg.interp,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte, h.ea m w hw p,
+      AvxWidth.bytes, BitVec.zeroExtend, BitVec.setWidth_eq, h.bytes.load b,
+      readBits]
+    apply transfer (.inl rfl) b.bound
+    refine ⟨rfl, rfl, fun _ => id, ?_⟩
+    simp only [Option.map_eq_some_iff] at e
+    rcases e with ⟨a, ⟨a1, ha1, ha⟩, ht⟩
+    obtain rfl := Option.some.inj ha1
+    subst a
+    subst t
+    have rel := h.toRelated.setV .l128 d
+      ((s.vg.mem.readW (s.vg.ea m) 64).setWidth 128) 0
+    refine ⟨?_, h.bytes, h.regions⟩
+    simp only [VG.Mem.readW]
+    simp only [VG.Mem.readW] at rel
+    rw [setWidth64_low, setWidth64_high]
+    simpa [join, v, VG.X86_64.State.setV, BitVec.setWidth_eq, h.bytes.load b] using rel
+
 end Rind.X86_64.Ground

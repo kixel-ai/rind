@@ -183,7 +183,7 @@ and otherwise, for the formatted message `M′`, returns what
 whose signing bound keeps `κ` within 16 bits (`SignMuOutcome`), or `Fault`
 when its loops finish within bounds whose signing bound is rind's attempt
 limit and each attempt rejects. -/
-theorem sign_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_87 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
       (Std.Array U8 4627#usize))
@@ -203,7 +203,7 @@ theorem sign_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_87_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_87_of_outcome h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -211,7 +211,7 @@ theorem sign_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   exact hs
 
 /-- ML-DSA-65's, as `sign_87`. -/
-theorem sign_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_65 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
       (Std.Array U8 3309#usize))
@@ -231,7 +231,7 @@ theorem sign_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_65_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_65_of_outcome h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -239,7 +239,7 @@ theorem sign_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   exact hs
 
 /-- ML-DSA-44's, as `sign_87`. -/
-theorem sign_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_44 (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
       (Std.Array U8 2420#usize))
@@ -259,7 +259,7 @@ theorem sign_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_44_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_44_of_outcome h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -402,7 +402,7 @@ then a failed draw of `rnd`, and otherwise returns a signature
 returns at rind's attempt limit within some `SampleInBall` bound, or `Fault`
 when each attempt rejects, where `ML-DSA.Sign_internal` returns `none`. It
 never fails otherwise; when a `SampleInBall` never finishes, it runs forever. -/
-theorem sign_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_87_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 2592#usize) (Std.Array U8 4896#usize)
       (Std.Array U8 4627#usize))
@@ -426,7 +426,7 @@ theorem sign_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
-    (sign_mu_87_returns havx h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+    (sign_mu_87_returns h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
     refine ⟨ball, ?_⟩
@@ -440,7 +440,7 @@ theorem sign_87_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
     exact hrej
 
 /-- ML-DSA-65's, as `sign_87_returns`. -/
-theorem sign_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_65_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1952#usize) (Std.Array U8 4032#usize)
       (Std.Array U8 3309#usize))
@@ -464,7 +464,7 @@ theorem sign_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
-    (sign_mu_65_returns havx h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+    (sign_mu_65_returns h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
     refine ⟨ball, ?_⟩
@@ -478,7 +478,7 @@ theorem sign_65_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
     exact hrej
 
 /-- ML-DSA-44's, as `sign_87_returns`. -/
-theorem sign_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
+theorem sign_44_returns (h : RunsSha3) (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g)
     (hent : ∃ e, low.entry.Entry.new_secret = ok e) {X : Type}
     (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 1312#usize) (Std.Array U8 2560#usize)
       (Std.Array U8 2420#usize))
@@ -502,7 +502,7 @@ theorem sign_44_returns (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : �
   rw [hex]
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
   refine p_sign_returns _ _ hS _ ex mu rnd _ _ fun sc sg hsc hsg => WP.dspec_mono
-    (sign_mu_44_returns havx h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+    (sign_mu_44_returns h hmcdt _ hP b _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
       (by rw [hskv]; exact hA) mu rnd sc hsc sg hsg) fun r' hr' => ⟨hr'.2.1, fun hok => ?_, fun hne => ?_⟩
   · obtain ⟨ball, hs⟩ := hr'.2.2.1 hok
     refine ⟨ball, ?_⟩

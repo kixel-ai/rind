@@ -1,4 +1,6 @@
 module
+import Mathlib.Tactic.IntervalCases
+public import Rind.X86_64.Kraken.Wide
 public import Rind.X86_64.Kraken.Sha256
 
 @[expose] public section
@@ -21,6 +23,90 @@ private theorem shuffle (a : BitVec 128) (v : BitVec 8) :
   simp
 
 def imm8 (v : BitVec 8) : ConstExpr := .int64 (.ofBitVec (v.setWidth 64))
+
+private theorem packedAddQ (a b : BitVec 128) :
+    BitVec.packedBinOp (simdW := .W128) .W64 (· + ·) a b = XBinOp.paddq.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  rw [packed_getLsbD]
+  change j < 128 at hj
+  simp only [XBinOp.eval, VG.X86_64.qword, BitVec.getLsbD_append]
+  by_cases lo : j < 64
+  · simp [lo, show j % 64 = j by omega, show j / 64 = 0 by omega]
+  · have hi : j - 64 < 64 := by omega
+    simp [lo, hi, show j % 64 = j - 64 by omega, show j / 64 = 1 by omega]
+  exact hj
+
+private theorem packedAddW (a b : BitVec 128) :
+    BitVec.packedBinOp (simdW := .W128) .W16 (· + ·) a b = XBinOp.paddw.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  rw [packed_getLsbD]
+  simp only [XBinOp.eval, VG.X86_64.word, VG.X86_64.ofWords,
+    BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
+  interval_cases j <;> simp
+  exact hj
+
+private theorem unpackLo16 (a b : BitVec 128) :
+    BitVec.unpack 16 (high := false) a b = XBinOp.punpcklwd.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  unfold BitVec.unpack
+  rw [ofLanes_getLsbD _ (by decide) hj]
+  simp only [XBinOp.eval, VG.X86_64.word, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+    BitVec.lane, VG.X86_64.ofWords, VG.X86_64.ofDwords]
+  interval_cases j <;> simp
+
+private theorem unpackHi16 (a b : BitVec 128) :
+    BitVec.unpack 16 (high := true) a b = XBinOp.punpckhwd.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  unfold BitVec.unpack
+  rw [ofLanes_getLsbD _ (by decide) hj]
+  simp only [XBinOp.eval, VG.X86_64.word, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+    BitVec.lane, VG.X86_64.ofWords, VG.X86_64.ofDwords]
+  interval_cases j <;> simp
+
+private theorem unpackLo32 (a b : BitVec 128) :
+    BitVec.unpack 32 (high := false) a b = XBinOp.punpckldq.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  unfold BitVec.unpack
+  rw [ofLanes_getLsbD _ (by decide) hj]
+  simp only [XBinOp.eval, VG.X86_64.dword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+    BitVec.lane, VG.X86_64.ofWords, VG.X86_64.ofDwords]
+  interval_cases j <;> simp
+
+private theorem unpackHi32 (a b : BitVec 128) :
+    BitVec.unpack 32 (high := true) a b = XBinOp.punpckhdq.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  unfold BitVec.unpack
+  rw [ofLanes_getLsbD _ (by decide) hj]
+  simp only [XBinOp.eval, VG.X86_64.dword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+    BitVec.lane, VG.X86_64.ofWords, VG.X86_64.ofDwords]
+  interval_cases j <;> simp
+
+private theorem unpackLo64 (a b : BitVec 128) :
+    BitVec.unpack 64 (high := false) a b = XBinOp.punpcklqdq.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  unfold BitVec.unpack
+  rw [ofLanes_getLsbD _ (by decide) hj]
+  simp only [XBinOp.eval, VG.X86_64.qword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+    BitVec.lane, VG.X86_64.ofWords, VG.X86_64.ofDwords]
+  interval_cases j <;> simp
+
+private theorem unpackHi64 (a b : BitVec 128) :
+    BitVec.unpack 64 (high := true) a b = XBinOp.punpckhqdq.eval a b := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  unfold BitVec.unpack
+  rw [ofLanes_getLsbD _ (by decide) hj]
+  simp only [XBinOp.eval, VG.X86_64.qword, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append,
+    BitVec.lane, VG.X86_64.ofWords, VG.X86_64.ofDwords]
+  interval_cases j <;> simp
+
 
 theorem imm8_bits [Kraken.Labels] (v : BitVec 8) (p : Std.Rco Int64) :
     ((imm8 v).interp! p).toBitVec.take 8 = v := by
@@ -77,6 +163,7 @@ private theorem bytesSelf (a : BitVec 128) : ofBytes (byte a) = a := by
   change a.extractLsb' 0 128 = a
   simp
 
+set_option maxRecDepth 5000 in
 private theorem alignedByte (a b : BitVec 128) (n : BitVec 8) (i : Nat) (hi : i < 16) :
     byte (alignRight a b n) i =
       (if i + n.toNat < 16 then byte b (i + n.toNat) else
@@ -102,11 +189,11 @@ theorem alignedBytes (a b : BitVec 128) (n : BitVec 8) :
   apply bytesCongr
   intro i hi
   rw [alignedByte a b n i hi]
-  simp only [Nat.mod_eq_of_lt hi, Nat.div_eq_of_lt hi, Nat.mul_zero, Nat.zero_add, byte, BitVec.lane]
+  simp only [Nat.mod_eq_of_lt hi, Nat.div_eq_of_lt hi, Nat.mul_zero, Nat.zero_add, byte, BitVec.lane, VG.X86_64.ofWords, VG.X86_64.ofDwords]
   rfl
 
 inductive Packed (d r : Xmm) : XOp → AvxOperation .W128 → Prop
-  | add : Packed d r (.bin .paddd d r) (.paddd (.avx (x d)) (.avx (x r)))
+  | add : Packed d r (.bin .paddd d r) (.padd .W32 (.avx (x d)) (.avx (x r)))
   | shuffle (n : BitVec 8) : Packed d r (.pshufd d r n)
       (.pshufd (.avx (x d)) (.avx (x r)) (imm8 n))
   | bytes : Packed d r (.bin .pshufb d r) (.pshufb (.avx (x d)) (.avx (x r)))
@@ -115,6 +202,8 @@ inductive Packed (d r : Xmm) : XOp → AvxOperation .W128 → Prop
   | blend (n : BitVec 8) : Packed d r (.pblendw d r n)
       (.pblendw (.avx (x d)) (.avx (x r)) (imm8 n))
 
+set_option maxHeartbeats 1000000 in
+set_option maxRecDepth 10000 in
 theorem Packed.refines {d r i j} (form : Packed d r i j) :
     Refines (.xop i) (.avx .W64 .W128 j) := by
   intro s t k h e
@@ -127,5 +216,148 @@ theorem Packed.refines {d r i j} (form : Packed d r i j) :
       MachineData.setAvxLegacy, h.readX, imm8_bits, Ground.shuffle, shuffledBytes, alignedBytes, blendedWords]
     try erw [packedAdd]
     exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+
+
+theorem pxor (d r : Xmm) : Refines (.xop (.bin .pxor d r))
+    (.avx .W64 .W128 (.pxor (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX, VG.X86_64.XBinOp.eval]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem pand (d r : Xmm) : Refines (.xop (.bin .pand d r))
+    (.avx .W64 .W128 (.pand (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX, VG.X86_64.XBinOp.eval]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem pandn (d r : Xmm) : Refines (.xop (.bin .pandn d r))
+    (.avx .W64 .W128 (.pandn (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX, VG.X86_64.XBinOp.eval]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem por (d r : Xmm) : Refines (.xop (.bin .por d r))
+    (.avx .W64 .W128 (.por (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX, VG.X86_64.XBinOp.eval]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem paddw (d r : Xmm) : Refines (.xop (.bin .paddw d r))
+    (.avx .W64 .W128 (.padd .W16 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [packedAddW]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem paddq (d r : Xmm) : Refines (.xop (.bin .paddq d r))
+    (.avx .W64 .W128 (.padd .W64 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [packedAddQ]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem punpcklwd (d r : Xmm) : Refines (.xop (.bin .punpcklwd d r))
+    (.avx .W64 .W128 (.punpckl .W16 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [unpackLo16]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem punpckhwd (d r : Xmm) : Refines (.xop (.bin .punpckhwd d r))
+    (.avx .W64 .W128 (.punpckh .W16 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [unpackHi16]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem punpckldq (d r : Xmm) : Refines (.xop (.bin .punpckldq d r))
+    (.avx .W64 .W128 (.punpckl .W32 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [unpackLo32]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem punpckhdq (d r : Xmm) : Refines (.xop (.bin .punpckhdq d r))
+    (.avx .W64 .W128 (.punpckh .W32 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [unpackHi32]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem punpcklqdq (d r : Xmm) : Refines (.xop (.bin .punpcklqdq d r))
+    (.avx .W64 .W128 (.punpckl .W64 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [unpackLo64]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
+theorem punpckhqdq (d r : Xmm) : Refines (.xop (.bin .punpckhqdq d r))
+    (.avx .W64 .W128 (.punpckh .W64 (.avx (x d)) (.avx (x r)))) := by
+  intro s t k h e
+  simp only [VG.X86_64.exec, Option.some.injEq] at e
+  subst t
+  refine ⟨rfl, rfl, ?_⟩
+  intro _ p
+  simp only [Instr.interp, Kraken.Effects.All, AvxOperation.interp, AvxRegOrMem.interp,
+    MachineData.setAvxLegacy, h.readX]
+  erw [unpackHi64]
+  exact ⟨trivial, rfl, rfl, h.writeX d _⟩
+
 
 end Rind.X86_64.Ground

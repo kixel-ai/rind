@@ -5,7 +5,7 @@ public import VerifiedGarbage.Impl.AesGcm.AArch64.SealGather
 public import VerifiedGarbage.Proof.Framework.Block
 public import VerifiedGarbage.Proof.Framework.Covers
 public import VerifiedGarbage.Proof.Framework.WriteBytes
-import VerifiedGarbage.Proof.Cmac.Stream
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.AesGcm.AArch64.Env
 import VerifiedGarbage.Proof.AesGcm.AArch64.Callee
 import VerifiedGarbage.Proof.Cmac.Spec
@@ -36,7 +36,7 @@ namespace VG.Proof.AesGcm.AArch64.Gather
 
 open VG VG.AArch64 VG.AArch64.RegUpd VG.Impl.AesGcm.AArch64 VG.Impl.AesGcm.AArch64.SealGather VG.WriteBytes
 open VG.Spec.Aes (bytesAt)
-open VG.Proof.Cmac.Stream (bytesAt_append)
+open VG.Proof.Framework.BytesAt (bytesAt_append)
 open VG.Proof.AesGcm.AArch64 (LoopPre WordAt copyW_ok eval_zero eval_nonzero succ_ofNat loopRegs covers_prefix covers_off)
 
 /-- The registers the copy of a slice writes. -/

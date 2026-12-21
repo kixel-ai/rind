@@ -20,7 +20,7 @@ cargo metadata --format-version 1 --no-deps --locked |
 import fnmatch, sys, tomllib
 manifests = sys.stdin.read().split()
 for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
-    if task.get("workspace") != "cargo":
+    if task.get("workspace") != "cargo" and name != "msrv":
         continue
     for manifest in manifests:
         if not any(manifest.startswith(p) if p.endswith("/") else fnmatch.fnmatch(manifest, p) for p in task["paths"]):
@@ -49,7 +49,7 @@ unset CHECK_QUEUE CHECK_MODULES
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/sh" "$fixture/bin"
-cp sh/{ci,changed,dispatch}.sh "$fixture/sh/"
+cp sh/{ci,changed,dispatch,doctest-env}.sh "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"
