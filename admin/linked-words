@@ -214,13 +214,21 @@ def main():
         fail(f"{path} lists no direct call")
     out.mkdir(parents=True, exist_ok=True)
     bodies, registrations, tables = vg_listing(tools, vg, out, symbol, objects)
-    roots = [symbol(name) for name in [*functions, *sorted(registrations)]]
+    roots = [symbol(name) for name in [*functions, *sorted(registrations)] if name not in blocks]
     functions.update(bodies)
     binary = out / "linked"
+    # lld's --undefined cannot root local symbols. Retain the eight inline
+    # blocks by section, including private unchecked functions in rind-low.
+    script = out / "blocks.ld"
+    names = [symbol(name) for name in blocks]
+    if not all(re.fullmatch(r"[A-Za-z0-9_.]+", name) for name in names):
+        fail("unexpected inline symbol in linker script")
+    keep = "".join(f"KEEP(*(.text.{name}))\n" for name in names)
+    script.write_text("SECTIONS { .text : {\n" + keep + "*(.text .text.*) } } INSERT AFTER .rodata;\n")
     # Unwind tables name std's personality routine, which nothing here runs.
     subprocess.run([tools / "rust-lld", "-flavor", "gnu", "-o", binary, "--gc-sections",
                     "-e", roots[0], "--defsym=rust_eh_personality=0",
-                    *(f"--undefined={root}" for root in roots), rlib], check=True)
+                    *(f"--undefined={root}" for root in roots), "-T", script, "--whole-archive", rlib], check=True)
 
     address, sizes, kinds = {}, {}, {}
     for line in subprocess.check_output([tools / "llvm-nm", "-S", "--defined-only", binary], text=True).splitlines():
@@ -250,6 +258,8 @@ def main():
     def linked(name):
         sym = symbol(name)
         offset = blocks.get(name, 0)
+        if sym not in address:
+            fail(f"{name}: missing from linked image")
         entry = address[sym] + offset
         n = len(functions[name].words)
         if not n or offset < 0 or entry % 4 or offset + 4 * n > sizes[sym]:
