@@ -63,6 +63,24 @@ touch doomed
 git add sh doomed
 commit 'Selector fixture'
 
+# The drop manifest scans every Rust source, including newly added modules.
+# Both the queue and the local dispatcher must notice an isolated addition.
+mkdir -p admin rind/src/mid
+cp "$root/quest.toml" .
+touch admin/drop-glue-test
+echo 'from pathlib import Path; Path("manifest-ran").touch()' >admin/drop-manifest
+git add quest.toml admin
+commit 'Drop manifest fixture'
+mkdir -p rind-low/src/low/x86_64
+for source in rind/src/mid/new.rs rind-low/src/low/x86_64/cpuid.rs; do
+    touch "$source"
+    quest test --tier pr --base HEAD --query | jq -e 'any(.include[]; .task == "drops")' >/dev/null
+    CHECK_MODULES=drops ALLOW_HOST_TOOLCHAIN=1 bash sh/dispatch.sh check HEAD
+    test -f manifest-ran
+    rm "$source" manifest-ran
+done
+rm -r rind rind-low
+
 # A stacked PR's parent, which gh names, is the base.
 git update-ref refs/remotes/origin/main HEAD
 commit 'Parent change'

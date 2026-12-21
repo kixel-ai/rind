@@ -7,7 +7,3 @@
 ## Plan
 
 - draft-ietf-hpke-pq's labeled SHAKE256 seed derivation has no audited spec; keep it as its own listed entry.
-
-## Required
-
-- [HMAC and HKDF](/quest/m2/tcb/spec-grounding/hmac-hkdf.md) - HPKE's labeled extract and expand are HKDF's

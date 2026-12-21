@@ -12,6 +12,9 @@ public import Rind.Aarch64.FunsExternal
 public import Rind.Aarch64.Generated.VgCurvePrograms
 public import Rind.Aarch64.Rsa.AssemblyExternal
 public import VerifiedGarbage.Impl.Rsa.AArch64.Fn
+public import Rind.Program
+public import VerifiedGarbage.TCB.Registration
+public import Cosim.ProgsAArch64
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -171,6 +174,68 @@ def rsaPrecomputeCall (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (
     rsaWordsAt u.mem (s.gpr .x0) pre.length = r.2.val.map (·.bv) ∧
     r.1 = decide ((VG.AArch64.abi.ret u).setWidth 32 = 1)
 
+section
+open low.aarch64.pbkdf2_vg VG VG.Impl
+
+set_option maxHeartbeats 4000000 in
+noncomputable def pbkdf2Code : Hash → VG.Prog VG.AArch64.isa
+  | .Sha1 => specialize_program% Cosim.Progs.pbkdf2 "sha1" "sha1" "_sha2"
+      Sha1.AArch64.Stream.params 20 56 Sha1.AArch64.Stream.init Sha1.AArch64.Sha2.compress
+  | .Sha256 => specialize_program% Cosim.Progs.pbkdf2 "sha256" "sha256" "_sha2"
+      Sha256.AArch64.Stream.params 32 104 Sha256.AArch64.Stream.init Sha256.AArch64.Sha2.compress
+  | .Sha384 => specialize_program% Cosim.Progs.pbkdf2 "sha384" "sha512" "_sha512"
+      Sha512.AArch64.Stream.params 48 234 (Sha512.AArch64.Stream.init Spec.Sha512.H0_384) Sha512.AArch64.Sha3.compress
+  | .Sha512 => specialize_program% Cosim.Progs.pbkdf2 "sha512" "sha512" "_sha512"
+      Sha512.AArch64.Stream.params 64 234 (Sha512.AArch64.Stream.init Spec.Sha512.H0_512) Sha512.AArch64.Sha3.compress
+
+def pbkdf2Digest : Hash → Nat
+  | .Sha1 => 20
+  | .Sha256 => 32
+  | .Sha384 => 48
+  | .Sha512 => 64
+
+def pbkdf2Stack : Hash → Nat
+  | .Sha1 => 1200
+  | .Sha256 => 1680
+  | .Sha384 => 3488
+  | .Sha512 => 3488
+
+def pbkdf2Fns : Hash → List String
+  | .Sha1 => ["vg_sha1_update_scratch_sha2", "vg_sha1_finalize_scratch_sha2",
+      "vg_hmac_sha1_init_scratch_sha2", "vg_hmac_sha1_finalize_scratch_sha2", "vg_sha1_compress_sha2"]
+  | .Sha256 => ["vg_sha256_update_scratch_sha2", "vg_sha256_finalize_scratch_sha2",
+      "vg_hmac_sha256_init_scratch_sha2", "vg_hmac_sha256_finalize_scratch_sha2", "vg_sha256_compress_sha2"]
+  | .Sha384 => ["vg_sha512_update_scratch_sha512", "vg_sha512_finalize_scratch_sha512",
+      "vg_hmac_sha384_init_scratch_sha512", "vg_hmac_sha384_finalize_scratch_sha512", "vg_sha512_compress_sha512"]
+  | .Sha512 => ["vg_sha512_update_scratch_sha512", "vg_sha512_finalize_scratch_sha512",
+      "vg_hmac_sha512_init_scratch_sha512", "vg_hmac_sha512_finalize_scratch_sha512", "vg_sha512_compress_sha512"]
+
+def pbkdf2Sig : VG.Sig where
+  params := [("password", .slice false .u8 "password_len"), ("salt", .slice false .u8 "salt_len"),
+    ("c", .int .u32 true), ("out", .slice true .u8 "out_len")]
+
+def pbkdf2Abi (h : Hash) := VG.AArch64.abi.withFns (pbkdf2Fns h)
+
+def pbkdf2Inputs (h : Hash) :=
+  leakage.inputs (pbkdf2Abi h) (pbkdf2Stack h) pbkdf2Sig
+    (fun _ _ _ _ c _ n _ => 0 < c.toNat ∧ n.toNat ≤ (2 ^ 32 - 1) * pbkdf2Digest h)
+
+noncomputable def pbkdf2Call (h : Hash) (password salt : Slice U8) (c : U32) (out : Slice U8) :
+    abi.Call VG.AArch64.isa (Slice U8) where
+  rust := Pbkdf2.derive h password salt c out
+  code := pbkdf2Code h
+  entry := fun s =>
+    (pbkdf2Inputs h).pre s ∧
+    (s.gpr .x1).toNat = password.length ∧ (s.gpr .x3).toNat = salt.length ∧
+    (s.gpr .x4).setWidth 32 = c.bv ∧ (s.gpr .x6).toNat = out.length ∧
+    memoryBytes s.mem (s.gpr .x0) password.length = password.val.map (·.bv) ∧
+    memoryBytes s.mem (s.gpr .x2) salt.length = salt.val.map (·.bv)
+  frame := VG.AArch64.abiPreserved
+  output := fun s u r => r.length = out.length ∧
+    memoryBytes u.mem (s.gpr .x5) out.length = r.val.map (·.bv)
+
+end
+
 -- rind.vg.aarch64.vg_sha512_compress_sha512
 def sha512_compress_pre : VG.AArch64.isa.State → Prop :=
   fun s =>
@@ -298,6 +363,12 @@ inductive VgRsaLinked : {α : Type} → abi.Call VG.AArch64.isa α → Prop wher
   | precompute (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
       (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hp : pre.length = 2 * ((n.length + 7) / 8)) :
       VgRsaLinked (rsaPrecomputeCall self pre n)
+
+inductive VgPbkdf2Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
+  | derive (h : low.aarch64.pbkdf2_vg.Hash) (password salt : Slice U8) (c : U32) (out : Slice U8)
+      (hp : password.length ≤ 128) (hs : salt.length < 2 ^ 63)
+      (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * pbkdf2Digest h) :
+      VgPbkdf2Linked (pbkdf2Call h password salt c out)
 
 inductive VgSha512Linked : {α : Type} → abi.Call VG.AArch64.isa α → Prop where
   | sha512_compress (c : low.aarch64.cpu.HaveSha3)

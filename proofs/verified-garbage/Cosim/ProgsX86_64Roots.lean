@@ -24,6 +24,7 @@ public import VerifiedGarbage.Impl.Gcm.X86_64.StitchZHTo
 public import VerifiedGarbage.Impl.Gcm.X86_64.Vpclmul
 public import VerifiedGarbage.Impl.MdStream.X86_64.OneShot
 public import VerifiedGarbage.Impl.Pbkdf2.Md.X86_64.Fn
+public import VerifiedGarbage.Impl.Poly1305.X86_64.Fn
 public import VerifiedGarbage.Impl.Rsa.X86_64.CrtIfma
 public import VerifiedGarbage.Impl.Rsa.X86_64.Fn
 public import VerifiedGarbage.Impl.Rsa.X86_64.PubIfma
@@ -106,6 +107,10 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_chacha20_apply_avx512vl", ChaCha20.X86_64.Fn.apply .avx .avx512vl),
    ("vg_chacha20_poly1305_seal_ifma", ChaCha20Poly1305.X86_64.Fn.seal .avx .avx512 .ifma),
    ("vg_chacha20_poly1305_open_ifma", ChaCha20Poly1305.X86_64.Fn.open .avx .avx512 .ifma),
+   ("vg_poly1305_update_avx2", Poly1305.X86_64.Fn.update .avx []
+    (Poly1305.X86_64.Blocks.name .avx2) (Poly1305.X86_64.Blocks.code .avx2)),
+   ("vg_poly1305_update_ifma", Poly1305.X86_64.Fn.update .avx []
+    (Poly1305.X86_64.Blocks.name .ifma) (Poly1305.X86_64.Blocks.code .ifma)),
    ("vg_ec_p256_public_key_adx", EcKey.X86_64.Fn.publicKeyP256Adx),
    ("vg_ec_p384_public_key", EcKey.X86_64.Fn.publicKeyP384),
    ("vg_ec_p384_public_key_avx2", EcKey.X86_64.Fn.publicKeyP384Avx2),

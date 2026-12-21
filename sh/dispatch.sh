@@ -127,8 +127,10 @@ module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tool
 module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
+# Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
+module drops '^(admin/drop-(glue(\.rs|-test)?|manifest|cosim)|rind/src/.*\.rs|rind-low/src/low/x86_64/cpuid\.rs|rind-tests/tests/zeroing\.rs)$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|assembly-wrapper-bindings$|wrapper-abi/|drop-glue|linked-words$|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|assembly-wrapper-bindings$|wrapper-abi/|drop-(glue|cosim)|linked-words$|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
@@ -689,6 +691,10 @@ step() {
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:ct-sde) run python3 admin/ct-sde-test ;;
+        check:drops)
+            run python3 admin/drop-manifest
+            run python3 admin/drop-glue-test
+            ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"

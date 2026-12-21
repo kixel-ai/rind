@@ -174,16 +174,22 @@ Each `_emitted` theorem applies `Placed.liftsDirect` and `Registered.direct`
 to give correctness and equal traces over word-by-word `Image.Runs`.
 The loaded-image facts remain hypotheses for the consumer's link.
 
+Slice 22 proves termination for all eight inline bignum blocks from aligned,
+non-wrapping buffers and per-limb permissions. Modular inversion also needs
+three scratch buffers, 32 writable bytes below a 16-byte-aligned SP and
+`k < 2^57`. Its outer loop counts down from `128*k` by 58 bits.
+`Bignum.Contract` now derives both model executions and equal Sail traces
+from the entry conditions, public agreement, related states and loaded words.
+Arithmetic correctness remains in HOL Light.
+
 **Remains**
 
-- In Slice 22, prove that each of the eight inline bignum blocks has a terminating `Exec`
-  run under its actual entry precondition. Compose those proofs with
-  `Bignum.Contract` so the Sail leakage claims no longer assume successful
-  model runs before removing VG from their foundation.
-- Check the VG words, padding, direct calls and address pairs against
+- Slice 23 will check the VG words, padding, direct calls and address pairs against
   `Emission.Loaded` in a release link. `admin/linked-words` currently covers
   only the functions listed by `rind-asm`.
-- Update the compiled foundation classifier only after discharging the end-to-end obligations. Keep the existing marks until then.
+- Slice 24 will update the compiled foundation classifier in
+  `admin/lean_foundations.py` after discharging the end-to-end obligations.
+  Keep the existing marks until then.
 
 ## Related
 

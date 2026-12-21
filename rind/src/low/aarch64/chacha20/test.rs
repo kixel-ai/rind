@@ -38,7 +38,7 @@ fn paths() -> Vec<(&'static str, Path)> {
 // partial block, on `cipher`, then 200 bytes more from the next block,
 // and on each path alone, against RustCrypto's, under a key
 // `admin/ctgrind` keeps secret from rind. Valgrind hides SVE2, so ctgrind
-// checks the scalar and NEON paths, and `ct_qemu_chacha20` VG's SVE2 routine.
+// checks the scalar and NEON paths, and `ct_binsec_chacha20_vg` checks both VG wrappers.
 #[test]
 fn paths_match() {
     // The reference's own copy, which ctgrind does not mark.
@@ -94,26 +94,20 @@ fn vg_counter_limit() {
     }
 }
 
-// Valgrind hides SVE2, so `admin/ctgrind` never reaches VG's SVE2
-// routine; `admin/ct-qemu` traces both of VG's routines here instead,
-// under qemu-aarch64's `max` CPU, with a secret key, nonce, and message.
-// The block counter is public, and VG's contract lets the time depend on
-// it. These lengths reach each routine's wide loop, its narrower blocks,
-// and a partial block.
 #[test]
-#[ignore = "admin/ct-qemu runs it under qemu"]
-fn ct_qemu_chacha20() {
-    use crate::low::ct_qemu;
-
-    let sve2 = HaveSve2::check().expect("SVE2");
-    let seed = ct_qemu::seed().to_le_bytes();
-    let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
-    let key = words::<32, 8>(&bytes(32).try_into().unwrap());
-    let mut nonce = words::<16, 4>(&bytes(16).try_into().unwrap());
-    nonce[0] = 1;
-    for len in [37, 64, 130, 300, 520, 777, 1024 + 512 + 3 * 64 + 9] {
-        let mut msg = bytes(len);
-        ct_qemu::traced(|| cipher_vg(Some(sve2), &key, &nonce, &mut msg));
-        ct_qemu::traced(|| cipher_vg(None, &key, &nonce, &mut msg));
-    }
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_vg() {
+    crate::low::force_vg_contracts();
+    crate::low::ct_binsec::checked(|| {
+        let mut nonce = ct::into_secret([2; 16]);
+        nonce[..4].copy_from_slice(&3u32.to_le_bytes());
+        let mut cipher = ChaCha20::new(&ct::into_secret([1; 32]), &nonce);
+        assert!(cipher.sve2.is_some());
+        for sve2 in [None, cipher.sve2] {
+            cipher.sve2 = sve2;
+            let mut msg = ct::into_secret([4; 257]);
+            cipher.cipher(&mut msg);
+            core::hint::black_box(msg);
+        }
+    });
 }

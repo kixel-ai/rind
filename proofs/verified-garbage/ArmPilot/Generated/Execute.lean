@@ -152,6 +152,37 @@ def sbox (x : BitVec 8) : BitVec 8 :=
 def AESSubBytes (op : (BitVec 128)) : SailM (BitVec 128) := do
   pure (lanes (fun i => sbox (op.extractLsb' (i * 8) 8)) 15)
 
+def AESInvShiftRows (op : (BitVec 128)) : (BitVec 128) :=
+  ((((((((((((((((op.extractLsb' 24 8) ++ (op.extractLsb' 48 8)) ++ (op.extractLsb' 72 8)) ++ (op.extractLsb' 96 8)) ++ (op.extractLsb' 120 8)) ++ (op.extractLsb' 16 8)) ++ (op.extractLsb' 40 8)) ++ (op.extractLsb' 64 8)) ++ (op.extractLsb' 88 8)) ++ (op.extractLsb' 112 8)) ++ (op.extractLsb' 8 8)) ++ (op.extractLsb' 32 8)) ++ (op.extractLsb' 56 8)) ++ (op.extractLsb' 80 8)) ++ (op.extractLsb' 104 8)) ++ (op.extractLsb' 0 8))
+
+def invSbox (x : BitVec 8) : BitVec 8 :=
+  let GF2_inv : (BitVec 2048) := (((((((((((((((0x7D0C2155631469E126D677BA7E042B17#128 ++ 0x619953833CBBEBC8B0F52AAE4D3BE0A0#128) ++ 0xEF9CC9939F7AE52D0D4AB519A97F5160#128) ++ 0x5FEC8027591012B131C7078833A8DD1F#128) ++ 0xF45ACD78FEC0DB9A2079D2C64B3E56FC#128) ++ 0x1BBE18AA0E62B76F89C5291D711AF147#128) ++ 0x6EDF751CE837F9E28535ADE72274AC96#128) ++ 0x73E6B4F0CECFF297EADC674F4111913A#128) ++ 0x6B8A130103BDAFC1020F3FCA8F1E2CD0#128) ++ 0x0645B3B80558E4F70AD3BC8C00ABD890#128) ++ 0x849D8DA75746155EDAB9EDFD5048706C#128) ++ 0x92B6655DCC5CA4D41698688664F6F872#128) ++ 0x25D18B6D49A25B76B224D92866A12E08#128) ++ 0x4EC3FA420B954CEE3D23C2A632947B54#128) ++ 0xCBE9DEC444438E3487FF2F9B8239E37C#128) ++ 0xFBD7F3819EA340BF38A53630D56A0952#128)
+  GF2_inv.extractLsb' (x.toNat * 8) 8
+
+def AESInvSubBytes (op : (BitVec 128)) : SailM (BitVec 128) := do
+  pure (lanes (fun i => invSbox (op.extractLsb' (i * 8) 8)) 15)
+
+def FFmul09 (b : (BitVec 8)) : (BitVec 8) :=
+  let FFmul_09 : (BitVec 2048) := (((((((((((((((0x464F545D626B70790E071C152A233831#128 ++ 0xD6DFC4CDF2FBE0E99E978C85BAB3A8A1#128) ++ 0x7D746F6659504B42353C272E1118030A#128) ++ 0xEDE4FFF6C9C0DBD2A5ACB7BE8188939A#128) ++ 0x3039222B141D060F78716A635C554E47#128) ++ 0xA0A9B2BB848D969FE8E1FAF3CCC5DED7#128) ++ 0x0B0219102F263D34434A5158676E757C#128) ++ 0x9B928980BFB6ADA4D3DAC1C8F7FEE5EC#128) ++ 0xAAA3B8B18E879C95E2EBF0F9C6CFD4DD#128) ++ 0x3A3328211E170C05727B6069565F444D#128) ++ 0x9198838AB5BCA7AED9D0CBC2FDF4EFE6#128) ++ 0x0108131A252C373E49405B526D647F76#128) ++ 0xDCD5CEC7F8F1EAE3949D868FB0B9A2AB#128) ++ 0x4C455E5768617A73040D161F2029323B#128) ++ 0xE7EEF5FCC3CAD1D8AFA6BDB48B829990#128) ++ 0x777E656C535A41483F362D241B120900#128)
+  FFmul_09.extractLsb' (b.toNat * 8) 8
+
+def FFmul0B (b : (BitVec 8)) : (BitVec 8) :=
+  let FFmul_0B : (BitVec 2048) := (((((((((((((((0xA3A8B5BE8F849992FBF0EDE6D7DCC1CA#128 ++ 0x1318050E3F3429224B405D56676C717A#128) ++ 0xD8D3CEC5F4FFE2E9808B969DACA7BAB1#128) ++ 0x68637E75444F5259303B262D1C170A01#128) ++ 0x555E434879726F640D061B10212A373C#128) ++ 0xE5EEF3F8C9C2DFD4BDB6ABA0919A878C#128) ++ 0x2E2538330209141F767D606B5A514C47#128) ++ 0x9E958883B2B9A4AFC6CDD0DBEAE1FCF7#128) ++ 0x545F424978736E650C071A11202B363D#128) ++ 0xE4EFF2F9C8C3DED5BCB7AAA1909B868D#128) ++ 0x2F2439320308151E777C616A5B504D46#128) ++ 0x9F948982B3B8A5AEC7CCD1DAEBE0FDF6#128) ++ 0xA2A9B4BF8E859893FAF1ECE7D6DDC0CB#128) ++ 0x1219040F3E3528234A415C57666D707B#128) ++ 0xD9D2CFC4F5FEE3E8818A979CADA6BBB0#128) ++ 0x69627F74454E5358313A272C1D160B00#128)
+  FFmul_0B.extractLsb' (b.toNat * 8) 8
+
+def FFmul0D (b : (BitVec 8)) : (BitVec 8) :=
+  let FFmul_0D : (BitVec 2048) := (((((((((((((((0x979A8D80A3AEB9B4FFF2E5E8CBC6D1DC#128 ++ 0x474A5D50737E69642F2235381B16010C#128) ++ 0x2C21363B1815020F44495E53707D6A67#128) ++ 0xFCF1E6EBC8C5D2DF94998E83A0ADBAB7#128) ++ 0xFAF7E0EDCEC3D4D9929F8885A6ABBCB1#128) ++ 0x2A27303D1E130409424F5855767B6C61#128) ++ 0x414C5B5675786F622924333E1D10070A#128) ++ 0x919C8B86A5A8BFB2F9F4E3EECDC0D7DA#128) ++ 0x4D40575A7974636E25283F32111C0B06#128) ++ 0x9D90878AA9A4B3BEF5F8EFE2C1CCDBD6#128) ++ 0xF6FBECE1C2CFD8D59E938489AAA7B0BD#128) ++ 0x262B3C31121F08054E4354597A77606D#128) ++ 0x202D3A3714190E034845525F7C71666B#128) ++ 0xF0FDEAE7C4C9DED39895828FACA1B6BB#128) ++ 0x9B96818CAFA2B5B8F3FEE9E4C7CADDD0#128) ++ 0x4B46515C7F726568232E3934171A0D00#128)
+  FFmul_0D.extractLsb' (b.toNat * 8) 8
+
+def FFmul0E (b : (BitVec 8)) : (BitVec 8) :=
+  let FFmul_0E : (BitVec 2048) := (((((((((((((((0x8D83919FB5BBA9A7FDF3E1EFC5CBD9D7#128 ++ 0x6D63717F555B49471D13010F252B3937#128) ++ 0x56584A446E60727C26283A341E10020C#128) ++ 0xB6B8AAA48E80929CC6C8DAD4FEF0E2EC#128) ++ 0x202E3C321816040A505E4C426866747A#128) ++ 0xC0CEDCD2F8F6E4EAB0BEACA28886949A#128) ++ 0xFBF5E7E9C3CDDFD18B859799B3BDAFA1#128) ++ 0x1B150709232D3F316B657779535D4F41#128) ++ 0xCCC2D0DEF4FAE8E6BCB2A0AE848A9896#128) ++ 0x2C22303E141A08065C52404E646A7876#128) ++ 0x17190B052F21333D67697B755F51434D#128) ++ 0xF7F9EBE5CFC1D3DD87899B95BFB1A3AD#128) ++ 0x616F7D735957454B111F0D032927353B#128) ++ 0x818F9D93B9B7A5ABF1FFEDE3C9C7D5DB#128) ++ 0xBAB4A6A8828C9E90CAC4D6D8F2FCEEE0#128) ++ 0x5A544648626C7E702A243638121C0E00#128)
+  FFmul_0E.extractLsb' (b.toNat * 8) 8
+
+def AESInvMixColumns (op : BitVec 128) : SailM (BitVec 128) :=
+  pure (lanes (fun i =>
+    let row (k : Nat) := op.extractLsb' (8 * (4 * (i / 4) + (i + k) % 4)) 8
+    FFmul0E (row 0) ^^^ FFmul0B (row 1) ^^^ FFmul0D (row 2) ^^^ FFmul09 (row 3)) 15)
+
 def AddWithCarry (x : (BitVec k_N)) (y : (BitVec k_N)) (carry_in : (BitVec 1)) : ((BitVec k_N) × (BitVec 4)) :=
   let unsigned_sum := (((BitVec.toNat x) + (BitVec.toNat y)) + (BitVec.toNat carry_in))
   let signed_sum := (((BitVec.toInt x) + (BitVec.toInt y)) + (Int.ofNat carry_in.toNat))
@@ -565,11 +596,20 @@ def execute_aarch64_instrs_vector_crypto_aes_round (d : Nat) (decrypt : Bool) (n
     if (decrypt : Bool)
     then
       (do
-        reject)
+        (AESInvSubBytes (AESInvShiftRows result)))
     else
       (do
         (AESSubBytes (AESShiftRows result))) ) : SailM (BitVec 128) )
   (V_set d 128 result)
+
+def decode_aesd_advsimd_aarch64_instrs_vector_crypto_aes_round (Rd : (BitVec 5)) (Rn : (BitVec 5)) (D : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  let decrypt : Bool := (D == 1#1)
+  (execute_aarch64_instrs_vector_crypto_aes_round d decrypt n)
 
 def decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round (Rd : (BitVec 5)) (Rn : (BitVec 5)) (D : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -587,11 +627,20 @@ def execute_aarch64_instrs_vector_crypto_aes_mix (d : Nat) (decrypt : Bool) (n :
     if (decrypt : Bool)
     then
       (do
-        reject)
+        (AESInvMixColumns operand))
     else
       (do
         (AESMixColumns operand)) ) : SailM (BitVec 128) )
   (V_set d 128 result)
+
+def decode_aesimc_advsimd_aarch64_instrs_vector_crypto_aes_mix (Rd : (BitVec 5)) (Rn : (BitVec 5)) (D : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  let decrypt : Bool := (D == 1#1)
+  (execute_aarch64_instrs_vector_crypto_aes_mix d decrypt n)
 
 def decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix (Rd : (BitVec 5)) (Rn : (BitVec 5)) (D : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -3358,7 +3407,9 @@ def run : Fields → SailM Unit
   | .addv Rd Rn size Q => decode_addv_advsimd_aarch64_instrs_vector_reduce_add_simd Rd Rn size Q
   | .adr Rd immhi immlo op => decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel Rd immhi immlo op
   | .adrp Rd immhi immlo op => decode_adr_aarch64_instrs_integer_arithmetic_address_pc_rel Rd immhi immlo op
+  | .aesd Rd Rn D => decode_aesd_advsimd_aarch64_instrs_vector_crypto_aes_round Rd Rn D
   | .aese Rd Rn D => decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round Rd Rn D
+  | .aesimc Rd Rn D => decode_aesimc_advsimd_aarch64_instrs_vector_crypto_aes_mix Rd Rn D
   | .aesmc Rd Rn D => decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix Rd Rn D
   | .andI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
   | .andsI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf

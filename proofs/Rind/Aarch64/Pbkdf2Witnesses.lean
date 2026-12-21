@@ -13,14 +13,14 @@ theorem pbkdf2SecretNew (h : RunsSha512) (hc : ∃ o, low.aarch64.cpu.HaveCrypto
   ⟨⟨.HMAC_SHA512, .Sha512⟩, .HMAC_SHA512, rfl, rfl, ⟨h.1, h⟩, hc, emptyBytes,
     Nat.le_trans (by decide : 0 ≤ 132) inputBound, trivial⟩
 
-theorem pbkdf2SecretDerive (h : RunsSha512) : hypotheses_of% kdf.secret_derive_spec := by
+theorem pbkdf2SecretDerive (run : RunsPbkdf2) (h : RunsSha512) : hypotheses_of% kdf.secret_derive_spec := by
   obtain ⟨k, hk⟩ := key h
-  exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], .Rind k, hk, ⟨1#u32⟩, by decide,
+  exact ⟨run, .HMAC_SHA512, ⟨h.1, h⟩, [], .Rind k, hk, ⟨1#u32⟩, by decide,
     emptyBytes, (Array.repeat 64#usize 0#u8).to_slice, inputBound, trivial⟩
 
-theorem pbkdf2SecretVerify (h : RunsSha512) : hypotheses_of% kdf.secret_verify_spec := by
+theorem pbkdf2SecretVerify (run : RunsPbkdf2) (h : RunsSha512) : hypotheses_of% kdf.secret_verify_spec := by
   obtain ⟨k, hk⟩ := key h
-  exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], .Rind k, hk, ⟨1#u32⟩, by decide,
+  exact ⟨run, .HMAC_SHA512, ⟨h.1, h⟩, [], .Rind k, hk, ⟨1#u32⟩, by decide,
     emptyBytes, (Array.repeat 64#usize 0#u8).to_slice, inputBound, trivial⟩
 
 end rind.aarch64.witness

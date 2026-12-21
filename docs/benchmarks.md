@@ -162,7 +162,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 
 | Library | Build tools beyond rustc | Lacks, of the 21 algorithms benchmarked | Formally verified |
 |---|---|---|---|
-| rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ? (some CPUs), SHA-512 ?, SHA-3, HMAC ? (some CPUs), HKDF ? (some CPUs), X25519 ?, X448 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ?, X-Wing ?, ML-DSA ?, HPKE ? (some CPUs), Argon2id ?, SLH-DSA ? (some CPUs); armv7: AES-GCM ?, ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ?, SHA-3 ?, HMAC ? (some operations), X25519 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some operations), ML-KEM ?; portable: SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ?, RSA ? (some operations), ML-KEM ?, X-Wing ?, SLH-DSA ?; x86_64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ? (some CPUs), XChaCha20-Poly1305 ? (some CPUs), SHA-256 ?, SHA-512 ?, SHA-3 ?, HMAC ?, HKDF ?, X25519 ?, X448 ?, Ed25519 ? (some CPUs), P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ? (some CPUs), X-Wing ? (some CPUs), ML-DSA ? (some CPUs), HPKE ? (some CPUs), Argon2id ?, SLH-DSA ?](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ? (some CPUs), SHA-512 ?, SHA-3, HMAC ? (some CPUs), HKDF ? (some CPUs), X25519, X448 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ?, X-Wing ?, ML-DSA ?, HPKE ? (some CPUs), Argon2id ?, SLH-DSA ? (some CPUs); armv7: AES-GCM ?, ChaCha20-Poly1305 ?, XChaCha20-Poly1305 ?, SHA-256 ?, SHA-3 ?, HMAC ? (some operations), X25519 ?, Ed25519 ?, P-256 ?, P-384 ?, P-521 ?, RSA ? (some operations), ML-KEM ?; portable: SHA-256 ?, SHA-512 ?, SHA-3, HMAC ?, HKDF ?, X25519 ?, Ed25519 ?, RSA ? (some operations), ML-KEM ?, X-Wing ?, SLH-DSA ?; x86_64: AES-GCM ? (some CPUs), ChaCha20-Poly1305 ? (some CPUs), XChaCha20-Poly1305 ? (some CPUs), SHA-256 ?, SHA-512 ?, SHA-3 ?, HMAC ?, HKDF ?, X25519 ?, X448 ?, Ed25519 ? (some CPUs), P-256 ?, P-384 ?, P-521 ?, RSA ? (some CPUs), ML-KEM ? (some CPUs), X-Wing ? (some CPUs), ML-DSA ? (some CPUs), HPKE ? (some CPUs), Argon2id ?, SLH-DSA ?](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X448, X-Wing, HPKE (aws-lc-rs has no public HPKE API), Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [OpenSSL](https://github.com/openssl/openssl) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (unbenchmarked for OpenSSL) | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [ring](https://github.com/briansmith/ring) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, SHA-3, X448, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
@@ -816,7 +816,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ChaCha20-Poly1305 seal, 32 B | 131 ns ? | 162 ns | 205 ns | **129 ns** | 181 ns | 375 ns | 163 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **674 ns** ? | 730 ns | 786 ns | 718 ns | 1.21 µs | 1.73 µs | 1.87 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | **5.13 µs** ? | 7.23 µs | 6.97 µs | 7.22 µs | 12.89 µs | 14.09 µs | 20.90 µs ✓ |
-| X25519 | 15.65 µs ? | 16.83 µs ◐ | 28.76 µs | 23.07 µs | **15.59 µs** ◐ | 26.63 µs | 33.55 µs ✓ |
+| X25519 | 15.65 µs ✓ | 16.83 µs ◐ | 28.76 µs | 23.07 µs | **15.59 µs** ◐ | 26.63 µs | 33.55 µs ✓ |
 | X448 | 126.86 µs | - | **82.93 µs** | - | - | 151.12 µs | - |
 | P-256 ECDH | **23.66 µs** ? | 26.91 µs | 44.83 µs | 30.02 µs | 27.43 µs | 128.42 µs | 170.18 µs ✓ |
 | P-384 ECDH | **80.50 µs** ? | 96.44 µs | 676.78 µs | 350.86 µs | 94.31 µs | 424.61 µs | - |
@@ -941,7 +941,7 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | AES-128-GCM seal, 1350 B, without a DIT guard | 184 ns ? | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, without a DIT guard | 195 ns ? | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | **703 ns** ? | - | - | - | - | - | - |
-| X25519, without a DIT guard | 15.67 µs ? | - | - | - | - | - | - |
+| X25519, without a DIT guard | 15.67 µs ✓ | - | - | - | - | - | - |
 | Ed25519 sign, without a DIT guard | **3.65 µs** ? | - | - | - | - | - | - |
 | Ed25519 verify, without a DIT guard | **11.85 µs** ? | - | - | - | - | - | - |
 | P-256 ECDSA sign, without a DIT guard | **6.18 µs** ? | - | - | - | - | - | - |
@@ -1138,7 +1138,7 @@ Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | ChaCha20-Poly1305 seal, 32 B | **183 ns** ? | 253 ns | 318 ns | 248 ns | 219 ns | 550 ns | 238 ns ✓ |
 | ChaCha20-Poly1305 seal, 1350 B | **979 ns** ? | 1.37 µs | 1.34 µs | 1.36 µs | 1.96 µs | 3.35 µs | 2.65 µs ✓ |
 | ChaCha20-Poly1305 seal, 16 KB | **9.23 µs** ? | 13.53 µs | 11.56 µs | 13.53 µs | 20.97 µs | 27.57 µs | 29.62 µs ✓ |
-| X25519 | 29.40 µs ? | 30.03 µs ◐ | 53.37 µs | 45.47 µs | **29.33 µs** ◐ | 51.64 µs | 70.64 µs ✓ |
+| X25519 | 29.40 µs ✓ | 30.03 µs ◐ | 53.37 µs | 45.47 µs | **29.33 µs** ◐ | 51.64 µs | 70.64 µs ✓ |
 | X448 | **269.94 µs** | - | 288.39 µs | - | - | 325.13 µs | - |
 | P-256 ECDH | **42.42 µs** ? | 46.70 µs | 72.83 µs | 48.33 µs | 51.25 µs | 295.34 µs | 263.35 µs ✓ |
 | P-384 ECDH | **153.86 µs** ? | 181.87 µs | 1.17 ms | 564.31 µs | 181.09 µs | 860.53 µs | - |
@@ -1263,7 +1263,7 @@ Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | AES-128-GCM seal, 1350 B, without a DIT guard | **373 ns** ? | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 32 B, without a DIT guard | **183 ns** ? | - | - | - | - | - | - |
 | ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | **980 ns** ? | - | - | - | - | - | - |
-| X25519, without a DIT guard | 29.40 µs ? | - | - | - | - | - | - |
+| X25519, without a DIT guard | 29.40 µs ✓ | - | - | - | - | - | - |
 | Ed25519 sign, without a DIT guard | **6.71 µs** ? | - | - | - | - | - | - |
 | Ed25519 verify, without a DIT guard | **23.02 µs** ? | - | - | - | - | - | - |
 | P-256 ECDSA sign, without a DIT guard | **9.44 µs** ? | - | - | - | - | - | - |
@@ -1711,7 +1711,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ? | rind | `rsa2048-load-pkcs8` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean) · [Coverage](https://rind.kixel.me/verified#proof-13) |
 | ? | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean) · [Coverage](https://rind.kixel.me/verified#proof-14) |
 | ? | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.lean) · [Coverage](https://rind.kixel.me/verified#proof-15) |
-| ? | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-16) |
+| ✓ | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-16) |
 | ? | rind | `x25519-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-17) |
 | ? | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-18) |
 | ? | rind | `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512f, avx512vl, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean) · [Coverage](https://rind.kixel.me/verified#proof-19) |
