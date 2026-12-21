@@ -16,7 +16,7 @@ import VerifiedGarbage.Proof.Gcm.Stream
 public import VerifiedGarbage.Proof.AesGcm.X86_64.Loops
 import VerifiedGarbage.Proof.AesGcm.X86_64.Cmp
 import VerifiedGarbage.Proof.AesGcm.X86_64.Arith
-public import VerifiedGarbage.Proof.AesOcb.X86_64.Callee
+public import VgOwned.Proof.Aes.X86_64.BlockCall
 import VerifiedGarbage.Proof.AesGcm.X86_64.Env
 import VerifiedGarbage.Proof.AesGcm.X86_64.Crypt
 import VerifiedGarbage.Proof.Aes.X86_64.BlocksVariant
@@ -40,7 +40,7 @@ open VG.Impl.AesGcm.X86_64.Contiguous (copyMask maskArgs mixMasks maskXor authRe
 open VG.Spec.Gcm (blockAt)
 open VG.Spec.Aes (bytesAt)
 open VG.WriteBytes
-open VG.Proof.AesOcb.X86_64 (BCall BPost blk_call)
+open VG.Proof.Aes.X86_64.BlockCall (BCall BPost blk_call)
 
 /-- The existing AES block entry may write the two mask slots and its own scratch. -/
 theorem encmask_call_args {s : State} {Ctx W SP : Addr} {R : Nat} (k : Nat) (small : k=1 ∨ k=2) (L : Lay Ctx (W+16#64) W SP)
@@ -421,7 +421,7 @@ theorem scalarMasks_ok (v : GcmImpl) {M : CtxMode} : FinishOk M (scalarMasks v) 
   rw [Short.bytesAt_toBytes',tag]
 
 
-open VG.Proof.AesOcb.X86_64 (blk_rel)
+open VG.Proof.Aes.X86_64.BlockCall (blk_rel)
 open Short (rel_env_regs rel_next)
 theorem makeMasks_rel {Ctx W SP : Addr} {R : Nat} (L : Lay Ctx (W+16#64) W SP) :
     let F (s : State) := Env Ctx (W+16#64) W SP s ∧ RoundsAt s.mem W R
@@ -644,7 +644,7 @@ theorem oneMask_rel {Ctx W SP : Addr} {R : Nat} (L : Lay Ctx (W+16#64) W SP) :
   apply RelCT.seq (Short.rel_next (rel_env_regs [] (fun _ (h : F _) => h.1) (fun _ (h : F _) => h.1)
     (fun _ _ _ _ _ h => by cases h) ⟨_,by taint_decide⟩) prep prep)
   let aes := Proof.Aes.X86_64.BlocksImpl.scalar
-  exact VG.Proof.AesOcb.X86_64.blk_rel aes.encOk aes.encCt (fun _ _ h => ⟨_,_,_,_,_,h.1.1,h.2.1,h.1.2.trans h.2.2.symm⟩)
+  exact VG.Proof.Aes.X86_64.BlockCall.blk_rel aes.encOk aes.encCt (fun _ _ h => ⟨_,_,_,_,_,h.1.1,h.2.1,h.1.2.trans h.2.2.symm⟩)
 theorem directEcbTag_ct (v : GcmImpl) {Ctx W SP : Addr} {R n al : Nat} (L : Lay Ctx (W+16#64) W SP) :
     let F (s : State) := Env Ctx (W+16#64) W SP s ∧ RoundsAt s.mem W R ∧ s.gpr .rbx=BitVec.ofNat 64 al ∧ s.gpr .rbp=BitVec.ofNat 64 n
     RelCT isa (fun s t => F s ∧ F t) (Contiguous.directEcbTag v.callees Contiguous.maskAES) (fun _ _ => True) := by

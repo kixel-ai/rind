@@ -1,10 +1,13 @@
 module
-import Rind.SpecBoundary
+import Rind.BvAxioms
 public import Rind.Rust.Arm
 public import Rind.Rust.X86
+import all Rind.Rust.Arm
+import all Rind.Rust.X86
 public import Rind.MlKemCoding
 public import Mathlib.Algebra.BigOperators.Fin
 @[expose] public section
+set_option rind.requireWitness true
 
 namespace Rind.Rust
 open Spec Spec.MLKEM rind.spec.mlkem VG
@@ -63,91 +66,145 @@ theorem X86.message_refines {s u : X86.S} {t : List Leak} (h : X86.MessagePre s)
   rw [(e.det f).2]
   exact ⟨saved, out.decode⟩
 
-/--
-info: 'Rind.Rust.Arm.copy_refines' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_432,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_437,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.spillByte._native.bv_decide.ax_1_5]
--/
-#guard_msgs in
-#print axioms Arm.copy_refines
+namespace witness
 
-/--
-info: 'Rind.Rust.Arm.message_refines' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.row_run._native.bv_decide.ax_1_437]
--/
-#guard_msgs in
-#print axioms Arm.message_refines
+/-- Concrete regions that neither overlap nor wrap. -/
+private theorem apart {a b : Addr} {m n : Nat}
+    (h : a.toNat + m ≤ b.toNat ∧ b.toNat + n < 2^64 ∨ b.toNat + n ≤ a.toNat ∧ a.toNat + m < 2^64) :
+    Region.Disjoint ⟨a,m⟩ ⟨b,n⟩ := by
+  intro x hx hy
+  simp only [Region.Contains] at hx hy
+  bv_omega
 
-/--
-info: 'Rind.Rust.X86.copy_refines' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.low._native.bv_decide.ax_1_5]
--/
-#guard_msgs in
-#print axioms X86.copy_refines
+/-- `ct_copy::<32>`'s entry: source `x2`, destination `x1`, stack at 4096. -/
+def armCopyEntry : Arm.S where
+  x29 := 0
+  vg := {
+    gpr := fun | .x1 => 2048 | .x2 => 1024 | _ => 0
+    sp := 4096
+    mem := fun _ => 0
+    rd := [⟨1024,32⟩]
+    wr := [⟨4080,16⟩, ⟨2048,32⟩] }
 
-/--
-info: 'Rind.Rust.X86.message_refines' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_441,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_5]
--/
-#guard_msgs in
-#print axioms X86.message_refines
+theorem armCopyPre : Arm.CopyPre armCopyEntry :=
+  { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
+    align := by decide, rd := rfl, wr := by decide }
 
-/--
-info: 'Rind.Rust.Arm.copy_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_432,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.copy_run._native.bv_decide.ax_1_437,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.spillByte._native.bv_decide.ax_1_5]
--/
-#guard_msgs in
-#print axioms Arm.copy_ct
+/-- `from_message_bits`'s entry: source `x1`, destination `x0`. -/
+def armMessageEntry : Arm.S where
+  x29 := 0
+  vg := {
+    gpr := fun | .x0 => 2048 | .x1 => 1024 | _ => 0
+    sp := 4096
+    mem := fun _ => 0
+    rd := [⟨1024,32⟩]
+    wr := [⟨4080,16⟩, ⟨2048,512⟩] }
 
-/--
-info: 'Rind.Rust.Arm.message_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.Arm.0.Rind.Rust.Arm.row_run._native.bv_decide.ax_1_437]
--/
-#guard_msgs in
-#print axioms Arm.message_ct
+theorem armMessagePre : Arm.MessagePre armMessageEntry :=
+  { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
+    align := by decide, rd := rfl, wr := by decide }
 
-/--
-info: 'Rind.Rust.X86.copy_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.low._native.bv_decide.ax_1_5]
--/
-#guard_msgs in
-#print axioms X86.copy_ct
+/-- `ct_copy::<32>`'s entry: source `rdx`, destination `rsi`, return at 4096. -/
+def x86CopyEntry : X86.S where
+  lo := 0
+  vg := {
+    gpr := fun | .rdx => 1024 | .rsi => 2048 | .rsp => 4096 | _ => 0
+    cf := none, zf := none, sf := none, of := none
+    mem := fun _ => 0
+    rd := [⟨1024,32⟩]
+    wr := [⟨3968,128⟩, ⟨2048,32⟩] }
 
-/--
-info: 'Rind.Rust.X86.message_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_441,
- _private.Rind.Rust.X86.0.Rind.Rust.X86.compute_run._native.bv_decide.ax_1_5]
--/
+theorem x86CopyPre : X86.CopyPre x86CopyEntry :=
+  { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
+    ret := apart (by decide), rd := rfl, wr := by decide }
+
+/-- `from_message_bits`'s entry: source `rsi`, destination `rdi`. -/
+def x86MessageEntry : X86.S where
+  lo := 0
+  vg := {
+    gpr := fun | .rsi => 1024 | .rdi => 2048 | .rsp => 4096 | _ => 0
+    cf := none, zf := none, sf := none, of := none
+    mem := fun _ => 0
+    rd := [⟨1024,32⟩]
+    wr := [⟨3968,128⟩, ⟨2048,512⟩] }
+
+theorem x86MessagePre : X86.MessagePre x86MessageEntry :=
+  { sd := apart (by decide), ss := apart (by decide), ds := apart (by decide),
+    ret := apart (by decide), poly := by decide, rd := rfl, wr := by decide }
+
+theorem armCopy : hypotheses_of% Arm.copy_refines :=
+  have ⟨_, e, _⟩ := Arm.copy_run _ armCopyPre
+  ⟨_, _, _, armCopyPre, e, trivial⟩
+
+theorem armMessage : hypotheses_of% Arm.message_refines :=
+  have ⟨_, e, _⟩ := Arm.message_run _ armMessagePre
+  ⟨_, _, _, armMessagePre, e, trivial⟩
+
+theorem x86Copy : hypotheses_of% X86.copy_refines :=
+  have ⟨_, e, _⟩ := X86.copy_run _ x86CopyPre
+  ⟨_, _, _, x86CopyPre, e, trivial⟩
+
+theorem x86Message : hypotheses_of% X86.message_refines :=
+  have ⟨_, e, _⟩ := X86.message_run _ x86MessagePre
+  ⟨_, _, _, x86MessagePre, e, trivial⟩
+
+-- Each run paired with itself, which agrees with itself on public data.
+theorem armCopyCt : hypotheses_of% Arm.copy_ct :=
+  have ⟨_, e, _⟩ := Arm.copy_run _ armCopyPre
+  ⟨_, _, _, _, _, _, armCopyPre, armCopyPre, ⟨rfl, rfl, rfl⟩, e, e, trivial⟩
+
+theorem armMessageCt : hypotheses_of% Arm.message_ct :=
+  have ⟨_, e, _⟩ := Arm.message_run _ armMessagePre
+  ⟨_, _, _, _, _, _, armMessagePre, armMessagePre, ⟨rfl, rfl, rfl⟩, e, e, trivial⟩
+
+theorem x86CopyCt : hypotheses_of% X86.copy_ct :=
+  have ⟨_, e, _⟩ := X86.copy_run _ x86CopyPre
+  ⟨_, _, _, _, _, _, x86CopyPre, x86CopyPre, ⟨rfl, rfl, rfl⟩, e, e, trivial⟩
+
+theorem x86MessageCt : hypotheses_of% X86.message_ct :=
+  have ⟨_, e, _⟩ := X86.message_run _ x86MessagePre
+  ⟨_, _, _, _, _, _, x86MessagePre, x86MessagePre, ⟨rfl, rfl, rfl⟩, e, e, trivial⟩
+
+end witness
+
+/-- info: Rind.Rust.witness.armCopy witnesses Rind.Rust.Arm.copy_refines; outside facts: [] -/
 #guard_msgs in
-#print axioms X86.message_ct
+#check_witness Arm.copy_refines using witness.armCopy
+#bv_axioms Arm.copy_refines
+
+/-- info: Rind.Rust.witness.armMessage witnesses Rind.Rust.Arm.message_refines; outside facts: [] -/
+#guard_msgs in
+#check_witness Arm.message_refines using witness.armMessage
+#bv_axioms Arm.message_refines
+
+/-- info: Rind.Rust.witness.x86Copy witnesses Rind.Rust.X86.copy_refines; outside facts: [] -/
+#guard_msgs in
+#check_witness X86.copy_refines using witness.x86Copy
+#bv_axioms X86.copy_refines
+
+/-- info: Rind.Rust.witness.x86Message witnesses Rind.Rust.X86.message_refines; outside facts: [] -/
+#guard_msgs in
+#check_witness X86.message_refines using witness.x86Message
+#bv_axioms X86.message_refines
+
+/-- info: Rind.Rust.witness.armCopyCt witnesses Rind.Rust.Arm.copy_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness Arm.copy_ct using witness.armCopyCt
+#bv_axioms Arm.copy_ct
+
+/-- info: Rind.Rust.witness.armMessageCt witnesses Rind.Rust.Arm.message_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness Arm.message_ct using witness.armMessageCt
+#bv_axioms Arm.message_ct
+
+/-- info: Rind.Rust.witness.x86CopyCt witnesses Rind.Rust.X86.copy_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness X86.copy_ct using witness.x86CopyCt
+#bv_axioms X86.copy_ct
+
+/-- info: Rind.Rust.witness.x86MessageCt witnesses Rind.Rust.X86.message_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness X86.message_ct using witness.x86MessageCt
+#bv_axioms X86.message_ct
 
 end Rind.Rust
-
-#check_spec_boundary Rind.Rust.Arm.copy_refines
-#check_spec_boundary Rind.Rust.Arm.message_refines
-#check_spec_boundary Rind.Rust.X86.copy_refines
-#check_spec_boundary Rind.Rust.X86.message_refines
-#check_spec_boundary Rind.Rust.Arm.copy_ct
-#check_spec_boundary Rind.Rust.Arm.message_ct
-#check_spec_boundary Rind.Rust.X86.copy_ct
-#check_spec_boundary Rind.Rust.X86.message_ct

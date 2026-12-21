@@ -69,9 +69,6 @@ def sha224S : StreamingHash := ⟨sha224, 96, 28, Sha256.ReprFrom Sha256.H0_224�
 /-- SHA-1: the 84-byte streaming state of `Spec/Sha1/Contract.lean`. -/
 def sha1S : StreamingHash := ⟨sha1, 84, 20, Sha1.Repr⟩
 
-/-- MD5: the 80-byte streaming state of `Spec/Md5/Contract.lean`. -/
-def md5S : StreamingHash := ⟨md5, 80, 16, Md5.Repr⟩
-
 /-- SHA-384: the 192-byte streaming state of `Spec/Sha512/Contract.lean`,
 from SHA-384's initial hash value. -/
 def sha384S : StreamingHash := ⟨sha384, 192, 48, Sha512.Repr Sha512.H0_384⟩
@@ -169,9 +166,6 @@ def sha224I : Instance :=
 
 /-- SHA-1: `vg_sha1_update` needs 20 words of working space. -/
 def sha1I : Instance := ⟨sha1S, "SHA-1", "sha1", "sha1I", "vg_sha1_update", 56⟩
-
-/-- MD5: `vg_md5_update` needs 14 words of working space. -/
-def md5I : Instance := ⟨md5S, "MD5", "md5", "md5I", "vg_md5_update", 48⟩
 
 /-- SHA-384: `vg_sha512_update` needs 172 words of working space; 62 more
 are left for the HMAC and PBKDF2 functions' own registers and buffers
