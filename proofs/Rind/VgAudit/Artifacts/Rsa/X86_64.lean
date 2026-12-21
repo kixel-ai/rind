@@ -3,12 +3,10 @@ module
 public import Rind.VgAudit
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Artifacts.Rsa.X86_64
-import all VerifiedGarbage.Artifacts.Rsa.X86_64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.x86_64.vg_rsa_public_precompute_adx.artifact :=
-  rind.vg.artifact VG.Artifacts.Rsa.X86_64.artifacts "vg_rsa_public_precompute_adx" (by decide +kernel)
+example : rind.vg.x86_64.vg_rsa_public_precompute_adx.artifact.name = "vg_rsa_public_precompute_adx" := rfl
 
 public def rind.vg.x86_64.vg_rsa_public_precompute_adx :
     rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_rsa_public_precompute_adx" :=

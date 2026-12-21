@@ -12,6 +12,7 @@ PROOF_TREES = (
     "proofs/Rind",
     "proofs/verified-garbage/ArmPilot",
     "proofs/verified-garbage/RindIsa",
+    "proofs/verified-garbage/VerifiedGarbage/Artifacts",
     "proofs/verified-garbage/VgOwned",
 )
 TRIVIA = re.compile(r"\s+|--[^\n]*|/-")

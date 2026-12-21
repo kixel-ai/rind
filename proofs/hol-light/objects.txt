@@ -66,6 +66,8 @@ proof armv7 aes_hw_ctr32_encrypt_blocks.bin aes_hw_ctr32_encrypt_blocks
 proof armv7 poly1305_arm.bin openssl_poly1305_neon2_blocks..openssl_poly1305_neon2_addmulmod
 proof armv7 aes_hw_encrypt.bin aes_hw_encrypt
 proof armv7 aes_hw_decrypt.bin aes_hw_decrypt
+proof armv7 keccak_f1600_int.bin KeccakF1600-3424..KeccakF1600
+proof armv7 keccak_f1600_neon.bin KeccakF1600_neon-192..keccak_f1600_neon
 proof armv7 ct_compare_bytes.bin ct_compare_bytes
 proof armv7 ct_compare_16.bin ct_compare_16
 

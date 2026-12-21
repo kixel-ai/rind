@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Shared scalar setup, buffering, and finalization for 4-way 26-bit SIMD
-//! Poly1305 on `x86_64` (AVX2) and `aarch64` (NEON).
+//! Scalar setup, buffering, and finalization for 4-way 26-bit SIMD
+//! Poly1305 on `x86_64` (AVX2).
 //!
 //! # Strategy
 //!
@@ -414,7 +414,7 @@ mod tests {
         }
     }
 
-    // Differential test of `Unbounded` (AVX2 on x86_64, NEON on aarch64) against
+    // Differential test of `Unbounded` (AVX2 on x86_64) against
     // scalar `Poly1305` across short buffers, partial blocks, the 1024-byte SIMD
     // crossover, 4-block and 8-block tails, ragged piece splits mixing scalar
     // and SIMD calls on the same state, and all-0xff stress inputs. Key and

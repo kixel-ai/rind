@@ -1,6 +1,5 @@
 module
 
-import VerifiedGarbage.Proof.Weierstrass.AArch64.ProdLit
 import VerifiedGarbage.Proof.Mont.AArch64.RegMod
 import VerifiedGarbage.Proof.Mont.WordsCanonical
 import VerifiedGarbage.Proof.Mont.AArch64.Blocks
@@ -59,9 +58,7 @@ theorem callOf_small {M : Mod} (h : M.n ≤ 4) : Mont.callOf M = none := by
     have h8 : (8 == M.n) = false := by simp only [beq_eq_false_iff_ne]; omega_arith
     have h9 : (9 == M.n) = false := by simp only [beq_eq_false_iff_ne]; omega_arith
     simp only [Mont.fns, List.find?_cons, List.find?_nil, Impl.Weierstrass.Mont.p384p,
-      Impl.Weierstrass.Mont.p521p, Impl.Weierstrass.Mont.p384n, Impl.Weierstrass.Mont.p521n,
-      Impl.Weierstrass.Mont.brainpoolp512r1p, Impl.Weierstrass.Mont.brainpoolp512r1n,
-      Impl.Weierstrass.Mont.brainpoolp384r1p, Impl.Weierstrass.Mont.brainpoolp384r1n, h6, h8, h9,
+      Impl.Weierstrass.Mont.p521p, Impl.Weierstrass.Mont.p384n, Impl.Weierstrass.Mont.p521n, h6, h8, h9,
       Bool.false_and, Option.map_none]
   · rfl
 
@@ -502,25 +499,10 @@ private structure ProdRegs (n : Nat) : Prop where
 private theorem msPtr_of {n : Nat} (h : ∀ r ∈ prodM n, r ∉ [Reg.x1, .x2, .x3, .x4, .x5, .x6, .x7, .x16, .x17] ∧ r ∉ acc n) :
     ∀ r ∈ prodM n, PtrOk n r := fun r hr => ⟨(h r hr).1, (h r hr).2⟩
 
-private theorem prodRegs : ∀ P ∈ prodFields, ProdRegs P.n := by
-  intro P hP
-  simp only [prodFields, List.mem_cons, List.not_mem_nil, or_false] at hP
-  rcases hP with rfl | rfl | rfl | rfl | rfl | rfl <;>
-    exact { pa := ⟨by decide, by decide⟩, pb := ⟨by decide, by decide⟩, ms := ⟨msPtr_of (by decide), by decide⟩
-            n10 := by decide, po := by decide, oa := by decide, ob := by decide
-            ab := by decide, msn := by decide, msd := by decide, mso := by decide
-            msa := by decide, msb := by decide, msk := by decide, x0 := by decide
-            x30m := by decide, x30 := by decide, link := by decide, lane := by decide
-            lanes := by decide, regs := by decide }
+private theorem prodRegs : ∀ P ∈ prodFields, ProdRegs P.n := by simp [prodFields]
 
 private theorem prodBody_novec {P : ProdField} (hP : P ∈ prodFields) :
-    ∀ i ∈ instrs (prodBody P), vdstOf i = none := by
-  have h : ∀ P ∈ prodFields, (prodBody P).allInstrs (fun i => vdstOf i == none) = true := by
-    simp only [prodFields, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> lit_decide
-  have h := h P hP
-  rw [Code.allInstrs_eq, List.all_eq_true] at h
-  exact fun i hi => by simpa using h i hi
+    ∀ i ∈ instrs (prodBody P), vdstOf i = none := by simp [prodFields] at hP
 
 private theorem prodLayout_eq {M : Mod} {P : ProdField} (h : prodLayout M P = true) :
     ∃ t, M = prodMod P t := by
@@ -616,13 +598,7 @@ private theorem held_apart : ∀ r ∈ Reg.x6 :: prodM 4, r ∉ linkRegs ∧ r �
 
 private theorem prodBody_held {P : ProdField} (hP : P ∈ prodFields) :
     ∀ r ∈ prodHeld P.n, ∀ i ∈ instrs (prodBody P), clobbers i r = false := by
-  have h : ∀ P ∈ prodFields, (prodHeld P.n).all (fun r => (prodBody P).allInstrs (fun i => !clobbers i r)) = true := by
-    simp only [prodFields, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> lit_decide
-  intro r hr i hi
-  have h := List.all_eq_true.mp (h P hP) r hr
-  rw [Code.allInstrs_eq, List.all_eq_true] at h
-  simpa using h i hi
+  simp [prodFields] at hP
 
 /-- The sums and differences of four words write none of the registers of `prodLoad`. -/
 private theorem opCode_held {M : Mod} : ∀ op : FOp, (∀ o a b, op ≠ .mul o a b) →
@@ -798,29 +774,13 @@ private theorem prodCallRaw_ok {P : ProdField} (hP : P ∈ prodFields) {tmp : Na
 private theorem sumRegs : ∀ P ∈ prodFields,
     (prodA P.n ∉ Reg.x7 :: low P.n ∧ prodB P.n ∉ Reg.x7 :: .x2 :: low P.n) ∧
     prodO P.n ∉ Reg.x7 :: top P.n :: .x2 :: .x17 :: low P.n ++ dRegs P.n := by
-  simp only [prodFields, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-  decide
+  simp [prodFields]
 
 private theorem sumBodies_keep {P : ProdField} (hP : P ∈ prodFields) :
     (∀ i ∈ instrs (sumBody P), vdstOf i = none) ∧ (∀ i ∈ instrs (diffBody P), vdstOf i = none) ∧
     (∀ r ∈ prodHeld P.n, ∀ i ∈ instrs (sumBody P), clobbers i r = false) ∧
     ∀ r ∈ prodHeld P.n, ∀ i ∈ instrs (diffBody P), clobbers i r = false := by
-  have h : ∀ P ∈ prodFields, ∀ c ∈ [sumBody P, diffBody P], c.allInstrs (fun i => vdstOf i == none) = true ∧
-      (prodHeld P.n).all (fun r => c.allInstrs (fun i => !clobbers i r)) = true := by
-    simp only [prodFields, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-    refine ⟨⟨⟨?_, ?_⟩, ?_, ?_⟩, ⟨⟨?_, ?_⟩, ?_, ?_⟩, ⟨⟨?_, ?_⟩, ?_, ?_⟩, ⟨⟨?_, ?_⟩, ?_, ?_⟩, ⟨⟨?_, ?_⟩, ?_, ?_⟩, ⟨?_, ?_⟩, ?_, ?_⟩ <;>
-      lit_decide
-  have h := h P hP
-  have v : ∀ c ∈ [sumBody P, diffBody P], ∀ i ∈ instrs c, vdstOf i = none := fun c hc i hi => by
-    have h := (h c hc).1
-    rw [Code.allInstrs_eq, List.all_eq_true] at h
-    simpa using h i hi
-  have k : ∀ c ∈ [sumBody P, diffBody P], ∀ r ∈ prodHeld P.n, ∀ i ∈ instrs c, clobbers i r = false :=
-    fun c hc r hr i hi => by
-      have h := List.all_eq_true.mp (h c hc).2 r hr
-      rw [Code.allInstrs_eq, List.all_eq_true] at h
-      simpa using h i hi
-  exact ⟨v _ (by simp), v _ (by simp), k _ (by simp), k _ (by simp)⟩
+  simp [prodFields] at hP
 
 private theorem OpKeepR.regs {n : Nat} {ms : List Reg} {po : Addr} {o : Nat} {s s' : State} (h : OpKeepR n po o s s') :
     OpKeepRegs n ms po o s s' := ⟨fun r hr _ => h.gpr r hr, h.rd, h.wr, h.sp, h.mem⟩
@@ -962,9 +922,7 @@ private theorem opShared_ok {P : ProdField} (hP : P ∈ prodFields) {tmp : Nat} 
     (hH : Held P m s) :
     WP isa (opShared P (prodMod P tmp) op) s fun t => SharedKeep (prodMod P tmp) base [op.out] s t ∧
       Inv (prodMod P tmp) base size m Sl (op.out :: V) (op.run E) t := by
-  have hn9 : (P.n == 9) = false := by
-    simp only [prodFields, List.mem_cons, List.not_mem_nil, or_false] at hP
-    rcases hP with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  have hn9 : (P.n == 9) = false := by simp [prodFields] at hP
   have hsup : P521.supported (prodMod P tmp) = false := by simp [P521.supported, prodMod, hn9]
   have line : NoVec (opCode (prodMod P tmp) op) → (∀ o a b, op ≠ .mul o a b) →
       WP isa (.block (opCode (prodMod P tmp) op)) s fun t =>

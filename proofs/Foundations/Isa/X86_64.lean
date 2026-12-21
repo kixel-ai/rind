@@ -22,8 +22,14 @@ example : (layout Compare.bytes 0).map Prod.fst = some [
     0x09, 0xc8, 0x48, 0x83, 0xc7, 0x01, 0x48, 0x83, 0xc6, 0x01, 0x48, 0x83, 0xea, 0x01, 0xeb, 0xe0] := by
   decide +kernel
 
+private def packedReads (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
+  #[.xload .paddd .xmm15 m, .xload .pshufb .xmm2 m,
+    vbinRead .vpaddd .l128 .xmm1 .xmm8 m, vbinRead .vpaddd .l256 .xmm9 .xmm9 m,
+    vbinRead .vpshufb .l128 .xmm8 .xmm8 m, vbinRead .vpshufb .l256 .xmm15 .xmm0 m]
+
 private def instructions : Array Rind.X86_64.Instr := Id.run do
   let mut is := #[]
+  let words := [0#64, 1, 2, 3, 4, 5, 6, 7]
   for base in regs do
     for disp in [0, 127, 128, 512, 576, 2147483647, -128, -129, -2147483648] do
       let m : MemOp := { base, disp }
@@ -32,12 +38,15 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       is := is ++ #[.movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
+      is := is ++ packedReads (.op m)
       for r in xregs do
         is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
     for scale in [1, 2, 4, 8] do
       let m : MemOp := { base, index := some .r12, disp := 32, scale }
+      is := is ++ #[.vg (.movdquTbl .xmm15 m "table" words),
+        .vg (.vmovdquTbl .xmm8 m "table" words), .vg (.vmovdqu32Tbl .xmm0 m "table" words)]
       is := is ++ #[.lea .r15 m, .prefetcht0 m, .vg (.adcx base (.mem m)), .vg (.adox base (.mem m)),
         .vg (.e5InsertLoad (.lo .xmm1) (.hi .xmm16) m 0xff),
         .vg (.mulx .rdx base (.mem m)), .vg (.cmov .b base (.mem m)), .vg (.vmovqLoad .xmm14 m),
@@ -45,12 +54,14 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .movdqaLoad .xmm3 m, .movdqaStore m .xmm12, .xload .movdqa .xmm11 (.op m),
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
+      is := is ++ packedReads (.op m)
       for r in xregs do
         is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do
         is := is ++ #[.vg (.evLoad d m), .vg (.evStore m d), .vg (.e5Load d m), .vg (.e5Store m d)]
       for op in Cosim.X86_64.aluOps do
-        is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m))]
+        is := is ++ #[.vg (.alu op base (.mem m)), .vg (.alu32 op base (.mem m)),
+          .vg (.aluTbl op base m "table" words)]
   for n in [1:64] do
     for op in [VG.X86_64.ShiftOp.ror, .shl, .shr] do
       is := is.push (.vg (.shift op .r14 n))
@@ -80,6 +91,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
       for c in regs do
         is := is ++ #[.vg (.shiftx .shlx d r c), .vg (.shiftx .shrx d r c),
           .vg (.mulx d r (.reg c))]
+  is := is ++ packedReads (.sym ⟨"static", 0⟩)
   is := is.push (.vg (.vop .vzeroupper))
   for imm in [0#8, 1, 15, 16, 17, 31, 32, 128, 255] do
     is := is ++ #[.vg (.xop (.palignr .xmm0 .xmm15 imm)), .vg (.xop (.pblendw .xmm2 .xmm2 imm))]
@@ -93,13 +105,15 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
     for r in xregs do
       for l in [VG.X86_64.VLen.l128, .l256] do
         is := is ++ #[.vg (.vop (.vbin .vpaddd l d .xmm0 r)), .vg (.vop (.vbin .vpaddd l d r .xmm9)),
-          .vg (.vop (.vbin .vpshufb l d r d))]
+          .vg (.vop (.vbin .vpshufb l d r d)), .vg (.vop (.vshift .psrld l d r 31))]
       is := is ++ #[.vg (.zop (.zbin .vpaddd d r .xmm9)), .vg (.zop (.zbin .vpshufb d .xmm9 r)),
         .vg (.xop (.bin .pshufb d r)), .vg (.xop (.bin .paddd d r)), .vg (.xop (.pshufd d r 0xe4)),
         .vg (.xop (.bin .sha256msg1 d r)), .vg (.xop (.bin .sha256msg2 d r)),
         .vg (.xop (.sha256rnds2 d r)), .vg (.xop (.bin .movdqa d r)), .vg (.zop (.vmovdqa64 d r)),
         .vg (.vop (.vmovdqa .l128 d r)), .vg (.vop (.vmovdqa .l256 d r)), .vmovdqu d r]
   for n in [0:256] do
+    for l in [VG.X86_64.VLen.l128, .l256] do
+      is := is.push (.vg (.vop (.vshift .psrld l .xmm15 .xmm8 (.ofNat 8 n))))
     is := is.push (.vg (.e5op (.vinserti64x4 (.hi .xmm17) (.lo .xmm9) (.hi .xmm31) (.ofNat 8 n))))
   for d in vregs do
     is := is ++ #[.vg (.e5op (.vinserti64x4 d d (.lo .xmm0) 0)),
@@ -155,16 +169,25 @@ private def corpus : List Rind.X86_64.Instr :=
 /-- The encoder leaves a zero disp32 for the linker. Only the encoding check
 uses that placeholder, the step proof requires the actual displacement. -/
 private def encodingAst (i : Rind.X86_64.Instr) : Option _root_.Instr :=
-  (translate i).map Subtype.val <|> (translateLoad 0 i).map Subtype.val
+  (translate i).map Subtype.val <|> (translateLoad 0 i).map Subtype.val <|>
+    (translateTable i).map TableRead.ast
 
-example (d m) : translate (.xload .movdqa d (.sym m)) = none := by rfl
+example (op d m) : translate (.xload op d (.sym m)) = none := by cases op <;> rfl
+example (op l d r m) : translate (.vbinSym op l d r m) = none := by rfl
+example (l d r m) : translate (.vg (.vbinLoad .vpxor l d r m)) = none := by rfl
+example (l d r m) : translateLoad 0 (.vbinSym .vpxor l d r m) = none := by rfl
 example (l d m) : translate (.vmovdqaLoad l d (.sym m)) = none := by rfl
+example (op d m n ws) : translate (.vg (.aluTbl op d m n ws)) = none := by rfl
+example (d m n ws) : translate (.vg (.movdquTbl d m n ws)) = none := by rfl
+example (d m n ws) : translate (.vg (.vmovdquTbl d m n ws)) = none := by rfl
+example (d m n ws) : translate (.vg (.vmovdqu32Tbl d m n ws)) = none := by rfl
 
 def main : IO Unit := do
   let mut included := #[]
   let mut unseen := 0
   let mut covered := 0
   let mut linked := 0
+  let mut tables := 0
   let mut seen : Std.HashMap (List Nat) _root_.Instr := {}
   for i in corpus do
     let some j := encodingAst i | do
@@ -172,6 +195,7 @@ def main : IO Unit := do
       continue
     covered := covered + 1
     if i.sym.isSome then linked := linked + 1
+    if (translateTable i).isSome then tables := tables + 1
     let some bs := i.encode 0 | throw (.userError s!"no encoding for {repr i}")
     if let some ast := seen[bs]? then
       unless ast = j do throw (.userError s!"conflicting interpretations for {repr i}")
@@ -180,6 +204,7 @@ def main : IO Unit := do
       seen := seen.insert bs j
   IO.println s!"Kraken covers {covered} program instructions ({included.size} encodings), {unseen} unproved"
   IO.println s!"{linked} covered loads require a linked displacement"
+  IO.println s!"{tables} covered reads require a table image"
   let mut code := ByteArray.empty
   let mut expected := #[]
   let mut proved := #[]

@@ -3,11 +3,11 @@ module
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.CeRun
 import VerifiedGarbage.Proof.MlKem.Compress
 import VerifiedGarbage.Proof.Framework.Offset
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 meta import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.CeRun
 meta import VerifiedGarbage.Proof.MlKem.Compress
 meta import VerifiedGarbage.Proof.Framework.Offset
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+meta import VgOwned.Proof.AArch64.Vec
 public import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Ce10
 public import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.CeLoop
 import VerifiedGarbage.Proof.MlKem.Arith

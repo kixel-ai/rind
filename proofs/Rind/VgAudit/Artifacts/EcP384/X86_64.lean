@@ -3,12 +3,10 @@ module
 public import Rind.VgAudit
 public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Artifacts.EcP384.X86_64
-import all VerifiedGarbage.Artifacts.EcP384.X86_64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.x86_64.vg_ec_p384_public_key.artifact :=
-  rind.vg.artifact VG.Artifacts.EcP384.X86_64.artifacts "vg_ec_p384_public_key" (by decide +kernel)
+example : rind.vg.x86_64.vg_ec_p384_public_key.artifact.name = "vg_ec_p384_public_key" := rfl
 
 public def rind.vg.x86_64.vg_ec_p384_public_key :
     rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_ec_p384_public_key" :=
@@ -18,8 +16,7 @@ public def rind.vg.x86_64.vg_ec_p384_public_key :
 #guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_ec_p384_public_key
 
-@[expose] public def rind.vg.x86_64.vg_ec_p384_public_key_avx2.artifact :=
-  rind.vg.artifact VG.Artifacts.EcP384.X86_64.artifacts "vg_ec_p384_public_key_avx2" (by decide +kernel)
+example : rind.vg.x86_64.vg_ec_p384_public_key_avx2.artifact.name = "vg_ec_p384_public_key_avx2" := rfl
 
 public def rind.vg.x86_64.vg_ec_p384_public_key_avx2 :
     rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_ec_p384_public_key_avx2" :=

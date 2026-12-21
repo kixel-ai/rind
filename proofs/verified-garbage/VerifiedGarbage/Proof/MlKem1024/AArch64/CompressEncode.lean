@@ -5,13 +5,13 @@ public import VerifiedGarbage.Proof.MlKem.Compress1024
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.CeRun
 public import VerifiedGarbage.Proof.MlKem.AArch64.CompressEncode
 import VerifiedGarbage.Proof.MlKem1024.AArch64.CodecV.Dword88
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 meta import VerifiedGarbage.Spec.MlKem.Contract1024
 meta import VerifiedGarbage.Proof.MlKem.Compress1024
 meta import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.CeRun
 meta import VerifiedGarbage.Proof.MlKem.AArch64.CompressEncode
 meta import VerifiedGarbage.Proof.MlKem1024.AArch64.CodecV.Dword88
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+meta import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Ce4
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Lane
 import VerifiedGarbage.Proof.Framework.Block

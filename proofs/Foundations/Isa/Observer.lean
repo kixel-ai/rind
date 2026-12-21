@@ -42,7 +42,7 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
       | .W128 => some []
       | _ => none
     | .movdqa .. | .movdqu .. | .vmovdqa .. | .vmovdqu .. | .vmovdqu32 .. | .vmovIn .. | .vmovOut .. | .vmovq ..
-    | .vpaddd .. | .vpshufb .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
+    | .vpaddd .. | .vpshufb .. | .vpsrld .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
     | .pshufb .. | .palignr .. | .pblendw ..
     | .sha256rnds2 .. | .sha256msg1 .. | .sha256msg2 .. | .pshufd .. | .paddd .. => some []
     | _ => none

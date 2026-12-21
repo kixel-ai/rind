@@ -19,7 +19,7 @@ import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Blocks
 public import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Dword
 public import VerifiedGarbage.Proof.MlKem.AArch64.Common
 public import VerifiedGarbage.Impl.MlKem1024.AArch64.Compress
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 meta import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Lane
 meta import VerifiedGarbage.Proof.Framework.Block
 meta import VerifiedGarbage.Proof.MlKem.AArch64.NttVec
@@ -27,7 +27,7 @@ meta import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Blocks
 meta import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Dword
 meta import VerifiedGarbage.Proof.MlKem.AArch64.Common
 meta import VerifiedGarbage.Impl.MlKem1024.AArch64.Compress
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+meta import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.Framework.AArch64.StraightV
 import VerifiedGarbage.Proof.Framework.AArch64.Simd64
 meta import VerifiedGarbage.Proof.Framework.AArch64.StraightV

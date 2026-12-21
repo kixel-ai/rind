@@ -14,6 +14,7 @@ namespace Rind.X86_64.Ground
 def relative (disp : Int64) : AddrExpr := ⟨some .rip, none, .int64 disp⟩
 
 inductive AccessOp : _root_.Instr → Prop
+  | packed {m a i j} (form : PackedRead (.sym m) a i j) : AccessOp j
   | push (r : Gpr) : AccessOp (.regular .W64 .W64 (.push (.reg (g r))))
   | pop (r : Gpr) : AccessOp (.regular .W64 .W64 (.pop (.reg (g r))))
   | call (off : Int64) : AccessOp (.regular .W64 .W64 (.call (.rel (.int64 off))))
