@@ -186,7 +186,7 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | audited | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | unaudited | BAIF's [Subtle contract](curve25519-dalek/ForHumans/Specs/External/Subtle/Contract.lean) | `RustAx.subtle` | Trust Choice conversions and logic, equality, conditional operations and CtOption construction. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
 | unaudited | BAIF's [Zeroize contract](curve25519-dalek/ForHumans/Specs/External/Zeroize/Contract.lean) | `RustAx.zeroize` | Trust the default value, array elements, remaining iterator elements and clearing vectors. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |
-| unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call.aesgcm`, `Aarch64/Abi::aapcs64_call.argon2`, `Aarch64/Abi::aapcs64_call.chacha20poly1305`, `Aarch64/Abi::aapcs64_call.compare`, `Aarch64/Abi::aapcs64_call.mixadd`, `Aarch64/Abi::aapcs64_call.mldsa`, `Aarch64/Abi::aapcs64_call.pointselect`, `Aarch64/Abi::aapcs64_call.vgchacha20`, `Aarch64/Abi::aapcs64_call.vgchacha20poly1305`, `Aarch64/Abi::aapcs64_call.vgsha512` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
+| unaudited | Rust calls to Lean-verified assembly | `Aarch64/Abi::aapcs64_call.aesgcm`, `Aarch64/Abi::aapcs64_call.argon2`, `Aarch64/Abi::aapcs64_call.chacha20poly1305`, `Aarch64/Abi::aapcs64_call.compare`, `Aarch64/Abi::aapcs64_call.mixadd`, `Aarch64/Abi::aapcs64_call.mldsa`, `Aarch64/Abi::aapcs64_call.pointselect`, `Aarch64/Abi::aapcs64_call.vgchacha20`, `Aarch64/Abi::aapcs64_call.vgchacha20poly1305`, `Aarch64/Abi::aapcs64_call.vgp256`, `Aarch64/Abi::aapcs64_call.vgp384`, `Aarch64/Abi::aapcs64_call.vgsha512` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
 | unaudited | Rust calls to Lean-verified assembly | `X86_64/Abi::sysv_x86_64_call.affine`, `X86_64/Abi::sysv_x86_64_call.argon2`, `X86_64/Abi::sysv_x86_64_call.chacha20`, `X86_64/Abi::sysv_x86_64_call.chacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.compare`, `X86_64/Abi::sysv_x86_64_call.copyrow`, `X86_64/Abi::sysv_x86_64_call.ghash`, `X86_64/Abi::sysv_x86_64_call.keccak`, `X86_64/Abi::sysv_x86_64_call.mixadd`, `X86_64/Abi::sysv_x86_64_call.mldsa`, `X86_64/Abi::sysv_x86_64_call.rsamont`, `X86_64/Abi::sysv_x86_64_call.sha256x8`, `X86_64/Abi::sysv_x86_64_call.vaescbc`, `X86_64/Abi::sysv_x86_64_call.vgchacha20`, `X86_64/Abi::sysv_x86_64_call.vgchacha20poly1305`, `X86_64/Abi::sysv_x86_64_call.vpaes` | Audit each closed family separately on this architecture, including entry layouts, permitted changes and readback. Review the manual extern mappings in `Abi` against Rust. `admin/prove lean` regenerates the families in `AssemblyLinked` from checked Rust operands and program registrations and checks those in `VgLinked` against Rust calls, VG signatures and argument placement. Rust quotes pin the quoted source only. The Lean job checks release bytes for Rind assembly and `admin/prove vg` checks VG bytes. Lean proves execution, frame and result under the stated bounds. |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/RsaMont`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nRsa`, `Aarch64/Generated/S2nSha3` | published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
 | mixed | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nAes`, `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
@@ -194,7 +194,7 @@ Lean axioms grouped by source and foundation status (`audited`, `mixed`, or `una
 | unaudited | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/Aes`, `Armv7/Generated/HolLight`, `Armv7/Generated/RsaMont` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
 | unaudited | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | unaudited | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/Sha256x4`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgP256`, `Aarch64/Generated/VgP384`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
+| unaudited | Vendored verified-garbage contracts and rind's Lean proofs of AArch64 variable-length comparison, scalar, hardware and four-lane SHA-256, x86_64 variable-length comparison, scalar SHA-256 and SHA-512, and SSSE3 and AVX SHA-256 | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/Sha256Hw`, `Aarch64/Generated/Sha256Scalar`, `Aarch64/Generated/Sha256x4`, `Aarch64/Generated/VgAesGcm`, `Aarch64/Generated/VgMlKem`, `Aarch64/Generated/VgPbkdf2`, `Aarch64/Generated/VgRsa`, `X86_64/Generated/CompareBytes`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/VgAesCtr`, `X86_64/Generated/VgAesGcm`, `X86_64/Generated/VgCurve25519`, `X86_64/Generated/VgHmac`, `X86_64/Generated/VgMlKem`, `X86_64/Generated/VgP256`, `X86_64/Generated/VgP384`, `X86_64/Generated/VgRsa` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA |
 
 BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) `RustAx.alloc` is a theorem over Aeneas's slice iterator. `Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.
 
@@ -1132,9 +1132,9 @@ checks the expected raw contract, including the CRT stack gap.
 
 `admin/vg-bridges` checks Rust declarations against `VG.Sig.rust` and
 renders `Rind/<Arch>/Generated/Vg*.lean`. Most VG calls still use
-routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream and
-AArch64 SHA-512 each use a family ABI rule on their respective targets.
-`Generated/VgLinked.lean` fixes the register and stack
+routine-specific FFI axioms. ChaCha20-Poly1305, the ChaCha20 stream and, on
+AArch64, SHA-512 and the five P-256 and P-384 curve calls each use a family ABI
+rule on their respective targets. `Generated/VgLinked.lean` fixes the register and stack
 locations, checked against `VG.Abi.args` and each `VG.Sig` in the generated bridge.
 The generated interface binds the opaque Rust call
 to the program, register and stack arguments, Rind memory layout, frame
@@ -1152,7 +1152,9 @@ supply that evidence to the wrapper and dispatch theorems, and `Axioms.lean`
 checks the closed results and witnesses.
 The generated interfaces import only translations and specifications,
 plus the shared ABI and layout definitions and the target and program
-definitions for ChaCha20-Poly1305 and ChaCha20. `admin/prove lean` checks the latter
+definitions of their families: ChaCha20-Poly1305 and ChaCha20 on both targets,
+and on AArch64 SHA-512 and the P-256 and P-384 programs and tables in
+`Generated/VgCurvePrograms.lean`. `admin/prove lean` checks the latter
 interfaces' and ABI modules' transitive imports so the registrations stay out of weekly
 nanoda replay. It compares the generated files in both directions,
 including obsolete bridges. `admin/ledger` rejects hand-written VG axioms.
@@ -1661,9 +1663,19 @@ calls in VG's text. The checker also scans VG's Lean source for `sorry` and
 `axiom`.
 
 `Rind/<Arch>/VgP256.lean` uses the generated bridges to VG's contracts for the P-256 public key,
-ECDH, and ECDSA verification routines rind runs, one axiom per wrapper in
+ECDH, and ECDSA verification routines rind runs, one per wrapper in
 `low::<arch>::p256_vg`, over `VerifiedGarbage.Spec.EcKey`, `Spec.Ecdh`, and
-`Spec.Ecdsa`, whose contracts `admin/import-vg-models` vendors too.
+`Spec.Ecdsa`, whose contracts `admin/import-vg-models` vendors too. On
+x86_64 each bridge is an axiom. On aarch64 each is a theorem from its
+curve's ABI rule (`aapcs64_call.vgp256` or `aapcs64_call.vgp384`) and a
+closed `VgP256Linked` or `VgP384Linked` constructor, given the routine's
+checked execution (`vg_p256_*_exec`), whose program and comb table
+`Generated/VgCurvePrograms.lean` specializes from VG's source and whose
+Rind-owned leakage inputs `Rind/VgLeakage.lean` proves are VG's. The
+P-256 and P-384 theorems take the resulting wrapper specs as hypotheses
+(`RunsP256Vg`, `RunsP384Vg`), so they import no VG proof, and
+`Rind/Aarch64/VgCurveAudit.lean` proves them from VG's checked executions,
+as `Rind/Aarch64/VgSha512Audit.lean` does for SHA-512.
 `Rind/VgNist.lean` proves those specs are rind's for any VG curve that
 `Matches` one of rind's NIST curves: VG's points add and multiply as
 `nist.add` and `nist.pow`, through Mathlib's group of points
@@ -3283,7 +3295,8 @@ On those two targets every P-256 API theorem, ECDSA's below included, covers pyc
 P-256 too, which rind takes on x86_64 with BMI2, ADX, AVX, and AVX2 and on
 every aarch64 CPU. Verification switches to rind's four-slice path once
 the key's table is ready. Each theorem assumes `RunsP256`, that VG's checks return, which
-read no input, and proves both what rind's own code and what VG's routine
+read no input (on aarch64 also that VG's routines compute rind's spec, which
+`Rind/Aarch64/VgCurveAudit.lean` proves), and proves both what rind's own code and what VG's routine
 computes, the latter from `Rind/<Arch>/VgP256.lean`'s theorems, which use
 VG's theorems, and `Rind/VgP256.lean`, which proves VG's spec of P-256 is
 the one stated here. `p256_agree` takes a scalar below n, as every key
@@ -3564,8 +3577,10 @@ Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
 aarch64 CPU, and its ECDSA verification until a key's multiples are ready
 on x86_64 with AVX2, BMI2 and ADX and on aarch64. `Rind/<Arch>/VgP384.lean` uses
-their theorems as axioms, and the P-384 theorems assume only `RunsP384`, that
-the checks return, so cover rind's code and VG's alike. VG's contracts state
+their theorems, as axioms on x86_64 and through the shared ABI rule on aarch64,
+and the P-384 theorems assume only `RunsP384`, that the checks return (and on
+aarch64 that VG's routines compute rind's spec, which
+`Rind/Aarch64/VgCurveAudit.lean` proves), so cover rind's code and VG's alike. VG's contracts state
 SEC 1 and FIPS 186-5 over its own transcription, which `Rind/VgNist.lean`
 proves rind's for any of its curves that `Matches` one of rind's NIST curves,
 and `Rind/VgP384.lean` proves P-384 does, as `Rind/VgP256.lean` does P-256.

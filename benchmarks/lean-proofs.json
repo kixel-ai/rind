@@ -1,6 +1,6 @@
 {
-  "checksum": "a8589ee8a638e2036ff2a79966cd27c93895b627d5739dbc12212b122c8c8e85",
-  "inputs": "a4c47c0f9378bc9b00b9a514ba0085c22778e737b22cc6ea2bd532632db696dc",
+  "checksum": "8acfd12b2279bffc6299b724eb7dd5c2b423795125e5bdad2f8a1e26886f8067",
+  "inputs": "f681fe1cc33e63b91fc70c742848d519f4ea35b42bb5663521317c76ca813a4a",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2.TraversalSpec",
     "Rind.Argon2.Aarch64.dispatch_spec": "Rind.Argon2.BlockSpec",
@@ -141,6 +141,8 @@
     "rind.aarch64.rsa_pss_sha256_sign_spec": "Rind.Aarch64.RsaSign",
     "rind.aarch64.rsa_signature_from_pkcs1_load_spec": "Rind.Aarch64.Rsa.AssemblyExternal",
     "rind.aarch64.rsa_signature_from_spki_load_spec": "Rind.Aarch64.Rsa.AssemblyExternal",
+    "rind.aarch64.runsP256": "Rind.Aarch64.VgCurveAudit",
+    "rind.aarch64.runsP384": "Rind.Aarch64.VgCurveAudit",
     "rind.aarch64.runsSha512": "Rind.Aarch64.VgSha512Audit",
     "rind.aarch64.seals": "Rind.Aarch64.ChaCha20Poly1305Audit",
     "rind.aarch64.setup.recipient_result": "Rind.HpkeSpec:rind.spec.hpke",

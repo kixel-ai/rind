@@ -54,7 +54,7 @@ class TestBinding(unittest.TestCase):
             (expected / file).write_text(original)
             (root / file).write_text(original)
             bridges["check_output"](root, expected)
-            for edit in (original.replace("axiom ", "private axiom "), original.replace(bridges["HEADER"], "")):
+            for edit in (original.replace("theorem ", "private theorem "), original.replace(bridges["HEADER"], "")):
                 (root / file).write_text(edit)
                 with self.assertRaisesRegex(SystemExit, "generated VG"):
                     bridges["check_output"](root, expected)
@@ -89,9 +89,10 @@ class TestBinding(unittest.TestCase):
                     path.write_text(original)
                     bridges["check_sources"](path, arch, {})
                     modules = bridges["linked_modules"](arch)
-                    bridges["check_interface_imports"](path, modules)
+                    bridges["check_interface_imports"](path, [*modules, "VgOwned.Impl.ByteCopy.AArch64.Stream"])
                     for proof in (f"Rind.{target}.AssemblyProof", f"Rind.{target}.ChaCha20Poly1305Asm",
                                   "Rind.VgAudit", "Rind.VgAudit.Artifacts.ChaCha20Poly1305.AArch64", "VgOwned.Rsa.AArch64",
+                                  "VgOwned.Proof.ByteCopy.AArch64.Copy",
                                   "VerifiedGarbage.Proof.ChaCha20Poly1305", "VerifiedGarbage.Artifacts.ChaCha20Poly1305"):
                         path.write_text(original + f"public import {proof}\n")
                         with self.assertRaisesRegex(SystemExit, "proof import"):
