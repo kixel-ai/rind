@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Shake4xAvx2
+public import Rind.KeccakStates
 public import Rind.X86_64.Keccak8Avx512
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.simd rind.spec rind.vale rind.x86_64.slhdsa
@@ -315,21 +316,6 @@ theorem idxv_2 (S : Nat → List (BitVec 64)) : Array.index_usize (vecs S) 2#usi
 theorem idxv_3 (S : Nat → List (BitVec 64)) : Array.index_usize (vecs S) 3#usize = ok (Q fun i => (S i)[3]!) := by
   rw [index_usize_eq _ _ (by decide)]; exact congrArg ok (vecs_val S 3 (by decide))
 
-theorem matval8_0 (m : Nat → Nat → BitVec 64) : (mat m).val[0]! = Q (m 0) := rfl
-theorem matval8_1 (m : Nat → Nat → BitVec 64) : (mat m).val[1]! = Q (m 1) := rfl
-theorem matval8_2 (m : Nat → Nat → BitVec 64) : (mat m).val[2]! = Q (m 2) := rfl
-theorem matval8_3 (m : Nat → Nat → BitVec 64) : (mat m).val[3]! = Q (m 3) := rfl
-theorem matval8_4 (m : Nat → Nat → BitVec 64) : (mat m).val[4]! = Q (m 4) := rfl
-theorem matval8_5 (m : Nat → Nat → BitVec 64) : (mat m).val[5]! = Q (m 5) := rfl
-theorem matval8_6 (m : Nat → Nat → BitVec 64) : (mat m).val[6]! = Q (m 6) := rfl
-theorem matval8_7 (m : Nat → Nat → BitVec 64) : (mat m).val[7]! = Q (m 7) := rfl
-
-theorem transpose_make (f0 f1 f2 f3 f4 f5 f6 f7 : Nat → BitVec 64) :
-    low.x86_64.sha3_keccak8_f1600.transpose
-      (Array.make 8#usize [Q f0, Q f1, Q f2, Q f3, Q f4, Q f5, Q f6, Q f7]) =
-      ok (mat fun j i => (pick8 f0 f1 f2 f3 f4 f5 f6 f7 i) j) :=
-  transpose_eq (pick8 f0 f1 f2 f3 f4 f5 f6 f7)
-
 /-- The low half of an eight-lane vector is its first four lanes. -/
 theorem extract_lo_Q (g : Nat → BitVec 64) :
     (Q g).extractLsb' (256 * ((0#i32 : Std.I32).bv.toNat % 2)) 256 = ofLanes64x4 fun n => g n := by
@@ -337,6 +323,15 @@ theorem extract_lo_Q (g : Nat → BitVec 64) :
   rw [BitVec.getLsbD_extractLsb', keccak4x.getLsbD_Q, show (0#i32 : Std.I32).bv.toNat % 2 = 0 from rfl,
     getLsbD_Q]
   simp [hk, show k < 512 by omega]
+
+/-- The high half holds states four through seven. -/
+theorem extract_hi_Q (g : Nat → BitVec 64) :
+    (Q g).extractLsb' (256 * ((1#i32 : Std.I32).bv.toNat % 2)) 256 = ofLanes64x4 fun n => g (n + 4) := by
+  apply BitVec.eq_of_getLsbD_eq; intro k hk
+  rw [BitVec.getLsbD_extractLsb', keccak4x.getLsbD_Q, show (1#i32 : Std.I32).bv.toNat % 2 = 1 from rfl,
+    getLsbD_Q]
+  simp [hk, show 256 + k < 512 by omega, show (256 + k) / 64 = k / 64 + 4 by omega,
+    show (256 + k) % 64 = k % 64 by omega]
 
 theorem i64_31_bv : (31#i64 : Std.I64).bv = 0x1F := rfl
 
@@ -411,80 +406,37 @@ theorem shake256_spec {P : Usize} (inputs : Std.Array (Std.Array (Slice U8) P) 8
   step with rounds_spec S0 rc hrc { start := 0#usize, «end» := 24#usize }
     (vecs fun i => keccak 0 (S0 i)) (by decide) (by decide) rfl as ⟨v4, hv4⟩
   subst hv4
-  simp only [idxv_0, idxv_1, idxv_2, idxv_3, transpose_make, bind_ok]
-  step as ⟨o0, back0, ho0, hback0⟩
-  step as ⟨x0, hx0⟩
-  step as ⟨e0, he0⟩
-  step with keccak4x.store_spec as ⟨y0, hy0⟩
-  step as ⟨o1, back1, ho1, hback1⟩
-  step as ⟨x1, hx1⟩
-  step as ⟨e1, he1⟩
-  step with keccak4x.store_spec as ⟨y1, hy1⟩
-  step as ⟨o2, back2, ho2, hback2⟩
-  step as ⟨x2, hx2⟩
-  step as ⟨e2, he2⟩
-  step with keccak4x.store_spec as ⟨y2, hy2⟩
-  step as ⟨o3, back3, ho3, hback3⟩
-  step as ⟨x3, hx3⟩
-  step as ⟨e3, he3⟩
-  step with keccak4x.store_spec as ⟨y3, hy3⟩
-  step as ⟨o4, back4, ho4, hback4⟩
-  step as ⟨x4, hx4⟩
-  step as ⟨e4, he4⟩
-  step with keccak4x.store_spec as ⟨y4, hy4⟩
-  step as ⟨o5, back5, ho5, hback5⟩
-  step as ⟨x5, hx5⟩
-  step as ⟨e5, he5⟩
-  step with keccak4x.store_spec as ⟨y5, hy5⟩
-  step as ⟨o6, back6, ho6, hback6⟩
-  step as ⟨x6, hx6⟩
-  step as ⟨e6, he6⟩
-  step with keccak4x.store_spec as ⟨y6, hy6⟩
-  step as ⟨o7, back7, ho7, hback7⟩
-  step as ⟨x7, hx7⟩
-  step as ⟨e7, he7⟩
-  step with keccak4x.store_spec as ⟨y7, hy7⟩
-  have hy : ∀ (j : Nat) (x : BitVec 512) (e : BitVec 256) (y : Std.Array U8 32#usize), j < 8 →
-      x = Q (fun r => pick8 (fun i => (keccak 24 (S0 i))[0]!) (fun i => (keccak 24 (S0 i))[1]!)
-            (fun i => (keccak 24 (S0 i))[2]!) (fun i => (keccak 24 (S0 i))[3]!)
-            (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0) r j) →
-      e = x.extractLsb' (256 * ((0#i32 : Std.I32).bv.toNat % 2)) 256 →
-      y = Array.make 32#usize ((List.range 32).map fun i => (⟨e.extractLsb' (8 * i) 8⟩ : U8))
-        (by simp) →
-      bv y.val = rind.spec.shake256 (msg inputs j P.val) 32 := by
-    intro j x e y hj hx he hy
-    subst hx he hy hS0
-    have hM := length_msg inputs hP j hj P.val (Nat.le_refl _)
-    rw [shake256_padLanes _ (by omega) (by omega), extract_lo_Q]
-    apply keccak4x.bv_store _ _ (by rw [length_keccak24]; omega)
-    intro r hr
-    interval_cases r <;> rfl
-  intro i hi
-  rw [hback7, hback6, hback5, hback4, hback3, hback2, hback1, hback0]
-  interval_cases i
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 0 x0 e0 y0 (by omega) (by rw [hx0, ← getElem!_pos, matval8_0]) he0 hy0
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 1 x1 e1 y1 (by omega) (by rw [hx1, ← getElem!_pos, matval8_1]) he1 hy1
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 2 x2 e2 y2 (by omega) (by rw [hx2, ← getElem!_pos, matval8_2]) he2 hy2
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 3 x3 e3 y3 (by omega) (by rw [hx3, ← getElem!_pos, matval8_3]) he3 hy3
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 4 x4 e4 y4 (by omega) (by rw [hx4, ← getElem!_pos, matval8_4]) he4 hy4
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 5 x5 e5 y5 (by omega) (by rw [hx5, ← getElem!_pos, matval8_5]) he5 hy5
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 6 x6 e6 y6 (by omega) (by rw [hx6, ← getElem!_pos, matval8_6]) he6 hy6
-  · rw [array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp), array_set_getElem! _ _ _ _ (by simp)]
-    simp only [keccak4x.usize_val_0, keccak4x.usize_val_1, keccak4x.usize_val_2, keccak4x.usize_val_3, keccak4x.usize_val_4, keccak4x.usize_val_5, keccak4x.usize_val_6, keccak4x.usize_val_7, Nat.reduceEqDiff, ite_true, ite_false]
-    exact hy 7 x7 e7 y7 (by omega) (by rw [hx7, ← getElem!_pos, matval8_7]) he7 hy7
+  step with Std.Array.to_slice_mut_spec out as ⟨s, back, hs, hback⟩
+  step with as_chunks_mut_four_spec s (by simp [Slice.length, hs]) as
+    ⟨groups, rest, join, hg, _, hjoin⟩
+  have hg2 : groups.val.length = 2 := by simpa using congrArg List.length hg
+  simp only [idxv_0, idxv_1, idxv_2, idxv_3, core.core_arch.x86.avx512f._mm512_extracti64x4_epi64,
+    extract_lo_Q, extract_hi_Q, bind_ok]
+  step with Slice.index_mut_usize_spec groups 0#usize (by simp [Slice.length, hg2]) as
+    ⟨a, setLo, _, hlo⟩
+  step with keccak4x.finish_spec (fun i t => (keccak 24 (S0 i))[t]!) a as ⟨lo, hl⟩
+  step with Slice.index_mut_usize_spec (setLo lo) 1#usize (by rw [hlo]; simp [Slice.length, hg2]) as
+    ⟨b, setHi, _, hhi⟩
+  step with keccak4x.finish_spec (fun i t => (keccak 24 (S0 (i + 4)))[t]!) b as ⟨hi, hh⟩
+  have hflat : (join (setHi hi, rest)).val = lo.val ++ hi.val := by
+    have hp : (setHi hi).val.length = 2 := by rw [hhi, hlo]; simp [hg2]
+    obtain ⟨q0, q1, hq⟩ := List.length_eq_two.1 hg2
+    rw [hjoin _ hp, hhi, hlo, Slice.set_val_eq, Slice.set_val_eq, hq]
+    simp
+  intro i hi8
+  rw [hback, Std.Array.from_slice_val _ _ (by rw [hflat]; simp), hflat, getElem!_append_cond]
+  have hlen4 : lo.val.length = 4 := by simp
+  rw [hlen4]
+  let D := fun j => keccakStore.digest (ofLanes64x4 fun k => (keccak 24 (S0 j))[k]!)
+  have hrow : (if i < 4 then lo.val[i]! else hi.val[i - 4]!) = D i := by
+    split
+    · exact hl i (by omega)
+    · exact (show hi.val[i - 4]! = D (i - 4 + 4) from hh _ (by omega)).trans (congrArg D (by omega))
+  rw [hrow]
+  have hw := length_msg inputs hP i hi8 P.val (Nat.le_refl _)
+  rw [shake256_padLanes _ (by omega) (by omega)]
+  unfold D keccakStore.digest
+  rw [hS0]
+  exact keccak4x.bv_store _ _ (by rw [length_keccak24]; omega) fun _ _ => rfl
 
 end rind.x86_64.keccak8

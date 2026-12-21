@@ -4,6 +4,7 @@ public import Rind.X86_64.AffineBinding
 public import Rind.X86_64.ChaCha20Ssse3Binding
 public import Rind.X86_64.CompareBinding
 public import Rind.X86_64.KeccakPermuteBinding
+public import Rind.X86_64.KeccakStoreBinding
 public import Rind.X86_64.MixAddBinding
 public import Rind.X86_64.MlDsaPointBinding
 public import Rind.X86_64.OnePassBinding
@@ -107,6 +108,10 @@ def p384_altCall := assembly_call% "rind_low::low::x86_64::p384_montjmixadd_alt:
 def keccakPermuteCall := assembly_call% "rind_low::low::x86_64::sha3_keccak4x_avx2::permute"
   rind.x86_64.keccakPermute.call a
   (rind.x86_64.keccakPermute.binding .rdi .r8)
+
+def keccakStoreCall := assembly_call% "rind_low::low::x86_64::sha3_keccak4x_avx2::transpose_and_store"
+  rind.x86_64.keccakStore.call out
+  (rind.x86_64.keccakStore.binding .rdi)
 
 def sha256x8Call := assembly_call% "rind_low::low::x86_64::sha256x8::compress"
   rind.x86_64.sha256x8.call c
@@ -219,6 +224,8 @@ inductive KeccakLinked : {isa : ISA} → {α Code : Type} →
     abi.Invocation isa α Code run → Prop where
   | keccakPermute (a k) :
       KeccakLinked (keccakPermuteCall a k)
+  | keccakStore (out v) :
+      KeccakLinked (keccakStoreCall out v)
 
 inductive Sha256x8Linked : {isa : ISA} → {α Code : Type} →
     {run : Code → isa.State → List Leak → isa.State → Prop} →

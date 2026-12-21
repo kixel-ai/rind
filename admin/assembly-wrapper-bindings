@@ -253,6 +253,7 @@ class Linkage:
             "rsazBinding": ("Rsaz", "RsaMont"),
             "powerBinding": ("Power5", "RsaMont"),
             "keccakPermute": ("KeccakPermute", "Keccak"),
+            "keccakStore": ("KeccakStore", "Keccak"),
             "sha256x8": ("Sha256x8", "Sha256x8"),
         }[binding.split()[0].rsplit(".", 2)[-2]]
         self.modules.add(module)
@@ -683,6 +684,31 @@ def keccak_permute(hol):
     return path, " ".join("." + registers[arg].lower() for arg in inputs)
 
 
+KECCAK_STORE_PROOF = """rintro s ⟨wr, hv⟩
+    obtain ⟨t, u, e, p⟩ := RUN s ⟨wr⟩
+    refine ⟨t, u, e, ⟨p.frame, p.high, p.mem⟩, ?_⟩
+    intro r hr
+    rw [← hr, ← hv]
+    exact p.out"""
+
+
+def keccak_store(source):
+    """Check the complete YMM operands, including the register order and width."""
+    module = rust.parse(source, "x86_64")
+    name = "transpose_and_store"
+    wrapper(module, name, "out:&mut[[u8;32];4],v:&[__m256i;4]",
+            ["let[a,b,c,d]=*v;", "unsafe{core::arch::asm!(0);}"])
+    [block] = rust.function(module, name)["blocks"]
+    expect(name, (block["clobbers"], block["syms"], block["options"]),
+           ([f"ymm{i}" for i in range(8)], {}, ["nostack", "preserves_flags"]))
+    dst, *vectors = block["operands"]
+    expect(name, (dst["kind"], dst["input"], dst["output"]), ("in", "out.as_mut_ptr()", None))
+    expect(name, [(op["kind"], op["reg"], op["input"], op["output"]) for op in vectors],
+           [("inout", f"ymm{i}", arg, "_") for i, arg in enumerate("abcd")] +
+           [("out", f"ymm{i}", None, "_") for i in range(4, 8)])
+    return f"rind_low::low::x86_64::sha3_keccak4x_avx2::{name}", f".{dst['reg']}"
+
+
 SHA256X8_PROOF = """rintro s ⟨rd, wr, room, sepD, sepB, sepK, sepBD, sepKD, hc, hb, hw⟩
     obtain ⟨t, u, e, p⟩ := RUN s ⟨rd, wr, room, sepD, sepB, sepK, sepBD, sepKD, hw.trans hk⟩
     refine ⟨t, u, e, ⟨p.gpr, p.other, p.rd, p.wr, p.mem⟩, ?_⟩
@@ -709,7 +735,7 @@ def sha256x8(hol):
     return path, " ".join("." + registers[arg].lower() for arg in inputs)
 
 
-def emit(folder, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, sha256x8_call):
+def emit(folder, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, store_call, sha256x8_call):
     arm, sysv = Linkage("Aarch64"), Linkage("X86_64")
     imports, drivers = [], []
     arm_module = "Rind.Aarch64.AssemblyProof"
@@ -867,6 +893,13 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_b
         path, f"{ns}.permute_correct", f"{ns}.call", "a", f"{ns}.binding {roles}",
         link=(sysv, "keccakPermute", "a k", "hk", "", KECCAK_PERMUTE_PROOF),
     ))
+    path, roles = store_call
+    ns = "rind.x86_64.keccakStore"
+    x86_drivers.append(declaration(
+        folder, "X86_64", "KeccakStore", sysv_module, "rind.x86_64.sha3_keccak4x_store_generated",
+        path, f"{ns}.store_correct", f"{ns}.call", "out", f"{ns}.binding {roles}",
+        link=(sysv, "keccakStore", "out v", "", "", KECCAK_STORE_PROOF),
+    ))
     path, roles = sha256x8_call
     ns = "rind.x86_64.sha256x8"
     x86_drivers.append(declaration(
@@ -914,9 +947,10 @@ def main():
         chacha_arm_calls = chacha_arm()
         one_pass_calls = one_pass((ROOT / "rind-low/src/low/x86_64/chacha20poly1305.rs").read_text())
         permute_call = keccak_permute(hol)
+        store_call = keccak_store((ROOT / "rind-low/src/low/x86_64/sha3_keccak4x_avx2.rs").read_text())
         sha256x8_call = sha256x8(hol)
         if options.emit is not None:
-            emit(options.emit, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, sha256x8_call)
+            emit(options.emit, sha_calls, sha2_calls, rsa_calls, powers, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call, chacha_arm_calls, one_pass_calls, permute_call, store_call, sha256x8_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

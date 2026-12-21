@@ -3514,8 +3514,6 @@ check_quote X86_64/DerLink nist_funs_external_items
 check_quote Armv7/Rsa/FunsExternal items rind-low/src/low/arm/mont.rs 'unsafe fn mul_nohw(' 'unsafe fn mul_neon('
 check_quote X86_64/Rsa/FunsExternal items rind-low/src/low/x86_64/rsaz.rs 'fn storage_crosses_page('
 check_quote X86_64/Rsa/AssemblyExternal items rind-low/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x(' 'fn nohw('
-check_quote X86_64/SlhDsa/AssemblyExternal items rind-low/src/low/x86_64/sha3_keccak4x_avx2.rs \
-    'pub(super) fn store(' 'fn transpose('
 mlkem_assembly_external_items() {
     items rind-low/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
     items rind-low/src/low/mod.rs 'pub fn mlkem_keygen_interleaves(' 'pub fn mlkem_sample_8x_keccak('
@@ -4305,7 +4303,7 @@ slhdsa=(
     --include crate::mid::sha3::batch4_in_place
     --include crate::mid::sha3::batch8_in_place
     --include crate::mid::sha3::copy_batch
-    --include crate::mid::sha3::RC
+    --include crate::test::KECCAK_RC
     --include crate::low::generic::keccak4x
     --start-from crate::low::generic::keccak4x::sha3_keccak4x_shake256
     --start-from crate::low::generic::keccak4x::sha3_keccak8x_shake256
@@ -5347,8 +5345,7 @@ translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
     --include crate::low::x86_64::sha3_keccak8_f1600::part \
     --include crate::low::x86_64::sha3_keccak4x_avx2 \
     --opaque crate::low::x86_64::sha3_keccak4x_avx2::permute \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::transpose \
-    --opaque crate::low::x86_64::sha3_keccak4x_avx2::store
+    --opaque crate::low::x86_64::sha3_keccak4x_avx2::transpose_and_store
 translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}" \
     --include crate::low::aarch64::sha256x8 \
     --opaque crate::low::aarch64::sha256x8::compress_x4

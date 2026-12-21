@@ -127,18 +127,14 @@ fn load<const P: usize>(inputs: &[[&[u8]; P]; 4]) -> [__m256i; 25] {
 /// transpose them into digests.
 #[target_feature(enable = "avx2")]
 #[inline]
-fn finish(mut t: [__m256i; 4], out: &mut [[u8; 32]; 4]) {
+pub(super) fn finish(t: [__m256i; 4], out: &mut [[u8; 32]; 4]) {
     #[cfg(all(rind_abi_check, rind_std))]
     // SAFETY: the callers enable AVX2.
     unsafe {
-        crate::low::abi::call!(unsafe transpose, &mut t);
+        crate::low::abi::call!(unsafe transpose_and_store, out, &t);
     }
     #[cfg(not(all(rind_abi_check, rind_std)))]
-    transpose(&mut t);
-    store(&mut out[0], t[0]);
-    store(&mut out[1], t[1]);
-    store(&mut out[2], t[2]);
-    store(&mut out[3], t[3]);
+    transpose_and_store(out, &t);
 }
 
 /// The byte shuffles rotating each lane left by 8 and by 56, as `rho8` and
@@ -633,23 +629,13 @@ fn part(
     w + n
 }
 
-/// Writes `v`'s four 64-bit elements to `out`, element 0 first.
-//
-// The one store through a pointer, which `proofs/` models by hand; the
-// eight-way `sha3_keccak8_f1600::shake256` stores its digests through it too.
-#[target_feature(enable = "avx2")]
-#[inline]
-pub(super) fn store(out: &mut [u8; 32], v: __m256i) {
-    // SAFETY: `out` is 32 bytes, the width of one `__m256i`.
-    unsafe { _mm256_storeu_si256(out.as_mut_ptr().cast(), v) }
-}
-
-/// Transpose four vectors of four 64-bit words in place.
+/// Transpose the first four words of four states straight into their digests.
 #[target_feature(enable = "avx2")]
 #[inline(never)]
-fn transpose(v: &mut [__m256i; 4]) {
-    let [mut a, mut b, mut c, mut d] = *v;
-    // SAFETY: AVX2 is enabled, and the block only operates on the declared registers.
+fn transpose_and_store(out: &mut [[u8; 32]; 4], v: &[__m256i; 4]) {
+    let [a, b, c, d] = *v;
+    // SAFETY: AVX2 is enabled. Four unaligned 32-byte writes cover exactly
+    // the exclusive output array. All eight YMM registers are clobbered.
     unsafe {
         core::arch::asm!(
             "vpunpcklqdq ymm4, ymm0, ymm1",
@@ -660,18 +646,22 @@ fn transpose(v: &mut [__m256i; 4]) {
             "vperm2i128 ymm1, ymm5, ymm7, 0x20",
             "vperm2i128 ymm2, ymm4, ymm6, 0x31",
             "vperm2i128 ymm3, ymm5, ymm7, 0x31",
-            inout("ymm0") a,
-            inout("ymm1") b,
-            inout("ymm2") c,
-            inout("ymm3") d,
+            "vmovdqu [rdi], ymm0",
+            "vmovdqu [rdi + 32], ymm1",
+            "vmovdqu [rdi + 64], ymm2",
+            "vmovdqu [rdi + 96], ymm3",
+            in("rdi") out.as_mut_ptr(),
+            inout("ymm0") a => _,
+            inout("ymm1") b => _,
+            inout("ymm2") c => _,
+            inout("ymm3") d => _,
             out("ymm4") _,
             out("ymm5") _,
             out("ymm6") _,
             out("ymm7") _,
-            options(pure, nomem, nostack, preserves_flags),
+            options(nostack, preserves_flags),
         );
     }
-    *v = [a, b, c, d];
 }
 
 /// The xor of five vectors.

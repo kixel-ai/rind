@@ -410,7 +410,7 @@ def provenBlocks : List (String × VG.Prog isa) :=
   [("rind_low::low::x86_64::cpu::ct_compare_16", Compare.fixed),
    ("rind_low::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
    ("rind_low::low::x86_64::sha3_keccak4x_avx2::permute", KeccakPermute.prog),
-   ("rind_low::low::x86_64::sha3_keccak4x_avx2::transpose", KeccakTranspose.prog),
+   ("rind_low::low::x86_64::sha3_keccak4x_avx2::transpose_and_store", KeccakTranspose.store),
    ("rind_low::low::x86_64::sha256x8::compress", Sha256x8.prog),
    ("rind_low::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind_low::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
