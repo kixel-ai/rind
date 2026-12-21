@@ -63,7 +63,7 @@ and the lemmas Mathlib and Aeneas prove:
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
-| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512 and SymCrypt's | each is the spec it names | review against the pinned upstream file and [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs |
+| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512, SymCrypt's and HACL*'s RSASSA-PSS | each is the spec it names | review against the pinned upstream file and [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s |
 | Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
@@ -243,7 +243,7 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.HashSpec`](Rind/HashSpec.lean), FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, RFC 5869's HKDF and RFC 8018's PBKDF2: `rind.spec.pad`, `rind.spec.sha1`, `rind.spec.sha256.hash`, `rind.spec.md5`, `rind.spec.hmac`, `rind.spec.hkdfExtract`, `rind.spec.hkdfExpand`, `rind.spec.pbkdf2`
 - [`Rind.HolSha1`](Rind/HolSha1.lean), rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml: `rind.spec.holSha1`
 - [`Rind.HpkeSpec`](Rind/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
-- [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5, RSASSA-PSS and RSAES-OAEP: `rind.spec.rsa`
+- [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation: `rind.spec.rsa.rsasp1Crt`, `rind.spec.rsa.emsaPkcs1v15Encode`, `rind.spec.rsa.rsassaPkcs1v15Verify`, `rind.spec.rsa.rsassaPkcs1v15Sign`, `rind.spec.rsa.digestInfoSha1`, `rind.spec.rsa.digestInfoSha256`, `rind.spec.rsa.digestInfoSha384`, `rind.spec.rsa.digestInfoSha512`, `rind.spec.rsa.emeOaepEncode`, `rind.spec.rsa.emeOaepDecode`, `rind.spec.rsa.rsaesOaepDecrypt`, `rind.spec.rsa.rsaesOaepEncrypt`
 - [`Rind.SlhDsa`](Rind/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
 - [`Rind.Spec`](Rind/Spec.lean), RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA: `rind.spec.rfcx25519`, `rind.spec.chacha20.hchacha20`, `rind.spec.chacha20.headerProtectionMask`, `rind.spec.chacha20poly1305.xKeyNonce`, `rind.spec.chacha20poly1305.xseal`, `rind.spec.chacha20poly1305.xopen`, `rind.spec.nist.ecdsaSign`, `rind.spec.nist.ecdsaVerifies`
 - [`Rind.XWing`](Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
@@ -6592,7 +6592,9 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   deriving what VG's ML-KEM-768 routines return; `Rind/VgMlKemSpec.lean`, the
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing,
-  verification, and RSAES-OAEP, transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
+  verification, and RSAES-OAEP, transliterated, and its lemmas;
+  `Rind/Hacl/RsaPss.lean`: HACL*'s `Spec.RSAPSS`, transliterated, and
+  `Rind/RsaPssHacl.lean`: the proof that RFC 8017's RSASSA-PSS equals it; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof shared with armv7, the portable backend, and
   32-bit microcontrollers.
   Each uses its own Montgomery products from
@@ -6848,9 +6850,13 @@ vectors the spec passes.
   `Rind/Exec/S2nSha512.lean` transliterate s2n-bignum's SHA-256 and SHA-512 specs,
   `Rind/HolSha1.lean` rind's HOL Light SHA-1 spec, `sha1_spec.ml`, and
   `Rind/S2nChaCha20Poly1305.lean` rind's HOL Light ChaCha20-Poly1305 spec.
-- That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 and
-  RSASSA-PSS signing and verification, RSAES-OAEP encryption and decryption,
-  and RSASP1 and RSADP by the CRT.
+- That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 signing
+  and verification, RSAES-OAEP encryption and decryption, and RSASP1 and RSADP
+  by the CRT. `Rind/RsaPssHacl.lean` proves its RSASSA-PSS equal to
+  `Rind/Hacl/RsaPss.lean`'s, signing for keys whose CRT operation computes
+  `m^d mod n` and whose `e` inverts it.
+- That `Rind/Hacl/RsaPss.lean` transliterates HACL*'s `specs/Spec.RSAPSS.fst`
+  and the library definitions it uses, at the commit it cites.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s
   `Spec.Chacha20.fst`, `Spec.Poly1305.fst`, and `Spec.Chacha20Poly1305.fst`
   at commit [f557259007db9933442dde10aa995c1b00bd3446](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446),

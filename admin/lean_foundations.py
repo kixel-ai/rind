@@ -85,7 +85,30 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.HolSha1": ("rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml", ("rind.spec.holSha1",)),
     "Rind.HpkeSpec": ("RFC 9180's HPKE key schedule", ("rind.spec.hpke",)),
-    "Rind.Rsa": ("RFC 8017's RSASSA-PKCS1-v1_5, RSASSA-PSS and RSAES-OAEP", ("rind.spec.rsa",)),
+    # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
+    # RSAVP1, equal to Rind.Hacl.RsaPss, which transliterates HACL*'s
+    # specs/Spec.RSAPSS.fst at f557259007db9933442dde10aa995c1b00bd3446, for
+    # SHA-256, SHA-384 and SHA-512 with their output length as hLen, the only
+    # hashes rind's PSS takes. HACL* signs with d, so the CRT private operation
+    # stays (https://github.com/kixel-ai/rind/issues/2444), and it specifies
+    # neither RSASSA-PKCS1-v1_5 nor RSAES-OAEP, which no quest grounds yet.
+    "Rind.Rsa": (
+        "RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation",
+        (
+            "rind.spec.rsa.rsasp1Crt",
+            "rind.spec.rsa.emsaPkcs1v15Encode",
+            "rind.spec.rsa.rsassaPkcs1v15Verify",
+            "rind.spec.rsa.rsassaPkcs1v15Sign",
+            "rind.spec.rsa.digestInfoSha1",
+            "rind.spec.rsa.digestInfoSha256",
+            "rind.spec.rsa.digestInfoSha384",
+            "rind.spec.rsa.digestInfoSha512",
+            "rind.spec.rsa.emeOaepEncode",
+            "rind.spec.rsa.emeOaepDecode",
+            "rind.spec.rsa.rsaesOaepDecrypt",
+            "rind.spec.rsa.rsaesOaepEncrypt",
+        ),
+    ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
     "Rind.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
     "Rind.Ed25519": (

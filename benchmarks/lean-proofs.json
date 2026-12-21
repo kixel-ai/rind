@@ -1,5 +1,5 @@
 {
-  "checksum": "03e3bb3c0eef63a7ae0785ed4a261e12073ce0bdca23e36febf62bc6f7a8f0ad",
+  "checksum": "74a84401733c59542c9b0239939258933ff6c1e2ad82bb797925c29ca646baa2",
   "inputs": "381d18fcbe5b3552f3a97ed89894438a28f1e2c7ebc182866c1acfcafa252eec",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Argon2.TraversalSpec",
@@ -490,9 +490,9 @@
     "rind.x86_64.randomized_nonce_key_seal_append_tag_vec": "Rind.Spec:rind.spec.chacha20poly1305.xseal",
     "rind.x86_64.rsa2048_key_pair_from_pkcs1_spec": "Rind.Der.Keys",
     "rind.x86_64.rsa2048_key_pair_from_pkcs8_spec": "Rind.Der.Keys",
-    "rind.x86_64.rsa2048_pkcs1_sha256_sign_spec": "Rind.Rsa:rind.spec.rsa",
-    "rind.x86_64.rsa2048_pss_sha256_sign_spec": "Rind.Rsa:rind.spec.rsa",
-    "rind.x86_64.rsa4096_pkcs1_sha256_sign_spec": "Rind.Rsa:rind.spec.rsa",
+    "rind.x86_64.rsa2048_pkcs1_sha256_sign_spec": "Rind.Rsa:rind.spec.rsa.emsaPkcs1v15Encode",
+    "rind.x86_64.rsa2048_pss_sha256_sign_spec": "Rind.Rsa:rind.spec.rsa.rsasp1Crt",
+    "rind.x86_64.rsa4096_pkcs1_sha256_sign_spec": "Rind.Rsa:rind.spec.rsa.emsaPkcs1v15Encode",
     "rind.x86_64.rsa_key_pair_from_pkcs8_spec": "Rind.Der.Keys",
     "rind.x86_64.rsa_pkcs1_sha256_verify_spec": "Rind.HashSpec:rind.spec.sha256.hash",
     "rind.x86_64.rsa_pss_sha256_verify_spec": "Rind.HashSpec:rind.spec.sha256.hash",
