@@ -4369,7 +4369,7 @@ use these results and the generic eight-state split. Coverage remains
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding
-below it and, on portable, aarch64 and x86_64 with AVX2 or without, the construction
+below it and, on portable, armv7, aarch64 and x86_64 with AVX2 or without, the construction
 above it for ML-KEM-512, ML-KEM-768, and ML-KEM-1024: the matrix sampling,
 K-PKE, the key encapsulation, the decapsulation key parsing, and the API, with
 ML-KEM-1024's eight-way matrix sampling on x86_64 with AVX-512 VBMI and VBMI2:
@@ -4397,11 +4397,18 @@ that they match without doc comments and the proved slice inequality default.
 target reads as a value, as the computation this pass calls.
 On x86_64 and aarch64, `MlKem/AssemblyExternal.lean` keeps the opaque
 polynomial routines beside the translated family types they use. The portable
-family translates those operations directly.
+family translates those operations directly. armv7 runs the portable backend's
+ML-KEM Rust over its own Keccak-f, so `admin/prove` translates the same family
+for armv7 and writes `Rind/Armv7/`'s boundary, routines, layout, and dispatch
+proofs, and its entry guards' `Runs` (`Entry.lean`), from portable's by renaming
+the target. Its copies of the shared proofs keep x86_64's SHA-3 dispatch
+hypotheses (`RunsSha3`, with armv7's NEON check) and add the 32-bit length bound
+armv7's constant-time compares take. The generated ARMv7 Keccak-f and compare
+contracts rest on the unaudited AArch32 model, so its coverage is `?`.
 
 ML-KEM's decompression, message coding, and CBD sampling, in
-`Rind/X86_64/MlKemCoding.lean`, which `admin/prove` also writes for aarch64 and
-portable. They are the same Rust for ML-KEM-512, 768, and 1024, and rest
+`Rind/X86_64/MlKemCoding.lean`, which `admin/prove` also writes for aarch64,
+armv7, and portable. They are the same Rust for ML-KEM-512, 768, and 1024, and rest
 on no axiom:
 
 - `decompress_spec`: `mid::mlkem::decompress::<D, L>` writes FIPS 203's
@@ -4516,13 +4523,13 @@ loops did on x86_64, without AVX2 and on the portable backend (armv7 is
 unmeasured); the layer proofs hold for any chunk of whole blocks (a multiple of
 twice the block's half) dividing 256 and any tile dividing the block's half.
 
-`Rind/<Arch>/MlKemLayout.lean` gives all three targets' routines one set of names:
+`Rind/<Arch>/MlKemLayout.lean` gives every target's routines one set of names:
 `Simd`, what the CPU needs (on x86_64 that the AVX2 check returns, with AVX2
 or without, and nothing on aarch64 or portable); `lay`, where a coefficient in the NTT
 domain sits (`avx2Layout` on x86_64 with AVX2, and otherwise FIPS 203's own
 order); `NHolds` and its kin, the specs in that order; and a `poly_*_spec` per
 routine. So the construction's proofs above it are written once, in
-`Rind/X86_64/`, and `admin/prove` writes aarch64's and portable's copies, dropping the lines
+`Rind/X86_64/`, and `admin/prove` writes aarch64's, armv7's, and portable's copies, dropping the lines
 between `-- BEGIN x86_64` and `-- END x86_64` that only x86_64's translation
 needs, and x86_64's hypothesis that its AVX-512 probe answers for a rank-4
 matrix (`Probes8x`). Each proof is over a parameter set `ps`, and unrolls
@@ -4533,7 +4540,7 @@ the contracts of the routines and sponge on each backend. On x86_64 and
 aarch64 these include axioms for the assembly they call. On portable, Lean
 proves the contracts over the Rust translation with no additional axioms.
 
-`kpke_decrypt_fips` (`Rind/X86_64/MlKemPke.lean`): on all three targets,
+`kpke_decrypt_fips` (`Rind/X86_64/MlKemPke.lean`): on all four targets,
 `DecapKey::kpke_decrypt` is FIPS 203's `K-PKE.Decrypt` (Algorithm 15) for
 each parameter set. Aeneas does not translate a set's
 `Params` impl, so the theorem takes it as a parameter, and `IsSet` states what
@@ -4541,19 +4548,19 @@ the set's is: its constants, and its types' `FixedArray` impls those of
 arrays.
 
 `sample_poly_cbd_spec` (`Rind/X86_64/MlKemCbd.lean`, which `admin/prove` also
-writes for aarch64 and portable): `mid::mlkem::sample_poly_cbd` with η of 2 or 3 writes
+writes for aarch64, armv7, and portable): `mid::mlkem::sample_poly_cbd` with η of 2 or 3 writes
 FIPS 203's `SamplePolyCBD_η(PRF_η(σ, N))` into each polynomial it fills, `N`
 counting up from its first, each coefficient in `[-η, η]`, hashing up to eight
 inputs at once, through `shake256_batch_spec` for η = 2 and the eight-lane
 `shake8x_squeeze_spec` for η = 3.
 
-`kpke_encrypt_fips` (`Rind/X86_64/MlKemEncrypt.lean`): on all three targets,
+`kpke_encrypt_fips` (`Rind/X86_64/MlKemEncrypt.lean`): on all four targets,
 `Decoded::kpke_encrypt` is FIPS 203's `K-PKE.Encrypt` (Algorithm 14) for
 each parameter set, given a `Decoded` whose `t̂` and transposed matrix are those the
 encapsulation key encodes (`DecodedHolds`). `kpke_encrypt_spec` states the ciphertext from rind's side, and
 `encrypt_eq` unrolls the spec's loops to the same terms.
 
-`decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on all three targets,
+`decoded_new_spec` (`Rind/X86_64/MlKemSample.lean`): on all four targets,
 `Decoded::new` of an encapsulation key decodes `t̂` and samples the
 transposed matrix as `DecodedHolds` states, so `kpke_encrypt_fips` holds of
 the key's bytes. With AVX2 or on aarch64 it also uses s2n-bignum's rejection
@@ -4572,7 +4579,7 @@ sampler and then a block at a time through `tail_case`, and writes SHAKE128's
 first 256 12-bit candidates below `q`. `sampleNTT_eq` (`Rind/MlKemSample.lean`)
 shows, with no Rust, that those are `SampleNTT`'s, through the spec's
 incremental sponge. `tail_case`'s proof and the inputs' layout are in
-`Rind/X86_64/MlKemTail.lean`, which `admin/prove` also writes for aarch64 and portable,
+`Rind/X86_64/MlKemTail.lean`, which `admin/prove` also writes for aarch64, armv7, and portable,
 since x86_64's eight-way sampling below runs them too.
 
 `sample_ntt_fips` (`Rind/X86_64/MlKemSample8x.lean`): on x86_64 with AVX-512
@@ -4597,7 +4604,7 @@ rejection sampling, whose HOL Light theorem
 portable Rust sampler, and `samples8x_any`
 (`Rind/X86_64/MlKemSample.lean`) composes the two.
 
-`kpke_keygen_fips` (`Rind/X86_64/MlKemKeygen.lean`): on all three targets,
+`kpke_keygen_fips` (`Rind/X86_64/MlKemKeygen.lean`): on all four targets,
 `DecapKey::kpke_keygen` is FIPS 203's `K-PKE.KeyGen` (Algorithm 13) for
 each parameter set, and the encapsulation key it returns holds its bytes,
 their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`). It uses
@@ -4615,13 +4622,13 @@ shows it returns what the plain body does, over
 lanes.
 
 `Rind/X86_64/MlKemKem.lean` composes them to FIPS 203's internal functions
-for each parameter set on all three targets, where rind's arithmetic runs:
+for each parameter set on all four targets, where rind's arithmetic runs:
 `encaps_rind_fips` and `decaps_rind_fips` state `EncapKey::encaps_rind` as
 `ML-KEM.Encaps_internal` (Algorithm 17) and `DecapKey::decaps_rind` as
 `ML-KEM.Decaps_internal` (Algorithm 18), the latter over the constant-time
-compare's contracts (derived from generated axioms in `Rind/X86_64/CtEqual.lean`
-and `Rind/Aarch64/CtEqualBindings.lean`, and `Rind/Portable/CtEqual.lean`'s
-proof over hand models) and
+compare's contracts (derived from generated axioms in `Rind/X86_64/CtEqual.lean`,
+`Rind/Aarch64/CtEqualBindings.lean`, and `Rind/Armv7/CtEqual.lean`, and
+`Rind/Portable/CtEqual.lean`'s proof over hand models) and
 `ct_copy_spec`; and the
 entry points each `Params` method calls reach them: `decaps_mitigated_fips`,
 for a key that holds its decoded form, as every key rind's arithmetic makes
@@ -4685,9 +4692,9 @@ Aeneas does not translate the layer above those entry points: `high::kem`'s
 and `Params` impls, whose `algorithms!` impls hold each set's constants and
 the MXCSR mitigation, all require auto traits whose built-in impls it cannot
 translate. `Rind/X86_64/KemModel.lean`, which `admin/prove` also writes for
-aarch64 and portable, models that Rust by hand and quotes it, and `admin/prove` checks the
+aarch64, armv7, and portable, models that Rust by hand and quotes it, and `admin/prove` checks the
 quote and that no translated function calls a `Params` method.
-`Rind/X86_64/MlKemApi.lean` proves the API over it on all three targets,
+`Rind/X86_64/MlKemApi.lean` proves the API over it on all four targets,
 for each set's impl (`params ps`):
 `DecapsulationKey::from_seed`, `generate`, and `new` return a key that holds
 the decapsulation key it encodes (`KeyHolds`), and `decapsulate` is
@@ -6501,7 +6508,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   lanes, shared by `Rind/<Arch>/KeccakDispatch.lean`: rind's Keccak-f dispatch
   on each target, and `Rind/Portable/Keccak.lean`: the portable backend's
   Keccak-f; `Rind/X86_64/Sha3.lean`: the SHA-3 and
-  SHAKE proofs, which `admin/prove` writes for aarch64 and the portable backend.
+  SHAKE proofs, which `admin/prove` writes for aarch64, armv7, and the portable backend.
 - `Rind/SlhDsa.lean`: FIPS 205's SLH-DSA, transliterated over the SHA-2,
   SHAKE256, HMAC, and MGF1 specs above, which `admin/spec-tests` runs on
   ACVP's vectors and against rind, and which the `SlhDsa*.lean` proofs state

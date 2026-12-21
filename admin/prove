@@ -147,7 +147,7 @@ if [[ ${1:-} == key ]]; then
 fi
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Armv7.MlKem Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one.
 modules=() hol_light_only=() changed=
@@ -3722,7 +3722,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
 # ML-KEM's construction is translated, in a family of its own on each
-# assembly target (`mlkem` below), from its key generation, key parsing,
+# target (`mlkem` below), from its key generation, key parsing,
 # encapsulation, and decapsulation, generic over the parameter set, down to
 # its polynomial wrappers in `low`, over the SHA-3 sponge, which the target's
 # translation keeps. The assembly routines are opaque. The x86_64 pass
@@ -3740,8 +3740,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # translated; its key and Algorithm methods are generic over `MlKem768: Params`
 # and `XWing: Algorithm`, which Aeneas cannot translate, so `XWingModel.lean`
 # models them.
-# The SHA-3 sponge, which x86_64, aarch64, and the portable backend translate;
-# the MCU pass leaves it opaque.
+# The SHA-3 sponge, which x86_64, aarch64, armv7, and the portable backend
+# translate; the MCU pass leaves it opaque.
 sha3=(
     --start-from crate::mid::sha3::by_fours
     --start-from crate::mid::sha3::fits_batch
@@ -4080,6 +4080,20 @@ mlkem=(
     --start-from crate::mid::mlkem::EncapKey::encaps_mitigated
     --include crate::low::generic::ct_copy::ct_select_i16
     --include crate::low::generic::ct_copy::ct_copy
+)
+# Where no assembly runs, the portable backend and armv7, both VG probes
+# return None. Translate the empty tokens and their methods with the
+# polynomial arithmetic, without an assembly boundary.
+generic_mlkem=(
+    "${mlkem[@]}"
+    --include crate::low::generic::mlkem
+    --include crate::low::generic::mlkem_poly
+    --include crate::low::generic::mlkem768_vg
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
+    --include crate::mid::rng
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
 )
 # ML-DSA's key generation, public key derivation, signing, and verification,
 # the verification API above them, from a public key's parsing, which hashes
@@ -5658,6 +5672,9 @@ translating extract_family armv7 Armv7 ChaCha20 \
     --opaque crate::low::arm::poly1305_arm::addmulmod \
     --opaque crate::low::arm::poly1305_arm::neon2_blocks
 translating extract_family armv7 Armv7 Symmetric "${symmetric[@]}"
+# armv7 runs the portable backend's ML-KEM over its own Keccak-f, which the
+# target's translation keeps below the SHA-3 sponge.
+translating extract_family armv7 Armv7 MlKem "${generic_mlkem[@]}"
 translating extract_family armv7 Armv7 Curve25519 \
     "${curve25519[@]}" "${dalek_ed25519[@]}" \
     --include crate::mid::edwards25519 \
@@ -5803,17 +5820,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
     --include crate::low::generic::limb64::limbs \
     --include crate::low::generic::limb64::mont
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_kdf x86_64 Portable
-# Both VG probes return None here. Translate the empty tokens and their
-# methods with the polynomial arithmetic, without an assembly boundary.
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${mlkem[@]}" \
-    --include crate::low::generic::mlkem \
-    --include crate::low::generic::mlkem_poly \
-    --include crate::low::generic::mlkem768_vg \
-    --include crate::low::ct \
-    --opaque crate::low::ct::opaque_u32 \
-    --opaque crate::low::ct::opaque_u64 \
-    --include crate::mid::rng \
-    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}::fill'
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable MlKem "${generic_mlkem[@]}"
 
 # The portable backend on 32-bit microcontrollers, `target_os = "espidf"` or
 # `"none"`, whose SHA-2 differs from the other targets': SHA-384/512 is the
@@ -5906,6 +5913,7 @@ family_lean Armv7 Curves Curve25519 Nist
 family_lean Armv7 Aes
 family_lean Armv7 ChaCha20
 family_lean Armv7 Symmetric Aes ChaCha20
+family_lean Armv7 MlKem
 family_lean X86_64 P448
 family_lean Aarch64 P448
 family_lean X86_64 Curve448 P448
@@ -5920,7 +5928,7 @@ family_lean Portable MlDsa
 family_lean Portable MlKem
 family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,P448,Curve448,Nist,Curves,Setup,Constructors}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Armv7/MlKem proofs/Rind/Aarch64/{Aes,ChaCha20,Symmetric,MlDsa,Curve25519,P448,Curve448,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -6084,20 +6092,27 @@ vg_hmac_none Aarch64
 sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
-# Both targets use the four-way sampler at every rank. Only x86_64 has
+# Every target uses the four-way sampler at every rank. Only x86_64 has
 # Probes8x or VG key pairs; x86_64 and aarch64 share interleaved keygen.
-# Portable has neither interleaved keygen nor VG encapsulation, and its
-# RunsSha3 has no CPU checks after the entry guard.
-mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi MlKemApiWitnesses XWingApi)
-for dir in Aarch64 Portable; do
+# Portable and armv7 have neither interleaved keygen nor VG encapsulation.
+# Portable's RunsSha3 has no CPU checks after the entry guard, and armv7's
+# compares take a 32-bit length bound. armv7 has no X-Wing proof.
+mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi MlKemApiWitnesses)
+for dir in Aarch64 Portable Armv7; do
     files=("${mlkem_copies[@]}")
-    [[ $dir == Portable ]] || files+=(MlKemKeygenRow HpkeConstructors HpkePanicFree)
     edits=()
-    if [[ $dir == Portable ]]; then
+    case $dir in
+        Aarch64) files+=(XWingApi MlKemKeygenRow HpkeConstructors HpkePanicFree) ;;
+        Portable)
+            files+=(XWingApi)
+            edits+=(-e 's/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g')
+            ;;
+        Armv7) edits+=(-e 's/^\( *\)-- armv7: /\1/; s|/- armv7: \([^/]*\) -/|\1|g') ;;
+    esac
+    if [[ $dir != Aarch64 ]]; then
         edits+=(-e '/-- BEGIN interleaved/,/-- END interleaved/d
             /-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
             s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
-            s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g
             s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')
     fi
     for file in "${files[@]}"; do
@@ -6208,12 +6223,21 @@ theorem sha1Blocks (h : Sha1Checks) : Sha1Blocks := sha256Blocks h
 
 end rind.portable.witness
 LEAN
-# Portable calls the same generic arithmetic as x86_64 without AVX2,
-# directly. The portable family needs no assembly models.
-for file in KemModel MlKemCoding MlKemCbd MlKemTail MlKemGeneric \
-    MlKemPortable MlKemPortableNtt MlKemPortableMul MlKemPortableBytes; do
-    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/Portable/g; s/x86_64/portable/g' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+# Portable and armv7 call the same generic arithmetic as x86_64 without
+# AVX2, directly. Their families need no assembly models.
+for dir in Portable Armv7; do
+    for file in KemModel MlKemCoding MlKemCbd MlKemTail MlKemGeneric \
+        MlKemPortable MlKemPortableNtt MlKemPortableMul MlKemPortableBytes; do
+        sed "/-- BEGIN x86_64/,/-- END x86_64/d; s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+            "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
+    done
+done
+# armv7's ML-KEM is the portable backend's Rust, so it takes the portable
+# family's boundary, its routines' and dispatch's proofs, and the entry
+# guards' `Runs`, with the target renamed.
+for file in Entry MlKem/TypesExternal MlKem/FunsExternal MlKemRoutines MlKemLayout MlKem; do
+    sed 's/Rind\.Portable/Rind.Armv7/g; s/rind\.portable/rind.armv7/g' \
+        "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 sed -i '/Rind.Portable.AeadDispatch/d; /-- BEGIN symmetric/,/-- END symmetric/d' proofs/Rind/Portable/Kdf/TypesExternal.lean
 sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.lean
@@ -6924,7 +6948,7 @@ fi
 # column to the next, so a blank line inside one cannot hide its body. The
 # family's translation must take one; the target's, which `KemModel.lean` also
 # imports, is checked alike but may take none.
-for funs in proofs/Rind/{X86_64,Aarch64,Portable}/{MlKem/,}Funs.lean; do
+for funs in proofs/Rind/{X86_64,Aarch64,Portable,Armv7}/{MlKem/,}Funs.lean; do
     # Check the translation made by this run before using it in a proof.
     family=${funs#proofs/Rind/}
     family=${family%/Funs.lean}

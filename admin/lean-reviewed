@@ -61,7 +61,7 @@ Rind.Argon2Ssse3 Block Mixing Round
 Rind.Armv7 AeadDispatch AeadVec AesGcm AesGcmApi AesHw AesNeon AesNohw AesNohwBatch AesNohwBlock AesNohwCipher
 Rind.Armv7 AesNohwCtr AesNohwCtrLoop AesNohwKey AesNohwRound AesSpec Bignum Blockwise ChaCha20 ChaCha20Cipher
 Rind.Armv7 ChaCha20Poly1305 ChaCha20Poly1305Api ChaChaQuic CtEqual Curve25519 DerDecode DerLink
-Rind.Armv7 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Funs
+Rind.Armv7 DigestAlgorithm DigestApi DigestDispatch Dispatch EcdsaDispatch EcdsaPublicKey Ed25519 Entry Funs
 Rind.Armv7 FunsExternal GhashFold GhashNeon GhashNohw GhashV8 HaclPoly1305 HaclPoly1305Block
 Rind.Armv7 HaclPoly1305Buffer Hmac HmacApi HmacDispatch KeyLoad Md5 Mont MontReduce Naf NistBytes NistField
 Rind.Armv7 P256 P256Affine P256Agree P256Agreement P256AgreementKeyLoad P256Base P256Decompress P256Dispatch

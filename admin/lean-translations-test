@@ -99,6 +99,14 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Portable/MlKemLayout.lean", "module\npublic import Rind.Portable.MlKemPortable\n")
     write(rind / "X86_64/MlKemPortable.lean", "module\npublic import Rind.X86_64.MlKem.Funs\n")
     assert select("Rind.Portable.MlKemLayout") == ["Der", "Portable", "Portable.MlKem"]
+    # armv7's ML-KEM proofs are the portable backend's: copies of its
+    # hand-written proofs import theirs, and copies of x86_64's take the
+    # portable lines, which armv7's other copies leave commented.
+    assert select("Rind.Armv7.MlKemLayout") == ["Armv7", "Armv7.MlKem", "Der"]
+    write(rind / "X86_64/MlKemKem.lean", "module\n-- portable: public import Rind.X86_64.MlKemLayout\n")
+    assert select("Rind.Armv7.MlKemKem") == ["Armv7", "Armv7.MlKem", "Der"]
+    write(rind / "X86_64/Sha3.lean", "module\n-- portable: public import Rind.X86_64.MlKemLayout\n")
+    assert select("Rind.Armv7.Sha3") == ["Armv7", "Der"]
     write(rind / "X86_64/MlKem/Funs.lean", "module\n")
     assert select("Rind.X86_64.MlKem.Funs") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.MlKem"]
 

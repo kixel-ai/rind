@@ -3071,3 +3071,21 @@ status = "assumed"
 note = "The 32-bit proof covers armv7a-none-eabi with the ESP-IDF Xtensa IRAM SHA-256 body, leaving the generic SHA-256 used by wasm32 and other MCUs outside its scope"
 proof = "rind's Lean proof, through Aeneas and hand models of the signature API's public key and the function-pointer dispatch Aeneas cannot translate, of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, and of RSA public key loading from PKCS#1 and SubjectPublicKeyInfo DER, the modulus and exponent checks, R^2 mod n and -n^-1 mod the limb radix included, down to low::generic::mont's products and reductions on 64-bit limbs and, as armv7a-none-eabi translates them, on 32-bit limbs, where loading a key also encodes its PKCS#1 DER, and the shared proof establishes the eager encoding succeeds"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
+    "rind.armv7.MlKemApi.generate_fips",
+    "rind.armv7.MlKemApi.from_seed_fips",
+    "rind.armv7.MlKemApi.encapsulation_key_new_fips",
+    "rind.armv7.MlKemApi.encapsulate_fips",
+    "rind.armv7.MlKemApi.message_encapsulate_fips",
+    "rind.armv7.MlKemApi.new_fips",
+    "rind.armv7.MlKemApi.decapsulate_fips",
+]
+operations = ["mlkem512-keygen", "mlkem512-encaps", "mlkem512-decaps", "mlkem768-keygen", "mlkem768-encaps", "mlkem768-decaps", "mlkem1024-keygen", "mlkem1024-encaps", "mlkem1024-decaps"]
+arch = "armv7"
+status = "assumed"
+note = "the compiled proof reaches the generated ARMv7 Keccak and constant-time compare contracts over the unaudited AArch32 model, and the unaudited KEM API hand model in Rind.Armv7.KemModel"
+proof = "rind's Lean proof of ML-KEM key generation, key parsing, encapsulation and decapsulation including implicit rejection, against SymCrypt's FIPS 203 specification. It uses Aeneas's translation of the portable backend's Rust, which armv7 runs, through the polynomial arithmetic and SHA-3 and SHAKE, composed with HOL Light proofs of the ARMv7 integer and NEON Keccak-f wrappers and constant-time compares, with hand models of the KEM API. Drop-time wipes remain opaque. Invalid keys are refused before sampling. Sampling returns exactly when SampleNTT finishes on every required input and diverges otherwise."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean"
