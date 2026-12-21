@@ -21,7 +21,7 @@ theorem rind.x86_64.nohw_spec_generated :
                           rind.spec.wordsNat (↑x : List Aeneas.Std.U64) * rind.spec.wordsNat (↑y : List Aeneas.Std.U64) %
                             rind.spec.wordsNat (↑m : List Aeneas.Std.U64) :=
   fun z x y m n0 hz hx hy hk hw hn lt => by
-    refine rind.x86_64.sysv_x86_64_call (.assembly (.nohw z x y m n0 hz hx hy hk hw)) _ ?_
+    refine rind.x86_64.sysv_x86_64_call.rsamont (.nohw z x y m n0 hz hx hy hk hw) _ ?_
     rintro s ⟨wr, ri, lo, sp, oi, oz, sep, ra, oa, rb, ob, rn, on,
       width, word, inv, a, b, n⟩
     obtain ⟨t, u, e, p⟩ := rind.x86_64.montNohw.bn_mul_mont_nohw_correct.1 s ⟨width.symm ▸ hk, width.symm ▸ hw, wr, ra, rb, rn, ri, lo, sp, oa, ob, on, oi, oz, sep,

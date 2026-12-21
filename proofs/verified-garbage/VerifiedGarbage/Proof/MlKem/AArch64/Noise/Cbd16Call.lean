@@ -5,17 +5,16 @@ public import VerifiedGarbage.Impl.MlKem.AArch64.NoiseWith
 public import VerifiedGarbage.Proof.MlKem.AArch64.KeccakCall
 public import VerifiedGarbage.Proof.MlKem.Mem16
 import VerifiedGarbage.Proof.MlKem.AArch64.HashProof
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.AArch64.Coeff16
 import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.MlKem.AArch64.Coeff16
 meta import VerifiedGarbage.Proof.Framework.Offset
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
-import VerifiedGarbage.Proof.Rc4.AArch64.Rows
+meta import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 public import VerifiedGarbage.Impl.MlKem.AArch64.Cbd16
-import VerifiedGarbage.Proof.Blowfish.AArch64.Lanes
+import VgOwned.Proof.AArch64.Lanes
 import VerifiedGarbage.Proof.Framework.AArch64.Simd
 public import VerifiedGarbage.Proof.Framework.Semantics
 import VerifiedGarbage.Proof.Framework.Contract
@@ -25,11 +24,10 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Cbd16.Base
 public import VerifiedGarbage.Proof.MlKem.AArch64.Cbd16.Lanes
 public import VerifiedGarbage.Proof.MlKem.AArch64.Common
 public import VerifiedGarbage.Proof.MlKem.Mem16Bytes
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Rows
 meta import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 meta import VerifiedGarbage.Proof.Framework.AArch64.Exec
 meta import VerifiedGarbage.Impl.MlKem.AArch64.Cbd16
-meta import VerifiedGarbage.Proof.Blowfish.AArch64.Lanes
+meta import VgOwned.Proof.AArch64.Lanes
 meta import VerifiedGarbage.Proof.Framework.AArch64.Simd
 meta import VerifiedGarbage.Proof.Framework.Semantics
 meta import VerifiedGarbage.Proof.Framework.Contract
@@ -54,7 +52,7 @@ section
 
 namespace VG.Proof.MlKem.AArch64.Cbd16
 open VG VG.AArch64 VG.Proof.MlKem.AArch64
-open VG.Proof.Rc4.AArch64
+open VG.Proof.AArch64.Vec
 open VG.Impl.MlKem.AArch64.Cbd16 (prepare)
 
 theorem prepare_ok (s : State)
@@ -155,7 +153,7 @@ theorem vbyte_zip_tbl {lo hi : BitVec 128} {F : Nat → Nat} (hf : ∀ e < 16, F
     (vbyte (VPermOp.eval .zip1 .b16 lo hi) b).toNat = (F (b / 2) + 3327) % 3329 / 256 ^ (b % 2) % 256 ∧
       (vbyte (VPermOp.eval .zip2 .b16 lo hi) b).toNat =
         (F (8 + b / 2) + 3327) % 3329 / 256 ^ (b % 2) % 256 := by
-  rw [VG.Proof.Blowfish.AArch64.vbyte_zip1 _ _ hb, VG.Proof.Blowfish.AArch64.vbyte_zip2 _ _ hb]
+  rw [VG.Proof.AArch64.Lanes.vbyte_zip1 _ _ hb, VG.Proof.AArch64.Lanes.vbyte_zip2 _ _ hb]
   have t1 := tables_val (F (b / 2)) (by have := hf (b / 2) (by omega_using [hb]); omega_using [this])
   have t2 := tables_val (F (8 + b / 2)) (by have := hf (8 + b / 2) (by omega_using [hb]); omega_using [this])
   rcases Nat.mod_two_eq_zero_or_one b with h | h
@@ -240,7 +238,7 @@ namespace VG.Proof.MlKem.AArch64.Cbd16W
 
 open VG VG.AArch64 VG.Proof.MlKem VG.Proof.MlKem.AArch64 VG.Spec.MlKem
 open VG.Proof.MlKem.AArch64.Cbd16
-open VG.Proof.Rc4.AArch64
+open VG.Proof.AArch64.Vec
 open VG.Impl.MlKem.AArch64.Cbd16 (grp16 half16 body16 code16 tables constant prepare)
 open VG.Spec.Sha3 (bytesAt)
 
@@ -387,13 +385,13 @@ namespace VG.Proof.MlKem.AArch64.Cbd16W
 
 open VG VG.AArch64 VG.Proof.MlKem VG.Proof.MlKem.AArch64 VG.Spec.MlKem
 open VG.Proof.MlKem.AArch64.Cbd16
-open VG.Proof.Rc4.AArch64
+open VG.Proof.AArch64.Vec
 open VG.Impl.MlKem.AArch64.Cbd16 (half16 body16 code16 tables constant prepare)
 
 theorem read_input {s₀ s : State} (hp : Pre s₀) {k : Nat} (hk : k < 8)
     (h : Inv s₀ k s) {e : Nat} (he : e < 16) :
     vbyte (s.mem.read (s.gpr .x0) 16) e = BitVec.ofNat 8 (Cbd2.byte s₀ (16 * k + e)) := by
-  rw [VG.Proof.Rc4.AArch64.vbyte_read _ _ he, h.x0, ptr_add]
+  rw [VG.Proof.AArch64.Lanes.vbyte_read16 _ _ he, h.x0, ptr_add]
   apply BitVec.eq_of_toNat_eq
   rw [hp.byte_eq h.frame (by omega_using [hk, he]), BitVec.toNat_ofNat, Nat.mod_eq_of_lt (byte_lt _)]
 

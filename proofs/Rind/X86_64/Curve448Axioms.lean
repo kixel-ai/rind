@@ -181,14 +181,14 @@ the lane models remains an assumption.
  Classical.choice,
  Quot.sound,
  rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs in
 #print axioms rind.x86_64.curve448.Points.ed448_decode_public_key_spec
 
@@ -234,14 +234,14 @@ the lane models remains an assumption.
  Classical.choice,
  Quot.sound,
  rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs in
 #print axioms rind.x86_64.curve448.Points.ed448_verify_vartime_spec
 
@@ -258,7 +258,6 @@ the lane models remains an assumption.
  Classical.choice,
  Quot.sound,
  rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -266,7 +265,8 @@ the lane models remains an assumption.
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_selectznz_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs in
 #print axioms rind.x86_64.curve448.Points.IfmaDispatchValid_of_portable
 
@@ -276,7 +276,6 @@ the lane models remains an assumption.
        rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
      rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
        rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -284,7 +283,8 @@ the lane models remains an assumption.
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_selectznz_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs in
 #check_witness rind.x86_64.curve448.Points.SigningKey.from_seed_spec using rind.x86_64.curve448.witness.fromSeed with [
   rind.x86_64.ct_compare_bytes_generated,
@@ -296,7 +296,7 @@ the lane models remains an assumption.
   rind.x86_64.curve448.fiat_p448_selectznz_spec,
   rind.x86_64.curve448.fiat_p448_sub_spec,
   rind.x86_64.curve448.fiat_p448_to_bytes_spec,
-  rind.x86_64.sysv_x86_64_call]
+  rind.x86_64.sysv_x86_64_call.compare]
 
 /-- info: 'rind.x86_64.curve448.Points.SigningKey.from_seed_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -308,7 +308,6 @@ the lane models remains an assumption.
        rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
      rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
        rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -316,7 +315,8 @@ the lane models remains an assumption.
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_selectznz_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs (whitespace := lax) in
 #check_witness rind.x86_64.curve448.ed448_pkcs8_panic_free using rind.x86_64.curve448.witness.pkcs8 with [
   rind.x86_64.ct_compare_bytes_generated,
@@ -328,7 +328,7 @@ the lane models remains an assumption.
   rind.x86_64.curve448.fiat_p448_selectznz_spec,
   rind.x86_64.curve448.fiat_p448_sub_spec,
   rind.x86_64.curve448.fiat_p448_to_bytes_spec,
-  rind.x86_64.sysv_x86_64_call]
+  rind.x86_64.sysv_x86_64_call.compare]
 
 /-- info: 'rind.x86_64.curve448.ed448_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -347,14 +347,14 @@ the lane models remains an assumption.
  Classical.choice,
  Quot.sound,
  rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rind.x86_64.curve448.ed448_spki_panic_free
 
@@ -379,14 +379,14 @@ the lane models remains an assumption.
  Classical.choice,
  Quot.sound,
  rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs (whitespace := lax) in
 #print axioms rind.x86_64.curve448.ed448_verify_panic_free
 
@@ -396,7 +396,6 @@ the lane models remains an assumption.
        rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
      rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
        rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -404,7 +403,8 @@ the lane models remains an assumption.
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_selectznz_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs in
 #check_witness rind.x86_64.curve448.Points.SigningKey.sign_spec using rind.x86_64.curve448.witness.sign with [
   rind.x86_64.ct_compare_bytes_generated,
@@ -416,7 +416,7 @@ the lane models remains an assumption.
   rind.x86_64.curve448.fiat_p448_selectznz_spec,
   rind.x86_64.curve448.fiat_p448_sub_spec,
   rind.x86_64.curve448.fiat_p448_to_bytes_spec,
-  rind.x86_64.sysv_x86_64_call]
+  rind.x86_64.sysv_x86_64_call.compare]
 
 /-- info: 'rind.x86_64.curve448.Points.SigningKey.sign_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -430,14 +430,14 @@ the lane models remains an assumption.
  Classical.choice,
  Quot.sound,
  rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
  rind.x86_64.curve448.fiat_p448_opp_spec,
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs in
 #print axioms rind.x86_64.curve448.Points.VerifyingKey.from_bytes_spec
 
@@ -447,7 +447,6 @@ the lane models remains an assumption.
        rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
      rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
        rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.sysv_x86_64_call,
  rind.x86_64.curve448.fiat_p448_add_spec,
  rind.x86_64.curve448.fiat_p448_carry_spec,
  rind.x86_64.curve448.fiat_p448_from_bytes_spec,
@@ -455,7 +454,8 @@ the lane models remains an assumption.
  rind.x86_64.curve448.fiat_p448_relax_spec,
  rind.x86_64.curve448.fiat_p448_selectznz_spec,
  rind.x86_64.curve448.fiat_p448_sub_spec,
- rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec,
+ rind.x86_64.sysv_x86_64_call.compare] -/
 #guard_msgs in
 #check_witness rind.x86_64.curve448.Points.VerifyingKey.verify_spec using rind.x86_64.curve448.witness.verify with [
   rind.x86_64.ct_compare_bytes_generated,
@@ -467,7 +467,7 @@ the lane models remains an assumption.
   rind.x86_64.curve448.fiat_p448_selectznz_spec,
   rind.x86_64.curve448.fiat_p448_sub_spec,
   rind.x86_64.curve448.fiat_p448_to_bytes_spec,
-  rind.x86_64.sysv_x86_64_call]
+  rind.x86_64.sysv_x86_64_call.compare]
 
 /-- info: 'rind.x86_64.curve448.Points.VerifyingKey.verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

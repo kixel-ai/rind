@@ -17,5 +17,4 @@ Decided 2026-12-18 (maintainer, `/quest-plan`): ✅ prefer audited upstream asse
 ## Related
 
 - [Ground Lean's x86_64 ISA semantics against AeneasVerif/kraken](/quest/m1/foundations/x86-kraken-isa-refinement.md) - grounds the x86_64 Lean ISA semantics for `✓`
-- [Split x86_64 AES operations](/quest/m2/split-x86-aes-ops.md) - keeps AES/CTR/GHASH leaves isolated from unrelated Lean rebuilds
 - [Port x86_64 AES HOL Light proofs to Lean](/quest/m3/verified/hol-light-to-lean/x86-aes.md) - coordinates x86_64 AES Lean ISA coverage

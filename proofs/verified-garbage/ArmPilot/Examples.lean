@@ -138,6 +138,15 @@ example : address (adrpWord .x0 ((delta 0x3ffc (0x2ff0+0x34)).setWidth 21))
 example : address 0xf0ffffe0 0x91009000 = some (0x2000, 0x2024, 0x4004, []) := by decide +kernel
 example : address 0x90000000 0x913fc000 = some (0x3000, 0x3ff0, 0x4004, []) := by decide +kernel
 
+-- lld's relaxation of the same S+A: NOP, then ADR at 0x4000 back 0xfdc
+-- bytes. Bit 2 of that offset is set, so leaking it into bit 31 would
+-- decode as ADRP. Setting the op bit or rotating immlo moves the target.
+example : address 0xd503201f (adrWord .x0 ((0x2ff0 + 0x34 - 0x4000 : VG.Addr).setWidth 21)) =
+    some (0, 0x3024, 0x4004, []) := by decide +kernel
+example : address 0xd503201f 0x10ff8120 = some (0, 0x3024, 0x4004, []) := by decide +kernel
+example : address 0xd503201f 0x90ff8120 ≠ address 0xd503201f 0x10ff8120 := by decide +kernel
+example : address 0xd503201f 0x30ff8120 ≠ address 0xd503201f 0x10ff8120 := by decide +kernel
+
 -- EOR X0, X1, #0x30. The all-ones immediate is reserved. TST
 -- selects either bit 4 or bit 5, discarding the result and clearing C,V.
 example : observe 0xd27c0420 = some (33, 68, []) := by decide +kernel

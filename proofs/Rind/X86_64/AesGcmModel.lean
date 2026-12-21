@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.X86_64.Aes.Types
+public import Rind.X86_64.Aes.AssemblyExternal
 public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
 public import Rind.X86_64.VaesKeyModel
@@ -1348,11 +1348,6 @@ def low.x86_64.ghash.GhashTableAvx512.add (self : low.x86_64.ghash.GhashTableAvx
 
 /-- A table's whole-block GHASH callback, with the state in GCM byte order. -/
 abbrev BlockHash := Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) → Result (Std.Array U8 16#usize)
-
-/-- The SysV call, including the byte length passed in RCX. -/
-opaque low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 :
-  Std.Array U8 16#usize → low.x86_64.ghash_ssse3_x86_64.Ssse3Table →
-    Slice (Std.Array U8 16#usize) → BitVec 64 → Result (Std.Array U8 16#usize)
 
 /-- The assembly loop would read a block even at length zero. -/
 def low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash

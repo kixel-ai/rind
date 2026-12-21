@@ -24,10 +24,12 @@ private theorem roundConstantsMatch : roundConstants.val.map (·.bv) = keccakRou
   decide
 
 theorem shake256x4 : hypotheses_of% keccak4x.shake256_spec :=
-  ⟨1#usize, inputs 4#usize, parts _ (by decide), by decide, roundConstants, roundConstantsMatch,
+  ⟨1#usize, inputs 4#usize, parts _ (by decide), by decide,
     Array.repeat 4#usize (Array.repeat 32#usize 0#u8), trivial⟩
 
-theorem shake256x4Vl : hypotheses_of% keccak4x.shake256_vl_spec := shake256x4
+theorem shake256x4Vl : hypotheses_of% keccak4x.shake256_vl_spec :=
+  ⟨1#usize, inputs 4#usize, parts _ (by decide), by decide, roundConstants, roundConstantsMatch,
+    Array.repeat 4#usize (Array.repeat 32#usize 0#u8), trivial⟩
 
 theorem shake256x8 : hypotheses_of% keccak8.shake256_spec :=
   ⟨1#usize, inputs 8#usize, parts _ (by decide), by decide, roundConstants, roundConstantsMatch,

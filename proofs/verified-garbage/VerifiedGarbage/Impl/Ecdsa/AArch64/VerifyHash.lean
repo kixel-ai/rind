@@ -1,6 +1,6 @@
 module
 
-public import VerifiedGarbage.Impl.Rc2.AArch64.Stream
+public import VgOwned.Impl.ByteCopy.AArch64.Stream
 public import VerifiedGarbage.Impl.StackScratch.AArch64
 
 /-!
@@ -59,7 +59,7 @@ def zeroBytes : List Instr :=
 /-- Zeros, the hash's leftmost `x2` bytes after `len - x2` of them (`x13`). -/
 def fill (len : Nat) : Prog isa :=
   .seq (.block (.movz .x .x12 0 0 :: zeroBytes ++ [.addImm .x .x13 .x5 len, .sub .x .x13 .x13 .x2]))
-    (Impl.Rc2.AArch64.Stream.copy .x1 0 .x13 0 .x2)
+    (Impl.ByteCopy.AArch64.copy .x1 0 .x13 0 .x2)
 
 /-- Byte `i` of the `len` bytes becomes the low bit of byte `i` and the seven
 high bits of byte `i + 1`, through `x9` and `x10`: the byte at `x13`, with `x2` to go. -/

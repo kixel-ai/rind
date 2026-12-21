@@ -28,12 +28,12 @@ import VerifiedGarbage.Proof.MlKem.AArch64.PrimCall
 public import VerifiedGarbage.Proof.MlKem1024.AArch64.CompressEncode
 public import VerifiedGarbage.Proof.MlKem1024.AArch64.DecodeDecompress
 public import VerifiedGarbage.Proof.MlKem.AArch64.KeccakCall
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 meta import VerifiedGarbage.Proof.MlKem.AArch64.PrimCall
 meta import VerifiedGarbage.Proof.MlKem1024.AArch64.CompressEncode
 meta import VerifiedGarbage.Proof.MlKem1024.AArch64.DecodeDecompress
 meta import VerifiedGarbage.Proof.MlKem.AArch64.KeccakCall
-meta import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+meta import VgOwned.Proof.AArch64.Vec
 public import VerifiedGarbage.Impl.MlKem.AArch64.Hybrid
 public import VerifiedGarbage.Proof.Sha3.AArch64.Neon.X2Lit
 

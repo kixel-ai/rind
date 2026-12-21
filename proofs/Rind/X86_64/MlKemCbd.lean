@@ -14,8 +14,8 @@ K-PKE's key generation and encryption sample their noise. Up to eight
 polynomials run per batch: with η = 2, `shake256_batch_spec` hashes them and
 `sample_cbd2_spec` writes each directly into its destination polynomial; with
 η = 3 (ML-KEM-512's η₁), `shake8x_squeeze_spec` squeezes them into
-`sample_cbd3_spec`. `admin/prove` writes aarch64's and portable's copies from
-this file by renaming the target.
+`sample_cbd3_spec`. `admin/prove` writes aarch64's, armv7's, and portable's
+copies from this file by renaming the target.
 -/
 
 namespace rind.x86_64

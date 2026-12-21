@@ -1,8 +1,5 @@
 module
--- BEGIN x86_64
 public import Rind.X86_64.RsaDispatch
--- END x86_64
--- aarch64: public import Rind.Der.Keys
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaIfma
 @[expose] public section
@@ -467,7 +464,6 @@ theorem signing_key_from_pkcs1_der_spec (h : Runs) (hheld : low.entry.Entry.asse
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from, bind_tc_ok] using this
 
--- BEGIN x86_64
 /-! ## The key pair -/
 
 theorem rsa_public_key_clone_spec (k : mid.rsa_pub.RsaPublicKey) :
@@ -534,28 +530,38 @@ private key, as `pkcs8PrivateComponents` decodes it, and its integers
 meet `CanLoad`. A loaded key pair holds exactly those integers, with
 public key `(n, e)`. Loading writes no encoding of the public key. -/
 theorem rsa_key_pair_from_pkcs8_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hifma : IfmaCheckReturns)
     (hlinux : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
+-- END x86_64
     (der : Slice U8) :
     high.signature.rsa.KeyPair.from_pkcs8 der ⦃ r =>
       KeyPairLoad rind.der.pkcs8PrivateComponents der.val r ⦄ := by
+-- BEGIN x86_64
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := id h
   exact rsa_key_pair_load h _ _ _ (signing_key_from_pkcs8_der_spec h hheld hifma der
     fun _ _ => mont_products t ht (hlinux t ht))
+-- END x86_64
+-- aarch64:   exact rsa_key_pair_load h _ _ _ (signing_key_from_pkcs8_der_spec h hheld der)
 
 /-- `KeyPair::from_pkcs1`: refused unless `der` is PKCS#1 `RSAPrivateKey`
 DER, as `privateComponents` decodes it, and its integers meet `CanLoad`.
 A loaded key pair holds exactly those integers, with public key `(n, e)`.
 Loading writes no encoding of the public key. -/
 theorem rsa_key_pair_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hifma : IfmaCheckReturns)
     (hlinux : ∀ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o → o.isSome → LinuxBuild)
+-- END x86_64
     (der : Slice U8) :
     high.signature.rsa.KeyPair.from_pkcs1 der ⦃ r =>
       KeyPairLoad rind.der.privateComponents der.val r ⦄ := by
+-- BEGIN x86_64
   obtain ⟨-, -, ⟨t, ht⟩, -⟩ := id h
   exact rsa_key_pair_load h _ _ _ (signing_key_from_pkcs1_der_spec h hheld hifma der
     fun _ _ => mont_products t ht (hlinux t ht))
+-- END x86_64
+-- aarch64:   exact rsa_key_pair_load h _ _ _ (signing_key_from_pkcs1_der_spec h hheld der)
 
 /-- `KeyPair::from_components(&KeyPairComponents { .. })`: a key pair it
 returns holds the two-prime RSA private key its big-endian integers are,
@@ -563,13 +569,19 @@ which meet RFC 8017's relations but for the primes' primality, and its
 public key `(n, e)` meets `KeyOk` with `e` in at most eight bytes, given
 Montgomery products at the wider prime's width. -/
 theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+-- BEGIN x86_64
     (hifma : IfmaCheckReturns)
     (n e d p q dp dq qi : Slice U8) (hP : MontProducts (keyWords (beNat p.val) (beNat q.val))) :
+-- END x86_64
+-- aarch64:     (n e d p q dp dq qi : Slice U8) :
     high.signature.rsa.KeyPair.from_components n e d p q dp dq qi ⦃ r => ∀ kp, r = .Ok kp →
       RsaKeyPairOf kp (beNat n.val) (beNat e.val) (beNat d.val) (beNat p.val) (beNat q.val) (beNat dp.val)
         (beNat dq.val) (beNat qi.val) ∧ e.length ≤ 8 ∧ KeyOk (beNat n.val) (beNat e.val) ⦄ := by
   unfold high.signature.rsa.KeyPair.from_components
+-- BEGIN x86_64
   step with signing_key_from_components_spec h hheld hifma { n, e, d, p, q, dp, dq, qi } hP as ⟨r, hr⟩
+-- END x86_64
+-- aarch64:   step with signing_key_from_components_spec h hheld { n, e, d, p, q, dp, dq, qi } as ⟨r, hr⟩
   rcases r with key | err
   · apply WP.spec_mono (rsa_key_pair_new_spec h key _ hr.2.2)
     rintro r ⟨kp, rfl, hk, hl, ho⟩ _ heq
@@ -577,6 +589,7 @@ theorem rsa_key_pair_from_components_spec (h : Runs) (hheld : low.entry.Entry.as
     exact ⟨hk, hl, ho.pub⟩
   · simp [WP.spec_ok]
 
+-- BEGIN x86_64
 /-- Both RSA-2048 loaders use s2n-bignum's 16-word products for the
 benchmark's 1024-bit primes, independently of the Linux build. -/
 theorem load_products_1024 (t : low.x86_64.cpu.HaveBmi2Adx)

@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Kraken.Routine
+public import Rind.X86_64.Kraken.Table
 public import Foundations.Isa.Observer
 
 @[expose] public section
@@ -112,10 +113,10 @@ theorem Witness.observe [Kraken.Labels] {i j} (w : Witness i j) {s t : State} {k
     obtain ⟨a, ha, access⟩ := form.access hs h e p
     have pre : before k p j = some [] := by
       cases form with
-      | move f => cases f <;> rfl
+      | move f | packed f => cases f <;> rfl
     have last : (fun t out => post (after j t out) out) = post := by
       cases form with
-      | move f => cases f <;> rfl
+      | move f | packed f => cases f <;> rfl
     simp only [X86Observer.observe, pre, List.nil_append, List.map]
     rw [ha]
     rw [last]
@@ -148,9 +149,13 @@ theorem Edge.observations [Kraken.Labels] {p base j s tr t pc k}
     simp only [observe, before, run, Instr.interp, Operation.interp, rcx]
     split <;> rfl
   | @access j s a t pc op step =>
-    have pre : before k p j = some [] := by cases op <;> rfl
+    have pre : before k p j = some [] := by
+      cases op <;> try rfl
+      case packed f => cases f <;> rfl
     have last : (fun t out => post (after j t out) out) = post :=
-      funext fun _ => funext fun _ => by cases op <;> rfl
+      funext fun _ => funext fun _ => by
+        cases op <;> try rfl
+        case packed f => cases f <;> rfl
     simp only [observe, pre, List.nil_append, List.map, event]
     rw [last]
     exact observedTransfer (step k d h) post
@@ -159,6 +164,27 @@ theorem Edge.observations [Kraken.Labels] {p base j s tr t pc k}
     simp only [observe, before, List.map, event]
     refine (observedTransfer transfer _).trans (all_congr transfer.functional fun out result => ?_)
     simp only [after, List.nil_append, List.cons_append, result.1]
+
+/-- Kraken reports the full address even though VG reports only a table offset.
+The same symbol address and source trace suffice for every choice of flags. -/
+theorem TableRead.constantTime [Kraken.Labels] {i} (read : TableRead i) (p : Std.Rco Int64)
+    {s u t v : State} {k l : MachineData} (h : Matches s.vg k) (g : Matches u.vg l)
+    (x : exec i s = some t) (y : exec i u = some v)
+    (a : TableAt s.vg read.name read.words) (b : TableAt u.vg read.name read.words)
+    (base : s.vg.syms read.name = u.vg.syms read.name) (off : addrs i s = addrs i u) :
+    ∃ trace, observe read.ast k p (fun tr out => tr = trace ∧ Result k t p.upper out) ∧
+      observe read.ast l p (fun tr out => tr = trace ∧ Result l v p.upper out) := by
+  have left := read.edge (base := k.dmem) (p := p) x a
+  have right := read.edge (base := l.dmem) (p := p) y b
+  rw [off, base] at left
+  refine ⟨((addrs i u).map fun off => VG.Leak.addr (off + u.vg.syms read.name)).map event,
+    (left.observations h (fun _ => id) _).mpr ?_, (right.observations g (fun _ => id) _).mpr ?_⟩
+  · exact weaken (left.step (fun _ => id) h) fun _ r => ⟨rfl, r⟩
+  · exact weaken (right.step (fun _ => id) g) fun _ r => ⟨rfl, r⟩
+
+/-- info: 'Rind.X86_64.Ground.TableRead.constantTime' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms TableRead.constantTime
 
 /-- Execution at the instruction in Kraken's layout, accumulating observations. -/
 def observedStep (prog : Program) [Kraken.WellFormedLayout prog]

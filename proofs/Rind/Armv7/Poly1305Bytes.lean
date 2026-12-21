@@ -2,6 +2,7 @@ module
 public import Rind.Armv7.Poly1305Loops
 public import Rind.Bytes
 @[expose] public section
+open rind.armv7.chacha20
 
 open Aeneas Aeneas.Std Result
 

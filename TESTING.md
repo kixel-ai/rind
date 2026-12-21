@@ -367,7 +367,7 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** RustCrypto's `aes`
 - **Constant time** ctgrind: `mid::aes::expand_key`, `mid::aes::encrypt_block`; qemu:
   `mid::aes::ct_qemu_aes` and `low::aarch64::aes::test::ct_qemu_aes_inverse_schedule`;
-  Lean checks [AArch64 block, AES-128 expansion and inverse schedule traces](proofs/Rind/Aarch64/AesBlock.lean).
+  Lean checks [AArch64 block, AES-128, AES-192 and AES-256 expansion and inverse schedule traces](proofs/Rind/Aarch64/AesBlock.lean).
   HOL Light checks the branch and memory-access traces of armv7's
   crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml) and [block
   cipher](proofs/hol-light/armv7/aes_hw_encrypt.ml). Lean checks [aarch64 VPAES key setup and
@@ -1017,7 +1017,7 @@ secret names a zeroing test, or says why it has none.
   contexts; the debug build checks only the 128f sets; BINSEC of loading an SLH-DSA-SHA2-128f
   key and signing through the hypertree's first layer, as BINSEC cannot finish all 22 in a
   scheduled run's time: `mid::slhdsa::ct_binsec_slhdsa`; SDE:
-  `low::x86_64::sha3_keccak4x_avx2::ct_sde_keccak4x_vl`, the AVX-512 VL copy of the four-way
+  `low::x86_64::sha3_keccak4x_avx2::test::ct_sde_keccak4x_vl`, the AVX-512 VL copy of the four-way
   Keccak that hashes SK.seed, and `low::x86_64::sha3_keccak8_f1600::ct_sde_keccak8x`, the
   eight-way hash that does the same; qemu on loongarch64: `mid::slhdsa::ct_qemu_slhdsa`
 - **Zeroing** `zeroing::slh_dsa`, and inside rind::KeyPair: `zeroing::key_pair`
@@ -1254,7 +1254,24 @@ Copy guards run only for selected architectures. The special target
 `admin/prove lean RindIsa.Rust` runs all RindIsa ELF checks, including
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
-Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
+`admin/prove lean --changed` prints and builds the Lean modules changed
+since the merge base with `origin/main`, including local edits and new files,
+and their transitive importers. Pass `--changed=<base>` to compare with
+another ref. Rust edits select translation families by backend and algorithm.
+Shared inputs, including `admin/prove` and `proofs/lakefile.toml`, select all
+translation families. The kernel checks the selected modules and their local
+imports, auditing axioms even on cache hits. This partial check writes no
+whole-run summary. Inputs that require the full graph, such as the axiom
+allowlist or the Lean toolchain, stop the scoped command with instructions
+to run the full check.
+
+Local replays share per-module verdicts under
+`${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts`. Use
+`admin/prove --no-verdict-cache lean` for a cold replay or
+`--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
+an explicit verdict directory.
+
+Use bare `admin/prove lean` for Rust quotation checks, kernel replay,
 the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
 (`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
 

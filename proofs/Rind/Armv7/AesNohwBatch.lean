@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.AesNohwRound
 @[expose] public section
+open rind.armv7.aes
 open Aeneas Aeneas.Std Result rind.vale
 
 /-!
@@ -149,7 +150,7 @@ theorem swap_bits_spec (a b : U32) :
   refine ⟨?_, ?_⟩ <;> simp only [UScalar.bv_xor, UScalar.bv_and, i5_post1, i3_post1, hm]
 
 /-- A batch's words, each word's bits. -/
-def low.portable.aes_nohw.Batch.bv (b : Batch) (j : Nat) : BitVec 32 := b.w.val[j]!.bv
+def aes.low.portable.aes_nohw.Batch.bv (b : Batch) (j : Nat) : BitVec 32 := b.w.val[j]!.bv
 
 /-- The transpose takes compact blocks to a bitsliced batch, and back: word
 `i + 2k` of a compact batch is word `k` of block `i`. -/

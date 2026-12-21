@@ -91,6 +91,16 @@ fn first_chunk<const N: usize>(i: &Case) -> String {
     opt(i.a.first_chunk::<N>(), |chunk| hex(chunk))
 }
 
+fn first_chunk_mut<const N: usize>(i: &Case) -> String {
+    let mut a = i.a.clone();
+    let chunk = a.first_chunk_mut::<N>();
+    let before = opt(chunk.as_deref(), |c| hex(c));
+    if let Some(c) = chunk {
+        mutate(c);
+    }
+    pair(before, hex(&a))
+}
+
 fn last_chunk<const N: usize>(i: &Case) -> String {
     opt(i.a.last_chunk::<N>(), |chunk| hex(chunk))
 }
@@ -316,6 +326,16 @@ const MODELS: &[Model] = &[
     ),
     ("core.slice.Slice.first_chunk", |i| {
         width(i, [first_chunk::<0>, first_chunk::<1>, first_chunk::<2>])
+    }),
+    ("core.slice.Slice.first_chunk_mut", |i| {
+        width(
+            i,
+            [
+                first_chunk_mut::<0>,
+                first_chunk_mut::<1>,
+                first_chunk_mut::<2>,
+            ],
+        )
     }),
     ("core.slice.SliceArray.as_flattened_mut", |i| {
         flatten(i, true)

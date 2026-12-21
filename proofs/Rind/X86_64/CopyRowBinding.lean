@@ -6,6 +6,28 @@ public import Rind.X86_64.CopyRowLayout
 
 open Aeneas Aeneas.Std VG Rind.X86_64.CopyRow
 
+/-!
+# The AVX2 row copy's binding
+
+Aeneas leaves `copy_row` opaque. Its call links the Rust wrapper, which
+checks the table's dimensions, to the proven naked routine:
+
+```rust
+pub(crate) fn copy_row(
+    z: &mut [u64],
+    table: &[u64],
+    height: u64,
+    idx: u64,
+    _token: super::cpu::HaveAvx2,
+) {
+    assert!(height.checked_mul(z.len() as u64) == Some(table.len() as u64));
+    // SAFETY: the slices satisfy the routine's exact row-layout contract.
+    unsafe { copy_row_avx2(z.as_mut_ptr(), table.as_ptr(), height, z.len() as u64, idx) }
+}
+
+```
+-/
+
 namespace rind.x86_64.copyRow
 
 /-- RDI and RSI point at the borrowed slices. The private frame lies

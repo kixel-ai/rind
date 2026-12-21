@@ -20,7 +20,7 @@ Decided with steelhead99x on 2026-12-13 ([PR #1926](https://github.com/kixel-ai/
 
 Keep the HOL Light proof and binding until the three Lean paths compose into the wrapper contract.
 
-[Lean proves the branch and address traces of `bignum_eq`](/proofs/Rind/Aarch64/BignumEqCt.lean). The [generic s2n-bignum leakage quest](/quest/m3/verified/aarch64-s2n-bignum-leakage.md) tracks the remaining routines.
+[Lean proves the branch and address traces of `bignum_eq`](/proofs/Rind/Aarch64/BignumEqCt.lean). The generic s2n-bignum leakage routines are now complete.
 
 ## Required
 

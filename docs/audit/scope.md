@@ -53,8 +53,10 @@ packages. They count physical lines of tracked files. Rerun the command
 at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
 lines, and whether it is generated, tab-separated, for an auditor's own
-spreadsheet. The VG importer owns both `VerifiedGarbage/` and the
-`Rind/VgAudit/` pins. Both count as generated. Review the imported `TCB/`
+spreadsheet. Review rind's hand-written registrations and helpers in
+`VerifiedGarbage/Artifacts/` and `VgOwned/` directly. The VG importer
+generates the rest of `VerifiedGarbage/` and the `Rind/VgAudit/` pins.
+Review the imported `TCB/`
 instruction models and `Spec/` contracts as assumptions even though the
 importer checks their provenance. The kernels check the implementations,
 registrations and proofs against them.
@@ -263,9 +265,9 @@ restated as a work list:
    [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) lists,
    the fork's theorem, with the preconditions rind's call sites meet; for each hand model, that it is what the Rust it quotes does; for
    each transliterated spec, that it is the standard; and for
-   the shared `aapcs64_call` and `sysv_x86_64_call` rules, that each entry in
-   `Generated/AssemblyLinked.lean`, `Generated/VgLinked.lean` and the
-   `ManualLinked` section of each architecture’s `Abi.lean` names the right
+   each family under `aapcs64_call` and `sysv_x86_64_call`, that each entry in
+   `Generated/AssemblyLinked.lean`, `Generated/VgLinked.lean` and
+   each architecture’s `Abi.lean` names the right
    wrapper, code, input layout, permitted changes and output locations.
    For ChaCha20-Poly1305, check
    the AAD and message bounds and the key, nonce and tag locations.
