@@ -22,7 +22,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -114,9 +114,12 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--verdict-dir <dir>] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
-verdict_dir=
-if [[ ${1:-} == --verdict-dir ]]; then
+usage="usage: admin/prove [--verdict-dir <dir> | --no-verdict-cache] [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [--changed[=<base>] | <module>...] | external-kernels | quotes | spec-tests | spec-server | model-check | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | bytes | lean>]"
+verdict_dir= no_verdict_cache=
+if [[ ${1:-} == --no-verdict-cache ]]; then
+    no_verdict_cache=1
+    shift
+elif [[ ${1:-} == --verdict-dir ]]; then
     [[ $# -ge 2 && -n $2 ]] || { echo "$usage" >&2; exit 2; }
     verdict_dir=$2
     shift 2
@@ -142,25 +145,27 @@ if [[ ${1:-} == key ]]; then
     # goes to stderr.
     exec 3>&1 1>&2
 fi
+# Every family in translation order; a scoped run keeps those
+# `admin/lean-translations` selects.
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 # The modules a scoped `lean` builds, empty for the whole check, and the
 # proofs a scoped `hol-light` checks, empty for every one.
-modules=() hol_light_only=()
+modules=() hol_light_only=() changed=
 case "${1:-}" in
 '' | bytes | cosim | vg | dalek | quotes) only=${1:-} ;;
 lean)
     only=lean
     shift
-    for module in "$@"; do
-        if [[ ! $module =~ ^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$ ]]; then
-            echo "admin/prove: $module is not a Lean module name, such as Rind.X86_64.AesGcm" >&2
-            exit 2
+    if [[ ${1:-} == --changed || ${1:-} == --changed=* ]]; then
+        if [[ $1 == --changed && $# -le 2 ]]; then
+            changed=${2-origin/main}
+        elif [[ $# == 1 ]]; then
+            changed=${1#*=}
         fi
-    done
-    modules=("$@")
-    if [[ ${#modules[@]} -gt 0 && -n ${PROVE_TRANSLATE_ONLY:-} ]]; then
-        echo "admin/prove: PROVE_TRANSLATE_ONLY requires a whole lean run" >&2
-        exit 2
+        [[ -n $changed && $changed != -* ]] || { echo "$usage" >&2; exit 2; }
+        set --
     fi
+    modules=("$@")
     ;;
 external-kernels | spec-tests | spec-server | model-check)
     # The spec tests' settings come from the environment, as `spec_tests` says.
@@ -202,9 +207,13 @@ if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
     echo "admin/prove: --fast applies only to hol-light" >&2
     exit 2
 fi
-if [[ -n $verdict_dir && ($only != lean || -n $key_only) ]]; then
-    echo "admin/prove: --verdict-dir applies only to lean" >&2
+if [[ -n $verdict_dir$no_verdict_cache && (-n $key_only || ! $only =~ ^(lean|vg|)$) ]]; then
+    echo "admin/prove: verdict cache options require lean, vg or a run of everything" >&2
     exit 2
+fi
+# Only the workflow can opt CI into its main-only actions/cache restore.
+if [[ -z $verdict_dir$no_verdict_cache && ${GITHUB_ACTIONS:-} != true && -z $key_only ]]; then
+    verdict_dir=${XDG_CACHE_HOME:-$HOME/.cache}/rind/verdicts
 fi
 if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
     echo "admin/prove: Windows computes no result key, which only the prove workflow on Linux reads" >&2
@@ -246,6 +255,25 @@ if [[ $only == external-kernels && -n ${RIND_NANODA_BIN:-} ]]; then
     RIND_NANODA_BIN=$(realpath -e "$RIND_NANODA_BIN")
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [[ -n $changed ]]; then
+    impacted=$(python3 admin/lean-modules --changed "$changed" "${families[@]}")
+    if [[ -z $impacted ]]; then
+        echo "admin/prove: no Lean modules affected since $changed" >&2
+        exit 0
+    fi
+    mapfile -t modules <<<"$impacted"
+    echo "admin/prove: affected Lean modules since $changed: ${modules[*]}" >&2
+fi
+for module in "${modules[@]}"; do
+    if [[ ! $module =~ ^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$ ]]; then
+        echo "admin/prove: $module is not a Lean module name, such as Rind.X86_64.AesGcm" >&2
+        exit 2
+    fi
+done
+if [[ ${#modules[@]} -gt 0 && -n ${PROVE_TRANSLATE_ONLY:-} ]]; then
+    echo "admin/prove: PROVE_TRANSLATE_ONLY requires a whole lean run" >&2
+    exit 2
+fi
 if [[ -z $only || ($only == lean && ${#modules[@]} -eq 0) ]]; then
     lean_inputs=$(python3 admin/lean_dependencies.py --inputs)
 fi
@@ -2040,7 +2068,7 @@ replay_modules() {
     fi
     lean_check -j "$workers" --run "$root/admin/kernel-replay.lean" "${args[@]}" "$@" "@$manifest"
     if [[ -n $verdict_dir ]]; then
-        cp -R "$dir/newkeys/." "$verdict_dir/"
+        python3 "$root/admin/kernel-replay-cache.py" --publish "$verdict_dir" "$dir/newkeys"
     fi
 }
 
@@ -3096,7 +3124,7 @@ hold lean
 
 # The standalone ELF check rewrites the listings a full run hashes
 # after releasing the scratch lock. Keep both under the same Lean lock.
-if [[ ${modules[*]} == RindIsa.Rust && -z $key_only ]]; then
+if [[ ${modules[*]} == RindIsa.Rust && -z $key_only$changed ]]; then
     hold lake
     rind_isa
     exit 0
@@ -4972,9 +5000,6 @@ prove_target=$PWD/target/prove-${toolchain:0:16}
 prepare_charon_target "${toolchain:0:16}"
 export CARGO_TARGET_DIR=$prove_target
 
-# Every family in translation order; a scoped run keeps those
-# `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa Aarch64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 Aarch64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Armv7.Curve25519 Armv7.Curves Armv7.Aes Armv7.ChaCha20 Armv7.Symmetric Portable Portable.Rsa Portable.SlhDsa Portable.MlDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards Mcu.Rsa)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -6919,8 +6944,7 @@ if [[ $only == model-check ]]; then
     exit 0
 fi
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
-# A scoped run builds its modules and stops: the checks below are the whole
-# `lean`'s, and its key names a build of every module.
+# Scoped runs never write a whole-run key or summary.
 if [[ ${#modules[@]} -gt 0 ]]; then
     if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* ]]; then
         (hold scratch && build_aarch64_asm)
@@ -6937,7 +6961,18 @@ if [[ ${#modules[@]} -gt 0 ]]; then
     if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then
         kraken_bytes
     fi
-    echo "admin/prove: built ${modules[*]} alone, which is not a pass of lean" >&2
+    if [[ -n $changed ]]; then
+        # The kernel must see every local import. Only the full graph can
+        # reject unused allowlist entries or produce a proof summary.
+        dir=../$out/changed-replay
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        repo_closure "$dir" "${modules[@]}"
+        sample_memory_gib
+        workers=${LEAN_NUM_THREADS:-$(jobs_fitting 6 8 4)}
+        replay_modules "$dir" "$dir/modules" replay --allowed-axioms=allowed-axioms.jsonl
+    fi
+    echo "admin/prove: scoped build complete (partial Lean check)" >&2
     exit 0
 fi
 # Each hand model of a CPU intrinsic, a `core.core_arch` definition but its

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Require a module header in rind's own Lean proof trees."""
+"""Check Lean module headers or find the modules affected by a local diff."""
 
+from collections import defaultdict
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,8 +26,7 @@ BLOCK_MARKER = re.compile(r"/-|-/")
 MODULE = re.compile(rf"module(?![{ID_REST}]|\.[{ID_FIRST}«])")
 
 
-def starts_with_module(source):
-    pos = 0
+def skip_trivia(source, pos):
     while trivia := TRIVIA.match(source, pos):
         pos = trivia.end()
         if trivia[0] == "/-":
@@ -35,8 +37,145 @@ def starts_with_module(source):
                     pos = marker.end()
                     break
             else:
-                return False
-    return MODULE.match(source, pos) is not None
+                return len(source)
+    return pos
+
+
+def starts_with_module(source):
+    return MODULE.match(source, skip_trivia(source, 0)) is not None
+
+
+HEADER = re.compile(r"(?:module|prelude|public|meta|import|all)\b|[A-Z][\w.]*")
+
+
+def imports(source):
+    """Read just the import header, skipping nested comments between tokens."""
+    pos = 0
+    while token := HEADER.match(source, skip_trivia(source, pos)):
+        pos = token.end()
+        if token[0][0].isupper():
+            yield token[0]
+
+
+def paths(*args):
+    data = subprocess.check_output(["git", *args], cwd=ROOT)
+    return {os.fsdecode(name) for name in data.split(b"\0") if name}
+
+
+def module(path):
+    # The two path dependencies and the Dalek libraries have their own srcDir.
+    parts = Path(path).with_suffix("").parts[1:]
+    if parts[0] in {"verified-garbage", "elliptic-curve", "curve25519-dalek"}:
+        parts = parts[1:]
+    return ".".join(parts)
+
+
+# Run-only scripts and negative fixtures are outside Lake's library targets.
+FULL_ONLY = {
+    "proofs/ExternalKernelFixture.lean", "proofs/KernelReplayFixture.lean",
+    "proofs/Sha1NohwCheck.lean", "proofs/Foundations/Isa/X86_64.lean",
+    "proofs/allowed-axioms.jsonl", "proofs/lean-toolchain", "proofs/lake-manifest.json",
+    "admin/kernel-replay.lean",
+    "Cargo.toml", "Cargo.lock", "rind/Cargo.toml",
+}
+
+
+def affected(base, families):
+    # Include both ends of renames so a dangling import of the old name fails.
+    diff = ("diff", "--name-only", "--no-renames", "-z")
+    changes = paths(*diff, f"{base}...HEAD", "--") | paths(*diff, "HEAD", "--")
+    changes |= paths("ls-files", "-z", "--others", "--exclude-standard")
+    if global_changes := changes & FULL_ONLY:
+        print(f"admin/prove: {min(global_changes)} requires a full `admin/prove lean`", file=sys.stderr)
+        sys.exit(2)
+    seeds = {module(p) for p in changes if p.startswith("proofs/") and p.endswith(".lean")}
+
+    # The driver generates translations before Lake runs. Their files are
+    # absent on cold checkouts. Shared Rust can feed every target, whereas
+    # backend-specific files reach only that backend's extractions.
+    targets = {
+        "x86_64": {"X86_64", "Sha256x8Ops", "Argon2", "Argon2Avx2"},
+        "aarch64": {"Aarch64", "Argon2", "Argon2Neon"},
+        "arm": {"Armv7"},
+    }
+    selected = set()
+    for path in changes:
+        if path in {"admin/prove", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
+            selected.update(families)
+        elif path.startswith("rind/src/") and path.endswith(".rs"):
+            dirs = Path(path).parts
+            backend = targets.get(dirs[3]) if dirs[2] == "low" else None
+            candidates = {f for f in families if not backend or f.split(".")[0] in backend}
+            # These algorithms have their own Charon roots on every target
+            # that translates them. Shared helpers must keep the wider scope.
+            if match := re.search(r"/(mlkem|mldsa|slhdsa)(?:[./_])", path):
+                candidates = {f for f in candidates if f.lower().endswith("." + match[1])}
+            elif re.search(r"/(argon2|blake2b)[./_]", path):
+                candidates = {f for f in candidates if f.startswith("Argon2")}
+            selected.update(candidates)
+    generated = {f"Rind.{f}.{suffix}" for f in selected for suffix in ("Types", "Funs")}
+    seeds.update(generated)
+    for family in selected:
+        # Include generated copies of proofs reached only via the target's
+        # axiom inventory, even before their imports exist on disk.
+        if "." not in family:
+            seeds.add(f"Rind.{family}.Axioms")
+    if not seeds:
+        return []
+
+    reverse = defaultdict(set)
+    # Generated definitions bridge their hand-written external models to
+    # proofs. Keep these edges even before the first extraction.
+    for family in [*families, "X86_64.Kdf", "Aarch64.Kdf", "Portable.Kdf"]:
+        prefix = f"Rind.{family}."
+        reverse[prefix + "TypesExternal"].add(prefix + "Types")
+        reverse[prefix + "Types"].add(prefix + "Funs")
+        reverse[prefix + "FunsExternal"].add(prefix + "Funs")
+    sources = {}
+    # Ignore stale generated copies and Lake's downloaded packages.
+    for path in paths("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "proofs/*.lean") - FULL_ONLY:
+        if (ROOT / path).is_file():
+            name = module(path)
+            sources[name] = list(imports((ROOT / path).read_text(encoding="utf-8")))
+            for dep in sources[name]:
+                reverse[dep].add(name)
+
+    # Like lean-translations, project x86 templates into the targets that
+    # generate a copy. Query Git in bulk so cold and warm trees agree.
+    candidates = [
+        f"proofs/Rind/{target}/{name.removeprefix('Rind.X86_64.').replace('.', '/')}.lean"
+        for name in sources if name.startswith("Rind.X86_64.")
+        for target in ("Aarch64", "Armv7", "Mcu", "Portable", "Argon2")
+    ]
+    result = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=ROOT, text=True,
+                            input="".join(p + "\0" for p in candidates), stdout=subprocess.PIPE)
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+    for path in result.stdout.split("\0"):
+        if not path:
+            continue
+        copy = module(path)
+        _, target, suffix = copy.split(".", 2)
+        source = "Rind.X86_64." + suffix
+        generated.add(copy)
+        if source in seeds:
+            seeds.add(copy)
+        for dep in sources[source]:
+            reverse[dep.replace("Rind.X86_64.", f"Rind.{target}.")].add(copy)
+
+    pending = list(seeds)
+    while pending:
+        for importer in reverse[pending.pop()]:
+            if importer not in seeds:
+                seeds.add(importer)
+                pending.append(importer)
+    return sorted(seeds & (sources.keys() | generated))
+
+
+if sys.argv[1:2] == ["--changed"]:
+    for name in affected(sys.argv[2], sys.argv[3:]):
+        print(name)
+    sys.exit(0)
 
 
 failed = False
