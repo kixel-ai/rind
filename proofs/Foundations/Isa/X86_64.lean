@@ -27,6 +27,9 @@ private def packedReads (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
     vbinRead .vpaddd .l128 .xmm1 .xmm8 m, vbinRead .vpaddd .l256 .xmm9 .xmm9 m,
     vbinRead .vpshufb .l128 .xmm8 .xmm8 m, vbinRead .vpshufb .l256 .xmm15 .xmm0 m]
 
+private def packedReadsQ (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
+  #[vbinRead .vpaddq .l128 .xmm3 .xmm10 m, vbinRead .vpaddq .l256 .xmm11 .xmm11 m]
+
 private def vexOps : List VG.X86_64.VBinOp :=
   [.vpaddd, .vpaddq, .vpaddw, .vpxor, .vpor, .vpand, .vpandn, .vpshufb,
     .vpunpckldq, .vpunpckhdq, .vpunpcklqdq, .vpunpckhqdq, .vpunpcklwd, .vpunpckhwd]
@@ -50,6 +53,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
       is := is ++ packedReads (.op m)
+      is := is ++ packedReadsQ (.op m)
       for r in xregs do
         is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do
@@ -66,6 +70,7 @@ private def instructions : Array Rind.X86_64.Instr := Id.run do
         .vmovdqaLoad .l128 .xmm3 (.op m), .vmovdqaStore .l128 m .xmm12,
         .vmovdqaLoad .l256 .xmm3 (.op m), .vmovdqaStore .l256 m .xmm12]
       is := is ++ packedReads (.op m)
+      is := is ++ packedReadsQ (.op m)
       for r in xregs do
         is := is ++ #[.vmovdStore m r, .ps (.movdquLoad r m), .ps (.movdquStore m r)]
       for d in vregs do

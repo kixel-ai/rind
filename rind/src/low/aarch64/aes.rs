@@ -501,13 +501,6 @@ pub(super) fn load(block: &[u8; 16]) -> uint8x16_t {
     vreinterpretq_u8_p128(u128::from_le_bytes(*block))
 }
 
-/// `v`'s bytes, lane 0 first, as `vst1q_u8` stores them.
-#[inline]
-#[target_feature(enable = "aes")]
-pub(super) fn store(v: uint8x16_t) -> [u8; 16] {
-    vreinterpretq_p128_u8(v).to_le_bytes()
-}
-
 // FIPS 197 KeyExpansionEIC. Read the schedule backwards into caller-saved
 // registers before overwriting it. Only the interior keys need InvMixColumns.
 macro_rules! aes_invert_kernel {

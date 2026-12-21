@@ -167,7 +167,7 @@ theorem rbody_bv (s : S) (F N : Addr) (Y : XReg → Nat → BitVec 64) (nw : Nat
       ymmHi_setFlags, xmm_arithFlags, ymmHi_arithFlags, gpr_storeW, mem_storeW, xmm_storeW, ymmHi_storeW,
       VOp.exec, XBinOp.eval, VBinOp.sse, psrlq29', VG.X86_64.State.lane, VG.X86_64.State.ymm, qword, dword,
       ext_lo, ext_hi, ext_lo32, ext_hi32, dword_app0, dword_app2, q256_0, q256_1, q256_2, q256_3, permQwords_93,
-      ext4_lo, ext4_hi, readW_lane0, readW_lane1, readW128_words, rd_apart, 
+      ext4_lo, ext4_hi, readW_lane0, readW_lane1, readW128_words, rd_apart,
       BitVec.ofInt_mul, BitVec.ofInt_toInt, and_app128, xor_app128, xor_self64, lo32_fold, blend3, blend3_hi,
       qOf_fold, bcast_qOf, setWidth_lit, Nat.reduceLeDiff, and_self, and_true, true_and]
     rfl

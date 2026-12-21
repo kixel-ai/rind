@@ -30,7 +30,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/Aarch64/NeonModel.lean",
         "proofs/Rind/ChaChaSealerModel.lean",
         "proofs/Rind/Mcu/Poly1305Model.lean",
-        "proofs/Rind/Mcu/Sha256IramModel.lean",
         "proofs/Rind/Poly1305Drivers.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",
@@ -39,7 +38,6 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
         "proofs/Rind/X86_64/Simd.lean",
         "proofs/Rind/X86_64/VaesKeyModel.lean",
         "proofs/Rind/X86_64/VgAesGcmModel.lean",
-        "proofs/Rind/X86_64/VpaesModel.lean",
         "proofs/Rind/X86_64/XWingModel.lean",
     }
 )
@@ -54,30 +52,23 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # maps a module of `admin/lean-reviewed` to the standard it transcribes and the
 # definitions, by name or namespace, that state it, or None for all of its
 # definitions. The module's other declarations, such as lemmas and helpers that
-# grounded specs share, stay reviewed. Each has a grounding quest under
-# quest/m2/tcb/spec-grounding/.
+# grounded specs share, stay reviewed. Each is grounded by, or waits there on, a quest under
+# quest/m2/tcb/spec-grounding/, or on a GitHub issue while no audited spec covers it
+# (rind#2446 for the AES modes).
 SPECS_AWAITING_GROUNDING = {
     "Rind.Spec": (
         "RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's "
         "ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA",
         (
             "rind.spec.rfcx25519",
-            "rind.spec.chacha20",
-            "rind.spec.poly1305",
-            "rind.spec.chacha20poly1305",
+            "rind.spec.chacha20.hchacha20",
+            "rind.spec.chacha20.headerProtectionMask",
+            "rind.spec.chacha20poly1305.xKeyNonce",
+            "rind.spec.chacha20poly1305.xseal",
+            "rind.spec.chacha20poly1305.xopen",
             "rind.spec.nist.ecdsaSign",
             "rind.spec.nist.ecdsaVerifies",
         ),
-    ),
-    "Rind.S2nChaCha20Poly1305": (
-        "rind's own HOL Light RFC 8439 spec, common/chacha20poly1305.ml",
-        tuple(f"rind.spec.s2n.{name}" for name in (
-            "chacha20QuarterRound", "chacha20DoubleRound", "chacha20Rounds", "chacha20Words",
-            "chacha20State", "chacha20Block", "chacha20Keystream", "chacha20Encrypt", "p1305",
-            "poly1305Clamp", "poly1305Acc", "poly1305Mac", "chacha20Poly1305KeyGen",
-            "chacha20Poly1305Pad16", "chacha20Poly1305MacData", "chacha20Poly1305Tag",
-            "chacha20Poly1305Seal", "chacha20Poly1305Open",
-        )),
     ),
     "Rind.HashSpec": (
         "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, "
@@ -95,7 +86,30 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.HolSha1": ("rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml", ("rind.spec.holSha1",)),
     "Rind.HpkeSpec": ("RFC 9180's HPKE key schedule", ("rind.spec.hpke",)),
-    "Rind.Rsa": ("RFC 8017's RSASSA-PKCS1-v1_5, RSASSA-PSS and RSAES-OAEP", ("rind.spec.rsa",)),
+    # Rind.RsaPssHacl proves RSASSA-PSS, with EMSA-PSS, MGF1, OS2IP, I2OSP and
+    # RSAVP1, equal to Rind.Hacl.RsaPss, which transliterates HACL*'s
+    # specs/Spec.RSAPSS.fst at f557259007db9933442dde10aa995c1b00bd3446, for
+    # SHA-256, SHA-384 and SHA-512 with their output length as hLen, the only
+    # hashes rind's PSS takes. HACL* signs with d, so the CRT private operation
+    # stays (https://github.com/kixel-ai/rind/issues/2444), and it specifies
+    # neither RSASSA-PKCS1-v1_5 nor RSAES-OAEP, which no quest grounds yet.
+    "Rind.Rsa": (
+        "RFC 8017's RSASSA-PKCS1-v1_5 and RSAES-OAEP, including the CRT private operation",
+        (
+            "rind.spec.rsa.rsasp1Crt",
+            "rind.spec.rsa.emsaPkcs1v15Encode",
+            "rind.spec.rsa.rsassaPkcs1v15Verify",
+            "rind.spec.rsa.rsassaPkcs1v15Sign",
+            "rind.spec.rsa.digestInfoSha1",
+            "rind.spec.rsa.digestInfoSha256",
+            "rind.spec.rsa.digestInfoSha384",
+            "rind.spec.rsa.digestInfoSha512",
+            "rind.spec.rsa.emeOaepEncode",
+            "rind.spec.rsa.emeOaepDecode",
+            "rind.spec.rsa.rsaesOaepDecrypt",
+            "rind.spec.rsa.rsaesOaepEncrypt",
+        ),
+    ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
     "Rind.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
     "Rind.Ed25519": (
@@ -107,9 +121,10 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
-    "Rind.AesInverse": ("FIPS 197's equivalent inverse cipher", None),
+    # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
+    # bytes, is grounded in HACL*'s `Spec.Agile.CTR` (`Rind.HaclAesEq`).
     "Rind.AesModes": (
-        "SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding",
+        "SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding",
         tuple(f"rind.vale.{name}" for name in (
             "ctrBlock", "aesCtr", "cbcEncrypt", "cbcDecrypt", "pkcs7Pad", "pkcs7Unpad",
         )),

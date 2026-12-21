@@ -110,15 +110,15 @@ Kraken choice. The path records the full address. Binding these steps
 into whole routines still requires preserving the table contents and
 accounting for the offset conversion in `Shape`.
 
-The corpus covers 883,986 of 981,634 instructions through 23,028 distinct
-encodings, leaving 97,648 unproved. Of those covered, 479 loads
+The corpus covers 885,093 of 981,634 instructions through 23,108 distinct
+encodings, leaving 96,541 unproved. Of those covered, 479 loads
 require a linked displacement and 5,342 reads require a table image.
 Including the operand matrix and RIP-relative forms, objdump and Kraken's
-AT&T parser check 140,309 rows.
+AT&T parser check 140,805 rows.
 
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths and
-the six packed reads.
+the eight packed reads, including both VPADDQ widths.
 It includes the six RIP-relative packed reads and all 16 destinations
 for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it checks
 all 256 immediates, each destination aliasing either source, and base,

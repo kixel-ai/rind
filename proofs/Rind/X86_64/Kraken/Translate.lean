@@ -234,6 +234,7 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .xload .paddd d (.op m) => isaMemory m fun _ => ⟨_, .packed (.add d)⟩
     | .xload .pshufb d (.op m) => isaMemory m fun _ => ⟨_, .packed (.shuffle d)⟩
     | .vg (.vbinLoad .vpaddd l d r m) => isaMemory m fun _ => ⟨_, .packed (.vadd l d r)⟩
+    | .vg (.vbinLoad .vpaddq l d r m) => isaMemory m fun _ => ⟨_, .packed (.vaddQ l d r)⟩
     | .vg (.vbinLoad .vpshufb l d r m) => isaMemory m fun _ => ⟨_, .packed (.vshuffle l d r)⟩
     | .movdqaStore m r => extension m fun _ => ⟨_, .store r⟩
     | .vmovdqaLoad l d (.op m) => extension m fun _ => ⟨_, .loadV l d⟩

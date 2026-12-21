@@ -39,7 +39,7 @@ PINS = [
     ("BoringSSL", "copied code", "admin/import-boringssl", REV),
     ("BAIF's curve25519-dalek fork", "Lean translation, specs and proofs", "admin/import-dalek", REV),
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
-    ("HACL\\*", "Vale's x86_64 AES-GCM and its proof excerpts", "admin/import-hacl", REV),
+    ("HACL\\*", "Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs", "admin/import-hacl", REV),
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
     ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
     ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),
@@ -250,14 +250,12 @@ UNSAFE = [
     (
         "rind/src/low/generic/",
         "SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and "
-        "`WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts "
-        "SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier",
+        "`WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe",
     ),
     (
         "rind/src/low/portable/",
-        "volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 "
-        "for ESP-IDF",
+        "volatile writes and reads for the wipe and the constant-time compare",
         "the same",
     ),
     (

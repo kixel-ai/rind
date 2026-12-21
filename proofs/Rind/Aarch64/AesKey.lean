@@ -21,19 +21,6 @@ inverse cipher, `Rind.AesInverse`, groups `AESDEC`'s rounds.
 namespace rind.aarch64
 open rind.aarch64.aes
 
-/-! ## Vectors as bytes -/
-
-theorem load_eq (b : Std.Array Std.U8 16#usize) : low.aarch64.aes.load b = ok (loadBytes b.val) := by
-  simp only [low.aarch64.aes.load, lift, core.num.U128.from_le_bytes, bind_ok,
-    core.core_arch.arm_shared.neon.generated.vreinterpretq_u8_p128, loadBytes, leBytesToQuad32]
-  congr 1
-  apply BitVec.eq_of_getLsbD_eq; intro i hi
-  simp [hi]
-
-theorem store_eq (v : BitVec 128) : low.aarch64.aes.store v = ok (storeBytes v) := by
-  simp only [low.aarch64.aes.store, core.core_arch.arm_shared.neon.generated.vreinterpretq_p128_u8, bind_ok,
-    core.num.U128.to_le_bytes, storeBytes, toLEBytes_eq]
-
 /-! The fixed-size assembly expansions are modelled by the FIPS 197 schedule
 in `Aes.FunsExternal`; their wrappers only return the initialized output. -/
 

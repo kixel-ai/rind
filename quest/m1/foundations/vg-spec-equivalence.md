@@ -15,7 +15,7 @@ No top-level Rind theorem or `benchmarks/verified.toml` proof depends on `proofs
 
 ## Waiting
 
-- ABI unification worker: Wait for [ABI unification](/quest/m1/foundations/unify-ffi-axioms.md) to replace all remaining trusted VG contracts. The [first stage](https://github.com/kixel-ai/rind/pull/2180) migrates ChaCha20-Poly1305, and the second the ChaCha20 stream, leaving 43 VG contracts (aarch64 RSA precompute joined meanwhile), then 42 after the SHA-512 AArch64 bridge. Check the compiled axiom types again after the last conversion.
+- ABI unification worker: Wait for [ABI unification](/quest/m1/foundations/unify-ffi-axioms.md) to replace all remaining trusted VG contracts. The [first stage](https://github.com/kixel-ai/rind/pull/2180) migrates ChaCha20-Poly1305, and the second the ChaCha20 stream, leaving 43 VG contracts (aarch64 RSA precompute joined meanwhile), then 37 after the SHA-512 and AArch64 P-256/P-384 bridges. Check the compiled axiom types again after the last conversion.
 
 ## Related
 

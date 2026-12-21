@@ -40,6 +40,26 @@ def exchangeContract {M : ISA} (A : Abi M) (stack : Nat) : Inputs M :=
     ("peer", .array false .u8 65), ("scratch", .array true .u64 1024)], ret := some .u32 }
     (leak := some fun _ _ peer _ m => (bytes m peer 65).map (·.toNat))
 
+def publicKeySig (len : Nat) : Sig where
+  params := [("out", .array true .u8 (2 * len + 1)), ("d", .array false .u8 len),
+    ("scratch", .array true .u64 1024)]
+  ret := some .u32
+
+/-- The private key leaks nothing. -/
+def publicKeyContract {M : ISA} (len : Nat) (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack (publicKeySig len)
+
+def verifyHashSig (len : Nat) : Sig where
+  params := [("public", .array false .u8 (2 * len + 1)), ("digest", .slice false .u8 "digest_len"),
+    ("sig", .array false .u8 (2 * len)), ("scratch", .array true .u64 1024)]
+  ret := some .u32
+
+/-- Every input of ECDSA verification is public. -/
+def verifyHashContract {M : ISA} (len : Nat) (A : Abi M) (stack : Nat) : Inputs M :=
+  inputs A stack (verifyHashSig len)
+    (leak := some fun pk digest digestLen sig _ m =>
+      (bytes m pk (2 * len + 1) ++ bytes m digest digestLen.toNat ++ bytes m sig (2 * len)).map (·.toNat))
+
 /-- FIPS 203 Algorithm 13 releases the first half of G(d ‖ k) as ρ. -/
 def keyGenContract {M : ISA} (A : Abi M) (stack : Nat)
     (hash := spec.sha3_512) : Inputs M :=
