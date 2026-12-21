@@ -41,6 +41,21 @@ def aesCtr (alg : Algorithm) (key : List (BitVec 8)) (m : Nat) (t0 data : List (
   (List.range data.length).map fun i =>
     data[i]! ^^^ (aesBlock alg key (be128 (ctrBlock m (ofBe t0) (i / 16))))[i % 16]!
 
+/-- The inputs whose CTR keystream HACL*'s `Spec.Agile.CTR` states
+(`rind.hacl.counterMode_eq`): an AES-128 or AES-256 key of its length, a
+16-byte initial counter block, and fewer than `2^32` bytes. -/
+def Ctr128Inputs (alg : Algorithm) (key t0 data : List (BitVec 8)) : Prop :=
+  (alg = .AES_128 ∧ key.length = 16 ∨ alg = .AES_256 ∧ key.length = 32) ∧ t0.length = 16 ∧
+    data.length < 2 ^ 32
+
+/-- `aesCtr` counting all 128 bits of the counter block (`rind.hacl.aesCtr_128`),
+on the inputs HACL*'s CTR spec covers, which it takes as a proof so that
+nothing states it outside them. -/
+def aesCtr128 (alg : Algorithm) (key t0 data : List (BitVec 8)) (_ : Ctr128Inputs alg key t0 data) :
+    List (BitVec 8) :=
+  (List.range data.length).map fun i =>
+    data[i]! ^^^ (aesBlock alg key (be128 ((ofBe t0 + i / 16) % 2 ^ 128)))[i % 16]!
+
 /-- SP 800-38A's CBC encryption of the whole blocks of `p`, the first chained
 from `iv`. -/
 def cbcEncrypt (alg : Algorithm) (key iv p : List (BitVec 8)) : List (BitVec 8) :=

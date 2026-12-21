@@ -55,7 +55,6 @@ const MODELS: &[&str] = &[
     "aes-layout",
     "nohw-cbc",
     "argon-block",
-    "iram",
     "poly-words",
     "pshufb",
     "vpshufb256",

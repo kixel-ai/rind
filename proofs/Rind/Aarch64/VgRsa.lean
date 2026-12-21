@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.Generated.VgRsa
 public import Rind.Spec
+public import Rind.Aarch64.Abi
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.aarch64.rsa
 
@@ -48,25 +49,21 @@ const MAX_WORDS: usize = 128;
 
 namespace rind.aarch64
 
+/-- Key loading checks the entry guard and runs the registered precomputation. -/
+def RsaLoadChecks : Prop := low.entry.Entry.assert_held = ok () ∧ RsaPrecomputeExec
+
+theorem rsaPrecompute_eq : rsaPrecompute = VG.Spec.Rsa.publicPrecompute := rfl
+
 @[step]
-theorem rsa_vg_precompute_spec (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
-    (hk : VG.Spec.Rsa.lenValid n.length) (hpre : pre.length = VG.Spec.Rsa.precomputedWords n.length) :
+theorem rsa_vg_precompute_spec (run : RsaPrecomputeExec)
+    (self : low.aarch64.rsa_vg.Precompute) (pre : Slice U64) (n : Slice U8)
+    (hk : 64 ≤ n.length ∧ n.length ≤ 1024) (hpre : pre.length = 2 * ((n.length + 7) / 8)) :
     low.aarch64.rsa_vg.Precompute.precompute self pre n ⦃ r => r.2.length = pre.length ∧
-      match VG.Spec.Rsa.publicPrecompute (n.val.map (·.bv)) with
+      match rsaPrecompute (n.val.map (·.bv)) with
       | some ws => r.1 = true ∧ r.2.val.map (·.bv) = ws
       | none => r.1 = false ∧ r.2.val.map (·.bv) = List.replicate pre.length 0 ⦄ := by
   unfold low.aarch64.rsa_vg.Precompute.precompute
   rw [ite_eq_left ⟨hk.1, hk.2, hpre⟩]
-  apply WP.spec_mono (rsa_vg_precompute_ffi self pre n (by
-    intro p q s i j k m hi hj hk'
-    change VG.Spec.Rsa.lenValid j.toNat ∧ i.toNat = VG.Spec.Rsa.precomputedWords j.toNat ∧
-      VG.Spec.Rsa.publicScratchWords j.toNat ≤ k.toNat
-    rw [hi, hj, hk']
-    exact ⟨hk, hpre, le_rfl⟩))
-  rintro r ⟨hl, p, q, s, i, j, k, m, m', v, hi, hn, ho, hv, post⟩
-  unfold rsa_vg_precompute_post at post
-  erw [hn, ho, hi] at post
-  refine ⟨hl, ?_⟩
-  split at post <;> rename_i h <;> rw [h, hv, post.1] <;> exact ⟨rfl, post.2⟩
+  exact rsa_vg_precompute_ffi run self pre n (aapcs64_call.vgrsa (.precompute self pre n hk hpre))
 
 end rind.aarch64

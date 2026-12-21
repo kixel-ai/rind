@@ -193,8 +193,9 @@ copyright = [
   "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation",
   "Copyright (c) 2022-2023 HACL* Contributors",
 ]
-# proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures.
-files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean"]
+# proofs/Rind/X86_64/ValeAesGcm.lean quotes Vale's AES-GCM procedures, and
+# proofs/Rind/HaclAes.lean translates HACL*'s AES and CTR specs.
+files = ["proofs/Rind/Vale.lean", "proofs/Rind/X86_64/ValeAesGcm.lean", "proofs/Rind/HaclAes.lean"]
 
 [[source]]
 # The SAW and NSym SHA-512 excerpts the docstrings quote from
