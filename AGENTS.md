@@ -33,6 +33,9 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 
 PRs target `main`.
 
+Run Lean proofs, builds, and replays on `azure-x64` or `azure-arm`, never on `fedora`.
+Batch proofs and replays instead of spreading concurrent Lean runs across workstations.
+
 - **Org tooling**: `kixel-ai/swole` (benchmarks) and `kixel-ai/quest` (third-party upstreams are tracked in [UPSTREAM.md](UPSTREAM.md)).
 - **Downstreams**: `moq-dev/moq`, `moq-dev/web-transport`, `moq-dev/kodecs`, and `kixel-ai/kixel.ai` (private) — and transitively `moq-dev/moq.pro` (private) and `moq-dev/studio`.
 
