@@ -250,14 +250,12 @@ UNSAFE = [
     (
         "rind/src/low/generic/",
         "SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and "
-        "`WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts "
-        "SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier",
+        "`WaitOnce`'s one-time initialization, the volatile wipe, and MD5's empty `asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe",
     ),
     (
         "rind/src/low/portable/",
-        "volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 "
-        "for ESP-IDF",
+        "volatile writes and reads for the wipe and the constant-time compare",
         "the same",
     ),
     (

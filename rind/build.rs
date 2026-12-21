@@ -29,11 +29,6 @@
 //! It sets `rind_asm_powerpc` on PowerPC where the compiler takes inline
 //! assembly there, which stable Rust does from 1.95, so `low::ct::opaque`
 //! can hide a value in its register rather than through memory.
-//! It sets `rind_sha256_iram` on ESP-IDF Xtensa, whose portable backend runs
-//! SHA-256 from internal RAM (`low/portable/sha256_iram.rs`). `admin/prove`
-//! forces it on a 32-bit host target, whose Charon build then translates the
-//! same selection, with the module's Rust in place of its Xtensa `asm!`; it
-//! is for proofs, not for shipping.
 //!
 //! It sets `rind_poly1305_32` where the portable backend's Poly1305 runs
 //! 26-bit limbs in `u32`s (`low::generic::poly1305_32`): on each 32-bit core
@@ -90,7 +85,6 @@ pub fn main() {
     println!("cargo::rustc-check-cfg=cfg(rind_std)");
     println!("cargo::rustc-check-cfg=cfg(rind_asm_powerpc)");
     println!("cargo::rustc-check-cfg=cfg(rind_lazy_der)");
-    println!("cargo::rustc-check-cfg=cfg(rind_sha256_iram)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_32)");
     println!("cargo::rustc-check-cfg=cfg(rind_poly1305_split)");
     println!("cargo::rustc-check-cfg=cfg(rind_mul16)");
@@ -137,10 +131,6 @@ pub fn main() {
         _ => "portable",
     };
     println!(r#"cargo::rustc-cfg=rind_backend="{backend}""#);
-
-    if arch == "xtensa" && os == "espidf" {
-        println!("cargo::rustc-cfg=rind_sha256_iram");
-    }
 
     let wide = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").is_ok_and(|w| w == "64")
         || (arch == "wasm32"

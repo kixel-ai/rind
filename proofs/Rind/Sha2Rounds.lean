@@ -11,8 +11,8 @@ open Aeneas Aeneas.Std Result rind.spec
 FIPS 180-4's compression as a fold of `sha256Round` or `sha512Round` over
 the schedule, and the schedule's recurrence, which every translation's proof
 of a block function reads: `Rind.Portable.Sha256Compress` and
-`Rind.Portable.Sha512Compress` for aws-lc's bodies, and `Rind.Mcu`'s for the
-microcontrollers' rolled SHA-512 and ESP-IDF Xtensa's SHA-256. No module
+`Rind.Portable.Sha512Compress` for aws-lc's bodies, and
+`Rind.Mcu.Sha512Rolled` for the microcontrollers' rolled SHA-512. No module
 imports two translations, so these live here.
 -/
 
