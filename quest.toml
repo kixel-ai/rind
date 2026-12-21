@@ -12,7 +12,7 @@
 task_cache = "public"
 cache = ["devShells.default", "devShells.hol-light", "devShells.prove", "packages.nanoda"]
 # Every task runs the dispatcher.
-invalidate_all = ["sh/dispatch.sh"]
+invalidate_all = ["sh/dispatch.sh", "sh/doctest-env.sh"]
 # The files flake.nix reads to evaluate the dev shells: the workspace's
 # Cargo.toml and each member's, for msrv-shells' names, which the default
 # shell's attribute set merges in.
@@ -248,6 +248,7 @@ inputs = [
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
+  "admin/lean-copies",
   "admin/lean-modules-test",
   "admin/lean-translations",
   "admin/lean-translations-test",
@@ -307,7 +308,7 @@ paths = [
   "Cargo.lock",
   ".config/nextest.toml",
 ]
-inputs = ["flake.nix", "flake.lock", "sh/doctest.sh"]
+inputs = ["flake.nix", "flake.lock", "sh/doctest.sh", "sh/doctest-env.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 

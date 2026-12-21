@@ -1,10 +1,8 @@
 module
 
-public import VerifiedGarbage.Spec.P192
 public import VerifiedGarbage.Spec.P256
 public import VerifiedGarbage.Spec.P384
 public import VerifiedGarbage.Spec.P521
-public import VerifiedGarbage.Spec.Secp256k1
 
 /-!
 # Montgomery arithmetic modulo a curve's `p` or `n`: its moduli and working space
@@ -52,10 +50,6 @@ end Modulus
 
 /-! ## The moduli -/
 
-def p192p : Modulus := ⟨"p192", "p", Spec.P192.p, 3, "P-192's prime `p`"⟩
-
-def p192n : Modulus := ⟨"p192", "n", Spec.P192.n, 3, "P-192's order `n`"⟩
-
 def p256p : Modulus := ⟨"p256", "p", Spec.P256.p, 4, "P-256's prime `p`"⟩
 
 def p256n : Modulus := ⟨"p256", "n", Spec.P256.n, 4, "P-256's order `n`"⟩
@@ -67,9 +61,5 @@ def p384n : Modulus := ⟨"p384", "n", Spec.P384.n, 6, "P-384's order `n`"⟩
 def p521p : Modulus := ⟨"p521", "p", Spec.P521.p, 9, "P-521's prime `p`"⟩
 
 def p521n : Modulus := ⟨"p521", "n", Spec.P521.n, 9, "P-521's order `n`"⟩
-
-def secp256k1p : Modulus := ⟨"secp256k1", "p", Spec.Secp256k1.p, 4, "secp256k1's prime `p`"⟩
-
-def secp256k1n : Modulus := ⟨"secp256k1", "n", Spec.Secp256k1.n, 4, "secp256k1's order `n`"⟩
 
 end VG.Impl.Weierstrass.Mont

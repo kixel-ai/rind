@@ -289,7 +289,7 @@ open Impl.Weierstrass.Mont in
 that takes its operands through registers (`mulRegsCall`), since it costs little more
 than the product. -/
 def regsFns : List Modulus :=
-  [p192p, p192n, p256p, p256n, secp256k1p, secp256k1n,]
+  [p256p, p256n]
 
 /-- The name of the function for products modulo `m` of `n` words, if any. -/
 def regsName (n m : Nat) : Option String :=

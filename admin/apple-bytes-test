@@ -10,6 +10,7 @@ import importlib.util
 import os
 import runpy
 import sys
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -115,6 +116,32 @@ class Policy(unittest.TestCase):
         ab.UNCHECKED = {("x86_64", "sha256_block_data_order_avx2"): "why"}
         _, report, _ = ab.judge({("x86_64", "sha256_block_data_order_avx2", "p"): ("fragile", ""), ("x86_64", "bignum_eq", "q"): ("same", "")})
         self.assertFalse(any(r.startswith("liftable") for r in report))
+
+    def test_aarch64_scalar_sha512_rows_are_not_apple_only_exceptions(self):
+        with open(os.path.join(ab.ROOT, "benchmarks/verified.toml"), "rb") as source:
+            rows = [
+                row
+                for row in tomllib.load(source)["verified"]
+                if row.get("arch") == "aarch64"
+                and row.get("cpu") == ["!sha3"]
+                and "sha512_block_data_order_nohw" in row["proof"]
+            ]
+        self.assertTrue(rows)
+        saved = ab.rows
+        try:
+            ab.rows = lambda: rows
+            _, report, _ = ab.judge(
+                {
+                    (
+                        "aarch64",
+                        "sha512_block_data_order_nohw",
+                        "rind::low::aarch64::sha512::sha512_block_data_order_nohw",
+                    ): ("same", "")
+                }
+            )
+        finally:
+            ab.rows = saved
+        self.assertFalse(any(line.startswith("liftable") for line in report))
 
 
 class Masking(unittest.TestCase):

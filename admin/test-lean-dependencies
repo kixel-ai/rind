@@ -6,8 +6,44 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from unittest.mock import patch
 
-from lean_dependencies import audited_axioms, classify_dependencies, reach_dependencies
+from lean_dependencies import (
+    EQUATIONS,
+    audited_axioms,
+    classify_dependencies,
+    reach_dependencies,
+    validate_reviewed_sources,
+)
+
+
+# Keep this check before the replay fixtures and before admin/prove starts the
+# expensive full kernel replay.
+validate_reviewed_sources()
+
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "admin").mkdir()
+    (root / "proofs/Rind/Armv7/ChaCha20").mkdir(parents=True)
+    (root / "admin/lean-reviewed").write_text(
+        "Rind.Armv7.ChaCha20 TypesExternal\n"
+    )
+    (root / "proofs/Rind/Armv7/ChaCha20/TypesExternal.lean").write_text(
+        "module\npublic import Rind.Armv7.Types\n@[expose] public section\n"
+    )
+    try:
+        validate_reviewed_sources(root)
+    except ValueError as error:
+        assert "Rind/Armv7/ChaCha20/TypesExternal.lean" in str(error)
+        assert "zero Lean declarations" in str(error)
+    else:
+        raise AssertionError("empty Aeneas stub was accepted")
+    (root / "admin/lean-reviewed").write_text("Rind.Armv7 Types\n")
+    (root / "proofs/Rind/Armv7/Types.lean").write_text(
+        "module\ndef key : Nat := 0\n"
+    )
+    validate_reviewed_sources(root)
 
 replay = Path(__file__).resolve().with_name("kernel-replay.lean")
 fixtures = {
@@ -98,6 +134,22 @@ rows = [
     (["VerifiedGarbage", "Spec"], ["spec"], "definition", []),
 ]
 assert classify_dependencies(rows, reviewed, set())[("claim",)] is None
+
+# Armv7 emits the same equation. Only that theorem is shared.
+tail = "Rind.Armv7.MlKemTail"
+owner = tail.split(".")
+local = "rind.armv7.MlKemTail.filled_push".split(".")
+rows.extend([
+    (owner, equation, "theorem", []),
+    (owner, local, "theorem", [equation]),
+    (["Rind", "Api"], ["usesTail"], "theorem", [local]),
+])
+with patch("lean_dependencies.EQUATIONS", EQUATIONS - {(tuple(owner), tuple(equation))}):
+    assert classify_dependencies(rows, reviewed, set())[("claim",)] == tail
+reasons = classify_dependencies(rows, reviewed, set())
+assert reasons[("claim",)] is None
+assert reasons[("usesTail",)] == tail
+
 rows.append((["Rind", "Api"], equation, "theorem", [["spec"]]))
 assert classify_dependencies(rows, reviewed, set())[("claim",)] == "VerifiedGarbage.Spec"
 

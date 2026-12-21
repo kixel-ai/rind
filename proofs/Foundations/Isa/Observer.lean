@@ -28,7 +28,7 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     | .jcc cond _ => some [.branch (cond.interp k.status)]
     | .jmp (.rel _) | .call (.rel _) | .ret | .push .. | .pop ..
     | .mov .. | .movzx .. | .lea .. | .cmovcc .. | .not .. | .xchg .. | .bswap ..
-    | .mul .. | .imul .. | .ror .. | .shl .. | .shr ..
+    | .mul .. | .imul .. | .neg .. | .shrd .. | .ror .. | .shl .. | .shr ..
     | .rorx .. | .shlx .. | .shrx .. | .adcx .. | .adox .. | .mulx ..
     | .add .. | .adc .. | .sub .. | .sbb .. | .and .. | .or .. | .xor ..
     | .cmp .. | .test .. => some []
@@ -36,9 +36,9 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
   | .avx .W64 _ op =>
     match op with
     | .movdqa .. | .movdqu .. | .vmovdqa .. | .vmovdqu .. | .vmovdqu32 .. | .vmovIn .. | .vmovOut .. | .vmovq ..
-    | .vpaddd .. | .vpshufb .. | .vpsrld .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
-    | .pshufb .. | .palignr .. | .pblendw ..
-    | .sha256rnds2 .. | .sha256msg1 .. | .sha256msg2 .. | .pshufd .. | .paddd .. => some []
+    | .vpadd .. | .vpshufb .. | .vpsrl .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
+    | .pshufb .. | .palignr .. | .pblendw .. | .pxor .. | .pand .. | .pandn .. | .por .. | .punpckl .. | .punpckh ..
+    | .sha256rnds2 .. | .sha256msg1 .. | .sha256msg2 .. | .pshufd .. | .padd .. => some []
     | _ => none
   | _ => none
 

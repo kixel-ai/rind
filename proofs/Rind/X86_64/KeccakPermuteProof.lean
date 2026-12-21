@@ -15,7 +15,7 @@ reserves and aligns 800 bytes of stack below RSP, runs the 24 rounds
 of the four permuted states.
 -/
 
-open VG VG.X86_64 Rind.X86_64.KeccakPermute rind.spec rind.x86_64.asm
+open VG VG.X86_64 Rind.X86_64.KeccakPermute rind.spec rind.x86_64.asm rind.x86_64.block
 
 namespace rind.x86_64.keccakPermute
 
@@ -63,10 +63,6 @@ theorem read256 (mem : Mem) (a : Addr) :
   rw [show 8 * (8 * i) = 64 * i by omega] at this
   exact this
 
-theorem add_ofNat (a : Addr) (x y : Nat) :
-    a + BitVec.ofNat 64 x + BitVec.ofNat 64 y = a + BitVec.ofNat 64 (x + y) := by
-  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-
 theorem word_of {mem : Mem} {a : Addr} (h : words mem a = constants) {i : Nat} (hi : i < 104) :
     mem.readW (a + BitVec.ofNat 64 (8 * i)) 64 = constants[i]! := by
   have := congrArg (·[i]!) h
@@ -103,25 +99,6 @@ theorem lanes_of (v : List (BitVec 256)) (k : Nat) :
 
 /-! ## The stack -/
 
-theorem and_mask (x : BitVec 64) :
-    (x &&& (0xffffffe0#32).signExtend 64).toNat = x.toNat / 32 * 32 := by
-  rw [show ((0xffffffe0#32).signExtend 64 : BitVec 64) = BitVec.ofNat 64 (2^64 - 32) by decide]
-  rw [BitVec.toNat_and]
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_and, show x.toNat / 32 * 32 = x.toNat / 2^5 * 2^5 by rfl, Nat.testBit_mul_two_pow,
-    BitVec.toNat_ofNat, show (2 ^ 64 - 32) % 2 ^ 64 = 2^64 - 32 by decide]
-  by_cases h5 : 5 ≤ i
-  · rw [Nat.testBit_div_two_pow, Nat.sub_add_cancel h5, decide_eq_true h5, Bool.true_and]
-    by_cases h : i < 64
-    · have : (2 ^ 64 - 32 : Nat).testBit i = true := by interval_cases i <;> decide
-      rw [this, Bool.and_true]
-    · have hx : x.toNat.testBit i = false :=
-        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le x.isLt (Nat.pow_le_pow_right (by decide) (by omega)))
-      rw [hx, Bool.false_and]
-  · have : (2 ^ 64 - 32 : Nat).testBit i = false := by interval_cases i <;> decide
-    rw [this, Bool.and_false, decide_eq_false h5, Bool.false_and]
-
 /-- The buffer `and rsp, -32; sub rsp, 800` reserves. -/
 theorem tBase_bounds {e : S} (h : Pre e) :
     (aligned e).toNat ≤ (e.vg.gpr .rsp).toNat ∧ (e.vg.gpr .rsp).toNat ≤ (aligned e).toNat + 31 ∧
@@ -143,13 +120,6 @@ def scalar : List Rind.X86_64.Instr :=
    .vg (.mov .rsi (.reg .rsp)), .lea .rdx (m .r8 64), .vg (.mov32 .rax (.imm 24))]
 
 theorem setup_eq : setup = scalar ++ parity := rfl
-
-theorem moveSp_down {s : S} {v : Addr} {n : Nat} {rest : List Region}
-    (hw : s.vg.wr = ⟨s.vg.gpr .rsp, n⟩ :: rest) (hlo : s.lo.toNat ≤ v.toNat) (hv : v.toNat ≤ (s.vg.gpr .rsp).toNat) :
-    Rind.X86_64.moveSp s v = some { s with vg := { s.vg.setReg .rsp v with
-      wr := ⟨v, n + ((s.vg.gpr .rsp).toNat - v.toNat)⟩ :: rest } } := by
-  simp only [Rind.X86_64.moveSp, Rind.X86_64.claimed, hw, ↓reduceIte, Option.bind_some, hlo, hv, and_self,
-    List.tail_cons]
 
 /-- What the scalar part leaves. -/
 structure Prep (e s : S) : Prop where
@@ -276,7 +246,11 @@ theorem setup_run {e : S} (h : Pre e) :
   have lanes : ∀ k < 25, s₁.vg.mem.readW (inBuf e 0 + BitVec.ofNat 64 (32 * k)) 256 =
       pack fun i => St (S0 e) 0 i k := by
     intro k hk
-    simp only [St, keccak, S0]
+    -- By `rfl`, not by unfolding `keccak`: that would realize this module's
+    -- own copy of the equation lemmas `Rind.Keccak` owns, and the kernel
+    -- replay could then charge `sha3Family_fips202` to this module.
+    have keccak_zero : ∀ l, keccak 0 l = l := fun _ => rfl
+    simp only [St, keccak_zero, S0]
     rw [lanes_of]; simp only [hk, ↓reduceIte]; rw [vectors_get _ _ hk, hmem]
     rfl
   have ctx := mkCtx hl kept (S0 := S0 e) (j := 0) (by decide) hdi hsi hp.rdx lanes
@@ -298,17 +272,6 @@ theorem setup_run {e : S} (h : Pre e) :
     exact hr.regs _ _ (this x hx)
 
 /-! ## The teardown -/
-
-theorem moveSp_up {s : S} {v : Addr} {n : Nat} {rest : List Region}
-    (hw : s.vg.wr = ⟨s.vg.gpr .rsp, n⟩ :: rest) (hv : (s.vg.gpr .rsp).toNat < v.toNat)
-    (hn : v.toNat - (s.vg.gpr .rsp).toNat ≤ n) :
-    Rind.X86_64.moveSp s v = some { s with vg := { s.vg.setReg .rsp v with
-      wr := ⟨v, n - (v.toNat - (s.vg.gpr .rsp).toNat)⟩ :: rest,
-      mem := lose s.vg.mem (s.vg.gpr .rsp) (v.toNat - (s.vg.gpr .rsp).toNat) s.vg.unknowns,
-      unknowns := fun i => s.vg.unknowns (i + 2 * ((v.toNat - (s.vg.gpr .rsp).toNat + 7) / 8)) } } := by
-  have ne : ¬ v.toNat ≤ (s.vg.gpr .rsp).toNat := by omega
-  simp only [Rind.X86_64.moveSp, Rind.X86_64.claimed, hw, ↓reduceIte, Option.bind_some, ne, and_false, hv, hn,
-    and_self, List.tail_cons]
 
 /-- `mov rsp, r11` releases the buffer, after which the caller's first five
 vectors are the permuted states'. -/
