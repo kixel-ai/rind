@@ -9,6 +9,9 @@ why = "Divides by the top word of a public RSA modulus, for `PosInt::pub_montifi
 [public.holds]
 "x86_64-unknown-linux-gnu" = "calls __udivti3"
 "x86_64-unknown-linux-gnu+portable" = "calls __udivti3"
+# The split rlib emits this helper even on AArch64, where Precompute::check
+# always selects the assembly routine and rind has no call to the fallback.
+"aarch64-unknown-linux-gnu" = "calls __udivti3"
 "loongarch64-unknown-linux-gnu" = "calls __udivti3"
 "powerpc-unknown-linux-gnu" = "calls __udivti3"
 "powerpc64-unknown-linux-gnu" = "calls __udivti3"
