@@ -12,8 +12,7 @@ functional correctness ([tcb](/quest/m2/tcb/README.md)), run the remaining
 
 Holds all non-PQ/non-TLS hot-tier verification
 (`axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
-hardening (`elf-lifting`,
-`panic-freedom`), and remaining confidence work
+hardening (`panic-freedom`), and remaining confidence work
 (`oss-fuzz`).
 Adoption, repository layout, external waits, and
 performance work sit in later milestones so verification stays first.

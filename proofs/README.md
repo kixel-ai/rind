@@ -59,8 +59,8 @@ and the lemmas Mathlib and Aeneas prove:
 | Trusted | For | What checks it |
 |---|---|---|
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
-| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
-| [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
+| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [70 drop entries and `rind::KeyPair`](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
+| [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | its semantics of the instruction subset it interprets, its path exploration, the stack, feature cache and heap blocks are disjoint from the value, CPU detection preserves the value and selects supported instructions, and `__rust_dealloc` and `memset` keep the ABI | review of the interpreter, comparison with the Lean certificate on both targets, cosimulation of every entry on the CPU and under SDE or qemu-aarch64, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
 | Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512, SymCrypt's and HACL*'s RSASSA-PSS, AES/CTR, BLAKE2b and agile HMAC and HKDF | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`, and for BLAKE2b the digests `Rind/Argon2/HaclBlake2Test.lean` checks. For the others, use [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s and its HMAC and HKDF through `Rind/HaclHmacHkdf.lean`'s |
@@ -1053,31 +1053,209 @@ on x86_64 measured increases of 3.22%, 2.69% and 2.02% at ML-KEM-512,
 For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
-and no LTO. The helper exports each target's `size_of::<T>()`. The proof
-covers these release objects. Other code generation, including copies
-inlined into downstream callers, and heap and stack scratch are outside it.
+and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
+[certificates](verified-garbage/RindIsa/Drop.lean) cover 70 entries and
+the enum `rind::KeyPair`. The table gives each value's size in bytes, excluding
+heap allocations. For the `boxed_*` entries the proof covers the freed block,
+leaving the pointer itself outside the wipe requirement, and for the rest the
+whole value. Every entry must wipe the heap blocks it frees before
+deallocation, except ML-DSA's public expansion (below).
 
-[The lifter](../admin/drop-glue) follows the ELF relocations into the same
-release rlib that the byte check uses. It recognizes a tail call, or a
-call with `self` saved and restored followed by a tail call. It checks the
-complete instruction sequences and relocation sites, kinds, targets and
-addends, rejecting any other form. On x86_64 both the cached and cold
-paths reach the same argument setup. Either feature branch tail-calls a
-proved wipe. The lifter, ELF tools, linker, calling conventions and disjoint
-stack are trusted. We assume `FEATURES` is disjoint from the value and
-selects supported instructions, and `detect_once` returns a valid mask,
-preserves callee-saved registers and leaves the value untouched.
+| Type | Entry | x86_64 | aarch64 |
+|---|---|---:|---:|
+| `aead::Key` | `aead_key` | 896 | 512 |
+| `aead::RandomizedNonceKey` | `aead_randomized_nonce_key` | 32 | 32 |
+| `aead::Sealer<'static>` | `aead_sealer` | 248 | 192 |
+| `cipher::Aes` | `aes` | 288 | 272 |
+| `cipher::AesCbcDecryptingKey` | `aes_cbc_decrypting_key` | 304 | 288 |
+| `cipher::AesCbcEncryptingKey` | `aes_cbc_encrypting_key` | 304 | 288 |
+| `cipher::AesCtr` | `aes_ctr` | 304 | 288 |
+| `key_wrap::AesKek` | `aes_kek` | 40 | 40 |
+| `agreement::Scalar` | `agreement_scalar` | 80 | 80 |
+| `argon2::Secret` | `argon2_secret` | 16 | 16 |
+| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>>` | `boxed_ml_dsa_44` | 8 | 8 |
+| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>>` | `boxed_ml_dsa_65` | 8 | 8 |
+| `Boxed<rind::ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>>` | `boxed_ml_dsa_87` | 8 | 8 |
+| `Boxed<rind::rsa::KeyPair>` | `boxed_rsa_key_pair` | 8 | 8 |
+| `cipher::ChaCha20` | `chacha20` | 32 | 32 |
+| `ecdsa::KeyPair` | `ecdsa_key_pair` | 2864 | 2864 |
+| `ecdsa::Scalar` | `ecdsa_scalar` | 80 | 80 |
+| `ed25519::KeyPair` | `ed25519` | 304 | 304 |
+| `ed25519::Seed` | `ed25519_seed` | 32 | 32 |
+| `ed448::KeyPair` | `ed448_key_pair` | 816 | 816 |
+| `ed448::Seed` | `ed448_seed` | 57 | 57 |
+| `aead::gcm::Key` | `gcm_key` | 960 | 528 |
+| `hkdf::Prk` | `hkdf_prk` | 160 | 160 |
+| `hkdf::Salt` | `hkdf_salt` | 160 | 160 |
+| `hmac::Key` | `hmac` | 160 | 160 |
+| `hmac::Context` | `hmac_context` | 384 | 384 |
+| `hpke::Exporter` | `hpke_exporter` | 176 | 176 |
+| `hpke::PrivateKey` | `hpke_private_key` | 432 | 432 |
+| `hpke::PrivateKeyBytes` | `hpke_private_key_bytes` | 80 | 80 |
+| `hpke::Recipient` | `hpke_recipient` | 1152 | 720 |
+| `hpke::Sender` | `hpke_sender` | 1152 | 720 |
+| `kem::DecapsulationKey<rind::kem::MlKem1024>` | `kem_decapsulation_key_1024` | 4872 | 4872 |
+| `kem::DecapsulationKey<rind::kem::MlKem512>` | `kem_decapsulation_key_512` | 2568 | 2568 |
+| `kem::DecapsulationKey<rind::kem::MlKem768>` | `kem_decapsulation_key_768` | 3720 | 3720 |
+| `kem::DecapsulationKeyBytes<rind::kem::MlKem1024>` | `kem_decapsulation_key_bytes_1024` | 3168 | 3168 |
+| `kem::DecapsulationKeyBytes<rind::kem::MlKem512>` | `kem_decapsulation_key_bytes_512` | 1632 | 1632 |
+| `kem::DecapsulationKeyBytes<rind::kem::MlKem768>` | `kem_decapsulation_key_bytes_768` | 2400 | 2400 |
+| `kem::DecapsulationKey<rind::kem::XWing>` | `kem_decapsulation_key_xwing` | 5000 | 5000 |
+| `kem::EncapsulationKey<rind::kem::MlKem1024>` | `kem_encapsulation_key_1024` | 1616 | 1616 |
+| `kem::EncapsulationKey<rind::kem::MlKem512>` | `kem_encapsulation_key_512` | 848 | 848 |
+| `kem::EncapsulationKey<rind::kem::MlKem768>` | `kem_encapsulation_key_768` | 1232 | 1232 |
+| `kem::EncapsulationKey<rind::kem::XWing>` | `kem_encapsulation_key_xwing` | 2480 | 2480 |
+| `kem::Message` | `kem_message` | 32 | 32 |
+| `kem::Seed<rind::kem::MlKem1024>` | `kem_seed_1024` | 64 | 64 |
+| `kem::Seed<rind::kem::MlKem512>` | `kem_seed_512` | 64 | 64 |
+| `kem::Seed<rind::kem::MlKem768>` | `kem_seed_768` | 64 | 64 |
+| `kem::Seed<rind::kem::XWing>` | `kem_seed_xwing` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::MlKem1024>` | `kem_shared_secret_1024` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::MlKem512>` | `kem_shared_secret_512` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::MlKem768>` | `kem_shared_secret_768` | 32 | 32 |
+| `kem::SharedSecret<rind::kem::XWing>` | `kem_shared_secret_xwing` | 32 | 32 |
+| `KeyPair` | `key_pair` | 2872 | 2872 |
+| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa44>` | `ml_dsa_key_pair_44` | 4016 | 4016 |
+| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa65>` | `ml_dsa_key_pair_65` | 6128 | 6128 |
+| `ml_dsa::KeyPair<rind::ml_dsa::MlDsa87>` | `ml_dsa_key_pair_87` | 7632 | 7632 |
+| `ml_dsa::Seed` | `ml_dsa_seed` | 32 | 32 |
+| `pbkdf2::Secret` | `pbkdf2_secret` | 168 | 168 |
+| `encoding::Pkcs8` | `pkcs8` | 16 | 16 |
+| `agreement::PrivateKey` | `private` | 240 | 240 |
+| `aead::quic::HeaderProtectionKey` | `quic_header_protection_key` | 320 | 304 |
+| `rsa::DecryptingKey` | `rsa_decrypting_key` | 12528 | 10472 |
+| `rsa::KeyPair` | `rsa_key_pair` | 12528 | 10472 |
+| `encoding::Sec1` | `sec1` | 336 | 336 |
+| `agreement::SharedSecret` | `secret` | 67 | 67 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_128f>` | `slh_dsa_sha2_128f` | 96 | 96 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_192f>` | `slh_dsa_sha2_192f` | 144 | 144 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaSha2_256f>` | `slh_dsa_sha2_256f` | 192 | 192 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake128f>` | `slh_dsa_shake128f` | 96 | 96 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake192f>` | `slh_dsa_shake192f` | 144 | 144 |
+| `slh_dsa::KeyPair<rind::slh_dsa::SlhDsaShake256f>` | `slh_dsa_shake256f` | 192 | 192 |
 
-`rind-asm drops` must match the lifted calls and sizes on both targets.
-[Drop.lean](verified-garbage/RindIsa/Drop.lean) proves the calls stay within
-the object and compose to a whole-value wipe from arbitrary memory.
+The release check lifts exactly the helper's `glue!` entries and compares
+every effect with the certificate for that target. Copies inlined into
+downstream callers and stack scratch are outside the proof.
 
-| Type | Bytes | Calls in order (offset + length) |
-| --- | ---: | --- |
-| `agreement::PrivateKey` | 240 | 0 + 240 |
-| `agreement::SharedSecret` | 67 | 0 + 67 |
-| `hmac::Key` | 160 | 0 + 160 |
-| `ed25519::KeyPair` | 304 | 200 + 104, 0 + 200 |
+The helper is the manifest. [`admin/drop-manifest`](../admin/drop-manifest),
+which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs`,
+`rind/src/high/signature/any.rs` or `rind-tests/tests/zeroing.rs`, fails
+unless it names every type `zeroing.rs` checks. Under rind's `zeroize`
+feature, which CI tests `zeroing.rs` with, each checked type must implement
+`ZeroizeOnDrop`, which rind implements only in `zeroize_on_drop.rs`; the
+script fails if any other file under `rind/src` names the trait, or if that
+file names it anywhere it cannot read as an impl. It
+requires a line per type listed there and, for a generic type, one
+per parameter set `zeroing.rs` instantiates, with a `Boxed` line, named
+`drop_boxed_*`, for each variant `any.rs` boxes. `rind::KeyPair` has no drop
+of its own, so a caller can move a key out, and keeps its tag. Its own glue
+`drop_key_pair` is lifted with a `variant!` line per variant `any.rs`
+declares, which the script also requires: each exports an accessor that
+returns the variant's payload or null by rustc's own `match`. Lifting the
+accessors gives the tag's offset and width, each variant's tag range and its
+payload's offset, so the enum's certificate requires, on every tag value of
+a variant, every path taken to wipe exactly that payload, or for a `Boxed`
+variant to leave the value and free the payload's block. The precondition
+that the value is valid bounds a tag LLVM switches on with no compare
+(below). The lifter fails
+unless each object exports exactly the entries for its build, each by
+its own symbol, so glue LLVM merges into an alias is lifted from the
+section that holds it and still listed under its own name and size.
+
+[The lifter](../admin/drop-glue) runs each entry symbolically, following
+direct calls and tail calls through the ELF relocations into the same
+release rlib that the byte check uses. Every path is explored: a switch on
+an enum discriminant, a null pointer or a single bit (AArch64 TBZ, TBNZ and
+TST) forks, pruned only by the outcomes the path already fixed (a constant
+wider than the zero-extended field it is compared with never equals it, and
+a bit above that width is clear), and each FEATURES test forks once per path. It records
+each path's effects in order: calls of the proven wipes and `memset(p, 0,
+n)`, stores of zero (immediates, the zero register, or vector registers
+cleared by `xorps`, `pxor`, `vxorps`, `vpxor` or `movi`, so unrolled vector loops
+count), other stores, and `__rust_dealloc`. Pointers and lengths are
+tracked as offsets into the value or into a block whose pointer a field held
+on entry, so a length may be such a field.
+
+An indirect transfer is followed only where relocations name its target:
+AArch64 BLR, or an x86 CALL or JMP, through a register holding a relocated
+symbol's address, including one loaded from a static table's slot; an x86
+CALL or JMP through a GOT or static table slot; and a jump table, x86's of
+PC32 entries or AArch64's compact ADR, LDRB or LDRH, ADD and BR one, once
+per entry its index can select. A compare bounds the index; an enum tag no
+compare narrowed is bounded by the table itself, which runs to the next
+table the function addresses in its section, as the drop's precondition is
+a valid value, whose tag rustc's range metadata gives an entry. Any other
+transfer stops its path: a function pointer read from the value or its heap
+blocks, or a table slot without its own relocation.
+
+One function pointer from the value is followed: an HPKE key's `ops` table,
+in `Key<T, F>::free` only. hpke.rs builds each `#[repr(C)]` `KeyOps` only
+through `KeyOps::new`, which sets its first word, `free`, to
+`ZeroableBox::<T>::free`, and the lifter checks that text. LLVM merges the
+`Key::free` bodies for every `T`, so the call says nothing of which `T`, and
+the value's table decides at run time. It prints as one effect, `k.<off>`,
+the free of the 8-byte box at `<off>` of the value, which stands for any of
+the `box_*` entries: the lifter lifts every `ZeroableBox::free` whose address
+a static table in the release rlib takes, and the certificate checks that
+each writes only its own box and frees only blocks it owns, each wiped. The
+lifter requires the box to sit next to the table pointer it reads, and the
+certificate that no write reaches the box or its block before the call and
+nothing touches the block after. Which `ZeroableBox::free` functions the
+release rlib can call through a key table, and that the box is the key's, are
+trusted.
+
+ML-DSA's cached public expansion is public, so its `free_expansion`, which
+must stay a call of its own, frees it unwiped: the lifter marks a free within
+it `r`, a release, which needs no wipe but is otherwise a free.
+
+Anything else also stops its path: an instruction outside the interpreted
+subset, a call into a panic, a read of freed memory or of bytes only partly
+stored, a loop on an unknown bound, or a callee-saved register not restored.
+The other paths still run, then the lifter fails, listing every stop and
+printing no certificate.
+
+The lifter's instruction semantics, the ELF tools, linker, calling conventions
+and disjoint stack are trusted. We assume `FEATURES` is disjoint from the value
+and selects supported instructions, `detect_once` returns a valid mask,
+preserves callee-saved registers and leaves the value untouched, and
+`__rust_dealloc` and `memset` keep the ABI and touch only their arguments.
+
+`rind-asm drops <arch>` must match the lifted effects and sizes on each
+target. [Drop.lean](verified-garbage/RindIsa/Drop.lean) checks by `decide`
+that each entry of the certificate has a path, and for each path: writes to
+the value have constant lengths within it, the last write to every byte is a wipe, and each freed block was
+wholly wiped before `__rust_dealloc` (byte by byte for a constant length,
+or by one wipe of the same symbolic length after any other write) and is
+untouched after. No write to a block freed with a constant length may pass
+that length. The check does not bound the earlier writes to a block freed with
+a symbolic length, or any write to a block the path never frees. A release
+need not be wiped. A box free counts as a clobber of the box. A `Boxed`
+wrapper's pointer is no secret, so its entry is marked `block`: every path must instead leave the value unwritten and free
+the block its pointer names, which the heap check requires wiped. `run_eq`
+covers only the writes to the value: its model applies those and treats
+every heap wipe, store and free as leaving memory unchanged. It proves, for
+any memory and any bytes the other stores write, that the value's writes on
+a covering path leave it wiped (as it was for `block`) and change nothing
+outside it. It says nothing of what heap blocks hold afterwards: that each
+is wiped before its free rests on the `decide` check of the effect list, with
+no theorem about memory. Heap blocks are taken as disjoint from the value and
+each other, by the allocator's contract. `admin/drop-glue <arch> ... lean`
+prints the certificate entries to commit.
+
+`admin/prove vg` cosimulates the lifter on its host architecture. It links
+[a runner](../admin/drop-cosim.rs) with the same glue object and runs every
+entry and every `rind::KeyPair` variant on values built through rind's API,
+including keys with their lazily made heap state, on the CPU and under Intel
+SDE or qemu-aarch64. An allocator hook records each block freed during the
+drop with its bytes. [The checker](../admin/drop-cosim) requires every drop to
+match some lifted path, reading its bases and lengths from the memory before
+the drop: the same blocks freed in order with the same sizes, each wiped
+byte zero when freed or after the drop, each other byte unchanged, nothing
+allocated, and a box free as some path of some box entry. It requires every
+entry, variant and box to run, and reports how many lifted paths ran. It
+validates the lifter's semantics on the paths values reach; the paths no
+value reaches rest on review.
 
 [Zero.lean](verified-garbage/RindIsa/Zero.lean) proves the loop invariant
 for the AVX2, SSE2 and AArch64 programs. For any pointer and 64-bit length,
