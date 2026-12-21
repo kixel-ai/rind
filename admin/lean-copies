@@ -29,15 +29,13 @@ if [[ $mode == --clean ]]; then
         # rule happens to match it. Retired Poly1305 names are owned by this
         # manifest even after their ignore entries were removed.
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue
-        source=${path/Aarch64/X86_64}
-        [[ -f $source ]] || continue
         grep -qxF -- 'namespace rind.aarch64.poly_simd' "$path" || continue
         grep -qF -- 'low.generic.poly1305_simd' "$path" || continue
         printf 'admin/lean-copies: removing stale generated copy %s\n' "$path" >&2
         rm -f -- "$path"
     done
 
-    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512}/{Funs,Types}.lean; do
+    for path in proofs/Rind/{Argon2Ssse3,Argon2Avx512,Sha256x8Ops}/{Funs,Types}.lean; do
         [[ -f $path && ! -L $path ]] || continue
         git check-ignore --quiet -- "$path" || continue
         git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 && continue

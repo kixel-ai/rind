@@ -401,6 +401,10 @@ pub(crate) mod vg_poly1305_finalize_scratch;
 #[rustfmt::skip]
 pub(crate) mod vg_poly1305_init_core;
 #[rustfmt::skip]
+pub(crate) mod vg_poly1305_update_avx2;
+#[rustfmt::skip]
+pub(crate) mod vg_poly1305_update_ifma;
+#[rustfmt::skip]
 pub(crate) mod vg_rsa_amm_core_ifma512;
 #[rustfmt::skip]
 pub(crate) mod vg_rsa_amm_ifma;

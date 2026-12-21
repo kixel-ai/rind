@@ -27,10 +27,7 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
     {
         "proofs/Rind/Aarch64/AesGcmModel.lean",
         "proofs/Rind/Aarch64/Neon.lean",
-        "proofs/Rind/Aarch64/NeonModel.lean",
         "proofs/Rind/ChaChaSealerModel.lean",
-        "proofs/Rind/Mcu/Poly1305Model.lean",
-        "proofs/Rind/Poly1305Drivers.lean",
         "proofs/Rind/X86_64/AesGcmModel.lean",
         "proofs/Rind/X86_64/AesNohwCbcModel.lean",
         "proofs/Rind/X86_64/AesNohwModel.lean",
@@ -45,8 +42,9 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 
 # Rind-authored specs awaiting external grounding. A Rind-authored spec is a
 # foundation only when it is audited upstream or proven equal to one, as
-# `Rind.Sha3` and `Rind.MlKem` are to SymCrypt's Lean specs and `Rind.Vale` and
-# `Rind.S2n*` transliterate Vale's and s2n-bignum's; one tested only against
+# `Rind.Sha3` and `Rind.MlKem` are to SymCrypt's Lean specs, `Rind.Vale` and
+# `Rind.S2n*` transliterate Vale's and s2n-bignum's, and `Rind.Spec`'s X25519
+# is to `Rind.HolX25519`'s transliteration of HOL Light's; one tested only against
 # vectors leaves a row ? at best (maintainer, 2026-12-20,
 # https://github.com/kixel-ai/rind/pull/2375#issuecomment-7898367314). Each entry
 # maps a module of `admin/lean-reviewed` to the standard it transcribes and the
@@ -57,30 +55,32 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # (rind#2446 for the AES modes).
 SPECS_AWAITING_GROUNDING = {
     "Rind.Spec": (
-        "RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's "
-        "ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA",
+        "RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header "
+        "protection, and draft-irtf-cfrg-xchacha",
         (
-            "rind.spec.rfcx25519",
             "rind.spec.chacha20.hchacha20",
             "rind.spec.chacha20.headerProtectionMask",
             "rind.spec.chacha20poly1305.xKeyNonce",
             "rind.spec.chacha20poly1305.xseal",
             "rind.spec.chacha20poly1305.xopen",
-            "rind.spec.nist.ecdsaSign",
-            "rind.spec.nist.ecdsaVerifies",
+        ),
+    ),
+    "Rind.Nist": (
+        "FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification)",
+        (
+            "rind.spec.ecdsaP384Sign",
+            "rind.spec.ecdsaP384Verifies",
+            "rind.spec.ecdsaP521Sign",
+            "rind.spec.ecdsaP521Verifies",
         ),
     ),
     "Rind.HashSpec": (
-        "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, "
-        "RFC 5869's HKDF and RFC 8018's PBKDF2",
+        "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5 and RFC 8018's PBKDF2",
         (
             "rind.spec.pad",
             "rind.spec.sha1",
             "rind.spec.sha256.hash",
             "rind.spec.md5",
-            "rind.spec.hmac",
-            "rind.spec.hkdfExtract",
-            "rind.spec.hkdfExpand",
             "rind.spec.pbkdf2",
         ),
     ),
@@ -112,13 +112,6 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
     "Rind.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
-    "Rind.Ed25519": (
-        "RFC 8032's PureEd25519 keys, signing and verification",
-        tuple(f"rind.spec.{name}" for name in (
-            "edClamp", "edSmallOrderY", "ed25519Scalar", "ed25519PublicKey", "ed25519Sign",
-            "ed25519Verifies",
-        )),
-    ),
     "Rind.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
     # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
@@ -135,10 +128,17 @@ SPECS_AWAITING_GROUNDING = {
     "Rind.Der.Keys": ("X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers", None),
     "Rind.Der.Oid": ("X.690's DER of object identifiers", None),
     "Rind.Argon2.Spec": ("RFC 9106's Argon2id indexing", None),
-    "Rind.Argon2.BlakeSpec": ("RFC 7693's BLAKE2b", None),
+    # `Rind.Argon2.HaclBlakeSpec` grounds the one-shot hash, not the streaming
+    # invariant stated over it.
+    "Rind.Argon2.BlakeSpec": ("RFC 7693's BLAKE2b streaming invariant", ("Rind.Argon2.Hashes",)),
     "Rind.Argon2.HashSpec": ("RFC 9106's H0 and variable-length hash H'", None),
     "Rind.Argon2.BlockSpec": ("RFC 9106's compression function G", None),
-    "Rind.Argon2.MixingSpec": ("RFC 9106's BlaMka permutation P", None),
+    # BLAKE2b's round, `mix` and `schedule` are grounded through
+    # `Rind.Argon2.HaclBlakeSpec`; only the BlaMka permutation awaits.
+    "Rind.Argon2.MixingSpec": (
+        "RFC 9106's BlaMka permutation P",
+        ("Rind.Argon2.blaMka", "Rind.Argon2.modifiedAdd", "Rind.Argon2.permute"),
+    ),
     "Rind.Argon2.TraversalSpec": ("RFC 9106's memory traversal and tag", None),
 }
 

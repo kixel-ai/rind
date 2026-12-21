@@ -242,11 +242,11 @@ theorem modeDecrypt (h : Crypto) : hypotheses_of% mode_decrypt_block := by
 
 theorem ctrBlocks (h : Crypto) : hypotheses_of% ctr_blocks_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨_, _, .AES_128, key, k, hw_ctr32Is _ _ k hk, nonce, 0#u32, bytes, trivial⟩
+  exact ⟨_, _, .AES_128, key, k, hw_ctr32Is _ _ k hk, nonce, 0#u32, bytes, by decide, trivial⟩
 
 theorem ctr (h : Crypto) : hypotheses_of% aes_ctr_apply_spec := by
   obtain ⟨k, hk⟩ := hwKey h
-  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, nonce, 0#u32, bytes, trivial⟩
+  exact ⟨.AES_128, key, .Hw k, .inl ⟨k, rfl, hk⟩, nonce, 0#u32, bytes, by decide, trivial⟩
 
 theorem neonCbcEncrypt (h : Neon) : hypotheses_of% neon_cbc_encrypt_vale := by
   obtain ⟨k, hk⟩ := neonKey h

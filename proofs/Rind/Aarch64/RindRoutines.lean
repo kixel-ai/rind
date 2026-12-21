@@ -18,9 +18,8 @@ meta import Rind.Aarch64.RindSail
 # Proven AArch64 routines in Sail
 
 Every inline block and every call-free function in rind's AArch64 registry
-except the Argon2 compressions, the block and CBC decryptors and the inverse
-schedules use only instructions refined against Sail. The Argon2 pair awaits
-UMULL and UMLAL, the other nine AESD or AESIMC. A placement certificate (`Layout`) for its image then
+except the Argon2 compressions use only instructions refined against Sail. The Argon2 pair awaits
+UMULL and UMLAL. A placement certificate (`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`). The
 emitted words of most call-free functions follow the generic layout that
 `placed` checks, so their loaded words alone supply it (`proven_loaded`), and
@@ -39,19 +38,10 @@ state these lifts for the machines' own word-by-word runs.
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- UMULL, UMLAL, AESD and AESIMC still need Sail word refinements. -/
+/-- UMULL and UMLAL still need Sail word refinements. -/
 def pending : List String :=
   ["rind::low::aarch64::argon2::neon",
-   "rind::low::aarch64::argon2::sha3",
-   "rind::low::aarch64::aes::aes128_block_dec_asm",
-   "rind::low::aarch64::aes::aes192_block_dec_asm",
-   "rind::low::aarch64::aes::aes256_block_dec_asm",
-   "rind::low::aarch64::aes::aes128_invert_asm",
-   "rind::low::aarch64::aes::aes192_invert_asm",
-   "rind::low::aarch64::aes::aes256_invert_asm",
-   "rind::low::aarch64::aes_cbc::aes128_cbc_decrypt_asm",
-   "rind::low::aarch64::aes_cbc::aes192_cbc_decrypt_asm",
-   "rind::low::aarch64::aes_cbc::aes256_cbc_decrypt_asm"]
+   "rind::low::aarch64::argon2::sha3"]
 
 /-- Pin the exact gap so either new unsupported code or a newly covered
 pending routine requires updating the lift. -/

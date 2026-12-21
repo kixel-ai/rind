@@ -312,6 +312,7 @@ REGISTRATIONS = {
     "pbkdf2_hmac_sha256": "Pbkdf2Sha256",
     "pbkdf2_hmac_sha384": "Pbkdf2Sha384",
     "pbkdf2_hmac_sha512": "Pbkdf2Sha512",
+    "poly1305_update": "Poly1305",
     "rsa_public_precompute": "Rsa",
     "x25519": "X25519",
 }

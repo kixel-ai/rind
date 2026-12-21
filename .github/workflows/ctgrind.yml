@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: "23 7 * * 6"
   # A dispatch runs every job the schedule runs, unless `jobs` names some,
-  # such as `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`: see
+  # such as `-f jobs='x86_64-sde:aes256_gcm armv7:no-neon'`: see
   # sh/select-jobs.sh.
   workflow_dispatch:
     inputs:
@@ -77,7 +77,7 @@ jobs:
 
   # Valgrind hides SHA3 and SVE2 from aarch64 programs, so the arm64 rows
   # check the code for cores with the crypto extension but without either,
-  # and say so; `aarch64-qemu` checks the SHA3 and SVE2 paths. x86_64
+  # and say so. QEMU traces SHA3 kernels and BINSEC checks VG wrappers. x86_64
   # ignores the variables.
   build:
     needs: select
@@ -242,8 +242,7 @@ jobs:
 
   # Valgrind runs no AVX-512, VAES, VPCLMULQDQ, or SHA instruction, so
   # `admin/ct-sde` compares Intel SDE traces of those paths for two secrets
-  # instead. One job per test, since RSA-4096's traces alone take about an
-  # hour.
+  # instead. Lean and BINSEC cover VG and its wrappers separately.
   x86_64-sde:
     name: x86_64-sde (${{ matrix.test }})
     needs: select
@@ -251,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [rsa3072, rsa4096, crt_ifma_2048, crt_ifma512_2048, crt_ifma512_nofp16, crt_ifma_3072, crt_ifma512_3072, crt_ifma_4096, crt_ifma512_4096, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, chacha20, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
+        test: [aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_cbc_vaes_avx2, hmac, poly1305, expand_mask, x25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -432,13 +431,8 @@ jobs:
       - name: ct-qemu
         run: nix develop .#ct-qemu --command admin/ct-qemu
 
-  # Valgrind hides SHA3 and SVE2 from aarch64 programs too, so what rind
-  # runs only with them never runs under ctgrind: the eight-way AES-GCM
-  # kernels, the SHA-512 instructions, the SHA3 Keccak kernels, and
-  # pyca/verified-garbage's SVE2 ChaCha20. `admin/ct-qemu` traces them
-  # under qemu-aarch64 instead, natively built on the arm64 runner, with
-  # VG's NEON ChaCha20-Poly1305, whose open branches on whether the tag
-  # matched.
+  # Trace the eight-way AES-GCM and SHA3 Keccak kernels under qemu-aarch64.
+  # Valgrind hides SHA3. Lean and BINSEC cover VG and its wrappers.
   aarch64-qemu:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}

@@ -446,14 +446,28 @@ fn derive_nist(
 // Rust's implicit drop glue for an enum would otherwise reference every
 // boxed key's destructor. Route that through the same table as the key's
 // operations, including when unwinding before the parent key is built.
+// A wiped `Decap` or `Encap` is its `Dh` variant, so a `Key` is never zero
+// and its table needs no `ZeroableRef`.
 struct Key<T: 'static, F: 'static> {
     key: core::mem::ManuallyDrop<low::ZeroableBox<T>>,
-    ops: low::ZeroableRef<KeyOps<T, F>>,
+    ops: &'static KeyOps<T, F>,
 }
 
+// admin/drop-glue resolves the call through `free`, at offset 0, to a
+// `ZeroableBox::free`, so only `new` builds a table, and nothing else sets it.
+#[repr(C)]
 struct KeyOps<T, F> {
     free: fn(&mut low::ZeroableBox<T>),
     functions: F,
+}
+
+impl<T, F> KeyOps<T, F> {
+    const fn new(functions: F) -> Self {
+        Self {
+            free: low::ZeroableBox::free,
+            functions,
+        }
+    }
 }
 
 impl<T, F> Key<T, F> {
@@ -461,8 +475,10 @@ impl<T, F> Key<T, F> {
         self.key.get()
     }
 
+    // A call of its own, in which admin/drop-glue resolves the table's `free`.
+    #[inline(never)]
     fn free(&mut self) {
-        (self.ops.get().free)(&mut self.key);
+        (self.ops.free)(&mut self.key);
     }
 }
 
@@ -485,30 +501,25 @@ impl<A: kem::Algorithm> Private<A> {
     fn new(key: kem::DecapsulationKey<A>) -> Self {
         Self {
             key: core::mem::ManuallyDrop::new(low::ZeroableBox::new(key)),
-            ops: low::ZeroableRef::new(
-                const {
-                    &KeyOps {
-                        free: low::ZeroableBox::free,
-                        functions: PrivateOps {
-                            serialize: |key| {
-                                // HPKE always generates or loads a key from its seed.
-                                let seed = key.to_seed().expect("an HPKE key keeps its seed");
-                                PrivateKeyBytes::new(seed.as_ref())
-                            },
-                            decapsulate,
-                        },
-                    }
-                },
-            ),
+            ops: const {
+                &KeyOps::new(PrivateOps {
+                    serialize: |key| {
+                        // HPKE always generates or loads a key from its seed.
+                        let seed = key.to_seed().expect("an HPKE key keeps its seed");
+                        PrivateKeyBytes::new(seed.as_ref())
+                    },
+                    decapsulate,
+                })
+            },
         }
     }
 
     fn serialize(&self) -> PrivateKeyBytes {
-        (self.ops.get().functions.serialize)(self.get())
+        (self.ops.functions.serialize)(self.get())
     }
 
     fn decapsulate(&self, kem: &'static Kem, enc: &[u8]) -> Result<SharedSecret, Error> {
-        (self.ops.get().functions.decapsulate)(kem, self.get(), enc)
+        (self.ops.functions.decapsulate)(kem, self.get(), enc)
     }
 }
 
@@ -526,33 +537,28 @@ impl<A: kem::Algorithm> Public<A> {
     fn new(key: kem::EncapsulationKey<A>) -> Self {
         Self {
             key: core::mem::ManuallyDrop::new(low::ZeroableBox::new(key)),
-            ops: low::ZeroableRef::new(
-                const {
-                    &KeyOps {
-                        free: low::ZeroableBox::free,
-                        functions: PublicOps {
-                            serialize: AsRef::as_ref,
-                            encapsulate,
-                            clone: |key| Self::new(key.clone()),
-                        },
-                    }
-                },
-            ),
+            ops: const {
+                &KeyOps::new(PublicOps {
+                    serialize: AsRef::as_ref,
+                    encapsulate,
+                    clone: |key| Self::new(key.clone()),
+                })
+            },
         }
     }
 
     fn serialize(&self) -> &[u8] {
-        (self.ops.get().functions.serialize)(self.get())
+        (self.ops.functions.serialize)(self.get())
     }
 
     fn encapsulate(&self, kem: &'static Kem) -> Result<(Enc, SharedSecret), Error> {
-        (self.ops.get().functions.encapsulate)(kem, self.get())
+        (self.ops.functions.encapsulate)(kem, self.get())
     }
 }
 
 impl<A: kem::Algorithm> Clone for Public<A> {
     fn clone(&self) -> Self {
-        (self.ops.get().functions.clone)(self.get())
+        (self.ops.functions.clone)(self.get())
     }
 }
 

@@ -1,6 +1,7 @@
 module
 public import Rind.Armv7.Nist.Ranges
 public import Rind.Nist
+public import Mathlib.Algebra.Field.ZMod
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow
 
