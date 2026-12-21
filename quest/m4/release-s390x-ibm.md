@@ -8,6 +8,8 @@ Non-goals: the other qemu leg (riscv64), which leaves the release checks for sig
 
 ## Plan
 
+Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ keep exotic CI targets (including s390x) and deprioritize this quest from `m1` to `m4` (rejected: deleting exotic CI targets).
+
 Decided 2026-12-01 by the maintainer (rind's release checks): ✅ s390x moves to IBM's free actionspz runners. s390x covers big-endian, and i686 and armv7 cover 32-bit, so powerpc, powerpc64, riscv64, riscv64-musl and loongarch64 leave the release checks.
 
 - Once the App is installed, find the runner label IBM assigns, and run a one-job workflow on it to confirm `uname -m` prints `s390x`.

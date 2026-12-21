@@ -7158,7 +7158,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
@@ -7169,7 +7168,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #check_witness rsa_pkcs1_sign_spec using witness.signGeneric with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
   sha256_block_data_order_avx2_generated,
   sha256_block_data_order_avx_spec_generated,
   sha256_block_data_order_nohw_spec_generated,
@@ -7189,6 +7188,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow] -/
@@ -7209,13 +7209,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
- rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pkcs1_sha256_sign_spec using witness.rsaSign with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+  bignum_ksqr_32_64_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pkcs1_sha256_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -7229,6 +7228,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
@@ -7258,13 +7258,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
- rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pkcs1_sha384_sign_spec using witness.signLong with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+  bignum_ksqr_32_64_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pkcs1_sha384_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -7278,6 +7277,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  compress_avx_spec,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
@@ -7304,13 +7304,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
- rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pkcs1_sha512_sign_spec using witness.signLong with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+  bignum_ksqr_32_64_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pkcs1_sha512_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -7324,6 +7323,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  compress_avx_spec,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
@@ -7349,7 +7349,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
@@ -7360,7 +7359,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #check_witness rsa_pss_sign_spec using witness.signGenericPss with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
   sha256_block_data_order_avx2_generated,
   sha256_block_data_order_avx_spec_generated,
   sha256_block_data_order_nohw_spec_generated,
@@ -7380,6 +7379,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sysv_x86_64_call.copyrow] -/
@@ -7401,13 +7401,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
- rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pss_sha256_sign_spec using witness.rsaSignPss with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+  bignum_ksqr_32_64_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pss_sha256_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -7421,6 +7420,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
  sha256_block_data_order_avx2_generated,
@@ -7450,13 +7450,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
- rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pss_sha384_sign_spec using witness.signPssSha384 with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+  bignum_ksqr_32_64_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pss_sha384_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -7470,6 +7469,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  compress_avx_spec,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
@@ -7496,13 +7496,12 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
- rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated] -/
+ rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated] -/
 #guard_msgs in
 #check_witness rsa_pss_sha512_sign_spec using witness.signPssSha512 with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated]
+  bignum_ksqr_32_64_unchecked_spec_generated]
 
 /-- info: 'rind.x86_64.rsa_pss_sha512_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -7516,6 +7515,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  compress_avx_spec,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
@@ -7692,7 +7692,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
@@ -7703,7 +7702,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #check_witness rsa_oaep_decrypt_spec using witness.oaepDecrypt with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
   sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
   sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
   sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
@@ -7720,6 +7719,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ct_compare_bytes_generated,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
@@ -7743,7 +7743,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  rind.x86_64.bignum_kmul_32_64_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_16_32_unchecked_spec_generated,
  rind.x86_64.bignum_ksqr_32_64_unchecked_spec_generated,
- rind.x86_64.bignum_optsub_unchecked_spec_generated,
  rind.x86_64.sha256_block_data_order_avx2_generated,
  rind.x86_64.sha256_block_data_order_avx_spec_generated,
  rind.x86_64.sha256_block_data_order_nohw_spec_generated,
@@ -7754,7 +7753,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #check_witness rsa_oaep_decrypt_panic_free using witness.oaepDecrypt with [
   bignum_emontredc_8n_unchecked_spec_generated, bignum_kmul_16_32_unchecked_spec_generated,
   bignum_kmul_32_64_unchecked_spec_generated, bignum_ksqr_16_32_unchecked_spec_generated,
-  bignum_ksqr_32_64_unchecked_spec_generated, bignum_optsub_unchecked_spec_generated,
+  bignum_ksqr_32_64_unchecked_spec_generated,
   sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
   sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
   sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
@@ -7771,6 +7770,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_montredc_unchecked_spec_generated,
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
  ct_compare_bytes_generated,
  ifma_crt_ffi,
  rsa_ifma_public_ffi,
@@ -8175,6 +8175,105 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  sysv_x86_64_call.compare] -/
 #guard_msgs in
 #print axioms rsa_pss_sha512_verify_spec
+
+/-- info: rind.x86_64.witness.rsa3072Private witnesses rind.x86_64.private_op_rsa3072_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o,
+ ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok (some t),
+ build.isLinuxGnu = Aeneas.Std.Result.ok true,
+ ∃ o, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = Aeneas.Std.Result.ok o,
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness private_op_rsa3072_spec using witness.rsa3072Private
+
+/-- info: 'rind.x86_64.private_op_rsa3072_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call.copyrow,
+ sysv_x86_64_call.rsamont] -/
+#guard_msgs in
+#print axioms private_op_rsa3072_spec
+
+/-- info: rind.x86_64.witness.rsaFallback witnesses rind.x86_64.private_op_fallback_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o,
+ low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok none,
+ ∃ o, low.x86_64.cpu.HaveBmi1Bmi2Adx.check = Aeneas.Std.Result.ok o,
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness private_op_fallback_spec using witness.rsaFallback
+
+/-- info: 'rind.x86_64.private_op_fallback_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call.copyrow,
+ sysv_x86_64_call.rsamont] -/
+#guard_msgs in
+#print axioms private_op_fallback_spec
+
+/-- info: rind.x86_64.witness.rsaPadded witnesses rind.x86_64.private_op_padded_spec; outside facts: [∃ o,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o,
+ low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok none,
+ ∃ t, low.x86_64.cpu.HaveAvx512ForRsa.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness private_op_padded_spec using witness.rsaPadded
+
+/-- info: 'rind.x86_64.private_op_padded_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_spec_generated,
+ bignum_cmp_lt_spec_generated,
+ bignum_copy_row_from_table_unchecked_spec_generated,
+ bignum_digitsize_spec_generated,
+ bignum_emontredc_8n_unchecked_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_kmul_16_32_unchecked_spec_generated,
+ bignum_kmul_32_64_unchecked_spec_generated,
+ bignum_ksqr_16_32_unchecked_spec_generated,
+ bignum_ksqr_32_64_unchecked_spec_generated,
+ bignum_modsub_unchecked_spec_generated,
+ bignum_montredc_unchecked_spec_generated,
+ bignum_mul_unchecked_spec_generated,
+ bignum_negmodinv_unchecked_spec_generated,
+ bignum_optsub_unchecked_spec_generated,
+ ifma_crt_ffi,
+ rsa_ifma_public_ffi,
+ sysv_x86_64_call.copyrow,
+ sysv_x86_64_call.rsamont] -/
+#guard_msgs in
+#print axioms private_op_padded_spec
 
 /-- info: rind.x86_64.witness.rsa4096Private witnesses rind.x86_64.private_op_rsa4096_spec; outside facts: [∃ o,
    low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok o,
@@ -9129,7 +9228,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness keccak4x.shake256_vl_spec using witness.shake256x4Vl
 
-/-- info: 'rind.x86_64.keccak4x.shake256_vl_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.keccak4x.shake256_vl_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms keccak4x.shake256_vl_spec
 
@@ -9137,7 +9239,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #check_witness keccak8.shake256_spec using witness.shake256x8
 
-/-- info: 'rind.x86_64.keccak8.shake256_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.x86_64.keccak8.shake256_spec' depends on axioms: [propext, Classical.choice, Quot.sound, sysv_x86_64_call.keccak] -/
 #guard_msgs in
 #print axioms keccak8.shake256_spec
 

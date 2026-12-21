@@ -23,8 +23,12 @@ example : (layout Compare.bytes 0).map Prod.fst = some [
   decide +kernel
 
 private def packedReads (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
-  #[.xload .paddd .xmm15 m, .xload .pshufb .xmm2 m,
+  #[.xload .paddd .xmm15 m, .xload .paddw .xmm6 m, .xload .pxor .xmm7 m,
+    .xload .por .xmm10 m, .xload .pand .xmm11 m, .xload .pshufb .xmm2 m,
     vbinRead .vpaddd .l128 .xmm1 .xmm8 m, vbinRead .vpaddd .l256 .xmm9 .xmm9 m,
+    vbinRead .vpor .l128 .xmm2 .xmm7 m, vbinRead .vpor .l256 .xmm10 .xmm10 m,
+    vbinRead .vpand .l128 .xmm3 .xmm8 m, vbinRead .vpand .l256 .xmm11 .xmm11 m,
+    vbinRead .vpandn .l128 .xmm4 .xmm9 m, vbinRead .vpandn .l256 .xmm12 .xmm12 m,
     vbinRead .vpshufb .l128 .xmm8 .xmm8 m, vbinRead .vpshufb .l256 .xmm15 .xmm0 m]
 
 private def packedReadsQ (m : Rind.X86_64.Mem) : Array Rind.X86_64.Instr :=
@@ -254,7 +258,6 @@ private def encodingAst (i : Rind.X86_64.Instr) : Option _root_.Instr :=
 
 example (op d m) : translate (.xload op d (.sym m)) = none := by cases op <;> rfl
 example (op l d r m) : translate (.vbinSym op l d r m) = none := by rfl
-example (l d r m) : translateLoad 0 (.vbinSym .vpxor l d r m) = none := by rfl
 example (l d m) : translate (.vmovdqaLoad l d (.sym m)) = none := by rfl
 example (op d m n ws) : translate (.vg (.aluTbl op d m n ws)) = none := by rfl
 example (d m n ws) : translate (.vg (.movdquTbl d m n ws)) = none := by rfl

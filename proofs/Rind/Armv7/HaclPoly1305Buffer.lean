@@ -139,6 +139,6 @@ theorem mac_after_blocks (key committed buffer : List Byte) (h : committed.lengt
       (BitVec.ofNat 128 (accumulate r (accumulate r 0 committed) buffer + s)).toLEBytes := by
   dsimp only
   rw [← accumulate_append _ _ _ _ h]
-  simp only [rind.spec.poly1305.mac, accumulate, blocks, List.foldl_map]
+  simp only [rind.spec.poly1305.mac, rind.exec.bytesLE_eq, accumulate, blocks, List.foldl_map]
 
 end rind.armv7.hacl

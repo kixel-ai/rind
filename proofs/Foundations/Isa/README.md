@@ -8,7 +8,8 @@ and callees. Branches, call sites and layout are outside this count.
 
 [translate](../../Rind/X86_64/Kraken/Translate.lean) handles position-independent
 instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles RIP-relative
-MOVDQA, VMOVDQA, PADDD and PSHUFB symbol loads.
+MOVDQA, VMOVDQA, PADDD, PADDW, PXOR, POR, PAND, PSHUFB, VPADDD, VPADDW,
+VPXOR, VPOR, VPAND, VPANDN and VPSHUFB symbol loads.
 [translateTable](../../Rind/X86_64/Kraken/Table.lean) handles reads from
 named tables under a separate memory premise. Each returns a Kraken
 AST and a Lean witness for that AST. The check compares
@@ -88,8 +89,9 @@ them. Misaligned accesses fail in the source model, so the successful-step
 proof excludes Kraken's alignment fault.
 
 [PackedRead](../../Rind/X86_64/Kraken/Read.lean) covers legacy SSE memory-source
-PADDD and PSHUFB, plus VEX.128 and VEX.256 memory-source VPADDD, VPADDQ,
-VPADDW, VPXOR and VPSHUFB. Legacy SSE requires 16-byte alignment and preserves
+PADDD, PADDW, PXOR, POR, PAND and PSHUFB, plus VEX.128 and VEX.256
+memory-source VPADDD, VPADDQ, VPADDW, VPXOR, VPOR, VPAND, VPANDN and VPSHUFB.
+Legacy SSE requires 16-byte alignment and preserves
 the upper lanes. VEX allows unaligned
 reads and clears bits above the result. For 256-bit operands, each half
 of the memory operand contributes only to its own 128-bit lane. The
@@ -111,16 +113,16 @@ Kraken choice. The path records the full address. Binding these steps
 into whole routines still requires preserving the table contents and
 accounting for the offset conversion in `Shape`.
 
-The corpus covers 887,660 of 983,860 instructions through 23,313 distinct
-encodings, leaving 96,200 unproved. Of those covered, 479 loads
-require a linked displacement and 5,342 reads require a table image.
-Including the operand matrix and RIP-relative forms, objdump and Kraken's
-AT&T parser check 141,842 rows.
+With the CBC encryption loop, Kraken covers 888,947 of 983,864 instructions
+through 23,621 distinct encodings, leaving 94,917 unproved. Of the covered
+instructions, 553 loads require a linked displacement and 5,342 reads require
+a table image. Including the operand matrix and RIP-relative forms, objdump
+and Kraken's AT&T parser check 144,240 rows.
 
 The matrix exercises base, displacement and indexed addressing for aligned
 moves, MOVUPS loads and stores, VMOVD stores, VMOVDQU64 at both widths and
-the twelve non-symbol packed reads, including both VPADDQ widths.
-It includes the six RIP-relative packed reads and all 16 destinations
+the twenty-two non-symbol packed reads. It includes the sixteen RIP-relative
+packed reads and all 16 destinations
 for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it checks
 all 256 immediates, each destination aliasing either source, and base,
 displacement and indexed memory operands. It checks every register pair for

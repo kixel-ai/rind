@@ -142,8 +142,8 @@ theorem sha256_finish_with_spec (hb : Sha256Blocks) (P : List U8) (s : mid.sha2.
   -- END x86_64
   -- armv7: apply WP.spec_mono (sha256_finish_spec hb P s.h message l ⟨hh, hP⟩ hsl)
   intro r hr
-  rw [hr, sha256Finished, hl, pad_bv P message.val bits hP (by rw [hbits, hml])]
-  rfl
+  rw [hr, sha256Finished, hl, pad_bv P message.val bits hP (by rw [hbits, hml]),
+    sha256.hash, rind.exec.bytesBE_eq]
 
 theorem saturating_add_val (x y : U64) (h : x.val + y.val ≤ U64.max) :
     (core.num.U64.saturating_add x y).val = x.val + y.val := by
@@ -483,8 +483,8 @@ theorem sha1_finish_with_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1
   have hv : (h'.val).length = 5 := h'.property
   apply WP.spec_mono (sha1_out_loop_spec iter _ h'.val hv ?_ ?_ ?_ ?_)
   · intro r hr
-    rw [hr, bv_flatMap_beBytes, hh'.1, a_post, pad_bv P message.val bits hP hbits]
-    rfl
+    rw [hr, bv_flatMap_beBytes, hh'.1, a_post, pad_bv P message.val bits hP hbits,
+      sha1.hash, rind.exec.bytesBE_eq]
   all_goals simp [iter_post, iter_post1, s_post, Array.val_to_slice]
 
 theorem sha1_update_blocks_spec (hb : Sha1Blocks) (P : List U8) (s : mid.sha1.Sha1State)
@@ -583,7 +583,7 @@ theorem sha1_compress_length (H : List (BitVec 32)) (b : List Byte) (h : H.lengt
   simp
 
 theorem sha1_hash_length (m : List Byte) : (sha1.hash m).length = 20 := by
-  simp only [sha1.hash, List.length_flatMap, BitVec.toBEBytes_length]
+  simp only [sha1.hash, rind.exec.bytesBE_eq, List.length_flatMap, BitVec.toBEBytes_length]
   rw [List.map_const', List.sum_replicate,
     foldl_length _ 5 sha1_compress_length _ _ (by simp [sha1.H0])]
   rfl

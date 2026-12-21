@@ -35,7 +35,7 @@ theorem vgLeNum_eq (l : List (BitVec 8)) : VG.Spec.Poly1305.leNum l = poly1305.l
   induction l with
   | nil => rfl
   | cons h t ih =>
-    simp only [VG.Spec.Poly1305.leNum, ih, poly1305.leNum, List.map_cons, Nat.ofDigits_cons]
+    simp only [VG.Spec.Poly1305.leNum, ih, poly1305.leNum, rind.exec.digits_eq, List.map_cons, Nat.ofDigits_cons]
 
 theorem vgLeBytes_eq (k n : Nat) : VG.Spec.Poly1305.leBytes k n = s2n.bytelistOfNum k n := by
   induction k generalizing n with
@@ -61,7 +61,7 @@ theorem vgMac_eq (key msg : List (BitVec 8)) (hk : key.length = 32) :
     VG.Spec.Poly1305.mac key msg = poly1305.mac key msg := by
   have hc : VG.Spec.Poly1305.clamp = poly1305.clamp := rfl
   have hp : VG.Spec.Poly1305.P = poly1305.p := rfl
-  simp only [VG.Spec.Poly1305.mac, poly1305.mac, VG.Spec.Poly1305.accumulate, VG.Spec.Poly1305.numBlocks,
+  simp only [VG.Spec.Poly1305.mac, poly1305.mac, exec.bytesLE_eq, VG.Spec.Poly1305.accumulate, VG.Spec.Poly1305.numBlocks,
     VG.Spec.Poly1305.block, hc, hp, vgLeNum_eq, leNum_append_one, vgLeBytes_eq, s2n.bytelistOfNum_eq,
     List.take_of_length_le (by simp [hk] : (key.drop 16).length ≤ 16),
     Nat.mul_comm (poly1305.clamp (poly1305.leNum (key.take 16))), Nat.add_assoc]

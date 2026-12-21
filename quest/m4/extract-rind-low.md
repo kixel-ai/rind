@@ -8,6 +8,8 @@ Non-goals: splitting `rind-low` into four crates (`rind-core` + 3 `rind-asm-*`),
 
 ## Plan
 
+Decided 2026-12-21 (maintainer, `/quest-plan` pre-announcement audit): ✅ defer `extract-rind-low` and [publish-internal-crates](/quest/m4/publish-internal-crates.md) from `m0` to `m4` and close draft PR [kixel-ai/rind#2125](https://github.com/kixel-ai/rind/pull/2125) for now because `just ci` median is already 0.9 min (rejected: keeping in `m0`; dropping completely).
+
 Settled 2026-12-10 (maintainer, `/quest-plan` review): ✅ adopt the tiebreaker's simpler split: land the cheaper quests first, re-measure `rind --lib`, and extract ONE `rind-low` crate instead of four (`rind-core` + 3 `rind-asm-*`) while using family-to-adapter selection (`[adapters]` in `admin/test-scope.toml`, since deleted: `just ci` and the merge queue test every dependent) instead of five family crates (rejected: splitting into 9 published crates up front without re-measuring).
 
 Measured baseline (2026-12-10):
@@ -16,7 +18,7 @@ Measured baseline (2026-12-10):
 - The `vg_*_table.rs` byte-string tables (~143k lines, 5.4 MB) are not part of that cost: a crate holding only x86_64's copy compiles in ~20-50 ms and ~5 MB RSS, `include_bytes!` moved `rind --lib` peak RSS under 1% (its CPU delta was within a loaded host's noise), and `rustfmt` skips them via `#[rustfmt::skip] mod` (re-measured 2026-12-10 in [#1771](https://github.com/kixel-ai/rind/pull/1771)). `-Z time-passes` reports `macro_expand_crate`'s +457 MB (MB as rustc prints it), which comes from the rest of `low`.
 
 Implementation guidance:
-1. **Re-measure first (gate):** after all five required non-split quests land, measure `rind --lib` incremental edit wall time, CPU time, and peak RSS (`clippy-driver`, `test-fast`). Record the baseline in the PR; if `rind --lib` is already <= ~2s / <= ~0.4 GiB without splitting, report the numbers and confirm with the maintainer whether to skip (if skipped, delete [publish-internal-crates](/quest/m0/dev-speed/publish-internal-crates.md) via `quest rm` in the same closing PR so no orphaned publish wait remains).
+1. **Re-measure first (gate):** after all five required non-split quests land, measure `rind --lib` incremental edit wall time, CPU time, and peak RSS (`clippy-driver`, `test-fast`). Record the baseline in the PR; if `rind --lib` is already <= ~2s / <= ~0.4 GiB without splitting, report the numbers and confirm with the maintainer whether to skip (if skipped, delete [publish-internal-crates](/quest/m4/publish-internal-crates.md) via `quest rm` in the same closing PR so no orphaned publish wait remains).
 2. **Single `rind-low` crate boundary (`no_std` + `alloc`, matching `rind`'s `rust-version`):**
    - Move `rind/src/low/` into `rind-low`, keeping **every** item on `rind`'s public API (`Error`, `KeyRejected`, and `rind::cpu::{Dit, has_aes_hardware}`) defined in `rind` so `cargo semver-checks -p rind` and release-plz continue checking the entire public API and no cycle arises from `KeyFormatError::Asn1` or `Dit`'s doctests. Give `rind-low` a tiny `#[doc(hidden)]` internal error enum (`LowError { WrongLength, OutOfMemory }`) that `rind` maps via `From`, define `rind::cpu::{Dit, has_aes_hardware}` in `rind` as thin wrappers over hidden `rind-low` helpers, and relocate any `low/` unit tests that call `mid`/`high` or `crate::test` helpers into `rind` or `rind-tests`.
    - Keep backend selection identical across both crates **without** declaring `links` (a `links` key prevents Cargo from coexisting two breaking `rind` versions in one lockfile): factor the pure-Rust backend-selection logic (including `armv7_or_later()`, `rind_backend`, `rind_limb`, `rind_std`, `rind_poly1305_32`, `rind_mul16*`) into one shared file packaged with both `rind-low` and `rind` (with a CI check enforcing byte-identical copies if copied at package time), so both `build.rs` scripts read the same `TARGET` and `CARGO_CFG_*` inputs and emit the exact same cfgs on every target (including ARMv6 `arm-unknown-linux-gnueabihf`, ARMv5TE, and `--cfg rind_portable`), preserving `AGENTS.md`'s one-backend-per-target rule, `rind`'s 238 cfg uses, and multi-version Cargo coexistence.
@@ -35,4 +37,4 @@ Implementation guidance:
 
 ## Related
 
-- [Publish rind-low on crates.io](/quest/m0/dev-speed/publish-internal-crates.md) - one-time manual crates.io creation immediately after this lands
+- [Publish rind-low on crates.io](/quest/m4/publish-internal-crates.md) - one-time manual crates.io creation immediately after this lands

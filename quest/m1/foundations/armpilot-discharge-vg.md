@@ -182,11 +182,19 @@ three scratch buffers, 32 writable bytes below a 16-byte-aligned SP and
 from the entry conditions, public agreement, related states and loaded words.
 Arithmetic correctness remains in HOL Light.
 
+Slice 23 checks the AArch64 release ELF against the RindIsa listing,
+all eight inline bignum blocks at their Rust offsets and all 26 VG
+registrations with their attached callees. `vg-words` emits Lean's word
+layout, relocation sites and constant tables. It checks each registration's
+BLR alternatives against its function address loads. `Emission.checked`
+compares that layout at each placement offset alongside the printer lines.
+`admin/linked-words` compares object relocations and linked words, including
+padding, cold branches, direct calls, dispatch slots and relaxed address
+pairs. Single-word mutations must fail. This exercises the image assumptions
+for one link. Consumers still supply their own loaded-image facts.
+
 **Remains**
 
-- Slice 23 will check the VG words, padding, direct calls and address pairs against
-  `Emission.Loaded` in a release link. `admin/linked-words` currently covers
-  only the functions listed by `rind-asm`.
 - Slice 24 will update the compiled foundation classifier in
   `admin/lean_foundations.py` after discharging the end-to-end obligations.
   Keep the existing marks until then.

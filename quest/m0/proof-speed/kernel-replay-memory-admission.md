@@ -44,5 +44,4 @@ Implementation steps:
 ## Related
 
 - [Cut the kernel memory of the heaviest Lean proof modules](/quest/m0/proof-speed/heavy-kernel-checks.md) - lowers the single-worker kernel memory floor in the heaviest proof modules
-- [Fix kernel-replay scheduling on mixed verdict-cache hits](/quest/m0/proof-speed/kernel-replay-mixed-cache.md) - fixes mixed verdict-cache replay failures observed under multi-checkout runs
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof speedup epic

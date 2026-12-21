@@ -281,7 +281,7 @@ theorem chacha20_block_spec (key : Std.Array U8 32#usize) (counter_nonce : Std.A
   unfold low.generic.chacha20.chacha20_block
   step*
   rw [out_post, a_post, words_counter_nonce (counter_nonce.val.map (·.bv)) (by simp)]
-  simp only [chacha20.block, List.append_assoc]
+  simp only [chacha20.block, rind.exec.iterate_eq, rind.exec.bytesLE_eq, List.append_assoc]
 
 /-! ## Header protection, `mid::chacha20` and `aead::quic` -/
 

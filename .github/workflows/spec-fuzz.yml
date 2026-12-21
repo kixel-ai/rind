@@ -32,10 +32,7 @@ jobs:
 
       - uses: ./.github/actions/nix
 
-      - name: Link spec-server
-        run: nix develop .#prove --command admin/prove spec-server
-
-      - name: Build and check translated models
+      - name: Build both servers and check translated models
         run: nix develop .#prove --command admin/prove model-check
 
       - name: Install nightly toolchain

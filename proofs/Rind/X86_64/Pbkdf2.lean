@@ -38,7 +38,8 @@ def pbIter (k : Nat) (acc : List Byte × List Byte) : List Byte × List Byte :=
 def pbT (c i : Nat) : List Byte := (pbIter prf P (c - 1) (pbU1 prf P S i, pbU1 prf P S i)).2
 
 theorem pbkdf2_eq (n c L : Nat) :
-    pbkdf2 prf n P S c L = (blocksOut (pbT prf P S c) ((L + n - 1) / n)).take L := rfl
+    pbkdf2 prf n P S c L = (blocksOut (pbT prf P S c) ((L + n - 1) / n)).take L := by
+  simp only [pbkdf2, rind.exec.bytesBE_eq, blocksOut, pbT, pbIter, pbU1, pbStep]
 
 theorem pbIter_succ (k : Nat) (acc : List Byte × List Byte) :
     pbIter prf P (k + 1) acc = pbStep prf P (pbIter prf P k acc) := by

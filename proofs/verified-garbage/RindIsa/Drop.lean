@@ -446,6 +446,10 @@ theorem Enum.correct (e : Enum) (he : e.ok = true) (v : Variant) (hv : v ∈ e.v
 example : Covers 304 304 [.wipe [] 200 (.const 103), .wipe [] 0 (.const 200)] = false := by
   decide +kernel
 
+-- The x86_64 Sealer's whole-value certificate must cover all 200 bytes.
+example : Glue.ok ⟨"aead_sealer", 200, .whole, [[.wipe [] 0 (.const 192)]]⟩ = false := by
+  decide
+
 -- A `Boxed` wrapper wipes and frees its block and leaves its pointer. The
 -- same path fails as a whole-value drop, and a block drop fails if it skips
 -- the free or writes its value.
@@ -534,8 +538,8 @@ def x86_64 : List Glue :=
       [.wipe [] 392 (.const 8), .wipe [392] 0 (.const 1088), .free [392] (.const 1088), .wipe [] 0 (.const 896)]]⟩,
    ⟨"aead_randomized_nonce_key", 32, .whole,
      [[.wipe [] 0 (.const 32)]]⟩,
-   ⟨"aead_sealer", 192, .whole,
-     [[.wipe [] 0 (.const 192)]]⟩,
+   ⟨"aead_sealer", 200, .whole,
+     [[.wipe [] 0 (.const 200)]]⟩,
    ⟨"aes", 288, .whole,
      [[.wipe [] 0 (.const 288)]]⟩,
    ⟨"aes_cbc_decrypting_key", 304, .whole,

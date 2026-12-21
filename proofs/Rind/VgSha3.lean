@@ -187,7 +187,7 @@ theorem toLEBytes_eq (a : BitVec 64) :
 /-- VG's bytes of a state are rind's. -/
 theorem toBytes_eq (A : VG.Spec.Sha3.State) :
     VG.Spec.Sha3.toBytes A = rind.spec.stateBytes A.toList := by
-  simp only [VG.Spec.Sha3.toBytes, rind.spec.stateBytes]
+  simp only [VG.Spec.Sha3.toBytes, rind.spec.stateBytes, rind.exec.bytesLE_eq]
   congr 1; funext a; exact (toLEBytes_eq a).symm
 
 theorem length_toBytes (A : VG.Spec.Sha3.State) : (VG.Spec.Sha3.toBytes A).length = 200 := by
@@ -213,13 +213,13 @@ theorem stateLanes_stateBytes (L : List (BitVec 64)) (h : L.length = 25) :
   apply List.ext_getElem (by simp [rind.spec.stateLanes, h])
   intro i h1 h2
   simp only [rind.spec.stateLanes, List.length_map, List.length_range] at h1
-  simp only [rind.spec.stateLanes, List.getElem_map]
+  simp only [rind.spec.stateLanes, rind.exec.packLE_eq, List.getElem_map]
   have hb : ((rind.spec.stateBytes L).drop (8 * i)).take 8 = L[i].toLEBytes := by
     have hlen : (rind.spec.stateBytes L).length = 200 := by
-      rw [rind.spec.stateBytes, length_flatMap8 _ _ (by simp [BitVec.toLEBytes_length]), h]
+      rw [rind.spec.stateBytes, rind.exec.bytesLE_eq, length_flatMap8 _ _ (by simp [BitVec.toLEBytes_length]), h]
     apply List.ext_getElem (by simp [hlen, BitVec.toLEBytes_length]; omega)
     intro j hj1 hj2
-    simp only [List.getElem_take, List.getElem_drop, rind.spec.stateBytes]
+    simp only [List.getElem_take, List.getElem_drop, rind.spec.stateBytes, rind.exec.bytesLE_eq]
     rw [getElem_flatMap8 _ _ (by simp [BitVec.toLEBytes_length])]
     simp only [BitVec.toLEBytes_length] at hj2
     have e1 : (8 * i + j) / 8 = i := by omega
@@ -358,7 +358,7 @@ theorem squeeze_eq (rate : Nat) (hr : 0 < rate) (hr' : rate ≤ 200) (S : VG.Spe
   apply List.ext_getElem
   · simp [VG.Spec.Sha3.squeeze, rind.spec.squeeze, length_squeezeBlocks _ hr', hlen]
   intro k h1 h2
-  simp only [VG.Spec.Sha3.squeeze, List.getElem_take, rind.spec.squeeze, List.getElem_map,
+  simp only [VG.Spec.Sha3.squeeze, List.getElem_take, rind.spec.squeeze, rind.exec.iterate_eq, List.getElem_map,
     List.getElem_range]
   rw [getElem_squeezeBlocks _ hr hr', iterate_keccakF_toBytes]
 

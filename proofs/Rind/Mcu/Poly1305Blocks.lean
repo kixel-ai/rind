@@ -31,6 +31,7 @@ theorem wordBlock_val (a b c d : U32) :
     poly1305.leNum (wordBytes (four a b c d).val) = (d.bv ++ c.bv ++ b.bv ++ a.bv).toNat := by
   simp only [wordBytes, four, Std.Array.make, Std.Array.from_val, List.map_cons, List.map_nil,
     List.flatMap_cons, List.flatMap_nil, List.append_nil, ← List.append_assoc, wordBytes_join]
+  rw [poly1305.leNum, rind.exec.digits_eq]
   exact ofDigits_toLEBytes _
 
 theorem load_spec (b : ByteBlock) :
