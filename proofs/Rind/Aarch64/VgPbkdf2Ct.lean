@@ -33,7 +33,7 @@ set_option maxHeartbeats 4000000
 set_option maxRecDepth 8192
 
 /-- The public indirect callees, stack footprint and lengths for the registered variant. -/
-@[expose] def pbkdf2Inputs (hash family suffix : String) (digest scratch state : Nat) :
+@[expose] def pbkdf2CtInputs (hash family suffix : String) (digest scratch state : Nat) :
     Inputs AArch64.isa :=
   let abi := AArch64.abi.withFns ["vg_" ++ family ++ "_update_scratch" ++ suffix,
     "vg_" ++ family ++ "_finalize_scratch" ++ suffix,
@@ -50,8 +50,8 @@ set_option maxRecDepth 8192
         Impl.Sha1.AArch64.Stream.init Impl.Sha1.AArch64.Sha2.compress
 
 theorem vg_pbkdf2_hmac_sha1_sha2_ct :
-    ConstantTime AArch64.isa (pbkdf2Inputs "sha1" "sha1" "_sha2" 20 56 84).pre
-      (pbkdf2Inputs "sha1" "sha1" "_sha2" 20 56 84).pub
+    ConstantTime AArch64.isa (pbkdf2CtInputs "sha1" "sha1" "_sha2" 20 56 84).pre
+      (pbkdf2CtInputs "sha1" "sha1" "_sha2" 20 56 84).pub
       pbkdf2Sha1Program :=
   rind.vg.aarch64.vg_pbkdf2_hmac_sha1_sha2.ct
 
@@ -64,8 +64,8 @@ theorem vg_pbkdf2_hmac_sha1_sha2_ct.witness : hypotheses_of% vg_pbkdf2_hmac_sha1
         Impl.Sha256.AArch64.Stream.init Impl.Sha256.AArch64.Sha2.compress
 
 theorem vg_pbkdf2_hmac_sha256_sha2_ct :
-    ConstantTime AArch64.isa (pbkdf2Inputs "sha256" "sha256" "_sha2" 32 104 96).pre
-      (pbkdf2Inputs "sha256" "sha256" "_sha2" 32 104 96).pub
+    ConstantTime AArch64.isa (pbkdf2CtInputs "sha256" "sha256" "_sha2" 32 104 96).pre
+      (pbkdf2CtInputs "sha256" "sha256" "_sha2" 32 104 96).pub
       pbkdf2Sha256Program :=
   rind.vg.aarch64.vg_pbkdf2_hmac_sha256_sha2.ct
 
@@ -78,8 +78,8 @@ theorem vg_pbkdf2_hmac_sha256_sha2_ct.witness : hypotheses_of% vg_pbkdf2_hmac_sh
         (Impl.Sha512.AArch64.Stream.init Spec.Sha512.H0_384) Impl.Sha512.AArch64.Sha3.compress
 
 theorem vg_pbkdf2_hmac_sha384_sha512_ct :
-    ConstantTime AArch64.isa (pbkdf2Inputs "sha384" "sha512" "_sha512" 48 234 192).pre
-      (pbkdf2Inputs "sha384" "sha512" "_sha512" 48 234 192).pub
+    ConstantTime AArch64.isa (pbkdf2CtInputs "sha384" "sha512" "_sha512" 48 234 192).pre
+      (pbkdf2CtInputs "sha384" "sha512" "_sha512" 48 234 192).pub
       pbkdf2Sha384Program :=
   rind.vg.aarch64.vg_pbkdf2_hmac_sha384_sha512.ct
 
@@ -92,8 +92,8 @@ theorem vg_pbkdf2_hmac_sha384_sha512_ct.witness : hypotheses_of% vg_pbkdf2_hmac_
         (Impl.Sha512.AArch64.Stream.init Spec.Sha512.H0_512) Impl.Sha512.AArch64.Sha3.compress
 
 theorem vg_pbkdf2_hmac_sha512_sha512_ct :
-    ConstantTime AArch64.isa (pbkdf2Inputs "sha512" "sha512" "_sha512" 64 234 192).pre
-      (pbkdf2Inputs "sha512" "sha512" "_sha512" 64 234 192).pub
+    ConstantTime AArch64.isa (pbkdf2CtInputs "sha512" "sha512" "_sha512" 64 234 192).pre
+      (pbkdf2CtInputs "sha512" "sha512" "_sha512" 64 234 192).pub
       pbkdf2Sha512Program :=
   rind.vg.aarch64.vg_pbkdf2_hmac_sha512_sha512.ct
 

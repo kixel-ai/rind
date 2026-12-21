@@ -57,7 +57,7 @@ def rsaPublicState : State where
   rd := [⟨0x2000, 128⟩, ⟨0x3000, 1⟩, ⟨0x4000, 64⟩, ⟨0x6008, 32⟩]
   wr := [⟨0x1000, 64⟩, ⟨0x8000, 896⟩]
 
-@[expose] def rsaWords (m : Mem) (p : Addr) (n : Nat) :=
+@[expose] def rsaCtWords (m : Mem) (p : Addr) (n : Nat) :=
   (List.range n).map fun i => m.readW (p + BitVec.ofNat 64 (8 * i)) 64
 
 /-- The precomputed modulus and exponent are public. The input buffer's
@@ -91,8 +91,8 @@ arguments follow the return address and the inlined call needs a free slot. -/
     (∀ r ∈ [Reg.rdi, .rsi, .rdx, .rcx, .r8, .r9, .rsp], s₁.gpr r = s₂.gpr r) ∧
       stackArg s₁ 0 = stackArg s₂ 0 ∧ stackArg s₁ 1 = stackArg s₂ 1 ∧ stackArg s₁ 2 = stackArg s₂ 2 ∧
       stackArg s₁ 3 = stackArg s₂ 3 ∧
-      rsaWords s₁.mem (s₁.gpr .rdx) (s₁.gpr .rcx).toNat =
-        rsaWords s₂.mem (s₂.gpr .rdx) (s₂.gpr .rcx).toNat ∧
+      rsaCtWords s₁.mem (s₁.gpr .rdx) (s₁.gpr .rcx).toNat =
+        rsaCtWords s₂.mem (s₂.gpr .rdx) (s₂.gpr .rcx).toNat ∧
       bytes s₁.mem (s₁.gpr .r8) (s₁.gpr .r9).toNat =
         bytes s₂.mem (s₂.gpr .r8) (s₂.gpr .r9).toNat
 
@@ -211,7 +211,7 @@ below check this input contract by definitional equality. -/
       precomputed (bytes s.mem (s.gpr .rdx) (s.gpr .rcx).toNat)
         (bytes s.mem (stackArg s 0) (stackArg s 1).toNat)
         (bytes s.mem (stackArg s 2) (stackArg s 3).toNat) =
-        some (rsaWords s.mem (stackArg s 12) (stackArg s 13).toNat)) ∧
+        some (rsaCtWords s.mem (stackArg s 12) (stackArg s 13).toNat)) ∧
       Clear (holeN (s.gpr .rsp) 2) s
   pub s₁ s₂ :=
     ((∀ r ∈ [Reg.rdi, .rsi, .rdx, .rcx, .r8, .r9, .rsp], s₁.gpr r = s₂.gpr r) ∧
@@ -229,7 +229,7 @@ where
   factorSize (n : Nat) := max 2 (modulusSize n)
   layoutSize (n p q : Nat) := 2 * modulusSize n + factorSize p + factorSize q
   publicPrefix (m : Mem) (p : Addr) (n : Nat) :=
-    (rsaWords m p (2 * modulusSize n)).map (·.toNat)
+    (rsaCtWords m p (2 * modulusSize n)).map (·.toNat)
   integer (bs : List (BitVec 8)) := bs.foldl (fun x b => 256 * x + b.toNat) 0
   limbs (x w : Nat) := (List.range w).map fun i => BitVec.ofNat 64 (x / 2 ^ (64 * i))
   factorR2 (bs : List (BitVec 8)) :=
