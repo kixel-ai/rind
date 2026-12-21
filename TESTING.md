@@ -1017,7 +1017,7 @@ secret names a zeroing test, or says why it has none.
   contexts; the debug build checks only the 128f sets; BINSEC of loading an SLH-DSA-SHA2-128f
   key and signing through the hypertree's first layer, as BINSEC cannot finish all 22 in a
   scheduled run's time: `mid::slhdsa::ct_binsec_slhdsa`; SDE:
-  `low::x86_64::sha3_keccak4x_avx2::ct_sde_keccak4x_vl`, the AVX-512 VL copy of the four-way
+  `low::x86_64::sha3_keccak4x_avx2::test::ct_sde_keccak4x_vl`, the AVX-512 VL copy of the four-way
   Keccak that hashes SK.seed, and `low::x86_64::sha3_keccak8_f1600::ct_sde_keccak8x`, the
   eight-way hash that does the same; qemu on loongarch64: `mid::slhdsa::ct_qemu_slhdsa`
 - **Zeroing** `zeroing::slh_dsa`, and inside rind::KeyPair: `zeroing::key_pair`

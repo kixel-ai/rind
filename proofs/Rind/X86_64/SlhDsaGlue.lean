@@ -48,7 +48,7 @@ theorem keccak4x_kernel (h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak4
       exact fun _ => hr
     | none =>
       simp only
-      step with keccak4x.shake256_spec full hP hlen _ rc_bv out as ⟨r, hr⟩
+      step with keccak4x.shake256_spec full hP hlen out as ⟨r, hr⟩
       exact fun _ => hr
 
 theorem keccak8x_kernel (h : RunsSha3) {P : Usize} : SlhDsaShake.Kernel (keccak8x (P := P)) := by

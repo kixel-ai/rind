@@ -5193,6 +5193,7 @@ translating extract_family x86_64 X86_64 SlhDsa "${slhdsa[@]}" \
     --include crate::low::x86_64::sha3_keccak8_f1600::absorb \
     --include crate::low::x86_64::sha3_keccak8_f1600::part \
     --include crate::low::x86_64::sha3_keccak4x_avx2 \
+    --opaque crate::low::x86_64::sha3_keccak4x_avx2::permute \
     --opaque crate::low::x86_64::sha3_keccak4x_avx2::transpose \
     --opaque crate::low::x86_64::sha3_keccak4x_avx2::store
 translating extract_family aarch64 Aarch64 SlhDsa "${slhdsa[@]}" \

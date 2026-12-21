@@ -4189,17 +4189,37 @@ parts. `Rind/X86_64/Shake4xAvx2.lean` proves rind's four-way AVX2 SHAKE256,
 
 - `keccak4x.shake256_spec`, `keccak4x.shake256_vl_spec`, `keccak8.shake256_spec`:
   given parts that agree in length across the inputs, whole 8-byte words,
-  under SHAKE256's 136-byte rate in all, and FIPS 202's round constants, each
-  output is the first 32 bytes of SHAKE256 on its input's parts in turn.
+  under SHAKE256's 136-byte rate in all, and, for the intrinsic rounds, FIPS
+  202's round constants, each output is the first 32 bytes of SHAKE256 on its
+  input's parts in turn.
 
-`absorb` and `part` pack one word per input into each vector before padding.
-Each four-way round is `keccakRound` on each state, and the VL round agrees
-because its rotations agree. `Rind/X86_64/KeccakTranspose.lean` runs the
-four-way output transpose registered in `RindIsa.Proven` and proves its
-register effects and empty leakage trace. `Keccak4xAvx2.lean` proves those
-outputs are the four columns. The remaining intrinsics use
-`Rind/X86_64/Simd.lean`. `Rind/X86_64/SlhDsa/AssemblyExternal.lean` binds
-the transpose operands and models the shared 32-byte digest store.
+`absorb` and `part` pack one word per input into each vector before padding
+(`load_spec`). With AVX2 the 24 rounds are the inline assembly of
+`sha3_keccak4x_avx2::permute`, registered in `RindIsa.Proven` as
+`RindIsa/X86_64/KeccakPermute.lean`. `KeccakPermuteProof.lean` proves, over
+RindIsa's x86_64 model, that the block leaves in the first five vectors the
+first row of each state's lanes permuted by FIPS 202's Keccak-f[1600] (all
+the digests read), writes only the vectors and the 832 bytes below RSP,
+restores RSP, and leaks only its pointers (`KeccakPermuteCt.lean`):
+
+- `KeccakPermuteRound.lean` checks one round by evaluating an abstract
+  interpreter (`KeccakPermuteSim.lean`, proven sound) over symbolic lanes, by
+  `decide +kernel`, and `nextT_eval` equates its result with `keccakRound`.
+- `KeccakPermuteLoop.lean` runs that round 24 times through the block's loop,
+  each round reading the buffer the previous one wrote, with RAX counting
+  down and RDX stepping through the round constants.
+
+`admin/assembly-wrapper-bindings` checks the Rust operands of `permute` and
+`KeccakPermuteBinding.lean` names its entry layout, so `admin/prove` turns
+`permute_correct` into `Generated/KeccakPermute.lean`'s theorem on the opaque
+Rust call, through `sysv_x86_64_call`. `Shake4xAvx2.lean` discharges its
+table hypothesis from the translated `CONSTANTS`. The AVX-512 VL rounds are
+`keccakRound` on each state by unfolding `Rind/X86_64/Simd.lean`'s models of
+the intrinsics (`Keccak4xAvx2.lean`). `Rind/X86_64/KeccakTranspose.lean`
+runs the four-way output transpose registered in `RindIsa.Proven` and proves
+its register effects and empty leakage trace. `Keccak4xAvx2.lean` proves
+those outputs are the four columns. `Rind/X86_64/SlhDsa/AssemblyExternal.lean`
+binds the transpose operands and models the shared 32-byte digest store.
 No theorem assumes `RunsSha3`: the kernels' callers
 pick them by CPU feature.
 

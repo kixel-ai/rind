@@ -20,6 +20,8 @@ import all Rind.X86_64.ChaCha20Ssse3
 import all Rind.X86_64.ChaCha20Ssse3Proof
 import all Rind.X86_64.GcmInitAvx2
 import all Rind.X86_64.GcmInitAvx512
+import all Rind.X86_64.KeccakPermuteCt
+import all Rind.X86_64.KeccakPermuteProof
 import all Rind.X86_64.MontNohwProof
 import all Rind.X86_64.Mul4xProof
 import all Rind.X86_64.Mulx4xProof
@@ -56,6 +58,8 @@ import all Rind.X86_64.VaesApi
 #check_spec_boundary rind.x86_64.chacha20ssse3.chacha20_ctr32_ssse3_4x_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx2.gcm_init_vpclmulqdq_avx2_correct
 #check_spec_boundary rind.x86_64.gcm_init_avx512.gcm_init_vpclmulqdq_avx512_correct
+#check_spec_boundary rind.x86_64.keccakPermute.constant_time
+#check_spec_boundary rind.x86_64.keccakPermute.permute_correct
 #check_spec_boundary rind.x86_64.montNohw.bn_mul_mont_nohw_correct
 #check_spec_boundary rind.x86_64.mul4x.bn_mul4x_mont_correct
 #check_spec_boundary rind.x86_64.mulx4x.bn_mulx4x_mont_correct
