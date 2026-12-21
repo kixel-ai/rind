@@ -1,5 +1,5 @@
 {
-  "checksum": "7dca11f846c26a4205723764b95a580063fc2cc5a0a061382ee47b0fb6890b54",
+  "checksum": "13e878605ae15005fa0191df9c2b764eb7f862ab86ed1effb800fa415824c708",
   "inputs": "059ac177751b12145c3575381f44d010770d76ec9d30efc07ad3b70168c626d2",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Aarch64.Argon2Binding",
@@ -238,6 +238,10 @@
     "rind.armv7.sha1_digest": "Rind.Armv7.Generated.HolLight",
     "rind.armv7.sha256_context": "Rind.Armv7.Generated.HolLight",
     "rind.armv7.sha256_digest": "Rind.Armv7.Generated.HolLight",
+    "rind.armv7.sha3Family_fips202": "Rind.Armv7.Sha3",
+    "rind.armv7.sha3_family_context": "Rind.Armv7.Sha3",
+    "rind.armv7.sha3_family_digest": "Rind.Armv7.Sha3",
+    "rind.armv7.sha3_family_finish_reset": "Rind.Armv7.Sha3",
     "rind.armv7.sign_spec": "Rind.Armv7.Generated.HolLight",
     "rind.armv7.verify_spec": "Rind.Armv7.Generated.HolLight",
     "rind.armv7.x25519_agree": "EllipticCurve.Montgomery.Ladder.Defs",
@@ -442,7 +446,7 @@
     "rind.x86_64.p256_generate": "Rind.VgNist",
     "rind.x86_64.p256_public_key": null,
     "rind.x86_64.p256_shared_secret": null,
-    "rind.x86_64.p384_agree": "Rind.X86_64.PointSelectModel",
+    "rind.x86_64.p384_agree": null,
     "rind.x86_64.p384_ecdsa_from_pkcs8": "Rind.VgNist",
     "rind.x86_64.p384_ecdsa_from_sec1": "Rind.VgNist",
     "rind.x86_64.p384_ecdsa_generate": "Rind.VgNist",
@@ -464,7 +468,7 @@
     "rind.x86_64.p521_ecdsa_public_key_new": "Rind.X86_64.MulP521",
     "rind.x86_64.p521_ecdsa_public_key_new_asn1": "Rind.X86_64.MulP521",
     "rind.x86_64.p521_ecdsa_sign": "Rind.X86_64.Generated.S2nBignum",
-    "rind.x86_64.p521_from_scalar": "Rind.X86_64.PointSelectModel",
+    "rind.x86_64.p521_from_scalar": "Rind.X86_64.MulP521",
     "rind.x86_64.p521_generate": "Rind.X86_64.MulP521",
     "rind.x86_64.p521_public_key": null,
     "rind.x86_64.p521_shared_secret": null,
@@ -503,10 +507,6 @@
     "rind.x86_64.x448_from_scalar": "Rind.Edwards",
     "rind.x86_64.x448_generate": "Rind.Edwards",
     "rind.x86_64.x448_public_key": null,
-    "rind.x86_64.x448_shared_secret": null,
-    "rind.armv7.sha3_family_digest": "Rind.Armv7.Sha3",
-    "rind.armv7.sha3_family_context": "Rind.Armv7.Sha3",
-    "rind.armv7.sha3_family_finish_reset": "Rind.Armv7.Sha3",
-    "rind.armv7.sha3Family_fips202": "Rind.Armv7.Sha3"
+    "rind.x86_64.x448_shared_secret": null
   }
 }

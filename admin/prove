@@ -3422,15 +3422,8 @@ armv7_funs_external_items() {
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
 }
 check_quote Armv7/Curve25519/FunsExternal armv7_funs_external_items
-x86_point_items() {
-    items rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs 'pub(crate) fn copy_row('
-    items rind/src/low/x86_64/bignum_point_select.rs 'fn select<' 'pub(crate) fn bignum_aff_point_select_p384(' \
-        'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521('
-}
-check_quote X86_64/PointSelect x86_point_items
-check_quote X86_64/PointSelectModel items rind/src/low/x86_64/bignum_point_select.rs \
-    'fn select<' 'pub(crate) fn bignum_aff_point_select_p384(' \
-    'pub(crate) fn bignum_aff_point_select_p256(' 'pub(crate) fn bignum_aff_point_select_p521('
+check_quote X86_64/CopyRowBinding items rind/src/low/x86_64/bignum_copy_row_from_table_avx2.rs \
+    'pub(crate) fn copy_row('
 check_quote Aarch64/PointSelectBinding items rind/src/low/aarch64/bignum_point_select.rs \
     'pub(crate) fn bignum_aff_point_select_p521('
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
@@ -5440,7 +5433,10 @@ translating extract_family x86_64 X86_64 Nist "${nist[@]}" "${x86_64_checking[@]
     --include crate::low::x86_64::adx_mux::p521_jscalarmul \
     --opaque crate::low::x86_64::p384_vg \
     --include crate::low::x86_64::adx_mux::bignum_mod_n521 \
-    --include crate::low::x86_64::adx_mux::p521_jadd
+    --include crate::low::x86_64::adx_mux::p521_jadd \
+    --include crate::low::x86_64::bignum_point_select
+# x86_64's selects are translated over s2n-bignum's row copy and the AVX2
+# one, whose binding `Rind.X86_64.CopyRowBinding` states.
 # aarch64's P-384 select is translated over s2n-bignum's row copy; P-521's
 # calls a naked routine, whose binding `Rind.Aarch64.PointSelectBinding` states.
 translating extract_family aarch64 Aarch64 Nist "${nist[@]}" "${aarch64_checking[@]}" \
@@ -5945,9 +5941,6 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
-# aarch64 translates P-384's select and binds P-521's routine, so takes no
-# point-select model.
-sed -i '/^public import Rind\.Aarch64\.PointSelectModel$/d' proofs/Rind/Aarch64/Nist/FunsExternal.lean
 
 # Only x86_64 dispatches Poly1305. AArch64 uses the translated scalar
 # constructor directly and imports its own ChaCha20 cipher proof.

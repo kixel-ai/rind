@@ -4,16 +4,18 @@
 use super::bignum_copy_row_from_table::bignum_copy_row_from_table;
 use super::bignum_copy_row_from_table_avx2::copy_row;
 use super::cpu::HaveAvx2;
+use crate::low::ct::opaque;
 
 /// Viewing `table` as rows of `N` words, copy the row selected by the
 /// one-based `index` into `z`. Invalid indices produce the point at infinity.
 fn select<const N: usize>(z: &mut [u64; N], table: &[u64], height: u64, index: u8) {
     // Derive all-ones exactly when the one-based index is in range. The
-    // arithmetic is branchless so malformed indices cannot affect control flow.
+    // arithmetic is branchless so malformed indices cannot affect control flow,
+    // and `opaque` keeps LLVM from branching on the mask after the copy.
     let index64 = u64::from(index);
     let nonzero_mask = 0u64.wrapping_sub((index64 | index64.wrapping_neg()) >> 63);
     let le_mask = 0u64.wrapping_sub(1 ^ (height.wrapping_sub(index64) >> 63));
-    let mask = nonzero_mask & le_mask;
+    let mask = opaque(nonzero_mask & le_mask);
     let safe_idx = u64::from(index.wrapping_sub(1)) & mask;
     if N < 16 {
         bignum_copy_row_from_table(z, table, height, N as u64, safe_idx);

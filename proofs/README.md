@@ -213,7 +213,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu/Rsa`: `FunsExternal`
 - `Portable`: `Compare`
 - `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelect`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `CopyRowBinding`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -3410,8 +3410,8 @@ window's digit is at most 2, so an equal accumulator would need a scalar of
 2^522 - n. `Rind/X86_64/P521Table.lean` has the kernel check the translated
 tables against G. The draws are modelled in `Rind/X86_64/P521Dispatch.lean`,
 above the translated `PrivateKey::from_draw`, which keeps a draw's leftmost
-521 bits, and the table lookup is rind's AVX2, SSE2, or NEON select, which
-each target's `Rind/<Arch>/P521Select.lean` states under `Runs`.
+521 bits, and the table lookup is the comb's row select below, which each
+target's `Rind/<Arch>/P521Select.lean` states under `Runs`.
 
 P-521 ECDSA with SHA-512 and fixed-length signatures on x86_64 and aarch64,
 from the signature API's `ecdsa::KeyPair` and `ecdsa::PublicKey` to
@@ -3512,7 +3512,7 @@ digits sum to the scalar and that no mixed addition meets the equal points
 s2n-bignum's `p384_montjmixadd` excludes, for a scalar below n, and
 `Rind/X86_64/P384Table.lean` has the kernel check the translated tables
 against G. The draws are modelled in `Rind/X86_64/P384Dispatch.lean`, as
-P-256's are. The table lookup is rind's AVX2, SSE2, or NEON select, below,
+P-256's are. The table lookup is the row select below,
 which each target's `Rind/<Arch>/P384Select.lean` states under `Runs`.
 
 `p384Pow` is HOL Light's `group_pow p384_group`, whose group law
@@ -3525,10 +3525,13 @@ x86_64 with P-256's and P-521's in `Rind/X86_64/PointSelect.lean`, and on
 aarch64 in `Rind/Aarch64/PointSelect.lean`, over the lemmas both share in
 `Rind/RowSelect.lean`:
 
-- `bignum_aff_point_select_p256_spec`, `_p384_spec`, `_p521_spec`: the quote-checked
-  x86_64 wrappers call the AVX2 or scalar row-copy assembly and return
-  row `index` of a table of 8-, 12-, or 18-word affine points, counting from
-  1, or zeros for an index of 0 or past the last row;
+- `bignum_aff_point_select_p256_spec`, `_p384_spec`, `_p521_spec`: x86_64's
+  `select`, which Aeneas translates, returns row `index` of a table of 8-,
+  12-, or 18-word affine points, counting from 1, or zeros for an index of
+  0 or past the last row. It masks the row s2n-bignum's
+  `bignum_copy_row_from_table` copies, or for 18-word rows, where
+  `HaveAvx2::check` finds AVX2, the AVX2 row copy below, under a branchless
+  range mask;
 - `bignum_aff_point_select_p384_rows16`: the same on P-384's 16-row comb
   tables, as P-384's key generation takes it.
 
@@ -3553,8 +3556,12 @@ and scans every row. The width-18 path takes the last two words in the same
 scan. Other tails scan once per word. The program returns zeros when the
 zero-based index is out of range. Its entire trace is fixed by the pointers,
 stack address and dimensions. The proof uses rind's unaudited x86_64 model.
-`CopyRowSpec.lean` reads the result through `sysv_x86_64_call`. The scalar
-fallback uses s2n-bignum's HOL Light contract.
+`CopyRowBinding.lean` quotes the Rust wrapper, and `CopyRowSpec.lean` reads
+the result through `sysv_x86_64_call`. The scalar fallback uses s2n-bignum's
+HOL Light contract. s2n-bignum's row copy alone, for P-521's selects and
+RSA's gathers, made P-521 key generation 19% and signing 15% slower, and
+RSA-2048 signing 16% and RSA-4096 9% slower, on an Intel Core Ultra 7 270K
+Plus (2026-12-20).
 
 ChaCha20 QUIC header protection on x86_64, aarch64, armv7, and the portable
 backend, from `HeaderProtectionKey` to HACL*'s rounds, in
@@ -3674,9 +3681,8 @@ port of aws-lc's Booth-recoded generator multiplication, computes k·G for k
 below n (`base_multiply_spec`, and `jac_base_multiply_spec` before its affine
 conversion): `Rind/P256Booth.lean` proves the recoded digits sum to k and that
 no addition doubles, and `Rind/X86_64/P256Table.lean` that its 37-row table
-holds j·2⁷ⁱ·G. Its table select is rind's Rust, which
-`Rind/X86_64/PointSelect.lean` proves for both the AVX2 scan and the
-s2n-bignum fallback.
+holds j·2⁷ⁱ·G. Its table select copies the row with s2n-bignum's
+`bignum_copy_row_from_table`, as `Rind/X86_64/PointSelect.lean` proves.
 `Runs` also supplies
 the result of `HaveBmi2Adx::check` to `p256_point_add_affine_spec` in
 `Rind/X86_64/S2nNist.lean`. The two generated bindings connect its in-place
@@ -6298,7 +6304,7 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   Vale's theorems, restated as axioms about the routines' Rust wrappers.
   The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
-  AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
+  AES-GCM setup, partial blocks, by-8 and by-16 kernels,
   multi-way Keccak kernels, eight-way ML-KEM
   sampler, and Ed25519 AVX2 multiplication call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
@@ -6314,9 +6320,8 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
-  `Rind/X86_64/PointSelect.lean` and `Rind/X86_64/RsaGather.lean`, whose
-  contracts bind the Rust wrappers to the AVX2 scan or s2n-bignum
-  fallback and preserve the fixed table heights and slice lengths;
+  `Rind/X86_64/CopyRowBinding.lean`, which binds the AVX2 row copy's
+  quote-checked Rust wrapper to its proven program;
   `Rind/Aarch64/Neon.lean`, of the aarch64 intrinsics rind calls,
   `Rind/Aarch64/NeonVectors.lean`, the vectors
   `admin/neon-vectors.rs` tests them with; `Rind/Lanes.lean`, both targets'
