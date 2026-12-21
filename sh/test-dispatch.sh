@@ -86,7 +86,7 @@ REAL_CARGO="$real_cargo" PATH="$fixture/bin:$PATH" ALLOW_HOST_TOOLCHAIN=1 \
     bash sh/dispatch.sh task wasm-fixture | sort >"$fixture/selected"
 { echo wasm-fixture; sh/adapter-versions.sh --list; } | sort | diff -u - "$fixture/selected"
 rm "$fixture/bin/cargo"
-cp sh/{ci,changed,dispatch}.sh "$fixture/sh/"
+cp sh/{ci,changed,dispatch,doctest-env}.sh "$fixture/sh/"
 cd "$fixture"
 while IFS= read -r variable; do
     unset "$variable"

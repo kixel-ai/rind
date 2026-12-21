@@ -6,8 +6,10 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from unittest.mock import patch
 
 from lean_dependencies import (
+    EQUATIONS,
     audited_axioms,
     classify_dependencies,
     reach_dependencies,
@@ -132,6 +134,22 @@ rows = [
     (["VerifiedGarbage", "Spec"], ["spec"], "definition", []),
 ]
 assert classify_dependencies(rows, reviewed, set())[("claim",)] is None
+
+# Armv7 emits the same equation. Only that theorem is shared.
+tail = "Rind.Armv7.MlKemTail"
+owner = tail.split(".")
+local = "rind.armv7.MlKemTail.filled_push".split(".")
+rows.extend([
+    (owner, equation, "theorem", []),
+    (owner, local, "theorem", [equation]),
+    (["Rind", "Api"], ["usesTail"], "theorem", [local]),
+])
+with patch("lean_dependencies.EQUATIONS", EQUATIONS - {(tuple(owner), tuple(equation))}):
+    assert classify_dependencies(rows, reviewed, set())[("claim",)] == tail
+reasons = classify_dependencies(rows, reviewed, set())
+assert reasons[("claim",)] is None
+assert reasons[("usesTail",)] == tail
+
 rows.append((["Rind", "Api"], equation, "theorem", [["spec"]]))
 assert classify_dependencies(rows, reviewed, set())[("claim",)] == "VerifiedGarbage.Spec"
 
