@@ -2,7 +2,7 @@ module
 
 import VerifiedGarbage.Proof.AesGcm.X86_64.Loops
 import VerifiedGarbage.Proof.AesGcm.X86_64.Arith
-import VerifiedGarbage.Proof.Cmac.Stream
+import VgOwned.Proof.Framework.BytesAt
 public import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Omega
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
@@ -41,7 +41,7 @@ namespace VG.Proof.AesGcm.X86_64
 
 open VG VG.X86_64 VG.X86_64.RegUpd VG.Impl.AesGcm.X86_64 VG.WriteBytes
 open VG.Spec.Aes (bytesAt)
-open VG.Proof.Cmac.Stream (bytesAt_append)
+open VG.Proof.Framework.BytesAt (bytesAt_append)
 
 /-- Runs a block of the masking loops. -/
 tactic_template "mrun" "[" ts:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (

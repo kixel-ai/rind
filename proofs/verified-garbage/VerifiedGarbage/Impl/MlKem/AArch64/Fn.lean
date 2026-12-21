@@ -6,7 +6,6 @@ public import VerifiedGarbage.Impl.MlKem.AArch64.FixedHash
 public import VerifiedGarbage.Impl.MlKem.AArch64.OptimizedUsing
 public import VerifiedGarbage.Impl.MlKem.AArch64.Encode
 public import VerifiedGarbage.Impl.MlKem1024.AArch64.KeyGen
-public import VerifiedGarbage.Impl.MlKem1024.AArch64.CheckEk
 public import VerifiedGarbage.Impl.Scrub.AArch64.Writes
 public import VerifiedGarbage.Impl.Scrub.AArch64
 
@@ -23,8 +22,7 @@ cleanup, which clears the registers the code may write and zeroes its 192
 bytes of stack (`scrubOfC`), so that it returns without secret residue. `sfx`
 is the suffix of the instance, which names its body.
 
-`vg_mlkem768_check_ek` and `vg_mlkem1024_check_ek` have no stack and no
-secrets but in the registers they clear.
+`vg_mlkem768_check_ek` has no stack and clears all registers holding secrets.
 -/
 
 @[expose] public section
@@ -81,9 +79,5 @@ def decaps1024 (sfx : String) (sha3 : Bool) (c : Impl.Sha3.AArch64.Callee) : Pro
 /-- `vg_mlkem768_check_ek`, then the registers it leaves cleared. -/
 def checkEk : Prog isa :=
   withClears [.x9, .x10] [.v0, .v1, .v2, .v3, .v16, .v19, .v20] none Impl.MlKem.AArch64.checkEk
-
-/-- `vg_mlkem1024_check_ek`, then the registers it leaves cleared. -/
-def checkEk1024 : Prog isa :=
-  withClears [.x9, .x10] [.v0, .v1, .v2, .v3, .v16, .v19, .v20] none Impl.MlKem1024.AArch64.checkEk
 
 end VG.Impl.MlKem.AArch64.Fn

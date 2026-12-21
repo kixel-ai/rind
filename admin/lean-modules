@@ -4,6 +4,7 @@
 from collections import defaultdict
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -100,7 +101,7 @@ def affected(base, families):
     }
     selected = set()
     for path in changes:
-        if path in {"admin/prove", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
+        if path in {"admin/prove", "admin/lean-copies", "admin/kernel-replay-cache.py", "admin/lean-translations", "proofs/lakefile.toml", "rind/build.rs"}:
             selected.update(families)
         elif path.startswith("rind/src/") and path.endswith(".rs"):
             dirs = Path(path).parts
@@ -140,28 +141,71 @@ def affected(base, families):
             for dep in sources[name]:
                 reverse[dep].add(name)
 
-    # Like lean-translations, project x86 templates into the targets that
-    # generate a copy. Query Git in bulk so cold and warm trees agree.
-    candidates = [
-        f"proofs/Rind/{target}/{name.removeprefix('Rind.X86_64.').replace('.', '/')}.lean"
-        for name in sources if name.startswith("Rind.X86_64.")
-        for target in ("Aarch64", "Armv7", "Mcu", "Portable", "Argon2")
-    ]
+    # Project every generated template copy into its target namespace. The
+    # map is shared with admin/prove, and check-ignore makes this work before
+    # any generated file exists in a cold checkout.
+    map_lines = subprocess.check_output([shutil.which("bash") or "bash", str(ROOT / "admin/lean-copies"), "--map"], cwd=ROOT, text=True)
+    mappings = [line.split() for line in map_lines.splitlines() if line and not line.startswith("#")]
+    candidates = []
+    candidate_sources = {}
+    for pattern, target in mappings:
+        if pattern.endswith(".*"):
+            prefix = pattern[:-2]
+            matched = (name for name in sources if name.startswith(prefix + "."))
+            for source in matched:
+                suffix = source[len(prefix) + 1:]
+                copy = f"{target}.{suffix}"
+                path = f"proofs/{copy.replace('.', '/')}.lean"
+                candidates.append(path)
+                candidate_sources[path] = (source, True)
+        else:
+            path = f"proofs/{pattern.replace('.', '/')}.lean"
+            if pattern not in sources:
+                continue
+            copy = target
+            copy_path = f"proofs/{copy.replace('.', '/')}.lean"
+            candidates.append(copy_path)
+            candidate_sources[copy_path] = (pattern, False)
     result = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=ROOT, text=True,
                             input="".join(p + "\0" for p in candidates), stdout=subprocess.PIPE)
     if result.returncode not in (0, 1):
         result.check_returncode()
-    for path in result.stdout.split("\0"):
-        if not path:
+    ignored = {path for path in result.stdout.split("\0") if path}
+    for path in candidates:
+        source, is_wildcard = candidate_sources[path]
+        if is_wildcard and path not in ignored:
             continue
         copy = module(path)
-        _, target, suffix = copy.split(".", 2)
-        source = "Rind.X86_64." + suffix
         generated.add(copy)
         if source in seeds:
             seeds.add(copy)
+        pattern, target = next((pattern, target) for pattern, target in mappings
+                               if (pattern.endswith(".*") and source.startswith(pattern[:-2] + ".") and
+                                   copy.startswith(target + ".")) or
+                               (pattern == source and target == copy))
+        source_parts = source.split(".")
+        copy_parts = copy.split(".")
+        suffix = 0
+        while suffix < min(len(source_parts), len(copy_parts)) and source_parts[-suffix - 1] == copy_parts[-suffix - 1]:
+            suffix += 1
+        if suffix:
+            source_prefix = ".".join(source_parts[:-suffix])
+            copy_prefix = ".".join(copy_parts[:-suffix])
+        else:
+            source_prefix = source.rsplit(".", 1)[0]
+            copy_prefix = copy.rsplit(".", 1)[0]
+        copy_path = ROOT / path
+        copy_imports = list(imports(copy_path.read_text(encoding="utf-8"))) if copy_path.is_file() else None
+        if copy_imports is not None:
+            for dep in copy_imports:
+                reverse[dep].add(copy)
+            continue
         for dep in sources[source]:
-            reverse[dep.replace("Rind.X86_64.", f"Rind.{target}.")].add(copy)
+            if dep.startswith(source_prefix + "."):
+                renamed = copy_prefix + dep[len(source_prefix):]
+            else:
+                renamed = dep
+            reverse[renamed].add(copy)
 
     pending = list(seeds)
     while pending:

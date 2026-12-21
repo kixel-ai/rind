@@ -18,15 +18,13 @@ meta import VerifiedGarbage.Proof.Framework.X86_64.Taint
 meta import VerifiedGarbage.Proof.Framework.Taint
 public import VerifiedGarbage.Impl.AesCbc.X86_64.Encrypt
 import VerifiedGarbage.Proof.AesCbc.Mem
-public import VerifiedGarbage.Proof.CmacAes.X86_64.UpdateCorrect
-public import VerifiedGarbage.Spec.Cmac.Contract
+public import VgOwned.Proof.Aes.X86_64.Blocks
 import VerifiedGarbage.Proof.Aes.X86_64.CodeLit
 import VerifiedGarbage.Proof.Aes.X86_64.Lit
 import VerifiedGarbage.Proof.Framework.RegionsSub
-meta import VerifiedGarbage.Impl.CmacAes.X86_64.AesNi
+meta import VerifiedGarbage.Impl.Aes.X86_64.AesNi
 meta import VerifiedGarbage.Impl.AesCbc.X86_64.Encrypt
-meta import VerifiedGarbage.Proof.CmacAes.X86_64.UpdateCorrect
-meta import VerifiedGarbage.Spec.Cmac.Contract
+meta import VgOwned.Proof.Aes.X86_64.Blocks
 meta import VerifiedGarbage.Proof.Cmac.Spec
 meta import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 meta import VerifiedGarbage.Proof.Framework.Offset
@@ -58,10 +56,10 @@ the stack below the return address.
 namespace VG.Proof.AesCbc.X86_64.Encrypt
 
 open VG VG.X86_64 VG.X86_64.RegUpd
-open VG.Proof.CmacAes.X86_64 (W R St Dp N S schR stR dataR scrR ciph blks rsi_ofNat r8_ofNat beq_zero take_succ_blks)
+open VG.Proof.Aes.X86_64.Blocks (W R St Dp N S schR stR dataR scrR ciph blks rsi_ofNat r8_ofNat beq_zero take_succ_blks)
 open VG.Proof.Aes.X86_64.AesNi (st st_ext getD_st byte_xor pxor_st aesenc_st aesenclast_st rnds
   rnds_zero rnds_succ cipher_eq byte_roundKey XFrame cmpRsi_ok)
-open VG.Impl.CmacAes.X86_64.AesNi (at_)
+open VG.Impl.Aes.X86_64.AesNi (at_)
 open VG.Impl.AesCbc.X86_64.Encrypt
 open VG.Spec.Aes (roundKey cipher)
 
@@ -103,7 +101,7 @@ theorem CPre.of {s₀ : State} (h : encContract.pre s₀) : CPre s₀ :=
   ⟨a, b, c, d, e, f, g, h, i, j⟩
 
 abbrev encChain (s₀ : State) (iv : List Byte) (xs : List (List Byte)) : List Byte :=
-  Spec.Cbc.next iv (Spec.Cbc.encrypt (VG.Proof.CmacAes.X86_64.ciph s₀) iv xs)
+  Spec.Cbc.next iv (Spec.Cbc.encrypt (VG.Proof.Aes.X86_64.Blocks.ciph s₀) iv xs)
 
 /-! ## Blocks in registers -/
 
@@ -228,7 +226,7 @@ structure Inv (s₀ : State) (k : Nat) (s : State) : Prop where
   wr : s.wr = s₀.wr
   state : bytes (s.xmm .xmm0) = encChain s₀ (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take k)
   data : Spec.Cbc.blocksAt s.mem (Dp s₀) (N s₀) =
-    Spec.Cbc.encrypt (VG.Proof.CmacAes.X86_64.ciph s₀) (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take k) ++ (blks s₀).drop k
+    Spec.Cbc.encrypt (VG.Proof.Aes.X86_64.Blocks.ciph s₀) (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take k) ++ (blks s₀).drop k
 
 theorem Inv.of_xframe {s₀ : State} {k : Nat} {s s' : State} (h : Inv s₀ k s) (f : XFrame [] s s') :
     Inv s₀ k s' :=
@@ -344,7 +342,7 @@ theorem body_ok {s₀ : State} (hp : CPre s₀) {k : Nat} (hk : k < N s₀) {s :
     apply Vector.toList_inj.mp
     rw [← VG.Proof.AesCbc.bytesAt_toList, ← VG.Proof.AesCbc.bytesAt_toList]
     have hd := congrArg (·[k]?) h.data
-    have hl : (Spec.Cbc.encrypt (VG.Proof.CmacAes.X86_64.ciph s₀) (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take k)).length = k := by
+    have hl : (Spec.Cbc.encrypt (VG.Proof.Aes.X86_64.Blocks.ciph s₀) (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take k)).length = k := by
       rw [VG.Proof.AesCbc.length_encrypt]; simp [Spec.Cbc.blocksAt]; omega_arith
     simp only [List.getElem?_eq_getElem (show k < (Spec.Cbc.blocksAt s.mem (Dp s₀) (N s₀)).length by
         rw [length_blocksAt]; exact hk),
@@ -381,12 +379,12 @@ theorem body_ok {s₀ : State} (hp : CPre s₀) {k : Nat} (hk : k < N s₀) {s :
   have hstate : bytes (t.xmm .xmm0) =
       encChain s₀ (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take (k + 1)) := by
     rw [take_succ_blks s₀ hk, encChain, VG.Proof.AesCbc.encrypt_snoc, VG.Proof.AesCbc.next_snoc]
-    change _ = VG.Proof.CmacAes.X86_64.ciph s₀ (Spec.Cmac.xor _ _)
+    change _ = VG.Proof.Aes.X86_64.Blocks.ciph s₀ (Spec.Cmac.xor _ _)
     have xorComm (a b : List Byte) : Spec.Cmac.xor a b = Spec.Cmac.xor b a := by
       rw [Spec.Cmac.xor, List.zipWith_comm]
       simp only [BitVec.xor_comm]; rfl
     rw [xorComm]
-    change _ = VG.Proof.CmacAes.X86_64.ciph s₀
+    change _ = VG.Proof.Aes.X86_64.Blocks.ciph s₀
       (Spec.Cmac.xor (encChain s₀ (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take k)) _)
     rw [← h.state, getElem_blocksAt _ _ hk, ← bytes_read, ← bytes_xor]
     exact (aesWith_bytes _ _ _ _ hc).symm
@@ -401,9 +399,9 @@ theorem body_ok {s₀ : State} (hp : CPre s₀) {k : Nat} (hk : k < N s₀) {s :
   have newbytes : Spec.Aes.bytesAt t.mem (VG.Proof.AesCbc.X86_64.blk s₀ k) 16 =
       encChain s₀ (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take (k+1)) := by
     rw [mt, bytes_write, hstate]
-  have outSucc : Spec.Cbc.encrypt (VG.Proof.CmacAes.X86_64.ciph s₀)
+  have outSucc : Spec.Cbc.encrypt (VG.Proof.Aes.X86_64.Blocks.ciph s₀)
       (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take (k+1)) =
-      Spec.Cbc.encrypt (VG.Proof.CmacAes.X86_64.ciph s₀)
+      Spec.Cbc.encrypt (VG.Proof.Aes.X86_64.Blocks.ciph s₀)
       (Spec.Aes.bytesAt s₀.mem (St s₀) 16) ((blks s₀).take k) ++
       [Spec.Aes.bytesAt t.mem (VG.Proof.AesCbc.X86_64.blk s₀ k) 16] := by
     rw [newbytes, encChain, take_succ_blks s₀ hk, VG.Proof.AesCbc.encrypt_snoc, VG.Proof.AesCbc.next_snoc]

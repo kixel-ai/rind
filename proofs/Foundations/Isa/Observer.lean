@@ -36,9 +36,9 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
   | .avx .W64 _ op =>
     match op with
     | .movdqa .. | .movdqu .. | .vmovdqa .. | .vmovdqu .. | .vmovdqu32 .. | .vmovIn .. | .vmovOut .. | .vmovq ..
-    | .vpaddd .. | .vpshufb .. | .vpsrld .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
-    | .pshufb .. | .palignr .. | .pblendw ..
-    | .sha256rnds2 .. | .sha256msg1 .. | .sha256msg2 .. | .pshufd .. | .paddd .. => some []
+    | .vpadd .. | .vpshufb .. | .vpsrl .. | .vpternlogd .. | .vinserti64x4 .. | .vzeroupper
+    | .pshufb .. | .palignr .. | .pblendw .. | .pxor .. | .pand .. | .pandn .. | .por .. | .punpckl .. | .punpckh ..
+    | .sha256rnds2 .. | .sha256msg1 .. | .sha256msg2 .. | .pshufd .. | .padd .. => some []
     | _ => none
   | _ => none
 

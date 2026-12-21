@@ -32,7 +32,7 @@ meta import VerifiedGarbage.Proof.Framework.X86_64.RelCT
 import VerifiedGarbage.Proof.AesGcm.X86_64.StreamTo.BlkCall
 import VerifiedGarbage.Proof.Framework.X86_64.CallSp
 public import VerifiedGarbage.Proof.AesGcm.X86_64.Gather.Fn
-import VerifiedGarbage.Proof.Cmac.Stream
+import VgOwned.Proof.Framework.BytesAt
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.Scratch
 public import VerifiedGarbage.Proof.AesGcm.X86_64.Gather.Callee
@@ -46,7 +46,7 @@ meta import VerifiedGarbage.Proof.Framework.X86_64.CallSp
 meta import VerifiedGarbage.Proof.AesGcm.X86_64.Gather.Fn
 meta import VerifiedGarbage.Proof.AesGcm.X86_64.Env
 meta import VerifiedGarbage.Proof.AesGcm.X86_64.Callee
-meta import VerifiedGarbage.Proof.Cmac.Stream
+meta import VgOwned.Proof.Framework.BytesAt
 meta import VerifiedGarbage.Proof.Framework.AddrArith
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 meta import VerifiedGarbage.Proof.Framework.Scratch
@@ -1330,7 +1330,7 @@ theorem splitCall_ok (S : SplitFn M) {st : State} (h : SCBase s st) (g : SplitRe
       (hE'.sub fun r hr => ⟨r, by simp at hr ⊢; exact Or.inr hr, fun _ h => h⟩)
   obtain eD : (bytesAt q.callEntry.mem (Dst s) (L s)).drop (fl s) =
       gathered 64 s.mem (Src s + BitVec.ofNat 64 (16 * k0 s)) (Cnt s - k0 s) := by
-    rw [show L s = fl s + (L s - fl s) by omega_arith, Proof.Cmac.Stream.bytesAt_append,
+    rw [show L s = fl s + (L s - fl s) by omega_arith, Proof.Framework.BytesAt.bytesAt_append,
       List.drop_left' (length_bytesAt _ _ _), ← h.out]
     refine bytesAt_frame fS2 (fun r hr => ?_) (by omega_arith)
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
