@@ -19,6 +19,7 @@ import all Rind.Aarch64.GhashNeonCt
 import all Rind.Aarch64.GhashNeonInit
 import all Rind.Aarch64.Sha256HwAsm
 import all Rind.Aarch64.Sha256ScalarAsm
+import all Rind.Aarch64.Sha1NohwRoutine
 import all Rind.Aarch64.VpaesBlock
 import all Rind.Aarch64.VpaesCt
 import all Rind.Aarch64.VpaesModes
@@ -58,6 +59,7 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.ghashNeon.init_correct
 #check_spec_boundary rind.aarch64.sha256hw.sha256_block_data_order_hw_correct
 #check_spec_boundary rind.aarch64.sha256Scalar.sha256_block_data_order_nohw_correct
+#check_spec_boundary rind.aarch64.sha1Nohw.contract
 #check_spec_boundary rind.aarch64.vpaes.block_correct
 #check_spec_boundary rind.aarch64.vpaes.setKey_constant_time
 #check_spec_boundary rind.aarch64.vpaes.core_constant_time

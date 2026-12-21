@@ -2500,9 +2500,10 @@ def decode_rax1_advsimd_aarch64_instrs_vector_crypto_sha3_rax1 (Rd : (BitVec 5))
 
 def execute_aarch64_instrs_integer_arithmetic_rev (container_size : Nat) (d : Nat) (datasize : Nat) (n : Nat) : SailM Unit := do
   let operand ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
-  if container_size != datasize then reject else pure ()
-  let last := container_size / 8 - 1
-  let result := lanes (fun i => operand.extractLsb' ((last - i) * 8) 8) last
+  let bytes := container_size / 8
+  let result := lanes (fun i =>
+    let base := i / bytes * bytes
+    operand.extractLsb' ((base + bytes - 1 - i % bytes) * 8) 8) (datasize / 8 - 1)
   (X_set d datasize (result.setWidth datasize))
 
 def decode_rev_aarch64_instrs_integer_arithmetic_rev (Rd : (BitVec 5)) (Rn : (BitVec 5)) (opc : (BitVec 2)) (sf : (BitVec 1)) : SailM Unit := do

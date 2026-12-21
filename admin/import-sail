@@ -1428,16 +1428,19 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
             decode = decode.replace("(shift >b 4)", "(shift > 4)")
         if key == "rev":
             decode = decode.replace("Int", "Nat").replace("(Unreachable ())", "reject")
-            # At full register width the single container is filled
-            # backwards, starting at the high byte and ending at byte 0.
-            for term in ("(index +i ((elements_per_container -i 1) *i 8))", "(index +i 8)", "(rev_index -i 8)",
+            # The input index advances across containers. The output index
+            # restarts at the high byte of each one (two for REV32 X).
+            for term in ("(Int.ediv datasize container_size)", "(Int.ediv container_size 8)",
+                         "let loop_c_upper := (containers -i 1)", "let loop_e_upper := (elements_per_container -i 1)",
+                         "(index +i ((elements_per_container -i 1) *i 8))", "(index +i 8)", "(rev_index -i 8)",
                          "(Sail.BitVec.updateSubrange result (rev_index +i 7) rev_index "
                          "(Sail.BitVec.extractLsb operand (index +i 7) index))"):
                 if term not in run:
                     raise ValueError("changed REV indexing")
-            run = run.split("  let result ←")[0] + """  if container_size != datasize then reject else pure ()
-  let last := container_size / 8 - 1
-  let result := lanes (fun i => operand.extractLsb' ((last - i) * 8) 8) last
+            run = run.split("  let result ←")[0] + """  let bytes := container_size / 8
+  let result := lanes (fun i =>
+    let base := i / bytes * bytes
+    operand.extractLsb' ((base + bytes - 1 - i % bytes) * 8) 8) (datasize / 8 - 1)
   (X_set d datasize (result.setWidth datasize))"""
         if key in ("extr", "ext"):
             decode = decode.replace("(Int.shiftl (BitVec.toNat imm4) 3)", "(8 * imm4.toNat)")

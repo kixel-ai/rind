@@ -2017,14 +2017,34 @@ slice alone. Sail, OCaml and the lean-sail runtime are absent from both
 the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
 Sail Lean backend, the Python importer and the EL0 interface. The importer
 checks source patterns and emits hand-written Lean replacements for
-operations including register extension, bit masks, SP alignment for unscaled
-scalar transfers, polynomial products,
+operations including register extension, bit masks, byte reversal within
+scalar containers, SP alignment for unscaled scalar transfers, polynomial products,
 MixColumns, table lookup, doubling multiplies, SHA rounds, single-lane LD1,
 SUBHN and its partial vector write (`Vpart_set`). The proofs
 compare VG and RindIsa with the emitted slice. The correspondence of these
 replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../admin/sail/LICENSE) covers the snapshot and
 generated files and grants no patent rights.
+
+[`contract`](Rind/Aarch64/Sha1NohwRoutine.lean) proves aws-lc's scalar
+`sha1_block_data_order_nohw` on ArmPilot for any positive block count, chaining
+value and input separate from the digest and the 96-byte frame: from entry
+through RET it stores the [`sha1.compress`](Rind/HashSpec.lean) fold, writes
+only the digest and the frame, restores x18–x30 and SP, and fetches and
+accesses exactly the public addresses of [`Contract`](Rind/Aarch64/Sha1NohwContract.lean).
+[`Sha1NohwCode.lean`](Rind/Aarch64/Sha1NohwCode.lean) lists the 1,018 words
+and the kernel checks their Sail decoding; `Sha1NohwBlock.lean` proves one
+block against [`HolSha1.block`](Rind/HolSha1.lean) for an arbitrary chaining
+value, which `block_words` equates with `sha1.compress`.
+`sh/subshell.sh prove -- admin/prove lean Rind.Aarch64.Sha1NohwRoutine`
+extracts the symbol from the AArch64 release library and runs
+[Sha1NohwCheck.lean](Sha1NohwCheck.lean) on it, as does the full Lean run. It
+checks the bytes hold the proven words (`released`, from which
+`placed_release` gives the contract's code hypothesis), then executes one to
+three blocks from unaligned input with two chaining values and compares the
+result, ABI, memory and traces with the contract as a differential test. The
+Rust dispatcher `sha1_compress_blocks` stays opaque to the translation, so no
+wrapper axiom or mark rests on this contract yet.
 
 `sh/subshell.sh vg -- admin/prove lean ArmPilot` builds the standalone
 library and replays the pilot and all local imports through a fresh Lean

@@ -891,7 +891,7 @@ result_inputs() {
     local -a helpers=(check_count sample_memory_gib hold files_hash rooted_hash result_key result_hash workflow_job)
     local -a asm=(triple build_asm asm_block rind_symbol rind_index relocations symbol_bounds
         rind_static resolve_calls symbol_aligned stable_name)
-    local -a isa=(rind_isa rind_text olean_audit repo_closure lean_check)
+    local -a isa=(rind_isa build_aarch64_asm rind_text olean_audit repo_closure lean_check)
     local -a cache=(artifact_cache cached cached_locked cancel_on_exit cancel_jobs stop_tree)
     local -a paths=(thirdparty/s2n-bignum .github/actions/nix .github/actions/prove admin/memory-budget)
     case $job in
@@ -2398,6 +2398,13 @@ rind_text() {
     od -An -v -tx1 -w16 "$1" | awk '{ $1 = $1; gsub(/ /, ""); printf "text %04x %s\n", 16 * (NR - 1), $0 }'
 }
 
+# The scalar SHA-1 contract executes the release symbol directly in Sail.
+# Like rind_isa, the scoped check takes the scratch lock around the rlib.
+build_aarch64_asm() {
+    build_asm aarch64
+    rind_static aarch64 rind::low::aarch64::sha1::sha1_block_data_order_nohw "$out/sha1-nohw.bin"
+}
+
 # Checks that each function rind proves in its own extension of VG's AArch64
 # and x86_64 models, `proofs/verified-garbage/RindIsa/`, is in rind's build
 # the machine code its theorem is about: `rind-asm` prints each function's
@@ -2429,7 +2436,7 @@ rind_isa() {
     python3 admin/prove-bytes peepholes >"$dir/original"
     proofs/verified-garbage/.lake/build/bin/rind-asm originals | LC_ALL=C sort >"$dir/modeled"
     diff -u "$dir/original" "$dir/modeled"
-    build_asm aarch64
+    build_aarch64_asm
     build_asm x86_64
     # x86_64 ELF relocations can name a section shared by multiple
     # statics. Look up the symbol each instruction expects in that section.
@@ -6877,12 +6884,18 @@ fi
 # A scoped run builds its modules and stops: the checks below are the whole
 # `lean`'s, and its key names a build of every module.
 if [[ ${#modules[@]} -gt 0 ]]; then
+    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* ]]; then
+        (hold scratch && build_aarch64_asm)
+    fi
     hold_lean_host
     hold lake
     cd proofs
     lean_deps
     # Lake resolves a bare target name as a library before looking for a module.
     lake_build "${modules[@]/#/+}"
+    if [[ " ${modules[*]} " == *" Rind.Aarch64.Sha1Nohw"* ]]; then
+        lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
+    fi
     if [[ " ${modules[*]} " == *" Rind.X86_64.Kraken "* ]]; then
         kraken_bytes
     fi
@@ -6949,6 +6962,7 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     python3 admin/lean_dependencies.py --roots >"$out/lean-roots"
     result_shell=prove result_hash "$out/lean-normalized" lean admin/limb32-proof admin/lean-modules admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/kernel-replay-cache.py admin/kernel-replay-cache-test admin/check-bv-lrat admin/check-bv-lrat.lean admin/test-lean-dependencies admin/test-lean-cache admin/lean_cache.py admin/lean-reviewed "$out/lean-roots" admin/lean_dependencies.py admin/lean_foundations.py admin/lean_axioms.py admin/lean_source.py admin/olean-audit-fixtures admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
+        "$out/sha1-nohw.bin" \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/arm/{openssl/keccak1600-armv4.s,keccak1600_armv4.rs} \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
@@ -6981,6 +6995,7 @@ cd proofs
 ../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2
 lake_build
+lean_check --run Sha1NohwCheck.lean "../$out/sha1-nohw.bin"
 kraken_bytes
 ../admin/spec-tests/check-core-models placement
 # The generation reads the proofs the build just checked, using the drivers
