@@ -39,7 +39,7 @@ PINS = [
     ("BoringSSL", "copied code", "admin/import-boringssl", REV),
     ("BAIF's curve25519-dalek fork", "Lean translation, specs and proofs", "admin/import-dalek", REV),
     ("OpenSSL", "copied code", "admin/import-openssl", REV),
-    ("HACL\\*", "Vale's x86_64 AES-GCM and its proof excerpts", "admin/import-hacl", REV),
+    ("HACL\\*", "Vale's x86_64 AES-GCM, its proof excerpts, and the AES and CTR specs", "admin/import-hacl", REV),
     ("pyca/verified-garbage", "copied code and the Lean ISA models its proofs rest on", "admin/import-vg", REV),
     ("sail-arm", "Armv9.4-A, translated from Arm ASL 2023-03", "admin/import-sail", REV),
     ("Sail", "Lean backend for the AArch64 pilot", "admin/sail-snapshot", REV),

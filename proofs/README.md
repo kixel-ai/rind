@@ -63,7 +63,7 @@ and the lemmas Mathlib and Aeneas prove:
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
-| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512, SymCrypt's and HACL*'s RSASSA-PSS | each is the spec it names | review against the pinned upstream file and [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s |
+| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512, SymCrypt's and HACL*'s RSASSA-PSS and AES/CTR | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`. For the others, use [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s |
 | Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
@@ -227,7 +227,7 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 
 - [`Rind.Aes`](Rind/Aes.lean), RFC 9001's AES header protection: `rind.vale.aesHeaderMask`
 - [`Rind.AesKw`](Rind/AesKw.lean), SP 800-38F's KW and KWP: every definition
-- [`Rind.AesModes`](Rind/AesModes.lean), SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
+- [`Rind.AesModes`](Rind/AesModes.lean), SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
 - [`Rind.Argon2.BlakeSpec`](Rind/Argon2/BlakeSpec.lean), RFC 7693's BLAKE2b: every definition
 - [`Rind.Argon2.BlockSpec`](Rind/Argon2/BlockSpec.lean), RFC 9106's compression function G: every definition
 - [`Rind.Argon2.HashSpec`](Rind/Argon2/HashSpec.lean), RFC 9106's H0 and variable-length hash H': every definition
@@ -6550,6 +6550,9 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/AesModes.lean`, `Rind/AesModesBytes.lean`, and `Rind/AesKw.lean`,
   SP 800-38A's CTR and CBC and SP 800-38F's key wrap on bytes, and
   `Rind/<Arch>/{AesModesLow,AesModesApi,AesKw}.lean`, their proofs;
+  `Rind/HaclAes.lean`, HACL*'s `Spec.AES` and `Spec.Agile.CTR` for AES-128 and
+  AES-256, transliterated, and `Rind/HaclAesEq.lean`, which proves them Vale's
+  AES and `Rind/AesModes.lean`'s 128-bit-counter `aesCtr128`;
   `hol-light/x86_64/aes_hw_spec.ml`, AES on the AES-NI instructions and CTR32's
   counter blocks, for the x86_64 routines' HOL Light proofs; and
   `Rind/GhashSpec.lean` and
@@ -6855,6 +6858,11 @@ vectors the spec passes.
   by the CRT. `Rind/RsaPssHacl.lean` proves its RSASSA-PSS equal to
   `Rind/Hacl/RsaPss.lean`'s, signing for keys whose CRT operation computes
   `m^d mod n` and whose `e` inverts it.
+- That `Rind/HaclAes.lean` transliterates HACL*'s AES-128 and AES-256
+  encryption and CTR from `Spec.AES`, `Spec.GaloisField`, `Spec.Agile.Cipher`
+  and `Spec.Agile.CTR`, including the loops and byte conversions from
+  `Lib.LoopCombinators`, `Lib.Sequence` and `Lib.ByteSequence` at
+  [f557259007db](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446).
 - That `Rind/Hacl/RsaPss.lean` transliterates HACL*'s `specs/Spec.RSAPSS.fst`
   and the library definitions it uses, at the commit it cites.
 - That `Rind/HaclRfc8439.lean` transliterates HACL*'s

@@ -53,7 +53,8 @@ NON_TRIVIAL_HAND_MODELS = frozenset(
 # definitions, by name or namespace, that state it, or None for all of its
 # definitions. The module's other declarations, such as lemmas and helpers that
 # grounded specs share, stay reviewed. Each is grounded by, or waits there on, a quest under
-# quest/m2/tcb/spec-grounding/.
+# quest/m2/tcb/spec-grounding/, or on a GitHub issue while no audited spec covers it
+# (rind#2446 for the AES modes).
 SPECS_AWAITING_GROUNDING = {
     "Rind.Spec": (
         "RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's "
@@ -120,8 +121,10 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
+    # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
+    # bytes, is grounded in HACL*'s `Spec.Agile.CTR` (`Rind.HaclAesEq`).
     "Rind.AesModes": (
-        "SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding",
+        "SP 800-38A's CTR mode at every counter width, its CBC mode, and RFC 5652's PKCS#7 padding",
         tuple(f"rind.vale.{name}" for name in (
             "ctrBlock", "aesCtr", "cbcEncrypt", "cbcDecrypt", "pkcs7Pad", "pkcs7Unpad",
         )),
