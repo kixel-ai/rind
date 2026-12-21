@@ -1666,6 +1666,13 @@ entry. Routines called only by other VG routines can be covered through the
 calls in VG's text. The checker also scans VG's Lean source for `sorry` and
 `axiom`.
 
+For every imported root, the architecture's `Axioms.lean` checks the witness
+and axioms of its `_ct` theorem. [TESTING.md](../TESTING.md) lists the
+corresponding BINSEC regions. On a re-pin, compare each public observation in
+the registered contract with the Rust call and the stub in `admin/ct-binsec`.
+The harness checks the set of imports and that each region calls its routines,
+but cannot detect a changed observation in an unchanged signature.
+
 `Rind/<Arch>/VgP256.lean` uses the generated bridges to VG's contracts for the P-256 public key,
 ECDH, and ECDSA verification routines rind runs, one per wrapper in
 `low::<arch>::p256_vg`, over `VerifiedGarbage.Spec.EcKey`, `Spec.Ecdh`, and
@@ -1691,15 +1698,15 @@ for the P-384 public key and ECDSA verification routines, over
 `VerifiedGarbage.Spec.EcKey.P384` and `Spec.Ecdsa.Verify.P384`, and
 `Rind/VgP384.lean` proves VG's P-384 matches rind's. The P-256 and P-384
 theorems below rest on them.
-The theorem in `Rind/X86_64/VgP256Ct.lean` proves `VG.ConstantTime` of
-x86_64's ECDH with AVX-512 IFMA, over `Cosim/ProgsX86_64P256.lean`'s `Prog` of it (the
-routine and the scrub VG appends, from the vendored `Impl/` closure, whose
-two tables of points `admin/import-vg-models --tables` writes and checks are
-VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
-text; no theorem about rind's wrappers uses it. It stands for the routine's
-leakage where `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh` checks the
-Rust around it under BINSEC, the routine stubbed by its contract, in place of
-an SDE trace. Since `Rind.X86_64.Axioms` imports it, and so reaches the
+The theorems in `Rind/<Arch>/VgP256Ct.lean` and `Rind/<Arch>/VgP384Ct.lean`
+prove `VG.ConstantTime` of VG's P-256 and P-384 routines, over its `Prog` of
+each (the routine and the scrub VG appends, from the vendored `Impl/` closure,
+whose two tables of points `admin/import-vg-models --tables` writes and checks
+are VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
+text. BINSEC checks both architectures' Rust calls in `ct_binsec_vg_ec`,
+the IFMA agreement and verification calls in `ct_binsec_p256_ifma_ecdh`
+and baseline P-384 multiplication in `ct_binsec_p384_base`.
+Since `Rind.X86_64.Axioms` imports them, and so reaches the
 ignored tables, a direct Lake build or an editor session needs
 `admin/import-vg-models --tables` run first, as `admin/prove` does.
 
@@ -1740,28 +1747,29 @@ x86_64 leakage proofs below need, so a re-pin that changes them fails
 `parse_mitigated_fips`, `MlKemDecapKey.keygen_mitigated_fips`,
 `decaps_undecoded_fips`, and `decaps_parsed_fips`, and the `MlKemApi`
 theorems over them, rest on them, with rind's glue in `mid/mlkem.rs` and its
-fallback to rind's arithmetic proven around them. The ten theorems in
+fallback to rind's arithmetic proven around them. The twelve theorems in
 `Rind/X86_64/VgMlKem768Ct.lean` state `VG.ConstantTime` of x86_64's key
 generation and decapsulation with AVX-512 and of encapsulation, with `H(ek)`
-given or not, at each of its four widths, over `Cosim.ProgsX86_64`, VG's own
+given or not, at each of its four widths, and of both checks of an
+encapsulation key, whose every input is public, over VG's own
 `Prog` terms (each function as VG emits it with its cleanup, `Fn.keyGen` and
 the others), which `vg-print` and
 `admin/vg-bytes --progs` bind to VG's assembly text; no theorem about rind's
-wrappers uses them. They stand for the routines' leakage where
-`mid::mlkem::ct_binsec_mlkem768_vg` checks the Rust around them under BINSEC,
-each AVX-512 routine stubbed by its contract, in place of an SDE trace.
+wrappers uses them. BINSEC checks the wrappers in
+`ct_binsec_mlkem768_vg`, `ct_binsec_mlkem768_vg_fallback` and
+`ct_binsec_mlkem768_widths`, including both key checks.
 The ten in `Rind/X86_64/VgMlKem768Scrub.lean` state `VG.VerifiedScrubbed` of
 the same programs with the same entry conditions and public observations.
 They project the scratch clause of each registered postcondition. On return
 each byte of the 32 KiB scratch buffer is zero or unchanged. The register,
 flag and stack guarantees are those of `VG.X86_64.NoResidue`.
 
-On aarch64, `Rind/Aarch64/VgMlKem768Ct.lean` checks the four encapsulation
-programs in `Cosim.ProgsAArch64` against the registered proofs, including
-their constant tables and Keccak callees. The only input bytes their traces
+On aarch64, `Rind/Aarch64/VgMlKem768Ct.lean` checks the encapsulation key
+check and the four encapsulation programs in `Cosim.ProgsAArch64` against the registered proofs, including
+their constant tables and Keccak callees. The only input bytes the traces of encapsulation
 may reveal are the public matrix seed ρ at the end of the encapsulation key.
 `low::aarch64::mlkem768_vg::ct_binsec_mlkem768_vg_aarch64` checks the Rust
-wrapper with both callees, with and without the cached hash.
+key check and both encapsulation variants, with and without the cached hash.
 
 `Rind/Aarch64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the
 aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, `Fn.sealWhole` and
@@ -1774,9 +1782,10 @@ specs, which `Rind/VgChaCha20Poly1305.lean` imports and proves is
 Stack wiping and leakage are separate properties. The contracts they use, VG's
 `Spec/ChaCha20Poly1305/Contract.lean`, are vendored by `admin/import-vg-models`
 with the modules of VG's `Impl/` they need, so a re-pin that changes them
-fails `admin/import-vg-models --check`. The two leakage theorems in
+fails `admin/import-vg-models --check`. The four leakage theorems in
 `Rind/Aarch64/VgChaCha20Poly1305Ct.lean` state `VG.ConstantTime` of the SVE2
-seal and open over `Cosim.Progs`, VG's own `Prog` terms, and `vg-print` with
+and NEON seal and open, and the two in
+`Rind/X86_64/VgChaCha20Poly1305Ct.lean` of the IFMA ones, over VG's own `Prog` terms, and `vg-print` with
 `admin/vg-bytes --progs` binds those terms to VG's assembly text.
 `Rind/X86_64/VgChaCha20Poly1305.lean` uses the generated bridges to VG's theorems about the x86_64 AVX-512 IFMA routines the same way, VG's
 theorems `ScrubFn.seal_scrubbed` and `ScrubFn.open_scrubbed` at the `ifma`
@@ -5388,8 +5397,8 @@ a shared reference.
 `Rind/Aarch64/VgAesGcmCt.lean` proves Rind's constant-time contracts for the
 three routines, which no theorem about rind's wrappers uses yet;
 `admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
-`ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
-authentication outcome. Without the crypto extension all three key sizes
+`ct_binsec_aes_gcm_prepared` checks the wrapper using the three contracts.
+Without the crypto extension all three key sizes
 run `composed` at every length, alternating CTR and GHASH over 128-byte
 chunks and a final remainder. `Rind/Aarch64/AesGcmComposed.lean` proves it
 GCTR and GHASH (`composed_spec`) from `AesModesLow.lean`'s CTR proof and
@@ -6586,15 +6595,13 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/VgChaCha20Poly1305.lean`, the proof that pyca/verified-garbage's
   ChaCha20-Poly1305 spec is `Rind/Spec.lean`'s, and
   `Rind/Aarch64/VgChaCha20Poly1305.lean`, the aarch64 one pass over its SVE2
-  and NEON routines, and `Rind/Aarch64/VgChaCha20Poly1305Ct.lean`, the two theorems that
-  state the leakage of the SVE2 ones over `verified-garbage/Cosim/Progs.lean`
-  (`Cosim/PrintMain.lean`'s `vg-print` prints them for `admin/vg-bytes`), and
-  `Rind/Aarch64/VgMlKem768Ct.lean`, the four that state ML-KEM-768 encapsulation's over
-  `Cosim/ProgsAArch64.lean`, and `Rind/X86_64/VgMlKem768Ct.lean`, the ten that state ML-KEM-768's over
-  `Cosim/ProgsX86_64.lean` (as `Rind/X86_64/VgP256Ct.lean` states IFMA
-  P-256 ECDH's over `Cosim/ProgsX86_64P256.lean`), and
-  `Rind/X86_64/VgMlKem768Scrub.lean`, the ten that state the scrubbing of the
-  same ML-KEM-768 programs; `Rind/VgChaCha20.lean`, the proof that
+  and NEON routines, and `Rind/<Arch>/Vg*Ct.lean`, the theorems that
+  state the leakage of every VG routine rind calls over
+  `verified-garbage/Cosim/ProgsAArch64.lean` and
+  `verified-garbage/Cosim/ProgsX86_64Roots.lean`
+  (`Cosim/PrintMain.lean`'s `vg-print` prints them for `admin/vg-bytes`);
+  `Rind/X86_64/VgMlKem768Scrub.lean`, the ten scrubbing theorems for ML-KEM-768;
+  `Rind/VgChaCha20.lean`, the proof that
   pyca/verified-garbage's ChaCha20 spec is `Rind/Spec.lean`'s,
   `Rind/VgSha3.lean`, the proof that its SHAKE128 and SHAKE256, which its
   FIPS 204 spec hashes with, are `Rind/Sha3.lean`'s sponge,

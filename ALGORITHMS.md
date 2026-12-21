@@ -816,13 +816,13 @@ including the proof and test inputs that differ from the shipped code.
   cores without SHA-3, which so earns a ? there; it derives their constant-time theorems from VG's
   checked registrations. No theorem about rind's wrapper uses those results yet, so the wrapper's
   timing rests on `admin/ctgrind`, which suppresses every secret-dependent branch report inside VG's
-  open, and on `ct_qemu_aes_gcm_vg`. It uses those of its x86_64 AES-CTR, which earns a ?, and
-  proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven the one rind's
-  Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC contract over the
-  equivalent inverse cipher, binds its Rust call to that contract by an axiom `admin/prove lean`
-  checks the bytes of, and proves rind's AES-CBC API around it from sixteen blocks on Linux and
-  macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's AES-GCM spec is Vale's,
-  and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
+  open, and on BINSEC in `ct_binsec_aes_gcm_prepared`. It uses those of its x86_64 AES-CTR, which
+  earns a ?, and proves rind's AES-CTR API around them from four blocks, with VG's AES spec proven
+  the one rind's Vale-based proofs use. rind proves its adapted AES-CBC decryption meets VG's CBC
+  contract over the equivalent inverse cipher, binds its Rust call to that contract by an axiom
+  `admin/prove lean` checks the bytes of, and proves rind's AES-CBC API around it from sixteen
+  blocks on Linux and macOS. It uses those of its x86_64 AES-GCM, with rind's proof that VG's
+  AES-GCM spec is Vale's, and proves rind's AES-GCM API around them on Zen 5, which earns a ? there.
 
 ### [sail-arm](https://github.com/rems-project/sail-arm)
 

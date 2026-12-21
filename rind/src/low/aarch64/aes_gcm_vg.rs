@@ -241,6 +241,23 @@ mod tests {
     use super::*;
     use crate::low::aarch64::aes::{AesKey, HwKey};
 
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_gcm_prepared() {
+        use low::ct::into_secret;
+        let token = HaveCryptoExt::for_binsec_aes();
+        low::ct_binsec::checked(|| {
+            let key = AesKey192::new(&into_secret([1; 24]), token);
+            let cell = LazyVgKey::new(token);
+            let vg = cell.get(&key);
+            let nonce = into_secret([2; 12]);
+            let aad = into_secret([3; 13]);
+            let mut msg = into_secret([4; 257]);
+            let tag = vg.seal(&nonce, &aad, &mut msg);
+            vg.open(&nonce, &aad, &mut msg, &tag)
+        });
+    }
+
     /// An empty cell, if the CPU has the crypto extension.
     fn cell() -> Option<LazyVgKey> {
         HaveCryptoExt::check().map(LazyVgKey::new)

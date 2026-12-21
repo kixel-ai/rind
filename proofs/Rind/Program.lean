@@ -42,6 +42,22 @@ elab "specialize_program% " eager:("whnf ")? t:term : term => do
   withTransparency .all do
     Meta.transform e (pre := fun x => do
       if !x.getUsedConstantsAsSet.toList.any bad.contains then return .done x
+      -- Reduce closed field coordinates before descending into their
+      -- definitions. In particular Ed25519's d uses a recursive inverse.
+      if x.isAppOfArity ``Fin.val 2 && !x.hasFVar then
+        if let .ok y := Kernel.whnf (← getEnv) {} x then
+          if y.isRawNatLit then return .done y
+      -- Apply a projected generator to its fixed arguments before
+      -- traversing it (Ed25519 selects the point operation by a Bool).
+      if x.getAppNumArgs > 1 && x.getAppFn.constName?.any (fun n =>
+          n == `VG.Impl.Ed25519.X86_64.Point64.Ops.dbl || n == `VG.Impl.Ed25519.X86_64.Point64.Ops.add) then
+        let y ← whnf x
+        if y != x then return .visit y
+      -- A generator can map a fixed optional curve to a call name. Reduce
+      -- the map before traversing its otherwise unused curve type argument.
+      if x.isAppOfArity ``Option.map 4 then
+        let y ← whnf x
+        if y != x then return .visit y
       if x.isLet || x.isProj || x.isHeadBetaTarget || x.getAppFn.constName?.any bad.contains then
         if eager.isNone && !x.isProj && !x.isLet then
           if let some y ← unfoldDefinition? x then return .visit y.headBeta
@@ -50,7 +66,7 @@ elab "specialize_program% " eager:("whnf ")? t:term : term => do
         -- For instance the index bound in Keccak's round-constant table.
         -- The boundary check follows the lemma's type, as for other proofs.
         if ← isProof x then
-          -- Vector length proofs can still name the hash’s Word abbreviation.
+          -- Bounds can still name a hash word or curve field size.
           let ty ← deltaExpand (← inferType x) bad.contains
           return .done (← mkAuxTheorem ty x)
         throwError "cannot specialize {x.getAppFn}"
