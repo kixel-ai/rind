@@ -144,8 +144,9 @@
 # feature set, below. Ed25519 verification on x86_64 CPUs with AVX2 and
 # without AVX-512 IFMA uses the generic Straus loop over s2n-bignum's proven
 # point routines.
-# rind replays VG's vendored Lean proofs, audits their compiled axioms and
-# generates the FFI contracts for its spec bridges. Hardware,
+# rind registers the selected VG proofs individually, replays them in Lean's
+# kernel, audits their compiled axioms and generates the FFI contracts for its
+# spec bridges. Hardware,
 # SDE and QEMU cosimulation check the instruction models.
 # With AVX-512 IFMA, X25519 and Ed25519 run
 # pyca/verified-garbage's whole operations, SHA-512 included, whose Lean
@@ -1416,7 +1417,7 @@ arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
 status = "assumed"
 note = "the compiled proof of rind.aarch64.SlhDsaSign.api_generate_spec reaches an unaudited declaration in Rind.Aarch64.SlhDsaGlue"
-proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the SHAKE256 batch adapters and eight-way SHA-256 dispatch, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, rind's four-way SHA-256 compression on the SHA-256 instructions, whose Lean proof is over its models of the NEON intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's Lean proof of sha256_block_data_order_hw, of the object code rind's build emits, on its extension of pyca/verified-garbage's aarch64 model, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
+proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the eight-way SHA-256 dispatch, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to aws-lc's sha256_block_data_order_hw, which rind runs with the crypto extension, rind's four-way SHA-256 compression on the SHA-256 instructions, whose Lean proof is over its models of the NEON intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's Lean proof of sha256_block_data_order_hw, of the object code rind's build emits, on its extension of pyca/verified-garbage's aarch64 model, which rind cosimulates against the CPU, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#415, unmerged, which rind pins at 79120e64 and proves FIPS 180-4's, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600, sha3_keccak_f1600_alt, sha3_keccak2_f1600, sha3_keccak4_f1600, and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean"
 
 [[verified]]
@@ -1435,7 +1436,7 @@ arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "sha", "sse4.1"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.SlhDsaSign.api_generate_spec reaches an unaudited declaration in Rind.X86_64.SlhDsaGlue"
-proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the SHAKE256 batch adapters and eight-way SHA-256 dispatch, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions for every lane, rind's four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proofs of those SHA-256 routines, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
+proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the eight-way SHA-256 dispatch, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to sha256_compress_blocks_shaext and sha256_finish_shaext, which rind runs with the SHA extensions for every lane, rind's four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proofs of those SHA-256 routines, of the object code rind's build emits, on s2n-bignum's x86 model with the instructions awslabs/s2n-bignum#450, unmerged, adds to it at 7ef212f3, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean"
 
 [[verified]]
@@ -1454,7 +1455,7 @@ arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "!sha"]
 status = "assumed"
 note = "the compiled proof of rind.x86_64.SlhDsaSign.api_generate_spec reaches an unaudited declaration in Rind.X86_64.SlhDsaGlue"
-proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the SHAKE256 batch adapters and eight-way SHA-256 dispatch, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to OpenSSL's sha256_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3 but not the SHA extensions, rind's eight-way AVX2 SHA-256 compression and four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proof of that routine, of the object code rind's Linux build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
+proof = "rind's Lean proof, through Aeneas and hand models of the parameter sets' Params impls and of the eight-way SHA-256 dispatch, quote-checked against the Rust, of its signature API's SLH-DSA key generation, hedged signing with the empty context, and verification, for every parameter set of FIPS 205's table 2, of the bytes the system random source draws, against rind's transliteration of FIPS 205, down to OpenSSL's sha256_block_data_order_avx2, which rind runs on CPUs with AVX2, BMI1, BMI2, POPCNT, and SSSE3 but not the SHA extensions, rind's eight-way AVX2 SHA-256 compression and four-way AVX2 SHAKE256, or on CPUs with AVX-512 F and VL its eight-way Keccak-f and SHAKE256, whose Lean proofs are over its models of the AVX2 and AVX-512 intrinsics, which rind tests against the CPU, and s2n-bignum's Keccak-f routines, composed with rind's HOL Light proof of that routine, of the object code rind's Linux build emits, on s2n-bignum's x86 model with the instructions rind adds to it, which rind cosimulates against the CPU, and s2n-bignum's HOL Light proofs of sha3_keccak_f1600 and sha3_keccak4_f1600_alt, of s2n-bignum's own object code, which rind transliterates; the 128-bit sets these rows time run no SHA-512"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean"
 
 [[verified]]
@@ -1472,7 +1473,7 @@ operations = [
 arch = "x86_64"
 status = "assumed"
 note = "the compiled proof of rind.x86_64.SlhDsaSign.api_generate_spec reaches an unaudited declaration in Rind.X86_64.SlhDsaGlue"
-proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants, SHAKE256 batch adapters and eight-way SHA-256 dispatch. Without AVX2, the serial SHA-256 loop uses the proven SHA-NI, AVX, SSSE3 or scalar routines and SHAKE256 uses s2n-bignum's proven Keccak-f routines. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
+proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants and eight-way SHA-256 dispatch. Without AVX2, the serial SHA-256 loop uses the proven SHA-NI, AVX, SSSE3 or scalar routines and SHAKE256 uses s2n-bignum's proven Keccak-f routines. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Axioms.lean"
 
 [[verified]]
@@ -1492,7 +1493,7 @@ arch = "aarch64"
 os = "linux"
 status = "assumed"
 note = "the compiled proof of rind.aarch64.SlhDsaSign.api_generate_spec reaches an unaudited declaration in Rind.Aarch64.SlhDsaGlue"
-proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants, SHAKE256 batch adapters and eight-way SHA-256 dispatch. Without crypto instructions, the serial SHA-256 loop uses aws-lc's proven sha256_block_data_order_nohw and SHAKE256 uses s2n-bignum's proven Keccak-f routines including sha3_keccak4_f1600_alt. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
+proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants and eight-way SHA-256 dispatch. Without crypto instructions, the serial SHA-256 loop uses aws-lc's proven sha256_block_data_order_nohw and SHAKE256 uses s2n-bignum's proven Keccak-f routines including sha3_keccak4_f1600_alt. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Axioms.lean"
 
 [[verified]]
@@ -1509,8 +1510,8 @@ operations = [
 ]
 arch = "portable"
 status = "assumed"
-note = "the SHAKE256 batch adapters and serial SHA-256 finish still use handwritten Lean models"
-proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants, SHAKE256 batch adapters and eight-way SHA-256 dispatch. On the 64-bit portable backend Lean proves the serial SHA-256 loop and SHAKE256 down to the Rust compression and Keccak-f functions. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
+note = "the serial SHA-256 finish still uses a handwritten Lean model"
+proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants and eight-way SHA-256 dispatch. On the 64-bit portable backend Lean proves the serial SHA-256 loop and SHAKE256 down to the Rust compression and Keccak-f functions. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Axioms.lean"
 
 [[verified]]
@@ -2946,6 +2947,17 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSeal
 
 [[verified]]
 library = "rind"
+theorems = ["rind.aarch64.chacha20_poly1305_sealer"]
+operations = ["chacha20poly1305-sealer/*"]
+arch = "aarch64"
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and generic 64-bit Poly1305 paths."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
 theorems = ["rind.x86_64.chacha20_poly1305_sealer"]
 operations = ["chacha20poly1305-sealer/*"]
 arch = "x86_64"
@@ -2968,17 +2980,6 @@ since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
 status = "assumed"
 note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
 proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. Only scalar Poly1305 runs here."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
-
-[[verified]]
-library = "rind"
-theorems = ["rind.aarch64.chacha20_poly1305_sealer"]
-operations = ["chacha20poly1305-sealer/*"]
-arch = "aarch64"
-since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
-status = "assumed"
-note = "the ChaCha20-Poly1305 sealer proof relies on the unaudited hand model in Rind.ChaChaSealerModel"
-proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted NEON Poly1305 kernel."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
 
 [[verified]]

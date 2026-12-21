@@ -22,7 +22,7 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.KeccakCall
 public import VerifiedGarbage.Proof.MlKem.Mem16
 import VerifiedGarbage.Proof.Framework.RelCTAssoc
 import VerifiedGarbage.Proof.MlKem.AArch64.HashProof
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.AArch64.Noise.Output
 import VerifiedGarbage.Proof.MlKem.CoeffW
 import VerifiedGarbage.Proof.MlKem.Mem

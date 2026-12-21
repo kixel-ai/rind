@@ -248,9 +248,9 @@ establishes, and what it does not:
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
   declarations in a fresh kernel and checks their transitive axioms. This
-  includes [AArch64 RSA public precomputation](../../proofs/verified-garbage/VgOwned/Rsa/AArch64.lean),
-  whose local registration binds the cleanup proof to the program printed
-  for the assembly check. Both the Lean and ArmPilot replays check every
+  includes [rind's VG registrations](../../proofs/README.md#verified-garbages-models).
+  For each assembly root Lean binds the verified code to the program the
+  printer uses for the assembly check. Both the Lean and ArmPilot replays check every
   `bv_decide` LRAT certificate of `Rind` and
   `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
   regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted

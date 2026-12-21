@@ -18,6 +18,7 @@ imported = [
   "rind/src/low/x86_64/aes_gcm_vaes/*.s",
   "proofs/verified-garbage/ArmPilot/Generated/*",
   "proofs/verified-garbage/VgOwned/**/*.lean",
+  "proofs/verified-garbage/VerifiedGarbage/Artifacts/**/*.lean",
 ]
 
 [[source]]
@@ -511,6 +512,7 @@ files = [
   "proofs/verified-garbage/RindIsa/AArch64/BignumDemont.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumEq.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModAdd.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/BignumModinv.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumModSub.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumMontmul.lean",
   "proofs/verified-garbage/RindIsa/AArch64/BignumMux.lean",
@@ -533,6 +535,7 @@ license = "Apache-2.0 OR BSD-3-Clause"
 copyright = ["Copyright (c) Individual contributors."]
 files = [
   "proofs/verified-garbage/VgOwned/**/*.lean",
+  "proofs/verified-garbage/VerifiedGarbage/Artifacts/**/*.lean",
   "rind/src/low/*/vg/*.rs",
   "rind/src/low/x86_64/avx_ifma/vg_*.rs",
 ]

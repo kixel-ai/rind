@@ -7,7 +7,7 @@ import VerifiedGarbage.Proof.Sha3.AArch64.Sums
 public import VerifiedGarbage.Impl.MlKem.AArch64.AddSubW
 import VerifiedGarbage.Proof.MlKem.AArch64.Ntt16.Halves
 public import VerifiedGarbage.Proof.MlKem.AArch64.Coeff16
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 public import VerifiedGarbage.Impl.MlKem.AArch64.Codec12W
 public import VerifiedGarbage.Proof.MlKem.AArch64.Codec16.Lanes
 public import VerifiedGarbage.Proof.MlKem.AArch64.Common
@@ -1101,7 +1101,7 @@ section
 @[expose] public section
 
 namespace VG.Proof.MlKem.AArch64.Codec16
-open VG VG.AArch64 VG.Proof.MlKem.AArch64 VG.Proof.Rc4.AArch64
+open VG VG.AArch64 VG.Proof.MlKem.AArch64 VG.Proof.AArch64.Vec
 open VG.Impl.MlKem.AArch64.Codec16 (encMath)
 
 theorem math_ok (s : State) (hm : s.v .v16 = encMask) :
@@ -1129,7 +1129,7 @@ end
 namespace VG.Proof.MlKem.AArch64.Codec16
 open VG VG.AArch64 VG.Proof.MlKem VG.Proof.MlKem.AArch64 VG.Spec.MlKem
 open VG.Impl.MlKem.AArch64.Codec16 (encMath maskVec)
-open VG.Proof.Rc4.AArch64
+open VG.Proof.AArch64.Vec
 
 theorem low_byte (v : BitVec 128) {j : Nat} (hj : j<8) :
     (v.extractLsb' 0 64).extractLsb' (8*j) 8 = vbyte v j := by
@@ -1172,7 +1172,7 @@ open VG VG.AArch64 VG.Proof.MlKem VG.Proof.MlKem.AArch64 VG.Spec.MlKem
 open VG.Proof.MlKem.AArch64.Codec16
 open VG.Impl.MlKem.AArch64.Codec12W (encBodyW encW)
 open VG.Impl.MlKem.AArch64.Codec16 (maskVec)
-open VG.Proof.Rc4.AArch64
+open VG.Proof.AArch64.Vec
 
 /-- Code that writes none of `preservedV` keeps their low halves. -/
 theorem WP.vcs {c : Prog isa} {s : State} {Q : State → Prop}

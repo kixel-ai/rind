@@ -434,15 +434,20 @@ theorem Lifts.jump {w : BitVec 32} {off : Int}
   exact ⟨t, b, xs, _, z, e, .seq (.word (pc ▸ fetch) (edge a)) path, rb, sb, pz,
     data, by rw [pc]; exact .join (t := []) (l := [p]) (x := []) ⟨rfl,rfl,rfl⟩ obs, trace⟩
 
-/-- ABI preservation discharges the outer return. The model proof is used
-at the internally constructed stream, after the last call has been linked. -/
-theorem Lifts.routine (body : Lifts im c p r)
-    (ret : im.fetch r = some (.ofNat 32 AArch64.retWord)) :
+/-- The trace determines the observations through RET, including which
+return site is reached by a routine with multiple exits. -/
+def ThroughRet (im : Image) (c : Prog isa) (p : Addr) : Prop :=
     ∃ D, UniqueTrace D ∧ ∀ {s a} (trace : List Leak) (post : State → Prop),
       RindRelated s a → s.vg.syms = im.symbols → a.pc = p →
       (∀ u, ∃ b, Exec isa c (feed s u) trace b ∧ b.vg.gpr .x30 = s.vg.gpr .x30 ∧ post b) →
       ∃ pcs data z b, SailExec im a pcs z ∧ RindRelated b z ∧ z.pc = a.x 30 ∧ post b ∧
-        D trace pcs data ∧ z.trace = a.trace ++ data := by
+        D trace pcs data ∧ z.trace = a.trace ++ data
+
+/-- ABI preservation discharges the outer return. The model proof is used
+at the internally constructed stream, after the last call has been linked. -/
+theorem Lifts.routine (body : Lifts im c p r)
+    (ret : im.fetch r = some (.ofNat 32 AArch64.retWord)) :
+    ThroughRet im c p := by
   obtain ⟨D, hd, body⟩ := body
   refine ⟨Chain D (Fixed [r]), hd.chain (uniqueFixed _), ?_⟩
   intro s a trace post rel sym pc contract
@@ -460,5 +465,55 @@ theorem Lifts.routine (body : Lifts im c p r)
     ef.pc.trans (rel.gpr .x30).symm, ok, ?_, by simpa [log] using ef.trace⟩
   rw [(run.det (e b.vg.unknowns)).1, pz]
   simpa using (Chain.join (E := Fixed [r]) obs (u := []) (k := [r]) (y := []) ⟨rfl,rfl,rfl⟩)
+
+/-- A tail branch can select two different return sites. The trace fixes
+the selected arm for every input stream. -/
+theorem ThroughRet.branch {cond : Cond} (test : Routes im cond p q r)
+    (yes : ThroughRet im c q) (no : ThroughRet im d r) :
+    ThroughRet im (.ite cond c d) p := by
+  obtain ⟨D, hd, yes⟩ := yes
+  obtain ⟨E, he, no⟩ := no
+  refine ⟨Choice p D E, hd.choice p he, ?_⟩
+  intro s a trace post rel sym pc contract
+  obtain ⟨_, e, _⟩ := contract s.vg.unknowns
+  have next (q) : RindRelated s { a with pc := q } :=
+    ⟨⟨rel.gpr, rel.sp, rel.nzcv, rel.dit, rel.low, rel.mem⟩, rel.fp⟩
+  cases e with
+  | @iteT _ _ _ _ _ t eval _ =>
+    obtain ⟨_, _, _, _, path, rb, lr, ok, obs, log⟩ :=
+      yes t post (next q) sym rfl fun u => by
+        obtain ⟨v, run, h⟩ := contract u
+        cases run with | iteT _ sub => exact ⟨v, sub, h⟩
+    exact ⟨_, _, _, _, .seq (test s a true rel.toRelated eval pc) path, rb, lr, ok,
+      by rw [pc]; exact .yes obs, log⟩
+  | @iteF _ _ _ _ _ t eval _ =>
+    obtain ⟨_, _, _, _, path, rb, lr, ok, obs, log⟩ :=
+      no t post (next r) sym rfl fun u => by
+        obtain ⟨v, run, h⟩ := contract u
+        cases run with | iteF _ sub => exact ⟨v, sub, h⟩
+    exact ⟨_, _, _, _, .seq (test s a false rel.toRelated eval pc) path, rb, lr, ok,
+      by rw [pc]; exact .no obs, log⟩
+
+/-- The direction comparison before a tail branch consumes no inputs and
+leaves the outer link intact. -/
+theorem ThroughRet.cmp {reg : AArch64.Reg} (cmp : Placed im [.cmpImmW reg 0] p q)
+    (scope : Supported [.cmpImmW reg 0]) (tail : ThroughRet im c q) :
+    ThroughRet im (.seq (.block [.cmpImmW reg 0]) c) p := by
+  obtain ⟨D, hd, first⟩ := cmp.run scope
+  obtain ⟨E, he, go⟩ := tail
+  refine ⟨Chain D E, hd.chain he, ?_⟩
+  intro s a t post rel sym pc contract
+  let m := { s with vg := s.vg.flagsAdd (s.vg.read .w reg) (~~~0#32) true }
+  obtain ⟨_, z, path, rm, sm, pz, ⟨_, obs, log⟩, rerun⟩ :=
+    first (b := m) (t := []) rel sym pc rfl
+  obtain ⟨_, _, _, _, path', rb, lr, ok, obs', log'⟩ :=
+    go t post rm sm pz fun u => by
+      obtain ⟨v, run, h⟩ := contract u
+      cases run with | seq l r =>
+      cases l with | block e =>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (e.symm.trans (rerun u)))
+      exact ⟨v, r, h⟩
+  exact ⟨_, _, _, _, .seq path path', rb, lr.trans ((rm.gpr .x30).trans (rel.gpr .x30).symm),
+    ok, .join obs obs', by rw [log', log, List.append_assoc]⟩
 
 end ArmPilot.Routine

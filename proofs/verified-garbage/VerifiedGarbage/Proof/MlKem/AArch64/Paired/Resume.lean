@@ -11,7 +11,7 @@ import VerifiedGarbage.Proof.MlKem.AArch64.Paired.Memory
 import VerifiedGarbage.Proof.MlKem.AArch64.Noise.Cover
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Scalar
 import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Zero
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.Sha3.AArch64.Sums
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Readonly
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Vector

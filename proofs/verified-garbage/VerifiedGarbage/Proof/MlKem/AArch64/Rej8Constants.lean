@@ -1,7 +1,7 @@
 module
 public import VerifiedGarbage.Proof.MlKem.AArch64.Rej8Probe
 
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.Lit
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
@@ -17,7 +17,7 @@ import VerifiedGarbage.Proof.Framework.AArch64.Exec
 namespace VG.Proof.MlKem.AArch64.Rej8
 open VG VG.AArch64 VG.Proof.MlKem.AArch64 VG.Spec.MlKem VG.Proof.MlKem
 open VG.Impl.MlKem.AArch64.Rej8
-open VG.Proof.Rc4.AArch64
+open VG.Proof.AArch64.Vec
 
 def vectorConsts : List Instr :=
  maskVec .v16 [0,1,1,2,3,4,4,5,6,7,7,8,9,10,10,11] ++

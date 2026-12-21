@@ -7,8 +7,10 @@ RindIsa programs used by `vg-cosim`. Counts include repeated instructions
 and callees. Branches, call sites and layout are outside this count.
 
 [translate](../../Rind/X86_64/Kraken/Translate.lean) handles position-independent
-instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles
-aligned RIP-relative MOVDQA and VMOVDQA symbol loads. Each returns a Kraken
+instructions and [translateLoad](../../Rind/X86_64/Kraken/Symbol.lean) handles RIP-relative
+MOVDQA, VMOVDQA, PADDD and PSHUFB symbol loads.
+[translateTable](../../Rind/X86_64/Kraken/Table.lean) handles reads from
+named tables under a separate memory premise. Each returns a Kraken
 AST and a Lean witness for that AST. The check compares
 each distinct encoding with GNU objdump and Kraken's AT&T parser. This is a
 differential test of the encoder. The existing object and assembly checks
@@ -38,6 +40,11 @@ joins VG's four 128-bit lanes in register order, with lane 0 in the low
 bits. The 512-bit copy proof covers both VG's full register set (`E5Op`)
 and its low sixteen registers (`ZOp`).
 
+VEX.128 and VEX.256 VPSRLD shift each 32-bit word independently. The
+[proof](../../Rind/X86_64/Kraken/Vex.lean) splits Kraken's lane map at
+128 bits and shows that immediate counts from 32 through 255 give zero.
+The observer records no event for these register shifts.
+
 VMOVQ from a general-purpose register or an XMM register copies the low
 64 bits and clears bits 64–511, even when the source and destination are
 the same XMM register. VG's `EOp` writes a zero-extended YMM value and
@@ -59,23 +66,42 @@ Both legacy load constructors
 them. Misaligned accesses fail in the source model, so the successful-step
 proof excludes Kraken's alignment fault.
 
+[PackedRead](../../Rind/X86_64/Kraken/Read.lean) covers memory-source
+PADDD and PSHUFB and their VEX.128 and VEX.256 forms. Legacy SSE requires
+16-byte alignment and preserves the upper lanes. VEX allows unaligned
+reads and clears bits above the result. For 256-bit operands, each half
+of the memory operand contributes only to its own 128-bit lane. The
+observer sees one read at the effective address.
+
 For RIP-relative `.sym` loads, the path and observer use the same memory
 transfer proof as for base registers. Each binding must show that the end
 of the instruction plus the sign-extended disp32 reaches the symbol plus
 its addend. The encoder test uses the zero placeholder before relocation.
-Table offsets determine absolute addresses only for a shared public base.
 
-The corpus covers 800,282 of 969,440 instructions through 18,307 distinct
-encodings, leaving 169,158 unproved. The covered count includes 165
-loads conditional on the linked displacement. Including the operand matrix
-and RIP-relative forms, objdump and Kraken's AT&T parser check 87,710 rows.
+VG's scalar ALU, MOVDQU, VMOVDQU and VMOVDQU32 table reads take their
+values from embedded words. Each binding must establish `tableImage` at
+the step, so the ordinary 8-, 16-, 32- or 64-byte load is permitted and
+returns those words in order. `Matches` connects that load to Kraken's
+mapped bytes. `TableRead.constantTime` shows that equal source offsets
+and a shared public symbol address give equal observations for every
+Kraken choice. The path records the full address. Binding these steps
+into whole routines still requires preserving the table contents and
+accounting for the offset conversion in `Shape`.
+
+The corpus covers 806,582 of 969,440 instructions through 18,849 distinct
+encodings, leaving 162,858 unproved. Of those covered, 472 loads
+require a linked displacement and 5,342 reads require a table image.
+Including the operand matrix and RIP-relative forms, objdump and Kraken's
+AT&T parser check 91,298 rows.
 The matrix exercises base, displacement and indexed addressing for aligned
-moves, VMOVD stores, and VMOVDQU64 at both widths, plus all 16 destinations
-for each of the three RIP-relative symbol loads. For VINSERTI64X4 it checks
+moves, VMOVD stores, VMOVDQU64 at both widths and the six packed reads.
+It includes the six RIP-relative packed reads and all 16 destinations
+for each RIP-relative MOVDQA and VMOVDQA form. For VINSERTI64X4 it checks
 all 256 immediates, each destination aliasing either source, and base,
 displacement and indexed memory operands. It checks every register pair for
-both VG
-forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
+both VG forms of the 512-bit VMOVDQA64 copy and both VMOVQ register sources.
+VPSRLD cases cover every register pair and every immediate at both widths.
+Indexed table reads exercise all four scales and all nine scalar ALU operations.
 
 [Static](../../Rind/X86_64/Kraken/Static.lean) refines RindIsa's RIP-relative
 `vmovdqa64` of a `ymm` from a static, for all 32 registers, to Kraken's

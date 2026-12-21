@@ -15,7 +15,9 @@ meta import VerifiedGarbage.Spec.Ed25519.ExpandedSign
 meta import VerifiedGarbage.Spec.Ed25519.KeyPair
 meta import VerifiedGarbage.Spec.Gcm.Contiguous
 meta import VerifiedGarbage.Spec.Gcm.Prepared
+meta import VerifiedGarbage.Spec.Hmac.Generic
 meta import VerifiedGarbage.Spec.MlKem.EncapsH
+meta import VerifiedGarbage.Spec.Pbkdf2.Generic
 meta import VerifiedGarbage.Spec.X25519.Contract
 import all Rind.VgAvxIfma
 import all Rind.VgAudit.Artifacts.AesCtr.X86_64

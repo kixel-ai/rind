@@ -2,7 +2,7 @@ module
 public import Rind.Aarch64.RindSail
 public import RindIsa.Proven
 public import Rind.Aarch64.MlDsaCt
-public import Rind.Aarch64.Sha256ScalarAsm
+public import Rind.Aarch64.Sha256ScalarSail
 public import Rind.Aarch64.VpaesSail
 public import Rind.Aarch64.VpaesPlacement
 public import Rind.Aarch64.VpaesModes
@@ -13,24 +13,27 @@ import all ArmPilot.Scope
 # Proven AArch64 routines in Sail
 
 Every inline block and every call-free function in rind's AArch64 registry
-except the single-block decryptors and inverse schedules use only instructions
-refined against Sail. Those six await AESD or AESIMC. A placement certificate (`Layout`) for its image then
+except the Argon2 compressions, the single-block decryptors and the inverse
+schedules use only instructions refined against Sail. The Argon2 pair awaits
+UMULL and UMLAL, the other six AESD or AESIMC. A placement certificate (`Layout`) for its image then
 lifts each model run to Sail (`proven_returned`, `provenBlocks_lifted`), and
 `.constant` lifts any model constant-time theorem about it to identical Sail
 fetches and data addresses. Functions continue through the RET they end in.
-`sha256Scalar` and `mlDsaPointwise` show the composition. VPAES key setup and the schedule core have
-fixed-trace runs for every input stream. Their emitted functions lift through RET
-under linker assumptions. One-block wrappers still require placement, and
-CTR/CBC has model x30 preservation but still needs per-stream runs.
+`sha256ScalarSail` derives placement from the loaded function. VPAES key setup, the schedule core
+and both modes have fixed-trace runs for every input stream. Their emitted
+functions lift through RET under linker assumptions, including empty calls.
+One-block wrappers lift through RET under the same assumptions.
 -/
 
 @[expose] public section
 namespace ArmPilot.Routine
 open VG Rind.AArch64
 
-/-- AESD and AESIMC still need Sail word refinements. -/
-def pendingInverse : List String :=
-  ["rind::low::aarch64::aes::aes128_block_dec_asm",
+/-- UMULL, UMLAL, AESD and AESIMC still need Sail word refinements. -/
+def pending : List String :=
+  ["rind::low::aarch64::argon2::neon",
+   "rind::low::aarch64::argon2::sha3",
+   "rind::low::aarch64::aes::aes128_block_dec_asm",
    "rind::low::aarch64::aes::aes192_block_dec_asm",
    "rind::low::aarch64::aes::aes256_block_dec_asm",
    "rind::low::aarch64::aes::aes128_invert_asm",
@@ -38,9 +41,9 @@ def pendingInverse : List String :=
    "rind::low::aarch64::aes::aes256_invert_asm"]
 
 /-- Pin the exact gap so either new unsupported code or a newly covered
-inverse routine requires updating the lift. -/
+pending routine requires updating the lift. -/
 theorem proven_supported :
-    (proven.filter fun x => callFree x.prog && !supportedCode x.prog).map (·.path) = pendingInverse := by
+    (proven.filter fun x => callFree x.prog && !supportedCode x.prog).map (·.path) = pending := by
   decide +kernel
 
 /-- Only VPAES's callers use calls. -/
@@ -67,7 +70,7 @@ variable {im : Image} {p r : Addr}
 abbrev Ret (im : Image) (r : Addr) : Prop := im.fetch r = some (.ofNat 32 AArch64.retWord)
 
 theorem proven_returned {Pre : State → Prop} {x : Proven} (hx : x ∈ proven) (flat : callFree x.prog)
-    (ready : x.path ∉ pendingInverse) (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
+    (ready : x.path ∉ pending) (layout : Layout im x.prog p r) (preserve : PreservesX30 x.prog Pre)
     (ret : Ret im r) :
     Returned im x.prog p Pre := by
   have ok : supportedCode x.prog := by
@@ -81,21 +84,6 @@ theorem provenBlocks_lifted {x : String × Prog isa} (hx : x ∈ provenBlocks)
     (layout : Layout im x.2 p r) : Lifted im x.2 p r :=
   layout.lifted (List.all_eq_true.mp provenBlocks_supported x hx)
     (List.all_eq_true.mp provenBlocks_callFree x hx)
-
-private theorem sha256Scalar_preservesX30 :
-    PreservesX30 Sha256Scalar.prog rind.aarch64.sha256Scalar.Pre := by
-    intro s t u pre run
-    obtain ⟨v, correct, post⟩ := rind.aarch64.sha256Scalar.correct s pre
-    rw [(run.det correct).2]
-    exact post.abi.1 .x30 (by decide)
-
-theorem sha256Scalar_returned (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
-    Returned im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre :=
-  (layout.lifted (by decide +kernel) (by decide +kernel)).returned sha256Scalar_preservesX30 ret
-
-theorem sha256Scalar (layout : Layout im Sha256Scalar.prog p r) (ret : Ret im r) :
-    ReturnedConstant im Sha256Scalar.prog p rind.aarch64.sha256Scalar.Pre rind.aarch64.sha256hw.Pub :=
-  (sha256Scalar_returned layout ret).constant rind.aarch64.sha256Scalar.constant_time
 
 theorem mlDsaPointwise (n : Nat) (h : n = 4 ∨ n = 5 ∨ n = 7) (layout : Layout im (MlDsa.pointwiseAcc n) p r) :
     LiftedConstant im (MlDsa.pointwiseAcc n) p r (fun _ => True) rind.aarch64.MlDsaCt.PointwisePublic := by
@@ -204,7 +192,7 @@ theorem vpaesScheduleCoreTotal (pre : VpaesSchedulePre s) : ∃ n, Total schedul
 
 /-- Two fixed-trace input contracts share one decoder through the outer RET. -/
 private theorem paired {code : Prog isa} {a b : Machine} {s' : State} {t : List Leak}
-    (layout : Layout im code a.pc r) (ok : supportedCode code) (ret : Ret im r)
+    (lift : ThroughRet im code a.pc)
     (pc : b.pc = a.pc) (rel : RindRelated s a) (rel' : RindRelated s' b)
     (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols)
     (P Q : State → Prop)
@@ -213,7 +201,7 @@ private theorem paired {code : Prog isa} {a b : Machine} {s' : State} {t : List 
     ∃ pcs data x y v w, SailExec im a pcs x ∧ SailExec im b pcs y ∧
       RindRelated v x ∧ RindRelated w y ∧ P v ∧ Q w ∧
       x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
-  obtain ⟨_, unique, go⟩ := (layout.lifts ok).routine ret
+  obtain ⟨_, unique, go⟩ := lift
   obtain ⟨_, _, _, _, path, rv, lr, post, obs, log⟩ := go t P rel sym rfl left
   obtain ⟨_, _, _, _, path', relW, lr', post', obs', log'⟩ := go t Q rel' sym' pc right
   obtain ⟨rfl, rfl, _⟩ := unique obs obs' (a := []) (b := []) rfl
@@ -233,7 +221,7 @@ theorem vpaesScheduleCoreSail {a b : Machine} {s' : State} {k' : Setup}
   obtain ⟨t', _, run', _⟩ := vpaesScheduleCoreRun ⟨k', h'⟩
   obtain rfl := vpaesScheduleCoreConstantTime _ _ _ _ _ _ trivial trivial pub run run'
   obtain ⟨_, layout, ret⟩ := scheduleCoreLayout core helpers
-  exact paired layout (by decide +kernel) ret pc rel rel' sym sym' (Done k) (Done k')
+  exact paired ((layout.lifts (by decide +kernel)).routine ret) pc rel rel' sym sym' (Done k) (Done k')
     (vpaesScheduleCoreInputs h run) (vpaesScheduleCoreInputs h' run')
 
 end ScheduleCore
@@ -305,7 +293,7 @@ theorem vpaesSetKeySail {a b : Machine} {s s' : State} {alg : rind.vale.Algorith
   obtain ⟨_, _, run', _⟩ := setKey_run dec pre'
   obtain rfl := setKey_constant_time dec _ _ _ _ _ _ trivial trivial pub run run'
   obtain ⟨_, layout, ret⟩ := setKeyLayout dec caller core helpers
-  exact paired layout (by cases dec <;> decide +kernel) ret pc rel rel' sym sym'
+  exact paired ((layout.lifts (by cases dec <;> decide +kernel)).routine ret) pc rel rel' sym sym'
     (KeyPost dec alg kw s) (KeyPost dec alg kw' s')
     (vpaesSetKeyInputs dec alg kw pre run) (vpaesSetKeyInputs dec alg kw' pre' run')
 
@@ -318,6 +306,108 @@ theorem vpaesEmptyPreservesX30 (m : rind.aarch64.vpaes.Mode) :
   rw [same] at canonical
   obtain ⟨_, rfl⟩ := Exec.det canonical run
   exact abi.1 .x30 (by decide)
+
+section Modes
+open _root_.rind.aarch64.vpaes
+
+variable {j : Job} {m : Mode} {s : State}
+
+/-- Replacing the unused inputs leaves every CBC chaining value unchanged. -/
+private theorem chain_feed (j : Job) (u : Inputs) (i : Nat) :
+    ({ j with start := feed j.start u } : Job).chain i = j.chain i := by
+  induction i with
+  | zero => rfl
+  | succ i ih => rw [Job.chain, Job.chain, ih]; rfl
+
+/-- The public layout fixes the trace. Each stream still computes the output
+and final IV of the original job. -/
+theorem vpaesModeInputs (h : ModePre j) (u : Inputs) :
+    ∃ v, Exec isa (modeCode j.mode) (feed j.start u) j.trace v ∧
+      v.vg.gpr .x30 = j.start.vg.gpr .x30 ∧ ModePost j v := by
+  let k := { j with start := feed j.start u }
+  have pre : ModePre k :=
+    ⟨⟨h.bound, h.write, h.safeKey, h.safeTable, h.aligned, h.table, h.row, h.key, h.rounds, h.word⟩,
+      h.pos, h.src, h.dst, h.len, h.schedule, h.iv, h.dir, h.syms, h.sp, h.stack, h.writable,
+      h.read, h.update, h.ivSafe, h.ivKey, h.ivTable, h.dataStack, h.ivStack, h.keyStack, h.tableStack⟩
+  obtain ⟨v, e, post⟩ := pre.run
+  refine ⟨v, e, post.abi.1 .x30 (by decide), ?_, ?_, post.mem, post.abi, post.fp⟩
+  · intro i hi
+    have eq : k.out i = j.out i := by rw [Job.out, Job.out, chain_feed]; rfl
+    exact (post.result i hi).trans eq
+  · exact post.iv.trans (by rw [chain_feed]; rfl)
+
+theorem vpaesModeTotal (h : ModePre j) : Total (modeCode j.mode) j.start j.trace.length := by
+  intro u
+  obtain ⟨v, e, _⟩ := vpaesModeInputs h u
+  exact ⟨_, v, e, Nat.le_refl _⟩
+
+/-- CBC touches no memory on empty input. CTR may write its save area. -/
+def EmptyPost (m : Mode) (s v : State) : Prop :=
+  AArch64.abiPreserved s.vg v.vg ∧ v.x29 = s.x29 ∧
+    ∀ x, (m = .ctr → ¬(x - bottom .ctr s).toNat < 80) → v.vg.mem x = s.vg.mem x
+
+theorem vpaesEmptyInputs (pre : EmptyPre m s) (u : Inputs) :
+    ∃ v, Exec isa (modeCode m) (feed s u) (emptyTrace m s.vg.sp) v ∧
+      v.vg.gpr .x30 = s.vg.gpr .x30 ∧ EmptyPost m s v := by
+  obtain ⟨v, e, abi, fp, mem⟩ := empty_run m (s := feed s u) ⟨pre.1, pre.2⟩
+  exact ⟨v, e, abi.1 .x30 (by decide), abi, fp, mem⟩
+
+theorem vpaesEmptyTotal (h : EmptyPre m s) : Total (modeCode m) s (emptyTrace m s.vg.sp).length := by
+  intro u
+  obtain ⟨v, e, _⟩ := vpaesEmptyInputs h u
+  exact ⟨_, v, e, Nat.le_refl _⟩
+
+/-- The caller supplies the loaded helper images reached by the selected mode.
+CBC's pair loop also uses the alignment of its function entry. -/
+def ModeHelpers (im : Image) (m : Mode) (p : Addr) : Prop :=
+  if m = .ctr then CtrHelpers im else CbcHelpers im ∧ ∃ n : Nat, p = BitVec.ofNat 64 (16*n)
+
+private theorem modeThroughRet (caller : Loaded im (modeCode m) p) (helpers : ModeHelpers im m p) :
+    ThroughRet im (modeCode m) p := by
+  unfold ModeHelpers at helpers
+  unfold modeCode at caller ⊢
+  split at helpers
+  · next eq =>
+    rw [ite_eq_left eq] at caller ⊢
+    obtain ⟨_, layout, ret⟩ := ctrLayout caller helpers
+    exact (layout.lifts (by decide +kernel)).routine ret
+  · next ne =>
+    rw [ite_eq_right ne] at caller ⊢
+    exact cbcThroughRet caller helpers.1 helpers.2
+
+/-- A shared public layout gives identical fetch and data traces, with
+each caller's own output blocks, final IV and return address. -/
+theorem vpaesModeSail {a b : Machine} {s' : State} {l : _root_.rind.aarch64.vpaes.Layout}
+    {ks ks' : List rind.vale.Quad32} (caller : Loaded im (modeCode l.mode) a.pc)
+    (helpers : ModeHelpers im l.mode a.pc) (pc : b.pc = a.pc)
+    (pre : ModePre ⟨l, ks, s⟩) (pre' : ModePre ⟨l, ks', s'⟩)
+    (rel : RindRelated s a) (rel' : RindRelated s' b)
+    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
+    ∃ pcs data x y v w, SailExec im a pcs x ∧ SailExec im b pcs y ∧
+      RindRelated v x ∧ RindRelated w y ∧ ModePost ⟨l, ks, s⟩ v ∧ ModePost ⟨l, ks', s'⟩ w ∧
+      x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data :=
+  paired (modeThroughRet caller helpers) pc rel rel' sym sym'
+    (ModePost ⟨l, ks, s⟩) (ModePost ⟨l, ks', s'⟩) (vpaesModeInputs pre) (vpaesModeInputs pre')
+
+/-- Empty calls need no valid data, key or IV pointers. Only CTR uses the stack. -/
+theorem vpaesEmptySail {a b : Machine} {s' : State} (caller : Loaded im (modeCode m) a.pc)
+    (helpers : ModeHelpers im m a.pc) (pc : b.pc = a.pc)
+    (pre : EmptyPre m s) (pre' : EmptyPre m s') (sp : m = .ctr → s.vg.sp = s'.vg.sp)
+    (rel : RindRelated s a) (rel' : RindRelated s' b)
+    (sym : s.vg.syms = im.symbols) (sym' : s'.vg.syms = im.symbols) :
+    ∃ pcs data x y v w, SailExec im a pcs x ∧ SailExec im b pcs y ∧
+      RindRelated v x ∧ RindRelated w y ∧ EmptyPost m s v ∧ EmptyPost m s' w ∧
+      x.pc = a.x 30 ∧ y.pc = b.x 30 ∧ x.trace = a.trace ++ data ∧ y.trace = b.trace ++ data := by
+  refine paired (modeThroughRet caller helpers) pc rel rel' sym sym'
+    (EmptyPost m s) (EmptyPost m s') (vpaesEmptyInputs pre) ?_
+  have same : emptyTrace m s.vg.sp = emptyTrace m s'.vg.sp := by
+    by_cases h : m = .ctr
+    · rw [sp h]
+    · simp [emptyTrace, h]
+  rw [same]
+  exact vpaesEmptyInputs pre'
+
+end Modes
 
 theorem vpaesModePreservesX30 (m : rind.aarch64.vpaes.Mode) :
     PreservesX30 (rind.aarch64.vpaes.modeCode m)
@@ -378,3 +468,19 @@ proofs also use ArmPilot's bit-vector certificates. -/
 /-- info: 'ArmPilot.Routine.vpaesModePreservesX30' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.Routine.vpaesModePreservesX30
+
+/-- info: 'ArmPilot.Routine.vpaesModeInputs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesModeInputs
+
+/-- info: 'ArmPilot.Routine.vpaesModeTotal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesModeTotal
+
+/-- info: 'ArmPilot.Routine.vpaesEmptyInputs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesEmptyInputs
+
+/-- info: 'ArmPilot.Routine.vpaesEmptyTotal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.Routine.vpaesEmptyTotal

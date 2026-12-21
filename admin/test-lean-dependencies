@@ -22,8 +22,6 @@ axiom bignum_eq_spec_generated : True
 axiom sha256_block_data_order_avx2_generated : True
 """,
     "Foundations.Isa.Observer": "def observer : Nat := 3",
-    "Rind.Aarch64.SlhDsaShake": "def armShake : Nat := 4",
-    "Rind.Portable.SlhDsaShake": "def portableShake : Nat := 5",
     "Rind.Portable.SlhDsaGlue": "def portableGlue : Nat := 6",
     "Unknown": "def mystery : Nat := 2",
 }
@@ -38,8 +36,6 @@ theorem unknown : mystery = mystery := rfl
 theorem upstream : True := rind.x86_64.bignum_eq_spec_generated
 theorem localHol : True := rind.x86_64.sha256_block_data_order_avx2_generated
 theorem leakage : observer = observer := rfl
-theorem shakeArm : armShake = armShake := rfl
-theorem shakePortable : portableShake = portableShake := rfl
 theorem gluePortable : portableGlue = portableGlue := rfl
 theorem clean : True := trivial
 """
@@ -75,8 +71,6 @@ with tempfile.TemporaryDirectory() as directory:
         "upstream": None,
         "localHol": "Rind.X86_64.Generated.S2nBignum",
         "leakage": "Foundations.Isa.Observer",
-        "shakeArm": "Rind.Aarch64.SlhDsaShake",
-        "shakePortable": "Rind.Portable.SlhDsaShake",
         "gluePortable": "Rind.Portable.SlhDsaGlue",
         "clean": None,
     }.items():

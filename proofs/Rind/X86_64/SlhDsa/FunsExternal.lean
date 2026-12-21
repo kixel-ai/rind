@@ -5,7 +5,7 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The translated SLH-DSA calls the quote-checked hash models directly.
-The two `ByteArray` bounds on `Params` are selected by the array type. -/
+The `ByteArray` bounds on `Params` are selected by the array type. -/
 
 namespace rind.x86_64
 
@@ -13,18 +13,6 @@ namespace rind.x86_64
 def low.x86_64.sha256x8.sha256_finish_x8 :
   Array Std.U32 8#usize → Slice (Slice Std.U8) → Array Std.U8 8#usize →
     Result (Array (Array Std.U8 32#usize) 8#usize) := SlhDsaGlue.sha256FinishX8
-
-/-- Bind the quote-checked batch adapter to the translated 4-lane dispatch. -/
-def mid.sha3.batch4 {OUT P : Std.Usize} :
-    Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
-      Result (Bool × Slice (Array Std.U8 OUT)) :=
-  SlhDsaShake.batch SlhDsaGlue.keccak4x
-
-/-- Bind the quote-checked batch adapter to the translated 8-lane dispatch. -/
-def mid.sha3.batch8 {OUT P : Std.Usize} :
-    Slice (Array (Slice Std.U8) P) → Slice (Array Std.U8 OUT) →
-      Result (Bool × Slice (Array Std.U8 OUT)) :=
-  SlhDsaShake.batch SlhDsaGlue.keccak8x
 
 end rind.x86_64
 
