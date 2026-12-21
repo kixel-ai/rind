@@ -97,6 +97,14 @@ opaque low.arm.sha_armv4.compress_neon
 opaque low.arm.sha_armv4.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
+/-! Keccak-f on interleaved words or native lanes. -/
+
+opaque low.arm.keccak1600_armv4.permute_interleaved :
+  Array (Array U32 2#usize) 25#usize → Result (Array (Array U32 2#usize) 25#usize)
+
+opaque low.arm.keccak1600_armv4.permute_neon :
+  low.arm.cpu.HaveNeon → Array U64 25#usize → Result (Array U64 25#usize)
+
 /-- `ZeroableRef::new`, as `Rind.Armv7.Dispatch` models a `ZeroableRef`: its
 value. -/
 def low.generic.zeroise.ZeroableRef.new {T : Type} (value : T) :

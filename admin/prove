@@ -4565,16 +4565,27 @@ translated() {
 # every target. HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
 # `Digest::ct_equal`, which `verify` compares tags with.
-# For integer Keccak-f, translate the two lane conversions on either side
-# of the OpenSSL call. The assembly and dispatch are still outside this proof.
-# The target owns the hashes, entry guards and shared types. NIST and
-# Curve25519 meet in Curves, and AES and ChaCha20 meet in Symmetric.
+# Translate Keccak-f dispatch and the integer lane conversions down to
+# the two assembly calls whose contracts come from HOL Light.
+# The NIST curves' Agree impls live in Armv7.Nist. Their other operations
+# stay opaque here. `Rind/Armv7/{Types,Funs}External.lean` define
+# those boundaries.
 extract_armv7() {
     translates Armv7 || return 0
     (cd rind && charon cargo --preset=aeneas \
-        --start-from crate::low::arm::keccak1600_armv4::interleave \
-        --start-from crate::low::arm::keccak1600_armv4::deinterleave \
+        "${sha3[@]}" --include crate::low::generic::keccak8 \
+        --start-from '{impl crate::high::digest::Variant for crate::high::digest::Sha3_256Context}' \
+        --start-from '{impl crate::high::digest::Variant for crate::high::digest::Sha3_384Context}' \
+        --start-from '{impl crate::high::digest::Variant for crate::high::digest::Sha3_512Context}' \
+        --opaque crate::high::digest::SHA3_256 \
+        --opaque crate::high::digest::SHA3_384 \
+        --opaque crate::high::digest::SHA3_512 \
+        --start-from crate::low::arm::keccak1600_armv4::sha3_keccak_f1600 \
+        --start-from crate::low::arm::keccak1600_armv4::sha3_keccak4_f1600 \
+        --start-from crate::low::arm::keccak1600_armv4::sha3_keccak_nof4_f1600 \
         --include crate::low::arm::keccak1600_armv4 \
+        --opaque crate::low::arm::keccak1600_armv4::permute_interleaved \
+        --opaque crate::low::arm::keccak1600_armv4::permute_neon \
         --start-from crate::error::Error \
         --start-from crate::high::digest::Context \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha384Context}' \
@@ -6320,7 +6331,7 @@ done
 # block-function contract, as the portable backend's is. armv7's compares are
 # its own `CtEqual.lean`, over its generated axioms. The agreement model
 # uses Curves for agreement over Curve25519 and Nist.
-for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 ChaChaQuic X25519Bytes X25519 X25519Agreement Blockwise DigestAlgorithm \
+for file in Rng DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 ChaChaQuic X25519Bytes X25519 X25519Agreement Blockwise DigestAlgorithm Sha3 Sha3Witnesses \
     Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s|/- armv7: \([^/]*\) -/|\1|g
@@ -6596,9 +6607,17 @@ for file in NistKeyWitnesses AgreementKeyWitnesses; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# RSA verification also reaches SHA-384 and SHA-512. Only SHA-3 stays outside this model.
-sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+# ARMv7's SHA-3 proof needs the SHA-3 branches. Remove only x86-specific
+# sections and ARMv7 fallback alternatives from the shared dispatch model.
+sed '/^-- BEGIN x86_64/,/^-- END x86_64/d; /-- armv7:/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
+# ARMv7 and portable both split eight states into two groups of four.
+{
+    printf '%s\n' module 'public import Rind.Armv7.KeccakDispatch' '@[expose] public section' \
+        'open Aeneas Aeneas.Std Result rind.spec' 'namespace rind.armv7'
+    sed '1,/^-- BEGIN generic keccak8$/d; s/rind\.portable/rind.armv7/g' proofs/Rind/Portable/KeccakDispatch.lean
+} >proofs/Rind/Armv7/Keccak8.lean
+sed -i 's/Rind\.Armv7\.KeccakDispatch/Rind.Armv7.Keccak8/' proofs/Rind/Armv7/Sha3.lean
 # HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
 # those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
 # only the SHA-1 and SHA-256 statics, keys, and computations.
@@ -6940,10 +6959,6 @@ fi
 
 rind_isa
 
-# Armv7KeccakSource reads two files directly. Hash them alongside the
-# translations, checked quotes, vectors and assembly bindings so a summary
-# refresh without a Lake build also sees changes to them. For curve25519-dalek,
-# include the release and checksum from Cargo.lock and the enabled features.
 # `proofs/` pins the toolchain and Mathlib.
 {
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
@@ -6957,7 +6972,6 @@ if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
         "$out/sha1-nohw.bin" \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
-        rind/src/low/arm/{openssl/keccak1600-armv4.s,keccak1600_armv4.rs} \
         rind/src/low/{aarch64,x86_64} admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/rind-isa/release" "$out/assembly-axioms" "$out/dalek-inputs"
     # Keep the normalized translation key independent of the offline source

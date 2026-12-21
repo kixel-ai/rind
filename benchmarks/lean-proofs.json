@@ -1,6 +1,6 @@
 {
-  "checksum": "c381caf056cee124ebd98aec7a3e477408e56f794425ee63e21ff485b53f90e7",
-  "inputs": "b43d3f7f64f7e0bd3b1b2701fc8baa5722398bafc082e36e15b4efbf18dc7636",
+  "checksum": "7dca11f846c26a4205723764b95a580063fc2cc5a0a061382ee47b0fb6890b54",
+  "inputs": "059ac177751b12145c3575381f44d010770d76ec9d30efc07ad3b70168c626d2",
   "theorems": {
     "Rind.Argon2.Aarch64.derive_spec": "Rind.Aarch64.Argon2Binding",
     "Rind.Argon2.Aarch64.dispatch_spec": "Rind.Aarch64.Argon2Binding",
@@ -503,6 +503,10 @@
     "rind.x86_64.x448_from_scalar": "Rind.Edwards",
     "rind.x86_64.x448_generate": "Rind.Edwards",
     "rind.x86_64.x448_public_key": null,
-    "rind.x86_64.x448_shared_secret": null
+    "rind.x86_64.x448_shared_secret": null,
+    "rind.armv7.sha3_family_digest": "Rind.Armv7.Sha3",
+    "rind.armv7.sha3_family_context": "Rind.Armv7.Sha3",
+    "rind.armv7.sha3_family_finish_reset": "Rind.Armv7.Sha3",
+    "rind.armv7.sha3Family_fips202": "Rind.Armv7.Sha3"
   }
 }

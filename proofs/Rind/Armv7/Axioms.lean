@@ -5,6 +5,7 @@ import all Rind.Armv7.Curve25519.FunsExternal
 public import Rind.Armv7.Ed25519Witnesses
 public import Rind.Armv7.X25519Witnesses
 public import Rind.Armv7.DigestWitnesses
+public import Rind.Armv7.Sha3Witnesses
 public import Rind.Armv7.ChaChaWitnesses
 public import Rind.Armv7.ChaChaCipherWitnesses
 import Rind.BvAxioms
@@ -105,7 +106,7 @@ with the external contracts pinned in `Rind.Armv7.Dalek`.
 X25519's agreement also uses the generated NEON ladder axiom. Ed25519,
 the digest API and HMAC use the SHA wrapper theorems derived from
 `Rind.Armv7.Generated.HolLight`. The generator reads three HOL Light
-statements each for SHA-1 and SHA-256 and two for SHA-512. HMAC verification
+statements each for SHA-1 and SHA-256 and two each for SHA-512 and Keccak-f. HMAC verification
 also uses the constant-time comparison contracts.
 The AES and GHASH
 axioms are below.
@@ -309,6 +310,142 @@ A change here is a change to the trust base.
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_context
+
+/-- info: rind.armv7.witness.sha3Digest witnesses rind.armv7.sha3_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha3_family_digest using witness.sha3Digest
+
+/-- info: 'rind.armv7.sha3_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sha3_family_digest
+
+/-- info: rind.armv7.witness.sha3Context witnesses rind.armv7.sha3_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha3_family_context using witness.sha3Context
+
+/-- info: 'rind.armv7.sha3_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sha3_family_context
+
+/-- info: rind.armv7.witness.sha3FinishReset witnesses rind.armv7.sha3_family_finish_reset; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha3_family_finish_reset using witness.sha3FinishReset
+
+/-- info: 'rind.armv7.sha3_family_finish_reset' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sha3_family_finish_reset
+
+/-- info: rind.witness.noArguments witnesses rind.armv7.sha3Family_fips202; outside facts: [] -/
+#guard_msgs in
+#check_witness sha3Family_fips202 using rind.witness.noArguments
+
+/-- info: 'rind.armv7.sha3Family_fips202' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sha3Family_fips202
+
+/-- info: rind.armv7.witness.spongeNew witnesses rind.armv7.sponge_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_new_spec using witness.spongeNew
+
+/-- info: 'rind.armv7.sponge_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sponge_new_spec
+
+/-- info: rind.armv7.witness.absorb witnesses rind.armv7.sponge_absorb_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sponge_absorb_spec using witness.absorb
+
+/-- info: 'rind.armv7.sponge_absorb_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms sponge_absorb_spec
+
+/-- info: rind.armv7.witness.spongeFinish witnesses rind.armv7.sponge_finish_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness sponge_finish_spec using witness.spongeFinish
+
+/-- info: 'rind.armv7.sponge_finish_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sponge_finish_spec
+
+/-- info: rind.armv7.witness.squeeze witnesses rind.armv7.squeezing_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness squeezing_squeeze_spec using witness.squeeze
+
+/-- info: 'rind.armv7.squeezing_squeeze_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms squeezing_squeeze_spec
+
+/-- info: rind.armv7.witness.shake128New witnesses rind.armv7.shake128x4_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness shake128x4_new_spec using witness.shake128New
+
+/-- info: 'rind.armv7.shake128x4_new_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms shake128x4_new_spec
+
+/-- info: rind.armv7.witness.shake128Squeeze witnesses rind.armv7.shake128x4_squeeze_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness shake128x4_squeeze_spec using witness.shake128Squeeze
+
+/-- info: 'rind.armv7.shake128x4_squeeze_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms shake128x4_squeeze_spec
+
+/-- info: rind.armv7.witness.shake256Batch witnesses rind.armv7.shake256_batch_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness shake256_batch_spec using witness.shake256Batch
+
+/-- info: 'rind.armv7.shake256_batch_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ permute_interleaved_spec_generated,
+ permute_neon_spec_generated] -/
+#guard_msgs in
+#print axioms shake256_batch_spec
 
 /-- info: rind.armv7.witness.hmacHash witnesses rind.armv7.hmac_sha1_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

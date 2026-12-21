@@ -1278,6 +1278,21 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
 [[verified]]
 library = "rind"
 theorems = [
+    "rind.armv7.sha3_family_digest",
+    "rind.armv7.sha3_family_context",
+    "rind.armv7.sha3_family_finish_reset",
+    "rind.armv7.sha3Family_fips202",
+]
+operations = ["sha3-256/*", "sha3-512/*"]
+arch = "armv7"
+status = "assumed"
+note = "the compiled proof reaches the generated ARMv7 Keccak contracts over the unaudited AArch32 model"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the SHA3-256, SHA3-384, and SHA3-512 digest APIs, composed with HOL Light proofs of the ARMv7 integer and NEON Keccak-f wrappers against FIPS 202"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean"
+
+[[verified]]
+library = "rind"
+theorems = [
     "rind.aarch64.MlDsaApi.new_spec",
     "rind.aarch64.MlDsaApi.verify_44",
     "rind.aarch64.MlDsaApi.verify_44_returns",

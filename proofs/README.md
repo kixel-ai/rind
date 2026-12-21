@@ -4135,9 +4135,10 @@ models the `Algorithm` statics that hold them, and `Digest`, whose
 `&'static Algorithm` Aeneas cannot end a borrow of `Digest` across.
 
 SHA3-256, SHA3-384, and SHA3-512, and the generic SHAKE sponges ML-KEM and
-ML-DSA use, from rind's Rust sponge to s2n-bignum's Keccak-f routines, or on
-the portable backend to its own Keccak-f, in `Rind/X86_64/Sha3.lean`, which
-`admin/prove` also writes for aarch64 and the portable backend. The four-way
+ML-DSA use, from rind's Rust sponge to s2n-bignum's Keccak-f routines,
+OpenSSL's on armv7, or rind's own on the portable backend, in
+`Rind/X86_64/Sha3.lean`, which `admin/prove` also writes for aarch64,
+armv7 and the portable backend. The four-way
 Keccak proof covers the permutation interleaved ML-KEM-768 key generation shares
 across its lanes, and `Rind/X86_64/MlKemKeygenRow.lean` (copied to aarch64) how
 it schedules the lanes' inputs.
@@ -4297,7 +4298,11 @@ bytes, its 12 round pairs, two stack buffers, loop branch, and return copies.
 Both proofs bound their instruction, state, and stack accesses and read the
 round constants from the anchored release image. The Lean lane proofs in
 `Rind/Armv7/Keccak.lean` cover the interleave and deinterleave arithmetic.
-Slice 5 will compose the generated axioms with those lane lemmas.
+`Rind/Armv7/KeccakDispatch.lean` combines those lemmas with the generated
+HOL Light contracts. It proves that both CPU paths permute one state or
+the first N of four, preserving the rest. The shared SHA-3 and SHAKE proofs
+use these results and the generic eight-state split. Coverage remains
+`?` because the AArch32 model is unaudited.
 
 ML-KEM's polynomial arithmetic, against FIPS 203 as SymCrypt's Lean spec
 (`Rind/SymCrypt/MlKem.lean`, MIT) states it, and of rind's Rust the coding

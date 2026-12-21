@@ -322,6 +322,44 @@ theorem = "SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
 routine = "sha512_block_data_order_nohw"
 stack = 752
 
+[[axiom]]
+name = "permute_interleaved_spec_generated"
+wrapper = "rind::low::arm::keccak1600_armv4::permute_interleaved"
+file = "armv7/keccak_f1600_int.ml"
+rind = true
+theorem = "KECCAK_F1600_INT_WORDS_CORRECT"
+routine = "KeccakF1600"
+stack = 496
+
+[[axiom]]
+name = "permute_neon_spec_generated"
+wrapper = "rind::low::arm::keccak1600_armv4::permute_neon"
+file = "armv7/keccak_f1600_neon.ml"
+rind = true
+theorem = "KECCAK_F1600_NEON_SUBROUTINE_CORRECT"
+routine = "keccak_f1600_neon"
+stack = 72 # R4 and LR, D8-D15
+
+[[vocab]]
+hol = "EL"
+type = "num->((64)word)list->(64)word"
+lean = "({1}[{0}]!)"
+why = "As for 128-bit words, specialize the unspecified out-of-range element to zero"
+
+[[vocab]]
+hol = "keccak_even"
+type = "(64)word->(32)word"
+lean = "(rind.armv7.keccakInt.splitLane {0}).1"
+import = "Rind.Armv7.Keccak"
+why = "KECCAK_BIT_EVEN_ODD gives bit i of the first word as lane bit 2*i"
+
+[[vocab]]
+hol = "keccak_odd"
+type = "(64)word->(32)word"
+lean = "(rind.armv7.keccakInt.splitLane {0}).2"
+import = "Rind.Armv7.Keccak"
+why = "KECCAK_BIT_EVEN_ODD gives bit i of the second word as lane bit 2*i+1"
+
 [[vocab]]
 hol = "="
 type = "bool->bool->bool"

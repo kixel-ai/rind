@@ -3,7 +3,9 @@ module
 -- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.
 
 public import Rind.Armv7.Funs
+public import Rind.Armv7.Keccak
 public import Rind.HolSha1
+public import Rind.Keccak
 public import Rind.S2nSha256
 public import Rind.S2nSha512
 public import Rind.Spec
@@ -115,5 +117,16 @@ axiom sha512_block_data_order_nohw_spec_generated (state : Std.Array U64 8#usize
         (fun i => (rind.spec.blockWords ((blocks.val.drop (128 * i)).take 128)).map (·.bv))
         (state.val.map (·.bv)) (blocks.length / 128))
       h.length = 8 → r.val.map (·.bv) = h ⦄
+
+/-- `KECCAK_F1600_INT_WORDS_CORRECT` in `proofs/hol-light/armv7/keccak_f1600_int.ml:1274`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom permute_interleaved_spec_generated (a : Std.Array (Std.Array U32 2#usize) 25#usize) (A : List (BitVec 64)) :
+    (∀ j < 25, (((a.val[j]!.val[0]!).bv = (rind.armv7.keccakInt.splitLane (A[j]!)).1) ∧ ((a.val[j]!.val[1]!).bv = (rind.armv7.keccakInt.splitLane (A[j]!)).2))) →
+    low.arm.keccak1600_armv4.permute_interleaved a ⦃ r =>
+      ∀ j < 25, (((r.val[j]!.val[0]!).bv = (rind.armv7.keccakInt.splitLane ((rind.spec.keccak 24 A)[j]!)).1) ∧ ((r.val[j]!.val[1]!).bv = (rind.armv7.keccakInt.splitLane ((rind.spec.keccak 24 A)[j]!)).2)) ⦄
+
+/-- `KECCAK_F1600_NEON_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/keccak_f1600_neon.ml:718`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+axiom permute_neon_spec_generated (token : low.arm.cpu.HaveNeon) (a : Std.Array U64 25#usize) :
+    low.arm.keccak1600_armv4.permute_neon token a ⦃ r =>
+      (r.val.map (·.bv)) = (rind.spec.keccak 24 (a.val.map (·.bv))) ⦄
 
 end rind.armv7
