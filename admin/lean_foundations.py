@@ -78,16 +78,12 @@ SPECS_AWAITING_GROUNDING = {
         ),
     ),
     "Rind.HashSpec": (
-        "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, "
-        "RFC 5869's HKDF and RFC 8018's PBKDF2",
+        "FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5 and RFC 8018's PBKDF2",
         (
             "rind.spec.pad",
             "rind.spec.sha1",
             "rind.spec.sha256.hash",
             "rind.spec.md5",
-            "rind.spec.hmac",
-            "rind.spec.hkdfExtract",
-            "rind.spec.hkdfExpand",
             "rind.spec.pbkdf2",
         ),
     ),

@@ -63,7 +63,7 @@ and the lemmas Mathlib and Aeneas prove:
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
-| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512, SymCrypt's and HACL*'s RSASSA-PSS, AES/CTR and BLAKE2b | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`, and for BLAKE2b the digests `Rind/Argon2/HaclBlake2Test.lean` checks. For the others, use [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s |
+| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512, SymCrypt's and HACL*'s RSASSA-PSS, AES/CTR, BLAKE2b and agile HMAC and HKDF | each is the spec it names | review against the pinned upstream file. For AES/CTR, check the FIPS 197 and SP 800-38A vectors in `Rind/HaclAes.lean`, and for BLAKE2b the digests `Rind/Argon2/HaclBlake2Test.lean` checks. For the others, use [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs, HACL*'s RSASSA-PSS through `Rind/RsaPssHacl.lean`'s proof that it equals `Rind/Rsa.lean`'s and its HMAC and HKDF through `Rind/HaclHmacHkdf.lean`'s |
 | Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
@@ -96,6 +96,10 @@ read this file directly. Source comments, open namespaces and theorem
 pins cannot grant permission. Lean's `propext`, `Classical.choice` and
 `Quot.sound` are built in. The audit checks `bv_decide` certificates
 separately by name and type. None of these belong in the file.
+
+### HACL* Agile HMAC and HKDF
+
+[`Rind/HaclHmacHkdf.lean`](Rind/HaclHmacHkdf.lean) transliterates HACL*'s `Spec.Agile.HMAC` and `Spec.Agile.HKDF` at commit [`f557259007db9933442dde10aa995c1b00bd3446`](https://github.com/hacl-star/hacl-star/tree/f557259007db9933442dde10aa995c1b00bd3446), which `admin/import-hacl` also pins, with the `Lib.Sequence.generate_blocks` and `Lib.LoopCombinators.repeat_gen` loops HKDF-Expand runs. `rind.hacl.correspondence` proves `Rind.HashSpec`'s `hmac`, `hkdfExtract` and `hkdfExpand` equal to them for every hash `H`, assuming for HKDF-Expand only that `H` returns `hashLen` bytes, as HACL*'s result type of `hmac` states.
 
 ### `bv_decide` certificates
 
@@ -240,7 +244,7 @@ Rind-authored specs awaiting external grounding, unaudited until a proof shows e
 - [`Rind.Der.Oid`](Rind/Der/Oid.lean), X.690's DER of object identifiers: every definition
 - [`Rind.Ed25519`](Rind/Ed25519.lean), RFC 8032's PureEd25519 keys, signing and verification: `rind.spec.edClamp`, `rind.spec.edSmallOrderY`, `rind.spec.ed25519Scalar`, `rind.spec.ed25519PublicKey`, `rind.spec.ed25519Sign`, `rind.spec.ed25519Verifies`
 - [`Rind.GcmSpec`](Rind/GcmSpec.lean), SP 800-38D's truncated GCM tags: `rind.vale.gcmDecryptTrunc`
-- [`Rind.HashSpec`](Rind/HashSpec.lean), FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, RFC 5869's HKDF and RFC 8018's PBKDF2: `rind.spec.pad`, `rind.spec.sha1`, `rind.spec.sha256.hash`, `rind.spec.md5`, `rind.spec.hmac`, `rind.spec.hkdfExtract`, `rind.spec.hkdfExpand`, `rind.spec.pbkdf2`
+- [`Rind.HashSpec`](Rind/HashSpec.lean), FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5 and RFC 8018's PBKDF2: `rind.spec.pad`, `rind.spec.sha1`, `rind.spec.sha256.hash`, `rind.spec.md5`, `rind.spec.pbkdf2`
 - [`Rind.HolSha1`](Rind/HolSha1.lean), rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml: `rind.spec.holSha1`
 - [`Rind.HpkeSpec`](Rind/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
 - [`Rind.Nist`](Rind/Nist.lean), FIPS 186-5's ECDSA on P-384 and P-521 (P-256 is grounded by HACL*'s audited P-256 specification): `rind.spec.ecdsaP384Sign`, `rind.spec.ecdsaP384Verifies`, `rind.spec.ecdsaP521Sign`, `rind.spec.ecdsaP521Verifies`
@@ -6793,8 +6797,9 @@ vectors the spec passes.
   against the regenerated CNF, so the compiled bit-blaster and CNF generator
   stay trusted but Lean's LRAT checker does not, as
   [`bv_decide` certificates](#bv_decide-certificates) describes.
-- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
-  RFC 5869, and RFC 8018.
+- That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321 and RFC 8018;
+  its HMAC and HKDF rest instead on
+  [HACL*'s agile specs](#hacl-agile-hmac-and-hkdf).
 - That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1–5.3
   and 7.1.3 for base mode, nonces, secret export and scalar derivation,
   and draft-ietf-hpke-pq for labeled SHAKE256 seed derivation.

@@ -384,6 +384,8 @@ including the proof and test inputs that differ from the shipped code.
   tests check them byte for byte against Vale's routines. [`proofs/`](proofs/README.md) proves that
   code, and rind's Rust that splits the message into the routines' blocks and copies the partial
   ones, as EverCrypt's proven Low\* wrapper does, from its AEAD API down to Vale's routines.
+  [`proofs/Rind/HaclHmacHkdf.lean`](proofs/Rind/HaclHmacHkdf.lean) transliterates its agile HMAC and
+  HKDF specs and proves rind's HMAC, HKDF-Extract and HKDF-Expand specs equal to them over any hash.
 
 ### [mlkem-native]
 
