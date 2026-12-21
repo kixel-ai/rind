@@ -1273,6 +1273,13 @@ Local replays share per-module verdicts under
 `--verdict-dir <dir>` to choose another directory. GitHub Actions uses only
 an explicit verdict directory.
 
+To replay a scoped module and its exact local import closure, including every
+`bv_decide` LRAT certificate in that closure, run
+`admin/prove lean --replay <module>...`. Scoped replay uses an empty axiom
+allowlist, prints the checked module list and both check results, and writes no
+whole-run Lean summary. It accepts the same verdict-cache options as other
+Lean runs. Like the full Lean proof check, it requires Linux for `cake_lpr`.
+
 Use bare `admin/prove lean` for Rust quotation checks, kernel replay,
 the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
 (`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.

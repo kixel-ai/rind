@@ -28,7 +28,7 @@ def before [Kraken.Labels] (k : MachineData) (p : Std.Rco Int64) :
     | .jcc cond _ => some [.branch (cond.interp k.status)]
     | .jmp (.rel _) | .call (.rel _) | .ret | .push .. | .pop ..
     | .mov .. | .movzx .. | .lea .. | .cmovcc .. | .not .. | .xchg .. | .bswap ..
-    | .mul .. | .imul .. | .ror .. | .shl .. | .shr ..
+    | .mul .. | .imul .. | .neg .. | .shrd .. | .ror .. | .shl .. | .shr ..
     | .rorx .. | .shlx .. | .shrx .. | .adcx .. | .adox .. | .mulx ..
     | .add .. | .adc .. | .sub .. | .sbb .. | .and .. | .or .. | .xor ..
     | .cmp .. | .test .. => some []

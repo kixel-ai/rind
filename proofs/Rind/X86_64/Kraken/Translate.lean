@@ -42,6 +42,9 @@ def registers : (i : Instr) → Option { j : _root_.Instr // RindRefines i j }
     | some j => some ⟨_, cmov c j h d r⟩
     | none => none
   | .notReg d => some ⟨_, notReg d⟩
+  | .neg d => some ⟨_, neg d⟩
+  | .shrd d r n =>
+    if h : 1 ≤ n ∧ n ≤ 63 then some ⟨_, shrd d r n h⟩ else none
   | .xchg a b => some ⟨_, xchg a b⟩
   | .vg (.bswap d) => some ⟨_, (bswap d).lift⟩
   | .vg (.bswap32 d) => some ⟨_, (bswap32 d).lift⟩
@@ -106,6 +109,7 @@ inductive MemoryForm (m : MemOp) (a : AddrExpr) (i : VG.X86_64.Instr) (j : _root
 inductive IsaMemoryForm (m : MemOp) (a : AddrExpr) (i : Instr) (j : _root_.Instr) : Prop
   | move (form : IsaMove m a i j)
   | packed (form : PackedRead (.op m) a i j)
+  | vload (form : IsaRead m a i j)
 
 theorem MemoryForm.access {m : MemOp} {w : Width} {i j}
     (form : MemoryForm m (address m w) i j) (hw : w.bytes = m.scale) : Access i j := by
@@ -121,6 +125,7 @@ theorem IsaMemoryForm.access {m : MemOp} {w : Width} {i j}
   | packed f =>
     intro s t k h e _ p
     exact ⟨_, f.addrs s, f.transfer h e (h.ea m w hw p)⟩
+  | vload f => exact f.access hw
 
 inductive Witness : Instr → _root_.Instr → Prop
   | register {i j} {proof : RindRefines i j} (eq : registers i = some ⟨j, proof⟩) : Witness i j
@@ -159,6 +164,7 @@ def translate (i : Instr) : Option { j // Witness i j } :=
     | .vg (.mulx hi lo (.mem m)) => memory m fun _ => ⟨_, .read (.mulx hi lo)⟩
     | .vg (.cmov c d (.mem m)) => memory m fun _ => ⟨_, .read (.cmov c d)⟩
     | .vg (.vmovqLoad d m) => memory m fun _ => ⟨_, .read (.vmovq d)⟩
+    | .vload .vmovq d m => isaMemory m fun _ => ⟨_, .vload (.vmovq d)⟩
     | .vg (.mov d (.mem m)) => memory m fun _ => ⟨_, .move (.load d)⟩
     | .vg (.mov32 d (.mem m)) => memory m fun _ => ⟨_, .move (.load32 d)⟩
     | .vg (.movzx8 d m) => memory m fun _ => ⟨_, .move (.load8 d)⟩
