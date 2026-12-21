@@ -3409,6 +3409,9 @@ aarch64_aes_calls() {
         'unsafe fn aes256_expand(' 'unsafe extern "C" fn aes256_expand_asm('
     items rind/src/low/aarch64/aes.rs 'macro_rules! aes_invert_kernel {' \
         'aes_invert_kernel!(aes128_invert_asm,' 'aes_invert_kernel!(aes192_invert_asm,' 'aes_invert_kernel!(aes256_invert_asm,'
+    # The first invocation's item runs on through the other two and the
+    # `Ctr8` impl that dispatches to them, the next line to close at column 0.
+    items rind/src/low/aarch64/aes_ctr.rs 'macro_rules! aes_ctr8_kernel {' 'aes_ctr8_kernel!(aes128_ctr8_asm,'
     items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
 }
 check_quote Aarch64/Aes/FunsExternal aarch64_aes_calls
@@ -5401,6 +5404,9 @@ translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --start-from crate::low::aarch64::aes::AesDecKey::new \
     --start-from crate::low::aarch64::aes::AesDecKey::decrypt_block \
     --include crate::low::aarch64::aes_ctr \
+    --opaque crate::low::aarch64::aes_ctr::aes128_ctr8 \
+    --opaque crate::low::aarch64::aes_ctr::aes192_ctr8 \
+    --opaque crate::low::aarch64::aes_ctr::aes256_ctr8 \
     --start-from crate::low::aarch64::aes_ctr::apply \
     --include crate::low::aarch64::aes_cbc \
     --start-from crate::low::aarch64::aes_cbc::encrypt \

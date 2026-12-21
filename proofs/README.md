@@ -1858,6 +1858,10 @@ and the final RET. It derives x30 preservation from `Post.abi`
 and execution determinism. Public-equivalent calls have the same fetch
 and data traces in the machines' own word-by-word runs, each returning
 its own digest with the model's memory and ABI guarantees.
+[AesCtr8Sail.lean](Rind/Aarch64/AesCtr8Sail.lean) lifts the three AES-CTR
+loop kernels the same way, through `proven_loaded`: calls that agree on the
+pointers and chunk count fetch the same PCs and append the same data
+addresses, each XORing its own keystream into its own chunks.
 
 Key setup and the schedule core have a common model trace across all
 helper-call input streams. `vpaesScheduleCoreInputs` keeps the caller's
@@ -4963,6 +4967,20 @@ the expansion kernels and their `MaybeUninit` wrappers and trust the argument la
 against the release ELF objects and `admin/prove bytes` compares the Apple
 build. The proofs use the unaudited RindIsa model. ArmPilot refinement
 of the whole programs, including AESD and AESIMC, remains open.
+
+The CTR by-eight crypto-extension path uses three fixed-size assembly
+programs, one for each key size, each looping over every 128-byte chunk.
+`Rind/Aarch64/AesCtr8.lean` proves with a loop invariant over the chunks
+that each program XORs every block of the chunks with the cipher of its
+counter block, from the nonce and the 32-bit counter, and preserves x30 and
+the registers outside its lists. `AesBlock.lean` proves its branch and
+address traces depend only on the pointers and the chunk count.
+`AesCtr8Sail.lean` lifts both to paired Sail runs through the RET. The
+Aeneas bindings quote the macro and bind its safe wrappers, which pass the
+slice's pointer and length, to exactly those stores. `AesModesLow.lean`
+proves `generic::ctr::by8`'s single call and padded tail over them. The
+proofs use the unaudited RindIsa model, which ArmPilot refines for these
+instructions.
 
 On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
 `Rind/X86_64/VpaesSetup.lean` proves the three key expansions in both

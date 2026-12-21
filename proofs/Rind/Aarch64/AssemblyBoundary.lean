@@ -2,6 +2,7 @@ module
 import Rind.SpecBoundary
 import all Rind.Aarch64.Abi
 import all Rind.Aarch64.AesBlock
+import all Rind.Aarch64.AesCtr8
 import all Rind.Aarch64.AesGcm8x192Asm
 import all Rind.Aarch64.AesGcm8x192Kernel
 import all Rind.Aarch64.BignumCmpLtCt
@@ -48,6 +49,8 @@ import all Rind.Aarch64.VpaesBinding
 #check_spec_boundary rind.aarch64.aesBlock.expand256_constant_time
 #check_spec_boundary rind.aarch64.aesBlock.invert_correct
 #check_spec_boundary rind.aarch64.aesBlock.invert_constant_time
+#check_spec_boundary rind.aarch64.aesBlock.ctr8_correct
+#check_spec_boundary rind.aarch64.aesBlock.ctr8_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.dec_constant_time
 #check_spec_boundary rind.aarch64.gcm8x192.enc_correct
