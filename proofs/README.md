@@ -63,7 +63,8 @@ and the lemmas Mathlib and Aeneas prove:
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
-| Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and rind's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
+| Transliterated upstream specs: s2n-bignum's, mlkem-native's, Vale's, cryptol-specs' SHA-512 and SymCrypt's | each is the spec it names | review against the pinned upstream file and [`admin/spec-tests`](#the-spec-tests), which runs each on published vectors and random inputs |
+| Rind-authored specs: its transcriptions of FIPS 180-4, 186-5, 197's inverse cipher, 204 and 205, SP 800-38A, 38D's truncated tags and 38F, X.690's DER, and RFCs | each is the standard it names | unaudited, so a theorem stated in one earns at most a ? (maintainer, 2026-12-20). The specifications listed in [`admin/lean_foundations.py`](../admin/lean_foundations.py) additionally await external grounding. `Rind/MlDsaSpec.lean`'s FIPS 204 transcription is not in that list and blocks as an unreviewed module until its proof source is reviewed. [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and `admin/prove lean` generates VG's bindings from the checked contracts; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
@@ -218,9 +219,36 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
-- `X86_64/Rsa`: `AssemblyExternal`
+- `X86_64/Rsa`: `AssemblyExternal`, `FunsExternal`
 - `X86_64/Setup`: `FunsExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
+
+Rind-authored specs awaiting external grounding, unaudited until a proof shows each equal to an audited spec ([spec-grounding](/quest/m2/tcb/spec-grounding/README.md)):
+
+- [`Rind.Aes`](Rind/Aes.lean), RFC 9001's AES header protection: `rind.vale.aesHeaderMask`
+- [`Rind.AesInverse`](Rind/AesInverse.lean), FIPS 197's equivalent inverse cipher: every definition
+- [`Rind.AesKw`](Rind/AesKw.lean), SP 800-38F's KW and KWP: every definition
+- [`Rind.AesModes`](Rind/AesModes.lean), SP 800-38A's CTR and CBC modes and RFC 5652's PKCS#7 padding: `rind.vale.ctrBlock`, `rind.vale.aesCtr`, `rind.vale.cbcEncrypt`, `rind.vale.cbcDecrypt`, `rind.vale.pkcs7Pad`, `rind.vale.pkcs7Unpad`
+- [`Rind.Argon2.BlakeSpec`](Rind/Argon2/BlakeSpec.lean), RFC 7693's BLAKE2b: every definition
+- [`Rind.Argon2.BlockSpec`](Rind/Argon2/BlockSpec.lean), RFC 9106's compression function G: every definition
+- [`Rind.Argon2.HashSpec`](Rind/Argon2/HashSpec.lean), RFC 9106's H0 and variable-length hash H': every definition
+- [`Rind.Argon2.MixingSpec`](Rind/Argon2/MixingSpec.lean), RFC 9106's BlaMka permutation P: every definition
+- [`Rind.Argon2.Spec`](Rind/Argon2/Spec.lean), RFC 9106's Argon2id indexing: every definition
+- [`Rind.Argon2.TraversalSpec`](Rind/Argon2/TraversalSpec.lean), RFC 9106's memory traversal and tag: every definition
+- [`Rind.Curve448`](Rind/Curve448.lean), RFC 7748's X448 and RFC 8032's Ed448: every definition
+- [`Rind.Der.EcdsaSig`](Rind/Der/EcdsaSig.lean), X.690's DER of ECDSA signatures: every definition
+- [`Rind.Der.Keys`](Rind/Der/Keys.lean), X.690's DER of RFC 5280, 5915, 5958, 8017 and 9881 key containers: every definition
+- [`Rind.Der.Oid`](Rind/Der/Oid.lean), X.690's DER of object identifiers: every definition
+- [`Rind.Ed25519`](Rind/Ed25519.lean), RFC 8032's PureEd25519 keys, signing and verification: `rind.spec.edClamp`, `rind.spec.edSmallOrderY`, `rind.spec.ed25519Scalar`, `rind.spec.ed25519PublicKey`, `rind.spec.ed25519Sign`, `rind.spec.ed25519Verifies`
+- [`Rind.GcmSpec`](Rind/GcmSpec.lean), SP 800-38D's truncated GCM tags: `rind.vale.gcmDecryptTrunc`
+- [`Rind.HashSpec`](Rind/HashSpec.lean), FIPS 180-4's SHA-1 and SHA-256 padding, RFC 1321's MD5, RFC 2104's HMAC, RFC 5869's HKDF and RFC 8018's PBKDF2: `rind.spec.pad`, `rind.spec.sha1`, `rind.spec.sha256.hash`, `rind.spec.md5`, `rind.spec.hmac`, `rind.spec.hkdfExtract`, `rind.spec.hkdfExpand`, `rind.spec.pbkdf2`
+- [`Rind.HolSha1`](Rind/HolSha1.lean), rind's own HOL Light FIPS 180-4 SHA-1 spec, sha1_spec.ml: `rind.spec.holSha1`
+- [`Rind.HpkeSpec`](Rind/HpkeSpec.lean), RFC 9180's HPKE key schedule: `rind.spec.hpke`
+- [`Rind.Rsa`](Rind/Rsa.lean), RFC 8017's RSASSA-PKCS1-v1_5, RSASSA-PSS and RSAES-OAEP: `rind.spec.rsa`
+- [`Rind.S2nChaCha20Poly1305`](Rind/S2nChaCha20Poly1305.lean), rind's own HOL Light RFC 8439 spec, common/chacha20poly1305.ml: `rind.spec.s2n.chacha20QuarterRound`, `rind.spec.s2n.chacha20DoubleRound`, `rind.spec.s2n.chacha20Rounds`, `rind.spec.s2n.chacha20Words`, `rind.spec.s2n.chacha20State`, `rind.spec.s2n.chacha20Block`, `rind.spec.s2n.chacha20Keystream`, `rind.spec.s2n.chacha20Encrypt`, `rind.spec.s2n.p1305`, `rind.spec.s2n.poly1305Clamp`, `rind.spec.s2n.poly1305Acc`, `rind.spec.s2n.poly1305Mac`, `rind.spec.s2n.chacha20Poly1305KeyGen`, `rind.spec.s2n.chacha20Poly1305Pad16`, `rind.spec.s2n.chacha20Poly1305MacData`, `rind.spec.s2n.chacha20Poly1305Tag`, `rind.spec.s2n.chacha20Poly1305Seal`, `rind.spec.s2n.chacha20Poly1305Open`
+- [`Rind.SlhDsa`](Rind/SlhDsa.lean), FIPS 205's SLH-DSA: `rind.spec.slhdsa`
+- [`Rind.Spec`](Rind/Spec.lean), RFC 7748's X25519, RFC 8439's ChaCha20, Poly1305 and AEAD, RFC 9001's ChaCha20 header protection, draft-irtf-cfrg-xchacha, and FIPS 186-5's ECDSA: `rind.spec.rfcx25519`, `rind.spec.chacha20`, `rind.spec.poly1305`, `rind.spec.chacha20poly1305`, `rind.spec.nist.ecdsaSign`, `rind.spec.nist.ecdsaVerifies`
+- [`Rind.XWing`](Rind/XWing.lean), draft-connolly-cfrg-xwing-kem: `rind.spec.xwing`
 
 **Compiled-code trust**
 
@@ -1903,8 +1931,9 @@ relocates table offsets when constructing the data trace.
 contracts, including SHA-512. Each registration takes a `Lifts` proof for
 the printed program from its entry symbol to a fetched RET. This proof
 supplies matching Sail executions and a unique translation of model traces
-to fetched PCs and data accesses. A caller with a `VgImage` placement
-certificate can supply `Placed.lifts`. The registry guard checks instruction
+to fetched PCs and data accesses. A caller with a `Placed` placement
+certificate can supply `Placed.lifts` or `Placed.liftsDirect` for
+`Registered.direct`. The registry guard checks instruction
 and control forms independently. The theorems derive the caller's
 postcondition and equal fetch and data traces for public-equivalent inputs.
 Proving the lifts for the emitted images remains open.
@@ -1914,6 +1943,9 @@ matching executions only. Stronger claims about arbitrary linked runs or
 foundation discharge require word-by-word Sail execution and a checked BL
 target equal to the symbol address. A link that uses a veneer is excluded
 until the veneer instructions and their fetch and data traces are proven.
+`VgImage.lean` binds each placed direct-call target to its symbol and rejects
+linker veneers, while `VgDispatch.lean` retains the conditional veneer
+witness for general images.
 
 [SailRun.lean](Rind/Aarch64/SailRun.lean) reads the image without veneers
 (`Image.direct`), so a loading contract over it requires each BL's encoded
@@ -1926,7 +1958,10 @@ function needs no call resolution. The VPAES schedule
 core, key setup, both modes, empty calls and one-block wrappers conclude it
 from direct loading (`vpaesScheduleCoreDirect`, `vpaesSetKeyDirect`,
 `vpaesModeDirect`, `vpaesEmptyDirect` and `block_direct`). The run fetches
-the image's words, which the routine's stores must leave unchanged.
+the image's words, which the routine's stores must leave unchanged. Recursive
+`Placed` certificates use printer-word and relocation facts for VG
+registrations, including direct callers and BLR dispatch, but the
+per-registration emitted-image certificates remain to be derived.
 
 `admin/prove` links rind's release objects with lld's defaults, rooted at
 every AArch64 function `rind-asm` lists, and `admin/linked-words` checks
@@ -5777,9 +5812,38 @@ after the return that the Linux object lacks.
 Because `mont_products` holds with or without BMI2 and ADX, and
 `RsaIfma.public_op_spec` selects VG's IFMA public operation only when its CPU
 check returns a token and otherwise proves the square-and-multiply loop directly
-over `MontProducts`, public RSA verification never calls the still-opaque
-`bn_power5` or `bn_powerx5`, including without ADX and at RSA-3072 and RSA-4096
-widths.
+over `MontProducts`, public RSA verification never calls `bn_power5` or
+`bn_powerx5`. For private exponentiation, `power5_spec` in `RsaExp.lean` covers the
+Rust dispatcher and both assembly leaves through `sysv_x86_64_call`.
+`Power5Binding.lean` locates the index at the first stack argument. The
+trace is independent of the index. For the separate AVX2 RSAZ path,
+`RsazMulProof.lean` proves the 36-limb product, including in-place calls,
+and `RsazSqrProof.lean`'s `rsaz_1024_sqr_avx2_correct` the square,
+repeated `count` times: the destination holds the input squared `count`
+times, each an almost Montgomery square below twice the modulus with
+every limb within `2^29 + 63`; memory outside the destination and the
+frame, the callee-saved registers and the regions are unchanged; and
+`constant_time_count` shows its trace depends only on the pointers, the
+stack pointer and the count's 32 bits. `RsazSqrSteps.lean`'s `squares`
+runs `grande` and the four passes (`RsazSqrBlocks.lean`'s identity),
+each of the stack's 72 columns within the bound `colBound` tabulates, so
+no lane sum wraps. `RsazSqrReduceRun.lean`'s `reduce_run` runs the
+reduction: `reduceHead`, the nine `reduceBody` iterations
+(`RsazSqrNine.lean`), the high half's adds (`RsazSqrTailRun.lean`) and
+the two carry passes, whose arithmetic `RsazSqrReduce.lean` and
+`RsazSqrNormalize.lean` prove. `RsazSqrOuter.lean` runs the counted
+loop. `admin/gen-rsaz-sqr` generates the block lemmas, each pass's
+identity and the steps between them from the instruction text.
+
+`RsazBinding.lean` links all six RSAZ routines through the System V
+`rsamont` rule. `RsazProducts.lean` and `RsazTable.lean` derive their Rust
+contracts from the machine proofs. `RsazPowers.lean` follows the odd powers
+and their repeated squares to fill all 32 entries. `RsazWindow.lean` tracks
+the exponent prefix through five-bit windows. `RsazExp.lean` proves the
+translated `mod_exp`, including the change of Montgomery radix, the last
+four bits and the final subtraction. The quote-checked page test can return
+either Boolean because it only permutes three initially zero buffers.
+
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and a key keeps its encoding in a `WaitOnce`, which
 `Rind/X86_64/RsaDispatch.lean` models for these algorithms and for key
@@ -5855,6 +5919,10 @@ given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
 s2n-bignum's Karatsuba routines at 16 and 32 words. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
 with BMI2 and ADX. The fault check uses `mont_products` at 64 words.
+On AVX2 without BMI2 and ADX, `private_op_rsaz_spec` proves the same
+checked operation for 16-word factors. `RsazPosInt.lean` connects the
+fixed arrays to `PosInt`. Key loading proves that reading either exponent
+at the common factor width preserves its value.
 For 32-word primes and a 64-word modulus, the constructor proves that a
 key without VG precomputation has no IFMA token. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
@@ -6673,7 +6741,12 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
 
 ## Trust base
 
-Beyond Lean's kernel:
+Beyond Lean's kernel, the items below. Those that trust a Rind-authored spec
+to transliterate a standard, rather than an audited upstream spec, are
+unaudited until a proof shows the spec equal to an audited one, as
+[`admin/lean_foundations.py`](../admin/lean_foundations.py) records:
+`admin/bench-report` marks a theorem stated in one ? at best, however many
+vectors the spec passes.
 
 - Charon and Aeneas's translation, and Aeneas's models of `core`, with
   the models in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean`.

@@ -67,7 +67,8 @@ def MontProducts (k : Nat) : Prop :=
   (∀ z x m : Slice U64, ∀ n0 : U64, m.length = k → z.length = k → MontArgs x.val x.val m.val n0 →
     low.x86_64.mont.mont_sqr z x m n0 ⦃ r => MontResult x.val x.val m.val r.val ⦄)
 
-private theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
+/-- The inverse relation also holds for the one word read by the assembly. -/
+theorem lowWordInverse {n w : Nat} (h : (n * w + 1) % 2 ^ 64 = 0) :
     ((n % 2 ^ 64) * w + 1) % 2 ^ 64 = 0 := by
   rw [← h]
   exact (Nat.mod_modEq n (2 ^ 64)).mul_right w |>.add_right 1

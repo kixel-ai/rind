@@ -76,7 +76,7 @@ const foundations: Group[] = [
 // What the proofs assume beyond the foundations above.
 export const assumedTitle = "Also assumed";
 export const assumed = [
-	"**Rind’s own specifications** match the standards they name. Each is short enough to read beside its standard and is tested against published vectors and random inputs.",
+	"**Transliterated specifications** say what the audited originals they copy say, such as Vale’s AES or s2n-bignum’s ML-KEM arithmetic. A specification Rind wrote from a standard counts only once proven equal to an audited one; until then a proof stated in it is a **?**, however many published vectors it passes.",
 	"**The toolchain** (compiler, assembler and linker) preserves the program. Rind checks that the bytes it ships match the bytes proven.",
 	"**Dispatch shims**, where Aeneas can’t translate how Rust picks a routine, are small Lean stand-ins quoted from the Rust and checked against it.",
 	"**Calls into proven assembly** are made correctly. An imported proof holds only if its routine gets the right arguments, enough stack space, and buffers that don’t overlap; Rind’s Rust is trusted to provide them.",
@@ -158,7 +158,7 @@ export const parts: { id: string; name: string; lead: string; groups: Group[] }[
 	{
 		id: "foundations",
 		name: "Foundations",
-		lead: "A **✓** proof on the [coverage page](/verified) rests only on the audited, human-written work below. A **?** proof also rests on something unaudited, such as an LLM-written model or axiom.",
+		lead: "A **✓** proof on the [coverage page](/verified) rests only on the audited, human-written work below. A **?** proof also rests on something unaudited, such as an LLM-written model, axiom or specification.",
 		groups: foundations,
 	},
 	{
