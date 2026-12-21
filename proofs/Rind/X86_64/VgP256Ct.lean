@@ -5,7 +5,6 @@ public import Cosim.ProgsX86_64P256
 public import Rind.Leakage
 public import VerifiedGarbage.TCB.X86_64.Target
 import all Rind.VgAudit.Artifacts.EcdhP256.X86_64
-import all VerifiedGarbage.Artifacts.EcdhP256.X86_64
 public section
 
 /-!

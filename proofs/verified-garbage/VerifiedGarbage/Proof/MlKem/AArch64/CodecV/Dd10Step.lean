@@ -5,7 +5,7 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Dword
 public import VerifiedGarbage.Proof.MlKem.AArch64.Common
 import VerifiedGarbage.Proof.MlKem.AArch64.NttVec
 import VerifiedGarbage.Proof.Framework.AArch64.Simd
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Lane
 import VerifiedGarbage.Proof.Framework.Block
 import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.Blocks
@@ -19,7 +19,7 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.CodecV.CeRun
 public import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 import VerifiedGarbage.Proof.MlKem.AArch64.Ntt16.Halves
 import VerifiedGarbage.Proof.MlKem.AArch64.Cbd16.Lanes
-import VerifiedGarbage.Proof.Blowfish.AArch64.Lanes
+import VgOwned.Proof.AArch64.Lanes
 import VerifiedGarbage.Proof.Framework.Lit
 public import VerifiedGarbage.Proof.MlKem.AArch64.Width
 public import VerifiedGarbage.Proof.MlKem.Mem
@@ -155,7 +155,7 @@ abbrev nib (B : Nat → Nat) (i : Nat) : Nat := B (i / 2) / 16 ^ (i % 2) % 16
 
 theorem vbyte_and_const {x y : BitVec 128} {j : Nat} (hy : (vbyte y j).toNat = 15) :
     (vbyte (x &&& y) j).toNat = (vbyte x j).toNat % 16 := by
-  rw [Rc4.AArch64.vbyte_and, BitVec.toNat_and, hy, show (15 : Nat) = 2 ^ 4 - 1 from rfl,
+  rw [AArch64.Vec.vbyte_and, BitVec.toNat_and, hy, show (15 : Nat) = 2 ^ 4 - 1 from rfl,
     Nat.and_two_pow_sub_one_eq_mod]
 
 theorem dd4Math_ok {s : State} (hc : DConsts 4 s) (h18 : ∀ j < 16, (vbyte (s.v .v18) j).toNat = 15)
@@ -178,16 +178,16 @@ theorem dd4Math_ok {s : State} (hc : DConsts 4 s) (h18 : ∀ j < 16, (vbyte (s.v
   obtain f1 : ∀ j < 16, (vbyte (a1.v .v1) j).toNat = B j % 16 := fun j hj => by
     rw [h1.v, vbyte_and_const (h18 j hj), hB j hj]
   obtain f2 : ∀ j < 16, (vbyte (a2.v .v2) j).toNat = B j / 16 := fun j hj => by
-    rw [h2.v, Rc4.AArch64.vbyte_map2 _ _ _ hj, h1.get .v0 (by decide)]
+    rw [h2.v, AArch64.Vec.vbyte_map2 _ _ _ hj, h1.get .v0 (by decide)]
     simp only [VShiftOp.eval, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, hB j hj]
   obtain n : ∀ i < 32, (if i % 2 = 0 then B (i / 2) % 16 else B (i / 2) / 16) = nib B i := fun i hi => by
     have := hB' (i / 2) (by omega_arith)
     rcases Nat.mod_two_eq_zero_or_one i with h | h <;> simp [nib, h] <;> omega_arith
   obtain f3 : ∀ i < 16, (vbyte (a3.v .v0) i).toNat = nib B i := fun i hi => by
-    rw [h3.v, Blowfish.AArch64.vbyte_zip1 _ _ hi, h2.get .v1 (by decide), ← n i (by omega_arith)]
+    rw [h3.v, AArch64.Lanes.vbyte_zip1 _ _ hi, h2.get .v1 (by decide), ← n i (by omega_arith)]
     split <;> [exact f1 _ (by omega_arith); exact f2 _ (by omega_arith)]
   obtain f4 : ∀ i < 16, (vbyte (a4.v .v1) i).toNat = nib B (16 + i) := fun i hi => by
-    rw [h4.v, Blowfish.AArch64.vbyte_zip2 _ _ hi, h3.get .v1 (by decide), h3.get .v2 (by decide),
+    rw [h4.v, AArch64.Lanes.vbyte_zip2 _ _ hi, h3.get .v1 (by decide), h3.get .v2 (by decide),
       h2.get .v1 (by decide),
       ← n (16 + i) (by omega_arith), show (16 + i) % 2 = i % 2 by omega_arith, show (16 + i) / 2 = 8 + i / 2 by omega_arith]
     split <;> [exact f1 _ (by omega_arith); exact f2 _ (by omega_arith)]

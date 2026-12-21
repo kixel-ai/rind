@@ -132,8 +132,6 @@ partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lea
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.andIntros
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.visit
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.visitCore
-partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.forallProof
-source partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.listElems
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.globalNames
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.setInfo
 partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.subst
@@ -168,7 +166,6 @@ source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/F
 compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.instBEqVal.beq
 compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.replaceFunctions.put
 compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.unfoldNotation.go
-compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.listElems.go
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.block
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.cond
 compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.go

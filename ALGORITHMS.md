@@ -74,7 +74,7 @@ verified-garbage's routines re-encoded for it ?.
 | ML-KEM-768 | verified-garbage ? | mlkem-native ✓ + s2n-bignum ✓ + Graviola ✓ + verified-garbage ? |  |  |  |
 | X-Wing, over the rows it builds on | rind ? |  |  |  |  |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ? | mldsa-native ? + s2n-bignum ✓ |  |  |  |
-| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + XKCP ✓ + rind ? | SPHINCS+ ✓ + rind ? |  |  |  |
+| SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + XKCP ? + rind ? | SPHINCS+ ✓ + rind ? |  |  |  |
 | RSA signatures, OAEP, key generation | s2n-bignum ✓ + aws-lc ⚡ + rind ⚡ + verified-garbage | s2n-bignum ✓ + aws-lc ⚡ |  |  |  |
 
 - RSA: x86_64 with ADX multiplies 1024- and 2048-bit moduli by
@@ -128,12 +128,12 @@ verified-garbage's routines re-encoded for it ?.
 - Sealing in pieces (`aead::Sealer`), on every backend: the one-shot kernels
   above finish the tag in the call, and the proven ones cannot stop part way
   without voiding their proofs, so the sealer runs each backend's AES-CTR and
-  GHASH, or ChaCha20 and a Poly1305 in separate passes: rind's hybrid 4-way
-  26-bit AVX2 (on `x86_64` with AVX2) or NEON (on `aarch64`) Poly1305 for
-  updates of 1024 bytes or more wrapping Graviola's proven scalar one for
-  shorter updates, tails, and `finish` (and other 64-bit targets), aws-lc's
-  NEON one on armv7 with NEON, and rind's 26-bit one on other 32-bit targets,
-  in place of HACL*'s, which refuses more than 2^32 - 1 bytes in all. We did
+  GHASH, or ChaCha20 and Poly1305 in separate passes. On 64-bit targets,
+  including AArch64, the sealer uses Graviola's scalar Poly1305. On x86_64
+  with AVX2, a 4-way 26-bit kernel handles updates of 1024 bytes or more,
+  with scalar tails and finalization. On 32-bit targets the sealer uses
+  aws-lc's NEON implementation on armv7 with NEON and rind's 26-bit one
+  elsewhere, since HACL* refuses more than 2^32 - 1 bytes in all. We did
   not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because their
   eager SIMD setup and 12-round AVX2 finalize regressed standalone Poly1305 on
   short buffers (`0–512` B by 1.2–5.9× on Xeon 6973P-C AVX2, `16–127` B by
@@ -158,10 +158,11 @@ verified-garbage's routines re-encoded for it ?.
   kernels.
   On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
   ChaCha20-Poly1305 sealer across arbitrary splits of the message, including
-  length refusal, with the AAD in one piece. It trusts that the hand-written
-  lane model matches the quoted AVX2 and NEON kernels and inherits ChaCha20’s
-  unaudited VG assumptions. No proof covers AAD in two or more pieces,
-  one-shot or through the sealer.
+  length refusal, with the AAD in one piece. On x86_64 it trusts that the
+  hand-written lane model matches the quoted AVX2 kernel. On aarch64 the
+  sealer uses generic 64-bit Poly1305. Both inherit ChaCha20’s unaudited VG
+  assumptions. No proof covers AAD in two or more pieces, one-shot or
+  through the sealer.
 - Without AVX2, ML-DSA runs a Rust port of [mldsa-native]'s C. Its CBMC
   proofs cover the C. Rind proves the ported polynomial arithmetic in Lean
   through the API on x86_64 and the portable backend.
@@ -351,8 +352,9 @@ including the proof and test inputs that differ from the shipped code.
 
 - **License** ISC; the fill's C CC0-1.0, as the reference's
 - **Use** ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port
-  of the reference's SSSE3 rounds, to Rust intrinsics, for Argon2id on aarch64
-- **Verification** nothing
+  of the reference's SSSE3 rounds, to AArch64 assembly for Argon2id
+- **Verification** rind proves NEON and SHA3 compression and their constant-time traces in Lean over
+  its unaudited AArch64 instruction model
 
 ### [s2n-bignum]
 
@@ -655,7 +657,9 @@ including the proof and test inputs that differ from the shipped code.
   object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and
   [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. Lean also
   proves the shared 64-bit p448 products in [Curve448Field](proofs/Rind/X86_64/Curve448Field.lean).
-  The Keccak-f routines have no proof.
+  rind's own HOL Light proofs also cover the integer and NEON Keccak-f routines in the armv7 build
+  against s2n-bignum's FIPS 202 spec, including their public traces and memory bounds. The AArch32
+  model and specifications are unaudited, so this coverage remains `?`.
 
 ### [XKCP]
 
@@ -759,11 +763,12 @@ including the proof and test inputs that differ from the shipped code.
   naked functions, byte for byte but for `.base64` directives written out as `.byte`, which rind's
   minimum Rust cannot assemble. At the same commit, `admin/import-vg-models` copies the Lean ISA
   models, printers, encoders, specs, implementations and proofs needed by the registrations under
-  `proofs/verified-garbage/`. For AArch64 RSA, [rind's
-  registration](proofs/verified-garbage/VgOwned/Rsa/AArch64.lean) selects only public precomputation
-  and checks its cleanup directly. Except for the [BTR
-  correction](proofs/README.md#x86_64-flag-definedness) and its taint proof, the imported modules
-  match upstream byte for byte, including P-256's two tables generated by `admin/import-vg-models
+  `proofs/verified-garbage/`. rind maintains the individual registrations in
+  [`Artifacts/`](proofs/verified-garbage/VerifiedGarbage/Artifacts/) and
+  [`VgOwned/`](proofs/verified-garbage/VgOwned/), including selected cleanup proofs. The importer
+  applies the [BTR correction](proofs/README.md#x86_64-flag-definedness) and its taint proof,
+  removes SM4-GCM proofs from AES-GCM and reuses a vector load lemma in ML-KEM. The other imports
+  match the pin byte for byte, including P-256's two tables generated by `admin/import-vg-models
   --tables`. rind also adapts VG’s x86_64 AES-CBC decryption with AVX2 and VAES,
   `vg_aes_cbc_decrypt_unwiped_vaes`, which rind's Lean program `RindIsa/X86_64/AesCbcVaes.lean`
   restates reading the equivalent inverse cipher's key schedule rather than writing one from the
@@ -1529,7 +1534,7 @@ have some different options depending on CPU features:
   Keccak-f on each state (`Rind/X86_64/Keccak8Avx512.lean`).
 - We have s2n-bignum's verified 4-wide Keccak-f using AVX2 on x86-64, and its
   single-state Keccak-f otherwise, except that SLH-DSA's one-block SHAKE
-  hashes of three or four lanes run a port of XKCP's four-way Keccak-f ✓
+  hashes of three or four lanes run a port of XKCP's four-way Keccak-f ?
   (see [SLH-DSA](#slh-dsa)).
 - We have s2n-bignum's verified 2-wide Keccak-f using Neon+SHA3 on Apple
   targets.
@@ -1647,12 +1652,11 @@ x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
   `PK.seed`, the address, and the message where they lie, without copying
   them together. On x86_64 with AVX2, the one-block hashes of three or
   four lanes (every F, H, and PRF) run a Rust port of [XKCP]'s
-  `KeccakP1600times4_PermuteAll_24rounds` ✓, its 25 vectors each holding
-  one word of all four states, built straight from the lanes' words as
-  [SPHINCS+]'s AVX2 SHAKE builds them: `PK.seed`, which every lane shares,
-  broadcast, four words of four lanes by a 4x4 transpose, and the digests
-  stored by another. It is compiled a second time for AVX-512 VL, whose
-  `vprolq` rotates a word in one instruction. With AVX-512, five to eight
+  `KeccakP1600times4_PermuteAll_24rounds` ?, its 25 vectors each holding
+  one word of all four states. The kernel loads one 64-bit word per
+  input into each vector. An AVX2 assembly block transposes the first
+  four vectors into four digests. The AVX-512 VL copy rotates a word with
+  one `vprolq` instruction. With AVX-512, five to eight
   lanes run rind's eight-way Keccak-f instead, the one ML-KEM's sampler and
   ML-DSA's expansion run, which `proofs/` proves
   (`Rind/X86_64/Keccak8Avx512.lean`), on every vendor's cores. Hashes of
@@ -1660,14 +1664,13 @@ x86_64 and aarch64 CPU tier and on the 64-bit portable backend.
   four states around the backend's four-way Keccak-f, as ML-KEM's (see
   [ML-KEM-768](#ml-kem)); a single lane, as verification's paths up
   each tree hash, runs one state.
-- On an AVX2-only Arrow Lake core (Core Ultra 7 270K Plus) the SHAKE sets
-  sign in 0.98-1.00x the time of SPHINCS+'s `shake-avx2` built by GCC with
-  `-march=haswell`, and verify in 0.96-1.03x, within run-to-run noise: the
-  four-way kernel with its transposes takes fewer cycles than the C's
-  permutation and state building, and Clang's build of the same C is
+- In the original comparison on an AVX2-only Arrow Lake core (Core Ultra
+  7 270K Plus), the SHAKE sets signed in 0.98-1.00x the time of SPHINCS+'s
+  `shake-avx2` built by GCC with `-march=haswell`, and verified in
+  0.96-1.03x, within run-to-run noise. Clang's build of the same C was
   2-4% slower than GCC's. With AVX-512 on Zen 5 (Ryzen 9 9950X) they
-  sign in 0.49-0.63x the time of the same C built with `-march=native`,
-  which runs four lanes, and verify in 0.75-0.88x. XKCP's port replaces
+  signed in 0.49-0.63x the time of the same C built with `-march=native`,
+  which runs four lanes, and verified in 0.75-0.88x. XKCP's port replaces
   s2n-bignum's verified four-way Keccak-f, which transposes four separate
   states in and out on every call, as it measured faster. `proofs/` proves
   the port and its VL copy (`Rind/X86_64/Shake4xAvx2.lean`), and the

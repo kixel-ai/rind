@@ -3,7 +3,7 @@ module
 public import VerifiedGarbage.TCB.AArch64.Isa
 import VerifiedGarbage.Proof.Framework.AArch64.Simd
 import VerifiedGarbage.Proof.Framework.Omega
-import VerifiedGarbage.Proof.Blowfish.AArch64.Lanes
+import VgOwned.Proof.AArch64.Lanes
 import VerifiedGarbage.Proof.MlKem.AArch64.Vec
 
 /-! # Halfword lanes of AArch64 vectors -/
@@ -97,13 +97,13 @@ theorem vhalf_perm_h8 (op : VPermOp) (x y : BitVec 128) {e : Nat} (he : e < 8) :
   have hm (f : Nat → BitVec 128) : ((List.range 8).map f).getD e 0 = f e := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range he]; rfl
   cases op <;> dsimp only
-  case zip1 => rw [VG.Proof.Blowfish.AArch64.getD_pairs _ _ _ 4 e (by omega_using [he])]; split <;> rw [hl _ (by omega_using [he])]
-  case zip2 => rw [VG.Proof.Blowfish.AArch64.getD_pairs _ _ _ 4 e (by omega_using [he])]; split <;> rw [hl _ (by omega_using [he])]
+  case zip1 => rw [VG.Proof.AArch64.Lanes.getD_pairs _ _ _ 4 e (by omega_using [he])]; split <;> rw [hl _ (by omega_using [he])]
+  case zip2 => rw [VG.Proof.AArch64.Lanes.getD_pairs _ _ _ 4 e (by omega_using [he])]; split <;> rw [hl _ (by omega_using [he])]
   case trn1 =>
-    rw [VG.Proof.Blowfish.AArch64.getD_pairs _ _ _ 4 e (by omega_using [he])]
+    rw [VG.Proof.AArch64.Lanes.getD_pairs _ _ _ 4 e (by omega_using [he])]
     split <;> rename_i h <;> rw [hl _ (by omega_using [he])] <;> exact congrArg _ (by omega_using [h])
   case trn2 =>
-    rw [VG.Proof.Blowfish.AArch64.getD_pairs _ _ _ 4 e (by omega_using [he])]
+    rw [VG.Proof.AArch64.Lanes.getD_pairs _ _ _ 4 e (by omega_using [he])]
     split <;> rename_i h <;> rw [hl _ (by omega_using [he])] <;> exact congrArg _ (by omega_using [h])
   case uzp1 =>
     rw [hm, hu (by omega_using [he])]

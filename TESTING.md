@@ -371,7 +371,7 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** RustCrypto's `aes`
 - **Constant time** ctgrind: `mid::aes::expand_key`, `mid::aes::encrypt_block`; qemu:
   `mid::aes::ct_qemu_aes` and `low::aarch64::aes::test::ct_qemu_aes_inverse_schedule`;
-  Lean checks [AArch64 block, AES-128 expansion and inverse schedule traces](proofs/Rind/Aarch64/AesBlock.lean).
+  Lean checks [AArch64 block, AES-128, AES-192 and AES-256 expansion and inverse schedule traces](proofs/Rind/Aarch64/AesBlock.lean).
   HOL Light checks the branch and memory-access traces of armv7's
   crypto-extension [key setup](proofs/hol-light/armv7/aes_hw_set_key.ml) and [block
   cipher](proofs/hol-light/armv7/aes_hw_encrypt.ml). Lean checks [aarch64 VPAES key setup and

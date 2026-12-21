@@ -3,7 +3,7 @@ public import VerifiedGarbage.Proof.MlKem.AArch64.Ntt16.Call
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.MlKem.AArch64.HashProof
 import VerifiedGarbage.Proof.Framework.Contract
-import VerifiedGarbage.Proof.Rc4.AArch64.Vec
+import VgOwned.Proof.AArch64.Vec
 public import VerifiedGarbage.Proof.MlKem.AArch64.KeccakCall
 public import VerifiedGarbage.Proof.Framework.Covers
 public import VerifiedGarbage.Proof.MlKem.Mem

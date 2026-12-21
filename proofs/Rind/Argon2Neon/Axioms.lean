@@ -1,66 +1,79 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.Argon2Neon.Block
-import Rind.HypothesisWitness
+public import Rind.Aarch64.Argon2
+import Rind.BvAxioms
+import all Rind.Aarch64.Argon2Rounds
+import all Rind.Aarch64.Argon2Memory
+import all Rind.Aarch64.Argon2Stores
+import all Rind.Aarch64.Generated.CompareBytes
 @[expose] public section
 set_option rind.requireWitness true
 
 open Aeneas Aeneas.Std
-namespace Rind.Argon2.Neon.witness
+open rind.aarch64.argon2
+namespace Rind.Argon2.Aarch64.witness
 
 private abbrev block := Array.repeat 128#usize 0#u64
-private abbrev state := Array.repeat 16#usize 0#u64
 
-theorem umull : hypotheses_of% Rind.Argon2.Neon.umull_spec :=
-  ⟨0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, trivial⟩
+theorem compress : hypotheses_of% Rind.Argon2.Aarch64.compress_spec :=
+  ⟨false, block, block, none, trivial⟩
 
-theorem rider : hypotheses_of% Rind.Argon2.Neon.rider_spec :=
-  ⟨state, trivial⟩
+private def entry : Rind.AArch64.State where
+  x29 := 0
+  vg := {
+    gpr := fun
+      | .x0 => 3072 | .x1 => 1024 | .x2 => 2048
+      | _ => 0
+    sp := 8192
+    mem := fun _ => 0
+    rd := [⟨1024,2048⟩]
+    wr := [⟨3072,1024⟩, ⟨6064,2128⟩] }
 
-theorem round : hypotheses_of% Rind.Argon2.Neon.round_spec :=
-  ⟨.neon, state, state, trivial⟩
+private theorem zero (a : VG.Addr) : bytes entry.vg.mem a block := by
+  intro i hi
+  rw [getElem!_pos _ _ (by simp; omega)]
+  simp only [block, Array.repeat_val, List.getElem_replicate]
+  simp only [entry, VG.Mem.read]
+  decide +kernel
 
-theorem compress : hypotheses_of% Rind.Argon2.Neon.compress_spec :=
-  ⟨.neon, block, block, none, trivial⟩
+theorem machine : hypotheses_of% rind.aarch64.argon2.correct := by
+  refine ⟨false, block, block, none, entry, ?_, trivial⟩
+  refine ⟨zero _, zero _, by simp, rfl, ?_, by decide +kernel, by decide +kernel, ?_, by decide +kernel⟩
+  · intro r hr
+    simp at hr
+    rcases hr with rfl|rfl <;> decide +kernel
+  · intro r hr
+    have sep (p : VG.Addr) (hp : p.toNat ≤ 3072) :
+        VG.Region.Disjoint ⟨6064,2128⟩ ⟨p,1024⟩ := by
+      intro a ha hb
+      simp only [VG.Region.Contains] at ha hb
+      bv_omega
+    simp at hr
+    rcases hr with rfl|rfl|rfl <;> apply sep <;> decide +kernel
 
-end Rind.Argon2.Neon.witness
+end Rind.Argon2.Aarch64.witness
 
-/-- info: Rind.Argon2.Neon.witness.umull witnesses Rind.Argon2.Neon.umull_spec; outside facts: [] -/
+/-- info: Rind.Argon2.Aarch64.witness.machine witnesses rind.aarch64.argon2.correct; outside facts: [] -/
 #guard_msgs in
-#check_witness Rind.Argon2.Neon.umull_spec using Rind.Argon2.Neon.witness.umull
+#check_witness rind.aarch64.argon2.correct using Rind.Argon2.Aarch64.witness.machine
+#bv_axioms rind.aarch64.argon2.correct
 
-/-- info: 'Rind.Argon2.Neon.umull_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: Rind.Argon2.Aarch64.witness.compress witnesses Rind.Argon2.Aarch64.compress_spec; outside facts: [] -/
 #guard_msgs in
-#print axioms Rind.Argon2.Neon.umull_spec
+#check_witness Rind.Argon2.Aarch64.compress_spec using Rind.Argon2.Aarch64.witness.compress
+#bv_axioms Rind.Argon2.Aarch64.compress_spec rind.aarch64.aapcs64_call
 
-/-- info: Rind.Argon2.Neon.witness.umull witnesses Rind.Argon2.Neon.umlal_spec; outside facts: [] -/
+/-- info: rind.witness.noArguments witnesses Rind.Argon2.Aarch64.dispatch_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness Rind.Argon2.Neon.umlal_spec using Rind.Argon2.Neon.witness.umull
+#check_witness Rind.Argon2.Aarch64.dispatch_spec using rind.witness.noArguments
+#bv_axioms Rind.Argon2.Aarch64.dispatch_spec rind.aarch64.aapcs64_call
 
-/-- info: 'Rind.Argon2.Neon.umlal_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.Aarch64.derive_spec; outside facts: [] -/
 #guard_msgs in
-#print axioms Rind.Argon2.Neon.umlal_spec
+#check_witness Rind.Argon2.Aarch64.derive_spec using Rind.Argon2.apiWitness
+#bv_axioms Rind.Argon2.Aarch64.derive_spec rind.aarch64.aapcs64_call
 
-/-- info: Rind.Argon2.Neon.witness.rider witnesses Rind.Argon2.Neon.rider_spec; outside facts: [] -/
+/-- info: Rind.Argon2.apiWitness witnesses Rind.Argon2.Aarch64.verify_spec; outside facts: [] -/
 #guard_msgs in
-#check_witness Rind.Argon2.Neon.rider_spec using Rind.Argon2.Neon.witness.rider
-
-/-- info: 'Rind.Argon2.Neon.rider_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Rind.Argon2.Neon.rider_spec
-
-/-- info: Rind.Argon2.Neon.witness.round witnesses Rind.Argon2.Neon.round_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.Neon.round_spec using Rind.Argon2.Neon.witness.round
-
-/-- info: 'Rind.Argon2.Neon.round_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Rind.Argon2.Neon.round_spec
-
-/-- info: Rind.Argon2.Neon.witness.compress witnesses Rind.Argon2.Neon.compress_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness Rind.Argon2.Neon.compress_spec using Rind.Argon2.Neon.witness.compress
-
-/-- info: 'Rind.Argon2.Neon.compress_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Rind.Argon2.Neon.compress_spec
+#check_witness Rind.Argon2.Aarch64.verify_spec using Rind.Argon2.apiWitness
+#bv_axioms Rind.Argon2.Aarch64.verify_spec rind.aarch64.aapcs64_call rind.aarch64.ct_compare_bytes_spec_generated

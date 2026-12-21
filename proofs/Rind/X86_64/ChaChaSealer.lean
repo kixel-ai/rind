@@ -1,5 +1,9 @@
 module
 public import Rind.X86_64.ChaCha20Poly1305Api
+-- BEGIN x86_64
+public import Rind.X86_64.ChaCha20Cipher
+-- END x86_64
+-- aarch64: public import Rind.Aarch64.VgChaCha20
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.cursor rind.chacha_sealer
 

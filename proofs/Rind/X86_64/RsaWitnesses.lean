@@ -9,9 +9,7 @@ public import Rind.X86_64.RsaPrivate
 -- END x86_64
 -- portable: public import Rind.X86_64.Sha256Witnesses
 -- aarch64: public import Rind.X86_64.Sha256Witnesses
--- aarch64: public import Rind.X86_64.RsaOaep
--- aarch64: public import Rind.X86_64.RsaLoad
--- aarch64: public import Rind.X86_64.RsaSign
+-- aarch64: public import Rind.X86_64.RsaOaepLoad
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -265,13 +263,42 @@ private theorem privateKeyInv : PrivKeyInv privateKey := by
 -- aarch64:   ⟨h, .sha256, RsaHash.spec256 (sha256Blocks hc), 32#usize, hf, privateKey, privateKeyInv,
 -- aarch64:     Or.inl rfl, .Hash, oaepBuffer, emptyBytes, emptyBound, by decide +kernel, rfl, trivial⟩
 
--- BEGIN x86_64
 private abbrev pair : high.signature.rsa.KeyPair := ⟨privateKey, signatureKey⟩
 
 private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq ((p - 1) / 2) := by
   refine ⟨privateKeyInv, rfl, loaded, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | decide +kernel | unfold CrtRelations; decide +kernel
 
+-- aarch64: private def oaepKey : high.oaep.EncryptingKey :=
+-- aarch64:   ⟨publicKey, high.oaep.OAEP_SHA256, ⟨Array.repeat 1088#usize 0#u8, 0#usize⟩⟩
+
+-- aarch64: theorem oaepEncrypt (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+-- aarch64:     hypotheses_of% rsa_oaep_encrypt_spec :=
+-- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32#usize, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
+-- aarch64:     sha256Output, by decide, maxInput_ge, hf, oaepKey, rfl, modulus, 5, loaded,
+-- aarch64:     emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem oaepDecrypt (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_oaep_decrypt_spec :=
+-- aarch64:   ⟨_, _, _, _, _, _, _, _, _, h, 32, sha256_hashSpec (sha256Blocks hc), sha256_ctx_new_spec,
+-- aarch64:     sha256Output, by decide, maxInput_ge, hc.2.1, ⟨privateKey, oaepKey⟩, rfl,
+-- aarch64:     _, _, _, _, _, _, _, _, pairOf, Or.inl rfl, oaepBuffer, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem rsaSignApi (h : Runs) (hc : Sha256Checks) : hypotheses_of% rsa_pkcs1_sha256_sign_spec :=
+-- aarch64:   ⟨h, sha256Blocks hc, pair, _, _, _, _, _, _, _, _, pairOf, Or.inl rfl, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem rsaSignApiPss (h : Runs) (hc : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+-- aarch64:     hypotheses_of% rsa_pss_sha256_sign_spec := by
+-- aarch64:   obtain ⟨_, hb, rest⟩ := rsaSignApi h hc
+-- aarch64:   exact ⟨h, hb, hf, rest⟩
+
+-- aarch64: theorem rsaSignLong (h : Runs) (hs : RunsSha512) : hypotheses_of% rsa_pkcs1_sha384_sign_spec :=
+-- aarch64:   ⟨h, hs, pair, _, _, _, _, _, _, _, _, pairOf, Or.inl rfl, emptyBytes, emptyBound, trivial⟩
+
+-- aarch64: theorem rsaLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- aarch64:     hypotheses_of% rsa_key_pair_from_components_spec :=
+-- aarch64:   ⟨h, held, nBytes, eBytes, eBytes, nBytes, nBytes, eBytes, eBytes, eBytes, trivial⟩
+
+-- BEGIN x86_64
 theorem sign2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa2048_pkcs1_sha256_sign_spec := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
@@ -380,6 +407,18 @@ theorem rsaPrivateNew (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
 
+theorem oaepLoadPublic (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_oaep_encrypting_from_pkcs1_spec :=
+  ⟨h, held, high.oaep.OAEP_SHA256, pkcs1, trivial⟩
+
+-- aarch64: theorem oaepLoadPrivate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+-- aarch64:     hypotheses_of% rsa_oaep_decrypting_from_pkcs1_spec :=
+-- aarch64:   ⟨h, held, high.oaep.OAEP_SHA512, emptyBytes, trivial⟩
+
+theorem oaepLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_oaep_encrypting_from_components_spec :=
+  ⟨h, held, high.oaep.OAEP_SHA384, nBytes, eBytes, trivial⟩
+
 -- END rsa_vg
 -- BEGIN x86_64
 private abbrev pWide : Nat := 2 ^ 2048 - 1
@@ -483,14 +522,6 @@ theorem signPss2048Sha512 (hc : SignatureChecks) (hi : IfmaCheckReturns) (hb : R
     (hf : getrandom.Returns 64#usize) : hypotheses_of% rsa2048_pss_sha512_sign_spec := by
   obtain ⟨h, _, rest⟩ := signLong2048 hc hi hb
   exact ⟨h, hb, hf, rest⟩
-
-theorem oaepLoadPublic (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
-    hypotheses_of% rsa_oaep_encrypting_from_pkcs1_spec :=
-  ⟨h, held, high.oaep.OAEP_SHA256, pkcs1, trivial⟩
-
-theorem oaepLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
-    hypotheses_of% rsa_oaep_encrypting_from_components_spec :=
-  ⟨h, held, high.oaep.OAEP_SHA384, nBytes, eBytes, trivial⟩
 
 theorem oaepLoadPrivate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
     (hl : LinuxBuild) : hypotheses_of% rsa_oaep_decrypting_from_pkcs1_spec :=

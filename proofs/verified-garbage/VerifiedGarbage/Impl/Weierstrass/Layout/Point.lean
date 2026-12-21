@@ -65,22 +65,8 @@ end Curve
 
 def p192 : Curve := { curve := "p192", p := Spec.P192.p, k := 3, desc := "P-192" }
 
-def p224 : Curve := { curve := "p224", p := Spec.P224.p, k := 4, desc := "P-224" }
-
 def p256 : Curve := { curve := "p256", p := Spec.P256.p, k := 4, desc := "P-256" }
 
 def p384 : Curve := { curve := "p384", p := Spec.P384.p, k := 6, desc := "P-384" }
-
-def brainpoolp224r1 : Curve :=
-  { curve := "brainpoolp224r1", p := Spec.BrainpoolP224r1.p, k := 4, desc := "brainpoolP224r1" }
-
-def brainpoolp256r1 : Curve :=
-  { curve := "brainpoolp256r1", p := Spec.BrainpoolP256r1.p, k := 4, desc := "brainpoolP256r1" }
-
-def brainpoolp320r1 : Curve :=
-  { curve := "brainpoolp320r1", p := Spec.BrainpoolP320r1.p, k := 5, desc := "brainpoolP320r1" }
-
-def brainpoolp384r1 : Curve :=
-  { curve := "brainpoolp384r1", p := Spec.BrainpoolP384r1.p, k := 6, desc := "brainpoolP384r1" }
 
 end VG.Impl.Weierstrass.Point
