@@ -115,13 +115,6 @@ SPECS_AWAITING_GROUNDING = {
     ),
     "Rind.XWing": ("draft-connolly-cfrg-xwing-kem", ("rind.spec.xwing",)),
     "Rind.Curve448": ("RFC 7748's X448 and RFC 8032's Ed448", None),
-    "Rind.Ed25519": (
-        "RFC 8032's PureEd25519 keys, signing and verification",
-        tuple(f"rind.spec.{name}" for name in (
-            "edClamp", "edSmallOrderY", "ed25519Scalar", "ed25519PublicKey", "ed25519Sign",
-            "ed25519Verifies",
-        )),
-    ),
     "Rind.SlhDsa": ("FIPS 205's SLH-DSA", ("rind.spec.slhdsa",)),
     "Rind.Aes": ("RFC 9001's AES header protection", ("rind.vale.aesHeaderMask",)),
     # `aesCtr128`, CTR's 128-bit-counter AES-128 and AES-256 slice below 2^32
