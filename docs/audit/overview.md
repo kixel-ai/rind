@@ -281,10 +281,10 @@ establishes, and what it does not:
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. The [release ELF certificates](../../proofs/README.md#release-drop-glue)
-  currently list four types on Linux x86_64 and aarch64, each compiled with
+  currently list five types on Linux x86_64 and aarch64, each compiled with
   optimizations, aborting panics and no LTO. They cover `agreement::PrivateKey`,
-  `agreement::SharedSecret`, `hmac::Key` and `ed25519::KeyPair`.
-  `admin/drop-manifest` checks the inventory, including 65 pending entries.
+  `agreement::SharedSecret`, `hmac::Key`, `ed25519::KeyPair` and `ed25519::Seed`.
+  `admin/drop-manifest` checks the inventory, including 64 pending entries.
   The inventory build checks their exported symbols only.
   Each additional type still needs its release paths lifted and checked
   against the corresponding Lean certificate. The tag dispatch in

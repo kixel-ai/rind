@@ -310,12 +310,14 @@ the release object, in the lifter's order. -/
 
 def x86_64 : List Glue :=
   [⟨"ed25519", 304, .whole, [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
+   ⟨"ed25519_seed", 32, .whole, [[.wipe [] 0 (.const 32)]]⟩,
    ⟨"hmac", 160, .whole, [[.wipe [] 0 (.const 160)]]⟩,
    ⟨"private", 240, .whole, [[.wipe [] 0 (.const 240)]]⟩,
    ⟨"secret", 67, .whole, [[.wipe [] 0 (.const 67)]]⟩]
 
 def aarch64 : List Glue :=
   [⟨"ed25519", 304, .whole, [[.wipe [] 200 (.const 104), .wipe [] 0 (.const 200)]]⟩,
+   ⟨"ed25519_seed", 32, .whole, [[.wipe [] 0 (.const 32)]]⟩,
    ⟨"hmac", 160, .whole, [[.wipe [] 0 (.const 160)]]⟩,
    ⟨"private", 240, .whole, [[.wipe [] 0 (.const 240)]]⟩,
    ⟨"secret", 67, .whole, [[.wipe [] 0 (.const 67)]]⟩]

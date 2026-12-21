@@ -59,7 +59,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Trusted | For | What checks it |
 |---|---|---|
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
-| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
+| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Five drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | its semantics of the instruction subset it interprets, its path exploration, the stack, feature cache and heap blocks are disjoint from the value, CPU detection preserves the value and selects supported instructions, and `__rust_dealloc` and `memset` keep the ABI | review of the interpreter, comparison with the Lean certificate on both targets, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Rind assembly leakage contracts in `Rind/Leakage.lean` and `Rind/GcmLeakage.lean` | the input domain and public observations capture the intended policy | unaudited. `VgLeakage` and `VgGcmLeakage` check agreement with VG registrations |
@@ -1022,15 +1022,24 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The checked-in
-[certificates](verified-garbage/RindIsa/Drop.lean) list four entries on
-each target (`ed25519`, `hmac`, `private` and `secret`). The release check
-lifts exactly the helper's `glue!` entries and compares every effect with
-the certificate for that target. A separate build with `--cfg inventory`
-also instantiates 65 `pending!` entries. The inventory check matches all
-69 exported drop symbols against the helper. It proves no wipe. To add
-coverage, change a `pending!` line to `glue!` and supply the corresponding
-certificates for both targets. Copies inlined into downstream
-callers and stack scratch are outside the proof.
+[certificates](verified-garbage/RindIsa/Drop.lean) cover these five whole
+values. The last two columns give the bytes wiped on each target.
+
+| Type | Entry | x86_64 | aarch64 |
+|---|---|---:|---:|
+| `ed25519::KeyPair` | `ed25519` | 304 | 304 |
+| `ed25519::Seed` | `ed25519_seed` | 32 | 32 |
+| `hmac::Key` | `hmac` | 160 | 160 |
+| `agreement::PrivateKey` | `private` | 240 | 240 |
+| `agreement::SharedSecret` | `secret` | 67 | 67 |
+
+The release check lifts exactly the helper's `glue!` entries and compares
+every effect with the certificate for that target. A separate build with
+`--cfg inventory` also instantiates 64 `pending!` entries. The inventory
+check matches all 69 exported drop symbols against the helper. It proves
+no wipe. To add coverage, change a `pending!` line to `glue!` and supply
+the corresponding certificates for both targets. Copies inlined into
+downstream callers and stack scratch are outside the proof.
 
 The helper is the manifest. [`admin/drop-manifest`](../admin/drop-manifest),
 which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs`,

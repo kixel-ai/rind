@@ -21,6 +21,7 @@ macro_rules! glue {
 glue!(drop_private, SIZE_PRIVATE, rind::agreement::PrivateKey);
 glue!(drop_secret, SIZE_SECRET, rind::agreement::SharedSecret);
 glue!(drop_ed25519, SIZE_ED25519, rind::ed25519::KeyPair);
+glue!(drop_ed25519_seed, SIZE_ED25519_SEED, rind::ed25519::Seed);
 glue!(drop_hmac, SIZE_HMAC, rind::hmac::Key);
 
 // Promote an entry only with matching x86_64 and aarch64 certificates.
@@ -45,7 +46,6 @@ pending!(drop_aes_ctr, SIZE_AES_CTR, rind::cipher::AesCtr);
 pending!(drop_chacha20, SIZE_CHACHA20, rind::cipher::ChaCha20);
 pending!(drop_ecdsa_key_pair, SIZE_ECDSA_KEY_PAIR, rind::ecdsa::KeyPair);
 pending!(drop_ecdsa_scalar, SIZE_ECDSA_SCALAR, rind::ecdsa::Scalar);
-pending!(drop_ed25519_seed, SIZE_ED25519_SEED, rind::ed25519::Seed);
 pending!(drop_ed448_key_pair, SIZE_ED448_KEY_PAIR, rind::ed448::KeyPair);
 pending!(drop_ed448_seed, SIZE_ED448_SEED, rind::ed448::Seed);
 pending!(drop_pkcs8, SIZE_PKCS8, rind::encoding::Pkcs8);
