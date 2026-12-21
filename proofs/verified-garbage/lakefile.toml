@@ -53,3 +53,8 @@ root = "RindIsa.Main"
 [[lean_exe]]
 name = "vg-print"
 root = "Cosim.PrintMain"
+
+# The release listing imports the generated VG tables independently of rind-asm.
+[[lean_exe]]
+name = "vg-words"
+root = "Cosim.WordsMain"

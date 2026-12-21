@@ -118,7 +118,7 @@ module scope '^(admin/test-scope(\.toml)?$|rind-tests/)' \
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
+module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_foundations|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/|admin/(check-hand-model-quotes|check-quote(\.sh|-test))$)' \
     tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
@@ -127,8 +127,10 @@ module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tool
 module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
+# Check the drop-glue manifest against zeroing.rs and run the lifter's self-test.
+module drops '^(admin/drop-(glue(\.rs|-test)?|manifest|cosim)|rind/src/.*\.rs|rind-low/src/low/x86_64/cpuid\.rs|rind-tests/tests/zeroing\.rs)$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|assembly-wrapper-bindings$|wrapper-abi/|drop-glue|linked-words$|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|thirdparty/s2n-bignum/|rind/(src/|build\.rs$|Cargo\.toml$)|Cargo\.(toml|lock)$|admin/(bench-report|lean|limb32-proof$|olean-audit\.lean$|tcb-allowlist$|prove(-bytes)?$|kernel-replay\.lean$|check-bv-lrat|ledger$|hol-axioms|proof-quotes$|import-|[^/]*vectors\.rs$|check-quote\.sh$|check-hand-model-quotes$|assembly-wrapper-bindings$|wrapper-abi/|drop-(glue|cosim)|linked-words$|dalek-closure$|vg-|translation-cache\.sh$|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
@@ -604,12 +606,12 @@ step() {
             # the esp toolchain flake.nix pins. The shell exists only on x86_64
             # Linux, so other hosts skip the scan. So does check.yml's nightly
             # run with no base: the weekly
-            # esp32s3-sha256-layout workflow scans main in the same shell, so
+            # esp32s3-poly1305 workflow scans main in the same shell, so
             # the nightly would only repeat it, from a cold Nix store.
             if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
-                echo "esp32s3-poly1305: skipped because the Nix shell requires x86_64 Linux; the x86_64 merge-queue Build job and the weekly esp32s3-sha256-layout workflow run the scan" >&2
+                echo "esp32s3-poly1305: skipped because the Nix shell requires x86_64 Linux; the x86_64 merge-queue Build job and the weekly esp32s3-poly1305 workflow run the scan" >&2
             elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
-                echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
+                echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-poly1305 workflow scans main" >&2
             else
                 run sh/subshell.sh esp32s3 -- admin/esp32s3-poly1305
             fi
@@ -662,6 +664,9 @@ step() {
                 run python3 admin/ledger-test RenderTests TcbTests
             fi
             run bash admin/check-quote-test
+            if [[ -n "$all" ]] || grep -qE '^(rind/src/|proofs/.*\.lean$|admin/check-hand-model-quotes$|admin/check-quote\.sh$|admin/proof-quotes$)' "$changed"; then
+                run bash admin/check-hand-model-quotes
+            fi
             run bash admin/translation-cache-test
             run python3 admin/prove-bytes-test
             run python3 admin/vg-bytes --self-test
@@ -689,6 +694,10 @@ step() {
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:ct-sde) run python3 admin/ct-sde-test ;;
+        check:drops)
+            run python3 admin/drop-manifest
+            run python3 admin/drop-glue-test
+            ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"

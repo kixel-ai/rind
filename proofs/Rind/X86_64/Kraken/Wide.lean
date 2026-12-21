@@ -58,6 +58,51 @@ theorem Lanes.get_ofFn {lw : LaneWidth} {sw : AvxWidth} (f) (h : lw.bits < sw.bi
     (Lanes.ofFn lw sw f h).get i = f i := by
   cases lw <;> cases sw <;> first | exact absurd h (by decide) | exact Tuple.get_ofFn f i
 
+/-- `ofLanes` reads its lane function only below the lane count. -/
+theorem ofLanes_congr {w c : Nat} {f g : Nat → BitVec c} (eq : ∀ i < w / c, f i = g i) :
+    BitVec.ofLanes w c f = BitVec.ofLanes w c g := by
+  unfold BitVec.ofLanes
+  suffices ∀ (l : List Nat) (x : BitVec w), (∀ i ∈ l, i < w / c) →
+      l.foldl (fun acc i => acc ||| ((f i).setWidth w <<< (c * i))) x =
+        l.foldl (fun acc i => acc ||| ((g i).setWidth w <<< (c * i))) x from
+    this _ _ fun i hi => List.mem_range.mp hi
+  intro l
+  induction l with
+  | nil => intros; rfl
+  | cons i l ih =>
+    intro x hl
+    simp only [List.foldl_cons, eq i (hl i List.mem_cons_self)]
+    exact ih _ fun j hj => hl j (List.mem_cons_of_mem _ hj)
+
+/-- Kraken's packed lanes as `ofLanes` of their values. -/
+theorem Lanes.toBitVec_ofFn {lw : LaneWidth} {sw : AvxWidth} (f) (h : lw.bits < sw.bits) :
+    (Lanes.ofFn lw sw f h).toBitVec =
+      BitVec.ofLanes sw.bits lw.bits fun i => if hi : i < sw.bits / lw.bits then f ⟨i, hi⟩ else 0 := by
+  unfold Lanes.toBitVec BitVec.ofLanes
+  rw [← finFoldl]
+  congr; funext acc i; simp [Lanes.get_ofFn, i.isLt]
+
+/-- Lane `i` of a packed operation combines lane `i` of each input. -/
+theorem packed_ofLanes {sw : AvxWidth} (lw : LaneWidth)
+    (op : BitVec lw.bits → BitVec lw.bits → BitVec lw.bits) (a b : BitVec sw.bits) (h) :
+    BitVec.packedBinOp lw op a b h =
+      BitVec.ofLanes sw.bits lw.bits fun i => op (a.lane lw.bits i) (b.lane lw.bits i) := by
+  unfold BitVec.packedBinOp Lanes.zipWith BitVec.toLanes
+  rw [Lanes.toBitVec_ofFn]
+  apply ofLanes_congr
+  intro i hi
+  simp [hi, Lanes.get_ofFn, BitVec.lane]
+
+/-- Lane `i` of a lane map applies the function to lane `i`. -/
+theorem map_ofLanes {sw : AvxWidth} (lw : LaneWidth) (f : BitVec lw.bits → BitVec lw.bits)
+    (a : BitVec sw.bits) (h) :
+    BitVec.mapLanes lw f a h = BitVec.ofLanes sw.bits lw.bits fun i => f (a.lane lw.bits i) := by
+  unfold BitVec.mapLanes Lanes.map BitVec.toLanes
+  rw [Lanes.toBitVec_ofFn]
+  apply ofLanes_congr
+  intro i hi
+  simp [hi, Lanes.get_ofFn, BitVec.lane]
+
 /-- Bit `j` of packed lanes comes from lane `j / lw.bits`. -/
 theorem Lanes.toBitVec_getLsbD {lw : LaneWidth} {sw : AvxWidth} (l : Lanes lw sw) {j : Nat}
     (hj : j < sw.bits) :
@@ -156,6 +201,54 @@ theorem shuffle_append {n q : Nat} (a1 m1 : BitVec n) (a0 m0 : BitVec q) (hq : q
         show 8 * (16 * (j / 8 / 16) + (BitVec.extractLsb' (8 * ((j - q) / 8)) 8 m1).toNat % 16) - q =
           8 * (16 * ((j - q) / 8 / 16) + (BitVec.extractLsb' (8 * ((j - q) / 8)) 8 m1).toNat % 16) by
           omega]
+
+private theorem ite_append {p : Prop} [Decidable p] {n m : Nat} (x1 y1 : BitVec n) (x0 y0 : BitVec m) :
+    (if p then x1 ++ x0 else y1 ++ y0) = (if p then x1 else y1) ++ (if p then x0 else y0) := by
+  split <;> rfl
+
+private theorem and_congr' {a b c d : Bool} (h₁ : a = b) (h₂ : c = d) : (a && c) = (b && d) := by
+  rw [h₁, h₂]
+private theorem getLsbD_congr {w : Nat} {x y : BitVec w} {i j : Nat} (h₁ : x = y) (h₂ : i = j) :
+    x.getLsbD i = y.getLsbD j := by
+  rw [h₁, h₂]
+private theorem extract_congr {w s t n : Nat} {x y : BitVec w} (h₁ : s = t) (h₂ : x = y) :
+    x.extractLsb' s n = y.extractLsb' t n := by
+  rw [h₁, h₂]
+
+/-- Kraken interleaves within 16-byte blocks, so it splits at a block boundary. -/
+theorem unpack_append (lw : Width) (high : Bool) {n q : Nat} (a1 b1 : BitVec n) (a0 b0 : BitVec q)
+    (hq : q % 128 = 0) :
+    BitVec.unpack lw.bits high (a1 ++ a0) (b1 ++ b0) =
+      BitVec.unpack lw.bits high a1 b1 ++ BitVec.unpack lw.bits high a0 b0 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  unfold BitVec.unpack
+  have pos : 0 < lw.bits := by cases lw <;> decide
+  have dvd : q % lw.bits = 0 := by cases lw <;> simp only [Width.bits] <;> omega
+  rw [ofLanes_getLsbD _ pos hj, BitVec.getLsbD_append]
+  simp only [BitVec.lane, ite_append]
+  rw [lane_append _ _ _ dvd]
+  by_cases lo : j < q
+  · rw [ofLanes_getLsbD _ pos lo]
+    simp only [lo, ↓reduceIte]
+    cases lw <;> cases high <;>
+      simp only [Width.bits, Bool.false_eq_true, ↓reduceIte, Nat.reduceDiv, Nat.reduceMul, Nat.add_zero] at * <;>
+      rw [ite_eq_left (by omega)]
+    all_goals
+      congr 1
+      simp only [decide_eq_decide]; omega
+  · have hi : j - q < n := by omega
+    rw [ofLanes_getLsbD _ pos hi]
+    simp only [lo, ↓reduceIte]
+    cases lw <;> cases high <;>
+      simp only [Width.bits, Bool.false_eq_true, ↓reduceIte, Nat.reduceDiv, Nat.reduceMul, Nat.add_zero] at * <;>
+      rw [ite_eq_right (by omega)]
+    all_goals
+      refine and_congr' ?_ (getLsbD_congr (extract_congr ?_ ?_) ?_)
+      · simp only [decide_eq_decide]; omega
+      · omega
+      · split <;> split <;> first | rfl | (simp_all; omega)
+      · omega
 
 private theorem select_getLsbD {w : Nat} (imm : BitVec 8) (t : Nat → BitVec w) (j : Nat) :
     ∀ (l : List Nat) (x : BitVec w),

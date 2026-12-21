@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Generated.VgP384
+public import Rind.Aarch64.Abi
 public import Rind.VgP384
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
@@ -45,13 +46,14 @@ namespace rind.aarch64
 
 open rind.spec.vgP384
 
-@[step]
-theorem vg_p384_public_key_spec (self : low.aarch64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
+theorem vg_p384_public_key_spec (run : vg_p384_public_key_exec)
+    (self : low.aarch64.p384_vg.MulBase) (d : Std.Array U8 48#usize) :
     low.aarch64.p384_vg.MulBase.public_key self d ⦃ r =>
       match VG.Spec.EcKey.publicKey C (ofBytes (vgBytes d)) with
       | some (.affine x y) => ∃ out, r = some out ∧ vgBytes out = VG.Spec.EcKey.encodePoint (.affine x y)
       | _ => r = none ⦄ := by
-  apply WP.spec_mono (vg_p384_public_key_ffi self d)
+  apply WP.spec_mono (vg_p384_public_key_ffi run self d
+    (aapcs64_call.vgp384 (.vg_p384_public_key self d)))
   rintro r ⟨out, o, k, tmp, m, m', v, hd, ho, hr, post⟩
   unfold vg_p384_public_key_post at post
   rw [hd, ho] at post
@@ -62,12 +64,13 @@ theorem vg_p384_public_key_spec (self : low.aarch64.p384_vg.MulBase) (d : Std.Ar
     | infinity => erw [h] at post; rw [hr, post.1]; rfl
     | affine x y => erw [h] at post; exact ⟨out, by rw [hr, post.1]; rfl, post.2⟩
 
-@[step]
-theorem vg_p384_verify_spec (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
+theorem vg_p384_verify_spec (run : vg_p384_verify_exec)
+    (self : low.aarch64.p384_vg.Verify) (pub : Std.Array U8 97#usize)
     (e : Std.Array U8 48#usize) (sig : Std.Array U8 96#usize) :
     low.aarch64.p384_vg.Verify.ecdsa_verify self pub e sig ⦃ b =>
       b = VG.Spec.Ecdsa.verify C (vgBytes pub) (VG.Spec.Ecdsa.hashToInt C (vgBytes e)) (vgBytes sig) ⦄ := by
-  apply WP.spec_mono (vg_p384_verify_ffi self pub e sig)
+  apply WP.spec_mono (vg_p384_verify_ffi run self pub e sig
+    (aapcs64_call.vgp384 (.vg_p384_verify self pub e sig)))
   rintro r ⟨pk, d, s, tmp, m, m', v, hp, hd, hs, hr, post⟩
   unfold vg_p384_verify_post at post
   erw [hp, hs, hd] at post

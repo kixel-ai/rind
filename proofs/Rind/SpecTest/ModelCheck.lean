@@ -1,8 +1,7 @@
 module
 public import Rind.SpecTest.Framing
 public import Rind.ExecWitness
-public import Rind.Mcu.Sha256IramModel
-public import Rind.Mcu.Poly1305Model
+public import Rind.Mcu.WordCast
 public import Rind.Argon2.Block
 public import Rind.Argon2Avx2.Block
 public import Rind.Argon2Avx512.Block
@@ -36,33 +35,10 @@ def wordsLE (n : Usize) (bytes : List Byte) : Std.Array U32 n :=
   Std.Array.from (List.ofFn fun i : Fin n.val =>
     (⟨(BitVec.fromLEBytes ((bytes.drop (4*i.val)).take 4)).setWidth 32⟩ : U32)) (by simp)
 
-open rind.mcu.low.portable.sha.iram in
-/-- Read all four groups of constants and message blocks. Reverse the window
-reads to observe each slot separately after the writes. -/
-def iram (data : Slice U8) : Std.Result String := do
-  let k ← RoundConstants.first (wordsLE 64#usize (ofU8 data.val))
-  let b ← Blocks.new data
-  let w ← Window.new
-  let slots : List Usize := (List.range 16).map fun i => ⟨BitVec.ofNat _ i⟩
-  let (_, _, _, out) ← (List.range 4).foldlM (fun (k, b, w, out) _ => do
-    let block ← Blocks.block b
-    let w ← slots.foldlM (fun w i => do
-      let word ← RoundConstants.get i k
-      Window.set w i word) w
-    let words ← slots.reverse.mapM (Window.get w)
-    let k ← RoundConstants.next k
-    let b ← Blocks.next b
-    Std.Result.ok (k, b, w, out ++ ofU8 block.val ++ words.flatMap fun x => x.bv.toLEBytes))
-    (k, b, w, [])
-  Std.Result.ok (hex out)
-
-/-- Check the word cast for aligned input. The address predicate is opaque. -/
+/-- Check the word cast, which reads the whole words of any input. -/
 def polyWords (data : Slice U8) : Std.Result String := do
-  let cast := rind.mcu.low.generic.poly1305_32.words.cast
-  let aligned ← cast true data
-  let render := fun (x : Option (Slice U32)) => x.elim "none" fun words =>
-    hex (words.val.flatMap fun w => w.bv.toBEBytes)
-  Std.Result.ok (render aligned)
+  let words ← rind.mcu.low.generic.poly1305_32.words.words data
+  Std.Result.ok (hex (words.val.flatMap fun w => w.bv.toBEBytes))
 
 /-- Decode the table once for all implementations of a row selection. -/
 def tableWords (arg : Arg) : Except String (Slice U64) := do
@@ -235,8 +211,6 @@ def gcmKernels (key : Slice U8) (iv : Std.Array U8 12#usize) (aad plain cipher :
 
 def modelAnswer (args : List Arg) (_binary : Bool) : Except String String := do
   match args with
-  | [.text "iram", data] =>
-    modelOutput id (iram (← coreModel.asSlice (toU8 (← bytesN 256 data))))
   | [.text "poly-words", data] =>
     modelOutput id (polyWords (← coreModel.asSlice (toU8 (← bytes data))))
   | [.text "argon-block", x, y, old] =>

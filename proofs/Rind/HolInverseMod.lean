@@ -1,5 +1,6 @@
 module
-public import Rind.Spec
+public import Mathlib.Data.Nat.Prime.Basic
+public import Mathlib.Data.Nat.ModEq
 @[expose] public section
 
 namespace rind.spec
@@ -45,19 +46,5 @@ theorem primeInverseMod_spec {p a : Nat} (hp : Nat.Prime p) :
   · have hn : a % p ≠ 0 := fun h => hd (Nat.dvd_of_mod_eq_zero h)
     have hi := holInverseMod_spec hp.one_lt ((hp.coprime_iff_not_dvd).2 hd)
     simp [hd, hn, hi.1, hi.2]
-
-theorem primeInverseMod_eq_inv {p a : Nat} (hp : Nat.Prime p) (ha : a < p) :
-    (if p ∣ a then 0 else holInverseMod p a) = nist.inv p a := by
-  by_cases hd : p ∣ a
-  · have hz : a = 0 := (Nat.mod_eq_of_lt ha).symm.trans (Nat.mod_eq_zero_of_dvd hd)
-    simp [hz, nist.inv]
-  · have hc := (hp.coprime_iff_not_dvd).2 hd
-    have hi := holInverseMod_spec hp.one_lt hc
-    have hx : a < p ∧ ∃ i, i < p ∧ a * i % p = 1 := ⟨ha, holInverseMod p a, hi⟩
-    rw [ite_eq_right hd, nist.inv, dite_eq_left hx]
-    have hchoose := Classical.choose_spec hx.2
-    have heq : holInverseMod p a ≡ Classical.choose hx.2 [MOD p] :=
-      Nat.ModEq.cancel_left_of_coprime hc (hi.2.trans hchoose.2.symm)
-    exact heq.eq_of_lt_of_lt hi.1 hchoose.1
 
 end rind.spec

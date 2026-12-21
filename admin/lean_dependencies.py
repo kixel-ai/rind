@@ -10,7 +10,7 @@ import sys
 import tomllib
 
 from lean_axioms import STANDARD, load_allowed
-from lean_foundations import unaudited_reason
+from lean_foundations import SPECS_AWAITING_GROUNDING, unaudited_reason, ungrounded_spec
 from lean_source import strip
 
 
@@ -131,7 +131,7 @@ def excluded(module):
     return unaudited_reason(f"proofs/{root}{'/'.join(module)}.lean")
 
 
-def classify_dependencies(rows, reviewed_modules, reviewed_axioms):
+def classify_dependencies(rows, reviewed_modules, reviewed_axioms, ungrounded=None):
     """Return one blocking module per theorem, or None for audited closures.
 
     Run separately for each replay group. Propagate backwards to a fixed
@@ -150,9 +150,14 @@ def classify_dependencies(rows, reviewed_modules, reviewed_axioms):
             users[tuple(dep)].add(name)
         if kind == "theorem":
             theorems.add(name)
+        spec = ungrounded_spec(module, name) if kind == "definition" else None
+        if spec and ungrounded is not None:
+            ungrounded.add(spec)
         trusted = trusted_declaration(module, name, kind, reviewed_modules, reviewed_axioms)
+        if spec:
+            trusted = False
         if not trusted:
-            reason = format_name(owner)
+            reason = spec or format_name(owner)
             blocked[name] = min(reason, blocked.get(name, reason))
     if missing := users.keys() - declared:
         raise ValueError(f"missing dependency {next(iter(missing))}")
@@ -216,7 +221,8 @@ def reach_dependencies(directory, roots, reviewed_modules, reviewed_axioms):
             while queue:
                 name, index, path_names = queue.popleft()
                 owner, kind, deps = declarations[name][index]
-                if not trusted_declaration(owner, name, kind, reviewed_modules, reviewed_axioms):
+                spec = ungrounded_spec(owner, name) if kind == "definition" else None
+                if spec or not trusted_declaration(owner, name, kind, reviewed_modules, reviewed_axioms):
                     module = format_name(owner)
                     candidate = {
                         "declaration": format_name(owner + name),
@@ -332,7 +338,7 @@ def input_digest(roots, *, pass_key=False):
         "proofs", "admin/lean_*.py", "admin/lean-reviewed", "admin/lean-modules", "admin/lean-translations",
         "admin/olean-audit.lean", "admin/tcb-allowlist", "admin/prove", "admin/lean-copies", "admin/limb32-proof", "admin/prove-bytes", "admin/kernel-replay*",
         "admin/check-bv-lrat*", "admin/ledger", "admin/hol-axioms*", "admin/proof-quotes",
-        "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/assembly-wrapper-bindings",
+        "admin/import-*", "admin/*vectors.rs", "admin/check-quote.sh", "admin/check-hand-model-quotes", "admin/assembly-wrapper-bindings",
         "admin/wrapper-abi", "admin/drop-glue*", "admin/linked-words", "admin/dalek-closure", "admin/vg-*",
         "admin/translation-cache.sh", "rind/src", "rind/build.rs", "thirdparty/s2n-bignum",
     ], cwd=ROOT)
@@ -384,6 +390,7 @@ def summarize(directory, roots):
     wanted = {tuple(n.split(".")): n for n in roots}
     reasons = {}
     owners = set()
+    ungrounded = set()
 
     def rows(stream):
         for line in stream:
@@ -393,7 +400,7 @@ def summarize(directory, roots):
 
     for path in sorted(directory.glob("*.jsonl")):
         with path.open() as stream:
-            group = classify_dependencies(rows(stream), modules, axioms)
+            group = classify_dependencies(rows(stream), modules, axioms, ungrounded)
         for name in wanted.keys() & group.keys():
             root = wanted[name]
             reason = group[name]
@@ -404,6 +411,15 @@ def summarize(directory, roots):
     # A stale entry would pre-approve whatever module later takes its name.
     if stale := sorted(".".join(m) for m in modules - owners):
         raise ValueError(f"admin/lean-reviewed names modules no replayed proof reaches: {stale}")
+    if unreviewed := sorted(SPECS_AWAITING_GROUNDING.keys() - {".".join(m) for m in modules}):
+        raise ValueError(f"admin/lean_foundations.py names unreviewed specs: {unreviewed}")
+    declared = {
+        module if names is None else f"{module}:{name}"
+        for module, (_, names) in SPECS_AWAITING_GROUNDING.items()
+        for name in (names or [None])
+    }
+    if stale := sorted(declared - ungrounded):
+        raise ValueError(f"admin/lean_foundations.py names specs the kernel replay never declares: {stale}")
     return reasons
 
 

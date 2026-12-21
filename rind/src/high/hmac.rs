@@ -746,7 +746,7 @@ mod tests {
     // HMAC-SHA1 and HMAC-SHA256 on the SHA extensions, which valgrind cannot
     // run, with a secret key and message, for `admin/ct-sde`. HMAC-SHA384 and
     // HMAC-SHA512 run no such instruction but, with AVX-512 FP16, in their key
-    // setup (`ct_sde_key_fp16`); `admin/ctgrind` covers the rest through
+    // setup (`ct_binsec_hmac_key_vg`); `admin/ctgrind` covers the rest through
     // `secret_key_and_message`. The longer key is hashed first, and the
     // messages end in a block that pads within itself, fills it exactly, pads
     // into another, or follows a whole one, both in one call and through a
@@ -771,30 +771,6 @@ mod tests {
                         ctx.sign()
                     });
                 }
-            }
-        }
-    }
-
-    // HMAC-SHA384's and HMAC-SHA512's key setup on VG's AVX-512 routine, which
-    // valgrind cannot run, with a secret key of each length class: one block
-    // or less, and a longer one that is hashed first. `admin/ct-sde` runs it
-    // on Sapphire Rapids, which has AVX-512 FP16, by its name's `key_fp16`.
-    #[cfg(rind_backend = "x86_64")]
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_key_fp16() {
-        use crate::low::ct_sde;
-
-        assert!(
-            crate::low::hmac_vg::sha512(b"key").is_some(),
-            "AVX-512 FP16"
-        );
-        let seed = ct_sde::seed().to_le_bytes();
-        let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
-        for algorithm in [&HMAC_SHA384, &HMAC_SHA512] {
-            for key_len in [0, 16, 128, 129, 200] {
-                let key = bytes(key_len);
-                ct_sde::traced(|| Key::new(algorithm, &key));
             }
         }
     }
@@ -824,24 +800,15 @@ mod tests {
         }
     }
 
-    // What valgrind hides, as `ct_sde_hmac`, for `admin/ct-qemu`: HMAC-SHA1
-    // and HMAC-SHA256 on armv7's crypto extension, and HMAC-SHA384 and
-    // HMAC-SHA512 on aarch64's SHA-512 instructions, which rind takes only
-    // with SHA3.
-    #[cfg(any(rind_backend = "arm", rind_backend = "aarch64"))]
+    // Valgrind hides the ARMv7 crypto extension.
+    #[cfg(rind_backend = "arm")]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_hmac() {
         use crate::low::{HaveCryptoExt, ct_qemu};
 
         assert!(HaveCryptoExt::check().is_some(), "the crypto extension");
-        #[cfg(rind_backend = "arm")]
         let algorithms = [&HMAC_SHA1, &HMAC_SHA256];
-        #[cfg(rind_backend = "aarch64")]
-        let algorithms = {
-            assert!(std::arch::is_aarch64_feature_detected!("sha3"), "SHA3");
-            [&HMAC_SHA384, &HMAC_SHA512]
-        };
         let seed = ct_qemu::seed().to_le_bytes();
         let bytes = |n| seed.iter().cycle().take(n).copied().collect::<Vec<u8>>();
         for algorithm in algorithms {
@@ -850,5 +817,28 @@ mod tests {
                 ct_qemu::traced(|| sign(&Key::new(algorithm, &key), &message));
             }
         }
+    }
+
+    // Valgrind and BINSEC cannot run VG's AVX-512 key setup. Its leakage is
+    // VG's proven contracts, which `Rind.X86_64.VgHmacCt` imports; this checks
+    // the Rust around it, which forces its CPU check, while `admin/ct-binsec`
+    // stubs both routines by their contracts (`CONTRACTS`), with a secret key
+    // of no bytes, one block or less, and more than one, and a secret message.
+    #[cfg(rind_backend = "x86_64")]
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_hmac_key_vg() {
+        use crate::low::ct::into_secret;
+
+        crate::low::force_vg_contracts();
+        crate::low::ct_binsec::checked(|| {
+            for algorithm in [&HMAC_SHA384, &HMAC_SHA512] {
+                let (key, message) = (into_secret([1; 200]), into_secret([2; 20]));
+                for key_len in [0, 16, 128, 200] {
+                    let key = Key::new(algorithm, &key[..key_len]);
+                    core::hint::black_box(sign(&key, &message));
+                }
+            }
+        });
     }
 }

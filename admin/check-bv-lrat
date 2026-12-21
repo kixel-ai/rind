@@ -9,7 +9,7 @@
 # its header says what stays trusted. Run from a Lake workspace after its
 # build, so `lake env` finds the modules.
 #
-# Usage: admin/check-bv-lrat [-j <jobs>] <dir> <modules>
+# Usage: admin/check-bv-lrat [--allow-empty] [-j <jobs>] <dir> <modules>
 #
 # `<dir>` must be new or one an earlier run made, which each run empties. `-j`
 # caps the modules extracted at once, each of which imports that module's
@@ -25,12 +25,20 @@
 set -euo pipefail
 
 jobs=$(nproc)
-if [[ ${1:-} == -j && $# -ge 2 ]]; then
-    jobs=$2
-    shift 2
-fi
+allow_empty=
+while [[ $# -gt 0 ]]; do
+    case $1 in
+    --allow-empty) allow_empty=1; shift ;;
+    -j)
+        [[ $# -ge 2 ]] || break
+        jobs=$2
+        shift 2
+        ;;
+    *) break ;;
+    esac
+done
 if [[ $# -ne 2 || ! $jobs =~ ^[1-9][0-9]*$ ]]; then
-    echo "usage: admin/check-bv-lrat [-j <jobs>] <dir> <modules>" >&2
+    echo "usage: admin/check-bv-lrat [--allow-empty] [-j <jobs>] <dir> <modules>" >&2
     exit 2
 fi
 extractor=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check-bv-lrat.lean
@@ -97,6 +105,14 @@ run_check() {
     echo "$found $cached"
 }
 
+check_result() {
+    local found=$1 modules=$2 permitted=${3:-}
+    if ((found == 0)) && [[ -z $permitted ]]; then
+        echo "check-bv-lrat: found no bv_decide certificate in $modules, which every manifest it checks holds" >&2
+        return 1
+    fi
+}
+
 # Expects `$2...` to fail with the message `$1`, from check-bv-lrat.
 expect_failure() {
     local message=$1
@@ -145,7 +161,11 @@ run_meta addDecl <| .axiomDecl {
   name := `fake._native.bv_decide.ax_1_5, levelParams := [], isUnsafe := false
   type := mkApp3 (mkConst ``Eq [.succ .zero]) (mkConst ``Bool) (mkConst ``Bool.false) (mkConst ``Bool.true) }
 LEAN
-    for m in BvLratGood BvLratForged BvLratShape; do
+    cat >"$fx/BvLratEmpty.lean" <<'LEAN'
+import Lean
+theorem noCertificates : True := True.intro
+LEAN
+    for m in BvLratGood BvLratForged BvLratShape BvLratEmpty; do
         LEAN_PATH=$fx lake env lean --root="$fx" -o "$fx/$m.olean" "$fx/$m.lean"
         echo "$m" >"$fx/$m.modules"
     done
@@ -154,6 +174,13 @@ LEAN
         echo "check-bv-lrat: cake_lpr did not verify both real fixture certificates" >&2
         exit 1
     fi
+    if [[ $(run_check "$fx/empty" "$fx/BvLratEmpty.modules") != "0 0" ]]; then
+        echo "check-bv-lrat: empty closure did not produce zero certificates" >&2
+        exit 1
+    fi
+    check_result 0 "$fx/BvLratEmpty.modules" --allow-empty
+    expect_failure "found no bv_decide certificate in $fx/BvLratEmpty.modules" \
+        check_result 0 "$fx/BvLratEmpty.modules"
     stems=("$fx/good/out/BvLratGood/"{0,1})
     : >"$fx/tampered/empty.lrat"
     cp "${stems[0]}.cnf" "$fx/tampered/empty.cnf"
@@ -183,10 +210,7 @@ mkdir -p "$dir"
 start=$SECONDS
 result=$(run_check "$dir/check" "$modules") || exit 1
 read -r found cached <<<"$result"
-if ((found == 0)); then
-    echo "check-bv-lrat: found no bv_decide certificate in $modules, which every manifest it checks holds" >&2
-    exit 1
-fi
+check_result "$found" "$modules" "$allow_empty"
 echo "check-bv-lrat: cake_lpr verified $found certificates, $cached from the cache, in $((SECONDS - start)) s" >&2
 # The CNFs and certificates take disk in proportion to the proofs; a failure keeps them.
 rm -rf "$dir/check/out"
